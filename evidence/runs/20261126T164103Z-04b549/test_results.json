@@ -1,0 +1,1027 @@
+{
+ "run": "20261126T164103Z-04b549",
+ "commit": "92adae3336d6ab0c545596ebca78616907bb62a1",
+ "exitstatus": 0,
+ "results": [
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_smoke_boot_and_health",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-01.1"
+   ],
+   "duration_s": 0.026
+  },
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_runtime_connects_as_unprivileged_app_role",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-01.1"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_bootstrap_refuses_second_run",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-01.1"
+   ],
+   "duration_s": 0.002
+  },
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_operator_has_no_web_login_and_no_staff_users",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-12"
+   ],
+   "duration_s": 0.023
+  },
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_staff_or_superuser_cannot_be_stored",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-12"
+   ],
+   "duration_s": 0.002
+  },
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_runtime_cannot_create_accounts",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-12"
+   ],
+   "duration_s": 0.009
+  },
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_admin_routes_absent",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-12"
+   ],
+   "duration_s": 0.007
+  },
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_localhost_only_system_check",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-23"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_compose_publishes_loopback_only",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-23"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_b01_scaffold.py::test_runtime_role_can_run_startup_migration_check",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-01.1"
+   ],
+   "duration_s": 0.018
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_cpa_sees_each_company_separately_via_http",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-01"
+   ],
+   "duration_s": 0.042
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_cpa_db_context_returns_only_selected_company_rows",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-01"
+   ],
+   "duration_s": 0.029
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_forged_company_id_is_404_without_existence_signal_and_audited",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-02.1"
+   ],
+   "duration_s": 0.027
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_runtime_session_cannot_reach_other_company",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-03.1"
+   ],
+   "duration_s": 0.026
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_no_context_returns_zero_rows_in_every_rls_table",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-04"
+   ],
+   "duration_s": 0.013
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_user_only_context_is_own_membership_bootstrap_not_tenant_data",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-04"
+   ],
+   "duration_s": 0.012
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_pooled_connection_never_carries_context",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-05"
+   ],
+   "duration_s": 0.035
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_orm_outside_request_sees_nothing",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-05"
+   ],
+   "duration_s": 0.002
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_malformed_context_denies_without_error[abc-None]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-22"
+   ],
+   "duration_s": 0.011
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_malformed_context_denies_without_error[1 OR 1=1-None]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-22"
+   ],
+   "duration_s": 0.01
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_malformed_context_denies_without_error[-]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-22"
+   ],
+   "duration_s": 0.013
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_malformed_context_denies_without_error[-1-None]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-22"
+   ],
+   "duration_s": 0.01
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_malformed_context_denies_without_error[None-not-a-uuid]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-22"
+   ],
+   "duration_s": 0.009
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_malformed_context_denies_without_error[None-00000000-0000-0000-0000-000000000000]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-22"
+   ],
+   "duration_s": 0.01
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_malformed_context_denies_without_error[99999999999999999999999-x'; DROP TABLE tfai_company; --]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-22"
+   ],
+   "duration_s": 0.009
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_forged_company_context_for_non_member_denies",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-22"
+   ],
+   "duration_s": 0.011
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_runtime_cannot_write_tenancy_tables_or_alter_audit",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-15"
+   ],
+   "duration_s": 0.078
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_audit_append_only_even_for_superuser",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-15"
+   ],
+   "duration_s": 0.02
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_operator_role_sees_no_tenant_rows",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-04"
+   ],
+   "duration_s": 0.003
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_inactive_account_context_is_null_at_db_and_anonymous_over_http",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-24"
+   ],
+   "duration_s": 0.086
+  },
+  {
+   "nodeid": "tests/test_b02_isolation.py::test_every_company_scoped_route_denies_without_existence_signal",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-30"
+   ],
+   "duration_s": 0.408
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_clean_install_security_catalog",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-14"
+   ],
+   "duration_s": 0.073
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_first_company_entitled_user_becomes_sole_owner",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-17"
+   ],
+   "duration_s": 0.014
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_creation_requires_installation_entitlement",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-16"
+   ],
+   "duration_s": 0.114
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_entitlement_cannot_be_self_granted",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-16"
+   ],
+   "duration_s": 0.028
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_cpa_client_is_owner_pending_with_cpa_membership_only",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-07.1"
+   ],
+   "duration_s": 0.044
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_cpa_confirmation_denied_by_authority_matrix",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-07.1"
+   ],
+   "duration_s": 0.02
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_invitation_negative_paths",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-09"
+   ],
+   "duration_s": 0.107
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_intended_recipient_becomes_first_owner_atomically",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-08.1"
+   ],
+   "duration_s": 0.083
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_expired_and_self_promotion_invitations",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-09"
+   ],
+   "duration_s": 0.076
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_non_owners_cannot_grant_revoke_or_change_roles",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-10"
+   ],
+   "duration_s": 0.137
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_owner_self_role_change_and_last_owner_removal_denied",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-10"
+   ],
+   "duration_s": 0.054
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[STAFF]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-13"
+   ],
+   "duration_s": 0.065
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[REVIEWER]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-13"
+   ],
+   "duration_s": 0.067
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[AUDITOR]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-13"
+   ],
+   "duration_s": 0.067
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[APPROVER]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-13"
+   ],
+   "duration_s": 0.057
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[owner]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-13"
+   ],
+   "duration_s": 0.048
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-13"
+   ],
+   "duration_s": 0.051
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[ADMIN]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-13"
+   ],
+   "duration_s": 0.05
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_role_check_constraints_reject_fourth_role_even_for_superuser",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-13"
+   ],
+   "duration_s": 0.009
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_owner_grants_then_revokes_access_effective_next_request",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-11"
+   ],
+   "duration_s": 0.178
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_member_listing_and_management_visibility",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-18"
+   ],
+   "duration_s": 0.104
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_unauthorized_function_calls",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-19"
+   ],
+   "duration_s": 0.104
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_revoked_owner_cannot_act",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-19"
+   ],
+   "duration_s": 0.089
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_concurrent_mutual_revocation_leaves_one_owner",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-20"
+   ],
+   "duration_s": 0.15
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_concurrent_self_revocation_leaves_one_owner",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-20"
+   ],
+   "duration_s": 0.141
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_backstop_rejects_ownerless_active_company_at_commit",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-20"
+   ],
+   "duration_s": 0.08
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_pending_workspace_is_draft_preparation_only",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-21"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_pending_workspace_database_guard",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-21"
+   ],
+   "duration_s": 0.057
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_no_self_registration_route",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-12"
+   ],
+   "duration_s": 0.005
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_operator_entitlement_revocation_and_audit",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-16"
+   ],
+   "duration_s": 0.04
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_deactivating_last_active_account_owner_is_refused",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-29"
+   ],
+   "duration_s": 0.102
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_membership_change_leaving_only_inactive_account_owners_is_refused",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-29"
+   ],
+   "duration_s": 0.148
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_backstop_rejects_direct_deactivation_of_last_active_account_owner",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-29"
+   ],
+   "duration_s": 0.117
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_operator_deactivation_ends_sessions_and_reactivation_restores_sign_in_only",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-27"
+   ],
+   "duration_s": 0.167
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_account_command_input_errors",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-27"
+   ],
+   "duration_s": 0.011
+  },
+  {
+   "nodeid": "tests/test_b03_membership.py::test_token_bearing_responses_are_no_store_and_token_never_in_url_or_log",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-25"
+   ],
+   "duration_s": 0.114
+  },
+  {
+   "nodeid": "tests/test_c03_runtime_config.py::test_wsgi_load_refused_when_operator_variables_present",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-07",
+    "T12-12"
+   ],
+   "duration_s": 0.35
+  },
+  {
+   "nodeid": "tests/test_c03_runtime_config.py::test_runserver_refused_when_operator_variables_present",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-07",
+    "T12-12"
+   ],
+   "duration_s": 0.358
+  },
+  {
+   "nodeid": "tests/test_c03_runtime_config.py::test_wsgi_load_succeeds_for_unprivileged_runtime_role",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-08"
+   ],
+   "duration_s": 0.355
+  },
+  {
+   "nodeid": "tests/test_c03_runtime_config.py::test_privileged_runtime_roles_are_refused_at_every_entry_point",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-08",
+    "T12-12"
+   ],
+   "duration_s": 2.866
+  },
+  {
+   "nodeid": "tests/test_c03_runtime_config.py::test_guard_is_invoked_explicitly_not_via_registered_checks",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-12"
+   ],
+   "duration_s": 0.002
+  },
+  {
+   "nodeid": "tests/test_c03_runtime_config.py::test_compose_runtime_service_gets_runtime_variables_only",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-07"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_refuses_unmarked_cluster_before_any_change",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.179
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.07
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_smoke]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.071
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[postgres]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.083
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_test]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.082
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_testx]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.088
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[TFAI_TEST_X]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.071
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_test_a;drop]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.072
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.074
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_harness_has_no_adopt_or_override_flag",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_install_bootstrap_never_alters_an_existing_role",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.104
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_install_bootstrap_refuses_role_membership_differing_from_contract",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-09"
+   ],
+   "duration_s": 0.154
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_smoke_failing_before_server_start_leaves_unrelated_process_alive",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-10"
+   ],
+   "duration_s": 0.068
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_server_cleanup_after_failure_while_running_kills_only_its_validated_pid",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-10"
+   ],
+   "duration_s": 0.575
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_cleanup_refuses_a_pid_it_cannot_validate",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-10"
+   ],
+   "duration_s": 0.003
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_valid_run_records_commit_clean_tree_and_measured_versions",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_stale-stale or foreign results]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_missing_json-missing input: test_results.json]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_failed_teardown-teardown error]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_missing_smoke-missing input: fresh_install_smoke.log]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_failed_smoke-does not end with SMOKE_OK]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_foreign_smoke-smoke log does not belong to this run]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_dirty-working tree was not clean]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_commit_mismatch-!= environment commit]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_no_server_version-measured version missing: server_version]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_failed_test-call failed]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_junit_foreign-junit.xml run_id]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.001
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_derivation_refuses_an_invalid_run",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.038
+  },
+  {
+   "nodeid": "tests/test_ops_harness.py::test_no_hard_coded_postgresql_version_in_evidence_tools",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T12-11"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_product_code_inventory_is_clean",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.061
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_product_sql_files_never_set_tenant_context",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\\n    c.execute(f'SELECT * FROM t WHERE id = {cid}')\\n-built SQL (JoinedStr)]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\\n    c.execute('SELECT %s' % cid)\\n-built SQL (BinOp)]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\\n    c.execute('SELECT {}'.format(cid))\\n-built SQL (Call)]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def run(c, sql):\\n    c.execute(sql)\\n\\ndef g(c, x):\\n    run(c, 'SELECT ' + x)\\n-run() called with non-literal SQL]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(qs):\\n    return qs.raw('SELECT 1')\\n-raw() is not permitted]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-Q = 'SELECT 1'\\ndef f(c, x):\\n    global Q\\n    Q = Q + x\\n    c.execute(Q)\\n-execute() of non-literal 'Q']",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, v):\\n    c.execute(\"SELECT set_config('app.company_id', %s, true)\", [v])\\n-tenant-context literal]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(request):\\n    set_local(COMPANY_KEY, request.GET['c'])\\n-unexpected tenant context write]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  },
+  {
+   "nodeid": "tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src8-company context set before membership check]",
+   "when": "call",
+   "outcome": "passed",
+   "tids": [
+    "T01-26"
+   ],
+   "duration_s": 0.0
+  }
+ ]
+}

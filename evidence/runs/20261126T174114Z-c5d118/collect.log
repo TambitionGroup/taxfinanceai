@@ -1,0 +1,216 @@
+tests/test_b01_scaffold.py::test_smoke_boot_and_health
+tests/test_b01_scaffold.py::test_runtime_connects_as_unprivileged_app_role
+tests/test_b01_scaffold.py::test_bootstrap_refuses_second_run
+tests/test_b01_scaffold.py::test_operator_has_no_web_login_and_no_staff_users
+tests/test_b01_scaffold.py::test_staff_or_superuser_cannot_be_stored
+tests/test_b01_scaffold.py::test_runtime_cannot_create_accounts
+tests/test_b01_scaffold.py::test_admin_routes_absent
+tests/test_b01_scaffold.py::test_localhost_only_system_check
+tests/test_b01_scaffold.py::test_compose_publishes_loopback_only
+tests/test_b01_scaffold.py::test_runtime_role_can_run_startup_migration_check
+tests/test_b02_isolation.py::test_cpa_sees_each_company_separately_via_http
+tests/test_b02_isolation.py::test_cpa_db_context_returns_only_selected_company_rows
+tests/test_b02_isolation.py::test_forged_company_id_is_404_without_existence_signal_and_audited
+tests/test_b02_isolation.py::test_runtime_session_cannot_reach_other_company
+tests/test_b02_isolation.py::test_no_context_returns_zero_rows_in_every_rls_table
+tests/test_b02_isolation.py::test_user_only_context_is_own_membership_bootstrap_not_tenant_data
+tests/test_b02_isolation.py::test_pooled_connection_never_carries_context
+tests/test_b02_isolation.py::test_orm_outside_request_sees_nothing
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[abc-None]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[1 OR 1=1-None]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[-]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[-1-None]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[None-not-a-uuid]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[None-00000000-0000-0000-0000-000000000000]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[99999999999999999999999-x'; DROP TABLE tfai_company; --]
+tests/test_b02_isolation.py::test_forged_company_context_for_non_member_denies
+tests/test_b02_isolation.py::test_runtime_cannot_write_tenancy_tables_or_alter_audit
+tests/test_b02_isolation.py::test_audit_append_only_even_for_superuser
+tests/test_b02_isolation.py::test_operator_role_sees_no_tenant_rows
+tests/test_b02_isolation.py::test_inactive_account_context_is_null_at_db_and_anonymous_over_http
+tests/test_b02_isolation.py::test_every_company_scoped_route_denies_without_existence_signal
+tests/test_b03_membership.py::test_clean_install_security_catalog
+tests/test_b03_membership.py::test_first_company_entitled_user_becomes_sole_owner
+tests/test_b03_membership.py::test_creation_requires_installation_entitlement
+tests/test_b03_membership.py::test_entitlement_cannot_be_self_granted
+tests/test_b03_membership.py::test_cpa_client_is_owner_pending_with_cpa_membership_only
+tests/test_b03_membership.py::test_cpa_confirmation_denied_by_authority_matrix
+tests/test_b03_membership.py::test_invitation_negative_paths
+tests/test_b03_membership.py::test_intended_recipient_becomes_first_owner_atomically
+tests/test_b03_membership.py::test_expired_and_self_promotion_invitations
+tests/test_b03_membership.py::test_non_owners_cannot_grant_revoke_or_change_roles
+tests/test_b03_membership.py::test_owner_self_role_change_and_last_owner_removal_denied
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[STAFF]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[REVIEWER]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[AUDITOR]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[APPROVER]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[owner]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[ADMIN]
+tests/test_b03_membership.py::test_role_check_constraints_reject_fourth_role_even_for_superuser
+tests/test_b03_membership.py::test_owner_grants_then_revokes_access_effective_next_request
+tests/test_b03_membership.py::test_member_listing_and_management_visibility
+tests/test_b03_membership.py::test_unauthorized_function_calls
+tests/test_b03_membership.py::test_revoked_owner_cannot_act
+tests/test_b03_membership.py::test_concurrent_mutual_revocation_leaves_one_owner
+tests/test_b03_membership.py::test_concurrent_self_revocation_leaves_one_owner
+tests/test_b03_membership.py::test_backstop_rejects_ownerless_active_company_at_commit
+tests/test_b03_membership.py::test_pending_workspace_is_draft_preparation_only
+tests/test_b03_membership.py::test_pending_workspace_database_guard
+tests/test_b03_membership.py::test_no_self_registration_route
+tests/test_b03_membership.py::test_operator_entitlement_revocation_and_audit
+tests/test_b03_membership.py::test_deactivating_last_active_account_owner_is_refused
+tests/test_b03_membership.py::test_membership_change_leaving_only_inactive_account_owners_is_refused
+tests/test_b03_membership.py::test_backstop_rejects_direct_deactivation_of_last_active_account_owner
+tests/test_b03_membership.py::test_operator_deactivation_ends_sessions_and_reactivation_restores_sign_in_only
+tests/test_b03_membership.py::test_account_command_input_errors
+tests/test_b03_membership.py::test_token_bearing_responses_are_no_store_and_token_never_in_url_or_log
+tests/test_c01_concurrency.py::test_actor_deactivated_while_waiting_for_company_lock_is_refused
+tests/test_c01_concurrency.py::test_invite_by_actor_deactivated_while_waiting_is_refused
+tests/test_c01_concurrency.py::test_acceptance_by_account_deactivated_while_waiting_is_refused
+tests/test_c01_concurrency.py::test_acceptance_first_then_deactivation_waits_and_both_commit
+tests/test_c01_concurrency.py::test_invitation_from_inviter_whose_account_became_inactive_is_not_accepted
+tests/test_c01_concurrency.py::test_owner_change_first_then_deactivation_of_that_owner_is_refused
+tests/test_c01_concurrency.py::test_competing_operator_deactivations_of_the_last_two_owners
+tests/test_c01_concurrency.py::test_direct_superuser_deactivations_cannot_write_skew
+tests/test_c01_concurrency.py::test_direct_owner_change_under_repeatable_read_is_refused
+tests/test_c01_concurrency.py::test_promotion_racing_deactivation_keeps_the_invariant
+tests/test_c01_concurrency.py::test_multi_company_deactivation_orders_locks_without_deadlock
+tests/test_c01_concurrency.py::test_repeated_revoke_vs_deactivation_of_the_revoker_never_deadlocks
+tests/test_c01_concurrency.py::test_membership_company_and_user_identity_are_immutable
+tests/test_c01_concurrency.py::test_owner_set_growth_between_enumeration_and_lock_is_refused_with_rollback
+tests/test_c03_runtime_config.py::test_wsgi_load_refused_when_operator_variables_present
+tests/test_c03_runtime_config.py::test_runserver_refused_when_operator_variables_present
+tests/test_c03_runtime_config.py::test_wsgi_load_succeeds_for_unprivileged_runtime_role
+tests/test_c03_runtime_config.py::test_privileged_runtime_roles_are_refused_at_every_entry_point
+tests/test_c03_runtime_config.py::test_guard_is_invoked_explicitly_not_via_registered_checks
+tests/test_c03_runtime_config.py::test_compose_runtime_service_gets_runtime_variables_only
+tests/test_c03_runtime_config.py::test_dockerfile_copies_explicit_product_paths_only
+tests/test_c03_runtime_config.py::test_build_context_canary_excludes_env_git_evidence_and_secrets
+tests/test_c03_runtime_config.py::test_effective_compose_config_gives_operator_variables_to_operator_service_only
+tests/test_ops_harness.py::test_harness_refuses_unmarked_cluster_before_any_change
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_smoke]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[postgres]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_test]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_testx]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[TFAI_TEST_X]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_test_a;drop]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+tests/test_ops_harness.py::test_harness_refuses_stale_marker_from_another_cluster
+tests/test_ops_harness.py::test_harness_refuses_non_test_database_added_after_marking
+tests/test_ops_harness.py::test_harness_refuses_foreign_role_on_the_cluster
+tests/test_ops_harness.py::test_harness_refuses_product_role_dependency_outside_test_databases
+tests/test_ops_harness.py::test_harness_refuses_endpoint_mismatch
+tests/test_ops_harness.py::test_harness_refuses_non_canonical_or_overridden_superuser_url[url_change0]
+tests/test_ops_harness.py::test_harness_refuses_non_canonical_or_overridden_superuser_url[url_change1]
+tests/test_ops_harness.py::test_harness_refuses_non_canonical_or_overridden_superuser_url[url_change2]
+tests/test_ops_harness.py::test_harness_refuses_non_canonical_or_overridden_superuser_url[url_change3]
+tests/test_ops_harness.py::test_harness_refuses_non_canonical_or_overridden_superuser_url[url_change4]
+tests/test_ops_harness.py::test_harness_refuses_non_canonical_or_overridden_superuser_url[url_change5]
+tests/test_ops_harness.py::test_harness_refuses_url_without_explicit_port
+tests/test_ops_harness.py::test_harness_refuses_libpq_environment_overrides[PGHOSTADDR-127.0.0.2]
+tests/test_ops_harness.py::test_harness_refuses_libpq_environment_overrides[PGSERVICE-other]
+tests/test_ops_harness.py::test_harness_refuses_libpq_environment_overrides[PGHOST-192.0.2.1]
+tests/test_ops_harness.py::test_harness_refuses_libpq_environment_overrides[PGPORT-1]
+tests/test_ops_harness.py::test_harness_refuses_libpq_environment_overrides[PGOPTIONS--c search_path=x]
+tests/test_ops_harness.py::test_harness_refuses_libpq_environment_overrides[PGDATABASE-template1]
+tests/test_ops_harness.py::test_reset_refuses_when_the_lock_holder_is_not_this_run
+tests/test_ops_harness.py::test_concurrent_reset_is_refused_while_a_run_holds_the_cluster
+tests/test_ops_harness.py::test_harness_has_no_adopt_or_override_flag
+tests/test_ops_harness.py::test_install_bootstrap_never_alters_an_existing_role
+tests/test_ops_harness.py::test_install_bootstrap_refuses_role_membership_differing_from_contract
+tests/test_ops_harness.py::test_smoke_failing_before_server_start_leaves_unrelated_process_alive
+tests/test_ops_harness.py::test_server_cleanup_after_failure_while_running_kills_only_its_validated_pid
+tests/test_ops_harness.py::test_cleanup_refuses_a_pid_it_cannot_validate
+tests/test_ops_harness.py::test_cleanup_escalates_to_sigkill_only_for_the_revalidated_server
+tests/test_ops_harness.py::test_cleanup_does_not_sigkill_a_pid_whose_identity_changed
+tests/test_ops_harness.py::test_valid_run_records_commit_clean_tree_identity_and_scope
+tests/test_ops_harness.py::test_env_optional_skip_is_accepted_and_reported
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_stale-stale or foreign results]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_missing_json-missing input: test_results.json]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_truncated_json-unreadable or truncated]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_failed_teardown-teardown error]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_missing_smoke-missing input: fresh_install_smoke.log]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_failed_smoke-does not end with SMOKE_OK]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_foreign_smoke-smoke log does not belong to this run]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_smoke_other_cluster-TARGET line]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_smoke_non_test_db-TARGET line]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_dirty-working tree was not clean]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_dirty_after-working tree changed during the run]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_head_moved-HEAD after the run]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_commit_mismatch-!= environment commit]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_no_server-measured version missing: server_version]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_pg16-PostgreSQL major is not 17]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_independent-is not BUILDER]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_failed_test-call failed]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_junit_foreign-junit.xml run_id]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_junit_stale_commit-stale JUnit]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_junit_totals-suite totals]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_stale_log-test_run.log banner does not bind]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_log_counts-differs from results]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_log_failed-summary reports]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_deselected-deselected]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_targeted-is not FULL]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_consistent_subset-differ from the independent inventory]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_inventory_foreign-collected_inventory.json does not belong]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_marker_drift-markers of tests/test_t.py::test_c differ]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_result_dropped-without a result]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_duplicate-duplicate result records]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_skip_undeclared-skip without env_optional]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_junit_skip_json_pass-per-case outcome differs: JUnit skipped vs results passed]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_json_skip_junit_pass-per-case outcome differs: JUnit passed vs results skipped]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_junit_case_missing-do not match the collected node IDs]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_junit_other_case-do not match the collected node IDs]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_cluster-different cluster]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_target_port-different target]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[m_target_role-not tfai_app on a tfai_test_* database]
+tests/test_ops_harness.py::test_derivation_refuses_an_invalid_run
+tests/test_ops_harness.py::test_derivation_pass_requires_every_expected_case_and_counts_only_this_commit
+tests/test_ops_harness.py::test_derivation_marks_env_optional_skip_partial
+tests/test_ops_harness.py::test_derivation_refuses_mislabelled_or_undeclared_coverage
+tests/test_ops_harness.py::test_invalid_coverage_declarations_refuse_derivation[<lambda>-duplicate coverage declaration]
+tests/test_ops_harness.py::test_invalid_coverage_declarations_refuse_derivation[<lambda>-must be FULL or PARTIAL]
+tests/test_ops_harness.py::test_invalid_coverage_declarations_refuse_derivation[<lambda>-no TEST 0.3 row]
+tests/test_ops_harness.py::test_invalid_coverage_declarations_refuse_derivation[<lambda>-Expected_Cases must list]
+tests/test_ops_harness.py::test_invalid_coverage_declarations_refuse_derivation[<lambda>-FULL must name none]
+tests/test_ops_harness.py::test_invalid_coverage_declarations_refuse_derivation[<lambda>-PARTIAL must name its deferred]
+tests/test_ops_harness.py::test_no_hard_coded_postgresql_version_in_evidence_tools
+tests/test_ops_harness.py::test_coverage_declarations_match_the_collected_markers
+tests/test_static_inventory.py::test_product_code_inventory_is_clean
+tests/test_static_inventory.py::test_product_sql_files_never_set_tenant_context
+tests/test_static_inventory.py::test_scanner_accepts_the_approved_middleware_shape
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute(f'SELECT * FROM t WHERE id = {cid}')\n-built SQL (JoinedStr)]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute('SELECT %s' % cid)\n-built SQL (BinOp)]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute('SELECT {}'.format(cid))\n-built SQL (Call)]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute(sql='SELECT ' + cid)\n-built SQL (BinOp)]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute(query=f'SELECT {cid}')\n-built SQL (JoinedStr)]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def run(c, sql):\n    c.execute(sql)\n\ndef g(c, x):\n    run(c, 'SELECT ' + x)\n-run() called with non-literal SQL]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def run(c, sql):\n    sql = sql + ' --'\n    c.execute(sql)\n\ndef g(c):\n    run(c, 'SELECT 1')\n-rebound]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def run(c, sql):\n    c.execute(sql)\n\ndef g(c):\n    f = run\n    f(c, 'SELECT 1')\n-referenced without a call]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, s):\n    ex = c.execute\n    ex(s)\n-aliased or passed without a call]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, s):\n    getattr(c, 'execute')(s)\n-getattr of execute]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-from django.db.models.expressions import RawSQL as R\n-import of a raw-SQL API]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(qs):\n    return qs.raw('SELECT 1')\n-raw() is not permitted]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-Q = 'SELECT 1'\ndef f(c, x):\n    global Q\n    Q = Q + x\n    c.execute(Q)\n-execute() of non-literal 'Q']
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, v):\n    c.execute("SELECT SET_CONFIG('app.company_id', %s, true)", [v])\n-tenant-context literal]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(request):\n    set_local(COMPANY_KEY, request.GET['c'])\n-unexpected tenant context write]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/migrations/0099_x.py-from django.db import migrations\ndef ops(v):\n    return migrations.RunSQL(sql=['SELECT ' + v])\n-RunSQL with built SQL]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src16-membership query lacks status='ACTIVE']
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src17-membership query lacks user_id=request.user.pk]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src18-company context set before membership check]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src19-company_id must be bound once]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src20-single top-level statement]
+tests/test_static_inventory.py::test_scanner_detects_cross_module_helper_misuse
+tests/test_static_inventory.py::test_scanner_detects_tenant_setting_in_sql_files
+tests/test_static_inventory.py::test_boundary_change_on_real_middleware_requires_review[status="ACTIVE")\n            .first()-status="ACTIVE") | Membership.objects.all()\n            .first()]
+tests/test_static_inventory.py::test_boundary_change_on_real_middleware_requires_review[status="ACTIVE")\n            .first()-status="ACTIVE").exclude(role="NONE")\n            .first()]
+tests/test_static_inventory.py::test_boundary_change_on_real_middleware_requires_review[.filter(company_id=company_id, user_id=request.user.pk, status="ACTIVE")-new2]
+tests/test_static_inventory.py::test_boundary_change_on_real_middleware_requires_review[if membership is None:-if membership is None and request.method != "OPTIONS":]
+tests/test_static_inventory.py::test_boundary_change_on_real_context_module_requires_review
+tests/test_static_inventory.py::test_migration_sql_sources_are_reviewed_and_scanned[from django.db import migrations\ndef ops(v):\n    return migrations.RunSQL(['SELECT ' + v])\n-RunSQL with built SQL]
+tests/test_static_inventory.py::test_migration_sql_sources_are_reviewed_and_scanned[src1-RunSQL with built SQL]
+tests/test_static_inventory.py::test_migration_sql_sources_are_reviewed_and_scanned[src2-not a reviewed, scanned tenancy/sql file]
+tests/test_static_inventory.py::test_migration_sql_sources_are_reviewed_and_scanned[src3-not a reviewed, scanned tenancy/sql file]
+
+214 tests collected in 0.06s

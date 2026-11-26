@@ -1,0 +1,21 @@
+{
+ "run_id": "20261126T164103Z-04b549",
+ "evidence_class": "BUILDER",
+ "commit": "92adae3336d6ab0c545596ebca78616907bb62a1",
+ "clean_tree": true,
+ "measured": {
+  "server_version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+  "python": "3.12.3",
+  "django": "5.2.19",
+  "psycopg": "3.3.9",
+  "server_version_num": "170012"
+ },
+ "tests_passed": 113,
+ "inputs": {
+  "environment.json": "0c92ae2db2b53b09203e0b23f9caec877061439cdffcca1e85a4d54ca0f09b3c",
+  "test_results.json": "7600139158ad2885d4bfc76a8f7a916d3a6e64ac598ec1748d0bbb545b07462d",
+  "junit.xml": "c3cef57c7a01e0b82c8113e31d0402808784f5771a46f60212071c0ee0502f30",
+  "test_run.log": "6fd1a1381d5c4ce89bd4960bed3665e3c35e4611117a0e56f289f5498a33f72e",
+  "fresh_install_smoke.log": "e60d749ad66a0a46d7697e73c1cbf8dcb4426e09f006ac1595a1e4200581787d"
+ }
+}

@@ -10,7 +10,9 @@ Connections used:
 import json
 import os
 import secrets
+import subprocess
 import uuid
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tfai_site.settings")
@@ -28,8 +30,21 @@ from django.core.management import call_command  # noqa: E402
 # Test-only: fast hasher for synthetic identities (production default unchanged).
 settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
-RUN = secrets.token_hex(3)
+RUN = secrets.token_hex(3)  # suffix for synthetic identities in this session
+# C-06: evidence run identity (set by ops/evidence_run.sh); ad-hoc runs are never valid evidence.
+RUN_ID = os.environ.get("TFAI_RUN_ID") or f"adhoc-{RUN}"
 SYNTHETIC_DOMAIN = "synthetic.invalid"
+
+
+def _head_commit():
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent.parent,
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+HEAD_COMMIT = _head_commit()
 
 
 def synth_email(label):
@@ -83,27 +98,106 @@ _RESULTS = []
 
 
 def pytest_runtest_logreport(report):
-    if report.when == "call" or (report.when == "setup" and report.outcome != "passed"):
+    """Every call outcome, plus any setup or teardown that did not pass (C-06)."""
+    if report.when == "call" or report.outcome != "passed":
         tids = []
         for name, args in getattr(report, "tid_marks", []):
-            tids.extend(args)
-        _RESULTS.append(
-            {"nodeid": report.nodeid, "outcome": report.outcome, "tids": tids, "duration_s": round(report.duration, 3)}
-        )
+            if name == "tid":
+                tids.extend(args)
+        # setup/teardown failure -> "error"; a skip anywhere stays "skipped" (both invalidate evidence)
+        outcome = report.outcome if report.when == "call" else ("error" if report.failed else report.outcome)
+        rec = {"nodeid": report.nodeid, "when": report.when, "outcome": outcome, "tids": tids,
+               "duration_s": round(report.duration, 3)}
+        env_opt = [args for name, args in getattr(report, "tid_marks", []) if name == "env_optional"]
+        if env_opt:
+            rec["env_optional"] = list(env_opt[0])
+        _RESULTS.append(rec)
 
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield
     rep = outcome.get_result()
-    rep.tid_marks = [(m.name, m.args) for m in item.iter_markers("tid")]
+    rep.tid_marks = [(m.name, m.args) for m in item.iter_markers() if m.name in ("tid", "env_optional")]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _junit_run_id(record_testsuite_property):
+    """Embed the run ID in the JUnit XML so stale or foreign files are detectable (C-06)."""
+    record_testsuite_property("run_id", RUN_ID)
+    record_testsuite_property("commit", HEAD_COMMIT or "")
+
+
+_COLLECTED = []
+
+
+def pytest_report_header(config):
+    """Run- and commit-bound banner in the test log (C-06, S01R-06)."""
+    return [f"TFAI_RUN_ID={RUN_ID} COMMIT={HEAD_COMMIT}"]
+
+
+def _marks(item):
+    tids, env_opt = [], []
+    for m in item.iter_markers():
+        if m.name == "tid":
+            tids.extend(m.args)
+        elif m.name == "env_optional":
+            env_opt.extend(m.args)
+    return tids, env_opt
+
+
+def pytest_collection_finish(session):
+    _COLLECTED[:] = [item.nodeid for item in session.items]
+    path = os.environ.get("TFAI_COLLECT_INVENTORY")  # independent pre-run inventory (ops/evidence_run.sh)
+    if path:
+        items = []
+        for item in session.items:
+            tids, env_opt = _marks(item)
+            items.append({"nodeid": item.nodeid, "tids": tids, "env_optional": env_opt})
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"run": RUN_ID, "commit": HEAD_COMMIT, "items": items}, fh, indent=1)
+
+
+def _invocation(config):
+    """Execution scope of this session (S01R-06): FULL only without paths, -k, -m or deselection."""
+    from_testpaths = config.args_source == pytest.Config.ArgsSource.TESTPATHS
+    opt = config.option
+    inv = {"args": list(config.invocation_params.args), "paths": [] if from_testpaths else list(config.args),
+           "keyword": getattr(opt, "keyword", "") or "", "markexpr": getattr(opt, "markexpr", "") or "",
+           "deselect": list(getattr(opt, "deselect", None) or []), "lf": bool(getattr(opt, "lf", False)),
+           "exitfirst": bool(getattr(opt, "maxfail", 0))}
+    inv["scope"] = "FULL" if not (inv["paths"] or inv["keyword"] or inv["markexpr"] or inv["deselect"] or inv["lf"]
+                                  or inv["exitfirst"]) else "TARGETED"
+    return inv
+
+
+def _measure_target():
+    """Measured through the runtime role on the database the tests actually use (S01R-06)."""
+    try:
+        with psycopg.connect(app_dsn()) as conn:
+            row = conn.execute(
+                "SELECT version(), current_setting('server_version_num'), inet_server_port(), "
+                "current_database(), current_user").fetchone()
+        keys = ("server_version", "server_version_num", "server_port", "database", "role")
+        target = dict(zip(keys, (str(v) if v is not None else None for v in row)))
+        with psycopg.connect(super_dsn()) as conn:  # cluster identity of the database actually tested
+            sysid, db = conn.execute("SELECT system_identifier, current_database() FROM pg_control_system()").fetchone()
+        target["system_identifier"] = str(sysid)
+        if db != target["database"]:
+            target["error"] = "superuser and runtime connections reached different databases"
+        return target
+    except (psycopg.Error, KeyError) as exc:
+        return {"error": exc.__class__.__name__}
 
 
 def pytest_sessionfinish(session, exitstatus):
     path = os.environ.get("TFAI_RESULTS_JSON")
     if path:
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"run": RUN, "exitstatus": int(exitstatus), "results": _RESULTS}, fh, indent=1)
+            json.dump({"run": RUN_ID, "commit": HEAD_COMMIT, "exitstatus": int(exitstatus),
+                       "invocation": _invocation(session.config), "collected": _COLLECTED,
+                       "measured_target": _measure_target(), "results": _RESULTS},
+                      fh, indent=1)
 
 
 def new_uuid():

@@ -27,13 +27,15 @@ DEBUG = os.environ.get("TFAI_DEBUG", "0") == "1"
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("TFAI_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
 # django.contrib.admin is intentionally NOT installed (FC-01.09).
+# tenancy precedes staticfiles so its guarded runserver command takes
+# precedence (C-03, FC-10.09).
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
-    "django.contrib.staticfiles",
     "tenancy",
+    "django.contrib.staticfiles",
 ]
 
 MIDDLEWARE = [

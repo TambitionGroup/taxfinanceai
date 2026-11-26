@@ -1,0 +1,152 @@
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: auth, contenttypes, sessions, tenancy
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying sessions.0001_initial... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+INSTALL_OK db=tfai_test_main
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/claude/taxfinanceai/.venv/bin/python
+rootdir: /home/claude/taxfinanceai
+configfile: pytest.ini
+testpaths: tests
+collecting ... collected 113 items
+
+tests/test_b01_scaffold.py::test_smoke_boot_and_health PASSED            [  0%]
+tests/test_b01_scaffold.py::test_runtime_connects_as_unprivileged_app_role PASSED [  1%]
+tests/test_b01_scaffold.py::test_bootstrap_refuses_second_run PASSED     [  2%]
+tests/test_b01_scaffold.py::test_operator_has_no_web_login_and_no_staff_users PASSED [  3%]
+tests/test_b01_scaffold.py::test_staff_or_superuser_cannot_be_stored PASSED [  4%]
+tests/test_b01_scaffold.py::test_runtime_cannot_create_accounts PASSED   [  5%]
+tests/test_b01_scaffold.py::test_admin_routes_absent PASSED              [  6%]
+tests/test_b01_scaffold.py::test_localhost_only_system_check PASSED      [  7%]
+tests/test_b01_scaffold.py::test_compose_publishes_loopback_only PASSED  [  7%]
+tests/test_b01_scaffold.py::test_runtime_role_can_run_startup_migration_check PASSED [  8%]
+tests/test_b02_isolation.py::test_cpa_sees_each_company_separately_via_http PASSED [  9%]
+tests/test_b02_isolation.py::test_cpa_db_context_returns_only_selected_company_rows PASSED [ 10%]
+tests/test_b02_isolation.py::test_forged_company_id_is_404_without_existence_signal_and_audited PASSED [ 11%]
+tests/test_b02_isolation.py::test_runtime_session_cannot_reach_other_company PASSED [ 12%]
+tests/test_b02_isolation.py::test_no_context_returns_zero_rows_in_every_rls_table PASSED [ 13%]
+tests/test_b02_isolation.py::test_user_only_context_is_own_membership_bootstrap_not_tenant_data PASSED [ 14%]
+tests/test_b02_isolation.py::test_pooled_connection_never_carries_context PASSED [ 15%]
+tests/test_b02_isolation.py::test_orm_outside_request_sees_nothing PASSED [ 15%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[abc-None] PASSED [ 16%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[1 OR 1=1-None] PASSED [ 17%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[-] PASSED [ 18%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[-1-None] PASSED [ 19%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[None-not-a-uuid] PASSED [ 20%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[None-00000000-0000-0000-0000-000000000000] PASSED [ 21%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[99999999999999999999999-x'; DROP TABLE tfai_company; --] PASSED [ 22%]
+tests/test_b02_isolation.py::test_forged_company_context_for_non_member_denies PASSED [ 23%]
+tests/test_b02_isolation.py::test_runtime_cannot_write_tenancy_tables_or_alter_audit PASSED [ 23%]
+tests/test_b02_isolation.py::test_audit_append_only_even_for_superuser PASSED [ 24%]
+tests/test_b02_isolation.py::test_operator_role_sees_no_tenant_rows PASSED [ 25%]
+tests/test_b02_isolation.py::test_inactive_account_context_is_null_at_db_and_anonymous_over_http PASSED [ 26%]
+tests/test_b02_isolation.py::test_every_company_scoped_route_denies_without_existence_signal PASSED [ 27%]
+tests/test_b03_membership.py::test_clean_install_security_catalog PASSED [ 28%]
+tests/test_b03_membership.py::test_first_company_entitled_user_becomes_sole_owner PASSED [ 29%]
+tests/test_b03_membership.py::test_creation_requires_installation_entitlement PASSED [ 30%]
+tests/test_b03_membership.py::test_entitlement_cannot_be_self_granted PASSED [ 30%]
+tests/test_b03_membership.py::test_cpa_client_is_owner_pending_with_cpa_membership_only PASSED [ 31%]
+tests/test_b03_membership.py::test_cpa_confirmation_denied_by_authority_matrix PASSED [ 32%]
+tests/test_b03_membership.py::test_invitation_negative_paths PASSED      [ 33%]
+tests/test_b03_membership.py::test_intended_recipient_becomes_first_owner_atomically PASSED [ 34%]
+tests/test_b03_membership.py::test_expired_and_self_promotion_invitations PASSED [ 35%]
+tests/test_b03_membership.py::test_non_owners_cannot_grant_revoke_or_change_roles PASSED [ 36%]
+tests/test_b03_membership.py::test_owner_self_role_change_and_last_owner_removal_denied PASSED [ 37%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[STAFF] PASSED [ 38%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[REVIEWER] PASSED [ 38%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[AUDITOR] PASSED [ 39%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[APPROVER] PASSED [ 40%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[owner] PASSED [ 41%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[] PASSED [ 42%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[ADMIN] PASSED [ 43%]
+tests/test_b03_membership.py::test_role_check_constraints_reject_fourth_role_even_for_superuser PASSED [ 44%]
+tests/test_b03_membership.py::test_owner_grants_then_revokes_access_effective_next_request PASSED [ 45%]
+tests/test_b03_membership.py::test_member_listing_and_management_visibility PASSED [ 46%]
+tests/test_b03_membership.py::test_unauthorized_function_calls PASSED    [ 46%]
+tests/test_b03_membership.py::test_revoked_owner_cannot_act PASSED       [ 47%]
+tests/test_b03_membership.py::test_concurrent_mutual_revocation_leaves_one_owner PASSED [ 48%]
+tests/test_b03_membership.py::test_concurrent_self_revocation_leaves_one_owner PASSED [ 49%]
+tests/test_b03_membership.py::test_backstop_rejects_ownerless_active_company_at_commit PASSED [ 50%]
+tests/test_b03_membership.py::test_pending_workspace_is_draft_preparation_only PASSED [ 51%]
+tests/test_b03_membership.py::test_pending_workspace_database_guard PASSED [ 52%]
+tests/test_b03_membership.py::test_no_self_registration_route PASSED     [ 53%]
+tests/test_b03_membership.py::test_operator_entitlement_revocation_and_audit PASSED [ 53%]
+tests/test_b03_membership.py::test_deactivating_last_active_account_owner_is_refused PASSED [ 54%]
+tests/test_b03_membership.py::test_membership_change_leaving_only_inactive_account_owners_is_refused PASSED [ 55%]
+tests/test_b03_membership.py::test_backstop_rejects_direct_deactivation_of_last_active_account_owner PASSED [ 56%]
+tests/test_b03_membership.py::test_operator_deactivation_ends_sessions_and_reactivation_restores_sign_in_only PASSED [ 57%]
+tests/test_b03_membership.py::test_account_command_input_errors PASSED   [ 58%]
+tests/test_b03_membership.py::test_token_bearing_responses_are_no_store_and_token_never_in_url_or_log PASSED [ 59%]
+tests/test_c03_runtime_config.py::test_wsgi_load_refused_when_operator_variables_present PASSED [ 60%]
+tests/test_c03_runtime_config.py::test_runserver_refused_when_operator_variables_present PASSED [ 61%]
+tests/test_c03_runtime_config.py::test_wsgi_load_succeeds_for_unprivileged_runtime_role PASSED [ 61%]
+tests/test_c03_runtime_config.py::test_privileged_runtime_roles_are_refused_at_every_entry_point PASSED [ 62%]
+tests/test_c03_runtime_config.py::test_guard_is_invoked_explicitly_not_via_registered_checks PASSED [ 63%]
+tests/test_c03_runtime_config.py::test_compose_runtime_service_gets_runtime_variables_only PASSED [ 64%]
+tests/test_ops_harness.py::test_harness_refuses_unmarked_cluster_before_any_change PASSED [ 65%]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai] PASSED [ 66%]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_smoke] PASSED [ 67%]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[postgres] PASSED [ 68%]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_test] PASSED [ 69%]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_testx] PASSED [ 69%]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[TFAI_TEST_X] PASSED [ 70%]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_test_a;drop] PASSED [ 71%]
+tests/test_ops_harness.py::test_harness_refuses_database_without_test_prefix[tfai_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx] PASSED [ 72%]
+tests/test_ops_harness.py::test_harness_has_no_adopt_or_override_flag PASSED [ 73%]
+tests/test_ops_harness.py::test_install_bootstrap_never_alters_an_existing_role PASSED [ 74%]
+tests/test_ops_harness.py::test_install_bootstrap_refuses_role_membership_differing_from_contract PASSED [ 75%]
+tests/test_ops_harness.py::test_smoke_failing_before_server_start_leaves_unrelated_process_alive PASSED [ 76%]
+tests/test_ops_harness.py::test_server_cleanup_after_failure_while_running_kills_only_its_validated_pid PASSED [ 76%]
+tests/test_ops_harness.py::test_cleanup_refuses_a_pid_it_cannot_validate PASSED [ 77%]
+tests/test_ops_harness.py::test_valid_run_records_commit_clean_tree_and_measured_versions PASSED [ 78%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_stale-stale or foreign results] PASSED [ 79%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_missing_json-missing input: test_results.json] PASSED [ 80%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_failed_teardown-teardown error] PASSED [ 81%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_missing_smoke-missing input: fresh_install_smoke.log] PASSED [ 82%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_failed_smoke-does not end with SMOKE_OK] PASSED [ 83%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_foreign_smoke-smoke log does not belong to this run] PASSED [ 84%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_dirty-working tree was not clean] PASSED [ 84%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_commit_mismatch-!= environment commit] PASSED [ 85%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_no_server_version-measured version missing: server_version] PASSED [ 86%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_failed_test-call failed] PASSED [ 87%]
+tests/test_ops_harness.py::test_invalid_runs_are_refused_with_a_reason[_junit_foreign-junit.xml run_id] PASSED [ 88%]
+tests/test_ops_harness.py::test_derivation_refuses_an_invalid_run PASSED [ 89%]
+tests/test_ops_harness.py::test_no_hard_coded_postgresql_version_in_evidence_tools PASSED [ 90%]
+tests/test_static_inventory.py::test_product_code_inventory_is_clean PASSED [ 91%]
+tests/test_static_inventory.py::test_product_sql_files_never_set_tenant_context PASSED [ 92%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute(f'SELECT * FROM t WHERE id = {cid}')\n-built SQL (JoinedStr)] PASSED [ 92%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute('SELECT %s' % cid)\n-built SQL (BinOp)] PASSED [ 93%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute('SELECT {}'.format(cid))\n-built SQL (Call)] PASSED [ 94%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def run(c, sql):\n    c.execute(sql)\n\ndef g(c, x):\n    run(c, 'SELECT ' + x)\n-run() called with non-literal SQL] PASSED [ 95%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(qs):\n    return qs.raw('SELECT 1')\n-raw() is not permitted] PASSED [ 96%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-Q = 'SELECT 1'\ndef f(c, x):\n    global Q\n    Q = Q + x\n    c.execute(Q)\n-execute() of non-literal 'Q'] PASSED [ 97%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, v):\n    c.execute("SELECT set_config('app.company_id', %s, true)", [v])\n-tenant-context literal] PASSED [ 98%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(request):\n    set_local(COMPANY_KEY, request.GET['c'])\n-unexpected tenant context write] PASSED [ 99%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src8-company context set before membership check] PASSED [100%]
+
+- generated xml file: /home/claude/taxfinanceai/evidence/runs/20261126T164103Z-04b549/junit.xml -
+============================= 113 passed in 10.13s =============================

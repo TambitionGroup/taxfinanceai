@@ -1,24 +1,42 @@
 #!/usr/bin/env bash
 # T12-01 fresh-install smoke following README §2-§4: new venv from hash locks,
 # new database, Operator bootstrap, runserver on 127.0.0.1, HTTP checks.
-# Required env: TFAI_PG_SUPER_URL, TFAI_DB_PORT. Destroys/recreates database tfai_smoke.
+# Required env: TFAI_PG_SUPER_URL, TFAI_DB_PORT. Optional: TFAI_DB_NAME
+# (default tfai_test_smoke), TFAI_RUN_ID (evidence run), TFAI_SMOKE_HTTP_PORT.
+# C-04: resets the disposable test cluster (marker AND tfai_test_* name, checked
+# first). C-05: cleanup terminates only the validated server PID it started.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=ops/test_cluster_guard.sh
+source ops/test_cluster_guard.sh
+# shellcheck source=ops/lib_server.sh
+source ops/lib_server.sh
+DB="${TFAI_DB_NAME:-tfai_test_smoke}"
+export TFAI_DB_NAME="$DB" TFAI_DB_HOST="${TFAI_DB_HOST:-127.0.0.1}"
+tfai_require_disposable "$DB"
+echo "RUN_ID=${TFAI_RUN_ID:-adhoc}"
+echo "COMMIT=$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 PYBIN="${TFAI_BASE_PYTHON:-python3.12}"
 WORK="$(mktemp -d)"
 PORT="${TFAI_SMOKE_HTTP_PORT:-8765}"
-trap 'rc=$?; [ $rc -ne 0 ] && [ -f "$WORK/server.log" ] && { echo "--- server.log"; tail -20 "$WORK/server.log"; }; kill "${SERVER_PID:-0}" 2>/dev/null || true; rm -rf "$WORK"' EXIT
+trap 'rc=$?; [ $rc -ne 0 ] && [ -f "$WORK/server.log" ] && { echo "--- server.log"; tail -20 "$WORK/server.log"; }; tfai_server_cleanup; rm -rf "$WORK"' EXIT
 step() { echo "== $*"; }
+# Test seam (T12-10): fail before the server starts and before any cluster change.
+if [ "${TFAI_SMOKE_FAIL_AT:-}" = before_server ]; then echo "SMOKE_INJECTED_FAILURE before_server" >&2; exit 1; fi
+tfai_harness_lock
 step "fresh venv from requirements.lock (--require-hashes)"
 "$PYBIN" -m venv "$WORK/venv"
 "$WORK/venv/bin/pip" install -q --require-hashes -r requirements.lock
 "$WORK/venv/bin/python" -c 'import django,psycopg;print("django",django.get_version(),"psycopg",psycopg.__version__)'
 rnd() { "$WORK/venv/bin/python" -c 'import secrets;print(secrets.token_urlsafe(24))'; }
-export TFAI_DB_HOST=127.0.0.1 TFAI_DB_NAME=tfai_smoke TFAI_PYTHON="$WORK/venv/bin/python"
+export TFAI_DB_NAME="$DB" TFAI_PYTHON="$WORK/venv/bin/python"
 export TFAI_SECRET_KEY="$(rnd)" TFAI_OPERATOR_DB_PASSWORD="$(rnd)" TFAI_DB_PASSWORD="$(rnd)"
-psql "$TFAI_PG_SUPER_URL" -X -q -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS tfai_smoke WITH (FORCE)"
+step "reset disposable test cluster"
+tfai_reset_cluster
 step "install_local.sh"
 ops/install_local.sh
+# S01R-06-R: bind this smoke run to the cluster and database it actually installed into.
+echo "TARGET database=$(psql "${TFAI_PG_SUPER_URL%/postgres}/$DB" -XAtq -v ON_ERROR_STOP=1 -c 'SELECT current_database()') system_identifier=$(psql "$TFAI_PG_SUPER_URL" -XAtq -v ON_ERROR_STOP=1 -c 'SELECT system_identifier FROM pg_control_system()')"
 step "operator bootstrap + synthetic account + entitlement"
 rnd > "$WORK/first.pw"
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
@@ -27,10 +45,9 @@ export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
 if "$TFAI_PYTHON" manage.py tfai_bootstrap --email again@synthetic.invalid --password-file "$WORK/first.pw" 2>"$WORK/err"; then
   echo "FAIL: second bootstrap accepted"; exit 1; fi
 grep -q E-BOOT-EXISTS "$WORK/err" && echo "second bootstrap refused: E-BOOT-EXISTS"
-step "runserver 127.0.0.1:$PORT (runtime env without operator credentials)"
-( unset TFAI_OPERATOR_DB_USER TFAI_OPERATOR_DB_PASSWORD; exec "$TFAI_PYTHON" manage.py runserver "127.0.0.1:$PORT" --noreload ) >"$WORK/server.log" 2>&1 &
-SERVER_PID=$!
-for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/healthz" && break; sleep 0.2; done
+step "runserver 127.0.0.1:$PORT (runtime env without operator credentials; guarded by tfai.E003/E004)"
+tfai_server_start 127.0.0.1 "$PORT" "$WORK/server.log"
+tfai_server_wait_healthy
 check() { local path=$1 want=$2; local got; got=$(curl -s -o "$WORK/body" -w '%{http_code}' "http://127.0.0.1:$PORT$path");
   echo "GET $path -> $got (want $want)"; [ "$got" = "$want" ]; }
 check /healthz 200; cat "$WORK/body"; echo

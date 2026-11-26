@@ -1,7 +1,10 @@
+from functools import wraps
+
 from django.contrib.auth.decorators import login_required
 from django.db import connection
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from . import audit, authority, services
@@ -64,10 +67,28 @@ def company_home(request, company_id):
 # B-03: company creation, invitations, membership administration.
 
 
+def no_store(view):
+    """C-02: token-bearing pages must not be cached by browsers or proxies.
+
+    never_cache sets ``Cache-Control: max-age=0, no-cache, no-store,
+    must-revalidate, private``; ``Pragma: no-cache`` covers HTTP/1.0 caches.
+    """
+    cached = never_cache(view)
+
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        response = cached(request, *args, **kwargs)
+        response["Pragma"] = "no-cache"
+        return response
+
+    return wrapped
+
+
 def _error(request, err):
     return render(request, "tenancy/error.html", {"code": err.code}, status=err.http_status)
 
 
+@no_store
 @login_required
 @require_http_methods(["GET", "POST"])
 def company_new(request):
@@ -89,6 +110,7 @@ def company_new(request):
     return render(request, "tenancy/company_new.html", {"form": form, "kinds": kinds})
 
 
+@no_store
 @require_POST
 def invite(request, company_id):
     form = InviteForm(request.POST)
@@ -121,6 +143,7 @@ def change_membership(request, company_id, membership_id):
     return redirect("company_home", company_id=company_id)
 
 
+@no_store
 @login_required
 @require_http_methods(["GET", "POST"])
 def accept_invitation(request):
