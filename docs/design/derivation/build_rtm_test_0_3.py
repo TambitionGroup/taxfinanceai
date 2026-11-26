@@ -62,7 +62,34 @@ REVISED = {
                "Serial outcomes only: approve then v2 (confirmation superseded, P1 PROPOSED) or v2 then approve fails E-VER-STALE; no interleaving leaves a non-superseded confirmation for a non-current version, actionable instructions or an attestation for v1",
                "FC-05.02;FC-05.05"),
 }
-PRIORITY_P0 = {"T09-03": "PRIORITY_P0_F-05", "T09-04": "PRIORITY_P0_F-05"}
+PRIORITY_P0 = {"T09-03": "PRIORITY_P0_F-05"}
+
+# Revision 1 (FD03-09): NOT_EXECUTED row replaced by phase-specific sub-assertions (P0 kept; no demotion).
+SPLIT_REPLACE = {
+    "T09-04": [
+        (".1", "Start a run on a CO-B task with a provider not permitted by CO-B policy",
+         "Denied E-POL-PROVIDER before payload assembly; adapter call counter 0; audit DENY", "FC-08.05;FC-08.06", "B-10"),
+        (".2", "Owner switches a CO-B task to a provider not permitted by CO-B policy",
+         "Denied E-POL-PROVIDER; task epoch, checkpoint and any RUNNING run unchanged; adapter call counter 0", "FC-08.05;FC-08.09", "B-17"),
+    ],
+}
+# Revision 1 (FD03-09): builder-BLOCKED row kept unchanged as evidence; superseded by phase-specific rows (no API exists).
+# Suffixes replace the last ".n" of the superseded ID (T01-02.2 -> T01-02.3, .4, .5).
+SUPERSEDE = {
+    "T01-02.2": [
+        (".3", "USER-B requests CO-A source detail and source download by forged ID via UI routes, and the blob by direct file path",
+         "HTTP 404 identical to an absent ID for every request; blob not reachable by path; audit DENY", "FC-01.08;FC-02.03", "B-04", "tests/test_b04_sources.py"),
+        (".4", "USER-B requests CO-A proposal detail, preview, instructions and decision routes by forged ID via UI routes",
+         "HTTP 404 identical to an absent ID for every request; audit DENY", "FC-01.08;FC-05.05", "B-06", "tests/test_b06_proposals.py"),
+        (".5", "USER-B requests CO-A draft and full export routes by forged ID via UI routes",
+         "HTTP 404 identical to an absent ID for every request; audit DENY", "FC-01.08;FC-10.06", "B-20", "tests/test_b20_export.py"),
+    ],
+}
+MVP_PHASE_ITEMS = {"B-12", "B-13", "B-14", "B-15", "B-16", "B-17", "B-18", "B-19", "B-20", "B-21", "B-22", "B-23"}
+
+
+def phase_of(backlog):
+    return "MVP" if set(backlog.split(";")) & MVP_PHASE_ITEMS else "ALPHA"
 
 # ---------------------------------------------------------------- new assertions
 # (id, group, pri, pol, fixture, stimulus, oracle, requirement_refs, fc_refs, level, target, backlog)
@@ -77,7 +104,7 @@ NEW = [
      "Only tenancy.context.set_local sets tenant settings, only with request.user.pk and a membership-validated company UUID; no string-built SQL from untrusted input",
      "M-01;NFR-001;NFR-002;QA-S01-005", "FC-01.08", "STATIC", "tests/test_static_inventory.py", "C-07"),
     ("T01-27", "MVP-12", "P1", "NEG", "FX-M01", "Operator runs tfai_account --deactivate for USER-X with an open session, then --reactivate",
-     "USER-X's sessions deleted; next request anonymous; sign-in refused while inactive; reactivation restores sign-in but not revoked memberships; OPERATOR audit events",
+     "USER-X's sessions deleted; next request anonymous; sign-in refused while inactive; reactivation restores sign-in but neither revoked memberships nor superseded confirmations; OPERATOR audit events",
      "M-12;NFR-005", "FC-01.13", "CLI", "tests/test_b03_membership.py", "C-08"),
     ("T01-28", "MVP-01", "P1", "POS", "FX-M01", "CPA-AB and USER-A propose a ledger designation change; OWNER-A applies one and declines the other; CPA-AB attempts to apply",
      "Requests OPEN then APPLIED/DECLINED by Owner only; applied change creates the real setting version; CPA apply denied E-AUTH-ROLE",
@@ -103,8 +130,8 @@ NEW = [
     ("T04-20", "MVP-04", "P0", "POS", "FX-M04", "Approved journal with two debit lines and one credit line; fresh snapshot rows for the key in a different row order; second snapshot with one line amount moved between accounts",
      "First: MATCH (multiset equality, order independent) and VERIFIED_POSTED; second (on a separate proposal): MISMATCH",
      "M-04;PST-003", "FC-04.03", "SERVICE", "tests/test_b07_readback.py", "B-07"),
-    ("T04-21", "MVP-04", "P1", "NEG", "FX-M04", "Two proposals (or two artifacts) resolve to the same ledger invoice number; register and compare both",
-     "First delivery PREPARED; second refused E-DELIVERY-EXISTS with POTENTIAL_REPEAT_DELIVERY (HIGH) linked to both; unique (company, designation, invoice number)",
+    ("T04-21", "MVP-04", "P1", "NEG", "FX-M04", "Two proposals resolve to the same ledger invoice number; the first prepares a delivery, then the second registers an artifact",
+     "First: MATCH comparison and PREPARED; second proposal's registration refused E-DELIVERY-EXISTS with POTENTIAL_REPEAT_DELIVERY (HIGH) linked to both; unique (company, ledger identity, invoice number)",
      "M-04;AR-013;AR-014;NFR-004", "FC-06.01;FC-06.02", "DB", "tests/test_b15_delivery.py", "B-15"),
     ("T04-22", "MVP-04", "P1", "NEG", "FX-M04", "Delivery DELIVERY_UNVERIFIED; Owner appends evidence attestation; attempt transition to PREPARED and any send action",
      "SENT_OWNER_ATTESTED with evidence source; no transition to PREPARED; no send or resend path exists; posting and payment states unchanged",
@@ -158,7 +185,7 @@ NEW = [
      "CO-A RELEASED; CO-B remains QUARANTINED and frozen; instance stays RESTORED_QUARANTINE until all companies are released",
      "M-11;NFR-001;NFR-006", "FC-10.05", "SERVICE", "tests/test_b19_backup_restore.py", "B-19"),
     ("T11-11", "MVP-11", "P1", "NEG", "FX-M11", "Backup taken with P1 APPROVED_PENDING_POSTING; after restore the fresh snapshot contains P1's TFAI reference",
-     "POSSIBLE_UNRECORDED_POSTING (HIGH) on P1; P1 requires reconfirmation; no replay; no attestation inferred",
+     "POSSIBLE_UNRECORDED_POSTING (HIGH) on P1; every pre-restore confirmation of the company superseded RESTORE_RELEASE, including P1's; P1 blocked from re-approval until the flag is resolved with evidence; no replay; no attestation inferred",
      "M-11;NFR-004;NFR-014;LED-005", "FC-10.05;FC-05.06", "SERVICE", "tests/test_b19_backup_restore.py", "B-19"),
     ("T11-12", "MVP-11", "P1", "NEG", "FX-M11", "Flip one byte of the age-encrypted archive; replace manifest with a self-consistent forged manifest without re-encryption",
      "Verify and restore fail closed (decryption authentication failure); no partial restore",
@@ -169,15 +196,73 @@ NEW = [
     ("T12-08", "MVP-12", "P0", "NEG", "FX-M12", "Configure the web process to connect as tfai_migrator, as a superuser, and as a role that is a member of tfai_svc",
      "Web start refused by system check tfai.E004 in each case; tfai_app start succeeds",
      "M-12;NFR-002;QA-S01-004", "FC-10.09", "CLI", "tests/test_c03_runtime_config.py", "C-03"),
-    ("T12-09", "MVP-12", "P0", "NEG", "FX-M12", "Run the test runner and role bootstrap against a cluster without the disposable marker, a database without the tfai_test_ prefix, and a cluster where tfai_app already exists",
-     "Each refused before any DROP/CREATE/ALTER; existing roles and databases unchanged (catalog snapshot equal before and after)",
-     "M-12;NFR-010;QA-S01-003", "FC-10.09", "CLI", "tests/test_ops_harness.py", "C-04"),
+    ("T12-09", "MVP-12", "P0", "NEG", "FX-M12", "Run the test runner and bootstrap against (a) a cluster without the disposable marker, (b) a marked cluster but a database without the tfai_test_ prefix, (c) an install where tfai_app already exists with different attributes",
+     "(a) and (b) refused before any DROP/CREATE/ALTER (marker AND prefix required; no override flag); (c) bootstrap refuses to ALTER the existing role; catalog snapshot equal before and after",
+     "M-12;NFR-010;QA-S01-003", "FC-10.11", "CLI", "tests/test_ops_harness.py", "C-04"),
     ("T12-10", "MVP-12", "P1", "NEG", "FX-M12", "Force the smoke script to fail before the server starts and while it runs; an unrelated process shares the session",
      "Cleanup terminates only the validated PID it started; unrelated process alive; non-zero exit reported",
-     "M-12;NFR-010;QA-S01-008", "FC-10.09", "CLI", "tests/test_ops_harness.py", "C-05"),
+     "M-12;NFR-010;QA-S01-008", "FC-10.11", "CLI", "tests/test_ops_harness.py", "C-05"),
     ("T12-11", "MVP-12", "P0", "NEG", "FX-M12", "Evidence derivation with a stale results file from another run ID, a missing JSON, a failed teardown, a missing smoke log and a dirty tree",
      "Derivation refuses each case with a reason; a valid run records commit, clean-tree flag, measured server version and package versions",
-     "M-12;REL-005;NFR-007;QA-S01-009", "FC-10.09", "CLI", "tests/test_ops_harness.py", "C-06"),
+     "M-12;REL-005;NFR-007;QA-S01-009", "FC-10.12", "CLI", "tests/test_ops_harness.py", "C-06"),
+    # ---- revision 1 (TFAI-MVP-REV-CHATGPT-002)
+    ("T01-29", "MVP-01", "P0", "NEG", "FX-M01", "(a) Operator deactivates the only Owner of CO-A whose account is active; (b) with Owners OWNER-A (active account), OWNER-2 (inactive account) and OWNER-3, OWNER-3 revokes OWNER-A and then OWNER-3 itself is revoked; (c) superuser directly deactivates the last active-account Owner",
+     "(a) refused E-AUTH-LAST-OWNER-ACCOUNT, nothing changed; (b) the change leaving only inactive-account Owners refused E-AUTH-LAST-OWNER; (c) deferred backstop rejects at COMMIT",
+     "M-01;NFR-005;QA-S01-006", "FC-01.07;FC-01.13", "DB", "tests/test_b03_membership.py", "C-01;C-08"),
+    ("T01-30", "MVP-01", "P0", "NEG", "FX-M01", "Enumerate every company-scoped route; request each as non-member with a forged company ID, as revoked member, as member with an inactive account, and with missing or malformed context; repeat on a reused pooled connection; inspect executed SQL for bound parameters",
+     "Every request 404 (inactive account: login redirect) with no existence signal; 0 tenant rows at the DB layer; no context carried across requests; all tenant SQL parameterized. Re-run as each slice adds routes",
+     "M-01;NFR-001;CORE-001;QA-S01-005", "FC-01.08", "HTTP", "tests/test_b02_isolation.py", "C-07"),
+    ("T03-13", "MVP-03", "P0", "NEG", "FX-M03", "Import a CAD line of 1.5e13 dollars; sum lines whose total exceeds 10^15 minor units; add a USD and a CAD amount; import an unsupported currency code",
+     "E-AMT-RANGE for the single amount and for the overflowing sum; E-CURRENCY-MIX; E-CURRENCY; nothing stored",
+     "M-03;BNK-003;BNK-013", "FC-03.02;FC-03.03", "SERVICE", "tests/test_b05_banking.py", "B-05"),
+    ("T04-23", "MVP-04", "P0", "NEG", "FX-M04", "Mapping without an entry group column; fresh snapshot carries the attested key on two rows (a two-line entry and a duplicate cannot be told apart)",
+     "Readback UNSUPPORTED (grouping unavailable); READBACK_UNSUPPORTED (MEDIUM); proposal stays POSTED_PENDING_VERIFICATION; never DUPLICATE or MATCH by guess",
+     "M-04;PST-003;NFR-011", "FC-04.02;FC-04.03", "SERVICE", "tests/test_b07_readback.py", "B-07"),
+    ("T04-24", "MVP-04", "P0", "NEG", "FX-M04", "Designation uses TFAI_REFERENCE_IN_MEMO; snapshot memos contain TFAI-<P1 UUID>-v10, a truncated UUID, and the exact token TFAI-<P1 UUID>-v1 embedded in other text",
+     "Only the exact whole token for v1 matches P1 v1; -v10 and truncated forms never match",
+     "M-04;PST-004", "FC-04.03;FC-05.09", "SERVICE", "tests/test_b07_readback.py", "B-07"),
+    ("T04-25", "MVP-04", "P0", "NEG", "FX-M04", "Owner changes the ledger designation while P1 is POSTED_PENDING_VERIFICATION; after P1 verifies, Owner re-designates the same ledger identity; a new proposal attests P1's key",
+     "First change refused E-LEDGER-PENDING; re-designation accepted; second attestation refused E-ATTEST-KEY-USED (uniqueness spans re-designation of the same ledger identity)",
+     "M-04;CORE-003;LED-001", "FC-01.11;FC-05.07", "SERVICE", "tests/test_b07_readback.py", "B-07"),
+    ("T04-26", "MVP-04", "P1", "NEG", "FX-M04", "Compare artifact A1 for INV-1 with a wrong total; then corrected artifact A2; after PREPARED, compare artifact A3",
+     "A1 MISMATCH with INVOICE_ARTIFACT_MISMATCH and no delivery; A2 MATCH creates PREPARED; A3 refused E-DELIVERY-EXISTS; all comparisons retained append-only",
+     "M-04;AR-014;AR-016", "FC-06.01;FC-06.02", "SERVICE", "tests/test_b15_delivery.py", "B-15"),
+    ("T04-27", "MVP-04", "P1", "NEG", "FX-M04", "INV-1 PREPARED under designation D1; Owner re-designates the same ledger identity as D2; another proposal resolves to INV-1; separately register an artifact for a RECONCILED invoice proposal",
+     "Invoice of record unchanged across D1 to D2; second proposal refused E-DELIVERY-EXISTS with POTENTIAL_REPEAT_DELIVERY; the RECONCILED invoice is accepted for registration",
+     "M-04;AR-013;AR-011", "FC-06.01", "DB", "tests/test_b15_delivery.py", "B-15"),
+    ("T05-22", "MVP-05", "P0", "NEG", "FX-M05", "As tfai_app, separate transactions: supersede P1's APPROVE confirmation without changing P1's status; set P1 to PENDING_APPROVAL without superseding; insert a validity_event alone",
+     "Each rejected at COMMIT by deferred invariant I-13; P1 remains APPROVED_PENDING_POSTING with its valid confirmation",
+     "M-05;GATE-003;NFR-003", "FC-05.06", "DB", "tests/test_b06_proposals.py", "B-06"),
+    ("T05-23", "MVP-05", "P0", "NEG", "FX-M05", "Interleave, with forced lock order and in both orders, raising a HIGH exception on P1's source and a member's attestation of P1",
+     "Exception first: P1 PENDING_APPROVAL, confirmation superseded EXCEPTION_RAISED, attestation fails E-VER-STALE. Attestation first: P1 POSTED_PENDING_VERIFICATION stands, exception stays attached, no reversion",
+     "M-05;GATE-007;CORE-009", "FC-05.06;FC-05.07;FC-09.01", "DB", "tests/test_b06_proposals.py", "B-06"),
+    ("T05-24", "MVP-05", "P0", "NEG", "FX-M05", "P1 approved by OWNER-A; then (a) another Owner changes OWNER-A's role to USER; separately (b) the Operator deactivates OWNER-A's account; after each, request instructions and attest; then reactivate OWNER-A",
+     "Each change supersedes the confirmation atomically (CONFIRMER_ROLE_CHANGED / CONFIRMER_DEACTIVATED); P1 PENDING_APPROVAL; instructions E-NOT-ACTIONABLE; attestation E-VER-STALE; reactivation does not restore the confirmation",
+     "M-05;GATE-005;NFR-005", "FC-01.07;FC-01.13;FC-05.06;FC-05.07;FC-05.09", "SERVICE", "tests/test_b06_proposals.py", "B-06;C-08"),
+    ("T05-25", "MVP-04", "P0", "POS", "FX-M05", "P1 VERIFIED_POSTED with a wrong account; a member creates ADJUSTMENT A1 for P1 while P1's economic event still has P1; then a second ADJUSTMENT A2 for P1",
+     "A1 created (economic_event_id NULL, adjusts_proposal_id = P1, exempt from the per-event index); A2 refused E-ADJ-OPEN; P1's posted history unchanged",
+     "M-04;PST-007;GATE-005", "FC-05.01", "DB", "tests/test_b06_proposals.py", "B-06"),
+    ("T09-17", "MVP-09", "P0", "NEG", "FX-M09", "MockA returns its result after the 5-minute lease has expired",
+     "Run ABANDONED at result write; result discarded and nothing written; the reserved call stays counted; no retry",
+     "M-09;AI-022", "FC-08.08;FC-08.11", "SERVICE", "tests/test_b10_skills.py", "B-10"),
+    ("T09-18", "MVP-09", "P0", "NEG", "FX-M09", "Task with budget max 2: two concurrent start requests; then, after one run is abandoned, a third start",
+     "Starts serialize on the task row; at most one RUNNING; reservations counted atomically; the third start refused E-BUDGET because abandoned calls stay counted",
+     "M-09;AI-024;NFR-008", "FC-08.06;FC-08.10", "DB", "tests/test_b10_skills.py", "B-10"),
+    ("T09-19", "MVP-09", "P0", "NEG", "FX-M09", "Owner switches provider while a MockA run is RUNNING; MockA then returns a result; no new run is started",
+     "The switch transaction terminalizes the run REJECTED_STALE (SWITCHED) before epoch + 1; the late result is rejected; no MockB run exists until explicitly started",
+     "M-09;AI-022;AI-018", "FC-08.09;FC-08.08", "SERVICE", "tests/test_b17_tasks.py", "B-17"),
+    ("T09-20", "MVP-09", "P0", "NEG", "FX-M09", "The Operator enables maintenance while a MockA run is RUNNING; the result then arrives",
+     "Result refused at write (E-MAINTENANCE); run REJECTED_STALE; nothing written; after maintenance a new run may be started manually",
+     "M-09;NFR-014", "FC-08.08;FC-10.10", "SERVICE", "tests/test_b10_skills.py", "B-10"),
+    ("T11-13", "MVP-11", "P1", "NEG", "FX-M11", "A web upload (blob written, transaction not yet committed) and an AI result write are in flight when the Operator starts the backup; a new upload is attempted during the backup",
+     "Backup waits for both in-flight transactions before its snapshot; the new upload is refused (E-MAINTENANCE); manifest blobs equal the committed source_blob rows exactly",
+     "M-11;NFR-006", "FC-10.01;FC-10.10", "CLI", "tests/test_b19_backup_restore.py", "B-19"),
+    ("T11-14", "MVP-11", "P1", "NEG", "FX-M11", "After release P1 carries POSSIBLE_UNRECORDED_POSTING; Owner attempts re-approval; Owner resolves the flag as POSTED_EXTERNALLY with snapshot evidence; Owner re-approves; a member attests the key found",
+     "Re-approval refused while the flag is open; resolution restores no approval and creates no attestation; after the new approval the attestation is accepted and readback verifies it",
+     "M-11;NFR-004;CORE-014", "FC-10.05;FC-05.05;FC-05.07", "SERVICE", "tests/test_b19_backup_restore.py", "B-19"),
+    ("T12-12", "MVP-12", "P0", "NEG", "FX-M12", "Load the WSGI application and start runserver with operator DB variables present, and again with a privileged runtime role, without running manage.py check",
+     "Both entry points refuse to start (tfai.E003 / tfai.E004) because the guard is invoked explicitly at application load",
+     "M-12;NFR-002;QA-S01-004", "FC-10.09", "CLI", "tests/test_c03_runtime_config.py", "C-03"),
 ]
 
 # ---------------------------------------------------------------- level / target / backlog for carried rows
@@ -221,7 +306,7 @@ def backlog_of(tid):
         "T01-05": "B-02", "T01-15": "B-02", "T01-22": "B-02", "T12-01.1": "B-01", "T12-01.2": "B-01",
         "T02-08": "B-11", "T03-11": "B-12", "T04-01": "B-06", "T04-02": "B-06", "T04-14": "B-11", "T04-15": "B-07",
         "T05-09": "B-11", "T05-10": "B-08", "T05-13": "B-08", "T05-11": "B-20", "T09-07": "B-10", "T09-09": "B-10",
-        "T09-10": "B-10", "T09-03": "B-10", "T09-04": "B-10", "T10-01": "B-09", "T10-02": "B-09", "T10-05": "B-09",
+        "T09-10": "B-10", "T09-03": "B-10", "T10-01": "B-09", "T10-02": "B-09", "T10-05": "B-09",
         "T10-03": "B-12", "T10-04": "B-18", "T12-05": "B-22",
     }
     if tid in explicit:
@@ -262,28 +347,28 @@ FC_BACKLOG = {
     "FC-01.10": "B-06;B-18", "FC-01.11": "B-06;B-07;B-10", "FC-01.13": "C-08", "FC-01.14": "B-09", "FC-01.15": "B-18",
     "FC-03.04": "B-12", "FC-05.11": "B-07", "FC-07.06": "B-14", "FC-08.02": "B-16", "FC-08.04": "B-16",
     "FC-08.09": "B-17", "FC-08.10": "B-17", "FC-08.12": "B-23", "FC-10.06": "B-20", "FC-10.07": "B-20",
-    "FC-10.08": "B-20", "FC-10.09": "C-03",
+    "FC-10.08": "B-20", "FC-10.09": "C-03", "FC-10.11": "C-04;C-05", "FC-10.12": "C-06",
 }
 FC_PREFIX_BACKLOG = {"FC-02": "B-04", "FC-03": "B-05", "FC-04": "B-07", "FC-05": "B-06", "FC-06": "B-15",
                      "FC-07": "B-13", "FC-08": "B-10", "FC-09": "B-08", "FC-10": "B-19", "FC-UI": "B-09", "FC-01": "B-03"}
 
 NEW_RTM = [
     # (type, id, parent, disposition, mvp_req, group, fc_refs, tests, mapping, design_status, impl_status, backlog)
-    ("CORRECTION", "F-03", "TFAI-MVP-REV-CHATGPT-001", "OPEN_DESIGNED_0.3", "M-04;M-05", "MVP-04;MVP-05",
+    ("CORRECTION", "F-03", "TFAI-MVP-REV-CHATGPT-001", "OPEN_REDESIGNED_0.3R1", "M-04;M-05", "MVP-04;MVP-05",
      "FC-05.02;FC-05.03;FC-05.04;FC-05.05;FC-05.06;FC-05.07;FC-05.09;FC-05.10",
-     "T05-03;T05-04;T05-14;T05-15;T05-16;T05-17;T05-18;T05-19", "ASSERTION", "FSD_MVP_0.3_DESIGNED", "NOT_IMPLEMENTED", "B-06"),
-    ("CORRECTION", "F-04", "TFAI-MVP-REV-CHATGPT-001", "OPEN_DESIGNED_0.3", "M-04;M-11", "MVP-04;MVP-11",
+     "T05-03;T05-04;T05-14;T05-15;T05-16;T05-17;T05-18;T05-19;T05-22;T05-23;T05-24;T05-25", "ASSERTION", "FSD_MVP_0.3R1_REDESIGNED", "NOT_IMPLEMENTED", "B-06"),
+    ("CORRECTION", "F-04", "TFAI-MVP-REV-CHATGPT-001", "OPEN_REDESIGNED_0.3R1", "M-04;M-11", "MVP-04;MVP-11",
      "FC-04.02;FC-04.03;FC-04.04;FC-10.05",
-     "T04-03;T04-04;T04-05;T04-06;T04-07;T04-16;T04-17;T04-18;T04-19;T04-20;T11-09", "ASSERTION", "FSD_MVP_0.3_DESIGNED", "NOT_IMPLEMENTED", "B-07;B-19"),
-    ("CORRECTION", "F-05", "TFAI-MVP-REV-CHATGPT-001", "OPEN_DESIGNED_0.3", "M-08;M-09", "MVP-08;MVP-09",
+     "T04-03;T04-04;T04-05;T04-06;T04-07;T04-16;T04-17;T04-18;T04-19;T04-20;T04-23;T04-24;T04-25;T11-09", "ASSERTION", "FSD_MVP_0.3R1_REDESIGNED", "NOT_IMPLEMENTED", "B-07;B-19"),
+    ("CORRECTION", "F-05", "TFAI-MVP-REV-CHATGPT-001", "OPEN_REDESIGNED_0.3R1", "M-08;M-09", "MVP-08;MVP-09",
      "FC-08.05;FC-08.06;FC-08.07;FC-08.08;FC-08.11",
-     "T09-03;T09-04;T09-12;T09-13;T09-14;T09-15;T09-16", "ASSERTION", "FSD_MVP_0.3_DESIGNED", "NOT_IMPLEMENTED", "B-10;B-17"),
-    ("CORRECTION", "F-06", "TFAI-MVP-REV-CHATGPT-001", "OPEN_DESIGNED_0.3", "M-11", "MVP-11",
+     "T09-03;T09-04.1;T09-04.2;T09-12;T09-13;T09-14;T09-15;T09-16;T09-17;T09-18;T09-19;T09-20", "ASSERTION", "FSD_MVP_0.3R1_REDESIGNED", "NOT_IMPLEMENTED", "B-10;B-17"),
+    ("CORRECTION", "F-06", "TFAI-MVP-REV-CHATGPT-001", "OPEN_REDESIGNED_0.3R1", "M-11", "MVP-11",
      "FC-10.01;FC-10.02;FC-10.03;FC-10.04;FC-10.05;FC-10.10",
-     "T11-03;T11-04;T11-05;T11-06;T11-08;T11-09;T11-10;T11-11;T11-12", "ASSERTION", "FSD_MVP_0.3_DESIGNED", "NOT_IMPLEMENTED", "B-19"),
-    ("CORRECTION", "F-07", "TFAI-MVP-REV-CHATGPT-001", "OPEN_DESIGNED_0.3", "M-02;M-04", "MVP-02;MVP-04",
+     "T11-03;T11-04;T11-05;T11-06;T11-08;T11-09;T11-10;T11-11;T11-12;T11-13;T11-14", "ASSERTION", "FSD_MVP_0.3R1_REDESIGNED", "NOT_IMPLEMENTED", "B-19"),
+    ("CORRECTION", "F-07", "TFAI-MVP-REV-CHATGPT-001", "OPEN_REDESIGNED_0.3R1", "M-02;M-04", "MVP-02;MVP-04",
      "FC-02.01;FC-02.05;FC-06.01;FC-06.03;FC-06.04;FC-06.05",
-     "T02-09;T02-10;T04-12;T04-13;T04-21;T04-22", "ASSERTION", "FSD_MVP_0.3_DESIGNED", "NOT_IMPLEMENTED", "B-04;B-15"),
+     "T02-09;T02-10;T04-12;T04-13;T04-21;T04-22;T04-26;T04-27", "ASSERTION", "FSD_MVP_0.3R1_REDESIGNED", "NOT_IMPLEMENTED", "B-04;B-15"),
     ("CORRECTION", "F-08", "TFAI-MVP-REV-CHATGPT-001", "OPEN_APPLIED_0.3", "", "",
      "PROCESS_GOVERNANCE", "T01-04", "PROCESS", "FSD_MVP_0.3_APPLIED", "NOT_APPLICABLE", "B-21"),
     ("REVIEW_NOTE", "N-1", "TFAI-MVP-REV-CLAUDE-003", "RESOLVED_DESIGN_0.3", "M-12", "MVP-12",
@@ -295,21 +380,42 @@ NEW_RTM = [
     ("QA_FINDING", "QA-S01-002", "CP-02-INTERIM@e1bc245", "OPEN_QA", "", "",
      "PROCESS_GOVERNANCE", "", "PROCESS", "SOURCES_REGISTERED_PR3_PENDING_QA_CLOSURE", "NOT_APPLICABLE", ""),
     ("QA_FINDING", "QA-S01-003", "CP-02-INTERIM@e1bc245", "OPEN_QA", "M-12", "MVP-12",
-     "FC-10.09", "T12-09", "ASSERTION", "CORRECTION_DESIGNED_0.3", "CORRECTION_NOT_IMPLEMENTED", "C-04"),
+     "FC-10.11", "T12-09", "ASSERTION", "CORRECTION_DESIGNED_0.3R1", "CORRECTION_NOT_IMPLEMENTED", "C-04"),
     ("QA_FINDING", "QA-S01-004", "CP-02-INTERIM@e1bc245", "OPEN_QA", "M-12", "MVP-12",
-     "FC-10.09", "T12-07;T12-08", "ASSERTION", "CORRECTION_DESIGNED_0.3", "CORRECTION_NOT_IMPLEMENTED", "C-03"),
+     "FC-10.09", "T12-07;T12-08;T12-12", "ASSERTION", "CORRECTION_DESIGNED_0.3R1", "CORRECTION_NOT_IMPLEMENTED", "C-03"),
     ("QA_FINDING", "QA-S01-005", "CP-02-INTERIM@e1bc245", "OPEN_QA", "M-01", "MVP-01",
-     "FC-01.08", "T01-26", "ASSERTION", "TRUST_BOUNDARY_CLARIFIED_0.3", "CORRECTION_NOT_IMPLEMENTED", "C-07"),
+     "FC-01.08", "T01-26;T01-30", "ASSERTION", "TRUST_BOUNDARY_CLARIFIED_0.3R1", "CORRECTION_NOT_IMPLEMENTED", "C-07"),
     ("QA_FINDING", "QA-S01-006", "CP-02-INTERIM@e1bc245", "OPEN_QA", "M-01", "MVP-01",
-     "FC-01.08;FC-01.13", "T01-24", "ASSERTION", "CORRECTION_DESIGNED_0.3", "CORRECTION_NOT_IMPLEMENTED", "C-01"),
+     "FC-01.08;FC-01.13", "T01-24;T01-29", "ASSERTION", "CORRECTION_DESIGNED_0.3R1", "CORRECTION_NOT_IMPLEMENTED", "C-01"),
     ("QA_FINDING", "QA-S01-007", "CP-02-INTERIM@e1bc245", "OPEN_QA", "M-01", "MVP-01",
      "FC-01.04;FC-01.05;FC-01.06", "T01-25", "ASSERTION", "CORRECTION_DESIGNED_0.3", "CORRECTION_NOT_IMPLEMENTED", "C-02"),
     ("QA_FINDING", "QA-S01-008", "CP-02-INTERIM@e1bc245", "OPEN_QA", "M-12", "MVP-12",
-     "FC-10.09", "T12-10", "ASSERTION", "CORRECTION_DESIGNED_0.3", "CORRECTION_NOT_IMPLEMENTED", "C-05"),
+     "FC-10.11", "T12-10", "ASSERTION", "CORRECTION_DESIGNED_0.3", "CORRECTION_NOT_IMPLEMENTED", "C-05"),
     ("QA_FINDING", "QA-S01-009", "CP-02-INTERIM@e1bc245", "OPEN_QA", "M-12", "MVP-12",
-     "FC-10.09", "T12-11", "ASSERTION", "CORRECTION_DESIGNED_0.3", "CORRECTION_NOT_IMPLEMENTED", "C-06"),
+     "FC-10.12", "T12-11", "ASSERTION", "CORRECTION_DESIGNED_0.3", "CORRECTION_NOT_IMPLEMENTED", "C-06"),
     ("QA_FINDING", "QA-S01-010", "CP-02-INTERIM@e1bc245", "OPEN_QA", "M-12", "MVP-12",
      "FC-01.01", "T12-01.1;T12-01.2", "ASSERTION", "INDEPENDENT_EXECUTION_REQUIRED", "IMPLEMENTED_BUILDER_TESTED", "C-09"),
+    # revision 1: TFAI-MVP-REV-CHATGPT-002 findings
+    ("REVIEW_FINDING", "FD03-01", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "M-05", "MVP-05",
+     "FC-01.07;FC-01.13;FC-05.06;FC-05.07;FC-05.09", "T05-22;T05-23;T05-24;T05-25", "ASSERTION", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "NOT_IMPLEMENTED", "B-06;C-08"),
+    ("REVIEW_FINDING", "FD03-02", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "M-04", "MVP-04",
+     "FC-01.11;FC-04.02;FC-04.03", "T04-05;T04-19;T04-20;T04-23;T04-24;T04-25", "ASSERTION", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "NOT_IMPLEMENTED", "B-07"),
+    ("REVIEW_FINDING", "FD03-03", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "M-09", "MVP-09",
+     "FC-08.06;FC-08.08;FC-08.09;FC-08.11", "T09-16;T09-17;T09-18;T09-19;T09-20", "ASSERTION", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "NOT_IMPLEMENTED", "B-10;B-17"),
+    ("REVIEW_FINDING", "FD03-04", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "M-11", "MVP-11",
+     "FC-10.01;FC-10.05;FC-10.10", "T11-06;T11-08;T11-11;T11-13;T11-14", "ASSERTION", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "NOT_IMPLEMENTED", "B-19"),
+    ("REVIEW_FINDING", "FD03-05", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "M-04", "MVP-04",
+     "FC-06.01;FC-06.02", "T04-21;T04-22;T04-26;T04-27", "ASSERTION", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "NOT_IMPLEMENTED", "B-15"),
+    ("REVIEW_FINDING", "FD03-06", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "M-12", "MVP-12",
+     "FC-10.09;FC-10.11", "T12-07;T12-08;T12-09;T12-12", "ASSERTION", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "CORRECTION_NOT_IMPLEMENTED", "C-03;C-04"),
+    ("REVIEW_FINDING", "FD03-07", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "M-01", "MVP-01",
+     "FC-01.07;FC-01.08;FC-01.13", "T01-24;T01-27;T01-29;T05-24", "ASSERTION", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "CORRECTION_NOT_IMPLEMENTED", "C-01;C-08"),
+    ("REVIEW_FINDING", "FD03-08", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "M-01", "MVP-01",
+     "FC-01.08", "T01-26;T01-30;T01-02.1;T01-04;T01-05;T01-22;T01-24", "ASSERTION", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "CORRECTION_NOT_IMPLEMENTED", "C-07;C-09"),
+    ("REVIEW_FINDING", "FD03-09", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "", "",
+     "PROCESS_GOVERNANCE", "T09-04.1;T09-04.2;T01-02.3;T01-02.4;T01-02.5;T12-09;T12-10;T12-11", "PROCESS", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "NOT_APPLICABLE", "B-21"),
+    ("REVIEW_FINDING", "FD03-10", "TFAI-MVP-REV-CHATGPT-002", "OPEN_CORRECTED_0.3R1", "M-03", "MVP-03",
+     "FC-03.02;FC-03.03", "T03-13", "ASSERTION", "CORRECTED_0.3R1_PENDING_DELTA_REVIEW", "NOT_IMPLEMENTED", "B-04;B-05"),
 ]
 
 
@@ -371,11 +477,20 @@ def main():
     assert len(by_id) == len(t_rows), "duplicate TEST ids in 0.2"
 
     # ---- TEST 0.3
-    extra = ["Test_Level", "Pytest_Target", "Backlog_Ref", "Change_0.3", "Evidence_Commit", "Independent_Status"]
+    extra = ["Test_Level", "Pytest_Target", "Backlog_Ref", "Phase", "Change_0.3", "Evidence_Commit", "Independent_Status"]
     out = []
     for r in t_rows:
         r = dict(r)
         tid = r["Test_ID"]
+        if tid in SPLIT_REPLACE:
+            assert r["Execution_Status"] == "NOT_EXECUTED", tid
+            for suf, stim, orc, fcs, bl in SPLIT_REPLACE[tid]:
+                n = dict(r)
+                n.update({"Test_ID": tid + suf, "Priority": "P0", "Stimulus": stim, "Expected_Oracle": orc, "FC_Refs": fcs,
+                          "Test_Level": "SERVICE", "Pytest_Target": BACKLOG_TARGET[bl], "Backlog_Ref": bl, "Phase": phase_of(bl),
+                          "Change_0.3": f"NEW_SPLIT_OF_{tid}_FD03-09", "Evidence_Commit": "", "Independent_Status": "NOT_EXECUTED"})
+                out.append(n)
+            continue
         change = "UNCHANGED"
         if tid in REVISED:
             change, stim, orc, fcs = REVISED[tid]
@@ -389,17 +504,26 @@ def main():
         r["Test_Level"] = LEVEL_OVERRIDE.get(tid, LEVEL_DEFAULT[tid[:3]])
         r["Pytest_Target"] = EXECUTED_TARGET.get(tid) or ";".join(BACKLOG_TARGET[b] for b in bl.split(";"))
         r["Backlog_Ref"] = bl
+        r["Phase"] = phase_of(bl)
         r["Change_0.3"] = change
+        if tid in SUPERSEDE:
+            r["Phase"] = "SUPERSEDED"
+            r["Change_0.3"] = "SUPERSEDED_BY_" + "_".join(tid[:-2] + x[0] for x in SUPERSEDE[tid]) + "_FD03-09"
         r["Evidence_Commit"] = BUILDER_COMMIT if r["Actual_Result"] else ""
         r["Independent_Status"] = "NOT_EXECUTED"
         out.append(r)
+        for suf, stim, orc, fcs, bl, tgt in SUPERSEDE.get(tid, ()):
+            out.append({**{k: r[k] for k in t_fields}, "Test_ID": tid[:-2] + suf, "Stimulus": stim, "Expected_Oracle": orc,
+                        "FC_Refs": fcs, "Execution_Status": "NOT_EXECUTED", "Actual_Result": "", "Test_Level": "HTTP",
+                        "Pytest_Target": tgt, "Backlog_Ref": bl, "Phase": phase_of(bl), "Change_0.3": f"NEW_SPLIT_OF_{tid}_FD03-09",
+                        "Evidence_Commit": "", "Independent_Status": "NOT_EXECUTED"})
     for (tid, grp, pri, pol, fx, stim, orc, reqs, fcs, lvl, tgt, bl) in NEW:
         if tid in by_id:
             raise SystemExit(f"new id {tid} collides")
         out.append({"Test_ID": tid, "Group": grp, "Priority": pri, "Polarity": pol, "Fixture_ID": fx, "Stimulus": stim,
                     "Expected_Oracle": orc, "Requirement_Refs": reqs, "Original_AT_Refs": "", "FC_Refs": fcs,
                     "Execution_Status": "NOT_EXECUTED", "Actual_Result": "", "Test_Level": lvl, "Pytest_Target": tgt,
-                    "Backlog_Ref": bl, "Change_0.3": "NEW", "Evidence_Commit": "", "Independent_Status": "NOT_EXECUTED"})
+                    "Backlog_Ref": bl, "Phase": phase_of(bl), "Change_0.3": "NEW", "Evidence_Commit": "", "Independent_Status": "NOT_EXECUTED"})
     ids = [r["Test_ID"] for r in out]
     assert len(set(ids)) == len(ids), "duplicate TEST ids in 0.3"
 
@@ -480,6 +604,15 @@ def main():
     new_rows = []
     for row in r_rows:
         row = dict(row)
+        refs = [t for t in row["Test_Assertion_Refs"].split(";") if t]
+        rewritten = []
+        for t in refs:
+            if t in SPLIT_REPLACE:
+                rewritten += [t + x[0] for x in SPLIT_REPLACE[t]]
+            else:
+                rewritten.append(t)
+                rewritten += [t[:-2] + x[0] for x in SUPERSEDE.get(t, ())]
+        row["Test_Assertion_Refs"] = ";".join(rewritten)
         if row["Trace_ID"] in link:
             tests = [t for t in row["Test_Assertion_Refs"].split(";") if t]
             fcs = [f for f in row["FC_Refs"].split(";") if f]
@@ -532,8 +665,12 @@ def main():
     from collections import Counter
     pri = Counter(r["Priority"] for r in out)
     st = Counter(r["Execution_Status"] for r in out)
-    print(f"TEST 0.3: {len(out)} rows ({len(t_rows)} carried, {len(NEW)} new); priority {dict(pri)}; builder {dict(st)}")
+    n_new = sum(1 for r in out if r["Change_0.3"].startswith("NEW"))
+    print(f"TEST 0.3: {len(out)} rows ({len(out) - n_new} carried from 0.2, {n_new} new incl. splits; "
+          f"{len(SPLIT_REPLACE)} 0.2 row(s) replaced by splits); priority {dict(pri)}; builder {dict(st)}")
     print(f"TEST 0.3 changes: {dict(Counter(r['Change_0.3'] for r in out))}")
+    print(f"TEST 0.3 phase: {dict(Counter(r['Phase'] for r in out))}; "
+          f"P0 by phase: {dict(Counter(r['Phase'] for r in out if r['Priority'] == 'P0'))}")
     print(f"RTM 0.3: {len(new_rows)} rows ({len(r_rows)} carried, {len(NEW_RTM)} new); "
           f"record types {dict(Counter(r['Record_Type'] for r in new_rows))}")
     print(f"RTM implementation: {dict(Counter(r['Implementation_Status'] for r in new_rows))}")

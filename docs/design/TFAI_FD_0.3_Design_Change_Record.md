@@ -5,7 +5,7 @@
 | Author | Claude (designer and builder). Not independently reviewed. |
 | Date | 2026-11-26 (America/Toronto) |
 | Authority | Owner instruction "Architecture Review Closure and Functional Design" (2026-11-26): focused delta review, functional analysis and design only. No implementation, test execution, CI, merge, cost or acceptance. |
-| Inputs | main `e7a486a`; PR #3 head `f32ba14` (BRS `18c84e4c…41ce`, Architecture `b68bc8fd…1876`, baseline record v1.1); `qa/sprint-01` `e1bc245` (checkpoint blob `48228ab6…`, findings CSV blob `bdf2af06…`); `dev/sprint-01` `73f9f48`; FSD 0.2 `fa78deed…8de3`; RTM 0.2 `3bf010e1…952b`; TEST 0.2 `cfca4254…8cc9d`; TFAI-MVP-REV-CHATGPT-001; TFAI-MVP-REV-CLAUDE-003/004; TFAI-DEC-MVP-DEV-06A; TFAI-DEC-DEVOPS-001/002. |
+| Inputs | main `e7a486a`; PR #3 head `f32ba14` (BRS `18c84e4c…41ce`, Architecture `b68bc8fd…1876`, baseline record v1.1); `qa/sprint-01` `e1bc245` (checkpoint blob `48228ab6…`, findings CSV blob `bdf2af06…`); `dev/sprint-01` `73f9f48`; FSD 0.2 `fa78deed…8de3`; RTM 0.2 `3bf010e1…952b`; TEST 0.2 `cfca4254…8cc9d`; TFAI-MVP-REV-CHATGPT-001; TFAI-MVP-REV-CLAUDE-003/004; TFAI-DEC-MVP-DEV-06A; TFAI-DEC-DEVOPS-001/002; revision 1: TFAI-MVP-REV-CHATGPT-002 (PR #5 review 6075316877). |
 
 ## 1. Phase A result (PR #3)
 
@@ -47,11 +47,11 @@ TFAI-MVP-REV-CLAUDE-004 (`docs/reviews/`; posted on PR #3 as review 6074708813 a
 | DD-01 | Integer minor units with currency exponent table | NUMERIC with scale CHECK | Exact integer arithmetic for any exponent; simpler equality in readback |
 | DD-02 | Column-level UPDATE grants + transition triggers for state columns | Separate status tables; service-only writes | Fewer tables; DB-enforced immutability and legal transitions with little code |
 | DD-03 | Approval, attestation and verification gated by transition trigger requiring evidence rows in the same transaction | Service-layer checks only | Defence in depth for the highest-risk transitions; small per-table trigger |
-| DD-04 | Supersession is the only mutation of a confirmation and is permitted to any member | Owner-only supersession | Supersession can only remove authority (fail-safe); edits by Users must invalidate Owner approvals |
+| DD-04 | Supersession is the only mutation of a confirmation; any member's action may trigger it, but **only** through `proposals.validity.invalidate` (validity event + status change in one transaction, deferred invariant I-13) — revised in rev 1 (FD03-01) | Owner-only supersession | Supersession can only remove authority (fail-safe); edits by Users must invalidate Owner approvals; atomicity prevents a superseded-but-still-approved state |
 | DD-05 | Readback date must equal the approved entry date | Date tolerance window | Deterministic; a different posting date is surfaced as MISMATCH for an explicit new version |
 | DD-06 | Readback key: ledger entry ID or `TFAI-<id>-v<n>` reference placed in the ledger memo | Fuzzy matching | Supports ledgers whose exports lack entry IDs, without heuristics |
 | DD-07 | Run lease detected lazily on next access | Background reaper | No background workers in the MVP |
-| DD-08 | Maintenance window for backup | Filesystem snapshot tooling | Portable; no extra infrastructure; pg_dump is consistent for the DB and the window freezes blobs |
+| DD-08 | Maintenance mode plus a transaction-level advisory lock (shared for every writer, exclusive for the backup) as the consistency boundary — revised in rev 1 (FD03-04) | Filesystem snapshot tooling; stopping the web process | Portable; no extra infrastructure; drains in-flight web, CLI and AI-result writers, which maintenance alone did not |
 | DD-09 | Readback may reach VERIFIED_POSTED during quarantine | Freeze all transitions | Verification is evidence-driven and has no external effect; release needs current evidence anyway |
 | DD-10 | Exports streamed, never stored | Stored export files with links | No stale export URLs after membership removal (T12-04) |
 | DD-11 | Adapter receives an opaque per-run company token, not the company UUID | Send UUID | Minimizes identifiers sent to providers (AI-027) |
@@ -66,7 +66,7 @@ BRS, Architecture, baseline record, governance files, application code, migratio
 
 ## 5. Verification performed (documentary; no product tests)
 
-- Derivation script `docs/design/derivation/build_rtm_test_0_3.py` regenerates TEST/RTM 0.3 deterministically and checks: unique IDs; builder evidence unchanged; every FC reference in TEST and RTM resolves to an FC defined in the FSD (95 FC/UI IDs parsed); every test cited by the FSD exists; every new test is cited by the FSD; every new requirement link exists in the RTM and is in MVP scope (not DEFER/SPLIT.C); every RTM test reference resolves.
+- Derivation script `docs/design/derivation/build_rtm_test_0_3.py` regenerates TEST/RTM 0.3 deterministically and checks: unique IDs; builder evidence unchanged; every FC reference in TEST and RTM resolves to an FC defined in the FSD (97 FC/UI IDs parsed after revision 1); every test cited by the FSD exists; every new test is cited by the FSD; every new requirement link exists in the RTM and is in MVP scope (not DEFER/SPLIT.C); every RTM test reference resolves.
 - `git diff --name-only e7a486a..HEAD` on the design branch lists only files under `docs/` (see the PR description).
 - SHA-256 of every output is recorded in `TFAI_FD_0.3_Manifest.md`.
 
@@ -77,3 +77,25 @@ BRS, Architecture, baseline record, governance files, application code, migratio
 - The 149 group-only RTM rows remain group-only.
 - Exact HTTP route paths for B-04+ are indicative and may be refined at implementation without changing FC contracts.
 - The Ontario checklist content (official URLs and retrieval dates) must be researched and dated when B-14 is implemented; no tax content is asserted here.
+
+## 7. Revision 1 — corrections for TFAI-MVP-REV-CHATGPT-002
+
+Review: [6075316877](https://github.com/walter-luo/taxfinanceai/pull/5#pullrequestreview-6075316877) on head `205d528721e99f5e56560bb384ded4f491466432`, verdict CORRECTIONS_REQUIRED (advisory). Corrections are made on the same PR, as the review recommends. Design only: no application code, executable product tests, evidence, governance, BRS or Architecture changed.
+
+| Finding | Correction | FSD | Tests |
+|---|---|---|---|
+| FD03-01 Major | `proposals.validity.invalidate` is the only supersession path: `validity_event` + set-once supersession + status change in one transaction; deferred invariant I-13 at COMMIT; triggering paths lock company → proposals in id order; role change and account deactivation invalidate; use-time recheck of the confirmer's role and account; ADJUSTMENT linked by `adjusts_proposal_id`, exempt from the per-event index, one open per adjusted proposal | §3.2, I-13, §4.6 rules 5–8, FC-01.07, 01.13, 05.01, 05.06, 05.07, 05.09, §7.3, §7.4 | T05-22…T05-25 |
+| FD03-02 Major | Mapping-declared entry group column; without it a multi-row key is UNSUPPORTED; whole-token `TFAI-<UUID>-v<n>` reference; canonicalization rules; `ledger_identity` for key and invoice uniqueness across re-designation; designation change refused while postings are pending; no fuzzy or date tolerance; errors corrected by ADJUSTMENT | §3.2, I-07, FC-01.11, 04.02, 04.03 | T04-23…T04-25 |
+| FD03-03 Major | `task.current_run_id`; lease checked at result write; maintenance/quarantine and actor/policy/category rechecked; budget reserved atomically at start with failed and abandoned calls counted; switch terminalizes the running run before epoch + 1; no automatic retry | §3.2 `task`, I-09, §4.9, FC-08.06, 08.08, 08.09, 08.11 | T09-17…T09-20 |
+| FD03-04 Major | Backup lock I-14 drains in-flight web, CLI and AI-result writers (blob files written before commit); release invalidates **every** pre-restore approval including flagged proposals; `POSSIBLE_UNRECORDED_POSTING` blocks re-approval until resolved with evidence; no inferred attestation | I-14, §4.10, §4.11, FC-10.01, 10.05, 10.10, §9.2 | T11-11 (revised), T11-13, T11-14 |
+| FD03-05 Major | Append-only `delivery_comparison`; corrected artifacts allowed until a delivery exists; delivery created atomically with its MATCH; invoice of record keyed on `ledger_identity`; RECONCILED invoices accepted | §3.2, §4.7, FC-06.01, 06.02 | T04-21 (revised), T04-26, T04-27 |
+| FD03-06 Major | C-04: marker **and** prefix, no override flag, no ALTER of existing roles; C-03: guard invoked explicitly in `wsgi.py` and `runserver` | FC-10.09, FC-10.11; backlog C-03, C-04 | T12-09 (revised), T12-12 |
+| FD03-07 Major | Last-Owner rule counts only active-account Owners (backstop, membership function, deactivation); deactivation atomic with confirmation invalidation through `tfai_op_set_account_active`; reactivation restores nothing | §3.4 C-01, I-02, §4.3, FC-01.07, 01.13 | T01-27 (revised), T01-29 |
+| FD03-08 Major | C-07 verification set = static inventory T01-26 + runtime negative sweep T01-30 + existing isolation tests, independently executed on official PG17; no adversarial-SQL claim | §3.4 C-07; backlog C-07 | T01-30 |
+| FD03-09 Major | `Phase` column (ALPHA / MVP / SUPERSEDED); T09-04 split into .1 (run, B-10) and .2 (switch, B-17); T01-02.2 kept as builder evidence and superseded by .3/.4/.5 through UI routes; T12-09/10 → FC-10.11, T12-11 → FC-10.12; alpha exit = every ALPHA-phase P0 assertion PASS on one commit; no priority demoted | §10.1, §10.5; backlog §3 | — |
+| FD03-10 Minor | Currency table versioned and changed only by migration; ±10^15 minor-unit bound on stored amounts and sums; same-currency arithmetic only; unsupported currency rejected | §3.1, I-15, FC-03.02 | T03-13 |
+
+Answers to Q1–Q10 were all ACCEPT or ACCEPT_WITH_CHANGE; each required change is in the table above. F-03…F-07 stay OPEN until the focused delta review confirms the redesign and the slices are implemented and independently tested. All QA-S01 findings stay OPEN.
+
+Counts after revision 1: TEST 184 assertions (P0 121 / P1 62 / P2 1; ALPHA-phase P0 117), builder PASS 23 / BLOCKED 5 unchanged; RTM 415 rows (+10 review-finding rows); mapping levels unchanged.
+
