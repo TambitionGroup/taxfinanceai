@@ -74,24 +74,55 @@ The WSGI application and `runserver` refuse to start (C-03) if operator variable
 
 Flows: sign in → **New company** (needs an entitlement) → company page → invite members (Owner) → the invitee signs in with the provisioned account named in the invitation → **Accept an invitation** with the token (shown once to the inviter; deliver it out of band).
 
-## 5. Tests (actual PostgreSQL; disposable test cluster only)
+## 5. Tests (actual PostgreSQL; dedicated disposable test cluster only)
 
-The test harness is destructive and acts only on a **dedicated, disposable PostgreSQL cluster that carries the marker** and on databases named `tfai_test_*`; both are checked before any DROP/CREATE/ALTER and no flag can disable the checks (C-04, FC-10.11). Mark a new, empty cluster once:
+The test harness is destructive. It acts only when **all** of these hold, checked before any DROP/CREATE/ALTER, and no flag can disable the checks (C-04, S01R-04; `ops/test_cluster_guard.sh`):
+
+| Check | Requirement | Refusal |
+|---|---|---|
+| Database name | `tfai_test_*` | `E-HARNESS-NAME` |
+| Endpoint | the superuser URL points at the same host and port as `TFAI_DB_HOST`/`TFAI_DB_PORT` | `E-HARNESS-ENDPOINT` |
+| Marker | the cluster carries a marker bound to **its own** `system_identifier` | `E-HARNESS-MARKER` |
+| Inventory | only `postgres`/`template*`/`tfai_test_*` databases; only the bootstrap superuser, `pg_*`, `tfai_*` roles | `E-HARNESS-INVENTORY` |
+| Dependencies | no product role has a dependency outside the test databases | `E-HARNESS-DEPENDENCY` |
+| Single run | no other run holds the cluster (advisory lock held for the whole run) | `E-HARNESS-BUSY` |
+
+Mark a new, dedicated, empty cluster once:
 
 ```bash
-export TFAI_PG_SUPER_URL='postgresql://postgres:<pw>@127.0.0.1:5432/postgres' TFAI_DB_PORT=5432
-ops/mark_disposable_cluster.sh          # refuses a cluster holding any database other than postgres/template*/tfai_test_*
+export TFAI_PG_SUPER_URL='postgresql://postgres:<pw>@127.0.0.1:5432/postgres' TFAI_DB_HOST=127.0.0.1 TFAI_DB_PORT=5432
+ops/mark_disposable_cluster.sh          # writes TFAI_DISPOSABLE_TEST_CLUSTER:<system_identifier>; refuses foreign databases/roles
 ops/run_tests.sh -v                     # drops every tfai_test_* database and the three product roles, fresh install, pytest
 ops/evidence_run.sh                     # clean tree required; evidence/runs/<RUN_ID>/ (see below)
 ```
 
-`run_tests.sh` uses `tfai_test_main`, the fresh-install smoke uses `tfai_test_smoke`. Never point `TFAI_PG_SUPER_URL` at a cluster holding real data: `DROP ROLE` refuses if a product role still owns objects elsewhere, but the harness is not designed for shared clusters.
+`run_tests.sh` uses `tfai_test_main`, the fresh-install smoke uses `tfai_test_smoke`. Never use a cluster holding real data. Tests needing a Docker daemon carry the `env_optional` marker and are skipped where none exists; such a skip leaves that subpredicate unexecuted, and the derived status shows PARTIAL.
 
-`ops/evidence_run.sh` (C-06) writes one run-specific directory `evidence/runs/<RUN_ID>/`: `environment.json` (run ID, commit, clean-tree flag, measured `SELECT version()`, Python/Django/psycopg versions, exit statuses), `test_run.log`, `junit.xml` and `test_results.json` (both carrying the run ID), `fresh_install_smoke.log` (`RUN_ID=` line, `SMOKE_OK`), `run_validation.json`, and the derived `TFAI_TEST_MVP_0.3_builder_derived.csv` / `TFAI_RTM_MVP_0.3_builder_derived.csv`. `tools/validate_run.py` refuses missing, stale or foreign inputs, any failed/errored test or teardown, a failed or foreign smoke log and a dirty tree; `tools/derive_test_status.py` derives only from a validated run whose commit equals the repository HEAD. These are **builder** evidence; independent runs (CP-03/CP-05) are recorded only on `qa/sprint-NN`.
+`ops/evidence_run.sh` (C-06, S01R-06/07) writes one run-specific directory `evidence/runs/<RUN_ID>/`:
+
+| File | Content |
+|---|---|
+| `environment.json` | run ID, commit, clean tree before and after the run, measured `SELECT version()`/`server_version_num`/port, Python/Django/psycopg versions, exit statuses |
+| `test_run.log` | with a `TFAI_RUN_ID=… COMMIT=…` banner |
+| `junit.xml`, `test_results.json` | both carry the run ID; the results also carry the collected node IDs and the runtime-connection measurement |
+| `fresh_install_smoke.log` | `RUN_ID=`/`COMMIT=` lines, ends with `SMOKE_OK` |
+| `run_validation.json` | the validator's summary of an accepted run |
+| `TFAI_TEST_MVP_0.3_builder_derived.csv`, `TFAI_RTM_MVP_0.3_builder_derived.csv` | derived TEST/RTM 0.3 builder status |
+
+`tools/validate_run.py` reconciles collected IDs, results, JUnit cases and the log summary one-to-one. It refuses:
+
+- stale, foreign, missing or truncated inputs;
+- failed tests, teardown errors or undeclared skips;
+- a server version other than PostgreSQL 17, or a target that differs from the measured one;
+- a dirty or changed tree.
+
+`tools/derive_test_status.py` derives only from a validated run whose commit equals HEAD. It requires a builder coverage declaration (`tests/coverage_declarations.csv`, FULL or PARTIAL) for every executed ID, and never changes the approved stimulus or oracle text. This is **builder** evidence; independent runs (CP-03/CP-05) are recorded only on `qa/sprint-NN`.
+
+Concurrency between account and membership changes follows one lock protocol: `docs/design/TFAI_C01_Lock_Protocol.md`.
 
 ## 6. Docker Compose (defined, NOT_EXECUTED in Sprint 01)
 
-`compose.yaml` publishes PostgreSQL and the app on `127.0.0.1` only. It was not executed because the development workspace could not reach Docker Hub (see `evidence/ENVIRONMENT.md`). Pin image digests at first execution. Environment split (C-03): `app` receives `.env.app` only; Operator commands run in the one-off `operator` service (profile `operator`, no published ports) with `.env.app` + `.env.operator`, e.g. `docker compose --profile operator run --rm operator python manage.py migrate --database operator`; `.env` holds only `TFAI_PG_SUPER_PASSWORD` for Compose interpolation (from `.env.db.example`). After `docker compose up -d db`, run `ops/install_local.sh` with `TFAI_PG_SUPER_URL=postgresql://postgres:$TFAI_PG_SUPER_PASSWORD@127.0.0.1:55432/postgres` and `TFAI_DB_PORT=55432`.
+`compose.yaml` publishes PostgreSQL and the app on `127.0.0.1` only. It was not executed because the development workspace could not reach Docker Hub (see `evidence/ENVIRONMENT.md`). Pin image digests at first execution. The build context is deny-all (`.dockerignore`) with an allowlist of `requirements.lock`, `manage.py`, `tenancy` and `tfai_site`, and the Dockerfile copies only those paths, so local env files, Git metadata and evidence never enter an image (S01R-03). Environment split (C-03): `app` receives `.env.app` only; Operator commands run in the one-off `operator` service (profile `operator`, no published ports) with `.env.app` + `.env.operator`, e.g. `docker compose --profile operator run --rm operator python manage.py migrate --database operator`; `.env` holds only `TFAI_PG_SUPER_PASSWORD` for Compose interpolation (from `.env.db.example`). After `docker compose up -d db`, run `ops/install_local.sh` with `TFAI_PG_SUPER_URL=postgresql://postgres:$TFAI_PG_SUPER_PASSWORD@127.0.0.1:55432/postgres` and `TFAI_DB_PORT=55432`.
 
 ## Layout
 
