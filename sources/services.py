@@ -200,6 +200,10 @@ def upload(actor_id, tenant, uploaded, kind=None):
                 text_sha = sha256_hex(text_bytes)
                 if text_sha != sha:
                     _register_blob(cid, text_sha, text_bytes)  # derived evidence text, content-addressed
+                with connection.cursor() as cur:  # H-1: the record's text reference is tfai_source_text
+                    cur.execute("INSERT INTO tfai_source_text (company_id, sha256, body, char_count) "
+                                "VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                                [cid, text_sha, result.text, len(result.text)])
             rec = SourceRecord.objects.create(
                 company_id=cid, blob_sha256=sha, original_filename=filename, media_type=result.media_type,
                 uploaded_by_id=actor_id, identity_state=identity, related_source_id=related, kind=kind,
