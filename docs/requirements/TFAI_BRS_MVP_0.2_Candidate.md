@@ -1,0 +1,37 @@
+# TaxFinanceAI — MVP business baseline 0.2 (proposed)
+
+Companion to TFAI-CR-MVP-001. Private. Governing unchanged source: Review-08 exact hash in CR. This is a bounded subset/override proposal, not approved replacement. Requirements outside the enabled scope are not supported; no completion claims. All MVP tests are defined only, NOT_EXECUTED.
+
+| ID | Required MVP outcome | Acceptance group |
+|---|---|---|
+| M-01 | Owner, User and CPA only; company memberships explicit; CPA may access multiple separately authorized companies. Owner confirmation distinct from CPA advice. No cross-company reads, writes, duplicate/hash signals or AI knowledge transfer. | MVP-01 |
+| M-02 | Manual source import (CSV, plain text, searchable PDF or manual fields with original attachment), per-company immutable original reference, hash, source ID, extraction/verification state and duplicate detection. Unsupported format produces exception. Source text is untrusted. No connector mutations. | MVP-02 |
+| M-03 | Account/statement registry, CSV transactions or manual fields (PDF/text evidence only), exact decimal/minor units by currency exponent, card liability convention, no FX conversion, explicit unequal-match difference, deterministic amount/currency/period/balance checks, source-linked categories, duplicate expense detection, exact/manual reconciliation and explicit unresolved items. | MVP-03 |
+| M-04 | AP/AR draft proposals; authoritative ledger designated; invoice created/numbered in that ledger; manual human posting and later evidence-linked readback; Owner sends manually outside product only and alone records attestation; registered artifact compared with ledger before preparation; discrepancy and potential repeat flagged; delivery separate from ledger/payment; uncertain delivery stays DELIVERY_UNVERIFIED; no product resend. No automatic dispatch. | MVP-04 |
+| M-05 | Owner confirms exact company, object, version, action and evidence; stale approval invalid; append action history; no protected action by AI, untrusted source, User or CPA. Owner may confirm or reject; revoked membership or changed version/profile requires reconfirmation. No automatic post/send/pay/trade/file/delete. | MVP-05 |
+| M-06 | Generic source-linked draft workpaper template for office, vehicle/parking, assets, investments, payroll, shareholder/dividends, corporate legal records, year-end and corporate tax data. Minimum one demonstrable generic draft workflow; all other templates are stretch only unless demonstrated. Every line source-linked or assumption; draft label and unresolved items required, CPA conclusion by CPA only. Other templates DISABLED until separately tested with domain predicates. No dedicated calculation or final tax claim; unresolved professional questions visible. | MVP-06 |
+| M-07 | Basic Ontario CCPC/HST evidence checklist with official URL/retrieval date or UNVERIFIED_FOR_YEAR, short-period review and non-resident/imported-service flags; no final T2/HST return, payroll or tax calculation unless independently qualified for exact year; unsupported or missing facts clearly blocked. | MVP-07 |
+| M-08 | Manual versioned Skill definition, run, draft output and Owner-only activation confirmation, with permission delta; provider adapter interface for OpenAI and Claude, simulated adapters for deterministic tests. Live API availability not assumed. | MVP-08 |
+| M-09 | One active bounded run per task; provider-neutral checkpoint, Owner-authorized manual switch between runs of unfinished task from durable authorized checkpoint; revalidate unverified intermediate conclusions; enforce per-company provider policy and task-wide budget; old run result rejected; provider-specific context separated per company; credentials outside prompts/logs; paid calls disabled absent approved bounds. | MVP-09 |
+| M-10 | Responsive UI for authorized company selection, source list, transaction/proposal worklist, exceptions, draft exports and prior results when AI unavailable. | MVP-10 |
+| M-11 | Protected local database/files, separate encrypted backup and tested restoration; supported restore command sets quarantine before startup; fresh instance epoch, verified manifest, post-restore ledger snapshot and Owner release; no external effect replay; do not claim tamper-proof audit or guaranteed rollback detection. | MVP-11 |
+| M-12 | Documented reproducible local install, synthetic fixtures, minimal tests and versioned release record. Company-scoped export and membership removal; exports do not carry live secrets or executable approvals. Public code only after explicit publication authorization. | MVP-12 |
+
+## Exclusions and scope boundaries
+No multi-level CPA roles, audit/approval management platform, automatic accounting or external effect, live connectors required, full tax engine, full personal T1/household bookkeeping, microservices, advanced dashboards or independent runtime reviewer automation. Templates not demonstrated are backlog. Section 23.5 original independent status families govern (subset; OWNER_PENDING and QUARANTINED are technical/workspace states, not accounting statuses). No period-close claim. No live-data use until retention, location and remote-access controls resolved. Source trace/disposition register preserves original obligations. It is a first-pass candidate: group-level links are not individual acceptance proof. Review cross-cutting guards, scope exceptions and original AT outcomes before freeze. Original AT definitions remain unexecuted; the new synthetic MVP tests do not substitute for full V1 acceptance.
+
+## Authority matrix (D-01 and D-02; MVP only)
+One role per user/company. Owner self-creation grants Owner for that company only. CPA may create a client as OWNER_PENDING, with CPA membership only and a one-use invitation bound to intended first Owner; no confirmation until acceptance. Invitation acceptance requires authenticated intended recipient, atomic first-Owner assignment, no self-promotion or reuse; pending company is the sole exception to at least one active Owner. Owner manages memberships, no self-role change, no removal of last active Owner, no CPA delegation. Any single active Owner suffices. Operator bootstrap/install/upgrade/backup/restore is technical, not a fourth business role; no tenant UI membership by default. Django admin disabled for company-scoped models.
+
+| Action | Owner | CPA | User |
+|---|---|---|---|
+| Create company | Yes | OWNER_PENDING only | No |
+| Grant/revoke/change membership; ledger, AI policy, profile settings | Yes | Propose only | Propose only |
+| Import sources/snapshots, run Active Skills, edit draft, record posting attestation | Yes | Yes | Yes |
+| Record CPA professional conclusion | No | Yes | No |
+| Confirm/reject proposal, activate Skill, release restore quarantine | Yes | No | No |
+| Manual invoice send outside product and record send | Yes | No | No |
+| Draft export | Yes | Yes | Yes |
+| Full company export/offboarding | Yes | No | No |
+
+All actions require current membership and company scope; pending workspace permits draft preparation only, no activation/confirmation. Membership removal invalidates future access including issued links and task resume; does not delete records. Owner attestation is distinct from verified readback. No protected action by AI, source, CPA or User. Single-person Owner may prepare and confirm; no separation-of-duties claim.

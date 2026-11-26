@@ -2,13 +2,13 @@
 
 ## Authority and scope
 
-TFAI-DEC-DEVOPS-001 V1.0–V1.2 approves infrastructure migration only. Development baseline MVP 0.2; DEV-06A, B-01 through B-03. FSD/RTM/TEST are candidates until independently accepted. Product Owner controls scope, costs, acceptance, merge and release. No paid APIs, production data, deployment or public release. Use synthetic data only.
+TFAI-DEC-DEVOPS-001 V1.0–V1.2 approves infrastructure migration only. [TFAI-DEC-DEVOPS-002 V1.0](decisions/TFAI-DEC-DEVOPS-002.md) records the subsequent Owner-approved separation of integration and acceptance, including the specific PR #1 integration disposition; it does not establish prior merge authority or enlarge development scope. Development baseline MVP 0.2; DEV-06A, B-01 through B-03. FSD/RTM/TEST are candidates until independently accepted. Product Owner controls scope, costs, acceptance, merge and release. No paid APIs, production data, deployment or public release. Use synthetic data only.
 
 ## Branches and handoff
 
-- main: governance and subsequently Owner-accepted product baseline; initial README preserved. No unaccepted product code.
-- dev/sprint-01: Claude builder history, implementation and corrections.
-- qa/sprint-01: ChatGPT/Codex independent review/test evidence; no builder-code modifications.
+- main: controlled integration branch for governance, approved design baselines and explicitly Owner-authorized product integration commits. Initial README history preserved. Integration before CP-06 is permitted only in the private synthetic-data development environment with explicit Owner authorization. Product code in main is not automatically accepted, released or deployable.
+- dev/sprint-NN (currently dev/sprint-01): Claude builder history, implementation and corrections.
+- qa/sprint-NN (currently qa/sprint-01): ChatGPT/Codex independent review/test evidence; no builder-code modifications.
 - PR: exact dev head under review. Issues carry defect ID, severity, requirement, evidence, reproduction and required correction; link retest evidence and closure.
 - Three-way commit mapping identifies original, sanitized and API-replayed revisions. The original and sanitized bundles remain in private custody outside GitHub. API replay changes author/committer metadata, signatures and SHA; corresponding product trees are identical.
 
@@ -35,4 +35,4 @@ Concurrency prevents simultaneous CI jobs; it is not a persistent duplicate-run 
 
 ## Acceptance and traceability
 
-Requirement -> design -> code -> test -> acceptance. Distinguish builder-reported tests from independently executed tests. Evidence records exact commit, environment, commands, outcomes, blockers and artifact links. Never mark blocked/unrun cases as PASS. Product Owner explicitly approves final merge; do not change license or visibility without separate approval.
+Requirement -> design -> code -> test -> acceptance. Distinguish builder-reported tests from independently executed tests. Evidence records exact commit, environment, commands, outcomes, blockers and artifact links. Never mark blocked/unrun cases as PASS. Record implementation, builder testing, integration, independent review, independent testing, acceptance and release status separately. Every product merge requires explicit Owner authorization for the exact revision; integration cannot skip CP-02/CP-03 or required CP-04/CP-05. CP-06 is an explicit Owner acceptance of an exact commit with corresponding independent verification and defect disposition evidence. Only an explicitly accepted and separately release-authorized revision may be released or deployed. The existing prohibition on production data, deployment and public release remains in force until separately authorized. Do not change license or visibility without separate approval.
