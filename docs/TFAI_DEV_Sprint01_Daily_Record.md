@@ -17,7 +17,10 @@ Scope Reset 0.2 ZIP `54e3021e…d55d2`, Functional Package 0.1 ZIP `274d84d8…2
 | `1423be6` | B-01 scaffold, bootstrap, admin guard, loopback check. 9 tests pass. |
 | `c6da8a2` | B-02 roles, FORCE RLS, validated context, middleware. Isolation tests first. 28 tests pass. |
 | `b589272` | B-03 entitlements, invitations, first Owner, last-Owner lock and backstop. 58 tests pass. |
-| later | DEV-D02 fix, fresh-install smoke, FSD/RTM/TEST 0.2, evidence (see `evidence/git_log.txt`). |
+| `d20d2f3` | DEV-D02 fix (migration 0006), fresh-install smoke, FSD 0.2, derivation tooling, sprint records. |
+| `14cce82` | Open items OUT-09/OUT-10. **Tested commit** (59/59 pass, smoke OK). |
+| `ad87098` | Evidence and derived TEST/RTM 0.2 (no code change). |
+| next | Status report; packaging. |
 
 **Defects found and fixed during development:** DEV-D01 (deferred backstop trigger evaluated under caller RLS at COMMIT), DEV-D02 (runtime role could not read `django_migrations`, so `runserver` failed on a fresh install). Details in `TFAI_DEV_Sprint01_Defects.md`.
 
