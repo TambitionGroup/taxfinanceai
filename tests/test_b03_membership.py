@@ -126,7 +126,9 @@ def test_clean_install_security_catalog(fx):
                      "tfai_ledger_snapshot", "tfai_ledger_row", "tfai_readback",  # B-07
                      "tfai_skill_version", "tfai_skill_activation", "tfai_provider_policy", "tfai_task",
                      "tfai_task_run",  # B-10
-                     "tfai_template_activation", "tfai_workpaper", "tfai_workpaper_line", "tfai_cpa_conclusion"}  # B-13
+                     "tfai_template_activation", "tfai_workpaper", "tfai_workpaper_line", "tfai_cpa_conclusion",  # B-13
+                     "tfai_invoice_of_record", "tfai_delivery_comparison", "tfai_invoice_delivery",
+                     "tfai_delivery_attestation"}  # B-15
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
