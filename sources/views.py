@@ -12,7 +12,11 @@ from . import services
 from .models import EVIDENCE, KINDS, SourceRecord
 
 
-def _error(request, err):
+def _refused(request, err, action, subject_ref):
+    """§9.1 refusal: the operation's savepoint has rolled back; record DENY and show the code."""
+    audit.deny(request, action=action, subject_ref=subject_ref, code=err.code)
+    if err.code == "E-NOT-FOUND":
+        return not_found(request)
     return render(request, "tenancy/error.html", {"code": err.code}, status=err.http_status)
 
 
@@ -26,10 +30,12 @@ def _missing(request, company_id, source_id):
 def source_list(request, company_id):
     if request.method == "POST":
         try:
-            sid = services.upload(request.user.pk, request.tenant, request.FILES.get("file"),
-                                  request.POST.get("kind") or None)
+            uploaded = request.FILES.get("file")  # parsed through sources.uploads.LimitedUploadHandler
+            if getattr(request, "tfai_upload_over_limit", False):
+                raise DomainError("E-FMT-SIZE")
+            sid = services.upload(request.user.pk, request.tenant, uploaded, request.POST.get("kind") or None)
         except DomainError as err:
-            return _error(request, err)
+            return _refused(request, err, "DENY_SOURCE_UPLOAD", f"company:{company_id}")
         return redirect("source_detail", company_id=company_id, source_id=sid)
     rows = SourceRecord.objects.order_by("-uploaded_at")[:200]
     return render(request, "sources/list.html", {"tenant": request.tenant, "sources": rows, "kinds": KINDS})
@@ -52,7 +58,7 @@ def source_download(request, company_id, source_id):
     try:
         data = services.read_verified(rec)
     except DomainError as err:
-        return _error(request, err)
+        return _refused(request, err, "DENY_SOURCE_DOWNLOAD", f"source:{rec.id}")
     import io
 
     resp = FileResponse(io.BytesIO(data), as_attachment=True, filename=rec.original_filename,
@@ -73,5 +79,5 @@ def source_state(request, company_id, source_id):
         services.member_transition(request.user.pk, request.tenant, source_id, request.POST.get("dimension"),
                                    request.POST.get("to"), request.POST.get("version"), request.POST.get("reason"))
     except DomainError as err:
-        return _error(request, err)
+        return _refused(request, err, "DENY_SOURCE_STATE_CHANGE", f"source:{source_id}")
     return redirect("source_detail", company_id=company_id, source_id=source_id)

@@ -31,6 +31,7 @@ step "fresh venv from requirements.lock (--require-hashes)"
 rnd() { "$WORK/venv/bin/python" -c 'import secrets;print(secrets.token_urlsafe(24))'; }
 export TFAI_DB_NAME="$DB" TFAI_PYTHON="$WORK/venv/bin/python"
 export TFAI_SECRET_KEY="$(rnd)" TFAI_OPERATOR_DB_PASSWORD="$(rnd)" TFAI_DB_PASSWORD="$(rnd)"
+export TFAI_BLOB_ROOT="$WORK/blobs"   # S02R-04: created by install_local.sh; survives the server restart below
 step "reset disposable test cluster"
 tfai_reset_cluster
 step "install_local.sh"
@@ -68,6 +69,22 @@ loc=$(curl -s -c "$JAR" -b "$JAR" -o /dev/null -w '%{redirect_url}' -H "Referer:
 echo "POST /companies/new/ -> $loc"
 case "$loc" in */c/*/) ;; *) echo "FAIL: no company redirect"; exit 1;; esac
 curl -s -b "$JAR" "$loc" | grep -q "Smoke Synthetic Ltd" && echo "company page shows company: OK"
+step "upload a synthetic source, download it, restart the server, download it again (S02R-04 native restart)"
+printf 'date,description,amount\n2026-07-01,Smoke synthetic,1.00\n' > "$WORK/smoke.csv"
+CSRF=$(awk '$6=="csrftoken"{print $7}' "$JAR")
+src=$(curl -s -c "$JAR" -b "$JAR" -o /dev/null -w '%{redirect_url}' -H "Referer: ${loc}sources/" \
+  --form-string "csrfmiddlewaretoken=$CSRF" -F "file=@$WORK/smoke.csv;filename=smoke.csv" "${loc}sources/")
+echo "POST ${loc}sources/ -> $src"
+case "$src" in */sources/*/) ;; *) echo "FAIL: no source redirect"; exit 1;; esac
+download() { curl -s -b "$JAR" -o "$WORK/$1" -w '%{http_code}' "${src}download"; }
+same() { [ "$(download "$1")" = 200 ] && cmp -s "$WORK/smoke.csv" "$WORK/$1"; }
+if same dl1.csv; then echo "download before restart: byte-identical"; else echo "FAIL: download before restart"; exit 1; fi
+tfai_server_cleanup
+tfai_server_start 127.0.0.1 "$PORT" "$WORK/server2.log"
+tfai_server_wait_healthy
+if same dl2.csv; then echo "download after restart: byte-identical"; else echo "FAIL: download after restart"; exit 1; fi
+if find "$TFAI_BLOB_ROOT" -type f -name '[0-9a-f]*' | grep -q .; then echo "blob stored under TFAI_BLOB_ROOT: OK"
+else echo "FAIL: no blob under TFAI_BLOB_ROOT"; exit 1; fi
 step "listening sockets on port $PORT (expect 127.0.0.1 only)"
 "$TFAI_PYTHON" - "$PORT" <<'PY'
 import socket, sys

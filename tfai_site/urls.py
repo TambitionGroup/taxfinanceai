@@ -26,5 +26,6 @@ urlpatterns = [
     path("c/<uuid:company_id>/exceptions/", exception_views.exception_list, name="exception_list"),
     path("c/<uuid:company_id>/exceptions/<uuid:exception_id>/resolve", exception_views.exception_resolve,
          name="exception_resolve"),
+    path("c/<uuid:company_id>/exceptions/raise", exception_views.exception_raise, name="exception_raise"),
     path("c/<uuid:company_id>/history/", exception_views.history, name="history"),
 ]

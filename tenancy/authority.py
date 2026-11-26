@@ -28,8 +28,9 @@ class Action(str, Enum):
     RECORD_INVOICE_SEND = "RECORD_INVOICE_SEND"
     DRAFT_EXPORT = "DRAFT_EXPORT"
     FULL_EXPORT = "FULL_EXPORT"                      # incl. offboarding
+    RAISE_EXCEPTION = "RAISE_EXCEPTION"              # FC-09.01 member raise (catalogue codes, own company)
     RESOLVE_EXCEPTION = "RESOLVE_EXCEPTION"          # FC-09.02 (INFO..MEDIUM)
-    RESOLVE_HIGH_EXCEPTION = "RESOLVE_HIGH_EXCEPTION"  # FC-09.02 HIGH/CRITICAL: Owner only
+    RESOLVE_EXCEPTION_HIGH = "RESOLVE_EXCEPTION_HIGH"  # FC-09.02 HIGH/CRITICAL: Owner only (FSD §5 name)
 
 
 MATRIX = {
@@ -47,13 +48,17 @@ MATRIX = {
     Action.RECORD_INVOICE_SEND: OWNER,
     Action.DRAFT_EXPORT: ALL,
     Action.FULL_EXPORT: OWNER,
+    Action.RAISE_EXCEPTION: ALL,
     Action.RESOLVE_EXCEPTION: ALL,
-    Action.RESOLVE_HIGH_EXCEPTION: OWNER,
+    Action.RESOLVE_EXCEPTION_HIGH: OWNER,
 }
 
-# OWNER_PENDING workspace: draft preparation only (BRS-MVP 0.2 authority matrix).
+# OWNER_PENDING workspace: draft preparation only (BRS-MVP 0.2 authority matrix). FSD 0.3 §5 also
+# permits resolving INFO/LOW/MEDIUM exceptions there (S02R-02); HIGH/CRITICAL stays Denied. Raising
+# follows the source upload it accompanies (system raises already happen in a pending workspace).
 PENDING_ALLOWED = frozenset(
-    {Action.IMPORT_SOURCES, Action.EDIT_DRAFT, Action.DRAFT_EXPORT, Action.PROPOSE_SETTINGS_CHANGE}
+    {Action.IMPORT_SOURCES, Action.EDIT_DRAFT, Action.DRAFT_EXPORT, Action.PROPOSE_SETTINGS_CHANGE,
+     Action.RESOLVE_EXCEPTION, Action.RAISE_EXCEPTION}
 )
 
 assert set(MATRIX) == set(Action), "every action must have an authority row"

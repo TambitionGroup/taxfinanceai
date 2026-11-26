@@ -13,7 +13,12 @@
 </tbody></table>
 <p>Processing state never implies evidence quality, approval or posting.</p>
 <h2>Exceptions</h2>
-<ul>{% for e in exceptions %}<li>{{ e.code }} · {{ e.risk }} · {{ e.status }}</li>{% empty %}<li>None.</li>{% endfor %}</ul>
+<ul>{% for e in exceptions %}<li>{{ e.code }} · {{ e.risk }} · {{ e.status }}{% if e.raised_by_kind == "USER" %} · raised by a member{% endif %}</li>{% empty %}<li>None.</li>{% endfor %}</ul>
+<form method="post" action="/c/{{ tenant.company_id }}/exceptions/raise">{% csrf_token %}
+ <input type="hidden" name="subject_type" value="SOURCE"><input type="hidden" name="subject_id" value="{{ s.id }}">
+ <select name="code"><option value="UNTRUSTED_REQUEST">Untrusted request (MEDIUM)</option>
+ <option value="BANK_DETAIL_CHANGE">Bank detail change (HIGH)</option></select>
+ <input name="note" placeholder="Why" required maxlength="1000"><button>Raise exception</button></form>
 <h2>Change state</h2>
 {% if s.processing_state == "UNRESOLVED" %}
 <form method="post" action="/c/{{ tenant.company_id }}/sources/{{ s.id }}/state">{% csrf_token %}

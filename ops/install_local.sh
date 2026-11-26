@@ -12,4 +12,7 @@ psql "$TFAI_PG_SUPER_URL" -X -q -v ON_ERROR_STOP=1 \
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
 "$PY" manage.py check --fail-level WARNING
 "$PY" manage.py migrate --database operator --noinput
-echo "INSTALL_OK db=$TFAI_DB_NAME"
+# S02R-04: protected blob store outside every web root (the runtime guard refuses to start without it).
+BLOB_ROOT="${TFAI_BLOB_ROOT:-var/blobs}"
+mkdir -p "$BLOB_ROOT" && chmod 750 "$BLOB_ROOT"
+echo "INSTALL_OK db=$TFAI_DB_NAME blob_root=$BLOB_ROOT"

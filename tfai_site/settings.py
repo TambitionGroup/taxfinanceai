@@ -123,4 +123,30 @@ LOGGING = {
 # B-04 sources (FSD 0.3 FC-02.01): blob store on a protected volume outside any static or
 # media root (nothing serves it but the authorized download view); 20 MiB upload limit.
 TFAI_BLOB_ROOT = Path(os.environ.get("TFAI_BLOB_ROOT", BASE_DIR / "var" / "blobs")).resolve()
-TFAI_UPLOAD_MAX_BYTES = int(os.environ.get("TFAI_UPLOAD_MAX_BYTES", str(20 * 1024 * 1024)))
+TFAI_UPLOAD_APPROVED_MAX_BYTES = 20 * 1024 * 1024  # FSD 0.3 FC-02.01; a configuration may lower it, never raise it
+
+
+def _upload_cap():
+    raw = os.environ.get("TFAI_UPLOAD_MAX_BYTES", str(TFAI_UPLOAD_APPROVED_MAX_BYTES))
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ImproperlyConfigured("TFAI_UPLOAD_MAX_BYTES must be an integer number of bytes") from None
+    if not 1 <= value <= TFAI_UPLOAD_APPROVED_MAX_BYTES:
+        raise ImproperlyConfigured(f"TFAI_UPLOAD_MAX_BYTES must be between 1 and {TFAI_UPLOAD_APPROVED_MAX_BYTES} "
+                                   "(approved 20 MiB, FC-02.01)")
+    return value
+
+
+TFAI_UPLOAD_MAX_BYTES = _upload_cap()
+FILE_UPLOAD_HANDLERS = [
+    "sources.uploads.LimitedUploadHandler",  # S02R-03: nothing beyond the cap is spooled
+    "django.core.files.uploadhandler.MemoryFileUploadHandler",
+    "django.core.files.uploadhandler.TemporaryFileUploadHandler",
+]
+# S02R-03 extraction budget: complete or EXTRACTION_FAILED, never truncated. The character
+# budget admits any UTF-8 text within the upload cap; PDFs are parsed in an isolated worker
+# under the memory/decompression and time budgets.
+TFAI_EXTRACT_MAX_CHARS = int(os.environ.get("TFAI_EXTRACT_MAX_CHARS", str(TFAI_UPLOAD_APPROVED_MAX_BYTES)))
+TFAI_EXTRACT_TIMEOUT_SECONDS = float(os.environ.get("TFAI_EXTRACT_TIMEOUT_SECONDS", "30"))
+TFAI_EXTRACT_MAX_MEMORY_MB = int(os.environ.get("TFAI_EXTRACT_MAX_MEMORY_MB", "512"))

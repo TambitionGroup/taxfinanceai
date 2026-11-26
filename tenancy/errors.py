@@ -29,8 +29,17 @@ class DomainError(Exception):
 
 
 def from_db_error(exc):
-    """Map a database function error (SQLSTATE TFA01) to DomainError, else None."""
+    """Map a database function error (SQLSTATE TFA01) to DomainError, else None.
+
+    A row-level security WITH CHECK violation (42501 "new row violates row-level security
+    policy") means the request's authority no longer holds at write time (membership revoked
+    or role changed after the request's check): a controlled E-AUTH-ROLE refusal (S02R-05).
+    Other privilege errors stay unmapped (they indicate a defect, not a refusal).
+    """
     cause = exc.__cause__ if isinstance(exc, DatabaseError) else exc
     if getattr(cause, "sqlstate", None) == TFAI_SQLSTATE:
         return DomainError(cause.diag.message_primary)
+    if getattr(cause, "sqlstate", None) == "42501" and "row-level security policy" in (
+            getattr(cause.diag, "message_primary", "") or ""):
+        return DomainError("E-AUTH-ROLE")
     return None
