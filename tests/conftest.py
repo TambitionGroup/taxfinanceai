@@ -1,0 +1,110 @@
+"""Test harness. Runs against a real, freshly migrated PostgreSQL database
+(ops/run_tests.sh). No SQLite, no mocks for database security behaviour.
+
+Connections used:
+- Django ``default``: runtime role ``tfai_app`` (what the web app uses);
+- Django ``operator``: ``tfai_migrator`` (Operator CLI);
+- ``super_sql``: the PostgreSQL superuser, used ONLY for test fixtures that
+  have no product path in B-01..B-03 (e.g. back-dating an invitation expiry).
+"""
+import json
+import os
+import secrets
+import uuid
+from urllib.parse import urlsplit, urlunsplit
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tfai_site.settings")
+os.environ["TFAI_ALLOWED_HOSTS"] = "127.0.0.1,localhost,testserver"
+
+import django  # noqa: E402
+
+django.setup()
+
+import psycopg  # noqa: E402
+import pytest  # noqa: E402
+from django.conf import settings  # noqa: E402
+from django.core.management import call_command  # noqa: E402
+
+# Test-only: fast hasher for synthetic identities (production default unchanged).
+settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+RUN = secrets.token_hex(3)
+SYNTHETIC_DOMAIN = "synthetic.invalid"
+
+
+def synth_email(label):
+    return f"{label.lower()}-{RUN}@{SYNTHETIC_DOMAIN}"
+
+
+def _dsn(user, password):
+    db = settings.DATABASES["default"]
+    return f"host={db['HOST']} port={db['PORT']} dbname={db['NAME']} user={user} password={password}"
+
+
+def app_dsn():
+    return _dsn("tfai_app", os.environ["TFAI_DB_PASSWORD"])
+
+
+def migrator_dsn():
+    return _dsn("tfai_migrator", os.environ["TFAI_OPERATOR_DB_PASSWORD"])
+
+
+def super_dsn():
+    parts = urlsplit(os.environ["TFAI_PG_SUPER_URL"])
+    return urlunsplit(parts._replace(path="/" + settings.DATABASES["default"]["NAME"]))
+
+
+def super_sql(sql, params=None):
+    with psycopg.connect(super_dsn(), autocommit=True) as conn:
+        cur = conn.execute(sql, params)
+        return cur.fetchall() if cur.description else None
+
+
+@pytest.fixture(scope="session")
+def bootstrapped(tmp_path_factory):
+    """FC-01.01 bootstrap once per test session (the database is fresh)."""
+    pw = tmp_path_factory.mktemp("secrets") / "first.pw"
+    pw.write_text(secrets.token_urlsafe(18))
+    email = synth_email("first-user")
+    call_command("tfai_bootstrap", email=email, password_file=str(pw))
+    return {"email": email, "password_file": str(pw)}
+
+
+@pytest.fixture
+def pwfile(tmp_path):
+    p = tmp_path / "pw.txt"
+    p.write_text(secrets.token_urlsafe(18))
+    return p
+
+
+# ---------------------------------------------------------------------------
+# Evidence: per-test outcome keyed by MVP test assertion ID.
+_RESULTS = []
+
+
+def pytest_runtest_logreport(report):
+    if report.when == "call" or (report.when == "setup" and report.outcome != "passed"):
+        tids = []
+        for name, args in getattr(report, "tid_marks", []):
+            tids.extend(args)
+        _RESULTS.append(
+            {"nodeid": report.nodeid, "outcome": report.outcome, "tids": tids, "duration_s": round(report.duration, 3)}
+        )
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    rep = outcome.get_result()
+    rep.tid_marks = [(m.name, m.args) for m in item.iter_markers("tid")]
+
+
+def pytest_sessionfinish(session, exitstatus):
+    path = os.environ.get("TFAI_RESULTS_JSON")
+    if path:
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"run": RUN, "exitstatus": int(exitstatus), "results": _RESULTS}, fh, indent=1)
+
+
+def new_uuid():
+    return uuid.uuid4()

@@ -1,0 +1,26 @@
+# Local synthetic-data stack. Ports are published on 127.0.0.1 only (T01-23).
+# Inside the container the app listens on 0.0.0.0 so Docker can forward the
+# loopback-published port; it is not reachable from other hosts.
+# Status: defined, NOT_EXECUTED in Sprint 01 (no registry access). Pin the
+# image digests at first execution.
+services:
+  db:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_PASSWORD: ${TFAI_PG_SUPER_PASSWORD:?set in .env}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - tfai_pgdata:/var/lib/postgresql/data
+  app:
+    build: .
+    depends_on: [db]
+    env_file: .env
+    environment:
+      TFAI_DB_HOST: db
+      TFAI_DB_PORT: "5432"
+      TFAI_ALLOWED_HOSTS: 127.0.0.1,localhost
+    ports:
+      - "127.0.0.1:8000:8000"
+volumes:
+  tfai_pgdata: {}
