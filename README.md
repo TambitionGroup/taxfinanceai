@@ -78,7 +78,7 @@ unset TFAI_OPERATOR_DB_USER TFAI_OPERATOR_DB_PASSWORD
 .venv/bin/python manage.py runserver 127.0.0.1:8000
 ```
 
-The WSGI application and `runserver` refuse to start (C-03) if operator variables are present (`tfai.E003`) or the runtime role is superuser, BYPASSRLS, owns objects or is/inherits `tfai_migrator`/`tfai_svc` (`tfai.E004`); the guard runs explicitly at application load, not through `manage.py check`. `manage.py check` fails (`tfai.E001`) if `TFAI_ALLOWED_HOSTS` contains a non-loopback host. `runserver` is Django's development server; choosing a production WSGI server is outside DEV-06A.
+The WSGI application and `runserver` refuse to start (C-03) if operator variables are present (`tfai.E003`) or the runtime role is superuser, BYPASSRLS, owns objects or is/inherits `tfai_migrator`/`tfai_svc` (`tfai.E004`); the guard runs explicitly at application load, not through `manage.py check`. It also refuses a blob store that overlaps a web-served root (`tfai.E005`, symlinks resolved) or is missing/unwritable (`tfai.E006`); `install_local.sh` creates `TFAI_BLOB_ROOT` (default `var/blobs`). `manage.py check` fails (`tfai.E001`) if `TFAI_ALLOWED_HOSTS` contains a non-loopback host. `runserver` is Django's development server; choosing a production WSGI server is outside DEV-06A.
 
 Flows: sign in → **New company** (needs an entitlement) → company page → invite members (Owner) → the invitee signs in with the provisioned account named in the invitation → **Accept an invitation** with the token (shown once to the inviter; deliver it out of band).
 
