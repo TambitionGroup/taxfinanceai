@@ -63,7 +63,7 @@
 - **PARTIAL test IDs:** T01-02.4, T02-06, T03-07 (ledger row as event member not yet accepted by `event_confirm`), T03-12, T05-10, T10-01, T12-07.
 - **NOT_EXECUTED:** T12-01.2 (B-01).
 - **Carried from REV-010:** Compose recreate test, official PG17 reproduction, `tfai_is_active_member` stays internal.
-- **History scan:** the full reachable history (458 blobs, 62 commits) has one match. It is in `tests/test_b10_skills.py` at commit `12650d0`: `sk-SYNTHETIC-CANARY-SECRET-0001`, the synthetic T09-10 secret canary. It is not a credential. It was renamed in `d3d03c1`; pushed history was not rewritten.
+- **History scan:** the full reachable history has matches in two blobs only. Both are an `sk-`-prefixed synthetic string: the T09-10 secret canary in `tests/test_b10_skills.py` at commit `12650d0`, and a first version of this document at commit `3223aef` that quoted it. It is not a credential. The canary was renamed in `d3d03c1` and the quote removed afterwards; pushed history was not rewritten.
 - **Not built:** the Cloudflare Worker (MCP, OAuth, R2 byte verification). It is not part of DEV-06C and needs a separate Owner authorization. The REV-010 go-live predicates (§8 of the H-1 delta) remain open until then.
 
 ## 5. Prompt for ChatGPT (independent reviewer)
