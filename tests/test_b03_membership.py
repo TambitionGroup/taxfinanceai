@@ -11,6 +11,7 @@ import uuid
 import psycopg
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client
 
 from tenancy import authority
@@ -550,3 +551,108 @@ def test_operator_entitlement_revocation_and_audit(fx, tmp_path):
     assert error_code(resp) == "E-AUTH-ENTITLEMENT"
     ops = AuditEvent.objects.using("operator").filter(actor_kind="OPERATOR", subject_ref=f"user:{u.pk}")
     assert sorted(ops.values_list("action", flat=True)) == ["ENTITLEMENT_GRANTED", "ENTITLEMENT_REVOKED", "USER_PROVISIONED"]
+
+
+# ---------------------------------------------------------------- C-01 / C-08 account deactivation
+def account(user, flag):
+    call_command("tfai_account", email=user.email, **{flag: True})
+
+
+def is_active(user):
+    return super_sql("SELECT is_active FROM auth_user WHERE id = %s", [user.pk])[0][0]
+
+
+def sessions_of(user):
+    from django.contrib.sessions.models import Session
+
+    return [s for s in Session.objects.using("operator").all() if s.get_decoded().get("_auth_user_id") == str(user.pk)]
+
+
+def operator_actions(user):
+    return sorted(
+        AuditEvent.objects.using("operator")
+        .filter(actor_kind="OPERATOR", subject_ref=f"user:{user.pk}", action__startswith="ACCOUNT_")
+        .values_list("action", flat=True)
+    )
+
+
+def owner_company(tmp_path, label, extra_owners=()):
+    owner = make_user(label, tmp_path)
+    grant(owner, "COMPANY_CREATE")
+    cid = create_self(owner, f"CO-{label} Synthetic")
+    others = []
+    for x in extra_owners:
+        o = make_user(x, tmp_path)
+        assert accept(o, invite(owner, cid, o.email, "OWNER")).status_code == 302
+        others.append(o)
+    return cid, owner, others
+
+
+@pytest.mark.tid("T01-29")
+def test_deactivating_last_active_account_owner_is_refused(fx, tmp_path):
+    cid, owner, (inactive_owner,) = owner_company(tmp_path, "OWNER-S", ("OWNER-I",))
+    account(inactive_owner, "deactivate")  # allowed: OWNER-S keeps an active account
+    assert is_active(inactive_owner) is False
+    with pytest.raises(CommandError, match="E-AUTH-LAST-OWNER-ACCOUNT"):
+        account(owner, "deactivate")  # the remaining Owner's account is inactive
+    assert is_active(owner) is True
+    assert operator_actions(owner) == []
+    assert active_owners(cid) == 2
+
+
+@pytest.mark.tid("T01-29")
+def test_membership_change_leaving_only_inactive_account_owners_is_refused(fx, tmp_path):
+    cid, owner_a, (owner_2, owner_3) = owner_company(tmp_path, "OWNER-P", ("OWNER-2", "OWNER-3"))
+    account(owner_2, "deactivate")
+    resp = http(owner_3).post(f"/c/{cid}/members/{membership_id(cid, owner_a)}/", {"action": "REVOKE"})
+    assert resp.status_code == 302  # OWNER-3 (active account) remains
+    with pytest.raises(psycopg.Error) as e:
+        db_call(owner_3, cid, "SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [cid, membership_id(cid, owner_3)])
+    assert code_of(e) == "E-AUTH-LAST-OWNER"
+    assert active_owners(cid) == 2  # OWNER-2 (inactive account) and OWNER-3
+
+
+@pytest.mark.tid("T01-29")
+def test_backstop_rejects_direct_deactivation_of_last_active_account_owner(fx, tmp_path):
+    cid, owner, (inactive_owner,) = owner_company(tmp_path, "OWNER-Q", ("OWNER-J",))
+    super_sql("UPDATE auth_user SET is_active = false WHERE id = %s", [inactive_owner.pk])
+    with pytest.raises(psycopg.Error, match="E-AUTH-LAST-OWNER"):
+        super_sql("UPDATE auth_user SET is_active = false WHERE id = %s", [owner.pk])
+    assert is_active(owner) is True
+    with pytest.raises(psycopg.Error, match="E-AUTH-LAST-OWNER"):  # membership path counts accounts too
+        super_sql("UPDATE tfai_membership SET status = 'REVOKED' WHERE company_id = %s AND user_id = %s", [cid, owner.pk])
+    assert active_owners(cid) == 2
+
+
+@pytest.mark.tid("T01-27")
+def test_operator_deactivation_ends_sessions_and_reactivation_restores_sign_in_only(fx, tmp_path):
+    cid, owner, _ = owner_company(tmp_path, "OWNER-X")
+    user_x = make_user("USER-X", tmp_path)
+    assert accept(user_x, invite(owner, cid, user_x.email, "USER")).status_code == 302
+    web = http(user_x)
+    assert web.get(f"/c/{cid}/").status_code == 200
+    assert sessions_of(user_x)
+    account(user_x, "deactivate")
+    assert is_active(user_x) is False
+    assert sessions_of(user_x) == []
+    resp = web.get(f"/c/{cid}/")
+    assert resp.status_code == 302 and "/accounts/login/" in resp["Location"]
+    assert Client().login(username=user_x.email, password=user_x.plain_password) is False
+    assert http(owner).post(f"/c/{cid}/members/{membership_id(cid, user_x)}/", {"action": "REVOKE"}).status_code == 302
+    account(user_x, "reactivate")
+    assert is_active(user_x) is True
+    c = Client()
+    assert c.login(username=user_x.email, password=user_x.plain_password) is True
+    assert c.get(f"/c/{cid}/").status_code == 404  # the revoked membership stays revoked
+    assert operator_actions(user_x) == ["ACCOUNT_DEACTIVATED", "ACCOUNT_REACTIVATED"]
+
+
+@pytest.mark.tid("T01-27")
+def test_account_command_input_errors(fx, tmp_path):
+    with pytest.raises(CommandError, match="E-USER-NOT-FOUND"):
+        call_command("tfai_account", email=synth_email("nobody"), deactivate=True)
+    with pytest.raises(CommandError):
+        call_command("tfai_account", email=synth_email("nobody"))  # exactly one of --deactivate/--reactivate
+    with psycopg.connect(app_dsn()) as conn:  # runtime role cannot toggle accounts
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT tfai_op_set_account_active(1, false)")

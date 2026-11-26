@@ -226,3 +226,32 @@ def test_operator_role_sees_no_tenant_rows(fx):
     assert Company.objects.using("operator").count() == 0
     assert Membership.objects.using("operator").count() == 0
     assert AuditEvent.objects.using("operator").exclude(company=None).count() == 0
+
+
+# ---------------------------------------------------------------- C-01 inactive account (QA-S01-006)
+@pytest.mark.tid("T01-24")
+def test_inactive_account_context_is_null_at_db_and_anonymous_over_http(fx, tmp_path):
+    """C-01: the database read helpers share the deactivation semantics of the
+    write functions; a deactivated account reads nothing, even with a forged
+    context, and its prior web session is anonymous."""
+    a = fx["A"]
+    user_d = make_user("USER-D", tmp_path)
+    super_membership(a, user_d, "USER")
+    web = login(user_d)
+    assert web.get(f"/c/{a}/").status_code == 200
+    with app_tx(user=user_d, company=a) as conn:  # active: context resolves
+        assert scalar(conn, "SELECT tfai_ctx_user_id()") == user_d.pk
+        assert scalar(conn, "SELECT tfai_ctx_company_id()") == a
+    super_sql("UPDATE auth_user SET is_active = false WHERE id = %s", [user_d.pk])  # non-Owner: no backstop involved
+    with app_tx(user=user_d, company=a) as conn:
+        assert scalar(conn, "SELECT tfai_ctx_user_id()") is None
+        assert scalar(conn, "SELECT tfai_ctx_company_id()") is None
+        assert scalar(conn, "SELECT tfai_ctx_role()") is None
+        for table in TENANT_TABLES + ("tfai_invitation", "tfai_entitlement"):
+            assert scalar(conn, f"SELECT count(*) FROM {table}") == 0, table
+    with app_tx(user=user_d, company=a) as conn:
+        with pytest.raises(psycopg.Error) as e:
+            conn.execute("SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [a, "x@synthetic.invalid", "0" * 64])
+        assert e.value.diag.message_primary == "E-AUTH-REQUIRED"
+    resp = web.get(f"/c/{a}/")
+    assert resp.status_code == 302 and "/accounts/login/" in resp["Location"]
