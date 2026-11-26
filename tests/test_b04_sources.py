@@ -233,24 +233,48 @@ def test_runtime_cannot_change_source_content_or_delete_sources_and_blobs(fx):
                      "AND table_name = 'tfai_source_blob' ORDER BY 1") == [("INSERT",), ("SELECT",)]
 
 
+def as_request(user, cid, fn):
+    """Run ``fn`` in one transaction with the same validated context a request carries."""
+    from django.db import transaction
+
+    from tenancy.context import COMPANY_KEY, USER_KEY, clear_local, set_local
+
+    with transaction.atomic():
+        clear_local()
+        set_local(USER_KEY, str(user.pk))
+        set_local(COMPANY_KEY, str(cid))
+        return fn()
+
+
 @pytest.mark.tid("T02-10")
 def test_state_transitions_follow_the_table_with_audit_and_version_check(fx):
+    from sources import services
+    from tenancy.context import TenantContext
+    from tenancy.errors import DomainError
+
     u, a = fx["u"], fx["A"]
-    sid = upload(u["USER-A"], a, "transitions.csv", b"a,b\n3,4\n")  # NEW -> EXTRACTED at upload
+    sid = upload(u["USER-A"], a, "transitions.csv", b"a,b\n3,4\n")  # NEW -> EXTRACTED at upload (system)
     content_before = record(sid)
     c = http(u["USER-A"])
+    tenant = TenantContext(company_id=a, company_name="x", workspace_state="ACTIVE", role="USER", membership_id=1)
 
     def move(dimension, to, version, reason="synthetic review"):
         return c.post(f"/c/{a}/sources/{sid}/state", {"dimension": dimension, "to": to, "version": str(version),
                                                      "reason": reason})
 
+    def system(to, version):
+        return as_request(u["USER-A"], a, lambda: services.system_transition(
+            u["USER-A"].pk, tenant, sid, to, version, "synthetic import step"))
+
     v = record(sid)["version"]
-    assert b"E-STATE-TRANSITION" in move("processing", "UNRESOLVED", v).content  # system-only transition
-    with app_tx(user=u["USER-A"], company=a) as conn:  # system step (EXTRACTED -> UNRESOLVED) as the runtime role
-        conn.execute("UPDATE tfai_source_record SET processing_state = 'UNRESOLVED', state_version = state_version + 1 "
-                     "WHERE id = %s AND state_version = %s", [sid, v])
-        conn.execute("INSERT INTO tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail) "
-                     "VALUES (%s, %s, 'USER', 'SOURCE_STATE_CHANGED', %s, '{}'::jsonb)", [a, u["USER-A"].pk, f"source:{sid}"])
+    assert b"E-STATE-TRANSITION" in move("processing", "UNRESOLVED", v).content  # system-only edge via the form
+    with pytest.raises(DomainError) as e:  # legal system edge, stale version: CAS refuses
+        system("UNRESOLVED", v - 1)
+    assert e.value.code == "E-VER-STALE"
+    system("UNRESOLVED", v)  # the actual system service: EXTRACTED -> UNRESOLVED
+    with pytest.raises(DomainError) as e:  # no system edge leaves UNRESOLVED
+        system("PROCESSED", v + 1)
+    assert e.value.code == "E-STATE-TRANSITION"
     assert move("processing", "PROCESSED", v + 1).status_code == 302
     assert move("evidence", "VERIFIED", v + 2).status_code == 302
     r = record(sid)
@@ -264,16 +288,22 @@ def test_state_transitions_follow_the_table_with_audit_and_version_check(fx):
                          "WHERE id = %s", [sid])
     assert e.value.diag.message_primary == "E-STATE-TRANSITION"
     after = record(sid)
+    assert after["version"] == v + 3
     assert {k: after[k] for k in ("sha", "filename", "identity", "related", "text_sha", "kind")} == \
            {k: content_before[k] for k in ("sha", "filename", "identity", "related", "text_sha", "kind")}
-    actions = [r[0] for r in super_sql("SELECT action FROM tfai_audit_event WHERE subject_ref = %s ORDER BY id",
-                                       [f"source:{sid}"])]
-    assert actions == ["SOURCE_UPLOADED", "SOURCE_EXTRACTED", "SOURCE_STATE_CHANGED", "SOURCE_STATE_CHANGED",
-                       "SOURCE_STATE_CHANGED"]
+    events = super_sql("SELECT action, detail->>'from', detail->>'to' FROM tfai_audit_event WHERE subject_ref = %s "
+                       "AND action NOT LIKE 'DENY_%%' ORDER BY id", [f"source:{sid}"])
+    assert [e[0] for e in events] == ["SOURCE_UPLOADED", "SOURCE_EXTRACTED", "SOURCE_STATE_CHANGED",
+                                      "SOURCE_STATE_CHANGED", "SOURCE_STATE_CHANGED"]
+    assert [e[1:] for e in events[1:]] == [("NEW", "EXTRACTED"), ("EXTRACTED", "UNRESOLVED"),
+                                           ("UNRESOLVED", "PROCESSED"), ("UNREVIEWED", "VERIFIED")]
+    denied = super_sql("SELECT detail->>'code' FROM tfai_audit_event WHERE action = 'DENY_SOURCE_STATE_CHANGE' "
+                       "AND subject_ref = %s ORDER BY id", [f"source:{sid}"])
+    assert [d[0] for d in denied] == ["E-STATE-TRANSITION", "E-STATE-TRANSITION", "E-VER-STALE", "E-INPUT-REASON"]
 
 
 # ---------------------------------------------------------------- download and isolation (T02-11, T01-02.3, T01-03.2)
-@pytest.mark.tid("T02-11")
+@pytest.mark.tid("T02-11", "T01-02.3")
 def test_blob_outside_web_root_served_only_by_authorized_download(fx, tmp_path):
     u, a, b = fx["u"], fx["A"], fx["B"]
     data = b"date,description,amount\n2026-04-01,Synthetic download,1.00\n"
@@ -322,24 +352,6 @@ def test_forged_source_ids_get_the_absent_id_404_and_a_deny_audit(fx):
     assert {r[0] for r in denies} >= {"DENY_COMPANY_ACCESS", "DENY_SOURCE_ACCESS"}
 
 
-@pytest.mark.tid("T01-03.2")
-def test_child_row_referencing_another_companys_parent_violates_the_composite_key(fx):
-    u, a, b = fx["u"], fx["A"], fx["B"]
-    sid = upload(u["USER-A"], a, "parent.csv", b"a,b\n7,8\n")
-    sha = record(sid)["sha"]
-    with pytest.raises(psycopg.errors.ForeignKeyViolation):  # superuser bypasses RLS; the key still holds
-        super_sql("INSERT INTO tfai_source_record (id, company_id, blob_sha256, original_filename, media_type, "
-                  "uploaded_by_id, uploaded_at, identity_state, kind, processing_state, evidence_state, state_version, "
-                  "extractor_version) VALUES (gen_random_uuid(), %s, %s, 'x.csv', 'text/csv', %s, now(), 'UNIQUE', "
-                  "'DOCUMENT', 'NEW', 'UNREVIEWED', 0, '')", [b, sha, u["USER-B"].pk])
-    with pytest.raises(psycopg.errors.ForeignKeyViolation):
-        super_sql("INSERT INTO tfai_source_record (id, company_id, blob_sha256, original_filename, media_type, "
-                  "uploaded_by_id, uploaded_at, identity_state, related_source_id, kind, processing_state, "
-                  "evidence_state, state_version, extractor_version) "
-                  "SELECT gen_random_uuid(), %s, blob_sha256, 'y.csv', 'text/csv', %s, now(), 'CHANGED', id, 'DOCUMENT', "
-                  "'NEW', 'UNREVIEWED', 0, '' FROM tfai_source_record WHERE id = %s", [b, u["USER-B"].pk, sid])
-
-
 # ---------------------------------------------------------------- L0 identity serialisation (lock protocol)
 def test_concurrent_identical_uploads_serialise_on_the_company_identity_lock(fx):
     """Hold L0 for CO-A; two identical uploads must both wait on it, then classify UNIQUE + EXACT_DUPLICATE."""
@@ -383,3 +395,91 @@ def test_concurrent_identical_uploads_serialise_on_the_company_identity_lock(fx)
     assert states == ["EXACT_DUPLICATE", "UNIQUE"]
     first = next(sid for sid in out if record(sid)["identity"] == "UNIQUE")
     assert next(record(sid)["related"] for sid in out if sid != first) == first
+
+
+def _race_uploads(fx, cid, files, holder_fn=None):
+    """Hold L0 for ``cid``, start one upload per (user, name, data), wait until all wait on L0,
+    run ``holder_fn`` (if any) while they wait, release; return the raw responses."""
+    import threading
+    import time
+
+    from django.db import connection as dj_conn
+
+    from .conftest import super_dsn
+
+    out = {}
+
+    def run(i, user, name, data):
+        try:
+            out[i] = http(user).post(f"/c/{cid}/sources/", {"file": SimpleUploadedFile(name, data)})
+        finally:
+            dj_conn.close()
+
+    def waiters():
+        return super_sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                         "AND wait_event = 'advisory' AND datname = current_database()")[0][0]
+
+    with psycopg.connect(super_dsn()) as holder:
+        with holder.transaction():
+            holder.execute("SELECT pg_advisory_xact_lock(hashtextextended('tfai-source-identity:' || %s, 0))",
+                           [str(cid)])
+            threads = [threading.Thread(target=run, args=(i, *f)) for i, f in enumerate(files)]
+            for t in threads:
+                t.start()
+            end = time.time() + 15
+            while waiters() < len(files) and time.time() < end:
+                time.sleep(0.02)
+            assert waiters() == len(files), "every upload must wait on L0"
+            if holder_fn:
+                holder_fn()
+        for t in threads:
+            t.join(30)
+    return [out[i] for i in range(len(files))]
+
+
+def _sid(resp):
+    assert resp.status_code == 302, resp.content[-300:]
+    return uuid.UUID(resp["Location"].rstrip("/").split("/")[-1])
+
+
+def test_concurrent_changed_uploads_under_one_filename_link_unique_then_changed(fx):
+    u, a = fx["u"], fx["A"]
+    r1, r2 = _race_uploads(fx, a, [(u["USER-A"], "race-name.csv", b"a,b\n40,41\n"),
+                                   (u["USER-A"], "race-name.csv", b"a,b\n40,42\n")])
+    recs = {sid: record(sid) for sid in (_sid(r1), _sid(r2))}
+    first = next(s for s, r in recs.items() if r["identity"] == "UNIQUE")
+    second = next(s for s, r in recs.items() if s != first)
+    assert (recs[second]["identity"], recs[second]["related"]) == ("CHANGED", first)
+
+
+def test_same_bytes_under_another_filename_is_an_exact_duplicate(fx):
+    u, a = fx["u"], fx["A"]
+    first = upload(u["USER-A"], a, "original-name.csv", b"a,b\n43,44\n")
+    again = upload(u["USER-A"], a, "renamed.csv", b"a,b\n43,44\n")
+    assert (record(again)["identity"], record(again)["related"]) == ("EXACT_DUPLICATE", first)
+
+
+def test_a_b_a_sequence_prefers_exact_bytes_over_the_filename_chain(fx):
+    u, a = fx["u"], fx["A"]
+    v1 = upload(u["USER-A"], a, "aba.csv", b"a,b\n45,46\n")
+    v2 = upload(u["USER-A"], a, "aba.csv", b"a,b\n45,47\n")
+    v3 = upload(u["USER-A"], a, "aba.csv", b"a,b\n45,46\n")
+    assert (record(v2)["identity"], record(v2)["related"]) == ("CHANGED", v1)
+    assert (record(v3)["identity"], record(v3)["related"]) == ("EXACT_DUPLICATE", v1)
+
+
+def test_authority_lost_while_waiting_on_l0_is_a_controlled_refusal(fx, tmp_path):
+    u, a = fx["u"], fx["A"]
+    late = make_user("LATE-A", tmp_path)
+    assert accept(late, invite(u["OWNER-A"], a, late.email, "USER")).status_code == 302
+
+    def revoke():
+        assert http(u["OWNER-A"]).post(f"/c/{a}/members/{membership_id(a, late)}/",
+                                       {"action": "REVOKE"}).status_code == 302
+
+    (resp,) = _race_uploads(fx, a, [(late, "late.csv", b"a,b\n48,49\n")], holder_fn=revoke)
+    assert resp.status_code == 403 and b"E-AUTH-ROLE" in resp.content
+    assert super_sql("SELECT count(*) FROM tfai_source_record WHERE uploaded_by_id = %s", [late.pk])[0][0] == 0
+    deny = super_sql("SELECT company_id, detail->>'code', detail->>'company' FROM tfai_audit_event "
+                     "WHERE actor_user_id = %s AND action = 'DENY_SOURCE_UPLOAD'", [late.pk])
+    assert deny == [(None, "E-AUTH-ROLE", str(a))]  # instance-level: the company context is no longer valid

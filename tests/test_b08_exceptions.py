@@ -137,8 +137,9 @@ def test_exception_core_columns_are_immutable_and_rows_cannot_be_deleted_or_forg
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(forged, [a, sid, kind, by, status])
     with app_tx(user=u["USER-A"], company=a) as conn:  # another company's id under this context
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with pytest.raises(psycopg.Error) as e:  # subject trigger (fires first) or RLS WITH CHECK
             conn.execute(forged, [fx["B"], sid, "SYSTEM", None, "OPEN"])
+    assert isinstance(e.value, psycopg.errors.InsufficientPrivilege) or e.value.diag.message_primary == "E-INPUT-SUBJECT"
 
 
 # ---------------------------------------------------------------- T05-13 (PARTIAL: no proposals before B-06)
@@ -197,7 +198,7 @@ def test_exception_list_is_company_scoped_and_shows_owner_only_for_high(fx):
     other = http(u["OWNER-B"]).get(f"/c/{b}/exceptions/?status=ALL").content.decode()
     assert str(sid) not in other and str(eid) not in other
     resp = resolve(u["OWNER-B"], b, eid, evidence="x")  # CO-B context cannot reach a CO-A exception
-    assert resp.status_code == 404 and error_code(resp) == "E-NOT-FOUND"
+    assert resp.status_code == 404 and error_code(resp) is None  # the generic 404 page, as for an absent ID
     assert [r for r in exc_rows(sid) if r[0] == eid][0][3] == "OPEN"
 
 
