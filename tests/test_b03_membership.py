@@ -656,3 +656,49 @@ def test_account_command_input_errors(fx, tmp_path):
     with psycopg.connect(app_dsn()) as conn:  # runtime role cannot toggle accounts
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("SELECT tfai_op_set_account_active(1, false)")
+
+
+# ---------------------------------------------------------------- C-02 token handling (QA-S01-007)
+def assert_no_store(resp):
+    cc = {p.strip() for p in resp.get("Cache-Control", "").split(",")}
+    assert "no-store" in cc, resp.get("Cache-Control")
+    assert resp.get("Pragma") == "no-cache"
+
+
+@pytest.mark.tid("T01-25")
+def test_token_bearing_responses_are_no_store_and_token_never_in_url_or_log(fx, tmp_path, caplog):
+    import logging
+
+    caplog.set_level(logging.DEBUG)
+    u = fx["u"]
+    invitee = make_user("TOK-INV", tmp_path)
+    owner2 = make_user("TOK-OWN", tmp_path)
+    cpa = http(u["CPA-AB"])
+    form = cpa.get("/companies/new/")
+    assert_no_store(form)
+    created = cpa.post("/companies/new/", {"legal_name": "CO-TOKEN Synthetic", "mode": "CPA_CLIENT",
+                                          "owner_email": owner2.email})
+    assert created.status_code == 200
+    assert_no_store(created)
+    first_token = TOKEN_RE.search(created.content.decode()).group(1)
+    a_cid = create_self(u["OWNER-B"], "CO-TOKEN-B Synthetic")
+    invited = http(u["OWNER-B"]).post(f"/c/{a_cid}/invitations/", {"email": invitee.email, "role": "USER"})
+    assert_no_store(invited)
+    token = TOKEN_RE.search(invited.content.decode()).group(1)
+    for body in (created.content.decode(), invited.content.decode()):
+        hrefs = re.findall(r'(?:href|action|src)="([^"]*)"', body)
+        assert hrefs and not any(t in h for h in hrefs for t in (token, first_token))
+    accept_page = http(invitee).get("/invitations/accept/")
+    assert_no_store(accept_page)
+    assert re.search(r'<form method="post">', accept_page.content.decode())
+    # A token offered in the query string is ignored: not echoed, not consumed.
+    via_url = http(invitee).get("/invitations/accept/", {"token": token})
+    assert via_url.status_code == 200 and token not in via_url.content.decode()
+    assert super_sql("SELECT count(*) FROM tfai_invitation WHERE company_id = %s AND consumed_at IS NOT NULL",
+                     [a_cid])[0][0] == 0
+    done = http(invitee).post("/invitations/accept/", {"token": token})
+    assert done.status_code == 302 and token not in done["Location"]
+    logged = "\n".join(r.getMessage() + " " + str(r.args) for r in caplog.records)
+    assert token not in logged and first_token not in logged
+    audit_text = super_sql("SELECT coalesce(string_agg(subject_ref || detail::text, ' '), '') FROM tfai_audit_event")[0][0]
+    assert token not in audit_text and first_token not in audit_text

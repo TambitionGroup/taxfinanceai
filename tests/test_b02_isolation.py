@@ -255,3 +255,80 @@ def test_inactive_account_context_is_null_at_db_and_anonymous_over_http(fx, tmp_
         assert e.value.diag.message_primary == "E-AUTH-REQUIRED"
     resp = web.get(f"/c/{a}/")
     assert resp.status_code == 302 and "/accounts/login/" in resp["Location"]
+
+
+# ---------------------------------------------------------------- C-07 runtime route sweep (QA-S01-005)
+NON_COMPANY_ROUTES = {"", "healthz", "accounts/login/", "accounts/logout/", "companies/", "companies/new/",
+                      "invitations/accept/"}
+
+
+def _routes():
+    from django.urls import get_resolver
+
+    out = []
+    for p in get_resolver().url_patterns:
+        out.append((str(p.pattern), set(p.pattern.converters)))
+    return out
+
+
+def _url(pattern, company_id, membership_id=1):
+    return "/" + pattern.replace("<uuid:company_id>", str(company_id)).replace("<int:membership_id>", str(membership_id))
+
+
+@pytest.mark.tid("T01-30")
+def test_every_company_scoped_route_denies_without_existence_signal(fx, tmp_path):
+    from django.db import connection as dj
+
+    u = fx["u"]
+    a = fx["A"]
+    routes = _routes()
+    company_routes = [p for p, conv in routes if "company_id" in conv]
+    # Any new route must be classified: either company-scoped (swept here) or reviewed into this allowlist.
+    assert {p for p, conv in routes if "company_id" not in conv} == NON_COMPANY_ROUTES
+    assert company_routes, "no company-scoped routes found"
+    revoked = make_user("REVOKED-A", tmp_path)
+    super_membership(a, revoked, "USER")
+    super_sql("UPDATE tfai_membership SET status = 'REVOKED', revoked_at = now() WHERE company_id = %s AND user_id = %s",
+              [a, revoked.pk])
+    inactive = make_user("INACTIVE-A", tmp_path)
+    super_membership(a, inactive, "USER")
+    web_inactive = login(inactive)
+    super_sql("UPDATE auth_user SET is_active = false WHERE id = %s", [inactive.pk])
+    forged = uuid.uuid4()
+    member = login(u["USER-A"])
+    captured = []
+
+    def capture(execute, sql, params, many, context):
+        captured.append((sql, params))
+        return execute(sql, params, many, context)
+
+    with dj.execute_wrapper(capture):
+        for pattern in company_routes:
+            for method in ("get", "post"):
+                bodies = set()
+                for who, client, cid in (("non-member", login(u["USER-B"]), a), ("forged", login(u["USER-B"]), forged),
+                                         ("revoked", login(revoked), a)):
+                    resp = getattr(client, method)(_url(pattern, cid))
+                    assert resp.status_code == 404, (pattern, method, who, resp.status_code)
+                    main = re.search(rb"<main>.*</main>", resp.content, re.S).group(0)
+                    bodies.add(main.replace(str(cid).encode(), b"<id>"))  # header differs per signed-in user only
+                assert len(bodies) == 1, (pattern, method, "404 bodies differ")  # no existence signal
+                for who, client in (("inactive", web_inactive), ("anonymous", Client())):
+                    resp = getattr(client, method)(_url(pattern, a))
+                    assert resp.status_code == 302 and "/accounts/login/" in resp["Location"], (pattern, method, who)
+                # Interleave a legitimate member request on the same pooled connection.
+                assert member.get(f"/c/{a}/").status_code == 200
+    # No context survives a request on the reused connection.
+    with dj.cursor() as cur:
+        cur.execute("SELECT current_setting('app.user_id', true), current_setting('app.company_id', true)")
+        assert all(v in (None, "") for v in cur.fetchone())
+    # Tenant SQL is parameterized: identifiers travel as bound parameters, never inside SQL text.
+    for value in (str(a), str(forged)):
+        assert not any(value in sql for sql, _ in captured), value
+    assert any(str(forged) in str(params) for _, params in captured)
+    # Database layer: each denied identity reads zero tenant rows even with a forged context.
+    for who in (u["USER-B"], revoked, inactive):
+        with app_tx(user=who, company=a) as conn:
+            for table in TENANT_TABLES:
+                assert scalar(conn, f"SELECT count(*) FROM {table} WHERE {'id' if table == 'tfai_company' else 'company_id'} = %s",
+                              [a]) == 0, (who.email, table)
