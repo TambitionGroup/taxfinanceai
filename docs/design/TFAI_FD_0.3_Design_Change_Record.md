@@ -5,7 +5,7 @@
 | Author | Claude (designer and builder). Not independently reviewed. |
 | Date | 2026-11-26 (America/Toronto) |
 | Authority | Owner instruction "Architecture Review Closure and Functional Design" (2026-11-26): focused delta review, functional analysis and design only. No implementation, test execution, CI, merge, cost or acceptance. |
-| Inputs | main `e7a486a`; PR #3 head `f32ba14` (BRS `18c84e4c…41ce`, Architecture `b68bc8fd…1876`, baseline record v1.1); `qa/sprint-01` `e1bc245` (checkpoint blob `48228ab6…`, findings CSV blob `bdf2af06…`); `dev/sprint-01` `73f9f48`; FSD 0.2 `fa78deed…8de3`; RTM 0.2 `3bf010e1…952b`; TEST 0.2 `cfca4254…8cc9d`; TFAI-MVP-REV-CHATGPT-001; TFAI-MVP-REV-CLAUDE-003/004; TFAI-DEC-MVP-DEV-06A; TFAI-DEC-DEVOPS-001/002; revision 1: TFAI-MVP-REV-CHATGPT-002 (PR #5 review 6075316877); revision 2: TFAI-MVP-REV-CHATGPT-003 (review 6076358894). |
+| Inputs | main `e7a486a`; PR #3 head `f32ba14` (BRS `18c84e4c…41ce`, Architecture `b68bc8fd…1876`, baseline record v1.1); `qa/sprint-01` `e1bc245` (checkpoint blob `48228ab6…`, findings CSV blob `bdf2af06…`); `dev/sprint-01` `73f9f48`; FSD 0.2 `fa78deed…8de3`; RTM 0.2 `3bf010e1…952b`; TEST 0.2 `cfca4254…8cc9d`; TFAI-MVP-REV-CHATGPT-001; TFAI-MVP-REV-CLAUDE-003/004; TFAI-DEC-MVP-DEV-06A; TFAI-DEC-DEVOPS-001/002; revision 1: TFAI-MVP-REV-CHATGPT-002 (PR #5 review 6075316877); revision 2: TFAI-MVP-REV-CHATGPT-003 (review 6076358894); revision 3: TFAI-MVP-REV-CHATGPT-004 (review 6076497270). |
 
 ## 1. Phase A result (PR #3)
 
@@ -112,4 +112,16 @@ Review: [6076358894](https://github.com/walter-luo/taxfinanceai/pull/5#pullreque
 | D5 (FD03-09) | New alpha item **B-11A** (minimum maintenance mode, writer guard and shared backup lock); T05-18 and T09-20 depend on it. Quarantine cases removed from ALPHA-phase T05-14/T05-18 into MVP-phase **T05-28** (B-19). C-08 dependency declared for T05-24/T05-27; budget reservation (FC-08.10) assigned to B-10, preservation to B-17 | backlog §3, §5; FSD §10.5, §13 | T05-14, T05-18 revised; T05-28 |
 
 Counts after revision 2: TEST 191 assertions (P0 127 / P1 63 / P2 1; ALPHA-phase P0 122; MVP-phase P0 4: T01-02.5, T05-28, T09-04.2, T09-19); builder PASS 23 / BLOCKED 5 unchanged; RTM 420 rows (+5 rows D1–D5; FD03 rows carry the REV-003 dispositions). F-03…F-06 remain OPEN pending delta review; F-07 design-resolved per REV-003; all QA-S01 findings OPEN for implementation and independent retest.
+
+## 9. Revision 3 — narrow corrections for TFAI-MVP-REV-CHATGPT-004
+
+Review: [6076497270](https://github.com/walter-luo/taxfinanceai/pull/5#pullrequestreview-6076497270) on head `b250b57579f842de57e9a2bfbcfba0fa2226c40f`: D1, D3, D5 RESOLVED (FD03-01, -03, -09 design-resolved); D2 and D4 PARTIALLY_RESOLVED with remaining items D2-R and D4-R. Only those two predicates and the oracles that depend on them are corrected; the review's wording notes are aligned.
+
+| Item | Correction | FSD | Tests |
+|---|---|---|---|
+| D2-R | Entry identity is **declared** by the mapping: `entry_identity ∈ {GROUP_COLUMN, EXTERNAL_KEY}` (no declaration → form UNSUPPORTED). `GROUP_COLUMN` (either readback key): any row with a NULL/blank group key makes readback UNSUPPORTED (ungrouped tokenless rows included); carrier rows in > 1 group → DUPLICATE, never combined; else the complete group is compared. `EXTERNAL_KEY` only for `LEDGER_ENTRY_ID`, asserting one key = one complete entry; blank-key row → UNSUPPORTED. Memo references require `GROUP_COLUMN` | `csv_mapping`; FC-04.02, 04.03 | T04-05 clarified (GROUP_COLUMN); T04-30, T04-31 |
+| D4-R | Coverage must be source-backed: `ledger_snapshot.coverage_basis` ∈ {EXPORT_HEADER, EVIDENCE_SOURCE} (DECLARED never suffices). Release checks are per proposal: readback for `POSTED_PENDING_VERIFICATION` (evaluable unless UNSUPPORTED) and a reference-token posting search for `APPROVED_PENDING_POSTING` (evaluable only if the mapping has a memo/reference column). Any unevaluable check refuses release unless the Owner records, while quarantined, an evidence-backed `release_disposition` (POSTED_EXTERNALLY flags; NOT_POSTED does not); inability to search is never absence; no inferred attestation or verification. Flag-before-invalidate and historical approvals preserved | `ledger_snapshot`, `release_disposition`; FC-10.05; §4.11; §9.1 | T11-15 revised (DECLARED coverage); T11-16, T11-17 |
+| Wording | §4.6 rule 5 and I-13 name consumption and standalone `validity_event` rejection; FC-08.11 uses `now ≥ lease_expires_at`, consistent with 08.08 | §3.5, §4.6, FC-08.11 | T05-22 (unchanged), T09-21 |
+
+Counts after revision 3: TEST 195 assertions (P0 129 / P1 65 / P2 1; ALPHA-phase P0 124; MVP-phase P0 4); builder PASS 23 / BLOCKED 5 unchanged; RTM 422 rows (+D2-R, D4-R; FD03 and D rows carry the REV-004 dispositions). F-03 and F-05 design-resolved per REV-004 via FD03-01/03; F-04 and F-06 pending D2-R/D4-R; all QA-S01 findings OPEN for implementation and independent retest.
 
