@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Exceptions{% endblock %}
+{% block content %}
+<h1>Exceptions</h1>
+<p><a href="/c/{{ tenant.company_id }}/">Company</a> · <a href="?status=OPEN">Open</a> · <a href="?status=RESOLVED">Resolved</a> · <a href="?status=ALL">All</a></p>
+<div class="banner">Resolving an exception never approves, posts or changes any other record. HIGH and CRITICAL exceptions need the Owner and evidence.</div>
+<table><thead><tr><th>Code</th><th>Risk</th><th>Subject</th><th>Status</th><th>Raised</th><th>Resolution</th></tr></thead><tbody>
+{% for e in rows %}<tr><td>{{ e.code }}</td><td>{{ e.risk }}</td>
+<td>{% if e.subject_type == "SOURCE" %}<a href="/c/{{ tenant.company_id }}/sources/{{ e.subject_id }}/">source</a>{% else %}{{ e.subject_type }}{% endif %}</td>
+<td>{{ e.status }}</td><td>{{ e.raised_at }}</td>
+<td>{% if e.status == "RESOLVED" %}{{ e.resolution_reason }}{% elif can_resolve %}{% if e.risk in owner_risks and not can_resolve_high %}Owner only{% else %}
+<form method="post" action="/c/{{ tenant.company_id }}/exceptions/{{ e.id }}/resolve">{% csrf_token %}
+ <input name="reason" placeholder="Reason" required>{% if e.risk in owner_risks %}<input name="evidence" placeholder="Evidence" required>{% endif %}
+ <button>Resolve</button></form>{% endif %}{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6">None.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

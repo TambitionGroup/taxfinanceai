@@ -17,6 +17,7 @@ PY="${TFAI_PYTHON:-.venv/bin/python}"
 rnd() { "$PY" -c 'import secrets;print(secrets.token_urlsafe(24))'; }
 tfai_reset_cluster
 export TFAI_OPERATOR_DB_PASSWORD="$(rnd)" TFAI_DB_PASSWORD="$(rnd)" TFAI_SECRET_KEY="$(rnd)"
+export TFAI_BLOB_ROOT="$(mktemp -d -t tfai-blobs-XXXXXX)"   # per-run blob volume (B-04), outside the tree
 ops/install_local.sh
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
 set +e

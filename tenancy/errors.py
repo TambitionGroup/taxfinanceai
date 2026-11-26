@@ -12,10 +12,19 @@ class DomainError(Exception):
 
     @property
     def http_status(self):
+        """FSD 0.3 §9.1 status classes."""
         if self.code == "E-NOT-FOUND":
             return 404
         if self.code.startswith("E-AUTH") or self.code == "E-WS-PENDING":
             return 403
+        if self.code in ("E-VER-STALE", "E-CONFLICT"):
+            return 409
+        if self.code in ("E-FMT-SIZE", "E-STATE-TRANSITION", "E-IMMUTABLE", "E-CURRENCY", "E-CURRENCY-MIX",
+                         "E-AMT-PRECISION", "E-AMT-RANGE") or (self.code.startswith("E-INPUT-")
+                                                               and self.code not in ("E-INPUT-NOCHANGE",)):
+            return 422
+        if self.code == "E-BLOB-INTEGRITY":
+            return 500
         return 400
 
 

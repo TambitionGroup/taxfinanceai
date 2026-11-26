@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ s.original_filename }}{% endblock %}
+{% block content %}
+<h1>{{ s.original_filename }}</h1>
+<p><a href="/c/{{ tenant.company_id }}/sources/">Sources</a> · <a href="/c/{{ tenant.company_id }}/sources/{{ s.id }}/download">Download original</a></p>
+<table><tbody>
+<tr><th>SHA-256</th><td><code>{{ s.blob_sha256 }}</code></td></tr>
+<tr><th>Kind / media type</th><td>{{ s.kind }} / {{ s.media_type }}</td></tr>
+<tr><th>Identity</th><td>{{ s.identity_state }}{% if s.related_source_id %} (linked to <a href="/c/{{ tenant.company_id }}/sources/{{ s.related_source_id }}/">earlier source</a>){% endif %}</td></tr>
+<tr><th>Processing</th><td>{{ s.processing_state }}</td></tr>
+<tr><th>Evidence quality</th><td>{{ s.evidence_state }}</td></tr>
+<tr><th>State version</th><td>{{ s.state_version }}</td></tr>
+</tbody></table>
+<p>Processing state never implies evidence quality, approval or posting.</p>
+<h2>Exceptions</h2>
+<ul>{% for e in exceptions %}<li>{{ e.code }} · {{ e.risk }} · {{ e.status }}</li>{% empty %}<li>None.</li>{% endfor %}</ul>
+<h2>Change state</h2>
+{% if s.processing_state == "UNRESOLVED" %}
+<form method="post" action="/c/{{ tenant.company_id }}/sources/{{ s.id }}/state">{% csrf_token %}
+ <input type="hidden" name="dimension" value="processing"><input type="hidden" name="to" value="PROCESSED">
+ <input type="hidden" name="version" value="{{ s.state_version }}"><input name="reason" placeholder="Reason" required>
+ <button>Mark processed</button></form>{% endif %}
+<form method="post" action="/c/{{ tenant.company_id }}/sources/{{ s.id }}/state">{% csrf_token %}
+ <input type="hidden" name="dimension" value="evidence"><input type="hidden" name="version" value="{{ s.state_version }}">
+ <select name="to">{% for e in evidence_states %}<option>{{ e }}</option>{% endfor %}</select>
+ <input name="reason" placeholder="Reason" required><button>Set evidence quality</button></form>
+{% endblock %}

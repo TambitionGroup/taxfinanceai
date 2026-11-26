@@ -28,6 +28,8 @@ class Action(str, Enum):
     RECORD_INVOICE_SEND = "RECORD_INVOICE_SEND"
     DRAFT_EXPORT = "DRAFT_EXPORT"
     FULL_EXPORT = "FULL_EXPORT"                      # incl. offboarding
+    RESOLVE_EXCEPTION = "RESOLVE_EXCEPTION"          # FC-09.02 (INFO..MEDIUM)
+    RESOLVE_HIGH_EXCEPTION = "RESOLVE_HIGH_EXCEPTION"  # FC-09.02 HIGH/CRITICAL: Owner only
 
 
 MATRIX = {
@@ -45,6 +47,8 @@ MATRIX = {
     Action.RECORD_INVOICE_SEND: OWNER,
     Action.DRAFT_EXPORT: ALL,
     Action.FULL_EXPORT: OWNER,
+    Action.RESOLVE_EXCEPTION: ALL,
+    Action.RESOLVE_HIGH_EXCEPTION: OWNER,
 }
 
 # OWNER_PENDING workspace: draft preparation only (BRS-MVP 0.2 authority matrix).

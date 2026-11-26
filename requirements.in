@@ -1,2 +1,4 @@
 Django>=5.2.19,<5.3
 psycopg[binary]>=3.3.9,<3.4
+# B-04 (Owner decision 2026-11-26): text layer of searchable PDFs, evidence only (FC-02.01)
+pypdf>=7.2.0,<7.3

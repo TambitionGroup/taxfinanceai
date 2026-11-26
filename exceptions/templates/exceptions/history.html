@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block content %}
+<h1>History</h1>
+<p><a href="/c/{{ tenant.company_id }}/">Company</a></p>
+<form method="get"><input name="subject" value="{{ subject }}" placeholder="subject, e.g. source:&lt;id&gt;"><button>Filter</button></form>
+<table><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Subject</th><th>Detail</th></tr></thead><tbody>
+{% for a in rows %}<tr><td>{{ a.at }}</td><td>{{ a.actor_kind }} {{ a.actor_user_id|default:"" }}</td><td>{{ a.action }}</td><td><code>{{ a.subject_ref }}</code></td><td><code>{{ a.detail }}</code></td></tr>
+{% empty %}<tr><td colspan="5">No events.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

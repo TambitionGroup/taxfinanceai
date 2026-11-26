@@ -35,6 +35,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "tenancy",
+    "core",
+    "exceptions",
+    "sources",
     "django.contrib.staticfiles",
 ]
 
@@ -116,3 +119,8 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "WARNING"},
 }
+
+# B-04 sources (FSD 0.3 FC-02.01): blob store on a protected volume outside any static or
+# media root (nothing serves it but the authorized download view); 20 MiB upload limit.
+TFAI_BLOB_ROOT = Path(os.environ.get("TFAI_BLOB_ROOT", BASE_DIR / "var" / "blobs")).resolve()
+TFAI_UPLOAD_MAX_BYTES = int(os.environ.get("TFAI_UPLOAD_MAX_BYTES", str(20 * 1024 * 1024)))
