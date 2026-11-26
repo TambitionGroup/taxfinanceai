@@ -53,3 +53,11 @@ Neon free plan, Cloudflare Workers and R2 free tiers are expected to cover a sin
 | 7–8 | B-12 CPA multi-company, B-13/B-14 workpapers/checklist, B-15 invoice delivery evidence, B-18 settings, B-19 backup/restore, B-20 export |
 | 9 | Owner deploy to a synthetic Neon project + Worker (Owner runs the command); end-to-end check through Claude |
 | 10 | Consolidated ChatGPT review (blocking only), corrections, go-live decision (real data) by the Owner |
+
+## 8. Go-live predicates from TFAI-MVP-REV-CHATGPT-010 (must be demonstrated before real data)
+
+1. **Authorization / Owner gate.** `tfai_api_call` validates the OAuth-derived active connection and current membership/role on every call; no caller-supplied actor or tenant authority; no unrestricted dispatch. OAuth sign-in alone is not approval of an AI-originated financial action: Owner confirmation binds the exact action, version and evidence, and stale results are rejected. Tests: revoked and cross-company sessions, unauthorized tools, stale approval.
+2. **Financial evidence integrity.** The Worker verifies the actual bytes, SHA-256 and size of an uploaded R2 object before `source_register` (a client hash or a successful PUT is not verification); registered objects cannot be overwritten; private keys derived from the validated company; short-lived object-specific download links only. Restore reconciles database and R2 objects (Neon PITR alone is not a complete backup).
+3. FC-02.03 delivery is now a presigned link (H-1); record in traceability at the next baseline update. Free-tier sufficiency to be verified.
+
+Also carried: `tfai_is_active_member` stays internal (no foreign-company membership lookup tool); B08-04 accepted (member raise in OWNER_PENDING limited to same-company subject, catalogue risk, note, audit).
