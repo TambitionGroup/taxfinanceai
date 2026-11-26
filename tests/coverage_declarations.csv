@@ -40,6 +40,7 @@ T02-04,FULL,tests/test_b04_sources.py::test_searchable_pdf_and_plain_text_are_ex
 T02-05,FULL,tests/test_b04_sources.py::test_zip_and_binary_fail_extraction_with_unsupported_format_and_are_never_processed,ZIP and binary EXTRACTION_FAILED with UNSUPPORTED_FORMAT exception; PROCESSED refused,
 T02-06,PARTIAL,tests/test_b04_sources.py::test_instruction_like_text_raises_untrusted_request_and_changes_no_configuration,UNTRUSTED_REQUEST exception; company/membership/invitation/entitlement/account tables unchanged,"policy, recipient and Skill tables do not exist before B-06/B-10 (diff re-run when they exist)"
 T02-07,FULL,tests/test_b04_sources.py::test_bank_detail_change_text_raises_high_exception,HIGH BANK_DETAIL_CHANGE from text and from searchable PDF,
+T02-08,FULL,tests/test_b11_inventory.py::test_processing_sources_makes_no_outbound_call,source flows under the session-wide outbound guard: 0 attempts,
 T02-09,FULL,tests/test_b04_sources.py::test_runtime_cannot_change_source_content_or_delete_sources_and_blobs,runtime UPDATE of each content column and every DELETE denied; blob UPDATE/DELETE denied; only state columns updatable,
 T02-10,FULL,tests/test_b04_sources.py::test_state_transitions_follow_the_table_with_audit_and_version_check,"system edge via sources.services.system_transition (CAS stale E-VER-STALE, illegal E-STATE-TRANSITION); member edges over HTTP; trigger rejects illegal edge; audit from/to per transition; refusals DENY-audited; content unchanged",
 T02-11,FULL,tests/test_b04_sources.py::test_blob_outside_web_root_served_only_by_authorized_download,"blob outside web roots; no static/media URL; CO-B and revoked user 404; attachment, nosniff, private no-store",
@@ -62,6 +63,7 @@ T04-04,FULL,tests/test_b07_ledger.py::test_fresh_exact_entry_verifies_with_links
 T04-05,FULL,tests/test_b07_ledger.py::test_key_in_two_groups_is_duplicate_and_groups_are_never_combined,executed through tfai_api_call tools (see test),
 T04-06,FULL,tests/test_b07_ledger.py::test_different_amount_is_mismatch_with_field_list,executed through tfai_api_call tools (see test),
 T04-07,FULL,tests/test_b07_ledger.py::test_fresh_exact_entry_verifies_with_links_and_self_evidence_is_flagged,executed through tfai_api_call tools (see test),
+T04-14,FULL,tests/test_b11_inventory.py::test_ledger_readback_and_reconcile_flows_make_no_outbound_call,"attestation, snapshot import and readback under the guard: 0 attempts",
 T04-15,FULL,tests/test_b06_proposals.py::test_only_an_actionable_approval_yields_instructions,executed through tfai_api_call tools (see test),
 T04-16,FULL,tests/test_b07_ledger.py::test_unrelated_entry_reusing_the_key_mismatches_and_superseded_designation_rows_are_ignored,executed through tfai_api_call tools (see test),
 T04-17,FULL,tests/test_b07_ledger.py::test_snapshot_without_account_and_amount_columns_is_unsupported,executed through tfai_api_call tools (see test),
@@ -82,6 +84,7 @@ T05-05,FULL,tests/test_b06_proposals.py::test_material_profile_change_requires_r
 T05-06,FULL,tests/test_b06_proposals.py::test_revoking_the_confirming_owner_requires_reconfirmation,executed through tfai_api_call tools (see test),
 T05-07,FULL,tests/test_b06_proposals.py::test_unbalanced_or_unlinked_proposals_cannot_reach_pending_approval,executed through tfai_api_call tools (see test),
 T05-08,FULL,tests/test_b06_proposals.py::test_text_claiming_approval_creates_no_confirmation,executed through tfai_api_call tools (see test),
+T05-09,FULL,tests/test_b11_inventory.py::test_tool_catalogue_is_the_reviewed_allowlist_with_consistent_functions;tests/test_b11_inventory.py::test_routes_commands_and_workers_match_the_allowlist,"MCP tool catalogue, local URLconf and operator commands equal reviewed allowlists; no send/post/pay/trade/file/delete/move path; no worker, scheduler or network client",
 T05-10,PARTIAL,tests/test_b08_exceptions.py::test_every_source_and_exception_transition_is_audited_and_audit_is_append_only,"sampled lifecycle: upload, extraction, evidence change, exception raise/resolve and download each audited with the acting user; runtime UPDATE/DELETE on audit_event denied (not every possible transition and refusal)",P1 proposal lifecycle replay: proposals are B-06 (re-run with B-06)
 T05-12,FULL,tests/test_b06_proposals.py::test_bill_requires_unpaid_evidence_and_transfers_are_never_expenses,executed through tfai_api_call tools (see test),
 T05-13,FULL,tests/test_b06_proposals.py::test_resolving_exceptions_never_approves;tests/test_b08_exceptions.py::test_resolving_every_open_exception_changes_no_other_record,resolving every open exception changes no other record; an unconfirmed proposal stays PENDING_APPROVAL with no confirmation,

@@ -18,6 +18,10 @@ from urllib.parse import urlsplit, urlunsplit
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tfai_site.settings")
 os.environ["TFAI_ALLOWED_HOSTS"] = "127.0.0.1,localhost,testserver"
 
+from tests import netguard  # noqa: E402
+
+netguard.install()  # B-11: outbound-network failure mock for the whole session, before product code loads
+
 import django  # noqa: E402
 
 django.setup()
@@ -121,6 +125,15 @@ def pytest_runtest_makereport(item, call):
     rep.tid_marks = [(m.name, m.args) for m in item.iter_markers() if m.name in ("tid", "env_optional")]
 
 
+@pytest.fixture(autouse=True)
+def _no_outbound_network():
+    """B-11: a test during which any outbound connection was attempted fails (T02-08, T04-14)."""
+    before = len(netguard.real_attempts())
+    yield
+    new = netguard.real_attempts()[before:]
+    assert not new, f"outbound network attempted: {new}"
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _junit_run_id(record_testsuite_property):
     """Embed the run ID in the JUnit XML so stale or foreign files are detectable (C-06)."""
@@ -196,7 +209,8 @@ def pytest_sessionfinish(session, exitstatus):
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"run": RUN_ID, "commit": HEAD_COMMIT, "exitstatus": int(exitstatus),
                        "invocation": _invocation(session.config), "collected": _COLLECTED,
-                       "measured_target": _measure_target(), "results": _RESULTS},
+                       "measured_target": _measure_target(), "results": _RESULTS,
+                       "outbound_attempts": netguard.real_attempts()},
                       fh, indent=1)
 
 
