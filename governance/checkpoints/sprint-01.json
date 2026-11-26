@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "sprint": "sprint-01",
+  "scope": "DEV-06A / B-01 through B-03",
+  "execution_mode": "CHECKPOINT",
+  "auto_enabled": false,
+  "checkpoint": "CP-02",
+  "status": "MIGRATION_PENDING",
+  "source_commit_sha": "b3f8efc45575dca4b041e076a60e5c3ff530237c",
+  "target_commit_sha": null,
+  "replayed_source_head": "b0a987af03477c945bfe1c32ceda31201bf5293f",
+  "executor": "ChatGPT/Codex",
+  "execution_environment": null,
+  "test_scope": null,
+  "input_references": [
+    "governance/evidence/sprint-01-commit-sha-mapping.csv",
+    "governance/decisions/TFAI-DEC-DEVOPS-001.md"
+  ],
+  "evidence_location": "qa/sprint-01 (authoritative after migration)",
+  "independent_product_tests": "NOT_EXECUTED",
+  "open_defects": [
+    "Builder OUT-01 through OUT-10: not independently adjudicated"
+  ],
+  "owner_authorization": "TFAI-DEC-DEVOPS-001 V1.0–V1.2 (migration only)",
+  "next_eligible_checkpoint": "CP-02 after verified PR"
+}

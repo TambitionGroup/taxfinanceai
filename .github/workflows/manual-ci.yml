@@ -1,0 +1,148 @@
+name: TaxFinanceAI manual CI
+on:
+  workflow_dispatch:
+    inputs:
+      sprint:
+        description: Authorized sprint
+        type: choice
+        options: [sprint-01]
+        required: true
+      checkpoint:
+        description: Owner-authorized test checkpoint
+        type: choice
+        options: [CP-03, CP-05]
+        required: true
+      target_sha:
+        description: Exact current development or QA branch commit SHA
+        type: string
+        required: true
+      test_scope:
+        description: Select actual Sprint 01 test coverage
+        type: choice
+        options: [targeted_b01, targeted_b02, targeted_b03, unit_scaffold, integration, security, installation_smoke, full_regression]
+        default: targeted_b02
+        required: true
+      runner:
+        description: Execution environment (no self-hosted runner enabled)
+        type: choice
+        options: [github-hosted]
+        required: true
+      maximum_runtime:
+        description: Maximum job runtime in minutes
+        type: choice
+        options: ['5', '15', '30', '60']
+        default: '15'
+        required: true
+      execution_ref:
+        description: Unique Owner authorization / execution reference
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tfai-manual-ci
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main' && inputs.sprint == 'sprint-01' && inputs.runner == 'github-hosted'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ fromJSON(inputs.maximum_runtime) }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: tfai-ci-ephemeral-example
+          POSTGRES_DB: postgres
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TARGET_SHA: ${{ inputs.target_sha }}
+      SPRINT: ${{ inputs.sprint }}
+      CHECKPOINT: ${{ inputs.checkpoint }}
+      TEST_SCOPE: ${{ inputs.test_scope }}
+      EXECUTION_REF: ${{ inputs.execution_ref }}
+      TFAI_PG_SUPER_URL: postgresql://postgres:tfai-ci-ephemeral-example@127.0.0.1:55432/postgres
+      TFAI_DB_HOST: 127.0.0.1
+      TFAI_DB_PORT: '55432'
+    steps:
+      - name: Checkout governance revision and fetch branch references
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate exact target and record execution metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$EXECUTION_REF" =~ ^[A-Za-z0-9._:-]{1,100}$ ]]
+          [[ "$SPRINT" == sprint-01 ]]
+          [[ "$CHECKPOINT" == CP-03 || "$CHECKPOINT" == CP-05 ]]
+          case "$TEST_SCOPE" in
+            targeted_b01|targeted_b02|targeted_b03|unit_scaffold|integration|security|installation_smoke|full_regression) ;;
+            *) exit 2 ;;
+          esac
+          dev=$(git rev-parse --verify refs/remotes/origin/dev/sprint-01 2>/dev/null || true)
+          qa=$(git rev-parse --verify refs/remotes/origin/qa/sprint-01 2>/dev/null || true)
+          [[ "$TARGET_SHA" == "$dev" || "$TARGET_SHA" == "$qa" ]]
+          git checkout --detach "$TARGET_SHA"
+          [[ "$(git rev-parse HEAD)" == "$TARGET_SHA" ]]
+          mkdir -p "$RUNNER_TEMP/tfai-evidence"
+          {
+            printf 'sprint=%s\ncheckpoint=%s\nexecution_ref=%s\ntarget_sha=%s\n' "$SPRINT" "$CHECKPOINT" "$EXECUTION_REF" "$TARGET_SHA"
+            printf 'test_scope=%s\nrun_id=%s\nrun_attempt=%s\n' "$TEST_SCOPE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          } > "$RUNNER_TEMP/tfai-evidence/execution.txt"
+      - name: Install Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Verify PostgreSQL 17 and install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(psql "$TFAI_PG_SUPER_URL" -X -At -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')
+          [[ "$version" =~ ^17[0-9]{4}$ ]]
+          psql "$TFAI_PG_SUPER_URL" -X -At -c 'SELECT version()' >> "$RUNNER_TEMP/tfai-evidence/execution.txt"
+          python --version >> "$RUNNER_TEMP/tfai-evidence/execution.txt"
+          python -m venv .venv
+          .venv/bin/pip install --require-hashes -r requirements.lock -r requirements-dev.lock
+      - name: Run selected tests on isolated PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TFAI_PYTHON=.venv/bin/python
+          export TFAI_BASE_PYTHON=python3.12
+          result="$RUNNER_TEMP/tfai-evidence"
+          case "$TEST_SCOPE" in
+            targeted_b01|unit_scaffold)
+              ops/run_tests.sh -q tests/test_b01_scaffold.py --junitxml="$result/junit.xml" ;;
+            targeted_b02|security)
+              ops/run_tests.sh -q tests/test_b02_isolation.py tests/test_b03_membership.py --junitxml="$result/junit.xml" ;;
+            targeted_b03)
+              ops/run_tests.sh -q tests/test_b03_membership.py --junitxml="$result/junit.xml" ;;
+            integration)
+              ops/run_tests.sh -q --junitxml="$result/junit.xml" ;;
+            installation_smoke)
+              ops/smoke_fresh_install.sh | tee "$result/smoke.log" ;;
+            full_regression)
+              ops/run_tests.sh -q --junitxml="$result/junit.xml"
+              ops/smoke_fresh_install.sh | tee "$result/smoke.log" ;;
+            *) exit 2 ;;
+          esac
+      - name: Retain commit-bound test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tfai-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tfai-evidence/
+          if-no-files-found: warn
+          retention-days: 7
