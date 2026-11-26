@@ -120,7 +120,9 @@ def test_clean_install_security_catalog(fx):
     tenant_tables = {"tfai_company", "tfai_membership", "tfai_invitation", "tfai_entitlement", "tfai_audit_event",
                      "tfai_exception", "tfai_source_blob", "tfai_source_record", "tfai_source_text",  # B-04/B-08
                      "tfai_account", "tfai_csv_mapping", "tfai_statement", "tfai_txn_line", "tfai_economic_event",
-                     "tfai_event_member", "tfai_manual_record", "tfai_manual_match"}  # B-05 tenant tables
+                     "tfai_event_member", "tfai_manual_record", "tfai_manual_match",  # B-05
+                     "tfai_profile_version", "tfai_ledger_designation", "tfai_proposal", "tfai_proposal_version",
+                     "tfai_validity_event", "tfai_confirmation", "tfai_posting_attestation"}  # B-06 tenant tables
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(

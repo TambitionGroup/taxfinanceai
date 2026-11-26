@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "sources",
     "api",
     "banking",
+    "proposals",
     "django.contrib.staticfiles",
 ]
 
