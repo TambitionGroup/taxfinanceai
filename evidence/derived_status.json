@@ -1,0 +1,9 @@
+{
+ "tested_commit": "14cce8253890a9924e8ad09262acf02fbf4e76e9",
+ "run": "sprint01-builder-run-01",
+ "status_counts": {
+  "PASS": 23,
+  "BLOCKED": 5,
+  "NOT_EXECUTED": 96
+ }
+}
