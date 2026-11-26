@@ -46,7 +46,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-PRODUCT_DIRS = ("tenancy", "tfai_site")
+# Every top-level product package is in scope automatically (new apps cannot escape the inventory).
+PRODUCT_DIRS = tuple(sorted(p.name for p in ROOT.iterdir() if p.is_dir() and (p / "__init__.py").is_file()
+                            and p.name not in ("tests", "tools")))
 CONTEXT_MODULE = "tenancy/context.py"
 MIDDLEWARE_MODULE = "tenancy/middleware.py"
 CONTEXT_TOKENS = ("set_config", "app.user_id", "app.company_id")
@@ -112,8 +114,9 @@ def product_files():
 
 
 def sql_files():
-    for p in sorted((ROOT / "tenancy" / "sql").glob("*.sql")):
-        yield p.relative_to(ROOT).as_posix(), p.read_text(encoding="utf-8")
+    for d in PRODUCT_DIRS:
+        for p in sorted((ROOT / d / "sql").glob("*.sql")):
+            yield p.relative_to(ROOT).as_posix(), p.read_text(encoding="utf-8")
 
 
 def _docstring_nodes(tree):
@@ -255,7 +258,8 @@ def scan(modules, sql=None):
                         elif isinstance(it, ast.Name) and it.id in file_consts:
                             src = ast.unparse(next(b for b in _bindings(tree, it.id)).value)
                             m = REVIEWED_SQL_SOURCE_RE.match(src)
-                            if not m or (sql is not None and f"tenancy/sql/{m.group(1)}" not in sql):
+                            app = rel.split("/")[0]
+                            if not m or (sql is not None and f"{app}/sql/{m.group(1)}" not in sql):
                                 violations.append(f"{rel}:{node.lineno}: RunSQL source {src} is not a reviewed, "
                                                   f"scanned tenancy/sql file")
             # Rule 2 inventory

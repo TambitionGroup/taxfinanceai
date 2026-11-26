@@ -218,10 +218,14 @@ def test_dockerfile_copies_explicit_product_paths_only():
     lines = [l.split() for l in (ROOT / "Dockerfile").read_text().splitlines() if l.strip().upper().startswith(("COPY", "ADD"))]
     assert not any(l[0].upper() == "ADD" for l in lines)
     sources = [s for l in lines for s in l[1:-1] if not s.startswith("--")]
-    assert set(sources) == {"requirements.lock", "manage.py", "tenancy", "tfai_site"}, sources
+    # every product package (each top-level dir with __init__.py except tests/tools) and nothing else
+    packages = {p.name for p in ROOT.iterdir() if (p / "__init__.py").is_file() and p.name not in ("tests", "tools")}
+    expected = {"requirements.lock", "manage.py"} | packages
+    assert {"tenancy", "tfai_site", "core", "sources", "exceptions"} <= packages
+    assert set(sources) == expected, sorted(set(sources) ^ expected)
     ignore = [l.strip() for l in (ROOT / ".dockerignore").read_text().splitlines() if l.strip() and not l.startswith("#")]
     assert ignore[0] == "**", "build context must be deny-all first"
-    assert {l[1:] for l in ignore if l.startswith("!")} == {"requirements.lock", "manage.py", "tenancy", "tfai_site"}
+    assert {l[1:] for l in ignore if l.startswith("!")} == expected
 
 
 @pytest.mark.tid("T12-07")
@@ -249,7 +253,8 @@ def test_build_context_canary_excludes_env_git_evidence_and_secrets(tmp_path):
         names = [n for n in tf.getnames() if n.startswith("ctx/")]
         blob = b"".join(tf.extractfile(m).read() for m in tf.getmembers() if m.isfile() and m.name.startswith("ctx/"))
     top = {n.split("/")[1] for n in names if len(n.split("/")) > 1 and n.split("/")[1]}
-    assert top == {"manage.py", "requirements.lock", "tenancy", "tfai_site"}, top
+    packages = {p.name for p in ROOT.iterdir() if (p / "__init__.py").is_file() and p.name not in ("tests", "tools")}
+    assert top == {"manage.py", "requirements.lock"} | packages, top
     assert value.encode() not in blob
     assert not any("__pycache__" in n or n.endswith(".pyc") for n in names)
 

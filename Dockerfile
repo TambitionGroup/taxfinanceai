@@ -9,8 +9,15 @@ COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 # Explicit product paths only (S01R-03); .dockerignore is deny-all with the same allowlist.
 COPY --chown=tfai:tfai manage.py ./
+COPY --chown=tfai:tfai core ./core
+COPY --chown=tfai:tfai exceptions ./exceptions
+COPY --chown=tfai:tfai sources ./sources
 COPY --chown=tfai:tfai tenancy ./tenancy
 COPY --chown=tfai:tfai tfai_site ./tfai_site
+# S02R-04: blob store on a dedicated volume outside the application tree, owned by the
+# non-root runtime user (a new named volume inherits this ownership on first mount).
+RUN mkdir -p /app/var/blobs && chown -R tfai:tfai /app/var && chmod 750 /app/var /app/var/blobs
+ENV TFAI_BLOB_ROOT=/app/var/blobs
 USER tfai
 EXPOSE 8000
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000", "--noreload"]

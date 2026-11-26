@@ -1,0 +1,61 @@
+RUN_ID=20261126T181704Z-6f514e
+COMMIT=d487a441f82068d03611fd950a572d1af6e8b66b
+== fresh venv from requirements.lock (--require-hashes)
+django 5.2.19 psycopg 3.3.9
+== reset disposable test cluster
+TEST_CLUSTER_RESET
+== install_local.sh
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: auth, contenttypes, core, exceptions, sessions, sources, tenancy
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying sessions.0001_initial... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+INSTALL_OK db=tfai_test_smoke
+TARGET database=tfai_test_smoke system_identifier=7712510470998561191
+== operator bootstrap + synthetic account + entitlement
+BOOTSTRAPPED first_user_id=1
+ENTITLEMENT_GRANTED user_id=1 kind=COMPANY_CREATE
+second bootstrap refused: E-BOOT-EXISTS
+== runserver 127.0.0.1:8765 (runtime env without operator credentials; guarded by tfai.E003/E004)
+GET /healthz -> 200 (want 200)
+{"status": "ok", "postgres": "17.12"}
+GET /accounts/login/ -> 200 (want 200)
+GET /admin/ -> 404 (want 404)
+GET /companies/ -> 302 (want 302)
+== login as bootstrapped user and create a company over HTTP
+POST /accounts/login/ -> 302 (want 302)
+POST /companies/new/ -> http://127.0.0.1:8765/c/d64de7f8-3a31-4ed8-b008-256514d53509/
+company page shows company: OK
+== listening sockets on port 8765 (expect 127.0.0.1 only)
+LISTEN ['127.0.0.1']
+SMOKE_OK

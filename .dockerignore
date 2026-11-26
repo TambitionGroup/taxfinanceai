@@ -5,6 +5,9 @@
 **
 !requirements.lock
 !manage.py
+!core
+!exceptions
+!sources
 !tenancy
 !tfai_site
 **/__pycache__
