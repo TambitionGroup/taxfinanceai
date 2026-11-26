@@ -1,10 +1,32 @@
--- B-11A minimum maintenance mode (FSD 0.3 FC-10.10, §4.10, I-14; D5) for the H-1 call contract.
--- Replaces tfai_api_call from h1_api_call.sql with one change: writers take the shared backup lock
--- before reading the instance mode. Reviewed SQL context boundary (tests/test_static_inventory.py).
+-- B-11A minimum maintenance mode (FSD 0.3 FC-10.10, §4.10, I-14; D5) for the H-1 call contract,
+-- and the writer lock order (C-01 lock protocol, T05-17). Replaces tfai_api_call from
+-- h1_api_call.sql with two changes for writing tools: (1) the shared backup lock before reading the
+-- instance mode; (2) the context company row FOR KEY SHARE before any tool work, so a membership
+-- change (company FOR UPDATE, then proposals) and a writer (proposal, then the deferred FK KEY SHARE
+-- on the company at COMMIT) can no longer wait for each other in a cycle. Tools that take the company
+-- lock themselves (locks_company) are exempt, else two of them would deadlock upgrading the lock.
+-- Reviewed SQL context boundary (tests/test_static_inventory.py).
 -- Executed by tfai_migrator; functions owned by tfai_svc.
+
+ALTER TABLE public.tfai_tool ADD COLUMN locks_company boolean NOT NULL DEFAULT false;
+UPDATE public.tfai_tool SET locks_company = true WHERE name IN ('member_invite', 'membership_change');
 
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
+
+-- L1 (weak) for every company-scoped writer: FOR KEY SHARE conflicts only with FOR UPDATE, i.e. with
+-- membership changes and account toggles, never with another writer (SECURITY DEFINER: row locks
+-- need UPDATE privilege, which the runtime does not have on companies)
+CREATE FUNCTION public.tfai_lock_company_for_write() RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $lk$
+BEGIN
+  PERFORM 1 FROM public.tfai_company c WHERE c.id = public.tfai_ctx_company_id() FOR KEY SHARE;
+END
+$lk$;
+REVOKE ALL ON FUNCTION public.tfai_lock_company_for_write() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.tfai_lock_company_for_write() TO tfai_app;
 
 -- the one lock key shared by every writer (shared) and by maintenance and backup (exclusive)
 CREATE FUNCTION public.tfai_backup_lock_key() RETURNS bigint
@@ -61,6 +83,9 @@ BEGIN
     SELECT mode INTO v_state FROM public.tfai_instance WHERE id = 1;
     IF v_state = 'MAINTENANCE' THEN
       RETURN jsonb_build_object('ok', false, 'code', 'E-MAINTENANCE');
+    END IF;
+    IF t.needs_company AND NOT t.locks_company THEN
+      PERFORM public.tfai_lock_company_for_write();
     END IF;
   END IF;
   BEGIN

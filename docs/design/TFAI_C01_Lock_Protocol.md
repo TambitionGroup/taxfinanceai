@@ -30,6 +30,12 @@ These may deadlock. PostgreSQL then aborts one transaction, which rolls back com
 
 **Membership identity is immutable** (migration 0010, S01R-02-R). `tfai_membership.company_id` and `user_id` cannot be updated by any writer (`E-MEMBERSHIP-IMMUTABLE`). The membership backstop therefore never has to consider an "old" company. Changes are status or role updates, or new rows.
 
+## Company-scoped writers through the H-1 call contract (T05-17)
+
+Every writing tool called through `tfai_api_call` with a company context first takes the backup lock (shared advisory, B-11A) and then the context company row `FOR KEY SHARE` (`tfai_lock_company_for_write`), before any tool work; tools that take L1 themselves (`tfai_tool.locks_company`: `member_invite`, `membership_change`) are exempt, otherwise two of them would deadlock upgrading the lock. `FOR KEY SHARE` conflicts only with `FOR UPDATE`, so writers never wait for each other, while a membership change or an account toggle (company `FOR UPDATE`) waits for in-flight writers and is waited for by later ones.
+
+Why: a writer locks its proposal and only reaches the company row at COMMIT, through the `KEY SHARE` of Django's `DEFERRABLE INITIALLY DEFERRED` foreign keys (e.g. `tfai_audit_event.company_id`); a membership change takes the company first and then, in its validity cascade, the proposals. Without the early `KEY SHARE` these two formed wait-for cycles (observed: approve vs confirmer revocation in both orders, attestation vs revocation), and an approval could commit unseen by the revocation's cascade. `tests/test_b06_concurrency.py` forces every pair in both orders; removing the lock fails three of them (mutation check, 2026-11-26). A writer that waited for a revocation of its own membership is then refused `E-NOT-FOUND`, like any revoked session.
+
 ## Re-checks after serialization (S01R-01)
 
 - Membership changes, invitations and acceptance first take the company lock (L1). Only then do they call `tfai_lock_active_actor(actor)`, which takes `FOR SHARE` on the actor's account row and refuses `E-AUTH-REQUIRED` if the account is inactive. A request that waited for a deactivation therefore sees that deactivation.
