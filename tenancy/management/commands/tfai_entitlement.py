@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from tenancy.models import Entitlement
-from tenancy.operator import operator_alias, operator_audit
+from tenancy.operator import operator_alias, operator_audit, writer_guard
 
 KINDS = [k for k, _ in Entitlement.KINDS]
 
@@ -30,6 +30,7 @@ class Command(BaseCommand):
             raise CommandError("E-USER-NOT-FOUND") from None
         kind = opts["grant"] or opts["revoke"]
         with transaction.atomic(using=alias):
+            writer_guard(alias)
             if opts["grant"]:
                 Entitlement.objects.using(alias).get_or_create(user=user, kind=kind)
                 action = "ENTITLEMENT_GRANTED"

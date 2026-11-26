@@ -6,7 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from tenancy.models import Instance
-from tenancy.operator import operator_alias, operator_audit, read_password_file
+from tenancy.operator import operator_alias, operator_audit, read_password_file, writer_guard
 
 
 class Command(BaseCommand):
@@ -22,6 +22,7 @@ class Command(BaseCommand):
         email = opts["email"].strip().lower()
         User = get_user_model()
         with transaction.atomic(using=alias):
+            writer_guard(alias)
             if Instance.objects.using(alias).select_for_update().exists():
                 raise CommandError("E-BOOT-EXISTS: installation already bootstrapped.")
             Instance.objects.using(alias).create(installed_at=timezone.now())

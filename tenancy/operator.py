@@ -36,3 +36,14 @@ def operator_audit(alias, action, subject_ref, detail_json="{}"):
             " VALUES (NULL, NULL, 'OPERATOR', %s, %s, %s::jsonb)",
             [action, subject_ref, detail_json],
         )
+
+
+def writer_guard(alias):
+    """Operator CLI writers (B-11A, I-14): inside the write transaction, hold the shared backup lock
+    and refuse while the instance is in MAINTENANCE."""
+    with connections[alias].cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock_shared(tfai_backup_lock_key())")
+        cur.execute("SELECT mode FROM tfai_instance WHERE id = 1")
+        row = cur.fetchone()
+    if row and row[0] == "MAINTENANCE":
+        raise CommandError("E-MAINTENANCE")

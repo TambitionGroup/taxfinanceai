@@ -63,7 +63,6 @@ def test_company_context_requires_active_membership_with_identical_refusal_and_d
 
 def test_maintenance_mode_refuses_mutating_tools_but_allows_reads(fx):
     u, a = fx["u"], fx["A"]
-    super_sql("ALTER TABLE tfai_instance DROP CONSTRAINT tfai_instance_mode")  # B-11A extends the mode set
     try:
         super_sql("UPDATE tfai_instance SET mode = 'MAINTENANCE' WHERE id = 1")
         assert ok(u["OWNER-A"], "exception_list", company_id=a)
@@ -71,7 +70,6 @@ def test_maintenance_mode_refuses_mutating_tools_but_allows_reads(fx):
                     code="UNTRUSTED_REQUEST", note="x") == "E-MAINTENANCE"
     finally:
         super_sql("UPDATE tfai_instance SET mode = 'NORMAL' WHERE id = 1")
-        super_sql("ALTER TABLE tfai_instance ADD CONSTRAINT tfai_instance_mode CHECK (mode IN ('NORMAL', 'QUARANTINED'))")
 
 
 def test_refusal_rolls_back_the_tool_work_and_records_deny(fx):

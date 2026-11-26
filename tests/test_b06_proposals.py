@@ -333,7 +333,6 @@ def test_withdraw_by_creator_or_owner_before_approval(fx):
 def test_maintenance_refuses_every_proposal_transition(fx):
     u, a = fx["u"], fx["A"]
     p = proposal(fx)
-    super_sql("ALTER TABLE tfai_instance DROP CONSTRAINT tfai_instance_mode")
     super_sql("UPDATE tfai_instance SET mode = 'MAINTENANCE' WHERE id = 1")
     try:
         assert decide(u["OWNER-A"], fx, p)["code"] == "E-MAINTENANCE"
@@ -342,7 +341,6 @@ def test_maintenance_refuses_every_proposal_transition(fx):
         assert get(fx, p["proposal_id"])["status"] == "PENDING_APPROVAL"
     finally:
         super_sql("UPDATE tfai_instance SET mode = 'NORMAL' WHERE id = 1")
-        super_sql("ALTER TABLE tfai_instance ADD CONSTRAINT tfai_instance_mode CHECK (mode IN ('NORMAL', 'QUARANTINED'))")
 
 
 @pytest.mark.tid("T05-13")

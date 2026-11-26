@@ -77,7 +77,9 @@ REVIEWED_BOUNDARY = {
 }
 # Architecture H-1: the database call contract is the context boundary for the MCP Worker (as the
 # middleware is for the web tier). Its file may set tenant settings; any change fails until reviewed.
-REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1d60e52c490301e29fb07b592799e33d2f9b5d"}
+REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1d60e52c490301e29fb07b592799e33d2f9b5d",
+                         # B-11A: the same function with the writer lock added before the mode check
+                         "api/sql/b11a_maintenance.sql": "664a0640f37c40a8a0e660b2c56ee6665a849afbc04abaa7f69d217245831818"}
 REVIEWED_SQL_SOURCE_RE = re.compile(
     r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
 

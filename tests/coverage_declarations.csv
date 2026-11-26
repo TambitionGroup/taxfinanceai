@@ -88,7 +88,7 @@ T05-13,FULL,tests/test_b06_proposals.py::test_resolving_exceptions_never_approve
 T05-14,FULL,tests/test_b06_proposals.py::test_only_an_actionable_approval_yields_instructions,executed through tfai_api_call tools (see test),
 T05-15,FULL,tests/test_b06_proposals.py::test_high_exception_on_a_linked_source_supersedes_and_resolution_does_not_restore,executed through tfai_api_call tools (see test),
 T05-16,FULL,tests/test_b06_proposals.py::test_edit_returns_to_proposed_and_approval_reruns_validation,executed through tfai_api_call tools (see test),
-T05-18,FULL,tests/test_b06_proposals.py::test_maintenance_refuses_every_proposal_transition,executed through tfai_api_call tools (see test),
+T05-18,FULL,tests/test_b06_proposals.py::test_maintenance_refuses_every_proposal_transition;tests/test_b11a_maintenance.py::test_every_proposal_transition_is_refused_in_maintenance_without_state_change,"create, revise, validate, submit, approve, attest and withdraw refused E-MAINTENANCE via the Operator CLI mode; no state change; reads work",
 T05-19,FULL,tests/test_b06_proposals.py::test_database_guards_hold_against_direct_runtime_sql,executed through tfai_api_call tools (see test),
 T05-20,FULL,tests/test_b06_proposals.py::test_withdraw_by_creator_or_owner_before_approval,executed through tfai_api_call tools (see test),
 T05-21,FULL,tests/test_b07_ledger.py::test_reconcile_requires_a_matched_or_resolved_bank_line,executed through tfai_api_call tools (see test),

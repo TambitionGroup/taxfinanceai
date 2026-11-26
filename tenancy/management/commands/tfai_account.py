@@ -13,7 +13,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, connections, transaction
 
 from tenancy.errors import from_db_error
-from tenancy.operator import operator_alias
+from tenancy.operator import operator_alias, writer_guard
 
 
 def _delete_sessions(alias, user_id):
@@ -47,6 +47,7 @@ class Command(BaseCommand):
         active = bool(opts["reactivate"])
         try:
             with transaction.atomic(using=alias):
+                writer_guard(alias)
                 with connections[alias].cursor() as cur:
                     cur.execute("SELECT tfai_op_set_account_active(%s, %s)", [user.pk, active])
                 removed = 0 if active else _delete_sessions(alias, user.pk)

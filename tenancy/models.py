@@ -24,7 +24,7 @@ class Instance(models.Model):
         db_table = "tfai_instance"
         constraints = [
             models.CheckConstraint(condition=models.Q(id=1), name="tfai_instance_singleton"),
-            models.CheckConstraint(condition=models.Q(mode__in=["NORMAL", "QUARANTINED"]), name="tfai_instance_mode"),
+            models.CheckConstraint(condition=models.Q(mode__in=["NORMAL", "MAINTENANCE", "QUARANTINED"]), name="tfai_instance_mode"),
         ]
 
 
