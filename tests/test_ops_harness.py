@@ -360,40 +360,53 @@ def test_cleanup_does_not_sigkill_a_pid_whose_identity_changed(tmp_path):
         os.kill(pid, 9)
 
 
-# ---------------------------------------------------------------- T12-11 (C-06; S01R-06/07)
+# ---------------------------------------------------------------- T12-11 (C-06; S01R-06/07, -R)
 RUN_ID = "20261126T160000Z-abc123"
 COMMIT = "a" * 40
-NODES = ["tests/test_t.py::test_a", "tests/test_t.py::test_b[x]", "tests/test_t.py::test_c"]
+SYSID = "7700000000000000001"
 SERVER = "PostgreSQL 17.12 on x86_64-pc-linux-gnu"
+DEFAULT_CASES = [("tests/test_t.py::test_a", ["T01-01"]), ("tests/test_t.py::test_b[x]", ["T01-01"]),
+                 ("tests/test_t.py::test_c", ["T12-11"])]
 
 
-def write_valid_run(base, commit=COMMIT, tids=(["T01-01"], ["T01-01"], ["T12-11"]), env_optional_skip=False):
+def write_valid_run(base, commit=COMMIT, cases=DEFAULT_CASES, skip=()):
+    """A synthetic run that satisfies every validator rule; ``skip`` = env_optional skipped node IDs."""
     d = base / RUN_ID
     d.mkdir()
+    nodes = [n for n, _ in cases]
     env = {"run_id": RUN_ID, "commit": commit, "clean_tree": True, "post_run_clean": True, "post_run_commit": commit,
            "evidence_class": "BUILDER", "server_version": SERVER, "server_version_num": "170012", "server_port": "5547",
-           "python": "3.12.3", "django": "5.2.19", "psycopg": "3.3.9", "pytest_exit": 0, "smoke_exit": 0}
+           "system_identifier": SYSID, "python": "3.12.3", "django": "5.2.19", "psycopg": "3.3.9",
+           "pytest_exit": 0, "smoke_exit": 0}
     (d / "environment.json").write_text(json.dumps(env))
-    results = [{"nodeid": n, "when": "call", "outcome": "passed", "tids": list(t)} for n, t in zip(NODES, tids)]
-    if env_optional_skip:
-        results[2] = {"nodeid": NODES[2], "when": "setup", "outcome": "skipped", "tids": list(tids[2]),
-                      "env_optional": ["docker daemon"]}
+    results = []
+    for n, t in cases:
+        if n in skip:
+            results.append({"nodeid": n, "when": "setup", "outcome": "skipped", "tids": t, "env_optional": ["docker"]})
+        else:
+            results.append({"nodeid": n, "when": "call", "outcome": "passed", "tids": t})
     target = {"server_version": SERVER, "server_version_num": "170012", "server_port": "5547",
-              "database": "tfai_test_main", "role": "tfai_app"}
-    (d / "test_results.json").write_text(json.dumps({"run": RUN_ID, "commit": commit, "exitstatus": 0,
-                                                     "collected": NODES, "measured_target": target,
-                                                     "results": results}))
-    cases = "".join(f'<testcase classname="tests.test_t" name="{n.split("::")[1]}"'
-                    + ('><skipped message="docker daemon unavailable"/></testcase>'
-                       if env_optional_skip and n == NODES[2] else "/>") for n in NODES)
-    skipped = 1 if env_optional_skip else 0
+              "database": "tfai_test_main", "role": "tfai_app", "system_identifier": SYSID}
+    (d / "test_results.json").write_text(json.dumps({
+        "run": RUN_ID, "commit": commit, "exitstatus": 0, "invocation": {"scope": "FULL", "args": ["-v"]},
+        "collected": nodes, "measured_target": target, "results": results}))
+    (d / "collected_inventory.json").write_text(json.dumps({"run": RUN_ID, "commit": commit, "items": [
+        {"nodeid": n, "tids": t, "env_optional": ["docker"] if n in skip else []} for n, t in cases]}))
+    xml = ""
+    for n, _ in cases:
+        path, name = n.split("::", 1)
+        cls = path[:-3].replace("/", ".")
+        body = '><skipped message="env"/></testcase>' if n in skip else "/>"
+        xml += f'<testcase classname="{cls}" name="{name}"{body}'
     (d / "junit.xml").write_text(
-        f'<testsuites><testsuite name="pytest" tests="3" failures="0" errors="0" skipped="{skipped}"><properties>'
-        f'<property name="run_id" value="{RUN_ID}"/></properties>{cases}</testsuite></testsuites>')
-    summary = "2 passed, 1 skipped" if env_optional_skip else "3 passed"
-    (d / "test_run.log").write_text(f"platform linux\nTFAI_RUN_ID={RUN_ID} COMMIT={commit}\ncollected 3 items\n"
+        f'<testsuites><testsuite name="pytest" tests="{len(cases)}" failures="0" errors="0" skipped="{len(skip)}">'
+        f'<properties><property name="run_id" value="{RUN_ID}"/><property name="commit" value="{commit}"/>'
+        f'</properties>{xml}</testsuite></testsuites>')
+    summary = f"{len(cases) - len(skip)} passed" + (f", {len(skip)} skipped" if skip else "")
+    (d / "test_run.log").write_text(f"platform linux\nTFAI_RUN_ID={RUN_ID} COMMIT={commit}\ncollected {len(cases)} items\n"
                                     f"============================= {summary} in 1.23s =============================\n")
-    (d / "fresh_install_smoke.log").write_text(f"RUN_ID={RUN_ID}\nCOMMIT={commit}\n== steps\nSMOKE_OK\n")
+    (d / "fresh_install_smoke.log").write_text(f"RUN_ID={RUN_ID}\nCOMMIT={commit}\n== steps\n"
+                                               f"TARGET database=tfai_test_smoke system_identifier={SYSID}\nSMOKE_OK\n")
     return d
 
 
@@ -405,24 +418,8 @@ def mutate_json(path, **changes):
 
 def _edit(path, old, new):
     t = path.read_text()
-    assert old in t
-    path.write_text(t.replace(old, new))
-
-
-@pytest.mark.tid("T12-11")
-def test_valid_run_records_commit_clean_tree_and_measured_target(tmp_path):
-    summary = validate_run.validate(write_valid_run(tmp_path))
-    assert summary["commit"] == COMMIT and summary["clean_tree"] is True and summary["post_run_clean"] is True
-    assert summary["measured"]["server_version"].startswith("PostgreSQL 17.12")
-    assert summary["measured_target"]["role"] == "tfai_app" and summary["collected"] == 3
-    assert {"python", "django", "psycopg"} <= set(summary["measured"])
-    assert set(summary["inputs"]) == set(validate_run.INPUTS.values())
-
-
-@pytest.mark.tid("T12-11")
-def test_env_optional_skip_is_accepted_and_reported(tmp_path):
-    summary = validate_run.validate(write_valid_run(tmp_path, env_optional_skip=True))
-    assert summary["env_optional_skipped"] == [NODES[2]]
+    assert old in t, old
+    path.write_text(t.replace(old, new, 1))
 
 
 def _results(d):
@@ -433,12 +430,30 @@ def _put_results(d, data):
     (d / "test_results.json").write_text(json.dumps(data))
 
 
+@pytest.mark.tid("T12-11")
+def test_valid_run_records_commit_clean_tree_identity_and_scope(tmp_path):
+    summary = validate_run.validate(write_valid_run(tmp_path))
+    assert summary["commit"] == COMMIT and summary["clean_tree"] is True and summary["post_run_clean"] is True
+    assert summary["measured"]["server_version"].startswith("PostgreSQL 17.12")
+    assert summary["measured_target"]["role"] == "tfai_app" and summary["collected"] == 3
+    assert summary["system_identifier"] == SYSID and summary["scope"] == "FULL"
+    assert set(summary["inputs"]) == set(validate_run.INPUTS.values())
+
+
+@pytest.mark.tid("T12-11")
+def test_env_optional_skip_is_accepted_and_reported(tmp_path):
+    summary = validate_run.validate(write_valid_run(tmp_path, skip={"tests/test_t.py::test_c"}))
+    assert summary["env_optional_skipped"] == ["tests/test_t.py::test_c"]
+
+
 def m_stale(d): mutate_json(d / "test_results.json", run="20261125T104904Z-0a0b0c")
 def m_missing_json(d): (d / "test_results.json").unlink()
 def m_truncated_json(d): (d / "test_results.json").write_text((d / "test_results.json").read_text()[:-40])
 def m_missing_smoke(d): (d / "fresh_install_smoke.log").unlink()
 def m_failed_smoke(d): _edit(d / "fresh_install_smoke.log", "SMOKE_OK\n", "FAIL: no company redirect\n")
 def m_foreign_smoke(d): _edit(d / "fresh_install_smoke.log", f"RUN_ID={RUN_ID}", "RUN_ID=20261125T104904Z-0a0b0c")
+def m_smoke_other_cluster(d): _edit(d / "fresh_install_smoke.log", f"system_identifier={SYSID}", "system_identifier=7799999999999999999")
+def m_smoke_non_test_db(d): _edit(d / "fresh_install_smoke.log", "database=tfai_test_smoke", "database=tfai")
 def m_dirty(d): mutate_json(d / "environment.json", clean_tree=False)
 def m_dirty_after(d): mutate_json(d / "environment.json", post_run_clean=False)
 def m_head_moved(d): mutate_json(d / "environment.json", post_run_commit="c" * 40)
@@ -447,15 +462,54 @@ def m_no_server(d): mutate_json(d / "environment.json", server_version="")
 def m_pg16(d): mutate_json(d / "environment.json", server_version_num="160009")
 def m_independent(d): mutate_json(d / "environment.json", evidence_class="INDEPENDENT")
 def m_junit_foreign(d): _edit(d / "junit.xml", f'value="{RUN_ID}"', 'value="20261125T104904Z-0a0b0c"')
+def m_junit_stale_commit(d): _edit(d / "junit.xml", f'name="commit" value="{COMMIT}"', f'name="commit" value="{"d" * 40}"')
+def m_junit_totals(d): _edit(d / "junit.xml", 'tests="3"', 'tests="5"')
 def m_stale_log(d): _edit(d / "test_run.log", f"TFAI_RUN_ID={RUN_ID}", "TFAI_RUN_ID=20261125T104904Z-0a0b0c")
 def m_log_counts(d): _edit(d / "test_run.log", "3 passed", "2 passed")
 def m_log_failed(d): _edit(d / "test_run.log", "3 passed", "1 failed, 2 passed")
 def m_deselected(d): _edit(d / "test_run.log", "3 passed", "3 passed, 4 deselected")
+def m_targeted(d): mutate_json(d / "test_results.json", invocation={"scope": "TARGETED", "args": ["-k", "x"]})
+def m_inventory_foreign(d): mutate_json(d / "collected_inventory.json", run="20261125T104904Z-0a0b0c")
+def m_cluster(d): mutate_json(d / "test_results.json", measured_target={**_results(d)["measured_target"], "system_identifier": "1"})
+def m_target_port(d): mutate_json(d / "test_results.json", measured_target={**_results(d)["measured_target"], "server_port": "5432"})
+def m_target_role(d): mutate_json(d / "test_results.json", measured_target={**_results(d)["measured_target"], "role": "postgres"})
+def m_junit_case_missing(d): _edit(d / "junit.xml", '<testcase classname="tests.test_t" name="test_c"/>', "")
+def m_junit_other_case(d): _edit(d / "junit.xml", 'name="test_c"', 'name="test_zzz"')
+
+
+def m_consistent_subset(d):
+    """Results, JUnit and log mutually consistent for 2 of 3 tests: only the inventory reveals the subset."""
+    data = _results(d)
+    data["collected"] = data["collected"][:2]
+    data["results"] = data["results"][:2]
+    _put_results(d, data)
+    _edit(d / "junit.xml", '<testcase classname="tests.test_t" name="test_c"/>', "")
+    _edit(d / "junit.xml", 'tests="3"', 'tests="2"')
+    _edit(d / "test_run.log", "3 passed", "2 passed")
+
+
+def m_marker_drift(d):
+    inv = json.loads((d / "collected_inventory.json").read_text())
+    inv["items"][2]["tids"] = ["T12-09"]
+    (d / "collected_inventory.json").write_text(json.dumps(inv))
+
+
+def m_junit_skip_json_pass(d):
+    _edit(d / "junit.xml", '<testcase classname="tests.test_t" name="test_c"/>',
+          '<testcase classname="tests.test_t" name="test_c"><skipped message="x"/></testcase>')
+    _edit(d / "junit.xml", 'skipped="0"', 'skipped="1"')
+
+
+def m_json_skip_junit_pass(d):
+    data = _results(d)
+    data["results"][2] = {"nodeid": "tests/test_t.py::test_c", "when": "setup", "outcome": "skipped",
+                          "tids": ["T12-11"], "env_optional": ["docker"]}
+    _put_results(d, data)
 
 
 def m_failed_teardown(d):
     data = _results(d)
-    data["results"].append({"nodeid": NODES[0], "when": "teardown", "outcome": "error", "tids": []})
+    data["results"].append({"nodeid": "tests/test_t.py::test_a", "when": "teardown", "outcome": "error", "tids": []})
     _put_results(d, data)
 
 
@@ -479,14 +533,8 @@ def m_duplicate(d):
 
 def m_skip_undeclared(d):
     data = _results(d)
-    data["results"][2] = {"nodeid": NODES[2], "when": "setup", "outcome": "skipped", "tids": ["T12-11"]}
+    data["results"][2] = {"nodeid": "tests/test_t.py::test_c", "when": "setup", "outcome": "skipped", "tids": ["T12-11"]}
     _put_results(d, data)
-
-
-def m_junit_case_missing(d): _edit(d / "junit.xml", '<testcase classname="tests.test_t" name="test_c"/>', "")
-def m_junit_other_case(d): _edit(d / "junit.xml", 'name="test_c"', 'name="test_zzz"')
-def m_target_port(d): mutate_json(d / "test_results.json", measured_target={**_results(d)["measured_target"], "server_port": "5432"})
-def m_target_role(d): mutate_json(d / "test_results.json", measured_target={**_results(d)["measured_target"], "role": "postgres"})
 
 
 @pytest.mark.tid("T12-11")
@@ -498,6 +546,8 @@ def m_target_role(d): mutate_json(d / "test_results.json", measured_target={**_r
     (m_missing_smoke, "missing input: fresh_install_smoke.log"),
     (m_failed_smoke, "does not end with SMOKE_OK"),
     (m_foreign_smoke, "smoke log does not belong to this run"),
+    (m_smoke_other_cluster, "TARGET line"),
+    (m_smoke_non_test_db, "TARGET line"),
     (m_dirty, "working tree was not clean"),
     (m_dirty_after, "working tree changed during the run"),
     (m_head_moved, "HEAD after the run"),
@@ -507,15 +557,24 @@ def m_target_role(d): mutate_json(d / "test_results.json", measured_target={**_r
     (m_independent, "is not BUILDER"),
     (m_failed_test, "call failed"),
     (m_junit_foreign, "junit.xml run_id"),
+    (m_junit_stale_commit, "stale JUnit"),
+    (m_junit_totals, "suite totals"),
     (m_stale_log, "test_run.log banner does not bind"),
     (m_log_counts, "differs from results"),
     (m_log_failed, "summary reports"),
     (m_deselected, "deselected"),
+    (m_targeted, "is not FULL"),
+    (m_consistent_subset, "differ from the independent inventory"),
+    (m_inventory_foreign, "collected_inventory.json does not belong"),
+    (m_marker_drift, "markers of tests/test_t.py::test_c differ"),
     (m_result_dropped, "without a result"),
     (m_duplicate, "duplicate result records"),
     (m_skip_undeclared, "skip without env_optional"),
+    (m_junit_skip_json_pass, "per-case outcome differs: JUnit skipped vs results passed"),
+    (m_json_skip_junit_pass, "per-case outcome differs: JUnit passed vs results skipped"),
     (m_junit_case_missing, "do not match the collected node IDs"),
     (m_junit_other_case, "do not match the collected node IDs"),
+    (m_cluster, "different cluster"),
     (m_target_port, "different target"),
     (m_target_role, "not tfai_app on a tfai_test_* database"),
 ])
@@ -527,9 +586,29 @@ def test_invalid_runs_are_refused_with_a_reason(tmp_path, mutation, reason):
     assert any(reason in r for r in e.value.reasons), e.value.reasons
 
 
-def _derive(d):
-    return subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "derive_test_status.py"), str(d)],
-                          capture_output=True, text=True, timeout=60)
+def _derive(d, coverage=None):
+    env = dict(os.environ)
+    cmd = [sys.executable, "-I", str(ROOT / "tools" / "derive_test_status.py"), str(d)]
+    if coverage is not None:  # derivation over a copy of the repo tools with another declarations file
+        cmd = [sys.executable, "-I", "-c",
+               "import sys, runpy; sys.argv = sys.argv[1:]; import pathlib; "
+               f"p = pathlib.Path({str(ROOT / 'tools')!r}); sys.path.insert(0, str(p)); "
+               "import derive_test_status as m; m.COVERAGE = pathlib.Path(" + repr(str(coverage)) + "); m.main(sys.argv)",
+               str(ROOT / "tools" / "derive_test_status.py"), str(d)]
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
+
+
+def _declared(tid):
+    import csv
+
+    row = next(r for r in csv.DictReader((ROOT / "tests" / "coverage_declarations.csv").open()) if r["Test_ID"] == tid)
+    return row["Expected_Cases"].split(";")
+
+
+def _rows(d):
+    import csv
+
+    return {r["Test_ID"]: r for r in csv.DictReader((d / "TFAI_TEST_MVP_0.3_builder_derived.csv").open())}
 
 
 @pytest.mark.tid("T12-11")
@@ -542,31 +621,79 @@ def test_derivation_refuses_an_invalid_run(tmp_path):
 
 
 @pytest.mark.tid("T12-11")
-def test_derivation_marks_declared_partial_and_skipped_coverage_partial(tmp_path):
+def test_derivation_pass_requires_every_expected_case_and_counts_only_this_commit(tmp_path):
     from .conftest import HEAD_COMMIT
 
-    d = write_valid_run(tmp_path, commit=HEAD_COMMIT, tids=(["T01-01"], ["T01-27"], ["T12-07"]), env_optional_skip=True)
+    full = [(c, ["T01-01"]) for c in _declared("T01-01")]
+    one = [(_declared("T01-29")[0], ["T01-29"])]  # FULL declaration, but only one of its expected cases ran
+    part = [(c, ["T01-27"]) for c in _declared("T01-27")]
+    d = write_valid_run(tmp_path, commit=HEAD_COMMIT, cases=full + one + part)
     res = _derive(d)
     assert res.returncode == 0, res.stderr
-    import csv
-
-    rows = {r["Test_ID"]: r for r in csv.DictReader((d / "TFAI_TEST_MVP_0.3_builder_derived.csv").open())}
+    rows = _rows(d)
     assert rows["T01-01"]["Execution_Status"] == "PASS"
+    assert rows["T01-29"]["Execution_Status"] == "PARTIAL" and "expected cases not passed" in rows["T01-29"]["Actual_Result"]
     assert rows["T01-27"]["Execution_Status"] == "PARTIAL" and "NOT covered" in rows["T01-27"]["Actual_Result"]
-    assert rows["T12-07"]["Execution_Status"] == "PARTIAL" and "env_optional" in rows["T12-07"]["Actual_Result"]
-    approved = {r["Test_ID"]: r for r in csv.DictReader((ROOT / "docs" / "TFAI_TEST_MVP_0.3_Candidate.csv").open())}
-    for tid in ("T01-01", "T01-27", "T12-07"):
+    summary = json.loads(res.stdout)
+    assert summary["alpha_exit_p0"]["pass_this_commit"] == 1  # T01-01 only; T01-29 PARTIAL
+    assert "T01-04" in summary["alpha_exit_p0"]["historical_pass_not_counted"]  # carried, not re-executed
+    approved = {r["Test_ID"]: r for r in __import__("csv").DictReader((ROOT / "docs" / "TFAI_TEST_MVP_0.3_Candidate.csv").open())}
+    for tid in ("T01-01", "T01-27", "T01-29"):
         assert rows[tid]["Expected_Oracle"] == approved[tid]["Expected_Oracle"]
         assert rows[tid]["Stimulus"] == approved[tid]["Stimulus"]
 
 
 @pytest.mark.tid("T12-11")
-def test_derivation_refuses_executed_id_without_coverage_declaration(tmp_path):
+def test_derivation_marks_env_optional_skip_partial(tmp_path):
     from .conftest import HEAD_COMMIT
 
-    d = write_valid_run(tmp_path, commit=HEAD_COMMIT, tids=(["T01-01"], ["T01-01"], ["T01-28"]))
+    cases = [(c, ["T12-07"]) for c in _declared("T12-07")]
+    skip = {c for c, _ in cases if "canary" in c}
+    d = write_valid_run(tmp_path, commit=HEAD_COMMIT, cases=cases, skip=skip)
     res = _derive(d)
+    assert res.returncode == 0, res.stderr
+    assert _rows(d)["T12-07"]["Execution_Status"] == "PARTIAL" and "env_optional" in _rows(d)["T12-07"]["Actual_Result"]
+
+
+@pytest.mark.tid("T12-11")
+def test_derivation_refuses_mislabelled_or_undeclared_coverage(tmp_path):
+    from .conftest import HEAD_COMMIT
+
+    d = write_valid_run(tmp_path, commit=HEAD_COMMIT, cases=[("tests/test_t.py::test_a", ["T01-01"])])
+    res = _derive(d)
+    assert res.returncode != 0 and "tagged but not declared in Expected_Cases" in res.stderr
+    (tmp_path / "u").mkdir()
+    d2 = write_valid_run(tmp_path / "u", commit=HEAD_COMMIT, cases=[("tests/test_t.py::test_a", ["T01-28"])])
+    res = _derive(d2)
     assert res.returncode != 0 and "without a coverage declaration" in res.stderr
+
+
+@pytest.mark.tid("T12-11")
+@pytest.mark.parametrize("edit, reason", [
+    (lambda rows: rows.append(dict(rows[0])), "duplicate coverage declaration"),
+    (lambda rows: rows[0].update(Coverage="MOSTLY"), "must be FULL or PARTIAL"),
+    (lambda rows: rows[0].update(Test_ID="T99-99"), "no TEST 0.3 row"),
+    (lambda rows: rows[0].update(Expected_Cases=""), "Expected_Cases must list"),
+    (lambda rows: rows[0].update(Deferred_Subpredicates="something"), "FULL must name none"),
+    (lambda rows: next(r for r in rows if r["Coverage"] == "PARTIAL").update(Deferred_Subpredicates=""),
+     "PARTIAL must name its deferred"),
+])
+def test_invalid_coverage_declarations_refuse_derivation(tmp_path, edit, reason):
+    import csv
+
+    from .conftest import HEAD_COMMIT
+
+    rows = list(csv.DictReader((ROOT / "tests" / "coverage_declarations.csv").open()))
+    edit(rows)
+    cov = tmp_path / "cov.csv"
+    with cov.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]), lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    (tmp_path / "r").mkdir()
+    d = write_valid_run(tmp_path / "r", commit=HEAD_COMMIT, cases=[(c, ["T01-01"]) for c in _declared("T01-01")])
+    res = _derive(d, coverage=cov)
+    assert res.returncode != 0 and reason in res.stderr, res.stderr[-500:]
 
 
 @pytest.mark.tid("T12-11")

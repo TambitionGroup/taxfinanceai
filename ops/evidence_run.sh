@@ -19,15 +19,18 @@ COMMIT="$(git rev-parse HEAD)"
 SERVER_VERSION="$(psql "$TFAI_PG_SUPER_URL" -XAtq -c 'SELECT version()')"
 SERVER_VERSION_NUM="$(psql "$TFAI_PG_SUPER_URL" -XAtq -c 'SHOW server_version_num')"
 SERVER_PORT="$(psql "$TFAI_PG_SUPER_URL" -XAtq -c 'SELECT inet_server_port()')"
+SYSTEM_ID="$(psql "$TFAI_PG_SUPER_URL" -XAtq -c 'SELECT system_identifier FROM pg_control_system()')"
 env_json() {  # PYTEST_EXIT SMOKE_EXIT POST_CLEAN POST_COMMIT
   "$PY" - "$OUT/environment.json" "$RUN_ID" "$COMMIT" "$SERVER_VERSION" "$SERVER_VERSION_NUM" "$SERVER_PORT" \
-    "$1" "$2" "$3" "$4" <<'PY'
+    "$SYSTEM_ID" "$1" "$2" "$3" "$4" <<'PY'
 import json, platform, sys
 import django, psycopg
-path, run_id, commit, server, server_num, server_port, pytest_exit, smoke_exit, post_clean, post_commit = sys.argv[1:]
+(path, run_id, commit, server, server_num, server_port, system_id,
+ pytest_exit, smoke_exit, post_clean, post_commit) = sys.argv[1:]
 json.dump({"run_id": run_id, "evidence_class": "BUILDER", "commit": commit, "clean_tree": True,
            "post_run_clean": None if post_clean == "" else post_clean == "true", "post_run_commit": post_commit or None,
            "server_version": server, "server_version_num": server_num, "server_port": server_port,
+           "system_identifier": system_id,
            "python": platform.python_version(), "django": django.get_version(), "psycopg": psycopg.__version__,
            "uname": " ".join(platform.uname()[i] for i in (0, 2, 4)),
            "pytest_exit": None if pytest_exit == "" else int(pytest_exit),
@@ -36,6 +39,10 @@ PY
 }
 env_json "" "" "" ""
 echo "RUN_ID=$RUN_ID commit=$COMMIT"
+# Independent pre-run inventory of the FULL test population (no database needed to collect).
+TFAI_COLLECT_INVENTORY="$PWD/$OUT/collected_inventory.json" TFAI_SECRET_KEY=collect-only TFAI_DB_USER=tfai_app \
+  TFAI_DB_PASSWORD=collect-only TFAI_DB_NAME=tfai_test_main \
+  "$PY" -m pytest --collect-only -q -p no:cacheprovider > "$OUT/collect.log" 2>&1 || { echo "collection failed" >&2; exit 2; }
 TFAI_RESULTS_JSON="$PWD/$OUT/test_results.json" ops/run_tests.sh -v -p no:cacheprovider --junitxml="$OUT/junit.xml" \
   > "$OUT/test_run.log" 2>&1
 STATUS=$?

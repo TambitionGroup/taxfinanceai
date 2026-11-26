@@ -81,11 +81,11 @@ The test harness is destructive. It acts only when **all** of these hold, checke
 | Check | Requirement | Refusal |
 |---|---|---|
 | Database name | `tfai_test_*` | `E-HARNESS-NAME` |
-| Endpoint | the superuser URL points at the same host and port as `TFAI_DB_HOST`/`TFAI_DB_PORT` | `E-HARNESS-ENDPOINT` |
+| Endpoint | the superuser URL is exactly `postgresql://USER:PASSWORD@HOST:PORT/postgres` (explicit port; canonical maintenance database `postgres`, because advisory locks are per-database; no query string). No libpq redirection variable (`PGHOST`, `PGHOSTADDR`, `PGPORT`, `PGDATABASE`, `PGSERVICE`, …) is set. `HOST:PORT` equal `TFAI_DB_HOST`/`TFAI_DB_PORT`, and both reach the same cluster (`system_identifier`) | `E-HARNESS-ENDPOINT` |
 | Marker | the cluster carries a marker bound to **its own** `system_identifier` | `E-HARNESS-MARKER` |
 | Inventory | only `postgres`/`template*`/`tfai_test_*` databases; only the bootstrap superuser, `pg_*`, `tfai_*` roles | `E-HARNESS-INVENTORY` |
 | Dependencies | no product role has a dependency outside the test databases | `E-HARNESS-DEPENDENCY` |
-| Single run | no other run holds the cluster (advisory lock held for the whole run) | `E-HARNESS-BUSY` |
+| Single run | no other run holds the cluster: advisory lock in `postgres`, held for the whole run. Inventory and dependencies are checked under the lock, and everything is re-checked immediately before the reset; the run refuses if its own lock session no longer holds the lock | `E-HARNESS-BUSY` |
 
 Mark a new, dedicated, empty cluster once:
 
@@ -102,21 +102,22 @@ ops/evidence_run.sh                     # clean tree required; evidence/runs/<RU
 
 | File | Content |
 |---|---|
-| `environment.json` | run ID, commit, clean tree before and after the run, measured `SELECT version()`/`server_version_num`/port, Python/Django/psycopg versions, exit statuses |
+| `environment.json` | run ID, commit, clean tree before and after the run, measured `SELECT version()`/`server_version_num`/port/`system_identifier`, Python/Django/psycopg versions, exit statuses |
+| `collected_inventory.json`, `collect.log` | independent pre-run `--collect-only` inventory of the full test population with test-ID markers |
 | `test_run.log` | with a `TFAI_RUN_ID=… COMMIT=…` banner |
-| `junit.xml`, `test_results.json` | both carry the run ID; the results also carry the collected node IDs and the runtime-connection measurement |
-| `fresh_install_smoke.log` | `RUN_ID=`/`COMMIT=` lines, ends with `SMOKE_OK` |
+| `junit.xml`, `test_results.json` | both carry the run ID and commit; the results also carry the invocation scope (must be FULL), the collected node IDs and the runtime-connection measurement including the cluster identity |
+| `fresh_install_smoke.log` | `RUN_ID=`/`COMMIT=`/`TARGET database=… system_identifier=…` lines, ends with `SMOKE_OK` |
 | `run_validation.json` | the validator's summary of an accepted run |
 | `TFAI_TEST_MVP_0.3_builder_derived.csv`, `TFAI_RTM_MVP_0.3_builder_derived.csv` | derived TEST/RTM 0.3 builder status |
 
-`tools/validate_run.py` reconciles collected IDs, results, JUnit cases and the log summary one-to-one. It refuses:
+`tools/validate_run.py` reconciles the independent inventory, collected IDs and markers, results, JUnit cases and suite totals (per-case outcome in both directions), and the log summary, one-to-one. It refuses:
 
 - stale, foreign, missing or truncated inputs;
 - failed tests, teardown errors or undeclared skips;
 - a server version other than PostgreSQL 17, or a target that differs from the measured one;
 - a dirty or changed tree.
 
-`tools/derive_test_status.py` derives only from a validated run whose commit equals HEAD. It requires a builder coverage declaration (`tests/coverage_declarations.csv`, FULL or PARTIAL) for every executed ID, and never changes the approved stimulus or oracle text. This is **builder** evidence; independent runs (CP-03/CP-05) are recorded only on `qa/sprint-NN`.
+`tools/derive_test_status.py` derives only from a validated run whose commit equals HEAD. It requires a validated builder coverage declaration (`tests/coverage_declarations.csv`: FULL or PARTIAL, with `Expected_Cases` listing the test functions that cover the ID) for every executed ID. It gives PASS only when the declaration is FULL and every expected case passed in this run. It never changes the approved stimulus or oracle text. The alpha gate counts only PASS rows evidenced by this run's commit. This is **builder** evidence; independent runs (CP-03/CP-05) are recorded only on `qa/sprint-NN`.
 
 Concurrency between account and membership changes follows one lock protocol: `docs/design/TFAI_C01_Lock_Protocol.md`.
 

@@ -125,6 +125,7 @@ def pytest_runtest_makereport(item, call):
 def _junit_run_id(record_testsuite_property):
     """Embed the run ID in the JUnit XML so stale or foreign files are detectable (C-06)."""
     record_testsuite_property("run_id", RUN_ID)
+    record_testsuite_property("commit", HEAD_COMMIT or "")
 
 
 _COLLECTED = []
@@ -135,8 +136,39 @@ def pytest_report_header(config):
     return [f"TFAI_RUN_ID={RUN_ID} COMMIT={HEAD_COMMIT}"]
 
 
+def _marks(item):
+    tids, env_opt = [], []
+    for m in item.iter_markers():
+        if m.name == "tid":
+            tids.extend(m.args)
+        elif m.name == "env_optional":
+            env_opt.extend(m.args)
+    return tids, env_opt
+
+
 def pytest_collection_finish(session):
     _COLLECTED[:] = [item.nodeid for item in session.items]
+    path = os.environ.get("TFAI_COLLECT_INVENTORY")  # independent pre-run inventory (ops/evidence_run.sh)
+    if path:
+        items = []
+        for item in session.items:
+            tids, env_opt = _marks(item)
+            items.append({"nodeid": item.nodeid, "tids": tids, "env_optional": env_opt})
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"run": RUN_ID, "commit": HEAD_COMMIT, "items": items}, fh, indent=1)
+
+
+def _invocation(config):
+    """Execution scope of this session (S01R-06): FULL only without paths, -k, -m or deselection."""
+    from_testpaths = config.args_source == pytest.Config.ArgsSource.TESTPATHS
+    opt = config.option
+    inv = {"args": list(config.invocation_params.args), "paths": [] if from_testpaths else list(config.args),
+           "keyword": getattr(opt, "keyword", "") or "", "markexpr": getattr(opt, "markexpr", "") or "",
+           "deselect": list(getattr(opt, "deselect", None) or []), "lf": bool(getattr(opt, "lf", False)),
+           "exitfirst": bool(getattr(opt, "maxfail", 0))}
+    inv["scope"] = "FULL" if not (inv["paths"] or inv["keyword"] or inv["markexpr"] or inv["deselect"] or inv["lf"]
+                                  or inv["exitfirst"]) else "TARGETED"
+    return inv
 
 
 def _measure_target():
@@ -147,7 +179,13 @@ def _measure_target():
                 "SELECT version(), current_setting('server_version_num'), inet_server_port(), "
                 "current_database(), current_user").fetchone()
         keys = ("server_version", "server_version_num", "server_port", "database", "role")
-        return dict(zip(keys, (str(v) if v is not None else None for v in row)))
+        target = dict(zip(keys, (str(v) if v is not None else None for v in row)))
+        with psycopg.connect(super_dsn()) as conn:  # cluster identity of the database actually tested
+            sysid, db = conn.execute("SELECT system_identifier, current_database() FROM pg_control_system()").fetchone()
+        target["system_identifier"] = str(sysid)
+        if db != target["database"]:
+            target["error"] = "superuser and runtime connections reached different databases"
+        return target
     except (psycopg.Error, KeyError) as exc:
         return {"error": exc.__class__.__name__}
 
@@ -157,7 +195,8 @@ def pytest_sessionfinish(session, exitstatus):
     if path:
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"run": RUN_ID, "commit": HEAD_COMMIT, "exitstatus": int(exitstatus),
-                       "collected": _COLLECTED, "measured_target": _measure_target(), "results": _RESULTS},
+                       "invocation": _invocation(session.config), "collected": _COLLECTED,
+                       "measured_target": _measure_target(), "results": _RESULTS},
                       fh, indent=1)
 
 

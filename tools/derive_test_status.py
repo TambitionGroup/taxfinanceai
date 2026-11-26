@@ -8,12 +8,20 @@ Usage: derive_test_status.py RUN_DIR
 * Refuses if the repository HEAD differs from the tested commit (the TEST 0.3
   rows used must be the ones that were tested) or if the results reference a
   test ID with no TEST 0.3 row.
-* Coverage (S01R-07): every executed ID needs a builder declaration in
-  tests/coverage_declarations.csv. FULL and all tests passed -> PASS;
-  PARTIAL, or an env_optional test of the ID skipped -> PARTIAL, with the
-  executed and deferred subpredicates written into Actual_Result. One passed
-  test alone never promotes an assertion. IDs not executed keep their previous
-  status and are counted as carried.
+* Coverage (S01R-07, S01R-07-R): tests/coverage_declarations.csv is validated
+  first. Test_ID unique and present in TEST 0.3; Coverage in {FULL, PARTIAL};
+  Expected_Cases a non-empty list of pytest test functions
+  (path::function, every parametrised instance counts); FULL has no deferred
+  subpredicate, PARTIAL names one. Invalid, unknown or duplicate declarations,
+  executed IDs without a declaration, or a run case tagged with an ID but not
+  among its Expected_Cases (mislabelled coverage) refuse the derivation.
+  PASS requires FULL and every expected case executed in this run with every
+  instance passed. A declared PARTIAL, an expected case missing from the run,
+  or an env_optional skip gives PARTIAL. One passed test alone never promotes
+  an assertion. IDs not executed keep their previous status and are counted as
+  carried.
+* Alpha gate: only rows whose PASS is evidenced by this run's commit count.
+  Historical PASS rows not re-executed are reported separately and not counted.
 * T12-01.1 is linked to the run's fresh-install smoke log (validated SMOKE_OK)
   by name and SHA-256.
 * The approved oracle is preserved: only Execution_Status, Actual_Result and
@@ -41,6 +49,36 @@ TEST_03 = ROOT / "docs" / "TFAI_TEST_MVP_0.3_Candidate.csv"
 RTM_03 = ROOT / "docs" / "TFAI_RTM_MVP_0.3_Candidate.csv"
 COVERAGE = ROOT / "tests" / "coverage_declarations.csv"
 STATUS_COLUMNS = {"Execution_Status", "Actual_Result", "Evidence_Commit"}
+
+
+def case_of(nodeid):
+    """Test function of a node ID: parametrised instances count towards their function."""
+    return re.sub(r"\[.*\]$", "", nodeid)
+
+
+def load_declarations(known_ids):
+    rows = list(csv.DictReader(COVERAGE.open(encoding="utf-8")))
+    expected_fields = ["Test_ID", "Coverage", "Expected_Cases", "Executed_Subpredicates", "Deferred_Subpredicates"]
+    if not rows or list(rows[0].keys()) != expected_fields:
+        fail(f"coverage declarations must have exactly the columns {expected_fields}")
+    out = {}
+    for r in rows:
+        tid = r["Test_ID"]
+        if tid in out:
+            fail(f"duplicate coverage declaration: {tid}")
+        if tid not in known_ids:
+            fail(f"coverage declaration for an ID with no TEST 0.3 row: {tid}")
+        if r["Coverage"] not in ("FULL", "PARTIAL"):
+            fail(f"{tid}: Coverage must be FULL or PARTIAL, not {r['Coverage']!r}")
+        cases = [c for c in r["Expected_Cases"].split(";") if c]
+        if not cases or any(not re.fullmatch(r"tests/[a-z0-9_/]+\.py::[A-Za-z0-9_]+", c) for c in cases):
+            fail(f"{tid}: Expected_Cases must list path::function test cases")
+        if not r["Executed_Subpredicates"].strip():
+            fail(f"{tid}: Executed_Subpredicates must be stated")
+        if (r["Coverage"] == "PARTIAL") != bool(r["Deferred_Subpredicates"].strip()):
+            fail(f"{tid}: PARTIAL must name its deferred subpredicates and FULL must name none")
+        out[tid] = dict(r, cases=cases)
+    return out
 
 
 def fail(msg):
@@ -75,10 +113,14 @@ def main(argv):
     if unknown:
         fail(f"results reference IDs with no TEST 0.3 row: {unknown}")
 
-    declared = {r["Test_ID"]: r for r in csv.DictReader(COVERAGE.open(encoding="utf-8"))}
+    declared = load_declarations(known)
     undeclared = sorted(set(by_tid) - set(declared))
     if undeclared:
         fail(f"executed IDs without a coverage declaration: {undeclared}")
+    for tid, runs_of_tid in by_tid.items():
+        mislabelled = sorted({case_of(r["nodeid"]) for r in runs_of_tid} - set(declared[tid]["cases"]))
+        if mislabelled:
+            fail(f"{tid}: run cases tagged but not declared in Expected_Cases: {mislabelled}")
     original = {r["Test_ID"]: dict(r) for r in rows}
     smoke_sha = summary["inputs"]["fresh_install_smoke.log"][:16]
     suffix = f" (builder run {summary['run_id']}, commit {commit[:12]}, {server})"
@@ -91,13 +133,17 @@ def main(argv):
             skipped = [r for r in runs if r["outcome"] == "skipped"]
             failed = [r for r in runs if r["outcome"] not in ("passed", "skipped")]
             decl = declared[tid]
+            missing = sorted(set(decl["cases"]) - {case_of(r["nodeid"]) for r in passed})
             if failed:
                 st = "FAIL"
-            elif decl["Coverage"] == "PARTIAL" or skipped:
+            elif decl["Coverage"] == "PARTIAL" or skipped or missing:
                 st = "PARTIAL"
             else:
                 st = "PASS"
-            detail = f"{st}: {len(passed)}/{len(runs)} tests passed"
+            detail = f"{st}: {len(passed)}/{len(runs)} tests passed; {len(decl['cases']) - len(missing)}/" \
+                     f"{len(decl['cases'])} expected cases complete"
+            if missing:
+                detail += f"; expected cases not passed in this run: {';'.join(missing)}"
             if skipped:
                 detail += f"; {len(skipped)} env_optional test(s) not executed here"
             detail += f"; executed: {decl['Executed_Subpredicates']}"
@@ -133,12 +179,15 @@ def main(argv):
         w.writerows(rtm)
 
     alpha_p0 = [r for r in rows if r.get("Phase") == "ALPHA" and r["Priority"] == "P0"]
+    current = [r for r in alpha_p0 if r["Execution_Status"] == "PASS" and r["Evidence_Commit"] == commit]
+    historical = sorted(r["Test_ID"] for r in alpha_p0 if r["Execution_Status"] == "PASS" and r["Evidence_Commit"] != commit)
     print(json.dumps({
         "run_id": summary["run_id"], "evidence_class": summary["evidence_class"], "tested_commit": commit,
         "server": server, "status_counts": dict(Counter(status.values())),
         "executed_ids": sorted(by_tid), "carried_without_execution": carried,
-        "alpha_exit_p0": {"pass": sum(r["Execution_Status"] == "PASS" for r in alpha_p0),
+        "alpha_exit_p0": {"pass_this_commit": len(current),
                           "partial": sorted(r["Test_ID"] for r in alpha_p0 if r["Execution_Status"] == "PARTIAL"),
+                          "historical_pass_not_counted": historical,
                           "total": len(alpha_p0)},
     }, indent=1))
 

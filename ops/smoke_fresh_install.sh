@@ -35,6 +35,8 @@ step "reset disposable test cluster"
 tfai_reset_cluster
 step "install_local.sh"
 ops/install_local.sh
+# S01R-06-R: bind this smoke run to the cluster and database it actually installed into.
+echo "TARGET database=$(psql "${TFAI_PG_SUPER_URL%/postgres}/$DB" -XAtq -v ON_ERROR_STOP=1 -c 'SELECT current_database()') system_identifier=$(psql "$TFAI_PG_SUPER_URL" -XAtq -v ON_ERROR_STOP=1 -c 'SELECT system_identifier FROM pg_control_system()')"
 step "operator bootstrap + synthetic account + entitlement"
 rnd > "$WORK/first.pw"
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator

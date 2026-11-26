@@ -8,22 +8,29 @@ accounted for exactly once. The validator refuses (exit 2, one reason per line):
 Identity and provenance
 * a missing input (environment, results JSON, JUnit XML, test log, smoke log);
 * a run ID or commit that differs between any of: directory name, environment
-  record, results JSON, JUnit property, test-log banner, smoke log;
+  record, results JSON, collection inventory, JUnit properties (run_id AND
+  commit), test-log banner, smoke log;
 * evidence class other than BUILDER (independent evidence lives on qa/sprint-NN);
 * a dirty tree at run start, or a changed tree or HEAD after the run.
 
 Target
 * unmeasured versions, a server major version other than PostgreSQL 17, or a
-  runtime-connection measurement (database, role, port, version) that differs
-  from the environment record or is not tfai_app on a tfai_test_* database.
+  runtime-connection measurement (database, role, port, version, cluster
+  system identifier) that differs from the environment record or is not
+  tfai_app on a tfai_test_* database; a smoke TARGET line naming another
+  cluster or a non-test database.
 
 Completeness and outcomes
+* an execution scope other than FULL (paths, -k, -m, deselection, --lf, -x);
+* collected node IDs or their test-ID markers differing from the independent
+  pre-run collection inventory (a mutually consistent subset is refused);
 * duplicate collected node IDs or result records; a collected test without a
   result, or a result for a test that was not collected;
 * a failed/errored test, a setup/teardown error, or a skip without an
   env_optional marker;
-* JUnit test cases that do not match the collected node IDs one-to-one, JUnit
-  failures/errors, or JUnit skips that are not env_optional skips;
+* JUnit test cases that do not match the collected node IDs one-to-one, suite
+  totals that differ from the cases, JUnit failures/errors, or a per-case
+  outcome (passed/skipped) that differs from the results JSON in either direction;
 * a test-log summary whose counts differ from the results, or that reports
   failures/errors;
 * non-zero pytest or smoke exit status, or a smoke log without SMOKE_OK.
@@ -43,6 +50,7 @@ INPUTS = {
     "junit": "junit.xml",
     "test_log": "test_run.log",
     "smoke_log": "fresh_install_smoke.log",
+    "inventory": "collected_inventory.json",
 }
 VERSION_KEYS = ("server_version", "python", "django", "psycopg")
 RUN_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$")
@@ -130,11 +138,22 @@ def validate(run_dir):
     log = paths["test_log"].read_text(encoding="utf-8", errors="replace").splitlines()
     if f"TFAI_RUN_ID={run_id} COMMIT={commit}" not in [l.strip() for l in log]:
         reasons.append("test_run.log banner does not bind this run ID and commit (stale or foreign log)")
+    inv = _load_json(paths["inventory"], reasons, "collected_inventory.json") or {}
+    if inv.get("run") != run_id or inv.get("commit") != commit:
+        reasons.append("collected_inventory.json does not belong to this run and commit")
     smoke = paths["smoke_log"].read_text(encoding="utf-8", errors="replace").splitlines()
     if f"RUN_ID={run_id}" not in smoke or f"COMMIT={commit}" not in smoke:
         reasons.append("smoke log does not belong to this run (RUN_ID/COMMIT lines missing or different)")
     if not smoke or smoke[-1].strip() != "SMOKE_OK":
         reasons.append("smoke log does not end with SMOKE_OK")
+    sysid = str(env.get("system_identifier") or "")
+    if not re.fullmatch(r"[0-9]{6,20}", sysid):
+        reasons.append("environment.json system_identifier missing")
+    smoke_targets = [l.split() for l in smoke if l.startswith("TARGET ")]
+    smoke_kv = dict(kv.split("=", 1) for kv in (smoke_targets[0][1:] if len(smoke_targets) == 1 else []) if "=" in kv)
+    if len(smoke_targets) != 1 or smoke_kv.get("system_identifier") != sysid \
+            or not re.fullmatch(r"tfai_test_[a-z0-9_]{1,40}", smoke_kv.get("database", "")):
+        reasons.append("smoke log TARGET line missing or names another cluster or a non-test database")
 
     # ---- target
     for key in VERSION_KEYS:
@@ -157,10 +176,20 @@ def validate(run_dir):
         reasons.append("runtime-connection port differs from the environment record (different target)")
     if tgt.get("role") != "tfai_app" or not re.fullmatch(r"tfai_test_[a-z0-9_]{1,40}", tgt.get("database") or ""):
         reasons.append("runtime measurement is not tfai_app on a tfai_test_* database")
+    if tgt.get("error") or str(tgt.get("system_identifier")) != sysid:
+        reasons.append("pytest target cluster system identifier differs from the environment record (different cluster)")
 
     # ---- completeness and outcomes
     collected = res.get("collected") or []
     results = res.get("results") or []
+    scope = (res.get("invocation") or {}).get("scope")
+    if scope != "FULL":
+        reasons.append(f"execution scope {scope!r} is not FULL (targeted or partial selection)")
+    inv_items = {i["nodeid"]: sorted(i.get("tids", [])) for i in inv.get("items", [])}
+    if set(inv_items) != set(collected):
+        diff = sorted(set(inv_items) ^ set(collected))
+        reasons.append(f"collected node IDs differ from the independent inventory ({len(collected)} vs {len(inv_items)}"
+                       f"{', e.g. ' + diff[0] if diff else ''})")
     if not collected:
         reasons.append("test_results.json records no collected tests")
     if len(set(collected)) != len(collected):
@@ -178,6 +207,11 @@ def validate(run_dir):
         reasons.append(f"{len(extra)} result(s) for tests that were not collected, e.g. {extra[0]}")
     skipped_ok = set()
     for r in results:
+        if r.get("nodeid") in inv_items and r.get("when", "call") in ("call", "setup") \
+                and sorted(r.get("tids", [])) != inv_items[r["nodeid"]]:
+            reasons.append(f"test-ID markers of {r['nodeid']} differ from the inventory")
+    json_outcome = {r["nodeid"]: r.get("outcome") for r in calls + setup_skips}
+    for r in results:
         out, when = r.get("outcome"), r.get("when", "call")
         if out == "passed":
             continue
@@ -190,16 +224,27 @@ def validate(run_dir):
         props = {p.get("name"): p.get("value") for p in root.iter("property")}
         if props.get("run_id") != run_id:
             reasons.append(f"junit.xml run_id {props.get('run_id')!r} != {run_id!r}")
+        if props.get("commit") != commit:
+            reasons.append(f"junit.xml commit {props.get('commit')!r} != tested commit (stale JUnit)")
         cases = list(root.iter("testcase"))
         ids = [junit_nodeid(c) for c in cases]
         if sorted(ids) != sorted(collected):
             diff = sorted(set(ids) ^ set(collected))
             reasons.append(f"junit.xml test cases do not match the collected node IDs ({len(ids)} vs "
                            f"{len(collected)}{', e.g. ' + diff[0] if diff else ''})")
+        suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+        declared = {k: sum(int(su.get(k, 0)) for su in suites) for k in ("tests", "failures", "errors", "skipped")}
+        actual_skips = sum(1 for c in cases if c.find("skipped") is not None)
+        if declared["tests"] != len(cases) or declared["skipped"] != actual_skips or declared["failures"] \
+                or declared["errors"]:
+            reasons.append(f"junit.xml suite totals {declared} do not match its {len(cases)} cases / {actual_skips} skips")
         for c, nid in zip(cases, ids):
             if c.find("failure") is not None or c.find("error") is not None:
                 reasons.append(f"junit.xml failure/error: {nid}")
-            if c.find("skipped") is not None and nid not in skipped_ok:
+            junit_out = "skipped" if c.find("skipped") is not None else "passed"
+            if nid in json_outcome and json_outcome[nid] in ("passed", "skipped") and json_outcome[nid] != junit_out:
+                reasons.append(f"per-case outcome differs: JUnit {junit_out} vs results {json_outcome[nid]}: {nid}")
+            if junit_out == "skipped" and nid not in skipped_ok:
                 reasons.append(f"junit.xml skip not declared env_optional: {nid}")
     except ET.ParseError:
         reasons.append("junit.xml unreadable")
@@ -230,6 +275,8 @@ def validate(run_dir):
         "post_run_clean": True,
         "measured": {k: env[k] for k in VERSION_KEYS + ("server_version_num", "server_port") if k in env},
         "measured_target": tgt,
+        "system_identifier": sysid,
+        "scope": "FULL",
         "collected": len(collected),
         "tests_passed": sum(1 for r in calls if r.get("outcome") == "passed"),
         "env_optional_skipped": sorted(skipped_ok),
