@@ -1,0 +1,38 @@
+# TaxFinanceAI — GitHub-based dual-AI DEVOPS
+
+## Authority and scope
+
+TFAI-DEC-DEVOPS-001 V1.0–V1.2 approves infrastructure migration only. Development baseline MVP 0.2; DEV-06A, B-01 through B-03. FSD/RTM/TEST are candidates until independently accepted. Product Owner controls scope, costs, acceptance, merge and release. No paid APIs, production data, deployment or public release. Use synthetic data only.
+
+## Branches and handoff
+
+- main: governance and subsequently Owner-accepted product baseline; initial README preserved. No unaccepted product code.
+- dev/sprint-01: Claude builder history, implementation and corrections.
+- qa/sprint-01: ChatGPT/Codex independent review/test evidence; no builder-code modifications.
+- PR: exact dev head under review. Issues carry defect ID, severity, requirement, evidence, reproduction and required correction; link retest evidence and closure.
+- Three-way commit mapping identifies original, sanitized and API-replayed revisions. The original and sanitized bundles remain in private custody outside GitHub. API replay changes author/committer metadata, signatures and SHA; corresponding product trees are identical.
+
+## Checkpoint protocol
+
+Default CHECKPOINT mode. MANUAL is a procedural one-stage selection. AUTO is disabled, not implemented and not authorized. This is a durable handoff protocol, not an unattended AI orchestration engine.
+
+| ID | Stage | Executor |
+|---|---|---|
+| CP-01 | Development | Claude |
+| CP-02 | Independent code/design review | ChatGPT/Codex |
+| CP-03 | Independent testing | ChatGPT/Codex workspace or separately authorized manual CI |
+| CP-04 | Correction | Claude |
+| CP-05 | Independent retest | ChatGPT/Codex workspace or separately authorized manual CI |
+| CP-06 | Acceptance | Product Owner |
+
+The authoritative active checkpoint is on the QA branch after migration; main contains the initialization record. Each update records sprint, authorized scope, source/target SHA, mode, executor, test scope, evidence references, status, open defects, authorization reference, and next eligible checkpoint. Read the latest record and verify current branch/PR head before resuming. A changed SHA invalidates prior approval/evidence for the changed revision; independently determine necessary regression. Never skip prerequisites merely by selecting a later checkpoint.
+
+## Testing and cost
+
+Prefer isolated AI/local test environments; GitHub-hosted CI is optional and never automatic. The manual workflow is on main and has only workflow_dispatch. Owner selects CP-03 or CP-05, exact current dev/QA SHA, unique execution reference, test scope and bounded runtime. The workflow checks the target against fetched branch tips, uses official PostgreSQL 17 service, locked Python dependencies, pinned action commit SHAs, read-only repository permissions, no persisted checkout credentials and seven-day evidence retention. PostgreSQL image tag and Python patch are not digest/exact-patch pinned; capture actual versions. CI has not run. The test scopes map to existing Sprint 01 tests: unit_scaffold and targeted_b01 run B-01 (includes real DB tests); targeted_b02/security run isolation and membership tests; targeted_b03 runs membership; integration runs full pytest suite; installation_smoke runs fresh install; full_regression runs both. No claim of separate pure unit or broader security suites. Only GitHub-hosted is enabled. No self-hosted runner configured.
+
+Concurrency prevents simultaneous CI jobs; it is not a persistent duplicate-run registry. Owner must avoid duplicate execution references and check account-wide Actions allowance/storage before dispatch. The execution reference is recorded, not cryptographically validated as Owner approval. Additional spending CAD 0; account budget was previously reported blocked at zero but must be verified in Billing by Owner. No workflow execution authorized in this migration. No auto merge, auto deploy or auto PR testing. GitHub Free private branch protection is not assumed; branch and Owner approval controls are procedural, not enforced against a privileged user.
+
+## Acceptance and traceability
+
+Requirement -> design -> code -> test -> acceptance. Distinguish builder-reported tests from independently executed tests. Evidence records exact commit, environment, commands, outcomes, blockers and artifact links. Never mark blocked/unrun cases as PASS. Product Owner explicitly approves final merge; do not change license or visibility without separate approval.

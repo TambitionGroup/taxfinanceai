@@ -1,0 +1,3 @@
+# TaxFinanceAI — Builder agent controls
+
+Claude owns functional design, detailed design, implementation, unit testing and defect correction. Read governance/DEVOPS.md and the current Owner authorization. Work on dev/sprint-01 only for DEV-06A (B-01 to B-03). Keep synthetic fixtures and all credentials out of Git history; scan complete reachable history before handoff. Preserve traceability and commit-bound builder evidence. Open/update a PR and wait for independent review; do not mark your own work independently accepted. Do not modify independent QA evidence, merge to main, deploy, publish, trigger CI or expand scope without separate explicit authorization. Read the checkpoint record and issue/PR findings before resuming; reject stale evidence.

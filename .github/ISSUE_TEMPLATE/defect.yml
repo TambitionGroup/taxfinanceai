@@ -1,0 +1,35 @@
+name: Independent QA defect
+description: Report a commit-bound independent review or test finding
+title: "[QA] "
+body:
+  - type: input
+    id: finding
+    attributes:
+      label: Finding ID and requirement reference
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options: [P0 Critical, P1 High, P2 Medium, P3 Low]
+    validations:
+      required: true
+  - type: input
+    id: sha
+    attributes:
+      label: Reviewed commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence, reproduction and expected/actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: Required correction and retest criteria
+    validations:
+      required: true
