@@ -54,6 +54,7 @@ T03-07,PARTIAL,tests/test_b05_banking.py::test_one_purchase_from_three_sources_i
 T03-08,FULL,tests/test_b05_banking.py::test_transfer_and_card_payment_are_classified_not_expense,"card payment CARD_SETTLEMENT, account transfer TRANSFER; never via event_confirm",
 T03-09,FULL,tests/test_b05_banking.py::test_manual_match_records_difference_and_stays_unresolved_until_owner_resolves,difference 0.50 UNRESOLVED; Owner-only resolution with reason and evidence; never MATCHED,
 T03-10,FULL,tests/test_b05_banking.py::test_manual_match_records_difference_and_stays_unresolved_until_owner_resolves,unmatched line listed by transaction_list(state=UNMATCHED),
+T03-11,FULL,tests/test_b12_coverage.py::test_gap_and_overlap_raise_exceptions_for_the_account,gap and overlap raise MEDIUM COVERAGE_GAP/COVERAGE_OVERLAP on the new statement; filled gap adds nothing; other accounts independent,
 T03-12,PARTIAL,tests/test_b05_banking.py::test_only_masked_identifiers_are_stored_or_shown,"masked identifier only in account rows, lines, statements, audit, exceptions, sources and tool output",Worker/MCP logs inspected at B-21 (no web UI in H-1)
 T03-13,FULL,tests/test_b05_banking.py::test_range_mix_and_currency_errors_store_nothing,E-AMT-RANGE single and sum; E-CURRENCY-MIX; E-CURRENCY; nothing stored,
 T04-01,FULL,tests/test_b06_proposals.py::test_owner_approves_one_and_rejects_another_both_audited,executed through tfai_api_call tools (see test),
