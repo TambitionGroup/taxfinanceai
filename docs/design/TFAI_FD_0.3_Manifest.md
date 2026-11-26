@@ -1,0 +1,81 @@
+# TFAI-FD-MANIFEST-003 — Document integrity manifest, functional design 0.3
+
+| Field | Value |
+|---|---|
+| Date | 2026-11-26 (America/Toronto) |
+| Author | Claude. Integrity record only; not an approval. |
+| Branch | `design/fsd-mvp-0.3`, created from main `e7a486a496b2aaf999681bf8e2f2c52094517005` |
+| Output commit | Recorded in the pull request description (a file cannot contain the hash of the commit that adds it). |
+
+## 1. Source commits
+
+| Role | Ref | SHA |
+|---|---|---|
+| Design branch base (current main) | `main` | `e7a486a496b2aaf999681bf8e2f2c52094517005` |
+| Approved BRS / Architecture registration (reviewed head) | PR #3 `docs/mvp-baseline` | `f32ba1460d62648126b8d1f30b62e5973e8d7ef8` |
+| Previous PR #3 reviewed head | — | `493febea7337cae22898a879c8e6173c052645ce` |
+| Independent QA checkpoint and CP-02 findings | `qa/sprint-01` | `e1bc2458c0597becf39e94c781774e17c6912433` (checkpoint blob `48228ab680f00c9374d2193d14f4af16ff870164`; findings CSV blob `bdf2af06f9a0a40b316925f9c686e7a18b104087`) |
+| Implementation (PR #1 source) | `dev/sprint-01` | `73f9f489c17d0e8a7d3b33d28863edb61483aefe` |
+| Builder-tested product tree | replay of sanitized `14cce8253890…` | `e36c5bdf65aa4a2df210d8f3afc121b5aeb8e848` (product paths identical to main) |
+
+## 2. Governing source hashes (unchanged; not modified by this PR)
+
+| Document | SHA-256 |
+|---|---|
+| BRS MVP 0.2 (`docs/requirements/…` at `f32ba14`) | `18c84e4cec94cbaea229efca73bad0df867508f6875bde28ebd0648db6d241ce` |
+| Architecture MVP 0.2 (`docs/architecture/…` at `f32ba14`) | `b68bc8fd6e26fe22bd7412ec4fcfdc1d0e87bf1c1a94d8e458f1c552bc2a1876` |
+| Baseline record v1.1 (`docs/MVP_BASELINE_RECORD.md` at `f32ba14`) | `687c31acf221fa9f1eb9daea0a51d67f8db03bc3c4e4cfa033aa3526ec983830` |
+| MVP scope ZIP (private) | `54e3021e59ee88eda42d380424c20a34ae632a005f1f809cb897b46668da55d2` |
+| CR-MVP-001 0.2 (private) | `f60e2a287962b52499e204ae366eea35a27548e90b988c1ebe8c501ee7f4f95b` |
+| Requirement disposition 0.2 (private; byte-verified by Claude) | `7beea9e4714a0ff8fb3a73107ab08a3cb8015d5c39a31f7cd17014a988f0c285` |
+| Original AT disposition 0.2 (private; byte-verified by Claude) | `d6c38c257e0248c38d8a36168884d328d30838470b0f00afe781817065132c31` |
+| MVP acceptance test definitions 0.2 (private) | `17c2f793f4f7caa2fc51eaf36b6a908496f96fd8157e931b5c3132dace923bc9` |
+| BRS Review-08 (private, historical) | `82bf7bb4f0c98ece870c20dcf57aba5ded7cd92e2bb41628630fdf75420114a9` |
+
+## 3. Predecessors (unchanged, retained in place)
+
+| File | SHA-256 |
+|---|---|
+| `docs/TFAI_FSD_MVP_0.2_Candidate.md` | `fa78deedc119b0632304e427067bce05d9363e52f8234d257678fe4553a98de3` |
+| `docs/TFAI_RTM_MVP_0.2_Candidate.csv` | `3bf010e1d8d313a10a29d54c443aa35cd6ae26cd0f417553b2370282544a952b` |
+| `docs/TFAI_TEST_MVP_0.2_Candidate.csv` | `cfca4254530cb94cf607c840ddd0e29ad06132cf6bdbb445c76b61cd0ea8cc9d` |
+| `docs/TFAI_F01_F02_Correction_Contract.md` | `40de12dbe0cb469868bd4fd64a96976e06f8ff2f5371e88c532a924ae461e06e` |
+
+## 4. Outputs (this PR)
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `docs/TFAI_FSD_MVP_0.3_Candidate.md` | 96325 | `2bcade23d5df41b26caab7504ab522caf94fe06cd5b09a5cd80290e6c03bcded` |
+| `docs/TFAI_RTM_MVP_0.3_Candidate.csv` | 70246 | `8c9fbbf2b44ae1ba22b69a0fe80ed278eb9840d2de4b9c20e268374df09f408d` |
+| `docs/TFAI_TEST_MVP_0.3_Candidate.csv` | 51990 | `4440e67d7274b690989159f48ddd2b7ea9ebab0a39f339bf3edfbb937bd92953` |
+| `docs/TFAI_Backlog_MVP_0.3.md` | 10249 | `b7859567d551ec1ad8c91b40ee910a7228e87c079549fcd19ba386f73ae916ae` |
+| `docs/design/TFAI_FD_0.3_Design_Change_Record.md` | 10029 | `7a57cb7f21dbc966de3c7aa06c55dcb95aa432e0c7f7c467d06f17d097ae888c` |
+| `docs/design/derivation/build_rtm_test_0_3.py` | 40270 | `52a14164e7aac2df33d74ebcd3e230c302f9bae5caa6a9e4c6149b75dd5ccac2` |
+| `docs/reviews/TFAI-MVP-REV-CLAUDE-004_PR3_Delta_Review.md` | 7028 | `9a87ec178623e03237021d11445a8d698fd22f7b9ccbb2dae2a88ccbe03c3b91` |
+
+This manifest (`docs/design/TFAI_FD_0.3_Manifest.md`) is the eighth file; its own hash is in the PR description.
+
+Machine-checkable form (run from the repository root: `sha256sum -c`):
+
+```
+2bcade23d5df41b26caab7504ab522caf94fe06cd5b09a5cd80290e6c03bcded  docs/TFAI_FSD_MVP_0.3_Candidate.md
+8c9fbbf2b44ae1ba22b69a0fe80ed278eb9840d2de4b9c20e268374df09f408d  docs/TFAI_RTM_MVP_0.3_Candidate.csv
+4440e67d7274b690989159f48ddd2b7ea9ebab0a39f339bf3edfbb937bd92953  docs/TFAI_TEST_MVP_0.3_Candidate.csv
+b7859567d551ec1ad8c91b40ee910a7228e87c079549fcd19ba386f73ae916ae  docs/TFAI_Backlog_MVP_0.3.md
+7a57cb7f21dbc966de3c7aa06c55dcb95aa432e0c7f7c467d06f17d097ae888c  docs/design/TFAI_FD_0.3_Design_Change_Record.md
+52a14164e7aac2df33d74ebcd3e230c302f9bae5caa6a9e4c6149b75dd5ccac2  docs/design/derivation/build_rtm_test_0_3.py
+9a87ec178623e03237021d11445a8d698fd22f7b9ccbb2dae2a88ccbe03c3b91  docs/reviews/TFAI-MVP-REV-CLAUDE-004_PR3_Delta_Review.md
+fa78deedc119b0632304e427067bce05d9363e52f8234d257678fe4553a98de3  docs/TFAI_FSD_MVP_0.2_Candidate.md
+3bf010e1d8d313a10a29d54c443aa35cd6ae26cd0f417553b2370282544a952b  docs/TFAI_RTM_MVP_0.2_Candidate.csv
+cfca4254530cb94cf607c840ddd0e29ad06132cf6bdbb445c76b61cd0ea8cc9d  docs/TFAI_TEST_MVP_0.2_Candidate.csv
+```
+
+## 5. Review evidence referenced
+
+| Evidence | Location |
+|---|---|
+| TFAI-MVP-REV-CLAUDE-003 (PR #3 review at `493febe`) | https://github.com/walter-luo/taxfinanceai/pull/3#pullrequestreview-6074301213 |
+| TFAI-MVP-REV-CLAUDE-004 (PR #3 delta review at `f32ba14`; body identical to `docs/reviews/…`) | https://github.com/walter-luo/taxfinanceai/pull/3#pullrequestreview-6074708813 |
+| CP-02 interim review and findings QA-S01-001…010 | `qa/sprint-01` at `e1bc245`: `governance/evidence/sprint-01-cp02-interim-review.md`, `governance/evidence/sprint-01-cp02-findings.csv` |
+| TFAI-MVP-REV-CHATGPT-001 (F-01…F-08) | private project record (hash `39d617ef…` per TFAI-DEC-MVP-DEV-06A §2) |
+| TFAI-DEC-DEVOPS-002 (O-1 disposition) | `governance/decisions/TFAI-DEC-DEVOPS-002.md` on main |
