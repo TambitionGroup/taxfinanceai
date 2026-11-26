@@ -7,8 +7,9 @@ Rules (FSD 0.3 FC-01.08):
 2. ``set_local`` is called only by ``tenancy/context.py`` (clearing) and by the
    request middleware, with exactly ``str(request.user.pk)`` and, after the
    membership check has returned on failure, ``str(company_id)``.
-3. No string-built SQL: every ``execute`` receives a literal SQL string, or a
-   parameter of a helper whose every call site passes a literal. ``raw``,
+3. No string-built SQL: every ``execute`` receives a literal SQL string, a
+   module-level name bound exactly once to a literal, or a parameter of a
+   helper whose every call site passes a literal. ``raw``,
    ``RawSQL`` and ``extra`` are not used.
 
 The scanner is self-tested on synthetic violations so a passing inventory is
@@ -56,12 +57,27 @@ def _is_literal(node):
     return isinstance(node, ast.Constant) and isinstance(node.value, str)
 
 
+def _literal_constants(tree):
+    """Module-level names bound exactly once, to a literal string, and never rebound anywhere."""
+    bound = {}
+    for node in ast.walk(tree):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(
+            node, (ast.AugAssign, ast.AnnAssign)) else []
+        for t in targets:
+            if isinstance(t, ast.Name):
+                bound.setdefault(t.id, []).append(node)
+    return {name for name, nodes in bound.items()
+            if len(nodes) == 1 and isinstance(nodes[0], ast.Assign) and nodes[0] in tree.body
+            and _is_literal(nodes[0].value)}
+
+
 def scan(modules):
     """Return a list of violation strings for {relpath: source}."""
     violations = []
     trees = {rel: ast.parse(src, rel) for rel, src in modules.items()}
     for rel, tree in trees.items():
         docs = _docstring_nodes(tree)
+        constants = _literal_constants(tree)
         parents = {}
         for node in ast.walk(tree):
             for child in ast.iter_child_nodes(node):
@@ -80,7 +96,7 @@ def scan(modules):
                 violations.append(f"{rel}:{node.lineno}: {name}() is not permitted")
             if name in SQL_CALLS and node.args:
                 arg = node.args[0]
-                if _is_literal(arg):
+                if _is_literal(arg) or (isinstance(arg, ast.Name) and arg.id in constants):
                     pass
                 elif isinstance(arg, ast.Name):
                     fn = parents.get(id(node))
@@ -155,6 +171,8 @@ def test_product_sql_files_never_set_tenant_context():
         ("tenancy/x.py", "def run(c, sql):\n    c.execute(sql)\n\ndef g(c, x):\n    run(c, 'SELECT ' + x)\n",
          "run() called with non-literal SQL"),
         ("tenancy/x.py", "def f(qs):\n    return qs.raw('SELECT 1')\n", "raw() is not permitted"),
+        ("tenancy/x.py", "Q = 'SELECT 1'\ndef f(c, x):\n    global Q\n    Q = Q + x\n    c.execute(Q)\n",
+         "execute() of non-literal 'Q'"),
         ("tenancy/x.py", "def f(c, v):\n    c.execute(\"SELECT set_config('app.company_id', %s, true)\", [v])\n",
          "tenant-context literal"),
         ("tenancy/x.py", "def f(request):\n    set_local(COMPANY_KEY, request.GET['c'])\n", "unexpected tenant context write"),

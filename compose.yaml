@@ -3,6 +3,12 @@
 # loopback-published port; it is not reachable from other hosts.
 # Status: defined, NOT_EXECUTED in Sprint 01 (no registry access). Pin the
 # image digests at first execution.
+#
+# Environment split (C-03, FC-10.09):
+#   app       .env.app only (runtime role tfai_app); refuses operator variables (tfai.E003)
+#   operator  .env.app + .env.operator; one-off, no published ports, profile "operator":
+#             docker compose --profile operator run --rm operator python manage.py migrate --database operator
+#   .env      Compose interpolation only (TFAI_PG_SUPER_PASSWORD for the db service)
 services:
   db:
     image: postgres:17.12-bookworm
@@ -15,12 +21,24 @@ services:
   app:
     build: .
     depends_on: [db]
-    env_file: .env
+    env_file: .env.app
     environment:
       TFAI_DB_HOST: db
       TFAI_DB_PORT: "5432"
       TFAI_ALLOWED_HOSTS: 127.0.0.1,localhost
     ports:
       - "127.0.0.1:8000:8000"
+  operator:
+    build: .
+    depends_on: [db]
+    profiles:
+      - operator
+    env_file:
+      - .env.app
+      - .env.operator
+    environment:
+      TFAI_DB_HOST: db
+      TFAI_DB_PORT: "5432"
+    command: ["python", "manage.py", "help"]
 volumes:
   tfai_pgdata: {}
