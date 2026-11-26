@@ -1,21 +1,17 @@
-"""B-05 banking (FSD 0.3 FC-02.04, FC-03.01–03.03, 03.05–03.09; §3.2 banking tables; §4.5).
-
-Synthetic CSV statements generated here. Services run inside one transaction with the same
-validated context a request carries (tests.test_b04_sources.as_request)."""
-import hashlib
+"""B-05 banking through the H-1 tools (FSD 0.3 FC-02.04, FC-03.01–03.03, 03.05–03.09; §4.5).
+Synthetic CSV statements generated here."""
 import uuid
 
 import psycopg
 import pytest
 
 from core.money import AMOUNT_BOUND
-from tenancy.context import TenantContext
-from tenancy.errors import DomainError
 
 from .conftest import super_sql
 from .fixtures import app_tx, make_user
-from .test_b03_membership import accept, create_self, error_code, grant, http, invite
-from .test_b04_sources import as_request, upload
+from .mcp import call, code, ok
+from .test_b03_membership import accept, create_self, grant, invite
+from .test_h1_sources import register
 
 BANK_MAP = {"date_column": "date", "date_format": "%Y-%m-%d", "description_column": "description",
             "amount_column": "amount", "positive_is": "CREDIT", "external_ref_column": "ref"}
@@ -23,37 +19,17 @@ CARD_MAP = {"date_column": "date", "date_format": "%Y-%m-%d", "description_colum
             "credit_column": "credit", "debit_column": "debit"}
 
 
-def tenant(user, cid):
-    role, state = super_sql("SELECT m.role, c.workspace_state FROM tfai_membership m JOIN tfai_company c "
-                            "ON c.id = m.company_id WHERE m.company_id = %s AND m.user_id = %s AND m.status = 'ACTIVE'",
-                            [cid, user.pk])[0]
-    return TenantContext(company_id=cid, company_name="x", workspace_state=state, role=role, membership_id=1)
-
-
-def svc(user, cid, name, *args, **kw):
-    from banking import services
-
-    return as_request(user, cid, lambda: getattr(services, name)(user.pk, tenant(user, cid), *args, **kw))
-
-
-def refused(user, cid, name, *args, **kw):
-    with pytest.raises(DomainError) as e:
-        svc(user, cid, name, *args, **kw)
-    return e.value.code
-
-
 def csv_bytes(header, rows):
     return ("\n".join([",".join(header)] + [",".join(r) for r in rows]) + "\n").encode()
-
-
-def statement_row(sid):
-    return super_sql("SELECT balance_state, computed_closing_minor, opening_minor, closing_minor, currency "
-                     "FROM tfai_statement WHERE id = %s", [sid])[0]
 
 
 def lines(stmt):
     return super_sql("SELECT line_no, effect, amount_minor, currency, description, match_state, economic_event_id, "
                      "duplicate_of_id FROM tfai_txn_line WHERE statement_id = %s ORDER BY line_no", [stmt])
+
+
+def line_ids(stmt):
+    return [str(r[0]) for r in super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s ORDER BY line_no", [stmt])]
 
 
 def exc_codes(subject_id):
@@ -70,51 +46,63 @@ def fx(tmp_path_factory, bootstrapped):
     b = create_self(u["OWNER-B"], "CO-B Banking Synthetic")
     assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
     usr = u["USER-A"]
-    bank = svc(usr, a, "register_account", "BANK", "CAD", "Synthetic Bank", "Chequing", "000123456789")
-    card = svc(usr, a, "register_account", "CARD", "CAD", "Synthetic Card Co", "Visa", "4111111111111111")
-    usd_card = svc(usr, a, "register_account", "CARD", "USD", "Synthetic Card Co", "USD Visa", "5555")
-    bank_map = svc(usr, a, "create_mapping", "STATEMENT", BANK_MAP)
-    card_map = svc(usr, a, "create_mapping", "STATEMENT", CARD_MAP)
-    return {"u": u, "A": a, "B": b, "bank": bank, "card": card, "usd_card": usd_card, "bank_map": bank_map,
-            "card_map": card_map}
+
+    def acct(kind, cur, name, ident):
+        return ok(usr, "account_register", company_id=a, kind=kind, currency=cur, institution="Synthetic Bank",
+                  display_name=name, identifier=ident)["account_id"]
+
+    return {"u": u, "A": a, "B": b, "bank": acct("BANK", "CAD", "Chequing", "000123456789"),
+            "card": acct("CARD", "CAD", "Visa", "4111111111111111"), "usd_card": acct("CARD", "USD", "USD Visa", "5555"),
+            "bank_map": ok(usr, "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"],
+            "card_map": ok(usr, "mapping_create", company_id=a, kind="STATEMENT", spec=CARD_MAP)["mapping_id"]}
+
+
+def src(fx, data, name):
+    return register(fx["u"]["USER-A"], fx["A"], data, name, "text/csv")["source_id"]
+
+
+def stmt_import(fx, source, account, mapping, start, end, opening, closing, user=None):
+    return call(user or fx["u"]["USER-A"], "statement_import", company_id=fx["A"], source_id=source, account_id=account,
+                mapping_id=mapping, period_start=start, period_end=end, opening=opening, closing=closing)
 
 
 def import_bank(fx, rows, opening="1000.00", closing="1150.00", name=None, start="2026-01-01", end="2026-01-31"):
-    u, a = fx["u"], fx["A"]
-    src = upload(u["USER-A"], a, name or f"bank-{uuid.uuid4().hex[:8]}.csv",
-                 csv_bytes(("date", "description", "amount", "ref"), rows))
-    return svc(u["USER-A"], a, "import_statement", src, fx["bank"], fx["bank_map"], start, end, opening, closing), src
+    s = src(fx, csv_bytes(("date", "description", "amount", "ref"), rows), name or f"bank-{uuid.uuid4().hex[:8]}.csv")
+    res = stmt_import(fx, s, fx["bank"], fx["bank_map"], start, end, opening, closing)
+    assert res["ok"], res
+    return res["statement_id"], s
 
 
 # ---------------------------------------------------------------- FC-03.01 accounts and masking (T03-12)
 @pytest.mark.tid("T03-12")
 def test_only_masked_identifiers_are_stored_or_shown(fx):
     u, a = fx["u"], fx["A"]
-    acct = super_sql("SELECT masked_identifier FROM tfai_account WHERE id = %s", [fx["bank"]])[0][0]
-    assert acct == "********6789"
-    stmt, src = import_bank(fx, [("2026-01-05", "Transfer from 000123456789", "250.00", "R1"),
-                                 ("2026-01-06", "Fee", "-100.00", "R2")], name="stmt-000123456789.csv")
+    listed = ok(u["USER-A"], "account_list", company_id=a)["accounts"]
+    assert {x["masked_identifier"] for x in listed} >= {"********6789", "************1111"}
+    stmt, s = import_bank(fx, [("2026-01-05", "Transfer from 000123456789", "250.00", "R1"),
+                               ("2026-01-06", "Fee", "-100.00", "R2")], name="stmt-000123456789.csv")
     descs = [r[4] for r in lines(stmt)]
     assert "000123456789" not in " ".join(descs) and "********6789" in descs[0]
-    fname = super_sql("SELECT original_filename FROM tfai_source_record WHERE id = %s", [src])[0][0]
-    assert "000123456789" not in fname
     dump = " ".join(str(r) for t in ("tfai_account", "tfai_txn_line", "tfai_statement", "tfai_audit_event",
                                      "tfai_exception", "tfai_source_record")
                     for r in super_sql(f"SELECT * FROM {t} WHERE company_id = %s", [a]))
     assert "000123456789" not in dump and "4111111111111111" not in dump
-    page = http(u["USER-A"]).get(f"/c/{a}/accounts/").content.decode()
-    assert "000123456789" not in page and "********6789" in page
-    assert refused(u["USER-A"], a, "register_account", "BANK", "CAD", "X", "X", "12-34") == "E-ID-UNMASKED"
+    assert "000123456789" not in str(ok(u["USER-A"], "transaction_list", company_id=a))
+    assert code(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="X",
+                display_name="X", identifier="!!") == "E-INPUT-IDENTIFIER"
 
 
-# ---------------------------------------------------------------- FC-03.02/03.03 import and balance (T03-01..05, T03-13)
+# ---------------------------------------------------------------- FC-03.02/03.03 import and balance
 @pytest.mark.tid("T03-01")
 def test_bank_statement_balances(fx):
-    stmt, src = import_bank(fx, [("2026-01-05", "Synthetic deposit", "250.00", "B1"),
-                                 ("2026-01-06", "Synthetic withdrawal", "-100.00", "B2")])
-    assert statement_row(stmt)[:2] == ("BALANCED", 115000)
+    stmt, s = import_bank(fx, [("2026-01-05", "Synthetic deposit", "250.00", "B1"),
+                               ("2026-01-06", "Synthetic withdrawal", "-100.00", "B2")])
+    got = ok(fx["u"]["USER-A"], "statement_get", company_id=fx["A"], statement_id=stmt)
+    assert (got["balance_state"], got["computed_closing_minor"]) == ("BALANCED", 115000)
     assert [(r[1], r[2]) for r in lines(stmt)] == [("INCREASE", 25000), ("DECREASE", 10000)]
-    assert super_sql("SELECT processing_state FROM tfai_source_record WHERE id = %s", [src])[0][0] == "PROCESSED"
+    assert super_sql("SELECT processing_state FROM tfai_source_record WHERE id = %s", [s])[0][0] == "PROCESSED"
+    again = stmt_import(fx, s, fx["bank"], fx["bank_map"], "2026-01-01", "2026-01-31", "1000.00", "1150.00")
+    assert again == {"ok": False, "code": "E-STATE-TRANSITION"}  # a source is imported once
 
 
 @pytest.mark.tid("T03-02")
@@ -122,104 +110,95 @@ def test_unbalanced_statement_fails_with_high_exception(fx):
     stmt, _ = import_bank(fx, [("2026-02-05", "Synthetic deposit", "250.00", "C1"),
                                ("2026-02-06", "Synthetic withdrawal", "-100.00", "C2")], closing="1151.00",
                           start="2026-02-01", end="2026-02-28")
-    assert statement_row(stmt)[0] == "BALANCE_FAILED"
+    assert super_sql("SELECT balance_state FROM tfai_statement WHERE id = %s", [stmt])[0][0] == "BALANCE_FAILED"
     assert super_sql("SELECT code, risk, status FROM tfai_exception WHERE subject_id = %s", [stmt]) == \
         [("BALANCE_FAILED", "HIGH", "OPEN")]
 
 
 @pytest.mark.tid("T03-03", "T03-04")
 def test_card_statement_uses_the_liability_convention_from_the_account_kind(fx):
-    from banking import services
-
-    u, a = fx["u"], fx["A"]
-    src = upload(u["USER-A"], a, "card-jan.csv", csv_bytes(("date", "description", "debit", "credit"), [
-        ("2026-01-10", "Synthetic purchase", "200.00", ""), ("2026-01-20", "Synthetic payment", "", "300.00")]))
-    stmt = svc(u["USER-A"], a, "import_statement", src, fx["card"], fx["card_map"], "2026-01-01", "2026-01-31",
-               "500.00", "400.00")
-    assert statement_row(stmt)[:2] == ("BALANCED", 40000)
-    eff = [(r[1], r[2]) for r in lines(stmt)]
-    assert eff == [("INCREASE", 20000), ("DECREASE", 30000)]  # owed goes up with a purchase
-    # T03-04 test hook: the asset convention applied to the same card lines fails the check
-    asset_lines = [(services.effect_for("BANK", "DEBIT"), 20000), (services.effect_for("BANK", "CREDIT"), 30000)]
-    assert services.compute_closing(50000, asset_lines) != 40000
-    assert services.effect_for("CARD", "DEBIT") == "INCREASE"  # production path: convention from account kind
+    s = src(fx, csv_bytes(("date", "description", "debit", "credit"), [
+        ("2026-01-10", "Synthetic purchase", "200.00", ""), ("2026-01-20", "Synthetic payment", "", "300.00")]), "card-jan.csv")
+    res = stmt_import(fx, s, fx["card"], fx["card_map"], "2026-01-01", "2026-01-31", "500.00", "400.00")
+    assert (res["balance_state"], res["computed_closing_minor"]) == ("BALANCED", 40000)
+    assert [(r[1], r[2]) for r in lines(res["statement_id"])] == [("INCREASE", 20000), ("DECREASE", 30000)]
+    # T03-04 hook: the asset convention applied to the same card lines fails the check
+    asset = super_sql("SELECT 50000 + CASE tfai_effect_for('BANK','DEBIT') WHEN 'INCREASE' THEN 20000 ELSE -20000 END "
+                      "+ CASE tfai_effect_for('BANK','CREDIT') WHEN 'INCREASE' THEN 30000 ELSE -30000 END")[0][0]
+    assert asset != 40000
+    assert super_sql("SELECT tfai_effect_for('CARD', 'DEBIT')")[0][0] == "INCREASE"
 
 
 @pytest.mark.tid("T03-05")
 def test_minor_unit_sums_are_exact_and_extra_precision_is_rejected(fx):
-    u, a = fx["u"], fx["A"]
     stmt, _ = import_bank(fx, [("2026-03-02", "Synthetic a", "0.10", "D1"), ("2026-03-03", "Synthetic b", "0.20", "D2")],
                           opening="0.00", closing="0.30", start="2026-03-01", end="2026-03-31")
-    assert statement_row(stmt)[:2] == ("BALANCED", 30)
-    src = upload(u["USER-A"], a, "precision.csv", csv_bytes(("date", "description", "amount", "ref"),
-                                                             [("2026-03-04", "Synthetic", "1.005", "D3")]))
+    assert super_sql("SELECT balance_state, computed_closing_minor FROM tfai_statement WHERE id = %s", [stmt])[0] == ("BALANCED", 30)
+    s = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-03-04", "Synthetic", "1.005", "D3")]), "precision.csv")
     before = super_sql("SELECT count(*) FROM tfai_statement")[0][0]
-    assert refused(u["USER-A"], a, "import_statement", src, fx["bank"], fx["bank_map"], "2026-03-01", "2026-03-31",
-                   "0.00", "1.01") == "E-AMT-PRECISION"
+    assert stmt_import(fx, s, fx["bank"], fx["bank_map"], "2026-03-01", "2026-03-31", "0.00", "1.01")["code"] == "E-AMT-PRECISION"
     assert super_sql("SELECT count(*) FROM tfai_statement")[0][0] == before
 
 
 @pytest.mark.tid("T03-13")
 def test_range_mix_and_currency_errors_store_nothing(fx):
-    from core import money
-
     u, a = fx["u"], fx["A"]
-    before = (super_sql("SELECT count(*) FROM tfai_statement")[0][0], super_sql("SELECT count(*) FROM tfai_txn_line")[0][0])
-    huge = upload(u["USER-A"], a, "huge.csv", csv_bytes(("date", "description", "amount", "ref"),
-                                                        [("2026-04-01", "Synthetic", "15000000000000.00", "E1")]))
-    assert refused(u["USER-A"], a, "import_statement", huge, fx["bank"], fx["bank_map"], "2026-04-01", "2026-04-30",
-                   "0.00", "0.00") == "E-AMT-RANGE"
+    before = super_sql("SELECT (SELECT count(*) FROM tfai_statement), (SELECT count(*) FROM tfai_txn_line)")[0]
+    huge = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-04-01", "Synthetic", "15000000000000.00", "E1")]),
+               "huge.csv")
+    assert stmt_import(fx, huge, fx["bank"], fx["bank_map"], "2026-04-01", "2026-04-30", "0.00", "0.00")["code"] == "E-AMT-RANGE"
     big = f"{(AMOUNT_BOUND // 2) // 100}.00"
-    over = upload(u["USER-A"], a, "overflow.csv", csv_bytes(("date", "description", "amount", "ref"),
-                                                            [("2026-04-01", "Synthetic", big, "E2")] * 3))
-    assert refused(u["USER-A"], a, "import_statement", over, fx["bank"], fx["bank_map"], "2026-04-01", "2026-04-30",
-                   "0.00", "0.00") == "E-AMT-RANGE"
-    with pytest.raises(DomainError) as e:
-        money.add_minor("USD", 100, "CAD", 100)
-    assert e.value.code == "E-CURRENCY-MIX"
-    assert refused(u["USER-A"], a, "register_account", "BANK", "XYZ", "X", "X", "1234") == "E-CURRENCY"
-    assert (super_sql("SELECT count(*) FROM tfai_statement")[0][0],
-            super_sql("SELECT count(*) FROM tfai_txn_line")[0][0]) == before
+    over = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-04-01", "Synthetic", big, "E2")] * 3), "overflow.csv")
+    assert stmt_import(fx, over, fx["bank"], fx["bank_map"], "2026-04-01", "2026-04-30", "0.00", "0.00")["code"] == "E-AMT-RANGE"
+    cm = ok(u["USER-A"], "mapping_create", company_id=a, kind="STATEMENT", spec=dict(BANK_MAP, currency_column="cur"))
+    mix = src(fx, csv_bytes(("date", "description", "amount", "ref", "cur"), [("2026-04-02", "Synthetic", "1.00", "", "USD")]),
+              "mix.csv")
+    assert stmt_import(fx, mix, fx["bank"], cm["mapping_id"], "2026-04-01", "2026-04-30", "0", "1.00")["code"] == "E-CURRENCY-MIX"
+    bad = src(fx, csv_bytes(("date", "description", "amount", "ref", "cur"), [("2026-04-03", "Synthetic", "1.00", "", "XYZ")]),
+              "badcur.csv")
+    assert stmt_import(fx, bad, fx["bank"], cm["mapping_id"], "2026-04-01", "2026-04-30", "0", "1.00")["code"] == "E-CURRENCY"
+    assert code(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="XYZ", institution="X",
+                display_name="X", identifier="1234") == "E-CURRENCY"
+    assert super_sql("SELECT (SELECT count(*) FROM tfai_statement), (SELECT count(*) FROM tfai_txn_line)")[0] == before
 
 
 @pytest.mark.tid("T03-06")
 def test_foreign_currency_line_raises_fx_unsupported_without_cad_value(fx):
-    u, a = fx["u"], fx["A"]
-    src = upload(u["USER-A"], a, "usd-card.csv", csv_bytes(("date", "description", "debit", "credit"),
-                                                           [("2026-01-12", "Synthetic USD purchase", "42.00", "")]))
-    stmt = svc(u["USER-A"], a, "import_statement", src, fx["usd_card"], fx["card_map"], "2026-01-01", "2026-01-31",
-               "0.00", "42.00")
-    (line,) = lines(stmt)
+    s = src(fx, csv_bytes(("date", "description", "debit", "credit"), [("2026-01-12", "Synthetic USD purchase", "42.00", "")]),
+            "usd-card.csv")
+    res = stmt_import(fx, s, fx["usd_card"], fx["card_map"], "2026-01-01", "2026-01-31", "0.00", "42.00")
+    (line,) = lines(res["statement_id"])
     assert (line[2], line[3]) == (4200, "USD")
     cols = {r[0] for r in super_sql("SELECT column_name FROM information_schema.columns WHERE table_name = 'tfai_txn_line'")}
-    assert not any("cad" in c or "functional" in c for c in cols)  # no converted value exists anywhere
-    lid = super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [stmt])[0][0]
-    assert exc_codes(lid) == ["FX_UNSUPPORTED"]
+    assert not any("cad" in c or "functional" in c for c in cols)
+    assert exc_codes(line_ids(res["statement_id"])[0]) == ["FX_UNSUPPORTED"]
 
 
 def test_statement_reimport_links_duplicate_lines_and_does_not_double_count(fx):
     rows = [("2026-05-02", "Synthetic coffee", "-4.50", ""), ("2026-05-02", "Synthetic coffee", "-4.50", ""),
             ("2026-05-03", "Synthetic salary", "100.00", "P1")]
-    first, _ = import_bank(fx, rows, opening="0.00", closing="91.00", start="2026-05-01", end="2026-05-31",
-                           name="may.csv")
+    first, _ = import_bank(fx, rows, opening="0.00", closing="91.00", start="2026-05-01", end="2026-05-31", name="may.csv")
     again, _ = import_bank(fx, rows, opening="0.00", closing="91.00", start="2026-05-01", end="2026-05-31",
                            name="may-copy.csv")
-    orig = {r[0]: r for r in super_sql("SELECT line_no, id FROM tfai_txn_line WHERE statement_id = %s", [first])}
-    dup = lines(again)
-    assert [r[7] for r in dup] == [orig[1][1], orig[2][1], orig[3][1]]  # each linked to its own original
-    assert statement_row(again)[0] == "BALANCED"
+    assert [str(r[7]) for r in lines(again)] == line_ids(first)  # each linked to its own original occurrence
+    listed = {x["line_id"] for x in ok(fx["u"]["USER-A"], "transaction_list", company_id=fx["A"])["lines"]}
+    assert not listed & set(line_ids(again)) and set(line_ids(first)) <= listed
 
 
-def test_statement_validation_errors(fx):
+def test_statement_and_mapping_validation(fx):
     u, a = fx["u"], fx["A"]
-    src = upload(u["USER-A"], a, "bad-cols.csv", b"when,what\n2026-01-01,x\n")
-    assert refused(u["USER-A"], a, "import_statement", src, fx["bank"], fx["bank_map"], "2026-01-01", "2026-01-31",
-                   "0", "0") == "E-MAP-INVALID"
-    ok = upload(u["USER-A"], a, "period.csv", csv_bytes(("date", "description", "amount", "ref"), [("2026-01-01", "x", "1.00", "")]))
-    assert refused(u["USER-A"], a, "import_statement", ok, fx["bank"], fx["bank_map"], "2026-02-01", "2026-01-01",
-                   "0", "1.00") == "E-INPUT-PERIOD"
-    assert refused(u["USER-A"], a, "create_mapping", "STATEMENT", {"date_column": "d"}) == "E-MAP-INVALID"
-    assert refused(u["USER-A"], a, "create_mapping", "STATEMENT", dict(BANK_MAP, evil="x")) == "E-MAP-INVALID"
+    s = src(fx, b"when,what\n2026-01-01,x\n", "bad-cols.csv")
+    assert stmt_import(fx, s, fx["bank"], fx["bank_map"], "2026-01-01", "2026-01-31", "0", "0")["code"] == "E-MAP-INVALID"
+    s2 = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-01-01", "x", "1.00", "")]), "period.csv")
+    assert stmt_import(fx, s2, fx["bank"], fx["bank_map"], "2026-02-01", "2026-01-01", "0", "1.00")["code"] == "E-INPUT-PERIOD"
+    s3 = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-02-30", "x", "1.00", "")]), "baddate.csv")
+    assert stmt_import(fx, s3, fx["bank"], fx["bank_map"], "2026-02-01", "2026-02-28", "0", "1.00")["code"] == "E-INPUT-DATE"
+    for spec in ({"date_column": "d"}, dict(BANK_MAP, evil="x"), dict(BANK_MAP, credit_column="c"),
+                 dict(BANK_MAP, positive_is="UP")):
+        assert code(u["USER-A"], "mapping_create", company_id=a, kind="STATEMENT", spec=spec) == "E-MAP-INVALID"
+    quoted = src(fx, b'date,description,amount,ref\n2026-01-09,"Synthetic, quoted ""shop""",-1.00,\n', "quoted.csv")
+    res = stmt_import(fx, quoted, fx["bank"], fx["bank_map"], "2026-01-01", "2026-01-31", "1.00", "0.00")
+    assert lines(res["statement_id"])[0][4] == 'Synthetic, quoted "shop"'
 
 
 # ---------------------------------------------------------------- FC-02.04 manual record, FC-03.05 events (T03-07)
@@ -227,33 +206,37 @@ def test_statement_validation_errors(fx):
 def test_one_purchase_from_three_sources_is_one_event_and_a_second_purchase_stays_distinct(fx):
     u, a = fx["u"], fx["A"]
     usr = u["USER-A"]
-    receipt = upload(usr, a, "receipt.txt", b"Synthetic receipt: office chair 120.00 CAD, 2026-06-10\n")
-    src = upload(usr, a, "card-jun.csv", csv_bytes(("date", "description", "debit", "credit"),
-                                                   [("2026-06-10", "Synthetic office store", "120.00", ""),
-                                                    ("2026-06-20", "Synthetic office store", "120.00", "")]))
-    stmt = svc(usr, a, "import_statement", src, fx["card"], fx["card_map"], "2026-06-01", "2026-06-30", "0.00", "240.00")
-    first, second = [r[0] for r in super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s ORDER BY line_no", [stmt])]
-    manual = svc(usr, a, "create_manual_record", receipt, "2026-06-10", "120.00", "CAD", "Office chair (receipt)")
-    cands = svc(usr, a, "candidates", "TXN_LINE", first)
-    assert ("MANUAL_RECORD", manual) in cands and ("TXN_LINE", second) not in cands  # 10 days apart
-    event = svc(usr, a, "confirm_event", "EXPENSE", [("TXN_LINE", first), ("MANUAL_RECORD", manual), ("SOURCE", receipt)])
-    members = super_sql("SELECT member_type, member_id FROM tfai_event_member WHERE event_id = %s ORDER BY 1", [event])
-    assert {m[0] for m in members} == {"TXN_LINE", "MANUAL_RECORD", "SOURCE"}
+    receipt = register(usr, a, b"Synthetic receipt: office chair 120.00 CAD, 2026-06-10\n", "receipt.txt")["source_id"]
+    s = src(fx, csv_bytes(("date", "description", "debit", "credit"), [("2026-06-10", "Synthetic office store", "120.00", ""),
+                                                                       ("2026-06-20", "Synthetic office store", "120.00", "")]),
+            "card-jun.csv")
+    st = stmt_import(fx, s, fx["card"], fx["card_map"], "2026-06-01", "2026-06-30", "0.00", "240.00")["statement_id"]
+    first, second = line_ids(st)
+    manual = ok(usr, "manual_record_create", company_id=a, source_id=receipt, date="2026-06-10", amount="120.00",
+                currency="CAD", description="Office chair (receipt)")["manual_record_id"]
+    cands = ok(usr, "event_candidates", company_id=a, member_type="TXN_LINE", member_id=first)["candidates"]
+    assert ["MANUAL_RECORD", manual] in cands and ["TXN_LINE", second] not in cands  # 10 days apart
+    event = ok(usr, "event_confirm", company_id=a, kind="EXPENSE",
+               members=[["TXN_LINE", first], ["MANUAL_RECORD", manual], ["SOURCE", receipt]])["event_id"]
+    assert {m[0] for m in super_sql("SELECT member_type FROM tfai_event_member WHERE event_id = %s", [event])} == \
+        {"TXN_LINE", "MANUAL_RECORD", "SOURCE"}
     assert super_sql("SELECT economic_event_id FROM tfai_txn_line WHERE id = %s", [second])[0][0] is None
-    assert refused(usr, a, "confirm_event", "EXPENSE", [("TXN_LINE", first)]) == "E-CONFLICT"  # one event per member
-    other = svc(usr, a, "confirm_event", "EXPENSE", [("TXN_LINE", second)])
-    assert other != event
+    assert code(usr, "event_confirm", company_id=a, kind="EXPENSE", members=[["TXN_LINE", first]]) == "E-CONFLICT"
+    assert code(usr, "event_confirm", company_id=a, kind="TRANSFER", members=[["TXN_LINE", second]]) == "E-INPUT-KIND"
+    assert ok(usr, "event_confirm", company_id=a, kind="EXPENSE", members=[["TXN_LINE", second]])["event_id"] != event
 
 
-def test_manual_record_correction_supersedes(fx):
+def test_manual_record_correction_supersedes_once(fx):
     u, a = fx["u"], fx["A"]
-    att = upload(u["USER-A"], a, "cash-note.txt", b"Synthetic cash note 12.00\n")
-    m1 = svc(u["USER-A"], a, "create_manual_record", att, "2026-06-11", "12.00", "CAD", "Taxi")
-    m2 = svc(u["USER-A"], a, "create_manual_record", att, "2026-06-11", "13.00", "CAD", "Taxi corrected", supersedes=m1)
-    assert super_sql("SELECT supersedes_id, amount_minor, evidence_state FROM tfai_manual_record WHERE id = %s", [m2])[0] \
+    att = register(u["USER-A"], a, b"Synthetic cash note 12.00\n", "cash-note.txt")["source_id"]
+    m1 = ok(u["USER-A"], "manual_record_create", company_id=a, source_id=att, date="2026-06-11", amount="12.00",
+            currency="CAD", description="Taxi")["manual_record_id"]
+    m2 = ok(u["USER-A"], "manual_record_create", company_id=a, source_id=att, date="2026-06-11", amount="13.00",
+            currency="CAD", description="Taxi corrected", supersedes_id=m1)["manual_record_id"]
+    assert super_sql("SELECT supersedes_id::text, amount_minor, evidence_state FROM tfai_manual_record WHERE id = %s", [m2])[0] \
         == (m1, 1300, "UNREVIEWED")
-    assert refused(u["USER-A"], a, "create_manual_record", att, "2026-06-11", "14.00", "CAD", "again", supersedes=m1) \
-        == "E-CONFLICT"  # a record is superseded at most once
+    assert code(u["USER-A"], "manual_record_create", company_id=a, source_id=att, date="2026-06-11", amount="14.00",
+                currency="CAD", description="again", supersedes_id=m1) == "E-CONFLICT"
 
 
 # ---------------------------------------------------------------- FC-03.06 transfers (T03-08)
@@ -263,24 +246,21 @@ def test_transfer_and_card_payment_are_classified_not_expense(fx):
     usr = u["USER-A"]
     bstmt, _ = import_bank(fx, [("2026-07-15", "Synthetic card payment", "-300.00", "T1")], opening="1000.00",
                            closing="700.00", start="2026-07-01", end="2026-07-31")
-    csrc = upload(usr, a, "card-jul.csv", csv_bytes(("date", "description", "debit", "credit"),
-                                                    [("2026-07-15", "Synthetic payment received", "", "300.00")]))
-    cstmt = svc(usr, a, "import_statement", csrc, fx["card"], fx["card_map"], "2026-07-01", "2026-07-31", "300.00", "0.00")
-    bl = super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [bstmt])[0][0]
-    cl = super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [cstmt])[0][0]
-    ev = svc(usr, a, "pair_transfer", bl, cl)
+    cs = src(fx, csv_bytes(("date", "description", "debit", "credit"), [("2026-07-15", "Synthetic payment received", "", "300.00")]),
+             "card-jul.csv")
+    cstmt = stmt_import(fx, cs, fx["card"], fx["card_map"], "2026-07-01", "2026-07-31", "300.00", "0.00")["statement_id"]
+    ev = ok(usr, "transfer_pair", company_id=a, line_a=line_ids(bstmt)[0], line_b=line_ids(cstmt)[0])["event_id"]
     assert super_sql("SELECT kind, amount_minor, currency FROM tfai_economic_event WHERE id = %s", [ev])[0] == \
         ("CARD_SETTLEMENT", 30000, "CAD")
-    s1 = upload(usr, a, "sav.csv", csv_bytes(("date", "description", "amount", "ref"), [("2026-07-16", "Synthetic in", "50.00", "")]))
-    sav = svc(usr, a, "register_account", "BANK", "CAD", "Synthetic Bank", "Savings", "9876")
-    st = svc(usr, a, "import_statement", s1, sav, fx["bank_map"], "2026-07-01", "2026-07-31", "0.00", "50.00")
-    s2 = upload(usr, a, "chq.csv", csv_bytes(("date", "description", "amount", "ref"), [("2026-07-16", "Synthetic out", "-50.00", "")]))
-    st2 = svc(usr, a, "import_statement", s2, fx["bank"], fx["bank_map"], "2026-07-01", "2026-07-31", "50.00", "0.00")
-    l_in = super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [st])[0][0]
-    l_out = super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [st2])[0][0]
-    tr = svc(usr, a, "pair_transfer", l_out, l_in)
+    sav = ok(usr, "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+             display_name="Savings", identifier="9876")["account_id"]
+    s1 = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-07-16", "Synthetic in", "50.00", "")]), "sav.csv")
+    st1 = stmt_import(fx, s1, sav, fx["bank_map"], "2026-07-01", "2026-07-31", "0.00", "50.00")["statement_id"]
+    out_, _ = import_bank(fx, [("2026-07-16", "Synthetic out", "-50.00", "")], opening="50.00", closing="0.00",
+                          start="2026-07-01", end="2026-07-31")
+    tr = ok(usr, "transfer_pair", company_id=a, line_a=line_ids(out_)[0], line_b=line_ids(st1)[0])["event_id"]
     assert super_sql("SELECT kind FROM tfai_economic_event WHERE id = %s", [tr])[0][0] == "TRANSFER"
-    assert refused(usr, a, "pair_transfer", l_out, l_out) == "E-INPUT-TRANSFER"
+    assert code(usr, "transfer_pair", company_id=a, line_a=line_ids(out_)[0], line_b=line_ids(out_)[0]) == "E-INPUT-TRANSFER"
 
 
 # ---------------------------------------------------------------- FC-03.07/03.09 manual match (T03-09, T03-10)
@@ -291,26 +271,30 @@ def test_manual_match_records_difference_and_stays_unresolved_until_owner_resolv
     s1, _ = import_bank(fx, [("2026-08-01", "Synthetic left", "100.00", "M1"), ("2026-08-02", "Synthetic right", "-99.50", "M2"),
                              ("2026-08-03", "Synthetic unmatched", "1.00", "M3")],
                         opening="0.00", closing="1.50", start="2026-08-01", end="2026-08-31")
-    left, right, lone = [r[0] for r in super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s ORDER BY line_no", [s1])]
-    match = svc(usr, a, "manual_match", ("TXN_LINE", left), ("TXN_LINE", right))
-    assert super_sql("SELECT difference_minor, state FROM tfai_manual_match WHERE id = %s", [match])[0] == (50, "UNRESOLVED")
+    left, right, lone = line_ids(s1)
+    m = ok(usr, "match_create", company_id=a, left_type="TXN_LINE", left_id=left, right_type="TXN_LINE", right_id=right)
+    assert (m["difference_minor"], m["state"]) == (50, "UNRESOLVED")
     assert {r[0] for r in super_sql("SELECT match_state FROM tfai_txn_line WHERE id IN (%s, %s)", [left, right])} == {"UNRESOLVED"}
-    assert exc_codes(match) == ["MATCH_DIFFERENCE"]
-    page = http(usr).get(f"/c/{a}/transactions/?state=UNMATCHED").content.decode()  # T03-10 visible as unresolved
-    assert "Synthetic unmatched" in page
-    assert refused(usr, a, "resolve_difference", match, "rounding", "bank letter") == "E-AUTH-ROLE"
-    assert refused(owner, a, "resolve_difference", match, "", "bank letter") == "E-INPUT-REASON"
-    svc(owner, a, "resolve_difference", match, "rounding agreed with bank", "bank letter ref SYN-1")
-    assert super_sql("SELECT state FROM tfai_manual_match WHERE id = %s", [match])[0][0] == "RESOLVED_DIFFERENCE"
+    assert exc_codes(m["match_id"]) == ["MATCH_DIFFERENCE"]
+    unmatched = ok(usr, "transaction_list", company_id=a, state="UNMATCHED")["lines"]  # T03-10
+    assert any(x["description"] == "Synthetic unmatched" for x in unmatched)
+    eid = super_sql("SELECT id FROM tfai_exception WHERE subject_id = %s", [m["match_id"]])[0][0]
+    assert code(owner, "exception_resolve", company_id=a, exception_id=eid, reason="x") == "E-INPUT-CODE"  # only 03.09
+    assert code(usr, "match_resolve", company_id=a, match_id=m["match_id"], reason="rounding", evidence="letter") == "E-AUTH-ROLE"
+    assert code(owner, "match_resolve", company_id=a, match_id=m["match_id"], reason="", evidence="letter") == "E-INPUT-REASON"
+    ok(owner, "match_resolve", company_id=a, match_id=m["match_id"], reason="rounding agreed", evidence="bank letter SYN-1")
+    assert super_sql("SELECT state FROM tfai_manual_match WHERE id = %s", [m["match_id"]])[0][0] == "RESOLVED_DIFFERENCE"
     assert {r[0] for r in super_sql("SELECT match_state FROM tfai_txn_line WHERE id IN (%s, %s)", [left, right])} == \
         {"RESOLVED_DIFFERENCE"}
-    assert super_sql("SELECT status FROM tfai_exception WHERE subject_id = %s", [match])[0][0] == "RESOLVED"
+    assert super_sql("SELECT status FROM tfai_exception WHERE id = %s", [eid])[0][0] == "RESOLVED"
     with app_tx(user=owner, company=a) as conn:  # never MATCHED with a non-zero difference
         with pytest.raises(psycopg.Error):
-            conn.execute("UPDATE tfai_manual_match SET state = 'MATCHED' WHERE id = %s", [match])
-    exact = svc(usr, a, "manual_match", ("TXN_LINE", lone), ("MANUAL_RECORD", svc(
-        usr, a, "create_manual_record", upload(usr, a, "slip.txt", b"Synthetic slip 1.00\n"), "2026-08-03", "1.00", "CAD", "slip")))
-    assert super_sql("SELECT state FROM tfai_manual_match WHERE id = %s", [exact])[0][0] == "MATCHED"
+            conn.execute("UPDATE tfai_manual_match SET state = 'MATCHED' WHERE id = %s", [m["match_id"]])
+    slip = register(usr, a, b"Synthetic slip 1.00\n", "slip.txt")["source_id"]
+    mr = ok(usr, "manual_record_create", company_id=a, source_id=slip, date="2026-08-03", amount="1.00", currency="CAD",
+            description="slip")["manual_record_id"]
+    exact = ok(usr, "match_create", company_id=a, left_type="TXN_LINE", left_id=lone, right_type="MANUAL_RECORD", right_id=mr)
+    assert exact["state"] == "MATCHED"
 
 
 # ---------------------------------------------------------------- isolation and immutability
@@ -318,15 +302,20 @@ def test_banking_rows_are_company_isolated_and_content_immutable(fx):
     u, a, b = fx["u"], fx["A"], fx["B"]
     stmt, _ = import_bank(fx, [("2026-09-01", "Synthetic iso", "1.00", "")], opening="0", closing="1.00",
                           start="2026-09-01", end="2026-09-30")
-    lid = super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [stmt])[0][0]
+    lid = line_ids(stmt)[0]
     with app_tx(user=u["OWNER-B"], company=b) as conn:
         for t in ("tfai_account", "tfai_statement", "tfai_txn_line", "tfai_csv_mapping", "tfai_manual_record",
                   "tfai_economic_event", "tfai_event_member", "tfai_manual_match"):
             assert conn.execute(f"SELECT count(*) FROM {t} WHERE company_id = %s", [a]).fetchone()[0] == 0, t
-    assert refused(u["OWNER-B"], b, "manual_match", ("TXN_LINE", lid), ("TXN_LINE", lid)) == "E-NOT-FOUND"
+    assert code(u["OWNER-B"], "match_create", company_id=b, left_type="TXN_LINE", left_id=lid, right_type="TXN_LINE",
+                right_id=line_ids(stmt)[0]) == "E-INPUT-MEMBERS"
+    assert code(u["OWNER-B"], "statement_get", company_id=b, statement_id=stmt) == "E-NOT-FOUND"
+    assert code(u["OWNER-B"], "transfer_pair", company_id=b, line_a=lid, line_b=uuid.uuid4()) == "E-NOT-FOUND"
     for sql in ("UPDATE tfai_txn_line SET amount_minor = 1 WHERE id = %s", "DELETE FROM tfai_txn_line WHERE id = %s",
                 "UPDATE tfai_statement SET closing_minor = 0 WHERE id = (SELECT statement_id FROM tfai_txn_line WHERE id = %s)"):
         with app_tx(user=u["OWNER-A"], company=a) as conn:
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(sql, [lid])
-    assert http(u["OWNER-B"]).get(f"/c/{a}/statements/{stmt}/").status_code == 404
+    with app_tx(user=u["OWNER-A"], company=a) as conn:  # event link is set once; match state machine holds
+        with pytest.raises(psycopg.Error):
+            conn.execute("UPDATE tfai_txn_line SET match_state = 'RESOLVED_DIFFERENCE' WHERE id = %s", [lid])

@@ -6,6 +6,7 @@
 !requirements.lock
 !manage.py
 !api
+!banking
 !core
 !exceptions
 !sources

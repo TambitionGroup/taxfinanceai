@@ -32,10 +32,9 @@ def cred_of(user):
 def call(who, tool, **inp):
     """``who`` is a user (a cached connection is used) or a cred dict."""
     cred = who if isinstance(who, dict) else cred_of(who)
-    clean = {k: (str(v) if not isinstance(v, (int, float, bool, list, dict, type(None))) else v) for k, v in inp.items()}
     with psycopg.connect(app_dsn(), autocommit=True) as conn:
         return conn.execute("SELECT tfai_api_call(%s, %s::jsonb, %s::jsonb)",
-                            [tool, json.dumps(cred), json.dumps(clean)]).fetchone()[0]
+                            [tool, json.dumps(cred), json.dumps(inp, default=str)]).fetchone()[0]
 
 
 def ok(who, tool, **inp):

@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 # Explicit product paths only (S01R-03); .dockerignore is deny-all with the same allowlist.
 COPY --chown=tfai:tfai manage.py ./
 COPY --chown=tfai:tfai api ./api
+COPY --chown=tfai:tfai banking ./banking
 COPY --chown=tfai:tfai core ./core
 COPY --chown=tfai:tfai exceptions ./exceptions
 COPY --chown=tfai:tfai sources ./sources

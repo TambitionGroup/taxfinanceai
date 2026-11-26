@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "exceptions",
     "sources",
     "api",
+    "banking",
     "django.contrib.staticfiles",
 ]
 

@@ -149,8 +149,13 @@ def test_byte_identical_upload_in_another_company_is_unique_there_without_link_o
 @pytest.mark.tid("T02-04")
 def test_searchable_pdf_and_plain_text_are_extracted_as_evidence_only(fx):
     u, a = fx["u"], fx["A"]
-    before = super_sql("SELECT relname, n_tup_ins FROM pg_stat_user_tables WHERE relname NOT LIKE 'tfai_source%' "
-                       "AND relname NOT IN ('tfai_exception', 'tfai_audit_event', 'django_session') ORDER BY 1")
+    counted = ("tfai_txn_line", "tfai_statement", "tfai_economic_event", "tfai_event_member", "tfai_manual_record",
+               "tfai_manual_match", "tfai_account", "tfai_membership", "tfai_company")
+
+    def counts():  # actual rows (pg_stat counters are flushed asynchronously by other backends)
+        return {t: super_sql(f"SELECT count(*) FROM {t}")[0][0] for t in counted}
+
+    before = counts()
     pdf = upload(u["USER-A"], a, "invoice.pdf", searchable_pdf())
     txt = upload(u["USER-A"], a, "memo.txt", TEXT_PLAIN)
     for sid in (pdf, txt):
@@ -159,9 +164,7 @@ def test_searchable_pdf_and_plain_text_are_extracted_as_evidence_only(fx):
         assert exceptions_for(sid) == []
     text_sha = record(pdf)["text_sha"]
     assert b"Synthetic invoice total 100.00 CAD" in blob_path(a, text_sha).read_bytes()
-    after = super_sql("SELECT relname, n_tup_ins FROM pg_stat_user_tables WHERE relname NOT LIKE 'tfai_source%' "
-                      "AND relname NOT IN ('tfai_exception', 'tfai_audit_event', 'django_session') ORDER BY 1")
-    assert after == before  # nothing but sources, exceptions and audit was written
+    assert counts() == before  # 0 transactions (B-05 tables now exist) and nothing else written
 
 
 @pytest.mark.tid("T02-05")
