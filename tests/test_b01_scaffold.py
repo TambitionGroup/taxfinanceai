@@ -100,3 +100,15 @@ def test_compose_publishes_loopback_only():
     published = [line.strip() for line in text.splitlines() if line.strip().startswith('- "') and ":" in line]
     assert published, "compose.yaml publishes no ports"
     assert all(p.startswith('- "127.0.0.1:') for p in published), published
+
+
+@pytest.mark.tid("T12-01")
+def test_runtime_role_can_run_startup_migration_check(bootstrapped):
+    """DEV-D02 regression: runserver calls check_migrations() as the runtime role."""
+    from django.db.migrations.executor import MigrationExecutor
+
+    executor = MigrationExecutor(connection)
+    assert executor.migration_plan(executor.loader.graph.leaf_nodes()) == []
+    with psycopg.connect(app_dsn()) as conn:  # still no write access
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("DELETE FROM django_migrations")
