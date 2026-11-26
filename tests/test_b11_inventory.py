@@ -36,6 +36,7 @@ TOOLS = {
     "task_run_start", "transaction_list", "transfer_pair", "worklist",
     "workpaper_template_list", "workpaper_template_activate", "workpaper_create", "workpaper_line_add",  # B-13
     "workpaper_conclude", "workpaper_get", "workpaper_list", "workpaper_export",
+    "checklist_ontario",  # B-14
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
