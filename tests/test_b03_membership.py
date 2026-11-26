@@ -117,7 +117,8 @@ def test_clean_install_security_catalog(fx):
         "tfai_migrator": (False, False, True, False, False),
         "tfai_svc": (False, False, False, False, False),
     }
-    tenant_tables = {"tfai_company", "tfai_membership", "tfai_invitation", "tfai_entitlement", "tfai_audit_event"}
+    tenant_tables = {"tfai_company", "tfai_membership", "tfai_invitation", "tfai_entitlement", "tfai_audit_event",
+                     "tfai_exception", "tfai_source_blob", "tfai_source_record"}  # B-04/B-08 tenant tables
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
@@ -127,7 +128,11 @@ def test_clean_install_security_catalog(fx):
     )
     for t in tenant_tables:
         assert rls[t] == (True, True), t
-    assert set(rls) - tenant_tables == {"tfai_instance"}  # the only non-RLS product table (non-tenant singleton)
+    # Only non-tenant tables are without RLS: the instance singleton and the R-GLOBAL currency reference.
+    assert set(rls) - tenant_tables == {"tfai_instance", "tfai_currency"}
+    assert all(rls[t] == (False, False) for t in ("tfai_instance", "tfai_currency"))
+    assert super_sql("SELECT privilege_type FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "
+                     "AND table_name = 'tfai_currency'") == [("SELECT",)]
     assert super_sql("SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND 'public' = ANY(roles)")[0][0] == 0
     funcs = super_sql(
         "SELECT p.proname, pg_get_userbyid(p.proowner), p.proconfig, "

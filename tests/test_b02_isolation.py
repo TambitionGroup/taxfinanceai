@@ -272,7 +272,10 @@ def _routes():
 
 
 def _url(pattern, company_id, membership_id=1):
-    return "/" + pattern.replace("<uuid:company_id>", str(company_id)).replace("<int:membership_id>", str(membership_id))
+    """Fill every route parameter: company_id as given, other UUIDs random, integers with membership_id."""
+    path = pattern.replace("<uuid:company_id>", str(company_id))
+    path = re.sub(r"<uuid:[a-z_]+>", lambda m: str(uuid.uuid4()), path)
+    return "/" + re.sub(r"<int:[a-z_]+>", str(membership_id), path)
 
 
 @pytest.mark.tid("T01-30")
