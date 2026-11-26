@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "banking",
     "proposals",
     "ledger",
+    "workspace",
     "django.contrib.staticfiles",
 ]
 
