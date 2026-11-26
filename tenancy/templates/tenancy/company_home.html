@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ company.legal_name }}{% endblock %}
+{% block content %}
+<h1>{{ company.legal_name }}</h1>
+<p>Workspace: <strong>{{ company.workspace_state }}</strong> · Your role: <strong>{{ tenant.role }}</strong></p>
+{% if company.workspace_state == "OWNER_PENDING" %}
+<div class="banner">Owner pending: draft preparation only. No confirmation, activation or attestation until the first Owner accepts.</div>
+{% endif %}
+<h2>Members</h2>
+<table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Identity assurance</th></tr></thead><tbody>
+{% for m in members %}
+<tr><td>{{ m.user.email }}</td><td>{{ m.role }}</td><td>{{ m.status }}</td><td>{{ m.identity_assurance }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% endblock %}

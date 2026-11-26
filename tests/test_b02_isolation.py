@@ -1,0 +1,230 @@
+"""B-02: tenant isolation on PostgreSQL 17 (T01-01..T01-06, T01-22).
+
+FX-M01 subset: CO-A, CO-B; OWNER-A, USER-A, CPA-AB (A and B), USER-B, OWNER-B, USER-X.
+"""
+import re
+import uuid
+
+import psycopg
+import pytest
+from django.db import connection
+from django.test import Client
+
+from tenancy.models import AuditEvent, Company, Membership
+
+from .fixtures import app_tx, make_user, scalar, super_company, super_membership, super_sql
+
+TENANT_TABLES = ("tfai_company", "tfai_membership", "tfai_audit_event")
+
+
+@pytest.fixture(scope="module")
+def fx(tmp_path_factory, bootstrapped):
+    tmp = tmp_path_factory.mktemp("fx_b02")
+    u = {k: make_user(k, tmp) for k in ("OWNER-A", "USER-A", "CPA-AB", "USER-B", "OWNER-B", "USER-X")}
+    a = super_company("CO-A Synthetic Ltd", u["OWNER-A"])
+    b = super_company("CO-B Synthetic Inc", u["OWNER-B"])
+    super_membership(a, u["OWNER-A"], "OWNER")
+    super_membership(a, u["USER-A"], "USER")
+    super_membership(a, u["CPA-AB"], "CPA")
+    super_membership(b, u["OWNER-B"], "OWNER")
+    super_membership(b, u["USER-B"], "USER")
+    super_membership(b, u["CPA-AB"], "CPA")
+    # Company-scoped audit rows so tenant-specific reads are non-trivial.
+    for cid, owner in ((a, u["OWNER-A"]), (b, u["OWNER-B"])):
+        super_sql(
+            "INSERT INTO tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref) "
+            "VALUES (%s, %s, 'SYSTEM', 'FIXTURE', 'fixture')",
+            [cid, owner.pk],
+        )
+    return {"u": u, "A": a, "B": b}
+
+
+def login(user):
+    c = Client()
+    c.force_login(user)
+    return c
+
+
+@pytest.mark.tid("T01-01")
+def test_cpa_sees_each_company_separately_via_http(fx):
+    c = login(fx["u"]["CPA-AB"])
+    ra = c.get(f"/c/{fx['A']}/")
+    rb = c.get(f"/c/{fx['B']}/")
+    assert ra.status_code == rb.status_code == 200
+    a_html, b_html = ra.content.decode(), rb.content.decode()
+    assert "CO-A Synthetic Ltd" in a_html and "CO-B Synthetic Inc" not in a_html
+    assert "CO-B Synthetic Inc" in b_html and "CO-A Synthetic Ltd" not in b_html
+    assert fx["u"]["USER-A"].email in a_html and fx["u"]["USER-B"].email not in a_html
+    assert fx["u"]["USER-B"].email in b_html and fx["u"]["OWNER-A"].email not in b_html
+    # Switching requires explicit selection: the switcher lists both, opens neither.
+    sw = c.get("/companies/").content.decode()
+    assert "CO-A Synthetic Ltd" in sw and "CO-B Synthetic Inc" in sw
+
+
+@pytest.mark.tid("T01-01")
+def test_cpa_db_context_returns_only_selected_company_rows(fx):
+    cpa = fx["u"]["CPA-AB"]
+    for own, other in ((fx["A"], fx["B"]), (fx["B"], fx["A"])):
+        with app_tx(user=cpa, company=own) as conn:
+            for table, col in (("tfai_company", "id"), ("tfai_membership", "company_id"), ("tfai_audit_event", "company_id")):
+                rows = conn.execute(f"SELECT DISTINCT {col} FROM {table}").fetchall()
+                assert rows == [(own,)], (table, rows)
+                assert scalar(conn, f"SELECT count(*) FROM {table} WHERE {col} = %s", [other]) == 0
+
+
+@pytest.mark.tid("T01-02")
+def test_forged_company_id_is_404_without_existence_signal_and_audited(fx):
+    c = login(fx["u"]["USER-B"])
+    real = c.get(f"/c/{fx['A']}/")
+    absent = c.get(f"/c/{uuid.uuid4()}/")
+    assert real.status_code == absent.status_code == 404
+    strip = lambda b: re.sub(rb'name="csrfmiddlewaretoken" value="[^"]+"', b"CSRF", b)  # per-request token
+    assert strip(real.content) == strip(absent.content)
+    assert b"CO-A" not in real.content
+    denies = AuditEvent.objects.using("operator").filter(
+        action="DENY_COMPANY_ACCESS", actor_user_id=fx["u"]["USER-B"].pk, subject_ref=f"company:{fx['A']}"
+    )
+    assert denies.count() == 1
+    assert denies.get().company_id is None
+
+
+@pytest.mark.tid("T01-03")
+def test_runtime_session_cannot_reach_other_company(fx):
+    with app_tx(user=fx["u"]["USER-B"], company=fx["B"]) as conn:
+        assert scalar(conn, "SELECT count(*) FROM tfai_company WHERE id = %s", [fx["A"]]) == 0
+        assert scalar(conn, "SELECT count(*) FROM tfai_membership WHERE company_id = %s", [fx["A"]]) == 0
+        joined = conn.execute(
+            "SELECT DISTINCT c.id FROM tfai_company c JOIN tfai_membership m ON m.company_id = c.id"
+        ).fetchall()
+        assert joined == [(fx["B"],)]
+        cross = conn.execute(
+            "SELECT count(*) FROM tfai_company c CROSS JOIN tfai_audit_event e WHERE c.id <> e.company_id"
+        ).fetchone()[0]
+        assert cross == 0
+    # Write referencing CO-A parent from a CO-B context is refused (RLS WITH CHECK).
+    with pytest.raises(psycopg.errors.InsufficientPrivilege, match="row-level security"):
+        with app_tx(user=fx["u"]["USER-B"], company=fx["B"]) as conn:
+            conn.execute(
+                "INSERT INTO tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref) "
+                "VALUES (%s, %s, 'USER', 'X', 'x')",
+                [fx["A"], fx["u"]["USER-B"].pk],
+            )
+
+
+@pytest.mark.tid("T01-04")
+def test_no_context_returns_zero_rows_in_every_rls_table(fx):
+    with app_tx() as conn:
+        tables = [r[0] for r in conn.execute(
+            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity ORDER BY 1"
+        )]
+        assert set(TENANT_TABLES) <= set(tables)
+        for t in tables:
+            assert scalar(conn, f"SELECT count(*) FROM {t}") == 0, t
+
+
+@pytest.mark.tid("T01-04")
+def test_user_only_context_is_own_membership_bootstrap_not_tenant_data(fx):
+    cpa = fx["u"]["CPA-AB"]
+    with app_tx(user=cpa) as conn:
+        assert sorted(r[0] for r in conn.execute("SELECT company_id FROM tfai_membership")) == sorted([fx["A"], fx["B"]])
+        assert {r[0] for r in conn.execute("SELECT user_id FROM tfai_membership")} == {cpa.pk}
+        assert scalar(conn, "SELECT count(*) FROM tfai_company") == 2
+        assert scalar(conn, "SELECT count(*) FROM tfai_audit_event") == 0  # tenant-specific: needs company context
+
+
+@pytest.mark.tid("T01-05")
+def test_pooled_connection_never_carries_context(fx):
+    c = login(fx["u"]["CPA-AB"])
+    pids = set()
+
+    def after_request_state():
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT pg_backend_pid(), coalesce(current_setting('app.user_id', true), ''),"
+                " coalesce(current_setting('app.company_id', true), ''),"
+                " (SELECT count(*) FROM tfai_company), (SELECT count(*) FROM tfai_membership)"
+            )
+            pid, uid, cid, n_company, n_member = cur.fetchone()
+        pids.add(pid)
+        assert (uid, cid, n_company, n_member) == ("", "", 0, 0)
+
+    assert c.get(f"/c/{fx['A']}/").status_code == 200
+    after_request_state()
+    assert c.get(f"/c/{fx['B']}/").status_code == 200
+    after_request_state()
+    anon = Client()
+    resp = anon.get(f"/c/{fx['A']}/")
+    assert resp.status_code == 302 and "/accounts/login/" in resp["Location"]
+    after_request_state()
+    assert len(pids) == 1, "test must exercise one persistent connection"
+    assert connection.settings_dict["CONN_MAX_AGE"] > 0
+
+
+@pytest.mark.tid("T01-05")
+def test_orm_outside_request_sees_nothing(fx):
+    assert Company.objects.count() == 0
+    assert Membership.objects.count() == 0
+
+
+@pytest.mark.tid("T01-22")
+@pytest.mark.parametrize(
+    "raw_user,raw_company",
+    [
+        ("abc", None),
+        ("1 OR 1=1", None),
+        ("", ""),
+        ("-1", None),
+        (None, "not-a-uuid"),
+        (None, "00000000-0000-0000-0000-000000000000"),
+        ("99999999999999999999999", "x'; DROP TABLE tfai_company; --"),
+    ],
+)
+def test_malformed_context_denies_without_error(fx, raw_user, raw_company):
+    with app_tx(raw_user=raw_user, raw_company=raw_company) as conn:
+        for t in TENANT_TABLES:
+            assert scalar(conn, f"SELECT count(*) FROM {t}") == 0
+
+
+@pytest.mark.tid("T01-22")
+def test_forged_company_context_for_non_member_denies(fx):
+    # USER-B forges app.company_id = CO-A at the database layer (bypassing middleware).
+    with app_tx(user=fx["u"]["USER-B"], company=fx["A"]) as conn:
+        for t in TENANT_TABLES:
+            col = "id" if t == "tfai_company" else "company_id"
+            assert scalar(conn, f"SELECT count(*) FROM {t} WHERE {col} = %s", [fx["A"]]) == 0
+        assert scalar(conn, "SELECT public.tfai_ctx_company_id()") is None
+
+
+@pytest.mark.tid("T01-15")
+def test_runtime_cannot_write_tenancy_tables_or_alter_audit(fx):
+    stmts = [
+        ("INSERT INTO tfai_company (id, legal_name, workspace_state, created_by_id) VALUES (gen_random_uuid(), 'x', 'ACTIVE', %s)", [fx["u"]["USER-A"].pk]),
+        ("UPDATE tfai_company SET legal_name = 'x'", None),
+        ("DELETE FROM tfai_company", None),
+        ("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) VALUES (%s, %s, 'OWNER', 'ACTIVE', 'COMPANY_CREATOR')", [fx["A"], fx["u"]["USER-A"].pk]),
+        ("UPDATE tfai_membership SET role = 'OWNER'", None),
+        ("DELETE FROM tfai_membership", None),
+        ("UPDATE tfai_audit_event SET action = 'x'", None),
+        ("DELETE FROM tfai_audit_event", None),
+        ("TRUNCATE tfai_audit_event", None),
+    ]
+    for sql, params in stmts:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with app_tx(user=fx["u"]["OWNER-A"], company=fx["A"]) as conn:
+                conn.execute(sql, params)
+
+
+@pytest.mark.tid("T01-15")
+def test_audit_append_only_even_for_superuser(fx):
+    with pytest.raises(psycopg.Error, match="E-AUDIT-APPEND-ONLY"):
+        super_sql("UPDATE tfai_audit_event SET action = 'tamper' WHERE action = 'FIXTURE'")
+    with pytest.raises(psycopg.Error, match="E-AUDIT-APPEND-ONLY"):
+        super_sql("DELETE FROM tfai_audit_event WHERE action = 'FIXTURE'")
+
+
+@pytest.mark.tid("T01-04")
+def test_operator_role_sees_no_tenant_rows(fx):
+    assert Company.objects.using("operator").count() == 0
+    assert Membership.objects.using("operator").count() == 0
+    assert AuditEvent.objects.using("operator").exclude(company=None).count() == 0

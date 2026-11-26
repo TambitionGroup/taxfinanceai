@@ -9,6 +9,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import functions  # noqa: F401  (models.functions.Now)
 
 
 class Instance(models.Model):
@@ -25,3 +26,76 @@ class Instance(models.Model):
             models.CheckConstraint(condition=models.Q(id=1), name="tfai_instance_singleton"),
             models.CheckConstraint(condition=models.Q(mode__in=["NORMAL", "QUARANTINED"]), name="tfai_instance_mode"),
         ]
+
+
+ROLE_CHOICES = [("OWNER", "Owner"), ("USER", "User"), ("CPA", "CPA")]
+ROLES = tuple(code for code, _ in ROLE_CHOICES)
+WORKSPACE_STATES = [("OWNER_PENDING", "Owner pending"), ("ACTIVE", "Active")]
+
+
+class Company(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    legal_name = models.CharField(max_length=200)
+    workspace_state = models.CharField(max_length=16, choices=WORKSPACE_STATES)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(db_default=models.functions.Now())
+    profile_version_current = models.IntegerField(db_default=0)
+
+    class Meta:
+        db_table = "tfai_company"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(workspace_state__in=["OWNER_PENDING", "ACTIVE"]), name="tfai_company_state"
+            ),
+            models.CheckConstraint(condition=~models.Q(legal_name=""), name="tfai_company_name_nonempty"),
+        ]
+
+
+class Membership(models.Model):
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    role = models.CharField(max_length=8, choices=ROLE_CHOICES)
+    status = models.CharField(max_length=8, choices=[("ACTIVE", "Active"), ("REVOKED", "Revoked")])
+    identity_assurance = models.CharField(
+        max_length=24, choices=[("COMPANY_CREATOR", "Company creator"), ("INVITE_TOKEN_ONLY", "Invite token only")]
+    )
+    granted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(db_default=models.functions.Now())
+    revoked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
+    revoked_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "tfai_membership"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(role__in=["OWNER", "USER", "CPA"]), name="tfai_membership_role"),
+            models.CheckConstraint(condition=models.Q(status__in=["ACTIVE", "REVOKED"]), name="tfai_membership_status"),
+            models.CheckConstraint(
+                condition=models.Q(identity_assurance__in=["COMPANY_CREATOR", "INVITE_TOKEN_ONLY"]),
+                name="tfai_membership_assurance",
+            ),
+            models.UniqueConstraint(
+                fields=["company", "user"], condition=models.Q(status="ACTIVE"), name="tfai_membership_one_active"
+            ),
+        ]
+        indexes = [models.Index(fields=["user", "status"], name="tfai_membership_user_idx")]
+
+
+class AuditEvent(models.Model):
+    """Append-only operational audit (runtime INSERT only; UPDATE/DELETE/TRUNCATE rejected by trigger)."""
+
+    company = models.ForeignKey(Company, null=True, on_delete=models.PROTECT, related_name="+")
+    actor_user_id = models.BigIntegerField(null=True)
+    actor_kind = models.CharField(max_length=8, choices=[("USER", "User"), ("OPERATOR", "Operator"), ("SYSTEM", "System")])
+    action = models.CharField(max_length=64)
+    subject_ref = models.CharField(max_length=200)
+    detail = models.JSONField(db_default=models.Value({}, output_field=models.JSONField()))
+    at = models.DateTimeField(db_default=models.functions.Now())
+
+    class Meta:
+        db_table = "tfai_audit_event"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(actor_kind__in=["USER", "OPERATOR", "SYSTEM"]), name="tfai_audit_actor_kind"
+            )
+        ]
+        indexes = [models.Index(fields=["company", "at"], name="tfai_audit_company_idx")]

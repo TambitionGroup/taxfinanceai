@@ -9,5 +9,6 @@ urlpatterns = [
     path("healthz", views.healthz, name="healthz"),
     path("accounts/login/", auth_views.LoginView.as_view(), name="login"),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
-    path("companies/", views.root, name="companies"),  # replaced in B-03
+    path("companies/", views.companies, name="companies"),
+    path("c/<uuid:company_id>/", views.company_home, name="company_home"),
 ]
