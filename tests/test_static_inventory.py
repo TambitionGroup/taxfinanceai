@@ -1,21 +1,37 @@
-"""C-07 / T01-26: static inventory of tenant-context writes and raw SQL (QA-S01-005).
+"""C-07 / T01-26: fail-closed static inventory of tenant-context writes and raw SQL
+(QA-S01-005; REV-CHATGPT-006 S01R-05).
 
-Rules (FSD 0.3 FC-01.08):
-1. Only ``tenancy/context.py`` mentions ``set_config`` or the ``app.user_id`` /
-   ``app.company_id`` settings (docstrings excluded); product SQL files never
-   call ``set_config``.
-2. ``set_local`` is called only by ``tenancy/context.py`` (clearing) and by the
-   request middleware, with exactly ``str(request.user.pk)`` and, after the
-   membership check has returned on failure, ``str(company_id)``.
-3. No string-built SQL: every ``execute`` receives a literal SQL string, a
-   module-level name bound exactly once to a literal, or a parameter of a
-   helper whose every call site passes a literal. ``raw``,
-   ``RawSQL`` and ``extra`` are not used.
+Scope: every Python module under ``tenancy/`` and ``tfai_site/`` (new modules are
+picked up automatically), migrations included, and every ``tenancy/sql/*.sql``.
 
-The scanner is self-tested on synthetic violations so a passing inventory is
-not vacuous.
+Rules
+1. Tenant settings: ``set_config`` / ``app.user_id`` / ``app.company_id`` appear in
+   Python only in ``tenancy/context.py`` (docstrings excluded) and never in product
+   SQL or migration SQL (case-insensitive, also ``SET [LOCAL] app.*``).
+2. Context writes: ``set_local`` is called exactly at the approved sites and with
+   the approved arguments (APPROVED_CONTEXT_WRITES). The company write in
+   ``process_view`` must be a top-level statement that comes after the
+   ``membership is None`` guard (which returns). ``membership`` must be assigned
+   exactly once, from ``Membership.objects`` filtered by ``company_id=company_id``,
+   ``user_id=request.user.pk`` and ``status="ACTIVE"``. ``company_id`` must be
+   bound once, from ``view_kwargs``, and never rebound.
+3. SQL: every ``execute``/``executemany`` call receives its SQL, whether positional
+   or as a keyword (``sql``/``query``), as one of:
+   - a literal;
+   - a module constant bound exactly once to a literal;
+   - a parameter of a helper whose every call site in any product module (by
+     name, attribute or import alias) passes a literal, provided the parameter is
+     never rebound.
+   ``execute`` must not be aliased or fetched with ``getattr``. ``raw``,
+   ``RawSQL``, ``extra`` and ``RawSQL`` imports (aliases included) are forbidden.
+   Migrations may pass ``RunSQL`` only literals or a module constant loaded with
+   ``read_text`` from a file.
+
+The scanner is mutation-tested on synthetic violations (one per rule) so that a
+passing inventory is not vacuous.
 """
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -25,17 +41,28 @@ PRODUCT_DIRS = ("tenancy", "tfai_site")
 CONTEXT_MODULE = "tenancy/context.py"
 MIDDLEWARE_MODULE = "tenancy/middleware.py"
 CONTEXT_TOKENS = ("set_config", "app.user_id", "app.company_id")
+SQL_TENANT_RE = re.compile(r"set_config|\bset\s+(local\s+)?app\.", re.I)
 SQL_CALLS = {"execute", "executemany"}
+SQL_KEYWORDS = {"sql", "query"}
 FORBIDDEN_CALLS = {"raw", "RawSQL", "extra"}
+# (module, enclosing function, exact call) -> required count
+APPROVED_CONTEXT_WRITES = {
+    (CONTEXT_MODULE, "clear_local", "set_local(USER_KEY, '')"): 1,
+    (CONTEXT_MODULE, "clear_local", "set_local(COMPANY_KEY, '')"): 1,
+    (MIDDLEWARE_MODULE, "__call__", "set_local(USER_KEY, str(request.user.pk))"): 1,
+    (MIDDLEWARE_MODULE, "process_view", "set_local(COMPANY_KEY, str(company_id))"): 1,
+}
 
 
 def product_files():
     for d in PRODUCT_DIRS:
         for p in sorted((ROOT / d).rglob("*.py")):
-            rel = p.relative_to(ROOT).as_posix()
-            if "/migrations/" in rel:
-                continue  # migrations load SQL from tenancy/sql/*.sql (scanned below)
-            yield rel, p.read_text(encoding="utf-8")
+            yield p.relative_to(ROOT).as_posix(), p.read_text(encoding="utf-8")
+
+
+def sql_files():
+    for p in sorted((ROOT / "tenancy" / "sql").glob("*.sql")):
+        yield p.relative_to(ROOT).as_posix(), p.read_text(encoding="utf-8")
 
 
 def _docstring_nodes(tree):
@@ -57,108 +84,221 @@ def _is_literal(node):
     return isinstance(node, ast.Constant) and isinstance(node.value, str)
 
 
-def _literal_constants(tree):
-    """Module-level names bound exactly once, to a literal string, and never rebound anywhere."""
-    bound = {}
+def _bindings(tree, name):
+    out = []
     for node in ast.walk(tree):
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(
-            node, (ast.AugAssign, ast.AnnAssign)) else []
+        targets = []
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)):
+            targets = [node.target]
+        elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+            targets = [node.target]
+        elif isinstance(node, ast.withitem) and node.optional_vars is not None:
+            targets = [node.optional_vars]
         for t in targets:
-            if isinstance(t, ast.Name):
-                bound.setdefault(t.id, []).append(node)
-    return {name for name, nodes in bound.items()
-            if len(nodes) == 1 and isinstance(nodes[0], ast.Assign) and nodes[0] in tree.body
-            and _is_literal(nodes[0].value)}
+            for n in ast.walk(t):
+                if isinstance(n, ast.Name) and n.id == name:
+                    out.append(node)
+    return out
 
 
-def scan(modules):
-    """Return a list of violation strings for {relpath: source}."""
+def _module_constants(tree, predicate):
+    """Module-level names bound exactly once (anywhere in the module) to a value satisfying predicate."""
+    names = {t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+    out = set()
+    for name in names:
+        b = _bindings(tree, name)
+        if len(b) == 1 and b[0] in tree.body and predicate(b[0].value):
+            out.add(name)
+    return out
+
+
+def _is_file_read(node):
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "read_text"
+
+
+def _parents(tree):
+    parents = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[id(child)] = node
+    return parents
+
+
+def _enclosing_function(node, parents):
+    fn = parents.get(id(node))
+    while fn is not None and not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        fn = parents.get(id(fn))
+    return fn
+
+
+def _sql_arg(call):
+    if call.args:
+        return call.args[0]
+    for kw in call.keywords:
+        if kw.arg in SQL_KEYWORDS:
+            return kw.value
+    return None
+
+
+def scan(modules, sql=None):
+    """Return violation strings for {relpath: python source} and optional {relpath: sql text}."""
     violations = []
     trees = {rel: ast.parse(src, rel) for rel, src in modules.items()}
+    parents_of = {rel: _parents(tree) for rel, tree in trees.items()}
+    helpers = []  # (module, helper name, SQL parameter position, parameter name, line)
+    writes = {}
     for rel, tree in trees.items():
         docs = _docstring_nodes(tree)
-        constants = _literal_constants(tree)
-        parents = {}
+        parents = parents_of[rel]
+        literal_consts = _module_constants(tree, _is_literal)
+        file_consts = _module_constants(tree, _is_file_read)
+        is_migration = "/migrations/" in rel
         for node in ast.walk(tree):
-            for child in ast.iter_child_nodes(node):
-                parents[id(child)] = node
-        # Rule 1
-        if rel != CONTEXT_MODULE:
-            for node in ast.walk(tree):
-                if _is_literal(node) and id(node) not in docs and any(t in node.value for t in CONTEXT_TOKENS):
+            # Rule 1 (Python literals)
+            if _is_literal(node) and id(node) not in docs and rel != CONTEXT_MODULE:
+                if any(t in node.value for t in CONTEXT_TOKENS) or SQL_TENANT_RE.search(node.value):
                     violations.append(f"{rel}:{node.lineno}: tenant-context literal outside {CONTEXT_MODULE}")
-        for node in ast.walk(tree):
+            # Rule 3: forbidden imports, aliases and getattr
+            if isinstance(node, ast.ImportFrom) and any(a.name in FORBIDDEN_CALLS for a in node.names):
+                violations.append(f"{rel}:{node.lineno}: import of a raw-SQL API is not permitted")
+            if isinstance(node, ast.Attribute) and node.attr in SQL_CALLS | {"raw", "extra"}:
+                parent = parents.get(id(node))
+                if not (isinstance(parent, ast.Call) and parent.func is node):
+                    violations.append(f"{rel}:{node.lineno}: {node.attr} aliased or passed without a call")
+            if isinstance(node, ast.Call) and _callee(node) == "getattr" and len(node.args) > 1 \
+                    and _is_literal(node.args[1]) and node.args[1].value in SQL_CALLS | {"raw", "extra"}:
+                violations.append(f"{rel}:{node.lineno}: getattr of {node.args[1].value} is not permitted")
             if not isinstance(node, ast.Call):
                 continue
             name = _callee(node)
-            # Rule 3: forbidden raw-SQL APIs
             if name in FORBIDDEN_CALLS:
                 violations.append(f"{rel}:{node.lineno}: {name}() is not permitted")
-            if name in SQL_CALLS and node.args:
-                arg = node.args[0]
-                if _is_literal(arg) or (isinstance(arg, ast.Name) and arg.id in constants):
+            if name in SQL_CALLS:
+                arg = _sql_arg(node)
+                if arg is None:
+                    violations.append(f"{rel}:{node.lineno}: execute() without a recognisable SQL argument")
+                elif _is_literal(arg) or (isinstance(arg, ast.Name) and arg.id in literal_consts):
                     pass
                 elif isinstance(arg, ast.Name):
-                    fn = parents.get(id(node))
-                    while fn is not None and not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        fn = parents.get(id(fn))
+                    fn = _enclosing_function(node, parents)
                     params = [a.arg for a in fn.args.args] if fn else []
                     if arg.id not in params:
                         violations.append(f"{rel}:{node.lineno}: execute() of non-literal {arg.id!r}")
+                    elif _bindings(fn, arg.id):
+                        violations.append(f"{rel}:{node.lineno}: SQL parameter {arg.id!r} is rebound in {fn.name}()")
                     else:
-                        pos = params.index(arg.id)
-                        sites = [c for c in ast.walk(tree) if isinstance(c, ast.Call) and _callee(c) == fn.name]
-                        if not sites:
-                            violations.append(f"{rel}:{node.lineno}: helper {fn.name}() has no call sites to verify")
-                        for c in sites:
-                            if len(c.args) <= pos or not _is_literal(c.args[pos]):
-                                violations.append(f"{rel}:{c.lineno}: {fn.name}() called with non-literal SQL")
+                        helpers.append((rel, fn.name, params.index(arg.id), arg.id, node.lineno))
                 else:
                     violations.append(f"{rel}:{node.lineno}: execute() of built SQL ({type(arg).__name__})")
-            # Rule 2
-            if name == "set_local" and rel != CONTEXT_MODULE:
-                expr = ast.unparse(node)
-                if rel != MIDDLEWARE_MODULE or expr not in (
-                    "set_local(USER_KEY, str(request.user.pk))",
-                    "set_local(COMPANY_KEY, str(company_id))",
-                ):
-                    violations.append(f"{rel}:{node.lineno}: unexpected tenant context write {expr}")
-    mw = trees.get(MIDDLEWARE_MODULE)
-    if mw is not None:
-        violations.extend(_company_context_after_membership_check(mw))
+            if name == "RunSQL" and is_migration:
+                for kw in node.keywords:
+                    if kw.arg in ("sql", "reverse_sql"):
+                        items = kw.value.elts if isinstance(kw.value, (ast.List, ast.Tuple)) else [kw.value]
+                        for it in items:
+                            ok = _is_literal(it) or (isinstance(it, ast.Name) and it.id in file_consts | literal_consts) \
+                                or (isinstance(it, ast.Attribute) and it.attr == "noop")
+                            if not ok:
+                                violations.append(f"{rel}:{node.lineno}: RunSQL with built SQL")
+            # Rule 2 inventory
+            if name == "set_local":
+                fn = _enclosing_function(node, parents)
+                key = (rel, fn.name if fn else "<module>", ast.unparse(node))
+                writes[key] = writes.get(key, 0) + 1
+    # Rule 3: every call site of a SQL helper, in any module, by any spelling
+    for rel, fname, pos, pname, line in helpers:
+        aliases = {fname}
+        for tree in trees.values():
+            for n in ast.walk(tree):
+                if isinstance(n, ast.ImportFrom):
+                    aliases |= {a.asname for a in n.names if a.name == fname and a.asname}
+        sites = [(r, c) for r, t in trees.items() for c in ast.walk(t)
+                 if isinstance(c, ast.Call) and _callee(c) in aliases]
+        if not sites:
+            violations.append(f"{rel}:{line}: helper {fname}() has no call sites to verify")
+        for r, c in sites:
+            arg = c.args[pos] if len(c.args) > pos else next((k.value for k in c.keywords if k.arg == pname), None)
+            if not _is_literal(arg):
+                violations.append(f"{r}:{c.lineno}: {fname}() called with non-literal SQL")
+        for r, tree in trees.items():  # helper passed around instead of called
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Name) and n.id in aliases and isinstance(n.ctx, ast.Load):
+                    parent = parents_of[r].get(id(n))
+                    if not (isinstance(parent, ast.Call) and parent.func is n):
+                        violations.append(f"{r}:{n.lineno}: helper {fname}() referenced without a call")
+    # Rule 2: exactly the approved context writes
+    for key, count in writes.items():
+        if APPROVED_CONTEXT_WRITES.get(key) != count:
+            violations.append(f"{key[0]}: unexpected tenant context write {key[2]} in {key[1]}() x{count}")
+    if all(m in modules for m in (CONTEXT_MODULE, MIDDLEWARE_MODULE)):
+        for key, count in APPROVED_CONTEXT_WRITES.items():
+            if writes.get(key, 0) != count:
+                violations.append(f"{key[0]}: approved context write {key[2]} missing")
+    if MIDDLEWARE_MODULE in trees:
+        violations.extend(_company_context_provenance(trees[MIDDLEWARE_MODULE]))
+    # Rule 1 (SQL)
+    for rel, text in (sql or {}).items():
+        for m in SQL_TENANT_RE.finditer(text):
+            violations.append(f"{rel}: product SQL writes tenant settings ({m.group(0)})")
     return violations
 
 
-def _company_context_after_membership_check(tree):
-    for fn in ast.walk(tree):
-        if not (isinstance(fn, ast.FunctionDef) and fn.name == "process_view"):
-            continue
-        guard_line = None
-        for stmt in fn.body:
-            if (isinstance(stmt, ast.If) and ast.unparse(stmt.test) == "membership is None"
-                    and any(isinstance(s, ast.Return) for s in stmt.body)):
-                guard_line = stmt.lineno
-            for call in ast.walk(stmt):
-                if isinstance(call, ast.Call) and ast.unparse(call) == "set_local(COMPANY_KEY, str(company_id))":
-                    if guard_line is None or call.lineno < guard_line:
-                        return [f"{MIDDLEWARE_MODULE}:{call.lineno}: company context set before membership check"]
-                    return []
-        return [f"{MIDDLEWARE_MODULE}: process_view never sets the company context"]
-    return [f"{MIDDLEWARE_MODULE}: process_view not found"]
+def _company_context_provenance(tree):
+    fn = next((n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "process_view"), None)
+    if fn is None:
+        return [f"{MIDDLEWARE_MODULE}: process_view not found"]
+    out = []
+    target = "set_local(COMPANY_KEY, str(company_id))"
+    top = [s for s in fn.body if isinstance(s, ast.Expr) and isinstance(s.value, ast.Call)
+           and ast.unparse(s.value) == target]
+    if len(top) != 1:
+        return [f"{MIDDLEWARE_MODULE}: company context write must be a single top-level statement of process_view"]
+    write_line = top[0].lineno
+    cid = _bindings(fn, "company_id")
+    if len(cid) != 1 or "view_kwargs" not in ast.unparse(cid[0].value):
+        out.append(f"{MIDDLEWARE_MODULE}: company_id must be bound once from view_kwargs")
+    mem = _bindings(fn, "membership")
+    if len(mem) != 1:
+        out.append(f"{MIDDLEWARE_MODULE}: membership must be assigned exactly once")
+    else:
+        q = ast.unparse(mem[0].value)
+        for frag in ("Membership.objects", "company_id=company_id", "user_id=request.user.pk", "status='ACTIVE'"):
+            if frag not in q:
+                out.append(f"{MIDDLEWARE_MODULE}: membership query lacks {frag}")
+        if mem[0].lineno > write_line:
+            out.append(f"{MIDDLEWARE_MODULE}: company context set before the membership query")
+    guard = [s for s in fn.body if isinstance(s, ast.If) and ast.unparse(s.test) == "membership is None"
+             and any(isinstance(b, ast.Return) for b in s.body)]
+    if not guard or guard[0].lineno > write_line:
+        out.append(f"{MIDDLEWARE_MODULE}: company context set before membership check")
+    return out
 
 
 @pytest.mark.tid("T01-26")
 def test_product_code_inventory_is_clean():
     modules = dict(product_files())
     assert CONTEXT_MODULE in modules and MIDDLEWARE_MODULE in modules
-    assert scan(modules) == []
+    assert any("/migrations/" in m for m in modules), "migrations must be in scope"
+    assert scan(modules, dict(sql_files())) == []
 
 
 @pytest.mark.tid("T01-26")
 def test_product_sql_files_never_set_tenant_context():
-    offenders = [p.name for p in sorted((ROOT / "tenancy" / "sql").glob("*.sql"))
-                 if "set_config" in p.read_text(encoding="utf-8")]
-    assert offenders == []
+    assert scan({}, dict(sql_files())) == []
+
+
+GOOD_MW = (
+    "def process_view(self, request, view_func, view_args, view_kwargs):\n"
+    "    company_id = view_kwargs.get('company_id')\n"
+    "    membership = Membership.objects.filter(company_id=company_id, user_id=request.user.pk, status='ACTIVE').first()\n"
+    "    if membership is None:\n        return 404\n"
+    "    set_local(COMPANY_KEY, str(company_id))\n")
+
+
+@pytest.mark.tid("T01-26")
+def test_scanner_accepts_the_approved_middleware_shape():
+    assert _company_context_provenance(ast.parse(GOOD_MW)) == []
 
 
 @pytest.mark.tid("T01-26")
@@ -168,23 +308,53 @@ def test_product_sql_files_never_set_tenant_context():
         ("tenancy/x.py", "def f(c, cid):\n    c.execute(f'SELECT * FROM t WHERE id = {cid}')\n", "built SQL (JoinedStr)"),
         ("tenancy/x.py", "def f(c, cid):\n    c.execute('SELECT %s' % cid)\n", "built SQL (BinOp)"),
         ("tenancy/x.py", "def f(c, cid):\n    c.execute('SELECT {}'.format(cid))\n", "built SQL (Call)"),
+        ("tenancy/x.py", "def f(c, cid):\n    c.execute(sql='SELECT ' + cid)\n", "built SQL (BinOp)"),
+        ("tenancy/x.py", "def f(c, cid):\n    c.execute(query=f'SELECT {cid}')\n", "built SQL (JoinedStr)"),
         ("tenancy/x.py", "def run(c, sql):\n    c.execute(sql)\n\ndef g(c, x):\n    run(c, 'SELECT ' + x)\n",
          "run() called with non-literal SQL"),
+        ("tenancy/x.py", "def run(c, sql):\n    sql = sql + ' --'\n    c.execute(sql)\n\ndef g(c):\n    run(c, 'SELECT 1')\n",
+         "rebound"),
+        ("tenancy/x.py", "def run(c, sql):\n    c.execute(sql)\n\ndef g(c):\n    f = run\n    f(c, 'SELECT 1')\n",
+         "referenced without a call"),
+        ("tenancy/x.py", "def f(c, s):\n    ex = c.execute\n    ex(s)\n", "aliased or passed without a call"),
+        ("tenancy/x.py", "def f(c, s):\n    getattr(c, 'execute')(s)\n", "getattr of execute"),
+        ("tenancy/x.py", "from django.db.models.expressions import RawSQL as R\n", "import of a raw-SQL API"),
         ("tenancy/x.py", "def f(qs):\n    return qs.raw('SELECT 1')\n", "raw() is not permitted"),
         ("tenancy/x.py", "Q = 'SELECT 1'\ndef f(c, x):\n    global Q\n    Q = Q + x\n    c.execute(Q)\n",
          "execute() of non-literal 'Q'"),
-        ("tenancy/x.py", "def f(c, v):\n    c.execute(\"SELECT set_config('app.company_id', %s, true)\", [v])\n",
+        ("tenancy/x.py", "def f(c, v):\n    c.execute(\"SELECT SET_CONFIG('app.company_id', %s, true)\", [v])\n",
          "tenant-context literal"),
         ("tenancy/x.py", "def f(request):\n    set_local(COMPANY_KEY, request.GET['c'])\n", "unexpected tenant context write"),
-        (MIDDLEWARE_MODULE,
-         "def process_view(self, request, view_func, view_args, view_kwargs):\n"
-         "    company_id = view_kwargs.get('company_id')\n"
-         "    set_local(COMPANY_KEY, str(company_id))\n"
-         "    membership = None\n"
-         "    if membership is None:\n        return 404\n",
+        ("tenancy/migrations/0099_x.py", "from django.db import migrations\n"
+         "def ops(v):\n    return migrations.RunSQL(sql=['SELECT ' + v])\n", "RunSQL with built SQL"),
+        (MIDDLEWARE_MODULE, GOOD_MW.replace(", status='ACTIVE'", ""), "membership query lacks status='ACTIVE'"),
+        (MIDDLEWARE_MODULE, GOOD_MW.replace("user_id=request.user.pk", "user_id=request.GET['u']"),
+         "membership query lacks user_id=request.user.pk"),
+        (MIDDLEWARE_MODULE, GOOD_MW.replace("    if membership is None:\n        return 404\n", ""),
          "company context set before membership check"),
+        (MIDDLEWARE_MODULE, GOOD_MW.replace("    set_local(COMPANY_KEY, str(company_id))\n",
+                                            "    company_id = request.GET['c']\n    set_local(COMPANY_KEY, str(company_id))\n"),
+         "company_id must be bound once"),
+        (MIDDLEWARE_MODULE, GOOD_MW.replace("    set_local(COMPANY_KEY, str(company_id))\n",
+                                            "    if True:\n        set_local(COMPANY_KEY, str(company_id))\n"),
+         "single top-level statement"),
     ],
 )
 def test_scanner_detects_synthetic_violations(rel, src, fragment):
     found = scan({rel: src})
     assert any(fragment in v for v in found), found
+
+
+@pytest.mark.tid("T01-26")
+def test_scanner_detects_cross_module_helper_misuse():
+    found = scan({
+        "tenancy/a.py": "def run(c, sql):\n    c.execute(sql)\n",
+        "tenancy/b.py": "from tenancy.a import run as go\n\ndef g(c, x):\n    go(c, 'SELECT ' + x)\n",
+    })
+    assert any("run() called with non-literal SQL" in v for v in found), found
+
+
+@pytest.mark.tid("T01-26")
+def test_scanner_detects_tenant_setting_in_sql_files():
+    found = scan({}, {"tenancy/sql/x.sql": "SET LOCAL app.company_id = '00000000-0000-0000-0000-000000000000';"})
+    assert found and "writes tenant settings" in found[0]
