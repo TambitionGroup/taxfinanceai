@@ -27,9 +27,18 @@ Rules
    Migrations may pass ``RunSQL`` only literals or a module constant loaded with
    ``read_text`` from a file.
 
+4. Trusted boundary (REV-CHATGPT-007 S01R-05-R): the context and middleware
+   functions that write tenant settings must equal a reviewed AST fingerprint
+   (REVIEWED_BOUNDARY). Any change, such as a broadened queryset, fails until the
+   fingerprint is deliberately updated in review. Migration SQL sources
+   (positional or keyword RunSQL arguments) must be literals, or module constants
+   whose value is exactly ``(Path(__file__).resolve().parent.parent / 'sql' /
+   '<name>.sql').read_text(encoding='utf-8')`` naming a scanned file.
+
 The scanner is mutation-tested on synthetic violations (one per rule) so that a
 passing inventory is not vacuous.
 """
+import hashlib
 import ast
 import re
 from pathlib import Path
@@ -52,6 +61,48 @@ APPROVED_CONTEXT_WRITES = {
     (MIDDLEWARE_MODULE, "__call__", "set_local(USER_KEY, str(request.user.pk))"): 1,
     (MIDDLEWARE_MODULE, "process_view", "set_local(COMPANY_KEY, str(company_id))"): 1,
 }
+
+
+# Reviewed AST fingerprints (sha256 of ast.dump without positions). Update ONLY with a reviewed change
+# to the function; the failure message prints the current source for that review.
+REVIEWED_BOUNDARY = {
+    (CONTEXT_MODULE, "set_local"): "1021655d4828116dc6a83bd0db6019ed73d5b1b59cca9fc46aed88a339a17f1f",
+    (CONTEXT_MODULE, "clear_local"): "72ee32209892b6010be4008ea21948b37f843602d6a88547d54d397ddd24d8df",
+    (MIDDLEWARE_MODULE, "TenantContextMiddleware.__call__"):
+        "bb535a3c627fdfdeb3c3ed7b2f37ec276dcb969d8dca3e0049678639e3880c5f",
+    (MIDDLEWARE_MODULE, "TenantContextMiddleware.process_view"):
+        "3d82e76e6d189744607d20e58c666778d2c4c9905bb344fa5efe4904fe12ac8b",
+}
+REVIEWED_SQL_SOURCE_RE = re.compile(
+    r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
+
+
+def _find(tree, qualname):
+    node = tree
+    for part in qualname.split("."):
+        node = next((n for n in ast.iter_child_nodes(node)
+                     if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name == part), None)
+        if node is None:
+            return None
+    return node
+
+
+def fingerprint(node):
+    return hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
+
+
+def boundary_violations(trees):
+    out = []
+    for (rel, qual), expected in REVIEWED_BOUNDARY.items():
+        if rel not in trees:
+            continue
+        node = _find(trees[rel], qual)
+        if node is None:
+            out.append(f"{rel}: reviewed boundary function {qual} missing")
+        elif fingerprint(node) != expected:
+            out.append(f"{rel}: reviewed boundary {qual} changed (fingerprint {fingerprint(node)}); "
+                       f"review this source before updating REVIEWED_BOUNDARY:\n{ast.unparse(node)}")
+    return out
 
 
 def product_files():
@@ -193,14 +244,20 @@ def scan(modules, sql=None):
                 else:
                     violations.append(f"{rel}:{node.lineno}: execute() of built SQL ({type(arg).__name__})")
             if name == "RunSQL" and is_migration:
-                for kw in node.keywords:
-                    if kw.arg in ("sql", "reverse_sql"):
-                        items = kw.value.elts if isinstance(kw.value, (ast.List, ast.Tuple)) else [kw.value]
-                        for it in items:
-                            ok = _is_literal(it) or (isinstance(it, ast.Name) and it.id in file_consts | literal_consts) \
-                                or (isinstance(it, ast.Attribute) and it.attr == "noop")
-                            if not ok:
-                                violations.append(f"{rel}:{node.lineno}: RunSQL with built SQL")
+                values = list(node.args[:2]) + [kw.value for kw in node.keywords if kw.arg in ("sql", "reverse_sql")]
+                for value in values:
+                    items = value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]
+                    for it in items:
+                        ok = _is_literal(it) or (isinstance(it, ast.Name) and it.id in file_consts | literal_consts) \
+                            or (isinstance(it, ast.Attribute) and it.attr == "noop")
+                        if not ok:
+                            violations.append(f"{rel}:{node.lineno}: RunSQL with built SQL")
+                        elif isinstance(it, ast.Name) and it.id in file_consts:
+                            src = ast.unparse(next(b for b in _bindings(tree, it.id)).value)
+                            m = REVIEWED_SQL_SOURCE_RE.match(src)
+                            if not m or (sql is not None and f"tenancy/sql/{m.group(1)}" not in sql):
+                                violations.append(f"{rel}:{node.lineno}: RunSQL source {src} is not a reviewed, "
+                                                  f"scanned tenancy/sql file")
             # Rule 2 inventory
             if name == "set_local":
                 fn = _enclosing_function(node, parents)
@@ -237,6 +294,7 @@ def scan(modules, sql=None):
                 violations.append(f"{key[0]}: approved context write {key[2]} missing")
     if MIDDLEWARE_MODULE in trees:
         violations.extend(_company_context_provenance(trees[MIDDLEWARE_MODULE]))
+    violations.extend(boundary_violations(trees))
     # Rule 1 (SQL)
     for rel, text in (sql or {}).items():
         for m in SQL_TENANT_RE.finditer(text):
@@ -358,3 +416,48 @@ def test_scanner_detects_cross_module_helper_misuse():
 def test_scanner_detects_tenant_setting_in_sql_files():
     found = scan({}, {"tenancy/sql/x.sql": "SET LOCAL app.company_id = '00000000-0000-0000-0000-000000000000';"})
     assert found and "writes tenant settings" in found[0]
+
+
+# ---------------------------------------------------------------- S01R-05-R: semantic boundary and migration sources
+def _product_with(rel, old, new):
+    modules = dict(product_files())
+    assert old in modules[rel], old
+    modules[rel] = modules[rel].replace(old, new, 1)
+    return scan(modules, dict(sql_files()))
+
+
+@pytest.mark.tid("T01-26")
+@pytest.mark.parametrize("old, new", [
+    ('status="ACTIVE")\n            .first()', 'status="ACTIVE") | Membership.objects.all()\n            .first()'),
+    ('status="ACTIVE")\n            .first()', 'status="ACTIVE").exclude(role="NONE")\n            .first()'),
+    ('.filter(company_id=company_id, user_id=request.user.pk, status="ACTIVE")',
+     '.filter(Q(company_id=company_id, user_id=request.user.pk, status="ACTIVE") | Q(company_id=company_id))'),
+    ('if membership is None:', 'if membership is None and request.method != "OPTIONS":'),
+])
+def test_boundary_change_on_real_middleware_requires_review(old, new):
+    found = _product_with(MIDDLEWARE_MODULE, old, new)
+    assert any("reviewed boundary TenantContextMiddleware.process_view changed" in v for v in found), found
+
+
+@pytest.mark.tid("T01-26")
+def test_boundary_change_on_real_context_module_requires_review():
+    found = _product_with(CONTEXT_MODULE, 'cur.execute("SELECT set_config(%s, %s, true)", [key, value])',
+                          'cur.execute("SELECT set_config(%s, %s, false)", [key, value])')
+    assert any("reviewed boundary set_local changed" in v for v in found), found
+
+
+@pytest.mark.tid("T01-26")
+@pytest.mark.parametrize("src, fragment", [
+    ("from django.db import migrations\ndef ops(v):\n    return migrations.RunSQL(['SELECT ' + v])\n", "RunSQL with built SQL"),
+    ("from django.db import migrations\ndef ops(v):\n    return migrations.RunSQL('SELECT 1', 'SELECT ' + v)\n",
+     "RunSQL with built SQL"),
+    ("from pathlib import Path\nfrom django.db import migrations\n"
+     "SQL = (Path(__file__).resolve().parent.parent / 'secrets' / 'x.sql').read_text(encoding='utf-8')\n"
+     "OPS = [migrations.RunSQL(SQL)]\n", "not a reviewed, scanned tenancy/sql file"),
+    ("from pathlib import Path\nfrom django.db import migrations\n"
+     "SQL = (Path(__file__).resolve().parent.parent / 'sql' / 'unreviewed.sql').read_text(encoding='utf-8')\n"
+     "OPS = [migrations.RunSQL(sql=[SQL])]\n", "not a reviewed, scanned tenancy/sql file"),
+])
+def test_migration_sql_sources_are_reviewed_and_scanned(src, fragment):
+    found = scan({"tenancy/migrations/0099_x.py": src}, dict(sql_files()))
+    assert any(fragment in v for v in found), found
