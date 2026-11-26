@@ -75,6 +75,9 @@ REVIEWED_BOUNDARY = {
     (MIDDLEWARE_MODULE, "TenantContextMiddleware.process_view"):
         "3d82e76e6d189744607d20e58c666778d2c4c9905bb344fa5efe4904fe12ac8b",
 }
+# Architecture H-1: the database call contract is the context boundary for the MCP Worker (as the
+# middleware is for the web tier). Its file may set tenant settings; any change fails until reviewed.
+REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1d60e52c490301e29fb07b592799e33d2f9b5d"}
 REVIEWED_SQL_SOURCE_RE = re.compile(
     r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
 
@@ -301,6 +304,11 @@ def scan(modules, sql=None):
     violations.extend(boundary_violations(trees))
     # Rule 1 (SQL)
     for rel, text in (sql or {}).items():
+        if rel in REVIEWED_SQL_BOUNDARY:
+            if hashlib.sha256(text.encode()).hexdigest() != REVIEWED_SQL_BOUNDARY[rel]:
+                violations.append(f"{rel}: reviewed SQL context boundary changed; review before updating "
+                                  "REVIEWED_SQL_BOUNDARY")
+            continue
         for m in SQL_TENANT_RE.finditer(text):
             violations.append(f"{rel}: product SQL writes tenant settings ({m.group(0)})")
     return violations

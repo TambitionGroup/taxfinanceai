@@ -31,6 +31,7 @@ class Action(str, Enum):
     RAISE_EXCEPTION = "RAISE_EXCEPTION"              # FC-09.01 member raise (catalogue codes, own company)
     RESOLVE_EXCEPTION = "RESOLVE_EXCEPTION"          # FC-09.02 (INFO..MEDIUM)
     RESOLVE_EXCEPTION_HIGH = "RESOLVE_EXCEPTION_HIGH"  # FC-09.02 HIGH/CRITICAL: Owner only (FSD §5 name)
+    RESOLVE_MATCH_DIFFERENCE = "RESOLVE_MATCH_DIFFERENCE"  # FC-03.09: Owner only
 
 
 MATRIX = {
@@ -51,6 +52,7 @@ MATRIX = {
     Action.RAISE_EXCEPTION: ALL,
     Action.RESOLVE_EXCEPTION: ALL,
     Action.RESOLVE_EXCEPTION_HIGH: OWNER,
+    Action.RESOLVE_MATCH_DIFFERENCE: OWNER,
 }
 
 # OWNER_PENDING workspace: draft preparation only (BRS-MVP 0.2 authority matrix). FSD 0.3 §5 also

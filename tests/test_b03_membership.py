@@ -129,8 +129,11 @@ def test_clean_install_security_catalog(fx):
     for t in tenant_tables:
         assert rls[t] == (True, True), t
     # Only non-tenant tables are without RLS: the instance singleton and the R-GLOBAL currency reference.
-    assert set(rls) - tenant_tables == {"tfai_instance", "tfai_currency"}
-    assert all(rls[t] == (False, False) for t in ("tfai_instance", "tfai_currency"))
+    globals_ = {"tfai_instance", "tfai_currency", "tfai_authority", "tfai_tool", "tfai_connection"}
+    assert set(rls) - tenant_tables == globals_
+    assert all(rls[t] == (False, False) for t in globals_)
+    assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "
+                     "AND table_name = 'tfai_connection'") == [(0,)]  # read only through tfai_api_authn
     assert super_sql("SELECT privilege_type FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "
                      "AND table_name = 'tfai_currency'") == [("SELECT",)]
     assert super_sql("SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND 'public' = ANY(roles)")[0][0] == 0

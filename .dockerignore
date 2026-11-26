@@ -5,6 +5,7 @@
 **
 !requirements.lock
 !manage.py
+!api
 !core
 !exceptions
 !sources
