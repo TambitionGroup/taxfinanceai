@@ -125,7 +125,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_validity_event", "tfai_confirmation", "tfai_posting_attestation",  # B-06
                      "tfai_ledger_snapshot", "tfai_ledger_row", "tfai_readback",  # B-07
                      "tfai_skill_version", "tfai_skill_activation", "tfai_provider_policy", "tfai_task",
-                     "tfai_task_run"}  # B-10 tenant tables
+                     "tfai_task_run",  # B-10
+                     "tfai_template_activation", "tfai_workpaper", "tfai_workpaper_line", "tfai_cpa_conclusion"}  # B-13
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
@@ -137,7 +138,8 @@ def test_clean_install_security_catalog(fx):
         assert rls[t] == (True, True), t
     # Only non-tenant tables are without RLS: the instance singleton and the R-GLOBAL currency reference.
     globals_ = {"tfai_instance", "tfai_currency", "tfai_authority", "tfai_tool", "tfai_connection",
-                "tfai_exception_subject", "tfai_skill_template", "tfai_clock_override", "tfai_evidence_ref_key"}
+                "tfai_exception_subject", "tfai_skill_template", "tfai_clock_override", "tfai_evidence_ref_key",
+                "tfai_product_template"}
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

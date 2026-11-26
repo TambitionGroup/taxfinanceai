@@ -34,6 +34,8 @@ TOOLS = {
     "snapshot_import", "source_download", "source_get", "source_list", "source_register", "source_transition",
     "statement_coverage", "statement_get", "statement_import", "task_create", "task_get", "task_list", "task_run_result",
     "task_run_start", "transaction_list", "transfer_pair", "worklist",
+    "workpaper_template_list", "workpaper_template_activate", "workpaper_create", "workpaper_line_add",  # B-13
+    "workpaper_conclude", "workpaper_get", "workpaper_list", "workpaper_export",
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
@@ -43,7 +45,7 @@ ROUTES = {"root", "healthz", "login", "logout", "companies", "company_new", "acc
           "exception_resolve", "exception_raise", "history"}
 COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_account", "tfai_maintenance", "runserver"}
 PRODUCT_APPS = ("api", "banking", "core", "exceptions", "ledger", "proposals", "skills", "sources", "tenancy", "tfai_site",
-                "workspace")
+                "workpapers", "workspace")
 WORKER_LIBS = {"celery", "rq", "dramatiq", "huey", "apscheduler", "django-q", "django-q2", "django-background-tasks",
                "kombu", "redis", "requests", "httpx", "aiohttp", "urllib3", "openai", "anthropic", "boto3"}
 

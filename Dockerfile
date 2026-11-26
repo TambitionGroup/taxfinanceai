@@ -19,6 +19,7 @@ COPY --chown=tfai:tfai skills ./skills
 COPY --chown=tfai:tfai sources ./sources
 COPY --chown=tfai:tfai tenancy ./tenancy
 COPY --chown=tfai:tfai tfai_site ./tfai_site
+COPY --chown=tfai:tfai workpapers ./workpapers
 COPY --chown=tfai:tfai workspace ./workspace
 # S02R-04: blob store on a dedicated volume outside the application tree, owned by the
 # non-root runtime user (a new named volume inherits this ownership on first mount).

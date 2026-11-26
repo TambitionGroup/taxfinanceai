@@ -15,6 +15,7 @@
 !sources
 !tenancy
 !tfai_site
+!workpapers
 !workspace
 **/__pycache__
 **/*.pyc
