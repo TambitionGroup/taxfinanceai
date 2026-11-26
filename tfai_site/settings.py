@@ -1,0 +1,116 @@
+"""TaxFinanceAI MVP settings.
+
+All secrets and connection details come from the environment. The runtime web
+process connects as ``tfai_app``; Operator CLI commands and migrations use the
+separate ``operator`` alias (``tfai_migrator``), which is configured only when
+its credentials are present in the environment.
+"""
+import os
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _env(name, default=None):
+    value = os.environ.get(name, default)
+    if value is None:
+        raise ImproperlyConfigured(f"Environment variable {name} is required")
+    return value
+
+
+SECRET_KEY = _env("TFAI_SECRET_KEY")
+DEBUG = os.environ.get("TFAI_DEBUG", "0") == "1"
+
+# MVP: loopback only. tenancy.checks rejects any other host (T01-23).
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("TFAI_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
+
+# django.contrib.admin is intentionally NOT installed (FC-01.09).
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "tenancy",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "tenancy.middleware.TenantContextMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "tfai_site.urls"
+WSGI_APPLICATION = "tfai_site.wsgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+
+def _db(user_var, password_var, conn_max_age):
+    return {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": _env("TFAI_DB_HOST", "127.0.0.1"),
+        "PORT": _env("TFAI_DB_PORT", "5432"),
+        "NAME": _env("TFAI_DB_NAME", "tfai"),
+        "USER": _env(user_var),
+        "PASSWORD": _env(password_var),
+        # Persistent connections are deliberate: tenant context is
+        # transaction-local, so reuse must never carry context (T01-05).
+        "CONN_MAX_AGE": conn_max_age,
+    }
+
+
+DATABASES = {"default": _db("TFAI_DB_USER", "TFAI_DB_PASSWORD", int(os.environ.get("TFAI_CONN_MAX_AGE", "60")))}
+if os.environ.get("TFAI_OPERATOR_DB_USER"):
+    DATABASES["operator"] = _db("TFAI_OPERATOR_DB_USER", "TFAI_OPERATOR_DB_PASSWORD", 0)
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+]
+
+LOGIN_URL = "/accounts/login/"
+LOGIN_REDIRECT_URL = "/companies/"
+LOGOUT_REDIRECT_URL = "/accounts/login/"
+
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+LANGUAGE_CODE = "en-ca"
+TIME_ZONE = "America/Toronto"
+USE_I18N = False
+USE_TZ = True
+
+STATIC_URL = "static/"
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+}

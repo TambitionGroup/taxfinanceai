@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}New company{% endblock %}
+{% block content %}
+<h1>New company</h1>
+{% if not kinds %}<div class="banner">Your account has no company-creation entitlement. Ask the installation Operator.</div>{% endif %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>Create</button></form>
+{% endblock %}

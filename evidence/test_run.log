@@ -1,0 +1,96 @@
+psql:ops/db/00_roles.sql:22: NOTICE:  role "tfai_migrator" has already been granted membership in role "tfai_svc" by role "postgres"
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: auth, contenttypes, sessions, tenancy
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying sessions.0001_initial... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+INSTALL_OK db=tfai_test
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- <BUILD_WORKSPACE>/.venv/bin/python
+rootdir: <BUILD_WORKSPACE>
+configfile: pytest.ini
+testpaths: tests
+collecting ... collected 59 items
+
+tests/test_b01_scaffold.py::test_smoke_boot_and_health PASSED            [  1%]
+tests/test_b01_scaffold.py::test_runtime_connects_as_unprivileged_app_role PASSED [  3%]
+tests/test_b01_scaffold.py::test_bootstrap_refuses_second_run PASSED     [  5%]
+tests/test_b01_scaffold.py::test_operator_has_no_web_login_and_no_staff_users PASSED [  6%]
+tests/test_b01_scaffold.py::test_staff_or_superuser_cannot_be_stored PASSED [  8%]
+tests/test_b01_scaffold.py::test_runtime_cannot_create_accounts PASSED   [ 10%]
+tests/test_b01_scaffold.py::test_admin_routes_absent PASSED              [ 11%]
+tests/test_b01_scaffold.py::test_localhost_only_system_check PASSED      [ 13%]
+tests/test_b01_scaffold.py::test_compose_publishes_loopback_only PASSED  [ 15%]
+tests/test_b01_scaffold.py::test_runtime_role_can_run_startup_migration_check PASSED [ 16%]
+tests/test_b02_isolation.py::test_cpa_sees_each_company_separately_via_http PASSED [ 18%]
+tests/test_b02_isolation.py::test_cpa_db_context_returns_only_selected_company_rows PASSED [ 20%]
+tests/test_b02_isolation.py::test_forged_company_id_is_404_without_existence_signal_and_audited PASSED [ 22%]
+tests/test_b02_isolation.py::test_runtime_session_cannot_reach_other_company PASSED [ 23%]
+tests/test_b02_isolation.py::test_no_context_returns_zero_rows_in_every_rls_table PASSED [ 25%]
+tests/test_b02_isolation.py::test_user_only_context_is_own_membership_bootstrap_not_tenant_data PASSED [ 27%]
+tests/test_b02_isolation.py::test_pooled_connection_never_carries_context PASSED [ 28%]
+tests/test_b02_isolation.py::test_orm_outside_request_sees_nothing PASSED [ 30%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[abc-None] PASSED [ 32%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[1 OR 1=1-None] PASSED [ 33%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[-] PASSED [ 35%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[-1-None] PASSED [ 37%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[None-not-a-uuid] PASSED [ 38%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[None-00000000-0000-0000-0000-000000000000] PASSED [ 40%]
+tests/test_b02_isolation.py::test_malformed_context_denies_without_error[99999999999999999999999-x'; DROP TABLE tfai_company; --] PASSED [ 42%]
+tests/test_b02_isolation.py::test_forged_company_context_for_non_member_denies PASSED [ 44%]
+tests/test_b02_isolation.py::test_runtime_cannot_write_tenancy_tables_or_alter_audit PASSED [ 45%]
+tests/test_b02_isolation.py::test_audit_append_only_even_for_superuser PASSED [ 47%]
+tests/test_b02_isolation.py::test_operator_role_sees_no_tenant_rows PASSED [ 49%]
+tests/test_b03_membership.py::test_clean_install_security_catalog PASSED [ 50%]
+tests/test_b03_membership.py::test_first_company_entitled_user_becomes_sole_owner PASSED [ 52%]
+tests/test_b03_membership.py::test_creation_requires_installation_entitlement PASSED [ 54%]
+tests/test_b03_membership.py::test_entitlement_cannot_be_self_granted PASSED [ 55%]
+tests/test_b03_membership.py::test_cpa_client_is_owner_pending_with_cpa_membership_only PASSED [ 57%]
+tests/test_b03_membership.py::test_cpa_confirmation_denied_by_authority_matrix PASSED [ 59%]
+tests/test_b03_membership.py::test_invitation_negative_paths PASSED      [ 61%]
+tests/test_b03_membership.py::test_intended_recipient_becomes_first_owner_atomically PASSED [ 62%]
+tests/test_b03_membership.py::test_expired_and_self_promotion_invitations PASSED [ 64%]
+tests/test_b03_membership.py::test_non_owners_cannot_grant_revoke_or_change_roles PASSED [ 66%]
+tests/test_b03_membership.py::test_owner_self_role_change_and_last_owner_removal_denied PASSED [ 67%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[STAFF] PASSED [ 69%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[REVIEWER] PASSED [ 71%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[AUDITOR] PASSED [ 72%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[APPROVER] PASSED [ 74%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[owner] PASSED [ 76%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[] PASSED [ 77%]
+tests/test_b03_membership.py::test_role_enum_is_exactly_owner_user_cpa[ADMIN] PASSED [ 79%]
+tests/test_b03_membership.py::test_role_check_constraints_reject_fourth_role_even_for_superuser PASSED [ 81%]
+tests/test_b03_membership.py::test_owner_grants_then_revokes_access_effective_next_request PASSED [ 83%]
+tests/test_b03_membership.py::test_member_listing_and_management_visibility PASSED [ 84%]
+tests/test_b03_membership.py::test_unauthorized_function_calls PASSED    [ 86%]
+tests/test_b03_membership.py::test_revoked_owner_cannot_act PASSED       [ 88%]
+tests/test_b03_membership.py::test_concurrent_mutual_revocation_leaves_one_owner PASSED [ 89%]
+tests/test_b03_membership.py::test_concurrent_self_revocation_leaves_one_owner PASSED [ 91%]
+tests/test_b03_membership.py::test_backstop_rejects_ownerless_active_company_at_commit PASSED [ 93%]
+tests/test_b03_membership.py::test_pending_workspace_is_draft_preparation_only PASSED [ 94%]
+tests/test_b03_membership.py::test_pending_workspace_database_guard PASSED [ 96%]
+tests/test_b03_membership.py::test_no_self_registration_route PASSED     [ 98%]
+tests/test_b03_membership.py::test_operator_entitlement_revocation_and_audit PASSED [100%]
+
+----------- generated xml file: <BUILD_WORKSPACE>/evidence/junit.xml -----------
+============================== 59 passed in 3.52s ==============================

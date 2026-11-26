@@ -1,0 +1,13 @@
+# Reproducible local image (B-01). Not executed in Sprint 01: the development
+# workspace could not reach Docker Hub (see evidence/ENVIRONMENT.md).
+FROM python:3.12-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/* && useradd --create-home --uid 10001 tfai
+WORKDIR /app
+COPY requirements.lock .
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+COPY --chown=tfai:tfai . .
+USER tfai
+EXPOSE 8000
+CMD ["python", "manage.py", "runserver", "0.0.0.0:8000", "--noreload"]

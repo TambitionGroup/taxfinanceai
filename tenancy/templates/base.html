@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}TaxFinanceAI{% endblock %} — TaxFinanceAI</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:0;color:#1d2430;background:#f6f7f9}
+ header{background:#1d2430;color:#fff;padding:.6rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+ header a{color:#fff} main{max-width:60rem;margin:1rem auto;padding:0 1rem}
+ .banner{background:#fff3cd;border:1px solid #e0c36c;padding:.5rem .75rem;margin:.5rem 0}
+ .error{background:#fde2e1;border:1px solid #d9534f;padding:.5rem .75rem;margin:.5rem 0}
+ table{border-collapse:collapse;width:100%;background:#fff} th,td{border:1px solid #d6d9de;padding:.4rem;text-align:left}
+ form.inline{display:inline} input,select,button{font:inherit;padding:.3rem} code{background:#eef0f3;padding:0 .2rem}
+</style>
+</head>
+<body>
+<header>
+ <strong>TaxFinanceAI</strong> <span>SYNTHETIC DATA ONLY</span>
+ {% if user.is_authenticated %}
+  <a href="/companies/">Companies</a>
+  <span>{{ user.email }}</span>
+  <form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sign out</button></form>
+ {% endif %}
+</header>
+<main>
+{% if messages %}{% for m in messages %}<div class="banner">{{ m }}</div>{% endfor %}{% endif %}
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

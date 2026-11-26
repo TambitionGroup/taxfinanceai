@@ -1,0 +1,74 @@
+"""BRS-MVP 0.2 authority matrix (D-01, D-02) for tenant actions.
+
+Three business roles only. Membership administration is enforced again inside
+the database functions; this module is the single application-side matrix that
+later modules (B-04+) must call before any protected action.
+"""
+from enum import Enum
+
+from .errors import DomainError
+from .models import ROLES
+
+ALL = frozenset(ROLES)
+OWNER = frozenset({"OWNER"})
+
+
+class Action(str, Enum):
+    MANAGE_MEMBERSHIP = "MANAGE_MEMBERSHIP"          # grant/revoke/change role, invite
+    MANAGE_SETTINGS = "MANAGE_SETTINGS"              # ledger, AI policy, profile
+    PROPOSE_SETTINGS_CHANGE = "PROPOSE_SETTINGS_CHANGE"
+    IMPORT_SOURCES = "IMPORT_SOURCES"                # sources and snapshots
+    RUN_ACTIVE_SKILL = "RUN_ACTIVE_SKILL"
+    EDIT_DRAFT = "EDIT_DRAFT"
+    RECORD_POSTING_ATTESTATION = "RECORD_POSTING_ATTESTATION"
+    RECORD_CPA_CONCLUSION = "RECORD_CPA_CONCLUSION"
+    CONFIRM_PROPOSAL = "CONFIRM_PROPOSAL"            # confirm or reject
+    ACTIVATE_SKILL = "ACTIVATE_SKILL"
+    RELEASE_QUARANTINE = "RELEASE_QUARANTINE"
+    RECORD_INVOICE_SEND = "RECORD_INVOICE_SEND"
+    DRAFT_EXPORT = "DRAFT_EXPORT"
+    FULL_EXPORT = "FULL_EXPORT"                      # incl. offboarding
+
+
+MATRIX = {
+    Action.MANAGE_MEMBERSHIP: OWNER,
+    Action.MANAGE_SETTINGS: OWNER,
+    Action.PROPOSE_SETTINGS_CHANGE: ALL,
+    Action.IMPORT_SOURCES: ALL,
+    Action.RUN_ACTIVE_SKILL: ALL,
+    Action.EDIT_DRAFT: ALL,
+    Action.RECORD_POSTING_ATTESTATION: ALL,
+    Action.RECORD_CPA_CONCLUSION: frozenset({"CPA"}),
+    Action.CONFIRM_PROPOSAL: OWNER,
+    Action.ACTIVATE_SKILL: OWNER,
+    Action.RELEASE_QUARANTINE: OWNER,
+    Action.RECORD_INVOICE_SEND: OWNER,
+    Action.DRAFT_EXPORT: ALL,
+    Action.FULL_EXPORT: OWNER,
+}
+
+# OWNER_PENDING workspace: draft preparation only (BRS-MVP 0.2 authority matrix).
+PENDING_ALLOWED = frozenset(
+    {Action.IMPORT_SOURCES, Action.EDIT_DRAFT, Action.DRAFT_EXPORT, Action.PROPOSE_SETTINGS_CHANGE}
+)
+
+assert set(MATRIX) == set(Action), "every action must have an authority row"
+
+
+def require(tenant, action):
+    """Raise DomainError unless ``tenant`` (TenantContext) may perform ``action``."""
+    action = Action(action)
+    if tenant is None:
+        raise DomainError("E-NOT-FOUND")
+    if tenant.role not in MATRIX[action]:
+        raise DomainError("E-AUTH-ROLE")
+    if tenant.workspace_state != "ACTIVE" and action not in PENDING_ALLOWED:
+        raise DomainError("E-WS-PENDING")
+
+
+def allowed(tenant, action):
+    try:
+        require(tenant, action)
+        return True
+    except DomainError:
+        return False

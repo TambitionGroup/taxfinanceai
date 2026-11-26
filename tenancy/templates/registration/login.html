@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<h1>Sign in</h1>
+{% if form.errors %}<div class="error">Sign-in failed.</div>{% endif %}
+<form method="post">{% csrf_token %}
+ <p><label>Email <input name="username" autocomplete="username" required></label></p>
+ <p><label>Password <input type="password" name="password" autocomplete="current-password" required></label></p>
+ <button>Sign in</button>
+</form>
+<p>Accounts are provisioned by the installation Operator. There is no self-registration.</p>
+{% endblock %}

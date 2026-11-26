@@ -1,0 +1,40 @@
+"""Operator CLI: grant or revoke an installation-level creation entitlement (F-02).
+Entitlements are not tenant roles and give no access to any company."""
+import json
+
+from django.contrib.auth import get_user_model
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+
+from tenancy.models import Entitlement
+from tenancy.operator import operator_alias, operator_audit
+
+KINDS = [k for k, _ in Entitlement.KINDS]
+
+
+class Command(BaseCommand):
+    help = "Grant or revoke a creation entitlement (Operator CLI only)."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--email", required=True)
+        group = parser.add_mutually_exclusive_group(required=True)
+        group.add_argument("--grant", choices=KINDS)
+        group.add_argument("--revoke", choices=KINDS)
+
+    def handle(self, *args, **opts):
+        alias = operator_alias()
+        email = opts["email"].strip().lower()
+        try:
+            user = get_user_model().objects.using(alias).get(username=email)
+        except get_user_model().DoesNotExist:
+            raise CommandError("E-USER-NOT-FOUND") from None
+        kind = opts["grant"] or opts["revoke"]
+        with transaction.atomic(using=alias):
+            if opts["grant"]:
+                Entitlement.objects.using(alias).get_or_create(user=user, kind=kind)
+                action = "ENTITLEMENT_GRANTED"
+            else:
+                Entitlement.objects.using(alias).filter(user=user, kind=kind).delete()
+                action = "ENTITLEMENT_REVOKED"
+            operator_audit(alias, action, f"user:{user.pk}", json.dumps({"kind": kind}))
+        self.stdout.write(f"{action} user_id={user.pk} kind={kind}")

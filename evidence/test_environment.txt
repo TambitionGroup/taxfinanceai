@@ -1,0 +1,11 @@
+tested_commit=14cce8253890a9924e8ad09262acf02fbf4e76e9
+date=2026-11-25T10:49:04-05:00
+python=3.12.3
+django=5.2.19
+psycopg=3.3.9
+postgres_server=PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit
+uname=Linux 6.18.44-fc-v880 x86_64
+exit_status=0
+smoke_exit_status=0
+evidence_origin=historical_builder_run
+post_sanitization_test_execution=NOT_EXECUTED

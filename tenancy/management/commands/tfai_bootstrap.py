@@ -1,0 +1,33 @@
+"""FC-01.01 Operator bootstrap: instance row and first web user (never staff)."""
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+from django.utils import timezone
+
+from tenancy.models import Instance
+from tenancy.operator import operator_alias, operator_audit, read_password_file
+
+
+class Command(BaseCommand):
+    help = "Bootstrap an empty installation (Operator CLI only)."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--email", required=True)
+        parser.add_argument("--password-file", required=True)
+
+    def handle(self, *args, **opts):
+        alias = operator_alias()
+        password = read_password_file(opts["password_file"])
+        email = opts["email"].strip().lower()
+        User = get_user_model()
+        with transaction.atomic(using=alias):
+            if Instance.objects.using(alias).select_for_update().exists():
+                raise CommandError("E-BOOT-EXISTS: installation already bootstrapped.")
+            Instance.objects.using(alias).create(installed_at=timezone.now())
+            user = User(username=email, email=email)
+            validate_password(password, user)
+            user.set_password(password)
+            user.save(using=alias)
+            operator_audit(alias, "INSTANCE_BOOTSTRAPPED", f"user:{user.pk}")
+        self.stdout.write(f"BOOTSTRAPPED first_user_id={user.pk}")

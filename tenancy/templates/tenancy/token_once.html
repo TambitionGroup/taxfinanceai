@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Invitation token{% endblock %}
+{% block content %}
+<h1>Invitation created</h1>
+<p>Role <strong>{{ role }}</strong> for <strong>{{ intended_email }}</strong>.</p>
+<div class="banner">This token is shown <strong>once</strong>. Deliver it to the intended recipient out of band.
+ The product does not send email and cannot verify the recipient's identity (assurance: INVITE_TOKEN_ONLY).</div>
+<p><code id="token">{{ token }}</code></p>
+<p><a href="/c/{{ company_id }}/">Go to company</a></p>
+{% endblock %}
