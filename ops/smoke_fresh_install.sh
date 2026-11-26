@@ -12,7 +12,7 @@ source ops/test_cluster_guard.sh
 # shellcheck source=ops/lib_server.sh
 source ops/lib_server.sh
 DB="${TFAI_DB_NAME:-tfai_test_smoke}"
-export TFAI_DB_HOST="${TFAI_DB_HOST:-127.0.0.1}"
+export TFAI_DB_NAME="$DB" TFAI_DB_HOST="${TFAI_DB_HOST:-127.0.0.1}"
 tfai_require_disposable "$DB"
 echo "RUN_ID=${TFAI_RUN_ID:-adhoc}"
 echo "COMMIT=$(git rev-parse HEAD 2>/dev/null || echo unknown)"

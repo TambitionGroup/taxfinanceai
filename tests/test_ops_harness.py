@@ -89,12 +89,22 @@ def test_harness_refuses_database_without_test_prefix(bootstrapped, db_name):
         assert catalog_snapshot() == before, (script, db_name)
 
 
-def _refused_without_change(code, env=None, db="tfai_test_probe"):
+def _refused_without_change(code, env=None, db="tfai_test_probe", under_lock=False):
+    """Both destructive entry points refuse and the catalog is unchanged. Checks that run under the
+    harness lock (inventory, dependencies) are reached only by a run that gets the lock; inside this
+    suite the running harness holds it, so those scripts refuse E-HARNESS-BUSY first and the specific
+    check is asserted directly through the guard library."""
     before = catalog_snapshot()
     for script in ("run_tests.sh", "smoke_fresh_install.sh"):
         res = run_script(script, db, *(["--collect-only", "-q"] if script == "run_tests.sh" else []), extra_env=env)
-        assert res.returncode != 0 and code in res.stderr, (script, code, res.stderr[-600:])
+        expected = ("E-HARNESS-BUSY", code) if under_lock else (code,)
+        assert res.returncode != 0 and any(c in res.stderr for c in expected), (script, code, res.stderr[-600:])
         assert catalog_snapshot() == before, (script, code)
+    if under_lock:
+        res = subprocess.run(["bash", "-c", "set -e; source ops/test_cluster_guard.sh; tfai_check_inventory"], cwd=ROOT,
+                             env=dict(os.environ, **(env or {})), capture_output=True, text=True, timeout=60)
+        assert res.returncode != 0 and code in res.stderr, res.stderr[-600:]
+        assert catalog_snapshot() == before
 
 
 @pytest.mark.tid("T12-09")
@@ -110,7 +120,7 @@ def test_harness_refuses_stale_marker_from_another_cluster(bootstrapped):
 def test_harness_refuses_non_test_database_added_after_marking(bootstrapped):
     super_sql("CREATE DATABASE tfai_foreign_probe")
     try:
-        _refused_without_change("E-HARNESS-INVENTORY")
+        _refused_without_change("E-HARNESS-INVENTORY", under_lock=True)
     finally:
         super_sql("DROP DATABASE tfai_foreign_probe")
 
@@ -119,7 +129,7 @@ def test_harness_refuses_non_test_database_added_after_marking(bootstrapped):
 def test_harness_refuses_foreign_role_on_the_cluster(bootstrapped):
     super_sql("CREATE ROLE someone_else NOLOGIN")
     try:
-        _refused_without_change("E-HARNESS-INVENTORY")
+        _refused_without_change("E-HARNESS-INVENTORY", under_lock=True)
     finally:
         super_sql("DROP ROLE someone_else")
 
@@ -128,7 +138,7 @@ def test_harness_refuses_foreign_role_on_the_cluster(bootstrapped):
 def test_harness_refuses_product_role_dependency_outside_test_databases(bootstrapped):
     super_sql("GRANT CONNECT ON DATABASE postgres TO tfai_app")
     try:
-        _refused_without_change("E-HARNESS-DEPENDENCY")
+        _refused_without_change("E-HARNESS-DEPENDENCY", under_lock=True)
     finally:
         super_sql("REVOKE CONNECT ON DATABASE postgres FROM tfai_app")
 
@@ -136,6 +146,53 @@ def test_harness_refuses_product_role_dependency_outside_test_databases(bootstra
 @pytest.mark.tid("T12-09")
 def test_harness_refuses_endpoint_mismatch(bootstrapped):
     _refused_without_change("E-HARNESS-ENDPOINT", env={"TFAI_DB_PORT": str(int(os.environ["TFAI_DB_PORT"]) + 1)})
+
+
+def _super_url(path="/postgres", query=""):
+    u = os.environ["TFAI_PG_SUPER_URL"]
+    base = u[: u.rindex("/")]
+    return base + path + query
+
+
+@pytest.mark.tid("T12-09")
+@pytest.mark.parametrize("url_change", [
+    {"path": "/template1"},              # another database: advisory locks would not collide
+    {"path": "/tfai_test_main"},
+    {"query": "?host=192.0.2.1"},        # libpq parameter overriding the endpoint
+    {"query": "?port=1"},
+    {"query": "?hostaddr=127.0.0.2"},
+    {"query": "?service=other"},
+])
+def test_harness_refuses_non_canonical_or_overridden_superuser_url(bootstrapped, url_change):
+    _refused_without_change("E-HARNESS-ENDPOINT", env={"TFAI_PG_SUPER_URL": _super_url(**url_change)})
+
+
+@pytest.mark.tid("T12-09")
+def test_harness_refuses_url_without_explicit_port(bootstrapped):
+    u = _super_url()
+    no_port = u.replace(f":{os.environ['TFAI_DB_PORT']}/", "/")
+    _refused_without_change("E-HARNESS-ENDPOINT", env={"TFAI_PG_SUPER_URL": no_port})
+
+
+@pytest.mark.tid("T12-09")
+@pytest.mark.parametrize("var, value", [("PGHOSTADDR", "127.0.0.2"), ("PGSERVICE", "other"), ("PGHOST", "192.0.2.1"),
+                                        ("PGPORT", "1"), ("PGOPTIONS", "-c search_path=x"), ("PGDATABASE", "template1")])
+def test_harness_refuses_libpq_environment_overrides(bootstrapped, var, value):
+    _refused_without_change("E-HARNESS-ENDPOINT", env={var: value})
+
+
+@pytest.mark.tid("T12-09")
+def test_reset_refuses_when_the_lock_holder_is_not_this_run(bootstrapped):
+    """A destructive step re-checks, immediately before acting, that its own lock session still holds the lock."""
+    before = catalog_snapshot()
+    body = ("set -euo pipefail\nsource ops/test_cluster_guard.sh\n"
+            "tfai_require_disposable tfai_test_main\n"
+            "TFAI_HARNESS_LOCK_PID=2147483000\n"  # a backend that does not hold the lock
+            "tfai_reset_cluster\n")
+    env = dict(os.environ, TFAI_DB_NAME="tfai_test_main")
+    res = subprocess.run(["bash", "-c", body], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+    assert res.returncode != 0 and "E-HARNESS-BUSY" in res.stderr and "lock" in res.stderr, res.stderr[-500:]
+    assert catalog_snapshot() == before
 
 
 @pytest.mark.tid("T12-09")
