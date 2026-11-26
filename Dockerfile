@@ -13,6 +13,7 @@ COPY --chown=tfai:tfai api ./api
 COPY --chown=tfai:tfai banking ./banking
 COPY --chown=tfai:tfai core ./core
 COPY --chown=tfai:tfai exceptions ./exceptions
+COPY --chown=tfai:tfai ledger ./ledger
 COPY --chown=tfai:tfai proposals ./proposals
 COPY --chown=tfai:tfai sources ./sources
 COPY --chown=tfai:tfai tenancy ./tenancy

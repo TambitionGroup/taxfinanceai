@@ -9,6 +9,7 @@
 !banking
 !core
 !exceptions
+!ledger
 !proposals
 !sources
 !tenancy
