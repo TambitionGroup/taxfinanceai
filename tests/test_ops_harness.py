@@ -702,3 +702,22 @@ def test_no_hard_coded_postgresql_version_in_evidence_tools():
                  ROOT / "ops" / "evidence_run.sh"):
         assert "17.12" not in path.read_text(), path.name
     assert shutil.which("bash")
+
+
+@pytest.mark.tid("T12-11")
+def test_coverage_declarations_match_the_collected_markers(request):
+    """Fail fast in the suite (not only at derivation) when tests and the reviewed declarations drift."""
+    import csv
+    import re
+
+    declared = {r["Test_ID"]: set(r["Expected_Cases"].split(";"))
+                for r in csv.DictReader((ROOT / "tests" / "coverage_declarations.csv").open())}
+    tagged = {}
+    for item in request.session.items:
+        for m in item.iter_markers("tid"):
+            for tid in m.args:
+                tagged.setdefault(tid, set()).add(re.sub(r"\[.*\]$", "", item.nodeid))
+    if request.config.option.keyword or request.config.option.markexpr:
+        pytest.skip("targeted selection: the full marker population is not visible")
+    assert tagged == declared, {t: (sorted(tagged.get(t, set()) ^ declared.get(t, set())))
+                                for t in set(tagged) | set(declared) if tagged.get(t) != declared.get(t)}
