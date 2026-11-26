@@ -17,7 +17,8 @@ import pytest
 from .conftest import super_sql
 
 ROOT = Path(__file__).resolve().parent.parent
-MARKER = "TFAI_DISPOSABLE_TEST_CLUSTER"
+MARKER_PREFIX = "TFAI_DISPOSABLE_TEST_CLUSTER:"
+HARNESS_LOCK_KEY = 727274
 sys.path.insert(0, str(ROOT / "tools"))
 import validate_run  # noqa: E402
 
@@ -38,6 +39,21 @@ def marker():
     return super_sql("SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = 'postgres'")[0][0]
 
 
+def cluster_marker():
+    return MARKER_PREFIX + str(super_sql("SELECT system_identifier FROM pg_control_system()")[0][0])
+
+
+def set_marker(value):
+    from psycopg import sql as psql
+    super_sql(psql.SQL("COMMENT ON DATABASE postgres IS {}").format(psql.Literal(value)))
+
+
+def assert_run_holds_harness_lock():
+    held = super_sql("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = %s AND granted",
+                     [HARNESS_LOCK_KEY])[0][0]
+    assert held == 1, "the suite must run under ops/run_tests.sh, which holds the harness lock"
+
+
 def run_script(script, db_name, *args, extra_env=None, timeout=120):
     env = dict(os.environ, TFAI_DB_NAME=db_name)
     env.pop("TFAI_RESULTS_JSON", None)
@@ -49,7 +65,7 @@ def run_script(script, db_name, *args, extra_env=None, timeout=120):
 # ---------------------------------------------------------------- T12-09 (C-04)
 @pytest.mark.tid("T12-09")
 def test_harness_refuses_unmarked_cluster_before_any_change(bootstrapped):
-    assert marker() == MARKER, "test cluster must carry the disposable marker"
+    assert marker() == cluster_marker(), "test cluster must carry its identity-bound disposable marker"
     super_sql("COMMENT ON DATABASE postgres IS NULL")
     try:
         before = catalog_snapshot()
@@ -59,7 +75,7 @@ def test_harness_refuses_unmarked_cluster_before_any_change(bootstrapped):
             assert "E-HARNESS-MARKER" in res.stderr, (script, res.stderr[-500:])
             assert catalog_snapshot() == before, script
     finally:
-        super_sql(f"COMMENT ON DATABASE postgres IS '{MARKER}'")
+        set_marker(cluster_marker())
 
 
 @pytest.mark.tid("T12-09")
@@ -71,6 +87,64 @@ def test_harness_refuses_database_without_test_prefix(bootstrapped, db_name):
         res = run_script(script, db_name, *(["--collect-only", "-q"] if script == "run_tests.sh" else []))
         assert res.returncode != 0 and "E-HARNESS-NAME" in res.stderr, (script, db_name, res.stderr[-500:])
         assert catalog_snapshot() == before, (script, db_name)
+
+
+def _refused_without_change(code, env=None, db="tfai_test_probe"):
+    before = catalog_snapshot()
+    for script in ("run_tests.sh", "smoke_fresh_install.sh"):
+        res = run_script(script, db, *(["--collect-only", "-q"] if script == "run_tests.sh" else []), extra_env=env)
+        assert res.returncode != 0 and code in res.stderr, (script, code, res.stderr[-600:])
+        assert catalog_snapshot() == before, (script, code)
+
+
+@pytest.mark.tid("T12-09")
+def test_harness_refuses_stale_marker_from_another_cluster(bootstrapped):
+    set_marker(MARKER_PREFIX + "6999999999999999999")
+    try:
+        _refused_without_change("E-HARNESS-MARKER")
+    finally:
+        set_marker(cluster_marker())
+
+
+@pytest.mark.tid("T12-09")
+def test_harness_refuses_non_test_database_added_after_marking(bootstrapped):
+    super_sql("CREATE DATABASE tfai_foreign_probe")
+    try:
+        _refused_without_change("E-HARNESS-INVENTORY")
+    finally:
+        super_sql("DROP DATABASE tfai_foreign_probe")
+
+
+@pytest.mark.tid("T12-09")
+def test_harness_refuses_foreign_role_on_the_cluster(bootstrapped):
+    super_sql("CREATE ROLE someone_else NOLOGIN")
+    try:
+        _refused_without_change("E-HARNESS-INVENTORY")
+    finally:
+        super_sql("DROP ROLE someone_else")
+
+
+@pytest.mark.tid("T12-09")
+def test_harness_refuses_product_role_dependency_outside_test_databases(bootstrapped):
+    super_sql("GRANT CONNECT ON DATABASE postgres TO tfai_app")
+    try:
+        _refused_without_change("E-HARNESS-DEPENDENCY")
+    finally:
+        super_sql("REVOKE CONNECT ON DATABASE postgres FROM tfai_app")
+
+
+@pytest.mark.tid("T12-09")
+def test_harness_refuses_endpoint_mismatch(bootstrapped):
+    _refused_without_change("E-HARNESS-ENDPOINT", env={"TFAI_DB_PORT": str(int(os.environ["TFAI_DB_PORT"]) + 1)})
+
+
+@pytest.mark.tid("T12-09")
+def test_concurrent_reset_is_refused_while_a_run_holds_the_cluster(bootstrapped):
+    assert_run_holds_harness_lock()
+    before = catalog_snapshot()
+    res = run_script("test_cluster_reset.sh", "tfai_test_main", "tfai_test_main")
+    assert res.returncode != 0 and "E-HARNESS-BUSY" in res.stderr, res.stderr[-600:]
+    assert catalog_snapshot() == before
 
 
 @pytest.mark.tid("T12-09")

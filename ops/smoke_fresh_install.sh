@@ -12,6 +12,7 @@ source ops/test_cluster_guard.sh
 # shellcheck source=ops/lib_server.sh
 source ops/lib_server.sh
 DB="${TFAI_DB_NAME:-tfai_test_smoke}"
+export TFAI_DB_HOST="${TFAI_DB_HOST:-127.0.0.1}"
 tfai_require_disposable "$DB"
 echo "RUN_ID=${TFAI_RUN_ID:-adhoc}"
 PYBIN="${TFAI_BASE_PYTHON:-python3.12}"
@@ -21,15 +22,16 @@ trap 'rc=$?; [ $rc -ne 0 ] && [ -f "$WORK/server.log" ] && { echo "--- server.lo
 step() { echo "== $*"; }
 # Test seam (T12-10): fail before the server starts and before any cluster change.
 if [ "${TFAI_SMOKE_FAIL_AT:-}" = before_server ]; then echo "SMOKE_INJECTED_FAILURE before_server" >&2; exit 1; fi
+tfai_harness_lock
 step "fresh venv from requirements.lock (--require-hashes)"
 "$PYBIN" -m venv "$WORK/venv"
 "$WORK/venv/bin/pip" install -q --require-hashes -r requirements.lock
 "$WORK/venv/bin/python" -c 'import django,psycopg;print("django",django.get_version(),"psycopg",psycopg.__version__)'
 rnd() { "$WORK/venv/bin/python" -c 'import secrets;print(secrets.token_urlsafe(24))'; }
-export TFAI_DB_HOST=127.0.0.1 TFAI_DB_NAME="$DB" TFAI_PYTHON="$WORK/venv/bin/python"
+export TFAI_DB_NAME="$DB" TFAI_PYTHON="$WORK/venv/bin/python"
 export TFAI_SECRET_KEY="$(rnd)" TFAI_OPERATOR_DB_PASSWORD="$(rnd)" TFAI_DB_PASSWORD="$(rnd)"
 step "reset disposable test cluster"
-ops/test_cluster_reset.sh "$DB"
+tfai_reset_cluster
 step "install_local.sh"
 ops/install_local.sh
 step "operator bootstrap + synthetic account + entitlement"
