@@ -16,7 +16,7 @@ from .conftest import app_dsn, synth_email
 REPO = Path(__file__).resolve().parent.parent
 
 
-@pytest.mark.tid("T12-01")
+@pytest.mark.tid("T12-01.1")
 def test_smoke_boot_and_health(bootstrapped):
     resp = Client().get("/healthz")
     assert resp.status_code == 200
@@ -26,7 +26,7 @@ def test_smoke_boot_and_health(bootstrapped):
     assert Client().get("/accounts/login/").status_code == 200
 
 
-@pytest.mark.tid("T12-01")
+@pytest.mark.tid("T12-01.1")
 def test_runtime_connects_as_unprivileged_app_role(bootstrapped):
     with connection.cursor() as cur:
         cur.execute(
@@ -36,7 +36,7 @@ def test_runtime_connects_as_unprivileged_app_role(bootstrapped):
         assert cur.fetchone() == ("tfai_app", False, False, False, False)
 
 
-@pytest.mark.tid("T12-01")
+@pytest.mark.tid("T12-01.1")
 def test_bootstrap_refuses_second_run(bootstrapped, pwfile):
     with pytest.raises(CommandError, match="E-BOOT-EXISTS"):
         call_command("tfai_bootstrap", email=synth_email("second-boot"), password_file=str(pwfile))
@@ -102,7 +102,7 @@ def test_compose_publishes_loopback_only():
     assert all(p.startswith('- "127.0.0.1:') for p in published), published
 
 
-@pytest.mark.tid("T12-01")
+@pytest.mark.tid("T12-01.1")
 def test_runtime_role_can_run_startup_migration_check(bootstrapped):
     """DEV-D02 regression: runserver calls check_migrations() as the runtime role."""
     from django.db.migrations.executor import MigrationExecutor

@@ -1,30 +1,45 @@
 #!/usr/bin/env bash
-# Evidence run: clean tree required; fresh database; full suite; logs, JUnit XML,
-# per-test-ID JSON; derived TEST/RTM 0.2. Required env: TFAI_PG_SUPER_URL.
+# Builder evidence run (C-06; FSD 0.3 §10.3). Required env: TFAI_PG_SUPER_URL (disposable,
+# marked test cluster). Creates evidence/runs/<RUN_ID>/ with: environment.json (run ID,
+# commit, clean-tree flag, measured server/package versions, exit statuses), test_run.log,
+# junit.xml and test_results.json (both carrying the run ID), fresh_install_smoke.log
+# (RUN_ID line, SMOKE_OK), run_validation.json and the derived TEST/RTM 0.3 builder status.
+# Independent runs (CP-03/CP-05) are recorded only on qa/sprint-NN, never here.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-OUT="${1:-evidence}"
-mkdir -p "$OUT"
-if [ -n "$(git status --porcelain)" ]; then echo "working tree not clean; commit first" >&2; exit 2; fi
-COMMIT="$(git rev-parse HEAD)"
+: "${TFAI_PG_SUPER_URL:?}"
 PY="${TFAI_PYTHON:-.venv/bin/python}"
-{
-  echo "tested_commit=$COMMIT"
-  echo "date=$(date --iso-8601=seconds)"
-  echo "python=$("$PY" -c 'import sys;print(sys.version.split()[0])')"
-  "$PY" -c 'import django,psycopg;print("django="+django.get_version());print("psycopg="+psycopg.__version__)'
-  echo "postgres_server=$(psql "$TFAI_PG_SUPER_URL" -XAtc 'select version()')"
-  echo "uname=$(uname -srm)"
-} > "$OUT/test_environment.txt"
-export TFAI_RESULTS_JSON="$PWD/$OUT/test_results.json"
-ops/run_tests.sh -v -p no:cacheprovider --junitxml="$OUT/junit.xml" > "$OUT/test_run.log" 2>&1
+if [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "working tree not clean; commit first" >&2; exit 2; fi
+RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$("$PY" -c 'import secrets;print(secrets.token_hex(3))')"
+OUT="evidence/runs/$RUN_ID"
+if [ -e "$OUT" ]; then echo "run directory $OUT already exists" >&2; exit 2; fi
+mkdir -p "$OUT"
+export TFAI_RUN_ID="$RUN_ID"
+COMMIT="$(git rev-parse HEAD)"
+SERVER_VERSION="$(psql "$TFAI_PG_SUPER_URL" -XAtq -c 'SELECT version()')"
+SERVER_VERSION_NUM="$(psql "$TFAI_PG_SUPER_URL" -XAtq -c 'SHOW server_version_num')"
+env_json() {  # PYTEST_EXIT SMOKE_EXIT
+  "$PY" - "$OUT/environment.json" "$RUN_ID" "$COMMIT" "$SERVER_VERSION" "$SERVER_VERSION_NUM" "$1" "$2" <<'PY'
+import json, platform, sys
+import django, psycopg
+path, run_id, commit, server, server_num, pytest_exit, smoke_exit = sys.argv[1:]
+json.dump({"run_id": run_id, "evidence_class": "BUILDER", "commit": commit, "clean_tree": True,
+           "server_version": server, "server_version_num": server_num,
+           "python": platform.python_version(), "django": django.get_version(), "psycopg": psycopg.__version__,
+           "uname": " ".join(platform.uname()[i] for i in (0, 2, 4)),
+           "pytest_exit": None if pytest_exit == "" else int(pytest_exit),
+           "smoke_exit": None if smoke_exit == "" else int(smoke_exit)}, open(path, "w"), indent=1)
+PY
+}
+env_json "" ""
+echo "RUN_ID=$RUN_ID commit=$COMMIT"
+TFAI_RESULTS_JSON="$PWD/$OUT/test_results.json" ops/run_tests.sh -v -p no:cacheprovider --junitxml="$OUT/junit.xml" \
+  > "$OUT/test_run.log" 2>&1
 STATUS=$?
-echo "exit_status=$STATUS" >> "$OUT/test_environment.txt"
 tail -3 "$OUT/test_run.log"
-echo "exit_status=$STATUS"
 ops/smoke_fresh_install.sh > "$OUT/fresh_install_smoke.log" 2>&1
 SMOKE=$?
-echo "smoke_exit_status=$SMOKE" >> "$OUT/test_environment.txt"
-echo "smoke_exit_status=$SMOKE"
-"$PY" tools/derive_test_status.py "$OUT/test_results.json" "$COMMIT" docs "$OUT/fresh_install_smoke.log" | tee "$OUT/derived_status.json"
-[ $STATUS -eq 0 ] && [ $SMOKE -eq 0 ]
+echo "pytest_exit=$STATUS smoke_exit=$SMOKE"
+env_json "$STATUS" "$SMOKE"
+"$PY" -I tools/validate_run.py "$OUT" > /dev/null || exit 2
+"$PY" -I tools/derive_test_status.py "$OUT" | tee "$OUT/derived_status.json"

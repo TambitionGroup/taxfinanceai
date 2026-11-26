@@ -70,7 +70,7 @@ def test_cpa_db_context_returns_only_selected_company_rows(fx):
                 assert scalar(conn, f"SELECT count(*) FROM {table} WHERE {col} = %s", [other]) == 0
 
 
-@pytest.mark.tid("T01-02")
+@pytest.mark.tid("T01-02.1")
 def test_forged_company_id_is_404_without_existence_signal_and_audited(fx):
     c = login(fx["u"]["USER-B"])
     real = c.get(f"/c/{fx['A']}/")
@@ -86,7 +86,7 @@ def test_forged_company_id_is_404_without_existence_signal_and_audited(fx):
     assert denies.get().company_id is None
 
 
-@pytest.mark.tid("T01-03")
+@pytest.mark.tid("T01-03.1")
 def test_runtime_session_cannot_reach_other_company(fx):
     with app_tx(user=fx["u"]["USER-B"], company=fx["B"]) as conn:
         assert scalar(conn, "SELECT count(*) FROM tfai_company WHERE id = %s", [fx["A"]]) == 0

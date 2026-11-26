@@ -211,7 +211,7 @@ def client_co(fx):
     return {"C": cid, "token": token}
 
 
-@pytest.mark.tid("T01-07")
+@pytest.mark.tid("T01-07.1")
 def test_cpa_client_is_owner_pending_with_cpa_membership_only(fx, client_co):
     cpa = fx["u"]["CPA-AB"]
     with app_tx(user=cpa, company=client_co["C"]) as conn:
@@ -225,7 +225,7 @@ def test_cpa_client_is_owner_pending_with_cpa_membership_only(fx, client_co):
     assert super_sql("SELECT count(*) FROM tfai_invitation WHERE token_sha256 = %s", [client_co["token"]])[0][0] == 0
 
 
-@pytest.mark.tid("T01-07")
+@pytest.mark.tid("T01-07.1")
 def test_cpa_confirmation_denied_by_authority_matrix(fx, client_co):
     resp = http(fx["u"]["CPA-AB"]).get(f"/c/{client_co['C']}/")
     t = resp.wsgi_request.tenant
@@ -254,7 +254,7 @@ def test_invitation_negative_paths(fx, client_co):
     assert error_code(resp) == "E-INV-SELF"
 
 
-@pytest.mark.tid("T01-08")
+@pytest.mark.tid("T01-08.1")
 def test_intended_recipient_becomes_first_owner_atomically(fx, client_co):
     u = fx["u"]
     c = http(u["OWNER-C"])

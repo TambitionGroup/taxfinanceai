@@ -10,7 +10,9 @@ Connections used:
 import json
 import os
 import secrets
+import subprocess
 import uuid
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tfai_site.settings")
@@ -28,8 +30,21 @@ from django.core.management import call_command  # noqa: E402
 # Test-only: fast hasher for synthetic identities (production default unchanged).
 settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
-RUN = secrets.token_hex(3)
+RUN = secrets.token_hex(3)  # suffix for synthetic identities in this session
+# C-06: evidence run identity (set by ops/evidence_run.sh); ad-hoc runs are never valid evidence.
+RUN_ID = os.environ.get("TFAI_RUN_ID") or f"adhoc-{RUN}"
 SYNTHETIC_DOMAIN = "synthetic.invalid"
+
+
+def _head_commit():
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent.parent,
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+HEAD_COMMIT = _head_commit()
 
 
 def synth_email(label):
@@ -83,13 +98,15 @@ _RESULTS = []
 
 
 def pytest_runtest_logreport(report):
-    if report.when == "call" or (report.when == "setup" and report.outcome != "passed"):
+    """Every call outcome, plus any setup or teardown that did not pass (C-06)."""
+    if report.when == "call" or report.outcome != "passed":
         tids = []
         for name, args in getattr(report, "tid_marks", []):
             tids.extend(args)
-        _RESULTS.append(
-            {"nodeid": report.nodeid, "outcome": report.outcome, "tids": tids, "duration_s": round(report.duration, 3)}
-        )
+        # setup/teardown failure -> "error"; a skip anywhere stays "skipped" (both invalidate evidence)
+        outcome = report.outcome if report.when == "call" else ("error" if report.failed else report.outcome)
+        _RESULTS.append({"nodeid": report.nodeid, "when": report.when, "outcome": outcome, "tids": tids,
+                         "duration_s": round(report.duration, 3)})
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -99,11 +116,18 @@ def pytest_runtest_makereport(item, call):
     rep.tid_marks = [(m.name, m.args) for m in item.iter_markers("tid")]
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _junit_run_id(record_testsuite_property):
+    """Embed the run ID in the JUnit XML so stale or foreign files are detectable (C-06)."""
+    record_testsuite_property("run_id", RUN_ID)
+
+
 def pytest_sessionfinish(session, exitstatus):
     path = os.environ.get("TFAI_RESULTS_JSON")
     if path:
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"run": RUN, "exitstatus": int(exitstatus), "results": _RESULTS}, fh, indent=1)
+            json.dump({"run": RUN_ID, "commit": HEAD_COMMIT, "exitstatus": int(exitstatus), "results": _RESULTS},
+                      fh, indent=1)
 
 
 def new_uuid():
