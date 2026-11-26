@@ -144,7 +144,7 @@ def test_malformed_output_fails_the_run_and_writes_no_proposal(users):
 # ---------------------------------------------------------------- payload isolation (T09-03, T09-10)
 @pytest.mark.tid("T09-03", "T09-10")
 def test_payload_holds_only_the_current_company_masked_and_no_secret(users, monkeypatch):
-    monkeypatch.setenv("TFAI_CLAUDE_API_KEY", "sk-SYNTHETIC-CANARY-SECRET-0001")
+    monkeypatch.setenv("TFAI_CLAUDE_API_KEY", "TFAI-SYNTHETIC-CANARY-SECRET-0001")
     co_a = skill_company(users, descriptions=("CANARY-COA-7731 OFFICE",))
     co_b = skill_company(users, owner="OWNER-B", members=(), descriptions=("CO-B Synthetic SOFTWARE 12345678901",))
     assert code(co_b["owner"], "task_create", company_id=co_b["A"], skill_version_id=co_b["skill"],
@@ -161,7 +161,7 @@ def test_payload_holds_only_the_current_company_masked_and_no_secret(users, monk
         "SELECT row_to_json(x)::text FROM (SELECT * FROM tfai_task_run WHERE company_id = %s) x "
         "UNION ALL SELECT row_to_json(e)::text FROM tfai_audit_event e WHERE company_id = %s "
         "UNION ALL SELECT row_to_json(x)::text FROM tfai_exception x WHERE company_id = %s", [co_b["A"]] * 3)])
-    assert "sk-SYNTHETIC-CANARY" not in blob + stored
+    assert "TFAI-SYNTHETIC-CANARY-SECRET" not in blob + stored
 
 
 # ---------------------------------------------------------------- start guards (T09-04.1, T09-07, T09-09, T09-12)
