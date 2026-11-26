@@ -88,7 +88,7 @@
 - **Tenant-specific tables:** `USING (company_id = (SELECT tfai_ctx_company_id()))`; the helper returns `app.company_id` only when it is a well-formed UUID **and** the context user holds an ACTIVE membership in it. Missing, malformed, forged or revoked context ⇒ NULL ⇒ 0 rows, never a cast error.
 - **Own-membership bootstrap (`membership`, `company`):** without validated company context, the caller's own rows only; with validated context, that company's rows only. No policy evaluates its own table through the caller's policy (non-recursive).
 - **Request middleware:** one transaction per request; clear context; `set_config('app.user_id', …, true)`; for routes with `company_id`, verify the caller's own ACTIVE membership (else identical 404 + DENY audit); `set_config('app.company_id', …, true)`; dispatch. Transaction-local settings vanish at commit, so persistent connections never carry context.
-- **SECURITY DEFINER:** context helpers plus the five tenancy functions of §3A.4; owner `tfai_svc`; `SET search_path = pg_catalog, pg_temp`; schema-qualified references; EXECUTE revoked from PUBLIC and granted to `tfai_app` only. No generic application bypass.
+- **SECURITY DEFINER:** context helpers plus the five tenancy functions of §3A.3; owner `tfai_svc`; `SET search_path = pg_catalog, pg_temp`; schema-qualified references; EXECUTE revoked from PUBLIC and granted to `tfai_app` only. No generic application bypass.
 - **AI calls:** unchanged from 0.1 (outside DB transactions; short result transaction rechecks membership, policy and epoch). Not implemented in B-01 to B-03.
 
 ---
@@ -125,30 +125,30 @@ Policies call helpers as scalar sub-selects, e.g. `company_id = (SELECT tfai_ctx
 | `tfai_membership` | SELECT | SELECT: `company_id = ctx_company` OR (`ctx_company IS NULL` AND `user_id = ctx_user`) (**non-recursive**: `ctx_company` is computed by a `tfai_svc` function whose own policy is `USING (true)`; the caller's policy is never re-entered) | SELECT, INSERT, UPDATE; ALL `USING (true)` | none |
 | `tfai_invitation` | SELECT on non-secret columns (not `token_sha256`) | SELECT: `company_id = ctx_company` AND (`ctx_role = 'OWNER'` OR `created_by = ctx_user`) | SELECT, INSERT, UPDATE; ALL `USING (true)` | none |
 | `tfai_entitlement` | SELECT | SELECT: `user_id = ctx_user` | SELECT; `USING (true)` | ALL `USING (true)` (Operator grants entitlements) |
-| `tfai_audit_event` | SELECT, INSERT | SELECT: `company_id = ctx_company`. INSERT CHECK: `actor_user_id = ctx_user` AND (`company_id IS NULL` OR `company_id = ctx_company`) | INSERT; CHECK `true` | SELECT, INSERT where `company_id IS NULL` |
+| `tfai_audit_event` | SELECT, INSERT | SELECT: `company_id = ctx_company`. INSERT CHECK: `actor_kind = 'USER'` AND `actor_user_id = ctx_user` AND (`company_id IS NULL` OR `company_id = ctx_company`) | INSERT; CHECK `true` | SELECT, INSERT where `company_id IS NULL` |
 | `tfai_instance` | SELECT | n/a (no RLS; singleton, no tenant data) | — | owner |
 
 No runtime role holds INSERT, UPDATE or DELETE on company, membership, invitation or entitlement. `tfai_audit_event` additionally has a trigger that rejects UPDATE, DELETE and TRUNCATE for every role.
 
-Django framework tables (`auth_user`, `django_session`, …) are not tenant tables and have no RLS. `tfai_app` gets SELECT on `auth_user` and UPDATE of `last_login` only; **no INSERT** (no self-registration at the database level). A CHECK constraint on `auth_user` forbids `is_staff` and `is_superuser`.
+Django framework tables (`auth_user`, `django_session`, …) are not tenant tables and have no RLS. `tfai_app` gets SELECT on `auth_user`, UPDATE of `last_login` and `password` only (Django login and hasher upgrade), full DML on `django_session`, and SELECT on `django_migrations` (startup migration check, DEV-D02); **no INSERT on `auth_user`** (no self-registration at the database level). A CHECK constraint on `auth_user` forbids `is_staff` and `is_superuser`.
 
 ### 3A.3 SECURITY DEFINER functions (owner `tfai_svc`, EXECUTE to `tfai_app` only)
 
-All take the actor from `tfai_ctx_user_id()`; none accepts an actor parameter. All raise `SQLSTATE 'TFA01'` with the error code as message.
+All take the actor from `tfai_ctx_user_id()` via `tfai_require_actor()` (also requires `auth_user.is_active`); none accepts an actor parameter. Shared helpers `tfai_require_actor`, `tfai_norm_email`, `tfai_check_invite_args` and `tfai_audit` are owned by `tfai_svc` and not executable by `tfai_app`. All raise `SQLSTATE 'TFA01'` with the error code as message.
 
 | Function | Authority check inside the function | Effect |
 |---|---|---|
 | `tfai_create_company(p_legal_name)` | Actor has entitlement `COMPANY_CREATE` | Company `ACTIVE`; actor `OWNER`; audit. |
 | `tfai_create_client_company(p_legal_name, p_owner_email, p_token_sha256, p_ttl_hours)` | Actor has entitlement `CPA_CLIENT_CREATE`; email is not the actor's own | Company `OWNER_PENDING`; actor `CPA`; one first-Owner invitation (role `OWNER`); audit. |
 | `tfai_invite_member(p_company_id, p_email, p_role, p_token_sha256, p_ttl_hours)` | `p_company_id = tfai_ctx_company_id()`; company row locked; actor ACTIVE `OWNER`; company `ACTIVE`; role ∈ {OWNER, USER, CPA} | Invitation; audit. |
-| `tfai_accept_invitation(p_token_sha256)` | Invitation row locked; unconsumed; unexpired; actor email equals `intended_email` (case-insensitive); actor has no ACTIVE membership in the company; creator still an ACTIVE member | Membership `identity_assurance = INVITE_TOKEN_ONLY`; first Owner turns `OWNER_PENDING` → `ACTIVE`; invitation consumed; audit. |
+| `tfai_accept_invitation(p_token_sha256)` | Invitation row locked; unconsumed; unexpired; actor email equals `intended_email` (case-insensitive); company row locked; actor has no ACTIVE membership in the company; inviter still an ACTIVE member (FIRST_OWNER, company still `OWNER_PENDING`) or still an ACTIVE Owner (MEMBER, company `ACTIVE`) | Membership `identity_assurance = INVITE_TOKEN_ONLY`; first Owner turns `OWNER_PENDING` → `ACTIVE`; invitation consumed; audit. |
 | `tfai_change_membership(p_company_id, p_membership_id, p_action, p_new_role)` | `p_company_id = tfai_ctx_company_id()`; **company row locked `FOR UPDATE` before any check**; actor ACTIVE `OWNER` re-read after the lock; company `ACTIVE`; target in same company and ACTIVE; `CHANGE_ROLE` on self → `E-AUTH-SELF-ROLE`; result leaves ≥ 1 ACTIVE Owner else `E-AUTH-LAST-OWNER` | `REVOKE` or `CHANGE_ROLE`; audit. |
 
 Backstop: deferred constraint triggers on `tfai_membership` and `tfai_company` reject any committed state where an `ACTIVE` company has no ACTIVE Owner. The trigger function is SECURITY DEFINER (owner `tfai_svc`) because a deferred trigger runs at COMMIT as the session user, whose RLS view is partial (DEV-D01). The company-row lock is the primary concurrency control; under READ COMMITTED each statement after the lock sees the committed state, so two Owners revoking each other concurrently cannot both succeed.
 
 ### 3A.4 Installation-level entitlements (F-02)
 
-`tfai_entitlement(user_id, kind)` with `kind ∈ {COMPANY_CREATE, CPA_CLIENT_CREATE}`. Granted only by the Operator CLI (`tfai_provision_user --entitlement ...`). It is not a tenant role, confers no access to any company, and cannot be self-granted (no runtime write path). The three tenant roles remain exactly `OWNER`, `USER`, `CPA`.
+`tfai_entitlement(user_id, kind)` with `kind ∈ {COMPANY_CREATE, CPA_CLIENT_CREATE}`. Granted and revoked only by the Operator CLI (`tfai_entitlement --email ... --grant|--revoke KIND`), each with an `OPERATOR` audit event. It is not a tenant role, confers no access to any company, and cannot be self-granted (no runtime write path). The three tenant roles remain exactly `OWNER`, `USER`, `CPA`.
 
 Mapping to the BRS-MVP authority matrix row "Create company": Owner Yes → `COMPANY_CREATE`; CPA OWNER_PENDING only → `CPA_CLIENT_CREATE`; User No → no entitlement.
 
@@ -166,7 +166,7 @@ Middleware, per request: open a transaction; if authenticated, `set_config('app.
 
 ### 3A.7 Pending workspace (OWNER_PENDING)
 
-Permitted: draft-preparation actions only (import sources, edit draft, draft export). Refused: confirmation/rejection, Skill activation, quarantine release, posting attestation, invoice send, full export, membership administration, invitations other than the first-Owner invitation created with the company. Proposal and other module routes do not exist yet; the matrix is enforced by `tenancy.authority` and will be called by B-04+ routes.
+Permitted: draft-preparation actions only (import sources, edit draft, draft export, propose a settings change — D9). Refused: confirmation/rejection, Skill activation, quarantine release, posting attestation, invoice send, full export, membership administration, invitations other than the first-Owner invitation created with the company. Proposal and other module routes do not exist yet; the matrix is enforced by `tenancy.authority` and will be called by B-04+ routes.
 
 ---
 
