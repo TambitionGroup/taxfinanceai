@@ -10,6 +10,7 @@ I-02 (active-account form): every `ACTIVE` company has at least one `ACTIVE` Own
 
 | Order | Lock | Taken by |
 |---|---|---|
+| L0 | transaction-level advisory lock `pg_advisory_xact_lock(hashtextextended('tfai-source-identity:' \|\| company_id, 0))` (B-04) | `sources.services.upload` only, before reading the identity candidates; it then takes only FK `KEY SHARE` on the company and account rows (weaker than L1/L2, same order). No function takes L0 after another lock, and nothing that takes L1–L3 takes L0 |
 | L1 | `tfai_company` row `FOR UPDATE`; several rows always in ascending `id` | `tfai_change_membership`, `tfai_invite_member`, `tfai_accept_invitation` (one company); `tfai_op_set_account_active` (every company where the account is an `ACTIVE` Owner, ascending); both deferred backstops at COMMIT |
 | L2 | `auth_user` row: `FOR SHARE` (actor or inviter re-check, `tfai_lock_active_actor`) or `FOR UPDATE` (operator toggle); FK `KEY SHARE` from membership/invitation writes | after L1 in every function that takes L1; first (no L1) only in `tfai_create_company` / `tfai_create_client_company`, which never wait on an existing company row |
 | L3 | `tfai_membership` / `tfai_invitation` rows `FOR UPDATE`, UPDATE/INSERT | after L1 and L2 |
@@ -46,6 +47,10 @@ The deferred backstops run at COMMIT. They lock (L1) every affected company, asc
 Under REPEATABLE READ the predicate would read a stale snapshot. The backstops therefore refuse any owner-affecting change made under REPEATABLE READ with `E-ISOLATION` (fail-closed). SERIALIZABLE is permitted: SSI detects the read/write dependency.
 
 Two direct superuser transactions that change Owners of several companies in different row orders can still deadlock at COMMIT. PostgreSQL then aborts one of them: a rollback on contention, never an invariant violation.
+
+## L0 (B-04 source identity)
+
+Two concurrent uploads to one company must not both classify themselves `UNIQUE` (or link to a record the other is creating). The upload serialises the identity decision per company with L0, held to the end of its transaction, so the second upload reads the first one's committed record. Uploads to different companies never contend (the key includes the company). An L0 holder waits only on row locks taken by L1/L2 writers (FK key-share against an operator's `FOR UPDATE`); those writers never wait on L0, so no cycle exists. Covered by `tests/test_b04_sources.py::test_concurrent_identical_uploads_serialise_on_the_company_identity_lock`: a held L0 makes two identical uploads wait on it (observed in `pg_stat_activity`), and on release they classify `UNIQUE` + `EXACT_DUPLICATE`. Removing the lock fails the test (mutation check, 2026-11-26).
 
 ## Tests
 
