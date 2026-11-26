@@ -18,6 +18,8 @@
 | OUT-05 | Low | `auth_user` (framework table) is readable by `tfai_app` in full (emails of all accounts). Required by Django authentication. | Accept for MVP or restrict via a view in a later slice; disclose under R-MVP-01. |
 | OUT-06 | Info | Invitations cannot be cancelled before expiry (not in FC-01). Expired/unused invitations simply lapse; inviter revocation voids them. | Add `cancel` in a later slice if the Owner requests it. |
 | OUT-07 | Info | `runserver` is Django's development server. | Production server choice is outside DEV-06A. |
+| OUT-09 | Medium | Nothing technically prevents starting the web process with `TFAI_OPERATOR_DB_*` set (which would configure the migrator alias in the web process). Separation is procedural (README §4). | Enforce in the deployment slice (separate env files / entrypoint check). |
+| OUT-10 | Low (MVP loopback) | No login throttling or lockout. | Required before any remote access (R-MVP-08). |
 | OUT-08 | Info | Membership revocation does not yet cascade to proposals/tasks (FC-05.06, FC-08.06) because those modules do not exist. | B-06, B-17, B-20. |
 
 ## Review findings status
