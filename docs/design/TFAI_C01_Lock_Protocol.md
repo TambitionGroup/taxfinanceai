@@ -1,6 +1,6 @@
 # TFAI C-01/C-08 lock protocol (detailed design; builder)
 
-Status: Implemented on `dev/sprint-01` (migration `0009_c01_lock_protocol`); answers REV-CHATGPT-006 S01R-01/S01R-02. Detailed design under FSD 0.3 §3.4, I-02, FC-01.03…FC-01.07, FC-01.13; it adds no business behaviour.
+Status: Implemented on `dev/sprint-01` (migrations `0009_c01_lock_protocol`, `0010_c01_membership_identity`); answers REV-CHATGPT-006 S01R-01/S01R-02 and REV-CHATGPT-007 S01R-02-R. Detailed design under FSD 0.3 §3.4, I-02, FC-01.03…FC-01.07, FC-01.13; it adds no business behaviour.
 
 ## Invariant
 
@@ -14,10 +14,20 @@ I-02 (active-account form): every `ACTIVE` company has at least one `ACTIVE` Own
 | L2 | `auth_user` row: `FOR SHARE` (actor or inviter re-check, `tfai_lock_active_actor`) or `FOR UPDATE` (operator toggle); FK `KEY SHARE` from membership/invitation writes | after L1 in every function that takes L1; first (no L1) only in `tfai_create_company` / `tfai_create_client_company`, which never wait on an existing company row |
 | L3 | `tfai_membership` / `tfai_invitation` rows `FOR UPDATE`, UPDATE/INSERT | after L1 and L2 |
 
-A transaction never requests an L1 lock after holding an L2 or L3 lock on another object. Because all product writers acquire locks in L1 → L2 → L3 order, and multiple L1 locks in ascending order, no wait-for cycle exists between product paths, including:
+Each product function acquires its locks in L1 → L2 → L3 order, taking several L1 locks in ascending order, and never requests an L1 lock after an L2 or L3 lock on another object. Scope of the deadlock-freedom claim: it holds between **single product function calls**, each in its own transaction, which is how the runtime (one function call per request transaction) and the Operator CLI (one `tfai_op_set_account_active` call per transaction) use them. For these, no wait-for cycle exists, including:
 
 - the case S01R-02 identified: the operator deactivates the account of an Owner who is revoking another member at the same time. The operator now takes the company lock (L1) before the account lock (L2). The revoke's foreign-key key-share on the revoker's account row (L2) is taken after that same company lock, so the two cannot form a cycle;
 - an acceptance or promotion racing a deactivation.
+
+**Not covered by the claim:**
+
+- transactions that combine several product functions;
+- direct SQL writers that already hold L2/L3 locks;
+- superuser maintenance.
+
+These may deadlock. PostgreSQL then aborts one transaction, which rolls back completely; the invariant is never violated, because the deferred backstops still run at COMMIT.
+
+**Membership identity is immutable** (migration 0010, S01R-02-R). `tfai_membership.company_id` and `user_id` cannot be updated by any writer (`E-MEMBERSHIP-IMMUTABLE`). The membership backstop therefore never has to consider an "old" company. Changes are status or role updates, or new rows.
 
 ## Re-checks after serialization (S01R-01)
 
@@ -26,7 +36,7 @@ A transaction never requests an L1 lock after holding an L2 or L3 lock on anothe
 - `tfai_op_set_account_active` works in this order:
   1. it reads the set S of companies where the account is an `ACTIVE` Owner;
   2. it locks S (L1, ascending), then the account (L2);
-  3. it reads the set again. If a company appeared that is not in S (a concurrent promotion committed in between), it raises `E-CONFLICT` and the whole transaction rolls back. There is no silent retry;
+  3. it reads the set again. If a company appeared that is not in S (a concurrent promotion committed in between), it raises `E-CONFLICT` and the whole transaction rolls back. There is no silent retry. This is tested deterministically: the promotion commits while the operator is observed waiting on an enumerated company;
   4. only then does it evaluate the active-account last-Owner predicate.
 
 ## Backstops (every writer, including a superuser)

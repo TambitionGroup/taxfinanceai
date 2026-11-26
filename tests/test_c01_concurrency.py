@@ -297,3 +297,42 @@ def test_repeated_revoke_vs_deactivation_of_the_revoker_never_deadlocks(tmp_path
         outcomes.append(res)
         assert active_account_owners(cid) >= 1
     assert not any(DEADLOCK in r.values() for r in outcomes), outcomes
+
+
+# ---------------------------------------------------------------- REV-CHATGPT-007 S01R-02-R
+@pytest.mark.tid("T01-29")
+def test_membership_company_and_user_identity_are_immutable(tmp_path):
+    """Moving the only active Owner membership to another company must not orphan the old company."""
+    c_a, (a1,), _ = owners_company(tmp_path, "IMMA", n_owners=1)
+    c_b, (b1,), _ = owners_company(tmp_path, "IMMB", n_owners=1)
+    mid = membership_id(c_a, a1)
+    for sql, params in (("UPDATE tfai_membership SET company_id = %s WHERE id = %s", [c_b, mid]),
+                        ("UPDATE tfai_membership SET user_id = %s WHERE id = %s", [b1.pk, mid])):
+        with pytest.raises(psycopg.Error, match="E-MEMBERSHIP-IMMUTABLE"):
+            super_sql(sql, params)
+    assert super_sql("SELECT company_id, user_id FROM tfai_membership WHERE id = %s", [mid]) == [(c_a, a1.pk)]
+    assert active_account_owners(c_a) == 1 and active_account_owners(c_b) == 1
+
+
+@pytest.mark.tid("T01-29")
+def test_owner_set_growth_between_enumeration_and_lock_is_refused_with_rollback(tmp_path):
+    """Operator enumerates U's Owner companies, waits on one of them, U is promoted elsewhere
+    and that commits: the re-enumeration after locking refuses E-CONFLICT and changes nothing."""
+    c1, (u, a1), _ = owners_company(tmp_path, "GROW1")
+    c2, (p,), _ = owners_company(tmp_path, "GROW2", n_owners=1)
+    assert accept(u, invite(p, c2, u.email, "USER")).status_code == 302
+    hold = psycopg.connect(app_dsn())
+    ctx(hold, a1, c1)
+    hold.execute("SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [c1, synth_email("grow"), "3" * 64])
+    bg = Background(migrator_dsn(), lambda c: deactivate(c, u))
+    assert wait_blocked(bg.pid), "operator did not wait on the enumerated company"
+    with psycopg.connect(app_dsn()) as promo:  # commits while the operator waits
+        ctx(promo, p, c2)
+        promo.execute("SELECT tfai_change_membership(%s, %s, 'CHANGE_ROLE', 'OWNER')", [c2, membership_id(c2, u)])
+    hold.commit()
+    hold.close()
+    result, state = bg.join()
+    assert result == "E-CONFLICT" and state != DEADLOCK
+    assert is_active(u) is True
+    assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE subject_ref = %s AND action = 'ACCOUNT_DEACTIVATED'",
+                     [f"user:{u.pk}"])[0][0] == 0
