@@ -6,7 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from tenancy.models import Instance
-from tenancy.operator import operator_alias, read_password_file
+from tenancy.operator import operator_alias, operator_audit, read_password_file
 
 
 class Command(BaseCommand):
@@ -29,4 +29,5 @@ class Command(BaseCommand):
             validate_password(password, user)
             user.set_password(password)
             user.save(using=alias)
+            operator_audit(alias, "INSTANCE_BOOTSTRAPPED", f"user:{user.pk}")
         self.stdout.write(f"BOOTSTRAPPED first_user_id={user.pk}")

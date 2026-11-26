@@ -26,3 +26,13 @@ def read_password_file(path):
     if not value:
         raise CommandError("E-PASSWORD-EMPTY")
     return value
+
+
+def operator_audit(alias, action, subject_ref, detail_json="{}"):
+    """Instance-level OPERATOR audit event (company NULL), permitted by RLS for tfai_migrator."""
+    with connections[alias].cursor() as cur:
+        cur.execute(
+            "INSERT INTO tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail)"
+            " VALUES (NULL, NULL, 'OPERATOR', %s, %s, %s::jsonb)",
+            [action, subject_ref, detail_json],
+        )

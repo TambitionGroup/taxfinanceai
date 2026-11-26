@@ -7,9 +7,31 @@
 <div class="banner">Owner pending: draft preparation only. No confirmation, activation or attestation until the first Owner accepts.</div>
 {% endif %}
 <h2>Members</h2>
-<table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Identity assurance</th></tr></thead><tbody>
+<table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Identity assurance</th>{% if can_manage %}<th>Manage</th>{% endif %}</tr></thead><tbody>
 {% for m in members %}
-<tr><td>{{ m.user.email }}</td><td>{{ m.role }}</td><td>{{ m.status }}</td><td>{{ m.identity_assurance }}</td></tr>
+<tr><td>{{ m.user.email }}</td><td>{{ m.role }}</td><td>{{ m.status }}</td><td>{{ m.identity_assurance }}</td>
+{% if can_manage %}<td>{% if m.status == "ACTIVE" %}
+ <form class="inline" method="post" action="/c/{{ company.id }}/members/{{ m.id }}/">{% csrf_token %}
+  <input type="hidden" name="action" value="CHANGE_ROLE">
+  <select name="new_role">{% for r in roles %}<option{% if r == m.role %} selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+  <button>Change role</button></form>
+ <form class="inline" method="post" action="/c/{{ company.id }}/members/{{ m.id }}/">{% csrf_token %}
+  <input type="hidden" name="action" value="REVOKE"><button>Revoke</button></form>
+{% endif %}</td>{% endif %}</tr>
 {% endfor %}
 </tbody></table>
+<p>Company created by {{ company.created_by.email }} on {{ company.created_at|date:"Y-m-d H:i" }}.</p>
+{% if invitations %}
+<h2>Invitations</h2>
+<table><thead><tr><th>Email</th><th>Role</th><th>Kind</th><th>Expires</th><th>Consumed</th></tr></thead><tbody>
+{% for i in invitations %}<tr><td>{{ i.intended_email }}</td><td>{{ i.role }}</td><td>{{ i.kind }}</td><td>{{ i.expires_at|date:"Y-m-d H:i" }}</td><td>{{ i.consumed_at|date:"Y-m-d H:i"|default:"—" }}</td></tr>{% endfor %}
+</tbody></table>
+{% endif %}
+{% if can_manage %}
+<h2>Invite a member</h2>
+<form method="post" action="/c/{{ company.id }}/invitations/">{% csrf_token %}
+ <label>Email <input type="email" name="email" required></label>
+ <label>Role <select name="role">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></label>
+ <button>Create invitation</button></form>
+{% endif %}
 {% endblock %}

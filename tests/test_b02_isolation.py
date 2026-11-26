@@ -23,10 +23,8 @@ def fx(tmp_path_factory, bootstrapped):
     u = {k: make_user(k, tmp) for k in ("OWNER-A", "USER-A", "CPA-AB", "USER-B", "OWNER-B", "USER-X")}
     a = super_company("CO-A Synthetic Ltd", u["OWNER-A"])
     b = super_company("CO-B Synthetic Inc", u["OWNER-B"])
-    super_membership(a, u["OWNER-A"], "OWNER")
     super_membership(a, u["USER-A"], "USER")
     super_membership(a, u["CPA-AB"], "CPA")
-    super_membership(b, u["OWNER-B"], "OWNER")
     super_membership(b, u["USER-B"], "USER")
     super_membership(b, u["CPA-AB"], "CPA")
     # Company-scoped audit rows so tenant-specific reads are non-trivial.

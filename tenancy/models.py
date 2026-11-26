@@ -99,3 +99,50 @@ class AuditEvent(models.Model):
             )
         ]
         indexes = [models.Index(fields=["company", "at"], name="tfai_audit_company_idx")]
+
+
+class Invitation(models.Model):
+    """One-use invitation. Only the SHA-256 of the token is stored; runtime has
+    no SELECT on ``token_sha256`` and no write access at all (functions only)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=12, choices=[("FIRST_OWNER", "First Owner"), ("MEMBER", "Member")])
+    token_sha256 = models.CharField(max_length=64, unique=True)
+    intended_email = models.CharField(max_length=254)
+    role = models.CharField(max_length=8, choices=ROLE_CHOICES)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True)
+    consumed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(db_default=models.functions.Now())
+
+    class Meta:
+        db_table = "tfai_invitation"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(role__in=["OWNER", "USER", "CPA"]), name="tfai_invitation_role"),
+            models.CheckConstraint(condition=models.Q(kind__in=["FIRST_OWNER", "MEMBER"]), name="tfai_invitation_kind"),
+            models.CheckConstraint(
+                condition=~models.Q(kind="FIRST_OWNER") | models.Q(role="OWNER"), name="tfai_invitation_first_owner_role"
+            ),
+            models.CheckConstraint(condition=models.Q(token_sha256__regex=r"^[0-9a-f]{64}$"), name="tfai_invitation_hash"),
+        ]
+
+
+class Entitlement(models.Model):
+    """Installation-level creation entitlement (F-02). Not a tenant role; grants
+    no company access; written only by the Operator CLI."""
+
+    KINDS = [("COMPANY_CREATE", "Create own company as Owner"), ("CPA_CLIENT_CREATE", "Create OWNER_PENDING client")]
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=20, choices=KINDS)
+    granted_at = models.DateTimeField(db_default=models.functions.Now())
+
+    class Meta:
+        db_table = "tfai_entitlement"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "kind"], name="tfai_entitlement_unique"),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=["COMPANY_CREATE", "CPA_CLIENT_CREATE"]), name="tfai_entitlement_kind"
+            ),
+        ]

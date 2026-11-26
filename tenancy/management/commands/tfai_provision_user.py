@@ -4,7 +4,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from tenancy.operator import operator_alias, read_password_file
+from tenancy.operator import operator_alias, operator_audit, read_password_file
 
 
 class Command(BaseCommand):
@@ -26,4 +26,5 @@ class Command(BaseCommand):
             validate_password(password, user)
             user.set_password(password)
             user.save(using=alias)
+            operator_audit(alias, "USER_PROVISIONED", f"user:{user.pk}")
         self.stdout.write(f"PROVISIONED user_id={user.pk}")

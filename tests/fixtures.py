@@ -13,11 +13,11 @@ import psycopg
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 
-from .conftest import app_dsn, super_sql, synth_email
+from .conftest import app_dsn, super_dsn, super_sql, synth_email
 
 
 def make_user(label, tmp_path):
-    email = synth_email(label)
+    email = synth_email(f"{label}-{secrets.token_hex(3)}")  # unique per module fixture
     pw = tmp_path / f"{label}.pw"
     pw.write_text(secrets.token_urlsafe(18))
     call_command("tfai_provision_user", email=email, password_file=str(pw))
@@ -26,12 +26,20 @@ def make_user(label, tmp_path):
     return user
 
 
-def super_company(name, created_by, state="ACTIVE"):
+def super_company(name, created_by, state="ACTIVE", owner_role="OWNER"):
+    """Company plus its creator's membership in ONE transaction (the deferred
+    last-Owner backstop rejects an ACTIVE company committed without an Owner)."""
     cid = uuid.uuid4()
-    super_sql(
-        "INSERT INTO tfai_company (id, legal_name, workspace_state, created_by_id) VALUES (%s, %s, %s, %s)",
-        [cid, name, state, created_by.pk],
-    )
+    with psycopg.connect(super_dsn()) as conn:
+        conn.execute(
+            "INSERT INTO tfai_company (id, legal_name, workspace_state, created_by_id) VALUES (%s, %s, %s, %s)",
+            [cid, name, state, created_by.pk],
+        )
+        conn.execute(
+            "INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
+            "VALUES (%s, %s, %s, 'ACTIVE', 'COMPANY_CREATOR')",
+            [cid, created_by.pk, owner_role],
+        )
     return cid
 
 
