@@ -7,7 +7,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends postgresql-clie
 WORKDIR /app
 COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock
-COPY --chown=tfai:tfai . .
+# Explicit product paths only (S01R-03); .dockerignore is deny-all with the same allowlist.
+COPY --chown=tfai:tfai manage.py ./
+COPY --chown=tfai:tfai tenancy ./tenancy
+COPY --chown=tfai:tfai tfai_site ./tfai_site
 USER tfai
 EXPOSE 8000
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000", "--noreload"]

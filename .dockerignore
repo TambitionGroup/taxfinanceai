@@ -1,0 +1,11 @@
+# Fail-closed build context (REV-CHATGPT-006 S01R-03): exclude everything, then
+# allow only the runtime product files the Dockerfile copies. Local env files,
+# Git metadata, evidence, docs, ops scripts, tests and virtualenvs never reach
+# the daemon or an image. .gitignore is not a Docker ignore file.
+**
+!requirements.lock
+!manage.py
+!tenancy
+!tfai_site
+**/__pycache__
+**/*.pyc

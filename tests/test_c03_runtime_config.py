@@ -5,12 +5,15 @@ load and ``manage.py runserver``), never left to automatic management-command
 checks. These tests start the real entry points in subprocesses and never run
 ``manage.py check``.
 """
+import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -174,3 +177,96 @@ def test_compose_runtime_service_gets_runtime_variables_only():
     assert not any(v in app_env for v in OPERATOR_VARS)
     assert all(v in op_env for v in OPERATOR_VARS)
     assert not (ROOT / ".env.example").exists()  # the combined file is retired
+
+
+# ---------------------------------------------------------------- S01R-03 build context and effective Compose config
+DOCKER = shutil.which("docker")
+
+
+def _docker_ok():
+    return DOCKER and subprocess.run([DOCKER, "version", "--format", "{{.Server.Version}}"],
+                                     capture_output=True, timeout=20).returncode == 0
+
+
+SECRET_LIKE = (".env", ".env.app", ".env.operator", ".env.db")
+
+
+@contextmanager
+def canary_files():
+    """Synthetic canary secrets in the (git-ignored) local env files; only files we create are removed."""
+    created, value = [], "TFAI_CANARY_" + secrets.token_hex(8)
+    content = {  # what a developer would put in each file (see the *.example files)
+        ".env": f"TFAI_PG_SUPER_PASSWORD={value}\n",
+        ".env.db": f"TFAI_PG_SUPER_PASSWORD={value}\n",
+        ".env.app": f"TFAI_SECRET_KEY={value}\nTFAI_DB_USER=tfai_app\nTFAI_DB_PASSWORD={value}\n",
+        ".env.operator": f"TFAI_OPERATOR_DB_USER=tfai_migrator\nTFAI_OPERATOR_DB_PASSWORD={value}\n",
+    }
+    for name in SECRET_LIKE:
+        p = ROOT / name
+        if not p.exists():
+            p.write_text(content[name])
+            created.append(p)
+    try:
+        yield value
+    finally:
+        for p in created:
+            p.unlink()
+
+
+@pytest.mark.tid("T12-07")
+def test_dockerfile_copies_explicit_product_paths_only():
+    lines = [l.split() for l in (ROOT / "Dockerfile").read_text().splitlines() if l.strip().upper().startswith(("COPY", "ADD"))]
+    assert not any(l[0].upper() == "ADD" for l in lines)
+    sources = [s for l in lines for s in l[1:-1] if not s.startswith("--")]
+    assert set(sources) == {"requirements.lock", "manage.py", "tenancy", "tfai_site"}, sources
+    ignore = [l.strip() for l in (ROOT / ".dockerignore").read_text().splitlines() if l.strip() and not l.startswith("#")]
+    assert ignore[0] == "**", "build context must be deny-all first"
+    assert {l[1:] for l in ignore if l.startswith("!")} == {"requirements.lock", "manage.py", "tenancy", "tfai_site"}
+
+
+@pytest.mark.tid("T12-07")
+@pytest.mark.env_optional("docker daemon")
+def test_build_context_canary_excludes_env_git_evidence_and_secrets(tmp_path):
+    if not _docker_ok():
+        pytest.skip("docker daemon unavailable")
+    tag = f"tfai-context-canary:{secrets.token_hex(4)}"
+    with canary_files() as value:
+        build = subprocess.run([DOCKER, "build", "-q", "-t", tag, "-f", "-", "."], cwd=ROOT, text=True,
+                               input="FROM scratch\nCOPY . /ctx/\n", capture_output=True, timeout=300)
+        assert build.returncode == 0, build.stderr[-1500:]
+    try:
+        cid = subprocess.run([DOCKER, "create", tag, "x"], capture_output=True, text=True, check=True).stdout.strip()
+        try:
+            tar = subprocess.run([DOCKER, "export", cid], capture_output=True, check=True, timeout=120).stdout
+        finally:
+            subprocess.run([DOCKER, "rm", cid], capture_output=True)
+    finally:
+        subprocess.run([DOCKER, "rmi", "-f", tag], capture_output=True)
+    import io
+    import tarfile
+
+    with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
+        names = [n for n in tf.getnames() if n.startswith("ctx/")]
+        blob = b"".join(tf.extractfile(m).read() for m in tf.getmembers() if m.isfile() and m.name.startswith("ctx/"))
+    top = {n.split("/")[1] for n in names if len(n.split("/")) > 1 and n.split("/")[1]}
+    assert top == {"manage.py", "requirements.lock", "tenancy", "tfai_site"}, top
+    assert value.encode() not in blob
+    assert not any("__pycache__" in n or n.endswith(".pyc") for n in names)
+
+
+@pytest.mark.tid("T12-07")
+@pytest.mark.env_optional("docker compose")
+def test_effective_compose_config_gives_operator_variables_to_operator_service_only():
+    if not _docker_ok():
+        pytest.skip("docker daemon unavailable")
+    with canary_files() as value:
+        res = subprocess.run([DOCKER, "compose", "--profile", "operator", "config", "--format", "json"], cwd=ROOT,
+                             capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr[-1500:]
+    cfg = json.loads(res.stdout)["services"]
+    app, op = cfg["app"]["environment"], cfg["operator"]["environment"]
+    assert not any(k.startswith("TFAI_OPERATOR_DB_") for k in app), sorted(app)
+    assert op.get("TFAI_OPERATOR_DB_PASSWORD") == value
+    assert "ports" not in cfg["operator"] and cfg["operator"].get("profiles") == ["operator"]
+    assert all(p.get("host_ip") == "127.0.0.1" for s in cfg.values() for p in s.get("ports", []))
+    assert "TFAI_PG_SUPER_PASSWORD" not in app and "TFAI_PG_SUPER_PASSWORD" not in op
