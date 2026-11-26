@@ -267,8 +267,10 @@ def _fake_python(tmp_path, on_term):
         "ignore": "signal.signal(signal.SIGTERM, signal.SIG_IGN)",
         "becomes_other": "signal.signal(signal.SIGTERM, lambda *a: os.execvp('sleep', ['sleep', '600']))",
     }[on_term]
+    ready = tmp_path / "handler.ready"  # written only after the SIGTERM handler is installed (no start-up race)
     script.write_text("#!/usr/bin/env bash\n"
-                      f"exec {sys.executable} -c \"import os, signal, time; {body}; time.sleep(600)\" \"$@\"\n")
+                      f"exec {sys.executable} -c \"import os, signal, time; {body}; open('{ready}', 'w').close(); "
+                      f"time.sleep(600)\" \"$@\"\n")
     script.chmod(0o755)
     return script
 
@@ -278,6 +280,7 @@ def _cleanup_session(tmp_path, fakepy):
             f"TFAI_PYTHON={fakepy}\n"
             f"tfai_server_start 127.0.0.1 1 {tmp_path}/server.log\n"
             "echo STARTED_PID=$TFAI_SERVER_PID\n"
+            f"for i in $(seq 1 100); do [ -e {tmp_path}/handler.ready ] && break; sleep 0.05; done\n"
             "tfai_server_cleanup\n")
     res = subprocess.run(["bash", "-c", body], cwd=ROOT, capture_output=True, text=True, timeout=60,
                          start_new_session=True)
