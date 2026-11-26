@@ -5,7 +5,7 @@
   "execution_mode": "CHECKPOINT",
   "auto_enabled": false,
   "checkpoint": "CP-02",
-  "status": "READY_FOR_REVIEW",
+  "status": "OWNER_CHECKPOINT_BLOCKED_BASELINE",
   "source_commit_sha": "b3f8efc45575dca4b041e076a60e5c3ff530237c",
   "target_commit_sha": "73f9f489c17d0e8a7d3b33d28863edb61483aefe",
   "replayed_source_head": "b0a987af03477c945bfe1c32ceda31201bf5293f",
@@ -19,10 +19,19 @@
   "evidence_location": "qa/sprint-01 (authoritative after migration)",
   "independent_product_tests": "NOT_EXECUTED",
   "open_defects": [
-    "Builder OUT-01 through OUT-10: not independently adjudicated"
+    "QA-S01-001",
+    "QA-S01-002",
+    "QA-S01-003",
+    "QA-S01-004",
+    "QA-S01-005",
+    "QA-S01-006",
+    "QA-S01-007",
+    "QA-S01-008",
+    "QA-S01-009",
+    "QA-S01-010"
   ],
   "owner_authorization": "TFAI-DEC-DEVOPS-001 V1.0–V1.2 (migration only)",
-  "next_eligible_checkpoint": "CP-03 after CP-02 review and Owner authorization; CP-04 correction if required and authorized",
+  "next_eligible_checkpoint": "Owner resolves baseline intake and merge disposition; Claude requirements/architecture review pending exact sources; CP-03/CP-04 not started",
   "pull_request_url": "https://github.com/walter-luo/taxfinanceai/pull/1",
   "base_commit_sha": "caf8624999bda2658d1736b180a49f7c5faf30a9",
   "migration_disposition": "PASS",
@@ -31,8 +40,13 @@
     "governance/evidence/sprint-01-api-migration.md",
     "governance/evidence/sprint-01-commit-sha-mapping.csv",
     "governance/evidence/sprint-01-remote-verification.md",
-    "https://github.com/walter-luo/taxfinanceai/pull/1"
+    "https://github.com/walter-luo/taxfinanceai/pull/1",
+    "governance/evidence/sprint-01-cp02-interim-review.md",
+    "governance/evidence/sprint-01-cp02-findings.csv",
+    "governance/evidence/governing-source-intake.md"
   ],
-  "independent_code_review": "NOT_EXECUTED",
-  "workflow_runs_observed": 0
+  "independent_code_review": "INTERIM_STATIC_REVIEW_CORRECTIONS_REQUIRED",
+  "workflow_runs_observed": 0,
+  "current_main_observed": "cf8e1a8c1586fa98bfc1a22739fb8766e8083a4c",
+  "pr_state_observed": "MERGED_BEFORE_REVIEW"
 }
