@@ -102,18 +102,23 @@ def pytest_runtest_logreport(report):
     if report.when == "call" or report.outcome != "passed":
         tids = []
         for name, args in getattr(report, "tid_marks", []):
-            tids.extend(args)
+            if name == "tid":
+                tids.extend(args)
         # setup/teardown failure -> "error"; a skip anywhere stays "skipped" (both invalidate evidence)
         outcome = report.outcome if report.when == "call" else ("error" if report.failed else report.outcome)
-        _RESULTS.append({"nodeid": report.nodeid, "when": report.when, "outcome": outcome, "tids": tids,
-                         "duration_s": round(report.duration, 3)})
+        rec = {"nodeid": report.nodeid, "when": report.when, "outcome": outcome, "tids": tids,
+               "duration_s": round(report.duration, 3)}
+        env_opt = [args for name, args in getattr(report, "tid_marks", []) if name == "env_optional"]
+        if env_opt:
+            rec["env_optional"] = list(env_opt[0])
+        _RESULTS.append(rec)
 
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield
     rep = outcome.get_result()
-    rep.tid_marks = [(m.name, m.args) for m in item.iter_markers("tid")]
+    rep.tid_marks = [(m.name, m.args) for m in item.iter_markers() if m.name in ("tid", "env_optional")]
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -122,11 +127,37 @@ def _junit_run_id(record_testsuite_property):
     record_testsuite_property("run_id", RUN_ID)
 
 
+_COLLECTED = []
+
+
+def pytest_report_header(config):
+    """Run- and commit-bound banner in the test log (C-06, S01R-06)."""
+    return [f"TFAI_RUN_ID={RUN_ID} COMMIT={HEAD_COMMIT}"]
+
+
+def pytest_collection_finish(session):
+    _COLLECTED[:] = [item.nodeid for item in session.items]
+
+
+def _measure_target():
+    """Measured through the runtime role on the database the tests actually use (S01R-06)."""
+    try:
+        with psycopg.connect(app_dsn()) as conn:
+            row = conn.execute(
+                "SELECT version(), current_setting('server_version_num'), inet_server_port(), "
+                "current_database(), current_user").fetchone()
+        keys = ("server_version", "server_version_num", "server_port", "database", "role")
+        return dict(zip(keys, (str(v) if v is not None else None for v in row)))
+    except (psycopg.Error, KeyError) as exc:
+        return {"error": exc.__class__.__name__}
+
+
 def pytest_sessionfinish(session, exitstatus):
     path = os.environ.get("TFAI_RESULTS_JSON")
     if path:
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"run": RUN_ID, "commit": HEAD_COMMIT, "exitstatus": int(exitstatus), "results": _RESULTS},
+            json.dump({"run": RUN_ID, "commit": HEAD_COMMIT, "exitstatus": int(exitstatus),
+                       "collected": _COLLECTED, "measured_target": _measure_target(), "results": _RESULTS},
                       fh, indent=1)
 
 

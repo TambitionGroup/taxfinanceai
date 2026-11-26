@@ -1,20 +1,34 @@
 #!/usr/bin/env python3
-"""Validate one evidence run directory (C-06; FSD 0.3 §10.3 rules 1-5; QA-S01-009).
+"""Validate one evidence run directory (C-06; REV-CHATGPT-006 S01R-06; FSD 0.3 §10.3).
 
-A run is valid only if every input was produced by **this** run and nothing
-failed. The validator refuses (exit 2, one reason per line):
+A run is valid only if every input was produced by **this** run, against the
+measured target, from an unchanged clean tree, and every collected test is
+accounted for exactly once. The validator refuses (exit 2, one reason per line):
 
-* a missing input file (environment, results JSON, JUnit XML, test log, smoke log);
-* a run ID that differs between the directory name, the environment record,
-  the results JSON, the JUnit XML and the smoke log (stale or foreign file);
-* a commit that differs between the environment record and the results JSON,
-  or a dirty working tree at run start;
-* missing measured versions (``SELECT version()``, Python, Django, psycopg);
-* a non-zero pytest or smoke exit status, any failed/errored test, any setup
-  or teardown error, JUnit failures/errors, or a smoke log without SMOKE_OK.
+Identity and provenance
+* a missing input (environment, results JSON, JUnit XML, test log, smoke log);
+* a run ID or commit that differs between any of: directory name, environment
+  record, results JSON, JUnit property, test-log banner, smoke log;
+* evidence class other than BUILDER (independent evidence lives on qa/sprint-NN);
+* a dirty tree at run start, or a changed tree or HEAD after the run.
 
-On success it writes ``run_validation.json`` (inputs with SHA-256, measured
-environment) and prints it. Usage: ``validate_run.py RUN_DIR``.
+Target
+* unmeasured versions, a server major version other than PostgreSQL 17, or a
+  runtime-connection measurement (database, role, port, version) that differs
+  from the environment record or is not tfai_app on a tfai_test_* database.
+
+Completeness and outcomes
+* duplicate collected node IDs or result records; a collected test without a
+  result, or a result for a test that was not collected;
+* a failed/errored test, a setup/teardown error, or a skip without an
+  env_optional marker;
+* JUnit test cases that do not match the collected node IDs one-to-one, JUnit
+  failures/errors, or JUnit skips that are not env_optional skips;
+* a test-log summary whose counts differ from the results, or that reports
+  failures/errors;
+* non-zero pytest or smoke exit status, or a smoke log without SMOKE_OK.
+
+On success it writes ``run_validation.json`` and prints it. Usage: ``validate_run.py RUN_DIR``.
 """
 import hashlib
 import json
@@ -32,6 +46,7 @@ INPUTS = {
 }
 VERSION_KEYS = ("server_version", "python", "django", "psycopg")
 RUN_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$")
+SUMMARY_RE = re.compile(r"^=+ (?P<body>.*) in [0-9.]+s(?: \([0-9:]+\))? =+$")
 
 
 class RunInvalid(Exception):
@@ -48,15 +63,41 @@ def _load_json(path, reasons, label):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        reasons.append(f"{label}: unreadable ({exc.__class__.__name__})")
+        reasons.append(f"{label}: unreadable or truncated ({exc.__class__.__name__})")
         return None
+
+
+def junit_nodeid(case):
+    """pytest JUnit (xunit2) classname 'tests.test_x' + name 'test_y[p]' -> 'tests/test_x.py::test_y[p]'."""
+    cls = case.get("classname", "")
+    parts = cls.split(".")
+    for i in range(len(parts), 0, -1):  # module path ends where a class part (CamelCase) would begin
+        if all(not p[:1].isupper() for p in parts[:i]):
+            mod, klass = parts[:i], parts[i:]
+            break
+    else:
+        mod, klass = parts, []
+    return "/".join(mod) + ".py::" + "::".join(klass + [case.get("name", "")])
+
+
+def _summary_counts(log_lines):
+    for line in reversed(log_lines):
+        m = SUMMARY_RE.match(line.strip())
+        if m:
+            counts = {}
+            for part in m.group("body").split(", "):
+                n, _, word = part.partition(" ")
+                if n.isdigit():
+                    counts[word.rstrip("s") if word != "passed" else word] = int(n)
+            return counts
+    return None
 
 
 def validate(run_dir):
     run_dir = Path(run_dir)
     reasons = []
     paths = {k: run_dir / v for k, v in INPUTS.items()}
-    for key, path in paths.items():
+    for path in paths.values():
         if not path.is_file():
             reasons.append(f"missing input: {path.name}")
     if reasons:
@@ -67,70 +108,133 @@ def validate(run_dir):
         reasons.append(f"run directory name {run_id!r} is not a run ID")
     env = _load_json(paths["environment"], reasons, "environment.json") or {}
     res = _load_json(paths["results"], reasons, "test_results.json") or {}
+    commit = env.get("commit", "")
 
-    # Run identity: every input must carry this run's ID.
+    # ---- identity and provenance
     if env.get("run_id") != run_id:
         reasons.append(f"environment.json run_id {env.get('run_id')!r} != {run_id!r}")
     if res.get("run") != run_id:
         reasons.append(f"test_results.json run {res.get('run')!r} != {run_id!r} (stale or foreign results)")
-    try:
-        junit = ET.parse(paths["junit"]).getroot()
-        props = {p.get("name"): p.get("value") for p in junit.iter("property")}
-        if props.get("run_id") != run_id:
-            reasons.append(f"junit.xml run_id {props.get('run_id')!r} != {run_id!r}")
-        suites = [junit] if junit.tag == "testsuite" else list(junit.iter("testsuite"))
-        tests = sum(int(s.get("tests", 0)) for s in suites)
-        bad = sum(int(s.get("failures", 0)) + int(s.get("errors", 0)) for s in suites)
-        if tests == 0:
-            reasons.append("junit.xml records no tests")
-        if bad:
-            reasons.append(f"junit.xml records {bad} failure(s)/error(s)")
-    except ET.ParseError:
-        reasons.append("junit.xml unreadable")
-    smoke = paths["smoke_log"].read_text(encoding="utf-8", errors="replace").splitlines()
-    if f"RUN_ID={run_id}" not in smoke:
-        reasons.append("smoke log does not belong to this run (RUN_ID line missing or different)")
-    if not smoke or smoke[-1].strip() != "SMOKE_OK":
-        reasons.append("smoke log does not end with SMOKE_OK")
-
-    # Source state and measured environment.
-    commit = env.get("commit", "")
+    if env.get("evidence_class") != "BUILDER":
+        reasons.append(f"evidence_class {env.get('evidence_class')!r} is not BUILDER")
     if not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
         reasons.append("environment.json commit missing or not a full SHA")
     if res.get("commit") != commit:
         reasons.append(f"test_results.json commit {res.get('commit')!r} != environment commit")
     if env.get("clean_tree") is not True:
         reasons.append("working tree was not clean at run start")
+    if env.get("post_run_clean") is not True:
+        reasons.append("working tree changed during the run")
+    if env.get("post_run_commit") != commit:
+        reasons.append(f"HEAD after the run {env.get('post_run_commit')!r} != tested commit")
+    log = paths["test_log"].read_text(encoding="utf-8", errors="replace").splitlines()
+    if f"TFAI_RUN_ID={run_id} COMMIT={commit}" not in [l.strip() for l in log]:
+        reasons.append("test_run.log banner does not bind this run ID and commit (stale or foreign log)")
+    smoke = paths["smoke_log"].read_text(encoding="utf-8", errors="replace").splitlines()
+    if f"RUN_ID={run_id}" not in smoke or f"COMMIT={commit}" not in smoke:
+        reasons.append("smoke log does not belong to this run (RUN_ID/COMMIT lines missing or different)")
+    if not smoke or smoke[-1].strip() != "SMOKE_OK":
+        reasons.append("smoke log does not end with SMOKE_OK")
+
+    # ---- target
     for key in VERSION_KEYS:
         if not env.get(key):
             reasons.append(f"measured version missing: {key}")
     if env.get("server_version") and not str(env["server_version"]).startswith("PostgreSQL "):
         reasons.append("server_version is not a measured SELECT version() string")
+    try:
+        num = int(env.get("server_version_num", ""))
+    except ValueError:
+        num = None
+    if num is None or not 170000 <= num < 180000:
+        reasons.append(f"PostgreSQL major is not 17 (server_version_num {env.get('server_version_num')!r})")
+    tgt = res.get("measured_target") or {}
+    if tgt.get("server_version_num") != str(env.get("server_version_num")):
+        reasons.append("runtime-connection server_version_num differs from the environment record")
+    if tgt.get("server_version") != env.get("server_version"):
+        reasons.append("runtime-connection version() differs from the environment record")
+    if str(tgt.get("server_port")) != str(env.get("server_port")):
+        reasons.append("runtime-connection port differs from the environment record (different target)")
+    if tgt.get("role") != "tfai_app" or not re.fullmatch(r"tfai_test_[a-z0-9_]{1,40}", tgt.get("database") or ""):
+        reasons.append("runtime measurement is not tfai_app on a tfai_test_* database")
 
-    # Outcomes.
+    # ---- completeness and outcomes
+    collected = res.get("collected") or []
+    results = res.get("results") or []
+    if not collected:
+        reasons.append("test_results.json records no collected tests")
+    if len(set(collected)) != len(collected):
+        reasons.append("duplicate collected node IDs")
+    calls = [r for r in results if r.get("when", "call") == "call"]
+    setup_skips = [r for r in results if r.get("when") == "setup" and r.get("outcome") == "skipped"]
+    accounted = [r["nodeid"] for r in calls + setup_skips]
+    if len(set(accounted)) != len(accounted):
+        reasons.append("duplicate result records")
+    missing = sorted(set(collected) - set(accounted))
+    extra = sorted(set(accounted) - set(collected))
+    if missing:
+        reasons.append(f"{len(missing)} collected test(s) without a result (truncated or partial run), e.g. {missing[0]}")
+    if extra:
+        reasons.append(f"{len(extra)} result(s) for tests that were not collected, e.g. {extra[0]}")
+    skipped_ok = set()
+    for r in results:
+        out, when = r.get("outcome"), r.get("when", "call")
+        if out == "passed":
+            continue
+        if out == "skipped" and r.get("env_optional"):
+            skipped_ok.add(r["nodeid"])
+            continue
+        reasons.append(f"{when} {out}: {r.get('nodeid')}" + (" (skip without env_optional)" if out == "skipped" else ""))
+    try:
+        root = ET.parse(paths["junit"]).getroot()
+        props = {p.get("name"): p.get("value") for p in root.iter("property")}
+        if props.get("run_id") != run_id:
+            reasons.append(f"junit.xml run_id {props.get('run_id')!r} != {run_id!r}")
+        cases = list(root.iter("testcase"))
+        ids = [junit_nodeid(c) for c in cases]
+        if sorted(ids) != sorted(collected):
+            diff = sorted(set(ids) ^ set(collected))
+            reasons.append(f"junit.xml test cases do not match the collected node IDs ({len(ids)} vs "
+                           f"{len(collected)}{', e.g. ' + diff[0] if diff else ''})")
+        for c, nid in zip(cases, ids):
+            if c.find("failure") is not None or c.find("error") is not None:
+                reasons.append(f"junit.xml failure/error: {nid}")
+            if c.find("skipped") is not None and nid not in skipped_ok:
+                reasons.append(f"junit.xml skip not declared env_optional: {nid}")
+    except ET.ParseError:
+        reasons.append("junit.xml unreadable")
+    counts = _summary_counts(log)
+    if counts is None:
+        reasons.append("test_run.log has no pytest summary line")
+    else:
+        if set(counts) - {"passed", "skipped", "deselected", "warning"}:
+            reasons.append(f"test_run.log summary reports {counts}")
+        n_passed = sum(1 for r in calls if r.get("outcome") == "passed")
+        if counts.get("passed", 0) != n_passed or counts.get("skipped", 0) != len(skipped_ok):
+            reasons.append(f"test_run.log summary {counts} differs from results ({n_passed} passed, "
+                           f"{len(skipped_ok)} skipped)")
+        if counts.get("deselected"):
+            reasons.append("test_run.log summary shows deselected tests (partial selection)")
     if env.get("pytest_exit") != 0 or res.get("exitstatus") != 0:
         reasons.append(f"pytest exit status {env.get('pytest_exit')}/{res.get('exitstatus')} is not 0")
     if env.get("smoke_exit") != 0:
         reasons.append(f"smoke exit status {env.get('smoke_exit')} is not 0")
-    results = res.get("results") or []
-    if not results:
-        reasons.append("test_results.json records no tests")
-    for r in results:
-        if r.get("outcome") != "passed":
-            reasons.append(f"{r.get('when', 'call')} {r.get('outcome')}: {r.get('nodeid')}")
 
     if reasons:
         raise RunInvalid(reasons)
-    summary = {
+    return {
         "run_id": run_id,
-        "evidence_class": env.get("evidence_class", "BUILDER"),
+        "evidence_class": "BUILDER",
         "commit": commit,
         "clean_tree": True,
-        "measured": {k: env[k] for k in VERSION_KEYS + ("server_version_num",) if k in env},
-        "tests_passed": sum(1 for r in results if r.get("when", "call") == "call"),
+        "post_run_clean": True,
+        "measured": {k: env[k] for k in VERSION_KEYS + ("server_version_num", "server_port") if k in env},
+        "measured_target": tgt,
+        "collected": len(collected),
+        "tests_passed": sum(1 for r in calls if r.get("outcome") == "passed"),
+        "env_optional_skipped": sorted(skipped_ok),
         "inputs": {INPUTS[k]: _sha256(p) for k, p in paths.items()},
     }
-    return summary
 
 
 def main(argv):

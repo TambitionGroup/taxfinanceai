@@ -8,9 +8,16 @@ Usage: derive_test_status.py RUN_DIR
 * Refuses if the repository HEAD differs from the tested commit (the TEST 0.3
   rows used must be the ones that were tested) or if the results reference a
   test ID with no TEST 0.3 row.
-* PASS: every executed test carrying the ID passed; FAIL otherwise (a valid run
-  has no failures, so FAIL cannot occur here). IDs not executed keep their
-  previous status and are counted as carried.
+* Coverage (S01R-07): every executed ID needs a builder declaration in
+  tests/coverage_declarations.csv. FULL and all tests passed -> PASS;
+  PARTIAL, or an env_optional test of the ID skipped -> PARTIAL, with the
+  executed and deferred subpredicates written into Actual_Result. One passed
+  test alone never promotes an assertion. IDs not executed keep their previous
+  status and are counted as carried.
+* T12-01.1 is linked to the run's fresh-install smoke log (validated SMOKE_OK)
+  by name and SHA-256.
+* The approved oracle is preserved: only Execution_Status, Actual_Result and
+  Evidence_Commit may differ from docs/ (asserted).
 * The PostgreSQL version is taken from the run's measured ``SELECT version()``.
 
 Writes RUN_DIR/TFAI_TEST_MVP_0.3_builder_derived.csv and
@@ -32,6 +39,8 @@ import validate_run  # noqa: E402
 
 TEST_03 = ROOT / "docs" / "TFAI_TEST_MVP_0.3_Candidate.csv"
 RTM_03 = ROOT / "docs" / "TFAI_RTM_MVP_0.3_Candidate.csv"
+COVERAGE = ROOT / "tests" / "coverage_declarations.csv"
+STATUS_COLUMNS = {"Execution_Status", "Actual_Result", "Evidence_Commit"}
 
 
 def fail(msg):
@@ -66,20 +75,46 @@ def main(argv):
     if unknown:
         fail(f"results reference IDs with no TEST 0.3 row: {unknown}")
 
+    declared = {r["Test_ID"]: r for r in csv.DictReader(COVERAGE.open(encoding="utf-8"))}
+    undeclared = sorted(set(by_tid) - set(declared))
+    if undeclared:
+        fail(f"executed IDs without a coverage declaration: {undeclared}")
+    original = {r["Test_ID"]: dict(r) for r in rows}
+    smoke_sha = summary["inputs"]["fresh_install_smoke.log"][:16]
     suffix = f" (builder run {summary['run_id']}, commit {commit[:12]}, {server})"
     status, carried = {}, []
     for row in rows:
         tid = row["Test_ID"]
-        runs = [r for r in by_tid.get(tid, []) if r.get("when", "call") == "call"]
+        runs = [r for r in by_tid.get(tid, []) if r.get("when", "call") in ("call", "setup")]
         if runs:
-            failed = [r for r in runs if r["outcome"] != "passed"]
-            st = "FAIL" if failed else "PASS"
+            passed = [r for r in runs if r["outcome"] == "passed"]
+            skipped = [r for r in runs if r["outcome"] == "skipped"]
+            failed = [r for r in runs if r["outcome"] not in ("passed", "skipped")]
+            decl = declared[tid]
+            if failed:
+                st = "FAIL"
+            elif decl["Coverage"] == "PARTIAL" or skipped:
+                st = "PARTIAL"
+            else:
+                st = "PASS"
+            detail = f"{st}: {len(passed)}/{len(runs)} tests passed"
+            if skipped:
+                detail += f"; {len(skipped)} env_optional test(s) not executed here"
+            detail += f"; executed: {decl['Executed_Subpredicates']}"
+            if decl["Deferred_Subpredicates"]:
+                detail += f"; NOT covered: {decl['Deferred_Subpredicates']}"
+            if tid == "T12-01.1":
+                detail += f"; fresh-install smoke SMOKE_OK (fresh_install_smoke.log sha256 {smoke_sha})"
             row["Execution_Status"] = st
-            row["Actual_Result"] = f"{st}: {len(runs) - len(failed)}/{len(runs)} tests passed{suffix}"
+            row["Actual_Result"] = detail + suffix
             row["Evidence_Commit"] = commit
         elif row["Execution_Status"] not in ("NOT_EXECUTED", "BLOCKED"):
             carried.append(tid)
         status[tid] = row["Execution_Status"]
+    for row in rows:  # approved oracle preserved
+        changed = {k for k in fields if row[k] != original[row["Test_ID"]][k]} - STATUS_COLUMNS
+        if changed:
+            fail(f"derivation would change approved columns {sorted(changed)} of {row['Test_ID']}")
     out_test = run_dir / "TFAI_TEST_MVP_0.3_builder_derived.csv"
     with out_test.open("w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=fields, lineterminator="\n")
@@ -102,7 +137,9 @@ def main(argv):
         "run_id": summary["run_id"], "evidence_class": summary["evidence_class"], "tested_commit": commit,
         "server": server, "status_counts": dict(Counter(status.values())),
         "executed_ids": sorted(by_tid), "carried_without_execution": carried,
-        "alpha_exit_p0": {"pass": sum(r["Execution_Status"] == "PASS" for r in alpha_p0), "total": len(alpha_p0)},
+        "alpha_exit_p0": {"pass": sum(r["Execution_Status"] == "PASS" for r in alpha_p0),
+                          "partial": sorted(r["Test_ID"] for r in alpha_p0 if r["Execution_Status"] == "PARTIAL"),
+                          "total": len(alpha_p0)},
     }, indent=1))
 
 

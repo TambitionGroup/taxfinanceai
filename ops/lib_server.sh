@@ -49,19 +49,33 @@ tfai_server_wait_healthy() {
   return 1
 }
 
+_tfai_is_our_server() {  # PID: same kernel start time, child of this shell, command line manage.py runserver
+  local pid="$1"
+  [ -n "$TFAI_SERVER_START" ] && [ "$(_tfai_proc_start "$pid")" = "$TFAI_SERVER_START" ] \
+    && [ "$(_tfai_proc_ppid "$pid")" = "$$" ] \
+    && tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q "manage.py runserver"
+}
+
 tfai_server_cleanup() {
   local pid="$TFAI_SERVER_PID" i
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 0
-  if [ -z "$TFAI_SERVER_START" ] || [ "$(_tfai_proc_start "$pid")" != "$TFAI_SERVER_START" ] \
-     || [ "$(_tfai_proc_ppid "$pid")" != "$$" ] \
-     || ! tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q "manage.py runserver"; then
+  if ! _tfai_is_our_server "$pid"; then
     kill -0 "$pid" 2>/dev/null && echo "cleanup: PID $pid not validated as the server this shell started; not killed" >&2
     TFAI_SERVER_PID=""
     return 0
   fi
   kill "$pid" 2>/dev/null || true
   for i in $(seq 1 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
-  kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
+  if kill -0 "$pid" 2>/dev/null; then
+    # S01R-08: re-validate before escalating; the PID may have exited and been reused or exec'd.
+    if _tfai_is_our_server "$pid"; then
+      kill -9 "$pid" 2>/dev/null || true
+    else
+      echo "cleanup: PID $pid identity changed after SIGTERM; not escalated to SIGKILL" >&2
+      TFAI_SERVER_PID=""
+      return 0
+    fi
+  fi
   wait "$pid" 2>/dev/null || true
   TFAI_SERVER_PID=""
 }

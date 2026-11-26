@@ -260,26 +260,80 @@ def test_cleanup_refuses_a_pid_it_cannot_validate(tmp_path):
     assert "not validated" in res.stderr
 
 
-# ---------------------------------------------------------------- T12-11 (C-06)
+def _fake_python(tmp_path, on_term):
+    """A TFAI_PYTHON stand-in whose process (cmdline: ... manage.py runserver ...) reacts to SIGTERM."""
+    script = tmp_path / "fakepy"
+    body = {
+        "ignore": "signal.signal(signal.SIGTERM, signal.SIG_IGN)",
+        "becomes_other": "signal.signal(signal.SIGTERM, lambda *a: os.execvp('sleep', ['sleep', '600']))",
+    }[on_term]
+    script.write_text("#!/usr/bin/env bash\n"
+                      f"exec {sys.executable} -c \"import os, signal, time; {body}; time.sleep(600)\" \"$@\"\n")
+    script.chmod(0o755)
+    return script
+
+
+def _cleanup_session(tmp_path, fakepy):
+    body = ("source ops/lib_server.sh\n"
+            f"TFAI_PYTHON={fakepy}\n"
+            f"tfai_server_start 127.0.0.1 1 {tmp_path}/server.log\n"
+            "echo STARTED_PID=$TFAI_SERVER_PID\n"
+            "tfai_server_cleanup\n")
+    res = subprocess.run(["bash", "-c", body], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                         start_new_session=True)
+    return res, int(res.stdout.split("STARTED_PID=")[1].split()[0])
+
+
+@pytest.mark.tid("T12-10")
+def test_cleanup_escalates_to_sigkill_only_for_the_revalidated_server(tmp_path):
+    res, pid = _cleanup_session(tmp_path, _fake_python(tmp_path, "ignore"))
+    assert not _alive(pid), res.stderr
+
+
+@pytest.mark.tid("T12-10")
+def test_cleanup_does_not_sigkill_a_pid_whose_identity_changed(tmp_path):
+    res, pid = _cleanup_session(tmp_path, _fake_python(tmp_path, "becomes_other"))
+    try:
+        assert _alive(pid), "a PID now running another program was killed"
+        assert "identity changed" in res.stderr, res.stderr
+    finally:
+        os.kill(pid, 9)
+
+
+# ---------------------------------------------------------------- T12-11 (C-06; S01R-06/07)
 RUN_ID = "20261126T160000Z-abc123"
 COMMIT = "a" * 40
+NODES = ["tests/test_t.py::test_a", "tests/test_t.py::test_b[x]", "tests/test_t.py::test_c"]
+SERVER = "PostgreSQL 17.12 on x86_64-pc-linux-gnu"
 
 
-def write_valid_run(base):
+def write_valid_run(base, commit=COMMIT, tids=(["T01-01"], ["T01-01"], ["T12-11"]), env_optional_skip=False):
     d = base / RUN_ID
     d.mkdir()
-    env = {"run_id": RUN_ID, "commit": COMMIT, "clean_tree": True, "evidence_class": "BUILDER",
-           "server_version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu", "server_version_num": "170012",
+    env = {"run_id": RUN_ID, "commit": commit, "clean_tree": True, "post_run_clean": True, "post_run_commit": commit,
+           "evidence_class": "BUILDER", "server_version": SERVER, "server_version_num": "170012", "server_port": "5547",
            "python": "3.12.3", "django": "5.2.19", "psycopg": "3.3.9", "pytest_exit": 0, "smoke_exit": 0}
     (d / "environment.json").write_text(json.dumps(env))
-    results = {"run": RUN_ID, "commit": COMMIT, "exitstatus": 0,
-               "results": [{"nodeid": "tests/t.py::a", "when": "call", "outcome": "passed", "tids": ["T01-01"]}]}
-    (d / "test_results.json").write_text(json.dumps(results))
+    results = [{"nodeid": n, "when": "call", "outcome": "passed", "tids": list(t)} for n, t in zip(NODES, tids)]
+    if env_optional_skip:
+        results[2] = {"nodeid": NODES[2], "when": "setup", "outcome": "skipped", "tids": list(tids[2]),
+                      "env_optional": ["docker daemon"]}
+    target = {"server_version": SERVER, "server_version_num": "170012", "server_port": "5547",
+              "database": "tfai_test_main", "role": "tfai_app"}
+    (d / "test_results.json").write_text(json.dumps({"run": RUN_ID, "commit": commit, "exitstatus": 0,
+                                                     "collected": NODES, "measured_target": target,
+                                                     "results": results}))
+    cases = "".join(f'<testcase classname="tests.test_t" name="{n.split("::")[1]}"'
+                    + ('><skipped message="docker daemon unavailable"/></testcase>'
+                       if env_optional_skip and n == NODES[2] else "/>") for n in NODES)
+    skipped = 1 if env_optional_skip else 0
     (d / "junit.xml").write_text(
-        f'<testsuites><testsuite name="pytest" tests="1" failures="0" errors="0"><properties>'
-        f'<property name="run_id" value="{RUN_ID}"/></properties><testcase name="a"/></testsuite></testsuites>')
-    (d / "test_run.log").write_text("1 passed\n")
-    (d / "fresh_install_smoke.log").write_text(f"RUN_ID={RUN_ID}\n== steps\nSMOKE_OK\n")
+        f'<testsuites><testsuite name="pytest" tests="3" failures="0" errors="0" skipped="{skipped}"><properties>'
+        f'<property name="run_id" value="{RUN_ID}"/></properties>{cases}</testsuite></testsuites>')
+    summary = "2 passed, 1 skipped" if env_optional_skip else "3 passed"
+    (d / "test_run.log").write_text(f"platform linux\nTFAI_RUN_ID={RUN_ID} COMMIT={commit}\ncollected 3 items\n"
+                                    f"============================= {summary} in 1.23s =============================\n")
+    (d / "fresh_install_smoke.log").write_text(f"RUN_ID={RUN_ID}\nCOMMIT={commit}\n== steps\nSMOKE_OK\n")
     return d
 
 
@@ -289,78 +343,121 @@ def mutate_json(path, **changes):
     path.write_text(json.dumps(data))
 
 
+def _edit(path, old, new):
+    t = path.read_text()
+    assert old in t
+    path.write_text(t.replace(old, new))
+
+
 @pytest.mark.tid("T12-11")
-def test_valid_run_records_commit_clean_tree_and_measured_versions(tmp_path):
+def test_valid_run_records_commit_clean_tree_and_measured_target(tmp_path):
     summary = validate_run.validate(write_valid_run(tmp_path))
-    assert summary["commit"] == COMMIT and summary["clean_tree"] is True
+    assert summary["commit"] == COMMIT and summary["clean_tree"] is True and summary["post_run_clean"] is True
     assert summary["measured"]["server_version"].startswith("PostgreSQL 17.12")
+    assert summary["measured_target"]["role"] == "tfai_app" and summary["collected"] == 3
     assert {"python", "django", "psycopg"} <= set(summary["measured"])
     assert set(summary["inputs"]) == set(validate_run.INPUTS.values())
 
 
-def _stale(d):
-    mutate_json(d / "test_results.json", run="20261125T104904Z-0a0b0c")
+@pytest.mark.tid("T12-11")
+def test_env_optional_skip_is_accepted_and_reported(tmp_path):
+    summary = validate_run.validate(write_valid_run(tmp_path, env_optional_skip=True))
+    assert summary["env_optional_skipped"] == [NODES[2]]
 
 
-def _missing_json(d):
-    (d / "test_results.json").unlink()
+def _results(d):
+    return json.loads((d / "test_results.json").read_text())
 
 
-def _failed_teardown(d):
-    data = json.loads((d / "test_results.json").read_text())
-    data["results"].append({"nodeid": "tests/t.py::a", "when": "teardown", "outcome": "error", "tids": []})
+def _put_results(d, data):
     (d / "test_results.json").write_text(json.dumps(data))
 
 
-def _missing_smoke(d):
-    (d / "fresh_install_smoke.log").unlink()
+def m_stale(d): mutate_json(d / "test_results.json", run="20261125T104904Z-0a0b0c")
+def m_missing_json(d): (d / "test_results.json").unlink()
+def m_truncated_json(d): (d / "test_results.json").write_text((d / "test_results.json").read_text()[:-40])
+def m_missing_smoke(d): (d / "fresh_install_smoke.log").unlink()
+def m_failed_smoke(d): _edit(d / "fresh_install_smoke.log", "SMOKE_OK\n", "FAIL: no company redirect\n")
+def m_foreign_smoke(d): _edit(d / "fresh_install_smoke.log", f"RUN_ID={RUN_ID}", "RUN_ID=20261125T104904Z-0a0b0c")
+def m_dirty(d): mutate_json(d / "environment.json", clean_tree=False)
+def m_dirty_after(d): mutate_json(d / "environment.json", post_run_clean=False)
+def m_head_moved(d): mutate_json(d / "environment.json", post_run_commit="c" * 40)
+def m_commit_mismatch(d): mutate_json(d / "test_results.json", commit="b" * 40)
+def m_no_server(d): mutate_json(d / "environment.json", server_version="")
+def m_pg16(d): mutate_json(d / "environment.json", server_version_num="160009")
+def m_independent(d): mutate_json(d / "environment.json", evidence_class="INDEPENDENT")
+def m_junit_foreign(d): _edit(d / "junit.xml", f'value="{RUN_ID}"', 'value="20261125T104904Z-0a0b0c"')
+def m_stale_log(d): _edit(d / "test_run.log", f"TFAI_RUN_ID={RUN_ID}", "TFAI_RUN_ID=20261125T104904Z-0a0b0c")
+def m_log_counts(d): _edit(d / "test_run.log", "3 passed", "2 passed")
+def m_log_failed(d): _edit(d / "test_run.log", "3 passed", "1 failed, 2 passed")
+def m_deselected(d): _edit(d / "test_run.log", "3 passed", "3 passed, 4 deselected")
 
 
-def _failed_smoke(d):
-    (d / "fresh_install_smoke.log").write_text(f"RUN_ID={RUN_ID}\nFAIL: no company redirect\n")
+def m_failed_teardown(d):
+    data = _results(d)
+    data["results"].append({"nodeid": NODES[0], "when": "teardown", "outcome": "error", "tids": []})
+    _put_results(d, data)
 
 
-def _foreign_smoke(d):
-    (d / "fresh_install_smoke.log").write_text("RUN_ID=20261125T104904Z-0a0b0c\nSMOKE_OK\n")
-
-
-def _dirty(d):
-    mutate_json(d / "environment.json", clean_tree=False)
-
-
-def _commit_mismatch(d):
-    mutate_json(d / "test_results.json", commit="b" * 40)
-
-
-def _no_server_version(d):
-    mutate_json(d / "environment.json", server_version="")
-
-
-def _failed_test(d):
-    data = json.loads((d / "test_results.json").read_text())
+def m_failed_test(d):
+    data = _results(d)
     data["results"][0]["outcome"] = "failed"
-    data["exitstatus"] = 1
-    (d / "test_results.json").write_text(json.dumps(data))
+    _put_results(d, data)
 
 
-def _junit_foreign(d):
-    t = (d / "junit.xml").read_text().replace(RUN_ID, "20261125T104904Z-0a0b0c")
-    (d / "junit.xml").write_text(t)
+def m_result_dropped(d):
+    data = _results(d)
+    data["results"] = data["results"][:2]
+    _put_results(d, data)
+
+
+def m_duplicate(d):
+    data = _results(d)
+    data["results"].append(dict(data["results"][0]))
+    _put_results(d, data)
+
+
+def m_skip_undeclared(d):
+    data = _results(d)
+    data["results"][2] = {"nodeid": NODES[2], "when": "setup", "outcome": "skipped", "tids": ["T12-11"]}
+    _put_results(d, data)
+
+
+def m_junit_case_missing(d): _edit(d / "junit.xml", '<testcase classname="tests.test_t" name="test_c"/>', "")
+def m_junit_other_case(d): _edit(d / "junit.xml", 'name="test_c"', 'name="test_zzz"')
+def m_target_port(d): mutate_json(d / "test_results.json", measured_target={**_results(d)["measured_target"], "server_port": "5432"})
+def m_target_role(d): mutate_json(d / "test_results.json", measured_target={**_results(d)["measured_target"], "role": "postgres"})
 
 
 @pytest.mark.tid("T12-11")
 @pytest.mark.parametrize("mutation, reason", [
-    (_stale, "stale or foreign results"),
-    (_missing_json, "missing input: test_results.json"),
-    (_failed_teardown, "teardown error"),
-    (_missing_smoke, "missing input: fresh_install_smoke.log"),
-    (_failed_smoke, "does not end with SMOKE_OK"),
-    (_foreign_smoke, "smoke log does not belong to this run"),
-    (_dirty, "working tree was not clean"),
-    (_commit_mismatch, "!= environment commit"),
-    (_no_server_version, "measured version missing: server_version"),
-    (_failed_test, "call failed"),
-    (_junit_foreign, "junit.xml run_id"),
+    (m_stale, "stale or foreign results"),
+    (m_missing_json, "missing input: test_results.json"),
+    (m_truncated_json, "unreadable or truncated"),
+    (m_failed_teardown, "teardown error"),
+    (m_missing_smoke, "missing input: fresh_install_smoke.log"),
+    (m_failed_smoke, "does not end with SMOKE_OK"),
+    (m_foreign_smoke, "smoke log does not belong to this run"),
+    (m_dirty, "working tree was not clean"),
+    (m_dirty_after, "working tree changed during the run"),
+    (m_head_moved, "HEAD after the run"),
+    (m_commit_mismatch, "!= environment commit"),
+    (m_no_server, "measured version missing: server_version"),
+    (m_pg16, "PostgreSQL major is not 17"),
+    (m_independent, "is not BUILDER"),
+    (m_failed_test, "call failed"),
+    (m_junit_foreign, "junit.xml run_id"),
+    (m_stale_log, "test_run.log banner does not bind"),
+    (m_log_counts, "differs from results"),
+    (m_log_failed, "summary reports"),
+    (m_deselected, "deselected"),
+    (m_result_dropped, "without a result"),
+    (m_duplicate, "duplicate result records"),
+    (m_skip_undeclared, "skip without env_optional"),
+    (m_junit_case_missing, "do not match the collected node IDs"),
+    (m_junit_other_case, "do not match the collected node IDs"),
+    (m_target_port, "different target"),
+    (m_target_role, "not tfai_app on a tfai_test_* database"),
 ])
 def test_invalid_runs_are_refused_with_a_reason(tmp_path, mutation, reason):
     d = write_valid_run(tmp_path)
@@ -370,14 +467,46 @@ def test_invalid_runs_are_refused_with_a_reason(tmp_path, mutation, reason):
     assert any(reason in r for r in e.value.reasons), e.value.reasons
 
 
+def _derive(d):
+    return subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "derive_test_status.py"), str(d)],
+                          capture_output=True, text=True, timeout=60)
+
+
 @pytest.mark.tid("T12-11")
 def test_derivation_refuses_an_invalid_run(tmp_path):
     d = write_valid_run(tmp_path)
-    _stale(d)
-    res = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "derive_test_status.py"), str(d)],
-                         capture_output=True, text=True, timeout=60)
+    m_stale(d)
+    res = _derive(d)
     assert res.returncode != 0 and "stale or foreign results" in res.stderr
     assert not list(d.glob("TFAI_TEST_*"))
+
+
+@pytest.mark.tid("T12-11")
+def test_derivation_marks_declared_partial_and_skipped_coverage_partial(tmp_path):
+    from .conftest import HEAD_COMMIT
+
+    d = write_valid_run(tmp_path, commit=HEAD_COMMIT, tids=(["T01-01"], ["T01-27"], ["T12-07"]), env_optional_skip=True)
+    res = _derive(d)
+    assert res.returncode == 0, res.stderr
+    import csv
+
+    rows = {r["Test_ID"]: r for r in csv.DictReader((d / "TFAI_TEST_MVP_0.3_builder_derived.csv").open())}
+    assert rows["T01-01"]["Execution_Status"] == "PASS"
+    assert rows["T01-27"]["Execution_Status"] == "PARTIAL" and "NOT covered" in rows["T01-27"]["Actual_Result"]
+    assert rows["T12-07"]["Execution_Status"] == "PARTIAL" and "env_optional" in rows["T12-07"]["Actual_Result"]
+    approved = {r["Test_ID"]: r for r in csv.DictReader((ROOT / "docs" / "TFAI_TEST_MVP_0.3_Candidate.csv").open())}
+    for tid in ("T01-01", "T01-27", "T12-07"):
+        assert rows[tid]["Expected_Oracle"] == approved[tid]["Expected_Oracle"]
+        assert rows[tid]["Stimulus"] == approved[tid]["Stimulus"]
+
+
+@pytest.mark.tid("T12-11")
+def test_derivation_refuses_executed_id_without_coverage_declaration(tmp_path):
+    from .conftest import HEAD_COMMIT
+
+    d = write_valid_run(tmp_path, commit=HEAD_COMMIT, tids=(["T01-01"], ["T01-01"], ["T01-28"]))
+    res = _derive(d)
+    assert res.returncode != 0 and "without a coverage declaration" in res.stderr
 
 
 @pytest.mark.tid("T12-11")
