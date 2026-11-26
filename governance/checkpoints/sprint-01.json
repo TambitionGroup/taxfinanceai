@@ -5,13 +5,13 @@
   "execution_mode": "CHECKPOINT",
   "auto_enabled": false,
   "checkpoint": "CP-02",
-  "status": "MIGRATION_PENDING",
+  "status": "READY_FOR_REVIEW",
   "source_commit_sha": "b3f8efc45575dca4b041e076a60e5c3ff530237c",
-  "target_commit_sha": null,
+  "target_commit_sha": "73f9f489c17d0e8a7d3b33d28863edb61483aefe",
   "replayed_source_head": "b0a987af03477c945bfe1c32ceda31201bf5293f",
   "executor": "ChatGPT/Codex",
-  "execution_environment": null,
-  "test_scope": null,
+  "execution_environment": "GitHub Connector for independent static review; testing environment not yet selected",
+  "test_scope": "Independent code review only; test execution not authorized by migration",
   "input_references": [
     "governance/evidence/sprint-01-commit-sha-mapping.csv",
     "governance/decisions/TFAI-DEC-DEVOPS-001.md"
@@ -22,5 +22,17 @@
     "Builder OUT-01 through OUT-10: not independently adjudicated"
   ],
   "owner_authorization": "TFAI-DEC-DEVOPS-001 V1.0–V1.2 (migration only)",
-  "next_eligible_checkpoint": "CP-02 after verified PR"
+  "next_eligible_checkpoint": "CP-03 after CP-02 review and Owner authorization; CP-04 correction if required and authorized",
+  "pull_request_url": "https://github.com/walter-luo/taxfinanceai/pull/1",
+  "base_commit_sha": "caf8624999bda2658d1736b180a49f7c5faf30a9",
+  "migration_disposition": "PASS",
+  "migration_authorization": "TFAI-DEC-DEVOPS-001 V1.0, V1.1 and V1.2",
+  "output_references": [
+    "governance/evidence/sprint-01-api-migration.md",
+    "governance/evidence/sprint-01-commit-sha-mapping.csv",
+    "governance/evidence/sprint-01-remote-verification.md",
+    "https://github.com/walter-luo/taxfinanceai/pull/1"
+  ],
+  "independent_code_review": "NOT_EXECUTED",
+  "workflow_runs_observed": 0
 }
