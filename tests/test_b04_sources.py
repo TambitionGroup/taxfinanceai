@@ -306,7 +306,7 @@ def test_state_transitions_follow_the_table_with_audit_and_version_check(fx):
 
 
 # ---------------------------------------------------------------- download and isolation (T02-11, T01-02.3, T01-03.2)
-@pytest.mark.tid("T02-11", "T01-02.3")
+@pytest.mark.tid("T02-11", "T01-02.3", "T01-02.2")
 def test_blob_outside_web_root_served_only_by_authorized_download(fx, tmp_path):
     u, a, b = fx["u"], fx["A"], fx["B"]
     data = b"date,description,amount\n2026-04-01,Synthetic download,1.00\n"
@@ -334,7 +334,7 @@ def test_blob_outside_web_root_served_only_by_authorized_download(fx, tmp_path):
     assert http(x).get(f"/c/{a}/sources/{sid}/download").status_code == 404
 
 
-@pytest.mark.tid("T01-02.3")
+@pytest.mark.tid("T01-02.3", "T01-02.2")
 def test_forged_source_ids_get_the_absent_id_404_and_a_deny_audit(fx):
     u, a, b = fx["u"], fx["A"], fx["B"]
     sid = upload(u["USER-A"], a, "forged.csv", b"a,b\n5,6\n")

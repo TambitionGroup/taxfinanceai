@@ -112,7 +112,7 @@ def test_full_export_is_owner_only(users):
 
 
 # ---------------------------------------------------------------- forged routes (T01-02.5)
-@pytest.mark.tid("T01-02.5")
+@pytest.mark.tid("T01-02.5", "T01-02.2")
 def test_forged_company_export_requests_are_indistinguishable_from_absent(users):
     fx = company(users)
     ub = fx["u"]["USER-B"]

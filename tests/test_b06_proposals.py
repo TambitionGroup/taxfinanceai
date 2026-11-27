@@ -353,7 +353,7 @@ def test_resolving_exceptions_never_approves(fx):
     assert get(fx, p["proposal_id"])["status"] == "PENDING_APPROVAL" and confirmations(p["proposal_id"]) == []
 
 
-@pytest.mark.tid("T01-02.4")
+@pytest.mark.tid("T01-02.4", "T01-02.2")
 def test_foreign_proposal_ids_are_indistinguishable_from_absent(fx):
     u, a, b = fx["u"], fx["A"], fx["B"]
     p = proposal(fx)
