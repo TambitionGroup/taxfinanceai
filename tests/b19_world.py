@@ -257,6 +257,10 @@ def b19(tmp_path_factory, bootstrapped):
     w["nomemo"].p1, w["nomemo"].p2 = w["nomemo"].approved(), w["nomemo"].approved()
     w["unsupported_rb"] = Books(src, "URB")               # T11-17
     w["unsupported_rb"].p3 = w["unsupported_rb"].posted()
+    w["exc"] = Books(src, "EXC")                          # REV-012 D06D-R01-T01
+    w["exc"].p = w["exc"].approved()
+    w["ver"] = Books(src, "VER")                          # REV-012 D06D-R01-T02
+    w["ver"].p = w["ver"].posted()
     # backup in maintenance, then restore into the empty target
     src.manage("tfai_maintenance", "--on")
     key, pub = age_keys(tmp)
@@ -265,7 +269,7 @@ def b19(tmp_path_factory, bootstrapped):
     src.manage("tfai_maintenance", "--off")
     w.update(key=key, pub=pub, archive=archive, backup=json.loads(out.strip().splitlines()[-1]))
     w["restore_out"] = tgt.manage("tfai_restore", "--archive", str(archive), "--identity", str(key))
-    for name in ("frozen", "basic", "fresh", "unsup", "one", "two", "flag", "nomemo", "unsupported_rb"):
+    for name in ("frozen", "basic", "fresh", "unsup", "one", "two", "flag", "nomemo", "unsupported_rb", "exc", "ver"):
         w[name].i = tgt  # the restored copy: same ids, users and connections (credentials restored with it)
         w[name].i.creds = src.creds
     return w
