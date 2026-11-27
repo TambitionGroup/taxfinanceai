@@ -60,6 +60,18 @@ Two concurrent uploads to one company must not both classify themselves `UNIQUE`
 
 Scope of the claim: L0 is ordered for today's single-operation upload transaction. It is not a proof for implicit FK checks in future multi-function transactions. When the backup drain lock (I-14, B-19) is added, that global shared lock must be taken **before** L0.
 
+## S03R advisory locks (REV-CHATGPT-011)
+
+All three are transaction-level advisory locks taken after the H-1 backup lock and the company `KEY SHARE`, held to COMMIT. None of them is ever taken shared and then exclusive in one transaction (no upgrade).
+
+| Lock | Exclusive | Shared | Purpose |
+|---|---|---|---|
+| `tfai-validity:<company>` (S03R-02) | `profile_set` (material change), `ledger_designate`, HIGH/CRITICAL exception cascade | `proposal_decide`, `posting_attest`, after the authority check | an approval or attestation and a change that invalidates it are seen in one order |
+| `tfai-account-lines:<account>` (S03R-04) | `statement_import`, after the source row lock | none | two imports into one account assign line identity one at a time; each duplicate search sees the other's committed lines |
+| `tfai-skill-policy:<company>` (S03R-07) | `provider_policy_set`, `skill_activate`, first after the authority check | `task_run_start`, `task_run_result`, first after the authority check (before the task row) | a run start or result and a policy or activation change are seen in one order |
+
+The S03R-07 lease check reads the actual clock (`clock_timestamp()` unless a test override is set) after the task lock and again immediately before draft writes, so a result that waited past the lease is abandoned.
+
 ## Tests
 
 `tests/test_c01_concurrency.py` uses independent connections. A competing backend is observed blocked on a lock (`pg_stat_activity`) before the first transaction commits, or `SET CONSTRAINTS ALL IMMEDIATE` makes a backstop run inside its transaction. The tests cover:

@@ -45,6 +45,9 @@ def fx(tmp_path_factory, bootstrapped):
     a = create_self(u["OWNER-A"], "CO-A Banking Synthetic")
     b = create_self(u["OWNER-B"], "CO-B Banking Synthetic")
     assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
+    # S03R-04: an import needs the company profile (its functional currency)
+    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+       functional_currency="CAD")
     usr = u["USER-A"]
 
     def acct(kind, cur, name, ident):

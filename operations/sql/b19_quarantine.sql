@@ -196,8 +196,10 @@ DECLARE
   v_reval jsonb := '[]'::jsonb;
   v_why text;
   i int := 0;
+  v_now timestamptz;
 BEGIN
   PERFORM public.tfai_require('RUN_ACTIVE_SKILL');
+  PERFORM pg_advisory_xact_lock_shared(public.tfai_skill_lock_key(public.tfai_ctx_company_id()));  -- S03R-07
   SELECT * INTO t FROM public.tfai_task WHERE id = public.tfai_uuid(p->>'task_id') FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
   IF public.tfai_task_recover(t.id) THEN
@@ -256,18 +258,19 @@ BEGIN
   IF length(v_req::text) > (v.spec#>>'{budget,max_input_chars}')::int THEN
     RAISE EXCEPTION 'E-BUDGET-INPUT' USING ERRCODE = 'TFA01';
   END IF;
+  v_now := public.tfai_clock();
   INSERT INTO public.tfai_task_run (company_id, id, task_id, provider, epoch, instance_epoch, skill_version_id, skill_spec_sha256,
                                     policy_version_no, initiated_by, status, started_at, lease_expires_at, company_ref,
                                     payload_sha256, item_map, checkpoint_version, revalidation)
   VALUES (t.company_id, v_run, t.id, v_prov, t.epoch, v_epoch, v.id, v.spec_sha256, pol.version_no, public.tfai_ctx_user_id(),
-          'RUNNING', public.tfai_clock(), public.tfai_clock() + interval '5 minutes', v_req->>'company_ref',
+          'RUNNING', v_now, v_now + interval '5 minutes', v_req->>'company_ref',
           encode(sha256(convert_to(v_req::text, 'UTF8')), 'hex'), v_items, cp.version_no, v_reval);
   UPDATE public.tfai_task SET status = 'RUNNING', current_run_id = v_run, budget_calls_used = budget_calls_used + 1
    WHERE id = t.id;
   PERFORM public.tfai_audit('RUN_STARTED', 'task:' || t.id,
                             jsonb_build_object('run_id', v_run, 'provider', v_prov, 'items', i, 'policy_version_no', pol.version_no));
   RETURN jsonb_build_object('run_id', v_run, 'task_id', t.id, 'epoch', t.epoch,
-    'lease_expires_at', public.tfai_clock() + interval '5 minutes', 'request', v_req,
+    'lease_expires_at', v_now + interval '5 minutes', 'request', v_req,
     'checkpoint_version', cp.version_no, 'revalidation', v_reval);
 END
 $fn$;
@@ -289,6 +292,7 @@ DECLARE
   v_cp jsonb;
 BEGIN
   PERFORM public.tfai_require('RUN_ACTIVE_SKILL');
+  PERFORM pg_advisory_xact_lock_shared(public.tfai_skill_lock_key(public.tfai_ctx_company_id()));  -- S03R-07
   SELECT * INTO r FROM public.tfai_task_run WHERE id = public.tfai_uuid(p->>'run_id');
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
   SELECT * INTO t FROM public.tfai_task WHERE id = r.task_id FOR UPDATE;
@@ -309,7 +313,7 @@ BEGIN
                   WHERE m.company_id = r.company_id AND m.user_id = r.initiated_by AND m.status = 'ACTIVE' AND u.is_active) THEN
     v_reason := 'INITIATOR';
   ELSIF public.tfai_ctx_user_id() <> r.initiated_by THEN
-    RAISE EXCEPTION 'E-RUN-STALE' USING ERRCODE = 'TFA01';  -- only the initiating session relays a live run
+    RAISE EXCEPTION 'E-RUN-STALE' USING ERRCODE = 'TFA01';  -- only the initiating user relays a live run (S03R-07)
   END IF;
   SELECT mode, instance_epoch INTO v_mode, v_epoch FROM public.tfai_instance WHERE id = 1;
   SELECT * INTO v FROM public.tfai_skill_version WHERE id = r.skill_version_id;
@@ -333,6 +337,10 @@ BEGIN
     PERFORM public.tfai_run_end(r.id, 'FAILED', 'SKILL_OUTPUT_INVALID', 'SCHEMA');
     RETURN jsonb_build_object('run_id', r.id, 'accepted', false, 'run_status', 'FAILED', 'reason', 'SKILL_OUTPUT_INVALID') || v_cp;
   END IF;
+  IF public.tfai_clock() >= r.lease_expires_at THEN  -- S03R-07: rechecked at the write boundary
+    PERFORM public.tfai_run_end(r.id, 'ABANDONED', NULL, 'LEASE_EXPIRED');
+    RETURN jsonb_build_object('run_id', r.id, 'accepted', false, 'run_status', 'ABANDONED', 'reason', 'LEASE_EXPIRED');
+  END IF;
   FOR d IN SELECT * FROM jsonb_array_elements(p->'output'->'drafts') LOOP
     ids := ids || to_jsonb(public.tfai_skill_write_draft(r, d));
   END LOOP;
@@ -353,6 +361,7 @@ BEGIN
   -- B-19: the release raises POSSIBLE_UNRECORDED_POSTING and, in the same transaction, invalidates
   -- every actionable approval as RESTORE_RELEASE (FC-10.05 steps 2 and 4); no second invalidation here
   IF NEW.risk IN ('HIGH', 'CRITICAL') AND NEW.code <> 'POSSIBLE_UNRECORDED_POSTING' THEN
+    PERFORM pg_advisory_xact_lock(public.tfai_validity_lock_key(NEW.company_id));  -- S03R-02: wait for approvals
     FOR r IN SELECT id FROM public.tfai_proposal WHERE company_id = NEW.company_id AND status = 'APPROVED_PENDING_POSTING'
               ORDER BY id LOOP
       IF NEW.subject_id = ANY (public.tfai_proposal_subjects(r.id)) THEN
@@ -373,9 +382,11 @@ DECLARE
   v_id uuid;
   v_map uuid;
   m record;
-  prof public.tfai_profile_version := public.tfai_profile_current(public.tfai_ctx_company_id());
+  prof public.tfai_profile_version;
 BEGIN
   PERFORM public.tfai_require('MANAGE_SETTINGS');
+  PERFORM pg_advisory_xact_lock(public.tfai_validity_lock_key(public.tfai_ctx_company_id()));  -- S03R-02
+  prof := public.tfai_profile_current(public.tfai_ctx_company_id());  -- read after the lock: rewritten below
   IF prof.version_no IS NULL THEN RAISE EXCEPTION 'E-PROFILE-MISSING' USING ERRCODE = 'TFA01'; END IF;
   IF public.tfai_company_quarantined(public.tfai_ctx_company_id())
      AND EXISTS (SELECT 1 FROM public.tfai_ledger_designation WHERE superseded_at IS NULL) THEN

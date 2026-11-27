@@ -6,7 +6,8 @@
 CREATE TABLE public.tfai_evidence_ref_key (key text PRIMARY KEY CHECK (key ~ '^[a-z][a-z0-9_]{1,40}$'));
 INSERT INTO public.tfai_evidence_ref_key VALUES ('media_type'), ('reason'), ('rules'), ('text_sha256'), ('note'),
   ('computed_closing_minor'), ('closing_minor'), ('currency'), ('difference_minor'), ('snapshot_id'), ('attestation_id'),
-  ('readback_id'), ('fields'), ('run_id'), ('failure_code'), ('period_from'), ('period_to'), ('other_statement_id');
+  ('readback_id'), ('fields'), ('run_id'), ('failure_code'), ('period_from'), ('period_to'), ('other_statement_id'),
+  ('candidate_of');  -- S03R-04 duplicate candidate
 REVOKE ALL ON public.tfai_evidence_ref_key FROM PUBLIC;
 GRANT SELECT ON public.tfai_evidence_ref_key TO tfai_app, tfai_svc;
 
@@ -30,6 +31,7 @@ BEGIN
     END IF;
     IF (NEW.evidence_refs ? 'rules' AND jsonb_typeof(NEW.evidence_refs -> 'rules') <> 'array')
        OR (NEW.evidence_refs ? 'fields' AND jsonb_typeof(NEW.evidence_refs -> 'fields') <> 'array')
+       OR (NEW.evidence_refs ? 'candidate_of' AND public.tfai_uuid(NEW.evidence_refs ->> 'candidate_of') IS NULL)
        OR (NEW.evidence_refs ? 'text_sha256'
            AND (NEW.evidence_refs ->> 'text_sha256') !~ '^[0-9a-f]{64}$') THEN
       RAISE EXCEPTION 'E-INPUT-EVIDENCE-REFS' USING ERRCODE = 'TFA01';

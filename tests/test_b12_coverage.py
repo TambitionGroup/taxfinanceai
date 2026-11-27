@@ -21,6 +21,9 @@ def fx(tmp_path_factory, bootstrapped):
     b = create_self(u["OWNER-B"], "CO-B Coverage Synthetic")
     for owner, cid in ((u["OWNER-A"], a), (u["OWNER-B"], b)):
         assert accept(u["CPA-AB"], invite(owner, cid, u["CPA-AB"].email, "CPA")).status_code == 302
+        # S03R-04: an import needs the company profile (its functional currency)
+        ok(owner, "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+           functional_currency="CAD")
     return {"u": u, "A": a, "B": b}
 
 
