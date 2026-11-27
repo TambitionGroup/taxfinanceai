@@ -1,0 +1,89 @@
+RUN_ID=20261127T011632Z-b39c5a
+COMMIT=ef4cc572c260ec4483b0175c4debbc60a6e58d96
+== fresh venv from requirements.lock (--require-hashes)
+django 5.2.19 psycopg 3.3.9
+== reset disposable test cluster
+TEST_CLUSTER_RESET
+== install_local.sh
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying proposals.0002_settings... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+INSTALL_OK db=tfai_test_smoke blob_root=/tmp/tmp.YXybT8oNJS/blobs
+TARGET database=tfai_test_smoke system_identifier=7712510470998561191
+== operator bootstrap + synthetic account + entitlement
+BOOTSTRAPPED first_user_id=1
+ENTITLEMENT_GRANTED user_id=1 kind=COMPANY_CREATE
+second bootstrap refused: E-BOOT-EXISTS
+== runserver 127.0.0.1:8765 (runtime env without operator credentials; guarded by tfai.E003/E004)
+GET /healthz -> 200 (want 200)
+{"status": "ok", "postgres": "17.12"}
+GET /accounts/login/ -> 200 (want 200)
+GET /admin/ -> 404 (want 404)
+GET /companies/ -> 302 (want 302)
+== login as bootstrapped user and create a company over HTTP
+POST /accounts/login/ -> 302 (want 302)
+POST /companies/new/ -> http://127.0.0.1:8765/c/dbd67c07-6767-412c-b826-0ceb36468e62/
+company page shows company: OK
+== upload a synthetic source, download it, restart the server, download it again (S02R-04 native restart)
+POST http://127.0.0.1:8765/c/dbd67c07-6767-412c-b826-0ceb36468e62/sources/ -> http://127.0.0.1:8765/c/dbd67c07-6767-412c-b826-0ceb36468e62/sources/1500e420-59f8-475c-a21e-34c218f85b36/
+download before restart: byte-identical
+download after restart: byte-identical
+blob stored under TFAI_BLOB_ROOT: OK
+== listening sockets on port 8765 (expect 127.0.0.1 only)
+LISTEN ['127.0.0.1']
+SMOKE_OK
