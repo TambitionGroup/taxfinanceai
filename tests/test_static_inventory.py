@@ -79,7 +79,9 @@ REVIEWED_BOUNDARY = {
 # middleware is for the web tier). Its file may set tenant settings; any change fails until reviewed.
 REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1d60e52c490301e29fb07b592799e33d2f9b5d",
                          # B-11A + C-01 writer order: backup lock before the mode check; company KEY SHARE before tool work
-                         "api/sql/b11a_maintenance.sql": "bba87fdc91ce718d37615a8b15f4265b5e2aac92bf0bf94579f98e35f0c19a8c"}
+                         "api/sql/b11a_maintenance.sql": "bba87fdc91ce718d37615a8b15f4265b5e2aac92bf0bf94579f98e35f0c19a8c",
+                         # B-19: the B-11A contract plus the restore-quarantine allowlist (E-QUAR-FROZEN, audited)
+                         "api/sql/b19_quarantine_call.sql": "80b599a00cda99e9bd9fc27329b754bad19b3d273d7f4f7c8e56b1972467cf29"}
 REVIEWED_SQL_SOURCE_RE = re.compile(
     r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
 

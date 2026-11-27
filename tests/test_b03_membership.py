@@ -130,7 +130,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_invoice_of_record", "tfai_delivery_comparison", "tfai_invoice_delivery",
                      "tfai_delivery_attestation",  # B-15
                      "tfai_task_checkpoint",  # B-17
-                     "tfai_settings_change_request"}  # B-18
+                     "tfai_settings_change_request",  # B-18
+                     "tfai_company_quarantine", "tfai_release_disposition", "tfai_release_check"}  # B-19
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(

@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "skills",
     "workpapers",
     "delivery",
+    "operations",
     "django.contrib.staticfiles",
 ]
 

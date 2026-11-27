@@ -216,3 +216,7 @@ def pytest_sessionfinish(session, exitstatus):
 
 def new_uuid():
     return uuid.uuid4()
+
+
+# B-19: the isolated backup/restore world is shared by its two test modules (built once, on demand).
+from tests.b19_world import b19  # noqa: E402,F401

@@ -13,6 +13,9 @@ or be silently skipped by commands that do not run checks.
 - ``tfai.E005``: the blob store (``TFAI_BLOB_ROOT``, symlinks resolved) and a web-served
   root overlap in either direction (S02R-04).
 - ``tfai.E006``: the blob store is missing, not a directory or not writable (S02R-04).
+- ``tfai.E007``: a registered blob is missing (``BLOB_MISSING``) or differs from its hash
+  (``BLOB_MISMATCH``) (B-19, FC-10.04). ``TFAI_STARTUP_BLOB_CHECK=0`` skips it only where the blob
+  store is not on this host (the test database registers blobs as the MCP Worker's store holds them).
 """
 import os
 from pathlib import Path
@@ -22,7 +25,7 @@ from django.core.checks import Error
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connections
 
-OPERATOR_VARS = ("TFAI_OPERATOR_DB_USER", "TFAI_OPERATOR_DB_PASSWORD")
+OPERATOR_VARS = ("TFAI_OPERATOR_DB_USER", "TFAI_OPERATOR_DB_PASSWORD", "TFAI_BACKUP_DB_URL")
 PRIVILEGED_ROLES = ("tfai_migrator", "tfai_svc")
 
 _ROLE_SQL = """
@@ -99,6 +102,10 @@ def runtime_checks():
     errors = operator_env_errors()
     errors.extend(privileged_role_errors())
     errors.extend(blob_root_errors())
+    if not errors and os.environ.get("TFAI_STARTUP_BLOB_CHECK", "1") != "0":
+        from operations.integrity import blob_integrity_errors
+
+        errors.extend(blob_integrity_errors())
     return errors
 
 

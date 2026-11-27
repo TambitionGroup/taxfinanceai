@@ -40,6 +40,7 @@ TOOLS = {
     "delivery_prepare", "delivery_attest", "delivery_get", "delivery_list",  # B-15
     "task_switch_provider",  # B-17
     "settings_change_propose", "settings_change_decide", "settings_change_list",  # B-18
+    "release_disposition_record", "company_release", "quarantine_status",  # B-19
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
@@ -47,9 +48,10 @@ FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|tr
 ROUTES = {"root", "healthz", "login", "logout", "companies", "company_new", "accept_invitation", "company_home", "invite",
           "change_membership", "source_list", "source_detail", "source_download", "source_state", "exception_list",
           "exception_resolve", "exception_raise", "history"}
-COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_account", "tfai_maintenance", "runserver"}
+COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_account", "tfai_maintenance", "runserver",
+            "tfai_backup", "tfai_backup_verify", "tfai_restore", "tfai_integrity_check"}  # B-19 Operator CLI
 PRODUCT_APPS = ("api", "banking", "core", "exceptions", "ledger", "proposals", "skills", "sources", "tenancy", "tfai_site",
-                "workpapers", "workspace", "delivery")
+                "workpapers", "workspace", "delivery", "operations")
 WORKER_LIBS = {"celery", "rq", "dramatiq", "huey", "apscheduler", "django-q", "django-q2", "django-background-tasks",
                "kombu", "redis", "requests", "httpx", "aiohttp", "urllib3", "openai", "anthropic", "boto3"}
 
