@@ -1,0 +1,18 @@
+{
+ "run_id": "20261127T015247Z-d6be27",
+ "evidence_class": "BUILDER",
+ "commit": "baf7dfa039ebdf7695ebf5203677842ba583f7a3",
+ "clean_tree": true,
+ "post_run_clean": true,
+ "post_run_commit": "baf7dfa039ebdf7695ebf5203677842ba583f7a3",
+ "server_version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+ "server_version_num": "170012",
+ "server_port": "5547",
+ "system_identifier": "7712510470998561191",
+ "python": "3.12.3",
+ "django": "5.2.19",
+ "psycopg": "3.3.9",
+ "uname": "Linux 6.18.44-fc-v880 x86_64",
+ "pytest_exit": 0,
+ "smoke_exit": 0
+}
