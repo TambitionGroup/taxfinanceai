@@ -126,7 +126,7 @@ def test_download_is_authorized_audited_and_company_scoped(fx):
     absent = call(u["OWNER-B"], "source_download", company_id=b, source_id=uuid.uuid4())
     assert foreign == absent == {"ok": False, "code": "E-NOT-FOUND"}
     assert code(u["OWNER-B"], "source_download", company_id=a, source_id=sid) == "E-NOT-FOUND"
-    assert [r[0] for r in super_sql("SELECT action FROM tfai_audit_event WHERE subject_ref = %s AND actor_user_id = %s",
+    assert [r[0] for r in super_sql("SELECT action FROM tfai_audit_event WHERE subject_ref = %s AND actor_user_id = %s ORDER BY id",
                                     [f"source:{sid}", u["USER-A"].pk])] == ["SOURCE_UPLOADED", "SOURCE_EXTRACTED",
                                                                             "SOURCE_DOWNLOADED"]
 

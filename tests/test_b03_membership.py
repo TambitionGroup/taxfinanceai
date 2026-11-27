@@ -128,7 +128,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_task_run",  # B-10
                      "tfai_template_activation", "tfai_workpaper", "tfai_workpaper_line", "tfai_cpa_conclusion",  # B-13
                      "tfai_invoice_of_record", "tfai_delivery_comparison", "tfai_invoice_delivery",
-                     "tfai_delivery_attestation"}  # B-15
+                     "tfai_delivery_attestation",  # B-15
+                     "tfai_task_checkpoint"}  # B-17
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
