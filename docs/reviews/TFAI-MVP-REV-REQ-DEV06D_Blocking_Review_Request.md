@@ -4,8 +4,8 @@
 |---|---|
 | Packet | DEV-06D: B-12 to B-20 (TFAI-DEC-MVP-DEV-06D) on Architecture H-1 |
 | Branch / base | `dev/sprint-04` → `dev/sprint-03` (stacked on PR #9, which is still open; retarget to `main` after PR #9 merges) |
-| Code head under review | `ef4cc57` |
-| Builder evidence | `evidence/runs/20261127T011632Z-b39c5a/` on `ef4cc57`: FULL scope, 456 collected / 456 passed, fresh-install smoke OK, 0 outbound network attempts, PostgreSQL 17.12 measured on the tested database. BUILDER evidence only |
+| Code head under review | `53ed9c6` (DEV-06D `ef4cc57` plus the S03R corrections merged from `dev/sprint-03`; see `docs/design/TFAI_S03R_Corrections_Note.md`, section "Carry") |
+| Builder evidence | `evidence/runs/20261127T021602Z-869d44/` on `53ed9c6`: FULL scope, 491 collected / 491 passed, clean tree before and after, fresh-install smoke OK, 0 outbound network attempts, PostgreSQL 17.12 measured on the tested database. BUILDER evidence only. Earlier run on `ef4cc57`: `evidence/runs/20261127T011632Z-b39c5a/` (456/456) |
 | Status | Implemented and builder-tested. Not independently accepted |
 | Review rule | Blocking findings only: tenant isolation, financial data integrity, authorization. Everything else is recorded as non-blocking (TFAI-DEC-MVP-DEV-06C §2, carried into DEV-06D) |
 | Design detail | `docs/design/TFAI_DEV06D_B12_B20_Build_Note.md` (what was built, decisions D6D-01…21, deviations from the FSD text, defects, limitations) |
@@ -54,7 +54,7 @@ See build note §4: two order-dependent test assertions, a harness test that use
 ```text
 You are the independent reviewer for TaxFinanceAI (repository walter-luo/taxfinanceai). This is the B-21
 consolidated review of work packet DEV-06D (B-12 to B-20) on Architecture H-1. Review branch dev/sprint-04
-against its base dev/sprint-03 (PR #9, not yet merged) at code head ef4cc57. Read first:
+against its base dev/sprint-03 (PR #9, not yet merged) at code head 53ed9c6 (which includes the S03R corrections from dev/sprint-03). Read first:
 docs/reviews/TFAI-MVP-REV-REQ-DEV06D_Blocking_Review_Request.md and
 docs/design/TFAI_DEV06D_B12_B20_Build_Note.md.
 
@@ -76,7 +76,7 @@ Check at least the eight areas in §2 of the request, in particular:
 - proposals/sql/b18_settings.sql: Owner-only decisions applied through the real setting function.
 - operations/sql/b20_export.sql: current company only; secret scan before return; no deletion.
 - RLS and grants on every new tenant table; tfai_tool.action equals each function's authority check.
-Evidence: evidence/runs/20261127T011632Z-b39c5a/ (BUILDER, on ef4cc57). You may re-run ops/run_tests.sh
+Evidence: evidence/runs/20261127T021602Z-869d44/ (BUILDER, on 53ed9c6). You may re-run ops/run_tests.sh
 against a disposable PostgreSQL 17 cluster (the B-19 tests install isolated tfai_test_* instances on it).
 
 Output: a review record TFAI-MVP-REV-CHATGPT-012 with a verdict (APPROVE / APPROVE_WITH_CONDITIONS /
