@@ -19,7 +19,8 @@ Never put a secret in a file in this repository, in a chat, or in a ticket. Ever
 
 ## 2. Database on Neon (Owner; unverified)
 
-1. Create the Neon project with PostgreSQL 17. Keep the owner connection URL in the Operator environment only.
+1. Create the Neon project with PostgreSQL 17. In **Connect**, turn **connection pooling off** and copy the direct URL (host without `-pooler`): the migrations use session-level `SET ROLE` and advisory locks, which a transaction-mode pooler breaks. Keep the owner URL in the Operator environment only; read it with `read -rs TFAI_PG_SUPER_URL` so it does not enter shell history. Set `PGSSLMODE=require` for the Django connections.
+   - Windows (Git Bash): also `export TFAI_PYTHON=.venv/Scripts/python.exe`, put the PostgreSQL 17 `bin` directory on `PATH`, and use `$TFAI_PYTHON` wherever this runbook shows `.venv/bin/python`.
 2. Install roles and schema with the same script as a local install:
 
    ```sh
@@ -29,7 +30,7 @@ Never put a secret in a file in this repository, in a chat, or in a ticket. Ever
    ops/install_local.sh
    ```
 
-   `ops/db/00_roles.sql` creates `tfai_migrator`, `tfai_app` and `tfai_svc`. Check before go-live that the Neon owner role has every privilege the script needs. It is written for a cluster superuser.
+   `ops/db/00_roles.sql` creates `tfai_migrator`, `tfai_app` and `tfai_svc`. It supports a cluster superuser and a managed-service owner such as `neondb_owner` (CREATEDB and CREATEROLE, no SUPERUSER). For the second, the script takes `SET` on `tfai_migrator` only for the database and schema ownership statements and gives it back; PostgreSQL's automatic ADMIN grant on the created roles remains (manage, not act as). It refuses to finish if the installer can still `SET ROLE` to or inherit a product role (`E-ROLE-CONTRACT`). Tested on a throwaway local cluster with a non-superuser owner (`tests/test_install_cloud.py`); on Neon itself this step is still unverified.
    - If a statement is refused, stop. Record the failure as a defect and do not work around it by hand.
 3. Provision accounts with the Operator CLI. These are the only accounts that can sign in, and each e-mail must be the person's **Google** account e-mail:
 

@@ -39,7 +39,12 @@ BEGIN
     FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles m ON m.oid = a.member
    WHERE (g.rolname IN ('tfai_migrator', 'tfai_app', 'tfai_svc') OR m.rolname IN ('tfai_migrator', 'tfai_app', 'tfai_svc'))
      AND NOT (g.rolname = 'tfai_svc' AND m.rolname = 'tfai_migrator' AND NOT a.inherit_option AND a.set_option
-              AND NOT a.admin_option);
+              AND NOT a.admin_option)
+     -- PostgreSQL 16+: a non-superuser installer with CREATEROLE is automatically granted ADMIN, without
+     -- INHERIT or SET, on each role it creates. That grant lets it manage the role, not act as it.
+     AND NOT (m.rolname = current_user AND g.rolname IN ('tfai_migrator', 'tfai_app', 'tfai_svc')
+              AND a.admin_option AND NOT a.inherit_option AND NOT a.set_option
+              AND NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user));
   IF v_bad IS NOT NULL THEN
     RAISE EXCEPTION 'E-ROLE-CONTRACT: role membership(s) % differ from the contract; refusing to change them', v_bad;
   END IF;
@@ -62,12 +67,44 @@ SELECT 'GRANT tfai_svc TO tfai_migrator WITH INHERIT FALSE, SET TRUE'
  WHERE NOT EXISTS (SELECT 1 FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles m ON m.oid = a.member
                     WHERE g.rolname = 'tfai_svc' AND m.rolname = 'tfai_migrator') \gexec
 
+-- Managed PostgreSQL (Neon and similar; B-22): the installer is not a superuser, so it may create a
+-- database OWNER tfai_migrator, and change the owner of its public schema, only while it can SET ROLE
+-- tfai_migrator. It takes that membership for these statements alone and gives it back below; the
+-- postcondition at the end refuses to finish while it can still act as any product role.
+SELECT rolsuper AS tfai_installer_is_super FROM pg_roles WHERE rolname = current_user \gset
+\if :tfai_installer_is_super
+\else
+GRANT tfai_migrator TO CURRENT_USER WITH INHERIT FALSE, SET TRUE;
+\endif
 CREATE DATABASE :"dbname" OWNER tfai_migrator ENCODING 'UTF8' TEMPLATE template0;
 REVOKE ALL ON DATABASE :"dbname" FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE :"dbname" TO tfai_app;
 
 \connect :"dbname"
+\if :tfai_installer_is_super
+\else
+SET ROLE tfai_migrator;  -- as the database owner, which owns public through pg_database_owner
+\endif
 -- Trusted search_path: nobody but the owner may create objects in public.
 ALTER SCHEMA public OWNER TO tfai_migrator;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO tfai_app, tfai_svc;
+\if :tfai_installer_is_super
+\else
+RESET ROLE;
+REVOKE tfai_migrator FROM CURRENT_USER;
+\endif
+
+-- Postcondition: the installer can neither SET ROLE to nor inherit any product role.
+DO $post$
+DECLARE v_bad text;
+BEGIN
+  SELECT string_agg(g.rolname, ', ' ORDER BY g.rolname) INTO v_bad
+    FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles m ON m.oid = a.member
+   WHERE m.rolname = current_user AND g.rolname IN ('tfai_migrator', 'tfai_app', 'tfai_svc')
+     AND (a.inherit_option OR a.set_option);
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'E-ROLE-CONTRACT: the installer % can still act as %; revoke it before use', current_user, v_bad;
+  END IF;
+END
+$post$;
