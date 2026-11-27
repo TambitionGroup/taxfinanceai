@@ -1,0 +1,36 @@
+{
+ "run_id": "20261127T164900Z-842cb5",
+ "evidence_class": "BUILDER",
+ "commit": "60d39a8bfe99d6e1f83e026f3ee320ba59f1aee2",
+ "clean_tree": true,
+ "post_run_clean": true,
+ "measured": {
+  "server_version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+  "python": "3.12.3",
+  "django": "5.2.19",
+  "psycopg": "3.3.9",
+  "server_version_num": "170012",
+  "server_port": "5547"
+ },
+ "measured_target": {
+  "server_version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+  "server_version_num": "170012",
+  "server_port": "5547",
+  "database": "tfai_test_main",
+  "role": "tfai_app",
+  "system_identifier": "7712510470998561191"
+ },
+ "system_identifier": "7712510470998561191",
+ "scope": "FULL",
+ "collected": 506,
+ "tests_passed": 506,
+ "env_optional_skipped": [],
+ "inputs": {
+  "environment.json": "64f420dcd7be7a9a2f5764ff61a948abb2f79076c66a81a831c721c5e6e8cf70",
+  "test_results.json": "e3b07d83c263e23de4d2cc31c22debf1632dc168855c0dc69ee5a62a90af1b15",
+  "junit.xml": "3809a4676746b7668c7557c2efcbc68413b7ef115fa99d1207d05df5707be9b2",
+  "test_run.log": "31f68890ea6cf44908d7db199ae03d020f7dc5063d6e0f77143f473319ff0d35",
+  "fresh_install_smoke.log": "e7af316677d967a1b9057875a6570b77c0fa386b5643b63f293aee5b0ad9f984",
+  "collected_inventory.json": "01f077970d0601daf921cac0cb6c9df5fdec7c4ae450fe25b72e41d59f9a8184"
+ }
+}
