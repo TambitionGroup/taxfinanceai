@@ -23,6 +23,10 @@ export TFAI_BLOB_ROOT="$(mktemp -d -t tfai-blobs-XXXXXX)"   # per-run blob volum
 export TFAI_STARTUP_BLOB_CHECK=0
 ops/install_local.sh
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
+# DEV-06E: the MCP Worker's Node test dependencies, pinned by worker/package-lock.json (install scripts off)
+if [ ! -d worker/node_modules ]; then
+  npm ci --prefix worker --ignore-scripts --no-audit --no-fund >/dev/null
+fi
 set +e
 "$PY" -m pytest "$@"   # not exec: this shell keeps the harness lock session open until pytest ends
 exit $?
