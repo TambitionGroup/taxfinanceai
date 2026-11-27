@@ -260,9 +260,10 @@ BEGIN
   END IF;
   v_now := public.tfai_clock();
   INSERT INTO public.tfai_task_run (company_id, id, task_id, provider, epoch, instance_epoch, skill_version_id, skill_spec_sha256,
-                                    policy_version_no, initiated_by, status, started_at, lease_expires_at, company_ref,
-                                    payload_sha256, item_map, checkpoint_version, revalidation)
+                                    policy_version_no, initiated_by, initiated_connection, status, started_at, lease_expires_at,
+                                    company_ref, payload_sha256, item_map, checkpoint_version, revalidation)
   VALUES (t.company_id, v_run, t.id, v_prov, t.epoch, v_epoch, v.id, v.spec_sha256, pol.version_no, public.tfai_ctx_user_id(),
+          public.tfai_ctx_connection_id(),
           'RUNNING', v_now, v_now + interval '5 minutes', v_req->>'company_ref',
           encode(sha256(convert_to(v_req::text, 'UTF8')), 'hex'), v_items, cp.version_no, v_reval);
   UPDATE public.tfai_task SET status = 'RUNNING', current_run_id = v_run, budget_calls_used = budget_calls_used + 1
@@ -312,8 +313,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.tfai_membership m JOIN public.auth_user u ON u.id = m.user_id
                   WHERE m.company_id = r.company_id AND m.user_id = r.initiated_by AND m.status = 'ACTIVE' AND u.is_active) THEN
     v_reason := 'INITIATOR';
-  ELSIF public.tfai_ctx_user_id() <> r.initiated_by THEN
-    RAISE EXCEPTION 'E-RUN-STALE' USING ERRCODE = 'TFA01';  -- only the initiating user relays a live run (S03R-07)
+  ELSIF public.tfai_ctx_user_id() <> r.initiated_by
+        OR public.tfai_ctx_connection_id() IS DISTINCT FROM r.initiated_connection THEN
+    RAISE EXCEPTION 'E-RUN-STALE' USING ERRCODE = 'TFA01';  -- REV-013: only the initiating session relays a live run
   END IF;
   SELECT mode, instance_epoch INTO v_mode, v_epoch FROM public.tfai_instance WHERE id = 1;
   SELECT * INTO v FROM public.tfai_skill_version WHERE id = r.skill_version_id;

@@ -81,7 +81,9 @@ REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1
                          # B-11A + C-01 writer order: backup lock before the mode check; company KEY SHARE before tool work
                          "api/sql/b11a_maintenance.sql": "bba87fdc91ce718d37615a8b15f4265b5e2aac92bf0bf94579f98e35f0c19a8c",
                          # B-19: the B-11A contract plus the restore-quarantine allowlist (E-QUAR-FROZEN, audited)
-                         "api/sql/b19_quarantine_call.sql": "80b599a00cda99e9bd9fc27329b754bad19b3d273d7f4f7c8e56b1972467cf29"}
+                         "api/sql/b19_quarantine_call.sql": "9903e65afd39d044d3c7c96be2a8ed167a4f6ab60a925248d9dabc7d8b94fa8a",
+                         # REV-013 S03R-07: the call contract also records the authenticated logical connection
+                         "api/sql/s03r_api_call.sql": "b0a871fc43794048e9f653788375c3ecff844af663f7cfbd3c631604e6ca644d"}
 REVIEWED_SQL_SOURCE_RE = re.compile(
     r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
 
