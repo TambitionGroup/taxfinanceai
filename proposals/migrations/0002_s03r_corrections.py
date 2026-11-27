@@ -8,6 +8,6 @@ SQL = (Path(__file__).resolve().parent.parent / "sql" / "s03r_corrections.sql").
 
 class Migration(migrations.Migration):
     dependencies = [("proposals", "0001_proposals"), ("ledger", "0001_ledger"), ("skills", "0001_skills"),
-                    ("banking", "0001_banking"), ("sources", "0004_h1_tools"), ("api", "0002_b11a_maintenance"),
+                    ("banking", "0001_banking"), ("sources", "0004_h1_tools"), ("api", "0003_s03r_connection"),
                     ("workspace", "0001_workspace")]
     operations = [migrations.RunSQL(sql=[SQL], reverse_sql=migrations.RunSQL.noop)]

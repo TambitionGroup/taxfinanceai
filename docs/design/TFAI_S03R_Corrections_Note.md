@@ -39,3 +39,23 @@ The file was then restored and verified byte-identical.
 ## Carry to `dev/sprint-04`
 
 Later copies of patched functions there are re-ported: `tfai_cascade_exception`, `tfai_tool_ledger_designate` and `tfai_not_actionable` (B-19), and `run_start`/`run_result` (B-17, B-19). The B-12 evidence-key table gains `candidate_of`. `proposals/0002_settings` depends on `0002_s03r_corrections`.
+
+## REV-013 corrections (TFAI-MVP-REV-CHATGPT-013, REQUEST_CHANGES on `baf7dfa`)
+
+Every regression below was written first and seen to fail for the reason given before its fix.
+
+| Item | Correction | Regression |
+|---|---|---|
+| S03R-01 (exit state) | The I-13 trigger refuses a consumed approval when the proposal is not posted. Posted states never change back (proposal transition trigger), so a recorded posting cannot re-enter approval. | `test_rev013_s03r01_consumed_approval_must_leave_the_proposal_posted`, which failed before the fix by committing |
+| S03R-D01 | Actionable approvals are counted with no hash filter: there must be exactly one in `APPROVED_PENDING_POSTING` and none in any other state. That one must match the current version, the content hash and the profile material hash. | `test_rev013_d01_wrong_profile_approval_is_refused_without_a_status_change`. The approved-state profile case is covered by the existing `…exact_hashes` test |
+| S03R-02 / D02 | The fix is unchanged (`8e83869`: the profile is read after the lock). A new test shows that a redesignation waits for an attestation in flight. The other order (designation first) cannot hold while an approval is pending: it is refused with `E-LEDGER-PENDING` at once. | `test_s03r02_designation_that_waited_for_a_profile_change_keeps_that_change`, `test_rev013_s03r02_designation_waits_for_an_attestation_in_flight` |
+| S03R-06 (namespace) | An entry identity is its form, plus the export field it came from (taken from the snapshot's mapping) and its value. Values from different fields are never compared. An earlier verification with no identity in a common namespace gives `UNSUPPORTED`. | `test_rev013_s03r06_group_keys_from_another_export_field_are_not_comparable`, which gave MATCH before the fix |
+| S03R-07 (relay) | The original rule is kept: only the initiating **session** relays. `tfai_api_call` records the authenticated logical connection as `app.connection_id` (new reviewed boundary file `api/sql/s03r_api_call.sql`, pinned in `REVIEWED_SQL_BOUNDARY`). Run start stores it as `initiated_connection`, and run result requires it. FSD 08.08 is restored. No Owner approval is requested. | `test_rev013_s03r07_only_the_initiating_connection_relays_a_live_run`: a second valid connection of the same user was accepted before the fix |
+
+**Mutation checks (2026-11-27).** Four fixes were reverted one at a time, and in each case a test failed:
+- consumed ⇒ posted;
+- the namespace check;
+- the connection binding;
+- the profile-hash binding: `…exact_hashes` failed.
+
+The count change of D01 is covered on its own by its regression. The file was then restored.
