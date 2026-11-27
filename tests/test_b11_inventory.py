@@ -41,6 +41,7 @@ TOOLS = {
     "task_switch_provider",  # B-17
     "settings_change_propose", "settings_change_decide", "settings_change_list",  # B-18
     "release_disposition_record", "company_release", "quarantine_status",  # B-19
+    "full_export", "company_offboard", "custody_record", "custody_status",  # B-20
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
