@@ -1,0 +1,7 @@
+# Keep repository line endings on every platform (Windows deploy workstations, DEV-06E):
+# shell scripts and pinned-hash SQL must stay LF.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+*.age binary
+docs/baseline_0.1/** -text
