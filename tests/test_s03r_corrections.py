@@ -579,3 +579,17 @@ def test_s03r07_the_initiating_user_relays_from_any_of_its_sessions_and_no_one_e
     assert run_row(s["run_id"])[0] == "RUNNING"
     # every H-1 call is its own connection and transaction: the bound identity is the initiating user
     assert result(sx, s, who="USER-A")["accepted"] is True
+
+
+@pytest.mark.tid("T05-17")
+def test_s03r02_designation_that_waited_for_a_profile_change_keeps_that_change(cusers):
+    fx = ledger_company(cusers)
+    u = fx["u"]
+    held = Held(u["OWNER-A"], "profile_set", company_id=fx["A"], fiscal_year_end="06-30", fiscal_period_start="2026-01-01",
+                functional_currency="CAD")
+    t, box = concurrently(u["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books 2",
+                          ledger_identity="synthetic-books-2", readback_key="LEDGER_ENTRY_ID", snapshot_mapping_id=fx["lmap"])
+    assert held.res["ok"] and box["blocked"], (held.res, box)
+    assert finish(held, t, box)["ok"]
+    prof = ok(u["OWNER-A"], "profile_get", company_id=fx["A"])
+    assert prof["fields"]["fiscal_year_end"] == "06-30", prof  # the designation's profile write read after the lock

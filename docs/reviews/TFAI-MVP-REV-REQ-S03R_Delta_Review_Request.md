@@ -4,7 +4,7 @@
 |---|---|
 | Packet | Corrections S03R-01 to S03R-07, from TFAI-MVP-REV-CHATGPT-011 (PR #9, REQUEST_CHANGES) |
 | Branch / base | `dev/sprint-03` → `main` (PR #9) |
-| Code head under review | `baf7dfa` (corrections) |
+| Code head under review | the head of `dev/sprint-03` named in the PR #9 builder comment (corrections `baf7dfa` plus the S03R-02 follow-up) |
 | Previous reviewed head | `b1b36d4` |
 | Builder evidence | `evidence/runs/20261127T015247Z-d6be27/` on `baf7dfa`: FULL scope, 436 collected / 436 passed, clean tree before and after the run, fresh-install smoke `SMOKE_OK`, 0 outbound network attempts, PostgreSQL 17.12 measured on the tested database. BUILDER evidence only |
 | Status | Implemented and builder-tested. Not independently accepted |
@@ -23,7 +23,7 @@ The regressions are in `tests/test_s03r_corrections.py`. Each finding's tests we
 | ID | Correction | Regressions |
 |---|---|---|
 | S03R-01 | Owner-only inserts are bound to the authenticated actor by RLS. The runtime role has no direct insert into `tfai_validity_event`. A deferred I-13 trigger checks the full commit state on proposal, validity-event and attestation changes. | standalone event; attestation without consumption; consumption by an unrelated attestation; supersession by another proposal's event; REJECTED without its record; wrong hashes; actor binding on five tables |
-| S03R-02 | Company advisory lock `tfai-validity`: taken shared by `proposal_decide` and `posting_attest`; taken exclusive by a material profile change, a ledger designation, or a HIGH/CRITICAL exception cascade. | approve vs profile, exception and designation, in both orders (6 cases) |
+| S03R-02 | Company advisory lock `tfai-validity`: taken shared by `proposal_decide` and `posting_attest`; taken exclusive by a material profile change, a ledger designation, or a HIGH/CRITICAL exception cascade. | approve vs profile, exception and designation, in both orders (6 cases); a designation that waited for a profile change keeps that change |
 | S03R-03 | Manual-record receipts and BILL unpaid evidence are proposal subjects. A BILL keeps its evidence on revision and is revalidated. The entry date must fall within the fiscal period: from its start to the next fiscal year end. | exception on a manual-record receipt invalidates; BILL revision dropping evidence refused; exception on the evidence blocks approval; date bounds |
 | S03R-04 | Account lock on import. An exact-duplicate link requires the same blob, the same row number and the same row-identity hash (unmasked row, company-keyed, stored only as a hash). Any other identical row raises a HIGH `DUPLICATE_CANDIDATE` and stays distinct. The debit/credit pair is validated. The source kind must be `STATEMENT_CSV`. A profile is required, and its functional currency drives FX. An event must have one currency and one amount. | concurrent reimport (blocked, then linked); masked twin and exact twin from another file; zero/negative/both-sided debit and credit; DOCUMENT kind and missing profile; USD-functional company; mixed currency and mixed amount |
 | S03R-05 | Machine-readable CSV (`STATEMENT_CSV`, `LEDGER_SNAPSHOT`) is accepted only when its text equals the original bytes (hash and size). Both importers re-verify that binding and the stored text's own hash. A new `tfai_source_text` row must hash to its key. | altered text and wrong size for both kinds; document text still accepted as evidence; tampered stored text refused by both importers; forged text row refused |

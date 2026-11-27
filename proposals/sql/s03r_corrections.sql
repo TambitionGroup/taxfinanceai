@@ -240,13 +240,18 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
   v_cid uuid := public.tfai_ctx_company_id();
-  prev public.tfai_profile_version := public.tfai_profile_current(v_cid);
-  v_desig uuid := (SELECT id FROM public.tfai_ledger_designation WHERE company_id = v_cid AND superseded_at IS NULL);
-  v_hash text := public.tfai_material_hash(p_fields, v_desig);
-  v_no integer := coalesce(prev.version_no, 0) + 1;
+  prev public.tfai_profile_version;
+  v_desig uuid;
+  v_hash text;
+  v_no integer;
   r record;
 BEGIN
   PERFORM pg_advisory_xact_lock(public.tfai_validity_lock_key(public.tfai_ctx_company_id()));  -- S03R-02
+  -- the previous version and the designation are read only after the lock (never a stale base)
+  prev := public.tfai_profile_current(v_cid);
+  v_desig := (SELECT id FROM public.tfai_ledger_designation WHERE company_id = v_cid AND superseded_at IS NULL);
+  v_hash := public.tfai_material_hash(p_fields, v_desig);
+  v_no := coalesce(prev.version_no, 0) + 1;
   INSERT INTO public.tfai_profile_version (company_id, version_no, fields, material_hash, created_by)
   VALUES (v_cid, v_no, p_fields, v_hash, public.tfai_ctx_user_id());
   IF prev.version_no IS NOT NULL AND prev.material_hash <> v_hash THEN  -- FC-01.10 → FC-05.06
@@ -268,10 +273,11 @@ DECLARE
   v_id uuid;
   v_map uuid;
   m record;
-  prof public.tfai_profile_version := public.tfai_profile_current(public.tfai_ctx_company_id());
+  prof public.tfai_profile_version;
 BEGIN
   PERFORM public.tfai_require('MANAGE_SETTINGS');
   PERFORM pg_advisory_xact_lock(public.tfai_validity_lock_key(public.tfai_ctx_company_id()));  -- S03R-02
+  prof := public.tfai_profile_current(public.tfai_ctx_company_id());  -- read after the lock: rewritten below
   IF prof.version_no IS NULL THEN RAISE EXCEPTION 'E-PROFILE-MISSING' USING ERRCODE = 'TFA01'; END IF;
   IF EXISTS (SELECT 1 FROM public.tfai_proposal WHERE status IN ('APPROVED_PENDING_POSTING', 'POSTED_PENDING_VERIFICATION')) THEN
     RAISE EXCEPTION 'E-LEDGER-PENDING' USING ERRCODE = 'TFA01';
