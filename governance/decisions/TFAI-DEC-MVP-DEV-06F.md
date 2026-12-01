@@ -5,7 +5,7 @@ Status: APPROVED (Product Owner decision)
 Date: 2026-11-30 (America/Toronto)
 Classification: PRIVATE
 
-**Authority.** The Product Owner decided these points in the TaxFinanceAI project conversation on 2026-11-30, between 19:02 and 19:29 America/Toronto. This record transcribes the decisions; it is not a new approval and not a cryptographic signature. The Owner's words are quoted in the original Chinese with an English rendering.
+**Authority.** The Product Owner decided these points in the TaxFinanceAI project conversation on 2026-11-30, between 19:02 and 19:52 America/Toronto. This record transcribes the decisions; it is not a new approval and not a cryptographic signature. The Owner's words are quoted in the original Chinese with an English rendering.
 
 **Related records.** TFAI-DEC-MVP-ARCH-H1 (amended here, §3), TFAI-DEC-MVP-DEV-06E, the Balnexa data folder convention (`walter-luo/balnexa` `docs/s4/Data_Folder_Convention.md`, read-only reference at `eea42d5`).
 
@@ -29,6 +29,8 @@ Deployment stopped at runbook §3: Cloudflare R2 cannot be enabled without a pay
 | D-07 | The instance carries a data class (`synthetic` or `real`) as Balnexa does; real data needs a separate gate. | "10，12也按Balnexa的方案做" (19:24) |
 | D-08 | Dynamic client registration (DCR) is limited to **20 per day** per instance. | "是，就提升到20" (19:28) |
 | D-09 | All of the above is final; the design changes accordingly. | "全部决定了，只好改了" (19:29) |
+| D-10 | After the Owner merged PR #11 into `dev/sprint-04` (2026-12-01 00:48 UTC), work continues on `dev/sprint-04` through PR #10; `dev/sprint-05` is retired. Review prompts point to PR #10. | "这2 点按你的建议" (19:52) |
+| D-11 | The Google Drive connector's capabilities are taken from the earlier projects' recorded tests and are not re-tested. The builder and the reviewer may **read** `walter-luo/balnexa`, `TambitionGroup/zos-agent-MPBSDP`, `walter-luo/open-personal-health` and `walter-luo/personal-ai-assistant` as references. | "Drive 的连接器的能力根据其他项目的测试结果，不重测，授权只读仓库Balnexa，zOS Agent MPBSDP，OPH，Peronal AI" (19:52) |
 
 ## 3. Amendment to ARCH-H1
 

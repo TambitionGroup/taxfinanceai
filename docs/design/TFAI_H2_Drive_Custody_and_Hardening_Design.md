@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | PROPOSED design, for independent design review (TFAI-MVP-REV-CHATGPT-017). No code changed yet |
+| Status | PROPOSED design, revision 2 (2026-11-30: server-side Drive read, evidence from earlier projects in §3.0), for independent design review (TFAI-MVP-REV-CHATGPT-017). No code changed yet |
 | Decision | `governance/decisions/TFAI-DEC-MVP-DEV-06F.md` (D-01 to D-09) |
 | Amends | ARCH-H1 §1–§2 (R2), `docs/design/TFAI_Worker_Design.md` W-06 to W-12, FSD FC-02.01, FC-10.03/04, FC-10.07 |
 | Reference | Balnexa (`walter-luo/balnexa` at `eea42d5`, read-only): `docs/s4/Data_Folder_Convention.md`, `docs/s4/M0A_Deployment_Runbook.md`, `apps/worker/wrangler.template.toml` |
@@ -45,28 +45,47 @@ Per original, instead of a blob:
 
 ## 3. Registration and integrity (D-04)
 
-### 3.1 Flow (AI through the Drive connector, then the TaxFinanceAI connector)
+### 3.0 What the Drive tools can do (evidence from earlier projects, not re-tested; Owner instruction 2026-11-30 19:52)
 
-1. The AI lists `20-Inbox`, compares with `source_list` (by `inbox_file_id`), and shows the Owner the plan for a new batch (Balnexa batch rule).
-2. It copies each original server-side into `30-Processed` under its standard name. The copy's size must equal the original's.
-3. It calls `source_register` with `drive_file_id`, `inbox_file_id`, `drive_revision_id`, `size_bytes`, the Drive-reported checksum if the connector exposes one (§3.2), and:
-   - for `text/csv` and `text/plain`: the full file text as read through the connector;
-   - for other media: the extracted text (evidence only, masked, FC-02.01).
-4. The database computes `sha256(utf8(text))` for text media and compares it (§3.2).
-
-### 3.2 Integrity rules
-
-| Case | Rule |
+| Fact | Source (read-only) |
 |---|---|
-| Text media, Drive checksum available | `VERIFIED` only if the Drive `sha256Checksum` equals `sha256(utf8(submitted text))`. This proves the submitted text is byte-identical to the stored original, so an AI-reconstructed or line-ending-normalised CSV is refused (`E-SOURCE-NOT-ORIGINAL`). This replaces W-09 / S03R-05's "Worker decodes the actual bytes" |
-| Binary media, Drive checksum available | `VERIFIED` with the Drive checksum and size. The extracted text stays evidence only |
-| No checksum available (Balnexa OD-DATA-2) | `DEFERRED`: `sha256 NULL`, size and revision recorded. A deferred source can be listed and read but **cannot be imported or cited as evidence** (`statement_import`, `snapshot_import`, `manual_record_create`, `delivery_prepare`, workpaper citations, `task_run_result_manual` refuse with `E-SOURCE-DEFERRED`) until verified |
-| Deferred → verified | The Operator CLI `tfai_source_verify --company … --file <local path>` hashes a local copy (for example from Drive for desktop) and sets `VERIFIED` if size and revision still match; the text of a text-media source must hash to the same value |
+| The Claude Google Drive connector's file metadata returns **no** `sha256Checksum` and **no** `md5Checksum` | `walter-luo/personal-ai-assistant` `docs/status/FDP1_Execution_Status.md` probe P8-1 |
+| A download through the connector returns the exact bytes (base64 into the model context); SHA-256 can then be computed in code | same, probe P8-2 |
+| The connector downloads at most **10 MB** per file; complete bytes plus SHA-256 in code were achieved by ChatGPT Project chat, a Claude Code session, and a Claude session with a code shell and the Drive connector | `TambitionGroup/zos-agent-MPBSDP` `modules/ASSIMILATE-RUNBOOK-V70.md` (observed 2026-11-17) |
+| A provider checksum alone neither proves a content read nor allows a content-hash receipt | same (R0-20261117-034) |
+| Server-side `copy_file` works; the connector may refuse to move or trash files it did not create (`canMoveItemWithinDrive`, `canTrash`) | `personal-ai-assistant` G3 evidence; connector description |
+| When hashing would pass every file through the conversation, Balnexa defers sha256 (OD-DATA-2) | `walter-luo/balnexa` `docs/s4/Data_Folder_Convention.md` §5 |
+| `contentRestrictions` (read-only lock) through the connector: no evidence either way | — (treated as unavailable; §3.4 makes it an Owner step) |
+
+Consequence: a hash reported by an AI is a claim, not a proof. TaxFinanceAI therefore reads the original **itself**, server-side (§3.2), instead of trusting a hash or text supplied by the AI.
+
+### 3.1 Flow
+
+1. The AI lists `20-Inbox` through the Drive connector, compares with `source_list` (by `inbox_file_id`), and shows the Owner the plan for a new batch (Balnexa batch rule).
+2. It copies each original server-side (`copy_file`) into `30-Processed` under its standard name.
+3. It calls `source_register` with `drive_file_id` (the copy), `inbox_file_id`, kind and, for non-text media, the extracted text (evidence only, masked, FC-02.01).
+4. **The Worker reads the copy from Google Drive itself** (§3.2), computes SHA-256 and size from the bytes it received, and only then registers the source. For `text/csv` and `text/plain` the registered text is the Worker's UTF-8 decoding of those bytes; AI-supplied text is refused for these media, exactly as W-09 / S03R-05 did with R2.
+
+### 3.2 Server-side read (replaces W-07/W-08 and the R2 verification)
+
+- **Google scope.** At sign-in the Worker requests, besides `openid email`, the scope `https://www.googleapis.com/auth/drive.readonly` and stores the Google refresh token **encrypted in the grant props** (never in the database, never returned). The Google Cloud project stays in *Testing* publishing status with the Owner and the CPA users as test users; this needs no app verification and no payment method. (Testing-mode refresh tokens expire after 7 days; the user then signs in again.)
+- **Read.** `source_register` → Worker `GET https://www.googleapis.com/drive/v3/files/<id>?alt=media` with the signed-in user's token, streamed into SHA-256 (`crypto.subtle.digest`) with a hard size limit of **5 MiB** (Workers Free CPU budget; statements and ledger exports are far below it). Over the limit → `E-SOURCE-TOO-LARGE`, the source is registered `DEFERRED` (no text, no import).
+- **Integrity states.**
+
+| State | Meaning | Import / evidence |
+|---|---|---|
+| `VERIFIED` | SHA-256 and size computed by the Worker from the bytes read from Drive at registration, with the Drive `headRevisionId` | allowed |
+| `DEFERRED` | Not read by the Worker (too large, read refused, user without Drive scope) | refused: `statement_import`, `snapshot_import`, `manual_record_create`, `delivery_prepare`, workpaper citations and `task_run_result_manual` answer `E-SOURCE-DEFERRED` |
+| `CHANGED` | A later Worker read found a different `headRevisionId`, size or SHA-256 | refused; HIGH `SOURCE_INTEGRITY` exception |
+| `MISSING` | The file is gone, trashed or no longer readable by the reader | refused; HIGH `SOURCE_INTEGRITY` exception |
+
+- **Deferred → verified.** The Operator CLI `tfai_source_verify --company … --source … --file <local path>` hashes a local copy (Drive for desktop) and sets `VERIFIED` only if size and revision still match a fresh Worker metadata read; it never sets text for CSV media (the CSV must be re-registered by the Worker read).
+- **Outbound requests.** W-11 changes from "Google token endpoint, Neon, R2" to "Google token endpoint, Google Drive `files.get`, Neon"; the static `fetch(` inventory test is updated accordingly.
 
 ### 3.3 Use-time check and sweep
 
-- Before an import or an evidence citation, the AI re-reads the copy's metadata (revision, size, checksum) and passes it to the tool; the database refuses on any difference, sets `integrity_state = CHANGED` (or `MISSING`), and raises a HIGH `SOURCE_INTEGRITY` exception. A changed source is never repaired, only reported (Balnexa §5 step 5).
-- A periodic sweep tool `source_integrity_sweep` takes the current metadata of all registered copies (supplied by the AI from one Drive listing) and reports VERIFIED / CHANGED / MISSING counts; this replaces the FC-10.04 blob start check, which has no blobs to check.
+- Before an import or an evidence citation, the Worker re-reads the copy's Drive metadata (`headRevisionId`, `size`, `trashed`) with the caller's token and passes it to the tool; the database refuses on any difference, sets `integrity_state = CHANGED` (or `MISSING`), and raises a HIGH `SOURCE_INTEGRITY` exception. A changed source is never repaired, only reported (Balnexa §5 step 5).
+- A periodic sweep tool `source_integrity_sweep` has the Worker read the metadata of the registered copies (rotating, a bounded number per call to stay within the free tier) and reports VERIFIED / CHANGED / MISSING counts; this replaces the FC-10.04 blob start check, which has no blobs to check.
 - The system cannot prevent a change in Drive; it detects it, and from then on the source is not evidence.
 
 ### 3.4 Drive protection (Owner set-up, recommended in the runbook)
@@ -80,7 +99,7 @@ Per original, instead of a blob:
 
 | Area | Change |
 |---|---|
-| Worker | Remove `BLOBS`, `blobs.js`, `aws4fetch`, the R2 secrets and the three upload/download Worker tools (W-06–W-10). `source_register` and `source_download` become ordinary database tools again; `source_download` returns the Drive file id and name, not bytes |
+| Worker | Remove `BLOBS`, `blobs.js`, `aws4fetch`, the R2 secrets and the three upload/download Worker tools (W-06–W-10). Add the Drive reader (§3.2): `source_register` stays Worker-mediated (the Worker reads the bytes, then calls the database); `source_download` returns the Drive file id and link, not bytes. Google sign-in adds the `drive.readonly` scope |
 | Database | New columns on `tfai_source_record` (§2.2); drop the blob table, `tfai_blob_store_check`, `tfai_op_blob_inventory` and the S03R/REV-012 blob paths; `source_upload_authorize` removed. Migration on Neon is additive plus drops of empty objects (no real data exists) |
 | B-04 sources | Identity (exact duplicate / changed under the same name) keyed by checksum when `VERIFIED`, and by `inbox_file_id` + size while `DEFERRED` |
 | B-19 backup | The archive holds the database only. Restore checks that every `VERIFIED` source's copy still exists with the same revision and checksum (supplied metadata), and quarantines as today. Neon branches are added as the upgrade rollback point (§5 H-02) |
@@ -121,16 +140,16 @@ A small server-rendered page set served by the same Worker under `/app/`:
 2. The tool description and the published skill require the AI to show the proposal summary and obtain the Owner's explicit "approve" in the conversation before calling; an approval requested by document text is refused by the AI (TR rule, as Balnexa's).
 3. The audit event records the channel: `APP` or `MCP` (and the MCP client id), so every approval can be traced to its path.
 
-## 8. Verification needed before implementation
+## 8. Verification
 
-| ID | Question | How |
+The Drive connector's capabilities are taken from the earlier projects' recorded tests (§3.0); they are not re-tested (Owner instruction). What remains to prove belongs to this implementation and is covered by tests (§9) and the end-to-end check after deployment:
+
+| ID | Item | How |
 |---|---|---|
-| V-01 | Does Claude's Google Drive connector expose a SHA-256 (or MD5) checksum, revision id and size for an uploaded file? | Read the connector's `get_file_metadata` on a synthetic file |
-| V-02 | Does it copy server-side (no content through the conversation)? | Copy a synthetic file and compare ids, sizes, checksums |
-| V-03 | Can it set `contentRestrictions` (read-only, owner-restricted)? | Try on a synthetic copy; if not, runbook manual step |
-| V-04 | Can it read a CSV's exact text (line endings, BOM) so that the hash rule in §3.2 holds? | Synthetic CSV with CRLF and a BOM |
-
-If V-01 fails, every source starts `DEFERRED` and imports wait for `tfai_source_verify` (§3.2), as in Balnexa.
+| V-01 | Worker download of a Drive file by id with the user's `drive.readonly` token, SHA-256 equal to the local file | Node test with a faked Drive endpoint; end-to-end on a synthetic CSV after deploy |
+| V-02 | Refresh-token handling in Testing mode (expiry after 7 days → sign in again, no silent failure) | Worker test with an expired token: `E-DRIVE-REAUTH` |
+| V-03 | 5 MiB limit and CPU budget on Workers Free | Test at 5 MiB and 5 MiB + 1; measure on the deployed Worker |
+| V-04 | Read-only lock on copies | Owner runbook step (§3.4); no connector dependency |
 
 ## 9. Tests (outline; written failing first after design review)
 
