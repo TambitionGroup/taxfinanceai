@@ -14,7 +14,10 @@ import uuid
 
 import psycopg
 
+from sources import custody
+
 from .conftest import migrator_dsn, super_sql
+from .fake_drive import FakeDrive
 from .mcp import call
 
 MY_DRIVE = "SYNmydriveROOT0000"
@@ -39,9 +42,21 @@ class Drive:
     """The synthetic Drive and verifier of one test database: ``sql`` runs as the cluster superuser,
     ``migrator`` is the Operator DSN, ``call`` is the runtime's tfai_api_call (user, tool, **input)."""
 
-    def __init__(self, sql, migrator, call):
+    def __init__(self, sql, migrator, call, fake=None):
         self.sql, self.migrator, self.call = sql, migrator, call
         self._roots = {}
+        self.fake = fake or FakeDrive(MY_DRIVE)  # the Owner's synthetic Drive, mirrored by every helper below
+
+    def operator_db(self):
+        return custody.OperatorDB(psycopg.connect(self.migrator(), autocommit=True))
+
+    def sweep(self, company_id, restore=False, max_items=None):
+        """The Owner-run sweep (§6) over this synthetic Drive."""
+        db = self.operator_db()
+        try:
+            return custody.sweep(db, self.fake, company_id, max_items=max_items, restore=restore)
+        finally:
+            db.conn.close()
 
     def op(self, fn, payload):
         """Run one Operator function as tfai_migrator in its own transaction; returns the jsonb result."""
@@ -70,6 +85,7 @@ class Drive:
                    "current_chains": self.current_chains()}
         payload.update(over)
         res = self.op("tfai_op_root_register", payload)
+        self.fake.add_chain([folder_id, *chain])
         self._roots.pop(str(company_id), None)
         return {"folder_id": folder_id, "chain": [folder_id, *chain], "version": res["root_version"], **res}
 
@@ -83,6 +99,7 @@ class Drive:
             for role in ("INBOX", "PROCESSED"):
                 if role in cur:
                     out[role] = {"folder_id": cur[role][0], "chain": [cur[role][0], *cur[role][1]]}
+                    self.fake.add_chain(out[role]["chain"])
                 else:
                     out[role] = self.register_root(cid, role)
             self._roots[cid] = out
@@ -94,10 +111,11 @@ class Drive:
             "AND role IN ('INBOX', 'PROCESSED')", [str(company_id)])}
 
     def owner_email(self, company_id):
+        """The verifier's actor (A-1): the company's Owner, or its CPA where there is no Owner yet."""
         rows = self.sql("SELECT u.username FROM tfai_membership m JOIN auth_user u ON u.id = m.user_id "
-                        "WHERE m.company_id = %s AND m.role = 'OWNER' AND m.status = 'ACTIVE' AND u.is_active "
-                        "ORDER BY m.id LIMIT 1", [str(company_id)])
-        assert rows, f"no active Owner for {company_id}"
+                        "WHERE m.company_id = %s AND m.role IN ('OWNER', 'CPA') AND m.status = 'ACTIVE' AND u.is_active "
+                        "ORDER BY m.role = 'OWNER' DESC, m.id LIMIT 1", [str(company_id)])
+        assert rows, f"no active Owner or CPA for {company_id}"
         return rows[0][0]
 
     def candidate(self, user, company_id, name, media="text/plain", kind=None, batch_id=None, inbox_id=None,
@@ -132,6 +150,10 @@ class Drive:
             payload["text"] = text
         if extraction is not None:
             payload["extraction"] = extraction
+        for f, d in (("inbox", inbox_data if inbox_data is not None else data), ("copy", data)):  # mirror in the Drive
+            chain = payload[f]["m1"]["chain"]
+            self.fake.add_chain(chain)
+            self.fake.add_file(payload[f]["file_id"], chain[0], d, media, revision=payload[f]["m1"]["head_revision"])
         payload.update(over)
         return payload
 

@@ -129,7 +129,7 @@ ops/evidence_run.sh                     # clean tree required; evidence/runs/<RU
 
 Concurrency between account and membership changes, and source identity assignment (L0), follows one lock protocol: `docs/design/TFAI_C01_Lock_Protocol.md`.
 
-H-2 (DEV-06G I-1): originals are kept in the Owner's Google Drive, never in this runtime; a source is a candidate until the Owner-run verifier proves its bytes (`docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md`). There is no blob store. `ops/run_tests.sh` gives each run a fresh temporary blob root. Upload size limit: `TFAI_UPLOAD_MAX_BYTES` (default 20 MiB).
+H-2 (DEV-06G I-1, I-2): originals are kept in the Owner's Google Drive, never in this runtime; a source is a candidate until the Owner-run verifier proves its bytes (`docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md`). There is no blob store. The verifier, sweep, recovery and folder registration are Operator commands run on the Owner's computer with read-only Drive access (`docs/runbook/TFAI_Runbook.md` §8.1); the tests use a synthetic Drive (`tests/fake_drive.py`) and never reach Google. Size limit of an original: 20 MiB (verifier); `TFAI_UPLOAD_MAX_BYTES` (default 20 MiB) remains the runtime setting.
 
 ## 6. Docker Compose (defined, NOT_EXECUTED in Sprint 01)
 

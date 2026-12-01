@@ -436,7 +436,7 @@ def test_a_b_a_sequence_prefers_exact_bytes_over_the_filename_chain(fx):
 
 
 def test_owner_authority_lost_while_the_commit_waits_on_l0_decides_nothing(fx, tmp_path):
-    """The verifier's actor must still be an active Owner after the identity lock (re-checked under L0)."""
+    """The verifier's actor must still be an active Owner or CPA after the identity lock (re-checked under L0)."""
     u, a = fx["u"], fx["A"]
     co = make_user("CO-OWNER-A", tmp_path)
     assert accept(co, invite(u["OWNER-A"], a, co.email, "OWNER")).status_code == 302
@@ -465,6 +465,6 @@ def test_owner_authority_lost_while_the_commit_waits_on_l0_decides_nothing(fx, t
                 time.sleep(0.02)
             revoke()
         t.join(30)
-    assert out["r"] == {"error": "E-AUTH-OWNER"}
+    assert out["r"] == {"error": "E-AUTH-VERIFIER"}
     assert record(cand["source_id"])["identity"] is None
     assert super_sql("SELECT integrity_state FROM tfai_source_record WHERE id = %s", [cand["source_id"]])[0][0] == "PENDING"

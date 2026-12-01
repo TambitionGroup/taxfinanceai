@@ -201,13 +201,15 @@ def test_chain_rule_exactly_one_registered_root_of_the_claimed_company_and_role(
         assert (res["integrity"], res["reason"]) == ("REJECTED", "E-VERIFY-CHAIN"), label
 
 
-def test_only_the_owner_commits_and_the_runtime_cannot_decide(fx):
+def test_only_the_owner_or_cpa_commits_and_the_runtime_cannot_decide(fx):
+    """§4.2 with Owner amendment A-1: the actor is an active OWNER or CPA member of the company."""
     u, a = fx["u"], fx["A"]
     cand = h2.candidate(u["USER-A"], a, "who.txt")
     data = b"Synthetic who commits\n"
     for email in (u["USER-A"].email, u["OWNER-B"].email, "nobody@synthetic.invalid"):
         assert h2.op_code("tfai_op_source_verify_commit",
-                          h2.commit_payload(a, cand, data, "text/plain", text=data.decode(), owner=email)) == "E-AUTH-OWNER"
+                          h2.commit_payload(a, cand, data, "text/plain", text=data.decode(), owner=email)) == \
+            "E-AUTH-VERIFIER"
     assert rec(cand["source_id"])["integrity_state"] == "PENDING"
     with psycopg.connect(app_dsn(), autocommit=True) as conn:
         for sql in ("SELECT tfai_op_source_verify_commit('{}'::jsonb)", "SELECT tfai_op_root_register('{}'::jsonb)",

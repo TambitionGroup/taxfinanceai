@@ -151,9 +151,14 @@ def test_restore_quarantines_with_a_new_epoch_before_start_and_preserves_history
     assert {str(q[2]) for q in quar} == {w["backup"]["backup_id"]} and {q[3] for q in quar} == {inst[3]}
     assert tgt.sql("SELECT count(*) FROM django_session")[0][0] == 0
     # history identical to the backup (the source changed only by the Operator's maintenance toggle since)
+    # (sweeps of the restored target, H-2 §6/§10, only append observations after the restore)
     for t in TENANT_TABLES_COMPARED:
-        q = f"SELECT md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) FROM {t} x"
+        where = " WHERE x.sweep_run_id IS NULL OR x.sweep_run_id NOT IN (SELECT id FROM tfai_sweep_run " \
+                "WHERE started_at >= (SELECT restored_at FROM tfai_instance))" if t == "tfai_custody_observation" else ""
+        q = f"SELECT md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) FROM {t} x{where}"
         assert tgt.sql(q) == src.sql(q), t
+    assert tgt.sql("SELECT count(*) FROM tfai_custody_observation o JOIN tfai_sweep_run r ON r.id = o.sweep_run_id "
+                   "WHERE r.started_at >= %s AND o.observed_at < %s", [inst[3], inst[3]]) == [(0,)]
     src_audit = src.sql("SELECT id, action, subject_ref, detail::text FROM tfai_audit_event WHERE id < "
                         "(SELECT min(id) FROM tfai_audit_event WHERE action = 'BACKUP_CREATED') ORDER BY id")
     tgt_audit = tgt.sql("SELECT id, action, subject_ref, detail::text FROM tfai_audit_event WHERE id <= %s ORDER BY id",

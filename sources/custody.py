@@ -1,0 +1,358 @@
+"""Owner-run custody commands (H-2 rev 6 §2.2, §4, §6, §7; Owner amendment A-1).
+
+These functions run on the Owner's computer as Operator commands: they read Google Drive (``sources.drive``)
+and hand what they observed to the Operator functions of the database, which decide (chain rule, versions,
+identity, results). The database is reached through ``OperatorDB`` (role tfai_migrator), never the runtime.
+
+* ``verify_batch``: for each PENDING candidate of a batch, M1 metadata and complete chain, media read into
+  SHA-256 and MD5 (20 MiB limit), M2 metadata and chain, for the Inbox original and the copy independently;
+  strict UTF-8 text for text originals, local PDF text extraction; one commit per candidate, idempotent on the
+  receipt id generated before the media read.
+* ``report_batch``: copies in 30-Processed without a candidate and candidates whose copy is missing; reads only.
+* ``sweep``: observes the active binding of each verified source (oldest confirmation first); in RESTORE mode
+  the complete inventory, with the bytes of every source a restore obligation depends on.
+* ``recover``: a copy placed by the Owner in 30-Processed from the independent backup becomes the next binding.
+* ``register_root``: a company's INBOX or PROCESSED root, with the live chains of every current root.
+"""
+import datetime
+import hashlib
+import json
+import uuid
+
+import psycopg
+
+from . import drive as drive_module
+from . import extract
+from .drive import MAX_BYTES, DriveError
+
+VERIFIER_VERSION = "tfai-verifier-1"
+RECEIPT_SCHEMA_VERSION = 1
+TEXT_MEDIA = ("text/csv", "text/plain")
+
+
+class CustodyError(Exception):
+    """A refusal that stops the command; ``str()`` starts with the code."""
+
+
+def _jsonb(payload):
+    return [json.dumps(payload, default=str)]
+
+
+class OperatorDB:
+    """One Operator function call per transaction (autocommit connection as tfai_migrator). Like every Operator
+    writer (B-11A, I-14), the transaction holds the shared backup lock, so a backup drains it. Each method runs
+    one fixed statement (static inventory rule: no SQL is passed around)."""
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def _one(self, run):
+        try:
+            with self.conn.transaction():
+                self.conn.execute("SELECT pg_advisory_xact_lock_shared(tfai_backup_lock_key())")
+                row = run(self.conn).fetchone()
+        except psycopg.Error as e:
+            if getattr(e, "sqlstate", None) == "TFA01":
+                raise CustodyError(e.diag.message_primary) from None
+            raise
+        return row[0]
+
+    def batch(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_batch(%s::jsonb)", _jsonb(p)))
+
+    def verify_commit(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_source_verify_commit(%s::jsonb)", _jsonb(p)))
+
+    def worklist(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_custody_worklist(%s::jsonb)", _jsonb(p)))
+
+    def sweep_start(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_sweep_start(%s::jsonb)", _jsonb(p)))
+
+    def observe(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_custody_observe(%s::jsonb)", _jsonb(p)))
+
+    def sweep_finish(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_sweep_finish(%s::jsonb)", _jsonb(p)))
+
+    def recover_commit(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_source_recover_commit(%s::jsonb)", _jsonb(p)))
+
+    def root_list(self):
+        return self._one(lambda c: c.execute("SELECT tfai_op_root_list()"))
+
+    def root_register(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_root_register(%s::jsonb)", _jsonb(p)))
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def release_digest():
+    """SHA-256 of the verifier source itself (the release binding of a receipt)."""
+    h = hashlib.sha256()
+    for mod in (__file__, extract.__file__, drive_module.__file__):
+        with open(mod, "rb") as fh:
+            h.update(fh.read())
+    return h.hexdigest()
+
+
+# ---------------------------------------------------------------- Drive observations
+class Chains:
+    """Complete chains (§2.2): parent .. top of the Owner's My Drive, read live, ancestors cached per run."""
+
+    def __init__(self, drive):
+        self.drive = drive
+        self.my_drive = drive.root_id()
+        self.folders = {}
+
+    def folder(self, folder_id):
+        if folder_id not in self.folders:
+            self.folders[folder_id] = self.drive.get(folder_id, "id,mimeType,trashed,parents,driveId")
+        return self.folders[folder_id]
+
+    def of(self, meta):
+        """(chain, max parent count, outside My Drive) of a file or folder from its metadata."""
+        parents = meta.get("parents") or []
+        chain, most, outside = [], len(parents), bool(meta.get("driveId"))
+        cur = parents[0] if parents else None
+        while cur is not None and len(chain) < 100:
+            chain.append(cur)
+            if cur == self.my_drive:
+                return chain, most, outside
+            f = self.folder(cur)
+            outside = outside or bool(f.get("driveId"))
+            ps = f.get("parents") or []
+            most = max(most, len(ps))
+            cur = ps[0] if ps else None
+        return chain, most, True  # never reached the top of My Drive: shared with the Owner, or a shared drive
+
+
+def metadata(chains, file_id):
+    """M1/M2: files.get metadata and the complete chain, in the shape the commit functions compare."""
+    meta = chains.drive.get(file_id)
+    chain, parents, outside = chains.of(meta)
+    m = {"head_revision": meta.get("headRevisionId") or "", "size": str(meta.get("size", "")),
+         "mime_type": meta.get("mimeType", ""), "trashed": "true" if meta.get("trashed") else "false",
+         "parent_count": str(parents), "shared_drive": "true" if outside else "false", "chain": chain}
+    if meta.get("sha256Checksum"):
+        m["sha256"] = meta["sha256Checksum"].lower()
+    if meta.get("md5Checksum"):
+        m["md5"] = meta["md5Checksum"].lower()
+    return m
+
+
+def read(chains, file_id, keep=True):
+    """M1, media read (SHA-256, MD5, byte count; 20 MiB limit), M2. Returns (observation, bytes or None)."""
+    m1 = metadata(chains, file_id)
+    sha, md5, n, parts = hashlib.sha256(), hashlib.md5(), 0, []  # noqa: S324 (Drive's md5Checksum)
+    if m1["size"].isdigit() and int(m1["size"]) <= MAX_BYTES and m1["mime_type"] in TEXT_MEDIA + ("application/pdf",):
+        for chunk in chains.drive.download(file_id):
+            sha.update(chunk)
+            md5.update(chunk)
+            n += len(chunk)
+            if keep:
+                parts.append(chunk)
+    m2 = metadata(chains, file_id)
+    obs = {"file_id": file_id, "m1": m1, "m2": m2, "bytes_read": str(n), "sha256": sha.hexdigest(),
+           "md5": md5.hexdigest()}
+    return obs, (b"".join(parts) if keep else None)
+
+
+# ---------------------------------------------------------------- §4.2 verifier
+
+
+def _local_text(media, data, budget):
+    """(text, extraction, reject_reason): strict UTF-8 for text originals (BOM kept, no line-ending
+    normalisation), evidence-only PDF text with pypdf in the isolated worker."""
+    if media in TEXT_MEDIA:
+        try:
+            text = data.decode("utf-8")  # strict; 'utf-8' (not 'utf-8-sig') keeps a BOM as U+FEFF
+        except UnicodeDecodeError:
+            return None, None, "E-TEXT-ENCODING"
+        if len(text) > budget.max_chars:
+            return text, {"state": "FAILED", "reason": "text exceeds extraction budget"}, ""
+        return text, {"state": "OK", "extractor": "utf-8-strict"}, ""
+    res = extract.extract("x.pdf", data, budget)
+    if res.ok and res.media_type == "application/pdf":
+        return res.text, {"state": "OK", "extractor": res.extractor}, ""
+    return None, {"state": "FAILED", "reason": res.reason or "no text extracted"}, ""
+
+
+def _commit(db, payload):
+    """One commit; an uncertain outcome (connection lost) is retried once with the same receipt id (H2R3-N04)."""
+    try:
+        return db.verify_commit(payload)
+    except psycopg.OperationalError:
+        return db.verify_commit(payload)
+
+
+def verify_batch(db, drive, batch_id, actor_email, budget, digest=None):
+    batch = db.batch({"batch_id": str(batch_id)})
+    if not batch:
+        raise CustodyError("E-NOT-FOUND: no such batch")
+    roots = batch["roots"]
+    if "INBOX" not in roots or "PROCESSED" not in roots:
+        raise CustodyError("E-ROOT-MISSING: register the company's INBOX and PROCESSED roots first")
+    versions = {"INBOX": roots["INBOX"]["root_version"], "PROCESSED": roots["PROCESSED"]["root_version"]}
+    chains = Chains(drive)
+    execution = str(uuid.uuid4())
+    digest = digest or release_digest()
+    out = []
+    for cand in batch["candidates"]:
+        if cand["integrity"] != "PENDING":
+            continue
+        receipt = str(uuid.uuid4())  # before the media read
+        payload = {"receipt_id": receipt, "execution_id": execution, "source_id": cand["source_id"],
+                   "company_id": batch["company_id"], "owner_email": actor_email, "verifier_version": VERIFIER_VERSION,
+                   "release_digest": digest, "receipt_schema_version": str(RECEIPT_SCHEMA_VERSION),
+                   "root_versions": versions}
+        try:
+            m1_at = now()
+            inbox, _ = read(chains, cand["inbox_file_id"], keep=False)
+            copy, data = read(chains, cand["copy_file_id"])
+            m2_at = now()
+        except DriveError as e:
+            if e.kind == "REAUTH":
+                raise CustodyError("E-DRIVE-REAUTH: sign in again with tfai_drive_login") from None
+            if e.kind in ("NOT_FOUND", "FORBIDDEN"):
+                res = _commit(db, dict(payload, reject_reason="E-VERIFY-UNREADABLE"))
+                out.append({"source_id": cand["source_id"], **res})
+                continue
+            out.append({"source_id": cand["source_id"], "skipped": e.kind})  # stays PENDING; run again later
+            continue
+        payload.update(m1_at=m1_at.isoformat(), m2_at=m2_at.isoformat(), inbox=inbox, copy=copy)
+        if data is not None and int(copy["bytes_read"]) == len(data) and data:
+            text, extraction, reject = _local_text(cand["media_type"], data, budget)
+            if reject:
+                payload["reject_reason"] = reject
+            if text is not None:
+                payload["text"] = text
+            if extraction is not None:
+                payload["extraction"] = extraction
+        if int(copy["m1"]["size"] or 0) > MAX_BYTES:
+            payload["reject_reason"] = "E-FMT-SIZE"
+        out.append({"source_id": cand["source_id"], **_commit(db, payload)})
+    return out
+
+
+def report_batch(db, drive, batch_id):
+    """§4.1 step 4: orphans only; nothing is changed or deleted."""
+    batch = db.batch({"batch_id": str(batch_id)})
+    if not batch:
+        raise CustodyError("E-NOT-FOUND: no such batch")
+    processed = batch["roots"].get("PROCESSED", {}).get("folder_id")
+    if not processed:
+        raise CustodyError("E-ROOT-MISSING: no PROCESSED root")
+    claimed = {c["copy_file_id"] for c in batch["candidates"] if c["integrity"] != "REJECTED"}
+    copies = {f["id"] for f in drive.children(processed) if f.get("mimeType") != "application/vnd.google-apps.folder"}
+    missing = []
+    for c in batch["candidates"]:
+        if c["integrity"] == "REJECTED":
+            continue
+        try:
+            drive.get(c["copy_file_id"], "id,trashed")
+        except DriveError as e:
+            if e.kind == "REAUTH":
+                raise CustodyError("E-DRIVE-REAUTH: sign in again with tfai_drive_login") from None
+            if e.kind in ("NOT_FOUND", "FORBIDDEN"):
+                missing.append(c["source_id"])
+    known = {c["copy_file_id"] for c in batch["candidates"]}
+    return {"copies_without_candidate": sorted(copies - known), "candidates_without_copy": sorted(missing),
+            "claimed": len(claimed)}
+
+
+# ---------------------------------------------------------------- §6 sweep
+
+
+def _observe_file(chains, file_id, with_bytes):
+    """The sweep's view of one file: M1 (and the bytes when required) or its access status."""
+    try:
+        if with_bytes:
+            obs, _ = read(chains, file_id, keep=False)
+            return obs
+        return {"file_id": file_id, "m1": metadata(chains, file_id)}
+    except DriveError as e:
+        if e.kind == "NOT_FOUND":
+            return {"file_id": file_id, "status": "NOT_FOUND"}
+        if e.kind == "FORBIDDEN":
+            return {"file_id": file_id, "status": "FORBIDDEN"}
+        raise
+
+
+def sweep(db, drive, company_id, max_items=None, restore=False):
+    wl = db.worklist({"company_id": str(company_id), "max": max_items,
+                                "mode": "RESTORE" if restore else "ROUTINE"})
+    run = db.sweep_start({"company_id": str(company_id), "mode": wl["mode"], "backup_id": wl.get("backup_id")})
+    chains = Chains(drive)
+    skipped, results = 0, []
+    try:
+        for item in wl["items"]:
+            try:
+                copy = _observe_file(chains, item["copy_file_id"], item["needs_bytes"])
+                inbox = _observe_file(chains, item["inbox_file_id"], False) if item["kind"] == "ORIGINAL" else None
+            except DriveError as e:
+                if e.kind == "REAUTH":
+                    raise
+                skipped += 1  # 429, 5xx, timeout: no observation written for that file
+                continue
+            payload = {"sweep_run_id": run["sweep_run_id"], "source_id": item["source_id"],
+                       "binding_no": item["binding_no"], "observed_at": now().isoformat(), "copy": copy}
+            if inbox is not None:
+                payload["inbox"] = inbox
+            results.append(db.observe(payload))
+    except DriveError:
+        db.sweep_finish({"sweep_run_id": run["sweep_run_id"], "skipped": skipped})
+        raise CustodyError("E-DRIVE-REAUTH: sign in again with tfai_drive_login") from None
+    done = db.sweep_finish({"sweep_run_id": run["sweep_run_id"], "skipped": skipped})
+    return {**done, "results": results}
+
+
+# ---------------------------------------------------------------- §7 recovery
+
+
+def recover(db, drive, company_id, source_id, local_path, copy_file_id, actor_email, versions, digest=None):
+    data = open(local_path, "rb").read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise CustodyError("E-FMT-SIZE: the backup file exceeds 20 MiB")
+    chains = Chains(drive)
+    receipt = str(uuid.uuid4())
+    m1_at = now()
+    try:
+        copy, _ = read(chains, copy_file_id, keep=False)
+    except DriveError as e:
+        if e.kind == "REAUTH":
+            raise CustodyError("E-DRIVE-REAUTH: sign in again with tfai_drive_login") from None
+        raise CustodyError(f"E-VERIFY-UNREADABLE: {e.kind}") from None
+    payload = {"receipt_id": receipt, "execution_id": str(uuid.uuid4()), "source_id": str(source_id),
+               "company_id": str(company_id), "owner_email": actor_email, "verifier_version": VERIFIER_VERSION,
+               "release_digest": digest or release_digest(), "receipt_schema_version": str(RECEIPT_SCHEMA_VERSION),
+               "m1_at": m1_at.isoformat(), "m2_at": now().isoformat(), "copy": copy,
+               "root_versions": {"PROCESSED": versions["PROCESSED"]},
+               "local_sha256": hashlib.sha256(data).hexdigest(), "local_size": str(len(data))}
+    try:
+        return db.recover_commit(payload)
+    except psycopg.OperationalError:
+        return db.recover_commit(payload)
+
+
+# ---------------------------------------------------------------- §2.2 root registration
+def register_root(db, drive, company_id, role, folder_id, registered_by):
+    if role not in ("INBOX", "PROCESSED"):
+        raise CustodyError("E-ROOT-INPUT: EXPORTS is created and registered by the export writer (§8.1)")
+    chains = Chains(drive)
+    meta = drive.get(folder_id, "id,mimeType,trashed,parents,driveId")
+    chain, parents, outside = chains.of(meta)
+    current = {}
+    for r in db.root_list() or []:
+        try:
+            rmeta = drive.get(r["folder_id"], "id,mimeType,trashed,parents,driveId")
+        except DriveError as e:
+            raise CustodyError(f"E-ROOT-INVENTORY: current root {r['folder_id']} unreadable ({e.kind})") from None
+        current[r["folder_id"]] = chains.of(rmeta)[0]
+    payload = {"company_id": str(company_id), "role": role, "folder_id": folder_id, "chain": chain,
+               "mime_type": meta.get("mimeType", ""), "trashed": "true" if meta.get("trashed") else "false",
+               "shared_drive": "true" if outside else "false", "parent_count": str(parents),
+               "registered_by": registered_by, "current_chains": current}
+    return db.root_register(payload)

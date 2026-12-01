@@ -1,0 +1,244 @@
+"""Google Drive access for the Owner-run Operator commands (H-2 rev 6 §4.2, §6, §7, §2.2).
+
+Read-only: scope ``drive.readonly`` only. Used by the Operator CLI on the Owner's computer, never by the
+runtime (the web process and the Worker hold no Drive credential, H-2 §1). Installed-app OAuth (loopback
+redirect with PKCE) in the Owner's own Google Cloud project; the OAuth mode (Personal or External/Testing) is
+the Owner's compliance decision (§11.2). Credentials and document bytes are never logged (H2R3-N01).
+
+Errors are classified for the callers: ``REAUTH`` (expired or revoked authorization: every command stops with
+E-DRIVE-REAUTH, H2R5-N01), ``NOT_FOUND`` (404: never means deleted), ``FORBIDDEN`` (403 other than a rate
+limit), ``TRANSIENT`` (429, 5xx, rate-limit 403, timeout, network) and ``PROTOCOL``.
+"""
+import base64
+import hashlib
+import json
+import os
+import secrets
+import stat
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+API = "https://www.googleapis.com/drive/v3"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+FILE_FIELDS = "id,name,mimeType,trashed,parents,driveId,headRevisionId,size,md5Checksum,sha256Checksum"
+FOLDER_FIELDS = "id,mimeType,trashed,parents,driveId"
+MAX_BYTES = 20 * 1024 * 1024
+CHUNK = 256 * 1024
+TIMEOUT = 60
+KEYRING_SERVICE = "taxfinanceai-drive"
+
+
+class DriveError(Exception):
+    def __init__(self, kind, detail=""):
+        super().__init__(f"{kind}: {detail}" if detail else kind)
+        self.kind = kind
+        self.detail = detail
+
+
+class UrllibTransport:
+    """HTTPS through urllib (TLS verified by the platform). ``request`` returns (status, headers, body iterator)."""
+
+    def request(self, method, url, headers=None, data=None, stream=False):
+        req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+        try:
+            resp = urllib.request.urlopen(req, timeout=TIMEOUT)  # noqa: S310 (https URLs built in this module)
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers or {}), iter([e.read()])
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise DriveError("TRANSIENT", type(e).__name__) from None
+
+        def body():
+            with resp:
+                while True:
+                    chunk = resp.read(CHUNK)
+                    if not chunk:
+                        return
+                    yield chunk
+        return resp.status, dict(resp.headers), body() if stream else iter([resp.read()])
+
+
+def _classify(status, body):
+    if status == 401:
+        return "REAUTH"
+    if status == 404:
+        return "NOT_FOUND"
+    if status == 429 or status >= 500:
+        return "TRANSIENT"
+    if status == 403:
+        try:
+            reasons = {e.get("reason") for e in json.loads(body).get("error", {}).get("errors", [])}
+        except (ValueError, AttributeError):
+            reasons = set()
+        return "TRANSIENT" if reasons & {"rateLimitExceeded", "userRateLimitExceeded"} else "FORBIDDEN"
+    return "PROTOCOL"
+
+
+# ---------------------------------------------------------------- credentials (keyring; owner-only file fallback)
+class CredentialStore:
+    """The refresh token and client identity, in the OS credential store when ``keyring`` is available, else
+    in an owner-only file (mode 0600, refused if any other user can read it)."""
+
+    def __init__(self, path=None, account="default"):
+        self.path = Path(path or os.environ.get("TFAI_DRIVE_TOKEN_FILE", Path.home() / ".tfai" / "drive_token.json"))
+        self.account = account
+        try:
+            import keyring  # optional dependency
+
+            self.keyring = keyring
+        except ImportError:
+            self.keyring = None
+
+    def load(self):
+        if self.keyring is not None:
+            raw = self.keyring.get_password(KEYRING_SERVICE, self.account)
+            return json.loads(raw) if raw else None
+        if not self.path.exists():
+            return None
+        mode = self.path.stat().st_mode
+        if mode & (stat.S_IRWXG | stat.S_IRWXO):
+            raise DriveError("PROTOCOL", f"credential file {self.path} is readable by other users; chmod 600")
+        return json.loads(self.path.read_text(encoding="utf-8"))
+
+    def save(self, value):
+        raw = json.dumps(value)
+        if self.keyring is not None:
+            self.keyring.set_password(KEYRING_SERVICE, self.account, raw)
+            return
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(raw)
+        os.chmod(self.path, 0o600)
+
+
+class OAuth:
+    """Installed-app OAuth for ``drive.readonly``. ``client`` is the Desktop-app client JSON of the Owner's project."""
+
+    def __init__(self, client, store, transport=None):
+        installed = client.get("installed") or {}
+        self.client_id = installed.get("client_id") or client.get("client_id")
+        self.client_secret = installed.get("client_secret") or client.get("client_secret", "")
+        self.project_id = installed.get("project_id") or client.get("project_id", "")
+        if not self.client_id:
+            raise DriveError("PROTOCOL", "the OAuth client JSON has no client_id (Desktop app client expected)")
+        self.store = store
+        self.transport = transport or UrllibTransport()
+        self._access = None
+        self._expires = 0.0
+
+    @staticmethod
+    def pkce():
+        verifier = base64.urlsafe_b64encode(secrets.token_bytes(48)).rstrip(b"=").decode()
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        return verifier, challenge
+
+    def authorization_url(self, redirect_uri, state, challenge):
+        q = {"client_id": self.client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": SCOPE,
+             "code_challenge": challenge, "code_challenge_method": "S256", "access_type": "offline",
+             "prompt": "consent", "state": state}
+        return f"{AUTH_URL}?{urllib.parse.urlencode(q)}"
+
+    def _token(self, form):
+        data = urllib.parse.urlencode(form).encode()
+        status, _, body = self.transport.request("POST", TOKEN_URL, {"content-type": "application/x-www-form-urlencoded"},
+                                                 data)
+        raw = b"".join(body)
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            raise DriveError("PROTOCOL", "token endpoint answer is not JSON") from None
+        if status != 200:
+            if doc.get("error") in ("invalid_grant", "invalid_client", "unauthorized_client"):
+                raise DriveError("REAUTH", doc.get("error"))
+            raise DriveError(_classify(status, raw), f"token endpoint HTTP {status}")
+        granted = set((doc.get("scope") or "").split())
+        if granted and granted != {SCOPE}:
+            raise DriveError("PROTOCOL", f"granted scopes {sorted(granted)} differ from {SCOPE}")
+        return doc
+
+    def exchange(self, code, verifier, redirect_uri):
+        doc = self._token({"grant_type": "authorization_code", "code": code, "code_verifier": verifier,
+                           "redirect_uri": redirect_uri, "client_id": self.client_id, "client_secret": self.client_secret})
+        if not doc.get("refresh_token"):
+            raise DriveError("PROTOCOL", "no refresh token returned (prompt=consent and access_type=offline expected)")
+        self.store.save({"client_id": self.client_id, "project_id": self.project_id,
+                         "refresh_token": doc["refresh_token"], "scope": SCOPE})
+        self._access, self._expires = doc.get("access_token"), time.time() + int(doc.get("expires_in", 0)) - 60
+
+    def access_token(self, force=False):
+        if self._access and not force and time.time() < self._expires:
+            return self._access
+        saved = self.store.load()
+        if not saved or saved.get("client_id") != self.client_id or not saved.get("refresh_token"):
+            raise DriveError("REAUTH", "no stored authorization for this OAuth client")
+        doc = self._token({"grant_type": "refresh_token", "refresh_token": saved["refresh_token"],
+                           "client_id": self.client_id, "client_secret": self.client_secret})
+        self._access, self._expires = doc["access_token"], time.time() + int(doc.get("expires_in", 0)) - 60
+        return self._access
+
+
+class DriveClient:
+    """The few read-only Drive v3 calls the Operator commands need."""
+
+    def __init__(self, auth, transport=None):
+        self.auth = auth
+        self.transport = transport or UrllibTransport()
+        self._root = None
+
+    def _get(self, path, params, stream=False):
+        url = f"{API}/{path}?{urllib.parse.urlencode(params)}"
+        for attempt in (0, 1):
+            headers = {"authorization": f"Bearer {self.auth.access_token(force=attempt == 1)}"}
+            status, _, body = self.transport.request("GET", url, headers, stream=stream)
+            if status == 200:
+                return body
+            raw = b"".join(body)
+            kind = _classify(status, raw)
+            if kind != "REAUTH" or attempt == 1:
+                raise DriveError(kind, f"HTTP {status}")
+        raise DriveError("REAUTH")
+
+    def _json(self, path, params):
+        raw = b"".join(self._get(path, params))
+        try:
+            return json.loads(raw)
+        except ValueError:
+            raise DriveError("PROTOCOL", "Drive answer is not JSON") from None
+
+    def get(self, file_id, fields=FILE_FIELDS):
+        return self._json(f"files/{urllib.parse.quote(file_id, safe='')}", {"fields": fields, "supportsAllDrives": "false"})
+
+    def root_id(self):
+        if self._root is None:
+            self._root = self.get("root", "id")["id"]
+        return self._root
+
+    def account_email(self):
+        return (self._json("about", {"fields": "user(emailAddress)"}).get("user") or {}).get("emailAddress", "")
+
+    def download(self, file_id, limit=MAX_BYTES):
+        """Yields the bytes of the file's current content; DriveError PROTOCOL beyond ``limit``."""
+        total = 0
+        for chunk in self._get(f"files/{urllib.parse.quote(file_id, safe='')}", {"alt": "media"}, stream=True):
+            total += len(chunk)
+            if total > limit:
+                raise DriveError("PROTOCOL", "content beyond the size limit")
+            yield chunk
+
+    def children(self, folder_id):
+        out, token = [], None
+        while True:
+            params = {"q": f"'{folder_id}' in parents and trashed = false", "fields": "nextPageToken,files(id,name,mimeType)",
+                      "pageSize": "1000", "supportsAllDrives": "false"}
+            if token:
+                params["pageToken"] = token
+            doc = self._json("files", params)
+            out += doc.get("files", [])
+            token = doc.get("nextPageToken")
+            if not token:
+                return out

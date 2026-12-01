@@ -4,7 +4,7 @@
 |---|---|
 | Status | Builder draft. The steps marked **Owner** have not been run yet. Every step that touches Neon, Cloudflare or Google is **unverified** until the first deployment (ARCH-H1 plan, day 9) |
 | Applies to | Architecture H-1 as amended by H-2 (`docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md` rev 6): Cloudflare Worker `worker/`, Neon PostgreSQL 17, Google sign-in; originals in the Owner's Google Drive, no R2. Synthetic data only until the real-data admission of H-2 §11 |
-| H-2 status | Part I-1 (DEV-06G) implemented: R2 and the blob store are removed and sources are candidates proven by the Owner-run verifier. The verifier, sweep, recovery and root registration commands are part I-2; until then a source cannot be verified outside the tests |
+| H-2 status | Parts I-1 and I-2 (DEV-06G) implemented, builder-tested against a synthetic Drive only: R2 and the blob store are removed; sources are candidates proven by the Owner-run verifier; sweep, recovery and root registration are Operator commands (§8.1). Not independently reviewed. Export writer (I-3), hardening (I-4) and admission (I-5) are open |
 | Authority | TFAI-DEC-MVP-DEV-06E (B-22). Cloud resources and deployment are Owner actions (TFAI-DEC-MVP-ARCH-H1) |
 
 Never put a secret in a file in this repository, in a chat, or in a ticket. Every secret below goes into the Cloudflare secret store (`wrangler secret put`) or into an Operator-only environment variable.
@@ -70,6 +70,8 @@ Create an OAuth client of type *Web application* with these settings:
 
 Put the client id and secret into the Worker secrets (§3).
 
+A second OAuth client, of type *Desktop app*, in the same Google Cloud project, is used only by the Owner-run custody commands on the Owner's computer (§8.1; H-2 §4.2). Its scope is `https://www.googleapis.com/auth/drive.readonly` only. Download its client JSON to the Owner's computer and point `TFAI_DRIVE_CLIENT_FILE` at it; never commit it. While the consent screen is in *Testing*, Google expires the refresh token after 7 days and the commands answer `E-DRIVE-REAUTH`: run `tfai_drive_login` again.
+
 ## 5. Deploy (Owner)
 
 ```sh
@@ -93,7 +95,7 @@ Each row below is an acceptance step for ARCH-H1 §8.
 |---|---|---|
 | 1 | `company_list` | only your companies |
 | 2 | Put a synthetic CSV statement into `20-Inbox`; Claude copies it to `30-Processed`, then `source_batch_open` and `source_candidate` | a `PENDING` candidate (`source_get`: integrity `PENDING`) |
-| 3 | Run the verifier (H-2 §4.2; part I-2), then `statement_import`, `transaction_list` | the source is `VERIFIED` with the SHA-256 of the file (`sha256sum`); lines in minor units, balance state |
+| 3 | Run `manage.py tfai_source_verify --batch <batch_id> --as <Owner e-mail>` (§8.1), then `statement_import`, `transaction_list` | the source is `VERIFIED` with the SHA-256 of the file (`sha256sum`); lines in minor units, balance state |
 | 4 | Retired tools `source_upload_begin`, `source_download_link` | `E-TOOL-UNKNOWN` |
 | 5 | Sign in as a second, provisioned account with no membership; call `source_list` on your company | `E-NOT-FOUND` |
 | 6 | Revoke that account's connection (Operator SQL: `UPDATE tfai_connection SET revoked_at = now() WHERE user_id = …`), then call again | refused at once |
@@ -108,10 +110,22 @@ Record the results in a dated evidence note under `evidence/` (Owner/integration
 | Maintenance on/off | `manage.py tfai_maintenance --on` / `--off`. Writing tools then answer `E-MAINTENANCE` |
 | Deactivate an account | `manage.py tfai_account --email … --deactivate`. Its connection stops working on the next call |
 | Backup | `manage.py tfai_backup --out <archive> --recipient <age public key>`, instance in maintenance, with `TFAI_BACKUP_DB_URL` set. The archive holds the database and its source inventory only (H-2 §10). The originals are protected by the Owner's independent Drive backup (D-13; attestation command in part I-4) |
-| Verify / restore | `manage.py tfai_backup_verify --archive … --identity …`, then `manage.py tfai_restore …` into a fresh, empty instance. Companies come back quarantined (FC-10.03) and are released by their Owner after the restore sweep (H-2 §6, §10; part I-2) |
-| Custody | The blob integrity check is retired with the blob store (H-2 §12). Custody of the originals is observed by `tfai_source_sweep` (part I-2) |
+| Verify / restore | `manage.py tfai_backup_verify --archive … --identity …`, then `manage.py tfai_restore …` into a fresh, empty instance. Companies come back quarantined (FC-10.03). For each company run `manage.py tfai_source_sweep --company <id> --restore` (§8.1); `company_release` answers `E-RESTORE-SWEEP-REQUIRED` until a complete restore sweep exists and every source a restore obligation depends on is recoverable (H-2 §6, §10) |
+| Custody | The blob integrity check is retired with the blob store (H-2 §12). Custody of the originals is observed by `tfai_source_sweep` (§8.1), at least once per freshness window (`tfai_instance.custody_freshness_days`, default 7); an unconfirmed source blocks approvals, attestations and exports that depend on it (`E-EVIDENCE-NOT-RECOVERABLE`) |
 | OAuth housekeeping | Expired grants expire by KV TTL. No cron is configured |
 | Secret rotation | `wrangler secret put …` then `wrangler deploy` |
+
+### 8.1 Owner-run custody commands (H-2 §2.2, §4, §6, §7; part I-2)
+
+Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USER=tfai_migrator`), plus `TFAI_DRIVE_CLIENT_FILE` (the Desktop-app client JSON, §4) and `TFAI_DRIVE_ACCOUNT` (the Owner's Google account e-mail). Every command refuses with `E-DRIVE-ACCOUNT` when the signed-in Google account is another one. Drive is only read. A CPA member of a client company may run `tfai_source_verify` for that company with the Drive that holds its originals (Owner amendment A-1).
+
+| Task | Command |
+|---|---|
+| Sign in to Drive | `manage.py tfai_drive_login`: open the printed address, sign in, allow read-only Drive. The refresh token goes to the OS credential store (`keyring`) or `~/.tfai/drive_token.json` (mode 0600; refused if readable by others). Nothing else is printed |
+| Register the folders | `manage.py tfai_drive_root_register --company <id> --role INBOX --folder-id <20-Inbox id>`, then the same with `--role PROCESSED` and the `30-Processed` id. The folder must be in My Drive (not a shared drive), have one parent and not overlap another company's folder. `EXPORTS` is registered by the export writer (part I-3) |
+| Verify a batch | `manage.py tfai_source_verify --batch <batch_id> --as <e-mail>`. Each `PENDING` candidate becomes `VERIFIED` or `REJECTED` with a reason; a temporary Drive error leaves it `PENDING` (run again). `--report` lists copies without a candidate and candidates without a copy and changes nothing |
+| Sweep | `manage.py tfai_source_sweep --company <id> [--max N] [--restore]`. Prints counts (`unchanged`, `changed`, `relocated`, `unavailable`, `deleted`, `skipped`); `CHANGED`, `RELOCATED`, `DELETED`, and `UNAVAILABLE` beyond the window raise one HIGH `SOURCE_INTEGRITY` exception per source |
+| Recover | Put the file from the independent backup into `30-Processed` through the Drive UI, then `manage.py tfai_source_recover --company <id> --source <id> --file <backup file> --copy-file-id <new copy id> --as <e-mail>`. Both the local file and the new copy must have the proven SHA-256 (`E-RECOVER-HASH` otherwise); the copy becomes the next binding |
 
 ## 9. Release procedure (builder; T12-05)
 

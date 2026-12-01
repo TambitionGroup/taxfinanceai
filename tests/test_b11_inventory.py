@@ -51,11 +51,30 @@ ROUTES = {"root", "healthz", "login", "logout", "companies", "company_new", "acc
           "change_membership", "source_list", "source_detail", "source_state", "exception_list",
           "exception_resolve", "exception_raise", "history"}
 COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_account", "tfai_maintenance", "runserver",
-            "tfai_backup", "tfai_backup_verify", "tfai_restore"}  # B-19 Operator CLI (H-2: no blob integrity check)
+            "tfai_backup", "tfai_backup_verify", "tfai_restore",  # B-19 Operator CLI (H-2: no blob integrity check)
+            "tfai_drive_login", "tfai_drive_root_register", "tfai_source_verify", "tfai_source_sweep",
+            "tfai_source_recover"}  # H-2 I-2: the Owner-run custody commands
+# H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
+# only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)
+OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},
+                    "sources/management/commands/tfai_drive_login.py": {"http.server", "urllib.parse"}}
+OPERATOR_CUSTODY_MODULES = {"sources/drive.py", "sources/custody.py"}
 PRODUCT_APPS = ("api", "banking", "core", "exceptions", "ledger", "proposals", "skills", "sources", "tenancy", "tfai_site",
                 "workpapers", "workspace", "delivery", "operations")
 WORKER_LIBS = {"celery", "rq", "dramatiq", "huey", "apscheduler", "django-q", "django-q2", "django-background-tasks",
                "kombu", "redis", "requests", "httpx", "aiohttp", "urllib3", "openai", "anthropic", "boto3"}
+
+
+def _absolute(rel, node):
+    """The absolute module names an import statement can bind (relative imports resolved against ``rel``)."""
+    if isinstance(node, ast.Import):
+        return {a.name for a in node.names}
+    base = node.module or ""
+    if node.level:
+        pkg = rel.rsplit("/", 1)[0].split("/")
+        pkg = pkg[:len(pkg) - (node.level - 1)]
+        base = ".".join(pkg + ([node.module] if node.module else []))
+    return {base} | {f"{base}.{a.name}" for a in node.names}
 
 
 @pytest.mark.tid("T05-09")
@@ -94,14 +113,20 @@ def test_routes_commands_and_workers_match_the_allowlist():
         for f in (ROOT / app).rglob("*.py"):
             if "migrations" in f.parts:
                 continue
+            rel = f.relative_to(ROOT).as_posix()
             tree = ast.parse(f.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
                     for m in mods:
+                        if m in OPERATOR_NETWORK.get(rel, ()):
+                            continue  # the reviewed Operator-only Drive client (H-2 I-2), checked below
                         top = m.split(".")[0]
                         assert top not in {"threading", "multiprocessing", "sched", "asyncio", "socket", "urllib",
                                             "http", "smtplib", "ftplib", "requests", "httpx"}, f"{f}: imports {m}"
+                    # only the Owner-run custody commands reach the Drive client and the verifier (H-2 §4, §6, §7)
+                    if rel not in OPERATOR_CUSTODY_MODULES and not rel.startswith("sources/management/"):
+                        assert not _absolute(rel, node) & {"sources.drive", "sources.custody"}, f"{f}: imports custody"
 
 
 def test_ai_adapters_have_no_network_or_database_access():
