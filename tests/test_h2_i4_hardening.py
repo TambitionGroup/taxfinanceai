@@ -28,7 +28,8 @@ def op(sql, *params):
 def binding():
     b = op("SELECT tfai_op_instance_binding()")
     return {"instance_uid": b["instance_uid"], "contract_digest": b["contract_digest"],
-            "schema_head_min": b["schema_head"], "schema_head_max": b["schema_head"], "deploy_epoch": b["deploy_epoch"]}
+            "schema_head_min": b["schema_head"], "schema_head_max": b["schema_head"], "deploy_epoch": b["deploy_epoch"],
+            "data_class": b["data_class"]}
 
 
 def app(sql, *params):
@@ -72,7 +73,7 @@ def test_every_bound_action_refuses_a_mismatched_binding_and_writes_nothing(fx):
     assert {t["name"] for t in tools} == {r[0] for r in super_sql("SELECT name FROM tfai_tool")}
     h = app("SELECT tfai_health(%s::jsonb)", json.dumps(b))
     assert set(h) == {"ok", "schema_head", "schema_range", "bindings_ok", "data_class"}
-    assert (h["ok"], h["bindings_ok"], h["data_class"]) == (True, True, "SYNTHETIC")
+    assert (h["ok"], h["bindings_ok"], h["data_class"]) == (True, True, "REAL")  # the test instance (conftest)
 
 
 def test_a_tool_catalogue_change_changes_the_contract_digest(fx):

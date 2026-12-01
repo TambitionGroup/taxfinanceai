@@ -65,7 +65,7 @@ npx wrangler kv namespace create OAUTH_KV        # put the printed id into wrang
 ## 4. Google OAuth client (Owner)
 
 Create an OAuth client of type *Web application* with these settings:
-- authorized redirect URI: exactly `<PUBLIC_ORIGIN>/callback`;
+- authorized redirect URIs: exactly `<PUBLIC_ORIGIN>/callback` (the Claude connection) and `<PUBLIC_ORIGIN>/app/callback` (the web approval application, §8.3);
 - scopes: `openid` and `email`.
 
 Put the client id and secret into the Worker secrets (§3).
@@ -76,7 +76,7 @@ A third OAuth client, also of type *Desktop app*, is the export writer (H-2 §8.
 
 ## 5. Deploy (Owner)
 
-1. Print the binding of the target database and put its values into `worker/wrangler.toml` `[vars]` (H-2 §9 H-01; they are not secrets): `manage.py tfai_contract` → `INSTANCE_UID`, `CONTRACT_DIGEST`, `SCHEMA_HEAD_MIN` = `SCHEMA_HEAD_MAX` = `schema_head`, `DEPLOY_EPOCH`.
+1. Print the binding of the target database and put its values into `worker/wrangler.toml` `[vars]` (H-2 §9 H-01; they are not secrets): `manage.py tfai_contract` → `INSTANCE_UID`, `CONTRACT_DIGEST`, `SCHEMA_HEAD_MIN` = `SCHEMA_HEAD_MAX` = `schema_head`, `DEPLOY_EPOCH`, `DATA_CLASS` (`SYNTHETIC` until real-data admission, then `REAL`: the admitted instance refuses a build for the other class).
 2. Deploy and check readiness:
 
 ```sh
@@ -161,6 +161,33 @@ While an instance-level item is open, the instance stays in maintenance (`E-ROLL
 
 The budget is the free plans.
 
+### 8.3 Recovery drill, compliance, deployment record and real-data admission (H-2 §11, §13; part I-5)
+
+A new or restored instance starts in data class `SYNTHETIC`. While it is `SYNTHETIC`, an ordinary company takes no new evidence: `source_candidate` and the verifier answer `E-DATA-CLASS`. Only the fenced drill company does. The class becomes `REAL` only through `tfai_real_data_admit`, and never goes back. A restored instance is admitted again.
+
+**Compliance (§11.2).** Fill a JSON file from `docs/design/TFAI_H2_Compliance_Decision_Input.md`: `paths` (every one of `CLAUDE_DRIVE_CONNECTOR`, `VERIFIER`, `EXPORT_WRITER`, `DATABASE_RETENTION`, `INDEPENDENT_BACKUP`, `DISCONNECTION_HANDLING` with `PERMITTED`, `NOT_USED`, `PROHIBITED` or `UNRESOLVED`), `google_account`, `cloud_project_ids`, `documents` (`url`, `version`, `sha256` of the text you read), `lifecycle` (`accounting_retention`, `on_disconnection`), `note`. Record it with `manage.py tfai_compliance_decide --file decision.json --as <Owner e-mail>` (append-only). After a material change (terms version, account or project, a new path): `manage.py tfai_compliance_reopen --path <PATH> [--path …] --reason "…" --as <Owner e-mail>`. Every operation of a reopened path then refuses (`E-COMPLIANCE-REOPENED`) before any Google access and again in its commit transaction; a `PROHIBITED` or `NOT_USED` path refuses with `E-COMPLIANCE-PATH`. To reopen `CLAUDE_DRIVE_CONNECTOR`, first remove the Google Drive connector in Claude, then add `--connector-disconnected`. Decide again to close a reopen.
+
+**Recovery drill (§11.1; procedure `H2-DRILL-1`).**
+1. `manage.py tfai_drill create --as <Owner e-mail>` → `DRILL_COMPANY <id>`. The drill company is invisible to Claude and to the web application.
+2. Create its two Drive folders and register them (`tfai_drive_root_register`, §8.1).
+3. Put two or more synthetic files into its `20-Inbox` and copy them to `30-Processed`; for each: `manage.py tfai_drill candidate --company <id> --name <file name> --media-type text/plain --inbox-file-id <id> --copy-file-id <id>` → `source=… batch=…`.
+4. `tfai_source_verify --batch <batch> --as <Owner e-mail>` for each batch.
+5. Run your real independent backup, then `tfai_backup_manifest` and `tfai_backup_attest` for the drill company (§8).
+6. Trash the drill copies in Drive and run `tfai_source_sweep --company <id>`.
+7. For each drill source: restore the file from the backup, put it into `30-Processed` and run `tfai_source_recover` (§8.1).
+8. `manage.py tfai_drill record --company <id> --release-id <deployed release id> --as <Owner e-mail>`. The receipt is read from the database (sources, attestation, recovery bindings, hashes); it is refused (`E-DRILL-INCOMPLETE`) until every verified drill source is in the latest attestation and was recovered from it afterwards.
+
+**Deployment record (§11.3).** After deploying a release (§5, §9): `manage.py tfai_deployment_record --release-record release/<id>/TFAI_Release_Record.json --worker-version-id <version id printed by wrangler>`. It is refused unless the release's contract digest is this database's.
+
+**Real-data admission (§11.3).**
+1. The required-review list is the Owner's configuration: start from `governance/admission/REQUIRED_REVIEWS.proposed.json`, check every record and finding, set `provenance_confirmed` for records you confirm are the reviewer's unchanged output, and save it as `governance/admission/REQUIRED_REVIEWS.json` in a reviewed commit.
+2. Environment: the Operator environment of §8.1 (`TFAI_DRIVE_CLIENT_FILE`, `TFAI_DRIVE_WRITER_CLIENT_FILE`, `TFAI_DRIVE_ACCOUNT`; their project ids must be the ones the compliance decision names). For a private repository, `TFAI_GITHUB_TOKEN` (read-only; environment only).
+3. `manage.py tfai_real_data_admit --release-record release/<id>/TFAI_Release_Record.json --as <Owner e-mail>`. It fetches every record (pinned files before D-16; the PR #10 request and record comments after D-16, compared with the stored copies), reconciles the required findings, checks the deployment, drill, backup and compliance records, and prints `ADMISSION_READY`, the evidence-bundle SHA-256, the review-list SHA-256 and the exact phrase. Or it lists every problem (`E-ADMIT-REFUSED`).
+4. Type: `manage.py tfai_real_data_admit --release-record … --as <Owner e-mail> --approve-review-list <review-list SHA-256> --authorization "ADMIT REAL DATA <instance uid> <bundle SHA-256>"`. The database re-checks in the same transaction that every version in the bundle is still current (`E-ADMIT-STALE` after a new deployment, backup, drill or compliance record) and sets the class to `REAL`.
+5. Change `DATA_CLASS` to `REAL` in `wrangler.toml` and deploy again (§5); `/healthz` shows `"data_class":"REAL"`.
+
+**Web approval application (§13; D-06).** `<PUBLIC_ORIGIN>/app/`: sign in with Google (the same bound identity as the Claude connection, §6). It lists the proposals waiting for approval in the companies where you are the Owner; a proposal page shows its lines (amounts in minor units) and its content SHA-256. *Approve this version* approves exactly that version and hash; if the proposal changed meanwhile, nothing is recorded. Sessions last 8 hours, end at sign-out, and end for everyone when the deployment epoch changes. Every write records its channel (`APP` or `MCP` with the OAuth client id) in the audit.
+
 ## 9. Release procedure (builder; T12-05)
 
 1. On a clean tree at the commit to release, run `ops/evidence_run.sh`: a FULL builder run under `evidence/runs/<run_id>/`. Commit that evidence.
@@ -179,5 +206,5 @@ The budget is the free plans.
 
 - Independent reviews: REV-012 (DEV-06D), REV-013 (S03R delta), REV-014 (Worker); blocking findings corrected and re-reviewed.
 - §2 install verified on Neon; §7 end-to-end check passed.
-- H-2 parts I-2 to I-5 implemented and independently reviewed; real-data admission (H-2 §11, D-15).
+- H-2 parts I-1 to I-5 independently reviewed (the implementation review is the last record of the required-review list); compliance decision, recovery drill and real-data admission (H-2 §11, D-15; §8.3).
 - Merge to `main`, and the go-live decision itself.

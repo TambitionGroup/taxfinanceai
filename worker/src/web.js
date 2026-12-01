@@ -1,0 +1,140 @@
+// H-2 §13 web approval application under /app/ (D-06): Google sign-in (openid email) with single-use state,
+// nonce and PKCE kept in PostgreSQL; a server-side session in PostgreSQL (8 h, revocable, ended by a new deployment
+// epoch); cookie __Host-tfai_s (Secure, HttpOnly, SameSite=Strict), issued only after sign-in; POST only, with a
+// same-origin check and a session-bound CSRF token; untrusted content HTML-escaped; CSP default-src 'self';
+// no-store. Approval calls the same database tool (proposal_decide) with the exact version, lock and content hash,
+// checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
+import { googleIdentity, googleRedirect } from './google.js';
+import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
+
+const COOKIE = '__Host-tfai_s';
+const SESSION_SECONDS = 8 * 3600;
+const HEADERS = {
+  'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY',
+  'content-security-policy': "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+  'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+};
+
+function html(title, body, status = 200, extra = {}) {
+  return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>`
+    + `<body><h1>${escapeHtml(title)}</h1>${body}</body></html>`, { status, headers: { ...HEADERS, ...extra } });
+}
+
+function to(location, extra = {}) {
+  return new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store', ...extra } });
+}
+
+function cookieOf(request) {
+  for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === COOKIE) return v.join('=');
+  }
+  return '';
+}
+
+const csrfOf = (token) => sha256Hex(`csrf:${token}`);  // bound to the session token; only its hash is stored
+
+export async function handleWeb(request, { db, env, fetchImpl, origin }) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (request.method === 'GET' && path === '/app/signin') {
+    const state = randomToken(32);
+    const g = await googleRedirect(env, origin, state, '/app/callback');
+    const r = await db.webLoginBegin(await sha256Hex(state), g.nonce, g.verifier);
+    if (!r.ok) return html('Unavailable', '<p>TaxFinanceAI is being updated. Try again later.</p>', 503);
+    return to(g.url);
+  }
+  if (request.method === 'GET' && path === '/app/callback') {
+    const state = url.searchParams.get('state') ?? '';
+    const l = await db.webLoginTake(await sha256Hex(state));
+    if (!l.ok) return html('Sign-in refused', '<p>The sign-in request is unknown or expired. Start again.</p>', 403);
+    const id = await googleIdentity(env, origin, url.searchParams.get('code'),
+      { verifier: l.verifier, nonce: l.nonce, path: '/app/callback' }, fetchImpl);
+    if (id.error) return html('Sign-in refused', '<p>Google sign-in could not be verified.</p>', 403);
+    const token = randomToken(32);
+    const s = await db.webSessionOpen(id.subjectSha256, await sha256Hex(token), await sha256Hex(await csrfOf(token)));
+    if (!s.ok && s.code === 'E-SIGNIN-UNBOUND') {
+      return html('Not linked yet', '<p>Give this identifier and your e-mail address to the Owner, then sign in again:</p>'
+        + `<p><code>${escapeHtml(id.subject)}</code></p>`, 403);
+    }
+    if (!s.ok) return html('Sign-in refused', `<p>${escapeHtml(s.code)}</p>`, 403);
+    return to('/app/', { 'set-cookie': `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}` });
+  }
+
+  const token = cookieOf(request);
+  const session = token ? await db.webSessionGet(await sha256Hex(token)) : { ok: false };
+  if (!session.ok) {
+    if (request.method !== 'GET') return html('Signed out', '<p>Sign in again.</p>', 403);
+    return html('TaxFinanceAI approvals', '<p><a href="/app/signin">Sign in with Google</a></p>');
+  }
+  const cred = { user_id: session.user_id, connection_id: session.connection_id, channel: 'APP', client_id: 'web-app' };
+  const csrf = await csrfOf(token);
+
+  if (request.method === 'POST') {
+    // same origin only (a cross-site form or fetch is refused before anything else), then the session's CSRF token
+    const site = request.headers.get('sec-fetch-site');
+    if (request.headers.get('origin') !== origin || (site && site !== 'same-origin')) {
+      return html('Refused', '<p>Cross-site request refused.</p>', 403);
+    }
+    let form;
+    try {
+      form = await request.formData();
+    } catch {
+      return html('Refused', '<p>Malformed request.</p>', 400);
+    }
+    if (await sha256Hex(String(form.get('csrf') ?? '')) !== session.csrf_sha256) {
+      return html('Refused', '<p>The form has expired. Reload the page.</p>', 403);
+    }
+    if (path === '/app/signout') {
+      await db.webSessionClose(await sha256Hex(token));
+      return to('/app/', { 'set-cookie': `${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0` });
+    }
+    if (path === '/app/decide') {
+      const decision = form.get('decision');
+      if (!['APPROVE', 'REJECT'].includes(decision)) return html('Refused', '<p>Unknown decision.</p>', 400);
+      const r = await db.call('proposal_decide', cred, {
+        company_id: String(form.get('company_id') ?? ''), proposal_id: String(form.get('proposal_id') ?? ''),
+        lock_version: Number(form.get('lock_version')), version_no: Number(form.get('version_no')),
+        content_sha256: String(form.get('content_sha256') ?? ''), decision });
+      if (!r.ok) {
+        return html('Not recorded', `<p>The decision was not recorded (${escapeHtml(r.code)}). The proposal may have `
+          + 'changed; open it again.</p><p><a href="/app/">Back</a></p>', 409);
+      }
+      return html('Recorded', `<p>${escapeHtml(decision)} recorded: ${escapeHtml(r.status)}.</p><p><a href="/app/">Back</a></p>`);
+    }
+    return html('Not found', '', 404);
+  }
+
+  if (request.method === 'GET' && (path === '/app/' || path === '/app')) {
+    const cos = await db.call('company_list', cred, {});
+    if (!cos.ok) return html('Unavailable', `<p>${escapeHtml(cos.code)}</p>`, 503);
+    let body = '';
+    for (const c of cos.companies.filter((x) => x.role === 'OWNER')) {
+      const ps = await db.call('proposal_list', cred, { company_id: c.company_id, status: 'PENDING_APPROVAL' });
+      const items = (ps.ok ? ps.proposals : []).map((p) => `<li><a href="/app/p/${escapeHtml(c.company_id)}/`
+        + `${escapeHtml(p.proposal_id)}">${escapeHtml(p.kind)} ${escapeHtml(p.content?.memo ?? '')}</a></li>`).join('');
+      body += `<h2>${escapeHtml(c.legal_name)}</h2>${items ? `<ul>${items}</ul>` : '<p>Nothing waits for approval.</p>'}`;
+    }
+    return html('TaxFinanceAI approvals', `${body || '<p>No company where you are the Owner.</p>'}`
+      + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">`
+      + '<button>Sign out</button></form>');
+  }
+  const m = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);
+  if (request.method === 'GET' && m && UUID_RE.test(m[1]) && UUID_RE.test(m[2])) {
+    const p = await db.call('proposal_get', cred, { company_id: m[1], proposal_id: m[2] });
+    if (!p.ok) return html('Not found', `<p>${escapeHtml(p.code)}</p>`, 404);
+    // amounts are shown in minor units exactly as stored; the approval binds the content hash shown below
+    const lines = (p.content?.lines ?? []).map((l) => `<tr><td>${escapeHtml(l.account)}</td><td>${escapeHtml(l.side)}</td>`
+      + `<td>${escapeHtml(l.amount_minor)}</td><td>${escapeHtml(l.currency)}</td><td>${escapeHtml(l.tax_code)}</td></tr>`).join('');
+    const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}">`;
+    return html(`${p.kind} proposal`, `<p>Status: ${escapeHtml(p.status)}</p><p>Memo: ${escapeHtml(p.content?.memo ?? '')}</p>`
+      + `<p>Date: ${escapeHtml(p.content?.entry_date ?? '')}</p>`
+      + `<table><tr><th>Account</th><th>Side</th><th>Amount (minor units)</th><th>Currency</th><th>Tax code</th></tr>${lines}</table>`
+      + `<p>Version ${escapeHtml(p.version_no)}, content SHA-256 <code>${escapeHtml(p.content_sha256)}</code></p>`
+      + `<form method="post" action="/app/decide">${hidden('csrf', csrf)}${hidden('company_id', m[1])}`
+      + `${hidden('proposal_id', m[2])}${hidden('lock_version', p.lock_version)}${hidden('version_no', p.version_no)}`
+      + `${hidden('content_sha256', p.content_sha256)}<button name="decision" value="APPROVE">Approve this version</button> `
+      + '<button name="decision" value="REJECT">Reject</button></form><p><a href="/app/">Back</a></p>');
+  }
+  return html('Not found', '', 404);
+}

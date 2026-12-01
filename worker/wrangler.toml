@@ -14,6 +14,7 @@ CONTRACT_DIGEST = ""
 SCHEMA_HEAD_MIN = "1"
 SCHEMA_HEAD_MAX = "1"
 DEPLOY_EPOCH = "1"
+DATA_CLASS = "SYNTHETIC"   # REAL only after tfai_real_data_admit (then build and deploy again)
 
 [[kv_namespaces]]
 binding = "OAUTH_KV"

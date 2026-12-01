@@ -3,6 +3,7 @@ import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { bindingOf, database, neonQuery } from './db.js';
 import { googleIdentity, googleRedirect } from './google.js';
 import { handleMcp } from './mcp.js';
+import { handleWeb } from './web.js';
 import { escapeHtml } from './util.js';
 
 const SCOPES = ['mcp'];
@@ -73,7 +74,9 @@ export function createWorker(deps = {}) {
   const apiHandler = {
     async fetch(request, env, ctx) {
       const p = ctx.props ?? {};
-      const cred = { user_id: String(p.user_id ?? ''), connection_id: String(p.connection_id ?? '') };
+      // §13: the channel and the OAuth client of every call are recorded with each write
+      const cred = { user_id: String(p.user_id ?? ''), connection_id: String(p.connection_id ?? ''), channel: 'MCP',
+        client_id: String(p.client_id ?? '') };
       return handleMcp(request, { db: db(env), env, cred });
     },
   };
@@ -129,7 +132,8 @@ export function createWorker(deps = {}) {
             resumed.headers, 403);
         }
         const done = await oauth.completeAuthorization({ request: resumed.request, userId: String(s.user_id),
-          metadata: { provider: 'GOOGLE' }, scope: SCOPES, props: { user_id: String(s.user_id), connection_id: s.connection_id } });
+          metadata: { provider: 'GOOGLE' }, scope: SCOPES, props: { user_id: String(s.user_id), connection_id: s.connection_id,
+            client_id: String(resumed.request?.clientId ?? '') } });
         return redirect(done.redirectTo, resumed.headers);
       }
       return new Response('Not found', { status: 404 });
@@ -157,7 +161,16 @@ export function createWorker(deps = {}) {
     async fetch(request, env, ctx) {
       const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
       provider ??= build(origin);
-      if (new URL(request.url).pathname === '/register' && request.method === 'POST') return register(request, env, ctx);
+      const path = new URL(request.url).pathname;
+      if (path === '/app' || path.startsWith('/app/')) {
+        try {
+          return await handleWeb(request, { db: db(env), env, fetchImpl, origin });
+        } catch {
+          return new Response('TaxFinanceAI is unavailable. Try again later.', { status: 503,
+            headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+        }
+      }
+      if (path === '/register' && request.method === 'POST') return register(request, env, ctx);
       return provider.fetch(request, env, ctx);
     },
   };

@@ -1,0 +1,39 @@
+# H-2 I-5 tests run against the pre-change commit d6612dd (tests/test_h2_i5_admission.py, tests/test_worker.py, tests/test_b11_inventory.py, tests/conftest.py, tests/b19_world.py and worker/test/*.mjs copied into a worktree of that commit).
+# Run 1: ops/run_tests.sh -q -p no:cacheprovider tests/test_h2_i5_admission.py tests/test_worker.py tests/test_b11_inventory.py ; exit=2
+# Cause 1: operations/admission.py (the admission check) does not exist at d6612dd; the module cannot be collected
+E   ImportError: cannot import name 'admission' from 'operations' (/tmp/ff5/operations/__init__.py)
+ERROR tests/test_h2_i5_admission.py
+# Run 2 (without the uncollectable module): ops/run_tests.sh -q -p no:cacheprovider tests/test_worker.py tests/test_b11_inventory.py ; exit=1
+# Cause 2: no /app/ web application, no CALL_CHANNEL record, no I-5 Operator commands at d6612dd; the 13 unchanged Worker cases pass
+E       AssertionError: CIMD (Client ID Metadata Document) is disabled: add '"compatibility_flags": ["global_fetch_strictly_public"]' to your wrangler.jsonc to enable. See: https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public
+E           ✖ signed out: a sign-in link only, strict headers, no cookie (0.77021ms)
+E           ✖ sign-in: single-use state, PKCE, the session cookie only after sign-in (0.276478ms)
+E           ✖ the Owner sees pending proposals as text and approves exactly the version shown (0.34142ms)
+E           ✖ sign-out revokes the server-side session (0.403508ms)
+E           ✖ an MCP write records channel MCP with the OAuth client id (18.536705ms)
+E         ✖ H-2 §13 web approval application (20.573459ms)
+E         ℹ tests 18
+E         ℹ pass 13
+E         ℹ fail 5
+E         ✖ signed out: a sign-in link only, strict headers, no cookie (0.77021ms)
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+E         ✖ sign-in: single-use state, PKCE, the session cookie only after sign-in (0.276478ms)
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+E         ✖ the Owner sees pending proposals as text and approves exactly the version shown (0.34142ms)
+E           AssertionError [ERR_ASSERTION]: Not found
+E         ✖ sign-out revokes the server-side session (0.403508ms)
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+E         ✖ an MCP write records channel MCP with the OAuth client id (18.536705ms)
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+E       AssertionError: ✖ fetch is used only for the Google token endpoint (4.377247ms)
+E         ℹ tests 3
+E         ℹ pass 2
+E         ℹ fail 1
+E         ✖ fetch is used only for the Google token endpoint (4.377247ms)
+E           AssertionError [ERR_ASSERTION]: app.js:32, google.js:23
+E       AssertionError: assert {'runserver',..._verify', ...} == {'runserver',..._verify', ...}
+E         Extra items in the right set:
+FAILED tests/test_worker.py::test_worker_signin_mcp_tools_and_candidates - As...
+FAILED tests/test_worker.py::test_worker_static_rules - AssertionError: ✖ fet...
+FAILED tests/test_b11_inventory.py::test_routes_commands_and_workers_match_the_allowlist
+3 failed, 5 passed in 2.55s

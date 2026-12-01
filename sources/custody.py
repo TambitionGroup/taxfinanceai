@@ -87,6 +87,10 @@ class OperatorDB:
     def root_register(self, p):
         return self._one(lambda c: c.execute("SELECT tfai_op_root_register(%s::jsonb)", _jsonb(p)))
 
+    def compliance_check(self, path):
+        """§11.2: refuse before any Google access when the path is reopened, prohibited or not used."""
+        return self._one(lambda c: c.execute("SELECT tfai_op_compliance_check(%s::jsonb)", _jsonb({"path": path})))
+
     def export_get(self, p):
         return self._one(lambda c: c.execute("SELECT tfai_op_export_get(%s::jsonb)", _jsonb(p)))
 
@@ -207,6 +211,7 @@ def _commit(db, payload):
 
 
 def verify_batch(db, drive, batch_id, actor_email, budget, digest=None):
+    db.compliance_check("VERIFIER")
     batch = db.batch({"batch_id": str(batch_id)})
     if not batch:
         raise CustodyError("E-NOT-FOUND: no such batch")
@@ -300,6 +305,7 @@ def _observe_file(chains, file_id, with_bytes):
 
 
 def sweep(db, drive, company_id, max_items=None, restore=False):
+    db.compliance_check("VERIFIER")
     wl = db.worklist({"company_id": str(company_id), "max": max_items,
                                 "mode": "RESTORE" if restore else "ROUTINE"})
     run = db.sweep_start({"company_id": str(company_id), "mode": wl["mode"], "backup_id": wl.get("backup_id")})
@@ -331,6 +337,7 @@ def sweep(db, drive, company_id, max_items=None, restore=False):
 
 
 def recover(db, drive, company_id, source_id, local_path, copy_file_id, actor_email, versions, digest=None):
+    db.compliance_check("VERIFIER")
     data = open(local_path, "rb").read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise CustodyError("E-FMT-SIZE: the backup file exceeds 20 MiB")
@@ -363,6 +370,7 @@ def register_root(db, drive, company_id, role, folder_id, registered_by):
 
 
 def _register_root(db, drive, company_id, role, folder_id, registered_by):
+    db.compliance_check("EXPORT_WRITER" if role == "EXPORTS" else "VERIFIER")
     chains = Chains(drive)
     meta = drive.get(folder_id, "id,mimeType,trashed,parents,driveId")
     chain, parents, outside = chains.of(meta)
@@ -398,6 +406,8 @@ def export_root_init(db, reader, writer, company_id, registered_by):
     """Once per company: the writer creates ``TFAI-Exports-<company>`` at the top of My Drive (so it may write
     there), then the read-only verifier registers it as the EXPORTS root (§2.2 checks). A folder the writer did
     not create is never used."""
+    db.compliance_check("EXPORT_WRITER")
+    db.compliance_check("VERIFIER")
     if any(r["company_id"] == str(company_id) and r["role"] == "EXPORTS" for r in db.root_list() or []):
         raise CustodyError("E-EXPORT-ROOT-EXISTS: the company already has an EXPORTS root")
     folder = _writer(writer.create_folder, f"TFAI-Exports-{company_id}", "root")
@@ -421,6 +431,8 @@ def export_write(db, reader, writer, export_id):
     """Upload every exportable item of a frozen export into its bound destination and read each back.
     Resumable: the destination is bound once; an item whose latest upload already has a current readback is
     left alone; otherwise the latest upload is read back, and uploaded again (next generation) if that fails."""
+    db.compliance_check("EXPORT_WRITER")
+    db.compliance_check("VERIFIER")
     x = db.export_get({"export_id": str(export_id)})
     if not x:
         raise CustodyError("E-NOT-FOUND: no such export")
@@ -473,6 +485,8 @@ def export_write(db, reader, writer, export_id):
 def export_finalize(db, reader, export_id, actor_email):
     """§8.3: read every latest upload back again in this run, then let the database reconcile the frozen
     inventory against those readbacks (a move or replacement since an earlier readback is seen here)."""
+    db.compliance_check("EXPORT_WRITER")
+    db.compliance_check("VERIFIER")
     x = db.export_get({"export_id": str(export_id)})
     if not x:
         raise CustodyError("E-NOT-FOUND: no such export")

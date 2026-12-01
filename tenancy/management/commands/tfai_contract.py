@@ -1,5 +1,5 @@
 """Operator CLI (H-2 §9 H-01, H-07): print this instance's binding for the Worker build (wrangler vars
-INSTANCE_UID, CONTRACT_DIGEST, SCHEMA_HEAD_MIN, SCHEMA_HEAD_MAX, DEPLOY_EPOCH) and the release record."""
+INSTANCE_UID, CONTRACT_DIGEST, SCHEMA_HEAD_MIN, SCHEMA_HEAD_MAX, DEPLOY_EPOCH, DATA_CLASS from I-5) and the release record."""
 import json
 
 from django.core.management.base import BaseCommand

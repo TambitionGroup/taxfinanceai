@@ -57,11 +57,15 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
             "tfai_source_recover",  # H-2 I-2: the Owner-run custody commands
             "tfai_export_root_init", "tfai_export_write", "tfai_export_finalize",  # H-2 I-3
             "tfai_identity_bind", "tfai_contract", "tfai_epoch_bump", "tfai_rollback_inventory",
-            "tfai_rollback_reconcile", "tfai_backup_manifest", "tfai_backup_attest"}  # H-2 I-4
+            "tfai_rollback_reconcile", "tfai_backup_manifest", "tfai_backup_attest",  # H-2 I-4
+            "tfai_drill", "tfai_compliance_decide", "tfai_compliance_reopen", "tfai_deployment_record",
+            "tfai_real_data_admit"}  # H-2 I-5
 # H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
 # only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)
 OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},
-                    "sources/management/commands/tfai_drive_login.py": {"http.server", "urllib.parse"}}
+                    "sources/management/commands/tfai_drive_login.py": {"http.server", "urllib.parse"},
+                    # H-2 I-5 §11.3: the admission check reads review comments from the GitHub REST API (GET only)
+                    "operations/admission.py": {"urllib.error", "urllib.request"}}
 OPERATOR_CUSTODY_MODULES = {"sources/drive.py", "sources/custody.py"}
 PRODUCT_APPS = ("api", "banking", "core", "exceptions", "ledger", "proposals", "skills", "sources", "tenancy", "tfai_site",
                 "workpapers", "workspace", "delivery", "operations")
@@ -131,6 +135,9 @@ def test_routes_commands_and_workers_match_the_allowlist():
                     # only the Owner-run custody commands reach the Drive client and the verifier (H-2 §4, §6, §7)
                     if rel not in OPERATOR_CUSTODY_MODULES and not rel.startswith("sources/management/"):
                         assert not _absolute(rel, node) & {"sources.drive", "sources.custody"}, f"{f}: imports custody"
+                    # the admission check (GitHub reader) is reached only from the Owner-run Operator commands
+                    if rel != "operations/admission.py" and not rel.startswith("operations/management/"):
+                        assert "operations.admission" not in _absolute(rel, node), f"{f}: imports admission"
 
 
 def test_ai_adapters_have_no_network_or_database_access():

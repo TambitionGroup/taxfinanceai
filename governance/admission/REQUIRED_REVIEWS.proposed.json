@@ -1,0 +1,73 @@
+{
+  "status": "PROPOSED by the builder, 2026-12-01. Not approved. The Owner reviews, edits and saves it as governance/admission/REQUIRED_REVIEWS.json; tfai_real_data_admit asks for its SHA-256 (--approve-review-list).",
+  "note": "TFAI-MVP-REV-CHATGPT-022 is a placeholder for the independent review of the H-2 implementation (I-1 to I-5): fill in its comment ids after it is posted. Records before REV-018 (REV-012 to REV-017) carry no H-2 findings; add them if the Owner requires them. H2-B06 is exempt by D-12 in code, not by this list. Set provenance_confirmed to true only for a record the Owner confirms is the reviewer's unchanged output.",
+  "records": [
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-018",
+      "kind": "PRE_D16",
+      "path": "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-018.md",
+      "commit": "25f6473ffcd0c4c99a9e02e3fa04c4ed717e1397",
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-019",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7297870924,
+      "record_comment_id": 7298047161,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-020",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7298106779,
+      "record_comment_id": 7298223583,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-021",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7298263455,
+      "record_comment_id": 7298370050,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-022",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 0,
+      "record_comment_id": 0,
+      "provenance_confirmed": false,
+      "implementation_review": true
+    }
+  ],
+  "findings": [
+    "H2-B01",
+    "H2-B02",
+    "H2-B03",
+    "H2-B04",
+    "H2-B05",
+    "H2-B06",
+    "H2-B07",
+    "H2-B08",
+    "H2-B09",
+    "H2-B10",
+    "H2-B11",
+    "H2R3-B01",
+    "H2R3-B02",
+    "H2R3-B03",
+    "H2R3-B04",
+    "H2R3-B05",
+    "H2R4-B01",
+    "H2R4-B02",
+    "H2R4-B03",
+    "H2R4-B04",
+    "H2R5-B01"
+  ]
+}

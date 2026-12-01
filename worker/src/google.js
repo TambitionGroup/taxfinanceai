@@ -6,23 +6,24 @@ export const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
 
-export async function googleRedirect(env, origin, state) {
+// `path` is the redirect path registered with Google: /callback (MCP connection) or /app/callback (web app, D-06)
+export async function googleRedirect(env, origin, state, path = '/callback') {
   const verifier = randomToken(32);
   const nonce = randomToken(16);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const u = new URL(GOOGLE_AUTH);
-  u.search = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: `${origin}/callback`,
+  u.search = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: `${origin}${path}`,
     response_type: 'code', scope: 'openid email', state, code_challenge: challenge, code_challenge_method: 'S256',
     nonce, prompt: 'select_account' }).toString();
   return { url: u.toString(), verifier, nonce };
 }
 
 // Returns {subjectSha256, subject, email} or {error}. The subject is shown only to its own signer (H-05).
-export async function googleIdentity(env, origin, code, { verifier, nonce }, fetchImpl = fetch, now = Date.now()) {
+export async function googleIdentity(env, origin, code, { verifier, nonce, path = '/callback' }, fetchImpl = fetch, now = Date.now()) {
   if (!code) return { error: 'missing code' };
   const res = await fetchImpl(GOOGLE_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
-      redirect_uri: `${origin}/callback`, grant_type: 'authorization_code', code_verifier: verifier }).toString() });
+      redirect_uri: `${origin}${path}`, grant_type: 'authorization_code', code_verifier: verifier }).toString() });
   if (!res.ok) return { error: 'token exchange failed' };
   const tok = await res.json();
   const parts = typeof tok.id_token === 'string' ? tok.id_token.split('.') : [];

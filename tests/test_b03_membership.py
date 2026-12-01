@@ -153,7 +153,9 @@ def test_clean_install_security_catalog(fx):
     globals_ = {"tfai_instance", "tfai_currency", "tfai_authority", "tfai_tool", "tfai_connection",
                 "tfai_exception_subject", "tfai_skill_template", "tfai_clock_override", "tfai_evidence_ref_key",
                 "tfai_product_template", "tfai_checklist_item", "tfai_secret_sentinel",
-                "tfai_dcr_day", "tfai_rollback", "tfai_rollback_item"}  # H-2 I-4: instance-level, Operator only
+                "tfai_dcr_day", "tfai_rollback", "tfai_rollback_item",  # H-2 I-4: instance-level, Operator only
+                "tfai_drill_receipt", "tfai_compliance_event", "tfai_deployment", "tfai_admission",
+                "tfai_web_login", "tfai_web_session"}  # H-2 I-5: instance-level, Operator or Worker only
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

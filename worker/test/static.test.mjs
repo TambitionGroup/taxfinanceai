@@ -13,7 +13,7 @@ test('fetch is used only for the Google token endpoint', () => {
     for (const m of src.matchAll(/(?<![.\w])(?<!async )fetch(Impl)?\s*\(/g)) uses.push(`${f}:${src.slice(0, m.index).split('\n').length}`);
     assert.doesNotMatch(src, /\beval\s*\(|new Function\s*\(/, f);
   }
-  assert.deepEqual(uses.sort(), ['app.js:32', 'google.js:23'].sort(), uses.join(', '));
+  assert.deepEqual(uses.sort(), ['app.js:33', 'google.js:24'].sort(), uses.join(', '));
 });
 test('wrangler.toml holds no secret values', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');

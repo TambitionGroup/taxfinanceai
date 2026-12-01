@@ -20,7 +20,7 @@ import psycopg
 import pytest
 
 from . import h2
-from .conftest import RUN, synth_email
+from .conftest import RUN, set_data_class, synth_email
 from .test_b05_banking import BANK_MAP
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,6 +69,8 @@ class Inst:
         res = subprocess.run([PY, "manage.py", *args], cwd=ROOT, env=self.env(**env), capture_output=True, text=True)
         if check:
             assert res.returncode == 0, (args, res.stdout, res.stderr)
+        if args and args[0] in ("tfai_bootstrap", "tfai_restore") and res.returncode == 0:
+            set_data_class(self.super_url(), "REAL")  # a synthetic test instance (conftest.set_data_class)
         return res
 
     def sql(self, q, params=None):

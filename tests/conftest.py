@@ -79,6 +79,17 @@ def super_sql(sql, params=None):
         return cur.fetchall() if cur.description else None
 
 
+def set_data_class(dsn, value):
+    """Test databases only (H-2 I-5): the data class is switched by the superuser with triggers suspended. Every
+    functional test needs verified synthetic sources in ordinary companies, which the §4.2 data-class gate allows
+    only in class REAL; the gate itself is tested by switching back to SYNTHETIC. In a deployed instance the class
+    becomes REAL only through tfai_real_data_admit (the database refuses any other change)."""
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        with conn.transaction():
+            conn.execute("SET LOCAL session_replication_role = replica")
+            conn.execute("UPDATE tfai_instance SET data_class = %s WHERE id = 1", [value])
+
+
 @pytest.fixture(scope="session")
 def bootstrapped(tmp_path_factory):
     """FC-01.01 bootstrap once per test session (the database is fresh)."""
@@ -86,6 +97,7 @@ def bootstrapped(tmp_path_factory):
     pw.write_text(secrets.token_urlsafe(18))
     email = synth_email("first-user")
     call_command("tfai_bootstrap", email=email, password_file=str(pw))
+    set_data_class(super_dsn(), "REAL")
     return {"email": email, "password_file": str(pw)}
 
 
