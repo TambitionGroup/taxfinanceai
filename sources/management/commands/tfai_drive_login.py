@@ -20,6 +20,9 @@ class Command(BaseCommand):
         parser.add_argument("--writer", action="store_true", help="sign in the export writer (drive.file)")
 
     def handle(self, *args, **opts):
+        # REV-022 H2I-B03: no Google call (consent, token) unless the path is permitted for this configuration
+        which = "writer" if opts["writer"] else "reader"
+        cli.gate(cli.operator_db(), ["EXPORT_WRITER" if opts["writer"] else "VERIFIER"], [which], setup="true")
         client = cli.writer_client() if opts["writer"] else cli.drive_client()
         auth = client.auth
         verifier, challenge = drive.OAuth.pkce()

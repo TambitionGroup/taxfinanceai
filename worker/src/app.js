@@ -124,7 +124,7 @@ export function createWorker(deps = {}) {
             + '<p>Give this identifier and your e-mail address to the Owner of TaxFinanceAI, then sign in again:</p>'
             + `<p><code>${escapeHtml(id.subject)}</code></p>`, resumed.headers, 403);
         }
-        if (!s.ok && s.code === 'E-BINDING-MISMATCH') {
+        if (!s.ok && (s.code === 'E-BINDING-MISMATCH' || s.code === 'E-MAINTENANCE')) {
           return page('Unavailable', '<p>TaxFinanceAI is being updated. Try again later.</p>', resumed.headers, 503);
         }
         if (!s.ok) {

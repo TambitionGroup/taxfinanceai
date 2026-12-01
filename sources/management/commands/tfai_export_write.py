@@ -15,7 +15,9 @@ class Command(BaseCommand):
         parser.add_argument("--export", required=True)
 
     def handle(self, *args, **opts):
-        db, reader, writer = cli.operator_db(), cli.checked_drive(), cli.checked_writer()
+        db = cli.operator_db()
+        cli.gate(db, ["VERIFIER", "EXPORT_WRITER"], ["reader", "writer"], export_id=opts["export"])
+        reader, writer = cli.checked_drive(), cli.checked_writer()
         res = cli.run(custody.export_write, db, reader, writer, opts["export"])
         self.stdout.write("EXPORT_WRITTEN")
         self.stdout.write(json.dumps(res, default=str))

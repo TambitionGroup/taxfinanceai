@@ -19,7 +19,9 @@ class Command(BaseCommand):
         parser.add_argument("--folder-id", required=True)
 
     def handle(self, *args, **opts):
-        db, client = cli.operator_db(), cli.checked_drive()
+        db = cli.operator_db()
+        cli.gate(db, ["VERIFIER"], ["reader"], company_id=opts["company"])
+        client = cli.checked_drive()
         res = cli.run(custody.register_root, db, client, opts["company"], opts["role"], opts["folder_id"],
                       os.environ.get("TFAI_DRIVE_ACCOUNT", "operator"))
         self.stdout.write("ROOT_REGISTERED")

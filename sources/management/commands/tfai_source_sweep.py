@@ -17,7 +17,9 @@ class Command(BaseCommand):
         parser.add_argument("--restore", action="store_true")
 
     def handle(self, *args, **opts):
-        db, client = cli.operator_db(), cli.checked_drive()
+        db = cli.operator_db()
+        cli.gate(db, ["VERIFIER"], ["reader"], company_id=opts["company"])
+        client = cli.checked_drive()
         res = cli.run(custody.sweep, db, client, opts["company"], opts["max"], opts["restore"])
         self.stdout.write("SWEEP_DONE")
         self.stdout.write(json.dumps(res, default=str))

@@ -1,7 +1,32 @@
 {
-  "status": "PROPOSED by the builder, 2026-12-01. Not approved. The Owner reviews, edits and saves it as governance/admission/REQUIRED_REVIEWS.json; tfai_real_data_admit asks for its SHA-256 (--approve-review-list).",
-  "note": "TFAI-MVP-REV-CHATGPT-022 is a placeholder for the independent review of the H-2 implementation (I-1 to I-5): fill in its comment ids after it is posted. Records before REV-018 (REV-012 to REV-017) carry no H-2 findings; add them if the Owner requires them. H2-B06 is exempt by D-12 in code, not by this list. Set provenance_confirmed to true only for a record the Owner confirms is the reviewer's unchanged output.",
+  "status": "PROPOSED by the builder, 2026-12-01 (revised for REV-022 H2I-B04). Not approved. The Owner reviews, edits and saves it as governance/admission/REQUIRED_REVIEWS.json; tfai_real_data_admit asks for its SHA-256 (--approve-review-list).",
+  "note": "D-15 records REV-014 to REV-017 are mandatory in code (operations/admission.py MANDATORY_RECORDS); REV-014 to REV-016 are placeholders until those reviews exist. REV-023 is a placeholder for the delta review of the REV-022 corrections, which becomes the implementation review (it must be the last record and APPROVE). Every blocking finding in any fetched record is reconciled whether listed here or not; the list adds findings, it cannot remove one. H2-B06 is exempt by D-12 in code. Set provenance_confirmed to true only for a record the Owner confirms is the reviewer's unchanged output.",
   "records": [
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-014",
+      "kind": "UNKNOWN",
+      "note": "PLACEHOLDER: not yet performed; D-15 requires its blocking findings closed. Set kind (PRE_D16 or D16) and its location when it exists.",
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-015",
+      "kind": "UNKNOWN",
+      "note": "PLACEHOLDER: not yet performed; D-15 requires its blocking findings closed. Set kind (PRE_D16 or D16) and its location when it exists.",
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-016",
+      "kind": "UNKNOWN",
+      "note": "PLACEHOLDER: not yet performed; D-15 requires its blocking findings closed. Set kind (PRE_D16 or D16) and its location when it exists.",
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-017",
+      "kind": "PRE_D16",
+      "path": "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-017.md",
+      "commit": "c1ae3265a6f04c17ac0ae350657ef88197cbcfcb",
+      "provenance_confirmed": false
+    },
     {
       "id": "TFAI-MVP-REV-CHATGPT-018",
       "kind": "PRE_D16",
@@ -41,6 +66,15 @@
       "kind": "D16",
       "repository": "walter-luo/taxfinanceai",
       "pr": 10,
+      "request_comment_id": 7311560628,
+      "record_comment_id": 7311805834,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-023",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
       "request_comment_id": 0,
       "record_comment_id": 0,
       "provenance_confirmed": false,
@@ -68,6 +102,14 @@
     "H2R4-B02",
     "H2R4-B03",
     "H2R4-B04",
-    "H2R5-B01"
+    "H2R5-B01",
+    "H2I-B01",
+    "H2I-B02",
+    "H2I-B03",
+    "H2I-B04",
+    "H2I-B05",
+    "H2I-B06",
+    "H2I-B07",
+    "H2I-B08"
   ]
 }

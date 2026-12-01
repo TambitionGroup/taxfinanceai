@@ -15,6 +15,13 @@ from pathlib import Path
 PROCEDURE_VERSION = "H2-DRILL-1"  # §11.1 drill procedure (runbook §8.3)
 EXEMPT_FINDINGS = {"H2-B06": "D-12 Owner risk acceptance (conversation approval)"}  # fixed by Owner decision, not config
 SUCCESSOR_PATHS = ("evidence/", "release/", "docs/reviews/")
+# REV-022 H2I-B04: D-15 (Owner decision) requires the blocking findings of these records closed; the list may add
+# records, never drop these
+MANDATORY_RECORDS = ("TFAI-MVP-REV-CHATGPT-014", "TFAI-MVP-REV-CHATGPT-015", "TFAI-MVP-REV-CHATGPT-016",
+                     "TFAI-MVP-REV-CHATGPT-017")
+BLOCKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]*-B[0-9]+$")
+VERDICT_ROW_RE = re.compile(r"^\|?\s*Verdict\s*(?:\||\t)\s*\**`?([A-Z_]+)", re.M)
+REQUEST_COMMIT_RE = re.compile(r"commit to review\W*([0-9a-f]{7,40})(?![0-9a-f])", re.I)
 RECORD_ID_RE = re.compile(r"^TFAI-[A-Z0-9-]+$")
 FINDING_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]*-[BN][0-9]+$")
 DISPOSITIONS = ("PARTIALLY_CLOSED", "NOT REOPENED", "REOPENED", "CLOSED", "OPEN")
@@ -64,9 +71,27 @@ def reviewed_commit(text):
     return m.group(1) if m else None
 
 
-def names_commit(text, commit):
-    """The request names the reviewed commit, in full or abbreviated (at least 7 hex digits)."""
-    return bool(commit) and any(commit.startswith(t) for t in re.findall(r"(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])", text))
+def resolve_commit(root, ref):
+    """The full commit a (possibly abbreviated) id names in this repository; refused when unknown or ambiguous."""
+    try:
+        found = [c for c in git(root, "rev-parse", f"--disambiguate={ref}").decode().split()
+                 if git(root, "cat-file", "-t", c).decode().strip() == "commit"]
+    except subprocess.CalledProcessError:
+        found = []
+    if len(found) != 1:
+        raise AdmissionRefused(f"commit {ref} is {'ambiguous' if found else 'unknown'} in this repository")
+    return found[0]
+
+
+def designated_commit(request_text):
+    """REV-022 H2I-B04: the commit the request designates on its 'Commit to review' line (no other hex reference)."""
+    m = REQUEST_COMMIT_RE.search(request_text)
+    return m.group(1) if m else None
+
+
+def verdict(text):
+    m = VERDICT_ROW_RE.search(text)
+    return m.group(1) if m else None
 
 
 def dispositions(text):
@@ -98,8 +123,11 @@ def stored_body(root, commit, record_id):
 
 def check_reviews(root, review_list, tested_commit, github):
     """Returns (records, findings) for the bundle, or raises AdmissionRefused with every problem."""
-    problems, records, latest = [], [], {}
+    problems, records, latest, blockers = [], [], {}, set()
     ids = [r.get("id") for r in review_list.get("records", [])]
+    for rid in MANDATORY_RECORDS:
+        if rid not in ids:
+            problems.append(f"{rid}: required by D-15 but missing from the required-review list")
     for dup in sorted({i for i in ids if ids.count(i) > 1}):
         problems.append(f"{dup}: duplicate record id in the required-review list")
     impl = None
@@ -129,9 +157,11 @@ def check_reviews(root, review_list, tested_commit, github):
                 text = rec["body"]
                 if text.splitlines()[:1] != [f"REVIEW-RECORD {rid}"]:
                     problems.append(f"{rid}: the record comment does not start with REVIEW-RECORD {rid}")
-                commit = reviewed_commit(text)
-                if not names_commit(req["body"], commit):
-                    problems.append(f"{rid}: the request does not name the record's reviewed commit")
+                commit, wanted = reviewed_commit(text), designated_commit(req["body"])
+                if not commit or not wanted:
+                    problems.append(f"{rid}: the request does not designate the record's reviewed commit")
+                elif resolve_commit(root, wanted) != resolve_commit(root, commit):
+                    problems.append(f"{rid}: the request designates another commit than the record reviewed")
                 header_sha, body = stored_body(root, tested_commit, rid)
                 if sha256(text) != header_sha or body != text:
                     problems.append(f"{rid}: the fetched record differs from the stored copy")
@@ -151,21 +181,29 @@ def check_reviews(root, review_list, tested_commit, github):
         for f in sorted(conflicts):
             problems.append(f"{rid}: conflicting dispositions for {f}")
         for f, d in disp.items():
-            if d == "NOT REOPENED" and f in latest:
+            if BLOCKER_RE.match(f):
+                blockers.add(f)
+            if d == "NOT REOPENED":
+                # keeps an earlier state; it never establishes a closure that no earlier record made
+                latest.setdefault(f, "NOT_ESTABLISHED")
                 continue
-            latest[f] = {"PARTIALLY_CLOSED": "PARTIALLY_CLOSED", "REOPENED": "OPEN", "NOT REOPENED": "CLOSED"}.get(d, d)
+            latest[f] = {"PARTIALLY_CLOSED": "PARTIALLY_CLOSED", "REOPENED": "OPEN"}.get(d, d)
         if r.get("implementation_review") is True:
-            impl = (rid, commit)
+            impl = (rid, commit, verdict(text), r is review_list["records"][-1])
         records.append({"id": rid, "kind": r["kind"], "sha256": sha256(text), "reviewed_commit": commit,
                         "source": source})
     findings = {}
-    for f in review_list.get("findings", []):
+    # every blocking finding of every fetched record counts, listed or not (a new blocker cannot be left out)
+    for f in sorted(set(review_list.get("findings", [])) | blockers):
         state = "EXEMPT" if f in EXEMPT_FINDINGS else latest.get(f, "MISSING")
         findings[f] = state
         if state not in ("CLOSED", "EXEMPT"):
             problems.append(f"{f}: latest disposition {state}")
     if impl is None or not impl[1]:
         problems.append("no implementation review record with a reviewed commit in the list")
+    elif impl[2] != "APPROVE" or not impl[3]:
+        problems.append(f"{impl[0]}: the implementation review must be the last record and its verdict APPROVE "
+                        f"(verdict {impl[2] or 'missing'})")
     else:
         try:
             changed = [p for p in git(root, "diff", "--name-only", impl[1], tested_commit).decode().splitlines() if p]
@@ -215,13 +253,15 @@ def build_bundle(root, review_list_path, release_record_path, state, github, acc
     if (release.get("contract") or {}).get("tool_catalogue_digest") != inst["contract_digest"]:
         problems.append("the release record's contract digest differs from the database")
     att, drill = state.get("backup_attestation"), state.get("drill_receipt")
-    if not att:
-        problems.append("no independent backup attestation")
     if not drill:
         problems.append("no recovery drill receipt")
     elif (drill["procedure_version"] != PROCEDURE_VERSION or drill["release_id"] != release.get("release_id")
-          or drill["contract_digest"] != inst["contract_digest"] or drill["deploy_epoch"] != inst["deploy_epoch"]):
-        problems.append("the drill receipt does not match the current release and procedure")
+          or drill["contract_digest"] != inst["contract_digest"] or drill["deploy_epoch"] != inst["deploy_epoch"]
+          or drill.get("instance_uid") != inst["instance_uid"] or not dep or drill.get("deployment_id") != dep["id"]):
+        problems.append("the drill receipt does not match the current deployment, release and procedure")
+    # REV-022 H2I-B05: the attestation is the one the drill restored from, and no later one replaced it
+    if not att or (drill and att["id"] != drill["backup_attestation_id"]) or not att.get("latest_of_company"):
+        problems.append("the drill's backup attestation is missing or no longer the latest of the drill company")
     problems += compliance_problems(state.get("compliance"), account, project_ids)
     try:
         records, findings = check_reviews(root, review_list, release.get("tested_commit", ""), github)

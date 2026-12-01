@@ -1,0 +1,80 @@
+# REV-022 correction tests run against the pre-correction commit c27ed11 (tests/test_h2_r22_corrections.py, tests/test_h2_i5_admission.py, tests/test_worker.py, tests/conftest.py, tests/b19_world.py and worker/test/worker.test.mjs copied into a worktree of that commit).
+# Command: ops/run_tests.sh -q -p no:cacheprovider tests/test_h2_r22_corrections.py tests/test_h2_i5_admission.py tests/test_worker.py ; exit=1
+# Errors: the review fixtures use operations.admission.MANDATORY_RECORDS (H2I-B04), absent at c27ed11. The test_static_inventory boundary entry and the B-11 inventory are not part of this run.
+E       AttributeError: module 'operations.admission' has no attribute 'MANDATORY_RECORDS'
+E       AttributeError: module 'operations.admission' has no attribute 'MANDATORY_RECORDS'
+E       AttributeError: module 'operations.admission' has no attribute 'MANDATORY_RECORDS'
+E       AttributeError: module 'operations.admission' has no attribute 'MANDATORY_RECORDS'
+E       AttributeError: module 'operations.admission' has no attribute 'MANDATORY_RECORDS'
+E       AttributeError: module 'operations.admission' has no attribute 'MANDATORY_RECORDS'
+E       AttributeError: module 'operations.admission' has no attribute 'MANDATORY_RECORDS'
+E       Failed: DID NOT RAISE UndefinedFunction
+E           psycopg.errors.UndefinedFunction: function tfai_api_dispatch(unknown, jsonb, jsonb, jsonb) does not exist
+E           psycopg.errors.UndefinedFunction: function tfai_web_login_begin(jsonb, unknown, unknown, unknown, unknown) does not exist
+E           AssertionError: the transition must wait for the in-flight write
+E           psycopg.errors.UndefinedFunction: function tfai_web_login_begin(jsonb, unknown, unknown, unknown, unknown) does not exist
+E           psycopg.errors.UndefinedFunction: function tfai_web_call(jsonb, unknown, unknown, jsonb) does not exist
+E           psycopg.errors.UndefinedFunction: function tfai_web_call(jsonb, unknown, unknown, jsonb) does not exist
+E           psycopg.errors.UndefinedFunction: function tfai_web_call(jsonb, unknown, unknown, jsonb) does not exist
+E       AssertionError: assert 'c499fc51-afc4-44da-8cb1-1d96b5733985' not in {'c3fca27d-a31a-426c-9bbf-32ad07bb8f41', 'c499fc51-afc4-44da-8cb1-1d96b5733985'}
+E       AssertionError: a Google client was constructed before the compliance check
+E       AssertionError: a Google client was constructed before the compliance check
+E       AssertionError: a Google client was constructed before the compliance check
+E       AssertionError: Regex pattern did not match.
+E       Failed: DID NOT RAISE CommandError
+E       AssertionError: Regex pattern did not match.
+E       KeyError: 'reason'
+E           AssertionError: a registration waits for the transaction that checked the registry
+E       Failed: DID NOT RAISE CustodyError
+E       Failed: DID NOT RAISE CustodyError
+________ test_a_failed_readback_is_recorded_and_ends_an_earlier_success ________
+    def test_a_failed_readback_is_recorded_and_ends_an_earlier_success(ex):
+E       KeyError: 'readback_id'
+E           AssertionError: Regex pattern did not match.
+E       KeyError: 'drill_company'
+E       Failed: DID NOT RAISE AdmissionRefused
+E       AssertionError: assert [('APP', 'web..._batch_open')] == [('MCP', 'web..._batch_open')]
+E           psycopg.errors.UndefinedFunction: function tfai_web_login_begin(jsonb, unknown, unknown, unknown, unknown) does not exist
+E       KeyError: 'live_token'
+E       AssertionError: CIMD (Client ID Metadata Document) is disabled: add '"compatibility_flags": ["global_fetch_strictly_public"]' to your wrangler.jsonc to enable. See: https://developers.cloudflare.com/workers/configuration/compatibili
+E           AssertionError [ERR_ASSERTION]: The "string" argument must be of type string. Received type undefined (undefined)
+E           AssertionError [ERR_ASSERTION]: The "string" argument must be of type string. Received type undefined (undefined)
+E           AssertionError [ERR_ASSERTION]: <!doctype html><html><head><meta charset="utf-8"><title>TaxFinanceAI approvals</title></head><body><h1>TaxFinanceAI approvals</h1><p><a href="/app/signin">Sign in with Google</a></p></body></html>
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+ERROR tests/test_h2_r22_corrections.py::test_the_d15_records_cannot_be_left_out_of_the_required_review_list
+ERROR tests/test_h2_r22_corrections.py::test_a_blocker_open_in_any_fetched_record_refuses_even_when_unlisted
+ERROR tests/test_h2_r22_corrections.py::test_an_adverse_or_misplaced_implementation_review_refuses
+ERROR tests/test_h2_r22_corrections.py::test_not_reopened_never_establishes_a_closure_no_earlier_record_made
+ERROR tests/test_h2_r22_corrections.py::test_the_request_must_designate_exactly_the_reviewed_commit
+ERROR tests/test_h2_i5_admission.py::test_the_independent_closure_check_reconciles_the_required_findings
+ERROR tests/test_h2_i5_admission.py::test_real_data_admission_is_one_owner_typed_transaction_on_a_current_bundle
+FAILED tests/test_h2_r22_corrections.py::test_there_is_no_separate_channel_writer_for_the_runtime
+FAILED tests/test_h2_r22_corrections.py::test_a_channel_is_recorded_only_with_a_successful_write_in_its_verified_context
+FAILED tests/test_h2_r22_corrections.py::test_maintenance_fences_every_runtime_write_entry_point
+FAILED tests/test_h2_r22_corrections.py::test_the_maintenance_transition_waits_for_an_in_flight_runtime_write
+FAILED tests/test_h2_r22_corrections.py::test_the_login_state_belongs_to_the_browser_that_started_it
+FAILED tests/test_h2_r22_corrections.py::test_the_web_call_takes_its_identity_from_the_live_session_and_offers_only_approval_tools
+FAILED tests/test_h2_r22_corrections.py::test_a_sign_out_cannot_slip_between_the_session_check_and_the_decision
+FAILED tests/test_h2_r22_corrections.py::test_an_app_decision_records_channel_app_in_its_transaction
+FAILED tests/test_h2_r22_corrections.py::test_the_drill_company_is_outside_the_unbound_runtime_and_the_web_pages
+FAILED tests/test_h2_r22_corrections.py::test_every_command_refuses_before_any_google_call_when_its_path_is_not_permitted
+FAILED tests/test_h2_r22_corrections.py::test_unresolved_and_undecided_paths_refuse_and_only_the_synthetic_drill_is_excepted
+FAILED tests/test_h2_r22_corrections.py::test_the_configuration_must_be_the_decisions_account_and_projects
+FAILED tests/test_h2_r22_corrections.py::test_the_commit_checks_every_credential_path_and_waits_for_a_concurrent_reopen
+FAILED tests/test_h2_r22_corrections.py::test_a_drill_needs_an_observed_loss_after_the_backup_before_its_recovery
+FAILED tests/test_h2_r22_corrections.py::test_a_drill_is_tied_to_the_backup_it_restored_from_and_admission_to_that_backup
+FAILED tests/test_h2_r22_corrections.py::test_an_ancestor_moved_under_another_companys_root_between_m1_and_m2_is_seen
+FAILED tests/test_h2_r22_corrections.py::test_a_root_registration_waits_for_a_commit_that_already_checked_chains
+FAILED tests/test_h2_r22_corrections.py::test_a_resumed_upload_into_a_destination_moved_out_of_the_root_writes_nothing
+FAILED tests/test_h2_r22_corrections.py::test_a_destination_of_a_replaced_root_generation_receives_nothing
+FAILED tests/test_h2_r22_corrections.py::test_a_source_copy_is_exported_only_under_the_full_verifier_contract
+FAILED tests/test_h2_r22_corrections.py::test_a_failed_readback_is_recorded_and_ends_an_earlier_success
+FAILED tests/test_h2_i5_admission.py::test_the_schema_head_refuses_a_build_tested_against_an_older_head
+FAILED tests/test_h2_i5_admission.py::test_the_recovery_drill_runs_in_a_fenced_company_and_its_receipt_is_fetched_not_typed
+FAILED tests/test_h2_i5_admission.py::test_the_drill_company_is_invisible_to_the_tools
+FAILED tests/test_h2_i5_admission.py::test_the_check_reads_the_stored_independent_records_of_this_repository
+FAILED tests/test_h2_i5_admission.py::test_every_bound_write_records_its_channel_and_client
+FAILED tests/test_h2_i5_admission.py::test_web_sign_in_state_is_single_use_and_sessions_end
+FAILED tests/test_h2_i5_admission.py::test_a_new_deployment_epoch_ends_every_web_session
+FAILED tests/test_worker.py::test_worker_signin_mcp_tools_and_candidates - As...
+29 failed, 6 passed, 7 errors in 8.28s

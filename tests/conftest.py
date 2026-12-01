@@ -90,6 +90,34 @@ def set_data_class(dsn, value):
             conn.execute("UPDATE tfai_instance SET data_class = %s WHERE id = 1", [value])
 
 
+# The synthetic compliance configuration of the test databases (REV-022 H2I-B03): every custody path needs a
+# PERMITTED decision whose account and OAuth client projects are the configured ones (the fake Drive's account).
+TEST_DRIVE_ACCOUNT = "owner@synthetic.invalid"
+TEST_PROJECTS = ["tfai-synthetic-reader", "tfai-synthetic-writer"]
+
+
+def record_test_compliance(dsn):
+    """Test databases only: a PERMITTED decision for every path, recorded by the superuser for the first user
+    (deployed instances record it with tfai_compliance_decide, runbook §8.3)."""
+    paths = {p: "PERMITTED" for p in ("CLAUDE_DRIVE_CONNECTOR", "VERIFIER", "EXPORT_WRITER", "DATABASE_RETENTION",
+                                      "INDEPENDENT_BACKUP", "DISCONNECTION_HANDLING")}
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute("INSERT INTO tfai_compliance_event (kind, decided_by_id, paths, google_account, cloud_project_ids, "
+                     "reason) SELECT 'DECIDE', min(id), %s::jsonb, %s, %s::jsonb, 'synthetic test configuration' "
+                     "FROM auth_user", [json.dumps(paths), TEST_DRIVE_ACCOUNT, json.dumps(TEST_PROJECTS)])
+
+
+def test_client_files(directory):
+    """OAuth client files naming the test projects (read locally for the compliance configuration check)."""
+    for var, project in (("TFAI_DRIVE_CLIENT_FILE", TEST_PROJECTS[0]), ("TFAI_DRIVE_WRITER_CLIENT_FILE", TEST_PROJECTS[1])):
+        f = Path(directory) / f"{var}.json"
+        f.write_text(json.dumps({"installed": {"project_id": project, "client_id": "synthetic"}}))
+        os.environ.setdefault(var, str(f))
+
+
+test_client_files.__test__ = False
+
+
 @pytest.fixture(scope="session")
 def bootstrapped(tmp_path_factory):
     """FC-01.01 bootstrap once per test session (the database is fresh)."""
@@ -98,6 +126,8 @@ def bootstrapped(tmp_path_factory):
     email = synth_email("first-user")
     call_command("tfai_bootstrap", email=email, password_file=str(pw))
     set_data_class(super_dsn(), "REAL")
+    record_test_compliance(super_dsn())
+    test_client_files(tmp_path_factory.mktemp("oauth-clients"))
     return {"email": email, "password_file": str(pw)}
 
 

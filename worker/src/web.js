@@ -8,6 +8,9 @@ import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
 
 const COOKIE = '__Host-tfai_s';
+// REV-022 H2I-B06: the login state is bound to the browser that started sign-in. The value lives 10 minutes and
+// is SameSite=Lax because Google's redirect back to /app/callback is a cross-site top-level navigation.
+const LOGIN_COOKIE = '__Host-tfai_l';
 const SESSION_SECONDS = 8 * 3600;
 const HEADERS = {
   'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY',
@@ -24,13 +27,14 @@ function to(location, extra = {}) {
   return new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store', ...extra } });
 }
 
-function cookieOf(request) {
+function cookieOf(request, name = COOKIE) {
   for (const part of (request.headers.get('cookie') ?? '').split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === COOKIE) return v.join('=');
+    if (k === name) return v.join('=');
   }
   return '';
 }
+const clearLogin = `${LOGIN_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`;
 
 const csrfOf = (token) => sha256Hex(`csrf:${token}`);  // bound to the session token; only its hash is stored
 
@@ -39,26 +43,33 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
   const path = url.pathname;
   if (request.method === 'GET' && path === '/app/signin') {
     const state = randomToken(32);
+    const browser = randomToken(32);
     const g = await googleRedirect(env, origin, state, '/app/callback');
-    const r = await db.webLoginBegin(await sha256Hex(state), g.nonce, g.verifier);
+    const r = await db.webLoginBegin(await sha256Hex(state), await sha256Hex(browser), g.nonce, g.verifier);
     if (!r.ok) return html('Unavailable', '<p>TaxFinanceAI is being updated. Try again later.</p>', 503);
-    return to(g.url);
+    return to(g.url, { 'set-cookie': `${LOGIN_COOKIE}=${browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` });
   }
   if (request.method === 'GET' && path === '/app/callback') {
     const state = url.searchParams.get('state') ?? '';
-    const l = await db.webLoginTake(await sha256Hex(state));
-    if (!l.ok) return html('Sign-in refused', '<p>The sign-in request is unknown or expired. Start again.</p>', 403);
+    const l = await db.webLoginTake(await sha256Hex(state), await sha256Hex(cookieOf(request, LOGIN_COOKIE)));
+    if (!l.ok) {
+      return html('Sign-in refused', '<p>The sign-in request is unknown, expired or from another browser. Start again.</p>',
+        l.code === 'E-MAINTENANCE' ? 503 : 403, { 'set-cookie': clearLogin });
+    }
     const id = await googleIdentity(env, origin, url.searchParams.get('code'),
       { verifier: l.verifier, nonce: l.nonce, path: '/app/callback' }, fetchImpl);
-    if (id.error) return html('Sign-in refused', '<p>Google sign-in could not be verified.</p>', 403);
+    if (id.error) return html('Sign-in refused', '<p>Google sign-in could not be verified.</p>', 403, { 'set-cookie': clearLogin });
     const token = randomToken(32);
     const s = await db.webSessionOpen(id.subjectSha256, await sha256Hex(token), await sha256Hex(await csrfOf(token)));
     if (!s.ok && s.code === 'E-SIGNIN-UNBOUND') {
       return html('Not linked yet', '<p>Give this identifier and your e-mail address to the Owner, then sign in again:</p>'
-        + `<p><code>${escapeHtml(id.subject)}</code></p>`, 403);
+        + `<p><code>${escapeHtml(id.subject)}</code></p>`, 403, { 'set-cookie': clearLogin });
     }
-    if (!s.ok) return html('Sign-in refused', `<p>${escapeHtml(s.code)}</p>`, 403);
-    return to('/app/', { 'set-cookie': `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}` });
+    if (!s.ok) return html('Sign-in refused', `<p>${escapeHtml(s.code)}</p>`, 403, { 'set-cookie': clearLogin });
+    const h = new Headers({ location: '/app/', 'cache-control': 'no-store' });
+    h.append('set-cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}`);
+    h.append('set-cookie', clearLogin);
+    return new Response(null, { status: 303, headers: h });
   }
 
   const token = cookieOf(request);
@@ -67,7 +78,8 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
     if (request.method !== 'GET') return html('Signed out', '<p>Sign in again.</p>', 403);
     return html('TaxFinanceAI approvals', '<p><a href="/app/signin">Sign in with Google</a></p>');
   }
-  const cred = { user_id: session.user_id, connection_id: session.connection_id, channel: 'APP', client_id: 'web-app' };
+  const tokenSha = await sha256Hex(token);
+  const call = (tool, input) => db.webCall(tokenSha, tool, input);  // identity from the session, re-checked per call
   const csrf = await csrfOf(token);
 
   if (request.method === 'POST') {
@@ -92,7 +104,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
     if (path === '/app/decide') {
       const decision = form.get('decision');
       if (!['APPROVE', 'REJECT'].includes(decision)) return html('Refused', '<p>Unknown decision.</p>', 400);
-      const r = await db.call('proposal_decide', cred, {
+      const r = await call('proposal_decide', {
         company_id: String(form.get('company_id') ?? ''), proposal_id: String(form.get('proposal_id') ?? ''),
         lock_version: Number(form.get('lock_version')), version_no: Number(form.get('version_no')),
         content_sha256: String(form.get('content_sha256') ?? ''), decision });
@@ -106,11 +118,11 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
   }
 
   if (request.method === 'GET' && (path === '/app/' || path === '/app')) {
-    const cos = await db.call('company_list', cred, {});
+    const cos = await call('company_list', {});
     if (!cos.ok) return html('Unavailable', `<p>${escapeHtml(cos.code)}</p>`, 503);
     let body = '';
     for (const c of cos.companies.filter((x) => x.role === 'OWNER')) {
-      const ps = await db.call('proposal_list', cred, { company_id: c.company_id, status: 'PENDING_APPROVAL' });
+      const ps = await call('proposal_list', { company_id: c.company_id, status: 'PENDING_APPROVAL' });
       const items = (ps.ok ? ps.proposals : []).map((p) => `<li><a href="/app/p/${escapeHtml(c.company_id)}/`
         + `${escapeHtml(p.proposal_id)}">${escapeHtml(p.kind)} ${escapeHtml(p.content?.memo ?? '')}</a></li>`).join('');
       body += `<h2>${escapeHtml(c.legal_name)}</h2>${items ? `<ul>${items}</ul>` : '<p>Nothing waits for approval.</p>'}`;
@@ -121,7 +133,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
   }
   const m = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);
   if (request.method === 'GET' && m && UUID_RE.test(m[1]) && UUID_RE.test(m[2])) {
-    const p = await db.call('proposal_get', cred, { company_id: m[1], proposal_id: m[2] });
+    const p = await call('proposal_get', { company_id: m[1], proposal_id: m[2] });
     if (!p.ok) return html('Not found', `<p>${escapeHtml(p.code)}</p>`, 404);
     // amounts are shown in minor units exactly as stored; the approval binds the content hash shown below
     const lines = (p.content?.lines ?? []).map((l) => `<tr><td>${escapeHtml(l.account)}</td><td>${escapeHtml(l.side)}</td>`

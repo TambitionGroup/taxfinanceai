@@ -11,6 +11,38 @@ from sources import custody, drive, extract
 from tenancy.operator import operator_alias
 
 
+CLIENT_FILES = {"reader": "TFAI_DRIVE_CLIENT_FILE", "writer": "TFAI_DRIVE_WRITER_CLIENT_FILE"}
+
+
+def client_project(which):
+    """The Google Cloud project id of a configured OAuth client file (read locally; no Google call)."""
+    var = CLIENT_FILES[which]
+    path = os.environ.get(var, "")
+    if not path:
+        raise CommandError(f"E-DRIVE-CONFIG: {var} is not set")
+    with open(path, encoding="utf-8") as fh:
+        client = json.load(fh)
+    return next((v.get("project_id", "") for v in client.values() if isinstance(v, dict)), "")
+
+
+def gate(db, paths, clients, **scope):
+    """REV-022 H2I-B03: before any Google call (client construction, token refresh, account lookup), every path the
+    command uses must be PERMITTED by the recorded compliance decision for this company, and the local
+    configuration must be the decision's: the Google account and the OAuth client projects. Only the synthetic
+    recovery drill runs without a decision (the database allows it; there is then nothing to compare)."""
+    res = None
+    for path in paths:
+        res = run(db.compliance_check, path, **scope)
+    if res is None or res.get("decision_id") is None:
+        return
+    account = os.environ.get("TFAI_DRIVE_ACCOUNT", "").strip().lower()
+    if account != (res.get("google_account") or ""):
+        raise CommandError("E-COMPLIANCE-CONFIG: TFAI_DRIVE_ACCOUNT is not the Google account of the compliance decision")
+    for which in clients:
+        if client_project(which) not in (res.get("cloud_project_ids") or []):
+            raise CommandError(f"E-COMPLIANCE-CONFIG: the {which} OAuth client's project is not in the compliance decision")
+
+
 def drive_client():
     path = os.environ.get("TFAI_DRIVE_CLIENT_FILE", "")
     if not path:

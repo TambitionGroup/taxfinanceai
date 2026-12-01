@@ -39,12 +39,13 @@ export function database(query, binding) {
       return rows[0].r;
     },
     // H-2 §13 web approval application (D-06): login state, nonce and PKCE verifier, then the server-side session
-    async webLoginBegin(stateSha256, nonce, verifier) {
-      const rows = await query('SELECT public.tfai_web_login_begin($1::jsonb, $2, $3, $4) AS r', [b, stateSha256, nonce, verifier]);
+    async webLoginBegin(stateSha256, browserSha256, nonce, verifier) {
+      const rows = await query('SELECT public.tfai_web_login_begin($1::jsonb, $2, $3, $4, $5) AS r',
+        [b, stateSha256, browserSha256, nonce, verifier]);
       return rows[0].r;
     },
-    async webLoginTake(stateSha256) {
-      const rows = await query('SELECT public.tfai_web_login_take($1::jsonb, $2) AS r', [b, stateSha256]);
+    async webLoginTake(stateSha256, browserSha256) {
+      const rows = await query('SELECT public.tfai_web_login_take($1::jsonb, $2, $3) AS r', [b, stateSha256, browserSha256]);
       return rows[0].r;
     },
     async webSessionOpen(subjectSha256, tokenSha256, csrfSha256) {
@@ -54,6 +55,13 @@ export function database(query, binding) {
     },
     async webSessionGet(tokenSha256) {
       const rows = await query('SELECT public.tfai_web_session_get($1::jsonb, $2) AS r', [b, tokenSha256]);
+      return rows[0].r;
+    },
+    // REV-022 H2I-B06: the web application's calls carry only the session token; the database takes the identity
+    // from the live session and re-checks it in the transaction of the call
+    async webCall(tokenSha256, tool, input) {
+      const rows = await query('SELECT public.tfai_web_call($1::jsonb, $2, $3, $4::jsonb) AS r',
+        [b, tokenSha256, tool, JSON.stringify(input ?? {})]);
       return rows[0].r;
     },
     async webSessionClose(tokenSha256) {

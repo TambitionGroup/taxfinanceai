@@ -16,7 +16,9 @@ class Command(BaseCommand):
         parser.add_argument("--as", dest="actor", required=True, help="the Owner's account e-mail")
 
     def handle(self, *args, **opts):
-        db, reader = cli.operator_db(), cli.checked_drive()
+        db = cli.operator_db()
+        cli.gate(db, ["VERIFIER", "EXPORT_WRITER"], ["reader"], export_id=opts["export"])
+        reader = cli.checked_drive()
         res = cli.run(custody.export_finalize, db, reader, opts["export"], opts["actor"])
         self.stdout.write("EXPORT_FINALIZED")
         self.stdout.write(json.dumps({k: res[k] for k in ("completion_id", "result", "manifest_sha256")}, default=str))

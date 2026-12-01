@@ -321,10 +321,14 @@ async function superQuery(text, params) {
 const COOKIE = '__Host-tfai_s';
 const sameSite = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
 
-async function webSignIn(sub) {
+async function webSignIn(sub, { browser } = {}) {
   const begin = await req('/app/signin');
   assert.equal(begin.status, 303);
-  assert.equal(begin.headers.getSetCookie().length, 0, 'no cookie before sign-in');
+  // REV-022 H2I-B06: only the short-lived login-correlation cookie before sign-in, never a session cookie
+  const [lc, ...more] = begin.headers.getSetCookie();
+  assert.equal(more.length, 0);
+  assert.match(lc, /^__Host-tfai_l=[A-Za-z0-9_-]{40,}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
+  const login = lc.split(';')[0];
   const g = new URL(begin.headers.get('location'));
   assert.equal(g.origin + g.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
   assert.equal(g.searchParams.get('redirect_uri'), `${ORIGIN}/app/callback`);
@@ -333,8 +337,9 @@ async function webSignIn(sub) {
   const code = `w-${sub}-${Math.random()}`;
   google.set(code, { iss: 'https://accounts.google.com', aud: env.GOOGLE_CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 300,
     nonce: g.searchParams.get('nonce'), sub, email: 'web@synthetic.invalid', email_verified: true });
-  const cb = await req(`/app/callback?${new URLSearchParams({ code, state: g.searchParams.get('state') })}`);
-  return { cb, state: g.searchParams.get('state'), code };
+  const cb = await req(`/app/callback?${new URLSearchParams({ code, state: g.searchParams.get('state') })}`,
+    { headers: { cookie: browser ?? login } });
+  return { cb, state: g.searchParams.get('state'), code, login };
 }
 
 function hidden(html) {
@@ -353,7 +358,7 @@ describe('H-2 §13 web approval application', () => {
     assert.equal((await req('/app/decide', { method: 'POST', headers: sameSite })).status, 403);
   });
   test('sign-in: single-use state, PKCE, the session cookie only after sign-in', async () => {
-    const { cb, state, code } = await webSignIn(FX.owner_sub);
+    const { cb, state, code, login } = await webSignIn(FX.owner_sub);
     assert.equal(cb.status, 303);
     assert.equal(cb.headers.get('location'), '/app/');
     const [set] = cb.headers.getSetCookie();
@@ -362,13 +367,22 @@ describe('H-2 §13 web approval application', () => {
     const call = tokenCalls.at(-1);
     assert.equal(call.redirect_uri, `${ORIGIN}/app/callback`);
     assert.ok(call.code_verifier.length >= 43);
-    const again = await req(`/app/callback?${new URLSearchParams({ code, state })}`);
+    const [, clear] = cb.headers.getSetCookie();
+    assert.match(clear, /^__Host-tfai_l=; .*Max-Age=0$/, 'the login cookie is cleared after sign-in');
+    const again = await req(`/app/callback?${new URLSearchParams({ code, state })}`, { headers: { cookie: login } });
     assert.equal(again.status, 403, 'the state is single use');
-    assert.equal(again.headers.getSetCookie().length, 0);
+    assert.ok(again.headers.getSetCookie().every((c) => !c.startsWith(`${COOKIE}=`)), 'no session cookie');
     const sub = `google-web-unbound-${crypto.randomUUID()}`;
     const unbound = (await webSignIn(sub)).cb;
     assert.equal(unbound.status, 403);
     assert.ok((await unbound.text()).includes(sub), 'the subject is shown to its signer');
+  });
+  test('H2I-B06: a callback in another browser (or without the login cookie) is refused', async () => {
+    for (const browser of ['__Host-tfai_l=another-browser', 'unrelated=1']) {
+      const { cb } = await webSignIn(FX.owner_sub, { browser });
+      assert.equal(cb.status, 403);
+      assert.ok(cb.headers.getSetCookie().every((c) => !c.startsWith(`${COOKIE}=`)), 'no session for the other browser');
+    }
   });
   test('the Owner sees pending proposals as text and approves exactly the version shown', async () => {
     const [p1, p2] = FX.proposals;

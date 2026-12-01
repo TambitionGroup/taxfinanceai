@@ -19,7 +19,7 @@ from operations import admission
 from sources import custody
 
 from . import h2
-from .conftest import app_dsn, migrator_dsn, set_data_class, super_dsn, super_sql
+from .conftest import TEST_DRIVE_ACCOUNT, TEST_PROJECTS, app_dsn, migrator_dsn, set_data_class, super_dsn, super_sql
 from .fixtures import make_user
 from .mcp import call, cred_of
 from .test_b03_membership import accept, create_self, grant, invite
@@ -27,8 +27,8 @@ from .test_h2_i2_custody import BUDGET
 
 DRIVE = h2.MAIN.fake
 RELEASE_ID = "20261201T120000Z-abc123"
-ACCOUNT = "owner-drive@synthetic.invalid"
-PROJECTS = ["tfai-synthetic-reader", "tfai-synthetic-writer"]
+ACCOUNT = TEST_DRIVE_ACCOUNT
+PROJECTS = TEST_PROJECTS
 PATHS = ["CLAUDE_DRIVE_CONNECTOR", "VERIFIER", "EXPORT_WRITER", "DATABASE_RETENTION", "INDEPENDENT_BACKUP",
          "DISCONNECTION_HANDLING"]
 STATE = {}  # the drill of this module, used by the admission test
@@ -135,16 +135,53 @@ def test_no_new_evidence_in_an_ordinary_company_before_admission(fx):
     assert data_class() == "REAL"
 
 
-def test_schema_head_2_refuses_a_build_tested_against_head_1(fx):
-    """I-5 raises the schema head (the Worker calls new functions and carries data_class): an I-4 build is refused."""
+def test_the_schema_head_refuses_a_build_tested_against_an_older_head(fx):
+    """I-5 raised the schema head to 2 and the REV-022 corrections to 3 (the Worker calls new functions and
+    carries data_class): I-4 and I-5 builds are refused."""
     b = binding()
-    assert b["schema_head_min"] == 2
-    old = {**b, "schema_head_min": 1, "schema_head_max": 1}
-    assert app("SELECT tfai_api_call_bound(%s::jsonb, 'company_list', %s::jsonb, '{}'::jsonb)", json.dumps(old),
-               json.dumps(cred_of(fx["u"]["OWNER"])))["code"] == "E-BINDING-MISMATCH"
+    assert b["schema_head_min"] == 3
+    for head in (1, 2):
+        old = {**b, "schema_head_min": head, "schema_head_max": head}
+        assert app("SELECT tfai_api_call_bound(%s::jsonb, 'company_list', %s::jsonb, '{}'::jsonb)", json.dumps(old),
+                   json.dumps(cred_of(fx["u"]["OWNER"])))["code"] == "E-BINDING-MISMATCH"
     no_class = {k: v for k, v in b.items() if k != "data_class"}
     assert app("SELECT tfai_api_call_bound(%s::jsonb, 'company_list', %s::jsonb, '{}'::jsonb)", json.dumps(no_class),
                json.dumps(cred_of(fx["u"]["OWNER"])))["code"] == "E-BINDING-MISMATCH"
+
+
+def full_drill(fx, db, tmp_path, n=1):
+    """A complete synthetic drill on the current deployment (instance SYNTHETIC): create, verify, back up, lose the
+    copies, observe the loss, recover from the backup, record. Returns the receipt id."""
+    o = fx["u"]["OWNER"]
+    out = io.StringIO()
+    call_command("tfai_drill", "create", actor=o.email, stdout=out)
+    cid = out.getvalue().split()[1]
+    backup = tmp_path / f"drill-{secrets.token_hex(3)}"
+    backup.mkdir()
+    srcs = []
+    for i in range(n):
+        d = f"Synthetic drill {i} {uuid.uuid4().hex}\n".encode()
+        inbox, copy = place(cid, d)
+        out = io.StringIO()
+        call_command("tfai_drill", "candidate", company=cid, name=f"d{i}.txt", media_type="text/plain",
+                     inbox_file_id=inbox, copy_file_id=copy, stdout=out)
+        sid, batch = (w.split("=")[1] for w in out.getvalue().split()[1:3])
+        assert custody.verify_batch(db, DRIVE, batch, o.email, BUDGET)[0]["integrity"] == "VERIFIED"
+        (backup / f"d{i}.txt").write_bytes(d)
+        srcs.append((sid, copy, d, backup / f"d{i}.txt"))
+    manifest = backup / "manifest.json"
+    call_command("tfai_backup_manifest", company=cid, dir=str(backup), out=str(manifest), stdout=io.StringIO())
+    call_command("tfai_backup_attest", company=cid, manifest=str(manifest), actor=o.email, stdout=io.StringIO())
+    versions = h2.root_versions(cid)
+    for sid, copy, d, f in srcs:
+        DRIVE.trash(copy)
+    h2.MAIN.sweep(cid)
+    for sid, copy, d, f in srcs:
+        good = DRIVE.add_file(h2.fid("rc"), h2.roots(cid)["PROCESSED"]["folder_id"], d, "text/plain")
+        custody.recover(db, DRIVE, cid, sid, f, good, o.email, versions)
+    out = io.StringIO()
+    call_command("tfai_drill", "record", company=cid, actor=o.email, release_id=RELEASE_ID, stdout=out)
+    return json.loads(out.getvalue().splitlines()[-1])["drill_receipt_id"]
 
 
 # ---------------------------------------------------------------- §11.1 recovery drill
@@ -171,6 +208,11 @@ def test_the_recovery_drill_runs_in_a_fenced_company_and_its_receipt_is_fetched_
             sources.append({"sid": sid, "copy": copy, "data": d})
         with pytest.raises(CommandError, match="E-DRILL-COMPANY"):  # an ordinary company is never a drill
             call_command("tfai_drill", "record", company=str(fx["A"]), actor=o.email, release_id=RELEASE_ID)
+        # REV-022 H2I-B05: the drill is recorded on the recorded deployment of its release
+        call_command("tfai_deployment_record", release_record=str(release_record(tmp_path, "a" * 40)),
+                     worker_version_id="synthetic-drill", stdout=io.StringIO())
+        with pytest.raises(CommandError, match="E-DRILL-DEPLOYMENT"):
+            call_command("tfai_drill", "record", company=cid, actor=o.email, release_id="20261130T000000Z-000000")
 
         def record():
             out = io.StringIO()
@@ -203,9 +245,11 @@ def test_the_recovery_drill_runs_in_a_fenced_company_and_its_receipt_is_fetched_
         with pytest.raises(CommandError, match="E-AUTH-OWNER"):
             call_command("tfai_drill", "record", company=cid, actor=fx["u"]["USER"].email, release_id=RELEASE_ID)
         res = record()
-        rec = super_sql("SELECT procedure_version, release_id, expected_hashes, jsonb_array_length(recovery_binding_ids) "
+        rec = super_sql("SELECT procedure_version, release_id, expected_hashes, jsonb_array_length(recovery_binding_ids), "
+                        "jsonb_array_length(loss_observation_ids), deployment_id "
                         "FROM tfai_drill_receipt WHERE id = %s", [res["drill_receipt_id"]])[0]
-        assert rec[:2] == (admission.PROCEDURE_VERSION, RELEASE_ID) and rec[3] == 2
+        assert rec[:2] == (admission.PROCEDURE_VERSION, RELEASE_ID) and rec[3] == 2 and rec[4] == 2
+        assert rec[5] == super_sql("SELECT max(id) FROM tfai_deployment")[0][0]
         assert rec[2] == {s["sid"]: hashlib.sha256(s["data"]).hexdigest() for s in sources}
         with pytest.raises(psycopg.Error, match="E-IMMUTABLE"):
             super_sql("UPDATE tfai_drill_receipt SET release_id = 'x' WHERE id = %s", [res["drill_receipt_id"]])
@@ -360,7 +404,8 @@ def pre_text(extra=""):
 
 
 def record_text(reviewed, extra=""):
-    return (f"REVIEW-RECORD {D16_ID}\n\n| Field | Value |\n|---|---|\n| Commit reviewed | `{reviewed}` |\n\n"
+    return (f"REVIEW-RECORD {D16_ID}\n\n| Field | Value |\n|---|---|\n| Commit reviewed | `{reviewed}` |\n"
+            f"| Verdict | APPROVE |\n\n"
             f"| Finding | Disposition |\n|---|---|\n| H2-B02 | CLOSED |\n| H2-B01 | NOT REOPENED |\n{extra}")
 
 
@@ -375,7 +420,9 @@ def reviews(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     gitc(repo, "init", "-q")
-    c0 = commit_files(repo, {f"docs/reviews/{PRE_ID}.md": pre_text()}, "pre-D-16 record")
+    # D-15: the four mandatory records (synthetic stand-ins with the real ids), each closing its own blocker
+    mandatory = {f"docs/reviews/{rid}.md": f"# {rid}\n\n| {rid[-3:]}X-B01 | CLOSED |\n" for rid in admission.MANDATORY_RECORDS}
+    c0 = commit_files(repo, {f"docs/reviews/{PRE_ID}.md": pre_text(), **mandatory}, "pre-D-16 records")
     c1 = commit_files(repo, {"src/app.py": "print('synthetic')\n"}, "implementation")
     body = record_text(c1)
     c2 = commit_files(repo, {f"docs/reviews/independent/{D16_ID}.md": stored(body), "evidence/run.log": "synthetic\n"},
@@ -384,8 +431,10 @@ def reviews(tmp_path):
     gh.add(101, f"REVIEW-REQUEST {D16_ID}\n**Commit to review:** `{c1[:7]}` on PR #10.\n")  # abbreviated, as posted
     gh.add(102, body)
     lst = {"records": [{"id": PRE_ID, "kind": "PRE_D16", "path": f"docs/reviews/{PRE_ID}.md", "commit": c0,
-                        "provenance_confirmed": True},
-                       {"id": D16_ID, "kind": "D16", "repository": REPO, "pr": 10, "request_comment_id": 101,
+                        "provenance_confirmed": True}]
+                      + [{"id": rid, "kind": "PRE_D16", "path": f"docs/reviews/{rid}.md", "commit": c0,
+                          "provenance_confirmed": True} for rid in admission.MANDATORY_RECORDS]
+                      + [{"id": D16_ID, "kind": "D16", "repository": REPO, "pr": 10, "request_comment_id": 101,
                         "record_comment_id": 102, "provenance_confirmed": True, "implementation_review": True}],
            "findings": ["H2-B01", "H2-B02", "H2-B06"]}
     return {"repo": repo, "c0": c0, "c1": c1, "c2": c2, "gh": gh, "list": lst, "tmp": tmp_path}
@@ -414,15 +463,18 @@ def test_the_independent_closure_check_reconciles_the_required_findings(fx, revi
     decide(fx, tmp_path)
     state = op("SELECT tfai_op_admission_state()")
     state["instance"]["data_class"] = "SYNTHETIC"  # the admission precondition, without changing the database
+    state["drill_receipt"]["deployment_id"] = state["deployment"]["id"]  # as if the drill ran on this deployment
     b, b_sha, list_sha = bundle(rv, state=state)
-    assert b["findings"] == {"H2-B01": "CLOSED", "H2-B02": "CLOSED", "H2-B06": "EXEMPT"}
-    assert [r["id"] for r in b["records"]] == [PRE_ID, D16_ID] and b["records"][1]["reviewed_commit"] == rv["c1"]
+    assert b["findings"] == {"H2-B01": "CLOSED", "H2-B02": "CLOSED", "H2-B06": "EXEMPT",
+                             **{f"{r[-3:]}X-B01": "CLOSED" for r in admission.MANDATORY_RECORDS}}
+    assert [r["id"] for r in b["records"]] == [PRE_ID, *admission.MANDATORY_RECORDS, D16_ID]
+    assert b["records"][-1]["reviewed_commit"] == rv["c1"]
     assert b_sha == admission.sha256(admission.canonical(b)) and len(list_sha) == 64
 
     def changed(**edit):
         lst = json.loads(json.dumps(rv["list"]))
         for k, v in edit.items():
-            lst["records"][1 if k.startswith("d16_") else 0][k.split("_", 1)[1]] = v
+            lst["records"][-1 if k.startswith("d16_") else 0][k.split("_", 1)[1]] = v
         return lst
 
     gh = FakeGitHub()
@@ -433,10 +485,10 @@ def test_the_independent_closure_check_reconciles_the_required_findings(fx, revi
     assert "record comment is not on walter-luo/taxfinanceai PR #11" in refusal(rv, lst=changed(d16_pr=11), state=state)
     gh = FakeGitHub()
     gh.comments = dict(rv["gh"].comments)
-    gh.add(101, f"REVIEW-REQUEST {D16_ID}\nPlease review.\n")
-    assert "does not name the record's reviewed commit" in refusal(rv, gh=gh, state=state)
-    gh.add(101, f"REVIEW-REQUEST {D16_ID}\nPlease review {rv['c0'][:7]}.\n")  # another commit
-    assert "does not name the record's reviewed commit" in refusal(rv, gh=gh, state=state)
+    gh.add(101, f"REVIEW-REQUEST {D16_ID}\nPlease review {rv['c1']}.\n")  # mentioned, but not designated
+    assert "does not designate the record's reviewed commit" in refusal(rv, gh=gh, state=state)
+    gh.add(101, f"REVIEW-REQUEST {D16_ID}\n**Commit to review:** `{rv['c0'][:7]}`\n")  # another commit
+    assert "designates another commit than the record reviewed" in refusal(rv, gh=gh, state=state)
     gh.add(101, f"REVIEW-REQUEST {D16_ID}\nPlease review commit {rv['c1']}.\n", pr=9)
     assert "request comment is not on" in refusal(rv, gh=gh, state=state)
     gh = FakeGitHub()
@@ -465,19 +517,24 @@ def test_the_independent_closure_check_reconciles_the_required_findings(fx, revi
     bad = json.loads(json.dumps(state))
     bad["drill_receipt"]["release_id"] = "20261130T000000Z-000000"
     assert "drill receipt does not match" in refusal(rv, state=bad)
+    bad = json.loads(json.dumps(state))
+    bad["backup_attestation"]["latest_of_company"] = False
+    assert "no longer the latest of the drill company" in refusal(rv, state=bad)
     assert "not the release record given" in refusal(rv, release=release_record(tmp_path, rv["c1"]), state=state)
 
 
 def test_the_check_reads_the_stored_independent_records_of_this_repository():
-    """The parser and linkage checks on the real H-2 records (REV-012 and REV-018 pinned files; REV-019 to REV-021
-    from their stored D-16 copies, served by a fake GitHub with the comment ids of PR #10). Offline."""
+    """The parser and linkage checks on the real H-2 records (REV-012, REV-017 and REV-018 pinned files; REV-019 to
+    REV-021 from their stored D-16 copies, served by a fake GitHub with the comment ids of PR #10). Offline. Every
+    check passes except D-15: REV-014, REV-015 and REV-016 do not exist yet, so real-data admission is refused."""
     root = settings.BASE_DIR
     store = subprocess.run(["git", "-C", str(root), "log", "--diff-filter=A", "--format=%H", "--",
                             "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-021.md"], check=True, capture_output=True,
                            text=True).stdout.split()[-1]
     gh = FakeGitHub()
     lst = {"records": [{"id": f"TFAI-MVP-REV-CHATGPT-0{n}", "kind": "PRE_D16", "provenance_confirmed": True,
-                        "path": f"docs/reviews/independent/TFAI-MVP-REV-CHATGPT-0{n}.md", "commit": store} for n in (12, 18)],
+                        "path": f"docs/reviews/independent/TFAI-MVP-REV-CHATGPT-0{n}.md", "commit": store}
+                       for n in (12, 17, 18)],
            "findings": ["H2-B01", "H2-B06", "H2-B11", "H2R3-B05", "H2R4-B04", "H2R5-B01"]}
     for n, req_id, rec_id in ((19, 7297870924, 7298047161), (20, 7298106779, 7298223583), (21, 7298263455, 7298370050)):
         rid = f"TFAI-MVP-REV-CHATGPT-0{n}"
@@ -487,13 +544,13 @@ def test_the_check_reads_the_stored_independent_records_of_this_repository():
         lst["records"].append({"id": rid, "kind": "D16", "repository": REPO, "pr": 10, "request_comment_id": req_id,
                                "record_comment_id": rec_id, "provenance_confirmed": True,
                                "implementation_review": n == 21})
-    records, findings = admission.check_reviews(root, lst, store, gh)
-    assert findings == {"H2-B01": "CLOSED", "H2-B06": "EXEMPT", "H2-B11": "CLOSED", "H2R3-B05": "CLOSED",
-                        "H2R4-B04": "CLOSED", "H2R5-B01": "CLOSED"}
-    assert records[-1]["reviewed_commit"] == "25f6473ffcd0c4c99a9e02e3fa04c4ed717e1397"
+    with pytest.raises(admission.AdmissionRefused) as e:
+        admission.check_reviews(root, lst, store, gh)
+    assert str(e.value).split("; ") == [f"TFAI-MVP-REV-CHATGPT-0{n}: required by D-15 but missing from the "
+                                        "required-review list" for n in (14, 15, 16)]
 
 
-def test_real_data_admission_is_one_owner_typed_transaction_on_a_current_bundle(fx, reviews, tmp_path, monkeypatch):
+def test_real_data_admission_is_one_owner_typed_transaction_on_a_current_bundle(fx, db, reviews, tmp_path, monkeypatch):
     rv, o = reviews, fx["u"]["OWNER"]
     rel = release_record(tmp_path, rv["c2"])
     call_command("tfai_deployment_record", release_record=str(rel), worker_version_id="synthetic-v3", stdout=io.StringIO())
@@ -518,6 +575,7 @@ def test_real_data_admission_is_one_owner_typed_transaction_on_a_current_bundle(
         admit()
     set_data_class(super_dsn(), "SYNTHETIC")
     try:
+        full_drill(fx, db, tmp_path)  # on this deployment (REV-022 H2I-B05)
         lines = admit()
         assert lines[0] == "ADMISSION_READY"
         ready = json.loads(lines[1])
@@ -552,6 +610,9 @@ def test_real_data_admission_is_one_owner_typed_transaction_on_a_current_bundle(
                      stdout=io.StringIO())
         payload["compliance_event_id"] = op("SELECT max(id) FROM tfai_compliance_event")
         assert h2.op_code("tfai_op_admit", payload) == "E-ADMIT-STALE"  # another deployment since
+        with pytest.raises(CommandError, match="drill receipt does not match the current deployment"):
+            admit()  # the drill ran on the previous deployment
+        receipt = full_drill(fx, db, tmp_path)
         ready = json.loads(admit()[1])
         assert data_class() == "SYNTHETIC"
         lines = admit(authorization=ready["type"], approve_review_list=ready["review_list_sha256"])
@@ -559,7 +620,7 @@ def test_real_data_admission_is_one_owner_typed_transaction_on_a_current_bundle(
         assert data_class() == "REAL"
         row = super_sql("SELECT bundle_sha256, review_list_sha256, release_id, drill_receipt_id::text "
                         "FROM tfai_admission ORDER BY admitted_at DESC LIMIT 1")[0]
-        assert row == (ready["bundle_sha256"], ready["review_list_sha256"], RELEASE_ID, STATE["drill_receipt_id"])
+        assert row == (ready["bundle_sha256"], ready["review_list_sha256"], RELEASE_ID, receipt)
         assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE action = 'REAL_DATA_ADMITTED'")[0][0] >= 1
         with pytest.raises(CommandError, match="E-ADMIT-STATE|not SYNTHETIC"):
             admit(authorization=ready["type"], approve_review_list=ready["review_list_sha256"])
@@ -582,7 +643,8 @@ def test_every_bound_write_records_its_channel_and_client(fx):
                       batch_id=str(uuid.uuid4()))["code"] == "E-NOT-FOUND"
     rows = super_sql("SELECT detail->>'channel', detail->>'client_id', subject_ref FROM tfai_audit_event "
                      "WHERE action = 'CALL_CHANNEL' AND id > %s ORDER BY id", [before])
-    assert rows == [("APP", "web-app", "tool:source_batch_open"), ("MCP", "dcr-clientscript", "tool:source_batch_open")]
+    # REV-022 H2I-B07: the bound (MCP) path cannot claim APP; APP comes only from tfai_web_call with a live session
+    assert rows == [("MCP", "web-app", "tool:source_batch_open"), ("MCP", "dcr-clientscript", "tool:source_batch_open")]
 
 
 def web(fn, *args):
@@ -595,15 +657,15 @@ def sha(s):
 
 def test_web_sign_in_state_is_single_use_and_sessions_end(fx):
     nonce, verifier = secrets.token_urlsafe(16), secrets.token_urlsafe(32)
-    state = sha(secrets.token_hex(8))
-    assert web("tfai_web_login_begin", "not-a-hash", nonce, verifier)["code"] == "E-INPUT"
-    assert web("tfai_web_login_begin", state, nonce, verifier)["ok"]
-    assert web("tfai_web_login_take", state) == {"ok": True, "nonce": nonce, "verifier": verifier}
-    assert web("tfai_web_login_take", state)["code"] == "E-WEB-STATE"  # single use
+    state, browser = sha(secrets.token_hex(8)), sha(secrets.token_hex(8))
+    assert web("tfai_web_login_begin", "not-a-hash", browser, nonce, verifier)["code"] == "E-INPUT"
+    assert web("tfai_web_login_begin", state, browser, nonce, verifier)["ok"]
+    assert web("tfai_web_login_take", state, browser) == {"ok": True, "nonce": nonce, "verifier": verifier}
+    assert web("tfai_web_login_take", state, browser)["code"] == "E-WEB-STATE"  # single use
     old = sha(secrets.token_hex(8))
-    super_sql("INSERT INTO tfai_web_login (state_sha256, nonce, code_verifier, created_at) "
-              "VALUES (%s, 'n', 'v', now() - interval '11 minutes')", [old])
-    assert web("tfai_web_login_take", old)["code"] == "E-WEB-STATE"  # older than 10 minutes
+    super_sql("INSERT INTO tfai_web_login (state_sha256, browser_sha256, nonce, code_verifier, created_at) "
+              "VALUES (%s, %s, 'n', 'v', now() - interval '11 minutes')", [old, browser])
+    assert web("tfai_web_login_take", old, browser)["code"] == "E-WEB-STATE"  # older than 10 minutes
     with pytest.raises(psycopg.Error, match="permission denied"):  # the runtime reaches sessions only through functions
         app("SELECT count(*) FROM tfai_web_session")
     assert web("tfai_web_session_open", sha("google-unbound"), sha("t0"), sha("c0"))["code"] == "E-SIGNIN-UNBOUND"

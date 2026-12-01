@@ -17,7 +17,9 @@ class Command(BaseCommand):
         parser.add_argument("--report", action="store_true", help="list orphans only; nothing is changed")
 
     def handle(self, *args, **opts):
-        db, client = cli.operator_db(), cli.checked_drive()
+        db = cli.operator_db()
+        cli.gate(db, ["VERIFIER"], ["reader"], batch_id=opts["batch"])
+        client = cli.checked_drive()
         if opts["report"]:
             res = cli.run(custody.report_batch, db, client, opts["batch"])
             self.stdout.write("BATCH_REPORT")

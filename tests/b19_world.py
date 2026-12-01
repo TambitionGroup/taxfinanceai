@@ -20,7 +20,7 @@ import psycopg
 import pytest
 
 from . import h2
-from .conftest import RUN, set_data_class, synth_email
+from .conftest import RUN, record_test_compliance, set_data_class, synth_email
 from .test_b05_banking import BANK_MAP
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,6 +71,8 @@ class Inst:
             assert res.returncode == 0, (args, res.stdout, res.stderr)
         if args and args[0] in ("tfai_bootstrap", "tfai_restore") and res.returncode == 0:
             set_data_class(self.super_url(), "REAL")  # a synthetic test instance (conftest.set_data_class)
+        if args and args[0] == "tfai_bootstrap" and res.returncode == 0:
+            record_test_compliance(self.super_url())  # a restore brings the backed-up compliance record along
         return res
 
     def sql(self, q, params=None):
