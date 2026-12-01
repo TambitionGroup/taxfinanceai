@@ -51,16 +51,17 @@ TFAI_RESULTS_JSON="$PWD/$OUT/test_results.json" ops/run_tests.sh -v -p no:cachep
   > "$OUT/test_run.log" 2>&1
 STATUS=$?
 tail -3 "$OUT/test_run.log"
+# H-2 §9 H-07: the contract the tested commit installed, read from the test database before the smoke run resets it
+TEST_DB_URL="${TFAI_PG_SUPER_URL%/*}/${TFAI_DB_NAME:-tfai_test_main}"
+TFAI_EVIDENCE_CONTRACT_DIGEST="$(psql "$TEST_DB_URL" -XAtq -c 'SELECT tfai_contract_digest()' 2>/dev/null || true)"
+TFAI_EVIDENCE_SCHEMA_HEAD="$(psql "$TEST_DB_URL" -XAtq -c 'SELECT schema_head FROM tfai_instance WHERE id = 1' 2>/dev/null || true)"
+export TFAI_EVIDENCE_CONTRACT_DIGEST TFAI_EVIDENCE_SCHEMA_HEAD
 ops/smoke_fresh_install.sh > "$OUT/fresh_install_smoke.log" 2>&1
 SMOKE=$?
 echo "pytest_exit=$STATUS smoke_exit=$SMOKE"
 # Post-run source identity: nothing but this run's directory may have changed.
 POST_COMMIT="$(git rev-parse HEAD)"
 if [ -z "$(git status --porcelain --untracked-files=all -- . ":(exclude)$OUT")" ]; then POST_CLEAN=true; else POST_CLEAN=false; fi
-TEST_DB_URL="${TFAI_PG_SUPER_URL%/*}/${TFAI_DB_NAME:-tfai_test_main}"
-TFAI_EVIDENCE_CONTRACT_DIGEST="$(psql "$TEST_DB_URL" -XAtq -c 'SELECT tfai_contract_digest()' 2>/dev/null || true)"
-TFAI_EVIDENCE_SCHEMA_HEAD="$(psql "$TEST_DB_URL" -XAtq -c 'SELECT schema_head FROM tfai_instance WHERE id = 1' 2>/dev/null || true)"
-export TFAI_EVIDENCE_CONTRACT_DIGEST TFAI_EVIDENCE_SCHEMA_HEAD
 env_json "$STATUS" "$SMOKE" "$POST_CLEAN" "$POST_COMMIT"
 "$PY" -I tools/validate_run.py "$OUT" > /dev/null || exit 2
 "$PY" -I tools/derive_test_status.py "$OUT" | tee "$OUT/derived_status.json"
