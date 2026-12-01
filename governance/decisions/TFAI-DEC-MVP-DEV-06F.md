@@ -5,7 +5,7 @@ Status: APPROVED (Product Owner decision)
 Date: 2026-11-30 (America/Toronto)
 Classification: PRIVATE
 
-**Authority.** The Product Owner decided these points in the TaxFinanceAI project conversation on 2026-11-30, between 19:02 and 19:52 America/Toronto. This record transcribes the decisions; it is not a new approval and not a cryptographic signature. The Owner's words are quoted in the original Chinese with an English rendering.
+**Authority.** The Product Owner decided these points in the TaxFinanceAI project conversation on 2026-11-30 between 19:02 and 20:13 America/Toronto. This record transcribes the decisions; it is not a new approval and not a cryptographic signature. The Owner's words are quoted in the original Chinese with an English rendering.
 
 **Related records.** TFAI-DEC-MVP-ARCH-H1 (amended here, §3), TFAI-DEC-MVP-DEV-06E, the Balnexa data folder convention (`walter-luo/balnexa` `docs/s4/Data_Folder_Convention.md`, read-only reference at `eea42d5`).
 
@@ -31,6 +31,9 @@ Deployment stopped at runbook §3: Cloudflare R2 cannot be enabled without a pay
 | D-09 | All of the above is final; the design changes accordingly. | "全部决定了，只好改了" (19:29) |
 | D-10 | After the Owner merged PR #11 into `dev/sprint-04` (2026-12-01 00:48 UTC), work continues on `dev/sprint-04` through PR #10; `dev/sprint-05` is retired. Review prompts point to PR #10. | "这2 点按你的建议" (19:52) |
 | D-11 | The Google Drive connector's capabilities are taken from the earlier projects' recorded tests and are not re-tested. The builder and the reviewer may **read** `walter-luo/balnexa`, `TambitionGroup/zos-agent-MPBSDP`, `walter-luo/open-personal-health` and `walter-luo/personal-ai-assistant` as references. | "Drive 的连接器的能力根据其他项目的测试结果，不重测，授权只读仓库Balnexa，zOS Agent MPBSDP，OPH，Peronal AI" (19:52) |
+| D-12 | **H2-B06, Owner risk acceptance.** Approval in the Claude conversation stands without a separate human-confirmation proof: the Owner's authenticated Claude conversation is accepted as evidence that the Owner approved. The reviewer's blocking finding H2-B06 is overridden by this decision, not resolved; the residual risk (an approval call induced by untrusted document content) is accepted by the Owner. The builder keeps the exact version/hash binding, the summary-before-call rule and the `APP`/`MCP` audit channel. | "B06：能用Claude对话就能证明是我，对话批就可以" (20:13) |
+| D-13 | **H2-B09: option A.** The missing independent backup of Drive evidence is accepted only while no real data exists; an Owner-controlled independent backup with a tested restore is required before real data. | "B09：A" (20:13) |
+| D-14 | **No synthetic trial phase.** The design targets real data directly; there is no trial with a stop date. H2-B11 is therefore resolved by a compliant design (Google's published agent-access rules, data retention), not by a time limit. | "B11：直接用真实数据，不要搞测试方案" (20:13) |
 
 ## 3. Amendment to ARCH-H1
 
