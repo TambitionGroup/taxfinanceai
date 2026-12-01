@@ -13,7 +13,8 @@ from tenancy.errors import DomainError
 from .conftest import super_sql
 from .fixtures import make_user
 from .test_b03_membership import TOKEN_RE, accept, create_self, error_code, grant, http, invite
-from .test_b04_sources import TEXT_BANK, TEXT_INSTRUCTIONS, upload
+from . import h2
+from .test_b04_sources import TEXT_BANK, upload
 from .test_b08_exceptions import exc_id, exc_rows, resolve
 
 
@@ -53,14 +54,14 @@ def test_pending_workspace_cpa_resolves_medium_but_not_high(fx):
     u, c = fx["u"], fx["C"]
     cpa = u["CPA-C"]
     assert super_sql("SELECT workspace_state FROM tfai_company WHERE id = %s", [c])[0][0] == "OWNER_PENDING"
-    medium = exc_id(upload(cpa, c, "pending-medium.txt", TEXT_INSTRUCTIONS), "UNTRUSTED_REQUEST")
-    high_src = upload(cpa, c, "pending-high.txt", TEXT_BANK)
-    high = exc_id(high_src, "BANK_DETAIL_CHANGE")
-    assert resolve(cpa, c, medium).status_code == 302
-    resp = resolve(cpa, c, high, evidence="called supplier")
-    assert resp.status_code == 403 and error_code(resp) == "E-AUTH-ROLE"
-    assert [r for r in exc_rows(high_src) if r[0] == high][0][3] == "OPEN"
-    assert denies(cpa, "DENY_EXCEPTION_RESOLVE", f"exception:{high}") == ["E-AUTH-ROLE"]
+    # H-2 §4.2: only the company's Owner runs the verifier, so a workspace without an Owner holds no verified
+    # source (and no source exception); the CPA can record candidates, which stay claims.
+    cand = h2.candidate(cpa, c, "pending-medium.txt")
+    assert h2.op_code("tfai_op_source_verify_commit", {
+        "receipt_id": str(uuid.uuid4()), "execution_id": str(uuid.uuid4()), "source_id": cand["source_id"],
+        "company_id": str(c), "owner_email": cpa.email}) == "E-AUTH-OWNER"
+    assert super_sql("SELECT integrity_state FROM tfai_source_record WHERE id = %s", [cand["source_id"]]) == \
+        [("PENDING",)]
     pending = TenantContext(company_id=c, company_name="x", workspace_state="OWNER_PENDING", role="CPA",
                             membership_id=1)
     assert authority.allowed(pending, authority.Action.RESOLVE_EXCEPTION)

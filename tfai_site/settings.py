@@ -129,9 +129,7 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": "WARNING"},
 }
 
-# B-04 sources (FSD 0.3 FC-02.01): blob store on a protected volume outside any static or
-# media root (nothing serves it but the authorized download view); 20 MiB upload limit.
-TFAI_BLOB_ROOT = Path(os.environ.get("TFAI_BLOB_ROOT", BASE_DIR / "var" / "blobs")).resolve()
+# B-04 sources (FSD 0.3 FC-02.01): 20 MiB limit. H-2 §12: no blob store; originals stay in the Owner's Drive.
 TFAI_UPLOAD_APPROVED_MAX_BYTES = 20 * 1024 * 1024  # FSD 0.3 FC-02.01; a configuration may lower it, never raise it
 
 

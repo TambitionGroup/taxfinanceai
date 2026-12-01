@@ -17,10 +17,9 @@ urlpatterns = [
     path("c/<uuid:company_id>/", views.company_home, name="company_home"),
     path("c/<uuid:company_id>/invitations/", views.invite, name="invite"),
     path("c/<uuid:company_id>/members/<int:membership_id>/", views.change_membership, name="change_membership"),
-    # B-04 sources (FC-02.01, 02.03, 02.05)
+    # B-04 sources (FC-02.05; H-2: no upload or download)
     path("c/<uuid:company_id>/sources/", source_views.source_list, name="source_list"),
     path("c/<uuid:company_id>/sources/<uuid:source_id>/", source_views.source_detail, name="source_detail"),
-    path("c/<uuid:company_id>/sources/<uuid:source_id>/download", source_views.source_download, name="source_download"),
     path("c/<uuid:company_id>/sources/<uuid:source_id>/state", source_views.source_state, name="source_state"),
     # B-08 exceptions and history (FC-09.02, 09.04)
     path("c/<uuid:company_id>/exceptions/", exception_views.exception_list, name="exception_list"),

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | PROPOSED design, **revision 6** (2026-11-30): the consolidated specification of revision 5 with the REV-020 corrections applied in place (H2-B04, H2-B07, H2-B10, H2-B11, H2R3-B05, H2R4-B04, H2R5-B01, H2R5-N01..N03). No code changed yet |
+| Status | Design **revision 6** (2026-11-30), the consolidated specification of revision 5 with the REV-020 corrections applied in place. Independently reviewed: TFAI-MVP-REV-CHATGPT-021, **APPROVE** at design level (stored at `aa5aecf`). Implementation authorized by TFAI-DEC-MVP-DEV-06G (parts I-1 to I-5); part I-1 implemented, see `docs/design/TFAI_H2_I1_Build_Note.md`. The normative text below is unchanged |
 | Decisions | `governance/decisions/TFAI-DEC-MVP-DEV-06F.md` D-01 to D-16 (fixed) |
 | Reviews answered | REV-017 (rev 2), REV-018 (rev 3), REV-019 (rev 4), REV-020 (rev 5). Dispositions in §14 |
 | Amends | ARCH-H1 §1–§2 (R2); `docs/design/TFAI_Worker_Design.md` W-06 to W-12; FSD FC-02.01, FC-10.03/04, FC-10.07 |

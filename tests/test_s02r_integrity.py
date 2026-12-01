@@ -1,4 +1,6 @@
-"""REV-CHATGPT-009 S02R-01, S02R-06 (isolated composite-key negatives) and S02R-07.
+"""REV-CHATGPT-009 S02R-01, S02R-06 (isolated composite-key negatives) and S02R-07, under H-2 (DEV-06G I-1):
+a record is inserted only as a candidate (its batch is the company-bound reference), and its identity, related
+record and text are set once by the verified transition.
 
 Each negative uses an otherwise valid same-company row, so exactly one reference is foreign
 and the violated constraint is asserted by name. The superuser bypasses RLS, so these show
@@ -14,15 +16,27 @@ from .fixtures import app_tx, make_user
 from .test_b03_membership import accept, create_self, grant, http, invite, membership_id
 from .test_b04_sources import record, searchable_pdf, upload
 
-INSERT_RECORD = ("INSERT INTO tfai_source_record (id, company_id, blob_sha256, original_filename, media_type, "
-                 "uploaded_by_id, uploaded_at, identity_state, related_source_id, kind, processing_state, "
-                 "evidence_state, state_version, extractor_version, extracted_text_sha256) "
-                 "VALUES (gen_random_uuid(), %s, %s, %s, 'text/plain', %s, now(), %s, %s, 'DOCUMENT', 'NEW', "
-                 "'UNREVIEWED', 0, '', %s)")
+INSERT_RECORD = ("INSERT INTO tfai_source_record (id, company_id, original_filename, media_type, uploaded_by_id, "
+                 "uploaded_at, kind, processing_state, evidence_state, state_version, extractor_version, batch_id, "
+                 "inbox_file_id, copy_file_id) VALUES (gen_random_uuid(), %s, %s, 'text/plain', %s, now(), 'DOCUMENT', "
+                 "'NEW', 'UNREVIEWED', 0, '', %s, 'SYNin' || md5(random()::text), 'SYNcp' || md5(random()::text)) "
+                 "RETURNING id")
+# the verified transition a verifier commit makes, with the references under test
+VERIFY_RECORD = ("UPDATE tfai_source_record SET integrity_state = 'VERIFIED', blob_sha256 = %s, size_bytes = 1, "
+                 "identity_state = %s, related_source_id = %s, extracted_text_sha256 = %s, verified_at = now(), "
+                 "decided_receipt_id = gen_random_uuid(), state_version = state_version + 1 WHERE id = %s")
 INSERT_EXC = ("INSERT INTO tfai_exception (id, company_id, code, risk, subject_type, subject_id, evidence_refs, "
               "raised_by_kind, raised_by_id, status, raised_at, resolution_reason, resolution_evidence, assignee_id) "
               "VALUES (gen_random_uuid(), %s, 'UNTRUSTED_REQUEST', 'MEDIUM', %s, %s, %s::jsonb, 'SYSTEM', NULL, 'OPEN', "
               "now(), %s, '', %s)")
+
+
+def batch_of(sid):
+    return super_sql("SELECT batch_id FROM tfai_source_record WHERE id = %s", [sid])[0][0]
+
+
+def candidate(company, name, by, batch):
+    return super_sql(INSERT_RECORD, [company, name, by, batch])[0][0]
 
 
 def violated(sql, params):
@@ -52,16 +66,17 @@ def test_each_composite_source_key_rejects_exactly_its_foreign_reference(fx):
     a_rec, b_rec = record(fx["a_src"]), record(fx["b_src"])
     assert a_rec["text_sha"] and a_rec["text_sha"] != a_rec["sha"]  # CO-A has a derived-text blob
     by = u["OWNER-B"].pk
-    # original blob foreign (CO-A bytes not stored in CO-B)
-    assert violated(INSERT_RECORD, [b, a_rec["sha"], "x.txt", by, "UNIQUE", None, None]) == "tfai_source_record_blob_fk"
-    # valid local blob; related parent is CO-A's record
-    assert violated(INSERT_RECORD, [b, b_rec["sha"], "b-local.txt", by, "EXACT_DUPLICATE", fx["a_src"], None]) \
+    b_batch = batch_of(fx["b_src"])
+    # the candidate's batch is CO-A's
+    assert violated(INSERT_RECORD, [b, "x.txt", by, batch_of(fx["a_src"])]) == "tfai_source_batch_fk"
+    # related parent is CO-A's record
+    sid = candidate(b, "b-local.txt", by, b_batch)
+    assert violated(VERIFY_RECORD, [b_rec["sha"], "EXACT_DUPLICATE", fx["a_src"], None, sid]) \
         == "tfai_source_record_related_fk"
-    # valid local blob; derived text is CO-A's text blob
-    assert violated(INSERT_RECORD, [b, b_rec["sha"], "y.txt", by, "UNIQUE", None, a_rec["text_sha"]]) \
-        == "tfai_source_record_text_fk"
-    # control: the same row with only local references is accepted
-    super_sql(INSERT_RECORD, [b, b_rec["sha"], "b-local.txt", by, "EXACT_DUPLICATE", fx["b_src"], b_rec["text_sha"]])
+    # derived text is CO-A's text
+    assert violated(VERIFY_RECORD, [b_rec["sha"], "UNIQUE", None, a_rec["text_sha"], sid]) == "tfai_source_record_text_fk"
+    # control: the same transition with only local references is accepted
+    super_sql(VERIFY_RECORD, [b_rec["sha"], "EXACT_DUPLICATE", fx["b_src"], b_rec["text_sha"], sid])
 
 
 @pytest.mark.tid("T01-03.2")
@@ -121,15 +136,16 @@ def test_identity_classification_must_match_the_linked_record(fx):
     other = upload(u["OWNER-B"], b, "b-other.txt", b"Synthetic other text for company B\n")
     orec = record(other)
     by = u["OWNER-B"].pk
+    batch = batch_of(fx["b_src"])
+    z, renamed, local = (candidate(b, n, by, batch) for n in ("z.txt", "renamed.txt", "b-local.txt"))
     # EXACT_DUPLICATE whose linked record has other bytes
-    assert violated(INSERT_RECORD, [b, orec["sha"], "z.txt", by, "EXACT_DUPLICATE", fx["b_src"], None]) \
-        == "E-INPUT-IDENTITY"
+    assert violated(VERIFY_RECORD, [orec["sha"], "EXACT_DUPLICATE", fx["b_src"], None, z]) == "E-INPUT-IDENTITY"
     # CHANGED whose linked record has another filename, or the same bytes
-    assert violated(INSERT_RECORD, [b, orec["sha"], "renamed.txt", by, "CHANGED", fx["b_src"], None]) \
-        == "E-INPUT-IDENTITY"
-    assert violated(INSERT_RECORD, [b, rec["sha"], "b-local.txt", by, "CHANGED", fx["b_src"], None]) \
-        == "E-INPUT-IDENTITY"
-    super_sql(INSERT_RECORD, [b, orec["sha"], "b-local.txt", by, "CHANGED", fx["b_src"], None])  # control
+    assert violated(VERIFY_RECORD, [orec["sha"], "CHANGED", fx["b_src"], None, renamed]) == "E-INPUT-IDENTITY"
+    assert violated(VERIFY_RECORD, [rec["sha"], "CHANGED", fx["b_src"], None, local]) == "E-INPUT-IDENTITY"
+    # a link to a record that is not verified (a candidate) is refused
+    assert violated(VERIFY_RECORD, [orec["sha"], "CHANGED", z, None, local]) == "E-INPUT-IDENTITY"
+    super_sql(VERIFY_RECORD, [orec["sha"], "CHANGED", fx["b_src"], None, local])  # control
 
 
 def test_a_transition_changes_exactly_one_state_dimension(fx):

@@ -23,10 +23,7 @@ COPY --chown=tfai:tfai workpapers ./workpapers
 COPY --chown=tfai:tfai delivery ./delivery
 COPY --chown=tfai:tfai operations ./operations
 COPY --chown=tfai:tfai workspace ./workspace
-# S02R-04: blob store on a dedicated volume outside the application tree, owned by the
-# non-root runtime user (a new named volume inherits this ownership on first mount).
-RUN mkdir -p /app/var/blobs && chown -R tfai:tfai /app/var && chmod 750 /app/var /app/var/blobs
-ENV TFAI_BLOB_ROOT=/app/var/blobs
+# H-2 §12: no blob store; originals are kept in the Owner's Google Drive.
 USER tfai
 EXPOSE 8000
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000", "--noreload"]

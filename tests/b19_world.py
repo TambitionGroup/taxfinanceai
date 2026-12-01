@@ -1,9 +1,9 @@
 """B-19 test world: isolated synthetic instances for backup, verify, restore and quarantine release.
 
-The main test database registers sources as the MCP Worker would (blobs in its store, not on this
-host), so it cannot be backed up. These instances are installed fresh on the same disposable test
-cluster (``tfai_test_*`` names, same roles) with their own blob volume, where every registered blob
-is written as the Worker's store would hold it. Everything is synthetic.
+These instances are installed fresh on the same disposable test cluster (``tfai_test_*`` names, same
+roles), so a backup and a restore act on a database of their own. H-2: sources are registered as
+candidates and proven by the verifier's Operator commit against a synthetic Drive (tests/h2.py); the
+archive holds the database only. Everything is synthetic.
 """
 import datetime
 import hashlib
@@ -19,6 +19,7 @@ from urllib.parse import urlsplit, urlunsplit
 import psycopg
 import pytest
 
+from . import h2
 from .conftest import RUN, synth_email
 from .test_b05_banking import BANK_MAP
 
@@ -41,21 +42,20 @@ def today():
 
 
 class Inst:
-    """One installed instance: its database, blob volume and Operator environment."""
+    """One installed instance: its database and Operator environment."""
 
     def __init__(self, label, tmp):
         self.db = f"tfai_test_b19{label}_{RUN}"
-        self.blobs = tmp / f"blobs-{label}"
-        self.blobs.mkdir(mode=0o750)
         self.tmp = tmp
         self.creds = {}
+        self.drive = h2.Drive(self.sql, self.migrator_dsn, self.call)
 
     def super_url(self, db=None):
         parts = urlsplit(os.environ["TFAI_PG_SUPER_URL"])
         return urlunsplit(parts._replace(path="/" + (db or self.db)))
 
     def env(self, **extra):
-        e = dict(os.environ, TFAI_DB_NAME=self.db, TFAI_BLOB_ROOT=str(self.blobs), TFAI_BACKUP_DB_URL=self.super_url(),
+        e = dict(os.environ, TFAI_DB_NAME=self.db, TFAI_BACKUP_DB_URL=self.super_url(),
                  TFAI_DB_USER="tfai_app", TFAI_OPERATOR_DB_USER="tfai_migrator")
         e.update(extra)
         return e
@@ -75,6 +75,10 @@ class Inst:
         with psycopg.connect(self.super_url(), autocommit=True) as c:
             cur = c.execute(q, params)
             return cur.fetchall() if cur.description else None
+
+    def migrator_dsn(self):
+        return f"host={os.environ['TFAI_DB_HOST']} port={os.environ['TFAI_DB_PORT']} dbname={self.db} " \
+               f"user=tfai_migrator password={os.environ['TFAI_OPERATOR_DB_PASSWORD']}"
 
     def app_dsn(self):
         return f"host={os.environ['TFAI_DB_HOST']} port={os.environ['TFAI_DB_PORT']} dbname={self.db} user=tfai_app " \
@@ -113,14 +117,9 @@ class Inst:
         return res["code"]
 
     def register(self, user, cid, data, filename, media="text/plain", kind=None):
-        """Register a source and write its blob where the store holds it (the Worker's job)."""
-        sha = hashlib.sha256(data).hexdigest()
-        kw = {"kind": kind} if kind else {}
-        res = self.ok(user, "source_register", company_id=cid, sha256=sha, size_bytes=len(data),
-                      filename=filename, media_type=media, text=data.decode(), **kw)
-        path = self.blobs / str(cid) / sha[:2] / sha
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        """Candidate by ``user``, proven by the Owner-run verifier against the synthetic Drive (H-2)."""
+        res = self.drive.verify(user, cid, data, filename, media=media, kind=kind)
+        assert res["ok"], res
         return res["source_id"]
 
     def uploaded_at(self, src):

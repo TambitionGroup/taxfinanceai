@@ -446,6 +446,7 @@ def test_s03r04_an_event_groups_members_of_one_currency_and_amount(fx):
 # ---------------------------------------------------------------- S03R-05 machine-readable CSV binds the original bytes
 import hashlib  # noqa: E402
 
+from . import h2  # noqa: E402
 from .test_b07_ledger import ledger_csv  # noqa: E402
 
 
@@ -453,9 +454,9 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def reg(user, company, data, kind, text, size=None, media="text/csv"):
-    return call(user, "source_register", company_id=company, sha256=sha(data), size_bytes=size or len(data),
-                filename=f"x-{uuid.uuid4().hex[:6]}.csv", media_type=media, kind=kind, text=text)
+def reg(user, company, data, kind, text, media="text/csv"):
+    """H-2: candidate, then the Owner-run verifier's commit with ``text`` as the verifier's decoded text."""
+    return h2.verify(user, company, data, f"x-{uuid.uuid4().hex[:6]}.csv", media=media, kind=kind, text=text)
 
 
 @pytest.mark.tid("T03-03")
@@ -464,11 +465,12 @@ def test_s03r05_csv_text_other_than_the_original_bytes_is_refused(cusers, kind):
     fx = ledger_company(cusers)
     usr, a = fx["u"]["USER-A"], fx["A"]
     data = csv_bytes(HDR, [("2026-05-02", f"Synthetic coffee {uuid.uuid4().hex[:4]}", "-4.50", "")])
-    assert reg(usr, a, data, kind, data.decode(), size=len(data) + 1)["code"] == "E-INPUT-SOURCE-TEXT"
-    assert reg(usr, a, data, kind, data.decode().replace("-4.50", "-0.45"))["code"] == "E-INPUT-SOURCE-TEXT"
+    for text in (data.decode() + "\n", data.decode().replace("-4.50", "-0.45")):  # other size, other bytes
+        res = reg(usr, a, data, kind, text)
+        assert (res["integrity"], res["reason"]) == ("REJECTED", "E-VERIFY-TEXT")
     assert reg(usr, a, data, kind, data.decode())["ok"]
-    note = f"Synthetic note {uuid.uuid4().hex[:4]} -4.50".encode()  # a document's text stays evidence only
-    assert reg(usr, a, note, "DOCUMENT", "read by the AI host: 4.50", media="text/plain")["ok"]
+    note = f"%PDF-1.4 synthetic note {uuid.uuid4().hex[:4]} -4.50".encode()  # a document's text stays evidence only
+    assert reg(usr, a, note, "DOCUMENT", "read by the verifier: 4.50", media="application/pdf")["ok"]
 
 
 @pytest.mark.tid("T03-03")

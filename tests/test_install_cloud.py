@@ -73,7 +73,7 @@ def cloud(tmp_path_factory):
 def install(cloud, db, tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PG", "TFAI_"))}
     env.update(cloud["pw"], TFAI_PG_SUPER_URL=cloud["owner"], TFAI_DB_HOST="127.0.0.1", TFAI_DB_PORT=str(cloud["port"]),
-               TFAI_DB_NAME=db, TFAI_SECRET_KEY=secrets.token_urlsafe(32), TFAI_BLOB_ROOT=str(tmp_path / "blobs"),
+               TFAI_DB_NAME=db, TFAI_SECRET_KEY=secrets.token_urlsafe(32),
                TFAI_STARTUP_BLOB_CHECK="0", TFAI_PYTHON=str(ROOT / ".venv" / "bin" / "python"))
     return subprocess.run(["ops/install_local.sh"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=600)
 

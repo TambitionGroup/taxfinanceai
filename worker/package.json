@@ -13,8 +13,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.4.0",
-    "@neondatabase/serverless": "1.2.1",
-    "aws4fetch": "1.0.20"
+    "@neondatabase/serverless": "1.2.1"
   },
   "devDependencies": {
     "pg": "8.23.1"

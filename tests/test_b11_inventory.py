@@ -31,7 +31,7 @@ TOOLS = {
     "proposal_not_actionable", "proposal_reconcile", "proposal_revise", "proposal_submit", "proposal_validate",
     "proposal_withdraw", "provider_policy_get", "provider_policy_set", "readback_evaluate", "readback_list",
     "skill_activate", "skill_delta", "skill_draft", "skill_list", "skill_template_list", "snapshot_get",
-    "snapshot_import", "source_download", "source_get", "source_list", "source_register", "source_transition",
+    "snapshot_import", "source_batch_open", "source_candidate", "source_get", "source_list", "source_transition",
     "statement_coverage", "statement_get", "statement_import", "task_create", "task_get", "task_list", "task_run_result",
     "task_run_start", "transaction_list", "transfer_pair", "worklist",
     "workpaper_template_list", "workpaper_template_activate", "workpaper_create", "workpaper_line_add",  # B-13
@@ -42,17 +42,16 @@ TOOLS = {
     "settings_change_propose", "settings_change_decide", "settings_change_list",  # B-18
     "release_disposition_record", "company_release", "quarantine_status",  # B-19
     "full_export", "company_offboard", "custody_record", "custody_status",  # B-20
-    "source_upload_authorize",  # DEV-06E Worker (W-07)
     "task_run_result_manual",  # B-23 manual provider
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
                        r"deletes|remove|move|moves|wire|transmit|submit to|e-?mail (?:to|out)|push)\b", re.I)
 ROUTES = {"root", "healthz", "login", "logout", "companies", "company_new", "accept_invitation", "company_home", "invite",
-          "change_membership", "source_list", "source_detail", "source_download", "source_state", "exception_list",
+          "change_membership", "source_list", "source_detail", "source_state", "exception_list",
           "exception_resolve", "exception_raise", "history"}
 COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_account", "tfai_maintenance", "runserver",
-            "tfai_backup", "tfai_backup_verify", "tfai_restore", "tfai_integrity_check"}  # B-19 Operator CLI
+            "tfai_backup", "tfai_backup_verify", "tfai_restore"}  # B-19 Operator CLI (H-2: no blob integrity check)
 PRODUCT_APPS = ("api", "banking", "core", "exceptions", "ledger", "proposals", "skills", "sources", "tenancy", "tfai_site",
                 "workpapers", "workspace", "delivery", "operations")
 WORKER_LIBS = {"celery", "rq", "dramatiq", "huey", "apscheduler", "django-q", "django-q2", "django-background-tasks",
@@ -144,7 +143,6 @@ def test_processing_sources_makes_no_outbound_call(users):
         sid = register(u["USER-A"], a, data + name.encode(), name, media,
                        text="Synthetic extracted text" if media == "application/pdf" else None)["source_id"]
         ok(u["USER-A"], "source_get", company_id=a, source_id=sid, include_text=True)
-        ok(u["USER-A"], "source_download", company_id=a, source_id=sid)
     assert netguard.real_attempts()[before:] == []
 
 

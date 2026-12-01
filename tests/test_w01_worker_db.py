@@ -1,7 +1,6 @@
-"""DEV-06E Worker, database side: Google sign-in binding (W-04) and upload authorization (W-07).
+"""DEV-06E Worker, database side: Google sign-in binding (W-04). Upload authorization (W-07) is retired by H-2 §12.
 Synthetic accounts only; the Worker's own behaviour is in tests/test_worker.py."""
 import hashlib
-import json
 import secrets
 
 import psycopg
@@ -9,7 +8,7 @@ import pytest
 
 from .conftest import app_dsn, super_sql
 from .fixtures import make_user
-from .mcp import call, code, ok
+from .mcp import call
 from .test_b03_membership import create_self, grant
 
 
@@ -67,14 +66,3 @@ def test_w04_the_runtime_role_cannot_write_connections_directly(wx):
                          [wx["u"]["OWNER-W"].pk, "0" * 64])
 
 
-@pytest.mark.tid("T05-09")
-def test_w07_upload_authorization_needs_membership_and_is_audited(wx):
-    owner, other = wx["u"]["OWNER-W"], wx["u"]["OTHER-W"]
-    r = ok(owner, "source_upload_authorize", company_id=wx["A"])
-    assert r["company_id"] == str(wx["A"]) and r["max_size_bytes"] == 20 * 1024 * 1024
-    assert code(other, "source_upload_authorize", company_id=wx["A"]) == "E-NOT-FOUND"
-    acts = [x[0] for x in super_sql("SELECT action FROM tfai_audit_event WHERE company_id = %s ORDER BY id", [wx["A"]])]
-    assert "SOURCE_UPLOAD_AUTHORIZED" in acts
-    assert super_sql("SELECT quarantine_allowed, read_only FROM tfai_tool WHERE name = 'source_upload_authorize'") == \
-        [(True, False)]
-    assert json.dumps(r)  # plain JSON result

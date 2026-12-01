@@ -1,6 +1,6 @@
 """DEV-06E MCP Worker (docs/design/TFAI_Worker_Design.md): runs the Worker's Node test suite against this
-session's PostgreSQL 17 test database, as tfai_app, with synthetic accounts created here. KV, R2 and Google
-are faked inside the Node tests; any other outbound request fails them."""
+session's PostgreSQL 17 test database, as tfai_app, with synthetic accounts created here. KV and Google are faked
+inside the Node tests; any other outbound request fails them. H-2 §12: the Worker has no R2 and no upload path."""
 import json
 import os
 import secrets
@@ -51,9 +51,9 @@ def run_node(env, *files):
 
 
 @pytest.mark.tid("T01-01", "T02-08")
-def test_worker_signin_mcp_tools_uploads_and_downloads(node_env):
+def test_worker_signin_mcp_tools_and_candidates(node_env):
     out = run_node(node_env, "test/worker.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 14" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 8" in out, out[-2000:]
 
 
 

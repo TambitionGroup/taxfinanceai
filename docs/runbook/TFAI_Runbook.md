@@ -3,7 +3,8 @@
 | Field | Value |
 |---|---|
 | Status | Builder draft. The steps marked **Owner** have not been run yet. Every step that touches Neon, Cloudflare or Google is **unverified** until the first deployment (ARCH-H1 plan, day 9) |
-| Applies to | Architecture H-1: Cloudflare Worker `worker/`, Neon PostgreSQL 17, R2, Google sign-in. Synthetic data only until the Owner's go-live decision |
+| Applies to | Architecture H-1 as amended by H-2 (`docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md` rev 6): Cloudflare Worker `worker/`, Neon PostgreSQL 17, Google sign-in; originals in the Owner's Google Drive, no R2. Synthetic data only until the real-data admission of H-2 §11 |
+| H-2 status | Part I-1 (DEV-06G) implemented: R2 and the blob store are removed and sources are candidates proven by the Owner-run verifier. The verifier, sweep, recovery and root registration commands are part I-2; until then a source cannot be verified outside the tests |
 | Authority | TFAI-DEC-MVP-DEV-06E (B-22). Cloud resources and deployment are Owner actions (TFAI-DEC-MVP-ARCH-H1) |
 
 Never put a secret in a file in this repository, in a chat, or in a ticket. Every secret below goes into the Cloudflare secret store (`wrangler secret put`) or into an Operator-only environment variable.
@@ -12,7 +13,7 @@ Never put a secret in a file in this repository, in a chat, or in a ticket. Ever
 
 | Item | Plan | Note |
 |---|---|---|
-| Cloudflare | Workers Free, R2, KV | CAD 0 within the free tiers. Hashing a 20 MiB upload may need Workers Paid: measure this in §7; the choice is an Owner decision |
+| Cloudflare | Workers Free, KV | CAD 0, no payment method (D-01). No R2: the Worker holds no original and does no hashing (H-2 §1, §12) |
 | Neon | Free plan, PostgreSQL 17 | One project per instance |
 | Google Cloud | OAuth client, type *Web application* | Consent screen in *Testing*, with the Owner's and the CPA's Google accounts as test users |
 | Workstation | Node 22, `npx wrangler` (4.x), Python 3.12 with this repository's `.venv`, `psql` 17, `age` | |
@@ -47,23 +48,19 @@ Never put a secret in a file in this repository, in a chat, or in a ticket. Ever
 ```sh
 cd worker
 npx wrangler login
-npx wrangler r2 bucket create taxfinanceai-blobs
 npx wrangler kv namespace create OAUTH_KV        # put the printed id into wrangler.toml [[kv_namespaces]]
 ```
 
-1. **R2 API token.** In the Cloudflare dashboard, create an R2 API token with *Object Read & Write* on the bucket `taxfinanceai-blobs` only. The Worker uses it only to sign presigned URLs.
-2. **CORS.** If uploads will come from a browser, add an R2 CORS rule allowing `PUT` from that origin. Uploads by `curl` need no rule.
-3. **Variables.** In `wrangler.toml`, set `PUBLIC_ORIGIN` (for example `https://taxfinanceai.<account>.workers.dev`), `R2_ACCOUNT_ID` and `R2_BUCKET`. These are not secrets.
-4. **Secrets.**
+1. **Variables.** In `wrangler.toml`, set `PUBLIC_ORIGIN` (for example `https://taxfinanceai.<account>.workers.dev`). It is not a secret.
+2. **Secrets.**
 
    ```sh
    npx wrangler secret put DATABASE_URL          # tfai_app URL (§2.4)
    npx wrangler secret put GOOGLE_CLIENT_ID
    npx wrangler secret put GOOGLE_CLIENT_SECRET
-   npx wrangler secret put TICKET_SECRET         # 32+ random characters
-   npx wrangler secret put R2_ACCESS_KEY_ID
-   npx wrangler secret put R2_SECRET_ACCESS_KEY
    ```
+
+   Secrets of the H-1 release that are no longer used (`TICKET_SECRET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) are deleted with `npx wrangler secret delete <name>` if they were ever set.
 
 ## 4. Google OAuth client (Owner)
 
@@ -95,12 +92,12 @@ Each row below is an acceptance step for ARCH-H1 §8.
 | # | Step | Expect |
 |---|---|---|
 | 1 | `company_list` | only your companies |
-| 2 | `source_upload_begin` for a synthetic CSV statement; then `curl -T stmt.csv '<upload_url>'`; then `source_upload_complete` | the source is registered with the SHA-256 of the file you sent (`sha256sum stmt.csv`) |
-| 3 | `statement_import`, `transaction_list` | lines in minor units, balance state |
-| 4 | `source_download_link`, then download | the same bytes. The link stops working after 5 min |
+| 2 | Put a synthetic CSV statement into `20-Inbox`; Claude copies it to `30-Processed`, then `source_batch_open` and `source_candidate` | a `PENDING` candidate (`source_get`: integrity `PENDING`) |
+| 3 | Run the verifier (H-2 §4.2; part I-2), then `statement_import`, `transaction_list` | the source is `VERIFIED` with the SHA-256 of the file (`sha256sum`); lines in minor units, balance state |
+| 4 | Retired tools `source_upload_begin`, `source_download_link` | `E-TOOL-UNKNOWN` |
 | 5 | Sign in as a second, provisioned account with no membership; call `source_list` on your company | `E-NOT-FOUND` |
 | 6 | Revoke that account's connection (Operator SQL: `UPDATE tfai_connection SET revoked_at = now() WHERE user_id = …`), then call again | refused at once |
-| 7 | Upload a file close to 20 MiB; check the Worker's CPU time in the dashboard | within the plan limit, or an Owner decision on Workers Paid |
+| 7 | Measure the Worker's CPU and subrequests per tool call and sign-in (H-2 §9 H-06; part I-4) | within the free plan |
 
 Record the results in a dated evidence note under `evidence/` (Owner/integration evidence). Do not mix it with builder runs.
 
@@ -110,11 +107,11 @@ Record the results in a dated evidence note under `evidence/` (Owner/integration
 |---|---|
 | Maintenance on/off | `manage.py tfai_maintenance --on` / `--off`. Writing tools then answer `E-MAINTENANCE` |
 | Deactivate an account | `manage.py tfai_account --email … --deactivate`. Its connection stops working on the next call |
-| Backup | `manage.py tfai_backup --out <archive> --recipient <age public key>`, instance in maintenance, with `TFAI_BACKUP_DB_URL` set. **Open item:** under H-1 the originals are in R2. Before go-live, the R2 objects under `<company_id>/` must be copied into `TFAI_BLOB_ROOT` (same key layout) before the backup, and copied back to R2 after a restore. This procedure is not yet automated or tested |
-| Verify / restore | `manage.py tfai_backup_verify --archive … --identity …`, then `manage.py tfai_restore …` into a fresh, empty instance. Companies come back quarantined (FC-10.03) and are released by their Owner |
-| Integrity | `manage.py tfai_integrity_check`. Under H-1 it checks `TFAI_BLOB_ROOT`, not R2: the same open item as for backup |
+| Backup | `manage.py tfai_backup --out <archive> --recipient <age public key>`, instance in maintenance, with `TFAI_BACKUP_DB_URL` set. The archive holds the database and its source inventory only (H-2 §10). The originals are protected by the Owner's independent Drive backup (D-13; attestation command in part I-4) |
+| Verify / restore | `manage.py tfai_backup_verify --archive … --identity …`, then `manage.py tfai_restore …` into a fresh, empty instance. Companies come back quarantined (FC-10.03) and are released by their Owner after the restore sweep (H-2 §6, §10; part I-2) |
+| Custody | The blob integrity check is retired with the blob store (H-2 §12). Custody of the originals is observed by `tfai_source_sweep` (part I-2) |
 | OAuth housekeeping | Expired grants expire by KV TTL. No cron is configured |
-| Secret rotation | `wrangler secret put …` then `wrangler deploy`. Rotating `TICKET_SECRET` invalidates upload tickets in flight (15 min) |
+| Secret rotation | `wrangler secret put …` then `wrangler deploy` |
 
 ## 9. Release procedure (builder; T12-05)
 
@@ -134,6 +131,5 @@ Record the results in a dated evidence note under `evidence/` (Owner/integration
 
 - Independent reviews: REV-012 (DEV-06D), REV-013 (S03R delta), REV-014 (Worker); blocking findings corrected and re-reviewed.
 - §2 install verified on Neon; §7 end-to-end check passed.
-- R2 backup and restore reconciliation (§8 open item; ARCH-H1 §8.2).
-- The CPU limit for 20 MiB hashing (§7 step 7).
+- H-2 parts I-2 to I-5 implemented and independently reviewed; real-data admission (H-2 §11, D-15).
 - Merge to `main`, and the go-live decision itself.

@@ -14,7 +14,7 @@ from .test_b06_proposals import LINES
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
 
-BUSINESS = ("tfai_source_record", "tfai_source_blob", "tfai_source_text", "tfai_statement", "tfai_txn_line",
+BUSINESS = ("tfai_source_record", "tfai_custody_binding", "tfai_source_text", "tfai_statement", "tfai_txn_line",
             "tfai_economic_event", "tfai_proposal", "tfai_proposal_version", "tfai_confirmation", "tfai_exception",
             "tfai_account", "tfai_csv_mapping", "tfai_profile_version", "tfai_ledger_designation")
 
@@ -67,18 +67,19 @@ def test_owner_full_export_carries_sources_hashes_and_non_executable_approvals(u
     ex = ok(u["OWNER-A"], "full_export", company_id=a)
     files = ex["files"]
     assert ex["label"] == "FULL EXPORT" and ex["secret_scan"] == "CLEAN" and "README.md" in files
-    # SHA256SUMS covers every file and every blob; the hashes are right
+    # SHA256SUMS covers every file and every verified original (by its Drive copy, H-2 §12); the hashes are right
     sums = dict(reversed(line.split("  ", 1)) for line in ex["SHA256SUMS"].splitlines())
     for name, text in files.items():
         assert sums[name] == hashlib.sha256(text.encode()).hexdigest(), name
-    blobs = {b["storage_key"]: b for b in ex["blobs"]}
-    for key, b in blobs.items():
-        assert sums[f"blobs/{key}"] == b["sha256"]
-    assert set(sums) == set(files) | {f"blobs/{k}" for k in blobs}
+    originals = {o["copy_file_id"]: o for o in ex["originals"]}
+    for copy_id, o in originals.items():
+        assert sums[f"drive/{copy_id}"] == o["sha256"]
+    assert set(sums) == set(files) | {f"drive/{k}" for k in originals}
+    assert json.loads(files["originals.json"]) == ex["originals"] and "blobs" not in ex
     # source links and hashes
     sources = [json.loads(x) for x in files["tables/tfai_source_record.jsonl"].splitlines()]
     s = next(x for x in sources if x["id"] == fx["src"])
-    assert s["blob_sha256"] in {b["sha256"] for b in blobs.values()}
+    assert s["blob_sha256"] in {o["sha256"] for o in originals.values()} and s["integrity_state"] == "VERIFIED"
     lines = [json.loads(x) for x in files["tables/tfai_txn_line.jsonl"].splitlines()]
     assert {x["source_id"] for x in lines} == {fx["src"]}
     # approvals and activations are history, never executable
@@ -135,11 +136,11 @@ def test_offboarding_revokes_members_exports_and_deletes_nothing(users):
     # T12-04: a removed member loses every path; the others are unaffected
     x = [m for m in ok(u["OWNER-A"], "member_list", company_id=a)["members"] if m["user_id"] == u["USER-X"].pk][0]
     ok(u["OWNER-A"], "membership_change", company_id=a, membership_id=x["membership_id"], action="REVOKE")
-    for tool, kw in (("source_download", {"source_id": fx["src"]}), ("full_export", {}), ("proposal_list", {}),
+    for tool, kw in (("source_get", {"source_id": fx["src"]}), ("full_export", {}), ("proposal_list", {}),
                      ("task_run_start", {"task_id": str(uuid.uuid4()), "provider": "MOCK_A"}),
                      ("task_get", {"task_id": str(uuid.uuid4())})):
         assert code(u["USER-X"], tool, company_id=a, **kw) == "E-NOT-FOUND", tool
-    assert ok(u["USER-A"], "source_download", company_id=a, source_id=fx["src"])["storage_key"]
+    assert ok(u["USER-A"], "source_get", company_id=a, source_id=fx["src"])["integrity"] == "VERIFIED"
     assert counts(a) == before
     # T05-11: company offboarding
     assert code(u["CPA-AB"], "company_offboard", company_id=a) == "E-AUTH-ROLE"

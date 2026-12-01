@@ -1,5 +1,4 @@
-// In-memory KV and R2 bindings, a recording fetch for Google, and a guard that fails any other request.
-import { createHash } from 'node:crypto';
+// In-memory KV binding, a recording fetch for Google, and a guard that fails any other request.
 
 export class FakeKV {
   constructor() { this.m = new Map(); }
@@ -22,25 +21,6 @@ export class FakeKV {
     return { keys: page.map((name) => ({ name, metadata: this.m.get(name).metadata })), list_complete: done,
       cursor: done ? undefined : String(start + limit) };
   }
-}
-
-export class FakeR2 {
-  constructor() { this.m = new Map(); this.puts = []; }
-  obj(key) {
-    const b = this.m.get(key);
-    return b && { key, size: b.byteLength, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
-  }
-  async get(key) { return this.obj(key) ?? null; }
-  async head(key) { return this.obj(key) ?? null; }
-  async put(key, bytes, opts = {}) {
-    const b = new Uint8Array(bytes);
-    if (opts.sha256 && createHash('sha256').update(b).digest('hex') !== opts.sha256) throw new Error('R2 sha256 mismatch');
-    this.m.set(key, b);
-    this.puts.push(key);
-  }
-  async delete(key) { this.m.delete(key); }
-  // what a client PUT to the presigned URL would store
-  clientPut(key, bytes) { this.m.set(key, new Uint8Array(bytes)); }
 }
 
 export function guardNetwork() {

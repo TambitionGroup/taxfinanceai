@@ -17,10 +17,6 @@ PY="${TFAI_PYTHON:-.venv/bin/python}"
 rnd() { "$PY" -c 'import secrets;print(secrets.token_urlsafe(24))'; }
 tfai_reset_cluster
 export TFAI_OPERATOR_DB_PASSWORD="$(rnd)" TFAI_DB_PASSWORD="$(rnd)" TFAI_SECRET_KEY="$(rnd)"
-export TFAI_BLOB_ROOT="$(mktemp -d -t tfai-blobs-XXXXXX)"   # per-run blob volume (B-04), outside the tree
-# The main test database registers sources as the MCP Worker's store would hold them (no file on this
-# host), so its runtime start skips the blob integrity check; B-19 tests run it on isolated instances.
-export TFAI_STARTUP_BLOB_CHECK=0
 ops/install_local.sh
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
 # DEV-06E: the MCP Worker's Node test dependencies, pinned by worker/package-lock.json (install scripts off)

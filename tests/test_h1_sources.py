@@ -1,24 +1,27 @@
 """H-1 tool functions for sources and exceptions, called through tfai_api_call exactly as the
-MCP Worker does (FC-02.01–02.03, 02.05, FC-09.01, 09.02, 09.04). Synthetic data only."""
+MCP Worker does (FC-02.01, 02.02, 02.05, FC-09.01, 09.02, 09.04). Synthetic data only.
+
+H-2 (DEV-06G I-1): a source is registered as a candidate by the AI and proven by the Owner-run
+verifier (tests/h2.py builds the verifier's commit); FC-02.03 download and the content store are gone."""
 import hashlib
-import uuid
 
 import pytest
 
+from . import h2
 from .conftest import super_sql
 from .fixtures import make_user
-from .mcp import call, code, ok
+from .mcp import code, ok
 from .test_b03_membership import accept, create_self, grant, invite
 
 CSV = b"date,description,amount\n2026-01-05,Synthetic H1 coffee,4.50\n"  # unique to this module
 
 
 def register(user, cid, data, filename, media="text/plain", text=None, **kw):
-    """The Worker has stored ``data`` in R2 and verified it; the AI host extracted ``text``."""
-    if text is None and media in ("text/plain", "text/csv"):
-        text = data.decode()
-    return ok(user, "source_register", company_id=cid, sha256=hashlib.sha256(data).hexdigest(), size_bytes=len(data),
-              filename=filename, media_type=media, text=text, **kw)
+    """``user`` records the candidate (the original in 20-Inbox and its copy in 30-Processed hold ``data``);
+    the company's Owner runs the verifier, which proves the bytes; for a PDF ``text`` is the local extraction."""
+    res = h2.verify(user, cid, data, filename, media=media, text=text, **kw)
+    assert res["ok"], res
+    return res
 
 
 def exc(sid):
@@ -48,18 +51,19 @@ def test_identity_unique_duplicate_changed_and_per_company(fx):
     assert (changed["identity"], changed["related_source_id"]) == ("CHANGED", first["source_id"])
     other = register(u["OWNER-B"], b, CSV, "bank.csv", "text/csv")
     assert (other["identity"], other["related_source_id"]) == ("UNIQUE", None)
-    assert super_sql("SELECT count(*) FROM tfai_source_blob WHERE sha256 = %s", [hashlib.sha256(CSV).hexdigest()])[0][0] == 2
-    assert first["storage_key"] == f"{a}/{first['storage_key'].split('/')[1]}/{hashlib.sha256(CSV).hexdigest()}"
+    assert first["sha256"] == other["sha256"] == hashlib.sha256(CSV).hexdigest()
 
 
 def test_extraction_is_complete_or_failed_never_truncated(fx):
     u, a = fx["u"], fx["A"]
-    none = register(u["USER-A"], a, b"PK\x03\x04" + b"\0" * 40, "archive.zip", "application/zip", text="")
-    assert none["processing"] == "EXTRACTION_FAILED" and exc(none["source_id"]) == [("UNSUPPORTED_FORMAT", "MEDIUM", "OPEN")]
     pdf = b"%PDF-1.4 synthetic"
+    none = register(u["USER-A"], a, pdf + b"0", "scan.pdf", "application/pdf", extraction_failed_reason="no text layer")
+    assert none["processing"] == "EXTRACTION_FAILED" and exc(none["source_id"]) == [("UNSUPPORTED_FORMAT", "MEDIUM", "OPEN")]
     good = register(u["USER-A"], a, pdf, "memo.pdf", "application/pdf", text="Synthetic memo text")
     assert good["processing"] == "EXTRACTED"
-    big = register(u["USER-A"], a, pdf + b"2", "huge.pdf", "application/pdf", text="x" * (20 * 1024 * 1024 + 1))
+    # H-2: the verifier extracts within its budget (sources.extract) and reports a failure instead of truncating
+    big = register(u["USER-A"], a, pdf + b"2", "huge.pdf", "application/pdf",
+                   extraction_failed_reason="text exceeds extraction budget")
     assert big["processing"] == "EXTRACTION_FAILED"
     assert super_sql("SELECT evidence_refs->>'reason' FROM tfai_exception WHERE subject_id = %s",
                      [big["source_id"]])[0][0] == "text exceeds extraction budget"
@@ -87,17 +91,6 @@ def test_derived_text_and_filenames_mask_long_digit_runs(fx):
     assert "000123456789" not in row[1] and "********6789" in row[1] and "15000000000000.00" in row[1]
 
 
-def test_input_validation_and_registered_metadata(fx):
-    u, a = fx["u"], fx["A"]
-    good = {"company_id": a, "sha256": "a" * 64, "size_bytes": 10, "filename": "x.txt", "media_type": "text/plain", "text": "x"}
-    assert code(u["USER-A"], "source_register", **dict(good, sha256="xyz")) == "E-INPUT-FILE"
-    assert code(u["USER-A"], "source_register", **dict(good, size_bytes=20 * 1024 * 1024 + 1)) == "E-FMT-SIZE"
-    assert code(u["USER-A"], "source_register", **dict(good, kind="EVIL")) == "E-INPUT-KIND"
-    register(u["USER-A"], a, b"0123456789", "meta.txt")
-    sha = hashlib.sha256(b"0123456789").hexdigest()
-    assert code(u["USER-A"], "source_register", **dict(good, sha256=sha, size_bytes=11)) == "E-BLOB-INTEGRITY"
-
-
 def test_member_transition_with_version_reason_and_audit(fx):
     u, a = fx["u"], fx["A"]
     sid = register(u["USER-A"], a, b"Synthetic evidence memo\n", "evidence.txt")["source_id"]
@@ -113,22 +106,8 @@ def test_member_transition_with_version_reason_and_audit(fx):
        reason="checked against bank letter")
     assert ok(u["USER-A"], "source_get", company_id=a, source_id=sid)["evidence"] == "VERIFIED"
     acts = [r[0] for r in super_sql("SELECT action FROM tfai_audit_event WHERE subject_ref = %s ORDER BY id", [f"source:{sid}"])]
-    assert acts == ["SOURCE_UPLOADED", "SOURCE_EXTRACTED", "DENY_SOURCE_STATE_CHANGE", "DENY_SOURCE_STATE_CHANGE",
-                    "DENY_SOURCE_STATE_CHANGE", "SOURCE_STATE_CHANGED"]
-
-
-def test_download_is_authorized_audited_and_company_scoped(fx):
-    u, a, b = fx["u"], fx["A"], fx["B"]
-    sid = register(u["USER-A"], a, b"Synthetic download\n", "dl.txt")["source_id"]
-    d = ok(u["USER-A"], "source_download", company_id=a, source_id=sid)
-    assert d["storage_key"].startswith(f"{a}/") and d["size_bytes"] == len(b"Synthetic download\n")
-    foreign = call(u["OWNER-B"], "source_download", company_id=b, source_id=sid)
-    absent = call(u["OWNER-B"], "source_download", company_id=b, source_id=uuid.uuid4())
-    assert foreign == absent == {"ok": False, "code": "E-NOT-FOUND"}
-    assert code(u["OWNER-B"], "source_download", company_id=a, source_id=sid) == "E-NOT-FOUND"
-    assert [r[0] for r in super_sql("SELECT action FROM tfai_audit_event WHERE subject_ref = %s AND actor_user_id = %s ORDER BY id",
-                                    [f"source:{sid}", u["USER-A"].pk])] == ["SOURCE_UPLOADED", "SOURCE_EXTRACTED",
-                                                                            "SOURCE_DOWNLOADED"]
+    assert acts == ["SOURCE_CANDIDATE", "SOURCE_VERIFIED", "SOURCE_EXTRACTED", "DENY_SOURCE_STATE_CHANGE",
+                    "DENY_SOURCE_STATE_CHANGE", "DENY_SOURCE_STATE_CHANGE", "SOURCE_STATE_CHANGED"]
 
 
 def test_exception_tools_raise_resolve_and_history(fx):

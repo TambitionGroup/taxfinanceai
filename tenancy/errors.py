@@ -20,11 +20,10 @@ class DomainError(Exception):
         if self.code in ("E-VER-STALE", "E-CONFLICT"):
             return 409
         if self.code in ("E-FMT-SIZE", "E-STATE-TRANSITION", "E-IMMUTABLE", "E-CURRENCY", "E-CURRENCY-MIX",
+                         "E-SOURCE-NOT-VERIFIED",
                          "E-AMT-PRECISION", "E-AMT-RANGE") or (self.code.startswith("E-INPUT-")
                                                                and self.code not in ("E-INPUT-NOCHANGE",)):
             return 422
-        if self.code == "E-BLOB-INTEGRITY":
-            return 500
         return 400
 
 

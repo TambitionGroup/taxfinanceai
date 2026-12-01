@@ -1,11 +1,15 @@
 """Operator backup, verify and restore (FSD 0.3 FC-10.01–10.03; I-14).
 
 Backup (instance in MAINTENANCE): take the backup lock exclusively in a session of its own, which
-waits for every in-flight writer (each holds the shared lock for its whole transaction, and blob
-files are written before that transaction commits) and blocks new ones; then read every table and
-the registered blob list in one REPEATABLE READ snapshot, copy and hash every registered blob,
-release the lock, and write one tar archive (manifest with a SHA-256 per member, the table copies,
-the blobs) encrypted with ``age`` to the Operator recipient. No plaintext is left on disk.
+waits for every in-flight writer (each holds the shared lock for its whole transaction) and blocks
+new ones; then read every table and the source inventory in one REPEATABLE READ snapshot, release
+the lock, and write one tar archive (manifest with a SHA-256 per member, the table copies) encrypted
+with ``age`` to the Operator recipient. No plaintext is left on disk.
+
+H-2 §10, §12: the archive holds the database only. Originals are kept in the Owner's Google Drive and
+in the Owner's independent backup (D-13); after a restore every company stays quarantined until the
+Owner-run sweep has re-observed its sources (§6). The manifest's source inventory (id, integrity,
+SHA-256, size, bindings) is taken from the same snapshot as the table copies (REV-012 R03).
 
 The table copies are JSON Lines (one ``to_jsonb`` row per line, read by ``tfai_op_table_rows``)
 read through a role that is not subject to row
@@ -14,14 +18,14 @@ only). They restore into a freshly installed instance of the same release: the m
 schema fingerprint and the restore refuses any other schema.
 
 Verify: decrypt (an authentication failure fails), check that the members are exactly those of the
-manifest with the same hashes and that every blob member is the blob its row names; fail closed.
+manifest with the same hashes and that the table copies of the sources, receipts and bindings agree
+with the manifest's source inventory; fail closed.
 
-Restore: verify, require an empty target (no users, companies or blobs), load every table and the
-blobs in one transaction, and before the application can start set the instance to
+Restore: verify, require an empty target (no users or companies), load every table in one
+transaction, and before the application can start set the instance to
 RESTORED_QUARANTINE with a fresh epoch, the backup ID and ``restored_at``, quarantine every company
 and delete every session. Any failure leaves the target unchanged.
 """
-import contextlib
 import datetime
 import hashlib
 import io
@@ -38,8 +42,34 @@ from pathlib import Path
 import psycopg
 from django.conf import settings
 
-FORMAT = "TFAI-BACKUP-1"
+FORMAT = "TFAI-BACKUP-2"  # H-2: database only, with the source inventory
 NOT_BACKED_UP = ("django_session",)  # sessions are never backed up; every session is deleted on restore
+INVENTORY_TABLES = ("tfai_source_record", "tfai_verification_receipt", "tfai_custody_binding")
+
+
+def _inventory_from_rows(rows):
+    """Source inventory (REV-012 R03 under H-2): one entry per source with its integrity, proven bytes, and
+    its receipts and bindings, derived identically from the live snapshot and from the table copies."""
+    receipts, bindings = {}, {}
+    for r in rows["tfai_verification_receipt"]:
+        receipts.setdefault(r["source_id"], []).append(r["id"])
+    for b in rows["tfai_custody_binding"]:
+        bindings.setdefault(b["source_id"], []).append([b["binding_no"], b["copy_file_id"], b["copy_sha256"],
+                                                         b["receipt_id"]])
+    out = []
+    for s in rows["tfai_source_record"]:
+        out.append({"source_id": s["id"], "company_id": s["company_id"], "integrity": s["integrity_state"],
+                    "sha256": s["blob_sha256"], "size_bytes": s["size_bytes"],
+                    "receipts": sorted(receipts.get(s["id"], [])), "bindings": sorted(bindings.get(s["id"], []))})
+    return sorted(out, key=lambda e: e["source_id"])
+
+
+def source_inventory(cur):
+    rows = {}
+    for t in INVENTORY_TABLES:
+        cur.execute("SELECT r::text FROM tfai_op_table_rows(%s) r", [t])
+        rows[t] = [json.loads(r[0]) for r in cur.fetchall()]
+    return _inventory_from_rows(rows)
 
 
 class BackupError(Exception):
@@ -51,10 +81,6 @@ def backup_db_url():
     if not url:
         raise BackupError("E-BACKUP-CONFIG: TFAI_BACKUP_DB_URL (Operator environment) is not set")
     return url
-
-
-def blob_root():
-    return Path(settings.TFAI_BLOB_ROOT).resolve()
 
 
 def sha256_file(path):
@@ -131,9 +157,8 @@ def backup(out, recipients):
         raise BackupError("E-BACKUP-RECIPIENT: an age recipient is required")
     url = backup_db_url()
     backup_id = str(uuid.uuid4())
-    root = blob_root()
     with workdir() as wd, psycopg.connect(url, autocommit=True) as lock_conn:
-        # I-14: exclusive backup lock in its own session, held until the blob copy is complete
+        # I-14: exclusive backup lock in its own session, held until the snapshot is read
         lock_conn.execute("SELECT pg_advisory_lock(tfai_backup_lock_key())")
         try:
             mode = lock_conn.execute("SELECT mode FROM tfai_instance WHERE id = 1").fetchone()
@@ -141,7 +166,7 @@ def backup(out, recipients):
                 raise BackupError(f"E-NOT-MAINTENANCE: instance mode is {mode[0] if mode else 'missing'}; "
                                   "run tfai_maintenance --on first")
             tar_path = wd / "backup.tar"
-            members, blobs, table_meta = {}, [], {}
+            members, table_meta = {}, {}
             with psycopg.connect(url) as snap, tarfile.open(tar_path, "w") as tar:
                 snap.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
                 cur = snap.cursor()
@@ -158,22 +183,11 @@ def backup(out, recipients):
                     table_meta[t] = {"member": member, "rows": len(rows)}
                 fingerprint = schema_fingerprint(cur, names)
                 seqs = sequences(cur)
-                cur.execute("SELECT storage_key, sha256, size_bytes FROM tfai_source_blob ORDER BY storage_key")
-                for key, sha, size in cur.fetchall():
-                    path = root / key
-                    if not path.is_file():
-                        raise BackupError(f"E-BACKUP-BLOB: BLOB_MISSING {key}")
-                    data = path.read_bytes()
-                    if hashlib.sha256(data).hexdigest() != sha or len(data) != size:
-                        raise BackupError(f"E-BACKUP-BLOB: BLOB_MISMATCH {key}")
-                    member = f"blobs/{key}"
-                    _add(tar, member, data)
-                    members[member] = sha
-                    blobs.append({"storage_key": key, "sha256": sha, "size": size})
+                inventory = source_inventory(cur)
                 manifest = {"format": FORMAT, "backup_id": backup_id, "created_at": created_at.isoformat(),
                             "instance_epoch": str(epoch), "software_commit": software_commit(),
-                            "schema_sha256": fingerprint, "tables": table_meta, "sequences": seqs, "blobs": blobs,
-                            "blob_count": len(blobs), "members": members}
+                            "schema_sha256": fingerprint, "tables": table_meta, "sequences": seqs,
+                            "sources": inventory, "source_count": len(inventory), "members": members}
                 _add(tar, "manifest.json", json.dumps(manifest, sort_keys=True, indent=1).encode())
         finally:
             lock_conn.execute("SELECT pg_advisory_unlock(tfai_backup_lock_key())")
@@ -188,9 +202,9 @@ def backup(out, recipients):
     with psycopg.connect(url, autocommit=True) as c:
         c.execute("INSERT INTO tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail) "
                   "VALUES (NULL, NULL, 'OPERATOR', 'BACKUP_CREATED', %s, %s::jsonb)",
-                  [f"backup:{backup_id}", json.dumps({"blob_count": len(blobs), "tables": len(table_meta),
+                  [f"backup:{backup_id}", json.dumps({"source_count": len(inventory), "tables": len(table_meta),
                                                       "software_commit": manifest["software_commit"]})])
-    return {"backup_id": backup_id, "blob_count": len(blobs), "tables": len(table_meta), "out": str(out)}
+    return {"backup_id": backup_id, "source_count": len(inventory), "tables": len(table_meta), "out": str(out)}
 
 
 # ---------------------------------------------------------------- verify
@@ -236,10 +250,8 @@ def verify_into(archive, identity, wd):
     for name, digest in sorted(listed.items()):
         if sha256_file(ext / name) != digest:
             raise BackupError(f"E-BACKUP-HASH: {name}")
-    blobs = manifest.get("blobs", [])
-    if manifest.get("blob_count") != len(blobs) or any(listed.get(f"blobs/{b['storage_key']}") != b["sha256"]
-                                                       for b in blobs):
-        raise BackupError("E-BACKUP-HASH: blob list does not match the members")
+    if manifest.get("source_count") != len(manifest.get("sources", [])):
+        raise BackupError("E-BACKUP-INVENTORY: source count differs from the source list")
     tables_ = manifest.get("tables", {})
     if any(listed.get(m["member"]) is None for m in tables_.values()):
         raise BackupError("E-BACKUP-MEMBER-MISSING: table copy")
@@ -248,79 +260,47 @@ def verify_into(archive, identity, wd):
 
 
 def _reconcile_inventory(manifest, ext):
-    """D06D-R03: the database copy, the manifest and the archive must describe the same originals.
+    """D06D-R03: the database copies and the manifest must describe the same sources.
 
-    Member hashes alone prove only that the archive is self-consistent; a forged archive can drop a blob
-    together with its manifest entry while the table copy still registers it."""
+    Member hashes alone prove only that the archive is self-consistent; a forged archive can drop a source,
+    receipt or binding from the manifest inventory while a table copy still holds it (or the reverse)."""
     tables_ = manifest["tables"]
     for t, meta in tables_.items():
         with open(ext / meta["member"], "rb") as fh:
             if sum(1 for line in fh if line.strip()) != meta.get("rows"):
                 raise BackupError(f"E-BACKUP-INVENTORY: row count of {t} differs from the manifest")
-    if "tfai_source_blob" not in tables_:
-        raise BackupError("E-BACKUP-INVENTORY: no copy of tfai_source_blob")
-    db_rows = []
-    with open(ext / tables_["tfai_source_blob"]["member"], encoding="utf-8") as fh:
-        for line in fh:
-            if line.strip():
-                r = json.loads(line)
-                db_rows.append((r["storage_key"], r["sha256"], int(r["size_bytes"])))
-    blobs = manifest["blobs"]
-    listed = [(b["storage_key"], b["sha256"], int(b["size"])) for b in blobs]
-    if len({k for k, _, _ in db_rows}) != len(db_rows) or len({k for k, _, _ in listed}) != len(listed):
-        raise BackupError("E-BACKUP-INVENTORY: duplicate storage key")
-    if sorted(db_rows) != sorted(listed):
-        raise BackupError(f"E-BACKUP-INVENTORY: the registered blobs ({len(db_rows)}) differ from the archived blobs "
-                          f"({len(listed)})")
-    for key, _, size in listed:
-        if (ext / f"blobs/{key}").stat().st_size != size:
-            raise BackupError(f"E-BACKUP-INVENTORY: size of blobs/{key}")
+    for t in INVENTORY_TABLES:
+        if t not in tables_:
+            raise BackupError(f"E-BACKUP-INVENTORY: no copy of {t}")
+    rows = {}
+    for t in INVENTORY_TABLES:
+        with open(ext / tables_[t]["member"], encoding="utf-8") as fh:
+            rows[t] = [json.loads(line) for line in fh if line.strip()]
+    if _inventory_from_rows(rows) != manifest["sources"]:
+        raise BackupError(f"E-BACKUP-INVENTORY: the source records, receipts and bindings in the table copies "
+                          f"differ from the manifest's source inventory ({len(manifest['sources'])})")
 
 
 def verify(archive, identity):
     with workdir() as wd:
         manifest, _ = verify_into(archive, identity, wd)
-    return {"backup_id": manifest["backup_id"], "created_at": manifest["created_at"], "blob_count": manifest["blob_count"],
+    return {"backup_id": manifest["backup_id"], "created_at": manifest["created_at"], "source_count": manifest["source_count"],
             "tables": len(manifest["tables"]), "software_commit": manifest["software_commit"]}
 
 
 # ---------------------------------------------------------------- restore
-@contextlib.contextmanager
-def _restore_fence(root):
-    """D06D-R02: one restore per blob volume at a time (an OS lock beside the volume, not inside it)."""
-    lock_path = root.parent / f".{root.name}.restore-lock"
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path, "a+b") as fh:
-        try:
-            import fcntl
-            try:
-                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise BackupError("E-RESTORE-TARGET: another restore into this instance is in progress") from None
-        except ImportError:  # Windows
-            import msvcrt
-            try:
-                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-            except OSError:
-                raise BackupError("E-RESTORE-TARGET: another restore into this instance is in progress") from None
-        yield
-
-
 def restore(archive, identity):
     url = backup_db_url()
-    root = blob_root()
-    with workdir() as wd, _restore_fence(root):
+    with workdir() as wd:
         manifest, ext = verify_into(archive, identity, wd)
-        written = []
         with psycopg.connect(url) as db:
             cur = db.cursor()
             # D06D-R02: the database fence is taken before the emptiness check and held to commit
             cur.execute("SELECT pg_try_advisory_xact_lock(tfai_backup_lock_key())")
             if not cur.fetchone()[0]:
                 raise BackupError("E-RESTORE-TARGET: the instance is locked by a backup or another restore")
-            cur.execute("SELECT (SELECT count(*) FROM auth_user), (SELECT count(*) FROM tfai_company), "
-                        "(SELECT count(*) FROM tfai_source_blob)")
-            if any(cur.fetchone()) or (root.exists() and any(p.is_file() for p in root.rglob("*"))):
+            cur.execute("SELECT (SELECT count(*) FROM auth_user), (SELECT count(*) FROM tfai_company)")
+            if any(cur.fetchone()):
                 raise BackupError("E-RESTORE-TARGET: the target instance is not empty (fresh install required)")
             names = sorted(manifest["tables"])
             if tables(cur) != names or schema_fingerprint(cur, names) != manifest["schema_sha256"]:
@@ -362,31 +342,16 @@ def restore(archive, identity):
                 cur.execute("INSERT INTO tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail) "
                             "VALUES (NULL, NULL, 'OPERATOR', 'INSTANCE_RESTORED', %s, %s::jsonb)",
                             [f"backup:{manifest['backup_id']}",
-                             json.dumps({"companies": companies, "blob_count": manifest["blob_count"],
+                             json.dumps({"companies": companies, "source_count": manifest["source_count"],
                                          "instance_epoch": str(epoch)})])
-                for b in manifest["blobs"]:
-                    dest = root / b["storage_key"]
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    if dest.exists():
-                        raise BackupError(f"E-RESTORE-TARGET: {b['storage_key']} already exists in the blob store")
-                    tmp = dest.with_name(f"{dest.name}.restoring-{uuid.uuid4().hex}")
-                    shutil.copyfile(ext / f"blobs/{b['storage_key']}", tmp)
-                    written.append(tmp)
-                    if sha256_file(tmp) != b["sha256"]:
-                        raise BackupError(f"E-BACKUP-HASH: blobs/{b['storage_key']}")
-                    os.link(tmp, dest)  # never replaces: fails if another writer created dest meanwhile
-                    tmp.unlink()
-                    written[-1] = dest
             except BaseException:
                 db.rollback()
-                for f in written:
-                    Path(f).unlink(missing_ok=True)
                 raise
             try:
                 db.commit()
-            except BaseException as e:  # the outcome is unknown: keep every file, the Operator reconciles
-                raise BackupError(f"E-RESTORE-UNCERTAIN: commit outcome unknown ({type(e).__name__}); blob files kept, "
-                                  "run tfai_integrity_check before any retry") from None
+            except BaseException as e:  # the outcome is unknown: the Operator inspects the instance before any retry
+                raise BackupError(f"E-RESTORE-UNCERTAIN: commit outcome unknown ({type(e).__name__}); inspect "
+                                  "tfai_instance (mode, backup_id) before any retry") from None
     return {"backup_id": manifest["backup_id"], "mode": "RESTORED_QUARANTINE", "companies": companies,
-            "restored_at": restored_at.isoformat(), "blob_count": manifest["blob_count"],
+            "restored_at": restored_at.isoformat(), "source_count": manifest["source_count"],
             "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}

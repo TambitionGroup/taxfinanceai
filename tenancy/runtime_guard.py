@@ -10,15 +10,10 @@ or be silently skipped by commands that do not run checks.
 - ``tfai.E004``: the runtime connects as a role that is superuser, BYPASSRLS,
   owns objects in the database, or is (or inherits) ``tfai_migrator`` or
   ``tfai_svc``.
-- ``tfai.E005``: the blob store (``TFAI_BLOB_ROOT``, symlinks resolved) and a web-served
-  root overlap in either direction (S02R-04).
-- ``tfai.E006``: the blob store is missing, not a directory or not writable (S02R-04).
-- ``tfai.E007``: a registered blob is missing (``BLOB_MISSING``) or differs from its hash
-  (``BLOB_MISMATCH``) (B-19, FC-10.04). ``TFAI_STARTUP_BLOB_CHECK=0`` skips it only where the blob
-  store is not on this host (the test database registers blobs as the MCP Worker's store holds them).
+- ``tfai.E005``-``tfai.E007`` (blob store) are retired by H-2 §12: originals are kept in the Owner's
+  Google Drive, not on this host; custody is observed by the Owner-run sweep.
 """
 import os
-from pathlib import Path
 
 from django.conf import settings
 from django.core.checks import Error
@@ -76,36 +71,9 @@ def privileged_role_errors(using="default"):
     return []
 
 
-def _web_roots():
-    from django.apps import apps
-
-    roots = [getattr(settings, "STATIC_ROOT", None), getattr(settings, "MEDIA_ROOT", None)]
-    roots += list(getattr(settings, "STATICFILES_DIRS", []))
-    roots += [Path(a.path) / "static" for a in apps.get_app_configs()]
-    return [Path(os.path.realpath(r)) for r in roots if r]
-
-
-def blob_root_errors():
-    blob = Path(os.path.realpath(settings.TFAI_BLOB_ROOT))
-    overlap = [str(r) for r in _web_roots() if blob == r or r in blob.parents or blob in r.parents]
-    if overlap:
-        return [Error(f"TFAI_BLOB_ROOT {blob} overlaps a web-served root {overlap}.",
-                      hint="Use a dedicated volume outside the application tree (e.g. /app/var/blobs).",
-                      id="tfai.E005")]
-    if not blob.is_dir() or not os.access(blob, os.W_OK | os.X_OK):
-        return [Error(f"TFAI_BLOB_ROOT {blob} is missing, not a directory or not writable.",
-                      hint="Provision the protected blob volume before starting the runtime.", id="tfai.E006")]
-    return []
-
-
 def runtime_checks():
     errors = operator_env_errors()
     errors.extend(privileged_role_errors())
-    errors.extend(blob_root_errors())
-    if not errors and os.environ.get("TFAI_STARTUP_BLOB_CHECK", "1") != "0":
-        from operations.integrity import blob_integrity_errors
-
-        errors.extend(blob_integrity_errors())
     return errors
 
 

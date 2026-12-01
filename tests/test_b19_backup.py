@@ -1,9 +1,10 @@
-"""B-19 backup, verify, restore and startup integrity (FSD 0.3 FC-10.01–10.04, 10.10; I-14).
+"""B-19 backup, verify and restore (FSD 0.3 FC-10.01–10.03, 10.10; I-14), as amended by H-2 §10, §12 (DEV-06G I-1):
+the archive holds the database with a source inventory; originals stay in the Owner's Drive. The FC-10.04
+startup blob check is retired with the blob store (custody is observed by the Owner-run sweep, I-2).
 Operator CLI against isolated synthetic instances (tests/b19_world.py); age encryption; no network."""
 import hashlib
 import io
 import json
-import shutil
 import subprocess
 import tarfile
 import threading
@@ -13,7 +14,8 @@ import uuid
 import psycopg
 import pytest
 
-from .b19_world import PY, ROOT, Books, Inst
+from . import h2
+from .b19_world import Books, Inst
 from skills.adapters import MockA
 
 pytestmark = pytest.mark.usefixtures("b19")
@@ -28,7 +30,7 @@ def blank(tmp_path_factory, b19):
 def assert_empty(inst):
     assert inst.sql("SELECT count(*) FROM auth_user")[0][0] == 0
     assert inst.sql("SELECT count(*) FROM tfai_company_quarantine")[0][0] == 0
-    assert not [f for f in inst.blobs.rglob("*") if f.is_file()]
+    assert inst.sql("SELECT count(*) FROM tfai_source_record")[0][0] == 0
 
 
 def decrypt(w, archive, out):
@@ -69,12 +71,15 @@ def test_backup_is_an_encrypted_archive_with_a_per_member_manifest_and_verifies(
     assert res.returncode == 0 and "BACKUP_VERIFIED" in res.stdout, res.stdout + res.stderr
     files = members(decrypt(w, w["archive"], w["tmp"] / "t1.tar"))
     man = json.loads(files["manifest.json"])
-    assert man["format"] == "TFAI-BACKUP-1" and man["backup_id"] == w["backup"]["backup_id"]
+    assert man["format"] == "TFAI-BACKUP-2" and man["backup_id"] == w["backup"]["backup_id"]
     assert set(man["members"]) == set(files) - {"manifest.json"}
     for name, digest in man["members"].items():
         assert hashlib.sha256(files[name]).hexdigest() == digest, name
-    blob_rows = {r[0] for r in src.sql("SELECT storage_key FROM tfai_source_blob")}
-    assert {b["storage_key"] for b in man["blobs"]} == blob_rows and man["blob_count"] == len(blob_rows)
+    assert not [n for n in files if n.startswith("blobs/")]  # H-2: no originals in the archive
+    rows = {str(r[0]): r[1:] for r in src.sql("SELECT id, integrity_state, blob_sha256 FROM tfai_source_record")}
+    assert {e["source_id"]: (e["integrity"], e["sha256"]) for e in man["sources"]} == rows
+    assert man["source_count"] == len(rows) > 0
+    assert all(e["bindings"] and e["receipts"] for e in man["sources"] if e["integrity"] == "VERIFIED")
     assert man["instance_epoch"] == str(src.sql("SELECT instance_epoch FROM tfai_instance")[0][0])
     assert man["software_commit"] and "django_session" not in man["tables"]
     assert src.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id IS NULL AND action = 'BACKUP_CREATED' "
@@ -93,9 +98,9 @@ def test_backup_refuses_outside_maintenance(b19):
 def test_a_corrupted_or_missing_member_fails_verify_and_restore_closed(b19, blank, tmp_path):
     w = b19
     files = members(decrypt(w, w["archive"], tmp_path / "plain.tar"))
-    blob = next(n for n in files if n.startswith("blobs/"))
-    corrupt = dict(files, **{blob: files[blob] + b"x"})
-    missing = {k: v for k, v in files.items() if k != blob}
+    member = "db/tfai_source_record.jsonl"
+    corrupt = dict(files, **{member: files[member] + b"x"})
+    missing = {k: v for k, v in files.items() if k != member}
     for label, content, reason in (("corrupt", corrupt, "E-BACKUP-HASH"), ("missing", missing, "E-BACKUP-MEMBER-MISSING")):
         bad = reencrypt(w, write_tar(tmp_path / f"{label}.tar", content), tmp_path / f"{label}.age")
         res = verify(w, bad)
@@ -114,9 +119,8 @@ def test_ciphertext_tampering_and_an_unencrypted_forged_manifest_fail_closed(b19
     flipped.write_bytes(bytes(raw))
     files = members(decrypt(w, w["archive"], tmp_path / "plain.tar"))
     man = json.loads(files["manifest.json"])
-    man["members"] = {k: v for k, v in man["members"].items() if not k.startswith("blobs/")}
-    man["blobs"], man["blob_count"] = [], 0
-    forged_files = {k: v for k, v in files.items() if not k.startswith("blobs/")}
+    man["sources"], man["source_count"] = [], 0
+    forged_files = dict(files)
     forged_files["manifest.json"] = json.dumps(man).encode()
     forged = tmp_path / "forged.age"  # self-consistent, but not encrypted to the Operator key
     forged.write_bytes(write_tar(tmp_path / "forged.tar", forged_files).read_bytes())
@@ -130,7 +134,8 @@ def test_ciphertext_tampering_and_an_unencrypted_forged_manifest_fail_closed(b19
 
 # ---------------------------------------------------------------- FC-10.03 restore (T11-03)
 TENANT_TABLES_COMPARED = ("tfai_company", "tfai_membership", "tfai_proposal", "tfai_proposal_version", "tfai_confirmation",
-                          "tfai_posting_attestation", "tfai_source_record", "tfai_source_blob", "tfai_exception")
+                          "tfai_posting_attestation", "tfai_source_record", "tfai_verification_receipt",
+                          "tfai_custody_binding", "tfai_custody_observation", "tfai_exception")
 
 
 @pytest.mark.tid("T11-03")
@@ -155,37 +160,9 @@ def test_restore_quarantines_with_a_new_epoch_before_start_and_preserves_history
                         [src_audit[-1][0]])
     assert tgt_audit == src_audit
     assert tgt.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id IS NULL AND action = 'INSTANCE_RESTORED'")[0][0] == 1
-    # every restored blob is present with its registered hash
-    for key, sha in tgt.sql("SELECT storage_key, sha256 FROM tfai_source_blob"):
-        assert hashlib.sha256((tgt.blobs / key).read_bytes()).hexdigest() == sha
-    assert tgt.manage("tfai_integrity_check").stdout.strip().endswith("BLOBS_OK")
     # a restore never runs into a non-empty target
     again = tgt.manage("tfai_restore", "--archive", str(w["archive"]), "--identity", str(w["key"]), check=False)
     assert again.returncode != 0 and "E-RESTORE-TARGET" in again.stderr
-
-
-# ---------------------------------------------------------------- FC-10.04 startup integrity (T11-07)
-@pytest.mark.tid("T11-07")
-def test_start_fails_closed_when_a_registered_blob_is_missing_or_changed(b19, tmp_path):
-    tgt = b19["tgt"]
-    key = tgt.sql("SELECT storage_key FROM tfai_source_blob ORDER BY storage_key LIMIT 1")[0][0]
-    path = tgt.blobs / key
-    keep = tmp_path / "keep"
-    shutil.copy2(path, keep)
-    env = {k: v for k, v in tgt.env(TFAI_STARTUP_BLOB_CHECK="1").items()
-           if k not in ("TFAI_OPERATOR_DB_USER", "TFAI_OPERATOR_DB_PASSWORD", "TFAI_BACKUP_DB_URL")}
-    load = [PY, "-c", "import tfai_site.wsgi; print('WSGI_LOADED')"]
-    try:
-        path.unlink()
-        res = subprocess.run(load, cwd=ROOT, env=env, capture_output=True, text=True)
-        assert res.returncode != 0 and "BLOB_MISSING" in res.stderr and "WSGI_LOADED" not in res.stdout
-        assert "BLOB_MISSING" in tgt.manage("tfai_integrity_check", check=False).stderr
-        path.write_bytes(b"changed")
-        res = subprocess.run(load, cwd=ROOT, env=env, capture_output=True, text=True)
-        assert res.returncode != 0 and "BLOB_MISMATCH" in res.stderr
-    finally:
-        shutil.copy2(keep, path)
-    assert "WSGI_LOADED" in subprocess.run(load, cwd=ROOT, env=env, capture_output=True, text=True).stdout
 
 
 # ---------------------------------------------------------------- I-14 drain (T11-08, T11-13)
@@ -243,13 +220,10 @@ def test_backup_drains_in_flight_writers_and_refuses_new_ones(b19, tmp_path):
     b = Books(src, f"DRN{uuid.uuid4().hex[:3].upper()}")
     b.approved()
     started, output = skill_run(src, b)
-    data = f"Synthetic in-flight upload {uuid.uuid4().hex}\n".encode()
-    sha = hashlib.sha256(data).hexdigest()
-    path = src.blobs / b.cid / sha[:2] / sha
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)  # the blob file is written before its transaction commits
-    upload = Held(src, b.usr, "source_register", company_id=b.cid, sha256=sha, size_bytes=len(data),
-                  filename="inflight.txt", media_type="text/plain", text=data.decode())
+    batch = str(uuid.uuid4())
+    src.ok(b.usr, "source_batch_open", company_id=b.cid, batch_id=batch)
+    upload = Held(src, b.usr, "source_candidate", company_id=b.cid, batch_id=batch, inbox_file_id=h2.fid("in"),
+                  copy_file_id=h2.fid("cp"), name="inflight.txt", media_type="text/plain")
     result = Held(src, b.usr, "task_run_result", company_id=b.cid, run_id=started["run_id"], epoch=started["epoch"],
                   output=output)
     assert upload.res["ok"] and result.res["ok"] and result.res["accepted"] is True
@@ -261,8 +235,9 @@ def test_backup_drains_in_flight_writers_and_refuses_new_ones(b19, tmp_path):
         assert wait_for(lambda: waiters(src) == 2)
         time.sleep(0.3)
         assert mt.is_alive() and bt.is_alive() and not out.exists()  # both wait for the in-flight writers
-        lt, lbox = in_thread(lambda: src.call(b.usr, "source_register", company_id=b.cid, sha256="1" * 64, size_bytes=1,
-                                              filename="late.txt", media_type="text/plain", text="x"))
+        lt, lbox = in_thread(lambda: src.call(b.usr, "source_candidate", company_id=b.cid, batch_id=batch,
+                                              inbox_file_id=h2.fid("in"), copy_file_id=h2.fid("cp"), name="late.txt",
+                                              media_type="text/plain"))
         assert wait_for(lambda: waiters(src) == 3)
         upload.commit()
         result.commit()
@@ -274,9 +249,9 @@ def test_backup_drains_in_flight_writers_and_refuses_new_ones(b19, tmp_path):
                         code="UNTRUSTED_REQUEST", note="x") == "E-MAINTENANCE"
         files = members(decrypt(w, out, tmp_path / "d.tar"))
         man = json.loads(files["manifest.json"])
-        keys = {x["storage_key"] for x in man["blobs"]}
-        assert keys == {r[0] for r in src.sql("SELECT storage_key FROM tfai_source_blob")}  # exactly the committed rows
-        assert f"{b.cid}/{sha[:2]}/{sha}" in keys and f"{b.cid}/11/{'1' * 64}" not in keys
+        ids = {x["source_id"] for x in man["sources"]}
+        assert ids == {str(r[0]) for r in src.sql("SELECT id FROM tfai_source_record")}  # exactly the committed rows
+        assert upload.res["source_id"] in ids
         run_status = src.sql("SELECT status FROM tfai_task_run WHERE id = %s", [started["run_id"]])[0][0]
         assert run_status == "SUCCEEDED" and man["tables"]["tfai_task_run"]["rows"] == \
             src.sql("SELECT count(*) FROM tfai_task_run")[0][0]  # the AI result committed before the snapshot

@@ -118,7 +118,9 @@ def test_clean_install_security_catalog(fx):
         "tfai_svc": (False, False, False, False, False),
     }
     tenant_tables = {"tfai_company", "tfai_membership", "tfai_invitation", "tfai_entitlement", "tfai_audit_event",
-                     "tfai_exception", "tfai_source_blob", "tfai_source_record", "tfai_source_text",  # B-04/B-08
+                     "tfai_exception", "tfai_source_record", "tfai_source_text",  # B-04/B-08
+                     "tfai_source_batch", "tfai_drive_root", "tfai_verification_receipt", "tfai_custody_binding",
+                     "tfai_custody_observation",  # H-2 I-1
                      "tfai_account", "tfai_csv_mapping", "tfai_statement", "tfai_txn_line", "tfai_economic_event",
                      "tfai_event_member", "tfai_manual_record", "tfai_manual_match",  # B-05
                      "tfai_profile_version", "tfai_ledger_designation", "tfai_proposal", "tfai_proposal_version",

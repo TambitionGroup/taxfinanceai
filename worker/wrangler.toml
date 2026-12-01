@@ -1,6 +1,6 @@
 # TaxFinanceAI MCP Worker (Architecture H-1). Names and bindings only: no secrets here.
 # Secrets (set by the Owner with `wrangler secret put`): DATABASE_URL (role tfai_app), GOOGLE_CLIENT_ID,
-# GOOGLE_CLIENT_SECRET, TICKET_SECRET (>= 32 chars), R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
+# GOOGLE_CLIENT_SECRET. H-2 §1, §12: no object store (R2 removed, no card: D-01) and no Google Drive access.
 name = "taxfinanceai"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
@@ -8,13 +8,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 PUBLIC_ORIGIN = ""        # e.g. https://taxfinanceai.<account>.workers.dev (set at deploy)
-R2_ACCOUNT_ID = ""        # Cloudflare account id (not a secret)
-R2_BUCKET = "taxfinanceai-blobs"
 
 [[kv_namespaces]]
 binding = "OAUTH_KV"
 id = "REPLACE_AT_DEPLOY"
-
-[[r2_buckets]]
-binding = "BLOBS"
-bucket_name = "taxfinanceai-blobs"
