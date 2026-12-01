@@ -6,14 +6,15 @@
 | Documents | `governance/decisions/TFAI-DEC-MVP-DEV-06F.md`, `docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md` |
 | Reference | Balnexa `docs/s4/Data_Folder_Convention.md` (OD-DATA-1 to OD-DATA-6) |
 | Record to produce | TFAI-MVP-REV-CHATGPT-017 |
-| Code | None changed. This is a design review before implementation |
+| Code | None changed for H-2. This is a design review before implementation. The branch also carries the merge of `dev/sprint-04` (`90ed846`, evidence `20261201T004358Z-8f16bb`, 528 passed) |
+| Access | The Product Owner authorizes the reviewer to **read** the private repository `walter-luo/balnexa` (reference only; no write, no issue, no comment) in addition to `walter-luo/taxfinanceai` (decision of 2026-11-30 19:39 America/Toronto) |
 
 ## Prompt for ChatGPT
 
 ```text
 You are the independent architecture and design reviewer for TaxFinanceAI (walter-luo/taxfinanceai). Produce record
 TFAI-MVP-REV-CHATGPT-017: a design review, before any implementation, of
-docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md on branch dev/sprint-05, against the Owner decisions in
+docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md on branch dev/sprint-05 (PR #11), against the Owner decisions in
 governance/decisions/TFAI-DEC-MVP-DEV-06F.md (D-01 to D-09; these are fixed and not open for re-decision).
 Check in particular:
 1. Financial data integrity with originals in the Owner's Google Drive: is the VERIFIED/DEFERRED/CHANGED/MISSING model,
