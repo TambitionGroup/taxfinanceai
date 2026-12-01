@@ -1,0 +1,42 @@
+# H-2 compliance decision input (for the Owner's determination, §11.2)
+
+| Field | Value |
+|---|---|
+| Status | Factual input prepared by the builder, 2026-11-30. **Not a legal opinion.** The builder and the reviewer make no legal determination. The Owner decides, with `tfai_compliance_decide`, before real data (D-15) |
+| Sources read | Google Workspace AI Tools Addendum (https://workspace.google.com/terms/ai-tools/, last modified 2026-11-24); Google Workspace API usage tiers and rollout (https://developers.google.com/workspace/guides/quota-usage-tiers); Drive API scopes (https://developers.google.com/workspace/drive/api/guides/api-specific-auth); Google API Services User Data Policy (https://developers.google.com/terms/api-services-user-data-policy); Workspace API user data and developer policy (https://developers.google.com/workspace/workspace-api-user-data-developer-policy) |
+
+## 1. Published facts (as read on 2026-11-30)
+
+| # | Fact | Source |
+|---|---|---|
+| F1 | The Addendum covers tools that access Workspace data through Google access points, including AI agents, AI harnesses, AI models and third-party tools | Addendum |
+| F2 | A tool that is, or is driven by, an AI agent, harness or model must use a Google MCP. The rollout page states it from **2027-02-01**: AI agents or similar tools must use Google Workspace MCP servers or the Google Workspace CLI; agents calling REST APIs directly are limited to Standard Tier quotas | Addendum; rollout page |
+| F3 | Data obtained through such tools may not be kept after the tool is disconnected or its access revoked; Google technical information may be stored at most 30 days; use is limited to active, user-authorized tasks; no model training | Addendum |
+| F4 | The Addendum page does not say whether it covers personal (consumer) Google accounts | Addendum (silent) |
+| F5 | Standard Tier: no billing account or card; usage never produces a charge; over-limit requests are throttled. From **2027-04-01** standard limits are enforced on all Cloud projects | Rollout page |
+| F6 | The rollout page names no exception for consumer accounts, developer-only apps or apps in Testing status; its internal-use exception applies only within one Workspace organization | Rollout page |
+| F7 | `drive.readonly` is a **restricted** scope: restricted scope OAuth app verification; storing or transmitting restricted-scope data on servers requires a security assessment; only some app categories (backup and sync, productivity and education, reporting and security) qualify. The page states verification for public apps and names no exception for personal, internal, Testing or developer-only apps | Drive scopes page |
+| F8 | `drive.file` is non-sensitive and recommended; it covers files the app creates and files the user opens or shares with the app (Picker) | Drive scopes page |
+
+## 2. The paths and what each one does
+
+| Path | Actor | Google data touched | Enters TaxFinanceAI? |
+|---|---|---|---|
+| P1 Claude Google Drive connector | Claude (AI), under the Owner's Claude account | Listing, metadata, server-side copy, reading for planning | Only file ids and names, as claims |
+| P2 Verifier (`drive.readonly`) | Deterministic CLI started by the Owner on the Owner's computer; no AI in the loop | Metadata and bytes of Inbox originals and copies | Yes: hashes, verified CSV text, extracted PDF text, metadata, sent to Neon |
+| P3 Export writer (`drive.file`) | Deterministic CLI started by the Owner | Creates and writes only its own export folders and files | No (writes out) |
+| P4 Database retention | Neon | Verified text and derived accounting records | — |
+| P5 Independent backup | The Owner | Copy of the Drive evidence | — |
+| P6 Disconnection | Owner removes P1 or revokes P2/P3 | — | Determines what must be deleted, if anything |
+
+## 3. Questions the Owner must answer in the decision
+
+1. Does the Addendum apply to the Owner's account (personal Google account, F4)? If unknown, record `UNRESOLVED` (admission is then refused for the affected paths).
+2. P1: Claude's connector is AI-driven. Is its use under the Addendum the provider's (Anthropic's) obligation, and is any TaxFinanceAI data "obtained through" it (TaxFinanceAI receives only ids and names as claims)?
+3. P2: The verifier is not AI-driven (F2). Is that the Owner's determination? `drive.readonly` is restricted (F7) and the verifier transmits restricted-scope data (text) to a server (Neon): does the verification or security-assessment requirement apply to an app in Testing used only by its developer for the developer's own records? If not determinable, record `UNRESOLVED`; a possible alternative is `drive.file` with files opened through a picker (F8), which would change the verifier design.
+4. P4/P5/P6: How long must accounting records be kept (statutory retention), and what is deleted on disconnection or revocation, if F3 is found to apply to any path? Finalized accounting records are never deleted automatically.
+5. Billing: confirm that every path stays in the Standard Tier and no billing account is linked (F5, D-01).
+
+## 4. Effect of the decision in the system
+
+`tfai_compliance_decide` stores, per path, `PERMITTED | NOT_USED | PROHIBITED | UNRESOLVED`, the account and project ids, and the SHA-256 of the text of each document as the Owner read it. Admission (§11.3) requires every enabled path `PERMITTED`. `tfai_compliance_reopen` (terms change, account or project change, new path) disables real-data imports until a new decision.
