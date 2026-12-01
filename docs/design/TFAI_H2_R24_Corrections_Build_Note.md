@@ -32,4 +32,4 @@ External Drive state is not atomic with the database. The grant itself is verifi
 
 ## 4. Tests and evidence
 
-The new cases were run first against `e3e7561` (REV-024 stored, before the corrections): `evidence/h2/R24_failing_first_e3e7561.log`. Builder FULL run: see the evidence commit that follows this note.
+The new cases were run first against `e3e7561` (REV-024 stored, before the corrections): `evidence/h2/R24_failing_first_e3e7561.log`. Builder FULL run `evidence/runs/20261201T192658Z-6e8465` on the clean tree at implementation commit `cb4f731d19347a39f98c9022436b51eeaff71825`: 676 passed, 2 skipped (docker daemon unavailable), fresh-install smoke OK, post-run tree clean. Builder evidence only; not independent verification.
