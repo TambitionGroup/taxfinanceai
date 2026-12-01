@@ -81,7 +81,7 @@ A third OAuth client, also of type *Desktop app*, is the export writer (H-2 §8.
 
 ```sh
 cd worker && npm ci --ignore-scripts && npx wrangler deploy
-curl -s <PUBLIC_ORIGIN>/healthz        # expect: {"ok":true,"schema_head":1,"schema_range":[1,1],"bindings_ok":true,"data_class":"SYNTHETIC"}
+curl -s <PUBLIC_ORIGIN>/healthz        # expect: {"ok":true,"schema_head":2,"schema_range":[2,2],"bindings_ok":true,"data_class":"SYNTHETIC"}
 ```
 
 A `503 {"ok":false}` means the database is unreachable or the build's binding does not match (wrong instance, contract, schema head or epoch). Deploy only a commit that has a release record (§9). When the release changes the tool-catalogue digest (the release record names it), start a new Claude conversation afterwards (H-07).
@@ -163,7 +163,7 @@ The budget is the free plans.
 
 ### 8.3 Recovery drill, compliance, deployment record and real-data admission (H-2 §11, §13; part I-5)
 
-A new or restored instance starts in data class `SYNTHETIC`. While it is `SYNTHETIC`, an ordinary company takes no new evidence: `source_candidate` and the verifier answer `E-DATA-CLASS`. Only the fenced drill company does. The class becomes `REAL` only through `tfai_real_data_admit`, and never goes back. A restored instance is admitted again.
+A new or restored instance starts in data class `SYNTHETIC`. While it is `SYNTHETIC`, an ordinary company takes no new evidence: `source_candidate` and the verifier answer `E-DATA-CLASS`. Only the fenced drill company does. The class becomes `REAL` only through `tfai_real_data_admit`, and never goes back. A restore loads the instance record as backed up, so a restored instance keeps its class and its admission records.
 
 **Compliance (§11.2).** Fill a JSON file from `docs/design/TFAI_H2_Compliance_Decision_Input.md`: `paths` (every one of `CLAUDE_DRIVE_CONNECTOR`, `VERIFIER`, `EXPORT_WRITER`, `DATABASE_RETENTION`, `INDEPENDENT_BACKUP`, `DISCONNECTION_HANDLING` with `PERMITTED`, `NOT_USED`, `PROHIBITED` or `UNRESOLVED`), `google_account`, `cloud_project_ids`, `documents` (`url`, `version`, `sha256` of the text you read), `lifecycle` (`accounting_retention`, `on_disconnection`), `note`. Record it with `manage.py tfai_compliance_decide --file decision.json --as <Owner e-mail>` (append-only). After a material change (terms version, account or project, a new path): `manage.py tfai_compliance_reopen --path <PATH> [--path …] --reason "…" --as <Owner e-mail>`. Every operation of a reopened path then refuses (`E-COMPLIANCE-REOPENED`) before any Google access and again in its commit transaction; a `PROHIBITED` or `NOT_USED` path refuses with `E-COMPLIANCE-PATH`. To reopen `CLAUDE_DRIVE_CONNECTOR`, first remove the Google Drive connector in Claude, then add `--connector-disconnected`. Decide again to close a reopen.
 

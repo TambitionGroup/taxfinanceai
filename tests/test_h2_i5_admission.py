@@ -135,6 +135,18 @@ def test_no_new_evidence_in_an_ordinary_company_before_admission(fx):
     assert data_class() == "REAL"
 
 
+def test_schema_head_2_refuses_a_build_tested_against_head_1(fx):
+    """I-5 raises the schema head (the Worker calls new functions and carries data_class): an I-4 build is refused."""
+    b = binding()
+    assert b["schema_head_min"] == 2
+    old = {**b, "schema_head_min": 1, "schema_head_max": 1}
+    assert app("SELECT tfai_api_call_bound(%s::jsonb, 'company_list', %s::jsonb, '{}'::jsonb)", json.dumps(old),
+               json.dumps(cred_of(fx["u"]["OWNER"])))["code"] == "E-BINDING-MISMATCH"
+    no_class = {k: v for k, v in b.items() if k != "data_class"}
+    assert app("SELECT tfai_api_call_bound(%s::jsonb, 'company_list', %s::jsonb, '{}'::jsonb)", json.dumps(no_class),
+               json.dumps(cred_of(fx["u"]["OWNER"])))["code"] == "E-BINDING-MISMATCH"
+
+
 # ---------------------------------------------------------------- §11.1 recovery drill
 def test_the_recovery_drill_runs_in_a_fenced_company_and_its_receipt_is_fetched_not_typed(fx, db, tmp_path):
     o = fx["u"]["OWNER"]

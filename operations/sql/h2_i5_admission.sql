@@ -2,6 +2,11 @@
 -- compliance decision and reopen (§11.2), deployment record and real-data admission (§11.3), web-app sessions
 -- and the approval channel (§13), with REV-021 H2R6-N03. Executed by tfai_migrator; functions owned by tfai_svc.
 
+-- schema head 2 (rule of h2_i4_hardening.sql): the Worker now calls the web-session functions and its binding
+-- carries data_class; a build tested against head 1 is refused
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 2;  -- the row is created at bootstrap
+UPDATE public.tfai_instance SET schema_head = 2;
+
 -- ---------------------------------------------------------------- tables
 ALTER TABLE public.tfai_company ADD COLUMN purpose text NOT NULL DEFAULT 'ORDINARY'
   CHECK (purpose IN ('ORDINARY', 'RECOVERY_DRILL'));
