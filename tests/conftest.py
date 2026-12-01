@@ -79,6 +79,20 @@ def super_sql(sql, params=None):
         return cur.fetchall() if cur.description else None
 
 
+def super_bound_sql(company, sql, params=None, paths=("VERIFIER",)):
+    """Test databases only (REV-023 H2I-B03): a superuser statement on a custody table, inside an Operator operation
+    of ``company`` bound to the statement's transaction (a custody commit outside one is refused), so the test
+    reaches the table's other rules."""
+    with psycopg.connect(super_dsn(), autocommit=True) as conn:
+        o = conn.execute("SELECT tfai_op_operation_open(%s::jsonb)", [json.dumps(
+            {"paths": list(paths), "company_id": str(company), "google_account": TEST_DRIVE_ACCOUNT,
+             "client_projects": {"reader": TEST_PROJECTS[0], "writer": TEST_PROJECTS[1]}})]).fetchone()[0]
+        with conn.transaction():
+            conn.execute("SELECT tfai_op_operation_bind(%s::jsonb)", [json.dumps({"operation_id": o["operation_id"]})])
+            cur = conn.execute(sql, params)
+            return cur.fetchall() if cur.description else None
+
+
 def set_data_class(dsn, value):
     """Test databases only (H-2 I-5): the data class is switched by the superuser with triggers suspended. Every
     functional test needs verified synthetic sources in ordinary companies, which the §4.2 data-class gate allows
@@ -113,6 +127,7 @@ def test_client_files(directory):
         f = Path(directory) / f"{var}.json"
         f.write_text(json.dumps({"installed": {"project_id": project, "client_id": "synthetic"}}))
         os.environ.setdefault(var, str(f))
+    os.environ.setdefault("TFAI_DRIVE_ACCOUNT", TEST_DRIVE_ACCOUNT)  # the account of the synthetic decision
 
 
 test_client_files.__test__ = False

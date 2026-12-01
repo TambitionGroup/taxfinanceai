@@ -155,7 +155,9 @@ def test_clean_install_security_catalog(fx):
                 "tfai_product_template", "tfai_checklist_item", "tfai_secret_sentinel",
                 "tfai_dcr_day", "tfai_rollback", "tfai_rollback_item",  # H-2 I-4: instance-level, Operator only
                 "tfai_drill_receipt", "tfai_compliance_event", "tfai_deployment", "tfai_admission",
-                "tfai_web_login", "tfai_web_session"}  # H-2 I-5: instance-level, Operator or Worker only
+                "tfai_web_login", "tfai_web_session",  # H-2 I-5: instance-level, Operator or Worker only
+                "tfai_op_operation", "tfai_op_operation_txn", "tfai_drill_execution",  # REV-023: Operator only
+                "tfai_call_entry"}  # REV-023: written and read only by the SECURITY DEFINER channel entry steps
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

@@ -86,7 +86,11 @@ REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1
                          "api/sql/s03r_api_call.sql": "b0a871fc43794048e9f653788375c3ecff844af663f7cfbd3c631604e6ca644d",
                          # REV-022 H2I-B06/B07: the B-19 contract as tfai_api_dispatch with the live APP session check
                          # and the channel recorded by the call itself (submitted for the REV-022 delta review)
-                         "api/sql/r22_api_dispatch.sql": "877eb2cbff67b6d605a02db0c0856d66350d0ba8a6e6abb35ebdc6c5071eaa23"}
+                         "api/sql/r22_api_dispatch.sql": "877eb2cbff67b6d605a02db0c0856d66350d0ba8a6e6abb35ebdc6c5071eaa23",
+                         # REV-023 H2I-B07/H2J-B01/B06/B08: one dispatcher (tfai_api_call) without a channel argument; the
+                         # channel only from a protected per-transaction entry written by its entry point; the binding and
+                         # session checked after every lock (submitted for the REV-023 delta review)
+                         "api/sql/r23_api_dispatch.sql": "8d9ff96b8edb1628239d1ae054ab6c3941b41206521bb0eb9b414a1853a6b43d"}
 REVIEWED_SQL_SOURCE_RE = re.compile(
     r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
 

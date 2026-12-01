@@ -16,7 +16,7 @@ import psycopg
 
 from sources import custody
 
-from .conftest import migrator_dsn, super_sql
+from .conftest import TEST_DRIVE_ACCOUNT, TEST_PROJECTS, migrator_dsn, super_sql
 from .fake_drive import FakeDrive
 from .mcp import call
 
@@ -58,10 +58,28 @@ class Drive:
         finally:
             db.conn.close()
 
+    # REV-023 H2I-B03: the Operator functions whose commits need a bound operation, and the paths they use
+    BOUND = {"tfai_op_source_verify_commit": ["VERIFIER"], "tfai_op_source_recover_commit": ["VERIFIER"],
+             "tfai_op_sweep_start": ["VERIFIER"], "tfai_op_root_register": ["VERIFIER"]}
+
     def op(self, fn, payload):
-        """Run one Operator function as tfai_migrator in its own transaction; returns the jsonb result."""
+        """Run one Operator function as tfai_migrator in its own transaction; returns the jsonb result. A commit
+        that needs a bound operation runs, like the commands, inside one opened for the payload's company with the
+        synthetic configuration (the test double of the command's start check, ``_custody_cli.gate``)."""
+        paths = list(self.BOUND.get(fn, []))
+        if fn == "tfai_op_root_register" and payload.get("role") == "EXPORTS":
+            paths.append("EXPORT_WRITER")
         with psycopg.connect(self.migrator(), autocommit=True) as conn:
-            return conn.execute(f"SELECT {fn}(%s::jsonb)", [json.dumps(payload, default=str)]).fetchone()[0]
+            o = None
+            if paths and payload.get("company_id"):  # its own transaction, as the command's start check
+                o = conn.execute("SELECT tfai_op_operation_open(%s::jsonb)", [json.dumps(
+                    {"paths": paths, "company_id": str(payload["company_id"]), "google_account": TEST_DRIVE_ACCOUNT,
+                     "client_projects": {"reader": TEST_PROJECTS[0], "writer": TEST_PROJECTS[1]}})]).fetchone()[0]
+            with conn.transaction():
+                if o is not None:
+                    conn.execute("SELECT tfai_op_operation_bind(%s::jsonb)",
+                                 [json.dumps({"operation_id": o["operation_id"]})])
+                return conn.execute(f"SELECT {fn}(%s::jsonb)", [json.dumps(payload, default=str)]).fetchone()[0]
 
     def op_code(self, fn, payload):
         """The TFA01 refusal code of an Operator call (asserts that it refused)."""

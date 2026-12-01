@@ -39,7 +39,7 @@ def app(sql, *params):
 
 def bound_call(b, user, tool, **inp):
     return app("SELECT tfai_api_call_bound(%s::jsonb, %s, %s::jsonb, %s::jsonb)", json.dumps(b), tool,
-               json.dumps(cred_of(user)), json.dumps(inp, default=str))
+               json.dumps({**cred_of(user), "client_id": "claude-client"}), json.dumps(inp, default=str))
 
 
 @pytest.fixture(scope="module")

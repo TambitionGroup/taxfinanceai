@@ -96,6 +96,9 @@ def fx(tmp_path_factory, bootstrapped):
     sub = f"google-r22-{secrets.token_hex(6)}"
     op("SELECT tfai_op_identity_bind(%s::jsonb)",
        json.dumps({"email": u["OWNER-WK"].email, "subject_sha256": sha(sub), "bound_by": "operator"}))
+    # REV-023 H2I-B05: a drill starts on the recorded deployment of the running release
+    call_command("tfai_deployment_record", release_record=str(release_record(tmp, "a" * 40)),
+                 worker_version_id="synthetic-r22", stdout=io.StringIO())
     out = io.StringIO()
     call_command("tfai_drill", "create", actor=u["OWNER-WK"].email, stdout=out)
     return {"u": u, "A": a, "owner": u["OWNER-WK"], "user": u["USER-WK"], "proposals": proposals, "sub": sub,
@@ -123,28 +126,27 @@ def test_there_is_no_separate_channel_writer_for_the_runtime(fx):
 
 @finding("H2I-B07")
 def test_a_channel_is_recorded_only_with_a_successful_write_in_its_verified_context(fx):
+    """REV-023: through the channel entry points (the shared dispatcher takes no channel argument)."""
     o, a = fx["owner"], fx["A"]
     before = last_audit()
-    mcp = {"kind": "MCP", "client_id": "claude-client"}
     batch = str(uuid.uuid4())
 
-    def dispatch(who, tool, inp, channel):
-        return app("SELECT tfai_api_dispatch(%s, %s::jsonb, %s::jsonb, %s::jsonb)", tool, json.dumps(cred_of(who)),
-                   json.dumps(inp), json.dumps(channel))
+    def bound(who, tool, inp):
+        return app("SELECT tfai_api_call_bound(%s::jsonb, %s, %s::jsonb, %s::jsonb)", json.dumps(binding()), tool,
+                   json.dumps({**cred_of(who), "client_id": "claude-client"}), json.dumps(inp))
 
     # a company the caller is not a member of: refused, no channel, nothing written
-    assert dispatch(fx["u"]["STRANGER-R"], "source_batch_open", {"company_id": str(a), "batch_id": batch},
-                    mcp)["code"] == "E-NOT-FOUND"
-    # APP claimed without a live web session: refused before the tool runs
-    assert dispatch(o, "source_batch_open", {"company_id": str(a), "batch_id": batch},
-                    {"kind": "APP", "session_token_sha256": sha("no-session")})["code"] == "E-WEB-SESSION"
+    assert bound(fx["u"]["STRANGER-R"], "source_batch_open", {"company_id": str(a), "batch_id": batch})["code"] == \
+        "E-NOT-FOUND"
+    # APP without a live web session: refused before the tool runs
+    assert web_call("no-session", "company_list")["code"] == "E-WEB-SESSION"
     assert not super_sql("SELECT 1 FROM tfai_source_batch WHERE id = %s", [batch])
     # reads and unbound (local runtime) calls record no channel
-    assert dispatch(o, "company_list", {}, mcp)["ok"]
+    assert bound(o, "company_list", {})["ok"]
     assert call(o, "source_batch_open", company_id=str(a), batch_id=str(uuid.uuid4()))["ok"]
     assert channels(before) == []
     # a successful write: one record, the authenticated actor and the validated company of the action
-    assert dispatch(o, "source_batch_open", {"company_id": str(a), "batch_id": batch}, mcp)["ok"]
+    assert bound(o, "source_batch_open", {"company_id": str(a), "batch_id": batch})["ok"]
     assert channels(before) == [("MCP", "claude-client", "tool:source_batch_open", str(a), o.pk)]
 
 
@@ -165,7 +167,7 @@ def test_maintenance_fences_every_runtime_write_entry_point(fx):
         assert app("SELECT tfai_api_signin_bound(%s::jsonb, 'GOOGLE', %s, '')", json.dumps(binding()),
                    sha(fx["sub"]))["code"] == "E-MAINTENANCE"
         assert app("SELECT tfai_api_call_bound(%s::jsonb, 'source_batch_open', %s::jsonb, %s::jsonb)",
-                   json.dumps(binding()), json.dumps(cred_of(fx["owner"])),
+                   json.dumps(binding()), json.dumps({**cred_of(fx["owner"]), "client_id": "claude-client"}),
                    json.dumps({"company_id": str(fx["A"]), "batch_id": str(uuid.uuid4())}))["code"] == "E-MAINTENANCE"
         assert app("SELECT tfai_health(%s::jsonb)", json.dumps(binding()))["ok"]  # the read-only health path stays
         assert super_sql("SELECT coalesce(sum(used), 0) FROM tfai_dcr_day")[0][0] == used
@@ -701,8 +703,9 @@ def test_a_failed_readback_is_recorded_and_ends_an_earlier_success(ex):
     gone = it["entry"]["dest_file_id"]
     del DRIVE.nodes[gone]  # the uploaded file disappears
     # an interrupted finalization: its readback of the gone file runs, the completion step never does
-    r = custody._readback(ex["db"], custody.Chains(DRIVE), eid, "PACKAGE", it["entry"]["generation"], gone,
-                          str(uuid.uuid4()))
+    with custody.operation(ex["db"], ["EXPORT_WRITER", "VERIFIER"], export_id=eid):  # REV-023: a bound operation
+        r = custody._readback(ex["db"], custody.Chains(DRIVE), eid, "PACKAGE", it["entry"]["generation"], gone,
+                              str(uuid.uuid4()))
     assert r["ok"] is False and r["reason"] == "E-EXPORT-READBACK-NOT_FOUND" and r["readback_id"]
     assert super_sql("SELECT tfai_export_package_current(%s, %s)", [str(cid), eid])[0][0] is False
     assert next(i for i in i3.get(ex, eid)["items"] if i["item"] == "PACKAGE")["readback_current"] is False

@@ -22,6 +22,11 @@ MANDATORY_RECORDS = ("TFAI-MVP-REV-CHATGPT-014", "TFAI-MVP-REV-CHATGPT-015", "TF
 BLOCKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]*-B[0-9]+$")
 VERDICT_ROW_RE = re.compile(r"^\|?\s*Verdict\s*(?:\||\t)\s*\**`?([A-Z_]+)", re.M)
 REQUEST_COMMIT_RE = re.compile(r"commit to review\W*([0-9a-f]{7,40})(?![0-9a-f])", re.I)
+# REV-023 H2I-B04: the designation is one labelled line ("Commit to review:"), not any mention of the phrase
+DESIGNATION_LINE_RE = re.compile(r"^[\s*_>|-]*commit to review[\s*_]*:", re.I)
+VERDICT_LINE_RE = re.compile(r"^\|?\s*Verdict\s*(?:\||\t)", re.M)
+COMMIT_LINE_RE = re.compile(r"^\|?\s*Commit reviewed\s*(?:\||\t)", re.M)
+SEQUENCE_RE = re.compile(r"-([0-9]+)$")
 RECORD_ID_RE = re.compile(r"^TFAI-[A-Z0-9-]+$")
 FINDING_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]*-[BN][0-9]+$")
 DISPOSITIONS = ("PARTIALLY_CLOSED", "NOT REOPENED", "REOPENED", "CLOSED", "OPEN")
@@ -83,32 +88,88 @@ def resolve_commit(root, ref):
     return found[0]
 
 
+class Ambiguous(Exception):
+    """A record or request names something more than once (REV-023 H2I-B04): never resolved by taking the first."""
+
+
 def designated_commit(request_text):
-    """REV-022 H2I-B04: the commit the request designates on its 'Commit to review' line (no other hex reference)."""
-    m = REQUEST_COMMIT_RE.search(request_text)
+    """REV-022/023 H2I-B04: the commit the request designates on its one 'Commit to review:' line. None when there is
+    no such line or it names no commit; Ambiguous when the request has more than one designation line."""
+    lines = [ln for ln in request_text.splitlines() if DESIGNATION_LINE_RE.match(ln)]
+    if len(lines) > 1:
+        raise Ambiguous("conflicting or repeated commit designation")
+    m = REQUEST_COMMIT_RE.search(lines[0]) if lines else None
     return m.group(1) if m else None
 
 
 def verdict(text):
+    if len(VERDICT_LINE_RE.findall(text)) > 1:
+        raise Ambiguous("more than one verdict row")
     m = VERDICT_ROW_RE.search(text)
     return m.group(1) if m else None
 
 
+def single_reviewed_commit(text):
+    if len(COMMIT_LINE_RE.findall(text)) > 1:
+        raise Ambiguous("more than one 'Commit reviewed' row")
+    return reviewed_commit(text)
+
+
 def dispositions(text):
-    """{finding: disposition} from the finding tables of one record; a finding with two different dispositions
-    in one record is a conflict."""
-    out, conflicts = {}, set()
+    """({finding: disposition}, conflicts, malformed) from the finding tables of one record: a finding with two
+    different dispositions in one record is a conflict; a blocking finding's row whose state is not a known
+    disposition is malformed (REV-023 H2I-B04: refused, never skipped)."""
+    out, conflicts, malformed = {}, set(), set()
     for line in text.splitlines():
         cells = [c.strip().strip("*`") for c in re.split(r"\||\t", line.strip().strip("|"))]
         if len(cells) < 2 or not FINDING_RE.match(cells[0]):
             continue
         disp = next((d for d in DISPOSITIONS if cells[1].upper().startswith(d)), None)
         if disp is None:
+            if BLOCKER_RE.match(cells[0]) and cells[1]:
+                malformed.add(cells[0])
             continue
         if cells[0] in out and out[cells[0]] != disp:
             conflicts.add(cells[0])
         out[cells[0]] = disp
-    return out, conflicts
+    return out, conflicts, malformed
+
+
+def is_ancestor(root, older, newer):
+    """True when ``older`` is ``newer`` or one of its ancestors in this repository."""
+    return subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", older, newer],
+                          capture_output=True).returncode == 0
+
+
+def sequence_problems(records):
+    """REV-023 H2I-B04: the list is in the authoritative review order, so the latest disposition is the newest
+    reviewer statement: pre-D-16 records first, by record number; then D-16 records by record number and by GitHub
+    comment ids (each request before its record, each record before the next request)."""
+    problems, prev = [], None
+    for r in records:
+        rid = r.get("id", "")
+        m = SEQUENCE_RE.search(rid)
+        n = int(m.group(1)) if m else None
+        if r.get("kind") == "D16":
+            try:
+                req, rec = int(r["request_comment_id"]), int(r["record_comment_id"])
+            except (KeyError, TypeError, ValueError):
+                req = rec = None
+            if req is None or rec is None or req >= rec:
+                problems.append(f"{rid}: its request and record comments are not in review order")
+        if prev is not None:
+            p_kind, p_n, p_rec = prev
+            later = n is not None and p_n is not None and n > p_n
+            if r.get("kind") == "D16" and p_kind == "D16":
+                later = later and req is not None and p_rec is not None and req > p_rec
+            elif r.get("kind") == "D16":
+                later = True  # the first D-16 record follows every pre-D-16 one
+            elif p_kind == "D16":
+                later = False  # a pre-D-16 record never follows a D-16 one
+            if not later:
+                problems.append(f"{rid}: not in review order (listed after a later or unordered record)")
+        prev = (r.get("kind"), n, rec if r.get("kind") == "D16" else None)
+    return problems
 
 
 def stored_body(root, commit, record_id):
@@ -130,7 +191,8 @@ def check_reviews(root, review_list, tested_commit, github):
             problems.append(f"{rid}: required by D-15 but missing from the required-review list")
     for dup in sorted({i for i in ids if ids.count(i) > 1}):
         problems.append(f"{dup}: duplicate record id in the required-review list")
-    impl = None
+    impl, outstanding, prev_commit = None, None, None
+    problems += sequence_problems(review_list.get("records", []))
     for r in review_list.get("records", []):
         rid = r.get("id", "")
         if not RECORD_ID_RE.match(rid):
@@ -157,7 +219,7 @@ def check_reviews(root, review_list, tested_commit, github):
                 text = rec["body"]
                 if text.splitlines()[:1] != [f"REVIEW-RECORD {rid}"]:
                     problems.append(f"{rid}: the record comment does not start with REVIEW-RECORD {rid}")
-                commit, wanted = reviewed_commit(text), designated_commit(req["body"])
+                commit, wanted = single_reviewed_commit(text), designated_commit(req["body"])
                 if not commit or not wanted:
                     problems.append(f"{rid}: the request does not designate the record's reviewed commit")
                 elif resolve_commit(root, wanted) != resolve_commit(root, commit):
@@ -173,13 +235,29 @@ def check_reviews(root, review_list, tested_commit, github):
         except (subprocess.CalledProcessError, KeyError, ValueError) as e:
             problems.append(f"{rid}: record not readable ({type(e).__name__})")
             continue
-        except AdmissionRefused as e:
+        except (AdmissionRefused, Ambiguous) as e:
             problems.append(f"{rid}: {e}")
             continue
-        commit = reviewed_commit(text)
-        disp, conflicts = dispositions(text)
+        try:
+            commit, rv_verdict = single_reviewed_commit(text), verdict(text)
+        except Ambiguous as e:
+            problems.append(f"{rid}: {e}")
+            continue
+        disp, conflicts, malformed = dispositions(text)
         for f in sorted(conflicts):
             problems.append(f"{rid}: conflicting dispositions for {f}")
+        for f in sorted(malformed):
+            problems.append(f"{rid}: malformed disposition for {f}")
+        if r.get("kind") == "D16" and commit:
+            # each D-16 review is of a successor of the commit the previous one reviewed
+            if prev_commit and not is_ancestor(root, prev_commit, commit):
+                problems.append(f"{rid}: not in review order (its reviewed commit does not descend from the "
+                                f"previous record's)")
+            prev_commit = commit
+        if r.get("implementation_review") is True:
+            # the blockers not closed before the implementation review: it must close each one itself
+            outstanding = sorted(f for f in blockers if f not in EXEMPT_FINDINGS
+                                 and latest.get(f, "MISSING") != "CLOSED")
         for f, d in disp.items():
             if BLOCKER_RE.match(f):
                 blockers.add(f)
@@ -189,7 +267,10 @@ def check_reviews(root, review_list, tested_commit, github):
                 continue
             latest[f] = {"PARTIALLY_CLOSED": "PARTIALLY_CLOSED", "REOPENED": "OPEN"}.get(d, d)
         if r.get("implementation_review") is True:
-            impl = (rid, commit, verdict(text), r is review_list["records"][-1])
+            impl = (rid, commit, rv_verdict, r is review_list["records"][-1])
+            for f in outstanding:
+                if disp.get(f) != "CLOSED":
+                    problems.append(f"{rid}: the final review does not dispose of outstanding {f}")
         records.append({"id": rid, "kind": r["kind"], "sha256": sha256(text), "reviewed_commit": commit,
                         "source": source})
     findings = {}
@@ -212,6 +293,9 @@ def check_reviews(root, review_list, tested_commit, github):
         stray = [p for p in changed if not p.startswith(SUCCESSOR_PATHS)]
         if stray:
             problems.append(f"unreviewed change after {impl[0]}: {stray[:5]}")
+        # REV-023 H2I-B04: the tested commit is a successor of the reviewed one, not only an equal tree
+        if not is_ancestor(root, impl[1], tested_commit):
+            problems.append(f"{impl[0]}: the reviewed commit {impl[1]} is not an ancestor of the tested commit")
     if problems:
         raise AdmissionRefused("; ".join(problems))
     return records, findings

@@ -52,7 +52,7 @@ def binding():
 
 
 def bound_call(user, tool, cred_extra=None, **inp):
-    cred = {**cred_of(user), **(cred_extra or {})}
+    cred = {**cred_of(user), "client_id": "claude-client", **(cred_extra or {})}  # the Worker's verified OAuth client
     return app("SELECT tfai_api_call_bound(%s::jsonb, %s, %s::jsonb, %s::jsonb)", json.dumps(binding()), tool,
                json.dumps(cred), json.dumps(inp, default=str))
 
@@ -191,9 +191,14 @@ def test_the_recovery_drill_runs_in_a_fenced_company_and_its_receipt_is_fetched_
         call_command("tfai_drill", "create", actor=fx["u"]["USER"].email, stdout=io.StringIO())
     set_data_class(super_dsn(), "SYNTHETIC")  # the drill is what runs before admission
     try:
+        # REV-022/023 H2I-B05: the drill starts on the recorded deployment of its release (the drill company is the
+        # execution, bound to that deployment)
+        call_command("tfai_deployment_record", release_record=str(release_record(tmp_path, "a" * 40)),
+                     worker_version_id="synthetic-drill", stdout=io.StringIO())
         out = io.StringIO()
         call_command("tfai_drill", "create", actor=o.email, stdout=out)
         cid = out.getvalue().split()[1]
+        assert out.getvalue().split()[2] == f"deployment={super_sql('SELECT max(id) FROM tfai_deployment')[0][0]}"
         assert super_sql("SELECT purpose FROM tfai_company WHERE id = %s", [cid])[0][0] == "RECOVERY_DRILL"
         data = [f"Synthetic drill {i} {uuid.uuid4().hex}\n".encode() for i in range(2)]
         sources = []
@@ -208,9 +213,6 @@ def test_the_recovery_drill_runs_in_a_fenced_company_and_its_receipt_is_fetched_
             sources.append({"sid": sid, "copy": copy, "data": d})
         with pytest.raises(CommandError, match="E-DRILL-COMPANY"):  # an ordinary company is never a drill
             call_command("tfai_drill", "record", company=str(fx["A"]), actor=o.email, release_id=RELEASE_ID)
-        # REV-022 H2I-B05: the drill is recorded on the recorded deployment of its release
-        call_command("tfai_deployment_record", release_record=str(release_record(tmp_path, "a" * 40)),
-                     worker_version_id="synthetic-drill", stdout=io.StringIO())
         with pytest.raises(CommandError, match="E-DRILL-DEPLOYMENT"):
             call_command("tfai_drill", "record", company=cid, actor=o.email, release_id="20261130T000000Z-000000")
 
@@ -636,15 +638,16 @@ def test_every_bound_write_records_its_channel_and_client(fx):
     before = super_sql("SELECT coalesce(max(id), 0) FROM tfai_audit_event")[0][0]
     assert bound_call(u["USER"], "source_batch_open", {"channel": "APP", "client_id": "web-app"}, company_id=str(a),
                       batch_id=str(uuid.uuid4()))["ok"]
+    # REV-023 H2I-B07: a malformed client id is refused, never rewritten
     assert bound_call(u["USER"], "source_batch_open", {"client_id": "dcr-client<script>"}, company_id=str(a),
-                      batch_id=str(uuid.uuid4()))["ok"]
+                      batch_id=str(uuid.uuid4()))["code"] == "E-CHANNEL"
     assert bound_call(u["USER"], "company_list", {"channel": "APP"})["ok"]  # a read records no channel event
     assert bound_call(u["USER"], "source_batch_open", {"channel": "APP"}, company_id=str(uuid.uuid4()),
                       batch_id=str(uuid.uuid4()))["code"] == "E-NOT-FOUND"
     rows = super_sql("SELECT detail->>'channel', detail->>'client_id', subject_ref FROM tfai_audit_event "
                      "WHERE action = 'CALL_CHANNEL' AND id > %s ORDER BY id", [before])
     # REV-022 H2I-B07: the bound (MCP) path cannot claim APP; APP comes only from tfai_web_call with a live session
-    assert rows == [("MCP", "web-app", "tool:source_batch_open"), ("MCP", "dcr-clientscript", "tool:source_batch_open")]
+    assert rows == [("MCP", "web-app", "tool:source_batch_open")]
 
 
 def web(fn, *args):

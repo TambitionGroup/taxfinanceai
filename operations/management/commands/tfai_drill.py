@@ -1,6 +1,8 @@
 """Operator CLI (H-2 §11.1), run by the Owner: the technical recovery drill on synthetic evidence in a fenced
 RECOVERY_DRILL company (invisible to the tools; the only company that takes evidence while the instance is
-SYNTHETIC). Steps: ``create``; register its Drive folders (tfai_drive_root_register); ``candidate`` for each
+SYNTHETIC). The drill company is the drill execution (REV-023 H2I-B05): ``create`` binds it to the recorded deployment
+of the running release (tfai_deployment_record first), and its receipt certifies only evidence made after that, on
+that deployment, once; a newer deployment needs a new drill. Steps: ``create``; register its Drive folders (tfai_drive_root_register); ``candidate`` for each
 synthetic file; tfai_source_verify; the Owner's real independent backup; tfai_backup_manifest and
 tfai_backup_attest; trash the drill copies in Drive; tfai_source_recover from the backup; ``record``."""
 import json
@@ -34,7 +36,7 @@ class Command(BaseCommand):
         if step == "create":
             payload = json.dumps({"owner_email": normalized_email(opts["actor"])})
             res = op_result(alias, lambda c: c.execute("SELECT tfai_op_drill_company(%s::jsonb)", [payload]))
-            self.stdout.write(f"DRILL_COMPANY {res['company_id']}")
+            self.stdout.write(f"DRILL_COMPANY {res['company_id']} deployment={res['deployment_id']}")
         elif step == "candidate":
             payload = json.dumps({"company_id": opts["company"], "name": opts["name"], "media_type": opts["media_type"],
                                   "inbox_file_id": opts["inbox_file_id"], "copy_file_id": opts["copy_file_id"]})

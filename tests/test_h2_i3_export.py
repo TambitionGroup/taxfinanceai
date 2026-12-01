@@ -239,7 +239,8 @@ def test_a_replacement_upload_or_a_root_change_ends_the_current_readback(fx):
     item = next(i for i in get(fx, eid)["items"] if i["item"] == memo)
     data = DRIVE.data[item["entry"]["dest_file_id"]]
     up = fx["w"].upload("replacement", w["destination"], data, "text/plain")  # same bytes, a new upload
-    assert db.export_entry({"export_id": eid, "item": memo, "dest_file_id": up["id"], "upload": {}})["generation"] == 2
+    with custody.operation(db, ["EXPORT_WRITER", "VERIFIER"], export_id=eid):  # REV-023: a bound operation
+        assert db.export_entry({"export_id": eid, "item": memo, "dest_file_id": up["id"], "upload": {}})["generation"] == 2
     st = ok(o, "export_status", company_id=cid)["exports"][0]
     assert st["package_current"] is False
     assert code(o, "custody_record", company_id=cid, status="COMPLETE", evidence_source_id=memo, export_id=eid) == \
@@ -269,8 +270,10 @@ def test_a_same_hash_file_outside_the_bound_destination_is_not_accepted(fx):
     root, _ = exports_root(cid)
     item = next(i for i in get(fx, eid)["items"] if i["item"] == memo)
     outside = fx["w"].upload("outside", root, DRIVE.data[item["entry"]["dest_file_id"]], "text/plain")
-    gen = fx["db"].export_entry({"export_id": eid, "item": memo, "dest_file_id": outside["id"], "upload": {}})["generation"]
-    rb = custody._readback(fx["db"], custody.Chains(DRIVE), eid, memo, gen, outside["id"], str(uuid.uuid4()))
+    with custody.operation(fx["db"], ["EXPORT_WRITER", "VERIFIER"], export_id=eid):  # REV-023: a bound operation
+        gen = fx["db"].export_entry({"export_id": eid, "item": memo, "dest_file_id": outside["id"],
+                                     "upload": {}})["generation"]
+        rb = custody._readback(fx["db"], custody.Chains(DRIVE), eid, memo, gen, outside["id"], str(uuid.uuid4()))
     assert (rb["ok"], rb["reason"]) == (False, "E-EXPORT-READBACK-CHAIN")
     assert next(i for i in finalize(fx, eid)["manifest"]["items"] if i["item"] == memo)["result"] == "MISSING"
 
@@ -308,16 +311,19 @@ def test_destinations_are_bound_once_unique_and_under_the_companys_own_root(fx):
     root_b, _ = exports_root(b)
     foreign = w.create_folder("foreign", root_b)
     obs = custody.metadata(custody.Chains(DRIVE), foreign)
-    with pytest.raises(custody.CustodyError, match="E-EXPORT-DESTINATION"):  # another company's root
+    with pytest.raises(custody.CustodyError, match="E-EXPORT-DESTINATION"), \
+            custody.operation(db, ["EXPORT_WRITER", "VERIFIER"], export_id=ea):  # another company's root
         db.export_destination({"export_id": ea, "folder_id": foreign, "observed": obs})
     write(fx, ea)
     da = get(fx, ea)["destination"]["folder_id"]
     other = fx["w"].create_folder("other", exports_root(a)[0])
-    with pytest.raises(custody.CustodyError, match="E-EXPORT-DESTINATION-BOUND"):
+    with pytest.raises(custody.CustodyError, match="E-EXPORT-DESTINATION-BOUND"), \
+            custody.operation(db, ["EXPORT_WRITER", "VERIFIER"], export_id=ea):
         db.export_destination({"export_id": ea, "folder_id": other,
                                "observed": custody.metadata(custody.Chains(DRIVE), other)})
     ea2 = open_export(fx, a)
-    with pytest.raises(custody.CustodyError, match="E-EXPORT-DESTINATION-DUPLICATE"):
+    with pytest.raises(custody.CustodyError, match="E-EXPORT-DESTINATION-DUPLICATE"), \
+            custody.operation(db, ["EXPORT_WRITER", "VERIFIER"], export_id=ea2):
         db.export_destination({"export_id": ea2, "folder_id": da,
                                "observed": custody.metadata(custody.Chains(DRIVE), da)})
     assert write(fx, eb)["destination"] != da

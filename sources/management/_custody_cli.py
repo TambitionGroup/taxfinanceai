@@ -26,21 +26,14 @@ def client_project(which):
 
 
 def gate(db, paths, clients, **scope):
-    """REV-022 H2I-B03: before any Google call (client construction, token refresh, account lookup), every path the
-    command uses must be PERMITTED by the recorded compliance decision for this company, and the local
-    configuration must be the decision's: the Google account and the OAuth client projects. Only the synthetic
-    recovery drill runs without a decision (the database allows it; there is then nothing to compare)."""
-    res = None
-    for path in paths:
-        res = run(db.compliance_check, path, **scope)
-    if res is None or res.get("decision_id") is None:
-        return
+    """REV-022/023 H2I-B03: before any Google call (client construction, token refresh, account lookup), the command
+    starts its Operator operation: every path it uses usable for this company now, and the local configuration
+    (TFAI_DRIVE_ACCOUNT and the project of each OAuth client it constructs) the latest decision's. The operation
+    stays pinned on ``db``: every later transaction of the command binds to the compliance record it started under
+    (a new decision or a reopen makes the command stop with E-COMPLIANCE-STALE)."""
     account = os.environ.get("TFAI_DRIVE_ACCOUNT", "").strip().lower()
-    if account != (res.get("google_account") or ""):
-        raise CommandError("E-COMPLIANCE-CONFIG: TFAI_DRIVE_ACCOUNT is not the Google account of the compliance decision")
-    for which in clients:
-        if client_project(which) not in (res.get("cloud_project_ids") or []):
-            raise CommandError(f"E-COMPLIANCE-CONFIG: the {which} OAuth client's project is not in the compliance decision")
+    projects = {which: client_project(which) for which in clients}
+    return run(db.operation_open, paths, account, projects, **scope)
 
 
 def drive_client():

@@ -9,7 +9,7 @@ import psycopg
 import pytest
 
 from . import h2
-from .conftest import app_dsn, super_sql
+from .conftest import app_dsn, super_bound_sql, super_sql
 from .fixtures import make_user
 from .mcp import code, ok
 from .test_b03_membership import accept, create_self, grant, invite
@@ -263,7 +263,7 @@ def test_receipts_bindings_observations_and_batches_are_append_only(fx):
             super_sql(sql, [sid])
         assert e.value.diag.message_primary in ("E-IMMUTABLE", "E-STATE-TRANSITION"), sql
     with pytest.raises(psycopg.Error) as e:  # a binding only ever holds the proven bytes, in order
-        super_sql("INSERT INTO tfai_custody_binding (company_id, source_id, binding_no, kind, copy_file_id, "
+        super_bound_sql(a, "INSERT INTO tfai_custody_binding (company_id, source_id, binding_no, kind, copy_file_id, "
                   "copy_head_revision, copy_size, copy_sha256, root_versions, receipt_id) SELECT company_id, id, 3, "
                   "'RECOVERED', 'SYNx', 'r', size_bytes, blob_sha256, '{}', gen_random_uuid() FROM tfai_source_record "
                   "WHERE id = %s", [sid])
@@ -277,7 +277,7 @@ def test_receipts_bindings_observations_and_batches_are_append_only(fx):
 
 
 def _observe(fx, sid, result, binding_no=1, versions=None, at="now()"):
-    super_sql(f"INSERT INTO tfai_custody_observation (company_id, source_id, binding_no, observed_at, result, "
+    super_bound_sql(fx["A"], f"INSERT INTO tfai_custody_observation (company_id, source_id, binding_no, observed_at, result, "
               f"root_versions) VALUES (%s, %s, %s, {at}, %s, %s::jsonb)",
               [fx["A"], sid, binding_no, result, json.dumps(versions or h2.root_versions(fx["A"]))])
 
@@ -316,7 +316,7 @@ def test_a_new_processed_root_version_unconfirms_custody_until_observed_again(tm
     assert custody(sid)[0] == "UNCONFIRMED"
     assert super_sql("SELECT action, detail->>'custody_unconfirmed' FROM tfai_audit_event WHERE subject_ref = %s",
                      [f"drive_root:{new['root_id']}"]) == [("DRIVE_ROOT_REGISTERED", "true")]
-    super_sql("INSERT INTO tfai_custody_observation (company_id, source_id, binding_no, observed_at, result, root_versions) "
+    super_bound_sql(c, "INSERT INTO tfai_custody_observation (company_id, source_id, binding_no, observed_at, result, root_versions) "
               "VALUES (%s, %s, 1, now(), 'AVAILABLE', %s::jsonb)", [c, sid, '{"INBOX": 1, "PROCESSED": 2}'])
     assert custody(sid)[0] == "AVAILABLE"
 
@@ -328,13 +328,13 @@ def test_an_observation_of_a_superseded_binding_never_changes_the_state(fx):
     sha = hashlib.sha256(data).hexdigest()
     rid = str(uuid.uuid4())
     versions = h2.root_versions(a)
-    super_sql("INSERT INTO tfai_verification_receipt (id, company_id, source_id, purpose, execution_id, copy, m1_at, "
+    super_bound_sql(a, "INSERT INTO tfai_verification_receipt (id, company_id, source_id, purpose, execution_id, copy, m1_at, "
               "m2_at, root_versions, sha256, md5, size_bytes, verifier_version, release_digest, receipt_schema_version, "
               "committed_by_id) VALUES (%s, %s, %s, 'RECOVERED', gen_random_uuid(), '{}', now(), now(), %s::jsonb, %s, "
               "%s, %s, 'test', %s, 1, %s)",
               [rid, a, sid, json.dumps({"PROCESSED": versions["PROCESSED"]}), sha,
                hashlib.md5(data).hexdigest(), len(data), "0" * 64, u["OWNER-A"].pk])  # noqa: S324
-    super_sql("INSERT INTO tfai_custody_binding (company_id, source_id, binding_no, kind, copy_file_id, copy_head_revision, "
+    super_bound_sql(a, "INSERT INTO tfai_custody_binding (company_id, source_id, binding_no, kind, copy_file_id, copy_head_revision, "
               "copy_size, copy_sha256, root_versions, receipt_id) VALUES (%s, %s, 2, 'RECOVERED', %s, 'rev-r', %s, %s, "
               "%s::jsonb, %s)", [a, sid, h2.fid("rc"), len(data), sha,
                                  json.dumps({"PROCESSED": versions["PROCESSED"]}), rid])

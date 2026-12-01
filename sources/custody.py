@@ -17,9 +17,11 @@ identity, results). The database is reached through ``OperatorDB`` (role tfai_mi
   EXPORTS root and each export's destination and uploads; the read-only verifier registers the root, reads the
   destination and every upload back; the database binds and decides (H2R6-N02).
 """
+import contextlib
 import datetime
 import hashlib
 import json
+import os
 import uuid
 
 import psycopg
@@ -44,15 +46,29 @@ def _jsonb(payload):
 class OperatorDB:
     """One Operator function call per transaction (autocommit connection as tfai_migrator). Like every Operator
     writer (B-11A, I-14), the transaction holds the shared backup lock, so a backup drains it. Each method runs
-    one fixed statement (static inventory rule: no SQL is passed around)."""
+    one fixed statement (static inventory rule: no SQL is passed around).
+
+    REV-023 H2I-B03: ``operation`` is the Operator operation this connection runs (``operation_open``); every
+    transaction of a call binds to it (``tfai_op_operation_bind``): the compliance lock (shared) to its end, the
+    compliance record still the one the operation started under. ``fenced()`` makes one transaction around an
+    external write and its record (H2I-B02), holding those locks across the Drive call."""
 
     def __init__(self, conn):
         self.conn = conn
+        self.operation = None
+        self._fenced = False
+
+    def _enter(self):
+        self.conn.execute("SELECT pg_advisory_xact_lock_shared(tfai_backup_lock_key())")
+        if self.operation is not None:
+            self.conn.execute("SELECT tfai_op_operation_bind(%s::jsonb)",
+                              _jsonb({"operation_id": self.operation["operation_id"]}))
 
     def _one(self, run):
         try:
             with self.conn.transaction():
-                self.conn.execute("SELECT pg_advisory_xact_lock_shared(tfai_backup_lock_key())")
+                if not self._fenced:
+                    self._enter()
                 row = run(self.conn).fetchone()
         except psycopg.Error as e:
             if getattr(e, "sqlstate", None) == "TFA01":
@@ -60,6 +76,38 @@ class OperatorDB:
             raise
         # a Django-managed connection loads jsonb as text (the commands' operator_db); a plain one as objects
         return json.loads(row[0]) if isinstance(row[0], str) else row[0]
+
+    @contextlib.contextmanager
+    def fenced(self):
+        """One transaction (the calls inside are its savepoints) holding the shared backup lock, the operation's
+        compliance binding, and whatever the calls inside take (the export lock, the registry lock), until the
+        block ends: a root registration, a compliance decision or a backup waits for the external write in it."""
+        if self._fenced:
+            yield
+            return
+        try:
+            with self.conn.transaction():
+                self._enter()
+                self._fenced = True
+                try:
+                    yield
+                finally:
+                    self._fenced = False
+        except psycopg.Error as e:
+            if getattr(e, "sqlstate", None) == "TFA01":
+                raise CustodyError(e.diag.message_primary) from None
+            raise
+
+    def operation_open(self, paths, account, client_projects, **scope):
+        """REV-023 H2I-B03: start an operation: its paths usable for its company now, the local configuration
+        (the Google account, the OAuth client project of each client the command constructs) the latest
+        decision's. The result is kept as ``operation``; its id binds every later transaction."""
+        self.operation = None
+        res = self._one(lambda c: c.execute("SELECT tfai_op_operation_open(%s::jsonb)", _jsonb(
+            {"paths": list(paths), "google_account": account, "client_projects": client_projects,
+             **{k: str(v) for k, v in scope.items()}})))
+        self.operation = res
+        return res
 
     def batch(self, p):
         return self._one(lambda c: c.execute("SELECT tfai_op_batch(%s::jsonb)", _jsonb(p)))
@@ -121,6 +169,45 @@ class OperatorDB:
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc)
+
+
+CLIENT_FILES = {"reader": "TFAI_DRIVE_CLIENT_FILE", "writer": "TFAI_DRIVE_WRITER_CLIENT_FILE"}
+PATH_CLIENTS = {"VERIFIER": "reader", "EXPORT_WRITER": "writer"}
+
+
+def client_project(which):
+    """The Google Cloud project id of a configured OAuth client file ('' when none is configured)."""
+    path = os.environ.get(CLIENT_FILES[which], "")
+    if not path:
+        return ""
+    with open(path, encoding="utf-8") as fh:
+        client = json.load(fh)
+    return next((v.get("project_id", "") for v in client.values() if isinstance(v, dict)), "")
+
+
+def local_config(clients):
+    """The configuration an operation runs with: the Owner's Google account and the clients' project ids."""
+    return (os.environ.get("TFAI_DRIVE_ACCOUNT", "").strip().lower(),
+            {which: client_project(which) for which in sorted(set(clients))})
+
+
+@contextlib.contextmanager
+def operation(db, paths, **scope):
+    """REV-023 H2I-B03: the custody functions run inside one Operator operation. A command pins it before it
+    constructs any Google client (``_custody_cli.gate``); a direct call opens one for itself, with the local
+    configuration of the clients its paths use, and ends it when the call returns."""
+    if db.operation is not None:
+        missing = sorted(set(paths) - set(db.operation.get("paths") or []))
+        if missing:
+            raise CustodyError(f"E-COMPLIANCE-BINDING: the operation does not cover {missing}")
+        yield db.operation
+        return
+    account, projects = local_config(PATH_CLIENTS[p] for p in paths if p in PATH_CLIENTS)
+    db.operation_open(paths, account, projects, **scope)
+    try:
+        yield db.operation
+    finally:
+        db.operation = None
 
 
 def release_digest():
@@ -221,7 +308,11 @@ def _commit(db, payload):
 
 
 def verify_batch(db, drive, batch_id, actor_email, budget, digest=None):
-    db.compliance_check("VERIFIER", batch_id=batch_id)
+    with operation(db, ["VERIFIER"], batch_id=batch_id):
+        return _verify_batch(db, drive, batch_id, actor_email, budget, digest)
+
+
+def _verify_batch(db, drive, batch_id, actor_email, budget, digest=None):
     batch = db.batch({"batch_id": str(batch_id)})
     if not batch:
         raise CustodyError("E-NOT-FOUND: no such batch")
@@ -272,7 +363,11 @@ def verify_batch(db, drive, batch_id, actor_email, budget, digest=None):
 
 def report_batch(db, drive, batch_id):
     """§4.1 step 4: orphans only; nothing is changed or deleted."""
-    db.compliance_check("VERIFIER", batch_id=batch_id)
+    with operation(db, ["VERIFIER"], batch_id=batch_id):
+        return _report_batch(db, drive, batch_id)
+
+
+def _report_batch(db, drive, batch_id):
     batch = db.batch({"batch_id": str(batch_id)})
     if not batch:
         raise CustodyError("E-NOT-FOUND: no such batch")
@@ -316,7 +411,11 @@ def _observe_file(chains, file_id, with_bytes):
 
 
 def sweep(db, drive, company_id, max_items=None, restore=False):
-    db.compliance_check("VERIFIER", company_id=company_id)
+    with operation(db, ["VERIFIER"], company_id=company_id):
+        return _sweep(db, drive, company_id, max_items, restore)
+
+
+def _sweep(db, drive, company_id, max_items=None, restore=False):
     wl = db.worklist({"company_id": str(company_id), "max": max_items,
                                 "mode": "RESTORE" if restore else "ROUTINE"})
     run = db.sweep_start({"company_id": str(company_id), "mode": wl["mode"], "backup_id": wl.get("backup_id")})
@@ -348,7 +447,11 @@ def sweep(db, drive, company_id, max_items=None, restore=False):
 
 
 def recover(db, drive, company_id, source_id, local_path, copy_file_id, actor_email, versions, digest=None):
-    db.compliance_check("VERIFIER", company_id=company_id)
+    with operation(db, ["VERIFIER"], company_id=company_id):
+        return _recover(db, drive, company_id, source_id, local_path, copy_file_id, actor_email, versions, digest)
+
+
+def _recover(db, drive, company_id, source_id, local_path, copy_file_id, actor_email, versions, digest=None):
     data = open(local_path, "rb").read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise CustodyError("E-FMT-SIZE: the backup file exceeds 20 MiB")
@@ -381,9 +484,11 @@ def register_root(db, drive, company_id, role, folder_id, registered_by):
 
 
 def _register_root(db, drive, company_id, role, folder_id, registered_by):
-    db.compliance_check("VERIFIER", company_id=company_id)
-    if role == "EXPORTS":
-        db.compliance_check("EXPORT_WRITER", company_id=company_id)
+    with operation(db, ["VERIFIER", "EXPORT_WRITER"] if role == "EXPORTS" else ["VERIFIER"], company_id=company_id):
+        return _register_root_in(db, drive, company_id, role, folder_id, registered_by)
+
+
+def _register_root_in(db, drive, company_id, role, folder_id, registered_by):
     chains = Chains(drive)
     meta = drive.get(folder_id, "id,mimeType,trashed,parents,driveId")
     chain, parents, outside = chains.of(meta)
@@ -419,12 +524,12 @@ def export_root_init(db, reader, writer, company_id, registered_by):
     """Once per company: the writer creates ``TFAI-Exports-<company>`` at the top of My Drive (so it may write
     there), then the read-only verifier registers it as the EXPORTS root (§2.2 checks). A folder the writer did
     not create is never used."""
-    db.compliance_check("EXPORT_WRITER", company_id=company_id)
-    db.compliance_check("VERIFIER", company_id=company_id)
-    if any(r["company_id"] == str(company_id) and r["role"] == "EXPORTS" for r in db.root_list() or []):
-        raise CustodyError("E-EXPORT-ROOT-EXISTS: the company already has an EXPORTS root")
-    folder = _writer(writer.create_folder, f"TFAI-Exports-{company_id}", "root")
-    return _register_root(db, reader, company_id, "EXPORTS", folder, registered_by)
+    with operation(db, ["EXPORT_WRITER", "VERIFIER"], company_id=company_id):
+        if any(r["company_id"] == str(company_id) and r["role"] == "EXPORTS" for r in db.root_list() or []):
+            raise CustodyError("E-EXPORT-ROOT-EXISTS: the company already has an EXPORTS root")
+        with db.fenced():  # REV-023 H2I-B02/B03: the folder is created and registered under one authorization
+            folder = _writer(writer.create_folder, f"TFAI-Exports-{company_id}", "root")
+            return _register_root(db, reader, company_id, "EXPORTS", folder, registered_by)
 
 
 def _readback(db, chains, export_id, item, generation, file_id, execution):
@@ -446,8 +551,11 @@ def export_write(db, reader, writer, export_id):
     """Upload every exportable item of a frozen export into its bound destination and read each back.
     Resumable: the destination is bound once; an item whose latest upload already has a current readback is
     left alone; otherwise the latest upload is read back, and uploaded again (next generation) if that fails."""
-    db.compliance_check("EXPORT_WRITER", export_id=export_id)
-    db.compliance_check("VERIFIER", export_id=export_id)
+    with operation(db, ["EXPORT_WRITER", "VERIFIER"], export_id=export_id):
+        return _export_write(db, reader, writer, export_id)
+
+
+def _export_write(db, reader, writer, export_id):
     x = db.export_get({"export_id": str(export_id)})
     if not x:
         raise CustodyError("E-NOT-FOUND: no such export")
@@ -458,9 +566,10 @@ def export_write(db, reader, writer, export_id):
     chains = Chains(reader)
     dest = x["destination"]
     if dest is None:
-        folder = _writer(writer.create_folder, f"export-{export_id}", root["folder_id"])
-        meta = metadata(chains, folder)
-        dest = db.export_destination({"export_id": str(export_id), "folder_id": folder, "observed": meta})
+        with db.fenced():  # REV-023 H2I-B02: created and bound under one registry authorization
+            folder = _writer(writer.create_folder, f"export-{export_id}", root["folder_id"])
+            meta = metadata(chains, folder)
+            dest = db.export_destination({"export_id": str(export_id), "folder_id": folder, "observed": meta})
     else:
         _writer(writer.get, dest["folder_id"])
     execution = str(uuid.uuid4())
@@ -495,13 +604,16 @@ def export_write(db, reader, writer, export_id):
                 out.append({"item": it["item"], "ok": False, "reason": "E-EXPORT-SOURCE-CHANGED"})
                 continue
             name = f"{it['source_id']}"
-        # REV-022 H2I-B02: immediately before each upload, the destination's live chain must still end at the
-        # company's current EXPORTS root of the bound generation; otherwise nothing more is written
-        db.export_destination_check({"export_id": str(export_id), "observed": metadata(chains, dest["folder_id"])})
-        up = _writer(writer.upload, name, dest["folder_id"], data, it["media_type"])
-        entry = db.export_entry({"export_id": str(export_id), "item": it["item"], "dest_file_id": up["id"],
-                                 "upload": {k: up.get(k) for k in ("headRevisionId", "size", "md5Checksum",
-                                                                   "sha256Checksum")}})
+        # REV-022/023 H2I-B02: immediately before each upload, the destination's live chain must still end at the
+        # company's current EXPORTS root of the bound generation; the check, the upload and its entry are one
+        # transaction holding the registry lock (shared) and the compliance binding, so a root registration or a
+        # compliance decision waits for the upload in flight and every later step sees it
+        with db.fenced():
+            db.export_destination_check({"export_id": str(export_id), "observed": metadata(chains, dest["folder_id"])})
+            up = _writer(writer.upload, name, dest["folder_id"], data, it["media_type"])
+            entry = db.export_entry({"export_id": str(export_id), "item": it["item"], "dest_file_id": up["id"],
+                                     "upload": {k: up.get(k) for k in ("headRevisionId", "size", "md5Checksum",
+                                                                       "sha256Checksum")}})
         out.append(_readback(db, chains, export_id, it["item"], entry["generation"], up["id"], execution))
     return {"export_id": str(export_id), "destination": dest["folder_id"], "execution_id": execution, "items": out}
 
@@ -509,8 +621,11 @@ def export_write(db, reader, writer, export_id):
 def export_finalize(db, reader, export_id, actor_email):
     """§8.3: read every latest upload back again in this run, then let the database reconcile the frozen
     inventory against those readbacks (a move or replacement since an earlier readback is seen here)."""
-    db.compliance_check("EXPORT_WRITER", export_id=export_id)
-    db.compliance_check("VERIFIER", export_id=export_id)
+    with operation(db, ["EXPORT_WRITER", "VERIFIER"], export_id=export_id):
+        return _export_finalize(db, reader, export_id, actor_email)
+
+
+def _export_finalize(db, reader, export_id, actor_email):
     x = db.export_get({"export_id": str(export_id)})
     if not x:
         raise CustodyError("E-NOT-FOUND: no such export")
