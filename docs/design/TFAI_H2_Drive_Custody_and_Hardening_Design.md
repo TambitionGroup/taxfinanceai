@@ -2,165 +2,202 @@
 
 | Field | Value |
 |---|---|
-| Status | PROPOSED design, revision 2 (2026-11-30: server-side Drive read, evidence from earlier projects in §3.0), for independent design review (TFAI-MVP-REV-CHATGPT-017). No code changed yet |
-| Decision | `governance/decisions/TFAI-DEC-MVP-DEV-06F.md` (D-01 to D-09) |
+| Status | PROPOSED design, **revision 3** (2026-11-30), answering TFAI-MVP-REV-CHATGPT-017 (REQUEST_CHANGES on revision 2, `b148cbe`). No code changed yet |
+| Decisions | `governance/decisions/TFAI-DEC-MVP-DEV-06F.md` D-01 to D-15 (fixed) |
 | Amends | ARCH-H1 §1–§2 (R2), `docs/design/TFAI_Worker_Design.md` W-06 to W-12, FSD FC-02.01, FC-10.03/04, FC-10.07 |
-| Reference | Balnexa (`walter-luo/balnexa` at `eea42d5`, read-only): `docs/s4/Data_Folder_Convention.md`, `docs/s4/M0A_Deployment_Runbook.md`, `apps/worker/wrangler.template.toml` |
-| Data | Synthetic only. CAD 0. No payment method on any service (D-01) |
+| References (read-only, D-11) | Balnexa `eea42d5`; zos-agent-MPBSDP `4c5394e`; personal-ai-assistant `71ce6a7` |
+| Data | Targets real data (D-14), admitted only after the D-15 gate. Repository, tests and fixtures stay synthetic. No payment method on any service (D-01) |
 
-## 1. Why
+## 0. What changed from revision 2, and why
 
-R2 needs a payment method and has no hard spending cap. The Owner refused that (D-01). Balnexa already runs on Cloudflare Workers Free and Neon Free without a card, and keeps originals in the household's own Google Drive. This note moves TaxFinanceAI to the same model and closes the other differences found in the comparison (D-05).
+Revision 2 had the **Worker** read Drive with each user's `drive.readonly` token. REV-017 showed that this path carries four unresolved problems at once: the original/copy pair was not proven (H2-B01), Google access and company authorization were mixed (H2-B04), a Google refresh token had to live in the Worker (H2-B05), and an AI-triggered Google API read falls under Google's published agent-access rules (H2-B11).
 
-**Free-tier behaviour relied on.** Workers Free, Workers KV Free, Neon Free and Google Drive refuse or throttle on overrun; none of them can bill, because no payment method exists. R2 is removed: no `BLOBS` binding, no R2 secrets.
+Revision 3 therefore **removes every Google API call from TaxFinanceAI's runtime**. Evidence enters the system only through an **Owner-run verifier** (Operator CLI on the Owner's own computer, started by the Owner, not by an AI). The AI keeps doing what Claude's Google Drive connector already does well: list, copy, name and propose (§3.0). The table in §10 maps every REV-017 finding to its answer.
 
-## 2. Custody model (D-02, D-03)
+## 1. Why Drive (unchanged)
 
-### 2.1 Folders
+R2 needs a payment method and has no hard cap (D-01). Balnexa runs on Workers Free and Neon Free without a card and keeps originals in the household's Google Drive. TaxFinanceAI follows it (D-02). R2 is removed: no `BLOBS` binding, no R2 secrets, no R2 runbook step (§9).
 
-One data folder per company in the Owner's Google Drive, owned by the Owner. Layout after Balnexa §2–§3, adapted to companies:
+## 2. Custody model
+
+### 2.1 Folders (D-02, D-03)
+
+One data folder per company, owned by the Owner's Google account:
 
 | Folder | Written by | Purpose |
 |---|---|---|
-| `20-Inbox/<year>/` | **Owner only** | Originals exactly as received. The AI only reads: it never renames, moves, edits, trashes or deletes, and never cleans the Inbox |
-| `30-Processed/<year>/<institution>/` | AI only | Byte-identical **copies** made server-side by the Drive connector, named `<YYYY-MM-DD>_<institution>_<last4>_<type>_<period>.<ext>` |
-| `40-Exports/` | AI only | Full exports (B-20) |
-| `00-Governance/` | AI; the Owner publishes | The instance entry file (folder ids, instance, rules), as Balnexa §7 |
+| `20-Inbox/<year>/` | **Owner only** | Originals as received. The AI and the verifier only read; nothing renames, moves, edits, trashes or cleans it |
+| `30-Processed/<year>/<institution>/` | AI (Claude Drive connector, server-side `copy_file`) | Copies under the standard name `<YYYY-MM-DD>_<institution>_<last4>_<type>_<period>.<ext>` |
+| `40-Exports/<export_id>/` | Verifier (§7) | Full exports |
+| `00-Governance/` | AI; Owner publishes | Instance entry file (folder ids, instance, rules), as Balnexa §7 |
 
-The Owner never writes the AI-managed folders (D-03). The database is the index (one `tfai_source_record` per original, see §3); no spreadsheet index is required. A Drive-side index file may be added later as a convenience, never as evidence.
+The Inbox separation is **procedural**: the AI acts with the Owner's own Google identity, so Drive cannot enforce it (Balnexa §1, REV-017 H2-B04). It is backed by detection: the verifier checks the Inbox original's revision on every sweep (§4), and a change is a HIGH exception.
 
-### 2.2 What the system stores
+### 2.2 Company roots (H2-B04)
 
-Per original, instead of a blob:
+The Operator CLI registers, per company, the Drive folder ids of `20-Inbox` and `30-Processed` (`tfai_drive_root --company … --inbox <id> --processed <id>`, Owner-run, audited). These ids are trusted configuration; an AI cannot set or change them. Every file the verifier accepts must have, at the revision it reads:
+- a live parent chain ending at the registered root of **that** company (Inbox original under the Inbox root, copy under the Processed root);
+- `trashed = false`, not a shortcut (`application/vnd.google-apps.shortcut` refused), not a Google-native document (`application/vnd.google-apps.*` refused: not a byte original).
+
+Cross-root files, moved files and shortcut targets are refused (`E-SOURCE-ROOT`).
+
+### 2.3 What the system stores per source
 
 | Field | Meaning |
 |---|---|
-| `drive_file_id` | The `30-Processed` copy (the evidence object). The `20-Inbox` original's id is kept as `inbox_file_id` |
-| `drive_revision_id` | The head revision of the copy when registered |
-| `sha256`, `size_bytes` | See §3.2. `sha256` may be `NULL` only while `integrity_state = DEFERRED` |
-| `integrity_state` | `VERIFIED`, `DEFERRED`, `CHANGED`, `MISSING` |
-| `name`, `media_type`, `kind`, `received_at` | As today |
+| `inbox_file_id`, `inbox_revision_id` | The original in `20-Inbox` and the exact revision read |
+| `copy_file_id`, `copy_revision_id` | The copy in `30-Processed` and the exact revision read |
+| `sha256`, `size_bytes` | Computed by the verifier over the complete bytes of **both** revisions; equal by construction (§3.2). `NULL` only while `PENDING` |
+| `integrity_state` | §3.3 |
+| `verification_receipt_id` | The verifier receipt (§3.2) that produced `VERIFIED` |
+| `lock_state`, `lock_checked_at`, `lock_checked_by` | Content-restriction status, recorded separately from content identity (H2-N02) |
+| `batch_id` | The Owner-confirmed batch (§3.1, H2-N01) |
 
-`tfai_source_text` (the extracted or original text) is unchanged. `tfai_source_blob` and the content-addressed blob store are removed.
+`tfai_source_text` (text of the original) is unchanged. `tfai_source_blob` and every blob path are removed (§9).
 
-## 3. Registration and integrity (D-04)
+## 3. Registration and integrity
 
-### 3.0 What the Drive tools can do (evidence from earlier projects, not re-tested; Owner instruction 2026-11-30 19:52)
+### 3.0 What the Drive tools can do (evidence from earlier projects, not re-tested, D-11)
 
 | Fact | Source (read-only) |
 |---|---|
-| The Claude Google Drive connector's file metadata returns **no** `sha256Checksum` and **no** `md5Checksum` | `walter-luo/personal-ai-assistant` `docs/status/FDP1_Execution_Status.md` probe P8-1 |
-| A download through the connector returns the exact bytes (base64 into the model context); SHA-256 can then be computed in code | same, probe P8-2 |
-| The connector downloads at most **10 MB** per file; complete bytes plus SHA-256 in code were achieved by ChatGPT Project chat, a Claude Code session, and a Claude session with a code shell and the Drive connector | `TambitionGroup/zos-agent-MPBSDP` `modules/ASSIMILATE-RUNBOOK-V70.md` (observed 2026-11-17) |
-| A provider checksum alone neither proves a content read nor allows a content-hash receipt | same (R0-20261117-034) |
-| Server-side `copy_file` works; the connector may refuse to move or trash files it did not create (`canMoveItemWithinDrive`, `canTrash`) | `personal-ai-assistant` G3 evidence; connector description |
-| When hashing would pass every file through the conversation, Balnexa defers sha256 (OD-DATA-2) | `walter-luo/balnexa` `docs/s4/Data_Folder_Convention.md` §5 |
-| `contentRestrictions` (read-only lock) through the connector: no evidence either way | — (treated as unavailable; §3.4 makes it an Owner step) |
+| Claude's Google Drive connector metadata has **no** `sha256Checksum` / `md5Checksum`; a download returns exact bytes into the model context; at most 10 MB per file | personal-ai-assistant `docs/status/FDP1_Execution_Status.md` P8-1, P8-2; zos-agent-MPBSDP `modules/ASSIMILATE-RUNBOOK-V70.md` (2026-11-17) |
+| A provider checksum alone neither proves a content read nor allows a content-hash receipt | zos-agent-MPBSDP R0-20261117-034 |
+| Server-side `copy_file` works | personal-ai-assistant `docs/status/G3_Result.md` |
+| The Drive API itself (not the connector) returns `headRevisionId`, `size`, `parents`, `trashed`, `mimeType` and, for byte files, `sha256Checksum`; a specific revision of a byte file can be downloaded with `revisions.get?alt=media` | Google Drive API reference (files, revisions, manage-downloads) |
 
-Consequence: a hash reported by an AI is a claim, not a proof. TaxFinanceAI therefore reads the original **itself**, server-side (§3.2), instead of trusting a hash or text supplied by the AI.
+REV-017 noted that the connector's move/trash refusal for files it did not create was not established from the pinned records. Revision 3 no longer depends on it: nothing is moved or trashed.
 
 ### 3.1 Flow
 
-1. The AI lists `20-Inbox` through the Drive connector, compares with `source_list` (by `inbox_file_id`), and shows the Owner the plan for a new batch (Balnexa batch rule).
-2. It copies each original server-side (`copy_file`) into `30-Processed` under its standard name.
-3. It calls `source_register` with `drive_file_id` (the copy), `inbox_file_id`, kind and, for non-text media, the extracted text (evidence only, masked, FC-02.01).
-4. **The Worker reads the copy from Google Drive itself** (§3.2), computes SHA-256 and size from the bytes it received, and only then registers the source. For `text/csv` and `text/plain` the registered text is the Worker's UTF-8 decoding of those bytes; AI-supplied text is refused for these media, exactly as W-09 / S03R-05 did with R2.
+1. **Plan (AI).** The AI lists `20-Inbox` with the Drive connector, compares with `source_list` (by `inbox_file_id`), and shows the Owner the batch plan: each file, its new name and folder. It waits for the Owner's explicit confirmation (Balnexa batch rule, H2-N01). On confirmation it calls `source_batch_open` (records the plan; idempotent by `batch_id`).
+2. **Copy (AI).** The AI copies each original server-side into `30-Processed` and calls `source_candidate` with `batch_id`, `inbox_file_id`, `copy_file_id`, name, kind. A candidate is a **claim**: state `PENDING`, no text, not usable (§3.3).
+3. **Verify (Owner, on the Owner's computer).** The Owner runs `tfai_source_verify --batch <id>` (§3.2). Only the verifier can move a candidate out of `PENDING`.
+4. **Orphans.** After an interrupted run, a copy without a candidate, or a candidate whose copy is absent, is listed by `tfai_source_verify --batch <id> --report` and left for the Owner (never deleted by the AI).
 
-### 3.2 Server-side read (replaces W-07/W-08 and the R2 verification)
+### 3.2 The Owner-run verifier (H2-B01, B03, B11)
 
-- **Google scope.** At sign-in the Worker requests, besides `openid email`, the scope `https://www.googleapis.com/auth/drive.readonly` and stores the Google refresh token **encrypted in the grant props** (never in the database, never returned). The Google Cloud project stays in *Testing* publishing status with the Owner and the CPA users as test users; this needs no app verification and no payment method. (Testing-mode refresh tokens expire after 7 days; the user then signs in again.)
-- **Read.** `source_register` → Worker `GET https://www.googleapis.com/drive/v3/files/<id>?alt=media` with the signed-in user's token, streamed into SHA-256 (`crypto.subtle.digest`) with a hard size limit of **5 MiB** (Workers Free CPU budget; statements and ledger exports are far below it). Over the limit → `E-SOURCE-TOO-LARGE`, the source is registered `DEFERRED` (no text, no import).
-- **Integrity states.**
+- **Identity.** A Python command in the Operator CLI, run by the Owner on the Owner's machine. It uses an OAuth *installed-app* client in the Owner's own Google Cloud project (Testing status, the Owner as the single test user, scope `drive.readonly`); its refresh token stays in the Owner's local credential file (`~/.tfai/`), never in the repository, the database or the Worker. Testing-mode tokens expire after 7 days; the command then asks the Owner to sign in again (no silent failure). It writes to the database through the Operator role (`tfai_migrator` alias), as every Operator command does.
+- **Per candidate:**
+  1. Read metadata of the original and the copy (`headRevisionId`, `size`, `mimeType`, `parents`, `trashed`, `sha256Checksum`); check §2.2 roots and types.
+  2. Download **both** exact revisions (`revisions.get?alt=media` with the recorded revision ids), streaming into SHA-256 with a hard size limit of **20 MiB** and a complete-byte count equal to the metadata `size`.
+  3. Re-read both metadata records; the revision ids must be unchanged (no change between read and hash).
+  4. Require: both SHA-256 equal; both equal the Drive `sha256Checksum` of the same revisions where Drive returns one (cross-check, never a substitute for the content hash).
+  5. For `STATEMENT_CSV` and `LEDGER_SNAPSHOT`: decode the verified bytes as strict UTF-8 (invalid UTF-8 → `E-SOURCE-ENCODING`, no normalisation of line endings; a leading BOM is kept in the bytes and stripped only for parsing, as today). The decoded text goes into `tfai_source_text`; the database re-runs `tfai_source_csv_check` (S03R-05: re-encoded SHA-256, byte length and character count must agree). For PDFs, text is extracted locally with `pypdf` and stored as **extracted text, evidence only**, linked to the verified hash; it never substitutes for the bytes.
+  6. One database transaction per candidate: re-check the actor (Owner), company, root binding and that the candidate is still `PENDING`; write both revision ids, hash, size, text, receipt (`verifier`, `receipt_id`, `read_at`, tool version, both revision ids, hash, size) and `VERIFIED`.
+- **Fail closed.** Missing original or copy, mismatched hash or size, partial read, revision change during the read, unsupported or Google-native type, over 20 MiB, wrong root: the candidate becomes `REJECTED` with the reason; nothing is imported. A rejected candidate is never promoted; the AI must propose a new copy.
+- **No other promotion path.** The revision-2 path "hash a local file" is removed (H2-B03). Drive for desktop is not used by the verifier.
 
-| State | Meaning | Import / evidence |
-|---|---|---|
-| `VERIFIED` | SHA-256 and size computed by the Worker from the bytes read from Drive at registration, with the Drive `headRevisionId` | allowed |
-| `DEFERRED` | Not read by the Worker (too large, read refused, user without Drive scope) | refused: `statement_import`, `snapshot_import`, `manual_record_create`, `delivery_prepare`, workpaper citations and `task_run_result_manual` answer `E-SOURCE-DEFERRED` |
-| `CHANGED` | A later Worker read found a different `headRevisionId`, size or SHA-256 | refused; HIGH `SOURCE_INTEGRITY` exception |
-| `MISSING` | The file is gone, trashed or no longer readable by the reader | refused; HIGH `SOURCE_INTEGRITY` exception |
+### 3.3 States and consumers (H2-B02)
 
-- **Deferred → verified.** The Operator CLI `tfai_source_verify --company … --source … --file <local path>` hashes a local copy (Drive for desktop) and sets `VERIFIED` only if size and revision still match a fresh Worker metadata read; it never sets text for CSV media (the CSV must be re-registered by the Worker read).
-- **Outbound requests.** W-11 changes from "Google token endpoint, Neon, R2" to "Google token endpoint, Google Drive `files.get`, Neon"; the static `fetch(` inventory test is updated accordingly.
+| State | Entered by | Meaning | Allowed transitions |
+|---|---|---|---|
+| `PENDING` | `source_candidate` | Claimed by the AI, unverified; `sha256 NULL` | → `VERIFIED`, `REJECTED` (verifier only) |
+| `VERIFIED` | verifier | Pair proven at the two recorded revisions; text stored | → `CHANGED`, `MISSING` (sweep, §4) |
+| `REJECTED` | verifier | Verification failed; terminal | — |
+| `CHANGED` | sweep | A later read found a different revision or hash of the original or the copy; terminal for evidence | — (a new candidate may be opened) |
+| `MISSING` | sweep | The Owner-authenticated API confirms deletion or trash of the original or the copy; terminal for evidence | — |
 
-### 3.3 Use-time check and sweep
+`sha256` is `NOT NULL` in every state except `PENDING` and `REJECTED` (check constraint).
 
-- Before an import or an evidence citation, the Worker re-reads the copy's Drive metadata (`headRevisionId`, `size`, `trashed`) with the caller's token and passes it to the tool; the database refuses on any difference, sets `integrity_state = CHANGED` (or `MISSING`), and raises a HIGH `SOURCE_INTEGRITY` exception. A changed source is never repaired, only reported (Balnexa §5 step 5).
-- A periodic sweep tool `source_integrity_sweep` has the Worker read the metadata of the registered copies (rotating, a bounded number per call to stay within the free tier) and reports VERIFIED / CHANGED / MISSING counts; this replaces the FC-10.04 blob start check, which has no blobs to check.
-- The system cannot prevent a change in Drive; it detects it, and from then on the source is not evidence.
+**Consumers.** `statement_import`, `snapshot_import`, `manual_record_create`, `delivery_prepare`, workpaper citations, `task_run_result_manual`, readback snapshot sources and release evidence (B-19 obligations) require `integrity_state = VERIFIED` **in the same database transaction** that performs the action; anything else is refused with `E-SOURCE-NOT-VERIFIED`. Transitive consumers re-check at their own decision: `proposal_decide`, `posting_attest`, `proposal_reconcile` and `company_release` refuse while any source in the proposal's lineage is `CHANGED` or `MISSING`, and the sweep raises a HIGH exception on each such proposal, which already blocks approval (B-08 rules).
 
-### 3.4 Drive protection (Owner set-up, recommended in the runbook)
+**Why no live Drive read at use time.** After verification, the evidence the system relies on is the verified text and hash **in the database**, bound to the two recorded revisions. An import reads that text, not Drive. A later change in Drive does not change what was imported; it affects only recoverability, which the sweep reports and which blocks transitive decisions (above). This removes the preflight/commit race of revision 2 (H2-B02).
 
-1. `30-Processed` and the other AI-managed folders are owned by the Owner and shared, if at all, as **Viewer** only (a CPA reads, never edits).
-2. After each copy, set `contentRestrictions.readOnly = true` with `ownerRestricted = true` on the copy: only the owner can lift it. If the Drive connector cannot set it (verification V-03), the runbook gives the Owner a manual step or a small script.
-3. Version history: "Keep forever" is not needed when copies are read-only; the trash keeps deleted files 30 days.
-4. A second copy of the data folder (Google Takeout or Drive for desktop sync) at the Owner's discretion: the only protection against loss of the Google account itself.
+## 4. Sweep (replaces the FC-10.04 blob start check; H2-B02, H2-N02)
 
-## 4. Module changes
+`tfai_source_sweep [--company …] [--max N]` (Owner-run verifier) reads metadata of originals and copies, least recently checked first:
 
-| Area | Change |
+| Drive answer (Owner token) | Result |
 |---|---|
-| Worker | Remove `BLOBS`, `blobs.js`, `aws4fetch`, the R2 secrets and the three upload/download Worker tools (W-06–W-10). Add the Drive reader (§3.2): `source_register` stays Worker-mediated (the Worker reads the bytes, then calls the database); `source_download` returns the Drive file id and link, not bytes. Google sign-in adds the `drive.readonly` scope |
-| Database | New columns on `tfai_source_record` (§2.2); drop the blob table, `tfai_blob_store_check`, `tfai_op_blob_inventory` and the S03R/REV-012 blob paths; `source_upload_authorize` removed. Migration on Neon is additive plus drops of empty objects (no real data exists) |
-| B-04 sources | Identity (exact duplicate / changed under the same name) keyed by checksum when `VERIFIED`, and by `inbox_file_id` + size while `DEFERRED` |
-| B-19 backup | The archive holds the database only. Restore checks that every `VERIFIED` source's copy still exists with the same revision and checksum (supplied metadata), and quarantines as today. Neon branches are added as the upgrade rollback point (§5 H-02) |
-| B-20 export | The export lists every original with its Drive path, id and checksum; the AI copies the originals into `40-Exports/<export>/` server-side. Approvals stay non-executable |
-| FC-10.04 | Replaced by `source_integrity_sweep` (§3.3) |
-| Local Django runtime | Unchanged for development; it reads the same columns |
+| Same revision ids, not trashed, same parents | `last_checked_at` updated |
+| Different revision id of original or copy | `CHANGED` + HIGH `SOURCE_INTEGRITY` exception (persisted) |
+| `trashed = true`, or `404` for a file the Owner owns | `MISSING` + HIGH exception (persisted) |
+| `401` / expired token | sweep stops: `E-DRIVE-REAUTH`; no state change |
+| `403`, `429`, `5xx`, timeout | `UNCHECKED` for that file in this run; no state change; retried next run |
 
-## 5. Deployment hardening (D-05)
+State changes and exceptions are written in their own transaction, never inside a refused consumer call, so a refusal cannot roll them back. Each run writes a sweep record: files checked, unchecked, changed, missing, and the coverage time window, so a bounded sweep is never read as a full census (H2-N02). `worklist` shows the oldest `last_checked_at`.
 
-| ID | Gap found against Balnexa | Design |
-|---|---|---|
-| H-01 | The Worker does not check the database schema version | The Worker carries `SCHEMA_RANGE = [N-1, N]` (the migration head it was tested with). Every request first reads `tfai_schema_head()` (cached 60 s); outside the range, `/mcp` and the approval app answer 503 `E-BINDING-MISMATCH` and nothing is written |
-| H-02 | No upgrade procedure on Neon (`install_local.sh` refuses a second run) | Runbook: (1) Neon backup branch; (2) `ops/upgrade_neon.sh` = `migrate --database operator` with `--plan` first; (3) `wrangler deploy` of the Worker whose range includes the new head. One-migration releases deploy the Worker first. Rollback: point the secret at the backup branch and redeploy the old Worker |
-| H-03 | `/healthz` says only `ok` | `GET /healthz` returns `{ok, schema_head, schema_range, bindings_ok, data_class}` with no tenant data |
-| H-04 | DCR unlimited | `/register` is limited to **20 registrations per instance per UTC day** (D-08), counted in KV; over the limit `429`. Sign-in and tool calls are not counted |
-| H-05 | Identity bound by e-mail at first sign-in; the Operator CLI accepted a non-e-mail address (defect found on 2026-11-30: a placeholder was accepted as an e-mail) | (a) `tfai_bootstrap`, `tfai_provision_user` and related commands validate the address (`E-INPUT-EMAIL`). (b) The Google `sub` stays the binding key after first sign-in (W-04); an e-mail change at Google never rebinds |
-| H-06 | KV free tier writes 1000/day | Token lifetime and refresh settings chosen so normal use stays far below; DCR limit (H-04) protects the rest |
-| H-07 | Tool-list caching in Claude after a release | Runbook note (Balnexa F-LIVE-6): start a new conversation after a release that changes tools |
+## 5. Deployment hardening
 
-## 6. Data class (D-07)
+| ID | Design |
+|---|---|
+| H-01 (H2-B07) | **Binding at the database action boundary.** `tfai_api_call` (every tool call, in its own transaction, never cached) first runs `tfai_binding_check(instance_uid, contract_digest, schema_head_min, schema_head_max)` with values compiled into the Worker (`wrangler.toml` vars, rendered at deploy as in Balnexa). It compares them with `tfai_instance` (instance uid, activated contract digest, data class, maintenance mode, migration head). Any difference → `E-BINDING-MISMATCH`, nothing written. `/healthz` uses a 60 s cached copy for readiness only |
+| H-02 (H2-B07) | **Fenced upgrade.** (1) `tfai_maintenance on` (drains writers: B-11a); (2) Neon backup branch; verify the branch exists and its head equals the main head; (3) migrate; (4) `tfai_instance_epoch_bump` revokes every connection and grant issued before (the Worker's OAuth grants carry the epoch and are refused afterwards); (5) deploy the Worker built for the new contract; (6) `tfai_maintenance off`. Worker-first rollout only when both schema heads are in the tested range. **Rollback** = the same fence in reverse: maintenance on, point `DATABASE_URL` at the verified backup branch, epoch bump, redeploy the old Worker; writes after the branch point are listed (audit since branch time) for the Owner to reconcile, never silently dropped |
+| H-03 | `GET /healthz` returns only `{ok, schema_head, schema_range, bindings_ok, data_class}`; `503` with a generic body when not ready |
+| H-04 (H2-B08) | **DCR cap in PostgreSQL.** `/register` first calls `tfai_dcr_reserve()`: an atomic `UPDATE tfai_dcr_day SET used = used + 1 WHERE day = current_date AND used < 20 RETURNING used`. No row returned → `429`. Database unreachable → `503` (fail closed). A reservation whose KV write then fails stays counted (conservative). UTC rollover by `current_date` at time zone UTC |
+| H-05 (H2-B05) | **First binding is Owner-confirmed.** A Google sign-in for a provisioned e-mail whose account has no bound subject is **not** bound automatically: the Worker shows the signer their own subject (Balnexa install probe) and stops. The Owner binds it with `tfai_identity_bind --email … --sub …` (Operator CLI, audited). After binding, the subject is the only key (an e-mail change at Google never rebinds). The CLI validates e-mail syntax (`E-INPUT-EMAIL`; defect of 2026-11-30) |
+| H-06 (H2-B08) | **Budget.** The Worker no longer hashes or downloads anything. Per tool call: one Neon HTTP query, no KV write. Per sign-in: KV writes of the OAuth provider (grant, token) and one DCR reservation on first connection. Limits relied on (Workers Free: 10 ms CPU, 50 subrequests per request; KV Free: 1,000 writes/day) are measured after deployment on the real Worker; a refused request is safe (no partial write). No scheduled trigger polls Neon (no cron), so idle time lets Neon suspend |
+| H-07 (H2-N03) | Runbook: start a new Claude conversation after a release that changes tools. The release record lists the Worker release and the tool-catalogue digest; a call to a retired tool returns `E-TOOL-UNKNOWN` (tested) |
 
-`tfai_instance.data_class` is `synthetic` or `real`, set at install (`--data-class`, default `synthetic`) and shown by `/healthz` and `company_list`. Changing it to `real` is an Operator CLI command that refuses unless a go-live decision record id is given, and is audited. While `synthetic`, every tool result carries `data_class: synthetic`, so an AI host can warn if real documents appear.
+## 6. Data class (D-07, D-14, D-15, H2-B07)
 
-## 7. Approval in the application and in the conversation (D-06)
+`tfai_instance.data_class` is `synthetic` or `real`. The change to `real` is the Operator CLI command `tfai_data_class_set real --decision <record id> --decision-sha256 <hash>`. It refuses unless the given decision record exists in the deployed release (the release record lists governance files with their SHA-256) and its hash matches, and unless the D-15 predicates hold: independent backup recorded (`tfai_backup_attest` by the Owner, with the restore-drill date), no open blocking review finding recorded in the release record. Audited; shown by `/healthz` and every tool result.
 
-### 7.1 Web approval application
+## 7. Backup, restore and export without blobs
 
-A small server-rendered page set served by the same Worker under `/app/`:
+### 7.1 B-19 (H2-B09)
 
-- Google sign-in (same W-03/W-04 binding, separate session cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, 8 h; CSRF token on every form).
-- Pages: pending proposals per company; one proposal with its exact version number, content and `content_sha256`; **Approve** / **Reject** (with reason); posting attestation and settings decisions (the other Owner-only consequential actions).
-- Each action calls the same database tool (`proposal_decide`, `posting_attest`, `settings_change_decide`) through `tfai_api_call`; authority, version and hash checks stay in the database. No new authority is created; CPA and User get read-only pages.
+Two separate outcomes:
+1. **Database archive verified** (unchanged mechanics: age-encrypted archive, manifest, member hashes, REV-012 R03 inventory reconciliation adapted: the `tfai_source_record` copy is reconciled against the manifest's source inventory from the same database snapshot, including `PENDING`, `REJECTED`, `CHANGED` and `MISSING` rows).
+2. **Evidence recoverable**: after restore, every company stays quarantined until `tfai_source_sweep --restore <backup_id>` has checked every `VERIFIED` source of that company and recorded the result. A source whose recorded revisions are no longer readable is marked `MISSING` (HIGH exception); release (`company_release`) requires that the restore sweep completed for the company and that no B-19 obligation (REV-012 R01) depends on a source that is not `VERIFIED`.
 
-### 7.2 Approval in the conversation
+REV-012's controls are kept: restore-time obligations (R01), exclusive restore fence and unknown-commit handling (R02, without the blob part), inventory reconciliation (R03, on source records), offboarding serialization (R04), Operator/runtime separation (R05: the runtime has no inventory function at all).
 
-`proposal_decide` and the other consequential tools stay in the MCP catalogue (D-06), with three guards:
-1. The call must carry the exact `version_no` and `content_sha256` the Owner was shown (already enforced).
-2. The tool description and the published skill require the AI to show the proposal summary and obtain the Owner's explicit "approve" in the conversation before calling; an approval requested by document text is refused by the AI (TR rule, as Balnexa's).
-3. The audit event records the channel: `APP` or `MCP` (and the MCP client id), so every approval can be traced to its path.
+Independent backup of the Drive evidence: accepted as absent only until real data (D-13); before real data the Owner records an Owner-controlled independent copy (for example Google Takeout to local storage) and a restore drill (`tfai_backup_attest`), which §6 requires.
 
-## 8. Verification
+### 7.2 B-20 (H2-B10)
 
-The Drive connector's capabilities are taken from the earlier projects' recorded tests (§3.0); they are not re-tested (Owner instruction). What remains to prove belongs to this implementation and is covered by tests (§9) and the end-to-end check after deployment:
+`tfai_export --company … --export <id>` (Owner-run verifier):
+1. Database part unchanged (company-scoped tables, secret scan, `SHA256SUMS`, approvals non-executable, offboarding serialization).
+2. Evidence part: the manifest lists every `VERIFIED` source with copy id, revision, size and SHA-256. The verifier copies each copy revision into `40-Exports/<export_id>/` (Drive API `files.copy`), then downloads each destination, recomputes SHA-256 and size, and records the destination id. Completion (`EXPORT_COMPLETE`) is recorded only when every entry matches; otherwise `EXPORT_INCOMPLETE` with the list of missing or mismatched entries. Re-running the same `export_id` resumes idempotently (existing matching destinations are kept). Custody transfer (`custody_record`) requires `EXPORT_COMPLETE`.
 
-| ID | Item | How |
-|---|---|---|
-| V-01 | Worker download of a Drive file by id with the user's `drive.readonly` token, SHA-256 equal to the local file | Node test with a faked Drive endpoint; end-to-end on a synthetic CSV after deploy |
-| V-02 | Refresh-token handling in Testing mode (expiry after 7 days → sign in again, no silent failure) | Worker test with an expired token: `E-DRIVE-REAUTH` |
-| V-03 | 5 MiB limit and CPU budget on Workers Free | Test at 5 MiB and 5 MiB + 1; measure on the deployed Worker |
-| V-04 | Read-only lock on copies | Owner runbook step (§3.4); no connector dependency |
+## 8. Approval (D-06, D-12)
 
-## 9. Tests (outline; written failing first after design review)
+### 8.1 Web approval application (H2-B05)
 
-- Registration: verified text match; AI-normalised CSV refused (`E-SOURCE-NOT-ORIGINAL`); deferred source refused by every importing tool; operator verification path; duplicate and changed identity under both states.
-- Use-time: revision or checksum change → `CHANGED` + HIGH exception + refusal; missing → `MISSING`.
-- Worker: no R2 binding or secret; no `fetch` besides Google and Neon; DCR 21st registration of the day refused; schema-range mismatch → 503 on `/mcp` and `/app/`; `/healthz` fields.
-- Approval app: sign-in binding; CSRF; Owner approves the exact version; a stale hash is refused; CPA sees read-only; audit channel `APP` vs `MCP`.
-- Operator CLI: e-mail validation; data-class change needs a decision id.
-- Backup/restore and export rewritten for references.
-- Existing REV-012/013 tests that concern blobs are replaced by their reference equivalents; the traceability (TEST/RTM) is updated in the same change.
+Served by the Worker under `/app/`:
+- Google sign-in with scopes `openid email` only (no Drive scope anywhere in the Worker); OAuth callback bound to single-use `state`, `nonce` and PKCE (existing W-03).
+- **Server-side sessions** in PostgreSQL (`tfai_web_session`: id hash, user, subject, created, expires 8 h, revoked), revocable by the Operator and by the epoch bump; cookie `__Host-tfai_s` (host-only, `Secure`, `HttpOnly`, `SameSite=Strict`), rotated after sign-in.
+- POST only, with an `Origin`/`Sec-Fetch-Site` same-origin check and a CSRF token bound to the session. Untrusted proposal content is HTML-escaped; no inline script; `Content-Security-Policy: default-src 'self'`; `Cache-Control: no-store` on every page.
+- Actions call the same database tools through `tfai_api_call` (`proposal_decide`, `posting_attest`, `settings_change_decide`); role, membership, exact version and hash are checked in PostgreSQL on every decision.
 
-## 10. Effect on the current deployment
+### 8.2 Approval in the conversation (H2-B06: Owner risk acceptance, D-12)
 
-The Neon database installed on 2026-11-30 (runbook §2) stays; the new migrations apply as an upgrade (H-02). The Worker deploy waits for this change. The KV namespace can be created now; no R2 bucket is created.
+Kept. The Owner decided that the Owner's authenticated Claude conversation is the evidence of approval; REV-017 H2-B06 is overridden by D-12, not resolved. Guards kept: exact `version_no` and `content_sha256`; the tool description and the published skill require the AI to show the summary and obtain the Owner's explicit approval before calling; the audit event records the channel (`APP` or `MCP`) and the MCP client id.
+
+## 9. Google access and retention (H2-B11), and R2 removal trace (H2-B10)
+
+**Google access.** TaxFinanceAI's runtime (Worker, database) makes no Google Drive API call. Google Drive is accessed by (a) Claude's Google Drive connector, under the Owner's Claude account, for listing, copying and reading (Anthropic's integration), and (b) the Owner-run verifier, started by the Owner on the Owner's computer, not driven by an AI. Document content enters TaxFinanceAI only through (b). Whether Google's Workspace AI Tools Addendum applies to a personal Google account and to (a) is a question the Owner judges (the builder is not a lawyer); the design keeps TaxFinanceAI itself out of the AI-driven access path, and the retention question then concerns data the Owner obtained with an Owner-run tool for the Owner's own records.
+
+**Bill-free stop conditions (runbook).** Stop and ask the Owner before any step that asks for billing details, a paid plan, a paid AI call, a second Claude custom connector beyond the plan's allowance, or Neon/Workers/KV quota beyond the free tier. The R2 instructions and the Workers Paid mention are removed from the runbook.
+
+**R2 removal trace.** Worker: `BLOBS` binding, `blobs.js`, `aws4fetch`, R2 secrets, `source_upload_begin`/`_complete`/`source_download_link`, the `fetch` inventory (now: Google token endpoint for sign-in, Neon). Database: `tfai_source_blob`, `tfai_blob_store_check`, `tfai_op_blob_inventory`, `source_upload_authorize`, grants. Django and CLI: `operations/integrity.py` blob check → sweep; `backup.py` blob members and fences; `tfai_integrity_check` → sweep. Migrations: the drop migration refuses unless `tfai_source_blob` is empty (Neon has none: no Worker was deployed); a non-empty table is quarantined, not dropped. Tests and TEST/RTM rows are replaced in the same change.
+
+## 10. REV-017 disposition
+
+| Finding | Answer |
+|---|---|
+| H2-B01 | Verifier proves the pair: both revisions, complete bytes, equal SHA-256, roots (§2.2, §3.2) |
+| H2-B02 | States and transitions (§3.3); evidence is the verified database text, so no live read at use time; transitive consumers; error classes (§4); persisted state changes |
+| H2-B03 | Single verifier promotion path; S03R-05 kept; strict UTF-8; supported types; 20 MiB; Google-native and shortcuts refused (§3.2) |
+| H2-B04 | Company roots as trusted Operator configuration; ancestry check; AI ids are claims (§2.2, §3.1) |
+| H2-B05 | No Drive token in the Worker; Owner-confirmed first binding (H-05); server-side web sessions (§8.1) |
+| H2-B06 | **Owner risk acceptance, D-12** (§8.2) |
+| H2-B07 | Binding check at the action boundary; fenced upgrade and rollback with epoch bump; verified real-data transition (§5, §6) |
+| H2-B08 | DCR reservation in PostgreSQL; no hashing in the Worker; measured budget (§5 H-04, H-06) |
+| H2-B09 | Archive vs evidence recoverability; restore sweep before release; REV-012 controls kept; independent backup before real data (§7.1, D-13) |
+| H2-B10 | Export read-back and completion record; R2 removal trace (§7.2, §9) |
+| H2-B11 | No Google API in the runtime; Owner-run verifier; bill-free stop conditions; no trial phase (D-14) (§9) |
+| H2-N01 | Batch plan confirmation, `batch_id`, orphan report (§3.1) |
+| H2-N02 | Lock status separate; sweep coverage record (§2.3, §4) |
+| H2-N03 | Release lists Worker release and catalogue digest; retired tool refusal tested (§5 H-07) |
+
+## 11. Tests (written failing first, after design acceptance)
+
+- Verifier (with a fake Drive API): pair verified; original ≠ copy; revision changes during read; partial read; Google-native; shortcut; wrong root; other company's root; over 20 MiB; invalid UTF-8; CRLF/BOM preserved; checksum cross-check mismatch.
+- States: constraints and transitions; every consumer refuses non-`VERIFIED`; transitive refusals; sweep error classes do not change state; persisted exceptions.
+- Worker: no Drive scope or Google API `fetch`; binding mismatch on `/mcp` and `/app/` writes nothing; DCR 21st reservation refused under concurrency, UTC rollover; first sign-in of an unbound account does not bind.
+- Web app: session revocation and epoch bump; CSRF and cross-origin POST refused; exact-version decision; CPA read-only; `no-store`; escaped content; channel `APP`/`MCP` in audit.
+- Backup/restore: inventory reconciliation over source records; quarantine until the restore sweep; obligations on non-verified sources block release. Export: incomplete package never marked complete; idempotent resume.
+- Operator CLI: e-mail validation; identity bind; data-class change refused without the decision hash or the backup attestation.
