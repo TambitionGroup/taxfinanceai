@@ -15,7 +15,7 @@ Normative words: **must**, **must not**, **may**. Where this text and an older r
 
 1. **Claims vs evidence.** The AI (Claude, through its Google Drive connector) produces *claims*: file ids, names, batch plans, proposals. Only the **Owner-run verifier** (§4) turns a claim into *evidence*. PostgreSQL enforces every financial and authorization invariant. The Worker is an interface only.
 2. **No Google API in the runtime.** The Worker and the database make no Google Drive call and hold no Google Drive credential. Google sign-in in the Worker uses `openid email` only.
-3. **No card (D-01).** Workers Free, Workers KV Free, Neon Free, Google Drive and Google Cloud (installed-app OAuth, Testing status) are used without a payment method. Any step that asks for billing details, a paid plan, a paid AI call, a second Claude custom connector beyond the plan's allowance, or quota beyond a free tier **stops** for the Owner. R2 is removed (§12).
+3. **No card (D-01).** Workers Free, Workers KV Free, Neon Free, Google Drive and Google Cloud (installed-app OAuth in the mode selected by the Owner's compliance decision, Personal or External/Testing: §4.2, §11.2; H2R6-N01) are used without a payment method. Any step that asks for billing details, a paid plan, a paid AI call, a second Claude custom connector beyond the plan's allowance, or quota beyond a free tier **stops** for the Owner. R2 is removed (§12).
 4. **History is never rewritten.** Verification receipts, custody events, admission and compliance records are append-only.
 
 ## 2. Folders and roots
@@ -91,7 +91,9 @@ The receipt claims only that the bytes read between M1 and M2 had that hash whil
 
 Then: both files' SHA-256 and size must be equal. For `STATEMENT_CSV` and `LEDGER_SNAPSHOT`: strict UTF-8 decoding of the verified bytes, no line-ending normalisation, BOM kept in the bytes; the database re-runs `tfai_source_csv_check` (S03R-05). PDFs: local text extraction with `pypdf`, stored as evidence-only text linked to the hash; parser failure gives `extraction = FAILED`, bytes still verified.
 
-**Commit (one transaction per candidate):** check actor (Owner), company, candidate still `PENDING`, root versions current and the chain rule on the observed complete chains; **data-class gate**: while `data_class = synthetic`, only companies with `purpose = RECOVERY_DRILL` accept a commit (no real evidence before admission, §11); insert the receipt and binding no. 1 (`ORIGINAL`); set `VERIFIED`, hash, size, text. Any failure → `REJECTED` with the reason (terminal; the AI must propose a new copy). The receipt id is generated before the media read and the commit is idempotent on it (uncertain commit, duplicate submission: H2R3-N04).
+**Commit (one transaction per candidate):** check actor (Owner; Owner amendment A-1 below), company, candidate still `PENDING`, root versions current and the chain rule on the observed complete chains; **data-class gate**: while `data_class = synthetic`, only companies with `purpose = RECOVERY_DRILL` accept a commit (no real evidence before admission, §11); insert the receipt and binding no. 1 (`ORIGINAL`); set `VERIFIED`, hash, size, text. Any failure → `REJECTED` with the reason (terminal; the AI must propose a new copy). The receipt id is generated before the media read and the commit is idempotent on it (uncertain commit, duplicate submission: H2R3-N04).
+
+**Owner amendment A-1 (TFAI-DEC-MVP-DEV-06G D-G1, 2026-11-30).** The actor of the verifier commit and of the recovery commit (§7) is an active account with an active membership of the company whose role is `OWNER` or `CPA`: the Owner for the Owner's companies, the CPA for a client company (also while it is `OWNER_PENDING`). The actor is checked at the start of the commit and again under the identity lock. Not independently reviewed yet: it is submitted with the implementation review.
 
 ## 5. Consumers (one predicate, H2-B02, H2R4-B02)
 
@@ -255,4 +257,5 @@ Admission: empty instance passes after the drill; missing, failed or mismatched 
 | 3 | `af6e077` | Owner-run verifier, no Google API in the runtime (REV-018: REQUEST_CHANGES) |
 | 4 | `359bd05` | REV-018 corrections as §12 (REV-019: REQUEST_CHANGES) |
 | 5 | `a51a1f4` | Consolidated normative specification; REV-019 corrections (REV-020: REQUEST_CHANGES) |
-| 6 | this commit | REV-020 corrections in place |
+| 6 | `25f6473` | REV-020 corrections in place (REV-021: APPROVE) |
+| 6 + A-1 | DEV-06G I-2 | Owner amendment A-1 (verifier actor OWNER or CPA); §1 OAuth mode wording aligned with §4.2 (H2R6-N01); no other normative change |

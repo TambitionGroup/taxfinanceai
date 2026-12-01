@@ -1,6 +1,6 @@
 # TFAI-DEC-MVP-DEV-06G: work packet DEV-06G (implementation of H-2 revision 6, I-1 to I-5)
 
-Version: 1.0
+Version: 1.1 (2026-11-30: §4 added)
 Status: APPROVED (Product Owner decision)
 Date: 2026-11-30 (America/Toronto)
 Classification: PRIVATE
@@ -42,3 +42,9 @@ Builder interpretation, stated for the Owner: tests are written failing first (�
 | DEV-06G (H-2 I-1 to I-5) | AUTHORIZED |
 | GitHub write access for the builder session | APPROVED (pushes and PR comments on PR #10) |
 | Merge, deployment, real data, paid services | NOT_AUTHORIZED (separate decisions) |
+
+## 4. Owner decisions during the work packet
+
+| ID | Decision | Owner's words (2026-11-30, America/Toronto) |
+|---|---|---|
+| D-G1 | The verifier commit (H-2 §4.2) and the recovery commit (§7) accept as actor an active account with an active membership of the company whose role is **OWNER or CPA**. A CPA therefore runs the verifier for a client company, including one still `OWNER_PENDING`. This amends H-2 §4.2 "check actor (Owner)"; it is recorded in the design as Owner amendment A-1 and is part of the implementation review. | "允许 CPA 成员也能为客户公司运行核验程序，下一步是 I-2" (22:23): allow the CPA member to run the verifier for a client company as well; the next step is I-2 |
