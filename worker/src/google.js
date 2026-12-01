@@ -17,7 +17,7 @@ export async function googleRedirect(env, origin, state) {
   return { url: u.toString(), verifier, nonce };
 }
 
-// Returns {subjectSha256, email} or {error}.
+// Returns {subjectSha256, subject, email} or {error}. The subject is shown only to its own signer (H-05).
 export async function googleIdentity(env, origin, code, { verifier, nonce }, fetchImpl = fetch, now = Date.now()) {
   if (!code) return { error: 'missing code' };
   const res = await fetchImpl(GOOGLE_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -37,5 +37,5 @@ export async function googleIdentity(env, origin, code, { verifier, nonce }, fet
       || c.email_verified !== true || typeof c.sub !== 'string' || !c.sub || typeof c.email !== 'string') {
     return { error: 'id_token claims refused' };
   }
-  return { subjectSha256: await sha256Hex(c.sub), email: c.email };
+  return { subjectSha256: await sha256Hex(c.sub), subject: c.sub, email: c.email };
 }

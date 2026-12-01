@@ -4,7 +4,7 @@
 |---|---|
 | Status | Builder draft. The steps marked **Owner** have not been run yet. Every step that touches Neon, Cloudflare or Google is **unverified** until the first deployment (ARCH-H1 plan, day 9) |
 | Applies to | Architecture H-1 as amended by H-2 (`docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md` rev 6): Cloudflare Worker `worker/`, Neon PostgreSQL 17, Google sign-in; originals in the Owner's Google Drive, no R2. Synthetic data only until the real-data admission of H-2 §11 |
-| H-2 status | Parts I-1 to I-3 (DEV-06G) implemented, builder-tested against a synthetic Drive only: R2 and the blob store are removed; sources are candidates proven by the Owner-run verifier; sweep, recovery, root registration and the export to Drive are Operator commands (§8.1). Not independently reviewed. Hardening (I-4) and admission (I-5) are open |
+| H-2 status | Parts I-1 to I-4 (DEV-06G) implemented, builder-tested against a synthetic Drive and a local database only: R2 and the blob store are removed; sources are candidates proven by the Owner-run verifier; sweep, recovery, root registration and the export to Drive are Operator commands (§8.1); the Worker is bound to its instance, registrations are limited, identities are bound by the Owner, upgrades and rollbacks follow §8.2. Not independently reviewed. Admission and the web approval app (I-5) are open |
 | Authority | TFAI-DEC-MVP-DEV-06E (B-22). Cloud resources and deployment are Owner actions (TFAI-DEC-MVP-ARCH-H1) |
 
 Never put a secret in a file in this repository, in a chat, or in a ticket. Every secret below goes into the Cloudflare secret store (`wrangler secret put`) or into an Operator-only environment variable.
@@ -76,18 +76,23 @@ A third OAuth client, also of type *Desktop app*, is the export writer (H-2 §8.
 
 ## 5. Deploy (Owner)
 
+1. Print the binding of the target database and put its values into `worker/wrangler.toml` `[vars]` (H-2 §9 H-01; they are not secrets): `manage.py tfai_contract` → `INSTANCE_UID`, `CONTRACT_DIGEST`, `SCHEMA_HEAD_MIN` = `SCHEMA_HEAD_MAX` = `schema_head`, `DEPLOY_EPOCH`.
+2. Deploy and check readiness:
+
 ```sh
 cd worker && npm ci --ignore-scripts && npx wrangler deploy
-curl -s <PUBLIC_ORIGIN>/healthz        # expect: ok
+curl -s <PUBLIC_ORIGIN>/healthz        # expect: {"ok":true,"schema_head":1,"schema_range":[1,1],"bindings_ok":true,"data_class":"SYNTHETIC"}
 ```
 
-Deploy only a commit that has a release record (§9).
+A `503 {"ok":false}` means the database is unreachable or the build's binding does not match (wrong instance, contract, schema head or epoch). Deploy only a commit that has a release record (§9). When the release changes the tool-catalogue digest (the release record names it), start a new Claude conversation afterwards (H-07).
+
+Client registrations (`/register`) are limited to 20 per UTC day (`429` beyond, H-04).
 
 ## 6. Connect Claude (Owner)
 
 Add a custom connector with the URL `<PUBLIC_ORIGIN>/mcp`.
 1. Sign in through the consent page and then Google.
-2. A Google account that was not provisioned is refused with `E-SIGNIN-UNKNOWN`.
+2. The first time, the page says the Google account is not linked yet and shows an identifier (the Google subject). The person gives it and their e-mail to the Owner, who runs `manage.py tfai_identity_bind --email <account e-mail> --sub <identifier>` (H-05). Then sign in again. Sign-in never links an account by its e-mail address.
 
 ## 7. End-to-end check (Owner with the builder; synthetic data only)
 
@@ -115,6 +120,7 @@ Record the results in a dated evidence note under `evidence/` (Owner/integration
 | Verify / restore | `manage.py tfai_backup_verify --archive … --identity …`, then `manage.py tfai_restore …` into a fresh, empty instance. Companies come back quarantined (FC-10.03). For each company run `manage.py tfai_source_sweep --company <id> --restore` (§8.1); `company_release` answers `E-RESTORE-SWEEP-REQUIRED` until a complete restore sweep exists and every source a restore obligation depends on is recoverable (H-2 §6, §10) |
 | Custody | The blob integrity check is retired with the blob store (H-2 §12). Custody of the originals is observed by `tfai_source_sweep` (§8.1), at least once per freshness window (`tfai_instance.custody_freshness_days`, default 7); an unconfirmed source blocks approvals, attestations and exports that depend on it (`E-EVIDENCE-NOT-RECOVERABLE`) |
 | OAuth housekeeping | Expired grants expire by KV TTL. No cron is configured |
+| Independent backup coverage (H-2 §10) | After each run of the Owner's independent backup: `manage.py tfai_backup_manifest --company <id> --dir <local backup folder> --out manifest.json`, then `manage.py tfai_backup_attest --company <id> --manifest manifest.json --as <Owner e-mail>`. `worklist` shows the verified sources not yet covered |
 | Secret rotation | `wrangler secret put …` then `wrangler deploy` |
 
 ### 8.1 Owner-run custody commands (H-2 §2.2, §4, §6, §7, §8; parts I-2 and I-3)
@@ -131,6 +137,29 @@ Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USE
 | Export to Drive | 1. In the conversation the Owner calls `export_open` (returns `export_id`). 2. `manage.py tfai_export_write --export <id>`: one sub-folder under the export folder, every exportable item copied and read back; run again after an interruption. 3. `manage.py tfai_export_finalize --export <id> --as <Owner e-mail>`: fresh readback, then `INCOMPLETE`, `INVENTORY_REPORT_COMPLETE` or `EVIDENCE_PACKAGE_COMPLETE` with a manifest SHA-256. `export_status` shows the result and whether the package is still current. Do not move or replace files in the export folder: that ends the package's currency |
 | Custody transfer | `custody_record` with `status=COMPLETE`, `evidence_source_id` and the `export_id` of a current `EVIDENCE_PACKAGE_COMPLETE` export; otherwise `E-EXPORT-INCOMPLETE` |
 | Recover | Put the file from the independent backup into `30-Processed` through the Drive UI, then `manage.py tfai_source_recover --company <id> --source <id> --file <backup file> --copy-file-id <new copy id> --as <e-mail>`. Both the local file and the new copy must have the proven SHA-256 (`E-RECOVER-HASH` otherwise); the copy becomes the next binding |
+
+### 8.2 Upgrade, rollback and measurements (H-2 §9 H-02, H-06)
+
+**Upgrade.** `tfai_maintenance --on` (drains writers) → create a Neon backup branch and check it exists with the same head as main → `migrate` → `tfai_epoch_bump` → `tfai_contract` → deploy the Worker with the new binding (§5) → check that the previous Worker build is refused (`/healthz` of a preview of the old build answers 503) → `tfai_maintenance --off`. Deploy the Worker first only when both schema heads are within its tested range.
+
+**Rollback.**
+1. Maintenance on for both the current and the target branch.
+2. Rename the abandoned branch `abandoned-<ts>`; do not delete it before reconciliation.
+3. Point `DATABASE_URL` at the target.
+4. `tfai_epoch_bump --floor <highest epoch ever deployed>`.
+5. Create a new OAuth KV namespace and put its id into `wrangler.toml`.
+6. Note the target's last audit id (`SELECT max(id) FROM tfai_audit_event`, the branch point). Set `TFAI_ABANDONED_DB_URL` (read access to the abandoned branch; only in the environment), then `tfai_rollback_inventory --since-audit-id <id> --label abandoned-<ts>`. Revocations of the abandoned branch are re-applied at once; today's registrations are used up.
+7. Deploy (§5) and check that the old deployment and old grants are refused.
+8. For every open item, `tfai_rollback_reconcile --item <id> --disposition REAPPLIED|DISPOSITIONED --note <why> --as <Owner e-mail>`.
+
+While an instance-level item is open, the instance stays in maintenance (`E-ROLLBACK-OPEN`). A company with an open company-level item stays quarantined; it is released with `company_release` after its restore sweep (`tfai_source_sweep --restore`) and a fresh snapshot.
+
+**Measurements after deployment (H-06).** In the Cloudflare dashboard, take one week's figures and record them in a dated evidence note:
+- CPU time and subrequests per `tools/call`, per sign-in and per `/register`;
+- KV writes per sign-in;
+- Neon compute hours per idle day.
+
+The budget is the free plans.
 
 ## 9. Release procedure (builder; T12-05)
 

@@ -23,7 +23,7 @@ SYSTEM_ID="$(psql "$TFAI_PG_SUPER_URL" -XAtq -c 'SELECT system_identifier FROM p
 env_json() {  # PYTEST_EXIT SMOKE_EXIT POST_CLEAN POST_COMMIT
   "$PY" - "$OUT/environment.json" "$RUN_ID" "$COMMIT" "$SERVER_VERSION" "$SERVER_VERSION_NUM" "$SERVER_PORT" \
     "$SYSTEM_ID" "$1" "$2" "$3" "$4" <<'PY'
-import json, platform, sys
+import json, os, platform, sys
 import django, psycopg
 (path, run_id, commit, server, server_num, server_port, system_id,
  pytest_exit, smoke_exit, post_clean, post_commit) = sys.argv[1:]
@@ -34,7 +34,11 @@ json.dump({"run_id": run_id, "evidence_class": "BUILDER", "commit": commit, "cle
            "python": platform.python_version(), "django": django.get_version(), "psycopg": psycopg.__version__,
            "uname": " ".join(platform.uname()[i] for i in (0, 2, 4)),
            "pytest_exit": None if pytest_exit == "" else int(pytest_exit),
-           "smoke_exit": None if smoke_exit == "" else int(smoke_exit)}, open(path, "w"), indent=1)
+           "smoke_exit": None if smoke_exit == "" else int(smoke_exit),
+           # H-2 §9 H-07: the database contract the tested commit installs (tool-catalogue digest, schema head)
+           "contract_digest": os.environ.get("TFAI_EVIDENCE_CONTRACT_DIGEST") or None,
+           "schema_head": int(os.environ["TFAI_EVIDENCE_SCHEMA_HEAD"]) if os.environ.get("TFAI_EVIDENCE_SCHEMA_HEAD") else None},
+          open(path, "w"), indent=1)
 PY
 }
 env_json "" "" "" ""
@@ -53,6 +57,10 @@ echo "pytest_exit=$STATUS smoke_exit=$SMOKE"
 # Post-run source identity: nothing but this run's directory may have changed.
 POST_COMMIT="$(git rev-parse HEAD)"
 if [ -z "$(git status --porcelain --untracked-files=all -- . ":(exclude)$OUT")" ]; then POST_CLEAN=true; else POST_CLEAN=false; fi
+TEST_DB_URL="${TFAI_PG_SUPER_URL%/*}/${TFAI_DB_NAME:-tfai_test_main}"
+TFAI_EVIDENCE_CONTRACT_DIGEST="$(psql "$TEST_DB_URL" -XAtq -c 'SELECT tfai_contract_digest()' 2>/dev/null || true)"
+TFAI_EVIDENCE_SCHEMA_HEAD="$(psql "$TEST_DB_URL" -XAtq -c 'SELECT schema_head FROM tfai_instance WHERE id = 1' 2>/dev/null || true)"
+export TFAI_EVIDENCE_CONTRACT_DIGEST TFAI_EVIDENCE_SCHEMA_HEAD
 env_json "$STATUS" "$SMOKE" "$POST_CLEAN" "$POST_COMMIT"
 "$PY" -I tools/validate_run.py "$OUT" > /dev/null || exit 2
 "$PY" -I tools/derive_test_status.py "$OUT" | tee "$OUT/derived_status.json"

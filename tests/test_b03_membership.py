@@ -124,6 +124,7 @@ def test_clean_install_security_catalog(fx):
                      "tfai_sweep_run",  # H-2 I-2
                      "tfai_export", "tfai_export_item", "tfai_export_destination", "tfai_export_entry",
                      "tfai_export_readback", "tfai_export_completion",  # H-2 I-3
+                     "tfai_backup_attestation", "tfai_backup_coverage",  # H-2 I-4
                      "tfai_account", "tfai_csv_mapping", "tfai_statement", "tfai_txn_line", "tfai_economic_event",
                      "tfai_event_member", "tfai_manual_record", "tfai_manual_match",  # B-05
                      "tfai_profile_version", "tfai_ledger_designation", "tfai_proposal", "tfai_proposal_version",
@@ -151,7 +152,8 @@ def test_clean_install_security_catalog(fx):
     # Only non-tenant tables are without RLS: the instance singleton and the R-GLOBAL currency reference.
     globals_ = {"tfai_instance", "tfai_currency", "tfai_authority", "tfai_tool", "tfai_connection",
                 "tfai_exception_subject", "tfai_skill_template", "tfai_clock_override", "tfai_evidence_ref_key",
-                "tfai_product_template", "tfai_checklist_item", "tfai_secret_sentinel"}
+                "tfai_product_template", "tfai_checklist_item", "tfai_secret_sentinel",
+                "tfai_dcr_day", "tfai_rollback", "tfai_rollback_item"}  # H-2 I-4: instance-level, Operator only
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

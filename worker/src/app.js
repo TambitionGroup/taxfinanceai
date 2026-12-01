@@ -1,6 +1,6 @@
 // W-02: one Worker that is the OAuth 2.1 authorization server (consent, then Google) and the MCP resource.
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
-import { database, neonQuery } from './db.js';
+import { bindingOf, database, neonQuery } from './db.js';
 import { googleIdentity, googleRedirect } from './google.js';
 import { handleMcp } from './mcp.js';
 import { escapeHtml } from './util.js';
@@ -22,17 +22,59 @@ function redirect(location, headers = new Headers()) {
   return new Response(null, { status: 302, headers });
 }
 
-// deps: { query(env) -> (text, params) => rows, fetch } (tests inject a local PostgreSQL and a fake Google)
+const jsonResponse = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
+  status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
+const HEALTH_TTL_MS = 60_000;  // H-03: readiness only may be cached
+
+// deps: { query(env) -> (text, params) => rows, fetch, now } (tests inject a local PostgreSQL and a fake Google)
 export function createWorker(deps = {}) {
   const makeQuery = deps.query ?? neonQuery;
   const fetchImpl = deps.fetch ?? ((...a) => fetch(...a));
+  const now = deps.now ?? (() => Date.now());
+  const db = (env) => database(makeQuery(env), bindingOf(env));
   let provider;
+  let health = null;
+
+  // H-03: {ok, schema_head, schema_range, bindings_ok, data_class} or a generic 503
+  async function healthz(env) {
+    if (health && now() - health.at < HEALTH_TTL_MS) return jsonResponse(health.body, health.body.ok ? 200 : 503);
+    let body;
+    try {
+      const h = await db(env).health();
+      body = h && h.ok ? { ok: true, schema_head: h.schema_head, schema_range: h.schema_range,
+        bindings_ok: h.bindings_ok, data_class: h.data_class } : { ok: false };
+    } catch {
+      body = { ok: false };
+    }
+    health = { at: now(), body };
+    return jsonResponse(body, body.ok ? 200 : 503);
+  }
+
+  // H-04: one reservation of the UTC day (at most 20) before the provider registers a client; behind H-01
+  async function register(request, env, ctx) {
+    let r;
+    try {
+      r = await db(env).reserveRegistration();
+    } catch {
+      return jsonResponse({ error: 'temporarily_unavailable' }, 503);
+    }
+    if (!r || !r.ok) {
+      return r && r.code === 'E-DCR-LIMIT'
+        ? jsonResponse({ error: 'too_many_registrations' }, 429, { 'retry-after': '3600' })
+        : jsonResponse({ error: 'temporarily_unavailable' }, 503);
+    }
+    try {
+      return await provider.fetch(request, env, ctx);
+    } catch {
+      return jsonResponse({ error: 'temporarily_unavailable' }, 503);  // the reservation stays counted
+    }
+  }
 
   const apiHandler = {
     async fetch(request, env, ctx) {
       const p = ctx.props ?? {};
       const cred = { user_id: String(p.user_id ?? ''), connection_id: String(p.connection_id ?? '') };
-      return handleMcp(request, { db: database(makeQuery(env)), env, cred });
+      return handleMcp(request, { db: db(env), env, cred });
     },
   };
 
@@ -40,7 +82,7 @@ export function createWorker(deps = {}) {
     async fetch(request, env) {
       const url = new URL(request.url);
       const oauth = env.OAUTH_PROVIDER;
-      if (url.pathname === '/healthz') return new Response('ok', { headers: { 'cache-control': 'no-store' } });
+      if (url.pathname === '/healthz') return healthz(env);
       if (url.pathname === '/authorize' && request.method === 'GET') {
         const authReq = await oauth.parseAuthRequest(request);
         const d = await oauth.describeConsent(authReq);
@@ -72,7 +114,16 @@ export function createWorker(deps = {}) {
         const resumed = await oauth.finishUpstream(request);
         const id = await googleIdentity(env, url.origin, url.searchParams.get('code'), resumed.data, fetchImpl);
         if (id.error) return page('Sign-in refused', '<p>Google sign-in could not be verified.</p>', resumed.headers, 403);
-        const s = await database(makeQuery(env)).signin(id.subjectSha256, id.email);
+        const s = await db(env).signin(id.subjectSha256, id.email);
+        if (!s.ok && s.code === 'E-SIGNIN-UNBOUND') {
+          // H-05: the person sees their own Google subject; the Owner binds it with tfai_identity_bind
+          return page('Not linked yet', '<p>This Google account is not linked to a TaxFinanceAI account yet.</p>'
+            + '<p>Give this identifier and your e-mail address to the Owner of TaxFinanceAI, then sign in again:</p>'
+            + `<p><code>${escapeHtml(id.subject)}</code></p>`, resumed.headers, 403);
+        }
+        if (!s.ok && s.code === 'E-BINDING-MISMATCH') {
+          return page('Unavailable', '<p>TaxFinanceAI is being updated. Try again later.</p>', resumed.headers, 503);
+        }
         if (!s.ok) {
           return page('Sign-in refused', `<p>This Google account is not linked to a TaxFinanceAI account (${escapeHtml(s.code)}).</p>`,
             resumed.headers, 403);
@@ -106,6 +157,7 @@ export function createWorker(deps = {}) {
     async fetch(request, env, ctx) {
       const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
       provider ??= build(origin);
+      if (new URL(request.url).pathname === '/register' && request.method === 'POST') return register(request, env, ctx);
       return provider.fetch(request, env, ctx);
     },
   };

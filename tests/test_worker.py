@@ -1,6 +1,7 @@
 """DEV-06E MCP Worker (docs/design/TFAI_Worker_Design.md): runs the Worker's Node test suite against this
 session's PostgreSQL 17 test database, as tfai_app, with synthetic accounts created here. KV and Google are faked
 inside the Node tests; any other outbound request fails them. H-2 §12: the Worker has no R2 and no upload path."""
+import hashlib
 import json
 import os
 import secrets
@@ -9,9 +10,10 @@ import subprocess
 import uuid
 from pathlib import Path
 
+import psycopg
 import pytest
 
-from .conftest import app_dsn, super_dsn
+from .conftest import app_dsn, migrator_dsn, super_dsn
 from .fixtures import make_user
 from .test_b03_membership import create_self, grant
 
@@ -30,17 +32,31 @@ def node_env(tmp_path_factory, bootstrapped):
     assert shutil.which("node"), "node 22 is required for the Worker tests"
     assert (WORKER / "node_modules").is_dir(), "run `npm ci` in worker/ first (ops/run_tests.sh does)"
     tmp = tmp_path_factory.mktemp("fx_worker")
-    u = {k: make_user(k, tmp) for k in ("OWNER-WK", "STRANGER-WK", "REVOKE-WK")}
+    u = {k: make_user(k, tmp) for k in ("OWNER-WK", "STRANGER-WK", "REVOKE-WK", "UNBOUND-WK")}
     grant(u["OWNER-WK"], "COMPANY_CREATE")
     a = create_self(u["OWNER-WK"], "CO-WK Worker Synthetic")
     fixture = {"owner_email": u["OWNER-WK"].email, "owner_user_id": str(u["OWNER-WK"].pk), "company_id": str(a),
                "other_company_id": str(uuid.uuid4()), "stranger_email": u["STRANGER-WK"].email,
-               "revoke_email": u["REVOKE-WK"].email}
+               "revoke_email": u["REVOKE-WK"].email, "unbound_email": u["UNBOUND-WK"].email}
     for k in ("owner", "stranger", "revoke"):
-        fixture[f"{k}_sub"] = f"google-{k}-{secrets.token_hex(8)}"
+        fixture[f"{k}_sub"] = sub = f"google-{k}-{secrets.token_hex(8)}"
+        # H-2 §9 H-05: the Owner binds each Google subject (tfai_identity_bind); sign-in never binds by e-mail
+        bind_identity(fixture[f"{k}_email"], sub)
+    fixture["binding"] = binding()
     env = dict(os.environ, TFAI_WORKER_FIXTURE=json.dumps(fixture), TFAI_WORKER_TEST_DSN=_uri(app_dsn()),
                TFAI_WORKER_SUPER_DSN=_uri(super_dsn()))
     return env
+
+
+def bind_identity(email, sub):
+    with psycopg.connect(migrator_dsn(), autocommit=True) as conn:
+        conn.execute("SELECT tfai_op_identity_bind(%s::jsonb)", [json.dumps({
+            "email": email, "subject_sha256": hashlib.sha256(sub.encode()).hexdigest(), "bound_by": "operator"})])
+
+
+def binding():
+    with psycopg.connect(migrator_dsn(), autocommit=True) as conn:
+        return conn.execute("SELECT tfai_op_instance_binding()").fetchone()[0]
 
 
 def run_node(env, *files):
@@ -53,7 +69,7 @@ def run_node(env, *files):
 @pytest.mark.tid("T01-01", "T02-08")
 def test_worker_signin_mcp_tools_and_candidates(node_env):
     out = run_node(node_env, "test/worker.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 8" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 13" in out, out[-2000:]
 
 
 

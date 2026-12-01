@@ -55,7 +55,9 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
             "tfai_backup", "tfai_backup_verify", "tfai_restore",  # B-19 Operator CLI (H-2: no blob integrity check)
             "tfai_drive_login", "tfai_drive_root_register", "tfai_source_verify", "tfai_source_sweep",
             "tfai_source_recover",  # H-2 I-2: the Owner-run custody commands
-            "tfai_export_root_init", "tfai_export_write", "tfai_export_finalize"}  # H-2 I-3
+            "tfai_export_root_init", "tfai_export_write", "tfai_export_finalize",  # H-2 I-3
+            "tfai_identity_bind", "tfai_contract", "tfai_epoch_bump", "tfai_rollback_inventory",
+            "tfai_rollback_reconcile", "tfai_backup_manifest", "tfai_backup_attest"}  # H-2 I-4
 # H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
 # only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)
 OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},

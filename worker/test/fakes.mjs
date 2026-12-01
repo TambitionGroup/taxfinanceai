@@ -1,7 +1,7 @@
 // In-memory KV binding, a recording fetch for Google, and a guard that fails any other request.
 
 export class FakeKV {
-  constructor() { this.m = new Map(); }
+  constructor() { this.m = new Map(); this.failPut = false; }
   async get(key, opts) {
     const e = this.m.get(key);
     if (!e || (e.exp && e.exp <= Date.now())) return null;
@@ -9,6 +9,7 @@ export class FakeKV {
     return type === 'json' ? JSON.parse(e.v) : e.v;
   }
   async put(key, value, opts = {}) {
+    if (this.failPut) throw new Error('injected KV failure');
     this.m.set(key, { v: String(value), exp: opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : 0,
       metadata: opts.metadata ?? null });
   }

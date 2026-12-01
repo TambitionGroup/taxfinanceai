@@ -37,6 +37,9 @@ def repo(tmp_path):
         f = r / rel
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(f"synthetic fixture {rel}\n")
+    (r / "worker" / "src").mkdir(parents=True)
+    (r / "worker" / "src" / "app.js").write_text("// synthetic worker\n")
+    (r / "worker" / "package.json").write_text('{"version": "0.1.0"}')
     (r / "app.py").write_text("print('synthetic')\n")
     git(r, "add", "-A")
     git(r, "commit", "-q", "-m", "code")
@@ -47,7 +50,8 @@ def repo(tmp_path):
         {"nodeid": "tests/test_x.py::test_a", "when": "call", "outcome": "passed", "tids": ["T01-01"]},
         {"nodeid": "tests/test_x.py::test_b", "when": "call", "outcome": "passed", "tids": ["T01-01", "T12-05"]}]}
     (run / "test_results.json").write_text(json.dumps(results))
-    (run / "environment.json").write_text(json.dumps({"commit": tested, "server_version": "PostgreSQL 17.12"}))
+    (run / "environment.json").write_text(json.dumps({"commit": tested, "server_version": "PostgreSQL 17.12",
+                                                      "contract_digest": "c" * 64, "schema_head": 1}))
     (run / "TFAI_TEST_MVP_0.3_builder_derived.csv").write_text(
         "Test_ID,Priority,Execution_Status,Independent_Status\nT01-01,P0,PASS,NOT_EXECUTED\nT12-05,P2,PASS,NOT_EXECUTED\n")
     inputs = {n: sha(run / n) for n in ("test_results.json", "environment.json")}
@@ -74,6 +78,9 @@ def test_release_record_binds_commit_fixture_hashes_and_per_assertion_results(re
     assert by_id["T01-01"]["builder_status"] == "PASS" and by_id["T01-01"]["independent_status"] == "NOT_EXECUTED"
     assert {c["nodeid"] for c in by_id["T01-01"]["cases"]} == {"tests/test_x.py::test_a", "tests/test_x.py::test_b"}
     assert all(c["outcome"] == "passed" for a in rec["assertions"] for c in a["cases"])
+    # H-2 §9 H-07: the record names the database contract and the Worker release
+    assert rec["contract"] == {"tool_catalogue_digest": "c" * 64, "schema_head": 1}
+    assert rec["worker_release"]["version"] == "0.1.0" and len(rec["worker_release"]["src_sha256"]) == 64
     out = load().write_record(repo["root"], rec)
     assert json.loads(out.read_text())["tested_commit"] == repo["tested"] and out.with_suffix(".md").exists()
 

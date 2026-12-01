@@ -46,6 +46,17 @@ def _refuse(why):
     raise ReleaseRefused(why)
 
 
+def _worker_release(root):
+    """H-2 §9 H-07: the Worker release the record names (package version and a digest of its source)."""
+    pkg, src = root / "worker" / "package.json", root / "worker" / "src"
+    if not pkg.exists() or not src.is_dir():
+        return None
+    h = hashlib.sha256()
+    for f in sorted(src.rglob("*.js")):
+        h.update(f.relative_to(root).as_posix().encode() + b"\0" + f.read_bytes() + b"\0")
+    return {"version": json.loads(pkg.read_text()).get("version"), "src_sha256": h.hexdigest()}
+
+
 def build_record(root, run_dir):
     root, run = Path(root).resolve(), Path(run_dir).resolve()
     if _git(root, "status", "--porcelain"):
@@ -112,6 +123,9 @@ def build_record(root, run_dir):
         "evidence": {"run_id": run.name, "path": str(run.relative_to(root)),
                      "files": {p.name: _sha(p) for p in sorted(run.iterdir()) if p.is_file()}},
         "fixture_hashes": {rel: _sha(root / rel) for rel in FIXTURE_FILES if (root / rel).exists()},
+        "contract": {"tool_catalogue_digest": env.get("contract_digest"), "schema_head": env.get("schema_head")},
+        "worker_release": _worker_release(root),
+        "client_note": "a release that changes the tool-catalogue digest needs a new Claude conversation (H-07)",
         "status_counts": counts,
         "assertions": assertions,
         "not_included": ["independent acceptance (ChatGPT review records)", "Owner go-live decision", "deployment"],
@@ -127,6 +141,9 @@ def write_record(root, rec):
              f"- Status: **{rec['status']}** (builder evidence; not accepted)",
              f"- Tested commit: `{rec['tested_commit']}`; head: `{rec['head_commit']}`",
              f"- Evidence: `{rec['evidence']['path']}`",
+             f"- Database contract: tool-catalogue digest `{rec['contract']['tool_catalogue_digest']}`, "
+             f"schema head `{rec['contract']['schema_head']}`; Worker release: `{json.dumps(rec['worker_release'])}`",
+             f"- {rec['client_note']}",
              f"- Assertion status counts: {json.dumps(rec['status_counts'], sort_keys=True)}", "",
              "| Fixture file | SHA-256 |", "|---|---|"]
     lines += [f"| `{k}` | `{v}` |" for k, v in rec["fixture_hashes"].items()]

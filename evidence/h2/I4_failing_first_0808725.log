@@ -1,0 +1,73 @@
+# H-2 I-4 tests run against the pre-change commit 0808725 (tests/test_h2_i4_hardening.py, tests/test_w01_worker_db.py, tests/test_worker.py and worker/test/*.mjs copied into a worktree of that commit).
+# Command: ops/run_tests.sh -q -p no:cacheprovider tests/test_h2_i4_hardening.py tests/test_w01_worker_db.py tests/test_worker.py ; exit=1
+# Cause: the binding, registration limit, identity binding, rollback and backup attestation functions and commands do not exist at 0808725; the one pass is the unchanged runtime-cannot-write-connections case
+E       AssertionError: ('member_invite', {'ok': False, 'code': 'E-ROLE-INVALID'})
+E           psycopg.errors.UndefinedFunction: function tfai_op_identity_bind(jsonb) does not exist
+E           LINE 1: SELECT tfai_op_identity_bind($1::jsonb)
+E                          ^
+E           HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+E           psycopg.errors.UndefinedFunction: function tfai_op_identity_bind(jsonb) does not exist
+E           LINE 1: SELECT tfai_op_identity_bind($1::jsonb)
+E                          ^
+E           HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+E           psycopg.errors.UndefinedFunction: function tfai_op_instance_binding() does not exist
+E           LINE 1: SELECT tfai_op_instance_binding()
+E                          ^
+E           HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+E           psycopg.errors.UndefinedFunction: function tfai_op_instance_binding() does not exist
+E           LINE 1: SELECT tfai_op_instance_binding()
+E                          ^
+E           HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+E           psycopg.errors.UndefinedColumn: column "deploy_epoch" of relation "tfai_instance" does not exist
+E           LINE 1: UPDATE tfai_instance SET deploy_epoch = 99
+E                                            ^
+E           psycopg.errors.UndefinedFunction: function tfai_op_instance_binding() does not exist
+E           LINE 1: SELECT tfai_op_instance_binding()
+E                          ^
+E           HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+E           Failed: DID NOT RAISE CommandError
+E           Failed: DID NOT RAISE CommandError
+E           Failed: DID NOT RAISE CommandError
+E           Failed: DID NOT RAISE CommandError
+E           Failed: DID NOT RAISE CommandError
+E           Failed: DID NOT RAISE CommandError
+E           Failed: DID NOT RAISE CommandError
+E           Failed: DID NOT RAISE CommandError
+E           psycopg.errors.UndefinedFunction: function tfai_op_instance_binding() does not exist
+E           LINE 1: SELECT tfai_op_instance_binding()
+E                          ^
+E           HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+E               KeyError: 'tfai_backup_manifest'
+E               django.core.management.base.CommandError: Unknown command: 'tfai_backup_manifest'
+E           psycopg.errors.UndefinedFunction: function tfai_op_instance_binding() does not exist
+E           LINE 1: SELECT tfai_op_instance_binding()
+E                          ^
+E           HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+E       KeyError: 'code'
+E       AssertionError: assert 'E-SIGNIN-UNKNOWN' == 'E-SIGNIN-UNBOUND'
+E         
+E         - E-SIGNIN-UNBOUND
+E         ?            ^ ^ -
+E         + E-SIGNIN-UNKNOWN
+E         ?            ^^ ^
+ERROR tests/test_h2_i4_hardening.py::test_rollback_keeps_the_instance_and_companies_held_until_every_item_is_reconciled
+ERROR tests/test_worker.py::test_worker_signin_mcp_tools_and_candidates - psy...
+ERROR tests/test_worker.py::test_worker_static_rules - psycopg.errors.Undefin...
+FAILED tests/test_h2_i4_hardening.py::test_every_bound_action_refuses_a_mismatched_binding_and_writes_nothing
+FAILED tests/test_h2_i4_hardening.py::test_a_tool_catalogue_change_changes_the_contract_digest
+FAILED tests/test_h2_i4_hardening.py::test_the_runtime_cannot_change_the_binding_or_the_registration_count
+FAILED tests/test_h2_i4_hardening.py::test_at_most_twenty_registrations_per_utc_day_also_concurrently
+FAILED tests/test_h2_i4_hardening.py::test_operator_commands_validate_e_mail_addresses[no-at-sign]
+FAILED tests/test_h2_i4_hardening.py::test_operator_commands_validate_e_mail_addresses[two@@synthetic.invalid]
+FAILED tests/test_h2_i4_hardening.py::test_operator_commands_validate_e_mail_addresses[x@nodot]
+FAILED tests/test_h2_i4_hardening.py::test_operator_commands_validate_e_mail_addresses[sp ace@synthetic.invalid]
+FAILED tests/test_h2_i4_hardening.py::test_operator_commands_validate_e_mail_addresses[a@-bad.invalid]
+FAILED tests/test_h2_i4_hardening.py::test_operator_commands_validate_e_mail_addresses[.dot@synthetic.invalid]
+FAILED tests/test_h2_i4_hardening.py::test_operator_commands_validate_e_mail_addresses[quote"d@synthetic.invalid]
+FAILED tests/test_h2_i4_hardening.py::test_operator_commands_validate_e_mail_addresses[]
+FAILED tests/test_h2_i4_hardening.py::test_the_owner_binds_a_google_subject_and_sign_in_never_binds_by_e_mail
+FAILED tests/test_h2_i4_hardening.py::test_backup_attestation_covers_exactly_the_matching_verified_sources
+FAILED tests/test_h2_i4_hardening.py::test_the_deployment_epoch_rises_only_in_maintenance_and_ends_the_old_build
+FAILED tests/test_w01_worker_db.py::test_w04_signin_finds_the_subject_the_owner_bound
+FAILED tests/test_w01_worker_db.py::test_w04_signin_refuses_unknown_conflicting_revoked_inactive_and_other_providers
+17 failed, 1 passed, 3 errors in 12.47s

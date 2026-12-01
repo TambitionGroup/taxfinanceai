@@ -47,3 +47,47 @@ def writer_guard(alias):
         row = cur.fetchone()
     if row and row[0] == "MAINTENANCE":
         raise CommandError("E-MAINTENANCE")
+
+
+# H-2 §9 H-05: Operator CLI e-mail addresses are validated before any lookup or write
+_EMAIL_LOCAL = set("abcdefghijklmnopqrstuvwxyz0123456789.!#$%&'*+/=?^_`{|}~-")
+
+
+def normalized_email(raw):
+    """Lower-cased, trimmed address; CommandError E-INPUT-EMAIL unless it is a plain addr-spec
+    (local part of printable ASCII atoms, a dotted domain of LDH labels; no spaces, quotes or comments)."""
+    email = (raw or "").strip().lower()
+    local, at, domain = email.rpartition("@")
+    labels = domain.split(".")
+    ok = (at == "@" and 0 < len(local) <= 64 and len(email) <= 254 and set(local) <= _EMAIL_LOCAL
+          and not local.startswith(".") and not local.endswith(".") and ".." not in local and len(labels) >= 2
+          and all(0 < len(lb) <= 63 and lb[0] != "-" and lb[-1] != "-"
+                  and all(c.isascii() and (c.isalnum() or c == "-") for c in lb) for lb in labels))
+    if not ok:
+        raise CommandError("E-INPUT-EMAIL")
+    return email
+
+
+def op_result(alias, run):
+    """Run ``run(cursor)`` (one literal Operator statement) in a transaction; a TFA01 refusal becomes a
+    CommandError carrying its code. Returns the first column of the first row."""
+    from django.db import DatabaseError, transaction
+
+    from tenancy.errors import from_db_error
+
+    try:
+        with transaction.atomic(using=alias):
+            with connections[alias].cursor() as cur:
+                run(cur)
+                row = cur.fetchone()
+    except DatabaseError as exc:
+        err = from_db_error(exc)
+        if err is None:
+            raise
+        raise CommandError(err.code) from exc
+    val = row[0] if row else None
+    if isinstance(val, str) and val[:1] in "{[":
+        import json
+
+        val = json.loads(val)  # Django's psycopg loader hands jsonb over as text
+    return val

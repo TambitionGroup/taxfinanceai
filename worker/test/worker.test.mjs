@@ -28,9 +28,11 @@ const fakeFetch = async (url, init) => {
   return Response.json({ id_token: idToken(claims), access_token: 'unused' });
 };
 const worker = createWorker({ query: () => (text, params) => pool.query(text, params).then((r) => r.rows), fetch: fakeFetch });
+const B = FX.binding ?? {};
 const env = {
   OAUTH_KV: new FakeKV(), PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: 'tfai-test.apps.example',
-  GOOGLE_CLIENT_SECRET: 'google-secret',
+  GOOGLE_CLIENT_SECRET: 'google-secret', INSTANCE_UID: B.instance_uid, CONTRACT_DIGEST: B.contract_digest,
+  SCHEMA_HEAD_MIN: String(B.schema_head), SCHEMA_HEAD_MAX: String(B.schema_head), DEPLOY_EPOCH: String(B.deploy_epoch),
 };
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 const req = (path, init = {}) => worker.fetch(new Request(`${ORIGIN}${path}`, { redirect: 'manual', ...init }), env, ctx);
@@ -202,6 +204,105 @@ describe('H-2 candidates through the Worker', () => {
     assert.deepEqual(row, { integrity_state: 'PENDING', blob_sha256: null });
     assert.equal((await tool(stranger, 'source_candidate', { company_id: FX.company_id, batch_id: batch, inbox_file_id: 'SYNa',
       copy_file_id: 'SYNb', name: 'x.csv', media_type: 'text/csv' })).structuredContent.code, 'E-NOT-FOUND');
+  });
+});
+
+// ---------------------------------------------------------------- H-2 I-4 (§9 H-01, H-03, H-04, H-05, H-06)
+const registration = () => ({ method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ redirect_uris: [CLIENT_REDIRECT], client_name: 'Synthetic MCP client',
+    token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'] }) });
+const dayUsed = async (day) => (await superQuery('SELECT used FROM tfai_dcr_day WHERE day = $1::date', [day]))[0]?.used ?? 0;
+async function atClock(iso, fn) {
+  await superQuery('INSERT INTO tfai_clock_override (id, at) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET at = $1', [iso]);
+  try {
+    return await fn();
+  } finally {
+    await superQuery('DELETE FROM tfai_clock_override');
+  }
+}
+
+describe('H-01 binding', () => {
+  test('a build for another epoch, contract or instance is refused on every database action', async () => {
+    for (const over of [{ DEPLOY_EPOCH: String(B.deploy_epoch + 1) }, { CONTRACT_DIGEST: '0'.repeat(64) },
+      { INSTANCE_UID: crypto.randomUUID() }, { SCHEMA_HEAD_MIN: String(B.schema_head + 1), SCHEMA_HEAD_MAX: String(B.schema_head + 5) }]) {
+      const old = createWorker({ query: () => (text, params) => pool.query(text, params).then((r) => r.rows), fetch: fakeFetch });
+      const e2 = { ...env, ...over };
+      const before = (await superQuery('SELECT count(*)::int AS n FROM tfai_audit_event'))[0].n;
+      const h = await old.fetch(new Request(`${ORIGIN}/healthz`), e2, ctx);
+      assert.equal(h.status, 503);
+      assert.deepEqual(await h.json(), { ok: false });
+      const reg = await old.fetch(new Request(`${ORIGIN}/register`, registration()), e2, ctx);
+      assert.equal(reg.status, 503, JSON.stringify(over));
+      const tok = await old.fetch(new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${owner}`,
+        'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'company_create', arguments: { legal_name: 'Synthetic should not exist' } } }) }), e2, ctx);
+      assert.equal((await tok.json()).result.structuredContent.code, 'E-BINDING-MISMATCH');
+      const list = await old.fetch(new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${owner}`,
+        'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) }), e2, ctx);
+      assert.equal((await list.json()).error.message, 'E-BINDING-MISMATCH');
+      assert.equal((await superQuery('SELECT count(*)::int AS n FROM tfai_audit_event'))[0].n, before);  // nothing written
+    }
+  });
+  test('/healthz reports readiness only and is cached for 60 seconds', async () => {
+    let t = 1_000_000;
+    const w = createWorker({ query: () => (text, params) => pool.query(text, params).then((r) => r.rows), now: () => t });
+    const h = await w.fetch(new Request(`${ORIGIN}/healthz`), env, ctx);
+    assert.equal(h.status, 200);
+    const body = await h.json();
+    assert.deepEqual(Object.keys(body).sort(), ['bindings_ok', 'data_class', 'ok', 'schema_head', 'schema_range']);
+    assert.deepEqual([body.ok, body.bindings_ok, body.data_class, body.schema_head], [true, true, 'SYNTHETIC', B.schema_head]);
+    const down = createWorker({ query: () => () => Promise.reject(new Error('neon unavailable')), now: () => t });
+    const d = await down.fetch(new Request(`${ORIGIN}/healthz`), env, ctx);
+    assert.equal(d.status, 503);
+    assert.deepEqual(await d.json(), { ok: false });
+    t += 59_000;
+    assert.equal((await w.fetch(new Request(`${ORIGIN}/healthz`), { ...env, DEPLOY_EPOCH: '999' }, ctx)).status, 200);  // cached
+    t += 2_000;
+    assert.equal((await w.fetch(new Request(`${ORIGIN}/healthz`), { ...env, DEPLOY_EPOCH: '999' }, ctx)).status, 503);
+  });
+});
+
+describe('H-04 client registration (H-06 fault tests)', () => {
+  test('at most 20 per UTC day, also under concurrency; a new UTC day starts again', async () => {
+    await atClock('2031-03-04T23:59:58Z', async () => {
+      await superQuery("INSERT INTO tfai_dcr_day (day, used) VALUES ('2031-03-04', 17) ON CONFLICT (day) DO UPDATE SET used = 17");
+      const res = await Promise.all([0, 1, 2, 3, 4].map(() => req('/register', registration())));
+      assert.deepEqual(res.map((r) => r.status).sort(), [201, 201, 201, 429, 429]);
+      assert.equal(await dayUsed('2031-03-04'), 20);
+      assert.equal((await req('/register', registration())).status, 429);
+    });
+    await atClock('2031-03-05T00:00:01Z', async () => {
+      assert.equal((await req('/register', registration())).status, 201);
+      assert.equal(await dayUsed('2031-03-05'), 1);
+    });
+    await superQuery("DELETE FROM tfai_dcr_day WHERE day IN ('2031-03-04', '2031-03-05')");
+  });
+  test('a KV failure after the reservation and an unavailable database give 503 and register nothing', async () => {
+    await atClock('2031-04-01T12:00:00Z', async () => {
+      env.OAUTH_KV.failPut = true;
+      try {
+        assert.equal((await req('/register', registration())).status, 503);
+      } finally {
+        env.OAUTH_KV.failPut = false;
+      }
+      assert.equal(await dayUsed('2031-04-01'), 1);  // the reservation stays counted
+      const down = createWorker({ query: () => () => Promise.reject(new Error('neon unavailable')) });
+      assert.equal((await down.fetch(new Request(`${ORIGIN}/register`, registration()), env, ctx)).status, 503);
+      assert.equal(await dayUsed('2031-04-01'), 1);
+    });
+    await superQuery("DELETE FROM tfai_dcr_day WHERE day = '2031-04-01'");
+  });
+});
+
+describe('H-05 identity binding', () => {
+  test('an unbound Google account sees its own subject; after the Owner binds it, it signs in', async () => {
+    const sub = `google-new-${crypto.randomUUID()}`;
+    const first = await signIn({ sub, email: FX.unbound_email });
+    assert.equal(first.status, 403);
+    assert.ok(first.body.includes(sub), 'the subject is shown to its signer');
+    await superQuery("SELECT tfai_op_identity_bind(jsonb_build_object('email', $1::text, 'subject_sha256', $2::text, "
+      + "'bound_by', 'owner@synthetic.invalid'))", [FX.unbound_email, createHash('sha256').update(sub).digest('hex')]);
+    assert.equal((await signIn({ sub, email: 'any-other@synthetic.invalid' })).status, 200);  // the subject is the key
   });
 });
 
