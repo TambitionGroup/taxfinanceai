@@ -107,3 +107,50 @@ class FakeDrive:
         self._err(folder_id)
         return [{"id": n["id"], "name": n["id"], "mimeType": n["mimeType"]} for n in self.nodes.values()
                 if folder_id in (n.get("parents") or []) and not n.get("trashed")]
+
+
+class FakeWriter:
+    """The export writer's view of the same synthetic Drive (``drive.file``): it sees only what it created.
+    ``revoked`` simulates a revoked grant; ``fail_upload`` raises once for the n-th upload (interruption)."""
+
+    def __init__(self, fake, account=None):
+        self.fake = fake
+        self.account = account or fake.account
+        self.created = set()
+        self.revoked = False
+        self.uploads = 0
+        self.fail_upload = None
+
+    def _check(self, file_id):
+        if self.revoked:
+            raise DriveError("REAUTH", "injected: grant revoked")
+        if file_id != "root" and file_id not in self.created:
+            raise DriveError("NOT_FOUND", "HTTP 404 (not created by this app)")
+
+    def account_email(self):
+        if self.revoked:
+            raise DriveError("REAUTH", "injected: grant revoked")
+        return self.account
+
+    def get(self, file_id):
+        self._check(file_id)
+        n = self.fake.nodes[file_id]
+        return {"id": n["id"], "mimeType": n["mimeType"], "trashed": n["trashed"], "parents": list(n["parents"])}
+
+    def create_folder(self, name, parent):
+        self._check(parent)
+        folder = f"SYNwf{secrets.token_hex(10)}"
+        self.fake.add_folder(folder, self.fake.my_drive if parent == "root" else parent, name=name)
+        self.created.add(folder)
+        return folder
+
+    def upload(self, name, parent, data, mime):
+        self._check(parent)
+        self.uploads += 1
+        if self.fail_upload == self.uploads:
+            raise DriveError("TRANSIENT", "injected: connection lost during upload")
+        file_id = self.fake.add_file(f"SYNwu{secrets.token_hex(10)}", parent, data, mime)
+        self.created.add(file_id)
+        meta = self.fake.get(file_id)
+        return {"id": file_id, "headRevisionId": meta["headRevisionId"], "size": meta["size"],
+                "md5Checksum": meta.get("md5Checksum"), "sha256Checksum": meta.get("sha256Checksum")}

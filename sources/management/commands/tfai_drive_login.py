@@ -1,5 +1,6 @@
 """Operator CLI, run by the Owner on the Owner's computer: sign in to Google Drive with the installed-app OAuth
-client (loopback redirect, PKCE, scope drive.readonly) and keep the refresh token in the OS credential store or
+client (loopback redirect, PKCE, scope drive.readonly; with --writer the export writer's own client and scope
+drive.file, §8.1) and keep the refresh token in the OS credential store or
 an owner-only file (H-2 §4.2). Nothing is printed but the sign-in address and the outcome."""
 import http.server
 import secrets
@@ -12,10 +13,14 @@ from sources.management import _custody_cli as cli
 
 
 class Command(BaseCommand):
-    help = "Sign in to Google Drive (drive.readonly) for the Owner-run custody commands (Operator CLI)."
+    help = ("Sign in to Google Drive for the Owner-run custody commands: drive.readonly (verifier), or with --writer "
+            "drive.file (export writer) (Operator CLI).")
+
+    def add_arguments(self, parser):
+        parser.add_argument("--writer", action="store_true", help="sign in the export writer (drive.file)")
 
     def handle(self, *args, **opts):
-        client = cli.drive_client()
+        client = cli.writer_client() if opts["writer"] else cli.drive_client()
         auth = client.auth
         verifier, challenge = drive.OAuth.pkce()
         state = secrets.token_urlsafe(24)

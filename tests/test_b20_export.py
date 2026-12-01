@@ -168,14 +168,17 @@ def test_custody_status_is_append_only_with_evidence(users):
     ev = register(u["OWNER-A"], a, b"Synthetic custody confirmation letter\n", "custody.txt")["source_id"]
     assert code(u["USER-A"], "custody_record", company_id=a, status="COMPLETE", evidence_source_id=ev) == "E-AUTH-ROLE"
     assert code(u["OWNER-A"], "custody_record", company_id=a, status="COMPLETE") == "E-INPUT-EVIDENCE"
-    ok(u["OWNER-A"], "custody_record", company_id=a, status="COMPLETE", evidence_source_id=ev)
-    assert ok(u["USER-A"], "custody_status", company_id=a)["status"] == "COMPLETE"
+    # H-2 §8.3 (I-3): COMPLETE needs a current evidence package; the positive case is in tests/test_h2_i3_export.py
+    assert code(u["OWNER-A"], "custody_record", company_id=a, status="COMPLETE", evidence_source_id=ev) == \
+        "E-EXPORT-INCOMPLETE"
+    assert ok(u["USER-A"], "custody_status", company_id=a)["status"] == "UNVERIFIED"
     assert code(u["CPA-AB"], "custody_record", company_id=a, status="INCOMPLETE") == "E-INPUT-GAP"
     ok(u["CPA-AB"], "custody_record", company_id=a, status="INCOMPLETE", gap="Synthetic: March bank statement not received")
+    ok(u["CPA-AB"], "custody_record", company_id=a, status="INCOMPLETE", gap="Synthetic: April statement not received")
     st = ok(u["OWNER-A"], "custody_status", company_id=a)
     assert st["status"] == "INCOMPLETE"
     assert [(h["status"], h["evidence_source_id"], h["actor_id"]) for h in st["history"]] == [
-        ("COMPLETE", ev, u["OWNER-A"].pk), ("INCOMPLETE", None, u["CPA-AB"].pk)]  # the prior attestation is kept
+        ("INCOMPLETE", None, u["CPA-AB"].pk), ("INCOMPLETE", None, u["CPA-AB"].pk)]  # every event is kept
     assert code(u["OWNER-A"], "custody_record", company_id=a, status="UNVERIFIED") == "E-INPUT-STATUS"
     with pytest.raises(Exception, match="permission denied"):
         with app_tx(u["OWNER-A"], a) as c:

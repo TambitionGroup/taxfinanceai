@@ -1,7 +1,8 @@
 """Google Drive access for the Owner-run Operator commands (H-2 rev 6 §4.2, §6, §7, §2.2).
 
-Read-only: scope ``drive.readonly`` only. Used by the Operator CLI on the Owner's computer, never by the
-runtime (the web process and the Worker hold no Drive credential, H-2 §1). Installed-app OAuth (loopback
+The verifier is read-only: scope ``drive.readonly`` only. The export writer (§8.1) is a separate credential
+with scope ``drive.file``: it reaches only folders and files it created itself. Used by the Operator CLI on
+the Owner's computer, never by the runtime (the web process and the Worker hold no Drive credential, H-2 §1). Installed-app OAuth (loopback
 redirect with PKCE) in the Owner's own Google Cloud project; the OAuth mode (Personal or External/Testing) is
 the Owner's compliance decision (§11.2). Credentials and document bytes are never logged (H2R3-N01).
 
@@ -25,6 +26,9 @@ API = "https://www.googleapis.com/drive/v3"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+WRITER_SCOPE = "https://www.googleapis.com/auth/drive.file"
+UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
+FOLDER_MIME = "application/vnd.google-apps.folder"
 FILE_FIELDS = "id,name,mimeType,trashed,parents,driveId,headRevisionId,size,md5Checksum,sha256Checksum"
 FOLDER_FIELDS = "id,mimeType,trashed,parents,driveId"
 MAX_BYTES = 20 * 1024 * 1024
@@ -84,7 +88,9 @@ class CredentialStore:
     in an owner-only file (mode 0600, refused if any other user can read it)."""
 
     def __init__(self, path=None, account="default"):
-        self.path = Path(path or os.environ.get("TFAI_DRIVE_TOKEN_FILE", Path.home() / ".tfai" / "drive_token.json"))
+        env, name = (("TFAI_DRIVE_TOKEN_FILE", "drive_token.json") if account == "default"
+                     else ("TFAI_DRIVE_WRITER_TOKEN_FILE", f"drive_{account}_token.json"))
+        self.path = Path(path or os.environ.get(env, Path.home() / ".tfai" / name))
         self.account = account
         try:
             import keyring  # optional dependency
@@ -117,15 +123,19 @@ class CredentialStore:
 
 
 class OAuth:
-    """Installed-app OAuth for ``drive.readonly``. ``client`` is the Desktop-app client JSON of the Owner's project."""
+    """Installed-app OAuth for exactly one scope (``drive.readonly`` for the verifier, ``drive.file`` for the export
+    writer). ``client`` is the Desktop-app client JSON of the Owner's project."""
 
-    def __init__(self, client, store, transport=None):
+    def __init__(self, client, store, transport=None, scope=SCOPE):
         installed = client.get("installed") or {}
         self.client_id = installed.get("client_id") or client.get("client_id")
         self.client_secret = installed.get("client_secret") or client.get("client_secret", "")
         self.project_id = installed.get("project_id") or client.get("project_id", "")
         if not self.client_id:
             raise DriveError("PROTOCOL", "the OAuth client JSON has no client_id (Desktop app client expected)")
+        if scope not in (SCOPE, WRITER_SCOPE):
+            raise DriveError("PROTOCOL", "unsupported scope")
+        self.scope = scope
         self.store = store
         self.transport = transport or UrllibTransport()
         self._access = None
@@ -138,7 +148,7 @@ class OAuth:
         return verifier, challenge
 
     def authorization_url(self, redirect_uri, state, challenge):
-        q = {"client_id": self.client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": SCOPE,
+        q = {"client_id": self.client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": self.scope,
              "code_challenge": challenge, "code_challenge_method": "S256", "access_type": "offline",
              "prompt": "consent", "state": state}
         return f"{AUTH_URL}?{urllib.parse.urlencode(q)}"
@@ -157,8 +167,8 @@ class OAuth:
                 raise DriveError("REAUTH", doc.get("error"))
             raise DriveError(_classify(status, raw), f"token endpoint HTTP {status}")
         granted = set((doc.get("scope") or "").split())
-        if granted and granted != {SCOPE}:
-            raise DriveError("PROTOCOL", f"granted scopes {sorted(granted)} differ from {SCOPE}")
+        if granted and granted != {self.scope}:
+            raise DriveError("PROTOCOL", f"granted scopes {sorted(granted)} differ from {self.scope}")
         return doc
 
     def exchange(self, code, verifier, redirect_uri):
@@ -167,14 +177,15 @@ class OAuth:
         if not doc.get("refresh_token"):
             raise DriveError("PROTOCOL", "no refresh token returned (prompt=consent and access_type=offline expected)")
         self.store.save({"client_id": self.client_id, "project_id": self.project_id,
-                         "refresh_token": doc["refresh_token"], "scope": SCOPE})
+                         "refresh_token": doc["refresh_token"], "scope": self.scope})
         self._access, self._expires = doc.get("access_token"), time.time() + int(doc.get("expires_in", 0)) - 60
 
     def access_token(self, force=False):
         if self._access and not force and time.time() < self._expires:
             return self._access
         saved = self.store.load()
-        if not saved or saved.get("client_id") != self.client_id or not saved.get("refresh_token"):
+        if not saved or saved.get("client_id") != self.client_id or not saved.get("refresh_token") \
+                or saved.get("scope", SCOPE) != self.scope:
             raise DriveError("REAUTH", "no stored authorization for this OAuth client")
         doc = self._token({"grant_type": "refresh_token", "refresh_token": saved["refresh_token"],
                            "client_id": self.client_id, "client_secret": self.client_secret})
@@ -242,3 +253,55 @@ class DriveClient:
             token = doc.get("nextPageToken")
             if not token:
                 return out
+
+
+class DriveWriter:
+    """The export writer (§8.1): ``drive.file`` only. It creates its own folders and uploads into them; it never
+    opens anything else, so a folder it did not create answers 404 to it."""
+
+    def __init__(self, auth, transport=None):
+        if auth.scope != WRITER_SCOPE:
+            raise DriveError("PROTOCOL", "the export writer needs the drive.file credential")
+        self.auth = auth
+        self.transport = transport or UrllibTransport()
+
+    def _call(self, method, url, headers, data=None):
+        for attempt in (0, 1):
+            h = dict(headers, authorization=f"Bearer {self.auth.access_token(force=attempt == 1)}")
+            status, _, body = self.transport.request(method, url, h, data)
+            raw = b"".join(body)
+            if status == 200:
+                try:
+                    return json.loads(raw)
+                except ValueError:
+                    raise DriveError("PROTOCOL", "Drive answer is not JSON") from None
+            kind = _classify(status, raw)
+            if kind != "REAUTH" or attempt == 1:
+                raise DriveError(kind, f"HTTP {status}")
+        raise DriveError("REAUTH")
+
+    def get(self, file_id):
+        q = urllib.parse.urlencode({"fields": "id,mimeType,trashed,parents", "supportsAllDrives": "false"})
+        return self._call("GET", f"{API}/files/{urllib.parse.quote(file_id, safe='')}?{q}", {})
+
+    def account_email(self):
+        q = urllib.parse.urlencode({"fields": "user(emailAddress)"})
+        return (self._call("GET", f"{API}/about?{q}", {}).get("user") or {}).get("emailAddress", "")
+
+    def create_folder(self, name, parent):
+        meta = {"name": name, "mimeType": FOLDER_MIME, "parents": [parent]}
+        q = urllib.parse.urlencode({"fields": "id,parents"})
+        return self._call("POST", f"{API}/files?{q}", {"content-type": "application/json; charset=utf-8"},
+                          json.dumps(meta).encode())["id"]
+
+    def upload(self, name, parent, data, mime):
+        """One multipart upload; returns the new file's id, head revision, size and checksums."""
+        boundary = f"tfai-{secrets.token_hex(16)}"
+        meta = json.dumps({"name": name, "parents": [parent], "mimeType": mime}).encode()
+        body = (f"--{boundary}\r\ncontent-type: application/json; charset=utf-8\r\n\r\n".encode() + meta
+                + f"\r\n--{boundary}\r\ncontent-type: {mime}\r\n\r\n".encode() + data
+                + f"\r\n--{boundary}--\r\n".encode())
+        q = urllib.parse.urlencode({"uploadType": "multipart",
+                                    "fields": "id,headRevisionId,size,md5Checksum,sha256Checksum,parents"})
+        return self._call("POST", f"{UPLOAD_API}/files?{q}", {"content-type": f"multipart/related; boundary={boundary}"},
+                          body)

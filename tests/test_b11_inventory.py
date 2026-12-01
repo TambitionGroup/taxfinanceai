@@ -43,6 +43,7 @@ TOOLS = {
     "release_disposition_record", "company_release", "quarantine_status",  # B-19
     "full_export", "company_offboard", "custody_record", "custody_status",  # B-20
     "task_run_result_manual",  # B-23 manual provider
+    "export_open", "export_status",  # H-2 I-3
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
@@ -53,7 +54,8 @@ ROUTES = {"root", "healthz", "login", "logout", "companies", "company_new", "acc
 COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_account", "tfai_maintenance", "runserver",
             "tfai_backup", "tfai_backup_verify", "tfai_restore",  # B-19 Operator CLI (H-2: no blob integrity check)
             "tfai_drive_login", "tfai_drive_root_register", "tfai_source_verify", "tfai_source_sweep",
-            "tfai_source_recover"}  # H-2 I-2: the Owner-run custody commands
+            "tfai_source_recover",  # H-2 I-2: the Owner-run custody commands
+            "tfai_export_root_init", "tfai_export_write", "tfai_export_finalize"}  # H-2 I-3
 # H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
 # only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)
 OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},

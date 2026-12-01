@@ -20,13 +20,31 @@ def drive_client():
     return drive.DriveClient(drive.OAuth(client, drive.CredentialStore()))
 
 
+def writer_client():
+    """The export writer (§8.1): its own Desktop-app OAuth client and credential, scope drive.file only."""
+    path = os.environ.get("TFAI_DRIVE_WRITER_CLIENT_FILE", "")
+    if not path:
+        raise CommandError("E-DRIVE-CONFIG: TFAI_DRIVE_WRITER_CLIENT_FILE (the export writer's OAuth client JSON) is not set")
+    with open(path, encoding="utf-8") as fh:
+        client = json.load(fh)
+    return drive.DriveWriter(drive.OAuth(client, drive.CredentialStore(account="writer"), scope=drive.WRITER_SCOPE))
+
+
 def checked_drive():
-    """The Drive client, refusing unless the signed-in Google account is the configured one (H2R6-N01).
+    """The read-only Drive client, refusing unless the signed-in Google account is the configured one (H2R6-N01).
     The comparison with the Owner's recorded compliance decision is added with admission (part I-5)."""
+    return _checked(drive_client())
+
+
+def checked_writer():
+    """The export writer, under the same check: the same Owner's Google account."""
+    return _checked(writer_client())
+
+
+def _checked(client):
     expected = os.environ.get("TFAI_DRIVE_ACCOUNT", "").strip().lower()
     if not expected:
         raise CommandError("E-DRIVE-CONFIG: TFAI_DRIVE_ACCOUNT (the Owner's Google account e-mail) is not set")
-    client = drive_client()
     try:
         actual = client.account_email().strip().lower()
     except drive.DriveError as e:

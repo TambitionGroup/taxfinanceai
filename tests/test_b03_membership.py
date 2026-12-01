@@ -122,6 +122,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_source_batch", "tfai_drive_root", "tfai_verification_receipt", "tfai_custody_binding",
                      "tfai_custody_observation",  # H-2 I-1
                      "tfai_sweep_run",  # H-2 I-2
+                     "tfai_export", "tfai_export_item", "tfai_export_destination", "tfai_export_entry",
+                     "tfai_export_readback", "tfai_export_completion",  # H-2 I-3
                      "tfai_account", "tfai_csv_mapping", "tfai_statement", "tfai_txn_line", "tfai_economic_event",
                      "tfai_event_member", "tfai_manual_record", "tfai_manual_match",  # B-05
                      "tfai_profile_version", "tfai_ledger_designation", "tfai_proposal", "tfai_proposal_version",

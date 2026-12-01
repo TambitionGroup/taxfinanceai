@@ -13,6 +13,9 @@ identity, results). The database is reached through ``OperatorDB`` (role tfai_mi
   the complete inventory, with the bytes of every source a restore obligation depends on.
 * ``recover``: a copy placed by the Owner in 30-Processed from the independent backup becomes the next binding.
 * ``register_root``: a company's INBOX or PROCESSED root, with the live chains of every current root.
+* ``export_root_init``, ``export_write``, ``export_finalize`` (§8): the writer (``drive.file``) creates the company's
+  EXPORTS root and each export's destination and uploads; the read-only verifier registers the root, reads the
+  destination and every upload back; the database binds and decides (H2R6-N02).
 """
 import datetime
 import hashlib
@@ -83,6 +86,21 @@ class OperatorDB:
 
     def root_register(self, p):
         return self._one(lambda c: c.execute("SELECT tfai_op_root_register(%s::jsonb)", _jsonb(p)))
+
+    def export_get(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_export_get(%s::jsonb)", _jsonb(p)))
+
+    def export_destination(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_export_destination(%s::jsonb)", _jsonb(p)))
+
+    def export_entry(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_export_entry(%s::jsonb)", _jsonb(p)))
+
+    def export_readback(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_export_readback(%s::jsonb)", _jsonb(p)))
+
+    def export_finalize(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_export_finalize(%s::jsonb)", _jsonb(p)))
 
 
 def now():
@@ -341,6 +359,10 @@ def recover(db, drive, company_id, source_id, local_path, copy_file_id, actor_em
 def register_root(db, drive, company_id, role, folder_id, registered_by):
     if role not in ("INBOX", "PROCESSED"):
         raise CustodyError("E-ROOT-INPUT: EXPORTS is created and registered by the export writer (§8.1)")
+    return _register_root(db, drive, company_id, role, folder_id, registered_by)
+
+
+def _register_root(db, drive, company_id, role, folder_id, registered_by):
     chains = Chains(drive)
     meta = drive.get(folder_id, "id,mimeType,trashed,parents,driveId")
     chain, parents, outside = chains.of(meta)
@@ -356,3 +378,108 @@ def register_root(db, drive, company_id, role, folder_id, registered_by):
                "shared_drive": "true" if outside else "false", "parent_count": str(parents),
                "registered_by": registered_by, "current_chains": current}
     return db.root_register(payload)
+
+
+# ---------------------------------------------------------------- §8 export
+EXPORT_PACKAGE_NAME = "database-package.json"
+
+
+def _writer(fn, *args):
+    """A writer call; a missing permission or a revoked grant is E-EXPORT-WRITER-ACCESS (§8.1)."""
+    try:
+        return fn(*args)
+    except DriveError as e:
+        if e.kind in ("REAUTH", "NOT_FOUND", "FORBIDDEN"):
+            raise CustodyError(f"E-EXPORT-WRITER-ACCESS: {e.kind}") from None
+        raise
+
+
+def export_root_init(db, reader, writer, company_id, registered_by):
+    """Once per company: the writer creates ``TFAI-Exports-<company>`` at the top of My Drive (so it may write
+    there), then the read-only verifier registers it as the EXPORTS root (§2.2 checks). A folder the writer did
+    not create is never used."""
+    if any(r["company_id"] == str(company_id) and r["role"] == "EXPORTS" for r in db.root_list() or []):
+        raise CustodyError("E-EXPORT-ROOT-EXISTS: the company already has an EXPORTS root")
+    folder = _writer(writer.create_folder, f"TFAI-Exports-{company_id}", "root")
+    return _register_root(db, reader, company_id, "EXPORTS", folder, registered_by)
+
+
+def _readback(db, chains, export_id, item, generation, file_id, execution):
+    try:
+        obs, _ = read(chains, file_id, keep=False)
+    except DriveError as e:
+        if e.kind == "REAUTH":
+            raise CustodyError("E-DRIVE-REAUTH: sign in again with tfai_drive_login") from None
+        if e.kind in ("NOT_FOUND", "FORBIDDEN"):
+            return {"item": item, "ok": False, "reason": f"E-EXPORT-READBACK-{e.kind}"}  # nothing recorded: no result
+        raise
+    return db.export_readback({"export_id": str(export_id), "item": item, "generation": generation,
+                               "execution_id": execution, "observed": obs})
+
+
+def export_write(db, reader, writer, export_id):
+    """Upload every exportable item of a frozen export into its bound destination and read each back.
+    Resumable: the destination is bound once; an item whose latest upload already has a current readback is
+    left alone; otherwise the latest upload is read back, and uploaded again (next generation) if that fails."""
+    x = db.export_get({"export_id": str(export_id)})
+    if not x:
+        raise CustodyError("E-NOT-FOUND: no such export")
+    root = x["exports_root"]
+    if not root:
+        raise CustodyError("E-ROOT-MISSING: run tfai_export_root_init for the company first")
+    _writer(writer.get, root["folder_id"])  # access check before anything is written (§8.1)
+    chains = Chains(reader)
+    dest = x["destination"]
+    if dest is None:
+        folder = _writer(writer.create_folder, f"export-{export_id}", root["folder_id"])
+        meta = metadata(chains, folder)
+        dest = db.export_destination({"export_id": str(export_id), "folder_id": folder, "observed": meta})
+    else:
+        _writer(writer.get, dest["folder_id"])
+    execution = str(uuid.uuid4())
+    out = []
+    for it in x["items"]:
+        if it["state"] != "EXPORTABLE" or it["readback_current"]:
+            out.append({"item": it["item"], "state": it["state"], "skipped": True})
+            continue
+        if it["entry"]:
+            rb = _readback(db, chains, export_id, it["item"], it["entry"]["generation"], it["entry"]["dest_file_id"],
+                           execution)
+            if rb.get("ok"):
+                out.append(rb)
+                continue
+        if it["item"] == "PACKAGE":
+            data, name = x["package_text"].encode("utf-8"), EXPORT_PACKAGE_NAME
+        else:
+            try:
+                obs, data = read(chains, it["copy_file_id"])
+            except DriveError as e:
+                if e.kind == "REAUTH":
+                    raise CustodyError("E-DRIVE-REAUTH: sign in again with tfai_drive_login") from None
+                out.append({"item": it["item"], "ok": False, "reason": f"E-EXPORT-SOURCE-{e.kind}"})
+                continue
+            if obs["sha256"] != it["expected_sha256"] or len(data) != it["expected_size"]:
+                out.append({"item": it["item"], "ok": False, "reason": "E-EXPORT-SOURCE-CHANGED"})
+                continue
+            name = f"{it['source_id']}"
+        up = _writer(writer.upload, name, dest["folder_id"], data, it["media_type"])
+        entry = db.export_entry({"export_id": str(export_id), "item": it["item"], "dest_file_id": up["id"],
+                                 "upload": {k: up.get(k) for k in ("headRevisionId", "size", "md5Checksum",
+                                                                   "sha256Checksum")}})
+        out.append(_readback(db, chains, export_id, it["item"], entry["generation"], up["id"], execution))
+    return {"export_id": str(export_id), "destination": dest["folder_id"], "execution_id": execution, "items": out}
+
+
+def export_finalize(db, reader, export_id, actor_email):
+    """§8.3: read every latest upload back again in this run, then let the database reconcile the frozen
+    inventory against those readbacks (a move or replacement since an earlier readback is seen here)."""
+    x = db.export_get({"export_id": str(export_id)})
+    if not x:
+        raise CustodyError("E-NOT-FOUND: no such export")
+    chains = Chains(reader)
+    execution = str(uuid.uuid4())
+    for it in x["items"]:
+        if it["state"] == "EXPORTABLE" and it["entry"]:
+            _readback(db, chains, export_id, it["item"], it["entry"]["generation"], it["entry"]["dest_file_id"],
+                      execution)
+    return db.export_finalize({"export_id": str(export_id), "execution_id": execution, "owner_email": actor_email})

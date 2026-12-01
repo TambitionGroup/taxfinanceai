@@ -367,7 +367,7 @@ def test_consumers_require_verified_and_recoverable_sources(pfx, db):
     r = decide(u["OWNER-A"], fx, p)
     assert (r["ok"], r.get("code")) == (False, "E-EVIDENCE-NOT-RECOVERABLE")
     assert code(u["OWNER-A"], "custody_record", company_id=a, status="COMPLETE", evidence_source_id=ev) == \
-        "E-EVIDENCE-NOT-RECOVERABLE"
+        "E-EXPORT-INCOMPLETE"  # I-3: custody transfer needs a current evidence package (tests/test_h2_i3_export.py)
     assert code(u["OWNER-A"], "full_export", company_id=a) == "E-EVIDENCE-NOT-RECOVERABLE"
     wl = ok(u["OWNER-A"], "worklist", company_id=a)["sources"]
     assert wl["verification"]["verified"] >= 2 and wl["verification"]["pending"] >= 1
@@ -379,7 +379,6 @@ def test_consumers_require_verified_and_recoverable_sources(pfx, db):
         DRIVE.move(copy, new_root)
     h2.MAIN.sweep(a)
     assert decide(u["OWNER-A"], fx, p)["ok"]
-    ok(u["OWNER-A"], "custody_record", company_id=a, status="COMPLETE", evidence_source_id=ev)
     assert ok(u["OWNER-A"], "worklist", company_id=a)["sources"]["recoverability"]["not_recoverable"] == 0
 
 

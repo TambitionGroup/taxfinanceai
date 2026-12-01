@@ -4,7 +4,7 @@
 |---|---|
 | Status | Builder draft. The steps marked **Owner** have not been run yet. Every step that touches Neon, Cloudflare or Google is **unverified** until the first deployment (ARCH-H1 plan, day 9) |
 | Applies to | Architecture H-1 as amended by H-2 (`docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md` rev 6): Cloudflare Worker `worker/`, Neon PostgreSQL 17, Google sign-in; originals in the Owner's Google Drive, no R2. Synthetic data only until the real-data admission of H-2 §11 |
-| H-2 status | Parts I-1 and I-2 (DEV-06G) implemented, builder-tested against a synthetic Drive only: R2 and the blob store are removed; sources are candidates proven by the Owner-run verifier; sweep, recovery and root registration are Operator commands (§8.1). Not independently reviewed. Export writer (I-3), hardening (I-4) and admission (I-5) are open |
+| H-2 status | Parts I-1 to I-3 (DEV-06G) implemented, builder-tested against a synthetic Drive only: R2 and the blob store are removed; sources are candidates proven by the Owner-run verifier; sweep, recovery, root registration and the export to Drive are Operator commands (§8.1). Not independently reviewed. Hardening (I-4) and admission (I-5) are open |
 | Authority | TFAI-DEC-MVP-DEV-06E (B-22). Cloud resources and deployment are Owner actions (TFAI-DEC-MVP-ARCH-H1) |
 
 Never put a secret in a file in this repository, in a chat, or in a ticket. Every secret below goes into the Cloudflare secret store (`wrangler secret put`) or into an Operator-only environment variable.
@@ -72,6 +72,8 @@ Put the client id and secret into the Worker secrets (§3).
 
 A second OAuth client, of type *Desktop app*, in the same Google Cloud project, is used only by the Owner-run custody commands on the Owner's computer (§8.1; H-2 §4.2). Its scope is `https://www.googleapis.com/auth/drive.readonly` only. Download its client JSON to the Owner's computer and point `TFAI_DRIVE_CLIENT_FILE` at it; never commit it. While the consent screen is in *Testing*, Google expires the refresh token after 7 days and the commands answer `E-DRIVE-REAUTH`: run `tfai_drive_login` again.
 
+A third OAuth client, also of type *Desktop app*, is the export writer (H-2 §8.1). Its scope is `https://www.googleapis.com/auth/drive.file` only: it reaches only the folders and copies it creates itself. Point `TFAI_DRIVE_WRITER_CLIENT_FILE` at its client JSON and sign it in with `tfai_drive_login --writer`; never commit it.
+
 ## 5. Deploy (Owner)
 
 ```sh
@@ -115,9 +117,9 @@ Record the results in a dated evidence note under `evidence/` (Owner/integration
 | OAuth housekeeping | Expired grants expire by KV TTL. No cron is configured |
 | Secret rotation | `wrangler secret put …` then `wrangler deploy` |
 
-### 8.1 Owner-run custody commands (H-2 §2.2, §4, §6, §7; part I-2)
+### 8.1 Owner-run custody commands (H-2 §2.2, §4, §6, §7, §8; parts I-2 and I-3)
 
-Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USER=tfai_migrator`), plus `TFAI_DRIVE_CLIENT_FILE` (the Desktop-app client JSON, §4) and `TFAI_DRIVE_ACCOUNT` (the Owner's Google account e-mail). Every command refuses with `E-DRIVE-ACCOUNT` when the signed-in Google account is another one. Drive is only read. A CPA member of a client company may run `tfai_source_verify` for that company with the Drive that holds its originals (Owner amendment A-1).
+Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USER=tfai_migrator`), plus `TFAI_DRIVE_CLIENT_FILE` (the verifier's Desktop-app client JSON, §4), `TFAI_DRIVE_WRITER_CLIENT_FILE` (the export writer's, for the export commands) and `TFAI_DRIVE_ACCOUNT` (the Owner's Google account e-mail). Every command refuses with `E-DRIVE-ACCOUNT` when the signed-in Google account is another one. Drive is only read. A CPA member of a client company may run `tfai_source_verify` for that company with the Drive that holds its originals (Owner amendment A-1).
 
 | Task | Command |
 |---|---|
@@ -125,6 +127,9 @@ Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USE
 | Register the folders | `manage.py tfai_drive_root_register --company <id> --role INBOX --folder-id <20-Inbox id>`, then the same with `--role PROCESSED` and the `30-Processed` id. The folder must be in My Drive (not a shared drive), have one parent and not overlap another company's folder. `EXPORTS` is registered by the export writer (part I-3) |
 | Verify a batch | `manage.py tfai_source_verify --batch <batch_id> --as <e-mail>`. Each `PENDING` candidate becomes `VERIFIED` or `REJECTED` with a reason; a temporary Drive error leaves it `PENDING` (run again). `--report` lists copies without a candidate and candidates without a copy and changes nothing |
 | Sweep | `manage.py tfai_source_sweep --company <id> [--max N] [--restore]`. Prints counts (`unchanged`, `changed`, `relocated`, `unavailable`, `deleted`, `skipped`); `CHANGED`, `RELOCATED`, `DELETED`, and `UNAVAILABLE` beyond the window raise one HIGH `SOURCE_INTEGRITY` exception per source |
+| Export folder (once per company) | `manage.py tfai_export_root_init --company <id>`: the writer creates `TFAI-Exports-<company>` at the top of My Drive and the verifier registers it. Never point it at a folder made in the Drive UI: the writer cannot write there (`E-EXPORT-WRITER-ACCESS`) |
+| Export to Drive | 1. In the conversation the Owner calls `export_open` (returns `export_id`). 2. `manage.py tfai_export_write --export <id>`: one sub-folder under the export folder, every exportable item copied and read back; run again after an interruption. 3. `manage.py tfai_export_finalize --export <id> --as <Owner e-mail>`: fresh readback, then `INCOMPLETE`, `INVENTORY_REPORT_COMPLETE` or `EVIDENCE_PACKAGE_COMPLETE` with a manifest SHA-256. `export_status` shows the result and whether the package is still current. Do not move or replace files in the export folder: that ends the package's currency |
+| Custody transfer | `custody_record` with `status=COMPLETE`, `evidence_source_id` and the `export_id` of a current `EVIDENCE_PACKAGE_COMPLETE` export; otherwise `E-EXPORT-INCOMPLETE` |
 | Recover | Put the file from the independent backup into `30-Processed` through the Drive UI, then `manage.py tfai_source_recover --company <id> --source <id> --file <backup file> --copy-file-id <new copy id> --as <e-mail>`. Both the local file and the new copy must have the proven SHA-256 (`E-RECOVER-HASH` otherwise); the copy becomes the next binding |
 
 ## 9. Release procedure (builder; T12-05)
