@@ -1,0 +1,39 @@
+# TFAI-DEC-MVP-DEV-06F: original custody in the Owner's Google Drive, deployment hardening and governance changes
+
+Version: 1.0
+Status: APPROVED (Product Owner decision)
+Date: 2026-11-30 (America/Toronto)
+Classification: PRIVATE
+
+**Authority.** The Product Owner decided these points in the TaxFinanceAI project conversation on 2026-11-30, between 19:02 and 19:29 America/Toronto. This record transcribes the decisions; it is not a new approval and not a cryptographic signature. The Owner's words are quoted in the original Chinese with an English rendering.
+
+**Related records.** TFAI-DEC-MVP-ARCH-H1 (amended here, §3), TFAI-DEC-MVP-DEV-06E, the Balnexa data folder convention (`walter-luo/balnexa` `docs/s4/Data_Folder_Convention.md`, read-only reference at `eea42d5`).
+
+## 1. Trigger
+
+Deployment stopped at runbook §3: Cloudflare R2 cannot be enabled without a payment method, and R2 has no hard spending cap. The Owner refused that exposure:
+
+> "绑卡就变成上不封顶，Cloudflare变了条款我都不记得，不接受。" (19:02)
+> *A card on file means unlimited liability, and I would not notice if Cloudflare changed its terms. Not accepted.*
+
+## 2. Decisions
+
+| ID | Decision | Owner's words |
+|---|---|---|
+| D-01 | No component may require a payment method. Every cloud service runs on a free tier whose overrun is refused, never billed. R2 is removed from the architecture. | "不接受" (19:02) |
+| D-02 | **Option B:** originals stay in the Owner's Google Drive, following Balnexa. TaxFinanceAI keeps references, metadata and the data read from them, not the bytes. | "我选B方案" (19:14) |
+| D-03 | Folder roles: the Owner writes `20-Inbox` only and never touches the AI-managed folders. The AI copies originals into the AI-managed folders and keeps the processing state; it does not clean, move, rename or delete anything in `20-Inbox`. | "原件要处理完移到AI管理的目录，我只会动Inbox，不会动AI管理的目录" (19:17); revised to "AI 复制和管理已读、不清理 Inbox" (19:24) |
+| D-04 | Research and design Drive protection (content restriction, viewer-only sharing, version retention) together with use-time integrity checks. | "你研究有没有保护Drive的方法" (19:14) |
+| D-05 | Compare the architecture with Balnexa and close the differences early (design note §5). | "再研究你的架构和Balnexa还有什么不同，早预防" (19:17) |
+| D-06 | Owner approval is available **both** in a web application served by the Worker **and** in the Claude conversation (MCP). | "10，12也按Balnexa的方案做" (19:24), then "Claude 在对话里也能批准" (19:28) |
+| D-07 | The instance carries a data class (`synthetic` or `real`) as Balnexa does; real data needs a separate gate. | "10，12也按Balnexa的方案做" (19:24) |
+| D-08 | Dynamic client registration (DCR) is limited to **20 per day** per instance. | "是，就提升到20" (19:28) |
+| D-09 | All of the above is final; the design changes accordingly. | "全部决定了，只好改了" (19:29) |
+
+## 3. Amendment to ARCH-H1
+
+ARCH-H1 §1–§2 (R2 presigned upload and download; the Worker verifies the stored object's bytes before `source_register`) is superseded by the design note `docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md` once that note passes independent design review. Until then nothing in the code changes and the deployment remains stopped after runbook §2 (Neon installed, accounts provisioned).
+
+## 4. Controls unchanged
+
+Synthetic data only; CAD 0; no paid AI calls; no merge to `main`, no CI, no production go-live without separate authorization; independent review before acceptance; the builder never marks its own work accepted.

@@ -1,0 +1,63 @@
+"""DEV-06E MCP Worker (docs/design/TFAI_Worker_Design.md): runs the Worker's Node test suite against this
+session's PostgreSQL 17 test database, as tfai_app, with synthetic accounts created here. KV, R2 and Google
+are faked inside the Node tests; any other outbound request fails them."""
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import uuid
+from pathlib import Path
+
+import pytest
+
+from .conftest import app_dsn, super_dsn
+from .fixtures import make_user
+from .test_b03_membership import create_self, grant
+
+WORKER = Path(__file__).resolve().parent.parent / "worker"
+
+
+def _uri(dsn):
+    if dsn.startswith("postgres"):
+        return dsn
+    parts = dict(p.split("=", 1) for p in dsn.split())
+    return f"postgresql://{parts['user']}:{parts['password']}@{parts['host']}:{parts['port']}/{parts['dbname']}"
+
+
+@pytest.fixture(scope="module")
+def node_env(tmp_path_factory, bootstrapped):
+    assert shutil.which("node"), "node 22 is required for the Worker tests"
+    assert (WORKER / "node_modules").is_dir(), "run `npm ci` in worker/ first (ops/run_tests.sh does)"
+    tmp = tmp_path_factory.mktemp("fx_worker")
+    u = {k: make_user(k, tmp) for k in ("OWNER-WK", "STRANGER-WK", "REVOKE-WK")}
+    grant(u["OWNER-WK"], "COMPANY_CREATE")
+    a = create_self(u["OWNER-WK"], "CO-WK Worker Synthetic")
+    fixture = {"owner_email": u["OWNER-WK"].email, "owner_user_id": str(u["OWNER-WK"].pk), "company_id": str(a),
+               "other_company_id": str(uuid.uuid4()), "stranger_email": u["STRANGER-WK"].email,
+               "revoke_email": u["REVOKE-WK"].email}
+    for k in ("owner", "stranger", "revoke"):
+        fixture[f"{k}_sub"] = f"google-{k}-{secrets.token_hex(8)}"
+    env = dict(os.environ, TFAI_WORKER_FIXTURE=json.dumps(fixture), TFAI_WORKER_TEST_DSN=_uri(app_dsn()),
+               TFAI_WORKER_SUPER_DSN=_uri(super_dsn()))
+    return env
+
+
+def run_node(env, *files):
+    res = subprocess.run(["node", "--import", "./test/register.mjs", "--test", "--test-reporter=spec", *files],
+                         cwd=WORKER, env=env, capture_output=True, text=True, timeout=240)
+    assert res.returncode == 0, res.stdout[-6000:] + res.stderr[-3000:]
+    return res.stdout
+
+
+@pytest.mark.tid("T01-01", "T02-08")
+def test_worker_signin_mcp_tools_uploads_and_downloads(node_env):
+    out = run_node(node_env, "test/worker.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 14" in out, out[-2000:]
+
+
+
+@pytest.mark.tid("T05-09")
+def test_worker_static_rules(node_env):
+    out = run_node(node_env, "test/static.test.mjs")
+    assert "ℹ fail 0" in out, out[-2000:]
