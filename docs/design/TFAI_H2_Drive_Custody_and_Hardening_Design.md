@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | PROPOSED design, **revision 3** (2026-11-30), answering TFAI-MVP-REV-CHATGPT-017 (REQUEST_CHANGES on revision 2, `b148cbe`). No code changed yet |
+| Status | PROPOSED design, **revision 4** (2026-11-30): revision 3 plus the §12 corrections answering TFAI-MVP-REV-CHATGPT-018 (REQUEST_CHANGES on revision 3, `af6e077`). §12 supersedes the sections it names. No code changed yet |
 | Decisions | `governance/decisions/TFAI-DEC-MVP-DEV-06F.md` D-01 to D-15 (fixed) |
 | Amends | ARCH-H1 §1–§2 (R2), `docs/design/TFAI_Worker_Design.md` W-06 to W-12, FSD FC-02.01, FC-10.03/04, FC-10.07 |
 | References (read-only, D-11) | Balnexa `eea42d5`; zos-agent-MPBSDP `4c5394e`; personal-ai-assistant `71ce6a7` |
@@ -201,3 +201,122 @@ Kept. The Owner decided that the Owner's authenticated Claude conversation is th
 - Web app: session revocation and epoch bump; CSRF and cross-origin POST refused; exact-version decision; CPA read-only; `no-store`; escaped content; channel `APP`/`MCP` in audit.
 - Backup/restore: inventory reconciliation over source records; quarantine until the restore sweep; obligations on non-verified sources block release. Export: incomplete package never marked complete; idempotent resume.
 - Operator CLI: e-mail validation; identity bind; data-class change refused without the decision hash or the backup attestation.
+
+## 12. Revision 4 corrections (answers TFAI-MVP-REV-CHATGPT-018)
+
+REV-018 found the revision-3 direction sound and asked for focused corrections (its §8, H2R4-01 to H2R4-07). Each subsection below supersedes the named parts of §§2–9.
+
+### 12.1 Supported byte verification (H2R4-01: H2-B01, H2R3-B01) — supersedes §3.2 step 2–3
+
+`revisions.get?alt=media` is **not** used: Google allows it for binary revisions only when they are marked *Keep Forever*, which a read-only verifier cannot set. For each of the two files, independently:
+
+1. `files.get` metadata **M1**: `headRevisionId`, `size`, `md5Checksum`, `sha256Checksum`, `mimeType`, `trashed`, `parents` (and the ancestry chain to the registered root, §12.2).
+2. `files.get?alt=media` (current content), streamed into SHA-256 and MD5 with a byte counter and the 20 MiB limit.
+3. `files.get` metadata **M2**, same fields and ancestry.
+4. Accept only if M1 = M2 on every listed field, the byte count equals `size`, and the computed SHA-256 (and MD5) equal the Drive checksums of M1/M2 where Drive returns them. Otherwise `REJECTED` with the reason (`E-SOURCE-RACE`, `E-SOURCE-PARTIAL`, `E-SOURCE-CHECKSUM`).
+5. The receipt records, per file, the **observed** `headRevisionId` and the interval `[M1 time, M2 time]`. The system claims only: "the bytes read between M1 and M2 hash to H while the file's head revision was R". It never claims a pinned revision.
+
+Tests: ordinary unpinned file; revision change during the download (M1 ≠ M2); partial download; size mismatch; checksum mismatch; ancestry change between M1 and M2.
+
+### 12.2 Byte verification vs custody, failure classes, roots (H2R4-02: H2-B02, H2-B04, H2R3-B03) — supersedes §2.2, §3.3, §4
+
+**Two separate properties per source.**
+
+| Property | Values | Set by | Meaning |
+|---|---|---|---|
+| `integrity_state` (historical) | `PENDING`, `VERIFIED`, `REJECTED`, `CHANGED` | verifier, sweep | Whether the recorded bytes were proven. `CHANGED` = a later observation of the **same** file found a different head revision or checksum |
+| `custody_state` (current) | `AVAILABLE`, `UNCONFIRMED`, `UNAVAILABLE`, `RELOCATED`, `DELETED`, `RECOVERED` | sweep, recovery (§12.4) | Whether the evidence is currently recoverable at its registered location |
+
+- `custody_confirmed_at` is the last time the sweep saw both files with the receipt's head revisions, not trashed, under the registered roots.
+- `UNCONFIRMED`: no successful confirmation for more than **7 days** (configurable, Operator-set). Repeated unsuccessful sweeps therefore cannot keep a source looking current.
+- `UNAVAILABLE`: `403`/`404` or other access failure. **A 404 never establishes deletion**: Google returns 404 also for objects the caller cannot see.
+- `DELETED`: only `trashed = true` observed, or an explicit audited Owner disposition (`tfai_source_custody --deleted --reason …`).
+- `RELOCATED`: same revision and bytes, but the ancestry no longer reaches the registered root (moved). HIGH exception; not usable for actions that need recoverable evidence.
+- Transient errors (`401` → sweep stops with `E-DRIVE-REAUTH`; `429`, `5xx`, timeout) change nothing.
+
+**Consumer predicates (uniform).**
+
+| Action class | Requires |
+|---|---|
+| Imports and evidence citation (statement, snapshot, manual record, delivery, workpaper, manual AI result) | `integrity_state = VERIFIED` |
+| Decisions that rely on recoverable evidence (`proposal_decide`, `posting_attest`, `proposal_reconcile`, `company_release`, `full_export`, `company_offboard`) | `integrity_state = VERIFIED` **and** `custody_state ∈ {AVAILABLE, RECOVERED}` with `custody_confirmed_at` within the freshness window, for every source in the lineage |
+
+Both are checked in the same database transaction as the action. Sweep transitions and their HIGH exceptions are written in their own transaction (unchanged from §4).
+
+**Root registry (H2R3-B03).** Table `tfai_drive_root` (company, role ∈ {`INBOX`, `PROCESSED`, `EXPORTS`}, folder id, `root_version`, valid_from, valid_to), written only by the Operator CLI and never exposed to MCP tools:
+- unique folder id across all companies and roles (unique index); one current root per company and role;
+- at registration the CLI reads the folder (`mimeType` must be `application/vnd.google-apps.folder`, not trashed) and its full ancestry, and refuses if any current root of any company is its ancestor or descendant (no nesting);
+- every receipt stores the `root_version` of the roots it used; the commit transaction refuses if that version is no longer current (`E-ROOT-CHANGED`);
+- ancestry is checked at M1 **and** M2 (after the media read);
+- a root change marks every `VERIFIED` source of that company's affected role `UNCONFIRMED` (audited) until the next sweep confirms it under the new root.
+
+### 12.3 Rollback, epoch and DCR lifecycle (H2R4-03: H2-B07, H2-B08) — supersedes §5 H-02, H-04
+
+- **Rollback keeps the abandoned branch.** On rollback the abandoned (newer) Neon branch is renamed `abandoned-<timestamp>` and never deleted until a reconciliation record (`tfai_rollback_reconcile`) lists every financial write and authorization change after the branch point, with the Owner's disposition for each. The free plan's branch limit (10) is respected; the runbook stops if no branch slot is free.
+- **Epoch cannot go backwards.** The epoch is a pair: the database `instance_epoch`, and an Operator-held **floor** recorded in the release/rollback record. After any restore or rollback the Operator sets `instance_epoch = floor + 1` before maintenance is lifted. In addition the Worker's OAuth KV namespace is **replaced** (new namespace id in the rendered `wrangler.toml`), so no pre-rollback grant or refresh token survives, whatever epoch the restored database holds.
+- **DCR counter lifecycle.** Reservation is one atomic statement: `INSERT INTO tfai_dcr_day(day, used) VALUES (utc_today, 1) ON CONFLICT (day) DO UPDATE SET used = tfai_dcr_day.used + 1 WHERE tfai_dcr_day.used < 20 RETURNING used`. No row returned → `429`; error or timeout → `503` and **no** registration (an uncertain result never authorizes). After a rollback or restore, the Operator sets the current day's `used = 20` (conservative: no registration that day).
+- **Measured budget (§11 addition).** After deployment: CPU time and subrequests per tool call, per sign-in and per `/register`; KV writes per sign-in; Neon compute hours per idle day. Failure tests: KV write failure after reservation; Neon unavailable; 21st registration under concurrency.
+
+### 12.4 Evidence recovery with append-only custody (H2R4-04: H2-B09, H2R3-B04) — adds to §7.1
+
+`tfai_source_recover --source <id> --file <path from the independent backup>` (Owner-run):
+1. Hash the backup file locally (complete bytes); it must equal the source's recorded SHA-256 and size. Otherwise refuse.
+2. The Owner places those bytes into the registered `PROCESSED` root through the Drive UI (the verifier stays read-only).
+3. The verifier verifies the new file exactly as in §12.1 (M1/media/M2, roots) and requires the same SHA-256.
+4. One transaction appends a **custody event** (`tfai_source_custody_event`: source, kind `RECOVERED`, old and new file ids, new head revision, receipt, actor, time). The original verification receipt and the original file ids are never updated. `custody_state = RECOVERED`; release eligibility is re-evaluated; REV-012 obligations are untouched.
+
+The restore drill required by D-13/D-15 recovers at least one real source's **bytes** from the independent backup through this command and records the result.
+
+### 12.5 Export with a separate writer and a fixed inventory (H2R4-05: H2-B10, H2R3-B02) — supersedes §7.2
+
+- **Two identities.** The read-only verifier (`drive.readonly`) and an **export writer** (`tfai_export_write`), a separate installed-app credential with scope `drive.file` (it can create files and see only the files it created). The writer creates its own export folder `TFAI-Export-<company>-<export_id>` (registered as the company's `EXPORTS` root version for that export) and **uploads bytes** into it; it never uses `files.copy` and never touches Inbox or Processed.
+- **Fixed inventory.** `tfai_export_open` freezes, in one database snapshot, the complete source inventory of the company with each source's integrity state, custody state, expected SHA-256 and size. Retries never change it.
+- **Bytes.** For each `VERIFIED` source the writer obtains bytes through the verifier's §12.1 read of the copy (or, if the copy's head revision changed, of the recovered copy), checks the expected SHA-256, then uploads. Non-verified or unavailable sources are listed in the manifest with their state; they are never silently omitted.
+- **Completion.** The read-only verifier downloads every destination and checks SHA-256 and size. `EXPORT_COMPLETE` only when every `VERIFIED` entry matches and every other entry carries an explicit disposition; otherwise `EXPORT_INCOMPLETE` with the list. Idempotent by `export_id`. Database export, secret scan, `SHA256SUMS`, offboarding serialization and non-executable approvals unchanged.
+
+### 12.6 Google access and retention: compliance boundary (H2R4-06: H2-B11)
+
+The builder is not a lawyer and does not determine the law. This table states the facts per path; the **determination is the Owner's** and is recorded as an Owner decision before real data (D-15 admission evidence, §12.7).
+
+| Path | What happens | Facts relevant to the Owner's determination |
+|---|---|---|
+| Claude's Google Drive connector | The AI lists, copies, names folders under the Owner's Claude account | An Anthropic integration authorised by the Owner in Claude; its terms are Anthropic's and Google's. TaxFinanceAI receives no content through it (only file ids and names as claims) |
+| Owner-run verifier and export writer | Started by the Owner on the Owner's computer; deterministic code; no AI in the loop | An installed-app OAuth client in the Owner's own Google Cloud project, used by its only user for the Owner's own records |
+| PostgreSQL financial records | Verified text of statements and ledger exports, and derived accounting records | Acquired by the Owner-run verifier, not by an AI tool; the Owner's own accounting records |
+| Independent backup | Owner-controlled copy of the Drive evidence | Made by the Owner (for example Google Takeout) |
+| Disconnection or revocation | Removing the Claude connector or the verifier credential | TaxFinanceAI keeps no Google credential; data stays as the Owner's records. If the Owner determines that a retention restriction applies to a path, the runbook gives the deletion procedure for the data acquired through it |
+
+Primary sources for the Owner: Google Workspace AI Tools Addendum (last modified 2026-11-24) and the Google API Services User Data Policy.
+
+### 12.7 Enforceable D-15 admission (H2R4-07: H2R3-B05) — supersedes §6's change command
+
+`tfai_real_data_admit` creates an **admission record** (append-only table `tfai_admission`) and sets `data_class = real` in the same transaction only if every field is present and checks pass:
+
+| Predicate | Evidence stored | Check |
+|---|---|---|
+| H-2 implemented | Implementation commit, release record path and SHA-256, deployed Worker release id | Release record exists in the deployed release; its tested commit equals the given commit; deployed contract digest equals `tfai_instance` |
+| Independent closure | For each required review record (REV-014, REV-015, REV-016, REV-017/018 or successors): the **PR comment URL** where the reviewer posted it (D-16), its content SHA-256, and the disposition line per blocking finding | The Owner confirms each disposition interactively; the command refuses any finding not `CLOSED` except H2-B06 (D-12). A builder-written summary is not accepted as evidence |
+| Independent backup | Backup manifest SHA-256 and the Owner's attestation | Present |
+| Tested recovery | The §12.4 recovery receipt id from the drill | Receipt exists, kind `RECOVERED`, hash equal |
+| Deployment verified | Instance UID, contract digest | Equal to `tfai_instance` |
+| Owner authorization | The Owner types the exact admission phrase shown by the command (`ADMIT REAL DATA <instance uid>`) | Exact match; audited |
+
+### 12.8 Non-blocking advice adopted (H2R3-N01 to N04)
+
+- N01: verifier and writer credentials in the OS credential store (Windows Credential Manager via `keyring`), file fallback with owner-only permissions; credentials and document bytes never logged.
+- N02: every receipt records verifier version, release digest, receipt schema version and an execution id.
+- N03: supported types are exactly `text/csv`, `text/plain`, `application/pdf`; the 20 MiB boundary is tested against Neon storage and serialization; a PDF parser failure leaves the bytes verified with `extraction = FAILED` (no text).
+- N04: fault-injection tests: interruption after the media read, uncertain database commit (the receipt id is idempotent), credential expiry during verification, duplicate receipt submission.
+
+### 12.9 Disposition of REV-018
+
+| Finding | Revision 4 answer |
+|---|---|
+| H2-B01, H2R3-B01 | §12.1 |
+| H2-B02, H2-B04, H2R3-B03 | §12.2 |
+| H2-B07, H2-B08 | §12.3 |
+| H2-B09, H2R3-B04 | §12.4 |
+| H2-B10, H2R3-B02 | §12.5 |
+| H2-B11 | §12.6 (facts; Owner determination recorded before real data) |
+| H2R3-B05 | §12.7 |
+| H2R3-N01 to N04 | §12.8 |
