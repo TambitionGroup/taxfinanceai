@@ -58,7 +58,7 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
             "tfai_export_root_init", "tfai_export_write", "tfai_export_finalize",  # H-2 I-3
             "tfai_identity_bind", "tfai_contract", "tfai_epoch_bump", "tfai_rollback_inventory",
             "tfai_rollback_reconcile", "tfai_backup_manifest", "tfai_backup_attest",  # H-2 I-4
-            "tfai_drill", "tfai_compliance_decide", "tfai_compliance_reopen", "tfai_deployment_record",
+            "tfai_drill", "tfai_compliance_decide", "tfai_compliance_reopen", "tfai_deployment_record", "tfai_channel_key",
             "tfai_real_data_admit"}  # H-2 I-5
 # H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
 # only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)

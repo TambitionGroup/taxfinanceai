@@ -32,7 +32,7 @@ export function createWorker(deps = {}) {
   const makeQuery = deps.query ?? neonQuery;
   const fetchImpl = deps.fetch ?? ((...a) => fetch(...a));
   const now = deps.now ?? (() => Date.now());
-  const db = (env) => database(makeQuery(env), bindingOf(env));
+  const db = (env) => database(makeQuery(env), bindingOf(env), env.TFAI_CHANNEL_KEY);  // REV-024 H2I-B07
   let provider;
   let health = null;
 

@@ -24,7 +24,7 @@ from . import h2
 from . import test_h2_i3_export as i3
 from . import test_h2_i5_admission as i5
 from . import test_h2_r22_corrections as r22
-from .conftest import TEST_DRIVE_ACCOUNT, app_dsn, migrator_dsn, super_dsn, super_sql
+from .conftest import call_bound, TEST_DRIVE_ACCOUNT, app_dsn, migrator_dsn, super_dsn, super_sql
 from .fake_drive import FakeWriter
 from .mcp import call, cred_of, ok
 from .test_b05_banking import BANK_MAP
@@ -71,9 +71,10 @@ class Bg:
         return self.result
 
 
-def lock_waiters():
-    return super_sql("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-                     "AND wait_event_type = 'Lock'")[0][0]
+def blocked_by(holder_pid):
+    """REV-024 H2K-N01: the backends PostgreSQL reports blocked by ``holder_pid`` (pg_blocking_pids)."""
+    return [r[0] for r in super_sql("SELECT pid FROM pg_stat_activity WHERE %s = ANY (pg_blocking_pids(pid))",
+                                    [holder_pid])]
 
 
 def until(pred, what, timeout=30):
@@ -85,11 +86,11 @@ def until(pred, what, timeout=30):
     raise AssertionError(f"timed out waiting for {what}")
 
 
-def waits_on_lock(*ops, n=None):
-    """Asserts that every operation is blocked on a lock: either all are seen waiting, or one finished first
-    (which fails the assertion: it did not wait)."""
-    n = n or len(ops)
-    until(lambda: any(o.done.is_set() for o in ops) or lock_waiters() >= n, "the operations to block on a lock")
+def waits_on_lock(*ops, holder):
+    """Asserts that every operation is blocked by the backend ``holder`` (H2K-N01: by PID, not by counting lock
+    waiters): either all are seen blocked by it, or one finished first (which fails the assertion)."""
+    until(lambda: any(o.done.is_set() for o in ops) or len(blocked_by(holder)) >= len(ops),
+          "the operations to block on the holder's lock")
     finished = [i for i, o in enumerate(ops) if o.done.is_set()]
     assert not finished, f"operation(s) {finished} did not wait: {[ops[i].result or ops[i].error for i in finished]}"
 
@@ -108,12 +109,11 @@ def test_an_old_binding_request_queued_through_a_deployment_transition_writes_no
         tr.execute("SELECT tfai_op_epoch_bump('{}'::jsonb)")
         tr.execute("UPDATE tfai_instance SET mode = 'NORMAL' WHERE id = 1")
         reqs = [Bg(lambda: app("SELECT tfai_dcr_reserve(%s::jsonb)", json.dumps(old))),
-                Bg(lambda: app("SELECT tfai_api_call_bound(%s::jsonb, 'source_batch_open', %s::jsonb, %s::jsonb)",
-                               json.dumps(old), json.dumps({**cred_of(fx["owner"]), "client_id": "claude-client"}),
-                               json.dumps({"company_id": str(fx["A"]), "batch_id": batch}))),
+                Bg(lambda: call_bound(old, "source_batch_open", {**cred_of(fx["owner"]), "client_id": "claude-client"},
+                                      {"company_id": str(fx["A"]), "batch_id": batch})),
                 Bg(lambda: app("SELECT tfai_web_session_open(%s::jsonb, %s, %s, %s)", json.dumps(old), sha(sub),
                                sha(tok), sha("csrf" + tok)))]
-        waits_on_lock(*reqs)
+        waits_on_lock(*reqs, holder=tr.info.backend_pid)
         tr.commit()
     finally:
         tr.close()
@@ -187,7 +187,7 @@ def test_a_session_that_expires_while_its_decision_waits_for_locks_decides_nothi
         dec = Bg(lambda: web_call(token, "proposal_decide", company_id=str(fx["A"]), proposal_id=p,
                                   lock_version=g["lock_version"], version_no=g["version_no"],
                                   content_sha256=g["content_sha256"], decision="REJECT"))
-        waits_on_lock(dec)
+        waits_on_lock(dec, holder=hold.info.backend_pid)
         super_sql("UPDATE tfai_web_session SET expires_at = clock_timestamp() - interval '1 second' "
                   "WHERE token_sha256 = %s", [sha(token)])  # the session expires while the decision waits
         hold.commit()
@@ -208,7 +208,7 @@ def test_a_session_that_stays_valid_decides_after_waiting(fx, books):
         dec = Bg(lambda: web_call(token, "proposal_decide", company_id=str(fx["A"]), proposal_id=p,
                                   lock_version=g["lock_version"], version_no=g["version_no"],
                                   content_sha256=g["content_sha256"], decision="REJECT"))
-        waits_on_lock(dec)
+        waits_on_lock(dec, holder=hold.info.backend_pid)
         hold.commit()
     finally:
         hold.close()
@@ -236,22 +236,21 @@ def test_the_shared_dispatcher_is_not_callable_by_the_runtime(fx):
     assert channels(audit) == []
 
 
-def entry(kind, b, tool, cred=None, token=None):
-    return app("SELECT tfai_call_entry_open(%s, %s::jsonb, %s, %s::jsonb, %s)", kind, json.dumps(b), tool,
-               json.dumps(cred or {}), sha(token) if token else None)
+def entry_app(b, tool, token):
+    return app("SELECT tfai_call_entry_app(%s::jsonb, %s, %s)", json.dumps(b), sha(token), tool)
 
 
 @finding("H2J-B01", "H2I-B07")
 def test_an_app_channel_is_established_only_for_an_approval_tool_on_a_live_session_and_binding(fx):
     token = session(fx)
     cred, batch, audit = session_cred(token), str(uuid.uuid4()), last_audit()
-    assert entry("APP", binding(), "source_batch_open", token=token)["code"] == "E-UNKNOWN-TOOL"
-    assert entry("APP", binding(), "company_list", token="forged")["code"] == "E-WEB-SESSION"
-    assert entry("APP", {**binding(), "deploy_epoch": "0"}, "company_list", token=token)["code"] == "E-BINDING-MISMATCH"
-    assert entry("MCP", binding(), "company_list", cred={**cred, "client_id": "bad<client>"})["code"] == "E-CHANNEL"
+    assert entry_app(binding(), "source_batch_open", token)["code"] == "E-UNKNOWN-TOOL"
+    assert entry_app(binding(), "company_list", "forged")["code"] == "E-WEB-SESSION"
+    assert entry_app({**binding(), "deploy_epoch": "0"}, "company_list", token)["code"] == "E-BINDING-MISMATCH"
+    assert call_bound(binding(), "company_list", {**cred, "client_id": "bad<client>"})["code"] == "E-CHANNEL"
     # an APP entry opened for an approval tool does not carry over to another tool in the same transaction
     with psycopg.connect(app_dsn()) as conn:
-        e = conn.execute("SELECT tfai_call_entry_open('APP', %s::jsonb, 'company_list', '{}'::jsonb, %s)",
+        e = conn.execute("SELECT tfai_call_entry_app(%s::jsonb, %s, 'company_list')",
                          [json.dumps(binding()), sha(token)]).fetchone()[0]
         assert e["ok"], e
         r = conn.execute("SELECT tfai_api_call('source_batch_open', %s::jsonb, %s::jsonb)",
@@ -266,10 +265,11 @@ def test_an_app_channel_is_established_only_for_an_approval_tool_on_a_live_sessi
 def test_no_channel_or_client_label_is_taken_from_an_argument(fx):
     o, a, audit = fx["owner"], fx["A"], last_audit()
 
-    def bound(extra, **inp):
-        return app("SELECT tfai_api_call_bound(%s::jsonb, %s, %s::jsonb, %s::jsonb)", json.dumps(binding()),
-                   "source_batch_open", json.dumps({**cred_of(o), **extra}),
-                   json.dumps({"company_id": str(a), "batch_id": str(uuid.uuid4()), **inp}))
+    def bound(extra, **inp):  # REV-024: the bound call carries the Worker's proof for the client id it names
+        cred = {**cred_of(o), **extra}
+        return call_bound(binding(), "source_batch_open", cred,
+                          {"company_id": str(a), "batch_id": str(uuid.uuid4()), **inp},
+                          client_id=cred.get("client_id", ""))
 
     # the local runtime call has no channel, whatever its credential claims
     assert app("SELECT tfai_api_call('source_batch_open', %s::jsonb, %s::jsonb)",
@@ -338,7 +338,7 @@ def test_a_root_registration_waits_for_an_upload_in_flight(ex):
     reg_db = custody.OperatorDB(psycopg.connect(migrator_dsn(), autocommit=True))
     reg = Bg(lambda: custody._register_root(reg_db, DRIVE, cid, "EXPORTS", new_root, "op"))
     try:
-        waits_on_lock(reg)  # the registry is authorized across the upload boundary
+        waits_on_lock(reg, holder=ex["db"].conn.info.backend_pid)  # the registry is held across the upload
     finally:
         release.set()
     with pytest.raises(custody.CustodyError, match="E-EXPORT-ROOT-CHANGED"):
@@ -360,7 +360,7 @@ def test_a_new_decision_waits_for_an_upload_in_flight_and_ends_the_operation(ex,
     until(entered.is_set, "the first upload to start")
     dec = Bg(lambda: decide(fx, fx["tmp"]))  # a new decision (same paths, account and projects)
     try:
-        waits_on_lock(dec)
+        waits_on_lock(dec, holder=ex["db"].conn.info.backend_pid)
     finally:
         release.set()
     with pytest.raises(custody.CustodyError, match="E-COMPLIANCE-STALE"):
@@ -378,6 +378,15 @@ def placed_candidate(fx, name):
     return c
 
 
+def r24_operator_pid():
+    """The backend of this thread's Operator connection (the commands' Django connection)."""
+    from django.db import connections
+    from tenancy.operator import operator_alias
+    c = connections[operator_alias()]
+    c.ensure_connection()
+    return c.connection.info.backend_pid
+
+
 def run_in_thread(fn):
     t = threading.Thread(target=fn)
     t.start()
@@ -388,19 +397,23 @@ def run_in_thread(fn):
 @pytest.mark.parametrize("change", ["another account", "reopen then decide again"])
 def test_a_decision_replaced_during_a_running_command_refuses_its_later_commits(fx, guarded, monkeypatch, change):
     c = placed_candidate(fx, f"b03-{secrets.token_hex(2)}.txt")
-    monkeypatch.setattr(cli, "checked_drive", lambda: DRIVE)
+    monkeypatch.setattr(cli, "drive_client", lambda *a, **k: DRIVE)
+    pid = r24_operator_pid()
+    changes = []
 
-    def replace(_f):  # between the command's start check and its commit, in another connection
-        if change == "another account":
-            run_in_thread(lambda: decide(fx, fx["tmp"], account="other@synthetic.invalid"))
-        else:
-            run_in_thread(lambda: (reopen(fx, "VERIFIER"), decide(fx, fx["tmp"])))
+    def replace(_f):  # between the command's start check and its commit, in another connection; REV-024: a Google
+        # request in flight holds the compliance binding, so the change is serialized behind it (not joined here)
+        fn = ((lambda: decide(fx, fx["tmp"], account="other@synthetic.invalid")) if change == "another account"
+              else (lambda: (reopen(fx, "VERIFIER"), decide(fx, fx["tmp"]))))
+        changes.append(Bg(fn))
+        until(lambda: changes[0].done.is_set() or blocked_by(pid), "the change to settle")
     DRIVE.on_download[c["copy_file_id"]] = replace
     try:
         with pytest.raises(CommandError, match="E-COMPLIANCE-STALE"):
             call_command("tfai_source_verify", batch=c["batch_id"], actor=fx["owner"].email, stdout=io.StringIO())
     finally:
         DRIVE.on_download.pop(c["copy_file_id"], None)
+    changes[0].get()
     assert super_sql("SELECT integrity_state FROM tfai_source_record WHERE id = %s", [c["source_id"]])[0][0] == "PENDING"
     assert not super_sql("SELECT 1 FROM tfai_verification_receipt WHERE source_id = %s", [c["source_id"]])
 

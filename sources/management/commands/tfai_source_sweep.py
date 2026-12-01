@@ -19,7 +19,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         db = cli.operator_db()
         cli.gate(db, ["VERIFIER"], ["reader"], company_id=opts["company"])
-        client = cli.checked_drive()
+        client = cli.checked_drive(db)
         res = cli.run(custody.sweep, db, client, opts["company"], opts["max"], opts["restore"])
         self.stdout.write("SWEEP_DONE")
         self.stdout.write(json.dumps(res, default=str))

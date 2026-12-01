@@ -18,7 +18,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         db = cli.operator_db()
         cli.gate(db, ["VERIFIER", "EXPORT_WRITER"], ["reader", "writer"], company_id=opts["company"])
-        reader, writer = cli.checked_drive(), cli.checked_writer()
+        reader, writer = cli.checked_drive(db), cli.checked_writer(db)
         res = cli.run(custody.export_root_init, db, reader, writer, opts["company"],
                       os.environ.get("TFAI_DRIVE_ACCOUNT", "operator"))
         self.stdout.write("EXPORT_ROOT_REGISTERED")

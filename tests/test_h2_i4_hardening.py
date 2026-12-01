@@ -14,7 +14,7 @@ from django.core.management import CommandError, call_command
 
 from . import h2
 from .b19_world import Books, Inst, age_keys, synth_email
-from .conftest import app_dsn, migrator_dsn, super_sql
+from .conftest import call_bound, app_dsn, migrator_dsn, super_sql
 from .fixtures import make_user
 from .mcp import cred_of, ok
 from .test_b03_membership import accept, create_self, grant, invite
@@ -38,8 +38,7 @@ def app(sql, *params):
 
 
 def bound_call(b, user, tool, **inp):
-    return app("SELECT tfai_api_call_bound(%s::jsonb, %s, %s::jsonb, %s::jsonb)", json.dumps(b), tool,
-               json.dumps({**cred_of(user), "client_id": "claude-client"}), json.dumps(inp, default=str))
+    return call_bound(b, tool, {**cred_of(user), "client_id": "claude-client"}, inp)  # REV-024: with the grant proof
 
 
 @pytest.fixture(scope="module")

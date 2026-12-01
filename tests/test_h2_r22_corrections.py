@@ -21,7 +21,7 @@ from sources import custody
 from sources.management import _custody_cli as cli
 
 from . import h2
-from .conftest import TEST_DRIVE_ACCOUNT, app_dsn, migrator_dsn, record_test_compliance, super_dsn, super_sql
+from .conftest import call_bound, TEST_DRIVE_ACCOUNT, app_dsn, migrator_dsn, record_test_compliance, super_dsn, super_sql
 from .fixtures import make_user
 from .mcp import call, cred_of
 from .test_b03_membership import create_self, grant, http
@@ -132,8 +132,7 @@ def test_a_channel_is_recorded_only_with_a_successful_write_in_its_verified_cont
     batch = str(uuid.uuid4())
 
     def bound(who, tool, inp):
-        return app("SELECT tfai_api_call_bound(%s::jsonb, %s, %s::jsonb, %s::jsonb)", json.dumps(binding()), tool,
-                   json.dumps({**cred_of(who), "client_id": "claude-client"}), json.dumps(inp))
+        return call_bound(binding(), tool, {**cred_of(who), "client_id": "claude-client"}, inp)
 
     # a company the caller is not a member of: refused, no channel, nothing written
     assert bound(fx["u"]["STRANGER-R"], "source_batch_open", {"company_id": str(a), "batch_id": batch})["code"] == \
@@ -166,9 +165,8 @@ def test_maintenance_fences_every_runtime_write_entry_point(fx):
         assert web("tfai_web_session_open", sha(fx["sub"]), sha("t-maint"), sha("c-maint"))["code"] == "E-MAINTENANCE"
         assert app("SELECT tfai_api_signin_bound(%s::jsonb, 'GOOGLE', %s, '')", json.dumps(binding()),
                    sha(fx["sub"]))["code"] == "E-MAINTENANCE"
-        assert app("SELECT tfai_api_call_bound(%s::jsonb, 'source_batch_open', %s::jsonb, %s::jsonb)",
-                   json.dumps(binding()), json.dumps({**cred_of(fx["owner"]), "client_id": "claude-client"}),
-                   json.dumps({"company_id": str(fx["A"]), "batch_id": str(uuid.uuid4())}))["code"] == "E-MAINTENANCE"
+        assert call_bound(binding(), "source_batch_open", {**cred_of(fx["owner"]), "client_id": "claude-client"},
+                          {"company_id": str(fx["A"]), "batch_id": str(uuid.uuid4())})["code"] == "E-MAINTENANCE"
         assert app("SELECT tfai_health(%s::jsonb)", json.dumps(binding()))["ok"]  # the read-only health path stays
         assert super_sql("SELECT coalesce(sum(used), 0) FROM tfai_dcr_day")[0][0] == used
         assert super_sql("SELECT count(*) FROM tfai_web_session")[0][0] == sessions

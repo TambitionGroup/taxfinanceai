@@ -1,5 +1,6 @@
 """Shared wiring of the Owner-run custody commands (H-2 §4, §6, §7, §2.2): the Drive client from the Owner's
 installed-app OAuth client, the expected Google account, and the Operator database connection."""
+import hashlib
 import json
 import os
 
@@ -14,64 +15,78 @@ from tenancy.operator import operator_alias
 CLIENT_FILES = {"reader": "TFAI_DRIVE_CLIENT_FILE", "writer": "TFAI_DRIVE_WRITER_CLIENT_FILE"}
 
 
-def client_project(which):
-    """The Google Cloud project id of a configured OAuth client file (read locally; no Google call)."""
+def client_config(which):
+    """The configured OAuth client file of ``which`` (read once, locally; no Google call): (client JSON, SHA-256 of the
+    file bytes, project id)."""
     var = CLIENT_FILES[which]
     path = os.environ.get(var, "")
     if not path:
         raise CommandError(f"E-DRIVE-CONFIG: {var} is not set")
-    with open(path, encoding="utf-8") as fh:
-        client = json.load(fh)
-    return next((v.get("project_id", "") for v in client.values() if isinstance(v, dict)), "")
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    client = json.loads(raw)
+    project = next((v.get("project_id", "") for v in client.values() if isinstance(v, dict)), "")
+    return client, hashlib.sha256(raw).hexdigest(), project
+
+
+def client_project(which):
+    """The Google Cloud project id of a configured OAuth client file (read locally; no Google call)."""
+    return client_config(which)[2]
 
 
 def gate(db, paths, clients, **scope):
-    """REV-022/023 H2I-B03: before any Google call (client construction, token refresh, account lookup), the command
-    starts its Operator operation: every path it uses usable for this company now, and the local configuration
-    (TFAI_DRIVE_ACCOUNT and the project of each OAuth client it constructs) the latest decision's. The operation
-    stays pinned on ``db``: every later transaction of the command binds to the compliance record it started under
-    (a new decision or a reopen makes the command stop with E-COMPLIANCE-STALE)."""
+    """REV-022/023/024 H2I-B03: before any Google call (client construction, token refresh, account lookup), the
+    command starts its Operator operation: every path it uses usable for this company now, and the local
+    configuration the latest decision's: TFAI_DRIVE_ACCOUNT, and for each OAuth client it constructs, the project of
+    the client file and the file's hash. The configuration read here is the one the clients are constructed from
+    (``db.config``; nothing is read again). The operation stays pinned on ``db``: every later transaction and every
+    Google request of the command binds to the compliance record it started under (E-COMPLIANCE-STALE after a new
+    decision or a reopen)."""
     account = os.environ.get("TFAI_DRIVE_ACCOUNT", "").strip().lower()
-    projects = {which: client_project(which) for which in clients}
-    return run(db.operation_open, paths, account, projects, **scope)
+    loaded = {which: client_config(which) for which in clients}
+    res = run(db.operation_open, paths, account, {w: c[2] for w, c in loaded.items()},
+              {w: c[1] for w, c in loaded.items()}, **scope)
+    db.config = {"account": account, "clients": {w: c[0] for w, c in loaded.items()}}
+    return res
 
 
-def drive_client():
-    path = os.environ.get("TFAI_DRIVE_CLIENT_FILE", "")
-    if not path:
-        raise CommandError("E-DRIVE-CONFIG: TFAI_DRIVE_CLIENT_FILE (the Desktop-app OAuth client JSON) is not set")
-    with open(path, encoding="utf-8") as fh:
-        client = json.load(fh)
-    return drive.DriveClient(drive.OAuth(client, drive.CredentialStore()))
+def _approved(db, which):
+    config = getattr(db, "config", None) if db is not None else None
+    if config is None or which not in config["clients"]:
+        raise CommandError(f"E-COMPLIANCE-UNBOUND: the {which} client is constructed only after the start check")
+    return config["clients"][which]
 
 
-def writer_client():
+def drive_client(db=None):
+    """The read-only Drive client, from exactly the client file the start check approved."""
+    return drive.DriveClient(drive.OAuth(_approved(db, "reader"), drive.CredentialStore()))
+
+
+def writer_client(db=None):
     """The export writer (§8.1): its own Desktop-app OAuth client and credential, scope drive.file only."""
-    path = os.environ.get("TFAI_DRIVE_WRITER_CLIENT_FILE", "")
-    if not path:
-        raise CommandError("E-DRIVE-CONFIG: TFAI_DRIVE_WRITER_CLIENT_FILE (the export writer's OAuth client JSON) is not set")
-    with open(path, encoding="utf-8") as fh:
-        client = json.load(fh)
-    return drive.DriveWriter(drive.OAuth(client, drive.CredentialStore(account="writer"), scope=drive.WRITER_SCOPE))
+    return drive.DriveWriter(drive.OAuth(_approved(db, "writer"), drive.CredentialStore(account="writer"),
+                                         scope=drive.WRITER_SCOPE))
 
 
-def checked_drive():
-    """The read-only Drive client, refusing unless the signed-in Google account is the configured one (H2R6-N01).
-    The comparison with the Owner's recorded compliance decision is added with admission (part I-5)."""
-    return _checked(drive_client())
+def checked_drive(db):
+    """The read-only Drive client of the command's operation, refusing unless the signed-in Google account is the
+    approved one (H2R6-N01). REV-024 H2I-B03: every request, the account lookup included, is bound to the operation."""
+    return _checked(custody.guarded(drive_client(db), db), db)
 
 
-def checked_writer():
+def checked_writer(db):
     """The export writer, under the same check: the same Owner's Google account."""
-    return _checked(writer_client())
+    return _checked(custody.guarded(writer_client(db), db), db)
 
 
-def _checked(client):
-    expected = os.environ.get("TFAI_DRIVE_ACCOUNT", "").strip().lower()
+def _checked(client, db):
+    expected = (getattr(db, "config", None) or {}).get("account", "")
     if not expected:
         raise CommandError("E-DRIVE-CONFIG: TFAI_DRIVE_ACCOUNT (the Owner's Google account e-mail) is not set")
     try:
         actual = client.account_email().strip().lower()
+    except custody.CustodyError as e:
+        raise CommandError(str(e)) from None
     except drive.DriveError as e:
         raise CommandError("E-DRIVE-REAUTH: sign in again with tfai_drive_login" if e.kind == "REAUTH"
                            else f"E-DRIVE-{e.kind}") from None

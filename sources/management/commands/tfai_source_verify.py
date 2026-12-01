@@ -19,7 +19,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         db = cli.operator_db()
         cli.gate(db, ["VERIFIER"], ["reader"], batch_id=opts["batch"])
-        client = cli.checked_drive()
+        client = cli.checked_drive(db)
         if opts["report"]:
             res = cli.run(custody.report_batch, db, client, opts["batch"])
             self.stdout.write("BATCH_REPORT")

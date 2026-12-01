@@ -107,6 +107,30 @@ def set_data_class(dsn, value):
 # The synthetic compliance configuration of the test databases (REV-022 H2I-B03): every custody path needs a
 # PERMITTED decision whose account and OAuth client projects are the configured ones (the fake Drive's account).
 TEST_DRIVE_ACCOUNT = "owner@synthetic.invalid"
+TEST_CHANNEL_KEY = "5e" * 32  # synthetic; REV-024 H2I-B07 (deployed instances: tfai_channel_key, runbook §3)
+
+
+def call_bound(b, tool, cred, inp=None, client_id=None):
+    """The Worker's bound MCP call (tfai_api_call_bound with its grant proof; REV-024 H2I-B07) as tfai_app."""
+    client = cred.get("client_id", "claude-client") if client_id is None else client_id
+    with psycopg.connect(app_dsn(), autocommit=True) as conn:
+        return conn.execute("SELECT tfai_api_call_bound(%s::jsonb, %s, %s::jsonb, %s::jsonb, %s::jsonb)",
+                            [json.dumps(b), tool, json.dumps(cred), json.dumps(inp or {}, default=str),
+                             json.dumps(mcp_proof(cred, tool, client))]).fetchone()[0]
+
+
+def mcp_proof(cred, tool, client_id="claude-client"):
+    """The Worker's grant proof for one bound MCP call (REV-024 H2I-B07), computed as worker/src/db.js does."""
+    import hashlib
+    import hmac
+    import time
+    with psycopg.connect(super_dsn(), autocommit=True) as conn:
+        uid = conn.execute("SELECT instance_uid::text FROM tfai_instance WHERE id = 1").fetchone()[0]
+    ts, nonce = int(time.time()), secrets.token_hex(16)
+    msg = "|".join(["TFAI-MCP-1", uid, client_id, str(cred["user_id"]), str(cred["connection_id"]).lower(), tool,
+                    str(ts), nonce])
+    return {"client_id": client_id, "ts": ts, "nonce": nonce,
+            "mac": hmac.new(bytes.fromhex(TEST_CHANNEL_KEY), msg.encode(), hashlib.sha256).hexdigest()}
 TEST_PROJECTS = ["tfai-synthetic-reader", "tfai-synthetic-writer"]
 
 
@@ -143,6 +167,10 @@ def bootstrapped(tmp_path_factory):
     set_data_class(super_dsn(), "REAL")
     record_test_compliance(super_dsn())
     test_client_files(tmp_path_factory.mktemp("oauth-clients"))
+    # REV-024 H2I-B07: the Worker's channel key of the test databases (the Worker tests get it as TFAI_CHANNEL_KEY)
+    os.environ.setdefault("TFAI_CHANNEL_KEY", TEST_CHANNEL_KEY)
+    with psycopg.connect(migrator_dsn(), autocommit=True) as conn:
+        conn.execute("SELECT tfai_op_channel_key_set(%s::jsonb)", [json.dumps({"key_hex": TEST_CHANNEL_KEY})])
     return {"email": email, "password_file": str(pw)}
 
 

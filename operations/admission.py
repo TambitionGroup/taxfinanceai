@@ -31,6 +31,9 @@ RECORD_ID_RE = re.compile(r"^TFAI-[A-Z0-9-]+$")
 FINDING_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]*-[BN][0-9]+$")
 DISPOSITIONS = ("PARTIALLY_CLOSED", "NOT REOPENED", "REOPENED", "CLOSED", "OPEN")
 COMMIT_ROW_RE = re.compile(r"^\|?\s*Commit reviewed\s*(?:\||\t)\s*`?([0-9a-f]{7,40})", re.M)
+# REV-024 H2I-B04: a state cell is exactly one known disposition, optionally followed by a reason after a separator
+STATE_RE = re.compile(r"^(PARTIALLY_CLOSED|NOT REOPENED|REOPENED|CLOSED|OPEN)(?:\s+[—–:(-].*|\s*[—–:].*)?$")
+HEX_RE = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
 
 
 class AdmissionRefused(Exception):
@@ -93,13 +96,23 @@ class Ambiguous(Exception):
 
 
 def designated_commit(request_text):
-    """REV-022/023 H2I-B04: the commit the request designates on its one 'Commit to review:' line. None when there is
-    no such line or it names no commit; Ambiguous when the request has more than one designation line."""
+    """REV-022/023/024 H2I-B04: the commit the request designates on its one 'Commit to review:' line. None when there
+    is no such line or it names no commit; Ambiguous when there is more than one designation line, or the line names
+    commits that are not one and the same (a full id and its own abbreviation are the same commit) in its sentence."""
     lines = [ln for ln in request_text.splitlines() if DESIGNATION_LINE_RE.match(ln)]
     if len(lines) > 1:
         raise Ambiguous("conflicting or repeated commit designation")
-    m = REQUEST_COMMIT_RE.search(lines[0]) if lines else None
-    return m.group(1) if m else None
+    if not lines:
+        return None
+    # the designation is the sentence after the label (to the first ". " or the end of the line): every commit id in
+    # it must be the same commit; what follows (a corrections range, for example) is not part of it
+    value = re.split(r"\.\s", lines[0].split(":", 1)[1], maxsplit=1)[0]
+    ids = sorted(set(HEX_RE.findall(value)), key=len)
+    if not ids:
+        return None
+    if any(not ids[-1].startswith(i) for i in ids):
+        raise Ambiguous("conflicting or repeated commit designation")
+    return ids[-1]
 
 
 def verdict(text):
@@ -110,29 +123,46 @@ def verdict(text):
 
 
 def single_reviewed_commit(text):
-    if len(COMMIT_LINE_RE.findall(text)) > 1:
+    """REV-023/024 H2I-B04: the one 'Commit reviewed' row; its value is exactly one commit id."""
+    rows = [ln for ln in text.splitlines() if COMMIT_LINE_RE.match(ln)]
+    if len(rows) > 1:
         raise Ambiguous("more than one 'Commit reviewed' row")
-    return reviewed_commit(text)
+    if not rows:
+        return None
+    cells = [c.strip().strip("*`").strip() for c in re.split(r"\||\t", rows[0].strip().strip("|"))]
+    if len(cells) < 2 or not re.fullmatch(r"[0-9a-f]{7,40}", cells[1]):
+        raise Ambiguous("malformed 'Commit reviewed' value")
+    return cells[1]
 
 
 def dispositions(text):
-    """({finding: disposition}, conflicts, malformed) from the finding tables of one record: a finding with two
-    different dispositions in one record is a conflict; a blocking finding's row whose state is not a known
-    disposition is malformed (REV-023 H2I-B04: refused, never skipped)."""
-    out, conflicts, malformed = {}, set(), set()
+    """({finding: disposition}, conflicts, malformed, duplicates) from the finding tables of one record. REV-024
+    H2I-B04: a state cell must be exactly a known disposition (a reason may follow after a separator); a blocking
+    finding's row with any other state, an empty one included, is malformed; a finding listed twice in one table is a
+    duplicate; a finding with two different dispositions in one record is a conflict. None is skipped."""
+    out, conflicts, malformed, duplicates = {}, set(), set(), set()
+    table = set()
     for line in text.splitlines():
-        cells = [c.strip().strip("*`") for c in re.split(r"\||\t", line.strip().strip("|"))]
+        if not (line.lstrip().startswith("|") or "\t" in line):
+            table = set()  # a table (pipe or tab separated) ends at the first line that is not a table row
+            continue
+        cells = [c.strip().strip("*`").strip() for c in re.split(r"\||\t", line.strip().strip("|"))]
         if len(cells) < 2 or not FINDING_RE.match(cells[0]):
             continue
-        disp = next((d for d in DISPOSITIONS if cells[1].upper().startswith(d)), None)
-        if disp is None:
-            if BLOCKER_RE.match(cells[0]) and cells[1]:
-                malformed.add(cells[0])
+        f = cells[0]
+        if f in table:
+            duplicates.add(f)
+        table.add(f)
+        m = STATE_RE.match(cells[1])
+        if m is None:
+            if BLOCKER_RE.match(f):
+                malformed.add(f)
             continue
-        if cells[0] in out and out[cells[0]] != disp:
-            conflicts.add(cells[0])
-        out[cells[0]] = disp
-    return out, conflicts, malformed
+        disp = m.group(1)
+        if f in out and out[f] != disp:
+            conflicts.add(f)
+        out[f] = disp
+    return out, conflicts, malformed, duplicates
 
 
 def is_ancestor(root, older, newer):
@@ -243,9 +273,11 @@ def check_reviews(root, review_list, tested_commit, github):
         except Ambiguous as e:
             problems.append(f"{rid}: {e}")
             continue
-        disp, conflicts, malformed = dispositions(text)
+        disp, conflicts, malformed, duplicates = dispositions(text)
         for f in sorted(conflicts):
             problems.append(f"{rid}: conflicting dispositions for {f}")
+        for f in sorted(duplicates):
+            problems.append(f"{rid}: duplicate row for {f}")
         for f in sorted(malformed):
             problems.append(f"{rid}: malformed disposition for {f}")
         if r.get("kind") == "D16" and commit:

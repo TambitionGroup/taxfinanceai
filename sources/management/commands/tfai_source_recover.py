@@ -22,7 +22,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         db = cli.operator_db()
         cli.gate(db, ["VERIFIER"], ["reader"], company_id=opts["company"])
-        client = cli.checked_drive()
+        client = cli.checked_drive(db)
         wl = cli.run(db.worklist, {"company_id": opts["company"], "max": 0})
         res = cli.run(custody.recover, db, client, opts["company"], opts["source"], opts["file"], opts["copy_file_id"],
                       opts["actor"], wl["versions"])

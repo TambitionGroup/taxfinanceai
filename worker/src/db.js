@@ -3,6 +3,7 @@
 // epoch); the database answers E-BINDING-MISMATCH before anything else when it does not match.
 // `query(text, params)` resolves to the result rows; production uses the Neon HTTP driver.
 import { neon } from '@neondatabase/serverless';
+import { hex } from './util.js';
 
 export function neonQuery(env) {
   const sql = neon(env.DATABASE_URL);
@@ -15,12 +16,31 @@ export function bindingOf(env) {
     deploy_epoch: Number(env.DEPLOY_EPOCH ?? 0), data_class: String(env.DATA_CLASS ?? '') };
 }
 
-export function database(query, binding) {
+// REV-024 H2I-B07: the Worker's proof of the verified OAuth grant of one MCP call: HMAC-SHA256 with the channel key
+// (Worker secret TFAI_CHANNEL_KEY; the same key is recorded in the database by the Operator) over the instance, the
+// client id, the user, the connection, the tool, a timestamp and a single-use nonce. The database attributes a call to
+// an MCP client only with a valid, fresh, unused proof.
+export async function grantProof(keyHex, instanceUid, cred, tool, now = Date.now()) {
+  const key = String(keyHex ?? '');
+  if (!/^[0-9a-f]{64}$/i.test(key)) return {};  // no key: the database refuses the call (E-CHANNEL)
+  const ts = Math.floor(now / 1000);
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const clientId = String(cred?.client_id ?? '');
+  const msg = ['TFAI-MCP-1', String(instanceUid ?? ''), clientId, String(cred?.user_id ?? ''),
+    String(cred?.connection_id ?? '').toLowerCase(), String(tool), String(ts), nonce].join('|');
+  const k = await crypto.subtle.importKey('raw', Uint8Array.from(key.match(/../g).map((h) => parseInt(h, 16))),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg)));
+  return { client_id: clientId, ts, nonce, mac };
+}
+
+export function database(query, binding, channelKey) {
   const b = JSON.stringify(binding ?? {});
   return {
     async call(tool, cred, input) {
-      const rows = await query('SELECT public.tfai_api_call_bound($1::jsonb, $2, $3::jsonb, $4::jsonb) AS r',
-        [b, tool, JSON.stringify(cred), JSON.stringify(input ?? {})]);
+      const proof = await grantProof(channelKey, binding?.instance_uid, cred, tool);
+      const rows = await query('SELECT public.tfai_api_call_bound($1::jsonb, $2, $3::jsonb, $4::jsonb, $5::jsonb) AS r',
+        [b, tool, JSON.stringify(cred), JSON.stringify(input ?? {}), JSON.stringify(proof)]);
       return rows[0].r;
     },
     async tools() {

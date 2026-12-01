@@ -18,7 +18,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         db = cli.operator_db()
         cli.gate(db, ["VERIFIER", "EXPORT_WRITER"], ["reader"], export_id=opts["export"])
-        reader = cli.checked_drive()
+        reader = cli.checked_drive(db)
         res = cli.run(custody.export_finalize, db, reader, opts["export"], opts["actor"])
         self.stdout.write("EXPORT_FINALIZED")
         self.stdout.write(json.dumps({k: res[k] for k in ("completion_id", "result", "manifest_sha256")}, default=str))

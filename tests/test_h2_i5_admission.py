@@ -19,7 +19,7 @@ from operations import admission
 from sources import custody
 
 from . import h2
-from .conftest import TEST_DRIVE_ACCOUNT, TEST_PROJECTS, app_dsn, migrator_dsn, set_data_class, super_dsn, super_sql
+from .conftest import call_bound, TEST_DRIVE_ACCOUNT, TEST_PROJECTS, app_dsn, migrator_dsn, set_data_class, super_dsn, super_sql
 from .fixtures import make_user
 from .mcp import call, cred_of
 from .test_b03_membership import accept, create_self, grant, invite
@@ -53,8 +53,7 @@ def binding():
 
 def bound_call(user, tool, cred_extra=None, **inp):
     cred = {**cred_of(user), "client_id": "claude-client", **(cred_extra or {})}  # the Worker's verified OAuth client
-    return app("SELECT tfai_api_call_bound(%s::jsonb, %s, %s::jsonb, %s::jsonb)", json.dumps(binding()), tool,
-               json.dumps(cred), json.dumps(inp, default=str))
+    return call_bound(binding(), tool, cred, inp)  # REV-024: with the Worker's grant proof
 
 
 def data_class():
@@ -139,14 +138,12 @@ def test_the_schema_head_refuses_a_build_tested_against_an_older_head(fx):
     """I-5 raised the schema head to 2 and the REV-022 corrections to 3 (the Worker calls new functions and
     carries data_class): I-4 and I-5 builds are refused."""
     b = binding()
-    assert b["schema_head_min"] == 3
-    for head in (1, 2):
+    assert b["schema_head_min"] == 4  # REV-024: the bound MCP call carries the grant proof
+    for head in (1, 2, 3):
         old = {**b, "schema_head_min": head, "schema_head_max": head}
-        assert app("SELECT tfai_api_call_bound(%s::jsonb, 'company_list', %s::jsonb, '{}'::jsonb)", json.dumps(old),
-                   json.dumps(cred_of(fx["u"]["OWNER"])))["code"] == "E-BINDING-MISMATCH"
+        assert call_bound(old, "company_list", cred_of(fx["u"]["OWNER"]))["code"] == "E-BINDING-MISMATCH"
     no_class = {k: v for k, v in b.items() if k != "data_class"}
-    assert app("SELECT tfai_api_call_bound(%s::jsonb, 'company_list', %s::jsonb, '{}'::jsonb)", json.dumps(no_class),
-               json.dumps(cred_of(fx["u"]["OWNER"])))["code"] == "E-BINDING-MISMATCH"
+    assert call_bound(no_class, "company_list", cred_of(fx["u"]["OWNER"]))["code"] == "E-BINDING-MISMATCH"
 
 
 def full_drill(fx, db, tmp_path, n=1):

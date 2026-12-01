@@ -21,7 +21,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         db = cli.operator_db()
         cli.gate(db, ["VERIFIER"], ["reader"], company_id=opts["company"])
-        client = cli.checked_drive()
+        client = cli.checked_drive(db)
         res = cli.run(custody.register_root, db, client, opts["company"], opts["role"], opts["folder_id"],
                       os.environ.get("TFAI_DRIVE_ACCOUNT", "operator"))
         self.stdout.write("ROOT_REGISTERED")

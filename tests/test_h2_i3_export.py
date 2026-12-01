@@ -336,8 +336,8 @@ def test_export_commands_on_the_synthetic_drive(fx, monkeypatch):
     from sources.management import _custody_cli as cli
 
     monkeypatch.setenv("TFAI_DRIVE_ACCOUNT", DRIVE.account)
-    monkeypatch.setattr(cli, "drive_client", lambda: DRIVE)
-    monkeypatch.setattr(cli, "writer_client", lambda: fx["w"])
+    monkeypatch.setattr(cli, "drive_client", lambda *a, **k: DRIVE)
+    monkeypatch.setattr(cli, "writer_client", lambda *a, **k: fx["w"])
     monkeypatch.setattr(cli, "operator_db", lambda: fx["db"])
     cid = company(fx, "CMD", exports=False)
     plain(fx, cid)
@@ -351,6 +351,6 @@ def test_export_commands_on_the_synthetic_drive(fx, monkeypatch):
     out = io.StringIO()
     call_command("tfai_export_finalize", "--export", eid, "--as", fx["u"]["OWNER"].email, stdout=out)
     assert json.loads(out.getvalue().splitlines()[-1])["result"] == "EVIDENCE_PACKAGE_COMPLETE"
-    monkeypatch.setattr(cli, "writer_client", lambda: FakeWriter(DRIVE, account="someone@synthetic.invalid"))
+    monkeypatch.setattr(cli, "writer_client", lambda *a, **k: FakeWriter(DRIVE, account="someone@synthetic.invalid"))
     with pytest.raises(CommandError, match="E-DRIVE-ACCOUNT"):
         call_command("tfai_export_write", "--export", eid)

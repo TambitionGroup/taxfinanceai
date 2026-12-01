@@ -468,11 +468,13 @@ def test_commands_refuse_another_google_account(monkeypatch, tmp_path):
     from sources.management import _custody_cli as cli
 
     monkeypatch.setenv("TFAI_DRIVE_ACCOUNT", "owner@synthetic.invalid")
-    monkeypatch.setattr(cli, "drive_client", lambda: h2.FakeDrive(h2.MY_DRIVE, account="someone@synthetic.invalid"))
+    monkeypatch.setattr(cli, "drive_client", lambda *a, **k: h2.FakeDrive(h2.MY_DRIVE, account="someone@synthetic.invalid"))
+    db = cli.operator_db()
+    cli.gate(db, ["VERIFIER"], ["reader"], setup="true")  # REV-024: clients exist only inside an operation
     with pytest.raises(CommandError, match="E-DRIVE-ACCOUNT"):
-        cli.checked_drive()
-    monkeypatch.setattr(cli, "drive_client", lambda: h2.FakeDrive(h2.MY_DRIVE))
-    assert cli.checked_drive().account_email() == "owner@synthetic.invalid"
+        cli.checked_drive(db)
+    monkeypatch.setattr(cli, "drive_client", lambda *a, **k: h2.FakeDrive(h2.MY_DRIVE))
+    assert cli.checked_drive(db).account_email() == "owner@synthetic.invalid"
 
 
 def test_operator_commands_drive_the_verifier_and_the_sweep(db, fx, monkeypatch):
@@ -481,7 +483,7 @@ def test_operator_commands_drive_the_verifier_and_the_sweep(db, fx, monkeypatch)
     from sources.management import _custody_cli as cli
 
     monkeypatch.setenv("TFAI_DRIVE_ACCOUNT", DRIVE.account)
-    monkeypatch.setattr(cli, "drive_client", lambda: DRIVE)
+    monkeypatch.setattr(cli, "drive_client", lambda *a, **k: DRIVE)
     monkeypatch.setattr(cli, "operator_db", lambda: db)
     cand = place(fx, f"Synthetic command {uuid.uuid4().hex}\n".encode(), "cmd.txt")
     out = io.StringIO()

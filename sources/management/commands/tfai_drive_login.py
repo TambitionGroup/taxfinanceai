@@ -8,7 +8,7 @@ import urllib.parse
 
 from django.core.management.base import BaseCommand, CommandError
 
-from sources import drive
+from sources import custody, drive
 from sources.management import _custody_cli as cli
 
 
@@ -20,10 +20,12 @@ class Command(BaseCommand):
         parser.add_argument("--writer", action="store_true", help="sign in the export writer (drive.file)")
 
     def handle(self, *args, **opts):
-        # REV-022 H2I-B03: no Google call (consent, token) unless the path is permitted for this configuration
+        # REV-022/024 H2I-B03: no Google call (consent, token) unless the path is permitted for this configuration;
+        # the client is constructed from exactly the approved client file
         which = "writer" if opts["writer"] else "reader"
-        cli.gate(cli.operator_db(), ["EXPORT_WRITER" if opts["writer"] else "VERIFIER"], [which], setup="true")
-        client = cli.writer_client() if opts["writer"] else cli.drive_client()
+        db = cli.operator_db()
+        cli.gate(db, ["EXPORT_WRITER" if opts["writer"] else "VERIFIER"], [which], setup="true")
+        client = cli.writer_client(db) if opts["writer"] else cli.drive_client(db)
         auth = client.auth
         verifier, challenge = drive.OAuth.pkce()
         state = secrets.token_urlsafe(24)
@@ -50,8 +52,14 @@ class Command(BaseCommand):
         server.server_close()
         if box.get("state") != state or "code" not in box:
             raise CommandError("E-DRIVE-LOGIN: no authorization received (or a wrong state)")
+        # REV-024 H2I-B03: the operation is checked again right before the token exchange, and the exchange is made
+        # inside a transaction bound to it (a decision or a reopen waits for it); no lock is held while the Owner
+        # signs in in the browser
         try:
-            auth.exchange(box["code"], verifier, redirect)
+            with db.fenced():
+                auth.exchange(box["code"], verifier, redirect)
+        except custody.CustodyError as e:
+            raise CommandError(str(e)) from None
         except drive.DriveError as e:
             raise CommandError(f"E-DRIVE-LOGIN: {e.kind}") from None
         self.stdout.write("DRIVE_SIGNED_IN")
