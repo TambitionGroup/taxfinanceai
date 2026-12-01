@@ -17,6 +17,7 @@
 | F6 | The rollout page names no exception for consumer accounts, developer-only apps or apps in Testing status; its internal-use exception applies only within one Workspace organization | Rollout page |
 | F7 | `drive.readonly` is a **restricted** scope: restricted scope OAuth app verification; storing or transmitting restricted-scope data on servers requires a security assessment; only some app categories (backup and sync, productivity and education, reporting and security) qualify. The page states verification for public apps and names no exception for personal, internal, Testing or developer-only apps | Drive scopes page |
 | F8 | `drive.file` is non-sensitive and recommended; it covers files the app creates and files the user opens or shares with the app (Picker) | Drive scopes page |
+| F9 | Google documents cases where OAuth app verification is not needed (development and testing, limited audiences) and a separate **Personal** mode limited to the creator's own Google account: it needs no OAuth verification and is not subject to the 7-day refresh-token expiry of External Testing. Personal mode is chosen when the Cloud project is created; an existing External or Internal project cannot switch to it. A verification exception does not by itself settle the restricted-data security assessment (F7), the permitted app categories, the Addendum (F1–F4) or retention | https://support.google.com/cloud/answer/13464323 ; https://support.google.com/cloud/answer/15549945 |
 
 ## 2. The paths and what each one does
 
@@ -33,10 +34,12 @@
 
 1. Does the Addendum apply to the Owner's account (personal Google account, F4)? If unknown, record `UNRESOLVED` (admission is then refused for the affected paths).
 2. P1: Claude's connector is AI-driven. Is its use under the Addendum the provider's (Anthropic's) obligation, and is any TaxFinanceAI data "obtained through" it (TaxFinanceAI receives only ids and names as claims)?
-3. P2: The verifier is not AI-driven (F2). Is that the Owner's determination? `drive.readonly` is restricted (F7) and the verifier transmits restricted-scope data (text) to a server (Neon): does the verification or security-assessment requirement apply to an app in Testing used only by its developer for the developer's own records? If not determinable, record `UNRESOLVED`; a possible alternative is `drive.file` with files opened through a picker (F8), which would change the verifier design.
+3. P2: The verifier is not AI-driven (F2). Which OAuth mode is used (F9: Personal mode in a new project, or External Testing)? Is that the Owner's determination? `drive.readonly` is restricted (F7) and the verifier transmits restricted-scope data (text) to a server (Neon): does the verification or security-assessment requirement apply to an app in Testing used only by its developer for the developer's own records? If not determinable, record `UNRESOLVED`; a possible alternative is `drive.file` with files opened through a picker (F8), which would change the verifier design.
 4. P4/P5/P6: How long must accounting records be kept (statutory retention), and what is deleted on disconnection or revocation, if F3 is found to apply to any path? Finalized accounting records are never deleted automatically.
 5. Billing: confirm that every path stays in the Standard Tier and no billing account is linked (F5, D-01).
 
+6. Before real data: confirm the actual OAuth configuration of each project (mode, scopes, audience) and that no billing account is linked.
+
 ## 4. Effect of the decision in the system
 
-`tfai_compliance_decide` stores, per path, `PERMITTED | NOT_USED | PROHIBITED | UNRESOLVED`, the account and project ids, and the SHA-256 of the text of each document as the Owner read it. Admission (§11.3) requires every enabled path `PERMITTED`. `tfai_compliance_reopen` (terms change, account or project change, new path) disables real-data imports until a new decision.
+`tfai_compliance_decide` stores, per path, `PERMITTED | NOT_USED | PROHIBITED | UNRESOLVED`, the account and project ids, and the SHA-256 of the text of each document as the Owner read it. Admission (§11.3) requires every enabled path `PERMITTED`. `tfai_compliance_reopen` (terms change, account or project change, new path) makes every operation of an affected path refuse before any Google access or evidence entry; the Owner disconnects the Claude Drive connector when its path is affected. Acceptance of uncertainty is recorded as `UNRESOLVED`, never as `PERMITTED`.
