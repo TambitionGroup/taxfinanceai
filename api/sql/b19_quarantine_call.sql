@@ -31,6 +31,8 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'code', 'E-AUTH-REQUIRED');
   END IF;
   PERFORM set_config('app.user_id', v_uid::text, true);
+  -- REV-013 S03R-07: the authenticated logical connection (session) of this call, for live-run relay
+  PERFORM set_config('app.connection_id', (p_cred->>'connection_id')::uuid::text, true);
   PERFORM set_config('app.company_id', '', true);
   IF t.needs_company THEN
     v_raw := left(coalesce(v_input->>'company_id', ''), 64);

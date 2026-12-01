@@ -21,6 +21,7 @@ blobs in one transaction, and before the application can start set the instance 
 RESTORED_QUARANTINE with a fresh epoch, the backup ID and ``restored_at``, quarantine every company
 and delete every session. Any failure leaves the target unchanged.
 """
+import contextlib
 import datetime
 import hashlib
 import io
@@ -242,7 +243,38 @@ def verify_into(archive, identity, wd):
     tables_ = manifest.get("tables", {})
     if any(listed.get(m["member"]) is None for m in tables_.values()):
         raise BackupError("E-BACKUP-MEMBER-MISSING: table copy")
+    _reconcile_inventory(manifest, ext)
     return manifest, ext
+
+
+def _reconcile_inventory(manifest, ext):
+    """D06D-R03: the database copy, the manifest and the archive must describe the same originals.
+
+    Member hashes alone prove only that the archive is self-consistent; a forged archive can drop a blob
+    together with its manifest entry while the table copy still registers it."""
+    tables_ = manifest["tables"]
+    for t, meta in tables_.items():
+        with open(ext / meta["member"], "rb") as fh:
+            if sum(1 for line in fh if line.strip()) != meta.get("rows"):
+                raise BackupError(f"E-BACKUP-INVENTORY: row count of {t} differs from the manifest")
+    if "tfai_source_blob" not in tables_:
+        raise BackupError("E-BACKUP-INVENTORY: no copy of tfai_source_blob")
+    db_rows = []
+    with open(ext / tables_["tfai_source_blob"]["member"], encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                r = json.loads(line)
+                db_rows.append((r["storage_key"], r["sha256"], int(r["size_bytes"])))
+    blobs = manifest["blobs"]
+    listed = [(b["storage_key"], b["sha256"], int(b["size"])) for b in blobs]
+    if len({k for k, _, _ in db_rows}) != len(db_rows) or len({k for k, _, _ in listed}) != len(listed):
+        raise BackupError("E-BACKUP-INVENTORY: duplicate storage key")
+    if sorted(db_rows) != sorted(listed):
+        raise BackupError(f"E-BACKUP-INVENTORY: the registered blobs ({len(db_rows)}) differ from the archived blobs "
+                          f"({len(listed)})")
+    for key, _, size in listed:
+        if (ext / f"blobs/{key}").stat().st_size != size:
+            raise BackupError(f"E-BACKUP-INVENTORY: size of blobs/{key}")
 
 
 def verify(archive, identity):
@@ -253,14 +285,39 @@ def verify(archive, identity):
 
 
 # ---------------------------------------------------------------- restore
+@contextlib.contextmanager
+def _restore_fence(root):
+    """D06D-R02: one restore per blob volume at a time (an OS lock beside the volume, not inside it)."""
+    lock_path = root.parent / f".{root.name}.restore-lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "a+b") as fh:
+        try:
+            import fcntl
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise BackupError("E-RESTORE-TARGET: another restore into this instance is in progress") from None
+        except ImportError:  # Windows
+            import msvcrt
+            try:
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                raise BackupError("E-RESTORE-TARGET: another restore into this instance is in progress") from None
+        yield
+
+
 def restore(archive, identity):
     url = backup_db_url()
     root = blob_root()
-    with workdir() as wd:
+    with workdir() as wd, _restore_fence(root):
         manifest, ext = verify_into(archive, identity, wd)
         written = []
         with psycopg.connect(url) as db:
             cur = db.cursor()
+            # D06D-R02: the database fence is taken before the emptiness check and held to commit
+            cur.execute("SELECT pg_try_advisory_xact_lock(tfai_backup_lock_key())")
+            if not cur.fetchone()[0]:
+                raise BackupError("E-RESTORE-TARGET: the instance is locked by a backup or another restore")
             cur.execute("SELECT (SELECT count(*) FROM auth_user), (SELECT count(*) FROM tfai_company), "
                         "(SELECT count(*) FROM tfai_source_blob)")
             if any(cur.fetchone()) or (root.exists() and any(p.is_file() for p in root.rglob("*"))):
@@ -294,6 +351,14 @@ def restore(archive, identity):
                             "SELECT id, %s, %s, %s, 'QUARANTINED' FROM tfai_company",
                             [manifest["backup_id"], manifest["created_at"], restored_at])
                 companies = cur.rowcount
+                # D06D-R01: what release must account for is fixed now and never derived from later state
+                cur.execute("INSERT INTO tfai_restore_obligation (company_id, backup_id, proposal_id, version_no, "
+                            "status_at_restore, kind, token) "
+                            "SELECT x.company_id, %s, x.id, x.current_version_no, x.status, "
+                            "CASE x.status WHEN 'APPROVED_PENDING_POSTING' THEN 'POSTING_SEARCH' ELSE 'READBACK' END, "
+                            "'TFAI-' || x.id || '-v' || x.current_version_no FROM tfai_proposal x "
+                            "WHERE x.status IN ('APPROVED_PENDING_POSTING', 'POSTED_PENDING_VERIFICATION')",
+                            [manifest["backup_id"]])
                 cur.execute("INSERT INTO tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail) "
                             "VALUES (NULL, NULL, 'OPERATOR', 'INSTANCE_RESTORED', %s, %s::jsonb)",
                             [f"backup:{manifest['backup_id']}",
@@ -302,19 +367,26 @@ def restore(archive, identity):
                 for b in manifest["blobs"]:
                     dest = root / b["storage_key"]
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = dest.with_name(dest.name + ".restoring")
+                    if dest.exists():
+                        raise BackupError(f"E-RESTORE-TARGET: {b['storage_key']} already exists in the blob store")
+                    tmp = dest.with_name(f"{dest.name}.restoring-{uuid.uuid4().hex}")
                     shutil.copyfile(ext / f"blobs/{b['storage_key']}", tmp)
                     written.append(tmp)
                     if sha256_file(tmp) != b["sha256"]:
                         raise BackupError(f"E-BACKUP-HASH: blobs/{b['storage_key']}")
-                    tmp.replace(dest)
+                    os.link(tmp, dest)  # never replaces: fails if another writer created dest meanwhile
+                    tmp.unlink()
                     written[-1] = dest
-                db.commit()
             except BaseException:
                 db.rollback()
                 for f in written:
                     Path(f).unlink(missing_ok=True)
                 raise
+            try:
+                db.commit()
+            except BaseException as e:  # the outcome is unknown: keep every file, the Operator reconciles
+                raise BackupError(f"E-RESTORE-UNCERTAIN: commit outcome unknown ({type(e).__name__}); blob files kept, "
+                                  "run tfai_integrity_check before any retry") from None
     return {"backup_id": manifest["backup_id"], "mode": "RESTORED_QUARANTINE", "companies": companies,
             "restored_at": restored_at.isoformat(), "blob_count": manifest["blob_count"],
             "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}

@@ -5,6 +5,7 @@ import uuid
 
 import psycopg
 import pytest
+from skills.adapters import MockA
 
 from .conftest import super_sql
 from .fixtures import app_tx, make_user
@@ -131,6 +132,39 @@ def test_s03r01_rejection_needs_its_reject_record_and_approval_its_exact_hashes(
         msg = commit_fails(u["OWNER-A"], a, (ins, [content, profile, u["OWNER-A"].pk, p["proposal_id"]]),
                            (BUMP, ["APPROVED_PENDING_POSTING", p["proposal_id"]]))
         assert msg == "E-INVARIANT-I13", (content[:4], profile[:4])
+    assert get(fx, p["proposal_id"])["status"] == "PENDING_APPROVAL"
+
+
+@pytest.mark.tid("T05-22")
+def test_rev013_s03r01_consumed_approval_must_leave_the_proposal_posted(fx):
+    """REV-013 S03R-01: a correct attestation consuming its own approval, then a move back to PENDING_APPROVAL."""
+    u, a = fx["u"], fx["A"]
+    p = approved(fx)
+    cid = actionable(p["proposal_id"])
+    key = f"JE-{uuid.uuid4().hex[:6]}"
+    att = ("INSERT INTO tfai_posting_attestation (company_id, proposal_id, version_no, confirmation_id, designation_id, "
+           "ledger_identity, external_key, actor_id) SELECT %s, %s, 1, %s, id, ledger_identity, %s, %s "
+           "FROM tfai_ledger_designation WHERE company_id = %s AND superseded_at IS NULL RETURNING id")
+    with pytest.raises(psycopg.Error) as e:
+        with app_tx(user=u["USER-A"], company=a) as conn:
+            aid = conn.execute(att, [a, p["proposal_id"], cid, key, u["USER-A"].pk, a]).fetchone()[0]
+            conn.execute("UPDATE tfai_confirmation SET consumed_at = now(), consumed_by_attestation_id = %s WHERE id = %s",
+                         [aid, cid])
+            conn.execute(BUMP, ["PENDING_APPROVAL", p["proposal_id"]])
+    assert (e.value.diag.message_primary or str(e.value)) == "E-INVARIANT-I13"
+    assert get(fx, p["proposal_id"])["status"] == "APPROVED_PENDING_POSTING"
+
+
+@pytest.mark.tid("T05-22")
+def test_rev013_d01_wrong_profile_approval_is_refused_without_a_status_change(fx):
+    """REV-013 S03R-D01: an actionable approval with the right version and content but another profile hash."""
+    u, a = fx["u"], fx["A"]
+    p = proposal(fx)
+    ins = ("INSERT INTO tfai_confirmation (company_id, proposal_id, version_no, content_sha256, profile_material_hash, "
+           "decision, actor_id) SELECT company_id, proposal_id, version_no, content_sha256, %s, 'APPROVE', %s "
+           "FROM tfai_proposal_version WHERE proposal_id = %s")
+    msg = commit_fails(u["OWNER-A"], a, (ins, ["0" * 64, u["OWNER-A"].pk, p["proposal_id"]]))
+    assert msg == "E-INVARIANT-I13"
     assert get(fx, p["proposal_id"])["status"] == "PENDING_APPROVAL"
 
 
@@ -573,12 +607,18 @@ def test_s03r07_a_start_waits_for_a_policy_change_in_flight(sx):
 
 
 @pytest.mark.tid("T09-13")
-def test_s03r07_the_initiating_user_relays_from_any_of_its_sessions_and_no_one_else(sx):
+def test_rev013_s03r07_only_the_initiating_connection_relays_a_live_run(sx):
+    """REV-013 S03R-07: the original rule is kept: the initiating session (the logical connection the run was
+    started through), not merely the same user, writes a live run's result."""
+    from .mcp import connect
     s = start(sx, task(sx))
-    assert result(sx, s, who="CPA-A")["code"] == "E-RUN-STALE"  # another member, even one who may run skills
+    assert result(sx, s, who="CPA-A")["code"] == "E-RUN-STALE"  # another member
+    second = connect(sx["u"]["USER-A"])  # a second, valid connection of the same user
+    out = MockA().invoke(s["request"])["output"]
+    assert call(second, "task_run_result", company_id=sx["A"], run_id=s["run_id"], epoch=s["epoch"],
+                output=out)["code"] == "E-RUN-STALE"
     assert run_row(s["run_id"])[0] == "RUNNING"
-    # every H-1 call is its own connection and transaction: the bound identity is the initiating user
-    assert result(sx, s, who="USER-A")["accepted"] is True
+    assert result(sx, s, who="USER-A")["accepted"] is True  # the initiating connection
 
 
 @pytest.mark.tid("T05-17")
@@ -593,3 +633,48 @@ def test_s03r02_designation_that_waited_for_a_profile_change_keeps_that_change(c
     assert finish(held, t, box)["ok"]
     prof = ok(u["OWNER-A"], "profile_get", company_id=fx["A"])
     assert prof["fields"]["fiscal_year_end"] == "06-30", prof  # the designation's profile write read after the lock
+
+
+@pytest.mark.tid("T05-17")
+def test_rev013_s03r02_designation_waits_for_an_attestation_in_flight(cusers):
+    """REV-013 S03R-02: a redesignation waits for an attestation in flight and then sees the pending posting.
+    (Designation first cannot hold while an approval is pending: it is refused E-LEDGER-PENDING at once; the
+    approve-versus-designation orders are test_s03r02_approval_and_a_validity_change_serialize.)"""
+    fx = ledger_company(cusers)
+    u = fx["u"]
+    p = approved(fx)
+    held = Held(u["USER-A"], "posting_attest", company_id=fx["A"], proposal_id=p["proposal_id"],
+                lock_version=p["lock_version"], external_key=f"JE-{uuid.uuid4().hex[:6]}")
+    t, box = concurrently(u["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books 2",
+                          ledger_identity="synthetic-books-2", readback_key="LEDGER_ENTRY_ID", snapshot_mapping_id=fx["lmap"])
+    assert held.res["ok"] and box["blocked"], (held.res, box)
+    second = finish(held, t, box)
+    identity = super_sql("SELECT ledger_identity FROM tfai_ledger_designation WHERE company_id = %s AND superseded_at IS NULL",
+                         [fx["A"]])[0][0]
+    st = super_sql("SELECT status FROM tfai_proposal WHERE id = %s", [p["proposal_id"]])[0][0]
+    assert second["code"] == "E-LEDGER-PENDING" and identity == fx["identity"] and st == "POSTED_PENDING_VERIFICATION"
+
+
+@pytest.mark.tid("T04-29")
+def test_rev013_s03r06_group_keys_from_another_export_field_are_not_comparable(cusers):
+    """REV-013 S03R-06: the same ledger, redesignated to group by another export field. A group key from another
+    field is not the same identifier namespace, so the earlier verification cannot be ruled out: UNSUPPORTED."""
+    fx = ledger_company(cusers, spec=KEY_GROUP)  # entry ID column and journal group column
+    u = fx["u"]
+    att1 = posted(fx, key="JE-N1")
+    assert result_for(snapshot(fx, entry("JE-N1", group="G100")), att1)["result"] == "MATCH"
+    other_field = dict(KEY_GROUP)
+    other_field.pop("external_key_column")
+    other_field["group_column"] = "entry_id"  # groups now come from another export field
+    m = ok(u["USER-A"], "mapping_create", company_id=fx["A"], kind="LEDGER_SNAPSHOT", spec=other_field)["mapping_id"]
+    ok(u["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books", ledger_identity=fx["identity"],
+       readback_key="TFAI_REFERENCE_IN_MEMO", snapshot_mapping_id=m)
+    att2 = posted(fx, key="JE-N2")
+    r = result_for(snapshot(fx, entry("BATCH-A100", group="", memo=att2["token"])), att2)
+    assert r["result"] == "UNSUPPORTED", r
+    # the same field on both sides stays comparable: an unrelated new entry still verifies
+    fx2 = ledger_company(cusers, readback_key="TFAI_REFERENCE_IN_MEMO", spec=MEMO_GROUP)
+    a1 = posted(fx2)
+    assert result_for(snapshot(fx2, entry(group="J1", memo=a1["token"])), a1)["result"] == "MATCH"
+    a2 = posted(fx2)
+    assert result_for(snapshot(fx2, entry(group="J2", memo=a2["token"])), a2)["result"] == "MATCH"

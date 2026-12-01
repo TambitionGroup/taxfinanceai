@@ -50,14 +50,17 @@ DECLARE
 BEGIN
   SELECT * INTO pr FROM public.tfai_proposal WHERE id = v_pid;
   SELECT * INTO v FROM public.tfai_proposal_version WHERE proposal_id = v_pid AND version_no = pr.current_version_no;
+  -- REV-013 D01: count every actionable approval, then require its exact version, content and profile binding
   SELECT count(*) INTO n FROM public.tfai_confirmation c WHERE c.proposal_id = v_pid AND c.decision = 'APPROVE'
-     AND c.superseded_at IS NULL AND c.consumed_at IS NULL AND c.version_no = pr.current_version_no
-     AND c.content_sha256 = v.content_sha256
-     AND c.profile_material_hash = (public.tfai_profile_current(pr.company_id)).material_hash;
-  IF (pr.status = 'APPROVED_PENDING_POSTING') <> (n = 1)
+     AND c.superseded_at IS NULL AND c.consumed_at IS NULL;
+  IF (pr.status = 'APPROVED_PENDING_POSTING') <> (n = 1) OR n > 1
      OR EXISTS (SELECT 1 FROM public.tfai_confirmation c WHERE c.proposal_id = v_pid AND c.decision = 'APPROVE'
                    AND c.superseded_at IS NULL AND c.consumed_at IS NULL
-                   AND (c.version_no <> pr.current_version_no OR c.content_sha256 <> v.content_sha256))
+                   AND (c.version_no <> pr.current_version_no OR c.content_sha256 <> v.content_sha256
+                        OR c.profile_material_hash <> (public.tfai_profile_current(pr.company_id)).material_hash))
+     -- REV-013 S03R-01: a consumed approval means a recorded posting: the proposal never leaves the posted states
+     OR (pr.status NOT IN ('POSTED_PENDING_VERIFICATION', 'VERIFIED_POSTED', 'RECONCILED') AND EXISTS (
+           SELECT 1 FROM public.tfai_confirmation c WHERE c.proposal_id = v_pid AND c.consumed_at IS NOT NULL))
      OR (pr.status IN ('POSTED_PENDING_VERIFICATION', 'VERIFIED_POSTED', 'RECONCILED') AND NOT EXISTS (
            SELECT 1 FROM public.tfai_posting_attestation a JOIN public.tfai_confirmation c
              ON c.company_id = a.company_id AND c.id = a.confirmation_id
@@ -102,6 +105,8 @@ REVOKE EXECUTE ON FUNCTION public.tfai_check_i13() FROM tfai_migrator;
 RESET ROLE;
 
 -- ================================================================ S03R-03/S03R-04 schema
+-- REV-013 S03R-07: the logical connection (session) that started a run
+ALTER TABLE public.tfai_task_run ADD COLUMN initiated_connection uuid REFERENCES public.tfai_connection (id);
 -- S03R-04: stable row identity (company-keyed hash of the unmasked row; legacy rows have none)
 ALTER TABLE public.tfai_txn_line ADD COLUMN identity_sha256 text CHECK (identity_sha256 ~ '^[0-9a-f]{64}$');
 CREATE INDEX tfai_txn_line_identity ON public.tfai_txn_line (company_id, account_id, identity_sha256);
@@ -1102,7 +1107,10 @@ DECLARE
   keys text[];
   cur_ids text[];
   prior_ids text[];
+  cur_ns text[];
+  prior_ns text[];
   b record;
+  spec_now jsonb;
 BEGIN
   SELECT * INTO a FROM public.tfai_posting_attestation WHERE id = p_attestation;
   SELECT * INTO s FROM public.tfai_ledger_snapshot WHERE id = p_snapshot;
@@ -1165,22 +1173,33 @@ BEGIN
     FROM public.tfai_ledger_row WHERE snapshot_id = s.id AND row_no = ANY (rows_) AND external_key IS NOT NULL;
   v_entry_key := CASE WHEN a.external_key = ANY (keys) THEN 'K:' || a.external_key
                       WHEN keys IS NOT NULL THEN 'K:' || keys[1] ELSE 'G:' || groups[1] END;
-  cur_ids := ARRAY(SELECT 'K:' || k FROM unnest(keys) k)
-             || CASE WHEN s.entry_identity = 'GROUP_COLUMN' THEN ARRAY['G:' || groups[1]] ELSE '{}'::text[] END;
+  -- REV-013: an identity is its form, the export field it came from (its namespace) and its value; values of
+  -- different fields are never compared as if they named the same thing
+  SELECT m.spec INTO spec_now FROM public.tfai_csv_mapping m WHERE m.company_id = s.company_id AND m.id = s.mapping_id;
+  cur_ns := ARRAY(SELECT 'K|' || lower(spec_now->>'external_key_column') WHERE keys IS NOT NULL)
+            || ARRAY(SELECT 'G|' || lower(spec_now->>'group_column') WHERE s.entry_identity = 'GROUP_COLUMN');
+  cur_ids := ARRAY(SELECT 'K|' || lower(spec_now->>'external_key_column') || '|' || k FROM unnest(keys) k)
+             || ARRAY(SELECT 'G|' || lower(spec_now->>'group_column') || '|' || groups[1]
+                       WHERE s.entry_identity = 'GROUP_COLUMN');
   base := base || jsonb_build_object('entry_key', v_entry_key);
   -- an entry already verified for another proposal; an earlier verification whose identity cannot be
   -- compared with this one (no common identity form) is never assumed to be another entry
   FOR b IN SELECT x.id, x.matched_rows FROM public.tfai_readback x
             WHERE x.company_id = s.company_id AND x.result = 'MATCH' AND x.ledger_identity = s.ledger_identity
               AND x.proposal_id <> pr.id ORDER BY x.id LOOP
-    SELECT array_agg(DISTINCT i) INTO prior_ids FROM public.tfai_ledger_row r
-      CROSS JOIN LATERAL (VALUES ('K:' || r.external_key), ('G:' || r.entry_group_key)) q (i)
-     WHERE r.id IN (SELECT (m->>'ledger_row_id')::uuid FROM jsonb_array_elements(b.matched_rows) m) AND i IS NOT NULL;
+    SELECT array_agg(DISTINCT q.ns || '|' || q.val), array_agg(DISTINCT q.ns) INTO prior_ids, prior_ns
+      FROM public.tfai_ledger_row r
+      JOIN public.tfai_ledger_snapshot sn ON sn.company_id = r.company_id AND sn.id = r.snapshot_id
+      JOIN public.tfai_csv_mapping mp ON mp.company_id = sn.company_id AND mp.id = sn.mapping_id
+     CROSS JOIN LATERAL (VALUES ('K|' || lower(mp.spec->>'external_key_column'), r.external_key),
+                                ('G|' || lower(mp.spec->>'group_column'), r.entry_group_key)) q (ns, val)
+     WHERE r.id IN (SELECT (m->>'ledger_row_id')::uuid FROM jsonb_array_elements(b.matched_rows) m)
+       AND q.ns IS NOT NULL AND q.val IS NOT NULL;
     IF prior_ids && cur_ids THEN
       RETURN base || '{"result": "DUPLICATE"}';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM unnest(prior_ids) pi, unnest(cur_ids) ci WHERE left(pi, 2) = left(ci, 2)) THEN
-      RETURN base || '{"result": "UNSUPPORTED"}';
+    IF NOT coalesce(prior_ns && cur_ns, false) THEN
+      RETURN base || '{"result": "UNSUPPORTED"}';  -- no identity of a common namespace: never assumed distinct
     END IF;
   END LOOP;
   -- 3. contradiction: another reference or another entry ID inside the entry, in either readback mode (S03R-06)
@@ -1372,9 +1391,10 @@ BEGIN
   END IF;
   v_now := public.tfai_clock();
   INSERT INTO public.tfai_task_run (company_id, id, task_id, provider, epoch, instance_epoch, skill_version_id, skill_spec_sha256,
-                                    policy_version_no, initiated_by, status, started_at, lease_expires_at, company_ref,
-                                    payload_sha256, item_map)
+                                    policy_version_no, initiated_by, initiated_connection, status, started_at, lease_expires_at,
+                                    company_ref, payload_sha256, item_map)
   VALUES (t.company_id, v_run, t.id, v_prov, t.epoch, v_epoch, v.id, v.spec_sha256, pol.version_no, public.tfai_ctx_user_id(),
+          public.tfai_ctx_connection_id(),
           'RUNNING', v_now, v_now + interval '5 minutes', v_req->>'company_ref',
           encode(sha256(convert_to(v_req::text, 'UTF8')), 'hex'), v_items);
   UPDATE public.tfai_task SET status = 'RUNNING', current_run_id = v_run, budget_calls_used = budget_calls_used + 1
@@ -1420,8 +1440,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.tfai_membership m JOIN public.auth_user u ON u.id = m.user_id
                   WHERE m.company_id = r.company_id AND m.user_id = r.initiated_by AND m.status = 'ACTIVE' AND u.is_active) THEN
     v_reason := 'INITIATOR';
-  ELSIF public.tfai_ctx_user_id() <> r.initiated_by THEN
-    RAISE EXCEPTION 'E-RUN-STALE' USING ERRCODE = 'TFA01';  -- only the initiating user relays a live run (S03R-07)
+  ELSIF public.tfai_ctx_user_id() <> r.initiated_by
+        OR public.tfai_ctx_connection_id() IS DISTINCT FROM r.initiated_connection THEN
+    RAISE EXCEPTION 'E-RUN-STALE' USING ERRCODE = 'TFA01';  -- REV-013: only the initiating session relays a live run
   END IF;
   SELECT mode, instance_epoch INTO v_mode, v_epoch FROM public.tfai_instance WHERE id = 1;
   SELECT * INTO v FROM public.tfai_skill_version WHERE id = r.skill_version_id;

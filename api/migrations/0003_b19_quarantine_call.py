@@ -7,5 +7,5 @@ SQL = (Path(__file__).resolve().parent.parent / "sql" / "b19_quarantine_call.sql
 
 
 class Migration(migrations.Migration):
-    dependencies = [("api", "0002_b11a_maintenance"), ("operations", "0001_quarantine")]
+    dependencies = [("api", "0003_s03r_connection"), ("operations", "0001_quarantine")]
     operations = [migrations.RunSQL(sql=[SQL], reverse_sql=migrations.RunSQL.noop)]

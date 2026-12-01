@@ -132,6 +132,7 @@ def test_clean_install_security_catalog(fx):
                      "tfai_task_checkpoint",  # B-17
                      "tfai_settings_change_request",  # B-18
                      "tfai_company_quarantine", "tfai_release_disposition", "tfai_release_check",  # B-19
+                     "tfai_restore_obligation",  # REV-012 D06D-R01
                      "tfai_offboarding", "tfai_custody_event"}  # B-20
     rls = dict(
         (r[0], (r[1], r[2]))
