@@ -1,0 +1,9 @@
+# Lessons
+
+- TFAI-LESSON-001: Disposable test-cluster identity and run locking before reset; independent inventory and exact commit evidence. [Main README](https://github.com/walter-luo/taxfinanceai/blob/de501b60ce56d5e2763d441248cd9a26b89ecf10/README.md). Reuse requires separate qualification.
+- TFAI-LESSON-002: Version string does not prove official binary provenance or deployment parity; preserve blocked Docker attempt and fallback provenance. [Environment](https://github.com/walter-luo/taxfinanceai/blob/d0c58b10bbd1e27a05970911a064d1f9dee7da72/evidence/ENVIRONMENT.md).
+- TFAI-LESSON-003: Separate builder execution, independent static review, independent test, integration and Owner acceptance; retain red and correction artifacts. [DEVOPS](https://github.com/walter-luo/taxfinanceai/blob/d0c58b10bbd1e27a05970911a064d1f9dee7da72/governance/DEVOPS.md); [D-16](https://github.com/walter-luo/taxfinanceai/blob/d0c58b10bbd1e27a05970911a064d1f9dee7da72/docs/reviews/REVIEW_EXCHANGE_PROTOCOL.md).
+- TFAI-LESSON-004: Validate effective configuration with the same strict parser used for authorization; digest does not prove authority; reject malformed evidence before reconciliation. [REV-025](https://github.com/walter-luo/taxfinanceai/blob/d0c58b10bbd1e27a05970911a064d1f9dee7da72/docs/reviews/independent/TFAI-MVP-REV-CHATGPT-025.md).
+- TFAI-LESSON-005: Synthetic or mock-provider tests do not establish live managed services, OAuth, Drive, deployment or real-data admission. [DEV-06G](https://github.com/walter-luo/taxfinanceai/blob/d0c58b10bbd1e27a05970911a064d1f9dee7da72/governance/decisions/TFAI-DEC-MVP-DEV-06G.md).
+
+Historical origin BOTH for documented dual-AI design/review lessons; individual model and execution attribution UNKNOWN unless source establishes it. No new product execution.
