@@ -56,6 +56,14 @@ def _git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
+def _git_paths(root, older, newer):
+    """REV-031 R31-B01: every path added, deleted, modified or type-changed, losslessly (rename detection off,
+    NUL-delimited, nothing stripped). Raises CalledProcessError on a failed diff."""
+    raw = subprocess.run(["git", "-C", str(root), "-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff",
+                          "--name-only", "-z", older, newer], check=True, capture_output=True).stdout
+    return [p.decode("utf-8", "surrogateescape") for p in raw.split(b"\0") if p]
+
+
 def _sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -111,7 +119,10 @@ def build_record(root, run_dir):
         _git(root, "merge-base", "--is-ancestor", tested, head)
     except subprocess.CalledProcessError:
         _refuse("the tested commit is not an ancestor of HEAD")
-    changed = [p for p in _git(root, "diff", "--name-only", tested, head).splitlines() if p]
+    try:
+        changed = _git_paths(root, tested, head)
+    except subprocess.CalledProcessError:
+        _refuse("the paths changed after the tested commit cannot be listed")
     stray = [p for p in changed if not p.startswith(EVIDENCE_PATHS) and p not in OWNER_CONFIG_FILES]
     if stray:
         _refuse(f"code changed after the tested commit: {stray[:5]}")

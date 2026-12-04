@@ -20,7 +20,7 @@ from .test_b10_skills import now_db, set_clock, start, task
 from .test_b19_release import quarantine, release
 from .test_b23_manual_provider import mx, real_clock, response_source, run_state, users  # noqa: F401 (fixtures)
 
-FINDINGS = ["R14-B01", "R16-B01", "D15-LIST", "OWNER-LIST"]
+FINDINGS = ["R14-B01", "R16-B01", "D15-LIST", "OWNER-LIST", "R31-B01", "R31-N01"]
 TRACE = {}
 
 
@@ -250,18 +250,25 @@ def test_d15_the_real_chain_through_the_rev030_implementation_review_passes_ever
 
 
 # ---------------------------------------------------------------- the Owner's review list after the final review
-def _clone_with(tmp_path, base, files):
-    """A shared clone of this repository with one commit on ``base`` adding ``files`` (path -> text)."""
+def _clone_with(tmp_path, base, files=None, moves=None, then=None):
+    """A shared clone of this repository with one commit on ``base``: ``moves`` (old -> new, git mv) and ``files``
+    (path -> text); ``then`` (path -> text) is a second commit. Returns (clone, head)."""
     root = settings.BASE_DIR
     clone = tmp_path / "clone"
     subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", str(root), str(clone)], check=True)
     run = lambda *a: subprocess.run(["git", "-C", str(clone), *a], check=True, capture_output=True, text=True).stdout
     run("checkout", "-q", "--detach", base)
-    for rel, text in files.items():
-        (clone / rel).parent.mkdir(parents=True, exist_ok=True)
-        (clone / rel).write_text(text)
-    run("add", "-A")
-    run("-c", "user.email=builder@synthetic.invalid", "-c", "user.name=Synthetic Builder", "commit", "-q", "-m", "x")
+    for step in ({"moves": moves or {}, "files": files or {}}, {"moves": {}, "files": then or {}}):
+        if not step["moves"] and not step["files"]:
+            continue
+        for old, new in step["moves"].items():
+            (clone / new).parent.mkdir(parents=True, exist_ok=True)
+            run("mv", old, new)
+        for rel, text in step["files"].items():
+            (clone / rel).parent.mkdir(parents=True, exist_ok=True)
+            (clone / rel).write_text(text)
+        run("add", "-A")
+        run("-c", "user.email=builder@synthetic.invalid", "-c", "user.name=Synthetic Builder", "commit", "-q", "-m", "x")
     return clone, run("rev-parse", "HEAD").strip()
 
 
@@ -295,6 +302,65 @@ def test_the_owner_review_list_may_be_saved_after_the_final_review(tmp_path):
         with pytest.raises(admission.AdmissionRefused) as e:
             admission.check_reviews(clone2, lst, tested2, gh)
         assert f"unreviewed change after TFAI-MVP-REV-CHATGPT-030: ['{other}']" in str(e.value), other
+
+
+@finding("R31-B01")
+def test_r31_b01_a_path_renamed_onto_the_list_or_named_like_it_is_still_an_unreviewed_change(tmp_path, monkeypatch):
+    """The list path is absent at the reviewed commit, so a tracked file moved onto it is a 100% rename; the old path
+    must still count. A path that differs from the list only by whitespace is another path."""
+    lst, gh, store = _chain_through_rev030(settings.BASE_DIR)
+    target = "governance/admission/REQUIRED_REVIEWS.json"
+    for i, old in enumerate(("governance/decisions/TFAI-DEC-MVP-DEV-06G.md", "operations/admission.py")):
+        clone, tested = _clone_with(tmp_path / f"mv{i}", store, moves={old: target})
+        with pytest.raises(admission.AdmissionRefused) as e:
+            admission.check_reviews(clone, lst, tested, gh)
+        assert f"unreviewed change after TFAI-MVP-REV-CHATGPT-030: ['{old}']" in str(e.value), (old, str(e.value))
+    for i, name in enumerate((" " + target, target + " ", "governance/admission/REQUIRED_REVIEWS.json\t")):
+        clone, tested = _clone_with(tmp_path / f"ws{i}", store, files={target: "{}\n", name: "{}\n"})
+        with pytest.raises(admission.AdmissionRefused) as e:
+            admission.check_reviews(clone, lst, tested, gh)
+        assert f"unreviewed change after TFAI-MVP-REV-CHATGPT-030: [{name!r}]" in str(e.value), (name, str(e.value))
+    # controls: the list added, then modified, is allowed; a failed diff refuses
+    clone, tested = _clone_with(tmp_path / "mod", store, files={target: "{}\n"}, then={target: '{"records": []}\n'})
+    assert admission.check_reviews(clone, lst, tested, gh)[0][-1]["id"] == "TFAI-MVP-REV-CHATGPT-030"
+    real_git = admission.git
+
+    def failing_diff(root, *args):
+        if "diff" in args:
+            raise subprocess.CalledProcessError(128, ["git", *args])
+        return real_git(root, *args)
+    monkeypatch.setattr(admission, "git", failing_diff)
+    with pytest.raises(admission.AdmissionRefused) as e:
+        admission.check_reviews(clone, lst, tested, gh)
+    assert "unreviewed change after TFAI-MVP-REV-CHATGPT-030" in str(e.value)
+
+
+@finding("R31-N01")
+def test_r31_n01_the_saved_owner_list_itself_passes_every_review_check(tmp_path):
+    """The exact saved list (governance/admission/REQUIRED_REVIEWS.json, its records up to REV-030; provenance assumed
+    true here only, in a synthetic verification), served by a fake GitHub with the real request and record comments,
+    at a commit that adds it after REV-030. REV-012, which the reconstructed real-chain helper also lists, is not in
+    the saved list: it is not a D-15 record and its restore findings have the REV-016/REV-030 dispositions."""
+    saved = json.loads((settings.BASE_DIR / "governance/admission/REQUIRED_REVIEWS.json").read_text())
+    ids = [r["id"] for r in saved["records"]]
+    upto = ids.index("TFAI-MVP-REV-CHATGPT-030") + 1
+    records = [dict(r, provenance_confirmed=True) for r in saved["records"][:upto]]
+    for r in records:
+        r["implementation_review"] = r["id"] == "TFAI-MVP-REV-CHATGPT-030"
+    assert "TFAI-MVP-REV-CHATGPT-012" not in ids and all(r["provenance_confirmed"] is False for r in saved["records"])
+    lst = dict(saved, records=records)
+    _, _, store = _chain_through_rev030(settings.BASE_DIR)
+    gh = i5.FakeGitHub()
+    for r in records:
+        if r["kind"] == "D16":
+            n = int(r["id"].rsplit("-", 1)[1])
+            gh.add(r["request_comment_id"], i5.real_request(n))
+            gh.add(r["record_comment_id"], admission.stored_body(settings.BASE_DIR, store, r["id"])[1])
+    clone, tested = _clone_with(tmp_path, store, files={"governance/admission/REQUIRED_REVIEWS.json": json.dumps(lst)})
+    got, findings = admission.check_reviews(clone, lst, tested, gh)
+    assert [g["id"] for g in got] == ids[:upto]
+    assert set(findings.values()) <= {"CLOSED", "EXEMPT"} and findings["H2-B06"] == "EXEMPT"
+    assert findings["H2M-B01"] == "CLOSED"  # discovered from the fetched records, not listed
 
 
 # ---------------------------------------------------------------- traceability

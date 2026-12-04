@@ -236,3 +236,46 @@ def test_the_owner_review_list_may_change_after_the_tested_commit(repo):
     mod = load()
     with pytest.raises(mod.ReleaseRefused, match="code changed after the tested commit"):
         mod.build_record(root, run)
+
+
+@pytest.mark.tid("T12-05")
+def test_a_path_renamed_onto_the_list_or_named_like_it_still_refuses_the_record(repo, monkeypatch):
+    """REV-031 R31-B01: a tracked file moved onto the absent list path is a rename whose old path still counts; a path
+    that differs from the list only by leading whitespace is another path; a failed diff refuses."""
+    root, run = repo["root"], repo["run"]
+    target = root / "governance" / "admission" / "REQUIRED_REVIEWS.json"
+    target.parent.mkdir(parents=True)
+    git(root, "mv", "app.py", "governance/admission/REQUIRED_REVIEWS.json")
+    git(root, "commit", "-qm", "code moved onto the list path")
+    mod = load()
+    with pytest.raises(mod.ReleaseRefused, match=r"code changed after the tested commit: \['app.py'\]"):
+        mod.build_record(root, run)
+    git(root, "mv", "governance/admission/REQUIRED_REVIEWS.json", "app.py")
+    target.write_text('{"records": []}\n')
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "the list, then a modification")
+    target.write_text('{"records": [1]}\n')
+    git(root, "commit", "-qam", "list modified")
+    assert mod.build_record(root, run)["tested_commit"] == repo["tested"]  # control
+    (target.parent.parent.parent / " governance").mkdir()
+    (root / " governance" / "admission").mkdir()
+    (root / " governance" / "admission" / "REQUIRED_REVIEWS.json").write_text("{}\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "a whitespace-bearing sibling")
+    with pytest.raises(mod.ReleaseRefused, match="code changed after the tested commit"):
+        mod.build_record(root, run)
+
+
+@pytest.mark.tid("T12-05")
+def test_a_failed_diff_refuses_the_record(repo, monkeypatch):
+    mod = load()
+    real = mod._git
+
+    def failing(root, *args):
+        if args and args[0] == "diff":
+            raise subprocess.CalledProcessError(128, ["git", *args])
+        return real(root, *args)
+    monkeypatch.setattr(mod, "_git", failing)
+    monkeypatch.setattr(mod, "_git_paths", lambda root, *a: failing(root, "diff"), raising=False)
+    with pytest.raises(mod.ReleaseRefused):
+        mod.build_record(repo["root"], repo["run"])

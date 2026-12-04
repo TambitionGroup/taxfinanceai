@@ -252,6 +252,15 @@ def sequence_problems(records):
     return problems
 
 
+def changed_paths(root, older, newer):
+    """REV-031 R31-B01: every path added, deleted, modified or type-changed between two commits, losslessly: rename
+    detection off (a file moved onto an exempt path still lists its old path) and NUL-delimited names, nothing
+    stripped (a path that differs from an exempt one only by whitespace stays different). Raises on a failed diff."""
+    raw = git(root, "-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--name-only", "-z",
+              older, newer)
+    return [p.decode("utf-8", "surrogateescape") for p in raw.split(b"\0") if p]
+
+
 def stored_body(root, commit, record_id):
     """The verbatim copy of a D-16 record at ``commit``: (header sha256, body after the header line)."""
     raw = git(root, "show", f"{commit}:docs/reviews/independent/{record_id}.md").decode("utf-8")
@@ -369,7 +378,7 @@ def check_reviews(root, review_list, tested_commit, github):
                         f"(verdict {impl[2] or 'missing'})")
     else:
         try:
-            changed = [p for p in git(root, "diff", "--name-only", impl[1], tested_commit).decode().splitlines() if p]
+            changed = changed_paths(root, impl[1], tested_commit)
         except subprocess.CalledProcessError:
             changed = ["<unknown: reviewed commit not in this repository>"]
         stray = [p for p in changed if not p.startswith(SUCCESSOR_PATHS) and p not in OWNER_CONFIG_FILES]
