@@ -337,8 +337,8 @@ def test_r31_b01_a_path_renamed_onto_the_list_or_named_like_it_is_still_an_unrev
 
 @finding("R31-N01")
 def test_r31_n01_the_saved_owner_list_itself_passes_every_review_check(tmp_path):
-    """The exact saved list (governance/admission/REQUIRED_REVIEWS.json, its records up to REV-030; provenance assumed
-    true here only, in a synthetic verification), served by a fake GitHub with the real request and record comments,
+    """The exact saved list (governance/admission/REQUIRED_REVIEWS.json, its records up to REV-030, provenance as
+    confirmed by the Owner), served by a fake GitHub with the real request and record comments,
     at a commit that adds it after REV-030. REV-012, which the reconstructed real-chain helper also lists, is not in
     the saved list: it is not a D-15 record and its restore findings have the REV-016/REV-030 dispositions."""
     saved = json.loads((settings.BASE_DIR / "governance/admission/REQUIRED_REVIEWS.json").read_text())
@@ -347,7 +347,8 @@ def test_r31_n01_the_saved_owner_list_itself_passes_every_review_check(tmp_path)
     records = [dict(r, provenance_confirmed=True) for r in saved["records"][:upto]]
     for r in records:
         r["implementation_review"] = r["id"] == "TFAI-MVP-REV-CHATGPT-030"
-    assert "TFAI-MVP-REV-CHATGPT-012" not in ids and all(r["provenance_confirmed"] is False for r in saved["records"])
+    # the Owner confirmed provenance of the records through REV-030 (2026-12-04 07:19); later entries are appended
+    assert "TFAI-MVP-REV-CHATGPT-012" not in ids and all(r["provenance_confirmed"] is True for r in saved["records"][:upto])
     lst = dict(saved, records=records)
     _, _, store = _chain_through_rev030(settings.BASE_DIR)
     gh = i5.FakeGitHub()

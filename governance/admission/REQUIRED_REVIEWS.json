@@ -1,5 +1,5 @@
 {
-  "status": "SAVED by the builder at the Owner's instruction (2026-12-04 06:03 America/Toronto: put the list in the repository and request the implementation review). Approval of this list is the Owner's: tfai_real_data_admit asks for its SHA-256 (--approve-review-list). provenance_confirmed stays false until the Owner confirms, record by record, that the body is the reviewer's unchanged output; the builder does not set it.",
+  "status": "SAVED by the builder at the Owner's instruction (2026-12-04 06:03 America/Toronto). Provenance CONFIRMED by the Owner (2026-12-04 07:19, conversation: \"你认为确认来源，就是确认来源\") after the builder's live check of every listed record: the 15 D-16 record and request comments fetched from PR #10 (first lines, record bodies byte-identical to the stored copies and their header SHA-256, request before record, comments never edited) and the 2 pinned pre-D-16 files (record id). Approval of this list remains the Owner's typed SHA-256 at admission (--approve-review-list).",
   "note": "Started from REQUIRED_REVIEWS.proposed.json. D-15 records REV-014 to REV-017 are mandatory in code. Records are in review order: pre-D-16 records by number, then D-16 records by record comment id. The last record must be the final implementation review and say APPROVE: REV-030 now; when TFAI-MVP-REV-CHATGPT-031 (the review of the commit that saves this list) is recorded, it is appended as the implementation review and REV-030's implementation_review becomes false. This file is exempt from the unreviewed-change and code-change checks (operations/admission.py OWNER_CONFIG_FILES, ops/release_record.py), because the Owner approves it by its SHA-256 at admission. Every blocking finding in any fetched record is reconciled whether listed here or not; H2-B06 is exempt by D-12 in code.",
   "records": [
     {
@@ -7,14 +7,14 @@
       "kind": "PRE_D16",
       "path": "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-017.md",
       "commit": "c1ae3265a6f04c17ac0ae350657ef88197cbcfcb",
-      "provenance_confirmed": false
+      "provenance_confirmed": true
     },
     {
       "id": "TFAI-MVP-REV-CHATGPT-018",
       "kind": "PRE_D16",
       "path": "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-018.md",
       "commit": "25f6473ffcd0c4c99a9e02e3fa04c4ed717e1397",
-      "provenance_confirmed": false
+      "provenance_confirmed": true
     },
     {
       "id": "TFAI-MVP-REV-CHATGPT-019",
@@ -23,7 +23,7 @@
       "pr": 10,
       "request_comment_id": 7297870924,
       "record_comment_id": 7298047161,
-      "provenance_confirmed": false
+      "provenance_confirmed": true
     },
     {
       "id": "TFAI-MVP-REV-CHATGPT-020",
@@ -32,7 +32,7 @@
       "pr": 10,
       "request_comment_id": 7298106779,
       "record_comment_id": 7298223583,
-      "provenance_confirmed": false
+      "provenance_confirmed": true
     },
     {
       "id": "TFAI-MVP-REV-CHATGPT-021",
@@ -41,7 +41,7 @@
       "pr": 10,
       "request_comment_id": 7298263455,
       "record_comment_id": 7298370050,
-      "provenance_confirmed": false
+      "provenance_confirmed": true
     },
     {
       "id": "TFAI-MVP-REV-CHATGPT-022",
@@ -50,7 +50,7 @@
       "pr": 10,
       "request_comment_id": 7311560628,
       "record_comment_id": 7311805834,
-      "provenance_confirmed": false
+      "provenance_confirmed": true
     },
     {
       "id": "TFAI-MVP-REV-CHATGPT-023",
@@ -59,7 +59,7 @@
       "pr": 10,
       "request_comment_id": 7316885221,
       "record_comment_id": 7318321138,
-      "provenance_confirmed": false
+      "provenance_confirmed": true
     },
     {
       "id": "TFAI-MVP-REV-CHATGPT-024",
@@ -68,7 +68,7 @@
       "pr": 10,
       "request_comment_id": 7320870978,
       "record_comment_id": 7321451450,
-      "provenance_confirmed": false
+      "provenance_confirmed": true
     },
     {
       "id": "TFAI-MVP-REV-CHATGPT-025",
@@ -77,7 +77,7 @@
       "pr": 10,
       "request_comment_id": 7323069979,
       "record_comment_id": 7324114470,
-      "provenance_confirmed": false,
+      "provenance_confirmed": true,
       "implementation_review": false
     },
     {
@@ -87,7 +87,7 @@
       "pr": 10,
       "request_comment_id": 7398043114,
       "record_comment_id": 7398279661,
-      "provenance_confirmed": false,
+      "provenance_confirmed": true,
       "implementation_review": false
     },
     {
@@ -97,7 +97,7 @@
       "pr": 10,
       "request_comment_id": 7398730316,
       "record_comment_id": 7398856147,
-      "provenance_confirmed": false,
+      "provenance_confirmed": true,
       "implementation_review": false
     },
     {
@@ -107,7 +107,7 @@
       "pr": 10,
       "request_comment_id": 7399587322,
       "record_comment_id": 7399684101,
-      "provenance_confirmed": false,
+      "provenance_confirmed": true,
       "implementation_review": false
     },
     {
@@ -117,7 +117,7 @@
       "pr": 10,
       "request_comment_id": 7400326116,
       "record_comment_id": 7400599346,
-      "provenance_confirmed": false,
+      "provenance_confirmed": true,
       "implementation_review": false
     },
     {
@@ -127,7 +127,7 @@
       "pr": 10,
       "request_comment_id": 7400918045,
       "record_comment_id": 7401065207,
-      "provenance_confirmed": false,
+      "provenance_confirmed": true,
       "implementation_review": false
     },
     {
@@ -137,7 +137,7 @@
       "pr": 10,
       "request_comment_id": 7400918470,
       "record_comment_id": 7401072106,
-      "provenance_confirmed": false,
+      "provenance_confirmed": true,
       "implementation_review": false
     },
     {
@@ -147,7 +147,7 @@
       "pr": 10,
       "request_comment_id": 7400918841,
       "record_comment_id": 7401080069,
-      "provenance_confirmed": false,
+      "provenance_confirmed": true,
       "implementation_review": false
     },
     {
@@ -157,7 +157,7 @@
       "pr": 10,
       "request_comment_id": 7402523270,
       "record_comment_id": 7409040249,
-      "provenance_confirmed": false,
+      "provenance_confirmed": true,
       "implementation_review": true
     }
   ],
