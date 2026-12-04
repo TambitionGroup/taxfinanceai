@@ -174,6 +174,7 @@ def test_r16_b01_release_needs_the_fallback_match_evidence_recoverable(b19):
 # ---------------------------------------------------------------- D-15 records in the required-review list
 D15 = ((14, 7400918045, 7401065207), (15, 7400918470, 7401072106), (16, 7400918841, 7401080069))
 REV029 = (29, 7400326116, 7400599346)
+REV030 = (30, 7402523270, 7409040249)
 
 
 def real_list_with_d15():
@@ -221,6 +222,30 @@ def test_d15_concurrent_requests_are_ordered_by_their_records():
     with pytest.raises(admission.AdmissionRefused) as e:
         admission.check_reviews(root, back, store, gh)
     assert "TFAI-MVP-REV-CHATGPT-029: not in review order" in str(e.value)
+
+
+@finding("D15-LIST")
+def test_d15_the_real_chain_through_the_rev030_implementation_review_passes_every_review_check():
+    """REV-030 (APPROVE of the D-15 corrections) as the final implementation review, checked at the commit that stored
+    it: every record, request, designation, stored copy and order check passes and every blocker is CLOSED (H2-B06
+    EXEMPT by D-12). A builder dry run with provenance assumed: the Owner's confirmation is still required."""
+    root, _, lst, gh = real_list_with_d15()
+    store = subprocess.run(["git", "-C", str(root), "log", "--diff-filter=A", "--format=%H", "--",
+                            "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-030.md"], check=True,
+                           capture_output=True, text=True).stdout.split()[-1]
+    n, req_id, rec_id = REV030
+    rid = f"TFAI-MVP-REV-CHATGPT-0{n}"
+    _, body = admission.stored_body(root, store, rid)
+    gh.add(rec_id, body)
+    gh.add(req_id, i5.real_request(n))
+    lst["records"].append({"id": rid, "kind": "D16", "repository": i5.REPO, "pr": 10, "request_comment_id": req_id,
+                           "record_comment_id": rec_id, "provenance_confirmed": True, "implementation_review": True})
+    records, findings = admission.check_reviews(root, lst, store, gh)
+    assert [r["id"] for r in records][-4:] == ["TFAI-MVP-REV-CHATGPT-014", "TFAI-MVP-REV-CHATGPT-015",
+                                               "TFAI-MVP-REV-CHATGPT-016", rid]
+    assert {f: findings[f] for f in ("R14-B01", "R14-B02", "R16-B01")} == dict.fromkeys(
+        ("R14-B01", "R14-B02", "R16-B01"), "CLOSED")
+    assert set(findings.values()) <= {"CLOSED", "EXEMPT"} and findings["H2-B06"] == "EXEMPT"
 
 
 # ---------------------------------------------------------------- traceability
