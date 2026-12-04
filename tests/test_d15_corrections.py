@@ -9,6 +9,7 @@ import subprocess
 
 import psycopg
 import pytest
+from django.conf import settings
 
 from operations import admission
 
@@ -19,7 +20,7 @@ from .test_b10_skills import now_db, set_clock, start, task
 from .test_b19_release import quarantine, release
 from .test_b23_manual_provider import mx, real_clock, response_source, run_state, users  # noqa: F401 (fixtures)
 
-FINDINGS = ["R14-B01", "R16-B01", "D15-LIST"]
+FINDINGS = ["R14-B01", "R16-B01", "D15-LIST", "OWNER-LIST"]
 TRACE = {}
 
 
@@ -246,6 +247,54 @@ def test_d15_the_real_chain_through_the_rev030_implementation_review_passes_ever
     assert {f: findings[f] for f in ("R14-B01", "R14-B02", "R16-B01")} == dict.fromkeys(
         ("R14-B01", "R14-B02", "R16-B01"), "CLOSED")
     assert set(findings.values()) <= {"CLOSED", "EXEMPT"} and findings["H2-B06"] == "EXEMPT"
+
+
+# ---------------------------------------------------------------- the Owner's review list after the final review
+def _clone_with(tmp_path, base, files):
+    """A shared clone of this repository with one commit on ``base`` adding ``files`` (path -> text)."""
+    root = settings.BASE_DIR
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", str(root), str(clone)], check=True)
+    run = lambda *a: subprocess.run(["git", "-C", str(clone), *a], check=True, capture_output=True, text=True).stdout
+    run("checkout", "-q", "--detach", base)
+    for rel, text in files.items():
+        (clone / rel).parent.mkdir(parents=True, exist_ok=True)
+        (clone / rel).write_text(text)
+    run("add", "-A")
+    run("-c", "user.email=builder@synthetic.invalid", "-c", "user.name=Synthetic Builder", "commit", "-q", "-m", "x")
+    return clone, run("rev-parse", "HEAD").strip()
+
+
+def _chain_through_rev030(root):
+    _, _, lst, gh = real_list_with_d15()
+    n, req_id, rec_id = REV030
+    rid = f"TFAI-MVP-REV-CHATGPT-0{n}"
+    store = subprocess.run(["git", "-C", str(settings.BASE_DIR), "log", "--diff-filter=A", "--format=%H", "--",
+                            f"docs/reviews/independent/{rid}.md"], check=True, capture_output=True,
+                           text=True).stdout.split()[-1]
+    _, body = admission.stored_body(settings.BASE_DIR, store, rid)
+    gh.add(rec_id, body)
+    gh.add(req_id, i5.real_request(n))
+    lst["records"].append({"id": rid, "kind": "D16", "repository": i5.REPO, "pr": 10, "request_comment_id": req_id,
+                           "record_comment_id": rec_id, "provenance_confirmed": True, "implementation_review": True})
+    return lst, gh, store
+
+
+@finding("OWNER-LIST")
+def test_the_owner_review_list_may_be_saved_after_the_final_review(tmp_path):
+    """The list is the Owner's configuration, approved by its SHA-256 typed at admission; it names the final
+    implementation review, so it can only be completed after that review. Saving it after the reviewed commit is not
+    an unreviewed change; any other file outside the successor paths still is."""
+    lst, gh, store = _chain_through_rev030(settings.BASE_DIR)
+    clone, tested = _clone_with(tmp_path, store, {"governance/admission/REQUIRED_REVIEWS.json": json.dumps(lst)})
+    records, findings = admission.check_reviews(clone, lst, tested, gh)
+    assert records[-1]["id"] == "TFAI-MVP-REV-CHATGPT-030" and set(findings.values()) <= {"CLOSED", "EXEMPT"}
+    for other in ("governance/admission/REQUIRED_REVIEWS.json.bak", "governance/admission/OTHER.json",
+                  "operations/admission.py"):
+        clone2, tested2 = _clone_with(tmp_path / other.replace("/", "_"), store, {other: "changed\n"})
+        with pytest.raises(admission.AdmissionRefused) as e:
+            admission.check_reviews(clone2, lst, tested2, gh)
+        assert f"unreviewed change after TFAI-MVP-REV-CHATGPT-030: ['{other}']" in str(e.value), other
 
 
 # ---------------------------------------------------------------- traceability

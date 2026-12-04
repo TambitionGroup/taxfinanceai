@@ -40,6 +40,8 @@ FIXTURE_FILES = (
 )
 # Paths that may change between the tested commit and the head that holds its evidence and record.
 EVIDENCE_PATHS = ("evidence/", "release/")
+# The Owner's required-review list (configuration approved by SHA-256 at admission, not code) may be saved later
+OWNER_CONFIG_FILES = ("governance/admission/REQUIRED_REVIEWS.json",)
 # R14-B02: the prescribed evidence set of a builder run (ops/evidence_run.sh)
 REQUIRED_EVIDENCE = tuple(validate_run.INPUTS.values()) + (
     "run_validation.json", "derived_status.json", derive_test_status.TEST_OUT, derive_test_status.RTM_OUT)
@@ -110,7 +112,7 @@ def build_record(root, run_dir):
     except subprocess.CalledProcessError:
         _refuse("the tested commit is not an ancestor of HEAD")
     changed = [p for p in _git(root, "diff", "--name-only", tested, head).splitlines() if p]
-    stray = [p for p in changed if not p.startswith(EVIDENCE_PATHS)]
+    stray = [p for p in changed if not p.startswith(EVIDENCE_PATHS) and p not in OWNER_CONFIG_FILES]
     if stray:
         _refuse(f"code changed after the tested commit: {stray[:5]}")
     # the baseline and declarations at HEAD are those of the tested commit (no change outside evidence paths)

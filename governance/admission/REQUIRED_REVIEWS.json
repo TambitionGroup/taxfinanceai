@@ -1,0 +1,199 @@
+{
+  "status": "SAVED by the builder at the Owner's instruction (2026-12-04 06:03 America/Toronto: put the list in the repository and request the implementation review). Approval of this list is the Owner's: tfai_real_data_admit asks for its SHA-256 (--approve-review-list). provenance_confirmed stays false until the Owner confirms, record by record, that the body is the reviewer's unchanged output; the builder does not set it.",
+  "note": "Started from REQUIRED_REVIEWS.proposed.json. D-15 records REV-014 to REV-017 are mandatory in code. Records are in review order: pre-D-16 records by number, then D-16 records by record comment id. The last record must be the final implementation review and say APPROVE: REV-030 now; when TFAI-MVP-REV-CHATGPT-031 (the review of the commit that saves this list) is recorded, it is appended as the implementation review and REV-030's implementation_review becomes false. This file is exempt from the unreviewed-change and code-change checks (operations/admission.py OWNER_CONFIG_FILES, ops/release_record.py), because the Owner approves it by its SHA-256 at admission. Every blocking finding in any fetched record is reconciled whether listed here or not; H2-B06 is exempt by D-12 in code.",
+  "records": [
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-017",
+      "kind": "PRE_D16",
+      "path": "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-017.md",
+      "commit": "c1ae3265a6f04c17ac0ae350657ef88197cbcfcb",
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-018",
+      "kind": "PRE_D16",
+      "path": "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-018.md",
+      "commit": "25f6473ffcd0c4c99a9e02e3fa04c4ed717e1397",
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-019",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7297870924,
+      "record_comment_id": 7298047161,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-020",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7298106779,
+      "record_comment_id": 7298223583,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-021",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7298263455,
+      "record_comment_id": 7298370050,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-022",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7311560628,
+      "record_comment_id": 7311805834,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-023",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7316885221,
+      "record_comment_id": 7318321138,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-024",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7320870978,
+      "record_comment_id": 7321451450,
+      "provenance_confirmed": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-025",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7323069979,
+      "record_comment_id": 7324114470,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-026",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7398043114,
+      "record_comment_id": 7398279661,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-027",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7398730316,
+      "record_comment_id": 7398856147,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-028",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7399587322,
+      "record_comment_id": 7399684101,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-029",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7400326116,
+      "record_comment_id": 7400599346,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-014",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7400918045,
+      "record_comment_id": 7401065207,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-015",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7400918470,
+      "record_comment_id": 7401072106,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-016",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7400918841,
+      "record_comment_id": 7401080069,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-030",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7402523270,
+      "record_comment_id": 7409040249,
+      "provenance_confirmed": false,
+      "implementation_review": true
+    }
+  ],
+  "findings": [
+    "H2-B01",
+    "H2-B02",
+    "H2-B03",
+    "H2-B04",
+    "H2-B05",
+    "H2-B06",
+    "H2-B07",
+    "H2-B08",
+    "H2-B09",
+    "H2-B10",
+    "H2-B11",
+    "H2R3-B01",
+    "H2R3-B02",
+    "H2R3-B03",
+    "H2R3-B04",
+    "H2R3-B05",
+    "H2R4-B01",
+    "H2R4-B02",
+    "H2R4-B03",
+    "H2R4-B04",
+    "H2R5-B01",
+    "H2I-B01",
+    "H2I-B02",
+    "H2I-B03",
+    "H2I-B04",
+    "H2I-B05",
+    "H2I-B06",
+    "H2I-B07",
+    "H2I-B08",
+    "H2J-B01",
+    "R14-B01",
+    "R14-B02",
+    "R16-B01"
+  ]
+}

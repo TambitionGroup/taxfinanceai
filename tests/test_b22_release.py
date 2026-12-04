@@ -217,3 +217,22 @@ def test_release_record_is_refused_for_unusable_evidence(repo, defect):
     mod = load()
     with pytest.raises(mod.ReleaseRefused):
         mod.build_record(root, run)
+
+
+@pytest.mark.tid("T12-05")
+def test_the_owner_review_list_may_change_after_the_tested_commit(repo):
+    """The required-review list is the Owner's configuration (approved by SHA-256 at admission), not code: saving it
+    after the tested commit does not refuse the record; another file outside the evidence paths still does."""
+    root, run = repo["root"], repo["run"]
+    lst = root / "governance" / "admission" / "REQUIRED_REVIEWS.json"
+    lst.parent.mkdir(parents=True)
+    lst.write_text('{"records": []}\n')
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "the Owner's review list")
+    assert load().build_record(root, run)["tested_commit"] == repo["tested"]
+    (lst.parent / "OTHER.json").write_text("{}\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "another governance file")
+    mod = load()
+    with pytest.raises(mod.ReleaseRefused, match="code changed after the tested commit"):
+        mod.build_record(root, run)

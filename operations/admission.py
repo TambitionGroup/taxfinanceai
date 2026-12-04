@@ -15,6 +15,10 @@ from pathlib import Path
 PROCEDURE_VERSION = "H2-DRILL-1"  # §11.1 drill procedure (runbook §8.3)
 EXEMPT_FINDINGS = {"H2-B06": "D-12 Owner risk acceptance (conversation approval)"}  # fixed by Owner decision, not config
 SUCCESSOR_PATHS = ("evidence/", "release/", "docs/reviews/")
+# The Owner's required-review list: configuration approved by its SHA-256 typed at admission (--approve-review-list),
+# not code. It names the final implementation review, so it can only be completed after that review; saving it after
+# the reviewed commit is not an unreviewed change. Exactly this file, no other path under governance/.
+OWNER_CONFIG_FILES = ("governance/admission/REQUIRED_REVIEWS.json",)
 # REV-022 H2I-B04: D-15 (Owner decision) requires the blocking findings of these records closed; the list may add
 # records, never drop these
 MANDATORY_RECORDS = ("TFAI-MVP-REV-CHATGPT-014", "TFAI-MVP-REV-CHATGPT-015", "TFAI-MVP-REV-CHATGPT-016",
@@ -368,7 +372,7 @@ def check_reviews(root, review_list, tested_commit, github):
             changed = [p for p in git(root, "diff", "--name-only", impl[1], tested_commit).decode().splitlines() if p]
         except subprocess.CalledProcessError:
             changed = ["<unknown: reviewed commit not in this repository>"]
-        stray = [p for p in changed if not p.startswith(SUCCESSOR_PATHS)]
+        stray = [p for p in changed if not p.startswith(SUCCESSOR_PATHS) and p not in OWNER_CONFIG_FILES]
         if stray:
             problems.append(f"unreviewed change after {impl[0]}: {stray[:5]}")
         # REV-023 H2I-B04: the tested commit is a successor of the reviewed one, not only an equal tree
