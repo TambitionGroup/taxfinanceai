@@ -159,7 +159,10 @@
       "company_row",
       "registry"
     ],
-    "MCP entry step before its proof is consumed (tfai_call_entry_mcp, REV-025 H2L-N02)": [
+    "MCP entry step: fence, then every proof check and the nonce (tfai_call_entry_mcp, REV-025 H2L-N02, REV-026 H2M-B01)": [
+      "backup"
+    ],
+    "channel key set or rotation (tfai_op_channel_key_set, REV-026 H2M-B01; exclusive fence)": [
       "backup"
     ]
   },

@@ -118,8 +118,15 @@ VERDICTS = ("APPROVE", "APPROVE_WITH_CONDITIONS", "REQUEST_CHANGES")
 
 
 def _row_cells(line):
-    """The cells of one pipe- or tab-separated table row, emphasis and code marks removed."""
-    return [c.strip().strip("*`").strip() for c in re.split(r"\||\t", line.strip().strip("|"))]
+    """The cells of one pipe- or tab-separated table row, emphasis and code marks removed. REV-026 H2I-B04: only one
+    optional framing pipe is removed at each end of a pipe row, and tabs are never stripped, so an empty cell (inside
+    the row or at its boundary, a trailing tab included) stays a cell and counts."""
+    row = line.rstrip("\r\n").strip(" ")
+    if row.startswith("|"):
+        row = row[1:]
+    if row.endswith("|"):
+        row = row[:-1]
+    return [c.strip().strip("*`").strip() for c in re.split(r"\||\t", row)]
 
 
 def _header_value(text, line_re, name):

@@ -1,11 +1,14 @@
 """Operator CLI (REV-024 H2I-B07), run by the Owner at deployment: record the channel key with which the Worker proves
 the verified OAuth grant of each MCP call. Generate 32 random bytes as 64 hex characters (for example
 `openssl rand -hex 32`), put them into the Worker with `wrangler secret put TFAI_CHANNEL_KEY`, and into the environment
-of this command as TFAI_CHANNEL_KEY. The key is never printed, logged or stored outside the database table only the
-function owner reads; the command prints a short fingerprint to compare. Use --rotate to replace a key (then update the
+of this command as TFAI_CHANNEL_KEY. The key is never printed or logged, and is stored only in the database table that
+the function owner tfai_svc and the table owner tfai_migrator (the Operator role) can read, never the runtime role
+tfai_app (REV-026 H2M-N01); the command prints a short fingerprint to compare. Use --rotate to replace a key (then update the
 Worker secret at the same time: MCP calls are refused while the two differ). REV-025 H2L-N02: --verify compares the
 fingerprint of TFAI_CHANNEL_KEY with the recorded key and changes nothing (run it after a deployment, a rotation or a
-restore: a restored database holds the key recorded when its backup was taken)."""
+restore: a restored database holds the key recorded when its backup was taken). It compares the key given to this
+command, not a readback of the secret deployed in the Worker (Cloudflare does not return secrets). REV-026 H2M-B01:
+a rotation waits for every MCP call in flight (write fence), so a key is valid exactly until the rotation commits."""
 import hashlib
 import json
 import os
