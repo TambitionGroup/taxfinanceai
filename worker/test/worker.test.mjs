@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import pg from 'pg';
-import { createWorker } from '../src/app.js';
+import * as app from '../src/app.js';
 import { GOOGLE_TOKEN } from '../src/google.js';
 import { FakeKV, guardNetwork, idToken } from './fakes.mjs';
 
@@ -27,6 +27,7 @@ const fakeFetch = async (url, init) => {
   }
   return Response.json({ id_token: idToken(claims), access_token: 'unused' });
 };
+const { createWorker } = app;
 const worker = createWorker({ query: () => (text, params) => pool.query(text, params).then((r) => r.rows), fetch: fakeFetch });
 const B = FX.binding ?? {};
 const env = {
@@ -129,6 +130,74 @@ describe('W-02/W-03/W-04 sign-in', () => {
     assert.match(none.headers.get('www-authenticate') ?? '', /Bearer/);
     const bad = await rpc('not-a-token', 'ping', {});
     assert.equal(bad.status, 401);
+  });
+});
+
+// REV-034 (deployment finding D2-01): in a real browser the consent page's form-action also governs the redirect that
+// follows Allow (to Google) and Deny (to the client); a second Allow and an unknown client are pages, not exceptions.
+function formActionOf(res) {
+  const m = (res.headers.get('content-security-policy') ?? '').match(/form-action ([^;]+)/);
+  return m ? m[1].trim().split(/\s+/) : [];
+}
+async function beginConsent(redirect = CLIENT_REDIRECT) {
+  const cookies = jar();
+  const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirect, scope: 'mcp',
+    state: 'client-state', code_challenge: createHash('sha256').update('v-d2').digest('base64url'),
+    code_challenge_method: 'S256', resource: `${ORIGIN}/mcp` });
+  const consent = await req(`/authorize?${q}`);
+  cookies.take(consent);
+  const handle = (await consent.clone().text()).match(/name="handle" value="([^"]+)"/)?.[1];
+  const post = (decision) => req('/authorize', { method: 'POST', headers: { cookie: cookies.header(),
+    'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ handle, decision }) });
+  return { consent, handle, post };
+}
+
+describe('D2-01 consent page in a browser', () => {
+  test('the consent form may redirect to Google (Allow) and to the client (Deny), nowhere else', async () => {
+    const a = await beginConsent();
+    assert.equal(a.consent.status, 200);
+    const allowed = formActionOf(a.consent);
+    assert.deepEqual(allowed, ["'self'", 'https://accounts.google.com', 'https://client.example']);
+    const allow = await a.post('allow');
+    assert.equal(allow.status, 302);
+    assert.ok(allowed.includes(new URL(allow.headers.get('location')).origin), 'Allow target permitted by form-action');
+    const d = await beginConsent();
+    const deny = await d.post('deny');
+    assert.equal(deny.status, 302);
+    const back = new URL(deny.headers.get('location'));
+    assert.ok(formActionOf(d.consent).includes(back.origin), 'Deny target permitted by form-action');
+    assert.equal(back.searchParams.get('error'), 'access_denied');
+  });
+  test('form-action names only web origins of the validated redirect URI', () => {
+    const { consentFormAction } = app;
+    assert.equal(typeof consentFormAction, 'function');
+    assert.equal(consentFormAction('https://claude.ai/api/mcp/auth_callback'), "'self' https://accounts.google.com https://claude.ai");
+    assert.equal(consentFormAction('http://127.0.0.1:33418/cb'), "'self' https://accounts.google.com http://127.0.0.1:33418");
+    assert.equal(consentFormAction('com.example.app:/cb'), "'self' https://accounts.google.com");
+    assert.equal(consentFormAction('not a url'), "'self' https://accounts.google.com");
+    assert.equal(consentFormAction("https://a.example/x'; script-src *"), "'self' https://accounts.google.com https://a.example");
+  });
+  test('a second Allow of the same consent is a 400 page, not a Worker exception', async () => {
+    const a = await beginConsent();
+    assert.equal((await a.post('allow')).status, 302);
+    const again = await a.post('allow');
+    assert.equal(again.status, 400);
+    assert.match(again.headers.get('content-type') ?? '', /text\/html/);
+    assert.match(await again.text(), /Cannot connect TaxFinanceAI/);
+    assert.match(again.headers.get('content-security-policy') ?? '', /form-action 'self'$/);
+  });
+  test('an unknown client id is a 400 page and never redirects to the unvalidated redirect URI', async () => {
+    const q = new URLSearchParams({ response_type: 'code', client_id: 'no-such-client', redirect_uri: 'https://evil.example/cb',
+      scope: 'mcp', state: 's', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256' });
+    const r = await req(`/authorize?${q}`);
+    assert.equal(r.status, 400);
+    assert.equal(r.headers.get('location'), null);
+    assert.match(await r.text(), /Cannot connect TaxFinanceAI/);
+  });
+  test('a callback without its browser binding is a 400 page', async () => {
+    const r = await req(`/callback?${new URLSearchParams({ code: 'c', state: 'unknown-state' })}`);
+    assert.equal(r.status, 400);
+    assert.match(await r.text(), /Cannot connect TaxFinanceAI/);
   });
 });
 

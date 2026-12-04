@@ -1,0 +1,243 @@
+# D2-01 failing-first: tests/test_worker.py with the new Worker tests against worker/src/app.js of d4b0f21 (released source)
+# command: ops/run_tests.sh -q -p no:cacheprovider tests/test_worker.py
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying proposals.0002_settings... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying skills.0005_r14_manual_result... OK
+INSTALL_OK db=tfai_test_main
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+_________________ test_worker_signin_mcp_tools_and_candidates __________________
+
+node_env = {'CCR_THINKING_DISPLAY_SUMMARIZED': '1', 'SHELL': '/bin/bash', 'IS_SANDBOX': '1', 'COREPACK_ENABLE_AUTO_PIN': '0', ...}
+
+    @pytest.mark.tid("T01-01", "T02-08")
+    def test_worker_signin_mcp_tools_and_candidates(node_env):
+>       out = run_node(node_env, "test/worker.test.mjs")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_worker.py:101: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+env = {'CCR_THINKING_DISPLAY_SUMMARIZED': '1', 'SHELL': '/bin/bash', 'IS_SANDBOX': '1', 'COREPACK_ENABLE_AUTO_PIN': '0', ...}
+files = ('test/worker.test.mjs',)
+
+    def run_node(env, *files):
+        res = subprocess.run(["node", "--import", "./test/register.mjs", "--test", "--test-reporter=spec", *files],
+                             cwd=WORKER, env=env, capture_output=True, text=True, timeout=240)
+>       assert res.returncode == 0, res.stdout[-6000:] + res.stderr[-3000:]
+E       AssertionError: urrency; a new UTC day starts again (78.967628ms)
+E           ✔ a KV failure after the reservation and an unavailable database give 503 and register nothing (38.443045ms)
+E         ✔ H-04 client registration (H-06 fault tests) (117.72009ms)
+E         ▶ H-05 identity binding
+E           ✔ an unbound Google account sees its own subject; after the Owner binds it, it signs in (28.947211ms)
+E         ✔ H-05 identity binding (29.088227ms)
+E         ▶ H-2 §13 web approval application
+E           ✔ signed out: a sign-in link only, strict headers, no cookie (0.881259ms)
+E           ✔ sign-in: single-use state, PKCE, the session cookie only after sign-in (19.819305ms)
+E           ✔ H2I-B06: a callback in another browser (or without the login cookie) is refused (7.335567ms)
+E           ✔ the Owner sees pending proposals as text and approves exactly the version shown (92.54711ms)
+E           ✔ sign-out revokes the server-side session (16.150818ms)
+E           ✔ an MCP write records channel MCP with the OAuth client id (22.802161ms)
+E         ✔ H-2 §13 web approval application (159.959378ms)
+E         ℹ tests 24
+E         ℹ suites 9
+E         ℹ pass 19
+E         ℹ fail 5
+E         ℹ cancelled 0
+E         ℹ skipped 0
+E         ℹ todo 0
+E         ℹ duration_ms 881.797439
+E         
+E         ✖ failing tests:
+E         
+E         test at test/worker.test.mjs:156:3
+E         ✖ the consent form may redirect to Google (Allow) and to the client (Deny), nowhere else (5.657662ms)
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+E           + actual - expected
+E           
+E             [
+E               "'self'",
+E           -   'https://accounts.google.com',
+E           -   'https://client.example'
+E             ]
+E           
+E               at TestContext.<anonymous> (file:///home/claude/taxfinanceai/worker/test/worker.test.mjs:160:12)
+E               at async Test.run (node:internal/test_runner/test:1054:7)
+E               at async Promise.all (index 0)
+E               at async Suite.run (node:internal/test_runner/test:1442:7)
+E               at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+E             generatedMessage: true,
+E             code: 'ERR_ASSERTION',
+E             actual: [ "'self'" ],
+E             expected: [ "'self'", 'https://accounts.google.com', 'https://client.example' ],
+E             operator: 'deepStrictEqual',
+E             diff: 'simple'
+E           }
+E         
+E         test at test/worker.test.mjs:171:3
+E         ✖ form-action names only web origins of the validated redirect URI (0.432674ms)
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+E           + actual - expected
+E           
+E           + 'undefined'
+E           - 'function'
+E           
+E               at TestContext.<anonymous> (file:///home/claude/taxfinanceai/worker/test/worker.test.mjs:173:12)
+E               at Test.runInAsyncScope (node:async_hooks:214:14)
+E               at Test.run (node:internal/test_runner/test:1047:25)
+E               at Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+E               at Test.postRun (node:internal/test_runner/test:1173:19)
+E               at Test.run (node:internal/test_runner/test:1101:12)
+E               at async Promise.all (index 0)
+E               at async Suite.run (node:internal/test_runner/test:1442:7)
+E               at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+E             generatedMessage: true,
+E             code: 'ERR_ASSERTION',
+E             actual: 'undefined',
+E             expected: 'function',
+E             operator: 'strictEqual',
+E             diff: 'simple'
+E           }
+E         
+E         test at test/worker.test.mjs:180:3
+E         ✖ a second Allow of the same consent is a 400 page, not a Worker exception (12.404155ms)
+E           Error [AuthorizationError]: This authorization expired or was already used; start again
+E               at openTransaction (file:///home/claude/taxfinanceai/worker/node_modules/@cloudflare/workers-oauth-provider/dist/oauth-provider.js:2440:18)
+E               at async approveConsent (file:///home/claude/taxfinanceai/worker/node_modules/@cloudflare/workers-oauth-provider/dist/oauth-provider.js:2333:22)
+E               at async Object.fetch (file:///home/claude/taxfinanceai/worker/src/app.js:108:26)
+E               at async TestContext.<anonymous> (file:///home/claude/taxfinanceai/worker/test/worker.test.mjs:183:19)
+E               at async Test.run (node:internal/test_runner/test:1054:7)
+E               at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+E             code: 'invalid_request',
+E             description: 'This authorization expired or was already used; start again',
+E             redirectUri: undefined,
+E             state: undefined,
+E             issuer: undefined,
+E             redirectTo: undefined
+E           }
+E         
+E         test at test/worker.test.mjs:189:3
+E         ✖ an unknown client id is a 400 page and never redirects to the unvalidated redirect URI (1.000992ms)
+E           Error [AuthorizationError]: Invalid client_id
+E               at OAuthHelpersImpl.parseAuthRequest (file:///home/claude/taxfinanceai/worker/node_modules/@cloudflare/workers-oauth-provider/dist/oauth-provider.js:5682:26)
+E               at async Object.fetch (file:///home/claude/taxfinanceai/worker/src/app.js:90:25)
+E               at async TestContext.<anonymous> (file:///home/claude/taxfinanceai/worker/test/worker.test.mjs:192:15)
+E               at async Test.run (node:internal/test_runner/test:1054:7)
+E               at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+E             code: 'invalid_request',
+E             description: 'Invalid client_id',
+E             redirectUri: undefined,
+E             state: undefined,
+E             issuer: undefined,
+E             redirectTo: undefined
+E           }
+E         
+E         test at test/worker.test.mjs:197:3
+E         ✖ a callback without its browser binding is a 400 page (1.101081ms)
+E           Error [AuthorizationError]: This authorization was not started in this browser; start again
+E               at openTransaction (file:///home/claude/taxfinanceai/worker/node_modules/@cloudflare/workers-oauth-provider/dist/oauth-provider.js:2437:20)
+E               at async finishUpstream (file:///home/claude/taxfinanceai/worker/node_modules/@cloudflare/workers-oauth-provider/dist/oauth-provider.js:2408:22)
+E               at async Object.fetch (file:///home/claude/taxfinanceai/worker/src/app.js:117:25)
+E               at async TestContext.<anonymous> (file:///home/claude/taxfinanceai/worker/test/worker.test.mjs:198:15)
+E               at async Test.run (node:internal/test_runner/test:1054:7)
+E               at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+E             code: 'invalid_request',
+E             description: 'This authorization was not started in this browser; start again',
+E             redirectUri: undefined,
+E             state: undefined,
+E             issuer: undefined,
+E             redirectTo: undefined
+E           }
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['node', '--import', './test/register.mjs', '--test', '--test-reporter=spec', 'test/worker.test....  redirectUri: undefined,\n    state: undefined,\n    issuer: undefined,\n    redirectTo: undefined\n  }\n', stderr='').returncode
+
+tests/test_worker.py:95: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+BOOTSTRAPPED first_user_id=1
+PROVISIONED user_id=2
+PROVISIONED user_id=3
+PROVISIONED user_id=4
+PROVISIONED user_id=5
+PROVISIONED user_id=6
+ENTITLEMENT_GRANTED user_id=2 kind=COMPANY_CREATE
+=========================== short test summary info ============================
+FAILED tests/test_worker.py::test_worker_signin_mcp_tools_and_candidates - As...
+1 failed, 1 passed in 1.99s

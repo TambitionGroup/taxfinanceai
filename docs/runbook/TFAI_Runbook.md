@@ -84,7 +84,7 @@ A third OAuth client, also of type *Desktop app*, is the export writer (H-2 §8.
 
 ```sh
 cd worker && npm ci --ignore-scripts && npx wrangler deploy
-curl -s <PUBLIC_ORIGIN>/healthz        # expect: {"ok":true,"schema_head":3,"schema_range":[3,3],"bindings_ok":true,"data_class":"SYNTHETIC"}
+curl -s <PUBLIC_ORIGIN>/healthz        # expect: {"ok":true,"schema_head":4,"schema_range":[4,4],"bindings_ok":true,"data_class":"SYNTHETIC"}
 ```
 
 A `503 {"ok":false}` means the database is unreachable or the build's binding does not match (wrong instance, contract, schema head or epoch). Deploy only a commit that has a release record (§9). When the release changes the tool-catalogue digest (the release record names it), start a new Claude conversation afterwards (H-07).
@@ -94,7 +94,7 @@ Client registrations (`/register`) are limited to 20 per UTC day (`429` beyond, 
 ## 6. Connect Claude (Owner)
 
 Add a custom connector with the URL `<PUBLIC_ORIGIN>/mcp`.
-1. Sign in through the consent page and then Google.
+1. Sign in through the consent page and then Google. Click *Allow* once: the page redirects to Google (D2-01: the consent page's `form-action` names exactly Google's sign-in and the client's validated redirect origin; a second *Allow* of the same page shows *Cannot connect TaxFinanceAI*, start again from Claude).
 2. The first time, the page says the Google account is not linked yet and shows an identifier (the Google subject). The person gives it and their e-mail to the Owner, who runs `manage.py tfai_identity_bind --email <account e-mail> --sub <identifier>` (H-05). Then sign in again. Sign-in never links an account by its e-mail address.
 
 ## 7. End-to-end check (Owner with the builder; synthetic data only)
@@ -104,8 +104,8 @@ Each row below is an acceptance step for ARCH-H1 §8.
 | # | Step | Expect |
 |---|---|---|
 | 1 | `company_list` | only your companies |
-| 2 | Put a synthetic CSV statement into `20-Inbox`; Claude copies it to `30-Processed`, then `source_batch_open` and `source_candidate` | a `PENDING` candidate (`source_get`: integrity `PENDING`) |
-| 3 | Run `manage.py tfai_source_verify --batch <batch_id> --as <Owner e-mail>` (§8.1), then `statement_import`, `transaction_list` | the source is `VERIFIED` with the SHA-256 of the file (`sha256sum`); lines in minor units, balance state |
+| 2 | Put a synthetic CSV statement into `20-Inbox`; Claude copies it to `30-Processed`, then `source_batch_open` and `source_candidate` | while the instance is `SYNTHETIC`: `E-DATA-CLASS` for an ordinary company (§8.3). The custody path is exercised by the drill company (§8.3 steps 1–8); after admission: a `PENDING` candidate |
+| 3 | After admission only: `manage.py tfai_source_verify --batch <batch_id> --as <Owner e-mail>` (§8.1), then `statement_import`, `transaction_list` | the source is `VERIFIED` with the SHA-256 of the file (`sha256sum`); lines in minor units, balance state |
 | 4 | Retired tools `source_upload_begin`, `source_download_link` | `E-TOOL-UNKNOWN` |
 | 5 | Sign in as a second, provisioned account with no membership; call `source_list` on your company | `E-NOT-FOUND` |
 | 6 | Revoke that account's connection (Operator SQL: `UPDATE tfai_connection SET revoked_at = now() WHERE user_id = …`), then call again | refused at once |

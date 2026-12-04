@@ -1,5 +1,5 @@
 // W-02: one Worker that is the OAuth 2.1 authorization server (consent, then Google) and the MCP resource.
-import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
+import { AuthorizationError, OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { bindingOf, database, neonQuery } from './db.js';
 import { googleIdentity, googleRedirect } from './google.js';
 import { handleMcp } from './mcp.js';
@@ -8,11 +8,25 @@ import { escapeHtml } from './util.js';
 
 const SCOPES = ['mcp'];
 
-function page(title, body, headers = new Headers(), status = 200) {
+// REV-034 (deployment finding D2-01): a browser applies form-action to every redirect after a form submission, so the
+// consent page must name the destinations its Allow and Deny redirect to: Google's sign-in (Allow) and the client's
+// validated redirect URI (Deny). Every other page keeps form-action 'self'.
+export const GOOGLE_FORM_TARGET = 'https://accounts.google.com';
+
+export function consentFormAction(redirectUri) {
+  const targets = ["'self'", GOOGLE_FORM_TARGET];
+  try {
+    const u = new URL(redirectUri);
+    if ((u.protocol === 'https:' || u.protocol === 'http:') && u.origin !== 'null') targets.push(u.origin);
+  } catch { /* unparsable: Deny then renders locally */ }
+  return [...new Set(targets)].join(' ');
+}
+
+function page(title, body, headers = new Headers(), status = 200, formAction = "'self'") {
   headers.set('content-type', 'text/html; charset=utf-8');
   headers.set('cache-control', 'no-store');
   headers.set('x-frame-options', 'DENY');
-  headers.set('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
+  headers.set('content-security-policy', `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}`);
   return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>`
     + `<body style="font-family:sans-serif;max-width:36rem;margin:3rem auto">${body}</body></html>`, { status, headers });
 }
@@ -81,8 +95,24 @@ export function createWorker(deps = {}) {
     },
   };
 
+  // REV-034 (D2-01): an expected authorization failure (unknown client, an Allow sent twice, an expired or
+  // foreign-browser transaction) is shown as a page, or sent to the client's validated redirect URI when the library
+  // gives one; it never surfaces as an uncaught Worker exception.
   const defaultHandler = {
     async fetch(request, env) {
+      try {
+        return await route(request, env);
+      } catch (e) {
+        if (!(e instanceof AuthorizationError)) throw e;
+        if (e.redirectTo) return redirect(e.redirectTo);
+        return page('Cannot connect', `<h1>Cannot connect TaxFinanceAI</h1><p>${escapeHtml(e.description ?? e.code)}</p>`
+          + '<p>Close this window and start the connection again from Claude.</p>', new Headers(), 400);
+      }
+    },
+  };
+
+  async function route(request, env) {
+    {
       const url = new URL(request.url);
       const oauth = env.OAUTH_PROVIDER;
       if (url.pathname === '/healthz') return healthz(env);
@@ -96,7 +126,7 @@ export function createWorker(deps = {}) {
           + `<p>You sign in with Google next. Only a provisioned account can sign in.</p>`
           + `<form method="post" action="/authorize"><input type="hidden" name="handle" value="${escapeHtml(t.handle)}">`
           + `<button name="decision" value="allow">Allow</button> <button name="decision" value="deny">Deny</button></form>`,
-        t.headers);
+        t.headers, 200, consentFormAction(authReq.redirectUri));
       }
       if (url.pathname === '/authorize' && request.method === 'POST') {
         const form = await request.formData();
@@ -137,8 +167,8 @@ export function createWorker(deps = {}) {
         return redirect(done.redirectTo, resumed.headers);
       }
       return new Response('Not found', { status: 404 });
-    },
-  };
+    }
+  }
 
   function build(origin) {
     return new OAuthProvider({
