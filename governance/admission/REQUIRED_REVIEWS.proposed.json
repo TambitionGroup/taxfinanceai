@@ -1,6 +1,6 @@
 {
-  "status": "PROPOSED by the builder, 2026-12-01 (revised for REV-022 H2I-B04, REV-023, REV-024, REV-025, REV-026, REV-027 and REV-028). Not approved. The Owner reviews, edits and saves it as governance/admission/REQUIRED_REVIEWS.json; tfai_real_data_admit asks for its SHA-256 (--approve-review-list).",
-  "note": "D-15 records REV-014 to REV-017 are mandatory in code (operations/admission.py MANDATORY_RECORDS); REV-014 to REV-016 are placeholders until those reviews exist. REV-029 is a placeholder for the delta review of the REV-028 corrections, which becomes the implementation review (it must be the last record, APPROVE, and close every blocker still outstanding before it). Records are listed in review order (REV-023 H2I-B04). Every blocking finding in any fetched record is reconciled whether listed here or not; the list adds findings, it cannot remove one. H2-B06 is exempt by D-12 in code. Set provenance_confirmed to true only for a record the Owner confirms is the reviewer's unchanged output.",
+  "status": "PROPOSED by the builder, 2026-12-01 (revised for REV-022 H2I-B04, REV-023, REV-024, REV-025, REV-026, REV-027, REV-028 and REV-029). Not approved. The Owner reviews, edits and saves it as governance/admission/REQUIRED_REVIEWS.json; tfai_real_data_admit asks for its SHA-256 (--approve-review-list).",
+  "note": "D-15 records REV-014 to REV-017 are mandatory in code (operations/admission.py MANDATORY_RECORDS); REV-014 to REV-016 are placeholders until those reviews exist. REV-029 (APPROVE, 2026-12-03) is the implementation review (it must be the last record, APPROVE, and close every blocker still outstanding before it). Records are listed in review order (REV-023 H2I-B04). Every blocking finding in any fetched record is reconciled whether listed here or not; the list adds findings, it cannot remove one. H2-B06 is exempt by D-12 in code. Set provenance_confirmed to true only for a record the Owner confirms is the reviewer's unchanged output.",
   "records": [
     {
       "id": "TFAI-MVP-REV-CHATGPT-014",
@@ -133,8 +133,8 @@
       "kind": "D16",
       "repository": "walter-luo/taxfinanceai",
       "pr": 10,
-      "request_comment_id": 0,
-      "record_comment_id": 0,
+      "request_comment_id": 7400326116,
+      "record_comment_id": 7400599346,
       "provenance_confirmed": false,
       "implementation_review": true
     }
