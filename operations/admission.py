@@ -129,17 +129,25 @@ def _row_cells(line):
     return [c.strip().strip("*`").strip() for c in re.split(r"\||\t", row)]
 
 
+def _is_table_row(line):
+    return line.lstrip(" ").startswith("|") or "\t" in line
+
+
 def _header_value(text, line_re, name):
     """REV-025 H2I-B04: the value of the one header row ``name``. The row is exactly two cells (label and value) in
     both supported formats (D-16 pipe rows and the legacy tab rows of REV-018), the value non-empty. A repeated row,
     an extra cell or an empty value is Ambiguous, never resolved by taking a part of the row."""
-    rows = [ln for ln in text.splitlines() if line_re.match(ln)]
+    # REV-027 H2I-B04: a header row is any table row (pipe or tab separated) with a cell that is exactly the label,
+    # wherever the cell is: a row with an extra leading cell is still that header and is refused below, never
+    # skipped. Prose that only mentions the label is not a table row and is not a header.
+    rows = [ln for ln in text.splitlines()
+            if line_re.match(ln) or (_is_table_row(ln) and any(c.lower() == name.lower() for c in _row_cells(ln)))]
     if len(rows) > 1:
         raise Ambiguous(f"more than one '{name}' row")
     if not rows:
         return None
     cells = _row_cells(rows[0])
-    if len(cells) != 2 or not cells[1]:
+    if len(cells) != 2 or cells[0].lower() != name.lower() or not cells[1]:
         raise Ambiguous(f"malformed '{name}' row")
     return cells[1]
 
