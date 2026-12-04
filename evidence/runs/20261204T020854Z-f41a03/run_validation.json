@@ -1,0 +1,39 @@
+{
+ "run_id": "20261204T020854Z-f41a03",
+ "evidence_class": "BUILDER",
+ "commit": "e333c20e122a69dd719e2cdec56338c595984d53",
+ "clean_tree": true,
+ "post_run_clean": true,
+ "measured": {
+  "server_version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+  "python": "3.12.3",
+  "django": "5.2.19",
+  "psycopg": "3.3.9",
+  "server_version_num": "170012",
+  "server_port": "55432"
+ },
+ "measured_target": {
+  "server_version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+  "server_version_num": "170012",
+  "server_port": "55432",
+  "database": "tfai_test_main",
+  "role": "tfai_app",
+  "system_identifier": "7714155279200501982"
+ },
+ "system_identifier": "7714155279200501982",
+ "scope": "FULL",
+ "collected": 708,
+ "tests_passed": 706,
+ "env_optional_skipped": [
+  "tests/test_c03_runtime_config.py::test_build_context_canary_excludes_env_git_evidence_and_secrets",
+  "tests/test_c03_runtime_config.py::test_effective_compose_config_gives_operator_variables_to_operator_service_only"
+ ],
+ "inputs": {
+  "environment.json": "c54912a4f54a5e022ad6b2733534431a98294e9b15194bb0c8f3d6a5984508d6",
+  "test_results.json": "8e62e93985bfc9bbbd0c7d9ce83267648448c35ef82b3fd4c14c35ed2e5f9fa7",
+  "junit.xml": "2d0db2f0a0e0df28dd0c9822702b1cb5c453099551e69d2453362725689179b8",
+  "test_run.log": "ecd285f8a70bbd7b3c67b7bd69851c8f5774a751516017c28bcd087dfbfd3d27",
+  "fresh_install_smoke.log": "b2b1784a2dc1cb08e51ba3de834856f3b6c7b8ee22902d37db82be09191e6f9d",
+  "collected_inventory.json": "ea5d150337c07d49ce08b42dee763538a6f68a9796d92891799e96c4583efe20"
+ }
+}
