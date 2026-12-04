@@ -130,7 +130,9 @@ def _row_cells(line):
 
 
 def _is_table_row(line):
-    return line.lstrip(" ").startswith("|") or "\t" in line
+    """REV-028 H2I-B04: the same row recognition as ``_row_cells`` and the label patterns, which accept pipe rows with
+    or without framing pipes: any line with a pipe or a tab is a table row."""
+    return "|" in line or "\t" in line
 
 
 def _header_value(text, line_re, name):
