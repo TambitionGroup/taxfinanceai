@@ -531,8 +531,12 @@ REAL_D16 = ((19, 7297870924, 7298047161), (20, 7298106779, 7298223583), (21, 729
 
 
 def real_request(n):
-    """The real REVIEW-REQUEST comment body of record n, stored verbatim with its D-16 header in tests/data."""
-    raw = (Path(settings.BASE_DIR) / "tests/data/review_requests" / f"TFAI-MVP-REV-CHATGPT-0{n}.request.md").read_bytes()
+    """The real REVIEW-REQUEST comment body of record n, stored verbatim with its D-16 header in tests/data or, from
+    REV-031 on, in docs/reviews/requests (a successor path: storing a request after the final review changes no code)."""
+    name = f"TFAI-MVP-REV-CHATGPT-0{n}.request.md"
+    base = Path(settings.BASE_DIR)
+    path = base / "tests/data/review_requests" / name
+    raw = (path if path.exists() else base / "docs/reviews/requests" / name).read_bytes()
     header, body = raw.split(b"\n", 1)
     assert admission.sha256(body) in header.decode()
     return body.decode("utf-8")

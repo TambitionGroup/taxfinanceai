@@ -266,7 +266,10 @@ def _clone_with(tmp_path, base, files=None, moves=None, then=None):
             run("mv", old, new)
         for rel, text in step["files"].items():
             (clone / rel).parent.mkdir(parents=True, exist_ok=True)
-            (clone / rel).write_text(text)
+            if isinstance(text, bytes):
+                (clone / rel).write_bytes(text)
+            else:
+                (clone / rel).write_text(text, encoding="utf-8")
         run("add", "-A")
         run("-c", "user.email=builder@synthetic.invalid", "-c", "user.name=Synthetic Builder", "commit", "-q", "-m", "x")
     return clone, run("rev-parse", "HEAD").strip()
@@ -337,31 +340,39 @@ def test_r31_b01_a_path_renamed_onto_the_list_or_named_like_it_is_still_an_unrev
 
 @finding("R31-N01")
 def test_r31_n01_the_saved_owner_list_itself_passes_every_review_check(tmp_path):
-    """The exact saved list (governance/admission/REQUIRED_REVIEWS.json, its records up to REV-030, provenance as
-    confirmed by the Owner), served by a fake GitHub with the real request and record comments,
-    at a commit that adds it after REV-030. REV-012, which the reconstructed real-chain helper also lists, is not in
-    the saved list: it is not a D-15 record and its restore findings have the REV-016/REV-030 dispositions."""
+    """The exact saved list (governance/admission/REQUIRED_REVIEWS.json, as completed: every record, the last one the
+    final implementation review, provenance as confirmed by the Owner), served by a fake GitHub with the real request
+    and record comments, at a commit that adds the list to the commit storing that final record. REV-012, which the
+    reconstructed real-chain helper also lists, is not in the saved list: it is not a D-15 record and its restore
+    findings have the REV-016/REV-030 dispositions. R32-N01: REV-031 (REQUEST_CHANGES) and REV-032 are kept in order."""
     saved = json.loads((settings.BASE_DIR / "governance/admission/REQUIRED_REVIEWS.json").read_text())
     ids = [r["id"] for r in saved["records"]]
-    upto = ids.index("TFAI-MVP-REV-CHATGPT-030") + 1
-    records = [dict(r, provenance_confirmed=True) for r in saved["records"][:upto]]
-    for r in records:
-        r["implementation_review"] = r["id"] == "TFAI-MVP-REV-CHATGPT-030"
-    # the Owner confirmed provenance of the records through REV-030 (2026-12-04 07:19); later entries are appended
-    assert "TFAI-MVP-REV-CHATGPT-012" not in ids and all(r["provenance_confirmed"] is True for r in saved["records"][:upto])
-    lst = dict(saved, records=records)
-    _, _, store = _chain_through_rev030(settings.BASE_DIR)
+    final = [r for r in saved["records"] if r.get("implementation_review")]  # noqa: the one final review
+    assert len(final) == 1 and final[0] is saved["records"][-1]
+    assert "TFAI-MVP-REV-CHATGPT-012" not in ids and all(r["provenance_confirmed"] is True for r in saved["records"])
+    assert ids.index("TFAI-MVP-REV-CHATGPT-031") + 1 == ids.index("TFAI-MVP-REV-CHATGPT-032")
+    assert {"R31-B01", "R14-B01", "R14-B02", "R16-B01"} <= set(saved["findings"])
+    # the admission situation: the final review's reviewed commit plus only successor-path content (the stored records
+    # and requests of this tree) and the list; holds before and after the next review is appended
+    base = settings.BASE_DIR
+
+    def stored(rid):
+        header, _, body = (base / f"docs/reviews/independent/{rid}.md").read_bytes().decode("utf-8").partition("\n")
+        assert admission.sha256(body) in header
+        return body
+    reviewed = admission.single_reviewed_commit(stored(final[0]["id"]))
     gh = i5.FakeGitHub()
-    for r in records:
+    files = {"governance/admission/REQUIRED_REVIEWS.json": json.dumps(saved)}
+    for r in saved["records"]:
         if r["kind"] == "D16":
-            n = int(r["id"].rsplit("-", 1)[1])
-            gh.add(r["request_comment_id"], i5.real_request(n))
-            gh.add(r["record_comment_id"], admission.stored_body(settings.BASE_DIR, store, r["id"])[1])
-    clone, tested = _clone_with(tmp_path, store, files={"governance/admission/REQUIRED_REVIEWS.json": json.dumps(lst)})
-    got, findings = admission.check_reviews(clone, lst, tested, gh)
-    assert [g["id"] for g in got] == ids[:upto]
+            gh.add(r["request_comment_id"], i5.real_request(int(r["id"].rsplit("-", 1)[1])))
+            gh.add(r["record_comment_id"], stored(r["id"]))
+            files[f"docs/reviews/independent/{r['id']}.md"] = (base / f"docs/reviews/independent/{r['id']}.md").read_bytes()
+    clone, tested = _clone_with(tmp_path, reviewed, files=files)
+    got, findings = admission.check_reviews(clone, saved, tested, gh)
+    assert [g["id"] for g in got] == ids
     assert set(findings.values()) <= {"CLOSED", "EXEMPT"} and findings["H2-B06"] == "EXEMPT"
-    assert findings["H2M-B01"] == "CLOSED"  # discovered from the fetched records, not listed
+    assert findings["H2M-B01"] == "CLOSED" and findings["R31-B01"] == "CLOSED"
 
 
 # ---------------------------------------------------------------- traceability
