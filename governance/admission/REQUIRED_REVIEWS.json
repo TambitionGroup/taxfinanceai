@@ -1,5 +1,5 @@
 {
-  "status": "SAVED by the builder at the Owner's instruction (2026-12-04 06:03 America/Toronto). Provenance CONFIRMED by the Owner (2026-12-04 07:19, conversation: \"你认为确认来源，就是确认来源\") after the builder's live check of every listed record: the 15 D-16 record and request comments fetched from PR #10 (first lines, record bodies byte-identical to the stored copies and their header SHA-256, request before record, comments never edited) and the 2 pinned pre-D-16 files (record id). Approval of this list remains the Owner's typed SHA-256 at admission (--approve-review-list). REV-031 and REV-032 appended 2026-12-04 after the same live check, under the Owner's delegation of 07:19. REV-033 (APPROVE at 1fe441f) appended 2026-12-04 after the same live check. REV-034 (APPROVE at e3290f1, deployment finding D2-01) appended 2026-12-04 as the final implementation review after the same live check; REV-033 is no longer the implementation review.",
+  "status": "SAVED by the builder at the Owner's instruction (2026-12-04 06:03 America/Toronto). Provenance CONFIRMED by the Owner (2026-12-04 07:19, conversation: \"你认为确认来源，就是确认来源\") after the builder's live check of every listed record: the 15 D-16 record and request comments fetched from PR #10 (first lines, record bodies byte-identical to the stored copies and their header SHA-256, request before record, comments never edited) and the 2 pinned pre-D-16 files (record id). Approval of this list remains the Owner's typed SHA-256 at admission (--approve-review-list). REV-031 and REV-032 appended 2026-12-04 after the same live check, under the Owner's delegation of 07:19. REV-033 (APPROVE at 1fe441f) appended 2026-12-04 after the same live check. REV-034 (APPROVE at e3290f1, deployment finding D2-01) appended 2026-12-04 as the final implementation review after the same live check; REV-033 is no longer the implementation review. REV-035 (APPROVE at 67319a2, deployment finding D2-02) appended 2026-12-04 as the final implementation review after the same live check; REV-034 is no longer the implementation review.",
   "note": "Started from REQUIRED_REVIEWS.proposed.json (superseded by this file). D-15 records REV-014 to REV-017 are mandatory in code. Records are in review order: pre-D-16 records by number, then D-16 records by record comment id; REV-031 (REQUEST_CHANGES, R31-B01) and REV-032 (APPROVE, R31-B01 CLOSED) are kept in that order (REV-032 advice R32-N01). The last record is the final implementation review and must say APPROVE; when a later implementation review is recorded it is appended as the last record, the previous one's implementation_review becomes false, and its request comment is stored under docs/reviews/requests/. This file is exempt from the unreviewed-change and code-change checks (operations/admission.py, ops/release_record.py OWNER_CONFIG_FILES); the Owner approves it by its SHA-256 at admission. Every blocking finding in any fetched record is reconciled whether listed here or not; H2-B06 is exempt by D-12 in code.",
   "records": [
     {
@@ -205,6 +205,16 @@
       "pr": 10,
       "request_comment_id": 7419512439,
       "record_comment_id": 7419621986,
+      "provenance_confirmed": true,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-035",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7421080207,
+      "record_comment_id": 7421147601,
       "provenance_confirmed": true,
       "implementation_review": true
     }
