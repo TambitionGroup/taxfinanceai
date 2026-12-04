@@ -1,0 +1,879 @@
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying proposals.0002_settings... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+INSTALL_OK db=tfai_test_main
+F......FFFFFFFFFFFF.FFF..                                                [100%]
+=================================== FAILURES ===================================
+__ test_release_record_binds_commit_fixture_hashes_and_per_assertion_results ___
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_binds_comm0/repo'), 'run': PosixPath('/tmp/pyte..._record_binds_comm0/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': '6ad0cd5fa8d0eb834863507093bfaadb8cee68eb'}
+
+    @pytest.mark.tid("T12-05")
+    def test_release_record_binds_commit_fixture_hashes_and_per_assertion_results(repo):
+        rec = build(repo)
+        assert rec["tested_commit"] == repo["tested"] and rec["head_commit"] == git(repo["root"], "rev-parse", "HEAD")
+        assert rec["status"] == "BUILDER_RELEASE_CANDIDATE"  # never an acceptance
+        assert rec["fixture_hashes"] == {rel: sha(repo["root"] / rel) for rel in load().FIXTURE_FILES}
+        assert rec["evidence"]["files"]["test_results.json"] == sha(repo["run"] / "test_results.json")
+        by_id = {a["test_id"]: a for a in rec["assertions"]}
+        assert by_id["T01-01"]["builder_status"] == "PASS" and by_id["T01-01"]["independent_status"] == "NOT_EXECUTED"
+        # REV-014 R14-B02: builder status only from this run's evidence; an ID it did not execute is NOT_EXECUTED,
+        # whatever the baseline carries; independent status is never taken from builder input
+>       assert by_id["T99-01"]["builder_status"] == "NOT_EXECUTED" and rec["status_counts"] == {"PASS": 2, "NOT_EXECUTED": 1}
+E       AssertionError: assert ('PASS' == 'NOT_EXECUTED'
+E         
+E         - NOT_EXECUTED
+E         + PASS)
+
+tests/test_b22_release.py:142: AssertionError
+_____ test_release_record_is_refused_for_unusable_evidence[missing_input] ______
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused6/repo'), 'run': PosixPath('/tmp/pyte..._record_is_refused6/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': '551521cb82243ce1c3a6b6980ce6843f93c85456'}
+defect = 'missing_input'
+
+    @pytest.mark.tid("T12-05")
+    @pytest.mark.parametrize("defect", ["failed_case", "tampered_input", "code_after_test", "dirty_tree", "not_full",
+                                        "outbound", "missing_input", "unlisted_missing_input", "altered_derived_status",
+                                        "injected_independent_status", "inconsistent_count", "failed_smoke",
+                                        "missing_smoke", "missing_derived"])
+    def test_release_record_is_refused_for_unusable_evidence(repo, defect):
+        run, root = repo["run"], repo["root"]
+        derived = run / "TFAI_TEST_MVP_0.3_builder_derived.csv"
+        if defect == "failed_case":
+            t = json.loads((run / "test_results.json").read_text())
+            t["results"][0]["outcome"] = "failed"
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "tampered_input":
+            (run / "environment.json").write_text('{"commit": "other"}')
+        elif defect == "code_after_test":
+            (root / "app.py").write_text("print('changed after the tested commit')\n")
+        elif defect == "dirty_tree":
+            (root / "app.py").write_text("print('uncommitted')\n")
+        elif defect == "not_full":
+            v = json.loads((run / "run_validation.json").read_text())
+            v["scope"] = "TARGETED"
+            (run / "run_validation.json").write_text(json.dumps(v))
+        elif defect == "outbound":
+            t = json.loads((run / "test_results.json").read_text())
+            t["outbound_attempts"] = [{"host": "203.0.113.7"}]
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "missing_input":  # a prescribed input removed, its hash still listed
+            (run / "junit.xml").unlink()
+        elif defect == "unlisted_missing_input":  # a prescribed input removed together with its listed hash
+            (run / "junit.xml").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["junit.xml"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "altered_derived_status":  # an evidence-only edit of the derived builder status
+            t = derived.read_text()
+            assert "T01-01,P0,ALPHA,PASS" in t
+            derived.write_text(t.replace("T01-01,P0,ALPHA,PASS", "T01-01,P0,ALPHA,PARTIAL", 1))
+        elif defect == "injected_independent_status":  # builder input claiming an independent result
+            lines = derived.read_text().splitlines(keepends=True)
+            lines[1] = lines[1].rstrip("\n").rsplit(",", 1)[0] + ",PASS\n"
+            derived.write_text("".join(lines))
+        elif defect == "inconsistent_count":  # the log summary no longer matches the results
+            log = run / "test_run.log"
+            log.write_text(log.read_text().replace(" 2 passed in ", " 3 passed in "))
+            rehash(run, "test_run.log")
+        elif defect == "failed_smoke":
+            smoke = run / "fresh_install_smoke.log"
+            smoke.write_text(smoke.read_text().replace("SMOKE_OK\n", "FAIL: no company redirect\n"))
+            rehash(run, "fresh_install_smoke.log")
+        elif defect == "missing_smoke":
+            (run / "fresh_install_smoke.log").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["fresh_install_smoke.log"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "missing_derived":
+            derived.unlink()
+        if defect != "dirty_tree":
+            git(root, "add", "-A")
+            git(root, "commit", "-qm", "x")
+        mod = load()
+        with pytest.raises(mod.ReleaseRefused):
+>           mod.build_record(root, run)
+
+tests/test_b22_release.py:219: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+ops/release_record.py:77: in build_record
+    if _sha(run / name) != digest:
+       ^^^^^^^^^^^^^^^^
+ops/release_record.py:42: in _sha
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                          ^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/pathlib.py:1021: in read_bytes
+    with self.open(mode='rb') as f:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused6/repo/evidence/runs/20261127T000000Z-abc123/junit.xml')
+mode = 'rb', buffering = -1, encoding = None, errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-root/pytest-139/test_release_record_is_refused6/repo/evidence/runs/20261127T000000Z-abc123/junit.xml'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError
+_ test_release_record_is_refused_for_unusable_evidence[unlisted_missing_input] _
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused7/repo'), 'run': PosixPath('/tmp/pyte..._record_is_refused7/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': '551521cb82243ce1c3a6b6980ce6843f93c85456'}
+defect = 'unlisted_missing_input'
+
+    @pytest.mark.tid("T12-05")
+    @pytest.mark.parametrize("defect", ["failed_case", "tampered_input", "code_after_test", "dirty_tree", "not_full",
+                                        "outbound", "missing_input", "unlisted_missing_input", "altered_derived_status",
+                                        "injected_independent_status", "inconsistent_count", "failed_smoke",
+                                        "missing_smoke", "missing_derived"])
+    def test_release_record_is_refused_for_unusable_evidence(repo, defect):
+        run, root = repo["run"], repo["root"]
+        derived = run / "TFAI_TEST_MVP_0.3_builder_derived.csv"
+        if defect == "failed_case":
+            t = json.loads((run / "test_results.json").read_text())
+            t["results"][0]["outcome"] = "failed"
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "tampered_input":
+            (run / "environment.json").write_text('{"commit": "other"}')
+        elif defect == "code_after_test":
+            (root / "app.py").write_text("print('changed after the tested commit')\n")
+        elif defect == "dirty_tree":
+            (root / "app.py").write_text("print('uncommitted')\n")
+        elif defect == "not_full":
+            v = json.loads((run / "run_validation.json").read_text())
+            v["scope"] = "TARGETED"
+            (run / "run_validation.json").write_text(json.dumps(v))
+        elif defect == "outbound":
+            t = json.loads((run / "test_results.json").read_text())
+            t["outbound_attempts"] = [{"host": "203.0.113.7"}]
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "missing_input":  # a prescribed input removed, its hash still listed
+            (run / "junit.xml").unlink()
+        elif defect == "unlisted_missing_input":  # a prescribed input removed together with its listed hash
+            (run / "junit.xml").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["junit.xml"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "altered_derived_status":  # an evidence-only edit of the derived builder status
+            t = derived.read_text()
+            assert "T01-01,P0,ALPHA,PASS" in t
+            derived.write_text(t.replace("T01-01,P0,ALPHA,PASS", "T01-01,P0,ALPHA,PARTIAL", 1))
+        elif defect == "injected_independent_status":  # builder input claiming an independent result
+            lines = derived.read_text().splitlines(keepends=True)
+            lines[1] = lines[1].rstrip("\n").rsplit(",", 1)[0] + ",PASS\n"
+            derived.write_text("".join(lines))
+        elif defect == "inconsistent_count":  # the log summary no longer matches the results
+            log = run / "test_run.log"
+            log.write_text(log.read_text().replace(" 2 passed in ", " 3 passed in "))
+            rehash(run, "test_run.log")
+        elif defect == "failed_smoke":
+            smoke = run / "fresh_install_smoke.log"
+            smoke.write_text(smoke.read_text().replace("SMOKE_OK\n", "FAIL: no company redirect\n"))
+            rehash(run, "fresh_install_smoke.log")
+        elif defect == "missing_smoke":
+            (run / "fresh_install_smoke.log").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["fresh_install_smoke.log"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "missing_derived":
+            derived.unlink()
+        if defect != "dirty_tree":
+            git(root, "add", "-A")
+            git(root, "commit", "-qm", "x")
+        mod = load()
+>       with pytest.raises(mod.ReleaseRefused):
+E       Failed: DID NOT RAISE ReleaseRefused
+
+tests/test_b22_release.py:218: Failed
+_ test_release_record_is_refused_for_unusable_evidence[altered_derived_status] _
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused8/repo'), 'run': PosixPath('/tmp/pyte..._record_is_refused8/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': '551521cb82243ce1c3a6b6980ce6843f93c85456'}
+defect = 'altered_derived_status'
+
+    @pytest.mark.tid("T12-05")
+    @pytest.mark.parametrize("defect", ["failed_case", "tampered_input", "code_after_test", "dirty_tree", "not_full",
+                                        "outbound", "missing_input", "unlisted_missing_input", "altered_derived_status",
+                                        "injected_independent_status", "inconsistent_count", "failed_smoke",
+                                        "missing_smoke", "missing_derived"])
+    def test_release_record_is_refused_for_unusable_evidence(repo, defect):
+        run, root = repo["run"], repo["root"]
+        derived = run / "TFAI_TEST_MVP_0.3_builder_derived.csv"
+        if defect == "failed_case":
+            t = json.loads((run / "test_results.json").read_text())
+            t["results"][0]["outcome"] = "failed"
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "tampered_input":
+            (run / "environment.json").write_text('{"commit": "other"}')
+        elif defect == "code_after_test":
+            (root / "app.py").write_text("print('changed after the tested commit')\n")
+        elif defect == "dirty_tree":
+            (root / "app.py").write_text("print('uncommitted')\n")
+        elif defect == "not_full":
+            v = json.loads((run / "run_validation.json").read_text())
+            v["scope"] = "TARGETED"
+            (run / "run_validation.json").write_text(json.dumps(v))
+        elif defect == "outbound":
+            t = json.loads((run / "test_results.json").read_text())
+            t["outbound_attempts"] = [{"host": "203.0.113.7"}]
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "missing_input":  # a prescribed input removed, its hash still listed
+            (run / "junit.xml").unlink()
+        elif defect == "unlisted_missing_input":  # a prescribed input removed together with its listed hash
+            (run / "junit.xml").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["junit.xml"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "altered_derived_status":  # an evidence-only edit of the derived builder status
+            t = derived.read_text()
+            assert "T01-01,P0,ALPHA,PASS" in t
+            derived.write_text(t.replace("T01-01,P0,ALPHA,PASS", "T01-01,P0,ALPHA,PARTIAL", 1))
+        elif defect == "injected_independent_status":  # builder input claiming an independent result
+            lines = derived.read_text().splitlines(keepends=True)
+            lines[1] = lines[1].rstrip("\n").rsplit(",", 1)[0] + ",PASS\n"
+            derived.write_text("".join(lines))
+        elif defect == "inconsistent_count":  # the log summary no longer matches the results
+            log = run / "test_run.log"
+            log.write_text(log.read_text().replace(" 2 passed in ", " 3 passed in "))
+            rehash(run, "test_run.log")
+        elif defect == "failed_smoke":
+            smoke = run / "fresh_install_smoke.log"
+            smoke.write_text(smoke.read_text().replace("SMOKE_OK\n", "FAIL: no company redirect\n"))
+            rehash(run, "fresh_install_smoke.log")
+        elif defect == "missing_smoke":
+            (run / "fresh_install_smoke.log").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["fresh_install_smoke.log"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "missing_derived":
+            derived.unlink()
+        if defect != "dirty_tree":
+            git(root, "add", "-A")
+            git(root, "commit", "-qm", "x")
+        mod = load()
+>       with pytest.raises(mod.ReleaseRefused):
+E       Failed: DID NOT RAISE ReleaseRefused
+
+tests/test_b22_release.py:218: Failed
+_ test_release_record_is_refused_for_unusable_evidence[injected_independent_status] _
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused9/repo'), 'run': PosixPath('/tmp/pyte..._record_is_refused9/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': '5986edc8e5feb1ce85d7252b96f138602f27d82c'}
+defect = 'injected_independent_status'
+
+    @pytest.mark.tid("T12-05")
+    @pytest.mark.parametrize("defect", ["failed_case", "tampered_input", "code_after_test", "dirty_tree", "not_full",
+                                        "outbound", "missing_input", "unlisted_missing_input", "altered_derived_status",
+                                        "injected_independent_status", "inconsistent_count", "failed_smoke",
+                                        "missing_smoke", "missing_derived"])
+    def test_release_record_is_refused_for_unusable_evidence(repo, defect):
+        run, root = repo["run"], repo["root"]
+        derived = run / "TFAI_TEST_MVP_0.3_builder_derived.csv"
+        if defect == "failed_case":
+            t = json.loads((run / "test_results.json").read_text())
+            t["results"][0]["outcome"] = "failed"
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "tampered_input":
+            (run / "environment.json").write_text('{"commit": "other"}')
+        elif defect == "code_after_test":
+            (root / "app.py").write_text("print('changed after the tested commit')\n")
+        elif defect == "dirty_tree":
+            (root / "app.py").write_text("print('uncommitted')\n")
+        elif defect == "not_full":
+            v = json.loads((run / "run_validation.json").read_text())
+            v["scope"] = "TARGETED"
+            (run / "run_validation.json").write_text(json.dumps(v))
+        elif defect == "outbound":
+            t = json.loads((run / "test_results.json").read_text())
+            t["outbound_attempts"] = [{"host": "203.0.113.7"}]
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "missing_input":  # a prescribed input removed, its hash still listed
+            (run / "junit.xml").unlink()
+        elif defect == "unlisted_missing_input":  # a prescribed input removed together with its listed hash
+            (run / "junit.xml").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["junit.xml"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "altered_derived_status":  # an evidence-only edit of the derived builder status
+            t = derived.read_text()
+            assert "T01-01,P0,ALPHA,PASS" in t
+            derived.write_text(t.replace("T01-01,P0,ALPHA,PASS", "T01-01,P0,ALPHA,PARTIAL", 1))
+        elif defect == "injected_independent_status":  # builder input claiming an independent result
+            lines = derived.read_text().splitlines(keepends=True)
+            lines[1] = lines[1].rstrip("\n").rsplit(",", 1)[0] + ",PASS\n"
+            derived.write_text("".join(lines))
+        elif defect == "inconsistent_count":  # the log summary no longer matches the results
+            log = run / "test_run.log"
+            log.write_text(log.read_text().replace(" 2 passed in ", " 3 passed in "))
+            rehash(run, "test_run.log")
+        elif defect == "failed_smoke":
+            smoke = run / "fresh_install_smoke.log"
+            smoke.write_text(smoke.read_text().replace("SMOKE_OK\n", "FAIL: no company redirect\n"))
+            rehash(run, "fresh_install_smoke.log")
+        elif defect == "missing_smoke":
+            (run / "fresh_install_smoke.log").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["fresh_install_smoke.log"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "missing_derived":
+            derived.unlink()
+        if defect != "dirty_tree":
+            git(root, "add", "-A")
+            git(root, "commit", "-qm", "x")
+        mod = load()
+>       with pytest.raises(mod.ReleaseRefused):
+E       Failed: DID NOT RAISE ReleaseRefused
+
+tests/test_b22_release.py:218: Failed
+___ test_release_record_is_refused_for_unusable_evidence[inconsistent_count] ___
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused10/repo'), 'run': PosixPath('/tmp/pyt...record_is_refused10/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': '5986edc8e5feb1ce85d7252b96f138602f27d82c'}
+defect = 'inconsistent_count'
+
+    @pytest.mark.tid("T12-05")
+    @pytest.mark.parametrize("defect", ["failed_case", "tampered_input", "code_after_test", "dirty_tree", "not_full",
+                                        "outbound", "missing_input", "unlisted_missing_input", "altered_derived_status",
+                                        "injected_independent_status", "inconsistent_count", "failed_smoke",
+                                        "missing_smoke", "missing_derived"])
+    def test_release_record_is_refused_for_unusable_evidence(repo, defect):
+        run, root = repo["run"], repo["root"]
+        derived = run / "TFAI_TEST_MVP_0.3_builder_derived.csv"
+        if defect == "failed_case":
+            t = json.loads((run / "test_results.json").read_text())
+            t["results"][0]["outcome"] = "failed"
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "tampered_input":
+            (run / "environment.json").write_text('{"commit": "other"}')
+        elif defect == "code_after_test":
+            (root / "app.py").write_text("print('changed after the tested commit')\n")
+        elif defect == "dirty_tree":
+            (root / "app.py").write_text("print('uncommitted')\n")
+        elif defect == "not_full":
+            v = json.loads((run / "run_validation.json").read_text())
+            v["scope"] = "TARGETED"
+            (run / "run_validation.json").write_text(json.dumps(v))
+        elif defect == "outbound":
+            t = json.loads((run / "test_results.json").read_text())
+            t["outbound_attempts"] = [{"host": "203.0.113.7"}]
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "missing_input":  # a prescribed input removed, its hash still listed
+            (run / "junit.xml").unlink()
+        elif defect == "unlisted_missing_input":  # a prescribed input removed together with its listed hash
+            (run / "junit.xml").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["junit.xml"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "altered_derived_status":  # an evidence-only edit of the derived builder status
+            t = derived.read_text()
+            assert "T01-01,P0,ALPHA,PASS" in t
+            derived.write_text(t.replace("T01-01,P0,ALPHA,PASS", "T01-01,P0,ALPHA,PARTIAL", 1))
+        elif defect == "injected_independent_status":  # builder input claiming an independent result
+            lines = derived.read_text().splitlines(keepends=True)
+            lines[1] = lines[1].rstrip("\n").rsplit(",", 1)[0] + ",PASS\n"
+            derived.write_text("".join(lines))
+        elif defect == "inconsistent_count":  # the log summary no longer matches the results
+            log = run / "test_run.log"
+            log.write_text(log.read_text().replace(" 2 passed in ", " 3 passed in "))
+            rehash(run, "test_run.log")
+        elif defect == "failed_smoke":
+            smoke = run / "fresh_install_smoke.log"
+            smoke.write_text(smoke.read_text().replace("SMOKE_OK\n", "FAIL: no company redirect\n"))
+            rehash(run, "fresh_install_smoke.log")
+        elif defect == "missing_smoke":
+            (run / "fresh_install_smoke.log").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["fresh_install_smoke.log"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "missing_derived":
+            derived.unlink()
+        if defect != "dirty_tree":
+            git(root, "add", "-A")
+            git(root, "commit", "-qm", "x")
+        mod = load()
+>       with pytest.raises(mod.ReleaseRefused):
+E       Failed: DID NOT RAISE ReleaseRefused
+
+tests/test_b22_release.py:218: Failed
+______ test_release_record_is_refused_for_unusable_evidence[failed_smoke] ______
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused11/repo'), 'run': PosixPath('/tmp/pyt...record_is_refused11/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': '5986edc8e5feb1ce85d7252b96f138602f27d82c'}
+defect = 'failed_smoke'
+
+    @pytest.mark.tid("T12-05")
+    @pytest.mark.parametrize("defect", ["failed_case", "tampered_input", "code_after_test", "dirty_tree", "not_full",
+                                        "outbound", "missing_input", "unlisted_missing_input", "altered_derived_status",
+                                        "injected_independent_status", "inconsistent_count", "failed_smoke",
+                                        "missing_smoke", "missing_derived"])
+    def test_release_record_is_refused_for_unusable_evidence(repo, defect):
+        run, root = repo["run"], repo["root"]
+        derived = run / "TFAI_TEST_MVP_0.3_builder_derived.csv"
+        if defect == "failed_case":
+            t = json.loads((run / "test_results.json").read_text())
+            t["results"][0]["outcome"] = "failed"
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "tampered_input":
+            (run / "environment.json").write_text('{"commit": "other"}')
+        elif defect == "code_after_test":
+            (root / "app.py").write_text("print('changed after the tested commit')\n")
+        elif defect == "dirty_tree":
+            (root / "app.py").write_text("print('uncommitted')\n")
+        elif defect == "not_full":
+            v = json.loads((run / "run_validation.json").read_text())
+            v["scope"] = "TARGETED"
+            (run / "run_validation.json").write_text(json.dumps(v))
+        elif defect == "outbound":
+            t = json.loads((run / "test_results.json").read_text())
+            t["outbound_attempts"] = [{"host": "203.0.113.7"}]
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "missing_input":  # a prescribed input removed, its hash still listed
+            (run / "junit.xml").unlink()
+        elif defect == "unlisted_missing_input":  # a prescribed input removed together with its listed hash
+            (run / "junit.xml").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["junit.xml"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "altered_derived_status":  # an evidence-only edit of the derived builder status
+            t = derived.read_text()
+            assert "T01-01,P0,ALPHA,PASS" in t
+            derived.write_text(t.replace("T01-01,P0,ALPHA,PASS", "T01-01,P0,ALPHA,PARTIAL", 1))
+        elif defect == "injected_independent_status":  # builder input claiming an independent result
+            lines = derived.read_text().splitlines(keepends=True)
+            lines[1] = lines[1].rstrip("\n").rsplit(",", 1)[0] + ",PASS\n"
+            derived.write_text("".join(lines))
+        elif defect == "inconsistent_count":  # the log summary no longer matches the results
+            log = run / "test_run.log"
+            log.write_text(log.read_text().replace(" 2 passed in ", " 3 passed in "))
+            rehash(run, "test_run.log")
+        elif defect == "failed_smoke":
+            smoke = run / "fresh_install_smoke.log"
+            smoke.write_text(smoke.read_text().replace("SMOKE_OK\n", "FAIL: no company redirect\n"))
+            rehash(run, "fresh_install_smoke.log")
+        elif defect == "missing_smoke":
+            (run / "fresh_install_smoke.log").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["fresh_install_smoke.log"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "missing_derived":
+            derived.unlink()
+        if defect != "dirty_tree":
+            git(root, "add", "-A")
+            git(root, "commit", "-qm", "x")
+        mod = load()
+>       with pytest.raises(mod.ReleaseRefused):
+E       Failed: DID NOT RAISE ReleaseRefused
+
+tests/test_b22_release.py:218: Failed
+_____ test_release_record_is_refused_for_unusable_evidence[missing_smoke] ______
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused12/repo'), 'run': PosixPath('/tmp/pyt...record_is_refused12/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': 'e80babc25603af02a12fe0b1f0cf830536cec9ff'}
+defect = 'missing_smoke'
+
+    @pytest.mark.tid("T12-05")
+    @pytest.mark.parametrize("defect", ["failed_case", "tampered_input", "code_after_test", "dirty_tree", "not_full",
+                                        "outbound", "missing_input", "unlisted_missing_input", "altered_derived_status",
+                                        "injected_independent_status", "inconsistent_count", "failed_smoke",
+                                        "missing_smoke", "missing_derived"])
+    def test_release_record_is_refused_for_unusable_evidence(repo, defect):
+        run, root = repo["run"], repo["root"]
+        derived = run / "TFAI_TEST_MVP_0.3_builder_derived.csv"
+        if defect == "failed_case":
+            t = json.loads((run / "test_results.json").read_text())
+            t["results"][0]["outcome"] = "failed"
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "tampered_input":
+            (run / "environment.json").write_text('{"commit": "other"}')
+        elif defect == "code_after_test":
+            (root / "app.py").write_text("print('changed after the tested commit')\n")
+        elif defect == "dirty_tree":
+            (root / "app.py").write_text("print('uncommitted')\n")
+        elif defect == "not_full":
+            v = json.loads((run / "run_validation.json").read_text())
+            v["scope"] = "TARGETED"
+            (run / "run_validation.json").write_text(json.dumps(v))
+        elif defect == "outbound":
+            t = json.loads((run / "test_results.json").read_text())
+            t["outbound_attempts"] = [{"host": "203.0.113.7"}]
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "missing_input":  # a prescribed input removed, its hash still listed
+            (run / "junit.xml").unlink()
+        elif defect == "unlisted_missing_input":  # a prescribed input removed together with its listed hash
+            (run / "junit.xml").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["junit.xml"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "altered_derived_status":  # an evidence-only edit of the derived builder status
+            t = derived.read_text()
+            assert "T01-01,P0,ALPHA,PASS" in t
+            derived.write_text(t.replace("T01-01,P0,ALPHA,PASS", "T01-01,P0,ALPHA,PARTIAL", 1))
+        elif defect == "injected_independent_status":  # builder input claiming an independent result
+            lines = derived.read_text().splitlines(keepends=True)
+            lines[1] = lines[1].rstrip("\n").rsplit(",", 1)[0] + ",PASS\n"
+            derived.write_text("".join(lines))
+        elif defect == "inconsistent_count":  # the log summary no longer matches the results
+            log = run / "test_run.log"
+            log.write_text(log.read_text().replace(" 2 passed in ", " 3 passed in "))
+            rehash(run, "test_run.log")
+        elif defect == "failed_smoke":
+            smoke = run / "fresh_install_smoke.log"
+            smoke.write_text(smoke.read_text().replace("SMOKE_OK\n", "FAIL: no company redirect\n"))
+            rehash(run, "fresh_install_smoke.log")
+        elif defect == "missing_smoke":
+            (run / "fresh_install_smoke.log").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["fresh_install_smoke.log"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "missing_derived":
+            derived.unlink()
+        if defect != "dirty_tree":
+            git(root, "add", "-A")
+            git(root, "commit", "-qm", "x")
+        mod = load()
+>       with pytest.raises(mod.ReleaseRefused):
+E       Failed: DID NOT RAISE ReleaseRefused
+
+tests/test_b22_release.py:218: Failed
+____ test_release_record_is_refused_for_unusable_evidence[missing_derived] _____
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused13/repo'), 'run': PosixPath('/tmp/pyt...record_is_refused13/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': 'e80babc25603af02a12fe0b1f0cf830536cec9ff'}
+defect = 'missing_derived'
+
+    @pytest.mark.tid("T12-05")
+    @pytest.mark.parametrize("defect", ["failed_case", "tampered_input", "code_after_test", "dirty_tree", "not_full",
+                                        "outbound", "missing_input", "unlisted_missing_input", "altered_derived_status",
+                                        "injected_independent_status", "inconsistent_count", "failed_smoke",
+                                        "missing_smoke", "missing_derived"])
+    def test_release_record_is_refused_for_unusable_evidence(repo, defect):
+        run, root = repo["run"], repo["root"]
+        derived = run / "TFAI_TEST_MVP_0.3_builder_derived.csv"
+        if defect == "failed_case":
+            t = json.loads((run / "test_results.json").read_text())
+            t["results"][0]["outcome"] = "failed"
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "tampered_input":
+            (run / "environment.json").write_text('{"commit": "other"}')
+        elif defect == "code_after_test":
+            (root / "app.py").write_text("print('changed after the tested commit')\n")
+        elif defect == "dirty_tree":
+            (root / "app.py").write_text("print('uncommitted')\n")
+        elif defect == "not_full":
+            v = json.loads((run / "run_validation.json").read_text())
+            v["scope"] = "TARGETED"
+            (run / "run_validation.json").write_text(json.dumps(v))
+        elif defect == "outbound":
+            t = json.loads((run / "test_results.json").read_text())
+            t["outbound_attempts"] = [{"host": "203.0.113.7"}]
+            (run / "test_results.json").write_text(json.dumps(t))
+            rehash(run, "test_results.json")
+        elif defect == "missing_input":  # a prescribed input removed, its hash still listed
+            (run / "junit.xml").unlink()
+        elif defect == "unlisted_missing_input":  # a prescribed input removed together with its listed hash
+            (run / "junit.xml").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["junit.xml"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "altered_derived_status":  # an evidence-only edit of the derived builder status
+            t = derived.read_text()
+            assert "T01-01,P0,ALPHA,PASS" in t
+            derived.write_text(t.replace("T01-01,P0,ALPHA,PASS", "T01-01,P0,ALPHA,PARTIAL", 1))
+        elif defect == "injected_independent_status":  # builder input claiming an independent result
+            lines = derived.read_text().splitlines(keepends=True)
+            lines[1] = lines[1].rstrip("\n").rsplit(",", 1)[0] + ",PASS\n"
+            derived.write_text("".join(lines))
+        elif defect == "inconsistent_count":  # the log summary no longer matches the results
+            log = run / "test_run.log"
+            log.write_text(log.read_text().replace(" 2 passed in ", " 3 passed in "))
+            rehash(run, "test_run.log")
+        elif defect == "failed_smoke":
+            smoke = run / "fresh_install_smoke.log"
+            smoke.write_text(smoke.read_text().replace("SMOKE_OK\n", "FAIL: no company redirect\n"))
+            rehash(run, "fresh_install_smoke.log")
+        elif defect == "missing_smoke":
+            (run / "fresh_install_smoke.log").unlink()
+            v = json.loads((run / "run_validation.json").read_text())
+            del v["inputs"]["fresh_install_smoke.log"]
+            (run / "run_validation.json").write_text(json.dumps(v, indent=1) + "\n")
+        elif defect == "missing_derived":
+            derived.unlink()
+        if defect != "dirty_tree":
+            git(root, "add", "-A")
+            git(root, "commit", "-qm", "x")
+        mod = load()
+        with pytest.raises(mod.ReleaseRefused):
+>           mod.build_record(root, run)
+
+tests/test_b22_release.py:219: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+ops/release_record.py:101: in build_record
+    with derived.open(newline="") as fh:
+         ^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/pytest-of-root/pytest-139/test_release_record_is_refused13/repo/evidence/runs/20261127T000000Z-abc123/TFAI_TEST_MVP_0.3_builder_derived.csv')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = ''
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-root/pytest-139/test_release_record_is_refused13/repo/evidence/runs/20261127T000000Z-abc123/TFAI_TEST_MVP_0.3_builder_derived.csv'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError
+_ test_r14_b01_another_member_recovering_an_expired_run_leaves_the_response_unbound _
+
+mx = {'u': {'OWNER-A': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'USER-A': <User: user-a-2b2543-d54c5b@synthetic.inv...f7'), 'owner': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'lines': ['16cd6421-e6e6-4375-9da2-63eb92044519'], ...}
+
+    @finding("R14-B01")
+    def test_r14_b01_another_member_recovering_an_expired_run_leaves_the_response_unbound(mx):
+        s = start(mx, task(mx), provider="MANUAL")
+        src = response_source(mx, s)  # the initiator's eligible upload
+        expire()
+        res = manual(mx, "CPA-A", s, src)  # a member who is not the initiator
+        assert (res["ok"], res["run_status"], res["reason"]) == (True, "ABANDONED", "LEASE_EXPIRED"), res
+>       assert run_state(s["run_id"])[0] == "ABANDONED" and unbound(s["run_id"], src)
+E       AssertionError: assert ('ABANDONED' == 'ABANDONED'
+E         
+E           ABANDONED and False)
+E        +  where False = unbound('f873ac7e-d327-4e8b-bd26-6ba1f8815769', '03712270-8b78-43ab-b5b2-eb3636b03a8e')
+
+tests/test_d15_corrections.py:63: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+BOOTSTRAPPED first_user_id=1
+PROVISIONED user_id=2
+PROVISIONED user_id=3
+PROVISIONED user_id=4
+PROVISIONED user_id=5
+ENTITLEMENT_GRANTED user_id=2 kind=COMPANY_CREATE
+__ test_r14_b01_the_initiator_on_another_connection_never_binds_the_response ___
+
+mx = {'u': {'OWNER-A': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'USER-A': <User: user-a-2b2543-d54c5b@synthetic.inv...d9'), 'owner': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'lines': ['868bd561-c534-444a-bb67-4704a948f1f4'], ...}
+
+    @finding("R14-B01")
+    def test_r14_b01_the_initiator_on_another_connection_never_binds_the_response(mx):
+        s = start(mx, task(mx), provider="MANUAL")
+        src = response_source(mx, s)
+        other = connect(mx["u"]["USER-A"])  # the initiating user, another connection
+        assert manual(mx, other, s, src)["code"] == "E-RUN-STALE"  # live run: refused, nothing changes
+        assert run_state(s["run_id"])[0] == "RUNNING" and unbound(s["run_id"], src)
+        expire()
+        res = manual(mx, other, s, src)  # expired run: recovered, the response stays unbound
+        assert (res["run_status"], res["reason"]) == ("ABANDONED", "LEASE_EXPIRED"), res
+>       assert unbound(s["run_id"], src)
+E       AssertionError: assert False
+E        +  where False = unbound('2f0e73c2-d54e-47e4-9cee-87e519867efe', 'acae4918-287e-4dea-aa5a-e7177516b2d9')
+
+tests/test_d15_corrections.py:76: AssertionError
+_________ test_r14_b01_the_initiator_after_expiry_does_not_bind_either _________
+
+mx = {'u': {'OWNER-A': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'USER-A': <User: user-a-2b2543-d54c5b@synthetic.inv...d0'), 'owner': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'lines': ['da81341a-2863-4590-ba43-d0ce8da6a77c'], ...}
+
+    @finding("R14-B01")
+    def test_r14_b01_the_initiator_after_expiry_does_not_bind_either(mx):
+        s = start(mx, task(mx), provider="MANUAL")
+        src = response_source(mx, s)
+        expire()
+        res = manual(mx, "USER-A", s, src)
+        assert (res["run_status"], res["reason"]) == ("ABANDONED", "LEASE_EXPIRED"), res
+>       assert unbound(s["run_id"], src)
+E       AssertionError: assert False
+E        +  where False = unbound('69a3d739-6f29-43df-b95d-57117d357e91', '1881702e-9e1f-4d06-876a-ae5af15a19ff')
+
+tests/test_d15_corrections.py:86: AssertionError
+_ test_r14_b01_an_inactive_initiator_makes_the_run_stale_without_binding_the_response _
+
+mx = {'u': {'OWNER-A': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'USER-A': <User: user-a-2b2543-d54c5b@synthetic.inv...f4'), 'owner': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'lines': ['fa1c0c86-a054-4e55-b5b8-90d74aa945bc'], ...}
+
+    @finding("R14-B01")
+    def test_r14_b01_an_inactive_initiator_makes_the_run_stale_without_binding_the_response(mx):
+        s = start(mx, task(mx, who="USER-X"), who="USER-X", provider="MANUAL")
+        src = response_source(mx, s, who="USER-X")
+        mid = [m for m in ok(mx["owner"], "member_list", company_id=mx["A"])["members"]
+               if m["user_id"] == mx["u"]["USER-X"].pk][0]
+        ok(mx["owner"], "membership_change", company_id=mx["A"], membership_id=mid["membership_id"], action="REVOKE")
+        res = manual(mx, "CPA-A", s, src)  # another member relays the inactive initiator's upload
+        assert (res["run_status"], res["reason"]) == ("REJECTED_STALE", "INITIATOR"), res
+>       assert unbound(s["run_id"], src)
+E       AssertionError: assert False
+E        +  where False = unbound('150cb214-bfb2-447a-bf20-0a5f78595c5b', 'd465ce34-9327-4782-b06f-ac5abca214d9')
+
+tests/test_d15_corrections.py:98: AssertionError
+_ test_r14_b01_a_direct_core_call_cannot_bind_another_source_or_supply_another_output _
+
+mx = {'u': {'OWNER-A': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'USER-A': <User: user-a-2b2543-d54c5b@synthetic.inv...73'), 'owner': <User: owner-a-5b6210-d54c5b@synthetic.invalid>, 'lines': ['6f547f07-ec2f-406b-8560-209d8cbacedd'], ...}
+
+    @finding("R14-B01")
+    def test_r14_b01_a_direct_core_call_cannot_bind_another_source_or_supply_another_output(mx):
+        """The core is reachable by the runtime role; for a manual run it applies the source eligibility rules and takes
+        the output from the source itself, whatever the caller passes."""
+        s = start(mx, task(mx), provider="MANUAL")
+        stranger = response_source(mx, s, who="CPA-A")  # not the initiator's upload
+        own = response_source(mx, s)  # the initiator's upload
+        cred = cred_of(mx["u"]["USER-A"])
+    
+        def core(source, output):
+            with psycopg.connect(app_dsn()) as conn:
+                with conn.transaction():
+                    conn.execute("SELECT set_config('app.user_id', %s, true), set_config('app.company_id', %s, true), "
+                                 "set_config('app.connection_id', %s, true)",
+                                 [cred["user_id"], str(mx["A"]), cred["connection_id"]])
+                    return conn.execute("SELECT tfai_run_result_core(%s::jsonb, %s::uuid)", [json.dumps(
+                        {"run_id": s["run_id"], "epoch": s["epoch"], "output": output}), source]).fetchone()[0]
+>       with pytest.raises(psycopg.Error) as e:
+E       Failed: DID NOT RAISE Error
+
+tests/test_d15_corrections.py:128: Failed
+______ test_r16_b01_release_needs_the_fallback_match_evidence_recoverable ______
+
+b19 = {'src': <tests.b19_world.Inst object at 0x7f23eb579460>, 'tgt': <tests.b19_world.Inst object at 0x7f23eb5e0b60>, 'tmp': PosixPath('/tmp/pytest-of-root/pytest-139/b190'), 'frozen': <tests.b19_world.Books object at 0x7f23eb5e3e00>, ...}
+
+    @finding("R16-B01")
+    def test_r16_b01_release_needs_the_fallback_match_evidence_recoverable(b19):
+        b = b19["rbx"]
+        p = b.p
+        s1 = b.snapshot(b.entry(p, key=p["key"]))  # the MATCH made during quarantine
+        assert [x["result"] for x in s1["readbacks"] if x["proposal_id"] == p["proposal_id"]] == ["MATCH"]
+        s2 = b.snapshot([])  # another fresh snapshot, supplied for the release
+        s1_src = b.i.sql("SELECT source_id::text FROM tfai_ledger_snapshot WHERE id = %s", [s1["snapshot_id"]])[0][0]
+        assert observe(b.i, b.cid, s1_src, "UNAVAILABLE") is False  # the MATCH evidence is no longer recoverable
+        r = release(b, snapshot_id=s2["snapshot_id"])
+>       assert (r["ok"], r.get("code")) == (False, "E-EVIDENCE-NOT-RECOVERABLE"), r
+E       AssertionError: {'ok': True, 'state': 'RELEASED', 'checks': [{'check': 'READBACK', 'result': 'MATCH', 'proposal_id': 'd34b62d4-31a4-449c-99f6-90f32fe9c4bf'}], 'backup_id': 'e2b92ec6-8715-4e58-96dd-f00b3bd5cbc0', ...}
+E       assert (True, None) == (False, 'E-EV...-RECOVERABLE')
+E         
+E         At index 0 diff: True != False
+E         Use -v to get more diff
+
+tests/test_d15_corrections.py:164: AssertionError
+______ test_d15_records_reviewed_after_rev029_are_listed_in_review_order _______
+
+    @finding("D15-LIST")
+    def test_d15_records_reviewed_after_rev029_are_listed_in_review_order():
+        root, store, lst, gh = real_list_with_d15()
+        lst["records"][-1]["implementation_review"] = True  # REV-016 in the final position (REQUEST_CHANGES)
+        with pytest.raises(admission.AdmissionRefused) as e:
+            admission.check_reviews(root, lst, store, gh)
+        problems = str(e.value).split("; ")
+>       assert not [x for x in problems if "review order" in x or "missing from the required-review list" in x
+                    or "differs" in x or "designat" in x], problems
+E       AssertionError: ['TFAI-MVP-REV-CHATGPT-014: not in review order (listed after a later or unordered record)', 'TFAI-MVP-REV-CHATGPT-015...VP-REV-CHATGPT-016: the final review does not dispose of outstanding R14-B02', 'R14-B01: latest disposition OPEN', ...]
+E       assert not ['TFAI-MVP-REV-CHATGPT-014: not in review order (listed after a later or unordered record)', 'TFAI-MVP-REV-CHATGPT-015...ater or unordered record)', 'TFAI-MVP-REV-CHATGPT-016: not in review order (listed after a later or unordered record)']
+
+tests/test_d15_corrections.py:204: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_b22_release.py::test_release_record_binds_commit_fixture_hashes_and_per_assertion_results
+FAILED tests/test_b22_release.py::test_release_record_is_refused_for_unusable_evidence[missing_input]
+FAILED tests/test_b22_release.py::test_release_record_is_refused_for_unusable_evidence[unlisted_missing_input]
+FAILED tests/test_b22_release.py::test_release_record_is_refused_for_unusable_evidence[altered_derived_status]
+FAILED tests/test_b22_release.py::test_release_record_is_refused_for_unusable_evidence[injected_independent_status]
+FAILED tests/test_b22_release.py::test_release_record_is_refused_for_unusable_evidence[inconsistent_count]
+FAILED tests/test_b22_release.py::test_release_record_is_refused_for_unusable_evidence[failed_smoke]
+FAILED tests/test_b22_release.py::test_release_record_is_refused_for_unusable_evidence[missing_smoke]
+FAILED tests/test_b22_release.py::test_release_record_is_refused_for_unusable_evidence[missing_derived]
+FAILED tests/test_d15_corrections.py::test_r14_b01_another_member_recovering_an_expired_run_leaves_the_response_unbound
+FAILED tests/test_d15_corrections.py::test_r14_b01_the_initiator_on_another_connection_never_binds_the_response
+FAILED tests/test_d15_corrections.py::test_r14_b01_the_initiator_after_expiry_does_not_bind_either
+FAILED tests/test_d15_corrections.py::test_r14_b01_an_inactive_initiator_makes_the_run_stale_without_binding_the_response
+FAILED tests/test_d15_corrections.py::test_r14_b01_a_direct_core_call_cannot_bind_another_source_or_supply_another_output
+FAILED tests/test_d15_corrections.py::test_r16_b01_release_needs_the_fallback_match_evidence_recoverable
+FAILED tests/test_d15_corrections.py::test_d15_records_reviewed_after_rev029_are_listed_in_review_order
+16 failed, 9 passed in 48.12s

@@ -1,0 +1,229 @@
+"""D-15 corrections: TFAI-MVP-REV-CHATGPT-014 R14-B01 (a manual response is bound only by the initiating user on the
+initiating connection of a live run), TFAI-MVP-REV-CHATGPT-016 R16-B01 (the release gate covers the fallback MATCH
+evidence it relies on), and the admission listing of the D-15 records, which were reviewed after REV-029 (the
+required-review list is in record-comment chronology, not record-number order). R14-B02 regressions are the T12-05
+cases in tests/test_b22_release.py. Synthetic data only."""
+import datetime
+import json
+import subprocess
+
+import psycopg
+import pytest
+
+from operations import admission
+
+from . import test_h2_i5_admission as i5
+from .conftest import TEST_DRIVE_ACCOUNT, TEST_PROJECTS, app_dsn, super_sql
+from .mcp import call, connect, cred_of, ok
+from .test_b10_skills import now_db, set_clock, start, task
+from .test_b19_release import quarantine, release
+from .test_b23_manual_provider import mx, real_clock, response_source, run_state, users  # noqa: F401 (fixtures)
+
+FINDINGS = ["R14-B01", "R16-B01", "D15-LIST"]
+TRACE = {}
+
+
+def finding(*ids):
+    def mark(fn):
+        for i in ids:
+            assert i in FINDINGS, i
+            TRACE.setdefault(i, []).append(fn.__name__)
+        return fn
+    return mark
+
+
+# ---------------------------------------------------------------- R14-B01
+def unbound(run, source):
+    """No response evidence association, no RUN_MANUAL_RESPONSE audit and no draft for ``run`` and ``source``."""
+    return (run_state(run)[2] is None
+            and super_sql("SELECT count(*) FROM tfai_task_run WHERE response_source_id = %s", [source])[0][0] == 0
+            and super_sql("SELECT count(*) FROM tfai_audit_event WHERE action = 'RUN_MANUAL_RESPONSE' "
+                          "AND detail->>'source_id' = %s", [source])[0][0] == 0
+            and super_sql("SELECT count(*) FROM tfai_proposal WHERE origin_run_id = %s", [run])[0][0] == 0)
+
+
+def manual(mx, who, started, source):
+    """``who`` is a user key (its cached connection) or a cred dict (another connection)."""
+    caller = who if isinstance(who, dict) else mx["u"][who]
+    return call(caller, "task_run_result_manual", company_id=mx["A"], run_id=started["run_id"], epoch=started["epoch"],
+                source_id=source)
+
+
+def expire():
+    set_clock(now_db() + datetime.timedelta(minutes=30, seconds=1))
+
+
+@finding("R14-B01")
+def test_r14_b01_another_member_recovering_an_expired_run_leaves_the_response_unbound(mx):
+    s = start(mx, task(mx), provider="MANUAL")
+    src = response_source(mx, s)  # the initiator's eligible upload
+    expire()
+    res = manual(mx, "CPA-A", s, src)  # a member who is not the initiator
+    assert (res["ok"], res["run_status"], res["reason"]) == (True, "ABANDONED", "LEASE_EXPIRED"), res
+    assert run_state(s["run_id"])[0] == "ABANDONED" and unbound(s["run_id"], src)
+
+
+@finding("R14-B01")
+def test_r14_b01_the_initiator_on_another_connection_never_binds_the_response(mx):
+    s = start(mx, task(mx), provider="MANUAL")
+    src = response_source(mx, s)
+    other = connect(mx["u"]["USER-A"])  # the initiating user, another connection
+    assert manual(mx, other, s, src)["code"] == "E-RUN-STALE"  # live run: refused, nothing changes
+    assert run_state(s["run_id"])[0] == "RUNNING" and unbound(s["run_id"], src)
+    expire()
+    res = manual(mx, other, s, src)  # expired run: recovered, the response stays unbound
+    assert (res["run_status"], res["reason"]) == ("ABANDONED", "LEASE_EXPIRED"), res
+    assert unbound(s["run_id"], src)
+
+
+@finding("R14-B01")
+def test_r14_b01_the_initiator_after_expiry_does_not_bind_either(mx):
+    s = start(mx, task(mx), provider="MANUAL")
+    src = response_source(mx, s)
+    expire()
+    res = manual(mx, "USER-A", s, src)
+    assert (res["run_status"], res["reason"]) == ("ABANDONED", "LEASE_EXPIRED"), res
+    assert unbound(s["run_id"], src)
+
+
+@finding("R14-B01")
+def test_r14_b01_an_inactive_initiator_makes_the_run_stale_without_binding_the_response(mx):
+    s = start(mx, task(mx, who="USER-X"), who="USER-X", provider="MANUAL")
+    src = response_source(mx, s, who="USER-X")
+    mid = [m for m in ok(mx["owner"], "member_list", company_id=mx["A"])["members"]
+           if m["user_id"] == mx["u"]["USER-X"].pk][0]
+    ok(mx["owner"], "membership_change", company_id=mx["A"], membership_id=mid["membership_id"], action="REVOKE")
+    res = manual(mx, "CPA-A", s, src)  # another member relays the inactive initiator's upload
+    assert (res["run_status"], res["reason"]) == ("REJECTED_STALE", "INITIATOR"), res
+    assert unbound(s["run_id"], src)
+
+
+@finding("R14-B01")
+def test_r14_b01_the_initiator_on_its_connection_of_a_live_run_still_binds_its_response(mx):
+    s = start(mx, task(mx), provider="MANUAL")
+    src = response_source(mx, s)
+    res = manual(mx, "USER-A", s, src)
+    assert res["accepted"] is True and run_state(s["run_id"]) == ("SUCCEEDED", None, src)
+    assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE action = 'RUN_MANUAL_RESPONSE' "
+                     "AND detail->>'source_id' = %s", [src])[0][0] == 1
+
+
+@finding("R14-B01")
+def test_r14_b01_a_direct_core_call_cannot_bind_another_source_or_supply_another_output(mx):
+    """The core is reachable by the runtime role; for a manual run it applies the source eligibility rules and takes
+    the output from the source itself, whatever the caller passes."""
+    s = start(mx, task(mx), provider="MANUAL")
+    stranger = response_source(mx, s, who="CPA-A")  # not the initiator's upload
+    own = response_source(mx, s)  # the initiator's upload
+    cred = cred_of(mx["u"]["USER-A"])
+
+    def core(source, output):
+        with psycopg.connect(app_dsn()) as conn:
+            with conn.transaction():
+                conn.execute("SELECT set_config('app.user_id', %s, true), set_config('app.company_id', %s, true), "
+                             "set_config('app.connection_id', %s, true)",
+                             [cred["user_id"], str(mx["A"]), cred["connection_id"]])
+                return conn.execute("SELECT tfai_run_result_core(%s::jsonb, %s::uuid)", [json.dumps(
+                    {"run_id": s["run_id"], "epoch": s["epoch"], "output": output}), source]).fetchone()[0]
+    with pytest.raises(psycopg.Error) as e:
+        core(stranger, {"drafts": []})
+    assert e.value.diag.message_primary == "E-RUN-MANUAL-SOURCE"
+    assert run_state(s["run_id"])[0] == "RUNNING" and unbound(s["run_id"], stranger)
+    res = core(own, {"drafts": []})  # an output other than the source's is ignored: the source's drafts are written
+    assert res["accepted"] is True and run_state(s["run_id"]) == ("SUCCEEDED", None, own), res
+    assert super_sql("SELECT count(*) FROM tfai_proposal WHERE origin_run_id = %s", [s["run_id"]])[0][0] > 0
+
+
+# ---------------------------------------------------------------- R16-B01
+def observe(inst, company, source, result):
+    """One custody observation of ``source`` on the restored instance (superuser, inside a bound Operator operation,
+    as tests/conftest.super_bound_sql does on the main test database)."""
+    binding_no = inst.sql("SELECT active_binding_no FROM tfai_custody_state WHERE source_id = %s", [source])[0][0]
+    with psycopg.connect(inst.super_url(), autocommit=True) as conn:
+        o = conn.execute("SELECT tfai_op_operation_open(%s::jsonb)", [json.dumps(
+            {"paths": ["VERIFIER"], "company_id": str(company), "google_account": TEST_DRIVE_ACCOUNT,
+             "client_projects": {"reader": TEST_PROJECTS[0], "writer": TEST_PROJECTS[1]}})]).fetchone()[0]
+        with conn.transaction():
+            conn.execute("SELECT tfai_op_operation_bind(%s::jsonb)", [json.dumps({"operation_id": o["operation_id"]})])
+            conn.execute("INSERT INTO tfai_custody_observation (company_id, source_id, binding_no, observed_at, result, "
+                          "root_versions) VALUES (%s, %s, %s, clock_timestamp(), %s, %s::jsonb)",
+                          [str(company), source, binding_no, result, json.dumps(inst.drive.root_versions(company))])
+    return inst.sql("SELECT tfai_source_p_recoverable(%s)", [source])[0][0]
+
+
+@finding("R16-B01")
+def test_r16_b01_release_needs_the_fallback_match_evidence_recoverable(b19):
+    b = b19["rbx"]
+    p = b.p
+    s1 = b.snapshot(b.entry(p, key=p["key"]))  # the MATCH made during quarantine
+    assert [x["result"] for x in s1["readbacks"] if x["proposal_id"] == p["proposal_id"]] == ["MATCH"]
+    s2 = b.snapshot([])  # another fresh snapshot, supplied for the release
+    s1_src = b.i.sql("SELECT source_id::text FROM tfai_ledger_snapshot WHERE id = %s", [s1["snapshot_id"]])[0][0]
+    assert observe(b.i, b.cid, s1_src, "UNAVAILABLE") is False  # the MATCH evidence is no longer recoverable
+    r = release(b, snapshot_id=s2["snapshot_id"])
+    assert (r["ok"], r.get("code")) == (False, "E-EVIDENCE-NOT-RECOVERABLE"), r
+    assert quarantine(b) == "QUARANTINED"  # atomic: no check, no invalidation, no state change kept
+    assert b.i.sql("SELECT count(*) FROM tfai_release_check WHERE company_id = %s", [b.cid])[0][0] == 0
+    assert observe(b.i, b.cid, s1_src, "AVAILABLE") is True
+    r = release(b, snapshot_id=s2["snapshot_id"])
+    assert r["ok"] and quarantine(b) == "RELEASED", r
+    assert b.i.sql("SELECT snapshot_id::text FROM tfai_release_check WHERE company_id = %s AND check_kind = 'READBACK'",
+                   [b.cid]) == [(s1["snapshot_id"],)]  # the intended fallback, now gated
+
+
+# ---------------------------------------------------------------- D-15 records in the required-review list
+D15 = ((14, 7400918045, 7401065207), (15, 7400918470, 7401072106), (16, 7400918841, 7401080069))
+REV029 = (29, 7400326116, 7400599346)
+
+
+def real_list_with_d15():
+    """The real chain up to REV-029 followed by the D-15 records REV-014 to REV-016 (requested together after
+    REV-029, recorded in that order), read from the commit that stored them."""
+    root, _, lst, gh = i5.real_reviews(28)
+    store = subprocess.run(["git", "-C", str(root), "log", "--diff-filter=A", "--format=%H", "--",
+                            "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-016.md"], check=True,
+                           capture_output=True, text=True).stdout.split()[-1]
+    lst["records"][-1]["implementation_review"] = False
+    for n, req_id, rec_id in (REV029,) + D15:
+        rid = f"TFAI-MVP-REV-CHATGPT-0{n}"
+        _, body = admission.stored_body(root, store, rid)
+        gh.add(rec_id, body)
+        gh.add(req_id, i5.real_request(n))
+        lst["records"].append({"id": rid, "kind": "D16", "repository": i5.REPO, "pr": 10, "request_comment_id": req_id,
+                               "record_comment_id": rec_id, "provenance_confirmed": True, "implementation_review": False})
+    return root, store, lst, gh
+
+
+@finding("D15-LIST")
+def test_d15_records_reviewed_after_rev029_are_listed_in_review_order():
+    root, store, lst, gh = real_list_with_d15()
+    lst["records"][-1]["implementation_review"] = True  # REV-016 in the final position (REQUEST_CHANGES)
+    with pytest.raises(admission.AdmissionRefused) as e:
+        admission.check_reviews(root, lst, store, gh)
+    problems = str(e.value).split("; ")
+    assert not [x for x in problems if "review order" in x or "missing from the required-review list" in x
+                or "differs" in x or "designat" in x], problems
+    # what is really outstanding: the three D-15 blockers, which only a later implementation review can close
+    assert {"R14-B01: latest disposition OPEN", "R14-B02: latest disposition OPEN",
+            "R16-B01: latest disposition OPEN"} <= set(problems), problems
+
+
+@finding("D15-LIST")
+def test_d15_concurrent_requests_are_ordered_by_their_records():
+    root, store, lst, gh = real_list_with_d15()
+    lst["records"][-1]["implementation_review"] = True
+    swapped = dict(lst, records=lst["records"][:-2] + [lst["records"][-1], lst["records"][-2]])  # 016 before 015
+    with pytest.raises(admission.AdmissionRefused) as e:
+        admission.check_reviews(root, swapped, store, gh)
+    assert "TFAI-MVP-REV-CHATGPT-015: not in review order" in str(e.value)
+    # a record listed before a record that preceded it in time is refused, whatever the numbers say
+    back = dict(lst, records=lst["records"][:-4] + [lst["records"][-3], lst["records"][-4]] + lst["records"][-2:])
+    with pytest.raises(admission.AdmissionRefused) as e:
+        admission.check_reviews(root, back, store, gh)
+    assert "TFAI-MVP-REV-CHATGPT-029: not in review order" in str(e.value)
+
+
+# ---------------------------------------------------------------- traceability
+def test_every_d15_finding_has_regression_cases():
+    missing = [f for f in FINDINGS if f not in TRACE]
+    assert not missing, f"no regression case for {missing}"

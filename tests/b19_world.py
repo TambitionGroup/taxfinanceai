@@ -264,6 +264,8 @@ def b19(tmp_path_factory, bootstrapped):
     w["exc"].p = w["exc"].approved()
     w["ver"] = Books(src, "VER")                          # REV-012 D06D-R01-T02
     w["ver"].p = w["ver"].posted()
+    w["rbx"] = Books(src, "RBX")                          # REV-016 R16-B01 (fallback MATCH evidence recoverable)
+    w["rbx"].p = w["rbx"].posted()
     w["nosweep"] = Books(src, "NSW")                      # H-2 I-2 §10: release needs a complete restore sweep
     w["nosweep"].p = w["nosweep"].approved()
     # backup in maintenance, then restore into the empty target
@@ -276,7 +278,7 @@ def b19(tmp_path_factory, bootstrapped):
     w["restore_out"] = tgt.manage("tfai_restore", "--archive", str(archive), "--identity", str(key))
     tgt.drive.fake = src.drive.fake  # one Owner's Google Drive: the restored instance reads the same originals
     for name in ("frozen", "basic", "fresh", "unsup", "one", "two", "flag", "nomemo", "unsupported_rb", "exc", "ver",
-                 "nosweep"):
+                 "rbx", "nosweep"):
         w[name].i = tgt  # the restored copy: same ids, users and connections (credentials restored with it)
         w[name].i.creds = src.creds
         if name != "nosweep":  # H-2 §6, §10: the Owner-run restore sweep of each company before its release

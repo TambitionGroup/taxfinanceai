@@ -215,8 +215,11 @@ def is_ancestor(root, older, newer):
 
 def sequence_problems(records):
     """REV-023 H2I-B04: the list is in the authoritative review order, so the latest disposition is the newest
-    reviewer statement: pre-D-16 records first, by record number; then D-16 records by record number and by GitHub
-    comment ids (each request before its record, each record before the next request)."""
+    reviewer statement: pre-D-16 records first, by record number; then D-16 records in the order the reviewer posted
+    them (record comment ids, which GitHub assigns in time order), each request before its own record. D-15: a D-16
+    record number is a label reserved in advance and does not order the reviews (REV-014 to REV-016 were reviewed
+    after REV-029, and requested together, so a request may precede the record of a review running beside it); the
+    reviewed-commit ancestry check in check_reviews keeps each review of a successor of the previous one's commit."""
     problems, prev = [], None
     for r in records:
         rid = r.get("id", "")
@@ -231,13 +234,14 @@ def sequence_problems(records):
                 problems.append(f"{rid}: its request and record comments are not in review order")
         if prev is not None:
             p_kind, p_n, p_rec = prev
-            later = n is not None and p_n is not None and n > p_n
             if r.get("kind") == "D16" and p_kind == "D16":
-                later = later and req is not None and p_rec is not None and req > p_rec
+                later = rec is not None and p_rec is not None and rec > p_rec
             elif r.get("kind") == "D16":
                 later = True  # the first D-16 record follows every pre-D-16 one
             elif p_kind == "D16":
                 later = False  # a pre-D-16 record never follows a D-16 one
+            else:
+                later = n is not None and p_n is not None and n > p_n
             if not later:
                 problems.append(f"{rid}: not in review order (listed after a later or unordered record)")
         prev = (r.get("kind"), n, rec if r.get("kind") == "D16" else None)

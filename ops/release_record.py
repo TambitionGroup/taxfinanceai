@@ -2,6 +2,13 @@
 """B-22 release record (T12-05): one builder evidence run, bound to the tested commit, the fixture hashes
 and the per-assertion results. Refuses when the evidence cannot support a release candidate.
 
+REV-014 R14-B02: the record trusts no summary of the run. It requires the complete prescribed evidence set,
+re-validates the run (tools/validate_run.py: identity, collection, results, JUnit, log counts, exit statuses,
+smoke log SMOKE_OK) and requires run_validation.json to equal that fresh validation; it re-derives the builder
+status (tools/derive_test_status.py) and requires the run's derived TEST/RTM files to be byte-identical. Builder
+status comes from that derivation, for the IDs this run executed only; independent status is never read from
+builder evidence: it is NOT_EXECUTED unless a verified independent record exists, and none is part of a builder run.
+
 Usage: ops/release_record.py evidence/runs/<run_id>
 Writes release/<run_id>/TFAI_Release_Record.json and .md. The record is a BUILDER release candidate:
 independent acceptance and the Owner's go-live decision stay outside it.
@@ -9,10 +16,15 @@ independent acceptance and the Owner's go-live decision stay outside it.
 import csv
 import datetime
 import hashlib
+import io
 import json
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import derive_test_status  # noqa: E402
+import validate_run  # noqa: E402
 
 # Files whose content defines the synthetic fixtures and shipped templates the evidence was produced with.
 FIXTURE_FILES = (
@@ -28,6 +40,10 @@ FIXTURE_FILES = (
 )
 # Paths that may change between the tested commit and the head that holds its evidence and record.
 EVIDENCE_PATHS = ("evidence/", "release/")
+# R14-B02: the prescribed evidence set of a builder run (ops/evidence_run.sh)
+REQUIRED_EVIDENCE = tuple(validate_run.INPUTS.values()) + (
+    "run_validation.json", "derived_status.json", derive_test_status.TEST_OUT, derive_test_status.RTM_OUT)
+INDEPENDENT_STATUS_SOURCE = "none: independent results are not part of builder evidence (qa/sprint-NN records only)"
 
 
 class ReleaseRefused(Exception):
@@ -61,8 +77,20 @@ def build_record(root, run_dir):
     root, run = Path(root).resolve(), Path(run_dir).resolve()
     if _git(root, "status", "--porcelain"):
         _refuse("working tree is not clean")
-    v = json.loads((run / "run_validation.json").read_text())
-    t = json.loads((run / "test_results.json").read_text())
+    missing = [n for n in REQUIRED_EVIDENCE if not (run / n).is_file()]
+    if missing:
+        _refuse(f"prescribed evidence missing: {missing}")
+    try:
+        fresh = validate_run.validate(run)
+    except validate_run.RunInvalid as e:
+        _refuse(f"the run is not valid evidence: {e.reasons}")
+    try:
+        v = json.loads((run / "run_validation.json").read_text(encoding="utf-8"))
+    except ValueError:
+        _refuse("run_validation.json is unreadable")
+    if v != fresh:
+        _refuse("run_validation.json differs from a fresh validation of the run's evidence")
+    t = json.loads((run / "test_results.json").read_text(encoding="utf-8"))
     if v.get("evidence_class") != "BUILDER" or v.get("scope") != "FULL":
         _refuse("evidence is not a FULL builder run")
     if not (v.get("clean_tree") and v.get("post_run_clean")):
@@ -73,9 +101,6 @@ def build_record(root, run_dir):
         _refuse("not every collected test passed")
     if t.get("outbound_attempts"):
         _refuse("outbound network attempts were recorded")
-    for name, digest in v.get("inputs", {}).items():
-        if _sha(run / name) != digest:
-            _refuse(f"evidence file {name} does not match its recorded hash")
     tested = v["commit"]
     if t.get("commit") != tested:
         _refuse("test results name another commit")
@@ -88,6 +113,20 @@ def build_record(root, run_dir):
     stray = [p for p in changed if not p.startswith(EVIDENCE_PATHS)]
     if stray:
         _refuse(f"code changed after the tested commit: {stray[:5]}")
+    # the baseline and declarations at HEAD are those of the tested commit (no change outside evidence paths)
+    try:
+        files, report = derive_test_status.derive(run, fresh, root)
+    except derive_test_status.DerivationRefused as e:
+        _refuse(f"builder status cannot be derived from the run: {e}")
+    for name, text in files.items():
+        if (run / name).read_bytes() != text.encode("utf-8"):
+            _refuse(f"{name} differs from the status derived from the run's evidence")
+    try:
+        if json.loads((run / "derived_status.json").read_text(encoding="utf-8")) != report:
+            _refuse("derived_status.json differs from the status derived from the run's evidence")
+    except ValueError:
+        _refuse("derived_status.json is unreadable")
+    executed = set(report["executed_ids"])
     cases = {}
     for r in t["results"]:
         if r.get("when") != "call":
@@ -96,17 +135,13 @@ def build_record(root, run_dir):
             _refuse(f"{r['nodeid']} did not pass")
         for tid in r.get("tids", []):
             cases.setdefault(tid, []).append({"nodeid": r["nodeid"], "outcome": r["outcome"]})
-    rows = {}
-    derived = run / "TFAI_TEST_MVP_0.3_builder_derived.csv"
-    with derived.open(newline="") as fh:
-        for row in csv.DictReader(fh):
-            rows[row["Test_ID"]] = row
+    rows = {row["Test_ID"]: row for row in csv.DictReader(io.StringIO(files[derive_test_status.TEST_OUT]))}
     assertions = []
     for tid in sorted(set(rows) | set(cases)):
         row = rows.get(tid, {})
+        builder = row.get("Execution_Status", "NOT_DERIVED") if tid in executed else "NOT_EXECUTED"
         assertions.append({"test_id": tid, "priority": row.get("Priority", ""),
-                           "builder_status": row.get("Execution_Status", "NOT_DERIVED"),
-                           "independent_status": row.get("Independent_Status", "NOT_EXECUTED"),
+                           "builder_status": builder, "independent_status": "NOT_EXECUTED",
                            "cases": sorted(cases.get(tid, []), key=lambda c: c["nodeid"])})
     counts = {}
     for a in assertions:
@@ -127,6 +162,9 @@ def build_record(root, run_dir):
         "worker_release": _worker_release(root),
         "client_note": "a release that changes the tool-catalogue digest needs a new Claude conversation (H-07)",
         "status_counts": counts,
+        "builder_status_source": "derived from this run's evidence (tools/derive_test_status.py); IDs the run did "
+                                 "not execute are NOT_EXECUTED",
+        "independent_status_source": INDEPENDENT_STATUS_SOURCE,
         "assertions": assertions,
         "not_included": ["independent acceptance (ChatGPT review records)", "Owner go-live decision", "deployment"],
     }

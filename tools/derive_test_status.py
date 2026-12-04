@@ -32,8 +32,13 @@ Writes RUN_DIR/TFAI_TEST_MVP_0.3_builder_derived.csv and
 RUN_DIR/TFAI_RTM_MVP_0.3_builder_derived.csv; the approved docs/ baseline is
 never modified. Prints a JSON summary including the alpha-exit count (all
 ALPHA-phase P0 assertions PASS on one commit).
+
+``derive(run_dir, summary, root)`` is the derivation itself, without writing; the
+release record (ops/release_record.py, REV-014 R14-B02) re-derives with it and
+requires the run's derived files to be byte-identical (``render``).
 """
 import csv
+import io
 import json
 import re
 import subprocess
@@ -45,10 +50,16 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import validate_run  # noqa: E402
 
-TEST_03 = ROOT / "docs" / "TFAI_TEST_MVP_0.3_Candidate.csv"
-RTM_03 = ROOT / "docs" / "TFAI_RTM_MVP_0.3_Candidate.csv"
-COVERAGE = ROOT / "tests" / "coverage_declarations.csv"
+TEST_03 = Path("docs") / "TFAI_TEST_MVP_0.3_Candidate.csv"
+RTM_03 = Path("docs") / "TFAI_RTM_MVP_0.3_Candidate.csv"
+COVERAGE = Path("tests") / "coverage_declarations.csv"
 STATUS_COLUMNS = {"Execution_Status", "Actual_Result", "Evidence_Commit"}
+TEST_OUT = "TFAI_TEST_MVP_0.3_builder_derived.csv"
+RTM_OUT = "TFAI_RTM_MVP_0.3_builder_derived.csv"
+
+
+class DerivationRefused(Exception):
+    pass
 
 
 def case_of(nodeid):
@@ -56,8 +67,8 @@ def case_of(nodeid):
     return re.sub(r"\[.*\]$", "", nodeid)
 
 
-def load_declarations(known_ids):
-    rows = list(csv.DictReader(COVERAGE.open(encoding="utf-8")))
+def load_declarations(known_ids, root=ROOT):
+    rows = list(csv.DictReader((Path(root) / COVERAGE).open(encoding="utf-8")))
     expected_fields = ["Test_ID", "Coverage", "Expected_Cases", "Executed_Subpredicates", "Deferred_Subpredicates"]
     if not rows or list(rows[0].keys()) != expected_fields:
         fail(f"coverage declarations must have exactly the columns {expected_fields}")
@@ -82,22 +93,24 @@ def load_declarations(known_ids):
 
 
 def fail(msg):
-    print(f"DERIVATION_REFUSED: {msg}", file=sys.stderr)
-    sys.exit(2)
+    raise DerivationRefused(msg)
 
 
-def main(argv):
-    if len(argv) != 2:
-        sys.exit("usage: derive_test_status.py RUN_DIR")
-    run_dir = Path(argv[1])
-    try:
-        summary = validate_run.validate(run_dir)
-    except validate_run.RunInvalid as exc:
-        fail("run is not valid evidence:\n" + "\n".join(f"- {r}" for r in exc.reasons))
+def render(fields, rows):
+    """The CSV text the derivation writes for ``rows``."""
+    out = io.StringIO()
+    w = csv.DictWriter(out, fieldnames=fields, lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    return out.getvalue()
+
+
+def derive(run_dir, summary, root=ROOT):
+    """TEST/RTM 0.3 builder status of a validated run (``summary`` from validate_run.validate), against the TEST/RTM
+    0.3 baseline and coverage declarations of ``root``. Returns (files, report): files maps each derived file name to
+    its CSV text; report is the JSON summary. Raises DerivationRefused."""
+    root, run_dir = Path(root), Path(run_dir)
     commit = summary["commit"]
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    if head != commit:
-        fail(f"repository HEAD {head[:12]} differs from tested commit {commit[:12]}")
     m = re.match(r"PostgreSQL (\S+)", summary["measured"]["server_version"])
     server = f"PostgreSQL {m.group(1)}" if m else summary["measured"]["server_version"]
     results = json.loads((run_dir / "test_results.json").read_text(encoding="utf-8"))["results"]
@@ -106,14 +119,14 @@ def main(argv):
     for r in results:
         for tid in r["tids"]:
             by_tid[tid].append(r)
-    rows = list(csv.DictReader(TEST_03.open(encoding="utf-8")))
+    rows = list(csv.DictReader((root / TEST_03).open(encoding="utf-8")))
     fields = list(rows[0].keys())
     known = {r["Test_ID"] for r in rows}
     unknown = sorted(set(by_tid) - known)
     if unknown:
         fail(f"results reference IDs with no TEST 0.3 row: {unknown}")
 
-    declared = load_declarations(known)
+    declared = load_declarations(known, root)
     undeclared = sorted(set(by_tid) - set(declared))
     if undeclared:
         fail(f"executed IDs without a coverage declaration: {undeclared}")
@@ -161,27 +174,17 @@ def main(argv):
         changed = {k for k in fields if row[k] != original[row["Test_ID"]][k]} - STATUS_COLUMNS
         if changed:
             fail(f"derivation would change approved columns {sorted(changed)} of {row['Test_ID']}")
-    out_test = run_dir / "TFAI_TEST_MVP_0.3_builder_derived.csv"
-    with out_test.open("w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=fields, lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
-
-    rtm = list(csv.DictReader(RTM_03.open(encoding="utf-8")))
+    rtm = list(csv.DictReader((root / RTM_03).open(encoding="utf-8")))
     rfields = list(rtm[0].keys())
     for r in rtm:
         refs = [x for x in r["Test_Assertion_Refs"].split(";") if x]
         if any(status.get(x, "NOT_EXECUTED") != "NOT_EXECUTED" for x in refs):
             r["Execution_Status"] = ";".join(f"{x}:{status.get(x, 'NOT_EXECUTED')}" for x in refs)
-    with (run_dir / "TFAI_RTM_MVP_0.3_builder_derived.csv").open("w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=rfields, lineterminator="\n")
-        w.writeheader()
-        w.writerows(rtm)
 
     alpha_p0 = [r for r in rows if r.get("Phase") == "ALPHA" and r["Priority"] == "P0"]
     current = [r for r in alpha_p0 if r["Execution_Status"] == "PASS" and r["Evidence_Commit"] == commit]
     historical = sorted(r["Test_ID"] for r in alpha_p0 if r["Execution_Status"] == "PASS" and r["Evidence_Commit"] != commit)
-    print(json.dumps({
+    report = {
         "run_id": summary["run_id"], "evidence_class": summary["evidence_class"], "tested_commit": commit,
         "server": server, "status_counts": dict(Counter(status.values())),
         "executed_ids": sorted(by_tid), "carried_without_execution": carried,
@@ -189,7 +192,30 @@ def main(argv):
                           "partial": sorted(r["Test_ID"] for r in alpha_p0 if r["Execution_Status"] == "PARTIAL"),
                           "historical_pass_not_counted": historical,
                           "total": len(alpha_p0)},
-    }, indent=1))
+    }
+    return {TEST_OUT: render(fields, rows), RTM_OUT: render(rfields, rtm)}, report
+
+
+def main(argv):
+    if len(argv) != 2:
+        sys.exit("usage: derive_test_status.py RUN_DIR")
+    run_dir = Path(argv[1])
+    try:
+        try:
+            summary = validate_run.validate(run_dir)
+        except validate_run.RunInvalid as exc:
+            fail("run is not valid evidence:\n" + "\n".join(f"- {r}" for r in exc.reasons))
+        commit = summary["commit"]
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        if head != commit:
+            fail(f"repository HEAD {head[:12]} differs from tested commit {commit[:12]}")
+        files, report = derive(run_dir, summary)
+    except DerivationRefused as exc:
+        print(f"DERIVATION_REFUSED: {exc}", file=sys.stderr)
+        sys.exit(2)
+    for name, text in files.items():
+        (run_dir / name).write_text(text, encoding="utf-8", newline="")
+    print(json.dumps(report, indent=1))
 
 
 if __name__ == "__main__":

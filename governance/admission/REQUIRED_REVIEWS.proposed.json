@@ -1,25 +1,7 @@
 {
-  "status": "PROPOSED by the builder, 2026-12-01 (revised for REV-022 H2I-B04, REV-023, REV-024, REV-025, REV-026, REV-027, REV-028 and REV-029). Not approved. The Owner reviews, edits and saves it as governance/admission/REQUIRED_REVIEWS.json; tfai_real_data_admit asks for its SHA-256 (--approve-review-list).",
-  "note": "D-15 records REV-014 to REV-017 are mandatory in code (operations/admission.py MANDATORY_RECORDS); REV-014 to REV-016 are placeholders until those reviews exist. REV-029 (APPROVE, 2026-12-03) is the implementation review (it must be the last record, APPROVE, and close every blocker still outstanding before it). Records are listed in review order (REV-023 H2I-B04). Every blocking finding in any fetched record is reconciled whether listed here or not; the list adds findings, it cannot remove one. H2-B06 is exempt by D-12 in code. Set provenance_confirmed to true only for a record the Owner confirms is the reviewer's unchanged output.",
+  "status": "PROPOSED by the builder, 2026-12-01 (revised for REV-022 H2I-B04, REV-023, REV-024, REV-025, REV-026, REV-027, REV-028, REV-029 and the D-15 reviews REV-014 to REV-016). Not approved. The Owner reviews, edits and saves it as governance/admission/REQUIRED_REVIEWS.json; tfai_real_data_admit asks for its SHA-256 (--approve-review-list).",
+  "note": "D-15 records REV-014 to REV-017 are mandatory in code (operations/admission.py MANDATORY_RECORDS). REV-014, REV-015 and REV-016 were requested together at b9f845e after REV-029 and are D-16 records; they are listed after REV-029 in the order the reviewer posted them. Records are listed in review order: pre-D-16 records by number, then D-16 records by record comment id (D-15 correction of the REV-023 H2I-B04 rule; record numbers are labels reserved in advance). REV-030 is the implementation-review placeholder (comment ids 0 until it exists): it must be the last record, APPROVE, and close every blocker still outstanding before it (R14-B01, R14-B02, R16-B01). Every blocking finding in any fetched record is reconciled whether listed here or not; the list adds findings, it cannot remove one. H2-B06 is exempt by D-12 in code. Set provenance_confirmed to true only for a record the Owner confirms is the reviewer's unchanged output.",
   "records": [
-    {
-      "id": "TFAI-MVP-REV-CHATGPT-014",
-      "kind": "UNKNOWN",
-      "note": "PLACEHOLDER: not yet performed; D-15 requires its blocking findings closed. Set kind (PRE_D16 or D16) and its location when it exists.",
-      "provenance_confirmed": false
-    },
-    {
-      "id": "TFAI-MVP-REV-CHATGPT-015",
-      "kind": "UNKNOWN",
-      "note": "PLACEHOLDER: not yet performed; D-15 requires its blocking findings closed. Set kind (PRE_D16 or D16) and its location when it exists.",
-      "provenance_confirmed": false
-    },
-    {
-      "id": "TFAI-MVP-REV-CHATGPT-016",
-      "kind": "UNKNOWN",
-      "note": "PLACEHOLDER: not yet performed; D-15 requires its blocking findings closed. Set kind (PRE_D16 or D16) and its location when it exists.",
-      "provenance_confirmed": false
-    },
     {
       "id": "TFAI-MVP-REV-CHATGPT-017",
       "kind": "PRE_D16",
@@ -136,6 +118,46 @@
       "request_comment_id": 7400326116,
       "record_comment_id": 7400599346,
       "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-014",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7400918045,
+      "record_comment_id": 7401065207,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-015",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7400918470,
+      "record_comment_id": 7401072106,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-016",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 7400918841,
+      "record_comment_id": 7401080069,
+      "provenance_confirmed": false,
+      "implementation_review": false
+    },
+    {
+      "id": "TFAI-MVP-REV-CHATGPT-030",
+      "kind": "D16",
+      "repository": "walter-luo/taxfinanceai",
+      "pr": 10,
+      "request_comment_id": 0,
+      "record_comment_id": 0,
+      "provenance_confirmed": false,
       "implementation_review": true
     }
   ],
@@ -169,6 +191,9 @@
     "H2I-B06",
     "H2I-B07",
     "H2I-B08",
-    "H2J-B01"
+    "H2J-B01",
+    "R14-B01",
+    "R14-B02",
+    "R16-B01"
   ]
 }
