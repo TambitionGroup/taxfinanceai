@@ -15,7 +15,9 @@ const SESSION_SECONDS = 8 * 3600;
 const HEADERS = {
   'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
-  'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+  // D2-03: 'no-referrer' made browsers serialize the Origin of this application's own form POSTs as "null", so the
+  // same-origin check below refused Sign out and every decision. 'same-origin' sends no referrer to any other site.
+  'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
 };
 
 function html(title, body, status = 200, extra = {}) {

@@ -459,6 +459,20 @@ describe('H-2 §13 web approval application', () => {
     const home = await (await req('/app/', { headers: { cookie: set.split(';')[0] } })).text();
     assert.ok(!home.includes('href="/app/signin"'), 'the follow-up same-site request is signed in');
   });
+  test('D2-03: pages send Referrer-Policy same-origin (no-referrer makes a browser post Origin: null); null stays refused', async () => {
+    const { cb } = await webSignIn(FX.owner_sub);
+    const c = cb.headers.getSetCookie()[0].split(';')[0];
+    for (const r of [await req('/app/'), cb, await req('/app/', { headers: { cookie: c } })]) {
+      assert.equal(r.headers.get('referrer-policy'), 'same-origin');
+    }
+    const page = await (await req('/app/', { headers: { cookie: c } })).text();
+    const csrf = page.match(/name="csrf" value="([^"]+)"/)?.[1];
+    assert.ok(csrf, 'the signed-in page carries the sign-out form');
+    const out = (headers) => req('/app/signout', { method: 'POST',
+      headers: { cookie: c, ...headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf }) });
+    assert.equal((await out({ origin: 'null', 'sec-fetch-site': 'same-origin' })).status, 403, 'Origin null is still refused');
+    assert.equal((await out(sameSite)).status, 303, 'the same-origin sign-out works');
+  });
   test('H2I-B06: a callback in another browser (or without the login cookie) is refused', async () => {
     for (const browser of ['__Host-tfai_l=another-browser', 'unrelated=1']) {
       const { cb } = await webSignIn(FX.owner_sub, { browser });
