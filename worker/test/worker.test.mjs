@@ -428,8 +428,7 @@ describe('H-2 §13 web approval application', () => {
   });
   test('sign-in: single-use state, PKCE, the session cookie only after sign-in', async () => {
     const { cb, state, code, login } = await webSignIn(FX.owner_sub);
-    assert.equal(cb.status, 303);
-    assert.equal(cb.headers.get('location'), '/app/');
+    assert.equal(cb.status, 200);  // D2-02: a same-origin page, not a redirect in Google's cross-site chain
     const [set] = cb.headers.getSetCookie();
     assert.match(set, new RegExp(`^${COOKIE}=[A-Za-z0-9_-]{40,}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800$`));
     cookie = set.split(';')[0];
@@ -445,6 +444,20 @@ describe('H-2 §13 web approval application', () => {
     const unbound = (await webSignIn(sub)).cb;
     assert.equal(unbound.status, 403);
     assert.ok((await unbound.text()).includes(sub), 'the subject is shown to its signer');
+  });
+  test('D2-02: sign-in ends on a same-origin page that opens /app/ itself, so the Strict session cookie is sent', async () => {
+    const { cb } = await webSignIn(FX.owner_sub);
+    assert.equal(cb.status, 200);
+    assert.equal(cb.headers.get('location'), null, 'no redirect inside the navigation Google started');
+    const body = await cb.text();
+    assert.match(body, /<meta http-equiv="refresh" content="0;url=\/app\/">/);
+    assert.match(body, /<a href="\/app\/">/);
+    assert.match(cb.headers.get('content-security-policy'), /default-src 'self'; frame-ancestors 'none'; form-action 'self'/);
+    assert.equal(cb.headers.get('cache-control'), 'no-store');
+    const [set] = cb.headers.getSetCookie();
+    assert.match(set, /; SameSite=Strict; /);
+    const home = await (await req('/app/', { headers: { cookie: set.split(';')[0] } })).text();
+    assert.ok(!home.includes('href="/app/signin"'), 'the follow-up same-site request is signed in');
   });
   test('H2I-B06: a callback in another browser (or without the login cookie) is refused', async () => {
     for (const browser of ['__Host-tfai_l=another-browser', 'unrelated=1']) {

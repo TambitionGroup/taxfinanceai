@@ -66,10 +66,16 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
         + `<p><code>${escapeHtml(id.subject)}</code></p>`, 403, { 'set-cookie': clearLogin });
     }
     if (!s.ok) return html('Sign-in refused', `<p>${escapeHtml(s.code)}</p>`, 403, { 'set-cookie': clearLogin });
-    const h = new Headers({ location: '/app/', 'cache-control': 'no-store' });
+    // D2-02: this response ends a navigation that Google started (cross-site). A browser does not send a SameSite=Strict
+    // cookie on a redirect in that chain, so a 303 to /app/ arrived without the new session and showed the sign-in page
+    // again. A same-origin page that opens /app/ itself starts a new, same-site navigation that carries the cookie; the
+    // session cookie stays SameSite=Strict.
+    const h = new Headers(HEADERS);
     h.append('set-cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}`);
     h.append('set-cookie', clearLogin);
-    return new Response(null, { status: 303, headers: h });
+    return new Response('<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/app/">'
+      + '<title>Signed in</title></head><body><h1>Signed in</h1><p><a href="/app/">Continue to TaxFinanceAI approvals</a></p>'
+      + '</body></html>', { status: 200, headers: h });
   }
 
   const token = cookieOf(request);
