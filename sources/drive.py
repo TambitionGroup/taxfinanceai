@@ -22,6 +22,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from .oauth_client import ClientConfigError, client_digest, client_identity  # noqa: F401 (re-exported)
+
 API = "https://www.googleapis.com/drive/v3"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -127,12 +129,13 @@ class OAuth:
     writer). ``client`` is the Desktop-app client JSON of the Owner's project."""
 
     def __init__(self, client, store, transport=None, scope=SCOPE):
-        installed = client.get("installed") or {}
-        self.client_id = installed.get("client_id") or client.get("client_id")
-        self.client_secret = installed.get("client_secret") or client.get("client_secret", "")
-        self.project_id = installed.get("project_id") or client.get("project_id", "")
-        if not self.client_id:
-            raise DriveError("PROTOCOL", "the OAuth client JSON has no client_id (Desktop app client expected)")
+        try:  # REV-025 H2I-B03: the same strict parser as the compliance gate; nothing else is read
+            installed = client_identity(client)["installed"]
+        except ClientConfigError as e:
+            raise DriveError("PROTOCOL", str(e)) from None
+        self.client_id = installed["client_id"]
+        self.client_secret = installed["client_secret"]
+        self.project_id = installed["project_id"]
         if scope not in (SCOPE, WRITER_SCOPE):
             raise DriveError("PROTOCOL", "unsupported scope")
         self.scope = scope

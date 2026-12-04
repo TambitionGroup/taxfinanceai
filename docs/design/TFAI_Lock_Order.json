@@ -158,6 +158,9 @@
       "backup",
       "company_row",
       "registry"
+    ],
+    "MCP entry step before its proof is consumed (tfai_call_entry_mcp, REV-025 H2L-N02)": [
+      "backup"
     ]
   },
   "boundaries": {

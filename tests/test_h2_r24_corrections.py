@@ -28,6 +28,7 @@ from sources.management import _custody_cli as cli
 from tenancy.operator import operator_alias
 
 from . import h2
+from . import pidtrack
 from . import test_h2_i3_export as i3
 from . import test_h2_i5_admission as i5
 from . import test_h2_r22_corrections as r22
@@ -37,6 +38,7 @@ from .fake_drive import FakeWriter
 from .mcp import call, cred_of
 from .test_h2_i5_admission import REPO, FakeGitHub
 from .test_h2_r22_corrections import app, binding, channels, decide, last_audit, reopen
+from .pidtrack import Op
 from .test_h2_r23_corrections import Bg, d16, placed_candidate, until
 
 FINDINGS = ["H2I-B02", "H2I-B03", "H2I-B04", "H2I-B07"]
@@ -55,7 +57,12 @@ def finding(*ids):
     return mark
 
 
-# ---------------------------------------------------------------- H2K-N01: PID-specific lock waits
+# ---------------------------------------------------------------- H2K-N01 / H2L-N01: PID-specific lock waits
+@pytest.fixture(autouse=True)
+def _track_backends(monkeypatch):
+    pidtrack.install(monkeypatch)
+
+
 def blocked_by(holder_pid):
     """Backends that PostgreSQL reports blocked by ``holder_pid``."""
     return [r[0] for r in super_sql("SELECT pid FROM pg_stat_activity WHERE %s = ANY (pg_blocking_pids(pid))",
@@ -63,14 +70,16 @@ def blocked_by(holder_pid):
 
 
 def waits_on(op, holder_pid, what):
-    until(lambda: op.done.is_set() or blocked_by(holder_pid), what)
+    """REV-025 H2L-N01: ``op``'s own backend is reported blocked by exactly ``holder_pid``."""
+    until(lambda: op.done.is_set() or pidtrack.blocked(op, holder_pid), what)
     assert not op.done.is_set(), f"{what}: it did not wait ({op.result!r} {op.error!r})"
 
 
-def start_and_settle(fn, holder_pid):
-    """Starts a competing operation and returns once it has finished or is blocked by ``holder_pid``."""
-    op = Bg(fn)
-    until(lambda: op.done.is_set() or blocked_by(holder_pid), "the competing operation to settle")
+def start_and_settle(fn, holder_pid, pids=()):
+    """Starts a competing operation and returns once it has finished or its own backend is blocked by
+    ``holder_pid``."""
+    op = Op(fn, pids)
+    until(lambda: op.done.is_set() or pidtrack.blocked(op, holder_pid), "the competing operation to settle")
     return op
 
 
@@ -206,7 +215,7 @@ def test_a_decision_waits_for_a_google_request_in_flight(fx, guarded):
     run = Bg(lambda: custody.verify_batch(dbx, reader, c["batch_id"], fx["owner"].email, i5.BUDGET))
     try:
         until(entered.is_set, "the media read to start")
-        dec = Bg(lambda: decide(fx, fx["tmp"]))
+        dec = Op(lambda: decide(fx, fx["tmp"]))
         waits_on(dec, dbx.conn.info.backend_pid, "the decision behind the media read")
     finally:
         release.set()
@@ -261,58 +270,35 @@ def current_root(cid, role):
 
 
 @finding("H2I-B02")
-def test_a_processed_root_replaced_after_the_source_check_never_sees_an_upload_of_that_source(ex):
+def test_a_processed_root_replacement_waits_for_the_upload_checked_under_it(ex):
+    """REV-025 H2L-N01: the replacement starts immediately after the source item's final SQL check, inside the upload
+    transaction; its own backend is blocked by the upload's backend until the upload and its entry commit. Control:
+    the upload succeeds, under the PROCESSED root version it was checked against, and the replacement follows."""
     cid = i3.company(ex, "B02P")
     sid = i3.plain(ex, cid)
     eid = i3.open_export(ex, cid)
-    copy = next(i for i in i3.get(ex, eid)["items"] if i["item"] == sid)["copy_file_id"]
-    pid = ex["db"].conn.info.backend_pid
-    state, reg = {"read": False}, []
+    db, w = ex["db"], ex["w"]
+    pid = db.conn.info.backend_pid
+    before = current_root(cid, "PROCESSED")[1]
+    reg, uploads = [], []
+    check, upload = db.export_source_check, w.upload
 
-    class Reader(Recording):
-        def __getattr__(self, name):
-            fn = super().__getattr__(name)
-            if name == "download":
-                def download(file_id, *a, **k):
-                    out = fn(file_id, *a, **k)
-                    if file_id == copy:
-                        state["read"] = True  # the source copy has been read; its upload comes next
-                    return out
-                return download
-            if name != "get":
-                return fn
+    def source_check(p):
+        out = check(p)
+        if p["item"] == sid and not reg:  # immediately after the final source check, before the upload
+            reg.append(start_and_settle(lambda: h2.register_root(cid, "PROCESSED"), pid))
+            assert not reg[0].done.is_set() and pidtrack.blocked(reg[0], pid), (reg[0].result, reg[0].error)
+        return out
 
-            def get(file_id, *a, **k):
-                out = fn(file_id, *a, **k)
-                if file_id == dest[0] and state["read"] and not reg:  # the destination observed for the source item
-                    reg.append(start_and_settle(lambda: h2.register_root(cid, "PROCESSED"), pid))
-                return out
-            return get
-    calls = []
-    reader = Reader(DRIVE, calls)
-    uploads, w = [], ex["w"]
-    orig = w.upload
-
-    def upload(name, parent, data, mime):
+    def recorded_upload(name, parent, data, mime):
         uploads.append((name, current_root(cid, "PROCESSED")[1]))
-        return orig(name, parent, data, mime)
-    w.upload = upload
-    dest = [None]
-    orig_create = w.create_folder
-
-    def create_folder(name, parent):
-        f = orig_create(name, parent)
-        dest[0] = f
-        return f
-    w.create_folder = create_folder
-    try:
-        custody.export_write(ex["db"], reader, w, eid)
-    except custody.CustodyError:
-        pass
-    assert reg, "the replacement was attempted"
+        return upload(name, parent, data, mime)
+    db.export_source_check, w.upload = source_check, recorded_upload
+    custody.export_write(db, DRIVE, w, eid)
+    assert reg, "the replacement was started after the source check"
     reg[0].get()
-    # every source upload happened while the PROCESSED root it was checked under was still the current one
-    assert [v for name, v in uploads if name == sid] in ([1], []), uploads
+    assert [v for name, v in uploads if name == sid] == [before], uploads
+    assert current_root(cid, "PROCESSED")[1] == before + 1
 
 
 @finding("H2I-B02")
@@ -330,7 +316,10 @@ def test_an_exports_root_replaced_before_the_destination_is_created_receives_no_
         out = orig_get(file_id)
         if file_id == old_root and not created:  # the writer's access check of the root, before anything is written
             new = orig_create("TFAI-Exports-replacement", "root")
-            start_and_settle(lambda: custody._register_root(reg_db, DRIVE, cid, "EXPORTS", new, "op"), pid).get()
+            op = start_and_settle(lambda: custody._register_root(reg_db, DRIVE, cid, "EXPORTS", new, "op"), pid,
+                                  pids=[reg_db.conn.info.backend_pid])
+            assert op.done.is_set() or pidtrack.blocked(op, pid)
+            op.get()
             created.append("registered")
         return out
 
@@ -357,11 +346,11 @@ def test_a_registry_replacement_waits_for_a_completion_in_flight(ex):
     hold = psycopg.connect(super_dsn())
     try:
         hold.execute("LOCK TABLE tfai_export_completion IN SHARE MODE")  # pauses the completion at its insert
-        fin = Bg(lambda: custody.export_finalize(dbx, DRIVE, eid, ex["u"]["OWNER"].email))
-        until(lambda: fin.done.is_set() or blocked_by(hold.info.backend_pid), "the completion to reach its insert")
+        fin = Op(lambda: custody.export_finalize(dbx, DRIVE, eid, ex["u"]["OWNER"].email), [dbx.conn.info.backend_pid])
+        waits_on(fin, hold.info.backend_pid, "the completion to reach its insert")
         assert not fin.done.is_set(), (fin.result, fin.error)
         folder = current_root(cid, "EXPORTS")[0]
-        reg = Bg(lambda: h2.register_root(cid, "EXPORTS", folder_id=folder, chain=[h2.MY_DRIVE]))
+        reg = Op(lambda: h2.register_root(cid, "EXPORTS", folder_id=folder, chain=[h2.MY_DRIVE]))
         waits_on(reg, dbx.conn.info.backend_pid, "the registration behind the completion")
     finally:
         hold.commit()
@@ -384,13 +373,13 @@ def test_a_registry_replacement_waits_for_a_custody_transfer_in_flight(ex):
     hold = psycopg.connect(super_dsn())
     try:
         hold.execute("LOCK TABLE tfai_custody_event IN SHARE MODE")  # pauses the transfer at its insert
-        xfer = Bg(lambda: tool.execute("SELECT tfai_api_call('custody_record', %s::jsonb, %s::jsonb)", [
+        xfer = Op(lambda: tool.execute("SELECT tfai_api_call('custody_record', %s::jsonb, %s::jsonb)", [
             json.dumps(cred_of(o)), json.dumps({"company_id": str(cid), "status": "COMPLETE", "evidence_source_id": memo,
-                                                "export_id": eid})]).fetchone()[0])
-        until(lambda: xfer.done.is_set() or blocked_by(hold.info.backend_pid), "the transfer to reach its insert")
+                                                "export_id": eid})]).fetchone()[0], [tool.info.backend_pid])
+        waits_on(xfer, hold.info.backend_pid, "the transfer to reach its insert")
         assert not xfer.done.is_set(), (xfer.result, xfer.error)
         folder = current_root(cid, "EXPORTS")[0]
-        reg = Bg(lambda: h2.register_root(cid, "EXPORTS", folder_id=folder, chain=[h2.MY_DRIVE]))
+        reg = Op(lambda: h2.register_root(cid, "EXPORTS", folder_id=folder, chain=[h2.MY_DRIVE]))
         waits_on(reg, tool.info.backend_pid, "the registration behind the transfer")
     finally:
         hold.commit()

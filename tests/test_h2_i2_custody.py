@@ -404,7 +404,7 @@ class Store:
         self.value = v
 
 
-CLIENT = {"installed": {"client_id": "synthetic.apps.example", "client_secret": "synthetic", "project_id": "syn"}}
+CLIENT = {"installed": {"client_id": "synthetic.apps.example", "client_secret": "synthetic", "project_id": "tfai-synthetic-reader"}}
 TOKEN = {"access_token": "at-1", "expires_in": 3600, "scope": drive.SCOPE}
 
 

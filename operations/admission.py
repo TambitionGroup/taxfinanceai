@@ -20,7 +20,6 @@ SUCCESSOR_PATHS = ("evidence/", "release/", "docs/reviews/")
 MANDATORY_RECORDS = ("TFAI-MVP-REV-CHATGPT-014", "TFAI-MVP-REV-CHATGPT-015", "TFAI-MVP-REV-CHATGPT-016",
                      "TFAI-MVP-REV-CHATGPT-017")
 BLOCKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]*-B[0-9]+$")
-VERDICT_ROW_RE = re.compile(r"^\|?\s*Verdict\s*(?:\||\t)\s*\**`?([A-Z_]+)", re.M)
 REQUEST_COMMIT_RE = re.compile(r"commit to review\W*([0-9a-f]{7,40})(?![0-9a-f])", re.I)
 # REV-023 H2I-B04: the designation is one labelled line ("Commit to review:"), not any mention of the phrase
 DESIGNATION_LINE_RE = re.compile(r"^[\s*_>|-]*commit to review[\s*_]*:", re.I)
@@ -115,24 +114,43 @@ def designated_commit(request_text):
     return ids[-1]
 
 
+VERDICTS = ("APPROVE", "APPROVE_WITH_CONDITIONS", "REQUEST_CHANGES")
+
+
+def _row_cells(line):
+    """The cells of one pipe- or tab-separated table row, emphasis and code marks removed."""
+    return [c.strip().strip("*`").strip() for c in re.split(r"\||\t", line.strip().strip("|"))]
+
+
+def _header_value(text, line_re, name):
+    """REV-025 H2I-B04: the value of the one header row ``name``. The row is exactly two cells (label and value) in
+    both supported formats (D-16 pipe rows and the legacy tab rows of REV-018), the value non-empty. A repeated row,
+    an extra cell or an empty value is Ambiguous, never resolved by taking a part of the row."""
+    rows = [ln for ln in text.splitlines() if line_re.match(ln)]
+    if len(rows) > 1:
+        raise Ambiguous(f"more than one '{name}' row")
+    if not rows:
+        return None
+    cells = _row_cells(rows[0])
+    if len(cells) != 2 or not cells[1]:
+        raise Ambiguous(f"malformed '{name}' row")
+    return cells[1]
+
+
 def verdict(text):
-    if len(VERDICT_LINE_RE.findall(text)) > 1:
-        raise Ambiguous("more than one verdict row")
-    m = VERDICT_ROW_RE.search(text)
-    return m.group(1) if m else None
+    """REV-025 H2I-B04: the one Verdict row; its value is exactly one known verdict (no prefix match)."""
+    value = _header_value(text, VERDICT_LINE_RE, "Verdict")
+    if value is not None and value not in VERDICTS:
+        raise Ambiguous("malformed 'Verdict' value")
+    return value
 
 
 def single_reviewed_commit(text):
-    """REV-023/024 H2I-B04: the one 'Commit reviewed' row; its value is exactly one commit id."""
-    rows = [ln for ln in text.splitlines() if COMMIT_LINE_RE.match(ln)]
-    if len(rows) > 1:
-        raise Ambiguous("more than one 'Commit reviewed' row")
-    if not rows:
-        return None
-    cells = [c.strip().strip("*`").strip() for c in re.split(r"\||\t", rows[0].strip().strip("|"))]
-    if len(cells) < 2 or not re.fullmatch(r"[0-9a-f]{7,40}", cells[1]):
+    """REV-023/024/025 H2I-B04: the one 'Commit reviewed' row; its value is exactly one commit id, alone in the row."""
+    value = _header_value(text, COMMIT_LINE_RE, "Commit reviewed")
+    if value is not None and not re.fullmatch(r"[0-9a-f]{7,40}", value):
         raise Ambiguous("malformed 'Commit reviewed' value")
-    return cells[1]
+    return value
 
 
 def dispositions(text):
@@ -146,10 +164,17 @@ def dispositions(text):
         if not (line.lstrip().startswith("|") or "\t" in line):
             table = set()  # a table (pipe or tab separated) ends at the first line that is not a table row
             continue
-        cells = [c.strip().strip("*`").strip() for c in re.split(r"\||\t", line.strip().strip("|"))]
-        if len(cells) < 2 or not FINDING_RE.match(cells[0]):
+        cells = _row_cells(line)
+        if not FINDING_RE.match(cells[0]):
             continue
         f = cells[0]
+        if len(cells) < 2:  # REV-025 H2I-B04: the finding ID is examined first; a row without a state cell is malformed
+            if f in table:
+                duplicates.add(f)
+            table.add(f)
+            if BLOCKER_RE.match(f):
+                malformed.add(f)
+            continue
         if f in table:
             duplicates.add(f)
         table.add(f)

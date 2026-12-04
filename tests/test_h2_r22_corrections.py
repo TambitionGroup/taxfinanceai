@@ -377,7 +377,7 @@ def test_the_configuration_must_be_the_decisions_account_and_projects(fx, guarde
         call_command("tfai_source_verify", batch=cand["batch_id"], report=True)
     monkeypatch.setenv("TFAI_DRIVE_ACCOUNT", TEST_DRIVE_ACCOUNT)
     other = tmp_path / "client.json"
-    other.write_text(json.dumps({"installed": {"project_id": "another-project"}}))
+    other.write_text(json.dumps({"installed": {"project_id": "another-project", "client_id": "synthetic"}}))
     monkeypatch.setenv("TFAI_DRIVE_CLIENT_FILE", str(other))
     with pytest.raises(CommandError, match="E-COMPLIANCE-CONFIG: the reader"):
         call_command("tfai_source_verify", batch=cand["batch_id"], report=True)

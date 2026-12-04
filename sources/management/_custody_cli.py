@@ -1,7 +1,5 @@
 """Shared wiring of the Owner-run custody commands (H-2 §4, §6, §7, §2.2): the Drive client from the Owner's
 installed-app OAuth client, the expected Google account, and the Operator database connection."""
-import hashlib
-import json
 import os
 
 from django.conf import settings
@@ -16,17 +14,20 @@ CLIENT_FILES = {"reader": "TFAI_DRIVE_CLIENT_FILE", "writer": "TFAI_DRIVE_WRITER
 
 
 def client_config(which):
-    """The configured OAuth client file of ``which`` (read once, locally; no Google call): (client JSON, SHA-256 of the
-    file bytes, project id)."""
+    """The configured OAuth client of ``which`` (file read once, locally; no Google call), through the one strict
+    parser (REV-025 H2I-B03, ``drive.client_identity``): (normalized client configuration, its SHA-256, project id).
+    The project the gate checks is the project of exactly the configuration the client is constructed from."""
     var = CLIENT_FILES[which]
     path = os.environ.get(var, "")
     if not path:
         raise CommandError(f"E-DRIVE-CONFIG: {var} is not set")
     with open(path, "rb") as fh:
         raw = fh.read()
-    client = json.loads(raw)
-    project = next((v.get("project_id", "") for v in client.values() if isinstance(v, dict)), "")
-    return client, hashlib.sha256(raw).hexdigest(), project
+    try:
+        client = drive.client_identity(raw)
+    except drive.ClientConfigError as e:
+        raise CommandError(f"{e} ({var})") from None
+    return client, drive.client_digest(client), client["installed"]["project_id"]
 
 
 def client_project(which):

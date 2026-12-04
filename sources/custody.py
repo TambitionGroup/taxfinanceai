@@ -191,9 +191,12 @@ def client_project(which):
     path = os.environ.get(CLIENT_FILES[which], "")
     if not path:
         return ""
-    with open(path, encoding="utf-8") as fh:
-        client = json.load(fh)
-    return next((v.get("project_id", "") for v in client.values() if isinstance(v, dict)), "")
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    try:  # REV-025 H2I-B03: the one strict parser (drive.client_identity)
+        return drive_module.client_identity(raw)["installed"]["project_id"]
+    except drive_module.ClientConfigError as e:
+        raise CustodyError(str(e)) from None
 
 
 def local_config(clients):

@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from operations import admission
+from sources import oauth_client
 from tenancy.operator import normalized_email, op_result, operator_alias
 
 
@@ -18,8 +19,10 @@ def project_ids():
         path = os.environ.get(var, "")
         if not path:
             raise CommandError(f"E-ADMIT-CONFIG: {var} is not set")
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-        out.append((doc.get("installed") or doc.get("web") or {}).get("project_id", ""))
+        try:  # REV-025 H2I-B03: the one strict parser of the custody commands
+            out.append(oauth_client.client_identity(Path(path).read_bytes())["installed"]["project_id"])
+        except oauth_client.ClientConfigError as e:
+            raise CommandError(f"E-ADMIT-CONFIG: {e} ({var})") from None
     return sorted(set(out))
 
 

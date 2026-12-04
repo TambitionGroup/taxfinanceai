@@ -9,6 +9,7 @@ import json
 import secrets
 import subprocess
 import uuid
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -522,27 +523,49 @@ def test_the_independent_closure_check_reconciles_the_required_findings(fx, revi
     assert "not the release record given" in refusal(rv, release=release_record(tmp_path, rv["c1"]), state=state)
 
 
-def test_the_check_reads_the_stored_independent_records_of_this_repository():
-    """The parser and linkage checks on the real H-2 records (REV-012, REV-017 and REV-018 pinned files; REV-019 to
-    REV-021 from their stored D-16 copies, served by a fake GitHub with the comment ids of PR #10). Offline. Every
-    check passes except D-15: REV-014, REV-015 and REV-016 do not exist yet, so real-data admission is refused."""
+REAL_D16 = ((19, 7297870924, 7298047161), (20, 7298106779, 7298223583), (21, 7298263455, 7298370050),
+            (22, 7311560628, 7311805834), (23, 7316885221, 7318321138), (24, 7320870978, 7321451450),
+            (25, 7323069979, 7324114470))
+
+
+def real_request(n):
+    """The real REVIEW-REQUEST comment body of record n, stored verbatim with its D-16 header in tests/data."""
+    raw = (Path(settings.BASE_DIR) / "tests/data/review_requests" / f"TFAI-MVP-REV-CHATGPT-0{n}.request.md").read_bytes()
+    header, body = raw.split(b"\n", 1)
+    assert admission.sha256(body) in header.decode()
+    return body.decode("utf-8")
+
+
+def real_reviews(last):
+    """The required-review list and a fake GitHub serving the real request and record comments of PR #10, up to record
+    ``last`` (the implementation review), with the records read from their stored D-16 copies."""
     root = settings.BASE_DIR
     store = subprocess.run(["git", "-C", str(root), "log", "--diff-filter=A", "--format=%H", "--",
-                            "docs/reviews/independent/TFAI-MVP-REV-CHATGPT-021.md"], check=True, capture_output=True,
-                           text=True).stdout.split()[-1]
+                            f"docs/reviews/independent/TFAI-MVP-REV-CHATGPT-0{last}.md"], check=True,
+                           capture_output=True, text=True).stdout.split()[-1]
     gh = FakeGitHub()
     lst = {"records": [{"id": f"TFAI-MVP-REV-CHATGPT-0{n}", "kind": "PRE_D16", "provenance_confirmed": True,
                         "path": f"docs/reviews/independent/TFAI-MVP-REV-CHATGPT-0{n}.md", "commit": store}
                        for n in (12, 17, 18)],
            "findings": ["H2-B01", "H2-B06", "H2-B11", "H2R3-B05", "H2R4-B04", "H2R5-B01"]}
-    for n, req_id, rec_id in ((19, 7297870924, 7298047161), (20, 7298106779, 7298223583), (21, 7298263455, 7298370050)):
+    for n, req_id, rec_id in REAL_D16:
+        if n > last:
+            break
         rid = f"TFAI-MVP-REV-CHATGPT-0{n}"
         _, body = admission.stored_body(root, store, rid)
         gh.add(rec_id, body)
-        gh.add(req_id, f"REVIEW-REQUEST {rid}\n**Commit to review:** `{admission.reviewed_commit(body)[:7]}`\n")
+        gh.add(req_id, real_request(n))
         lst["records"].append({"id": rid, "kind": "D16", "repository": REPO, "pr": 10, "request_comment_id": req_id,
                                "record_comment_id": rec_id, "provenance_confirmed": True,
-                               "implementation_review": n == 21})
+                               "implementation_review": n == last})
+    return root, store, lst, gh
+
+
+def test_the_check_reads_the_stored_independent_records_of_this_repository():
+    """The parser and linkage checks on the real H-2 records (REV-012, REV-017 and REV-018 pinned files; REV-019 to
+    REV-021 from their stored D-16 copies and the real request comments, served by a fake GitHub with the comment ids
+    of PR #10). Offline. Every check passes except D-15: REV-014, REV-015 and REV-016 do not exist yet."""
+    root, store, lst, gh = real_reviews(21)
     with pytest.raises(admission.AdmissionRefused) as e:
         admission.check_reviews(root, lst, store, gh)
     assert str(e.value).split("; ") == [f"TFAI-MVP-REV-CHATGPT-0{n}: required by D-15 but missing from the "
