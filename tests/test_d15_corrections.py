@@ -365,7 +365,9 @@ def test_r31_n01_the_saved_owner_list_itself_passes_every_review_check(tmp_path)
     files = {"governance/admission/REQUIRED_REVIEWS.json": json.dumps(saved)}
     for r in saved["records"]:
         if r["kind"] == "D16":
-            gh.add(r["request_comment_id"], i5.real_request(int(r["id"].rsplit("-", 1)[1])))
+            rid = r["id"]
+            gh.add(r["request_comment_id"],
+                   i5.real_request(int(rid.rsplit("-", 1)[1]) if rid.startswith("TFAI-MVP-REV-CHATGPT-") else rid))
             gh.add(r["record_comment_id"], stored(r["id"]))
             files[f"docs/reviews/independent/{r['id']}.md"] = (base / f"docs/reviews/independent/{r['id']}.md").read_bytes()
     clone, tested = _clone_with(tmp_path, reviewed, files=files)

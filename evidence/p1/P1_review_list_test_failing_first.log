@@ -1,0 +1,7 @@
+Release run 20261205T022930Z-a3ed89 at 32ce3e0 (discarded: not a clean pass) failed one test:
+FAILED tests/test_d15_corrections.py::test_r31_n01_the_saved_owner_list_itself_passes_every_review_check
+E       FileNotFoundError: [Errno 2] No such file or directory: '/home/claude/taxfinanceai/docs/reviews/requests/TFAI-MVP-REV-CHATGPT-01.request.md'
+Cause: the test helper tests/test_h2_i5_admission.py::real_request derived the stored request file name from the
+record number alone, assuming the TFAI-MVP-REV-CHATGPT-0NN naming; the saved list now ends with the DEV-06H builder
+self-review TFAI-MVP-REV-BUILDER-001. Test-only correction: real_request accepts a full record id.
+After the correction: tests/test_d15_corrections.py and tests/test_h2_i5_admission.py: 28 passed.

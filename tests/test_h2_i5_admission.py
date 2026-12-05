@@ -537,9 +537,10 @@ REAL_D16 = ((19, 7297870924, 7298047161), (20, 7298106779, 7298223583), (21, 729
 
 
 def real_request(n):
-    """The real REVIEW-REQUEST comment body of record n, stored verbatim with its D-16 header in tests/data or, from
+    """The real REVIEW-REQUEST comment body of record n (a ChatGPT record number, or a full record id such as the
+    DEV-06H builder self-review TFAI-MVP-REV-BUILDER-001), stored verbatim with its D-16 header in tests/data or, from
     REV-031 on, in docs/reviews/requests (a successor path: storing a request after the final review changes no code)."""
-    name = f"TFAI-MVP-REV-CHATGPT-0{n}.request.md"
+    name = f"{n}.request.md" if isinstance(n, str) else f"TFAI-MVP-REV-CHATGPT-0{n}.request.md"
     base = Path(settings.BASE_DIR)
     path = base / "tests/data/review_requests" / name
     raw = (path if path.exists() else base / "docs/reviews/requests" / name).read_bytes()
