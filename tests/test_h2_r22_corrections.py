@@ -281,7 +281,7 @@ def reopen(fx, *paths):
 
 
 def decide(fx, tmp, **paths):
-    d = {"paths": {p: paths.get(p, "PERMITTED") for p in ("CLAUDE_DRIVE_CONNECTOR", "VERIFIER", "EXPORT_WRITER",
+    d = {"paths": {p: paths.get(p, "PERMITTED") for p in ("AI_DRIVE_CONNECTOR", "OPERATOR_COPY", "VERIFIER", "EXPORT_WRITER",
                                                           "DATABASE_RETENTION", "INDEPENDENT_BACKUP",
                                                           "DISCONNECTION_HANDLING")},
          "google_account": paths.get("account", TEST_DRIVE_ACCOUNT),

@@ -106,7 +106,7 @@ export function createWorker(deps = {}) {
         if (!(e instanceof AuthorizationError)) throw e;
         if (e.redirectTo) return redirect(e.redirectTo);
         return page('Cannot connect', `<h1>Cannot connect TaxFinanceAI</h1><p>${escapeHtml(e.description ?? e.code)}</p>`
-          + '<p>Close this window and start the connection again from Claude.</p>', new Headers(), 400);
+          + '<p>Close this window and start the connection again from your AI assistant (Claude or ChatGPT).</p>', new Headers(), 400);
       }
     },
   };

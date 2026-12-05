@@ -137,7 +137,7 @@ TEST_PROJECTS = ["tfai-synthetic-reader", "tfai-synthetic-writer"]
 def record_test_compliance(dsn):
     """Test databases only: a PERMITTED decision for every path, recorded by the superuser for the first user
     (deployed instances record it with tfai_compliance_decide, runbook §8.3)."""
-    paths = {p: "PERMITTED" for p in ("CLAUDE_DRIVE_CONNECTOR", "VERIFIER", "EXPORT_WRITER", "DATABASE_RETENTION",
+    paths = {p: "PERMITTED" for p in ("AI_DRIVE_CONNECTOR", "OPERATOR_COPY", "VERIFIER", "EXPORT_WRITER", "DATABASE_RETENTION",
                                       "INDEPENDENT_BACKUP", "DISCONNECTION_HANDLING")}
     with psycopg.connect(dsn, autocommit=True) as conn:
         conn.execute("INSERT INTO tfai_compliance_event (kind, decided_by_id, paths, google_account, cloud_project_ids, "

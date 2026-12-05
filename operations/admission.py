@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 PROCEDURE_VERSION = "H2-DRILL-1"  # §11.1 drill procedure (runbook §8.3)
+PHASE1_DECISION = "TFAI-DEC-MVP-DEV-06H"  # phase-1 admission without drill and attestation (H-03)
 EXEMPT_FINDINGS = {"H2-B06": "D-12 Owner risk acceptance (conversation approval)"}  # fixed by Owner decision, not config
 SUCCESSOR_PATHS = ("evidence/", "release/", "docs/reviews/")
 # The Owner's required-review list: configuration approved by its SHA-256 typed at admission (--approve-review-list),
@@ -427,15 +428,21 @@ def build_bundle(root, review_list_path, release_record_path, state, github, acc
             problems.append("the deployment does not match the live contract digest or epoch")
     if (release.get("contract") or {}).get("tool_catalogue_digest") != inst["contract_digest"]:
         problems.append("the release record's contract digest differs from the database")
-    att, drill = state.get("backup_attestation"), state.get("drill_receipt")
-    if not drill:
-        problems.append("no recovery drill receipt")
+    att, drill, waiver = state.get("backup_attestation"), state.get("drill_receipt"), state.get("phase1_waiver")
+    if waiver:
+        # TFAI-DEC-MVP-DEV-06H H-03: the Owner's phase-1 waiver replaces the drill receipt and its attestation
+        if waiver.get("instance_uid") != inst["instance_uid"] or waiver.get("decision_ref") != PHASE1_DECISION:
+            problems.append("the phase-1 waiver is not this instance's DEV-06H waiver")
+        att, drill = None, None
+    elif not drill:
+        problems.append("no recovery drill receipt (or phase-1 waiver, DEV-06H)")
     elif (drill["procedure_version"] != PROCEDURE_VERSION or drill["release_id"] != release.get("release_id")
           or drill["contract_digest"] != inst["contract_digest"] or drill["deploy_epoch"] != inst["deploy_epoch"]
           or drill.get("instance_uid") != inst["instance_uid"] or not dep or drill.get("deployment_id") != dep["id"]):
         problems.append("the drill receipt does not match the current deployment, release and procedure")
     # REV-022 H2I-B05: the attestation is the one the drill restored from, and no later one replaced it
-    if not att or (drill and att["id"] != drill["backup_attestation_id"]) or not att.get("latest_of_company"):
+    if not waiver and (not att or (drill and att["id"] != drill["backup_attestation_id"])
+                       or not att.get("latest_of_company")):
         problems.append("the drill's backup attestation is missing or no longer the latest of the drill company")
     problems += compliance_problems(state.get("compliance"), account, project_ids)
     try:
@@ -448,5 +455,7 @@ def build_bundle(root, review_list_path, release_record_path, state, github, acc
     bundle = {"review_list_sha256": sha256(review_raw), "records": records, "findings": findings,
               "release_record_sha256": sha256(release_raw), "release_id": release["release_id"],
               "deployment_id": dep["id"], "instance": inst, "backup_attestation": att,
-              "drill_receipt_id": drill["id"], "compliance_event_id": state["compliance"]["id"]}
+              "drill_receipt_id": drill["id"] if drill else None, "compliance_event_id": state["compliance"]["id"]}
+    if waiver:
+        bundle["phase1_waiver"] = waiver
     return bundle, sha256(canonical(bundle)), sha256(review_raw)

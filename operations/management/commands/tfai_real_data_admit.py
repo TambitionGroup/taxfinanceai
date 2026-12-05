@@ -61,6 +61,7 @@ class Command(BaseCommand):
                               "review_list_sha256": list_sha, "release_id": bundle["release_id"],
                               "deployment_id": bundle["deployment_id"], "deploy_epoch": state["instance"]["deploy_epoch"],
                               "drill_receipt_id": bundle["drill_receipt_id"],
+                              "phase1_waiver_id": (bundle.get("phase1_waiver") or {}).get("id"),
                               "compliance_event_id": bundle["compliance_event_id"],
                               "backup_attestation_id": (bundle["backup_attestation"] or {}).get("id")}, default=str)
         res = op_result(alias, lambda c: c.execute("SELECT tfai_op_admit(%s::jsonb)", [payload]))

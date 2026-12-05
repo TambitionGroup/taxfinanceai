@@ -158,7 +158,8 @@ def test_clean_install_security_catalog(fx):
                 "tfai_web_login", "tfai_web_session",  # H-2 I-5: instance-level, Operator or Worker only
                 "tfai_op_operation", "tfai_op_operation_txn", "tfai_drill_execution",  # REV-023: Operator only
                 "tfai_call_entry",  # REV-023: written and read only by the SECURITY DEFINER channel entry steps
-                "tfai_channel_key", "tfai_channel_nonce"}  # REV-024: the MCP grant-proof key and used nonces
+                "tfai_channel_key", "tfai_channel_nonce",  # REV-024: the MCP grant-proof key and used nonces
+                "tfai_phase1_waiver"}  # DEV-06H H-03: instance-level, Operator only
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

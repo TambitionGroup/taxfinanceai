@@ -162,6 +162,9 @@ class OperatorDB:
     def export_root_prepare(self, p):
         return self._one(lambda c: c.execute("SELECT tfai_op_export_root_prepare(%s::jsonb)", _jsonb(p)))
 
+    def processed_root_prepare(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_processed_root_prepare(%s::jsonb)", _jsonb(p)))
+
     def export_get(self, p):
         return self._one(lambda c: c.execute("SELECT tfai_op_export_get(%s::jsonb)", _jsonb(p)))
 
@@ -183,7 +186,7 @@ def now():
 
 
 CLIENT_FILES = {"reader": "TFAI_DRIVE_CLIENT_FILE", "writer": "TFAI_DRIVE_WRITER_CLIENT_FILE"}
-PATH_CLIENTS = {"VERIFIER": "reader", "EXPORT_WRITER": "writer"}
+PATH_CLIENTS = {"VERIFIER": "reader", "EXPORT_WRITER": "writer", "OPERATOR_COPY": "writer"}
 
 
 def client_project(which):
@@ -586,6 +589,66 @@ def export_root_init(db, reader, writer, company_id, registered_by):
             folder = _writer(writer.create_folder, f"TFAI-Exports-{company_id}", "root")
             return _register_root(db, reader, company_id, "EXPORTS", folder, registered_by)
 
+
+
+# ---------------------------------------------------------------- DEV-06H H-02: Operator copy (platform neutrality)
+COPY_MEDIA = TEXT_MEDIA + ("application/pdf",)
+
+
+def processed_root_init(db, reader, writer, company_id, registered_by):
+    """Once per company, for an assistant that cannot copy Drive files (OPERATOR_COPY): the writer creates
+    ``TFAI-Processed-<company>`` at the top of My Drive (so it may write there), then the read-only verifier registers
+    it as the PROCESSED root (§2.2 checks), in one transaction holding the registry lock. Refused when the company
+    already has a PROCESSED root."""
+    with operation(db, ["OPERATOR_COPY", "VERIFIER"], company_id=company_id):
+        reader, writer = guarded(reader, db), guarded(writer, db)
+        with db.fenced():
+            db.processed_root_prepare({"company_id": str(company_id)})
+            folder = _copy_writer(writer.create_folder, f"TFAI-Processed-{company_id}", "root")
+            return _register_root_in(db, reader, company_id, "PROCESSED", folder, registered_by)
+
+
+def _copy_writer(fn, *args):
+    try:
+        return fn(*args)
+    except DriveError as e:
+        if e.kind in ("REAUTH", "NOT_FOUND", "FORBIDDEN"):
+            raise CustodyError(f"E-COPY-WRITER-ACCESS: {e.kind} (the PROCESSED root must be the one "
+                               "tfai_processed_root_init created)") from None
+        raise
+
+
+def drive_copy(db, reader, writer, company_id, inbox_file_id):
+    """Copy one file of the company's INBOX root into its PROCESSED root (the step the assistant's Drive connector
+    does in Claude, H-02): the verifier reads it (M1, bytes, M2) and checks it is a stable, untrashed file with one
+    parent, under the current INBOX root, of a supported type and complete; the writer uploads the same bytes under
+    the same name; the verifier reads the copy back and compares. Returns the two file ids for ``source_candidate``.
+    Nothing is recorded: the candidate and the verifier (``tfai_source_verify``) check both files again."""
+    with operation(db, ["OPERATOR_COPY", "VERIFIER"], company_id=company_id):
+        reader, writer = guarded(reader, db), guarded(writer, db)
+        roots = {r["role"]: r["folder_id"] for r in db.root_list() or [] if str(r["company_id"]) == str(company_id)}
+        if "INBOX" not in roots or "PROCESSED" not in roots:
+            raise CustodyError("E-ROOT-MISSING: register the company's INBOX and PROCESSED roots first")
+        chains = Chains(reader)
+        obs, data = read(chains, inbox_file_id)
+        m1, m2 = obs["m1"], obs["m2"]
+        if m1 != m2:
+            raise CustodyError("E-COPY-SOURCE: the file changed while it was read; try again")
+        if m1["trashed"] == "true" or m1["shared_drive"] == "true" or m1["parent_count"] != "1":
+            raise CustodyError("E-COPY-SOURCE: trashed, in a shared drive or with more than one parent")
+        if roots["INBOX"] not in m1["chain"] or roots["PROCESSED"] in m1["chain"]:
+            raise CustodyError("E-COPY-SOURCE: the file is not under the company's INBOX root")
+        if m1["mime_type"] not in COPY_MEDIA:
+            raise CustodyError(f"E-COPY-MEDIA: {m1['mime_type']} is not a supported type (CSV, plain text, PDF)")
+        if not m1["size"].isdigit() or obs["bytes_read"] != m1["size"] or data is None:
+            raise CustodyError("E-COPY-SOURCE: incomplete read (size limit 20 MiB)")
+        name = reader.get(inbox_file_id, "id,name").get("name") or f"{inbox_file_id}"
+        up = _copy_writer(writer.upload, name, roots["PROCESSED"], data, m1["mime_type"])
+        back, _ = read(chains, up["id"], keep=False)
+        if back["sha256"] != obs["sha256"] or roots["PROCESSED"] not in back["m2"]["chain"]:
+            raise CustodyError(f"E-COPY-READBACK: the copy {up['id']} differs from the INBOX file; trash it and retry")
+        return {"company_id": str(company_id), "inbox_file_id": inbox_file_id, "copy_file_id": up["id"], "name": name,
+                "media_type": m1["mime_type"], "size": m1["size"], "sha256": obs["sha256"]}
 
 def _readback(db, chains, export_id, item, generation, file_id, execution):
     try:

@@ -30,7 +30,7 @@ DRIVE = h2.MAIN.fake
 RELEASE_ID = "20261201T120000Z-abc123"
 ACCOUNT = TEST_DRIVE_ACCOUNT
 PROJECTS = TEST_PROJECTS
-PATHS = ["CLAUDE_DRIVE_CONNECTOR", "VERIFIER", "EXPORT_WRITER", "DATABASE_RETENTION", "INDEPENDENT_BACKUP",
+PATHS = ["AI_DRIVE_CONNECTOR", "OPERATOR_COPY", "VERIFIER", "EXPORT_WRITER", "DATABASE_RETENTION", "INDEPENDENT_BACKUP",
          "DISCONNECTION_HANDLING"]
 STATE = {}  # the drill of this module, used by the admission test
 
@@ -323,15 +323,21 @@ def test_a_reopened_path_refuses_at_the_start_and_in_the_commit(fx, db, tmp_path
         manifest.write_text(json.dumps({"company_id": str(a), "entries": []}))
         with pytest.raises(CommandError, match="E-COMPLIANCE-REOPENED"):
             call_command("tfai_backup_attest", company=str(a), manifest=str(manifest), actor=o.email)
-        with pytest.raises(CommandError, match="E-COMPLIANCE-CONNECTOR"):  # disconnect it in Claude first
-            reopen(fx, "CLAUDE_DRIVE_CONNECTOR")
-        reopen(fx, "CLAUDE_DRIVE_CONNECTOR", disconnected=True)
+        decide(fx, tmp_path, OPERATOR_COPY="NOT_USED")  # DEV-06H H-02: the assistant's connector is the only copy path
+        with pytest.raises(CommandError, match="E-COMPLIANCE-CONNECTOR"):  # disconnect it in the assistant first
+            reopen(fx, "AI_DRIVE_CONNECTOR")
+        reopen(fx, "AI_DRIVE_CONNECTOR", disconnected=True)
         batch = str(uuid.uuid4())
         assert call(fx["u"]["USER"], "source_batch_open", company_id=str(a), batch_id=batch)["ok"]
         r = call(fx["u"]["USER"], "source_candidate", company_id=str(a), batch_id=batch, inbox_file_id=h2.fid("in"),
                  copy_file_id=h2.fid("cp"), name="after.csv", media_type="text/csv")
         assert r["code"] == "E-COMPLIANCE-REOPENED"  # real-data imports refuse while the connector path is reopened
         assert super_sql("SELECT connector_disconnected_confirmed FROM tfai_compliance_event ORDER BY id DESC LIMIT 1")[0][0]
+        # DEV-06H H-02: with the Operator copy path PERMITTED, an assistant without a Drive connector still imports
+        decide(fx, tmp_path, AI_DRIVE_CONNECTOR="NOT_USED")
+        r = call(fx["u"]["USER"], "source_candidate", company_id=str(a), batch_id=batch, inbox_file_id=h2.fid("in"),
+                 copy_file_id=h2.fid("cp"), name="after.csv", media_type="text/csv")
+        assert r["ok"], r
     finally:
         decide(fx, tmp_path)
     assert custody.verify_batch(db, DRIVE, cand["batch_id"], o.email, BUDGET)[0]["integrity"] == "VERIFIED"
@@ -728,3 +734,101 @@ def test_a_new_deployment_epoch_ends_every_web_session(fx):
     finally:
         call_command("tfai_maintenance", off=True)
     assert web("tfai_web_session_get", sha(t))["code"] == "E-WEB-SESSION"
+
+
+# ---------------------------------------------------------------- DEV-06H H-03: phase-1 waiver (P1)
+def test_the_phase1_waiver_replaces_the_drill_only_when_typed_once_by_the_owner_and_named(fx, reviews, tmp_path,
+                                                                                          monkeypatch):
+    rv, o = reviews, fx["u"]["OWNER"]
+    rel = release_record(tmp_path, rv["c2"])
+    lst = tmp_path / "REQUIRED_REVIEWS.json"
+    lst.write_text(json.dumps(rv["list"]))
+    for var, pid in (("TFAI_DRIVE_CLIENT_FILE", PROJECTS[0]), ("TFAI_DRIVE_WRITER_CLIENT_FILE", PROJECTS[1])):
+        f = tmp_path / f"{var}.json"
+        f.write_text(json.dumps({"installed": {"project_id": pid, "client_id": "synthetic"}}))
+        monkeypatch.setenv(var, str(f))
+    monkeypatch.setenv("TFAI_DRIVE_ACCOUNT", ACCOUNT)
+    monkeypatch.setattr(settings, "BASE_DIR", rv["repo"])
+    monkeypatch.setattr("operations.management.commands.tfai_real_data_admit.Command.github", lambda self: rv["gh"])
+
+    def admit(**kw):
+        out = io.StringIO()
+        call_command("tfai_real_data_admit", release_record=str(rel), review_list=str(lst), actor=o.email, stdout=out,
+                     **kw)
+        return out.getvalue().splitlines()
+
+    def waive(actor=None, **kw):
+        out = io.StringIO()
+        call_command("tfai_phase1_waiver", reason=kw.pop("reason", "Owner decision DEV-06H 19:40"),
+                     actor=actor or o.email, stdout=out, **kw)
+        return out.getvalue().splitlines()
+
+    set_data_class(super_dsn(), "SYNTHETIC")
+    try:
+        # a new deployment: no drill on it, so without the waiver the admission is not ready
+        call_command("tfai_deployment_record", release_record=str(rel), worker_version_id="synthetic-p1",
+                     stdout=io.StringIO())
+        decide(fx, tmp_path, AI_DRIVE_CONNECTOR="NOT_USED")  # a ChatGPT-only configuration (H-02)
+        with pytest.raises(CommandError, match="drill"):
+            admit()
+        uid = binding()["instance_uid"]
+        ready = waive()
+        assert ready[0] == "PHASE1_WAIVER_READY"
+        assert json.loads(ready[1]) == {"decision": "TFAI-DEC-MVP-DEV-06H", "type": f"WAIVE RECOVERY DRILL {uid}"}
+        with pytest.raises(CommandError, match="E-WAIVER-AUTHORIZATION"):
+            waive(authorization=f"WAIVE RECOVERY DRILL {uuid.uuid4()}")
+        with pytest.raises(CommandError, match="E-AUTH-OWNER"):
+            waive(actor=fx["u"]["USER"].email, authorization=f"WAIVE RECOVERY DRILL {uid}")
+        with pytest.raises(CommandError, match="E-WAIVER-INPUT"):
+            waive(reason="   ", authorization=f"WAIVE RECOVERY DRILL {uid}")
+        assert h2.op_code("tfai_op_phase1_waive", {"owner_email": o.email, "decision_ref": "TFAI-DEC-OTHER",
+                                                    "reason": "x", "authorization": f"WAIVE RECOVERY DRILL {uid}"}) \
+            == "E-WAIVER-INPUT"
+        line = waive(authorization=f"WAIVE RECOVERY DRILL {uid}")[0]
+        assert line.startswith("PHASE1_WAIVER_RECORDED id=")
+        wid = line.split("id=")[1]
+        with pytest.raises(CommandError, match="E-WAIVER-STATE"):  # once per instance
+            waive(authorization=f"WAIVE RECOVERY DRILL {uid}")
+        with pytest.raises(psycopg.Error, match="E-IMMUTABLE"):
+            super_sql("UPDATE tfai_phase1_waiver SET reason = 'changed' WHERE id = %s", [wid])
+        assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE action = 'PHASE1_WAIVER_RECORDED' "
+                         "AND subject_ref = %s", [f"phase1_waiver:{wid}"])[0][0] == 1
+        lines = admit()
+        assert lines[0] == "ADMISSION_READY"
+        ready = json.loads(lines[1])
+        # an admission that does not name the recorded waiver is stale (the bundle the Owner approved names it)
+        state = op("SELECT tfai_op_admission_state()")
+        assert state["phase1_waiver"]["id"] == wid
+        payload = {"owner_email": o.email, "authorization": ready["type"], "bundle_sha256": ready["bundle_sha256"],
+                   "review_list_sha256": ready["review_list_sha256"], "release_id": RELEASE_ID,
+                   "deployment_id": state["deployment"]["id"], "deploy_epoch": state["instance"]["deploy_epoch"],
+                   "compliance_event_id": state["compliance"]["id"]}
+        assert h2.op_code("tfai_op_admit", payload) == "E-ADMIT-STALE"
+        assert h2.op_code("tfai_op_admit", {**payload, "phase1_waiver_id": str(uuid.uuid4())}) == "E-ADMIT-STALE"
+        decide(fx, tmp_path, AI_DRIVE_CONNECTOR="NOT_USED", OPERATOR_COPY="UNRESOLVED")  # compliance still decides
+        with pytest.raises(CommandError, match="OPERATOR_COPY: UNRESOLVED"):
+            admit()
+        decide(fx, tmp_path, AI_DRIVE_CONNECTOR="NOT_USED")
+        ready = json.loads(admit()[1])
+        lines = admit(authorization=ready["type"], approve_review_list=ready["review_list_sha256"])
+        assert lines[0] == "REAL_DATA_ADMITTED" and data_class() == "REAL"
+        row = super_sql("SELECT phase1_waiver_id::text, drill_receipt_id, backup_attestation_id FROM tfai_admission "
+                        "ORDER BY admitted_at DESC LIMIT 1")[0]
+        assert row == (wid, None, None)
+        with pytest.raises(psycopg.Error, match="tfai_admission_drill_or_waiver"):  # neither drill nor waiver
+            super_sql("INSERT INTO tfai_admission (instance_uid, bundle_sha256, review_list_sha256, release_id, "
+                      "deployment_id, compliance_event_id, deploy_epoch, contract_digest, admitted_by_id) "
+                      "SELECT instance_uid, bundle_sha256, review_list_sha256, release_id, deployment_id, "
+                      "compliance_event_id, deploy_epoch, contract_digest, admitted_by_id FROM tfai_admission "
+                      "WHERE phase1_waiver_id = %s", [wid])
+        with pytest.raises(CommandError, match="E-WAIVER-STATE"):  # after the admission
+            waive(authorization=f"WAIVE RECOVERY DRILL {uid}")
+    finally:
+        # test databases only: remove the waiver and its admission so other tests see a drill-only instance
+        with psycopg.connect(super_dsn(), autocommit=True) as conn:
+            with conn.transaction():
+                conn.execute("SET LOCAL session_replication_role = replica")
+                conn.execute("DELETE FROM tfai_admission WHERE phase1_waiver_id IS NOT NULL")
+                conn.execute("DELETE FROM tfai_phase1_waiver")
+        decide(fx, tmp_path)
+        set_data_class(super_dsn(), "REAL")
