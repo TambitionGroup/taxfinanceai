@@ -1,0 +1,12 @@
+test_s3_probe.py::test_v03_register_and_idempotent_repeat PASSED         [  9%]
+test_s3_probe.py::test_v03_wrong_company_refused PASSED                  [ 18%]
+test_s3_probe.py::test_v03_stale_root_refused PASSED                     [ 27%]
+test_s3_probe.py::test_v03_replay_refused PASSED                         [ 36%]
+test_s3_probe.py::test_v03_old_timestamp_and_bad_signature_refused PASSED [ 45%]
+test_s3_probe.py::test_v03_revocation_immediate PASSED                   [ 54%]
+test_s3_probe.py::test_v03_overlapping_runs_one_receipt PASSED           [ 63%]
+test_s3_probe.py::test_v07_handoff_and_stale_write PASSED                [ 72%]
+test_s3_probe.py::test_v07_lazy_timeout PASSED                           [ 81%]
+test_s3_probe.py::test_v08_settings_authority PASSED                     [ 90%]
+test_s3_probe.py::test_v09_fiscal_periods_and_window PASSED              [100%]
+============================== 11 passed in 0.30s ==============================

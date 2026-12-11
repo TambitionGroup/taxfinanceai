@@ -1,0 +1,8 @@
+R0 baseline on local PostgreSQL 17.12 (embedded-postgres npm package, tarball SHA-256 f9d4f8a45653a6cbebc1f988fcb0f07861723ce76908121bb5ad619ec7269ec9), Python 3.12, locked deps. 2026-12-11.
+Tag v0.1.0-phase1 (554159c), full suite:
+4 failed, 755 passed, 5 skipped in 308.61s (0:05:08)
+FAILED tests/test_d15_corrections.py::test_d15_the_real_chain_through_the_rev030_implementation_review_passes_every_review_check
+FAILED tests/test_d15_corrections.py::test_the_owner_review_list_may_be_saved_after_the_final_review
+FAILED tests/test_d15_corrections.py::test_r31_b01_a_path_renamed_onto_the_list_or_named_like_it_is_still_an_unreviewed_change
+FAILED tests/test_h2_i5_admission.py::test_the_check_reads_the_stored_independent_records_of_this_repository
+The 4 failures are repository admission/review-chain checks: the tag tree contains documentation committed after the last review (unreviewed-change refusal). Re-run of those two test files at the tested release commit 61697a8: 28 passed.
