@@ -50,6 +50,8 @@ R = responsible (does it), I = independent review or test, A = accountable decis
 
 Inside a round nothing goes through the Owner. Because ChatGPT records appear under the Owner's account, the builder identifies a reviewer record by its `REVIEW-RECORD <id>` header and content, never by the account alone. If ChatGPT cannot write to GitHub, the Owner posts its record unchanged. This fallback is in the existing protocol (`docs/reviews/REVIEW_EXCHANGE_PROTOCOL.md`).
 
+**Stage 1 closure (OD-034).** REV-003 was the final Stage 1 review round. Revision 0.4 was not independently reviewed; it is recorded as such in the Stage 1 Completion Record. Later stages use the same round protocol.
+
 ## 4. What each AI can execute (practical limits)
 
 | Capability | Claude (Claude Code in a cloud or local environment) | ChatGPT Chat |

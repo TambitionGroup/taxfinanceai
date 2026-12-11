@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.3 (2026-12-11) |
+| Revision | 0.4 (2026-12-11) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -93,6 +93,21 @@ Source: TFAI-RR-S1-REV-002, PR #16 comment 7625295461, §4, stored unchanged as 
 
 Relation to OD-024: OD-026 says how mail is read (the provider's connector on delegated authority); OD-024 says what is read (only the mapped @Corp folders, read-only, from the last processed message). Neither authorizes sending; sending stays separately authorized (EML-009).
 
+### 3.6 Owner directives recorded in TFAI-RR-S1-REV-003 §5
+
+Source: TFAI-RR-S1-REV-003 (final Stage 1 review), PR #16 comment 7626646938, §5 and §6, stored unchanged as `docs/reviews/independent/TFAI-RR-S1-REV-003.md`. The reviewer recorded these as the Owner's directives with provisional IDs OD-027…OD-034; the IDs are kept as given (no collision). The texts below summarize the record faithfully; the full wording is in the stored record. The reviewer's own clarifications inside the same section (for example on tax-only differences) are reviewer advice, not directives.
+
+| ID | Directive (summary of the recorded text) | Derived | State |
+|---|---|---|---|
+| OD-027 | CPA adjusting entries are recorded in the CPA reports; the authoritative ledger is adjusted offline and its report files are updated. Workflow: CPA report → identify ledger differences → offline adjustment of the external ledger → updated ledger report files → re-import → verification and reconciliation. TaxFinanceAI keeps no separate authoritative CPA adjustment ledger and posts nothing automatically. Resolves OQ-03 | LED-004, LED-008; BRS §8.1, §9 | APPLIED_IN_PROPOSAL |
+| OD-028 | Support preparation of CPA authorization documents from templates and company/CPA profile information: draft generation, external signing, signed electronic copy stored in the Inbox. The signed authorization is the basis of authority; generation grants none. No e-signature platform or complex workflow. Amends OD-025 to that extent | SET-014, SET-013 | APPLIED_IN_PROPOSAL |
+| OD-029 | R1 web management does not need email-folder configuration. Email source settings, connector references, folder mappings and processing rules live in the project Settings/Profile configuration files; company-specific configuration and delegated authorization are preserved; no plaintext credentials or tokens in profile files | EML-011, SET-008, UI-012 | APPLIED_IN_PROPOSAL |
+| OD-030 | Scheduled backups produce actual backup files stored in Google Drive; provider point-in-time recovery may supplement but not replace them. Architecture defines format, scope, frequency, retention, protection and restoration; automated with integrity verification; no needless duplication of originals already in Drive | OPS-009, OPS-003, NFR-006 | APPLIED_IN_PROPOSAL |
+| OD-031 | Yearly-Intake runs for an explicitly designated company fiscal year (start and end dates), never assumed January–December; supports fiscal years spanning calendar years and short periods; statutory reporting periods (payroll, information returns, GST/HST) kept separately | YIN-009, YIN-001 | APPLIED_IN_PROPOSAL |
+| OD-032 | R2 parking: evidence from Drive Inbox files and authorized Gmail/Outlook.com intake; parking service date recorded separately from email received date and payment date (prefer the evidence; never assume email date minus one day); net before HST, HST and tax status, gross, source, date, vehicle or purpose reference; monthly detail, totals and ledger posting instructions; duplicate detection across Drive and email; no assumed HST or ITC eligibility | VEH-018, VEH-011 | APPLIED_IN_PROPOSAL |
+| OD-033 | Single-operator simplified control model: no multi-level approvals or extra roles; no separate approval for routine intake, extraction, validation, deterministic calculation or draft reports; single or eligible batch approval for consequential actions; reuse existing controls; recoverable task state with timeout, cancellation, restart and retry; local exceptions never block unrelated work; essential isolation, authorization, integrity, evidence, duplicate prevention and recovery kept; no procedural or technical deadlocks | CORE-015, AI-029…AI-031, OPS-007, OPS-008, UI-012 | APPLIED_IN_PROPOSAL |
+| OD-034 | REV-003 is the final independent review round for Stage 1. Claude incorporates the corrections and directives, updates the governing documents, records the exact corrected commit and the disposition of each item in GitHub, concludes Stage 1 without REV-004, and proceeds to Stage 2 architecture within the established authorization boundaries. Not production acceptance; no implementation, paid service, deployment, financial action or scope expansion authorized | Stage 1 Completion Record; BRS status and §9 | APPLIED |
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -130,3 +145,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | 0.1 | 2026-12-11 | First issue: OD-001…OD-011 from REV-001; OD-012…OD-023 from the Owner's chat messages of 2026-12-11 |
 | 0.2 | 2026-12-11 | OD-024: mailbox folders, read-only, incremental cursor, invoices stored in Drive |
 | 0.3 | 2026-12-11 | OD-025 (CPA written authorization) and OD-026 (delegated connector mail reading), recorded from TFAI-RR-S1-REV-002 §4. REV-002 findings S1R2-01…S1R2-11 are reviewer findings and are not entered here |
+| 0.4 | 2026-12-11 | OD-027…OD-034 recorded from TFAI-RR-S1-REV-003 §5; OD-025 amended by OD-028 |
