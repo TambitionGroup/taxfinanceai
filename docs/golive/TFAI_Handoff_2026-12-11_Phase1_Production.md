@@ -16,9 +16,9 @@ Read first. Supersedes the project copy `claude/TFAI_Handoff_2026-12-09_GoLive.m
 
 ## 2. Next work, in order
 
-1. Independent review of the acceptance plan (`docs/acceptance/TFAI_Phase1_Production_Acceptance_Test_Plan.md`) by ChatGPT; the request and paste-ready prompt are in `docs/acceptance/TFAI-MVP-REV-REQ-PAT1_Acceptance_Plan_Review_Request.md`. The reviewer posts the record as a comment on this PR.
-2. Builder runs the `R` tests through the Claude connector and the Owner's desktop browser pane; records evidence.
-3. Owner runs one Ubuntu session for AT-D02 and AT-F03 (after KI-20 is fixed, or reading the state line by hand).
+1. Acceptance plan: v0.1 rejected by TFAI-MVP-REV-CHATGPT-PAT1 (B01–B09); v0.2 on PR #13 for delta re-review (`docs/acceptance/TFAI-MVP-REV-REQ-PAT1R_Delta_Review_Request.md`). Owner decision PAT-FX on the test fixture (plan §2) is required before any `M`/`MO` test.
+2. Execution in the sessions of plan §5 (S0 builder; S1 one Owner sitting of about 60 minutes; S2 builder; S3 end state, 5 minutes).
+3. AT-F03 uses `docs/acceptance/tools/tfai_pat_state_check.py` (KI-20 workaround).
 4. Owner's acceptance decision (`governance/decisions/`), exact commit `554159c`.
 5. Next version backlog from known issues: KI-16 offboarding idempotency, KI-08 test-company closure, KI-10 waiver after restore, KI-20 check script, KI-02 weekly re-login (§5), KI-12 browser round trip, KI-09 recovery drill, KI-13 independent review of P1.
 
@@ -40,5 +40,5 @@ No redeploy, repeated admission, tag change, branch deletion, real company creat
 | Weekly Drive re-login, two clients (KI-02) | ~5 min a week, WSL redirect workaround | (a) Short term: a reminder a day before expiry (scheduled thread message; no cost). (b) Next version: move the OAuth consent screen to *In production*. The writer's `drive.file` is not a restricted scope; the verifier's `drive.readonly` is restricted and may need Google's verification, so first evaluate whether the verifier can work with `drive.file` plus the Drive file picker for Inbox files | (b) removes the weekly step |
 | Environment check before every Operator session | `source` + check, two passwords | Keep; fix KI-20 so it passes without interpretation | fewer false FAILs |
 | Copying Inbox files (`tfai_drive_copy`) and verifying batches | Owner command per batch | Next version: one command `tfai_inbox_ingest --company <id>` that lists new Inbox files, copies, and verifies in one run | one command per session |
-| Acceptance tests | — | Builder runs every `R` test; Owner only D02 and F03 in one session | one Owner session |
+| Acceptance tests | — | Plan v0.2 §5: builder runs every builder step; the Owner has one sitting (S1) and a 5-minute end-state step (S3) | two Owner touch points |
 | Test company in every company list (KI-08) | visible | Next version: `CLOSED` state hidden from `company_list` | less confusion |
