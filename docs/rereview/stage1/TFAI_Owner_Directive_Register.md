@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.4 (2026-12-11) |
+| Revision | 0.5 (2026-12-11) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -108,6 +108,21 @@ Source: TFAI-RR-S1-REV-003 (final Stage 1 review), PR #16 comment 7626646938, §
 | OD-033 | Single-operator simplified control model: no multi-level approvals or extra roles; no separate approval for routine intake, extraction, validation, deterministic calculation or draft reports; single or eligible batch approval for consequential actions; reuse existing controls; recoverable task state with timeout, cancellation, restart and retry; local exceptions never block unrelated work; essential isolation, authorization, integrity, evidence, duplicate prevention and recovery kept; no procedural or technical deadlocks | CORE-015, AI-029…AI-031, OPS-007, OPS-008, UI-012 | APPLIED_IN_PROPOSAL |
 | OD-034 | REV-003 is the final independent review round for Stage 1. Claude incorporates the corrections and directives, updates the governing documents, records the exact corrected commit and the disposition of each item in GitHub, concludes Stage 1 without REV-004, and proceeds to Stage 2 architecture within the established authorization boundaries. Not production acceptance; no implementation, paid service, deployment, financial action or scope expansion authorized | Stage 1 Completion Record; BRS status and §9 | APPLIED |
 
+### 3.7 Owner directives recorded in TFAI-RR-S2-REV-001 §3
+
+Source: TFAI-RR-S2-REV-001 (Stage 2 round 1), PR #17 comment 7634350396, §3, stored unchanged as `docs/reviews/independent/TFAI-RR-S2-REV-001.md`. The record states the Owner approved these directions and the review submission. IDs OD-035…OD-042 continue OD-034 without collision. Summaries below; full wording in the stored record. The reviewer's findings S2R1-01…08 are not directives.
+
+| ID | Directive (summary of the recorded text) | Derived | State |
+|---|---|---|---|
+| OD-035 | CPA installations: common Inbox with one registered subfolder per client and matching Processed subfolders; Settings and Exports may be organized by client; stable folder identities mapped to company ids; existing Drive permissions and RLS; no forced migration or bespoke file system | SRC-009 | APPLIED_IN_PROPOSAL |
+| OD-036 | Keep the Owner/User mail structure; for CPA add a Client folder (for example @Corp/Client), routed to the client by evidence and mapping; ambiguous assignment is a local exception; no per-client mailbox subfolders; read-only and incremental rules apply | EML-014, EML-011 | APPLIED_IN_PROPOSAL |
+| OD-037 | Deployment profiles: a maintainer who also uses the product has production and development/QA environments; an ordinary Owner/User or CPA has one production database; prefer Neon native isolation; temporary isolated recovery environment allowed; no permanent second database mandated | OPS-010, OPS-006 | APPLIED_IN_PROPOSAL |
+| OD-038 | Yearly-Intake permits a configurable retrieval start before the fiscal-year start; retrieval range distinct from attribution period; no duplication or cross-period posting; no fixed lookback limit | YIN-010 | APPLIED_IN_PROPOSAL |
+| OD-039 | Each company has its own fiscal year on any month-end, including cross-calendar and short or special periods; no calendar-year or CPA-wide year-end assumption; statutory periods kept distinct | YIN-009 | APPLIED_IN_PROPOSAL |
+| OD-040 | ChatGPT independently executes and verifies recovery drills in the test environment within its authorized tools; Claude designs, implements, builder-tests and fixes; BLOCKED or NOT_EXECUTED recorded if unavailable; no production data, keys or restore authorized | OPS-003 | APPLIED_IN_PROPOSAL |
+| OD-041 | Simplified AI execution control for a single operator: existing account, connector and database controls, a practical durable handoff record, native transactions, existing duplicate and approval protection; no new provider authentication service, distributed locking, scheduler, lease manager or workflow engine; honest documentation of limits | AI-029…AI-032 | APPLIED_IN_PROPOSAL |
+| OD-042 | Native platform controls first; minimal custom control code; configuration over customer-specific development; local exceptions stay local; target zero additional cost; explicit authorization for any new material cost or production action | CORE-015; architecture | APPLIED_IN_PROPOSAL |
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -146,3 +161,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | 0.2 | 2026-12-11 | OD-024: mailbox folders, read-only, incremental cursor, invoices stored in Drive |
 | 0.3 | 2026-12-11 | OD-025 (CPA written authorization) and OD-026 (delegated connector mail reading), recorded from TFAI-RR-S1-REV-002 §4. REV-002 findings S1R2-01…S1R2-11 are reviewer findings and are not entered here |
 | 0.4 | 2026-12-11 | OD-027…OD-034 recorded from TFAI-RR-S1-REV-003 §5; OD-025 amended by OD-028 |
+| 0.5 | 2026-12-11 | OD-035…OD-042 recorded from TFAI-RR-S2-REV-001 §3 |

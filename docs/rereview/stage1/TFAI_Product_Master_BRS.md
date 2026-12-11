@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-PMBRS-001 |
-| Revision | 0.4 (2026-12-11): 0.3 revised for the final Stage 1 review TFAI-RR-S1-REV-003 (findings S1R3-01…06) and Owner directives OD-027…OD-034 |
+| Revision | 0.5 (2026-12-11): 0.4 plus Owner directives OD-035…OD-042 and Stage 2 review TFAI-RR-S2-REV-001 corrections to AI-029…AI-032, INT-016, OPS-003, OPS-006, OPS-009, EML-008, EML-011, YIN-009, CORE-015; new SRC-009, EML-014, YIN-010, OPS-010. Builder update during Stage 2, not independently reviewed |
 | Prepared by | Claude (builder), Stage 1 of the re-review |
 | Status | **STAGE 1 CONCLUDED** by Owner direction OD-034 (recorded in TFAI-RR-S1-REV-003). Carried into Stage 2 as the working product baseline. Revision 0.4 itself was not independently reviewed: REV-003 reviewed 0.3 at commit `333c33d`, and the Owner directed that no further Stage 1 review round follow. This is not production acceptance and authorizes no implementation, paid service, deployment or financial action. Requirement texts stay PROPOSED until the authorization of the release that delivers them |
 | Supersedes when approved | Review-08 as the *product* baseline (Review-08 stays the historical record, unchanged) and BRS MVP 0.2 as the *scope* baseline for releases after v0.1.0-phase1 |
-| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (391 rows: 330 original, 59 new, 2 deferred child rows). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
+| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (395 rows: 330 original, 63 new, 2 deferred child rows). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
 | Companions | Owner Directive Register, Upgrade Proposal, Capability Map, Release Roadmap, Requirements Traceability Matrix, Acceptance Scenario Inventory, Engineering Responsibility Matrix (all in this folder) |
 
 ## 0. How this baseline is built
@@ -27,7 +27,7 @@
 | SUPERSEDED | Replaced by another stated requirement (2 cases, both obsolete artefacts) |
 | DEFERRED | Kept in scope but with no release planned. Used only for the child rows SET-001.D (U11 practice and staff roles) and SET-012.D (Company User role); the parent rows keep their delivered part |
 | REMOVED | Not used. **No original requirement is removed** |
-| NEW | Added by an Owner directive or a review finding (59) |
+| NEW | Added by an Owner directive or a review finding (63) |
 
 | Delivery status (what exists) | Meaning |
 |---|---|
@@ -181,7 +181,7 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 - **Changes:** single-operator mode (SET-012); approval-authority basis per company (SET-013: OWNER_SELF, or CPA_ENGAGEMENT recorded from the client's separate signed written authorization, OD-025); authorization document drafts from a template (SET-014, OD-028); single-operator control model (CORE-015, OD-033); onboarding fields for filed years, CRA accounts and designated ledger (SET-004); SET-007 configuration artefacts superseded by assistant project instructions, Skill documents and the profile.
 - **Release:** R1.
 
-### C02 Source custody (SRC, DOC; 21)
+### C02 Source custody (SRC, DOC; 22)
 - **Built:** byte-verified custody of originals in the operator's Drive, content-addressed copies, versions, duplicate detection.
 - **Changes:** intake with no command-line step (INT-016) while keeping the byte-proof; source connections with status and expiry (SRC-002, OPS-005); Word documents (DOC-013).
 - **Release:** R1; email connection R2.
@@ -196,7 +196,7 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
   - Extraction records with confirmation state (INT-015).
 - **Release:** R1.
 
-### C04 Yearly-Intake (new family YIN; 9)
+### C04 Yearly-Intake (new family YIN; 10)
 - **Content:**
   - Four modes.
   - Coverage inventory.
@@ -233,7 +233,7 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
   - Contract and timesheet billing in R3, together with payroll timesheets.
 - **Release:** R2.
 
-### C08 Email connector (EML; 13)
+### C08 Email connector (EML; 14)
 - **Built:** nothing beyond prohibitions; interim procedure is saving emails as PDF into the Inbox.
 - **Changes:**
   - Per-company mailbox connection (Outlook.com/Hotmail or Gmail) through the provider's supported, consented connector acting on the operator's delegated authority; read and send authorized separately, and read authorization never authorizes sending (EML-001, OD-026).
@@ -341,7 +341,7 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 - **Changes:** read-only web views of every record (UI-011, R1); minimum non-AI management operations (UI-012, R1); responsive web usable on desktop and phone, PWA optional (UI-013, R1); versioned exportable reports and workpapers (UI-007); dashboards in R5. The 16 Review-08 deliverables (§20.1) are all retained and are produced by the capability that owns them.
 - **Release:** R1, R2, R5.
 
-### C23 Security, recovery and operations (NFR, OPS; 28)
+### C23 Security, recovery and operations (NFR, OPS; 29)
 - **Built:** strong security core (isolation, OAuth, least privilege, idempotency, export).
 - **Changes:** see §6; OPS-007 staged release record; OPS-008 local BLOCKED states; OPS-009 scheduled backup files in Google Drive (OD-030); OPS-003 expanded recovery outcomes.
 - **Release:** R1.
@@ -372,7 +372,7 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 ## 7. Acceptance
 
 - All 52 original acceptance scenarios (AT-001…AT-052) are **retained**. They are run with synthetic fixtures in the release that delivers the capability. CPA-oracle tests AT-041…AT-046 need a CPA-prepared synthetic oracle.
-- **Every** requirement, original or new, carries its own acceptance criterion in the register, derived from its own text, with a negative case where the text states a prohibition (S1R2-05). Each row states its criterion type (Acceptance_Criterion_Type): 78 SPECIFIC and 313 OUTCOME_RESTATEMENT. The outcome restatements keep the observable outcome now; their executable test definitions are written in the release FSD that delivers them (Test_Definition_Status), and the Owner is not asked to review individual technical test definitions (S1R3-02). Specific criteria are written for CORE-007, GATE-004, SKL-002, LED-004, OFC-012, EML-001, EML-008, EML-009, FA-009, CLS-003, SET-013, GATE-006, OPS-003, YIN-004, INT-001, CORE-011, UI-001 and all new rows. Family-level scenario references are only a pointer to the scenarios, not the criterion.
+- **Every** requirement, original or new, carries its own acceptance criterion in the register, derived from its own text, with a negative case where the text states a prohibition (S1R2-05). Each row states its criterion type (Acceptance_Criterion_Type): 82 SPECIFIC and 313 OUTCOME_RESTATEMENT. The outcome restatements keep the observable outcome now; their executable test definitions are written in the release FSD that delivers them (Test_Definition_Status), and the Owner is not asked to review individual technical test definitions (S1R3-02). Specific criteria are written for CORE-007, GATE-004, SKL-002, LED-004, OFC-012, EML-001, EML-008, EML-009, FA-009, CLS-003, SET-013, GATE-006, OPS-003, YIN-004, INT-001, CORE-011, UI-001 and all new rows. Family-level scenario references are only a pointer to the scenarios, not the criterion.
 - `TFAI_Acceptance_Scenario_Inventory.csv` lists AT-001…AT-052 with a generic title, the historical MVP treatment, the target release and milestones, the oracle type and fixture dependency, and separate builder, independent and acceptance status. Target_Release is the release in which the **full** scenario is executed; Coverage_Type distinguishes FULL, PARTIAL_MILESTONES + FULL and REGRESSION_CARRY_FORWARD + FULL; a partial milestone is never reported as the scenario passing, and R0 safety scenarios AT-016, AT-018, AT-025, AT-026 are carried forward as regression from R1 (S1R3-03). Targets: R1 16, R2 15, R3 6, R4 12, R5 3.
 - OFC-012 carries the Owner's words (OD-007) and, separately labelled, the reviewer's minimum test list (REV-001 §22).
 - Each release is accepted separately by the Owner (REL-006). Builder evidence is never presented as independent verification. Tests not run are reported as NOT_EXECUTED, BLOCKED or NOT_INDEPENDENTLY_VERIFIED.
@@ -401,6 +401,14 @@ CPA report → identify ledger differences → offline adjustment of the externa
 | U11 deferral versus SET-001/SET-002 | Single company-scoped CPA role now; multi-staff practice installation DEFERRED, not removed |
 | OD-021 ("do not use the Owner as the bridge") versus OD-022 | OD-022 is later and specific: the Owner starts each review round with one prompt; everything after is automated |
 | Review-08 MVP dispositions DEFER/SIMPLIFY versus OD-012 | Every retained requirement now has a release; DEFER in the MVP sense no longer means "not planned" |
+
+## 8.3 Stage 2 additions (OD-035…OD-042)
+
+- CPA installations: common Inbox with one registered subfolder per client (SRC-009); @Corp/Client mail folder routed by evidence and mapping (EML-014).
+- Deployment profiles: one production database for ordinary installations; a development/QA environment only for the maintainer (OPS-010, OPS-006).
+- Yearly-Intake: company-specific fiscal year (YIN-009) and a configurable historical retrieval window distinct from attribution (YIN-010).
+- Recovery drills in the test environment are executed independently by ChatGPT where its tools allow (OPS-003, OD-040).
+- AI execution control simplified to native account, connector and database controls with documented limits (AI-029…AI-032, OD-041); native platform controls first (CORE-015, OD-042).
 
 ## 9. Owner decisions
 

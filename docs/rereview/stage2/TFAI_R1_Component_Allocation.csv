@@ -23,7 +23,7 @@ INT-006,INT,C03,PARTIAL_SIMPLIFIED,K1; K3; K4 (intake),AD-02; AD-03; AD-05,Exten
 INT-007,INT,C03,NONE,K1; K3; K4 (intake),AD-02; AD-03; AD-05,New
 INT-014,INT,C03,NONE,K1; K3; K4 (intake),AD-02; AD-03; AD-05,New
 INT-015,INT,C03,NONE,K1; K3; K4 (intake),AD-02; AD-03; AD-05,New
-INT-016,INT,C03,PARTIAL,K4; K3; K2 (web confirm),AD-02; AD-03; AD-05,Extend existing implementation
+INT-016,INT,C03,PARTIAL,K4; K3; K2 (web confirm),AD-02; AD-03; AD-15,Extend existing implementation
 DOC-005,DOC,C02,PARTIAL,K4; K3; K5,AD-02; AD-03,Extend existing implementation
 DOC-006,DOC,C02,PARTIAL,K4; K3; K5,AD-02; AD-03,Extend existing implementation
 DOC-013,DOC,C02,NONE,K4; K3; K5,AD-02; AD-03,New
@@ -68,7 +68,7 @@ AI-026,AI,C19,PARTIAL_SIMPLIFIED,K1; K2; K3,AD-10; AD-11,Extend existing impleme
 AI-029,AI,C19,NONE,K1; K2; K3,AD-10; AD-11,New
 AI-030,AI,C19,PARTIAL,K1; K2; K3,AD-10; AD-11,Extend existing implementation
 AI-031,AI,C19,NONE,K1; K2; K3,AD-10; AD-11,New
-AI-032,AI,C19,NONE,K2; K3,AD-10; AD-11,New
+AI-032,AI,C19,NONE,K2; K3,AD-10; AD-11,"New; host label is a record, not proof (AD-11)"
 SKL-001,SKL,C19,PARTIAL_SIMPLIFIED,K1; K3,AD-01,Extend existing implementation
 SKL-002,SKL,C19,PARTIAL_SIMPLIFIED,K1; K3,AD-01,Extend existing implementation
 SKL-005,SKL,C19,PARTIAL_SIMPLIFIED,K1; K3,AD-01,Extend existing implementation
@@ -99,14 +99,14 @@ NFR-017,NFR,C23,PROCESS,K2; K3; K4,AD-01,New
 NFR-018,NFR,C23,PARTIAL_SIMPLIFIED,K2; K3; K4,AD-01,Extend existing implementation
 NFR-019,NFR,C23,PARTIAL,K2; K3; K4,AD-01,Extend existing implementation
 REL-005,REL,C24,PROCESS,K8,AD-01,New
-YIN-001,YIN,C04,NONE,K3; K4,AD-09,New
-YIN-002,YIN,C04,NONE,K3; K4,AD-09,New
-YIN-003,YIN,C04,NONE,K3; K4,AD-09,New
-YIN-004,YIN,C04,NONE,K3; K4,AD-09,New
-YIN-005,YIN,C04,NONE,K3; K4,AD-09,New
-YIN-006,YIN,C04,NONE,K3; K4,AD-09,New
-YIN-007,YIN,C04,NONE,K3; K4,AD-09,New
-YIN-009,YIN,C04,NONE,K3; K5 (settings file),AD-09,New
+YIN-001,YIN,C04,NONE,"K3 (company fiscal periods, run modes, worklist); K4 (retrieval); K1 Skills (classification, extraction)",AD-02; AD-05; AD-09,New
+YIN-002,YIN,C04,NONE,K3 (coverage inventory per fiscal year); K1 (expected-item proposals),AD-02; AD-05; AD-09,New
+YIN-003,YIN,C04,NONE,"K3 (idempotent registration, unique keys, version-aware facts); K4 (re-runs)",AD-02; AD-05; AD-09,New
+YIN-004,YIN,C04,NONE,K3 (opening balances from snapshots and prior statements); K1 (extraction of prior CPA statements),AD-02; AD-05; AD-09,New
+YIN-005,YIN,C04,NONE,K3 (year status report data); web app via K2; K1 (narrative drafting),AD-02; AD-05; AD-09,New
+YIN-006,YIN,C04,NONE,K4 (scheduled and single-document intake); K3 (pipeline state),AD-02; AD-05; AD-09,New
+YIN-007,YIN,C04,NONE,"K1 (ledger report extraction); K3 (dated ledger snapshots); K7 (source of reports, operator posting)",AD-02; AD-05; AD-09,New
+YIN-009,YIN,C04,NONE,K3 (company fiscal-period table); K5 (settings file),AD-02; AD-05; AD-09,New
 OPS-001,OPS,C23,NONE,K2; K3; K4; K8; K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
 OPS-002,OPS,C23,NONE,K2; K3; K4; K8; K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
 OPS-003,OPS,C23,PARTIAL,K9; K3; K4,AD-06; AD-07; AD-08; AD-12; AD-14,Extend existing implementation
@@ -116,3 +116,6 @@ OPS-006,OPS,C23,NONE,K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
 OPS-007,OPS,C23,NONE,K8,AD-06; AD-07; AD-08; AD-12; AD-14,New
 OPS-008,OPS,C23,NONE,K2; K3; K4; K8; K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
 OPS-009,OPS,C23,NONE,K4; K3; K5,AD-06; AD-07; AD-08; AD-12; AD-14,New
+OPS-010,OPS,C23,NONE,K3 (Neon project/branch); K9 (maintainer only),AD-12,New
+SRC-009,SRC,C02,NONE,K5 (client subfolders); K4; K3 (roots per company),AD-15; AD-16,New
+YIN-010,YIN,C04,NONE,K5 (settings file); K4 (retrieval window); K3 (attribution separate from retrieval),AD-09,New

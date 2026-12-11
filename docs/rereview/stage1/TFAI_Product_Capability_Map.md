@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-CAPMAP-001 |
-| Revision | 0.4 (2026-12-11): regenerated after final Stage 1 review TFAI-RR-S1-REV-003 and OD-027…OD-034 |
+| Revision | 0.5 (2026-12-11): regenerated after Stage 2 review TFAI-RR-S2-REV-001 and OD-035…OD-042 (builder update, not independently reviewed) |
 | Prepared by | Claude (builder) |
-| Basis | `TFAI_BRS_ReReview_Register.csv` (330 original + 59 new requirements + 2 deferred child rows; the "New" column counts both), release v0.1.0-phase1 at `554159c` |
+| Basis | `TFAI_BRS_ReReview_Register.csv` (330 original + 63 new requirements + 2 deferred child rows; the "New" column counts both), release v0.1.0-phase1 at `554159c` |
 | Status | PROPOSED; counts are generated from the register, not typed by hand |
 
 ## 1. Capability overview
@@ -15,13 +15,13 @@ Counts come from the register columns Delivered_In_v0.1 and Delivery_Release. "D
 | Cap | Capability | Families | Original | New | Delivered in v0.1 | Partly delivered | Not delivered | R0 | R1 | R2 | R3 | R4 | R5 | ONGOING | DEFERRED |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | C01 | Company, tenancy and access | CORE, SET | 25 | 6 | 10 | 11 | 9 | 10 | 14 | 2 | 0 | 2 | 0 | 1 | 2 |
-| C02 | Source custody | DOC, SRC | 20 | 1 | 11 | 7 | 3 | 11 | 4 | 6 | 0 | 0 | 0 | 0 | 0 |
+| C02 | Source custody | DOC, SRC | 20 | 2 | 11 | 7 | 4 | 11 | 5 | 6 | 0 | 0 | 0 | 0 | 0 |
 | C03 | AI document intake and extraction | INT | 13 | 3 | 6 | 6 | 4 | 6 | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
-| C04 | Yearly-Intake | YIN | 0 | 9 | 0 | 0 | 9 | 0 | 8 | 1 | 0 | 0 | 0 | 0 | 0 |
+| C04 | Yearly-Intake | YIN | 0 | 10 | 0 | 0 | 10 | 0 | 9 | 1 | 0 | 0 | 0 | 0 | 0 |
 | C05 | Banking and reconciliation | BNK | 13 | 1 | 4 | 9 | 1 | 4 | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
 | C06 | Ledger snapshots, correction and close | CLS, LED | 10 | 2 | 2 | 4 | 6 | 2 | 8 | 0 | 0 | 2 | 0 | 0 | 0 |
 | C07 | Receivables and invoicing | AR | 20 | 0 | 7 | 7 | 6 | 7 | 0 | 10 | 3 | 0 | 0 | 0 | 0 |
-| C08 | Email connector | EML | 7 | 6 | 2 | 1 | 10 | 2 | 0 | 11 | 0 | 0 | 0 | 0 | 0 |
+| C08 | Email connector | EML | 7 | 7 | 2 | 1 | 11 | 2 | 0 | 12 | 0 | 0 | 0 | 0 | 0 |
 | C09 | Payables, expenses, reimbursements | AP | 14 | 0 | 4 | 7 | 3 | 4 | 4 | 4 | 0 | 2 | 0 | 0 | 0 |
 | C10 | Office rent and itemized utilities | OFC | 11 | 4 | 1 | 0 | 14 | 1 | 0 | 14 | 0 | 0 | 0 | 0 | 0 |
 | C11 | Vehicle, mileage and parking | VEH | 17 | 1 | 1 | 0 | 17 | 1 | 0 | 16 | 1 | 0 | 0 | 0 | 0 |
@@ -36,9 +36,9 @@ Counts come from the register columns Delivered_In_v0.1 and Delivery_Release. "D
 | C20 | Owner Gate and posting | GATE, PST | 17 | 0 | 13 | 4 | 0 | 13 | 2 | 1 | 0 | 0 | 1 | 0 | 0 |
 | C21 | Validation and exceptions | EXC | 9 | 0 | 3 | 6 | 0 | 3 | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
 | C22 | Views, reports, deliverables | UI | 10 | 3 | 1 | 7 | 5 | 1 | 9 | 1 | 0 | 0 | 2 | 0 | 0 |
-| C23 | Security, recovery, operations | NFR, OPS | 18 | 10 | 12 | 6 | 8 | 12 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C23 | Security, recovery, operations | NFR, OPS | 18 | 11 | 12 | 6 | 9 | 12 | 17 | 0 | 0 | 0 | 0 | 0 | 0 |
 | C24 | Release governance, traceability | REL | 10 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 9 | 0 |
-| | **Total** | | **330** | **61** | **101** | **105** | **172** | **101** | **117** | **90** | **16** | **27** | **28** | **10** | **2** |
+| | **Total** | | **330** | **65** | **101** | **105** | **176** | **101** | **120** | **91** | **16** | **27** | **28** | **10** | **2** |
 
 Process-only requirements: 13. Delivered/partly/not delivered are the builder's classification of v0.1.0-phase1 against each requirement (register column Delivered_In_v0.1); they are not test or acceptance results. R0 = no further delivery needed (delivered, prohibition holds, or delivered as revised).
 
