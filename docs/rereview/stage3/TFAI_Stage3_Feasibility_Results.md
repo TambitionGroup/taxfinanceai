@@ -37,7 +37,7 @@
 | V-12 | Ordinary web authorization | Covered by R0 suite (W-05 recheck tests in the 755 passed); no new web action yet | `results/R0_baseline.txt` | Re-test when R1 web actions exist |
 | V-13 | Mail (R2) | NOT_EXECUTED | — | R2 not authorized |
 | V-14 | Neon Free: pgcrypto, export time | **PASS with design change** | `results/V-14_neon_free_tier.md` | Whole-table serialization out of memory at 300,000 rows; batched export 4.3 s, 18 MB ciphertext |
-| V-15 | Worker CPU on Free | NOT_EXECUTED | — | Needs a second Worker on workers.dev (a deployment; not done without the Owner's word) |
+| V-15 | Worker CPU on Free | NOT_EXECUTED; Owner-approved 2026-12-11; script ready (`test_worker/deploy_qa_worker.sh`), Owner runs it in WSL | — | Covers `/healthz`, registration, unauthenticated `/mcp`; authenticated tool calls need a QA OAuth client |
 
 ## 3. Open items needing the Owner
 
