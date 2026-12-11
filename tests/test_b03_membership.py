@@ -118,7 +118,28 @@ def test_clean_install_security_catalog(fx):
         "tfai_svc": (False, False, False, False, False),
     }
     tenant_tables = {"tfai_company", "tfai_membership", "tfai_invitation", "tfai_entitlement", "tfai_audit_event",
-                     "tfai_exception", "tfai_source_blob", "tfai_source_record"}  # B-04/B-08 tenant tables
+                     "tfai_exception", "tfai_source_record", "tfai_source_text",  # B-04/B-08
+                     "tfai_source_batch", "tfai_drive_root", "tfai_verification_receipt", "tfai_custody_binding",
+                     "tfai_custody_observation",  # H-2 I-1
+                     "tfai_sweep_run",  # H-2 I-2
+                     "tfai_export", "tfai_export_item", "tfai_export_destination", "tfai_export_entry",
+                     "tfai_export_readback", "tfai_export_completion",  # H-2 I-3
+                     "tfai_backup_attestation", "tfai_backup_coverage",  # H-2 I-4
+                     "tfai_account", "tfai_csv_mapping", "tfai_statement", "tfai_txn_line", "tfai_economic_event",
+                     "tfai_event_member", "tfai_manual_record", "tfai_manual_match",  # B-05
+                     "tfai_profile_version", "tfai_ledger_designation", "tfai_proposal", "tfai_proposal_version",
+                     "tfai_validity_event", "tfai_confirmation", "tfai_posting_attestation",  # B-06
+                     "tfai_ledger_snapshot", "tfai_ledger_row", "tfai_readback",  # B-07
+                     "tfai_skill_version", "tfai_skill_activation", "tfai_provider_policy", "tfai_task",
+                     "tfai_task_run",  # B-10
+                     "tfai_template_activation", "tfai_workpaper", "tfai_workpaper_line", "tfai_cpa_conclusion",  # B-13
+                     "tfai_invoice_of_record", "tfai_delivery_comparison", "tfai_invoice_delivery",
+                     "tfai_delivery_attestation",  # B-15
+                     "tfai_task_checkpoint",  # B-17
+                     "tfai_settings_change_request",  # B-18
+                     "tfai_company_quarantine", "tfai_release_disposition", "tfai_release_check",  # B-19
+                     "tfai_restore_obligation",  # REV-012 D06D-R01
+                     "tfai_offboarding", "tfai_custody_event"}  # B-20
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
@@ -129,8 +150,20 @@ def test_clean_install_security_catalog(fx):
     for t in tenant_tables:
         assert rls[t] == (True, True), t
     # Only non-tenant tables are without RLS: the instance singleton and the R-GLOBAL currency reference.
-    assert set(rls) - tenant_tables == {"tfai_instance", "tfai_currency"}
-    assert all(rls[t] == (False, False) for t in ("tfai_instance", "tfai_currency"))
+    globals_ = {"tfai_instance", "tfai_currency", "tfai_authority", "tfai_tool", "tfai_connection",
+                "tfai_exception_subject", "tfai_skill_template", "tfai_clock_override", "tfai_evidence_ref_key",
+                "tfai_product_template", "tfai_checklist_item", "tfai_secret_sentinel",
+                "tfai_dcr_day", "tfai_rollback", "tfai_rollback_item",  # H-2 I-4: instance-level, Operator only
+                "tfai_drill_receipt", "tfai_compliance_event", "tfai_deployment", "tfai_admission",
+                "tfai_web_login", "tfai_web_session",  # H-2 I-5: instance-level, Operator or Worker only
+                "tfai_op_operation", "tfai_op_operation_txn", "tfai_drill_execution",  # REV-023: Operator only
+                "tfai_call_entry",  # REV-023: written and read only by the SECURITY DEFINER channel entry steps
+                "tfai_channel_key", "tfai_channel_nonce",  # REV-024: the MCP grant-proof key and used nonces
+                "tfai_phase1_waiver"}  # DEV-06H H-03: instance-level, Operator only
+    assert set(rls) - tenant_tables == globals_
+    assert all(rls[t] == (False, False) for t in globals_)
+    assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "
+                     "AND table_name = 'tfai_connection'") == [(0,)]  # read only through tfai_api_authn
     assert super_sql("SELECT privilege_type FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "
                      "AND table_name = 'tfai_currency'") == [("SELECT",)]
     assert super_sql("SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND 'public' = ANY(roles)")[0][0] == 0

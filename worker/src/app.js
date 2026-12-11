@@ -1,0 +1,207 @@
+// W-02: one Worker that is the OAuth 2.1 authorization server (consent, then Google) and the MCP resource.
+import { AuthorizationError, OAuthProvider } from '@cloudflare/workers-oauth-provider';
+import { bindingOf, database, neonQuery } from './db.js';
+import { googleIdentity, googleRedirect } from './google.js';
+import { handleMcp } from './mcp.js';
+import { handleWeb } from './web.js';
+import { escapeHtml } from './util.js';
+
+const SCOPES = ['mcp'];
+
+// REV-034 (deployment finding D2-01): a browser applies form-action to every redirect after a form submission, so the
+// consent page must name the destinations its Allow and Deny redirect to: Google's sign-in (Allow) and the client's
+// validated redirect URI (Deny). Every other page keeps form-action 'self'.
+export const GOOGLE_FORM_TARGET = 'https://accounts.google.com';
+
+export function consentFormAction(redirectUri) {
+  const targets = ["'self'", GOOGLE_FORM_TARGET];
+  try {
+    const u = new URL(redirectUri);
+    if ((u.protocol === 'https:' || u.protocol === 'http:') && u.origin !== 'null') targets.push(u.origin);
+  } catch { /* unparsable: Deny then renders locally */ }
+  return [...new Set(targets)].join(' ');
+}
+
+function page(title, body, headers = new Headers(), status = 200, formAction = "'self'") {
+  headers.set('content-type', 'text/html; charset=utf-8');
+  headers.set('cache-control', 'no-store');
+  headers.set('x-frame-options', 'DENY');
+  headers.set('content-security-policy', `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}`);
+  return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>`
+    + `<body style="font-family:sans-serif;max-width:36rem;margin:3rem auto">${body}</body></html>`, { status, headers });
+}
+
+function redirect(location, headers = new Headers()) {
+  headers.set('location', location);
+  headers.set('cache-control', 'no-store');
+  return new Response(null, { status: 302, headers });
+}
+
+const jsonResponse = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
+  status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
+const HEALTH_TTL_MS = 60_000;  // H-03: readiness only may be cached
+
+// deps: { query(env) -> (text, params) => rows, fetch, now } (tests inject a local PostgreSQL and a fake Google)
+export function createWorker(deps = {}) {
+  const makeQuery = deps.query ?? neonQuery;
+  const fetchImpl = deps.fetch ?? ((...a) => fetch(...a));
+  const now = deps.now ?? (() => Date.now());
+  const db = (env) => database(makeQuery(env), bindingOf(env), env.TFAI_CHANNEL_KEY);  // REV-024 H2I-B07
+  let provider;
+  let health = null;
+
+  // H-03: {ok, schema_head, schema_range, bindings_ok, data_class} or a generic 503
+  async function healthz(env) {
+    if (health && now() - health.at < HEALTH_TTL_MS) return jsonResponse(health.body, health.body.ok ? 200 : 503);
+    let body;
+    try {
+      const h = await db(env).health();
+      body = h && h.ok ? { ok: true, schema_head: h.schema_head, schema_range: h.schema_range,
+        bindings_ok: h.bindings_ok, data_class: h.data_class } : { ok: false };
+    } catch {
+      body = { ok: false };
+    }
+    health = { at: now(), body };
+    return jsonResponse(body, body.ok ? 200 : 503);
+  }
+
+  // H-04: one reservation of the UTC day (at most 20) before the provider registers a client; behind H-01
+  async function register(request, env, ctx) {
+    let r;
+    try {
+      r = await db(env).reserveRegistration();
+    } catch {
+      return jsonResponse({ error: 'temporarily_unavailable' }, 503);
+    }
+    if (!r || !r.ok) {
+      return r && r.code === 'E-DCR-LIMIT'
+        ? jsonResponse({ error: 'too_many_registrations' }, 429, { 'retry-after': '3600' })
+        : jsonResponse({ error: 'temporarily_unavailable' }, 503);
+    }
+    try {
+      return await provider.fetch(request, env, ctx);
+    } catch {
+      return jsonResponse({ error: 'temporarily_unavailable' }, 503);  // the reservation stays counted
+    }
+  }
+
+  const apiHandler = {
+    async fetch(request, env, ctx) {
+      const p = ctx.props ?? {};
+      // §13: the channel and the OAuth client of every call are recorded with each write
+      const cred = { user_id: String(p.user_id ?? ''), connection_id: String(p.connection_id ?? ''), channel: 'MCP',
+        client_id: String(p.client_id ?? '') };
+      return handleMcp(request, { db: db(env), env, cred });
+    },
+  };
+
+  // REV-034 (D2-01): an expected authorization failure (unknown client, an Allow sent twice, an expired or
+  // foreign-browser transaction) is shown as a page, or sent to the client's validated redirect URI when the library
+  // gives one; it never surfaces as an uncaught Worker exception.
+  const defaultHandler = {
+    async fetch(request, env) {
+      try {
+        return await route(request, env);
+      } catch (e) {
+        if (!(e instanceof AuthorizationError)) throw e;
+        if (e.redirectTo) return redirect(e.redirectTo);
+        return page('Cannot connect', `<h1>Cannot connect TaxFinanceAI</h1><p>${escapeHtml(e.description ?? e.code)}</p>`
+          + '<p>Close this window and start the connection again from your AI assistant (Claude or ChatGPT).</p>', new Headers(), 400);
+      }
+    },
+  };
+
+  async function route(request, env) {
+    {
+      const url = new URL(request.url);
+      const oauth = env.OAUTH_PROVIDER;
+      if (url.pathname === '/healthz') return healthz(env);
+      if (url.pathname === '/authorize' && request.method === 'GET') {
+        const authReq = await oauth.parseAuthRequest(request);
+        const d = await oauth.describeConsent(authReq);
+        const t = await oauth.beginConsent(authReq);
+        return page('Connect TaxFinanceAI', `<h1>Connect TaxFinanceAI</h1>`
+          + `<p><b>${escapeHtml(d.clientName)}</b> asks to use TaxFinanceAI tools for your companies.</p>`
+          + `<p>Tokens will be sent to <b>${escapeHtml(d.redirectHost ?? new URL(authReq.redirectUri).host)}</b>.</p>`
+          + `<p>You sign in with Google next. Only a provisioned account can sign in.</p>`
+          + `<form method="post" action="/authorize"><input type="hidden" name="handle" value="${escapeHtml(t.handle)}">`
+          + `<button name="decision" value="allow">Allow</button> <button name="decision" value="deny">Deny</button></form>`,
+        t.headers, 200, consentFormAction(authReq.redirectUri));
+      }
+      if (url.pathname === '/authorize' && request.method === 'POST') {
+        const form = await request.formData();
+        const handle = String(form.get('handle') ?? '');
+        if (form.get('decision') !== 'allow') {
+          const denied = await oauth.denyConsent(request, handle);
+          return redirect(denied.redirectTo, denied.headers);
+        }
+        const approved = await oauth.approveConsent(request, handle, { scope: SCOPES });
+        const g = await googleRedirect(env, url.origin, 'pending');
+        const up = await oauth.beginUpstream(approved.request,
+          { data: { verifier: g.verifier, nonce: g.nonce }, headers: approved.headers });
+        const target = new URL(g.url);
+        target.searchParams.set('state', up.state);
+        return redirect(target.toString(), up.headers);
+      }
+      if (url.pathname === '/callback' && request.method === 'GET') {
+        const resumed = await oauth.finishUpstream(request);
+        const id = await googleIdentity(env, url.origin, url.searchParams.get('code'), resumed.data, fetchImpl);
+        if (id.error) return page('Sign-in refused', '<p>Google sign-in could not be verified.</p>', resumed.headers, 403);
+        const s = await db(env).signin(id.subjectSha256, id.email);
+        if (!s.ok && s.code === 'E-SIGNIN-UNBOUND') {
+          // H-05: the person sees their own Google subject; the Owner binds it with tfai_identity_bind
+          return page('Not linked yet', '<p>This Google account is not linked to a TaxFinanceAI account yet.</p>'
+            + '<p>Give this identifier and your e-mail address to the Owner of TaxFinanceAI, then sign in again:</p>'
+            + `<p><code>${escapeHtml(id.subject)}</code></p>`, resumed.headers, 403);
+        }
+        if (!s.ok && (s.code === 'E-BINDING-MISMATCH' || s.code === 'E-MAINTENANCE')) {
+          return page('Unavailable', '<p>TaxFinanceAI is being updated. Try again later.</p>', resumed.headers, 503);
+        }
+        if (!s.ok) {
+          return page('Sign-in refused', `<p>This Google account is not linked to a TaxFinanceAI account (${escapeHtml(s.code)}).</p>`,
+            resumed.headers, 403);
+        }
+        const done = await oauth.completeAuthorization({ request: resumed.request, userId: String(s.user_id),
+          metadata: { provider: 'GOOGLE' }, scope: SCOPES, props: { user_id: String(s.user_id), connection_id: s.connection_id,
+            client_id: String(resumed.request?.clientId ?? '') } });
+        return redirect(done.redirectTo, resumed.headers);
+      }
+      return new Response('Not found', { status: 404 });
+    }
+  }
+
+  function build(origin) {
+    return new OAuthProvider({
+      apiRoute: '/mcp',
+      apiHandler,
+      defaultHandler,
+      authorizeEndpoint: '/authorize',
+      tokenEndpoint: '/oauth/token',
+      clientRegistrationEndpoint: '/register',
+      scopesSupported: SCOPES,
+      requiredScopes: SCOPES,
+      accessTokenTTL: 3600,
+      clientIdMetadataDocumentEnabled: false,  // W-11: no fetch of client-supplied metadata URLs; DCR only
+      resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin],
+        resource_name: 'TaxFinanceAI' },
+    });
+  }
+
+  return {
+    async fetch(request, env, ctx) {
+      const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
+      provider ??= build(origin);
+      const path = new URL(request.url).pathname;
+      if (path === '/app' || path.startsWith('/app/')) {
+        try {
+          return await handleWeb(request, { db: db(env), env, fetchImpl, origin });
+        } catch {
+          return new Response('TaxFinanceAI is unavailable. Try again later.', { status: 503,
+            headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+        }
+      }
+      if (path === '/register' && request.method === 'POST') return register(request, env, ctx);
+      return provider.fetch(request, env, ctx);
+    },
+  };
+}

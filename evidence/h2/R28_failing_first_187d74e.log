@@ -1,0 +1,17 @@
+# REV-028 failing-first run: tests/test_h2_r28_corrections.py (with tests/test_h2_i5_admission.py and the REV-028 request data) run against 187d74ecb5325e5988a588723bad94580f5c8229 (REV-028 stored, before the correction), in a worktree, on 2026-12-04T03:28:50Z. Expected: the three unframed-pipe-row cases (a conflicting Verdict or Commit reviewed row with a non-empty leading cell beside a valid row) fail; the framed and tab cases in every cell position (already refused by R27), the prose control, the real-record case, the READ UNCOMMITTED case (already refused by the R27 guard) and the traceability case pass. Builder evidence only.
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+INSTALL_OK db=tfai_test_main
+........FFF....                                                          [100%]
+=================================== FAILURES ===================================
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt28/tests/test_h2_r28_corrections.py:91: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt28/tests/test_h2_r28_corrections.py:91: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt28/tests/test_h2_r28_corrections.py:91: Failed: DID NOT RAISE AdmissionRefused
+=========================== short test summary info ============================
+FAILED tests/test_h2_r28_corrections.py::test_a_conflicting_header_row_with_a_nonempty_extra_cell_is_refused_beside_a_valid_row[UNFRAMED_LEAD_COMMIT]
+FAILED tests/test_h2_r28_corrections.py::test_a_conflicting_header_row_with_a_nonempty_extra_cell_is_refused_beside_a_valid_row[UNFRAMED_LEAD_VERDICT]
+FAILED tests/test_h2_r28_corrections.py::test_a_conflicting_header_row_with_a_nonempty_extra_cell_is_refused_beside_a_valid_row[UNFRAMED_LEAD_VERDICT_BARE]
+3 failed, 12 passed in 5.91s

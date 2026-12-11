@@ -1,0 +1,44 @@
+{
+  "manifest": "TFAI release manifest: shipped templates (global, no client content)",
+  "note": "sha256 = SHA-256 of the template spec as stored (jsonb text, UTF-8). A change to a shipped template must change this file in the same commit; tests/test_b16_skill_v2.py (T08-06) compares it with the database.",
+  "skill_templates": [
+    {
+      "key": "EVIDENCE_FIELDS_V1",
+      "version": 1,
+      "sha256": "475490354bc3c5d418c5b687319aa20b58db33bb6a9ead04d9d64eca3ea77819",
+      "enabled": false
+    },
+    {
+      "key": "TXN_CATEGORIZE_V1",
+      "version": 1,
+      "sha256": "13c4b55ab8439e7eef10f2393ee120a6d824bc6991ae1556a70913b8880d5094",
+      "enabled": true
+    },
+    {
+      "key": "WORKPAPER_DRAFT_V1",
+      "version": 1,
+      "sha256": "adf5d5e863532d5ca1d8513893125a7a91334723b0146b6d037029c3d012fd75",
+      "enabled": false
+    }
+  ],
+  "product_templates": [
+    {
+      "key": "GENERIC_DRAFT_V1",
+      "version": 1,
+      "sha256": "453bd11fe34b63447f734d5679faf85aa8e07758ec243b850358090beec34a34",
+      "enabled": true
+    },
+    {
+      "key": "HST_RETURN_V1",
+      "version": 1,
+      "sha256": "e50b058356795713b43fbc6e06dcf5d79888814516eaea836df86b00748210e9",
+      "enabled": false
+    },
+    {
+      "key": "ONTARIO_CCPC_T2_V1",
+      "version": 1,
+      "sha256": "777cfb1f0e56f60c86510d5f763bfa5d4eab3e6e29b2112e2064503c3acde0cb",
+      "enabled": false
+    }
+  ]
+}

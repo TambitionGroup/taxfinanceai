@@ -30,6 +30,12 @@ These may deadlock. PostgreSQL then aborts one transaction, which rolls back com
 
 **Membership identity is immutable** (migration 0010, S01R-02-R). `tfai_membership.company_id` and `user_id` cannot be updated by any writer (`E-MEMBERSHIP-IMMUTABLE`). The membership backstop therefore never has to consider an "old" company. Changes are status or role updates, or new rows.
 
+## Company-scoped writers through the H-1 call contract (T05-17)
+
+Every writing tool called through `tfai_api_call` with a company context first takes the backup lock (shared advisory, B-11A) and then the context company row `FOR KEY SHARE` (`tfai_lock_company_for_write`), before any tool work; tools that take L1 themselves (`tfai_tool.locks_company`: `member_invite`, `membership_change`) are exempt, otherwise two of them would deadlock upgrading the lock. `FOR KEY SHARE` conflicts only with `FOR UPDATE`, so writers never wait for each other, while a membership change or an account toggle (company `FOR UPDATE`) waits for in-flight writers and is waited for by later ones.
+
+Why: a writer locks its proposal and only reaches the company row at COMMIT, through the `KEY SHARE` of Django's `DEFERRABLE INITIALLY DEFERRED` foreign keys (e.g. `tfai_audit_event.company_id`); a membership change takes the company first and then, in its validity cascade, the proposals. Without the early `KEY SHARE` these two formed wait-for cycles (observed: approve vs confirmer revocation in both orders, attestation vs revocation), and an approval could commit unseen by the revocation's cascade. `tests/test_b06_concurrency.py` forces every pair in both orders; removing the lock fails three of them (mutation check, 2026-11-26). A writer that waited for a revocation of its own membership is then refused `E-NOT-FOUND`, like any revoked session.
+
 ## Re-checks after serialization (S01R-01)
 
 - Membership changes, invitations and acceptance first take the company lock (L1). Only then do they call `tfai_lock_active_actor(actor)`, which takes `FOR SHARE` on the actor's account row and refuses `E-AUTH-REQUIRED` if the account is inactive. A request that waited for a deactivation therefore sees that deactivation.
@@ -53,6 +59,18 @@ Two direct superuser transactions that change Owners of several companies in dif
 Two concurrent uploads to one company must not both classify themselves `UNIQUE` (or link to a record the other is creating). The upload serialises the identity decision per company with L0, held to the end of its transaction, so the second upload reads the first one's committed record. Uploads to different companies use different keys; a 64-bit hash collision between two company keys can only serialize those uploads, never link data across companies (identity queries are company-scoped by RLS). An L0 holder waits only on row locks taken by L1/L2 writers (FK key-share against an operator's `FOR UPDATE`); those writers never wait on L0, so no cycle exists. Covered by `tests/test_b04_sources.py::test_concurrent_identical_uploads_serialise_on_the_company_identity_lock`: a held L0 makes two identical uploads wait on it (observed in `pg_stat_activity`), and on release they classify `UNIQUE` + `EXACT_DUPLICATE`. Removing the lock fails the test (mutation check, 2026-11-26). Further tests (REV-CHATGPT-009): concurrent changed uploads under one filename (UNIQUE then CHANGED), same bytes under another filename (EXACT_DUPLICATE), A→B→A (exact bytes take precedence), and authority lost while waiting on L0 (controlled `E-AUTH-ROLE`, no record, DENY audit).
 
 Scope of the claim: L0 is ordered for today's single-operation upload transaction. It is not a proof for implicit FK checks in future multi-function transactions. When the backup drain lock (I-14, B-19) is added, that global shared lock must be taken **before** L0.
+
+## S03R advisory locks (REV-CHATGPT-011)
+
+All three are transaction-level advisory locks taken after the H-1 backup lock and the company `KEY SHARE`, held to COMMIT. None of them is ever taken shared and then exclusive in one transaction (no upgrade).
+
+| Lock | Exclusive | Shared | Purpose |
+|---|---|---|---|
+| `tfai-validity:<company>` (S03R-02) | `profile_set` (material change), `ledger_designate`, HIGH/CRITICAL exception cascade | `proposal_decide`, `posting_attest`, after the authority check | an approval or attestation and a change that invalidates it are seen in one order |
+| `tfai-account-lines:<account>` (S03R-04) | `statement_import`, after the source row lock | none | two imports into one account assign line identity one at a time; each duplicate search sees the other's committed lines |
+| `tfai-skill-policy:<company>` (S03R-07) | `provider_policy_set`, `skill_activate`, first after the authority check | `task_run_start`, `task_run_result`, first after the authority check (before the task row) | a run start or result and a policy or activation change are seen in one order |
+
+The S03R-07 lease check reads the actual clock (`clock_timestamp()` unless a test override is set) after the task lock and again immediately before draft writes, so a result that waited past the lease is abandoned.
 
 ## Tests
 

@@ -1,0 +1,89 @@
+# REV-024 correction tests run against the pre-correction commit e3e7561 (REV-024 stored): tests/test_h2_r24_corrections.py copied into a worktree of that commit.
+# Command: ops/run_tests.sh -q -p no:cacheprovider --tb=line -rA tests/test_h2_r24_corrections.py ; exit=1
+# Reading: 15 of 16 cases fail for the defect each describes (the generic entry step exists; a local runtime connection records an MCP client without a proof; Google requests start after a reopen; a decision does not wait for a request in flight; the sign-in exchanges the code after a reopen; a source is uploaded after its PROCESSED root was replaced; a destination folder is created under a replaced EXPORTS root; a registration does not wait for a completion or a transfer in flight; malformed, empty, duplicate and conflicting record rows are accepted). The passing case is the traceability check.
+
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+INSTALL_OK db=tfai_test_main
+FFFFFFFFFFFFFFF.                                                         [100%]
+=================================== FAILURES ===================================
+E   assert not [('tfai_call_entry_open',)]
+     +  where [('tfai_call_entry_open',)] = super_sql("SELECT proname FROM pg_proc WHERE proname IN ('tfai_call_entry_open', 'tfai_api_dispatch')")
+---------------------------- Captured stdout setup -----------------------------
+BOOTSTRAPPED first_user_id=1
+PROVISIONED user_id=2
+PROVISIONED user_id=3
+PROVISIONED user_id=4
+PROVISIONED user_id=5
+ENTITLEMENT_GRANTED user_id=4 kind=COMPANY_CREATE
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:130: assert not [('tfai_call_entry_open',)]
+E   AssertionError: {'ok': True, 'created': True, 'batch_id': 'd180b572-450c-4feb-90a3-27125c5cc439'}
+    assert True is not True
+     +  where True = <built-in method get of dict object at 0x7feddbe81100>('ok')
+     +    where <built-in method get of dict object at 0x7feddbe81100> = {'ok': True, 'created': True, 'batch_id': 'd180b572-450c-4feb-90a3-27125c5cc439'}.get
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:148: AssertionError: {'ok': True, 'created': True, 'batch_id': 'd180b572-450c-4feb-90a3-27125c5cc439'}
+E   AssertionError: assert ['account_email'] == []
+      Left contains one more item: 'account_email'
+      Use -v to get more diff
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:178: AssertionError: assert ['account_email'] == []
+E   Failed: DID NOT RAISE CommandError
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:193: Failed: DID NOT RAISE CommandError
+E   AssertionError: ['account_email', 'root_id', 'get', 'get', 'get', 'download', ...]
+    assert ([6] and ['get', 'get'...', 'get', ...] == []
+      Left contains 10 more items, first extra item: 'get'
+      Use -v to get more diff)
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:196: AssertionError: ['account_email', 'root_id', 'get', 'get', 'get', 'download', ...]
+E   AssertionError: the decision behind the media read: it did not wait (None None)
+    assert not True
+     +  where True = is_set()
+     +    where is_set = <threading.Event at 0x7feddbea4b90: set>.is_set
+     +      where <threading.Event at 0x7feddbea4b90: set> = <tests.test_h2_r23_corrections.Bg object at 0x7feddbea43b0>.done
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:67: AssertionError: the decision behind the media read: it did not wait (None None)
+E   Failed: DID NOT RAISE CommandError
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:247: Failed: DID NOT RAISE CommandError
+E   AssertionError: [('database-package.json', 1), ('55dfc5a0-db8a-4cb7-a20a-14cbfbabcae2', 2)]
+    assert [2] in ([1], [])
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:315: AssertionError: [('database-package.json', 1), ('55dfc5a0-db8a-4cb7-a20a-14cbfbabcae2', 2)]
+E   AssertionError: [('SYNwf7580ee75a6b71f858aa4', 'SYNwfc12b36b4442b34eb60b5')]
+    assert ([('SYNwf7580ee75a6b71f858aa4', 'SYNwfc12b36b4442b34eb60b5')] and False)
+     +  where False = all(<generator object test_an_exports_root_replaced_before_the_destination_is_created_receives_no_folder.<locals>.<genexpr> at 0x7feddbe0b440>)
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:347: AssertionError: [('SYNwf7580ee75a6b71f858aa4', 'SYNwfc12b36b4442b34eb60b5')]
+E   AssertionError: the registration behind the completion: it did not wait ({'folder_id': 'SYNwf81b58bd4cc8a0d26083a', 'chain': ['SYNwf81b58bd4cc8a0d26083a', 'SYNmydriveROOT0000'], 'version': 2, 'role': 'EXPORTS', 'root_id': 14, 'company_id': 'e16b74a7-5441-4c72-b77b-4e6a452925ac', 'root_version': 2} None)
+    assert not True
+     +  where True = is_set()
+     +    where is_set = <threading.Event at 0x7feddbeb7b00: set>.is_set
+     +      where <threading.Event at 0x7feddbeb7b00: set> = <tests.test_h2_r23_corrections.Bg object at 0x7feddbeb7d10>.done
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:67: AssertionError: the registration behind the completion: it did not wait ({'folder_id': 'SYNwf81b58bd4cc8a0d26083a', 'chain': ['SYNwf81b58bd4cc8a0d26083a', 'SYNmydriveROOT0000'], 'version': 2, 'role': 'EXPORTS', 'root_id': 14, 'company_id': 'e16b74a7-5441-4c72-b77b-4e6a452925ac', 'root_version': 2} None)
+E   AssertionError: the registration behind the transfer: it did not wait ({'folder_id': 'SYNwf75497620c7240b433b8a', 'chain': ['SYNwf75497620c7240b433b8a', 'SYNmydriveROOT0000'], 'version': 2, 'role': 'EXPORTS', 'root_id': 18, 'company_id': '8fb7a0fb-eaa9-4d9b-83d4-9da6797d8d82', 'root_version': 2} None)
+    assert not True
+     +  where True = is_set()
+     +    where is_set = <threading.Event at 0x7feddbeb66c0: set>.is_set
+     +      where <threading.Event at 0x7feddbeb66c0: set> = <tests.test_h2_r23_corrections.Bg object at 0x7feddbeb6b10>.done
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:67: AssertionError: the registration behind the transfer: it did not wait ({'folder_id': 'SYNwf75497620c7240b433b8a', 'chain': ['SYNwf75497620c7240b433b8a', 'SYNmydriveROOT0000'], 'version': 2, 'role': 'EXPORTS', 'root_id': 18, 'company_id': '8fb7a0fb-eaa9-4d9b-83d4-9da6797d8d82', 'root_version': 2} None)
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:441: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:441: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:441: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/work/ff24/tests/test_h2_r24_corrections.py:441: Failed: DID NOT RAISE AdmissionRefused
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED tests/test_h2_r24_corrections.py::test_every_rev024_finding_has_regression_cases
+FAILED tests/test_h2_r24_corrections.py::test_no_runtime_callable_function_selects_a_channel
+FAILED tests/test_h2_r24_corrections.py::test_a_local_runtime_connection_cannot_claim_an_mcp_client_without_the_workers_grant_proof
+FAILED tests/test_h2_r24_corrections.py::test_a_reopen_after_the_start_check_stops_the_first_google_request
+FAILED tests/test_h2_r24_corrections.py::test_a_reopen_during_a_google_request_stops_the_next_one[True]
+FAILED tests/test_h2_r24_corrections.py::test_a_reopen_during_a_google_request_stops_the_next_one[False]
+FAILED tests/test_h2_r24_corrections.py::test_a_decision_waits_for_a_google_request_in_flight
+FAILED tests/test_h2_r24_corrections.py::test_the_sign_in_revalidates_before_the_token_exchange
+FAILED tests/test_h2_r24_corrections.py::test_a_processed_root_replaced_after_the_source_check_never_sees_an_upload_of_that_source
+FAILED tests/test_h2_r24_corrections.py::test_an_exports_root_replaced_before_the_destination_is_created_receives_no_folder
+FAILED tests/test_h2_r24_corrections.py::test_a_registry_replacement_waits_for_a_completion_in_flight
+FAILED tests/test_h2_r24_corrections.py::test_a_registry_replacement_waits_for_a_custody_transfer_in_flight
+FAILED tests/test_h2_r24_corrections.py::test_a_malformed_newer_state_after_an_earlier_closure_refuses[PENDING]
+FAILED tests/test_h2_r24_corrections.py::test_a_malformed_newer_state_after_an_earlier_closure_refuses[EMPTY]
+FAILED tests/test_h2_r24_corrections.py::test_a_duplicate_finding_row_refuses
+FAILED tests/test_h2_r24_corrections.py::test_a_designation_naming_two_commits_or_a_malformed_reviewed_commit_refuses
+15 failed, 1 passed in 5.59s

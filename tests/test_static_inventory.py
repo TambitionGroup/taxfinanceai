@@ -75,6 +75,22 @@ REVIEWED_BOUNDARY = {
     (MIDDLEWARE_MODULE, "TenantContextMiddleware.process_view"):
         "3d82e76e6d189744607d20e58c666778d2c4c9905bb344fa5efe4904fe12ac8b",
 }
+# Architecture H-1: the database call contract is the context boundary for the MCP Worker (as the
+# middleware is for the web tier). Its file may set tenant settings; any change fails until reviewed.
+REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1d60e52c490301e29fb07b592799e33d2f9b5d",
+                         # B-11A + C-01 writer order: backup lock before the mode check; company KEY SHARE before tool work
+                         "api/sql/b11a_maintenance.sql": "bba87fdc91ce718d37615a8b15f4265b5e2aac92bf0bf94579f98e35f0c19a8c",
+                         # B-19: the B-11A contract plus the restore-quarantine allowlist (E-QUAR-FROZEN, audited)
+                         "api/sql/b19_quarantine_call.sql": "9903e65afd39d044d3c7c96be2a8ed167a4f6ab60a925248d9dabc7d8b94fa8a",
+                         # REV-013 S03R-07: the call contract also records the authenticated logical connection
+                         "api/sql/s03r_api_call.sql": "b0a871fc43794048e9f653788375c3ecff844af663f7cfbd3c631604e6ca644d",
+                         # REV-022 H2I-B06/B07: the B-19 contract as tfai_api_dispatch with the live APP session check
+                         # and the channel recorded by the call itself (submitted for the REV-022 delta review)
+                         "api/sql/r22_api_dispatch.sql": "877eb2cbff67b6d605a02db0c0856d66350d0ba8a6e6abb35ebdc6c5071eaa23",
+                         # REV-023 H2I-B07/H2J-B01/B06/B08: one dispatcher (tfai_api_call) without a channel argument; the
+                         # channel only from a protected per-transaction entry written by its entry point; the binding and
+                         # session checked after every lock (submitted for the REV-023 delta review)
+                         "api/sql/r23_api_dispatch.sql": "8d9ff96b8edb1628239d1ae054ab6c3941b41206521bb0eb9b414a1853a6b43d"}
 REVIEWED_SQL_SOURCE_RE = re.compile(
     r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
 
@@ -301,6 +317,11 @@ def scan(modules, sql=None):
     violations.extend(boundary_violations(trees))
     # Rule 1 (SQL)
     for rel, text in (sql or {}).items():
+        if rel in REVIEWED_SQL_BOUNDARY:
+            if hashlib.sha256(text.encode()).hexdigest() != REVIEWED_SQL_BOUNDARY[rel]:
+                violations.append(f"{rel}: reviewed SQL context boundary changed; review before updating "
+                                  "REVIEWED_SQL_BOUNDARY")
+            continue
         for m in SQL_TENANT_RE.finditer(text):
             violations.append(f"{rel}: product SQL writes tenant settings ({m.group(0)})")
     return violations

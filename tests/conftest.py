@@ -18,6 +18,10 @@ from urllib.parse import urlsplit, urlunsplit
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tfai_site.settings")
 os.environ["TFAI_ALLOWED_HOSTS"] = "127.0.0.1,localhost,testserver"
 
+from tests import netguard  # noqa: E402
+
+netguard.install()  # B-11: outbound-network failure mock for the whole session, before product code loads
+
 import django  # noqa: E402
 
 django.setup()
@@ -75,6 +79,84 @@ def super_sql(sql, params=None):
         return cur.fetchall() if cur.description else None
 
 
+def super_bound_sql(company, sql, params=None, paths=("VERIFIER",)):
+    """Test databases only (REV-023 H2I-B03): a superuser statement on a custody table, inside an Operator operation
+    of ``company`` bound to the statement's transaction (a custody commit outside one is refused), so the test
+    reaches the table's other rules."""
+    with psycopg.connect(super_dsn(), autocommit=True) as conn:
+        o = conn.execute("SELECT tfai_op_operation_open(%s::jsonb)", [json.dumps(
+            {"paths": list(paths), "company_id": str(company), "google_account": TEST_DRIVE_ACCOUNT,
+             "client_projects": {"reader": TEST_PROJECTS[0], "writer": TEST_PROJECTS[1]}})]).fetchone()[0]
+        with conn.transaction():
+            conn.execute("SELECT tfai_op_operation_bind(%s::jsonb)", [json.dumps({"operation_id": o["operation_id"]})])
+            cur = conn.execute(sql, params)
+            return cur.fetchall() if cur.description else None
+
+
+def set_data_class(dsn, value):
+    """Test databases only (H-2 I-5): the data class is switched by the superuser with triggers suspended. Every
+    functional test needs verified synthetic sources in ordinary companies, which the §4.2 data-class gate allows
+    only in class REAL; the gate itself is tested by switching back to SYNTHETIC. In a deployed instance the class
+    becomes REAL only through tfai_real_data_admit (the database refuses any other change)."""
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        with conn.transaction():
+            conn.execute("SET LOCAL session_replication_role = replica")
+            conn.execute("UPDATE tfai_instance SET data_class = %s WHERE id = 1", [value])
+
+
+# The synthetic compliance configuration of the test databases (REV-022 H2I-B03): every custody path needs a
+# PERMITTED decision whose account and OAuth client projects are the configured ones (the fake Drive's account).
+TEST_DRIVE_ACCOUNT = "owner@synthetic.invalid"
+TEST_CHANNEL_KEY = "5e" * 32  # synthetic; REV-024 H2I-B07 (deployed instances: tfai_channel_key, runbook §3)
+
+
+def call_bound(b, tool, cred, inp=None, client_id=None):
+    """The Worker's bound MCP call (tfai_api_call_bound with its grant proof; REV-024 H2I-B07) as tfai_app."""
+    client = cred.get("client_id", "claude-client") if client_id is None else client_id
+    with psycopg.connect(app_dsn(), autocommit=True) as conn:
+        return conn.execute("SELECT tfai_api_call_bound(%s::jsonb, %s, %s::jsonb, %s::jsonb, %s::jsonb)",
+                            [json.dumps(b), tool, json.dumps(cred), json.dumps(inp or {}, default=str),
+                             json.dumps(mcp_proof(cred, tool, client))]).fetchone()[0]
+
+
+def mcp_proof(cred, tool, client_id="claude-client"):
+    """The Worker's grant proof for one bound MCP call (REV-024 H2I-B07), computed as worker/src/db.js does."""
+    import hashlib
+    import hmac
+    import time
+    with psycopg.connect(super_dsn(), autocommit=True) as conn:
+        uid = conn.execute("SELECT instance_uid::text FROM tfai_instance WHERE id = 1").fetchone()[0]
+    ts, nonce = int(time.time()), secrets.token_hex(16)
+    msg = "|".join(["TFAI-MCP-1", uid, client_id, str(cred["user_id"]), str(cred["connection_id"]).lower(), tool,
+                    str(ts), nonce])
+    return {"client_id": client_id, "ts": ts, "nonce": nonce,
+            "mac": hmac.new(bytes.fromhex(TEST_CHANNEL_KEY), msg.encode(), hashlib.sha256).hexdigest()}
+TEST_PROJECTS = ["tfai-synthetic-reader", "tfai-synthetic-writer"]
+
+
+def record_test_compliance(dsn):
+    """Test databases only: a PERMITTED decision for every path, recorded by the superuser for the first user
+    (deployed instances record it with tfai_compliance_decide, runbook §8.3)."""
+    paths = {p: "PERMITTED" for p in ("AI_DRIVE_CONNECTOR", "OPERATOR_COPY", "VERIFIER", "EXPORT_WRITER", "DATABASE_RETENTION",
+                                      "INDEPENDENT_BACKUP", "DISCONNECTION_HANDLING")}
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute("INSERT INTO tfai_compliance_event (kind, decided_by_id, paths, google_account, cloud_project_ids, "
+                     "reason) SELECT 'DECIDE', min(id), %s::jsonb, %s, %s::jsonb, 'synthetic test configuration' "
+                     "FROM auth_user", [json.dumps(paths), TEST_DRIVE_ACCOUNT, json.dumps(TEST_PROJECTS)])
+
+
+def test_client_files(directory):
+    """OAuth client files naming the test projects (read locally for the compliance configuration check)."""
+    for var, project in (("TFAI_DRIVE_CLIENT_FILE", TEST_PROJECTS[0]), ("TFAI_DRIVE_WRITER_CLIENT_FILE", TEST_PROJECTS[1])):
+        f = Path(directory) / f"{var}.json"
+        f.write_text(json.dumps({"installed": {"project_id": project, "client_id": "synthetic"}}))
+        os.environ.setdefault(var, str(f))
+    os.environ.setdefault("TFAI_DRIVE_ACCOUNT", TEST_DRIVE_ACCOUNT)  # the account of the synthetic decision
+
+
+test_client_files.__test__ = False
+
+
 @pytest.fixture(scope="session")
 def bootstrapped(tmp_path_factory):
     """FC-01.01 bootstrap once per test session (the database is fresh)."""
@@ -82,6 +164,13 @@ def bootstrapped(tmp_path_factory):
     pw.write_text(secrets.token_urlsafe(18))
     email = synth_email("first-user")
     call_command("tfai_bootstrap", email=email, password_file=str(pw))
+    set_data_class(super_dsn(), "REAL")
+    record_test_compliance(super_dsn())
+    test_client_files(tmp_path_factory.mktemp("oauth-clients"))
+    # REV-024 H2I-B07: the Worker's channel key of the test databases (the Worker tests get it as TFAI_CHANNEL_KEY)
+    os.environ.setdefault("TFAI_CHANNEL_KEY", TEST_CHANNEL_KEY)
+    with psycopg.connect(migrator_dsn(), autocommit=True) as conn:
+        conn.execute("SELECT tfai_op_channel_key_set(%s::jsonb)", [json.dumps({"key_hex": TEST_CHANNEL_KEY})])
     return {"email": email, "password_file": str(pw)}
 
 
@@ -119,6 +208,15 @@ def pytest_runtest_makereport(item, call):
     outcome = yield
     rep = outcome.get_result()
     rep.tid_marks = [(m.name, m.args) for m in item.iter_markers() if m.name in ("tid", "env_optional")]
+
+
+@pytest.fixture(autouse=True)
+def _no_outbound_network():
+    """B-11: a test during which any outbound connection was attempted fails (T02-08, T04-14)."""
+    before = len(netguard.real_attempts())
+    yield
+    new = netguard.real_attempts()[before:]
+    assert not new, f"outbound network attempted: {new}"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -196,9 +294,14 @@ def pytest_sessionfinish(session, exitstatus):
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"run": RUN_ID, "commit": HEAD_COMMIT, "exitstatus": int(exitstatus),
                        "invocation": _invocation(session.config), "collected": _COLLECTED,
-                       "measured_target": _measure_target(), "results": _RESULTS},
+                       "measured_target": _measure_target(), "results": _RESULTS,
+                       "outbound_attempts": netguard.real_attempts()},
                       fh, indent=1)
 
 
 def new_uuid():
     return uuid.uuid4()
+
+
+# B-19: the isolated backup/restore world is shared by its two test modules (built once, on demand).
+from tests.b19_world import b19  # noqa: E402,F401

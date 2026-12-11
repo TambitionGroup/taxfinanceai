@@ -53,8 +53,11 @@ def test_pending_workspace_cpa_resolves_medium_but_not_high(fx):
     u, c = fx["u"], fx["C"]
     cpa = u["CPA-C"]
     assert super_sql("SELECT workspace_state FROM tfai_company WHERE id = %s", [c])[0][0] == "OWNER_PENDING"
+    # H-2 Owner amendment A-1 (DEV-06G D-G1): the CPA runs the verifier for a client company, also while pending
     medium = exc_id(upload(cpa, c, "pending-medium.txt", TEXT_INSTRUCTIONS), "UNTRUSTED_REQUEST")
     high_src = upload(cpa, c, "pending-high.txt", TEXT_BANK)
+    assert super_sql("SELECT r.committed_by_id FROM tfai_verification_receipt r WHERE r.source_id = %s", [high_src]) == \
+        [(cpa.pk,)]
     high = exc_id(high_src, "BANK_DETAIL_CHANGE")
     assert resolve(cpa, c, medium).status_code == 302
     resp = resolve(cpa, c, high, evidence="called supplier")

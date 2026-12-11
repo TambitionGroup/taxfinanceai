@@ -663,7 +663,11 @@ def test_derivation_refuses_mislabelled_or_undeclared_coverage(tmp_path):
     res = _derive(d)
     assert res.returncode != 0 and "tagged but not declared in Expected_Cases" in res.stderr
     (tmp_path / "u").mkdir()
-    d2 = write_valid_run(tmp_path / "u", commit=HEAD_COMMIT, cases=[("tests/test_t.py::test_a", ["T01-28"])])
+    import csv
+    declared = {r["Test_ID"] for r in csv.DictReader((ROOT / "tests" / "coverage_declarations.csv").open())}
+    undeclared = sorted(r["Test_ID"] for r in csv.DictReader((ROOT / "docs" / "TFAI_TEST_MVP_0.3_Candidate.csv").open())
+                        if r["Test_ID"] not in declared)[0]  # any TEST 0.3 row still without a declaration
+    d2 = write_valid_run(tmp_path / "u", commit=HEAD_COMMIT, cases=[("tests/test_t.py::test_a", [undeclared])])
     res = _derive(d2)
     assert res.returncode != 0 and "without a coverage declaration" in res.stderr
 

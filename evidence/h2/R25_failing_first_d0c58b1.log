@@ -1,0 +1,89 @@
+# REV-025 failing-first run: the new and changed regression cases (tests/test_h2_r25_corrections.py, tests/test_h2_r24_corrections.py and their helpers tests/pidtrack.py, tests/data/review_requests) run against d0c58b10bbd1e27a05970911a064d1f9dee7da72 (REV-025 stored, before the corrections), in a worktree, on 2026-12-04T01:18:12Z. Expected: every H2I-B03, H2I-B04 and H2L-N02 defect case fails; the real-record parse/linkage case, the traceability case and the R24 cases (whose H2L-N01 change only sharpens assertions) pass. Builder evidence only.
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+INSTALL_OK db=tfai_test_main
+FFFFFFFFFFFFFFF.FFF.................                                     [100%]
+=================================== FAILURES ===================================
+E   AssertionError: Regex pattern did not match.
+      Expected regex: 'E-DRIVE-CLIENT'
+      Actual message: "E-COMPLIANCE-CONFIG: the reader OAuth client's project is not in the compliance decision"
+---------------------------- Captured stdout setup -----------------------------
+BOOTSTRAPPED first_user_id=1
+PROVISIONED user_id=2
+PROVISIONED user_id=3
+PROVISIONED user_id=4
+PROVISIONED user_id=5
+ENTITLEMENT_GRANTED user_id=4 kind=COMPANY_CREATE
+/home/claude/wt25/tests/test_h2_r25_corrections.py:97: AssertionError: Regex pattern did not match.
+E   AssertionError: Regex pattern did not match.
+      Expected regex: 'E-DRIVE-CLIENT'
+      Actual message: 'E-DRIVE-REAUTH: sign in again with tfai_drive_login'
+/home/claude/wt25/tests/test_h2_r25_corrections.py:97: AssertionError: Regex pattern did not match.
+E   AssertionError: Regex pattern did not match.
+      Expected regex: 'E-DRIVE-CLIENT'
+      Actual message: "E-COMPLIANCE-CONFIG: the reader OAuth client's project is not in the compliance decision"
+/home/claude/wt25/tests/test_h2_r25_corrections.py:97: AssertionError: Regex pattern did not match.
+E   AssertionError: Regex pattern did not match.
+      Expected regex: 'E-DRIVE-CLIENT'
+      Actual message: 'E-DRIVE-REAUTH: sign in again with tfai_drive_login'
+/home/claude/wt25/tests/test_h2_r25_corrections.py:97: AssertionError: Regex pattern did not match.
+E   sources.drive.DriveError: PROTOCOL: the OAuth client JSON has no client_id (Desktop app client expected)
+/home/claude/wt25/sources/drive.py:135: sources.drive.DriveError: PROTOCOL: the OAuth client JSON has no client_id (Desktop app client expected)
+E   AssertionError: Regex pattern did not match.
+      Expected regex: 'E-DRIVE-CLIENT'
+      Actual message: 'E-DRIVE-LOGIN: no authorization received (or a wrong state)'
+/home/claude/wt25/tests/test_h2_r25_corrections.py:109: AssertionError: Regex pattern did not match.
+E   AssertionError: Regex pattern did not match.
+      Expected regex: 'E-DRIVE-CLIENT'
+      Actual message: 'E-DRIVE-LOGIN: no authorization received (or a wrong state)'
+/home/claude/wt25/tests/test_h2_r25_corrections.py:109: AssertionError: Regex pattern did not match.
+E   Failed: DID NOT RAISE CommandError
+/home/claude/wt25/tests/test_h2_r25_corrections.py:119: Failed: DID NOT RAISE CommandError
+E   AssertionError: assert {'installed':...2/auth', ...}} == {'installed':...etic-reader'}}
+      
+      Differing items:
+      {'installed': {'client_id': 'synthetic-r25.apps.example', 'client_secret': 'synthetic', 'project_id': 'tfai-synthetic-reader', 'auth_uri': 'https://accounts.google.com/o/oauth2/auth', ...}} != {'installed': {'client_id': 'synthetic-r25.apps.example', 'client_secret': 'synthetic', 'project_id': 'tfai-synthetic-reader'}}
+      Use -v to get more diff
+/home/claude/wt25/tests/test_h2_r25_corrections.py:134: AssertionError: assert {'installed':...2/auth', ...}} == {'installed':...etic-reader'}}
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt25/tests/test_h2_r25_corrections.py:189: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt25/tests/test_h2_r25_corrections.py:189: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt25/tests/test_h2_r25_corrections.py:189: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt25/tests/test_h2_r25_corrections.py:189: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt25/tests/test_h2_r25_corrections.py:189: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE Ambiguous
+/home/claude/wt25/tests/test_h2_r25_corrections.py:222: Failed: DID NOT RAISE Ambiguous
+E   AssertionError: assert not True
+     +  where True = nonce_seen({'client_id': 'claude-client', 'ts': 1796347079, 'nonce': 'd9decceb4eafd9e4183af117019e7817', 'mac': 'dd44e5e35a33ebde98add8518bbb38170d9c9d13de25cdb3d745a527d7851fb1'})
+/home/claude/wt25/tests/test_h2_r25_corrections.py:269: AssertionError: assert not True
+E   AssertionError: assert ('E-BINDING-MISMATCH' == 'E-BINDING-MISMATCH'
+      
+        E-BINDING-MISMATCH and not True)
+     +  where True = nonce_seen({'client_id': 'claude-client', 'ts': 1796347079, 'nonce': 'fb25b777c7e6d456a7fd31891e749ad5', 'mac': 'f87986e04d94b66868560689fa6a09ec47eea9853b0a87775ac259a67c9e5ea6'})
+/home/claude/wt25/tests/test_h2_r25_corrections.py:292: AssertionError: assert ('E-BINDING-MISMATCH' == 'E-BINDING-MISMATCH'
+E   TypeError: Unknown option(s) for tfai_channel_key command: verify. Valid options are: force_color, help, no_color, pythonpath, rotate, settings, skip_checks, stderr, stdout, traceback, verbosity, version.
+/home/claude/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/__init__.py:180: TypeError: Unknown option(s) for tfai_channel_key command: verify. Valid options are: force_color, help, no_color, pythonpath, rotate, settings, skip_checks, stderr, stdout, traceback, verbosity, version.
+=========================== short test summary info ============================
+FAILED tests/test_h2_r25_corrections.py::test_a_client_file_whose_effective_client_differs_from_the_checked_project_refuses_before_any_google_request[duplicate-installed]
+FAILED tests/test_h2_r25_corrections.py::test_a_client_file_whose_effective_client_differs_from_the_checked_project_refuses_before_any_google_request[metadata-first]
+FAILED tests/test_h2_r25_corrections.py::test_a_client_file_whose_effective_client_differs_from_the_checked_project_refuses_before_any_google_request[top-level-project]
+FAILED tests/test_h2_r25_corrections.py::test_a_client_file_whose_effective_client_differs_from_the_checked_project_refuses_before_any_google_request[unknown-field]
+FAILED tests/test_h2_r25_corrections.py::test_a_client_file_whose_effective_client_differs_from_the_checked_project_refuses_before_any_google_request[web-client]
+FAILED tests/test_h2_r25_corrections.py::test_the_sign_in_refuses_an_ambiguous_client_file_before_the_consent_address[False]
+FAILED tests/test_h2_r25_corrections.py::test_the_sign_in_refuses_an_ambiguous_client_file_before_the_consent_address[True]
+FAILED tests/test_h2_r25_corrections.py::test_admission_reads_the_client_projects_with_the_same_strict_parser
+FAILED tests/test_h2_r25_corrections.py::test_a_canonical_client_file_builds_exactly_the_client_the_operation_approved
+FAILED tests/test_h2_r25_corrections.py::test_a_newer_row_without_a_state_after_an_earlier_closure_refuses[NOSTATE]
+FAILED tests/test_h2_r25_corrections.py::test_a_newer_row_without_a_state_after_an_earlier_closure_refuses[NOSTATE_TAB]
+FAILED tests/test_h2_r25_corrections.py::test_an_extra_conflicting_commit_cell_refuses
+FAILED tests/test_h2_r25_corrections.py::test_an_ambiguous_final_verdict_refuses[VERDICT2]
+FAILED tests/test_h2_r25_corrections.py::test_an_ambiguous_final_verdict_refuses[VERDICTX]
+FAILED tests/test_h2_r25_corrections.py::test_the_header_rows_of_the_supported_formats_parse_exactly
+FAILED tests/test_h2_r25_corrections.py::test_a_call_refused_in_maintenance_does_not_consume_its_proof
+FAILED tests/test_h2_r25_corrections.py::test_a_call_that_waited_through_a_deployment_transition_does_not_consume_its_proof
+FAILED tests/test_h2_r25_corrections.py::test_the_channel_key_is_not_readable_by_the_runtime_and_is_verifiable_without_change
+18 failed, 18 passed in 608.32s (0:10:08)

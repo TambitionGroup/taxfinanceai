@@ -1,5 +1,6 @@
-"""REV-CHATGPT-009 S02R-03 (bounded, fail-closed extraction; upload cap at ingress),
-S02R-04 (blob store containment and durability) and S02R-05 (DENY audit) for sources.
+"""REV-CHATGPT-009 S02R-03 (bounded, fail-closed extraction; configured size cap) for sources.
+H-2 (DEV-06G I-1): extraction is the verifier's (sources.extract, as tests/test_b04_sources.upload runs it);
+the web upload and the blob store of S02R-03 ingress and S02R-04 are retired with the content store (§12).
 
 All files are synthetic and generated here."""
 import io
@@ -11,13 +12,12 @@ from pathlib import Path
 
 import pypdf
 import pytest
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 
 from .conftest import super_sql
 from .fixtures import make_user
-from .test_b03_membership import accept, create_self, error_code, grant, http, invite
-from .test_b04_sources import TEXT_BANK, blob_path, exceptions_for, record, searchable_pdf, upload
+from .test_b03_membership import accept, create_self, grant, invite
+from .test_b04_sources import TEXT_BANK, exceptions_for, record, searchable_pdf, upload
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -93,7 +93,8 @@ def test_text_over_the_extraction_budget_fails_closed_instead_of_truncating(fx):
     assert (r["processing"], r["text_sha"]) == ("EXTRACTION_FAILED", None)
     assert [e[0] for e in exceptions_for(sid)] == ["UNSUPPORTED_FORMAT"]
     assert "budget" in fail_reason(sid)
-    assert blob_path(a, r["sha"]).read_bytes() == data  # original retained
+    assert r["sha"] and super_sql("SELECT integrity_state FROM tfai_source_record WHERE id = %s", [sid])[0][0] == \
+        "VERIFIED"  # the original's bytes are still proven
 
 
 def test_pdf_text_over_the_budget_fails_closed(fx):
@@ -174,155 +175,11 @@ def test_upload_handler_stops_spooling_at_the_cap():
         assert h2.receive_data_chunk(b"a", 0) is None and req2.tfai_upload_over_limit
 
 
-def test_oversized_upload_is_refused_at_ingress_with_deny_audit(fx):
-    u, a = fx["u"], fx["A"]
-    before = super_sql("SELECT count(*) FROM tfai_source_record WHERE company_id = %s", [a])[0][0]
-    with override_settings(TFAI_UPLOAD_MAX_BYTES=1000):
-        resp = http(u["USER-A"]).post(f"/c/{a}/sources/", {"file": SimpleUploadedFile("big.txt", b"x" * 5000)})
-    assert resp.status_code == 422 and error_code(resp) == "E-FMT-SIZE"
-    assert super_sql("SELECT count(*) FROM tfai_source_record WHERE company_id = %s", [a])[0][0] == before
-    codes = super_sql("SELECT detail->>'code' FROM tfai_audit_event WHERE actor_user_id = %s "
-                      "AND action = 'DENY_SOURCE_UPLOAD' AND subject_ref = %s", [u["USER-A"].pk, f"company:{a}"])
-    assert codes == [("E-FMT-SIZE",)]
-
-
-# ---------------------------------------------------------------- S02R-04 blob store containment and integrity
-def deny_codes(user, action, subject_ref):
-    return [r[0] for r in super_sql("SELECT detail->>'code' FROM tfai_audit_event WHERE actor_user_id = %s "
-                                    "AND action = %s AND subject_ref = %s ORDER BY id", [user.pk, action, subject_ref])]
-
-
-def test_missing_blob_file_is_a_controlled_integrity_refusal(fx):
-    u, a = fx["u"], fx["A"]
-    sid = upload(u["USER-A"], a, "will-vanish.csv", b"a,b\n21,22\n")
-    path = blob_path(a, record(sid)["sha"])
-    path.unlink()
-    resp = http(u["USER-A"]).get(f"/c/{a}/sources/{sid}/download")
-    assert resp.status_code == 500 and error_code(resp) == "E-BLOB-INTEGRITY"
-    assert deny_codes(u["USER-A"], "DENY_SOURCE_DOWNLOAD", f"source:{sid}") == ["E-BLOB-INTEGRITY"]
-
-
-def test_symlinked_blob_file_is_never_followed(fx, tmp_path):
-    u, a = fx["u"], fx["A"]
-    data = b"a,b\n23,24\n"
-    sid = upload(u["USER-A"], a, "symlinked.csv", data)
-    path = blob_path(a, record(sid)["sha"])
-    outside = tmp_path / "outside-copy"
-    outside.write_bytes(data)  # identical bytes: the link itself is the refusal reason
-    path.unlink()
-    path.symlink_to(outside)
-    resp = http(u["USER-A"]).get(f"/c/{a}/sources/{sid}/download")
-    assert resp.status_code == 500 and error_code(resp) == "E-BLOB-INTEGRITY"
-
-
-def test_company_directory_symlink_outside_the_blob_root_is_refused(fx, tmp_path):
-    u, b = fx["u"], fx["B"]
-    from django.conf import settings
-
-    company_dir = Path(settings.TFAI_BLOB_ROOT) / str(b)
-    assert not company_dir.exists()
-    company_dir.symlink_to(tmp_path)
-    try:
-        before = super_sql("SELECT count(*) FROM tfai_source_record WHERE company_id = %s", [b])[0][0]
-        resp = http(u["OWNER-B"]).post(f"/c/{b}/sources/", {"file": SimpleUploadedFile("escape.csv", b"a,b\n1,1\n")})
-        assert resp.status_code == 500 and error_code(resp) == "E-BLOB-INTEGRITY"
-        assert super_sql("SELECT count(*) FROM tfai_source_record WHERE company_id = %s", [b])[0][0] == before
-        assert not any(tmp_path.rglob("*"))  # nothing written through the link
-    finally:
-        company_dir.unlink()
-
-
-def test_reuse_checks_the_registered_size_and_storage_key(fx):
-    u, a = fx["u"], fx["A"]
-    import hashlib
-
-    data = b"a,b\n25,26\n"
-    sha = hashlib.sha256(data).hexdigest()
-    super_sql("INSERT INTO tfai_source_blob (company_id, sha256, size_bytes, storage_key, created_at) "
-              "VALUES (%s, %s, %s, %s, now())", [a, sha, len(data) + 1, f"{a}/{sha[:2]}/{sha}"])
-    resp = http(u["USER-A"]).post(f"/c/{a}/sources/", {"file": SimpleUploadedFile("meta.csv", data)})
-    assert resp.status_code == 500 and error_code(resp) == "E-BLOB-INTEGRITY"
-    assert super_sql("SELECT count(*) FROM tfai_source_record WHERE company_id = %s AND blob_sha256 = %s",
-                     [a, sha])[0][0] == 0
-
-
-def test_tampered_existing_file_is_not_reused(fx):
-    u, a = fx["u"], fx["A"]
-    data = b"a,b\n27,28\n"
-    sid = upload(u["USER-A"], a, "tamper.csv", data)
-    path = blob_path(a, record(sid)["sha"])
-    os.chmod(path, 0o640)
-    path.write_bytes(b"tampered")
-    resp = http(u["USER-A"]).post(f"/c/{a}/sources/", {"file": SimpleUploadedFile("tamper-again.csv", data)})
-    assert resp.status_code == 500 and error_code(resp) == "E-BLOB-INTEGRITY"
-
-
-def test_blob_publication_fsyncs_file_and_directory(fx, monkeypatch):
-    u, a = fx["u"], fx["A"]
-    import stat
-
-    from sources import services
-
-    synced = []
-    real = os.fsync
-
-    def spy(fd):
-        synced.append(stat.S_ISDIR(os.fstat(fd).st_mode))
-        return real(fd)
-
-    monkeypatch.setattr(services.os, "fsync", spy)
-    upload(u["USER-A"], a, "fsync.csv", b"a,b\n29,30\n")
-    assert False in synced and True in synced  # the file, then its directory after the rename
-
-
-# ---------------------------------------------------------------- S02R-04 startup guard
-def test_blob_root_guard_requires_disjoint_existing_writable_root(tmp_path):
-    from django.conf import settings
-
-    from tenancy.runtime_guard import blob_root_errors
-
-    static = Path(settings.BASE_DIR) / "tenancy" / "static"
-    link = tmp_path / "link-into-static"
-    link.symlink_to(static, target_is_directory=True)
-    cases = {"inside web root": static / "blobs", "contains web root": Path(settings.BASE_DIR),
-             "symlink into web root": link, "missing": tmp_path / "absent"}
-    ids = {}
-    for label, root in cases.items():
-        with override_settings(TFAI_BLOB_ROOT=root):
-            ids[label] = [e.id for e in blob_root_errors()]
-    assert ids == {"inside web root": ["tfai.E005"], "contains web root": ["tfai.E005"],
-                   "symlink into web root": ["tfai.E005"], "missing": ["tfai.E006"]}
-    with override_settings(TFAI_BLOB_ROOT=tmp_path):
-        assert blob_root_errors() == []
-
-
-def test_wsgi_load_refused_when_blob_root_overlaps_a_web_root():
-    from .test_c03_runtime_config import load_wsgi, runtime_env
-
-    env = runtime_env()
-    env["TFAI_BLOB_ROOT"] = str(ROOT)  # contains every app's static directory
-    res = load_wsgi(env)
-    assert res.returncode != 0 and "WSGI_LOADED" not in res.stdout and "tfai.E005" in res.stderr
-
-
-def test_image_and_compose_provision_a_persistent_writable_blob_volume():
-    import json
-
-    from .test_c03_runtime_config import DOCKER, _docker_ok, canary_files
-
+def test_no_web_upload_route_and_no_blob_volume_remain():
+    """H-2 §12: the runtime never receives an original; the image and Compose carry no blob volume."""
     docker = (ROOT / "Dockerfile").read_text()
-    assert "mkdir -p /app/var/blobs" in docker and "chown -R tfai:tfai /app/var" in docker
-    assert docker.index("chown -R tfai:tfai /app/var") < docker.index("USER tfai")
-    if not _docker_ok():
-        pytest.skip("docker daemon unavailable")
-    with canary_files():
-        res = subprocess.run([DOCKER, "compose", "--profile", "operator", "config", "--format", "json"], cwd=ROOT,
-                             capture_output=True, text=True, timeout=60)
-    assert res.returncode == 0, res.stderr[-1500:]
-    cfg = json.loads(res.stdout)
-    for name in ("app", "operator"):
-        svc = cfg["services"][name]
-        mounts = [(v["type"], v["source"], v["target"]) for v in svc.get("volumes", [])]
-        assert ("volume", "tfai_blobs", "/app/var/blobs") in mounts, (name, mounts)
-        assert svc["environment"]["TFAI_BLOB_ROOT"] == "/app/var/blobs"
-    assert "tfai_blobs" in cfg["volumes"]
+    compose = (ROOT / "compose.yaml").read_text()
+    assert "blobs" not in docker and "TFAI_BLOB_ROOT" not in docker
+    assert "blobs" not in compose and "TFAI_BLOB_ROOT" not in compose
+
+

@@ -1,0 +1,48 @@
+# REV-027 failing-first run: tests/test_h2_r27_corrections.py (with tests/test_h2_i5_admission.py and the REV-027 request data) run against f34517db7f21750fb29306820d42edf91d9a175c (REV-027 stored, before the corrections), in a worktree, on 2026-12-04T02:48:32Z. Expected: the four leading-empty-cell header cases and both H2M-B01 cases fail (the old-key proof from a snapshot older than the rotation was ADMITTED: {'ok': True, ...}); the prose control, the real-record case, the H2N-N02 same-nonce case (already fail-closed on R26) and the traceability case pass. Builder evidence only.
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+INSTALL_OK db=tfai_test_main
+FFFF..FF..                                                               [100%]
+=================================== FAILURES ===================================
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt27/tests/test_h2_r27_corrections.py:90: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt27/tests/test_h2_r27_corrections.py:90: Failed: DID NOT RAISE AdmissionRefused
+E   AssertionError: TFAI-REV-SYN-063: the implementation review must be the last record and its verdict APPROVE (verdict missing)
+    assert "TFAI-REV-SYN-063: malformed 'Verdict' row" in 'TFAI-REV-SYN-063: the implementation review must be the last record and its verdict APPROVE (verdict missing)'
+/home/claude/wt27/tests/test_h2_r27_corrections.py:102: AssertionError: TFAI-REV-SYN-063: the implementation review must be the last record and its verdict APPROVE (verdict missing)
+E   AssertionError: TFAI-REV-SYN-064: the request does not designate the record's reviewed commit; no implementation review record with a reviewed commit in the list
+    assert "TFAI-REV-SYN-064: malformed 'Commit reviewed' row" in "TFAI-REV-SYN-064: the request does not designate the record's reviewed commit; no implementation review record with a reviewed commit in the list"
+/home/claude/wt27/tests/test_h2_r27_corrections.py:102: AssertionError: TFAI-REV-SYN-064: the request does not designate the record's reviewed commit; no implementation review record with a reviewed commit in the list
+E   AssertionError: {'ok': True, 'created': True, 'batch_id': 'c618a333-b85c-4a29-af18-ed4ac944f5ae'}
+    assert (True is not True)
+     +  where True = <built-in method get of dict object at 0x7efebd915c40>('ok')
+     +    where <built-in method get of dict object at 0x7efebd915c40> = {'ok': True, 'created': True, 'batch_id': 'c618a333-b85c-4a29-af18-ed4ac944f5ae'}.get
+---------------------------- Captured stdout setup -----------------------------
+BOOTSTRAPPED first_user_id=1
+PROVISIONED user_id=2
+PROVISIONED user_id=3
+PROVISIONED user_id=4
+PROVISIONED user_id=5
+ENTITLEMENT_GRANTED user_id=4 kind=COMPANY_CREATE
+/home/claude/wt27/tests/test_h2_r27_corrections.py:160: AssertionError: {'ok': True, 'created': True, 'batch_id': 'c618a333-b85c-4a29-af18-ed4ac944f5ae'}
+E   AssertionError: (<IsolationLevel.REPEATABLE_READ: 3>, {'ok': True, 'companies': [{'role': 'OWNER', 'company_id': 'a3020306-7f12-4e1b-8b94-5cfd094499a4', 'legal_name': 'CO-R22 Synthetic', 'workspace_state': 'ACTIVE'}]})
+    assert ({'ok': True, ...': 'ACTIVE'}]} == {'ok': False,...EL-ISOLATION'}
+      
+      Differing items:
+      {'ok': True} != {'ok': False}
+      Left contains 1 more item:
+      {'companies': [{'company_id': 'a3020306-7f12-4e1b-8b94-5cfd094499a4',
+                      'legal_name': 'CO-R22 Synthetic',
+                      'role': 'OWNER',...
+      
+      ...Full output truncated, use '-vv' to show)
+/home/claude/wt27/tests/test_h2_r27_corrections.py:183: AssertionError: (<IsolationLevel.REPEATABLE_READ: 3>, {'ok': True, 'companies': [{'role': 'OWNER', 'company_id': 'a3020306-7f12-4e1b-8b94-5cfd094499a4', 'legal_name': 'CO-R22 Synthetic', 'workspace_state': 'ACTIVE'}]})
+=========================== short test summary info ============================
+FAILED tests/test_h2_r27_corrections.py::test_a_header_row_with_a_leading_extra_cell_is_never_skipped[VERDICT_EXTRA-more than one 'Verdict' row]
+FAILED tests/test_h2_r27_corrections.py::test_a_header_row_with_a_leading_extra_cell_is_never_skipped[COMMIT_EXTRA-more than one 'Commit reviewed' row]
+FAILED tests/test_h2_r27_corrections.py::test_a_header_row_with_a_leading_extra_cell_is_never_skipped[VERDICT_ONLY_LEADING-malformed 'Verdict' row]
+FAILED tests/test_h2_r27_corrections.py::test_a_header_row_with_a_leading_extra_cell_is_never_skipped[COMMIT_ONLY_LEADING-malformed 'Commit reviewed' row]
+FAILED tests/test_h2_r27_corrections.py::test_no_old_key_proof_is_admitted_after_a_rotation_even_from_an_older_snapshot
+FAILED tests/test_h2_r27_corrections.py::test_the_entry_step_refuses_any_isolation_level_but_read_committed
+6 failed, 4 passed in 4.27s

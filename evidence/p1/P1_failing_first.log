@@ -1,0 +1,19 @@
+HEAD=9c2f2fea8b8194dc0eaf99ed09635fb1b1026201 (P1 implementation removed; P1 tests present)
+            # Command object passed in.
+            # Command object passed in.
+FAILED tests/test_p1_operator_copy.py::test_the_writer_creates_and_the_verifier_registers_the_processed_root
+FAILED tests/test_p1_operator_copy.py::test_an_operator_copy_becomes_a_verified_source_through_the_unchanged_candidate_and_verifier
+FAILED tests/test_p1_operator_copy.py::test_the_operator_copy_refuses_what_is_not_a_stable_inbox_file
+FAILED tests/test_p1_operator_copy.py::test_the_operator_copy_path_must_be_permitted
+FAILED tests/test_p1_operator_copy.py::test_the_operator_copy_commands - djan...
+FAILED tests/test_h2_i5_admission.py::test_the_phase1_waiver_replaces_the_drill_only_when_typed_once_by_the_owner_and_named
+FAILED tests/test_h2_i5_admission.py::test_a_reopened_path_refuses_at_the_start_and_in_the_commit
+FAILED tests/test_b11_inventory.py::test_routes_commands_and_workers_match_the_allowlist
+FAILED tests/test_b11_inventory.py::test_processing_sources_makes_no_outbound_call
+FAILED tests/test_b11_inventory.py::test_ledger_readback_and_reconcile_flows_make_no_outbound_call
+10 failed, 3 passed in 1.21s
+# SR-01 (P1 self-review): before the coalesce fix in tfai_op_admit, test_the_phase1_waiver_... failed at
+#   assert h2.op_code("tfai_op_admit", payload) == "E-ADMIT-STALE"
+# with SQLSTATE 23514 (check constraint tfai_admission_drill_or_waiver): an admission payload without
+# phase1_waiver_id made v_waived NULL, which skipped both the stale-waiver check and the drill check; only the
+# table constraint stopped the insert. Fixed in operations/sql/p1_phase1.sql (coalesce(..., false)).

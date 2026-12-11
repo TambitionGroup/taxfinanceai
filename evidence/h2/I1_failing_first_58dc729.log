@@ -1,0 +1,34 @@
+# H-2 I-1 tests run against the pre-change commit 58dc729 (tests copied into a worktree of that commit).
+# Command: ops/run_tests.sh -q -p no:cacheprovider tests/test_h2_i1_custody.py ; exit=1
+# Cause of every error and the failure (first lines of the full log): psycopg.errors.UndefinedTable: relation "tfai_drive_root" does not exist
+=========================== short test summary info ============================
+ERROR tests/test_h2_i1_custody.py::test_r2_and_blob_store_are_removed - psyco...
+ERROR tests/test_h2_i1_custody.py::test_candidate_is_a_pending_claim_that_nothing_can_use
+ERROR tests/test_h2_i1_custody.py::test_candidate_input_is_validated - psycop...
+ERROR tests/test_h2_i1_custody.py::test_commit_proves_the_bytes_and_creates_receipt_binding_and_observation
+ERROR tests/test_h2_i1_custody.py::test_commit_is_idempotent_on_its_receipt_and_decides_once
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[m1 != m2-<lambda>-E-VERIFY-UNSTABLE]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[partial read-<lambda>-E-VERIFY-PARTIAL-READ]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[provider checksum-<lambda>-E-VERIFY-CHECKSUM]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[provider md5-<lambda>-E-VERIFY-CHECKSUM]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[google native-<lambda>-E-VERIFY-TYPE]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[shortcut-<lambda>-E-VERIFY-TYPE]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[trashed-<lambda>-E-VERIFY-TRASHED]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[multi-parent-<lambda>-E-VERIFY-CHAIN]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[shared drive-<lambda>-E-VERIFY-CHAIN]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[wrong file-<lambda>-E-VERIFY-FILE-MISMATCH]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[stale root version-<lambda>-E-VERIFY-ROOT-VERSION]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[text differs-<lambda>-E-VERIFY-TEXT]
+ERROR tests/test_h2_i1_custody.py::test_a_failed_check_rejects_the_candidate_terminally[local reject-<lambda>-E-TEXT-ENCODING]
+ERROR tests/test_h2_i1_custody.py::test_inbox_original_and_copy_must_hold_the_same_bytes
+ERROR tests/test_h2_i1_custody.py::test_chain_rule_exactly_one_registered_root_of_the_claimed_company_and_role
+ERROR tests/test_h2_i1_custody.py::test_only_the_owner_commits_and_the_runtime_cannot_decide
+ERROR tests/test_h2_i1_custody.py::test_identity_is_assigned_among_verified_sources_at_commit
+ERROR tests/test_h2_i1_custody.py::test_pdf_text_is_evidence_only_masked_or_the_extraction_failed
+ERROR tests/test_h2_i1_custody.py::test_receipts_bindings_observations_and_batches_are_append_only
+ERROR tests/test_h2_i1_custody.py::test_custody_state_follows_the_latest_observation_of_the_active_binding
+ERROR tests/test_h2_i1_custody.py::test_freshness_window_and_root_version_change_make_custody_unconfirmed
+ERROR tests/test_h2_i1_custody.py::test_an_observation_of_a_superseded_binding_never_changes_the_state
+ERROR tests/test_h2_i1_custody.py::test_root_registration_refuses_overlap_in_both_directions_and_stale_inventory
+FAILED tests/test_h2_i1_custody.py::test_a_new_processed_root_version_unconfirms_custody_until_observed_again
+1 failed, 28 errors in 1.08s

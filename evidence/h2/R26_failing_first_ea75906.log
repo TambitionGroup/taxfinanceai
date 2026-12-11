@@ -1,0 +1,40 @@
+# REV-026 failing-first run: tests/test_h2_r26_corrections.py (with tests/test_h2_i5_admission.py and the REV-026 request data) run against ea7590686181c2879fa69030e6d401be5b9c215e (REV-026 stored, before the corrections), in a worktree, on 2026-12-04T02:02:58Z. Expected: every H2I-B04 trailing-empty-cell case and every H2M-B01 case fails (a KeyError 'code' means the call SUCCEEDED: the expired proof, or the replay, was accepted); the interior-empty-cell case (already refused), the real-record case and the traceability case pass. Builder evidence only.
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+INSTALL_OK db=tfai_test_main
+F.FFF.FFF.                                                               [100%]
+=================================== FAILURES ===================================
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt26/tests/test_h2_r26_corrections.py:97: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt26/tests/test_h2_r26_corrections.py:97: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt26/tests/test_h2_r26_corrections.py:97: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/wt26/tests/test_h2_r26_corrections.py:97: Failed: DID NOT RAISE AdmissionRefused
+E   KeyError: 'code'
+---------------------------- Captured stdout setup -----------------------------
+BOOTSTRAPPED first_user_id=1
+PROVISIONED user_id=2
+PROVISIONED user_id=3
+PROVISIONED user_id=4
+PROVISIONED user_id=5
+ENTITLEMENT_GRANTED user_id=4 kind=COMPANY_CREATE
+/home/claude/wt26/tests/test_h2_r26_corrections.py:169: KeyError: 'code'
+E   KeyError: 'code'
+/home/claude/wt26/tests/test_h2_r26_corrections.py:188: KeyError: 'code'
+E   AssertionError: (None, None)
+    assert not True
+     +  where True = is_set()
+     +    where is_set = <threading.Event at 0x7ffbab3c2e70: set>.is_set
+     +      where <threading.Event at 0x7ffbab3c2e70: set> = <tests.pidtrack.Op object at 0x7ffbab3c2b70>.done
+/home/claude/wt26/tests/test_h2_r26_corrections.py:207: AssertionError: (None, None)
+=========================== short test summary info ============================
+FAILED tests/test_h2_r26_corrections.py::test_a_final_header_row_with_an_extra_empty_cell_refuses[VERDICT_TRAILING-Verdict]
+FAILED tests/test_h2_r26_corrections.py::test_a_final_header_row_with_an_extra_empty_cell_refuses[COMMIT_TRAILING-Commit reviewed]
+FAILED tests/test_h2_r26_corrections.py::test_a_final_header_row_with_an_extra_empty_cell_refuses[TAB_VERDICT-Verdict]
+FAILED tests/test_h2_r26_corrections.py::test_a_final_header_row_with_an_extra_empty_cell_refuses[TAB_COMMIT-Commit reviewed]
+FAILED tests/test_h2_r26_corrections.py::test_a_proof_that_expires_while_its_call_waits_is_refused_and_not_consumed
+FAILED tests/test_h2_r26_corrections.py::test_a_used_proof_whose_nonce_ages_out_while_its_replay_waits_is_refused
+FAILED tests/test_h2_r26_corrections.py::test_a_key_rotation_waits_for_an_mcp_call_in_flight
+7 failed, 3 passed in 4.20s

@@ -1,0 +1,287 @@
+"""B-19 test world: isolated synthetic instances for backup, verify, restore and quarantine release.
+
+These instances are installed fresh on the same disposable test cluster (``tfai_test_*`` names, same
+roles), so a backup and a restore act on a database of their own. H-2: sources are registered as
+candidates and proven by the verifier's Operator commit against a synthetic Drive (tests/h2.py); the
+archive holds the database only. Everything is synthetic.
+"""
+import datetime
+import hashlib
+import json
+import os
+import secrets
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+import psycopg
+import pytest
+
+from . import h2
+from .conftest import RUN, record_test_compliance, set_data_class, synth_email
+from .test_b05_banking import BANK_MAP
+
+ROOT = Path(__file__).resolve().parent.parent
+PY = os.environ.get("TFAI_PYTHON", sys.executable)
+
+BASE = {"date_column": "date", "date_format": "%Y-%m-%d", "account_column": "account", "debit_column": "debit",
+        "credit_column": "credit"}
+HDR = {"header_rows": "2", "period_start_label": "From", "period_end_label": "To"}
+MEMO_GROUP = dict({**BASE, **HDR}, memo_column="memo", group_column="journal", entry_identity="GROUP_COLUMN")
+MEMO_NOGROUP = dict({**BASE, **HDR}, memo_column="memo")  # no entry identity: form UNSUPPORTED
+KEY_NOMEMO = dict({**BASE, **HDR}, external_key_column="entry_id", entry_identity="EXTERNAL_KEY")
+LEDGER_HEADER = ("entry_id", "journal", "date", "account", "debit", "credit", "memo")
+LINES = [{"account": "6200 Office", "side": "DEBIT", "amount": "120.00", "currency": "CAD"},
+         {"account": "1000 Bank", "side": "CREDIT", "amount": "120.00", "currency": "CAD"}]
+
+
+def today():
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
+
+class Inst:
+    """One installed instance: its database and Operator environment."""
+
+    def __init__(self, label, tmp):
+        self.db = f"tfai_test_b19{label}_{RUN}"
+        self.tmp = tmp
+        self.creds = {}
+        self.drive = h2.Drive(self.sql, self.migrator_dsn, self.call)
+
+    def super_url(self, db=None):
+        parts = urlsplit(os.environ["TFAI_PG_SUPER_URL"])
+        return urlunsplit(parts._replace(path="/" + (db or self.db)))
+
+    def env(self, **extra):
+        e = dict(os.environ, TFAI_DB_NAME=self.db, TFAI_BACKUP_DB_URL=self.super_url(),
+                 TFAI_DB_USER="tfai_app", TFAI_OPERATOR_DB_USER="tfai_migrator")
+        e.update(extra)
+        return e
+
+    def install(self):
+        res = subprocess.run(["ops/install_local.sh"], cwd=ROOT, env=self.env(), capture_output=True, text=True)
+        assert res.returncode == 0, res.stdout + res.stderr
+        return self
+
+    def manage(self, *args, check=True, **env):
+        res = subprocess.run([PY, "manage.py", *args], cwd=ROOT, env=self.env(**env), capture_output=True, text=True)
+        if check:
+            assert res.returncode == 0, (args, res.stdout, res.stderr)
+        if args and args[0] in ("tfai_bootstrap", "tfai_restore") and res.returncode == 0:
+            set_data_class(self.super_url(), "REAL")  # a synthetic test instance (conftest.set_data_class)
+        if args and args[0] == "tfai_bootstrap" and res.returncode == 0:
+            record_test_compliance(self.super_url())  # a restore brings the backed-up compliance record along
+        return res
+
+    def sql(self, q, params=None):
+        with psycopg.connect(self.super_url(), autocommit=True) as c:
+            cur = c.execute(q, params)
+            return cur.fetchall() if cur.description else None
+
+    def migrator_dsn(self):
+        return f"host={os.environ['TFAI_DB_HOST']} port={os.environ['TFAI_DB_PORT']} dbname={self.db} " \
+               f"user=tfai_migrator password={os.environ['TFAI_OPERATOR_DB_PASSWORD']}"
+
+    def app_dsn(self):
+        return f"host={os.environ['TFAI_DB_HOST']} port={os.environ['TFAI_DB_PORT']} dbname={self.db} user=tfai_app " \
+               f"password={os.environ['TFAI_DB_PASSWORD']}"
+
+    # ------------------------------------------------------------ identities and the call contract
+    def user(self, label):
+        email = synth_email(f"{label}-{secrets.token_hex(3)}")
+        pw = self.tmp / f"{self.db}-{label}.pw"
+        pw.write_text(secrets.token_urlsafe(18))
+        self.manage("tfai_provision_user", "--email", email, "--password-file", str(pw))
+        uid = self.sql("SELECT id FROM auth_user WHERE username = %s", [email])[0][0]
+        return {"id": uid, "email": email}
+
+    def cred(self, user):
+        if user["id"] not in self.creds:
+            sub = hashlib.sha256(f"b19:{user['id']}:{secrets.token_hex(8)}".encode()).hexdigest()
+            cid = self.sql("INSERT INTO tfai_connection (user_id, provider, subject_sha256) VALUES (%s, 'TEST', %s) "
+                           "RETURNING id", [user["id"], sub])[0][0]
+            self.creds[user["id"]] = {"user_id": str(user["id"]), "connection_id": str(cid)}
+        return self.creds[user["id"]]
+
+    def call(self, user, tool, **inp):
+        with psycopg.connect(self.app_dsn(), autocommit=True) as c:
+            return c.execute("SELECT tfai_api_call(%s, %s::jsonb, %s::jsonb)",
+                             [tool, json.dumps(self.cred(user)), json.dumps(inp, default=str)]).fetchone()[0]
+
+    def ok(self, user, tool, **inp):
+        res = self.call(user, tool, **inp)
+        assert res.get("ok") is True, (tool, res)
+        return res
+
+    def code(self, user, tool, **inp):
+        res = self.call(user, tool, **inp)
+        assert res.get("ok") is False, (tool, res)
+        return res["code"]
+
+    def register(self, user, cid, data, filename, media="text/plain", kind=None):
+        """Candidate by ``user``, proven by the Owner-run verifier against the synthetic Drive (H-2)."""
+        res = self.drive.verify(user, cid, data, filename, media=media, kind=kind)
+        assert res["ok"], res
+        return res["source_id"]
+
+    def uploaded_at(self, src):
+        return self.sql("SELECT uploaded_at FROM tfai_source_record WHERE id = %s", [src])[0][0]
+
+
+class Books:
+    """One synthetic company in an instance, with Owner, CPA and User and a designated ledger."""
+
+    def __init__(self, inst, name, spec=MEMO_GROUP, readback_key="TFAI_REFERENCE_IN_MEMO", owner=None):
+        self.i, self.name, self.spec = inst, name, spec
+        self.owner = owner or inst.user(f"owner-{name}")
+        inst.manage("tfai_entitlement", "--email", self.owner["email"], "--grant", "COMPANY_CREATE")
+        self.cid = inst.ok(self.owner, "company_create", legal_name=f"CO-{name} Synthetic")["company_id"]
+        self.cpa, self.usr = inst.user(f"cpa-{name}"), inst.user(f"user-{name}")
+        tok = inst.ok(self.owner, "member_invite", company_id=self.cid, email=self.cpa["email"], role="CPA")["token"]
+        inst.ok(self.cpa, "invitation_accept", token=tok)
+        inst.sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
+                 "VALUES (%s, %s, 'USER', 'ACTIVE', 'INVITE_TOKEN_ONLY')", [self.cid, self.usr["id"]])  # test-only: User member
+        inst.ok(self.owner, "profile_set", company_id=self.cid, fiscal_year_end="12-31",
+                fiscal_period_start="2026-01-01", functional_currency="CAD")
+        self.acct = inst.ok(self.owner, "account_register", company_id=self.cid, kind="BANK", currency="CAD",
+                            institution="Synthetic Bank", display_name="Chequing", identifier="4321")["account_id"]
+        self.smap = inst.ok(self.owner, "mapping_create", company_id=self.cid, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
+        self.designate(spec, readback_key)
+        self.n = 0
+
+    def designate(self, spec, readback_key="TFAI_REFERENCE_IN_MEMO", identity=None):
+        lmap = self.i.ok(self.owner, "mapping_create", company_id=self.cid, kind="LEDGER_SNAPSHOT", spec=spec)["mapping_id"]
+        self.identity = identity or f"books-{self.name.lower()}"
+        self.readback_key = readback_key
+        return self.i.ok(self.owner, "ledger_designate", company_id=self.cid, system_name="Synthetic Books",
+                         ledger_identity=self.identity, readback_key=readback_key, snapshot_mapping_id=lmap)
+
+    def approved(self, day=None):
+        """An EXPENSE proposal approved by the Owner (APPROVED_PENDING_POSTING)."""
+        i, cid = self.i, self.cid
+        self.n += 1
+        day = day or f"2026-03-{self.n + 9:02d}"
+        csv = f"date,description,amount,ref\n{day},Synthetic {self.name} {self.n},-120.00,\n".encode()
+        src = i.register(self.usr, cid, csv, f"st-{uuid.uuid4().hex[:8]}.csv", "text/csv")
+        st = i.ok(self.usr, "statement_import", company_id=cid, source_id=src, account_id=self.acct, mapping_id=self.smap,
+                  period_start=day, period_end=day, opening="120.00", closing="0.00")["statement_id"]
+        line = str(i.sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [st])[0][0])
+        ev = i.ok(self.usr, "event_confirm", company_id=cid, kind="EXPENSE", members=[["TXN_LINE", line]])["event_id"]
+        p = i.ok(self.usr, "proposal_create", company_id=cid, kind="EXPENSE", economic_event_id=ev,
+                 content={"entry_date": day, "memo": "Synthetic chair", "lines": LINES})
+        p = i.ok(self.usr, "proposal_validate", company_id=cid, proposal_id=p["proposal_id"], lock_version=p["lock_version"])
+        p = i.ok(self.usr, "proposal_submit", company_id=cid, proposal_id=p["proposal_id"], lock_version=p["lock_version"])
+        r = i.ok(self.owner, "proposal_decide", company_id=cid, proposal_id=p["proposal_id"], lock_version=p["lock_version"],
+                 version_no=p["version_no"], content_sha256=p["content_sha256"], decision="APPROVE")
+        assert r["status"] == "APPROVED_PENDING_POSTING"
+        return {"proposal_id": r["proposal_id"], "lock_version": r["lock_version"], "version_no": r["version_no"],
+                "token": f"TFAI-{r['proposal_id']}-v{r['version_no']}", "day": day}
+
+    def posted(self, key=None):
+        """An approved proposal attested as posted (POSTED_PENDING_VERIFICATION)."""
+        p = self.approved()
+        key = key or f"JE-{uuid.uuid4().hex[:6]}"
+        att = self.i.ok(self.usr, "posting_attest", company_id=self.cid, proposal_id=p["proposal_id"],
+                        lock_version=p["lock_version"], external_key=key)
+        return dict(p, key=key, attestation_id=att["attestation_id"])
+
+    def entry(self, p, group=None, key=None, memo=None):
+        """Ledger rows of the entry posting ``p`` (in LEDGER_HEADER order)."""
+        group = group if group is not None else f"J-{p['proposal_id'][:6]}"
+        memo = p["token"] if memo is None else memo
+        out = []
+        for n, ln in enumerate(LINES):
+            debit, credit = (ln["amount"], "") if ln["side"] == "DEBIT" else ("", ln["amount"])
+            out.append((key if key is not None else p.get("key", ""), group, p["day"], ln["account"], debit, credit,
+                        memo if n == 0 else "Synthetic line"))
+        return out
+
+    def snapshot_source(self, rows, start="2026-01-01", end=None, who=None):
+        lines = [f"From,{start}", f"To,{end or today()}", ",".join(LEDGER_HEADER)] + [",".join(r) for r in rows]
+        data = ("\n".join(lines) + "\n").encode()
+        return self.i.register(who or self.owner, self.cid, data, f"ledger-{uuid.uuid4().hex[:8]}.csv", "text/csv",
+                               kind="LEDGER_SNAPSHOT"), data
+
+    def snapshot(self, rows=(), basis="EXPORT_HEADER", src=None, **kw):
+        src = src or self.snapshot_source(rows)[0]
+        inp = {"coverage_basis": basis} | kw
+        if basis == "DECLARED":
+            inp.setdefault("period_start", "2026-01-01")
+            inp.setdefault("period_end", today())
+        inp.setdefault("as_of", self.i.uploaded_at(src))
+        return self.i.ok(self.owner, "snapshot_import", company_id=self.cid, source_id=src, **inp)
+
+    def status(self, pid):
+        return self.i.sql("SELECT status FROM tfai_proposal WHERE id = %s", [pid])[0][0]
+
+
+def age_keys(tmp):
+    key = tmp / "operator.agekey"
+    subprocess.run(["age-keygen", "-o", str(key)], check=True, capture_output=True)
+    pub = next(line.split(": ", 1)[1] for line in key.read_text().splitlines() if line.startswith("# public key: "))
+    return key, pub.strip()
+
+
+@pytest.fixture(scope="session")
+def b19(tmp_path_factory, bootstrapped):
+    """Source instance with one company per release scenario, backed up and restored into a target."""
+    tmp = tmp_path_factory.mktemp("b19")
+    src = Inst("src", tmp).install()
+    tgt = Inst("tgt", tmp).install()
+    for inst in (src, tgt):
+        pw = tmp / f"{inst.db}-first.pw"
+        pw.write_text(secrets.token_urlsafe(18))
+        if inst is src:
+            inst.manage("tfai_bootstrap", "--email", synth_email(f"first-{inst.db[-6:]}"), "--password-file", str(pw))
+    w = {"src": src, "tgt": tgt, "tmp": tmp}
+    # one company per scenario
+    w["frozen"] = Books(src, "FRZ")                       # T05-28, T11-04 (frozen transitions)
+    w["frozen"].pending = w["frozen"].approved()
+    w["frozen"].draft = None
+    w["basic"] = Books(src, "BAS")                        # T11-05, T11-06
+    w["basic"].p = w["basic"].approved()
+    w["basic"].pre_snap_src = w["basic"].snapshot_source([])[0]
+    w["basic"].pre_snap = w["basic"].snapshot(src=w["basic"].pre_snap_src)
+    w["fresh"] = Books(src, "FRE")                        # T11-09, T11-15 (b)-(d)
+    w["fresh"].d1_snap_src, w["fresh"].d1_data = w["fresh"].snapshot_source([])
+    w["fresh"].d1_snap = w["fresh"].snapshot(src=w["fresh"].d1_snap_src)
+    w["fresh"].designate(MEMO_GROUP, identity="books-fre-2")  # D1 superseded by D2
+    w["fresh"].p = w["fresh"].approved(day="2026-02-10")
+    w["unsup"] = Books(src, "UNS", spec=MEMO_NOGROUP)    # T11-15 (a)
+    w["unsup"].p = w["unsup"].approved()
+    w["one"], w["two"] = Books(src, "ONE"), Books(src, "TWO")  # T11-10
+    w["one"].p, w["two"].p = w["one"].approved(), w["two"].approved()
+    w["flag"] = Books(src, "FLG")                         # T11-11, T11-14
+    w["flag"].p1 = w["flag"].approved()
+    w["flag"].p2 = w["flag"].posted()
+    w["nomemo"] = Books(src, "NOM", spec=KEY_NOMEMO, readback_key="LEDGER_ENTRY_ID")  # T11-16
+    w["nomemo"].p1, w["nomemo"].p2 = w["nomemo"].approved(), w["nomemo"].approved()
+    w["unsupported_rb"] = Books(src, "URB")               # T11-17
+    w["unsupported_rb"].p3 = w["unsupported_rb"].posted()
+    w["exc"] = Books(src, "EXC")                          # REV-012 D06D-R01-T01
+    w["exc"].p = w["exc"].approved()
+    w["ver"] = Books(src, "VER")                          # REV-012 D06D-R01-T02
+    w["ver"].p = w["ver"].posted()
+    w["rbx"] = Books(src, "RBX")                          # REV-016 R16-B01 (fallback MATCH evidence recoverable)
+    w["rbx"].p = w["rbx"].posted()
+    w["nosweep"] = Books(src, "NSW")                      # H-2 I-2 §10: release needs a complete restore sweep
+    w["nosweep"].p = w["nosweep"].approved()
+    # backup in maintenance, then restore into the empty target
+    src.manage("tfai_maintenance", "--on")
+    key, pub = age_keys(tmp)
+    archive = tmp / "backup-1.tfai.age"
+    out = src.manage("tfai_backup", "--out", str(archive), "--recipient", pub).stdout
+    src.manage("tfai_maintenance", "--off")
+    w.update(key=key, pub=pub, archive=archive, backup=json.loads(out.strip().splitlines()[-1]))
+    w["restore_out"] = tgt.manage("tfai_restore", "--archive", str(archive), "--identity", str(key))
+    tgt.drive.fake = src.drive.fake  # one Owner's Google Drive: the restored instance reads the same originals
+    for name in ("frozen", "basic", "fresh", "unsup", "one", "two", "flag", "nomemo", "unsupported_rb", "exc", "ver",
+                 "rbx", "nosweep"):
+        w[name].i = tgt  # the restored copy: same ids, users and connections (credentials restored with it)
+        w[name].i.creds = src.creds
+        if name != "nosweep":  # H-2 §6, §10: the Owner-run restore sweep of each company before its release
+            done = tgt.drive.sweep(w[name].cid, restore=True)
+            assert done["complete"] and done["counts"]["checked"] == done["counts"]["unchanged"] > 0, (name, done)
+    return w

@@ -1,0 +1,159 @@
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying proposals.0002_settings... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying skills.0005_r14_manual_result... OK
+INSTALL_OK db=tfai_test_main
+F..FF                                                                    [100%]
+=================================== FAILURES ===================================
+_ test_r31_b01_a_path_renamed_onto_the_list_or_named_like_it_is_still_an_unreviewed_change _
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-152/test_r31_b01_a_path_renamed_on0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f8c1e6168a0>
+
+    @finding("R31-B01")
+    def test_r31_b01_a_path_renamed_onto_the_list_or_named_like_it_is_still_an_unreviewed_change(tmp_path, monkeypatch):
+        """The list path is absent at the reviewed commit, so a tracked file moved onto it is a 100% rename; the old path
+        must still count. A path that differs from the list only by whitespace is another path."""
+        lst, gh, store = _chain_through_rev030(settings.BASE_DIR)
+        target = "governance/admission/REQUIRED_REVIEWS.json"
+        for i, old in enumerate(("governance/decisions/TFAI-DEC-MVP-DEV-06G.md", "operations/admission.py")):
+            clone, tested = _clone_with(tmp_path / f"mv{i}", store, moves={old: target})
+>           with pytest.raises(admission.AdmissionRefused) as e:
+E           Failed: DID NOT RAISE AdmissionRefused
+
+tests/test_d15_corrections.py:315: Failed
+_ test_a_path_renamed_onto_the_list_or_named_like_it_still_refuses_the_record __
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-152/test_a_path_renamed_onto_the_l0/repo'), 'run': PosixPath('/tmp/pyte...renamed_onto_the_l0/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': 'dcc304f50cace8d5df2c2e0a5ea2e9622f9e4a19'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f8c1e6190a0>
+
+    @pytest.mark.tid("T12-05")
+    def test_a_path_renamed_onto_the_list_or_named_like_it_still_refuses_the_record(repo, monkeypatch):
+        """REV-031 R31-B01: a tracked file moved onto the absent list path is a rename whose old path still counts; a path
+        that differs from the list only by leading whitespace is another path; a failed diff refuses."""
+        root, run = repo["root"], repo["run"]
+        target = root / "governance" / "admission" / "REQUIRED_REVIEWS.json"
+        target.parent.mkdir(parents=True)
+        git(root, "mv", "app.py", "governance/admission/REQUIRED_REVIEWS.json")
+        git(root, "commit", "-qm", "code moved onto the list path")
+        mod = load()
+>       with pytest.raises(mod.ReleaseRefused, match=r"code changed after the tested commit: \['app.py'\]"):
+E       Failed: DID NOT RAISE ReleaseRefused
+
+tests/test_b22_release.py:251: Failed
+____________________ test_a_failed_diff_refuses_the_record _____________________
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-152/test_a_failed_diff_refuses_the0/repo'), 'run': PosixPath('/tmp/pyte...d_diff_refuses_the0/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': 'e6f6b32329adcadf1fc6b36a27de5f5b19c93d78'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f8c1e5d5c70>
+
+    @pytest.mark.tid("T12-05")
+    def test_a_failed_diff_refuses_the_record(repo, monkeypatch):
+        mod = load()
+        real = mod._git
+    
+        def failing(root, *args):
+            if args and args[0] == "diff":
+                raise subprocess.CalledProcessError(128, ["git", *args])
+            return real(root, *args)
+        monkeypatch.setattr(mod, "_git", failing)
+        monkeypatch.setattr(mod, "_git_paths", lambda root, *a: failing(root, "diff"), raising=False)
+        with pytest.raises(mod.ReleaseRefused):
+>           mod.build_record(repo["root"], repo["run"])
+
+tests/test_b22_release.py:281: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+ops/release_record.py:114: in build_record
+    changed = [p for p in _git(root, "diff", "--name-only", tested, head).splitlines() if p]
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/tmp/pytest-of-root/pytest-152/test_a_failed_diff_refuses_the0/repo')
+args = ('diff', '--name-only', 'e6f6b32329adcadf1fc6b36a27de5f5b19c93d78', '0fb905a40455d29121d011883360a621b54d7587')
+
+    def failing(root, *args):
+        if args and args[0] == "diff":
+>           raise subprocess.CalledProcessError(128, ["git", *args])
+E           subprocess.CalledProcessError: Command '['git', 'diff', '--name-only', 'e6f6b32329adcadf1fc6b36a27de5f5b19c93d78', '0fb905a40455d29121d011883360a621b54d7587']' returned non-zero exit status 128.
+
+tests/test_b22_release.py:276: CalledProcessError
+=========================== short test summary info ============================
+FAILED tests/test_d15_corrections.py::test_r31_b01_a_path_renamed_onto_the_list_or_named_like_it_is_still_an_unreviewed_change
+FAILED tests/test_b22_release.py::test_a_path_renamed_onto_the_list_or_named_like_it_still_refuses_the_record
+FAILED tests/test_b22_release.py::test_a_failed_diff_refuses_the_record - sub...
+3 failed, 2 passed, 27 deselected in 6.97s

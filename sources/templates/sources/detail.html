@@ -2,9 +2,11 @@
 {% block title %}{{ s.original_filename }}{% endblock %}
 {% block content %}
 <h1>{{ s.original_filename }}</h1>
-<p><a href="/c/{{ tenant.company_id }}/sources/">Sources</a> · <a href="/c/{{ tenant.company_id }}/sources/{{ s.id }}/download">Download original</a></p>
+<p><a href="/c/{{ tenant.company_id }}/sources/">Sources</a></p>
 <table><tbody>
-<tr><th>SHA-256</th><td><code>{{ s.blob_sha256 }}</code></td></tr>
+<tr><th>Integrity</th><td>{{ s.integrity_state }}{% if s.integrity_reason %} ({{ s.integrity_reason }}){% endif %}</td></tr>
+<tr><th>SHA-256 / size</th><td><code>{{ s.blob_sha256|default:"(not verified)" }}</code>{% if s.size_bytes %} / {{ s.size_bytes }} bytes{% endif %}</td></tr>
+<tr><th>Drive files</th><td>Inbox <code>{{ s.inbox_file_id|default:"" }}</code>, copy <code>{{ s.copy_file_id|default:"" }}</code></td></tr>
 <tr><th>Kind / media type</th><td>{{ s.kind }} / {{ s.media_type }}</td></tr>
 <tr><th>Identity</th><td>{{ s.identity_state }}{% if s.related_source_id %} (linked to <a href="/c/{{ tenant.company_id }}/sources/{{ s.related_source_id }}/">earlier source</a>){% endif %}</td></tr>
 <tr><th>Processing</th><td>{{ s.processing_state }}</td></tr>
