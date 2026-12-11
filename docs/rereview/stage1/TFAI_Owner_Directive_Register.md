@@ -1,0 +1,107 @@
+# TaxFinanceAI — Owner Directive Register
+
+| Field | Value |
+|---|---|
+| Document ID | TFAI-ODR-001 |
+| Revision | 0.1 (2026-12-11) |
+| Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
+| Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
+| Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
+
+## 1. How to read this register
+
+- **Directive**: the Owner's words, or a faithful English rendering where the original is Chinese. The Chinese original is quoted verbatim where it exists.
+- **Source**: where the directive was given. Chat messages are cited by date and time (UTC).
+- **Derived requirements**: requirement IDs in the BRS Re-Review Register that carry the directive. The derived texts are Claude's proposals.
+- **State**: RECORDED (stated by the Owner), APPLIED_IN_PROPOSAL (reflected in the proposed baseline), SUPERSEDED (replaced by a later directive).
+
+## 2. Directives stated on 2026-12-11 in GitHub record TFAI-RR-S1-REV-001 rev 1.1 (Part B)
+
+Source: `docs/reviews/TFAI_Original_BRS_Independent_Review_Report.md` at commit `4decd5f60c2fc0a37ec355b76de1e497859d2c37` (PR #15), Part B, recorded by the reviewer as Owner directives. Texts below are copied from that record; the record itself is stored unchanged at `docs/reviews/independent/TFAI-RR-S1-REV-001.md`.
+
+| ID | Directive (from the record) | Derived requirements | State |
+|---|---|---|---|
+| OD-001 | Comprehensive payroll: record each employee; provide timesheet templates, collect timesheets, automatically generate draft payslips, record individual gross pay, separately account for employee and employer CPP, income tax withheld and other applicable payroll expenses/deductions. Support employee-specific and consolidated payroll reporting and ledger preparation. | PAY-001, PAY-003, PAY-011…PAY-015 | APPLIED_IN_PROPOSAL |
+| OD-002 | Yearly-Intake replaces All-Intake: a routine system function organized by company fiscal year. Ingest all available banking and investment statements, invoices, authoritative ledger reports (Wave for the reference customer), payroll timesheets and payslips and other company documents; for previously filed years include CPA tax documents and CRA tax records. Populate the database and generate company-specific Knowledge and reports through one yearly workflow, not a one-time migration. | YIN-001…YIN-007, SET-004, SET-011, TAX-025, SKL-001 | APPLIED_IN_PROPOSAL |
+| OD-003 | Single CPA role only for the current scope; no CPA Administrator or CPA Staff roles; defer the advanced CPA Workspace (U11). | SET-002, SET-012 | APPLIED_IN_PROPOSAL |
+| OD-004 | Include Microsoft Word documents in Inbox formats and ingestion coverage; confirm actual support by testing. | INT-001, INT-002, DOC-013 | APPLIED_IN_PROPOSAL |
+| OD-005 | Use bank statements to find discrepancies; the Owner or authorized operator corrects the authoritative ledger, then re-imports updated ledger reports. For formal CPA adjustments, first correct the ledger, then re-import. No second authoritative ledger. | LED-002, LED-004, LED-008, BNK-014, YIN-004 | APPLIED_IN_PROPOSAL |
+| OD-006 | Use email connectors to send and receive relevant documents/messages, compare financial records, prepare accounting entries and support settlement and reconciliation of invoices, receivables and payables; associate email evidence with the records. | EML-001, EML-004, EML-008…EML-010, AR-015, AR-020, SRC-001, SRC-002 | APPLIED_IN_PROPOSAL |
+| OD-007 | Rent and utility receipts via email or Drive Inbox; business-use allocation from total and business-use area; monthly rent files for the ledger. **Clarification: monthly utility expenses must be itemized** by category (for example electricity, natural gas, water/sewer, internet, other); rent separate; monthly detail and totals for posting and verification. PR #15 description adds: itemized by category and individual evidence, tax and allocation details, category subtotals and total, and no duplicate rent-inclusive utility claims. | OFC-002, OFC-005, OFC-012…OFC-015 | APPLIED_IN_PROPOSAL |
+| OD-008 | Fixed asset registration and associated financial management as a routine corporate capability, not merely a document inventory. | FA-001, FA-009 | APPLIED_IN_PROPOSAL |
+| OD-009 | Prepare all applicable corporate tax returns, schedules and supporting reports normally required by a CPA, including next-year GST/HST and corporate income tax instalment schedules; support prior filed years and future obligations. | TAX-001, TAX-006, TAX-012, TAX-021…TAX-025, CLS-003 | APPLIED_IN_PROPOSAL |
+| OD-010 | Avoid unnecessarily complex design and manual processes beyond the practical execution capability of interactive ChatGPT Chat; simplify security, recovery and release governance procedures. | OPS-001…OPS-006, NFR-006, NFR-008, NFR-015, NFR-019, INT-016, UI-011 | APPLIED_IN_PROPOSAL |
+| OD-011 | Claude undertakes the complete routine engineering workload; Claude and ChatGPT together do technical testing with ChatGPT as independent reviewer/tester; do not delegate routine engineering or testing to the Owner unless genuinely necessary. | OPS-002, OPS-006, REL-005; Engineering Responsibility Matrix | APPLIED_IN_PROPOSAL |
+
+## 3. Directives stated by the Owner in this project's chat on 2026-12-11
+
+### 3.1 Preface to the "Continue BRS Re-review" instruction (12:45:58 UTC)
+
+Verbatim:
+
+> ChatGPT审核意见和我的要求，这一次原设计要全部做，但一个重点：避免AI（ChatGPT Chat）执行力不足，简化 24. Security、Recovery 与 Release Governance 的设计，在ChatGPT chat能力范围内设计。第一阶段不做过分控制的设计，简化成一人使用的项目： 企业主一人或CPA一人管多家公司。你的问题：Wave或其他软件记账，TFAI不记账；WPA要保留，个人家庭不在这个项目内，不用管2025年有什么，按Yearly-intake设计。
+
+| ID | Directive (English rendering) | Derived requirements | State |
+|---|---|---|---|
+| OD-012 | This time the whole original design is to be built (all of it, delivered in releases). | All retained requirements receive a release; DEFER no longer means "not planned" (Release Roadmap) | APPLIED_IN_PROPOSAL |
+| OD-013 | Phase 1 has no over-controlled design and is a single-operator product: one business owner, or one CPA managing several companies. | SET-001, SET-012, SET-013 | APPLIED_IN_PROPOSAL |
+| OD-014 | Wave or other software keeps the books; TaxFinanceAI does not keep the books. (Answers Doc 3 Q-02.) | CORE-003, CORE-004, AR-007, LED-*, PST-* | APPLIED_IN_PROPOSAL |
+| OD-015 | Workpapers (WPA) are kept. | TAX-*, CLS-003, UI-007 | APPLIED_IN_PROPOSAL |
+| OD-016 | Personal and family records are not in this project. (Answers Doc 3 Q-04.) | TAX-013, SHL-010 | APPLIED_IN_PROPOSAL |
+| OD-017 | Do not design around which 2025 documents exist; design Yearly-Intake. (Answers Doc 3 Q-05 and Q-06.) | YIN-001…YIN-007 | APPLIED_IN_PROPOSAL |
+| OD-018 | Avoid relying on what ChatGPT Chat cannot execute; simplify the design of Security, Recovery and Release Governance so it stays within ChatGPT Chat's capability. | AI-001, AI-012…AI-024 (runtime frozen), OPS-001…OPS-006 | APPLIED_IN_PROPOSAL |
+
+### 3.2 Body of the "Continue BRS Re-review" instruction (same message)
+
+| ID | Directive | Derived | State |
+|---|---|---|---|
+| OD-019 | U01–U10 and U12 agreed; U11 deferred; incorporate OD-001…OD-011; OD-007 itemization; single CPA role; Yearly-Intake replaces All-Intake as a routine function. | REL-001, REL-006, SET-002, YIN-* | APPLIED_IN_PROPOSAL |
+| OD-020 | Preserve Owner directives separately from independent reviewer recommendations in all governing documents. | This register; REL-008 | APPLIED_IN_PROPOSAL |
+| OD-021 | Claude owns all routine design, development and engineering; Claude and ChatGPT do technical testing together, with ChatGPT independent; minimize Owner participation. Do not ask the Owner to run commands, transfer documents between AIs, prepare test data, run tests, troubleshoot, copy review records or maintain the repository. Escalate only material business decisions, authorizations, costs, unresolved conflicts or significant production risk. | OPS-002, OPS-004; Engineering Responsibility Matrix | APPLIED_IN_PROPOSAL; partly refined by OD-022 |
+| OD-023 | Authorization boundary for this work: BRS re-review, reconciliation, proposed documents and GitHub review records only. Not authorized: unapproved product implementation, production database changes, production deployment, merge to main without Owner authorization, paid API use or added cost, removal of mandatory financial controls, final acceptance of a revised BRS on the Owner's behalf. Keep the production version stable. | Applies to this work package | RECORDED |
+
+### 3.3 Review-round protocol (12:50:43 UTC)
+
+Verbatim:
+
+> 我的回复没有回应？还是你再等ChatGPT读完doc2之后？以后你和ChatGPT之间的审核，每一轮的第一个prompt由我交给ChatGPT，它做完返回，你再继续，这一段自动化，也即是说自动化只在一轮一次gate。
+
+| ID | Directive (English rendering) | Derived | State |
+|---|---|---|---|
+| OD-022 | From now on, in every Claude↔ChatGPT review round the Owner gives the first prompt of the round to ChatGPT; ChatGPT completes it and returns it (to GitHub); Claude then continues. Everything inside the round is automated; each round has exactly one Owner gate. | OPS-004; Engineering Responsibility Matrix §3 | RECORDED; refines OD-021 ("do not use the Owner as the bridge") for the start of each round only |
+
+## 4. Independent reviewer recommendations (for reference, not directives)
+
+Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
+
+| ID | Recommendation (short) | Priority by reviewer | Owner position |
+|---|---|---|---|
+| U01 | Three-level requirements baseline; scope disposition separate from delivery status | P0 | Direction agreed |
+| U02 | Unified financial event model | P0 | Direction agreed |
+| U03 | Standard Skill framework | P0 | Direction agreed |
+| U04 | Deterministic financial rules engine with versioned rule packs | P0 | Direction agreed |
+| U05 | AI provider abstraction | P1 | Direction agreed |
+| U06 | Risk-based independent AI review | P1 | Direction agreed |
+| U07 | Unified authorization / Owner Gate | P0 | Direction agreed |
+| U08 | Evidence and financial knowledge framework | P0 | Direction agreed |
+| U09 | Web/PWA, AI clients and API/MCP as complementary interfaces | P1 | Direction agreed |
+| U10 | Proportionate production operations | P0 | Direction agreed |
+| U11 | Advanced CPA Workspace | P2 | DEFERRED by the Owner |
+| U12 | Independent release acceptance | P0 | Direction agreed |
+
+## 5. Earlier Owner decisions still in force (context)
+
+| Date | Decision | Reference |
+|---|---|---|
+| 2026-11-22 | Review-08 BRS text and AT-001…052 approved as the historical V1 baseline (SHA-256 `82bf7bb4…20114a9`) | BRS-G0 Owner approval record (private), `docs/MVP_BASELINE_RECORD.md` |
+| 2026-11-25 | BRS MVP 0.2 and Architecture MVP 0.2 approved as the MVP baseline | `docs/MVP_BASELINE_RECORD.md` |
+| DEV-06A…06H, ARCH-H1 | Serverless MCP architecture (Cloudflare Worker + Neon) and the H-2 Drive custody model | `governance/decisions/` |
+| 2026-11-30 | Approval through chat accepted | Phase 1 records (PR #13) |
+| 2026-12-11 | Phase 1 is DEPLOYED, not ACCEPTED; real use starts without manual acceptance tests; issues go to the usage issue log | PR #13 |
+| 2026-12-11 | This project is development and maintenance only; real operations run in a separate project | PR #13 |
+
+## 6. Change log
+
+| Revision | Date | Change |
+|---|---|---|
+| 0.1 | 2026-12-11 | First issue: OD-001…OD-011 from REV-001; OD-012…OD-023 from the Owner's chat messages of 2026-12-11 |
