@@ -48,13 +48,13 @@ R = responsible (does it), I = independent review or test, A = accountable decis
 4. Claude stores the record byte-for-byte under `docs/reviews/independent/`, answers each finding with `REVIEW-RESPONSE`, and commits corrections.
 5. If a new round is needed, it starts again at step 1.
 
-Inside a round nothing goes through the Owner. If ChatGPT cannot write to GitHub, the Owner posts its record unchanged. This fallback is in the existing protocol (`docs/reviews/REVIEW_EXCHANGE_PROTOCOL.md`).
+Inside a round nothing goes through the Owner. Because ChatGPT records appear under the Owner's account, the builder identifies a reviewer record by its `REVIEW-RECORD <id>` header and content, never by the account alone. If ChatGPT cannot write to GitHub, the Owner posts its record unchanged. This fallback is in the existing protocol (`docs/reviews/REVIEW_EXCHANGE_PROTOCOL.md`).
 
 ## 4. What each AI can execute (practical limits)
 
 | Capability | Claude (Claude Code in a cloud or local environment) | ChatGPT Chat |
 |---|---|---|
-| Read and comment on GitHub | Yes | Yes, through its GitHub connector (to be confirmed in Stage 3) |
+| Read and comment on GitHub | Yes | Read access demonstrated (REV-001, REV-002 read the PR at exact commits). Comments appear under the Owner's GitHub account (REV-002 was posted as walter-luo), so the posting identity is not distinguishable from GitHub data; the record ID and content identify the reviewer. Write path to be confirmed in Stage 3 |
 | Run shell, git, tests, migrations | Yes | No |
 | Call TaxFinanceAI tools | Yes | Yes, through the connector |
 | Scheduled or unattended jobs | Yes, where authorized | No |

@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-UPG-001 |
-| Revision | 0.1 PROPOSED (2026-12-11) |
+| Revision | 0.2 PROPOSED (2026-12-11): recovery wording corrected (S1R2-07); AI-host handoff requirements (S1R2-02) |
 | Prepared by | Claude (builder) |
 | Status | **PROPOSED.** Direction for Stage 2 (architecture) and Stage 3 (design and technology). No implementation, merge or deployment authorized |
-| Basis | Product Master BRS 0.1, Stage 1 gap findings F1–F7 (Doc 3), Owner directives, reviewer recommendations U01–U12 |
+| Basis | Product Master BRS 0.3, Stage 1 gap findings F1–F7 (Doc 3), Owner directives, reviewer recommendations U01–U12 |
 
 ## 1. Why upgrade
 
@@ -51,12 +51,12 @@ The phase 1 release built the controls and left out the work the product exists 
 
 | Item | Proposal | Control kept |
 |---|---|---|
-| In-product Skill runtime: mock and manual providers, leases, epochs, budgets, provider switch | **Freeze**: keep the code and tests, add nothing, no operating procedure depends on it. Reconsider only if server-side AI is approved (R5) | Approval and isolation rules do not depend on the runtime |
+| In-product Skill runtime: mock and manual providers, leases, epochs, budgets, provider switch | **Freeze**: keep the code and tests, add nothing, no operating procedure depends on it. Reconsider only if server-side AI is approved (R5) | Approval and isolation rules do not depend on the runtime. The runtime's safety outcomes (no lost work, no stale writes, no unauthorized provider) are delivered on the AI-host path in R1 by AI-029…AI-032 |
 | Manual provider JSON round trip through the Inbox | Retire from operating procedures | — |
 | Owner command-line custody steps (`tfai_drive_copy`, `tfai_source_verify` as routine) | Replace by U-1. Keep the CLI for exceptional recovery only | Hash at copy; verification on demand |
 | Owner-run attestations, admission manifests and the phase-1 waiver as routine release steps | Replace by Claude-produced evidence at an exact commit and one Owner authorization per release | Independent review; Owner authorization; evidence |
 | 7-day connector sign-in expiry (KI-02) | Long-lived sign-in; status view warns before expiry (OPS-005) | OAuth scopes unchanged |
-| Restore never drilled (KI-09) | Automated restore drill per release (OPS-003) | Tested recovery, now proven |
+| Restore never drilled (KI-09) | Automated restore drill per release into an isolated environment (OPS-003) | Restorability to be proven by the first drill; until then REQUIRED_NOT_YET_EXECUTED. No drill has been executed for the deployed release |
 | Separate Skill-specific folder names and configuration artefacts | Assistant project instructions, Skill documents and the profile (SET-007, AI-007) | Company isolation of knowledge |
 
 ## 5. Architecture direction for Stage 2 (questions, not decisions)

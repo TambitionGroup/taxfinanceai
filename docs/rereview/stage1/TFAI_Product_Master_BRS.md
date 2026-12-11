@@ -3,12 +3,12 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-PMBRS-001 |
-| Revision | 0.2 PROPOSED (2026-12-11): 0.1 plus OD-024 mailbox folders |
+| Revision | 0.3 PROPOSED (2026-12-11): 0.2 revised for independent review TFAI-RR-S1-REV-002 (11 findings) and Owner clarifications OD-025, OD-026 |
 | Prepared by | Claude (builder), Stage 1 of the re-review |
 | Status | **PROPOSED.** Not approved. Changes nothing in the approved baselines, the code or production. Becomes controlled only by an explicit Owner decision after independent review |
 | Supersedes when approved | Review-08 as the *product* baseline (Review-08 stays the historical record, unchanged) and BRS MVP 0.2 as the *scope* baseline for releases after v0.1.0-phase1 |
-| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (375 rows). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
-| Companions | Owner Directive Register, Upgrade Proposal, Capability Map, Release Roadmap, Requirements Traceability Matrix, Engineering Responsibility Matrix (all in this folder) |
+| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (386 rows: 330 original, 54 new, 2 deferred child rows). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
+| Companions | Owner Directive Register, Upgrade Proposal, Capability Map, Release Roadmap, Requirements Traceability Matrix, Acceptance Scenario Inventory, Engineering Responsibility Matrix (all in this folder) |
 
 ## 0. How this baseline is built
 
@@ -25,31 +25,43 @@
 | RETAINED | Review-08 text kept unchanged |
 | ENHANCED | Text extended or reworded by an Owner directive or review; the obligation is not reduced |
 | SUPERSEDED | Replaced by another stated requirement (2 cases, both obsolete artefacts) |
-| DEFERRED | Kept in scope but with no release planned (used only for U11 and the Company User role) |
+| DEFERRED | Kept in scope but with no release planned. Used only for the child rows SET-001.D (U11 practice and staff roles) and SET-012.D (Company User role); the parent rows keep their delivered part |
 | REMOVED | Not used. **No original requirement is removed** |
-| NEW | Added by an Owner directive or a Stage 1 finding (45) |
+| NEW | Added by an Owner directive or a review finding (54) |
 
 | Delivery status (what exists) | Meaning |
 |---|---|
 | PROPOSED | Text written, not approved. **Every revised or new text in this baseline is PROPOSED** |
 | APPROVED | Approved by the Owner |
 | IMPLEMENTED | Code exists at a named commit |
-| TESTED | Builder evidence (Claude) and, separately, independent evidence (ChatGPT) recorded at an exact commit |
+| TESTED | Requirement-specific tests executed at an exact commit with results recorded. Builder evidence (Claude) and independent evidence (ChatGPT) are separate fields; builder evidence alone never counts as independent verification |
 | DEPLOYED | Running in production |
 | ACCEPTED | Accepted by the Owner |
 
-The register's *Delivery_Status* column describes the **original** requirement against release v0.1.0-phase1: deployed items are builder-tested only, **not independently verified and not accepted**.
+**Status fields in the register (S1R2-10).** Status is split, never collapsed into one value:
+
+| Field | Content |
+|---|---|
+| Delivered_In_v0.1 | The builder's classification of v0.1.0-phase1 against the requirement: FULL, FULL_AS_REVISED, PROHIBITION_HOLDS, PARTIAL, PARTIAL_SIMPLIFIED, DIFFERENT_MECHANISM, NONE, PROCESS |
+| Builder_Execution_Evidence | Per-requirement counts of MVP 0.3 assertion results in release run `20261205T024244Z-a60656` at tested commit `61697a8858c970404b2a419cd5e3a8980f446e9f` (taken from the release-derived RTM in `evidence/runs/`) |
+| Independent_Static_Review | Whether release code was reviewed by ChatGPT (REV series); not mapped per requirement |
+| Independent_Test_Execution | NOT_EXECUTED for every requirement today |
+| Deployment | DEPLOYED v0.1.0-phase1 (release commit `554159c`, which differs from the tested commit only by 13 added release and evidence files) or NOT_DEPLOYED |
+| Acceptance | NOT_ACCEPTED for every requirement today |
+| Delivery_Release | The release that completes the requirement: R0 means nothing further is needed; any partial delivery is scheduled to R1–R5 (S1R2-01) |
+| Text_Change | YES when the text changes even though no delivery is needed, so text changes are counted apart from delivery |
 
 ### 0.3 Sources and their verified identity
 
 | Source | Identity | Check |
 |---|---|---|
 | BRS Review-08 (historical baseline) | SHA-256 `82bf7bb4f0c98ece870c20dcf57aba5ded7cd92e2bb41628630fdf75420114a9` | Matches the BRS-G0 approval record and `docs/MVP_BASELINE_RECORD.md`. Private; not in Git (contains reference-company data) |
-| MVP 330-requirement disposition | SHA-256 `7beea9e4714a0ff8fb3a73107ab08a3cb8015d5c39a31f7cd17014a988f0c285` | Matches `docs/MVP_BASELINE_RECORD.md` |
+| MVP 330-requirement disposition (registered, recomputed by the builder) | SHA-256 `7beea9e4714a0ff8fb3a73107ab08a3cb8015d5c39a31f7cd17014a988f0c285` | Matches `docs/MVP_BASELINE_RECORD.md` |
 | MVP 52 original AT disposition | SHA-256 `d6c38c257e0248c38d8a36168884d328d30838470b0f00afe781817065132c31` | Matches `docs/MVP_BASELINE_RECORD.md` |
 | BRS MVP 0.2 | SHA-256 `18c84e4cec94cbaea229efca73bad0df867508f6875bde28ebd0648db6d241ce` | Matches the repository copy and the baseline record |
 | Release v0.1.0-phase1 | Tag → commit `554159cd9da9c4689a554939ca6450630a7aace6`; release run `20261205T024244Z-a60656` (764 builder tests passed) | Read in the repository at that commit |
 | Production usage findings | Known issues KI-01…KI-20, usage log UL-001…UL-006 | PR #13 branch `docs/phase1-golive-completion` |
+| Independent review TFAI-RR-S1-REV-002 | PR #16 comment 7625295461; stored unchanged as `docs/reviews/independent/TFAI-RR-S1-REV-002.md` with body SHA-256 `4f1d19dc74c1b6ae57972da1362f93800678b157f18752eee98b065fbfb51a75` | Processed finding by finding in this revision |
 | Independent review TFAI-RR-S1-REV-001 rev 1.1 | Commit `4decd5f60c2fc0a37ec355b76de1e497859d2c37`, file SHA-256 `87c59408e5cb86da436c495f44edbad99483f2b93735cb9d60503501d55162af` | Read in full; stored unchanged under `docs/reviews/independent/` |
 | Stage 1 Docs 1–3 | Sanitized copies in `inputs/` (reference-company names and figures removed) | Builder documents, advisory |
 
@@ -100,9 +112,11 @@ All 15 original business scenarios (S1–S15) and all 28 requirement families re
 | Advanced CPA Workspace: practice dashboards, CPA Administrator and CPA Staff roles, multi-staff practice installations (U11) | OD-003, OD-019 |
 | Company User role (a second person per company) | OD-013 single operator |
 
+Each deferred part is a child row in the register (SET-001.D, SET-012.D) so the parent row's delivered part is not hidden (S1R2-04).
+
 ### 2.4 Conditional (allowed later only after verified support and separate approval)
 
-Ledger API posting (AP-009, PST-005, PST-006), ledger API invoice creation (AR-007), electronic filing (TAX-015), bank API connectivity (Review-08 CA-029, not ratified).
+Ledger API posting (AP-009, PST-005, PST-006), ledger API invoice creation (AR-007), electronic filing (TAX-015), bank API connectivity (Review-08 CA-029, not ratified), the in-product server-side AI runtime (AI-012, AI-013, AI-018, AI-021…AI-024, SKL-010) and the OPTIONAL_AI_REVIEWED state (PST-002). The register names each conditional part in the column Deferred_or_Conditional_Part; the rest of the same requirement is delivered in its scheduled release.
 
 ## 3. Operating model
 
@@ -111,7 +125,7 @@ Ledger API posting (AP-009, PST-005, PST-006), ledger API invoice creation (AR-0
 | Role | Who | Authority |
 |---|---|---|
 | Owner | The business owner operating their own company | All approvals for that company |
-| CPA | One CPA, scoped per company by explicit, revocable assignment (OD-003) | Approvals for a client company on the basis recorded for that company (SET-013, open decision OQ-02); CPA confirmations |
+| CPA | One CPA, scoped per company by explicit, revocable assignment (OD-003) | Approvals for a client company only within a separate written authorization from the client, whose electronic copy is in the Inbox and which TaxFinanceAI only records (SET-013, OD-025); CPA confirmations, which are never approvals |
 | AI assistant | Claude or ChatGPT acting for the signed-in operator | None of its own. It is an untrusted client of company-scoped tools (AI-001 revised) |
 
 No staff hierarchies, reviewer roles or multi-level approval chains.
@@ -122,7 +136,7 @@ No staff hierarchies, reviewer roles or multi-level approval chains.
 Company and fiscal year set up
   → Yearly-Intake run (mode HISTORICAL_FILED, CURRENT_YEAR, INCREMENTAL or RE_INTAKE)
       → coverage inventory and missing-evidence list
-      → originals registered (Drive Inbox, email), extraction records, operator confirmation
+      → originals registered (Drive Inbox; mail folders from R2), extraction records, operator confirmation
       → ledger snapshots imported; opening balances against prior CPA-final statements
       → bank reconciliation; discrepancies → ledger correction → re-import → diff verified
       → business Skills: AP, AR, office, vehicle, assets, investments, payroll, shareholder
@@ -134,13 +148,15 @@ Company and fiscal year set up
 
 The same pipeline runs incrementally for a single document or month (YIN-006).
 
+**R1 boundary (S1R2-06).** In R1 a Yearly-Intake run covers custody, coverage, supported extraction, the ledger and bank loop, opening balances, and historical returns and assessments as reference records (no tax recomputation). Email enters as files saved into the Inbox until R2. Every domain not yet delivered is reported as INCOMPLETE_CAPABILITY_NOT_DELIVERED, never as complete. YIN-008 lists when each domain joins: R2 email, AP/AR, office, vehicle, assets, investments, shareholder; R3 payroll; R4 tax workpapers, CRA reconciliation and the CPA package. A document format counts as supported only after a passing test (INT-001).
+
 ### 3.3 Interfaces
 
 | Interface | Use |
 |---|---|
 | Claude or ChatGPT with the TaxFinanceAI connector | Main working interface: intake, questions, proposals, workpapers |
-| Web page (`/app/`) | Approvals (built) and read-only views of every record (UI-011, R1) |
-| Drive Inbox and email mailbox | Where documents arrive; originals stay there |
+| Web page (`/app/`), responsive (UI-013) | Approvals (built); in R1 read-only views of every record (UI-011) and the minimum non-AI management set (UI-012): approve, reject, request changes, defer; confirm extraction; resolve exceptions; start an intake batch; edit settings including the mail folder map; connector status |
+| Drive Inbox and email mailbox | Where documents arrive; originals stay there. Mail is read through the provider's supported connector on the operator's delegated authority (OD-026) |
 | The ledger (Wave or other) | Where the operator posts by hand; exports come back as snapshots |
 
 ## 4. Product-wide rules
@@ -149,7 +165,7 @@ All 14 CORE requirements are retained. Three are enhanced:
 
 - **CORE-003 / CORE-004:** the ledger of record is external and named only in the company profile.
 - **CORE-007:** lineage Report → Calculation → FinancialEvent → ExtractedFact → OriginalSource, then Proposal → Approval → Posting → Readback → Reconciliation. Every extracted fact has an extraction record (INT-015). This closes the break at the extraction step found in Stage 1.
-- **CORE-011:** viewing never depends on an AI chat (UI-011).
+- **CORE-011:** ordinary authorized viewing **and management** never depend on an AI chat (UI-011 views, UI-012 operations). AI-dependent work such as extraction may degrade without an assistant.
 
 Unchanged and already enforced in v0.1.0-phase1 (builder evidence only): company isolation with forced row-level security, evidence precedence, approval gates bound to version and hash, untrusted content treated as data, immutable originals, no claim of completion without readback.
 
@@ -157,9 +173,9 @@ Unchanged and already enforced in v0.1.0-phase1 (builder evidence only): company
 
 Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers, the proposed changes, and the release. Per-requirement detail is in the register.
 
-### C01 Company, tenancy and access (CORE, SET; 27 requirements)
+### C01 Company, tenancy and access (CORE, SET; 29 requirements)
 - **Built:** isolation, Owner Gate, profile basics, offboarding, credential handling.
-- **Changes:** single-operator mode (SET-012); approval-authority basis per company (SET-013); onboarding fields for filed years, CRA accounts and designated ledger (SET-004); SET-007 configuration artefacts superseded by assistant project instructions, Skill documents and the profile.
+- **Changes:** single-operator mode (SET-012); approval-authority basis per company (SET-013: OWNER_SELF, or CPA_ENGAGEMENT recorded from the client's separate written authorization, OD-025); onboarding fields for filed years, CRA accounts and designated ledger (SET-004); SET-007 configuration artefacts superseded by assistant project instructions, Skill documents and the profile.
 - **Release:** R1.
 
 ### C02 Source custody (SRC, DOC; 21)
@@ -177,16 +193,17 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
   - Extraction records with confirmation state (INT-015).
 - **Release:** R1.
 
-### C04 Yearly-Intake (new family YIN; 7)
+### C04 Yearly-Intake (new family YIN; 8)
 - **Content:**
   - Four modes.
   - Coverage inventory.
   - Idempotent, version-aware re-runs.
-  - Opening balances and filed-year comparison.
+  - Opening balances and ledger/CPA-final comparison (R1); tax recomputation compared with filed returns (R4).
   - Year status report and company Knowledge.
   - Incremental use.
   - Ledger-report ingestion.
-- **Release:** R1.
+  - Domain completion milestones (YIN-008).
+- **Release:** R1 (boundary in §3.2), R2–R4 through YIN-008.
 
 ### C05 Banking and reconciliation (BNK; 14)
 - **Built:** account registry, balance check, coverage gaps, transfer pairing, 1:1 matching.
@@ -200,7 +217,7 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
   - Correction loop with re-import and diff verification (LED-008, OD-005).
   - Chart-of-accounts map with GIFI (LED-009).
   - Opening balances (LED-003, YIN-004).
-  - CPA AJE register with the ledger-first policy (LED-004, §8.1).
+  - CPA AJE register with the ledger-first policy (LED-004, §8.1; the exception state is unavailable until OQ-03 is decided).
   - Period lock and Year_End_CPA_Package (R4).
 - **Release:** R1, then R4.
 
@@ -215,12 +232,13 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 ### C08 Email connector (EML; 13)
 - **Built:** nothing beyond prohibitions; interim procedure is saving emails as PDF into the Inbox.
 - **Changes:**
-  - Per-company mailbox connection (Outlook.com/Hotmail or Gmail), with read and send authorized separately (EML-001).
+  - Per-company mailbox connection (Outlook.com/Hotmail or Gmail) through the provider's supported, consented connector acting on the operator's delegated authority; read and send authorized separately, and read authorization never authorizes sending (EML-001, OD-026).
+  - Where the provider grant cannot be limited to the mapped folders, TaxFinanceAI filters by folder itself and refuses a message whose folder cannot be established (fail closed, EML-008).
   - Folder map in Settings: @Corp/Banking, @Corp/CPA, @Corp/CRA, @Corp/Invoice; only these folders are read, read-only (EML-011, OD-024).
   - Incremental cursor per folder: each run resumes after the last processed email (EML-012).
   - Invoices from the Invoice folder stored as files in the company's Drive folder and registered as sources (EML-013).
   - Message retrieval (EML-008).
-  - Approved send with outcome recording and no automatic resend (EML-009).
+  - Approved send bound to recipients, message text, attachment hashes and the approver's authority; outcome recorded; an UNKNOWN outcome is quarantined and never resent automatically (EML-009, AI-031).
   - Email evidence linked to AR/AP and settlement (EML-010).
 - **Release:** R2.
 
@@ -247,7 +265,7 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 
 ### C12 Fixed assets (FA; 9)
 - **Built:** ASSET proposal kind only.
-- **Changes:** the asset lifecycle as a routine capability (FA-009, OD-008), with book depreciation and CCA/UCC continuity kept separate, posting instructions and readback.
+- **Changes:** the asset lifecycle as a routine capability (FA-009, OD-008): ownership and transfer method, original cost and currency with evidence, book classification and in-service date, with book depreciation and CCA/UCC continuity kept separate, posting instructions and readback.
 - **Release:** R2.
 
 ### C13 Investments (INV; 12)
@@ -260,7 +278,7 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 - **Changes (OD-001):**
   - Employee register with restricted fields (PAY-011).
   - Timesheet templates and collection (PAY-012).
-  - Draft payslips with CPP, CPP2, EI, federal and Ontario tax (PAY-013).
+  - Draft payslips with CPP, CPP2, EI, federal and Ontario tax (PAY-013). A draft is never permission to pay, remit or file.
   - Employee and employer portions accounted separately (PAY-014).
   - Remittance reconciliation and T4 data (PAY-015).
 - **Release:** R3.
@@ -290,15 +308,19 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 - **Changes:** none; the original design is to be built.
 - **Release:** R5.
 
-### C19 AI host, Skills and provider governance (AI, SKL; 39)
+### C19 AI host, Skills and provider governance (AI, SKL; 43)
 - **Built:** isolation and approval rules for AI. It also built an in-product Skill runtime that the deployed model does not use (mock and manual providers, leases, epochs, budgets).
 - **Changes (OD-018):**
   - The AI host is the primary AI for a session (AI-001).
   - Switching between Claude and ChatGPT needs no checkpoint because all state is in the database.
-  - The in-product runtime is frozen, not extended (AI-012…AI-024 apply only if server-side AI is enabled in R5).
+  - The in-product runtime is frozen, not extended. The **outcomes** of AI-012, AI-013, AI-018 and AI-021…AI-024 (no lost work, no stale writes, budgets and pinning) are delivered in R1 on the AI-host path through four new requirements; the server-side runtime part stays conditional (R5).
+  - AI-029 durable task record; any host resumes only from it and revalidates unverified intermediate results.
+  - AI-030 write fencing (expected-version compare-and-set); late or stale results from another host or session are rejected and audited.
+  - AI-031 unresolved-operation quarantine for ambiguous outcomes.
+  - AI-032 provider and data-category authorization checked on every tool call on the actual host path, with a distinct OAuth client per host.
   - Skills follow the Skill contract (U03): a versioned instruction document for both assistants plus deterministic tool functions (SKL-001).
   - Independent reviewer AI inside the product, scheduled Skills and custom Skills follow in R5.
-- **Release:** R1 (text), R5.
+- **Release:** R1 (AI-host path, Skill contract), R5 (conditional runtime, reviewer AI, schedules).
 
 ### C20 Owner Gate and posting lifecycle (GATE, PST; 17)
 - **Built:** essentially complete.
@@ -310,14 +332,14 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 - **Changes:** upstream snapshot references on results and stale-result flags (EXC-004, EXC-008).
 - **Release:** R1.
 
-### C22 Views, reports and deliverables (UI; 11)
+### C22 Views, reports and deliverables (UI; 13)
 - **Built:** approval page only.
-- **Changes:** read-only web views of every record (UI-011, R1); versioned exportable reports and workpapers (UI-007); dashboards in R5. The 16 Review-08 deliverables (§20.1) are all retained and are produced by the capability that owns them.
+- **Changes:** read-only web views of every record (UI-011, R1); minimum non-AI management operations (UI-012, R1); responsive web usable on desktop and phone, PWA optional (UI-013, R1); versioned exportable reports and workpapers (UI-007); dashboards in R5. The 16 Review-08 deliverables (§20.1) are all retained and are produced by the capability that owns them.
 - **Release:** R1, R2, R5.
 
-### C23 Security, recovery and operations (NFR, OPS; 25)
+### C23 Security, recovery and operations (NFR, OPS; 27)
 - **Built:** strong security core (isolation, OAuth, least privilege, idempotency, export).
-- **Changes:** see §6.
+- **Changes:** see §6; new OPS-007 release record and OPS-008 STOP/BLOCKED states; OPS-003 expanded recovery outcomes.
 - **Release:** R1.
 
 ### C24 Release governance and traceability (REL; 10)
@@ -331,8 +353,9 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 | Area | Keep (essential) | Simplify |
 |---|---|---|
 | Security | Google sign-in and OAuth for the connector; forced row-level security per company; Owner Gate bound to version and hash; audit history; secrets only in platform secret stores; documents and AI output treated as untrusted data; least-privilege connector scopes | Routine operation needs no shell or WSL (OPS-001). Long-lived connector sign-in, so tokens do not expire every 7 days (OPS-005, KI-02). Fewer, simpler operator steps: one listing and one confirmation per intake batch (INT-016) |
-| Recovery | Drive originals as evidence of record; database restorable with lineage intact; restore proven by a drill | Provider point-in-time restore plus a scheduled logical export, both automatic; restore drill run by Claude once per release in an isolated environment, with evidence committed (OPS-003). The Owner approves only a restore into production |
-| Release governance | Independent review; builder evidence at an exact commit; Owner authorization to merge and deploy; Owner acceptance | One PR per release. One ChatGPT review round started by the Owner with one prompt; everything inside the round automated on GitHub (OD-022, OPS-004). One Owner authorization, one acceptance. No per-step Owner commands; no Owner-run attestations |
+| Recovery | Drive originals as evidence of record; Owner-approved backup policy (NFR-006); stated RPO and RTO; defined custody, retention and access for backups; restore into an isolated, quarantined environment with no external side effects; checks of counts, hashes, source references, lineage, tenant isolation, approval validity and duplicate-free replay | Provider point-in-time restore plus a scheduled logical export, both automatic; the drill is run by Claude before each release is authorized, with evidence committed (OPS-003). Proposed RPO 24 hours and RTO 2 business days, fixed in Stage 2. The Owner approves only a restore into production. **Recovery is not proven today**: no drill has been executed for the deployed release (status REQUIRED_NOT_YET_EXECUTED) |
+| Release governance | Independent review; builder evidence at an exact commit; Owner authorization to merge and deploy; rollback plan; post-deployment verification; Owner acceptance | One PR per release. One ChatGPT review round started by the Owner with one prompt; everything inside the round automated on GitHub (OD-022, OPS-004). An automated release record per release (OPS-007) binds reviewed, tested and deployed commits, artifacts, migration and rollback plan, authorization, independent evidence or explicit NOT_EXECUTED/BLOCKED states, post-deployment verification and acceptance; a missing field blocks deployment. One Owner authorization, one acceptance. No per-step Owner commands; no Owner-run attestations. When a required test, connector or oracle is unavailable the step stops as BLOCKED (OPS-008) |
+| Records retention | Mandatory retention periods and legal holds (NFR-013, SET-009) | R1: a record of where the books and records are kept and a no-disposal rule (nothing is disposed of by TaxFinanceAI). R4: retention classes and legal holds before any disposal capability exists |
 | AI execution | AI cannot approve, post, pay or file | No in-product AI runtime to operate (frozen). Every procedure is something ChatGPT Chat can do: call tools, read GitHub, comment. Anything needing a shell is Claude's (OPS-002) |
 
 **What ChatGPT Chat can and cannot do in this design** (to be verified in Stage 3 against current OpenAI documentation):
@@ -345,8 +368,9 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 ## 7. Acceptance
 
 - All 52 original acceptance scenarios (AT-001…AT-052) are **retained**. They are run with synthetic fixtures in the release that delivers the capability. CPA-oracle tests AT-041…AT-046 need a CPA-prepared synthetic oracle.
-- Each new requirement carries its own acceptance criterion in the register.
-- OD-007 adds the reviewer's minimum test list for itemized utilities (reviewer §22).
+- **Every** requirement, original or new, carries its own acceptance criterion in the register, derived from its own text, with a negative case where the text states a prohibition (S1R2-05). Specific criteria are written for CORE-007, GATE-004, SKL-002, LED-004, OFC-012, EML-001, EML-008, EML-009, FA-009, CLS-003, SET-013, GATE-006, OPS-003, YIN-004, INT-001, CORE-011, UI-001 and all new rows. Family-level scenario references are only a pointer to the scenarios, not the criterion.
+- `TFAI_Acceptance_Scenario_Inventory.csv` lists AT-001…AT-052 with a generic title, the historical MVP treatment, the target release and milestones, the oracle type and fixture dependency, and separate builder, independent and acceptance status. Targets: R0 3, R1 15, R2 15, R3 5, R4 11, R5 3.
+- OFC-012 carries the Owner's words (OD-007) and, separately labelled, the reviewer's minimum test list (REV-001 §22).
 - Each release is accepted separately by the Owner (REL-006). Builder evidence is never presented as independent verification. Tests not run are reported as NOT_EXECUTED, BLOCKED or NOT_INDEPENDENTLY_VERIFIED.
 
 ## 8. Resolved conflicts
@@ -355,10 +379,12 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 
 **Resolution (proposed):**
 - **Default.** Ledger-first applies to every CPA adjusting entry: the AJE is posted in the authoritative ledger and verified by re-import (LED-004, LED-008).
-- **Exception.** CPA_ONLY_BY_DESIGN is kept only as an exception state, never as a default or a bulk status. Each use needs:
-  - CPA evidence of why the entry is not booked;
-  - an Owner approval with a reason;
-  - a reconciling line in the trial-balance bridge of the CPA package.
+- **Exception.** CPA_ONLY_BY_DESIGN is kept only as a possible exception state, never as a default or a bulk status, and it is **not available until the Owner decides OQ-03** (S1R2-03). The policy must distinguish book AJEs, which must be posted in the ledger, from tax-only differences that legitimately live in tax working papers. If approved, each use needs:
+  - CPA evidence of why the entry is not booked, within the approved policy;
+  - an approval bound to the entry version by an authorized approver (Owner, or CPA within SET-013) with a reason;
+  - an explicit reconciling line in the trial-balance bridge of the CPA package;
+  - and it can never show VERIFIED_POSTED.
+- **Acceptance:** an attempt to use the state while OQ-03 is undecided is refused; an exception without evidence or authorized approval is refused.
 
 **Why keep the state at all:** some CPA entries legitimately exist only in the CPA's statements or tax working papers. Removing the state would force false bookings or hide real differences.
 
@@ -366,8 +392,9 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 
 | Conflict | Resolution |
 |---|---|
-| CORE-011, UI-001, UI-008, AI-019 (RETAIN) versus the chat-only release | Read-only web views in R1 (UI-011); no amendment of the requirements |
-| In-product AI runtime (AI-012…AI-024) versus OD-018 | Requirements retained for optional server-side AI (R5); runtime frozen; no further investment. U05 adapters stay dormant, not deleted |
+| CORE-011, UI-001, UI-008, AI-019 versus the chat-only release | CORE-011 and UI-001 are ENHANCED (text clarified, obligation kept): read-only views (UI-011), minimum non-AI management (UI-012) and responsive web (UI-013) in R1. UI-008 and AI-019 are RETAINED unchanged |
+| In-product AI runtime (AI-012…AI-024) versus OD-018 | Outcomes delivered in R1 on the AI-host path (AI-029…AI-032); server-side runtime part conditional (R5); runtime frozen, no further investment. U05 adapters stay dormant, not deleted |
+| SET-007 and REL-001 superseded | Successors named in the register column Successor_IDs: SET-007 → SKL-001, AI-007, SET-004; REL-001 → REL-005, REL-006, OPS-004, OPS-007 and the Release Roadmap |
 | H-2 custody through the Owner's command line versus OD-010/OD-018 | INT-016 and OPS-001 require intake without command line while keeping byte-proof; the mechanism is a Stage 2 architecture decision |
 | U11 deferral versus SET-001/SET-002 | Single company-scoped CPA role now; multi-staff practice installation DEFERRED, not removed |
 | OD-021 ("do not use the Owner as the bridge") versus OD-022 | OD-022 is later and specific: the Owner starts each review round with one prompt; everything after is automated |
@@ -380,7 +407,9 @@ Only decisions that are genuinely the Owner's are listed.
 | ID | Decision | Recommendation |
 |---|---|---|
 | OQ-01 | Approve this Product Master BRS, the register and the Release Roadmap as the proposed new baseline after the ChatGPT review round | Approve after the review findings are processed |
-| OQ-02 | When a CPA operates TaxFinanceAI for client companies, on what basis does the CPA approve (SET-013)? | Record CPA_ENGAGEMENT per client with the client's written authorization as evidence. The alternative, the client signing in to approve each item, adds a second person and conflicts with the single-operator directive |
+| OQ-03 | LED-004 exception policy: may any CPA adjusting entry stay out of the ledger (CPA_ONLY_BY_DESIGN), and if so which kinds? | Allow it only for tax-only differences that do not change the books (for example items that exist only in the tax return working papers), never for book AJEs; require CPA evidence, a version-bound approval and a bridge line. Until decided, the state stays unavailable |
+
+**Resolved:** OQ-02 (CPA approval basis) is settled by Owner clarification OD-025: the CPA approves only under a separate written authorization from the client, whose electronic copy goes to the Inbox; TaxFinanceAI records it and does not create or issue it.
 
 Not asked, because the directives already settle them: book of record (OD-014), personal records (OD-016), 2025 document types and payroll/dividend facts (OD-017), web views versus chat-only (CORE-011 is retained), freezing the in-product runtime (OD-018).
 
@@ -390,5 +419,5 @@ Possible later cost decision: if Stage 3 finds that a free tier or a connector c
 
 1. ChatGPT reviews this baseline. The Owner starts the round with one prompt (OD-022); the record returns on GitHub.
 2. Claude processes the findings.
-3. The Owner decides OQ-01 and OQ-02.
+3. The Owner decides OQ-01 and OQ-03.
 4. Stage 2 adjusts the architecture to R1. Stage 3 checks technology and connector feasibility for R1 and R2: AI host reading originals, Drive without a CLI, email connector, free-tier limits, ChatGPT Chat tool use.

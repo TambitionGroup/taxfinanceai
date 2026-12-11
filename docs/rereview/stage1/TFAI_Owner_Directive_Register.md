@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.2 (2026-12-11) |
+| Revision | 0.3 (2026-12-11) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -82,6 +82,17 @@ Verbatim:
 
 Note: "reads only these folders" limits the read scope. Sending approved invoices (OD-006, EML-009) stays a separately authorized permission and does not widen what is read.
 
+### 3.5 Owner clarifications recorded in TFAI-RR-S1-REV-002 §4
+
+Source: TFAI-RR-S1-REV-002, PR #16 comment 7625295461, §4, stored unchanged as `docs/reviews/independent/TFAI-RR-S1-REV-002.md`. The reviewer records these as the Owner's two explicit clarifications given in ChatGPT on 2026-12-11, separate from its findings, and asked the builder to assign directive IDs. The texts below are copied from that record (the Owner's original wording in ChatGPT is not in GitHub). The reviewer's implementation guidance in the same section is **not** part of the directives; it is applied in the proposed requirement texts as reviewer advice.
+
+| ID | Directive (as recorded by the reviewer) | Derived | State |
+|---|---|---|---|
+| OD-025 | "When a CPA operates on behalf of a client company, a separate written authorization is the basis of the CPA's approval authority. An electronic copy of the authorization is placed in Inbox. TaxFinanceAI only records it. The project does not issue or create that external authorization." Resolves OQ-02. | SET-013, GATE-006, SET-002; BRS §3.1, §9 | APPLIED_IN_PROPOSAL |
+| OD-026 | "Reading email from Gmail and Outlook.com is authorized through the respective connector acting on delegated authority." | EML-001, EML-008, EML-011…EML-013, SRC-001, SRC-002; BRS C08 | APPLIED_IN_PROPOSAL |
+
+Relation to OD-024: OD-026 says how mail is read (the provider's connector on delegated authority); OD-024 says what is read (only the mapped @Corp folders, read-only, from the last processed message). Neither authorizes sending; sending stays separately authorized (EML-009).
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -118,3 +129,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 |---|---|---|
 | 0.1 | 2026-12-11 | First issue: OD-001…OD-011 from REV-001; OD-012…OD-023 from the Owner's chat messages of 2026-12-11 |
 | 0.2 | 2026-12-11 | OD-024: mailbox folders, read-only, incremental cursor, invoices stored in Drive |
+| 0.3 | 2026-12-11 | OD-025 (CPA written authorization) and OD-026 (delegated connector mail reading), recorded from TFAI-RR-S1-REV-002 §4. REV-002 findings S1R2-01…S1R2-11 are reviewer findings and are not entered here |
