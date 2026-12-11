@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Plan | TFAI-PAT-P1-001, **version 0.2** (2026-12-11) |
-| Status | **Proposed** (builder). Corrects review TFAI-MVP-REV-CHATGPT-PAT1 (REJECT of v0.1, findings PAT1-B01 … B09, notes N01 … N03); disposition in §8. For delta re-review. Not executed |
+| Status | **Paused by Owner direction 2026-12-11 10:43 UTC** (real use starts; only builder-automated `R`/`RA` tests run; results `evidence/production/PAT-P1/2026-12-11_automated_results.md`; fixture decision PAT-FX: option 3, no fixture). Proposed (builder). Corrects review TFAI-MVP-REV-CHATGPT-PAT1 (REJECT of v0.1, findings PAT1-B01 … B09, notes N01 … N03); disposition in §8. For delta re-review. Not executed |
 | Release under test | tag `v0.1.0-phase1` = `main` `554159cd9da9c4689a554939ca6450630a7aace6`, tree `db5dbd88…`, release record `20261205T024244Z-a60656` (tested commit `61697a8…`, Worker source SHA-256 `8382415f…`, contract digest `7e93a321…`); Worker version `10dc3bbb-1c18-47d2-ad4e-e45d9595bdbf` and deployment record 5 (Owner-reported, to be verified by AT-A05) |
 | Authority | TFAI-DEC-MVP-DEV-06H; Owner request of 2026-12-11 (items 7–9). The test fixture needs the Owner decision **PAT-FX** (§2); until it is recorded every `M` test is NOT RUN |
 | Goal | Production evidence for the Owner's phase-1 acceptance decision on MCP connectivity (both assistants), authorization, tenant isolation, Drive custody, Owner Gate and auditability, without real financial data and with the fewest Owner sessions |
