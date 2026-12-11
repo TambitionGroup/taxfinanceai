@@ -5,8 +5,8 @@ Documentation only. Nothing here changes code, schema, production or the approve
 | File | Content |
 |---|---|
 | `TFAI_Product_Master_BRS.md` | Proposed product baseline: scope, operating model, capabilities, simplified security/recovery/release governance, resolved conflicts, open Owner decisions |
-| `TFAI_BRS_ReReview_Register.csv` | One row per requirement: 330 original Review-08 requirements and 42 new ones, with purpose, v0.1 status, evidence, reviewer recommendation, Owner directive, disposition, proposed text, gap, risks, acceptance criteria, release |
-| `TFAI_Owner_Directive_Register.md` | Owner directives OD-001…OD-023, kept separate from reviewer recommendations |
+| `TFAI_BRS_ReReview_Register.csv` | One row per requirement: 330 original Review-08 requirements and 45 new ones, with purpose, v0.1 status, evidence, reviewer recommendation, Owner directive, disposition, proposed text, gap, risks, acceptance criteria, release |
+| `TFAI_Owner_Directive_Register.md` | Owner directives OD-001…OD-024, kept separate from reviewer recommendations |
 | `TFAI_Upgrade_Proposal.md` | What stays, what changes, what is frozen; questions for Stage 2 |
 | `TFAI_Product_Capability_Map.md` | 24 capabilities with counts generated from the register |
 | `TFAI_Release_Roadmap.md` | R0 (production) to R5, exit criteria, per-release procedure |

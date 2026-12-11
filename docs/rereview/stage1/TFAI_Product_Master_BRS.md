@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-PMBRS-001 |
-| Revision | 0.1 PROPOSED (2026-12-11) |
+| Revision | 0.2 PROPOSED (2026-12-11): 0.1 plus OD-024 mailbox folders |
 | Prepared by | Claude (builder), Stage 1 of the re-review |
 | Status | **PROPOSED.** Not approved. Changes nothing in the approved baselines, the code or production. Becomes controlled only by an explicit Owner decision after independent review |
 | Supersedes when approved | Review-08 as the *product* baseline (Review-08 stays the historical record, unchanged) and BRS MVP 0.2 as the *scope* baseline for releases after v0.1.0-phase1 |
-| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (372 rows). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
+| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (375 rows). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
 | Companions | Owner Directive Register, Upgrade Proposal, Capability Map, Release Roadmap, Requirements Traceability Matrix, Engineering Responsibility Matrix (all in this folder) |
 
 ## 0. How this baseline is built
@@ -27,7 +27,7 @@
 | SUPERSEDED | Replaced by another stated requirement (2 cases, both obsolete artefacts) |
 | DEFERRED | Kept in scope but with no release planned (used only for U11 and the Company User role) |
 | REMOVED | Not used. **No original requirement is removed** |
-| NEW | Added by an Owner directive or a Stage 1 finding (42) |
+| NEW | Added by an Owner directive or a Stage 1 finding (45) |
 
 | Delivery status (what exists) | Meaning |
 |---|---|
@@ -212,10 +212,13 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
   - Contract and timesheet billing in R3, together with payroll timesheets.
 - **Release:** R2.
 
-### C08 Email connector (EML; 10)
+### C08 Email connector (EML; 13)
 - **Built:** nothing beyond prohibitions; interim procedure is saving emails as PDF into the Inbox.
 - **Changes:**
-  - Per-company mailbox connection, with read and send authorized separately (EML-001).
+  - Per-company mailbox connection (Outlook.com/Hotmail or Gmail), with read and send authorized separately (EML-001).
+  - Folder map in Settings: @Corp/Banking, @Corp/CPA, @Corp/CRA, @Corp/Invoice; only these folders are read, read-only (EML-011, OD-024).
+  - Incremental cursor per folder: each run resumes after the last processed email (EML-012).
+  - Invoices from the Invoice folder stored as files in the company's Drive folder and registered as sources (EML-013).
   - Message retrieval (EML-008).
   - Approved send with outcome recording and no automatic resend (EML-009).
   - Email evidence linked to AR/AP and settlement (EML-010).

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.1 (2026-12-11) |
+| Revision | 0.2 (2026-12-11) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -70,6 +70,18 @@ Verbatim:
 |---|---|---|---|
 | OD-022 | From now on, in every Claude↔ChatGPT review round the Owner gives the first prompt of the round to ChatGPT; ChatGPT completes it and returns it (to GitHub); Claude then continues. Everything inside the round is automated; each round has exactly one Owner gate. | OPS-004; Engineering Responsibility Matrix §3 | RECORDED; refines OD-021 ("do not use the Owner as the bridge") for the start of each round only |
 
+### 3.4 Mailbox folders for email intake (15:18:20 UTC)
+
+Verbatim:
+
+> 还在做吗？增加：Hotmail/Gamil邮箱相关文件夹@Corp下/Banking/CPA/CRA/Invoice，这个结构在setting定义，TFAI项目只读这几个文件夹，每次从上一次处理的邮件继续处理。Invoice邮箱将发票转换成文件存在Drive。
+
+| ID | Directive (English rendering) | Derived | State |
+|---|---|---|---|
+| OD-024 | For Hotmail (Outlook.com) or Gmail mailboxes, the relevant folders are under @Corp: /Banking, /CPA, /CRA, /Invoice. This structure is defined in Settings. TaxFinanceAI reads only these folders. Each run continues from the last processed email. For the Invoice folder, invoices are converted into files and stored in Drive. | EML-011, EML-012, EML-013 (with EML-001, EML-008) | APPLIED_IN_PROPOSAL (delta after the REV-002 request) |
+
+Note: "reads only these folders" limits the read scope. Sending approved invoices (OD-006, EML-009) stays a separately authorized permission and does not widen what is read.
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -105,3 +117,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | Revision | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-11 | First issue: OD-001…OD-011 from REV-001; OD-012…OD-023 from the Owner's chat messages of 2026-12-11 |
+| 0.2 | 2026-12-11 | OD-024: mailbox folders, read-only, incremental cursor, invoices stored in Drive |

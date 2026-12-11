@@ -43,7 +43,7 @@ The phase 1 release built the controls and left out the work the product exists 
 | U-3 | **Yearly-Intake.** One routine per company-year with four modes. It drives coverage, opening balances, filed-year comparison, year status and company Knowledge | YIN-001…YIN-007 | OD-002 |
 | U-4 | **Ledger loop.** Ledger exports are imported as snapshots. A discrepancy produces a correction request; after re-import, the diff verifies the change. The CPA AJE register is ledger-first | LED-002, LED-004, LED-008, LED-009, BNK-014 | OD-005 |
 | U-5 | **Read-only web views** of all records on `/app/` | UI-011, CORE-011 | F3 |
-| U-6 | **Email connector** for AR/AP, with read and send authorized separately | EML-008…EML-010 | OD-006 |
+| U-6 | **Email connector** for AR/AP: folder map @Corp/Banking, CPA, CRA, Invoice set in Settings and read-only; incremental cursor; invoices stored as Drive files; send authorized separately | EML-008…EML-013 | OD-006, OD-024 |
 | U-7 | **Domain modules**, in releases R2–R5: itemized office workpapers, vehicle, assets, investments, shareholder, payroll, tax set, legal, planning | See the Release Roadmap | OD-001, OD-007, OD-008, OD-009, OD-012 |
 | U-8 | **Single-operator mode** with a recorded approval basis per company | SET-012, SET-013 | OD-013 |
 

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ROADMAP-001 |
-| Revision | 0.1 PROPOSED (2026-12-11) |
+| Revision | 0.2 PROPOSED (2026-12-11): OD-024 email folders |
 | Prepared by | Claude (builder) |
 | Status | **PROPOSED.** A release starts only with the Owner's authorization for that release; nothing here authorizes implementation, merge or deployment |
 | Basis | Product Master BRS 0.1, BRS Re-Review Register (Release_Priority column), Owner directives OD-001…OD-023 |
@@ -51,7 +51,7 @@ Goal: monthly accounting work for a company, including the itemized office workp
 
 | Area | Content | Requirements (main) |
 |---|---|---|
-| Email connector | Mailbox connection (read and send separately authorized); message and attachment intake; approved sending of ledger invoices; email evidence linked to AR/AP | EML-*, SRC-001, SRC-002, AR-015, AR-019, AR-020 |
+| Email connector | Mailbox connection (read and send separately authorized); folder map @Corp/Banking, CPA, CRA, Invoice, read-only, with incremental cursor; invoices stored as Drive files; message and attachment intake; approved sending of ledger invoices; email evidence linked to AR/AP | EML-*, SRC-001, SRC-002, AR-015, AR-019, AR-020 |
 | Receivables and payables depth | Customer and supplier registers, payment states, aging, settlement matching, batch review | AR-001, AR-004, AR-005, AR-008…AR-010, AP-005, AP-010…AP-012 |
 | Office rent and itemized utilities | Rent workpaper; itemized utility workpaper per OD-007; area ratio; double-claim checks; monthly ledger-entry files | OFC-001…OFC-015 |
 | Vehicle and parking | Vehicle registry, mileage (including ZIP exports), parking receipts, no double claims | VEH-001…VEH-016 |
@@ -133,12 +133,12 @@ Goal: the complete CPA-compatible year-end (OD-009).
 |---|---|---|---|
 | R0 (no change) | 134 | 0 | 134 |
 | R1 (including 16 text-only revisions) | 62 | 25 | 87 |
-| R2 | 69 | 8 | 77 |
+| R2 | 69 | 11 | 80 |
 | R3 | 11 | 5 | 16 |
 | R4 | 15 | 4 | 19 |
 | R5 | 27 | 0 | 27 |
 | Ongoing governance | 12 | 0 | 12 |
-| **Total** | **330** | **42** | **372** |
+| **Total** | **330** | **45** | **375** |
 
 R1 is the largest. Its four increments can each be reviewed separately, but the release is accepted once.
 
@@ -163,7 +163,7 @@ R1 is the largest. Its four increments can each be reviewed separately, but the 
 |---|---|---|
 | The AI host cannot read originals through a tool (images, scanned PDFs) | R1.2 extraction blocked | Stage 3 verifies the mechanism before R1 starts |
 | Intake without command line needs a server-side Drive token | Changes the custody design (H-2) | Stage 2 decides; byte-proof preserved by hashing at copy |
-| Email provider of the reference company may not offer a usable connector | R2 email blocked for that mailbox | Stage 3 checks IMAP and provider APIs; fallback is forwarding to a supported mailbox |
+| Mail provider access: Gmail uses labels rather than folders and its read scope may need Google app verification; Outlook.com may need Microsoft Graph consent | R2 email delayed | Stage 3 verifies both providers against current documentation; fallback is forwarding into a supported mailbox |
 | Free tiers (Cloudflare Workers, Neon) insufficient at higher volume | Cost decision | Measured in Stage 3; any cost goes to the Owner first |
 | No CPA-prepared synthetic oracle | R3 and R4 cannot be accepted | Arrange the oracle before R3 starts (Owner decision on the CPA, when due) |
 | Rule packs for a year not verified | Tax and payroll calculations blocked for that year | Unsupported years are blocked by design (TAX-011) |
