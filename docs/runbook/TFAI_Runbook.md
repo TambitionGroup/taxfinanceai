@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Builder draft. The steps marked **Owner** have not been run yet. Every step that touches Neon, Cloudflare or Google is **unverified** until the first deployment (ARCH-H1 plan, day 9) |
+| Status | Phase 1 **DEPLOYED and TAGGED** (`v0.1.0-phase1` = `main` `554159c`, release `20261205T024244Z-a60656`, data class `REAL`; record `docs/golive/TFAI_Phase1_GoLive_Completion_Record.md`). Production acceptance pending; not ACCEPTED. §1 to §5 and §8.3 were executed by the Owner on Neon, Cloudflare and Google (2026-12-04 to 2026-12-11); the rest of this runbook is builder-tested only unless an evidence note says otherwise |
 | Applies to | Architecture H-1 as amended by H-2 (`docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md` rev 6): Cloudflare Worker `worker/`, Neon PostgreSQL 17, Google sign-in; originals in the Owner's Google Drive, no R2. Synthetic data only until the real-data admission of H-2 §11 |
 | H-2 status | Parts I-1 to I-4 (DEV-06G) implemented, builder-tested against a synthetic Drive and a local database only: R2 and the blob store are removed; sources are candidates proven by the Owner-run verifier; sweep, recovery, root registration and the export to Drive are Operator commands (§8.1); the Worker is bound to its instance, registrations are limited, identities are bound by the Owner, upgrades and rollbacks follow §8.2. Not independently reviewed. Admission and the web approval app (I-5) are open |
 | Authority | TFAI-DEC-MVP-DEV-06E (B-22). Cloud resources and deployment are Owner actions (TFAI-DEC-MVP-ARCH-H1) |
@@ -95,7 +95,8 @@ Client registrations (`/register`) are limited to 20 per UTC day (`429` beyond, 
 
 TaxFinanceAI runs with either assistant alone, or both (TFAI-DEC-MVP-DEV-06H H-02). Both use the same MCP endpoint `<PUBLIC_ORIGIN>/mcp` with OAuth (dynamic client registration); each connection is its own OAuth client and is recorded as such in the audit.
 - **Claude:** Settings → Connectors → *Add custom connector*, URL `<PUBLIC_ORIGIN>/mcp`.
-- **ChatGPT:** turn on developer mode (Settings → Apps → Advanced settings → Developer mode), then create an app (connector) for the remote MCP server with the URL `<PUBLIC_ORIGIN>/mcp` and authentication *OAuth* (https://developers.openai.com/api/docs/guides/developer-mode). Whether your ChatGPT plan allows the write tools of a custom MCP server is a plan matter of OpenAI: check it in the connection test (P1 plan step 3); a read-only connection cannot create proposals.
+- **ChatGPT:** on the Plus plan the setting is not under Settings → Apps → Advanced settings (KI-06). Use Plugins → Add → *Add custom MCP server*, URL `<PUBLIC_ORIGIN>/mcp`, authentication *OAuth*. Write tools were confirmed on Plus on 2026-12-05 (`company_create` succeeded on the then synthetic instance). Plan names and menus are OpenAI's and may change; if the path differs, look for *custom MCP server* or *developer mode* (https://developers.openai.com/api/docs/guides/developer-mode).
+- Keep the assistant's own **Google Drive connector off** (Claude and ChatGPT) while the compliance decision says `AI_DRIVE_CONNECTOR` `NOT_USED` (KI-11). Files reach `30-Processed` through `tfai_drive_copy` (§8.1).
 1. Sign in through the consent page and then Google. Click *Allow* once: the page redirects to Google (D2-01: the consent page's `form-action` names exactly Google's sign-in and the client's validated redirect origin; a second *Allow* of the same page shows *Cannot connect TaxFinanceAI*, start again from your AI assistant).
 2. The first time, the page says the Google account is not linked yet and shows an identifier (the Google subject). The person gives it and their e-mail to the Owner, who runs `manage.py tfai_identity_bind --email <account e-mail> --sub <identifier>` (H-05). Then sign in again. Sign-in never links an account by its e-mail address.
 
@@ -134,7 +135,7 @@ Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USE
 
 | Task | Command |
 |---|---|
-| Sign in to Drive | `manage.py tfai_drive_login`: open the printed address, sign in, allow read-only Drive. The refresh token goes to the OS credential store (`keyring`) or `~/.tfai/drive_token.json` (mode 0600; refused if readable by others). Nothing else is printed |
+| Sign in to Drive (both clients, **once a week**) | `PYTHONUNBUFFERED=1 manage.py tfai_drive_login` and then `… tfai_drive_login --writer`, without a pipe (KI-03). Refresh tokens of the *Testing* OAuth app expire after 7 days (KI-02): sign in again weekly or on `E-DRIVE-REAUTH`. On WSL, if Chrome shows *This site can't be reached* for the `127.0.0.1` redirect, send that address to the listener from a second Ubuntu terminal with `curl -s '<address>'` and never share it (KI-01; Owner steps §7). Open the printed address, sign in, allow read-only Drive. The refresh token goes to the OS credential store (`keyring`) or `~/.tfai/drive_token.json` (mode 0600; refused if readable by others). Nothing else is printed |
 | Register the folders | `manage.py tfai_drive_root_register --company <id> --role INBOX --folder-id <20-Inbox id>`, then the same with `--role PROCESSED` and the `30-Processed` id. The folder must be in My Drive (not a shared drive), have one parent and not overlap another company's folder. `EXPORTS` is registered by the export writer (part I-3) |
 | Copy folder for an assistant that cannot copy Drive files (once per company; DEV-06H H-02) | With ChatGPT, or any assistant without a Drive connector that can copy, register only the `INBOX` root yourself, then `manage.py tfai_processed_root_init --company <id>`: the writer creates `TFAI-Processed-<company>` at the top of My Drive and the verifier registers it as the `PROCESSED` root (`E-PROCESSED-ROOT-EXISTS` if the company has one). Needs `OPERATOR_COPY` `PERMITTED` (§8.3) and both client files |
 | Copy Inbox files (DEV-06H H-02) | `manage.py tfai_drive_copy --company <id> --inbox-file-id <id> [--inbox-file-id <id> …]`: for each file the verifier reads it (it must be in the company's `INBOX` root, CSV, plain text or PDF, not trashed, one parent, unchanged while read), the writer uploads the same bytes under the same name into the `PROCESSED` root, and the verifier reads the copy back. Prints `COPIED {…}` with `inbox_file_id` and `copy_file_id`: give both ids to the assistant for `source_candidate`, then verify the batch as usual. Nothing is recorded by the copy itself; a refusal (`E-COPY-SOURCE`, `E-COPY-MEDIA`, `E-COPY-READBACK`, `E-COPY-WRITER-ACCESS`) writes nothing or names the copy to trash |
@@ -213,10 +214,10 @@ A new or restored instance starts in data class `SYNTHETIC`. While it is `SYNTHE
    Otherwise it writes `release/<run_id>/TFAI_Release_Record.json` and `.md`. These hold the tested commit, the head, the fixture hashes, the evidence file hashes, the builder status derived from this run (IDs it did not execute are `NOT_EXECUTED`) and the independent status, which is always `NOT_EXECUTED` in a builder record.
 3. Commit the record. Its status is `BUILDER_RELEASE_CANDIDATE`. Independent acceptance (the ChatGPT records) and the Owner's go-live decision are separate. The record never claims either.
 
-## 10. Go-live prerequisites still open (for the Owner's decision)
+## 10. Phase-1 go-live status
 
-- Independent reviews: REV-012 (DEV-06D), REV-013 (S03R delta), REV-014 (Worker); blocking findings corrected and re-reviewed.
-- §2 install verified on Neon; §7 end-to-end check passed.
-- H-2 parts I-1 to I-5 independently reviewed (the implementation review is the last record of the required-review list); compliance decision, recovery drill and real-data admission (H-2 §11, D-15; §8.3).
-- Phase 1 (TFAI-DEC-MVP-DEV-06H): the P1 package is builder self-reviewed (H-04) and its record is the last of the list; the phase-1 waiver replaces the drill and attestation (H-03); either assistant may be used alone (H-02).
-- Merge to `main`, and the go-live decision itself.
+All prerequisites of the phase-1 go-live were met or waived by Owner decision (TFAI-DEC-MVP-DEV-06H): compliance decision id 1 (Option A), phase-1 waiver (H-03, replaces drill and attestation), P1 builder self-review as the last review record (H-04), real-data admission, deployment record of the REAL Worker, merge to `main` and tag `v0.1.0-phase1`. Details and evidence: `docs/golive/TFAI_Phase1_GoLive_Completion_Record.md`; known issues: `docs/golive/TFAI_Phase1_Known_Issues.md`.
+
+Still open before the Owner's production acceptance: the acceptance tests of `docs/acceptance/TFAI_Phase1_Production_Acceptance_Test_Plan.md` (after independent review) and the Owner's acceptance decision. Before phase 2: the recovery drill (KI-09), an independent review of P1 (KI-13) and the browser round trip (KI-12).
+
+Do not repeat §8.3 waiver or admission: both are once per instance.
