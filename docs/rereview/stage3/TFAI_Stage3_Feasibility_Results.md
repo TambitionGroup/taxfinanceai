@@ -44,8 +44,9 @@
 1. About 3 days from now, run `probeReport` once more in the Apps Script project (trigger persistence), then `probeCleanup`.
 2. Decide whether a **test Worker** may be deployed to workers.dev under the Owner's Cloudflare account for V-11 and V-15 (synthetic only, free plan, no production change).
 3. Keep or delete the Neon project `tfai-stage3-qa-synthetic` (recommended: keep until the independent drill has run; it is the proposed drill surface, OI-S3-05).
-4. Decide D-S3-01 (INT-015 versus INT-016, FD rev 0.3 §13).
-5. Decide whether to authorize R1 implementation (TFAI-RR-S3-REV-001 Q6 recommends that the Owner may, once the corrections are incorporated or tracked).
+4. D-S3-01 decided by the Owner (OD-043, option A).
+5. Test Worker (V-11, V-15): approved by the Owner 2026-12-11 22:03 UTC; the builder container cannot reach the Cloudflare API, so the Owner runs a builder-prepared script in WSL (decided 22:13 UTC).
+6. R1 implementation authorization: by Owner rule, only after the functional design passes ChatGPT review.
 
 ## 4. Findings so far
 

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-FD-S3-001 |
-| Revision | 0.3 PROPOSED (2026-12-11): findings S3R1-01…07 of TFAI-RR-S3-REV-001 processed; restore method replaced (owner-role restore, no replica mode); R0 backup module reused |
+| Revision | 0.3 PROPOSED (2026-12-11): findings S3R1-01…07 of TFAI-RR-S3-REV-001 processed; restore method replaced (owner-role restore, no replica mode); R0 backup module reused; Owner decision OD-043 (D-S3-01 = A) applied in §4 and §13 |
 | Previous revisions | 0.2 (commit `28ff80b`, independently reviewed in TFAI-RR-S3-REV-001); 0.1 (commit `de64c98`) |
 | Prepared by | Claude (builder), Stage 3 of the re-review |
 | Status | **PROPOSED.** Documents and verification spikes only. No product code, schema migration, deployment or production change |
@@ -12,7 +12,7 @@
 
 This document specifies **what changes from R0** for R1. Everything not named here stays as built and tested in R0 (W-01…W-13, H-2 custody, tool functions, Owner Gate, readback, exceptions, export, Operator backup/restore).
 
-The findings are reviewer recommendations. The design choices below are the builder's response; they are not Owner approval and they do not change the BRS. One question needs the Owner (§13, D-S3-01).
+The findings are reviewer recommendations. The design choices below are the builder's response; they are not Owner approval. The one Owner question (D-S3-01) was decided by the Owner as OD-043 (§13), which amends the INT-015 acceptance criterion.
 
 ## 0. R0 mechanisms reused (correction to rev 0.2)
 
@@ -116,7 +116,7 @@ Step 2 makes the copy mapping durable in Drive itself: an interruption between c
 
 **States per value** (INT-015): `EXTRACTED` → `VALIDATED` (deterministic checks passed: totals, balance continuity, period, format) → `CONFIRMED` (operator), or `REJECTED`. A failed check leaves the value `EXTRACTED` with the failed check named, and raises a targeted confirmation.
 
-**Use in proposals and workpapers.** Pending Owner decision D-S3-01 (§13). Until decided, the register text applies literally: a proposal or workpaper line may reference only `CONFIRMED` values.
+**Use in proposals and workpapers (OD-043).** A proposal or workpaper line may reference a value that is `CONFIRMED`, or `VALIDATED` on a `BOUND` record whose method is `PARSER` (for example, a statement parsed by a deterministic parser whose balances reconcile). Values from `OCR` or `AI:<host>` extraction, or from `UNBOUND` records, must be `CONFIRMED` first. K3 enforces this when a line is written (`E-VALUE-UNCONFIRMED`). The Owner Gate still approves every consequential proposal with its values shown.
 
 ## 5. FU-4 Settings file (S3R1-04)
 
@@ -219,11 +219,8 @@ Gmail API `users.messages.list(labelIds=[mapped])`, history id cursor per label;
 | FU-7, FU-8 | V-10, V-14 | Backup and restore scenarios |
 | FU-9 | V-11 | Deployment scenarios |
 
-## 13. Owner decision needed
+## 13. Owner decision D-S3-01 (decided: OD-043)
 
-**D-S3-01 — INT-015 versus INT-016 (S3R1-03).** INT-016 says extraction and validation run without approval and only uncertain or failed items go to the operator. INT-015's acceptance criterion says no proposal or workpaper line may reference an unconfirmed value. Read literally together, every value would need a manual confirmation before any draft, which INT-016 tries to avoid. Options:
+**Question.** INT-016 says extraction and validation run without approval and only uncertain or failed items go to the operator; INT-015's acceptance criterion said no proposal or workpaper line may reference an unconfirmed value (S3R1-03).
 
-- **A (builder recommendation):** amend INT-015's criterion: a line may reference a value that is `CONFIRMED`, or `VALIDATED` on a `BOUND` record with a deterministic method (`PARSER`); values from OCR or AI extraction, or from `UNBOUND` records, need `CONFIRMED`. The Owner Gate still approves every consequential proposal with its values shown.
-- **B:** keep INT-015 literally; every value used in a proposal or workpaper line is confirmed by the operator first (more manual work).
-
-The design follows B until the Owner decides.
+**Decision (Owner, 2026-12-11 22:13 UTC, option A, recorded as OD-043).** A value produced by a deterministic parser from a BOUND record that passed automatic validation (for example, the statement balance reconciles) is used directly; OCR or AI extracted values and values from UNBOUND records need confirmation; the Owner Gate still approves every consequential proposal. The INT-015 acceptance criterion in the register is amended accordingly (register rev 0.5 row INT-015; directive register rev 0.6 §3.8). Applied in §4.

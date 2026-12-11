@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.5 (2026-12-11) |
+| Revision | 0.6 (2026-12-11) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -123,6 +123,14 @@ Source: TFAI-RR-S2-REV-001 (Stage 2 round 1), PR #17 comment 7634350396, §3, st
 | OD-041 | Simplified AI execution control for a single operator: existing account, connector and database controls, a practical durable handoff record, native transactions, existing duplicate and approval protection; no new provider authentication service, distributed locking, scheduler, lease manager or workflow engine; honest documentation of limits | AI-029…AI-032 | APPLIED_IN_PROPOSAL |
 | OD-042 | Native platform controls first; minimal custom control code; configuration over customer-specific development; local exceptions stay local; target zero additional cost; explicit authorization for any new material cost or production action | CORE-015; architecture | APPLIED_IN_PROPOSAL |
 
+### 3.8 Owner decision D-S3-01 (Stage 3, 22:13 UTC)
+
+Source: the Owner's message in this project's thread "Re-review requirements, architecture and design" on 2026-12-11 22:13:07 UTC, answering decision D-S3-01 of Functional Design TFAI-FD-S3-001 rev 0.3 §13 (option A). English rendering of the Owner's words: "A: if the parse result is deterministic and has passed automatic validation (for example the statement balance reconciles), use it directly." This is an Owner decision, not a reviewer finding.
+
+| ID | Directive | Derived | State |
+|---|---|---|---|
+| OD-043 | An extracted value may be used in a proposal or workpaper line without a separate confirmation when it was produced by a deterministic parser from a BOUND extraction record and passed automatic validation (for example, the statement balance reconciles). Values from OCR or AI extraction, or from UNBOUND records, need the operator's confirmation. The Owner Gate still approves every consequential proposal | INT-015 acceptance criterion; INT-016 | APPLIED_IN_PROPOSAL |
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -162,3 +170,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | 0.3 | 2026-12-11 | OD-025 (CPA written authorization) and OD-026 (delegated connector mail reading), recorded from TFAI-RR-S1-REV-002 §4. REV-002 findings S1R2-01…S1R2-11 are reviewer findings and are not entered here |
 | 0.4 | 2026-12-11 | OD-027…OD-034 recorded from TFAI-RR-S1-REV-003 §5; OD-025 amended by OD-028 |
 | 0.5 | 2026-12-11 | OD-035…OD-042 recorded from TFAI-RR-S2-REV-001 §3 |
+| 0.6 | 2026-12-11 | OD-043 (D-S3-01, INT-015 confirmation rule) recorded from the Owner's thread message of 22:13 UTC |
