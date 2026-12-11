@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.6 (2026-12-11) |
+| Revision | 0.7 (2026-12-11) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -131,6 +131,15 @@ Source: the Owner's message in this project's thread "Re-review requirements, ar
 |---|---|---|---|
 | OD-043 | An extracted value may be used in a proposal or workpaper line without a separate confirmation when it was produced by a deterministic parser from a BOUND extraction record and passed automatic validation (for example, the statement balance reconciles). Values from OCR or AI extraction, or from UNBOUND records, need the operator's confirmation. The Owner Gate still approves every consequential proposal | INT-015 acceptance criterion; INT-016 | APPLIED_IN_PROPOSAL |
 
+### 3.9 Owner directives with the instruction to continue Stage 3 (23:10 UTC)
+
+Source: the Owner's message in this project's thread "Re-review requirements, architecture and design" on 2026-12-11 23:10:34 UTC, verbatim: "继续，增加2个重点：1.PWA界面的艺术感，多颜色，触摸操作和人性化交互界面的设计；2.独立增加一个动态随时可修改的加载文件（resource），以便修改或增加AI指令，临时更正错误，提升项目执行力，在下一版升级时吸收动态的需求". English rendering: "Continue, and add two key points: 1. the design of a PWA interface with artistic quality, multiple colours, touch operation and a humane interaction design; 2. separately add a dynamic loaded file (resource) that can be modified at any time, so that AI instructions can be changed or added and errors temporarily corrected, to improve the project's execution, with the dynamic requirements absorbed at the next version upgrade." These are Owner directives, not reviewer findings.
+
+| ID | Directive | Derived | State |
+|---|---|---|---|
+| OD-044 | The web interface is designed as an installable PWA with an artistic, multi-colour visual design, touch operation and a humane (people-friendly) interaction design | UI-013 (amended), UI-014, UI-015 (new, R1); FD-S3-001 FU-11 | APPLIED_IN_PROPOSAL |
+| OD-045 | A separate, dynamic resource file, editable at any time and loaded at run time, carries added or changed AI instructions and temporary corrections of errors; its entries are absorbed into the product at the next release upgrade | AI-033 (new, R1); FD-S3-001 FU-12 | APPLIED_IN_PROPOSAL |
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -171,3 +180,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | 0.4 | 2026-12-11 | OD-027…OD-034 recorded from TFAI-RR-S1-REV-003 §5; OD-025 amended by OD-028 |
 | 0.5 | 2026-12-11 | OD-035…OD-042 recorded from TFAI-RR-S2-REV-001 §3 |
 | 0.6 | 2026-12-11 | OD-043 (D-S3-01, INT-015 confirmation rule) recorded from the Owner's thread message of 22:13 UTC |
+| 0.7 | 2026-12-11 | OD-044 (PWA interface design) and OD-045 (dynamic AI instruction resource file) recorded from the Owner's thread message of 23:10 UTC |

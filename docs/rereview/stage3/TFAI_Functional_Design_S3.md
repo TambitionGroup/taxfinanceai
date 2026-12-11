@@ -3,16 +3,16 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-FD-S3-001 |
-| Revision | 0.3 PROPOSED (2026-12-11): findings S3R1-01…07 of TFAI-RR-S3-REV-001 processed; restore method replaced (owner-role restore, no replica mode); R0 backup module reused; Owner decision OD-043 (D-S3-01 = A) applied in §4 and §13 |
-| Previous revisions | 0.2 (commit `28ff80b`, independently reviewed in TFAI-RR-S3-REV-001); 0.1 (commit `de64c98`) |
+| Revision | 0.4 PROPOSED (2026-12-11): findings S3R2-01…04 of TFAI-RR-S3-REV-002 processed (§4 trusted parser provenance, §7 task write fence, §8 backup role boundary, §9 transactional sequence restore and failed-target rule); new Owner directives OD-044 (PWA interface design, §14 FU-11) and OD-045 (dynamic AI instruction file, §15 FU-12). Rev 0.3: findings S3R1-01…07 processed; owner-role restore; R0 backup module reused; OD-043 applied |
+| Previous revisions | 0.3 (commit `aa6f9a7`, independently reviewed in TFAI-RR-S3-REV-002: CHANGES_REQUIRED); 0.2 (commit `28ff80b`, reviewed in TFAI-RR-S3-REV-001); 0.1 (commit `de64c98`) |
 | Prepared by | Claude (builder), Stage 3 of the re-review |
 | Status | **PROPOSED.** Documents and verification spikes only. No product code, schema migration, deployment or production change |
-| Inputs | Architecture TFAI-ARCH-S2-001 rev 0.2 and ADR rev 0.2 (commit `6a906cc`); register rev 0.5 (R1 = 120 requirements); reviews TFAI-RR-S2-REV-001 and TFAI-RR-S3-REV-001; Owner directives to OD-042; R0 code at tag `v0.1.0-phase1` |
-| Companion | `TFAI_Stage3_Feasibility_Results.md` rev 0.3 (V-01…V-15 results and evidence); `TFAI_ReReview_S3_REV001_Response.md` |
+| Inputs | Architecture TFAI-ARCH-S2-001 rev 0.2 and ADR rev 0.2 (commit `6a906cc`); register (398 rows, R1 = 123 requirements, after UI-014, UI-015 and AI-033 were added for OD-044/OD-045); reviews TFAI-RR-S2-REV-001, TFAI-RR-S3-REV-001 and TFAI-RR-S3-REV-002; Owner directives to OD-045; R0 code at tag `v0.1.0-phase1` |
+| Companion | `TFAI_Stage3_Feasibility_Results.md` rev 0.4 (V-01…V-17 results and evidence); `TFAI_ReReview_S3_REV001_Response.md`; `TFAI_ReReview_S3_REV002_Response.md` |
 
 This document specifies **what changes from R0** for R1. Everything not named here stays as built and tested in R0 (W-01…W-13, H-2 custody, tool functions, Owner Gate, readback, exceptions, export, Operator backup/restore).
 
-The findings are reviewer recommendations. The design choices below are the builder's response; they are not Owner approval. The one Owner question (D-S3-01) was decided by the Owner as OD-043 (§13), which amends the INT-015 acceptance criterion.
+The findings are reviewer recommendations. The design choices below are the builder's response; they are not Owner approval. Owner decisions and directives are marked as such: OD-043 (§13) amends the INT-015 acceptance criterion; OD-044 and OD-045 (Owner, 2026-12-11 23:10 UTC) add FU-11 and FU-12.
 
 ## 0. R0 mechanisms reused (correction to rev 0.2)
 
@@ -34,7 +34,7 @@ The R0 Operator CLI path (age, superuser or BYPASSRLS operator role) stays avail
 |---|---|---|---|
 | FU-1 Agent registration and binding | Register the K4 agent of an installation, bind it to companies, revoke it | INT-016, SRC-009 | §4.1.1, AD-15 |
 | FU-2 Automatic intake | Scheduled byte-proof intake from registered Inbox roots | INT-016, OPS-001, YIN-006 | §4.1, AD-02, AD-03 |
-| FU-3 Extraction records | Per-value claims bound or unbound to receipts | INT-002, INT-015, CORE-007 | §4.2, AD-05 |
+| FU-3 Extraction records | Per-value claims bound or unbound to receipts; trusted parser path | INT-002, INT-015, CORE-007, OD-043 | §4.2, AD-05 |
 | FU-4 Settings file | One editing input, one authority | SET-001…SET-014, OD-029 | §4.6, AD-09 |
 | FU-5 Fiscal periods and Yearly-Intake | Company fiscal periods, intake window, attribution | YIN-001…YIN-010 | §4.9 |
 | FU-6 Task handoff | Durable task record, stale-write refusal, lazy time-out | AI-029…AI-032 | §4.7, AD-10, AD-11 |
@@ -42,6 +42,8 @@ The R0 Operator CLI path (age, superuser or BYPASSRLS operator role) stays avail
 | FU-8 Restore and drill | Complete restore into an isolated, release-migrated database; checks | OPS-003, NFR-006 | §4.5, AD-08 |
 | FU-9 Deployment profiles | Ordinary, CPA, maintainer | OPS-006, OPS-010 | §7.1, AD-12 |
 | FU-10 Mail (R2, outline only) | Message-level folder intake | EML-008, EML-011…EML-014 | §4.3, AD-04 |
+| FU-11 PWA interface (OD-044) | Installable app, artistic multi-colour design system, touch-first humane interaction | UI-001, UI-011…UI-015 | AD-13, AD-17 |
+| FU-12 Dynamic AI instruction file (OD-045) | Owner-editable run-time instructions and temporary corrections, absorbed at the next release | AI-033, AI-023 | AD-18 |
 
 ## 2. FU-1 Agent registration and binding (S3R1-02)
 
@@ -112,11 +114,21 @@ Step 2 makes the copy mapping durable in Drive itself: an interruption between c
 - Any contradiction (SHA-256 differs, revision of another file, MD5 differs) → `UNBOUND` with reason `CONFLICT`; missing metadata → `UNBOUND` with reason `UNKNOWN`. MD5 never overrides SHA-256 or revision.
 - A binding says which bytes were read. It says nothing about the accuracy of the extracted values.
 
-**Method.** Deterministic parser first where the format allows (CSV, XLSX, DOCX, PDF text layer): `method = PARSER`, `method_version` = parser and version. Otherwise `OCR` or `AI:<host>` with the host's version label. Every value has a `locator` (page and line, sheet and cell, or row number).
+**Method (rev 0.4, S3R2-01: who may establish it).** `method`, `method_version` and the value states are written only by K3 functions; a caller never supplies them, and a request that names a method or a state is refused (`E-METHOD-NOT-CALLER`).
+
+- **PARSER path.** A deterministic parser is part of the release: `tfai_parser(id, version, format, code_sha256, status)` rows are installed by the release migration, never by a host or an agent. The parser runs **inside K3** (database function, as R0 already parses ledger CSV exports with `tfai_csv_mapping`). Its input is the file bytes delivered over the signed agent channel (FU-1) in the same call as, or after, the receipt of that copy: K3 computes the SHA-256 of the bytes itself and runs the parser only if it equals the receipt's SHA-256 of the Processed copy; otherwise `E-PARSER-BYTES`. The record gets `binding = BOUND`, `method = PARSER`, `method_version = <parser id>@<version>`, both written by K3. R1 parser formats: CSV and plain-text exports (bank, card, investment and ledger CSV with a registered mapping), up to 5 MiB. Every other format (PDF, images, XLSX, DOCX) is extracted by the AI host and is `AI:<host>` or `OCR`.
+- **Host path.** Values submitted by an AI host session (OAuth, MCP tools) are always recorded as `AI:<host>` (or `OCR` when the host says so); the host label is recorded, not trusted. A host cannot obtain `PARSER` by reporting a matching hash: a matching hash shows which bytes the host claims to have read, not that a registered parser produced the values. Where the bytes cannot reach K3 (connector or size limit), the record stays on the host path and needs confirmation (OD-043 unchanged).
+- Every value has a `locator` (page and line, sheet and cell, or row number).
 
 **States per value** (INT-015): `EXTRACTED` → `VALIDATED` (deterministic checks passed: totals, balance continuity, period, format) → `CONFIRMED` (operator), or `REJECTED`. A failed check leaves the value `EXTRACTED` with the failed check named, and raises a targeted confirmation.
 
+- `VALIDATED` is set only by the K3 validation function, in the transaction that writes the values, from the values as stored (for a statement: opening balance + sum of lines = closing balance, every line date inside the statement period, continuity with the previous statement of the account). The validation result records the check set version and the hash of the values it checked.
+- Values are immutable. A correction is a new superseding extraction record (FU-5 rule); the old values become `SUPERSEDED`. A confirmation is bound to the value's record id, record version and value hash, so any change makes it void; `REJECTED` and `SUPERSEDED` values are never usable.
+- The application roles have no `UPDATE` on `method`, `method_version`, `binding`, `state` or the value columns; state changes go through the K3 functions only.
+
 **Use in proposals and workpapers (OD-043).** A proposal or workpaper line may reference a value that is `CONFIRMED`, or `VALIDATED` on a `BOUND` record whose method is `PARSER` (for example, a statement parsed by a deterministic parser whose balances reconcile). Values from `OCR` or `AI:<host>` extraction, or from `UNBOUND` records, must be `CONFIRMED` first. K3 enforces this when a line is written (`E-VALUE-UNCONFIRMED`). The Owner Gate still approves every consequential proposal with its values shown.
+
+**Enforcement at every entry point (S3R2-01).** One database predicate `tfai_value_usable(value_id)` (CONFIRMED and not void, or VALIDATED + BOUND + PARSER and not superseded; never REJECTED) is checked by a trigger on every table that references an extracted value: proposal lines, workpaper lines, statement balances used in reconciliation and balance calculation (INT-015), and report inputs. A path that writes those tables directly, without the tool function, meets the same trigger. Tests to add in implementation: a host submitting `method = PARSER` or `state = VALIDATED` (refused); bytes whose SHA-256 differs from the receipt (refused); a parser run on another file's revision (refused); a value altered after validation (confirmation and validation void); a failed check (value stays EXTRACTED, line refused); a direct insert into a line table bypassing the tool (refused by the trigger); a REJECTED value (refused).
 
 ## 5. FU-4 Settings file (S3R1-04)
 
@@ -147,21 +159,40 @@ Spike tests V-09 PASS at rev 0.2 (independent periods, historical window, exact 
 
 Reuse `tfai_task`, `tfai_task_run`, `tfai_task_checkpoint`. Add `generation` and AI-029 states (OPEN, RUNNING, WAITING_OPERATOR, CANCELLED, TIMED_OUT, DONE), `host_label` (recorded, not proof), and the **pins**: period id, pinned source set (ids and SHA-256), Skill id and version, rule-pack version. `RUNNING` past its timeout reads as `TIMED_OUT` (view; no scheduler). Kept R0 tools: `task_create`, `task_get`, `task_list`, `task_run_start`, `task_run_result`, `task_switch_provider`; added: `task_checkpoint`, `task_cancel`, `task_restart` (new generation).
 
-**Financial write check.** Every task-scoped financial write runs one transaction that checks together: task generation current; object `expected_version`; period OPEN and equal to the pin; each pinned source still registered with the pinned SHA-256; Skill and rule-pack versions equal to the pins. Any failure → `E-TASK-STALE` with the failing item, written to the audit log as `TASK_STALE_REJECTED`; nothing else changes.
+**Write fence (rev 0.4, S3R2-04).** One rule, native transaction and row lock only:
+
+1. **Run and generation.** `generation` increases on every `task_run_start`, `task_switch_provider`, `task_restart` and `task_cancel`, and on the first access after a time-out. A task has at most one current run (`tfai_task.current_run_id`; a unique partial index allows one RUNNING run per task). Two runs can never share a generation.
+2. **Run binding.** `task_run_start` records on the run the caller's grant: user, company, role, host connection id and the provider authorization it used (AI-032, reused). The run's deadline is set from the task's time-out.
+3. **The check.** Every task-scoped financial write runs one transaction that first takes `SELECT … FOR UPDATE` on the task row (the same row that cancel, switch, restart and time-out update) and then checks together: the request's run id equals `current_run_id`; the run's generation equals the task's generation; the task state is `RUNNING` (not OPEN, WAITING_OPERATOR, CANCELLED, TIMED_OUT or DONE); `now()` is before the run deadline (a write after the deadline marks the task TIMED_OUT, increases the generation, and is refused, so no scheduler is needed); the caller is the run's grant holder and that grant is still current (membership active, provider authorization unchanged); object `expected_version`; period OPEN and equal to the pin; each pinned source still registered with the pinned SHA-256; Skill and rule-pack versions equal to the pins; the instruction-file version pin (FU-12) is recorded. Then the write, and the task row's version increases in the same transaction. Any failure → `E-TASK-STALE` with the failing item, written to the audit log as `TASK_STALE_REJECTED`; nothing else changes.
+4. **Cancel, switch, restart.** Each takes the same row lock, changes the state, increases the generation and clears or replaces `current_run_id` in one transaction. A concurrent write either commits before it (and is in the record) or waits and is then refused.
+5. **No bypass by omitting task context.** While a host connection has a RUNNING run for a company, a financial write from that connection for that company without the run reference is refused (`E-TASK-CONTEXT-REQUIRED`). Writes from the web app (UI-012) and from host sessions with no running run stay ordinary authorized operations under R0 authorization; no task wrapper is required for them.
 
 **Reused, not rebuilt:** R0 idempotency keys; approval bound to object version and hash; exceptions. An ambiguous external outcome (AI-031) is an exception on that operation; actions that reference it are refused until it is resolved; other tasks continue. Grants: task tools stay company-scoped through R0 authorization.
 
-Spike tests V-07 PASS at rev 0.2 (checkpoint CAS and lazy timeout only). The combined write check, cancel/restart, stale-rejection audit and quarantine are implementation tests.
+Spike tests V-07 PASS at rev 0.2 (checkpoint CAS and lazy timeout only). Implementation tests: cancel, switch and time-out each against a concurrent write (both orders); two `task_run_start` calls racing for one task; a write with the previous run id after a switch; a write without task context from a connection with a running run; a write after grant revocation; changed pins; and an ordinary web-app operation with no task.
 
 ## 8. FU-7 Backup files (S3R1-05)
 
-**Authority.** Backup is an installation function. Only an agent with `backup_authority` may call `agent_backup_*`; company bindings never grant it. The database side runs as a dedicated role `tfai_backup`: LOGIN, NOSUPERUSER, BYPASSRLS, member of `pg_read_all_data` only, created with SQL by the Neon project owner role (checked on the QA project, `results/V-10_neon_owner_method.md`). K2 holds its connection secret and uses it only for the backup tools. The backup functions are owned by `tfai_backup`, have `search_path = pg_catalog, pg_temp`, and `EXECUTE` is granted to no other role. The public key is registered once by the operator (`tfai_backup_key`, fingerprint and encryption subkey id shown); the agent cannot choose a key.
+**Authority.** Backup is an installation function. Only an agent with `backup_authority` may call `agent_backup_*`; company bindings never grant it, and a company-only agent is refused on all three tools (`E-AGENT-NO-BACKUP-AUTHORITY`). `agent_backup_begin`, each `agent_backup_part` and `agent_backup_complete` re-check, in their own transaction, that the agent is ACTIVE and holds `backup_authority` (agent row `FOR SHARE`; revocation takes `FOR UPDATE` and marks every open set of that agent `ABANDONED`). `agent_backup_part` returns parts only of a set that this installation grant created and that is `MATERIALIZED`.
 
-**Scope.** Every table of the release schema except `django_session` (as R0), all columns.
+**Database privileges (rev 0.4, S3R2-02).** Read-only for business data, narrowly scoped write for staging:
+
+| Object | `tfai_backup` privilege |
+|---|---|
+| Role attributes | LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, BYPASSRLS; member of `pg_read_all_data` only; owns no object |
+| Application tables (schema `public`) | Read only through `pg_read_all_data`; no INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES or TRIGGER |
+| Application functions | None. R0 already revokes EXECUTE from PUBLIC on every application function; measured on a fresh release install: 351 functions (101 SECURITY DEFINER), 0 executable by the backup role (`results/V-10_owner_restore_builder_v3.json`, `reader_boundary`). An install check in R1 fails if any application function becomes executable by PUBLIC or `tfai_backup` |
+| Staging schema `tfai_bk` (owned by the release owner `tfai_migrator`) | USAGE; SELECT, INSERT, DELETE on `tfai_bk.backup_part`; SELECT, INSERT and UPDATE of the state column on `tfai_bk.backup_set`; EXECUTE on the `tfai_bk` functions only |
+| `tfai_bk` functions | SECURITY INVOKER, owned by `tfai_migrator`, `search_path = pg_catalog, pg_temp`. Fixed arguments: a table name is accepted only if it is in the release table list read from the catalog; the key is read from the registered `tfai_backup_key` row, never passed in; no argument is executed as SQL |
+| Databases | CONNECT on the installation database only; one installation per Neon project |
+
+K2 holds the `tfai_backup` connection string as its own secret, used only by the module that serves the three backup tools; every other tool and the web API run as `tfai_app` (implementation test: the other handlers cannot reach that secret). The public key is registered once by the operator (`tfai_backup_key`, fingerprint and encryption subkey id shown); the agent cannot choose a key.
+
+**Scope.** Every table of the release schema (`public`) except `django_session` (as R0). The `tfai_bk` staging and set-management tables are not exported, so a set never contains earlier ciphertext. Credential-bearing columns listed in the release's credential inventory (for example the agent HMAC key) are exported as NULL and named in the manifest (`redacted_columns`); after a restore every agent is REVOKED and must be registered again, and no secret in a restored target can produce an outbound effect. Password hashes of web users are kept (they are needed to sign in and are not usable as outbound credentials). The restore check treats redacted columns as expected differences.
 
 **Materialize (`agent_backup_begin`).** One function call, one transaction at REPEATABLE READ: take the R0 backup fence; for each table, read rows in primary-key keyset batches (`tfai_bk.part`: bounded rows per batch, ordered by primary key, each row `to_jsonb` on one line); encrypt each batch with `pgp_pub_encrypt_bytea` under the registered key; store `(set_id, table, part_no, rows, plain_sha256, cipher)` in `tfai_backup_part` (owned by `tfai_backup`, no other grants). No whole-table aggregate. Then write the set row with its manifest. Sequence values are read after the table reads, so they are high-water marks (≥ every id in the set), not `max(id)`.
 
-**Manifest (portable).** Format `TFAI-BACKUP-3`: set id, created at, snapshot, release and software commit, `schema_sha256` (R0 definition), catalog fingerprints (policies, table ACL and RLS flags, triggers, constraints, functions), key fingerprint and subkey id, sequences, R0 source inventory, and per table the row count and the ordered list of parts with file name, rows, plaintext SHA-256 and ciphertext SHA-256. Everything a restore needs is in the Drive folder; nothing is read from the database's transient tables.
+**Manifest (portable).** Format `TFAI-BACKUP-3`, validated against a strict JSON schema (no unknown keys): set id, created at, snapshot, release and software commit, `schema_sha256` (R0 definition), catalog fingerprints (policies, table ACL and RLS flags, triggers, constraints, functions), key fingerprint and subkey id, sequences (last value, is_called, increment), `redacted_columns`, R0 source inventory, and per table the row count and the ordered list of parts with file name, rows, plaintext SHA-256 and ciphertext SHA-256. Consistency rules checked before restore: the marker names this set id and the manifest SHA-256; file names are unique and each equals `<set_id>.<table>.<part>.pgp`; part numbers per table run from 0 without gaps or duplicates; the sum of part rows equals the table count; no file in the folder is outside the manifest except the manifest and marker. Everything a restore needs is in the Drive folder; nothing is read from the database's transient tables.
 
 **Upload (`agent_backup_part`, `agent_backup_complete`).** K4 writes each part to `TFAI-Backups/<set_id>/` as `<set_id>.<table>.<part>.pgp`, re-reads it and checks the ciphertext SHA-256. On restart K4 lists the folder, re-checks existing files against the manifest and uploads only what is missing. When every part is verified, K4 writes `<set_id>.manifest.json` and then `<set_id>.COMPLETE` (holding the manifest SHA-256); the marker is written last and is the durable completion mark. `agent_backup_complete` checks the reported hashes against the set row, marks the set `COMPLETE` and deletes the transient parts. Set ids are UUIDs and never reused; files are never overwritten.
 
@@ -169,9 +200,9 @@ Spike tests V-07 PASS at rev 0.2 (checkpoint CAS and lazy timeout only). The com
 
 **Decryptability.** A key-id check only shows which key a part is addressed to. Decryptability is proven only by decrypting: every drill decrypts every part of the set it restores, and the set becomes `RESTORE_VERIFIED` only then.
 
-**Residual risk (kept, documented).** Backup files and originals are in the same Google account; an attacker with write access to that Drive can replace a whole set consistently. Accepted under OD-042; no extra infrastructure.
+**Residual risk (kept, documented).** Backup files and originals are in the same Google account. Hashes and the completion marker detect damage and partial replacement; they do **not** authenticate a set against someone with write access to that Drive who replaces every file consistently, and the parts are encrypted to a public key, so anyone can produce a well-formed set. The design does not claim cryptographic authenticity of a set or independent recovery evidence. Accepted under OD-042; no extra infrastructure.
 
-Builder evidence: `db_probe/restore_probe_v2.py` exercises the batch function, the reader role, file output, manifest and marker (V-10 v2, §9). V-14 on Neon: whole-table aggregate of 300,000 rows ran out of memory at 0.25 CU; batches of 5,000 rows succeeded.
+Builder evidence: `db_probe/restore_probe_v3.py` exercises the batch function, the reader role and its effective grants, file output, manifest and marker (V-10 v3, §9). It writes parts to local files from one read-only transaction; it does **not** exercise the proposed server-side materialize, upload, resume and complete tools. V-14 on Neon: whole-table aggregate of 300,000 rows ran out of memory at 0.25 CU; batches of 5,000 rows succeeded; this shows batching works, not full materialization of a large installation under free-tier limits. Implementation tests: bounded memory and time per call on 0.25 CU with the largest expected installation; upload interrupted and resumed; wrong key registered; a missing part, a duplicated part and an extra file; a stale grant (revoked between begin and part, and between part and complete); a failure after the COMPLETE marker was written but before `agent_backup_complete`; a company-only agent calling each backup tool; an attempt by the backup role to write an application table or read another set's parts through the tools.
 
 ## 9. FU-8 Restore and drill (S3R1-01, S3R1-05)
 
@@ -186,14 +217,18 @@ Builder evidence: `db_probe/restore_probe_v2.py` exercises the batch function, t
 2. One transaction as the table owner: R0 fence `pg_try_advisory_xact_lock(tfai_backup_lock_key())`; table list and `schema_sha256` equal the manifest; catalog fingerprints equal the manifest.
 3. `ALTER TABLE … NO FORCE ROW LEVEL SECURITY` on every forced table (only for this transaction). Then the emptiness check (no users, no companies); under forced RLS the owner would see no rows, so the check must come after this step.
 4. `DISABLE TRIGGER USER` on every table with user triggers (owner right; FK system triggers are untouched). Record each trigger's enabled state.
-5. Record and drop every foreign key; `TRUNCATE` all tables (removes migration seed rows).
+5. Record and drop every foreign key; `TRUNCATE` all tables (removes migration seed rows). Then restore every sequence with `ALTER SEQUENCE … RESTART WITH <next value from the manifest>` (rev 0.4, S3R2-03). This is done before any row is loaded and before any statement of the transaction can call `nextval()`: a restart is rolled back with the transaction, and later `nextval()` calls in the same transaction (the audit insert of step 9) act on the restarted state and roll back too. `setval()` is not used, because its effect is not rolled back (PostgreSQL 17 manual, *Sequence Manipulation Functions*).
 6. Load each table from its parts (`jsonb_populate_recordset`, generated columns excluded).
 7. Re-add every foreign key with its recorded definition: PostgreSQL validates every row, so referential integrity is checked explicitly, including self-references.
-8. Re-enable each trigger in its recorded state; `setval` each sequence from the manifest.
+8. Re-enable each trigger in its recorded state.
 9. R0 restore steps, unchanged: instance `RESTORED_QUARANTINE` with new epoch and backup id, every company quarantined, restore obligations, audit `INSTANCE_RESTORED`.
-10. `SET CONSTRAINTS ALL IMMEDIATE`; `FORCE ROW LEVEL SECURITY` on the recorded tables; commit. Any error rolls the whole transaction back and the target is unchanged.
+10. `SET CONSTRAINTS ALL IMMEDIATE`; `FORCE ROW LEVEL SECURITY` on the recorded tables; commit.
 
-**Verification (reader role).** Per table and per part, plaintext hashes recomputed on the target equal the manifest (tables written by step 9 are checked by their expected deltas); sequences equal the manifest except those of tables written by step 9; catalog fingerprints equal; every FK validated; no user trigger disabled; RLS forced on the same tables; the owner sees no rows under forced RLS; instance in `RESTORED_QUARANTINE`; a second restore is refused. Then the OPS-003 business checks through the R0 quarantine release sweep: source references and SHA-256 of originals, lineage, company isolation, revalidation of current authorizations, approvals bound to versions, quarantine of failures, duplicate-free intake replay, no external side effect (the target has no outbound credentials and quarantined companies refuse consequential tools).
+**Failed restore (S3R2-03).** Any error rolls the transaction back. The builder test shows the target state is then unchanged (rows, sequences, catalog), but the design does not rely on that: a target on which a restore failed is recorded as `FAILED`, is not used, and is dropped and recreated from the release before any retry. The target is always a fresh, isolated, release-installed database with no outbound credentials, created for this restore only; never production and never a production branch.
+
+**Verification (reader role).** Per table and per part, plaintext hashes recomputed on the target equal the manifest (tables written by step 9 are checked by their expected deltas); sequences equal the manifest by next value, except those of tables written by step 9; catalog fingerprints equal; every FK validated; no user trigger disabled; RLS forced on the same tables; the owner sees no rows under forced RLS; instance in `RESTORED_QUARANTINE`; a second restore is refused. Then the OPS-003 business checks through the R0 quarantine release sweep: source references and SHA-256 of originals, lineage, company isolation, revalidation of current authorizations, approvals bound to versions, quarantine of failures, duplicate-free intake replay, no external side effect (the target has no outbound credentials and quarantined companies refuse consequential tools).
+
+**Builder evidence (V-10 v3, PASS, 2026-12-11, rev 0.4).** `db_probe/restore_probe_v3.py`, `results/V-10_owner_restore_builder_v3.json`. Source = the R0 B-19 restore fixture database (13 synthetic companies, 15 proposals pending posting or verification, 97 tables, 1,707 rows at the run); target = fresh release install. Sequences restored by `ALTER SEQUENCE … RESTART` and compared by next value: equal except the audit sequence advanced by the R0 restore event. The target-state comparison now covers per-table row content hashes, every sequence, and catalog fingerprints (ACL/RLS flags, triggers with enabled state, constraints with validation state, policies, functions). Seven negative cases, each refused with the full target state unchanged: N1…N5 as in v2, plus N6 a failure forced right after the sequence restart and N7 a failure forced after the R0 quarantine steps just before commit. Nonzero restore obligations: 11 `POSTING_SEARCH` and 4 `READBACK` created, 13 companies quarantined, and a new decision on a quarantined company is refused by the R0 guard (`E-QUAR-FROZEN`). Reader role: 0 of 98 tables writable, 0 of 351 application functions executable, write attempts refused. Two earlier v3 runs reported FAIL because of defects in the probe's own checks (a wrong column name in the reader write attempt, and a guard check run as a role without the trigger's EXECUTE grant); both were fixed in the probe and the run repeated on a newly installed target. Not exercised by the builder: the R0 company release sweep (it needs a post-restore ledger snapshot), source/approval/authorization revalidation and duplicate-free replay at business level; these remain for the independent drill and the implementation.
 
 **Builder evidence (V-10 v2, PASS, 2026-12-11).** Local PostgreSQL 17.12; source = the R0 test database (97 tables, 1,646 synthetic rows); target = fresh release install. Export as `tfai_s3_backup` (NOSUPERUSER, BYPASSRLS, read-only) in 73 parts of at most 50 rows while 183 concurrent writes changed the source; the set held exactly the snapshot rows. Restore as `tfai_migrator` (NOSUPERUSER, NOBYPASSRLS, cannot set `session_replication_role`): 1,646 rows, 207 FKs re-validated, 97 triggers restored, 61 forced-RLS tables restored; 93/93 unchanged tables hash-equal per part; catalog fingerprints equal in all five categories. Five negative cases refused with the target unchanged: no marker, edited manifest, tampered ciphertext, orphan FK in a self-consistent set, second restore. The same owner method was run on Neon in a scratch schema (`results/V-10_neon_owner_method.md`). Builder evidence only; ChatGPT's independent drill (OD-040) is pending and S2R1-03 stays OPEN.
 
@@ -218,9 +253,78 @@ Gmail API `users.messages.list(labelIds=[mapped])`, history id cursor per label;
 | FU-6 | V-07 | AI handoff scenarios |
 | FU-7, FU-8 | V-10, V-14 | Backup and restore scenarios |
 | FU-9 | V-11 | Deployment scenarios |
+| FU-11 | V-16 | AT-024 (views and operations without AI), UI-013…UI-015 criteria |
+| FU-12 | V-17 | AT-019, AT-028 (instruction-like content), AI-033 criterion |
 
 ## 13. Owner decision D-S3-01 (decided: OD-043)
 
 **Question.** INT-016 says extraction and validation run without approval and only uncertain or failed items go to the operator; INT-015's acceptance criterion said no proposal or workpaper line may reference an unconfirmed value (S3R1-03).
 
 **Decision (Owner, 2026-12-11 22:13 UTC, option A, recorded as OD-043).** A value produced by a deterministic parser from a BOUND record that passed automatic validation (for example, the statement balance reconciles) is used directly; OCR or AI extracted values and values from UNBOUND records need confirmation; the Owner Gate still approves every consequential proposal. The INT-015 acceptance criterion in the register is amended accordingly (register rev 0.5 row INT-015; directive register rev 0.6 §3.8). Applied in §4.
+
+## 14. FU-11 PWA interface (Owner directive OD-044)
+
+**Directive.** The web interface is an installable PWA with an artistic, multi-colour design, touch operation and humane interaction (OD-044, 2026-12-11 23:10 UTC). It amends UI-013 (PWA was optional) and adds UI-014 and UI-015.
+
+**App and PWA (AD-13, AD-17).** The R1 web app (UI-011 views, UI-012 operations) is a static single-page app served as Worker static assets, with a web app manifest (name, maskable icons, theme and background colours, `display: standalone`) and a service worker. The service worker caches only the versioned app shell (HTML, CSS, scripts, icons, fonts); every API call is network-only and no financial data is written to the Cache API, IndexedDB or local storage. Sign-out clears the caches. Offline, the app opens and says that data needs a connection. Each view shows when its data was loaded. The app works the same in a browser tab without installing.
+
+**Visual design system (UI-014).**
+
+| Element | Rule |
+|---|---|
+| Palette | One token stylesheet: a multi-colour palette (about eight hues with light and dark steps), semantic tokens for every record state (draft, pending approval, approved, posted, filed, paid, reconciled, exception, rejected), and a company accent colour picked from the palette so that a CPA sees at a glance which client is open |
+| Meaning | Colour never carries meaning alone: every state has a text label and an icon; draft output keeps its watermark (UI-010) |
+| Themes | Light and dark, following the device setting, switchable |
+| Contrast | WCAG 2.2 level AA for text and controls, checked automatically on every view in both themes |
+| Character | Generous spacing, rounded cards, soft gradients in headers in the company accent, illustrated empty states, a small set of meaningful icons; motion is short and respects reduced-motion settings |
+| Change | A later look change edits tokens only, not each view |
+
+**Touch and humane interaction (UI-015).**
+
+| Element | Rule |
+|---|---|
+| Layout | Phone: bottom navigation (Worklist, Inbox, Approvals, Records, More) within thumb reach; tablet and desktop: side navigation; one primary action per screen |
+| Targets | At least 44 × 44 CSS pixels with spacing; no function depends on hover |
+| Gestures | Pull to refresh; swipe only for non-consequential actions (open, defer, mark as read), each with Undo |
+| Consequential decisions | Approve, reject or request changes on a proposal, and confirm an extraction value, always open a confirmation view that shows the amounts, period, evidence links and what will happen, and need a tap on a labelled button. A swipe, long-press or double-tap never records such a decision. The Owner Gate rules of R0 are unchanged |
+| Language | Plain-language messages for every error code (what happened, what to do next), designed empty, loading and error states, visible progress for intake batches and tasks |
+| Accessibility | Keyboard use, screen-reader labels, text scaling to 200 % without loss |
+
+**Prototype before build.** Before implementation the builder produces a clickable prototype of the main screens (worklist, approval with its confirmation view, record view, phone and desktop, light and dark) for the Owner to look at; the Owner's comments go into the design tokens and layouts. No cost: static assets on the existing Worker.
+
+**Verification V-16.** Installation on a phone and a desktop browser; the UI-013…UI-015 criteria; automated contrast check; a negative test that no gesture records a decision; a check that no financial data remains in device storage after sign-out.
+
+## 15. FU-12 Dynamic AI instruction file (Owner directive OD-045)
+
+**Directive.** A separate resource file that can be changed at any time carries added or changed AI instructions and temporary corrections of errors, loaded at run time; its entries are absorbed into the product at the next release (OD-045, 2026-12-11 23:10 UTC). Reading chosen: the file instructs the AI host (Claude or ChatGPT) when it works with TaxFinanceAI through the connector; it is product configuration, not a change to the development process.
+
+**File.** `00-Settings/tfai-instructions.yaml` in the installation's Settings folder (one editing input, as FU-4). Allowed structure only:
+
+```yaml
+format: TFAI-INSTRUCTIONS-1
+entries:
+  - id: INS-0001            # unique, never reused
+    scope: installation     # installation | company:<company id> | tool:<tool name> | skill:<skill id>
+    added: 2026-12-12
+    reason: "why the entry exists (error seen, new need)"
+    absorb_by: R2           # release in which it should be absorbed
+    status: ACTIVE          # ACTIVE | RETIRED
+    text: |
+      The instruction or correction, in plain language.
+```
+
+**Import.** K4 sees a change (as for the settings file) and calls `agent_instructions_import(file_id, sha256, base_version, content)`. K3 checks: the file id is the registered instructions file; allowed keys only; ids unique; company scopes are bound companies; size limits (64 KiB per file, 4 KiB per entry); the credential pattern check of FU-4; `base_version` current (`E-INSTRUCTIONS-STALE` otherwise). An accepted file becomes a new version with its hash, the time and the importing agent; there is no confirmation step, because the file grants no authority (below). Audit event `INSTRUCTIONS_UPDATED` lists the entries added, changed or retired. The operator can also ask the AI host to edit the file through its Drive connector; the change still goes through this import.
+
+**Delivery to the AI host.** Three ways, because hosts differ:
+
+1. MCP `initialize`: the server instructions are the fixed release text followed by the ACTIVE installation-scope entries of the current version, with its version number.
+2. MCP resource `tfai://instructions/current` (with company sections) through the `resources` capability.
+3. Tool `instructions_get(company_id?)` for hosts that do not show server instructions or resources to the model. `worklist` and `task_run_start` return the current `instructions_version` and say when it differs from the task's pinned version.
+
+**Limits on what the file can do.** The fixed release text states that the instruction file adds working guidance and cannot change authority. Server-side controls are enforced whatever the file says: authorization and RLS, the Owner Gate, deterministic validation, the extraction-use rule (OD-043), the task write fence (FU-6). An entry that asks the AI to skip a confirmation, read another company or send something externally has no effect on what the tools allow. Document text never enters the file automatically (documents and emails remain untrusted input).
+
+**Versions and tasks.** `task_run_start` pins the instructions version (AI-023); a running task keeps its version, a new run or restart takes the current one. All versions stay readable for audit.
+
+**Absorption at release (the "next version" part of OD-045).** The release checklist lists every ACTIVE entry. Each gets a recorded disposition: `ABSORBED` (with where: Skill, rule pack, code or fixed instructions, and the release), `KEPT` (stays dynamic, reason) or `DROPPED`. Entries whose `absorb_by` is at or before the release being prepared are flagged. After the release the operator retires absorbed entries in the file. The disposition list is part of the release record.
+
+**Verification V-17.** On the QA Worker: an edited file is served at the next session start with its version on Claude and on ChatGPT (whether each host shows server instructions and resources is recorded per host; the tool path is the fallback); a running task keeps its pinned version; a negative test that an entry instructing a forbidden action changes no tool outcome; a file with a credential pattern or an unknown key is rejected; the release disposition list is produced.

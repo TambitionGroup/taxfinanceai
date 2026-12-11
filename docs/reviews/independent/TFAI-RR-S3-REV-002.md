@@ -1,0 +1,65 @@
+<!-- Stored copy. Source: PR #17 comment https://github.com/walter-luo/taxfinanceai/pull/17#issuecomment-7636727411, author walter-luo (record by ChatGPT), body SHA-256 34ce42c428440e63a8065f3165ec608ab0e8c209da3a155a0b088311208bac25. Body below this comment line is byte-for-byte (no trailing newline added). -->
+REVIEW-RECORD TFAI-RR-S3-REV-002
+
+# Independent Stage 3 functional design delta review
+
+| Field | Value |
+|---|---|
+| Reviewer | ChatGPT |
+| Repository / PR | walter-luo/taxfinanceai #17 |
+| Reviewed commit | aa6f9a7c0d44381578cc3ab0f1a68d65cb8d04ad |
+| Request | 7636618149 |
+| Baseline | TFAI-FD-S3-001 rev 0.3; OD-043 |
+| Verdict | CHANGES_REQUIRED — design gate not yet passed |
+| Independent V-10 | BLOCKED / NOT_EXECUTED (environment discovery performed) |
+| Authorization | Review and synthetic verification only |
+
+## 1. Q1 — Closure of previous findings
+
+| Finding | Design disposition | Evidence and remaining work |
+|---|---|---|
+| S3R1-01 | OPEN | FD §9 and V-10 v2 make owner-role restore feasible in principle. Independent full drill remains mandatory. See Q2 and Q5. |
+| S3R1-02 | CLOSED at design level | FD §§2–3, AD-03/15: signed tool/company/body, NULL-safe refusal, per-binding revocation, both root versions, native locking, duplicate/conflict handling, H-2 reuse and durable copy mapping. Implementation must test actual UTF-8 wire bytes, overlapping root registrations and moved roots, duplicate copies after interrupted/ambiguous Drive operations, signature/revocation races and equivalent H-2 predicates. Do not claim the V-03–05 spikes establish these outcomes. |
+| S3R1-03 | PARTIALLY_CLOSED | FD §§3–4, §13, AD-05 and INT-015 implement the OD-043 policy correctly in words. A trusted determination of parser origin and validation is still missing (S3R2-01). |
+| S3R1-04 | CLOSED at design level | FD §§5–6: first import confirmation, allowed schema, identity, material change classification, version checks, period isolation, explicit conflict and finalized-period protections. Test nested key/type validation, pending/accepted version races, period and fact writes, and proposal scope; never treat a pending settings version as operational authority. |
+| S3R1-05 | PARTIALLY_CLOSED | FD §§8–9, AD-06: installation grant, consistent materialization, immutable set, completion marker, retention and portable restore are appropriate. Resolve effective DB authority and manifest/storage boundary (S3R2-02); recovery atomicity (S3R2-03). |
+| S3R1-06 | PARTIALLY_CLOSED | FD §7 has pins and transactional generation/version checks, but does not specify active-run/state enforcement and atomic invalidation on cancellation/switch (S3R2-04). |
+| S3R1-07 | CLOSED at design level | Results §§1,5 disclose four tag-level failures and identifier history; ADR/RTM revised. Repair failed admission/review-chain checks before release; review identifier history before any public transition. No force-push authorized. |
+
+The prior findings are not implementation acceptance. The 44 RTM rows referencing FD rev 0.3 are not proof of behavioral coverage of all 120 R1 requirements. Preserve the remaining R1 scope and require an applicable design/criterion/test mapping before implementing the corresponding work packets.
+
+## 2. Q2 — Restore method
+
+ACCEPT the owner-role method in principle. Table ownership, transactional DDL, dropping/recreating FKs with validation, restoring trigger state and forced RLS, and reusing R0 quarantine are preferable to requiring unavailable replica mode. The builder JSON reports 97 exported tables, 1,646 rows, 73 parts, 207 FKs, 97 triggers, 61 forced-RLS tables, 93 unchanged table hashes and five negative cases. The scratch Neon owner-method test is useful but is not a full-schema Neon restore.
+
+S3R2-03 — MAJOR / pre-coding design correction (recovery path). FD §9 steps 8–10 and restore_probe_v2.py restore() promise an unchanged target after any rollback while using setval before quarantine and commit. PostgreSQL sequence state changes are not rolled back (https://www.postgresql.org/docs/17/functions-sequence.html). The probe target_state() checks counts and catalog fingerprints only, not row content or sequences; N4 fails before setval and N5 before loading. Choose either a transactional sequence restart approach with correct next-value semantics or explicitly discard/recreate a failed isolated target before retry; do not promise universal rollback of sequence state. Add a forced failure after sequence restoration and compare row hashes, sequence state, ACL/RLS, triggers and constraints. Require an isolated, fresh release-seeded target, no outbound credentials, and never operate on production. Preserve R0 quarantine. The fixture reports zero restore obligations: independently exercise nonzero pending posting/readback obligations, quarantine release and source/approval/authorization/duplicate-replay checks. The builder PASS does not prove these.
+
+## 3. Q3 — Backup authority and portable manifest
+
+S3R2-02 — MAJOR / pre-coding design correction (backup boundary). FD §8 says tfai_backup is a read-only LOGIN/BYPASSRLS member of pg_read_all_data only, but owns the staging table and functions and writes/deletes staged parts and set metadata. Clarify read-only *business-data* privilege versus narrowly scoped write access to staging; pg_read_all_data grants broad read access to accessible schemas, not inherently safe function execution (https://www.postgresql.org/docs/17/predefined-roles.html). Explicitly bound the role to the installation database and approved export schema, deny application-table writes, review inherited/PUBLIC executable SECURITY DEFINER paths, ensure no callable generic SQL or arbitrary key, and keep the privileged connection isolated from ordinary Worker/MCP paths. Recheck installation grant/revocation on begin, part and complete, including races. Test actual effective grants and inability to mutate business data or retrieve other sets with a company-only agent. This needs native GRANT/REVOKE and existing authorization, not a new service.
+
+The manifest and marker structure is otherwise suitable, subject to implementation verification. The proposed all-tables scope must explicitly exclude transient backup staging/set-management records as appropriate (avoid recursively exporting previous ciphertext sets) and reconcile any exclusions with restore completeness. Confirm the intended treatment of credential-bearing tables/agent keys, manifests containing source identifiers, and reauthorization after restore; no live secrets should enable outbound effects on a restored target. Include release/commit, source inventory, key fingerprint/subkey, strict manifest schema and per-table part/count consistency; verify marker/set-id linkage, unique expected filenames and no missing/duplicate parts. The probe uses TFAI-BACKUP-3-PROBE and local file output from a read-only transaction, not the actual proposed server-side materialize/upload/resume/complete mechanism. V-14 batch success does not prove full materialization under free-tier limits. Test bounded resource use and retention, interrupted/resumed upload, wrong key, missing/duplicated parts, stale grant, and failure after COMPLETE marker creation. A hash and marker do not authenticate a whole set against a writer who can replace all files; document this residual risk rather than claiming cryptographic authenticity or independent evidence recovery. Same-account risk is a documented design limitation; no new infrastructure requested.
+
+## 4. Q4 — OD-043 (Owner directive, not a finding)
+
+The directive register rev 0.6 §3.8, FD §4/§13 and INT-015 criterion agree: BOUND + deterministic PARSER + VALIDATED may feed a proposal/workpaper without separate confirmation; OCR, AI and UNBOUND require confirmation. Consequential Owner Gate stays unchanged. No request to reverse OD-043.
+
+S3R2-01 — MAJOR / pre-coding design correction (enforce OD-043, not change it). FD §4 correctly says K3 decides BOUND but the host reports metadata and the method; it does not define who may establish PARSER provenance or VALIDATED, or protect the derived value from subsequent edits. A host could submit its own matching source hash and relabel AI-generated claims as PARSER/VALIDATED; a matching hash only establishes evidence identity if the observation is reliable, not parser execution or output fidelity. Specify that the exception is available only for output produced by an approved deterministic parser path with recorded method/version, tied to the exact verified bytes and deterministic validation of the exact value/version, not caller-supplied flags. Where the existing host connector/path cannot establish this, retain UNBOUND/AI or confirmation-required status. Enforce at all downstream value-use entry points (including balance calculation per INT-015), reject REJECTED, invalidate confirmation/validation on changes, and test false parser labels, wrong revision, altered values, failed checks, and direct bypass. Use existing deterministic parsing and database constraints; do not require a new AI control service. Update stale AD-05 wording ("pending Owner decision") to OD-043.
+
+## 5. Q5 — OD-040 independent execution
+
+Independent environment checks performed: local PATH/filesystem and Python dependency discovery show GPG available but no postgres/psql, Docker, psycopg/psycopg2 or Django. The exact pinned restore_probe_v2.py requires a disposable PostgreSQL cluster, release-migrated fixture source and target, psycopg, role-specific connections and GPG. Via Neon connector, filtered project lookup confirmed the named synthetic Stage 3 QA project; its only branch is main, and database inventory exposes only neondb. No designated release-migrated source/target pair is present. No SQL, role changes, database creation, production access, or spend performed. No independent restore executed. Status BLOCKED / NOT_EXECUTED; S2R1-03 and S3R1-01 remain OPEN. OI-S3-05 must supply a reproducible isolated source/target and executable test surface with disposable test key, including negative and business-level checks; do not ask for production keys. Builder's evidence remains builder evidence. RPO/RTO remain unproven targets.
+
+## 6. Q6 — Proportionate control; OD-041 and OD-042
+
+No separate identity service, lease manager, distributed scheduler or workflow engine is proposed. Agent HMAC, native locks, uniqueness, task records, and separate DB backup privileges are proportionate if scoped to existing mechanisms.
+
+S3R2-04 — MAJOR / pre-coding design correction (task write fence). FD §7 checks current generation, pins and object version but does not expressly require current authorized run, a writable task state and atomic invalidation when cancelling, timing out or switching providers. A cancelled/timed-out task with unchanged generation or a superseded run sharing it could still pass the listed checks. Define the native transaction/CAS rule: bind task/run and caller grant, reject non-writable or expired state and old generation; advance generation/invalidate old run on switch/restart/cancel as appropriate, and serialize against the write with the same task row/version. Prevent task-associated writes from bypassing the fence by omitting task context; preserve existing manual authorized operations without a mandatory task wrapper. Reuse existing grant-based per-company/provider-data policy (AI-032); do not treat host labels as proof. Test cancel/switch/timeout vs concurrent write, same-generation competing runs, changed pins, grant revocation and existing non-task operations. No new machinery.
+
+## 7. Decision and next action
+
+CHANGES_REQUIRED for the current candidate functional design baseline, because S3R2-01 through 04 are material design omissions in financial integrity, authorization or recovery guarantees. These are narrow clarifications using the chosen architecture, not a request for redesign. Claude should correct the four points, synchronize the small documentary inconsistencies (NFR-006 still attributes the drill to Claude whereas OPS-003/OD-040 assign independent execution to ChatGPT; AD-05 pending-decision text), and submit a focused delta for the Owner's pre-coding gate. Track independent V-10 as an affected recovery/release gate, not a reason to require production access or prevent unrelated development after the design passes and Owner authorizes coding. Keep V-02 persistence, V-03–09 expanded tests, V-11/12/14/15 and R0 tag failures visible; V-13 is R2 only. No R1 coding authorized by this review.
+
+Evidence read at the requested SHA: FD rev 0.3, response, feasibility results, restore probe and both V-10 result files, ADR rev 0.3, directive register, INT-015/016 and relevant BRS/register/RTM entries. This is static delta review plus independent environment discovery, not a new full BRS audit or executed product test. The gate disposition and corrective recommendations are reviewer judgments, not Owner directives. OD-035–043 remain unchanged. No implementation, merge, deployment, production access, cost or acceptance.
+
+END REVIEW-RECORD TFAI-RR-S3-REV-002

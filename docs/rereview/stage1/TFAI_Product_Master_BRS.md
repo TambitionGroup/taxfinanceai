@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-PMBRS-001 |
-| Revision | 0.5 (2026-12-11): 0.4 plus Owner directives OD-035…OD-042 and Stage 2 review TFAI-RR-S2-REV-001 corrections to AI-029…AI-032, INT-016, OPS-003, OPS-006, OPS-009, EML-008, EML-011, YIN-009, CORE-015; new SRC-009, EML-014, YIN-010, OPS-010. Builder update during Stage 2, not independently reviewed |
+| Revision | 0.6 (2026-12-11): 0.5 plus Owner directives OD-044 (PWA interface design: UI-013 amended, UI-014, UI-015) and OD-045 (dynamic AI instruction file: AI-033), and NFR-006 aligned with OPS-003/OD-040 (independent drill by ChatGPT). Builder update during Stage 3, not independently reviewed. Rev 0.5: 0.4 plus Owner directives OD-035…OD-042 and Stage 2 review TFAI-RR-S2-REV-001 corrections to AI-029…AI-032, INT-016, OPS-003, OPS-006, OPS-009, EML-008, EML-011, YIN-009, CORE-015; new SRC-009, EML-014, YIN-010, OPS-010. Builder update during Stage 2, not independently reviewed |
 | Prepared by | Claude (builder), Stage 1 of the re-review |
 | Status | **STAGE 1 CONCLUDED** by Owner direction OD-034 (recorded in TFAI-RR-S1-REV-003). Carried into Stage 2 as the working product baseline. Revision 0.4 itself was not independently reviewed: REV-003 reviewed 0.3 at commit `333c33d`, and the Owner directed that no further Stage 1 review round follow. This is not production acceptance and authorizes no implementation, paid service, deployment or financial action. Requirement texts stay PROPOSED until the authorization of the release that delivers them |
 | Supersedes when approved | Review-08 as the *product* baseline (Review-08 stays the historical record, unchanged) and BRS MVP 0.2 as the *scope* baseline for releases after v0.1.0-phase1 |
-| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (395 rows: 330 original, 63 new, 2 deferred child rows). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
+| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (398 rows: 330 original, 66 new, 2 deferred child rows; R1 123). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
 | Companions | Owner Directive Register, Upgrade Proposal, Capability Map, Release Roadmap, Requirements Traceability Matrix, Acceptance Scenario Inventory, Engineering Responsibility Matrix (all in this folder) |
 
 ## 0. How this baseline is built
@@ -156,7 +156,7 @@ The same pipeline runs incrementally for a single document or month (YIN-006).
 | Interface | Use |
 |---|---|
 | Claude or ChatGPT with the TaxFinanceAI connector | Main working interface: intake, questions, proposals, workpapers |
-| Web page (`/app/`), responsive (UI-013) | Approvals (built); in R1 read-only views of every record (UI-011) and the minimum non-AI management set (UI-012): approve, reject, request changes, defer; confirm extraction; resolve exceptions; start, cancel or restart an intake batch or task; connector status and current settings. Email source settings and folder maps live in the Settings/Profile configuration files, not in a web form (OD-029) |
+| Web page (`/app/`), installable PWA, responsive, artistic multi-colour and touch-first (UI-013…UI-015, OD-044) | Approvals (built); in R1 read-only views of every record (UI-011) and the minimum non-AI management set (UI-012): approve, reject, request changes, defer; confirm extraction; resolve exceptions; start, cancel or restart an intake batch or task; connector status and current settings. Email source settings and folder maps live in the Settings/Profile configuration files, not in a web form (OD-029) |
 | Drive Inbox and email mailbox | Where documents arrive; originals stay there. Mail is read through the provider's supported connector on the operator's delegated authority (OD-026) |
 | The ledger (Wave or other) | Where the operator posts by hand; exports come back as snapshots |
 
@@ -313,7 +313,7 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 - **Changes:** none; the original design is to be built.
 - **Release:** R5.
 
-### C19 AI host, Skills and provider governance (AI, SKL; 43)
+### C19 AI host, Skills and provider governance (AI, SKL; 44)
 - **Built:** isolation and approval rules for AI. It also built an in-product Skill runtime that the deployed model does not use (mock and manual providers, leases, epochs, budgets).
 - **Changes (OD-018):**
   - The AI host is the primary AI for a session (AI-001).
@@ -336,9 +336,9 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 - **Changes:** upstream snapshot references on results and stale-result flags (EXC-004, EXC-008).
 - **Release:** R1.
 
-### C22 Views, reports and deliverables (UI; 13)
+### C22 Views, reports and deliverables (UI; 15)
 - **Built:** approval page only.
-- **Changes:** read-only web views of every record (UI-011, R1); minimum non-AI management operations (UI-012, R1); responsive web usable on desktop and phone, PWA optional (UI-013, R1); versioned exportable reports and workpapers (UI-007); dashboards in R5. The 16 Review-08 deliverables (§20.1) are all retained and are produced by the capability that owns them.
+- **Changes:** read-only web views of every record (UI-011, R1); minimum non-AI management operations (UI-012, R1); responsive web usable on desktop and phone as an installable PWA, with an artistic multi-colour design system and touch-first, humane interaction where a consequential decision always needs an explicit confirmation (UI-013…UI-015, OD-044, R1); versioned exportable reports and workpapers (UI-007); dashboards in R5. The 16 Review-08 deliverables (§20.1) are all retained and are produced by the capability that owns them.
 - **Release:** R1, R2, R5.
 
 ### C23 Security, recovery and operations (NFR, OPS; 29)
@@ -409,6 +409,12 @@ CPA report → identify ledger differences → offline adjustment of the externa
 - Yearly-Intake: company-specific fiscal year (YIN-009) and a configurable historical retrieval window distinct from attribution (YIN-010).
 - Recovery drills in the test environment are executed independently by ChatGPT where its tools allow (OPS-003, OD-040).
 - AI execution control simplified to native account, connector and database controls with documented limits (AI-029…AI-032, OD-041); native platform controls first (CORE-015, OD-042).
+
+## 8.4 Stage 3 additions (OD-043…OD-045)
+
+- Extraction use: a deterministic parser value from a BOUND record that passed automatic validation is used directly; OCR, AI and UNBOUND values need confirmation (INT-015, OD-043).
+- Web interface: installable PWA, artistic multi-colour design system with accessible contrast, touch-first and humane interaction; no swipe or long-press ever records a consequential decision (UI-013…UI-015, OD-044).
+- Dynamic AI instruction file: an Owner-editable resource loaded at run time carries added instructions and temporary corrections; it cannot widen authority; versions are kept and pinned per task; entries are absorbed, kept or dropped at each release (AI-033, OD-045).
 
 ## 9. Owner decisions
 

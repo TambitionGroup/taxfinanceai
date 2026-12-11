@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-S3-RES-001 |
-| Revision | 0.3 (2026-12-11): V-10 v2 (owner-role restore from files into a fresh release install) and the Neon owner-method check added; qualifications from TFAI-RR-S3-REV-001 recorded. Rev 0.2: Google-side probe results (Owner ran the probe 21:32–21:38 UTC) |
+| Revision | 0.4 (2026-12-11): V-10 v3 (transactional sequence restore, full target-state comparison, forced failures N6/N7, nonzero restore obligations, backup-role effective grants) for TFAI-RR-S3-REV-002; V-16 and V-17 planned for Owner directives OD-044 and OD-045. Rev 0.3: V-10 v2 (owner-role restore from files into a fresh release install) and the Neon owner-method check added; qualifications from TFAI-RR-S3-REV-001 recorded. Rev 0.2: Google-side probe results (Owner ran the probe 21:32–21:38 UTC) |
 | Prepared by | Claude (builder) |
 | Status | **Builder evidence only.** Not independent verification. Synthetic data only. No production access, deployment or cost |
-| Plan | Architecture rev 0.2 §9.1 (V-01…V-15) |
+| Plan | Architecture rev 0.2 §9.1 (V-01…V-15); V-16, V-17 added with FD-S3-001 rev 0.4 |
 
 ## 1. Environment
 
@@ -32,12 +32,14 @@
 | V-07 | AI handoff and stale write | **PASS** (2 tests) | as V-03 | |
 | V-08 | Settings authority | **PASS** (1 test, 7 assertions) | as V-03 | |
 | V-09 | Fiscal periods and historical window | **PASS** (1 test) | as V-03 | Short first period, two year-ends, window before the year, duplicate re-run, cross-period refusal |
-| V-10 | Full backup and restore | **v2 builder PASS** with the owner-role method; v1 method superseded (needs superuser/replica mode, not available on Neon). **Independent drill by ChatGPT: BLOCKED/NOT_EXECUTED** (S2R1-03 open) | `results/V-10_owner_restore_builder.json`, `results/V-10_neon_owner_method.md`, `db_probe/restore_probe_v2.py`; v1: `results/V-10_backup_restore_builder.json` | v2: source = R0 test database, target = fresh release install. Export by read-only BYPASSRLS role in 73 keyset parts while 183 concurrent writes ran; set = snapshot. Restore from files + test key only, as `tfai_migrator` (no superuser, no BYPASSRLS, no replica mode): 1,646 rows, 207 FKs re-validated, 97 triggers and 61 forced-RLS tables restored; 93/93 unchanged tables hash-equal per part; catalog fingerprints equal (policies, ACL/RLS, triggers, constraints, functions); 5/5 negative cases refused, target unchanged. Neon: same owner method run in a scratch schema as a NOBYPASSRLS role. Small data volume (1,646 rows); volume is covered by V-14 |
+| V-10 | Full backup and restore | **v3 builder PASS** (rev 0.4): sequences restored transactionally (`ALTER SEQUENCE … RESTART`), full target-state comparison (row content hashes, sequences, catalog), 7 negative cases incl. forced failures after the sequence restart (N6) and before commit (N7) with the target unchanged; source = R0 B-19 fixture: 15 restore obligations (11 posting search, 4 readback), 13 companies quarantined, new decision refused `E-QUAR-FROZEN`; backup reader: 0 of 98 tables writable, 0 of 351 functions executable. Two earlier v3 runs FAILED on defects in the probe's own checks, fixed and re-run on a new target. Not exercised: R0 release sweep, business-level revalidation and replay. v2 builder PASS kept as history. **Independent drill by ChatGPT: BLOCKED/NOT_EXECUTED** (S2R1-03, S3R1-01 open) | `results/V-10_owner_restore_builder_v3.json`, `db_probe/restore_probe_v3.py`; v2: `results/V-10_owner_restore_builder.json`, `results/V-10_neon_owner_method.md` | Builder evidence only; the probe writes local files from one read-only transaction and does not exercise the server-side materialize/upload/resume/complete tools |
 | V-11 | QA isolation | PARTIAL: separate Neon project created, no production credential used | `results/V-14_neon_free_tier.md` | Second Worker not deployed (see §3) |
 | V-12 | Ordinary web authorization | Covered by R0 suite (W-05 recheck tests in the 755 passed); no new web action yet | `results/R0_baseline.txt` | Re-test when R1 web actions exist |
 | V-13 | Mail (R2) | NOT_EXECUTED | — | R2 not authorized |
 | V-14 | Neon Free: pgcrypto, export time | **PASS with design change** | `results/V-14_neon_free_tier.md` | Whole-table serialization out of memory at 300,000 rows; batched export 4.3 s, 18 MB ciphertext |
 | V-15 | Worker CPU on Free | NOT_EXECUTED; Owner-approved 2026-12-11; script ready (`test_worker/deploy_qa_worker.sh`), Owner runs it in WSL | — | Covers `/healthz`, registration, unauthenticated `/mcp`; authenticated tool calls need a QA OAuth client |
+| V-16 | PWA interface (OD-044) | NOT_EXECUTED (planned): install on phone and desktop, UI-013…UI-015 criteria, contrast check, no gesture records a decision, no financial data on the device after sign-out; clickable prototype for the Owner first | — | FD rev 0.4 FU-11 |
+| V-17 | Dynamic AI instruction file (OD-045) | NOT_EXECUTED (planned): served at next session start on Claude and ChatGPT (instructions, resource, tool), version pinned per task, forbidden-action entry has no effect, invalid file rejected, release disposition list | — | FD rev 0.4 FU-12; needs the QA Worker |
 
 ## 3. Open items needing the Owner
 
@@ -46,7 +48,8 @@
 3. Keep or delete the Neon project `tfai-stage3-qa-synthetic` (recommended: keep until the independent drill has run; it is the proposed drill surface, OI-S3-05).
 4. D-S3-01 decided by the Owner (OD-043, option A).
 5. Test Worker (V-11, V-15): approved by the Owner 2026-12-11 22:03 UTC; the builder container cannot reach the Cloudflare API, so the Owner runs a builder-prepared script in WSL (decided 22:13 UTC).
-6. R1 implementation authorization: by Owner rule, only after the functional design passes ChatGPT review.
+6. R1 implementation authorization: by Owner rule, only after the functional design passes ChatGPT review. TFAI-RR-S3-REV-002 (rev 0.3) returned CHANGES_REQUIRED; rev 0.4 is submitted for the next round.
+7. OD-044 and OD-045 recorded (Owner, 23:10 UTC); a clickable PWA prototype will be shown to the Owner before the web app is built.
 
 ## 4. Findings so far
 

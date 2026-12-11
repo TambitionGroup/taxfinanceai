@@ -99,10 +99,10 @@ Every business capability depends on C03 extraction and C06 ledger snapshots. Th
 | C16 | CPA-compatible tax set and instalments | TAX-001, TAX-012, TAX-021…TAX-025 | CRA_Tax_Workpaper_Package | R2, R4 |
 | C17 | Minute book and annual obligations | original LEG texts | Corporate_Legal_Register | R5 |
 | C18 | Planning scenarios | original PLN texts | (planning report) | R5 |
-| C19 | AI host model, safe handoff, Skill contract | AI-001, AI-007, AI-008, AI-029…AI-032 (task record with cancel/restart/timeout, generation fencing, quarantine, host-path authorization), SKL-001, SKL-002 | AI_Review_Report (R5) | R1, R5 conditional |
+| C19 | AI host model, safe handoff, Skill contract | AI-001, AI-007, AI-008, AI-029…AI-032 (task record with cancel/restart/timeout, generation fencing, quarantine, host-path authorization), AI-033 (dynamic AI instruction file, OD-045), SKL-001, SKL-002 | AI_Review_Report (R5) | R1, R5 conditional |
 | C20 | Approval and posting control | GATE-004 | Approval_and_Posting_Report | R0, R1 |
 | C21 | Checks, exceptions, stale results | EXC-004, EXC-008 | Audit_and_Exception_Report | R1 |
-| C22 | See and manage without AI | UI-001, UI-011, UI-012, UI-013 | All reports viewable | R1 |
+| C22 | See and manage without AI | UI-001, UI-011, UI-012, UI-013…UI-015 (installable PWA, multi-colour design system, touch-first; OD-044) | All reports viewable | R1 |
 | C23 | Simple, provable operations | OPS-001…OPS-009 (staged release record, local BLOCKED, Drive backup files), NFR-006, NFR-013, NFR-019 | — | R1 |
 | C24 | Baseline, RTM, reviews, acceptance | REL-001, REL-005, REL-006, REL-008 | — | ongoing |
 
