@@ -1,0 +1,109 @@
+"""DEV-06E MCP Worker (docs/design/TFAI_Worker_Design.md): runs the Worker's Node test suite against this
+session's PostgreSQL 17 test database, as tfai_app, with synthetic accounts created here. KV and Google are faked
+inside the Node tests; any other outbound request fails them. H-2 §12: the Worker has no R2 and no upload path."""
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import uuid
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from .conftest import app_dsn, migrator_dsn, super_dsn
+from .fixtures import make_user
+from .mcp import ok
+from .test_b03_membership import accept, create_self, grant, invite
+from .test_b05_banking import BANK_MAP
+from .test_b06_proposals import event
+
+WORKER = Path(__file__).resolve().parent.parent / "worker"
+
+
+def _uri(dsn):
+    if dsn.startswith("postgres"):
+        return dsn
+    parts = dict(p.split("=", 1) for p in dsn.split())
+    return f"postgresql://{parts['user']}:{parts['password']}@{parts['host']}:{parts['port']}/{parts['dbname']}"
+
+
+@pytest.fixture(scope="module")
+def node_env(tmp_path_factory, bootstrapped):
+    assert shutil.which("node"), "node 22 is required for the Worker tests"
+    assert (WORKER / "node_modules").is_dir(), "run `npm ci` in worker/ first (ops/run_tests.sh does)"
+    tmp = tmp_path_factory.mktemp("fx_worker")
+    u = {k: make_user(k, tmp) for k in ("OWNER-WK", "STRANGER-WK", "REVOKE-WK", "UNBOUND-WK", "USER-WK")}
+    grant(u["OWNER-WK"], "COMPANY_CREATE")
+    a = create_self(u["OWNER-WK"], "CO-WK Worker Synthetic")
+    proposals = pending_proposals(u, a)
+    fixture = {"owner_email": u["OWNER-WK"].email, "owner_user_id": str(u["OWNER-WK"].pk), "company_id": str(a),
+               "other_company_id": str(uuid.uuid4()), "stranger_email": u["STRANGER-WK"].email,
+               "revoke_email": u["REVOKE-WK"].email, "unbound_email": u["UNBOUND-WK"].email}
+    for k in ("owner", "stranger", "revoke"):
+        fixture[f"{k}_sub"] = sub = f"google-{k}-{secrets.token_hex(8)}"
+        # H-2 §9 H-05: the Owner binds each Google subject (tfai_identity_bind); sign-in never binds by e-mail
+        bind_identity(fixture[f"{k}_email"], sub)
+    fixture["proposals"] = proposals
+    fixture["binding"] = binding()
+    env = dict(os.environ, TFAI_WORKER_FIXTURE=json.dumps(fixture), TFAI_WORKER_TEST_DSN=_uri(app_dsn()),
+               TFAI_WORKER_SUPER_DSN=_uri(super_dsn()))
+    return env
+
+
+def pending_proposals(u, a):
+    """H-2 §13: two proposals of the Owner's company waiting for approval (prepared by a USER member); the
+    memo of the first holds markup, which the web approval page must show as text."""
+    assert accept(u["USER-WK"], invite(u["OWNER-WK"], a, u["USER-WK"].email, "USER")).status_code == 302
+    ok(u["OWNER-WK"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+       functional_currency="CAD")
+    acct = ok(u["USER-WK"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+              display_name="Chequing", identifier="4321")["account_id"]
+    mapping = ok(u["USER-WK"], "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
+    fx = {"u": {"USER-A": u["USER-WK"], "OWNER-A": u["OWNER-WK"]}, "A": a, "acct": acct, "map": mapping, "n": [0]}
+    out = []
+    for memo in ('<b>Synthetic</b> chair & "desk"', "Synthetic lamp"):
+        ev, _ = event(fx)
+        p = ok(u["USER-WK"], "proposal_create", company_id=a, kind="EXPENSE", economic_event_id=ev,
+               content={"entry_date": "2026-03-15", "memo": memo, "lines": [
+                   {"account": "6200 Office", "side": "DEBIT", "amount": "120.00", "currency": "CAD"},
+                   {"account": "1000 Bank", "side": "CREDIT", "amount": "120.00", "currency": "CAD"}]})
+        p = ok(u["USER-WK"], "proposal_validate", company_id=a, proposal_id=p["proposal_id"], lock_version=p["lock_version"])
+        assert p["valid"], p["problems"]
+        p = ok(u["USER-WK"], "proposal_submit", company_id=a, proposal_id=p["proposal_id"], lock_version=p["lock_version"])
+        assert p["status"] == "PENDING_APPROVAL", p
+        out.append(p["proposal_id"])
+    return out
+
+
+def bind_identity(email, sub):
+    with psycopg.connect(migrator_dsn(), autocommit=True) as conn:
+        conn.execute("SELECT tfai_op_identity_bind(%s::jsonb)", [json.dumps({
+            "email": email, "subject_sha256": hashlib.sha256(sub.encode()).hexdigest(), "bound_by": "operator"})])
+
+
+def binding():
+    with psycopg.connect(migrator_dsn(), autocommit=True) as conn:
+        return conn.execute("SELECT tfai_op_instance_binding()").fetchone()[0]
+
+
+def run_node(env, *files):
+    res = subprocess.run(["node", "--import", "./test/register.mjs", "--test", "--test-reporter=spec", *files],
+                         cwd=WORKER, env=env, capture_output=True, text=True, timeout=240)
+    assert res.returncode == 0, res.stdout[-6000:] + res.stderr[-3000:]
+    return res.stdout
+
+
+@pytest.mark.tid("T01-01", "T02-08")
+def test_worker_signin_mcp_tools_and_candidates(node_env):
+    out = run_node(node_env, "test/worker.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 26" in out, out[-2000:]
+
+
+
+@pytest.mark.tid("T05-09")
+def test_worker_static_rules(node_env):
+    out = run_node(node_env, "test/static.test.mjs")
+    assert "ℹ fail 0" in out, out[-2000:]

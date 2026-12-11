@@ -1,0 +1,26 @@
+// W-06: the MCP tool list and dispatch. Every tool is a database tool passed through tfai_api_call
+// unchanged. H-2 §1, §12: the Worker holds no original, no object store and no Google Drive credential;
+// sources are registered as candidates (source_batch_open, source_candidate) and proven only by the
+// Owner-run verifier, so the Worker-mediated upload and download tools of W-07…W-10 are retired.
+const CRED_KEYS = ['cred', 'user_id', 'connection_id'];
+// H-2 §9 H-07: tools of an earlier release answer E-TOOL-UNKNOWN (a client may still hold the old catalogue)
+const RETIRED = new Set(['source_register', 'source_download', 'source_upload_begin', 'source_upload_complete',
+  'source_download_link', 'source_upload_authorize']);
+const OBJECT = { type: 'object', additionalProperties: true };
+
+const refusal = (code) => ({ ok: false, code });
+
+export async function listTools(db) {
+  const rows = await db.tools();
+  return rows.map((r) => ({
+    name: r.name, description: r.description, inputSchema: OBJECT, annotations: { readOnlyHint: r.read_only === true },
+  })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function callTool(name, args, ctx) {
+  const { db, cred } = ctx;
+  const input = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+  if (CRED_KEYS.some((k) => Object.prototype.hasOwnProperty.call(input, k))) return refusal('E-INPUT-CRED');
+  if (RETIRED.has(name)) return refusal('E-TOOL-UNKNOWN');
+  return db.call(name, cred, input);  // the database refuses tools outside its catalogue (E-UNKNOWN-TOOL)
+}

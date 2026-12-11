@@ -1,0 +1,529 @@
+// DEV-06E Worker tests (docs/design/TFAI_Worker_Design.md W-13): the Worker runs unchanged in Node against the
+// real PostgreSQL 17 test database as tfai_app. KV is in memory (H-2: no object store); Google's token endpoint is faked;
+// every other outbound request fails. Fixtures (synthetic accounts) come from tests/test_worker.py.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import pg from 'pg';
+import * as app from '../src/app.js';
+import { GOOGLE_TOKEN } from '../src/google.js';
+import { FakeKV, guardNetwork, idToken } from './fakes.mjs';
+
+const FX = JSON.parse(process.env.TFAI_WORKER_FIXTURE ?? '{}');
+const ORIGIN = 'https://tfai.test';
+const CLIENT_REDIRECT = 'https://client.example/callback';
+guardNetwork();
+
+const pool = new pg.Pool({ connectionString: process.env.TFAI_WORKER_TEST_DSN, max: 4 });
+const google = new Map();  // code -> claims
+const tokenCalls = [];
+const fakeFetch = async (url, init) => {
+  if (String(url) !== GOOGLE_TOKEN) throw new Error(`unexpected outbound request ${url}`);
+  const body = new URLSearchParams(init.body);
+  tokenCalls.push(Object.fromEntries(body));
+  const claims = google.get(body.get('code'));
+  if (!claims || !body.get('code_verifier') || body.get('client_secret') !== 'google-secret') {
+    return new Response('{"error":"invalid_grant"}', { status: 400 });
+  }
+  return Response.json({ id_token: idToken(claims), access_token: 'unused' });
+};
+const { createWorker } = app;
+const worker = createWorker({ query: () => (text, params) => pool.query(text, params).then((r) => r.rows), fetch: fakeFetch });
+const B = FX.binding ?? {};
+const env = {
+  OAUTH_KV: new FakeKV(), PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: 'tfai-test.apps.example',
+  GOOGLE_CLIENT_SECRET: 'google-secret', INSTANCE_UID: B.instance_uid, CONTRACT_DIGEST: B.contract_digest,
+  SCHEMA_HEAD_MIN: String(B.schema_head), SCHEMA_HEAD_MAX: String(B.schema_head), DEPLOY_EPOCH: String(B.deploy_epoch),
+  DATA_CLASS: B.data_class, TFAI_CHANNEL_KEY: process.env.TFAI_CHANNEL_KEY,  // REV-024 H2I-B07
+};
+const ctx = { waitUntil() {}, passThroughOnException() {} };
+const req = (path, init = {}) => worker.fetch(new Request(`${ORIGIN}${path}`, { redirect: 'manual', ...init }), env, ctx);
+
+function jar() {
+  const c = new Map();
+  return {
+    take(res) {
+      for (const h of res.headers.getSetCookie()) {
+        const [pair] = h.split(';');
+        const i = pair.indexOf('=');
+        c.set(pair.slice(0, i), pair.slice(i + 1));
+      }
+    },
+    header() { return [...c].map(([k, v]) => `${k}=${v}`).join('; '); },
+  };
+}
+
+let clientId;
+async function signIn({ sub, email, verified = true, tamperNonce = false }) {
+  const verifier = createHash('sha256').update(`v-${sub}-${Math.random()}`).digest('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const cookies = jar();
+  const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: CLIENT_REDIRECT, scope: 'mcp',
+    state: 'client-state', code_challenge: challenge, code_challenge_method: 'S256', resource: `${ORIGIN}/mcp` });
+  const consent = await req(`/authorize?${q}`);
+  assert.equal(consent.status, 200);
+  cookies.take(consent);
+  const html = await consent.text();
+  const handle = html.match(/name="handle" value="([^"]+)"/)[1];
+  const allow = await req('/authorize', { method: 'POST', headers: { cookie: cookies.header(),
+    'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ handle, decision: 'allow' }) });
+  assert.equal(allow.status, 302);
+  cookies.take(allow);
+  const g = new URL(allow.headers.get('location'));
+  assert.equal(g.origin + g.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(g.searchParams.get('code_challenge_method'), 'S256');
+  const code = `g-${sub}-${Math.random()}`;
+  google.set(code, { iss: 'https://accounts.google.com', aud: env.GOOGLE_CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 300,
+    nonce: tamperNonce ? 'other' : g.searchParams.get('nonce'), sub, email, email_verified: verified });
+  const cb = await req(`/callback?${new URLSearchParams({ code, state: g.searchParams.get('state') })}`,
+    { headers: { cookie: cookies.header() } });
+  if (cb.status !== 302) return { status: cb.status, body: await cb.text() };
+  const back = new URL(cb.headers.get('location'));
+  assert.equal(back.origin + back.pathname, CLIENT_REDIRECT);
+  assert.equal(back.searchParams.get('state'), 'client-state');
+  const tok = await req('/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code: back.searchParams.get('code'), client_id: clientId,
+      redirect_uri: CLIENT_REDIRECT, code_verifier: verifier, resource: `${ORIGIN}/mcp` }) });
+  assert.equal(tok.status, 200, await tok.clone().text());
+  return { status: 200, token: (await tok.json()).access_token };
+}
+
+let rpcId = 0;
+async function rpc(token, method, params) {
+  const res = await req('/mcp', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json',
+    accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }) });
+  return { status: res.status, body: res.status === 202 ? null : await res.json() };
+}
+const tool = async (token, name, args) => (await rpc(token, 'tools/call', { name, arguments: args })).body.result;
+
+let owner;
+let stranger;
+before(async () => {
+  const reg = await req('/register', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ redirect_uris: [CLIENT_REDIRECT], client_name: 'Synthetic MCP client', token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }) });
+  assert.equal(reg.status, 201, await reg.clone().text());
+  clientId = (await reg.json()).client_id;
+  owner = (await signIn({ sub: FX.owner_sub, email: FX.owner_email })).token;
+  stranger = (await signIn({ sub: FX.stranger_sub, email: FX.stranger_email })).token;
+});
+after(() => pool.end());
+
+describe('W-02/W-03/W-04 sign-in', () => {
+  test('a provisioned account signs in through consent and Google and gets an MCP token', async () => {
+    assert.ok(owner && stranger);
+    const last = tokenCalls.at(-1);
+    assert.equal(last.redirect_uri, `${ORIGIN}/callback`);
+    assert.ok(last.code_verifier.length >= 43);
+  });
+  test('unknown accounts, unverified e-mail and a wrong nonce are refused without a token', async () => {
+    for (const r of [await signIn({ sub: 'unknown-sub', email: 'nobody@synthetic.invalid' }),
+      await signIn({ sub: FX.owner_sub, email: FX.owner_email, verified: false }),
+      await signIn({ sub: FX.owner_sub, email: FX.owner_email, tamperNonce: true })]) {
+      assert.equal(r.status, 403);
+      assert.equal(r.token, undefined);
+    }
+  });
+  test('the MCP endpoint refuses requests without a valid token', async () => {
+    const none = await req('/mcp', { method: 'POST', body: '{}' });
+    assert.equal(none.status, 401);
+    assert.match(none.headers.get('www-authenticate') ?? '', /Bearer/);
+    const bad = await rpc('not-a-token', 'ping', {});
+    assert.equal(bad.status, 401);
+  });
+});
+
+// REV-034 (deployment finding D2-01): in a real browser the consent page's form-action also governs the redirect that
+// follows Allow (to Google) and Deny (to the client); a second Allow and an unknown client are pages, not exceptions.
+function formActionOf(res) {
+  const m = (res.headers.get('content-security-policy') ?? '').match(/form-action ([^;]+)/);
+  return m ? m[1].trim().split(/\s+/) : [];
+}
+async function beginConsent(redirect = CLIENT_REDIRECT) {
+  const cookies = jar();
+  const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirect, scope: 'mcp',
+    state: 'client-state', code_challenge: createHash('sha256').update('v-d2').digest('base64url'),
+    code_challenge_method: 'S256', resource: `${ORIGIN}/mcp` });
+  const consent = await req(`/authorize?${q}`);
+  cookies.take(consent);
+  const handle = (await consent.clone().text()).match(/name="handle" value="([^"]+)"/)?.[1];
+  const post = (decision) => req('/authorize', { method: 'POST', headers: { cookie: cookies.header(),
+    'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ handle, decision }) });
+  return { consent, handle, post };
+}
+
+describe('D2-01 consent page in a browser', () => {
+  test('the consent form may redirect to Google (Allow) and to the client (Deny), nowhere else', async () => {
+    const a = await beginConsent();
+    assert.equal(a.consent.status, 200);
+    const allowed = formActionOf(a.consent);
+    assert.deepEqual(allowed, ["'self'", 'https://accounts.google.com', 'https://client.example']);
+    const allow = await a.post('allow');
+    assert.equal(allow.status, 302);
+    assert.ok(allowed.includes(new URL(allow.headers.get('location')).origin), 'Allow target permitted by form-action');
+    const d = await beginConsent();
+    const deny = await d.post('deny');
+    assert.equal(deny.status, 302);
+    const back = new URL(deny.headers.get('location'));
+    assert.ok(formActionOf(d.consent).includes(back.origin), 'Deny target permitted by form-action');
+    assert.equal(back.searchParams.get('error'), 'access_denied');
+  });
+  test('form-action names only web origins of the validated redirect URI', () => {
+    const { consentFormAction } = app;
+    assert.equal(typeof consentFormAction, 'function');
+    assert.equal(consentFormAction('https://claude.ai/api/mcp/auth_callback'), "'self' https://accounts.google.com https://claude.ai");
+    assert.equal(consentFormAction('http://127.0.0.1:33418/cb'), "'self' https://accounts.google.com http://127.0.0.1:33418");
+    assert.equal(consentFormAction('com.example.app:/cb'), "'self' https://accounts.google.com");
+    assert.equal(consentFormAction('not a url'), "'self' https://accounts.google.com");
+    assert.equal(consentFormAction("https://a.example/x'; script-src *"), "'self' https://accounts.google.com https://a.example");
+  });
+  test('a second Allow of the same consent is a 400 page, not a Worker exception', async () => {
+    const a = await beginConsent();
+    assert.equal((await a.post('allow')).status, 302);
+    const again = await a.post('allow');
+    assert.equal(again.status, 400);
+    assert.match(again.headers.get('content-type') ?? '', /text\/html/);
+    assert.match(await again.text(), /Cannot connect TaxFinanceAI/);
+    assert.match(again.headers.get('content-security-policy') ?? '', /form-action 'self'$/);
+  });
+  test('an unknown client id is a 400 page and never redirects to the unvalidated redirect URI', async () => {
+    const q = new URLSearchParams({ response_type: 'code', client_id: 'no-such-client', redirect_uri: 'https://evil.example/cb',
+      scope: 'mcp', state: 's', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256' });
+    const r = await req(`/authorize?${q}`);
+    assert.equal(r.status, 400);
+    assert.equal(r.headers.get('location'), null);
+    assert.match(await r.text(), /Cannot connect TaxFinanceAI/);
+  });
+  test('a callback without its browser binding is a 400 page', async () => {
+    const r = await req(`/callback?${new URLSearchParams({ code: 'c', state: 'unknown-state' })}`);
+    assert.equal(r.status, 400);
+    assert.match(await r.text(), /Cannot connect TaxFinanceAI/);
+  });
+});
+
+describe('W-01 MCP protocol', () => {
+  test('initialize, ping, notifications and errors', async () => {
+    const init = await rpc(owner, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+    assert.equal(init.body.result.protocolVersion, '2025-06-18');
+    assert.deepEqual(init.body.result.capabilities, { tools: { listChanged: false } });
+    assert.deepEqual((await rpc(owner, 'ping', {})).body.result, {});
+    const note = await req('/mcp', { method: 'POST', headers: { authorization: `Bearer ${owner}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) });
+    assert.equal(note.status, 202);
+    assert.equal((await rpc(owner, 'no/such', {})).body.error.code, -32601);
+    const get = await req('/mcp', { headers: { authorization: `Bearer ${owner}` } });
+    assert.equal(get.status, 405);
+    const parse = await req('/mcp', { method: 'POST', headers: { authorization: `Bearer ${owner}` }, body: '{' });
+    assert.equal(parse.status, 400);
+  });
+});
+
+describe('W-05/W-06 tools', () => {
+  test('the tool list is exactly the database catalogue (H-2: no Worker-mediated upload or download)', async () => {
+    const names = (await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => t.name);
+    const catalogue = (await superQuery('SELECT name FROM tfai_tool ORDER BY name')).map((r) => r.name);
+    assert.deepEqual([...names].sort(), catalogue);
+    for (const n of ['company_list', 'statement_import', 'source_batch_open', 'source_candidate']) assert.ok(names.includes(n), n);
+    for (const n of ['source_register', 'source_download', 'source_upload_begin', 'source_upload_complete',
+      'source_download_link', 'source_upload_authorize']) assert.ok(!names.includes(n), n);
+  });
+  test('a database tool runs with the grant identity; credentials in arguments and mediated tools are refused', async () => {
+    const r = await tool(owner, 'company_list', {});
+    assert.equal(r.isError, false);
+    assert.ok(r.structuredContent.companies.some((c) => c.company_id === FX.company_id), JSON.stringify(r.structuredContent));
+    assert.equal((await tool(stranger, 'company_list', {})).structuredContent.companies.length, 0);
+    for (const args of [{ user_id: FX.owner_user_id }, { connection_id: FX.company_id }, { cred: {} }]) {
+      assert.equal((await tool(stranger, 'company_list', args)).structuredContent.code, 'E-INPUT-CRED');
+    }
+    for (const n of ['source_register', 'source_download', 'source_upload_begin', 'source_download_link']) {
+      const x = await tool(owner, n, { company_id: FX.company_id, sha256: '0'.repeat(64), size_bytes: 1 });
+      assert.equal(x.structuredContent.code, 'E-TOOL-UNKNOWN');  // H-07: retired tools
+      assert.equal(x.isError, true);
+    }
+    assert.equal((await tool(owner, 'no_such_tool', {})).structuredContent.code, 'E-UNKNOWN-TOOL');
+    assert.equal((await tool(stranger, 'source_list', { company_id: FX.company_id })).structuredContent.code, 'E-NOT-FOUND');
+  });
+  test('a connection revoked in the database stops working on the next call', async () => {
+    const t = (await signIn({ sub: FX.revoke_sub, email: FX.revoke_email })).token;
+    assert.equal((await tool(t, 'company_list', {})).isError, false);
+    await pool.query("SELECT 1");  // the Python side revokes through the superuser role:
+    await fetchRevoke();
+    const r = await tool(t, 'company_list', {});
+    assert.equal(r.isError, true);
+    assert.match(r.structuredContent.code, /^E-AUTH/);
+  });
+});
+
+async function fetchRevoke() {
+  const { Client } = pg;
+  const c = new Client({ connectionString: process.env.TFAI_WORKER_SUPER_DSN });
+  await c.connect();
+  await c.query("UPDATE tfai_connection SET revoked_at = now() WHERE provider = 'GOOGLE' AND subject_sha256 = $1",
+    [createHash('sha256').update(FX.revoke_sub).digest('hex')]);
+  await c.end();
+}
+
+describe('H-2 candidates through the Worker', () => {
+  test('a member records a candidate; it is a pending claim the Worker never verifies', async () => {
+    const batch = crypto.randomUUID();
+    assert.equal((await tool(owner, 'source_batch_open', { company_id: FX.company_id, batch_id: batch })).structuredContent.ok, true);
+    const c = (await tool(owner, 'source_candidate', { company_id: FX.company_id, batch_id: batch,
+      inbox_file_id: `SYNin${Date.now()}`, copy_file_id: `SYNcp${Date.now()}`, name: 'stmt.csv', media_type: 'text/csv' })).structuredContent;
+    assert.equal(c.ok, true, JSON.stringify(c));
+    const row = (await superQuery('SELECT integrity_state, blob_sha256 FROM tfai_source_record WHERE id = $1', [c.source_id]))[0];
+    assert.deepEqual(row, { integrity_state: 'PENDING', blob_sha256: null });
+    assert.equal((await tool(stranger, 'source_candidate', { company_id: FX.company_id, batch_id: batch, inbox_file_id: 'SYNa',
+      copy_file_id: 'SYNb', name: 'x.csv', media_type: 'text/csv' })).structuredContent.code, 'E-NOT-FOUND');
+  });
+});
+
+// ---------------------------------------------------------------- H-2 I-4 (§9 H-01, H-03, H-04, H-05, H-06)
+const registration = () => ({ method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ redirect_uris: [CLIENT_REDIRECT], client_name: 'Synthetic MCP client',
+    token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'] }) });
+const dayUsed = async (day) => (await superQuery('SELECT used FROM tfai_dcr_day WHERE day = $1::date', [day]))[0]?.used ?? 0;
+async function atClock(iso, fn) {
+  await superQuery('INSERT INTO tfai_clock_override (id, at) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET at = $1', [iso]);
+  try {
+    return await fn();
+  } finally {
+    await superQuery('DELETE FROM tfai_clock_override');
+  }
+}
+
+describe('H-01 binding', () => {
+  test('a build for another epoch, contract or instance is refused on every database action', async () => {
+    for (const over of [{ DEPLOY_EPOCH: String(B.deploy_epoch + 1) }, { CONTRACT_DIGEST: '0'.repeat(64) },
+      { INSTANCE_UID: crypto.randomUUID() }, { SCHEMA_HEAD_MIN: String(B.schema_head + 1), SCHEMA_HEAD_MAX: String(B.schema_head + 5) }]) {
+      const old = createWorker({ query: () => (text, params) => pool.query(text, params).then((r) => r.rows), fetch: fakeFetch });
+      const e2 = { ...env, ...over };
+      const before = (await superQuery('SELECT count(*)::int AS n FROM tfai_audit_event'))[0].n;
+      const h = await old.fetch(new Request(`${ORIGIN}/healthz`), e2, ctx);
+      assert.equal(h.status, 503);
+      assert.deepEqual(await h.json(), { ok: false });
+      const reg = await old.fetch(new Request(`${ORIGIN}/register`, registration()), e2, ctx);
+      assert.equal(reg.status, 503, JSON.stringify(over));
+      const tok = await old.fetch(new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${owner}`,
+        'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'company_create', arguments: { legal_name: 'Synthetic should not exist' } } }) }), e2, ctx);
+      assert.equal((await tok.json()).result.structuredContent.code, 'E-BINDING-MISMATCH');
+      const list = await old.fetch(new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${owner}`,
+        'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) }), e2, ctx);
+      assert.equal((await list.json()).error.message, 'E-BINDING-MISMATCH');
+      assert.equal((await superQuery('SELECT count(*)::int AS n FROM tfai_audit_event'))[0].n, before);  // nothing written
+    }
+  });
+  test('/healthz reports readiness only and is cached for 60 seconds', async () => {
+    let t = 1_000_000;
+    const w = createWorker({ query: () => (text, params) => pool.query(text, params).then((r) => r.rows), now: () => t });
+    const h = await w.fetch(new Request(`${ORIGIN}/healthz`), env, ctx);
+    assert.equal(h.status, 200);
+    const body = await h.json();
+    assert.deepEqual(Object.keys(body).sort(), ['bindings_ok', 'data_class', 'ok', 'schema_head', 'schema_range']);
+    assert.deepEqual([body.ok, body.bindings_ok, body.data_class, body.schema_head], [true, true, B.data_class, B.schema_head]);
+    const down = createWorker({ query: () => () => Promise.reject(new Error('neon unavailable')), now: () => t });
+    const d = await down.fetch(new Request(`${ORIGIN}/healthz`), env, ctx);
+    assert.equal(d.status, 503);
+    assert.deepEqual(await d.json(), { ok: false });
+    t += 59_000;
+    assert.equal((await w.fetch(new Request(`${ORIGIN}/healthz`), { ...env, DEPLOY_EPOCH: '999' }, ctx)).status, 200);  // cached
+    t += 2_000;
+    assert.equal((await w.fetch(new Request(`${ORIGIN}/healthz`), { ...env, DEPLOY_EPOCH: '999' }, ctx)).status, 503);
+  });
+});
+
+describe('H-04 client registration (H-06 fault tests)', () => {
+  test('at most 20 per UTC day, also under concurrency; a new UTC day starts again', async () => {
+    await atClock('2031-03-04T23:59:58Z', async () => {
+      await superQuery("INSERT INTO tfai_dcr_day (day, used) VALUES ('2031-03-04', 17) ON CONFLICT (day) DO UPDATE SET used = 17");
+      const res = await Promise.all([0, 1, 2, 3, 4].map(() => req('/register', registration())));
+      assert.deepEqual(res.map((r) => r.status).sort(), [201, 201, 201, 429, 429]);
+      assert.equal(await dayUsed('2031-03-04'), 20);
+      assert.equal((await req('/register', registration())).status, 429);
+    });
+    await atClock('2031-03-05T00:00:01Z', async () => {
+      assert.equal((await req('/register', registration())).status, 201);
+      assert.equal(await dayUsed('2031-03-05'), 1);
+    });
+    await superQuery("DELETE FROM tfai_dcr_day WHERE day IN ('2031-03-04', '2031-03-05')");
+  });
+  test('a KV failure after the reservation and an unavailable database give 503 and register nothing', async () => {
+    await atClock('2031-04-01T12:00:00Z', async () => {
+      env.OAUTH_KV.failPut = true;
+      try {
+        assert.equal((await req('/register', registration())).status, 503);
+      } finally {
+        env.OAUTH_KV.failPut = false;
+      }
+      assert.equal(await dayUsed('2031-04-01'), 1);  // the reservation stays counted
+      const down = createWorker({ query: () => () => Promise.reject(new Error('neon unavailable')) });
+      assert.equal((await down.fetch(new Request(`${ORIGIN}/register`, registration()), env, ctx)).status, 503);
+      assert.equal(await dayUsed('2031-04-01'), 1);
+    });
+    await superQuery("DELETE FROM tfai_dcr_day WHERE day = '2031-04-01'");
+  });
+});
+
+describe('H-05 identity binding', () => {
+  test('an unbound Google account sees its own subject; after the Owner binds it, it signs in', async () => {
+    const sub = `google-new-${crypto.randomUUID()}`;
+    const first = await signIn({ sub, email: FX.unbound_email });
+    assert.equal(first.status, 403);
+    assert.ok(first.body.includes(sub), 'the subject is shown to its signer');
+    await superQuery("SELECT tfai_op_identity_bind(jsonb_build_object('email', $1::text, 'subject_sha256', $2::text, "
+      + "'bound_by', 'owner@synthetic.invalid'))", [FX.unbound_email, createHash('sha256').update(sub).digest('hex')]);
+    assert.equal((await signIn({ sub, email: 'any-other@synthetic.invalid' })).status, 200);  // the subject is the key
+  });
+});
+
+async function superQuery(text, params) {
+  const c = new pg.Client({ connectionString: process.env.TFAI_WORKER_SUPER_DSN });
+  await c.connect();
+  try {
+    return (await c.query(text, params)).rows;
+  } finally {
+    await c.end();
+  }
+}
+
+// ---------------------------------------------------------------- H-2 I-5 §13 web approval application (D-06)
+const COOKIE = '__Host-tfai_s';
+const sameSite = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
+
+async function webSignIn(sub, { browser } = {}) {
+  const begin = await req('/app/signin');
+  assert.equal(begin.status, 303);
+  // REV-022 H2I-B06: only the short-lived login-correlation cookie before sign-in, never a session cookie
+  const [lc, ...more] = begin.headers.getSetCookie();
+  assert.equal(more.length, 0);
+  assert.match(lc, /^__Host-tfai_l=[A-Za-z0-9_-]{40,}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
+  const login = lc.split(';')[0];
+  const g = new URL(begin.headers.get('location'));
+  assert.equal(g.origin + g.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(g.searchParams.get('redirect_uri'), `${ORIGIN}/app/callback`);
+  assert.equal(g.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(g.searchParams.get('scope'), 'openid email');
+  const code = `w-${sub}-${Math.random()}`;
+  google.set(code, { iss: 'https://accounts.google.com', aud: env.GOOGLE_CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 300,
+    nonce: g.searchParams.get('nonce'), sub, email: 'web@synthetic.invalid', email_verified: true });
+  const cb = await req(`/app/callback?${new URLSearchParams({ code, state: g.searchParams.get('state') })}`,
+    { headers: { cookie: browser ?? login } });
+  return { cb, state: g.searchParams.get('state'), code, login };
+}
+
+function hidden(html) {
+  return Object.fromEntries([...html.matchAll(/<input type="hidden" name="([a-z0-9_]+)" value="([^"]*)">/g)].map((m) => [m[1], m[2]]));
+}
+
+describe('H-2 §13 web approval application', () => {
+  let cookie;
+  test('signed out: a sign-in link only, strict headers, no cookie', async () => {
+    const r = await req('/app/');
+    assert.equal(r.status, 200);
+    assert.match(await r.text(), /href="\/app\/signin"/);
+    assert.match(r.headers.get('content-security-policy'), /default-src 'self'; frame-ancestors 'none'; form-action 'self'/);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.equal(r.headers.getSetCookie().length, 0);
+    assert.equal((await req('/app/decide', { method: 'POST', headers: sameSite })).status, 403);
+  });
+  test('sign-in: single-use state, PKCE, the session cookie only after sign-in', async () => {
+    const { cb, state, code, login } = await webSignIn(FX.owner_sub);
+    assert.equal(cb.status, 200);  // D2-02: a same-origin page, not a redirect in Google's cross-site chain
+    const [set] = cb.headers.getSetCookie();
+    assert.match(set, new RegExp(`^${COOKIE}=[A-Za-z0-9_-]{40,}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800$`));
+    cookie = set.split(';')[0];
+    const call = tokenCalls.at(-1);
+    assert.equal(call.redirect_uri, `${ORIGIN}/app/callback`);
+    assert.ok(call.code_verifier.length >= 43);
+    const [, clear] = cb.headers.getSetCookie();
+    assert.match(clear, /^__Host-tfai_l=; .*Max-Age=0$/, 'the login cookie is cleared after sign-in');
+    const again = await req(`/app/callback?${new URLSearchParams({ code, state })}`, { headers: { cookie: login } });
+    assert.equal(again.status, 403, 'the state is single use');
+    assert.ok(again.headers.getSetCookie().every((c) => !c.startsWith(`${COOKIE}=`)), 'no session cookie');
+    const sub = `google-web-unbound-${crypto.randomUUID()}`;
+    const unbound = (await webSignIn(sub)).cb;
+    assert.equal(unbound.status, 403);
+    assert.ok((await unbound.text()).includes(sub), 'the subject is shown to its signer');
+  });
+  test('D2-02: sign-in ends on a same-origin page that opens /app/ itself, so the Strict session cookie is sent', async () => {
+    const { cb } = await webSignIn(FX.owner_sub);
+    assert.equal(cb.status, 200);
+    assert.equal(cb.headers.get('location'), null, 'no redirect inside the navigation Google started');
+    const body = await cb.text();
+    assert.match(body, /<meta http-equiv="refresh" content="0;url=\/app\/">/);
+    assert.match(body, /<a href="\/app\/">/);
+    assert.match(cb.headers.get('content-security-policy'), /default-src 'self'; frame-ancestors 'none'; form-action 'self'/);
+    assert.equal(cb.headers.get('cache-control'), 'no-store');
+    const [set] = cb.headers.getSetCookie();
+    assert.match(set, /; SameSite=Strict; /);
+    const home = await (await req('/app/', { headers: { cookie: set.split(';')[0] } })).text();
+    assert.ok(!home.includes('href="/app/signin"'), 'the follow-up same-site request is signed in');
+  });
+  test('D2-03: pages send Referrer-Policy same-origin (no-referrer makes a browser post Origin: null); null stays refused', async () => {
+    const { cb } = await webSignIn(FX.owner_sub);
+    const c = cb.headers.getSetCookie()[0].split(';')[0];
+    for (const r of [await req('/app/'), cb, await req('/app/', { headers: { cookie: c } })]) {
+      assert.equal(r.headers.get('referrer-policy'), 'same-origin');
+    }
+    const page = await (await req('/app/', { headers: { cookie: c } })).text();
+    const csrf = page.match(/name="csrf" value="([^"]+)"/)?.[1];
+    assert.ok(csrf, 'the signed-in page carries the sign-out form');
+    const out = (headers) => req('/app/signout', { method: 'POST',
+      headers: { cookie: c, ...headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf }) });
+    assert.equal((await out({ origin: 'null', 'sec-fetch-site': 'same-origin' })).status, 403, 'Origin null is still refused');
+    assert.equal((await out(sameSite)).status, 303, 'the same-origin sign-out works');
+  });
+  test('H2I-B06: a callback in another browser (or without the login cookie) is refused', async () => {
+    for (const browser of ['__Host-tfai_l=another-browser', 'unrelated=1']) {
+      const { cb } = await webSignIn(FX.owner_sub, { browser });
+      assert.equal(cb.status, 403);
+      assert.ok(cb.headers.getSetCookie().every((c) => !c.startsWith(`${COOKIE}=`)), 'no session for the other browser');
+    }
+  });
+  test('the Owner sees pending proposals as text and approves exactly the version shown', async () => {
+    const [p1, p2] = FX.proposals;
+    const list = await (await req('/app/', { headers: { cookie } })).text();
+    assert.ok(list.includes(`/app/p/${FX.company_id}/${p1}`) && list.includes(`/app/p/${FX.company_id}/${p2}`), list);
+    const page = await (await req(`/app/p/${FX.company_id}/${p1}`, { headers: { cookie } })).text();
+    assert.ok(page.includes('&lt;b&gt;Synthetic&lt;/b&gt; chair &amp; &quot;desk&quot;'), page);
+    assert.ok(!page.includes('<b>Synthetic'));
+    const f = hidden(page);
+    assert.deepEqual(Object.keys(f).sort(), ['company_id', 'content_sha256', 'csrf', 'lock_version', 'proposal_id', 'version_no']);
+    const post = (fields, headers = sameSite, c = cookie) => req('/app/decide', { method: 'POST',
+      headers: { cookie: c, ...headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields) });
+    assert.equal((await post({ ...f, decision: 'APPROVE' }, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal((await post({ ...f, decision: 'APPROVE' }, { origin: ORIGIN, 'sec-fetch-site': 'same-site' })).status, 403);
+    assert.equal((await post({ ...f, csrf: 'x', decision: 'APPROVE' })).status, 403);
+    assert.equal((await post({ ...f, decision: 'APPROVE' }, sameSite, `${COOKIE}=forged`)).status, 403);
+    const stale = await post({ ...f, content_sha256: '0'.repeat(64), decision: 'APPROVE' });
+    assert.equal(stale.status, 409, 'another content hash is not approved');
+    const before = (await superQuery("SELECT coalesce(max(id), 0)::bigint AS n FROM tfai_audit_event"))[0].n;
+    const done = await post({ ...f, decision: 'APPROVE' });
+    assert.equal(done.status, 200);
+    assert.match(await done.text(), /APPROVED_PENDING_POSTING/);
+    const ch = await superQuery("SELECT detail->>'channel' AS channel, detail->>'client_id' AS client FROM tfai_audit_event "
+      + "WHERE action = 'CALL_CHANNEL' AND subject_ref = 'tool:proposal_decide' AND id > $1", [before]);
+    assert.deepEqual(ch, [{ channel: 'APP', client: 'web-app' }]);
+    assert.equal((await post({ ...f, decision: 'APPROVE' })).status, 409, 'a decided proposal is not decided again');
+  });
+  test('sign-out revokes the server-side session', async () => {
+    const f = hidden(await (await req('/app/', { headers: { cookie } })).text());
+    const out = await req('/app/signout', { method: 'POST', headers: { cookie, ...sameSite,
+      'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: f.csrf }) });
+    assert.equal(out.status, 303);
+    assert.match(out.headers.getSetCookie()[0], /Max-Age=0/);
+    assert.match(await (await req('/app/', { headers: { cookie } })).text(), /Sign in with Google/);
+    const [, p2] = FX.proposals;
+    assert.equal((await req(`/app/p/${FX.company_id}/${p2}`, { headers: { cookie } })).status, 200);  // the sign-in page
+    assert.equal((await req('/app/decide', { method: 'POST', headers: { cookie, ...sameSite,
+      'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: f.csrf, decision: 'APPROVE' }) })).status, 403);
+  });
+  test('an MCP write records channel MCP with the OAuth client id', async () => {
+    const before = (await superQuery("SELECT coalesce(max(id), 0)::bigint AS n FROM tfai_audit_event"))[0].n;
+    const r = await tool(owner, 'source_batch_open', { company_id: FX.company_id, batch_id: crypto.randomUUID() });
+    assert.equal(r.structuredContent.ok, true);
+    const ch = await superQuery("SELECT detail->>'channel' AS channel, detail->>'client_id' AS client FROM tfai_audit_event "
+      + "WHERE action = 'CALL_CHANNEL' AND id > $1", [before]);
+    assert.deepEqual(ch, [{ channel: 'MCP', client: clientId }]);
+  });
+});

@@ -1,0 +1,76 @@
+# REV-023 correction tests run against the pre-correction commit 3bf01bb (REV-023 stored): tests/test_h2_r23_corrections.py, tests/test_lock_order.py and docs/design/TFAI_Lock_Order.json copied into a worktree of that commit.
+# Command: ops/run_tests.sh -q -p no:cacheprovider --tb=line tests/test_h2_r23_corrections.py tests/test_lock_order.py ; exit=1
+# Reading: 'KeyError: code' = the request succeeded where the case expects a refusal (B08 old binding wrote; B06 expired session decided; B07 malformed client id recorded). 'did not wait' = the registration or decision committed while an upload was in flight. 'DID NOT RAISE' = the stale command, unbound commit, recertified drill or misordered/ambiguous review list was accepted. The 5 passing cases are behaviours that must be preserved (health and sign-out in maintenance, a valid session deciding after a wait, traceability) and the lock-order inventory, which describes the existing lock keys.
+
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+INSTALL_OK db=tfai_test_main
+F.FF.FFFFFFFFFFFFFF...                                                   [100%]
+=================================== FAILURES ===================================
+E   KeyError: 'code'
+---------------------------- Captured stdout setup -----------------------------
+BOOTSTRAPPED first_user_id=1
+PROVISIONED user_id=2
+PROVISIONED user_id=3
+PROVISIONED user_id=4
+PROVISIONED user_id=5
+ENTITLEMENT_GRANTED user_id=4 kind=COMPANY_CREATE
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:121: KeyError: 'code'
+E   KeyError: 'code'
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:196: KeyError: 'code'
+E   KeyError: 'code'
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:196: KeyError: 'code'
+E   Failed: DID NOT RAISE any of (UndefinedFunction, InsufficientPrivilege)
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:232: Failed: DID NOT RAISE any of (UndefinedFunction, InsufficientPrivilege)
+E   psycopg.errors.UndefinedFunction: function tfai_call_entry_open(unknown, jsonb, unknown, jsonb, unknown) does not exist
+    LINE 1: SELECT tfai_call_entry_open($1, $2::jsonb, $3, $4::jsonb, $5...
+                   ^
+    HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+/home/claude/taxfinanceai/.venv/lib/python3.12/site-packages/psycopg/connection.py:304: psycopg.errors.UndefinedFunction: function tfai_call_entry_open(unknown, jsonb, unknown, jsonb, unknown) does not exist
+E   KeyError: 'code'
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:279: KeyError: 'code'
+E   AssertionError: assert 'EVIDENCE_PACKAGE_COMPLETE' == 'INCOMPLETE'
+      - INCOMPLETE
+      + EVIDENCE_PACKAGE_COMPLETE
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:308: AssertionError: assert 'EVIDENCE_PACKAGE_COMPLETE' == 'INCOMPLETE'
+E   AssertionError: operation(s) [0] did not wait: [{'role': 'EXPORTS', 'root_id': 10, 'company_id': '43e2efbe-f40d-4c3f-8a67-7d939e4cc076', 'root_version': 2}]
+    assert not [0]
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:94: AssertionError: operation(s) [0] did not wait: [{'role': 'EXPORTS', 'root_id': 10, 'company_id': '43e2efbe-f40d-4c3f-8a67-7d939e4cc076', 'root_version': 2}]
+E   AssertionError: operation(s) [0] did not wait: [None]
+    assert not [0]
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:94: AssertionError: operation(s) [0] did not wait: [None]
+E   Failed: DID NOT RAISE CommandError
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:400: Failed: DID NOT RAISE CommandError
+E   Failed: DID NOT RAISE CommandError
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:400: Failed: DID NOT RAISE CommandError
+E   Failed: DID NOT RAISE Error
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:414: Failed: DID NOT RAISE Error
+E   Failed: DID NOT RAISE CommandError
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:434: Failed: DID NOT RAISE CommandError
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:486: Failed: DID NOT RAISE AdmissionRefused
+E   AssertionError: assert 'TFAI-REV-SYN-008: the final review does not dispose of outstanding H2-B05' in 'H2-B05: latest disposition OPEN'
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:505: AssertionError: assert 'TFAI-REV-SYN-008: the final review does not dispose of outstanding H2-B05' in 'H2-B05: latest disposition OPEN'
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:486: Failed: DID NOT RAISE AdmissionRefused
+E   Failed: DID NOT RAISE AdmissionRefused
+/home/claude/work/ff23/tests/test_h2_r23_corrections.py:530: Failed: DID NOT RAISE AdmissionRefused
+=========================== short test summary info ============================
+FAILED tests/test_h2_r23_corrections.py::test_an_old_binding_request_queued_through_a_deployment_transition_writes_nothing
+FAILED tests/test_h2_r23_corrections.py::test_a_session_that_expires_while_its_decision_waits_for_locks_decides_nothing[company write lock]
+FAILED tests/test_h2_r23_corrections.py::test_a_session_that_expires_while_its_decision_waits_for_locks_decides_nothing[write fence]
+FAILED tests/test_h2_r23_corrections.py::test_the_shared_dispatcher_is_not_callable_by_the_runtime
+FAILED tests/test_h2_r23_corrections.py::test_an_app_channel_is_established_only_for_an_approval_tool_on_a_live_session_and_binding
+FAILED tests/test_h2_r23_corrections.py::test_no_channel_or_client_label_is_taken_from_an_argument
+FAILED tests/test_h2_r23_corrections.py::test_a_readback_after_the_same_folder_is_registered_again_is_not_current_and_completes_nothing
+FAILED tests/test_h2_r23_corrections.py::test_a_root_registration_waits_for_an_upload_in_flight
+FAILED tests/test_h2_r23_corrections.py::test_a_new_decision_waits_for_an_upload_in_flight_and_ends_the_operation
+FAILED tests/test_h2_r23_corrections.py::test_a_decision_replaced_during_a_running_command_refuses_its_later_commits[another account]
+FAILED tests/test_h2_r23_corrections.py::test_a_decision_replaced_during_a_running_command_refuses_its_later_commits[reopen then decide again]
+FAILED tests/test_h2_r23_corrections.py::test_a_commit_outside_a_bound_operation_is_refused
+FAILED tests/test_h2_r23_corrections.py::test_a_completed_drill_cannot_be_recertified_on_a_newer_deployment
+FAILED tests/test_h2_r23_corrections.py::test_records_must_be_listed_in_their_authoritative_review_order
+FAILED tests/test_h2_r23_corrections.py::test_the_final_review_must_dispose_of_every_outstanding_blocker
+FAILED tests/test_h2_r23_corrections.py::test_conflicting_designations_and_malformed_dispositions_refuse
+FAILED tests/test_h2_r23_corrections.py::test_the_tested_commit_must_descend_from_the_reviewed_commit
+17 failed, 5 passed in 5.26s

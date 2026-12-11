@@ -3,14 +3,11 @@
 {% block content %}
 <h1>Sources</h1>
 <p><a href="/c/{{ tenant.company_id }}/">Company</a> · <a href="/c/{{ tenant.company_id }}/exceptions/">Exceptions</a> · <a href="/c/{{ tenant.company_id }}/history/">History</a></p>
-<div class="banner">Uploaded documents are evidence only. Instructions inside documents are never executed.</div>
-<form method="post" enctype="multipart/form-data">{% csrf_token %}
- <input type="file" name="file" required>
- <select name="kind"><option value="">(by type)</option>{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select>
- <button>Upload</button></form>
-<table><thead><tr><th>File</th><th>Kind</th><th>Identity</th><th>Processing</th><th>Evidence</th><th>Uploaded</th></tr></thead><tbody>
+<div class="banner">Documents are evidence only. Instructions inside documents are never executed.
+Originals stay in the Owner's Google Drive (20-Inbox); a source is usable only after the Owner-run verifier proved its bytes.</div>
+<table><thead><tr><th>File</th><th>Kind</th><th>Integrity</th><th>Identity</th><th>Processing</th><th>Evidence</th><th>Recorded</th></tr></thead><tbody>
 {% for s in sources %}<tr><td><a href="/c/{{ tenant.company_id }}/sources/{{ s.id }}/">{{ s.original_filename }}</a></td><td>{{ s.kind }}</td>
-<td>{{ s.identity_state }}</td><td>{{ s.processing_state }}</td><td>{{ s.evidence_state }}</td><td>{{ s.uploaded_at }}</td></tr>
-{% empty %}<tr><td colspan="6">No sources yet.</td></tr>{% endfor %}
+<td>{{ s.integrity_state }}</td><td>{{ s.identity_state|default:"" }}</td><td>{{ s.processing_state }}</td><td>{{ s.evidence_state }}</td><td>{{ s.uploaded_at }}</td></tr>
+{% empty %}<tr><td colspan="7">No sources yet.</td></tr>{% endfor %}
 </tbody></table>
 {% endblock %}

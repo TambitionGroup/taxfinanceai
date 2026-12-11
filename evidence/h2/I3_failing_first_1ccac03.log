@@ -1,0 +1,222 @@
+# H-2 I-3 tests run against the pre-change commit 1ccac03 (tests and tests/fake_drive.py copied into a worktree of that commit).
+# Command: ops/run_tests.sh -q -p no:cacheprovider tests/test_h2_i3_export.py ; exit=1
+# Cause of every error: the export writer functions (sources/custody.py) and the export tables/tools do not exist at 1ccac03
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+Running migrations:
+INSTALL_OK db=tfai_test_main
+EEEEEEEEEEEE                                                             [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_the_writer_creates_the_exports_root_at_the_top_of_my_drive _
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+---------------------------- Captured stdout setup -----------------------------
+BOOTSTRAPPED first_user_id=1
+PROVISIONED user_id=2
+PROVISIONED user_id=3
+PROVISIONED user_id=4
+ENTITLEMENT_GRANTED user_id=2 kind=COMPANY_CREATE
+__ ERROR at setup of test_a_folder_the_writer_did_not_create_is_never_written __
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+_________ ERROR at setup of test_a_revoked_writer_grant_writes_nothing _________
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+_ ERROR at setup of test_export_open_is_the_owners_and_freezes_package_and_inventory _
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+_____ ERROR at setup of test_write_readback_finalize_and_custody_transfer ______
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+______ ERROR at setup of test_report_complete_is_not_an_evidence_package _______
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+_ ERROR at setup of test_a_copy_moved_between_readback_and_finalization_is_missing_until_written_again _
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+_ ERROR at setup of test_a_replacement_upload_or_a_root_change_ends_the_current_readback _
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+_ ERROR at setup of test_a_same_hash_file_outside_the_bound_destination_is_not_accepted _
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+_ ERROR at setup of test_two_exports_of_one_company_each_keep_their_own_destination _
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+_ ERROR at setup of test_destinations_are_bound_once_unique_and_under_the_companys_own_root _
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+________ ERROR at setup of test_export_commands_on_the_synthetic_drive _________
+
+tmp_path_factory = TempPathFactory(_given_basetemp=None, _trace=<pluggy._tracing.TagTracerSub object at 0x7f5e8e123ef0>, _basetemp=PosixPath('/tmp/pytest-of-root/pytest-23'), _retention_count=3, _retention_policy='all')
+
+>       f["A"] = company(f, "A")
+
+tests/test_h2_i3_export.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fx = {'u': {'OWNER': <User: owner-7408f9-81db04@synthetic.invalid>, 'USER': <User: user-a142a2-81db04@synthetic.invalid>, '...stody.OperatorDB object at 0x7f5e905f8ce0>, 'w': <tests.fake_drive.FakeWriter object at 0x7f5e8dc10a70>, 'n': [0], ...}
+label = 'A', exports = True
+
+>           custody.export_root_init(fx["db"], DRIVE, fx["w"], cid, "operator@synthetic.invalid")
+E           AttributeError: module 'sources.custody' has no attribute 'export_root_init'
+
+tests/test_h2_i3_export.py:44: AttributeError
+=========================== short test summary info ============================
+ERROR tests/test_h2_i3_export.py::test_the_writer_creates_the_exports_root_at_the_top_of_my_drive
+ERROR tests/test_h2_i3_export.py::test_a_folder_the_writer_did_not_create_is_never_written
+ERROR tests/test_h2_i3_export.py::test_a_revoked_writer_grant_writes_nothing
+ERROR tests/test_h2_i3_export.py::test_export_open_is_the_owners_and_freezes_package_and_inventory
+ERROR tests/test_h2_i3_export.py::test_write_readback_finalize_and_custody_transfer
+ERROR tests/test_h2_i3_export.py::test_report_complete_is_not_an_evidence_package
+ERROR tests/test_h2_i3_export.py::test_a_copy_moved_between_readback_and_finalization_is_missing_until_written_again
+ERROR tests/test_h2_i3_export.py::test_a_replacement_upload_or_a_root_change_ends_the_current_readback
+ERROR tests/test_h2_i3_export.py::test_a_same_hash_file_outside_the_bound_destination_is_not_accepted
+ERROR tests/test_h2_i3_export.py::test_two_exports_of_one_company_each_keep_their_own_destination
+ERROR tests/test_h2_i3_export.py::test_destinations_are_bound_once_unique_and_under_the_companys_own_root
+ERROR tests/test_h2_i3_export.py::test_export_commands_on_the_synthetic_drive
+12 errors in 0.91s

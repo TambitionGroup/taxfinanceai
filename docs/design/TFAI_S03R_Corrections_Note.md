@@ -36,7 +36,16 @@ Each of these fixes was reverted in turn, and its regression failed:
 
 The file was then restored and verified byte-identical.
 
-## Carry to `dev/sprint-04`
+## Carry to `dev/sprint-04` (done on the merge into `dev/sprint-04`)
+
+- **Migration order.** `banking/0002_coverage` (the first DEV-06D migration) and `proposals/0002_settings` depend on `proposals/0002_s03r_corrections`. The corrections therefore run before every later redefinition, and the proposals app has one leaf migration.
+- **Later copies re-ported.**
+  - B-17 and B-19 `task_run_start` / `task_run_result`: shared skill lock, one clock reading per start, lease recheck before draft writes, relay comment.
+  - B-19 `tfai_cascade_exception`: exclusive validity lock.
+  - B-19 `tfai_tool_ledger_designate`: exclusive validity lock, profile read after the lock.
+- **Evidence key.** The B-12 evidence-key registry gains `candidate_of`, with a UUID check.
+- **Test data.** The B-12 module companies set a profile.
+- **Mutation checks (sprint-04 copies).** Removing the shared skill lock in B-19 `task_run_result`, or the validity lock in B-19 `tfai_cascade_exception`, made the S03R-07 and S03R-02 regressions fail. Both files were then restored.
 
 Later copies of patched functions there are re-ported: `tfai_cascade_exception`, `tfai_tool_ledger_designate` and `tfai_not_actionable` (B-19), and `run_start`/`run_result` (B-17, B-19). The B-12 evidence-key table gains `candidate_of`. `proposals/0002_settings` depends on `0002_s03r_corrections`.
 

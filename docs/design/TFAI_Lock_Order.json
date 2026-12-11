@@ -1,0 +1,175 @@
+{
+  "title": "TaxFinanceAI lock-order inventory (REV-023 advice H2J-N01; REV-024 advice H2K-N01)",
+  "rule": "A transaction takes the locks it needs in the order of 'order' (a lock already held may be taken again in any mode it already holds). Every advisory-lock key in product SQL and Python is listed here (tests/test_lock_order.py checks completeness and that each listed path follows the order).",
+  "order": [
+    "backup",
+    "compliance",
+    "company_row",
+    "skill",
+    "validity",
+    "account_lines",
+    "invoice",
+    "workpaper",
+    "export",
+    "registry",
+    "identity",
+    "signin",
+    "signin_user",
+    "web_session"
+  ],
+  "locks": {
+    "backup": {
+      "key": "tfai_backup_lock_key()",
+      "shared_by": "every runtime writer (tfai_api_call, tfai_bound_write_open, tfai_runtime_write_open), the MCP entry step tfai_call_entry_mcp before any proof check (REV-026/027) and every Operator transaction (OperatorDB)",
+      "exclusive_by": "maintenance on/off, backup, tfai_op_epoch_bump, tfai_op_admit, the REV-023 migration, channel-key set and rotation (tfai_op_channel_key_set, REV-026 H2M-B01; REV-027 advice H2N-N01)"
+    },
+    "compliance": {
+      "key": "hashtextextended('tfai-compliance', 0)",
+      "shared_by": "tfai_compliance_require, tfai_op_compliance_check, tfai_op_operation_bind (held to commit of each Operator transaction and across each Google request of an operation)",
+      "exclusive_by": "tfai_op_compliance_decide, tfai_op_compliance_reopen"
+    },
+    "company_row": {
+      "key": "tfai_company row (FOR KEY SHARE / FOR UPDATE)",
+      "shared_by": "tfai_lock_company_for_write, tfai_lock_company_for_membership",
+      "exclusive_by": "company state changes"
+    },
+    "skill": {
+      "key": "tfai_skill_lock_key(company)",
+      "shared_by": "skill readers",
+      "exclusive_by": "skill changes"
+    },
+    "validity": {
+      "key": "tfai_validity_lock_key(company)",
+      "shared_by": "validity readers",
+      "exclusive_by": "validity changes"
+    },
+    "account_lines": {
+      "key": "hashtextextended('tfai-account-lines:' || account, 0)",
+      "exclusive_by": "statement import of one account"
+    },
+    "invoice": {
+      "key": "hashtextextended('tfai-invoice:' || company || ':' || ledger identity, 0)",
+      "exclusive_by": "invoice numbering"
+    },
+    "workpaper": {
+      "key": "hashtextextended('tfai-workpaper:' || workpaper, 0)",
+      "exclusive_by": "workpaper changes"
+    },
+    "export": {
+      "key": "hashtextextended('tfai-export:' || export, 0)",
+      "exclusive_by": "every Operator export step of one export"
+    },
+    "registry": {
+      "key": "tfai_root_lock_key()",
+      "shared_by": "tfai_chain_root_version, the export steps and the upload transaction (held across an upload), tfai_op_export_finalize, the runtime custody transfer (tfai_registry_read_lock)",
+      "exclusive_by": "tfai_op_root_register, tfai_op_export_root_prepare"
+    },
+    "identity": {
+      "key": "hashtextextended('tfai-source-identity:' || company, 0)",
+      "exclusive_by": "verification and recovery commits of one company, and the export source check (held across the upload)"
+    },
+    "signin": {
+      "key": "hashtextextended('tfai-signin:' || subject, 0)",
+      "exclusive_by": "tfai_op_identity_bind"
+    },
+    "signin_user": {
+      "key": "hashtextextended('tfai-signin-user:' || user, 0)",
+      "exclusive_by": "tfai_op_identity_bind"
+    },
+    "web_session": {
+      "key": "hashtextextended('tfai-web-session:' || token, 0)",
+      "shared_by": "tfai_web_session_verify (APP call, at the linearization point, held to commit)",
+      "exclusive_by": "tfai_web_session_close (sign-out; holds no other lock)"
+    }
+  },
+  "paths": {
+    "APP or MCP mutating tool call (tfai_api_call)": [
+      "backup",
+      "company_row",
+      "web_session"
+    ],
+    "bound runtime write (DCR, sign-in, web login, web session open)": [
+      "backup"
+    ],
+    "web sign-out": [
+      "web_session"
+    ],
+    "maintenance on/off, epoch bump, admission": [
+      "backup"
+    ],
+    "compliance decision or reopen": [
+      "compliance"
+    ],
+    "Operator verify or recover commit": [
+      "backup",
+      "compliance",
+      "registry",
+      "identity"
+    ],
+    "Operator sweep observation": [
+      "backup",
+      "compliance",
+      "registry"
+    ],
+    "Operator root registration": [
+      "backup",
+      "compliance",
+      "registry"
+    ],
+    "Operator export readback": [
+      "backup",
+      "compliance",
+      "export",
+      "registry"
+    ],
+    "Operator export finalize": [
+      "backup",
+      "compliance",
+      "export",
+      "registry"
+    ],
+    "runtime export open": [
+      "backup",
+      "company_row"
+    ],
+    "Operator upload transaction: export lock, destination check, source check, upload, entry (OperatorDB.fenced)": [
+      "backup",
+      "compliance",
+      "export",
+      "registry",
+      "identity"
+    ],
+    "Operator destination creation (prepare, create, bind; OperatorDB.fenced)": [
+      "backup",
+      "compliance",
+      "export",
+      "registry"
+    ],
+    "Operator EXPORTS root creation (prepare exclusive, create, register; OperatorDB.fenced)": [
+      "backup",
+      "compliance",
+      "registry"
+    ],
+    "Google request window of an Operator operation (custody.Guarded; also the sign-in token exchange)": [
+      "backup",
+      "compliance"
+    ],
+    "runtime custody transfer (custody_record COMPLETE, tfai_registry_read_lock)": [
+      "backup",
+      "company_row",
+      "registry"
+    ],
+    "channel key set or rotation (tfai_op_channel_key_set, REV-026 H2M-B01; exclusive fence)": [
+      "backup"
+    ],
+    "MCP entry step: READ COMMITTED only, fence, then every proof check (key FOR SHARE) and the nonce (tfai_call_entry_mcp, REV-025/026/027)": [
+      "backup"
+    ]
+  },
+  "boundaries": {
+    "external_read": "every Google request of an Operator operation runs in its own bound transaction (backup, compliance) unless inside an upload transaction",
+    "source_check": "inside the upload transaction, after the export and registry locks, with the identity lock",
+    "destination_create": "after tfai_op_export_destination_prepare (export and registry locks) in the transaction that binds it",
+    "pid_specific_waits": "concurrency tests assert the waiting operation is blocked by the holder's backend (pg_blocking_pids)"
+  }
+}

@@ -1,0 +1,13 @@
+# H-2 I-2 tests run against the pre-change commit 0dd4b7f (tests copied into a worktree of that commit).
+# Command: ops/run_tests.sh -q -p no:cacheprovider tests/test_h2_i2_custody.py ; exit=4 (collection error)
+# Cause: the Owner-run verifier module sources/custody.py (and sources/drive.py) does not exist at 0dd4b7f
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+Running migrations:
+INSTALL_OK db=tfai_test_main
+ImportError while loading conftest '/tmp/ff_i2/tests/conftest.py'.
+tests/conftest.py:222: in <module>
+tests/b19_world.py:22: in <module>
+tests/h2.py:17: in <module>
+E   ImportError: cannot import name 'custody' from 'sources' (/tmp/ff_i2/sources/__init__.py)

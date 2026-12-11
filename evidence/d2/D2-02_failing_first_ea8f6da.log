@@ -1,0 +1,243 @@
+# D2-02 failing-first: tests/test_worker.py with the new/updated Worker web sign-in tests against worker/src/web.js of ea8f6da (released source)
+# command: ops/run_tests.sh -q -p no:cacheprovider tests/test_worker.py
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying proposals.0002_settings... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying skills.0005_r14_manual_result... OK
+INSTALL_OK db=tfai_test_main
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+_________________ test_worker_signin_mcp_tools_and_candidates __________________
+
+node_env = {'CCR_THINKING_DISPLAY_SUMMARIZED': '1', 'SHELL': '/bin/bash', 'IS_SANDBOX': '1', 'COREPACK_ENABLE_AUTO_PIN': '0', ...}
+
+    @pytest.mark.tid("T01-01", "T02-08")
+    def test_worker_signin_mcp_tools_and_candidates(node_env):
+>       out = run_node(node_env, "test/worker.test.mjs")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_worker.py:101: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+env = {'CCR_THINKING_DISPLAY_SUMMARIZED': '1', 'SHELL': '/bin/bash', 'IS_SANDBOX': '1', 'COREPACK_ENABLE_AUTO_PIN': '0', ...}
+files = ('test/worker.test.mjs',)
+
+    def run_node(env, *files):
+        res = subprocess.run(["node", "--import", "./test/register.mjs", "--test", "--test-reporter=spec", *files],
+                             cwd=WORKER, env=env, capture_output=True, text=True, timeout=240)
+>       assert res.returncode == 0, res.stdout[-6000:] + res.stderr[-3000:]
+E       AssertionError: -in
+E           ✔ a provisioned account signs in through consent and Google and gets an MCP token (0.424352ms)
+E         OAuth error response: 401 invalid_token - Invalid access token
+E           ✔ unknown accounts, unverified e-mail and a wrong nonce are refused without a token (12.688585ms)
+E           ✔ the MCP endpoint refuses requests without a valid token (1.168279ms)
+E         ✔ W-02/W-03/W-04 sign-in (64.400107ms)
+E         ▶ D2-01 consent page in a browser
+E           ✔ the consent form may redirect to Google (Allow) and to the client (Deny), nowhere else (4.597573ms)
+E           ✔ form-action names only web origins of the validated redirect URI (0.240695ms)
+E           ✔ a second Allow of the same consent is a 400 page, not a Worker exception (2.746071ms)
+E           ✔ an unknown client id is a 400 page and never redirects to the unvalidated redirect URI (0.688558ms)
+E           ✔ a callback without its browser binding is a 400 page (0.691693ms)
+E         ✔ D2-01 consent page in a browser (9.448026ms)
+E         ▶ W-01 MCP protocol
+E           ✔ initialize, ping, notifications and errors (10.796605ms)
+E         ✔ W-01 MCP protocol (10.918778ms)
+E         ▶ W-05/W-06 tools
+E           ✔ the tool list is exactly the database catalogue (H-2: no Worker-mediated upload or download) (26.829262ms)
+E           ✔ a database tool runs with the grant identity; credentials in arguments and mediated tools are refused (28.115227ms)
+E           ✔ a connection revoked in the database stops working on the next call (18.708646ms)
+E         ✔ W-05/W-06 tools (73.83009ms)
+E         ▶ H-2 candidates through the Worker
+E           ✔ a member records a candidate; it is a pending claim the Worker never verifies (20.518143ms)
+E         ✔ H-2 candidates through the Worker (20.612244ms)
+E         ▶ H-01 binding
+E           ✔ a build for another epoch, contract or instance is refused on every database action (55.987981ms)
+E           ✔ /healthz reports readiness only and is cached for 60 seconds (2.952249ms)
+E         ✔ H-01 binding (59.067232ms)
+E         ▶ H-04 client registration (H-06 fault tests)
+E           ✔ at most 20 per UTC day, also under concurrency; a new UTC day starts again (60.397461ms)
+E           ✔ a KV failure after the reservation and an unavailable database give 503 and register nothing (32.938528ms)
+E         ✔ H-04 client registration (H-06 fault tests) (93.513655ms)
+E         ▶ H-05 identity binding
+E           ✔ an unbound Google account sees its own subject; after the Owner binds it, it signs in (22.38659ms)
+E         ✔ H-05 identity binding (22.509697ms)
+E         ▶ H-2 §13 web approval application
+E           ✔ signed out: a sign-in link only, strict headers, no cookie (1.21499ms)
+E           ✖ sign-in: single-use state, PKCE, the session cookie only after sign-in (9.5657ms)
+E           ✖ D2-02: sign-in ends on a same-origin page that opens /app/ itself, so the Strict session cookie is sent (6.91147ms)
+E           ✔ H2I-B06: a callback in another browser (or without the login cookie) is refused (6.815756ms)
+E           ✖ the Owner sees pending proposals as text and approves exactly the version shown (0.611646ms)
+E           ✖ sign-out revokes the server-side session (0.915643ms)
+E           ✔ an MCP write records channel MCP with the OAuth client id (25.832038ms)
+E         ✖ H-2 §13 web approval application (52.298255ms)
+E         ℹ tests 25
+E         ℹ suites 9
+E         ℹ pass 21
+E         ℹ fail 4
+E         ℹ cancelled 0
+E         ℹ skipped 0
+E         ℹ todo 0
+E         ℹ duration_ms 586.150265
+E         
+E         ✖ failing tests:
+E         
+E         test at test/worker.test.mjs:429:3
+E         ✖ sign-in: single-use state, PKCE, the session cookie only after sign-in (9.5657ms)
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+E           
+E           303 !== 200
+E           
+E               at TestContext.<anonymous> (file:///home/claude/taxfinanceai/worker/test/worker.test.mjs:431:12)
+E               at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+E               at async Test.run (node:internal/test_runner/test:1054:7)
+E               at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+E             generatedMessage: true,
+E             code: 'ERR_ASSERTION',
+E             actual: 303,
+E             expected: 200,
+E             operator: 'strictEqual',
+E             diff: 'simple'
+E           }
+E         
+E         test at test/worker.test.mjs:448:3
+E         ✖ D2-02: sign-in ends on a same-origin page that opens /app/ itself, so the Strict session cookie is sent (6.91147ms)
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+E           
+E           303 !== 200
+E           
+E               at TestContext.<anonymous> (file:///home/claude/taxfinanceai/worker/test/worker.test.mjs:450:12)
+E               at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+E               at async Test.run (node:internal/test_runner/test:1054:7)
+E               at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+E             generatedMessage: true,
+E             code: 'ERR_ASSERTION',
+E             actual: 303,
+E             expected: 200,
+E             operator: 'strictEqual',
+E             diff: 'simple'
+E           }
+E         
+E         test at test/worker.test.mjs:469:3
+E         ✖ the Owner sees pending proposals as text and approves exactly the version shown (0.611646ms)
+E           AssertionError [ERR_ASSERTION]: <!doctype html><html><head><meta charset="utf-8"><title>TaxFinanceAI approvals</title></head><body><h1>TaxFinanceAI approvals</h1><p><a href="/app/signin">Sign in with Google</a></p></body></html>
+E               at TestContext.<anonymous> (file:///home/claude/taxfinanceai/worker/test/worker.test.mjs:472:12)
+E               at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+E               at async Test.run (node:internal/test_runner/test:1054:7)
+E               at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+E             generatedMessage: false,
+E             code: 'ERR_ASSERTION',
+E             actual: false,
+E             expected: true,
+E             operator: '==',
+E             diff: 'simple'
+E           }
+E         
+E         test at test/worker.test.mjs:495:3
+E         ✖ sign-out revokes the server-side session (0.915643ms)
+E           AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+E           
+E           403 !== 303
+E           
+E               at TestContext.<anonymous> (file:///home/claude/taxfinanceai/worker/test/worker.test.mjs:499:12)
+E               at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+E               at async Test.run (node:internal/test_runner/test:1054:7)
+E               at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+E             generatedMessage: true,
+E             code: 'ERR_ASSERTION',
+E             actual: 403,
+E             expected: 303,
+E             operator: 'strictEqual',
+E             diff: 'simple'
+E           }
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['node', '--import', './test/register.mjs', '--test', '--test-reporter=spec', 'test/worker.test....TION\',\n    actual: 403,\n    expected: 303,\n    operator: \'strictEqual\',\n    diff: \'simple\'\n  }\n', stderr='').returncode
+
+tests/test_worker.py:95: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+BOOTSTRAPPED first_user_id=1
+PROVISIONED user_id=2
+PROVISIONED user_id=3
+PROVISIONED user_id=4
+PROVISIONED user_id=5
+PROVISIONED user_id=6
+ENTITLEMENT_GRANTED user_id=2 kind=COMPANY_CREATE
+=========================== short test summary info ============================
+FAILED tests/test_worker.py::test_worker_signin_mcp_tools_and_candidates - As...
+1 failed, 1 passed in 5.99s

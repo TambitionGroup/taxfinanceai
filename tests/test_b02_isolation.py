@@ -15,6 +15,7 @@ from tenancy.models import AuditEvent, Company, Membership
 from .fixtures import app_tx, make_user, scalar, super_company, super_membership, super_sql
 
 TENANT_TABLES = ("tfai_company", "tfai_membership", "tfai_audit_event")
+OPERATOR_ONLY_TABLES = {"tfai_drive_root"}  # H-2 §2.2: never readable by the runtime
 
 
 @pytest.fixture(scope="module")
@@ -118,6 +119,9 @@ def test_no_context_returns_zero_rows_in_every_rls_table(fx):
         )]
         assert set(TENANT_TABLES) <= set(tables)
         for t in tables:
+            if not scalar(conn, "SELECT has_any_column_privilege(%s, 'SELECT')", [f"public.{t}"]):
+                assert t in OPERATOR_ONLY_TABLES, t  # no runtime read at all (H-2 §2.2 root registry)
+                continue
             assert scalar(conn, f"SELECT count(*) FROM {t}") == 0, t
 
 

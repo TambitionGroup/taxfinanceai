@@ -18,13 +18,16 @@ class Instance(models.Model):
     id = models.SmallIntegerField(primary_key=True, default=1)
     installed_at = models.DateTimeField()
     instance_epoch = models.UUIDField(default=uuid.uuid4)
-    mode = models.CharField(max_length=16, default="NORMAL")
+    mode = models.CharField(max_length=24, default="NORMAL")
+    backup_id = models.UUIDField(null=True)          # B-19: the backup this instance was restored from
+    restored_at = models.DateTimeField(null=True)    # B-19: set by the restore command before the app starts
 
     class Meta:
         db_table = "tfai_instance"
         constraints = [
             models.CheckConstraint(condition=models.Q(id=1), name="tfai_instance_singleton"),
-            models.CheckConstraint(condition=models.Q(mode__in=["NORMAL", "MAINTENANCE", "QUARANTINED"]), name="tfai_instance_mode"),
+            models.CheckConstraint(condition=models.Q(mode__in=["NORMAL", "MAINTENANCE", "RESTORED_QUARANTINE"]),
+                                   name="tfai_instance_mode"),
         ]
 
 

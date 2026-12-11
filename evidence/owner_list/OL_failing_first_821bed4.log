@@ -1,0 +1,260 @@
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying proposals.0002_settings... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying skills.0005_r14_manual_result... OK
+INSTALL_OK db=tfai_test_main
+F.F                                                                      [100%]
+=================================== FAILURES ===================================
+________ test_the_owner_review_list_may_be_saved_after_the_final_review ________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-146/test_the_owner_review_list_may0')
+
+    @finding("OWNER-LIST")
+    def test_the_owner_review_list_may_be_saved_after_the_final_review(tmp_path):
+        """The list is the Owner's configuration, approved by its SHA-256 typed at admission; it names the final
+        implementation review, so it can only be completed after that review. Saving it after the reviewed commit is not
+        an unreviewed change; any other file outside the successor paths still is."""
+        lst, gh, store = _chain_through_rev030(settings.BASE_DIR)
+        clone, tested = _clone_with(tmp_path, store, {"governance/admission/REQUIRED_REVIEWS.json": json.dumps(lst)})
+>       records, findings = admission.check_reviews(clone, lst, tested, gh)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_d15_corrections.py:290: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/tmp/pytest-of-root/pytest-146/test_the_owner_review_list_may0/clone')
+review_list = {'records': [{'id': 'TFAI-MVP-REV-CHATGPT-012', 'kind': 'PRE_D16', 'provenance_confirmed': True, 'path': 'docs/reviews...uo/taxfinanceai', 'pr': 10, ...}, ...], 'findings': ['H2-B01', 'H2-B06', 'H2-B11', 'H2R3-B05', 'H2R4-B04', 'H2R5-B01']}
+tested_commit = '8f3fe2abe71661c7564b47ca7b85497d75af14de'
+github = <tests.test_h2_i5_admission.FakeGitHub object at 0x7fb75e267ce0>
+
+    def check_reviews(root, review_list, tested_commit, github):
+        """Returns (records, findings) for the bundle, or raises AdmissionRefused with every problem."""
+        problems, records, latest, blockers = [], [], {}, set()
+        ids = [r.get("id") for r in review_list.get("records", [])]
+        for rid in MANDATORY_RECORDS:
+            if rid not in ids:
+                problems.append(f"{rid}: required by D-15 but missing from the required-review list")
+        for dup in sorted({i for i in ids if ids.count(i) > 1}):
+            problems.append(f"{dup}: duplicate record id in the required-review list")
+        impl, outstanding, prev_commit = None, None, None
+        problems += sequence_problems(review_list.get("records", []))
+        for r in review_list.get("records", []):
+            rid = r.get("id", "")
+            if not RECORD_ID_RE.match(rid):
+                problems.append(f"{rid!r}: not a record id")
+                continue
+            if r.get("provenance_confirmed") is not True:
+                problems.append(f"{rid}: the Owner has not confirmed that the body is the reviewer's unchanged output")
+            try:
+                if r.get("kind") == "PRE_D16":
+                    text = git(root, "show", f"{r['commit']}:{r['path']}").decode("utf-8")
+                    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+                    if first.lstrip("#").strip().strip("*").strip() != rid:
+                        problems.append(f"{rid}: the pinned file does not start with its record id")
+                    source = {"path": r["path"], "commit": r["commit"]}
+                elif r.get("kind") == "D16":
+                    req = github.comment(r["repository"], r["request_comment_id"])
+                    rec = github.comment(r["repository"], r["record_comment_id"])
+                    where = f"github.com/{r['repository']}/pull/{int(r['pr'])}#issuecomment-"
+                    for c, what in ((req, "request"), (rec, "record")):
+                        if where not in c["html_url"]:
+                            problems.append(f"{rid}: the {what} comment is not on {r['repository']} PR #{r['pr']}")
+                    if req["body"].splitlines()[:1] != [f"REVIEW-REQUEST {rid}"]:
+                        problems.append(f"{rid}: the request comment does not start with REVIEW-REQUEST {rid}")
+                    text = rec["body"]
+                    if text.splitlines()[:1] != [f"REVIEW-RECORD {rid}"]:
+                        problems.append(f"{rid}: the record comment does not start with REVIEW-RECORD {rid}")
+                    commit, wanted = single_reviewed_commit(text), designated_commit(req["body"])
+                    if not commit or not wanted:
+                        problems.append(f"{rid}: the request does not designate the record's reviewed commit")
+                    elif resolve_commit(root, wanted) != resolve_commit(root, commit):
+                        problems.append(f"{rid}: the request designates another commit than the record reviewed")
+                    header_sha, body = stored_body(root, tested_commit, rid)
+                    if sha256(text) != header_sha or body != text:
+                        problems.append(f"{rid}: the fetched record differs from the stored copy")
+                    source = {"repository": r["repository"], "pr": r["pr"], "request_comment_id": r["request_comment_id"],
+                              "record_comment_id": r["record_comment_id"], "author": rec["author"]}
+                else:
+                    problems.append(f"{rid}: unknown record kind")
+                    continue
+            except (subprocess.CalledProcessError, KeyError, ValueError) as e:
+                problems.append(f"{rid}: record not readable ({type(e).__name__})")
+                continue
+            except (AdmissionRefused, Ambiguous) as e:
+                problems.append(f"{rid}: {e}")
+                continue
+            try:
+                commit, rv_verdict = single_reviewed_commit(text), verdict(text)
+            except Ambiguous as e:
+                problems.append(f"{rid}: {e}")
+                continue
+            disp, conflicts, malformed, duplicates = dispositions(text)
+            for f in sorted(conflicts):
+                problems.append(f"{rid}: conflicting dispositions for {f}")
+            for f in sorted(duplicates):
+                problems.append(f"{rid}: duplicate row for {f}")
+            for f in sorted(malformed):
+                problems.append(f"{rid}: malformed disposition for {f}")
+            if r.get("kind") == "D16" and commit:
+                # each D-16 review is of a successor of the commit the previous one reviewed
+                if prev_commit and not is_ancestor(root, prev_commit, commit):
+                    problems.append(f"{rid}: not in review order (its reviewed commit does not descend from the "
+                                    f"previous record's)")
+                prev_commit = commit
+            if r.get("implementation_review") is True:
+                # the blockers not closed before the implementation review: it must close each one itself
+                outstanding = sorted(f for f in blockers if f not in EXEMPT_FINDINGS
+                                     and latest.get(f, "MISSING") != "CLOSED")
+            for f, d in disp.items():
+                if BLOCKER_RE.match(f):
+                    blockers.add(f)
+                if d == "NOT REOPENED":
+                    # keeps an earlier state; it never establishes a closure that no earlier record made
+                    latest.setdefault(f, "NOT_ESTABLISHED")
+                    continue
+                latest[f] = {"PARTIALLY_CLOSED": "PARTIALLY_CLOSED", "REOPENED": "OPEN"}.get(d, d)
+            if r.get("implementation_review") is True:
+                impl = (rid, commit, rv_verdict, r is review_list["records"][-1])
+                for f in outstanding:
+                    if disp.get(f) != "CLOSED":
+                        problems.append(f"{rid}: the final review does not dispose of outstanding {f}")
+            records.append({"id": rid, "kind": r["kind"], "sha256": sha256(text), "reviewed_commit": commit,
+                            "source": source})
+        findings = {}
+        # every blocking finding of every fetched record counts, listed or not (a new blocker cannot be left out)
+        for f in sorted(set(review_list.get("findings", [])) | blockers):
+            state = "EXEMPT" if f in EXEMPT_FINDINGS else latest.get(f, "MISSING")
+            findings[f] = state
+            if state not in ("CLOSED", "EXEMPT"):
+                problems.append(f"{f}: latest disposition {state}")
+        if impl is None or not impl[1]:
+            problems.append("no implementation review record with a reviewed commit in the list")
+        elif impl[2] != "APPROVE" or not impl[3]:
+            problems.append(f"{impl[0]}: the implementation review must be the last record and its verdict APPROVE "
+                            f"(verdict {impl[2] or 'missing'})")
+        else:
+            try:
+                changed = [p for p in git(root, "diff", "--name-only", impl[1], tested_commit).decode().splitlines() if p]
+            except subprocess.CalledProcessError:
+                changed = ["<unknown: reviewed commit not in this repository>"]
+            stray = [p for p in changed if not p.startswith(SUCCESSOR_PATHS)]
+            if stray:
+                problems.append(f"unreviewed change after {impl[0]}: {stray[:5]}")
+            # REV-023 H2I-B04: the tested commit is a successor of the reviewed one, not only an equal tree
+            if not is_ancestor(root, impl[1], tested_commit):
+                problems.append(f"{impl[0]}: the reviewed commit {impl[1]} is not an ancestor of the tested commit")
+        if problems:
+>           raise AdmissionRefused("; ".join(problems))
+E           operations.admission.AdmissionRefused: unreviewed change after TFAI-MVP-REV-CHATGPT-030: ['governance/admission/REQUIRED_REVIEWS.json']
+
+operations/admission.py:378: AdmissionRefused
+________ test_the_owner_review_list_may_change_after_the_tested_commit _________
+
+repo = {'root': PosixPath('/tmp/pytest-of-root/pytest-146/test_the_owner_review_list_may1/repo'), 'run': PosixPath('/tmp/pyte...er_review_list_may1/repo/evidence/runs/20261127T000000Z-abc123'), 'tested': '591a7c76a09317c8d3e6324b5935dec196bdb162'}
+
+    @pytest.mark.tid("T12-05")
+    def test_the_owner_review_list_may_change_after_the_tested_commit(repo):
+        """The required-review list is the Owner's configuration (approved by SHA-256 at admission), not code: saving it
+        after the tested commit does not refuse the record; another file outside the evidence paths still does."""
+        root, run = repo["root"], repo["run"]
+        lst = root / "governance" / "admission" / "REQUIRED_REVIEWS.json"
+        lst.parent.mkdir(parents=True)
+        lst.write_text('{"records": []}\n')
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "the Owner's review list")
+>       assert load().build_record(root, run)["tested_commit"] == repo["tested"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_b22_release.py:232: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+ops/release_record.py:115: in build_record
+    _refuse(f"code changed after the tested commit: {stray[:5]}")
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+why = "code changed after the tested commit: ['governance/admission/REQUIRED_REVIEWS.json']"
+
+    def _refuse(why):
+>       raise ReleaseRefused(why)
+E       release_record.ReleaseRefused: code changed after the tested commit: ['governance/admission/REQUIRED_REVIEWS.json']
+
+ops/release_record.py:62: ReleaseRefused
+=========================== short test summary info ============================
+FAILED tests/test_d15_corrections.py::test_the_owner_review_list_may_be_saved_after_the_final_review
+FAILED tests/test_b22_release.py::test_the_owner_review_list_may_change_after_the_tested_commit
+2 failed, 1 passed, 25 deselected in 2.85s

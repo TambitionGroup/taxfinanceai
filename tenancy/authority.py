@@ -26,6 +26,7 @@ class Action(str, Enum):
     ACTIVATE_SKILL = "ACTIVATE_SKILL"
     RELEASE_QUARANTINE = "RELEASE_QUARANTINE"
     RECORD_INVOICE_SEND = "RECORD_INVOICE_SEND"
+    PREPARE_INVOICE_DELIVERY = "PREPARE_INVOICE_DELIVERY"  # FC-06.01/06.02 register + compare
     DRAFT_EXPORT = "DRAFT_EXPORT"
     FULL_EXPORT = "FULL_EXPORT"                      # incl. offboarding
     RAISE_EXCEPTION = "RAISE_EXCEPTION"              # FC-09.01 member raise (catalogue codes, own company)
@@ -47,6 +48,7 @@ MATRIX = {
     Action.ACTIVATE_SKILL: OWNER,
     Action.RELEASE_QUARANTINE: OWNER,
     Action.RECORD_INVOICE_SEND: OWNER,
+    Action.PREPARE_INVOICE_DELIVERY: ALL,
     Action.DRAFT_EXPORT: ALL,
     Action.FULL_EXPORT: OWNER,
     Action.RAISE_EXCEPTION: ALL,

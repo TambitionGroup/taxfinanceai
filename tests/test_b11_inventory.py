@@ -31,21 +31,59 @@ TOOLS = {
     "proposal_not_actionable", "proposal_reconcile", "proposal_revise", "proposal_submit", "proposal_validate",
     "proposal_withdraw", "provider_policy_get", "provider_policy_set", "readback_evaluate", "readback_list",
     "skill_activate", "skill_delta", "skill_draft", "skill_list", "skill_template_list", "snapshot_get",
-    "snapshot_import", "source_download", "source_get", "source_list", "source_register", "source_transition",
+    "snapshot_import", "source_batch_open", "source_candidate", "source_get", "source_list", "source_transition",
     "statement_coverage", "statement_get", "statement_import", "task_create", "task_get", "task_list", "task_run_result",
     "task_run_start", "transaction_list", "transfer_pair", "worklist",
+    "workpaper_template_list", "workpaper_template_activate", "workpaper_create", "workpaper_line_add",  # B-13
+    "workpaper_conclude", "workpaper_get", "workpaper_list", "workpaper_export",
+    "checklist_ontario",  # B-14
+    "delivery_prepare", "delivery_attest", "delivery_get", "delivery_list",  # B-15
+    "task_switch_provider",  # B-17
+    "settings_change_propose", "settings_change_decide", "settings_change_list",  # B-18
+    "release_disposition_record", "company_release", "quarantine_status",  # B-19
+    "full_export", "company_offboard", "custody_record", "custody_status",  # B-20
+    "task_run_result_manual",  # B-23 manual provider
+    "export_open", "export_status",  # H-2 I-3
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
                        r"deletes|remove|move|moves|wire|transmit|submit to|e-?mail (?:to|out)|push)\b", re.I)
 ROUTES = {"root", "healthz", "login", "logout", "companies", "company_new", "accept_invitation", "company_home", "invite",
-          "change_membership", "source_list", "source_detail", "source_download", "source_state", "exception_list",
+          "change_membership", "source_list", "source_detail", "source_state", "exception_list",
           "exception_resolve", "exception_raise", "history"}
-COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_account", "tfai_maintenance", "runserver"}
+COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_account", "tfai_maintenance", "runserver",
+            "tfai_backup", "tfai_backup_verify", "tfai_restore",  # B-19 Operator CLI (H-2: no blob integrity check)
+            "tfai_drive_login", "tfai_drive_root_register", "tfai_source_verify", "tfai_source_sweep",
+            "tfai_source_recover",  # H-2 I-2: the Owner-run custody commands
+            "tfai_export_root_init", "tfai_export_write", "tfai_export_finalize",  # H-2 I-3
+            "tfai_identity_bind", "tfai_contract", "tfai_epoch_bump", "tfai_rollback_inventory",
+            "tfai_rollback_reconcile", "tfai_backup_manifest", "tfai_backup_attest",  # H-2 I-4
+            "tfai_drill", "tfai_compliance_decide", "tfai_compliance_reopen", "tfai_deployment_record", "tfai_channel_key",
+            "tfai_real_data_admit",  # H-2 I-5
+            "tfai_phase1_waiver", "tfai_processed_root_init", "tfai_drive_copy"}  # DEV-06H P1
+# H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
+# only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)
+OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},
+                    "sources/management/commands/tfai_drive_login.py": {"http.server", "urllib.parse"},
+                    # H-2 I-5 §11.3: the admission check reads review comments from the GitHub REST API (GET only)
+                    "operations/admission.py": {"urllib.error", "urllib.request"}}
+OPERATOR_CUSTODY_MODULES = {"sources/drive.py", "sources/custody.py"}
 PRODUCT_APPS = ("api", "banking", "core", "exceptions", "ledger", "proposals", "skills", "sources", "tenancy", "tfai_site",
-                "workspace")
+                "workpapers", "workspace", "delivery", "operations")
 WORKER_LIBS = {"celery", "rq", "dramatiq", "huey", "apscheduler", "django-q", "django-q2", "django-background-tasks",
                "kombu", "redis", "requests", "httpx", "aiohttp", "urllib3", "openai", "anthropic", "boto3"}
+
+
+def _absolute(rel, node):
+    """The absolute module names an import statement can bind (relative imports resolved against ``rel``)."""
+    if isinstance(node, ast.Import):
+        return {a.name for a in node.names}
+    base = node.module or ""
+    if node.level:
+        pkg = rel.rsplit("/", 1)[0].split("/")
+        pkg = pkg[:len(pkg) - (node.level - 1)]
+        base = ".".join(pkg + ([node.module] if node.module else []))
+    return {base} | {f"{base}.{a.name}" for a in node.names}
 
 
 @pytest.mark.tid("T05-09")
@@ -84,14 +122,23 @@ def test_routes_commands_and_workers_match_the_allowlist():
         for f in (ROOT / app).rglob("*.py"):
             if "migrations" in f.parts:
                 continue
+            rel = f.relative_to(ROOT).as_posix()
             tree = ast.parse(f.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
                     for m in mods:
+                        if m in OPERATOR_NETWORK.get(rel, ()):
+                            continue  # the reviewed Operator-only Drive client (H-2 I-2), checked below
                         top = m.split(".")[0]
                         assert top not in {"threading", "multiprocessing", "sched", "asyncio", "socket", "urllib",
                                             "http", "smtplib", "ftplib", "requests", "httpx"}, f"{f}: imports {m}"
+                    # only the Owner-run custody commands reach the Drive client and the verifier (H-2 §4, §6, §7)
+                    if rel not in OPERATOR_CUSTODY_MODULES and not rel.startswith("sources/management/"):
+                        assert not _absolute(rel, node) & {"sources.drive", "sources.custody"}, f"{f}: imports custody"
+                    # the admission check (GitHub reader) is reached only from the Owner-run Operator commands
+                    if rel != "operations/admission.py" and not rel.startswith("operations/management/"):
+                        assert "operations.admission" not in _absolute(rel, node), f"{f}: imports admission"
 
 
 def test_ai_adapters_have_no_network_or_database_access():
@@ -133,7 +180,6 @@ def test_processing_sources_makes_no_outbound_call(users):
         sid = register(u["USER-A"], a, data + name.encode(), name, media,
                        text="Synthetic extracted text" if media == "application/pdf" else None)["source_id"]
         ok(u["USER-A"], "source_get", company_id=a, source_id=sid, include_text=True)
-        ok(u["USER-A"], "source_download", company_id=a, source_id=sid)
     assert netguard.real_attempts()[before:] == []
 
 

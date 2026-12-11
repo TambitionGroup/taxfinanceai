@@ -26,9 +26,6 @@ services:
       TFAI_DB_HOST: db
       TFAI_DB_PORT: "5432"
       TFAI_ALLOWED_HOSTS: 127.0.0.1,localhost
-      TFAI_BLOB_ROOT: /app/var/blobs
-    volumes:
-      - tfai_blobs:/app/var/blobs   # S02R-04: persistent source blobs (same store as operator)
     ports:
       - "127.0.0.1:8000:8000"
   operator:
@@ -42,10 +39,6 @@ services:
     environment:
       TFAI_DB_HOST: db
       TFAI_DB_PORT: "5432"
-      TFAI_BLOB_ROOT: /app/var/blobs
-    volumes:
-      - tfai_blobs:/app/var/blobs
     command: ["python", "manage.py", "help"]
 volumes:
   tfai_pgdata: {}
-  tfai_blobs: {}

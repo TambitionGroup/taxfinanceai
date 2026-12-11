@@ -12,7 +12,8 @@ import pytest
 from .conftest import super_sql
 from .fixtures import app_tx, make_user
 from .test_b03_membership import accept, create_self, error_code, grant, http, invite
-from .test_b04_sources import TEXT_BANK, TEXT_INSTRUCTIONS, ZIP_BYTES, upload
+from . import h2
+from .test_b04_sources import TEXT_BANK, TEXT_INSTRUCTIONS, upload
 
 
 def exc_rows(subject_id):
@@ -97,9 +98,16 @@ def test_high_exception_resolution_is_owner_only_and_needs_evidence(fx):
     assert (row[3], row[4], row[7]) == ("RESOLVED", u["OWNER-A"].pk, "called supplier on file number")
 
 
+def textless_pdf(fx, name):
+    """H-2: UNSUPPORTED_FORMAT comes from a verified PDF whose local text extraction failed."""
+    data = f"%PDF-1.4 synthetic textless {uuid.uuid4().hex}".encode()
+    return h2.verify(fx["u"]["USER-A"], fx["A"], data, name, media="application/pdf",
+                     extraction_failed_reason="no text layer")["source_id"]
+
+
 def test_resolution_needs_a_reason_and_is_final(fx):
     u, a = fx["u"], fx["A"]
-    sid = upload(u["USER-A"], a, "final.zip", ZIP_BYTES)
+    sid = textless_pdf(fx, "final.pdf")
     eid = exc_id(sid, "UNSUPPORTED_FORMAT")
     resp = resolve(u["USER-A"], a, eid, reason="   ")
     assert resp.status_code == 422 and error_code(resp) == "E-INPUT-REASON"
@@ -118,7 +126,7 @@ def test_resolution_needs_a_reason_and_is_final(fx):
 
 def test_exception_core_columns_are_immutable_and_rows_cannot_be_deleted_or_forged(fx):
     u, a = fx["u"], fx["A"]
-    sid = upload(u["USER-A"], a, "immutable-exc.zip", ZIP_BYTES + b"\x01")
+    sid = textless_pdf(fx, "immutable-exc.pdf")
     eid = exc_id(sid, "UNSUPPORTED_FORMAT")
     for col, val in (("code", "OTHER"), ("risk", "LOW"), ("subject_id", str(uuid.uuid4())), ("raised_by_kind", "USER"),
                      ("company_id", str(fx["B"]))):
@@ -169,13 +177,12 @@ def test_every_source_and_exception_transition_is_audited_and_audit_is_append_on
     assert c.post(f"/c/{a}/sources/{sid}/state", {"dimension": "evidence", "to": "VERIFIED", "version": str(v),
                                                  "reason": "synthetic check"}).status_code == 302
     assert resolve(u["USER-A"], a, eid).status_code == 302
-    assert c.get(f"/c/{a}/sources/{sid}/download").status_code == 200
-    assert actions(f"source:{sid}") == ["SOURCE_UPLOADED", "SOURCE_EXTRACTED", "SOURCE_STATE_CHANGED",
-                                        "SOURCE_DOWNLOADED"]
+    assert actions(f"source:{sid}") == ["SOURCE_CANDIDATE", "SOURCE_VERIFIED", "SOURCE_EXTRACTED",
+                                        "SOURCE_STATE_CHANGED"]
     assert actions(f"exception:{eid}") == ["EXCEPTION_RAISED", "EXCEPTION_RESOLVED"]
     actors = {r[0] for r in super_sql("SELECT actor_user_id FROM tfai_audit_event WHERE subject_ref IN (%s, %s)",
                                       [f"source:{sid}", f"exception:{eid}"])}
-    assert actors == {u["USER-A"].pk}
+    assert actors == {u["USER-A"].pk, u["OWNER-A"].pk}  # H-2: the Owner ran the verifier
     for sql in ("UPDATE tfai_audit_event SET action = 'x' WHERE subject_ref = %s",
                 "DELETE FROM tfai_audit_event WHERE subject_ref = %s"):
         with app_tx(user=u["OWNER-A"], company=a) as conn:
@@ -208,6 +215,6 @@ def test_history_is_read_only_company_scoped_and_filterable_by_subject(fx):
     other = upload(u["USER-A"], a, "history-other.csv", b"a,b\n11,12\n")
     page = http(u["USER-A"]).get(f"/c/{a}/history/", {"subject": f"source:{sid}"}).content.decode()
     assert f"source:{sid}" in page and f"source:{other}" not in page
-    assert page.count("SOURCE_UPLOADED") == 1 and page.count("SOURCE_EXTRACTED") == 1
+    assert page.count("SOURCE_CANDIDATE") == 1 and page.count("SOURCE_VERIFIED") == 1
     assert str(sid) not in http(u["OWNER-B"]).get(f"/c/{b}/history/").content.decode()
     assert http(u["USER-A"]).post(f"/c/{a}/history/", {"subject": "x"}).status_code == 405

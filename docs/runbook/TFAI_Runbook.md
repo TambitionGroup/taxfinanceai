@@ -1,0 +1,222 @@
+# TaxFinanceAI runbook (B-22)
+
+| Field | Value |
+|---|---|
+| Status | Builder draft. The steps marked **Owner** have not been run yet. Every step that touches Neon, Cloudflare or Google is **unverified** until the first deployment (ARCH-H1 plan, day 9) |
+| Applies to | Architecture H-1 as amended by H-2 (`docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md` rev 6): Cloudflare Worker `worker/`, Neon PostgreSQL 17, Google sign-in; originals in the Owner's Google Drive, no R2. Synthetic data only until the real-data admission of H-2 §11 |
+| H-2 status | Parts I-1 to I-4 (DEV-06G) implemented, builder-tested against a synthetic Drive and a local database only: R2 and the blob store are removed; sources are candidates proven by the Owner-run verifier; sweep, recovery, root registration and the export to Drive are Operator commands (§8.1); the Worker is bound to its instance, registrations are limited, identities are bound by the Owner, upgrades and rollbacks follow §8.2. Not independently reviewed. Admission and the web approval app (I-5) are open |
+| Authority | TFAI-DEC-MVP-DEV-06E (B-22). Cloud resources and deployment are Owner actions (TFAI-DEC-MVP-ARCH-H1) |
+
+Never put a secret in a file in this repository, in a chat, or in a ticket. Every secret below goes into the Cloudflare secret store (`wrangler secret put`) or into an Operator-only environment variable.
+
+## 1. Accounts and tools (Owner)
+
+| Item | Plan | Note |
+|---|---|---|
+| Cloudflare | Workers Free, KV | CAD 0, no payment method (D-01). No R2: the Worker holds no original and does no hashing (H-2 §1, §12) |
+| Neon | Free plan, PostgreSQL 17 | One project per instance |
+| Google Cloud | OAuth client, type *Web application* | Consent screen in *Testing*, with the Owner's and the CPA's Google accounts as test users |
+| Workstation | Node 22, `npx wrangler` (4.x), Python 3.12 with this repository's `.venv`, `psql` 17, `age` | |
+
+## 2. Database on Neon (Owner; unverified)
+
+1. Create the Neon project with PostgreSQL 17. In **Connect**, turn **connection pooling off** and copy the direct URL (host without `-pooler`): the migrations use session-level `SET ROLE` and advisory locks, which a transaction-mode pooler breaks. Keep the owner URL in the Operator environment only; read it with `read -rs TFAI_PG_SUPER_URL` so it does not enter shell history. Set `PGSSLMODE=require` for the Django connections.
+   - Windows (Git Bash): also `export TFAI_PYTHON=.venv/Scripts/python.exe`, put the PostgreSQL 17 `bin` directory on `PATH`, and use `$TFAI_PYTHON` wherever this runbook shows `.venv/bin/python`.
+2. Install roles and schema with the same script as a local install:
+
+   ```sh
+   export TFAI_PG_SUPER_URL='<Neon owner URL>'
+   export TFAI_DB_HOST=<neon host> TFAI_DB_PORT=5432 TFAI_DB_NAME=<db>
+   export TFAI_OPERATOR_DB_PASSWORD=<new> TFAI_DB_PASSWORD=<new> TFAI_SECRET_KEY=<new>
+   ops/install_local.sh
+   ```
+
+   `ops/db/00_roles.sql` creates `tfai_migrator`, `tfai_app` and `tfai_svc`. It supports a cluster superuser and a managed-service owner such as `neondb_owner` (CREATEDB and CREATEROLE, no SUPERUSER). For the second, the script takes `SET` on `tfai_migrator` only for the database and schema ownership statements and gives it back; PostgreSQL's automatic ADMIN grant on the created roles remains (manage, not act as). It refuses to finish if the installer can still `SET ROLE` to or inherit a product role (`E-ROLE-CONTRACT`). Tested on a throwaway local cluster with a non-superuser owner (`tests/test_install_cloud.py`); on Neon itself this step is still unverified.
+   - If a statement is refused, stop. Record the failure as a defect and do not work around it by hand.
+3. Provision accounts with the Operator CLI. These are the only accounts that can sign in, and each e-mail must be the person's **Google** account e-mail:
+
+   ```sh
+   .venv/bin/python manage.py tfai_bootstrap --email owner@example.com --password-file <file>
+   .venv/bin/python manage.py tfai_provision_user --email cpa@example.com --password-file <file>
+   .venv/bin/python manage.py tfai_entitlement --email owner@example.com --grant COMPANY_CREATE
+   ```
+
+4. The Worker's `DATABASE_URL` is a connection URL for the role **`tfai_app`**, with the `TFAI_DB_PASSWORD` from step 2. Never use the owner URL here.
+
+## 3. Cloudflare resources (Owner)
+
+```sh
+cd worker
+npx wrangler login
+npx wrangler kv namespace create OAUTH_KV        # put the printed id into wrangler.toml [[kv_namespaces]]
+```
+
+1. **Variables.** In `wrangler.toml`, set `PUBLIC_ORIGIN` (for example `https://taxfinanceai.<account>.workers.dev`). It is not a secret.
+2. **Secrets.**
+
+   ```sh
+   npx wrangler secret put DATABASE_URL          # tfai_app URL (§2.4)
+   npx wrangler secret put GOOGLE_CLIENT_ID
+   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   npx wrangler secret put TFAI_CHANNEL_KEY      # REV-024: 64 hex characters, e.g. from `openssl rand -hex 32`
+   ```
+
+   The same `TFAI_CHANNEL_KEY` is recorded in the database by the Operator: `TFAI_CHANNEL_KEY=<the key> manage.py tfai_channel_key` (prints `CHANNEL_KEY_SET fingerprint=…`; the key is never printed; `--rotate` replaces it, then update the Worker secret at once). The Worker proves with it, for every MCP call, the verified OAuth grant (client id, user, connection, tool, time, single-use nonce); without a matching key the database refuses every MCP tool call (`E-CHANNEL`). REV-025 H2L-N02: `TFAI_CHANNEL_KEY=<the key> manage.py tfai_channel_key --verify` compares the Worker's key with the recorded one and changes nothing (`CHANNEL_KEY_MATCH fingerprint=…`, or `E-CHANNEL-KEY-MISMATCH` with both fingerprints); run it after every deployment, every rotation, every restore and every rollback. It compares the key given to the command; Cloudflare does not return a deployed secret. A rotation (`--rotate`) waits for every MCP call in flight (REV-026 H2M-B01), so the old key is valid exactly until it commits. The MCP entry step accepts only READ COMMITTED transactions (`E-CHANNEL-ISOLATION` otherwise); the Worker uses the default. REV-027 advice H2N-N02: never set `tfai_clock_override` in a deployed instance (it exists for tests; it would move proof freshness and nonce retention), and keep the database host clock synchronized without large steps: proof freshness (±120 s) and nonce retention (10 minutes) are judged on the same clock, which is safe while it moves monotonically; a step of more than about 6 minutes forward that is later corrected back could let the cleanup remove a nonce whose proof becomes fresh again. The recorded key is readable only by the function owner `tfai_svc` and by the Operator role `tfai_migrator` (the owner of every table), never by the runtime role `tfai_app`. Clear the variable from the shell afterwards.
+
+   Secrets of the H-1 release that are no longer used (`TICKET_SECRET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) are deleted with `npx wrangler secret delete <name>` if they were ever set.
+
+## 4. Google OAuth client (Owner)
+
+Create an OAuth client of type *Web application* with these settings:
+- authorized redirect URIs: exactly `<PUBLIC_ORIGIN>/callback` (the assistant connection, Claude or ChatGPT) and `<PUBLIC_ORIGIN>/app/callback` (the web approval application, §8.3);
+- scopes: `openid` and `email`.
+
+Put the client id and secret into the Worker secrets (§3).
+
+A second OAuth client, of type *Desktop app*, in the same Google Cloud project, is used only by the Owner-run custody commands on the Owner's computer (§8.1; H-2 §4.2). Its scope is `https://www.googleapis.com/auth/drive.readonly` only. Download its client JSON to the Owner's computer and point `TFAI_DRIVE_CLIENT_FILE` at it; never commit it. While the consent screen is in *Testing*, Google expires the refresh token after 7 days and the commands answer `E-DRIVE-REAUTH`: run `tfai_drive_login` again.
+
+A third OAuth client, also of type *Desktop app*, is the export writer (H-2 §8.1). Its scope is `https://www.googleapis.com/auth/drive.file` only: it reaches only the folders and copies it creates itself. Point `TFAI_DRIVE_WRITER_CLIENT_FILE` at its client JSON and sign it in with `tfai_drive_login --writer`; never commit it.
+
+## 5. Deploy (Owner)
+
+1. Print the binding of the target database and put its values into `worker/wrangler.toml` `[vars]` (H-2 §9 H-01; they are not secrets): `manage.py tfai_contract` → `INSTANCE_UID`, `CONTRACT_DIGEST`, `SCHEMA_HEAD_MIN` = `SCHEMA_HEAD_MAX` = `schema_head`, `DEPLOY_EPOCH`, `DATA_CLASS` (`SYNTHETIC` until real-data admission, then `REAL`: the admitted instance refuses a build for the other class).
+2. Deploy and check readiness:
+
+```sh
+cd worker && npm ci --ignore-scripts && npx wrangler deploy
+curl -s <PUBLIC_ORIGIN>/healthz        # expect: {"ok":true,"schema_head":4,"schema_range":[4,4],"bindings_ok":true,"data_class":"SYNTHETIC"}
+```
+
+A `503 {"ok":false}` means the database is unreachable or the build's binding does not match (wrong instance, contract, schema head or epoch). Deploy only a commit that has a release record (§9). When the release changes the tool-catalogue digest (the release record names it), start a new Claude conversation afterwards (H-07).
+
+Client registrations (`/register`) are limited to 20 per UTC day (`429` beyond, H-04).
+
+## 6. Connect your AI assistant: Claude or ChatGPT (Owner)
+
+TaxFinanceAI runs with either assistant alone, or both (TFAI-DEC-MVP-DEV-06H H-02). Both use the same MCP endpoint `<PUBLIC_ORIGIN>/mcp` with OAuth (dynamic client registration); each connection is its own OAuth client and is recorded as such in the audit.
+- **Claude:** Settings → Connectors → *Add custom connector*, URL `<PUBLIC_ORIGIN>/mcp`.
+- **ChatGPT:** turn on developer mode (Settings → Apps → Advanced settings → Developer mode), then create an app (connector) for the remote MCP server with the URL `<PUBLIC_ORIGIN>/mcp` and authentication *OAuth* (https://developers.openai.com/api/docs/guides/developer-mode). Whether your ChatGPT plan allows the write tools of a custom MCP server is a plan matter of OpenAI: check it in the connection test (P1 plan step 3); a read-only connection cannot create proposals.
+1. Sign in through the consent page and then Google. Click *Allow* once: the page redirects to Google (D2-01: the consent page's `form-action` names exactly Google's sign-in and the client's validated redirect origin; a second *Allow* of the same page shows *Cannot connect TaxFinanceAI*, start again from your AI assistant).
+2. The first time, the page says the Google account is not linked yet and shows an identifier (the Google subject). The person gives it and their e-mail to the Owner, who runs `manage.py tfai_identity_bind --email <account e-mail> --sub <identifier>` (H-05). Then sign in again. Sign-in never links an account by its e-mail address.
+
+## 7. End-to-end check (Owner with the builder; synthetic data only)
+
+Each row below is an acceptance step for ARCH-H1 §8.
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | `company_list` | only your companies |
+| 2 | Put a synthetic CSV statement into `20-Inbox`; Claude copies it to `30-Processed`, then `source_batch_open` and `source_candidate` | while the instance is `SYNTHETIC`: `E-DATA-CLASS` for an ordinary company (§8.3). The custody path is exercised by the drill company (§8.3 steps 1–8); after admission: a `PENDING` candidate |
+| 3 | After admission only: `manage.py tfai_source_verify --batch <batch_id> --as <Owner e-mail>` (§8.1), then `statement_import`, `transaction_list` | the source is `VERIFIED` with the SHA-256 of the file (`sha256sum`); lines in minor units, balance state |
+| 4 | Retired tools `source_upload_begin`, `source_download_link` | `E-TOOL-UNKNOWN` |
+| 5 | Sign in as a second, provisioned account with no membership; call `source_list` on your company | `E-NOT-FOUND` |
+| 6 | Revoke that account's connection (Operator SQL: `UPDATE tfai_connection SET revoked_at = now() WHERE user_id = …`), then call again | refused at once |
+| 7 | Measure the Worker's CPU and subrequests per tool call and sign-in (H-2 §9 H-06; part I-4) | within the free plan |
+
+Record the results in a dated evidence note under `evidence/` (Owner/integration evidence). Do not mix it with builder runs.
+
+## 8. Operations (Operator)
+
+| Task | Command / action |
+|---|---|
+| Maintenance on/off | `manage.py tfai_maintenance --on` / `--off`. Writing tools then answer `E-MAINTENANCE` |
+| Deactivate an account | `manage.py tfai_account --email … --deactivate`. Its connection stops working on the next call |
+| Backup | `manage.py tfai_backup --out <archive> --recipient <age public key>`, instance in maintenance, with `TFAI_BACKUP_DB_URL` set. The archive holds the database and its source inventory only (H-2 §10). The originals are protected by the Owner's independent Drive backup (D-13; attestation command in part I-4) |
+| Verify / restore | `manage.py tfai_backup_verify --archive … --identity …`, then `manage.py tfai_restore …` into a fresh, empty instance. Companies come back quarantined (FC-10.03). For each company run `manage.py tfai_source_sweep --company <id> --restore` (§8.1); `company_release` answers `E-RESTORE-SWEEP-REQUIRED` until a complete restore sweep exists and every source a restore obligation depends on is recoverable (H-2 §6, §10) |
+| Custody | The blob integrity check is retired with the blob store (H-2 §12). Custody of the originals is observed by `tfai_source_sweep` (§8.1), at least once per freshness window (`tfai_instance.custody_freshness_days`, default 7); an unconfirmed source blocks approvals, attestations and exports that depend on it (`E-EVIDENCE-NOT-RECOVERABLE`) |
+| OAuth housekeeping | Expired grants expire by KV TTL. No cron is configured |
+| Independent backup coverage (H-2 §10) | After each run of the Owner's independent backup: `manage.py tfai_backup_manifest --company <id> --dir <local backup folder> --out manifest.json`, then `manage.py tfai_backup_attest --company <id> --manifest manifest.json --as <Owner e-mail>`. `worklist` shows the verified sources not yet covered |
+| Secret rotation | `wrangler secret put …` then `wrangler deploy` |
+
+### 8.1 Owner-run custody commands (H-2 §2.2, §4, §6, §7, §8; parts I-2 and I-3)
+
+Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USER=tfai_migrator`), plus `TFAI_DRIVE_CLIENT_FILE` (the verifier's Desktop-app client JSON, §4), `TFAI_DRIVE_WRITER_CLIENT_FILE` (the export writer's, for the export commands) and `TFAI_DRIVE_ACCOUNT` (the Owner's Google account e-mail). Every command refuses with `E-DRIVE-ACCOUNT` when the signed-in Google account is another one. Drive is only read, except by the writer (`drive.file`), which writes only into folders it created itself. A CPA member of a client company may run `tfai_source_verify` for that company with the Drive that holds its originals (Owner amendment A-1).
+
+| Task | Command |
+|---|---|
+| Sign in to Drive | `manage.py tfai_drive_login`: open the printed address, sign in, allow read-only Drive. The refresh token goes to the OS credential store (`keyring`) or `~/.tfai/drive_token.json` (mode 0600; refused if readable by others). Nothing else is printed |
+| Register the folders | `manage.py tfai_drive_root_register --company <id> --role INBOX --folder-id <20-Inbox id>`, then the same with `--role PROCESSED` and the `30-Processed` id. The folder must be in My Drive (not a shared drive), have one parent and not overlap another company's folder. `EXPORTS` is registered by the export writer (part I-3) |
+| Copy folder for an assistant that cannot copy Drive files (once per company; DEV-06H H-02) | With ChatGPT, or any assistant without a Drive connector that can copy, register only the `INBOX` root yourself, then `manage.py tfai_processed_root_init --company <id>`: the writer creates `TFAI-Processed-<company>` at the top of My Drive and the verifier registers it as the `PROCESSED` root (`E-PROCESSED-ROOT-EXISTS` if the company has one). Needs `OPERATOR_COPY` `PERMITTED` (§8.3) and both client files |
+| Copy Inbox files (DEV-06H H-02) | `manage.py tfai_drive_copy --company <id> --inbox-file-id <id> [--inbox-file-id <id> …]`: for each file the verifier reads it (it must be in the company's `INBOX` root, CSV, plain text or PDF, not trashed, one parent, unchanged while read), the writer uploads the same bytes under the same name into the `PROCESSED` root, and the verifier reads the copy back. Prints `COPIED {…}` with `inbox_file_id` and `copy_file_id`: give both ids to the assistant for `source_candidate`, then verify the batch as usual. Nothing is recorded by the copy itself; a refusal (`E-COPY-SOURCE`, `E-COPY-MEDIA`, `E-COPY-READBACK`, `E-COPY-WRITER-ACCESS`) writes nothing or names the copy to trash |
+| Verify a batch | `manage.py tfai_source_verify --batch <batch_id> --as <e-mail>`. Each `PENDING` candidate becomes `VERIFIED` or `REJECTED` with a reason; a temporary Drive error leaves it `PENDING` (run again). `--report` lists copies without a candidate and candidates without a copy and changes nothing |
+| Sweep | `manage.py tfai_source_sweep --company <id> [--max N] [--restore]`. Prints counts (`unchanged`, `changed`, `relocated`, `unavailable`, `deleted`, `skipped`); `CHANGED`, `RELOCATED`, `DELETED`, and `UNAVAILABLE` beyond the window raise one HIGH `SOURCE_INTEGRITY` exception per source |
+| Export folder (once per company) | `manage.py tfai_export_root_init --company <id>`: the writer creates `TFAI-Exports-<company>` at the top of My Drive and the verifier registers it. Never point it at a folder made in the Drive UI: the writer cannot write there (`E-EXPORT-WRITER-ACCESS`) |
+| Export to Drive | 1. In the conversation the Owner calls `export_open` (returns `export_id`). 2. `manage.py tfai_export_write --export <id>`: one sub-folder under the export folder, every exportable item copied and read back; run again after an interruption. 3. `manage.py tfai_export_finalize --export <id> --as <Owner e-mail>`: fresh readback, then `INCOMPLETE`, `INVENTORY_REPORT_COMPLETE` or `EVIDENCE_PACKAGE_COMPLETE` with a manifest SHA-256. `export_status` shows the result and whether the package is still current. Do not move or replace files in the export folder: that ends the package's currency. (REV-023 H2I-B02) A readback counts only under the EXPORTS root generation the export folder was bound under; registering the EXPORTS root again (even the same folder) ends it. Each upload holds the registry for its check, upload and record, so a root registration or a compliance decision waits for an upload in flight. (REV-024 H2I-B02) The source copy is checked inside the upload's transaction (current PROCESSED root, active binding, identity lock); the destination folder and the EXPORTS root are created only after the registry lock and under the root current then; completion and custody transfer hold the registry lock to their commit |
+| Custody transfer | `custody_record` with `status=COMPLETE`, `evidence_source_id` and the `export_id` of a current `EVIDENCE_PACKAGE_COMPLETE` export; otherwise `E-EXPORT-INCOMPLETE` |
+| Recover | Put the file from the independent backup into `30-Processed` through the Drive UI, then `manage.py tfai_source_recover --company <id> --source <id> --file <backup file> --copy-file-id <new copy id> --as <e-mail>`. Both the local file and the new copy must have the proven SHA-256 (`E-RECOVER-HASH` otherwise); the copy becomes the next binding |
+
+### 8.2 Upgrade, rollback and measurements (H-2 §9 H-02, H-06)
+
+**Upgrade.** `tfai_maintenance --on` (drains writers) → create a Neon backup branch and check it exists with the same head as main → `migrate` → `tfai_epoch_bump` → `tfai_contract` → deploy the Worker with the new binding (§5) → check that the previous Worker build is refused (`/healthz` of a preview of the old build answers 503) → `tfai_maintenance --off`. Deploy the Worker first only when both schema heads are within its tested range.
+
+**Rollback.**
+1. Maintenance on for both the current and the target branch.
+2. Rename the abandoned branch `abandoned-<ts>`; do not delete it before reconciliation.
+3. Point `DATABASE_URL` at the target.
+4. `tfai_epoch_bump --floor <highest epoch ever deployed>`.
+5. Create a new OAuth KV namespace and put its id into `wrangler.toml`.
+6. Note the target's last audit id (`SELECT max(id) FROM tfai_audit_event`, the branch point). Set `TFAI_ABANDONED_DB_URL` (read access to the abandoned branch; only in the environment), then `tfai_rollback_inventory --since-audit-id <id> --label abandoned-<ts>`. Revocations of the abandoned branch are re-applied at once; today's registrations are used up.
+7. Deploy (§5) and check that the old deployment and old grants are refused.
+8. For every open item, `tfai_rollback_reconcile --item <id> --disposition REAPPLIED|DISPOSITIONED --note <why> --as <Owner e-mail>`.
+9. REV-025 H2L-N02: security configuration after a rollback or a restore. A restored database holds the channel key recorded when its backup was taken, and a rolled-back Worker keeps its current `TFAI_CHANNEL_KEY` secret. Run `tfai_channel_key --verify` with the Worker's key; on `E-CHANNEL-KEY-MISMATCH` either record the Worker's key with `--rotate`, or, if the key may have been exposed, generate a new key and set it in the Worker and with `--rotate` together. MCP calls are refused (`E-CHANNEL`) until the two match; nothing else depends on the key.
+
+While an instance-level item is open, the instance stays in maintenance (`E-ROLLBACK-OPEN`). A company with an open company-level item stays quarantined; it is released with `company_release` after its restore sweep (`tfai_source_sweep --restore`) and a fresh snapshot.
+
+**Measurements after deployment (H-06).** In the Cloudflare dashboard, take one week's figures and record them in a dated evidence note:
+- CPU time and subrequests per `tools/call`, per sign-in and per `/register`;
+- KV writes per sign-in;
+- Neon compute hours per idle day.
+
+The budget is the free plans.
+
+### 8.3 Recovery drill, compliance, deployment record and real-data admission (H-2 §11, §13; part I-5)
+
+A new or restored instance starts in data class `SYNTHETIC`. While it is `SYNTHETIC`, an ordinary company takes no new evidence: `source_candidate` and the verifier answer `E-DATA-CLASS`. Only the fenced drill company does. The class becomes `REAL` only through `tfai_real_data_admit`, and never goes back. A restore loads the instance record as backed up, so a restored instance keeps its class and its admission records.
+
+**Compliance (§11.2).** Fill a JSON file from `docs/design/TFAI_H2_Compliance_Decision_Input.md`: `paths` (every one of `AI_DRIVE_CONNECTOR` (the assistant's Drive connector, Claude or ChatGPT), `OPERATOR_COPY` (the Operator copy commands of §8.1), `VERIFIER`, `EXPORT_WRITER`, `DATABASE_RETENTION`, `INDEPENDENT_BACKUP`, `DISCONNECTION_HANDLING` with `PERMITTED`, `NOT_USED`, `PROHIBITED` or `UNRESOLVED`), `google_account`, `cloud_project_ids`, `documents` (`url`, `version`, `sha256` of the text you read), `lifecycle` (`accounting_retention`, `on_disconnection`), `note`. Record it with `manage.py tfai_compliance_decide --file decision.json --as <Owner e-mail>` (append-only). After a material change (terms version, account or project, a new path): `manage.py tfai_compliance_reopen --path <PATH> [--path …] --reason "…" --as <Owner e-mail>`. Every operation of a reopened path then refuses (`E-COMPLIANCE-REOPENED`) before any Google access and again in its commit transaction; a `PROHIBITED` or `NOT_USED` path refuses with `E-COMPLIANCE-PATH`. To reopen `AI_DRIVE_CONNECTOR`, first remove the Google Drive connector in your assistant (Claude or ChatGPT), then add `--connector-disconnected`. In a `REAL` instance a new source candidate needs `AI_DRIVE_CONNECTOR` `PERMITTED` unless `OPERATOR_COPY` is `PERMITTED` (DEV-06H H-02). Decide again to close a reopen. (REV-022 H2I-B03) A path is usable only when the latest decision says `PERMITTED`: before any decision, or with `UNRESOLVED`, every custody command refuses (`E-COMPLIANCE-UNDECIDED`, `E-COMPLIANCE-UNRESOLVED`); the only exception is the synthetic recovery drill while the instance is `SYNTHETIC`. Every command checks this before it contacts Google (also `tfai_drive_login`, which before a decision is allowed only in a `SYNTHETIC` instance), and compares its configuration with the decision: `TFAI_DRIVE_ACCOUNT` must be the decision's Google account and the project of each OAuth client file it uses must be among the decision's project ids (`E-COMPLIANCE-CONFIG`). A reopen waits for commits that already checked, and every later commit sees it. (REV-023 H2I-B03) Each command runs as one Operator operation started by that check: the operation records the compliance record it started under, and every later database step of the command is bound to it. A new decision or a reopen recorded while a command runs stops it at its next step (`E-COMPLIANCE-STALE`; nothing more is committed or uploaded); run the command again. A decision or reopen waits for an export upload in flight. (REV-024 H2I-B03) Every Google request of a command (the account check, every metadata and media read, every listing, folder creation and upload) is made inside a transaction bound to the command's operation: a decision or reopen waits for a request in flight, and no request starts after one. The clients are built from exactly the client files the start check approved (their hashes are recorded with the operation). `tfai_drive_login` checks again right before the token exchange (not while you sign in in the browser). A custody commit outside such an operation is refused (`E-COMPLIANCE-UNBOUND`).
+
+**Recovery drill (§11.1; procedure `H2-DRILL-1`).**
+0. Deploy the release and record the deployment first (**Deployment record** below): the drill is certified only on the recorded deployment of its release (REV-022 H2I-B05). The drill company is the drill execution (REV-023 H2I-B05): `create` refuses (`E-DRILL-DEPLOYMENT`) without a deployment record of the running epoch and contract, and binds the drill to that record. If another deployment is recorded before the receipt, the receipt is refused; start a new drill (a new drill company) on the new deployment.
+1. `manage.py tfai_drill create --as <Owner e-mail>` → `DRILL_COMPANY <id> deployment=<deployment record id>`. The drill company is invisible to Claude, to the web application and to the local web pages.
+2. Create its two Drive folders and register them (`tfai_drive_root_register`, §8.1).
+3. Put two or more synthetic files into its `20-Inbox` and copy them to `30-Processed`; for each: `manage.py tfai_drill candidate --company <id> --name <file name> --media-type text/plain --inbox-file-id <id> --copy-file-id <id>` → `source=… batch=…`.
+4. `tfai_source_verify --batch <batch> --as <Owner e-mail>` for each batch.
+5. Run your real independent backup, then `tfai_backup_manifest` and `tfai_backup_attest` for the drill company (§8).
+6. Trash the drill copies in Drive and run `tfai_source_sweep --company <id>`.
+7. For each drill source: restore the file from the backup, put it into `30-Processed` and run `tfai_source_recover` (§8.1).
+8. `manage.py tfai_drill record --company <id> --release-id <deployed release id> --as <Owner e-mail>`. The receipt is read from the database (sources, attestation, observed losses, recovery bindings, hashes, deployment); it is refused (`E-DRILL-INCOMPLETE`) until, for every verified drill source, the latest attestation of the drill company covers it, a sweep after that attestation observed its loss (step 6), and a recovery after that loss holds exactly the attested bytes; and refused (`E-DRILL-DEPLOYMENT`) unless the latest deployment record is this release, epoch and contract digest and is the one the drill was created on, and the attestation was made after the drill started. One receipt per drill (`E-DRILL-RECORDED`). Do not attest the drill company again afterwards: admission uses exactly the attestation the drill restored from.
+
+**Deployment record (§11.3).** After deploying a release (§5, §9): `manage.py tfai_deployment_record --release-record release/<id>/TFAI_Release_Record.json --worker-version-id <version id printed by wrangler>`. It is refused unless the release's contract digest is this database's.
+
+**Phase-1 waiver (TFAI-DEC-MVP-DEV-06H H-03).** For phase 1 the Owner decided to admit real data without the recovery drill and its backup attestation (the Owner keeps his own backup; the instance starts empty). While the instance is `SYNTHETIC`, once: `manage.py tfai_phase1_waiver --reason "…" --as <Owner e-mail>` prints `PHASE1_WAIVER_READY` and the phrase; then type it: `manage.py tfai_phase1_waiver --reason "…" --as <Owner e-mail> --authorization "WAIVE RECOVERY DRILL <instance uid>"` → `PHASE1_WAIVER_RECORDED id=…`. The waiver is immutable, one per instance, and audited. The admission bundle then names the waiver instead of the drill receipt and attestation; deployment, compliance and review checks are unchanged. Without a waiver the drill (above) is still required.
+
+**Real-data admission (§11.3).**
+1. The required-review list is the Owner's configuration (REV-022 H2I-B04: REV-014 to REV-017 are required by D-15 in code and cannot be left out; every blocking finding in any fetched record is reconciled, listed or not; `NOT REOPENED` keeps only a closure an earlier record made; the implementation review must be the last record and say `APPROVE`; each request must designate exactly the reviewed commit on its one *Commit to review:* line; REV-023 H2I-B04: the records must be listed in their review order (pre-D-16 records by number, then D-16 records in the order the reviewer posted them, by record comment id, each request before its own record and each reviewing a successor of the previous one's commit; D-15: record numbers are labels reserved in advance, so REV-014 to REV-016, reviewed after REV-029, are listed after it), a second designation line, a second verdict or *Commit reviewed* row, or a blocking finding with an unknown state is refused, the implementation review must close every blocker still outstanding before it, and the tested commit must descend from the commit it reviewed): start from `governance/admission/REQUIRED_REVIEWS.proposed.json`, check every record and finding, set `provenance_confirmed` for records you confirm are the reviewer's unchanged output, and save it as `governance/admission/REQUIRED_REVIEWS.json`. The list names the final implementation review, so it is completed after that review: exactly this file is exempt from the unreviewed-change check and from the release record's code-change check, because you approve it by its SHA-256 in step 4; every other change after the reviewed commit still needs a new implementation review (paths compared without rename detection or trimming, so moving another file onto the list path is still a change of that file, REV-031 R31-B01).
+2. Environment: the Operator environment of §8.1 (`TFAI_DRIVE_CLIENT_FILE`, `TFAI_DRIVE_WRITER_CLIENT_FILE`, `TFAI_DRIVE_ACCOUNT`; their project ids must be the ones the compliance decision names). For a private repository, `TFAI_GITHUB_TOKEN` (read-only; environment only).
+3. `manage.py tfai_real_data_admit --release-record release/<id>/TFAI_Release_Record.json --as <Owner e-mail>`. It fetches every record (pinned files before D-16; the PR #10 request and record comments after D-16, compared with the stored copies), reconciles the required findings, checks the deployment, drill and backup (or the phase-1 waiver) and compliance records, and prints `ADMISSION_READY`, the evidence-bundle SHA-256, the review-list SHA-256 and the exact phrase. Or it lists every problem (`E-ADMIT-REFUSED`).
+4. Type: `manage.py tfai_real_data_admit --release-record … --as <Owner e-mail> --approve-review-list <review-list SHA-256> --authorization "ADMIT REAL DATA <instance uid> <bundle SHA-256>"`. The database re-checks in the same transaction that every version in the bundle is still current (`E-ADMIT-STALE` after a new deployment, backup, drill or compliance record) and sets the class to `REAL`.
+5. Change `DATA_CLASS` to `REAL` in `wrangler.toml` and deploy again (§5); `/healthz` shows `"data_class":"REAL"`.
+
+**Web approval application (§13; D-06).** `<PUBLIC_ORIGIN>/app/`: sign in with Google in the same browser that opened the sign-in (a short-lived `__Host-tfai_l` cookie binds the sign-in to that browser; REV-022 H2I-B06) (after Google, a short *Signed in* page opens `/app/` by itself, so the `SameSite=Strict` session cookie is sent; D2-02) (the same bound identity as the assistant connection, §6). It lists the proposals waiting for approval in the companies where you are the Owner; a proposal page shows its lines (amounts in minor units) and its content SHA-256. *Approve this version* approves exactly that version and hash; if the proposal changed meanwhile, nothing is recorded. Sessions last 8 hours, end at sign-out, and end for everyone when the deployment epoch changes. Every page and decision re-checks the session in its own database transaction; a sign-out waits for a decision already in progress. Every write records its channel (`APP` or `MCP` with the OAuth client id) in the audit, written by the call itself. In maintenance mode the Worker refuses new registrations, sign-ins and web sessions as well as every write (REV-022 H2I-B08).
+
+## 9. Release procedure (builder; T12-05)
+
+1. On a clean tree at the commit to release, run `ops/evidence_run.sh`: a FULL builder run under `evidence/runs/<run_id>/`. Commit that evidence.
+2. Run `ops/release_record.py evidence/runs/<run_id>`. It refuses if any of these hold:
+   - the tree is dirty;
+   - the run is not FULL or not clean;
+   - a test failed or was skipped;
+   - an outbound attempt was recorded;
+   - a prescribed evidence file is missing, the run does not pass a fresh validation, or `run_validation.json`, the derived TEST/RTM files or `derived_status.json` differ from a fresh validation and derivation (REV-014 R14-B02);
+   - anything other than `evidence/`, `release/` and exactly `governance/admission/REQUIRED_REVIEWS.json` (the Owner's review list, §8.3) changed after the tested commit. Paths are compared without rename detection and without trimming (REV-031 R31-B01): a file moved onto the list path still counts at its old path, and a failed comparison refuses.
+
+   Otherwise it writes `release/<run_id>/TFAI_Release_Record.json` and `.md`. These hold the tested commit, the head, the fixture hashes, the evidence file hashes, the builder status derived from this run (IDs it did not execute are `NOT_EXECUTED`) and the independent status, which is always `NOT_EXECUTED` in a builder record.
+3. Commit the record. Its status is `BUILDER_RELEASE_CANDIDATE`. Independent acceptance (the ChatGPT records) and the Owner's go-live decision are separate. The record never claims either.
+
+## 10. Go-live prerequisites still open (for the Owner's decision)
+
+- Independent reviews: REV-012 (DEV-06D), REV-013 (S03R delta), REV-014 (Worker); blocking findings corrected and re-reviewed.
+- §2 install verified on Neon; §7 end-to-end check passed.
+- H-2 parts I-1 to I-5 independently reviewed (the implementation review is the last record of the required-review list); compliance decision, recovery drill and real-data admission (H-2 §11, D-15; §8.3).
+- Phase 1 (TFAI-DEC-MVP-DEV-06H): the P1 package is builder self-reviewed (H-04) and its record is the last of the list; the phase-1 waiver replaces the drill and attestation (H-03); either assistant may be used alone (H-02).
+- Merge to `main`, and the go-live decision itself.

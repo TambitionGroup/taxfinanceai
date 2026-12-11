@@ -13,7 +13,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, connections, transaction
 
 from tenancy.errors import from_db_error
-from tenancy.operator import operator_alias, writer_guard
+from tenancy.operator import operator_alias, writer_guard, normalized_email
 
 
 def _delete_sessions(alias, user_id):
@@ -40,7 +40,7 @@ class Command(BaseCommand):
         if opts["deactivate"] == opts["reactivate"]:
             raise CommandError("E-INPUT-ACTION: exactly one of --deactivate or --reactivate is required.")
         alias = operator_alias()
-        email = opts["email"].strip().lower()
+        email = normalized_email(opts["email"])
         user = get_user_model().objects.using(alias).filter(username=email).first()
         if user is None:
             raise CommandError("E-USER-NOT-FOUND")

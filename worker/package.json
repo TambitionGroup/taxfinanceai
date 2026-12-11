@@ -1,0 +1,21 @@
+{
+  "name": "taxfinanceai-worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "TaxFinanceAI MCP Worker (Architecture H-1): thin adapter from MCP tools to tfai_api_call",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@neondatabase/serverless": "1.2.1"
+  },
+  "devDependencies": {
+    "pg": "8.23.1"
+  }
+}
