@@ -1,0 +1,358 @@
+{
+ "setup": {
+  "started": "2026-12-11T21:32:34.059Z",
+  "files": {
+   "synthetic-1MiB.txt": {
+    "id": "<drive-id-1>",
+    "create_ms": 1530
+   },
+   "synthetic-5MiB.txt": {
+    "id": "<drive-id-2>",
+    "create_ms": 1749
+   },
+   "synthetic-10MiB.txt": {
+    "id": "<drive-id-3>",
+    "create_ms": 1808
+   },
+   "synthetic-20MiB.txt": {
+    "id": "<drive-id-4>",
+    "create_ms": 2925
+   }
+  },
+  "inbox_id": "<drive-id-5>",
+  "processed_id": "<drive-id-6>",
+  "finished": "2026-12-11T21:32:46.168Z"
+ },
+ "updated": "2026-12-11T21:38:45.197Z",
+ "intake": {
+  "started": "2026-12-11T21:33:21.305Z",
+  "items": [
+   {
+    "name": "synthetic-transactions.csv",
+    "copy": "created",
+    "copy_ms": 1655,
+    "receipt": {
+     "verifier_kind": "APPS_SCRIPT",
+     "verifier_version": "tfai-k4-probe-1",
+     "inbox": {
+      "file_id": "<drive-id-7>",
+      "sha256": "b17bc1d836c10b505437ef170667e8c8cc8ef83f23e33d45ae0f079f73fc7e77",
+      "md5": "394aef53de79b138de97fc36feefc101",
+      "bytes_read": "85",
+      "head_revision": "<drive-id-8>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true,
+      "max_parents": 1
+     },
+     "copy": {
+      "file_id": "<drive-id-9>",
+      "sha256": "b17bc1d836c10b505437ef170667e8c8cc8ef83f23e33d45ae0f079f73fc7e77",
+      "md5": "394aef53de79b138de97fc36feefc101",
+      "bytes_read": "85",
+      "head_revision": "<drive-id-10>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true
+     }
+    },
+    "checks": {
+     "copy_equals_inbox": true,
+     "own_md5_equals_drive_md5": true,
+     "drive_sha256_present": true,
+     "own_sha256_equals_drive_sha256": true,
+     "matches_builder_expected": null
+    },
+    "ms": {
+     "inbox": {
+      "metadata_and_chain": 614,
+      "read_bytes": 478,
+      "digests": 15,
+      "total": 1272
+     },
+     "copy": {
+      "metadata_and_chain": 523,
+      "read_bytes": 432,
+      "digests": 3,
+      "total": 1127
+     }
+    }
+   },
+   {
+    "name": "synthetic-statement.pdf",
+    "copy": "created",
+    "copy_ms": 1012,
+    "receipt": {
+     "verifier_kind": "APPS_SCRIPT",
+     "verifier_version": "tfai-k4-probe-1",
+     "inbox": {
+      "file_id": "<drive-id-11>",
+      "sha256": "fff78f2457feb235b00db613bb5e4ef8da081506c25ddbdc5c8aa6ae4d3559e6",
+      "md5": "71eec6395fdf0fa136e8950c6f829507",
+      "bytes_read": "871",
+      "head_revision": "<drive-id-12>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true,
+      "max_parents": 1
+     },
+     "copy": {
+      "file_id": "<drive-id-13>",
+      "sha256": "fff78f2457feb235b00db613bb5e4ef8da081506c25ddbdc5c8aa6ae4d3559e6",
+      "md5": "71eec6395fdf0fa136e8950c6f829507",
+      "bytes_read": "871",
+      "head_revision": "<drive-id-14>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true
+     }
+    },
+    "checks": {
+     "copy_equals_inbox": true,
+     "own_md5_equals_drive_md5": true,
+     "drive_sha256_present": true,
+     "own_sha256_equals_drive_sha256": true,
+     "matches_builder_expected": true
+    },
+    "ms": {
+     "inbox": {
+      "metadata_and_chain": 521,
+      "read_bytes": 425,
+      "digests": 10,
+      "total": 1107
+     },
+     "copy": {
+      "metadata_and_chain": 565,
+      "read_bytes": 549,
+      "digests": 5,
+      "total": 1258
+     }
+    }
+   },
+   {
+    "name": "synthetic-20MiB.txt",
+    "copy": "created",
+    "copy_ms": 1059,
+    "receipt": {
+     "verifier_kind": "APPS_SCRIPT",
+     "verifier_version": "tfai-k4-probe-1",
+     "inbox": {
+      "file_id": "<drive-id-4>",
+      "sha256": "486100309c1b7646b435c9ac60b4e82d3105cfe53c49471bb152ff67bbaf70ca",
+      "md5": "117faca505efbe6b2af46796e2b7957f",
+      "bytes_read": "20971520",
+      "head_revision": "<drive-id-15>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true,
+      "max_parents": 1
+     },
+     "copy": {
+      "file_id": "<drive-id-16>",
+      "sha256": "486100309c1b7646b435c9ac60b4e82d3105cfe53c49471bb152ff67bbaf70ca",
+      "md5": "117faca505efbe6b2af46796e2b7957f",
+      "bytes_read": "20971520",
+      "head_revision": "<drive-id-17>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true
+     }
+    },
+    "checks": {
+     "copy_equals_inbox": true,
+     "own_md5_equals_drive_md5": true,
+     "drive_sha256_present": true,
+     "own_sha256_equals_drive_sha256": true,
+     "matches_builder_expected": true
+    },
+    "ms": {
+     "inbox": {
+      "metadata_and_chain": 584,
+      "read_bytes": 8087,
+      "digests": 37999,
+      "total": 48072
+     },
+     "copy": {
+      "metadata_and_chain": 521,
+      "read_bytes": 7876,
+      "digests": 41867,
+      "total": 51457
+     }
+    }
+   },
+   {
+    "name": "synthetic-10MiB.txt",
+    "copy": "created",
+    "copy_ms": 1104,
+    "receipt": {
+     "verifier_kind": "APPS_SCRIPT",
+     "verifier_version": "tfai-k4-probe-1",
+     "inbox": {
+      "file_id": "<drive-id-3>",
+      "sha256": "c69bcf405cfcc64741a362a76c3fc8a8c3465971f3c48f6f51680deabab413a1",
+      "md5": "f17b8625b1fc5c5136ad651175d660a9",
+      "bytes_read": "10485760",
+      "head_revision": "<drive-id-18>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true,
+      "max_parents": 1
+     },
+     "copy": {
+      "file_id": "<drive-id-19>",
+      "sha256": "c69bcf405cfcc64741a362a76c3fc8a8c3465971f3c48f6f51680deabab413a1",
+      "md5": "f17b8625b1fc5c5136ad651175d660a9",
+      "bytes_read": "10485760",
+      "head_revision": "<drive-id-20>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true
+     }
+    },
+    "checks": {
+     "copy_equals_inbox": true,
+     "own_md5_equals_drive_md5": true,
+     "drive_sha256_present": true,
+     "own_sha256_equals_drive_sha256": true,
+     "matches_builder_expected": true
+    },
+    "ms": {
+     "inbox": {
+      "metadata_and_chain": 497,
+      "read_bytes": 3091,
+      "digests": 14441,
+      "total": 21004
+     },
+     "copy": {
+      "metadata_and_chain": 629,
+      "read_bytes": 4010,
+      "digests": 16482,
+      "total": 22230
+     }
+    }
+   },
+   {
+    "name": "synthetic-5MiB.txt",
+    "copy": "created",
+    "copy_ms": 897,
+    "receipt": {
+     "verifier_kind": "APPS_SCRIPT",
+     "verifier_version": "tfai-k4-probe-1",
+     "inbox": {
+      "file_id": "<drive-id-2>",
+      "sha256": "8e798eb74967a72cc6b3895a54ccb3f152f81c090ec031c1ebf1b017097dfd40",
+      "md5": "246c50988cad9fa9e1e69dcf26ce15f2",
+      "bytes_read": "5242880",
+      "head_revision": "<drive-id-21>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true,
+      "max_parents": 1
+     },
+     "copy": {
+      "file_id": "<drive-id-22>",
+      "sha256": "8e798eb74967a72cc6b3895a54ccb3f152f81c090ec031c1ebf1b017097dfd40",
+      "md5": "246c50988cad9fa9e1e69dcf26ce15f2",
+      "bytes_read": "5242880",
+      "head_revision": "<drive-id-23>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true
+     }
+    },
+    "checks": {
+     "copy_equals_inbox": true,
+     "own_md5_equals_drive_md5": true,
+     "drive_sha256_present": true,
+     "own_sha256_equals_drive_sha256": true,
+     "matches_builder_expected": true
+    },
+    "ms": {
+     "inbox": {
+      "metadata_and_chain": 431,
+      "read_bytes": 2110,
+      "digests": 8472,
+      "total": 11440
+     },
+     "copy": {
+      "metadata_and_chain": 450,
+      "read_bytes": 1731,
+      "digests": 9648,
+      "total": 12284
+     }
+    }
+   },
+   {
+    "name": "synthetic-1MiB.txt",
+    "copy": "created",
+    "copy_ms": 878,
+    "receipt": {
+     "verifier_kind": "APPS_SCRIPT",
+     "verifier_version": "tfai-k4-probe-1",
+     "inbox": {
+      "file_id": "<drive-id-1>",
+      "sha256": "d4a95fd90a2ea53d0d3932eefbf549f75c783d1a8226d2bd0342aea6331b4afb",
+      "md5": "d7abd581dcb0a5b6a07ec419220faded",
+      "bytes_read": "1048576",
+      "head_revision": "<drive-id-24>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true,
+      "max_parents": 1
+     },
+     "copy": {
+      "file_id": "<drive-id-25>",
+      "sha256": "d4a95fd90a2ea53d0d3932eefbf549f75c783d1a8226d2bd0342aea6331b4afb",
+      "md5": "d7abd581dcb0a5b6a07ec419220faded",
+      "bytes_read": "1048576",
+      "head_revision": "<drive-id-26>",
+      "m1_m2_equal": true,
+      "chain_reaches_my_drive": true
+     }
+    },
+    "checks": {
+     "copy_equals_inbox": true,
+     "own_md5_equals_drive_md5": true,
+     "drive_sha256_present": true,
+     "own_sha256_equals_drive_sha256": true,
+     "matches_builder_expected": true
+    },
+    "ms": {
+     "inbox": {
+      "metadata_and_chain": 432,
+      "read_bytes": 774,
+      "digests": 1532,
+      "total": 2913
+     },
+     "copy": {
+      "metadata_and_chain": 450,
+      "read_bytes": 680,
+      "digests": 1524,
+      "total": 2811
+     }
+    }
+   }
+  ],
+  "ocr": {
+   "http": 200,
+   "text": "TFAI SYNTHETIC TEST STATEMENT - NOT A REAL DOCUMENT Bank: ZZ Synthetic Bank Account: ****0000 Period: 2026-01-01 to 2026-01-31 2026-01-05 Deposit 1,250.00 2026-01-12 Office supplies -84.37 2026-01-31 Closing balance 3,415.63",
+   "closing_balance_found": true,
+   "deposit_found": true
+  },
+  "total_ms": 191404
+ },
+ "report": {
+  "at": "2026-12-11T21:38:44.208Z",
+  "overlap": {
+   "runs": [
+    {
+     "at": "2026-12-11T21:37:01.708Z",
+     "got_lock": true
+    }
+   ],
+   "holders": 1
+  },
+  "heartbeat": {
+   "count": "2",
+   "first": "2026-12-11T21:38:01.142Z",
+   "last": "2026-12-11T21:38:17.551Z"
+  },
+  "triggers": [
+   "heartbeat"
+  ],
+  "gmail_restricted_scope": "gmail.readonly call succeeded",
+  "runtime": {
+   "v8": true
+  }
+ },
+ "_note": "Drive file, folder and revision identifiers replaced by placeholders (private workspace metadata). Hashes and timings unchanged. Source: TFAI-Stage3-Probe/TFAI-Stage3-Results.json read 2026-12-11 via the Google Drive connector."
+}

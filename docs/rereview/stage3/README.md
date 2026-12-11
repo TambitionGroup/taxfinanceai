@@ -8,4 +8,5 @@ Documents and verification spikes only. Synthetic data only. No product code, mi
 | `TFAI_Stage3_Feasibility_Results.md` | V-01…V-15 results, findings, open items |
 | `db_probe/` | Database spike (V-03, V-07, V-08, V-09) and backup/restore spike (V-10) |
 | `apps_script_probe/` | Google-side spike for the Owner to run (V-01, V-02, V-04, V-05, V-06) |
-| `results/` | Raw evidence |
+| `results/` | Raw evidence (Drive identifiers redacted) |
+| `TFAI_ReReview_S3_Review_Request.md` | REVIEW-REQUEST TFAI-RR-S3-REV-001 |

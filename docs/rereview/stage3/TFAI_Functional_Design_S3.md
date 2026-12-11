@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-FD-S3-001 |
-| Revision | 0.1 PROPOSED (2026-12-11) |
+| Revision | 0.2 PROPOSED (2026-12-11): FU-3 binding by content hash after V-06 |
 | Prepared by | Claude (builder), Stage 3 of the re-review |
 | Status | **PROPOSED.** Documents and verification spikes only. No product code, schema migration, deployment or production change |
 | Inputs | Architecture TFAI-ARCH-S2-001 rev 0.2 and ADR rev 0.2 (commit `6a906cc`); register rev 0.5 (R1 = 120 requirements); review TFAI-RR-S2-REV-001; Owner directives to OD-042; R0 code at tag `v0.1.0-phase1` |
@@ -61,9 +61,9 @@ Spike: `stage3/db_probe/s3_probe.sql` (`agent_source_register`), tests V-03 (7 c
 
 ## 4. FU-3 Extraction records
 
-`tfai_extraction_record(source_id, drive_file_id, observed_md5, observed_revision, binding, method, fields jsonb, lines jsonb, confidence, state)`.
+`tfai_extraction_record(source_id, drive_file_id, observed_sha256, observed_md5, observed_revision, binding, method, fields jsonb, lines jsonb, confidence, state)`.
 
-- `binding = BOUND` when `observed_md5` or `observed_revision` equals the custody receipt of the source's Processed copy; otherwise `UNBOUND`.
+- `binding = BOUND` when the SHA-256 of the bytes the host read (`observed_sha256`; the Claude Drive connector can download bytes, V-06) equals the custody receipt of the source's Processed copy, or, where a connector exposes them instead, `observed_md5` or `observed_revision` match; otherwise `UNBOUND`.
 - `state`: `DRAFT` → `CONFIRMED` (operator) or `SUPERSEDED`. For a BOUND record whose validation passes (totals, balance continuity, period), confirmation is not required for draft production; for UNBOUND, the specific values used by a consequential action are shown for confirmation.
 - The host tool call `extraction_record` must name the source id; K3 refuses a source of another company (RLS).
 

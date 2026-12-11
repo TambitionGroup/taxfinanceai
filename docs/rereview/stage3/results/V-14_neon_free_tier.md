@@ -1,6 +1,6 @@
 # V-14 Neon free tier: pgcrypto, export time and size (builder evidence, 2026-12-11)
 
-Environment: new Neon project `tfai-stage3-qa-synthetic` (id `nameless-surf-00931640`), created for Stage 3 in the Owner's Neon organization, synthetic data only, compute fixed at 0.25 CU, PostgreSQL 17.12 (aarch64). Production project `holy-math-19980538` was not touched. Run through the Neon MCP connector as `neondb_owner` (not superuser, `BYPASSRLS` true).
+Environment: new Neon project `tfai-stage3-qa-synthetic`, created for Stage 3 in the Owner's Neon organization, synthetic data only, compute fixed at 0.25 CU, PostgreSQL 17.12 (aarch64). The production project was not touched. Run through the Neon MCP connector as `neondb_owner` (not superuser, `BYPASSRLS` true).
 
 | Check | Result |
 |---|---|
