@@ -100,7 +100,7 @@ Rules from the release (runbook §8.1): each root must be in My Drive (not a sha
 - Keep `20-Inbox` **flat**. Whether the verifier accepts files in sub-folders of the Inbox root is **UNVERIFIED** (the copy command requires the file to be "in the company's INBOX root" with one parent); flat is the safe choice.
 - File name convention (English, no personal identifiers): `<YYYY>_<type>_<institution>_<last4>_<period>.<ext>`, for example `2025_bank_RBC_1234_2025-03.csv`, `2025_card_AMEX_5678_2025-Q1.pdf`, `2025_invoice_out_INV-0042.pdf`, `2025_receipt_<vendor>_2025-04-17.pdf`, `2025_cra_HST-notice_2025-06.pdf`.
 - Accepted types: CSV, plain text, PDF only (`E-COPY-MEDIA` otherwise). Convert XLSX to CSV; photos of receipts to PDF.
-- **Statements must be CSV to be imported.** `statement_import` reads a CSV source through a CSV mapping; PDF text is kept as masked evidence only (`h2_i1_custody.sql`). Download each bank and card statement as CSV (transactions) **and** keep the PDF of the same period as evidence of opening and closing balances.
+- **PDF statements (correction 2026-12-11).** Put the bank's PDF statements into `20-Inbox` as they are. A PDF with a text layer is verified and its text is stored (8+-digit runs masked); the assistant reads it with `source_get` (`include_text: true`). Scanned PDFs without a text layer end as `EXTRACTION_FAILED`. The released `statement_import` accepts only a source of kind `STATEMENT_CSV` (approved scope BRS MVP 0.2 M-03: "CSV transactions or manual fields (PDF/text evidence only)"), so a PDF statement reaches the statement and balance checks through the AI-extraction bridge of §5a. An earlier version of this guide said statements must be downloaded as CSV; that was wrong as an operating rule (UL-006).
 
 ### 4.3 What the Owner touches
 
@@ -120,7 +120,7 @@ Owner commands run in the Ubuntu-24.04 terminal with the Operator environment (`
 
 | # | Who | Step | Expect |
 |---|---|---|---|
-| 1 | Owner | Collect 2025 originals: bank and card CSV (2025-01-01 to 2025-12-31, plus the December 2024 closing statement for the opening balance), the matching PDF statements, sales invoices, purchase receipts and bills, HST returns and CRA notices, payroll records if any | Files ready, named per §4.2 |
+| 1 | Owner | Collect 2025 originals: bank and card statements as PDF (2025-01-01 to 2025-12-31, plus the December 2024 statement for the opening balance); CSV only where the bank offers it, sales invoices, purchase receipts and bills, HST returns and CRA notices, payroll records if any | Files ready, named per §4.2 |
 | 2 | Owner | Create `TaxFinanceAI/<Company>/20-Inbox/` and put the files in; copy them to the independent backup | Inbox complete |
 | 3 | Owner | Drive sign-in if older than 6 days (§4.4) | `DRIVE_SIGNED_IN` twice |
 | 4 | Ops Claude | `company_list` → `company_create` (`legal_name`; Owner confirms the exact legal name) | new `company_id`, caller is OWNER |
@@ -130,7 +130,7 @@ Owner commands run in the Ubuntu-24.04 terminal with the Operator environment (`
 | 8 | Owner | Get each Inbox file id (Drive UI → *Share* → *Copy link*; the id is the part after `/d/`), then `manage.py tfai_drive_copy --company <id> --inbox-file-id <id> …` | `COPIED {inbox_file_id, copy_file_id}` per file; paste the lines to Ops Claude |
 | 9 | Ops Claude | Show the batch plan (file names and kinds); after the Owner confirms: `source_batch_open` (`batch_id` = new UUID), then `source_candidate` per file (`batch_id`, `inbox_file_id`, `copy_file_id`, `name`, `media_type`, `kind`) | candidates `PENDING` |
 | 10 | Owner | `manage.py tfai_source_verify --batch <batch_id> --as <Owner e-mail>` | each source `VERIFIED` (or `REJECTED` with reason) |
-| 11 | Ops Claude | `mapping_create` (kind `STATEMENT`) for each bank CSV format; then `statement_import` per account and period (`source_id`, `account_id`, `mapping_id`, `period_start`, `period_end`, `opening`, `closing` from the PDF statement) | balance check passes; `statement_coverage` shows no gap for 2025 |
+| 11 | Ops Claude | For PDF statements first run the bridge of §5a. Then `mapping_create` (kind `STATEMENT`) for each CSV format; then `statement_import` per account and period (`source_id`, `account_id`, `mapping_id`, `period_start`, `period_end`, `opening`, `closing` from the PDF statement) | balance check passes; `statement_coverage` shows no gap for 2025 |
 | 12 | Ops Claude | `transaction_list`, `transfer_pair`, `event_candidates` → `event_confirm`, `proposal_create`/`proposal_validate`/`proposal_submit` | drafts; Owner decides each with `proposal_decide` |
 | 13 | Ops Claude | `checklist_ontario` for tax year 2025; workpapers (`workpaper_template_list`, `workpaper_create`) | evidence list and missing facts; no tax figure |
 | 14 | ChatGPT | Cross-check per §3.3: coverage, duplicates, transfers, open exceptions | findings list to the Owner |
@@ -139,8 +139,24 @@ Owner commands run in the Ubuntu-24.04 terminal with the Operator environment (`
 
 Parameter names in steps 4–11 are taken from the database function bodies in Git (`p->>'…'`), not from a published schema (UL-001); a first call that is refused names the parameter.
 
+## 5a. PDF statement bridge (existing tools, no code change)
+
+Approved MVP scope imports statement lines from CSV or manual fields only; AI extraction of a PDF statement into statement lines is not a released tool (UL-006). Until the next version, use this bridge for each PDF statement:
+
+| # | Who | Step |
+|---|---|---|
+| a | Owner + Ops Claude | The PDF goes through §5 steps 8–10 like any original (evidence source, `VERIFIED`) |
+| b | Ops Claude | `source_get` with `include_text: true`; extract every transaction line, the opening and the closing balance into a CSV (`date,description,debit,credit,reference`), named `<pdf name>.extracted.csv`, and give the Owner the file plus a one-line summary (line count, sums, opening + credits − debits = closing) |
+| c | Owner | Spot-check against the PDF, then put the CSV into `20-Inbox`; run §5 steps 8–10 for it (`kind` `STATEMENT_CSV`; the batch note names the PDF source id) |
+| d | Ops Claude | `statement_import` with the PDF's opening and closing balances. The deterministic balance check rejects an extraction that does not add up; then coverage, duplicate detection and `transfer_pair` work as for a bank CSV |
+
+Why not `manual_record_create` per line: it keeps the source link, but manual records are not statement lines, so they get no opening/closing balance check, no `statement_coverage` and no `transfer_pair` (both read `tfai_txn_line` only, `b05_banking.sql`), and need one call per transaction. Use manual records for single documents (a receipt, an invoice), not for statements.
+
+Limits of the bridge: the link from the extracted CSV to its PDF is by name and batch note, not enforced by the system; the Owner uploads one extra file per statement.
+
 ## 6. Open points
 
 - Personal (individual) records: the product models companies. Whether the Owner's personal 2025 records are processed as a separate company is an Owner decision, not covered here.
 - A CPA member: invite with `member_invite`; the CPA's Google account must be bound by the Owner (`tfai_identity_bind`, runbook §6) before first sign-in.
+- Next version (needs an Owner change request): a tool that takes AI-extracted lines for a verified PDF statement source, runs the balance check and creates the statement after Owner confirmation, keeping the PDF as the bound source (UL-006).
 - Next-version items that would reduce Owner steps: one-command Inbox ingest (handover §5), published tool schemas (UL-001), Inbox listing without Drive UI ids (UL-005).
