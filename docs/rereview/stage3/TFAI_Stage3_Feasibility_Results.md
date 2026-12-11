@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-S3-RES-001 |
-| Revision | 0.2 (2026-12-11): Google-side probe results added (Owner ran the probe 21:32–21:38 UTC); trigger persistence still running |
+| Revision | 0.3 (2026-12-11): V-10 v2 (owner-role restore from files into a fresh release install) and the Neon owner-method check added; qualifications from TFAI-RR-S3-REV-001 recorded. Rev 0.2: Google-side probe results (Owner ran the probe 21:32–21:38 UTC) |
 | Prepared by | Claude (builder) |
 | Status | **Builder evidence only.** Not independent verification. Synthetic data only. No production access, deployment or cost |
 | Plan | Architecture rev 0.2 §9.1 (V-01…V-15) |
@@ -17,7 +17,7 @@
 | Neon | New project `tfai-stage3-qa-synthetic`, 0.25 CU, PostgreSQL 17.12; the production project was not touched |
 | Google | Owner-run Apps Script probe `stage3/apps_script_probe/` in the Owner's consumer Google account, V8 runtime; results read through the Google Drive connector, identifiers redacted in `results/V-01_02_04_05_apps_script_probe_results.json` |
 
-**Baseline:** the full R0 suite on this cluster at the tag: 755 passed, 5 skipped (Docker unavailable), 4 failed. The 4 failures are repository review-chain checks (documentation committed to the tag after the last review). Those two test files at the tested commit `61697a8`: 28 passed. So the cluster reproduces R0 behaviour. Evidence: `results/R0_baseline.txt`.
+**Baseline:** the full R0 suite on this cluster at the tag: 755 passed, 5 skipped (Docker unavailable), **4 failed**. The 4 failures are repository review-chain and admission checks (documentation committed to the tag after the last review). They stay open: the review-chain evidence must be repaired before the next release, without disabling those checks. The same two test files at the tested commit `61697a8` gave 28 passed; that explains the failures but is not a clean run at the tag. Evidence: `results/R0_baseline.txt`.
 
 ## 2. Results
 
@@ -25,14 +25,14 @@
 |---|---|---|---|---|
 | V-01 | Apps Script quotas, 20 MiB, SHA-256 speed | **PASS with a limit** | `results/V-01_02_04_05_apps_script_probe_results.json` | 20 MiB file: byte read 8.1 s, SHA-256 + MD5 in script 38.0 s, whole observation 48 s; Inbox + copy of all six files 191 s in one run (limit 6 min). At this speed one run handles about 2 × 20 MiB, and 90 min/day trigger time allows roughly 1 GB/day of verification. Enough for one operator; see F3-05 |
 | V-02 | Trigger persistence; restricted scope in a personal script | Consent: **PASS** (Owner passed the "unverified app" screen; `gmail.readonly` call succeeded). Persistence: RUNNING (hourly heartbeat started 21:38 UTC; read again after about 3 days) | as V-01 | |
-| V-03 | Agent binding, stale root, revocation, replay, overlap | **PASS** (database side, 7 tests). Apps Script overlap: **INCONCLUSIVE**, two one-off triggers were created but only one execution was recorded (it held the lock) | `results/V-03_07_08_09_db_probe_pytest.txt`, V-01 file | The database unique key alone guarantees one receipt (8 concurrent registrations → 1 receipt), so overlap safety does not depend on the script lock |
-| V-04 | H-2-equivalent receipts | **PASS** for byte proof: all 6 files, Inbox and copy SHA-256 equal; own MD5 = Drive `md5Checksum`; own SHA-256 = Drive `sha256Checksum`; SHA-256 and MD5 equal the builder's independently computed values for the 4 generated files and the PDF; M1 = M2; parent chain reaches My Drive | as V-01 | Text layer: see F3-01. Drive OCR of the PDF returned the full text (both amounts found) |
-| V-05 | Interrupted-run recovery | PARTIAL: idempotent registration PASS (database); restartable copy implemented in the probe but not exercised (only one intake run) | as V-03 | Exercise in implementation tests |
+| V-03 | Agent binding, stale root, revocation, replay, overlap | **PASS, database pattern only** (7 tests). Not yet covered: wire-byte signature, Processed root version, per-binding revoke, malformed/NULL inputs, revoke and root-change races, receipt conflict (FD rev 0.3 FU-1). Apps Script overlap: **INCONCLUSIVE**, two one-off triggers were created but only one execution was recorded (it held the lock) | `results/V-03_07_08_09_db_probe_pytest.txt`, V-01 file | The database unique key alone guarantees one receipt (8 concurrent registrations → 1 receipt), so overlap safety does not depend on the script lock |
+| V-04 | H-2-equivalent receipts | **PASS for byte-hash equality; not full H-2 equivalence** (paired WSL receipts and adverse ancestry/revision/copy cases still to test): all 6 files, Inbox and copy SHA-256 equal; own MD5 = Drive `md5Checksum`; own SHA-256 = Drive `sha256Checksum`; SHA-256 and MD5 equal the builder's independently computed values for the 4 generated files and the PDF; M1 = M2; parent chain reaches My Drive | as V-01 | Text layer: see F3-01. Drive OCR of the PDF returned the full text (both amounts found) |
+| V-05 | Interrupted-run recovery | PARTIAL: idempotent registration PASS (database); restartable copy implemented in the probe but not exercised (only one intake run). FD rev 0.3 makes the copy mapping durable in Drive (`appProperties`); interruption after copy, mid-read and lost response are implementation tests | as V-03 | Exercise in implementation tests |
 | V-06 | AI-host reading and binding to the receipt | **PASS (Claude host)**: the Drive connector read the Processed PDF text correctly and downloaded its bytes; SHA-256 of the downloaded bytes = receipt SHA-256 (`fff78f24…59e6`). The connector's metadata exposes no MD5 or revision (only etag, size, modified time). ChatGPT host: not tested by the builder | Drive connector calls, 2026-12-11 | Binding by **content hash of downloaded bytes** works and is stronger than MD5/revision (F3-06) |
 | V-07 | AI handoff and stale write | **PASS** (2 tests) | as V-03 | |
 | V-08 | Settings authority | **PASS** (1 test, 7 assertions) | as V-03 | |
 | V-09 | Fiscal periods and historical window | **PASS** (1 test) | as V-03 | Short first period, two year-ends, window before the year, duplicate re-run, cross-period refusal |
-| V-10 | Full backup and restore | **Builder PASS (data level)**; OPS-003 business checks specified, not automated; **independent execution by ChatGPT NOT_EXECUTED** | `results/V-10_backup_restore_builder.json` | 99 tables, 28,241 rows, 123 chunks; set unchanged under 10,686 concurrent writes; all chunks on the expected key; restore 0 mismatches; 61 forced-RLS tables kept. Schema made by template copy (no PG17 `pg_dump` here) |
+| V-10 | Full backup and restore | **v2 builder PASS** with the owner-role method; v1 method superseded (needs superuser/replica mode, not available on Neon). **Independent drill by ChatGPT: BLOCKED/NOT_EXECUTED** (S2R1-03 open) | `results/V-10_owner_restore_builder.json`, `results/V-10_neon_owner_method.md`, `db_probe/restore_probe_v2.py`; v1: `results/V-10_backup_restore_builder.json` | v2: source = R0 test database, target = fresh release install. Export by read-only BYPASSRLS role in 73 keyset parts while 183 concurrent writes ran; set = snapshot. Restore from files + test key only, as `tfai_migrator` (no superuser, no BYPASSRLS, no replica mode): 1,646 rows, 207 FKs re-validated, 97 triggers and 61 forced-RLS tables restored; 93/93 unchanged tables hash-equal per part; catalog fingerprints equal (policies, ACL/RLS, triggers, constraints, functions); 5/5 negative cases refused, target unchanged. Neon: same owner method run in a scratch schema as a NOBYPASSRLS role. Small data volume (1,646 rows); volume is covered by V-14 |
 | V-11 | QA isolation | PARTIAL: separate Neon project created, no production credential used | `results/V-14_neon_free_tier.md` | Second Worker not deployed (see §3) |
 | V-12 | Ordinary web authorization | Covered by R0 suite (W-05 recheck tests in the 755 passed); no new web action yet | `results/R0_baseline.txt` | Re-test when R1 web actions exist |
 | V-13 | Mail (R2) | NOT_EXECUTED | — | R2 not authorized |
@@ -43,7 +43,9 @@
 
 1. About 3 days from now, run `probeReport` once more in the Apps Script project (trigger persistence), then `probeCleanup`.
 2. Decide whether a **test Worker** may be deployed to workers.dev under the Owner's Cloudflare account for V-11 and V-15 (synthetic only, free plan, no production change).
-3. Keep or delete the Neon project `tfai-stage3-qa-synthetic`.
+3. Keep or delete the Neon project `tfai-stage3-qa-synthetic` (recommended: keep until the independent drill has run; it is the proposed drill surface, OI-S3-05).
+4. Decide D-S3-01 (INT-015 versus INT-016, FD rev 0.3 §13).
+5. Decide whether to authorize R1 implementation (TFAI-RR-S3-REV-001 Q6 recommends that the Owner may, once the corrections are incorporated or tracked).
 
 ## 4. Findings so far
 
@@ -56,3 +58,12 @@
 | F3-05 | Hashing in Apps Script is slow (about 1.9 s per MiB for SHA-256 + MD5); Drive itself returns `sha256Checksum`, which equalled the script's own SHA-256 for every file | Option for the release design: compute SHA-256 in the script only for the copy and accept Drive's `sha256Checksum` for the Inbox file, or drop MD5. Keeping full own hashing is feasible at the stated volume; a change to H-2 needs independent review |
 | F3-06 | The AI host's Drive connector gives no MD5/revision but can download bytes | FU-3 binds an extraction when the SHA-256 of the bytes the host read equals the receipt; MD5/revision is the fallback where a connector exposes it |
 | F3-07 | Drive's OCR conversion produced the PDF text exactly | Usable as an optional K4 aid for text PDFs; scanned-image quality not tested |
+| F3-08 | `session_replication_role` cannot be set by any Neon role available to the project (S3R1-01) | Restore as the release table owner: NO FORCE RLS, DISABLE TRIGGER USER, drop and re-add FKs, all in one transaction (FD rev 0.3 FU-8); verified locally on the full schema and on Neon in a scratch schema |
+| F3-09 | Under FORCE RLS the table owner sees no rows, so an emptiness check run by the owner before lifting FORCE always passes | The restore lifts FORCE (inside its transaction) before checking that the target is empty |
+| F3-10 | `ALTER TABLE … FORCE ROW LEVEL SECURITY` fails while deferred constraint-trigger events are pending | `SET CONSTRAINTS ALL IMMEDIATE` before re-forcing RLS |
+| F3-11 | The R0 Operator backup module (`operations/backup.py`, b19 helpers) already provides manifest, schema fingerprint, sequences, source inventory, backup fence and restore quarantine; rev 0.2 did not reuse it | FD rev 0.3 §0: reused; only the restore loading step changes |
+
+## 5. Identifier exposure in history (S3R1-07)
+
+Commit `de64c98` on the PR branch contains two Neon **project identifiers** (the QA project and the production project) in two result files. They were removed from the current tree in `28ff80b`. Classification: identifiers, not credentials. A search of that commit found no password, role secret, connection string with a password, API key or endpoint host. Neon access needs an authenticated Neon account or a role password, neither of which was committed. The repository is private. History was not rewritten (auto mode refused a force-push and the Owner has not authorized one); rewriting it stays the Owner's choice.
+
