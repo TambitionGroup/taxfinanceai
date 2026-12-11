@@ -1,0 +1,118 @@
+Requirement_ID,Family,Capability_ID,Delivered_In_v0.1,Components,Architecture_Decisions,Reuse_Note
+CORE-006,CORE,C01,PARTIAL_SIMPLIFIED,K3,AD-01,Extend existing implementation
+CORE-007,CORE,C01,PARTIAL,K3,AD-01,Extend existing implementation
+CORE-009,CORE,C01,PARTIAL,K3,AD-01,Extend existing implementation
+CORE-011,CORE,C01,NONE,K3,AD-01,New
+CORE-015,CORE,C01,NONE,K3,AD-01,New
+SET-001,SET,C01,PARTIAL_SIMPLIFIED,K3; K4 (settings file import),AD-09,Extend existing implementation
+SET-004,SET,C01,PARTIAL,K3; K4 (settings file import),AD-09,Extend existing implementation
+SET-005,SET,C01,NONE,K3; K4 (settings file import),AD-09,New
+SET-006,SET,C01,PARTIAL_SIMPLIFIED,K3; K4 (settings file import),AD-09,Extend existing implementation
+SET-008,SET,C01,PARTIAL,K5 (settings file); K4; K3,AD-09,Extend existing implementation
+SET-011,SET,C01,NONE,K3; K4 (settings file import),AD-09,New
+SET-012,SET,C01,NONE,K3; K4 (settings file import),AD-09,New
+SET-013,SET,C01,NONE,K3; K4 (settings file import),AD-09,New
+SET-014,SET,C01,NONE,K3; K4 (settings file import),AD-09,New
+SRC-007,SRC,C02,PARTIAL,K4; K3,AD-02,Extend existing implementation
+INT-001,INT,C03,PARTIAL,K1; K3; K4 (intake),AD-02; AD-03; AD-05,Extend existing implementation
+INT-002,INT,C03,PARTIAL,K1; K3; K4 (intake),AD-02; AD-03; AD-05,Extend existing implementation
+INT-003,INT,C03,NONE,K1; K3; K4 (intake),AD-02; AD-03; AD-05,New
+INT-004,INT,C03,PARTIAL,K1; K3; K4 (intake),AD-02; AD-03; AD-05,Extend existing implementation
+INT-005,INT,C03,PARTIAL_SIMPLIFIED,K1; K3; K4 (intake),AD-02; AD-03; AD-05,Extend existing implementation
+INT-006,INT,C03,PARTIAL_SIMPLIFIED,K1; K3; K4 (intake),AD-02; AD-03; AD-05,Extend existing implementation
+INT-007,INT,C03,NONE,K1; K3; K4 (intake),AD-02; AD-03; AD-05,New
+INT-014,INT,C03,NONE,K1; K3; K4 (intake),AD-02; AD-03; AD-05,New
+INT-015,INT,C03,NONE,K1; K3; K4 (intake),AD-02; AD-03; AD-05,New
+INT-016,INT,C03,PARTIAL,K4; K3; K2 (web confirm),AD-02; AD-03; AD-05,Extend existing implementation
+DOC-005,DOC,C02,PARTIAL,K4; K3; K5,AD-02; AD-03,Extend existing implementation
+DOC-006,DOC,C02,PARTIAL,K4; K3; K5,AD-02; AD-03,Extend existing implementation
+DOC-013,DOC,C02,NONE,K4; K3; K5,AD-02; AD-03,New
+BNK-002,BNK,C05,PARTIAL,K3,AD-01,Extend existing implementation
+BNK-004,BNK,C05,PARTIAL_SIMPLIFIED,K3,AD-01,Extend existing implementation
+BNK-005,BNK,C05,PARTIAL,K3,AD-01,Extend existing implementation
+BNK-006,BNK,C05,PARTIAL_SIMPLIFIED,K3,AD-01,Extend existing implementation
+BNK-008,BNK,C05,PARTIAL,K3,AD-01,Extend existing implementation
+BNK-009,BNK,C05,PARTIAL,K3,AD-01,Extend existing implementation
+BNK-010,BNK,C05,PARTIAL,K3,AD-01,Extend existing implementation
+BNK-011,BNK,C05,PARTIAL_SIMPLIFIED,K3,AD-01,Extend existing implementation
+BNK-013,BNK,C05,PARTIAL,K3,AD-01,Extend existing implementation
+BNK-014,BNK,C05,NONE,K3,AD-01,New
+LED-002,LED,C06,PARTIAL_SIMPLIFIED,K3; K7,AD-01,Extend existing implementation
+LED-003,LED,C06,NONE,K3; K7,AD-01,New
+LED-004,LED,C06,PARTIAL,K3; K7,AD-01,Extend existing implementation
+LED-005,LED,C06,NONE,K3; K7,AD-01,New
+LED-006,LED,C06,PARTIAL_SIMPLIFIED,K3; K7,AD-01,Extend existing implementation
+LED-008,LED,C06,NONE,K3; K7,AD-01,New
+LED-009,LED,C06,NONE,K3; K7,AD-01,New
+CLS-001,CLS,C06,PARTIAL,K3,AD-01,Extend existing implementation
+AP-001,AP,C09,NONE,K1; K3,AD-01,New
+AP-002,AP,C09,PARTIAL,K1; K3,AD-01,Extend existing implementation
+AP-003,AP,C09,PARTIAL,K1; K3,AD-01,Extend existing implementation
+AP-006,AP,C09,PARTIAL_SIMPLIFIED,K1; K3,AD-01,Extend existing implementation
+TAX-002,TAX,C16,PARTIAL_SIMPLIFIED,K3,AD-01,Extend existing implementation
+TAX-003,TAX,C16,PARTIAL,K3,AD-01,Extend existing implementation
+TAX-025,TAX,C16,NONE,K3,AD-01,New
+PAY-010,PAY,C14,PARTIAL,K3,AD-01,Extend existing implementation
+AI-001,AI,C19,DIFFERENT_MECHANISM,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-010,AI,C19,PARTIAL,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-012,AI,C19,DIFFERENT_MECHANISM,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-013,AI,C19,DIFFERENT_MECHANISM,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-014,AI,C19,PARTIAL_SIMPLIFIED,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-018,AI,C19,PARTIAL,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-019,AI,C19,PARTIAL,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-021,AI,C19,PARTIAL_SIMPLIFIED,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-022,AI,C19,PARTIAL_SIMPLIFIED,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-023,AI,C19,PARTIAL_SIMPLIFIED,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-024,AI,C19,PARTIAL_SIMPLIFIED,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-026,AI,C19,PARTIAL_SIMPLIFIED,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-029,AI,C19,NONE,K1; K2; K3,AD-10; AD-11,New
+AI-030,AI,C19,PARTIAL,K1; K2; K3,AD-10; AD-11,Extend existing implementation
+AI-031,AI,C19,NONE,K1; K2; K3,AD-10; AD-11,New
+AI-032,AI,C19,NONE,K2; K3,AD-10; AD-11,New
+SKL-001,SKL,C19,PARTIAL_SIMPLIFIED,K1; K3,AD-01,Extend existing implementation
+SKL-002,SKL,C19,PARTIAL_SIMPLIFIED,K1; K3,AD-01,Extend existing implementation
+SKL-005,SKL,C19,PARTIAL_SIMPLIFIED,K1; K3,AD-01,Extend existing implementation
+SKL-008,SKL,C19,PARTIAL_SIMPLIFIED,K1; K3,AD-01,Extend existing implementation
+SKL-009,SKL,C19,PARTIAL,K1; K3,AD-01,Extend existing implementation
+GATE-004,GATE,C20,PARTIAL,K3; K2 (web),AD-01,Extend existing implementation
+GATE-006,GATE,C20,PARTIAL_SIMPLIFIED,K3; K2 (web),AD-01,Extend existing implementation
+EXC-001,EXC,C21,PARTIAL_SIMPLIFIED,K3,AD-01,Extend existing implementation
+EXC-002,EXC,C21,PARTIAL_SIMPLIFIED,K3,AD-01,Extend existing implementation
+EXC-003,EXC,C21,PARTIAL,K3,AD-01,Extend existing implementation
+EXC-004,EXC,C21,PARTIAL,K3,AD-01,Extend existing implementation
+EXC-005,EXC,C21,PARTIAL,K3,AD-01,Extend existing implementation
+EXC-008,EXC,C21,PARTIAL,K3,AD-01,Extend existing implementation
+UI-001,UI,C22,NONE,K2 (web app); K3,AD-13,New
+UI-002,UI,C22,PARTIAL,K2 (web app); K3,AD-13,Extend existing implementation
+UI-005,UI,C22,PARTIAL,K2 (web app); K3,AD-13,Extend existing implementation
+UI-007,UI,C22,PARTIAL,K2 (web app); K3,AD-13,Extend existing implementation
+UI-008,UI,C22,PARTIAL,K2 (web app); K3,AD-13,Extend existing implementation
+UI-010,UI,C22,PARTIAL_SIMPLIFIED,K2 (web app); K3,AD-13,Extend existing implementation
+UI-011,UI,C22,PARTIAL,K2 (web app); K3,AD-13,Extend existing implementation
+UI-012,UI,C22,NONE,K2 (web app); K3,AD-13,New
+UI-013,UI,C22,NONE,K2 (web app); K3,AD-13,New
+NFR-006,NFR,C23,PARTIAL,K2; K3; K4,AD-01,Extend existing implementation
+NFR-007,NFR,C23,PARTIAL_SIMPLIFIED,K2; K3; K4,AD-01,Extend existing implementation
+NFR-013,NFR,C23,PARTIAL_SIMPLIFIED,K2; K3; K4,AD-01,Extend existing implementation
+NFR-015,NFR,C23,PROCESS,K2; K3; K4,AD-01,New
+NFR-017,NFR,C23,PROCESS,K2; K3; K4,AD-01,New
+NFR-018,NFR,C23,PARTIAL_SIMPLIFIED,K2; K3; K4,AD-01,Extend existing implementation
+NFR-019,NFR,C23,PARTIAL,K2; K3; K4,AD-01,Extend existing implementation
+REL-005,REL,C24,PROCESS,K8,AD-01,New
+YIN-001,YIN,C04,NONE,K3; K4,AD-09,New
+YIN-002,YIN,C04,NONE,K3; K4,AD-09,New
+YIN-003,YIN,C04,NONE,K3; K4,AD-09,New
+YIN-004,YIN,C04,NONE,K3; K4,AD-09,New
+YIN-005,YIN,C04,NONE,K3; K4,AD-09,New
+YIN-006,YIN,C04,NONE,K3; K4,AD-09,New
+YIN-007,YIN,C04,NONE,K3; K4,AD-09,New
+YIN-009,YIN,C04,NONE,K3; K5 (settings file),AD-09,New
+OPS-001,OPS,C23,NONE,K2; K3; K4; K8; K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
+OPS-002,OPS,C23,NONE,K2; K3; K4; K8; K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
+OPS-003,OPS,C23,PARTIAL,K9; K3; K4,AD-06; AD-07; AD-08; AD-12; AD-14,Extend existing implementation
+OPS-004,OPS,C23,NONE,K2; K3; K4; K8; K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
+OPS-005,OPS,C23,NONE,K2; K3; K4; K8; K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
+OPS-006,OPS,C23,NONE,K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
+OPS-007,OPS,C23,NONE,K8,AD-06; AD-07; AD-08; AD-12; AD-14,New
+OPS-008,OPS,C23,NONE,K2; K3; K4; K8; K9,AD-06; AD-07; AD-08; AD-12; AD-14,New
+OPS-009,OPS,C23,NONE,K4; K3; K5,AD-06; AD-07; AD-08; AD-12; AD-14,New
