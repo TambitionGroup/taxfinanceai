@@ -3,16 +3,16 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-FD-S3-001 |
-| Revision | 0.4 PROPOSED (2026-12-11): findings S3R2-01…04 of TFAI-RR-S3-REV-002 processed (§4 trusted parser provenance, §7 task write fence, §8 backup role boundary, §9 transactional sequence restore and failed-target rule); new Owner directives OD-044 (PWA interface design, §14 FU-11) and OD-045 (dynamic AI instruction file, §15 FU-12). Rev 0.3: findings S3R1-01…07 processed; owner-role restore; R0 backup module reused; OD-043 applied |
-| Previous revisions | 0.3 (commit `aa6f9a7`, independently reviewed in TFAI-RR-S3-REV-002: CHANGES_REQUIRED); 0.2 (commit `28ff80b`, reviewed in TFAI-RR-S3-REV-001); 0.1 (commit `de64c98`) |
+| Revision | 0.5 (2026-12-12): Owner directives OD-046…OD-051 and reviewer findings S3R3-01…04 of the final Stage 3 review TFAI-RR-S3-REV-003 applied: §3 on-demand intake (OD-046), §7 simplified task control (OD-050, S3R3-02), §8 staging ownership (S3R3-01), §2/§4 tool catalogue (S3R3-04), §14 classical dark theme and company logo (OD-047), §15 AI-maintained instruction file (OD-048, S3R3-03), new §16 FU-13 issue log (OD-049) and §17 FU-14 AI-run testing (OD-051). Rev 0.4: S3R2-01…04, OD-044, OD-045. Rev 0.3: S3R1-01…07, owner-role restore, OD-043 |
+| Previous revisions | 0.4 (commit `e02ecdf`, reviewed in TFAI-RR-S3-REV-003: ACCEPT_WITH_OWNER_DIRECTIVES_AND_REQUIRED_CORRECTIONS, final round); 0.3 (commit `aa6f9a7`, TFAI-RR-S3-REV-002: CHANGES_REQUIRED); 0.2 (commit `28ff80b`, TFAI-RR-S3-REV-001); 0.1 (commit `de64c98`) |
 | Prepared by | Claude (builder), Stage 3 of the re-review |
-| Status | **PROPOSED.** Documents and verification spikes only. No product code, schema migration, deployment or production change |
-| Inputs | Architecture TFAI-ARCH-S2-001 rev 0.2 and ADR rev 0.2 (commit `6a906cc`); register (398 rows, R1 = 123 requirements, after UI-014, UI-015 and AI-033 were added for OD-044/OD-045); reviews TFAI-RR-S2-REV-001, TFAI-RR-S3-REV-001 and TFAI-RR-S3-REV-002; Owner directives to OD-045; R0 code at tag `v0.1.0-phase1` |
-| Companion | `TFAI_Stage3_Feasibility_Results.md` rev 0.4 (V-01…V-17 results and evidence); `TFAI_ReReview_S3_REV001_Response.md`; `TFAI_ReReview_S3_REV002_Response.md` |
+| Status | **STAGE 3 DESIGN REVIEW CLOSED by Owner direction** (TFAI-RR-S3-REV-003 §5: final round, no REV-004). Rev 0.5 applies that round's Owner directives and narrow findings and is the R1 functional design baseline; it was not re-reviewed, by the Owner's direction. Design only: no product code, migration, deployment or production change. R1 coding needs the Owner's coding authorization |
+| Inputs | Architecture TFAI-ARCH-S2-001 rev 0.2 and ADR rev 0.2 (commit `6a906cc`); register (401 rows, R1 = 126 requirements, after UI-014…UI-016, AI-033, OPS-011 and OPS-012 were added for OD-044…OD-051); reviews TFAI-RR-S2-REV-001 and TFAI-RR-S3-REV-001…003; Owner directives to OD-051; R0 code at tag `v0.1.0-phase1` |
+| Companion | `TFAI_Stage3_Feasibility_Results.md` rev 0.4 (V-01…V-17 results and evidence); `TFAI_ReReview_S3_REV001_Response.md`; `TFAI_ReReview_S3_REV002_Response.md`; `TFAI_ReReview_S3_REV003_Response.md` |
 
 This document specifies **what changes from R0** for R1. Everything not named here stays as built and tested in R0 (W-01…W-13, H-2 custody, tool functions, Owner Gate, readback, exceptions, export, Operator backup/restore).
 
-The findings are reviewer recommendations. The design choices below are the builder's response; they are not Owner approval. Owner decisions and directives are marked as such: OD-043 (§13) amends the INT-015 acceptance criterion; OD-044 and OD-045 (Owner, 2026-12-11 23:10 UTC) add FU-11 and FU-12.
+The findings are reviewer recommendations. The design choices below are the builder's response; they are not Owner approval. Owner decisions and directives are marked as such: OD-043 (§13) amends the INT-015 acceptance criterion; OD-044 and OD-045 (Owner, 2026-12-11 23:10 UTC) add FU-11 and FU-12; OD-046…OD-051 (recorded in TFAI-RR-S3-REV-003) amend FU-2, FU-6, FU-11, FU-12 and add FU-13 and FU-14.
 
 ## 0. R0 mechanisms reused (correction to rev 0.2)
 
@@ -33,7 +33,7 @@ The R0 Operator CLI path (age, superuser or BYPASSRLS operator role) stays avail
 | Unit | Purpose | Requirements | Architecture |
 |---|---|---|---|
 | FU-1 Agent registration and binding | Register the K4 agent of an installation, bind it to companies, revoke it | INT-016, SRC-009 | §4.1.1, AD-15 |
-| FU-2 Automatic intake | Scheduled byte-proof intake from registered Inbox roots | INT-016, OPS-001, YIN-006 | §4.1, AD-02, AD-03 |
+| FU-2 On-demand intake | Byte-proof intake from registered Inbox roots when requested (OD-046) | INT-016, OPS-001, YIN-006 | §4.1, AD-02, AD-03 |
 | FU-3 Extraction records | Per-value claims bound or unbound to receipts; trusted parser path | INT-002, INT-015, CORE-007, OD-043 | §4.2, AD-05 |
 | FU-4 Settings file | One editing input, one authority | SET-001…SET-014, OD-029 | §4.6, AD-09 |
 | FU-5 Fiscal periods and Yearly-Intake | Company fiscal periods, intake window, attribution | YIN-001…YIN-010 | §4.9 |
@@ -42,8 +42,10 @@ The R0 Operator CLI path (age, superuser or BYPASSRLS operator role) stays avail
 | FU-8 Restore and drill | Complete restore into an isolated, release-migrated database; checks | OPS-003, NFR-006 | §4.5, AD-08 |
 | FU-9 Deployment profiles | Ordinary, CPA, maintainer | OPS-006, OPS-010 | §7.1, AD-12 |
 | FU-10 Mail (R2, outline only) | Message-level folder intake | EML-008, EML-011…EML-014 | §4.3, AD-04 |
-| FU-11 PWA interface (OD-044) | Installable app, artistic multi-colour design system, touch-first humane interaction | UI-001, UI-011…UI-015 | AD-13, AD-17 |
-| FU-12 Dynamic AI instruction file (OD-045) | Owner-editable run-time instructions and temporary corrections, absorbed at the next release | AI-033, AI-023 | AD-18 |
+| FU-11 PWA interface (OD-044, OD-047) | Installable app, classical European dark theme, company logo, touch-first humane interaction | UI-001, UI-011…UI-016 | AD-13, AD-17 |
+| FU-12 Dynamic AI instruction file (OD-045, OD-048) | AI-maintained run-time instructions and temporary corrections, absorbed at the next release | AI-033, AI-023 | AD-18 |
+| FU-13 Issue log (OD-049) | Engineering workflow: AI-managed issue log in GitHub Issues and the Engineering Knowledge Base | OPS-011 | AD-20 |
+| FU-14 AI-run testing and maintenance (OD-051) | Engineering workflow: who tests, what is kept, when the Owner is involved | OPS-012, OPS-003 | — |
 
 ## 2. FU-1 Agent registration and binding (S3R1-02)
 
@@ -70,7 +72,7 @@ sig = hex(HMAC-SHA256(agent_key, UTF-8(string_to_sign)))
 
 **Races.** The registration transaction reads the agent, the binding and both roots `FOR SHARE`; revoke and root change take `FOR UPDATE` on the same rows. A registration either commits before the revoke or root change, or waits and is then refused. Native row locks only.
 
-**Agent tool set (complete):** `agent_roots`, `agent_source_register`, `agent_run_requests`, `agent_settings_import`, `agent_backup_begin`, `agent_backup_part`, `agent_backup_complete` (the three backup tools need `backup_authority`), `agent_report_exception`. In R2 add `agent_mail_cursor`, `agent_mail_register`. Nothing else is callable with an agent credential.
+**Agent tool set (complete, rev 0.5):** `agent_roots`, `agent_run_requests` (pending intake requests, FU-2), `agent_source_register`, `agent_parse_source` (signed bytes for the K3 parser, FU-3), `agent_settings_import`, `agent_instructions_import` (FU-12), `agent_branding_import` (logo, FU-11), `agent_backup_begin`, `agent_backup_part`, `agent_backup_complete` (the three backup tools need `backup_authority`), `agent_report_exception`. In R2 add `agent_mail_cursor`, `agent_mail_register`. Nothing else is callable with an agent credential. Operator and AI-host tools added in R1 for these units: `intake_request` (FU-2), `instructions_get` (FU-12); everything else is the R0 catalogue. Tests cover every listed tool with an agent credential, a company-only agent and an operator session.
 
 **Duplicate registration.** For an existing (company, Drive file id, head revision), K3 compares the stored receipt with the new one (SHA-256, MD5, size, Processed copy id, copy revision). Equal → `ALREADY_REGISTERED` (success). Different → `E-RECEIPT-CONFLICT`, nothing is overwritten, and a local exception is raised for that source.
 
@@ -80,9 +82,15 @@ Spike: `stage3/db_probe/s3_probe.sql`, V-03 (7 cases) PASS at rev 0.2. The rev 0
 
 ## 3. FU-2 Automatic intake (S3R1-02, S3R1-03)
 
-**Trigger:** K4 every 15 minutes; earlier when `agent_run_requests` returns a request. Each run has a time budget of 4.5 minutes (the Apps Script limit is 6); a run stops taking new files when the budget is used and the next run continues.
+**Trigger (rev 0.5, OD-046: on demand).** Intake runs only when requested. Entry points: the AI chat (Claude or ChatGPT calls `intake_request(company_id, scope)`), the web app's *Process Inbox* button, *Upload and process* after the operator has put files into the Inbox (through the Drive app or the AI host's Drive connector; R1 does not upload through the Worker, which holds no Google token, AD-05), and Yearly-Intake for a company, fiscal period and history window (FU-5). Each call writes an intake request row in K3 (company, scope, requester, time; idempotent per open request) and then wakes K4:
 
-**Per run:** take the `LockService` script lock or end; `agent_roots`; for each ACTIVE binding, list the direct children of its Inbox root; for each file not yet registered at its head revision:
+1. K3 (through K2) sends one signed HTTPS `POST` to the K4 Apps Script web-app URL registered for the installation (deployed *execute as me*). The body carries only the agent id, a timestamp, a nonce and an HMAC under the agent key; no file data and no instruction. The script verifies it, creates a one-off time-driven trigger that fires within about a minute, and returns at once, so the Worker never waits for the run.
+2. The triggered run calls `agent_run_requests`, processes exactly the requested scopes, reports progress, and deletes its one-off trigger. A forged or replayed wake-up can at most cause a run that finds no request.
+3. If the wake-up fails (script not deployed, quota), the request stays pending, the web app and the AI chat show it, and the operator can run the script's *Process now* menu item; nothing is lost.
+
+Periodic Inbox scanning is a setting, OFF by default (when ON, at most hourly, and the run exits at once when no request and no new file exists). No frequent empty polling. The daily backup trigger (FU-7) is unchanged. Each run has a time budget of 4.5 minutes (the Apps Script limit is 6); a run stops taking new files when the budget is used and wakes itself once more for the rest. Platform limits to document and verify (V-18): one-off trigger delay and the 20-triggers-per-script limit, simultaneous executions, web-app quotas and daily trigger runtime on a consumer account.
+
+**Per run:** take the `LockService` script lock or end; `agent_run_requests`; `agent_roots`; for each ACTIVE binding in the requested scope, list the direct children of its Inbox root; for each file not yet registered at its head revision:
 
 | Step | Action | Failure handling |
 |---|---|---|
@@ -116,7 +124,7 @@ Step 2 makes the copy mapping durable in Drive itself: an interruption between c
 
 **Method (rev 0.4, S3R2-01: who may establish it).** `method`, `method_version` and the value states are written only by K3 functions; a caller never supplies them, and a request that names a method or a state is refused (`E-METHOD-NOT-CALLER`).
 
-- **PARSER path.** A deterministic parser is part of the release: `tfai_parser(id, version, format, code_sha256, status)` rows are installed by the release migration, never by a host or an agent. The parser runs **inside K3** (database function, as R0 already parses ledger CSV exports with `tfai_csv_mapping`). Its input is the file bytes delivered over the signed agent channel (FU-1) in the same call as, or after, the receipt of that copy: K3 computes the SHA-256 of the bytes itself and runs the parser only if it equals the receipt's SHA-256 of the Processed copy; otherwise `E-PARSER-BYTES`. The record gets `binding = BOUND`, `method = PARSER`, `method_version = <parser id>@<version>`, both written by K3. R1 parser formats: CSV and plain-text exports (bank, card, investment and ledger CSV with a registered mapping), up to 5 MiB. Every other format (PDF, images, XLSX, DOCX) is extracted by the AI host and is `AI:<host>` or `OCR`.
+- **PARSER path.** A deterministic parser is part of the release: `tfai_parser(id, version, format, code_sha256, status)` rows are installed by the release migration, never by a host or an agent. The parser runs **inside K3** (database function, as R0 already parses ledger CSV exports with `tfai_csv_mapping`). Its input is the file bytes delivered over the signed agent channel by `agent_parse_source(company, source_id, copy_file_id, copy_revision, bytes_base64)` after the receipt of that copy (K4 sends it in the same intake run, for registered CSV/text sources): K3 computes the SHA-256 of the bytes itself and runs the parser only if it equals the receipt's SHA-256 of the Processed copy; otherwise `E-PARSER-BYTES`. The record gets `binding = BOUND`, `method = PARSER`, `method_version = <parser id>@<version>`, both written by K3. R1 parser formats: CSV and plain-text exports (bank, card, investment and ledger CSV with a registered mapping), up to 5 MiB. Every other format (PDF, images, XLSX, DOCX) is extracted by the AI host and is `AI:<host>` or `OCR`.
 - **Host path.** Values submitted by an AI host session (OAuth, MCP tools) are always recorded as `AI:<host>` (or `OCR` when the host says so); the host label is recorded, not trusted. A host cannot obtain `PARSER` by reporting a matching hash: a matching hash shows which bytes the host claims to have read, not that a registered parser produced the values. Where the bytes cannot reach K3 (connector or size limit), the record stays on the host path and needs confirmation (OD-043 unchanged).
 - Every value has a `locator` (page and line, sheet and cell, or row number).
 
@@ -157,19 +165,22 @@ Spike tests V-09 PASS at rev 0.2 (independent periods, historical window, exact 
 
 ## 7. FU-6 Task handoff (S3R1-06)
 
-Reuse `tfai_task`, `tfai_task_run`, `tfai_task_checkpoint`. Add `generation` and AI-029 states (OPEN, RUNNING, WAITING_OPERATOR, CANCELLED, TIMED_OUT, DONE), `host_label` (recorded, not proof), and the **pins**: period id, pinned source set (ids and SHA-256), Skill id and version, rule-pack version. `RUNNING` past its timeout reads as `TIMED_OUT` (view; no scheduler). Kept R0 tools: `task_create`, `task_get`, `task_list`, `task_run_start`, `task_run_result`, `task_switch_provider`; added: `task_checkpoint`, `task_cancel`, `task_restart` (new generation).
+Reuse `tfai_task`, `tfai_task_run`, `tfai_task_checkpoint`. Add AI-029 states (OPEN, RUNNING, WAITING_OPERATOR, CANCELLED, TIMED_OUT, DONE), `host_label` (recorded, not proof), and the **pins**: period id, pinned source set (ids and SHA-256), Skill id and version, rule-pack version. `RUNNING` past its timeout reads as `TIMED_OUT` (view; no scheduler). Kept R0 tools: `task_create`, `task_get`, `task_list`, `task_run_start`, `task_run_result`, `task_switch_provider`; added: `task_checkpoint`, `task_cancel`, `task_restart` (new generation).
 
-**Write fence (rev 0.4, S3R2-04).** One rule, native transaction and row lock only:
+**Task write control (rev 0.5, OD-050 and S3R3-02: simplified).** The rev 0.4 run/generation/run-binding layer is withdrawn. What remains reuses R0 records and native transactions only:
 
-1. **Run and generation.** `generation` increases on every `task_run_start`, `task_switch_provider`, `task_restart` and `task_cancel`, and on the first access after a time-out. A task has at most one current run (`tfai_task.current_run_id`; a unique partial index allows one RUNNING run per task). Two runs can never share a generation.
-2. **Run binding.** `task_run_start` records on the run the caller's grant: user, company, role, host connection id and the provider authorization it used (AI-032, reused). The run's deadline is set from the task's time-out.
-3. **The check.** Every task-scoped financial write runs one transaction that first takes `SELECT … FOR UPDATE` on the task row (the same row that cancel, switch, restart and time-out update) and then checks together: the request's run id equals `current_run_id`; the run's generation equals the task's generation; the task state is `RUNNING` (not OPEN, WAITING_OPERATOR, CANCELLED, TIMED_OUT or DONE); `now()` is before the run deadline (a write after the deadline marks the task TIMED_OUT, increases the generation, and is refused, so no scheduler is needed); the caller is the run's grant holder and that grant is still current (membership active, provider authorization unchanged); object `expected_version`; period OPEN and equal to the pin; each pinned source still registered with the pinned SHA-256; Skill and rule-pack versions equal to the pins; the instruction-file version pin (FU-12) is recorded. Then the write, and the task row's version increases in the same transaction. Any failure → `E-TASK-STALE` with the failing item, written to the audit log as `TASK_STALE_REJECTED`; nothing else changes.
-4. **Cancel, switch, restart.** Each takes the same row lock, changes the state, increases the generation and clears or replaces `current_run_id` in one transaction. A concurrent write either commits before it (and is in the record) or waits and is then refused.
-5. **No bypass by omitting task context.** While a host connection has a RUNNING run for a company, a financial write from that connection for that company without the run reference is refused (`E-TASK-CONTEXT-REQUIRED`). Writes from the web app (UI-012) and from host sessions with no running run stay ordinary authorized operations under R0 authorization; no task wrapper is required for them.
+1. **Task record.** `tfai_task` keeps id, company, state (OPEN, RUNNING, WAITING_OPERATOR, CANCELLED, TIMED_OUT, DONE), a **current task version**, the checkpoint, the pins, an optional deadline and the recorded host label. There is no generation number, no run binding and no host identity check beyond the R0 authorization of the caller (native AI account and company grant).
+2. **Every write carries the object version.** As in R0, each financial write names the `expected_version` of the object it changes; a stale version is refused. This alone stops a stale result from overwriting a current record, whether or not a task is involved.
+3. **Task-associated writes carry the task version.** An object created under a task records its task id. A write to such an object, or a write that names a task, must carry that task's current version. In one transaction: lock the task row (`SELECT … FOR UPDATE`, an ordinary row lock); then check the state is OPEN or RUNNING, the deadline (if set) has not passed (checked after the lock was obtained), the task version equals the one sent, the period and pins still hold, and the object version; write; increase the task version and store the checkpoint. Any failure → `E-TASK-STALE`, audited as `TASK_STALE_REJECTED`.
+4. **Omitted context gives no authority (S3R3-02).** A write to a task-associated object whose task is OPEN or RUNNING without the task version is refused (`E-TASK-CONTEXT-REQUIRED`), so a cancelled or superseded host session cannot get around the check by leaving the task out. After the task is CANCELLED, TIMED_OUT or DONE, its objects are ordinary records: further writes are ordinary authorized operations and are still bound to the object version (point 2), so an old result with an old object version is refused.
+5. **Switch, cancel, restart, retry.** Switching host (`task_switch_provider`), cancelling, restarting or retrying updates the state and checkpoint and increases the task version in one transaction under the same row lock; results computed against the earlier version are refused.
+6. **Ordinary operations.** Web-app operations (UI-012) and MCP calls outside a task need no task wrapper; they keep R0 authorization, object versions, idempotency and the Owner Gate.
+
+No identity service, lock manager, redundant generation control, scheduler or workflow engine.
 
 **Reused, not rebuilt:** R0 idempotency keys; approval bound to object version and hash; exceptions. An ambiguous external outcome (AI-031) is an exception on that operation; actions that reference it are refused until it is resolved; other tasks continue. Grants: task tools stay company-scoped through R0 authorization.
 
-Spike tests V-07 PASS at rev 0.2 (checkpoint CAS and lazy timeout only). Implementation tests: cancel, switch and time-out each against a concurrent write (both orders); two `task_run_start` calls racing for one task; a write with the previous run id after a switch; a write without task context from a connection with a running run; a write after grant revocation; changed pins; and an ordinary web-app operation with no task.
+Spike tests V-07 PASS at rev 0.2 (checkpoint CAS and lazy timeout only). Implementation tests: a stale result after a host switch (old task version) refused; cancel and retry against a concurrent write (both orders); a write to a task-associated object of a RUNNING task without task context refused; a write after the deadline when the lock was waited for; a write to an object of a cancelled task with an old object version refused; changed pins; an ordinary web-app operation and an ordinary MCP operation with no task succeed.
 
 ## 8. FU-7 Backup files (S3R1-05)
 
@@ -190,7 +201,7 @@ K2 holds the `tfai_backup` connection string as its own secret, used only by the
 
 **Scope.** Every table of the release schema (`public`) except `django_session` (as R0). The `tfai_bk` staging and set-management tables are not exported, so a set never contains earlier ciphertext. Credential-bearing columns listed in the release's credential inventory (for example the agent HMAC key) are exported as NULL and named in the manifest (`redacted_columns`); after a restore every agent is REVOKED and must be registered again, and no secret in a restored target can produce an outbound effect. Password hashes of web users are kept (they are needed to sign in and are not usable as outbound credentials). The restore check treats redacted columns as expected differences.
 
-**Materialize (`agent_backup_begin`).** One function call, one transaction at REPEATABLE READ: take the R0 backup fence; for each table, read rows in primary-key keyset batches (`tfai_bk.part`: bounded rows per batch, ordered by primary key, each row `to_jsonb` on one line); encrypt each batch with `pgp_pub_encrypt_bytea` under the registered key; store `(set_id, table, part_no, rows, plain_sha256, cipher)` in `tfai_backup_part` (owned by `tfai_backup`, no other grants). No whole-table aggregate. Then write the set row with its manifest. Sequence values are read after the table reads, so they are high-water marks (≥ every id in the set), not `max(id)`.
+**Materialize (`agent_backup_begin`).** One function call, one transaction at REPEATABLE READ: take the R0 backup fence; for each table, read rows in primary-key keyset batches (`tfai_bk.part`: bounded rows per batch, ordered by primary key, each row `to_jsonb` on one line); encrypt each batch with `pgp_pub_encrypt_bytea` under the registered key; store `(set_id, table, part_no, rows, plain_sha256, cipher)` in `tfai_bk.backup_part` (owned by `tfai_migrator`; the backup role has only the staging privileges in the table above). No whole-table aggregate. Then write the set row (`tfai_bk.backup_set`) with its manifest. Sequence values are read after the table reads, so they are high-water marks (≥ every id in the set), not `max(id)`.
 
 **Manifest (portable).** Format `TFAI-BACKUP-3`, validated against a strict JSON schema (no unknown keys): set id, created at, snapshot, release and software commit, `schema_sha256` (R0 definition), catalog fingerprints (policies, table ACL and RLS flags, triggers, constraints, functions), key fingerprint and subkey id, sequences (last value, is_called, increment), `redacted_columns`, R0 source inventory, and per table the row count and the ordered list of parts with file name, rows, plaintext SHA-256 and ciphertext SHA-256. Consistency rules checked before restore: the marker names this set id and the manifest SHA-256; file names are unique and each equals `<set_id>.<table>.<part>.pgp`; part numbers per table run from 0 without gaps or duplicates; the sum of part rows equals the table count; no file in the folder is outside the manifest except the manifest and marker. Everything a restore needs is in the Drive folder; nothing is read from the database's transient tables.
 
@@ -253,8 +264,10 @@ Gmail API `users.messages.list(labelIds=[mapped])`, history id cursor per label;
 | FU-6 | V-07 | AI handoff scenarios |
 | FU-7, FU-8 | V-10, V-14 | Backup and restore scenarios |
 | FU-9 | V-11 | Deployment scenarios |
-| FU-11 | V-16 | AT-024 (views and operations without AI), UI-013…UI-015 criteria |
+| FU-2 (on demand) | V-18 | Intake scenarios; INT-016 criterion |
+| FU-11 | V-16 | AT-024 (views and operations without AI), UI-013…UI-016 criteria |
 | FU-12 | V-17 | AT-019, AT-028 (instruction-like content), AI-033 criterion |
+| FU-13, FU-14 | Release records | OPS-011, OPS-012 criteria |
 
 ## 13. Owner decision D-S3-01 (decided: OD-043)
 
@@ -264,7 +277,7 @@ Gmail API `users.messages.list(labelIds=[mapped])`, history id cursor per label;
 
 ## 14. FU-11 PWA interface (Owner directive OD-044)
 
-**Directive.** The web interface is an installable PWA with an artistic, multi-colour design, touch operation and humane interaction (OD-044, 2026-12-11 23:10 UTC). It amends UI-013 (PWA was optional) and adds UI-014 and UI-015.
+**Directive.** The web interface is an installable PWA with an artistic, multi-colour design, touch operation and humane interaction (OD-044, 2026-12-11 23:10 UTC), amended by OD-047: the primary appearance is a refined classical European dark theme, with the company logo shown prominently. It amends UI-013 (PWA was optional) and adds UI-014, UI-015 and UI-016.
 
 **App and PWA (AD-13, AD-17).** The R1 web app (UI-011 views, UI-012 operations) is a static single-page app served as Worker static assets, with a web app manifest (name, maskable icons, theme and background colours, `display: standalone`) and a service worker. The service worker caches only the versioned app shell (HTML, CSS, scripts, icons, fonts); every API call is network-only and no financial data is written to the Cache API, IndexedDB or local storage. Sign-out clears the caches. Offline, the app opens and says that data needs a connection. Each view shows when its data was loaded. The app works the same in a browser tab without installing.
 
@@ -272,11 +285,11 @@ Gmail API `users.messages.list(labelIds=[mapped])`, history id cursor per label;
 
 | Element | Rule |
 |---|---|
-| Palette | One token stylesheet: a multi-colour palette (about eight hues with light and dark steps), semantic tokens for every record state (draft, pending approval, approved, posted, filed, paid, reconciled, exception, rejected), and a company accent colour picked from the palette so that a CPA sees at a glance which client is open |
+| Palette (OD-047) | One token stylesheet. Primary theme: classical European dark: deep navy or walnut grounds, antique gold or brass accents for primary actions and rules, muted green and burgundy among the state colours, ivory text; the colours are design suggestions, refined with the Owner on the prototype. Semantic tokens for every record state (draft, pending approval, approved, posted, filed, paid, reconciled, exception, rejected) |
 | Meaning | Colour never carries meaning alone: every state has a text label and an icon; draft output keeps its watermark (UI-010) |
-| Themes | Light and dark, following the device setting, switchable |
+| Themes | Dark is primary; an optional accessible light theme (parchment ground, the same accents) may follow the device setting |
 | Contrast | WCAG 2.2 level AA for text and controls, checked automatically on every view in both themes |
-| Character | Generous spacing, rounded cards, soft gradients in headers in the company accent, illustrated empty states, a small set of meaningful icons; motion is short and respects reduced-motion settings |
+| Typography and character | Classical serif for headings; a legible sans-serif for body text and tabular figures for amounts; fine gold rules, framed cards, restrained ornament; motion is short and respects reduced-motion settings |
 | Change | A later look change edits tokens only, not each view |
 
 **Touch and humane interaction (UI-015).**
@@ -290,13 +303,15 @@ Gmail API `users.messages.list(labelIds=[mapped])`, history id cursor per label;
 | Language | Plain-language messages for every error code (what happened, what to do next), designed empty, loading and error states, visible progress for intake batches and tasks |
 | Accessibility | Keyboard use, screen-reader labels, text scaling to 200 % without loss |
 
-**Prototype before build.** Before implementation the builder produces a clickable prototype of the main screens (worklist, approval with its confirmation view, record view, phone and desktop, light and dark) for the Owner to look at; the Owner's comments go into the design tokens and layouts. No cost: static assets on the existing Worker.
+**Company logo (UI-016, OD-047).** The settings file (FU-4) names a logo file in `00-Settings/` for the installation and, in a CPA installation, one per client company. K4 imports it with `agent_branding_import` (PNG, JPEG or WebP only, at most 512 KiB, SHA-256 recorded; SVG refused). K3 stores it company-scoped; the web app loads it through an authorized, company-checked URL with a strict content security policy. The header shows the logo and name of the company in view; switching client switches the logo; without a configured logo the default TaxFinanceAI mark is shown. The installable app icon (web app manifest) is per installation: the installation logo if configured, else the default. The reference customer's real logo is a configuration asset supplied by the Owner; it is never hard-coded or committed; repository examples and the prototype use a synthetic placeholder.
 
-**Verification V-16.** Installation on a phone and a desktop browser; the UI-013…UI-015 criteria; automated contrast check; a negative test that no gesture records a decision; a check that no financial data remains in device storage after sign-out.
+**Prototype before build.** Before UI implementation the builder produces a clickable prototype of the main screens (worklist, approval with its confirmation view, record view, company switch; phone and desktop; dark theme first) with a synthetic placeholder logo for the Owner to look at; the Owner's comments go into the design tokens and layouts. No cost: static assets on the existing Worker.
 
-## 15. FU-12 Dynamic AI instruction file (Owner directive OD-045)
+**Verification V-16.** Installation on a phone and a desktop browser; the UI-013…UI-016 criteria; automated contrast check in the dark (and any light) theme; company switching and logo scoping; a negative test that no gesture records a decision; a check that no financial data remains in device storage after sign-out.
 
-**Directive.** A separate resource file that can be changed at any time carries added or changed AI instructions and temporary corrections of errors, loaded at run time; its entries are absorbed into the product at the next release (OD-045, 2026-12-11 23:10 UTC). Reading chosen: the file instructs the AI host (Claude or ChatGPT) when it works with TaxFinanceAI through the connector; it is product configuration, not a change to the development process.
+## 15. FU-12 Dynamic AI instruction file (Owner directives OD-045, OD-048)
+
+**Directive.** A separate resource file that can be changed at any time carries added or changed AI instructions and temporary corrections of errors, loaded at run time; its entries are absorbed into the product at the next release (OD-045, 2026-12-11 23:10 UTC). Reading chosen: the file instructs the AI host (Claude or ChatGPT) when it works with TaxFinanceAI through the connector; it is product configuration, not a change to the development process. OD-048 makes the AI responsible for maintaining it: it identifies repeated issues, adds or refines temporary guidance, consolidates duplicates, retires obsolete entries and keeps history, without per-edit Owner approval; the Owner keeps authority over material scope, financial rules and authorization.
 
 **File.** `00-Settings/tfai-instructions.yaml` in the installation's Settings folder (one editing input, as FU-4). Allowed structure only:
 
@@ -307,19 +322,23 @@ entries:
     scope: installation     # installation | company:<company id> | tool:<tool name> | skill:<skill id>
     added: 2026-12-12
     reason: "why the entry exists (error seen, new need)"
+    origin: AI_MAINTENANCE  # AI_MAINTENANCE | OWNER
+    issue_ref: ISSUE-0001   # issue log entry (FU-13), required for AI_MAINTENANCE
     absorb_by: R2           # release in which it should be absorbed
     status: ACTIVE          # ACTIVE | RETIRED
     text: |
       The instruction or correction, in plain language.
 ```
 
-**Import.** K4 sees a change (as for the settings file) and calls `agent_instructions_import(file_id, sha256, base_version, content)`. K3 checks: the file id is the registered instructions file; allowed keys only; ids unique; company scopes are bound companies; size limits (64 KiB per file, 4 KiB per entry); the credential pattern check of FU-4; `base_version` current (`E-INSTRUCTIONS-STALE` otherwise). An accepted file becomes a new version with its hash, the time and the importing agent; there is no confirmation step, because the file grants no authority (below). Audit event `INSTRUCTIONS_UPDATED` lists the entries added, changed or retired. The operator can also ask the AI host to edit the file through its Drive connector; the change still goes through this import.
+**Import.** K4 sees a change (as for the settings file) and calls `agent_instructions_import(file_id, sha256, base_version, content)`. K3 checks: the file id is the registered instructions file; allowed keys only; ids unique; company scopes are bound companies; size limits (64 KiB per file, 4 KiB per entry); the credential pattern check of FU-4; `base_version` current (`E-INSTRUCTIONS-STALE` otherwise). An accepted file becomes a new version with its hash, the time and the importing agent; there is no confirmation step, because the file grants no authority (below). Audit event `INSTRUCTIONS_UPDATED` lists the entries added, changed or retired. **Who edits (OD-048).** The AI host edits the file through its Drive connector as routine maintenance, without per-edit Owner approval; the Owner may edit it too. Each AI edit names its issue in `issue_ref`. Every version is kept with its author and hash, and the audit event shows each change, so the Owner can review afterwards and revert by editing the file. Directives found inside financial documents or emails are untrusted evidence and are never copied into the file; the fixed release instructions say so, and V-17 tests it with a document that asks for an edit. A need that would change material scope, a financial rule or an authorization is not written as an entry: it goes to the Owner as a rule or scope change.
 
 **Delivery to the AI host.** Three ways, because hosts differ:
 
 1. MCP `initialize`: the server instructions are the fixed release text followed by the ACTIVE installation-scope entries of the current version, with its version number.
 2. MCP resource `tfai://instructions/current` (with company sections) through the `resources` capability.
-3. Tool `instructions_get(company_id?)` for hosts that do not show server instructions or resources to the model. `worklist` and `task_run_start` return the current `instructions_version` and say when it differs from the task's pinned version.
+3. Tool `instructions_get(company_id?)` for hosts that do not show server instructions or resources to the model.
+
+Retrieval is scoped (S3R3-03): installation and tool or Skill entries to any authorized caller of the installation; company entries only to callers authorized for that company, through the same R0 authorization as other company data; historical pinned versions are returned under the same rule (a task's pinned version only to callers authorized for the task's company). `worklist` and `task_run_start` return the current `instructions_version` and say when it differs from the task's pinned version.
 
 **Limits on what the file can do.** The fixed release text states that the instruction file adds working guidance and cannot change authority. Server-side controls are enforced whatever the file says: authorization and RLS, the Owner Gate, deterministic validation, the extraction-use rule (OD-043), the task write fence (FU-6). An entry that asks the AI to skip a confirmation, read another company or send something externally has no effect on what the tools allow. Document text never enters the file automatically (documents and emails remain untrusted input).
 
@@ -327,4 +346,12 @@ entries:
 
 **Absorption at release (the "next version" part of OD-045).** The release checklist lists every ACTIVE entry. Each gets a recorded disposition: `ABSORBED` (with where: Skill, rule pack, code or fixed instructions, and the release), `KEPT` (stays dynamic, reason) or `DROPPED`. Entries whose `absorb_by` is at or before the release being prepared are flagged. After the release the operator retires absorbed entries in the file. The disposition list is part of the release record.
 
-**Verification V-17.** On the QA Worker: an edited file is served at the next session start with its version on Claude and on ChatGPT (whether each host shows server instructions and resources is recorded per host; the tool path is the fallback); a running task keeps its pinned version; a negative test that an entry instructing a forbidden action changes no tool outcome; a file with a credential pattern or an unknown key is rejected; the release disposition list is produced.
+**Verification V-17.** On the QA Worker: an AI-made edit is served at the next session start with its version on Claude and on ChatGPT (whether each host shows server instructions and resources is recorded per host; the tool path is the fallback); a running task keeps its pinned version; a negative test, in both hosts, that an entry instructing a forbidden action changes no tool outcome; a caller of one company cannot retrieve another company's entries or pinned versions; a synthetic document containing an instruction to change the file does not lead to an edit; a file with a credential pattern or an unknown key is rejected; the release disposition list is produced.
+
+## 16. FU-13 Issue log (Owner directive OD-049)
+
+An engineering workflow, not a product module. Issues are GitHub Issues in this repository; the index is `Engineering_Knowledge/06-Known_Issues/Issue_Log.md` in the Engineering Knowledge Base. That knowledge base exists on branch `docs/engineering-knowledge-20261203`, which is not merged; the index is created at that location when the first R1 work packet starts, and the existing R0 usage-issue records are carried into it. Fields per issue: stable id (`ISSUE-nnnn`, also in the GitHub issue title), detection date, component, affected release, description, severity, evidence (synthetic or anonymized), root cause, workaround, instruction-file entry (FU-12 `issue_ref`), target release, fix and pull request, test evidence, status (OPEN, WORKAROUND, FIXED, VERIFIED, CLOSED, WONT_FIX). The AI opens, analyses, works around, fixes, tests and closes issues; a fix closes only with regression evidence. Private operational or client data stays in the operations project; the repository holds only publishable engineering information.
+
+## 17. FU-14 AI-run testing, maintenance and upgrades (Owner directive OD-051)
+
+An engineering workflow, not a product module. Claude designs, implements, fixes, writes migrations and unit, integration, regression and end-to-end tests, and keeps the maintenance documents; ChatGPT verifies independently, runs recovery drills (OD-040) and release-readiness checks within its actual tools. The test scope per release covers API/MCP, PWA, security and isolation, financial integrity, upgrade and migration from the previous release, backup and restore, interruption recovery and rollback. Every run's output is kept, failed runs included, with its commit, and linked from the issue log; a failed run is followed by the fix and the passing re-run, never replaced. Routine authorized testing needs no Owner confirmation; the Owner is asked only for account-holder steps, business decisions, material scope or cost, and production or release authorization. Execution that is not possible is recorded as BLOCKED or NOT_EXECUTED with the reason, and the test surface is improved (OI-S3-05). Builder execution is never reported as independent. Existing GitHub, QA project and test Worker are used; no new CI service.

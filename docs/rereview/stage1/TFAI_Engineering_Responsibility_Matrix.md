@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ERM-001 |
-| Revision | 0.1 PROPOSED (2026-12-11) |
-| Basis | Owner directives OD-011, OD-021, OD-022 (Owner Directive Register); reviewer guidance TFAI-RR-S1-REV-001 §26 (advisory) |
+| Revision | 0.2 PROPOSED (2026-12-12): rows for OD-040, OD-048, OD-049 and OD-051 |
+| Basis | Owner directives OD-011, OD-021, OD-022, OD-040, OD-048, OD-049, OD-051 (Owner Directive Register); reviewer guidance TFAI-RR-S1-REV-001 §26 (advisory) |
 | Status | PROPOSED; in effect for this re-review as far as the Owner's directives already state it |
 
 ## 1. Principle
@@ -31,11 +31,14 @@ R = responsible (does it), I = independent review or test, A = accountable decis
 | Independent tests through tools in the review environment, and review of builder evidence | – | R | – |
 | CPA oracle for tax and payroll tests (AT-041…AT-046) | Prepares the fixture structure | Reviews | A: arranges or approves the CPA source when due |
 | Defect correction and retest | R | I (delta review) | – |
-| Backups, restore drill, recovery evidence | R | I | A only for restore into production |
+| Backups, restore drill, recovery evidence | R (builds and builder-tests the recovery path) | R (executes the independent test-environment drill, OD-040; or records BLOCKED/NOT_EXECUTED) | A only for restore into production |
 | Release preparation, release notes, RTM update | R | I | – |
 | Merge to main and production deployment | R (after authorization) | Verifies afterwards | A: authorization |
 | Production checks after deployment | R | I | – |
 | Usage-issue triage and fixes (R0 maintenance) | R | I | A per fix authorization |
+| Issue log: detection, analysis, workaround, fix, test, closure (OD-049) | R | I (verifies closures it is asked to) | I; A only for material scope or cost |
+| Dynamic AI instruction file maintenance (OD-048) | R (routine edits, no per-edit approval) | R when working as the AI host | A only for material scope, financial rules or authorization |
+| Routine testing, maintenance and upgrades, failure evidence kept (OD-051) | R | R for independent verification and release-readiness within its tools | A only for account-holder steps, business decisions, material scope/cost, production/release |
 | Financial approvals inside the product (Owner Gate) | No authority | No authority | A (or the CPA on its recorded basis) |
 | Posting in the ledger, payments, filings | No authority | No authority | A, performed by the operator |
 | Business acceptance of a release | Prepares evidence | Recommends | A |

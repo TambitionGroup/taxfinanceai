@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-PMBRS-001 |
-| Revision | 0.6 (2026-12-11): 0.5 plus Owner directives OD-044 (PWA interface design: UI-013 amended, UI-014, UI-015) and OD-045 (dynamic AI instruction file: AI-033), and NFR-006 aligned with OPS-003/OD-040 (independent drill by ChatGPT). Builder update during Stage 3, not independently reviewed. Rev 0.5: 0.4 plus Owner directives OD-035…OD-042 and Stage 2 review TFAI-RR-S2-REV-001 corrections to AI-029…AI-032, INT-016, OPS-003, OPS-006, OPS-009, EML-008, EML-011, YIN-009, CORE-015; new SRC-009, EML-014, YIN-010, OPS-010. Builder update during Stage 2, not independently reviewed |
+| Revision | 0.7 (2026-12-12): 0.6 plus Owner directives OD-046…OD-051 recorded in the final Stage 3 review TFAI-RR-S3-REV-003 (INT-016, UI-014, AI-029, AI-030, AI-033 amended; UI-016, OPS-011, OPS-012 new). Builder update, not independently reviewed (the Owner directed no further Stage 3 review round). Rev 0.6: 0.5 plus Owner directives OD-044 (PWA interface design: UI-013 amended, UI-014, UI-015) and OD-045 (dynamic AI instruction file: AI-033), and NFR-006 aligned with OPS-003/OD-040 (independent drill by ChatGPT). Builder update during Stage 3, not independently reviewed. Rev 0.5: 0.4 plus Owner directives OD-035…OD-042 and Stage 2 review TFAI-RR-S2-REV-001 corrections to AI-029…AI-032, INT-016, OPS-003, OPS-006, OPS-009, EML-008, EML-011, YIN-009, CORE-015; new SRC-009, EML-014, YIN-010, OPS-010. Builder update during Stage 2, not independently reviewed |
 | Prepared by | Claude (builder), Stage 1 of the re-review |
 | Status | **STAGE 1 CONCLUDED** by Owner direction OD-034 (recorded in TFAI-RR-S1-REV-003). Carried into Stage 2 as the working product baseline. Revision 0.4 itself was not independently reviewed: REV-003 reviewed 0.3 at commit `333c33d`, and the Owner directed that no further Stage 1 review round follow. This is not production acceptance and authorizes no implementation, paid service, deployment or financial action. Requirement texts stay PROPOSED until the authorization of the release that delivers them |
 | Supersedes when approved | Review-08 as the *product* baseline (Review-08 stays the historical record, unchanged) and BRS MVP 0.2 as the *scope* baseline for releases after v0.1.0-phase1 |
-| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (398 rows: 330 original, 66 new, 2 deferred child rows; R1 123). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
+| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (401 rows: 330 original, 69 new, 2 deferred child rows; R1 126). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
 | Companions | Owner Directive Register, Upgrade Proposal, Capability Map, Release Roadmap, Requirements Traceability Matrix, Acceptance Scenario Inventory, Engineering Responsibility Matrix (all in this folder) |
 
 ## 0. How this baseline is built
@@ -156,7 +156,7 @@ The same pipeline runs incrementally for a single document or month (YIN-006).
 | Interface | Use |
 |---|---|
 | Claude or ChatGPT with the TaxFinanceAI connector | Main working interface: intake, questions, proposals, workpapers |
-| Web page (`/app/`), installable PWA, responsive, artistic multi-colour and touch-first (UI-013…UI-015, OD-044) | Approvals (built); in R1 read-only views of every record (UI-011) and the minimum non-AI management set (UI-012): approve, reject, request changes, defer; confirm extraction; resolve exceptions; start, cancel or restart an intake batch or task; connector status and current settings. Email source settings and folder maps live in the Settings/Profile configuration files, not in a web form (OD-029) |
+| Web page (`/app/`), installable PWA, responsive, classical European dark theme with the company logo, touch-first (UI-013…UI-016, OD-044, OD-047) | Approvals (built); in R1 read-only views of every record (UI-011) and the minimum non-AI management set (UI-012): approve, reject, request changes, defer; confirm extraction; resolve exceptions; start, cancel or restart an intake batch or task; connector status and current settings. Email source settings and folder maps live in the Settings/Profile configuration files, not in a web form (OD-029) |
 | Drive Inbox and email mailbox | Where documents arrive; originals stay there. Mail is read through the provider's supported connector on the operator's delegated authority (OD-026) |
 | The ledger (Wave or other) | Where the operator posts by hand; exports come back as snapshots |
 
@@ -336,9 +336,9 @@ Each capability lists the original requirement IDs, what v0.1.0-phase1 delivers,
 - **Changes:** upstream snapshot references on results and stale-result flags (EXC-004, EXC-008).
 - **Release:** R1.
 
-### C22 Views, reports and deliverables (UI; 15)
+### C22 Views, reports and deliverables (UI; 16)
 - **Built:** approval page only.
-- **Changes:** read-only web views of every record (UI-011, R1); minimum non-AI management operations (UI-012, R1); responsive web usable on desktop and phone as an installable PWA, with an artistic multi-colour design system and touch-first, humane interaction where a consequential decision always needs an explicit confirmation (UI-013…UI-015, OD-044, R1); versioned exportable reports and workpapers (UI-007); dashboards in R5. The 16 Review-08 deliverables (§20.1) are all retained and are produced by the capability that owns them.
+- **Changes:** read-only web views of every record (UI-011, R1); minimum non-AI management operations (UI-012, R1); responsive web usable on desktop and phone as an installable PWA, with a classical European dark theme (optional light theme), the company logo in the header (UI-016) and touch-first, humane interaction where a consequential decision always needs an explicit confirmation (UI-013…UI-016, OD-044, OD-047, R1); versioned exportable reports and workpapers (UI-007); dashboards in R5. The 16 Review-08 deliverables (§20.1) are all retained and are produced by the capability that owns them.
 - **Release:** R1, R2, R5.
 
 ### C23 Security, recovery and operations (NFR, OPS; 29)
@@ -415,6 +415,15 @@ CPA report → identify ledger differences → offline adjustment of the externa
 - Extraction use: a deterministic parser value from a BOUND record that passed automatic validation is used directly; OCR, AI and UNBOUND values need confirmation (INT-015, OD-043).
 - Web interface: installable PWA, artistic multi-colour design system with accessible contrast, touch-first and humane interaction; no swipe or long-press ever records a consequential decision (UI-013…UI-015, OD-044).
 - Dynamic AI instruction file: an Owner-editable resource loaded at run time carries added instructions and temporary corrections; it cannot widen authority; versions are kept and pinned per task; entries are absorbed, kept or dropped at each release (AI-033, OD-045).
+
+## 8.5 Final Stage 3 directives (OD-046…OD-051)
+
+- Intake runs on demand (AI chat, web app "Process Inbox", upload, Yearly-Intake); periodic scanning optional and off by default; backups stay scheduled (INT-016, OD-046).
+- PWA look: classical European dark theme, company logo, prototype before UI build (UI-014, UI-016, OD-047).
+- The AI maintains the dynamic instruction file without per-edit approval; it cannot change authority or financial rules (AI-033, OD-048).
+- AI-managed issue log in GitHub Issues and the Engineering Knowledge Base (OPS-011, OD-049).
+- Task control simplified to task id, current task version, checkpoint and object version checks (AI-029, AI-030, OD-050).
+- AI runs routine testing, maintenance and upgrades; the Owner authorizes accounts, business, material scope/cost and production/release (OPS-012, OD-051).
 
 ## 9. Owner decisions
 

@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-S3-RES-001 |
-| Revision | 0.4 (2026-12-11): V-10 v3 (transactional sequence restore, full target-state comparison, forced failures N6/N7, nonzero restore obligations, backup-role effective grants) for TFAI-RR-S3-REV-002; V-16 and V-17 planned for Owner directives OD-044 and OD-045. Rev 0.3: V-10 v2 (owner-role restore from files into a fresh release install) and the Neon owner-method check added; qualifications from TFAI-RR-S3-REV-001 recorded. Rev 0.2: Google-side probe results (Owner ran the probe 21:32–21:38 UTC) |
+| Revision | 0.5 (2026-12-12): final Stage 3 round (TFAI-RR-S3-REV-003): V-01…V-05 revised for on-demand intake (OD-046), V-18 added, V-16/V-17 widened (OD-047, OD-048), evidence-retention rule for failed runs (OD-051). Rev 0.4 (2026-12-11): V-10 v3 (transactional sequence restore, full target-state comparison, forced failures N6/N7, nonzero restore obligations, backup-role effective grants) for TFAI-RR-S3-REV-002; V-16 and V-17 planned for Owner directives OD-044 and OD-045. Rev 0.3: V-10 v2 (owner-role restore from files into a fresh release install) and the Neon owner-method check added; qualifications from TFAI-RR-S3-REV-001 recorded. Rev 0.2: Google-side probe results (Owner ran the probe 21:32–21:38 UTC) |
 | Prepared by | Claude (builder) |
 | Status | **Builder evidence only.** Not independent verification. Synthetic data only. No production access, deployment or cost |
-| Plan | Architecture rev 0.2 §9.1 (V-01…V-15); V-16, V-17 added with FD-S3-001 rev 0.4 |
+| Plan | Architecture rev 0.2 §9.1 (V-01…V-15); V-16, V-17 added with FD-S3-001 rev 0.4; V-18 with rev 0.5 |
 
 ## 1. Environment
 
@@ -39,7 +39,13 @@
 | V-14 | Neon Free: pgcrypto, export time | **PASS with design change** | `results/V-14_neon_free_tier.md` | Whole-table serialization out of memory at 300,000 rows; batched export 4.3 s, 18 MB ciphertext |
 | V-15 | Worker CPU on Free | NOT_EXECUTED; Owner-approved 2026-12-11; script ready (`test_worker/deploy_qa_worker.sh`), Owner runs it in WSL | — | Covers `/healthz`, registration, unauthenticated `/mcp`; authenticated tool calls need a QA OAuth client |
 | V-16 | PWA interface (OD-044) | NOT_EXECUTED (planned): install on phone and desktop, UI-013…UI-015 criteria, contrast check, no gesture records a decision, no financial data on the device after sign-out; clickable prototype for the Owner first | — | FD rev 0.4 FU-11 |
-| V-17 | Dynamic AI instruction file (OD-045) | NOT_EXECUTED (planned): served at next session start on Claude and ChatGPT (instructions, resource, tool), version pinned per task, forbidden-action entry has no effect, invalid file rejected, release disposition list | — | FD rev 0.4 FU-12; needs the QA Worker |
+| V-16b | PWA additions (OD-047) | Widened in rev 0.5: classical dark theme contrast, company logo scoping and switching (UI-016) | — | FD rev 0.5 FU-11 |
+| V-17 | Dynamic AI instruction file (OD-045) | NOT_EXECUTED (planned; widened in rev 0.5 for OD-048: AI-made edits, scoped retrieval incl. pinned versions, document-induced edit refused, both hosts): served at next session start on Claude and ChatGPT (instructions, resource, tool), version pinned per task, forbidden-action entry has no effect, invalid file rejected, release disposition list | — | FD rev 0.4 FU-12; needs the QA Worker |
+| V-18 | On-demand intake wake-up (OD-046) | NOT_EXECUTED (planned): signed wake-up POST from the QA Worker to the Apps Script web app, one-off trigger delay, 20-trigger limit, simultaneous executions, no run without a request when scanning is OFF, fallback menu, forged wake-up causes only an empty run | — | FD rev 0.5 FU-2, AD-19; needs the QA Worker and the Owner's Apps Script deployment |
+
+**Revision of V-01…V-05 for OD-046 (on-demand intake).** V-01 (quotas, 20 MiB, hashing speed) and V-04 (receipts) stand unchanged: they do not depend on how a run starts. V-02 trigger persistence now matters for the daily backup trigger and the optional scan only; intake no longer depends on a recurring trigger. V-03 adds the tool catalogue of FU-1 rev 0.5 (`agent_run_requests`, `agent_parse_source`, `agent_instructions_import`, `agent_branding_import`). V-05 (interrupted runs) is re-run under on-demand starts: an interrupted run resumes on the next request or its own re-wake. V-18 covers the wake-up path.
+
+**Evidence retention (OD-051, reviewer note in TFAI-RR-S3-REV-003 §4).** The outputs of the two failed v3 probe runs on 2026-12-11 were not kept; their causes are described in `TFAI_ReReview_S3_REV002_Response.md` §3. From now on every run output is kept, failed runs included, with its commit.
 
 ## 3. Open items needing the Owner
 
@@ -48,8 +54,9 @@
 3. Keep or delete the Neon project `tfai-stage3-qa-synthetic` (recommended: keep until the independent drill has run; it is the proposed drill surface, OI-S3-05).
 4. D-S3-01 decided by the Owner (OD-043, option A).
 5. Test Worker (V-11, V-15): approved by the Owner 2026-12-11 22:03 UTC; the builder container cannot reach the Cloudflare API, so the Owner runs a builder-prepared script in WSL (decided 22:13 UTC).
-6. R1 implementation authorization: by Owner rule, only after the functional design passes ChatGPT review. TFAI-RR-S3-REV-002 (rev 0.3) returned CHANGES_REQUIRED; rev 0.4 is submitted for the next round.
+6. R1 implementation authorization: by Owner rule, only after the functional design passes ChatGPT review. REV-002 returned CHANGES_REQUIRED on rev 0.3; REV-003 (final round) accepted rev 0.4 with Owner directives and required corrections, applied in rev 0.5.
 7. OD-044 and OD-045 recorded (Owner, 23:10 UTC); a clickable PWA prototype will be shown to the Owner before the web app is built.
+8. Stage 3 design review closed by the Owner's direction after TFAI-RR-S3-REV-003 (no REV-004); FD rev 0.5 applies OD-046…OD-051 and S3R3-01…04. Development waits: the Owner moves the repository from `walter-luo` to `TambitionGroup` first (2026-12-12 01:58 UTC), then decides the R1 coding authorization.
 
 ## 4. Findings so far
 

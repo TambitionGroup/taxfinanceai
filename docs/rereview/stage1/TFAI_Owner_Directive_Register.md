@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.7 (2026-12-11) |
+| Revision | 0.8 (2026-12-12) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -137,8 +137,21 @@ Source: the Owner's message in this project's thread "Re-review requirements, ar
 
 | ID | Directive | Derived | State |
 |---|---|---|---|
-| OD-044 | The web interface is designed as an installable PWA with an artistic, multi-colour visual design, touch operation and a humane (people-friendly) interaction design | UI-013 (amended), UI-014, UI-015 (new, R1); FD-S3-001 FU-11 | APPLIED_IN_PROPOSAL |
-| OD-045 | A separate, dynamic resource file, editable at any time and loaded at run time, carries added or changed AI instructions and temporary corrections of errors; its entries are absorbed into the product at the next release upgrade | AI-033 (new, R1); FD-S3-001 FU-12 | APPLIED_IN_PROPOSAL |
+| OD-044 | The web interface is designed as an installable PWA with an artistic, multi-colour visual design, touch operation and a humane (people-friendly) interaction design | UI-013 (amended), UI-014, UI-015 (new, R1); FD-S3-001 FU-11 | APPLIED_IN_PROPOSAL; amended by OD-047 |
+| OD-045 | A separate, dynamic resource file, editable at any time and loaded at run time, carries added or changed AI instructions and temporary corrections of errors; its entries are absorbed into the product at the next release upgrade | AI-033 (new, R1); FD-S3-001 FU-12 | APPLIED_IN_PROPOSAL; amended by OD-048 |
+
+### 3.10 Owner directives recorded in TFAI-RR-S3-REV-003 §3 (Owner-confirmed final Stage 3 round)
+
+Source: REVIEW-RECORD TFAI-RR-S3-REV-003, PR #17 comment 7641761833 (posted by the Owner's account 2026-12-12 01:54:57 UTC), §3 "Owner directives (Owner-confirmed; not reviewer findings)", stored unchanged at `docs/reviews/independent/TFAI-RR-S3-REV-003.md`. The record also states the Owner's direction that this is the final Stage 3 design review round (no REV-004). Short forms below; the record holds the full texts. Reviewer findings S3R3-01…04 in the same record are not entered here.
+
+| ID | Directive (short form of the record) | Amends | Derived | State |
+|---|---|---|---|---|
+| OD-046 | On-demand file intake: intake runs when the AI chat (ChatGPT or Claude) requests it, from the PWA "Process Inbox", after an explicit upload, or as Yearly-Intake for a company/period/history; Apps Script executes it; periodic Inbox scanning optional and OFF by default; no frequent empty polling; H-2 evidence, deduplication, restart recovery, isolation and local exceptions kept; scheduled database backups unchanged; platform limits documented and V-01…V-05 revised | FU-2 (15-minute scan) | INT-016 (amended); FD FU-2 | APPLIED_IN_PROPOSAL |
+| OD-047 | Classical European dark PWA theme (deep navy/walnut, antique gold or brass accents, muted green and burgundy, ivory text, classical serif headings, legible body and numeric type; palette is a suggestion), optional accessible light theme; touch interaction, explicit consequential confirmation, contrast, text state labels and reduced motion kept; clickable prototype before UI implementation; configurable company logo shown prominently, default TaxFinanceAI branding, company-scoped for CPA clients; the reference customer's logo is an Owner-supplied configuration asset, not hard-coded; synthetic placeholder in repository examples | OD-044, FU-11 | UI-014 (amended), UI-016 (new); FD FU-11 | APPLIED_IN_PROPOSAL |
+| OD-048 | AI edits and maintains `00-Settings/tfai-instructions.yaml` (add, refine, consolidate, retire, keep history, absorb at release) without per-edit Owner approval; the Owner keeps authority over material scope, financial rules and authorization; task pinning, release dispositions, audit, untrusted-document boundary and server-side controls kept | OD-045, FU-12 | AI-033 (amended); FD FU-12 | APPLIED_IN_PROPOSAL |
+| OD-049 | AI-managed live issue log using GitHub Issues and the Engineering Knowledge Base (suggested `Engineering_Knowledge/06-Known_Issues/Issue_Log.md`), with defined fields; temporary instructions linked to issues, permanent fixes to regression evidence; only publishable, synthetic or anonymized evidence in GitHub | — | OPS-011 (new); FD FU-13 | APPLIED_IN_PROPOSAL |
+| OD-050 | Simplified AI task write control for a single-operator installation: reuse native account authorization, database transactions, task id, current task version, checkpoint, status, idempotency, Owner Gate and company isolation; no identity service, distributed lock manager, redundant generation controls, scheduler or workflow engine; switching hosts updates the current task version and checkpoint; stale results never overwrite current records | FU-6 | AI-029, AI-030 (amended); FD FU-6 | APPLIED_IN_PROPOSAL |
+| OD-051 | AI executes routine technical testing, maintenance and upgrades: Claude designs, implements, fixes, writes migrations and unit/integration/regression tests and maintenance documents; ChatGPT verifies independently, runs recovery drills and release-readiness validation within its tools; AI keeps test results, failure evidence and the issue log; Owner involvement limited to account-holder authorization, business decisions, material scope/cost decisions and production/release authorization; unavailable execution recorded as BLOCKED/NOT_EXECUTED | — | OPS-012 (new); FD FU-14; Engineering Responsibility Matrix | APPLIED_IN_PROPOSAL |
 
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
@@ -181,3 +194,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | 0.5 | 2026-12-11 | OD-035…OD-042 recorded from TFAI-RR-S2-REV-001 §3 |
 | 0.6 | 2026-12-11 | OD-043 (D-S3-01, INT-015 confirmation rule) recorded from the Owner's thread message of 22:13 UTC |
 | 0.7 | 2026-12-11 | OD-044 (PWA interface design) and OD-045 (dynamic AI instruction resource file) recorded from the Owner's thread message of 23:10 UTC |
+| 0.8 | 2026-12-12 | OD-046…OD-051 recorded from TFAI-RR-S3-REV-003 §3 (Owner-confirmed final Stage 3 round); OD-044 amended by OD-047, OD-045 by OD-048 |
