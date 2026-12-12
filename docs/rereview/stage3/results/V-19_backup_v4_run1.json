@@ -1,0 +1,7 @@
+{
+ "probe": "backup_probe_v4",
+ "source_db": "tfai_test_b19src_9ba5ed",
+ "target_db": "tfai_test_s4target",
+ "batch_rows": 50,
+ "note": "builder evidence, disposable local PostgreSQL 17 cluster, synthetic data, test key; not independent verification"
+}

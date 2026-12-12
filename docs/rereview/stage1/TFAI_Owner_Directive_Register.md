@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.8 (2026-12-12) |
+| Revision | 0.9 (2026-12-12) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -88,7 +88,7 @@ Source: TFAI-RR-S1-REV-002, PR #16 comment 7625295461, §4, stored unchanged as 
 
 | ID | Directive (as recorded by the reviewer) | Derived | State |
 |---|---|---|---|
-| OD-025 | "When a CPA operates on behalf of a client company, a separate written authorization is the basis of the CPA's approval authority. An electronic copy of the authorization is placed in Inbox. TaxFinanceAI only records it. The project does not issue or create that external authorization." Resolves OQ-02. | SET-013, GATE-006, SET-002; BRS §3.1, §9 | APPLIED_IN_PROPOSAL |
+| OD-025 | "When a CPA operates on behalf of a client company, a separate written authorization is the basis of the CPA's approval authority. An electronic copy of the authorization is placed in Inbox. TaxFinanceAI only records it. The project does not issue or create that external authorization." Resolves OQ-02. | SET-013, GATE-006, SET-002; BRS §3.1, §9 | APPLIED_IN_PROPOSAL; amended by OD-052 (record-only, no approval gating) |
 | OD-026 | "Reading email from Gmail and Outlook.com is authorized through the respective connector acting on delegated authority." | EML-001, EML-008, EML-011…EML-013, SRC-001, SRC-002; BRS C08 | APPLIED_IN_PROPOSAL |
 
 Relation to OD-024: OD-026 says how mail is read (the provider's connector on delegated authority); OD-024 says what is read (only the mapped @Corp folders, read-only, from the last processed message). Neither authorizes sending; sending stays separately authorized (EML-009).
@@ -100,7 +100,7 @@ Source: TFAI-RR-S1-REV-003 (final Stage 1 review), PR #16 comment 7626646938, §
 | ID | Directive (summary of the recorded text) | Derived | State |
 |---|---|---|---|
 | OD-027 | CPA adjusting entries are recorded in the CPA reports; the authoritative ledger is adjusted offline and its report files are updated. Workflow: CPA report → identify ledger differences → offline adjustment of the external ledger → updated ledger report files → re-import → verification and reconciliation. TaxFinanceAI keeps no separate authoritative CPA adjustment ledger and posts nothing automatically. Resolves OQ-03 | LED-004, LED-008; BRS §8.1, §9 | APPLIED_IN_PROPOSAL |
-| OD-028 | Support preparation of CPA authorization documents from templates and company/CPA profile information: draft generation, external signing, signed electronic copy stored in the Inbox. The signed authorization is the basis of authority; generation grants none. No e-signature platform or complex workflow. Amends OD-025 to that extent | SET-014, SET-013 | APPLIED_IN_PROPOSAL |
+| OD-028 | Support preparation of CPA authorization documents from templates and company/CPA profile information: draft generation, external signing, signed electronic copy stored in the Inbox. The signed authorization is the basis of authority; generation grants none. No e-signature platform or complex workflow. Amends OD-025 to that extent | SET-014, SET-013 | APPLIED_IN_PROPOSAL; amended by OD-052 (record-only, no approval gating) |
 | OD-029 | R1 web management does not need email-folder configuration. Email source settings, connector references, folder mappings and processing rules live in the project Settings/Profile configuration files; company-specific configuration and delegated authorization are preserved; no plaintext credentials or tokens in profile files | EML-011, SET-008, UI-012 | APPLIED_IN_PROPOSAL |
 | OD-030 | Scheduled backups produce actual backup files stored in Google Drive; provider point-in-time recovery may supplement but not replace them. Architecture defines format, scope, frequency, retention, protection and restoration; automated with integrity verification; no needless duplication of originals already in Drive | OPS-009, OPS-003, NFR-006 | APPLIED_IN_PROPOSAL |
 | OD-031 | Yearly-Intake runs for an explicitly designated company fiscal year (start and end dates), never assumed January–December; supports fiscal years spanning calendar years and short periods; statutory reporting periods (payroll, information returns, GST/HST) kept separately | YIN-009, YIN-001 | APPLIED_IN_PROPOSAL |
@@ -153,6 +153,46 @@ Source: REVIEW-RECORD TFAI-RR-S3-REV-003, PR #17 comment 7641761833 (posted by t
 | OD-050 | Simplified AI task write control for a single-operator installation: reuse native account authorization, database transactions, task id, current task version, checkpoint, status, idempotency, Owner Gate and company isolation; no identity service, distributed lock manager, redundant generation controls, scheduler or workflow engine; switching hosts updates the current task version and checkpoint; stale results never overwrite current records | FU-6 | AI-029, AI-030 (amended); FD FU-6 | APPLIED_IN_PROPOSAL |
 | OD-051 | AI executes routine technical testing, maintenance and upgrades: Claude designs, implements, fixes, writes migrations and unit/integration/regression tests and maintenance documents; ChatGPT verifies independently, runs recovery drills and release-readiness validation within its tools; AI keeps test results, failure evidence and the issue log; Owner involvement limited to account-holder authorization, business decisions, material scope/cost decisions and production/release authorization; unavailable execution recorded as BLOCKED/NOT_EXECUTED | — | OPS-012 (new); FD FU-14; Engineering Responsibility Matrix | APPLIED_IN_PROPOSAL |
 
+### 3.11 Owner decisions of the consolidated instruction on the Codex review (2026-12-12 13:25 UTC)
+
+Source: the Owner's message in the project thread, 2026-12-12 13:25 UTC, "TaxFinanceAI — Consolidated Owner Instructions, Independent Codex System Analysis, Design Corrections and R1 Development Preparation" (§1 "Binding Owner decisions"), which supersedes the Owner's two earlier prompts on that review; and the Owner decisions recorded in REVIEW-RECORD TFAI-RR-S3-CODEX-001 §1 (branch `docs/codex-s3-review-001`, commit `778aac1`, stored unchanged at `docs/reviews/independent/TFAI-RR-S3-CODEX-001.md`). The Codex findings themselves (CX-03…CX-18) are reviewer recommendations and are not entered here; they are answered in `stage3/TFAI_ReReview_S3_CODEX001_Response.md`.
+
+| ID | Directive (short form; the message is authoritative) | Amends | Derived | State |
+|---|---|---|---|---|
+| OD-052 | CX-01 CANCELLED. CPA authorization is record-keeping only: the system records the CPA authorization document, the company association, the document reference and its history. No authorization approval workflow, activation procedure, additional approval layer, per-transaction engagement approval or authorization management module. The existing consequential financial confirmation requirements stay | OD-025, OD-028 (their "basis of approval authority" gating) | SET-013, SET-014, GATE-006 (amended) | APPLIED_IN_PROPOSAL |
+| OD-053 | CX-02 CANCELLED. Customers get no AI provider selection right: no customer-specific provider selection interface, approval workflow or vendor selection machinery. The operator uses the supported AI hosts (Claude, ChatGPT) as operations need. Authenticated access, connection revocation, company isolation and data access controls stay; switching AI hosts never expands the operator's authorized access | AI-026 and NFR-018 (per-company provider authorization) | AI-026, AI-032, NFR-018 (amended); AD-11 | APPLIED_IN_PROPOSAL |
+| OD-054 | Bank and credit-card account numbers: store and display only the last four digits, as four-character text with leading zeros kept; internal account ids identify accounts; equal last four digits never merge or confuse accounts. Original statements and verified Processed copies stay in the Owner's Google Drive; Neon keeps the extracted structured data (internal account id, last four, institution and description, transaction dates and amounts, currency, opening and closing balances, statement periods, reconciliation results, source file references and integrity hashes), never complete account numbers, original files or unnecessary copies of their full content. No extra privacy products or customer approval procedures; complete account numbers and original contents must not be retained in logs, exceptions, audit records or backups | — | NFR-020 (new); INT-002, INT-015 (amended); FD FU-3, FU-15 | APPLIED_IN_PROPOSAL |
+| OD-055 | Neon keeps at most ONE backup set for the installation, including a set being materialized; every historical set is kept in the Owner's Google Drive with the retention 14 daily, 8 weekly, 12 monthly, 7 yearly (one set may count for several classes). Before replacing the Neon set: verify that the previous complete set exists and is readable in Drive (marker, manifest, file integrity), keep the previous Drive recovery point, release the previous Neon storage before materializing the next, never let two sets occupy Neon. A failed new set leaves the previous Drive set available; the newest complete and newest restore-verified sets are protected. Only lightweight backup metadata, history and audit stay in Neon. Verify the real free-tier storage allowance and measure total storage; if one set cannot fit, provide a zero-additional-cost direct export to Drive; never upgrade to a paid plan automatically | OD-030 (staging), FD rev 0.5 §8 | OPS-009, NFR-006 (amended); AD-06; FD FU-7; TFAI-BDR-S3-001 | APPLIED_IN_PROPOSAL |
+| OD-056 | Complete disaster recovery from Google Drive, assuming the original Neon database and its backup metadata are lost: Drive backup files, the matching release and migrations, the Owner-controlled offline recovery private key and a new isolated Neon database; the 18-step procedure of the message; no copy of the backup archive into the new database merely to restore; the existing database is preserved until a verified replacement exists; an executable AI-followable runbook; drills with synthetic data and test keys; measured storage, recovery time, RPO and RTO; production recovery needs separate Owner authorization | OD-040 (drill), FD rev 0.5 §9 | OPS-003, NFR-006 (amended); AD-08; FD FU-8; TFAI-BDR-S3-001 | APPLIED_IN_PROPOSAL |
+| OD-057 | Scope of the Codex-review work: system analysis, design corrections, documentation, requirements reconciliation, implementation planning, synthetic prototypes and synthetic feasibility checks, and commit/push of these to the development/documentation branch are authorized. Not authorized: formal R1 product coding, production data access or change, deployment, paid services or new material cost, release publication, merge to main, final acceptance. No new general Stage 3 review round. The four blocking findings CX-03…CX-06 are resolved before formal R1 coding; the R1 business design (Yearly-Intake, banking and reconciliation, external ledger, supplier documents, historical tax information, financial integrity and exceptions) is completed within the release boundaries; the PWA prototype is presented before UI implementation; the work-packet plan WP-00…WP-10 is the starting sequence. The Owner moves the repository from `walter-luo` to `TambitionGroup` before development starts | — | FD rev 0.6; R1 work-packet plan; R1 readiness statement | APPLIED_IN_PROPOSAL |
+
+### 3.1 Reconciliation of the items named in the Owner's instruction of 2026-12-12 (OD-052…OD-056)
+
+Earlier text is kept in each document (register column Text_Change, "Rev 0.6 (…)" paragraphs in the decision register, the FD revision history), so the history of every item stays readable.
+
+| Item | Directive | New state (rev of the document) |
+|---|---|---|
+| SET-013 | OD-052 | CPA authorization document recorded with company, document reference and history; no approval gating (register rev 0.9) |
+| SET-014 | OD-052 | Draft generation from templates kept; the signed copy is a record only (register rev 0.9) |
+| GATE-006 | OD-052 | Consequential confirmations unchanged; no CPA activation or engagement approval (register rev 0.9) |
+| AI-026 | OD-053 | No per-company provider authorization; data-category limits and company isolation kept (register rev 0.9) |
+| AI-032 | OD-053 | Host switch never widens the operator's access; no customer provider choice (register rev 0.9) |
+| NFR-018 | OD-053 | REDUCED to authenticated host access, revocation and isolation (register rev 0.9) |
+| INT-002 | OD-054 | Account identity by internal id plus last four digits (register rev 0.9) |
+| INT-015 | OD-054 | Statement extraction stores last four digits only; originals stay in Drive (register rev 0.9) |
+| NFR-020 | OD-054 | New: last-four rule, no full numbers in logs, exceptions, audit or backups (register rev 0.9) |
+| OPS-003 | OD-056 | Full disaster recovery from Drive by the 18-step runbook; drills with synthetic data and test keys (register rev 0.9; BDR §11, §12) |
+| OPS-009 | OD-055 | At most one backup set in Neon; Drive retention 14/8/12/7 (register rev 0.9; BDR §4, §5) |
+| NFR-006 | OD-055, OD-056 | Recovery point is the newest complete Drive set; RPO/RTO measured in drills (register rev 0.9; BDR §12) |
+| AD-05 | OD-054 (with CX-10) | Rev 0.6: per-format reading rules; account numbers captured as last four digits, other digit runs masked before storage (decision register rev 0.6) |
+| AD-06 | OD-055 | Rev 0.6: single staged set, release after Drive verification (decision register rev 0.6; AD-23) |
+| AD-08 | OD-056 | Rev 0.6: recovery from Drive alone into a new isolated database (decision register rev 0.6) |
+| AD-11 | OD-053 | Rev 0.6: host label is a record only; no provider policy per company (decision register rev 0.6) |
+| FU-2 | OD-052, OD-053 | Intake and situation tables; no CPA or provider gating (FD rev 0.6 §3) |
+| FU-3 | OD-054 | Format table and account-number rules (FD rev 0.6 §4; FU-15) |
+| FU-7 | OD-055 | Replaced by a summary pointing to TFAI-BDR-S3-001 (FD rev 0.6 §8) |
+| FU-8 | OD-056 | Restore and recovery per TFAI-BDR-S3-001 §10…§12 (FD rev 0.6 §9) |
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -195,3 +235,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | 0.6 | 2026-12-11 | OD-043 (D-S3-01, INT-015 confirmation rule) recorded from the Owner's thread message of 22:13 UTC |
 | 0.7 | 2026-12-11 | OD-044 (PWA interface design) and OD-045 (dynamic AI instruction resource file) recorded from the Owner's thread message of 23:10 UTC |
 | 0.8 | 2026-12-12 | OD-046…OD-051 recorded from TFAI-RR-S3-REV-003 §3 (Owner-confirmed final Stage 3 round); OD-044 amended by OD-047, OD-045 by OD-048 |
+| 0.9 | 2026-12-12 | OD-052…OD-057 recorded from the Owner's consolidated instruction on the Codex review TFAI-RR-S3-CODEX-001 (13:25 UTC); OD-025 and OD-028 amended by OD-052 (CPA authorization record-only), AI-026/NFR-018 provider authorization amended by OD-053 |

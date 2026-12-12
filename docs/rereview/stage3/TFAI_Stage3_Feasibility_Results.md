@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-S3-RES-001 |
-| Revision | 0.5 (2026-12-12): final Stage 3 round (TFAI-RR-S3-REV-003): V-01…V-05 revised for on-demand intake (OD-046), V-18 added, V-16/V-17 widened (OD-047, OD-048), evidence-retention rule for failed runs (OD-051). Rev 0.4 (2026-12-11): V-10 v3 (transactional sequence restore, full target-state comparison, forced failures N6/N7, nonzero restore obligations, backup-role effective grants) for TFAI-RR-S3-REV-002; V-16 and V-17 planned for Owner directives OD-044 and OD-045. Rev 0.3: V-10 v2 (owner-role restore from files into a fresh release install) and the Neon owner-method check added; qualifications from TFAI-RR-S3-REV-001 recorded. Rev 0.2: Google-side probe results (Owner ran the probe 21:32–21:38 UTC) |
+| Revision | 0.6 (2026-12-12): V-19 added (backup roles and rotation, restore identity; CX-05, CX-06, OD-055); free-tier facts of §6 (CX-15). Rev 0.5 (2026-12-12): final Stage 3 round (TFAI-RR-S3-REV-003): V-01…V-05 revised for on-demand intake (OD-046), V-18 added, V-16/V-17 widened (OD-047, OD-048), evidence-retention rule for failed runs (OD-051). Rev 0.4 (2026-12-11): V-10 v3 (transactional sequence restore, full target-state comparison, forced failures N6/N7, nonzero restore obligations, backup-role effective grants) for TFAI-RR-S3-REV-002; V-16 and V-17 planned for Owner directives OD-044 and OD-045. Rev 0.3: V-10 v2 (owner-role restore from files into a fresh release install) and the Neon owner-method check added; qualifications from TFAI-RR-S3-REV-001 recorded. Rev 0.2: Google-side probe results (Owner ran the probe 21:32–21:38 UTC) |
 | Prepared by | Claude (builder) |
 | Status | **Builder evidence only.** Not independent verification. Synthetic data only. No production access, deployment or cost |
 | Plan | Architecture rev 0.2 §9.1 (V-01…V-15); V-16, V-17 added with FD-S3-001 rev 0.4; V-18 with rev 0.5 |
@@ -42,6 +42,7 @@
 | V-16b | PWA additions (OD-047) | Widened in rev 0.5: classical dark theme contrast, company logo scoping and switching (UI-016) | — | FD rev 0.5 FU-11 |
 | V-17 | Dynamic AI instruction file (OD-045) | NOT_EXECUTED (planned; widened in rev 0.5 for OD-048: AI-made edits, scoped retrieval incl. pinned versions, document-induced edit refused, both hosts): served at next session start on Claude and ChatGPT (instructions, resource, tool), version pinned per task, forbidden-action entry has no effect, invalid file rejected, release disposition list | — | FD rev 0.4 FU-12; needs the QA Worker |
 | V-18 | On-demand intake wake-up (OD-046) | NOT_EXECUTED (planned): signed wake-up POST from the QA Worker to the Apps Script web app, one-off trigger delay, 20-trigger limit, simultaneous executions, no run without a request when scanning is OFF, fallback menu, forged wake-up causes only an empty run | — | FD rev 0.5 FU-2, AD-19; needs the QA Worker and the Owner's Apps Script deployment |
+| V-19 | Backup roles, single Neon set rotation, restore identity (CX-05, CX-06, OD-055) | **PASS (builder, run 7)**; runs 1–6 FAIL, kept | `db_probe/backup_probe_v4.py`, `results/V-19_backup_v4_run1.json` … `run7.json` | Local PostgreSQL 17, synthetic R0 fixture (13 companies). Login role 0/104 tables, 0/351 app functions; 9 refusals (isolation, company-only agent, fence, busy, open set, unreleased set, wrong Drive report, revoked agent); snapshot consistency under 118 concurrent writes; 3 rotations with interrupted upload, lost completion notice, at most one staged set, staging 1,466,368 → 16,384 bytes after release; restore 2,039 rows, 207 FKs, 39 connections revoked, 1 invitation expired, deploy epoch 2, credential tables empty, tampered part / extra file / second restore refused. Failed runs found two design facts: CONNECT is needed for `pg_database_size()` (run 2) and the `pg_read_all_data` grant needs WITH INHERIT TRUE (runs 3–4). Not covered: Neon execution, real K4/Drive, real-scale capacity |
 
 **Revision of V-01…V-05 for OD-046 (on-demand intake).** V-01 (quotas, 20 MiB, hashing speed) and V-04 (receipts) stand unchanged: they do not depend on how a run starts. V-02 trigger persistence now matters for the daily backup trigger and the optional scan only; intake no longer depends on a recurring trigger. V-03 adds the tool catalogue of FU-1 rev 0.5 (`agent_run_requests`, `agent_parse_source`, `agent_instructions_import`, `agent_branding_import`). V-05 (interrupted runs) is re-run under on-demand starts: an interrupted run resumes on the next request or its own re-wake. V-18 covers the wake-up path.
 
@@ -78,3 +79,15 @@
 
 Commit `de64c98` on the PR branch contains two Neon **project identifiers** (the QA project and the production project) in two result files. They were removed from the current tree in `28ff80b`. Classification: identifiers, not credentials. A search of that commit found no password, role secret, connection string with a password, API key or endpoint host. Neon access needs an authenticated Neon account or a role password, neither of which was committed. The repository is private. History was not rewritten (auto mode refused a force-push and the Owner has not authorized one); rewriting it stays the Owner's choice.
 
+## 6. Free-tier facts used by the rev 0.6 design (CX-15)
+
+| Fact | Value | Source, date |
+|---|---|---|
+| Neon Free storage | 1 GB per project (logical size); writes fail above it | Neon plans page (updated 2026-12-11), read 2026-12-12; branch logical size limit 1,073,741,824 bytes on every project of the account (metadata only, production not accessed) |
+| Neon Free egress | 5 GB per project per month; compute suspended (HTTP 402) above it | Neon plans page |
+| Neon Free compute | 100 CU-hours per project per month; autoscale to 2 CU; scale to zero after 5 min | Neon plans page |
+| One set's size | ≈ heap size of the business tables (synthetic: 613,977 bytes ciphertext for 622,592 bytes heap) | V-19 run 7 |
+| Materialize time | 0.08 s for 2,011 rows locally; 4.3 s for 300,000 rows in 5,000-row batches on Neon 0.25 CU | V-19, V-14 |
+| Intake throughput | about 1.9 s per MiB per byte stream; about 1 GB of verified files per day within 90 min of trigger time | V-01 |
+
+Real-installation storage, egress and timing are measured in WP-09a and WP-10 (NOT_EXECUTED).

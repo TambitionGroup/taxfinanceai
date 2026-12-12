@@ -1,0 +1,44 @@
+{
+ "probe": "backup_probe_v4",
+ "source_db": "tfai_test_b19src_9ba5ed",
+ "target_db": "tfai_test_s4target",
+ "batch_rows": 50,
+ "note": "builder evidence, disposable local PostgreSQL 17 cluster, synthetic data, test key; not independent verification",
+ "source_credentials_seeded": {
+  "source_open_connections": 39,
+  "source_pending_invitations": 0,
+  "source_web_sessions": 4,
+  "source_channel_keys": 1
+ },
+ "business_tables_bytes_total_and_heap": [
+  "4218880",
+  "606208"
+ ],
+ "boundary": {
+  "tables_with_any_privilege_of_total": [
+   0,
+   104
+  ],
+  "app_functions_executable_of_total": [
+   0,
+   351
+  ],
+  "login_attributes": [
+   false,
+   false,
+   false
+  ],
+  "definer_owner_attributes": [
+   false,
+   false,
+   true
+  ],
+  "attempts": {
+   "read business table": "REFUSED: permission denied for schema public",
+   "write business table": "REFUSED: permission denied for schema public",
+   "read staging parts": "REFUSED: permission denied for table backup_part",
+   "call application function": "REFUSED: permission denied for schema public",
+   "read credential table": "REFUSED: permission denied for schema public"
+  }
+ }
+}

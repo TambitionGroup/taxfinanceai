@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-PMBRS-001 |
-| Revision | 0.7 (2026-12-12): 0.6 plus Owner directives OD-046…OD-051 recorded in the final Stage 3 review TFAI-RR-S3-REV-003 (INT-016, UI-014, AI-029, AI-030, AI-033 amended; UI-016, OPS-011, OPS-012 new). Builder update, not independently reviewed (the Owner directed no further Stage 3 review round). Rev 0.6: 0.5 plus Owner directives OD-044 (PWA interface design: UI-013 amended, UI-014, UI-015) and OD-045 (dynamic AI instruction file: AI-033), and NFR-006 aligned with OPS-003/OD-040 (independent drill by ChatGPT). Builder update during Stage 3, not independently reviewed. Rev 0.5: 0.4 plus Owner directives OD-035…OD-042 and Stage 2 review TFAI-RR-S2-REV-001 corrections to AI-029…AI-032, INT-016, OPS-003, OPS-006, OPS-009, EML-008, EML-011, YIN-009, CORE-015; new SRC-009, EML-014, YIN-010, OPS-010. Builder update during Stage 2, not independently reviewed |
+| Revision | 0.8 (2026-12-12): Owner directives OD-052…OD-057 on the independent review TFAI-RR-S3-CODEX-001: CPA authorization record only (SET-013, SET-014, GATE-006 amended), no customer AI provider choice (AI-026, AI-032 amended, NFR-018 reduced), last four account digits (NFR-020 new; INT-002, INT-015 amended), single Neon backup set with Drive history and full recovery from Drive (OPS-003, OPS-009, NFR-006 amended). Register 402 rows, R1 127. Rev 0.7 (2026-12-12): 0.6 plus Owner directives OD-046…OD-051 recorded in the final Stage 3 review TFAI-RR-S3-REV-003 (INT-016, UI-014, AI-029, AI-030, AI-033 amended; UI-016, OPS-011, OPS-012 new). Builder update, not independently reviewed (the Owner directed no further Stage 3 review round). Rev 0.6: 0.5 plus Owner directives OD-044 (PWA interface design: UI-013 amended, UI-014, UI-015) and OD-045 (dynamic AI instruction file: AI-033), and NFR-006 aligned with OPS-003/OD-040 (independent drill by ChatGPT). Builder update during Stage 3, not independently reviewed. Rev 0.5: 0.4 plus Owner directives OD-035…OD-042 and Stage 2 review TFAI-RR-S2-REV-001 corrections to AI-029…AI-032, INT-016, OPS-003, OPS-006, OPS-009, EML-008, EML-011, YIN-009, CORE-015; new SRC-009, EML-014, YIN-010, OPS-010. Builder update during Stage 2, not independently reviewed |
 | Prepared by | Claude (builder), Stage 1 of the re-review |
 | Status | **STAGE 1 CONCLUDED** by Owner direction OD-034 (recorded in TFAI-RR-S1-REV-003). Carried into Stage 2 as the working product baseline. Revision 0.4 itself was not independently reviewed: REV-003 reviewed 0.3 at commit `333c33d`, and the Owner directed that no further Stage 1 review round follow. This is not production acceptance and authorizes no implementation, paid service, deployment or financial action. Requirement texts stay PROPOSED until the authorization of the release that delivers them |
 | Supersedes when approved | Review-08 as the *product* baseline (Review-08 stays the historical record, unchanged) and BRS MVP 0.2 as the *scope* baseline for releases after v0.1.0-phase1 |
-| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (401 rows: 330 original, 69 new, 2 deferred child rows; R1 126). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
+| Detail | Every requirement, original and new, is in `TFAI_BRS_ReReview_Register.csv` (402 rows: 330 original, 70 new, 2 deferred child rows; R1 127). This document states the product, its rules, its capabilities and the decisions; the register carries the per-requirement fields |
 | Companions | Owner Directive Register, Upgrade Proposal, Capability Map, Release Roadmap, Requirements Traceability Matrix, Acceptance Scenario Inventory, Engineering Responsibility Matrix (all in this folder) |
 
 ## 0. How this baseline is built
@@ -126,7 +126,7 @@ Ledger API posting (AP-009, PST-005, PST-006), ledger API invoice creation (AR-0
 | Role | Who | Authority |
 |---|---|---|
 | Owner | The business owner operating their own company | All approvals for that company |
-| CPA | One CPA, scoped per company by explicit, revocable assignment (OD-003) | Approvals for a client company only within a separate written authorization from the client, whose signed electronic copy is in the Inbox and which TaxFinanceAI registers (SET-013, OD-025). TaxFinanceAI may prepare the draft from a template for signing outside the system; the draft grants no authority (SET-014, OD-028); CPA confirmations, which are never approvals |
+| CPA | One CPA, scoped per company by explicit, revocable assignment (OD-003) | Operates and approves for a client company as the operator. The client's signed written authorization is recorded for reference (document, company, reference, history); no approval, activation or per-transaction check depends on it (OD-052, amending OD-025 and OD-028; SET-013, SET-014). TaxFinanceAI may prepare the draft from a template for signing outside the system. CPA confirmations are recorded as distinct from Owner approvals (GATE-006) |
 | AI assistant | Claude or ChatGPT acting for the signed-in operator | None of its own. It is an untrusted client of company-scoped tools (AI-001 revised) |
 
 No staff hierarchies, reviewer roles or multi-level approval chains.
@@ -424,6 +424,15 @@ CPA report → identify ledger differences → offline adjustment of the externa
 - AI-managed issue log in GitHub Issues and the Engineering Knowledge Base (OPS-011, OD-049).
 - Task control simplified to task id, current task version, checkpoint and object version checks (AI-029, AI-030, OD-050).
 - AI runs routine testing, maintenance and upgrades; the Owner authorizes accounts, business, material scope/cost and production/release (OPS-012, OD-051).
+
+## 8.6 Directives on the independent review (OD-052…OD-057)
+
+- CPA authorization is a record only: document, company, reference, history; no approval workflow (OD-052; SET-013, SET-014, GATE-006).
+- No customer AI provider choice; the operator uses the supported hosts; authenticated, revocable, company-scoped connections stay (OD-053; AI-026, AI-032, NFR-018 reduced).
+- Bank and card account numbers: last four digits only, internal account ids, no merging on equal digits; statements stay in Drive; no full numbers in Neon, logs, exceptions, audit or backups (OD-054; NFR-020).
+- Neon holds at most one backup set; Drive keeps 14 daily, 8 weekly, 12 monthly, 7 yearly; zero-cost fallback when a set cannot fit; no paid upgrade (OD-055; OPS-009, NFR-006).
+- Full recovery from Drive alone into a fresh Neon database by an 18-step AI-followable runbook; drills synthetic; production recovery needs Owner authorization (OD-056; OPS-003).
+- Design, documents, prototypes and synthetic checks authorized; R1 coding waits for the repository move and the coding authorization (OD-057).
 
 ## 9. Owner decisions
 

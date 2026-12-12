@@ -1,0 +1,246 @@
+{
+ "probe": "backup_probe_v4",
+ "source_db": "tfai_test_b19src_9ba5ed",
+ "target_db": "tfai_test_s4target7",
+ "batch_rows": 50,
+ "note": "builder evidence, disposable local PostgreSQL 17 cluster, synthetic data, test key; not independent verification",
+ "source_credentials_seeded": {
+  "source_open_connections": 39,
+  "source_pending_invitations": 1,
+  "source_web_sessions": 6,
+  "source_channel_keys": 1
+ },
+ "business_tables_bytes_total_and_heap": [
+  "4235264",
+  "622592"
+ ],
+ "boundary": {
+  "tables_with_any_privilege_of_total": [
+   0,
+   104
+  ],
+  "app_functions_executable_of_total": [
+   0,
+   351
+  ],
+  "login_attributes": [
+   false,
+   false,
+   false
+  ],
+  "definer_owner_attributes": [
+   false,
+   false,
+   true
+  ],
+  "attempts": {
+   "read business table": "REFUSED: permission denied for schema public",
+   "write business table": "REFUSED: permission denied for schema public",
+   "read staging parts": "REFUSED: permission denied for table backup_part",
+   "call application function": "REFUSED: permission denied for schema public",
+   "read credential table": "REFUSED: permission denied for schema public"
+  }
+ },
+ "consistency": {
+  "concurrent_writes": 118,
+  "audit_rows_at_snapshot": 1135,
+  "audit_rows_in_set": 1135,
+  "audit_rows_after_run": 1163,
+  "materialize_seconds": 0.08,
+  "cipher_bytes": 613977,
+  "parts": 68,
+  "tables": 92,
+  "rows": 2011,
+  "excluded_tables": {
+   "django_session": "EPHEMERAL_SESSION",
+   "tfai_web_login": "EPHEMERAL_SESSION",
+   "tfai_call_entry": "EPHEMERAL_CALL",
+   "tfai_channel_key": "CREDENTIAL",
+   "tfai_web_session": "LIVE_SESSION",
+   "tfai_channel_nonce": "EPHEMERAL_NONCE"
+  }
+ },
+ "negative_cases": {
+  "begin under READ COMMITTED": "REFUSED: E-BK-ISOLATION",
+  "begin by company-only agent": "REFUSED: E-AGENT-NO-BACKUP-AUTHORITY",
+  "begin while maintenance holds the fence": "REFUSED: canceling statement due to lock timeout",
+  "second begin while the first is running": "REFUSED: E-BK-BUSY",
+  "begin while set 1 is MATERIALIZED (resume instead)": "REFUSED: E-BK-OPEN-SET: 22886619-0bfb-49f6-b3ef-6c8038e16195",
+  "begin after lost completion notice": "REFUSED: E-BK-OPEN-SET: 22886619-0bfb-49f6-b3ef-6c8038e16195",
+  "begin while set 1 is COMPLETE and not released": "REFUSED: E-BK-RELEASE-FIRST: 22886619-0bfb-49f6-b3ef-6c8038e16195",
+  "release with a wrong Drive report": "REFUSED: E-BK-DRIVE-NOT-VERIFIED",
+  "part after the agent was revoked": "REFUSED: E-AGENT-NO-BACKUP-AUTHORITY"
+ },
+ "rotation_log": [
+  {
+   "step": "begin (set 1)",
+   "set": "22886619-0bfb-49f6-b3ef-6c8038e16195",
+   "staged_sets_parts_bytes_db": [
+    1,
+    1,
+    1466368,
+    18806451
+   ]
+  },
+  {
+   "step": "upload set 1 interrupted",
+   "result": "INTERRUPTED"
+  },
+  {
+   "step": "upload set 1 resumed",
+   "result": "UPLOADED",
+   "files": 70
+  },
+  {
+   "step": "reconcile: complete set 1 from the Drive folder",
+   "result": "COMPLETE"
+  },
+  {
+   "step": "complete again (idempotent)",
+   "result": "ALREADY_COMPLETE"
+  },
+  {
+   "step": "after refused release",
+   "staged_sets_parts_bytes_db": [
+    1,
+    1,
+    1466368,
+    18806451
+   ]
+  },
+  {
+   "step": "release previous",
+   "set": "22886619-0bfb-49f6-b3ef-6c8038e16195",
+   "result": "RELEASED"
+  },
+  {
+   "step": "after release",
+   "staged_sets_parts_bytes_db": [
+    0,
+    0,
+    16384,
+    17356467
+   ]
+  },
+  {
+   "step": "begin",
+   "set": "04001787-3206-4c4d-b581-ecd4a9971fc7",
+   "cipher_bytes": 620059,
+   "staged_sets_parts_bytes_db": [
+    1,
+    1,
+    786432,
+    18134707
+   ]
+  },
+  {
+   "step": "complete",
+   "result": "COMPLETE"
+  },
+  {
+   "step": "release previous",
+   "set": "04001787-3206-4c4d-b581-ecd4a9971fc7",
+   "result": "RELEASED"
+  },
+  {
+   "step": "after release",
+   "staged_sets_parts_bytes_db": [
+    0,
+    0,
+    16384,
+    17364659
+   ]
+  },
+  {
+   "step": "begin",
+   "set": "c71ad2ba-735b-444c-9495-220b7dbb6f5b",
+   "cipher_bytes": 620059,
+   "staged_sets_parts_bytes_db": [
+    1,
+    1,
+    786432,
+    18151091
+   ]
+  },
+  {
+   "step": "complete",
+   "result": "COMPLETE"
+  }
+ ],
+ "revoked_open_set_state": "ABANDONED",
+ "drive_sets_kept": [
+  "04001787-3206-4c4d-b581-ecd4a9971fc7",
+  "22886619-0bfb-49f6-b3ef-6c8038e16195",
+  "c71ad2ba-735b-444c-9495-220b7dbb6f5b"
+ ],
+ "set_history": [
+  [
+   "22886619-0bfb-49f6-b3ef-6c8038e16195",
+   "RELEASED",
+   "613977"
+  ],
+  [
+   "04001787-3206-4c4d-b581-ecd4a9971fc7",
+   "RELEASED",
+   "620059"
+  ],
+  [
+   "c71ad2ba-735b-444c-9495-220b7dbb6f5b",
+   "RELEASED",
+   "620059"
+  ],
+  [
+   "c9aecc91-c9b1-40d3-9d6f-17471c9d61d9",
+   "ABANDONED",
+   "620057"
+  ]
+ ],
+ "restore_refusals": {
+  "tampered part": "REFUSED: E-RESTORE-PART: c71ad2ba-735b-444c-9495-220b7dbb6f5b.auth_permission.00000.pgp",
+  "extra file in the set folder": "REFUSED: E-RESTORE-FILES: folder differs from the manifest",
+  "second restore into the restored target": "REFUSED: E-RESTORE-TARGET-NOT-EMPTY"
+ },
+ "restore": {
+  "rows_loaded": 2039,
+  "fks_revalidated": 207,
+  "triggers": 97,
+  "forced_rls_tables": 61,
+  "companies_quarantined": 13,
+  "restore_obligations": 15,
+  "connections_revoked": 39,
+  "invitations_expired": 1,
+  "seconds": 0.38
+ },
+ "verify": {
+  "tables_row_count_differ": [],
+  "excluded_tables_rows_after": {
+   "django_session": 0,
+   "tfai_web_login": 0,
+   "tfai_web_session": 0,
+   "tfai_channel_nonce": 0,
+   "tfai_call_entry": 0,
+   "tfai_channel_key": 0
+  },
+  "open_connections_after": 0,
+  "pending_invitations_after": 0,
+  "instance": [
+   "RESTORED_QUARANTINE",
+   "2"
+  ],
+  "catalog_equal_to_source": {
+   "policies": true,
+   "rls": true,
+   "triggers": true,
+   "constraints": true
+  },
+  "fk_validated_of_total": [
+   207,
+   207
+  ],
+  "disabled_user_triggers": 0,
+  "web_session_verify_any_source_token": 0,
+  "new_channel_key_rows": 1,
+  "owner_visible_companies": 0
+ },
+ "verdict": "PASS"
+}

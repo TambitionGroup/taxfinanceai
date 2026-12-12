@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141b29">
+<title>TaxFinanceAI — R1 prototype (synthetic)</title>
+<style>
+:root{
+  --ground:#141b29; --ground-2:#1b2436; --walnut:#2b221c; --walnut-2:#352a22;
+  --brass:#b8955c; --brass-soft:#8c7046; --ivory:#ece5d3; --ivory-dim:#b9b19f;
+  --green:#6f9473; --burgundy:#9a4652; --slate:#7f8aa3; --amber:#c79a3e;
+  --rule:rgba(184,149,92,.35);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --r-frame:6px; --r-control:4px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--ground);color:var(--ivory);font:16px/1.5 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+a{color:var(--brass)}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+h1,h2,h3{font-family:var(--serif);font-weight:600;letter-spacing:.01em;margin:0}
+h1{font-size:1.75rem;line-height:1.2}
+h2{font-size:1.3rem;line-height:1.25}
+h3{font-size:1.05rem}
+.app{display:grid;grid-template-columns:1fr;grid-template-rows:auto 1fr auto;min-height:100%}
+header.top{display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem;border-bottom:1px solid var(--rule);background:linear-gradient(180deg,#18213a 0%,var(--ground) 100%)}
+.mark{width:40px;height:40px;flex:none}
+.coname{font-family:var(--serif);font-size:1.1rem;line-height:1.2}
+.coname small{display:block;font-family:var(--sans);font-size:.8rem;color:var(--ivory-dim)}
+.switch{margin-left:auto}
+button,select{font:inherit;color:inherit}
+.btn{min-height:44px;min-width:44px;padding:.55rem 1rem;border-radius:var(--r-control);border:1px solid var(--brass-soft);background:transparent;color:var(--ivory);cursor:pointer}
+.btn.primary{background:var(--brass);border-color:var(--brass);color:#1b1610;font-weight:600}
+.btn.danger{border-color:var(--burgundy);color:#f1d6da}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+select.btn{background:var(--ground-2);max-width:42vw;text-overflow:ellipsis}
+@media (max-width:600px){.coname small{display:none}.coname{font-size:1rem}}
+html,body{overflow-x:hidden}
+main{padding:1rem;max-width:1100px;width:100%}
+nav.side{display:none}
+nav.bottom{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--rule);background:var(--walnut);padding-bottom:env(safe-area-inset-bottom)}
+nav button{min-height:56px;border:0;background:none;color:var(--ivory-dim);font-size:.78rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+nav button svg{width:22px;height:22px}
+nav button[aria-current="page"]{color:var(--brass)}
+.frame{border:1px solid var(--rule);border-radius:var(--r-frame);background:var(--walnut);padding:1rem;margin:0 0 1rem}
+.frame.quiet{background:transparent}
+.lede{color:var(--ivory-dim);margin:.25rem 0 1rem;max-width:62ch}
+.grid{display:grid;gap:1rem}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:.25rem 1rem;margin:0}
+.kv dt{color:var(--ivory-dim)} .kv dd{margin:0}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th{text-align:left;font-weight:500;color:var(--ivory-dim);border-bottom:1px solid var(--rule);padding:.5rem .4rem}
+td{border-bottom:1px solid rgba(236,229,211,.08);padding:.55rem .4rem;vertical-align:top}
+td.num,th.num{text-align:right;white-space:nowrap}
+.state{display:inline-flex;align-items:center;gap:.35rem;font-size:.82rem;padding:.1rem .5rem;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.state::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor}
+.s-ok{color:var(--green)} .s-warn{color:var(--amber)} .s-bad{color:#d98893} .s-info{color:var(--slate)} .s-draft{color:var(--ivory-dim)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:.75rem;align-items:center;padding:.75rem 0;border-bottom:1px solid rgba(236,229,211,.08)}
+.list li .grow{flex:1;min-width:0}
+.list li .meta{color:var(--ivory-dim);font-size:.85rem}
+.progress{height:8px;border-radius:4px;background:var(--ground-2);overflow:hidden;border:1px solid var(--rule)}
+.progress span{display:block;height:100%;background:var(--brass)}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ivory);color:#1b1610;padding:.6rem 1rem;border-radius:var(--r-control);display:none;gap:1rem;align-items:center;z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+.toast.show{display:flex}
+.toast button{background:none;border:0;color:#5a3d12;font-weight:700;min-height:44px;cursor:pointer}
+dialog{border:1px solid var(--brass);border-radius:var(--r-frame);background:var(--ground-2);color:var(--ivory);max-width:560px;width:calc(100% - 2rem);padding:1.25rem}
+dialog::backdrop{background:rgba(6,9,16,.7)}
+.amount{font-family:var(--serif);font-size:2rem}
+.watermark{position:relative}
+.watermark::after{content:"Draft";position:absolute;right:.5rem;top:.25rem;font-family:var(--serif);font-style:italic;color:rgba(236,229,211,.15);font-size:2.5rem;pointer-events:none}
+.home-hero{display:grid;gap:1rem;grid-template-columns:1fr}
+.figure{font-family:var(--serif);font-size:2.4rem;line-height:1}
+.notice{border-left:3px solid var(--amber);padding:.5rem .75rem;background:rgba(199,154,62,.08);margin:0 0 1rem}
+.ai-off .needs-ai{opacity:.5}
+.ai-off .needs-ai::after{content:" (AI connection off)";color:var(--ivory-dim);font-size:.8rem}
+.toolbar{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem}
+label.tick{display:flex;align-items:center;gap:.5rem;min-height:44px}
+label.tick input{width:22px;height:22px;accent-color:var(--brass)}
+.loaded{color:var(--ivory-dim);font-size:.8rem;margin:.35rem 0 1rem}
+@media (min-width:760px){
+  .home-hero{grid-template-columns:repeat(3,1fr)}
+  .grid.two{grid-template-columns:1fr 1fr}
+}
+@media (min-width:1000px){
+  .app{grid-template-columns:220px 1fr;grid-template-rows:auto 1fr}
+  header.top{grid-column:1 / -1}
+  nav.bottom{display:none}
+  nav.side{display:flex;flex-direction:column;gap:2px;padding:1rem .5rem;border-right:1px solid var(--rule);background:var(--walnut)}
+  nav.side button{flex-direction:row;justify-content:flex-start;gap:.75rem;padding:0 1rem;font-size:.95rem;border-radius:var(--r-control)}
+  nav.side button[aria-current="page"]{background:rgba(184,149,92,.12)}
+  main{padding:1.5rem 2rem}
+  .toast{bottom:24px}
+}
+@media (prefers-reduced-motion:no-preference){
+  main{animation:enter .18s ease-out}
+  @keyframes enter{from{opacity:.4}to{opacity:1}}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true" id="mark"></svg>
+    <div class="coname" id="coname"></div>
+    <div class="switch">
+      <label class="visually-hidden" for="company" style="position:absolute;left:-9999px">Company in view</label>
+      <select id="company" class="btn" aria-label="Company in view"></select>
+    </div>
+  </header>
+  <nav class="side" id="nav-side" aria-label="Main"></nav>
+  <main id="view" tabindex="-1"></main>
+  <nav class="bottom" id="nav-bottom" aria-label="Main"></nav>
+</div>
+<div class="toast" id="toast" role="status"><span id="toast-text"></span><button id="toast-undo">Undo</button></div>
+<dialog id="confirm" aria-labelledby="confirm-title"></dialog>
+
+<script>
+"use strict";
+// ------------------------------------------------------------------ synthetic data (invented)
+const COMPANIES = {
+  maple: {
+    name: "Maple Ridge Consulting Inc.", sub: "Fiscal year Jun 2026 – May 2027 · Ontario",
+    mark: { a:"#b8955c", b:"#6f9473", letter:"M" },
+    inbox: { state:"RUNNING", seen:14, done:9, failed:1, started:"10:42", items:[
+      ["2026-11 bank statement (CSV)","Registered","s-ok"],["2026-11 card statement (PDF)","Registered","s-ok"],
+      ["Supplier bill 4471.pdf","Copy verified","s-info"],["Rent receipt Nov.jpg","Waiting","s-draft"],
+      ["mileage-export.zip","Refused: 612 members, limit 500","s-bad"]]},
+    work: [
+      ["Approve: office rent, November","Proposal · CAD 2,400.00","Approvals","s-warn","Pending approval"],
+      ["Confirm 3 values from card statement (PDF)","Extraction · AI-read, needs confirmation","Approvals","s-warn","Needs confirmation"],
+      ["Choose the account for a statement ending 0042","Two accounts end in 0042","Banking","s-bad","Exception"],
+      ["Ledger change request TFAI-7Q2 not yet seen in Wave","Correction loop · instructed 3 days ago","Ledger","s-info","Instructed"],
+      ["Reconciliation for Chequing 0042, October is out of date","Opening balance corrected after it ran","Banking","s-warn","Stale"]],
+    approvals: [
+      {id:"P-1042", title:"Office rent, November", amount:"CAD 2,400.00", period:"Jun 2026 – May 2027", lines:[["Rent expense","5200","2,400.00","Dr"],["Chequing 0042","1010","2,400.00","Cr"]], evidence:"Lease 2026.pdf (Drive, verified copy); bank line 2026-11-01", effect:"Records the decision only. Nothing is posted to Wave; you will get posting instructions."},
+      {id:"P-1043", title:"Software subscription, USD", amount:"USD 49.00 (CAD 67.31 settled)", period:"Jun 2026 – May 2027", lines:[["Software","5410","67.31","Dr"],["Visa 7781","2110","67.31","Cr"]], evidence:"Card statement Nov (PDF, values confirmed); CAD settlement on the card line", effect:"Records the decision only. Nothing is posted or paid."}],
+    accounts: [
+      {alias:"Chequing", last4:"0042", inst:"Northshore Bank", cur:"CAD", chain:"Jun–Nov complete", rec:[["Matched exact",41],["Matched by reference",6],["Matched split",3],["Transfer or card payment",4],["Within tolerance (bank fee)",1],["Bank only",2],["Ledger only",1],["Timing difference",1]], diff:"0.00", state:["Incomplete","s-warn"]},
+      {alias:"Savings", last4:"0042", inst:"Lakeview Credit Union", cur:"CAD", chain:"Jun–Oct; November missing", rec:[["Matched exact",5]], diff:"0.00", state:["Complete","s-ok"]},
+      {alias:"Visa", last4:"7781", inst:"Northshore Bank", cur:"CAD", chain:"Jun–Nov complete", rec:[["Matched exact",58],["Bank only",3]], diff:"112.40", state:["Incomplete","s-warn"]}],
+    ledger: { snaps:[["General ledger detail","2026-12-01 09:12","11 days old"],["Trial balance","2026-12-01 09:12","11 days old"],["AR aging","2026-11-30","12 days old"],["AP aging","2026-11-30","12 days old"],["Chart of accounts","2026-09-15","88 days old"]],
+      requests:[["TFAI-7Q2","Record missing deposit of 1,150.00 (client receipt)","Instructed","s-info"],["TFAI-6K9","Reclassify 320.00 from meals to office supplies","Verified in ledger","s-ok"]],
+      cpa:[["Amortization 2025–26","Book adjustment","Verified in ledger","s-ok"],["Meals 50% non-deductible","Tax only","Workpaper","s-info"]],
+      unexpected:"1 ledger change since the last snapshot was not requested here (entry 8812, 2026-11-28)."},
+    records: [["Year status 2026–27","Intake: 9 of 12 months received","s-warn","Open"],["Reconciliation report, October","Out of date since the opening balance changed","s-warn","Stale"],["CPA package 2025–26","Delivered 2026-08-20","s-ok","Delivered"],["Coverage report 2026–27","3 statements missing","s-warn","Incomplete"]],
+    status: { backup:"Last complete set: tonight 02:10 (18 MB in Drive). Neon holds one set.", storage:"Database 212 MB of 1 GB (21%). Backup egress this month about 0.5 GB of 5 GB.", agent:"Automation agent active. Last intake 10:42 today.", drill:"Last restore drill: 2026-11-30, passed (synthetic)."}
+  },
+  harbour: {
+    name: "Harbour Lane Studio Ltd.", sub: "Fiscal year Jan – Dec 2026 · Ontario",
+    mark: { a:"#7f8aa3", b:"#9a4652", letter:"H" },
+    inbox: { state:"DONE", seen:4, done:4, failed:0, started:"08:05", items:[["2026-11 bank statement (XLSX)","Registered","s-ok"],["Invoice 2026-118.docx","Registered","s-ok"]]},
+    work: [["Approve: studio equipment","Proposal · CAD 3,180.00","Approvals","s-warn","Pending approval"],["Opening balance differs from CPA-final by 640.00","Account 3100 retained earnings","Records","s-bad","Exception"]],
+    approvals: [{id:"P-2201", title:"Studio equipment", amount:"CAD 3,180.00", period:"Jan – Dec 2026", lines:[["Equipment","1610","3,180.00","Dr"],["Chequing 3307","1010","3,180.00","Cr"]], evidence:"Supplier invoice (PDF, confirmed); bank line 2026-11-14", effect:"Records the decision only. Nothing is posted to the ledger."}],
+    accounts: [{alias:"Business chequing", last4:"3307", inst:"Harbour Trust", cur:"CAD", chain:"Jan–Nov complete", rec:[["Matched exact",88],["Ledger only",1]], diff:"0.00", state:["Incomplete","s-warn"]}],
+    ledger: { snaps:[["General ledger detail","2026-12-05 16:40","7 days old"],["Trial balance","2026-12-05 16:40","7 days old"]], requests:[], cpa:[], unexpected:"" },
+    records: [["Year status 2026","Intake complete through November","s-ok","Open"],["Opening baseline 2026","One difference of 640.00","s-bad","Difference"]],
+    status: { backup:"Same installation: last complete set tonight 02:10.", storage:"Shared installation database.", agent:"Bound to this company. Last intake 08:05 today.", drill:"Last restore drill: 2026-11-30, passed (synthetic)."}
+  }
+};
+const VIEWS = [
+  ["home","Home","M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
+  ["work","Worklist","M5 6h14M5 12h14M5 18h9"],
+  ["inbox","Inbox","M4 5h16v10h-5l-1 3h-4l-1-3H4z"],
+  ["approvals","Approvals","M5 12l4 4 10-10"],
+  ["banking","Banking","M3 10l9-5 9 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"],
+  ["ledger","Ledger","M6 4h11a2 2 0 012 2v14H8a2 2 0 01-2-2zM6 18a2 2 0 012-2h11"],
+  ["records","Records","M7 3h7l4 4v14H7zM14 3v4h4"],
+  ["settings","Settings","M12 8a4 4 0 100 8 4 4 0 000-8zM4 12h2M18 12h2M12 4v2M12 18v2"]];
+const BOTTOM = ["home","work","approvals","banking","more"];
+let state = { company:"maple", view:"home", aiOn:true, done:new Set(), deferred:new Set(), epoch:0 };
+
+// ------------------------------------------------------------------ helpers
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const st = (label, cls) => `<span class="state ${cls}">${esc(label)}</span>`;
+const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+function co(){ return COMPANIES[state.company]; }
+function loadedLine(){ const t = new Date(); return `<p class="loaded">Loaded at ${t.toTimeString().slice(0,5)} for ${esc(co().name)}</p>`; }
+let toastTimer, undoFn;
+function toast(text, undo){ $("#toast-text").textContent = text; undoFn = undo; $("#toast-undo").style.display = undo ? "" : "none"; $("#toast").classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("#toast").classList.remove("show"), 5000); }
+$("#toast-undo").onclick = () => { if (undoFn) undoFn(); $("#toast").classList.remove("show"); render(); };
+
+// ------------------------------------------------------------------ chrome
+function drawMark(){
+  const m = co().mark;
+  $("#mark").innerHTML = `<rect x="1" y="1" width="38" height="38" rx="6" fill="#1b2436" stroke="${m.a}"/>
+    <path d="M7 31 L20 9 L33 31 Z" fill="none" stroke="${m.b}" stroke-width="1.5"/>
+    <text x="20" y="29" text-anchor="middle" font-family="Georgia,serif" font-size="14" fill="${m.a}">${m.letter}</text>`;
+  $("#coname").innerHTML = `${esc(co().name)}<small>${esc(co().sub)}</small>`;
+}
+function drawNav(){
+  const side = VIEWS.map(([k,l,d]) => `<button data-view="${k}" ${state.view===k?'aria-current="page"':''}>${icon(d)}<span>${l}</span></button>`).join("");
+  $("#nav-side").innerHTML = side;
+  $("#nav-bottom").innerHTML = BOTTOM.map(k => {
+    if (k === "more") { const cur = ["inbox","ledger","records","settings"].includes(state.view); return `<button data-view="more" ${cur?'aria-current="page"':''}>${icon("M5 12h.01M12 12h.01M19 12h.01")}<span>More</span></button>`; }
+    const [,l,d] = VIEWS.find(v => v[0]===k); return `<button data-view="${k}" ${state.view===k?'aria-current="page"':''}>${icon(d)}<span>${l}</span></button>`;
+  }).join("");
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.view));
+}
+function go(v){ state.view = v; render(); $("#view").focus(); }
+
+// ------------------------------------------------------------------ views
+const R = {};
+R.home = () => {
+  const c = co(); const pend = c.approvals.filter(a => !state.done.has(a.id)).length;
+  const exc = c.work.filter(w => w[4]==="Exception").length;
+  return `<h1>Good afternoon</h1>${loadedLine()}
+  <div class="home-hero">
+    <div class="frame"><div class="figure">${pend}</div><p>${pend===1?"decision waits":"decisions wait"} for you</p><button class="btn primary" data-go="approvals">Open approvals</button></div>
+    <div class="frame"><div class="figure">${exc}</div><p>${exc===1?"exception blocks":"exceptions block"} part of the work</p><button class="btn" data-go="work">See the worklist</button></div>
+    <div class="frame"><div class="figure">${c.inbox.done}/${c.inbox.seen}</div><p>files from the last intake are registered</p><button class="btn" data-go="inbox">Open Inbox</button></div>
+  </div>
+  <div class="frame quiet"><h2>This year</h2><ul class="list">${c.records.map(r => `<li><div class="grow"><div>${esc(r[0])}</div><div class="meta">${esc(r[1])}</div></div>${st(r[3],r[2])}</li>`).join("")}</ul></div>`;
+};
+R.work = () => {
+  const c = co();
+  const items = c.work.map((w,i) => ({w,i})).filter(x => !state.deferred.has(state.company+x.i));
+  return `<h1>Worklist</h1>${loadedLine()}<p class="lede">Everything that needs you, across intake, approvals, banking and the ledger. Defer moves an item out of the list until the date you choose; it records no decision.</p>
+  <ul class="list">${items.map(({w,i}) => `<li><div class="grow"><div>${esc(w[0])}</div><div class="meta">${esc(w[1])}</div></div>${st(w[4],w[3])}
+    <button class="btn" data-go="${w[2].toLowerCase()}">Open</button><button class="btn" data-defer="${i}">Defer</button></li>`).join("") || "<li>Nothing waits for you. New items appear here after intake or a task.</li>"}</ul>`;
+};
+R.inbox = () => {
+  const b = co().inbox; const pct = Math.round(100*b.done/b.seen);
+  return `<h1>Inbox</h1>${loadedLine()}<p class="lede">Files you put in the Drive Inbox are copied, checked byte for byte and registered. Intake starts when you ask; a second request for the same folder joins the running one.</p>
+  <div class="frame"><h2>Intake started at ${esc(b.started)}</h2>
+    <p>${st(b.state==="DONE"?"Done":"Running",b.state==="DONE"?"s-ok":"s-info")} ${b.done} of ${b.seen} files registered, ${b.failed} refused</p>
+    <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+    <div class="toolbar" style="margin-top:1rem"><button class="btn primary" data-act="intake">Process Inbox</button><button class="btn" data-act="cancel-intake">Cancel intake</button></div></div>
+  <table><thead><tr><th>File</th><th>Step reached</th></tr></thead><tbody>${b.items.map(r => `<tr><td>${esc(r[0])}</td><td>${st(r[1],r[2])}</td></tr>`).join("")}</tbody></table>`;
+};
+R.approvals = () => {
+  const list = co().approvals.filter(a => !state.done.has(a.id));
+  return `<h1>Approvals</h1>${loadedLine()}<p class="lede">Each decision opens a confirmation view with the amounts, period and evidence. Ticking several items lets you confirm them one after another.</p>
+  <ul class="list">${list.map(a => `<li><label class="tick"><input type="checkbox" data-pick="${a.id}" aria-label="Select ${esc(a.title)}"></label><div class="grow watermark"><div>${esc(a.title)}</div><div class="meta">${esc(a.id)} · ${esc(a.amount)}</div></div>${st("Pending approval","s-warn")}<button class="btn primary" data-open="${a.id}">Review</button></li>`).join("") || "<li>No decisions wait. Proposals appear here when the AI or you draft them.</li>"}</ul>
+  ${list.length>1?`<div class="toolbar" style="margin-top:1rem"><button class="btn" data-act="batch">Review selected in turn</button></div>`:""}`;
+};
+R.banking = () => {
+  const c = co();
+  const dup = c.accounts.filter(a => a.last4==="0042").length > 1;
+  return `<h1>Banking</h1>${loadedLine()}<p class="lede">Accounts are shown by name and the last four digits only. Two accounts may share the same last four digits; they are never merged.</p>
+  ${dup?`<div class="notice">A November statement ending 0042 could belong to Chequing or Savings. <button class="btn" data-act="pick-account">Choose the account</button></div>`:""}
+  <div class="grid two">${c.accounts.map(a => `<div class="frame"><h2>${esc(a.alias)} <span style="color:var(--ivory-dim);font-family:var(--sans);font-size:1rem">ending ${esc(a.last4)}</span></h2>
+    <dl class="kv"><dt>Institution</dt><dd>${esc(a.inst)}, ${esc(a.cur)}</dd><dt>Statements</dt><dd>${esc(a.chain)}</dd><dt>Unexplained difference</dt><dd>${esc(a.cur)} ${esc(a.diff)}</dd><dt>Reconciliation</dt><dd>${st(a.state[0],a.state[1])}</dd></dl>
+    <table style="margin-top:.75rem"><tbody>${a.rec.map(r => `<tr><td>${esc(r[0])}</td><td class="num">${r[1]}</td></tr>`).join("")}</tbody></table>
+    <div class="toolbar" style="margin-top:.75rem"><button class="btn needs-ai" data-act="rerun">Run reconciliation</button><button class="btn" data-go="records">Report</button></div></div>`).join("")}</div>`;
+};
+R.ledger = () => {
+  const l = co().ledger;
+  return `<h1>Ledger</h1>${loadedLine()}<p class="lede">Wave keeps the books. Here you see the exports you imported, what changed between them and the corrections you asked for.</p>
+  ${l.unexpected?`<div class="notice">${esc(l.unexpected)} <button class="btn" data-act="see-change">Review the change</button></div>`:""}
+  <div class="frame"><h2>Snapshots</h2><table><thead><tr><th>Export</th><th>As of</th><th>Age</th></tr></thead><tbody>${l.snaps.map(s => `<tr><td>${esc(s[0])}</td><td>${esc(s[1])}</td><td>${esc(s[2])}</td></tr>`).join("")}</tbody></table></div>
+  <div class="grid two"><div class="frame"><h2>Correction requests</h2><ul class="list">${l.requests.map(r => `<li><div class="grow"><div>${esc(r[0])}</div><div class="meta">${esc(r[1])}</div></div>${st(r[2],r[3])}</li>`).join("") || "<li>No open requests.</li>"}</ul></div>
+  <div class="frame"><h2>CPA adjustments</h2><ul class="list">${l.cpa.map(r => `<li><div class="grow"><div>${esc(r[0])}</div><div class="meta">${esc(r[1])}</div></div>${st(r[2],r[3])}</li>`).join("") || "<li>None recorded for this year.</li>"}</ul></div></div>`;
+};
+R.records = () => `<h1>Records and reports</h1>${loadedLine()}<p class="lede">Reports keep the evidence and versions they were built from. A report goes out of date when something it used is corrected.</p>
+  <ul class="list">${co().records.map(r => `<li><div class="grow"><div>${esc(r[0])}</div><div class="meta">${esc(r[1])}</div></div>${st(r[3],r[2])}<button class="btn">Open</button></li>`).join("")}</ul>`;
+R.settings = () => { const s = co().status; return `<h1>Settings and status</h1>${loadedLine()}
+  <div class="grid two"><div class="frame"><h2>Backup</h2><p>${esc(s.backup)}</p><p>${esc(s.drill)}</p></div>
+  <div class="frame"><h2>Storage and traffic</h2><p>${esc(s.storage)}</p></div>
+  <div class="frame"><h2>Automation agent</h2><p>${esc(s.agent)}</p></div>
+  <div class="frame"><h2>AI connection</h2><p>Every view and decision here works without the AI. Switch it off to check.</p><label class="tick"><input type="checkbox" id="ai" ${state.aiOn?"checked":""}> AI host connected</label></div></div>
+  <p class="lede">Company settings are edited in the settings file in Drive; a material change waits for your confirmation here.</p>`; };
+R.more = () => `<h1>More</h1><ul class="list">${["inbox","ledger","records","settings"].map(k => { const v = VIEWS.find(x => x[0]===k); return `<li><div class="grow">${v[1]}</div><button class="btn" data-go="${k}">Open</button></li>`; }).join("")}</ul>`;
+
+// ------------------------------------------------------------------ confirmation view (the only way to record a decision)
+function openDecision(id, queue){
+  const a = co().approvals.find(x => x.id===id); const d = $("#confirm"); const openedFor = state.company, epoch = state.epoch;
+  d.innerHTML = `<h2 id="confirm-title">${esc(a.title)}</h2><p class="meta" style="color:var(--ivory-dim)">${esc(a.id)} · ${esc(a.period)}</p>
+    <p class="amount">${esc(a.amount)}</p>
+    <table><thead><tr><th>Account</th><th>Code</th><th class="num">Amount</th><th></th></tr></thead><tbody>${a.lines.map(l => `<tr><td>${esc(l[0])}</td><td>${esc(l[1])}</td><td class="num">${esc(l[2])}</td><td>${esc(l[3])}</td></tr>`).join("")}</tbody></table>
+    <p><strong>Evidence:</strong> ${esc(a.evidence)}</p><p><strong>What happens:</strong> ${esc(a.effect)}</p>
+    <div class="toolbar"><button class="btn primary" value="approve">Approve ${esc(a.id)}</button><button class="btn danger" value="reject">Reject</button><button class="btn" value="changes">Request changes</button><button class="btn" value="close">Close</button></div>`;
+  d.querySelectorAll("button").forEach(b => b.onclick = () => {
+    if (state.company !== openedFor || state.epoch !== epoch) { d.close(); toast("Company changed. The decision was not recorded."); return; }
+    const v = b.value; d.close();
+    if (v !== "close") { state.done.add(id); toast(v==="approve"?`Approved ${id}`:v==="reject"?`Rejected ${id}`:`Changes requested on ${id}`); render(); }
+    if (queue && queue.length) openDecision(queue.shift(), queue);
+  });
+  d.showModal();
+}
+
+// ------------------------------------------------------------------ render and events
+function render(){
+  document.body.classList.toggle("ai-off", !state.aiOn);
+  drawMark(); drawNav();
+  $("#view").innerHTML = R[state.view]();
+  $("#view").querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+  $("#view").querySelectorAll("[data-open]").forEach(b => b.onclick = () => openDecision(b.dataset.open));
+  $("#view").querySelectorAll("[data-defer]").forEach(b => b.onclick = () => { const k = state.company+b.dataset.defer; state.deferred.add(k); render(); toast("Deferred to next Monday", () => state.deferred.delete(k)); });
+  $("#view").querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
+    const a = b.dataset.act;
+    if (a === "batch") { const picked = [...document.querySelectorAll("[data-pick]:checked")].map(x => x.dataset.pick); if (!picked.length) { toast("Tick at least one item first."); return; } openDecision(picked.shift(), picked); return; }
+    if (a === "intake") { toast("Intake requested. It joins the run in progress."); return; }
+    if (a === "cancel-intake") { toast("Intake cancelled after the current file."); return; }
+    if (a === "rerun") { if (!state.aiOn) { /* deterministic: works without AI */ } toast("Reconciliation run. Confirmed matches were kept."); return; }
+    if (a === "pick-account") { toast("Prototype: you would pick Chequing or Savings here."); return; }
+    if (a === "see-change") { toast("Prototype: the change would open with accept or investigate."); return; }
+  });
+  const ai = $("#ai"); if (ai) ai.onchange = () => { state.aiOn = ai.checked; toast(state.aiOn?"AI host connected":"AI host disconnected. Views and decisions still work."); render(); };
+}
+const sel = $("#company");
+sel.innerHTML = Object.entries(COMPANIES).map(([k,c]) => `<option value="${k}">${esc(c.name)}</option>`).join("");
+sel.onchange = () => {
+  // company switch: clear view state, close decision views, drop in-flight work (epoch)
+  state.company = sel.value; state.epoch++; const d = $("#confirm"); if (d.open) d.close();
+  state.view = "home"; render(); toast(`Now viewing ${co().name}`);
+};
+render();
+</script>
+</body>
+</html>

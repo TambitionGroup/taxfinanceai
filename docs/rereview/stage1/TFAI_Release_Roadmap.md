@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ROADMAP-001 |
-| Revision | 0.5 (2026-12-11): counts and lists regenerated for OD-035…OD-042 (new SRC-009, YIN-010, OPS-010 in R1; EML-014 in R2); builder update |
+| Revision | 0.6 (2026-12-12): R1 is now built in work packets WP-00…WP-10 (TFAI-R1-WPP-001); backup and disaster recovery per TFAI-BDR-S3-001; Owner directives OD-052…OD-057; R1 count 127. Earlier: 0.5 (2026-12-11) counts and lists regenerated for OD-035…OD-042 |
 | Prepared by | Claude (builder) |
 | Status | **PROPOSED.** A release starts only with the Owner's authorization for that release; nothing here authorizes implementation, merge or deployment |
 | Basis | Product Master BRS 0.4, BRS Re-Review Register (column Delivery_Release; Milestones for split delivery), Acceptance Scenario Inventory, Owner directives OD-001…OD-034 |
@@ -36,6 +36,12 @@ Goal: the operator can put one company-year of records in, with no command line.
 | R1.2 Extraction | All formats including Word and ZIP; AI host reads originals through a read-only tool; extraction records with confirmation; statement lines from any statement format; supplier document fields | INT-001…INT-004, INT-006, INT-007, INT-014, INT-015, DOC-005, DOC-006, DOC-013, AP-001, AP-002, AP-003, BNK-002, CORE-007, CORE-009 |
 | R1.3 Yearly-Intake and ledger loop | Yearly-Intake for an explicit fiscal period (four modes, coverage inventory, idempotent re-runs, year status, company Knowledge); ledger exports as snapshots; chart-of-accounts and GIFI map; opening balances against prior CPA-final statements; prior filed years; correction loop with re-import and diff; direct-ledger-change detection; bank reconciliation report; 1:N matching and line kinds; CPA adjusting entries adjusted offline in the ledger and verified by re-import (OD-027) | YIN-001…YIN-007, YIN-009, LED-002…LED-005, LED-008, LED-009, SET-004, SET-011, TAX-002, TAX-003, TAX-025, BNK-004…BNK-010, BNK-013, BNK-014, CLS-001 |
 | R1.4 Views and controls | Read-only web views of all records; single-operator control model and approval basis; CPA authorization document drafts; Request_Changes and Defer; stale-result flags | UI-001, UI-002, UI-005, UI-007, UI-008, UI-010…UI-013, CORE-011, AI-019, SET-006, SET-008, SET-012…SET-014, CORE-015, GATE-004, GATE-006, EXC-001…EXC-005, EXC-008, SKL-009 |
+
+R1 build order (rev 0.6). The increments above group requirements by outcome. The build order is the work-packet plan TFAI-R1-WPP-001 (`docs/rereview/stage3/TFAI_R1_Work_Packet_Plan.md`), with the requirement-to-packet map in `TFAI_R1_Work_Packet_Map.csv`:
+
+WP-00 → WP-01 → WP-09a → WP-02 → WP-03 → {WP-04 → WP-05 / WP-06, WP-07} → WP-08 → WP-09b → WP-10.
+
+Backup and disaster recovery (OPS-003, OPS-009, NFR-006, NFR-018 as amended by OD-054…OD-056) follow TFAI-BDR-S3-001: at most one staged backup set in Neon, Drive keeps 14 daily, 8 weekly, 12 monthly and 7 yearly sets, and a full recovery from Drive alone by the 18-step runbook.
 
 - **Exit criteria:**
   - A synthetic company-year runs end to end through tool calls and web views only.
@@ -161,14 +167,14 @@ Goal: the complete CPA-compatible year-end (OD-009).
 | Release | Original requirements | New requirements | Total |
 |---|---|---|---|
 | R0 (no further delivery) | 101 | 0 | 101 |
-| R1 | 80 | 40 | 120 |
+| R1 | 80 | 47 | 127 |
 | R2 | 77 | 14 | 91 |
 | R3 | 11 | 5 | 16 |
 | R4 | 23 | 4 | 27 |
 | R5 | 28 | 0 | 28 |
 | Ongoing governance | 10 | 0 | 10 |
 | Deferred child rows | 0 | 2 | 2 |
-| **Total** | **330** | **65** | **395** |
+| **Total** | **330** | **72** | **402** |
 
 Text changes are counted apart from delivery (S1R2-04): 51 original rows have revised text (Text_Change = YES); 10 of them need no delivery and stay in R0. Split deliveries are listed in the register column Milestones (for example TAX-006: R2 HST working paper, R4 return draft).
 
@@ -205,7 +211,7 @@ R1 is the largest. Its increments can each be reviewed separately, but the relea
 This list is authoritative where it differs from the "main requirements" columns above.
 
 - **R0 (no further delivery)** (101): CORE-001, CORE-002, CORE-003, CORE-004, CORE-005, CORE-008, CORE-013, CORE-014, SET-002, SET-010, SRC-005, SRC-008, INT-008, INT-009, INT-010, INT-011, INT-012, INT-013, DOC-001, DOC-002, DOC-003, DOC-007, DOC-008, DOC-009, DOC-010, DOC-011, DOC-012, BNK-001, BNK-003, BNK-007, BNK-012, LED-001, LED-007, AR-007, AR-013, AR-014, AR-017, AR-018, AR-019, AR-020, EML-005, EML-006, AP-004, AP-007, AP-008, AP-009, OFC-007, VEH-014, FA-008, INV-009, TAX-007, TAX-010, TAX-011, TAX-013, TAX-015, TAX-017, PAY-007, SHL-010, LEG-008, PLN-007, AI-003, AI-006, AI-007, AI-008, AI-009, AI-015, AI-016, AI-017, AI-020, AI-027, SKL-004, SKL-011, GATE-002, GATE-003, GATE-005, GATE-007, GATE-008, PST-001, PST-003, PST-004, PST-005, PST-006, PST-007, PST-008, PST-009, EXC-006, EXC-007, EXC-009, UI-004, NFR-001, NFR-002, NFR-003, NFR-004, NFR-005, NFR-008, NFR-009, NFR-010, NFR-011, NFR-012, NFR-014, NFR-016
-- **R1** (120): CORE-006, CORE-007, CORE-009, CORE-011, CORE-015, SET-001, SET-004, SET-005, SET-006, SET-008, SET-011, SET-012, SET-013, SET-014, SRC-007, SRC-009, INT-001, INT-002, INT-003, INT-004, INT-005, INT-006, INT-007, INT-014, INT-015, INT-016, DOC-005, DOC-006, DOC-013, BNK-002, BNK-004, BNK-005, BNK-006, BNK-008, BNK-009, BNK-010, BNK-011, BNK-013, BNK-014, LED-002, LED-003, LED-004, LED-005, LED-006, LED-008, LED-009, CLS-001, AP-001, AP-002, AP-003, AP-006, TAX-002, TAX-003, TAX-025, PAY-010, AI-001, AI-010, AI-012, AI-013, AI-014, AI-018, AI-019, AI-021, AI-022, AI-023, AI-024, AI-026, AI-029, AI-030, AI-031, AI-032, SKL-001, SKL-002, SKL-005, SKL-008, SKL-009, GATE-004, GATE-006, EXC-001, EXC-002, EXC-003, EXC-004, EXC-005, EXC-008, UI-001, UI-002, UI-005, UI-007, UI-008, UI-010, UI-011, UI-012, UI-013, NFR-006, NFR-007, NFR-013, NFR-015, NFR-017, NFR-018, NFR-019, REL-005, YIN-001, YIN-002, YIN-003, YIN-004, YIN-005, YIN-006, YIN-007, YIN-009, YIN-010, OPS-001, OPS-002, OPS-003, OPS-004, OPS-005, OPS-006, OPS-007, OPS-008, OPS-009, OPS-010
+- **R1** (127): CORE-006, CORE-007, CORE-009, CORE-011, CORE-015, SET-001, SET-004, SET-005, SET-006, SET-008, SET-011, SET-012, SET-013, SET-014, SRC-007, SRC-009, INT-001, INT-002, INT-003, INT-004, INT-005, INT-006, INT-007, INT-014, INT-015, INT-016, DOC-005, DOC-006, DOC-013, BNK-002, BNK-004, BNK-005, BNK-006, BNK-008, BNK-009, BNK-010, BNK-011, BNK-013, BNK-014, LED-002, LED-003, LED-004, LED-005, LED-006, LED-008, LED-009, CLS-001, AP-001, AP-002, AP-003, AP-006, TAX-002, TAX-003, TAX-025, PAY-010, AI-001, AI-010, AI-012, AI-013, AI-014, AI-018, AI-019, AI-021, AI-022, AI-023, AI-024, AI-026, AI-029, AI-030, AI-031, AI-032, AI-033, SKL-001, SKL-002, SKL-005, SKL-008, SKL-009, GATE-004, GATE-006, EXC-001, EXC-002, EXC-003, EXC-004, EXC-005, EXC-008, UI-001, UI-002, UI-005, UI-007, UI-008, UI-010, UI-011, UI-012, UI-013, UI-014, UI-015, UI-016, NFR-006, NFR-007, NFR-013, NFR-015, NFR-017, NFR-018, NFR-019, NFR-020, REL-005, YIN-001, YIN-002, YIN-003, YIN-004, YIN-005, YIN-006, YIN-007, YIN-009, YIN-010, OPS-001, OPS-002, OPS-003, OPS-004, OPS-005, OPS-006, OPS-007, OPS-008, OPS-009, OPS-010, OPS-011, OPS-012
 - **R2** (91): CORE-010, SET-003, SRC-001, SRC-002, SRC-003, SRC-004, SRC-006, DOC-004, AR-001, AR-004, AR-005, AR-006, AR-008, AR-009, AR-010, AR-011, AR-015, AR-016, EML-001, EML-002, EML-003, EML-004, EML-007, EML-008, EML-009, EML-010, EML-011, EML-012, EML-013, EML-014, AP-005, AP-010, AP-011, AP-012, OFC-001, OFC-002, OFC-003, OFC-004, OFC-005, OFC-006, OFC-008, OFC-009, OFC-010, OFC-011, OFC-012, OFC-013, OFC-014, OFC-015, VEH-001, VEH-002, VEH-003, VEH-004, VEH-005, VEH-006, VEH-007, VEH-008, VEH-009, VEH-010, VEH-011, VEH-012, VEH-013, VEH-015, VEH-016, VEH-018, FA-001, FA-002, FA-003, FA-004, FA-005, FA-006, FA-007, FA-009, INV-001, INV-002, INV-003, INV-005, INV-006, INV-008, INV-010, INV-011, INV-012, TAX-006, PAY-005, SHL-001, SHL-002, SHL-003, SHL-004, SHL-008, GATE-001, UI-006, YIN-008
 - **R3** (16): AR-002, AR-003, AR-012, VEH-017, PAY-001, PAY-002, PAY-003, PAY-004, PAY-006, PAY-008, PAY-009, PAY-011, PAY-012, PAY-013, PAY-014, PAY-015
 - **R4** (27): CORE-012, SET-009, CLS-002, CLS-003, AP-013, AP-014, INV-004, INV-007, TAX-001, TAX-004, TAX-005, TAX-008, TAX-009, TAX-012, TAX-014, TAX-016, TAX-018, TAX-019, TAX-020, TAX-021, TAX-022, TAX-023, TAX-024, SHL-005, SHL-006, SHL-007, SHL-009

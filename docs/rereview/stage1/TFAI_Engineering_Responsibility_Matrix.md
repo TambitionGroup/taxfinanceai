@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ERM-001 |
-| Revision | 0.2 PROPOSED (2026-12-12): rows for OD-040, OD-048, OD-049 and OD-051 |
+| Revision | 0.3 PROPOSED (2026-12-12): rows for R1 work packets, nightly backup and Drive disaster recovery (OD-054…OD-056), and the commit-bound evidence record (CX-17). Earlier: 0.2 rows for OD-040, OD-048, OD-049 and OD-051 |
 | Basis | Owner directives OD-011, OD-021, OD-022, OD-040, OD-048, OD-049, OD-051 (Owner Directive Register); reviewer guidance TFAI-RR-S1-REV-001 §26 (advisory) |
 | Status | PROPOSED; in effect for this re-review as far as the Owner's directives already state it |
 
@@ -33,6 +33,10 @@ R = responsible (does it), I = independent review or test, A = accountable decis
 | Defect correction and retest | R | I (delta review) | – |
 | Backups, restore drill, recovery evidence | R (builds and builder-tests the recovery path) | R (executes the independent test-environment drill, OD-040; or records BLOCKED/NOT_EXECUTED) | A only for restore into production |
 | Release preparation, release notes, RTM update | R | I | – |
+| R1 work packets WP-00…WP-10: design detail, code, builder tests, evidence record per packet (TFAI-R1-WPP-001) | R | I (review of each packet at its exact commit) | A: coding authorization; packet acceptance |
+| Nightly backup to Drive, retention 14/8/12/7, single staged set in Neon (TFAI-BDR-S3-001) | R (builds, monitors, fixes) | I | I; A only for a change of retention or a paid service |
+| Full disaster recovery from Drive (18-step runbook) | R (builds the runbook and `tfai-recover`, runs test-environment drills) | R (independent drill when asked) | A for any recovery into production; performs the account-holder steps |
+| Commit-bound evidence record per packet and release (CX-17) | R (produces) | R (checks against the exact commit) | I |
 | Merge to main and production deployment | R (after authorization) | Verifies afterwards | A: authorization |
 | Production checks after deployment | R | I | – |
 | Usage-issue triage and fixes (R0 maintenance) | R | I | A per fix authorization |
