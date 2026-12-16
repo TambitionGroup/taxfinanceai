@@ -480,7 +480,16 @@
    "effect": "RECORD"
   }
  },
- "scheduled_jobs": {},
+ "scheduled_jobs": {
+  "agent-trigger:k4/backup.js:tfaiBackupNight": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a K4 nightly backup in the Owner's Google account (TFAI-BDR-S3-001 §4, FSD FU-7): writes the encrypted backup set to the Owner's Drive folder TFAI-Backups through the signed backup tools of the Worker; moves to the Drive trash only the sets K3's retention names (OD-055, standing Owner policy D-07), each after K3 logged its pruning; files, posts and pays nothing"
+  },
+  "agent-trigger:k4/backup.js:tfaiBackupContinue": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a K4 one-off continuation of a night that ran out of time (Apps Script 6-minute limit); same effects as tfaiBackupNight, at most one set a night"
+  }
+ },
  "operator_commands": {
   "tfai_account": {
    "effect": "ADMINISTER"

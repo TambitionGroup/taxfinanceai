@@ -38,9 +38,10 @@ def inventory(root=ROOT, conn=None):
 
 
 def copy_tree(tmp_path):
-    """The parts of the repository the guard reads (Worker source and configuration, product apps, registry)."""
+    """The parts of the repository the guard reads (Worker source and configuration, the Apps Script agent, product
+    apps, registry)."""
     ign = shutil.ignore_patterns("__pycache__", "node_modules", "*.pyc")
-    for d in ("worker", "governance", *guard.PRODUCT_APPS):
+    for d in ("worker", "agent", "governance", *guard.PRODUCT_APPS):
         shutil.copytree(ROOT / d, tmp_path / d, ignore=ign)
     return tmp_path
 
@@ -52,7 +53,9 @@ def test_every_tool_web_operation_job_and_command_is_classified_and_none_files_p
     assert set(reg["forbidden_effect_classes"]) == {"FILE", "LEDGER_POST", "PAYMENT"}
     inv = inventory()
     assert inv["tools"] and inv["worker_routes"] and inv["harness_routes"] and inv["operator_commands"]
-    assert inv["scheduled_jobs"] == {} and reg["scheduled_jobs"] == {}  # no scheduled job exists today
+    # the only scheduled jobs are the two time triggers of the K4 backup agent (WP-09a; BDR §4, FU-7, D-07)
+    assert set(inv["scheduled_jobs"]) == set(reg["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue"}
+    assert {v["effect"] for v in reg["scheduled_jobs"].values()} == {"ADMINISTER"}
     assert super_sql("SELECT count(*) FROM pg_extension WHERE extname IN ('pg_cron', 'pg_timetable')") == [(0,)]
     assert guard.check(inv, reg) == []
 
@@ -106,6 +109,23 @@ def test_an_injected_scheduled_job_fails_the_guard(bootstrapped, tmp_path):
     problems = guard.check(inventory(root), guard.load_registry(root))
     assert "scheduled_jobs: cron:0 3 * * * has no declared effect class (unclassified entry)" in problems
     assert "scheduled_jobs: worker-scheduled:index.js has no declared effect class (unclassified entry)" in problems
+
+
+@pytest.mark.req("CORE-016")
+def test_an_injected_agent_trigger_fails_the_guard(bootstrapped, tmp_path):
+    root = copy_tree(tmp_path)
+    js = root / "agent" / "k4" / "backup.js"
+    js.write_text(js.read_text(encoding="utf-8") + "\n// synthetic injected entries\nfunction planted_() {\n"
+                  "  ScriptApp.newTrigger('tfaiLedgerPush').timeBased().everyHours(1).create();\n"
+                  "  ScriptApp.newTrigger(HANDLER).timeBased().after(1000).create();\n}\n", encoding="utf-8")
+    problems = guard.check(inventory(root), guard.load_registry(root))
+    assert "scheduled_jobs: agent-trigger:k4/backup.js:tfaiLedgerPush has no declared effect class (unclassified entry)" in problems
+    assert "scheduled_jobs: agent-trigger:k4/backup.js:<not a literal> has no declared effect class (unclassified entry)" in problems
+    # a registered trigger that the agent no longer creates is stale
+    js.write_text(js.read_text(encoding="utf-8").replace("newTrigger('tfaiBackupContinue')", "newTrigger('tfaiBackupLater')"),
+                  encoding="utf-8")
+    problems = guard.check(inventory(root), guard.load_registry(root))
+    assert any(p.startswith("scheduled_jobs: agent-trigger:k4/backup.js:tfaiBackupContinue") for p in problems), problems
 
 
 @pytest.mark.req("CORE-016")

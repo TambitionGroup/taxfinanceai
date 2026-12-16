@@ -2,7 +2,8 @@
 
 TaxFinanceAI never files a return or form, never posts to the external ledger and never initiates a payment. This
 module enumerates every surface that can act (the MCP tool catalogue rows, the Worker web operations, the local
-Django harness routes, the scheduled jobs and the Operator commands) and checks each against the reviewed registry
+Django harness routes, the scheduled jobs (Worker cron triggers and scheduled handlers, and the time triggers of the
+Apps Script agent in ``agent/``) and the Operator commands) and checks each against the reviewed registry
 ``governance/TFAI_Scope_Guard.json``:
 
 * every live entry has a registry entry and every registry entry has a live counterpart;
@@ -37,6 +38,7 @@ PREFIX = re.compile(r"(?:url\.pathname|\bpath)\.startsWith\('(/[^']*)'\)")
 PATTERN_ROUTE = re.compile(r"\bpath\.match\(/\^((?:\\/[^$]*)?)\$/\)")  # path.match(/^\/app\/p\/([^/]+)$/)
 PROVIDER_ROUTE = re.compile(r"\b(?:apiRoute|authorizeEndpoint|tokenEndpoint|clientRegistrationEndpoint)\s*:\s*'(/[^']*)'")
 SCHEDULED = re.compile(r"\bscheduled\s*\(|\bscheduled\s*:")
+TRIGGER = re.compile(r"\bnewTrigger\s*\(\s*(?:'([A-Za-z_]\w*)'\s*\)|[^)]*\))")  # Apps Script time triggers
 
 
 def load_registry(root: Path = ROOT) -> dict:
@@ -69,7 +71,9 @@ def worker_hosts(root: Path) -> set[str]:
 
 
 def scheduled_jobs(root: Path) -> set[str]:
-    """Cron triggers of the Worker configuration and any scheduled handler in the Worker source."""
+    """Cron triggers of the Worker configuration, any scheduled handler in the Worker source, and every trigger the
+    Apps Script agent creates (``agent-trigger:<file>:<handler>``; a handler that is not a string literal is listed as
+    ``<not a literal>`` and so fails the guard)."""
     jobs: set[str] = set()
     conf = root / "worker" / "wrangler.toml"
     if conf.exists():
@@ -78,6 +82,10 @@ def scheduled_jobs(root: Path) -> set[str]:
     for js in sorted((root / "worker" / "src").glob("*.js")):
         if SCHEDULED.search(js.read_text(encoding="utf-8")):
             jobs.add(f"worker-scheduled:{js.name}")
+    agent = root / "agent"
+    for js in sorted(agent.rglob("*.js")) if agent.is_dir() else []:
+        for m in TRIGGER.finditer(js.read_text(encoding="utf-8")):
+            jobs.add(f"agent-trigger:{js.relative_to(agent).as_posix()}:{m.group(1) or '<not a literal>'}")
     return jobs
 
 

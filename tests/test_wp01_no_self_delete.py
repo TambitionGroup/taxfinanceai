@@ -6,7 +6,9 @@ database the suite installed) or in a forward migration (Django's migration grap
 allow-list holds only technical tables that expire by design, the B-19 restore into an empty install and two R0
 migration steps; the Owner reset, archive and delete and the backup rotation join it with WP-09a. Reverse migrations
 are a rollback path, not product behaviour, and are not read. A planted function and a planted migration fail the
-check. No scheduled job exists: no Worker cron or scheduled handler and no scheduled job in the scope guard."""
+check. The only scheduled jobs are the two time triggers of the K4 backup agent in the Owner's Google account
+(WP-09a; TFAI-BDR-S3-001 §4, FSD FU-7, D-07): no Worker cron or scheduled handler exists, and the K4 agent moves to the
+Drive trash only the backup sets that K3's retention names after K3 logged each pruning."""
 import json
 import re
 from pathlib import Path
@@ -181,9 +183,13 @@ def test_a_planted_migration_that_deletes_fails_the_check():
 
 
 @pytest.mark.req("NFR-013")
-def test_no_scheduled_job_exists():
+def test_the_only_scheduled_jobs_are_the_k4_backup_triggers():
     guard = json.loads((ROOT / "governance" / "TFAI_Scope_Guard.json").read_text(encoding="utf-8"))
-    assert guard["scheduled_jobs"] == {}
+    assert set(guard["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue"}
+    agent = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "agent").rglob("*.js"))
+    assert agent == ["agent/k4/backup.js"]
+    assert re.findall(r"newTrigger\(\s*([^)]*)\)", (ROOT / agent[0]).read_text(encoding="utf-8")) == [
+        "'tfaiBackupNight'", "'tfaiBackupContinue'"]
     toml = (ROOT / "worker" / "wrangler.toml").read_text(encoding="utf-8")
     assert "[triggers]" not in toml and "crons" not in toml
     for f in (ROOT / "worker" / "src").glob("*.js"):
