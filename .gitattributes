@@ -5,3 +5,5 @@
 *.pdf binary
 *.age binary
 docs/baseline_0.1/** -text
+# Re-baseline record copies are stored byte-for-byte as delivered to the Owner (CRLF CSV included).
+docs/rereview/rebaseline/*.csv -text
