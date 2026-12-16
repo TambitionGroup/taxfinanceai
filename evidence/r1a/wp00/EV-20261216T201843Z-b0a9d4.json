@@ -1,0 +1,33 @@
+{
+ "actual": "both: schema head 5, NORMAL, SYNTHETIC, roles [OWNER], company 1, one UPGRADE_MIGRATED event",
+ "command": "read-only SELECTs on tfai_qa_3cf6a4c_u12162013 and _k12162013 (Neon connector, project owner role)",
+ "commit": "3cf6a4c0946367f1d0f75ce01447cd62c085803f",
+ "created_at": "2026-12-16T20:18:43Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "postgresql": "17.12"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "state agrees with the run summary",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp00/qa_neon_check_3cf6a4c.log",
+  "sha256": "c1e1ce5edc582915186ed33ed3e1a8b52b608f8930c79fffa091a9755984cf5b"
+ },
+ "reason": null,
+ "record_id": "EV-20261216T201843Z-b0a9d4",
+ "requirement_ids": [
+  "OPS-002"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "MIGRATION",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

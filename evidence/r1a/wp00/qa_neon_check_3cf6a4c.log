@@ -1,0 +1,12 @@
+# Read-only check of the two databases of the Owner's QA run 20261216T201310Z (commit 3cf6a4c), QA Neon project
+# (tfai-stage3-qa-synthetic), 2026-12-16 ~20:18 UTC, by the builder through the Neon connector as the project owner role
+# (the database owner tfai_migrator sees no rows under forced row-level security). No change made.
+$ SELECT tfai_instance (schema_head, mode, data_class), DISTINCT tfai_membership.role, count(tfai_company),
+         count(tfai_account), count(tfai_audit_event WHERE action = 'UPGRADE_MIGRATED')
+tfai_qa_3cf6a4c_u12162013: schema_head 5 | mode NORMAL | data_class SYNTHETIC | roles [OWNER] | companies 1 | accounts 1 | UPGRADE_MIGRATED 1
+tfai_qa_3cf6a4c_k12162013: schema_head 5 | mode NORMAL | data_class SYNTHETIC | roles [OWNER] | companies 1 | UPGRADE_MIGRATED 1
+$ SELECT count(*) FROM pg_database WHERE datname LIKE 'tfai_qa_%'
+2
+# Reading: both databases agree with the run's summary (schema head 5 of WP-00, fence off, one Owner role only, the
+# synthetic company kept, one upgrade audit event). The only tfai_migrator session seen on the k database was the
+# connector's own pooled session opened by this check.

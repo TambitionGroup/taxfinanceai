@@ -1,0 +1,20 @@
+# QA run of WP-00 commit 3cf6a4c on the QA Neon project and the QA Worker, Owner-run 2026-12-16 20:13 UTC
+# Executed by the Owner (Walter) in the WSL Ubuntu-24.04 terminal with release/qa/qa_run.sh 3cf6a4c; output pasted
+# into the project thread at 20:16 UTC and copied here by the builder. Omitted: the QA Worker URL (private account
+# subdomain) and the local run-directory paths. Earlier attempts the same day stopped before any change: MSYS2 UCRT64
+# (no psql, 18:15 UTC) and a URL pasted twice into the hidden prompt (psql URI parameter error, 20:08 UTC).
+## script output (tail, as pasted)
+Deployed taxfinanceai-qa (version e1e6f856-ae5e-4329-8dbe-8f2bdd73f3d4)
+WORKER: FAIL checks: ["app_unauthenticated_not_200"]
+
+== 7/7 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261216T201310Z","commit":"3cf6a4c0946367f1d0f75ce01447cd62c085803f","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":5,"databases":{"upgrade":"tfai_qa_3cf6a4c_u12162013","interrupt":"tfai_qa_3cf6a4c_k12162013"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","QA_DEPLOYMENT":"FAIL"},"notes":{"upgrade":"","interrupt":"","worker":"checks: [\"app_unauthenticated_not_200\"]"},"worker":{"name":"taxfinanceai-qa","version_id":"e1e6f856-ae5e-4329-8dbe-8f2bdd73f3d4","tail_events":34,"outcomes":{"ok":34}},"tools":{"psql":"psql (PostgreSQL) 17.12 (Ubuntu 17.12-1.pgdg24.04+1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.175.0"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"w_checks":{"healthz_ok":true,"healthz_schema_head":true,"healthz_bindings_ok":true,"healthz_synthetic":true,"register_201":true,"mcp_unauthenticated_401":true,"app_unauthenticated_not_200":false,"oauth_metadata_200":true,"tail_events_seen":true,"no_exceeded_cpu":true}}}
+-----8<-----
+## builder reading
+# app_unauthenticated_not_200 is a defect of the QA script's expectation, not of the Worker: signed out, every /app page
+# is the sign-in page with status 200 (H-2 §13; worker/test/worker.test.mjs "signed out: a sign-in link only, strict
+# headers, no cookie", and the /app/status case "signed out: the sign-in page only"). The run did not keep the body,
+# so the content was not checked here. The corrected check requires status 200, the sign-in link, no status text and
+# no cookie; it needs a new run.
