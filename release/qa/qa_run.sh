@@ -163,6 +163,9 @@ trap cleanup EXIT
 git -C "$REPO" worktree add -q --detach "$TMP/r0" "$R0_TAG"
 git -C "$REPO" worktree add -q --detach "$TMP/rel" "$FULL"
 R0_SHA="$(git -C "$TMP/r0" rev-parse HEAD)"
+# WP-09a: once the QA project holds the backup roles, R0's role bootstrap refuses them; the R0 worlds are created with
+# this release's 00_roles.sql, which may differ from R0's only by that allowance (checked byte for byte)
+"$PY" "$TMP/rel/tools/r0_roles.py" --r0 "$TMP/r0" --release "$TMP/rel" >/dev/null || die "R0 role script check failed"
 HEAD_WANT="$(sed -n 's/^SCHEMA_HEAD_MAX *= *"\{0,1\}\([0-9]*\)"\{0,1\}.*/\1/p' "$TMP/rel/worker/wrangler.toml" | head -1)"
 [ -x "$TMP/rel/release/upgrade.sh" ] || [ -f "$TMP/rel/release/upgrade.sh" ] || die "commit $SHORT has no release/upgrade.sh"
 echo "R0 $R0_TAG at ${R0_SHA:0:7}; release commit $SHORT (schema head $HEAD_WANT)"

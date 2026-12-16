@@ -18,6 +18,7 @@ import os
 import secrets
 import signal
 import subprocess
+import sys
 import tarfile
 import time
 from pathlib import Path
@@ -28,6 +29,9 @@ import pytest
 from .b19_world import PY, ROOT, Inst, age_keys
 from .conftest import RUN, record_test_compliance, set_data_class, synth_email
 from .test_b05_banking import BANK_MAP
+
+sys.path.insert(0, str(ROOT / "tools"))
+from r0_roles import r0_roles_from  # noqa: E402
 
 R0_COMMIT = "554159cd9da9c4689a554939ca6450630a7aace6"  # tag v0.1.0-phase1, the deployed R0 (README_DOCS)
 HEAD = 8  # the schema head of this release (WP-09a increment C; worker/wrangler.toml SCHEMA_HEAD_MAX)
@@ -54,27 +58,9 @@ def r0_tree(tmp_path_factory):
     # release's 00_roles.sql, which differs from R0's only by accepting tfai_bk_owner -> tfai_migrator (checked
     # here); the R0 schema and data still come from R0's own migrations and code.
     r0_roles, roles = (tree / "ops/db/00_roles.sql").read_text(), (ROOT / "ops/db/00_roles.sql").read_text()
-    assert r0_roles == R0_ROLES_FROM(roles), "00_roles.sql differs from R0 by more than the WP-09a allowance"
+    assert r0_roles == r0_roles_from(roles), "00_roles.sql differs from R0 by more than the WP-09a allowance"
     (tree / "ops/db/00_roles.sql").write_text(roles)
     return tree
-
-
-def R0_ROLES_FROM(roles):
-    """This release's 00_roles.sql with the WP-09a lines taken out: must equal R0's file byte for byte."""
-    lines = roles.splitlines(keepends=True)
-    out, skip = [], 0
-    for i, line in enumerate(lines):
-        if skip:
-            skip -= 1
-            continue
-        if "WP-09a: the backup owner role" in line:
-            skip = 2  # the comment and the two lines of the allowance
-            continue
-        out.append(line)
-    text = "".join(out)
-    return text.replace("--   memberships: exactly tfai_svc -> tfai_migrator WITH INHERIT FALSE, SET TRUE (once both exist), and, once\n"
-                        "--                ops/db/10_backup_roles.sql has run (WP-09a), tfai_bk_owner -> tfai_migrator with the same options;\n",
-                        "--   memberships: exactly tfai_svc -> tfai_migrator WITH INHERIT FALSE, SET TRUE (once both exist);\n")
 
 
 @pytest.fixture(scope="module")
