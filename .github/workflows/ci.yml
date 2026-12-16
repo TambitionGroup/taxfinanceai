@@ -22,7 +22,8 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        image: postgres:17
+        # Official postgres image via the AWS ECR Public mirror (Docker Hub refused anonymous pulls on runners, 2026-12-16)
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_PASSWORD: tfai-ci-ephemeral-example
           POSTGRES_DB: postgres
