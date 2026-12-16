@@ -101,11 +101,14 @@ def test_the_registration_code_carries_a_fresh_key_that_is_recorded_nowhere_else
             sig.parse_code(bad)
 
 
+POLICY = {"daily": 14, "weekly": 8, "monthly": 12, "yearly": 7, "timezone": "UTC", "year": "CALENDAR"}
+
+
 # ---------------------------------------------------------------- the check order (FU-1)
 @pytest.mark.req("OPS-009")
 def test_a_correct_request_passes_and_every_refusal_is_audited_in_the_fu1_order(aw):
     inst, cred = aw["inst"], aw["cred"]
-    assert send(aw) == {"ok": True, "result": {"staged": None}}
+    assert send(aw) == {"ok": True, "result": {"staged": None, "retention": {"policy": POLICY, "keep": [], "prune": []}}}
     stranger = sig.Credential(str(uuid.uuid4()), os.urandom(32))
     wrong_key = sig.Credential(cred.agent_id, os.urandom(32))
     late, early = T0 - timedelta(seconds=301), T0 + timedelta(seconds=301)

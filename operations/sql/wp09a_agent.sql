@@ -5,15 +5,18 @@
 --   public.tfai_agent_nonce    used request nonces per agent, EPHEMERAL_NONCE: kept ten minutes
 --   public.tfai_agent_check    owner tfai_svc: the FU-1 check of one signed request, in the FU-1 order; every refusal is
 --                              an audit event (SYSTEM, AGENT_REFUSED). EXECUTE: tfai_bk_owner only
---   tfai_bk.agent_backup_*     the five backup tools (begin, part, manifest, complete, release) as signed entry points,
---                              owner tfai_bk_owner. They replace the tfai_backup login's EXECUTE on the five internal
---                              functions of increment A: the login now reaches these five and nothing else
+--   tfai_bk.agent_backup_*     the backup tools (begin, part, manifest, complete, release, prune) as signed entry
+--                              points, owner tfai_bk_owner. They replace the tfai_backup login's EXECUTE on the five
+--                              internal functions of increment A: the login now reaches these six and nothing else
+--   tfai_bk.retention          FU-7 / BDR §5 Drive retention computed in K3 (14 daily, 8 weekly, 12 monthly, 7 yearly;
+--                              the newest complete and the newest restore-verified set protected); K4 trashes only the
+--                              sets it names, each after tfai_bk.prune logged it (FU-7: set, date, rule, manifest hash)
 --   tfai_bk.agent_register     Operator (tfai_migrator): a new agent and its key; the one-time registration code
 --                              TFAI-AGENT-1.<agent id>.<key, base64url> is returned once and stored nowhere else
 --
 -- The K2 backup module passes the request body to K3 as text, unparsed; K3 computes the digest over that text before
 -- parsing it (FU-1). Refusals return {ok:false, code} and commit their audit row; the internal E-BK-* refusals of the
--- five tools run in a subtransaction, are rolled back alone and recorded as backup_run REFUSED. Schema head 8: a Worker
+-- six tools run in a subtransaction, are rolled back alone and recorded as backup_run REFUSED. Schema head 8: a Worker
 -- built for head 8 has the backup module. Executed by tfai_migrator. Nothing here deletes a business row: the only
 -- DELETE is the ten-minute prune of tfai_agent_nonce (NFR-013 allow-list, tests/test_wp01_no_self_delete.py).
 
@@ -41,7 +44,11 @@ INSERT INTO tfai_bk.table_class (tbl, class, reason) VALUES
 -- a refused tool call of the agent is recorded in the backup history (status view)
 ALTER TABLE tfai_bk.backup_run DROP CONSTRAINT backup_run_outcome_check;
 ALTER TABLE tfai_bk.backup_run ADD CONSTRAINT backup_run_outcome_check CHECK (outcome IN (
-  'MATERIALIZED', 'SKIPPED_UNCHANGED', 'UPLOADING', 'COMPLETE', 'RELEASED', 'ABANDONED', 'STAGING_CLEARED', 'REFUSED'));
+  'MATERIALIZED', 'SKIPPED_UNCHANGED', 'UPLOADING', 'COMPLETE', 'RELEASED', 'ABANDONED', 'STAGING_CLEARED', 'REFUSED',
+  'PRUNED'));
+-- FU-7: a released set whose Drive folder K4 moved to the trash under the retention rule (the set history is kept)
+ALTER TABLE tfai_bk.backup_set ADD COLUMN pruned_at timestamptz;
+ALTER TABLE tfai_bk.backup_set ADD CONSTRAINT backup_set_pruned_released CHECK (pruned_at IS NULL OR state = 'RELEASED');
 
 GRANT SELECT ON public.tfai_agent, public.tfai_agent_secret TO tfai_svc;
 GRANT SELECT, INSERT, DELETE ON public.tfai_agent_nonce TO tfai_svc;
@@ -152,7 +159,7 @@ GRANT EXECUTE ON FUNCTION public.tfai_agent_check(jsonb, text, text, jsonb, text
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
--- ---------------------------------------------------------------------------- the five signed tools (tfai_bk_owner)
+-- ---------------------------------------------------------------------------- the six signed tools (tfai_bk_owner)
 GRANT CREATE ON SCHEMA tfai_bk TO tfai_bk_owner;
 SET LOCAL ROLE tfai_bk_owner;
 
@@ -176,7 +183,7 @@ BEGIN
 END
 $f$;
 
--- The argument shapes of the five tools (strict: no other key). Part of E-AGENT-MALFORMED in tfai_agent_check.
+-- The argument shapes of the six tools (strict: no other key). Part of E-AGENT-MALFORMED in tfai_agent_check.
 CREATE FUNCTION tfai_bk.agent_args_ok(p_method text, p_body text) RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
@@ -195,7 +202,8 @@ BEGIN
     WHEN 'agent_backup_part' THEN ARRAY['company_id', 'set_id', 'table', 'part_no']
     WHEN 'agent_backup_manifest' THEN ARRAY['company_id', 'set_id']
     WHEN 'agent_backup_complete' THEN ARRAY['company_id', 'set_id', 'report']
-    WHEN 'agent_backup_release' THEN ARRAY['company_id', 'set_id', 'drive'] END;
+    WHEN 'agent_backup_release' THEN ARRAY['company_id', 'set_id', 'drive']
+    WHEN 'agent_backup_prune' THEN ARRAY['company_id', 'set_id', 'manifest_sha256'] END;
   IF v_allowed IS NULL OR EXISTS (SELECT 1 FROM jsonb_object_keys(b) k WHERE k <> ALL (v_allowed)) THEN
     RETURN false;
   END IF;
@@ -208,13 +216,95 @@ BEGIN
     RETURN jsonb_typeof(b -> 'set_id') IS NOT DISTINCT FROM 'null' OR tfai_bk.json_uuid(b -> 'set_id');
   ELSIF p_method = 'agent_backup_complete' THEN
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'report') IS NOT DISTINCT FROM 'object';
+  ELSIF p_method = 'agent_backup_prune' THEN
+    RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'manifest_sha256') IS NOT DISTINCT FROM 'string'
+           AND coalesce((b ->> 'manifest_sha256') ~ '^[0-9a-f]{64}$', false);
   ELSE
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'drive') IS NOT DISTINCT FROM 'object';
   END IF;
 END
 $f$;
 
--- BDR §4 step 1: the staged set, if any (the manifest tool without a set id). "own": begun by the calling agent.
+-- BDR §5 yearly class: the fiscal year a date falls in, for a year end 'MM-DD' (a year end on a day the month does not
+-- have is the month's last day, as tfai_fiscal_period_end): the year of the first year end on or after the date.
+CREATE FUNCTION tfai_bk.fiscal_year(p_day date, p_fye text) RETURNS integer
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $f$
+  SELECT CASE WHEN e >= p_day THEN y ELSE y + 1 END
+    FROM (SELECT extract(year FROM p_day)::int AS y,
+                 make_date(extract(year FROM p_day)::int, split_part(p_fye, '-', 1)::int, 1)
+                 + (least(split_part(p_fye, '-', 2)::int,
+                          extract(day FROM make_date(extract(year FROM p_day)::int, split_part(p_fye, '-', 1)::int, 1)
+                                           + interval '1 month - 1 day')::int) - 1) AS e) q
+$f$;
+
+-- "the fiscal year end of the installation, or calendar year if mixed" (BDR §5): the year end (F-050, F-051) of the
+-- accepted settings when every ordinary company has accepted settings and all name the same year end; otherwise NULL
+-- (calendar year).
+CREATE FUNCTION tfai_bk.installation_year_end() RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $f$
+  SELECT CASE WHEN count(*) > 0 AND count(ye) = count(*) AND count(DISTINCT ye) = 1 THEN min(ye) END
+    FROM (SELECT (SELECT lpad(v.content #>> '{fiscal,F-050}', 2, '0') || '-' || lpad(v.content #>> '{fiscal,F-051}', 2, '0')
+                    FROM public.tfai_settings_version v
+                   WHERE v.company_id = c.id AND v.state = 'ACCEPTED'
+                     AND (v.content #>> '{fiscal,F-050}') ~ '^[0-9]{1,2}$' AND (v.content #>> '{fiscal,F-051}') ~ '^[0-9]{1,2}$') AS ye
+            FROM public.tfai_company c WHERE c.purpose = 'ORDINARY') q
+$f$;
+
+-- FU-7 / BDR §5 retention over the sets that are in the Owner's Drive (COMPLETE or RELEASED, not pruned), by their
+-- creation time in UTC. A class keeps the newest set of each of its most recent periods that hold a set (14 days, 8 ISO
+-- weeks, 12 months, 7 years): periods without a set never push a set out. Always kept: the newest set and the newest
+-- RESTORE_VERIFIED set. "prune" lists the sets in no class, oldest first, with the rule that selected them.
+CREATE FUNCTION tfai_bk.retention() RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+SET TimeZone = 'UTC'
+AS $f$
+DECLARE v_fye text := tfai_bk.installation_year_end(); v_rule text; v jsonb;
+BEGIN
+  v_rule := 'OD-055: in no retention class (14 daily, 8 weekly, 12 monthly, 7 yearly by '
+            || coalesce('fiscal year end ' || v_fye, 'calendar year') || ', UTC) and not protected';
+  WITH s AS (
+    SELECT set_id, created_at, manifest_sha256, restore_verified_at, (created_at AT TIME ZONE 'UTC')::date AS d
+      FROM tfai_bk.backup_set WHERE state IN ('COMPLETE', 'RELEASED') AND pruned_at IS NULL),
+  k AS (
+    SELECT s.*, to_char(d, 'YYYY-MM-DD') AS kd, to_char(d, 'IYYY-IW') AS kw, to_char(d, 'YYYY-MM') AS km,
+           CASE WHEN v_fye IS NULL THEN extract(year FROM d)::int ELSE tfai_bk.fiscal_year(d, v_fye) END AS ky
+      FROM s),
+  r AS (
+    SELECT k.*,
+           row_number() OVER (PARTITION BY kd ORDER BY created_at DESC, set_id) AS nd, dense_rank() OVER (ORDER BY kd DESC) AS rd,
+           row_number() OVER (PARTITION BY kw ORDER BY created_at DESC, set_id) AS nw, dense_rank() OVER (ORDER BY kw DESC) AS rw,
+           row_number() OVER (PARTITION BY km ORDER BY created_at DESC, set_id) AS nm, dense_rank() OVER (ORDER BY km DESC) AS rm,
+           row_number() OVER (PARTITION BY ky ORDER BY created_at DESC, set_id) AS ny, dense_rank() OVER (ORDER BY ky DESC) AS ry,
+           row_number() OVER (ORDER BY created_at DESC, set_id) AS newest,
+           row_number() OVER (ORDER BY restore_verified_at IS NULL, created_at DESC, set_id) AS newest_rv
+      FROM k),
+  c AS (
+    SELECT r.*, array_remove(ARRAY[
+             CASE WHEN nd = 1 AND rd <= 14 THEN 'DAILY' END, CASE WHEN nw = 1 AND rw <= 8 THEN 'WEEKLY' END,
+             CASE WHEN nm = 1 AND rm <= 12 THEN 'MONTHLY' END, CASE WHEN ny = 1 AND ry <= 7 THEN 'YEARLY' END,
+             CASE WHEN newest = 1 THEN 'NEWEST_COMPLETE' END,
+             CASE WHEN newest_rv = 1 AND restore_verified_at IS NOT NULL THEN 'NEWEST_RESTORE_VERIFIED' END], NULL) AS classes
+      FROM r)
+  SELECT jsonb_build_object(
+           'policy', jsonb_build_object('daily', 14, 'weekly', 8, 'monthly', 12, 'yearly', 7, 'timezone', 'UTC',
+                                        'year', coalesce('FISCAL ' || v_fye, 'CALENDAR')),
+           'keep', coalesce(jsonb_agg(jsonb_build_object('set_id', set_id, 'created_at', created_at, 'classes', classes)
+                                      ORDER BY created_at DESC, set_id) FILTER (WHERE cardinality(classes) > 0), '[]'),
+           'prune', coalesce(jsonb_agg(jsonb_build_object('set_id', set_id, 'created_at', created_at,
+                                                          'manifest_sha256', manifest_sha256, 'rule', v_rule)
+                                       ORDER BY created_at, set_id) FILTER (WHERE cardinality(classes) = 0), '[]'))
+    INTO v FROM c;
+  RETURN v;
+END
+$f$;
+
+-- BDR §4 step 1 and step 9: the staged set, if any ("own": begun by the calling agent), and the retention decision
+-- (the manifest tool without a set id).
 CREATE FUNCTION tfai_bk.staged(p_agent uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -224,7 +314,36 @@ BEGIN
   PERFORM tfai_bk.agent_ok(p_agent);
   SELECT jsonb_build_object('set_id', set_id, 'state', state, 'own', agent_id = p_agent) INTO v
     FROM tfai_bk.backup_set WHERE state IN ('MATERIALIZED', 'UPLOADING', 'COMPLETE');
-  RETURN jsonb_build_object('staged', v);
+  RETURN jsonb_build_object('staged', v, 'retention', tfai_bk.retention());
+END
+$f$;
+
+-- FU-7: the log entry of one pruning, written before K4 moves the set's folder to the Drive trash. Only a set that
+-- tfai_bk.retention() names now, with the same manifest hash, is accepted (E-BK-RETAINED otherwise); a repeat after
+-- the folder was trashed answers ALREADY_PRUNED.
+CREATE FUNCTION tfai_bk.prune(p_agent uuid, p_set uuid, p_manifest_sha256 text) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+SET TimeZone = 'UTC'
+AS $f$
+DECLARE s record; v_hit jsonb;
+BEGIN
+  PERFORM tfai_bk.agent_ok(p_agent);
+  SELECT state, pruned_at, manifest_sha256, created_at INTO s FROM tfai_bk.backup_set WHERE set_id = p_set FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'E-BK-SET-STATE: NONE'; END IF;
+  IF s.manifest_sha256 IS DISTINCT FROM p_manifest_sha256 THEN
+    RAISE EXCEPTION 'E-BK-RETAINED: % has another manifest', p_set;
+  END IF;
+  IF s.pruned_at IS NOT NULL THEN RETURN 'ALREADY_PRUNED'; END IF;
+  SELECT x INTO v_hit FROM jsonb_array_elements(tfai_bk.retention() -> 'prune') x WHERE x ->> 'set_id' = p_set::text;
+  IF v_hit IS NULL OR s.state <> 'RELEASED' THEN
+    RAISE EXCEPTION 'E-BK-RETAINED: % is in a retention class, protected or not released', p_set;
+  END IF;
+  UPDATE tfai_bk.backup_set SET pruned_at = now() WHERE set_id = p_set;
+  INSERT INTO tfai_bk.backup_run (agent_id, outcome, set_id, detail)
+  VALUES (p_agent, 'PRUNED', p_set, jsonb_build_object('rule', v_hit ->> 'rule', 'set_created_at', s.created_at,
+                                                       'manifest_sha256', s.manifest_sha256));
+  RETURN 'PRUNED';
 END
 $f$;
 
@@ -281,6 +400,8 @@ BEGIN
       v_res := jsonb_build_object('outcome', tfai_bk.complete(v_agent, (b ->> 'set_id')::uuid, b -> 'report'));
     ELSIF p_method = 'agent_backup_release' THEN
       v_res := jsonb_build_object('outcome', tfai_bk.release(v_agent, (b ->> 'set_id')::uuid, b -> 'drive'));
+    ELSIF p_method = 'agent_backup_prune' THEN
+      v_res := jsonb_build_object('outcome', tfai_bk.prune(v_agent, (b ->> 'set_id')::uuid, b ->> 'manifest_sha256'));
     ELSE
       RAISE EXCEPTION 'E-AGENT-MALFORMED: unknown tool %', p_method;  -- not reachable: agent_args_ok
     END IF;
@@ -312,9 +433,14 @@ AS $f$ SELECT tfai_bk.agent_entry('agent_backup_complete', p_binding, p_env, p_b
 CREATE FUNCTION tfai_bk.agent_backup_release(p_binding jsonb, p_env jsonb, p_body text) RETURNS jsonb
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $f$ SELECT tfai_bk.agent_entry('agent_backup_release', p_binding, p_env, p_body) $f$;
+CREATE FUNCTION tfai_bk.agent_backup_prune(p_binding jsonb, p_env jsonb, p_body text) RETURNS jsonb
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $f$ SELECT tfai_bk.agent_entry('agent_backup_prune', p_binding, p_env, p_body) $f$;
 
--- as their owner: no PUBLIC execute; the login loses the five internal functions and gets the five signed tools
+-- as their owner: no PUBLIC execute; the login loses the five internal functions and gets the six signed tools
 REVOKE ALL ON FUNCTION tfai_bk.json_int(jsonb), tfai_bk.json_uuid(jsonb), tfai_bk.agent_args_ok(text, text),
+  tfai_bk.fiscal_year(date, text), tfai_bk.installation_year_end(), tfai_bk.retention(),
+  tfai_bk.prune(uuid, uuid, text), tfai_bk.agent_backup_prune(jsonb, jsonb, text),
   tfai_bk.staged(uuid), tfai_bk.abandon_revoked(uuid), tfai_bk.agent_entry(text, jsonb, jsonb, text),
   tfai_bk.agent_backup_begin(jsonb, jsonb, text), tfai_bk.agent_backup_part(jsonb, jsonb, text),
   tfai_bk.agent_backup_manifest(jsonb, jsonb, text), tfai_bk.agent_backup_complete(jsonb, jsonb, text),
@@ -323,7 +449,9 @@ REVOKE EXECUTE ON FUNCTION tfai_bk.begin(uuid, integer), tfai_bk.part(uuid, uuid
   tfai_bk.manifest(uuid, uuid), tfai_bk.complete(uuid, uuid, jsonb), tfai_bk.release(uuid, uuid, jsonb) FROM tfai_backup;
 GRANT EXECUTE ON FUNCTION tfai_bk.agent_backup_begin(jsonb, jsonb, text), tfai_bk.agent_backup_part(jsonb, jsonb, text),
   tfai_bk.agent_backup_manifest(jsonb, jsonb, text), tfai_bk.agent_backup_complete(jsonb, jsonb, text),
-  tfai_bk.agent_backup_release(jsonb, jsonb, text) TO tfai_backup;
+  tfai_bk.agent_backup_release(jsonb, jsonb, text), tfai_bk.agent_backup_prune(jsonb, jsonb, text) TO tfai_backup;
+-- the Operator's status view shows the retention decision (FU-7)
+GRANT EXECUTE ON FUNCTION tfai_bk.retention() TO tfai_migrator;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA tfai_bk FROM tfai_bk_owner;
 
@@ -359,6 +487,6 @@ END
 $cls$;
 
 -- ---------------------------------------------------------------------------- schema head 8
--- The K2 backup module calls the five signed tools: a Worker build is tested against head 8 (wrangler.toml).
+-- The K2 backup module calls the six signed tools: a Worker build is tested against head 8 (wrangler.toml).
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 8;
 UPDATE public.tfai_instance SET schema_head = 8;

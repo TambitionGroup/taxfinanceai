@@ -6,7 +6,7 @@ per run (public key registered in K3, private key only in the test's own GnuPG h
 (operations/bk_local_agent.py) writing into a local folder laid out like the Owner's Drive. The tests run in file order
 as nights of one installation: three rotations with an interrupted upload, a lost completion notice, a refused release
 and a capacity refusal; then the login boundary, revocation, fences and the Operator commands. Every call of the K4
-stand-in and of the tests goes through the five signed tools (FSD FU-1; tfai_bk.agent_backup_*), as K2's backup module
+stand-in and of the tests goes through the six signed tools (FSD FU-1; tfai_bk.agent_backup_*), as K2's backup module
 makes them; the FU-1 check itself is tested in tests/test_wp09a_agent.py. Synthetic data only."""
 import hashlib
 import json
@@ -26,7 +26,7 @@ from operations.bk_local_agent import Agent, AgentError, LocalDrive, verify_fold
 from .b19_world import Books, Inst, age_keys
 from .conftest import synth_email
 
-ENTRY_POINTS = set(sig.TOOLS)  # the five signed tools; the five internal functions are not the login's
+ENTRY_POINTS = set(sig.TOOLS)  # the six signed tools; the five internal functions are not the login's
 EXPORTED = ("BUSINESS_HISTORY", "REINIT")
 STAGED = ("MATERIALIZED", "UPLOADING", "COMPLETE")
 
@@ -531,7 +531,7 @@ def test_a_schema_change_committed_after_the_snapshot_of_begin_refuses_the_night
 
 # ---------------------------------------------------------------- the tfai_backup login and revocation
 @pytest.mark.req("OPS-009")
-def test_backup_login_reaches_the_five_signed_tools_and_no_table(w):
+def test_backup_login_reaches_the_six_signed_tools_and_no_table(w):
     inst = w["inst"]
     roles = dict((r[0], r[1:]) for r in inst.sql(
         "SELECT rolname, rolcanlogin, rolbypassrls, rolsuper, rolinherit FROM pg_roles "
@@ -560,6 +560,8 @@ def test_backup_login_reaches_the_five_signed_tools_and_no_table(w):
                   "SELECT tfai_bk.part(gen_random_uuid(), gen_random_uuid(), 'tfai_company', 0)",
                   "SELECT tfai_bk.complete(gen_random_uuid(), gen_random_uuid(), '{}')",
                   "SELECT tfai_bk.release(gen_random_uuid(), gen_random_uuid(), '{}')",
+                  "SELECT tfai_bk.prune(gen_random_uuid(), gen_random_uuid(), repeat('0', 64))",
+                  "SELECT tfai_bk.retention()", "SELECT tfai_bk.installation_year_end()",
                   "SELECT tfai_bk.agent_entry('agent_backup_begin', '{}', '{}', '{}')",
                   "SELECT public.tfai_agent_check('{}', 'agent_backup_begin', 'INSTALLATION', '{}', '{}', true)",
                   "SELECT tfai_bk.agent_register('x', true)"):

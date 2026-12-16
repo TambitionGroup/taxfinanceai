@@ -190,6 +190,13 @@ class Command(BaseCommand):
             'staging_bytes', pg_total_relation_size('tfai_bk.backup_part'),
             'database_bytes', pg_database_size(current_database()),
             'class_check', tfai_bk.class_check(),
+            'retention', tfai_bk.retention(),
+            'pruned', (SELECT jsonb_build_object('count', count(*), 'latest', coalesce(jsonb_agg(x) FILTER (WHERE n <= 50), '[]'))
+                         FROM (SELECT jsonb_build_object('set_id', set_id, 'pruned_at', at, 'rule', detail->>'rule',
+                                                         'set_created_at', detail->>'set_created_at',
+                                                         'manifest_sha256', detail->>'manifest_sha256') AS x,
+                                      row_number() OVER (ORDER BY run_no DESC) AS n
+                                 FROM tfai_bk.backup_run WHERE outcome = 'PRUNED') p),
             'agents', (SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.registered_at), '[]') FROM public.tfai_agent a))"""))
 
     # ------------------------------------------------------------------ writes

@@ -332,6 +332,10 @@
   "/.well-known/oauth-protected-resource": {
    "effect": "METADATA"
   },
+  "/agent/v1/*": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the six signed backup tools of the backup agent K4 on the tfai_backup login; writes only backup staging and history in K3"
+  },
   "/app": {
    "effect": "READ",
    "note": "Web approval application: list of proposals pending approval"

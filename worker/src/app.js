@@ -1,5 +1,6 @@
 // W-02: one Worker that is the OAuth 2.1 authorization server (consent, then Google) and the MCP resource.
 import { AuthorizationError, OAuthProvider } from '@cloudflare/workers-oauth-provider';
+import { SECRET, handleAgent, neonBackupQuery, withoutBackupSecret } from './backup.js';
 import { bindingOf, database, neonQuery } from './db.js';
 import { googleIdentity, googleRedirect } from './google.js';
 import { handleMcp } from './mcp.js';
@@ -41,9 +42,11 @@ const jsonResponse = (body, status = 200, extra = {}) => new Response(JSON.strin
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
 const HEALTH_TTL_MS = 60_000;  // H-03: readiness only may be cached
 
-// deps: { query(env) -> (text, params) => rows, fetch, now } (tests inject a local PostgreSQL and a fake Google)
+// deps: { query(env) -> (text, params) => rows, backupQuery(env) -> (text, params, opts) => rows | null, fetch, now }
+// (tests inject a local PostgreSQL and a fake Google)
 export function createWorker(deps = {}) {
   const makeQuery = deps.query ?? neonQuery;
+  const makeBackupQuery = deps.backupQuery ?? ((env) => (env[SECRET] ? neonBackupQuery(env[SECRET]) : null));
   const fetchImpl = deps.fetch ?? ((...a) => fetch(...a));
   const now = deps.now ?? (() => Date.now());
   const db = (env) => database(makeQuery(env), bindingOf(env), env.TFAI_CHANNEL_KEY);  // REV-024 H2I-B07
@@ -188,10 +191,13 @@ export function createWorker(deps = {}) {
   }
 
   return {
-    async fetch(request, env, ctx) {
+    async fetch(request, workerEnv, ctx) {
+      const path = new URL(request.url).pathname;
+      // WP-09a (BDR §2): the backup module alone receives the backup login's connection string
+      if (path.startsWith('/agent/v1/')) return handleAgent(request, workerEnv, { query: makeBackupQuery(workerEnv) });
+      const env = withoutBackupSecret(workerEnv);
       const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
       provider ??= build(origin);
-      const path = new URL(request.url).pathname;
       if (path === '/app' || path.startsWith('/app/')) {
         try {
           return await handleWeb(request, { db: db(env), env, fetchImpl, origin });

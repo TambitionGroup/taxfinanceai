@@ -1,6 +1,6 @@
 """Local stand-in for K4, the backup agent (TFAI-BDR-S3-001 §4; FSD 1.0 FU-7), for builder tests and the Owner-run QA
 phase of WP-09a (OPS-009). It runs the nightly cycle against K3 through the tfai_backup login as K2's backup module does
-(the five signed tools tfai_bk.agent_backup_*, nothing else; every request signed with the agent's registration code,
+(the signed tools tfai_bk.agent_backup_*, nothing else; every request signed with the agent's registration code,
 FSD FU-1, operations/bk_agent_client.py) and writes the set into a local folder laid out like the Owner's Drive:
 
     <root>/TFAI-Backups/<set_id>/<set_id>.<table>.<nnnnn>.pgp   ciphertext parts, as K3 encrypted them

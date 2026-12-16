@@ -27,7 +27,7 @@
     },
     "bk_agent": {
       "key": "hashtextextended('tfai-agent:' || agent, 0)",
-      "shared_by": "every signed backup tool of an agent (tfai_bk.agent_backup_*, after tfai_agent_check; tfai_bk.agent_ok in begin, part, manifest, complete, release and the staged-set query; WP-09a)",
+      "shared_by": "every signed backup tool of an agent (tfai_bk.agent_backup_*, after tfai_agent_check; tfai_bk.agent_ok in begin, part, manifest, complete, release, prune and the staged-set query; WP-09a)",
       "exclusive_by": "tfai_bk.agent_revoke (waits for a running backup call, then abandons the agent's open sets)"
     },
     "bk_run": {
@@ -186,7 +186,7 @@
       "bk_agent",
       "bk_run"
     ],
-    "backup agent part, manifest, complete, release (tfai_bk.agent_backup_*: tfai_agent_check first; WP-09a)": [
+    "backup agent part, manifest, complete, release, prune (tfai_bk.agent_backup_*: tfai_agent_check first; WP-09a)": [
       "backup",
       "bk_agent"
     ],
