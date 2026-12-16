@@ -433,6 +433,9 @@ def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), stora
                                    "tfai_bk.restore_attempt in the target before anything else") from None
             cur.execute("SELECT tfai_bk.restore_report()")
             report = cur.fetchone()[0]
+            # FU-8 verification: with row level security forced again, the owner itself sees no company row
+            cur.execute("SELECT count(*) FROM public.tfai_company")
+            report["owner_visible_companies"] = cur.fetchone()[0]
             db.rollback()
     checks = read_back(m, sid, report)
     bad = sorted(k for k, ok in checks.items() if not ok)
@@ -464,9 +467,10 @@ def read_back(m, sid, r):
         "attempt_restored": r["attempt"]["state"] == "RESTORED" and r["attempt"]["set_id"] == sid,
         "excluded_tables_empty": set(r["excluded_rows"]) == set(m["excluded_tables"])
                                  and all(n == 0 for n in r["excluded_rows"].values()),
+        # compared by next value (FU-8); restore_finish required equality before the reinitialization, which draws
+        # from some sequences (audit event, quarantine, obligations)
         "sequences_not_behind_the_set": set(seq) == set(m["sequences"]) and all(
-            (seq[k]["last_value"], seq[k]["is_called"]) >= (v["last_value"], v["is_called"])
-            for k, v in m["sequences"].items()),
+            _next_value(seq[k]) >= _next_value(v) for k, v in m["sequences"].items()),
         "connections_revoked": r["open_connections"] == 0,
         "invitations_expired": r["pending_invitations"] == 0,
         "agents_revoked": r["active_agents"] == 0,
@@ -478,4 +482,10 @@ def read_back(m, sid, r):
         "triggers_as_before": r["user_triggers"] == len(prep["triggers"]) and r["disabled_user_triggers"] == disabled_before,
         "forced_rls_as_before": r["forced_rls_tables"] == prep["forced"],
         "schema_fingerprint_equal": r["schema"]["schema_sha256"] == m["schema"]["schema_sha256"],
+        "owner_sees_no_rows_under_forced_rls": r["owner_visible_companies"] == 0,
     }
+
+
+def _next_value(s):
+    """A sequence's next value from {last_value, is_called, increment_by} (as tfai_bk.sequence_next)."""
+    return int(s["last_value"]) + (int(s["increment_by"]) if s["is_called"] else 0)

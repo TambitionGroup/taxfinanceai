@@ -69,9 +69,10 @@ BEGIN
     EXECUTE format('SELECT count(*) FROM public.%I', r.tbl) INTO n;
     v_excl := v_excl || jsonb_build_object(r.tbl, n);
   END LOOP;
-  FOR r IN SELECT sequencename::text AS s FROM pg_sequences WHERE schemaname = 'public' ORDER BY 1 LOOP
+  FOR r IN SELECT sequencename::text AS s, increment_by FROM pg_sequences WHERE schemaname = 'public' ORDER BY 1 LOOP
     EXECUTE format('SELECT last_value, is_called FROM public.%I', r.s) INTO v_lv, v_ic;
-    v_seq := v_seq || jsonb_build_object(r.s, jsonb_build_object('last_value', v_lv, 'is_called', v_ic));
+    v_seq := v_seq || jsonb_build_object(r.s, jsonb_build_object('last_value', v_lv, 'is_called', v_ic,
+                                                                 'increment_by', r.increment_by));
   END LOOP;
   RETURN jsonb_build_object(
     'excluded_rows', v_excl,
@@ -105,6 +106,32 @@ RESET ROLE;
 REVOKE CREATE ON SCHEMA tfai_bk FROM tfai_bk_owner;
 
 -- ---------------------------------------------------------------------------- the restore (tfai_migrator)
+-- A sequence's next value from its state {last_value, is_called, increment_by} (the manifest's or the target's):
+-- FU-8 compares sequences by next value.
+CREATE FUNCTION tfai_bk.sequence_next(p jsonb) RETURNS bigint
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $f$
+  SELECT CASE WHEN (p ->> 'is_called')::boolean THEN (p ->> 'last_value')::bigint + (p ->> 'increment_by')::bigint
+              ELSE (p ->> 'last_value')::bigint END
+$f$;
+
+-- The state of every public sequence, read as the caller (the release owner during the restore).
+CREATE FUNCTION tfai_bk.sequence_state() RETURNS jsonb
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $f$
+DECLARE v jsonb := '{}'::jsonb; r record; v_lv bigint; v_ic boolean;
+BEGIN
+  FOR r IN SELECT sequencename::text AS s, increment_by FROM pg_sequences WHERE schemaname = 'public' ORDER BY 1 LOOP
+    EXECUTE format('SELECT last_value, is_called FROM public.%I', r.s) INTO v_lv, v_ic;
+    v := v || jsonb_build_object(r.s, jsonb_build_object('last_value', v_lv, 'is_called', v_ic,
+                                                         'increment_by', r.increment_by));
+  END LOOP;
+  RETURN v;
+END
+$f$;
+
 CREATE FUNCTION tfai_bk.restore_begin(p_set uuid, p_manifest_sha256 text, p_source_instance uuid) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -154,6 +181,10 @@ BEGIN
   IF (v_t ->> 'users')::bigint > 0 OR (v_t ->> 'companies')::bigint > 0 THEN
     RAISE EXCEPTION 'E-RECOVER-TARGET-NOT-EMPTY: % users, % companies', v_t ->> 'users', v_t ->> 'companies';
   END IF;
+  -- FU-8 step 2: the catalog fingerprint equals the set's, inside the restore transaction (the tool checked it before)
+  IF (tfai_bk.schema_fingerprint() ->> 'schema_sha256') IS DISTINCT FROM (p_manifest #>> '{schema,schema_sha256}') THEN
+    RAISE EXCEPTION 'E-RECOVER-SCHEMA: the target''s schema fingerprint is not the set''s';
+  END IF;
   -- the release's tables and classes are exactly the set's tables (exported) and excluded tables (BDR §9)
   SELECT coalesce(array_agg(relname::text ORDER BY relname::text COLLATE "C"), '{}') INTO v_tables FROM pg_class
    WHERE relnamespace = 'public'::regnamespace AND relkind = 'r';
@@ -198,9 +229,11 @@ BEGIN
   END LOOP;
   -- the fresh installation's own rows (install-time catalogue rows) give way to the set's
   EXECUTE 'TRUNCATE ' || (SELECT string_agg(format('public.%I', t), ', ') FROM unnest(v_tables) t);
-  -- the set's high-water marks, as read after its tables (identity sequences included)
-  FOR r IN SELECT key AS n, value AS v FROM jsonb_each(p_manifest -> 'sequences') LOOP
-    PERFORM setval(format('public.%I', r.n)::regclass, (r.v ->> 'last_value')::bigint, (r.v ->> 'is_called')::boolean);
+  -- FU-8 step 5: every sequence (identity sequences included) RESTART WITH the set's next value, before any row is
+  -- loaded. A restart is rolled back with the transaction; setval() is not used, because its effect is not
+  -- (PostgreSQL 17 manual, Sequence Manipulation Functions)
+  FOR r IN SELECT key AS n, tfai_bk.sequence_next(value) AS nxt FROM jsonb_each(p_manifest -> 'sequences') LOOP
+    EXECUTE format('ALTER SEQUENCE public.%I RESTART WITH %s', r.n, r.nxt);
   END LOOP;
   RETURN jsonb_build_object('tables', cardinality(v_tables), 'forced_rls_tables', cardinality(v_forced),
                             'user_triggers', jsonb_array_length(v_trig), 'foreign_keys', jsonb_array_length(v_fk),
@@ -246,7 +279,7 @@ AS $f$
 DECLARE
   a record; t record; r record; n bigint; v_digest jsonb; v_comp jsonb := '{}'::jsonb; c uuid; v_set uuid;
   v_restored timestamptz; v_companies bigint; v_oblig bigint; v_revoked bigint; v_expired bigint; v_agents bigint;
-  v_res jsonb;
+  v_res jsonb; v_seqs jsonb; v_bad text;
 BEGIN
   SELECT * INTO a FROM tfai_bk.restore_attempt WHERE state = 'STARTED' AND detail #>> '{prepare,xid}' = pg_current_xact_id()::text
      FOR UPDATE;
@@ -258,6 +291,14 @@ BEGIN
     EXECUTE format('SELECT count(*) FROM public.%I', t.tbl) INTO n;
     IF n <> t.nrows THEN RAISE EXCEPTION 'E-RECOVER-ROWS: % holds % rows, the set lists %', t.tbl, n, t.nrows; END IF;
   END LOOP;
+  -- every sequence continues at the set's next value (compared by next value, FU-8), before the reinitialization
+  -- below draws from some of them
+  v_seqs := tfai_bk.sequence_state();
+  SELECT string_agg(k, ', ' ORDER BY k COLLATE "C") INTO v_bad FROM jsonb_object_keys(p_manifest -> 'sequences') k
+   WHERE tfai_bk.sequence_next(v_seqs -> k) IS DISTINCT FROM tfai_bk.sequence_next(p_manifest -> 'sequences' -> k);
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'E-RECOVER-SEQUENCES: % do not continue at the set''s values', v_bad;
+  END IF;
   FOR r IN SELECT x ->> 0 AS rel, x ->> 1 AS con, x ->> 2 AS def FROM jsonb_array_elements(a.detail -> 'prepare' -> 'foreign_keys') x LOOP
     EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I %s', r.rel, r.con, r.def);  -- validated as it is added
   END LOOP;
@@ -333,4 +374,5 @@ AS $f$
 $f$;
 
 REVOKE ALL ON FUNCTION tfai_bk.restore_begin(uuid, text, uuid), tfai_bk.restore_prepare(jsonb),
-  tfai_bk.restore_load(text, jsonb), tfai_bk.restore_finish(jsonb, uuid[]), tfai_bk.restore_failed(text) FROM PUBLIC;
+  tfai_bk.restore_load(text, jsonb), tfai_bk.restore_finish(jsonb, uuid[]), tfai_bk.restore_failed(text),
+  tfai_bk.sequence_next(jsonb), tfai_bk.sequence_state() FROM PUBLIC;

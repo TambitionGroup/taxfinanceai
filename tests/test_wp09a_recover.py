@@ -311,7 +311,7 @@ def test_verify_company_restores_into_a_fresh_target_and_reproduces_the_company_
     rec = out_json(res)
     assert rec == json.loads(out.read_text())
     assert rec["format"] == "TFAI-RESTORE-VERIFICATION-1" and rec["result"] == "VERIFIED" and rec["set_id"] == sid
-    assert all(rec["checks"].values()) and len(rec["checks"]) == 12, rec["checks"]
+    assert all(rec["checks"].values()) and len(rec["checks"]) == 13, rec["checks"]
     assert rec["data_sha256"] == m["data_sha256"]
     # FU-33 step 3: the restored company's per-table counts and hashes equal the source's under the set's state
     got, want = rec["company_digests"][a.cid], rw["digests"]["RSA"]
@@ -366,6 +366,11 @@ def test_a_failed_restore_marks_the_target_failed_rolls_everything_back_and_the_
     src, sid = rw["src"], rw["sid"]
     t2 = fresh(rw, "rt2")
     fresh_rows = t2.sql("SELECT count(*) FROM tfai_tool")[0][0]
+    fresh_seqs = t2.sql("SELECT tfai_bk.sequence_state()")[0][0]
+    # the set continues some sequences elsewhere than the fresh install, so a restart that stayed would show
+    assert any(t2.sql("SELECT tfai_bk.sequence_next(%s::jsonb)", [json.dumps(v)])[0][0]
+               != t2.sql("SELECT tfai_bk.sequence_next(%s::jsonb)", [json.dumps(fresh_seqs[k])])[0][0]
+               for k, v in rw["manifest"]["sequences"].items())
     # a consistently forged set (re-encrypted to the public key, hashes, manifest and marker matching) whose company
     # rows carry a column this release does not have: refused inside the load transaction
     root, d = copy_set(rw, "columns")
@@ -384,6 +389,8 @@ def test_a_failed_restore_marks_the_target_failed_rolls_everything_back_and_the_
     assert t2.sql("SELECT count(*) FROM tfai_tool")[0][0] == fresh_rows > 0
     assert t2.sql("SELECT count(*) FROM tfai_company")[0][0] == 0
     assert t2.sql("SELECT count(*) FROM tfai_instance")[0][0] == 0  # not bootstrapped: no instance row
+    # FU-8 step 5: the sequences were restarted by ALTER SEQUENCE in the failed transaction, and the restart rolled back
+    assert t2.sql("SELECT tfai_bk.sequence_state()")[0][0] == fresh_seqs
     assert t2.sql("SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' "
                   "AND relforcerowsecurity")[0][0] == \
         src.sql("SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' "
@@ -400,6 +407,16 @@ def test_a_failed_restore_marks_the_target_failed_rolls_everything_back_and_the_
     msg = refused(recover_cli(src, "restore", "--folder", root, "--set", sid, "--key-file", key.secret, target=t3))
     assert msg.startswith("E-RECOVER-FAILED: E-RECOVER-DIGEST: the restored rows hash to " + rw["manifest"]["data_sha256"])
     assert [s for s, _ in attempts(t3)] == ["FAILED"] and t3.sql("SELECT count(*) FROM tfai_company")[0][0] == 0
+    # FU-8 step 2: inside the restore transaction the catalog fingerprint is compared again (the tool checked it first)
+    t5 = fresh(rw, "rt5")
+    m = json.loads(json.dumps(rw["manifest"]))
+    m["schema"]["schema_sha256"] = "0" * 64
+    with psycopg.connect(target_url(t5)) as c:
+        c.execute("SELECT tfai_bk.restore_begin(%s, %s, %s)", [sid, "0" * 64, str(uuid.uuid4())])
+        c.commit()
+        with pytest.raises(psycopg.errors.RaiseException) as exc:
+            c.execute("SELECT tfai_bk.restore_prepare(%s::jsonb)", [json.dumps(m)])
+        assert str(exc.value).startswith("E-RECOVER-SCHEMA: the target's schema fingerprint is not the set's")
 
 
 @pytest.mark.req("OPS-015")
