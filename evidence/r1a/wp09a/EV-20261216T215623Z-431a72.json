@@ -1,0 +1,30 @@
+{
+ "actual": "not run",
+ "command": "tfai_recover restore and verify-company (increment B)",
+ "commit": "97b2af958b8d4c53c5191ea93b66aa64e1f40791",
+ "created_at": "2026-12-16T21:56:23Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "a TFAI-BACKUP-3 set restores into a fresh isolated database, verifies, and the OPS-015 negatives pass",
+ "issue_links": [],
+ "output": null,
+ "reason": "increment B (recovery tool) is not built at this commit; gate G follows it",
+ "record_id": "EV-20261216T215623Z-431a72",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-003",
+  "NFR-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": "RESTORE_DRILL",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

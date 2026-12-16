@@ -1,0 +1,184 @@
+COMMIT e0d1eae98504a74327258c2d94505577bab60232
+2026-12-16T21:30:09Z
+git status --porcelain: 0 changed paths
+$ TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying proposals.0002_settings... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying skills.0005_r14_manual_result... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying operations.0010_p1_phase1... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying tenancy.0013_wp00_single_user... OK
+  Applying operations.0011_wp00_scope_guard... OK
+  Applying proposals.0003_wp01_field_rules... OK
+  Applying api.0012_wp01_api_call... OK
+  Applying proposals.0004_wp01_settings... OK
+  Applying proposals.0005_wp01_cpa_authorization... OK
+  Applying proposals.0006_wp01_settings_rendition... OK
+  Applying operations.0012_wp09a_backup... OK
+  Applying sources.0007_wp01_masking... OK
+INSTALL_OK db=tfai_test_main
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 23%]
+.................................................ss..................... [ 31%]
+........................................................................ [ 39%]
+........................................................................ [ 47%]
+........................................................................ [ 55%]
+.........................F.............................................. [ 62%]
+........................................................................ [ 70%]
+................................................F....................... [ 78%]
+........................................................................ [ 86%]
+...........................................................F............ [ 94%]
+...................................................                      [100%]
+=================================== FAILURES ===================================
+_____ test_every_advisory_lock_key_in_the_product_code_is_in_the_inventory _____
+
+    def test_every_advisory_lock_key_in_the_product_code_is_in_the_inventory():
+        keys = " ".join(v["key"] for v in INVENTORY["locks"].values())
+        found = {}
+        for rel, text in product_files():
+            for fn, prefix in LOCK_CALL.findall(text):
+                found.setdefault(fn or f"'{prefix}", rel)
+        assert found, "no advisory lock found: the scanner is broken"
+        missing = {k: rel for k, rel in found.items() if k not in keys}
+>       assert not missing, f"advisory lock keys missing from docs/design/TFAI_Lock_Order.json: {missing}"
+E       AssertionError: advisory lock keys missing from docs/design/TFAI_Lock_Order.json: {"'tfai-agent:": 'operations/sql/wp09a_backup.sql'}
+E       assert not {"'tfai-agent:": 'operations/sql/wp09a_backup.sql'}
+
+tests/test_lock_order.py:37: AssertionError
+_____________________ test_product_code_inventory_is_clean _____________________
+
+    @pytest.mark.tid("T01-26")
+    def test_product_code_inventory_is_clean():
+        modules = dict(product_files())
+        assert CONTEXT_MODULE in modules and MIDDLEWARE_MODULE in modules
+        assert any("/migrations/" in m for m in modules), "migrations must be in scope"
+>       assert scan(modules, dict(sql_files())) == []
+E       AssertionError: assert ['operations/...ral SQL', ...] == []
+E         
+E         Left contains 41 more items, first extra item: 'operations/management/commands/tfai_bk.py:136: execute() of built SQL (JoinedStr)'
+E         Use -v to get more diff
+
+tests/test_static_inventory.py:372: AssertionError
+__________ test_no_k3_function_tool_view_or_web_code_reads_the_record __________
+
+    @pytest.mark.req("SET-013")
+    @pytest.mark.req("GATE-006")
+    def test_no_k3_function_tool_view_or_web_code_reads_the_record():
+        """OD-070: the code search of the criterion, over the installed K3 functions and the repository."""
+        readers = {r[0] for r in super_sql(
+            "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE n.nspname = 'public' AND p.prosrc ~ 'tfai_cpa_authorization\\M'")}
+        assert readers == {"tfai_tool_cpa_authorization_record", "tfai_tool_cpa_authorization_list"}
+        assert super_sql("SELECT count(*) FROM pg_policies WHERE qual ~ 'cpa_authorization' "
+                         "OR with_check ~ 'cpa_authorization'")[0][0] == 0
+        assert super_sql("SELECT count(*) FROM pg_views WHERE definition ~ 'cpa_authorization'")[0][0] == 0
+        assert super_sql("SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid "
+                         "WHERE p.prosrc ~ 'cpa_authorization'")[0][0] == 0
+        tools = {r[0]: r[1] for r in super_sql("SELECT name, fn FROM tfai_tool WHERE name LIKE 'cpa%%'")}
+        assert tools == {"cpa_authorization_record": "tfai_tool_cpa_authorization_record",
+                         "cpa_authorization_list": "tfai_tool_cpa_authorization_list",
+                         "cpa_authorization_draft": "tfai_tool_cpa_authorization_draft"}
+        # the Worker, the web views and the Python runtime never name the record (only migrations and tests do)
+        pattern = re.compile(r"cpa_authorization")
+        for base in ("worker/src", "tenancy", "sources", "proposals", "api", "operations", "banking", "workpapers",
+                     "skills", "delivery", "web"):
+            for path in (ROOT / base).rglob("*"):
+                if not path.is_file() or path.suffix not in (".js", ".py", ".html", ".sql"):
+                    continue
+                rel = path.relative_to(ROOT).as_posix()
+                if rel.startswith("proposals/sql/wp01_cpa_authorization") or "migrations" in path.parts:
+                    continue  # the record's own SQL and the migration runner
+>               assert not pattern.search(path.read_text(encoding="utf-8")), rel
+E               AssertionError: operations/sql/wp09a_backup.sql
+E               assert not <re.Match object; span=(7182, 7199), match='cpa_authorization'>
+E                +  where <re.Match object; span=(7182, 7199), match='cpa_authorization'> = <built-in method search of re.Pattern object at 0x7fcc915eedc0>('-- WP-09a backup layer, increment A (FSD 1.0 FU-7 and FU-8; TFAI-BDR-S3-001 §§2-6, 8, 9; OPS-009; ISSUE-0027).\n-- Po...TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 7;\nUPDATE public.tfai_instance SET schema_head = 7;\n')
+E                +    where <built-in method search of re.Pattern object at 0x7fcc915eedc0> = re.compile('cpa_authorization').search
+E                +    and   '-- WP-09a backup layer, increment A (FSD 1.0 FU-7 and FU-8; TFAI-BDR-S3-001 §§2-6, 8, 9; OPS-009; ISSUE-0027).\n-- Po...TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 7;\nUPDATE public.tfai_instance SET schema_head = 7;\n' = read_text(encoding='utf-8')
+E                +      where read_text = PosixPath('/home/user/taxfinanceai/operations/sql/wp09a_backup.sql').read_text
+
+tests/test_wp01_cpa.py:155: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_lock_order.py::test_every_advisory_lock_key_in_the_product_code_is_in_the_inventory
+FAILED tests/test_static_inventory.py::test_product_code_inventory_is_clean
+FAILED tests/test_wp01_cpa.py::test_no_k3_function_tool_view_or_web_code_reads_the_record
+SKIPPED [1] tests/test_c03_runtime_config.py:235: docker daemon unavailable
+SKIPPED [1] tests/test_c03_runtime_config.py:266: docker daemon unavailable
+3 failed, 910 passed, 2 skipped in 498.14s (0:08:18)
+exit=1

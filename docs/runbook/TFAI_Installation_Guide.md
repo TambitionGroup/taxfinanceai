@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-INSTALL-001, revision 0.1 (2026-12-16) |
+| Document | TFAI-INSTALL-001, revision 0.2 (2026-12-16; 0.2: backup roles of WP-09a, §1 step 2) |
 | Prepared by | Claude (builder), WP-01. PROPOSED; builder-tested locally only (see §6) |
 | Requirements | SET-001 (one user), OPS-010 (deployment profiles), OPS-006 (QA environment, maintainer profile only), FSD 1.0 FU-9 and FU-35 |
 | Detailed steps | `docs/runbook/TFAI_Runbook.md` §1 to §7 (accounts, Neon, Cloudflare, Google OAuth client, deploy, AI connection, end-to-end check). This guide says which of those steps each profile runs |
@@ -23,6 +23,7 @@ A temporary recovery environment (§5) can be created in any profile for a resto
 
 1. Accounts and tools: runbook §1 (Cloudflare Workers Free, Neon Free with PostgreSQL 17, a Google OAuth client in *Testing* with your one Google account as test user, a workstation with Node 22, Python 3.12, `psql` 17 and `age`).
 2. Production database: runbook §2. One Neon project; record its region (runbook §0) because it decides the records-location answer F-027.
+   From WP-09a (schema head 7), before the migrations: run `ops/db/10_backup_roles.sql` once as the Neon project owner (`psql <owner URL> -v backup_password=<TFAI_BACKUP_DB_PASSWORD> -f ops/db/10_backup_roles.sql`; locally `ops/install_local.sh` does it). It creates `tfai_bk_owner` (reads every row for the backup, cannot log in) and `tfai_backup` (the nightly backup login, which can call only the five backup functions); then `manage.py tfai_bk roles-check`. On an existing installation `release/upgrade.sh` does this in its ROLES step, with `tfai_bk roles-grant` before the migration (release/upgrade.md P-6). Without the roles the WP-09a migration stops with `E-BK-ROLES-MISSING` and changes nothing.
 3. Bootstrap the one user: `manage.py tfai_bootstrap --email <your e-mail> --password-file <file>`, then grant company creation to that user: `manage.py tfai_entitlement --email <your e-mail> --grant COMPANY_CREATE`.
 4. Worker and Google sign-in: runbook §3 to §5.
 5. Connect Claude or ChatGPT: runbook §6. Then run the end-to-end check, runbook §7.
