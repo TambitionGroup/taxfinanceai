@@ -1,0 +1,73 @@
+# Builder dry run 4 of release/qa/qa_run.sh at 3cf6a4c (2026-12-16), all phases, simulated QA project (local PostgreSQL 17.12, non-superuser owner with the neon_superuser memberships), npx wrangler replaced by a stand-in that records calls (no network)
+# Result: UPGRADE PASS, INTERRUPT PASS; WORKER: deploy, KV, four secrets and tail called as expected; the HTTP checks fail because the builder container cannot reach workers.dev (expected in a dry run; the real run is the Owner's)
+## script output
+
+== 1/7 Precheck
+run directory: <scratch>/qa-state/runs/20261216T161224Z
+
+== 2/7 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/7 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 3cf6a4c (schema head 5)
+
+== 4/7 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 3cf6a4c
+database tfai_qa_3cf6a4c_u12161612: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+UPGRADE: PASS 
+
+== 5/7 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/7 WORKER: deploy taxfinanceai-qa from 3cf6a4c against tfai_qa_3cf6a4c_u12161612
+Deployed taxfinanceai-qa (version 11111111-2222-3333-4444-555555555555)
+WORKER: FAIL checks: ["app_unauthenticated_not_200","healthz_bindings_ok","healthz_ok","healthz_schema_head","healthz_synthetic","mcp_unauthenticated_401","oauth_metadata_200","register_201","tail_events_seen"]
+
+== 7/7 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261216T161224Z","commit":"3cf6a4c0946367f1d0f75ce01447cd62c085803f","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":5,"databases":{"upgrade":"tfai_qa_3cf6a4c_u12161612","interrupt":"tfai_qa_3cf6a4c_k12161612"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","QA_DEPLOYMENT":"FAIL"},"notes":{"upgrade":"","interrupt":"","worker":"checks: [\"app_unauthenticated_not_200\",\"healthz_bindings_ok\",\"healthz_ok\",\"healthz_schema_head\",\"healthz_synthetic\",\"mcp_unauthenticated_401\",\"oauth_metadata_200\",\"register_201\",\"tail_events_seen\"]"},"worker":{"name":"taxfinanceai-qa","version_id":"11111111-2222-3333-4444-555555555555","tail_events":0,"outcomes":{}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"w_checks":{"healthz_ok":false,"healthz_schema_head":false,"healthz_bindings_ok":false,"healthz_synthetic":false,"register_201":false,"mcp_unauthenticated_401":false,"app_unauthenticated_not_200":false,"oauth_metadata_200":false,"tail_events_seen":false,"no_exceeded_cpu":true}}}
+-----8<-----
+QA Worker URL (keep it out of Git): https://taxfinanceai-qa.dryrun-sim.workers.dev
+Run files: <scratch>/qa-state/runs/20261216T161224Z (no secrets). Secrets stay in <scratch>/qa-state/secrets.env.
+## upgrade_k/steps.log
+STEP PREFLIGHT START 2026-12-16T16:12:36Z
+STEP PREFLIGHT OK 2026-12-16T16:12:37Z
+STEP FENCE_ON START 2026-12-16T16:12:37Z
+STEP FENCE_ON OK 2026-12-16T16:12:37Z
+STEP BACKUP SKIPPED_QA 2026-12-16T16:12:37Z
+STEP MIGRATE START 2026-12-16T16:12:37Z
+STEP ROLLBACK_CHECK OK migrations-unchanged 2026-12-16T16:12:39Z
+STEP ROLLBACK_FENCE_OFF OK 2026-12-16T16:12:39Z
+## upgrade_k2/steps.log
+STEP PREFLIGHT START 2026-12-16T16:12:40Z
+STEP PREFLIGHT OK 2026-12-16T16:12:41Z
+STEP FENCE_ON START 2026-12-16T16:12:41Z
+STEP FENCE_ON OK 2026-12-16T16:12:41Z
+STEP BACKUP SKIPPED_QA 2026-12-16T16:12:41Z
+STEP MIGRATE START 2026-12-16T16:12:41Z
+STEP MIGRATE OK 2026-12-16T16:12:42Z
+STEP SMOKE START 2026-12-16T16:12:42Z
+STEP SMOKE OK 2026-12-16T16:12:43Z
+STEP FENCE_OFF START 2026-12-16T16:12:43Z
+STEP FENCE_OFF OK 2026-12-16T16:12:43Z
+## stand-in wrangler calls (secret values never recorded, only their length)
+npm ci --ignore-scripts --no-audit --no-fund
+deploy deploy --config <tmp-worktree>/rel/worker/wrangler.qa.toml
+secret DATABASE_URL bytes=112 secret put DATABASE_URL 
+secret TFAI_CHANNEL_KEY bytes=64 secret put TFAI_CHANNEL_KEY 
+secret GOOGLE_CLIENT_ID bytes=14 secret put GOOGLE_CLIENT_ID 
+secret GOOGLE_CLIENT_SECRET bytes=14 secret put GOOGLE_CLIENT_SECRET 
+tail tail taxfinanceai-qa --format json
+## w_checks.json
+{
+  "healthz_ok": false,
+  "healthz_schema_head": false,
+  "healthz_bindings_ok": false,
+  "healthz_synthetic": false,
+  "register_201": false,
+  "mcp_unauthenticated_401": false,
+  "app_unauthenticated_not_200": false,
+  "oauth_metadata_200": false,
+  "tail_events_seen": false,
+  "no_exceeded_cpu": true
+}

@@ -151,8 +151,9 @@ Builder interpretation: severity, status and target release of the carried issue
 | `1038f8c` | `release/qa/qa_run.sh` builder dry run 3 on a simulated QA project (§12) | UPGRADE PASS, INTERRUPT PASS; Worker phase calls made, its HTTP checks unreachable from the builder container | `evidence/r1a/wp00/qa_dry_run_3.log` |
 | `1038f8c` | QA Neon migration and interruption; QA Worker deployment | NOT_EXECUTED: authorized by the Owner on 2026-12-16 15:41 UTC; the Owner runs `release/qa/qa_run.sh` because the builder container cannot reach Neon or Cloudflare | NOT_EXECUTED records |
 | `1038f8c` | Operator backup on Neon | BLOCKED by ISSUE-0027 (#47); fix in WP-09a | BLOCKED record |
+| `3cf6a4c` | Changes only `release/qa/qa_run.sh` and its README (`npm_config_yes=true`, so `npx` never waits on a hidden install prompt); `release/qa/qa_run.sh` builder dry run 4; ID-consistency check | UPGRADE PASS, INTERRUPT PASS, same Worker-phase result as dry run 3; ID_CONSISTENCY PASS. The whole suite was not re-run: no file it reads changed since `1038f8c` | `evidence/r1a/wp00/qa_dry_run_4.log` |
 
-The commits after `82b202b` and after `1038f8c` add only evidence files and rows of this section. All results are builder results; none is independent verification.
+The commits after `82b202b`, `1038f8c` and `3cf6a4c` add only evidence files and rows of this section. All results are builder results; none is independent verification.
 
 ## 12. QA run (Owner instruction 2026-12-16 15:41 UTC)
 
