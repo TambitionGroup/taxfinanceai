@@ -1,0 +1,17 @@
+{
+ "schema": "tfai-release-record/1",
+ "release": "R1a",
+ "authorization": "governance/decisions/TFAI-DEC-REBASELINE-001.md D-13",
+ "work_packets": [
+  "WP-00",
+  "WP-01",
+  "WP-09a"
+ ],
+ "release_commit": null,
+ "rtm_diff_link": null,
+ "evidence_dir": "release/R1a/evidence",
+ "evidence_index": [],
+ "claimed_status": {},
+ "timeline": [],
+ "notes": "Template. tools/release_evidence.py check-release derives every step and test set from the evidence records at release_commit; PRE_DEPLOYMENT gaps block only the deployment. Timeline kinds: PR, BUILDER_EVIDENCE, PRE_DEPLOYMENT_PASSED, INDEPENDENT_REVIEW, OWNER_AUTHORIZATION, DEPLOYED, OWNER_ACCEPTANCE; each entry has kind, at (UTC), by, role (OWNER, BUILDER or INDEPENDENT), link and commit."
+}

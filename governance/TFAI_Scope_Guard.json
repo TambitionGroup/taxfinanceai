@@ -592,6 +592,9 @@
     "oauth2.googleapis.com",
     "www.googleapis.com"
    ]
+  },
+  "tfai_upgrade_migrate": {
+   "effect": "ADMINISTER"
   }
  }
 }
