@@ -1,0 +1,154 @@
+COMMIT 8cb7a9db119a0cbbdf050c6ade1d85c29c621185
+2026-12-16T18:19:46Z
+git status --porcelain: 0 changed paths
+$ ops/run_tests.sh -q -p no:cacheprovider -rfEs
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying proposals.0002_settings... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying skills.0005_r14_manual_result... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying operations.0010_p1_phase1... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying tenancy.0013_wp00_single_user... OK
+  Applying operations.0011_wp00_scope_guard... OK
+  Applying proposals.0003_wp01_field_rules... OK
+  Applying api.0012_wp01_api_call... OK
+  Applying proposals.0004_wp01_settings... OK
+  Applying proposals.0005_wp01_cpa_authorization... OK
+  Applying proposals.0006_wp01_settings_rendition... OK
+  Applying sources.0007_wp01_masking... OK
+INSTALL_OK db=tfai_test_main
+........................................................................ [  8%]
+........................................................................ [ 16%]
+........................................................................ [ 24%]
+.................................................ss..................... [ 32%]
+........................................................................ [ 40%]
+........................................................................ [ 48%]
+........................................................................ [ 56%]
+....................sss................................................. [ 64%]
+........................................................................ [ 72%]
+........................................................................ [ 80%]
+........................................................................ [ 88%]
+....................................................................F... [ 97%]
+..........................                                               [100%]
+=================================== FAILURES ===================================
+_ test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept _
+
+world = {'i': <tests.b19_world.Inst object at 0x7f93f28e13a0>, 'owner': {'id': 2, 'email': 'owner-nfr20-11238d-ce76f0@syntheti...98c-a654-41e9-a6e3-5d0dbc99bc5e', 'banks': ['68601274', '285007632', '7157940008', '48223529164', '969591749025'], ...}
+
+    @pytest.mark.req("NFR-020")
+    def test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept(world):
+        i, cid = world["i"], world["cid"]
+        leaks, runs = [], []
+        tables = table_rows(i)
+        assert "tfai_txn_line" in tables and "tfai_audit_event" in tables and "tfai_exception" in tables
+        for t, rows in tables.items():
+            if t in EXCLUDED:
+                continue
+            for row in rows:
+                text = json.dumps(row, ensure_ascii=False)
+                leaks += [(t, n, window(n, text)) for n in world["seeds"] if found(n, text)]
+                runs += [(t, k, r, v[:80]) for k, v in free_text(t, row) for r in kept_runs(v)]
+        members = world["backup"]
+        assert "manifest.json" in members and "db/tfai_txn_line.jsonl" in members
+        for name, body in members.items():
+            if name in {f"db/{t}.jsonl" for t in EXCLUDED}:
+                continue
+            leaks += [(name, n, window(n, body)) for n in world["seeds"] if found(n, body)]
+            lines = [json.loads(x) for x in body.splitlines() if x.strip()] if name.endswith(".jsonl") else [json.loads(body)]
+            table = name[3:-6] if name.startswith("db/") else name
+            runs += [(name, k, r, v[:80]) for row in lines for k, v in free_text(table, row) for r in kept_runs(v)]
+        output = "\n".join(world["out"])
+        leaks += [("operator output", n, window(n, output)) for n in world["seeds"] if found(n, output)]
+        assert leaks == [], "\n".join(map(repr, leaks[:12]))
+>       assert runs == [], "\n".join(map(repr, runs[:20]))
+E       AssertionError: ('manifest.json', '/sources[]/bindings[][]', '54086767', 'SYNcpcdce163bc42a54086767')
+E       assert [('manifest.j...42a54086767')] == []
+E         
+E         Left contains one more item: ('manifest.json', '/sources[]/bindings[][]', '54086767', 'SYNcpcdce163bc42a54086767')
+E         Use -v to get more diff
+
+tests/test_wp01_masking.py:304: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_wp01_masking.py::test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept
+SKIPPED [1] tests/test_c03_runtime_config.py:235: docker daemon unavailable
+SKIPPED [1] tests/test_c03_runtime_config.py:266: docker daemon unavailable
+SKIPPED [1] tests/test_install_cloud.py:92: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:109: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:117: no PostgreSQL server binaries for a throwaway cluster
+1 failed, 884 passed, 5 skipped in 444.83s (0:07:24)
+exit=1

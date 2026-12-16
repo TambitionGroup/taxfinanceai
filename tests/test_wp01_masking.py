@@ -226,11 +226,26 @@ def free_text(table, row):
         last = path.rsplit("/", 1)[-1].removesuffix("[]")
         if IDENTIFIER_KEY.search(last) or "/chain" in path:
             continue
+        if table == "manifest.json" and path.startswith("/sources[]/bindings"):
+            # [binding number, copy file id, copy digest, receipt id]: the backup's key-less copy of the
+            # tfai_custody_binding identifier columns. A Drive file id is a locator that may hold a digit run.
+            continue
         if table == "tfai_settings_version" and path == "/content/profile/F-013":  # BN9, declared (F-013)
             continue
         if table == "tfai_company_key" and row.get("kind") == "BN9" and path == "/value":  # its uniqueness key
             continue
         yield path, text
+
+
+@pytest.mark.req("NFR-020")
+def test_the_run_scan_skips_the_manifest_binding_locators_and_still_reads_free_text():
+    """A synthetic Drive file id with an 8-digit run (seen in a whole-suite run at 8cb7a9d) is a locator, not text."""
+    manifest = {"sources": [{"source_id": "s", "bindings": [[1, "SYNcpcdce163bc42a54086767", "0" * 64, "r"]]}],
+                "note": "Transfer from 000123456789 paid"}
+    found_paths = [path for path, _ in free_text("manifest.json", manifest)]
+    assert not [p for p in found_paths if p.startswith("/sources[]/bindings")]
+    assert [r for _, v in free_text("manifest.json", manifest) for r in kept_runs(v)] == ["000123456789"]
+    assert [r for _, v in free_text("tfai_custody_binding", {"copy_file_id": "SYNcp54086767"}) for r in kept_runs(v)] == []
 
 
 # ---------------------------------------------------------------- NFR-020: last four digits and the ambiguity hold

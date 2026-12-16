@@ -129,4 +129,5 @@ Recorded in `evidence/r1a/wp01/` with the commit each run used.
 |---|---|---|---|
 | `qa_dry_run_1.log` | c5e5283 | QA script dry run on the local cluster set up like the QA project (`--database-only`): GUARD, UPGRADE and INTERRUPT PASS | Builder dry run, not the QA run |
 | `full_suite_c5e5283_tree_changed.log` | c5e5283 with a changed working tree | 1 failed, 883 passed, 5 skipped. The builder changed `tfai_account` and its tests while the run was in progress; `test_every_cited_id_exists_and_the_trace_file_is_current` read the changed test file | Not evidence for any commit: kept to show why the run was repeated |
+| `full_suite_8cb7a9d.log` | 8cb7a9d | 1 failed, 884 passed, 5 skipped. `test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept` read a random synthetic Drive file id in the backup manifest's binding list (`SYNcp…54086767`) as free text with an 8-digit run. The binding list is the key-less copy of identifier columns; the scan now skips it like the table columns, with a planted test | FAIL record (test defect, intermittent) |
 
