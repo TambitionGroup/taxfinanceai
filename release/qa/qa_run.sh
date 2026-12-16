@@ -30,6 +30,8 @@
 # State: ~/.tfai-qa (mode 700): secrets.env (generated once, reused: the roles are shared by the QA databases),
 # kv_id, runs/<run>/ (logs and JSON results, no secrets).
 set -euo pipefail
+# npx never stops to ask before fetching wrangler: its prompt would be hidden by the redirections below.
+export npm_config_yes=true
 
 WORKER_NAME="taxfinanceai-qa"
 R0_TAG="v0.1.0-phase1"
