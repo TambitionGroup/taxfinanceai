@@ -1,0 +1,314 @@
+COMMIT dc4a51f1f1de21df5672162824f3a153279f6353
+2026-12-16T14:35:46Z
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying proposals.0002_settings... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying skills.0005_r14_manual_result... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying operations.0010_p1_phase1... OK
+  Applying tenancy.0013_wp00_single_user... OK
+  Applying operations.0011_wp00_scope_guard... OK
+INSTALL_OK db=tfai_test_main
+........................................................................ [  8%]
+........................................................................ [ 17%]
+...................F.................................................... [ 25%]
+.................................................ss..................... [ 34%]
+........................................................................ [ 42%]
+........................................................................ [ 51%]
+........................................................................ [ 59%]
+....................sss................................................. [ 68%]
+........................................................................ [ 76%]
+........................................................................ [ 85%]
+........................................................................ [ 93%]
+..............................................FF.....                    [100%]
+=================================== FAILURES ===================================
+_____________ test_routes_commands_and_workers_match_the_allowlist _____________
+
+    @pytest.mark.tid("T05-09")
+    def test_routes_commands_and_workers_match_the_allowlist():
+        names = {p.name for p in get_resolver().url_patterns if getattr(p, "name", None)}
+        nested = {p.name for r in get_resolver().url_patterns for p in getattr(r, "url_patterns", []) if getattr(p, "name", None)}
+        assert names | nested == ROUTES
+        product = {c for c, app in get_commands().items() if app in PRODUCT_APPS}
+>       assert product == COMMANDS
+E       AssertionError: assert {'runserver',..._verify', ...} == {'runserver',..._verify', ...}
+E         
+E         Extra items in the left set:
+E         'tfai_upgrade_migrate'
+E         Use -v to get more diff
+
+tests/test_b11_inventory.py:115: AssertionError
+_ test_the_migration_converts_r0_rows_with_an_audit_event_and_deletes_nothing __
+
+inst = <tests.b19_world.Inst object at 0x7f451b5e12b0>
+
+    @pytest.mark.req("SET-002")
+    def test_the_migration_converts_r0_rows_with_an_audit_event_and_deletes_nothing(inst):
+        owner_id = inst.owner_id
+        undo_0013(inst)
+        own, client, other = r0_rows(inst, owner_id)
+        counts = {t: inst.sql(f"SELECT count(*) FROM {t}")[0][0]
+                  for t in ("tfai_membership", "tfai_company", "tfai_invitation", "tfai_entitlement", "auth_user")}
+        res = redo_0013(inst)
+>       assert res.returncode == 0, res.stdout + res.stderr
+E       AssertionError: Operations to perform:
+E           Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+E         Running migrations:
+E           Applying tenancy.0013_wp00_single_user... OK
+E           Applying operations.0011_wp00_scope_guard...Traceback (most recent call last):
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 103, in _execute
+E             return self.cursor.execute(sql)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+E             raise ex.with_traceback(None)
+E         psycopg.errors.DuplicateTable: relation "tfai_t2_output_kind" already exists
+E         
+E         The above exception was the direct cause of the following exception:
+E         
+E         Traceback (most recent call last):
+E           File "/home/user/taxfinanceai/manage.py", line 15, in <module>
+E             main()
+E           File "/home/user/taxfinanceai/manage.py", line 11, in main
+E             execute_from_command_line(sys.argv)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/__init__.py", line 442, in execute_from_command_line
+E             utility.execute()
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/__init__.py", line 436, in execute
+E             self.fetch_command(subcommand).run_from_argv(self.argv)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/base.py", line 420, in run_from_argv
+E             self.execute(*args, **cmd_options)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/base.py", line 464, in execute
+E             output = self.handle(*args, **options)
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/base.py", line 111, in wrapper
+E             res = handle_func(*args, **kwargs)
+E                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/commands/migrate.py", line 353, in handle
+E             post_migrate_state = executor.migrate(
+E                                  ^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/executor.py", line 135, in migrate
+E             state = self._migrate_all_forwards(
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/executor.py", line 167, in _migrate_all_forwards
+E             state = self.apply_migration(
+E                     ^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/executor.py", line 255, in apply_migration
+E             state = migration.apply(state, schema_editor)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/migration.py", line 132, in apply
+E             operation.database_forwards(
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/operations/special.py", line 108, in database_forwards
+E             self._run_sql(schema_editor, self.sql)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/operations/special.py", line 131, in _run_sql
+E             schema_editor.execute(sql, params=params)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+E             return super().execute(sql, params)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/base/schema.py", line 204, in execute
+E             cursor.execute(sql, params)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 79, in execute
+E             return self._execute_with_wrappers(
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+E             return executor(sql, params, many, context)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 100, in _execute
+E             with self.db.wrap_database_errors:
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/utils.py", line 91, in __exit__
+E             raise dj_exc_value.with_traceback(traceback) from exc_value
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 103, in _execute
+E             return self.cursor.execute(sql)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+E             raise ex.with_traceback(None)
+E         django.db.utils.ProgrammingError: relation "tfai_t2_output_kind" already exists
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/user/taxfinanceai/.venv/bin/python', 'manage.py', 'migrate', '--database', 'operator', '...n    raise ex.with_traceback(None)\ndjango.db.utils.ProgrammingError: relation "tfai_t2_output_kind" already exists\n').returncode
+
+tests/test_wp00_single_user.py:231: AssertionError
+_ test_the_migration_stops_unchanged_when_a_second_person_holds_an_active_membership _
+
+inst = <tests.b19_world.Inst object at 0x7f4519e7cb00>
+
+    @pytest.mark.req("SET-002")
+    def test_the_migration_stops_unchanged_when_a_second_person_holds_an_active_membership(inst):
+        undo_0013(inst)
+        cid, _, _ = r0_rows(inst, inst.owner_id)
+        second = inst.sql("INSERT INTO auth_user (password, is_superuser, username, first_name, last_name, email, is_staff, "
+                          "is_active, date_joined) VALUES ('!', false, %s, '', '', %s, false, true, now()) RETURNING id",
+                          [synth_email("second-cpa"), synth_email("second-cpa")])[0][0]
+        inst.sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
+                 "VALUES (%s, %s, 'CPA', 'ACTIVE', 'INVITE_TOKEN_ONLY')", [cid, second])
+        tools = inst.sql("SELECT count(*) FROM tfai_tool")
+        res = redo_0013(inst)
+        assert res.returncode != 0 and "E-SECOND-USER" in res.stdout + res.stderr
+        assert inst.sql("SELECT count(*) FROM django_migrations WHERE name = '0013_wp00_single_user'") == [(0,)]
+        assert inst.sql("SELECT role FROM tfai_membership WHERE user_id = %s", [second]) == [("CPA",)]  # unchanged
+        assert inst.sql("SELECT count(*) FROM tfai_tool") == tools
+        # the documented precondition (release/upgrade.md P-3): revoke and deactivate, then the migration runs
+        inst.sql("UPDATE tfai_membership SET status = 'REVOKED', revoked_at = now() WHERE user_id = %s", [second])
+        inst.sql("UPDATE auth_user SET is_active = false WHERE id = %s", [second])
+        res = redo_0013(inst)
+>       assert res.returncode == 0, res.stdout + res.stderr
+E       AssertionError: Operations to perform:
+E           Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+E         Running migrations:
+E           Applying tenancy.0013_wp00_single_user... OK
+E           Applying operations.0011_wp00_scope_guard...Traceback (most recent call last):
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 103, in _execute
+E             return self.cursor.execute(sql)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+E             raise ex.with_traceback(None)
+E         psycopg.errors.DuplicateTable: relation "tfai_t2_output_kind" already exists
+E         
+E         The above exception was the direct cause of the following exception:
+E         
+E         Traceback (most recent call last):
+E           File "/home/user/taxfinanceai/manage.py", line 15, in <module>
+E             main()
+E           File "/home/user/taxfinanceai/manage.py", line 11, in main
+E             execute_from_command_line(sys.argv)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/__init__.py", line 442, in execute_from_command_line
+E             utility.execute()
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/__init__.py", line 436, in execute
+E             self.fetch_command(subcommand).run_from_argv(self.argv)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/base.py", line 420, in run_from_argv
+E             self.execute(*args, **cmd_options)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/base.py", line 464, in execute
+E             output = self.handle(*args, **options)
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/base.py", line 111, in wrapper
+E             res = handle_func(*args, **kwargs)
+E                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/commands/migrate.py", line 353, in handle
+E             post_migrate_state = executor.migrate(
+E                                  ^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/executor.py", line 135, in migrate
+E             state = self._migrate_all_forwards(
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/executor.py", line 167, in _migrate_all_forwards
+E             state = self.apply_migration(
+E                     ^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/executor.py", line 255, in apply_migration
+E             state = migration.apply(state, schema_editor)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/migration.py", line 132, in apply
+E             operation.database_forwards(
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/operations/special.py", line 108, in database_forwards
+E             self._run_sql(schema_editor, self.sql)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/migrations/operations/special.py", line 131, in _run_sql
+E             schema_editor.execute(sql, params=params)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+E             return super().execute(sql, params)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/base/schema.py", line 204, in execute
+E             cursor.execute(sql, params)
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 79, in execute
+E             return self._execute_with_wrappers(
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+E             return executor(sql, params, many, context)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 100, in _execute
+E             with self.db.wrap_database_errors:
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/utils.py", line 91, in __exit__
+E             raise dj_exc_value.with_traceback(traceback) from exc_value
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 103, in _execute
+E             return self.cursor.execute(sql)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+E             raise ex.with_traceback(None)
+E         django.db.utils.ProgrammingError: relation "tfai_t2_output_kind" already exists
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/user/taxfinanceai/.venv/bin/python', 'manage.py', 'migrate', '--database', 'operator', '...n    raise ex.with_traceback(None)\ndjango.db.utils.ProgrammingError: relation "tfai_t2_output_kind" already exists\n').returncode
+
+tests/test_wp00_single_user.py:267: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_b11_inventory.py::test_routes_commands_and_workers_match_the_allowlist
+FAILED tests/test_wp00_single_user.py::test_the_migration_converts_r0_rows_with_an_audit_event_and_deletes_nothing
+FAILED tests/test_wp00_single_user.py::test_the_migration_stops_unchanged_when_a_second_person_holds_an_active_membership
+SKIPPED [1] tests/test_c03_runtime_config.py:235: docker daemon unavailable
+SKIPPED [1] tests/test_c03_runtime_config.py:266: docker daemon unavailable
+SKIPPED [1] tests/test_install_cloud.py:92: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:109: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:117: no PostgreSQL server binaries for a throwaway cluster
+3 failed, 837 passed, 5 skipped in 482.28s (0:08:02)
+exit=1
+2026-12-16T14:43:53Z

@@ -96,7 +96,7 @@ Tests: `tests/test_wp00_daily_log.py`; Worker test "OPS-013: the status view sho
 
 Tests: `tests/test_wp00_release_evidence.py` (35 cases): writing and refusing records, stale and changed records, failed runs kept with their resolution, `BLOCKED` never reported as passed, a PRE_DEPLOYMENT gap blocking only the deployment, every five-step negative, schema and template consistency, the command line.
 
-Builder interpretation: the evidence directory of a release is `release/<release>/evidence`; the R1a release record is created from the template when the first R1a release candidate exists. The WP-00 builder evidence of this pull request is in `release/R1a/evidence`.
+Builder interpretation: the evidence directory of a release is `release/<release>/evidence`; the R1a release record is created from the template when the first R1a release candidate exists and collects its own records at the release commit. Builder evidence of a pull request stays in the repository's builder-evidence folder: for WP-00, `evidence/r1a/wp00` (section 11).
 
 ## 7. Upgrade and rollback (FU-14 §17; OPS-002, OPS-007)
 
@@ -135,3 +135,15 @@ Builder interpretation: severity, status and target release of the carried issue
 ## 10. Clean R0 baseline at the R1 base commit (plan item 9)
 
 `docs/rereview/stage3/results/R0_baseline_R1_base.txt`: at 03987cf (product code equal to tag `v0.1.0-phase1`) with the full Git history, the whole suite gave 759 passed, 5 skipped, 0 failed (local PostgreSQL 17.12, Python 3.12.3). A first run on a shallow clone gave 10 false failures in the review-chain tests, which read Git history; the record states it. The 2026-12-11 record `R0_baseline.txt` (4 failed) is kept unchanged.
+
+## 11. Builder test results (local PostgreSQL 17.12, Python 3.12.3, Node 22)
+
+| Commit | Run | Result | Evidence |
+|---|---|---|---|
+| `dc4a51f` | Whole suite (`ops/run_tests.sh`) | 3 failed, 837 passed, 5 skipped: `test_b11_inventory` (the Operator command allowlist lacked `tfai_upgrade_migrate`) and two `test_wp00_single_user` tests (operations 0011 had a no-op reverse). Fixed in `82b202b` | `evidence/r1a/wp00/full_suite_dc4a51f.log`, FAIL record |
+| `82b202b` | Whole suite | 840 passed, 5 skipped, 0 failed (skips: no Docker daemon; no PostgreSQL server binaries on PATH for the throwaway-cluster tests) | `evidence/r1a/wp00/full_suite_82b202b.log`, PASS record (`retest_of` the FAIL record) |
+| `82b202b` | `tests/test_wp00_upgrade.py -v` | 4 passed (test sets UPGRADE_MIGRATION, INTERRUPTION_RECOVERY, ROLLBACK; local cluster only) | `evidence/r1a/wp00/upgrade_tests_82b202b.log` |
+| `82b202b` | `tools/id_consistency.py --pre-deployment R1a --work-packet WP-00`; `tools/issue_log.py` | ID_CONSISTENCY PASS; ISSUE_LOG PASS (26 issues) | `evidence/r1a/wp00/checks_82b202b.log` |
+| `82b202b` | QA Neon migration; QA Worker deployment | BLOCKED: the Owner authorized local tests only; a QA run needs a separate authorization and an Owner-run script (the builder container cannot reach the Cloudflare API) | BLOCKED records |
+
+The commit after `82b202b` adds only these evidence files and this section. All results are builder results; none is independent verification.

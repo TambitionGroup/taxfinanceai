@@ -1,0 +1,46 @@
+{
+ "actual": "840 passed, 5 skipped in 464.26s (Docker daemon and throwaway-cluster binaries unavailable in the builder container)",
+ "command": "ops/run_tests.sh -q -p no:cacheprovider -rfEs",
+ "commit": "82b202be524bb10c989d7a54270bd74ac8239f7e",
+ "created_at": "2026-12-16T14:55:17Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; environment skips named",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp00/full_suite_82b202b.log",
+  "sha256": "9f0e2c4c07601fb9cf08bc8ba47713fce07418154f9d668faf2c334abb9c02bc"
+ },
+ "reason": null,
+ "record_id": "EV-20261216T145517Z-7ac528",
+ "requirement_ids": [
+  "CORE-003",
+  "CORE-016",
+  "SET-002",
+  "REL-005",
+  "OPS-002",
+  "OPS-004",
+  "OPS-007",
+  "OPS-008",
+  "OPS-011",
+  "OPS-012",
+  "OPS-013"
+ ],
+ "retest_of": "EV-20261216T145517Z-88c68c",
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-00"
+}
