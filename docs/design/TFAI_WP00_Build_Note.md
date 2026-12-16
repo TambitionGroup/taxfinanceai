@@ -171,3 +171,15 @@ Finding (ISSUE-0027, GitHub #47, HIGH): the R0 Operator backup cannot run on Neo
 2. `TFAI_UPGRADE_BACKUP=QA_NO_BACKUP` skips the BACKUP step only for a `tfai_qa_*`/`tfai_test_*` database of data class `SYNTHETIC`; anything else is refused at PREFLIGHT, before the fence (two new tests in `tests/test_wp00_upgrade.py`).
 3. The rollback by restore after a committed migration is not run on Neon (the R0 restore needs `session_replication_role`); it stays builder-tested locally until WP-09a.
 4. The earlier sentence in `release/upgrade.md` §4 that `install_local.sh` cannot create a database on Neon was wrong (00_roles.sql supports a non-superuser owner, B-22) and is corrected.
+
+### 12.1 Owner QA run of 3cf6a4c (2026-12-16 20:13 UTC)
+
+Run `20261216T201310Z` on the QA Neon project and the QA Worker, executed by the Owner in the WSL Ubuntu-24.04 terminal (`evidence/r1a/wp00/qa_run_owner_20261216T201310Z.log`; records with executor "Owner-run (Walter) with the builder's QA script"; not independent evidence).
+
+| Phase | Result | Notes |
+|---|---|---|
+| UPGRADE | PASS | All eight checks; the builder's read-only check of `tfai_qa_3cf6a4c_u12162013` agrees (schema head 5, NORMAL, SYNTHETIC, roles OWNER only, company kept, one `UPGRADE_MIGRATED` event) |
+| INTERRUPT | PASS | All eight checks; read-only check of `tfai_qa_3cf6a4c_k12162013` agrees |
+| WORKER | FAIL (QA script defect) | 9 of 10 checks true, including health, schema head 5, MCP 401 signed out, OAuth metadata, 34 tail events all `ok`, no `exceededCpu`. `app_unauthenticated_not_200` was false: the script expected a non-200 status, but signed out every `/app` page is the sign-in page with status 200 by design (H-2 §13; Worker test "signed out: a sign-in link only, strict headers, no cookie"). The check now requires status 200 with the sign-in link, no status text and no cookie; a new run is needed for a Worker PASS |
+
+Two earlier attempts stopped before any change: in MSYS2 UCRT64 (no `psql`; Known issue KI-05) and with the URL pasted twice into the hidden prompt (psql's URI parameter error). The WP-01 branch adds a stop for MSYS2 and the pasted-URL handling.

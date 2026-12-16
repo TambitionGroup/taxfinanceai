@@ -297,7 +297,12 @@ else
     -d '{"client_name":"tfai-qa-probe","redirect_uris":["https://example.invalid/cb"],"token_endpoint_auth_method":"none"}' || true)"
   MCP="$($C -o /dev/null -w '%{http_code}' -X POST "$ORIGIN/mcp" -H 'content-type: application/json' \
     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' || true)"
-  APP="$($C -o /dev/null -w '%{http_code}' "$ORIGIN/app/status" || true)"
+  # Signed out, every /app page is the sign-in page with status 200 (H-2 §13; worker/test/worker.test.mjs "signed out:
+  # a sign-in link only, strict headers, no cookie"): the check is the content, not the status code.
+  APP="$($C -o "$RUN/app_status.html" -D "$RUN/app_status.headers" -w '%{http_code}' "$ORIGIN/app/status" || true)"
+  APP_SIGNIN="$(grep -c 'href="/app/signin"' "$RUN/app_status.html" 2>/dev/null || true)"
+  APP_STATUS_TEXT="$(grep -c 'Daily Log' "$RUN/app_status.html" 2>/dev/null || true)"
+  APP_COOKIE="$(grep -ci '^set-cookie:' "$RUN/app_status.headers" 2>/dev/null || true)"
   META="$($C -o /dev/null -w '%{http_code}' "$ORIGIN/.well-known/oauth-authorization-server" || true)"
   for i in $(seq 1 10); do
     $C -o /dev/null "$ORIGIN/healthz?n=$i" || true; $C -o /dev/null -X POST "$ORIGIN/mcp" -d '{}' || true
@@ -308,12 +313,14 @@ else
   OUTCOMES="$(jq -sc '[.[] | select(type=="object" and .outcome) | .outcome] | group_by(.) | map({(.[0]): length}) | add // {}' "$TAIL" 2>/dev/null || echo '{}')"
   EVENTS="$(jq -s '[.[] | select(type=="object" and .outcome)] | length' "$TAIL" 2>/dev/null || echo 0)"
   CHECKS_W="$(jq -n --arg h "$HEALTH" --arg want "$HEAD_WANT" --arg reg "$REG" --arg mcp "$MCP" --arg app "$APP" \
+      --arg app_signin "${APP_SIGNIN:-0}" --arg app_text "${APP_STATUS_TEXT:-0}" --arg app_cookie "${APP_COOKIE:-0}" \
       --arg meta "$META" --argjson out "$OUTCOMES" --argjson ev "$EVENTS" '
     ($h | fromjson? // {}) as $hj |
     {healthz_ok: ($hj.ok == true), healthz_schema_head: ($hj.schema_head|tostring == $want),
      healthz_bindings_ok: ($hj.bindings_ok == true), healthz_synthetic: ($hj.data_class == "SYNTHETIC"),
      register_201: ($reg == "201"), mcp_unauthenticated_401: ($mcp == "401"),
-     app_unauthenticated_not_200: ($app != "200" and $app != "" and $app != "000"), oauth_metadata_200: ($meta == "200"),
+     app_unauthenticated_signin_only: ($app == "200" and ($app_signin|tonumber) > 0 and ($app_text|tonumber) == 0
+       and ($app_cookie|tonumber) == 0), oauth_metadata_200: ($meta == "200"),
      tail_events_seen: ($ev > 0), no_exceeded_cpu: (($out.exceededCpu // 0) == 0)}')"
   echo "$CHECKS_W" > "$RUN/w_checks.json"
   cd "$REPO"
