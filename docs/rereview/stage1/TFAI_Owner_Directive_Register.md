@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.10 (2026-12-16) |
+| Revision | 0.11 (2026-12-16) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -217,6 +217,12 @@ Source: the Owner's message in the project thread "Re-baseline and review functi
 
 The Owner approved the thirteen decisions of TFAI-RB-03 §3 as recommended ("按建议批准", 10:02 UTC) and, after the history scan, chose "Accept and merge as planned" (10:08 UTC). The decisions are recorded in `governance/decisions/TFAI-DEC-REBASELINE-001.md`; those that refine a directive are named in the "Amends" column of §3.12 (D-04, D-05, D-06, D-07, D-08, D-09, D-10, D-11). Release order D-12 is applied in the Release Roadmap rev 0.7.
 
+### 3.14 Review scope of baseline v1.0 (2026-12-16 11:23 UTC)
+
+| ID | Directive (the Owner's words, then translation) | Amends | Derived | State |
+|---|---|---|---|---|
+| OD-071 | "我要做什么？需求和架构不再审了，只审核功能，然后就进入开发" ("What do I need to do? Requirements and architecture are not reviewed again; only the functional design is reviewed, then development starts.") | D-03 (review scope narrowed from "the OR amendments and the consolidated FSD" to the functional design) | Independent review of FSD 1.0 and its acceptance criteria only; the register, Product Master BRS, roadmap and architecture enter baseline v1.0 on the Owner's approval without another independent review; development starts after that approval under D-13 | APPLIED |
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -261,3 +267,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | 0.8 | 2026-12-12 | OD-046…OD-051 recorded from TFAI-RR-S3-REV-003 §3 (Owner-confirmed final Stage 3 round); OD-044 amended by OD-047, OD-045 by OD-048 |
 | 0.9 | 2026-12-12 | OD-052…OD-057 recorded from the Owner's consolidated instruction on the Codex review TFAI-RR-S3-CODEX-001 (13:25 UTC); OD-025 and OD-028 amended by OD-052 (CPA authorization record-only), AI-026/NFR-018 provider authorization amended by OD-053 |
 | 0.10 | 2026-12-16 | OD-058…OD-070 recorded from the Owner requirements OR-01…OR-13 of the re-baseline (05:06 UTC); decisions D-01…D-13 (10:02 UTC) referenced in §3.13. OD-003 amended by OD-070 (one user role); OD-045/OD-048 file format amended by OD-062 |
+| 0.11 | 2026-12-16 | OD-071 recorded from the Owner's message of 11:23 UTC: baseline v1.0 review limited to the functional design (narrows D-03) |
