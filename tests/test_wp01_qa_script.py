@@ -60,6 +60,19 @@ def test_the_qa_script_refuses_an_unknown_option_a_pooled_url_and_another_databa
 
 
 @pytest.mark.req("OPS-006")
+def test_the_qa_script_stops_on_a_url_pasted_twice_or_with_a_malformed_parameter_without_printing_it(tmp_path):
+    """The owner URL is read hidden; a double paste gave psql 'extra key/value separator' at the Owner's run."""
+    url = "postgresql://qa_owner:SynthPw1@qa.example.invalid/neondb?sslmode=require&channel_binding=require"
+    for pasted, said in ((url + url, "more than one URL or none (pasted twice? the input is hidden)"),
+                         (url + "&foo=bar", "unsupported or malformed URL parameter(s): foo"),
+                         ("neondb", "more than one URL or none")):
+        res = run(tmp_path, "--database-only", url=pasted)
+        assert res.returncode == 1 and said in res.stderr, res.stderr
+        assert "STOP: the pasted URL was not used (nothing changed)" in res.stderr
+        assert "SynthPw1" not in res.stdout + res.stderr
+
+
+@pytest.mark.req("OPS-006")
 def test_the_qa_script_refuses_a_project_without_the_qa_markers_and_changes_nothing(tmp_path):
     """A neondb without the Stage 3 marker tables is not the QA project (it could be production): refused."""
     with psycopg.connect(super_url("postgres"), autocommit=True) as c:
@@ -67,10 +80,13 @@ def test_the_qa_script_refuses_a_project_without_the_qa_markers_and_changes_noth
         c.execute("CREATE DATABASE neondb")
     try:
         before = qa_databases()
-        res = run(tmp_path, "--database-only", url=super_url("neondb"))
-        assert res.returncode == 1
-        assert "STOP: neondb lacks the Stage 3 QA markers (test_key, backup_chunk): not the QA project; nothing " \
-               "changed" in res.stderr
+        url = super_url("neondb") + "?sslmode=disable&channel_binding=disable"
+        # the plain URL and the paste forms the script accepts: the Console's psql line, quotes, an env-name prefix
+        for pasted in (url, f"psql '{url}'", f'"{url}"', f"DATABASE_URL={url}", f"  {url}  "):
+            res = run(tmp_path, "--database-only", url=pasted)
+            assert res.returncode == 1, res.stderr
+            assert "STOP: neondb lacks the Stage 3 QA markers (test_key, backup_chunk): not the QA project; " \
+                   "nothing changed" in res.stderr, res.stderr
         assert qa_databases() == before
         with psycopg.connect(super_url("neondb")) as c:
             assert c.execute("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'").fetchone()[0] == 0

@@ -81,6 +81,30 @@ if [ -z "$OWNER_URL" ]; then
   read -rsp "Paste the QA project owner URL (Neon Console > tfai-stage3-qa-synthetic > Connect, database neondb, pooling OFF): " OWNER_URL; echo
 fi
 [ -n "$OWNER_URL" ] || die "empty URL"
+# The input is hidden, so a paste can arrive as the Console's psql line, quoted, with an env-name prefix, or twice.
+# Normalize what is unambiguous; stop on the rest without printing the URL.
+OWNER_URL="$("$PY" - "$OWNER_URL" <<'PY'
+import re, sys, urllib.parse as u
+s = sys.argv[1].strip()
+s = re.sub(r"^psql\s+", "", s)
+s = re.sub(r"^[A-Z][A-Z0-9_]*=", "", s)
+if len(s) >= 2 and s[0] == s[-1] and s[0] in "'\"":
+    s = s[1:-1].strip()
+def stop(msg):
+    print(msg, file=sys.stderr); sys.exit(2)
+if s.count("://") != 1:
+    stop("the pasted text holds more than one URL or none (pasted twice? the input is hidden): paste it once")
+p = u.urlsplit(s)
+if p.scheme not in ("postgresql", "postgres") or not p.hostname or re.search(r"\s|['\"]", s):
+    stop("not a postgresql:// URL: paste only the connection string")
+allowed = {"sslmode", "channel_binding", "connect_timeout", "application_name", "options"}
+pairs = u.parse_qsl(p.query, keep_blank_values=True)
+bad = sorted({k for k, v in pairs if k not in allowed or "=" in v or not v})
+if bad:
+    stop("unsupported or malformed URL parameter(s): " + ", ".join(bad))
+print(u.urlunsplit(p._replace(query=u.urlencode(pairs, safe=":/"))))
+PY
+)" || die "the pasted URL was not used (nothing changed)"
 case "$OWNER_URL" in *-pooler.*) die "use the direct URL (connection pooling OFF)";; esac
 export PGSSLMODE="${PGSSLMODE:-require}" PGCONNECT_TIMEOUT=20
 urlpart() { "$PY" - "$OWNER_URL" "$1" "${2:-}" <<'PY'

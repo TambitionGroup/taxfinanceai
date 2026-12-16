@@ -122,6 +122,8 @@ Per the Owner's instruction, the QA steps use the QA Neon project and the QA Wor
 
 The Owner's first QA attempt of the WP-00 commit (2026-12-16 18:15 UTC) ran in MSYS2 UCRT64 and stopped at the precheck (`missing tool: psql`) before any connection. MSYS2 is not the WSL environment (Known issue KI-05), so `qa_run.sh` now stops at once with a message naming the Ubuntu-24.04 terminal when `uname -s` is MINGW, MSYS or CYGWIN, and the README adds `jq`, which the go-live tool list did not include.
 
+The Owner's second attempt (Ubuntu terminal, 20:08 UTC) stopped at the guard with psql's `extra key/value separator "=" in URI query parameter: "channel_binding"`, before any change. Reproduced locally only by the same URL pasted twice into the hidden prompt (a quoted URL or a `psql ` prefix stops one step earlier with another message). The script now normalizes the pasted text (Console `psql '…'` line, quotes, a `NAME=` prefix, surrounding blanks), keeps only known URL parameters, and stops without connecting or printing the URL on a doubled paste or an unknown or malformed parameter (`tests/test_wp01_qa_script.py`).
+
 ## 9. Builder test results
 
 Recorded in `evidence/r1a/wp01/` with the commit each run used.
