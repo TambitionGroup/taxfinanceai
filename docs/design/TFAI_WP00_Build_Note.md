@@ -7,7 +7,7 @@
 | Status | IMPLEMENTED and builder-TESTED on `r1a/wp-00-engineering-base` (local PostgreSQL 17). Nothing deployed; QA Neon and QA Worker steps BLOCKED until separately authorized. Not independently reviewed; not accepted |
 | Data | Synthetic only |
 
-This note covers the OR-13 single-user cleanup (plan item 2), the scope guard with the DRAFT marker (plan item 3) and the Daily Log template with the Status view (plan item 4). The other WP-00 items (evidence and release records, upgrade and rollback, ID-consistency check, issue log, R0 baseline record) are described in their own sections as they are added.
+This note covers every WP-00 plan item after the approval record (item 1): the OR-13 single-user cleanup (item 2, sections 1 to 3), the scope guard with the DRAFT marker (item 3, section 4), the Daily Log template with the Status view (item 4, section 5), evidence and release records (item 5, section 6), upgrade and rollback (item 6, section 7), the ID-consistency check (item 7, section 8), the issue log (item 8, section 9) and the clean R0 baseline record (item 9, section 10).
 
 ## 1. OR-13 single-user cleanup
 
@@ -83,3 +83,54 @@ Builder interpretation: the registry records effect classes per surface, not per
 | No identifier in Git | `tests/test_wp00_daily_log.py` scans every tracked file for a Google document identifier (a synthetic one is a single repeated character) and checks the template's sections and empty bodies |
 
 Tests: `tests/test_wp00_daily_log.py`; Worker test "OPS-013: the status view shows the Daily Log location by path; the link comes from the installation" (`worker/test/worker.test.mjs`, synthetic identifier, refused URLs); `DAILY_LOG_URL` is in the static no-secret-value list.
+
+## 6. Evidence records and release record check (FU-14 §17; OPS-002, OPS-004, OPS-007, OPS-008, OPS-012)
+
+| Item | Implemented |
+|---|---|
+| Evidence record | `tools/release_evidence.py record` writes one JSON file (schema `tfai-evidence-record/1`, `governance/schemas/TFAI_Evidence_Record.schema.json`, generated from the module) per run: record id, UTC time, the exact 40-character commit, register IDs, work packet, executor (role `BUILDER` or `INDEPENDENT`, name), environment (`LOCAL_CLUSTER`, `QA_NEON`, `QA_WORKER`, `REVIEW_ENVIRONMENT`, `PRODUCTION`, with versions), command, expected and actual result, status `PASS`, `FAIL`, `BLOCKED` or `NOT_EXECUTED`, the output file with its SHA-256, issue links, and the step (`BUILD`, `TESTS`, `MIGRATION`, `QA_DEPLOYMENT`, `BACKUP_CHECK`, `RESTORE_DRILL`, `ID_CONSISTENCY`) or test set (`API_MCP`, `PWA`, `SECURITY`, `FINANCIAL_INTEGRITY`, `UPGRADE_MIGRATION`, `BACKUP_RESTORE`, `INTERRUPTION_RECOVERY`, `ROLLBACK`) it covers. `BLOCKED` and `NOT_EXECUTED` need a reason; `PASS` and `FAIL` need the output file inside the repository. A record is created, never overwritten; a re-run of a failed run names it in `retest_of` |
+| Derived status | The status of a step or test set is derived from the records at the release commit: a record for another commit (stale), or whose output file changed or is missing, is rejected and reported; the latest valid record decides; no record gives `NOT_EXECUTED`. A failed run stays listed with the record that resolved it; removing a failed record from a later release-record version is a violation |
+| Release record | `governance/templates/TFAI_Release_Record_Template.json` (schema `tfai-release-record/1`): release, authorization, work packets, release commit, RTM diff link, evidence directory, evidence index, claimed status, timeline |
+| PRE_DEPLOYMENT check | `check-release` lists every gap (no release commit, no RTM diff link, a step or test set not `PASS`) and every violation (index differs from the records, claimed status differs from the derived status). Gaps block only the deployment; the summary reads `passed N of 15; deployment allowed|blocked` |
+| Five-step check | The timeline must hold PR, BUILDER_EVIDENCE, INDEPENDENT_REVIEW, OWNER_AUTHORIZATION and OWNER_ACCEPTANCE in that order, each once, with time, person, role, link and the release commit. The review must be `INDEPENDENT`; authorization and acceptance must be `OWNER`. A later step without its predecessor, an authorization before PRE_DEPLOYMENT passed, or a deployment without authorization is a violation. `--final` also requires every step |
+
+Tests: `tests/test_wp00_release_evidence.py` (35 cases): writing and refusing records, stale and changed records, failed runs kept with their resolution, `BLOCKED` never reported as passed, a PRE_DEPLOYMENT gap blocking only the deployment, every five-step negative, schema and template consistency, the command line.
+
+Builder interpretation: the evidence directory of a release is `release/<release>/evidence`; the R1a release record is created from the template when the first R1a release candidate exists. The WP-00 builder evidence of this pull request is in `release/R1a/evidence`.
+
+## 7. Upgrade and rollback (FU-14 §17; OPS-002, OPS-007)
+
+`release/upgrade.md` is the procedure; `release/upgrade.sh` and `release/rollback.sh` implement it with the new Operator command `tfai_upgrade_migrate`. Steps: PREFLIGHT, FENCE_ON (`tfai_maintenance --on`), BACKUP (`tfai_backup` and `tfai_backup_verify`, or a verified archive under 24 hours old), MIGRATE (every pending migration in one transaction), SMOKE (no pending migration; schema head equals the Worker's `SCHEMA_HEAD_MAX`; binding readable), FENCE_OFF. A failure leaves the fence on; `rollback.sh` either finds the migrations unchanged and turns the fence off, or restores the pre-upgrade archive into a new database with the previous release's code (`RESTORED_QUARANTINE`, every company quarantined) and checks that its applied migrations equal the pre-upgrade state. The upgraded database is never dropped.
+
+Tests (`tests/test_wp00_upgrade.py`): each test installs the R0 release from tag `v0.1.0-phase1` into its own disposable database with synthetic R0 data, then (1) upgrades cleanly to schema head 5; (2) with a second active account stops with `E-SECOND-USER`, nothing changed, fence on, rollback not needed; (3) is killed inside the migration transaction, keeps the R0 migrations, rolls back without restore and upgrades again; (4) fails its smoke step after the commit and is restored with the R0 code into a new database in quarantine.
+
+Builder interpretations:
+1. The plan named "R0 plus an empty migration" as the minimum test; the tests use the real path from the R0 tag to the WP-00 head, which includes the WP-00 migrations.
+2. `tfai_upgrade_migrate` is new: Django's `migrate` commits per migration, so it runs `migrate` inside one `transaction.atomic`. Its fault seam (`TFAI_UPGRADE_FAULT`) works only on `tfai_test_*` databases.
+3. The restore case is builder-tested on the local cluster only. On Neon the restore target is created by the WP-09a runbook; QA Neon and QA Worker runs are BLOCKED until authorized.
+4. Precondition P-3 (one user): an R0 installation with a second active account must have it revoked and deactivated before the upgrade; the migration refuses otherwise.
+
+## 8. ID-consistency check (REL-005)
+
+`tools/id_consistency.py` scans the tracked code (product apps, `worker/src`, `tools`, `ops`, `release`) and tests (`tests`, `worker/test`) for register IDs: mentions in code, `req` markers (also module `pytestmark`), test names of the form `family_NNN`, and Worker test titles. Every ID must exist in the register (rev 1.0); an unknown ID fails the check. It writes `docs/design/TFAI_RTM_R1_Trace.csv` (Requirement_ID, Delivery_Release, Work_Packet, Code_Ref, Test_Ref) for the R1a and R1b rows of the RTM, and `--pre-deployment R1a [--work-packet WP-00]` fails while a row of that release (or packet) has no code or no test reference.
+
+Tests: `tests/test_wp00_id_consistency.py` (the live scan passes and the trace file is current; every kind of unknown ID fails in a synthetic repository; known IDs give code and test references; a release row without references is a gap).
+
+Builder interpretation: the approved RTM (`docs/rereview/stage1/TFAI_Requirements_Traceability_Matrix.csv`) is generated by `tools/rebaseline/rebaseline_v1.py` and is not edited, so that its `--check` still passes. The R1 code and test references live in the derived trace file; its diff in each pull request is the RTM diff. Historical generators (`tools/rebaseline/`, `tools/historical/`) and dated release folders are not scanned.
+
+## 9. Issue log (FU-13; OPS-011)
+
+| Item | Implemented |
+|---|---|
+| Record | GitHub Issues of this private repository with the label `tfai-issue`. The title starts with the stable id (`ISSUE-0001: …`); the body holds one field table (`<!-- tfai-issue/1 -->`): id, detected, component, affected release, severity, status (`OPEN`, `WORKAROUND`, `FIXED`, `VERIFIED`, `CLOSED`, `WONT_FIX`), description, evidence, root cause, workaround, instruction entry, target release, fix and pull request, test evidence, source |
+| Index | `tools/issue_log.py --fetch` (read only) writes the snapshot `Engineering_Knowledge/06-Known_Issues/issues.json` (number, link, state, title and fields only, no user names) and generates `Engineering_Knowledge/06-Known_Issues/Issue_Log.md` from it |
+| Check | `tools/issue_log.py` (offline): every field present; the title carries the id; GitHub state and status agree; a FIXED, VERIFIED or CLOSED issue names its fix and pull request and its regression evidence; a WONT_FIX issue names the decision; ids unique and without gaps; the index equals the generated one; no credential or private data (private keys, tokens, cloud keys, credential assignments, connection strings with a password, e-mail addresses other than `.invalid` or example domains, record UUIDs, Drive or document ids, Neon endpoints, long digit runs, IP addresses) |
+| Carried R0 issues | KI-01…KI-20 (`docs/golive/TFAI_Phase1_Known_Issues.md`) and UL-001…UL-006 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`) are ISSUE-0001…ISSUE-0026 (GitHub #20…#45). Their text is summarized without identifiers; each names its source row at commit 03987cf. KI-06, KI-14, KI-15, KI-17 and KI-18 were already resolved in R0 and are closed with their fix and evidence. The historical `TFAI-ISSUE-001…004` in `Engineering_Knowledge/06-Known_Issues/README.md` stay as they are |
+
+Tests: `tests/test_wp00_issue_log.py` (the committed snapshot and index pass and carry every KI and UL row; body round trip; pull requests and unlabelled issues excluded; each incomplete, inconsistent or private record fails; synthetic addresses and dates pass; a stale or edited index fails).
+
+Builder interpretation: severity, status and target release of the carried issues are the builder's reading of the source rows: ISSUE-0009 (KI-09, recovery drill and backup attestation) is HIGH with target R1a WP-09a; ISSUE-0026 (UL-006, PDF statements cannot be imported) is HIGH with target R1a WP-03; the others are UNPLANNED until the Owner assigns them. The instruction-entry field reads "none" until the AI instruction file of FU-12 exists.
+
+## 10. Clean R0 baseline at the R1 base commit (plan item 9)
+
+`docs/rereview/stage3/results/R0_baseline_R1_base.txt`: at 03987cf (product code equal to tag `v0.1.0-phase1`) with the full Git history, the whole suite gave 759 passed, 5 skipped, 0 failed (local PostgreSQL 17.12, Python 3.12.3). A first run on a shallow clone gave 10 false failures in the review-chain tests, which read Git history; the record states it. The 2026-12-11 record `R0_baseline.txt` (4 failed) is kept unchanged.
