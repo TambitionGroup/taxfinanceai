@@ -30,6 +30,7 @@ TECHNICAL = {
     "tfai_channel_nonce": "MCP channel replay window (R25), kept ten minutes",
     "tfai_web_login": "web sign-in state (R22, R23), kept ten minutes",
     "tfai_op_operation_txn": "Operator operation binding of one transaction (R23), kept one day",
+    "tfai_agent_nonce": "agent request replay window (WP-09a, FSD FU-1), kept ten minutes",
 }
 FUNCTIONS = {
     "tfai_op_truncate": "B-19 restore into a fresh install: operations/backup.py restore first checks that the instance "
@@ -123,9 +124,14 @@ def test_installed_functions_remove_rows_only_where_allowed(bootstrapped):
     for role in ("tfai_app", "tfai_migrator"):  # tfai_svc owns it
         assert super_sql("SELECT has_function_privilege(%s, 'public.tfai_op_truncate(text[])', 'EXECUTE')",
                          [role])[0][0] is False, role
-        # the rotation steps: tfai_bk_owner owns them, the tfai_backup login alone executes them
+        # the rotation steps: tfai_bk_owner owns them; no login executes them directly
         for fn in ("tfai_bk.release(uuid, uuid, jsonb)", "tfai_bk.begin(uuid, integer)"):
             assert super_sql("SELECT has_function_privilege(%s, %s, 'EXECUTE')", [role, fn])[0][0] is False, (role, fn)
+    # the tfai_backup login reaches them only through the signed tools (FSD FU-1: a valid agent signature first)
+    for fn in ("tfai_bk.release(uuid, uuid, jsonb)", "tfai_bk.begin(uuid, integer)"):
+        assert super_sql("SELECT has_function_privilege('tfai_backup', %s, 'EXECUTE')", [fn])[0][0] is False, fn
+    for fn in ("tfai_bk.agent_backup_release(jsonb, jsonb, text)", "tfai_bk.agent_backup_begin(jsonb, jsonb, text)"):
+        assert super_sql("SELECT has_function_privilege('tfai_backup', %s, 'EXECUTE')", [fn])[0][0] is True, fn
 
 
 @pytest.mark.req("NFR-013")

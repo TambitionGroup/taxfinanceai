@@ -22,7 +22,7 @@ from operations.bk_local_agent import MARKER_FORMAT, Agent, LocalDrive
 from .b19_world import Books, Inst
 from .conftest import synth_email
 from .test_b19_release import quarantine, release
-from .test_wp09a_backup import Key, bk_login, out_json, register_agent
+from .test_wp09a_backup import Key, binding_of, bk_login, out_json, register_agent
 
 
 def target_url(inst):
@@ -94,9 +94,9 @@ def rw(tmp_path_factory, bootstrapped):
     src.register(c.owner, c.cid, b"Synthetic custody note of RSC\n", "rsc-note.txt")
     key = Key(tmp / "gnupg")
     src.manage("tfai_bk", "key-register", "--public-key", str(key.public))
-    agent_id = register_agent(src, "k4-recover")
+    code = register_agent(src, "k4-recover")
     root = tmp / "drive"
-    res = Agent(bk_login(src), agent_id, root, batch=5).run_cycle()
+    res = Agent(bk_login(src), code, root, binding_of(src), batch=5).run_cycle()
     assert res["outcome"] == "MATERIALIZED"
     sid = res["set_id"]
     assert src.sql("SELECT state FROM tfai_bk.backup_set WHERE set_id = %s", [sid])[0][0] == "COMPLETE"
@@ -326,6 +326,7 @@ def test_verify_company_restores_into_a_fresh_target_and_reproduces_the_company_
     assert t1.sql("SELECT count(*) FILTER (WHERE revoked_at IS NULL), count(*) FROM tfai_connection")[0][0] == 0
     assert t1.sql("SELECT count(*) FROM tfai_agent WHERE status = 'ACTIVE'")[0][0] == 0
     assert t1.sql("SELECT count(*) FROM tfai_agent")[0][0] == 1  # the source's agent, revoked
+    assert "tfai_agent_secret" in m["excluded_tables"]  # and without its key (CREDENTIAL): registered again
     for tbl in m["excluded_tables"]:
         assert t1.sql(f"SELECT count(*) FROM public.{tbl}")[0][0] == 0, tbl
     for tbl, t in m["tables"].items():

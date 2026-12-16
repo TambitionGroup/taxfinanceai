@@ -30,7 +30,7 @@ from .conftest import RUN, record_test_compliance, set_data_class, synth_email
 from .test_b05_banking import BANK_MAP
 
 R0_COMMIT = "554159cd9da9c4689a554939ca6450630a7aace6"  # tag v0.1.0-phase1, the deployed R0 (README_DOCS)
-HEAD = 7  # the schema head of this release (WP-09a; worker/wrangler.toml SCHEMA_HEAD_MAX)
+HEAD = 8  # the schema head of this release (WP-09a increment C; worker/wrangler.toml SCHEMA_HEAD_MAX)
 LINES = [{"account": "6200 Office", "side": "DEBIT", "amount": "120.00", "currency": "CAD"},
          {"account": "1000 Bank", "side": "CREDIT", "amount": "120.00", "currency": "CAD"}]
 COUNTED = ("auth_user", "tfai_company", "tfai_membership", "tfai_statement", "tfai_txn_line", "tfai_proposal",

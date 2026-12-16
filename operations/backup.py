@@ -46,7 +46,10 @@ import psycopg
 from django.conf import settings
 
 FORMAT = "TFAI-BACKUP-2"  # H-2: database only, with the source inventory
-NOT_BACKED_UP = ("django_session",)  # sessions are never backed up; every session is deleted on restore
+# Sessions are never backed up; every session is deleted on restore. WP-09a (BDR §9): the agent key
+# (CREDENTIAL) and the agent request nonces (EPHEMERAL_NONCE) are never exported either; after a
+# restore every agent has no key and must be registered again.
+NOT_BACKED_UP = ("django_session", "tfai_agent_secret", "tfai_agent_nonce")
 INVENTORY_TABLES = ("tfai_source_record", "tfai_verification_receipt", "tfai_custody_binding")
 
 

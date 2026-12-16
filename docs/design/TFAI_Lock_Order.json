@@ -22,12 +22,12 @@
   "locks": {
     "backup": {
       "key": "tfai_backup_lock_key()",
-      "shared_by": "every runtime writer (tfai_api_call, tfai_bound_write_open, tfai_runtime_write_open), the MCP entry step tfai_call_entry_mcp before any proof check (REV-026/027) and every Operator transaction (OperatorDB)",
+      "shared_by": "every runtime writer (tfai_api_call, tfai_bound_write_open, tfai_runtime_write_open), the MCP entry step tfai_call_entry_mcp before any proof check (REV-026/027), the agent check tfai_agent_check before any signature check (WP-09a, FSD FU-1) and every Operator transaction (OperatorDB)",
       "exclusive_by": "maintenance on/off, backup, tfai_op_epoch_bump, tfai_op_admit, the REV-023 migration, channel-key set and rotation (tfai_op_channel_key_set, REV-026 H2M-B01; REV-027 advice H2N-N01)"
     },
     "bk_agent": {
       "key": "hashtextextended('tfai-agent:' || agent, 0)",
-      "shared_by": "every tfai_bk call of a backup agent (tfai_bk.agent_ok: begin, part, manifest, complete, release; WP-09a)",
+      "shared_by": "every signed backup tool of an agent (tfai_bk.agent_backup_*, after tfai_agent_check; tfai_bk.agent_ok in begin, part, manifest, complete, release and the staged-set query; WP-09a)",
       "exclusive_by": "tfai_bk.agent_revoke (waits for a running backup call, then abandons the agent's open sets)"
     },
     "bk_run": {
@@ -181,12 +181,13 @@
       "compliance",
       "registry"
     ],
-    "backup agent begin (tfai_bk.begin, REPEATABLE READ; WP-09a)": [
+    "backup agent begin (tfai_bk.agent_backup_begin: tfai_agent_check, then tfai_bk.begin, REPEATABLE READ; WP-09a)": [
       "backup",
       "bk_agent",
       "bk_run"
     ],
-    "backup agent part, manifest, complete, release (WP-09a)": [
+    "backup agent part, manifest, complete, release (tfai_bk.agent_backup_*: tfai_agent_check first; WP-09a)": [
+      "backup",
       "bk_agent"
     ],
     "Operator agent revoke (tfai_bk agent-revoke, OperatorDB writer_guard first; WP-09a)": [

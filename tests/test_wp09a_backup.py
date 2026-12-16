@@ -5,7 +5,9 @@ One isolated synthetic instance (tests/b19_world.py) with three companies, a syn
 per run (public key registered in K3, private key only in the test's own GnuPG home) and the local K4 stand-in
 (operations/bk_local_agent.py) writing into a local folder laid out like the Owner's Drive. The tests run in file order
 as nights of one installation: three rotations with an interrupted upload, a lost completion notice, a refused release
-and a capacity refusal; then the login boundary, revocation, fences and the Operator commands. Synthetic data only."""
+and a capacity refusal; then the login boundary, revocation, fences and the Operator commands. Every call of the K4
+stand-in and of the tests goes through the five signed tools (FSD FU-1; tfai_bk.agent_backup_*), as K2's backup module
+makes them; the FU-1 check itself is tested in tests/test_wp09a_agent.py. Synthetic data only."""
 import hashlib
 import json
 import os
@@ -19,11 +21,12 @@ import psycopg
 import pytest
 from psycopg import IsolationLevel, errors
 
+from operations import bk_agent_client as sig
 from operations.bk_local_agent import Agent, AgentError, LocalDrive, verify_folder
 from .b19_world import Books, Inst, age_keys
 from .conftest import synth_email
 
-ENTRY_POINTS = {"begin", "part", "manifest", "complete", "release"}
+ENTRY_POINTS = set(sig.TOOLS)  # the five signed tools; the five internal functions are not the login's
 EXPORTED = ("BUSINESS_HISTORY", "REINIT")
 STAGED = ("MATERIALIZED", "UPLOADING", "COMPLETE")
 
@@ -75,8 +78,36 @@ def bk_login(inst):
 
 
 def register_agent(inst, label, authority=True):
+    """A new agent through the Operator command; returns its registration code (shown once)."""
     args = ["tfai_bk", "agent-register", "--label", label] + (["--backup-authority"] if authority else [])
-    return out_json(inst.manage(*args))["agent_id"]
+    res = inst.manage(*args)
+    out = out_json(res)
+    assert set(out) == {"agent_id", "label", "backup_authority", "registration_code"}, out
+    assert out["registration_code"] not in res.stderr and "shown once" in res.stderr
+    assert sig.parse_code(out["registration_code"]).agent_id == out["agent_id"]
+    return out["registration_code"]
+
+
+def binding_of(inst):
+    """The build binding a Worker for this database sends (worker/src/db.js bindingOf)."""
+    return sig.k2_binding(inst.sql("SELECT public.tfai_op_instance_binding()")[0][0])
+
+
+def signed(w, method, body, cred=None, iso=None, conn=None):
+    """One signed tool call through the tfai_backup login, committed (or in ``conn``'s open transaction). Returns
+    K3's answer {ok, result} or {ok: false, code, detail}."""
+    cred = cred or w["cred"]
+    if conn is not None:
+        return sig.call(conn, w["binding"], cred, method, body)
+    with psycopg.connect(bk_login(w["inst"])) as c:
+        if iso is not None:
+            c.isolation_level = iso
+        return sig.call(c, w["binding"], cred, method, body)
+
+
+def refused(res):
+    assert res["ok"] is False, res
+    return res["code"]
 
 
 def staged(inst):
@@ -140,10 +171,12 @@ def w(tmp_path_factory, bootstrapped):
         b.approved()
     key = Key(tmp / "gnupg")
     inst.manage("tfai_bk", "key-register", "--public-key", str(key.public))
-    agent_id = register_agent(inst, "k4-test-a")
+    code = register_agent(inst, "k4-test-a")
+    cred, binding = sig.parse_code(code), binding_of(inst)
     root = tmp / "drive"
-    world = {"inst": inst, "tmp": tmp, "books": books, "key": key, "agent_id": agent_id, "root": root,
-             "agent": lambda batch=7: Agent(bk_login(inst), agent_id, root, batch=batch), "sets": []}
+    world = {"inst": inst, "tmp": tmp, "books": books, "key": key, "agent_id": cred.agent_id, "cred": cred,
+             "binding": binding, "root": root, "sets": [],
+             "agent": lambda batch=7: Agent(bk_login(inst), code, root, binding, batch=batch)}
     yield world
     key.close()
 
@@ -152,10 +185,11 @@ def w(tmp_path_factory, bootstrapped):
 @pytest.mark.req("OPS-009")
 def test_install_registers_a_class_for_every_table_and_one_public_key(w):
     inst = w["inst"]
-    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(7,)]
+    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(8,)]
     assert inst.sql("SELECT tfai_bk.class_check()")[0][0] == {"missing": [], "stale": []}
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
-    assert {classes[t] for t in ("tfai_channel_key", "tfai_agent_secret") if t in classes} <= {"CREDENTIAL"}
+    assert classes["tfai_channel_key"] == classes["tfai_agent_secret"] == "CREDENTIAL"
+    assert classes["tfai_agent_nonce"] == classes["tfai_channel_nonce"] == "EPHEMERAL_NONCE"
     assert classes["tfai_web_session"] == "LIVE_SESSION" and classes["django_session"] == "EPHEMERAL_SESSION"
     assert classes["tfai_connection"] == classes["tfai_instance"] == classes["tfai_agent"] == "REINIT"
     shown = out_json(inst.manage("tfai_bk", "key-show"))
@@ -226,8 +260,10 @@ def test_night_2_resumes_completes_releases_and_skips_an_unchanged_night(w):
     assert inst.sql("SELECT state FROM tfai_bk.backup_set WHERE set_id = %s", [sid]) == [("RELEASED",)]
     assert parts_in_neon(inst) == 0 and staged(inst) == []
     verify_folder(LocalDrive(w["root"]), sid)
-    runs = [r[0] for r in inst.sql("SELECT outcome FROM tfai_bk.backup_run ORDER BY run_no")]
-    assert runs == ["MATERIALIZED", "UPLOADING", "COMPLETE", "RELEASED", "SKIPPED_UNCHANGED"]
+    runs = [(r[0], r[1].get("code")) for r in inst.sql("SELECT outcome, detail FROM tfai_bk.backup_run ORDER BY run_no")]
+    # the refused begins of the class test and of night 1 are in the history too (the status view shows them)
+    assert runs == [("REFUSED", "E-BK-CLASS-MISSING"), ("MATERIALIZED", None), ("UPLOADING", None),
+                    ("REFUSED", "E-BK-OPEN-SET"), ("COMPLETE", None), ("RELEASED", None), ("SKIPPED_UNCHANGED", None)]
 
 
 @pytest.mark.req("OPS-009")
@@ -247,11 +283,10 @@ def test_night_3_lost_completion_notice_is_reconciled_the_next_night(w):
         a2.begin()
     assert code_of(e) == "E-BK-OPEN-SET"
     assert a2.upload(sid) == "COMPLETE" and a2.log[-1] == ("COMPLETE", sid, 0)
-    with psycopg.connect(bk_login(inst), autocommit=True) as c:  # a repeated notice is harmless
-        report = verify_folder(LocalDrive(w["root"]), sid)
-        assert c.execute("SELECT tfai_bk.complete(%s, %s, %s::jsonb)",
-                         [w["agent_id"], sid, json.dumps({"manifest_sha256": report["manifest_sha256"],
-                                                          "parts": report["parts"]})]).fetchone()[0] == "ALREADY_COMPLETE"
+    report = verify_folder(LocalDrive(w["root"]), sid)  # a repeated notice is harmless
+    again = signed(w, "agent_backup_complete", {"set_id": sid, "report": {"manifest_sha256": report["manifest_sha256"],
+                                                                          "parts": report["parts"]}})
+    assert again == {"ok": True, "result": {"outcome": "ALREADY_COMPLETE"}}
     assert staged(inst) == [(sid, "COMPLETE")]
 
 
@@ -264,11 +299,10 @@ def test_a_drive_report_that_does_not_match_the_manifest_blocks_release(w):
     bad_reports = [dict(good, manifest_sha256="0" * 64), dict(good, marker_manifest_sha256="0" * 64),
                    dict(good, parts=dict(list(good["parts"].items())[1:])),
                    dict(good, parts={**good["parts"], next(iter(good["parts"])): "f" * 64})]
-    with psycopg.connect(bk_login(inst), autocommit=True) as c:
-        for rep in bad_reports:
-            with pytest.raises(psycopg.Error) as e:
-                c.execute("SELECT tfai_bk.release(%s, %s, %s::jsonb)", [w["agent_id"], sid, json.dumps(rep)])
-            assert e.value.diag.message_primary == "E-BK-DRIVE-NOT-VERIFIED"
+    for rep in bad_reports:
+        assert refused(signed(w, "agent_backup_release", {"set_id": sid, "drive": rep})) == "E-BK-DRIVE-NOT-VERIFIED"
+    assert inst.sql("SELECT count(*) FROM tfai_bk.backup_run WHERE outcome = 'REFUSED' AND set_id = %s "
+                    "AND detail ->> 'code' = 'E-BK-DRIVE-NOT-VERIFIED'", [sid]) == [(len(bad_reports),)]
     # K4 side: a damaged or extra file in Drive stops the rotation before K3 is asked
     folder = w["root"] / "TFAI-Backups" / sid
     part = folder / sorted(good["parts"])[0]
@@ -305,7 +339,10 @@ def test_capacity_refusal_reports_figures_and_changes_nothing(w):
         msg = str(e.value)
         assert code_of(e) == "E-BK-CAPACITY" and "60 % of 104857600 bytes" in msg and "newest complete set 20" in msg
         assert staged(inst) == [] and parts_in_neon(inst) == 0
-        assert inst.sql("SELECT count(*) FROM tfai_bk.backup_run")[0][0] == runs_before  # rolled back whole
+        # begin rolled back whole; only the refusal is recorded
+        assert inst.sql("SELECT count(*) FROM tfai_bk.backup_run")[0][0] == runs_before + 1
+        assert inst.sql("SELECT outcome, detail ->> 'code', detail ->> 'method' FROM tfai_bk.backup_run "
+                        "ORDER BY run_no DESC LIMIT 1") == [("REFUSED", "E-BK-CAPACITY", "agent_backup_begin")]
     finally:
         inst.sql("DROP SCHEMA tfai_test_pad CASCADE")
     res = inst.manage("tfai_bk", "config", "--storage-limit-bytes", "1073741824", "--headroom-pct", "85",
@@ -342,10 +379,11 @@ def test_night_5_third_rotation_and_drive_keeps_every_set(w):
 def test_the_set_is_tfai_backup_3_encrypted_to_the_key_and_reproduces_the_database(w):
     inst, sid = w["inst"], w["sets"][-1]
     manifest, rows = plaintexts(w, sid)
-    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 7
+    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 8
     assert manifest["key_fingerprint"] == w["key"].fpr and manifest["batch_rows"] == 5
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
     assert set(manifest["tables"]) == {t for t, c in classes.items() if c in EXPORTED}
+    assert manifest["excluded_tables"]["tfai_agent_secret"] == "CREDENTIAL"  # the agent key never leaves K3
     assert manifest["excluded_tables"] == {t: c for t, c in classes.items() if c not in EXPORTED}
     assert set(manifest["sequences"]) == {r[0] for r in inst.sql("SELECT sequencename FROM pg_sequences "
                                                                  "WHERE schemaname = 'public'")}
@@ -415,23 +453,19 @@ def test_begin_refuses_without_repeatable_read_bad_batch_authority_key_or_when_b
     assert w["agent"]().release(sid) == "RELEASED"
     touch(inst, "refusals")
 
-    def begin(agent, batch=5, iso=IsolationLevel.REPEATABLE_READ):
-        with psycopg.connect(bk_login(inst)) as c:
-            c.isolation_level = iso
-            with pytest.raises(psycopg.Error) as e:
-                c.execute("SELECT tfai_bk.begin(%s, %s)", [agent, batch])
-            return e.value.diag.message_primary.split(":")[0]
+    def begin(cred=None, batch=5, iso=IsolationLevel.REPEATABLE_READ):
+        return refused(signed(w, "agent_backup_begin", {"batch": batch}, cred=cred, iso=iso))
 
-    assert begin(w["agent_id"], iso=IsolationLevel.READ_COMMITTED) == "E-BK-ISOLATION"
-    assert begin(w["agent_id"], batch=0) == begin(w["agent_id"], batch=10001) == "E-BK-LIMIT"
-    assert begin(str(uuid.uuid4())) == "E-AGENT-NO-BACKUP-AUTHORITY"
-    assert begin(register_agent(inst, "k4-no-authority", authority=False)) == "E-AGENT-NO-BACKUP-AUTHORITY"
+    assert begin(iso=IsolationLevel.READ_COMMITTED) == "E-BK-ISOLATION"
+    assert begin(batch=0) == begin(batch=10001) == "E-BK-LIMIT"
+    assert begin(sig.Credential(str(uuid.uuid4()), os.urandom(32))) == "E-AGENT-UNKNOWN"  # FU-1 step 2
+    assert begin(sig.parse_code(register_agent(inst, "k4-no-authority", authority=False))) == "E-AGENT-NO-BACKUP-AUTHORITY"
     with psycopg.connect(inst.super_url()) as holder:  # another run holds the run lock
         holder.execute("SELECT pg_advisory_xact_lock(hashtextextended('tfai-bk-run', 0))")
-        assert begin(w["agent_id"]) == "E-BK-BUSY"
+        assert begin() == "E-BK-BUSY"
     inst.sql("UPDATE tfai_bk.backup_key SET active = false")
     try:
-        assert begin(w["agent_id"]) == "E-BK-NO-KEY"
+        assert begin() == "E-BK-NO-KEY"
     finally:
         inst.sql("UPDATE tfai_bk.backup_key SET active = true")
     assert staged(inst) == []
@@ -442,11 +476,13 @@ def test_begin_waits_for_maintenance_or_a_restore_holding_the_fence(w):
     inst = w["inst"]
     with psycopg.connect(inst.super_url()) as holder:  # the R0 fence in exclusive mode, as a restore holds it
         holder.execute("SELECT pg_advisory_xact_lock(tfai_backup_lock_key())")
-        with psycopg.connect(bk_login(inst)) as c:
-            c.isolation_level = IsolationLevel.REPEATABLE_READ
-            c.execute("SET LOCAL lock_timeout = '700ms'")
-            with pytest.raises(errors.LockNotAvailable):
-                c.execute("SELECT tfai_bk.begin(%s, 5)", [w["agent_id"]])
+        # every signed tool takes the fence first (tfai_agent_check), so none runs during a restore
+        for method, body in (("agent_backup_begin", {"batch": 5}), ("agent_backup_manifest", {"set_id": None})):
+            with psycopg.connect(bk_login(inst)) as c:
+                c.isolation_level = IsolationLevel.REPEATABLE_READ
+                c.execute("SET LOCAL lock_timeout = '700ms'")
+                with pytest.raises(errors.LockNotAvailable):
+                    signed(w, method, body, conn=c)
     assert staged(inst) == []
     # business writers hold the fence in shared mode: a running backup never blocks them, nor they it
     with psycopg.connect(inst.super_url()) as writer:
@@ -472,17 +508,16 @@ def test_a_schema_change_committed_after_the_snapshot_of_begin_refuses_the_night
                 c.isolation_level = IsolationLevel.REPEATABLE_READ
                 c.execute("SELECT 1")  # the transaction's snapshot
                 inst.sql(ddl)  # committed after the snapshot, before begin takes the fence
-                with pytest.raises(psycopg.Error) as e:
-                    c.execute("SELECT tfai_bk.begin(%s, 7)", [w["agent_id"]])
-                assert e.value.diag.message_primary.startswith("E-BK-SNAPSHOT-STALE: tfai_test_stale changed"), \
-                    e.value.diag.message_primary
+                res = signed(w, "agent_backup_begin", {"batch": 7}, conn=c)
+                assert refused(res) == "E-BK-SNAPSHOT-STALE" and res["detail"].startswith("tfai_test_stale changed"), res
             assert staged(inst) == [] and parts_in_neon(inst) == 0
         # the same night with a snapshot taken after the change is consistent and proceeds
         with psycopg.connect(bk_login(inst)) as c:
             c.isolation_level = IsolationLevel.REPEATABLE_READ
-            r = c.execute("SELECT tfai_bk.begin(%s, 7)", [w["agent_id"]]).fetchone()[0]
+            r = signed(w, "agent_backup_begin", {"batch": 7}, conn=c)["result"]
             assert r["outcome"] == "MATERIALIZED"
-            manifest = json.loads(c.execute("SELECT tfai_bk.manifest(%s, %s)", [w["agent_id"], r["set_id"]]).fetchone()[0])
+            got = signed(w, "agent_backup_manifest", {"set_id": r["set_id"]}, conn=c)["result"]
+            manifest = json.loads(got["manifest_text"])
             c.rollback()  # nothing kept: the test table is removed below
         assert manifest["tables"]["tfai_test_stale"]["rows"] == 50
     finally:
@@ -496,7 +531,7 @@ def test_a_schema_change_committed_after_the_snapshot_of_begin_refuses_the_night
 
 # ---------------------------------------------------------------- the tfai_backup login and revocation
 @pytest.mark.req("OPS-009")
-def test_backup_login_reaches_five_functions_and_no_table(w):
+def test_backup_login_reaches_the_five_signed_tools_and_no_table(w):
     inst = w["inst"]
     roles = dict((r[0], r[1:]) for r in inst.sql(
         "SELECT rolname, rolcanlogin, rolbypassrls, rolsuper, rolinherit FROM pg_roles "
@@ -515,9 +550,19 @@ def test_backup_login_reaches_five_functions_and_no_table(w):
     assert inst.sql("SELECT has_schema_privilege('tfai_backup', 'tfai_crypto', 'USAGE'), "
                     "has_schema_privilege('tfai_backup', 'public', 'CREATE')") == [(False, False)]
     with psycopg.connect(bk_login(inst), autocommit=True) as c:
+        # the internal functions of increment A, the FU-1 check and the agent key are out of the login's reach: an
+        # unsigned call names an agent id only, which is not a credential
         for q in ("SELECT count(*) FROM public.tfai_company", "SELECT count(*) FROM tfai_bk.backup_part",
+                  "SELECT count(*) FROM public.tfai_agent_secret", "SELECT count(*) FROM public.tfai_agent_nonce",
                   "SELECT tfai_bk.class_check()", "SELECT tfai_bk.company_digest(gen_random_uuid())",
-                  "SELECT tfai_bk.materialize(gen_random_uuid(), 5, '{}')"):
+                  "SELECT tfai_bk.materialize(gen_random_uuid(), 5, '{}')",
+                  "SELECT tfai_bk.begin(gen_random_uuid(), 5)", "SELECT tfai_bk.manifest(gen_random_uuid(), gen_random_uuid())",
+                  "SELECT tfai_bk.part(gen_random_uuid(), gen_random_uuid(), 'tfai_company', 0)",
+                  "SELECT tfai_bk.complete(gen_random_uuid(), gen_random_uuid(), '{}')",
+                  "SELECT tfai_bk.release(gen_random_uuid(), gen_random_uuid(), '{}')",
+                  "SELECT tfai_bk.agent_entry('agent_backup_begin', '{}', '{}', '{}')",
+                  "SELECT public.tfai_agent_check('{}', 'agent_backup_begin', 'INSTALLATION', '{}', '{}', true)",
+                  "SELECT tfai_bk.agent_register('x', true)"):
             with pytest.raises(errors.InsufficientPrivilege):
                 c.execute(q)
 
@@ -526,8 +571,8 @@ def test_backup_login_reaches_five_functions_and_no_table(w):
 def test_revocation_waits_for_a_running_call_and_abandons_the_open_set(w):
     inst = w["inst"]
     sid_a = staged(inst)[0][0]  # agent A's complete set of the previous test
-    b_id = register_agent(inst, "k4-test-b")
-    b = Agent(bk_login(inst), b_id, w["root"], batch=50)
+    b = Agent(bk_login(inst), register_agent(inst, "k4-test-b"), w["root"], w["binding"], batch=50)
+    b_id = b.agent
     # a K4 registered again releases its predecessor's complete set after re-verifying it in the same Drive
     with pytest.raises(AgentError) as e:
         b.begin()
@@ -539,21 +584,23 @@ def test_revocation_waits_for_a_running_call_and_abandons_the_open_set(w):
     sid_b = r["set_id"]
     # revocation waits while a backup call of the agent is running (shared agent lock, exclusive revoke)
     with psycopg.connect(bk_login(inst)) as running:
-        running.execute("SELECT tfai_bk.manifest(%s, %s)", [b_id, sid_b])
+        assert signed(w, "agent_backup_manifest", {"set_id": sid_b}, cred=b.cred, conn=running)["ok"]
         with psycopg.connect(inst.migrator_dsn()) as m:
             m.execute("SET LOCAL lock_timeout = '700ms'")
             with pytest.raises(errors.LockNotAvailable):
                 m.execute("SELECT tfai_bk.agent_revoke(%s)", [b_id])
     res = out_json(inst.manage("tfai_bk", "agent-revoke", "--agent", b_id))
     assert res == {"agent_id": b_id, "status": "REVOKED", "abandoned_sets": [sid_b]}
-    for call in (lambda: b.upload(sid_b), lambda: b.begin()):
+    # FU-1 step 6: every request of the revoked agent is refused and audited, whatever its tool
+    for call in (lambda: b.upload(sid_b), lambda: b.begin(), lambda: b.staged()):
         with pytest.raises(AgentError) as e:
             call()
-        assert code_of(e) == "E-AGENT-NO-BACKUP-AUTHORITY"
-    with psycopg.connect(bk_login(inst), autocommit=True) as c:
-        with pytest.raises(psycopg.Error) as e:
-            c.execute("SELECT tfai_bk.part(%s, %s, 'tfai_company', 0)", [b_id, sid_b])
-        assert e.value.diag.message_primary == "E-AGENT-NO-BACKUP-AUTHORITY"
+        assert code_of(e) == "E-AGENT-REVOKED"
+    assert refused(signed(w, "agent_backup_part", {"set_id": sid_b, "table": "tfai_company", "part_no": 0},
+                          cred=b.cred)) == "E-AGENT-REVOKED"
+    assert inst.sql("SELECT detail ->> 'method' FROM tfai_audit_event WHERE action = 'AGENT_REFUSED' AND subject_ref = %s "
+                    "AND detail ->> 'code' = 'E-AGENT-REVOKED' ORDER BY id", [f"agent:{b_id}"]) == [
+        ("agent_backup_manifest",), ("agent_backup_begin",), ("agent_backup_manifest",), ("agent_backup_part",)]
     assert staged(inst) == [] and parts_in_neon(inst) > 0  # the abandoned ciphertext waits for the next begin
     assert inst.sql("SELECT count(*) FROM tfai_audit_event WHERE action = 'AGENT_REVOKED' AND subject_ref = %s",
                     [f"agent:{b_id}"]) == [(1,)]
@@ -649,6 +696,9 @@ def test_issue_0027_operator_backup_reads_every_row_through_the_backup_owner(w):
     with tarfile.open(plain) as t:
         man = json.loads(t.extractfile("manifest.json").read())
     assert out["tables"] == len(man["tables"])
+    # the agent key and the request nonces are not in the Operator backup either (BDR §9, CREDENTIAL)
+    assert "tfai_agent_secret" not in man["tables"] and "tfai_agent_nonce" not in man["tables"]
+    assert inst.sql("SELECT count(*) FROM tfai_agent_secret")[0][0] >= 2
     for tbl in ("tfai_company", "tfai_proposal", "tfai_membership", "tfai_source_record"):
         assert man["tables"][tbl]["rows"] == inst.sql(f"SELECT count(*) FROM {tbl}")[0][0], tbl
     # every audit event up to the backup's own (written after the snapshot, as is the maintenance switch-off)

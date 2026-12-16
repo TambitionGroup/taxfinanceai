@@ -10,10 +10,13 @@
   key-show         the active key's fingerprint and key id
   config           show, or set (--storage-limit-bytes, --headroom-pct, --source), the capacity check of begin (BDR §6)
   status           sets, staging size, database size, newest runs and the class check, as JSON
-  agent-register   a backup agent (--label, --backup-authority); prints its id
+  agent-register   a backup agent (--label, --backup-authority) and its key (FSD FU-1); prints its id and the one-time
+                   registration code TFAI-AGENT-1.<id>.<key>, which K4's setup stores. The code is shown once and kept
+                   nowhere else: the audit event records the label only
   agent-revoke     revoke an agent (--agent); its open sets become ABANDONED
   local-cycle      one nightly cycle of the local K4 stand-in (operations/bk_local_agent.py) into --folder, through the
-                   tfai_backup login in TFAI_BK_LOGIN_URL (builder tests and the Owner-run QA phase only)
+                   tfai_backup login in TFAI_BK_LOGIN_URL, signed with the registration code in --code-file (builder
+                   tests and the Owner-run QA phase only)
 
 Writes take the shared backup lock and are refused in MAINTENANCE (writer_guard), and each writes an OPERATOR audit
 event. Nothing here deletes data."""
@@ -115,7 +118,8 @@ class Command(BaseCommand):
         parser.add_argument("--source", help="config: where the storage limit was read (vendor page and date)")
         parser.add_argument("--label", help="agent-register: a short name")
         parser.add_argument("--backup-authority", action="store_true", help="agent-register: may run the backup")
-        parser.add_argument("--agent", help="agent-revoke and local-cycle: the agent id")
+        parser.add_argument("--agent", help="agent-revoke: the agent id")
+        parser.add_argument("--code-file", help="local-cycle: a file holding the agent's registration code")
         parser.add_argument("--folder", help="local-cycle: the local folder standing in for the Owner's Drive")
         parser.add_argument("--batch", type=int, default=500, help="local-cycle: rows per part (1 to 10000)")
 
@@ -214,10 +218,10 @@ class Command(BaseCommand):
     def do_agent_register(self, alias, o):
         if not o["label"]:
             raise CommandError("E-AGENT-INPUT: --label is required")
-        res = _bk_write(alias, """
-          INSERT INTO public.tfai_agent (label, backup_authority) VALUES (%s, %s)
-          RETURNING jsonb_build_object('agent_id', id, 'label', label, 'backup_authority', backup_authority)""",
-                          [o["label"], o["backup_authority"]], "AGENT_REGISTERED", lambda v: f"agent:{v['agent_id']}")
+        # agent_register writes its own audit event (AGENT_REGISTERED, without the key)
+        res = _bk_write(alias, "SELECT tfai_bk.agent_register(%s, %s)", [o["label"], o["backup_authority"]], None, None)
+        self.stderr.write("The registration code below is shown once. Enter it in the K4 setup; it is not stored "
+                          "anywhere else.")
         self.emit("AGENT_REGISTERED", res)
 
     def do_agent_revoke(self, alias, o):
@@ -230,11 +234,16 @@ class Command(BaseCommand):
     def do_local_cycle(self, alias, o):
         from operations.bk_local_agent import Agent, AgentError
 
+        from operations.bk_agent_client import k2_binding
+
         dsn = os.environ.get("TFAI_BK_LOGIN_URL", "")
-        if not dsn or not o["agent"] or not o["folder"]:
-            raise CommandError("E-AGENT-INPUT: TFAI_BK_LOGIN_URL (the tfai_backup login), --agent and --folder are required")
+        if not dsn or not o["code_file"] or not o["folder"]:
+            raise CommandError("E-AGENT-INPUT: TFAI_BK_LOGIN_URL (the tfai_backup login), --code-file and --folder are "
+                               "required")
+        binding = k2_binding(_bk_read(alias, "SELECT public.tfai_op_instance_binding()"))
         try:
-            res = Agent(dsn, o["agent"], o["folder"], batch=o["batch"]).run_cycle()
-        except AgentError as exc:
+            code = open(o["code_file"], encoding="ascii").read()
+            res = Agent(dsn, code, o["folder"], binding, batch=o["batch"]).run_cycle()
+        except (AgentError, ValueError) as exc:
             raise CommandError(str(exc)) from None
         self.emit("BACKUP_CYCLE", {"outcome": res["outcome"], "set_id": res["set_id"], "log": res["log"]})

@@ -140,8 +140,9 @@ def test_the_schema_head_refuses_a_build_tested_against_an_older_head(fx):
     """I-5 raised the schema head to 2 and the REV-022 corrections to 3 (the Worker calls new functions and
     carries data_class): I-4 and I-5 builds are refused."""
     b = binding()
-    assert b["schema_head_min"] == 7  # REV-024 set 4; WP-00 (FU-35) 5, WP-01 (FU-28) 6, WP-09a (FU-7) 7: the schema changed
-    for head in (1, 2, 3, 4, 5):
+    # REV-024 set 4; WP-00 (FU-35) 5, WP-01 (FU-28) 6, WP-09a (FU-7) 7, WP-09a signed agent tools (FU-1) 8
+    assert b["schema_head_min"] == 8
+    for head in (1, 2, 3, 4, 5, 6, 7):
         old = {**b, "schema_head_min": head, "schema_head_max": head}
         assert call_bound(old, "company_list", cred_of(fx["u"]["OWNER"]))["code"] == "E-BINDING-MISMATCH"
     no_class = {k: v for k, v in b.items() if k != "data_class"}
