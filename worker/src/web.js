@@ -6,6 +6,7 @@
 // checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
+import { contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript } from './settings_view.js';
 
 const COOKIE = '__Host-tfai_s';
 // REV-022 H2I-B06: the login state is bound to the browser that started sign-in. The value lives 10 minutes and
@@ -96,6 +97,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
       + '</body></html>', { status: 200, headers: h });
   }
 
+  if (request.method === 'GET' && path === '/app/assets/settings.js') {
+    // FU-11 item 0: the field rule check of the Settings view (the rule file and check code; no company data)
+    return new Response(settingsScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+
   const token = cookieOf(request);
   const session = token ? await db.webSessionGet(await sha256Hex(token)) : { ok: false };
   if (!session.ok) {
@@ -138,16 +145,62 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
       }
       return html('Recorded', `<p>${escapeHtml(decision)} recorded: ${escapeHtml(r.status)}.</p><p><a href="/app/">Back</a></p>`);
     }
+    const cid = String(form.get('company_id') ?? '');
+    const back = `<p><a href="/app/c/${escapeHtml(cid)}/settings">Back to Settings</a></p>`;
+    if (path === '/app/settings/submit') {
+      // FU-4: the whole content as a new version from the version the page showed (E-SETTINGS-STALE otherwise)
+      const st = await call('settings_get', { company_id: cid });
+      if (!st.ok) return html('Not found', `<p>${escapeHtml(st.code)}</p>`, 404);
+      const { content, unresolved } = contentFromForm(form, (st.pending ?? st.accepted)?.content);
+      const r = await call('settings_submit', { company_id: cid, base_version_no: Number(form.get('base_version_no')),
+        content, unresolved });
+      if (!r.ok) return html('Not saved', `<p>The settings were not saved: ${escapeHtml(refusalText(r))}.</p>${back}`, 409);
+      const v = r.settings;
+      return html('Saved', `<p>Version ${escapeHtml(v.version_no)}: ${v.unchanged ? 'nothing changed'
+        : v.state === 'ACCEPTED' ? 'saved; it is not material and applies now' : 'waits for your confirmation'}.</p>${back}`);
+    }
+    if (path === '/app/settings/confirm') {
+      const r = await call('settings_confirm', { company_id: cid, version_no: Number(form.get('version_no')),
+        content_sha256: String(form.get('content_sha256') ?? '') });
+      if (!r.ok) {
+        return html('Not confirmed', `<p>The version was not confirmed (${escapeHtml(refusalText(r))}). It may have `
+          + `changed; open Settings again.</p>${back}`, 409);
+      }
+      return html('Confirmed', `<p>Version ${escapeHtml(r.version_no)} is now the company's settings.</p>${back}`);
+    }
+    if (path === '/app/settings/skill') {
+      const r = await call('skill_activate', { company_id: cid, skill_version_id: String(form.get('skill_version_id') ?? ''),
+        delta_sha256: String(form.get('delta_sha256') ?? '') });
+      return r.ok ? html('Activated', `<p>The Skill version is active for this company.</p>${back}`)
+        : html('Not activated', `<p>${escapeHtml(refusalText(r))}</p>${back}`, 409);
+    }
+    if (path === '/app/settings/report') {
+      const r = await call('workpaper_template_activate', { company_id: cid, template_id: String(form.get('template_id') ?? ''),
+        template_sha256: String(form.get('template_sha256') ?? '') });
+      return r.ok ? html('Chosen', `<p>The report is chosen for this company.</p>${back}`)
+        : html('Not chosen', `<p>${escapeHtml(refusalText(r))}</p>${back}`, 409);
+    }
     return html('Not found', '', 404);
   }
 
   if (request.method === 'GET' && path === '/app/status') {
     const link = dailyLogLink(env.DAILY_LOG_URL);
     const where = DAILY_LOG_PATH.map(escapeHtml).join(' &rsaquo; ');
+    // NFR-017: each company's books-and-records location from its accepted settings
+    let records = '';
+    const cos = await call('company_list', {});
+    for (const c of (cos.ok ? cos.companies : [])) {
+      const st = await call('settings_get', { company_id: c.company_id });
+      const loc = recordsLocation(st.ok ? st.accepted?.content : null);
+      records += `<h3>${escapeHtml(c.legal_name)}</h3><ul>${loc.items.map(([k, v]) => `<li>${escapeHtml(k)}: `
+        + `${escapeHtml(v)}</li>`).join('')}</ul>${loc.required ? '<p><strong>CRA records arrangement required.</strong></p>'
+        : loc.arrangement ? `<p>CRA records arrangement: ${escapeHtml(loc.arrangement)}</p>` : ''}`;
+    }
     return html('TaxFinanceAI status', `<h2>Daily Log</h2><p>Google Drive &rsaquo; ${where}</p>`
       + (link ? `<p><a href="${escapeHtml(link)}" rel="noopener noreferrer">Open the Daily Log</a></p>`
         : '<p>The link to the Daily Log is not configured for this installation (Worker secret DAILY_LOG_URL).</p>')
       + '<p>Each work session reads the Daily Log at its start and appends a dated entry at its end.</p>'
+      + `<h2>Books and records location</h2>${records || '<p>No company.</p>'}`
       + '<p><a href="/app/">Back</a></p>');
   }
   if (request.method === 'GET' && (path === '/app/' || path === '/app')) {
@@ -158,12 +211,21 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
       const ps = await call('proposal_list', { company_id: c.company_id, status: 'PENDING_APPROVAL' });
       const items = (ps.ok ? ps.proposals : []).map((p) => `<li><a href="/app/p/${escapeHtml(c.company_id)}/`
         + `${escapeHtml(p.proposal_id)}">${escapeHtml(p.kind)} ${escapeHtml(p.content?.memo ?? '')}</a></li>`).join('');
-      body += `<h2>${escapeHtml(c.legal_name)}</h2>${items ? `<ul>${items}</ul>` : '<p>Nothing waits for approval.</p>'}`;
+      body += `<h2>${escapeHtml(c.legal_name)}</h2><p><a href="/app/c/${escapeHtml(c.company_id)}/settings">Settings</a></p>`
+        + `${items ? `<ul>${items}</ul>` : '<p>Nothing waits for approval.</p>'}`;
     }
     return html('TaxFinanceAI approvals', `${body || '<p>No company where you are the Owner.</p>'}`
       + '<p><a href="/app/status">Status</a></p>'
       + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">`
       + '<button>Sign out</button></form>');
+  }
+  const sm = path.match(/^\/app\/c\/([^/]+)\/settings$/);
+  if (request.method === 'GET' && sm && UUID_RE.test(sm[1])) {
+    const cos = await call('company_list', {});
+    const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === sm[1]);
+    if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
+    const page = await settingsPage(call, sm[1], csrf, co.legal_name);
+    return html('Company settings', page.body, page.status);
   }
   const m = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);
   if (request.method === 'GET' && m && UUID_RE.test(m[1]) && UUID_RE.test(m[2])) {

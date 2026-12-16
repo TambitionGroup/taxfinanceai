@@ -90,7 +90,13 @@ REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1
                          # REV-023 H2I-B07/H2J-B01/B06/B08: one dispatcher (tfai_api_call) without a channel argument; the
                          # channel only from a protected per-transaction entry written by its entry point; the binding and
                          # session checked after every lock (submitted for the REV-023 delta review)
-                         "api/sql/r23_api_dispatch.sql": "8d9ff96b8edb1628239d1ae054ab6c3941b41206521bb0eb9b414a1853a6b43d"}
+                         "api/sql/r23_api_dispatch.sql": "8d9ff96b8edb1628239d1ae054ab6c3941b41206521bb0eb9b414a1853a6b43d",
+                         # WP-01 GATE-006 and FU-27 item 4: the REV-023 dispatcher plus the declared-parameter check
+                         # (E-PARAM-UNKNOWN) and the rule ID with a refusal; its reverse restores the REV-023 text
+                         # (submitted for the WP-01 independent review)
+                         "api/sql/wp01_api_call.sql": "1cac8a6f2be60c2a5da8bf288a854b24b93b9ca9bc8f0248fb0e21235c3211eb",
+                         "api/sql/wp01_api_call_reverse.sql":
+                             "ec9e8966bdb5e0863b161819d9bea0dee5d31e18e3c4f20f0fe433b74ab3418a"}
 REVIEWED_SQL_SOURCE_RE = re.compile(
     r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
 

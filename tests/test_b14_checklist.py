@@ -7,7 +7,7 @@ import pytest
 
 from .conftest import super_sql
 from .fixtures import make_user
-from .mcp import ok
+from .mcp import ok, settle
 from .test_b03_membership import create_self, grant
 
 FACTS = {"ccpc_status": "CCPC", "hst_registered": True, "itc_records": "INVOICES_RETAINED"}
@@ -21,10 +21,10 @@ def fx(tmp_path_factory, bootstrapped):
     u = {k: make_user(k, tmp) for k in ("OWNER-A",)}
     grant(u["OWNER-A"], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-A Checklist Synthetic")
-    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2025-01-01",
+    settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2025-01-01",
        functional_currency="CAD")
     short = create_self(u["OWNER-A"], "CO-S Short Period Synthetic")
-    ok(u["OWNER-A"], "profile_set", company_id=short, fiscal_year_end="12-31", fiscal_period_start="2026-06-01",
+    settle(u["OWNER-A"], "profile_set", company_id=short, fiscal_year_end="12-31", fiscal_period_start="2026-06-01",
        functional_currency="CAD")
     return {"u": u, "A": a, "S": short}
 

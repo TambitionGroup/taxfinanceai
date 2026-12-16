@@ -18,7 +18,7 @@ from tenancy import authority
 from .b19_world import Inst
 from .conftest import super_sql, synth_email
 from .fixtures import add_member, app_tx, make_user
-from .mcp import code, ok
+from .mcp import call, code, ok
 from .test_b03_membership import create_self, grant, http
 
 REMOVED_TOOLS = ("member_invite", "invitation_accept", "membership_change", "member_list", "company_create_client",
@@ -98,17 +98,24 @@ def test_the_runtime_role_cannot_execute_the_removed_functions(fx):
 
 @pytest.mark.req("SET-012")
 def test_settings_requests_cannot_reach_membership_or_provider_policy(fx):
+    """WP-01 (FSD 1.0 FU-28) retired the request tools; the settings content has no membership or provider-policy
+    key, so neither is reachable through settings."""
     o, a = fx["u"]["OWNER"], fx["A"]
-    for kind in ("MEMBERSHIP", "PROVIDER_POLICY"):
-        assert code(o, "settings_change_propose", company_id=a, kind=kind,
-                    payload={"action": "INVITE", "email": fx["u"]["OTHER"].email, "role": "CPA"}) == "E-INPUT-KIND"
-    # an R0 request of a removed kind (test-only row) can be declined, never applied
+    for tool in ("settings_change_propose", "settings_change_decide"):
+        assert code(o, tool, company_id=a, kind="MEMBERSHIP",
+                    payload={"action": "INVITE", "email": fx["u"]["OTHER"].email, "role": "CPA"}) == "E-UNKNOWN-TOOL"
+    base = ok(o, "settings_get", company_id=a)["current_version_no"]
+    for key, value in (("membership", {"invite": fx["u"]["OTHER"].email, "role": "CPA"}),
+                       ("provider_policy", {"allowed_providers": ["MOCK_A"]})):
+        res = call(o, "settings_submit", company_id=a, base_version_no=base, content={key: value}, unresolved=[])
+        assert res["code"] == "E-SETTINGS-KEY" and res["field"] == key, res
+    # an R0 request of a removed kind (test-only row) stays as it was: listed read-only, applied by nothing
     rid = super_sql("INSERT INTO tfai_settings_change_request (company_id, kind, payload, proposed_by) "
                     "VALUES (%s, 'MEMBERSHIP', %s::jsonb, %s) RETURNING id",
                     [a, '{"action": "INVITE", "role": "CPA", "email": "x@synthetic.invalid"}', o.pk])[0][0]
-    assert code(o, "settings_change_decide", company_id=a, request_id=str(rid), decision="APPLY") == "E-INPUT-KIND"
-    assert ok(o, "settings_change_decide", company_id=a, request_id=str(rid), decision="DECLINE")["status"] == "DECLINED"
-    assert ok(o, "settings_change_propose", company_id=a, kind="PROFILE", payload={"fiscal_year_end": "12-31"})
+    listed = ok(o, "settings_change_list", company_id=a)
+    assert [(r["request_id"], r["status"]) for r in listed["requests"]] == [(str(rid), "OPEN")] and listed["read_only"]
+    assert super_sql("SELECT count(*) FROM tfai_membership WHERE company_id = %s", [a]) == [(1,)]
 
 
 # ---------------------------------------------------------------- SET-001 / SET-012: no second user
@@ -182,7 +189,7 @@ def test_a_fresh_installation_has_exactly_one_user(inst):
                       check=False)
     assert res.returncode != 0 and "E-SECOND-USER" in res.stderr
     assert inst.sql("SELECT username FROM auth_user") == [(inst.first,)]
-    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(5,)]
+    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(6,)]  # WP-01 (head 5 after WP-00)
 
 
 def undo_0013(i):

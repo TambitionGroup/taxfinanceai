@@ -76,6 +76,15 @@
   "company_release": {
    "effect": "DECISION"
   },
+  "cpa_authorization_draft": {
+   "effect": "READ"
+  },
+  "cpa_authorization_list": {
+   "effect": "READ"
+  },
+  "cpa_authorization_record": {
+   "effect": "RECORD"
+  },
   "custody_record": {
    "effect": "USER_ATTESTATION"
   },
@@ -201,14 +210,20 @@
   "release_disposition_record": {
    "effect": "USER_ATTESTATION"
   },
-  "settings_change_decide": {
-   "effect": "DECISION"
-  },
   "settings_change_list": {
    "effect": "READ"
   },
-  "settings_change_propose": {
-   "effect": "RECORD"
+  "settings_confirm": {
+   "effect": "DECISION"
+  },
+  "settings_get": {
+   "effect": "READ"
+  },
+  "settings_submit": {
+   "effect": "CONFIGURE"
+  },
+  "settings_value_confirm": {
+   "effect": "DECISION"
   },
   "skill_activate": {
    "effect": "DECISION"
@@ -329,6 +344,14 @@
    "effect": "TOOL_DISPATCH",
    "note": "Prefix dispatch to the web approval application (worker/src/web.js)"
   },
+  "/app/assets/settings.js": {
+   "effect": "READ",
+   "note": "Static browser script of the Settings view: the shared field rule check (FU-11 item 0)"
+  },
+  "/app/c/{}/settings": {
+   "effect": "READ",
+   "note": "Settings view of one company: accepted and pending settings versions, impact list, edit form (S02-S05, F-090, SET-008)"
+  },
   "/app/callback": {
    "effect": "AUTHENTICATION",
    "hosts": [
@@ -344,6 +367,22 @@
   "/app/p/{}/{}": {
    "effect": "READ",
    "note": "One proposal of a company with its exact version and content hash"
+  },
+  "/app/settings/confirm": {
+   "effect": "DECISION",
+   "note": "settings_confirm with the exact version number and content hash"
+  },
+  "/app/settings/report": {
+   "effect": "DECISION",
+   "note": "workpaper_template_activate with the exact template hash (SET-008)"
+  },
+  "/app/settings/skill": {
+   "effect": "DECISION",
+   "note": "skill_activate with the exact Skill version and delta hash (SET-008)"
+  },
+  "/app/settings/submit": {
+   "effect": "CONFIGURE",
+   "note": "settings_submit: a new settings version from the edit form; changed material values wait for confirmation"
   },
   "/app/signin": {
    "effect": "AUTHENTICATION",
@@ -568,6 +607,14 @@
   },
   "tfai_rollback_reconcile": {
    "effect": "DECISION"
+  },
+  "tfai_settings_render": {
+   "effect": "EXPORT_TO_USER",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
   },
   "tfai_source_recover": {
    "effect": "CUSTODY",

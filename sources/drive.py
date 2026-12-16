@@ -297,12 +297,13 @@ class DriveWriter:
         return self._call("POST", f"{API}/files?{q}", {"content-type": "application/json; charset=utf-8"},
                           json.dumps(meta).encode())["id"]
 
-    def upload(self, name, parent, data, mime):
-        """One multipart upload; returns the new file's id, head revision, size and checksums."""
+    def upload(self, name, parent, data, mime, media=None):
+        """One multipart upload; returns the new file's id, head revision, size and checksums. With ``media`` the
+        data is sent as that type and Drive converts it to ``mime`` (WP-01 OPS-014: text to a Google Doc)."""
         boundary = f"tfai-{secrets.token_hex(16)}"
         meta = json.dumps({"name": name, "parents": [parent], "mimeType": mime}).encode()
         body = (f"--{boundary}\r\ncontent-type: application/json; charset=utf-8\r\n\r\n".encode() + meta
-                + f"\r\n--{boundary}\r\ncontent-type: {mime}\r\n\r\n".encode() + data
+                + f"\r\n--{boundary}\r\ncontent-type: {media or mime}\r\n\r\n".encode() + data
                 + f"\r\n--{boundary}--\r\n".encode())
         q = urllib.parse.urlencode({"uploadType": "multipart",
                                     "fields": "id,headRevisionId,size,md5Checksum,sha256Checksum,parents"})

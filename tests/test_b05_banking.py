@@ -9,7 +9,7 @@ from core.money import AMOUNT_BOUND
 
 from .conftest import super_sql
 from .fixtures import add_member, app_tx, make_user
-from .mcp import call, code, ok
+from .mcp import call, code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_h1_sources import register
 
@@ -46,16 +46,16 @@ def fx(tmp_path_factory, bootstrapped):
     b = create_self(u["OWNER-B"], "CO-B Banking Synthetic")
     add_member(a, u["USER-A"])
     # S03R-04: an import needs the company profile (its functional currency)
-    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+    settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
     usr = u["USER-A"]
 
     def acct(kind, cur, name, ident):
-        return ok(usr, "account_register", company_id=a, kind=kind, currency=cur, institution="Synthetic Bank",
+        return settle(usr, "account_register", company_id=a, kind=kind, currency=cur, institution="Synthetic Bank",
                   display_name=name, identifier=ident)["account_id"]
 
-    return {"u": u, "A": a, "B": b, "bank": acct("BANK", "CAD", "Chequing", "000123456789"),
-            "card": acct("CARD", "CAD", "Visa", "4111111111111111"), "usd_card": acct("CARD", "USD", "USD Visa", "5555"),
+    return {"u": u, "A": a, "B": b, "bank": acct("BANK", "CAD", "Chequing", "6789"),  # WP-01 F-064: last four only
+            "card": acct("CARD", "CAD", "Visa", "1111"), "usd_card": acct("CARD", "USD", "USD Visa", "5555"),
             "bank_map": ok(usr, "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"],
             "card_map": ok(usr, "mapping_create", company_id=a, kind="STATEMENT", spec=CARD_MAP)["mapping_id"]}
 
@@ -81,18 +81,24 @@ def import_bank(fx, rows, opening="1000.00", closing="1150.00", name=None, start
 def test_only_masked_identifiers_are_stored_or_shown(fx):
     u, a = fx["u"], fx["A"]
     listed = ok(u["USER-A"], "account_list", company_id=a)["accounts"]
-    assert {x["masked_identifier"] for x in listed} >= {"********6789", "************1111"}
+    assert {x["masked_identifier"] for x in listed} >= {"****6789", "****1111"}
     stmt, s = import_bank(fx, [("2026-01-05", "Transfer from 000123456789", "250.00", "R1"),
                                ("2026-01-06", "Fee", "-100.00", "R2")], name="stmt-000123456789.csv")
     descs = [r[4] for r in lines(stmt)]
-    assert "000123456789" not in " ".join(descs) and "********6789" in descs[0]
+    assert "000123456789" not in " ".join(descs) and "****6789" in descs[0]  # FU-3 item 5 masking (WP-01)
     dump = " ".join(str(r) for t in ("tfai_account", "tfai_txn_line", "tfai_statement", "tfai_audit_event",
                                      "tfai_exception", "tfai_source_record")
                     for r in super_sql(f"SELECT * FROM {t} WHERE company_id = %s", [a]))
     assert "000123456789" not in dump and "4111111111111111" not in dump
     assert "000123456789" not in str(ok(u["USER-A"], "transaction_list", company_id=a))
-    assert code(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="X",
-                display_name="X", identifier="!!") == "E-INPUT-IDENTIFIER"
+    # WP-01 F-064 (NFR-020): the last four digits only; a full number is refused, never truncated or stored
+    for ident in ("!!", "000123456789", "4111111111111111", "123"):
+        res = call(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="X",
+                   display_name="X", identifier=ident)
+        assert (res["ok"], res["code"], res["rule"], res["field"]) == (False, "E-FIELD-RULE", "F-064", "identifier")
+    dump = " ".join(str(r) for t in ("tfai_settings_version", "tfai_audit_event")
+                    for r in super_sql(f"SELECT * FROM {t}"))
+    assert "000123456789" not in dump and "4111111111111111" not in dump
 
 
 # ---------------------------------------------------------------- FC-03.02/03.03 import and balance
@@ -160,8 +166,9 @@ def test_range_mix_and_currency_errors_store_nothing(fx):
     bad = src(fx, csv_bytes(("date", "description", "amount", "ref", "cur"), [("2026-04-03", "Synthetic", "1.00", "", "XYZ")]),
               "badcur.csv")
     assert stmt_import(fx, bad, fx["bank"], cm["mapping_id"], "2026-04-01", "2026-04-30", "0", "1.00")["code"] == "E-CURRENCY"
-    assert code(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="XYZ", institution="X",
-                display_name="X", identifier="1234") == "E-CURRENCY"
+    res = call(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="XYZ", institution="X",
+               display_name="X", identifier="1234")
+    assert (res["code"], res["rule"], res["field"]) == ("E-FIELD-RULE", "F-063", "currency")  # WP-01 field rule
     assert super_sql("SELECT (SELECT count(*) FROM tfai_statement), (SELECT count(*) FROM tfai_txn_line)")[0] == before
 
 
@@ -255,7 +262,7 @@ def test_transfer_and_card_payment_are_classified_not_expense(fx):
     ev = ok(usr, "transfer_pair", company_id=a, line_a=line_ids(bstmt)[0], line_b=line_ids(cstmt)[0])["event_id"]
     assert super_sql("SELECT kind, amount_minor, currency FROM tfai_economic_event WHERE id = %s", [ev])[0] == \
         ("CARD_SETTLEMENT", 30000, "CAD")
-    sav = ok(usr, "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    sav = settle(usr, "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
              display_name="Savings", identifier="9876")["account_id"]
     s1 = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-07-16", "Synthetic in", "50.00", "")]), "sav.csv")
     st1 = stmt_import(fx, s1, sav, fx["bank_map"], "2026-07-01", "2026-07-31", "0.00", "50.00")["statement_id"]

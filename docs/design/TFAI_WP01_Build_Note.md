@@ -1,0 +1,124 @@
+# WP-01 build note: company settings, single-user model, CPA authorization record, account-number rule
+
+| Field | Value |
+|---|---|
+| Packet | WP-01 (release R1a), FSD 1.0 FU-3 item 5, FU-4, FU-9, FU-11 item 0, FU-23, FU-27, FU-28, FU-33 (a), FU-35 |
+| Authority | D-13 (TFAI-DEC-REBASELINE-001; TFAI-DEC-BASELINE-V1-001 §4). Owner instructions 2026-12-16 15:40 UTC ("你能在local做，就在local做": build and test locally) and 15:41 UTC ("QA环境也做": QA Neon project and QA Worker only) |
+| Plan | `/mnt/project-files/r1a/WP-01_Plan.md` (project files). The plan's decision card on the CORE-015 batch clause is unanswered; the build follows its recommended option (batch clause tested with GATE-004 in R1b, NOT_EXECUTED here) |
+| Branch | `r1a/wp-01-settings`, stacked on the WP-00 branch (`r1a/wp-00-engineering-base`, PR #46) |
+| Status | IMPLEMENTED and builder-TESTED on the local PostgreSQL 17 cluster (§9). Not independently reviewed; not accepted. Production untouched |
+
+## 1. What was built
+
+| # | Plan item | Built | Main files |
+|---|---|---|---|
+| 1 | Field rule file | Generator from `docs/design/TFAI_PWA_Field_Rule_Table.csv` to one rule file with the 75 R1a rules (the 4 generic types included); the same file feeds K3 (`tfai_field_rule`, `tfai_field_require`, refusal `E-FIELD-RULE` with the rule ID and no state change) and the Worker; `--check` fails the build on drift. Test vectors shared by K3 and the Worker | `tools/field_rules.py`, `proposals/rules/tfai_field_rules.json`, `worker/src/field_rules.js`, `worker/src/field_check.js`, `proposals/sql/wp01_field_rules*.sql`, `tests/data/wp01_field_vectors.json` |
+| 2 | Settings versions | `tfai_settings_version` (PENDING_CONFIRMATION, ACCEPTED, SUPERSEDED; nothing deleted), materiality against ACCEPTED, at most one pending, `E-SETTINGS-STALE`, first version always pending, credential values refused, provenance per value (ENTERED, USER_CONFIRMED, SOURCE_VERIFIED, CPA_CONFIRMED), unresolved fields listed in `settings_get` and the worklist, `E-SETTING-UNCONFIRMED`. Installation-wide uniqueness of short code and BN9 (`tfai_company_key`) | `proposals/sql/wp01_settings.sql`, migration `proposals/0004` |
+| 3 | Impact list and staleness | Impact list before confirmation; after confirmation the affected periods, proposals, workpapers and checklists are STALE (`tfai_settings_stale`), an APPROVED proposal becomes APPROVED_STALE with a correction draft through the R0 mechanism; a change to a FINALIZED period is refused (`E-PERIOD-FINALIZED`) | same |
+| 4 | Tools | `settings_get`, `settings_submit`, `settings_confirm` (binds version number and content hash), `settings_value_confirm`; `settings_change_propose` and `settings_change_decide` removed (`E-TOOL-UNKNOWN`); `settings_change_list` read-only; R0 `profile_set`, `account_register` and `ledger_designate` now submit a settings version; an unknown parameter such as `capacity` is refused; scope guard updated | same; `api/sql/wp01_api_call.sql` (migration `api/0012`), `governance/TFAI_Scope_Guard.json` |
+| 5 | Web views | `/app/c/<company>/settings`: forms S02 to S05 and S08 (F-090, F-096…F-098) with the SET-008 lists; each input carries its rule ID and is checked on change and on submit by the Worker's copy of the rule file; the confirm view shows every value, the version number, the content hash and the impact list; the status view shows the books-and-records location (NFR-017) | `worker/src/settings_view.js`, `worker/src/web.js` |
+| 6 | Google Doc rendition | K3 builds the rendition of the ACCEPTED version; the Owner-run command `tfai_settings_render` writes it as a Google Doc into the company's EXPORTS root with the export writer (`drive.file`) and records file id and version; pending versions produce none; the Doc is never read back | `proposals/sql/wp01_settings_rendition.sql` (migration `proposals/0006`), `sources/custody.py` `settings_render`, `sources/management/commands/tfai_settings_render.py`, `sources/drive.py` |
+| 7 | CPA authorization record | `cpa_authorization_record`, `cpa_authorization_list` (versions with history, document source, reference, dates) and `cpa_authorization_draft` (draft from the template with the profile values and the CPA name and firm given in the call). No K3 function or tool reads the record when deciding | `proposals/sql/wp01_cpa_authorization.sql` (migration `proposals/0005`) |
+| 8 | Account-number rule | `last4` only (F-064); `statement_import` by `account_last4` (with optional institution): no match `E-NOT-FOUND`, more than one `E-ACCOUNT-AMBIGUOUS`; masking v2 (§3.3) of free text before it is written: statement descriptions and file names (R0 path), exception notes and resolution text, the settings note F-029, the CPA note F-154; an alias (F-060) or reference (F-150) holding a run is refused | `sources/sql/wp01_masking.sql` (migration `sources/0007`) |
+| 9 | Single user at scale | One user with 100 companies, sampled cross-company reads empty; text scan of tool names and descriptions, Worker strings, templates and the CPA template for role, invitation, member, approver, reviewer and approval-level wording | `tests/test_wp01_settings.py` |
+| 10 | No self-deletion check | Static check over installed functions and forward migrations for DELETE, TRUNCATE, DROP TABLE/SCHEMA/DATABASE/OWNED, DROP COLUMN, DeleteModel and RemoveField, against an allow-list; planted cases fail; no scheduled job | `tests/test_wp01_no_self_delete.py` |
+| 11 | Profiles and documents | Installation guide with one path per profile; hosting locations and recovery targets in the architecture companion and the runbook; `hosting` in the release record and its PRE_DEPLOYMENT check; QA test script; runbook entry for the rendition command; field rule verification | `docs/runbook/TFAI_Installation_Guide.md`, `docs/architecture/TFAI_Hosting_and_Recovery_Targets.md`, `docs/runbook/TFAI_Runbook.md` §0 and §8.1a, `tools/release_evidence.py`, `governance/templates/TFAI_Release_Record_Template.json`, `docs/runbook/TFAI_QA_Test_Script.md`, `docs/design/TFAI_WP01_Rule_Verification.md` |
+
+## 2. Builder additions to the PWA field rule table
+
+The settings content needs fields the approved table did not list. They are added as rows marked "WP-01 builder addition (TFAI_WP01_Build_Note §2)", status PROPOSED, for the reviewer to accept or reject:
+
+| Rows | Why |
+|---|---|
+| F-023 functional currency | An R0 profile field (B-06) carried into the settings |
+| F-024…F-027 records locations, F-028 CRA arrangement | NFR-017: where the ledger data, the Drive folder, the backup and the hosting are kept; any `OUTSIDE_CANADA` shows "CRA records arrangement required" until F-028 is recorded |
+| F-029 settings note | FU-4 non-material change class; masked (§3.3) |
+| F-055 first Yearly-Intake fiscal year, F-056 period status | SET-004 and SET-006 (FINALIZED periods) |
+| F-068 Skill activation, F-069 report choice | SET-008 lists |
+| F-150…F-156 CPA authorization record and draft | SET-013, SET-014; F-155 and F-156 fill the draft only and are not stored |
+
+Four rules were checked against primary sources (`TFAI_WP01_Rule_Verification.md`): F-013 nine digits (no check digit published), F-020 form and first letters (the D F I O Q U exclusion is not stated by Canada Post and is not coded), F-022 NANP form, F-053 at most 371 days (Income Tax Act s. 249.1(1)(a); the earlier CRA citation was replaced).
+
+## 3. Readings (stated for the reviewer)
+
+### 3.1 Settings
+
+1. R0 profile versions become ACCEPTED settings version 1 of their company (R0 data was in use). "First version always pending" applies to companies created from WP-01 on.
+2. `profile_get` keeps working and reads the accepted version; `profile_set`, `account_register` and `ledger_designate` keep their names for the AI hosts and submit a settings version that the user confirms.
+3. SOURCE_VERIFIED and CPA_CONFIRMED need a registered source that the user marked VERIFIED and whose verified text contains the value; the per-value match with extraction records comes with WP-03.
+4. The impact list and staleness reuse the R0 profile-staleness mechanism for the settings producer only; the general FU-15 graph is WP-03.
+5. Known limitation carried from R0: R0 stale flags on proposals are kept as R0 sets them; the settings stale table adds the WP-01 consumers.
+
+### 3.2 CPA record and rendition
+
+1. The CPA authorization record is tools only in R1a (no web view); the draft takes the CPA name and firm in the call (F-155, F-156) and does not store them.
+2. The rendition is written only by an Owner-run Operator command (H-2: the runtime never calls Drive), uploaded as a Google Doc by the multipart upload's metadata MIME type. The real Drive write is Owner-run (§6).
+
+### 3.3 Account numbers (masking v2)
+
+1. A run of 8 or more digits, with single spaces or dashes between them, becomes `****` plus its last four digits. The integer part of a decimal amount is not a run.
+2. Kept as written: UUIDs, ISO dates, BN15 (nine digits, RT, four digits) and lower-case hex digests of exactly 40 or 64 characters. Phone numbers and compact dates (YYYYMMDD) are masked.
+3. Masked before the write: statement descriptions and file names, exception notes and resolution text, the settings note (F-029), the CPA note (F-154). An alias (F-060) or reference (F-150) holding a run is refused by K3 (`E-FIELD-RULE`); the browser's format check accepts it and K3 decides.
+4. Not masked: legal and operating names and address fields (a numbered company's name is a run of digits by design); declared identifier fields (F-013 BN9, F-014, F-037, F-042 program accounts) are stored in full.
+5. `company_list` keeps its R0 `role` field (always `OWNER`) for R0 client compatibility; it is not user-visible text.
+6. The leak scan skips identifier, locator, digest and credential fields by key name (`id`, `sha256`, `md5`, `hash`, `revision`, `commit`, `digest`, `password`), Drive folder chains, the BN9 in the profile and in `tfai_company_key`, and the secret sentinel.
+7. Server log: `log_parameter_max_length_on_error` is 0 by default, so a failing statement's bound parameters are not logged; refused tool calls return through `tfai_api_call` and are not logged at all. Pinning the setting per role is an installation step to confirm on Neon (§6). The Worker logs only an error's name.
+
+### 3.4 Deletion and profiles
+
+1. NFR-013 allow-list: `tfai_op_truncate` (B-19 restore into a fresh install; owned by `tfai_svc`, no application role can execute it), the tool-catalogue rewrites in `sources/0005`, `tenancy/0013` and `proposals/0004`, the empty-table drop of `tfai_source_blob` in `sources/0005`, and the web-login cleanup in `operations/0006`. Technical tables that expire by design (call entries, channel nonces, web logins, operation transactions) are not business tables. WP-09a adds reset, archive, delete and backup rotation to the allow-list. Reverse migrations are not read.
+2. Deployment profiles are an installation choice recorded in the instance notes. ORDINARY and CPA behave identically and MAINTAINER differs only by its QA resources, so no code reads a `deployment_profile` setting (FSD 1.0 FU-9 names it a configuration item; nothing depends on it in R1a).
+
+## 4. Findings
+
+| # | Finding | Handling |
+|---|---|---|
+| WP01-F1 | R0 keeps the verbatim text of a text source (CSV) in `tfai_source_text`, unmasked, for parsing; it is also in the backup. This conflicts with NFR-020 (a) and FU-3 ("the original stays in Drive"). | Excluded from the leak scan by name, and the test asserts the seed is present there so the finding stays visible. To be settled with WP-03 intake (mask, or keep only in Drive) |
+| WP01-F2 | The production and QA Neon projects are in AWS US East 2 (Ohio); Neon offers this account no Canadian region. | Stated in the hosting documents; F-027 should be `OUTSIDE_CANADA` for this installation, which shows "CRA records arrangement required" until F-028 is recorded. Owner decision, not a builder one |
+| WP01-F3 | The R0 Operator backup cannot run on Neon (ISSUE-0027, from WP-00). | Unchanged; WP-09a |
+
+## 5. Requirement to test map
+
+| Requirement | Tests |
+|---|---|
+| UI-017 | `test_wp01_field_rules.py` (6), `test_wp01_settings.py::test_every_settings_view_input_maps_to_one_r1a_rule_and_k3_agrees`, Worker node tests |
+| SET-004, SET-005, SET-006, SET-008, GATE-006, NFR-017 | `test_wp01_settings.py` |
+| SET-001 | `test_wp00_single_user.py`; `test_wp01_profiles.py` (guide) |
+| SET-012 | `test_wp00_single_user.py`; `test_wp01_settings.py` (100 companies, text scan) |
+| CORE-015 | `test_wp01_settings.py` text scan (negative clause only) |
+| SET-013, SET-014 | `test_wp01_cpa.py` |
+| OPS-014 | `test_wp01_rendition.py`; `test_wp01_profiles.py` (README_DOCS) |
+| NFR-020 | `test_wp01_masking.py` |
+| NFR-013 | `test_wp01_no_self_delete.py`; `test_b20_export.py` (4) |
+| NFR-015, OPS-010 | `test_wp01_profiles.py` |
+
+## 6. Not executed in WP-01, with the packet that completes it
+
+| Item | Status | Reason |
+|---|---|---|
+| CORE-015 batch approval clause | NOT_EXECUTED | Batch approval is GATE-004 (R1b); intake and extraction runs are WP-02/WP-03 |
+| SET-005 SOURCE_VERIFIED from an extracted value | NOT_EXECUTED | WP-03 extraction records |
+| NFR-020 PDF and image documents; BN15 field F-076; TFAI-BACKUP-3 backup | NOT_EXECUTED | WP-03; R1b; WP-09a |
+| NFR-013 (3) after a company reset | NOT_EXECUTED | WP-09a |
+| NFR-015 measured RPO and RTO | NOT_EXECUTED | WP-09b drill (R1b) |
+| OPS-006 tester run through tools | NOT_EXECUTED | Needs a QA OAuth client and the independent tester; the QA environment run is Owner-run (`release/qa/README.md`) |
+| OPS-014 real Drive write of the rendition | NOT_EXECUTED by the builder | Owner-run command (`tfai_settings_render`) |
+| `log_parameter_max_length_on_error` on Neon | Read-only check on the QA project | §8 |
+
+## 7. Changed R0 tests
+
+| Test | Change |
+|---|---|
+| `test_b05_banking.py`, `test_b10_skills.py`, `test_h1_sources.py`, `test_h2_i1_custody.py` | Expected masked text follows masking v2 (`****` plus the last four digits); `test_h1_sources.py` also asserts an ISO date stays |
+| `test_b03_membership.py` | The WP-01 tables are tenant tables with forced row-level security; `tfai_field_rule` is global design data |
+| `test_b11_inventory.py`, `test_static_inventory.py` and others | New tools and commands registered; retired settings tools removed; descriptions without role wording |
+| `test_b20_export.py` | Custody status test marked NFR-013 (4) |
+| `test_wp00_release_evidence.py` | Release records carry `hosting` (NFR-015) |
+
+## 8. QA environment
+
+Per the Owner's instruction, the QA steps use the QA Neon project and the QA Worker only. The builder reads the QA project through the Neon connector (read-only checks such as `SHOW log_parameter_max_length_on_error`); the upgrade and Worker deployment of the commit run in the Owner's WSL with `release/qa/qa_run.sh <commit>` (README `release/qa/README.md`).
+
+## 9. Builder test results
+
+Recorded in `evidence/r1a/wp01/` with the commit each run used.

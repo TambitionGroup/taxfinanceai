@@ -87,8 +87,9 @@ def test_derived_text_and_filenames_mask_long_digit_runs(fx):
     row = super_sql("SELECT s.original_filename, t.body FROM tfai_source_record s JOIN tfai_source_text t "
                     "ON t.company_id = s.company_id AND t.sha256 = s.extracted_text_sha256 WHERE s.id = %s",
                     [r["source_id"]])[0]
-    assert row[0] == "statement-********6789.pdf"
-    assert "000123456789" not in row[1] and "********6789" in row[1] and "15000000000000.00" in row[1]
+    assert row[0] == "statement-****6789.pdf"  # FU-3 item 5 masking (WP-01): "****" and the last four
+    assert "000123456789" not in row[1] and "****6789" in row[1] and "15000000000000.00" in row[1]
+    assert "2026-01-31" in row[1]  # an ISO date is not an account number
 
 
 def test_member_transition_with_version_reason_and_audit(fx):

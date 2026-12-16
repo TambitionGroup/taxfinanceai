@@ -6,7 +6,7 @@ import pytest
 
 from .conftest import super_sql
 from .fixtures import add_member, app_tx, make_user
-from .mcp import code, ok
+from .mcp import code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
@@ -22,7 +22,7 @@ def fx(tmp_path_factory, bootstrapped):
     for key, owner, name in (("A", "OWNER-A", "CO-A Workpaper Synthetic"), ("B", "OWNER-B", "CO-B Workpaper Synthetic")):
         cid = create_self(u[owner], name)
         add_member(cid, u["CPA-AB"])
-        ok(u[owner], "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+        settle(u[owner], "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
            functional_currency="CAD")
         tpl = ok(u[owner], "workpaper_template_list", company_id=cid)["templates"]
         gen = [t for t in tpl if t["template_id"] == "GENERIC_DRAFT_V1"][0]
@@ -32,7 +32,7 @@ def fx(tmp_path_factory, bootstrapped):
     add_member(out["A"], u["USER-A"])
     out["src"] = register(u["USER-A"], out["A"], b"Synthetic receipt OFFICE 40.00 CANARY-WPA\n",
                           f"r-{uuid.uuid4().hex[:6]}.txt")["source_id"]
-    acct = ok(u["USER-A"], "account_register", company_id=out["A"], kind="BANK", currency="CAD", institution="Synthetic",
+    acct = settle(u["USER-A"], "account_register", company_id=out["A"], kind="BANK", currency="CAD", institution="Synthetic",
               display_name="Chq", identifier="1111")["account_id"]
     m = ok(u["USER-A"], "mapping_create", company_id=out["A"], kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     s = register(u["USER-A"], out["A"], csv_bytes(("date", "description", "amount", "ref"), [("2026-05-03", "Synthetic rent", "-900.00", "")]),
@@ -143,7 +143,7 @@ def test_draft_export_is_labelled_complete_and_single_company(fx):
     for text in (md, csv_text):  # T10-03
         assert "CANARY-COB" not in text and str(fx["B"]) not in text and "CO-B" not in text
     assert code(fx["u"]["OWNER-B"], "workpaper_export", company_id=fx["B"], workpaper_id=wp["workpaper_id"]) == "E-NOT-FOUND"
-    ok(fx["u"]["OWNER-A"], "profile_set", company_id=fx["A"], fiscal_year_end="12-31", fiscal_period_start="2026-02-01",
+    settle(fx["u"]["OWNER-A"], "profile_set", company_id=fx["A"], fiscal_year_end="12-31", fiscal_period_start="2026-02-01",
        functional_currency="CAD")
     assert ok(fx["u"]["USER-A"], "workpaper_export", company_id=fx["A"], workpaper_id=wp["workpaper_id"])["stale"] is True
 

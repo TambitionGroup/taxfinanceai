@@ -12,8 +12,10 @@ Release record (schema ``tfai-release-record/1``, template ``governance/template
 * the six release steps (build, tests, migration, QA deployment, backup check, restore drill) and the eight test sets
   are derived from the records at the release commit: a record at another commit is rejected as stale, a step or set
   without a record is NOT_EXECUTED, and only PASS counts as passed (BLOCKED and NOT_EXECUTED never do);
-* the PRE_DEPLOYMENT check needs every step and test set PASS at the release commit, the RTM diff link and a PASS
-  ID-consistency record (REL-005); while it fails, only the deployment is blocked: the other checks still run;
+* the PRE_DEPLOYMENT check needs every step and test set PASS at the release commit, the RTM diff link, a PASS
+  ID-consistency record (REL-005) and the ``hosting`` values of the installation (NFR-015: database region, Worker
+  deployment, Google Drive location, RPO and RTO targets, as the runbook states them); while it fails, only the
+  deployment is blocked: the other checks still run;
 * the timeline holds the five Owner-visible steps (PR, builder evidence, independent review, Owner authorization,
   Owner acceptance), each once, with its link and the release commit, in that order; DEPLOYED only after the
   authorization and a passed PRE_DEPLOYMENT check; authorization and acceptance only from the Owner.
@@ -57,6 +59,9 @@ FIVE_STEPS = ("PR", "BUILDER_EVIDENCE", "INDEPENDENT_REVIEW", "OWNER_AUTHORIZATI
 TIMELINE_KINDS = FIVE_STEPS + ("PRE_DEPLOYMENT_PASSED", "DEPLOYED")
 OWNER_ONLY = ("OWNER_AUTHORIZATION", "OWNER_ACCEPTANCE")
 ACTOR_ROLES = ("OWNER", "BUILDER", "INDEPENDENT")
+# NFR-015: where the installation runs and what it promises, stated in plain terms in every release record
+HOSTING_KEYS = ("database_region", "worker_deployment", "drive_location", "rpo_target", "rto_target")
+PLACEHOLDER = re.compile(r"^(?:|tbd|todo|n/?a|unknown|replace.*|<.*>)$", re.IGNORECASE)
 SHA = re.compile(r"^[0-9a-f]{40}$")
 REQ_ID = re.compile(r"^[A-Z]{2,5}-[0-9]{3}(\.[A-Z])?$")  # SET-001.D, SET-012.D exist in the register
 WORK_PACKET = re.compile(r"^WP-[0-9]{2}[a-z]?$")
@@ -258,6 +263,11 @@ def check_pre_deployment(rel: dict, derived: dict) -> list[str]:
         gaps.append("release_commit is missing")
     if not isinstance(rel.get("rtm_diff_link"), str) or not LINK.match(rel.get("rtm_diff_link") or ""):
         gaps.append("rtm_diff_link is missing")
+    hosting = rel.get("hosting") if isinstance(rel.get("hosting"), dict) else {}
+    for k in HOSTING_KEYS:
+        v = hosting.get(k)
+        if not isinstance(v, str) or PLACEHOLDER.match(v.strip()):
+            gaps.append(f"hosting.{k} is missing (NFR-015)")
     for s in RELEASE_STEPS + ("ID_CONSISTENCY",):
         st = derived["steps"][s]
         if st["status"] != "PASS":

@@ -4,7 +4,7 @@
 # cluster at the same endpoint as the tests, after inventory and dependency checks,
 # holding the harness lock for the whole run; no flag can disable the checks.
 # Required env: TFAI_PG_SUPER_URL. Optional: TFAI_DB_HOST/PORT (default 127.0.0.1/5432),
-# TFAI_DB_NAME (default tfai_test_main).
+# TFAI_DB_NAME (default tfai_test_main), TFAI_PG_LOG (the cluster's server log, read by the NFR-020 log scan).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${TFAI_PG_SUPER_URL:?}"

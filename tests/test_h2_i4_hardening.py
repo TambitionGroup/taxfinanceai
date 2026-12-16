@@ -229,7 +229,7 @@ def rb(tmp_path_factory, bootstrapped):
     tgt.manage("tfai_restore", "--archive", str(archive), "--identity", str(key))
     src.manage("tfai_maintenance", "--off")
     # the abandoned branch after the branch point: a company change, instance-level changes, an unaudited revocation
-    src.ok(one.owner, "profile_set", company_id=one.cid, fiscal_year_end="12-31", fiscal_period_start="2026-02-01",
+    src.settle(one.owner, "profile_set", company_id=one.cid, fiscal_year_end="12-31", fiscal_period_start="2026-02-01",
            functional_currency="CAD")  # WP-00: was a CPA invitation (no membership tools since FU-35)
     src.manage("tfai_entitlement", "--email", two.owner["email"], "--grant", "COMPANY_CREATE")
     src.sql("UPDATE tfai_connection SET revoked_at = now() WHERE user_id = %s", [one.usr["id"]])

@@ -11,7 +11,7 @@ import pytest
 
 from .conftest import super_sql
 from .fixtures import add_member, app_tx, make_user
-from .mcp import call, code, ok
+from .mcp import call, code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import LINES, approved, decide, proposal
@@ -40,13 +40,13 @@ def company(users, readback_key="LEDGER_ENTRY_ID", spec=KEY_ONLY, identity="synt
     a = create_self(u["OWNER-A"], f"CO-L {uuid.uuid4().hex[:6]} Synthetic")
     for k, role in (("USER-A", "USER"), ("CPA-A", "CPA")):
         add_member(a, u[k])
-    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+    settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
-    acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    acct = settle(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name="Chequing", identifier="4321")["account_id"]
     smap = ok(u["USER-A"], "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     lmap = ok(u["USER-A"], "mapping_create", company_id=a, kind="LEDGER_SNAPSHOT", spec=spec)["mapping_id"]
-    ok(u["OWNER-A"], "ledger_designate", company_id=a, system_name="Synthetic Books", ledger_identity=identity,
+    settle(u["OWNER-A"], "ledger_designate", company_id=a, system_name="Synthetic Books", ledger_identity=identity,
        readback_key=readback_key, snapshot_mapping_id=lmap)
     return {"u": u, "A": a, "acct": acct, "map": smap, "lmap": lmap, "n": [0], "identity": identity}
 
@@ -201,7 +201,7 @@ def test_different_amount_is_mismatch_with_field_list(users):
 def test_unrelated_entry_reusing_the_key_mismatches_and_superseded_designation_rows_are_ignored(users):
     fx = company(users)
     old = snapshot(fx, entry("JE-T416"))  # a matching entry, but exported under designation D1
-    ok(fx["u"]["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books", ledger_identity=fx["identity"],
+    settle(fx["u"]["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books", ledger_identity=fx["identity"],
        readback_key="LEDGER_ENTRY_ID", snapshot_mapping_id=fx["lmap"])  # D2, same ledger
     att = posted(fx, key="JE-T416")
     again = ok(fx["u"]["USER-A"], "readback_evaluate", company_id=fx["A"], snapshot_id=old["snapshot_id"])
@@ -323,7 +323,7 @@ def test_key_uniqueness_spans_redesignation_of_the_same_ledger(users):
                      readback_key="LEDGER_ENTRY_ID", snapshot_mapping_id=fx["lmap"])
     assert code(fx["u"]["OWNER-A"], "ledger_designate", **designate) == "E-LEDGER-PENDING"
     assert result_for(snapshot(fx, entry("JE-T425")), att)["result"] == "MATCH"
-    ok(fx["u"]["OWNER-A"], "ledger_designate", **dict(designate, ledger_identity=fx["identity"].upper()))
+    settle(fx["u"]["OWNER-A"], "ledger_designate", **dict(designate, ledger_identity=fx["identity"].upper()))
     p3 = approved(fx)
     assert code(fx["u"]["USER-A"], "posting_attest", company_id=fx["A"], proposal_id=p3["proposal_id"],
                 lock_version=p3["lock_version"], external_key="JE-T425") == "E-ATTEST-KEY-USED"
@@ -392,7 +392,7 @@ def test_snapshot_inputs_and_mappings_are_validated(users):
     hdr = dict(KEY_ONLY, header_rows="2", period_start_label="From", period_end_label="To")
     hx = company(users)
     hmap = ok(u["USER-A"], "mapping_create", company_id=hx["A"], kind="LEDGER_SNAPSHOT", spec=hdr)["mapping_id"]
-    ok(u["OWNER-A"], "ledger_designate", company_id=hx["A"], system_name="Synthetic Books", ledger_identity=hx["identity"],
+    settle(u["OWNER-A"], "ledger_designate", company_id=hx["A"], system_name="Synthetic Books", ledger_identity=hx["identity"],
        readback_key="LEDGER_ENTRY_ID", snapshot_mapping_id=hmap)
     snap = snapshot(hx, data=ledger_csv(entry("JE-HDR"), preamble=("From,2026-03-01", "To,2026-03-31")),
                     coverage_basis="EXPORT_HEADER", period_start=None, period_end=None)

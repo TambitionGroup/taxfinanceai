@@ -8,7 +8,7 @@ import pytest
 
 from .conftest import super_sql
 from .fixtures import add_member, app_tx, make_user, revoke_member
-from .mcp import call, code, ok
+from .mcp import call, code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b06_proposals import LINES
 from .test_b05_banking import BANK_MAP, csv_bytes
@@ -35,9 +35,9 @@ def company(users):
     a = create_self(u["OWNER-A"], f"CO-A {uuid.uuid4().hex[:6]} Synthetic")
     for k, role in (("USER-A", "USER"), ("CPA-AB", "CPA"), ("USER-X", "USER")):
         add_member(a, u[k])
-    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+    settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
-    acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    acct = settle(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name="Chequing", identifier="4321")["account_id"]
     smap = ok(u["USER-A"], "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     src = register(u["USER-A"], a, csv_bytes(("date", "description", "amount", "ref"), [("2026-03-05", "Synthetic", "-120.00", "")]),
@@ -159,6 +159,7 @@ def test_offboarding_exports_and_deletes_nothing(users):
 
 # ---------------------------------------------------------------- FC-10.08 custody (T12-06)
 @pytest.mark.tid("T12-06")
+@pytest.mark.req("NFR-013")  # (4) the R0 custody status record behaves as in R0
 def test_custody_status_is_append_only_with_evidence(users):
     fx = company(users)
     u, a = fx["u"], fx["A"]

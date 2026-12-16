@@ -17,7 +17,7 @@ from sources import custody, drive, extract
 from . import h2
 from .conftest import migrator_dsn, super_sql
 from .fixtures import add_member, make_user
-from .mcp import code, ok
+from .mcp import code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b04_sources import searchable_pdf
 from .test_b05_banking import BANK_MAP
@@ -345,9 +345,9 @@ def pfx(tmp_path_factory, bootstrapped):
     grant(u["OWNER-A"], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-C H2 Consumers Synthetic")
     add_member(a, u["USER-A"])
-    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+    settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
-    acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    acct = settle(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name="Chequing", identifier="4321")["account_id"]
     mapping = ok(u["USER-A"], "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     return {"u": u, "A": a, "acct": acct, "map": mapping, "n": [0]}

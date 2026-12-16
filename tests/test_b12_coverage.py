@@ -5,7 +5,7 @@ import pytest
 
 from .conftest import super_sql
 from .fixtures import add_member, make_user
-from .mcp import code, ok
+from .mcp import code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
@@ -22,14 +22,14 @@ def fx(tmp_path_factory, bootstrapped):
     for owner, cid in ((u["OWNER-A"], a), (u["OWNER-B"], b)):
         add_member(cid, u["CPA-AB"])
         # S03R-04: an import needs the company profile (its functional currency)
-        ok(owner, "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+        settle(owner, "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
            functional_currency="CAD")
     return {"u": u, "A": a, "B": b}
 
 
 def account(fx, cid):
     who = fx["u"]["CPA-AB"]
-    acct = ok(who, "account_register", company_id=cid, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    acct = settle(who, "account_register", company_id=cid, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name=f"Chq {uuid.uuid4().hex[:4]}", identifier="5555")["account_id"]
     mapping = ok(who, "mapping_create", company_id=cid, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     return acct, mapping

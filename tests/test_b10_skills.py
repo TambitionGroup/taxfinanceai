@@ -14,7 +14,7 @@ from django.core.management import call_command
 
 from .conftest import app_dsn, super_sql
 from .fixtures import add_member, make_user, revoke_member, set_policy
-from .mcp import call, code, cred_of, ok
+from .mcp import call, code, cred_of, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
@@ -55,8 +55,8 @@ def skill_company(users, owner="OWNER-A", members=(("USER-A", "USER"), ("CPA-A",
     a = create_self(o, f"CO-S {uuid.uuid4().hex[:6]} Synthetic")
     for k, role in members:
         add_member(a, u[k])
-    ok(o, "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01", functional_currency="CAD")
-    acct = ok(o, "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    settle(o, "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01", functional_currency="CAD")
+    acct = settle(o, "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name="Chequing", identifier="4321")["account_id"]
     smap = ok(o, "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     rows = [(f"2026-06-{i + 1:02d}", d, "-25.00", "") for i, d in enumerate(descriptions)]
@@ -151,7 +151,7 @@ def test_payload_holds_only_the_current_company_masked_and_no_secret(users, monk
     res = run_once(relay(co_b, "OWNER-B"), co_b["A"], t, mock)
     assert res["accepted"] is True and len(mock.captured) == 1
     blob = json.dumps(mock.captured[0])
-    assert "CO-B Synthetic SOFTWARE" in blob and "*******8901" in blob  # masked identifier
+    assert "CO-B Synthetic SOFTWARE" in blob and "****8901" in blob  # masked identifier (FU-3 item 5 masking, WP-01)
     assert "CANARY-COA" not in blob and str(co_a["A"]) not in blob and str(co_b["A"]) not in blob
     assert not set(re.findall(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", blob)) - {res["run_id"]}
     stored = json.dumps([r[0] for r in super_sql(

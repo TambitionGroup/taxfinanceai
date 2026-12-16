@@ -15,7 +15,7 @@ import pytest
 
 from .conftest import app_dsn, migrator_dsn, super_dsn
 from .fixtures import add_member, make_user
-from .mcp import ok
+from .mcp import ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import event
@@ -57,9 +57,9 @@ def pending_proposals(u, a):
     """H-2 §13: two proposals of the Owner's company waiting for approval (prepared by a USER member); the
     memo of the first holds markup, which the web approval page must show as text."""
     add_member(a, u["USER-WK"])
-    ok(u["OWNER-WK"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+    settle(u["OWNER-WK"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
-    acct = ok(u["USER-WK"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    acct = settle(u["USER-WK"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name="Chequing", identifier="4321")["account_id"]
     mapping = ok(u["USER-WK"], "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     fx = {"u": {"USER-A": u["USER-WK"], "OWNER-A": u["OWNER-WK"]}, "A": a, "acct": acct, "map": mapping, "n": [0]}

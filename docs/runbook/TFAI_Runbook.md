@@ -9,6 +9,20 @@
 
 Never put a secret in a file in this repository, in a chat, or in a ticket. Every secret below goes into the Cloudflare secret store (`wrangler secret put`) or into an Operator-only environment variable.
 
+## 0. Hosting locations and recovery targets (NFR-015; WP-01)
+
+Plain statement for this installation; the reasons and sources are in `docs/architecture/TFAI_Hosting_and_Recovery_Targets.md`. Every release record repeats these values in `hosting`; `tools/release_evidence.py check-release` reports a missing value as a PRE_DEPLOYMENT gap.
+
+| Item | Value |
+|---|---|
+| Database region | Neon, AWS US East 2 (Ohio), United States, for both the production and the QA project. Neon offers no Canadian region to this account (checked 2026-12-16) |
+| Worker deployment | Cloudflare Workers Free, global network, no placement setting: each request runs in the Cloudflare data center closest to where it was received. The Worker keeps no business records |
+| Google Drive location | The Owner's Google account. Google chooses where the files are stored; no Canadian location can be selected or shown |
+| RPO target | 24 hours (nightly encrypted backup set in Drive from WP-09a; until then, the age of the last Owner-run `tfai_backup`) |
+| RTO target | 2 working days (restore of the Drive set into a fresh Neon database, TFAI-BDR-S3-001 §11) |
+
+Records location (NFR-017): with the database in the United States, set F-027 to `OUTSIDE_CANADA`; the status view then shows "CRA records arrangement required" until F-028 holds the arrangement or permission reference.
+
 ## 1. Accounts and tools (Owner)
 
 | Item | Plan | Note |
@@ -144,6 +158,12 @@ Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USE
 | Export to Drive | 1. In the conversation the Owner calls `export_open` (returns `export_id`). 2. `manage.py tfai_export_write --export <id>`: one sub-folder under the export folder, every exportable item copied and read back; run again after an interruption. 3. `manage.py tfai_export_finalize --export <id> --as <Owner e-mail>`: fresh readback, then `INCOMPLETE`, `INVENTORY_REPORT_COMPLETE` or `EVIDENCE_PACKAGE_COMPLETE` with a manifest SHA-256. `export_status` shows the result and whether the package is still current. Do not move or replace files in the export folder: that ends the package's currency. (REV-023 H2I-B02) A readback counts only under the EXPORTS root generation the export folder was bound under; registering the EXPORTS root again (even the same folder) ends it. Each upload holds the registry for its check, upload and record, so a root registration or a compliance decision waits for an upload in flight. (REV-024 H2I-B02) The source copy is checked inside the upload's transaction (current PROCESSED root, active binding, identity lock); the destination folder and the EXPORTS root are created only after the registry lock and under the root current then; completion and custody transfer hold the registry lock to their commit |
 | Custody transfer | `custody_record` with `status=COMPLETE`, `evidence_source_id` and the `export_id` of a current `EVIDENCE_PACKAGE_COMPLETE` export; otherwise `E-EXPORT-INCOMPLETE` |
 | Recover | Put the file from the independent backup into `30-Processed` through the Drive UI, then `manage.py tfai_source_recover --company <id> --source <id> --file <backup file> --copy-file-id <new copy id> --as <e-mail>`. Both the local file and the new copy must have the proven SHA-256 (`E-RECOVER-HASH` otherwise); the copy becomes the next binding |
+
+### 8.1a Company settings rendition (WP-01; OPS-014, FSD 1.0 FU-28)
+
+| Task | Command |
+|---|---|
+| Write the accepted settings as a Google Doc | `manage.py tfai_settings_render --company <id>`, with the Operator environment and both Drive clients of §8.1 (the verifier and the export writer), after the company's `EXPORTS` root exists (`tfai_export_root_init`). The writer uploads the rendition of the company's ACCEPTED settings version as a Google Doc (`application/vnd.google-apps.document`) into the `EXPORTS` root and the database records its file id and version. Prints `SETTINGS_RENDERED` with the version, or `SETTINGS_RENDITION_CURRENT` when that version already has a rendition. A pending (unconfirmed) version produces nothing. The Doc is a copy for reading: editing it changes nothing in the product, and the product never reads it back |
 
 ### 8.2 Upgrade, rollback and measurements (H-2 §9 H-02, H-06)
 
