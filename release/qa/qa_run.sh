@@ -248,7 +248,7 @@ if [ "$MODE" = "--k4-check" ] || [ "$MODE" = "--k4-revoke" ]; then
      set_written_and_completed: ($c != null),
      drive_reverified_and_released: ($rel != null and ([$s.sets[] | select(.set_id == $c.set_id and .state == "RELEASED"
                                      and .drive_verified)] | length) == 1),
-     no_refused_tool_call: ([$r[] | select(.outcome == "REFUSED")] | length) == 0,
+     no_refused_tool_call: (([$r[] | select(.outcome == "REFUSED")] | length) == 0),
      skipped_unchanged_after_release: ($rel != null and ([$r[] | select(.outcome == "SKIPPED_UNCHANGED"
                                        and .run_no > $rel.run_no)] | length) > 0),
      staging_empty_unless_a_set_is_open: (([$s.sets[] | select(.state == "MATERIALIZED" or .state == "UPLOADING"
