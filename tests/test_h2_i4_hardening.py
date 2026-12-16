@@ -15,9 +15,9 @@ from django.core.management import CommandError, call_command
 from . import h2
 from .b19_world import Books, Inst, age_keys, synth_email
 from .conftest import call_bound, app_dsn, migrator_dsn, super_sql
-from .fixtures import make_user
+from .fixtures import add_member, make_user
 from .mcp import cred_of, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 
 
 def op(sql, *params):
@@ -44,10 +44,11 @@ def bound_call(b, user, tool, **inp):
 @pytest.fixture(scope="module")
 def fx(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("fx_h2_i4")
-    u = {k: make_user(k, tmp) for k in ("OWNER", "USER")}
+    # FU-35: "USER" is an Owner of the company like every member; "OUTSIDER" (no membership) is the refused actor
+    u = {k: make_user(k, tmp) for k in ("OWNER", "USER", "OUTSIDER")}
     grant(u["OWNER"], "COMPANY_CREATE")
     a = create_self(u["OWNER"], "CO-I4 Hardening Synthetic")
-    assert accept(u["USER"], invite(u["OWNER"], a, u["USER"].email, "USER")).status_code == 302
+    add_member(a, u["USER"])
     return {"u": u, "A": a, "tmp": tmp}
 
 
@@ -176,7 +177,7 @@ def test_backup_attestation_covers_exactly_the_matching_verified_sources(fx, tmp
     wl = ok(o, "worklist", company_id=a)["backup"]
     before_uncovered = wl["not_covered"]
     with pytest.raises(CommandError, match="E-AUTH-OWNER"):
-        call_command("tfai_backup_attest", company=str(a), manifest=str(manifest), actor=fx["u"]["USER"].email)
+        call_command("tfai_backup_attest", company=str(a), manifest=str(manifest), actor=fx["u"]["OUTSIDER"].email)
     m["entries"].append({"source_id": ids[2], "sha256": "0" * 64})  # a wrong hash never covers
     manifest.write_text(json.dumps(m))
     out = io.StringIO()
@@ -228,7 +229,8 @@ def rb(tmp_path_factory, bootstrapped):
     tgt.manage("tfai_restore", "--archive", str(archive), "--identity", str(key))
     src.manage("tfai_maintenance", "--off")
     # the abandoned branch after the branch point: a company change, instance-level changes, an unaudited revocation
-    src.ok(one.owner, "member_invite", company_id=one.cid, email=synth_email("late-rb"), role="CPA")
+    src.ok(one.owner, "profile_set", company_id=one.cid, fiscal_year_end="12-31", fiscal_period_start="2026-02-01",
+           functional_currency="CAD")  # WP-00: was a CPA invitation (no membership tools since FU-35)
     src.manage("tfai_entitlement", "--email", two.owner["email"], "--grant", "COMPANY_CREATE")
     src.sql("UPDATE tfai_connection SET revoked_at = now() WHERE user_id = %s", [one.usr["id"]])
     src.manage("tfai_account", "--email", two.usr["email"], "--deactivate")
@@ -265,7 +267,7 @@ def test_rollback_keeps_the_instance_and_companies_held_until_every_item_is_reco
     off = tgt.manage("tfai_maintenance", "--off", check=False)
     assert off.returncode != 0 and "E-ROLLBACK-OPEN" in off.stderr + off.stdout
     bad = tgt.manage("tfai_rollback_reconcile", "--item", str(instance[0]["id"]), "--disposition", "DISPOSITIONED",
-                     "--note", "Synthetic", "--as", one.usr["email"], check=False)
+                     "--note", "Synthetic", "--as", two.usr["email"], check=False)  # deactivation re-applied above
     assert bad.returncode != 0 and "E-AUTH-OWNER" in bad.stderr + bad.stdout
     for i in instance:
         tgt.manage("tfai_rollback_reconcile", "--item", str(i["id"]), "--disposition", "DISPOSITIONED", "--note",
@@ -280,7 +282,7 @@ def test_rollback_keeps_the_instance_and_companies_held_until_every_item_is_reco
     assert tgt.code(one.owner, "company_release", company_id=one.cid, snapshot_id=snap) == "E-ROLLBACK-OPEN"
     for i in company:
         tgt.manage("tfai_rollback_reconcile", "--item", str(i["id"]), "--disposition", "REAPPLIED", "--note",
-                   "Synthetic: invitation sent again", "--as", one.owner["email"])
+                   "Synthetic: profile change made again", "--as", one.owner["email"])
     assert tgt.ok(one.owner, "company_release", company_id=one.cid, snapshot_id=snap)["ok"]
     assert tgt.sql("SELECT state FROM tfai_company_quarantine WHERE company_id = %s AND state = 'RELEASED'",
                    [one.cid]) == [("RELEASED",)]

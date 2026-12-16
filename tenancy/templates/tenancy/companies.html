@@ -3,11 +3,11 @@
 {% block content %}
 <h1>Your companies</h1>
 {% if memberships %}
-<table><thead><tr><th>Company</th><th>Your role</th><th>Workspace</th></tr></thead><tbody>
+<table><thead><tr><th>Company</th><th>Workspace</th></tr></thead><tbody>
 {% for m in memberships %}
-<tr><td><a href="/c/{{ m.company_id }}/">{{ m.company.legal_name }}</a></td><td>{{ m.role }}</td><td>{{ m.company.workspace_state }}</td></tr>
+<tr><td><a href="/c/{{ m.company_id }}/">{{ m.company.legal_name }}</a></td><td>{{ m.company.workspace_state }}</td></tr>
 {% endfor %}
 </tbody></table>
-{% else %}<p>You are not a member of any company.</p>{% endif %}
-<p><a href="/companies/new/">New company</a> · <a href="/invitations/accept/">Accept an invitation</a></p>
+{% else %}<p>You have no company yet.</p>{% endif %}
+<p><a href="/companies/new/">New company</a></p>
 {% endblock %}

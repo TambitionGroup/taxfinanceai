@@ -1,5 +1,8 @@
 """Operator CLI: grant or revoke an installation-level creation entitlement (F-02).
-Entitlements are not tenant roles and give no access to any company."""
+Entitlements are not tenant roles and give no access to any company.
+
+FSD 1.0 FU-35 (D-04): CPA_CLIENT_CREATE is retired with client-company creation. It can still be revoked (an R0 row),
+never granted (E-ENTITLEMENT-RETIRED); COMPANY_CREATE stays the bootstrap guard of company_create."""
 import json
 
 from django.contrib.auth import get_user_model
@@ -10,6 +13,7 @@ from tenancy.models import Entitlement
 from tenancy.operator import operator_alias, operator_audit, writer_guard, normalized_email
 
 KINDS = [k for k, _ in Entitlement.KINDS]
+RETIRED = {"CPA_CLIENT_CREATE"}
 
 
 class Command(BaseCommand):
@@ -29,6 +33,8 @@ class Command(BaseCommand):
         except get_user_model().DoesNotExist:
             raise CommandError("E-USER-NOT-FOUND") from None
         kind = opts["grant"] or opts["revoke"]
+        if opts["grant"] in RETIRED:
+            raise CommandError("E-ENTITLEMENT-RETIRED")
         with transaction.atomic(using=alias):
             writer_guard(alias)
             if opts["grant"]:

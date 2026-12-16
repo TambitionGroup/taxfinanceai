@@ -3,9 +3,12 @@
 // sources are registered as candidates (source_batch_open, source_candidate) and proven only by the
 // Owner-run verifier, so the Worker-mediated upload and download tools of W-07…W-10 are retired.
 const CRED_KEYS = ['cred', 'user_id', 'connection_id'];
-// H-2 §9 H-07: tools of an earlier release answer E-TOOL-UNKNOWN (a client may still hold the old catalogue)
+// H-2 §9 H-07: tools of an earlier release answer E-TOOL-UNKNOWN (a client may still hold the old catalogue).
+// FSD 1.0 FU-35 (D-04): the membership, invitation, client-company and provider-policy tools were removed in WP-00.
 const RETIRED = new Set(['source_register', 'source_download', 'source_upload_begin', 'source_upload_complete',
-  'source_download_link', 'source_upload_authorize']);
+  'source_download_link', 'source_upload_authorize',
+  'member_invite', 'invitation_accept', 'membership_change', 'member_list', 'company_create_client',
+  'provider_policy_get', 'provider_policy_set']);
 const OBJECT = { type: 'object', additionalProperties: true };
 
 const refusal = (code) => ({ ok: false, code });

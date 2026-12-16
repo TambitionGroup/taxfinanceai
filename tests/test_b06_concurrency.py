@@ -11,9 +11,9 @@ import psycopg
 import pytest
 
 from .conftest import app_dsn, super_sql
-from .fixtures import make_user
-from .mcp import call, cred_of, ok
-from .test_b03_membership import accept, grant, invite
+from .fixtures import add_member, make_user
+from .mcp import call, cred_of
+from .test_b03_membership import grant
 from .test_b06_proposals import LINES, approved, proposal
 from .test_b07_ledger import company
 
@@ -28,7 +28,7 @@ def users(tmp_path_factory, bootstrapped):
 
 def fx_with_second_owner(users):
     fx = company(users)
-    assert accept(fx["u"]["OWNER-A2"], invite(fx["u"]["OWNER-A"], fx["A"], fx["u"]["OWNER-A2"].email, "OWNER")).status_code == 302
+    add_member(fx["A"], fx["u"]["OWNER-A2"])
     return fx
 
 
@@ -149,33 +149,11 @@ def test_attest_vs_new_version_serialize(users, first):
     assert invariants(p["proposal_id"]) == ("POSTED_PENDING_VERIFICATION" if first == "attest" else "PROPOSED")
 
 
-def membership_of(fx, key):
-    return [m for m in ok(fx["u"]["OWNER-A"], "member_list", company_id=fx["A"])["members"]
-            if m["user_id"] == fx["u"][key].pk][0]["membership_id"]
-
-
-@pytest.mark.tid("T05-17")
-@pytest.mark.parametrize("first", ["approve", "revoke"])
-def test_approve_vs_confirmer_revocation_serialize(users, first):
-    fx = fx_with_second_owner(users)
-    u = fx["u"]
-    p = proposal(fx)
-    revoke = dict(company_id=fx["A"], membership_id=membership_of(fx, "OWNER-A2"), action="REVOKE")
-    if first == "approve":
-        held = Held(u["OWNER-A2"], "proposal_decide", **decide_args(fx, p))
-        t, box = concurrently(u["OWNER-A"], "membership_change", **revoke)
-        assert held.res["ok"] and box["blocked"]  # the revocation waits for the approval
-        assert finish(held, t, box)["ok"]
-        assert invariants(p["proposal_id"]) == "PENDING_APPROVAL"
-        assert super_sql("SELECT superseded_reason FROM tfai_confirmation WHERE proposal_id = %s", [p["proposal_id"]]) == \
-            [("CONFIRMER_REVOKED",)]
-    else:
-        held = Held(u["OWNER-A"], "membership_change", **revoke)
-        t, box = concurrently(u["OWNER-A2"], "proposal_decide", **decide_args(fx, p))
-        assert held.res["ok"] and box["blocked"]  # the approval waits for the revocation
-        assert finish(held, t, box)["code"] == "E-NOT-FOUND"  # the loser lost its membership: same as absent
-        assert invariants(p["proposal_id"]) == "PENDING_APPROVAL"
-        assert not super_sql("SELECT count(*) FROM tfai_confirmation WHERE proposal_id = %s", [p["proposal_id"]])[0][0]
+# WP-00 (FSD 1.0 FU-35, D-04: membership_change and member_list removed): no product path revokes a confirmer, so the
+# R0 races test_approve_vs_confirmer_revocation_serialize[approve|revoke] and
+# test_attest_vs_confirmer_revocation_never_reverts_or_leaves_an_actionable_approval[attest|revoke] (T05-17) are
+# retired. Supersession on a (harness) revocation stays covered by
+# test_b06_proposals.py::test_revoking_the_confirming_owner_requires_reconfirmation.
 
 
 # ---------------------------------------------------------------- T05-23 HIGH exception vs attestation
@@ -203,27 +181,3 @@ def test_high_exception_on_the_source_vs_attestation(users, first):
         assert invariants(p["proposal_id"]) == "POSTED_PENDING_VERIFICATION"  # no reversion of a posting fact
         assert super_sql("SELECT count(*) FROM tfai_exception WHERE subject_id = %s AND code = 'BANK_DETAIL_CHANGE' "
                          "AND status = 'OPEN'", [p["source_id"]])[0][0] == 1
-
-
-@pytest.mark.parametrize("first", ["attest", "revoke"])
-@pytest.mark.tid("T05-17")
-def test_attest_vs_confirmer_revocation_never_reverts_or_leaves_an_actionable_approval(users, first):
-    fx = fx_with_second_owner(users)
-    u = fx["u"]
-    p = proposal(fx)
-    r = call(u["OWNER-A2"], "proposal_decide", **decide_args(fx, p))
-    assert r["status"] == "APPROVED_PENDING_POSTING"
-    revoke = dict(company_id=fx["A"], membership_id=membership_of(fx, "OWNER-A2"), action="REVOKE")
-    if first == "attest":
-        held = Held(u["USER-A"], "posting_attest", **attest_args(fx, dict(p, lock_version=r["lock_version"]), "JE-C7"))
-        t, box = concurrently(u["OWNER-A"], "membership_change", **revoke)
-        assert held.res["ok"] and box["blocked"]
-        assert finish(held, t, box)["ok"]
-        assert invariants(p["proposal_id"]) == "POSTED_PENDING_VERIFICATION"
-    else:
-        held = Held(u["OWNER-A"], "membership_change", **revoke)
-        t, box = concurrently(u["USER-A"], "posting_attest",
-                              **attest_args(fx, dict(p, lock_version=r["lock_version"]), "JE-C8"))
-        assert held.res["ok"] and box["blocked"]
-        assert finish(held, t, box)["code"] == "E-VER-STALE"
-        assert invariants(p["proposal_id"]) == "PENDING_APPROVAL"

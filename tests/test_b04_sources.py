@@ -19,8 +19,8 @@ from django.conf import settings
 
 from . import h2
 from .conftest import super_dsn, super_sql
-from .fixtures import app_tx, make_user, scalar
-from .test_b03_membership import accept, create_self, grant, http, invite, membership_id
+from .fixtures import add_member, app_tx, make_user, revoke_member, scalar
+from .test_b03_membership import create_self, grant, http
 
 CSV_1 = b"date,description,amount\n2026-01-05,Synthetic coffee,4.50\n"
 CSV_2 = b"date,description,amount\n2026-01-05,Synthetic coffee,4.75\n"
@@ -104,7 +104,7 @@ def fx(tmp_path_factory, bootstrapped):
     b = create_self(u["OWNER-B"], "CO-B Sources Synthetic")
     for cid, owner, members in ((a, "OWNER-A", ("USER-A", "USER-X")), (b, "OWNER-B", ("USER-B",))):
         for m in members:
-            assert accept(u[m], invite(u[owner], cid, u[m].email, "USER")).status_code == 302
+            add_member(cid, u[m])
     return {"u": u, "A": a, "B": b}
 
 
@@ -439,7 +439,7 @@ def test_owner_authority_lost_while_the_commit_waits_on_l0_decides_nothing(fx, t
     """The verifier's actor must still be an active Owner or CPA after the identity lock (re-checked under L0)."""
     u, a = fx["u"], fx["A"]
     co = make_user("CO-OWNER-A", tmp_path)
-    assert accept(co, invite(u["OWNER-A"], a, co.email, "OWNER")).status_code == 302
+    add_member(a, co)
     cand = h2.candidate(u["USER-A"], a, "late-owner.csv", media="text/csv")
     data = b"a,b\n48,49\n"
     payload = h2.commit_payload(a, cand, data, "text/csv", text=data.decode(), owner=co.email)
@@ -452,7 +452,7 @@ def test_owner_authority_lost_while_the_commit_waits_on_l0_decides_nothing(fx, t
             out["r"] = {"error": e.diag.message_primary}
 
     def revoke():
-        assert http(u["OWNER-A"]).post(f"/c/{a}/members/{membership_id(a, co)}/", {"action": "REVOKE"}).status_code == 302
+        revoke_member(a, co)  # FU-35: no product path revokes; the harness does
 
     with psycopg.connect(super_dsn()) as holder:
         with holder.transaction():

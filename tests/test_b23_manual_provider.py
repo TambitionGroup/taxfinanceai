@@ -9,8 +9,8 @@ import pytest
 from skills.adapters import MockA
 
 from .conftest import super_sql
-from .fixtures import make_user
-from .mcp import call, code, ok
+from .fixtures import make_user, set_policy
+from .mcp import call, code
 from .test_b03_membership import grant
 from .test_b10_skills import CATS, now_db, set_clock, skill_company, start, task
 from .test_h1_sources import register
@@ -116,12 +116,10 @@ def test_m06_text_that_is_not_a_json_object_fails_the_run(mx):
 def test_m07_policy_change_and_lease_expiry_apply_to_manual_runs(mx):
     s = start(mx, task(mx), provider="MANUAL")
     src = response_source(mx, s)
-    ok(mx["owner"], "provider_policy_set", company_id=mx["A"], allowed_providers=["MOCK_A"], allowed_categories=CATS,
-       max_calls_per_task=3)
+    set_policy(mx["A"], mx["owner"], ["MOCK_A"], CATS, 3)  # D-04 item 14: harness-written
     res = manual_result(mx, s, src)
     assert (res["run_status"], res["reason"]) == ("REJECTED_STALE", "POLICY")
-    ok(mx["owner"], "provider_policy_set", company_id=mx["A"], allowed_providers=["MOCK_A", "MANUAL"],
-       allowed_categories=CATS, max_calls_per_task=3)
+    set_policy(mx["A"], mx["owner"], ["MOCK_A", "MANUAL"], CATS, 3)
     s2 = start(mx, task(mx), provider="MANUAL")
     src2 = response_source(mx, s2)
     set_clock(now_db() + datetime.timedelta(minutes=30, seconds=1))

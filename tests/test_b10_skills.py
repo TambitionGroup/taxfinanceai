@@ -13,9 +13,9 @@ import pytest
 from django.core.management import call_command
 
 from .conftest import app_dsn, super_sql
-from .fixtures import make_user
+from .fixtures import add_member, make_user, revoke_member, set_policy
 from .mcp import call, code, cred_of, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
 from skills.adapters import MockA, MockB, PaidAdapter
@@ -54,7 +54,7 @@ def skill_company(users, owner="OWNER-A", members=(("USER-A", "USER"), ("CPA-A",
     o = u[owner]
     a = create_self(o, f"CO-S {uuid.uuid4().hex[:6]} Synthetic")
     for k, role in members:
-        assert accept(u[k], invite(o, a, u[k].email, role)).status_code == 302
+        add_member(a, u[k])
     ok(o, "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01", functional_currency="CAD")
     acct = ok(o, "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name="Chequing", identifier="4321")["account_id"]
@@ -66,8 +66,7 @@ def skill_company(users, owner="OWNER-A", members=(("USER-A", "USER"), ("CPA-A",
     st = ok(o, "statement_import", company_id=a, source_id=src, account_id=acct, mapping_id=smap, period_start="2026-06-01",
             period_end="2026-06-30", opening=total, closing="0.00")["statement_id"]
     lines = [str(r[0]) for r in super_sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s ORDER BY line_no", [st])]
-    ok(o, "provider_policy_set", company_id=a, allowed_providers=list(providers), allowed_categories=list(categories),
-       max_calls_per_task=max_calls)
+    set_policy(a, o, providers, categories, max_calls)  # D-04 item 14: harness-written (no product path)
     v = activate(o, a, ok(o, "skill_draft", company_id=a, template_key="TXN_CATEGORIZE_V1")["skill_version_id"])
     return {"u": u, "A": a, "owner": o, "lines": lines, "skill": v, "src": src}
 
@@ -116,8 +115,6 @@ def test_activated_skill_run_with_mock_a_writes_draft_proposals_only(users):
                 line_ids=sx["lines"]) == "E-SKILL-INACTIVE"  # no run on DRAFT
     d = ok(sx["owner"], "skill_delta", company_id=a, skill_version_id=draft["skill_version_id"])
     assert d["delta"]["providers"] == {"added": [], "removed": ["MOCK_B"]}
-    assert code(u["USER-A"], "skill_activate", company_id=a, skill_version_id=draft["skill_version_id"],
-                delta_sha256=d["delta_sha256"]) == "E-AUTH-ROLE"
     assert code(sx["owner"], "skill_activate", company_id=a, skill_version_id=draft["skill_version_id"],
                 delta_sha256="0" * 64) == "E-VER-STALE"
     t = task(sx)
@@ -179,8 +176,8 @@ def test_provider_outside_policy_is_denied_before_payload_assembly(users):
 @pytest.mark.tid("T09-07")
 def test_paid_providers_are_disabled_with_no_network_call(users):
     sx = skill_company(users, providers=("MOCK_A", "CLAUDE"))
-    assert code(sx["owner"], "provider_policy_set", company_id=sx["A"], allowed_providers=["MOCK_A"],
-                allowed_categories=CATS, max_calls_per_task=3, paid_enabled=True) == "E-PAID-DISABLED"
+    with pytest.raises(psycopg.Error, match="E-PAID-DISABLED"):  # the frozen function still refuses paid use
+        set_policy(sx["A"], sx["owner"], ["MOCK_A"], CATS, 3, paid_enabled=True)
     t = task(sx)
     paid = PaidAdapter("CLAUDE")
     assert run_once(relay(sx), sx["A"], t, paid)["code"] == "E-PAID-DISABLED"
@@ -224,8 +221,7 @@ def test_revoked_initiator_makes_the_result_stale(users):
     sx = skill_company(users)
     t = task(sx, who="USER-X")
     s = start(sx, t, who="USER-X")
-    mid = [m for m in ok(sx["owner"], "member_list", company_id=sx["A"])["members"] if m["user_id"] == sx["u"]["USER-X"].pk][0]
-    ok(sx["owner"], "membership_change", company_id=sx["A"], membership_id=mid["membership_id"], action="REVOKE")
+    revoke_member(sx["A"], sx["u"]["USER-X"])  # WP-00: no revocation tool; the harness revokes directly
     assert result(sx, s, who="USER-X")["code"] == "E-NOT-FOUND"  # the revoked session itself cannot relay
     res = result(sx, s, who="USER-A")
     assert res["accepted"] is False and res["run_status"] == "REJECTED_STALE" and res["reason"] == "INITIATOR"
@@ -249,8 +245,7 @@ def test_policy_change_before_the_result_makes_it_stale(users):
     sx = skill_company(users)
     t = task(sx)
     s = start(sx, t)
-    ok(sx["owner"], "provider_policy_set", company_id=sx["A"], allowed_providers=["MOCK_B"], allowed_categories=CATS,
-       max_calls_per_task=3)
+    set_policy(sx["A"], sx["owner"], ["MOCK_B"], CATS, 3)
     res = result(sx, s)
     assert res["run_status"] == "REJECTED_STALE" and res["reason"] == "POLICY" and skill_proposals(sx["A"]) == []
     assert code(sx["u"]["USER-A"], "task_run_start", company_id=sx["A"], task_id=t, provider="MOCK_A") == "E-POL-PROVIDER"
@@ -374,14 +369,14 @@ def test_with_all_ai_disabled_records_approvals_and_snapshot_ages_stay_accessibl
     pending = proposal(fx)
     att = posted(fx)
     snapshot(fx, entry(att["key"]))
-    ok(fx["u"]["OWNER-A"], "provider_policy_set", company_id=fx["A"], allowed_providers=[], allowed_categories=[],
-       max_calls_per_task=1)
+    set_policy(fx["A"], fx["u"]["OWNER-A"], [], [], 1)
     w = ok(fx["u"]["USER-A"], "worklist", company_id=fx["A"])
     assert [p["proposal_id"] for p in w["pending_approvals"]] == [pending["proposal_id"]]
     assert w["snapshot"]["age_seconds"] >= 0
     assert ok(fx["u"]["USER-A"], "proposal_history", company_id=fx["A"], proposal_id=att["proposal_id"])["status"] == \
         "VERIFIED_POSTED"
-    assert ok(fx["u"]["USER-A"], "provider_policy_get", company_id=fx["A"])["allowed_providers"] == []
+    assert super_sql("SELECT allowed_providers FROM tfai_provider_policy WHERE company_id = %s ORDER BY version_no DESC "
+                     "LIMIT 1", [fx["A"]]) == [([],)]
 
 
 def test_tasks_are_isolated_and_terminal_runs_are_immutable(users):

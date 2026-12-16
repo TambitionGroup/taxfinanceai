@@ -4,9 +4,9 @@ import uuid
 import pytest
 
 from .conftest import super_sql
-from .fixtures import make_user
+from .fixtures import add_member, make_user
 from .mcp import code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
 
@@ -20,7 +20,7 @@ def fx(tmp_path_factory, bootstrapped):
     a = create_self(u["OWNER-A"], "CO-A Coverage Synthetic")
     b = create_self(u["OWNER-B"], "CO-B Coverage Synthetic")
     for owner, cid in ((u["OWNER-A"], a), (u["OWNER-B"], b)):
-        assert accept(u["CPA-AB"], invite(owner, cid, u["CPA-AB"].email, "CPA")).status_code == 302
+        add_member(cid, u["CPA-AB"])
         # S03R-04: an import needs the company profile (its functional currency)
         ok(owner, "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
            functional_currency="CAD")
@@ -74,10 +74,10 @@ def test_contiguous_statements_raise_nothing(fx):
     assert coverage_exc(acct) == []
 
 
-def test_cpa_works_each_client_company_separately(fx):
+def test_the_user_works_each_company_separately(fx):
     u = fx["u"]
     mine = {c["company_id"]: c["role"] for c in ok(u["CPA-AB"], "company_list")["companies"]}
-    assert mine == {str(fx["A"]): "CPA", str(fx["B"]): "CPA"}
+    assert mine == {str(fx["A"]): "OWNER", str(fx["B"]): "OWNER"}  # FU-35: one role in every company
     acct, m = account(fx, fx["B"])
     statement(fx, fx["B"], acct, m, "2026-06-01", "2026-06-30")
     wa = ok(u["CPA-AB"], "worklist", company_id=fx["A"])

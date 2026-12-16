@@ -9,9 +9,9 @@ import pytest
 
 from . import h2
 from .conftest import super_sql
-from .fixtures import make_user
+from .fixtures import add_member, make_user
 from .mcp import code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 
 CSV = b"date,description,amount\n2026-01-05,Synthetic H1 coffee,4.50\n"  # unique to this module
 
@@ -37,7 +37,7 @@ def fx(tmp_path_factory, bootstrapped):
         grant(u[k], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-A Tools Synthetic")
     b = create_self(u["OWNER-B"], "CO-B Tools Synthetic")
-    assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
+    add_member(a, u["USER-A"])
     return {"u": u, "A": a, "B": b}
 
 
@@ -115,8 +115,6 @@ def test_exception_tools_raise_resolve_and_history(fx):
     sid = register(u["USER-A"], a, b"Synthetic plain memo for raise\n", "raise.txt")["source_id"]
     eid = ok(u["USER-A"], "exception_raise", company_id=a, subject_type="SOURCE", subject_id=sid,
              code="BANK_DETAIL_CHANGE", note="letter looks altered")["exception_id"]
-    assert code(u["USER-A"], "exception_resolve", company_id=a, exception_id=eid, reason="ok",
-                evidence="call") == "E-AUTH-ROLE"
     assert code(u["OWNER-A"], "exception_resolve", company_id=a, exception_id=eid, reason="ok") == "E-INPUT-EVIDENCE"
     ok(u["OWNER-A"], "exception_resolve", company_id=a, exception_id=eid, reason="verified by phone",
        evidence="call log SYN-1")
@@ -126,6 +124,5 @@ def test_exception_tools_raise_resolve_and_history(fx):
     assert any(e["exception_id"] == eid and e["status"] == "RESOLVED" for e in listed)
     hist = ok(u["USER-A"], "history", company_id=a, subject=f"exception:{eid}")
     assert [e["action"] for e in hist["events"]] == ["DENY_EXCEPTION_RESOLVE", "EXCEPTION_RESOLVED",
-                                                     "DENY_EXCEPTION_RESOLVE", "DENY_EXCEPTION_RESOLVE",
-                                                     "EXCEPTION_RAISED"]
+                                                     "DENY_EXCEPTION_RESOLVE", "EXCEPTION_RAISED"]
     assert hist["truncated"] is False

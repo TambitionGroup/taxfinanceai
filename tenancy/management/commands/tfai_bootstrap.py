@@ -1,4 +1,4 @@
-"""FC-01.01 Operator bootstrap: instance row and first web user (never staff)."""
+"""FC-01.01 Operator bootstrap: instance row and the installation's one web user (never staff; FSD 1.0 FU-35)."""
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.management.base import BaseCommand, CommandError
@@ -6,7 +6,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from tenancy.models import Instance
-from tenancy.operator import operator_alias, operator_audit, read_password_file, writer_guard, normalized_email
+from tenancy.operator import (lock_accounts, operator_alias, operator_audit, read_password_file, writer_guard,
+                              normalized_email)
 
 
 class Command(BaseCommand):
@@ -25,6 +26,9 @@ class Command(BaseCommand):
             writer_guard(alias)
             if Instance.objects.using(alias).select_for_update().exists():
                 raise CommandError("E-BOOT-EXISTS: installation already bootstrapped.")
+            lock_accounts(alias)
+            if User.objects.using(alias).exists():
+                raise CommandError("E-SECOND-USER: an account already exists (FSD 1.0 FU-35).")
             Instance.objects.using(alias).create(installed_at=timezone.now())
             user = User(username=email, email=email)
             validate_password(password, user)

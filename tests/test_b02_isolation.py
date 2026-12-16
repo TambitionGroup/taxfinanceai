@@ -53,8 +53,8 @@ def test_cpa_sees_each_company_separately_via_http(fx):
     a_html, b_html = ra.content.decode(), rb.content.decode()
     assert "CO-A Synthetic Ltd" in a_html and "CO-B Synthetic Inc" not in a_html
     assert "CO-B Synthetic Inc" in b_html and "CO-A Synthetic Ltd" not in b_html
-    assert fx["u"]["USER-A"].email in a_html and fx["u"]["USER-B"].email not in a_html
-    assert fx["u"]["USER-B"].email in b_html and fx["u"]["OWNER-A"].email not in b_html
+    # WP-00 (FU-35): the company page no longer lists members; no identifier of the other company leaks.
+    assert str(fx["B"]) not in a_html and str(fx["A"]) not in b_html
     # Switching requires explicit selection: the switcher lists both, opens neither.
     sw = c.get("/companies/").content.decode()
     assert "CO-A Synthetic Ltd" in sw and "CO-B Synthetic Inc" in sw
@@ -246,7 +246,7 @@ def test_inactive_account_context_is_null_at_db_and_anonymous_over_http(fx, tmp_
     with app_tx(user=user_d, company=a) as conn:  # active: context resolves
         assert scalar(conn, "SELECT tfai_ctx_user_id()") == user_d.pk
         assert scalar(conn, "SELECT tfai_ctx_company_id()") == a
-    super_sql("UPDATE auth_user SET is_active = false WHERE id = %s", [user_d.pk])  # non-Owner: no backstop involved
+    super_sql("UPDATE auth_user SET is_active = false WHERE id = %s", [user_d.pk])  # OWNER-A stays an active Owner
     with app_tx(user=user_d, company=a) as conn:
         assert scalar(conn, "SELECT tfai_ctx_user_id()") is None
         assert scalar(conn, "SELECT tfai_ctx_company_id()") is None
@@ -255,15 +255,15 @@ def test_inactive_account_context_is_null_at_db_and_anonymous_over_http(fx, tmp_
             assert scalar(conn, f"SELECT count(*) FROM {table}") == 0, table
     with app_tx(user=user_d, company=a) as conn:
         with pytest.raises(psycopg.Error) as e:
-            conn.execute("SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [a, "x@synthetic.invalid", "0" * 64])
+            conn.execute("SELECT tfai_create_company(%s)", ["CO-D Synthetic"])  # WP-00: invite_member is retired
         assert e.value.diag.message_primary == "E-AUTH-REQUIRED"
     resp = web.get(f"/c/{a}/")
     assert resp.status_code == 302 and "/accounts/login/" in resp["Location"]
 
 
 # ---------------------------------------------------------------- C-07 runtime route sweep (QA-S01-005)
-NON_COMPANY_ROUTES = {"", "healthz", "accounts/login/", "accounts/logout/", "companies/", "companies/new/",
-                      "invitations/accept/"}
+NON_COMPANY_ROUTES = {"", "healthz", "accounts/login/", "accounts/logout/", "companies/", "companies/new/"}
+# WP-00 (FU-35): "invitations/accept/" is removed
 
 
 def _routes():

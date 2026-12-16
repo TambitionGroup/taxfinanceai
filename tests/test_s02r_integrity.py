@@ -12,8 +12,8 @@ import psycopg
 import pytest
 
 from .conftest import super_sql
-from .fixtures import app_tx, make_user
-from .test_b03_membership import accept, create_self, grant, http, invite, membership_id
+from .fixtures import add_member, app_tx, make_user, revoke_member
+from .test_b03_membership import create_self, grant
 from .test_b04_sources import record, searchable_pdf, upload
 
 INSERT_RECORD = ("INSERT INTO tfai_source_record (id, company_id, original_filename, media_type, uploaded_by_id, "
@@ -53,7 +53,7 @@ def fx(tmp_path_factory, bootstrapped):
         grant(u[k], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-A Integrity Synthetic")
     b = create_self(u["OWNER-B"], "CO-B Integrity Synthetic")
-    assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
+    add_member(a, u["USER-A"])
     a_src = upload(u["USER-A"], a, "a-notice.pdf", searchable_pdf("Synthetic memo for company A"))
     b_src = upload(u["OWNER-B"], b, "b-local.txt", b"Synthetic local text for company B\n")
     return {"u": u, "A": a, "B": b, "a_src": a_src, "b_src": b_src}
@@ -119,7 +119,7 @@ def test_assignee_must_be_an_active_member_of_the_company(fx):
             conn.execute("UPDATE tfai_exception SET assignee_id = %s WHERE id = %s", [u["USER-A"].pk, eid])
     assert e.value.diag.message_primary == "E-INPUT-ASSIGNEE"
     x = u["USER-A"]  # revoked member is no longer assignable in CO-A
-    assert http(u["OWNER-A"]).post(f"/c/{a}/members/{membership_id(a, x)}/", {"action": "REVOKE"}).status_code == 302
+    revoke_member(a, x)  # FU-35: no product path revokes; the harness does
     assert violated(INSERT_EXC, [a, "SOURCE", fx["a_src"], "{}", "", x.pk]) == "E-INPUT-ASSIGNEE"
 
 

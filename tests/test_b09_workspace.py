@@ -10,7 +10,7 @@ import pytest
 
 from .conftest import super_sql
 from .fixtures import make_user
-from .mcp import call, code, ok
+from .mcp import code, ok
 from .test_b03_membership import grant
 from .test_b06_proposals import LINES, decide, proposal
 from .test_b07_ledger import company, entry, posted, snapshot
@@ -20,10 +20,9 @@ from .test_h1_sources import register
 @pytest.fixture(scope="module")
 def users(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("fx_b09")
-    u = {k: make_user(k, tmp) for k in ("OWNER-A", "USER-A", "CPA-A", "OWNER-B", "NEW-1", "NEW-2", "CPA-X", "NOBODY")}
+    u = {k: make_user(k, tmp) for k in ("OWNER-A", "USER-A", "CPA-A", "OWNER-B", "NOBODY")}
     for k in ("OWNER-A", "OWNER-B"):
         grant(u[k], "COMPANY_CREATE")
-    grant(u["CPA-X"], "CPA_CLIENT_CREATE")
     from .test_b03_membership import create_self
     return {"u": u, "B": create_self(u["OWNER-B"], "CO-B Workspace Synthetic")}
 
@@ -41,35 +40,12 @@ def test_company_list_and_create_through_tools(users):
     assert ok(u["NOBODY"], "company_list")["companies"] == []
 
 
-# ---------------------------------------------------------------- UI.02 members and invitations (production roles)
-@pytest.mark.tid("T10-01")
-def test_owner_invites_a_cpa_who_accepts_and_can_be_revoked(users):
-    u = users["u"]
-    a = ok(u["OWNER-A"], "company_create", legal_name="CO-M Synthetic Ltd")["company_id"]
-    assert code(u["OWNER-A"], "member_invite", company_id=a, email=u["NEW-1"].email, role="USER") == "E-ROLE-INVALID"
-    inv = ok(u["OWNER-A"], "member_invite", company_id=a, email=u["NEW-1"].email, role="CPA")
-    assert re.fullmatch(r"[0-9a-f]{64}", inv["token"]) and inv["expires_in_hours"] == 168
-    assert not super_sql("SELECT count(*) FROM tfai_invitation WHERE token_sha256 = %s", [inv["token"]])[0][0]
-    assert code(u["NEW-2"], "invitation_accept", token=inv["token"]) == "E-INV-RECIPIENT"
-    assert ok(u["NEW-1"], "invitation_accept", token=inv["token"])["company_id"] == a
-    assert code(u["NEW-1"], "member_invite", company_id=a, email=u["NEW-2"].email, role="CPA") == "E-AUTH-ROLE"
-    members = ok(u["OWNER-A"], "member_list", company_id=a)
-    row = [m for m in members["members"] if m["email"] == u["NEW-1"].email][0]
-    assert (row["role"], row["status"]) == ("CPA", "ACTIVE")
-    assert any(i["intended_email"] == u["NEW-1"].email and i["state"] == "ACCEPTED" for i in members["invitations"])
-    ok(u["OWNER-A"], "membership_change", company_id=a, membership_id=row["membership_id"], action="REVOKE")
-    assert code(u["NEW-1"], "worklist", company_id=a) == "E-NOT-FOUND"
-    assert code(u["OWNER-B"], "member_list", company_id=a) == "E-NOT-FOUND"
-
-
-def test_cpa_creates_a_client_company_whose_owner_accepts(users):
-    u = users["u"]
-    made = ok(u["CPA-X"], "company_create_client", legal_name="CO-C Client Synthetic", owner_email=u["NEW-2"].email)
-    assert made["workspace_state"] == "OWNER_PENDING" and re.fullmatch(r"[0-9a-f]{64}", made["token"])
-    assert ok(u["NEW-2"], "invitation_accept", token=made["token"])["company_id"] == made["company_id"]
-    roles = {c["company_id"]: c["role"] for c in ok(u["CPA-X"], "company_list")["companies"]}
-    assert roles[made["company_id"]] == "CPA"
-    assert ok(u["NEW-2"], "worklist", company_id=made["company_id"])["company"]["workspace_state"] == "ACTIVE"
+# ---------------------------------------------------------------- UI.02 members and invitations
+# Retired by WP-00 (FSD 1.0 FU-35, D-04): member_invite, invitation_accept, member_list,
+# membership_change and company_create_client are no longer tools. The R0 tests
+# test_owner_invites_a_cpa_who_accepts_and_can_be_revoked (T10-01) and
+# test_cpa_creates_a_client_company_whose_owner_accepts are replaced by
+# tests/test_wp00_single_user.py::test_removed_tools_are_not_in_the_catalogue_and_answer_unknown_tool.
 
 
 # ---------------------------------------------------------------- UI.13 worklist counts
@@ -100,7 +76,8 @@ def tool_names():
 
 
 @pytest.mark.tid("T10-01")
-def test_views_are_usable_by_every_role_and_actions_match_the_authority(users):
+def test_views_are_usable_by_every_member_and_every_member_is_offered_every_company_tool(users):
+    """FU-35: one role. Every member is an Owner and is offered the same actions."""
     fx = company(users)
     u, a = fx["u"], fx["A"]
     att = posted(fx)
@@ -111,19 +88,19 @@ def test_views_are_usable_by_every_role_and_actions_match_the_authority(users):
              ("statement_get", {"statement_id": stmt}), ("statement_coverage", {"account_id": fx["acct"]}),
              ("transaction_list", {}), ("proposal_list", {}), ("proposal_get", {"proposal_id": pid}),
              ("proposal_history", {"proposal_id": pid}), ("readback_list", {"proposal_id": pid}),
-             ("exception_list", {}), ("profile_get", {}), ("member_list", {})]
+             ("exception_list", {}), ("profile_get", {})]
     catalogue = tool_names()
     actions = {}
     for k in ("OWNER-A", "CPA-A", "USER-A"):
         for tool, inp in views:
             ok(u[k], tool, company_id=a, **inp)
         actions[k] = set(ok(u[k], "worklist", company_id=a)["actions"])
-    assert {"proposal_decide", "match_resolve", "ledger_designate", "member_invite", "profile_set"} <= actions["OWNER-A"]
-    assert not {"proposal_decide", "match_resolve", "ledger_designate", "member_invite"} & actions["CPA-A"]
-    assert {"proposal_create", "posting_attest", "snapshot_import", "worklist"} <= actions["CPA-A"]
-    for k in ("CPA-A", "USER-A"):  # every company tool not offered is refused by the authority check
-        for tool in sorted(t for t, needs in catalogue.items() if needs and t not in actions[k]):
-            assert call(u[k], tool, company_id=a)["code"] == "E-AUTH-ROLE", (k, tool)
+    company_tools = {t for t, needs in catalogue.items() if needs}
+    assert actions["OWNER-A"] == actions["CPA-A"] == actions["USER-A"] == company_tools
+    assert {"proposal_decide", "match_resolve", "ledger_designate", "profile_set", "proposal_create",
+            "posting_attest", "snapshot_import", "worklist"} <= company_tools
+    assert not {"member_invite", "member_list", "membership_change", "provider_policy_get",
+                "provider_policy_set"} & company_tools
 
 
 # ---------------------------------------------------------------- UI.06 proposal detail history

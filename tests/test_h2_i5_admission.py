@@ -21,9 +21,9 @@ from sources import custody
 
 from . import h2
 from .conftest import call_bound, TEST_DRIVE_ACCOUNT, TEST_PROJECTS, app_dsn, migrator_dsn, set_data_class, super_dsn, super_sql
-from .fixtures import make_user
+from .fixtures import add_member, make_user
 from .mcp import call, cred_of
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_h2_i2_custody import BUDGET
 
 DRIVE = h2.MAIN.fake
@@ -64,10 +64,11 @@ def data_class():
 @pytest.fixture(scope="module")
 def fx(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("fx_h2_i5")
-    u = {k: make_user(k, tmp) for k in ("OWNER", "USER")}
+    # FU-35: "USER" is an Owner of the company like every member; "OUTSIDER" (no membership) is the refused actor
+    u = {k: make_user(k, tmp) for k in ("OWNER", "USER", "OUTSIDER")}
     grant(u["OWNER"], "COMPANY_CREATE")
     a = create_self(u["OWNER"], "CO-I5 Admission Synthetic")
-    assert accept(u["USER"], invite(u["OWNER"], a, u["USER"].email, "USER")).status_code == 302
+    add_member(a, u["USER"])
     return {"u": u, "A": a, "tmp": tmp}
 
 
@@ -139,8 +140,8 @@ def test_the_schema_head_refuses_a_build_tested_against_an_older_head(fx):
     """I-5 raised the schema head to 2 and the REV-022 corrections to 3 (the Worker calls new functions and
     carries data_class): I-4 and I-5 builds are refused."""
     b = binding()
-    assert b["schema_head_min"] == 4  # REV-024: the bound MCP call carries the grant proof
-    for head in (1, 2, 3):
+    assert b["schema_head_min"] == 5  # REV-024 set 4; WP-00 (FU-35) set 5: the tool catalogue changed
+    for head in (1, 2, 3, 4):
         old = {**b, "schema_head_min": head, "schema_head_max": head}
         assert call_bound(old, "company_list", cred_of(fx["u"]["OWNER"]))["code"] == "E-BINDING-MISMATCH"
     no_class = {k: v for k, v in b.items() if k != "data_class"}
@@ -186,7 +187,7 @@ def full_drill(fx, db, tmp_path, n=1):
 def test_the_recovery_drill_runs_in_a_fenced_company_and_its_receipt_is_fetched_not_typed(fx, db, tmp_path):
     o = fx["u"]["OWNER"]
     with pytest.raises(CommandError, match="E-AUTH-OWNER"):
-        call_command("tfai_drill", "create", actor=fx["u"]["USER"].email, stdout=io.StringIO())
+        call_command("tfai_drill", "create", actor=fx["u"]["OUTSIDER"].email, stdout=io.StringIO())
     set_data_class(super_dsn(), "SYNTHETIC")  # the drill is what runs before admission
     try:
         # REV-022/023 H2I-B05: the drill starts on the recorded deployment of its release (the drill company is the
@@ -243,7 +244,7 @@ def test_the_recovery_drill_runs_in_a_fenced_company_and_its_receipt_is_fetched_
         good = DRIVE.add_file(h2.fid("rc"), h2.roots(cid)["PROCESSED"]["folder_id"], s["data"], "text/plain")
         custody.recover(db, DRIVE, cid, s["sid"], backup / "d1.txt", good, o.email, versions)
         with pytest.raises(CommandError, match="E-AUTH-OWNER"):
-            call_command("tfai_drill", "record", company=cid, actor=fx["u"]["USER"].email, release_id=RELEASE_ID)
+            call_command("tfai_drill", "record", company=cid, actor=fx["u"]["OUTSIDER"].email, release_id=RELEASE_ID)
         res = record()
         rec = super_sql("SELECT procedure_version, release_id, expected_hashes, jsonb_array_length(recovery_binding_ids), "
                         "jsonb_array_length(loss_observation_ids), deployment_id "
@@ -277,7 +278,7 @@ def test_the_compliance_decision_names_every_path_account_project_and_document(f
         return str(e.value)
 
     good = decision()
-    assert "E-AUTH-OWNER" in refused(good, fx["u"]["USER"].email)
+    assert "E-AUTH-OWNER" in refused(good, fx["u"]["OUTSIDER"].email)
     for broken in ({**good, "paths": {k: v for k, v in good["paths"].items() if k != "EXPORT_WRITER"}},
                    {**good, "paths": {**good["paths"], "VERIFIER": "ACCEPTED_RISK"}},
                    {**good, "google_account": "not-an-email"}, {**good, "cloud_project_ids": []},
@@ -622,7 +623,7 @@ def test_real_data_admission_is_one_owner_typed_transaction_on_a_current_bundle(
             admit(authorization=f"ADMIT REAL DATA {uid} {'0' * 64}", approve_review_list=ready["review_list_sha256"])
         with pytest.raises(CommandError, match="E-AUTH-OWNER"):
             call_command("tfai_real_data_admit", release_record=str(rel), review_list=str(lst),
-                         actor=fx["u"]["USER"].email, authorization=ready["type"],
+                         actor=fx["u"]["OUTSIDER"].email, authorization=ready["type"],
                          approve_review_list=ready["review_list_sha256"])
         # a bundle that is no longer current: the database re-checks every version it names
         state = op("SELECT tfai_op_admission_state()")
@@ -779,7 +780,7 @@ def test_the_phase1_waiver_replaces_the_drill_only_when_typed_once_by_the_owner_
         with pytest.raises(CommandError, match="E-WAIVER-AUTHORIZATION"):
             waive(authorization=f"WAIVE RECOVERY DRILL {uuid.uuid4()}")
         with pytest.raises(CommandError, match="E-AUTH-OWNER"):
-            waive(actor=fx["u"]["USER"].email, authorization=f"WAIVE RECOVERY DRILL {uid}")
+            waive(actor=fx["u"]["OUTSIDER"].email, authorization=f"WAIVE RECOVERY DRILL {uid}")
         with pytest.raises(CommandError, match="E-WAIVER-INPUT"):
             waive(reason="   ", authorization=f"WAIVE RECOVERY DRILL {uid}")
         assert h2.op_code("tfai_op_phase1_waive", {"owner_email": o.email, "decision_ref": "TFAI-DEC-OTHER",

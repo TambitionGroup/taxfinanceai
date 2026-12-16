@@ -189,14 +189,18 @@ _RESULTS = []
 def pytest_runtest_logreport(report):
     """Every call outcome, plus any setup or teardown that did not pass (C-06)."""
     if report.when == "call" or report.outcome != "passed":
-        tids = []
+        tids, reqs = [], []
         for name, args in getattr(report, "tid_marks", []):
             if name == "tid":
                 tids.extend(args)
+            elif name == "req":
+                reqs.extend(args)
         # setup/teardown failure -> "error"; a skip anywhere stays "skipped" (both invalidate evidence)
         outcome = report.outcome if report.when == "call" else ("error" if report.failed else report.outcome)
         rec = {"nodeid": report.nodeid, "when": report.when, "outcome": outcome, "tids": tids,
                "duration_s": round(report.duration, 3)}
+        if reqs:
+            rec["reqs"] = reqs  # R1 requirement IDs (WP-00); the R0 TEST 0.3 derivation reads only tids
         env_opt = [args for name, args in getattr(report, "tid_marks", []) if name == "env_optional"]
         if env_opt:
             rec["env_optional"] = list(env_opt[0])
@@ -207,7 +211,7 @@ def pytest_runtest_logreport(report):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     rep = outcome.get_result()
-    rep.tid_marks = [(m.name, m.args) for m in item.iter_markers() if m.name in ("tid", "env_optional")]
+    rep.tid_marks = [(m.name, m.args) for m in item.iter_markers() if m.name in ("tid", "req", "env_optional")]
 
 
 @pytest.fixture(autouse=True)

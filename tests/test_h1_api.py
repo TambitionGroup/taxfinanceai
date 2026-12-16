@@ -7,9 +7,9 @@ import pytest
 from tenancy import authority
 
 from .conftest import super_sql
-from .fixtures import make_user
+from .fixtures import add_member, make_user
 from .mcp import call, code, connect, ok
-from .test_b03_membership import accept, create_self, grant, http, invite, membership_id
+from .test_b03_membership import create_self, grant, membership_id
 
 
 @pytest.fixture(scope="module")
@@ -20,7 +20,7 @@ def fx(tmp_path_factory, bootstrapped):
         grant(u[k], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-A API Synthetic")
     b = create_self(u["OWNER-B"], "CO-B API Synthetic")
-    assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
+    add_member(a, u["USER-A"])
     return {"u": u, "A": a, "B": b}
 
 
@@ -55,9 +55,10 @@ def test_company_context_requires_active_membership_with_identical_refusal_and_d
                        "AND action = 'DENY_COMPANY_ACCESS' AND subject_ref = %s", [u["OWNER-B"].pk, f"company:{a}"])
     assert denies == [(None, f"company:{a}")]
     x = make_user("LATE-X", __import__("pathlib").Path(__import__("tempfile").mkdtemp()))
-    assert accept(x, invite(u["OWNER-A"], a, x.email, "USER")).status_code == 302
+    add_member(a, x)
     assert ok(x, "exception_list", company_id=a)
-    assert http(u["OWNER-A"]).post(f"/c/{a}/members/{membership_id(a, x)}/", {"action": "REVOKE"}).status_code == 302
+    # WP-00 (FU-35): revocation has no product path; the harness revokes directly (history row kept)
+    super_sql("UPDATE tfai_membership SET status = 'REVOKED' WHERE id = %s", [membership_id(a, x)])
     assert code(x, "exception_list", company_id=a) == "E-NOT-FOUND"  # next call denied after revocation
 
 

@@ -218,6 +218,9 @@ describe('W-01 MCP protocol', () => {
   });
 });
 
+const D04_REMOVED = ['member_invite', 'invitation_accept', 'membership_change', 'member_list', 'company_create_client',
+  'provider_policy_get', 'provider_policy_set'];
+
 describe('W-05/W-06 tools', () => {
   test('the tool list is exactly the database catalogue (H-2: no Worker-mediated upload or download)', async () => {
     const names = (await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => t.name);
@@ -226,6 +229,7 @@ describe('W-05/W-06 tools', () => {
     for (const n of ['company_list', 'statement_import', 'source_batch_open', 'source_candidate']) assert.ok(names.includes(n), n);
     for (const n of ['source_register', 'source_download', 'source_upload_begin', 'source_upload_complete',
       'source_download_link', 'source_upload_authorize']) assert.ok(!names.includes(n), n);
+    for (const n of D04_REMOVED) assert.ok(!names.includes(n), n);  // FSD 1.0 FU-35 (WP-00)
   });
   test('a database tool runs with the grant identity; credentials in arguments and mediated tools are refused', async () => {
     const r = await tool(owner, 'company_list', {});
@@ -238,6 +242,11 @@ describe('W-05/W-06 tools', () => {
     for (const n of ['source_register', 'source_download', 'source_upload_begin', 'source_download_link']) {
       const x = await tool(owner, n, { company_id: FX.company_id, sha256: '0'.repeat(64), size_bytes: 1 });
       assert.equal(x.structuredContent.code, 'E-TOOL-UNKNOWN');  // H-07: retired tools
+      assert.equal(x.isError, true);
+    }
+    for (const n of D04_REMOVED) {  // FSD 1.0 FU-35 (D-04): removed tools answer E-TOOL-UNKNOWN, never reach the database
+      const x = await tool(owner, n, { company_id: FX.company_id, email: 'x@synthetic.invalid', role: 'CPA' });
+      assert.equal(x.structuredContent.code, 'E-TOOL-UNKNOWN', n);
       assert.equal(x.isError, true);
     }
     assert.equal((await tool(owner, 'no_such_tool', {})).structuredContent.code, 'E-UNKNOWN-TOOL');
@@ -505,6 +514,37 @@ describe('H-2 §13 web approval application', () => {
       + "WHERE action = 'CALL_CHANNEL' AND subject_ref = 'tool:proposal_decide' AND id > $1", [before]);
     assert.deepEqual(ch, [{ channel: 'APP', client: 'web-app' }]);
     assert.equal((await post({ ...f, decision: 'APPROVE' })).status, 409, 'a decided proposal is not decided again');
+  });
+  test('OPS-013: the status view shows the Daily Log location by path; the link comes from the installation', async () => {
+    const page = (c) => req('/app/status', { headers: c ? { cookie: c } : {} });
+    assert.match(await (await page()).text(), /href="\/app\/signin"/, 'signed out: the sign-in page only');
+    const id = 'S'.repeat(44);  // synthetic Doc identifier
+    const docLink = `https://docs.google.com/document/d/${id}/edit`;
+    const saved = env.DAILY_LOG_URL;
+    try {
+      delete env.DAILY_LOG_URL;
+      const r = await page(cookie);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get('cache-control'), 'no-store');
+      let t = await r.text();
+      assert.ok(t.includes('Google Drive &rsaquo; TaxFinanceAI &rsaquo; 00-Operations &rsaquo; TaxFinanceAI Daily Log'), t);
+      assert.match(t, /not configured/);
+      assert.ok(!t.includes('docs.google.com'));
+      for (const bad of [`http://docs.google.com/document/d/${id}`, `https://evil.example/document/d/${id}`,
+        `https://docs.google.com/spreadsheets/d/${id}`, 'javascript:alert(1)', `https://u:p@docs.google.com/document/d/${id}`,
+        `https://docs.google.com/document/d/${id}/"><script>`]) {
+        env.DAILY_LOG_URL = bad;
+        t = await (await page(cookie)).text();
+        assert.match(t, /not configured/, bad);
+        assert.ok(!t.includes('Open the Daily Log') && !t.includes('<script>'), bad);
+      }
+      env.DAILY_LOG_URL = docLink;
+      t = await (await page(cookie)).text();
+      assert.ok(t.includes(`<a href="${docLink}" rel="noopener noreferrer">Open the Daily Log</a>`), t);
+    } finally {
+      if (saved === undefined) delete env.DAILY_LOG_URL; else env.DAILY_LOG_URL = saved;
+    }
+    assert.match(await (await req('/app/', { headers: { cookie } })).text(), /href="\/app\/status"/);
   });
   test('sign-out revokes the server-side session', async () => {
     const f = hidden(await (await req('/app/', { headers: { cookie } })).text());

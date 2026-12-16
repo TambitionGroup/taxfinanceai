@@ -5,6 +5,14 @@ deterministic by holding one transaction open and waiting until the competing
 backend is observed blocked on a lock (pg_stat_activity), or by forcing the
 deferred backstops to run inside the transaction (SET CONSTRAINTS ALL
 IMMEDIATE). No sleep-only ordering. Lock protocol: docs/design/TFAI_C01_Lock_Protocol.md.
+
+WP-00 (FSD 1.0 FU-35, D-04): the runtime can no longer invite, accept or change a
+membership, so these R0 scenarios are retired: T01-24 invitation by, and acceptance
+by, an account deactivated while waiting; T01-29 acceptance of an invitation whose
+inviter became inactive; T01-29 promotion racing deactivation (every membership is
+OWNER). The actor-recheck, owner-set-growth and no-deadlock scenarios now drive the
+remaining paths: company creation (actor lock), a company writer's weak lock, and a
+direct superuser revocation.
 """
 import threading
 import time
@@ -12,28 +20,28 @@ import time
 import psycopg
 import pytest
 
-from .conftest import app_dsn, migrator_dsn, super_dsn, super_sql, synth_email
-from .fixtures import make_user
-from .test_b03_membership import accept, create_self, grant, http, invite, membership_id
+from .conftest import app_dsn, migrator_dsn, super_dsn, super_sql
+from .fixtures import add_member, make_user
+from .test_b03_membership import create_self, grant, membership_id
 
 DEADLOCK = "40P01"
 
 
 # ---------------------------------------------------------------- helpers
 def owners_company(tmp_path, label, n_owners=2, members=()):
-    """Company whose creator and n_owners-1 invitees are Owners; extra members by (label, role)."""
+    """Company whose creator and n_owners-1 harness-added accounts are Owners (FU-35: one role)."""
     first = make_user(f"{label}-O1", tmp_path)
     grant(first, "COMPANY_CREATE")
     cid = create_self(first, f"CO-{label} Synthetic")
     owners = [first]
     for i in range(2, n_owners + 1):
         o = make_user(f"{label}-O{i}", tmp_path)
-        assert accept(o, invite(first, cid, o.email, "OWNER")).status_code == 302
+        add_member(cid, o)
         owners.append(o)
     extra = {}
     for mlabel, role in members:
         m = make_user(f"{label}-{mlabel}", tmp_path)
-        assert accept(m, invite(first, cid, m.email, role)).status_code == 302
+        add_member(cid, m)
         extra[mlabel] = m
     return cid, owners, extra
 
@@ -95,86 +103,54 @@ def is_active(user):
 
 
 # ---------------------------------------------------------------- S01R-01: actor rechecked after serialization
-@pytest.mark.tid("T01-24")
-def test_actor_deactivated_while_waiting_for_company_lock_is_refused(tmp_path):
-    cid, (o1, o2), extra = owners_company(tmp_path, "ACT1", members=(("M", "USER"),))
-    mid = membership_id(cid, extra["M"])
-    op = psycopg.connect(migrator_dsn())
-    deactivate(op, o1)  # holds the company lock; O1 is not the last active-account Owner
-    bg = Background(app_dsn(), lambda c: (ctx(c, o1, cid), c.execute(
-        "SELECT tfai_change_membership(%s, %s, 'CHANGE_ROLE', 'CPA')", [cid, mid])))
-    assert wait_blocked(bg.pid), "Owner request did not wait for the deactivation"
-    op.commit()
-    op.close()
-    result, _ = bg.join()
-    assert result == "E-AUTH-REQUIRED"
-    assert super_sql("SELECT role FROM tfai_membership WHERE id = %s", [mid])[0][0] == "USER"
+# FSD 1.0 FU-35 (D-04) removed membership_change, member_invite and invitation_accept. The
+# R0 scenarios that drove those functions are retired (see the module docstring); the actor
+# re-check is exercised through company creation, the remaining actor-locking path.
+def create_company_as(conn, user, name):
+    ctx(conn, user)
+    return conn.execute("SELECT tfai_create_company(%s)", [name]).fetchone()[0]
+
+
+def companies_created_by(user):
+    return super_sql("SELECT id FROM tfai_company WHERE created_by_id = %s ORDER BY id", [user.pk])
 
 
 @pytest.mark.tid("T01-24")
-def test_invite_by_actor_deactivated_while_waiting_is_refused(tmp_path):
-    cid, (o1, o2), _ = owners_company(tmp_path, "ACT2")
+def test_actor_deactivated_while_waiting_for_the_account_lock_is_refused(tmp_path):
+    cid, (o1, o2), _ = owners_company(tmp_path, "ACT1")
+    before = companies_created_by(o1)
     op = psycopg.connect(migrator_dsn())
-    deactivate(op, o1)
-    bg = Background(app_dsn(), lambda c: (ctx(c, o1, cid), c.execute(
-        "SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [cid, synth_email("late"), "1" * 64])))
-    assert wait_blocked(bg.pid)
+    deactivate(op, o1)  # holds the account row; O1 is not the last active-account Owner
+    bg = Background(app_dsn(), lambda c: create_company_as(c, o1, "CO-ACT1 Late Synthetic"))
+    assert wait_blocked(bg.pid), "creation did not wait for the deactivation"
     op.commit()
     op.close()
     assert bg.join()[0] == "E-AUTH-REQUIRED"
+    assert companies_created_by(o1) == before
 
 
 @pytest.mark.tid("T01-24")
-def test_acceptance_by_account_deactivated_while_waiting_is_refused(tmp_path):
-    cid, (o1, _), _ = owners_company(tmp_path, "ACT3")
-    u = make_user("ACT3-U", tmp_path)
-    token = invite(o1, cid, u.email, "USER")
-    op = psycopg.connect(migrator_dsn())
-    deactivate(op, u)  # U is no Owner anywhere: only its account row is locked
-    from tenancy.services import token_hash
-    bg = Background(app_dsn(), lambda c: (ctx(c, u), c.execute("SELECT tfai_accept_invitation(%s)", [token_hash(token)])))
-    assert wait_blocked(bg.pid)
-    op.commit()
-    op.close()
-    assert bg.join()[0] == "E-AUTH-REQUIRED"
-    assert super_sql("SELECT count(*) FROM tfai_membership WHERE company_id = %s AND user_id = %s", [cid, u.pk])[0][0] == 0
-
-
-@pytest.mark.tid("T01-24")
-def test_acceptance_first_then_deactivation_waits_and_both_commit(tmp_path):
+def test_company_creation_first_then_deactivation_of_the_creator_waits_and_is_refused(tmp_path):
     cid, (o1, _), _ = owners_company(tmp_path, "ACT4")
-    u = make_user("ACT4-U", tmp_path)
-    token = invite(o1, cid, u.email, "USER")
-    from tenancy.services import token_hash
     acc = psycopg.connect(app_dsn())
-    ctx(acc, u)
-    acc.execute("SELECT tfai_accept_invitation(%s)", [token_hash(token)])
-    bg = Background(migrator_dsn(), lambda c: deactivate(c, u))
-    assert wait_blocked(bg.pid), "deactivation did not wait for the in-flight acceptance"
+    new_cid = create_company_as(acc, o1, "CO-ACT4 New Synthetic")
+    bg = Background(migrator_dsn(), lambda c: deactivate(c, o1))
+    assert wait_blocked(bg.pid), "deactivation did not wait for the in-flight creation"
     acc.commit()
     acc.close()
-    assert bg.join()[0] == "OK"
-    assert is_active(u) is False and active_account_owners(cid) == 2
-
-
-@pytest.mark.tid("T01-29")
-def test_invitation_from_inviter_whose_account_became_inactive_is_not_accepted(tmp_path):
-    cid, (o1, o2), _ = owners_company(tmp_path, "ACT5")
-    u = make_user("ACT5-U", tmp_path)
-    token = invite(o1, cid, u.email, "USER")
-    with psycopg.connect(migrator_dsn()) as c:
-        deactivate(c, o1)  # O2 remains an active-account Owner
-    resp = accept(u, token)
-    assert b"E-INV-INVALID" in resp.content
+    result, state = bg.join()
+    assert result == "E-CONFLICT" and state != DEADLOCK  # the Owner set grew while it waited
+    assert is_active(o1) is True and active_account_owners(new_cid) == 1
 
 
 # ---------------------------------------------------------------- S01R-02: one lock protocol, both orders
 @pytest.mark.tid("T01-29")
-def test_owner_change_first_then_deactivation_of_that_owner_is_refused(tmp_path):
+def test_direct_revocation_first_then_deactivation_of_the_remaining_owner_is_refused(tmp_path):
+    """Revocation has no product path after FU-35; a direct superuser revocation still serializes."""
     cid, (o1, o2), _ = owners_company(tmp_path, "ORD1")
-    t = psycopg.connect(app_dsn())
-    ctx(t, o1, cid)
-    t.execute("SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [cid, membership_id(cid, o2)])
+    t = psycopg.connect(super_dsn())
+    t.execute("UPDATE tfai_membership SET status = 'REVOKED' WHERE id = %s", [membership_id(cid, o2)])
+    t.execute("SET CONSTRAINTS ALL IMMEDIATE")  # the backstop takes the company lock now
     bg = Background(migrator_dsn(), lambda c: deactivate(c, o1))
     assert wait_blocked(bg.pid)
     t.commit()
@@ -226,31 +202,15 @@ def test_direct_owner_change_under_repeatable_read_is_refused(tmp_path):
 
 
 @pytest.mark.tid("T01-29")
-def test_promotion_racing_deactivation_keeps_the_invariant(tmp_path):
-    c1, (u, p1), _ = owners_company(tmp_path, "PRO1")
-    c2, (p2,), extra = owners_company(tmp_path, "PRO2", n_owners=1, members=())
-    assert accept(u, invite(p2, c2, u.email, "USER")).status_code == 302
-    promo = psycopg.connect(app_dsn())
-    ctx(promo, p2, c2)
-    promo.execute("SELECT tfai_change_membership(%s, %s, 'CHANGE_ROLE', 'OWNER')", [c2, membership_id(c2, u)])
-    with psycopg.connect(migrator_dsn()) as op:
-        deactivate(op, u)  # promotion uncommitted: U is not yet an Owner of CO-PRO2
-    promo.commit()
-    promo.close()
-    assert is_active(u) is False
-    assert active_account_owners(c1) == 1 and active_account_owners(c2) == 1
-
-
-@pytest.mark.tid("T01-29")
 def test_multi_company_deactivation_orders_locks_without_deadlock(tmp_path):
     c_a, (u, a2), _ = owners_company(tmp_path, "MCA")
     c_b, (b1, b2), _ = owners_company(tmp_path, "MCB")
-    assert accept(u, invite(b1, c_b, u.email, "OWNER")).status_code == 302
+    add_member(c_b, u)
     first, second = sorted([c_a, c_b], key=lambda x: str(x))
     holder_owner = a2 if second == c_a else b1
     hold = psycopg.connect(app_dsn())
     ctx(hold, holder_owner, second)
-    hold.execute("SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [second, synth_email("mc"), "2" * 64])
+    hold.execute("SELECT tfai_lock_company_for_write()")  # a company writer holds L1 (weak)
     bg = Background(migrator_dsn(), lambda c: deactivate(c, u))
     assert wait_blocked(bg.pid)
     hold.commit()
@@ -261,25 +221,24 @@ def test_multi_company_deactivation_orders_locks_without_deadlock(tmp_path):
 
 
 @pytest.mark.tid("T01-29")
-def test_repeated_revoke_vs_deactivation_of_the_revoker_never_deadlocks(tmp_path):
-    """Stress the reviewer's cycle (operator account lock vs revoke FK key-share) with a barrier."""
+def test_repeated_company_creation_vs_deactivation_of_the_creator_never_deadlocks(tmp_path):
+    """Stress actor lock (creation) against the operator toggle with a barrier; either order is safe."""
     outcomes = []
     for i in range(12):
         cid, (o1, o2, o3), _ = owners_company(tmp_path, f"DL{i}", n_owners=3)
-        target = membership_id(cid, o3)
         barrier = threading.Barrier(2)
         res = {}
 
-        def revoke():
+        def create():
             with psycopg.connect(app_dsn()) as c:
                 try:
                     with c.transaction():
-                        ctx(c, o1, cid)
+                        ctx(c, o1)
                         barrier.wait()
-                        c.execute("SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [cid, target])
-                    res["revoke"] = "OK"
+                        c.execute("SELECT tfai_create_company(%s)", [f"CO-DL{i} New Synthetic"])
+                    res["create"] = "OK"
                 except psycopg.Error as e:
-                    res["revoke"] = e.sqlstate
+                    res["create"] = e.sqlstate
 
         def deact():
             with psycopg.connect(migrator_dsn()) as c:
@@ -291,11 +250,13 @@ def test_repeated_revoke_vs_deactivation_of_the_revoker_never_deadlocks(tmp_path
                 except psycopg.Error as e:
                     res["deact"] = e.sqlstate
 
-        ts = [threading.Thread(target=revoke), threading.Thread(target=deact)]
+        ts = [threading.Thread(target=create), threading.Thread(target=deact)]
         [t.start() for t in ts]
         [t.join(20) for t in ts]
         outcomes.append(res)
-        assert active_account_owners(cid) >= 1
+        assert not (res.get("create") == "OK" and res.get("deact") == "OK"), res
+        for (company,) in companies_created_by(o1):
+            assert active_account_owners(company) >= 1
     assert not any(DEADLOCK in r.values() for r in outcomes), outcomes
 
 
@@ -316,23 +277,20 @@ def test_membership_company_and_user_identity_are_immutable(tmp_path):
 
 @pytest.mark.tid("T01-29")
 def test_owner_set_growth_between_enumeration_and_lock_is_refused_with_rollback(tmp_path):
-    """Operator enumerates U's Owner companies, waits on one of them, U is promoted elsewhere
+    """Operator enumerates U's Owner companies, waits on one of them, U creates a company
     and that commits: the re-enumeration after locking refuses E-CONFLICT and changes nothing."""
     c1, (u, a1), _ = owners_company(tmp_path, "GROW1")
-    c2, (p,), _ = owners_company(tmp_path, "GROW2", n_owners=1)
-    assert accept(u, invite(p, c2, u.email, "USER")).status_code == 302
     hold = psycopg.connect(app_dsn())
     ctx(hold, a1, c1)
-    hold.execute("SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [c1, synth_email("grow"), "3" * 64])
+    hold.execute("SELECT tfai_lock_company_for_write()")  # a company writer holds L1 (weak)
     bg = Background(migrator_dsn(), lambda c: deactivate(c, u))
     assert wait_blocked(bg.pid), "operator did not wait on the enumerated company"
-    with psycopg.connect(app_dsn()) as promo:  # commits while the operator waits
-        ctx(promo, p, c2)
-        promo.execute("SELECT tfai_change_membership(%s, %s, 'CHANGE_ROLE', 'OWNER')", [c2, membership_id(c2, u)])
+    with psycopg.connect(app_dsn()) as grow:  # commits while the operator waits
+        grown = create_company_as(grow, u, "CO-GROW New Synthetic")
     hold.commit()
     hold.close()
     result, state = bg.join()
     assert result == "E-CONFLICT" and state != DEADLOCK
-    assert is_active(u) is True
+    assert is_active(u) is True and active_account_owners(grown) == 1
     assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE subject_ref = %s AND action = 'ACCOUNT_DEACTIVATED'",
                      [f"user:{u.pk}"])[0][0] == 0

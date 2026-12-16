@@ -7,9 +7,9 @@ import uuid
 import pytest
 
 from .conftest import super_sql
-from .fixtures import app_tx, make_user
+from .fixtures import add_member, app_tx, make_user, revoke_member
 from .mcp import call, code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b06_proposals import LINES
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
@@ -26,7 +26,7 @@ def users(tmp_path_factory, bootstrapped):
     for k in ("OWNER-A", "OWNER-B"):
         grant(u[k], "COMPANY_CREATE")
     b = create_self(u["OWNER-B"], "CO-B Export Synthetic")
-    assert accept(u["USER-B"], invite(u["OWNER-B"], b, u["USER-B"].email, "USER")).status_code == 302
+    add_member(b, u["USER-B"])
     return {"u": u, "B": b}
 
 
@@ -34,7 +34,7 @@ def company(users):
     u = users["u"]
     a = create_self(u["OWNER-A"], f"CO-A {uuid.uuid4().hex[:6]} Synthetic")
     for k, role in (("USER-A", "USER"), ("CPA-AB", "CPA"), ("USER-X", "USER")):
-        assert accept(u[k], invite(u["OWNER-A"], a, u[k].email, role)).status_code == 302
+        add_member(a, u[k])
     ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
     acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
@@ -90,7 +90,7 @@ def test_owner_full_export_carries_sources_hashes_and_non_executable_approvals(u
     assert str(users["B"]) not in text and "token_sha256" not in text and "subject_sha256" not in text
     assert "md5$" not in text and "pbkdf2_" not in text and "tables/tfai_connection.jsonl" not in files
     members = json.loads(files["members.json"])
-    assert {m["role"] for m in members["members"]} == {"OWNER", "USER", "CPA"} and "password" not in files["members.json"]
+    assert {m["role"] for m in members["members"]} == {"OWNER"} and "password" not in files["members.json"]
     assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND action = 'FULL_EXPORT'", [a])[0][0] == 1
 
 
@@ -106,9 +106,11 @@ def test_export_refuses_when_the_secret_sentinel_would_leave(users):
 
 @pytest.mark.tid("T12-03")
 def test_full_export_is_owner_only(users):
+    """FU-35: every member is an Owner; a non-member is refused like an absent company (T01-02.5 covers the audit)."""
     fx = company(users)
-    for who in ("CPA-AB", "USER-A"):
-        assert code(fx["u"][who], "full_export", company_id=fx["A"]) == "E-AUTH-ROLE"
+    assert code(fx["u"]["USER-B"], "full_export", company_id=fx["A"]) == "E-NOT-FOUND"
+    assert super_sql("SELECT DISTINCT role FROM tfai_membership WHERE company_id = %s", [fx["A"]]) == [("OWNER",)]
+    assert super_sql("SELECT roles FROM tfai_authority WHERE action = 'FULL_EXPORT'") == [(["OWNER"],)]
     assert ok(fx["u"]["USER-A"], "workpaper_list", company_id=fx["A"])  # ordinary reads unaffected
 
 
@@ -129,13 +131,15 @@ def test_forged_company_export_requests_are_indistinguishable_from_absent(users)
 
 # ---------------------------------------------------------------- FC-10.07 offboarding (T05-11, T12-04)
 @pytest.mark.tid("T05-11", "T12-04")
-def test_offboarding_revokes_members_exports_and_deletes_nothing(users):
+def test_offboarding_exports_and_deletes_nothing(users):
+    """FU-35: every membership is OWNER and no product path revokes one, so offboarding has no non-Owner membership to
+    revoke (the R0 revocation list is empty; the role refusal of a CPA is retired). The T12-04 member removal is a
+    harness revocation."""
     fx = company(users)
     u, a = fx["u"], fx["A"]
     before = counts(a)
     # T12-04: a removed member loses every path; the others are unaffected
-    x = [m for m in ok(u["OWNER-A"], "member_list", company_id=a)["members"] if m["user_id"] == u["USER-X"].pk][0]
-    ok(u["OWNER-A"], "membership_change", company_id=a, membership_id=x["membership_id"], action="REVOKE")
+    revoke_member(a, u["USER-X"])
     for tool, kw in (("source_get", {"source_id": fx["src"]}), ("full_export", {}), ("proposal_list", {}),
                      ("task_run_start", {"task_id": str(uuid.uuid4()), "provider": "MOCK_A"}),
                      ("task_get", {"task_id": str(uuid.uuid4())})):
@@ -143,19 +147,13 @@ def test_offboarding_revokes_members_exports_and_deletes_nothing(users):
     assert ok(u["USER-A"], "source_get", company_id=a, source_id=fx["src"])["integrity"] == "VERIFIED"
     assert counts(a) == before
     # T05-11: company offboarding
-    assert code(u["CPA-AB"], "company_offboard", company_id=a) == "E-AUTH-ROLE"
     off = ok(u["OWNER-A"], "company_offboard", company_id=a)
     assert off["export"]["label"] == "FULL EXPORT" and off["offboarding_id"]
-    assert sorted(off["revoked"]) == sorted(m["membership_id"] for m in ok(u["OWNER-A"], "member_list", company_id=a)["members"]
-                                            if m["role"] != "OWNER" and m["status"] == "REVOKED"
-                                            and m["user_id"] != u["USER-X"].pk)
-    active = [m for m in ok(u["OWNER-A"], "member_list", company_id=a)["members"] if m["status"] == "ACTIVE"]
-    assert [m["role"] for m in active] == ["OWNER"]
+    assert off["revoked"] == []
+    assert super_sql("SELECT DISTINCT role FROM tfai_membership WHERE company_id = %s", [a]) == [("OWNER",)]
     assert counts(a) == before  # no deletion
     rec = super_sql("SELECT actor_id, export_sha256 FROM tfai_offboarding WHERE company_id = %s", [a])
     assert rec == [(u["OWNER-A"].pk, hashlib.sha256(off["export"]["SHA256SUMS"].encode()).hexdigest())]
-    for who in ("USER-A", "CPA-AB"):
-        assert code(u[who], "proposal_list", company_id=a) == "E-NOT-FOUND"
     assert ok(u["OWNER-A"], "proposal_get", company_id=a, proposal_id=fx["proposal"])["status"] == "APPROVED_PENDING_POSTING"
 
 
@@ -166,7 +164,6 @@ def test_custody_status_is_append_only_with_evidence(users):
     u, a = fx["u"], fx["A"]
     assert ok(u["USER-A"], "custody_status", company_id=a)["status"] == "UNVERIFIED"
     ev = register(u["OWNER-A"], a, b"Synthetic custody confirmation letter\n", "custody.txt")["source_id"]
-    assert code(u["USER-A"], "custody_record", company_id=a, status="COMPLETE", evidence_source_id=ev) == "E-AUTH-ROLE"
     assert code(u["OWNER-A"], "custody_record", company_id=a, status="COMPLETE") == "E-INPUT-EVIDENCE"
     # H-2 §8.3 (I-3): COMPLETE needs a current evidence package; the positive case is in tests/test_h2_i3_export.py
     assert code(u["OWNER-A"], "custody_record", company_id=a, status="COMPLETE", evidence_source_id=ev) == \

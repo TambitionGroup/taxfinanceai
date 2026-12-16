@@ -18,6 +18,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 import pytest
+from django.contrib.auth.hashers import make_password
 
 from . import h2
 from .conftest import RUN, record_test_compliance, set_data_class, synth_email
@@ -90,11 +91,13 @@ class Inst:
 
     # ------------------------------------------------------------ identities and the call contract
     def user(self, label):
+        """A synthetic account created by the harness. FSD 1.0 FU-35: the instance's one user comes from
+        tfai_bootstrap and tfai_provision_user refuses a second one, so the further accounts of this world (each
+        company's Owner and its former CPA and User identities, all OWNER now) are written directly."""
         email = synth_email(f"{label}-{secrets.token_hex(3)}")
-        pw = self.tmp / f"{self.db}-{label}.pw"
-        pw.write_text(secrets.token_urlsafe(18))
-        self.manage("tfai_provision_user", "--email", email, "--password-file", str(pw))
-        uid = self.sql("SELECT id FROM auth_user WHERE username = %s", [email])[0][0]
+        uid = self.sql("INSERT INTO auth_user (password, is_superuser, username, first_name, last_name, email, is_staff, "
+                       "is_active, date_joined) VALUES (%s, false, %s, '', '', %s, false, true, now()) RETURNING id",
+                       [make_password(secrets.token_urlsafe(18)), email, email])[0][0]
         return {"id": uid, "email": email}
 
     def cred(self, user):
@@ -131,7 +134,8 @@ class Inst:
 
 
 class Books:
-    """One synthetic company in an instance, with Owner, CPA and User and a designated ledger."""
+    """One synthetic company in an instance, with its Owner, two further OWNER identities (the former CPA and User)
+    and a designated ledger."""
 
     def __init__(self, inst, name, spec=MEMO_GROUP, readback_key="TFAI_REFERENCE_IN_MEMO", owner=None):
         self.i, self.name, self.spec = inst, name, spec
@@ -139,10 +143,9 @@ class Books:
         inst.manage("tfai_entitlement", "--email", self.owner["email"], "--grant", "COMPANY_CREATE")
         self.cid = inst.ok(self.owner, "company_create", legal_name=f"CO-{name} Synthetic")["company_id"]
         self.cpa, self.usr = inst.user(f"cpa-{name}"), inst.user(f"user-{name}")
-        tok = inst.ok(self.owner, "member_invite", company_id=self.cid, email=self.cpa["email"], role="CPA")["token"]
-        inst.ok(self.cpa, "invitation_accept", token=tok)
-        inst.sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
-                 "VALUES (%s, %s, 'USER', 'ACTIVE', 'INVITE_TOKEN_ONLY')", [self.cid, self.usr["id"]])  # test-only: User member
+        for member in (self.cpa, self.usr):  # test-only: the former CPA and User identities, OWNER since FU-35 (D-04)
+            inst.sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
+                     "VALUES (%s, %s, 'OWNER', 'ACTIVE', 'INVITE_TOKEN_ONLY')", [self.cid, member["id"]])
         inst.ok(self.owner, "profile_set", company_id=self.cid, fiscal_year_end="12-31",
                 fiscal_period_start="2026-01-01", functional_currency="CAD")
         self.acct = inst.ok(self.owner, "account_register", company_id=self.cid, kind="BANK", currency="CAD",

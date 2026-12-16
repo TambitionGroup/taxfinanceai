@@ -1,7 +1,0 @@
-{% extends "base.html" %}
-{% block title %}Accept invitation{% endblock %}
-{% block content %}
-<h1>Accept invitation</h1>
-<p>You must be signed in as the account whose email the invitation names.</p>
-<form method="post">{% csrf_token %}<p><label>Token <input name="token" required size="50"></label></p><button>Accept</button></form>
-{% endblock %}

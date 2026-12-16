@@ -10,8 +10,8 @@ import psycopg
 import pytest
 
 from .conftest import super_sql
-from .fixtures import app_tx, make_user
-from .test_b03_membership import accept, create_self, error_code, grant, http, invite
+from .fixtures import add_member, app_tx, make_user
+from .test_b03_membership import create_self, error_code, grant, http
 from . import h2
 from .test_b04_sources import TEXT_BANK, TEXT_INSTRUCTIONS, upload
 
@@ -58,7 +58,7 @@ def fx(tmp_path_factory, bootstrapped):
         grant(u[k], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-A Exceptions Synthetic")
     b = create_self(u["OWNER-B"], "CO-B Exceptions Synthetic")
-    assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
+    add_member(a, u["USER-A"])
     return {"u": u, "A": a, "B": b}
 
 
@@ -75,16 +75,14 @@ def test_member_resolves_medium_exception_with_reason_and_audit(fx):
     assert actions(f"exception:{eid}") == ["EXCEPTION_RAISED", "EXCEPTION_RESOLVED"]
 
 
-def test_high_exception_resolution_is_owner_only_and_needs_evidence(fx):
+def test_high_exception_resolution_is_a_members_and_needs_evidence(fx):
+    """FU-35: one role, so the R0 "Owner only" refusal of a User is retired; a non-member is refused by the policy."""
     u, a = fx["u"], fx["A"]
     sid = upload(u["USER-A"], a, "bank-notice.txt", TEXT_BANK)
     eid = exc_id(sid, "BANK_DETAIL_CHANGE")
-    resp = resolve(u["USER-A"], a, eid, evidence="called supplier on file number")
-    assert resp.status_code == 403 and error_code(resp) == "E-AUTH-ROLE"
-    with app_tx(user=u["USER-A"], company=a) as conn:  # the policy (role from membership), not only the service
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute("UPDATE tfai_exception SET status = 'RESOLVED', resolved_by_id = %s, resolution_reason = 'x', "
-                         "resolution_evidence = 'y' WHERE id = %s", [u["USER-A"].pk, eid])
+    with app_tx(user=u["OWNER-B"], company=a) as conn:  # the policy (membership), not only the service
+        assert conn.execute("UPDATE tfai_exception SET status = 'RESOLVED', resolved_by_id = %s, resolution_reason = 'x', "
+                            "resolution_evidence = 'y' WHERE id = %s", [u["OWNER-B"].pk, eid]).rowcount == 0
     resp = resolve(u["OWNER-A"], a, eid)
     assert resp.status_code == 422 and error_code(resp) == "E-INPUT-EVIDENCE"
     with app_tx(user=u["OWNER-A"], company=a) as conn:  # trigger requires evidence for HIGH even for the Owner
@@ -198,7 +196,7 @@ def test_exception_list_is_company_scoped_and_shows_owner_only_for_high(fx):
     eid = exc_id(sid, "BANK_DETAIL_CHANGE")
     page = http(u["USER-A"]).get(f"/c/{a}/exceptions/").content.decode()
     row = re.search(rf"<tr><td>BANK_DETAIL_CHANGE</td>.*?/sources/{sid}/.*?</tr>", page, re.S).group(0)
-    assert "Owner only" in row and f"/exceptions/{eid}/resolve" not in row
+    assert "Owner only" not in row and f"/exceptions/{eid}/resolve" in row  # FU-35: every member is an Owner
     owner_row = re.search(rf"<tr><td>BANK_DETAIL_CHANGE</td>.*?/sources/{sid}/.*?</tr>",
                           http(u["OWNER-A"]).get(f"/c/{a}/exceptions/").content.decode(), re.S).group(0)
     assert f"/exceptions/{eid}/resolve" in owner_row and 'name="evidence"' in owner_row

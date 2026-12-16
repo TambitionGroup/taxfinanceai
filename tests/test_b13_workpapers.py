@@ -5,9 +5,9 @@ import psycopg
 import pytest
 
 from .conftest import super_sql
-from .fixtures import app_tx, make_user
+from .fixtures import add_member, app_tx, make_user
 from .mcp import code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
 
@@ -21,7 +21,7 @@ def fx(tmp_path_factory, bootstrapped):
     out = {"u": u}
     for key, owner, name in (("A", "OWNER-A", "CO-A Workpaper Synthetic"), ("B", "OWNER-B", "CO-B Workpaper Synthetic")):
         cid = create_self(u[owner], name)
-        assert accept(u["CPA-AB"], invite(u[owner], cid, u["CPA-AB"].email, "CPA")).status_code == 302
+        add_member(cid, u["CPA-AB"])
         ok(u[owner], "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
            functional_currency="CAD")
         tpl = ok(u[owner], "workpaper_template_list", company_id=cid)["templates"]
@@ -29,7 +29,7 @@ def fx(tmp_path_factory, bootstrapped):
         ok(u[owner], "workpaper_template_activate", company_id=cid, template_id="GENERIC_DRAFT_V1",
            template_sha256=gen["sha256"])
         out[key] = cid
-    assert accept(u["USER-A"], invite(u["OWNER-A"], out["A"], u["USER-A"].email, "USER")).status_code == 302
+    add_member(out["A"], u["USER-A"])
     out["src"] = register(u["USER-A"], out["A"], b"Synthetic receipt OFFICE 40.00 CANARY-WPA\n",
                           f"r-{uuid.uuid4().hex[:6]}.txt")["source_id"]
     acct = ok(u["USER-A"], "account_register", company_id=out["A"], kind="BANK", currency="CAD", institution="Synthetic",
@@ -86,13 +86,12 @@ def test_a_line_with_neither_source_nor_assumption_is_refused(fx):
 
 
 @pytest.mark.tid("T06-03", "T06-04")
-def test_only_a_cpa_concludes_and_a_conclusion_grants_no_owner_authority(fx):
+def test_the_one_user_records_the_cpa_conclusion_and_it_confirms_nothing_else(fx):
+    """FU-35: RECORD_CPA_CONCLUSION belongs to the one role (the single user, Owner or CPA); the R0 refusal of Owners
+    and Users (T06-04) is retired. A conclusion still confirms nothing but the line."""
     wp = workpaper(fx)
     ln = line(fx, wp, category="Rent", description="May rent", amount="900.00", currency="CAD", source_type="TXN_LINE",
               source_id=fx["line"], tax_status="CPA_CONFIRMATION_REQUIRED")
-    for k in ("OWNER-A", "USER-A"):  # T06-04
-        assert code(fx["u"][k], "workpaper_conclude", company_id=fx["A"], line_id=ln["line_id"],
-                    note="Looks fine") == "E-AUTH-ROLE"
     assert super_sql("SELECT tax_status FROM tfai_workpaper_line WHERE id = %s", [ln["line_id"]])[0][0] == \
         "CPA_CONFIRMATION_REQUIRED"
     assert code(fx["u"]["CPA-AB"], "workpaper_conclude", company_id=fx["A"], line_id=ln["line_id"], note="") == "E-INPUT-NOTE"
@@ -101,7 +100,8 @@ def test_only_a_cpa_concludes_and_a_conclusion_grants_no_owner_authority(fx):
     assert c["tax_status"] == "CPA_CONFIRMED"
     got = ok(fx["u"]["OWNER-A"], "workpaper_get", company_id=fx["A"], workpaper_id=wp["workpaper_id"])
     assert got["lines"][0]["conclusions"][0]["note"].startswith("Synthetic: rent")
-    assert code(fx["u"]["CPA-AB"], "proposal_decide", company_id=fx["A"]) == "E-AUTH-ROLE"  # still no Owner authority
+    assert super_sql("SELECT count(*) FROM tfai_confirmation WHERE company_id = %s AND actor_id = %s",
+                     [fx["A"], fx["u"]["CPA-AB"].pk]) == [(0,)]  # the conclusion confirmed nothing else
     ln2 = line(fx, wp, category="Misc", description="z", amount="1.00", currency="CAD", assumption_text="synthetic")
     with app_tx(user=fx["u"]["USER-A"], company=fx["A"]) as conn:  # status changes only through a conclusion
         with pytest.raises(psycopg.Error, match="E-STATE-TRANSITION"):
@@ -156,8 +156,6 @@ def test_domain_templates_cannot_be_activated(fx):
     for t in domain:
         assert code(fx["u"]["OWNER-A"], "workpaper_template_activate", company_id=fx["A"], template_id=t["template_id"],
                     template_sha256=t["sha256"]) == "E-TEMPLATE-DISABLED"
-    assert code(fx["u"]["USER-A"], "workpaper_template_activate", company_id=fx["A"], template_id="GENERIC_DRAFT_V1",
-                template_sha256=tpl[0]["sha256"]) == "E-AUTH-ROLE"
     gen = [t for t in tpl if t["template_id"] == "GENERIC_DRAFT_V1"][0]
     assert code(fx["u"]["OWNER-A"], "workpaper_template_activate", company_id=fx["A"], template_id="GENERIC_DRAFT_V1",
                 template_sha256="0" * 64) == "E-VER-STALE"

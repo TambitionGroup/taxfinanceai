@@ -73,14 +73,12 @@ def test_v2_adding_a_category_and_a_provider_shows_the_exact_delta(users):
 
 # ---------------------------------------------------------------- FC-08.03 activation guard (T08-04)
 @pytest.mark.tid("T08-04")
-def test_draft_cannot_run_and_only_the_owner_activates_the_delta_shown(users):
+def test_draft_cannot_run_and_an_owner_activates_only_the_delta_shown(users):
     sx = narrow_v1(users)
     u, a = sx["u"], sx["A"]
     v2 = draft(sx, providers=["MOCK_A", "MOCK_B"])["skill_version_id"]
     assert code(u["USER-A"], "task_create", company_id=a, skill_version_id=v2, line_ids=sx["lines"]) == "E-SKILL-INACTIVE"
     shown = delta(sx, v2)["delta_sha256"]
-    for who in ("USER-A", "CPA-A"):
-        assert code(u[who], "skill_activate", company_id=a, skill_version_id=v2, delta_sha256=shown) == "E-AUTH-ROLE"
     assert code(u["OWNER-A"], "skill_activate", company_id=a, skill_version_id=v2, delta_sha256="0" * 64) == "E-VER-STALE"
     # the ACTIVE version changes after the delta was shown: the shown hash no longer equals the recomputed one
     v3 = draft(sx, max_calls=4)["skill_version_id"]
@@ -92,11 +90,11 @@ def test_draft_cannot_run_and_only_the_owner_activates_the_delta_shown(users):
         with app_tx(u["OWNER-A"], a) as c:
             c.execute("UPDATE tfai_skill_version SET status = 'SUPERSEDED' WHERE id = %s", [v3])
             c.execute("UPDATE tfai_skill_version SET status = 'ACTIVE' WHERE id = %s", [v2])
+    spec = super_sql("SELECT spec_sha256 FROM tfai_skill_version WHERE id = %s", [v2])[0][0]
     with pytest.raises(psycopg.Error, match="row-level security|permission denied"):
-        with app_tx(u["USER-A"], a) as c:
+        with app_tx(u["OWNER-B"], a) as c:  # not a member of the company (WP-00: every member is an Owner)
             c.execute("INSERT INTO tfai_skill_activation (company_id, skill_version_id, spec_sha256, delta_sha256, actor_id) "
-                      "SELECT company_id, id, spec_sha256, %s, %s FROM tfai_skill_version WHERE id = %s",
-                      ["0" * 64, u["USER-A"].pk, v2])
+                      "VALUES (%s, %s, %s, %s, %s)", [a, v2, spec, "0" * 64, u["OWNER-B"].pk])
     fresh = delta(sx, v2)["delta_sha256"]
     r = ok(u["OWNER-A"], "skill_activate", company_id=a, skill_version_id=v2, delta_sha256=fresh)
     assert r["status"] == "ACTIVE" and r["superseded"] == v3

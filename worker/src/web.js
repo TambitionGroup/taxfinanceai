@@ -40,6 +40,22 @@ const clearLogin = `${LOGIN_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Ma
 
 const csrfOf = (token) => sha256Hex(`csrf:${token}`);  // bound to the session token; only its hash is stored
 
+// OPS-013 (FSD 1.0 FU-26): the status view shows where the Daily Log is, by its Drive path. The link to the Doc is the
+// installation's configuration (Worker secret DAILY_LOG_URL), read at run time; the repository holds neither the link
+// nor the Doc's identifier. The Worker never fetches the Doc: the link is for the signed-in user's browser.
+export const DAILY_LOG_PATH = ['TaxFinanceAI', '00-Operations', 'TaxFinanceAI Daily Log'];
+const DAILY_LOG_ORIGIN = 'https://docs.google.com';
+export function dailyLogLink(value) {
+  let u;
+  try {
+    u = new URL(String(value ?? ''));
+  } catch {
+    return null;
+  }
+  return u.origin === DAILY_LOG_ORIGIN && /^\/document\/d\/[A-Za-z0-9_-]{20,}(\/[A-Za-z0-9_/-]*)?$/.test(u.pathname)
+    && !u.username && !u.password ? u.href : null;
+}
+
 export async function handleWeb(request, { db, env, fetchImpl, origin }) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -125,6 +141,15 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
     return html('Not found', '', 404);
   }
 
+  if (request.method === 'GET' && path === '/app/status') {
+    const link = dailyLogLink(env.DAILY_LOG_URL);
+    const where = DAILY_LOG_PATH.map(escapeHtml).join(' &rsaquo; ');
+    return html('TaxFinanceAI status', `<h2>Daily Log</h2><p>Google Drive &rsaquo; ${where}</p>`
+      + (link ? `<p><a href="${escapeHtml(link)}" rel="noopener noreferrer">Open the Daily Log</a></p>`
+        : '<p>The link to the Daily Log is not configured for this installation (Worker secret DAILY_LOG_URL).</p>')
+      + '<p>Each work session reads the Daily Log at its start and appends a dated entry at its end.</p>'
+      + '<p><a href="/app/">Back</a></p>');
+  }
   if (request.method === 'GET' && (path === '/app/' || path === '/app')) {
     const cos = await call('company_list', {});
     if (!cos.ok) return html('Unavailable', `<p>${escapeHtml(cos.code)}</p>`, 503);
@@ -136,6 +161,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
       body += `<h2>${escapeHtml(c.legal_name)}</h2>${items ? `<ul>${items}</ul>` : '<p>Nothing waits for approval.</p>'}`;
     }
     return html('TaxFinanceAI approvals', `${body || '<p>No company where you are the Owner.</p>'}`
+      + '<p><a href="/app/status">Status</a></p>'
       + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">`
       + '<button>Sign out</button></form>');
   }

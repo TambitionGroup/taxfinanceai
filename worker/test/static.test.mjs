@@ -17,7 +17,7 @@ test('fetch is used only for the Google token endpoint', () => {
 });
 test('wrangler.toml holds no secret values', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  for (const k of ['DATABASE_URL', 'GOOGLE_CLIENT_SECRET']) {
+  for (const k of ['DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL']) {
     assert.doesNotMatch(t, new RegExp(`^\\s*${k}\\s*=`, 'm'), k);
   }
 });
