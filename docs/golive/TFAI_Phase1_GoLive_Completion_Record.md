@@ -56,8 +56,8 @@ Evidence: `history` of company `fdaac56f-43f7-4f3d-9044-c683375facb2`, read by t
 | Time (UTC) | Event | Detail |
 |---|---|---|
 | 2026-12-05 03:55:31 | `COMPANY_CREATED` | ChatGPT connection test (KI-08) |
-| 2026-12-11 01:14:40 | `CALL_CHANNEL` MCP `tool:company_offboard`, OAuth client `4FFw5mMYu03jRc55` + `COMPANY_OFFBOARDED` | `offboarding_id` `9052ef7e-8b9e-4c04-9262-f388f366cb99`, revoked `[]` |
-| 2026-12-11 01:15:43 | `CALL_CHANNEL` MCP `tool:company_offboard`, OAuth client `S3YJohhW7CI-rEv5` + `COMPANY_OFFBOARDED` | `offboarding_id` `2f161cc6-3209-43cf-a81a-52264f294378`, revoked `[]` |
+| 2026-12-11 01:14:40 | `CALL_CHANNEL` MCP `tool:company_offboard`, OAuth client A (id redacted; in the Operator audit log) + `COMPANY_OFFBOARDED` | `offboarding_id` `9052ef7e-8b9e-4c04-9262-f388f366cb99`, revoked `[]` |
+| 2026-12-11 01:15:43 | `CALL_CHANNEL` MCP `tool:company_offboard`, OAuth client B (id redacted; in the Operator audit log) + `COMPANY_OFFBOARDED` | `offboarding_id` `2f161cc6-3209-43cf-a81a-52264f294378`, revoked `[]` |
 
 Result: **offboarded, twice.** Both calls succeeded; no membership was revoked (the Owner is the only member and an Owner is never revoked); a full export was produced each time (secret scan CLEAN on the second, per the calling session); nothing was erased; `workspace_state` stays ACTIVE and the company stays in `company_list`. This matches the design: offboarding revokes non-Owner memberships, records a full export and an offboarding record, and never deletes (FSD 10.07, `tfai_tool_company_offboard`).
 
