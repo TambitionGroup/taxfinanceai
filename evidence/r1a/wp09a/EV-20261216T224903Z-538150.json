@@ -1,0 +1,36 @@
+{
+ "actual": "setval() used for sequences (not rolled back by a failed restore); schema fingerprint compared only after the commit; sequences compared as not behind instead of equal next value; no owner-sees-no-rows check; the 30 tests of EV-20261216T223016Z-ab8cdb passed because none covered these points",
+ "command": "builder review of tfai_bk.restore_prepare, restore_finish and operations/recover.py against FSD 1.0 FU-8 steps 2, 5 and the verification list",
+ "commit": "7202c2ae1f82098ae2fa93a67931cf3500b8824c",
+ "created_at": "2026-12-16T22:49:03Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "FU-8 step 2: the table list and the schema fingerprint are checked inside the restore transaction; step 5: sequences set by ALTER SEQUENCE ... RESTART WITH the set's next value, setval() not used because its effect is not rolled back; verification: sequences compared by next value and the owner sees no rows under forced RLS",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/fu8_review_7202c2a.md",
+  "sha256": "ab2982cbfb20d90025f80ce0334df5c949cca3b67aa832ac9126eaa1086d3cd0"
+ },
+ "reason": "gate G part 1 at this commit does not conform to FU-8; corrected at 82f5fa2; the RESTORE_DRILL record at 82f5fa2 names this record as retest_of",
+ "record_id": "EV-20261216T224903Z-538150",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-003",
+  "NFR-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "RESTORE_DRILL",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}
