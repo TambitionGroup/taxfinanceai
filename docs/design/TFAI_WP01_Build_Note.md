@@ -138,7 +138,11 @@ Recorded in `evidence/r1a/wp01/` with the commit each run used.
 | `full_suite_dee9e41.log` | **dee9e41** | **889 passed, 5 skipped, 0 failed** (skips: no Docker daemon 2, no throwaway-cluster binaries 3) | PASS record: the tested commit |
 | `checks_dee9e41.log` | dee9e41 | ID_CONSISTENCY PASS (pre-deployment, WP-01); field rules up to date; ISSUE_LOG PASS (27) | PASS record, retest of the 769a9fe FAIL record |
 | `qa_neon_log_settings.log` | 769a9fe | QA Neon project, read only: `log_parameter_max_length_on_error` 0, `log_statement` none, `log_min_error_statement` panic | PASS record (QA_NEON, SECURITY) |
-| none | dee9e41 | QA Neon upgrade and interruption, QA Worker deployment | NOT_EXECUTED records: Owner-run `release/qa/qa_run.sh dee9e41` |
+| none | dee9e41 | QA Neon upgrade and interruption, QA Worker deployment | NOT_EXECUTED records; superseded by the run of 70ebd09 |
+| `full_suite_2a74984.log` | 2a74984 | 890 passed, 5 skipped, 0 failed (pasted-URL handling and its tests) | PASS record |
+| `full_suite_70ebd09.log` | **70ebd09** (merge of the WP-00 branch at 341dee8: the signed-out `/app` QA check and the Owner QA record of 3cf6a4c) | **890 passed, 5 skipped, 0 failed** | PASS record: the tested commit |
+| `checks_70ebd09.log` | 70ebd09 | ID_CONSISTENCY PASS (pre-deployment, WP-01); field rules up to date; ISSUE_LOG PASS (27) | PASS record |
+| none | 70ebd09 | QA Neon upgrade and interruption, QA Worker deployment | NOT_EXECUTED records: Owner-run `release/qa/qa_run.sh 70ebd09` |
 
 The PRE_DEPLOYMENT trace check at 769a9fe (`tools/id_consistency.py --pre-deployment R1a --work-packet WP-01`) found five WP-01 rows without a code or test reference: CORE-015, SET-001, NFR-013 and OPS-010 had tests but no code file citing them, and OPS-006 had no test. The citations now stand where each is implemented (`proposals/sql/wp01_settings.sql` header: CORE-015, SET-001, NFR-013 (a); `tfai_account`: SET-001; `ops/install_local.sh`: OPS-010) and `tests/test_wp01_qa_script.py` tests the QA script's refusals (OPS-006).
 

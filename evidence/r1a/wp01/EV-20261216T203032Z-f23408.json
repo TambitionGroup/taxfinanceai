@@ -1,0 +1,52 @@
+{
+ "actual": "890 passed, 5 skipped (Docker daemon and throwaway-cluster binaries unavailable)",
+ "command": "ops/run_tests.sh -q -p no:cacheprovider -rfEs",
+ "commit": "2a749844ff56264d41de269ac04aac668bdf3d8e",
+ "created_at": "2026-12-16T20:30:32Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; environment skips named",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp01/full_suite_2a74984.log",
+  "sha256": "c5919ca628a5627915903c89a5e92c40ebca10b93c8fa047c4a7b003d05b77ce"
+ },
+ "reason": null,
+ "record_id": "EV-20261216T203032Z-f23408",
+ "requirement_ids": [
+  "CORE-015",
+  "SET-001",
+  "SET-004",
+  "SET-005",
+  "SET-006",
+  "SET-008",
+  "SET-012",
+  "SET-013",
+  "SET-014",
+  "GATE-006",
+  "NFR-013",
+  "NFR-015",
+  "NFR-017",
+  "NFR-020",
+  "OPS-006",
+  "OPS-010",
+  "OPS-014"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-01"
+}
