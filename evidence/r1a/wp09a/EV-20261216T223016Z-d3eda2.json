@@ -1,0 +1,36 @@
+{
+ "actual": "pre-deployment WP-09a: FAIL, OPS-016 has no code and no test reference; ID_CONSISTENCY PASS; field rules up to date; ISSUE_LOG PASS (27)",
+ "command": "tools/id_consistency.py --pre-deployment R1a --work-packet WP-09a; tools/id_consistency.py; tools/field_rules.py --check; tools/issue_log.py",
+ "commit": "7202c2ae1f82098ae2fa93a67931cf3500b8824c",
+ "created_at": "2026-12-16T22:30:16Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "ID_CONSISTENCY PASS (pre-deployment, WP-09a); ID_CONSISTENCY PASS; field rules up to date; ISSUE_LOG PASS",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/checks_7202c2a.log",
+  "sha256": "e1af1728da18708a0ba760c48bc33503450f30e28117f87014dc6f1d8af9ff48"
+ },
+ "reason": "OPS-016 (archive and delete) is built in increment D (PR part 2); the pre-deployment check passes only when the packet is complete",
+ "record_id": "EV-20261216T223016Z-d3eda2",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-015",
+  "OPS-016",
+  "NFR-013"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}
