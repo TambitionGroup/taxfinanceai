@@ -28,7 +28,7 @@ The production Worker `taxfinanceai` and the production Neon project are never u
 
 ## 3. How to run (WSL)
 
-Prerequisites, as for the production install: git, psql 16 or 17, the repository's Python 3.12 venv, curl, jq, Node 22 with npx, and `npx wrangler whoami` showing your login. The script sets `npm_config_yes=true`, so `npx` fetches wrangler 4 without asking if it is not in your npx cache yet.
+Use the **Ubuntu-24.04 (WSL) terminal**, not MSYS2 UCRT64 or Git Bash (Known issue KI-05); the script stops at once on those. Prerequisites, as for the production install: git, psql 16 or 17, the repository's Python 3.12 venv, curl, jq, Node 22 with npx, and `npx wrangler whoami` showing your login. The go-live tool list did not include jq: `sudo apt-get install -y jq`. The script sets `npm_config_yes=true`, so `npx` fetches wrangler 4 without asking if it is not in your npx cache yet.
 
 ```bash
 cd ~/taxfinanceai                                   # your checkout (its .venv is used)

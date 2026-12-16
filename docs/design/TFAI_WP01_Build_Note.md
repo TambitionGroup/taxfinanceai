@@ -20,7 +20,7 @@
 | 6 | Google Doc rendition | K3 builds the rendition of the ACCEPTED version; the Owner-run command `tfai_settings_render` writes it as a Google Doc into the company's EXPORTS root with the export writer (`drive.file`) and records file id and version; pending versions produce none; the Doc is never read back | `proposals/sql/wp01_settings_rendition.sql` (migration `proposals/0006`), `sources/custody.py` `settings_render`, `sources/management/commands/tfai_settings_render.py`, `sources/drive.py` |
 | 7 | CPA authorization record | `cpa_authorization_record`, `cpa_authorization_list` (versions with history, document source, reference, dates) and `cpa_authorization_draft` (draft from the template with the profile values and the CPA name and firm given in the call). No K3 function or tool reads the record when deciding | `proposals/sql/wp01_cpa_authorization.sql` (migration `proposals/0005`) |
 | 8 | Account-number rule | `last4` only (F-064); `statement_import` by `account_last4` (with optional institution): no match `E-NOT-FOUND`, more than one `E-ACCOUNT-AMBIGUOUS`; masking v2 (§3.3) of free text before it is written: statement descriptions and file names (R0 path), exception notes and resolution text, the settings note F-029, the CPA note F-154; an alias (F-060) or reference (F-150) holding a run is refused | `sources/sql/wp01_masking.sql` (migration `sources/0007`) |
-| 9 | Single user at scale | One user with 100 companies, sampled cross-company reads empty; text scan of tool names and descriptions, Worker strings, templates and the CPA template for role, invitation, member, approver, reviewer and approval-level wording | `tests/test_wp01_settings.py` |
+| 9 | Single user at scale | One user with 100 companies, sampled cross-company reads empty; `tfai_account --reactivate` refused with `E-SECOND-USER` while another account is active (the WP-00 residual, WP-00 build note §2 item 8); text scan of tool names and descriptions, Worker strings, templates and the CPA template for role, invitation, member, approver, reviewer and approval-level wording | `tests/test_wp01_settings.py`, `tenancy/management/commands/tfai_account.py`, `tests/test_wp01_profiles.py` |
 | 10 | No self-deletion check | Static check over installed functions and forward migrations for DELETE, TRUNCATE, DROP TABLE/SCHEMA/DATABASE/OWNED, DROP COLUMN, DeleteModel and RemoveField, against an allow-list; planted cases fail; no scheduled job | `tests/test_wp01_no_self_delete.py` |
 | 11 | Profiles and documents | Installation guide with one path per profile; hosting locations and recovery targets in the architecture companion and the runbook; `hosting` in the release record and its PRE_DEPLOYMENT check; QA test script; runbook entry for the rendition command; field rule verification | `docs/runbook/TFAI_Installation_Guide.md`, `docs/architecture/TFAI_Hosting_and_Recovery_Targets.md`, `docs/runbook/TFAI_Runbook.md` §0 and §8.1a, `tools/release_evidence.py`, `governance/templates/TFAI_Release_Record_Template.json`, `docs/runbook/TFAI_QA_Test_Script.md`, `docs/design/TFAI_WP01_Rule_Verification.md` |
 
@@ -83,7 +83,7 @@ Four rules were checked against primary sources (`TFAI_WP01_Rule_Verification.md
 |---|---|
 | UI-017 | `test_wp01_field_rules.py` (6), `test_wp01_settings.py::test_every_settings_view_input_maps_to_one_r1a_rule_and_k3_agrees`, Worker node tests |
 | SET-004, SET-005, SET-006, SET-008, GATE-006, NFR-017 | `test_wp01_settings.py` |
-| SET-001 | `test_wp00_single_user.py`; `test_wp01_profiles.py` (guide) |
+| SET-001 | `test_wp00_single_user.py`; `test_wp01_profiles.py` (guide; reactivation refused) |
 | SET-012 | `test_wp00_single_user.py`; `test_wp01_settings.py` (100 companies, text scan) |
 | CORE-015 | `test_wp01_settings.py` text scan (negative clause only) |
 | SET-013, SET-014 | `test_wp01_cpa.py` |
@@ -110,7 +110,7 @@ Four rules were checked against primary sources (`TFAI_WP01_Rule_Verification.md
 | Test | Change |
 |---|---|
 | `test_b05_banking.py`, `test_b10_skills.py`, `test_h1_sources.py`, `test_h2_i1_custody.py` | Expected masked text follows masking v2 (`****` plus the last four digits); `test_h1_sources.py` also asserts an ISO date stays |
-| `test_b03_membership.py` | The WP-01 tables are tenant tables with forced row-level security; `tfai_field_rule` is global design data |
+| `test_b03_membership.py` | The WP-01 tables are tenant tables with forced row-level security; `tfai_field_rule` is global design data. T01-27: the reactivation command is refused while the harness's other accounts are active; the test re-enables the account through the R0 SQL step and keeps its sign-in and revoked-membership checks |
 | `test_b11_inventory.py`, `test_static_inventory.py` and others | New tools and commands registered; retired settings tools removed; descriptions without role wording |
 | `test_b20_export.py` | Custody status test marked NFR-013 (4) |
 | `test_wp00_release_evidence.py` | Release records carry `hosting` (NFR-015) |
@@ -119,6 +119,14 @@ Four rules were checked against primary sources (`TFAI_WP01_Rule_Verification.md
 
 Per the Owner's instruction, the QA steps use the QA Neon project and the QA Worker only. The builder reads the QA project through the Neon connector (read-only checks such as `SHOW log_parameter_max_length_on_error`); the upgrade and Worker deployment of the commit run in the Owner's WSL with `release/qa/qa_run.sh <commit>` (README `release/qa/README.md`).
 
+The Owner's first QA attempt of the WP-00 commit (2026-12-16 18:15 UTC) ran in MSYS2 UCRT64 and stopped at the precheck (`missing tool: psql`) before any connection. MSYS2 is not the WSL environment (Known issue KI-05), so `qa_run.sh` now stops at once with a message naming the Ubuntu-24.04 terminal when `uname -s` is MINGW, MSYS or CYGWIN, and the README adds `jq`, which the go-live tool list did not include.
+
 ## 9. Builder test results
 
 Recorded in `evidence/r1a/wp01/` with the commit each run used.
+
+| Run | Commit | Result | Use |
+|---|---|---|---|
+| `qa_dry_run_1.log` | c5e5283 | QA script dry run on the local cluster set up like the QA project (`--database-only`): GUARD, UPGRADE and INTERRUPT PASS | Builder dry run, not the QA run |
+| `full_suite_c5e5283_tree_changed.log` | c5e5283 with a changed working tree | 1 failed, 883 passed, 5 skipped. The builder changed `tfai_account` and its tests while the run was in progress; `test_every_cited_id_exists_and_the_trace_file_is_current` read the changed test file | Not evidence for any commit: kept to show why the run was repeated |
+

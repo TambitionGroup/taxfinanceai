@@ -388,7 +388,10 @@ def test_operator_deactivation_ends_sessions_and_reactivation_restores_sign_in_o
     assert Client().login(username=user_x.email, password=user_x.plain_password) is False
     super_sql("UPDATE tfai_membership SET status = 'REVOKED', revoked_at = now() WHERE company_id = %s AND user_id = %s",
               [cid, user_x.pk])  # test-only: an R0 revocation (no product path since FU-35)
-    account(user_x, "reactivate")
+    with pytest.raises(CommandError, match="E-SECOND-USER"):  # WP-01 (FU-35): the owner's account is active
+        account(user_x, "reactivate")
+    assert is_active(user_x) is False
+    super_sql("SELECT tfai_op_set_account_active(%s, true)", [user_x.pk])  # harness: the R0 reactivation step
     assert is_active(user_x) is True
     c = Client()
     assert c.login(username=user_x.email, password=user_x.plain_password) is True

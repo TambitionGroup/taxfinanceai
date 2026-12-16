@@ -48,6 +48,11 @@ case "$MODE" in ""|--database-only) ;; *) die "unknown option $MODE";; esac
 
 # ---------------------------------------------------------------- 1. precheck
 step "1/7 Precheck"
+# MSYS2 UCRT64 and Git Bash are not the WSL environment (Known issue KI-05): no psql 17, a Windows venv
+# layout, and no process groups for the INTERRUPT phase. Stop before anything is read or changed.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) die "run this in the Ubuntu-24.04 (WSL) terminal, not MSYS2 UCRT64 or Git Bash (KI-05; release/qa/README.md section 3)";;
+esac
 for t in git psql curl jq mkfifo setsid; do command -v "$t" >/dev/null || die "missing tool: $t"; done
 PSQL_MAJOR="$(psql --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
 [ "$PSQL_MAJOR" -ge 16 ] || die "psql 16 or 17 is required (found $PSQL_MAJOR)"

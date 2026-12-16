@@ -142,3 +142,25 @@ def test_readme_docs_lists_the_governance_documents_as_markdown_in_git():
     assert all(p.suffix == ".md" for p in (ROOT / "governance" / "decisions").iterdir() if p.is_file())
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     assert not [f for f in tracked if f.endswith("tfai-company.yaml")] and "docs.google.com" not in text
+
+
+# ---------------------------------------------------------------- SET-001: no second active account (WP-00 residual)
+@pytest.mark.req("SET-001")
+def test_reactivating_an_account_while_another_is_active_is_refused(tmp_path, bootstrapped):
+    """WP-00 build note §2 item 8: tfai_account --reactivate cannot bring back a second active account."""
+    inst = Inst("rea", tmp_path).install()
+    pw = tmp_path / "first.pw"
+    pw.write_text(secrets.token_urlsafe(18))
+    first = synth_email("first-rea")
+    inst.manage("tfai_bootstrap", "--email", first, "--password-file", str(pw))
+    other = inst.user("former-rea")  # an R0 account, written by the harness (no product path creates one)
+    assert "DEACTIVATED" in inst.manage("tfai_account", "--email", other["email"], "--deactivate").stdout
+    refused = inst.manage("tfai_account", "--email", other["email"], "--reactivate", check=False)
+    assert refused.returncode != 0 and "E-SECOND-USER" in refused.stderr
+    assert inst.sql("SELECT is_active FROM auth_user WHERE email = %s", [other["email"]]) == [(False,)]
+    # with the first account deactivated, the other one may come back, and then the first may not
+    inst.manage("tfai_account", "--email", first, "--deactivate")
+    assert "REACTIVATED" in inst.manage("tfai_account", "--email", other["email"], "--reactivate").stdout
+    again = inst.manage("tfai_account", "--email", first, "--reactivate", check=False)
+    assert again.returncode != 0 and "E-SECOND-USER" in again.stderr
+    assert inst.sql("SELECT count(*) FROM auth_user WHERE is_active") == [(1,)]
