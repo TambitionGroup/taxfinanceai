@@ -192,6 +192,9 @@
     "Operator agent revoke (tfai_bk agent-revoke, OperatorDB writer_guard first; WP-09a)": [
       "backup",
       "bk_agent"
+    ],
+    "restore into a fresh target (tfai_bk.restore_prepare try-lock, tfai_recover; WP-09a)": [
+      "backup"
     ]
   },
   "boundaries": {

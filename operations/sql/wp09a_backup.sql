@@ -339,8 +339,10 @@ BEGIN
 END
 $f$;
 
--- FU-33 step 2 (OPS-015): the company-scoped tables of the release catalogue (every table with a company column under forced
--- row level security, and the company row itself), with the company's row count and content hash for each.
+-- FU-33 step 2 (OPS-015): the company-scoped tables of the release catalogue (every table with a company column under row
+-- level security, and the company row itself), with the company's row count and content hash for each. The test is
+-- relrowsecurity, not relforcerowsecurity: the restore transaction (wp09a_restore.sql) computes the same digest while
+-- FORCE is off for the load (BDR §10); every such table is also forced in the release (restore_report checks it).
 CREATE FUNCTION tfai_bk.company_digest(p_company uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -353,7 +355,7 @@ BEGIN
              FROM pg_class c LEFT JOIN tfai_bk.table_class k ON k.tbl = c.relname::text
             WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
               AND (c.relname = 'tfai_company'
-                   OR (c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
+                   OR (c.relrowsecurity AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
                                                             AND a.attname = 'company_id' AND NOT a.attisdropped)))
             ORDER BY c.relname::text COLLATE "C" LOOP
     v_d := tfai_bk.table_digest(r.tbl, p_company) || jsonb_build_object('class', r.class);

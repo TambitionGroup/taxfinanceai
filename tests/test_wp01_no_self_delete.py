@@ -39,6 +39,11 @@ FUNCTIONS = {
     "tfai_bk.release": "staging copy of a COMPLETE set, after K4 re-verified the whole set in the Owner's Drive "
                        "(marker, manifest and every part hash equal; E-BK-DRIVE-NOT-VERIFIED otherwise)",
     "tfai_bk.begin": "staging ciphertext left by an ABANDONED set (agent revoked), before the next set is made",
+    # WP-09a recovery (TFAI-BDR-S3-001 §10): the restore transaction into a fresh isolated target clears the target's
+    # own install-time rows before loading the set. It runs only after tfai_bk.restore_begin recorded the one attempt
+    # this database may ever hold, which refuses a database holding a user, a company or an earlier attempt.
+    "tfai_bk.restore_prepare": "the fresh target's own tables, in the one restore transaction (E-RECOVER-TARGET-NOT-EMPTY "
+                               "and E-RECOVER-TARGET-USED otherwise)",
 }
 MIGRATION_STEPS = {
     ("sources", "0005_h2_custody", "DELETE FROM public.tfai_tool"): "catalogue rows of the retired upload tools (H-2)",
