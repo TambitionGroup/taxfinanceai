@@ -19,8 +19,8 @@
 #                backup module's BACKUP_DATABASE_URL on the tfai_backup login) against the UPGRADE database; /healthz
 #                (schema head, binding, data class), registration, unauthenticated /mcp and /app, an unsigned backup
 #                agent request refused by K3, OAuth metadata; `wrangler tail` outcomes (any exceededCpu fails)
-#   7 K4         with --k4 only (WP-09a increment C, the Owner's real-Drive step): a test OpenPGP key pair made in
-#                ~/.tfai-qa/k4/<run>/gnupg (synthetic, kept for the restore drill), registered as the backup key of the
+#   7 K4         with --k4 only (WP-09a increment C, the Owner's real-Drive step): a test OpenPGP key pair kept in
+#                ~/.tfai-qa/k4/<run>/ (synthetic; secret.asc for the restore drill), registered as the backup key of the
 #                UPGRADE database; one backup agent with backup authority; its registration code written once to
 #                ~/.tfai-qa/k4/registration_code (mode 600, never printed). Then docs/runbook/TFAI_K4_Backup_Setup.md
 #   8 SUMMARY    one block to paste into the project thread
@@ -41,7 +41,7 @@
 # checkout, or TFAI_PYTHON), curl, jq; for the Worker phase Node 22 with npx and wrangler logged in; gpg for --k4.
 # State: ~/.tfai-qa (mode 700): secrets.env (generated once, reused: the roles are shared by the QA databases),
 # kv_id, runs/<run>/ (logs and JSON results, no secrets), k4/ (current.env, the registration code until revoked, the
-# per-run test key homes).
+# per-run test key pairs).
 set -euo pipefail
 # npx never stops to ask before fetching wrangler: its prompt would be hidden by the redirections below.
 export npm_config_yes=true
@@ -151,13 +151,14 @@ git -C "$REPO" rev-parse -q --verify "refs/tags/$R0_TAG^{commit}" >/dev/null || 
 FULL="$(git -C "$REPO" rev-parse -q --verify "$COMMIT^{commit}")" || die "commit $COMMIT is not in this clone (git fetch origin <branch>)"
 SHORT="${FULL:0:7}"
 TMP="$(mktemp -d /tmp/tfai-qa.XXXXXX)"
-LOCK_PID=""; UPG_PID=""
+LOCK_PID=""; UPG_PID=""; GH=""
 cleanup() {
   [ -n "$UPG_PID" ] && kill -KILL -- "-$UPG_PID" 2>/dev/null || true
   [ -n "$LOCK_PID" ] && kill "$LOCK_PID" 2>/dev/null || true
   git -C "$REPO" worktree remove --force "$TMP/r0" >/dev/null 2>&1 || true
   git -C "$REPO" worktree remove --force "$TMP/rel" >/dev/null 2>&1 || true
   rm -rf "$TMP"
+  if [ -n "$GH" ]; then GNUPGHOME="$GH" gpgconf --kill gpg-agent >/dev/null 2>&1 || true; rm -rf "$GH"; fi
 }
 trap cleanup EXIT
 git -C "$REPO" worktree add -q --detach "$TMP/r0" "$R0_TAG"
@@ -454,14 +455,18 @@ if [ "$MODE" = "--k4" ] && [ "$RESULT_W" != "PASS" ]; then
 elif [ "$MODE" = "--k4" ]; then
   step "7/8 K4: test key, backup agent and registration code on $DB_U"
   mkdir -p "$K4_DIR" && chmod 700 "$K4_DIR"
-  KH="$K4_DIR/$RUN_ID"; mkdir -m 700 "$KH" "$KH/gnupg"
+  KH="$K4_DIR/$RUN_ID"; mkdir -m 700 "$KH"
+  # a short GnuPG home: the gpg-agent socket path must stay under 108 bytes; the pair is kept in $KH as files
+  GH="$(mktemp -d /tmp/tfai-k4.XXXXXX)"
   # RSA: pgcrypto cannot encrypt to gpg's default ECC keys (tests/test_wp09a_backup.py)
   printf '%s\n' '%no-protection' 'Key-Type: RSA' 'Key-Length: 3072' 'Subkey-Type: RSA' 'Subkey-Length: 3072' \
     'Name-Real: TFAI QA K4 test key' 'Name-Email: qa-k4@synthetic.invalid' 'Expire-Date: 90d' '%commit' > "$KH/key.spec"
-  GNUPGHOME="$KH/gnupg" gpg --batch --quiet --gen-key "$KH/key.spec" > "$KH/gpg.log" 2>&1 \
+  GNUPGHOME="$GH" gpg --batch --quiet --gen-key "$KH/key.spec" > "$KH/gpg.log" 2>&1 \
     || die "gpg could not make the test key (log $KH/gpg.log)"
-  GNUPGHOME="$KH/gnupg" gpg --batch --armor --export > "$KH/public.asc"
-  GNUPGHOME="$KH/gnupg" gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+  GNUPGHOME="$GH" gpg --batch --armor --export > "$KH/public.asc"
+  GNUPGHOME="$GH" gpg --batch --armor --export-secret-keys > "$KH/secret.asc"   # synthetic; the restore drill's key
+  GNUPGHOME="$GH" gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+  rm -rf "$GH"; GH=""
   cd "$TMP/rel"
   KEY_OUT="$("$PY" manage.py tfai_bk key-register --public-key "$KH/public.asc" 2>"$KH/key_register.err")" \
     || { tail -3 "$KH/key_register.err" >&2; die "key-register failed"; }
