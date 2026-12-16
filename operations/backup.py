@@ -14,7 +14,10 @@ SHA-256, size, bindings) is taken from the same snapshot as the table copies (RE
 The table copies are JSON Lines (one ``to_jsonb`` row per line, read by ``tfai_op_table_rows``)
 read through a role that is not subject to row
 security (``TFAI_BACKUP_DB_URL``: the cluster superuser or a BYPASSRLS role, Operator environment
-only). They restore into a freshly installed instance of the same release: the manifest carries a
+only). WP-09a (ISSUE-0027): on a managed cluster without a superuser (Neon), ``TFAI_BACKUP_DB_URL`` is the
+Operator's own login (tfai_migrator); the snapshot session then reads through ``SET ROLE tfai_bk_owner``
+(BYPASSRLS, pg_read_all_data, EXECUTE on the R0 table and sequence readers, ops/db/10_backup_roles.sql and
+migration operations 0012), and the lock and the audit event stay with the Operator's login. They restore into a freshly installed instance of the same release: the manifest carries a
 schema fingerprint and the restore refuses any other schema.
 
 Verify: decrypt (an authentication failure fails), check that the members are exactly those of the
@@ -81,6 +84,20 @@ def backup_db_url():
     if not url:
         raise BackupError("E-BACKUP-CONFIG: TFAI_BACKUP_DB_URL (Operator environment) is not set")
     return url
+
+
+def read_as_backup_owner(conn):
+    """ISSUE-0027: a login that is neither superuser nor BYPASSRLS reads through tfai_bk_owner, which it must be able
+    to SET ROLE to (the Operator's tfai_migrator); anything else is refused before a row is read."""
+    sup, bypass, can_set = conn.execute(
+        "SELECT rolsuper, rolbypassrls, (SELECT count(*) = 1 FROM pg_roles WHERE rolname = 'tfai_bk_owner') "
+        "AND pg_has_role(current_user, 'tfai_bk_owner', 'SET') FROM pg_roles WHERE rolname = current_user").fetchone()
+    if sup or bypass:
+        return
+    if not can_set:
+        raise BackupError("E-BACKUP-CONFIG: TFAI_BACKUP_DB_URL must be a superuser, a BYPASSRLS role or the Operator "
+                          "login holding tfai_bk_owner (ops/db/10_backup_roles.sql)")
+    conn.execute("SET ROLE tfai_bk_owner")
 
 
 def sha256_file(path):
@@ -169,6 +186,7 @@ def backup(out, recipients):
             members, table_meta = {}, {}
             with psycopg.connect(url) as snap, tarfile.open(tar_path, "w") as tar:
                 snap.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                read_as_backup_owner(snap)
                 cur = snap.cursor()
                 cur.execute("SELECT now(), instance_epoch FROM tfai_instance WHERE id = 1")
                 created_at, epoch = cur.fetchone()

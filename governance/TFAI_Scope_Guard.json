@@ -493,6 +493,10 @@
   "tfai_backup_verify": {
    "effect": "READ"
   },
+  "tfai_bk": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a backup layer: backup roles check, public key, capacity setting, status, agent registration and revocation; local-cycle runs the K4 stand-in into a local folder (builder tests and Owner-run QA)"
+  },
   "tfai_bootstrap": {
    "effect": "ADMINISTER"
   },

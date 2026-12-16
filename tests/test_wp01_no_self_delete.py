@@ -34,6 +34,11 @@ TECHNICAL = {
 FUNCTIONS = {
     "tfai_op_truncate": "B-19 restore into a fresh install: operations/backup.py restore first checks that the instance "
                         "has no user and no company; executable by no application role",
+    # WP-09a backup rotation (TFAI-BDR-S3-001 §4): the staging table tfai_bk.backup_part holds only ciphertext copies
+    # of one backup set; no business row is removed. Executable by the tfai_backup login only.
+    "tfai_bk.release": "staging copy of a COMPLETE set, after K4 re-verified the whole set in the Owner's Drive "
+                       "(marker, manifest and every part hash equal; E-BK-DRIVE-NOT-VERIFIED otherwise)",
+    "tfai_bk.begin": "staging ciphertext left by an ABANDONED set (agent revoked), before the next set is made",
 }
 MIGRATION_STEPS = {
     ("sources", "0005_h2_custody", "DELETE FROM public.tfai_tool"): "catalogue rows of the retired upload tools (H-2)",
@@ -43,6 +48,9 @@ MIGRATION_STEPS = {
     ("proposals", "0004_wp01_settings", "DELETE FROM public.tfai_tool"):
         "catalogue rows of settings_change_propose and settings_change_decide (OR-13, replaced by the settings tools)",
     ("operations", "0006_h2_r22_corrections", "DELETE FROM public.tfai_web_login"): TECHNICAL["tfai_web_login"],
+    ("operations", "0012_wp09a_backup", "TRUNCATE"):
+        "the TRUNCATE privilege on the staging table tfai_bk.backup_part, granted to the backup owner for the two "
+        "rotation steps above; nothing is removed by the migration",
 }
 
 
@@ -58,9 +66,11 @@ def function_findings(rows):
 
 
 def installed_functions(sql):
-    return sql("SELECT p.proname, p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
-               "JOIN pg_language l ON l.oid = p.prolang WHERE n.nspname = 'public' AND l.lanname IN ('plpgsql', 'sql') "
-               "ORDER BY 1")
+    """Functions of the product schemas (public by bare name, tfai_bk qualified) with their source text."""
+    return sql("SELECT CASE n.nspname WHEN 'public' THEN p.proname::text ELSE n.nspname || '.' || p.proname END, "
+               "p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+               "JOIN pg_language l ON l.oid = p.prolang WHERE n.nspname IN ('public', 'tfai_bk') "
+               "AND l.lanname IN ('plpgsql', 'sql') ORDER BY 1")
 
 
 def forward_sql(op):
@@ -108,6 +118,9 @@ def test_installed_functions_remove_rows_only_where_allowed(bootstrapped):
     for role in ("tfai_app", "tfai_migrator"):  # tfai_svc owns it
         assert super_sql("SELECT has_function_privilege(%s, 'public.tfai_op_truncate(text[])', 'EXECUTE')",
                          [role])[0][0] is False, role
+        # the rotation steps: tfai_bk_owner owns them, the tfai_backup login alone executes them
+        for fn in ("tfai_bk.release(uuid, uuid, jsonb)", "tfai_bk.begin(uuid, integer)"):
+            assert super_sql("SELECT has_function_privilege(%s, %s, 'EXECUTE')", [role, fn])[0][0] is False, (role, fn)
 
 
 @pytest.mark.req("NFR-013")

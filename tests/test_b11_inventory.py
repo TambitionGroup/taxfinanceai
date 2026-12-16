@@ -64,7 +64,8 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
             "tfai_real_data_admit",  # H-2 I-5
             "tfai_phase1_waiver", "tfai_processed_root_init", "tfai_drive_copy",  # DEV-06H P1
             "tfai_upgrade_migrate",  # R1a WP-00: release/upgrade.sh (FSD 1.0 FU-14 §17)
-            "tfai_settings_render"}  # R1a WP-01: the settings rendition Google Doc (OPS-014, FU-28)
+            "tfai_settings_render",  # R1a WP-01: the settings rendition Google Doc (OPS-014, FU-28)
+            "tfai_bk"}  # R1a WP-09a: backup layer administration (FU-7, TFAI-BDR-S3-001)
 # H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
 # only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)
 OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},
