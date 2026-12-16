@@ -1,0 +1,54 @@
+# Builder dry run 1 of release/qa/qa_run.sh (commit 94e5712 + uncommitted script, 2026-12-16 15:50 UTC), local PostgreSQL 17.12 set up like the QA Neon project, --database-only
+# Result: the UPGRADE phase failed at the BACKUP step (ISSUE-0027); the script then also stopped on an unguarded grep (corrected)
+## script output
+
+== 1/7 Precheck
+run directory: <scratch>/qa-state/runs/20261216T155034Z
+
+== 2/7 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/7 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 94e5712 (schema head 5)
+
+== 4/7 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 94e5712
+database tfai_qa_94e5712_u12161550: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+## upgrade_u.out
+== PREFLIGHT START
+System check identified no issues (0 silenced).
+== PREFLIGHT OK
+== FENCE_ON START
+MODE NORMAL -> MAINTENANCE
+== FENCE_ON OK
+== BACKUP START
+Traceback (most recent call last):
+  File "/tmp/tfai-qa.6kQ5rG/rel/manage.py", line 15, in <module>
+    main()
+  File "/tmp/tfai-qa.6kQ5rG/rel/manage.py", line 11, in main
+    execute_from_command_line(sys.argv)
+  File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/__init__.py", line 442, in execute_from_command_line
+    utility.execute()
+  File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/__init__.py", line 436, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+  File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/base.py", line 420, in run_from_argv
+    self.execute(*args, **cmd_options)
+  File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/django/core/management/base.py", line 464, in execute
+    output = self.handle(*args, **options)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/tfai-qa.6kQ5rG/rel/operations/management/commands/tfai_backup.py", line 18, in handle
+    res = backup(opts["out"], opts["recipient"])
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/tfai-qa.6kQ5rG/rel/operations/backup.py", line 162, in backup
+    lock_conn.execute("SELECT pg_advisory_lock(tfai_backup_lock_key())")
+  File "/home/user/taxfinanceai/.venv/lib/python3.12/site-packages/psycopg/connection.py", line 304, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.InsufficientPrivilege: permission denied for function tfai_backup_lock_key
+== BACKUP FAILED
+UPGRADE_FAILED step=BACKUP (the fence stays on; see release/upgrade.md, then release/rollback.sh)
+## upgrade_u/steps.log
+STEP PREFLIGHT START 2026-12-16T15:50:39Z
+STEP PREFLIGHT OK 2026-12-16T15:50:39Z
+STEP FENCE_ON START 2026-12-16T15:50:39Z
+STEP FENCE_ON OK 2026-12-16T15:50:40Z
+STEP BACKUP START 2026-12-16T15:50:40Z
+STEP BACKUP FAILED 2026-12-16T15:50:40Z

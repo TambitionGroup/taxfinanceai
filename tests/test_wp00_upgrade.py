@@ -236,3 +236,28 @@ def test_a_failure_after_the_commit_is_rolled_back_by_restoring_the_pre_upgrade_
     assert [s for s in steps(tmp_path / "u4") if s.startswith("ROLLBACK_RESTORE")] == ["ROLLBACK_RESTORE START",
                                                                                         "ROLLBACK_RESTORE OK"]
     assert Path(tmp_path / "u4" / "pre_upgrade.age").is_file()
+
+
+def test_the_qa_backup_skip_is_refused_before_the_fence_on_an_instance_of_class_real(r0_tree, keys, tmp_path):
+    inst = r0_world("qar", tmp_path, r0_tree)  # data class REAL (the harness admits the synthetic data)
+    before, state = inst.count(), inst.state()
+    res = script("upgrade", inst, keys, tmp_path / "u5", check=False, TFAI_UPGRADE_BACKUP="QA_NO_BACKUP")
+    assert res.returncode == 1 and "UPGRADE_FAILED step=PREFLIGHT" in res.stderr and "E-UPGRADE-BACKUP-SKIP" in res.stderr
+    assert inst.count() == before and inst.state() == state  # no fence, no change
+    assert steps(tmp_path / "u5") == ["PREFLIGHT START", "PREFLIGHT FAILED"]
+
+
+def test_the_qa_backup_skip_upgrades_a_synthetic_instance_without_an_archive(r0_tree, keys, tmp_path):
+    """release/upgrade.md P-5: the QA project's upgrade (no Neon backup role before WP-09a)."""
+    inst = R0Inst("qas", tmp_path, r0_tree).install()
+    pw = tmp_path / f"{inst.db}.pw"
+    pw.write_text(secrets.token_urlsafe(18))
+    inst.manage("tfai_bootstrap", "--email", synth_email("upg-qas"), "--password-file", str(pw))
+    assert inst.sql("SELECT data_class FROM tfai_instance WHERE id = 1") == [("SYNTHETIC",)]
+    res = script("upgrade", inst, keys, tmp_path / "u6", check=True, TFAI_UPGRADE_BACKUP="QA_NO_BACKUP")
+    assert "UPGRADE_OK schema_head=5" in res.stdout
+    assert steps(tmp_path / "u6") == ["PREFLIGHT START", "PREFLIGHT OK", "FENCE_ON START", "FENCE_ON OK",
+                                      "BACKUP SKIPPED_QA", "MIGRATE START", "MIGRATE OK", "SMOKE START", "SMOKE OK",
+                                      "FENCE_OFF START", "FENCE_OFF OK"]
+    assert not (tmp_path / "u6" / "pre_upgrade.age").exists() and not (tmp_path / "u6" / "backup_archive.txt").exists()
+    assert inst.state()["schema_head"] == 5 and inst.state()["mode"] == "NORMAL"

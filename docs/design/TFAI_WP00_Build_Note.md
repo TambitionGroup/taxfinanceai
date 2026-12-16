@@ -4,7 +4,7 @@
 |---|---|
 | Work packet | WP-00 of release R1a (`governance/decisions/TFAI-DEC-REBASELINE-001.md` D-13; Owner approval `governance/decisions/TFAI-DEC-BASELINE-V1-001.md`) |
 | Design baseline | FSD 1.0 (`docs/design/TFAI_FSD_1.0.md`), Part C D-04 (OR-13 removals), FU-35; acceptance criteria `docs/design/TFAI_FSD_1.0_Acceptance_Criteria.csv` (SET-001, SET-002, SET-012) |
-| Status | IMPLEMENTED and builder-TESTED on `r1a/wp-00-engineering-base` (local PostgreSQL 17). Nothing deployed; QA Neon and QA Worker steps BLOCKED until separately authorized. Not independently reviewed; not accepted |
+| Status | IMPLEMENTED and builder-TESTED on `r1a/wp-00-engineering-base` (local PostgreSQL 17). QA run on the QA Neon project and QA Worker authorized by the Owner on 2026-12-16 15:41 UTC; script ready (§12), Owner-run, result pending. Production untouched. Not independently reviewed; not accepted |
 | Data | Synthetic only |
 
 This note covers every WP-00 plan item after the approval record (item 1): the OR-13 single-user cleanup (item 2, sections 1 to 3), the scope guard with the DRAFT marker (item 3, section 4), the Daily Log template with the Status view (item 4, section 5), evidence and release records (item 5, section 6), upgrade and rollback (item 6, section 7), the ID-consistency check (item 7, section 8), the issue log (item 8, section 9) and the clean R0 baseline record (item 9, section 10).
@@ -147,3 +147,20 @@ Builder interpretation: severity, status and target release of the carried issue
 | `82b202b` | QA Neon migration; QA Worker deployment | BLOCKED: the Owner authorized local tests only; a QA run needs a separate authorization and an Owner-run script (the builder container cannot reach the Cloudflare API) | BLOCKED records |
 
 The commit after `82b202b` adds only these evidence files and this section. All results are builder results; none is independent verification.
+
+## 12. QA run (Owner instruction 2026-12-16 15:41 UTC)
+
+The Owner asked for the QA environment steps as well ("QA环境也做"). The builder container cannot reach the Neon database hosts or the Cloudflare API, so the run is an Owner-run script, as in Stage 3: `release/qa/qa_run.sh <commit>` with `release/qa/qa_seed.py` (`release/qa/README.md`). It uses the Stage 3 QA Neon project (guarded by its marker tables) and deploys the separate Worker `taxfinanceai-qa`; production is never used.
+
+| Phase | Covers | Builder dry run (local cluster set up like the QA project) |
+|---|---|---|
+| UPGRADE | OPS-002, OPS-007: R0 with synthetic data written through the tool contract, then `release/upgrade.sh` | PASS |
+| INTERRUPT | OPS-002 interruption: the migration transaction held half-way by a lock on `tfai_instance`, the upgrade killed there, `release/rollback.sh`, a new upgrade | PASS (run 2 found a check that read the step log after the rollback; corrected) |
+| WORKER | OPS-006 deployment part, Stage 3 V-11/V-15: deploy `taxfinanceai-qa`, HTTP checks, `wrangler tail` CPU outcomes | Calls and generated configuration checked with a stand-in for `npx wrangler`; HTTP checks cannot run in the builder container |
+
+Finding (ISSUE-0027, GitHub #47, HIGH): the R0 Operator backup cannot run on Neon. `tfai_backup` executes `tfai_backup_lock_key()` and `tfai_op_table_rows()`, granted to no role a Neon owner can use, and the owner is not a superuser. The first dry run failed at the BACKUP step with that error, and a probe on the real QA project (one rolled-back transaction) confirmed the privilege rule (SQLSTATE 42501). Consequences and decisions:
+
+1. `release/upgrade.md` P-5: on Neon the BACKUP step needs the WP-09a backup role; `upgrade.sh` is not used on production before WP-09a.
+2. `TFAI_UPGRADE_BACKUP=QA_NO_BACKUP` skips the BACKUP step only for a `tfai_qa_*`/`tfai_test_*` database of data class `SYNTHETIC`; anything else is refused at PREFLIGHT, before the fence (two new tests in `tests/test_wp00_upgrade.py`).
+3. The rollback by restore after a committed migration is not run on Neon (the R0 restore needs `session_replication_role`); it stays builder-tested locally until WP-09a.
+4. The earlier sentence in `release/upgrade.md` §4 that `install_local.sh` cannot create a database on Neon was wrong (00_roles.sql supports a non-superuser owner, B-22) and is corrected.

@@ -16,6 +16,10 @@
 #   TFAI_SECRET_KEY, TFAI_BACKUP_DB_URL, TFAI_UPGRADE_DIR, TFAI_BACKUP_RECIPIENT (age public key),
 #   TFAI_BACKUP_IDENTITY (age identity file, for the verify step).
 # Optional: TFAI_UPGRADE_BACKUP (an existing archive), TFAI_PYTHON.
+# QA project only: TFAI_UPGRADE_BACKUP=QA_NO_BACKUP skips the BACKUP step ("STEP BACKUP SKIPPED_QA") for a database
+#   named tfai_qa_* or tfai_test_* whose data class is SYNTHETIC; anything else is refused at PREFLIGHT, before the
+#   fence. Reason: on Neon the archive backup needs the WP-09a backup role (R0's tfai_backup needs EXECUTE on
+#   functions that only a superuser has there; release/upgrade.md P-5). A production database is never skipped.
 # Test seam (tfai_test_* databases only): TFAI_UPGRADE_FAULT=smoke fails the SMOKE step after the commit.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -35,12 +39,23 @@ echo "release_commit=$(git rev-parse HEAD 2>/dev/null || echo unknown) db=$TFAI_
 log PREFLIGHT START
 manage check --fail-level WARNING || fail PREFLIGHT
 manage tfai_upgrade_migrate --state > "$DIR/pre_state.json" || fail PREFLIGHT
+if [ "${TFAI_UPGRADE_BACKUP:-}" = QA_NO_BACKUP ]; then
+  CLASS="$(manage tfai_contract | "$PY" -c 'import json,sys;print(json.load(sys.stdin)["data_class"])')" || fail PREFLIGHT
+  if ! [[ "$TFAI_DB_NAME" =~ ^tfai_(qa|test)_[a-z0-9_]{1,40}$ ]] || [ "$CLASS" != SYNTHETIC ]; then
+    echo "E-UPGRADE-BACKUP-SKIP: QA_NO_BACKUP needs a tfai_qa_* or tfai_test_* database of data class SYNTHETIC" \
+         "(this one: $TFAI_DB_NAME, $CLASS); nothing was changed" >&2
+    fail PREFLIGHT
+  fi
+fi
 log PREFLIGHT OK
 
 log FENCE_ON START
 manage tfai_maintenance --on || fail FENCE_ON
 log FENCE_ON OK
 
+if [ "${TFAI_UPGRADE_BACKUP:-}" = QA_NO_BACKUP ]; then
+  log BACKUP SKIPPED_QA
+else
 log BACKUP START
 if [ -n "${TFAI_UPGRADE_BACKUP:-}" ]; then
   ARCHIVE="$TFAI_UPGRADE_BACKUP"
@@ -60,6 +75,7 @@ print(f"backup verified, {age} old")
 PY
 echo "$ARCHIVE" > "$DIR/backup_archive.txt"
 log BACKUP OK
+fi
 
 log MIGRATE START
 manage tfai_upgrade_migrate || fail MIGRATE

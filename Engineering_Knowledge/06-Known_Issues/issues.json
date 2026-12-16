@@ -596,5 +596,28 @@
    "test_evidence": "none",
    "source": "docs/golive/TFAI_Phase1_Usage_Issue_Log.md row UL-006 at 03987cf"
   }
+ },
+ {
+  "number": 47,
+  "url": "https://github.com/TambitionGroup/taxfinanceai/issues/47",
+  "state": "open",
+  "title": "ISSUE-0027: The R0 Operator backup cannot run on Neon (no superuser)",
+  "fields": {
+   "id": "ISSUE-0027",
+   "detected": "2026-12-16",
+   "component": "Operator backup on Neon (operations/backup.py, tfai_backup) and release/upgrade.sh BACKUP step",
+   "affected_release": "R0 (v0.1.0-phase1); R1a WP-00 upgrade.sh on Neon",
+   "severity": "HIGH",
+   "status": "WORKAROUND",
+   "description": "The R0 Operator backup cannot run on Neon. tfai_backup calls tfai_backup_lock_key() and tfai_op_table_rows(), which are revoked from PUBLIC and granted to no role a Neon owner can use; the Neon owner role is not a superuser (it has BYPASSRLS, pg_read_all_data and pg_write_all_data through neon_superuser, but no function EXECUTE). So the runbook 8 Backup task, the backup and recovery design's operator-CLI fallback and the BACKUP step of release/upgrade.sh do not work on the QA project or on production.",
+   "evidence": "Probe on the QA Neon project, 2026-12-16 16:00 UTC, one transaction rolled back: a function whose owner revoked PUBLIC EXECUTE answered permission denied (SQLSTATE 42501) to the owner role. Builder dry run of release/qa/qa_run.sh on a local cluster with a non-superuser owner: BACKUP failed with permission denied for function tfai_backup_lock_key (evidence/r1a/wp00/qa_dry_run_1.log)",
+   "root_cause": "The R0 backup was designed for a cluster superuser or a BYPASSRLS role (operations/backup.py), but no migration grants the Operator helper functions to such a role; local tests run as superuser, so the gap was not visible.",
+   "workaround": "QA project only: release/upgrade.sh accepts TFAI_UPGRADE_BACKUP=QA_NO_BACKUP for a tfai_qa_ or tfai_test_ database of data class SYNTHETIC (release/upgrade.md P-5). Production: Neon's own history and a Neon backup branch before any change (runbook upgrade line), the Owner's independent Drive backup of the originals.",
+   "instruction_entry": "none (the AI instruction file of FU-12 is not built yet)",
+   "target_release": "R1a WP-09a (backup role tfai_bk_owner of the backup and recovery design section 2, with EXECUTE on the fence key; the operator backup then runs on Neon)",
+   "fix": "none",
+   "test_evidence": "none",
+   "source": "release/upgrade.md P-5 on branch r1a/wp-00-engineering-base"
+  }
  }
 ]

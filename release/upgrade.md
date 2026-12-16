@@ -5,7 +5,7 @@
 | Design | FSD 1.0 FU-14 §17 (QA entry, upgrade and rollback); OPS-002 (evidence), OPS-007 (release stages) |
 | Scripts | `release/upgrade.sh`, `release/rollback.sh`; Operator command `tfai_upgrade_migrate` |
 | First use | R0 (tag `v0.1.0-phase1`, schema head 4) to R1a (schema head 5 from WP-00) |
-| Builder-tested | Local PostgreSQL 17 only (`tests/test_wp00_upgrade.py`). QA Neon project and QA Worker: BLOCKED until the Owner authorizes them. Production: only with the Owner's release authorization |
+| Builder-tested | Local PostgreSQL 17 (`tests/test_wp00_upgrade.py`). QA Neon project and QA Worker: Owner-run `release/qa/qa_run.sh` (Owner instruction 2026-12-16 15:41 UTC), without the archive backup until WP-09a (P-5). Production: only with the Owner's release authorization |
 
 The scripts are run by the Operator (the Owner's environment) from a checkout of the new release at the release commit. They never deploy the Worker and never change another installation.
 
@@ -17,6 +17,7 @@ The scripts are run by the Operator (the Owner's environment) from a checkout of
 | P-2 | The Operator environment: `TFAI_DB_NAME`, `TFAI_DB_HOST`, `TFAI_DB_PORT`, `TFAI_OPERATOR_DB_PASSWORD`, `TFAI_DB_PASSWORD`, `TFAI_SECRET_KEY`, `TFAI_BACKUP_DB_URL`, an age key pair (`TFAI_BACKUP_RECIPIENT` public key, `TFAI_BACKUP_IDENTITY` identity file) and a new, empty `TFAI_UPGRADE_DIR` | The backup is encrypted to the Operator's key and verified before any migration |
 | P-3 | One user (FSD 1.0 FU-35). Before upgrading an R0 installation, every other account's membership is revoked in R0 and those accounts are deactivated (`manage.py tfai_account --email <address> --deactivate`) | Otherwise the WP-00 migration stops with `E-SECOND-USER` (DETAIL names the counts) and nothing is changed |
 | P-4 | The Worker build of the new release is ready to deploy (its `SCHEMA_HEAD_MIN`/`MAX` equal the new schema head) | A Worker built for another schema head refuses every database action (H-01 binding), so the old Worker stops writing as soon as the migrations commit |
+| P-5 | On Neon (QA project or production): the BACKUP step needs the WP-09a backup role. R0's `tfai_backup` executes `tfai_backup_lock_key()` and `tfai_op_table_rows()`, which are granted to no login a Neon owner can use; the owner role is not a superuser (confirmed on the QA project 2026-12-16: permission denied, SQLSTATE 42501). Until WP-09a, `upgrade.sh` cannot take the pre-upgrade archive on Neon, so it is not used on production. On the QA project only, `TFAI_UPGRADE_BACKUP=QA_NO_BACKUP` skips the step for a `tfai_qa_*` or `tfai_test_*` database of data class `SYNTHETIC` (logged `STEP BACKUP SKIPPED_QA`); any other database is refused at PREFLIGHT with `E-UPGRADE-BACKUP-SKIP`, before the fence | The rule that every upgrade starts from a verified backup holds wherever an upgrade can reach real data |
 
 ## 2. Upgrade (`release/upgrade.sh`)
 
@@ -48,7 +49,7 @@ The script compares the database's applied migrations and schema head with `pre_
 
 The restored instance starts in `RESTORED_QUARANTINE` with every company quarantined (`tfai_restore`). The upgraded database is not dropped; it stays fenced for diagnosis. Switching back means pointing the previous release's Worker at the restored database and releasing the quarantine by the runbook; in production this needs the Owner's authorization.
 
-On Neon (QA project or production) a database cannot be created with `install_local.sh`; the restore into a new branch or database follows the backup and disaster recovery runbook (WP-09a). Until WP-09a is built and the QA steps are authorized, the restore case is builder-tested on the local cluster only.
+On Neon (QA project or production) the restore case does not run with the R0 code: `tfai_restore` loads with `session_replication_role = replica`, which Neon does not grant to its owner role (Stage 3 V-10), and there is no pre-upgrade archive (P-5). The restore into a new branch or database follows the backup and disaster recovery runbook (WP-09a). Until then the restore case is builder-tested on the local cluster only. (`install_local.sh` itself works on Neon: `ops/db/00_roles.sql` supports a non-superuser owner, B-22.)
 
 ## 5. Evidence
 
@@ -62,3 +63,8 @@ Each test installs the R0 release (`git archive` of tag `v0.1.0-phase1`) into it
 2. adds a second active account: the migration stops with `E-SECOND-USER`, nothing changes, the fence stays on and mutating tools give `E-MAINTENANCE`; the rollback has nothing to restore;
 3. kills the upgrade inside the migration transaction: nothing changes; the rollback turns the fence off; a new upgrade succeeds;
 4. fails the smoke step after the commit: the rollback restores the pre-upgrade archive into a new database with the R0 code; its state equals the pre-upgrade state, every company is quarantined, and the upgraded database is kept.
+5. `TFAI_UPGRADE_BACKUP=QA_NO_BACKUP` on an instance of data class `REAL` is refused at PREFLIGHT (`E-UPGRADE-BACKUP-SKIP`): no fence, no change; on a `SYNTHETIC` instance the upgrade completes with `STEP BACKUP SKIPPED_QA` and no archive.
+
+## 7. QA run
+
+`release/qa/README.md`: the Owner runs `release/qa/qa_run.sh <commit>` in WSL against the QA Neon project and deploys the commit as the QA Worker `taxfinanceai-qa`. It runs this upgrade (synthetic R0 data) and an upgrade interrupted inside the migration transaction followed by `rollback.sh`, with the backup step skipped by P-5.

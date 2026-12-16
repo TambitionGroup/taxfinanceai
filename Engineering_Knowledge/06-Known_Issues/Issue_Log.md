@@ -32,6 +32,7 @@ Statuses: OPEN, WORKAROUND, FIXED, VERIFIED, CLOSED, WONT_FIX. Severities: HIGH,
 | ISSUE-0024 | [#43](https://github.com/TambitionGroup/taxfinanceai/issues/43) (open) | WORKAROUND | LOW | Operator inventory | R0 (v0.1.0-phase1) | UNPLANNED (read-only Operator command for per-company row counts) | 2026-12-11 | A data inventory needs a role that bypasses RLS |
 | ISSUE-0025 | [#44](https://github.com/TambitionGroup/taxfinanceai/issues/44) (open) | WORKAROUND | MEDIUM | Inbox to candidate | R0 (v0.1.0-phase1) | UNPLANNED | 2026-12-11 | Inbox files must be copied by id by hand |
 | ISSUE-0026 | [#45](https://github.com/TambitionGroup/taxfinanceai/issues/45) (open) | WORKAROUND | HIGH | statement_import and intake requirements | R0 (v0.1.0-phase1) | R1a WP-03 (intake, INT-001 and INT-003 in the approved RTM) | 2026-12-11 | PDF bank statements cannot be imported as statements |
+| ISSUE-0027 | [#47](https://github.com/TambitionGroup/taxfinanceai/issues/47) (open) | WORKAROUND | HIGH | Operator backup on Neon (operations/backup.py, tfai_backup) and release/upgrade.sh BACKUP step | R0 (v0.1.0-phase1); R1a WP-00 upgrade.sh on Neon | R1a WP-09a (backup role tfai_bk_owner of the backup and recovery design section 2, with EXECUTE on the fence key; the operator backup then runs on Neon) | 2026-12-16 | The R0 Operator backup cannot run on Neon (no superuser) |
 
 ## ISSUE-0001: Drive sign-in redirect does not reach the WSL listener
 
@@ -526,3 +527,22 @@ Statuses: OPEN, WORKAROUND, FIXED, VERIFIED, CLOSED, WONT_FIX. Severities: HIGH,
 | Fix and pull request | none |
 | Test evidence | none |
 | Source | docs/golive/TFAI_Phase1_Usage_Issue_Log.md row UL-006 at 03987cf |
+
+## ISSUE-0027: The R0 Operator backup cannot run on Neon (no superuser)
+
+| Field | Value |
+|---|---|
+| Detected | 2026-12-16 |
+| Component | Operator backup on Neon (operations/backup.py, tfai_backup) and release/upgrade.sh BACKUP step |
+| Affected release | R0 (v0.1.0-phase1); R1a WP-00 upgrade.sh on Neon |
+| Severity | HIGH |
+| Status | WORKAROUND |
+| Description | The R0 Operator backup cannot run on Neon. tfai_backup calls tfai_backup_lock_key() and tfai_op_table_rows(), which are revoked from PUBLIC and granted to no role a Neon owner can use; the Neon owner role is not a superuser (it has BYPASSRLS, pg_read_all_data and pg_write_all_data through neon_superuser, but no function EXECUTE). So the runbook 8 Backup task, the backup and recovery design's operator-CLI fallback and the BACKUP step of release/upgrade.sh do not work on the QA project or on production. |
+| Evidence | Probe on the QA Neon project, 2026-12-16 16:00 UTC, one transaction rolled back: a function whose owner revoked PUBLIC EXECUTE answered permission denied (SQLSTATE 42501) to the owner role. Builder dry run of release/qa/qa_run.sh on a local cluster with a non-superuser owner: BACKUP failed with permission denied for function tfai_backup_lock_key (evidence/r1a/wp00/qa_dry_run_1.log) |
+| Root cause | The R0 backup was designed for a cluster superuser or a BYPASSRLS role (operations/backup.py), but no migration grants the Operator helper functions to such a role; local tests run as superuser, so the gap was not visible. |
+| Workaround | QA project only: release/upgrade.sh accepts TFAI_UPGRADE_BACKUP=QA_NO_BACKUP for a tfai_qa_ or tfai_test_ database of data class SYNTHETIC (release/upgrade.md P-5). Production: Neon's own history and a Neon backup branch before any change (runbook upgrade line), the Owner's independent Drive backup of the originals. |
+| Instruction entry | none (the AI instruction file of FU-12 is not built yet) |
+| Target release | R1a WP-09a (backup role tfai_bk_owner of the backup and recovery design section 2, with EXECUTE on the fence key; the operator backup then runs on Neon) |
+| Fix and pull request | none |
+| Test evidence | none |
+| Source | release/upgrade.md P-5 on branch r1a/wp-00-engineering-base |
