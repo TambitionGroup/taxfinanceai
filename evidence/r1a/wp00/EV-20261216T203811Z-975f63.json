@@ -1,0 +1,37 @@
+{
+ "actual": "10 of 10 checks true (health, schema head 5, bindings, SYNTHETIC, register 201, MCP 401, signed-out /app sign-in page only, OAuth metadata 200, 35 tail events all ok, no exceededCpu)",
+ "command": "release/qa/qa_run.sh 341dee8, phase WORKER (QA Worker taxfinanceai-qa)",
+ "commit": "341dee83ec628461d069da8fd0a8b93eef73b916",
+ "created_at": "2026-12-16T20:38:11Z",
+ "environment": {
+  "kind": "QA_WORKER",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.175.0"
+  }
+ },
+ "executor": {
+  "name": "Owner-run (Walter) with the builder's QA script; recorded by Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every Worker check true, including /app/status signed out = the 200 sign-in page only (sign-in link, no status text, no cookie)",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp00/qa_run_owner_20261216T203326Z.log",
+  "sha256": "ed34dc24aa0cdbda44ddb64592c56b23e7c284744c93fb8193e54bc147cf3195"
+ },
+ "reason": null,
+ "record_id": "EV-20261216T203811Z-975f63",
+ "requirement_ids": [
+  "OPS-006",
+  "OPS-007"
+ ],
+ "retest_of": "EV-20261216T201837Z-974ee3",
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "QA_DEPLOYMENT",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

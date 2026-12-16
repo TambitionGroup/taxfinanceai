@@ -183,3 +183,15 @@ Run `20261216T201310Z` on the QA Neon project and the QA Worker, executed by the
 | WORKER | FAIL (QA script defect) | 9 of 10 checks true, including health, schema head 5, MCP 401 signed out, OAuth metadata, 34 tail events all `ok`, no `exceededCpu`. `app_unauthenticated_not_200` was false: the script expected a non-200 status, but signed out every `/app` page is the sign-in page with status 200 by design (H-2 §13; Worker test "signed out: a sign-in link only, strict headers, no cookie"). The check now requires status 200 with the sign-in link, no status text and no cookie; a new run is needed for a Worker PASS |
 
 Two earlier attempts stopped before any change: in MSYS2 UCRT64 (no `psql`; Known issue KI-05) and with the URL pasted twice into the hidden prompt (psql's URI parameter error). The WP-01 branch adds a stop for MSYS2 and the pasted-URL handling.
+
+### 12.2 Owner QA run of 341dee8 (2026-12-16 20:33 UTC)
+
+Run `20261216T203326Z`, the retest of 12.1 with the corrected Worker check, executed by the Owner in the WSL Ubuntu-24.04 terminal (`evidence/r1a/wp00/qa_run_owner_20261216T203326Z.log`; same executor wording; not independent evidence). The Worker code is identical in `3cf6a4c` and `341dee8`.
+
+| Phase | Result | Notes |
+|---|---|---|
+| UPGRADE | PASS | All eight checks; the builder's read-only check of `tfai_qa_341dee8_u12162034` agrees (`evidence/r1a/wp00/qa_neon_check_341dee8.log`) |
+| INTERRUPT | PASS | All eight checks; read-only check of `tfai_qa_341dee8_k12162034` agrees |
+| WORKER | PASS (retest of the 12.1 FAIL record) | 10 of 10 checks true, including `app_unauthenticated_signin_only`; 35 tail events all `ok`, no `exceededCpu` |
+
+The QA project now holds the two databases of each run (`3cf6a4c`, `341dee8`); they are kept until the Owner decides to drop them.
