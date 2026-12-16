@@ -385,6 +385,34 @@ BEGIN
 END
 $f$;
 
+-- Begin's snapshot check (see begin): every exported table is locked (ACCESS SHARE, which also applies any pending
+-- catalog invalidations); its storage file and its column list as the relation cache has them now must equal what
+-- this transaction's snapshot sees in pg_class and pg_attribute. A difference means a rewrite, TRUNCATE or column
+-- change committed after the snapshot: E-BK-SNAPSHOT-STALE.
+CREATE FUNCTION tfai_bk.snapshot_check() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $f$
+DECLARE r record; v_now text[]; v_snap text[]; v_bad text[] := '{}';
+BEGIN
+  FOR r IN SELECT k.tbl, c.oid, c.relfilenode FROM tfai_bk.table_class k
+             JOIN pg_class c ON c.relname::text = k.tbl AND c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+            WHERE k.class IN ('BUSINESS_HISTORY', 'REINIT') ORDER BY k.tbl COLLATE "C" LOOP
+    EXECUTE format('LOCK TABLE public.%I IN ACCESS SHARE MODE', r.tbl);
+    EXECUTE format('SELECT array_agg(k ORDER BY k COLLATE "C") FROM jsonb_object_keys(to_jsonb('
+                   'jsonb_populate_record(NULL::public.%I, ''{}''::jsonb))) k', r.tbl) INTO v_now;
+    SELECT array_agg(a.attname::text ORDER BY a.attname::text COLLATE "C") INTO v_snap FROM pg_attribute a
+     WHERE a.attrelid = r.oid AND a.attnum > 0 AND NOT a.attisdropped;
+    IF r.relfilenode IS DISTINCT FROM pg_relation_filenode(r.oid) OR v_now IS DISTINCT FROM v_snap THEN
+      v_bad := v_bad || r.tbl;
+    END IF;
+  END LOOP;
+  IF cardinality(v_bad) > 0 THEN
+    RAISE EXCEPTION 'E-BK-SNAPSHOT-STALE: % changed after this transaction''s snapshot; retry', array_to_string(v_bad, ', ');
+  END IF;
+END
+$f$;
+
 -- Catalog fingerprint of the release schema (BDR §11 step 8): restore compares it on the fresh target with the
 -- manifest. Object identities and definitions only, never oids, sizes or data.
 CREATE FUNCTION tfai_bk.schema_fingerprint() RETURNS jsonb
@@ -539,6 +567,9 @@ DECLARE
 BEGIN
   IF current_setting('transaction_isolation') <> 'repeatable read' THEN RAISE EXCEPTION 'E-BK-ISOLATION'; END IF;
   IF p_batch IS NULL OR p_batch < 1 OR p_batch > 10000 THEN RAISE EXCEPTION 'E-BK-LIMIT: batch rows 1 to 10000'; END IF;
+  -- R0 fence in SHARED mode first (global lock order backup, bk_agent, bk_run: docs/design/TFAI_Lock_Order.json):
+  -- waits for maintenance, a migration or a restore (exclusive), never blocks business writers (shared)
+  PERFORM pg_advisory_xact_lock_shared(public.tfai_backup_lock_key());
   PERFORM tfai_bk.agent_ok(p_agent);
   IF NOT pg_try_advisory_xact_lock(hashtextextended('tfai-bk-run', 0)) THEN RAISE EXCEPTION 'E-BK-BUSY'; END IF;
   SELECT set_id INTO v_open FROM tfai_bk.backup_set WHERE state IN ('MATERIALIZED', 'UPLOADING');
@@ -553,8 +584,10 @@ BEGIN
   END IF;
   SELECT fingerprint INTO v_fpr FROM tfai_bk.backup_key WHERE active;
   IF v_fpr IS NULL THEN RAISE EXCEPTION 'E-BK-NO-KEY: no backup public key is registered (Operator: tfai_bk key-register)'; END IF;
-  -- R0 fence in SHARED mode: waits for maintenance or a restore (exclusive), never blocks business writers (shared)
-  PERFORM pg_advisory_xact_lock_shared(public.tfai_backup_lock_key());
+  -- The snapshot of this REPEATABLE READ transaction was taken when its first statement began, before the fence was
+  -- granted. A schema change committed in between would be read through the new table definitions with the old
+  -- snapshot (a table rewrite reads as empty: PostgreSQL "MVCC caveats"), so the night is refused and K4 retries.
+  PERFORM tfai_bk.snapshot_check();
   -- skip rule: nothing exported changed since the newest complete set, under the same key and schema
   v_digest := tfai_bk.data_digest();
   SELECT schema_head INTO v_schema FROM public.tfai_instance WHERE id = 1;

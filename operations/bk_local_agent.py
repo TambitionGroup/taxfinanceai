@@ -35,6 +35,20 @@ def _code(exc):
     return code.strip(), rest.strip()
 
 
+def _k3(dsn, sql, args, repeatable=False):
+    """One call of a tfai_bk function (literal SQL) in its own transaction through the tfai_backup login."""
+    with psycopg.connect(dsn, autocommit=False) as c:
+        if repeatable:
+            c.isolation_level = IsolationLevel.REPEATABLE_READ
+        try:
+            row = c.execute(sql, args).fetchone()
+            c.commit()
+        except psycopg.Error as exc:
+            code, detail = _code(exc)
+            raise AgentError(f"{code}: {detail}" if detail else code) from None
+    return row[0]
+
+
 class LocalDrive:
     """The Owner's Drive folder TFAI-Backups/, as a local directory."""
 
@@ -100,26 +114,14 @@ class Agent:
         self.dsn, self.agent, self.drive, self.batch = dsn, str(agent_id), LocalDrive(root), batch
         self.log = []
 
-    def _call(self, sql, args, repeatable=False):
-        with psycopg.connect(self.dsn, autocommit=False) as c:
-            if repeatable:
-                c.isolation_level = IsolationLevel.REPEATABLE_READ
-            try:
-                row = c.execute(sql, args).fetchone()
-                c.commit()
-            except psycopg.Error as exc:
-                code, detail = _code(exc)
-                raise AgentError(f"{code}: {detail}" if detail else code) from None
-        return row[0]
-
     def begin(self):
-        return self._call("SELECT tfai_bk.begin(%s, %s)", [self.agent, self.batch], repeatable=True)
+        return _k3(self.dsn, "SELECT tfai_bk.begin(%s, %s)", [self.agent, self.batch], repeatable=True)
 
     def upload(self, set_id, stop_after_parts=None, lose_complete_notice=False):
         """Steps 6 to 8: fetch and write every missing part, then the manifest, then the marker; re-read everything;
         report to K3. ``stop_after_parts`` and ``lose_complete_notice`` simulate an interrupted run."""
         sid = str(set_id)
-        manifest_text = self._call("SELECT tfai_bk.manifest(%s, %s)", [self.agent, sid])
+        manifest_text = _k3(self.dsn, "SELECT tfai_bk.manifest(%s, %s)", [self.agent, sid])
         manifest = json.loads(manifest_text)
         fetched = 0
         for tbl, t in sorted(manifest["tables"].items()):
@@ -129,7 +131,7 @@ class Agent:
                 if stop_after_parts is not None and fetched >= stop_after_parts:
                     self.log.append(("INTERRUPTED", sid, fetched))
                     raise AgentError(f"E-AGENT-INTERRUPTED: after {fetched} parts (simulated)")
-                data = bytes(self._call("SELECT tfai_bk.part(%s, %s, %s, %s)", [self.agent, sid, tbl, p["part_no"]]))
+                data = bytes(_k3(self.dsn, "SELECT tfai_bk.part(%s, %s, %s, %s)", [self.agent, sid, tbl, p["part_no"]]))
                 self.drive.write(sid, p["file"], data)
                 if sha256(self.drive.read(sid, p["file"])) != p["cipher_sha256"]:
                     raise AgentError(f"E-BK-DRIVE-CHECKSUM: {p['file']} differs after writing")
@@ -141,7 +143,7 @@ class Agent:
         if lose_complete_notice:
             self.log.append(("NOTICE_LOST", sid, fetched))
             return "NOTICE_LOST"
-        res = self._call("SELECT tfai_bk.complete(%s, %s, %s::jsonb)",
+        res = _k3(self.dsn, "SELECT tfai_bk.complete(%s, %s, %s::jsonb)",
                          [self.agent, sid, json.dumps({"manifest_sha256": report["manifest_sha256"],
                                                        "parts": report["parts"]})])
         self.log.append((res, sid, fetched))
@@ -150,7 +152,7 @@ class Agent:
     def release(self, set_id):
         """Step 3 and 4: re-verify the complete set in the folder, then ask K3 to release its staging copy."""
         report = verify_folder(self.drive, set_id)
-        res = self._call("SELECT tfai_bk.release(%s, %s, %s::jsonb)", [self.agent, str(set_id), json.dumps(report)])
+        res = _k3(self.dsn, "SELECT tfai_bk.release(%s, %s, %s::jsonb)", [self.agent, str(set_id), json.dumps(report)])
         self.log.append((res, str(set_id), 0))
         return res
 

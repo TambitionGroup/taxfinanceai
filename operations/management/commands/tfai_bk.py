@@ -53,7 +53,8 @@ def _fail(exc):
     raise CommandError(msg) from None
 
 
-def _one(alias, sql, args=()):
+def _bk_read(alias, sql, args=()):
+    """One row, one column of literal SQL in its own Operator transaction (JSON text decoded)."""
     try:
         with transaction.atomic(using=alias):
             with connections[alias].cursor() as cur:
@@ -63,6 +64,25 @@ def _one(alias, sql, args=()):
         _fail(exc)
     val = row[0] if row else None
     return json.loads(val) if isinstance(val, str) and val[:1] in "{[" else val
+
+
+def _bk_write(alias, sql, args, action, subject, detail=None):
+    """Literal SQL under writer_guard (shared fence, MAINTENANCE refused) with an OPERATOR audit event in the same
+    transaction unless the K3 function writes its own (action None)."""
+    try:
+        with transaction.atomic(using=alias):
+            writer_guard(alias)
+            with connections[alias].cursor() as cur:
+                cur.execute(sql, list(args))
+                row = cur.fetchone()
+            val = row[0] if row else None
+            val = json.loads(val) if isinstance(val, str) and val[:1] in "{[" else val
+            if action:
+                subject = subject(val) if callable(subject) else subject
+                operator_audit(alias, action, subject, json.dumps(detail if detail is not None else val, default=str))
+    except DatabaseError as exc:
+        _fail(exc)
+    return val
 
 
 def gpg_fingerprint(path):
@@ -109,7 +129,13 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------ read-only
     def do_roles_check(self, alias, o):
-        got = _one(alias, ROLE_CHECK)
+        try:
+            with transaction.atomic(using=alias):
+                with connections[alias].cursor() as cur:
+                    cur.execute(ROLE_CHECK)
+                    got = json.loads(cur.fetchone()[0])
+        except DatabaseError as exc:
+            _fail(exc)
         problems = []
         for role, want in WANT_ROLES.items():
             if got["roles"].get(role) != want:
@@ -124,7 +150,7 @@ class Command(BaseCommand):
 
     def do_roles_grant(self, alias, o):
         self.do_roles_check(alias, o)
-        res = _one(alias, "SELECT current_database()")
+        res = _bk_read(alias, "SELECT current_database()")
         try:
             with transaction.atomic(using=alias):
                 writer_guard(alias)
@@ -133,8 +159,8 @@ class Command(BaseCommand):
                     cur.execute("GRANT EXECUTE ON FUNCTION public.tfai_backup_lock_key(), public.tfai_op_table_rows(text), "
                                 "public.tfai_op_sequences() TO tfai_bk_owner")
                     cur.execute("RESET ROLE")
-                    cur.execute(f"GRANT CONNECT ON DATABASE {connections[alias].ops.quote_name(res)} "
-                                "TO tfai_bk_owner, tfai_backup")
+                    cur.execute("DO $g$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO tfai_bk_owner, "
+                                "tfai_backup', current_database()); END $g$")
                 operator_audit(alias, "BACKUP_ROLES_GRANTED", f"database:{res}",
                                json.dumps({"roles": ["tfai_bk_owner", "tfai_backup"]}))
         except DatabaseError as exc:
@@ -142,13 +168,13 @@ class Command(BaseCommand):
         self.emit("BACKUP_ROLES_GRANTED", {"database": res})
 
     def do_key_show(self, alias, o):
-        row = _one(alias, "SELECT to_jsonb(k) - 'armored' FROM tfai_bk.backup_key k WHERE active")
+        row = _bk_read(alias, "SELECT to_jsonb(k) - 'armored' FROM tfai_bk.backup_key k WHERE active")
         if not row:
             raise CommandError("E-BK-NO-KEY: no backup public key is registered (tfai_bk key-register)")
         self.emit("BACKUP_KEY", row)
 
     def do_status(self, alias, o):
-        self.emit("BACKUP_STATUS", _one(alias, """
+        self.emit("BACKUP_STATUS", _bk_read(alias, """
           SELECT jsonb_build_object(
             'config', (SELECT to_jsonb(c) FROM tfai_bk.config c),
             'key', (SELECT to_jsonb(k) - 'armored' FROM tfai_bk.backup_key k WHERE active),
@@ -163,38 +189,22 @@ class Command(BaseCommand):
             'agents', (SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.registered_at), '[]') FROM public.tfai_agent a))"""))
 
     # ------------------------------------------------------------------ writes
-    def _write(self, alias, sql, args, action, subject, detail=None):
-        try:
-            with transaction.atomic(using=alias):
-                writer_guard(alias)
-                with connections[alias].cursor() as cur:
-                    cur.execute(sql, list(args))
-                    row = cur.fetchone()
-                val = row[0] if row else None
-                val = json.loads(val) if isinstance(val, str) and val[:1] in "{[" else val
-                if action:
-                    subject = subject(val) if callable(subject) else subject
-                    operator_audit(alias, action, subject, json.dumps(detail if detail is not None else val, default=str))
-        except DatabaseError as exc:
-            _fail(exc)
-        return val
-
     def do_key_register(self, alias, o):
         if not o["public_key"]:
             raise CommandError("E-BK-KEY: --public-key FILE is required")
         armored = open(o["public_key"], encoding="ascii").read()
         fpr = gpg_fingerprint(o["public_key"])
         # key_register writes its own audit event (BACKUP_KEY_REGISTERED)
-        self.emit("BACKUP_KEY_REGISTERED", self._write(alias, "SELECT tfai_bk.key_register(%s, %s)", [armored, fpr],
+        self.emit("BACKUP_KEY_REGISTERED", _bk_write(alias, "SELECT tfai_bk.key_register(%s, %s)", [armored, fpr],
                                                        None, None))
 
     def do_config(self, alias, o):
         if o["storage_limit_bytes"] is None and o["headroom_pct"] is None and o["source"] is None:
-            self.emit("BACKUP_CONFIG", _one(alias, "SELECT to_jsonb(c) FROM tfai_bk.config c"))
+            self.emit("BACKUP_CONFIG", _bk_read(alias, "SELECT to_jsonb(c) FROM tfai_bk.config c"))
             return
         if o["storage_limit_bytes"] is not None and not o["source"]:
             raise CommandError("E-BK-CONFIG: --source is required with --storage-limit-bytes (vendor page and date)")
-        res = self._write(alias, """
+        res = _bk_write(alias, """
           UPDATE tfai_bk.config SET storage_limit_bytes = coalesce(%s, storage_limit_bytes),
                  headroom_pct = coalesce(%s, headroom_pct), limit_source = coalesce(%s, limit_source), updated_at = now()
            WHERE id = 1 RETURNING to_jsonb(config)""", [o["storage_limit_bytes"], o["headroom_pct"], o["source"]],
@@ -204,7 +214,7 @@ class Command(BaseCommand):
     def do_agent_register(self, alias, o):
         if not o["label"]:
             raise CommandError("E-AGENT-INPUT: --label is required")
-        res = self._write(alias, """
+        res = _bk_write(alias, """
           INSERT INTO public.tfai_agent (label, backup_authority) VALUES (%s, %s)
           RETURNING jsonb_build_object('agent_id', id, 'label', label, 'backup_authority', backup_authority)""",
                           [o["label"], o["backup_authority"]], "AGENT_REGISTERED", lambda v: f"agent:{v['agent_id']}")
@@ -214,7 +224,7 @@ class Command(BaseCommand):
         if not o["agent"]:
             raise CommandError("E-AGENT-INPUT: --agent is required")
         # agent_revoke writes its own audit event (AGENT_REVOKED)
-        self.emit("AGENT_REVOKED", self._write(alias, "SELECT tfai_bk.agent_revoke(%s)", [o["agent"]], None, None))
+        self.emit("AGENT_REVOKED", _bk_write(alias, "SELECT tfai_bk.agent_revoke(%s)", [o["agent"]], None, None))
 
     # ------------------------------------------------------------------ the local K4 stand-in
     def do_local_cycle(self, alias, o):

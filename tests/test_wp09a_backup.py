@@ -456,6 +456,44 @@ def test_begin_waits_for_maintenance_or_a_restore_holding_the_fence(w):
     w["sets"].append(res["set_id"])
 
 
+@pytest.mark.req("OPS-009")
+def test_a_schema_change_committed_after_the_snapshot_of_begin_refuses_the_night(w):
+    """begin's REPEATABLE READ snapshot is taken when its statement starts, before the fence is granted: a table rewrite
+    or a column change committed in between would be read through the new definition with the old snapshot."""
+    inst = w["inst"]
+    assert w["agent"]().release(staged(inst)[0][0]) == "RELEASED"
+    inst.sql("CREATE TABLE public.tfai_test_stale (id int PRIMARY KEY, v int); "
+             "INSERT INTO public.tfai_test_stale SELECT g, g FROM generate_series(1, 50) g; "
+             "INSERT INTO tfai_bk.table_class (tbl, class, reason) VALUES ('tfai_test_stale', 'BUSINESS_HISTORY', 'test')")
+    try:
+        for ddl in ("ALTER TABLE public.tfai_test_stale ALTER COLUMN v TYPE bigint",  # a rewrite: reads as empty
+                    "ALTER TABLE public.tfai_test_stale ADD COLUMN w int"):  # a new column, no rewrite
+            with psycopg.connect(bk_login(inst)) as c:
+                c.isolation_level = IsolationLevel.REPEATABLE_READ
+                c.execute("SELECT 1")  # the transaction's snapshot
+                inst.sql(ddl)  # committed after the snapshot, before begin takes the fence
+                with pytest.raises(psycopg.Error) as e:
+                    c.execute("SELECT tfai_bk.begin(%s, 7)", [w["agent_id"]])
+                assert e.value.diag.message_primary.startswith("E-BK-SNAPSHOT-STALE: tfai_test_stale changed"), \
+                    e.value.diag.message_primary
+            assert staged(inst) == [] and parts_in_neon(inst) == 0
+        # the same night with a snapshot taken after the change is consistent and proceeds
+        with psycopg.connect(bk_login(inst)) as c:
+            c.isolation_level = IsolationLevel.REPEATABLE_READ
+            r = c.execute("SELECT tfai_bk.begin(%s, 7)", [w["agent_id"]]).fetchone()[0]
+            assert r["outcome"] == "MATERIALIZED"
+            manifest = json.loads(c.execute("SELECT tfai_bk.manifest(%s, %s)", [w["agent_id"], r["set_id"]]).fetchone()[0])
+            c.rollback()  # nothing kept: the test table is removed below
+        assert manifest["tables"]["tfai_test_stale"]["rows"] == 50
+    finally:
+        inst.sql("DROP TABLE public.tfai_test_stale; DELETE FROM tfai_bk.table_class WHERE tbl = 'tfai_test_stale'")
+    touch(inst, "stale")
+    res = w["agent"]().run_cycle()
+    assert res["outcome"] == "MATERIALIZED" and "tfai_test_stale" not in json.loads(
+        LocalDrive(w["root"]).read(res["set_id"], f"{res['set_id']}.manifest.json"))["tables"]
+    w["sets"].append(res["set_id"])
+
+
 # ---------------------------------------------------------------- the tfai_backup login and revocation
 @pytest.mark.req("OPS-009")
 def test_backup_login_reaches_five_functions_and_no_table(w):
