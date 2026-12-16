@@ -7,10 +7,10 @@ CORE-015,CORE,§1; §7 FU-6; §26 FU-23 (single operator),WP-01,R1a,FU-6; FU-23,
 CORE-003,CORE,— (added in register rev 1.0),WP-00,R1a,FU-24,PROPOSED
 CORE-016,CORE,— (added in register rev 1.0),WP-00,R1a,FU-24,PROPOSED
 SET-001,SET,§10 FU-9; §26 FU-23,WP-01,R1a,FU-9; FU-23; FU-35,PROPOSED
-SET-004,SET,"§5 FU-4 (unified schema, materiality vs ACCEPTED, impact list)",WP-01,R1a,FU-4; FU-28,PROPOSED
+SET-004,SET,"§5 FU-4 (unified schema, materiality vs ACCEPTED, impact list)",WP-01,R1a,FU-4; FU-11; FU-28,PROPOSED
 SET-005,SET,"§5 FU-4 (unified schema, materiality vs ACCEPTED, impact list)",WP-01,R1a,FU-4,PROPOSED
 SET-006,SET,"§5 FU-4 (unified schema, materiality vs ACCEPTED, impact list)",WP-01,R1a,FU-4; FU-15,PROPOSED
-SET-008,SET,"§5 FU-4 (unified schema, materiality vs ACCEPTED, impact list)",WP-01,R1a,FU-4; FU-28,PROPOSED
+SET-008,SET,"§5 FU-4 (unified schema, materiality vs ACCEPTED, impact list)",WP-01,R1a,FU-4; FU-11; FU-28,PROPOSED
 SET-011,SET,§19 FU-16; §21 FU-18,WP-04,R1b,FU-16; FU-18,PROPOSED
 SET-012,SET,§10 FU-9; §26 FU-23,WP-01,R1a,FU-9; FU-23; FU-35,PROPOSED
 SET-013,SET,§26 FU-23 (OD-052 record only),WP-01,R1a,FU-23; FU-35,PROPOSED
@@ -44,7 +44,7 @@ BNK-010,BNK,§20 FU-17,WP-05,R1b,FU-17,PROPOSED
 BNK-011,BNK,§20 FU-17,WP-05,R1b,FU-17,PROPOSED
 BNK-013,BNK,§20 FU-17,WP-05,R1b,FU-17,PROPOSED
 BNK-014,BNK,§20 FU-17,WP-05,R1b,FU-17,PROPOSED
-BNK-003,BNK,— (added in register rev 1.0),WP-03,R1a,FU-25,PROPOSED
+BNK-003,BNK,— (added in register rev 1.0),WP-03,R1a,FU-17; FU-21; FU-25,PROPOSED
 LED-002,LED,§21 FU-18,WP-06,R1b,FU-18,PROPOSED
 LED-003,LED,§19 FU-16; §21 FU-18,WP-04,R1b,FU-16; FU-18,PROPOSED
 LED-004,LED,§21 FU-18,WP-06,R1b,FU-18,PROPOSED
@@ -107,7 +107,7 @@ UI-013,UI,§14 FU-11,WP-08,R1b,FU-11,PROPOSED
 UI-014,UI,§14 FU-11,WP-08,R1b,FU-11; FU-27,PROPOSED
 UI-015,UI,§14 FU-11,WP-08,R1b,FU-11,PROPOSED
 UI-016,UI,§14 FU-11,WP-08,R1b,FU-11,PROPOSED
-UI-017,UI,— (added in register rev 1.0),WP-01/WP-08,R1b,FU-27,PROPOSED
+UI-017,UI,— (added in register rev 1.0),WP-01/WP-08,R1b,FU-11; FU-27,PROPOSED
 UI-018,UI,— (added in register rev 1.0),WP-08,R1b,FU-27,PROPOSED
 NFR-006,NFR,"§8 FU-7, §9 FU-8; BDR (all)",WP-09a/WP-09b,R1b,FU-7; FU-8; TFAI-BDR-S3-001,PROPOSED
 NFR-007,NFR,§18 FU-15,WP-03,R1a,FU-15,PROPOSED
@@ -139,8 +139,8 @@ OPS-010,OPS,§10 FU-9,WP-01,R1a,FU-9,PROPOSED
 OPS-011,OPS,"§16 FU-13; §17 FU-14 (evidence record, QA entry, upgrade/rollback)",WP-00,R1a,FU-13; FU-14,PROPOSED
 OPS-012,OPS,"§16 FU-13; §17 FU-14 (evidence record, QA entry, upgrade/rollback)",WP-00,R1a,FU-13; FU-14,PROPOSED
 OPS-013,OPS,— (added in register rev 1.0),WP-00,R1a,FU-26,PROPOSED
-OPS-014,OPS,— (added in register rev 1.0),WP-01,R1a,FU-28,PROPOSED
-OPS-015,OPS,— (added in register rev 1.0),WP-09a,R1a,FU-33,PROPOSED
+OPS-014,OPS,— (added in register rev 1.0),WP-01,R1a,FU-11; FU-25; FU-28,PROPOSED
+OPS-015,OPS,— (added in register rev 1.0),WP-09a,R1a,FU-7; FU-33; TFAI-BDR-S3-001,PROPOSED
 OPS-016,OPS,— (added in register rev 1.0),WP-09a,R1a,FU-33,PROPOSED
 NFR-020,NFR,§4 FU-3 account numbers; §20 FU-17; BDR §1,WP-01,R1a,FU-3; FU-17; TFAI-BDR-S3-001,PROPOSED
-NFR-021,NFR,— (added in register rev 1.0),WP-03,R1a,FU-32,PROPOSED
+NFR-021,NFR,— (added in register rev 1.0),WP-03,R1a,FU-11; FU-32,PROPOSED

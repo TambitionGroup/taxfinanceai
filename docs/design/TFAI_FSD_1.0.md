@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-FSD-1.0 |
-| Revision | 1.0 draft (2026-12-16), re-baseline step C-6 (TFAI-RB-03) |
+| Revision | 1.0 draft (2026-12-16), re-baseline step C-6 (TFAI-RB-03); corrected for independent review TFAI-RR-RB-001 (RB-REV-001…012) |
 | Status | **PROPOSED v1.0.** Becomes APPROVED only by an Owner decision at the exact commit, after one independent review of this functional design and its acceptance criteria (decision D-03 as narrowed by OD-071: requirements and architecture are not reviewed again). Design only: it authorizes no code, migration, deployment, production change or cost. Coding starts with the authorization of decision D-13 |
 | Prepared by | Claude (builder). Not independently reviewed |
 | Consolidates | FSD MVP 0.3 revision 3 (APPROVED as FSD-G0 at `8351177`; text as on `main` at `09e0fac`) as Annex A; FD-S3 TFAI-FD-S3-001 rev 0.6 as Annex B; Owner requirements OR-01…OR-13 (directives OD-058…OD-070) and decisions D-01…D-13 as Parts B and C |
@@ -167,24 +167,24 @@ R1a and R1b requirements whose Part D criterion cites the unit. A requirement ca
 | FU-4 | SET-004 (R1a), SET-005 (R1a), SET-006 (R1a), SET-008 (R1a), NFR-017 (R1a) | 5 |
 | FU-5 | TAX-002 (R1b), YIN-001 (R1b), YIN-002 (R1b), YIN-003 (R1b), YIN-004 (R1b), YIN-005 (R1b), YIN-009 (R1b), YIN-010 (R1b) | 8 |
 | FU-6 | CORE-015 (R1a), AI-001 (R1b), AI-010 (R1b), AI-012 (R1b), AI-013 (R1b), AI-014 (R1b), AI-018 (R1b), AI-021 (R1b), AI-022 (R1b), AI-023 (R1b), AI-024 (R1b), AI-029 (R1b), AI-030 (R1b), AI-031 (R1b) | 14 |
-| FU-7 | NFR-006 (R1b), OPS-003 (R1b), OPS-009 (R1a) | 3 |
+| FU-7 | NFR-006 (R1b), OPS-003 (R1b), OPS-009 (R1a), OPS-015 (R1a) | 4 |
 | FU-8 | NFR-006 (R1b), OPS-003 (R1b), OPS-009 (R1a) | 3 |
 | FU-9 | SET-001 (R1a), SET-012 (R1a), OPS-006 (R1a), OPS-010 (R1a) | 4 |
-| FU-11 | CORE-011 (R1b), SET-015 (R1b), AI-019 (R1b), GATE-004 (R1b), UI-001 (R1b), UI-002 (R1b), UI-005 (R1b), UI-007 (R1b), UI-008 (R1b), UI-010 (R1b), UI-011 (R1b), UI-012 (R1b), UI-013 (R1b), UI-014 (R1b), UI-015 (R1b), UI-016 (R1b), OPS-005 (R1b) | 17 |
+| FU-11 | CORE-011 (R1b), SET-004 (R1a), SET-008 (R1a), SET-015 (R1b), AI-019 (R1b), GATE-004 (R1b), UI-001 (R1b), UI-002 (R1b), UI-005 (R1b), UI-007 (R1b), UI-008 (R1b), UI-010 (R1b), UI-011 (R1b), UI-012 (R1b), UI-013 (R1b), UI-014 (R1b), UI-015 (R1b), UI-016 (R1b), UI-017 (R1b), NFR-021 (R1a), OPS-005 (R1b), OPS-014 (R1a) | 22 |
 | FU-12 | AI-033 (R1b) | 1 |
 | FU-13 | REL-005 (R1a), OPS-002 (R1a), OPS-004 (R1a), OPS-007 (R1a), OPS-008 (R1a), OPS-011 (R1a), OPS-012 (R1a) | 7 |
 | FU-14 | REL-005 (R1a), OPS-002 (R1a), OPS-004 (R1a), OPS-007 (R1a), OPS-008 (R1a), OPS-011 (R1a), OPS-012 (R1a) | 7 |
 | FU-15 | CORE-006 (R1a), CORE-007 (R1a), CORE-009 (R1a), SET-006 (R1a), DOC-005 (R1a), DOC-006 (R1a), SKL-009 (R1a), EXC-001 (R1a), EXC-002 (R1a), EXC-003 (R1a), EXC-004 (R1a), EXC-005 (R1a), EXC-008 (R1a), NFR-007 (R1a) | 14 |
 | FU-16 | SET-011 (R1b), LED-003 (R1b), CLS-001 (R1b), TAX-002 (R1b), TAX-003 (R1b), TAX-025 (R1b), YIN-001 (R1b), YIN-002 (R1b), YIN-003 (R1b), YIN-004 (R1b), YIN-005 (R1b), YIN-009 (R1b), YIN-010 (R1b) | 13 |
-| FU-17 | BNK-002 (R1b), BNK-004 (R1b), BNK-005 (R1b), BNK-006 (R1b), BNK-008 (R1b), BNK-009 (R1b), BNK-010 (R1b), BNK-011 (R1b), BNK-013 (R1b), BNK-014 (R1b), NFR-020 (R1a) | 11 |
+| FU-17 | BNK-002 (R1b), BNK-003 (R1a), BNK-004 (R1b), BNK-005 (R1b), BNK-006 (R1b), BNK-008 (R1b), BNK-009 (R1b), BNK-010 (R1b), BNK-011 (R1b), BNK-013 (R1b), BNK-014 (R1b), NFR-020 (R1a) | 12 |
 | FU-18 | SET-011 (R1b), BNK-008 (R1b), LED-002 (R1b), LED-003 (R1b), LED-004 (R1b), LED-005 (R1b), LED-006 (R1b), LED-008 (R1b), LED-009 (R1b), LED-010 (R1b), CLS-001 (R1b), YIN-007 (R1b) | 12 |
 | FU-19 | AP-001 (R1b), AP-002 (R1b), AP-003 (R1b), AP-006 (R1b), PAY-010 (R1b) | 5 |
 | FU-20 | TAX-002 (R1b), TAX-003 (R1b), TAX-025 (R1b), PAY-010 (R1b), NFR-013 (R1a), NFR-017 (R1a) | 6 |
-| FU-21 | CORE-006 (R1a), CORE-007 (R1a), CORE-009 (R1a), EXC-001 (R1a), EXC-002 (R1a), EXC-003 (R1a), EXC-004 (R1a), EXC-005 (R1a), EXC-008 (R1a) | 9 |
+| FU-21 | CORE-006 (R1a), CORE-007 (R1a), CORE-009 (R1a), BNK-003 (R1a), EXC-001 (R1a), EXC-002 (R1a), EXC-003 (R1a), EXC-004 (R1a), EXC-005 (R1a), EXC-008 (R1a) | 10 |
 | FU-22 | AI-001 (R1b), AI-010 (R1b), AI-012 (R1b), AI-013 (R1b), AI-014 (R1b), AI-018 (R1b), AI-021 (R1b), AI-022 (R1b), AI-023 (R1b), AI-024 (R1b), AI-029 (R1b), AI-030 (R1b), AI-031 (R1b), SKL-001 (R1b), SKL-002 (R1b), SKL-005 (R1b), SKL-008 (R1b), NFR-019 (R1b) | 18 |
 | FU-23 | CORE-015 (R1a), SET-001 (R1a), SET-012 (R1a), SET-013 (R1a), SET-014 (R1a), AI-026 (R1b), AI-032 (R1b), GATE-006 (R1a), NFR-018 (R1b) | 9 |
 | FU-24 | CORE-003 (R1a), CORE-016 (R1a) | 2 |
-| FU-25 | INT-001 (R1a), INT-015 (R1a), INT-017 (R1a), INT-018 (R1a), BNK-003 (R1a) | 5 |
+| FU-25 | INT-001 (R1a), INT-015 (R1a), INT-017 (R1a), INT-018 (R1a), BNK-003 (R1a), OPS-014 (R1a) | 6 |
 | FU-26 | OPS-013 (R1a) | 1 |
 | FU-27 | UI-014 (R1b), UI-017 (R1b), UI-018 (R1b) | 3 |
 | FU-28 | SET-004 (R1a), SET-008 (R1a), OPS-014 (R1a) | 3 |
@@ -193,7 +193,7 @@ R1a and R1b requirements whose Part D criterion cites the unit. A requirement ca
 | FU-33 | NFR-013 (R1a), OPS-015 (R1a), OPS-016 (R1a) | 3 |
 | FU-34 | LED-010 (R1b) | 1 |
 | FU-35 | SET-001 (R1a), SET-002 (R1a), SET-012 (R1a), SET-013 (R1a), SET-014 (R1a), SET-015 (R1b), GATE-006 (R1a) | 7 |
-| TFAI-BDR-S3-001 | NFR-006 (R1b), NFR-015 (R1a), NFR-020 (R1a), OPS-003 (R1b), OPS-005 (R1b), OPS-009 (R1a) | 6 |
+| TFAI-BDR-S3-001 | NFR-006 (R1b), NFR-015 (R1a), NFR-020 (R1a), OPS-003 (R1b), OPS-005 (R1b), OPS-009 (R1a), OPS-015 (R1a) | 7 |
 <!-- /GEN:fsd-unit-requirements -->
 
 ## Part A. FSD 0.3 as built (R0): section dispositions
@@ -217,16 +217,16 @@ FSD 0.3 (Annex A) was written for the Django-era design (Architecture MVP 0.2). 
 | §4.5–§4.8, §4.10–§4.12 | RETAINED | Statement matching, proposal, invoice delivery, exception, instance mode, quarantine and custody state machines as built; statement exceptions added by FU-25 |
 | §4.9 Skill version, task and run | RETAINED; EXTENDED | FU-6 and FU-22 |
 | §5 Role and authorization matrix | AMENDED by OR-13 | One role: every action is the single user's, subject to the Owner Gate (confirmation bound to object version and hash). Rows for User and CPA lapse |
-| §6 FC-01 Tenancy and authority | AMENDED by OR-13 | FC-01.04 client-company creation merged into FC-01.03; FC-01.05 to FC-01.07 (acceptance, invitation, role change and revocation) removed from the catalogue (FU-35); FC-01.12 authority matrix reduced to one role; FC-01.14 company switcher replaced by the FU-35 selector in R1b. FC-01.15 settings change proposals served the User and CPA roles; they stay in the catalogue until the FU-4 and FU-28 settings forms replace them in WP-01 [INFERENCE; not itemized in D-04] |
+| §6 FC-01 Tenancy and authority | AMENDED by OR-13 | FC-01.04 client-company creation merged into FC-01.03; FC-01.05 to FC-01.07 (acceptance, invitation, role change and revocation) removed from the catalogue (FU-35); FC-01.12 authority matrix reduced to one role; FC-01.14 company switcher replaced by the FU-35 selector in R1b. FC-01.15 settings change proposals served the User and CPA roles; they stay in the catalogue until the FU-4 and FU-28 settings forms replace them in WP-01, which then removes `settings_change_propose` and `settings_change_decide` from the catalogue (`E-TOOL-UNKNOWN`) and keeps `settings_change_list` read-only as history; the replacement carries no role or capacity field (SET-008 criterion) [INFERENCE; not itemized in D-04] |
 | §6 FC-02 to FC-07, FC-09 | RETAINED | As built; FC-03.03 balance check amended by FU-25 (BNK-003 re-enters R1a) |
 | §6 FC-08 Skills and AI | RETAINED; AMENDED | FC-08.05 provider policy frozen and removed from the catalogue (OD-053, D-04 item 14); mock adapters replaced by the supported hosts |
-| §6 FC-10 Operations | RETAINED; EXTENDED | FC-10.06 full export reused by the company-scope reset backup; FC-10.07 offboarding part of FU-33 (c) |
+| §6 FC-10 Operations | RETAINED; EXTENDED | FC-10.06 full export kept as a readable copy only: it is not an import format (Annex A §7.7) and is never the recovery basis of a reset, archive or delete, which is a restore-verified backup set (FU-33 b). FC-10.07 offboarding part of FU-33 (c) |
 | §7.1–§7.3 HTTP conventions, routes, service layer | SUPERSEDED by H-1 | Worker MCP tool catalogue and the minimal R0 web app (approve and reject) |
 | §7.4 Database function contract | RETAINED | K3 functions |
 | §7.5 Skill specification and adapter contract | RETAINED; AMENDED | Adapters are the supported AI hosts (OD-053) |
 | §7.6 Operator CLI | RETAINED | `manage.py` commands; `tfai_provision_user` amended (FU-35) |
 | §7.7 File formats | RETAINED; EXTENDED | FU-25 formats |
-| §8 User interface | SUPERSEDED | FU-11 PWA (R1b) with FU-27 field rules |
+| §8 User interface | SUPERSEDED | FU-11: R1a web views (FU-11 item 0) and the R1b PWA, with FU-27 field rules |
 | §9 Exception and recovery handling | RETAINED; EXTENDED | New codes in Part B FU-21 |
 | §10 Test specification and evidence contract | RETAINED for R0 evidence | R1a and later criteria are in Part D |
 | §11 Requirement traceability | SUPERSEDED | Register rev 1.0 and RTM |
@@ -239,28 +239,42 @@ Annex B is the base text of each unit. Only the changes are written here; everyt
 
 **FU-1 Agent registration and binding (R1a, WP-02).** Unchanged. The user who registers and binds the agent is the single user.
 
-**FU-2 On-demand intake (R1a, WP-02).** The accepted formats are those of FU-25. Google-native Docs and Sheets in an Inbox root are exported as defined in FU-25 (INT-018) before registration; the Drive file revision stays the source identity.
+**FU-2 On-demand intake (R1a, WP-02).** The accepted formats are those of FU-25. Google-native Docs and Sheets in an Inbox root are registered by the native-source custody protocol of FU-25 (3), not by the byte-identical H-2 path of Annex B §2 and §3; `agent_source_register` refuses a Google Docs Editors MIME type (`E-NATIVE-PATH`). EML files follow FU-25 (2).
 
 **FU-3 Extraction records (R1a).**
 1. The sentence of Annex B §4 "A failed check leaves the value `EXTRACTED` with the failed check named, and raises a targeted confirmation" (line 163 of the source file) is **superseded** by FU-25: a failed statement check raises a `BALANCE_MISMATCH` or `CONTINUITY_GAP` exception that value confirmation cannot clear (RV-10, OD-059).
 2. The confirmation view for an OCR or AI-read value shows the image region next to the value (INT-015 amended).
 3. Methods and locators cover the FU-25 formats; EML members and Google-native exports carry their container or derived-stream link.
+4. **Method by format (RB-REV-002).** No K3 parser is added for DOCX or PDF. `PARSER` stays as in Annex B §4: CSV and plain-text exports, and the CSV that Drive conversion derives from an XLSX (including the XLSX export of a Google Sheet), parsed inside K3 over signed bytes whose SHA-256 K3 computes itself. DOCX, DOC, DOCM, PDF with or without a text layer, images, HTML and the EML body are read on the host path (`AI:<host>` or `OCR`), and each value needs the user's confirmation before use (`E-VALUE-UNCONFIRMED`). A request that names `PARSER` or `VALIDATED` is refused (`E-METHOD-NOT-CALLER`); a matching hash reported by a host never gives `PARSER`. INT-002 asks for deterministic parsers "where the format allows"; with parsing inside PostgreSQL functions (H-1), R1 reads DOCX and PDF text layers on the host path [design decision; a K3 DOCX or PDF parser would be a later, separately specified unit].
+5. **Account numbers and tax identifiers (RB-REV-001).** Annex B §4 "Account numbers" stands except its masking step, which becomes field-sensitive. OD-054 and NFR-020 concern bank and card account numbers; tax identifiers and document numbers are kept in full.
+   - *Declared identifier fields* are typed columns, each with a format CHECK, whose values are stored in full and never masked: the company business number BN9 (`^[0-9]{9}$`, F-013); the program identifier and reference number of a company program account (F-037 `^RT[0-9]{4}$`, F-042 `^RP[0-9]{4}$`); a supplier or customer GST/HST registration number BN15 (`^[0-9]{9}RT[0-9]{4}$`, F-076); and the document number of an invoice, bill or receipt (1–40 characters, F-074), only for a source classified as invoice, bill or receipt. A value that fails its format is refused (`E-FIELD-RULE` with the rule ID); it is not moved into a text column.
+   - *Masking.* Every other text that an extraction, import or exception function writes (values, descriptions, locators, exception and audit text, log lines) passes the masking step: a run of 8 or more digits (spaces or dashes allowed inside) becomes `****` followed by its last four digits. One exception: a 9-digit run immediately followed by `RT` and 4 digits (a BN15) is kept, because a bank or card number never has that form. A bare 9-digit run in free text is masked even when it is a business number, which is kept in its declared field.
+   - *NFR-020 release check.* (a) Seeded leak test: the fixtures contain synthetic full bank account numbers of 8 to 12 digits and Luhn-valid test card numbers of 16 digits, written plain, with spaces and with dashes; after intake, extraction, reconciliation, exceptions, backup and restore, an exact search for each seeded number (with and without separators) in business tables, exception and audit text, logs and a decrypted synthetic backup finds nothing. (b) Run scan: outside the declared identifier fields and BN15 matches, no run of 8 or more digits exists in the same places. (c) Retention: the seeded BN9 and BN15 values are found byte-exact in their declared fields after the same steps, including in the restored backup.
 
-**FU-4 Company settings (R1a, WP-01).** Decision D-05 retires the YAML settings file `00-Settings/tfai-company.yaml` and its agent import. Company settings are entered in PWA forms and through tools, validated on both tiers by the FU-27 rules, with K3 authoritative. Kept from Annex B §5: the unified schema (as form sections), versioning with accepted and pending versions, materiality computed against the ACCEPTED version, the impact list from FU-15, `E-SETTINGS-STALE` on a stale base version, at most one pending version, a first version that is always `PENDING_CONFIRMATION`, credential-value rejection, and the rule that CPA authorization documents are records, not settings. A Google Doc rendition of each accepted version is written to Drive for reading (FU-28); it is not an input. Removed: file and root checks of the YAML import, `UNCHANGED_SUPERSEDED` for files, and the K4 logo import (logo per FU-11).
+**FU-4 Company settings (R1a, WP-01).** Decision D-05 retires the YAML settings file `00-Settings/tfai-company.yaml` and its agent import. Company settings are entered in PWA forms and through tools, validated on both tiers by the FU-27 rules, with K3 authoritative. Kept from Annex B §5: the unified schema (as form sections), versioning with accepted and pending versions, materiality computed against the ACCEPTED version, the impact list from FU-15, `E-SETTINGS-STALE` on a stale base version, at most one pending version, a first version that is always `PENDING_CONFIRMATION`, credential-value rejection, and the rule that CPA authorization documents are records, not settings. The R1a forms are the web views of FU-11 item 0. A Google Doc rendition of each accepted version is written to Drive for reading (FU-28); it is not an input. Removed: file and root checks of the YAML import, `UNCHANGED_SUPERSEDED` for files, and the K4 logo import (logo per FU-11).
 
 **FU-5 Fiscal periods and Yearly-Intake (R1b, WP-04).** Unchanged. Fiscal facts are entered in the settings form (FU-28, field rules S04).
 
 **FU-6 Task handoff (R1a, R1b).** Unchanged.
 
-**FU-7 Backup files (WP-09a in R1a, WP-09b in R1b).** The rotation of OD-055 (14 daily, 8 weekly, 12 monthly, 7 yearly) is a standing Owner policy (D-07). Each pruning writes a log entry (set identity, date, rule that selected it, manifest hash) and is listed in the status view. No other deletion of backups exists (NFR-013). The backup format is reused by the installation-scope reset of FU-33.
+**FU-7 Backup files (WP-09a in R1a, WP-09b in R1b).** The rotation of OD-055 (14 daily, 8 weekly, 12 monthly, 7 yearly) is a standing Owner policy (D-07). Each pruning writes a log entry (set identity, date, rule that selected it, manifest hash) and is listed in the status view. No other deletion of backups exists (NFR-013). Its backup set (format TFAI-BACKUP-3) is the recovery basis of the company reset, archive and delete of FU-33 (b, c); reset or removal of a whole installation is a runbook operation (D-06).
 
-**FU-8 Restore and drill (WP-09a in R1a, WP-09b in R1b).** Unchanged. FU-33 uses the FU-8 verification (complete, decryptable, counts and checksums equal) before any reset and in its acceptance test (restore of the pre-reset backup into an isolated database).
+**FU-8 Restore and drill (WP-09a in R1a, WP-09b in R1b).** Unchanged. FU-33 (b) uses the FU-8 restore into a fresh isolated database (BDR recovery steps 1 to 11, run on the recovery workstation, which holds the private key) as the restore verification that must pass before a company reset, archive or delete executes.
 
 **FU-9 Deployment profiles (R1a, WP-01).** Profiles ORDINARY, CPA and MAINTAINER stay installation profiles. ORDINARY and CPA differ only in installation documentation (a CPA installation typically holds many client companies); both have one user with role OWNER in every company (SET-001, SET-012).
 
 **FU-10 Mail (outline).** Release renumbered: the mail family is in R3 (old R2, D-12). Saved EML files in the Drive Inbox are handled in R1a by FU-25; mailbox connection stays in R3.
 
-**FU-11 PWA interface (R1b, WP-08).**
+**FU-11 PWA interface (R1b, WP-08), with R1a web views (WP-01, WP-03, WP-09a).**
+0. **R1a web views (RB-REV-007).** Before the PWA of WP-08, R1a extends the R0 web app (`worker/src/web.js`: same sign-in, session and authorization as the tools; static pages served by the Worker) with these views and no others:
+   - Settings: the forms of screens S02 to S05 and field F-090 (designated ledger), with the SET-008 lists (company sources, Skill activation, report choices) (SET-004, SET-008, FU-4, FU-28).
+   - Confirmation: the R1a fields of screen S06, each value next to its image region (INT-015).
+   - Worklist and exceptions: open and dispositioned exceptions with their state labels (CORE-006, EXC-005), including `BALANCE_MISMATCH` and `CONTINUITY_GAP`.
+   - Trace: for every figure of an R1a output, its trace and the link to the source page or line (FU-32).
+   - Status: the Daily Log link (OPS-013), the books-and-records location (NFR-017), backup sets with their verification state, and the reset log (FU-7, FU-33).
+   - Reset, archive, delete: screen S12 (FU-33).
+
+   These views load the same rule file as the PWA (FU-27) and validate every field on change and on submit, showing the rule's message; K3 enforces every rule. Blocking invalid input as it is typed (`beforeinput`, paste filtering, IME safety), the installable app, the theme, the company selector and the three-taps-from-Home measure are R1b (WP-08) and are not asserted in R1a. In an R1a criterion, "PWA" and "web view" mean these views; the R1b PWA replaces them and re-runs the same assertions.
 1. Simplicity measures (OD-061, UI-014): one primary action per screen; every daily task within three taps from Home; every prompt at most two short sentences: what happened and what to do.
 2. Every input field follows FU-27 (UI-017, UI-018).
 3. Logo (OD-063, UI-016 amended; replaces the logo import through the settings file): upload in Settings → Branding; PNG, JPEG or WebP only; at most 512 KiB; 64 to 2,048 pixels per side; type checked by file signature; SVG refused. Stored company-scoped in K3 with SHA-256 and copied to the company's Drive `00-Settings/branding/`. Earlier logos stay selectable. A change is non-material and affects only later outputs; earlier outputs keep their logo hash.
@@ -277,7 +291,7 @@ Annex B is the base text of each unit. Only the changes are written here; everyt
 
 **FU-16 Yearly-Intake coverage, opening balances and close (R1b, WP-04).** `BALANCE_MISMATCH` and `CONTINUITY_GAP` exceptions (FU-25) appear in the coverage report. The run of a prior filed year as an acceptance run is FU-33 (d), in R2.
 
-**FU-17 Bank and card reconciliation (R1a, R1b).** The reconciliation report lists every open or dispositioned `BALANCE_MISMATCH` and `CONTINUITY_GAP` of the account and period, with its amounts; a mismatch never disappears from the report.
+**FU-17 Bank and card reconciliation (R1a, R1b).** The reconciliation report lists every open or dispositioned `BALANCE_MISMATCH` and `CONTINUITY_GAP` of the account and period, with its amounts; a mismatch never disappears from the report. A reconciliation of an account and period with such an exception, open or dispositioned, has result INCOMPLETE and is never shown as reconciled (FU-21).
 
 **FU-18 External ledger (R1b).** New snapshot kind `GL_DETAIL` (LED-010): account-level transaction detail imported from the Wave report export for designated accounts (as-of date, account, every transaction row). Re-importing the same export is idempotent; a later export supersedes by the FU-18 snapshot rules. Reading Wave through its API stays CONDITIONAL until its capability is verified ([Wave API terms](https://www.waveapps.com/legal/terms-of-service-api-by-wave); capability [TO VERIFY]).
 
@@ -289,7 +303,7 @@ Annex B is the base text of each unit. Only the changes are written here; everyt
 
 | Code | Kind | Raised by | Cleared by |
 |---|---|---|---|
-| `BALANCE_MISMATCH` | Exception | FU-25 statement check | A superseding extraction that passes, or the user's disposition "source statement defective" with a note; stays listed in every report either way |
+| `BALANCE_MISMATCH` | Exception | FU-25 statement check | Resolved (`RESOLVED`) only by a superseding extraction that passes. The user's disposition "source statement defective" with a note clears it from the open items (`DISPOSITIONED`) without resolving the difference. Stays listed in every report in every state |
 | `CONTINUITY_GAP` | Exception | FU-25 continuity check | As `BALANCE_MISMATCH` |
 | `E-VALUE-UNCONFIRMED` | Refusal | Use of an unconfirmed OCR, AI or unbound value (FU-3) | Confirmation of the value |
 | `E-TRACE-MISSING` | Refusal | An output with an untraced figure (FU-32) | A complete trace |
@@ -297,7 +311,13 @@ Annex B is the base text of each unit. Only the changes are written here; everyt
 | `E-FIELD-RULE` (with the rule ID) | Refusal | K3 field check (FU-27) | Valid input |
 | `SYNC_FAILED` | Status | Todoist sync failure (FU-30) | A successful sync; K3 deadlines are never affected |
 | `UNVERIFIED_FOR_YEAR` | Status | A year without a verified rate pack (FU-29) | A verified pack |
-| `ABORTED_BACKUP_UNVERIFIED` | Reset log result | FU-33 backup verification failure | — |
+| `ABORTED_BACKUP_UNVERIFIED` | Reset log result | FU-33 backup or restore verification failure | — |
+| `E-RESET-STALE-BACKUP` | Refusal | FU-33 execution: company data differs from the restore-verified snapshot | A new backup and restore verification |
+| `E-BK-COVERAGE` | Refusal | FU-33 backup set that does not list every company-scoped table | A complete set |
+| `E-NATIVE-PATH` | Refusal | A Google Docs Editors file sent to the H-2 byte path (FU-2) | The native-source protocol of FU-25 (3) |
+| `E-EXPORT-LIMIT`, `E-MIME-MALFORMED`, `E-MIME-LIMIT` | Local exception | FU-25 (2) and (3) | A smaller or corrected file |
+
+**Defective-source disposition (RB-REV-006).** `DISPOSITIONED` records that the user examined the statement and found it defective; the amounts, the note and the trail stay. It is not a resolution. While a `BALANCE_MISMATCH` or `CONTINUITY_GAP` of an account and period is `OPEN` or `DISPOSITIONED`: the reconciliation of that account and period is INCOMPLETE (FU-17); the close checklist item of that account and period is BLOCKED; no output that uses the account and period is labelled final, clean or reconciled (FU-31). Unrelated accounts and periods proceed (local blocking). The exception becomes `RESOLVED` only by a superseding extraction that passes the BNK-003 checks: a corrected statement, or a balance confirmation issued by the institution and registered as a source; the disposition stays in the trail.
 
 **FU-22 AI handoff, Skills and tool contract (R1b, WP-07).** The tool catalogue is the R0 catalogue minus the tools removed by D-04 (FU-35); the one contract definition covers the new tools of FU-25 to FU-35.
 
@@ -311,16 +331,31 @@ Each unit gives the rules. The acceptance criteria are in Part D and in the [cri
 
 1. Each company designates an external ledger (Wave for the reference company), which keeps the books. TaxFinanceAI never keeps the books, never posts to the ledger, never pays and never files; filing is done by the CPA (CORE-003 amended).
 2. No tool, web operation or scheduled job files a return or form with CRA or any government service, posts to the external ledger, or initiates a payment (CORE-016). A guard test enumerates every row of `tfai_tool`, every web operation and every scheduled job and fails on any action or external endpoint that files, posts or pays. The test is part of every release gate.
-3. Every T2-related output carries "DRAFT — prepared for CPA review — not filed" in its content and in its file name; the export function refuses an output without the marker.
+3. Every T2-related output carries the marker `DRAFT - prepared for CPA review - not filed` in its content and at the start of its file name. The marker is canonical: ASCII hyphen-minus (U+002D), single spaces, compared byte-exact with no normalization (RB-REV-012). The export function refuses an output without the exact marker.
 4. Consequence recorded in register rev 1.0: the conditional parts of AP-009, AR-007, PST-005, PST-006 (posting or invoice creation through an API) and TAX-015 (filing) are out of scope [INFERENCE from OD-058 and CORE-016; reversible by the Owner].
 
 ### FU-25 Input formats and statement verification (R1a, WP-02 and WP-03; OR-02; INT-001, INT-015, INT-017, INT-018, BNK-003; AT-066)
 
 1. **Formats (INT-001).** PDF (text and scanned), JPG/JPEG and PNG, XLSX (XLS through validated conversion), DOCX (DOC through validated conversion), CSV, HTML files, EML messages with attachments, Google-native Docs and Sheets. Every file ends with an extraction record (method and locator) or a named extraction exception; none is marked processed without one.
-2. **EML (INT-017).** The MIME structure is parsed. The body is registered as a member source (HTML rendered to PDF for evidence, text extracted); each attachment is a member source linked to the message (container linkage). Remote content in the HTML is never fetched. An unsupported attachment type becomes a named extraction exception.
-3. **Google-native files (INT-018).** Docs are exported to DOCX and PDF, Sheets to XLSX; the export bytes are hashed and recorded as a derived stream of the Drive file revision. A new Drive revision is a new source version.
+2. **EML (INT-017; conversion boundary, RB-REV-011).** The EML file is the container source, registered byte-identical by the H-2 path. K4 parses its MIME structure without executing anything, within bounds: message at most 25 MiB, multipart nesting depth at most 5, at most 100 parts, each attachment within its format's limit (Annex B §4). A message over a bound is `E-MIME-LIMIT`; a malformed message (broken boundary, truncated or invalid transfer encoding, undeclared charset that is not valid UTF-8) is `E-MIME-MALFORMED`; in both cases the container stays registered with the exception and no member source is created from it.
+   - *Attachments.* Each attachment is a member source: its decoded bytes (base64 or quoted-printable), their SHA-256, the MIME part path and file name, container linkage and a derivation record (method `MIME_DECODE`). An unsupported attachment type becomes a named extraction exception.
+   - *Body text.* The `text/plain` part, or else the text nodes of the HTML part taken by a tokenizer that renders nothing, is a derived text stream (method `EML_TEXT`) read on the host path.
+   - *Body evidence PDF.* The HTML part is first sanitized by an allow-list in K4: only text, paragraphs, line breaks, headings, lists, tables and inline emphasis are kept. Every other element and every attribute are removed, including `script`, `style`, `iframe`, `object`, `embed`, `form`, `link`, `meta`, `base`, `svg`, `math`, all event-handler attributes, and every `src`, `href`, `srcset`, `background` and `style` attribute. A link becomes its text followed by its address as plain text; an inline or remote image becomes the text `[image: <name>]` (inline images are attachments in their own right). The sanitized HTML, which therefore names no resource to fetch, is converted to PDF by Apps Script blob conversion. The sanitized HTML and the PDF are derived streams (method `EML_HTML_PDF@<sanitizer version>`) with their SHA-256.
+   - *Tests (INT-017).* Fixtures with `<script>`, event handlers, `javascript:` and `data:` URLs, CSS `url()` and `@import`, remote images, `iframe` and `object`, a malformed MIME message, a message over each bound, and a 25 MiB attachment. Pass: the sanitized HTML contains none of the removed elements or attributes (byte check); no outbound request is observed during processing; the member and derived-stream hashes recompute from the stored bytes.
+3. **Google-native files (INT-018; native-source custody, RB-REV-003).** A Google Doc or Sheet has no downloadable original bytes: the Drive API reports `md5Checksum` and `headRevisionId` only for files with binary content, while the file's `version` number increases with every change ([Drive API v3 files resource](https://developers.google.com/workspace/drive/api/reference/rest/v3/files), read 2026-12-16 [FACT; exact wording to be re-read in V-18]). The H-2 byte-identity predicate of Annex B FU-1 and FU-2 therefore cannot hold for the native file, and none is claimed. A native file is registered by its own protocol, run by K4 in the same intake run, with evidence class `NATIVE_EXPORT` set by K3 (the H-2 path has class `BYTE_IDENTICAL`; a caller never supplies the class):
+
+| Step | Action | Failure |
+|---|---|---|
+| N1 | Read metadata: file id, MIME type (Google Doc or Sheet only), `version`, `modifiedTime`, parent chain, trashed state. The parent must be a registered ACTIVE Inbox root of the binding's company (the root and company checks of H-2) | Not found, forbidden, other MIME type, trashed or outside the root → reject reason, nothing exported |
+| N2 | Look in the Processed root for export artifacts with `appProperties` `tfai_src = <file id>`, `tfai_ver = <version>` and `tfai_kind`; if every kind is present, go to N4 with them | More than one artifact of a kind: the oldest is used, a local exception names the others, nothing is deleted |
+| N3 | Export (Doc → PDF and DOCX; Sheet → XLSX); compute SHA-256 and MD5 of each export; write each as a binary file into the Processed root with the `appProperties` of N2 plus `tfai_sha256` | Export refused or over the export size limit (10 MB per the Drive export reference [TO VERIFY in V-18]) → `E-EXPORT-LIMIT`, nothing registered |
+| N4 | Re-read the native file's metadata: `version` and `modifiedTime` must equal N1 | Changed → nothing registered; the next run starts again at N1. Artifacts of the old version stay, unregistered, listed as orphan exports in the status view; since `version` never decreases, they can never be reused |
+| N5 | Read back each artifact: SHA-256 and MD5 of its bytes equal N3 (or its `tfai_sha256` when found in N2), Drive `md5Checksum` equal, parent is the Processed root | Mismatch → reject reason, nothing registered |
+| N6 | `agent_native_source_register` with file id, `version`, `modifiedTime`, MIME type, both root versions and, per artifact, kind, file id, revision, size, SHA-256 and MD5 | K3 repeats the root, company (RLS) and binding checks. Duplicate key (company, file id, `version`): equal receipt → `ALREADY_REGISTERED`; different artifacts → `E-RECEIPT-CONFLICT`, nothing overwritten |
+
+   The source version is (file id, `version`). Its evidence is the registered export artifacts: derived streams with derivation method `DRIVE_EXPORT`, not original bytes. Extraction binds to an artifact's SHA-256 (FU-3); the XLSX artifact of a Sheet follows the XLSX rule of Annex B §4. Traces and the CPA package label such evidence "exported from Google Doc (or Sheet) <name>, version <n>, at <time>". A new `version` is a new source version; earlier versions and their artifacts are kept. Tests (INT-018): a change between N1 and N4 (nothing registered; the next run registers the new version); interruption after N3 (the next run reuses the artifacts; no second export); response lost after N6 (`ALREADY_REGISTERED`); an altered artifact (N5 refuses); a native file under another company's Inbox root (`E-AGENT-COMPANY`); a native file sent to `agent_source_register` (`E-NATIVE-PATH`); a request that names an evidence class (`E-METHOD-NOT-CALLER`).
 4. **OCR and AI values (INT-015).** Amounts from images and scanned PDFs, and any OCR or AI-read value, need the user's confirmation before use (`E-VALUE-UNCONFIRMED`); the confirmation view shows the image region next to the value.
-5. **Statement verification (BNK-003).** Every statement read, in any format and by any method, is checked in K3: opening balance plus the sum of lines equals the closing balance to the cent; the opening balance equals the closing balance of the previous statement of the same account; every line date is within the statement period. A failure creates `BALANCE_MISMATCH` or `CONTINUITY_GAP` with the amounts. Confirming individual values does not clear it. It is cleared only by a superseding extraction that passes, or by the user's disposition "source statement defective" with a note. In every case it stays listed in the reconciliation report, the coverage report and the CPA package.
+5. **Statement verification (BNK-003).** Every statement read, in any format and by any method, is checked in K3: opening balance plus the sum of lines equals the closing balance to the cent; the opening balance equals the closing balance of the previous statement of the same account; every line date is within the statement period. A failure creates `BALANCE_MISMATCH` or `CONTINUITY_GAP` with the amounts. Confirming individual values does not clear it. It is resolved only by a superseding extraction that passes (a corrected statement, or a balance confirmation issued by the institution and registered as a source). The user's disposition "source statement defective" with a note clears it from the open items without resolving it: the account and period stay INCOMPLETE and nothing that uses them is labelled final or reconciled (FU-21). In every state it stays listed in the reconciliation report, the coverage report and the CPA package.
 
 ### FU-26 Daily Log (R1a, WP-00; OR-03; OPS-013; AT-067)
 
@@ -331,16 +366,18 @@ Each unit gives the rules. The acceptance criteria are in Part D and in the [cri
 
 ### FU-27 Field rules and two-tier validation (rule file and K3 checks in WP-01; PWA in WP-08; requirement accepted in R1b; OR-04; UI-014, UI-017, UI-018; AT-068)
 
-1. The [field rule table](TFAI_PWA_Field_Rule_Table.csv) defines 4 generic types (amount, date, text, whole number) and 82 fields on 13 screens. Each row has data type, what is blocked as typed, format and range, business rule, cross-field rule, error message, back-end enforcement and basis.
+1. The [field rule table](TFAI_PWA_Field_Rule_Table.csv) defines 4 generic types (amount, date, text, whole number) and 82 fields on 13 screens. Each row has data type, what is blocked as typed, format and range, business rule, cross-field rule, error message, back-end enforcement, basis, status and release.
 2. Every input field maps to exactly one rule ID. The release build derives one machine-readable rule file from the table; both tiers read that file.
 3. **PWA:** invalid input is blocked as typed (`beforeinput` filtering; paste filtering with a message; safe with IME composition), validated on change, and shown with label, one-line hint and an error message of at most 120 characters that names the rule and the correction.
 4. **K3:** the write function enforces the same rule and refuses with `E-FIELD-RULE` and the rule ID, with no state change.
 5. Rules F-013 (business number check digit), F-020 (postal code letter sets) and F-022 (telephone numbering citation) are [TO VERIFY] and are not coded until verified; rules whose basis cites a [TO VERIFY] tax rule (F-035, F-040, F-053, F-115, F-117) follow that rule's verification (§D.4).
+6. **Activation by release (RB-REV-010).** The `Release` column gives the release whose views first use each rule: the TYPE rules, screens S02 to S05 and S12, fields F-070, F-071, F-073 and F-077 of S06 and F-090 of S08 are R1a (the web views of FU-11 item 0); S01, S07, S09, S11, the other S06 fields and F-091 are R1b; S10, S13 and F-092 to F-095 are R2. The rule file of a release holds only the rules of that release and earlier; the coverage and invalid-input tests of UI-017 cover exactly those rules; later rows are reserved and are tested in their own release.
+7. In R1a the web views validate on change and on submit (FU-11 item 0); blocking as typed is the R1b PWA (UI-017 front-end part, WP-08).
 
 ### FU-28 Company settings forms and instance Google Docs (R1a, WP-01; OR-05, D-05; OPS-014, SET-004, SET-008; AT-069)
 
-1. Company settings are entered in the PWA settings forms (screens S02 to S05 of the field rule table) and through the equivalent tools; FU-4 versioning and confirmation rules apply.
-2. Instance documents (documents that belong to an installation or company and change in operation: Daily Log, company profile rendition, AI instruction document, instance notes) are Google Docs in the Owner's Drive. The product imports a Doc as a versioned input (Drive revision ID and SHA-256 of the exported text) and validates its structure; material changes to the AI instruction Doc need the user's confirmation.
+1. Company settings are entered in the settings forms (screens S02 to S05 of the field rule table; the R1a web views of FU-11 item 0, then the R1b PWA) and through the equivalent tools; FU-4 versioning and confirmation rules apply.
+2. Instance documents (documents that belong to an installation or company and change in operation: Daily Log, company profile rendition, AI instruction document, instance notes) are Google Docs in the Owner's Drive. The product imports a Doc as a versioned input (the Doc's Drive `version` number and the SHA-256 of the exported text; no byte identity is claimed for the native file, FU-25 item 3) and validates its structure; material changes to the AI instruction Doc need the user's confirmation.
 3. Governance documents that do not change in operation (BRS, FSD, architecture, runbook, instructions, README_DOCS) stay Markdown in Git. CPA deliverables use CPA formats (FU-31).
 4. No instance document is created as `.md` or `.yaml`.
 
@@ -360,7 +397,12 @@ Rates read from CRA on 2026-12-16 are recorded in TFAI-RB-02 §4 OR-07 with thei
 1. **Facts used:** fiscal year-end; CCPC status; small business deduction claimed; association; prior-year taxable income against the business limit; instalment basis; GST/HST registration and reporting period; annual-filer instalments; payroll account; dividends or interest paid. All are settings fields (FU-28, screen S03).
 2. **Deadlines generated for the next 15 months:** T2 filing, T2 balance due, corporate instalments, GST/HST returns and payments, GST/HST instalments, T4 and T5 filing. Each carries rule ID and version, CRA source URL and retrieval date, and a computation note. A due date is never moved later; the next-business-day rule is a note only. A deadline that does not apply is `NOT_APPLICABLE` with the reason.
 3. **Rule pack (TAX-027):** versioned; a new version regenerates only the affected deadlines and records old date, new date and reason.
-4. **Todoist (TAX-028, D-09):** the Worker syncs daily with a Todoist token provided by the Owner (one stored credential), in one Todoist project with one section per company. Each applicable deadline is a task with the stable key `TFAI-DL-<id>` in its description. The sync creates missing tasks, updates changed ones with a comment (old date, new date, source), closes no-longer-applicable ones with a comment and never deletes, reads completion back as DONE, and never duplicates. A failure is `SYNC_FAILED` and does not affect the deadlines in K3.
+4. **Todoist (TAX-028, D-09; RB-REV-009).** One Todoist project, one section per company; each applicable deadline is a task with the stable key `TFAI-DL-<id>` in its description.
+   - *Trigger.* A Cron Trigger of the installation's Worker runs the sync once a day ([Cloudflare Workers Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)); the user can also start a run from the calendar view. A run takes the advisory lock `tfai-todoist-sync`; a run that cannot take it exits. No other scheduler or service is added.
+   - *Credential.* The Owner's Todoist API token is a Worker secret (`TODOIST_TOKEN`), set by the Owner with `wrangler secret put`. It is never stored in Neon, Drive, Git or a log, never returned by a tool, and is used only by the sync module, which calls only the Todoist API. Rotation: the Owner replaces the secret. A revoked or invalid token makes the next call fail with `SYNC_FAILED` (reason `AUTH`).
+   - *Company scope.* The sync reads each company's deadlines through K3 under that company's RLS context; each company has one stored section id; a task is written only into its own company's section; a keyed task found in another company's section is never changed (local exception).
+   - *Association and recovery.* K3 keeps one association row per deadline: Todoist task id (or NULL), state `PENDING_CREATE`, `LINKED`, `UNKNOWN` or `CLOSED`, and the last synced deadline version. Before a create the sync writes `PENDING_CREATE`; after the create it stores the returned task id (`LINKED`); a create whose response is lost or times out becomes `UNKNOWN`. At the start of every run, for each `PENDING_CREATE` or `UNKNOWN` row, the sync reads back the company section's open and completed tasks and searches for the key: exactly one match → `LINKED` with that id; none → create; more than one → the oldest is kept, the others get the comment "duplicate of <id>; not used" and a local exception is raised; nothing is deleted. An update or close is compared with the readback before it is sent, so a repeat after a lost response sends nothing new. The Todoist endpoints used are fixed at implementation [TO VERIFY against the current Todoist API].
+   - The sync creates missing tasks, updates changed ones with a comment (old date, new date, source), closes no-longer-applicable ones with a comment and never deletes, reads completion back as DONE, and never duplicates. A failure is `SYNC_FAILED` with its reason (`AUTH`, `RATE_LIMIT`, `NETWORK`, `UNKNOWN_OUTCOME`) and does not affect the deadlines in K3.
 5. **Rules of the initial pack** (read from CRA on 2026-12-16 [FACT]; full table with dates of modification in TFAI-RB-02 §4 OR-08):
 
 | Deadline | Rule | Source |
@@ -378,7 +420,7 @@ Payroll remittance deadlines and the Ontario annual return are not part of OR-08
 
 ### FU-31 One-click CPA package (R2, outline; OR-09, D-11; CLS-003; AT-073)
 
-Specified fully in the R2 release FSD. Fixed now: one action ("Prepare CPA package") for a company and fiscal year produces a ZIP and a Drive folder copy with the trial balance (XLSX and CSV, GIFI codes where mapped); general ledger detail by account (XLSX and CSV); adjusting entries proposed by TaxFinanceAI and the CPA's recorded entries (XLSX journal and PDF summary); bank and card reconciliations per account and period (XLSX and PDF); all source documents byte-identical, by category, with an index (file name, SHA-256, period, account); the trace of every figure (XLSX "Trace" sheet and PDF); the exception and coverage reports; and a manifest with the SHA-256 of every file and the snapshot versions used. Formats are XLSX, CSV and PDF unless the CPA names a specific tool (D-11). Nothing is labelled final while exceptions are open. Components of later releases (fixed assets and CCA, tax schedules, T2 draft) are listed as "not yet available". The R1b close checklist is the partial milestone of AT-034.
+Specified fully in the R2 release FSD. Fixed now: one action ("Prepare CPA package") for a company and fiscal year produces a ZIP and a Drive folder copy with the trial balance (XLSX and CSV, GIFI codes where mapped); general ledger detail by account (XLSX and CSV); adjusting entries proposed by TaxFinanceAI and the CPA's recorded entries (XLSX journal and PDF summary); bank and card reconciliations per account and period (XLSX and PDF); all source documents byte-identical, by category, with an index (file name, SHA-256, period, account); the trace of every figure (XLSX "Trace" sheet and PDF); the exception and coverage reports; and a manifest with the SHA-256 of every file and the snapshot versions used. Formats are XLSX, CSV and PDF unless the CPA names a specific tool (D-11). The package always contains every source document with its index; there is no variant without them (F-143 is fixed On). Nothing is labelled final while exceptions are open or dispositioned (FU-21). Components of later releases (fixed assets and CCA, tax schedules, T2 draft) are listed as "not yet available". The R1b close checklist is the partial milestone of AT-034.
 
 ### FU-32 Figure traceability (mechanism R1a, WP-03; each output in its release; OR-10; NFR-021, DOC-005, UI-005; AT-074)
 
@@ -390,20 +432,20 @@ Specified fully in the R2 release FSD. Fixed now: one action ("Prepare CPA packa
 
 ### FU-33 Owner reset, archive and delete; prior-year acceptance run (OR-11, D-06, D-07; NFR-013, OPS-015, OPS-016 in R1a, WP-09a and WP-01; YIN-011 in R2 and R4; AT-075, AT-076)
 
-**Scope (D-06).** "Instance" means one company inside the product. Reset or removal of a whole installation (Neon project, Worker, Drive root) is done only by runbook with a separate Owner authorization.
+**Scope (D-06).** "Instance" means one company inside the product. Reset or removal of a whole installation (Neon project, Worker, Drive root) is done only by runbook with a separate Owner authorization. No product function, tool, web operation or form offers installation scope (RB-REV-005): the S12 scope field F-131 is fixed to COMPANY, the functions take exactly one company, and a request naming any other scope is refused (`E-FIELD-RULE` F-131) whatever the session.
 
 **(a) No self-deletion (NFR-013).** The system never deletes data on its own: no automatic purge, expiry or retention deletion of records, sources, logs or backups. The only deletions are the Owner commands of (b) and (c) and the backup rotation of FU-7 (D-07), each logged. A static check allows `DELETE`, `TRUNCATE` and `DROP` on business tables only in the allow-listed functions (reset, archive and delete, backup rotation).
 
-**(b) Company reset (OPS-015).**
-1. Only the single user, with a sign-in no older than five minutes, can start it.
-2. Full backup of the company to the Owner's Drive (company scope reuses the R0 `full_export`; the BDR set format for installation scope).
-3. Verification that the backup is complete and readable: manifest row counts and file hashes; every file decrypted and parsed; counts and checksums equal the live data. A failure aborts before anything is cleared and logs `ABORTED_BACKUP_UNVERIFIED`.
+**(b) Company reset (OPS-015; RB-REV-004).** The recovery basis is a restore-verified backup set (format TFAI-BACKUP-3 of TFAI-BDR-S3-001), never the R0 `full_export` ZIP, which is not an import format (Annex A §7.7). The ZIP is still written beside the set as a readable copy (the "reuses the R0 full_export" of OPS-015).
+1. Only the single user, with a sign-in no older than five minutes, can start it. From step 2 until execution or cancellation the company is frozen for writes (R0 quarantine mechanism); a reset request records every step.
+2. **Snapshot and backup.** Under one REPEATABLE READ snapshot, K3 records the company-scoped tables of the release catalogue (every table with a company column under forced RLS, R1 tables included) and, for each, the company's row count and content hash (SHA-256 over its rows in primary-key order). Under the same snapshot the FU-7 machinery materializes a backup set: every table, age-encrypted parts, a manifest with plaintext and ciphertext SHA-256 and row counts. K4 writes the set to the Owner's Drive and re-verifies it (BDR §5). A set whose manifest does not list every recorded table is refused (`E-BK-COVERAGE`).
+3. **Restore verification.** On the recovery workstation, which holds the private key, the Operator command `tfai-recover verify-company --set <set id> --company <company id>` runs BDR recovery steps 1 to 11 into a fresh isolated database (BDR step 7: never a production branch). It recomputes the company's per-table counts and content hashes there and submits them through the Operator CLI. K3 marks the set `RESTORE_VERIFIED` for that company only if every recorded table is present and every count and hash equals step 2. A missing table, a difference, a decryption or restore error, or no verification within 24 hours aborts the request before anything is cleared and logs `ABORTED_BACKUP_UNVERIFIED`.
 4. Preview of what will be cleared: counts per record class. Drive originals are never deleted.
-5. Second explicit confirmation by typing the company legal name, bound to the backup ID and the preview hash, valid 15 minutes. A wrong name, an expired confirmation, or a data change after the preview (different preview hash) is refused.
-6. Execution in one transaction; other companies' counts and checksums unchanged.
-7. Append-only reset log that survives the reset (time, scope, user, backup location, manifest hash, counts cleared), also appended to the Daily Log.
+5. Second explicit confirmation by typing the company legal name (F-133), bound to the request, the backup set ID and the preview hash, valid 15 minutes. A wrong name, an expired confirmation, or a different preview hash is refused.
+6. **Execution** in one transaction. It first recomputes the company's counts and hashes and refuses with `E-RESET-STALE-BACKUP` if any differs from step 2. Other companies' counts and checksums are unchanged.
+7. Append-only reset log that survives the reset (time, scope, user, backup set ID and Drive location, manifest hash, restore verification record, counts cleared), also appended to the Daily Log.
 
-**(c) Archive and delete (OPS-016).** A fresh start can be a new empty company. Archiving (read-only, hidden from the selector unless shown) or deleting an old company happens only by Owner command, with the same backup-first, verify, preview and second-confirmation rule. Offboarding (FC-10.07) is part of this command set.
+**(c) Archive and delete (OPS-016).** A fresh start can be a new empty company. Archiving (read-only, hidden from the selector unless shown) or deleting an old company happens only by Owner command, through steps 1 to 7 of (b): snapshot, backup set, restore verification, preview, second confirmation, execution with the stale check, log. Archiving clears nothing; deleting clears the company's records as a reset does and then removes the company. Offboarding (FC-10.07) is part of this command set.
 
 **(d) Prior-year acceptance run (YIN-011; outline).** A prior filed year (records plus the CPA-prepared T2) is run as an acceptance run: the system computes its own figures and reports every difference against the filed return line by line (GIFI code or T2 line, filed value, computed value, difference, explanation status); no difference is hidden; differences of $1 or less from rounding are labelled ROUNDING, not dropped. The filed T2 stays reference (TAX-025). R2: GIFI Schedules 100 and 125, net income, retained earnings; R4: full T2 draft (AT-076).
 
@@ -440,15 +482,16 @@ File locations of each item on `main` are listed in TFAI-RB-02 §4 OR-13. Requir
 
 ### D.1 Rule
 
-Every R1a and R1b requirement has a specific criterion: input or fixture, action, expected result and negative case. The criteria are held in the register column `Acceptance_Criteria` and copied, with release, work packet, units and scenarios, into the [criteria file](TFAI_FSD_1.0_Acceptance_Criteria.csv), which is generated and is the Part D table. Criteria for R2 and later requirements are written in the release FSD of their release before the release's first work packet starts (§0.4).
+Every R1a and R1b requirement has a specific criterion: input or fixture, action, expected result and negative case, the negative case written as an explicit `Negative:` clause (RB-REV-008). The generator refuses an R1a or R1b criterion without `Pass` and `Negative:`. The criteria are held in the register column `Acceptance_Criteria` and copied, with release, work packet, units and scenarios, into the [criteria file](TFAI_FSD_1.0_Acceptance_Criteria.csv), which is generated and is the Part D table. Criteria for R2 and later requirements are written in the release FSD of their release before the release's first work packet starts (§0.4).
 
 <!-- GEN:criteria-sources -->
 | Criterion source | Meaning | Rows |
 |---|---|---|
-| NEW | Written for FSD 1.0 (the rev 0.9 criterion restated the requirement) | 62 |
-| OR | Taken from the Owner requirement analysis (TFAI-RB-02 §4) | 22 |
-| OR+ | Register rev 0.9 criterion kept and the Owner requirement criterion added | 4 |
-| REGISTER_REV_0.9 | Register rev 0.9 criterion was already specific; kept unchanged | 57 |
+| NEW | Written for FSD 1.0 (the rev 0.9 criterion restated the requirement) | 57 |
+| OR | Taken from the Owner requirement analysis (TFAI-RB-02 §4) | 10 |
+| OR+ | Register rev 0.9 criterion kept and the Owner requirement criterion added | 0 |
+| REGISTER_REV_0.9 | Register rev 0.9 criterion was already specific; kept unchanged | 0 |
+| RB | Revised for independent review TFAI-RR-RB-001 (RB-REV-001…012): finding corrections and explicit negative clauses | 78 |
 | **Total** | R1a and R1b rows | **145** |
 <!-- /GEN:criteria-sources -->
 
@@ -491,6 +534,8 @@ No code may depend on these until each is read from the primary source and recor
 | T2 due date when the year ends on a month end | TAX-026 (FU-30) | WP-11 (R1b) | [T4012](https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/t4012/t2-corporation-income-tax-guide-before-you-start.html) |
 | Business number check digit (F-013); postal code letter sets (F-020); telephone numbering citation (F-022) | UI-017 (FU-27) | WP-01, WP-08 | Primary issuer specifications |
 | Wave API capability for account-level detail | LED-010 conditional part (FU-18) | Conditional | [Wave API terms](https://www.waveapps.com/legal/terms-of-service-api-by-wave) and API documentation |
+| Drive API: `version`, `md5Checksum` and `headRevisionId` for Google-native files; `files.export` size limit; `appProperties` search | INT-018 (FU-25 item 3) | WP-02 (R1a) | [Drive API v3 files resource](https://developers.google.com/workspace/drive/api/reference/rest/v3/files) and the `files.export` reference |
+| Todoist API endpoints for task create, update, close, comment and completed-task readback; rate limits | TAX-028 (FU-30 item 4) | WP-11 (R1b) | Todoist API documentation (current version) |
 | ITA 15(2) and 15(2.6); Folio S3-F1-C1; repayment ordering | SHL-011 (FU-34) | R2 | Justice Laws; CRA Folio; the CPA |
 | Personal tax brackets; dividend gross-up and credit; EI insurability of controlling shareholders | PLN-008 (FU-29) | R2 | [CRA rates and brackets](https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html); CRA lines 12000 and 12010; [CRA CPP/EI rulings](https://www.canada.ca/en/revenue-agency/services/tax/canada-pension-plan-cpp-employment-insurance-ei-rulings/employee-self-employed/determine-employment-pensionable-insurable.html) |
 
@@ -2020,3 +2065,4 @@ Every R1 requirement (127, including NFR-020) has a design reference in this doc
 |---|---|---|
 | 1.0 draft | 2026-12-16 | First consolidated version (re-baseline C-6): FSD 0.3 and FD-S3 rev 0.6 as annexes; Part A dispositions; Part B amendments from OR-01…OR-13 and D-01…D-13; new units FU-24…FU-35; Part D criteria for all 145 R1a and R1b requirements |
 | 1.0 draft | 2026-12-16 | Status line: review scope per OD-071 |
+| 1.0 draft | 2026-12-16 | Corrections for independent review TFAI-RR-RB-001 (RB-REV-001…012): field-sensitive masking and the NFR-020 oracle (FU-3); host path for DOCX and PDF (FU-3); native-source custody protocol (FU-25 item 3); restore-verified company backup for reset, archive and delete, no installation scope (FU-33); defective-source disposition (FU-21, FU-25); R1a web views (FU-11 item 0); Todoist trigger, credential and association protocol (FU-30); field-rule activation by release and F-143 fixed On (FU-27, FU-31); EML conversion boundary (FU-25 item 2); canonical draft marker (FU-24); explicit `Negative:` clause in every R1a and R1b criterion, enforced by the generator (Part D); disposition in `docs/rereview/rebaseline/TFAI_RR_RB_001_Response.md` |

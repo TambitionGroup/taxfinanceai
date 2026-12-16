@@ -9,6 +9,8 @@ rebaseline_v1_data.py, and writes:
   - docs/rereview/stage1/TFAI_Acceptance_Scenario_Inventory.csv      (adds AT-065...AT-078)
   - docs/design/TFAI_FSD_1.0_Acceptance_Criteria.csv                 (FSD 1.0 Part D)
 and refreshes every <!-- GEN:name --> ... <!-- /GEN:name --> block in the documents listed in GEN_DOCS.
+Every R1a/R1b criterion must contain a Pass statement and an explicit "Negative:" clause
+(FSD 1.0 Part D.1, review TFAI-RR-RB-001 RB-REV-008); the run stops otherwise.
 The FSD 1.0 annexes (blocks annex-fsd03 and annex-fds3) are the two source designs read at BASE_COMMIT,
 headings demoted two levels, otherwise byte-identical; their SHA-256 is printed in the block.
 
@@ -323,6 +325,9 @@ def build():
             if f["Acceptance_Criterion_Type"] != "SPECIFIC":
                 die(f"{rid} ({f['Delivery_Release']}) has no specific criterion")
             crit_src[rid] = "REGISTER_REV_0.9"
+        crit = f["Acceptance_Criteria"]
+        if "Pass" not in crit or "Negative:" not in crit:
+            die(f"{rid}: an R1a/R1b criterion needs a Pass statement and an explicit 'Negative:' clause (FSD 1.0 D.1)")
 
     # --- test definition status ---
     new_ids = {n["id"] for n in D.NEW_ROWS}
@@ -566,6 +571,7 @@ def gen_blocks(b):
          f"| OR | Taken from the Owner requirement analysis (TFAI-RB-02 §4) | {cs['OR']} |",
          f"| OR+ | Register rev 0.9 criterion kept and the Owner requirement criterion added | {cs['OR+']} |",
          f"| REGISTER_REV_0.9 | Register rev 0.9 criterion was already specific; kept unchanged | {cs['REGISTER_REV_0.9']} |",
+         f"| RB | Revised for independent review TFAI-RR-RB-001 (RB-REV-001…012): finding corrections and explicit negative clauses | {cs['RB']} |",
          f"| **Total** | R1a and R1b rows | **{sum(cs.values())}** |"])
 
     # scenario counts
