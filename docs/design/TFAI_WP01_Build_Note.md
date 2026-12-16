@@ -91,6 +91,7 @@ Four rules were checked against primary sources (`TFAI_WP01_Rule_Verification.md
 | NFR-020 | `test_wp01_masking.py` |
 | NFR-013 | `test_wp01_no_self_delete.py`; `test_b20_export.py` (4) |
 | NFR-015, OPS-010 | `test_wp01_profiles.py` |
+| OPS-006 | `test_wp01_qa_script.py` (the QA script's refusals: MSYS2, unknown option, pooled URL, another database, a project without the QA markers; nothing created). The QA run itself is Owner-run (§8) |
 
 ## 6. Not executed in WP-01, with the packet that completes it
 
@@ -130,4 +131,6 @@ Recorded in `evidence/r1a/wp01/` with the commit each run used.
 | `qa_dry_run_1.log` | c5e5283 | QA script dry run on the local cluster set up like the QA project (`--database-only`): GUARD, UPGRADE and INTERRUPT PASS | Builder dry run, not the QA run |
 | `full_suite_c5e5283_tree_changed.log` | c5e5283 with a changed working tree | 1 failed, 883 passed, 5 skipped. The builder changed `tfai_account` and its tests while the run was in progress; `test_every_cited_id_exists_and_the_trace_file_is_current` read the changed test file | Not evidence for any commit: kept to show why the run was repeated |
 | `full_suite_8cb7a9d.log` | 8cb7a9d | 1 failed, 884 passed, 5 skipped. `test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept` read a random synthetic Drive file id in the backup manifest's binding list (`SYNcp…54086767`) as free text with an 8-digit run. The binding list is the key-less copy of identifier columns; the scan now skips it like the table columns, with a planted test | FAIL record (test defect, intermittent) |
+
+The PRE_DEPLOYMENT trace check at 769a9fe (`tools/id_consistency.py --pre-deployment R1a --work-packet WP-01`) found five WP-01 rows without a code or test reference: CORE-015, SET-001, NFR-013 and OPS-010 had tests but no code file citing them, and OPS-006 had no test. The citations now stand where each is implemented (`proposals/sql/wp01_settings.sql` header: CORE-015, SET-001, NFR-013 (a); `tfai_account`: SET-001; `ops/install_local.sh`: OPS-010) and `tests/test_wp01_qa_script.py` tests the QA script's refusals (OPS-006).
 

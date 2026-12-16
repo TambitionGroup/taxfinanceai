@@ -8,6 +8,8 @@
 -- E-SETTINGS-STALE. Acceptance applies the version to the R0 consumers in the same transaction: the R0 profile
 -- (tfai_profile_version, through tfai_profile_write, which keeps the R0 re-confirmation of approved proposals), the
 -- ledger designation (the R0 designation function) and the accounts.
+-- Control model: the one user confirms a version (settings_confirm, bound to its number and content hash); there is
+-- no second approver and no approval level (CORE-015, SET-001). Versions are superseded, never removed (NFR-013 (a)).
 -- Value provenance per path: ENTERED (default), USER_CONFIRMED (the user's confirmation), SOURCE_VERIFIED and
 -- CPA_CONFIRMED (the value found in the verified extracted text of a registered source the user marked VERIFIED, with
 -- the document reference; the WP-03 extraction records add the per-value match). E-SETTING-UNCONFIRMED guards

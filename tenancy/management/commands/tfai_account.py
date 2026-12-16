@@ -5,7 +5,7 @@ EXECUTE to tfai_migrator only), which refuses a deactivation that would leave
 an ACTIVE company without an Owner whose account is active
 (E-AUTH-LAST-OWNER-ACCOUNT) and writes the OPERATOR audit event. In the same
 transaction the command deletes the user's sessions. Reactivation restores
-sign-in only: revoked memberships stay revoked. WP-01 (FSD 1.0 FU-35): an
+sign-in only: revoked memberships stay revoked. WP-01 (FSD 1.0 FU-35, SET-001): an
 installation has one user, so reactivation is refused while another account is
 active (E-SECOND-USER), with nothing changed.
 """
