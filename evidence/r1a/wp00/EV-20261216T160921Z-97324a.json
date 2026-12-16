@@ -1,0 +1,30 @@
+{
+ "actual": "not run yet",
+ "command": "release/qa/qa_run.sh 1038f8c, phase WORKER (Owner-run)",
+ "commit": "1038f8c2e18b794f07084f9f7a37889799294f12",
+ "created_at": "2026-12-16T16:09:21Z",
+ "environment": {
+  "kind": "QA_WORKER",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "QA Worker deployed; health, schema head, data class SYNTHETIC, unauthenticated MCP refused",
+ "issue_links": [],
+ "output": null,
+ "reason": "Owner authorized the QA environment on 2026-12-16 15:41 UTC; the builder container cannot reach the Cloudflare API or workers.dev, so the Owner runs the script on his machine",
+ "record_id": "EV-20261216T160921Z-97324a",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007",
+  "OPS-013"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": "QA_DEPLOYMENT",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

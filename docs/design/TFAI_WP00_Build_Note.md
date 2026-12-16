@@ -145,8 +145,14 @@ Builder interpretation: severity, status and target release of the carried issue
 | `82b202b` | `tests/test_wp00_upgrade.py -v` | 4 passed (test sets UPGRADE_MIGRATION, INTERRUPTION_RECOVERY, ROLLBACK; local cluster only) | `evidence/r1a/wp00/upgrade_tests_82b202b.log` |
 | `82b202b` | `tools/id_consistency.py --pre-deployment R1a --work-packet WP-00`; `tools/issue_log.py` | ID_CONSISTENCY PASS; ISSUE_LOG PASS (26 issues) | `evidence/r1a/wp00/checks_82b202b.log` |
 | `82b202b` | QA Neon migration; QA Worker deployment | BLOCKED: the Owner authorized local tests only; a QA run needs a separate authorization and an Owner-run script (the builder container cannot reach the Cloudflare API) | BLOCKED records |
+| `1038f8c` | Whole suite | 842 passed, 5 skipped, 0 failed (same skips) | `evidence/r1a/wp00/full_suite_1038f8c.log`, PASS record |
+| `1038f8c` | `tests/test_wp00_upgrade.py -v` | 6 passed (adds the two QA backup-skip cases) | `evidence/r1a/wp00/upgrade_tests_1038f8c.log` |
+| `1038f8c` | `tools/id_consistency.py --pre-deployment R1a --work-packet WP-00`; `tools/issue_log.py` | ID_CONSISTENCY PASS; ISSUE_LOG PASS (27 issues) | `evidence/r1a/wp00/checks_1038f8c.log` |
+| `1038f8c` | `release/qa/qa_run.sh` builder dry run 3 on a simulated QA project (§12) | UPGRADE PASS, INTERRUPT PASS; Worker phase calls made, its HTTP checks unreachable from the builder container | `evidence/r1a/wp00/qa_dry_run_3.log` |
+| `1038f8c` | QA Neon migration and interruption; QA Worker deployment | NOT_EXECUTED: authorized by the Owner on 2026-12-16 15:41 UTC; the Owner runs `release/qa/qa_run.sh` because the builder container cannot reach Neon or Cloudflare | NOT_EXECUTED records |
+| `1038f8c` | Operator backup on Neon | BLOCKED by ISSUE-0027 (#47); fix in WP-09a | BLOCKED record |
 
-The commit after `82b202b` adds only these evidence files and this section. All results are builder results; none is independent verification.
+The commits after `82b202b` and after `1038f8c` add only evidence files and rows of this section. All results are builder results; none is independent verification.
 
 ## 12. QA run (Owner instruction 2026-12-16 15:41 UTC)
 

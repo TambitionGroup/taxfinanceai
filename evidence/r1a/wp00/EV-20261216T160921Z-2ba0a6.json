@@ -1,0 +1,29 @@
+{
+ "actual": "not run yet",
+ "command": "release/qa/qa_run.sh 1038f8c against the QA Neon project (Owner-run)",
+ "commit": "1038f8c2e18b794f07084f9f7a37889799294f12",
+ "created_at": "2026-12-16T16:09:21Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "UPGRADE_MIGRATION and INTERRUPTION_RECOVERY phases PASS",
+ "issue_links": [],
+ "output": null,
+ "reason": "Owner authorized the QA environment on 2026-12-16 15:41 UTC; the builder container cannot reach Neon or Cloudflare hosts, so the Owner runs the script on his machine",
+ "record_id": "EV-20261216T160921Z-2ba0a6",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": "MIGRATION",
+ "test_set": null,
+ "work_packet": "WP-00"
+}
