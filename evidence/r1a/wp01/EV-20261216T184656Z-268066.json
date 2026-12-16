@@ -1,0 +1,29 @@
+{
+ "actual": "not run yet",
+ "command": "release/qa/qa_run.sh dee9e41 against the QA Neon project (Owner-run, Ubuntu-24.04 terminal)",
+ "commit": "dee9e4152f6d4e68577a2ac80e6899794ff9d98c",
+ "created_at": "2026-12-16T18:46:56Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "UPGRADE_MIGRATION and INTERRUPTION_RECOVERY phases PASS",
+ "issue_links": [],
+ "output": null,
+ "reason": "Owner-run (instruction 2026-12-16 15:41 UTC); the builder container cannot reach Neon hosts",
+ "record_id": "EV-20261216T184656Z-268066",
+ "requirement_ids": [
+  "OPS-006",
+  "SET-004"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": "MIGRATION",
+ "test_set": null,
+ "work_packet": "WP-01"
+}

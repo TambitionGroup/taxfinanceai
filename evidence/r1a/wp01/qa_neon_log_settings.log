@@ -1,0 +1,14 @@
+# Read-only check of the QA Neon project (tfai-stage3-qa-synthetic), database neondb, 2026-12-16 ~18:40 UTC
+# Executor: Claude (builder), through the Neon connector (run_sql as the database owner; no change made).
+# Purpose: FSD 1.0 FU-3 / build note section 3 reading 7: a failing statement never prints its parameters.
+$ SELECT name, setting, context, source FROM pg_settings
+    WHERE name IN ('log_parameter_max_length_on_error','log_parameter_max_length','log_statement',
+                   'log_min_error_statement','server_version') ORDER BY name
+log_min_error_statement            | panic           | superuser | configuration file
+log_parameter_max_length           | -1              | superuser | default
+log_parameter_max_length_on_error  | 0               | user      | default
+log_statement                      | none            | superuser | default
+server_version                     | 17.12 (8929cf4) | internal  | default
+# Reading: statements are not logged (log_statement none); an error does not log its statement
+# (log_min_error_statement panic) nor its bind parameters (log_parameter_max_length_on_error 0).
+# The last setting has context "user": a session could raise it; no TaxFinanceAI code sets it. Not pinned per role.

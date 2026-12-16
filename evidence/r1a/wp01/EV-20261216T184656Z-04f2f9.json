@@ -1,0 +1,52 @@
+{
+ "actual": "ID_CONSISTENCY PASS; field rules up to date; ISSUE_LOG PASS (27 issues)",
+ "command": "tools/id_consistency.py --pre-deployment R1a --work-packet WP-01; tools/field_rules.py --check; tools/issue_log.py",
+ "commit": "dee9e4152f6d4e68577a2ac80e6899794ff9d98c",
+ "created_at": "2026-12-16T18:46:56Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "ID_CONSISTENCY PASS; field rules up to date; ISSUE_LOG PASS",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp01/checks_dee9e41.log",
+  "sha256": "91e9a7d5a52a33f5c7d120d2c6db3c605e670d344fbe4274f985fdec44431395"
+ },
+ "reason": null,
+ "record_id": "EV-20261216T184656Z-04f2f9",
+ "requirement_ids": [
+  "CORE-015",
+  "SET-001",
+  "SET-004",
+  "SET-005",
+  "SET-006",
+  "SET-008",
+  "SET-012",
+  "SET-013",
+  "SET-014",
+  "GATE-006",
+  "NFR-013",
+  "NFR-015",
+  "NFR-017",
+  "NFR-020",
+  "OPS-006",
+  "OPS-010",
+  "OPS-014"
+ ],
+ "retest_of": "EV-20261216T184656Z-1cf400",
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-01"
+}
