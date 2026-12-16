@@ -1,0 +1,178 @@
+{
+ "probe": "restore_probe_v3",
+ "source_db": "tfai_test_b19src_9ba5ed",
+ "target_db": "tfai_test_s3target",
+ "note": "builder evidence on a disposable local PostgreSQL 17.12 cluster; synthetic data only; not independent verification",
+ "roles": {
+  "reader": {
+   "superuser": false,
+   "bypassrls": true,
+   "writes_all_data": false
+  },
+  "restore_role": {
+   "name": "tfai_migrator",
+   "superuser": false,
+   "bypassrls": false,
+   "can_set_session_replication_role": false
+  }
+ },
+ "export": {
+  "set_id": "727059f4-628b-4390-b857-e0517cd8a847",
+  "tables": 97,
+  "rows": 1707,
+  "parts": 62,
+  "seconds": 0.49,
+  "concurrent_writes": 188,
+  "audit_rows_at_snapshot": 832,
+  "audit_rows_in_set": 832,
+  "audit_rows_in_source_after": 905,
+  "files": 64
+ },
+ "negative_cases": [
+  {
+   "case": "N1 no COMPLETE marker",
+   "refused": true,
+   "error": "E-RESTORE-INCOMPLETE: no single completion marker; the set is not complete",
+   "target_unchanged": true
+  },
+  {
+   "case": "N2 manifest edited",
+   "refused": true,
+   "error": "E-RESTORE-MANIFEST: manifest hash differs from the completion marker",
+   "target_unchanged": true
+  },
+  {
+   "case": "N3 ciphertext tampered (manifest re-hashed)",
+   "refused": true,
+   "error": "E-RESTORE-DECRYPT: gpg: WARNING: encrypted message has been manipulated!",
+   "target_unchanged": true
+  },
+  {
+   "case": "N4 orphan foreign key tfai_membership.company_id (self-consistent set)",
+   "refused": true,
+   "error": "insert or update on table \"tfai_membership\" violates foreign key constraint \"tfai_membership_company_id_8fb08af5_fk_tfai_company_id\"",
+   "target_unchanged": true
+  },
+  {
+   "case": "N6 forced failure after sequence restart",
+   "refused": true,
+   "error": "E-INJECTED: forced failure after sequence restart",
+   "target_unchanged": true
+  },
+  {
+   "case": "N7 forced failure after quarantine steps, before commit",
+   "refused": true,
+   "error": "E-INJECTED: forced failure after quarantine steps, before commit",
+   "target_unchanged": true
+  },
+  {
+   "case": "N5 second restore into the restored target",
+   "refused": true,
+   "error": "E-RESTORE-TARGET: target is not empty (fresh install required)",
+   "target_unchanged": true
+  }
+ ],
+ "reader_boundary": {
+  "tables": 98,
+  "tables_with_any_write_privilege": 0,
+  "app_functions": 351,
+  "app_functions_executable": 0,
+  "security_definer_functions": 101,
+  "security_definer_executable": 0,
+  "tfai_bk_functions_executable": [
+   "tfai_bk.part(text,jsonb,integer,text)",
+   "tfai_bk.pk_cols(text)"
+  ],
+  "role": {
+   "superuser": false,
+   "bypassrls": true,
+   "createrole": false,
+   "createdb": false,
+   "member_of": [
+    "pg_read_all_data"
+   ]
+  },
+  "attempts": {
+   "update_company": "REFUSED: permission denied for table tfai_company",
+   "insert_audit": "REFUSED: permission denied for table tfai_audit_event",
+   "call_tool_fn": "REFUSED: permission denied for function tfai_tool_quarantine_status"
+  }
+ },
+ "restore": {
+  "rows_loaded": 1707,
+  "fks_revalidated": 207,
+  "triggers": 97,
+  "forced_rls_tables": 61,
+  "companies_quarantined": 13,
+  "restore_obligations": 15,
+  "seconds": 0.38
+ },
+ "verify": {
+  "tables_hash_equal": 93,
+  "tables_hash_differ": [],
+  "expected_changed": {
+   "tfai_audit_event": {
+    "rows_in_set": 832,
+    "rows_after_restore": 833
+   },
+   "tfai_company_quarantine": {
+    "rows_in_set": 0,
+    "rows_after_restore": 13
+   },
+   "tfai_instance": {
+    "rows_in_set": 1,
+    "rows_after_restore": 1
+   },
+   "tfai_restore_obligation": {
+    "rows_in_set": 0,
+    "rows_after_restore": 15
+   }
+  },
+  "sequence_differences": {
+   "tfai_audit_event_id_seq": {
+    "manifest": {
+     "last_value": 930,
+     "is_called": true,
+     "increment_by": 1
+    },
+    "after": {
+     "last_value": 931,
+     "is_called": true,
+     "increment_by": 1
+    },
+    "table": "tfai_audit_event"
+   }
+  },
+  "sequences_equal": true,
+  "catalog_equal": {
+   "policies": true,
+   "table_acl_rls": true,
+   "triggers": true,
+   "constraints": true,
+   "functions": true
+  },
+  "instance": [
+   "RESTORED_QUARANTINE",
+   "727059f4-628b-4390-b857-e0517cd8a847"
+  ],
+  "instance_restored_events": 1,
+  "forced_rls_tables_after": 61,
+  "fk_validated_of_total": [
+   207,
+   207
+  ],
+  "disabled_user_triggers_after": 0,
+  "owner_visible_companies_after": 0
+ },
+ "quarantine": {
+  "obligations_by_kind": {
+   "POSTING_SEARCH": 11,
+   "READBACK": 4
+  },
+  "company_quarantine": {
+   "QUARANTINED": 13
+  },
+  "confirmation_insert_while_quarantined": "REFUSED: E-QUAR-FROZEN"
+ },
+ "verdict": "PASS"
+}
