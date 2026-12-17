@@ -70,7 +70,10 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
 OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},
                     "sources/management/commands/tfai_drive_login.py": {"http.server", "urllib.parse"},
                     # H-2 I-5 §11.3: the admission check reads review comments from the GitHub REST API (GET only)
-                    "operations/admission.py": {"urllib.error", "urllib.request"}}
+                    "operations/admission.py": {"urllib.error", "urllib.request"},
+                    # WP00-REV-002: the Operator egress guard wraps name resolution and socket connection to refuse
+                    # every host outside its allowlist; it opens no connection itself (tests/test_wp00_scope_guard.py)
+                    "tfai_site/egress.py": {"socket"}}
 OPERATOR_CUSTODY_MODULES = {"sources/drive.py", "sources/custody.py"}
 PRODUCT_APPS = ("api", "banking", "core", "exceptions", "ledger", "proposals", "skills", "sources", "tenancy", "tfai_site",
                 "workpapers", "workspace", "delivery", "operations")

@@ -1,0 +1,96 @@
+# Builder dry run 5 of release/qa/qa_run.sh at 66bcebc (2026-12-17), review finding WP00-REV-003, on a fresh simulated QA project (local PostgreSQL 17.12, non-superuser owner with the neon_superuser memberships and the two marker tables); npx wrangler and curl replaced by stand-ins that record calls (no network)
+# Run 1: all phases, with a synthetic secrets.env left by an earlier script version in the state folder. Run 2: --database-only on the same project, so the QA roles already exist and get the run's new passwords.
+# Result: run 1 UPGRADE PASS, INTERRUPT PASS, WORKER FAIL only on tail_events_seen (the stand-in for wrangler tail cannot reach Cloudflare; the real run is the Owner's); run 2 UPGRADE PASS, INTERRUPT PASS. The old secrets.env was removed; after both runs no file in the state folder holds a password, key or connection string (inspection below, counts only).
+# A first attempt on the shared simulation cluster used for the WP-09a dry runs stopped at the R0 install (E-ROLE-CONTRACT: that cluster holds the WP-09a backup roles, which R0's role contract refuses); nothing was created there and its role passwords were set back. Both runs below used a new cluster.
+## run 1 script output
+
+== 1/7 Precheck
+run directory: <state>/runs/20261217T175707Z
+
+== 2/7 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/7 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 66bcebc (schema head 5)
+Removed <state>/secrets.env: earlier versions of this script kept the QA passwords there (WP00-REV-003).
+
+== 4/7 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 66bcebc
+database tfai_qa_66bcebc_u12171757: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+UPGRADE: PASS 
+
+== 5/7 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/7 WORKER: deploy taxfinanceai-qa from 66bcebc against tfai_qa_66bcebc_u12171757
+Deployed taxfinanceai-qa (version 11111111-2222-3333-4444-555555555555)
+WORKER: FAIL checks: ["tail_events_seen"]
+
+== 7/7 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261217T175707Z","commit":"66bcebc64e77079c88feeb63108a9d4f9839de2b","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":5,"databases":{"upgrade":"tfai_qa_66bcebc_u12171757","interrupt":"tfai_qa_66bcebc_k12171757"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","QA_DEPLOYMENT":"FAIL"},"notes":{"upgrade":"","interrupt":"","worker":"checks: [\"tail_events_seen\"]"},"worker":{"name":"taxfinanceai-qa","version_id":"11111111-2222-3333-4444-555555555555","tail_events":0,"outcomes":{}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"w_checks":{"healthz_ok":true,"healthz_schema_head":true,"healthz_bindings_ok":true,"healthz_synthetic":true,"register_201":true,"mcp_unauthenticated_401":true,"app_unauthenticated_signin_only":true,"oauth_metadata_200":true,"tail_events_seen":false,"no_exceeded_cpu":true}}}
+-----8<-----
+QA Worker URL (keep it out of Git): <stand-in URL>
+Run files: <state>/runs/20261217T175707Z (no secrets). No secret of this run was kept: its passwords and keys ended with it.
+exit 1
+## run 1 wrangler stand-in calls (values never recorded; byte counts only)
+npm ci --ignore-scripts --no-audit --no-fund
+kv create kv namespace create OAUTH_KV_QA
+deploy deploy --config <tmp-worktree>/rel/worker/wrangler.qa.toml
+secret DATABASE_URL bytes=112
+secret TFAI_CHANNEL_KEY bytes=64
+secret GOOGLE_CLIENT_ID bytes=14
+secret GOOGLE_CLIENT_SECRET bytes=14
+tail tail taxfinanceai-qa --format json
+## run 1 w_checks.json
+{
+  "healthz_ok": true,
+  "healthz_schema_head": true,
+  "healthz_bindings_ok": true,
+  "healthz_synthetic": true,
+  "register_201": true,
+  "mcp_unauthenticated_401": true,
+  "app_unauthenticated_signin_only": true,
+  "oauth_metadata_200": true,
+  "tail_events_seen": false,
+  "no_exceeded_cpu": true
+}
+## run 2 script output
+
+== 1/7 Precheck
+run directory: <state>/runs/20261217T175903Z
+
+== 2/7 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/7 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 66bcebc (schema head 5)
+
+== 4/7 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 66bcebc
+database tfai_qa_66bcebc_u12171759: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+UPGRADE: PASS 
+
+== 5/7 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+WORKER: NOT_EXECUTED --database-only
+
+== 7/7 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261217T175903Z","commit":"66bcebc64e77079c88feeb63108a9d4f9839de2b","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":5,"databases":{"upgrade":"tfai_qa_66bcebc_u12171759","interrupt":"tfai_qa_66bcebc_k12171759"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","QA_DEPLOYMENT":"NOT_EXECUTED"},"notes":{"upgrade":"","interrupt":"","worker":"--database-only"},"worker":{"name":"taxfinanceai-qa","version_id":"","tail_events":0,"outcomes":{}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true}}}
+-----8<-----
+Run files: <state>/runs/20261217T175903Z (no secrets). No secret of this run was kept: its passwords and keys ended with it.
+exit 0
+## inspection after run 2 (harness: every value secrets.token_urlsafe/token_hex returned in both runs was recorded outside the state folder; values never displayed)
+generated secret values recorded: 14
+files in the state folder: 64; state folder mode 700; secrets.env present: no
+files holding a generated secret value of either run: 0
+files holding the QA owner password: 0
+files holding a value of the removed secrets.env: 0
+files matching 'postgresql://' (case ignored): 0
+files matching 'postgres://' (case ignored): 0
+files matching 'SCRAM-SHA-256' (case ignored): 0
+files matching 'PASSWORD=' (case ignored): 0
+files matching 'password' (case ignored): 0
+run temporary folders left in /tmp: 0
+role passwords after run 2: tfai_migrator run-1 refused, run-2 accepted; tfai_app run-1 refused, run-2 accepted

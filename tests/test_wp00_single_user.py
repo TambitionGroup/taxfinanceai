@@ -283,3 +283,72 @@ def test_bootstrap_refuses_an_installation_that_already_has_an_account(tmp_path_
     res = i.manage("tfai_bootstrap", "--email", synth_email("boot"), "--password-file", pwfile(i, "boot"), check=False)
     assert res.returncode != 0 and "E-SECOND-USER" in res.stderr
     assert i.sql("SELECT count(*) FROM auth_user") == [(1,)] and i.sql("SELECT count(*) FROM tfai_instance") == [(0,)]
+
+
+# ------------------------------------------------- WP00-REV-001: the Operator's reactivation keeps one user
+@pytest.fixture(scope="module")
+def solo(tmp_path_factory, bootstrapped):
+    """An installation of its own: its one user and a former second account (inactive, no membership), as an R0
+    installation may keep after the documented upgrade precondition (release/upgrade.md P-3)."""
+    i = Inst(f"wp00r{secrets.token_hex(2)}", tmp_path_factory.mktemp("wp00solo")).install()
+    i.first, i.second = synth_email("solo"), synth_email("former-second")
+    res = i.manage("tfai_bootstrap", "--email", i.first, "--password-file", pwfile(i, "solo"), check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    i.owner_id = i.sql("SELECT id FROM auth_user WHERE username = %s", [i.first])[0][0]
+    i.second_id = i.sql("INSERT INTO auth_user (password, is_superuser, username, first_name, last_name, email, "
+                        "is_staff, is_active, date_joined) VALUES ('!', false, %s, '', '', %s, false, false, now()) "
+                        "RETURNING id", [i.second, i.second])[0][0]
+    return i
+
+
+def account_state(i):
+    """What a refused reactivation must leave as it was: accounts, memberships, sessions and the audit trail."""
+    return (i.sql("SELECT id, is_active FROM auth_user ORDER BY id"),
+            i.sql("SELECT company_id, user_id, role, status FROM tfai_membership ORDER BY company_id, user_id"),
+            i.sql("SELECT count(*) FROM django_session"),
+            i.sql("SELECT count(*) FROM tfai_audit_event"))
+
+
+def reactivate(i, email):
+    return i.manage("tfai_account", "--email", email, "--reactivate", check=False)
+
+
+@pytest.mark.req("SET-001")
+@pytest.mark.req("SET-012")
+def test_the_operator_cannot_reactivate_a_second_account_while_the_user_is_active(solo):
+    before = account_state(solo)
+    res = reactivate(solo, solo.second)
+    assert res.returncode != 0 and "E-SECOND-USER" in res.stderr, res.stdout + res.stderr
+    assert account_state(solo) == before
+    # the rule is the database function's own, whoever calls it
+    with pytest.raises(psycopg.Error, match="E-SECOND-USER"):
+        solo.sql("SELECT tfai_op_set_account_active(%s, true)", [solo.second_id])
+    assert account_state(solo) == before
+
+
+@pytest.mark.req("SET-001")
+@pytest.mark.req("SET-012")
+def test_no_account_but_the_holder_of_the_memberships_can_be_reactivated_and_the_one_user_can(solo):
+    res = solo.manage("tfai_account", "--email", solo.first, "--deactivate", check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    # R0-shaped rows (harness): the one user holds an ACTIVE membership while no account is active (a pending company,
+    # so the Owner-present backstop of ACTIVE companies does not apply)
+    cid = solo.sql("SELECT gen_random_uuid()")[0][0]
+    with psycopg.connect(solo.super_url()) as c:
+        c.execute("INSERT INTO tfai_company (id, legal_name, workspace_state, created_by_id) VALUES "
+                  "(%s, 'CO-WP00 Solo Synthetic', 'OWNER_PENDING', %s)", [cid, solo.owner_id])
+        c.execute("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) VALUES "
+                  "(%s, %s, 'OWNER', 'ACTIVE', 'COMPANY_CREATOR')", [cid, solo.owner_id])
+    assert solo.sql("SELECT count(*) FROM auth_user WHERE is_active") == [(0,)]
+    before = account_state(solo)
+    res = reactivate(solo, solo.second)
+    assert res.returncode != 0 and "E-SECOND-USER" in res.stderr, res.stdout + res.stderr
+    assert account_state(solo) == before
+    # the one user's own reactivation succeeds; the former second account stays inactive
+    res = reactivate(solo, solo.first)
+    assert res.returncode == 0 and "REACTIVATED" in res.stdout, res.stdout + res.stderr
+    assert solo.sql("SELECT id FROM auth_user WHERE is_active") == [(solo.owner_id,)]
+    assert solo.sql("SELECT action FROM tfai_audit_event WHERE subject_ref = %s AND actor_kind = 'OPERATOR' "
+                    "AND action LIKE 'ACCOUNT\\_%%' ORDER BY at", [f"user:{solo.owner_id}"]) == \
+        [("ACCOUNT_DEACTIVATED",), ("ACCOUNT_REACTIVATED",)]
+    assert solo.sql("SELECT count(*) FROM tfai_audit_event WHERE subject_ref = %s", [f"user:{solo.second_id}"]) == [(0,)]
