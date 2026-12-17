@@ -15,33 +15,44 @@
 #   5 INTERRUPT  a second such database; a lock on tfai_instance holds the migration transaction open half-way, the
 #                upgrade process is killed there; the database must be unchanged (fence on), release/rollback.sh must
 #                answer ROLLBACK_NOT_NEEDED and turn the fence off, and a new upgrade must succeed
-#   6 WORKER     the commit's Worker deployed as "taxfinanceai-qa" (own KV namespace and secrets, among them the
+#   6 BACKUP     WP-09a increment E (OPS-009): the INTERRUPT database, recovered and upgraded, is the source; a second
+#                company written through the release's contract; a test OpenPGP key pair made on this workstation and
+#                registered; one backup agent; two nights of the local K4 stand-in (`tfai_bk local-cycle`) through the
+#                tfai_backup login into a local folder laid out like the Owner's Drive: night 1 materializes, fetches
+#                and completes one set, night 2 re-verifies and releases it and finds nothing changed; the agent is
+#                then revoked. Time, staging size and the egress estimate are measured
+#   7 RESTORE    (OPS-015) a fresh database tfai_qa_<commit>_r<time> with the release installed; `tfai_recover
+#                verify-company` restores the set into it as tfai_migrator and compares every company of the set
+#                with its digest on the source; time and the QA project's storage measured against its limit
+#   8 WORKER     the commit's Worker deployed as "taxfinanceai-qa" (own KV namespace and secrets, among them the
 #                backup module's BACKUP_DATABASE_URL on the tfai_backup login) against the UPGRADE database; /healthz
 #                (schema head, binding, data class), registration, unauthenticated /mcp and /app, an unsigned backup
 #                agent request refused by K3, OAuth metadata; `wrangler tail` outcomes (any exceededCpu fails)
-#   7 K4         with --k4 only (WP-09a increment C, the Owner's real-Drive step): a test OpenPGP key pair kept in
+#   9 K4         with --k4 only (WP-09a increment C, the Owner's real-Drive step): a test OpenPGP key pair kept in
 #                ~/.tfai-qa/k4/<run>/ (synthetic; secret.asc for the restore drill), registered as the backup key of the
 #                UPGRADE database; one backup agent with backup authority; its registration code written once to
 #                ~/.tfai-qa/k4/registration_code (mode 600, never printed). Then docs/runbook/TFAI_K4_Backup_Setup.md
-#   8 SUMMARY    one block to paste into the project thread
+#  10 SUMMARY    one block to paste into the project thread
 # --k4-check reads what that agent did (runs, sets, refusals; no hash, key or Drive identifier) and prints its own
 # summary block; --k4-revoke revokes the agent (its refusal is then checked with --k4-check). Both use the database
-# and agent named in ~/.tfai-qa/k4/current.env and skip phases 4 to 7.
+# and agent named in ~/.tfai-qa/k4/current.env and skip phases 4 to 9.
 # ROLES: the UPGRADE and INTERRUPT upgrades pass the pasted owner URL as TFAI_PG_ADMIN_URL, so release/upgrade.sh
 # creates the WP-09a backup roles (tfai_bk_owner, tfai_backup) on the QA project the first time (Neon's owner role has
 # CREATEROLE and BYPASSRLS); the tfai_backup password is generated once into secrets.env.
-# Not run on Neon until WP-09a (release/upgrade.md P-5): the pre-upgrade archive backup (R0's tfai_backup needs EXECUTE
-# on functions only a superuser has there; the upgrades below use TFAI_UPGRADE_BACKUP=QA_NO_BACKUP, allowed only for
-# SYNTHETIC tfai_qa_* databases) and the post-commit rollback by restore (the R0 restore needs session_replication_role,
-# which Neon does not grant). Both are builder-tested on the local cluster.
+# Not run on Neon (release/upgrade.md P-5): R0's pre-upgrade archive backup (R0's tfai_backup needs EXECUTE on
+# functions only a superuser has there; the upgrades below use TFAI_UPGRADE_BACKUP=QA_NO_BACKUP, allowed only for
+# SYNTHETIC tfai_qa_* databases) and R0's rollback by restore (it needs session_replication_role, which Neon does not
+# grant). Both are builder-tested on the local cluster; phases 6 and 7 run WP-09a's backup and restore on Neon instead.
 #
 # Usage, from your taxfinanceai checkout in WSL (README):
 #   bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke]
 # Requirements: git, psql 16 or 17, the Python 3.12 venv of this repository (.venv of this tree or of the main
-# checkout, or TFAI_PYTHON), curl, jq; for the Worker phase Node 22 with npx and wrangler logged in; gpg for --k4.
+# checkout, or TFAI_PYTHON), curl, jq, gpg (the test keys of BACKUP and K4); for the Worker phase Node 22 with npx and
+# wrangler logged in.
 # State: ~/.tfai-qa (mode 700): secrets.env (generated once, reused: the roles are shared by the QA databases),
-# kv_id, runs/<run>/ (logs and JSON results, no secrets), k4/ (current.env, the registration code until revoked, the
-# per-run test key pairs).
+# kv_id, runs/<run>/ (logs and JSON results, no secrets), backup/<run>/ (the BACKUP phase's synthetic test key pair and
+# its local Drive folder; the agent's registration code only until the agent is revoked at the end of the phase), k4/
+# (current.env, the registration code until revoked, the per-run test key pairs).
 set -euo pipefail
 # npx never stops to ask before fetching wrangler: its prompt would be hidden by the redirections below.
 export npm_config_yes=true
@@ -64,7 +75,7 @@ if { [ "$MODE" = "--k4-check" ] || [ "$MODE" = "--k4-revoke" ]; } && [ ! -f "$ST
 fi
 
 # ---------------------------------------------------------------- 1. precheck
-step "1/8 Precheck"
+step "1/10 Precheck"
 # MSYS2 UCRT64 and Git Bash are not the WSL environment (Known issue KI-05): no psql 17, a Windows venv
 # layout, and no process groups for the INTERRUPT phase. Stop before anything is read or changed.
 case "$(uname -s)" in
@@ -83,9 +94,10 @@ fi
 [ -n "$PY" ] && [ -x "$PY" ] || die "no Python venv at $PY (set TFAI_PYTHON)"
 case "$PY" in /*) ;; *) PY="$PWD/$PY" ;; esac   # a relative TFAI_PYTHON: later steps run it from other directories
 "$PY" -c 'import psycopg, django' 2>/dev/null || die "the venv lacks psycopg/django (pip install --require-hashes -r requirements.lock)"
-if [ "$MODE" = "--k4" ]; then
-  command -v gpg >/dev/null || die "missing tool: gpg (sudo apt-get install -y gnupg)"
-fi
+case "$MODE" in   # the BACKUP phase (every run but --k4-check and --k4-revoke) and K4 make test OpenPGP keys
+  --k4-check|--k4-revoke) ;;
+  *) command -v gpg >/dev/null || die "missing tool: gpg (sudo apt-get install -y gnupg)";;
+esac
 if [ -z "$MODE" ] || [ "$MODE" = "--k4" ]; then
   command -v npx >/dev/null || die "missing tool: npx (Node 22)"
   npx wrangler whoami >/dev/null 2>&1 || die "wrangler is not logged in: run npx wrangler login"
@@ -96,7 +108,7 @@ RUN="$STATE/runs/$RUN_ID"; mkdir -p "$RUN"
 echo "run directory: $RUN"
 
 # ---------------------------------------------------------------- 2. QA project guard
-step "2/8 QA project URL"
+step "2/10 QA project URL"
 OWNER_URL="${TFAI_QA_OWNER_URL:-}"
 if [ -z "$OWNER_URL" ]; then
   read -rsp "Paste the QA project owner URL (Neon Console > tfai-stage3-qa-synthetic > Connect, database neondb, pooling OFF): " OWNER_URL; echo
@@ -146,7 +158,7 @@ DB_HOST="$(urlpart host)"; DB_PORT="$(urlpart port)"
 echo "QA project confirmed (marker tables present, no product tables in neondb)."
 
 # ---------------------------------------------------------------- 3. release trees
-step "3/8 Release trees"
+step "3/10 Release trees"
 git -C "$REPO" fetch -q origin "refs/tags/$R0_TAG:refs/tags/$R0_TAG" 2>/dev/null || true
 git -C "$REPO" rev-parse -q --verify "refs/tags/$R0_TAG^{commit}" >/dev/null || die "tag $R0_TAG not found"
 FULL="$(git -C "$REPO" rev-parse -q --verify "$COMMIT^{commit}")" || die "commit $COMMIT is not in this clone (git fetch origin <branch>)"
@@ -220,7 +232,22 @@ rollback() {
   ( cd "$TMP/rel" && TFAI_DB_NAME="$1" TFAI_BACKUP_DB_URL="$(urlpart url "$1")" TFAI_UPGRADE_DIR="$2" \
     bash release/rollback.sh ) > "$2.rollback.out" 2>&1
 }
+test_key() {  # DIR NAME EMAIL -> DIR/public.asc and DIR/secret.asc, a synthetic OpenPGP test pair (RSA 3072: pgcrypto
+  # cannot encrypt to gpg's default ECC keys, tests/test_wp09a_backup.py). A short GnuPG home: the gpg-agent socket path
+  # must stay under 108 bytes; the pair is kept in DIR as files
+  GH="$(mktemp -d /tmp/tfai-k4.XXXXXX)"
+  printf '%s\n' '%no-protection' 'Key-Type: RSA' 'Key-Length: 3072' 'Subkey-Type: RSA' 'Subkey-Length: 3072' \
+    "Name-Real: $2" "Name-Email: $3" 'Expire-Date: 90d' '%commit' > "$1/key.spec"
+  GNUPGHOME="$GH" gpg --batch --quiet --gen-key "$1/key.spec" > "$1/gpg.log" 2>&1 || return 1
+  GNUPGHOME="$GH" gpg --batch --armor --export > "$1/public.asc" || return 1
+  GNUPGHOME="$GH" gpg --batch --armor --export-secret-keys > "$1/secret.asc" || return 1   # synthetic
+  GNUPGHOME="$GH" gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+  rm -rf "$GH"; GH=""
+}
+codes() { { grep -oE 'E-[A-Z0-9]+(-[A-Z0-9]+)*' "$1" || true; } | head -1; }   # an error code only: no host, no URL
+ms_since() { echo $(( ($(date +%s%N) - $1) / 1000000 )); }
 RESULT_U="NOT_RUN"; RESULT_K="NOT_RUN"; RESULT_W="NOT_RUN"; RESULT_4="NOT_RUN"; NOTE_U=""; NOTE_K=""; NOTE_W=""; NOTE_4=""
+RESULT_B="NOT_RUN"; RESULT_R="NOT_RUN"; NOTE_B=""; NOTE_R=""
 K4_DIR="$STATE/k4"
 
 # ---------------------------------------------------------------- --k4-check and --k4-revoke (phases 4 to 7 skipped)
@@ -276,7 +303,7 @@ if [ "$MODE" = "--k4-check" ] || [ "$MODE" = "--k4-revoke" ]; then
 fi
 
 # ---------------------------------------------------------------- 4. upgrade with synthetic R0 data
-step "4/8 UPGRADE: R0 with synthetic data, then release/upgrade.sh of $SHORT"
+step "4/10 UPGRADE: R0 with synthetic data, then release/upgrade.sh of $SHORT"
 DB_U="tfai_qa_${SHORT}_u${STAMP}"
 r0_world u "$DB_U"; CID_U="$(jget "$W_SEED" .company_id)"; UID_U="$W_UID"; CONN_U="$W_CONN"
 BEFORE="$(state_of "$DB_U")"; echo "$BEFORE" > "$RUN/u_before.json"
@@ -301,9 +328,9 @@ fi
 echo "UPGRADE: $RESULT_U $NOTE_U"
 
 # ---------------------------------------------------------------- 5. interrupted upgrade and rollback
-step "5/8 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade"
+step "5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade"
 DB_K="tfai_qa_${SHORT}_k${STAMP}"
-r0_world k "$DB_K"
+r0_world k "$DB_K"; CID_K="$(jget "$W_SEED" .company_id)"; UID_K="$W_UID"; CONN_K="$W_CONN"
 BEFORE_K="$(state_of "$DB_K")"; echo "$BEFORE_K" > "$RUN/k_before.json"
 K_URL="$(urlpart url "$DB_K")"
 mkfifo "$RUN/lock.fifo"
@@ -358,14 +385,164 @@ else
 fi
 echo "INTERRUPT: $RESULT_K $NOTE_K"
 
-# ---------------------------------------------------------------- 6. QA Worker
+# ---------------------------------------------------------------- 6. backup through the tfai_backup login
+# WP-09a increment E (OPS-009; TFAI-BDR-S3-001 §§2 to 6). The INTERRUPT database, recovered and upgraded again, is the
+# source: nothing uses it afterwards (the Worker and K4 use the UPGRADE database, whose backup agent and key stay K4's).
+# The local K4 stand-in (operations/bk_local_agent.py) calls only the signed tools through the tfai_backup login, as
+# K2's backup module does, and writes the set into $BK_DIR/drive laid out like the Owner's Drive folder TFAI-Backups.
+# Neon Free plan (neon.com/docs/introduction/free-plan, last updated 2026-12-16, read 2026-12-17): 1 GB of storage per
+# project, 5 GB of public network transfer per project per month; the QA project reports a branch logical size limit
+# of 1,073,741,824 bytes, the default of tfai_bk.config (BDR §6). The restore's capacity check uses the same figure.
+STORAGE_LIMIT="${TFAI_QA_STORAGE_LIMIT_BYTES:-1073741824}"
+DB_B=""; DB_R=""; BK_DIR=""; BK_SET=""; BK_AGENT=""; B_FPR=""; CID_B2=""; B_FIG='{}'; R_FIG='{}'
+bk_op() {  # an Operator command (manage.py ACTION ...) with the backup source as the database in use
+  ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_B" TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator \
+    "$PY" manage.py "$@" )
+}
+sizes_now() { TFAI_QA_DB_URL="$OWNER_URL" "$PY" "$HERE/qa_seed.py" sizes; }
+backup_phase() {  # every step checked here (set -e does not apply inside a condition); NOTE_B names the failed step
+  local t0 out
+  sizes_now > "$RUN/b_sizes_before.json" || { NOTE_B="step sizes"; return 1; }
+  out="$(TFAI_DB_NAME="$DB_B" "$PY" "$HERE/qa_seed.py" seed --user-id "$UID_K" --connection-id "$CONN_K" --label k2 \
+         2> "$RUN/b_seed.err")" || { NOTE_B="step second-company $(codes "$RUN/b_seed.err")"; return 1; }
+  CID_B2="$(jget "$out" '.company_id // empty')"
+  [ -n "$CID_B2" ] || { NOTE_B="step second-company"; return 1; }
+  test_key "$BK_DIR" "TFAI QA backup test key" "qa-backup@synthetic.invalid" || { NOTE_B="step test-key (gpg)"; return 1; }
+  bk_op tfai_bk key-register --public-key "$BK_DIR/public.asc" > "$RUN/b_key.out" 2>&1 \
+    || { NOTE_B="step key-register $(codes "$RUN/b_key.out")"; return 1; }
+  B_FPR="$(tail -1 "$RUN/b_key.out" | jq -r '.fingerprint // empty' 2>/dev/null || true)"
+  out="$(bk_op tfai_bk agent-register --label "qa-backup-$SHORT" --backup-authority 2>/dev/null | tail -1)"
+  BK_AGENT="$(echo "$out" | jq -r '.agent_id // empty' 2>/dev/null || true)"
+  ( umask 077; echo "$out" | jq -j '.registration_code // empty' > "$BK_DIR/registration_code" 2>/dev/null ); out=""
+  [ -n "$BK_AGENT" ] && [ -s "$BK_DIR/registration_code" ] || { NOTE_B="step agent-register"; return 1; }
+  # night 1: begin (MATERIALIZED), every part fetched and checked, manifest and marker written last, complete
+  t0="$(date +%s%N)"
+  TFAI_BK_LOGIN_URL="$BK_LOGIN" bk_op tfai_bk local-cycle --code-file "$BK_DIR/registration_code" \
+    --folder "$BK_DIR/drive" > "$RUN/b_night1.out" 2>&1 || { NOTE_B="step night-1 $(codes "$RUN/b_night1.out")"; return 1; }
+  B_N1_MS="$(ms_since "$t0")"
+  BK_SET="$(tail -1 "$RUN/b_night1.out" | jq -r '.set_id // empty' 2>/dev/null || true)"
+  [[ "$BK_SET" =~ ^[0-9a-f-]{36}$ ]] || { NOTE_B="step night-1 (no set)"; return 1; }
+  # the staging peak, and each company's digest under the set's state, before anything else is written
+  bk_op tfai_bk status 2>"$RUN/b_status.err" | tail -1 > "$RUN/b_status_night1.json" \
+    && jq -e .staging_bytes "$RUN/b_status_night1.json" >/dev/null 2>&1 || { NOTE_B="step status"; return 1; }
+  TFAI_DB_NAME="$DB_B" "$PY" "$HERE/qa_seed.py" digests --company "$CID_K" --company "$CID_B2" \
+    > "$RUN/b_digests.json" 2> "$RUN/b_digests.err" || { NOTE_B="step digests $(codes "$RUN/b_digests.err")"; return 1; }
+  # the folder as the Operator's tool reads it, without the key (BDR §11 steps 2 and 3)
+  bk_op tfai_recover verify --folder "$BK_DIR/drive" --set "$BK_SET" > "$RUN/b_verify.out" 2>&1 \
+    || { NOTE_B="step verify $(codes "$RUN/b_verify.out")"; return 1; }
+  # night 2: the complete set re-verified in the folder and released (staging emptied), then nothing changed
+  t0="$(date +%s%N)"
+  TFAI_BK_LOGIN_URL="$BK_LOGIN" bk_op tfai_bk local-cycle --code-file "$BK_DIR/registration_code" \
+    --folder "$BK_DIR/drive" > "$RUN/b_night2.out" 2>&1 || { NOTE_B="step night-2 $(codes "$RUN/b_night2.out")"; return 1; }
+  B_N2_MS="$(ms_since "$t0")"
+  bk_op tfai_bk agent-revoke --agent "$BK_AGENT" > "$RUN/b_revoke.out" 2>&1 \
+    || { NOTE_B="step agent-revoke $(codes "$RUN/b_revoke.out")"; return 1; }
+  rm -f "$BK_DIR/registration_code"
+  TFAI_QA_DB_URL="$(urlpart url "$DB_B")" "$PY" "$HERE/qa_seed.py" k4-state --agent "$BK_AGENT" > "$RUN/b_state.json" \
+    || { NOTE_B="step agent-state"; return 1; }
+}
+if [ "$RESULT_K" != "PASS" ]; then
+  RESULT_B="NOT_EXECUTED"; NOTE_B="the INTERRUPT phase did not pass (its database is the backup source)"
+else
+  DB_B="$DB_K"
+  step "6/10 BACKUP: one set of $DB_B through the tfai_backup login, fetched into a local folder"
+  BK_DIR="$STATE/backup/$RUN_ID"; mkdir -p "$STATE/backup" && chmod 700 "$STATE/backup"; mkdir -m 700 "$BK_DIR"
+  BK_LOGIN="host=$DB_HOST port=$DB_PORT dbname=$DB_B user=tfai_backup password=$TFAI_BACKUP_DB_PASSWORD"
+  if backup_phase; then
+    BK_MANIFEST="$BK_DIR/drive/TFAI-Backups/$BK_SET/$BK_SET.manifest.json"
+    CHECKS_B="$(jq -n --argjson n1 "$(tail -1 "$RUN/b_night1.out")" --argjson n2 "$(tail -1 "$RUN/b_night2.out")" \
+        --slurpfile st "$RUN/b_state.json" --slurpfile dg "$RUN/b_digests.json" --arg fpr "$B_FPR" \
+        --arg ver "$(grep -cx SET_VERIFIED "$RUN/b_verify.out" || true)" '
+      $n1.set_id as $s | $st[0] as $st |
+      {key_registered: ($fpr | test("^[0-9A-F]{40}$")),
+       night1_materialized_and_completed: ($n1.outcome == "MATERIALIZED"
+         and ([$n1.log[] | select(.[0] == "COMPLETE" and .[1] == $s)] | length) == 1),
+       folder_verified_without_the_key: ($ver == "1"),
+       night2_released_then_unchanged: (([$n2.log[] | select(.[0] == "RELEASED" and .[1] == $s)] | length) == 1
+         and $n2.outcome == "SKIPPED_UNCHANGED"),
+       set_released_after_the_folder_check: (([$st.sets[] | select(.set_id == $s and .state == "RELEASED"
+         and .drive_verified)] | length) == 1),
+       staging_empty_after_release: ($st.staged_parts == 0),
+       no_refused_call: (([$st.runs[] | select(.outcome == "REFUSED")] | length) == 0 and ($st.refusals | length) == 0),
+       agent_revoked_afterwards: ($st.agent.status == "REVOKED"),
+       both_companies_digested: (($dg[0] | keys | length) == 2)}')"
+    echo "$CHECKS_B" > "$RUN/b_checks.json"
+    B_FIG="$(jq -c -n --slurpfile m "$BK_MANIFEST" --slurpfile st1 "$RUN/b_status_night1.json" \
+        --argjson n1 "$B_N1_MS" --argjson n2 "$B_N2_MS" --argjson mb "$(stat -c %s "$BK_MANIFEST")" '
+      $m[0] as $m | $st1[0] as $st1 |
+      {parts: $m.part_count, rows: ([$m.tables[].rows] | add), cipher_bytes: $m.cipher_bytes, manifest_bytes: $mb,
+       egress_estimate_bytes: (([$m.tables[].parts[].cipher_bytes | (((. + 2) / 3) | floor) * 4] | add) + $mb),
+       night1_seconds: ($n1 / 1000), night2_seconds: ($n2 / 1000),
+       staging_bytes_after_night1: $st1.staging_bytes, source_database_bytes: $st1.database_bytes}')"
+    if [ "$(echo "$CHECKS_B" | jq 'all(.[]; . == true)')" = true ]; then RESULT_B="PASS"
+    else RESULT_B="FAIL"; NOTE_B="checks: $(echo "$CHECKS_B" | jq -c 'with_entries(select(.value != true)) | keys')"; fi
+  else
+    RESULT_B="FAIL"
+    if [ -n "$BK_AGENT" ] && [ -f "$BK_DIR/registration_code" ]; then   # do not leave an active test agent behind
+      bk_op tfai_bk agent-revoke --agent "$BK_AGENT" > "$RUN/b_revoke.out" 2>&1 || true
+      rm -f "$BK_DIR/registration_code"
+    fi
+  fi
+fi
+echo "BACKUP: $RESULT_B $NOTE_B"
+
+# ---------------------------------------------------------------- 7. restore into a fresh database
+# OPS-015 (FU-8; BDR §§8 to 11): a fresh database with the release installed (not bootstrapped) is the isolated target;
+# the Operator's tool decrypts the set with the test key, checks the target, restores as tfai_migrator, reads back and
+# computes each company's digest before the reinitialization; the comparison with the source's digests is made here.
+restore_phase() {
+  local t0
+  t0="$(date +%s%N)"
+  ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_R" bash ops/install_local.sh ) > "$RUN/install_r.log" 2>&1 \
+    || { NOTE_R="step install $(codes "$RUN/install_r.log")"; return 1; }
+  R_INSTALL_MS="$(ms_since "$t0")"
+  t0="$(date +%s%N)"
+  TFAI_RECOVER_TARGET_URL="host=$DB_HOST port=$DB_PORT dbname=$DB_R user=tfai_migrator password=$TFAI_OPERATOR_DB_PASSWORD" \
+    bk_op tfai_recover verify-company --folder "$BK_DIR/drive" --set "$BK_SET" --key-file "$BK_DIR/secret.asc" \
+      --company "$CID_K" --company "$CID_B2" --storage-limit-bytes "$STORAGE_LIMIT" --out "$RUN/r_record.json" \
+      > "$RUN/r_restore.out" 2>&1 || { NOTE_R="step verify-company $(codes "$RUN/r_restore.out")"; return 1; }
+  R_RESTORE_MS="$(ms_since "$t0")"
+  sizes_now > "$RUN/r_sizes_after.json" || { NOTE_R="step sizes"; return 1; }
+  state_of "$DB_B" > "$RUN/r_source_after.json" || { NOTE_R="step source-state"; return 1; }
+}
+if [ "$RESULT_B" != "PASS" ]; then
+  RESULT_R="NOT_EXECUTED"; NOTE_R="the BACKUP phase did not pass"
+else
+  DB_R="tfai_qa_${SHORT}_r${STAMP}"
+  step "7/10 RESTORE: the set into the fresh database $DB_R, every company compared"
+  if restore_phase; then
+    CHECKS_R="$(jq -n --slurpfile rec "$RUN/r_record.json" --slurpfile m "$BK_MANIFEST" --slurpfile dg "$RUN/b_digests.json" \
+        --slurpfile src "$RUN/r_source_after.json" --arg tag "$(grep -cx COMPANY_RESTORE_VERIFIED "$RUN/r_restore.out" || true)" '
+      $rec[0] as $r | $m[0] as $m |
+      {tool_says_verified: ($tag == "1" and $r.result == "VERIFIED"),
+       read_back_checks: (($r.checks | length) > 0 and all($r.checks[]; . == true)),
+       data_digest_equal: ($r.data_sha256 == $m.data_sha256),
+       every_company_equal: ($r.company_digests == $dg[0] and ($dg[0] | length) == 2),
+       rows_loaded_equal: ($r.restore.rows_loaded == ([$m.tables[].rows] | add)),
+       both_companies_quarantined: ($r.restore.companies_quarantined == 2),
+       source_untouched: ($src[0].mode == "NORMAL")}')"
+    echo "$CHECKS_R" > "$RUN/r_checks.json"
+    R_FIG="$(jq -c -n --slurpfile a "$RUN/r_sizes_after.json" --slurpfile b "$RUN/b_sizes_before.json" \
+        --arg db "$DB_R" --argjson lim "$STORAGE_LIMIT" --argjson i "$R_INSTALL_MS" --argjson r "$R_RESTORE_MS" '
+      {install_seconds: ($i / 1000), restore_seconds: ($r / 1000), target_database_bytes: $a[0].databases[$db],
+       project_bytes_before_backup: $b[0].total_bytes, project_bytes_after_restore: $a[0].total_bytes,
+       storage_limit_bytes: $lim, project_used_pct_after_restore: (($a[0].total_bytes * 1000 / $lim | floor) / 10)}')"
+    if [ "$(echo "$CHECKS_R" | jq 'all(.[]; . == true)')" = true ]; then RESULT_R="PASS"
+    else RESULT_R="FAIL"; NOTE_R="checks: $(echo "$CHECKS_R" | jq -c 'with_entries(select(.value != true)) | keys')"; fi
+  else
+    RESULT_R="FAIL"
+  fi
+fi
+echo "RESTORE: $RESULT_R $NOTE_R"
+
+# ---------------------------------------------------------------- 8. QA Worker
 ORIGIN=""; VERSION_ID=""; HEALTH=""; REG=""; MCP=""; APP=""; META=""; EVENTS=0; OUTCOMES='{}'
 if [ "$MODE" = "--database-only" ]; then
   RESULT_W="NOT_EXECUTED"; NOTE_W="--database-only"
 elif [ "$RESULT_U" != "PASS" ]; then
   RESULT_W="NOT_EXECUTED"; NOTE_W="the UPGRADE phase did not pass"
 else
-  step "6/8 WORKER: deploy $WORKER_NAME from $SHORT against $DB_U"
+  step "8/10 WORKER: deploy $WORKER_NAME from $SHORT against $DB_U"
   export TFAI_DB_NAME="$DB_U" TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
   ( cd "$TMP/rel" && "$PY" manage.py tfai_channel_key >/dev/null 2>&1 ) || true   # set once; a re-run keeps it
   ( cd "$TMP/rel" && "$PY" manage.py tfai_channel_key --verify ) | grep -q CHANNEL_KEY_MATCH || die "channel key not recorded"
@@ -474,25 +651,16 @@ else
 fi
 echo "WORKER: $RESULT_W $NOTE_W"
 
-# ---------------------------------------------------------------- 7. K4 preparation (--k4 only)
+# ---------------------------------------------------------------- 9. K4 preparation (--k4 only)
 K4_AGENT=""; K4_FPR=""
 if [ "$MODE" = "--k4" ] && [ "$RESULT_W" != "PASS" ]; then
   RESULT_4="NOT_EXECUTED"; NOTE_4="the WORKER phase did not pass"
 elif [ "$MODE" = "--k4" ]; then
-  step "7/8 K4: test key, backup agent and registration code on $DB_U"
+  step "9/10 K4: test key, backup agent and registration code on $DB_U"
   mkdir -p "$K4_DIR" && chmod 700 "$K4_DIR"
   KH="$K4_DIR/$RUN_ID"; mkdir -m 700 "$KH"
-  # a short GnuPG home: the gpg-agent socket path must stay under 108 bytes; the pair is kept in $KH as files
-  GH="$(mktemp -d /tmp/tfai-k4.XXXXXX)"
-  # RSA: pgcrypto cannot encrypt to gpg's default ECC keys (tests/test_wp09a_backup.py)
-  printf '%s\n' '%no-protection' 'Key-Type: RSA' 'Key-Length: 3072' 'Subkey-Type: RSA' 'Subkey-Length: 3072' \
-    'Name-Real: TFAI QA K4 test key' 'Name-Email: qa-k4@synthetic.invalid' 'Expire-Date: 90d' '%commit' > "$KH/key.spec"
-  GNUPGHOME="$GH" gpg --batch --quiet --gen-key "$KH/key.spec" > "$KH/gpg.log" 2>&1 \
-    || die "gpg could not make the test key (log $KH/gpg.log)"
-  GNUPGHOME="$GH" gpg --batch --armor --export > "$KH/public.asc"
-  GNUPGHOME="$GH" gpg --batch --armor --export-secret-keys > "$KH/secret.asc"   # synthetic; the restore drill's key
-  GNUPGHOME="$GH" gpgconf --kill gpg-agent >/dev/null 2>&1 || true
-  rm -rf "$GH"; GH=""
+  test_key "$KH" "TFAI QA K4 test key" "qa-k4@synthetic.invalid" \
+    || die "gpg could not make the test key (log $KH/gpg.log)"   # secret.asc: the restore drill's key
   cd "$TMP/rel"
   KEY_OUT="$("$PY" manage.py tfai_bk key-register --public-key "$KH/public.asc" 2>"$KH/key_register.err")" \
     || { tail -3 "$KH/key_register.err" >&2; die "key-register failed"; }
@@ -516,37 +684,43 @@ elif [ "$MODE" = "--k4" ]; then
 fi
 [ "$MODE" = "--k4" ] && echo "K4: $RESULT_4 $NOTE_4"
 
-# ---------------------------------------------------------------- 7. summary (no secrets, no hosts)
+# ---------------------------------------------------------------- 10. summary (no secrets, no hosts)
 cd "$REPO"
 RESULT_JSON="$(jq -nc --arg run "$RUN_ID" --arg commit "$FULL" --arg r0 "$R0_SHA" --arg want "$HEAD_WANT" \
   --arg du "$DB_U" --arg dk "$DB_K" --arg ru "$RESULT_U" --arg rk "$RESULT_K" --arg rw "$RESULT_W" \
   --arg nu "$NOTE_U" --arg nk "$NOTE_K" --arg nw "$NOTE_W" --arg ver "${VERSION_ID:-}" --argjson ev "$EVENTS" \
   --arg r4 "$RESULT_4" --arg n4 "$NOTE_4" --arg agent "$K4_AGENT" --arg fpr "$K4_FPR" \
+  --arg db_b "$DB_B" --arg db_r "$DB_R" --arg rb "$RESULT_B" --arg rr "$RESULT_R" --arg nb "$NOTE_B" --arg nr "$NOTE_R" \
+  --argjson bfig "$B_FIG" --argjson rfig "$R_FIG" \
   --argjson out "$OUTCOMES" --arg psql "$(psql --version)" --arg py "$("$PY" -V 2>&1)" \
   --arg node "$(node -v 2>/dev/null || echo none)" --arg wr "$(npx wrangler --version 2>/dev/null | tail -1 || echo none)" '
   {format: "tfai-qa-run/1", run_id: $run, commit: $commit, r0_commit: $r0, schema_head_expected: ($want|tonumber),
-   databases: {upgrade: $du, interrupt: $dk},
-   results: {UPGRADE_MIGRATION: $ru, INTERRUPTION_RECOVERY: $rk, QA_DEPLOYMENT: $rw, K4_PREPARATION: $r4},
-   notes: {upgrade: $nu, interrupt: $nk, worker: $nw, k4: $n4},
+   databases: {upgrade: $du, interrupt: $dk, backup_source: $db_b, restore: $db_r},
+   results: {UPGRADE_MIGRATION: $ru, INTERRUPTION_RECOVERY: $rk, BACKUP_MATERIALIZATION: $rb,
+             RESTORE_VERIFICATION: $rr, QA_DEPLOYMENT: $rw, K4_PREPARATION: $r4},
+   notes: {upgrade: $nu, interrupt: $nk, backup: $nb, restore: $nr, worker: $nw, k4: $n4},
+   backup: ($bfig + $rfig),
    k4: {agent_id: $agent, key_fingerprint: $fpr},
    worker: {name: "taxfinanceai-qa", version_id: $ver, tail_events: $ev, outcomes: $out},
    tools: {psql: $psql, python: $py, node: $node, wrangler: $wr}}')"
-for f in u_checks k_checks w_checks k4_checks; do
+for f in u_checks k_checks b_checks r_checks w_checks k4_checks; do
   [ -f "$RUN/$f.json" ] && RESULT_JSON="$(echo "$RESULT_JSON" | jq -c --slurpfile c "$RUN/$f.json" --arg k "$f" '.checks[$k] = $c[0]')"
 done
 echo "$RESULT_JSON" > "$RUN/qa_result.json"
-step "8/8 SUMMARY (paste everything between the lines into the project thread)"
+step "10/10 SUMMARY (paste everything between the lines into the project thread)"
 echo "-----8<-----"
 echo "TFAI-QA-RUN-SUMMARY v1"
 echo "$RESULT_JSON"
 echo "-----8<-----"
 [ -n "$ORIGIN" ] && echo "QA Worker URL (keep it out of Git): $ORIGIN"
 echo "Run files: $RUN (no secrets). Secrets stay in $STATE/secrets.env."
+[ -n "$BK_DIR" ] && echo "BACKUP phase files: $BK_DIR (synthetic test key pair and the local Drive folder; keep it out of Git)"
 if [ "$RESULT_4" = PASS ]; then
   echo "K4: agent registered on $DB_U. Next, docs/runbook/TFAI_K4_Backup_Setup.md: Script Property TFAI_K2_URL is the"
   echo "QA Worker URL above; TFAI_AGENT_CODE is the one line in $K4_DIR/registration_code (copy it to the clipboard with"
   echo "  clip.exe < $K4_DIR/registration_code"
   echo "and do not paste it into the project thread)."
 fi
-[ "$RESULT_U" = PASS ] && [ "$RESULT_K" = PASS ] && { [ "$RESULT_W" = PASS ] || [ "$MODE" = "--database-only" ]; } \
+[ "$RESULT_U" = PASS ] && [ "$RESULT_K" = PASS ] && [ "$RESULT_B" = PASS ] && [ "$RESULT_R" = PASS ] \
+  && { [ "$RESULT_W" = PASS ] || [ "$MODE" = "--database-only" ]; } \
   && { [ "$MODE" != "--k4" ] || [ "$RESULT_4" = PASS ]; }

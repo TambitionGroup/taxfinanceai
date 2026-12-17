@@ -11,7 +11,9 @@ TFAI-Backups and the offline private key; never on the Worker. Actions:
                   release table owner tfai_migrator; steps 7 to 11). The target is checked first and used once: a
                   failed restore marks it FAILED, and it is dropped and created again, never reused
   verify-company  restore, with the per-table row counts and content hashes of --company computed in the target
-                  before its reinitialization (FU-33 step 3). With --reset-request the set and the company are the
+                  before its reinitialization (FU-33 step 3). --company may be repeated: every named company is
+                  compared in the one restore (the QA phase RESTORE of release/qa/qa_run.sh compares each company
+                  of the set). With --reset-request the set and the company are the
                   request's (a different --set or --company is refused before the restore), and the record is submitted
                   to the database in use (tfai_bk.reset_verify): equal to the request's snapshot, the request is
                   VERIFIED; otherwise, and on a damaged or undecryptable set, a wrong key or a failed restore, the
@@ -54,7 +56,8 @@ class Command(BaseCommand):
         parser.add_argument("--set", help="set id, or the path of the set's folder")
         parser.add_argument("--key-file", help="ASCII-armored OpenPGP private key (offline key, BDR §8)")
         parser.add_argument("--passphrase-file")
-        parser.add_argument("--company", help="company id (verify-company)")
+        parser.add_argument("--company", action="append",
+                            help="company id (verify-company); repeat it to compare several companies in one restore")
         parser.add_argument("--storage-limit-bytes", type=int,
                             help="refuse the restore when the target cluster would exceed this size (E-RECOVER-CAPACITY)")
         parser.add_argument("--out", help="write the verification record to this file")
@@ -83,7 +86,7 @@ class Command(BaseCommand):
             else:
                 try:
                     res = recover.restore(o["folder"], o["set"], o["key_file"], o["passphrase_file"],
-                                          companies=[o["company"]] if action == "verify-company" else [],
+                                          companies=o["company"] if action == "verify-company" else [],
                                           storage_limit=o["storage_limit_bytes"], readable_copy=bool(request))
                 except recover.RecoverError as e:
                     code = str(e).split(":", 1)[0]
@@ -120,7 +123,7 @@ class Command(BaseCommand):
             raise CommandError(f"E-RESET-SET-NOT-IN-DRIVE: the backup set {req['set_id']} is {req['set_state']}")
         if o["set"] and Path(o["set"]).name.lower() != req["set_id"]:
             raise CommandError(f"E-RESET-VERIFY-SET: the request's backup set is {req['set_id']}")
-        if o["company"] and str(o["company"]).lower() != req["company_id"]:
+        if o["company"] and [str(c).lower() for c in o["company"]] != [req["company_id"]]:
             raise CommandError(f"E-RESET-VERIFY-COMPANY: the request is for company {req['company_id']}")
-        o["set"], o["company"] = req["set_id"], req["company_id"]
+        o["set"], o["company"] = req["set_id"], [req["company_id"]]
         return rid

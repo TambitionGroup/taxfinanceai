@@ -8,9 +8,14 @@ Subcommands (connection settings from the environment, as for manage.py):
   seed   --user-id N --connection-id N --label L   one company with profile, bank account and statement mapping
   state  (owner URL in TFAI_QA_DB_URL)              counts, schema head, mode, applied migrations, tool catalogue
   write  --user-id N --connection-id N --company-id N   one profile write through the contract (fence check)
-  k4-state --agent UUID (owner URL in TFAI_QA_DB_URL)    the backup agent's status, its runs (tfai_bk.backup_run), the
+  k4-state --agent UUID (owner URL in TFAI_QA_DB_URL)    a backup agent's status, its runs (tfai_bk.backup_run), the
                                                         sets it made, the staged part count and its audited refusals
-                                                        (WP-09a K4 real-Drive step, docs/runbook/TFAI_K4_Backup_Setup.md)
+                                                        (the K4 agent of docs/runbook/TFAI_K4_Backup_Setup.md, or the
+                                                        local stand-in of the BACKUP phase)
+  digests --company UUID [--company UUID ...]           each company's per-table row counts and content hashes
+                                                        (tfai_bk.company_digest, as the Operator tfai_migrator): the
+                                                        source side of the RESTORE phase's per-company comparison
+  sizes  (owner URL in TFAI_QA_DB_URL)                  the size of every database of the QA project, and their sum
 
 Everything is synthetic: names carry "Synthetic", the account identifier is the last four digits "4321".
 Output: one JSON line on stdout. No secret is printed."""
@@ -33,6 +38,13 @@ def app_conn():
     e = os.environ
     return psycopg.connect(host=e["TFAI_DB_HOST"], port=e.get("TFAI_DB_PORT", "5432"), dbname=e["TFAI_DB_NAME"],
                            user="tfai_app", password=e["TFAI_DB_PASSWORD"], autocommit=True)
+
+
+def op_conn():
+    """The Operator login (tfai_migrator), which holds EXECUTE on tfai_bk.company_digest (WP-09a)."""
+    e = os.environ
+    return psycopg.connect(host=e["TFAI_DB_HOST"], port=e.get("TFAI_DB_PORT", "5432"), dbname=e["TFAI_DB_NAME"],
+                           user="tfai_migrator", password=e["TFAI_OPERATOR_DB_PASSWORD"], autocommit=True)
 
 
 def call(cred, tool, **inp):
@@ -113,6 +125,21 @@ def k4_state(a):
                       "runs_after_revoke": after_revoke, "refusals": refusals}, sort_keys=True))
 
 
+def digests(a):
+    """Read-only. Printed into the run directory only: the summary carries the comparison's outcome, not the hashes."""
+    with op_conn() as c:
+        out = {cid: c.execute("SELECT tfai_bk.company_digest(%s::uuid)", [cid]).fetchone()[0] for cid in a.company}
+    print(json.dumps(out, sort_keys=True))
+
+
+def sizes(_a):
+    """Read-only: every database the owner can connect to (Neon's storage limit is per project, BDR §6)."""
+    with psycopg.connect(os.environ["TFAI_QA_DB_URL"], autocommit=True) as c:
+        dbs = dict(c.execute("SELECT datname, pg_database_size(datname) FROM pg_database WHERE datallowconn "
+                             "ORDER BY datname").fetchall())
+    print(json.dumps({"databases": dbs, "total_bytes": sum(dbs.values())}, sort_keys=True))
+
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -127,8 +154,11 @@ def main():
     w.add_argument("--company-id", required=True)
     k = sub.add_parser("k4-state")
     k.add_argument("--agent", required=True)
+    d = sub.add_parser("digests")
+    d.add_argument("--company", action="append", required=True)
+    sub.add_parser("sizes")
     a = p.parse_args()
-    {"seed": seed, "state": state, "write": write, "k4-state": k4_state}[a.cmd](a)
+    {"seed": seed, "state": state, "write": write, "k4-state": k4_state, "digests": digests, "sizes": sizes}[a.cmd](a)
 
 
 if __name__ == "__main__":
