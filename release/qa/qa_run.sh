@@ -39,20 +39,25 @@
 # ROLES: the UPGRADE and INTERRUPT upgrades pass the pasted owner URL as TFAI_PG_ADMIN_URL, so release/upgrade.sh
 # creates the WP-09a backup roles (tfai_bk_owner, tfai_backup) on the QA project the first time (Neon's owner role has
 # CREATEROLE and BYPASSRLS); the tfai_backup password is generated once into secrets.env.
-# Not run on Neon (release/upgrade.md P-5): R0's pre-upgrade archive backup (R0's tfai_backup needs EXECUTE on
-# functions only a superuser has there; the upgrades below use TFAI_UPGRADE_BACKUP=QA_NO_BACKUP, allowed only for
-# SYNTHETIC tfai_qa_* databases) and R0's rollback by restore (it needs session_replication_role, which Neon does not
-# grant). Both are builder-tested on the local cluster; phases 6 and 7 run WP-09a's backup and restore on Neon instead.
+# ARCHIVE (ISSUE-0027, WP-09a A9): with age installed, the UPGRADE phase runs release/upgrade.sh with its BACKUP step:
+# R0's pre-upgrade archive is taken through the Operator's own tfai_migrator login (no superuser, no BYPASSRLS; the
+# backup reads through tfai_bk_owner) to a synthetic age identity made per run in ~/.tfai-qa/archive/<run>/, and
+# verified. Without age the phase skips it (TFAI_UPGRADE_BACKUP=QA_NO_BACKUP, allowed only for SYNTHETIC tfai_qa_*
+# databases) and the summary says NOT_EXECUTED. The INTERRUPT phase always skips it (its kill is timed on the
+# migration). Not run on Neon: R0's rollback by restore (it needs session_replication_role, which Neon does not grant;
+# builder-tested on the local cluster); phases 6 and 7 run WP-09a's backup and restore on Neon instead.
 #
 # Usage, from your taxfinanceai checkout in WSL (README):
 #   bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke]
 # Requirements: git, psql 16 or 17, the Python 3.12 venv of this repository (.venv of this tree or of the main
-# checkout, or TFAI_PYTHON), curl, jq, gpg (the test keys of BACKUP and K4); for the Worker phase Node 22 with npx and
+# checkout, or TFAI_PYTHON), curl, jq, gpg (the test keys of BACKUP and K4); age for the UPGRADE phase's archive
+# (sudo apt-get install -y age; without it that archive is NOT_EXECUTED); for the Worker phase Node 22 with npx and
 # wrangler logged in.
 # State: ~/.tfai-qa (mode 700): secrets.env (generated once, reused: the roles are shared by the QA databases),
 # kv_id, runs/<run>/ (logs and JSON results, no secrets), backup/<run>/ (the BACKUP phase's synthetic test key pair and
-# its local Drive folder; the agent's registration code only until the agent is revoked at the end of the phase), k4/
-# (current.env, the registration code until revoked, the per-run test key pairs).
+# its local Drive folder; the agent's registration code only until the agent is revoked at the end of the phase),
+# archive/<run>/ (the UPGRADE phase's synthetic age identity), k4/ (current.env, the registration code until revoked,
+# the per-run test key pairs).
 set -euo pipefail
 # npx never stops to ask before fetching wrangler: its prompt would be hidden by the redirections below.
 export npm_config_yes=true
@@ -228,6 +233,11 @@ upgrade() {  # DB DIR -> runs the release's upgrade.sh, output in DIR.out (BACKU
   ( cd "$TMP/rel" && TFAI_DB_NAME="$1" TFAI_BACKUP_DB_URL="$(urlpart url "$1")" TFAI_UPGRADE_DIR="$2" \
     TFAI_PG_ADMIN_URL="$OWNER_URL" TFAI_UPGRADE_BACKUP=QA_NO_BACKUP bash release/upgrade.sh ) > "$2.out" 2>&1
 }
+upgrade_archived() {  # DB DIR -> upgrade.sh with its BACKUP step: the archive through the Operator login (ISSUE-0027)
+  ( cd "$TMP/rel" && TFAI_DB_NAME="$1" TFAI_UPGRADE_DIR="$2" TFAI_PG_ADMIN_URL="$OWNER_URL" \
+    TFAI_BACKUP_DB_URL="host=$DB_HOST port=$DB_PORT dbname=$1 user=tfai_migrator password=$TFAI_OPERATOR_DB_PASSWORD" \
+    TFAI_BACKUP_RECIPIENT="$ARCH_PUB" TFAI_BACKUP_IDENTITY="$ARCH_DIR/age.key" bash release/upgrade.sh ) > "$2.out" 2>&1
+}
 rollback() {
   ( cd "$TMP/rel" && TFAI_DB_NAME="$1" TFAI_BACKUP_DB_URL="$(urlpart url "$1")" TFAI_UPGRADE_DIR="$2" \
     bash release/rollback.sh ) > "$2.rollback.out" 2>&1
@@ -246,6 +256,7 @@ test_key() {  # DIR NAME EMAIL -> DIR/public.asc and DIR/secret.asc, a synthetic
 }
 codes() { { grep -oE 'E-[A-Z0-9]+(-[A-Z0-9]+)*' "$1" || true; } | head -1; }   # an error code only: no host, no URL
 ms_since() { echo $(( ($(date +%s%N) - $1) / 1000000 )); }
+ARCHIVE_U="NOT_RUN"; ARCH_DIR=""; ARCH_FIG='{}'
 RESULT_U="NOT_RUN"; RESULT_K="NOT_RUN"; RESULT_W="NOT_RUN"; RESULT_4="NOT_RUN"; NOTE_U=""; NOTE_K=""; NOTE_W=""; NOTE_4=""
 RESULT_B="NOT_RUN"; RESULT_R="NOT_RUN"; NOTE_B=""; NOTE_R=""
 K4_DIR="$STATE/k4"
@@ -308,7 +319,17 @@ DB_U="tfai_qa_${SHORT}_u${STAMP}"
 r0_world u "$DB_U"; CID_U="$(jget "$W_SEED" .company_id)"; UID_U="$W_UID"; CONN_U="$W_CONN"
 BEFORE="$(state_of "$DB_U")"; echo "$BEFORE" > "$RUN/u_before.json"
 echo "database $DB_U: R0 schema head $(jget "$BEFORE" .schema_head), $(jget "$BEFORE" '.counts | to_entries | map("\(.key)=\(.value)") | join(" ")')"
-if upgrade "$DB_U" "$RUN/upgrade_u"; then
+if command -v age >/dev/null && command -v age-keygen >/dev/null; then
+  ARCH_DIR="$STATE/archive/$RUN_ID"; mkdir -p "$STATE/archive" && chmod 700 "$STATE/archive"; mkdir -m 700 "$ARCH_DIR"
+  ( umask 077; age-keygen -o "$ARCH_DIR/age.key" 2>/dev/null ) || die "age-keygen failed"
+  ARCH_PUB="$(age-keygen -y "$ARCH_DIR/age.key")"; ARCHIVE_U="TAKEN"
+  echo "archive: R0's pre-upgrade archive through the Operator login tfai_migrator (ISSUE-0027)"
+  t0="$(date +%s%N)"; U_RC=0; upgrade_archived "$DB_U" "$RUN/upgrade_u" || U_RC=$?; U_MS="$(ms_since "$t0")"
+else
+  ARCHIVE_U="NOT_EXECUTED: age is not installed (sudo apt-get install -y age)"; echo "archive: $ARCHIVE_U"
+  t0="$(date +%s%N)"; U_RC=0; upgrade "$DB_U" "$RUN/upgrade_u" || U_RC=$?; U_MS="$(ms_since "$t0")"
+fi
+if [ "$U_RC" = 0 ]; then
   AFTER="$(state_of "$DB_U")"; echo "$AFTER" > "$RUN/u_after.json"
   WRITE="$(TFAI_DB_NAME="$DB_U" "$PY" "$HERE/qa_seed.py" write --user-id "$UID_U" --connection-id "$CONN_U" --company-id "$CID_U")"
   CHECKS="$(jq -n --argjson b "$BEFORE" --argjson a "$AFTER" --argjson w "$WRITE" --arg want "$HEAD_WANT" '
@@ -316,6 +337,20 @@ if upgrade "$DB_U" "$RUN/upgrade_u"; then
      mode_normal: ($a.mode == "NORMAL"), owner_only: ($a.membership_roles == ["OWNER"]),
      removed_tools_gone: ($a.removed_tools_present == 0), one_upgrade_audit: ($a.upgrade_audit_events == 1),
      write_after: ($w.ok == true)}')"
+  if [ "$ARCHIVE_U" = TAKEN ]; then   # ISSUE-0027: the archive verified, and taken by a login without either privilege
+    PLAIN="$(psql "$(urlpart url "$DB_U")" -XAtqc "SELECT NOT (rolsuper OR rolbypassrls) FROM pg_roles WHERE rolname = 'tfai_migrator'" 2>/dev/null || true)"
+    ARCH_FILE="$(cat "$RUN/upgrade_u/backup_archive.txt" 2>/dev/null || true)"
+    ARCH_FIG="$(jq -c -n --slurpfile v <(grep '^{' "$RUN/upgrade_u/backup_verify.json" | tail -1) \
+        --argjson by "$(stat -c %s "$ARCH_FILE" 2>/dev/null || echo 0)" --argjson ms "$U_MS" \
+        '{archive_tables: $v[0].tables, archive_sources: $v[0].source_count, archive_bytes: $by, upgrade_seconds: ($ms / 1000)}' \
+        2>/dev/null || echo '{}')"
+    CHECKS="$(echo "$CHECKS" | jq -c --arg ok "$(grep -c '^STEP BACKUP OK ' "$RUN/upgrade_u/steps.log" || true)" \
+        --arg plain "$PLAIN" --argjson f "$ARCH_FIG" '
+      . + {archive_taken_and_verified: ($ok == "1" and (($f.archive_tables // 0) > 0)),
+           archive_by_operator_login_without_bypass: ($plain == "t")}')"
+    ARCHIVE_U="$([ "$(echo "$CHECKS" | jq '.archive_taken_and_verified and .archive_by_operator_login_without_bypass')" = true ] \
+      && echo VERIFIED || echo FAILED)"
+  fi
   echo "$CHECKS" > "$RUN/u_checks.json"
   if [ "$(echo "$CHECKS" | jq 'all(.[]; . == true)')" = true ] && grep -q "UPGRADE_OK" "$RUN/upgrade_u.out"; then
     RESULT_U="PASS"
@@ -324,8 +359,9 @@ if upgrade "$DB_U" "$RUN/upgrade_u"; then
   fi
 else
   RESULT_U="FAIL"; NOTE_U="$({ grep -o 'UPGRADE_FAILED step=[A-Z_]*' "$RUN/upgrade_u.out" || true; } | head -1) $({ grep -o 'E-[A-Z-]*' "$RUN/upgrade_u.out" || true; } | head -1)"
+  [ "$ARCHIVE_U" = TAKEN ] && ARCHIVE_U="FAILED"
 fi
-echo "UPGRADE: $RESULT_U $NOTE_U"
+echo "UPGRADE: $RESULT_U $NOTE_U (archive: $ARCHIVE_U)"
 
 # ---------------------------------------------------------------- 5. interrupted upgrade and rollback
 step "5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade"
@@ -691,7 +727,7 @@ RESULT_JSON="$(jq -nc --arg run "$RUN_ID" --arg commit "$FULL" --arg r0 "$R0_SHA
   --arg nu "$NOTE_U" --arg nk "$NOTE_K" --arg nw "$NOTE_W" --arg ver "${VERSION_ID:-}" --argjson ev "$EVENTS" \
   --arg r4 "$RESULT_4" --arg n4 "$NOTE_4" --arg agent "$K4_AGENT" --arg fpr "$K4_FPR" \
   --arg db_b "$DB_B" --arg db_r "$DB_R" --arg rb "$RESULT_B" --arg rr "$RESULT_R" --arg nb "$NOTE_B" --arg nr "$NOTE_R" \
-  --argjson bfig "$B_FIG" --argjson rfig "$R_FIG" \
+  --argjson bfig "$B_FIG" --argjson rfig "$R_FIG" --arg arch "$ARCHIVE_U" --argjson afig "$ARCH_FIG" \
   --argjson out "$OUTCOMES" --arg psql "$(psql --version)" --arg py "$("$PY" -V 2>&1)" \
   --arg node "$(node -v 2>/dev/null || echo none)" --arg wr "$(npx wrangler --version 2>/dev/null | tail -1 || echo none)" '
   {format: "tfai-qa-run/1", run_id: $run, commit: $commit, r0_commit: $r0, schema_head_expected: ($want|tonumber),
@@ -699,6 +735,7 @@ RESULT_JSON="$(jq -nc --arg run "$RUN_ID" --arg commit "$FULL" --arg r0 "$R0_SHA
    results: {UPGRADE_MIGRATION: $ru, INTERRUPTION_RECOVERY: $rk, BACKUP_MATERIALIZATION: $rb,
              RESTORE_VERIFICATION: $rr, QA_DEPLOYMENT: $rw, K4_PREPARATION: $r4},
    notes: {upgrade: $nu, interrupt: $nk, backup: $nb, restore: $nr, worker: $nw, k4: $n4},
+   upgrade_archive: ({state: $arch} + $afig),
    backup: ($bfig + $rfig),
    k4: {agent_id: $agent, key_fingerprint: $fpr},
    worker: {name: "taxfinanceai-qa", version_id: $ver, tail_events: $ev, outcomes: $out},
@@ -714,6 +751,7 @@ echo "$RESULT_JSON"
 echo "-----8<-----"
 [ -n "$ORIGIN" ] && echo "QA Worker URL (keep it out of Git): $ORIGIN"
 echo "Run files: $RUN (no secrets). Secrets stay in $STATE/secrets.env."
+[ -n "$ARCH_DIR" ] && echo "UPGRADE archive identity: $ARCH_DIR (synthetic age identity; keep it out of Git)"
 [ -n "$BK_DIR" ] && echo "BACKUP phase files: $BK_DIR (synthetic test key pair and the local Drive folder; keep it out of Git)"
 if [ "$RESULT_4" = PASS ]; then
   echo "K4: agent registered on $DB_U. Next, docs/runbook/TFAI_K4_Backup_Setup.md: Script Property TFAI_K2_URL is the"
