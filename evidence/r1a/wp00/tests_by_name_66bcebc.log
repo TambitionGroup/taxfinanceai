@@ -1,0 +1,259 @@
+COMMIT 66bcebc64e77079c88feeb63108a9d4f9839de2b
+$ ops/run_tests.sh -v -p no:cacheprovider -rfEs tests/test_wp00_single_user.py tests/test_wp00_scope_guard.py tests/test_b03_membership.py tests/test_b06_proposals.py tests/test_b11_inventory.py tests/test_static_inventory.py
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying proposals.0002_settings... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying skills.0005_r14_manual_result... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying operations.0010_p1_phase1... OK
+  Applying tenancy.0013_wp00_single_user... OK
+  Applying operations.0011_wp00_scope_guard... OK
+  Applying tenancy.0014_wp00_one_account... OK
+INSTALL_OK db=tfai_test_main
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- <repo>/.venv/bin/python
+TFAI_RUN_ID=adhoc-9a7a93 COMMIT=66bcebc64e77079c88feeb63108a9d4f9839de2b
+rootdir: <repo>
+configfile: pytest.ini
+collecting ... collected 141 items
+
+tests/test_wp00_single_user.py::test_every_membership_is_owner_and_the_constraint_refuses_any_other_role PASSED [  0%]
+tests/test_wp00_single_user.py::test_every_action_belongs_to_the_one_role PASSED [  1%]
+tests/test_wp00_single_user.py::test_removed_tools_are_not_in_the_catalogue_and_answer_unknown_tool PASSED [  2%]
+tests/test_wp00_single_user.py::test_the_runtime_role_cannot_execute_the_removed_functions PASSED [  2%]
+tests/test_wp00_single_user.py::test_settings_requests_cannot_reach_membership_or_provider_policy PASSED [  3%]
+tests/test_wp00_single_user.py::test_provisioning_refuses_a_second_user PASSED [  4%]
+tests/test_wp00_single_user.py::test_the_client_company_entitlement_cannot_be_granted PASSED [  4%]
+tests/test_wp00_single_user.py::test_no_web_route_invites_accepts_or_changes_a_membership PASSED [  5%]
+tests/test_wp00_single_user.py::test_a_fresh_installation_has_exactly_one_user PASSED [  6%]
+tests/test_wp00_single_user.py::test_the_migration_converts_r0_rows_with_an_audit_event_and_deletes_nothing PASSED [  7%]
+tests/test_wp00_single_user.py::test_the_migration_stops_unchanged_when_a_second_person_holds_an_active_membership PASSED [  7%]
+tests/test_wp00_single_user.py::test_bootstrap_refuses_an_installation_that_already_has_an_account PASSED [  8%]
+tests/test_wp00_single_user.py::test_the_operator_cannot_reactivate_a_second_account_while_the_user_is_active PASSED [  9%]
+tests/test_wp00_single_user.py::test_no_account_but_the_holder_of_the_memberships_can_be_reactivated_and_the_one_user_can PASSED [  9%]
+tests/test_wp00_scope_guard.py::test_every_tool_web_operation_job_and_command_is_classified_and_none_files_posts_or_pays PASSED [ 10%]
+tests/test_wp00_scope_guard.py::test_an_injected_catalogue_tool_fails_the_guard PASSED [ 11%]
+tests/test_wp00_scope_guard.py::test_a_filing_posting_or_payment_effect_fails_the_guard[FILE] PASSED [ 12%]
+tests/test_wp00_scope_guard.py::test_a_filing_posting_or_payment_effect_fails_the_guard[LEDGER_POST] PASSED [ 12%]
+tests/test_wp00_scope_guard.py::test_a_filing_posting_or_payment_effect_fails_the_guard[PAYMENT] PASSED [ 13%]
+tests/test_wp00_scope_guard.py::test_an_injected_web_operation_with_a_payment_endpoint_fails_the_guard PASSED [ 14%]
+tests/test_wp00_scope_guard.py::test_an_injected_scheduled_job_fails_the_guard PASSED [ 14%]
+tests/test_wp00_scope_guard.py::test_an_injected_operator_command_that_reaches_a_ledger_host_fails_the_guard PASSED [ 15%]
+tests/test_wp00_scope_guard.py::test_registry_errors_fail_the_guard PASSED [ 16%]
+tests/test_wp00_scope_guard.py::test_a_double_quoted_payment_route_fails_the_guard PASSED [ 17%]
+tests/test_wp00_scope_guard.py::test_a_dispatch_table_or_computed_route_fails_the_guard[dispatch table-const PAY_ROUTES = { ['/app/' + 'pay']: (r) => r };  // synthetic\n-  if (PAY_ROUTES[path]) return PAY_ROUTES[path](request);  // synthetic\n] PASSED [ 17%]
+tests/test_wp00_scope_guard.py::test_a_dispatch_table_or_computed_route_fails_the_guard[computed comparison--  if (path.slice(5) === atob('cGF5')) return html('Paid', '', 200);  // synthetic\n] PASSED [ 18%]
+tests/test_wp00_scope_guard.py::test_a_dispatch_table_or_computed_route_fails_the_guard[route helper-const routeOf = (p) => ({ pay: 1 })[p.split('/').pop()];  // synthetic\n-  if (routeOf(url.pathname)) return html('Paid', '', 200);  // synthetic\n] PASSED [ 19%]
+tests/test_wp00_scope_guard.py::test_a_dispatch_table_or_computed_route_fails_the_guard[concatenated literal--  if (path === '/app/' + 'pay') return html('Paid', '', 200);  // synthetic\n] PASSED [ 19%]
+tests/test_wp00_scope_guard.py::test_a_dynamically_assembled_payment_endpoint_fails_the_guard[assembled host-call0] PASSED [ 20%]
+tests/test_wp00_scope_guard.py::test_a_dynamically_assembled_payment_endpoint_fails_the_guard[encoded endpoint-  return fetchImpl(atob('aHR0cHM6Ly9hcGkuc3RyaXBlLmNvbS92MS9jaGFyZ2Vz'), { method: 'POST' });\n] PASSED [ 21%]
+tests/test_wp00_scope_guard.py::test_a_dynamically_assembled_payment_endpoint_fails_the_guard[configured endpoint-  return fetchImpl(env.SETTLE_URL, { method: 'POST' });\n] PASSED [ 21%]
+tests/test_wp00_scope_guard.py::test_a_scheduled_worker_effect_fails_the_guard PASSED [ 22%]
+tests/test_wp00_scope_guard.py::test_an_operator_outbound_effect_to_a_computed_url_fails_the_guard PASSED [ 23%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[eval-export const f = (s) => eval(s);\n-eval is not allowed in the Worker] PASSED [ 24%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[new Function-export const f = new Function('u', 'return fetch(u)');\n-new Function is not allowed] PASSED [ 24%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[dynamic import-export const f = (m) => import(m);\n-dynamic import() is not allowed] PASSED [ 25%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[WebSocket-export const f = (u) => new WebSocket(u);\n-WebSocket is not allowed] PASSED [ 26%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[raw socket-import { connect } from 'cloudflare:sockets';\nexport const f = (h) => connect(h);\n-raw sockets (cloudflare:sockets) are not allowed] PASSED [ 26%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[global fetch-export const f = (u) => fetch(u);\n-the global fetch is used outside egress.js] PASSED [ 27%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[globalThis-export const f = (u) => globalThis['fe' + 'tch'](u);\n-the global globalThis is used outside] PASSED [ 28%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[destructured path-export const f = ({ pathname }) => pathname;\n-a path is bound by destructuring] PASSED [ 29%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[provider route list-export const c = { apiRoute: ['/mcp', '/pay'] };\n-apiRoute is not one literal path] PASSED [ 29%]
+tests/test_wp00_scope_guard.py::test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says[unreadable-export const f = (s) => s.replace(/[/g, '');\n-cannot be read as JavaScript] PASSED [ 30%]
+tests/test_wp00_scope_guard.py::test_the_worker_is_read_as_tokens_not_as_text PASSED [ 31%]
+tests/test_wp00_scope_guard.py::test_the_worker_runtime_egress_allowlist_refuses_every_other_origin PASSED [ 31%]
+tests/test_wp00_scope_guard.py::test_the_operator_runtime_egress_allowlist_refuses_every_other_host PASSED [ 32%]
+tests/test_wp00_scope_guard.py::test_the_command_line_guard_checks_the_static_surfaces PASSED [ 33%]
+tests/test_wp00_scope_guard.py::test_the_draft_marker_is_the_canonical_ascii_string PASSED [ 34%]
+tests/test_wp00_scope_guard.py::test_a_t2_output_without_the_exact_marker_is_refused[no marker in the name-T2 draft 2026.pdf-DRAFT - prepared for CPA review - not filed] PASSED [ 34%]
+tests/test_wp00_scope_guard.py::test_a_t2_output_without_the_exact_marker_is_refused[marker not at the start of the name-Synthetic DRAFT - prepared for CPA review - not filed T2.pdf-DRAFT - prepared for CPA review - not filed] PASSED [ 35%]
+tests/test_wp00_scope_guard.py::test_a_t2_output_without_the_exact_marker_is_refused[no marker in the content-DRAFT - prepared for CPA review - not filed T2 2026.pdf-T2 schedule 1 synthetic] PASSED [ 36%]
+tests/test_wp00_scope_guard.py::test_a_t2_output_without_the_exact_marker_is_refused[en dash-DRAFT \u2013 prepared for CPA review \u2013 not filed T2.pdf-DRAFT \u2013 prepared for CPA review \u2013 not filed] PASSED [ 36%]
+tests/test_wp00_scope_guard.py::test_a_t2_output_without_the_exact_marker_is_refused[em dash-DRAFT \u2014 prepared for CPA review \u2014 not filed T2.pdf-DRAFT \u2014 prepared for CPA review \u2014 not filed] PASSED [ 37%]
+tests/test_wp00_scope_guard.py::test_a_t2_output_without_the_exact_marker_is_refused[doubled space-DRAFT - prepared  for CPA review - not filed T2.pdf-DRAFT - prepared  for CPA review - not filed] PASSED [ 38%]
+tests/test_wp00_scope_guard.py::test_a_t2_output_without_the_exact_marker_is_refused[lower case-draft - prepared for cpa review - not filed T2.pdf-draft - prepared for cpa review - not filed] PASSED [ 39%]
+tests/test_wp00_scope_guard.py::test_a_t2_output_without_the_exact_marker_is_refused[upper case-DRAFT - PREPARED FOR CPA REVIEW - NOT FILED T2.pdf-DRAFT - PREPARED FOR CPA REVIEW - NOT FILED] PASSED [ 39%]
+tests/test_wp00_scope_guard.py::test_a_t2_output_without_the_exact_marker_is_refused[no-break space-DRAFT\xa0- prepared for CPA review - not filed T2.pdf-DRAFT\xa0- prepared for CPA review - not filed] PASSED [ 40%]
+tests/test_wp00_scope_guard.py::test_other_outputs_pass_and_the_runtime_role_cannot_reach_the_check PASSED [ 41%]
+tests/test_b03_membership.py::test_clean_install_security_catalog PASSED [ 41%]
+tests/test_b03_membership.py::test_first_company_entitled_user_becomes_sole_owner PASSED [ 42%]
+tests/test_b03_membership.py::test_creation_requires_installation_entitlement PASSED [ 43%]
+tests/test_b03_membership.py::test_entitlement_cannot_be_self_granted PASSED [ 43%]
+tests/test_b03_membership.py::test_role_check_constraint_accepts_only_owner_even_for_superuser[USER] PASSED [ 44%]
+tests/test_b03_membership.py::test_role_check_constraint_accepts_only_owner_even_for_superuser[CPA] PASSED [ 45%]
+tests/test_b03_membership.py::test_role_check_constraint_accepts_only_owner_even_for_superuser[STAFF] PASSED [ 46%]
+tests/test_b03_membership.py::test_role_check_constraint_accepts_only_owner_even_for_superuser[REVIEWER] PASSED [ 46%]
+tests/test_b03_membership.py::test_role_check_constraint_accepts_only_owner_even_for_superuser[AUDITOR] PASSED [ 47%]
+tests/test_b03_membership.py::test_role_check_constraint_accepts_only_owner_even_for_superuser[owner] PASSED [ 48%]
+tests/test_b03_membership.py::test_role_check_constraint_accepts_only_owner_even_for_superuser[] PASSED [ 48%]
+tests/test_b03_membership.py::test_unauthorized_function_calls PASSED    [ 49%]
+tests/test_b03_membership.py::test_revoked_member_cannot_act PASSED      [ 50%]
+tests/test_b03_membership.py::test_backstop_rejects_ownerless_active_company_at_commit PASSED [ 51%]
+tests/test_b03_membership.py::test_pending_workspace_is_draft_preparation_only PASSED [ 51%]
+tests/test_b03_membership.py::test_no_self_registration_route PASSED     [ 52%]
+tests/test_b03_membership.py::test_operator_entitlement_revocation_and_audit PASSED [ 53%]
+tests/test_b03_membership.py::test_deactivating_last_active_account_owner_is_refused PASSED [ 53%]
+tests/test_b03_membership.py::test_backstop_rejects_direct_deactivation_of_last_active_account_owner PASSED [ 54%]
+tests/test_b03_membership.py::test_operator_deactivation_ends_sessions_and_reactivation_restores_sign_in_only PASSED [ 55%]
+tests/test_b03_membership.py::test_account_command_input_errors PASSED   [ 56%]
+tests/test_b03_membership.py::test_company_form_is_no_store PASSED       [ 56%]
+tests/test_b06_proposals.py::test_only_a_member_can_decide_and_every_member_is_an_owner PASSED [ 57%]
+tests/test_b06_proposals.py::test_owner_approves_one_and_rejects_another_both_audited PASSED [ 58%]
+tests/test_b06_proposals.py::test_decision_binds_the_exact_version_and_hash_shown PASSED [ 58%]
+tests/test_b06_proposals.py::test_text_claiming_approval_creates_no_confirmation PASSED [ 59%]
+tests/test_b06_proposals.py::test_unbalanced_or_unlinked_proposals_cannot_reach_pending_approval PASSED [ 60%]
+tests/test_b06_proposals.py::test_bill_requires_unpaid_evidence_and_transfers_are_never_expenses PASSED [ 60%]
+tests/test_b06_proposals.py::test_edit_returns_to_proposed_and_approval_reruns_validation PASSED [ 61%]
+tests/test_b06_proposals.py::test_new_version_supersedes_the_approval PASSED [ 62%]
+tests/test_b06_proposals.py::test_material_profile_change_requires_reconfirmation PASSED [ 63%]
+tests/test_b06_proposals.py::test_revoking_the_confirming_owner_requires_reconfirmation PASSED [ 63%]
+tests/test_b06_proposals.py::test_account_deactivation_supersedes_atomically PASSED [ 64%]
+tests/test_b06_proposals.py::test_high_exception_on_a_linked_source_supersedes_and_resolution_does_not_restore PASSED [ 65%]
+tests/test_b06_proposals.py::test_only_an_actionable_approval_yields_instructions PASSED [ 65%]
+tests/test_b06_proposals.py::test_attestation_consumes_the_approval_and_later_events_change_nothing PASSED [ 66%]
+tests/test_b06_proposals.py::test_adjustment_targets_a_posted_proposal_and_only_one_is_open PASSED [ 67%]
+tests/test_b06_proposals.py::test_withdraw_by_creator_or_owner_before_approval PASSED [ 68%]
+tests/test_b06_proposals.py::test_maintenance_refuses_every_proposal_transition PASSED [ 68%]
+tests/test_b06_proposals.py::test_resolving_exceptions_never_approves PASSED [ 69%]
+tests/test_b06_proposals.py::test_foreign_proposal_ids_are_indistinguishable_from_absent PASSED [ 70%]
+tests/test_b06_proposals.py::test_database_guards_hold_against_direct_runtime_sql PASSED [ 70%]
+tests/test_b11_inventory.py::test_tool_catalogue_is_the_reviewed_allowlist_with_consistent_functions PASSED [ 71%]
+tests/test_b11_inventory.py::test_routes_commands_and_workers_match_the_allowlist PASSED [ 72%]
+tests/test_b11_inventory.py::test_ai_adapters_have_no_network_or_database_access PASSED [ 73%]
+tests/test_b11_inventory.py::test_the_guard_is_installed_and_refuses_outbound_connections PASSED [ 73%]
+tests/test_b11_inventory.py::test_processing_sources_makes_no_outbound_call PASSED [ 74%]
+tests/test_b11_inventory.py::test_ledger_readback_and_reconcile_flows_make_no_outbound_call PASSED [ 75%]
+tests/test_static_inventory.py::test_product_code_inventory_is_clean PASSED [ 75%]
+tests/test_static_inventory.py::test_product_sql_files_never_set_tenant_context PASSED [ 76%]
+tests/test_static_inventory.py::test_scanner_accepts_the_approved_middleware_shape PASSED [ 77%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute(f'SELECT * FROM t WHERE id = {cid}')\n-built SQL (JoinedStr)] PASSED [ 78%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute('SELECT %s' % cid)\n-built SQL (BinOp)] PASSED [ 78%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute('SELECT {}'.format(cid))\n-built SQL (Call)] PASSED [ 79%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute(sql='SELECT ' + cid)\n-built SQL (BinOp)] PASSED [ 80%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, cid):\n    c.execute(query=f'SELECT {cid}')\n-built SQL (JoinedStr)] PASSED [ 80%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def run(c, sql):\n    c.execute(sql)\n\ndef g(c, x):\n    run(c, 'SELECT ' + x)\n-run() called with non-literal SQL] PASSED [ 81%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def run(c, sql):\n    sql = sql + ' --'\n    c.execute(sql)\n\ndef g(c):\n    run(c, 'SELECT 1')\n-rebound] PASSED [ 82%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def run(c, sql):\n    c.execute(sql)\n\ndef g(c):\n    f = run\n    f(c, 'SELECT 1')\n-referenced without a call] PASSED [ 82%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, s):\n    ex = c.execute\n    ex(s)\n-aliased or passed without a call] PASSED [ 83%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, s):\n    getattr(c, 'execute')(s)\n-getattr of execute] PASSED [ 84%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-from django.db.models.expressions import RawSQL as R\n-import of a raw-SQL API] PASSED [ 85%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(qs):\n    return qs.raw('SELECT 1')\n-raw() is not permitted] PASSED [ 85%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-Q = 'SELECT 1'\ndef f(c, x):\n    global Q\n    Q = Q + x\n    c.execute(Q)\n-execute() of non-literal 'Q'] PASSED [ 86%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(c, v):\n    c.execute("SELECT SET_CONFIG('app.company_id', %s, true)", [v])\n-tenant-context literal] PASSED [ 87%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/x.py-def f(request):\n    set_local(COMPANY_KEY, request.GET['c'])\n-unexpected tenant context write] PASSED [ 87%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/migrations/0099_x.py-from django.db import migrations\ndef ops(v):\n    return migrations.RunSQL(sql=['SELECT ' + v])\n-RunSQL with built SQL] PASSED [ 88%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src16-membership query lacks status='ACTIVE'] PASSED [ 89%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src17-membership query lacks user_id=request.user.pk] PASSED [ 90%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src18-company context set before membership check] PASSED [ 90%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src19-company_id must be bound once] PASSED [ 91%]
+tests/test_static_inventory.py::test_scanner_detects_synthetic_violations[tenancy/middleware.py-src20-single top-level statement] PASSED [ 92%]
+tests/test_static_inventory.py::test_scanner_detects_cross_module_helper_misuse PASSED [ 92%]
+tests/test_static_inventory.py::test_scanner_detects_tenant_setting_in_sql_files PASSED [ 93%]
+tests/test_static_inventory.py::test_boundary_change_on_real_middleware_requires_review[status="ACTIVE")\n            .first()-status="ACTIVE") | Membership.objects.all()\n            .first()] PASSED [ 94%]
+tests/test_static_inventory.py::test_boundary_change_on_real_middleware_requires_review[status="ACTIVE")\n            .first()-status="ACTIVE").exclude(role="NONE")\n            .first()] PASSED [ 95%]
+tests/test_static_inventory.py::test_boundary_change_on_real_middleware_requires_review[.filter(company_id=company_id, user_id=request.user.pk, status="ACTIVE")-new2] PASSED [ 95%]
+tests/test_static_inventory.py::test_boundary_change_on_real_middleware_requires_review[if membership is None:-if membership is None and request.method != "OPTIONS":] PASSED [ 96%]
+tests/test_static_inventory.py::test_boundary_change_on_real_context_module_requires_review PASSED [ 97%]
+tests/test_static_inventory.py::test_migration_sql_sources_are_reviewed_and_scanned[from django.db import migrations\ndef ops(v):\n    return migrations.RunSQL(['SELECT ' + v])\n-RunSQL with built SQL] PASSED [ 97%]
+tests/test_static_inventory.py::test_migration_sql_sources_are_reviewed_and_scanned[src1-RunSQL with built SQL] PASSED [ 98%]
+tests/test_static_inventory.py::test_migration_sql_sources_are_reviewed_and_scanned[src2-not a reviewed, scanned tenancy/sql file] PASSED [ 99%]
+tests/test_static_inventory.py::test_migration_sql_sources_are_reviewed_and_scanned[src3-not a reviewed, scanned tenancy/sql file] PASSED [100%]
+
+============================= 141 passed in 48.83s =============================
+exit 0
+
+$ (cd worker && node --import ./test/register.mjs --test --test-reporter=spec test/egress.test.mjs test/static.test.mjs)
+✔ the allowlist is the Google token origin only; the database origin is admitted from the configuration (1.844037ms)
+✔ a payment endpoint, literal or dynamically assembled, is refused before the inner fetch runs (26.85028ms)
+✔ the database origin passes only once admitted, and only for this installation (0.726223ms)
+✔ the Neon HTTP driver goes through the allowlist and reaches only the admitted database origin (3.60165ms)
+✔ the Google token exchange uses the guarded fetch it is given; it has no unguarded default (0.834787ms)
+✔ (d) the production entry guards the global fetch, so a scheduled handler cannot reach another host (0.527397ms)
+✔ fetch is used only for the Google token endpoint (2.532633ms)
+✔ WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded (0.948917ms)
+✔ wrangler.toml holds no secret values (0.206214ms)
+✔ H-2 §12: no R2 binding, R2 secret, presigning library or Drive API anywhere in the Worker (0.629067ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 167.844949
+exit 0

@@ -1,0 +1,30 @@
+{
+ "actual": "not run",
+ "command": "release/qa/qa_run.sh <PR head> on the QA Neon project and the QA Worker (Owner-run)",
+ "commit": "66bcebc64e77079c88feeb63108a9d4f9839de2b",
+ "created_at": "2026-12-17T18:00:46Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "UPGRADE, INTERRUPT and WORKER pass; ~/.tfai-qa holds no secret afterwards",
+ "issue_links": [],
+ "output": null,
+ "reason": "The builder container cannot reach Neon or Cloudflare; a run by the Owner with release/qa/qa_run.sh would confirm WP00-REV-003 on the real QA project",
+ "record_id": "EV-20261217T180046Z-ce86bc",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-006",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": "QA_DEPLOYMENT",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

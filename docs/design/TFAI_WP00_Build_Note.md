@@ -248,3 +248,14 @@ The WP-01 and WP-09a branches (#48, #51, #53) are made from the WP-00 branch bef
 ### 13.5 Builder test results of the correction
 
 All results below are builder results on the commit each row names; none is independent verification. Earlier records are kept unchanged.
+
+| Commit | Run | Result | Evidence |
+|---|---|---|---|
+| `4d1870c` | Whole suite (`ops/run_tests.sh`, local PostgreSQL 17.12) | 2 failed, 869 passed, 2 skipped (no Docker daemon): `test_static_inventory` (migration 0014 read its SQL through a helper variable, not the reviewed form the static rule accepts) and `test_b11_inventory` (`tfai_site/egress.py` imports `socket`, which the reviewed Operator network allowlist did not list). Fixed in `66bcebc` | `evidence/r1a/wp00/full_suite_4d1870c.log`, FAIL record `EV-20261217T180032Z-ee515a` |
+| `66bcebc` | Whole suite | 871 passed, 2 skipped (no Docker daemon), 0 failed | `evidence/r1a/wp00/full_suite_66bcebc.log`, PASS record `EV-20261217T180046Z-c1e45c` (`retest_of` the FAIL record) |
+| `66bcebc` | The review's tests by name (`test_wp00_single_user`, `test_wp00_scope_guard`, `test_b03_membership`, `test_b06_proposals`, `test_b11_inventory`, `test_static_inventory`) and the Node tests `egress.test.mjs`, `static.test.mjs` | 141 passed, 0 failed; Node 10 passed, 0 failed | `evidence/r1a/wp00/tests_by_name_66bcebc.log`, record `EV-20261217T180046Z-d0b21a` |
+| `66bcebc` | `tools/id_consistency.py --pre-deployment R1a --work-packet WP-00`; `tools/id_consistency.py`; `tools/issue_log.py`; `tools/scope_guard.py` | ID_CONSISTENCY PASS twice; ISSUE_LOG PASS (27 issues); SCOPE_GUARD PASS | `evidence/r1a/wp00/checks_66bcebc.log`, record `EV-20261217T180046Z-d5db8d` |
+| `66bcebc` | `release/qa/qa_run.sh` builder dry run 5 on a fresh simulated QA project: run 1 all phases with a synthetic `secrets.env` left in the state folder, run 2 `--database-only` | Both runs UPGRADE PASS and INTERRUPT PASS; run 1 WORKER FAIL only on `tail_events_seen` (the stand-in cannot reach Cloudflare). `secrets.env` removed; none of the 64 state files holds any of the 14 generated values, the owner password, a removed value or a connection string; after run 2 the run-1 role passwords are refused and the run-2 ones accepted | `evidence/r1a/wp00/qa_dry_run_5.log`, record `EV-20261217T180046Z-8c454c` |
+| `66bcebc` | QA Neon project and QA Worker | NOT_EXECUTED: the builder container cannot reach Neon or Cloudflare; an Owner run of `release/qa/qa_run.sh` would confirm WP00-REV-003 on the real QA project | record `EV-20261217T180046Z-ce86bc` |
+
+The commit after `66bcebc` adds only these evidence files and this table. The automatic CI job runs on every push; its result is builder evidence only and is not recorded here.

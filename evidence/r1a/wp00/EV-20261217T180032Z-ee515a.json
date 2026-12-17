@@ -1,0 +1,39 @@
+{
+ "actual": "2 failed, 869 passed, 2 skipped (no Docker daemon): test_static_inventory (migration 0014 read its SQL through a helper variable, not the reviewed form) and test_b11_inventory (tfai_site/egress.py imports socket, not in the reviewed Operator network allowlist). Fixed in 66bcebc",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs",
+ "commit": "4d1870ce9ce6566aa812638e70ceba26c0910aa7",
+ "created_at": "2026-12-17T18:00:32Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp00/full_suite_4d1870c.log",
+  "sha256": "812b43c5856fe38e229373757735c6cf48204c16bad857c301ad596c145d669e"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T180032Z-ee515a",
+ "requirement_ids": [
+  "SET-001",
+  "SET-012",
+  "CORE-003",
+  "CORE-016"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-00"
+}
