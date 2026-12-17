@@ -31,6 +31,10 @@ behaviour:
 * the Worker's runtime egress allowlist (``worker/src/egress.js`` ``EGRESS_ORIGINS``) must equal the registry's
   ``egress.worker_origins``, and the Operator's (``tfai_site/egress.py`` ``EGRESS_HOSTS``) the union of the hosts
   declared for the Operator commands; every one of them is on the host allowlist and none is forbidden;
+* the Apps Script agent in ``agent/`` (WP-09a K4) is read with the same tokens: its time triggers are scheduled jobs;
+  its manifest's explicit ``oauthScopes`` and advanced services (Apps Script's runtime allowlist for the script) and,
+  per source, its location literals, ``UrlFetchApp`` calls with their destination and the count of each Apps Script
+  service form its reviewed surface (``agent_surface``); ``eval``, ``globalThis`` and the Function constructor fail;
 * every product Python module's network, process and dynamic-code capabilities (imports such as ``urllib.request``,
   ``socket``, ``subprocess``; calls such as ``os.system``, ``__import__``, ``exec``) are read with ``ast`` and must
   equal the reviewed ``product_network`` entry, so an Operator module that gains a way to reach a computed URL fails

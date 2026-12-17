@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { neonConfig } from '@neondatabase/serverless';
+import { neonBackupQuery } from '../src/backup.js';
 import { neonQuery } from '../src/db.js';
 import { admitDatabase, EGRESS_ORIGINS, egressFetch, guardedFetch, installGlobalEgress, originsOfDatabase }
   from '../src/egress.js';
@@ -98,4 +99,29 @@ test('(d) the production entry guards the global fetch, so a scheduled handler c
   await assert.rejects(scheduled(), refused('https://api.stripe.com'));
   await scope.fetch(GOOGLE_TOKEN, { method: 'POST' });
   assert.deepEqual(r.seen, [GOOGLE_TOKEN]);
+});
+
+test('WP-09a: the backup login reaches only the database origin of this installation', async () => {
+  const platform = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (input) => {
+    seen.push(String(input));
+    return Response.json({ fields: [{ name: 'r', dataTypeID: 25 }], rows: [['ok']], command: 'SELECT', rowCount: 1 });
+  };
+  const mine = 'postgresql://synthetic:pw@ep-synthetic-0001.region.example.test/tfai';
+  try {
+    const same = neonBackupQuery('postgresql://synthetic-backup:pw@ep-synthetic-0001.region.example.test/tfai', mine);
+    await same('SELECT 1 AS r', []).catch(() => {});
+    await same('SELECT 1 AS r', [], { repeatableRead: true }).catch(() => {});
+    assert.deepEqual(seen, ['https://api.region.example.test/sql', 'https://api.region.example.test/sql']);
+    // a BACKUP_DATABASE_URL that names another host, or no DATABASE_URL at all: refused before any request
+    const other = neonBackupQuery('postgresql://synthetic-backup:pw@ep-other-0002.elsewhere.example.test/tfai', mine);
+    await assert.rejects(other('SELECT 1 AS r', []), /E-EGRESS-REFUSED/);
+    const unbound = neonBackupQuery('postgresql://synthetic-backup:pw@ep-synthetic-0001.region.example.test/tfai', undefined);
+    await assert.rejects(unbound('SELECT 1 AS r', []), /E-EGRESS-REFUSED/);
+    assert.equal(seen.length, 2);
+  } finally {
+    globalThis.fetch = platform;
+    admitDatabase('');
+  }
 });
