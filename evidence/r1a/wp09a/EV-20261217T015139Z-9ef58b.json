@@ -1,0 +1,37 @@
+{
+ "actual": "11 of 11 checks true (health, schema head 8, bindings, SYNTHETIC, register 201, MCP 401, signed-out /app sign-in page only, OAuth metadata 200, unsigned agent request refused by K3 through the tfai_backup login, 37 tail events all ok, no exceededCpu)",
+ "command": "release/qa/qa_run.sh 8dd385c --k4, phase WORKER (QA Worker taxfinanceai-qa)",
+ "commit": "8dd385cc0ab392530b7b8cc4547a8188c70fff48",
+ "created_at": "2026-12-17T01:51:39Z",
+ "environment": {
+  "kind": "QA_WORKER",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.175.0"
+  }
+ },
+ "executor": {
+  "name": "Owner-run (Walter) with the builder's QA script; recorded by Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every WORKER check true",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_run_owner_20261217T014723Z.log",
+  "sha256": "9034d9111877dc3449dc873b964d0868053535bd234f2997a3698a8226d5d49e"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T015139Z-9ef58b",
+ "requirement_ids": [
+  "OPS-006",
+  "OPS-009"
+ ],
+ "retest_of": "EV-20261217T015139Z-6a6148",
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "QA_DEPLOYMENT",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

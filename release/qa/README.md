@@ -42,7 +42,7 @@ Use the **Ubuntu-24.04 (WSL) terminal**, not MSYS2 UCRT64 or Git Bash (Known iss
 
 ```bash
 cd ~/taxfinanceai                                   # your checkout (its .venv is used)
-git fetch origin r1a/wp-00-engineering-base
+git fetch origin <branch>                          # the branch named in the project thread, e.g. r1a/wp-09a-backup
 git worktree add --detach ~/tfai-qa-src <commit>    # the commit named in the project thread
 bash ~/tfai-qa-src/release/qa/qa_run.sh <commit>
 ```
