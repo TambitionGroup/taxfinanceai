@@ -197,6 +197,11 @@ class Command(BaseCommand):
                                                          'manifest_sha256', detail->>'manifest_sha256') AS x,
                                       row_number() OVER (ORDER BY run_no DESC) AS n
                                  FROM tfai_bk.backup_run WHERE outcome = 'PRUNED') p),
+            -- authorized, trash step not reported yet: K4 retries it the next night (W9A1-REV-001)
+            'prune_pending', (SELECT coalesce(jsonb_agg(jsonb_build_object('set_id', set_id, 'authorized_at', prune_authorized_at,
+                                                                           'manifest_sha256', manifest_sha256)
+                                                        ORDER BY prune_authorized_at), '[]')
+                                FROM tfai_bk.backup_set WHERE prune_authorized_at IS NOT NULL AND pruned_at IS NULL),
             'agents', (SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.registered_at), '[]') FROM public.tfai_agent a))"""))
 
     # ------------------------------------------------------------------ writes

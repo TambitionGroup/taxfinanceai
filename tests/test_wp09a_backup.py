@@ -560,7 +560,7 @@ def test_backup_login_reaches_the_six_signed_tools_and_no_table(w):
                   "SELECT tfai_bk.part(gen_random_uuid(), gen_random_uuid(), 'tfai_company', 0)",
                   "SELECT tfai_bk.complete(gen_random_uuid(), gen_random_uuid(), '{}')",
                   "SELECT tfai_bk.release(gen_random_uuid(), gen_random_uuid(), '{}')",
-                  "SELECT tfai_bk.prune(gen_random_uuid(), gen_random_uuid(), repeat('0', 64))",
+                  "SELECT tfai_bk.prune(gen_random_uuid(), gen_random_uuid(), repeat('0', 64), false)",
                   "SELECT tfai_bk.retention()", "SELECT tfai_bk.installation_year_end()",
                   "SELECT tfai_bk.agent_entry('agent_backup_begin', '{}', '{}', '{}')",
                   "SELECT public.tfai_agent_check('{}', 'agent_backup_begin', 'INSTALLATION', '{}', '{}', true)",

@@ -11,16 +11,19 @@
  *   5-8. begin a new set (K3 skips a night without a business change), write every part to
  *      TFAI-Backups/<set_id>/<set_id>.<table>.<nnnnn>.pgp and re-read it, then the manifest, then the completion
  *      marker last, verify the folder and report to K3 (agent_backup_complete);
- *   9. retention: for each set K3 names, check that the folder is that set (marker and manifest hash), have K3 log the
- *      pruning (agent_backup_prune; FU-7), then move the folder to the Drive trash (recoverable for 30 days).
+ *   9. retention: for each set K3 names, check that the folder is that set (marker and manifest hash), have K3 authorize
+ *      and log the pruning (agent_backup_prune; FU-7), move the folder to the Drive trash (recoverable for 30 days),
+ *      then report the trash step (agent_backup_prune, trashed true), which K3 records as the pruning. A set K3
+ *      names as authorized was left half done (a Drive fault, a lost answer): its folder is trashed now, or found in
+ *      the trash, and the trash step reported.
  *
  * Every call is signed as FSD FU-1 "Canonical signed bytes" defines and goes to the Worker's backup module
  * (POST <K2>/agent/v1/<tool>). The registration code (TFAI-AGENT-1.<agent id>.<key>) is kept in Script Properties
  * (FU-1 step 2) and is never logged. K4 decides nothing about which set to keep: K3 does (tfai_bk.retention).
  *
  * Deletion (NFR-013): K4 never deletes a file forever. It moves to the trash only (a) a damaged or duplicate copy of a
- * file of the open set it is writing, before writing it again (writeFile_), and (b) the folder of a set that K3 has
- * just logged as pruned (pruneSet_). Folders K3 does not name, unfinished folders and everything outside
+ * file of the open set it is writing, before writing it again (writeFile_), and (b) the folder of a set whose pruning
+ * K3 has authorized and logged (trashSet_). Folders K3 does not name, unfinished folders and everything outside
  * TFAI-Backups are never touched.
  *
  * Setup (docs/runbook/TFAI_K4_Backup_Setup.md): Script Properties TFAI_K2_URL (https://<worker host>, no path) and
@@ -199,7 +202,9 @@ function release_(ctx, root, sid) {
   return { set_id: sid, outcome: outcome };
 }
 
-// BDR §5 and FU-7: K3's decision, applied after checking that each folder is the set K3 names.
+// BDR §5 and FU-7: K3's decision, applied after checking that each folder is the set K3 names. Each pruning has two
+// K3 steps around the Drive step (review TFAI-RR-R1A-WP09A1-001, W9A1-REV-001): authorize (logged), trash, report the
+// trash (recorded as pruned). A Drive fault leaves the set authorized and listed again; the next night finishes it.
 function retention_(ctx, root, ret, out) {
   var list = (ret && ret.prune) || [];
   for (var i = 0; i < list.length; i++) {
@@ -209,43 +214,74 @@ function retention_(ctx, root, ret, out) {
       break;
     }
     var folders = foldersNamed_(root, p.set_id);
+    if (p.authorized === true && folders.length === 0) {
+      // authorized, and its folder is no longer in Drive: trashed on an earlier night whose report K3 did not get
+      var inTrash = foldersNamed_(root, p.set_id, true);
+      if (inTrash.length === 1 && isSetFolder_(inTrash[0], p.set_id, p.manifest_sha256, true)) {
+        reportTrashed_(ctx, p);
+        out.pruned.push(p.set_id);
+        continue;
+      }
+    }
     if (folders.length !== 1) {
       out.alerts.push({ code: folders.length ? 'E-K4-PRUNE-AMBIGUOUS' : 'E-K4-PRUNE-NOT-FOUND', set_id: p.set_id });
       continue;
     }
-    if (!isSetFolder_(folders[0], p.set_id, p.manifest_sha256)) {
+    if (!isSetFolder_(folders[0], p.set_id, p.manifest_sha256, false)) {
       out.alerts.push({ code: 'E-K4-PRUNE-MISMATCH', set_id: p.set_id });
       continue;
     }
     try {
-      pruneSet_(ctx, folders[0], p);
-      out.pruned.push(p.set_id);
+      if (!trashSet_(ctx, folders[0], p)) {
+        out.alerts.push({ code: 'E-K4-PRUNE-DRIVE', set_id: p.set_id });  // authorized; retried the next night
+        continue;
+      }
     } catch (e) {
       if (e.code !== 'E-BK-RETAINED') throw e;
       out.alerts.push({ code: e.code, set_id: p.set_id });  // K3 no longer names it (a drill verified it, say)
+      continue;
     }
+    reportTrashed_(ctx, p);
+    out.pruned.push(p.set_id);
   }
 }
 
-function pruneSet_(ctx, folder, p) {
+// K3 authorizes and logs the pruning, then the folder goes to the Drive trash. Returns false when Drive refused the
+// trash step: the folder stays, the set stays authorized and listed, and the next night tries again.
+function trashSet_(ctx, folder, p) {
   var outcome = k3_(ctx, 'agent_backup_prune', { set_id: p.set_id, manifest_sha256: p.manifest_sha256 }).outcome;
-  if (outcome !== 'PRUNED' && outcome !== 'ALREADY_PRUNED') throw err_('E-K4-PRUNE', outcome);
-  folder.setTrashed(true);  // the Drive trash keeps it for 30 days; nothing is deleted forever
-}
-
-// The folder holds the set: its marker names the set and the manifest hash, and the manifest file has that hash.
-function isSetFolder_(folder, sid, manifestSha) {
-  var files = listFiles_(folder);
-  var marker = one_(files[sid + '.COMPLETE']);
-  var manifest = one_(files[sid + '.manifest.json']);
-  if (!marker || !manifest) return false;
+  if (outcome !== 'AUTHORIZED' && outcome !== 'ALREADY_AUTHORIZED') throw err_('E-K4-PRUNE', outcome);
   try {
-    var m = JSON.parse(text_(marker.getBlob().getBytes()));
-    return m.format === TFAI_BK.MARKER_FORMAT && m.set_id === sid && m.manifest_sha256 === manifestSha
-      && checksum_(manifest) === manifestSha;
+    folder.setTrashed(true);  // the Drive trash keeps it for 30 days; nothing is deleted forever
   } catch (e) {
     return false;
   }
+  return true;
+}
+
+function reportTrashed_(ctx, p) {
+  var outcome = k3_(ctx, 'agent_backup_prune',
+                    { set_id: p.set_id, manifest_sha256: p.manifest_sha256, trashed: true }).outcome;
+  if (outcome !== 'PRUNED' && outcome !== 'ALREADY_PRUNED') throw err_('E-K4-PRUNE', outcome);
+}
+
+// The folder holds the set: its marker names the set and the manifest hash, and the manifest file has that hash. In a
+// trashed folder every file reads as trashed, and a copy trashed while the set was written may be there too: there,
+// some marker and some manifest must match.
+function isSetFolder_(folder, sid, manifestSha, inTrash) {
+  var files = listFiles_(folder, inTrash);
+  var markers = inTrash ? (files[sid + '.COMPLETE'] || []) : [one_(files[sid + '.COMPLETE'])];
+  var manifests = inTrash ? (files[sid + '.manifest.json'] || []) : [one_(files[sid + '.manifest.json'])];
+  var markerOk = markers.some(function (marker) {
+    if (!marker) return false;
+    try {
+      var m = JSON.parse(text_(marker.getBlob().getBytes()));
+      return m.format === TFAI_BK.MARKER_FORMAT && m.set_id === sid && m.manifest_sha256 === manifestSha;
+    } catch (e) {
+      return false;
+    }
+  });
+  return markerOk && manifests.some(function (manifest) { return !!manifest && checksum_(manifest) === manifestSha; });
 }
 
 // BDR §4 step 3: one marker, the manifest hash equal to the marker, a strict file list and every part's SHA-256
@@ -330,22 +366,23 @@ function setFolder_(root, sid, create) {
   throw err_('E-BK-DRIVE-FOLDER', sid + (found.length ? ' has ' + found.length + ' folders' : ' has no folder'));
 }
 
-function foldersNamed_(parent, name) {
+// The folders of that name, not trashed (or, with inTrash, only those in the trash: Drive iterators list both).
+function foldersNamed_(parent, name, inTrash) {
   var out = [];
   var it = parent.getFoldersByName(name);
   while (it.hasNext()) {
     var f = it.next();
-    if (!f.isTrashed()) out.push(f);
+    if (f.isTrashed() === !!inTrash) out.push(f);
   }
   return out;
 }
 
-function listFiles_(folder) {
+function listFiles_(folder, withTrashed) {
   var out = {};
   var it = folder.getFiles();
   while (it.hasNext()) {
     var f = it.next();
-    if (f.isTrashed()) continue;
+    if (f.isTrashed() && !withTrashed) continue;
     (out[f.getName()] = out[f.getName()] || []).push(f);
   }
   return out;

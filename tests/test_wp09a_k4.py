@@ -22,7 +22,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "backup.js"
-NODE_TESTS = 9
+NODE_TESTS = 10
 
 
 @pytest.fixture(scope="module")
@@ -58,8 +58,8 @@ def test_k4_backup_module_against_k2_and_k3(kw):
     assert inst.sql("SELECT count(*) FROM tfai_bk.backup_set WHERE state IN ('MATERIALIZED', 'UPLOADING', 'COMPLETE')") \
         == [(0,)]
     assert inst.sql("SELECT count(*) FROM tfai_bk.backup_part") == [(0,)]
-    runs = [r[0] for r in inst.sql("SELECT outcome FROM tfai_bk.backup_run WHERE agent_id = %s AND outcome <> 'PRUNED' "
-                                   "ORDER BY run_no", [agent])]
+    runs = [r[0] for r in inst.sql("SELECT outcome FROM tfai_bk.backup_run WHERE agent_id = %s "
+                                   "AND outcome NOT IN ('PRUNE_AUTHORIZED', 'PRUNED') ORDER BY run_no", [agent])]
     assert runs == ["MATERIALIZED", "UPLOADING", "COMPLETE",                     # night 1 and its continuation
                     "RELEASED", "SKIPPED_UNCHANGED",                             # night 2
                     "MATERIALIZED", "UPLOADING",                                 # night 3, notice lost
@@ -67,14 +67,25 @@ def test_k4_backup_module_against_k2_and_k3(kw):
                     "MATERIALIZED", "UPLOADING", "COMPLETE",                     # night 5
                     "REFUSED",                                                   # the forged folder
                     "RELEASED", "SKIPPED_UNCHANGED",                             # after the folder was restored
-                    "SKIPPED_UNCHANGED", "SKIPPED_UNCHANGED"]                    # the two retention nights
+                    "SKIPPED_UNCHANGED", "SKIPPED_UNCHANGED",                    # the two retention nights
+                    "SKIPPED_UNCHANGED", "SKIPPED_UNCHANGED", "SKIPPED_UNCHANGED"]  # Drive fault, retry, quiet
     refused = inst.sql("SELECT detail ->> 'code', detail ->> 'method' FROM tfai_bk.backup_run WHERE outcome = 'REFUSED'")
     assert refused == [("E-BK-DRIVE-NOT-VERIFIED", "agent_backup_release")]
-    # every pruning is logged (FU-7) with the set, its date, the rule and the manifest hash, and only those
+    # every pruning is logged (FU-7) with the set, its date, the rule and the manifest hash, and only those: first
+    # authorized before the folder was trashed, then recorded after K4 reported the trash step (W9A1-REV-001)
     pruned = inst.sql("SELECT set_id::text, detail FROM tfai_bk.backup_run WHERE outcome = 'PRUNED' ORDER BY run_no")
     assert [p[0] for p in pruned] == summary["pruned"]
-    assert all(set(p[1]) == {"rule", "set_created_at", "manifest_sha256"} for p in pruned)
+    assert all(set(p[1]) == {"rule", "set_created_at", "manifest_sha256", "authorized_at"} and p[1]["rule"] for p in pruned)
+    authorized = inst.sql("SELECT set_id::text, detail FROM tfai_bk.backup_run WHERE outcome = 'PRUNE_AUTHORIZED' "
+                          "ORDER BY run_no")
+    assert sorted(a[0] for a in authorized) == sorted(summary["pruned"])
+    assert all(set(a[1]) == {"rule", "set_created_at", "manifest_sha256"} for a in authorized)
+    assert inst.sql("SELECT count(*) FROM tfai_bk.backup_run a JOIN tfai_bk.backup_run p ON p.set_id = a.set_id "
+                    "AND p.outcome = 'PRUNED' WHERE a.outcome = 'PRUNE_AUTHORIZED' AND a.run_no < p.run_no "
+                    "AND a.detail ->> 'rule' = p.detail ->> 'rule'")[0][0] == len(summary["pruned"])
     assert inst.sql("SELECT count(*) FROM tfai_bk.backup_set WHERE pruned_at IS NOT NULL")[0][0] == len(summary["pruned"])
+    assert inst.sql("SELECT count(*) FROM tfai_bk.backup_set WHERE prune_authorized_at IS NOT NULL AND pruned_at IS NULL") \
+        == [(0,)]
     assert {a["code"] for a in summary["alerts"]} == {"E-K4-PRUNE-NOT-FOUND", "E-K4-PRUNE-MISMATCH"}
     # the FU-1 refusals of the revoked and the unknown agent are audited
     audited = dict(inst.sql("SELECT detail ->> 'code', count(*) FROM tfai_audit_event WHERE action = 'AGENT_REFUSED' "
@@ -95,15 +106,21 @@ def test_k4_moves_to_the_trash_only_an_open_sets_bad_copy_and_a_logged_pruned_se
     src = K4.read_text(encoding="utf-8")
     fns = _functions(src)
     trashing = sorted(n for n, body in fns.items() if "setTrashed(" in body)
-    assert trashing == ["pruneSet_", "writeFile_"]
+    assert trashing == ["trashSet_", "writeFile_"]
     assert src.count("setTrashed(") == 2
-    # the pruned folder is trashed only after K3 logged its pruning
-    prune = fns["pruneSet_"]
-    assert prune.index("agent_backup_prune") < prune.index("setTrashed(true)")
-    # pruneSet_ is reached only from retention_, after the folder was matched to the set K3 names
-    assert [n for n, body in fns.items() if "pruneSet_(" in body and n != "pruneSet_"] == ["retention_"]
+    # the pruned folder is trashed only after K3 authorized and logged its pruning, and only on that answer
+    prune = fns["trashSet_"]
+    assert prune.index("agent_backup_prune") < prune.index("'AUTHORIZED'") < prune.index("setTrashed(true)")
+    assert "trashed: true" not in prune
+    # the trash step is reported to K3 only after it: by retention_, after trashSet_ or for a folder found in the trash
+    report = fns["reportTrashed_"]
+    assert "trashed: true" in report and src.count("trashed: true") == 1
+    # trashSet_ is reached only from retention_, after the folder was matched to the set K3 names
+    assert [n for n, body in fns.items() if "trashSet_(" in body and n != "trashSet_"] == ["retention_"]
+    assert [n for n, body in fns.items() if "reportTrashed_(" in body and n != "reportTrashed_"] == ["retention_"]
     retention = fns["retention_"]
-    assert retention.index("isSetFolder_(") < retention.index("pruneSet_(")
+    assert retention.index("isSetFolder_(") < retention.index("trashSet_(")
+    assert retention.index("trashSet_(") < retention.rindex("reportTrashed_(")
     for forbidden in ("Drive.Files.remove", "Drive.Files.delete", "emptyTrash", "removeFile", "removeFolder",
                       "setTrashed(false)", ".remove(", "Drive.Files.update", "moveTo("):
         assert forbidden not in src, forbidden

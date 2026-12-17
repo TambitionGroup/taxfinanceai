@@ -25,6 +25,7 @@ export class FakeDrive {
     this.seq = 0;
     this.trashLog = [];
     this.checksumPending = new Set();  // files whose Drive checksum is not computed yet
+    this.trashFault = null;  // (id, name) => true makes Drive refuse to trash that folder (a simulated service error)
     this.root = this.#add({ kind: 'folder', name: 'My Drive', parent: null });
   }
 
@@ -58,7 +59,11 @@ export class FakeDrive {
       getId: () => id,
       getName: () => it().name,
       isTrashed: () => d.trashedOrAncestor(id),
-      setTrashed: (b) => { it().trashed = !!b; d.trashLog.push({ id, kind: 'folder', name: it().name, trashed: !!b }); },
+      setTrashed: (b) => {
+        if (d.trashFault?.(id, it().name)) throw new Error('Service error: Drive (simulated)');
+        it().trashed = !!b;
+        d.trashLog.push({ id, kind: 'folder', name: it().name, trashed: !!b });
+      },
       createFolder: (name) => d.folderWrap(d.mkdir(id, String(name))),
       createFile: (blob) => {
         if (!blob || typeof blob.getBytes !== 'function') throw new TypeError('createFile(blob) expects a Blob');

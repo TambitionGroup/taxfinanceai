@@ -187,14 +187,17 @@ test('night 3 loses the completion notice; night 4 finds the marker, completes, 
   assert.equal(parts, 0, 'every file was already in Drive');
   assert.deepEqual(r4.tools, ['agent_backup_manifest', 'agent_backup_manifest', 'agent_backup_complete',
     'agent_backup_manifest', 'agent_backup_release', 'agent_backup_manifest', 'agent_backup_begin', 'agent_backup_manifest',
-    'agent_backup_prune']);
+    'agent_backup_prune', 'agent_backup_prune']);  // authorize, trash, report the trash
   assert.equal(await state(sid), 'RELEASED');
   assert.equal(drive.list(folder(sid)).length, partFiles(m).length + 2, 'no duplicate manifest or marker');
-  // night 1's set is now in no class (the same day has a newer set): logged in K3, then moved to the Drive trash
+  // night 1's set is now in no class (the same day has a newer set): authorized and logged in K3, moved to the Drive
+  // trash, then recorded as pruned
   assert.deepEqual(r4.res.pruned, [S.n1]);
   assert.equal(folder(S.n1), null);
   assert.deepEqual(drive.trashLog.map((t) => [t.kind, t.name]), [['folder', S.n1]]);
-  assert.deepEqual((await q("SELECT set_id::text AS s FROM tfai_bk.backup_run WHERE outcome = 'PRUNED'")).map((x) => x.s), [S.n1]);
+  assert.deepEqual((await q("SELECT outcome, set_id::text AS s FROM tfai_bk.backup_run "
+    + "WHERE outcome IN ('PRUNE_AUTHORIZED', 'PRUNED') ORDER BY run_no")).map((x) => [x.outcome, x.s]),
+  [['PRUNE_AUTHORIZED', S.n1], ['PRUNED', S.n1]]);
 });
 
 test('a damaged part, an extra file or a missing marker in Drive keeps the set and stops the rotation', async () => {
@@ -317,7 +320,7 @@ test('retention trashes exactly the sets K3 names, after K3 logged each, and onl
   const trashed = drive.trashLog.slice(trashedBefore);
   assert.deepEqual(trashed.map((t) => [t.kind, t.name, t.trashed]), expectPruned.map((s) => ['folder', s, true]));
   const pruneCalls = r.tools.filter((t) => t === 'agent_backup_prune').length;
-  assert.equal(pruneCalls, expectPruned.length);
+  assert.equal(pruneCalls, 2 * expectPruned.length);  // authorize, then report the trash
   const logged = (await q("SELECT set_id::text AS s FROM tfai_bk.backup_run WHERE outcome = 'PRUNED' ORDER BY run_no"))
     .map((x) => x.s);
   assert.deepEqual(logged.slice(loggedBefore), expectPruned);
@@ -333,7 +336,102 @@ test('retention trashes exactly the sets K3 names, after K3 logged each, and onl
   assert.deepEqual(last().pruned, []);
   assert.deepEqual(last().alerts.map((a) => a.set_id).sort(), [missing.sid, mismatch.sid].sort());
   assert.equal(drive.trashLog.length, trashedBefore + expectPruned.length);
-  if (FX.out) writeFileSync(FX.out, JSON.stringify({ pruned: [S.n1, S.n3, ...expectPruned], alerts: last().alerts, kept }));
+  S.pruned = [S.n1, S.n3, ...expectPruned];
+  S.hist = { missing, mismatch, verified };
+});
+
+// Review TFAI-RR-R1A-WP09A1-001, W9A1-REV-001: pruning is restartable. A Drive fault in the trash step and a trash
+// report that never reached K3 leave the set authorized, not pruned; the next night finishes both, and the set history
+// matches Drive after each night.
+test('a Drive fault or a lost trash report leaves the set authorized; the next night finishes it and K3 matches Drive', async () => {
+  const { missing, mismatch, verified } = S.hist;
+  // four days of one ISO week of September 2026: three in no class, the newest kept by the monthly class
+  const week = [];
+  for (const dd of [9, 10, 11, 12]) {
+    const sid = randomUUID();
+    const at = new Date(Date.UTC(2026, 8, dd, 23)).toISOString();
+    const manifest = Buffer.from(JSON.stringify({ format: 'TFAI-BACKUP-3', set_id: sid, synthetic: true }), 'utf8');
+    await q("INSERT INTO tfai_bk.backup_set (set_id, agent_id, state, created_at, snapshot, key_fingerprint, schema_head, "
+      + "data_sha256, manifest, manifest_sha256, cipher_bytes, completed_at, drive_verified_at, released_at) "
+      + "VALUES ($1, $2, 'RELEASED', $3, 'synthetic', 'synthetic', 8, $4, '{}', $5, 0, $3, $3, $3)",
+    [sid, FX.code.split('.')[1], at, '0'.repeat(64), sha256(manifest)]);
+    const f = drive.mkdir(root(), sid);
+    drive.mkfile(f, `${sid}.manifest.json`, manifest);
+    drive.mkfile(f, `${sid}.COMPLETE`, Buffer.from(JSON.stringify({ format: 'TFAI-BACKUP-3-COMPLETE',
+      manifest_sha256: sha256(manifest), set_id: sid })));
+    week.push(sid);
+  }
+  const [faulty, plain, lost, monthly] = week;
+  const [{ r: ret }] = await q('SELECT tfai_bk.retention() AS r');
+  assert.deepEqual(ret.prune.map((p) => [p.set_id, p.authorized]),
+    [[faulty, false], [plain, false], [lost, false], [missing.sid, false], [mismatch.sid, false]]);
+  assert.deepEqual(ret.keep.find((k) => k.set_id === monthly)?.classes, ['MONTHLY']);
+  const protectedSets = [monthly, verified.sid, S.n5];
+  const trashedBefore = drive.trashLog.length;
+  const isTrashedFolder = (sid) => [...drive.items.values()].some((i) => i.parent === root() && i.name === sid
+    && i.kind === 'folder' && i.trashed);
+  // K3's set history and Drive agree: a pruned set's folder is in the trash, a set K3 did not authorize is in Drive; an
+  // authorized set not yet recorded is pending (in Drive after a Drive fault, in the trash after a lost report) and is
+  // listed for the next night
+  async function auditMatchesDrive() {
+    const rows = await q('SELECT set_id::text AS s, prune_authorized_at IS NOT NULL AS a, pruned_at IS NOT NULL AS p '
+      + 'FROM tfai_bk.backup_set WHERE set_id = ANY($1::uuid[])', [[...week, verified.sid, S.n5]]);
+    for (const x of rows) {
+      if (x.p || !x.a) {
+        assert.equal(isTrashedFolder(x.s), x.p, `set ${x.s}: pruned in K3 = folder in the Drive trash`);
+        assert.equal(!!folder(x.s), !x.p, `set ${x.s}: not authorized = folder in Drive`);
+      }
+      const log = (await q("SELECT outcome FROM tfai_bk.backup_run WHERE set_id = $1 AND outcome IN "
+        + "('PRUNE_AUTHORIZED', 'PRUNED') ORDER BY run_no", [x.s])).map((o) => o.outcome);
+      assert.deepEqual(log, x.p ? ['PRUNE_AUTHORIZED', 'PRUNED'] : x.a ? ['PRUNE_AUTHORIZED'] : []);
+    }
+    return Object.fromEntries(rows.map((x) => [x.s, x.p ? 'PRUNED' : x.a ? 'AUTHORIZED' : 'KEPT']));
+  }
+
+  // night 1: Drive refuses to trash one folder; the trash report of another is lost before it reaches K3
+  drive.trashFault = (id, name) => name === faulty;
+  let prunes = 0;
+  hooks.fault = (tool, phase) => {
+    if (tool === 'agent_backup_prune' && phase === 'before' && ++prunes === 5) {  // faulty: 1; plain: 2, 3; lost: 4, 5
+      hooks.fault = null;
+      throw new Error('Address unavailable: tfai.test (simulated)');
+    }
+  };
+  const n1 = run();
+  drive.trashFault = null;
+  assert.match(n1.error?.message ?? '', /Address unavailable/);
+  assert.equal(last().outcome, 'FAILED');
+  assert.deepEqual(await auditMatchesDrive(),
+    { [faulty]: 'AUTHORIZED', [plain]: 'PRUNED', [lost]: 'AUTHORIZED', [monthly]: 'KEPT', [verified.sid]: 'KEPT', [S.n5]: 'KEPT' });
+  assert.ok(folder(faulty), 'the folder Drive refused to trash is still in Drive');
+  assert.ok(isTrashedFolder(lost), 'the folder whose report was lost is in the Drive trash');
+  const [{ r: mid }] = await q('SELECT tfai_bk.retention() AS r');
+  assert.deepEqual(mid.prune.map((p) => [p.set_id, p.authorized]),
+    [[faulty, true], [lost, true], [missing.sid, false], [mismatch.sid, false]]);
+  const [{ s: st1 }] = await q("SELECT jsonb_agg(set_id::text ORDER BY created_at) AS s FROM tfai_bk.backup_set "
+    + 'WHERE prune_authorized_at IS NOT NULL AND pruned_at IS NULL');
+  assert.deepEqual(st1, [faulty, lost]);
+
+  // night 2: the folder still in Drive is trashed and reported; the one already in the trash is only reported
+  const n2 = run();
+  assert.equal(n2.code, 'E-K4-ALERT');
+  assert.deepEqual(last().pruned, [faulty, lost]);
+  assert.deepEqual(last().alerts.map((a) => [a.code, a.set_id]),
+    [['E-K4-PRUNE-NOT-FOUND', missing.sid], ['E-K4-PRUNE-MISMATCH', mismatch.sid]]);
+  assert.deepEqual(await auditMatchesDrive(),
+    { [faulty]: 'PRUNED', [plain]: 'PRUNED', [lost]: 'PRUNED', [monthly]: 'KEPT', [verified.sid]: 'KEPT', [S.n5]: 'KEPT' });
+  // each folder went to the trash once; the protected sets were never touched
+  assert.deepEqual(drive.trashLog.slice(trashedBefore).map((t) => [t.kind, t.name, t.trashed]),
+    [['folder', plain, true], ['folder', lost, true], ['folder', faulty, true]]);
+  for (const s of protectedSets) assert.ok(folder(s), `protected set ${s} is in Drive`);
+  // the third night finds nothing more to do for these sets
+  const n3 = run();
+  assert.equal(n3.code, 'E-K4-ALERT');
+  assert.deepEqual(last().pruned, []);
+  assert.equal(drive.trashLog.length, trashedBefore + 3);
+  if (FX.out) {
+    writeFileSync(FX.out, JSON.stringify({ pruned: [...S.pruned, plain, faulty, lost], alerts: last().alerts }));
+  }
 });
 
 // last: a refusal is audited, and an audit event is a business write that would end the run of unchanged nights
