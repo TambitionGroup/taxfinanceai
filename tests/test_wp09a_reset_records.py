@@ -55,7 +55,7 @@ def fsha(data):
 @pytest.fixture(scope="module")
 def rr(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("wp09a-records")
-    src = Inst("rr", tmp).install()
+    src = Inst("rrec", tmp).install()
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     src.manage("tfai_bootstrap", "--email", synth_email("first-rr"), "--password-file", str(pw))
