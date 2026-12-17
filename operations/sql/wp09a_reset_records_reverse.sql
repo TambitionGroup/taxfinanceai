@@ -98,7 +98,7 @@ BEGIN
     WHEN 'agent_backup_manifest' THEN ARRAY['company_id', 'set_id']
     WHEN 'agent_backup_complete' THEN ARRAY['company_id', 'set_id', 'report']
     WHEN 'agent_backup_release' THEN ARRAY['company_id', 'set_id', 'drive']
-    WHEN 'agent_backup_prune' THEN ARRAY['company_id', 'set_id', 'manifest_sha256'] END;
+    WHEN 'agent_backup_prune' THEN ARRAY['company_id', 'set_id', 'manifest_sha256', 'trashed'] END;
   IF v_allowed IS NULL OR EXISTS (SELECT 1 FROM jsonb_object_keys(b) k WHERE k <> ALL (v_allowed)) THEN
     RETURN false;
   END IF;
@@ -112,8 +112,10 @@ BEGIN
   ELSIF p_method = 'agent_backup_complete' THEN
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'report') IS NOT DISTINCT FROM 'object';
   ELSIF p_method = 'agent_backup_prune' THEN
+    -- "trashed", when present, is true: K4 reports that it moved the authorized set's folder to the Drive trash
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'manifest_sha256') IS NOT DISTINCT FROM 'string'
-           AND coalesce((b ->> 'manifest_sha256') ~ '^[0-9a-f]{64}$', false);
+           AND coalesce((b ->> 'manifest_sha256') ~ '^[0-9a-f]{64}$', false)
+           AND coalesce(b -> 'trashed', 'true'::jsonb) = 'true'::jsonb;
   ELSE
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'drive') IS NOT DISTINCT FROM 'object';
   END IF;
@@ -153,7 +155,8 @@ BEGIN
     ELSIF p_method = 'agent_backup_release' THEN
       v_res := jsonb_build_object('outcome', tfai_bk.release(v_agent, (b ->> 'set_id')::uuid, b -> 'drive'));
     ELSIF p_method = 'agent_backup_prune' THEN
-      v_res := jsonb_build_object('outcome', tfai_bk.prune(v_agent, (b ->> 'set_id')::uuid, b ->> 'manifest_sha256'));
+      v_res := jsonb_build_object('outcome', tfai_bk.prune(v_agent, (b ->> 'set_id')::uuid, b ->> 'manifest_sha256',
+                                                           coalesce((b ->> 'trashed')::boolean, false)));
     ELSE
       RAISE EXCEPTION 'E-AGENT-MALFORMED: unknown tool %', p_method;  -- not reachable: agent_args_ok
     END IF;

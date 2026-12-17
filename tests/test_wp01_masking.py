@@ -7,9 +7,11 @@ free text. After CSV statement intake, a manual record, an exception raised and 
 aliases), a CPA authorization record and an encrypted backup, the scan reads every table of the instance, the server
 log written meanwhile, the Operator command output and the decrypted backup.
 
-Excluded from the scan, with the reason in TFAI_WP01_Build_Note §4: tfai_source_text, the verbatim text of a text
-source that R0 keeps for parsing (FU-3 says the original stays in Drive; to be settled with WP-03 intake). Deferred
-by the WP-01 plan: PDF and image documents (WP-03), the BN15 declared field F-076 on supplier invoices (R1b), the
+Excluded from the scan, with the reason in TFAI_WP01_Build_Note §4: the rows of tfai_source_text that are the verbatim
+text of a text source (their key is the source file's SHA-256), which R0 keeps for parsing. FU-3 says the original
+stays in Drive; review finding WP01-REV-001; by the Owner's decision of 2026-12-17 a recorded deviation, closed by the
+WP-03 parser over signed bytes before R1a acceptance. Every other row of tfai_source_text is scanned. Deferred by the
+WP-01 plan: PDF and image documents (WP-03), the BN15 declared field F-076 on supplier invoices (R1b), the
 TFAI-BACKUP-3 backup (WP-09a)."""
 import json
 import os
@@ -39,7 +41,9 @@ KEPT = re.compile(r"(?<![0-9A-Za-z-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4
                   r"|(?<![0-9-])[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])(?![0-9]|-[0-9])"
                   r"|(?<![0-9])[0-9]{9}RT[0-9]{4}(?![0-9])"
                   r"|(?<![0-9A-Za-z])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9A-Za-z])")
-RUN8 = re.compile(r"(?<![0-9.,])([0-9](?:[ -]?[0-9]){7,})(?![0-9]|[.,][0-9])")
+RUN8 = re.compile(r"(?<![0-9])[0-9](?:[ -]?[0-9]){7,}")  # greedy with nothing after it: the whole run
+AMOUNT_RUN = re.compile(r"[0-9]{8,12}|[0-9]{1,3}(?: [0-9]{3}){2,3}")  # tfai_mask_amount(): the integer part
+AMOUNT_AFTER = re.compile(r"[.,][0-9]{1,2}(?![0-9]|[.,][0-9])")  # and the decimals that end the number
 
 VECTORS = [  # (written, stored)
     ("Transfer from 000123456789 paid", "Transfer from ****6789 paid"),
@@ -60,6 +64,20 @@ VECTORS = [  # (written, stored)
     ("a 11112222 b 3333-4444", "a ****2222 b ****4444"),
     ("1234  5678", "1234  5678"),  # two separators: two short runs
     ("Acct12345678x", "Acct****5678x"),
+    # WP01-REV-002: a run is whole and is masked next to a full stop or a comma; only a plain amount is kept
+    ("Acct No.12345678 closed", "Acct No.****5678 closed"),
+    ("acct,12345678,paid", "acct,****5678,paid"),
+    ("ref.123456789012.", "ref.****9012."),
+    ("paid to 12345678.", "paid to ****5678."),
+    ("rate 1.23456789", "rate 1.****6789"),
+    ("total 12 345 678,90 $", "total 12 345 678,90 $"),  # thousands grouped by spaces, two decimals
+    ("total 123456789012.5", "total 123456789012.5"),  # 12 digits and one decimal
+    ("card 4111111111111111.00", "card ****1111.00"),  # longer than 12 digits: not an amount
+    ("card 4111 1111 1111 1111.00", "card ****1111.00"),  # grouped by fours: not an amount
+    ("acct 1234 5678 9012.50", "acct ****9012.50"),  # never shortened to make an amount
+    ("value 12345678.901", "value ****5678.901"),  # three decimals: not an amount
+    ("value 12345678.90.12", "value ****5678.90.12"),  # the number does not end after the decimals
+    ("value 12345678,9012", "value ****5678,9012"),
     ("", ""),
 ]
 TEST_CARDS = ("4111111111111111", "5555555555554444", "4012888888881881")  # published Luhn-valid test numbers
@@ -74,7 +92,9 @@ def luhn(number):
 
 
 def kept_runs(text):
-    return RUN8.findall(KEPT.sub(" ", text))
+    text = KEPT.sub(" ", text)
+    return [m.group(0) for m in RUN8.finditer(text)
+            if not (AMOUNT_RUN.fullmatch(m.group(0)) and AMOUNT_AFTER.match(text, m.end()))]
 
 
 def grouped(num, sep):
@@ -182,8 +202,30 @@ def world(tmp_path_factory, bootstrapped):
                        code="BANK_DETAIL_CHANGE", note=f"New account {grouped(banks[2], '-')} asked by email")
     inst.ok(owner, "exception_resolve", company_id=cid, exception_id=w["exc"]["exception_id"],
             reason=f"Verified account {banks[3]}", evidence=f"Call log {grouped(banks[4], ' ')}")
+    # WP01-REV-003: exception text is masked by the tables, whatever writes it: a note sent as a JSON number, the
+    # resolution of a manual match (R0 stored it as typed), and a statement that writes the table directly
+    w["exc_num"] = inst.call(owner, "exception_raise", company_id=cid, subject_type="SOURCE", subject_id=w["src_a"],
+                             code="BANK_DETAIL_CHANGE", note=int(banks[1]))
+    lines = [str(r[0]) for r in inst.sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s ORDER BY line_no",
+                                         [w["st_a"]["statement_id"]])]
+    w["match"] = inst.ok(owner, "match_create", company_id=cid, left_type="TXN_LINE", left_id=lines[0],
+                         right_type="TXN_LINE", right_id=lines[1])
+    inst.ok(owner, "match_resolve", company_id=cid, match_id=w["match"]["match_id"],
+            reason=f"Agreed with account {banks[0]}", evidence=f"Letter {grouped(banks[1], ' ')}")
+    w["direct"] = str(uuid.uuid4())
+    inst.sql("INSERT INTO tfai_exception (id, company_id, code, risk, subject_type, subject_id, evidence_refs, "
+             "raised_by_kind, raised_by_id, status, raised_at, resolution_reason, resolution_evidence) "
+             "VALUES (%s, %s, 'UNTRUSTED_REQUEST', 'MEDIUM', 'SOURCE', %s, %s, 'SYSTEM', NULL, 'OPEN', now(), '', '')",
+             [w["direct"], cid, w["src_a"], json.dumps({"reason": f"Seen {grouped(TEST_CARDS[1], '-')}",
+                                                        "rules": ["synthetic"]})])
     # CPA authorization record (SET-013): its note is masked, a reference holding a number is refused
     doc = inst.register(owner, cid, b"Synthetic signed CPA authorization\n", "cpa-authorization.txt")
+    w["doc"] = doc
+    # derived text of a document (host path, not a verbatim original): stored masked, and scanned like any other row
+    res = inst.drive.verify(owner, cid, b"%PDF synthetic notice", "notice.pdf", media="application/pdf",
+                            text=f"Please use account {grouped(banks[4], '-')} from now on")
+    assert res["ok"], res
+    w["pdf"] = res["source_id"]
     cpa = dict(company_id=cid, document_source_id=doc, effective_from="2026-01-01")
     w["refused_reference"] = inst.call(owner, "cpa_authorization_record", reference=f"AUTH {banks[0]}", **cpa)
     w["cpa"] = inst.ok(owner, "cpa_authorization_record", reference="AUTH-2026-01",
@@ -203,7 +245,16 @@ def world(tmp_path_factory, bootstrapped):
     return w
 
 
-EXCLUDED = {"tfai_source_text": "verbatim text of a text source kept by R0 for parsing (build note §4)"}
+
+
+def verbatim_keys(source_records, source_texts):
+    """The keys of the tfai_source_text rows that are the verbatim original of a source: the only rows the scan skips
+    (build note §4 WP01-F1; review WP01-REV-001, a deviation recorded by the Owner on 2026-12-17, closed by WP-03)."""
+    return {r["blob_sha256"] for r in source_records} & {r["sha256"] for r in source_texts}
+
+
+def skipped(table, row, verbatim):
+    return table == "tfai_source_text" and row.get("sha256") in verbatim
 # Run scan (b): free text only. Not free text, and never written by the masking step: the declared identifier fields
 # (FU-3 item 5), the locator and digest fields of the custody design (Drive file, folder and revision ids, folder
 # chains, SHA-256 and MD5 values, commits), the credential stores (password hashes, the secret sentinel), and the
@@ -305,6 +356,33 @@ def test_free_text_is_masked_and_an_alias_or_reference_holding_a_number_is_refus
     assert world["cpa"]["note"] == f"Fees debited from ****{banks[1][-4:]}"
 
 
+@pytest.mark.req("NFR-020")
+def test_exception_and_match_text_is_masked_by_the_tables_whatever_the_call_path(world):
+    """Review WP01-REV-003: the masking of exception text no longer depends on a wrapper the caller goes through. The
+    triggers of tfai_exception and tfai_manual_match mask it for every writer; the catalogue runs no renamed R0
+    function, so the R0 functions the WP-01 wrappers call are not reachable as tools."""
+    i, banks = world["i"], world["banks"]
+    assert i.sql("SELECT count(*) FROM tfai_tool WHERE fn LIKE 'tfai\\_r0\\_%'")[0][0] == 0
+    assert i.sql("SELECT count(*) FROM tfai_tool WHERE fn !~ '^tfai_tool_'")[0][0] == 0
+    r0 = [r[0] for r in i.sql("SELECT proname FROM pg_proc WHERE proname ~ '^tfai_r0_' ORDER BY 1")]
+    assert "tfai_r0_exception_raise" not in r0 and "tfai_r0_exception_resolve" not in r0
+    assert "tfai_r0_statement_import" in r0  # same permission check and line masking as the wrapper (see the SQL)
+    triggers = {r[0] for r in i.sql("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'O'")}
+    assert {"tfai_exception_mask", "tfai_manual_match_mask"} <= triggers
+    num = world["exc_num"]
+    assert num["ok"], num
+    note = i.sql("SELECT evidence_refs->>'note' FROM tfai_exception WHERE id = %s", [num["exception_id"]])[0][0]
+    assert note == f"****{banks[1][-4:]}"
+    mm = i.sql("SELECT resolution_reason, resolution_evidence FROM tfai_manual_match WHERE id = %s",
+               [world["match"]["match_id"]])[0]
+    assert mm == (f"Agreed with account ****{banks[0][-4:]}", f"Letter ****{banks[1][-4:]}")
+    ex = i.sql("SELECT resolution_reason, resolution_evidence FROM tfai_exception WHERE subject_id = %s",
+               [world["match"]["match_id"]])
+    assert ex == [(f"Agreed with account ****{banks[0][-4:]}", f"Letter ****{banks[1][-4:]}")]
+    direct = i.sql("SELECT evidence_refs FROM tfai_exception WHERE id = %s", [world["direct"]])[0][0]
+    assert direct == {"reason": "Seen ****4444", "rules": ["synthetic"]}
+
+
 # ---------------------------------------------------------------- NFR-020 (a), (b), (c): the scan
 @pytest.mark.req("NFR-020")
 def test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept(world):
@@ -312,21 +390,22 @@ def test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_ident
     leaks, runs = [], []
     tables = table_rows(i)
     assert "tfai_txn_line" in tables and "tfai_audit_event" in tables and "tfai_exception" in tables
+    verbatim = verbatim_keys(tables["tfai_source_record"], tables["tfai_source_text"])
     for t, rows in tables.items():
-        if t in EXCLUDED:
-            continue
         for row in rows:
+            if skipped(t, row, verbatim):
+                continue
             text = json.dumps(row, ensure_ascii=False)
             leaks += [(t, n, window(n, text)) for n in world["seeds"] if found(n, text)]
             runs += [(t, k, r, v[:80]) for k, v in free_text(t, row) for r in kept_runs(v)]
     members = world["backup"]
     assert "manifest.json" in members and "db/tfai_txn_line.jsonl" in members
     for name, body in members.items():
-        if name in {f"db/{t}.jsonl" for t in EXCLUDED}:
-            continue
-        leaks += [(name, n, window(n, body)) for n in world["seeds"] if found(n, body)]
         lines = [json.loads(x) for x in body.splitlines() if x.strip()] if name.endswith(".jsonl") else [json.loads(body)]
         table = name[3:-6] if name.startswith("db/") else name
+        lines = [row for row in lines if not skipped(table, row, verbatim)]
+        text = "\n".join(json.dumps(row, ensure_ascii=False) for row in lines)
+        leaks += [(name, n, window(n, text)) for n in world["seeds"] if found(n, text)]
         runs += [(name, k, r, v[:80]) for row in lines for k, v in free_text(table, row) for r in kept_runs(v)]
     output = "\n".join(world["out"])
     leaks += [("operator output", n, window(n, output)) for n in world["seeds"] if found(n, output)]
@@ -341,9 +420,16 @@ def test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_ident
             for r in backed if r["company_id"] == cid] == [(world["bn9"], "RT0001", "RP0001")]
     lines = [json.loads(x) for x in members["db/tfai_txn_line.jsonl"].splitlines() if x.strip()]
     assert sum(f"GST/HST {world['bn15']} supplier" == r["description"] for r in lines) == 1
-    # the excluded verbatim text is named here so that the finding stays visible (build note §4)
-    verbatim = "\n".join(r["body"] for r in tables["tfai_source_text"])
-    assert found(world["banks"][0], verbatim)
+    # the skipped rows are exactly the verbatim originals of the two statement CSV files and the text document, and the
+    # seeds are there, so that the deviation stays visible (build note §4 WP01-F1, WP01-REV-001)
+    originals = {r["blob_sha256"] for r in tables["tfai_source_record"]
+                 if str(r["id"]) in (world["src_a"], world["src_b"], world["doc"])}
+    assert verbatim == originals and len(originals) == 3
+    derived = [r["body"] for r in tables["tfai_source_text"] if r["sha256"] not in verbatim]
+    assert derived == [f"Please use account ****{world['banks'][4][-4:]} from now on"]  # scanned above, masked
+    kept_text = "\n".join(r["body"] for r in tables["tfai_source_text"] if r["sha256"] in verbatim)
+    assert found(world["banks"][0], kept_text) and found(TEST_CARDS[2], kept_text)
+    assert sum(1 for x in members["db/tfai_source_text.jsonl"].splitlines() if x.strip()) == len(tables["tfai_source_text"])
 
 
 @pytest.mark.req("NFR-020")

@@ -10,7 +10,8 @@
 --                              internal functions of increment A: the login now reaches these six and nothing else
 --   tfai_bk.retention          FU-7 / BDR §5 Drive retention computed in K3 (14 daily, 8 weekly, 12 monthly, 7 yearly;
 --                              the newest complete and the newest restore-verified set protected); K4 trashes only the
---                              sets it names, each after tfai_bk.prune logged it (FU-7: set, date, rule, manifest hash)
+--                              sets it names, each after tfai_bk.prune authorized and logged it (FU-7: set, date, rule,
+--                              manifest hash), and then reports the trash step, which K3 records as the pruning
 --   tfai_bk.agent_register     Operator (tfai_migrator): a new agent and its key; the one-time registration code
 --                              TFAI-AGENT-1.<agent id>.<key, base64url> is returned once and stored nowhere else
 --
@@ -45,10 +46,12 @@ INSERT INTO tfai_bk.table_class (tbl, class, reason) VALUES
 ALTER TABLE tfai_bk.backup_run DROP CONSTRAINT backup_run_outcome_check;
 ALTER TABLE tfai_bk.backup_run ADD CONSTRAINT backup_run_outcome_check CHECK (outcome IN (
   'MATERIALIZED', 'SKIPPED_UNCHANGED', 'UPLOADING', 'COMPLETE', 'RELEASED', 'ABANDONED', 'STAGING_CLEARED', 'REFUSED',
-  'PRUNED'));
--- FU-7: a released set whose Drive folder K4 moved to the trash under the retention rule (the set history is kept)
-ALTER TABLE tfai_bk.backup_set ADD COLUMN pruned_at timestamptz;
-ALTER TABLE tfai_bk.backup_set ADD CONSTRAINT backup_set_pruned_released CHECK (pruned_at IS NULL OR state = 'RELEASED');
+  'PRUNE_AUTHORIZED', 'PRUNED'));
+-- FU-7: a released set whose pruning K3 authorized under the retention rule (prune_authorized_at), and whose Drive folder
+-- K4 then moved to the trash (pruned_at, recorded when K4 reports the trash step). The set history is kept.
+ALTER TABLE tfai_bk.backup_set ADD COLUMN prune_authorized_at timestamptz, ADD COLUMN pruned_at timestamptz;
+ALTER TABLE tfai_bk.backup_set ADD CONSTRAINT backup_set_pruned_released CHECK (prune_authorized_at IS NULL OR state = 'RELEASED');
+ALTER TABLE tfai_bk.backup_set ADD CONSTRAINT backup_set_pruned_authorized CHECK (pruned_at IS NULL OR prune_authorized_at IS NOT NULL);
 
 GRANT SELECT ON public.tfai_agent, public.tfai_agent_secret TO tfai_svc;
 GRANT SELECT, INSERT, DELETE ON public.tfai_agent_nonce TO tfai_svc;
@@ -203,7 +206,7 @@ BEGIN
     WHEN 'agent_backup_manifest' THEN ARRAY['company_id', 'set_id']
     WHEN 'agent_backup_complete' THEN ARRAY['company_id', 'set_id', 'report']
     WHEN 'agent_backup_release' THEN ARRAY['company_id', 'set_id', 'drive']
-    WHEN 'agent_backup_prune' THEN ARRAY['company_id', 'set_id', 'manifest_sha256'] END;
+    WHEN 'agent_backup_prune' THEN ARRAY['company_id', 'set_id', 'manifest_sha256', 'trashed'] END;
   IF v_allowed IS NULL OR EXISTS (SELECT 1 FROM jsonb_object_keys(b) k WHERE k <> ALL (v_allowed)) THEN
     RETURN false;
   END IF;
@@ -217,8 +220,10 @@ BEGIN
   ELSIF p_method = 'agent_backup_complete' THEN
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'report') IS NOT DISTINCT FROM 'object';
   ELSIF p_method = 'agent_backup_prune' THEN
+    -- "trashed", when present, is true: K4 reports that it moved the authorized set's folder to the Drive trash
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'manifest_sha256') IS NOT DISTINCT FROM 'string'
-           AND coalesce((b ->> 'manifest_sha256') ~ '^[0-9a-f]{64}$', false);
+           AND coalesce((b ->> 'manifest_sha256') ~ '^[0-9a-f]{64}$', false)
+           AND coalesce(b -> 'trashed', 'true'::jsonb) = 'true'::jsonb;
   ELSE
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'drive') IS NOT DISTINCT FROM 'object';
   END IF;
@@ -257,7 +262,8 @@ $f$;
 -- FU-7 / BDR §5 retention over the sets that are in the Owner's Drive (COMPLETE or RELEASED, not pruned), by their
 -- creation time in UTC. A class keeps the newest set of each of its most recent periods that hold a set (14 days, 8 ISO
 -- weeks, 12 months, 7 years): periods without a set never push a set out. Always kept: the newest set and the newest
--- RESTORE_VERIFIED set. "prune" lists the sets in no class, oldest first, with the rule that selected them.
+-- RESTORE_VERIFIED set. "prune" lists the sets in no class, oldest first, with the rule that selected them;
+-- "authorized" marks a set whose pruning K3 authorized and whose trash step K4 has not reported yet (retried by K4).
 CREATE FUNCTION tfai_bk.retention() RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -268,7 +274,8 @@ BEGIN
   v_rule := 'OD-055: in no retention class (14 daily, 8 weekly, 12 monthly, 7 yearly by '
             || coalesce('fiscal year end ' || v_fye, 'calendar year') || ', UTC) and not protected';
   WITH s AS (
-    SELECT set_id, created_at, manifest_sha256, restore_verified_at, (created_at AT TIME ZONE 'UTC')::date AS d
+    SELECT set_id, created_at, manifest_sha256, restore_verified_at, prune_authorized_at,
+           (created_at AT TIME ZONE 'UTC')::date AS d
       FROM tfai_bk.backup_set WHERE state IN ('COMPLETE', 'RELEASED') AND pruned_at IS NULL),
   k AS (
     SELECT s.*, to_char(d, 'YYYY-MM-DD') AS kd, to_char(d, 'IYYY-IW') AS kw, to_char(d, 'YYYY-MM') AS km,
@@ -296,7 +303,8 @@ BEGIN
            'keep', coalesce(jsonb_agg(jsonb_build_object('set_id', set_id, 'created_at', created_at, 'classes', classes)
                                       ORDER BY created_at DESC, set_id) FILTER (WHERE cardinality(classes) > 0), '[]'),
            'prune', coalesce(jsonb_agg(jsonb_build_object('set_id', set_id, 'created_at', created_at,
-                                                          'manifest_sha256', manifest_sha256, 'rule', v_rule)
+                                                          'manifest_sha256', manifest_sha256, 'rule', v_rule,
+                                                          'authorized', prune_authorized_at IS NOT NULL)
                                        ORDER BY created_at, set_id) FILTER (WHERE cardinality(classes) = 0), '[]'))
     INTO v FROM c;
   RETURN v;
@@ -318,32 +326,51 @@ BEGIN
 END
 $f$;
 
--- FU-7: the log entry of one pruning, written before K4 moves the set's folder to the Drive trash. Only a set that
--- tfai_bk.retention() names now, with the same manifest hash, is accepted (E-BK-RETAINED otherwise); a repeat after
--- the folder was trashed answers ALREADY_PRUNED.
-CREATE FUNCTION tfai_bk.prune(p_agent uuid, p_set uuid, p_manifest_sha256 text) RETURNS text
+-- FU-7 in two steps, so that a Drive failure between them is retried (review TFAI-RR-R1A-WP09A1-001, W9A1-REV-001).
+-- Step 1 (p_trashed false), before K4 touches the folder: only a released set that tfai_bk.retention() names now, with
+-- the same manifest hash, is accepted (E-BK-RETAINED otherwise); K3 marks it authorized and logs PRUNE_AUTHORIZED (set,
+-- date, rule, manifest hash). Step 2 (p_trashed true), after K4 moved the folder to the Drive trash: K3 records the
+-- pruning (pruned_at, PRUNED with the same facts). A set authorized and not yet trashed stays in the retention decision,
+-- marked "authorized", so the next night retries the trash step. Repeats answer ALREADY_AUTHORIZED or ALREADY_PRUNED; a
+-- trash report for a set never authorized is refused (E-BK-PRUNE-UNAUTHORIZED).
+CREATE FUNCTION tfai_bk.prune(p_agent uuid, p_set uuid, p_manifest_sha256 text, p_trashed boolean) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 SET TimeZone = 'UTC'
 AS $f$
-DECLARE s record; v_hit jsonb;
+DECLARE s record; v_hit jsonb; v_rule text;
 BEGIN
   PERFORM tfai_bk.agent_ok(p_agent);
-  SELECT state, pruned_at, manifest_sha256, created_at INTO s FROM tfai_bk.backup_set WHERE set_id = p_set FOR UPDATE;
+  SELECT state, prune_authorized_at, pruned_at, manifest_sha256, created_at INTO s
+    FROM tfai_bk.backup_set WHERE set_id = p_set FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'E-BK-SET-STATE: NONE'; END IF;
   IF s.manifest_sha256 IS DISTINCT FROM p_manifest_sha256 THEN
     RAISE EXCEPTION 'E-BK-RETAINED: % has another manifest', p_set;
   END IF;
   IF s.pruned_at IS NOT NULL THEN RETURN 'ALREADY_PRUNED'; END IF;
+  IF p_trashed THEN
+    IF s.prune_authorized_at IS NULL THEN
+      RAISE EXCEPTION 'E-BK-PRUNE-UNAUTHORIZED: % was not authorized for pruning', p_set;
+    END IF;
+    SELECT detail ->> 'rule' INTO v_rule FROM tfai_bk.backup_run
+     WHERE set_id = p_set AND outcome = 'PRUNE_AUTHORIZED' ORDER BY run_no DESC LIMIT 1;
+    UPDATE tfai_bk.backup_set SET pruned_at = now() WHERE set_id = p_set;
+    INSERT INTO tfai_bk.backup_run (agent_id, outcome, set_id, detail)
+    VALUES (p_agent, 'PRUNED', p_set, jsonb_build_object('rule', v_rule, 'set_created_at', s.created_at,
+                                                         'manifest_sha256', s.manifest_sha256,
+                                                         'authorized_at', s.prune_authorized_at));
+    RETURN 'PRUNED';
+  END IF;
+  IF s.prune_authorized_at IS NOT NULL THEN RETURN 'ALREADY_AUTHORIZED'; END IF;
   SELECT x INTO v_hit FROM jsonb_array_elements(tfai_bk.retention() -> 'prune') x WHERE x ->> 'set_id' = p_set::text;
   IF v_hit IS NULL OR s.state <> 'RELEASED' THEN
     RAISE EXCEPTION 'E-BK-RETAINED: % is in a retention class, protected or not released', p_set;
   END IF;
-  UPDATE tfai_bk.backup_set SET pruned_at = now() WHERE set_id = p_set;
+  UPDATE tfai_bk.backup_set SET prune_authorized_at = now() WHERE set_id = p_set;
   INSERT INTO tfai_bk.backup_run (agent_id, outcome, set_id, detail)
-  VALUES (p_agent, 'PRUNED', p_set, jsonb_build_object('rule', v_hit ->> 'rule', 'set_created_at', s.created_at,
-                                                       'manifest_sha256', s.manifest_sha256));
-  RETURN 'PRUNED';
+  VALUES (p_agent, 'PRUNE_AUTHORIZED', p_set, jsonb_build_object('rule', v_hit ->> 'rule', 'set_created_at', s.created_at,
+                                                                 'manifest_sha256', s.manifest_sha256));
+  RETURN 'AUTHORIZED';
 END
 $f$;
 
@@ -401,7 +428,8 @@ BEGIN
     ELSIF p_method = 'agent_backup_release' THEN
       v_res := jsonb_build_object('outcome', tfai_bk.release(v_agent, (b ->> 'set_id')::uuid, b -> 'drive'));
     ELSIF p_method = 'agent_backup_prune' THEN
-      v_res := jsonb_build_object('outcome', tfai_bk.prune(v_agent, (b ->> 'set_id')::uuid, b ->> 'manifest_sha256'));
+      v_res := jsonb_build_object('outcome', tfai_bk.prune(v_agent, (b ->> 'set_id')::uuid, b ->> 'manifest_sha256',
+                                                           coalesce((b ->> 'trashed')::boolean, false)));
     ELSE
       RAISE EXCEPTION 'E-AGENT-MALFORMED: unknown tool %', p_method;  -- not reachable: agent_args_ok
     END IF;
@@ -440,7 +468,7 @@ AS $f$ SELECT tfai_bk.agent_entry('agent_backup_prune', p_binding, p_env, p_body
 -- as their owner: no PUBLIC execute; the login loses the five internal functions and gets the six signed tools
 REVOKE ALL ON FUNCTION tfai_bk.json_int(jsonb), tfai_bk.json_uuid(jsonb), tfai_bk.agent_args_ok(text, text),
   tfai_bk.fiscal_year(date, text), tfai_bk.installation_year_end(), tfai_bk.retention(),
-  tfai_bk.prune(uuid, uuid, text), tfai_bk.agent_backup_prune(jsonb, jsonb, text),
+  tfai_bk.prune(uuid, uuid, text, boolean), tfai_bk.agent_backup_prune(jsonb, jsonb, text),
   tfai_bk.staged(uuid), tfai_bk.abandon_revoked(uuid), tfai_bk.agent_entry(text, jsonb, jsonb, text),
   tfai_bk.agent_backup_begin(jsonb, jsonb, text), tfai_bk.agent_backup_part(jsonb, jsonb, text),
   tfai_bk.agent_backup_manifest(jsonb, jsonb, text), tfai_bk.agent_backup_complete(jsonb, jsonb, text),

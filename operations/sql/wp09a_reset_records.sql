@@ -302,7 +302,8 @@ RESET ROLE;
 GRANT CREATE ON SCHEMA tfai_bk TO tfai_bk_owner;
 SET LOCAL ROLE tfai_bk_owner;
 
--- The status view's backup sets: the newest 30, pruned ones included (FU-7: each pruning is listed)
+-- The status view's backup sets: the newest 30, pruned ones included (FU-7: each pruning is listed); a set whose
+-- pruning is authorized but not yet confirmed by the agent shows prune_authorized_at without pruned_at
 CREATE FUNCTION tfai_bk.status_sets() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -310,7 +311,8 @@ AS $f$
   SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
            'set_id', s.set_id, 'state', s.state, 'created_at', s.created_at, 'completed_at', s.completed_at,
            'drive_verified_at', s.drive_verified_at, 'released_at', s.released_at, 'abandoned_at', s.abandoned_at,
-           'restore_verified_at', s.restore_verified_at, 'pruned_at', s.pruned_at, 'cipher_bytes', s.cipher_bytes,
+           'restore_verified_at', s.restore_verified_at, 'prune_authorized_at', s.prune_authorized_at,
+           'pruned_at', s.pruned_at, 'cipher_bytes', s.cipher_bytes,
            'manifest_sha256', s.manifest_sha256, 'drive_location', 'TFAI-Backups/' || s.set_id || '/'))
            ORDER BY s.created_at DESC, s.set_id), '[]'::jsonb)
     FROM (SELECT * FROM tfai_bk.backup_set ORDER BY created_at DESC, set_id LIMIT 30) s
@@ -378,7 +380,7 @@ BEGIN
     WHEN 'agent_backup_manifest' THEN ARRAY['company_id', 'set_id']
     WHEN 'agent_backup_complete' THEN ARRAY['company_id', 'set_id', 'report']
     WHEN 'agent_backup_release' THEN ARRAY['company_id', 'set_id', 'drive']
-    WHEN 'agent_backup_prune' THEN ARRAY['company_id', 'set_id', 'manifest_sha256']
+    WHEN 'agent_backup_prune' THEN ARRAY['company_id', 'set_id', 'manifest_sha256', 'trashed']
     WHEN 'agent_daily_log_next' THEN ARRAY['company_id', 'limit']
     WHEN 'agent_daily_log_ack' THEN ARRAY['company_id', 'entry_no', 'entry_sha256'] END;
   IF v_allowed IS NULL OR EXISTS (SELECT 1 FROM jsonb_object_keys(b) k WHERE k <> ALL (v_allowed)) THEN
@@ -394,8 +396,10 @@ BEGIN
   ELSIF p_method = 'agent_backup_complete' THEN
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'report') IS NOT DISTINCT FROM 'object';
   ELSIF p_method = 'agent_backup_prune' THEN
+    -- "trashed", when present, is true: K4 reports that it moved the authorized set's folder to the Drive trash
     RETURN tfai_bk.json_uuid(b -> 'set_id') AND jsonb_typeof(b -> 'manifest_sha256') IS NOT DISTINCT FROM 'string'
-           AND coalesce((b ->> 'manifest_sha256') ~ '^[0-9a-f]{64}$', false);
+           AND coalesce((b ->> 'manifest_sha256') ~ '^[0-9a-f]{64}$', false)
+           AND coalesce(b -> 'trashed', 'true'::jsonb) = 'true'::jsonb;
   ELSIF p_method = 'agent_daily_log_next' THEN
     RETURN CASE WHEN tfai_bk.json_int(b -> 'limit') THEN (b ->> 'limit')::integer BETWEEN 1 AND 50 ELSE false END;
   ELSIF p_method = 'agent_daily_log_ack' THEN
@@ -441,7 +445,8 @@ BEGIN
     ELSIF p_method = 'agent_backup_release' THEN
       v_res := jsonb_build_object('outcome', tfai_bk.release(v_agent, (b ->> 'set_id')::uuid, b -> 'drive'));
     ELSIF p_method = 'agent_backup_prune' THEN
-      v_res := jsonb_build_object('outcome', tfai_bk.prune(v_agent, (b ->> 'set_id')::uuid, b ->> 'manifest_sha256'));
+      v_res := jsonb_build_object('outcome', tfai_bk.prune(v_agent, (b ->> 'set_id')::uuid, b ->> 'manifest_sha256',
+                                                           coalesce((b ->> 'trashed')::boolean, false)));
     ELSIF p_method = 'agent_daily_log_next' THEN
       v_res := tfai_bk.daily_log_next(v_agent, (b ->> 'limit')::integer);
     ELSIF p_method = 'agent_daily_log_ack' THEN

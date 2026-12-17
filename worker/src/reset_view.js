@@ -149,7 +149,8 @@ export function confirmedHtml(cid, r) {
 export function backupStatusHtml(b) {
   if (!b || !b.ok) return `<h2>Backups</h2><p>${e(b?.code ?? 'Unavailable')}</p>`;
   const set = (s) => `<tr><td>${e(s.set_id)}</td><td>${e(s.state)}</td><td>${e(s.created_at)}</td>`
-    + `<td>${e(s.drive_verified_at ?? '')}</td><td>${e(s.restore_verified_at ?? '')}</td><td>${e(s.pruned_at ?? '')}</td>`
+    + `<td>${e(s.drive_verified_at ?? '')}</td><td>${e(s.restore_verified_at ?? '')}</td>`
+    + `<td>${e(s.pruned_at ?? (s.prune_authorized_at ? `authorized ${s.prune_authorized_at}, not yet trashed` : ''))}</td>`
     + `<td>${e(s.pruned_at ? '' : s.drive_location)}</td></tr>`;
   const sets = b.sets.length ? '<table><tr><th>Backup set</th><th>State</th><th>Created</th><th>Verified in Drive</th>'
     + `<th>Restore verified</th><th>Pruned</th><th>Drive location</th></tr>${b.sets.map(set).join('')}</table>`

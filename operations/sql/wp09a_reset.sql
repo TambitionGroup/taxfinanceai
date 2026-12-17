@@ -810,7 +810,7 @@ $function$;
 -- weeks, 12 months, 7 years): periods without a set never push a set out. Always kept: the newest set, the newest
 -- RESTORE_VERIFIED set and (WP-09a part 2, FU-33 and NFR-013 (3)) every set that is the backup of a reset request
 -- that is open or confirmed (RESET_BASIS). "prune" lists the sets in no class, oldest first, with the rule that
--- selected them.
+-- selected them; "authorized" marks a set whose pruning K3 authorized and whose trash step K4 has not reported yet.
 CREATE OR REPLACE FUNCTION tfai_bk.retention()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -823,7 +823,8 @@ BEGIN
   v_rule := 'OD-055: in no retention class (14 daily, 8 weekly, 12 monthly, 7 yearly by '
             || coalesce('fiscal year end ' || v_fye, 'calendar year') || ', UTC) and not protected';
   WITH s AS (
-    SELECT b.set_id, b.created_at, b.manifest_sha256, b.restore_verified_at, (b.created_at AT TIME ZONE 'UTC')::date AS d,
+    SELECT b.set_id, b.created_at, b.manifest_sha256, b.restore_verified_at, b.prune_authorized_at,
+           (b.created_at AT TIME ZONE 'UTC')::date AS d,
            EXISTS (SELECT 1 FROM public.tfai_reset_request q WHERE q.set_id = b.set_id
                       AND q.state IN ('BACKED_UP', 'VERIFIED', 'CONFIRMED')) AS reset_basis
       FROM tfai_bk.backup_set b WHERE b.state IN ('COMPLETE', 'RELEASED') AND b.pruned_at IS NULL),
@@ -854,7 +855,8 @@ BEGIN
            'keep', coalesce(jsonb_agg(jsonb_build_object('set_id', set_id, 'created_at', created_at, 'classes', classes)
                                       ORDER BY created_at DESC, set_id) FILTER (WHERE cardinality(classes) > 0), '[]'),
            'prune', coalesce(jsonb_agg(jsonb_build_object('set_id', set_id, 'created_at', created_at,
-                                                          'manifest_sha256', manifest_sha256, 'rule', v_rule)
+                                                          'manifest_sha256', manifest_sha256, 'rule', v_rule,
+                                                          'authorized', prune_authorized_at IS NOT NULL)
                                        ORDER BY created_at, set_id) FILTER (WHERE cardinality(classes) = 0), '[]'))
     INTO v FROM c;
   RETURN v;

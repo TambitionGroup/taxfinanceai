@@ -1,9 +1,11 @@
 """WP-09a increment C, K3: Drive retention of backup sets and the prune log (TFAI-BDR-S3-001 §5; FSD 1.0 FU-7; OD-055).
 
-K3 decides which sets K4 may move to the Drive trash (tfai_bk.retention, returned with the staged-set query) and records
-each pruning before K4 trashes the folder (signed tool agent_backup_prune: set identity, date, rule, manifest hash), so
-that the status view lists every pruning (FU-7) and nothing else deletes a backup (NFR-013). The rule is computed by an
-independent Python oracle over a long synthetic history and checked by hand on a short one.
+K3 decides which sets K4 may move to the Drive trash (tfai_bk.retention, returned with the staged-set query), authorizes
+and logs each pruning before K4 trashes the folder, and records it as pruned when K4 reports the trash step (signed tool
+agent_backup_prune: set identity, date, rule, manifest hash; review TFAI-RR-R1A-WP09A1-001, W9A1-REV-001), so that the
+status view lists every pruning (FU-7), a Drive failure in between is retried, and nothing else deletes a backup
+(NFR-013). The rule is computed by an independent Python oracle over a long synthetic history and checked by hand on a
+short one.
 
 Backup set rows here are synthetic history written by the test as the superuser (no parts, no Drive): retention reads
 only the set history. Synthetic data only."""
@@ -128,7 +130,8 @@ def test_retention_matches_the_independent_oracle_over_nine_years_calendar_and_f
         cur = c.cursor()
         assert cur.execute("SELECT count(*) FROM tfai_bk.backup_set").fetchone() == (0,)
         add_sets(cur, rw["cred"].agent_id, rows)
-        cur.execute("UPDATE tfai_bk.backup_set SET pruned_at = released_at WHERE set_id = %s", [pruned])
+        cur.execute("UPDATE tfai_bk.backup_set SET prune_authorized_at = released_at, pruned_at = released_at "
+                    "WHERE set_id = %s", [pruned])
 
         ret = cur.execute("SELECT tfai_bk.retention()").fetchone()[0]
         assert ret["policy"] == POLICY
@@ -246,8 +249,9 @@ def test_prune_logs_only_a_set_the_rule_names_with_its_manifest_hash_and_keeps_t
     assert keep[d(11, 18)] == ["NEWEST_RESTORE_VERIFIED"] and d(11, 17) not in keep
     sets_before = inst.sql("SELECT count(*) FROM tfai_bk.backup_set")[0][0]
 
-    def prune(sid, sha=None):
-        return call(rw, "agent_backup_prune", {"set_id": sid, "manifest_sha256": sha or mhash(sid)})
+    def prune(sid, sha=None, trashed=False):
+        body = {"set_id": sid, "manifest_sha256": sha or mhash(sid)}
+        return call(rw, "agent_backup_prune", dict(body, trashed=True) if trashed else body)
 
     # refusals: a set in a class, the protected set, a manifest hash that is not the set's, an unknown set; each is
     # recorded in the set history and changes nothing
@@ -256,27 +260,48 @@ def test_prune_logs_only_a_set_the_rule_names_with_its_manifest_hash_and_keeps_t
     assert [(r["ok"], r["code"]) for _, r in refused] == [(False, "E-BK-RETAINED")] * 3 + [(False, "E-BK-SET-STATE")]
     assert [x[1]["method"] for x in runs(inst, "REFUSED")[-4:]] == ["agent_backup_prune"] * 4
     # malformed bodies are FU-1 refusals (audited, not tool runs)
+    mh = mhash(d(11, 19))
     for body in ({"set_id": d(11, 19), "manifest_sha256": "F" * 64}, {"set_id": d(11, 19)},
-                 {"set_id": d(11, 19), "manifest_sha256": mhash(d(11, 19)), "folder": "x"}):
+                 {"set_id": d(11, 19), "manifest_sha256": mh, "folder": "x"},
+                 {"set_id": d(11, 19), "manifest_sha256": mh, "trashed": False},
+                 {"set_id": d(11, 19), "manifest_sha256": mh, "trashed": "true"}):
         assert call(rw, "agent_backup_prune", body)["code"] == "E-AGENT-MALFORMED"
-    assert inst.sql("SELECT count(*) FROM tfai_bk.backup_set WHERE pruned_at IS NOT NULL") == [(0,)]
+    # a trash report for a set K3 never authorized is refused
+    assert prune(d(11, 19), trashed=True)["code"] == "E-BK-PRUNE-UNAUTHORIZED"
+    assert inst.sql("SELECT count(*) FROM tfai_bk.backup_set WHERE prune_authorized_at IS NOT NULL OR pruned_at IS NOT NULL") \
+        == [(0,)]
 
-    # the first pruning: logged with the set identity, its date, the rule and the manifest hash
-    assert prune(d(11, 19)) == {"ok": True, "result": {"outcome": "PRUNED"}}
+    # the first pruning, step 1: authorized and logged with the set identity, its date, the rule and the manifest hash,
+    # before K4 touches the folder; the set stays in the decision, marked authorized, until K4 reports the trash step
+    assert prune(d(11, 19)) == {"ok": True, "result": {"outcome": "AUTHORIZED"}}
+    [(sid, auth)] = runs(inst, "PRUNE_AUTHORIZED")
+    assert sid == d(11, 19) and auth["manifest_sha256"] == mhash(sid) and auth["set_created_at"].startswith("2026-11-19T23:00")
+    assert auth["rule"].startswith("OD-055: in no retention class (14 daily, 8 weekly, 12 monthly, 7 yearly by calendar year")
+    assert runs(inst, "PRUNED") == []
+    assert prune(d(11, 19)) == {"ok": True, "result": {"outcome": "ALREADY_AUTHORIZED"}}  # Drive failed; K4 tries again
+    mid = staged_retention(rw)
+    assert [(p["set_id"], p["authorized"]) for p in mid["prune"] if p["authorized"]] == [(d(11, 19), True)]
+    assert inst.sql("SELECT pruned_at FROM tfai_bk.backup_set WHERE set_id = %s", [d(11, 19)]) == [(None,)]
+    # step 2: K4 reports that the folder is in the Drive trash; K3 records the pruning with the same facts
+    assert prune(d(11, 19), trashed=True) == {"ok": True, "result": {"outcome": "PRUNED"}}
     [(sid, det)] = runs(inst, "PRUNED")
-    assert sid == d(11, 19) and det["manifest_sha256"] == mhash(sid) and det["set_created_at"].startswith("2026-11-19T23:00")
-    assert det["rule"].startswith("OD-055: in no retention class (14 daily, 8 weekly, 12 monthly, 7 yearly by calendar year")
-    assert prune(d(11, 19)) == {"ok": True, "result": {"outcome": "ALREADY_PRUNED"}}  # K4 retried after trashing
-    assert len(runs(inst, "PRUNED")) == 1
+    assert sid == d(11, 19) and {k: det[k] for k in auth} == auth and det["authorized_at"]
+    assert prune(d(11, 19), trashed=True) == {"ok": True, "result": {"outcome": "ALREADY_PRUNED"}}  # a lost answer
+    assert prune(d(11, 19)) == {"ok": True, "result": {"outcome": "ALREADY_PRUNED"}}
+    assert len(runs(inst, "PRUNED")) == 1 and len(runs(inst, "PRUNE_AUTHORIZED")) == 1
     ret = staged_retention(rw)
     assert d(11, 19) not in [p["set_id"] for p in ret["prune"]] + [k["set_id"] for k in ret["keep"]]
+    assert as_map(ret) == as_map(mid)
 
     # the rest of the list; pruning a set in no class never moves another set out of its class
     for p in ret["prune"]:
-        assert prune(p["set_id"], p["manifest_sha256"])["result"]["outcome"] == "PRUNED"
+        assert p["authorized"] is False
+        assert prune(p["set_id"], p["manifest_sha256"])["result"]["outcome"] == "AUTHORIZED"
+        assert prune(p["set_id"], p["manifest_sha256"], trashed=True)["result"]["outcome"] == "PRUNED"
     after = staged_retention(rw)
     assert after["prune"] == [] and as_map(after) == as_map(ret)
     assert len(runs(inst, "PRUNED")) == 12  # the 13 of the month by hand, less the protected restore-verified set
+    assert len(runs(inst, "PRUNE_AUTHORIZED")) == 12
     # NFR-013: the set history keeps every set; only the Drive folder goes to the trash
     assert inst.sql("SELECT count(*) FROM tfai_bk.backup_set")[0][0] == sets_before
     with pytest.raises(errors.CheckViolation):
@@ -288,4 +313,4 @@ def test_prune_logs_only_a_set_the_rule_names_with_its_manifest_hash_and_keeps_t
     assert st["pruned"]["count"] == 12 and len(st["pruned"]["latest"]) == 12
     assert {p["set_id"] for p in st["pruned"]["latest"]} == {s for s, _ in runs(inst, "PRUNED")}
     assert all(p["rule"] and p["manifest_sha256"] and p["set_created_at"] and p["pruned_at"] for p in st["pruned"]["latest"])
-    assert st["retention"]["prune"] == [] and st["retention"]["policy"] == POLICY
+    assert st["retention"]["prune"] == [] and st["retention"]["policy"] == POLICY and st["prune_pending"] == []

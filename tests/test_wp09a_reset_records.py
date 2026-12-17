@@ -397,6 +397,8 @@ def test_the_status_shows_the_backup_sets_and_the_users_own_reset_log(rr):
     assert [(s["set_id"], s["state"]) for s in st["sets"]] == sets
     for s in st["sets"]:
         assert s["drive_location"] == f"TFAI-Backups/{s['set_id']}/" and re.fullmatch(r"[0-9a-f]{64}", s["manifest_sha256"])
+        # a pruned set always shows when its pruning was authorized (W9A1-REV-001: authorize, trash, then record)
+        assert "pruned_at" not in s or "prune_authorized_at" in s
     verified_sets = {r[0] for r in src.sql("SELECT set_id::text FROM tfai_reset_request WHERE verified_at IS NOT NULL")}
     assert {s["set_id"] for s in st["sets"] if s.get("restore_verified_at")} == verified_sets
     # the reset log of the user's own requests only, newest first, with its Daily Log entries

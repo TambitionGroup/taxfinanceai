@@ -1,0 +1,6 @@
+$ .venv/bin/python tools/id_consistency.py --pre-deployment R1a --work-packet WP-01
+ID_CONSISTENCY PASS
+$ .venv/bin/python tools/field_rules.py --check
+field rules: up to date
+$ .venv/bin/python tools/issue_log.py
+ISSUE_LOG PASS (27 issue(s))

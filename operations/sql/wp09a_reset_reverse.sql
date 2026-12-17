@@ -97,7 +97,8 @@ BEGIN
   v_rule := 'OD-055: in no retention class (14 daily, 8 weekly, 12 monthly, 7 yearly by '
             || coalesce('fiscal year end ' || v_fye, 'calendar year') || ', UTC) and not protected';
   WITH s AS (
-    SELECT set_id, created_at, manifest_sha256, restore_verified_at, (created_at AT TIME ZONE 'UTC')::date AS d
+    SELECT set_id, created_at, manifest_sha256, restore_verified_at, prune_authorized_at,
+           (created_at AT TIME ZONE 'UTC')::date AS d
       FROM tfai_bk.backup_set WHERE state IN ('COMPLETE', 'RELEASED') AND pruned_at IS NULL),
   k AS (
     SELECT s.*, to_char(d, 'YYYY-MM-DD') AS kd, to_char(d, 'IYYY-IW') AS kw, to_char(d, 'YYYY-MM') AS km,
@@ -125,7 +126,8 @@ BEGIN
            'keep', coalesce(jsonb_agg(jsonb_build_object('set_id', set_id, 'created_at', created_at, 'classes', classes)
                                       ORDER BY created_at DESC, set_id) FILTER (WHERE cardinality(classes) > 0), '[]'),
            'prune', coalesce(jsonb_agg(jsonb_build_object('set_id', set_id, 'created_at', created_at,
-                                                          'manifest_sha256', manifest_sha256, 'rule', v_rule)
+                                                          'manifest_sha256', manifest_sha256, 'rule', v_rule,
+                                                          'authorized', prune_authorized_at IS NOT NULL)
                                        ORDER BY created_at, set_id) FILTER (WHERE cardinality(classes) = 0), '[]'))
     INTO v FROM c;
   RETURN v;
