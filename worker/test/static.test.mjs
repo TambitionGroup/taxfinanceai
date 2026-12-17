@@ -13,7 +13,19 @@ test('fetch is used only for the Google token endpoint', () => {
     for (const m of src.matchAll(/(?<![.\w])(?<!async )fetch(Impl)?\s*\(/g)) uses.push(`${f}:${src.slice(0, m.index).split('\n').length}`);
     assert.doesNotMatch(src, /\beval\s*\(|new Function\s*\(/, f);
   }
-  assert.deepEqual(uses.sort(), ['app.js:50', 'google.js:24'].sort(), uses.join(', '));
+  // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange gets the guarded fetch
+  assert.deepEqual(uses.sort(), ['egress.js:56', 'google.js:25'].sort(), uses.join(', '));
+});
+test('WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded', () => {
+  for (const f of readdirSync(dir)) {
+    if (f === 'egress.js') continue;
+    const src = readFileSync(new URL(f, dir), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '$1');
+    assert.doesNotMatch(src, /(?<![.\w$-])(?<!async )fetch\b(?!\s*:)(?!Impl)|globalThis/, f);
+  }
+  assert.match(readFileSync(new URL('index.js', dir), 'utf8'), /^installGlobalEgress\(\);\nexport default createWorker\(\);$/m);
+  assert.match(readFileSync(new URL('db.js', dir), 'utf8'), /^neonConfig\.fetchFunction = egressFetch;$/m);
+  assert.match(readFileSync(new URL('app.js', dir), 'utf8'),
+    /const fetchImpl = deps\.fetch \? guardedFetch\(deps\.fetch\) : egressFetch;/);
 });
 test('wrangler.toml holds no secret values', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');

@@ -1,0 +1,17 @@
+# Retest by name at d8c41f7 (2026-12-17T18:31:27Z): the test of the full run that read the server log, with TFAI_PG_LOG naming the file the 55434 cluster writes since its restart after the container resume (the full run's wrapper named the file it wrote before)
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+Running migrations:
+INSTALL_OK db=tfai_test_main
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/user/wt-wp01/.venv/bin/python
+TFAI_RUN_ID=adhoc-3d9f78 COMMIT=d8c41f7a1b29552d930c21b904093e84c725b7b1
+rootdir: /home/user/wt-wp01
+configfile: pytest.ini
+collecting ... collected 1 item
+
+tests/test_wp01_masking.py::test_the_server_log_holds_no_seeded_number PASSED [100%]
+
+============================== 1 passed in 5.96s ===============================
+exit 0

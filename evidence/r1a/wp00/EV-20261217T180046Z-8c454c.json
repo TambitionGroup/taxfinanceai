@@ -1,0 +1,37 @@
+{
+ "actual": "Run 1: UPGRADE PASS, INTERRUPT PASS, WORKER FAIL only on tail_events_seen (stand-in, no Cloudflare). Run 2: UPGRADE PASS, INTERRUPT PASS. secrets.env removed; 0 of 64 state files hold any of the 14 generated values, the owner password, a removed value, postgresql://, SCRAM-SHA-256, PASSWORD= or 'password'; after run 2 the run-1 role passwords are refused and the run-2 ones accepted",
+ "command": "release/qa/qa_run.sh 66bcebc, then release/qa/qa_run.sh 66bcebc --database-only (builder dry run 5 on a fresh simulated QA project: local PostgreSQL 17.12, non-superuser owner; wrangler and curl stand-ins; a synthetic secrets.env left in the state folder)",
+ "commit": "66bcebc64e77079c88feeb63108a9d4f9839de2b",
+ "created_at": "2026-12-17T18:00:46Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "UPGRADE and INTERRUPT pass in both runs; the old secrets.env is removed; no file in the state folder holds a generated secret, the owner password or a connection string; the second run gives the existing QA roles its new passwords",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp00/qa_dry_run_5.log",
+  "sha256": "448aeca964af609743db6e7f896767b4842c1e907cdbe750f4dc42381c493231"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T180046Z-8c454c",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "MIGRATION",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

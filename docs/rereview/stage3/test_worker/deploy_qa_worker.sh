@@ -27,6 +27,7 @@
 #
 # Re-running: a second run reuses ~/.tfai-qa/secrets.env and skips the install if tfai_qa already exists.
 set -euo pipefail
+echo "STOP: superseded by release/qa/qa_run.sh (review finding WP00-REV-003: this Stage 3 script kept the QA passwords in ~/.tfai-qa/secrets.env)." >&2; exit 1
 
 WORKER_NAME="taxfinanceai-qa"
 TAG="v0.1.0-phase1"

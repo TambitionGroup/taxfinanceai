@@ -1,0 +1,39 @@
+{
+ "actual": "run A: secrets.env removed, all six results PASS, exit 0. The sequence's nights stopped with E-OPERATOR-DB (the harness gave the stand-in the cluster superuser as the Operator login), so the three --k4-check runs exited 1 with nothing to check; the login checks after check 1 and after the revocation passed (tfai_app and tfai_backup accepted, the earlier tfai_migrator password refused); --k4-revoke exit 0",
+ "command": "scratch harness: qa_run.sh 9eba7f3 --k4 (run A, with a synthetic secrets.env of the earlier script version in the state folder); two nights of the local stand-in; --k4-check; Worker login checks; a night; --k4-check; --k4-revoke; login checks; a night with the revoked code; --k4-check (simulated QA project, no network); a builder dry run, not the QA Neon project",
+ "commit": "9eba7f3875bf928210f8da2e06b203fafd0534bb",
+ "created_at": "2026-12-17T18:46:04Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "age": "1.1.1",
+   "embedded-postgres": "17.12.0-beta.19",
+   "gnupg": "2.4.4",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "the old secrets.env removed; all phases PASS; nights 1 and 2 MATERIALIZED/COMPLETE then RELEASED/SKIPPED_UNCHANGED; --k4-check PASS and the QA Worker's tfai_app and tfai_backup logins still accepted after it; --k4-revoke; the next night E-AGENT-REVOKED; final --k4-check PASS; no generated secret in the state folder",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_k4_dry_run_9eba7f3.log",
+  "sha256": "1db2b45de3563dec6839de7560152bd1b568ab17cbf64d081ff3536f898c13a6"
+ },
+ "reason": "harness defect (Operator login of the stand-in nights), not a product failure; repeated with the harness fixed",
+ "record_id": "EV-20261217T184604Z-5b6bef",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": null,
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

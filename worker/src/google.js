@@ -18,8 +18,9 @@ export async function googleRedirect(env, origin, state, path = '/callback') {
   return { url: u.toString(), verifier, nonce };
 }
 
-// Returns {subjectSha256, subject, email} or {error}. The subject is shown only to its own signer (H-05).
-export async function googleIdentity(env, origin, code, { verifier, nonce, path = '/callback' }, fetchImpl = fetch, now = Date.now()) {
+// Returns {subjectSha256, subject, email} or {error}. The subject is shown only to its own signer (H-05). `fetchImpl` is
+// the Worker's egress-guarded fetch, per WP00-REV-002; there is no default, so no call reaches the network unguarded.
+export async function googleIdentity(env, origin, code, { verifier, nonce, path = '/callback' }, fetchImpl, now = Date.now()) {
   if (!code) return { error: 'missing code' };
   const res = await fetchImpl(GOOGLE_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,

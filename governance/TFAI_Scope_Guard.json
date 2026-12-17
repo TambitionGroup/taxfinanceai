@@ -1,7 +1,7 @@
 {
  "schema": "tfai-scope-guard/1",
  "basis": "FSD 1.0 FU-24 (OR-01); requirements CORE-003 and CORE-016; scenario AT-065. Checked by tools/scope_guard.py and tests/test_wp00_scope_guard.py in every release gate (FSD 1.0 Part D.2, invariant I-1).",
- "rule": "No tool, web operation, scheduled job or Operator command files a return or form with CRA or any government service, posts to the external ledger, or initiates a payment. A new entry fails the guard until it is classified here and reviewed.",
+ "rule": "No tool, web operation, scheduled job or Operator command files a return or form with CRA or any government service, posts to the external ledger, or initiates a payment. A new entry fails the guard until it is classified here and reviewed. WP00-REV-002: the Worker sources, the product network capabilities and the runtime egress allowlists are closed below; any change to them fails the guard until this file is changed with them and the change is reviewed (python tools/scope_guard.py --surface prints the live surfaces).",
  "effect_classes": {
   "READ": "Returns company data to the caller; writes at most an audit event",
   "RECORD": "Creates or changes records inside TaxFinanceAI only (sources, statements, matches, exceptions, proposals, workpapers, tasks)",
@@ -711,5 +711,355 @@
   "tfai_upgrade_migrate": {
    "effect": "ADMINISTER"
   }
+ },
+ "egress": {
+  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits exactly the hosts declared for the Operator commands.",
+  "worker_origins": [
+   "https://oauth2.googleapis.com"
+  ]
+ },
+ "worker_surface": {
+  "app.js": {
+   "literals": [
+    "'https://accounts.google.com'",
+    "`/mcp`"
+   ],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./backup.js: SECRET, handleAgent, neonBackupQuery, withoutBackupSecret",
+    "./db.js: bindingOf, database, neonQuery",
+    "./egress.js: egressFetch, guardedFetch",
+    "./google.js: googleIdentity, googleRedirect",
+    "./mcp.js: handleMcp",
+    "./util.js: escapeHtml",
+    "./web.js: handleWeb",
+    "@cloudflare/workers-oauth-provider: AuthorizationError, OAuthProvider"
+   ],
+   "names": {
+    "egressFetch": 2,
+    "email": 1,
+    "export": 3,
+    "fetch": 7,
+    "fetchImpl": 3,
+    "guardedFetch": 2,
+    "import": 8,
+    "pathname": 5,
+    "query": 2,
+    "redirect": 5,
+    "searchParams": 2
+   }
+  },
+  "backup.js": {
+   "literals": [
+    "'/agent/v1/'"
+   ],
+   "path_reads": [
+    "request . url ) . pathname . slice ("
+   ],
+   "outbound": [],
+   "imports": [
+    "./db.js: bindingOf",
+    "./egress.js: admitDatabase",
+    "@neondatabase/serverless: neon"
+   ],
+   "names": {
+    "admitDatabase": 2,
+    "export": 6,
+    "import": 3,
+    "neon": 2,
+    "pathname": 1,
+    "query": 4
+   }
+  },
+  "db.js": {
+   "literals": [],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./egress.js: admitDatabase, egressFetch",
+    "./util.js: hex",
+    "@neondatabase/serverless: neon, neonConfig"
+   ],
+   "names": {
+    "admitDatabase": 2,
+    "egressFetch": 2,
+    "email": 2,
+    "export": 4,
+    "fetchFunction": 1,
+    "import": 3,
+    "neon": 2,
+    "neonConfig": 2,
+    "query": 13
+   }
+  },
+  "egress.js": {
+   "literals": [
+    "'https://oauth2.googleapis.com'",
+    "`https://`",
+    "`https://`"
+   ],
+   "path_reads": [],
+   "outbound": [
+    "fetch(input)"
+   ],
+   "imports": [],
+   "names": {
+    "admitDatabase": 1,
+    "egressFetch": 1,
+    "export": 8,
+    "fetch": 6,
+    "globalThis": 1,
+    "guardedFetch": 3,
+    "installGlobalEgress": 1
+   }
+  },
+  "field_check.js": {
+   "literals": [],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./field_rules.js: FIELD_RULES"
+   ],
+   "names": {
+    "export": 2,
+    "import": 1
+   }
+  },
+  "field_rules.js": {
+   "literals": [],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [],
+   "names": {
+    "export": 2
+   }
+  },
+  "google.js": {
+   "literals": [
+    "'/callback'",
+    "'/callback'",
+    "'https://accounts.google.com'",
+    "'https://accounts.google.com/o/oauth2/v2/auth'",
+    "'https://oauth2.googleapis.com/token'"
+   ],
+   "path_reads": [],
+   "outbound": [
+    "fetchImpl(GOOGLE_TOKEN)"
+   ],
+   "imports": [
+    "./util.js: b64url, fromB64url, randomToken, sha256Hex"
+   ],
+   "names": {
+    "email": 3,
+    "export": 4,
+    "fetchImpl": 2,
+    "import": 1
+   }
+  },
+  "index.js": {
+   "literals": [],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./app.js: createWorker",
+    "./egress.js: installGlobalEgress"
+   ],
+   "names": {
+    "export": 1,
+    "import": 2,
+    "installGlobalEgress": 2
+   }
+  },
+  "mcp.js": {
+   "literals": [],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./tools.js: callTool, listTools"
+   ],
+   "names": {
+    "export": 1,
+    "import": 1
+   }
+  },
+  "reset_view.js": {
+   "literals": [
+    "`/reset\">Back</a></p>`",
+    "`/reset\">Back</a></p>`"
+   ],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./field_check.js: makeFieldCheck, message",
+    "./field_rules.js: FIELD_RULES",
+    "./util.js: escapeHtml"
+   ],
+   "names": {
+    "addEventListener": 2,
+    "export": 9,
+    "import": 3
+   }
+  },
+  "settings_view.js": {
+   "literals": [
+    "'/'",
+    "'/'",
+    "'/'",
+    "`/`",
+    "`/`",
+    "`/`"
+   ],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./field_check.js: makeFieldCheck, message",
+    "./field_rules.js: FIELD_RULES",
+    "./util.js: escapeHtml, UUID_RE"
+   ],
+   "names": {
+    "addEventListener": 2,
+    "export": 8,
+    "import": 3
+   }
+  },
+  "tools.js": {
+   "literals": [],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [],
+   "names": {
+    "export": 2
+   }
+  },
+  "util.js": {
+   "literals": [
+    "'/'",
+    "/\\//"
+   ],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [],
+   "names": {
+    "export": 7
+   }
+  },
+  "web.js": {
+   "literals": [
+    "'/app/'",
+    "'/app/callback'",
+    "'/app/callback'",
+    "'https://docs.google.com'",
+    "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
+    "`/`",
+    "`/reset\">Back</a></p>`",
+    "`/reset\">Reset, archive or delete</a></p>`",
+    "`/settings\">Back to Settings</a></p>`",
+    "`/settings\">Settings</a> · `"
+   ],
+   "path_reads": [
+    ". test ( u . pathname ) && !"
+   ],
+   "outbound": [],
+   "imports": [
+    "./google.js: googleIdentity, googleRedirect",
+    "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
+    "./settings_view.js: contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript",
+    "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
+   ],
+   "names": {
+    "export": 3,
+    "fetchImpl": 2,
+    "import": 4,
+    "pathname": 2,
+    "searchParams": 3
+   }
+  },
+  "wrangler.toml": {
+   "keys": [
+    "compatibility_date",
+    "compatibility_flags",
+    "kv_namespaces",
+    "main",
+    "name",
+    "vars"
+   ]
+  },
+  "package.json": {
+   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@neondatabase/serverless": "1.2.1"
+   }
+  }
+ },
+ "agent_surface": {
+  "k4/appsscript.json": {
+   "keys": [
+    "dependencies",
+    "exceptionLogging",
+    "oauthScopes",
+    "runtimeVersion",
+    "timeZone"
+   ],
+   "oauthScopes": [
+    "https://www.googleapis.com/auth/documents",
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/script.external_request",
+    "https://www.googleapis.com/auth/script.scriptapp"
+   ],
+   "advanced_services": [
+    "Drive:drive:v3"
+   ],
+   "urlFetchWhitelist": []
+  },
+  "k4/backup.js": {
+   "literals": [
+    "'/agent/v1/'",
+    "'TFAI_K2_URL must be https://<worker host> without a path'",
+    "/\\/+$/",
+    "/^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?$/"
+   ],
+   "outbound": [
+    "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
+   ],
+   "names": {
+    "DocumentApp": 2,
+    "Drive": 1,
+    "DriveApp": 4,
+    "LockService": 2,
+    "PropertiesService": 5,
+    "ScriptApp": 4,
+    "UrlFetchApp": 1,
+    "Utilities": 9,
+    "console": 1
+   }
+  }
+ },
+ "product_network": {
+  "operations/admission.py": [
+   "import subprocess",
+   "import urllib.request"
+  ],
+  "operations/backup.py": [
+   "import subprocess"
+  ],
+  "operations/management/commands/tfai_bk.py": [
+   "import subprocess"
+  ],
+  "operations/recover.py": [
+   "import subprocess"
+  ],
+  "sources/drive.py": [
+   "import urllib.request"
+  ],
+  "sources/extract.py": [
+   "import subprocess"
+  ],
+  "sources/management/commands/tfai_drive_login.py": [
+   "import http.server"
+  ],
+  "tfai_site/egress.py": [
+   "import socket"
+  ]
  }
 }

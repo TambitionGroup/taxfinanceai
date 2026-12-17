@@ -5,9 +5,9 @@ EXECUTE to tfai_migrator only), which refuses a deactivation that would leave
 an ACTIVE company without an Owner whose account is active
 (E-AUTH-LAST-OWNER-ACCOUNT) and writes the OPERATOR audit event. In the same
 transaction the command deletes the user's sessions. Reactivation restores
-sign-in only: revoked memberships stay revoked. WP-01 (FSD 1.0 FU-35, SET-001): an
-installation has one user, so reactivation is refused while another account is
-active (E-SECOND-USER), with nothing changed.
+sign-in only: revoked memberships stay revoked. One user per installation (FSD 1.0 FU-35, WP00-REV-001): the
+function refuses a reactivation while any other account is active or holds an ACTIVE membership (E-SECOND-USER),
+with nothing changed.
 """
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
@@ -51,11 +51,6 @@ class Command(BaseCommand):
             with transaction.atomic(using=alias):
                 writer_guard(alias)
                 with connections[alias].cursor() as cur:
-                    if active:
-                        cur.execute("SELECT count(*) FROM auth_user WHERE is_active AND id <> %s", [user.pk])
-                        if cur.fetchone()[0]:
-                            raise CommandError("E-SECOND-USER: another account is active; one user per "
-                                               "installation (FSD 1.0 FU-35). Nothing was changed.")
                     cur.execute("SELECT tfai_op_set_account_active(%s, %s)", [user.pk, active])
                 removed = 0 if active else _delete_sessions(alias, user.pk)
         except DatabaseError as exc:
