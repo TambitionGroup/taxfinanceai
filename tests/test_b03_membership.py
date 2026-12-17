@@ -126,7 +126,9 @@ def test_clean_install_security_catalog(fx):
                      "tfai_settings_change_request",  # B-18
                      "tfai_company_quarantine", "tfai_release_disposition", "tfai_release_check",  # B-19
                      "tfai_restore_obligation",  # REV-012 D06D-R01
-                     "tfai_offboarding", "tfai_custody_event"}  # B-20
+                     "tfai_offboarding", "tfai_custody_event",  # B-20
+                     "tfai_settings_version", "tfai_company_key", "tfai_settings_stale",  # WP-01 settings
+                     "tfai_cpa_authorization", "tfai_settings_rendition"}  # WP-01 SET-013, OPS-014
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
@@ -147,7 +149,8 @@ def test_clean_install_security_catalog(fx):
                 "tfai_call_entry",  # REV-023: written and read only by the SECURITY DEFINER channel entry steps
                 "tfai_channel_key", "tfai_channel_nonce",  # REV-024: the MCP grant-proof key and used nonces
                 "tfai_phase1_waiver",  # DEV-06H H-03: instance-level, Operator only
-                "tfai_t2_output_kind"}  # WP-00 FU-24: global registry of T2-related output kinds, migrations only
+                "tfai_t2_output_kind",  # WP-00 FU-24: global registry of T2-related output kinds, migrations only
+                "tfai_field_rule"}  # WP-01 FU-27: the field rule file (public design data), migrations only
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

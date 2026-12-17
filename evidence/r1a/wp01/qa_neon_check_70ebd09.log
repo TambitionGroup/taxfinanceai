@@ -1,0 +1,27 @@
+# Read-only check of the two databases of the Owner's QA run 20261216T203737Z (commit 70ebd09), QA Neon project
+# (tfai-stage3-qa-synthetic), 2026-12-16 ~20:43 UTC, by the builder through the Neon connector as the project owner role
+# (the database owner tfai_migrator sees no rows under forced row-level security). No change made.
+$ SELECT tfai_instance (schema_head, mode, data_class), DISTINCT tfai_membership.role, count(tfai_company),
+         count(tfai_account), count(tfai_audit_event WHERE action = 'UPGRADE_MIGRATED'),
+         tfai_settings_version (version_no, state, origin), count(tfai_field_rule),
+         count(pg_policies WHERE policyname LIKE 'tfai_wp01_tmp_%'),
+         count(pg_proc WHERE proname IN the removed settings_change_propose/_decide names),
+         count(tfai_svc SELECT/INSERT grants on the four tables the conversion used)
+tfai_qa_70ebd09_u12162039: schema_head 6 | mode NORMAL | data_class SYNTHETIC | roles [OWNER] | companies 1 | accounts 1 | UPGRADE_MIGRATED 1
+                           settings versions: v1 ACCEPTED R0_PROFILE, v2 PENDING_CONFIRMATION PROFILE_SET | field rules 75
+                           temporary policies 0 | removed functions 0 | temporary tfai_svc grants 0
+tfai_qa_70ebd09_k12162039: schema_head 6 | mode NORMAL | data_class SYNTHETIC | roles [OWNER] | companies 1 | accounts 1 | UPGRADE_MIGRATED 1
+                           settings versions: v1 ACCEPTED R0_PROFILE | field rules 75
+                           temporary policies 0 | removed functions 0 | temporary tfai_svc grants 0
+$ SELECT datname FROM pg_database WHERE datname LIKE 'tfai_qa_%'
+tfai_qa_341dee8_k12162034
+tfai_qa_341dee8_u12162034
+tfai_qa_3cf6a4c_k12162013
+tfai_qa_3cf6a4c_u12162013
+tfai_qa_70ebd09_k12162039
+tfai_qa_70ebd09_u12162039
+# Reading: both databases agree with the run's summary. The R0 profile became settings version 1 ACCEPTED
+# (origin R0_PROFILE); on the upgrade database the script's write check (profile_set after the upgrade) added
+# version 2 PENDING_CONFIRMATION, which waits for the user's confirmation as designed. The conversion's temporary
+# policies and grants are gone and the removed settings_change tools are absent. The QA databases of all three runs
+# are kept until the Owner decides to drop them.

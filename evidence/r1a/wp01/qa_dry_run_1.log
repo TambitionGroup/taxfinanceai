@@ -1,0 +1,27 @@
+# Builder dry run 1 of release/qa/qa_run.sh at c5e5283 (WP-01, 2026-12-16), --database-only, simulated QA project (local PostgreSQL 17.12, non-superuser owner with the neon_superuser memberships; PGSSLMODE=disable because the local cluster has no TLS)
+# Result: UPGRADE PASS (R0 profile becomes settings version 1 ACCEPTED, origin R0_PROFILE; 75 field rules; the six WP-01 migrations applied), INTERRUPT PASS; WORKER not run (--database-only). An earlier attempt in the same minute stopped at the R0 install (SSL required by default; then a leftover database of the same name), before any upgrade step
+## script output
+
+== 1/7 Precheck
+run directory: <scratch>/qa-state/runs/20261216T181304Z
+
+== 2/7 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/7 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit c5e5283 (schema head 6)
+
+== 4/7 UPGRADE: R0 with synthetic data, then release/upgrade.sh of c5e5283
+database tfai_qa_c5e5283_u12161813: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+UPGRADE: PASS 
+
+== 5/7 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+WORKER: NOT_EXECUTED --database-only
+
+== 7/7 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261216T181304Z","commit":"c5e5283552df577c565db078bac588363e429982","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":6,"databases":{"upgrade":"tfai_qa_c5e5283_u12161813","interrupt":"tfai_qa_c5e5283_k12161813"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","QA_DEPLOYMENT":"NOT_EXECUTED"},"notes":{"upgrade":"","interrupt":"","worker":"--database-only"},"worker":{"name":"taxfinanceai-qa","version_id":"","tail_events":0,"outcomes":{}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"none"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true}}}
+-----8<-----
+Run files: <scratch>/qa-state/runs/20261216T181304Z (no secrets). Secrets stay in <scratch>/qa-state/secrets.env.

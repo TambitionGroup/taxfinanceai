@@ -312,12 +312,13 @@ COMMANDS = [("tfai_source_verify", {"batch": None, "report": True}), ("tfai_sour
             ("tfai_drive_root_register", {"company": None, "role": "INBOX", "folder_id": "f"}),
             ("tfai_export_root_init", {"company": None}), ("tfai_export_write", {"export": str(uuid.uuid4())}),
             ("tfai_export_finalize", {"export": str(uuid.uuid4()), "actor": "x"}),
+            ("tfai_settings_render", {"company": None}),  # WP-01 OPS-014: the writer and the verifier
             ("tfai_drive_login", {}), ("tfai_drive_login", {"writer": True})]
 
 
 def run_all(fx, batch, expect, writer_only=False):
     for name, opts in COMMANDS:
-        if writer_only and not name.startswith("tfai_export_") and not opts.get("writer"):
+        if writer_only and not name.startswith(("tfai_export_", "tfai_settings_render")) and not opts.get("writer"):
             continue
         if not writer_only and opts.get("writer"):
             continue  # the writer's sign-in needs only the writer path

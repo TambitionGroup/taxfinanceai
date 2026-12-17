@@ -180,6 +180,12 @@ class OperatorDB:
     def export_finalize(self, p):
         return self._one(lambda c: c.execute("SELECT tfai_op_export_finalize(%s::jsonb)", _jsonb(p)))
 
+    def settings_rendition_due(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_settings_rendition_due(%s::jsonb)", _jsonb(p)))
+
+    def settings_rendition_commit(self, p):
+        return self._one(lambda c: c.execute("SELECT tfai_op_settings_rendition_commit(%s::jsonb)", _jsonb(p)))
+
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc)
@@ -763,3 +769,36 @@ def _export_finalize(db, reader, export_id, actor_email):
             _readback(db, chains, export_id, it["item"], it["entry"]["generation"], it["entry"]["dest_file_id"],
                       execution)
     return db.export_finalize({"export_id": str(export_id), "execution_id": execution, "owner_email": actor_email})
+
+
+# ---------------------------------------------------------------- WP-01 OPS-014: settings rendition (FU-28)
+GOOGLE_DOC = "application/vnd.google-apps.document"
+
+
+def settings_render(db, reader, writer, company_id):
+    """Write the rendition of the company's ACCEPTED settings version as a Google Doc into its EXPORTS root (the
+    drive.file writer uploads text and Drive converts it), observe it with the read-only verifier and record it with
+    the version number. A version already rendered is left alone; a pending version is never rendered. The Doc is
+    an output only: nothing here or elsewhere reads it back (FU-4: the settings change only by a confirmed version)."""
+    with operation(db, ["EXPORT_WRITER", "VERIFIER"], company_id=company_id):
+        reader, writer = guarded(reader, db), guarded(writer, db)
+        due = db.settings_rendition_due({"company_id": str(company_id)})
+        if due["version_no"] is None:
+            raise CustodyError("E-SETTINGS-NONE: the company has no accepted settings version")
+        if due["rendition"] is not None:
+            return {"written": False, "version_no": due["version_no"], "doc_id": due["rendition"]["doc_id"]}
+        root = due["exports_root"]
+        if not root:
+            raise CustodyError("E-ROOT-MISSING: run tfai_export_root_init for the company first")
+        _writer(writer.get, root["folder_id"])  # access check before anything is written (§8.1)
+        with db.fenced():
+            up = _writer(writer.upload, due["name"], root["folder_id"], due["text"].encode("utf-8"), GOOGLE_DOC,
+                         "text/plain; charset=utf-8")
+            meta = reader.get(up["id"])
+            rec = db.settings_rendition_commit({
+                "company_id": str(company_id), "version_no": due["version_no"], "text_sha256": due["text_sha256"],
+                "doc_id": up["id"], "doc_name": due["name"],
+                "observed": {"mime_type": meta.get("mimeType"), "trashed": bool(meta.get("trashed")),
+                             "parents": list(meta.get("parents") or [])}})
+        return {"written": rec["recorded"], "version_no": due["version_no"], "doc_id": up["id"]}
+

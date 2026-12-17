@@ -16,6 +16,8 @@ OLD = "0" * 40  # synthetic earlier commit
 BUILDER = {"role": "BUILDER", "name": "Claude (builder)"}
 LOCAL = {"kind": "LOCAL_CLUSTER", "versions": {"postgresql": "17.12", "python": "3.12.3"}}
 EV_DIR = "release/R1a/evidence"
+# NFR-015 (WP-01): the installation values a release record carries; synthetic here
+HOSTING = {k: f"synthetic {k}" for k in rev.HOSTING_KEYS}
 
 
 def record(root, *, commit=C, status="PASS", step=None, test_set=None, reason=None, retest_of=None, now=None,
@@ -46,7 +48,7 @@ def entry(kind, at, role="BUILDER", commit=C, link=None):
 def release(root, timeline=(), **over):
     recs = rev.load_records(root / EV_DIR) if (root / EV_DIR).is_dir() else {}
     rel = {"schema": rev.RELEASE_SCHEMA, "release": "R1a", "release_commit": C,
-           "rtm_diff_link": "https://example.invalid/rtm-diff", "evidence_dir": EV_DIR,
+           "rtm_diff_link": "https://example.invalid/rtm-diff", "hosting": HOSTING, "evidence_dir": EV_DIR,
            "evidence_index": rev._index(recs), "claimed_status": {}, "timeline": list(timeline)}
     rel.update(over)
     return rel

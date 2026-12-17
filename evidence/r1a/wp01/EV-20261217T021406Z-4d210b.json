@@ -1,0 +1,52 @@
+{
+ "actual": "891 passed, 5 skipped (Docker daemon and throwaway-cluster binaries unavailable); includes the planted sign-in name test; the NFR-020 leak test also passed with digit-only synthetic tokens (builder repro, not in the log)",
+ "command": "ops/run_tests.sh -q -rs",
+ "commit": "f1e8d95aadc8ce95b62ca0dc1c81d64e3184abd7",
+ "created_at": "2026-12-17T02:14:06Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; environment skips named",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp01/full_suite_f1e8d95.log",
+  "sha256": "a3060a23ec03cdc923e27d587aa45e5744050ce7dba3c928518d4cb5352f1892"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T021406Z-4d210b",
+ "requirement_ids": [
+  "CORE-015",
+  "SET-001",
+  "SET-004",
+  "SET-005",
+  "SET-006",
+  "SET-008",
+  "SET-012",
+  "SET-013",
+  "SET-014",
+  "GATE-006",
+  "NFR-013",
+  "NFR-015",
+  "NFR-017",
+  "NFR-020",
+  "OPS-006",
+  "OPS-010",
+  "OPS-014"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-01"
+}

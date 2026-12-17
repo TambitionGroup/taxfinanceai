@@ -1,0 +1,52 @@
+{
+ "actual": "1 failed, 921 passed, 2 skipped (Docker daemon unavailable). The failure, test_wp01_masking::test_the_server_log_holds_no_seeded_number, read an empty server log: after the container resume the local cluster was restarted with its log in another file than the one the test wrapper named (TFAI_PG_LOG)",
+ "command": "ops/run_tests.sh -q -p no:cacheprovider -rfEs",
+ "commit": "d8c41f7a1b29552d930c21b904093e84c725b7b1",
+ "created_at": "2026-12-17T18:31:47Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; environment skips named",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp01/full_suite_d8c41f7.log",
+  "sha256": "59cd915de513549d06a83d19a4d7516b32fe87e7836c9a2cca6e47ec1e96ff6f"
+ },
+ "reason": "test environment: the wrapper named the server log file of the cluster before its restart; wrapper corrected, test retested by name",
+ "record_id": "EV-20261217T183147Z-d12a44",
+ "requirement_ids": [
+  "CORE-015",
+  "SET-001",
+  "SET-004",
+  "SET-005",
+  "SET-006",
+  "SET-008",
+  "SET-012",
+  "SET-013",
+  "SET-014",
+  "GATE-006",
+  "NFR-013",
+  "NFR-015",
+  "NFR-017",
+  "NFR-020",
+  "OPS-006",
+  "OPS-010",
+  "OPS-014"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-01"
+}

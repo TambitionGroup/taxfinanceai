@@ -34,6 +34,7 @@ from .test_b05_banking import BANK_MAP
 PY = PY if os.path.isabs(PY) else str(ROOT / PY)
 
 R0_COMMIT = "554159cd9da9c4689a554939ca6450630a7aace6"  # tag v0.1.0-phase1, the deployed R0 (README_DOCS)
+HEAD = 6  # the schema head of this release (WP-01; worker/wrangler.toml SCHEMA_HEAD_MAX)
 LINES = [{"account": "6200 Office", "side": "DEBIT", "amount": "120.00", "currency": "CAD"},
          {"account": "1000 Bank", "side": "CREDIT", "amount": "120.00", "currency": "CAD"}]
 COUNTED = ("auth_user", "tfai_company", "tfai_membership", "tfai_statement", "tfai_txn_line", "tfai_proposal",
@@ -105,9 +106,9 @@ def r0_world(label, tmp, code):
     owner = {"id": uid, "email": email}
     inst.manage("tfai_entitlement", "--email", email, "--grant", "COMPANY_CREATE")
     cid = inst.ok(owner, "company_create", legal_name=f"CO-UPG{label.upper()} Synthetic")["company_id"]
-    inst.ok(owner, "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+    inst.settle(owner, "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
             functional_currency="CAD")
-    acct = inst.ok(owner, "account_register", company_id=cid, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    acct = inst.settle(owner, "account_register", company_id=cid, kind="BANK", currency="CAD", institution="Synthetic Bank",
                    display_name="Chequing", identifier="4321")["account_id"]
     smap = inst.ok(owner, "mapping_create", company_id=cid, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     csv = b"date,description,amount,ref\n2026-03-10,Synthetic chair,-120.00,\n"
@@ -146,22 +147,34 @@ def test_an_r0_installation_upgrades_with_its_data_and_the_fence_off(r0_tree, ke
     inst = r0_world("ok", tmp_path, r0_tree)
     before = inst.count()
     res = script("upgrade", inst, keys, tmp_path / "u1", check=True)
-    assert "UPGRADE_OK schema_head=5" in res.stdout
+    assert f"UPGRADE_OK schema_head={HEAD}" in res.stdout
     assert steps(tmp_path / "u1") == [f"{s} {v}" for s in ("PREFLIGHT", "FENCE_ON", "BACKUP", "MIGRATE", "SMOKE",
                                                            "FENCE_OFF") for v in ("START", "OK")]
     after = inst.state()
-    assert after["schema_head"] == 5 and after["mode"] == "NORMAL"
+    assert after["schema_head"] == HEAD and after["mode"] == "NORMAL"
     assert {"tenancy.0013_wp00_single_user", "operations.0011_wp00_scope_guard"} <= set(after["applied"])
     assert inst.count() == before  # nothing deleted
     assert inst.sql("SELECT role FROM tfai_membership") == [("OWNER",)]
-    assert inst.sql("SELECT count(*) FROM tfai_tool WHERE name IN ('member_invite', 'provider_policy_set')") == [(0,)]
+    assert inst.sql("SELECT count(*) FROM tfai_tool WHERE name IN ('member_invite', 'provider_policy_set', "
+                    "'settings_change_propose', 'settings_change_decide')") == [(0,)]
+    # WP-01: the R0 profile, designation and accounts become settings version 1, ACCEPTED, its values ENTERED (to be
+    # confirmed in the Settings view) and the fields R0 never held listed as unresolved
+    (v1,) = inst.sql("SELECT jsonb_build_object('no', version_no, 'state', state, 'origin', origin, 'content', content, "
+                     "'unresolved', unresolved, 'provenance', provenance) FROM tfai_settings_version WHERE company_id = %s",
+                     [inst.cid])[0]
+    assert (v1["no"], v1["state"], v1["origin"], v1["provenance"]) == (1, "ACCEPTED", "R0_PROFILE", {})
+    assert v1["content"]["fiscal"]["F-050"] == 12 and v1["content"]["fiscal"]["F-051"] == 31
+    assert [(x["F-052"], x["F-053"], x["F-056"]) for x in v1["content"]["fiscal"]["periods"]] == \
+        [("2026-01-01", "2026-12-31", "OPEN")]
+    assert [(a["F-060"], a["F-064"]) for a in v1["content"]["accounts"]] == [("Chequing", "4321")]
+    assert {"profile/F-012", "profile/F-013", "profile/F-016"} <= set(v1["unresolved"])
     audit = inst.sql("SELECT detail FROM tfai_audit_event WHERE action = 'UPGRADE_MIGRATED'")
-    assert len(audit) == 1 and audit[0][0]["schema_head_before"] == 4 and audit[0][0]["schema_head_after"] == 5
+    assert len(audit) == 1 and audit[0][0]["schema_head_before"] == 4 and audit[0][0]["schema_head_after"] == HEAD
     pre = json.loads((tmp_path / "u1" / "pre_state.json").read_text())
     assert pre["schema_head"] == 4 and pre["mode"] == "NORMAL"
-    assert json.loads((tmp_path / "u1" / "post_state.json").read_text())["schema_head"] == 5
+    assert json.loads((tmp_path / "u1" / "post_state.json").read_text())["schema_head"] == HEAD
     assert (tmp_path / "u1" / "pre_upgrade.age").is_file()
-    inst.ok(inst.owner, "profile_set", company_id=inst.cid, fiscal_year_end="12-31", fiscal_period_start="2026-02-01",
+    inst.settle(inst.owner, "profile_set", company_id=inst.cid, fiscal_year_end="12-31", fiscal_period_start="2026-02-01",
             functional_currency="CAD")  # the upgraded instance serves writes again
     again = script("upgrade", inst, keys, tmp_path / "u1", check=False)
     assert again.returncode == 2 and "already holds an upgrade" in again.stderr
@@ -213,7 +226,7 @@ def test_an_upgrade_killed_inside_the_migration_transaction_leaves_r0_unchanged(
     assert "ROLLBACK_NOT_NEEDED" in rb.stdout and inst.state() == state
     assert "STEP ROLLBACK_FENCE_OFF OK" in (tmp_path / "u3" / "steps.log").read_text()
     res = script("upgrade", inst, keys, tmp_path / "u3b", check=True)  # a new attempt completes
-    assert inst.state()["schema_head"] == 5 and inst.count() == before
+    assert inst.state()["schema_head"] == HEAD and inst.count() == before
 
 
 def test_a_failure_after_the_commit_is_rolled_back_by_restoring_the_pre_upgrade_archive(r0_tree, keys, tmp_path):
@@ -221,7 +234,7 @@ def test_a_failure_after_the_commit_is_rolled_back_by_restoring_the_pre_upgrade_
     before, state = inst.count(), inst.state()
     res = script("upgrade", inst, keys, tmp_path / "u4", check=False, TFAI_UPGRADE_FAULT="smoke")
     assert res.returncode == 1 and "UPGRADE_FAILED step=SMOKE" in res.stderr
-    assert inst.state()["schema_head"] == 5 and inst.state()["mode"] == "MAINTENANCE"  # committed, fenced
+    assert inst.state()["schema_head"] == HEAD and inst.state()["mode"] == "MAINTENANCE"  # committed, fenced
     rb_db = f"tfai_test_upgrb_{RUN}"
     rb_url = inst.super_url(rb_db)
     no_prev = script("rollback", inst, keys, tmp_path / "u4", check=False)
@@ -236,7 +249,7 @@ def test_a_failure_after_the_commit_is_rolled_back_by_restoring_the_pre_upgrade_
     assert restored == before and head == state["schema_head"] == 4
     assert mode == "RESTORED_QUARANTINE" and quarantined == before["tfai_company"]
     assert json.loads((tmp_path / "u4" / "rollback_state.json").read_text())["applied"] == state["applied"]
-    assert inst.state()["schema_head"] == 5  # the upgraded database is kept as it is, fenced, for diagnosis
+    assert inst.state()["schema_head"] == HEAD  # the upgraded database is kept as it is, fenced, for diagnosis
     assert [s for s in steps(tmp_path / "u4") if s.startswith("ROLLBACK_RESTORE")] == ["ROLLBACK_RESTORE START",
                                                                                         "ROLLBACK_RESTORE OK"]
     assert Path(tmp_path / "u4" / "pre_upgrade.age").is_file()
@@ -259,9 +272,9 @@ def test_the_qa_backup_skip_upgrades_a_synthetic_instance_without_an_archive(r0_
     inst.manage("tfai_bootstrap", "--email", synth_email("upg-qas"), "--password-file", str(pw))
     assert inst.sql("SELECT data_class FROM tfai_instance WHERE id = 1") == [("SYNTHETIC",)]
     res = script("upgrade", inst, keys, tmp_path / "u6", check=True, TFAI_UPGRADE_BACKUP="QA_NO_BACKUP")
-    assert "UPGRADE_OK schema_head=5" in res.stdout
+    assert f"UPGRADE_OK schema_head={HEAD}" in res.stdout
     assert steps(tmp_path / "u6") == ["PREFLIGHT START", "PREFLIGHT OK", "FENCE_ON START", "FENCE_ON OK",
                                       "BACKUP SKIPPED_QA", "MIGRATE START", "MIGRATE OK", "SMOKE START", "SMOKE OK",
                                       "FENCE_OFF START", "FENCE_OFF OK"]
     assert not (tmp_path / "u6" / "pre_upgrade.age").exists() and not (tmp_path / "u6" / "backup_archive.txt").exists()
-    assert inst.state()["schema_head"] == 5 and inst.state()["mode"] == "NORMAL"
+    assert inst.state()["schema_head"] == HEAD and inst.state()["mode"] == "NORMAL"

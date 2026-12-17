@@ -9,7 +9,7 @@ import pytest
 
 from .conftest import super_sql
 from .fixtures import app_tx
-from .mcp import call, code, ok
+from .mcp import call, code, ok, settle
 from .test_b06_proposals import decide, proposal
 from .test_b07_ledger import KEY_ONLY, company, event_line, ledger_csv, upload, uploaded_at
 from .test_h1_sources import register
@@ -270,7 +270,7 @@ def test_invoice_of_record_survives_redesignation_and_reconciled_invoices_regist
     ior = r1["invoice_of_record"]
     before = super_sql("SELECT ledger_snapshot_id, ledger_row_no FROM tfai_invoice_of_record WHERE id = %s",
                        [ior["invoice_of_record_id"]])
-    ok(u["OWNER-A"], "ledger_designate", company_id=a, system_name="Synthetic Books Migrated",
+    settle(u["OWNER-A"], "ledger_designate", company_id=a, system_name="Synthetic Books Migrated",
        ledger_identity="synthetic-books-inv", readback_key="LEDGER_ENTRY_ID", snapshot_mapping_id=fx["lmap"])
     p2 = verified(fx, "INV-3001")  # verified under D2
     r2 = prepare(fx, p2, number="INV-3001")

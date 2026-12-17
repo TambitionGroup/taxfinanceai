@@ -20,7 +20,8 @@ import psycopg
 
 COUNTED = ("auth_user", "tfai_company", "tfai_membership", "tfai_connection", "tfai_profile_version", "tfai_account")
 REMOVED_TOOLS = ("member_invite", "invitation_accept", "membership_change", "member_list", "company_create_client",
-                 "provider_policy_get", "provider_policy_set")
+                 "provider_policy_get", "provider_policy_set",
+                 "settings_change_propose", "settings_change_decide")  # WP-01: one user confirms the settings version
 BANK_MAP = {"date_column": "date", "date_format": "%Y-%m-%d", "description_column": "description",
             "amount_column": "amount", "positive_is": "CREDIT", "external_ref_column": "ref"}
 

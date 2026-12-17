@@ -16,7 +16,7 @@ from . import h2
 from .conftest import app_dsn, migrator_dsn, super_sql
 from .fake_drive import FakeWriter
 from .fixtures import add_member, app_tx, make_user
-from .mcp import code, ok
+from .mcp import code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 
@@ -53,10 +53,10 @@ def statement(fx, cid):
     """A referenced source: a verified CSV statement imported into the books (synthetic)."""
     o = fx["u"]["OWNER"]
     if cid not in fx["acct"]:
-        ok(o, "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+        settle(o, "profile_set", company_id=cid, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
            functional_currency="CAD")
         fx["acct"][cid] = (
-            ok(o, "account_register", company_id=cid, kind="BANK", currency="CAD", institution="Synthetic Bank",
+            settle(o, "account_register", company_id=cid, kind="BANK", currency="CAD", institution="Synthetic Bank",
                display_name="Chequing", identifier="4321")["account_id"],
             ok(o, "mapping_create", company_id=cid, kind="STATEMENT", spec=BANK_MAP)["mapping_id"])
     acct, mapping = fx["acct"][cid]

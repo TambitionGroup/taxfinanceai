@@ -9,7 +9,7 @@ from skills.adapters import MockA
 
 from .conftest import super_sql
 from .fixtures import add_member, app_tx, make_user
-from .mcp import call, code, ok
+from .mcp import call, code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import LINES, approved, decide, designate, get, proposal
@@ -24,9 +24,9 @@ def fx(tmp_path_factory, bootstrapped):
     a = create_self(u["OWNER-A"], "CO-A S03R Synthetic")
     for k, role in (("OWNER-A2", "OWNER"), ("USER-A", "USER"), ("CPA-A", "CPA")):
         add_member(a, u[k])
-    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+    settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
-    acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    acct = settle(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name="Chequing", identifier="4321")["account_id"]
     mapping = ok(u["USER-A"], "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     fx = {"u": u, "A": a, "acct": acct, "map": mapping, "n": [0]}
@@ -217,20 +217,29 @@ def cusers(tmp_path_factory, bootstrapped):
     return {"u": u}
 
 
+def designation_change(fx):
+    return dict(company_id=fx["A"], system_name="Synthetic Books 2", ledger_identity="synthetic-books-2",
+                readback_key="LEDGER_ENTRY_ID", snapshot_mapping_id=fx["lmap"])
+
+
 @pytest.mark.tid("T05-17")
 @pytest.mark.parametrize("change", ["profile", "exception", "designation"])
 @pytest.mark.parametrize("first", ["approve", "change"])
 def test_s03r02_approval_and_a_validity_change_serialize(cusers, change, first):
+    """After WP-01 (FSD 1.0 FU-4) a profile or designation change takes effect when the user confirms the settings
+    version, so the validity change that races the approval is settings_confirm."""
     fx = ledger_company(cusers)
     u = fx["u"]
     p = proposal(fx)
-    tool, args, who = {
-        "profile": ("profile_set", profile_change(fx), u["OWNER-A"]),
-        "exception": ("exception_raise", high_exception(fx, p), u["USER-A"]),
-        "designation": ("ledger_designate", dict(company_id=fx["A"], system_name="Synthetic Books 2",
-                                                 ledger_identity="synthetic-books-2", readback_key="LEDGER_ENTRY_ID",
-                                                 snapshot_mapping_id=fx["lmap"]), u["OWNER-A"]),
-    }[change]
+    if change == "exception":
+        tool, args, who = "exception_raise", high_exception(fx, p), u["USER-A"]
+    else:
+        submit = (("profile_set", profile_change(fx)) if change == "profile"
+                  else ("ledger_designate", designation_change(fx)))
+        pend = ok(u["OWNER-A"], submit[0], **submit[1])["settings"]
+        assert pend["state"] == "PENDING_CONFIRMATION"
+        tool, args, who = "settings_confirm", dict(company_id=fx["A"], version_no=pend["version_no"],
+                                                   content_sha256=pend["content_sha256"]), u["OWNER-A"]
     if first == "approve":
         held = Held(u["OWNER-A"], "proposal_decide", **decide_args(fx, p))
         t, box = concurrently(who, tool, **args)
@@ -244,11 +253,22 @@ def test_s03r02_approval_and_a_validity_change_serialize(cusers, change, first):
     identity = super_sql("SELECT ledger_identity FROM tfai_ledger_designation WHERE company_id = %s AND superseded_at IS NULL",
                          [fx["A"]])[0][0]
     if first == "approve":  # the change sees the committed approval
-        if change == "designation":
-            assert second["code"] == "E-LEDGER-PENDING" and identity == fx["identity"] and st == "APPROVED_PENDING_POSTING"
-        else:
-            assert second["ok"] and st == "PENDING_APPROVAL"
-            assert conf == [("PROFILE_CHANGED" if change == "profile" else "EXCEPTION_RAISED",)]
+        if change == "exception":
+            assert second["ok"] and st == "PENDING_APPROVAL" and conf == [("EXCEPTION_RAISED",)]
+        else:  # the impact list the user confirmed no longer holds (the proposal is approved now): shown again
+            assert second["code"] == "E-SETTINGS-STALE" and second["field"] == "impact", second
+            assert st == "APPROVED_PENDING_POSTING" and conf == [(None,)] and identity == fx["identity"]
+            if change == "profile":  # confirmed again with the new impact list: the R0 re-confirmation applies
+                again = ok(u["OWNER-A"], "profile_set", **profile_change(fx))["settings"]
+                effects = {x["proposal_id"]: x["effect"] for x in again["impact"]["proposals"]}
+                assert effects[p["proposal_id"]] == "RECONFIRMATION_REQUIRED"
+                ok(u["OWNER-A"], "settings_confirm", company_id=fx["A"], version_no=again["version_no"],
+                   content_sha256=again["content_sha256"])
+                assert invariants(p["proposal_id"]) == "PENDING_APPROVAL"
+                assert super_sql("SELECT superseded_reason FROM tfai_confirmation WHERE proposal_id = %s",
+                                 [p["proposal_id"]]) == [("PROFILE_CHANGED",)]
+            else:  # a designation change waits for the pending posting
+                assert code(u["OWNER-A"], "ledger_designate", **designation_change(fx)) == "E-LEDGER-PENDING"
     else:  # the approval sees the committed change
         if change == "exception":
             assert second["code"] == "E-EXC-OPEN" and st == "PENDING_APPROVAL" and conf == []
@@ -326,7 +346,7 @@ HDR = ("date", "description", "amount", "ref")
 
 
 def new_account(fx, kind="BANK", currency="CAD", company=None, user=None):
-    return ok(user or fx["u"]["USER-A"], "account_register", company_id=company or fx["A"], kind=kind, currency=currency,
+    return settle(user or fx["u"]["USER-A"], "account_register", company_id=company or fx["A"], kind=kind, currency=currency,
               institution="Synthetic Bank", display_name=f"Acct {uuid.uuid4().hex[:4]}", identifier="9876")["account_id"]
 
 
@@ -412,7 +432,7 @@ def test_s03r04_import_honours_source_kind_and_needs_a_profile(fx):
 def test_s03r04_functional_currency_comes_from_the_profile(fx):
     u = fx["u"]
     c = create_self(u["OWNER-A"], "CO-A4 USD Synthetic")
-    ok(u["OWNER-A"], "profile_set", company_id=c, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+    settle(u["OWNER-A"], "profile_set", company_id=c, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="USD")
     m = ok(u["OWNER-A"], "mapping_create", company_id=c, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     out = {}
@@ -515,7 +535,7 @@ def test_s03r06_an_entry_verified_under_another_identity_form_is_not_verified_ag
     att1 = posted(fx, key="JE-R1")
     assert result_for(snapshot(fx, entry("JE-R1")), att1)["result"] == "MATCH"
     memo_map = ok(u["USER-A"], "mapping_create", company_id=fx["A"], kind="LEDGER_SNAPSHOT", spec=MEMO_GROUP)["mapping_id"]
-    ok(u["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books", ledger_identity=fx["identity"],
+    settle(u["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books", ledger_identity=fx["identity"],
        readback_key="TFAI_REFERENCE_IN_MEMO", snapshot_mapping_id=memo_map)
     att2 = posted(fx, key="JE-R2")
     # the same ledger entry, now identified only by its journal group and carrying the second token
@@ -604,12 +624,18 @@ def test_s03r02_designation_that_waited_for_a_profile_change_keeps_that_change(c
     u = fx["u"]
     held = Held(u["OWNER-A"], "profile_set", company_id=fx["A"], fiscal_year_end="06-30", fiscal_period_start="2026-01-01",
                 functional_currency="CAD")
-    t, box = concurrently(u["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books 2",
-                          ledger_identity="synthetic-books-2", readback_key="LEDGER_ENTRY_ID", snapshot_mapping_id=fx["lmap"])
+    t, box = concurrently(u["OWNER-A"], "ledger_designate", **designation_change(fx))
     assert held.res["ok"] and box["blocked"], (held.res, box)
-    assert finish(held, t, box)["ok"]
+    second = finish(held, t, box)
+    assert second["ok"], second
+    # WP-01: the designation's version is built on the pending profile version it read after the lock (its base),
+    # so confirming it applies both
+    v = second["settings"]
+    assert v["base_version_no"] == held.res["settings"]["version_no"]
+    ok(u["OWNER-A"], "settings_confirm", company_id=fx["A"], version_no=v["version_no"], content_sha256=v["content_sha256"])
     prof = ok(u["OWNER-A"], "profile_get", company_id=fx["A"])
-    assert prof["fields"]["fiscal_year_end"] == "06-30", prof  # the designation's profile write read after the lock
+    assert prof["fields"]["fiscal_year_end"] == "06-30", prof
+    assert prof["designation"]["ledger_identity"] == "synthetic-books-2"
 
 
 @pytest.mark.tid("T05-17")
@@ -644,7 +670,7 @@ def test_rev013_s03r06_group_keys_from_another_export_field_are_not_comparable(c
     other_field.pop("external_key_column")
     other_field["group_column"] = "entry_id"  # groups now come from another export field
     m = ok(u["USER-A"], "mapping_create", company_id=fx["A"], kind="LEDGER_SNAPSHOT", spec=other_field)["mapping_id"]
-    ok(u["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books", ledger_identity=fx["identity"],
+    settle(u["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Books", ledger_identity=fx["identity"],
        readback_key="TFAI_REFERENCE_IN_MEMO", snapshot_mapping_id=m)
     att2 = posted(fx, key="JE-N2")
     r = result_for(snapshot(fx, entry("BATCH-A100", group="", memo=att2["token"])), att2)

@@ -1,0 +1,52 @@
+{
+ "actual": "895 passed, 2 skipped (Docker daemon unavailable). Review TFAI-RR-R1A-WP01-001 corrections: WP01-REV-002 whole-run masking, WP01-REV-003 masking triggers on tfai_exception and tfai_manual_match, WP01-REV-001 scan exclusion narrowed to verbatim originals (Owner deviation, fixed by WP-03)",
+ "command": "ops/run_tests.sh -q -p no:cacheprovider -rfEs",
+ "commit": "7d83b31e86a3b337df67e41dabd0ba7ee515d8db",
+ "created_at": "2026-12-17T15:19:06Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; environment skips named",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp01/full_suite_7d83b31.log",
+  "sha256": "d80d5b82e3790f3b9992874e9938c0d922b5c254c969d2c43bc413478fec1de2"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T151906Z-1c9872",
+ "requirement_ids": [
+  "CORE-015",
+  "SET-001",
+  "SET-004",
+  "SET-005",
+  "SET-006",
+  "SET-008",
+  "SET-012",
+  "SET-013",
+  "SET-014",
+  "GATE-006",
+  "NFR-013",
+  "NFR-015",
+  "NFR-017",
+  "NFR-020",
+  "OPS-006",
+  "OPS-010",
+  "OPS-014"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-01"
+}

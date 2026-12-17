@@ -320,6 +320,18 @@ def test_the_worker_is_read_as_tokens_not_as_text():
     assert a["surface"]["literals"] == ["'https://www.googleapis.com/x'"]
 
 
+@pytest.mark.req("CORE-016")
+def test_only_a_global_event_listener_is_a_worker_handler():
+    """A bare addEventListener registers a Worker handler; a member call (browser code the Worker serves as text, such
+    as the Settings form binding) is not one, but every call stays counted in the pinned surface."""
+    worker = guard.js_surface("synthetic.js", "addEventListener('scheduled', (e) => e.waitUntil(job()));\n")
+    browser = guard.js_surface("synthetic.js", "function bind(form) {\n  form.addEventListener('submit', (e) => 1);\n"
+                                                "  form?.addEventListener('change', (e) => 2);\n}\n")
+    assert worker["handlers"] == {"scheduled"} and worker["unknown"] == []
+    assert browser["handlers"] == set() and browser["unknown"] == []
+    assert browser["surface"]["names"]["addEventListener"] == 2
+
+
 @pytest.mark.req("CORE-016", "CORE-003")
 def test_the_worker_runtime_egress_allowlist_refuses_every_other_origin():
     """The Node tests of worker/src/egress.js: payment endpoints (literal, assembled, Request, URL), a scheduled

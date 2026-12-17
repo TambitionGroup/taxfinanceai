@@ -123,6 +123,11 @@ class Inst:
         assert res.get("ok") is False, (tool, res)
         return res["code"]
 
+    def settle(self, user, tool, **inp):
+        """A settings tool followed by the user's confirmation of the version it submitted (see tests.mcp.settle)."""
+        from .mcp import confirm_pending
+        return confirm_pending(self.ok, user, self.ok(user, tool, **inp), inp["company_id"])
+
     def register(self, user, cid, data, filename, media="text/plain", kind=None):
         """Candidate by ``user``, proven by the Owner-run verifier against the synthetic Drive (H-2)."""
         res = self.drive.verify(user, cid, data, filename, media=media, kind=kind)
@@ -146,9 +151,9 @@ class Books:
         for member in (self.cpa, self.usr):  # test-only: the former CPA and User identities, OWNER since FU-35 (D-04)
             inst.sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
                      "VALUES (%s, %s, 'OWNER', 'ACTIVE', 'INVITE_TOKEN_ONLY')", [self.cid, member["id"]])
-        inst.ok(self.owner, "profile_set", company_id=self.cid, fiscal_year_end="12-31",
+        inst.settle(self.owner, "profile_set", company_id=self.cid, fiscal_year_end="12-31",
                 fiscal_period_start="2026-01-01", functional_currency="CAD")
-        self.acct = inst.ok(self.owner, "account_register", company_id=self.cid, kind="BANK", currency="CAD",
+        self.acct = inst.settle(self.owner, "account_register", company_id=self.cid, kind="BANK", currency="CAD",
                             institution="Synthetic Bank", display_name="Chequing", identifier="4321")["account_id"]
         self.smap = inst.ok(self.owner, "mapping_create", company_id=self.cid, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
         self.designate(spec, readback_key)
@@ -158,7 +163,7 @@ class Books:
         lmap = self.i.ok(self.owner, "mapping_create", company_id=self.cid, kind="LEDGER_SNAPSHOT", spec=spec)["mapping_id"]
         self.identity = identity or f"books-{self.name.lower()}"
         self.readback_key = readback_key
-        return self.i.ok(self.owner, "ledger_designate", company_id=self.cid, system_name="Synthetic Books",
+        return self.i.settle(self.owner, "ledger_designate", company_id=self.cid, system_name="Synthetic Books",
                          ledger_identity=self.identity, readback_key=readback_key, snapshot_mapping_id=lmap)
 
     def approved(self, day=None):

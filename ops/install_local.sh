@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Fresh local install against an existing PostgreSQL 17 server (synthetic data only).
+# One persistent database per installation (TFAI_DB_NAME): the ORDINARY and CPA profiles of OPS-010
+# (docs/runbook/TFAI_Installation_Guide.md); the maintainer's QA environment is a separate project (OPS-006).
 # Required env: TFAI_PG_SUPER_URL (superuser URL, used only for role/database creation),
 #   TFAI_DB_HOST, TFAI_DB_PORT, TFAI_DB_NAME, TFAI_OPERATOR_DB_PASSWORD, TFAI_DB_PASSWORD, TFAI_SECRET_KEY.
 set -euo pipefail

@@ -7,7 +7,7 @@ import pytest
 
 from .conftest import super_sql
 from .fixtures import add_member, app_tx, make_user, revoke_member
-from .mcp import call, code, ok
+from .mcp import call, code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
@@ -26,9 +26,9 @@ def fx(tmp_path_factory, bootstrapped):
     b = create_self(u["OWNER-B"], "CO-B Proposals Synthetic")
     for k, role in (("OWNER-A2", "OWNER"), ("USER-A", "USER"), ("CPA-A", "CPA")):
         add_member(a, u[k])
-    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+    settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
-    acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    acct = settle(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name="Chequing", identifier="4321")["account_id"]
     mapping = ok(u["USER-A"], "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     return {"u": u, "A": a, "B": b, "acct": acct, "map": mapping, "n": [0]}
@@ -83,7 +83,7 @@ def confirmations(pid):
 
 def designate(fx):
     if not ok(fx["u"]["OWNER-A"], "profile_get", company_id=fx["A"])["designation"]:
-        ok(fx["u"]["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Ledger",
+        settle(fx["u"]["OWNER-A"], "ledger_designate", company_id=fx["A"], system_name="Synthetic Ledger",
            ledger_identity="synthetic-books-1", readback_key="TFAI_REFERENCE_IN_MEMO")
 
 
@@ -161,12 +161,12 @@ def test_edit_returns_to_proposed_and_approval_reruns_validation(fx):
            content={"entry_date": "2026-03-16", "lines": LINES})
     assert (r["status"], r["version_no"]) == ("PROPOSED", 2)
     p2 = proposal(fx)
-    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-04-01",
+    settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-04-01",
        functional_currency="CAD")
     try:
         assert decide(u["OWNER-A"], fx, p2)["code"] == "E-VALIDATION"
     finally:
-        ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+        settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
            functional_currency="CAD")
 
 
@@ -197,8 +197,8 @@ def test_new_version_supersedes_the_approval(fx):
 def test_material_profile_change_requires_reconfirmation(fx):
     u, a = fx["u"], fx["A"]
     p = approved(fx)
-    ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
-       functional_currency="CAD", tax_registrations=["GST/HST synthetic"])
+    settle(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
+       functional_currency="CAD", tax_registrations=["GST_HST"])  # WP-01: GST_HST or PAYROLL (F-036, F-041)
     assert get(fx, p["proposal_id"])["status"] == "PENDING_APPROVAL"
     assert confirmations(p["proposal_id"]) == [("APPROVE", "PROFILE_CHANGED", False)]
 

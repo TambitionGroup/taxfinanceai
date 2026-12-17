@@ -47,3 +47,20 @@ def code(who, tool, **inp):
     res = call(who, tool, **inp)
     assert res.get("ok") is False, (tool, res)
     return res["code"]
+
+
+def confirm_pending(who_ok, who, res, company_id):
+    """The user's confirmation of the pending settings version a settings tool returned (FC-01.10 after WP-01)."""
+    pend = (res or {}).get("settings") or {}
+    if pend.get("state") != "PENDING_CONFIRMATION":
+        return res
+    conf = who_ok(who, "settings_confirm", company_id=company_id, version_no=pend["version_no"],
+                  content_sha256=pend["content_sha256"])
+    return dict(res, confirmed=conf, **{k: v for k, v in conf["applied"].items() if k not in res})
+
+
+def settle(who, tool, **inp):
+    """A settings tool (profile_set, account_register, ledger_designate, settings_submit) followed by the user's
+    confirmation of the version it submitted: the R0 call sites keep their one-step meaning. Against an R0 instance
+    (no settings versions) it is ``ok``."""
+    return confirm_pending(ok, who, ok(who, tool, **inp), inp["company_id"])

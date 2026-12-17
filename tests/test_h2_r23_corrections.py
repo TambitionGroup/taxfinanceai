@@ -26,7 +26,7 @@ from . import test_h2_i5_admission as i5
 from . import test_h2_r22_corrections as r22
 from .conftest import call_bound, TEST_DRIVE_ACCOUNT, app_dsn, migrator_dsn, super_dsn, super_sql
 from .fake_drive import FakeWriter
-from .mcp import call, cred_of, ok
+from .mcp import call, cred_of, ok, settle
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import event
 from .test_h2_i5_admission import REPO, FakeGitHub, release_record
@@ -142,7 +142,7 @@ def test_health_and_sign_out_stay_available_in_maintenance(fx):
 def books(fx):
     """A bank account and statement mapping of company A for fresh proposals (prepared by the USER member)."""
     u, a = fx["user"], fx["A"]
-    acct = ok(u, "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
+    acct = settle(u, "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
               display_name="Savings", identifier="8765")["account_id"]
     mapping = ok(u, "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     return {"u": {"USER-A": u, "OWNER-A": fx["owner"]}, "A": a, "acct": acct, "map": mapping, "n": [10]}

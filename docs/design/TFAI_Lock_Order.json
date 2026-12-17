@@ -164,6 +164,11 @@
     ],
     "MCP entry step: READ COMMITTED only, fence, then every proof check (key FOR SHARE) and the nonce (tfai_call_entry_mcp, REV-025/026/027)": [
       "backup"
+    ],
+    "Operator settings rendition commit (WP-01 OPS-014)": [
+      "backup",
+      "compliance",
+      "registry"
     ]
   },
   "boundaries": {

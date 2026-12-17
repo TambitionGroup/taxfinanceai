@@ -370,7 +370,10 @@ def js_surface(name: str, src: str) -> dict:
                 or (at(k + 2).kind == "id" and _isp(at(k + 3), "=>")))
             if method or keyed:
                 handlers.add(v)
-        if v == "addEventListener" and _isp(at(k + 1), "(") and at(k + 2).kind == "str":
+        # A Worker registers an event handler only on its global scope: a bare call (self and globalThis are refused
+        # outside egress.js). A member call such as form.addEventListener belongs to browser code the Worker serves
+        # as text; it is no Worker handler, and its count stays pinned among the watched names.
+        if v == "addEventListener" and not member(k) and _isp(at(k + 1), "(") and at(k + 2).kind == "str":
             handlers.add(at(k + 2).value)
         if v in _FORBIDDEN and not (v == "self" and member(k)):
             unknown.append(f"{name}:{t.line}: {_FORBIDDEN[v]} is not allowed in the Worker")

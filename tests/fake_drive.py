@@ -120,6 +120,7 @@ class FakeWriter:
         self.revoked = False
         self.uploads = 0
         self.fail_upload = None
+        self.media = None
 
     def _check(self, file_id):
         if self.revoked:
@@ -144,8 +145,10 @@ class FakeWriter:
         self.created.add(folder)
         return folder
 
-    def upload(self, name, parent, data, mime):
+    def upload(self, name, parent, data, mime, media=None):
+        """``media`` set: Drive converts the data to ``mime`` (a Google Doc keeps the text; no size or checksum)."""
         self._check(parent)
+        self.media = media
         self.uploads += 1
         if self.fail_upload == self.uploads:
             raise DriveError("TRANSIENT", "injected: connection lost during upload")

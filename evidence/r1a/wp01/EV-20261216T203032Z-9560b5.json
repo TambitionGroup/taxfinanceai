@@ -1,0 +1,29 @@
+{
+ "actual": "not run yet",
+ "command": "release/qa/qa_run.sh 70ebd09, phase WORKER (Owner-run)",
+ "commit": "70ebd0989274e72309c5c8a4c09bcb9f451af9eb",
+ "created_at": "2026-12-16T20:30:32Z",
+ "environment": {
+  "kind": "QA_WORKER",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "QA Worker deployed; health, schema head 6, SYNTHETIC, MCP 401 and the sign-in page only signed out",
+ "issue_links": [],
+ "output": null,
+ "reason": "Owner-run; the builder container cannot reach the Cloudflare API or workers.dev",
+ "record_id": "EV-20261216T203032Z-9560b5",
+ "requirement_ids": [
+  "OPS-006",
+  "NFR-017"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": "QA_DEPLOYMENT",
+ "test_set": null,
+ "work_packet": "WP-01"
+}

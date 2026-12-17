@@ -39,7 +39,9 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "checklist_ontario",  # B-14
     "delivery_prepare", "delivery_attest", "delivery_get", "delivery_list",  # B-15
     "task_switch_provider",  # B-17
-    "settings_change_propose", "settings_change_decide", "settings_change_list",  # B-18
+    "settings_change_list",  # B-18 (read-only after WP-01)
+    "settings_get", "settings_submit", "settings_confirm", "settings_value_confirm",  # WP-01 (FU-4, FU-28)
+    "cpa_authorization_record", "cpa_authorization_list", "cpa_authorization_draft",  # WP-01 (FU-23)
     "release_disposition_record", "company_release", "quarantine_status",  # B-19
     "full_export", "company_offboard", "custody_record", "custody_status",  # B-20
     "task_run_result_manual",  # B-23 manual provider
@@ -61,7 +63,8 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
             "tfai_drill", "tfai_compliance_decide", "tfai_compliance_reopen", "tfai_deployment_record", "tfai_channel_key",
             "tfai_real_data_admit",  # H-2 I-5
             "tfai_phase1_waiver", "tfai_processed_root_init", "tfai_drive_copy",  # DEV-06H P1
-            "tfai_upgrade_migrate"}  # R1a WP-00: release/upgrade.sh (FSD 1.0 FU-14 §17)
+            "tfai_upgrade_migrate",  # R1a WP-00: release/upgrade.sh (FSD 1.0 FU-14 §17)
+            "tfai_settings_render"}  # R1a WP-01: the settings rendition Google Doc (OPS-014, FU-28)
 # H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
 # only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)
 OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},

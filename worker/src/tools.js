@@ -8,7 +8,8 @@ const CRED_KEYS = ['cred', 'user_id', 'connection_id'];
 const RETIRED = new Set(['source_register', 'source_download', 'source_upload_begin', 'source_upload_complete',
   'source_download_link', 'source_upload_authorize',
   'member_invite', 'invitation_accept', 'membership_change', 'member_list', 'company_create_client',
-  'provider_policy_get', 'provider_policy_set']);
+  'provider_policy_get', 'provider_policy_set',
+  'settings_change_propose', 'settings_change_decide']);  // FSD 1.0 FU-28 (WP-01): one user confirms the settings version
 const OBJECT = { type: 'object', additionalProperties: true };
 
 const refusal = (code) => ({ ok: false, code });

@@ -240,7 +240,7 @@ def test_pdf_text_is_evidence_only_masked_or_the_extraction_failed(fx):
                      text="Account 000123456789 new bank details")
     body = super_sql("SELECT t.body FROM tfai_source_record s JOIN tfai_source_text t ON t.company_id = s.company_id "
                      "AND t.sha256 = s.extracted_text_sha256 WHERE s.id = %s", [good["source_id"]])[0][0]
-    assert "000123456789" not in body and "********6789" in body
+    assert "000123456789" not in body and "****6789" in body
     assert sorted(x[0] for x in super_sql("SELECT code FROM tfai_exception WHERE subject_id = %s",
                                           [good["source_id"]])) == ["BANK_DETAIL_CHANGE"]
     failed = h2.verify(u["USER-A"], a, PDF + b"2", "scan.pdf", "application/pdf", extraction_failed_reason="parser failure")

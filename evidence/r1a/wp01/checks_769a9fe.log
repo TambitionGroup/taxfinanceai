@@ -1,0 +1,16 @@
+COMMIT 769a9fec486c21618b697c4d54f9eb265ab720f9
+2026-12-16T18:36:46Z
+$ tools/id_consistency.py --pre-deployment R1a --work-packet WP-01
+PRE_DEPLOYMENT: CORE-015 (WP-01): no Code_Ref
+PRE_DEPLOYMENT: SET-001 (WP-01): no Code_Ref
+PRE_DEPLOYMENT: NFR-013 (WP-01): no Code_Ref
+PRE_DEPLOYMENT: OPS-006 (WP-01): no Test_Ref
+PRE_DEPLOYMENT: OPS-010 (WP-01): no Code_Ref
+ID_CONSISTENCY FAIL
+exit=1
+$ tools/field_rules.py --check
+field rules: up to date
+exit=0
+$ tools/issue_log.py
+ISSUE_LOG PASS (27 issue(s))
+exit=0
