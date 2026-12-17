@@ -1,0 +1,600 @@
+{
+ "schema": "tfai-scope-guard/1",
+ "basis": "FSD 1.0 FU-24 (OR-01); requirements CORE-003 and CORE-016; scenario AT-065. Checked by tools/scope_guard.py and tests/test_wp00_scope_guard.py in every release gate (FSD 1.0 Part D.2, invariant I-1).",
+ "rule": "No tool, web operation, scheduled job or Operator command files a return or form with CRA or any government service, posts to the external ledger, or initiates a payment. A new entry fails the guard until it is classified here and reviewed.",
+ "effect_classes": {
+  "READ": "Returns company data to the caller; writes at most an audit event",
+  "RECORD": "Creates or changes records inside TaxFinanceAI only (sources, statements, matches, exceptions, proposals, workpapers, tasks)",
+  "DECISION": "Records the user's explicit confirmation inside TaxFinanceAI (approval, activation, disposition)",
+  "USER_ATTESTATION": "Records the user's statement about an action the user took outside TaxFinanceAI",
+  "CONFIGURE": "Changes the configuration of a company inside TaxFinanceAI",
+  "EXPORT_TO_USER": "Gives the user a copy of their own data (tool result, local file, or the Owner's own Google Drive)",
+  "CUSTODY": "Reads, verifies or copies the user's source files in the Owner's own Google Drive (Owner-run Operator command)",
+  "AUTHENTICATION": "Sign-in, sign-out or OAuth connection handling",
+  "ADMINISTER": "Installation administration by the Operator (install, accounts, backup and restore, maintenance, contract)",
+  "TOOL_DISPATCH": "Routes a request to catalogue tools or web pages whose effects are declared separately",
+  "METADATA": "Static protocol metadata",
+  "HEALTH": "Health check"
+ },
+ "read_only_effects": [
+  "READ",
+  "EXPORT_TO_USER"
+ ],
+ "forbidden_effect_classes": {
+  "FILE": "Submits a return, form or election to CRA or any government service",
+  "LEDGER_POST": "Creates, changes or deletes an entry in the external ledger",
+  "PAYMENT": "Initiates, schedules or authorizes a payment or transfer of money"
+ },
+ "hosts": {
+  "accounts.google.com": "Google sign-in (Worker OAuth and the Owner-run Drive login)",
+  "api.github.com": "GitHub REST API, GET only, for the admission record checks (Owner-run Operator commands only)",
+  "docs.google.com": "The Daily Log link shown by /app/status to the signed-in user's browser; the Worker never fetches it",
+  "oauth2.googleapis.com": "Google token endpoint",
+  "www.googleapis.com": "Google Drive API for the Owner's own Drive (Owner-run Operator commands only)"
+ },
+ "forbidden_host_patterns": [
+  "(^|\\.)gc\\.ca$",
+  "(^|\\.)canada\\.ca$",
+  "cra-arc",
+  "(^|\\.)ontario\\.ca$",
+  "(^|\\.)waveapps\\.com$",
+  "(^|\\.)wave\\.com$",
+  "(^|\\.)intuit\\.com$",
+  "quickbooks",
+  "(^|\\.)xero\\.com$",
+  "(^|\\.)sage\\.com$",
+  "freshbooks",
+  "(^|\\.)stripe\\.com$",
+  "paypal",
+  "interac",
+  "(^|\\.)plaid\\.com$",
+  "(^|\\.)moneris\\.",
+  "(^|\\.)squareup\\.com$",
+  "(^|\\.)wise\\.com$",
+  "efile",
+  "netfile"
+ ],
+ "tools": {
+  "account_list": {
+   "effect": "READ"
+  },
+  "account_register": {
+   "effect": "RECORD"
+  },
+  "checklist_ontario": {
+   "effect": "READ"
+  },
+  "company_create": {
+   "effect": "CONFIGURE"
+  },
+  "company_list": {
+   "effect": "READ"
+  },
+  "company_offboard": {
+   "effect": "EXPORT_TO_USER"
+  },
+  "company_release": {
+   "effect": "DECISION"
+  },
+  "custody_record": {
+   "effect": "USER_ATTESTATION"
+  },
+  "custody_status": {
+   "effect": "READ"
+  },
+  "delivery_attest": {
+   "effect": "USER_ATTESTATION",
+   "note": "Records how the user delivered an invoice outside the product; there is no send path."
+  },
+  "delivery_get": {
+   "effect": "READ"
+  },
+  "delivery_list": {
+   "effect": "READ"
+  },
+  "delivery_prepare": {
+   "effect": "RECORD"
+  },
+  "draft_preview": {
+   "effect": "EXPORT_TO_USER"
+  },
+  "event_candidates": {
+   "effect": "READ"
+  },
+  "event_confirm": {
+   "effect": "RECORD"
+  },
+  "exception_list": {
+   "effect": "READ"
+  },
+  "exception_raise": {
+   "effect": "RECORD"
+  },
+  "exception_resolve": {
+   "effect": "RECORD"
+  },
+  "export_open": {
+   "effect": "EXPORT_TO_USER",
+   "note": "Freezes an export package; the Owner-run Operator command writes it to the Owner's own Drive."
+  },
+  "export_status": {
+   "effect": "READ"
+  },
+  "full_export": {
+   "effect": "EXPORT_TO_USER"
+  },
+  "history": {
+   "effect": "READ"
+  },
+  "ledger_designate": {
+   "effect": "CONFIGURE"
+  },
+  "manual_record_create": {
+   "effect": "RECORD"
+  },
+  "mapping_create": {
+   "effect": "RECORD"
+  },
+  "match_create": {
+   "effect": "RECORD"
+  },
+  "match_resolve": {
+   "effect": "RECORD",
+   "note": "Resolves a difference inside the product; nothing is posted."
+  },
+  "posting_attest": {
+   "effect": "USER_ATTESTATION",
+   "note": "Records the user's statement that they posted the approved version themselves."
+  },
+  "posting_instructions": {
+   "effect": "EXPORT_TO_USER",
+   "note": "Human-readable instructions the user follows in the ledger; the product posts nothing."
+  },
+  "profile_get": {
+   "effect": "READ"
+  },
+  "profile_set": {
+   "effect": "CONFIGURE"
+  },
+  "proposal_create": {
+   "effect": "RECORD"
+  },
+  "proposal_decide": {
+   "effect": "DECISION"
+  },
+  "proposal_get": {
+   "effect": "READ"
+  },
+  "proposal_history": {
+   "effect": "READ"
+  },
+  "proposal_list": {
+   "effect": "READ"
+  },
+  "proposal_not_actionable": {
+   "effect": "READ"
+  },
+  "proposal_reconcile": {
+   "effect": "RECORD"
+  },
+  "proposal_revise": {
+   "effect": "RECORD"
+  },
+  "proposal_submit": {
+   "effect": "RECORD"
+  },
+  "proposal_validate": {
+   "effect": "RECORD"
+  },
+  "proposal_withdraw": {
+   "effect": "RECORD"
+  },
+  "quarantine_status": {
+   "effect": "READ"
+  },
+  "readback_evaluate": {
+   "effect": "RECORD"
+  },
+  "readback_list": {
+   "effect": "READ"
+  },
+  "release_disposition_record": {
+   "effect": "USER_ATTESTATION"
+  },
+  "settings_change_decide": {
+   "effect": "DECISION"
+  },
+  "settings_change_list": {
+   "effect": "READ"
+  },
+  "settings_change_propose": {
+   "effect": "RECORD"
+  },
+  "skill_activate": {
+   "effect": "DECISION"
+  },
+  "skill_delta": {
+   "effect": "READ"
+  },
+  "skill_draft": {
+   "effect": "RECORD"
+  },
+  "skill_list": {
+   "effect": "READ"
+  },
+  "skill_template_list": {
+   "effect": "READ"
+  },
+  "snapshot_get": {
+   "effect": "READ"
+  },
+  "snapshot_import": {
+   "effect": "RECORD"
+  },
+  "source_batch_open": {
+   "effect": "RECORD"
+  },
+  "source_candidate": {
+   "effect": "RECORD"
+  },
+  "source_get": {
+   "effect": "READ"
+  },
+  "source_list": {
+   "effect": "READ"
+  },
+  "source_transition": {
+   "effect": "RECORD"
+  },
+  "statement_coverage": {
+   "effect": "READ"
+  },
+  "statement_get": {
+   "effect": "READ"
+  },
+  "statement_import": {
+   "effect": "RECORD"
+  },
+  "task_create": {
+   "effect": "RECORD"
+  },
+  "task_get": {
+   "effect": "RECORD"
+  },
+  "task_list": {
+   "effect": "READ"
+  },
+  "task_run_result": {
+   "effect": "RECORD"
+  },
+  "task_run_result_manual": {
+   "effect": "RECORD"
+  },
+  "task_run_start": {
+   "effect": "RECORD"
+  },
+  "task_switch_provider": {
+   "effect": "RECORD"
+  },
+  "transaction_list": {
+   "effect": "READ"
+  },
+  "transfer_pair": {
+   "effect": "RECORD"
+  },
+  "worklist": {
+   "effect": "READ"
+  },
+  "workpaper_conclude": {
+   "effect": "RECORD"
+  },
+  "workpaper_create": {
+   "effect": "RECORD"
+  },
+  "workpaper_export": {
+   "effect": "EXPORT_TO_USER"
+  },
+  "workpaper_get": {
+   "effect": "READ"
+  },
+  "workpaper_line_add": {
+   "effect": "RECORD"
+  },
+  "workpaper_list": {
+   "effect": "READ"
+  },
+  "workpaper_template_activate": {
+   "effect": "DECISION"
+  },
+  "workpaper_template_list": {
+   "effect": "READ"
+  }
+ },
+ "worker_routes": {
+  "/.well-known/oauth-authorization-server": {
+   "effect": "METADATA"
+  },
+  "/.well-known/oauth-protected-resource": {
+   "effect": "METADATA"
+  },
+  "/app": {
+   "effect": "READ",
+   "note": "Web approval application: list of proposals pending approval"
+  },
+  "/app/": {
+   "effect": "READ",
+   "note": "Same page as /app"
+  },
+  "/app/*": {
+   "effect": "TOOL_DISPATCH",
+   "note": "Prefix dispatch to the web approval application (worker/src/web.js)"
+  },
+  "/app/callback": {
+   "effect": "AUTHENTICATION",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com"
+   ],
+   "note": "Google token exchange for the web session"
+  },
+  "/app/decide": {
+   "effect": "DECISION",
+   "note": "proposal_decide with the exact version, lock and content hash"
+  },
+  "/app/p/{}/{}": {
+   "effect": "READ",
+   "note": "One proposal of a company with its exact version and content hash"
+  },
+  "/app/signin": {
+   "effect": "AUTHENTICATION",
+   "hosts": [
+    "accounts.google.com"
+   ],
+   "note": "Redirect to Google sign-in"
+  },
+  "/app/signout": {
+   "effect": "AUTHENTICATION"
+  },
+  "/app/status": {
+   "effect": "READ",
+   "hosts": [
+    "docs.google.com"
+   ],
+   "note": "OPS-013 status view: the Daily Log location by path and, when configured, its link"
+  },
+  "/authorize": {
+   "effect": "AUTHENTICATION",
+   "hosts": [
+    "accounts.google.com"
+   ],
+   "note": "Consent page; the Allow form redirects the browser to Google sign-in"
+  },
+  "/callback": {
+   "effect": "AUTHENTICATION",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com"
+   ],
+   "note": "Google token exchange for the MCP connection; id_token issuer check"
+  },
+  "/healthz": {
+   "effect": "HEALTH"
+  },
+  "/mcp": {
+   "effect": "TOOL_DISPATCH",
+   "note": "Dispatches to the catalogue tools only; their effects are declared under tools"
+  },
+  "/oauth/token": {
+   "effect": "AUTHENTICATION",
+   "note": "OAuth token endpoint of the provider library"
+  },
+  "/register": {
+   "effect": "AUTHENTICATION",
+   "note": "OAuth dynamic client registration (daily reservation)"
+  }
+ },
+ "harness_routes": {
+  "companies": {
+   "effect": "READ"
+  },
+  "company_home": {
+   "effect": "READ"
+  },
+  "company_new": {
+   "effect": "CONFIGURE"
+  },
+  "exception_list": {
+   "effect": "READ"
+  },
+  "exception_raise": {
+   "effect": "RECORD"
+  },
+  "exception_resolve": {
+   "effect": "RECORD"
+  },
+  "healthz": {
+   "effect": "HEALTH"
+  },
+  "history": {
+   "effect": "READ"
+  },
+  "login": {
+   "effect": "AUTHENTICATION"
+  },
+  "logout": {
+   "effect": "AUTHENTICATION"
+  },
+  "root": {
+   "effect": "READ"
+  },
+  "source_detail": {
+   "effect": "READ"
+  },
+  "source_list": {
+   "effect": "READ"
+  },
+  "source_state": {
+   "effect": "RECORD"
+  }
+ },
+ "scheduled_jobs": {},
+ "operator_commands": {
+  "tfai_account": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_backup": {
+   "effect": "EXPORT_TO_USER"
+  },
+  "tfai_backup_attest": {
+   "effect": "USER_ATTESTATION"
+  },
+  "tfai_backup_manifest": {
+   "effect": "RECORD"
+  },
+  "tfai_backup_verify": {
+   "effect": "READ"
+  },
+  "tfai_bootstrap": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_channel_key": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_compliance_decide": {
+   "effect": "DECISION"
+  },
+  "tfai_compliance_reopen": {
+   "effect": "DECISION"
+  },
+  "tfai_contract": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_deployment_record": {
+   "effect": "RECORD"
+  },
+  "tfai_drill": {
+   "effect": "ADMINISTER",
+   "hosts": [
+    "api.github.com"
+   ],
+   "note": "Reaches api.github.com through operations.admission (imported for the record checks); GET only"
+  },
+  "tfai_drive_copy": {
+   "effect": "CUSTODY",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_drive_login": {
+   "effect": "AUTHENTICATION",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_drive_root_register": {
+   "effect": "CUSTODY",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_entitlement": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_epoch_bump": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_export_finalize": {
+   "effect": "EXPORT_TO_USER",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_export_root_init": {
+   "effect": "EXPORT_TO_USER",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_export_write": {
+   "effect": "EXPORT_TO_USER",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_identity_bind": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_maintenance": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_phase1_waiver": {
+   "effect": "DECISION"
+  },
+  "tfai_processed_root_init": {
+   "effect": "CUSTODY",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_provision_user": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_real_data_admit": {
+   "effect": "DECISION",
+   "hosts": [
+    "api.github.com"
+   ],
+   "note": "Reads review comments from the GitHub REST API (GET only)"
+  },
+  "tfai_restore": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_rollback_inventory": {
+   "effect": "ADMINISTER"
+  },
+  "tfai_rollback_reconcile": {
+   "effect": "DECISION"
+  },
+  "tfai_source_recover": {
+   "effect": "CUSTODY",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_source_sweep": {
+   "effect": "CUSTODY",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_source_verify": {
+   "effect": "CUSTODY",
+   "hosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ]
+  },
+  "tfai_upgrade_migrate": {
+   "effect": "ADMINISTER"
+  }
+ }
+}

@@ -31,7 +31,10 @@ class Instance(models.Model):
         ]
 
 
-ROLE_CHOICES = [("OWNER", "Owner"), ("USER", "User"), ("CPA", "CPA")]
+# FSD 1.0 FU-35 (D-04): one user, one role. The role mechanism stays; every membership is OWNER. The former roles
+# USER and CPA remain only in history (invitation rows and audit events).
+ROLE_CHOICES = [("OWNER", "Owner")]
+HISTORY_ROLE_CHOICES = [("OWNER", "Owner"), ("USER", "User"), ("CPA", "CPA")]  # invitation rows (read-only history)
 ROLES = tuple(code for code, _ in ROLE_CHOICES)
 WORKSPACE_STATES = [("OWNER_PENDING", "Owner pending"), ("ACTIVE", "Active")]
 
@@ -70,7 +73,7 @@ class Membership(models.Model):
     class Meta:
         db_table = "tfai_membership"
         constraints = [
-            models.CheckConstraint(condition=models.Q(role__in=["OWNER", "USER", "CPA"]), name="tfai_membership_role"),
+            models.CheckConstraint(condition=models.Q(role="OWNER"), name="tfai_membership_role"),
             models.CheckConstraint(condition=models.Q(status__in=["ACTIVE", "REVOKED"]), name="tfai_membership_status"),
             models.CheckConstraint(
                 condition=models.Q(identity_assurance__in=["COMPANY_CREATOR", "INVITE_TOKEN_ONLY"]),
@@ -113,7 +116,7 @@ class Invitation(models.Model):
     kind = models.CharField(max_length=12, choices=[("FIRST_OWNER", "First Owner"), ("MEMBER", "Member")])
     token_sha256 = models.CharField(max_length=64, unique=True)
     intended_email = models.CharField(max_length=254)
-    role = models.CharField(max_length=8, choices=ROLE_CHOICES)
+    role = models.CharField(max_length=8, choices=HISTORY_ROLE_CHOICES)
     expires_at = models.DateTimeField()
     consumed_at = models.DateTimeField(null=True)
     consumed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")

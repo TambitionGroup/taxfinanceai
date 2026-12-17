@@ -1,0 +1,254 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "tfai-evidence-record/1",
+ "title": "TaxFinanceAI evidence record (FSD 1.0 FU-14 section 17; OPS-002, OPS-008, OPS-012)",
+ "description": "One record per test or drill execution, written beside its raw output by tools/release_evidence.py and never overwritten. A FAIL record stays; its re-run names it in retest_of. A result without a record is not counted.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "record_id",
+  "created_at",
+  "commit",
+  "requirement_ids",
+  "work_packet",
+  "executor",
+  "environment",
+  "command",
+  "expected",
+  "actual",
+  "status",
+  "reason",
+  "output",
+  "issue_links",
+  "retest_of",
+  "step",
+  "test_set"
+ ],
+ "properties": {
+  "schema": {
+   "const": "tfai-evidence-record/1"
+  },
+  "record_id": {
+   "type": "string",
+   "pattern": "^EV-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$"
+  },
+  "created_at": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+  },
+  "commit": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{40}$",
+   "description": "The exact commit the execution used"
+  },
+  "requirement_ids": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "string",
+    "pattern": "^[A-Z]{2,5}-[0-9]{3}(\\.[A-Z])?$"
+   }
+  },
+  "work_packet": {
+   "type": "string",
+   "pattern": "^WP-[0-9]{2}[a-z]?$"
+  },
+  "executor": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "role",
+    "name"
+   ],
+   "properties": {
+    "role": {
+     "enum": [
+      "BUILDER",
+      "INDEPENDENT"
+     ]
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1
+    }
+   }
+  },
+  "environment": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "versions"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "LOCAL_CLUSTER",
+      "QA_NEON",
+      "QA_WORKER",
+      "REVIEW_ENVIRONMENT",
+      "PRODUCTION"
+     ]
+    },
+    "versions": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "command": {
+   "type": "string",
+   "minLength": 1
+  },
+  "expected": {
+   "type": "string",
+   "minLength": 1
+  },
+  "actual": {
+   "type": "string",
+   "minLength": 1
+  },
+  "status": {
+   "enum": [
+    "PASS",
+    "FAIL",
+    "BLOCKED",
+    "NOT_EXECUTED"
+   ]
+  },
+  "reason": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "Required for BLOCKED and NOT_EXECUTED"
+  },
+  "output": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "path",
+      "sha256"
+     ],
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Relative to the repository root"
+      },
+      "sha256": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      }
+     }
+    }
+   ],
+   "description": "Required for PASS and FAIL"
+  },
+  "issue_links": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^https://\\S+$"
+   }
+  },
+  "retest_of": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "pattern": "^EV-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$"
+  },
+  "step": {
+   "enum": [
+    "BUILD",
+    "TESTS",
+    "MIGRATION",
+    "QA_DEPLOYMENT",
+    "BACKUP_CHECK",
+    "RESTORE_DRILL",
+    "ID_CONSISTENCY",
+    null
+   ]
+  },
+  "test_set": {
+   "enum": [
+    "API_MCP",
+    "PWA",
+    "SECURITY",
+    "FINANCIAL_INTEGRITY",
+    "UPGRADE_MIGRATION",
+    "BACKUP_RESTORE",
+    "INTERRUPTION_RECOVERY",
+    "ROLLBACK",
+    null
+   ]
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "status": {
+      "enum": [
+       "BLOCKED",
+       "NOT_EXECUTED"
+      ]
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "status": {
+      "enum": [
+       "PASS",
+       "FAIL"
+      ]
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "output": {
+      "type": "object"
+     }
+    }
+   }
+  },
+  {
+   "anyOf": [
+    {
+     "properties": {
+      "step": {
+       "type": "string"
+      }
+     }
+    },
+    {
+     "properties": {
+      "test_set": {
+       "type": "string"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

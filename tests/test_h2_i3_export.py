@@ -15,9 +15,9 @@ from sources.drive import DriveError
 from . import h2
 from .conftest import app_dsn, migrator_dsn, super_sql
 from .fake_drive import FakeWriter
-from .fixtures import app_tx, make_user
+from .fixtures import add_member, app_tx, make_user
 from .mcp import code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 
 DRIVE = h2.MAIN.fake
@@ -32,7 +32,7 @@ def fx(tmp_path_factory, bootstrapped):
     f = {"u": u, "db": custody.OperatorDB(conn), "w": FakeWriter(DRIVE), "n": [0], "acct": {}}
     f["A"] = company(f, "A")
     for k, role in (("USER", "USER"), ("CPA", "CPA")):
-        assert accept(u[k], invite(u["OWNER"], f["A"], u[k].email, role)).status_code == 302
+        add_member(f["A"], u[k])
     yield f
     conn.close()
 
@@ -130,11 +130,9 @@ def test_a_revoked_writer_grant_writes_nothing(fx):
 
 
 # ---------------------------------------------------------------- §8.2 open
-def test_export_open_is_the_owners_and_freezes_package_and_inventory(fx):
+def test_export_open_freezes_package_and_inventory(fx):
     a, u = fx["A"], fx["u"]
     ref, memo = statement(fx, a), plain(fx, a)
-    for who in ("USER", "CPA"):
-        assert code(u[who], "export_open", company_id=a) == "E-AUTH-ROLE"
     eid = open_export(fx, a)
     x = get(fx, eid)
     items = {i["item"]: i for i in x["items"]}

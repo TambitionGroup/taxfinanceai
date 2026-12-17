@@ -48,8 +48,6 @@ def test_switch_terminalizes_the_running_run_and_the_new_provider_runs_only_when
     t = task(sx)
     s = start(sx, t)  # a MOCK_A run is RUNNING
     before = task_row(t)[1:3]
-    assert code(u["USER-A"], "task_switch_provider", company_id=a, task_id=t, provider="MOCK_B") == "E-AUTH-ROLE"
-    assert code(u["CPA-A"], "task_switch_provider", company_id=a, task_id=t, provider="MOCK_B") == "E-AUTH-ROLE"
     sw = switch(sx, t)
     assert sw["ok"] and sw["status"] == "PAUSED_FOR_HANDOFF" and sw["epoch"] == 2 and sw["current_run_id"] is None
     # T09-19: the switch transaction terminalized the run before epoch + 1

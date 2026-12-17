@@ -49,6 +49,13 @@ def writer_guard(alias):
         raise CommandError("E-MAINTENANCE")
 
 
+def lock_accounts(alias):
+    """FSD 1.0 FU-35: the account table is locked against concurrent writers for the rest of the transaction, so two
+    Operator commands cannot both see an empty installation and each create its one user."""
+    with connections[alias].cursor() as cur:
+        cur.execute("LOCK TABLE auth_user IN SHARE ROW EXCLUSIVE MODE")
+
+
 # H-2 §9 H-05: Operator CLI e-mail addresses are validated before any lookup or write
 _EMAIL_LOCAL = set("abcdefghijklmnopqrstuvwxyz0123456789.!#$%&'*+/=?^_`{|}~-")
 

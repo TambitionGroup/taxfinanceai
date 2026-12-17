@@ -11,8 +11,8 @@ from tenancy.context import COMPANY_KEY, USER_KEY, TenantContext, clear_local, s
 from tenancy.errors import DomainError
 
 from .conftest import super_sql
-from .fixtures import make_user
-from .test_b03_membership import TOKEN_RE, accept, create_self, error_code, grant, http, invite
+from .fixtures import add_member, make_user, super_company
+from .test_b03_membership import create_self, error_code, grant, http
 from .test_b04_sources import TEXT_BANK, TEXT_INSTRUCTIONS, upload
 from .test_b08_exceptions import exc_id, exc_rows, resolve
 
@@ -37,41 +37,36 @@ def fx(tmp_path_factory, bootstrapped):
     u = {k: make_user(k, tmp) for k in ("OWNER-A", "USER-A", "OWNER-B", "CPA-C", "OWNER-C")}
     for k in ("OWNER-A", "OWNER-B", "CPA-C"):
         grant(u[k], "COMPANY_CREATE")
-    grant(u["CPA-C"], "CPA_CLIENT_CREATE")
     a = create_self(u["OWNER-A"], "CO-A Raise Synthetic")
     b = create_self(u["OWNER-B"], "CO-B Raise Synthetic")
-    assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
-    resp = http(u["CPA-C"]).post("/companies/new/", {"legal_name": "CO-C Pending Synthetic", "mode": "CPA_CLIENT",
-                                                     "owner_email": u["OWNER-C"].email})
-    assert resp.status_code == 200 and TOKEN_RE.search(resp.content.decode())
-    c = uuid.UUID(re.search(r'href="/c/([0-9a-f-]+)/"', resp.content.decode()).group(1))
+    add_member(a, u["USER-A"])
+    # FU-35: no product path creates an OWNER_PENDING company any more; this R0 history state is written by the harness
+    c = super_company("CO-C Pending Synthetic", u["CPA-C"], state="OWNER_PENDING")
     return {"u": u, "A": a, "B": b, "C": c}
 
 
 # ---------------------------------------------------------------- S02R-02 OWNER_PENDING matrix
-def test_pending_workspace_cpa_resolves_medium_but_not_high(fx):
+def test_pending_workspace_owner_resolves_medium_but_not_high(fx):
+    """OWNER_PENDING is an R0 history state after FU-35 (written by the harness); the pending matrix still holds."""
     u, c = fx["u"], fx["C"]
-    cpa = u["CPA-C"]
+    one = u["CPA-C"]  # the one role: an Owner of the pending company
     assert super_sql("SELECT workspace_state FROM tfai_company WHERE id = %s", [c])[0][0] == "OWNER_PENDING"
-    # H-2 Owner amendment A-1 (DEV-06G D-G1): the CPA runs the verifier for a client company, also while pending
-    medium = exc_id(upload(cpa, c, "pending-medium.txt", TEXT_INSTRUCTIONS), "UNTRUSTED_REQUEST")
-    high_src = upload(cpa, c, "pending-high.txt", TEXT_BANK)
+    # H-2 Owner amendment A-1 (DEV-06G D-G1): the user runs the verifier, also while pending
+    medium = exc_id(upload(one, c, "pending-medium.txt", TEXT_INSTRUCTIONS), "UNTRUSTED_REQUEST")
+    high_src = upload(one, c, "pending-high.txt", TEXT_BANK)
     assert super_sql("SELECT r.committed_by_id FROM tfai_verification_receipt r WHERE r.source_id = %s", [high_src]) == \
-        [(cpa.pk,)]
+        [(one.pk,)]
     high = exc_id(high_src, "BANK_DETAIL_CHANGE")
-    assert resolve(cpa, c, medium).status_code == 302
-    resp = resolve(cpa, c, high, evidence="called supplier")
-    assert resp.status_code == 403 and error_code(resp) == "E-AUTH-ROLE"
+    assert resolve(one, c, medium).status_code == 302
+    resp = resolve(one, c, high, evidence="called supplier")
+    assert resp.status_code == 403 and error_code(resp) == "E-WS-PENDING"
     assert [r for r in exc_rows(high_src) if r[0] == high][0][3] == "OPEN"
-    assert denies(cpa, "DENY_EXCEPTION_RESOLVE", f"exception:{high}") == ["E-AUTH-ROLE"]
-    pending = TenantContext(company_id=c, company_name="x", workspace_state="OWNER_PENDING", role="CPA",
+    assert denies(one, "DENY_EXCEPTION_RESOLVE", f"exception:{high}") == ["E-WS-PENDING"]
+    pending = TenantContext(company_id=c, company_name="x", workspace_state="OWNER_PENDING", role="OWNER",
                             membership_id=1)
     assert authority.allowed(pending, authority.Action.RESOLVE_EXCEPTION)
     assert authority.allowed(pending, authority.Action.RAISE_EXCEPTION)
-    assert not authority.allowed(pending, authority.Action.RESOLVE_EXCEPTION_HIGH)
-    owner_pending = TenantContext(company_id=c, company_name="x", workspace_state="OWNER_PENDING", role="OWNER",
-                                  membership_id=1)
-    assert not authority.allowed(owner_pending, authority.Action.RESOLVE_EXCEPTION_HIGH)  # matrix: Denied
+    assert not authority.allowed(pending, authority.Action.RESOLVE_EXCEPTION_HIGH)  # matrix: Denied while pending
 
 
 # ---------------------------------------------------------------- S02R-02 member raise (FC-09.01)
@@ -111,33 +106,36 @@ def test_resolve_refusals_are_audited_and_absent_equals_foreign(fx):
     u, a, b = fx["u"], fx["A"], fx["B"]
     src = upload(u["USER-A"], a, "resolve-refusals.txt", TEXT_BANK)
     eid = exc_id(src, "BANK_DETAIL_CHANGE")
-    assert resolve(u["USER-A"], a, eid, evidence="x").status_code == 403
     assert resolve(u["OWNER-A"], a, eid).status_code == 422  # evidence missing
     foreign = resolve(u["OWNER-B"], b, eid, evidence="x")
     absent_id = uuid.uuid4()
     absent = resolve(u["OWNER-B"], b, absent_id, evidence="x")
     assert foreign.status_code == absent.status_code == 404 and main_of(foreign) == main_of(absent)
     assert [r for r in exc_rows(src) if r[0] == eid][0][3] == "OPEN"
-    assert denies(u["USER-A"], "DENY_EXCEPTION_RESOLVE", f"exception:{eid}") == ["E-AUTH-ROLE"]
     assert denies(u["OWNER-A"], "DENY_EXCEPTION_RESOLVE", f"exception:{eid}") == ["E-INPUT-EVIDENCE"]
     assert denies(u["OWNER-B"], "DENY_EXCEPTION_RESOLVE", f"exception:{eid}") == ["E-NOT-FOUND"]
     assert denies(u["OWNER-B"], "DENY_EXCEPTION_RESOLVE", f"exception:{absent_id}") == ["E-NOT-FOUND"]
 
 
-def test_resolution_after_role_loss_is_a_controlled_refusal(fx):
-    """The request's tenant still says OWNER, but the membership is now USER (authority lost
-    between the middleware check and the write): RLS WITH CHECK refuses, mapped to E-AUTH-ROLE."""
+def test_resolution_after_authority_loss_is_a_controlled_refusal(fx, tmp_path):
+    """FU-35: a role cannot change, so authority is lost only by revocation (test-only here). The request's tenant
+    still says OWNER, but the membership was revoked between the middleware check and the write: the write is
+    refused under control and changes nothing."""
     u, a = fx["u"], fx["A"]
-    src = upload(u["USER-A"], a, "role-loss.txt", TEXT_BANK)
+    late = make_user("LATE-R", tmp_path)
+    add_member(a, late)
+    src = upload(u["OWNER-A"], a, "authority-loss.txt", TEXT_BANK)
     eid = exc_id(src, "BANK_DETAIL_CHANGE")
     stale = TenantContext(company_id=a, company_name="x", workspace_state="ACTIVE", role="OWNER", membership_id=1)
+    super_sql("UPDATE tfai_membership SET status = 'REVOKED', revoked_at = now() WHERE company_id = %s AND user_id = %s",
+              [a, late.pk])
     from exceptions import services
 
     with pytest.raises(DomainError) as e:
         with transaction.atomic():
             clear_local()
-            set_local(USER_KEY, str(u["USER-A"].pk))
+            set_local(USER_KEY, str(late.pk))
             set_local(COMPANY_KEY, str(a))
-            services.resolve(u["USER-A"].pk, stale, eid, "reason", "evidence")
-    assert e.value.code == "E-AUTH-ROLE"
+            services.resolve(late.pk, stale, eid, "reason", "evidence")
+    assert e.value.code == "E-NOT-FOUND", e.value.code
     assert [r for r in exc_rows(src) if r[0] == eid][0][3] == "OPEN"

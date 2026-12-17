@@ -154,12 +154,11 @@ def test_matching_artifact_prepares_the_delivery_and_preconditions_hold(users):
 
 # ---------------------------------------------------------------- FC-06.03 Owner attestation (T04-10…T04-12)
 @pytest.mark.tid("T04-10", "T04-11", "T04-12")
-def test_only_the_owner_attests_and_a_repeat_is_duplicate_send(users):
+def test_the_owner_attests_and_a_repeat_is_duplicate_send(users):
+    """FU-35: every member is an Owner; the R0 refusal of a CPA or User attestation (T04-10) is retired."""
     fx = books(users)
     pid, r = prepared(fx)
     did = r["delivery"]["delivery_id"]
-    for who in ("CPA-A", "USER-A"):
-        assert attest(fx, did, "SENT", who=who, **SENT)["code"] == "E-AUTH-ROLE"
     assert attest(fx, did, "SENT", sent_at="2026-03-16T10:00:00Z")["code"] == "E-INPUT-ATTESTATION"
     assert attest(fx, did, "SENT", recipients="x@client.example.test", sent_at="2999-01-01T00:00:00Z")["code"] \
         == "E-INPUT-ATTESTATION"
@@ -183,7 +182,6 @@ def test_unverified_delivery_has_no_send_path_and_evidence_attests_it(users):
     fx = books(users)
     pid, r = prepared(fx)
     did = r["delivery"]["delivery_id"]
-    assert attest(fx, did, "OUTCOME_UNKNOWN", who="USER-A")["code"] == "E-AUTH-ROLE"
     assert attest(fx, did, "OUTCOME_UNKNOWN")["state"] == "DELIVERY_UNVERIFIED"
     # T04-13: no send or resend transition exists from DELIVERY_UNVERIFIED
     assert attest(fx, did, "SENT", **SENT)["code"] == "E-STATE-TRANSITION"

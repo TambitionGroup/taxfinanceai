@@ -10,9 +10,9 @@ import pytest
 
 from . import h2
 from .conftest import app_dsn, super_bound_sql, super_sql
-from .fixtures import make_user
+from .fixtures import add_member, make_user
 from .mcp import code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 
 TEXT = b"Synthetic H2 memo: quarterly rent receipt\r\n\xef\xbb\xbfsecond line\n"
 CSV = b"date,description,amount\n2026-03-01,Synthetic H2 rent,1200.00\n"
@@ -27,7 +27,7 @@ def fx(tmp_path_factory, bootstrapped):
         grant(u[k], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-A H2 Custody Synthetic")
     b = create_self(u["OWNER-B"], "CO-B H2 Custody Synthetic")
-    assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
+    add_member(a, u["USER-A"])
     h2.roots(a)
     h2.roots(b)
     return {"u": u, "A": a, "B": b}
@@ -201,12 +201,13 @@ def test_chain_rule_exactly_one_registered_root_of_the_claimed_company_and_role(
         assert (res["integrity"], res["reason"]) == ("REJECTED", "E-VERIFY-CHAIN"), label
 
 
-def test_only_the_owner_or_cpa_commits_and_the_runtime_cannot_decide(fx):
-    """§4.2 with Owner amendment A-1: the actor is an active OWNER or CPA member of the company."""
+def test_only_a_member_commits_and_the_runtime_cannot_decide(fx):
+    """§4.2 with Owner amendment A-1: the actor is an active member of the company (FU-35: every member is an Owner;
+    the R0 refusal of a User is retired)."""
     u, a = fx["u"], fx["A"]
     cand = h2.candidate(u["USER-A"], a, "who.txt")
     data = b"Synthetic who commits\n"
-    for email in (u["USER-A"].email, u["OWNER-B"].email, "nobody@synthetic.invalid"):
+    for email in (u["OWNER-B"].email, "nobody@synthetic.invalid"):
         assert h2.op_code("tfai_op_source_verify_commit",
                           h2.commit_payload(a, cand, data, "text/plain", text=data.decode(), owner=email)) == \
             "E-AUTH-VERIFIER"

@@ -6,9 +6,9 @@ import psycopg
 import pytest
 
 from .conftest import super_sql
-from .fixtures import app_tx, make_user
+from .fixtures import add_member, app_tx, make_user, revoke_member
 from .mcp import call, code, ok
-from .test_b03_membership import accept, create_self, grant, http, invite, membership_id
+from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
 
@@ -25,7 +25,7 @@ def fx(tmp_path_factory, bootstrapped):
     a = create_self(u["OWNER-A"], "CO-A Proposals Synthetic")
     b = create_self(u["OWNER-B"], "CO-B Proposals Synthetic")
     for k, role in (("OWNER-A2", "OWNER"), ("USER-A", "USER"), ("CPA-A", "CPA")):
-        assert accept(u[k], invite(u["OWNER-A"], a, u[k].email, role)).status_code == 302
+        add_member(a, u[k])
     ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
     acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
@@ -89,11 +89,12 @@ def designate(fx):
 
 # ---------------------------------------------------------------- approval authority (T05-01/02, T04-01, T01-07.2/08.2)
 @pytest.mark.tid("T05-01", "T01-07.2")
-def test_only_an_owner_can_decide(fx):
+def test_only_a_member_can_decide_and_every_member_is_an_owner(fx):
+    """FU-35: one role. A former User or CPA label carries no reduced authority; a non-member is refused."""
     p = proposal(fx)
-    for k in ("USER-A", "CPA-A"):
-        assert decide(fx["u"][k], fx, p)["code"] == "E-AUTH-ROLE"
+    assert decide(fx["u"]["OWNER-B"], dict(fx, A=fx["B"]), p)["code"] == "E-NOT-FOUND"
     assert confirmations(p["proposal_id"]) == [] and get(fx, p["proposal_id"])["status"] == "PENDING_APPROVAL"
+    assert decide(fx["u"]["CPA-A"], fx, p)["status"] == "APPROVED_PENDING_POSTING"
 
 
 @pytest.mark.tid("T05-02", "T04-01", "T01-08.2")
@@ -204,12 +205,12 @@ def test_material_profile_change_requires_reconfirmation(fx):
 
 @pytest.mark.tid("T05-06")
 def test_revoking_the_confirming_owner_requires_reconfirmation(fx, tmp_path):
-    u, a = fx["u"], fx["A"]
+    a = fx["A"]
     o3 = make_user("OWNER-A3", tmp_path)
-    assert accept(o3, invite(u["OWNER-A"], a, o3.email, "OWNER")).status_code == 302
+    add_member(a, o3)
     p = proposal(fx)
     assert decide(o3, fx, p)["status"] == "APPROVED_PENDING_POSTING"
-    assert http(u["OWNER-A"]).post(f"/c/{a}/members/{membership_id(a, o3)}/", {"action": "REVOKE"}).status_code == 302
+    revoke_member(a, o3)  # FU-35: no product path revokes; the harness does
     assert get(fx, p["proposal_id"])["status"] == "PENDING_APPROVAL"
     assert confirmations(p["proposal_id"]) == [("APPROVE", "CONFIRMER_REVOKED", False)]
     assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE action = 'RECONFIRMATION_REQUIRED' AND subject_ref = %s",
@@ -217,15 +218,9 @@ def test_revoking_the_confirming_owner_requires_reconfirmation(fx, tmp_path):
 
 
 @pytest.mark.tid("T05-24")
-def test_role_change_and_account_deactivation_supersede_atomically(fx, tmp_path):
+def test_account_deactivation_supersedes_atomically(fx, tmp_path):
+    """FU-35: the role-change half of T05-24 is retired (a role cannot change); deactivation is kept."""
     u, a = fx["u"], fx["A"]
-    o4 = make_user("OWNER-A4", tmp_path)
-    assert accept(o4, invite(u["OWNER-A"], a, o4.email, "OWNER")).status_code == 302
-    p = proposal(fx)
-    decide(o4, fx, p)
-    assert http(u["OWNER-A"]).post(f"/c/{a}/members/{membership_id(a, o4)}/",
-                                   {"action": "CHANGE_ROLE", "new_role": "USER"}).status_code == 302
-    assert confirmations(p["proposal_id"]) == [("APPROVE", "CONFIRMER_ROLE_CHANGED", False)]
     q = proposal(fx)
     decide(u["OWNER-A2"], fx, q)
     super_sql("SELECT tfai_op_set_account_active(%s, false)", [u["OWNER-A2"].pk])
@@ -279,7 +274,7 @@ def test_attestation_consumes_the_approval_and_later_events_change_nothing(fx, t
     u, a = fx["u"], fx["A"]
     designate(fx)
     o5 = make_user("OWNER-A5", tmp_path)
-    assert accept(o5, invite(u["OWNER-A"], a, o5.email, "OWNER")).status_code == 302
+    add_member(a, o5)
     p = proposal(fx)
     r = decide(o5, fx, p)
     att = ok(u["USER-A"], "posting_attest", company_id=a, proposal_id=r["proposal_id"], lock_version=r["lock_version"],
@@ -291,8 +286,7 @@ def test_attestation_consumes_the_approval_and_later_events_change_nothing(fx, t
                 external_key="JE-26") == "E-ATTEST-KEY-USED"
     assert code(u["USER-A"], "posting_attest", company_id=a, proposal_id=r["proposal_id"], lock_version=att["lock_version"],
                 external_key="JE-27") == "E-NOT-ACTIONABLE"
-    assert http(u["OWNER-A"]).post(f"/c/{a}/members/{membership_id(a, o5)}/",
-                                   {"action": "CHANGE_ROLE", "new_role": "USER"}).status_code == 302
+    revoke_member(a, o5)  # FU-35: a revocation (no role change exists) after the posting
     assert get(fx, p["proposal_id"])["status"] == "POSTED_PENDING_VERIFICATION"  # posting is an external fact
     assert super_sql("SELECT count(*) FROM tfai_validity_event WHERE proposal_id = %s", [p["proposal_id"]])[0][0] == 0
     assert confirmations(p["proposal_id"]) == [("APPROVE", None, True)]
@@ -320,8 +314,8 @@ def test_withdraw_by_creator_or_owner_before_approval(fx):
     p1, p2 = proposal(fx), proposal(fx)
     assert ok(u["USER-A"], "proposal_withdraw", company_id=a, proposal_id=p1["proposal_id"],
               lock_version=p1["lock_version"])["status"] == "WITHDRAWN"
-    assert code(u["CPA-A"], "proposal_withdraw", company_id=a, proposal_id=p2["proposal_id"],
-                lock_version=p2["lock_version"]) == "E-AUTH-ROLE"
+    assert code(u["OWNER-B"], "proposal_withdraw", company_id=fx["B"], proposal_id=p2["proposal_id"],
+                lock_version=p2["lock_version"]) == "E-NOT-FOUND"  # FU-35: every member is an Owner; others see nothing
     assert ok(u["OWNER-A"], "proposal_withdraw", company_id=a, proposal_id=p2["proposal_id"],
               lock_version=p2["lock_version"])["status"] == "WITHDRAWN"
     p3 = approved(fx)
@@ -374,9 +368,14 @@ def test_database_guards_hold_against_direct_runtime_sql(fx):
     ins = ("INSERT INTO tfai_confirmation (company_id, proposal_id, version_no, content_sha256, profile_material_hash, "
            "decision, actor_id) SELECT company_id, proposal_id, version_no, content_sha256, profile_material_hash, 'APPROVE', %s "
            "FROM tfai_proposal_version WHERE proposal_id = %s")
-    with app_tx(user=u["USER-A"], company=a) as conn:  # ctx role USER: RLS WITH CHECK
+    row = super_sql("SELECT company_id, proposal_id, version_no, content_sha256, profile_material_hash "
+                    "FROM tfai_proposal_version WHERE proposal_id = %s ORDER BY version_no DESC LIMIT 1", [pid])[0]
+    with app_tx(user=u["OWNER-B"], company=a) as conn:  # not a member of A: RLS shows nothing and WITH CHECK refuses
+        assert conn.execute(ins, [u["OWNER-B"].pk, pid]).rowcount == 0
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute(ins, [u["USER-A"].pk, pid])
+            conn.execute("INSERT INTO tfai_confirmation (company_id, proposal_id, version_no, content_sha256, "
+                         "profile_material_hash, decision, actor_id) VALUES (%s, %s, %s, %s, %s, 'APPROVE', %s)",
+                         [*row, u["OWNER-B"].pk])
     with app_tx(user=u["OWNER-A"], company=a) as conn:  # a second actionable APPROVE: unique index
         with pytest.raises(psycopg.errors.UniqueViolation):
             conn.execute(ins, [u["OWNER-A"].pk, pid])

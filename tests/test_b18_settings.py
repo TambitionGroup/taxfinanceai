@@ -6,9 +6,9 @@ import psycopg
 import pytest
 
 from .conftest import super_sql
-from .fixtures import app_tx, make_user
+from .fixtures import add_member, app_tx, make_user
 from .mcp import call, code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b06_proposals import LINES
 
 PROFILE = dict(fiscal_year_end="12-31", fiscal_period_start="2026-01-01", functional_currency="CAD")
@@ -27,7 +27,7 @@ def company(users):
     u = users["u"]
     a = create_self(u["OWNER-A"], f"CO-A {uuid.uuid4().hex[:6]} Synthetic")
     for k, role in (("USER-A", "USER"), ("CPA-AB", "CPA")):
-        assert accept(u[k], invite(u["OWNER-A"], a, u[k].email, role)).status_code == 302
+        add_member(a, u[k])
     ok(u["OWNER-A"], "profile_set", company_id=a, **PROFILE)
     return {"u": u, "A": a}
 
@@ -42,7 +42,9 @@ def decide(fx, who, rid, decision):
 
 # ---------------------------------------------------------------- FC-01.15 (T01-28)
 @pytest.mark.tid("T01-28")
-def test_members_propose_settings_and_only_the_owner_applies_or_declines(users):
+def test_members_propose_settings_and_an_owner_applies_or_declines(users):
+    """FU-35: every member is an Owner, so the R0 refusal of a CPA or User decision (T01-28) is retired; settings
+    requests themselves are replaced by the settings forms in WP-01 (FC-01.15)."""
     fx = company(users)
     u, a = fx["u"], fx["A"]
     r1 = propose(fx, "CPA-AB", "LEDGER", {"system_name": "Synthetic Books", "ledger_identity": "synthetic-books-cpa",
@@ -54,10 +56,6 @@ def test_members_propose_settings_and_only_the_owner_applies_or_declines(users):
     assert code(u["USER-A"], "settings_change_propose", company_id=a, kind="PROFILE", payload="x") == "E-INPUT-PAYLOAD"
     # proposing changes nothing
     assert ok(u["OWNER-A"], "profile_get", company_id=a)["designation"] is None
-    # CPA (and User) cannot apply or decline
-    for who in ("CPA-AB", "USER-A"):
-        assert decide(fx, who, r1["request_id"], "APPLY")["code"] == "E-AUTH-ROLE"
-        assert decide(fx, who, r2["request_id"], "DECLINE")["code"] == "E-AUTH-ROLE"
     before = ok(u["OWNER-A"], "profile_get", company_id=a)["version_no"]
     applied = decide(fx, "OWNER-A", r1["request_id"], "APPLY")
     assert applied["ok"] and applied["status"] == "APPLIED" and applied["decided_by"] == u["OWNER-A"].pk
@@ -68,34 +66,25 @@ def test_members_propose_settings_and_only_the_owner_applies_or_declines(users):
     assert declined["status"] == "DECLINED" and "applied_ref" not in declined or declined["applied_ref"] is None
     assert ok(u["OWNER-A"], "profile_get", company_id=a)["designation"]["ledger_identity"] == "synthetic-books-cpa"
     assert decide(fx, "OWNER-A", r1["request_id"], "DECLINE")["code"] == "E-STATE-TRANSITION"
-    assert decide(fx, "CPA-AB", r1["request_id"], "APPLY")["code"] == "E-AUTH-ROLE"
+    assert decide(fx, "CPA-AB", r1["request_id"], "APPLY")["code"] == "E-STATE-TRANSITION"  # decided once
     listed = {r["request_id"]: r["status"] for r in ok(u["CPA-AB"], "settings_change_list", company_id=a)["requests"]}
     assert listed == {r1["request_id"]: "APPLIED", r2["request_id"]: "DECLINED"}
-    # a profile and a provider-policy request apply through the real setting functions
+    # a profile request applies through the real setting function
     r3 = propose(fx, "CPA-AB", "PROFILE", dict(PROFILE, fiscal_period_start="2026-02-01"))
     assert decide(fx, "OWNER-A", r3["request_id"], "APPLY")["applied_ref"]["version_no"] == before + 2
-    r4 = propose(fx, "USER-A", "PROVIDER_POLICY", {"allowed_providers": ["MOCK_A"], "allowed_categories": ["AMOUNTS"],
-                                                   "max_calls_per_task": 2})
-    assert decide(fx, "OWNER-A", r4["request_id"], "APPLY")["applied_ref"]["version_no"] == 1
-    # a membership request applies through the real membership function; the invitation token goes to
-    # the Owner in the result only, never into the stored request
-    r6 = propose(fx, "USER-A", "MEMBERSHIP", {"action": "INVITE", "email": "new-cpa@example.test", "role": "CPA"})
-    inv = decide(fx, "OWNER-A", r6["request_id"], "APPLY")
-    assert inv["status"] == "APPLIED" and inv["result"]["token"] and inv["applied_ref"] == {"action": "INVITE", "role": "CPA"}
-    stored = super_sql("SELECT payload::text, applied_ref::text FROM tfai_settings_change_request WHERE id = %s",
-                       [r6["request_id"]])[0]
-    assert inv["result"]["token"] not in stored[0] + stored[1]
-    assert super_sql("SELECT count(*) FROM tfai_invitation WHERE company_id = %s AND role = 'CPA' AND consumed_at IS NULL",
-                     [a])[0][0] == 1
+    # WP-00 (FU-35, D-04): provider-policy and membership requests are no longer accepted
+    for kind, payload in (("PROVIDER_POLICY", {"allowed_providers": ["MOCK_A"], "allowed_categories": ["AMOUNTS"],
+                                               "max_calls_per_task": 2}),
+                          ("MEMBERSHIP", {"action": "INVITE", "email": "new-cpa@example.test", "role": "CPA"})):
+        assert code(u["USER-A"], "settings_change_propose", company_id=a, kind=kind, payload=payload) == "E-INPUT-KIND"
     # an apply the real function refuses leaves the request OPEN
-    r5 = propose(fx, "USER-A", "PROVIDER_POLICY", {"allowed_providers": ["MOCK_A"], "allowed_categories": ["AMOUNTS"],
-                                                   "max_calls_per_task": 2, "paid_enabled": True})
-    assert decide(fx, "OWNER-A", r5["request_id"], "APPLY")["code"] == "E-PAID-DISABLED"
+    r5 = propose(fx, "USER-A", "PROFILE", dict(PROFILE, functional_currency="XXX"))
+    assert decide(fx, "OWNER-A", r5["request_id"], "APPLY")["code"] == "E-CURRENCY"
     assert super_sql("SELECT status FROM tfai_settings_change_request WHERE id = %s", [r5["request_id"]])[0][0] == "OPEN"
     # the database holds the rule against direct runtime SQL
-    with app_tx(u["CPA-AB"], a) as c:  # RLS: a CPA's update reaches no row
+    with app_tx(u["OWNER-B"], a) as c:  # RLS: a non-member's update reaches no row
         cur = c.execute("UPDATE tfai_settings_change_request SET status = 'DECLINED', decided_by = %s, decided_at = now() "
-                        "WHERE id = %s", [u["CPA-AB"].pk, r5["request_id"]])
+                        "WHERE id = %s", [u["OWNER-B"].pk, r5["request_id"]])
         assert cur.rowcount == 0
     assert super_sql("SELECT status FROM tfai_settings_change_request WHERE id = %s", [r5["request_id"]])[0][0] == "OPEN"
     with pytest.raises(psycopg.Error, match="E-STATE-TRANSITION"):

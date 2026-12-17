@@ -16,9 +16,9 @@ from sources import custody, drive, extract
 
 from . import h2
 from .conftest import migrator_dsn, super_sql
-from .fixtures import make_user
+from .fixtures import add_member, make_user
 from .mcp import code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b04_sources import searchable_pdf
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import decide, proposal
@@ -37,7 +37,7 @@ def fx(tmp_path_factory, bootstrapped):
     a = create_self(u["OWNER-A"], "CO-A H2 Verifier Synthetic")
     b = create_self(u["OWNER-B"], "CO-B H2 Verifier Synthetic")
     for k, role in (("USER-A", "USER"), ("CPA-A", "CPA")):
-        assert accept(u[k], invite(u["OWNER-A"], a, u[k].email, role)).status_code == 302
+        add_member(a, u[k])
     return {"u": u, "A": a, "B": b, "ra": h2.roots(a), "rb": h2.roots(b)}
 
 
@@ -192,14 +192,15 @@ def test_an_uncertain_commit_is_retried_with_the_same_receipt(db, fx):
     assert super_sql("SELECT count(*) FROM tfai_verification_receipt WHERE source_id = %s", [cand["source_id"]])[0][0] == 1
 
 
-def test_a_cpa_runs_the_verifier_for_a_client_company_a1(db, fx):
+def test_the_user_runs_the_verifier_for_each_company_a1(db, fx):
+    """A-1 with FU-35: any member (every member is an Owner) runs the verifier; a non-member cannot."""
     cand = place(fx, f"Synthetic CPA verified {uuid.uuid4().hex}\n".encode(), "cpa.txt")
     assert verify(db, fx, cand, actor="CPA-A")["integrity"] == "VERIFIED"
     assert super_sql("SELECT committed_by_id FROM tfai_verification_receipt WHERE source_id = %s",
                      [cand["source_id"]]) == [(fx["u"]["CPA-A"].pk,)]
-    other = place(fx, f"Synthetic user cannot verify {uuid.uuid4().hex}\n".encode(), "user.txt")
+    other = place(fx, f"Synthetic non-member cannot verify {uuid.uuid4().hex}\n".encode(), "user.txt")
     with pytest.raises(custody.CustodyError, match="E-AUTH-VERIFIER"):
-        verify(db, fx, other, actor="USER-A")
+        verify(db, fx, other, actor="OWNER-B")
 
 
 def test_batch_report_lists_orphans_and_changes_nothing(db, fx):
@@ -343,7 +344,7 @@ def pfx(tmp_path_factory, bootstrapped):
     u = {k: make_user(k, tmp) for k in ("OWNER-A", "USER-A")}
     grant(u["OWNER-A"], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-C H2 Consumers Synthetic")
-    assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
+    add_member(a, u["USER-A"])
     ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
     acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
@@ -491,8 +492,8 @@ def test_operator_commands_drive_the_verifier_and_the_sweep(db, fx, monkeypatch)
     assert out.getvalue().startswith("BATCH_REPORT") and rec(cand["source_id"])["integrity_state"] == "PENDING"
     with pytest.raises(CommandError, match="E-INPUT"):
         call_command("tfai_source_verify", "--batch", cand["batch_id"])
-    with pytest.raises(CommandError, match="E-AUTH-VERIFIER"):
-        call_command("tfai_source_verify", "--batch", cand["batch_id"], "--as", fx["u"]["USER-A"].email)
+    with pytest.raises(CommandError, match="E-AUTH-VERIFIER"):  # FU-35: a non-member (every member is an Owner)
+        call_command("tfai_source_verify", "--batch", cand["batch_id"], "--as", fx["u"]["OWNER-B"].email)
     out = io.StringIO()
     call_command("tfai_source_verify", "--batch", cand["batch_id"], "--as", fx["u"]["OWNER-A"].email, stdout=out)
     assert out.getvalue().startswith("BATCH_VERIFIED") and rec(cand["source_id"])["integrity_state"] == "VERIFIED"

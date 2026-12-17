@@ -1,8 +1,7 @@
-"""BRS-MVP 0.2 authority matrix (D-01, D-02) for tenant actions.
+"""Authority matrix for tenant actions (BRS-MVP 0.2 D-01, D-02; frozen by FSD 1.0 FU-35, D-04).
 
-Three business roles only. Membership administration is enforced again inside
-the database functions; this module is the single application-side matrix that
-later modules (B-04+) must call before any protected action.
+One user, one role: every action belongs to OWNER, the single user's role in every company. The mechanism stays
+(this matrix, its database mirror ``tfai_authority`` and ``tfai_require``); a test asserts that both are equal.
 """
 from enum import Enum
 
@@ -14,7 +13,7 @@ OWNER = frozenset({"OWNER"})
 
 
 class Action(str, Enum):
-    MANAGE_MEMBERSHIP = "MANAGE_MEMBERSHIP"          # grant/revoke/change role, invite
+    MANAGE_MEMBERSHIP = "MANAGE_MEMBERSHIP"          # R0 membership administration; no tool uses it since WP-00
     MANAGE_SETTINGS = "MANAGE_SETTINGS"              # ledger, AI policy, profile
     PROPOSE_SETTINGS_CHANGE = "PROPOSE_SETTINGS_CHANGE"
     IMPORT_SOURCES = "IMPORT_SOURCES"                # sources and snapshots
@@ -43,7 +42,7 @@ MATRIX = {
     Action.RUN_ACTIVE_SKILL: ALL,
     Action.EDIT_DRAFT: ALL,
     Action.RECORD_POSTING_ATTESTATION: ALL,
-    Action.RECORD_CPA_CONCLUSION: frozenset({"CPA"}),
+    Action.RECORD_CPA_CONCLUSION: ALL,  # the single user records the CPA's conclusion (FU-35)
     Action.CONFIRM_PROPOSAL: OWNER,
     Action.ACTIVATE_SKILL: OWNER,
     Action.RELEASE_QUARANTINE: OWNER,

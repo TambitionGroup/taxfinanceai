@@ -1,0 +1,36 @@
+{
+ "actual": "ID_CONSISTENCY PASS",
+ "command": "tools/id_consistency.py --pre-deployment R1a --work-packet WP-00",
+ "commit": "82b202be524bb10c989d7a54270bd74ac8239f7e",
+ "created_at": "2026-12-16T14:55:17Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "ID_CONSISTENCY PASS",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp00/checks_82b202b.log",
+  "sha256": "4d259b5ff3b5e0b9649fd8062d8bef000c536165165c31a762216f3c946f3ba6"
+ },
+ "reason": null,
+ "record_id": "EV-20261216T145517Z-ca42b3",
+ "requirement_ids": [
+  "REL-005"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

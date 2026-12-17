@@ -1,11 +1,12 @@
-"""B-03: company, membership, invitations, first Owner, last-Owner protection.
+"""B-03: company creation, membership as the company-access binding, last-Owner protection.
 
-All fixtures here use product paths only: Operator CLI for accounts and
-entitlements, HTTP views and the SECURITY DEFINER functions for tenancy.
+FSD 1.0 FU-35 (D-04, WP-00): one user, one role. Client-company creation, invitations, acceptance and membership
+changes were removed (their R0 tests T01-07.1, T01-08.1, T01-09, T01-10, T01-11, T01-18, T01-20 races and T01-25 are
+retired; the negative tests of the removal are in test_wp00_single_user.py). Entitlements come from the Operator CLI
+and companies from the product path; the further synthetic accounts and their OWNER memberships are written by the
+harness (tests/fixtures.py).
 """
 import re
-import threading
-import time
 import uuid
 
 import psycopg
@@ -16,13 +17,11 @@ from django.test import Client
 
 from tenancy import authority
 from tenancy.context import TenantContext
-from tenancy.errors import DomainError
 from tenancy.models import AuditEvent
 
-from .conftest import app_dsn, migrator_dsn, super_dsn, super_sql, synth_email
-from .fixtures import app_tx, make_user, scalar
+from .conftest import app_dsn, migrator_dsn, super_sql, synth_email
+from .fixtures import add_member, app_tx, make_user, scalar
 
-TOKEN_RE = re.compile(r'<code id="token">([^<]+)</code>')
 FAKE_HASH = "0" * 64
 
 
@@ -38,19 +37,9 @@ def grant(user, kind):
 
 
 def create_self(user, name):
-    resp = http(user).post("/companies/new/", {"legal_name": name, "mode": "SELF"})
+    resp = http(user).post("/companies/new/", {"legal_name": name})
     assert resp.status_code == 302, resp.content
     return uuid.UUID(resp["Location"].strip("/").split("/")[-1])
-
-
-def invite(owner, cid, email, role):
-    resp = http(owner).post(f"/c/{cid}/invitations/", {"email": email, "role": role})
-    assert resp.status_code == 200, resp.content
-    return TOKEN_RE.search(resp.content.decode()).group(1)
-
-
-def accept(user, token):
-    return http(user).post("/invitations/accept/", {"token": token})
 
 
 def membership_id(cid, user):
@@ -92,13 +81,11 @@ def fx(tmp_path_factory, bootstrapped):
     u = {k: make_user(k, tmp) for k in labels}
     for k in ("OWNER-A", "OWNER-B"):
         grant(u[k], "COMPANY_CREATE")
-    grant(u["CPA-AB"], "CPA_CLIENT_CREATE")
     a = create_self(u["OWNER-A"], "CO-A Synthetic Ltd")
     b = create_self(u["OWNER-B"], "CO-B Synthetic Inc")
-    for cid, owner, members in ((a, "OWNER-A", (("USER-A", "USER"), ("CPA-AB", "CPA"))),
-                                (b, "OWNER-B", (("USER-B", "USER"), ("CPA-AB", "CPA")))):
-        for label, role in members:
-            assert accept(u[label], invite(u[owner], cid, u[label].email, role)).status_code == 302
+    for cid, members in ((a, ("USER-A", "CPA-AB")), (b, ("USER-B", "CPA-AB"))):
+        for label in members:
+            add_member(cid, u[label])
     return {"u": u, "A": a, "B": b}
 
 
@@ -159,7 +146,8 @@ def test_clean_install_security_catalog(fx):
                 "tfai_op_operation", "tfai_op_operation_txn", "tfai_drill_execution",  # REV-023: Operator only
                 "tfai_call_entry",  # REV-023: written and read only by the SECURITY DEFINER channel entry steps
                 "tfai_channel_key", "tfai_channel_nonce",  # REV-024: the MCP grant-proof key and used nonces
-                "tfai_phase1_waiver"}  # DEV-06H H-03: instance-level, Operator only
+                "tfai_phase1_waiver",  # DEV-06H H-03: instance-level, Operator only
+                "tfai_t2_output_kind"}  # WP-00 FU-24: global registry of T2-related output kinds, migrations only
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "
@@ -202,25 +190,21 @@ def test_first_company_entitled_user_becomes_sole_owner(fx):
     u = fx["u"]["OWNER-A"]
     with app_tx(user=u, company=fx["A"]) as conn:
         assert conn.execute("SELECT workspace_state, created_by_id FROM tfai_company").fetchall() == [("ACTIVE", u.pk)]
-        owners = conn.execute("SELECT user_id, identity_assurance FROM tfai_membership WHERE role = 'OWNER'").fetchall()
+        owners = conn.execute("SELECT user_id, identity_assurance FROM tfai_membership "
+                              "WHERE identity_assurance = 'COMPANY_CREATOR'").fetchall()
         assert owners == [(u.pk, "COMPANY_CREATOR")]
+        assert {r[0] for r in conn.execute("SELECT role FROM tfai_membership")} == {"OWNER"}  # FU-35
         assert scalar(conn, "SELECT count(*) FROM tfai_audit_event WHERE action = 'COMPANY_CREATED'") == 1
 
 
 @pytest.mark.tid("T01-16")
 def test_creation_requires_installation_entitlement(fx):
     u = fx["u"]
-    for label in ("NOENT", "USER-A"):
-        resp = http(u[label]).post("/companies/new/", {"legal_name": "Denied Co", "mode": "SELF"})
+    for label in ("NOENT", "USER-A", "CPA-AB"):
+        resp = http(u[label]).post("/companies/new/", {"legal_name": "Denied Co"})
         assert resp.status_code == 403 and error_code(resp) == "E-AUTH-ENTITLEMENT"
-        resp = http(u[label]).post("/companies/new/", {"legal_name": "Denied", "mode": "CPA_CLIENT",
-                                                       "owner_email": synth_email("someone")})
-        assert resp.status_code == 403 and error_code(resp) == "E-AUTH-ENTITLEMENT"
-    # CPA entitlement does not allow creating an ACTIVE company.
-    resp = http(u["CPA-AB"]).post("/companies/new/", {"legal_name": "CPA Own Co", "mode": "SELF"})
-    assert resp.status_code == 403 and error_code(resp) == "E-AUTH-ENTITLEMENT"
     # Owner of a company without the entitlement cannot create another one.
-    resp = http(u["OWNER-A2"]).post("/companies/new/", {"legal_name": "X", "mode": "SELF"})
+    resp = http(u["OWNER-A2"]).post("/companies/new/", {"legal_name": "X"})
     assert error_code(resp) == "E-AUTH-ENTITLEMENT"
     assert AuditEvent.objects.using("operator").filter(
         action="DENY_CREATE_COMPANY", actor_user_id=u["NOENT"].pk).count() == 1
@@ -233,215 +217,29 @@ def test_entitlement_cannot_be_self_granted(fx):
             conn.execute("INSERT INTO tfai_entitlement (user_id, kind) VALUES (%s, 'COMPANY_CREATE')", [fx["u"]["NOENT"].pk])
     with app_tx(user=fx["u"]["NOENT"]) as conn:
         assert scalar(conn, "SELECT count(*) FROM tfai_entitlement") == 0
-    with app_tx(user=fx["u"]["CPA-AB"]) as conn:  # own entitlements only
-        assert conn.execute("SELECT kind FROM tfai_entitlement").fetchall() == [("CPA_CLIENT_CREATE",)]
+    with app_tx(user=fx["u"]["OWNER-A"]) as conn:  # own entitlements only
+        assert conn.execute("SELECT kind FROM tfai_entitlement").fetchall() == [("COMPANY_CREATE",)]
 
 
-# ---------------------------------------------------------------- T01-07 / T01-08 CPA client and first Owner
-@pytest.fixture(scope="module")
-def client_co(fx):
-    u = fx["u"]
-    resp = http(u["CPA-AB"]).post("/companies/new/", {"legal_name": "CO-C Synthetic Client", "mode": "CPA_CLIENT",
-                                                      "owner_email": u["OWNER-C"].email})
-    assert resp.status_code == 200
-    token = TOKEN_RE.search(resp.content.decode()).group(1)
-    cid = uuid.UUID(re.search(r'href="/c/([0-9a-f-]+)/"', resp.content.decode()).group(1))
-    return {"C": cid, "token": token}
-
-
-@pytest.mark.tid("T01-07.1")
-def test_cpa_client_is_owner_pending_with_cpa_membership_only(fx, client_co):
-    cpa = fx["u"]["CPA-AB"]
-    with app_tx(user=cpa, company=client_co["C"]) as conn:
-        assert scalar(conn, "SELECT workspace_state FROM tfai_company") == "OWNER_PENDING"
-        assert conn.execute("SELECT user_id, role, status FROM tfai_membership").fetchall() == [(cpa.pk, "CPA", "ACTIVE")]
-        inv = conn.execute("SELECT kind, role, intended_email, consumed_at FROM tfai_invitation").fetchall()
-        assert inv == [("FIRST_OWNER", "OWNER", fx["u"]["OWNER-C"].email, None)]
-    page = http(cpa).get(f"/c/{client_co['C']}/").content.decode()
-    assert "OWNER_PENDING" in page and "draft preparation only" in page
-    # Token is never stored in plaintext.
-    assert super_sql("SELECT count(*) FROM tfai_invitation WHERE token_sha256 = %s", [client_co["token"]])[0][0] == 0
-
-
-@pytest.mark.tid("T01-07.1")
-def test_cpa_confirmation_denied_by_authority_matrix(fx, client_co):
-    resp = http(fx["u"]["CPA-AB"]).get(f"/c/{client_co['C']}/")
-    t = resp.wsgi_request.tenant
-    assert (t.role, t.workspace_state) == ("CPA", "OWNER_PENDING")
-    with pytest.raises(DomainError) as e:
-        authority.require(t, authority.Action.CONFIRM_PROPOSAL)
-    assert e.value.code == "E-AUTH-ROLE"
-
-
-@pytest.mark.tid("T01-09")
-def test_invitation_negative_paths(fx, client_co):
-    u = fx["u"]
-    token = client_co["token"]
-    before = super_sql("SELECT count(*) FROM tfai_membership WHERE company_id = %s", [client_co["C"]])[0][0]
-    # Wrong authenticated user, including the issuing CPA from its own account.
-    for label in ("USER-X", "CPA-AB", "OWNER-A"):
-        resp = accept(u[label], token)
-        assert error_code(resp) in ("E-INV-RECIPIENT", "E-INV-MEMBER"), label
-    assert error_code(accept(u["CPA-AB"], token)) == "E-INV-RECIPIENT"
-    # Unknown / garbage token.
-    assert error_code(accept(u["OWNER-C"], "not-a-real-token")) == "E-INV-INVALID"
-    assert super_sql("SELECT count(*) FROM tfai_membership WHERE company_id = %s", [client_co["C"]])[0][0] == before
-    # CPA cannot name itself as the first Owner.
-    resp = http(u["CPA-AB"]).post("/companies/new/", {"legal_name": "Self Client", "mode": "CPA_CLIENT",
-                                                      "owner_email": u["CPA-AB"].email})
-    assert error_code(resp) == "E-INV-SELF"
-
-
-@pytest.mark.tid("T01-08.1")
-def test_intended_recipient_becomes_first_owner_atomically(fx, client_co):
-    u = fx["u"]
-    c = http(u["OWNER-C"])
-    resp = c.post("/invitations/accept/", {"token": client_co["token"]})
-    assert resp.status_code == 302 and resp["Location"] == f"/c/{client_co['C']}/"
-    with app_tx(user=u["OWNER-C"], company=client_co["C"]) as conn:
-        assert scalar(conn, "SELECT workspace_state FROM tfai_company") == "ACTIVE"
-        rows = conn.execute("SELECT user_id, role, identity_assurance, granted_by_id FROM tfai_membership "
-                            "WHERE status = 'ACTIVE' ORDER BY role").fetchall()
-        assert rows == [(u["CPA-AB"].pk, "CPA", "COMPANY_CREATOR", None),
-                        (u["OWNER-C"].pk, "OWNER", "INVITE_TOKEN_ONLY", u["CPA-AB"].pk)]
-        assert conn.execute("SELECT consumed_by_id FROM tfai_invitation").fetchall() == [(u["OWNER-C"].pk,)]
-    page = c.get(f"/c/{client_co['C']}/")
-    t = page.wsgi_request.tenant
-    authority.require(t, authority.Action.CONFIRM_PROPOSAL)  # Owner can confirm (guard level)
-    html = page.content.decode()
-    assert "INVITE_TOKEN_ONLY" in html and u["CPA-AB"].email in html  # R-MVP-09 visibility to the Owner
-    # Replay of the consumed token (T01-09).
-    assert error_code(accept(u["OWNER-C"], client_co["token"])) == "E-INV-INVALID"
-    assert error_code(accept(u["USER-X"], client_co["token"])) == "E-INV-INVALID"
-
-
-@pytest.mark.tid("T01-09")
-def test_expired_and_self_promotion_invitations(fx):
-    u = fx["u"]
-    token = invite(u["OWNER-A"], fx["A"], u["OUTSIDER"].email, "USER")
-    # Test-only time travel (no product path may alter an invitation).
-    super_sql("UPDATE tfai_invitation SET expires_at = now() - interval '1 minute' WHERE intended_email = %s",
-              [u["OUTSIDER"].email])
-    assert error_code(accept(u["OUTSIDER"], token)) == "E-INV-EXPIRED"
-    # Existing USER accepting an OWNER invitation for their own email: no self-promotion.
-    token = invite(u["OWNER-A"], fx["A"], u["USER-A"].email, "OWNER")
-    assert error_code(accept(u["USER-A"], token)) == "E-INV-MEMBER"
-    with app_tx(user=u["USER-A"], company=fx["A"]) as conn:
-        assert scalar(conn, "SELECT role FROM tfai_membership WHERE user_id = %s AND status = 'ACTIVE'", [u["USER-A"].pk]) == "USER"
-
-
-# ---------------------------------------------------------------- T01-10 / T01-13 authority on membership changes
-@pytest.mark.tid("T01-10")
-def test_non_owners_cannot_grant_revoke_or_change_roles(fx):
-    u, a = fx["u"], fx["A"]
-    owner_mid = membership_id(a, u["OWNER-A"])
-    for label in ("USER-A", "CPA-AB"):
-        c = http(u[label])
-        assert error_code(c.post(f"/c/{a}/invitations/", {"email": synth_email("n"), "role": "USER"})) == "E-AUTH-ROLE"
-        assert error_code(c.post(f"/c/{a}/members/{owner_mid}/", {"action": "REVOKE"})) == "E-AUTH-ROLE"
-        assert error_code(c.post(f"/c/{a}/members/{owner_mid}/", {"action": "CHANGE_ROLE", "new_role": "USER"})) == "E-AUTH-ROLE"
-        own = membership_id(a, u[label])
-        assert error_code(c.post(f"/c/{a}/members/{own}/", {"action": "CHANGE_ROLE", "new_role": "OWNER"})) == "E-AUTH-ROLE"
-    assert active_owners(a) == 1
-    assert AuditEvent.objects.using("operator").filter(action="DENY_CHANGE_MEMBERSHIP").count() == 0  # company-scoped
-    with app_tx(user=u["OWNER-A"], company=a) as conn:
-        assert scalar(conn, "SELECT count(*) FROM tfai_audit_event WHERE action = 'DENY_CHANGE_MEMBERSHIP'") >= 6
-
-
-@pytest.mark.tid("T01-10")
-def test_owner_self_role_change_and_last_owner_removal_denied(fx):
-    u, a = fx["u"], fx["A"]
-    c = http(u["OWNER-A"])
-    mid = membership_id(a, u["OWNER-A"])
-    assert error_code(c.post(f"/c/{a}/members/{mid}/", {"action": "CHANGE_ROLE", "new_role": "USER"})) == "E-AUTH-SELF-ROLE"
-    assert error_code(c.post(f"/c/{a}/members/{mid}/", {"action": "REVOKE"})) == "E-AUTH-LAST-OWNER"
-    assert active_owners(a) == 1
-
-
+# ---------------------------------------------------------------- T01-13 roles (FU-35: OWNER only)
 @pytest.mark.tid("T01-13")
-@pytest.mark.parametrize("bad_role", ["STAFF", "REVIEWER", "AUDITOR", "APPROVER", "owner", "", "ADMIN"])
-def test_role_enum_is_exactly_owner_user_cpa(fx, bad_role):
-    u, a = fx["u"], fx["A"]
-    c = http(u["OWNER-A"])
-    assert error_code(c.post(f"/c/{a}/invitations/", {"email": synth_email("r"), "role": bad_role})) == "E-ROLE-INVALID"
-    mid = membership_id(a, u["USER-A"])
-    assert error_code(c.post(f"/c/{a}/members/{mid}/", {"action": "CHANGE_ROLE", "new_role": bad_role})) == "E-ROLE-INVALID"
-    with pytest.raises(psycopg.Error) as e:
-        db_call(u["OWNER-A"], a, "SELECT tfai_invite_member(%s, %s, %s, %s, 24)", [a, synth_email("r"), bad_role, FAKE_HASH])
-    assert code_of(e) == "E-ROLE-INVALID"
-    with pytest.raises(psycopg.Error) as e:
-        db_call(u["OWNER-A"], a, "SELECT tfai_change_membership(%s, %s, 'CHANGE_ROLE', %s)", [a, mid, bad_role])
-    assert code_of(e) == "E-ROLE-INVALID"
-
-
-@pytest.mark.tid("T01-13")
-def test_role_check_constraints_reject_fourth_role_even_for_superuser(fx):
+@pytest.mark.parametrize("bad_role", ["USER", "CPA", "STAFF", "REVIEWER", "AUDITOR", "owner", ""])
+def test_role_check_constraint_accepts_only_owner_even_for_superuser(fx, bad_role):
     with pytest.raises(psycopg.errors.CheckViolation):
-        super_sql("UPDATE tfai_membership SET role = 'AUDITOR' WHERE company_id = %s", [fx["A"]])
-
-
-# ---------------------------------------------------------------- T01-11 grant then revoke
-@pytest.mark.tid("T01-11")
-def test_owner_grants_then_revokes_access_effective_next_request(fx):
-    u, a = fx["u"], fx["A"]
-    x = http(u["USER-X"])
-    assert x.get(f"/c/{a}/").status_code == 404
-    assert accept(u["USER-X"], invite(u["OWNER-A"], a, u["USER-X"].email, "USER")).status_code == 302
-    assert x.get(f"/c/{a}/").status_code == 200
-    mid = membership_id(a, u["USER-X"])
-    assert http(u["OWNER-A"]).post(f"/c/{a}/members/{mid}/", {"action": "REVOKE"}).status_code == 302
-    assert x.get(f"/c/{a}/").status_code == 404  # same session, next request
-    with app_tx(user=u["USER-X"], company=a) as conn:  # database layer agrees
-        assert scalar(conn, "SELECT public.tfai_ctx_company_id()") is None
-        assert scalar(conn, "SELECT count(*) FROM tfai_company") == 0
-    # Other members unaffected; history preserved (REVOKED row kept).
-    assert http(u["USER-A"]).get(f"/c/{a}/").status_code == 200
-    assert super_sql("SELECT status FROM tfai_membership WHERE id = %s", [mid]) == [("REVOKED",)]
-
-
-# ---------------------------------------------------------------- T01-18 listing
-@pytest.mark.tid("T01-18")
-def test_member_listing_and_management_visibility(fx):
-    u, a = fx["u"], fx["A"]
-    owner_page = http(u["OWNER-A"]).get(f"/c/{a}/").content.decode()
-    for label in ("OWNER-A", "USER-A", "CPA-AB"):
-        assert u[label].email in owner_page
-    assert "Revoke</button>" in owner_page and "Create invitation" in owner_page and "Invitations</h2>" in owner_page
-    for label in ("USER-A", "CPA-AB"):
-        page = http(u[label]).get(f"/c/{a}/").content.decode()
-        assert u["OWNER-A"].email in page
-        assert "Revoke</button>" not in page and "Create invitation" not in page
-    with app_tx(user=u["USER-A"], company=a) as conn:  # invitations: Owner or creator only
-        assert scalar(conn, "SELECT count(*) FROM tfai_invitation") == 0
-    with app_tx(user=u["OWNER-A"], company=a) as conn:
-        assert scalar(conn, "SELECT count(*) FROM tfai_invitation") >= 2
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute("SELECT token_sha256 FROM tfai_invitation")
-    with app_tx(user=u["OUTSIDER"], company=a) as conn:
-        assert scalar(conn, "SELECT count(*) FROM tfai_membership") == 0
+        super_sql("UPDATE tfai_membership SET role = %s WHERE company_id = %s", [bad_role, fx["A"]])
+    with pytest.raises(psycopg.errors.CheckViolation):
+        super_sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
+                  "VALUES (%s, %s, %s, 'ACTIVE', 'COMPANY_CREATOR')", [fx["A"], fx["u"]["OUTSIDER"].pk, bad_role])
+    assert super_sql("SELECT DISTINCT role FROM tfai_membership") == [("OWNER",)]
 
 
 # ---------------------------------------------------------------- T01-19 unauthorized function calls
 @pytest.mark.tid("T01-19")
 def test_unauthorized_function_calls(fx):
-    u, a, b = fx["u"], fx["A"], fx["B"]
-    mid_b_user = membership_id(b, u["USER-B"])
-    cases = [
-        # (actor, context company, sql, params, expected)
-        (u["OWNER-A"], a, "SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [b, mid_b_user], "E-NOT-FOUND"),
-        (u["OWNER-A"], b, "SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [b, mid_b_user], "E-NOT-FOUND"),
-        (u["OWNER-A"], a, "SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [a, mid_b_user], "E-NOT-FOUND"),
-        (u["OWNER-A"], a, "SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [b, synth_email("z"), FAKE_HASH], "E-NOT-FOUND"),
-        (u["USER-A"], a, "SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [a, synth_email("z"), FAKE_HASH], "E-AUTH-ROLE"),
-        (None, None, "SELECT tfai_create_company(%s)", ["Anon Co"], "E-AUTH-REQUIRED"),
-        (None, None, "SELECT tfai_accept_invitation(%s)", [FAKE_HASH], "E-AUTH-REQUIRED"),
-        (u["OWNER-A"], a, "SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [a, synth_email("z"), "short"], "E-INPUT-TOKEN"),
-        (u["OWNER-A"], a, "SELECT tfai_invite_member(%s, %s, 'USER', %s, 9999)", [a, synth_email("z"), FAKE_HASH], "E-INPUT-TTL"),
-    ]
-    for actor, ctx, sql, params, expected in cases:
-        with pytest.raises(psycopg.Error) as e:
-            db_call(actor, ctx, sql, params)
-        assert code_of(e) == expected, (sql, params, code_of(e))
+    a = fx["A"]
+    with pytest.raises(psycopg.Error) as e:
+        db_call(None, None, "SELECT tfai_create_company(%s)", ["Anon Co"])
+    assert code_of(e) == "E-AUTH-REQUIRED"
     # Malformed context.
     with pytest.raises(psycopg.Error) as e:
         with app_tx(raw_user="1 OR 1=1", raw_company=str(a)) as conn:
@@ -454,84 +252,26 @@ def test_unauthorized_function_calls(fx):
 
 
 @pytest.mark.tid("T01-19")
-def test_revoked_owner_cannot_act(fx, tmp_path):
+def test_revoked_member_cannot_act(fx, tmp_path):
+    """A revoked membership (an R0 history row; test-only revocation) gives no access, even with a forged context."""
     u = fx["u"]
     cid = create_self(u["OWNER-B"], "CO-R Synthetic")
-    assert accept(u["OWNER-A2"], invite(u["OWNER-B"], cid, u["OWNER-A2"].email, "OWNER")).status_code == 302
-    mid_a2 = membership_id(cid, u["OWNER-A2"])
-    mid_b = membership_id(cid, u["OWNER-B"])
-    assert http(u["OWNER-B"]).post(f"/c/{cid}/members/{mid_a2}/", {"action": "REVOKE"}).status_code == 302
-    with pytest.raises(psycopg.Error) as e:  # forged context after revocation
-        db_call(u["OWNER-A2"], cid, "SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [cid, mid_b])
-    assert code_of(e) == "E-NOT-FOUND"
+    add_member(cid, u["OWNER-A2"])
+    super_sql("UPDATE tfai_membership SET status = 'REVOKED', revoked_at = now() WHERE company_id = %s AND user_id = %s",
+              [cid, u["OWNER-A2"].pk])
+    with app_tx(user=u["OWNER-A2"], company=cid) as conn:
+        assert scalar(conn, "SELECT public.tfai_ctx_company_id()") is None
+        assert scalar(conn, "SELECT count(*) FROM tfai_company") == 0
+    assert http(u["OWNER-A2"]).get(f"/c/{cid}/").status_code == 404
     assert active_owners(cid) == 1
 
 
-# ---------------------------------------------------------------- T01-20 concurrent last-Owner
-def _two_owner_company(fx, name):
-    u = fx["u"]
-    cid = create_self(u["OWNER-B"], name)
-    assert accept(u["OWNER-A2"], invite(u["OWNER-B"], cid, u["OWNER-A2"].email, "OWNER")).status_code == 302
-    return cid, membership_id(cid, u["OWNER-B"]), membership_id(cid, u["OWNER-A2"])
-
-
-def _race(fx, cid, first, second):
-    """``first`` holds its transaction open; ``second`` must block on the company lock."""
-    u = fx["u"]
-    out = {}
-    c1 = psycopg.connect(app_dsn())
-    c1.execute("SELECT set_config('app.user_id', %s, true), set_config('app.company_id', %s, true)", [str(first[0].pk), str(cid)])
-    c1.execute("SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [cid, first[1]])
-
-    def run_second():
-        try:
-            with psycopg.connect(app_dsn()) as c2:
-                with c2.transaction():
-                    c2.execute("SELECT set_config('app.user_id', %s, true), set_config('app.company_id', %s, true)",
-                               [str(second[0].pk), str(cid)])
-                    out["pid"] = c2.info.backend_pid
-                    c2.execute("SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [cid, second[1]])
-            out["result"] = "OK"
-        except psycopg.Error as exc:
-            out["result"] = exc.diag.message_primary
-
-    t = threading.Thread(target=run_second)
-    t.start()
-    waited = False
-    for _ in range(100):
-        time.sleep(0.05)
-        if "pid" in out and super_sql("SELECT wait_event_type FROM pg_stat_activity WHERE pid = %s", [out["pid"]]) == [("Lock",)]:
-            waited = True
-            break
-    c1.commit()
-    c1.close()
-    t.join(10)
-    return waited, out.get("result")
-
-
-@pytest.mark.tid("T01-20")
-def test_concurrent_mutual_revocation_leaves_one_owner(fx):
-    u = fx["u"]
-    cid, mid_b, mid_a2 = _two_owner_company(fx, "CO-RACE-1")
-    waited, second = _race(fx, cid, (u["OWNER-B"], mid_a2), (u["OWNER-A2"], mid_b))
-    assert waited, "second transaction never blocked on the company row lock"
-    assert second == "E-AUTH-ROLE"  # OWNER-A2 was revoked while it waited
-    assert active_owners(cid) == 1
-
-
-@pytest.mark.tid("T01-20")
-def test_concurrent_self_revocation_leaves_one_owner(fx):
-    u = fx["u"]
-    cid, mid_b, mid_a2 = _two_owner_company(fx, "CO-RACE-2")
-    waited, second = _race(fx, cid, (u["OWNER-B"], mid_b), (u["OWNER-A2"], mid_a2))
-    assert waited
-    assert second == "E-AUTH-LAST-OWNER"
-    assert active_owners(cid) == 1
-
-
+# ---------------------------------------------------------------- T01-20 last-Owner backstop
 @pytest.mark.tid("T01-20")
 def test_backstop_rejects_ownerless_active_company_at_commit(fx):
-    cid, mid_b, mid_a2 = _two_owner_company(fx, "CO-RACE-3")
+    u = fx["u"]
+    cid = create_self(u["OWNER-B"], "CO-RACE-3")
+    add_member(cid, u["OWNER-A2"])
     with pytest.raises(psycopg.Error, match="E-AUTH-LAST-OWNER"):
         super_sql("UPDATE tfai_membership SET status = 'REVOKED' WHERE company_id = %s", [cid])
     assert active_owners(cid) == 2
@@ -540,36 +280,17 @@ def test_backstop_rejects_ownerless_active_company_at_commit(fx):
 # ---------------------------------------------------------------- T01-21 pending workspace guard
 @pytest.mark.tid("T01-21")
 def test_pending_workspace_is_draft_preparation_only():
+    """OWNER_PENDING exists only in R0 history (FU-35 activates such companies); the guard itself stays."""
     A = authority.Action
-    for role in ("OWNER", "USER", "CPA"):
-        t = tenant(role, "OWNER_PENDING")
-        for action in (A.CONFIRM_PROPOSAL, A.ACTIVATE_SKILL, A.RECORD_POSTING_ATTESTATION, A.RELEASE_QUARANTINE,
-                       A.RECORD_INVOICE_SEND, A.FULL_EXPORT, A.MANAGE_MEMBERSHIP, A.MANAGE_SETTINGS,
-                       A.RUN_ACTIVE_SKILL, A.RECORD_CPA_CONCLUSION):
-            assert not authority.allowed(t, action), (role, action)
-        for action in (A.IMPORT_SOURCES, A.EDIT_DRAFT, A.DRAFT_EXPORT):
-            assert authority.allowed(t, action), (role, action)
-
-
-@pytest.mark.tid("T01-21")
-def test_pending_workspace_database_guard(fx, tmp_path):
-    """Even a (forged) Owner membership in an OWNER_PENDING company cannot invite or manage."""
-    u = fx["u"]
-    resp = http(u["CPA-AB"]).post("/companies/new/", {"legal_name": "CO-P Pending", "mode": "CPA_CLIENT",
-                                                      "owner_email": synth_email("pending-owner")})
-    cid = uuid.UUID(re.search(r'href="/c/([0-9a-f-]+)/"', resp.content.decode()).group(1))
-    cpa_mid = membership_id(cid, u["CPA-AB"])
-    with pytest.raises(psycopg.Error) as e:
-        db_call(u["CPA-AB"], cid, "SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [cid, synth_email("p"), FAKE_HASH])
-    assert code_of(e) == "E-AUTH-ROLE"
-    super_sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
-              "VALUES (%s, %s, 'OWNER', 'ACTIVE', 'COMPANY_CREATOR')", [cid, u["OUTSIDER"].pk])  # test-only forgery
-    with pytest.raises(psycopg.Error) as e:
-        db_call(u["OUTSIDER"], cid, "SELECT tfai_invite_member(%s, %s, 'USER', %s, 24)", [cid, synth_email("p"), FAKE_HASH])
-    assert code_of(e) == "E-WS-PENDING"
-    with pytest.raises(psycopg.Error) as e:
-        db_call(u["OUTSIDER"], cid, "SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [cid, cpa_mid])
-    assert code_of(e) == "E-WS-PENDING"
+    t = tenant("OWNER", "OWNER_PENDING")
+    for action in (A.CONFIRM_PROPOSAL, A.ACTIVATE_SKILL, A.RECORD_POSTING_ATTESTATION, A.RELEASE_QUARANTINE,
+                   A.RECORD_INVOICE_SEND, A.FULL_EXPORT, A.MANAGE_MEMBERSHIP, A.MANAGE_SETTINGS,
+                   A.RUN_ACTIVE_SKILL, A.RECORD_CPA_CONCLUSION):
+        assert not authority.allowed(t, action), action
+    for action in (A.IMPORT_SOURCES, A.EDIT_DRAFT, A.DRAFT_EXPORT):
+        assert authority.allowed(t, action), action
+    for role in ("USER", "CPA"):  # a former role is never allowed anything
+        assert not any(authority.allowed(tenant(role), a) for a in A)
 
 
 @pytest.mark.tid("T01-12")
@@ -585,10 +306,10 @@ def test_operator_entitlement_revocation_and_audit(fx, tmp_path):
     grant(u, "COMPANY_CREATE")
     create_self(u, "CO-ENT Synthetic")
     call_command("tfai_entitlement", email=u.email, revoke="COMPANY_CREATE")
-    resp = http(u).post("/companies/new/", {"legal_name": "Second", "mode": "SELF"})
+    resp = http(u).post("/companies/new/", {"legal_name": "Second"})
     assert error_code(resp) == "E-AUTH-ENTITLEMENT"
     ops = AuditEvent.objects.using("operator").filter(actor_kind="OPERATOR", subject_ref=f"user:{u.pk}")
-    assert sorted(ops.values_list("action", flat=True)) == ["ENTITLEMENT_GRANTED", "ENTITLEMENT_REVOKED", "USER_PROVISIONED"]
+    assert sorted(ops.values_list("action", flat=True)) == ["ENTITLEMENT_GRANTED", "ENTITLEMENT_REVOKED"]
 
 
 # ---------------------------------------------------------------- C-01 / C-08 account deactivation
@@ -621,7 +342,7 @@ def owner_company(tmp_path, label, extra_owners=()):
     others = []
     for x in extra_owners:
         o = make_user(x, tmp_path)
-        assert accept(o, invite(owner, cid, o.email, "OWNER")).status_code == 302
+        add_member(cid, o)
         others.append(o)
     return cid, owner, others
 
@@ -639,18 +360,6 @@ def test_deactivating_last_active_account_owner_is_refused(fx, tmp_path):
 
 
 @pytest.mark.tid("T01-29")
-def test_membership_change_leaving_only_inactive_account_owners_is_refused(fx, tmp_path):
-    cid, owner_a, (owner_2, owner_3) = owner_company(tmp_path, "OWNER-P", ("OWNER-2", "OWNER-3"))
-    account(owner_2, "deactivate")
-    resp = http(owner_3).post(f"/c/{cid}/members/{membership_id(cid, owner_a)}/", {"action": "REVOKE"})
-    assert resp.status_code == 302  # OWNER-3 (active account) remains
-    with pytest.raises(psycopg.Error) as e:
-        db_call(owner_3, cid, "SELECT tfai_change_membership(%s, %s, 'REVOKE', NULL)", [cid, membership_id(cid, owner_3)])
-    assert code_of(e) == "E-AUTH-LAST-OWNER"
-    assert active_owners(cid) == 2  # OWNER-2 (inactive account) and OWNER-3
-
-
-@pytest.mark.tid("T01-29")
 def test_backstop_rejects_direct_deactivation_of_last_active_account_owner(fx, tmp_path):
     cid, owner, (inactive_owner,) = owner_company(tmp_path, "OWNER-Q", ("OWNER-J",))
     super_sql("UPDATE auth_user SET is_active = false WHERE id = %s", [inactive_owner.pk])
@@ -664,9 +373,7 @@ def test_backstop_rejects_direct_deactivation_of_last_active_account_owner(fx, t
 
 @pytest.mark.tid("T01-27")
 def test_operator_deactivation_ends_sessions_and_reactivation_restores_sign_in_only(fx, tmp_path):
-    cid, owner, _ = owner_company(tmp_path, "OWNER-X")
-    user_x = make_user("USER-X", tmp_path)
-    assert accept(user_x, invite(owner, cid, user_x.email, "USER")).status_code == 302
+    cid, owner, (user_x,) = owner_company(tmp_path, "OWNER-X", ("USER-X",))
     web = http(user_x)
     assert web.get(f"/c/{cid}/").status_code == 200
     assert sessions_of(user_x)
@@ -676,7 +383,8 @@ def test_operator_deactivation_ends_sessions_and_reactivation_restores_sign_in_o
     resp = web.get(f"/c/{cid}/")
     assert resp.status_code == 302 and "/accounts/login/" in resp["Location"]
     assert Client().login(username=user_x.email, password=user_x.plain_password) is False
-    assert http(owner).post(f"/c/{cid}/members/{membership_id(cid, user_x)}/", {"action": "REVOKE"}).status_code == 302
+    super_sql("UPDATE tfai_membership SET status = 'REVOKED', revoked_at = now() WHERE company_id = %s AND user_id = %s",
+              [cid, user_x.pk])  # test-only: an R0 revocation (no product path since FU-35)
     account(user_x, "reactivate")
     assert is_active(user_x) is True
     c = Client()
@@ -696,7 +404,7 @@ def test_account_command_input_errors(fx, tmp_path):
             conn.execute("SELECT tfai_op_set_account_active(1, false)")
 
 
-# ---------------------------------------------------------------- C-02 token handling (QA-S01-007)
+# ---------------------------------------------------------------- C-02 no-store (QA-S01-007)
 def assert_no_store(resp):
     cc = {p.strip() for p in resp.get("Cache-Control", "").split(",")}
     assert "no-store" in cc, resp.get("Cache-Control")
@@ -704,39 +412,6 @@ def assert_no_store(resp):
 
 
 @pytest.mark.tid("T01-25")
-def test_token_bearing_responses_are_no_store_and_token_never_in_url_or_log(fx, tmp_path, caplog):
-    import logging
-
-    caplog.set_level(logging.DEBUG)
-    u = fx["u"]
-    invitee = make_user("TOK-INV", tmp_path)
-    owner2 = make_user("TOK-OWN", tmp_path)
-    cpa = http(u["CPA-AB"])
-    form = cpa.get("/companies/new/")
-    assert_no_store(form)
-    created = cpa.post("/companies/new/", {"legal_name": "CO-TOKEN Synthetic", "mode": "CPA_CLIENT",
-                                          "owner_email": owner2.email})
-    assert created.status_code == 200
-    assert_no_store(created)
-    first_token = TOKEN_RE.search(created.content.decode()).group(1)
-    a_cid = create_self(u["OWNER-B"], "CO-TOKEN-B Synthetic")
-    invited = http(u["OWNER-B"]).post(f"/c/{a_cid}/invitations/", {"email": invitee.email, "role": "USER"})
-    assert_no_store(invited)
-    token = TOKEN_RE.search(invited.content.decode()).group(1)
-    for body in (created.content.decode(), invited.content.decode()):
-        hrefs = re.findall(r'(?:href|action|src)="([^"]*)"', body)
-        assert hrefs and not any(t in h for h in hrefs for t in (token, first_token))
-    accept_page = http(invitee).get("/invitations/accept/")
-    assert_no_store(accept_page)
-    assert re.search(r'<form method="post">', accept_page.content.decode())
-    # A token offered in the query string is ignored: not echoed, not consumed.
-    via_url = http(invitee).get("/invitations/accept/", {"token": token})
-    assert via_url.status_code == 200 and token not in via_url.content.decode()
-    assert super_sql("SELECT count(*) FROM tfai_invitation WHERE company_id = %s AND consumed_at IS NOT NULL",
-                     [a_cid])[0][0] == 0
-    done = http(invitee).post("/invitations/accept/", {"token": token})
-    assert done.status_code == 302 and token not in done["Location"]
-    logged = "\n".join(r.getMessage() + " " + str(r.args) for r in caplog.records)
-    assert token not in logged and first_token not in logged
-    audit_text = super_sql("SELECT coalesce(string_agg(subject_ref || detail::text, ' '), '') FROM tfai_audit_event")[0][0]
-    assert token not in audit_text and first_token not in audit_text
+def test_company_form_is_no_store(fx):
+    """T01-25 covered the invitation tokens, which no longer exist (FU-35); the company form keeps no-store."""
+    assert_no_store(http(fx["u"]["OWNER-A"]).get("/companies/new/"))

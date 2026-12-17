@@ -14,9 +14,9 @@ import psycopg
 import pytest
 
 from .conftest import app_dsn, migrator_dsn, super_dsn
-from .fixtures import make_user
+from .fixtures import add_member, make_user
 from .mcp import ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import event
 
@@ -56,7 +56,7 @@ def node_env(tmp_path_factory, bootstrapped):
 def pending_proposals(u, a):
     """H-2 §13: two proposals of the Owner's company waiting for approval (prepared by a USER member); the
     memo of the first holds markup, which the web approval page must show as text."""
-    assert accept(u["USER-WK"], invite(u["OWNER-WK"], a, u["USER-WK"].email, "USER")).status_code == 302
+    add_member(a, u["USER-WK"])
     ok(u["OWNER-WK"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
     acct = ok(u["USER-WK"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
@@ -99,7 +99,7 @@ def run_node(env, *files):
 @pytest.mark.tid("T01-01", "T02-08")
 def test_worker_signin_mcp_tools_and_candidates(node_env):
     out = run_node(node_env, "test/worker.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 26" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 27" in out, out[-2000:]
 
 
 

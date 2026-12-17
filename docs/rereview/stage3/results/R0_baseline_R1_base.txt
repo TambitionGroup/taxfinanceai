@@ -1,0 +1,34 @@
+R0 baseline at the R1 base commit (R1a WP-00 plan item 9). Builder evidence (Claude), not independent evidence.
+The record of 2026-12-11 (R0_baseline.txt: 4 failed, 755 passed, 5 skipped at tag v0.1.0-phase1) is kept unchanged.
+
+Commit: 03987cf33b949a29d94c413c26db6e2307ff8305 (main after the merge of PR #19, baseline v1.0).
+Product code at this commit equals tag v0.1.0-phase1 (554159c): `git diff 554159c 03987cf` changes only documents,
+governance and review records, .gitattributes, tools/rebaseline/ and docs/rereview/ probes; no migration, SQL,
+application, Worker, ops or lock file.
+Date: 2026-12-16.
+Environment: builder cloud container; local disposable PostgreSQL 17.12 cluster (embedded-postgres npm package
+17.12.0-beta.19, tarball SHA-256 f9d4f8a45653a6cbebc1f988fcb0f07861723ce76908121bb5ad619ec7269ec9, the same package
+as the 2026-12-11 runs); Python 3.12.3; requirements.lock and requirements-dev.lock installed with --require-hashes.
+Command: ops/run_tests.sh -q -p no:cacheprovider -rfE   (resets the disposable cluster, installs tfai_test_main, runs
+the whole suite including the Worker node tests through tests/test_worker.py).
+
+Run 1, shallow clone (history depth 1):
+10 failed, 749 passed, 5 skipped in 342.13s (0:05:42)
+The 10 failures are the review-chain tests (test_d15_corrections, test_h2_i5_admission, test_h2_r25..r28_corrections)
+that read stored review records against Git history; each reported "commit ... is unknown in this repository".
+Cause: environment (shallow clone), not product code.
+
+Run 2, after fetching the full history of main (257 commits), the files of the 10 failed tests only:
+83 passed in 109.43s (0:01:49)
+
+Run 3, full history, whole suite:
+759 passed, 5 skipped in 377.24s (0:06:17)   exit=0
+SKIPPED [1] tests/test_c03_runtime_config.py:235: docker daemon unavailable
+SKIPPED [1] tests/test_c03_runtime_config.py:266: docker daemon unavailable
+SKIPPED [1] tests/test_install_cloud.py:92: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:109: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:117: no PostgreSQL server binaries for a throwaway cluster
+The 5 skips are environment conditions of the builder container (no Docker daemon; the throwaway-cluster tests need
+PostgreSQL server binaries on PATH); they are the same 5 skips as the 2026-12-11 record.
+
+Result: clean R0 baseline at the R1 base commit (0 failed). Logs stay in the builder container and are not in Git.

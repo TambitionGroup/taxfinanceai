@@ -8,9 +8,9 @@ import pytest
 from skills.adapters import MockA
 
 from .conftest import super_sql
-from .fixtures import app_tx, make_user
+from .fixtures import add_member, app_tx, make_user
 from .mcp import call, code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import LINES, approved, decide, designate, get, proposal
 
@@ -23,7 +23,7 @@ def fx(tmp_path_factory, bootstrapped):
         grant(u[k], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-A S03R Synthetic")
     for k, role in (("OWNER-A2", "OWNER"), ("USER-A", "USER"), ("CPA-A", "CPA")):
-        assert accept(u[k], invite(u["OWNER-A"], a, u[k].email, role)).status_code == 302
+        add_member(a, u[k])
     ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
     acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
@@ -529,7 +529,7 @@ import datetime  # noqa: E402
 import time  # noqa: E402
 
 from .conftest import super_dsn  # noqa: E402
-from .test_b10_skills import CATS, result, run_row, skill_company, start, task  # noqa: E402
+from .test_b10_skills import result, run_row, skill_company, start, task  # noqa: E402
 
 
 @pytest.fixture
@@ -562,50 +562,25 @@ def test_s03r07_a_result_that_waited_past_the_lease_is_abandoned(sx):
     assert proposals_of(sx["A"]) == 0
 
 
-def policy_without_mock_a(sx):
-    return dict(company_id=sx["A"], allowed_providers=["MOCK_B"], allowed_categories=CATS, max_calls_per_task=3)
-
-
+# WP-00 (FSD 1.0 FU-35, D-04 item 14): provider_policy_set is removed and no product path changes the provider policy,
+# so the R0 races between a policy change and a run are retired: the "policy" case of
+# test_s03r07_a_policy_or_skill_change_and_a_result_serialize, test_s03r07_a_result_in_flight_holds_back_the_policy_change
+# and test_s03r07_a_start_waits_for_a_policy_change_in_flight (T09-14). The Skill-version race is kept.
 @pytest.mark.tid("T09-14")
-@pytest.mark.parametrize("change", ["policy", "skill"])
-def test_s03r07_a_policy_or_skill_change_and_a_result_serialize(sx, change):
+def test_s03r07_a_skill_change_and_a_result_serialize(sx):
     from skills.adapters import MockA
     s = start(sx, task(sx))
     out = MockA().invoke(s["request"])["output"]
     res_args = dict(company_id=sx["A"], run_id=s["run_id"], epoch=s["epoch"], output=out)
-    if change == "policy":
-        tool, args = "provider_policy_set", policy_without_mock_a(sx)
-    else:
-        v2 = ok(sx["owner"], "skill_draft", company_id=sx["A"], template_key="TXN_CATEGORIZE_V1")["skill_version_id"]
-        d = ok(sx["owner"], "skill_delta", company_id=sx["A"], skill_version_id=v2)
-        tool, args = "skill_activate", dict(company_id=sx["A"], skill_version_id=v2, delta_sha256=d["delta_sha256"])
-    held = Held(sx["owner"], tool, **args)  # the change is in flight
+    v2 = ok(sx["owner"], "skill_draft", company_id=sx["A"], template_key="TXN_CATEGORIZE_V1")["skill_version_id"]
+    d = ok(sx["owner"], "skill_delta", company_id=sx["A"], skill_version_id=v2)
+    held = Held(sx["owner"], "skill_activate", company_id=sx["A"], skill_version_id=v2,
+                delta_sha256=d["delta_sha256"])  # the change is in flight
     t, box = concurrently(sx["u"]["USER-A"], "task_run_result", **res_args)
     assert held.res["ok"] and box["blocked"], (held.res, box)
     res = finish(held, t, box)
-    assert (res["run_status"], res["reason"]) == ("REJECTED_STALE", "POLICY" if change == "policy" else "SKILL_VERSION")
+    assert (res["run_status"], res["reason"]) == ("REJECTED_STALE", "SKILL_VERSION")
     assert proposals_of(sx["A"]) == 0
-
-
-@pytest.mark.tid("T09-14")
-def test_s03r07_a_result_in_flight_holds_back_the_policy_change(sx):
-    from skills.adapters import MockA
-    s = start(sx, task(sx))
-    out = MockA().invoke(s["request"])["output"]
-    held = Held(sx["u"]["USER-A"], "task_run_result", company_id=sx["A"], run_id=s["run_id"], epoch=s["epoch"], output=out)
-    t, box = concurrently(sx["owner"], "provider_policy_set", **policy_without_mock_a(sx))
-    assert held.res["accepted"] and box["blocked"], (held.res, box)
-    assert finish(held, t, box)["ok"]
-    assert proposals_of(sx["A"]) == len(out["drafts"])  # accepted under the policy that held at its write
-
-
-@pytest.mark.tid("T09-14")
-def test_s03r07_a_start_waits_for_a_policy_change_in_flight(sx):
-    tid = task(sx)
-    held = Held(sx["owner"], "provider_policy_set", **policy_without_mock_a(sx))
-    t, box = concurrently(sx["u"]["USER-A"], "task_run_start", company_id=sx["A"], task_id=tid, provider="MOCK_A")
-    assert held.res["ok"] and box["blocked"], (held.res, box)
-    assert finish(held, t, box)["code"] == "E-POL-PROVIDER"
 
 
 @pytest.mark.tid("T09-13")

@@ -10,9 +10,9 @@ import psycopg
 import pytest
 
 from .conftest import super_sql
-from .fixtures import app_tx, make_user
+from .fixtures import add_member, app_tx, make_user
 from .mcp import call, code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import LINES, approved, decide, proposal
 from .test_h1_sources import register
@@ -39,7 +39,7 @@ def company(users, readback_key="LEDGER_ENTRY_ID", spec=KEY_ONLY, identity="synt
     u = users["u"]
     a = create_self(u["OWNER-A"], f"CO-L {uuid.uuid4().hex[:6]} Synthetic")
     for k, role in (("USER-A", "USER"), ("CPA-A", "CPA")):
-        assert accept(u[k], invite(u["OWNER-A"], a, u[k].email, role)).status_code == 302
+        add_member(a, u[k])
     ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
     acct = ok(u["USER-A"], "account_register", company_id=a, kind="BANK", currency="CAD", institution="Synthetic Bank",
@@ -359,8 +359,6 @@ def test_reconcile_requires_a_matched_or_resolved_bank_line(users):
 
     assert reconcile(p1["proposal_id"])["status"] == "RECONCILED"
     assert reconcile(p2["proposal_id"])["code"] == "E-STATE-TRANSITION"
-    assert code(u["USER-A"], "match_resolve", company_id=a, match_id=m2["match_id"], reason="short receipt",
-                evidence="synthetic note") == "E-AUTH-ROLE"
     ok(u["OWNER-A"], "match_resolve", company_id=a, match_id=m2["match_id"], reason="short receipt agreed",
        evidence="synthetic note SYN-2")
     assert reconcile(p2["proposal_id"])["status"] == "RECONCILED"

@@ -22,14 +22,14 @@ from .test_h1_sources import register
 ROOT = Path(__file__).resolve().parent.parent
 
 # Reviewed allowlist. A new tool fails here until it is reviewed and added.
-TOOLS = {
-    "account_list", "account_register", "company_create", "company_create_client", "company_list", "draft_preview",
+TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and provider-policy tools
+    "account_list", "account_register", "company_create", "company_list", "draft_preview",
     "event_candidates", "event_confirm", "exception_list", "exception_raise", "exception_resolve", "history",
-    "invitation_accept", "ledger_designate", "manual_record_create", "mapping_create", "match_create", "match_resolve",
-    "member_invite", "member_list", "membership_change", "posting_attest", "posting_instructions", "profile_get",
+    "ledger_designate", "manual_record_create", "mapping_create", "match_create", "match_resolve",
+    "posting_attest", "posting_instructions", "profile_get",
     "profile_set", "proposal_create", "proposal_decide", "proposal_get", "proposal_history", "proposal_list",
     "proposal_not_actionable", "proposal_reconcile", "proposal_revise", "proposal_submit", "proposal_validate",
-    "proposal_withdraw", "provider_policy_get", "provider_policy_set", "readback_evaluate", "readback_list",
+    "proposal_withdraw", "readback_evaluate", "readback_list",
     "skill_activate", "skill_delta", "skill_draft", "skill_list", "skill_template_list", "snapshot_get",
     "snapshot_import", "source_batch_open", "source_candidate", "source_get", "source_list", "source_transition",
     "statement_coverage", "statement_get", "statement_import", "task_create", "task_get", "task_list", "task_run_result",
@@ -48,8 +48,8 @@ TOOLS = {
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
                        r"deletes|remove|move|moves|wire|transmit|submit to|e-?mail (?:to|out)|push)\b", re.I)
-ROUTES = {"root", "healthz", "login", "logout", "companies", "company_new", "accept_invitation", "company_home", "invite",
-          "change_membership", "source_list", "source_detail", "source_state", "exception_list",
+ROUTES = {"root", "healthz", "login", "logout", "companies", "company_new", "company_home",  # WP-00: no invitation routes
+          "source_list", "source_detail", "source_state", "exception_list",
           "exception_resolve", "exception_raise", "history"}
 COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_account", "tfai_maintenance", "runserver",
             "tfai_backup", "tfai_backup_verify", "tfai_restore",  # B-19 Operator CLI (H-2: no blob integrity check)
@@ -60,7 +60,8 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
             "tfai_rollback_reconcile", "tfai_backup_manifest", "tfai_backup_attest",  # H-2 I-4
             "tfai_drill", "tfai_compliance_decide", "tfai_compliance_reopen", "tfai_deployment_record", "tfai_channel_key",
             "tfai_real_data_admit",  # H-2 I-5
-            "tfai_phase1_waiver", "tfai_processed_root_init", "tfai_drive_copy"}  # DEV-06H P1
+            "tfai_phase1_waiver", "tfai_processed_root_init", "tfai_drive_copy",  # DEV-06H P1
+            "tfai_upgrade_migrate"}  # R1a WP-00: release/upgrade.sh (FSD 1.0 FU-14 §17)
 # H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
 # only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)
 OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},

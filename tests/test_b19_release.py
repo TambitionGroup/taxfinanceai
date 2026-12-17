@@ -53,7 +53,6 @@ def test_quarantined_company_refuses_every_nonterminal_transition_and_never_repl
         ("proposal_withdraw", dict(proposal_id=p["proposal_id"], lock_version=p["lock_version"])),
         ("event_confirm", dict(kind="EXPENSE", members=[["TXN_LINE", line]])),
         ("profile_set", dict(fiscal_year_end="12-31", fiscal_period_start="2026-01-01", functional_currency="CAD")),
-        ("member_invite", dict(email="late@example.test", role="CPA")),
     ]
     for tool, kw in calls:
         assert i.code(b.owner, tool, company_id=cid, **kw) == "E-QUAR-FROZEN", tool
@@ -87,8 +86,6 @@ def test_release_needs_the_owner_and_a_fresh_snapshot_and_invalidates_approvals(
     assert release(b)["code"] == "E-RELEASE-EVIDENCE"                                   # no snapshot
     assert release(b, snapshot_id=b.pre_snap["snapshot_id"])["code"] == "E-RELEASE-EVIDENCE"  # pre-restore snapshot
     snap = b.snapshot(b.entry(b.p, memo="unrelated memo"))
-    for who in (b.cpa, b.usr):
-        assert release(b, who, snap["snapshot_id"])["code"] == "E-AUTH-ROLE"
     assert quarantine(b) == "QUARANTINED" and confirmations(b, b.p["proposal_id"]) == [("APPROVE", None, False)]
     r = release(b, snapshot_id=snap["snapshot_id"])
     assert r["ok"] and r["state"] == "RELEASED" and quarantine(b) == "RELEASED"
@@ -174,8 +171,6 @@ def test_found_token_flags_before_invalidation_and_blocks_reapproval_until_resol
     decide = dict(proposal_id=p1["proposal_id"], lock_version=cur["lock_version"], version_no=cur["version_no"],
                   content_sha256=cur["content_sha256"], decision="APPROVE")
     assert i.code(b.owner, "proposal_decide", company_id=cid, **decide) == "E-EXC-OPEN"  # the open HIGH flag blocks it
-    assert i.code(b.usr, "exception_resolve", company_id=cid, exception_id=exc_id, reason="POSTED_EXTERNALLY",
-                  evidence=f"snapshot {snap['snapshot_id']}") == "E-AUTH-ROLE"
     i.ok(b.owner, "exception_resolve", company_id=cid, exception_id=exc_id, reason="POSTED_EXTERNALLY",
          evidence=f"snapshot {snap['snapshot_id']} entry JE-FLG-1")
     assert b.status(p1["proposal_id"]) == "PENDING_APPROVAL"  # resolution restores no approval
@@ -199,8 +194,6 @@ def test_unevaluable_posting_search_needs_a_disposition_and_absence_is_never_ass
     r = release(b, snapshot_id=snap["snapshot_id"])
     assert r["code"] == "E-RELEASE-EVIDENCE" and quarantine(b) == "QUARANTINED"
     assert confirmations(b, p1) == [("APPROVE", None, False)] and exceptions(b, p1) == []
-    assert b.i.code(b.usr, "release_disposition_record", company_id=b.cid, proposal_id=p1, disposition="NOT_POSTED",
-                    evidence_source_id=b.i.register(b.usr, b.cid, b"x\n", "x.txt")) == "E-AUTH-ROLE"
     assert b.i.code(b.owner, "release_disposition_record", company_id=b.cid, proposal_id=p1, disposition="NOT_POSTED") \
         == "E-INPUT-EVIDENCE"
     dispose(b, p1, "NOT_POSTED")

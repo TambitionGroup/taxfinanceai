@@ -5,17 +5,12 @@ import json
 import subprocess
 import tarfile
 import threading
-import uuid
 
 import psycopg
 import pytest
 
 from .b19_world import Inst
 from .conftest import app_dsn, super_sql
-from .fixtures import make_user
-from .mcp import ok
-from .test_b03_membership import create_self, grant
-from .test_b06_concurrency import Held, concurrently, finish
 from .test_b19_backup import decrypt, members, reencrypt, write_tar
 from .test_b19_release import exceptions, quarantine, release
 
@@ -121,30 +116,8 @@ def test_r03_inventory_contradictions_fail_verify_and_restore(b19, tmp_path, def
 
 
 # ---------------------------------------------------------------- D06D-R04 offboarding serialization
-@pytest.fixture(scope="module")
-def offb(tmp_path_factory, bootstrapped):
-    tmp = tmp_path_factory.mktemp("fx_r04")
-    u = {k: make_user(k, tmp) for k in ("OWNER-OB", "CPA-OB", "CPA-OB2")}
-    grant(u["OWNER-OB"], "COMPANY_CREATE")
-    return u
-
-
-@pytest.mark.tid("T05-11")
-@pytest.mark.parametrize("initial", ["empty", "nonempty"])
-def test_r04_offboarding_serializes_with_a_concurrent_membership_activation(offb, initial):
-    u = offb
-    a = create_self(u["OWNER-OB"], f"CO-OB {uuid.uuid4().hex[:4]} Synthetic")
-    if initial == "nonempty":
-        t0 = ok(u["OWNER-OB"], "member_invite", company_id=a, email=u["CPA-OB2"].email, role="CPA")["token"]
-        ok(u["CPA-OB2"], "invitation_accept", token=t0)
-    tok = ok(u["OWNER-OB"], "member_invite", company_id=a, email=u["CPA-OB"].email, role="CPA")["token"]
-    held = Held(u["CPA-OB"], "invitation_accept", token=tok)  # the activation holds the company
-    t, box = concurrently(u["OWNER-OB"], "company_offboard", company_id=a)
-    assert held.res["ok"] and box["blocked"], (held.res, box)
-    res = finish(held, t, box)
-    assert res["ok"], res
-    assert super_sql("SELECT count(*) FROM tfai_membership WHERE company_id = %s AND status = 'ACTIVE' AND role <> 'OWNER'",
-                     [a])[0][0] == 0
+# Retired by WP-00 (FSD 1.0 FU-35, D-04): the race needed a membership activation (invitation acceptance), and no
+# product path activates a membership any more. Offboarding itself stays covered by tests/test_b20_export.py (T05-11).
 
 
 # ---------------------------------------------------------------- D06D-R05 runtime and Operator capabilities

@@ -8,9 +8,9 @@ import pytest
 from core.money import AMOUNT_BOUND
 
 from .conftest import super_sql
-from .fixtures import app_tx, make_user
+from .fixtures import add_member, app_tx, make_user
 from .mcp import call, code, ok
-from .test_b03_membership import accept, create_self, grant, invite
+from .test_b03_membership import create_self, grant
 from .test_h1_sources import register
 
 BANK_MAP = {"date_column": "date", "date_format": "%Y-%m-%d", "description_column": "description",
@@ -44,7 +44,7 @@ def fx(tmp_path_factory, bootstrapped):
         grant(u[k], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-A Banking Synthetic")
     b = create_self(u["OWNER-B"], "CO-B Banking Synthetic")
-    assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
+    add_member(a, u["USER-A"])
     # S03R-04: an import needs the company profile (its functional currency)
     ok(u["OWNER-A"], "profile_set", company_id=a, fiscal_year_end="12-31", fiscal_period_start="2026-01-01",
        functional_currency="CAD")
@@ -283,7 +283,6 @@ def test_manual_match_records_difference_and_stays_unresolved_until_owner_resolv
     assert any(x["description"] == "Synthetic unmatched" for x in unmatched)
     eid = super_sql("SELECT id FROM tfai_exception WHERE subject_id = %s", [m["match_id"]])[0][0]
     assert code(owner, "exception_resolve", company_id=a, exception_id=eid, reason="x") == "E-INPUT-CODE"  # only 03.09
-    assert code(usr, "match_resolve", company_id=a, match_id=m["match_id"], reason="rounding", evidence="letter") == "E-AUTH-ROLE"
     assert code(owner, "match_resolve", company_id=a, match_id=m["match_id"], reason="", evidence="letter") == "E-INPUT-REASON"
     ok(owner, "match_resolve", company_id=a, match_id=m["match_id"], reason="rounding agreed", evidence="bank letter SYN-1")
     assert super_sql("SELECT state FROM tfai_manual_match WHERE id = %s", [m["match_id"]])[0][0] == "RESOLVED_DIFFERENCE"

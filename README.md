@@ -6,7 +6,7 @@ This repository implements, under authorization TFAI-DEC-MVP-DEV-06A / 1.0:
 
 - **B-01** Django 5.2 LTS scaffold, hash-pinned dependencies, Docker Compose definition, loopback-only binding, Operator CLI bootstrap, Django admin absent.
 - **B-02** PostgreSQL roles, FORCE row-level security with non-recursive policies, validated transaction-local tenant context, request middleware.
-- **B-03** Company creation (installation entitlements), memberships, one-use invitations, first Owner, last-Owner protection.
+- **B-03** Company creation (installation entitlements), memberships, first Owner, last-Owner protection. R1a WP-00 (FSD 1.0 FU-35) removed invitations, membership changes and client-company creation: one user, one role (Owner).
 
 and, under TFAI-DEC-MVP-DEV-06B (branch `dev/sprint-02`):
 
@@ -63,12 +63,10 @@ Deactivate or reactivate a web account (C-08): `manage.py tfai_account --email <
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
 printf '%s' '<password>' > /tmp/first.pw
 .venv/bin/python manage.py tfai_bootstrap --email first@synthetic.invalid --password-file /tmp/first.pw
-.venv/bin/python manage.py tfai_provision_user --email cpa@synthetic.invalid --password-file /tmp/cpa.pw
 .venv/bin/python manage.py tfai_entitlement --email first@synthetic.invalid --grant COMPANY_CREATE
-.venv/bin/python manage.py tfai_entitlement --email cpa@synthetic.invalid --grant CPA_CLIENT_CREATE
 ```
 
-There is no self-registration, no web Operator account and no Django admin.
+An installation has exactly one user (FSD 1.0 FU-35): a company Owner, or one CPA, who manages every company as its Owner. Once any account exists, `tfai_bootstrap` and `tfai_provision_user` refuse with `E-SECOND-USER`. `CPA_CLIENT_CREATE` is retired (`E-ENTITLEMENT-RETIRED` on grant; an R0 grant can still be revoked). There is no self-registration, no web Operator account and no Django admin.
 
 ## 4. Run (loopback only)
 
@@ -80,7 +78,7 @@ unset TFAI_OPERATOR_DB_USER TFAI_OPERATOR_DB_PASSWORD
 
 The WSGI application and `runserver` refuse to start (C-03) if operator variables are present (`tfai.E003`) or the runtime role is superuser, BYPASSRLS, owns objects or is/inherits `tfai_migrator`/`tfai_svc` (`tfai.E004`); the guard runs explicitly at application load, not through `manage.py check`. It also refuses a blob store that overlaps a web-served root (`tfai.E005`, symlinks resolved) or is missing/unwritable (`tfai.E006`); `install_local.sh` creates `TFAI_BLOB_ROOT` (default `var/blobs`). `manage.py check` fails (`tfai.E001`) if `TFAI_ALLOWED_HOSTS` contains a non-loopback host. `runserver` is Django's development server; choosing a production WSGI server is outside DEV-06A.
 
-Flows: sign in → **New company** (needs an entitlement) → company page → invite members (Owner) → the invitee signs in with the provisioned account named in the invitation → **Accept an invitation** with the token (shown once to the inviter; deliver it out of band).
+Flows: sign in → **New company** (needs an entitlement; the user becomes its Owner) → company page. There are no invitations or membership changes (FSD 1.0 FU-35).
 
 ## 5. Tests (actual PostgreSQL; dedicated disposable test cluster only)
 

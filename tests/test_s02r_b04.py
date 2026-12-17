@@ -15,8 +15,8 @@ import pytest
 from django.test import override_settings
 
 from .conftest import super_sql
-from .fixtures import make_user
-from .test_b03_membership import accept, create_self, grant, invite
+from .fixtures import add_member, make_user
+from .test_b03_membership import create_self, grant
 from .test_b04_sources import TEXT_BANK, exceptions_for, record, searchable_pdf, upload
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -77,7 +77,7 @@ def fx(tmp_path_factory, bootstrapped):
         grant(u[k], "COMPANY_CREATE")
     a = create_self(u["OWNER-A"], "CO-A Extraction Synthetic")
     b = create_self(u["OWNER-B"], "CO-B Extraction Synthetic")
-    assert accept(u["USER-A"], invite(u["OWNER-A"], a, u["USER-A"].email, "USER")).status_code == 302
+    add_member(a, u["USER-A"])
     return {"u": u, "A": a, "B": b}
 
 

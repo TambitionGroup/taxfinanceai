@@ -1,0 +1,31 @@
+{
+ "actual": "not run on Neon: builder dry run 1 on the simulated QA project stopped with 'permission denied for function tfai_backup_lock_key'; a rolled-back probe on the QA Neon project confirmed that its owner role cannot execute a function whose owner revoked PUBLIC EXECUTE (SQLSTATE 42501)",
+ "command": "operations/backup.py (tfai_backup) as the Operator against a Neon database",
+ "commit": "1038f8c2e18b794f07084f9f7a37889799294f12",
+ "created_at": "2026-12-16T16:09:29Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "a complete encrypted archive",
+ "issue_links": [
+  "https://github.com/TambitionGroup/taxfinanceai/issues/47"
+ ],
+ "output": null,
+ "reason": "ISSUE-0027: the R0 Operator backup cannot run on Neon (no superuser); the fix (backup role) is in WP-09a; the QA run skips the backup only for a synthetic QA database (TFAI_UPGRADE_BACKUP=QA_NO_BACKUP)",
+ "record_id": "EV-20261216T160929Z-389bc3",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "BLOCKED",
+ "step": "BACKUP_CHECK",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

@@ -16,6 +16,7 @@ import pytest
 
 from . import h2
 from .b19_world import Books, Inst
+from .fixtures import set_policy
 from skills.adapters import MockA
 
 pytestmark = pytest.mark.usefixtures("b19")
@@ -207,8 +208,8 @@ def wait_for(cond, timeout=10):
 
 def skill_run(inst, b):
     """A started MOCK_A run of an activated Skill over one of the company's lines, with its output."""
-    inst.ok(b.owner, "provider_policy_set", company_id=b.cid, allowed_providers=["MOCK_A"],
-            allowed_categories=["TRANSACTIONS", "DESCRIPTIONS", "AMOUNTS"], max_calls_per_task=2)
+    set_policy(b.cid, b.owner, ["MOCK_A"], ["TRANSACTIONS", "DESCRIPTIONS", "AMOUNTS"], 2,
+               dsn=inst.super_url())  # D-04 item 14: harness-written
     v = inst.ok(b.owner, "skill_draft", company_id=b.cid, template_key="TXN_CATEGORIZE_V1")["skill_version_id"]
     d = inst.ok(b.owner, "skill_delta", company_id=b.cid, skill_version_id=v)
     inst.ok(b.owner, "skill_activate", company_id=b.cid, skill_version_id=v, delta_sha256=d["delta_sha256"])

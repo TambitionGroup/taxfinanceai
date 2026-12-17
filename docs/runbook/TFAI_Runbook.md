@@ -15,7 +15,7 @@ Never put a secret in a file in this repository, in a chat, or in a ticket. Ever
 |---|---|---|
 | Cloudflare | Workers Free, KV | CAD 0, no payment method (D-01). No R2: the Worker holds no original and does no hashing (H-2 §1, §12) |
 | Neon | Free plan, PostgreSQL 17 | One project per instance |
-| Google Cloud | OAuth client, type *Web application* | Consent screen in *Testing*, with the Owner's and the CPA's Google accounts as test users |
+| Google Cloud | OAuth client, type *Web application* | Consent screen in *Testing*, with the one user's Google account as test user (FSD 1.0 FU-35: one user) |
 | Workstation | Node 22, `npx wrangler` (4.x), Python 3.12 with this repository's `.venv`, `psql` 17, `age` | |
 
 ## 2. Database on Neon (Owner; unverified)
@@ -33,11 +33,10 @@ Never put a secret in a file in this repository, in a chat, or in a ticket. Ever
 
    `ops/db/00_roles.sql` creates `tfai_migrator`, `tfai_app` and `tfai_svc`. It supports a cluster superuser and a managed-service owner such as `neondb_owner` (CREATEDB and CREATEROLE, no SUPERUSER). For the second, the script takes `SET` on `tfai_migrator` only for the database and schema ownership statements and gives it back; PostgreSQL's automatic ADMIN grant on the created roles remains (manage, not act as). It refuses to finish if the installer can still `SET ROLE` to or inherit a product role (`E-ROLE-CONTRACT`). Tested on a throwaway local cluster with a non-superuser owner (`tests/test_install_cloud.py`); on Neon itself this step is still unverified.
    - If a statement is refused, stop. Record the failure as a defect and do not work around it by hand.
-3. Provision accounts with the Operator CLI. These are the only accounts that can sign in, and each e-mail must be the person's **Google** account e-mail:
+3. Provision the one account with the Operator CLI. It is the only account that can sign in, and its e-mail must be the user's **Google** account e-mail. The user is a company Owner, or one CPA, and is the Owner of every company they manage (FSD 1.0 FU-35). Once any account exists, `tfai_bootstrap` and `tfai_provision_user` refuse with `E-SECOND-USER`:
 
    ```sh
    .venv/bin/python manage.py tfai_bootstrap --email owner@example.com --password-file <file>
-   .venv/bin/python manage.py tfai_provision_user --email cpa@example.com --password-file <file>
    .venv/bin/python manage.py tfai_entitlement --email owner@example.com --grant COMPANY_CREATE
    ```
 
@@ -110,8 +109,8 @@ Each row below is an acceptance step for ARCH-H1 §8.
 | 2 | Put a synthetic CSV statement into `20-Inbox`; Claude copies it to `30-Processed`, then `source_batch_open` and `source_candidate` | while the instance is `SYNTHETIC`: `E-DATA-CLASS` for an ordinary company (§8.3). The custody path is exercised by the drill company (§8.3 steps 1–8); after admission: a `PENDING` candidate |
 | 3 | After admission only: `manage.py tfai_source_verify --batch <batch_id> --as <Owner e-mail>` (§8.1), then `statement_import`, `transaction_list` | the source is `VERIFIED` with the SHA-256 of the file (`sha256sum`); lines in minor units, balance state |
 | 4 | Retired tools `source_upload_begin`, `source_download_link` | `E-TOOL-UNKNOWN` |
-| 5 | Sign in as a second, provisioned account with no membership; call `source_list` on your company | `E-NOT-FOUND` |
-| 6 | Revoke that account's connection (Operator SQL: `UPDATE tfai_connection SET revoked_at = now() WHERE user_id = …`), then call again | refused at once |
+| 5 | Call `source_list` with a company id that is not one of yours (a random UUID) | `E-NOT-FOUND`, the same answer as for a foreign company |
+| 6 | Revoke your connection (Operator SQL: `UPDATE tfai_connection SET revoked_at = now() WHERE id = …`), then call again; connect again from the AI host afterwards | refused at once |
 | 7 | Measure the Worker's CPU and subrequests per tool call and sign-in (H-2 §9 H-06; part I-4) | within the free plan |
 
 Record the results in a dated evidence note under `evidence/` (Owner/integration evidence). Do not mix it with builder runs.
@@ -131,7 +130,7 @@ Record the results in a dated evidence note under `evidence/` (Owner/integration
 
 ### 8.1 Owner-run custody commands (H-2 §2.2, §4, §6, §7, §8; parts I-2 and I-3)
 
-Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USER=tfai_migrator`), plus `TFAI_DRIVE_CLIENT_FILE` (the verifier's Desktop-app client JSON, §4), `TFAI_DRIVE_WRITER_CLIENT_FILE` (the export writer's, for the export commands) and `TFAI_DRIVE_ACCOUNT` (the Owner's Google account e-mail). Every command refuses with `E-DRIVE-ACCOUNT` when the signed-in Google account is another one. Drive is only read, except by the writer (`drive.file`), which writes only into folders it created itself. A CPA member of a client company may run `tfai_source_verify` for that company with the Drive that holds its originals (Owner amendment A-1).
+Run on the Owner's computer with the Operator environment (`TFAI_OPERATOR_DB_USER=tfai_migrator`), plus `TFAI_DRIVE_CLIENT_FILE` (the verifier's Desktop-app client JSON, §4), `TFAI_DRIVE_WRITER_CLIENT_FILE` (the export writer's, for the export commands) and `TFAI_DRIVE_ACCOUNT` (the Owner's Google account e-mail). Every command refuses with `E-DRIVE-ACCOUNT` when the signed-in Google account is another one. Drive is only read, except by the writer (`drive.file`), which writes only into folders it created itself. The one user runs `tfai_source_verify` for each of their companies with the Drive that holds its originals (Owner amendment A-1; FSD 1.0 FU-35).
 
 | Task | Command |
 |---|---|

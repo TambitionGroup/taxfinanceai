@@ -15,7 +15,8 @@ from operations import admission
 
 from . import test_h2_i5_admission as i5
 from .conftest import TEST_DRIVE_ACCOUNT, TEST_PROJECTS, app_dsn, super_sql
-from .mcp import call, connect, cred_of, ok
+from .fixtures import revoke_member
+from .mcp import call, connect, cred_of
 from .test_b10_skills import now_db, set_clock, start, task
 from .test_b19_release import quarantine, release
 from .test_b23_manual_provider import mx, real_clock, response_source, run_state, users  # noqa: F401 (fixtures)
@@ -91,9 +92,7 @@ def test_r14_b01_the_initiator_after_expiry_does_not_bind_either(mx):
 def test_r14_b01_an_inactive_initiator_makes_the_run_stale_without_binding_the_response(mx):
     s = start(mx, task(mx, who="USER-X"), who="USER-X", provider="MANUAL")
     src = response_source(mx, s, who="USER-X")
-    mid = [m for m in ok(mx["owner"], "member_list", company_id=mx["A"])["members"]
-           if m["user_id"] == mx["u"]["USER-X"].pk][0]
-    ok(mx["owner"], "membership_change", company_id=mx["A"], membership_id=mid["membership_id"], action="REVOKE")
+    revoke_member(mx["A"], mx["u"]["USER-X"])  # WP-00: no revocation tool; the harness revokes directly
     res = manual(mx, "CPA-A", s, src)  # another member relays the inactive initiator's upload
     assert (res["run_status"], res["reason"]) == ("REJECTED_STALE", "INITIATOR"), res
     assert unbound(s["run_id"], src)
