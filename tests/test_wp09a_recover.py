@@ -301,11 +301,12 @@ def test_a_target_of_another_release_too_small_or_not_fresh_is_refused_and_left_
 
 @pytest.mark.req("OPS-015", "OPS-003", "NFR-006")
 def test_verify_company_restores_into_a_fresh_target_and_reproduces_the_company_digest(rw):
+    """--company repeated: every named company is compared in the one restore (the QA phase RESTORE)."""
     src, sid, t1, m = rw["src"], rw["sid"], rw["t1"], rw["manifest"]
-    a = rw["books"]["RSA"]
+    a, b = rw["books"]["RSA"], rw["books"]["RSB"]
     out = rw["tmp"] / "verification.json"
     res = recover_cli(src, "verify-company", "--folder", rw["root"], "--set", sid, "--key-file", rw["key"].secret,
-                      "--company", a.cid, "--out", out, target=t1)
+                      "--company", a.cid, "--company", b.cid, "--out", out, target=t1)
     assert res.returncode == 0, res.stderr
     assert res.stdout.splitlines()[0] == "COMPANY_RESTORE_VERIFIED"
     rec = out_json(res)
@@ -316,7 +317,7 @@ def test_verify_company_restores_into_a_fresh_target_and_reproduces_the_company_
     # FU-33 step 3: the restored company's per-table counts and hashes equal the source's under the set's state
     got, want = rec["company_digests"][a.cid], rw["digests"]["RSA"]
     assert {k: (v, got["tables"].get(k)) for k, v in want["tables"].items() if got["tables"].get(k) != v} == {}
-    assert rec["company_digests"] == {a.cid: want}
+    assert rec["company_digests"] == {a.cid: want, b.cid: rw["digests"]["RSB"]}
     assert rec["restore"]["rows_loaded"] == sum(t["rows"] for t in m["tables"].values())
     assert rec["restore"]["companies_quarantined"] == 3 and rec["restore"]["restore_obligations"] == 2
     # the target as the read-back saw it (BDR §9, §10)

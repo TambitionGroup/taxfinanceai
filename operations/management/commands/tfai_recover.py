@@ -11,7 +11,9 @@ TFAI-Backups and the offline private key; never on the Worker. Actions:
                   release table owner tfai_migrator; steps 7 to 11). The target is checked first and used once: a
                   failed restore marks it FAILED, and it is dropped and created again, never reused
   verify-company  restore, with the per-table row counts and content hashes of --company computed in the target
-                  before its reinitialization (FU-33 step 3); the K3 comparison is WP-09a increment D
+                  before its reinitialization (FU-33 step 3); the K3 comparison is WP-09a increment D. --company may
+                  be repeated: every named company is compared in the one restore (the QA phase RESTORE of
+                  release/qa/qa_run.sh compares each company of the set)
 
 --out writes the verification record (TFAI-RESTORE-VERIFICATION-1) to a file. The target's password is read from the
 environment only, never from the command line. Nothing here touches the database in use: the target must be empty
@@ -37,7 +39,8 @@ class Command(BaseCommand):
         parser.add_argument("--set", help="set id, or the path of the set's folder")
         parser.add_argument("--key-file", help="ASCII-armored OpenPGP private key (offline key, BDR §8)")
         parser.add_argument("--passphrase-file")
-        parser.add_argument("--company", help="company id (verify-company)")
+        parser.add_argument("--company", action="append",
+                            help="company id (verify-company); repeat it to compare several companies in one restore")
         parser.add_argument("--storage-limit-bytes", type=int,
                             help="refuse the restore when the target cluster would exceed this size (E-RECOVER-CAPACITY)")
         parser.add_argument("--out", help="write the verification record to this file")
@@ -59,7 +62,7 @@ class Command(BaseCommand):
                 res = recover.check_decrypt(o["folder"], o["set"], o["key_file"], o["passphrase_file"])
             else:
                 res = recover.restore(o["folder"], o["set"], o["key_file"], o["passphrase_file"],
-                                      companies=[o["company"]] if action == "verify-company" else [],
+                                      companies=o["company"] if action == "verify-company" else [],
                                       storage_limit=o["storage_limit_bytes"])
         except recover.RecoverError as e:
             raise CommandError(str(e)) from None
