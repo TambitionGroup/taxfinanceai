@@ -723,6 +723,27 @@
     "installGlobalEgress": 1
    }
   },
+  "field_check.js": {
+   "literals": [],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./field_rules.js: FIELD_RULES"
+   ],
+   "names": {
+    "export": 2,
+    "import": 1
+   }
+  },
+  "field_rules.js": {
+   "literals": [],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [],
+   "names": {
+    "export": 2
+   }
+  },
   "google.js": {
    "literals": [
     "'/callback'",
@@ -771,6 +792,28 @@
     "import": 1
    }
   },
+  "settings_view.js": {
+   "literals": [
+    "'/'",
+    "'/'",
+    "'/'",
+    "`/`",
+    "`/`",
+    "`/`"
+   ],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./field_check.js: makeFieldCheck, message",
+    "./field_rules.js: FIELD_RULES",
+    "./util.js: escapeHtml, UUID_RE"
+   ],
+   "names": {
+    "addEventListener": 2,
+    "export": 8,
+    "import": 3
+   }
+  },
   "tools.js": {
    "literals": [],
    "path_reads": [],
@@ -799,7 +842,9 @@
     "'/app/callback'",
     "'https://docs.google.com'",
     "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
-    "`/`"
+    "`/`",
+    "`/settings\">Back to Settings</a></p>`",
+    "`/settings\">Settings</a></p>`"
    ],
    "path_reads": [
     ". test ( u . pathname ) && !"
@@ -807,12 +852,13 @@
    "outbound": [],
    "imports": [
     "./google.js: googleIdentity, googleRedirect",
+    "./settings_view.js: contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript",
     "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
    ],
    "names": {
     "export": 3,
     "fetchImpl": 2,
-    "import": 2,
+    "import": 3,
     "pathname": 2,
     "searchParams": 2
    }
