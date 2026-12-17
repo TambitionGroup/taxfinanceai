@@ -385,12 +385,17 @@ def test_operator_deactivation_ends_sessions_and_reactivation_restores_sign_in_o
     assert Client().login(username=user_x.email, password=user_x.plain_password) is False
     super_sql("UPDATE tfai_membership SET status = 'REVOKED', revoked_at = now() WHERE company_id = %s AND user_id = %s",
               [cid, user_x.pk])  # test-only: an R0 revocation (no product path since FU-35)
-    account(user_x, "reactivate")
+    # WP00-REV-001 (FU-35): this shared harness database holds other active accounts, so the Operator's reactivation
+    # is refused with nothing changed (tests/test_wp00_single_user.py tests it on an installation of one user)
+    with pytest.raises(CommandError, match="E-SECOND-USER"):
+        account(user_x, "reactivate")
+    assert is_active(user_x) is False
+    super_sql("UPDATE auth_user SET is_active = true WHERE id = %s", [user_x.pk])  # harness only: an R0 reactivation
     assert is_active(user_x) is True
     c = Client()
     assert c.login(username=user_x.email, password=user_x.plain_password) is True
     assert c.get(f"/c/{cid}/").status_code == 404  # the revoked membership stays revoked
-    assert operator_actions(user_x) == ["ACCOUNT_DEACTIVATED", "ACCOUNT_REACTIVATED"]
+    assert operator_actions(user_x) == ["ACCOUNT_DEACTIVATED"]
 
 
 @pytest.mark.tid("T01-27")

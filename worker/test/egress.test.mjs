@@ -1,0 +1,101 @@
+// WP00-REV-002: the Worker's runtime egress allowlist (worker/src/egress.js). Every outbound request goes through
+// guardedFetch: the Google token endpoint and this installation's database origin pass; any other origin, including a
+// dynamically assembled payment endpoint and a request made by a scheduled handler through the global fetch, is
+// refused with E-EGRESS-REFUSED before it leaves the Worker. Synthetic hosts only; no request leaves the test.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { neonConfig } from '@neondatabase/serverless';
+import { neonQuery } from '../src/db.js';
+import { admitDatabase, EGRESS_ORIGINS, egressFetch, guardedFetch, installGlobalEgress, originsOfDatabase }
+  from '../src/egress.js';
+import { GOOGLE_TOKEN, googleIdentity } from '../src/google.js';
+
+const recorder = () => {
+  const seen = [];
+  const f = async (input) => {
+    seen.push(String(typeof input === 'string' || input instanceof URL ? input : input.url));
+    return new Response('{}', { status: 400 });
+  };
+  return { seen, f };
+};
+const refused = (origin) => (e) => e.code === 'E-EGRESS-REFUSED' && e.origin === origin;
+
+test('the allowlist is the Google token origin only; the database origin is admitted from the configuration', () => {
+  assert.deepEqual([...EGRESS_ORIGINS], ['https://oauth2.googleapis.com']);
+  assert.ok(Object.isFrozen(EGRESS_ORIGINS));
+  assert.deepEqual(originsOfDatabase('postgresql://synthetic:pw@ep-synthetic-0001.region.example.test/tfai?sslmode=require'),
+    ['https://ep-synthetic-0001.region.example.test', 'https://api.region.example.test']);
+  for (const bad of ['', 'not a url', 'https://api.stripe.com/v1', 'mysql://h.example.test/db', undefined]) {
+    assert.deepEqual(originsOfDatabase(bad), [], String(bad));
+  }
+});
+
+test('a payment endpoint, literal or dynamically assembled, is refused before the inner fetch runs', async () => {
+  const r = recorder();
+  const f = guardedFetch(r.f);
+  await assert.rejects(f('https://api.stripe.com/v1/payment_intents', { method: 'POST' }), refused('https://api.stripe.com'));
+  const host = ['api', 'stripe', 'com'].join('.');  // (c) a destination no source literal names
+  await assert.rejects(f(`https://${host}/v1/charges`), refused('https://api.stripe.com'));
+  await assert.rejects(f(new Request('https://api.waveapps.com/graphql/public', { method: 'POST' })),
+    refused('https://api.waveapps.com'));
+  await assert.rejects(f(new URL('https://www.canada.ca/en/revenue-agency.html')), refused('https://www.canada.ca'));
+  await assert.rejects(f('/relative/path'), refused('null'));
+  await assert.rejects(f('https://oauth2.googleapis.com.example.test/token'), refused('https://oauth2.googleapis.com.example.test'));
+  await assert.rejects(f('http://oauth2.googleapis.com/token'), refused('http://oauth2.googleapis.com'));
+  assert.deepEqual(r.seen, []);
+  assert.equal((await f(GOOGLE_TOKEN, { method: 'POST' })).status, 400);
+  assert.deepEqual(r.seen, [GOOGLE_TOKEN]);
+});
+
+test('the database origin passes only once admitted, and only for this installation', async () => {
+  const r = recorder();
+  const f = guardedFetch(r.f);
+  admitDatabase('');
+  await assert.rejects(f('https://api.region.example.test/sql'), refused('https://api.region.example.test'));
+  admitDatabase('postgresql://synthetic:pw@ep-synthetic-0001.region.example.test/tfai');
+  await f('https://api.region.example.test/sql');
+  await assert.rejects(f('https://api.elsewhere.example.test/sql'), refused('https://api.elsewhere.example.test'));
+  assert.deepEqual(r.seen, ['https://api.region.example.test/sql']);
+  admitDatabase('');
+});
+
+test('the Neon HTTP driver goes through the allowlist and reaches only the admitted database origin', async () => {
+  assert.equal(neonConfig.fetchFunction, egressFetch);
+  const platform = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (input) => {
+    seen.push(String(input));
+    return Response.json({ fields: [{ name: 'r', dataTypeID: 25 }], rows: [['ok']], command: 'SELECT', rowCount: 1 });
+  };
+  try {
+    const q = neonQuery({ DATABASE_URL: 'postgresql://synthetic:pw@ep-synthetic-0001.region.example.test/tfai' });
+    await q('SELECT 1 AS r', []).catch(() => {});
+    assert.deepEqual(seen, ['https://api.region.example.test/sql']);
+    admitDatabase('postgresql://synthetic:pw@ep-other-0002.elsewhere.example.test/tfai');
+    await assert.rejects(q('SELECT 1 AS r', []), /E-EGRESS-REFUSED/);
+    assert.equal(seen.length, 1);
+  } finally {
+    globalThis.fetch = platform;
+    admitDatabase('');
+  }
+});
+
+test('the Google token exchange uses the guarded fetch it is given; it has no unguarded default', async () => {
+  const r = recorder();
+  const env = { GOOGLE_CLIENT_ID: 'tfai-test.apps.example', GOOGLE_CLIENT_SECRET: 'synthetic' };
+  const out = await googleIdentity(env, 'https://tfai.test', 'code', { verifier: 'v', nonce: 'n' }, guardedFetch(r.f));
+  assert.deepEqual(out, { error: 'token exchange failed' });
+  assert.deepEqual(r.seen, [GOOGLE_TOKEN]);
+  await assert.rejects(googleIdentity(env, 'https://tfai.test', 'code', { verifier: 'v', nonce: 'n' }), TypeError);
+});
+
+test('(d) the production entry guards the global fetch, so a scheduled handler cannot reach another host', async () => {
+  const r = recorder();
+  const scope = { fetch: r.f };
+  const g = installGlobalEgress(scope);
+  assert.equal(installGlobalEgress(scope), g, 'idempotent');
+  const scheduled = async () => scope.fetch(new URL('/v1/charges', 'https://api.stripe.com'), { method: 'POST' });
+  await assert.rejects(scheduled(), refused('https://api.stripe.com'));
+  await scope.fetch(GOOGLE_TOKEN, { method: 'POST' });
+  assert.deepEqual(r.seen, [GOOGLE_TOKEN]);
+});

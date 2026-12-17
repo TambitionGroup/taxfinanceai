@@ -43,7 +43,7 @@ When asked, paste the QA project's owner connection URL: Neon Console, project `
 
 ## 4. State and clean-up
 
-`~/.tfai-qa` (mode 700) keeps `secrets.env` (role passwords, secret key, channel key; generated once and reused because the roles are shared by the QA databases), `kv_id`, and `runs/<run>/` (logs, JSON results, the generated `wrangler.qa.toml`; no secrets). Each run leaves its two databases in the QA project; the Worker uses the newest UPGRADE database. Old QA databases are dropped only on the Owner's word. To remove the QA Worker: `npx wrangler delete taxfinanceai-qa`.
+`~/.tfai-qa` (mode 700) keeps `kv_id` and `runs/<run>/` (logs, JSON results, the generated `wrangler.qa.toml`; no secrets). No password, key or connection string is kept in a file (review finding WP00-REV-003): each run generates its own role passwords, Django secret key, channel key and Owner password, holds them in its own environment only and forgets them when it ends. The QA roles are shared by the QA databases, so each run gives them its new passwords through the owner URL, sent as SCRAM-SHA-256 verifiers (no password on a command line or at the server); the run's Worker gets the run's secrets. The file `secrets.env` that earlier versions kept is removed on the next run, which says so. After a `--database-only` run the QA Worker of an earlier run cannot reach its database (its `DATABASE_URL` holds the old password) until a run with the WORKER phase deploys it again. Each run leaves its two databases in the QA project; the Worker uses the newest UPGRADE database. Old QA databases are dropped only on the Owner's word. To remove the QA Worker: `npx wrangler delete taxfinanceai-qa`.
 
 ## 5. Builder dry run
 

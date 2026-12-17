@@ -1,6 +1,7 @@
 // W-02: one Worker that is the OAuth 2.1 authorization server (consent, then Google) and the MCP resource.
 import { AuthorizationError, OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { bindingOf, database, neonQuery } from './db.js';
+import { egressFetch, guardedFetch } from './egress.js';
 import { googleIdentity, googleRedirect } from './google.js';
 import { handleMcp } from './mcp.js';
 import { handleWeb } from './web.js';
@@ -41,10 +42,11 @@ const jsonResponse = (body, status = 200, extra = {}) => new Response(JSON.strin
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
 const HEALTH_TTL_MS = 60_000;  // H-03: readiness only may be cached
 
-// deps: { query(env) -> (text, params) => rows, fetch, now } (tests inject a local PostgreSQL and a fake Google)
+// deps: { query(env) -> (text, params) => rows, fetch, now } (tests inject a local PostgreSQL and a fake Google).
+// WP00-REV-002: an injected fetch goes through the same egress allowlist as the platform fetch.
 export function createWorker(deps = {}) {
   const makeQuery = deps.query ?? neonQuery;
-  const fetchImpl = deps.fetch ?? ((...a) => fetch(...a));
+  const fetchImpl = deps.fetch ? guardedFetch(deps.fetch) : egressFetch;
   const now = deps.now ?? (() => Date.now());
   const db = (env) => database(makeQuery(env), bindingOf(env), env.TFAI_CHANNEL_KEY);  // REV-024 H2I-B07
   let provider;

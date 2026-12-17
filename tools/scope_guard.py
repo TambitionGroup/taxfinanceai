@@ -14,16 +14,43 @@ Django harness routes, the scheduled jobs and the Operator commands) and checks 
 * a catalogue tool marked ``read_only`` in the database is never declared with a writing effect, and a writing tool
   is never declared READ.
 
+WP00-REV-002 (review TFAI-RR-R1A-WP00-001) closes the inventory; the effect classes alone are not taken as proof of
+behaviour:
+
+* the Worker sources are read as JavaScript tokens (comments dropped; strings in either quote style, template chunks
+  and regular expressions are tokens of their own). Route comparisons, prefix and pattern dispatches and the OAuth
+  provider's endpoints are recognised in any quoting. Every other read of a path, every location literal (a string or
+  template chunk that starts with ``/`` or holds ``://``, a regular expression that matches ``/``), every outbound
+  call with its destination argument, every import and the count of each security-relevant name form the file's
+  *surface*, which must equal the reviewed surface in the registry (``worker_surface``). A dispatch table, a computed
+  route, a new outbound call or destination, a new handler or library import therefore fails the guard until the
+  registry is changed, and that change is reviewed. Constructs that can bypass the analysis or the runtime allowlist
+  (``eval``, ``new Function``, dynamic ``import()``, sockets, WebSocket, XMLHttpRequest, EventSource, ``sendBeacon``,
+  the global ``fetch`` or ``globalThis`` outside ``egress.js``) fail outright;
+* the Worker's runtime egress allowlist (``worker/src/egress.js`` ``EGRESS_ORIGINS``) must equal the registry's
+  ``egress.worker_origins``, and the Operator's (``tfai_site/egress.py`` ``EGRESS_HOSTS``) the union of the hosts
+  declared for the Operator commands; every one of them is on the host allowlist and none is forbidden;
+* every product Python module's network, process and dynamic-code capabilities (imports such as ``urllib.request``,
+  ``socket``, ``subprocess``; calls such as ``os.system``, ``__import__``, ``exec``) are read with ``ast`` and must
+  equal the reviewed ``product_network`` entry, so an Operator module that gains a way to reach a computed URL fails
+  even when no ``https://`` literal names the host.
+
 ``collect`` builds the live inventory from a repository root (and the tool rows and harness routes the caller reads
 from a database and the URLconf); ``check`` returns the list of violations (empty when the guard passes). The tests
-in ``tests/test_wp00_scope_guard.py`` run it on the live inventory and on injected entries.
+in ``tests/test_wp00_scope_guard.py`` run it on the live inventory and on injected entries. ``python
+tools/scope_guard.py`` checks every surface that needs no database (exit 1 on any violation); ``--surface`` prints
+the live surfaces for review.
 """
 from __future__ import annotations
 
+import argparse
 import ast
 import json
 import re
+import sys
 import tomllib
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,53 +59,495 @@ SURFACES = ("tools", "worker_routes", "harness_routes", "scheduled_jobs", "opera
 PRODUCT_APPS = ("api", "banking", "core", "exceptions", "ledger", "proposals", "skills", "sources", "tenancy", "tfai_site",
                 "workpapers", "workspace", "delivery", "operations")
 HOST = re.compile(r"https://([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
-ROUTE = re.compile(r"(?:url\.pathname|\bpath)\s*===\s*'(/[^']*)'")
-PREFIX = re.compile(r"(?:url\.pathname|\bpath)\.startsWith\('(/[^']*)'\)")
-PATTERN_ROUTE = re.compile(r"\bpath\.match\(/\^((?:\\/[^$]*)?)\$/\)")  # path.match(/^\/app\/p\/([^/]+)$/)
-PROVIDER_ROUTE = re.compile(r"\b(?:apiRoute|authorizeEndpoint|tokenEndpoint|clientRegistrationEndpoint)\s*:\s*'(/[^']*)'")
-SCHEDULED = re.compile(r"\bscheduled\s*\(|\bscheduled\s*:")
+WORKER_SRC = Path("worker") / "src"
+EGRESS_JS = "egress.js"
+OPERATOR_EGRESS = Path("tfai_site") / "egress.py"
 
 
 def load_registry(root: Path = ROOT) -> dict:
     return json.loads((root / REGISTRY).read_text(encoding="utf-8"))
 
 
+# ---------------------------------------------------------------------------------------------- JavaScript tokens
+# WP00-REV-002: the Worker is read as a token stream, not as raw text. Comments are dropped; strings in either quote
+# style, template chunks and regular expression literals are tokens of their own.
+@dataclass(frozen=True)
+class Tok:
+    kind: str      # id, str, tpl (one template chunk), re, num, p (punctuator)
+    value: str
+    line: int
+    whole: bool = False  # tpl: the whole template, without any ${...} expression
+
+
+class JSLexError(ValueError):
+    pass
+
+
+_REGEX_AFTER = frozenset({"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do",
+                          "else", "yield", "await"})
+_PUNCTS = sorted([">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=", "=>", "==", "!=", "<=",
+                  ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "**", "<<",
+                  ">>"], key=len, reverse=True)
+_NUMBER = re.compile(r"0[xXoObB][0-9a-fA-F_]+n?|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?n?")
+_IDENT = re.compile(r"[A-Za-z_$\u00c0-\uffff][\w$\u00c0-\uffff]*")
+
+
+def js_tokens(src: str) -> list[Tok]:
+    toks: list[Tok] = []
+    i, n, line = 0, len(src), 1
+    expr_depth: list[int] = []  # brace depth inside each open ${ ... } of a template
+
+    def regex_allowed() -> bool:
+        if not toks:
+            return True
+        t = toks[-1]
+        if t.kind == "id":
+            return t.value in _REGEX_AFTER
+        return t.kind == "p" and t.value not in (")", "]", "}", "++", "--")
+
+    def template(j: int, head: bool) -> int:
+        nonlocal line
+        start, buf = j, []
+        while j < n:
+            ch = src[j]
+            if ch == "\\":
+                buf.append(src[j:j + 2])
+                j += 2
+                continue
+            if ch == "`" or src.startswith("${", j):
+                toks.append(Tok("tpl", "".join(buf), line, whole=head and ch == "`"))
+                line += src.count("\n", start, j)
+                if ch == "`":
+                    return j + 1
+                expr_depth.append(0)
+                return j + 2
+            buf.append(ch)
+            j += 1
+        raise JSLexError(f"unterminated template literal at line {line}")
+
+    while i < n:
+        c = src[i]
+        if c == "\n":
+            line += 1
+            i += 1
+        elif c.isspace() or c == "\ufeff":
+            i += 1
+        elif src.startswith("//", i):
+            j = src.find("\n", i)
+            i = n if j < 0 else j
+        elif src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            if j < 0:
+                raise JSLexError(f"unterminated comment at line {line}")
+            line += src.count("\n", i, j)
+            i = j + 2
+        elif c in "'\"":
+            j, buf = i + 1, []
+            while j < n and src[j] != c:
+                if src[j] == "\n":
+                    raise JSLexError(f"unterminated string at line {line}")
+                if src[j] == "\\":
+                    nxt = src[j + 1:j + 2]
+                    buf.append(nxt if nxt in "'\"\\" else src[j:j + 2])
+                    line += nxt == "\n"
+                    j += 2
+                    continue
+                buf.append(src[j])
+                j += 1
+            if j >= n:
+                raise JSLexError(f"unterminated string at line {line}")
+            toks.append(Tok("str", "".join(buf), line))
+            i = j + 1
+        elif c == "`":
+            i = template(i + 1, True)
+        elif c == "}" and expr_depth and expr_depth[-1] == 0:
+            expr_depth.pop()
+            i = template(i + 1, False)
+        elif c == "/" and regex_allowed():
+            j, in_class = i + 1, False
+            while j < n and (in_class or src[j] != "/"):
+                if src[j] == "\n":
+                    raise JSLexError(f"unterminated regular expression at line {line}")
+                if src[j] == "\\":
+                    j += 1
+                elif src[j] == "[":
+                    in_class = True
+                elif src[j] == "]":
+                    in_class = False
+                j += 1
+            if j >= n:
+                raise JSLexError(f"unterminated regular expression at line {line}")
+            body, j = src[i + 1:j], j + 1
+            while j < n and src[j].isalpha():
+                j += 1
+            toks.append(Tok("re", body, line))
+            i = j
+        elif m := _IDENT.match(src, i):
+            toks.append(Tok("id", m.group(), line))
+            i = m.end()
+        elif c.isdigit() or (c == "." and src[i + 1:i + 2].isdigit()):
+            m = _NUMBER.match(src, i)
+            toks.append(Tok("num", m.group(), line))
+            i = m.end()
+        else:
+            p = next((q for q in _PUNCTS if src.startswith(q, i)), c)
+            if expr_depth and p == "{":
+                expr_depth[-1] += 1
+            elif expr_depth and p == "}":
+                expr_depth[-1] -= 1
+            toks.append(Tok("p", p, line))
+            i += len(p)
+    if expr_depth:
+        raise JSLexError("unterminated template expression")
+    depth = []  # a regular expression read as a division (or the reverse) leaves the brackets unbalanced
+    for t in toks:
+        if _isp(t, "(", "[", "{"):
+            depth.append({"(": ")", "[": "]", "{": "}"}[t.value])
+        elif _isp(t, ")", "]", "}") and (not depth or depth.pop() != t.value):
+            raise JSLexError(f"unbalanced {t.value} at line {t.line}")
+    if depth:
+        raise JSLexError("unbalanced brackets at the end of the file")
+    return toks
+
+
+# ---------------------------------------------------------------------------------------------- the Worker surface
+_PROVIDER_KEYS = frozenset({"apiRoute", "authorizeEndpoint", "tokenEndpoint", "clientRegistrationEndpoint"})
+_CMP = frozenset({"===", "!==", "==", "!="})
+_START = frozenset({"(", "&&", "||", ";", "?", ",", ":", "{", "}", "="})
+_END = frozenset({")", "&&", "||", ";", "?", ",", ":", "}"})
+HANDLERS = ("scheduled", "queue", "email", "tail", "trace", "alarm", "webSocketMessage", "webSocketClose",
+            "webSocketError")
+# names whose number of occurrences in each file is part of its reviewed surface
+WATCHED = ("fetch", "fetchImpl", "fetchFunction", "fetchEndpoint", "egressFetch", "guardedFetch", "installGlobalEgress",
+           "admitDatabase", "neon", "neonConfig", "Pool", "Client", "query", "connect", "Request", "caches",
+           "waitUntil", "addEventListener", "pathname", "searchParams", "redirect", "import", "export", "require",
+           "process", "globalThis", "Reflect", "Proxy", *HANDLERS)
+# constructs that would escape the analysis or the runtime egress allowlist: never part of a reviewed surface
+_FORBIDDEN = {"eval": "eval", "importScripts": "importScripts", "XMLHttpRequest": "XMLHttpRequest",
+              "WebSocket": "WebSocket", "WebSocketPair": "WebSocketPair", "EventSource": "EventSource",
+              "sendBeacon": "navigator.sendBeacon", "webSocketConstructor": "a WebSocket constructor for the driver",
+              "apiHandlers": "a multi-route API dispatch of the OAuth provider", "self": "the global scope (self)"}
+
+
+def _isp(t: Tok, *values: str) -> bool:
+    return t.kind == "p" and t.value in values
+
+
+def _lit(t: Tok) -> bool:
+    return t.kind == "str" or (t.kind == "tpl" and t.whole)
+
+
+def _location(t: Tok) -> bool:
+    if t.kind in ("str", "tpl"):
+        return t.value.startswith("/") or "://" in t.value
+    return t.kind == "re" and "\\/" in t.value
+
+
+def _render(toks: list[Tok]) -> str:
+    out = []
+    for t in toks:
+        out.append({"str": f"'{t.value}'", "tpl": f"`{t.value}`", "re": f"/{t.value}/"}.get(t.kind, t.value))
+    return " ".join(out)
+
+
+def _pattern_route(body: str) -> str | None:
+    """``^\\/app\\/p\\/([^/]+)$`` -> ``/app/p/{}``; None for a pattern that is not one anchored path."""
+    if not (body.startswith("^\\/") and body.endswith("$")) or "|" in body:
+        return None
+    path = re.sub(r"\((?:[^()\\]|\\.)*\)", "{}", body[1:-1]).replace("\\/", "/")
+    return path if re.fullmatch(r"(/(?:[A-Za-z0-9_.-]+|\{\}))+/?", path) else None
+
+
+def js_surface(name: str, src: str) -> dict:
+    """Routes, handlers, egress origins, hosts, unknown constructs and the reviewed surface of one Worker source."""
+    try:
+        toks = js_tokens(src)
+    except JSLexError as e:
+        return {"routes": set(), "handlers": set(), "hosts": set(), "egress": None,
+                "unknown": [f"{name}: cannot be read as JavaScript ({e})"], "surface": {}}
+    n = len(toks)
+    none = Tok("p", "", 0)
+
+    def at(k: int) -> Tok:
+        return toks[k] if 0 <= k < n else none
+
+    def member(k: int) -> bool:
+        return _isp(at(k - 1), ".", "?.")
+
+    def start(k: int) -> bool:  # the token before an expression that a comparison may begin with
+        t = at(k)
+        return (t.kind == "p" and t.value in _START) or (t.kind == "id" and t.value == "return") or t is none
+
+    routes: set[str] = set()
+    handlers: set[str] = set()
+    consumed: set[int] = set()
+    unknown: list[str] = []
+    path_reads: list[str] = []
+    outbound: list[str] = []
+    imports: list[str] = []
+    egress = None
+
+    # names bound to a request path: const|let|var NAME = <expression ending in .pathname>;
+    decl: dict[str, set[int]] = {}
+    for k, t in enumerate(toks):
+        if t.kind == "id" and t.value in ("const", "let", "var") and at(k + 1).kind == "id" and _isp(at(k + 2), "="):
+            depth, j = 0, k + 3
+            while j < n:
+                v = toks[j]
+                if _isp(v, "(", "[", "{"):
+                    depth += 1
+                elif _isp(v, ")", "]", "}"):
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif _isp(v, ";", ",") and depth == 0:
+                    break
+                j += 1
+            if j > k + 4 and at(j - 1).kind == "id" and at(j - 1).value == "pathname" and _isp(at(j - 2), ".", "?."):
+                decl.setdefault(at(k + 1).value, set()).add(k + 1)
+                consumed.add(j - 1)
+    occurrences = []
+    for k, t in enumerate(toks):
+        if t.kind != "id" or k in consumed:
+            continue
+        if t.value == "pathname":
+            if member(k):
+                occurrences.append(k)
+            else:
+                unknown.append(f"{name}:{t.line}: a path is bound by destructuring (unknown dispatch construct)")
+        elif t.value in decl and k not in decl[t.value] and not member(k):
+            if _isp(at(k + 1), ":") and _isp(at(k - 1), "{", ","):
+                continue  # an object key of the same spelling
+            occurrences.append(k)
+    for k in occurrences:
+        first = k - 2 if toks[k].value == "pathname" else k
+        if toks[k].value == "pathname" and at(k - 2).kind != "id":
+            first = None  # the object is an expression: not a recognised form
+        nxt = at(k + 1)
+        if first is not None and start(first - 1):
+            if nxt.kind == "p" and nxt.value in _CMP and _lit(at(k + 2)) and at(k + 3).kind == "p" and at(k + 3).value in _END:
+                routes.add(at(k + 2).value)
+                consumed.update({k, k + 2})
+                continue
+            if (_isp(nxt, ".") and at(k + 2).kind == "id" and at(k + 2).value == "startsWith" and _isp(at(k + 3), "(")
+                    and _lit(at(k + 4)) and _isp(at(k + 5), ")") and at(k + 6).kind == "p" and at(k + 6).value in _END):
+                routes.add(at(k + 4).value + "*")
+                consumed.update({k, k + 4})
+                continue
+            if (_isp(nxt, ".") and at(k + 2).kind == "id" and at(k + 2).value == "match" and _isp(at(k + 3), "(")
+                    and at(k + 4).kind == "re" and _isp(at(k + 5), ")") and at(k + 6).kind == "p" and at(k + 6).value in _END):
+                pattern = _pattern_route(at(k + 4).value)
+                if pattern is not None:
+                    routes.add(pattern)
+                    consumed.update({k, k + 4})
+                    continue
+        if (first is not None and _isp(at(first - 1), *_CMP) and _lit(at(first - 2)) and start(first - 3)
+                and nxt.kind == "p" and nxt.value in _END):
+            routes.add(at(first - 2).value)
+            consumed.update({k, first - 2})
+            continue
+        path_reads.append(_render(toks[max(0, k - 5):k + 4]))  # any other read of a path: reviewed one by one
+
+    for k, t in enumerate(toks):
+        if t.kind != "id":
+            continue
+        v = t.value
+        if v in _PROVIDER_KEYS and _isp(at(k + 1), ":") and not member(k):
+            if _lit(at(k + 2)) and at(k + 3).kind == "p" and at(k + 3).value in _END:
+                routes.add(at(k + 2).value)
+                consumed.add(k + 2)
+            else:
+                unknown.append(f"{name}:{t.line}: {v} is not one literal path (unknown dispatch construct)")
+        elif v == "OAuthProvider" and at(k - 1).kind == "id" and at(k - 1).value == "new":
+            routes.add("/.well-known/oauth-authorization-server")
+        elif v == "resourceMetadata" and _isp(at(k + 1), ":"):
+            routes.add("/.well-known/oauth-protected-resource")
+        if v in HANDLERS and not member(k):
+            prev, nxt = at(k - 1), at(k + 1)
+            method = _isp(nxt, "(") and (_isp(prev, "{", ",", "*") or (prev.kind == "id" and prev.value == "async"))
+            keyed = _isp(nxt, ":") and _isp(prev, "{", ",") and (
+                (at(k + 2).kind == "id" and at(k + 2).value in ("async", "function")) or _isp(at(k + 2), "(")
+                or (at(k + 2).kind == "id" and _isp(at(k + 3), "=>")))
+            if method or keyed:
+                handlers.add(v)
+        if v == "addEventListener" and _isp(at(k + 1), "(") and at(k + 2).kind == "str":
+            handlers.add(at(k + 2).value)
+        if v in _FORBIDDEN and not (v == "self" and member(k)):
+            unknown.append(f"{name}:{t.line}: {_FORBIDDEN[v]} is not allowed in the Worker")
+        if v == "Function" and (_isp(at(k + 1), "(") or at(k - 1).value == "new") and not member(k):
+            unknown.append(f"{name}:{t.line}: new Function is not allowed in the Worker")
+        if v == "import" and _isp(at(k + 1), "("):
+            unknown.append(f"{name}:{t.line}: dynamic import() is not allowed in the Worker")
+        if v in ("fetch", "globalThis") and name != EGRESS_JS and not member(k):
+            prev, nxt = at(k - 1), at(k + 1)
+            definition = v == "fetch" and (
+                (_isp(nxt, "(") and (_isp(prev, "{", ",") or (prev.kind == "id" and prev.value == "async")))
+                or (_isp(nxt, ":") and _isp(prev, "{", ",")))
+            if not definition:
+                unknown.append(f"{name}:{t.line}: the global {v} is used outside {EGRESS_JS} (bypasses the egress allowlist)")
+        if v in ("fetch", "fetchImpl") and _isp(at(k + 1), "(") and not member(k):
+            prev = at(k - 1)
+            if not (_isp(prev, "{", ",") or (prev.kind == "id" and prev.value == "async")):
+                depth, j = 0, k + 2
+                while j < n and not (depth == 0 and _isp(toks[j], ",", ")")):
+                    depth += _isp(toks[j], "(", "[", "{") - _isp(toks[j], ")", "]", "}")
+                    j += 1
+                outbound.append(f"{v}({_render(toks[k + 2:j])})")
+        if v == "import" and not _isp(at(k + 1), "(", ".") and not member(k):
+            j = k + 1
+            while j < n and not (toks[j].kind == "str" and (j == k + 1 or (at(j - 1).kind == "id" and at(j - 1).value == "from"))):
+                j += 1
+            names = [x.value for x in toks[k + 1:j] if x.kind == "id" and x.value not in ("from", "as")]
+            imports.append(f"{at(j).value}: {', '.join(names)}" if names else at(j).value)
+        if v == "export" and _isp(at(k + 1), "*", "{"):
+            j = k + 1
+            while j < n and toks[j].kind != "str" and not _isp(toks[j], ";"):
+                j += 1
+            if at(j).kind == "str":
+                imports.append(f"{at(j).value}: re-export")
+        if v == "EGRESS_ORIGINS" and _isp(at(k + 1), "=") and name == EGRESS_JS:
+            j, egress = k + 2, []
+            while j < n and not _isp(toks[j], ";"):
+                if toks[j].kind == "str":
+                    egress.append(toks[j].value)
+                elif toks[j].kind not in ("id", "p"):
+                    unknown.append(f"{name}:{toks[j].line}: EGRESS_ORIGINS holds a computed entry")
+                j += 1
+    for k, t in enumerate(toks):
+        if t.kind == "str" and t.value == "cloudflare:sockets":
+            unknown.append(f"{name}:{t.line}: raw sockets (cloudflare:sockets) are not allowed in the Worker")
+    literals = sorted(_render([t]) for k, t in enumerate(toks) if _location(t) and k not in consumed)
+    names = Counter(t.value for t in toks if t.kind == "id" and t.value in WATCHED)
+    hosts = {h.lower() for t in toks if t.kind in ("str", "tpl") for h in HOST.findall(t.value)}
+    surface = {"literals": literals, "path_reads": sorted(path_reads), "outbound": sorted(outbound),
+               "imports": sorted(imports), "names": dict(sorted(names.items()))}
+    return {"routes": routes, "handlers": handlers, "hosts": hosts, "egress": egress, "unknown": unknown,
+            "surface": surface}
+
+
+def _worker_files(root: Path) -> list[Path]:
+    src = root / WORKER_SRC
+    return sorted(p for p in src.rglob("*") if p.is_file() and "node_modules" not in p.parts)
+
+
+def worker_analysis(root: Path) -> dict:
+    """The Worker as the guard sees it: routes, scheduled handlers, hosts, egress list, unknown constructs, surface."""
+    routes: set[str] = set()
+    jobs: set[str] = set()
+    hosts: set[str] = set()
+    unknown: list[str] = []
+    surface: dict[str, dict] = {}
+    egress = None
+    for f in _worker_files(root):
+        rel = f.relative_to(root / WORKER_SRC).as_posix()
+        if f.suffix != ".js":
+            unknown.append(f"{rel}: only .js sources are allowed in worker/src")
+            continue
+        a = js_surface(rel, f.read_text(encoding="utf-8"))
+        routes |= a["routes"]
+        hosts |= a["hosts"]
+        unknown += a["unknown"]
+        jobs |= {f"worker-{h}:{rel}" for h in a["handlers"]}
+        surface[rel] = a["surface"]
+        if rel == EGRESS_JS:
+            egress = a["egress"]
+    conf = root / "worker" / "wrangler.toml"
+    if conf.exists():
+        cfg = tomllib.loads(conf.read_text(encoding="utf-8"))
+        jobs |= {f"cron:{c}" for c in cfg.get("triggers", {}).get("crons", [])}
+        jobs |= {f"queue-consumer:{q.get('queue')}" for q in cfg.get("queues", {}).get("consumers", [])}
+        surface["wrangler.toml"] = {"keys": sorted(cfg)}
+    pkg = root / "worker" / "package.json"
+    if pkg.exists():
+        surface["package.json"] = {"dependencies": json.loads(pkg.read_text(encoding="utf-8")).get("dependencies", {})}
+    return {"routes": routes, "jobs": jobs, "hosts": hosts, "unknown": unknown, "surface": surface,
+            "egress": egress}
+
+
 # ---------------------------------------------------------------------------------------------- live inventory
 def worker_routes(root: Path) -> set[str]:
-    """Paths the Worker serves: the literal path comparisons, prefix dispatches (``/app/*``), path patterns
-    (``/app/p/{}/{}``, one ``{}`` per capture group), the OAuth provider's configured endpoints and the metadata
-    documents the provider library serves."""
-    routes: set[str] = set()
-    for js in sorted((root / "worker" / "src").glob("*.js")):
-        text = js.read_text(encoding="utf-8")
-        routes |= set(ROUTE.findall(text)) | set(PROVIDER_ROUTE.findall(text))
-        routes |= {p + "*" for p in PREFIX.findall(text)}
-        routes |= {re.sub(r"\((?:[^()\\]|\\.)*\)", "{}", p.replace("\\/", "/")) for p in PATTERN_ROUTE.findall(text)}
-        if "new OAuthProvider(" in text:
-            routes.add("/.well-known/oauth-authorization-server")
-        if "resourceMetadata:" in text:
-            routes.add("/.well-known/oauth-protected-resource")
-    return routes
+    """Paths the Worker serves: literal path comparisons (either quote style), prefix dispatches (``/app/*``), path
+    patterns (``/app/p/{}/{}``), the OAuth provider's configured endpoints and the metadata documents it serves."""
+    return worker_analysis(root)["routes"]
 
 
 def worker_hosts(root: Path) -> set[str]:
-    hosts: set[str] = set()
-    for js in sorted((root / "worker" / "src").glob("*.js")):
-        hosts |= {h.lower() for h in HOST.findall(js.read_text(encoding="utf-8"))}
-    return hosts
+    return worker_analysis(root)["hosts"]
 
 
 def scheduled_jobs(root: Path) -> set[str]:
-    """Cron triggers of the Worker configuration and any scheduled handler in the Worker source."""
-    jobs: set[str] = set()
-    conf = root / "worker" / "wrangler.toml"
-    if conf.exists():
-        triggers = tomllib.loads(conf.read_text(encoding="utf-8")).get("triggers", {})
-        jobs |= {f"cron:{c}" for c in triggers.get("crons", [])}
-    for js in sorted((root / "worker" / "src").glob("*.js")):
-        if SCHEDULED.search(js.read_text(encoding="utf-8")):
-            jobs.add(f"worker-scheduled:{js.name}")
-    return jobs
+    """Cron triggers and queue consumers of the Worker configuration and any event handler in the Worker source."""
+    return worker_analysis(root)["jobs"]
+
+
+# ---------------------------------------------------------------------------------------------- product network
+# Modules that open connections, run processes or load code at run time. ``urllib.parse`` and ``http`` constants are
+# not among them; a bare ``import urllib`` or ``import http`` is, because the package reaches its network modules.
+NET_MODULES = ("socket", "socketserver", "ssl", "http.client", "http.server", "urllib.request", "urllib3", "ftplib",
+               "smtplib", "imaplib", "poplib", "telnetlib", "nntplib", "xmlrpc", "asyncio", "selectors", "requests",
+               "httpx", "aiohttp", "httplib2", "websocket", "websockets", "grpc", "google", "googleapiclient", "boto3",
+               "botocore", "paramiko", "pycurl", "webbrowser", "subprocess", "multiprocessing", "concurrent", "pty",
+               "ctypes", "cffi", "importlib", "runpy", "code", "pydoc")
+_OS_PROCESS = re.compile(r"^(system|popen|fork|forkpty|exec\w*|spawn\w*|posix_spawn\w*|startfile)$")
+_DYNAMIC = ("__import__", "exec", "eval", "compile", "breakpoint")
+
+
+def _net_module(name: str) -> bool:
+    return name in ("urllib", "http") or any(name == m or name.startswith(m + ".") for m in NET_MODULES)
+
+
+def network_surface(path: Path) -> list[str]:
+    """The network, process and dynamic-code capabilities of one Python module, read with ``ast``."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found |= {f"import {a.name}" for a in node.names if _net_module(a.name)}
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            for a in node.names:
+                full = f"{node.module}.{a.name}"
+                if _net_module(node.module) or _net_module(full):
+                    found.add(f"import {full if _net_module(full) and not _net_module(node.module) else node.module}")
+                if node.module == "os" and _OS_PROCESS.match(a.name):
+                    found.add(f"call os.{a.name}")
+        elif isinstance(node, ast.Call):
+            f = node.func
+            if isinstance(f, ast.Name) and f.id in _DYNAMIC:
+                found.add(f"call {f.id}")
+            elif (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "os"
+                  and _OS_PROCESS.match(f.attr)):
+                found.add(f"call os.{f.attr}")
+    return sorted(found)
+
+
+def _product_files(root: Path) -> list[Path]:
+    files = [p for app in PRODUCT_APPS for p in (root / app).rglob("*.py") if "tests" not in p.relative_to(root).parts]
+    if (root / "manage.py").exists():
+        files.append(root / "manage.py")
+    return sorted(files)
+
+
+def product_network(root: Path) -> dict[str, list[str]]:
+    out = {}
+    for p in _product_files(root):
+        surface = network_surface(p)
+        if surface:
+            out[p.relative_to(root).as_posix()] = surface
+    return out
+
+
+def operator_egress(root: Path) -> list[str] | None:
+    """``EGRESS_HOSTS`` of the Operator's runtime allowlist (``tfai_site/egress.py``), read with ``ast``."""
+    path = root / OPERATOR_EGRESS
+    if not path.exists():
+        return None
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "EGRESS_HOSTS" for t in node.targets):
+            try:
+                return sorted(ast.literal_eval(node.value.args[0] if isinstance(node.value, ast.Call) else node.value))
+            except (ValueError, IndexError, AttributeError):
+                return ["<computed>"]
+    return None
 
 
 def _module_files(root: Path) -> dict[str, Path]:
@@ -150,15 +619,39 @@ def product_hosts(root: Path) -> set[str]:
 def collect(root: Path, tools: list[tuple[str, bool]], harness: set[str]) -> dict:
     """The live inventory. ``tools`` are the catalogue rows (name, read_only) read from the database; ``harness`` the
     named routes of the Django URLconf (the local test harness; no server-rendered UI in production)."""
+    w = worker_analysis(root)
     return {
         "tools": {name: {"read_only": bool(ro)} for name, ro in tools},
-        "worker_routes": {r: {} for r in worker_routes(root)},
+        "worker_routes": {r: {} for r in w["routes"]},
         "harness_routes": {r: {} for r in harness},
-        "scheduled_jobs": {j: {} for j in scheduled_jobs(root)},
+        "scheduled_jobs": {j: {} for j in w["jobs"]},
         "operator_commands": {c: {"hosts": sorted(h)} for c, h in operator_commands(root).items()},
-        "worker_hosts": sorted(worker_hosts(root)),
+        "worker_hosts": sorted(w["hosts"]),
         "product_hosts": sorted(product_hosts(root)),
+        # WP00-REV-002: the closed surfaces and the runtime allowlists
+        "worker_unknown": w["unknown"],
+        "worker_surface": w["surface"],
+        "worker_egress": w["egress"],
+        "product_network": product_network(root),
+        "operator_egress": operator_egress(root),
     }
+
+
+def static_inventory(root: Path, reg: dict) -> dict:
+    """The inventory of every surface that needs no database: the catalogue tools and the harness routes are taken
+    from the registry (``tests/test_wp00_scope_guard.py`` checks them against the database and the URLconf)."""
+    ro = set(reg["read_only_effects"])
+    return collect(root, [(n, e.get("effect") in ro) for n, e in reg["tools"].items()], set(reg["harness_routes"]))
+
+
+def _diff(live, declared) -> str:
+    if isinstance(live, list) and isinstance(declared, list):
+        a, b = Counter(live), Counter(declared)
+        return f"added {sorted((a - b).elements())}, removed {sorted((b - a).elements())}"
+    if isinstance(live, dict) and isinstance(declared, dict):
+        keys = sorted(set(live) | set(declared))
+        return ", ".join(f"{k}: {declared.get(k)} -> {live.get(k)}" for k in keys if live.get(k) != declared.get(k))
+    return f"{declared!r} -> {live!r}"
 
 
 # ---------------------------------------------------------------------------------------------- the check
@@ -213,4 +706,75 @@ def check(inv: dict, reg: dict) -> list[str]:
             problems.append(f"source contacts {host}, which is not on the host allowlist")
         if any(d.search(host) for d in deny):
             problems.append(f"source contacts {host}, a filing, ledger or payment service")
+    problems += _closed_surfaces(inv, reg, allow, deny)
     return problems
+
+
+def _closed_surfaces(inv: dict, reg: dict, allow: set[str], deny: list) -> list[str]:
+    """WP00-REV-002: the reviewed Worker surface, the product network surface and the runtime egress allowlists."""
+    problems = [f"worker source {u}" for u in inv["worker_unknown"]]
+    live, declared = inv["worker_surface"], reg.get("worker_surface", {})
+    for f in sorted(set(live) - set(declared)):
+        problems.append(f"worker source {f} is not in the reviewed surface (unreviewed file)")
+    for f in sorted(set(declared) - set(live)):
+        problems.append(f"worker source {f} is in the reviewed surface but does not exist (stale registry entry)")
+    for f in sorted(set(live) & set(declared)):
+        for key in sorted(set(live[f]) | set(declared[f])):
+            if live[f].get(key) != declared[f].get(key):
+                problems.append(f"worker source {f}: {key} differs from the reviewed surface "
+                                f"({_diff(live[f].get(key), declared[f].get(key))})")
+    live, declared = inv["product_network"], reg.get("product_network", {})
+    for f in sorted(set(live) | set(declared)):
+        if live.get(f) != declared.get(f):
+            problems.append(f"product network surface of {f} differs from the reviewed surface "
+                            f"({_diff(live.get(f, []), declared.get(f, []))})")
+    egress = reg.get("egress", {})
+    if inv["worker_egress"] != egress.get("worker_origins"):
+        problems.append(f"worker egress allowlist {inv['worker_egress']} differs from the registry "
+                        f"{egress.get('worker_origins')}")
+    operator_hosts = sorted(set().union(*(set(e.get("hosts", [])) for e in reg["operator_commands"].values())))
+    if inv["operator_egress"] != operator_hosts:
+        problems.append(f"operator egress allowlist {inv['operator_egress']} differs from the hosts declared for the "
+                        f"Operator commands {operator_hosts}")
+    origins = [o for o in egress.get("worker_origins") or [] if isinstance(o, str)]
+    for host in sorted({re.sub(r"^https://", "", o) for o in origins} | set(inv["operator_egress"] or [])):
+        if host not in allow:
+            problems.append(f"egress allowlist admits {host}, which is not on the host allowlist")
+        if any(d.search(host) for d in deny):
+            problems.append(f"egress allowlist admits {host}, a filing, ledger or payment service")
+    for o in origins:
+        if not re.fullmatch(r"https://[a-z0-9.-]+", o):
+            problems.append(f"worker egress origin {o!r} is not an https origin")
+    return problems
+
+
+def surface(root: Path) -> dict:
+    """What a reviewer compares with the registry after a change (``--surface``)."""
+    w = worker_analysis(root)
+    return {"worker_routes": sorted(w["routes"]), "scheduled_jobs": sorted(w["jobs"]), "worker_hosts": sorted(w["hosts"]),
+            "worker_unknown": w["unknown"], "worker_egress": w["egress"], "worker_surface": w["surface"],
+            "product_network": product_network(root), "operator_egress": operator_egress(root),
+            "operator_commands": {c: sorted(h) for c, h in sorted(operator_commands(root).items())}}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="TaxFinanceAI scope guard (FSD 1.0 FU-24; WP00-REV-002)")
+    ap.add_argument("--surface", action="store_true", help="print the live surfaces as JSON for review and exit")
+    ap.add_argument("--root", type=Path, default=ROOT)
+    args = ap.parse_args(argv)
+    if args.surface:
+        print(json.dumps(surface(args.root), indent=2, sort_keys=True))
+        return 0
+    reg = load_registry(args.root)
+    problems = check(static_inventory(args.root, reg), reg)
+    for p in problems:
+        print(f"VIOLATION {p}")
+    print(f"SCOPE_GUARD {'FAIL' if problems else 'PASS'}: Worker routes, scheduled jobs, Operator commands, hosts, "
+          "the reviewed Worker and product network surfaces and the egress allowlists"
+          f"{'' if problems else ' match the registry'} (catalogue tools and harness routes: "
+          "tests/test_wp00_scope_guard.py)")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
