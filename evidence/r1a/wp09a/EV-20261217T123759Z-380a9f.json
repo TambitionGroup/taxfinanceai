@@ -1,0 +1,38 @@
+{
+ "actual": "942 passed, 2 skipped (docker daemon unavailable); retest of the FAIL at 2010d1a: the trace test passes after the regeneration and the two install tests pass with the worktree's .venv",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs (a detached worktree of 0390052 with .venv linked)",
+ "commit": "039005290f860d3571dc1da7d03df2560d0dcd1b",
+ "created_at": "2026-12-17T12:37:59Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_0390052.log",
+  "sha256": "76e085f6ddec5bc08c36d061ffad5e7406126024a54888d2007620ec54133226"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T123759Z-380a9f",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-015",
+  "OPS-006"
+ ],
+ "retest_of": "EV-20261217T122808Z-f1d165",
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}
