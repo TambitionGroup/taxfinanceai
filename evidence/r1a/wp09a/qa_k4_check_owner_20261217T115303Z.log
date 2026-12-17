@@ -1,0 +1,12 @@
+# K4 on real Google Drive, third part (revocation and the refused night): WP-09a commit 8dd385c, QA Neon project and QA
+# Worker, Owner-run 2026-12-17. Executed by the Owner (Walter) per docs/runbook/TFAI_K4_Backup_Setup.md §8 in the WSL
+# Ubuntu-24.04 terminal and his Google account: release/qa/qa_run.sh 8dd385c --k4-revoke (revokes the agent and deletes
+# the registration code file), tfaiBackupNight run once by hand in the Apps Script editor, then
+# release/qa/qa_run.sh 8dd385c --k4-check. The summary block was pasted into the project thread at 11:53 UTC and is
+# copied here by the builder. The QA Worker URL, local paths, the Drive folder id and the registration code are not part
+# of it. The Apps Script log line of the refused night was not pasted; K3's refusal count in the summary shows it
+# (E-AGENT-REVOKED: 1), and no run was recorded after the revocation.
+#
+# qa_run.sh 8dd385c --k4-check
+TFAI-QA-K4-SUMMARY v1
+{"format":"tfai-qa-k4/1","run_id":"20261217T115303Z","prepared_at_commit":"8dd385cc0ab392530b7b8cc4547a8188c70fff48","check_commit":"8dd385cc0ab392530b7b8cc4547a8188c70fff48","database":"tfai_qa_8dd385c_u12170147","agent":{"status":"REVOKED","revoked":true},"result":"PASS","checks":{"backup_authority":true,"set_written_and_completed":true,"drive_reverified_and_released":true,"no_refused_tool_call":true,"skipped_unchanged_after_release":true,"staging_empty_unless_a_set_is_open":true,"no_signed_request_refused":true,"refused_after_revoke":true,"no_run_after_revoke":true},"runs":["MATERIALIZED 02:12:27Z","UPLOADING 02:12:29Z","COMPLETE 02:13:27Z","RELEASED 02:13:46Z","SKIPPED_UNCHANGED 02:13:46Z","SKIPPED_UNCHANGED 07:54:04Z"],"sets":[{"state":"RELEASED","parts":27,"cipher_bytes":121120,"drive_verified":true,"pruned":false}],"refusals":{"E-AGENT-REVOKED":1}}
