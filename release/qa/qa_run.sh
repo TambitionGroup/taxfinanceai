@@ -152,10 +152,11 @@ git -C "$REPO" rev-parse -q --verify "refs/tags/$R0_TAG^{commit}" >/dev/null || 
 FULL="$(git -C "$REPO" rev-parse -q --verify "$COMMIT^{commit}")" || die "commit $COMMIT is not in this clone (git fetch origin <branch>)"
 SHORT="${FULL:0:7}"
 TMP="$(mktemp -d /tmp/tfai-qa.XXXXXX)"
-LOCK_PID=""; UPG_PID=""; GH=""
+LOCK_PID=""; UPG_PID=""; GH=""; TAIL_PID=""
 cleanup() {
   [ -n "$UPG_PID" ] && kill -KILL -- "-$UPG_PID" 2>/dev/null || true
   [ -n "$LOCK_PID" ] && kill "$LOCK_PID" 2>/dev/null || true
+  [ -n "$TAIL_PID" ] && kill -TERM -- "-$TAIL_PID" 2>/dev/null || true
   git -C "$REPO" worktree remove --force "$TMP/r0" >/dev/null 2>&1 || true
   git -C "$REPO" worktree remove --force "$TMP/rel" >/dev/null 2>&1 || true
   rm -rf "$TMP"
@@ -400,11 +401,22 @@ else
   [ -n "$ORIGIN" ] || die "deployed, but the workers.dev URL was not found in the output"
   echo "Deployed $WORKER_NAME (version ${VERSION_ID:-unknown})"
   sleep 10
-  TAIL="$RUN/tail.jsonl"; : > "$TAIL"
-  npx wrangler tail "$WORKER_NAME" --format json > "$TAIL" 2>/dev/null &
+  # `wrangler tail --format json` prints nothing when it connects, so the tail counts as ready at its first event:
+  # /healthz is called until one arrives (at most 90 s). Its own process group, so that stopping it stops wrangler
+  # too (an orphaned tail keeps its session open); its messages kept in tail.err.
+  TAIL="$RUN/tail.jsonl"; TAIL_ERR="$RUN/tail.err"; : > "$TAIL"; : > "$TAIL_ERR"
+  setsid npx wrangler tail "$WORKER_NAME" --format json > "$TAIL" 2> "$TAIL_ERR" &
   TAIL_PID=$!
-  sleep 12
   C="curl -s --max-time 20"
+  tail_events() { jq -s '[.[] | select(type=="object" and .outcome)] | length' "$TAIL" 2>/dev/null || echo 0; }
+  TAIL_READY_S=""
+  for i in $(seq 1 30); do
+    kill -0 "$TAIL_PID" 2>/dev/null || break
+    $C -o /dev/null "$ORIGIN/healthz?warmup=$i" || true
+    sleep 3
+    if [ "$(tail_events)" -gt 0 ]; then TAIL_READY_S=$((i * 3)); break; fi
+  done
+  EV_WARMUP="$(tail_events)"
   HEALTH="$($C "$ORIGIN/healthz" || true)"
   REG="$($C -o /dev/null -w '%{http_code}' -X POST "$ORIGIN/register" -H 'content-type: application/json' \
     -d '{"client_name":"tfai-qa-probe","redirect_uris":["https://example.invalid/cb"],"token_endpoint_auth_method":"none"}' || true)"
@@ -426,8 +438,21 @@ else
     $C -o /dev/null "$ORIGIN/healthz?n=$i" || true; $C -o /dev/null -X POST "$ORIGIN/mcp" -d '{}' || true
     $C -o /dev/null "$ORIGIN/.well-known/oauth-authorization-server" || true; sleep 0.5
   done
-  sleep 15
-  kill "$TAIL_PID" 2>/dev/null || true; wait "$TAIL_PID" 2>/dev/null || true
+  # the 36 calls above: wait until 30 of them have arrived, or until none has arrived for 8 s after the first one
+  # (at most 60 s; earlier runs saw 32 to 35 of 37 calls)
+  LAST_N=-1; SAME=0
+  for _ in $(seq 1 30); do
+    kill -0 "$TAIL_PID" 2>/dev/null || break
+    N=$(( $(tail_events) - EV_WARMUP ))
+    [ "$N" -ge 30 ] && break
+    if [ "$N" -eq "$LAST_N" ] && [ "$N" -gt 0 ]; then SAME=$((SAME + 1)); [ "$SAME" -ge 4 ] && break; else SAME=0; fi
+    LAST_N="$N"; sleep 2
+  done
+  kill -TERM -- "-$TAIL_PID" 2>/dev/null || kill "$TAIL_PID" 2>/dev/null || true
+  wait "$TAIL_PID" 2>/dev/null || true; TAIL_PID=""
+  # account ids in wrangler's messages are masked before they are shown
+  [ -n "$TAIL_READY_S" ] || echo "wrangler tail saw no event within 90 s; its messages: $(tail -c 400 "$TAIL_ERR" \
+    | sed -E 's/[0-9a-f]{32}/<id>/g' | tr '\n' ' ')"
   OUTCOMES="$(jq -sc '[.[] | select(type=="object" and .outcome) | .outcome] | group_by(.) | map({(.[0]): length}) | add // {}' "$TAIL" 2>/dev/null || echo '{}')"
   EVENTS="$(jq -s '[.[] | select(type=="object" and .outcome)] | length' "$TAIL" 2>/dev/null || echo 0)"
   CHECKS_W="$(jq -n --arg h "$HEALTH" --arg want "$HEAD_WANT" --arg reg "$REG" --arg mcp "$MCP" --arg app "$APP" \
