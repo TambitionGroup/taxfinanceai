@@ -541,7 +541,8 @@ def test_a_record_of_another_company_or_set_does_not_verify_and_a_failed_one_abo
     assert refused(submit({**rec_b, "format": "TFAI-BACKUP-2"}, "rec-fmt.json")).startswith("E-BK-FORMAT")
     assert row(rz, rid)["state"] == "BACKED_UP"  # none of these changes the request
     # a record of this set whose company does not equal the snapshot (B's digests under C's id): aborted
-    forged = {**rec_b, "company_digests": {c.cid: rec_b["company_digests"][b.cid]}}
+    forged_digests = {c.cid: rec_b["company_digests"][b.cid]}
+    forged = {**rec_b, "company_digests": forged_digests, "restore": {**rec_b["restore"], "company_digests": forged_digests}}
     msg = refused(submit(forged, "rec-forged.json"))
     assert msg.startswith("E-RESET-VERIFY-MISMATCH"), msg
     q = row(rz, rid)
@@ -552,8 +553,9 @@ def test_a_record_of_another_company_or_set_does_not_verify_and_a_failed_one_abo
     rid = request(rz, "RZC")
     sid = night(rz)["set_id"]
     q = row(rz, rid)
-    failed = {**rec_b, "set_id": sid, "result": "FAILED", "checks": {**rec_b["checks"], "foreign_keys": False},
-              "company_digests": {c.cid: q["snapshot"]}}
+    digests = {c.cid: q["snapshot"]}
+    failed = {**rec_b, "set_id": sid, "result": "FAILED", "checks": {**rec_b["checks"], "foreign_keys_validated": False},
+              "company_digests": digests, "restore": {**rec_b["restore"], "set_id": sid, "company_digests": digests}}
     msg = refused(submit(failed, "rec-failed.json", rid))
     assert msg.startswith("E-RESET-VERIFY-MISMATCH"), msg
     q = row(rz, rid)
@@ -598,8 +600,8 @@ def test_the_migration_is_reversible_only_while_the_reset_log_is_empty(rz):
     assert t.sql("SELECT count(*) FROM pg_proc WHERE proname LIKE 'tfai\\_reset\\_%%' OR proname LIKE 'tfai\\_tool\\_reset%%' "
                  "OR proname = ANY (%s)", [["tfai_company_frozen", "tfai_ctx_signin_at", "tfai_call_signin_at",
                                             "audit_digest", "reset_digest", "digest_diff", "reset_ready", "reset_stale",
-                                            "reset_backed_up", "reset_verify", "reset_abort", "reset_execute",
-                                            "tfai_company_write_block"]]) == [(0,)]
+                                            "reset_backed_up", "reset_verify", "reset_record_problem", "reset_abort",
+                                            "reset_execute", "tfai_company_write_block"]]) == [(0,)]
     assert t.sql("SELECT count(*) FROM tfai_tool WHERE name LIKE 'reset_%%'") == [(0,)]
     assert t.sql("SELECT count(*) FROM pg_attribute WHERE attrelid = 'tfai_tool'::regclass AND attname = 'while_frozen'"
                  ) == [(0,)]

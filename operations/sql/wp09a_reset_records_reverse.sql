@@ -22,7 +22,7 @@ SET search_path = pg_catalog, pg_temp
 AS $f$
 DECLARE
   r public.tfai_reset_request; s record; v_comp jsonb; v_bad jsonb; v_why text; v_now timestamptz := public.tfai_clock();
-  v_res jsonb;
+  v_res jsonb; v_form text;
 BEGIN
   PERFORM public.tfai_reset_expire(NULL);
   SELECT * INTO r FROM public.tfai_reset_request WHERE request_id = p_request FOR UPDATE;
@@ -39,6 +39,10 @@ BEGIN
   IF jsonb_typeof(v_comp) IS DISTINCT FROM 'object' THEN
     RETURN jsonb_build_object('ok', false, 'code', 'E-RESET-VERIFY-COMPANY', 'company_id', r.subject_company);
   END IF;
+  v_form := tfai_bk.reset_record_problem(p_record);
+  IF v_form IS NOT NULL THEN  -- W9A2-REV-001: an incomplete record is refused; the request waits
+    RETURN jsonb_build_object('ok', false, 'code', 'E-RESET-VERIFY-RECORD', 'reason', v_form);
+  END IF;
   SELECT b.state, b.manifest_sha256, b.data_sha256, b.manifest -> 'instance' ->> 'instance_uid' AS uid INTO s
     FROM tfai_bk.backup_set b WHERE b.set_id = r.set_id;
   IF s.state IS NULL OR s.state NOT IN ('COMPLETE', 'RELEASED') THEN
@@ -47,7 +51,6 @@ BEGIN
   v_bad := tfai_bk.digest_diff(r.snapshot, v_comp);
   v_why := CASE
     WHEN (p_record ->> 'result') IS DISTINCT FROM 'VERIFIED' THEN 'the restore was not verified'
-    WHEN jsonb_typeof(p_record -> 'checks') IS DISTINCT FROM 'object' THEN 'the record has no restore checks'
     WHEN EXISTS (SELECT 1 FROM jsonb_each(p_record -> 'checks') c WHERE c.value IS DISTINCT FROM 'true'::jsonb)
       THEN 'a restore check failed'
     WHEN (p_record ->> 'manifest_sha256') IS DISTINCT FROM s.manifest_sha256 THEN 'the restored manifest is not the set''s'

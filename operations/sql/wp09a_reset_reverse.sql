@@ -12,7 +12,8 @@ $chk$;
 DELETE FROM public.tfai_tool
  WHERE name IN ('reset_request', 'reset_status', 'reset_preview', 'reset_confirm', 'reset_cancel');
 
-DROP FUNCTION tfai_bk.reset_verify(uuid, jsonb), tfai_bk.reset_abort(uuid, text, text);
+DROP FUNCTION tfai_bk.reset_verify(uuid, jsonb), tfai_bk.reset_abort(uuid, text, text),
+  tfai_bk.reset_record_problem(jsonb);
 
 GRANT CREATE ON SCHEMA tfai_bk TO tfai_bk_owner;
 SET LOCAL ROLE tfai_bk_owner;

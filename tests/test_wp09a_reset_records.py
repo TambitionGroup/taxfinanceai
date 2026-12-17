@@ -222,7 +222,7 @@ def test_the_restore_verification_writes_a_readable_copy_beside_the_set(rr):
 
 @pytest.mark.req("OPS-015")
 @pytest.mark.req("NFR-013")
-def test_k3_takes_the_verification_only_with_the_readable_copy_of_the_request(rr):
+def test_k3_takes_the_verification_only_as_a_complete_record_with_the_readable_copy_of_the_request(rr):
     b = rr["books"]["RRB"]
     rid = request(rr, "RRB")
     sid = night(rr)["set_id"]
@@ -245,6 +245,39 @@ def test_k3_takes_the_verification_only_with_the_readable_copy_of_the_request(rr
         assert (r["ok"], r["code"], r["file"]) == (False, "E-RESET-VERIFY-COPY", good["file"]), (copy, r)
     assert row(rr, rid)["state"] == "BACKED_UP"
     assert steps(rr, rid) == ["REQUESTED", "BACKED_UP"]
+    # W9A2-REV-001: a record that is not complete is refused and the request waits for the Operator's record. Each
+    # variant carries a good copy, so only the record itself can refuse it: no checks, made-up checks, a missing or extra
+    # read-back check, a check that is not true or false, no target, no preparation, a restore section that is not the
+    # restore the record reports, no result
+    full = {**rec, "readable_copy": good}
+    names = sorted(rec["checks"])
+    assert len(names) == 13 and all(v is True for v in rec["checks"].values())
+    variants = [("checks", {}), ("checks", {"anything": True}), ("checks", [True] * 13), ("checks", None),
+                ("checks", {**rec["checks"], "anything": True})]
+    variants += [("checks", {k: True for k in names if k != gone}) for gone in names]
+    variants += [("checks", {**rec["checks"], names[0]: v}) for v in ("true", 1, None, {})]
+    variants += [("target", None), ("target", {**rec["target"], "attempt_no": "1"}),
+                 ("target", {**rec["target"], "database": ""}), ("target", {**rec["target"], "instance_epoch": "x"}),
+                 ("target", {k: v for k, v in rec["target"].items() if k != "database"}),
+                 ("target", {**rec["target"], "instance_epoch":
+                             rr["src"].sql("SELECT instance_epoch::text FROM tfai_instance")[0][0]}),
+                 ("prepared", None), ("restore", None), ("restore", {**rec["restore"], "data_sha256": "b" * 64}),
+                 ("restore", {**rec["restore"], "set_id": rr["first_set"]}),
+                 ("restore", {**rec["restore"], "format": "TFAI-BACKUP-2"}),
+                 ("restore", {**rec["restore"], "company_digests": {**rec["company_digests"], other: {}}}),
+                 ("result", None), ("result", "PASSED")]
+    for key, value in variants:
+        bad = {k: v for k, v in full.items() if k != key} if value is None else {**full, key: value}
+        r = k3_verify(rr, rid, bad)
+        assert (r["ok"], r["code"]) == (False, "E-RESET-VERIFY-RECORD"), (key, value, r)
+    assert row(rr, rid)["state"] == "BACKED_UP"
+    assert steps(rr, rid) == ["REQUESTED", "BACKED_UP"]
+    assert rr["src"].sql("SELECT restore_verified_at FROM tfai_bk.backup_set WHERE set_id = %s", [sid]) == [(None,)]
+    p = rr["web"]["RRB"].signin().call("reset_preview", company_id=b.cid, request_id=rid)
+    assert (p["ok"], p["code"]) == (False, "E-RESET-NOT-VERIFIED"), p
+    r = rr["web"]["RRB"].call("reset_confirm", company_id=b.cid, request_id=rid, set_id=sid, preview_sha256="a" * 64,
+                              typed_name=legal_name(rr, "RRB"), confirm=True)
+    assert r["ok"] is False and row(rr, rid)["state"] == "BACKED_UP", r
     # a record that is not a clean restore still ends the request, whatever it says about the copy
     # (tests/test_wp09a_reset.py); the record of the Operator's command with the copy verifies it
     res = verify(rr, rid, fresh(rr, "rrb2"))

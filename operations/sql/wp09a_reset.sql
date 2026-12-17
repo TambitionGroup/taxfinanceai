@@ -873,6 +873,51 @@ RESET ROLE;
 REVOKE CREATE ON SCHEMA tfai_bk FROM tfai_bk_owner;
 
 -- ---------------------------------------------------------------------------- Operator functions (tfai_migrator)
+-- The form of a restore verification record (review TFAI-RR-R1A-WP09A2-001, W9A2-REV-001): NULL when it is complete,
+-- else why not. Its checks are exactly the read-back checks of tfai_recover (operations/recover.py read_back), each
+-- once and as true or false, no other; its result is VERIFIED or FAILED; it names the restore target (database, attempt
+-- number and the target's new instance epoch, which is not this installation's), the preparation, and a restore
+-- section of the same set with the same data hash and company digests as the record. A record that fails here is
+-- refused and the request waits for the record verify-company writes. K3 still cannot prove that the restore ran
+-- (reading 37): these checks make a truncated, hand-made or inconsistent record fail closed.
+CREATE FUNCTION tfai_bk.reset_record_problem(p_record jsonb) RETURNS text
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $f$
+  SELECT CASE
+    WHEN jsonb_typeof(p_record -> 'checks') IS DISTINCT FROM 'object' THEN 'the record has no restore checks'
+    WHEN (SELECT array_agg(k ORDER BY k COLLATE "C") FROM jsonb_object_keys(p_record -> 'checks') k)
+         IS DISTINCT FROM ARRAY['agents_revoked', 'attempt_restored', 'connections_revoked',
+                  'every_company_quarantined', 'excluded_tables_empty', 'forced_rls_as_before',
+                  'foreign_keys_validated', 'instance_quarantined', 'invitations_expired',
+                  'owner_sees_no_rows_under_forced_rls', 'schema_fingerprint_equal', 'sequences_not_behind_the_set',
+                  'triggers_as_before']::text[]
+      THEN 'the restore checks are not the read-back checks'
+    WHEN EXISTS (SELECT 1 FROM jsonb_each(p_record -> 'checks') c WHERE jsonb_typeof(c.value) <> 'boolean')
+      THEN 'a restore check is not true or false'
+    WHEN (p_record ->> 'result') IS NULL OR (p_record ->> 'result') NOT IN ('VERIFIED', 'FAILED')
+      THEN 'the record has no result'
+    WHEN jsonb_typeof(p_record -> 'target') IS DISTINCT FROM 'object'
+      OR jsonb_typeof(p_record -> 'target' -> 'database') IS DISTINCT FROM 'string'
+      OR NOT coalesce(length(p_record -> 'target' ->> 'database') BETWEEN 1 AND 63, false)
+      OR jsonb_typeof(p_record -> 'target' -> 'attempt_no') IS DISTINCT FROM 'number'
+      OR NOT coalesce((p_record -> 'target' ->> 'attempt_no') ~ '^[1-9][0-9]{0,8}$', false)
+      OR NOT coalesce((p_record -> 'target' ->> 'instance_epoch')
+                      ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', false)
+      THEN 'the record names no restore target'
+    WHEN (p_record -> 'target' ->> 'instance_epoch') IN (SELECT i.instance_epoch::text FROM public.tfai_instance i)
+      THEN 'the record''s target is this installation'
+    WHEN jsonb_typeof(p_record -> 'prepared') IS DISTINCT FROM 'object' THEN 'the record has no restore preparation'
+    WHEN jsonb_typeof(p_record -> 'restore') IS DISTINCT FROM 'object'
+      OR (p_record -> 'restore' ->> 'format') IS DISTINCT FROM 'TFAI-BACKUP-3'
+      OR (p_record -> 'restore' ->> 'set_id') IS DISTINCT FROM (p_record ->> 'set_id')
+      OR (p_record -> 'restore' ->> 'data_sha256') IS DISTINCT FROM (p_record ->> 'data_sha256')
+      OR (p_record -> 'restore' -> 'company_digests') IS DISTINCT FROM (p_record -> 'company_digests')
+      THEN 'the record''s restore section is not the restore it reports'
+  END
+$f$;
+REVOKE ALL ON FUNCTION tfai_bk.reset_record_problem(jsonb) FROM PUBLIC;
+
 -- Step 3: the restore verification record of tfai_recover verify-company (TFAI-RESTORE-VERIFICATION-1) for one
 -- request. A record that cannot be this request's (another format, set or company, or a set not yet in Drive) is
 -- refused and changes nothing. A record of this set and company that is not a clean, equal restore aborts the request
@@ -884,7 +929,7 @@ SET search_path = pg_catalog, pg_temp
 AS $f$
 DECLARE
   r public.tfai_reset_request; s record; v_comp jsonb; v_bad jsonb; v_why text; v_now timestamptz := public.tfai_clock();
-  v_res jsonb;
+  v_res jsonb; v_form text;
 BEGIN
   PERFORM public.tfai_reset_expire(NULL);
   SELECT * INTO r FROM public.tfai_reset_request WHERE request_id = p_request FOR UPDATE;
@@ -901,6 +946,10 @@ BEGIN
   IF jsonb_typeof(v_comp) IS DISTINCT FROM 'object' THEN
     RETURN jsonb_build_object('ok', false, 'code', 'E-RESET-VERIFY-COMPANY', 'company_id', r.subject_company);
   END IF;
+  v_form := tfai_bk.reset_record_problem(p_record);
+  IF v_form IS NOT NULL THEN  -- W9A2-REV-001: an incomplete record is refused; the request waits
+    RETURN jsonb_build_object('ok', false, 'code', 'E-RESET-VERIFY-RECORD', 'reason', v_form);
+  END IF;
   SELECT b.state, b.manifest_sha256, b.data_sha256, b.manifest -> 'instance' ->> 'instance_uid' AS uid INTO s
     FROM tfai_bk.backup_set b WHERE b.set_id = r.set_id;
   IF s.state IS NULL OR s.state NOT IN ('COMPLETE', 'RELEASED') THEN
@@ -909,7 +958,6 @@ BEGIN
   v_bad := tfai_bk.digest_diff(r.snapshot, v_comp);
   v_why := CASE
     WHEN (p_record ->> 'result') IS DISTINCT FROM 'VERIFIED' THEN 'the restore was not verified'
-    WHEN jsonb_typeof(p_record -> 'checks') IS DISTINCT FROM 'object' THEN 'the record has no restore checks'
     WHEN EXISTS (SELECT 1 FROM jsonb_each(p_record -> 'checks') c WHERE c.value IS DISTINCT FROM 'true'::jsonb)
       THEN 'a restore check failed'
     WHEN (p_record ->> 'manifest_sha256') IS DISTINCT FROM s.manifest_sha256 THEN 'the restored manifest is not the set''s'
