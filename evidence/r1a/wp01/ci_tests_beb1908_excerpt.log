@@ -1,0 +1,81 @@
+# Excerpt of the automatic CI job (ci.yml, job 'tests') on r1a/wp-09a-backup at beb1908b43b8abb554c326541ec96fd56b1d922e
+# GitHub Actions run 49954367214, job 153973794599, completed 2026-12-17 02:02 UTC. Not independent QA.
+# Lines: the FAILURES section and the summary line; timestamps removed.
+=================================== FAILURES ===================================
+_ test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept _
+
+world = {'i': <tests.b19_world.Inst object at 0x7f4512230f80>, 'owner': {'id': 2, 'email': 'owner-nfr20-8d7328-0392d3@syntheti...33c-e6c8-4f7f-a6cc-b0b7dad94dd8', 'banks': ['78314823', '312368639', '8423136729', '28018111083', '473657504302'], ...}
+
+    @pytest.mark.req("NFR-020")
+    def test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept(world):
+        i, cid = world["i"], world["cid"]
+        leaks, runs = [], []
+        tables = table_rows(i)
+        assert "tfai_txn_line" in tables and "tfai_audit_event" in tables and "tfai_exception" in tables
+        for t, rows in tables.items():
+            if t in EXCLUDED:
+                continue
+            for row in rows:
+                text = json.dumps(row, ensure_ascii=False)
+                leaks += [(t, n, window(n, text)) for n in world["seeds"] if found(n, text)]
+                runs += [(t, k, r, v[:80]) for k, v in free_text(t, row) for r in kept_runs(v)]
+        members = world["backup"]
+        assert "manifest.json" in members and "db/tfai_txn_line.jsonl" in members
+        for name, body in members.items():
+            if name in {f"db/{t}.jsonl" for t in EXCLUDED}:
+                continue
+            leaks += [(name, n, window(n, body)) for n in world["seeds"] if found(n, body)]
+            lines = [json.loads(x) for x in body.splitlines() if x.strip()] if name.endswith(".jsonl") else [json.loads(body)]
+            table = name[3:-6] if name.startswith("db/") else name
+            runs += [(name, k, r, v[:80]) for row in lines for k, v in free_text(table, row) for r in kept_runs(v)]
+        output = "\n".join(world["out"])
+        leaks += [("operator output", n, window(n, output)) for n in world["seeds"] if found(n, output)]
+        assert leaks == [], "\n".join(map(repr, leaks[:12]))
+>       assert runs == [], "\n".join(map(repr, runs[:20]))
+E       AssertionError: ('auth_user', '/email', '7328-0392', 'owner-nfr20-8d7328-0392d3@synthetic.invalid')
+E         ('auth_user', '/username', '7328-0392', 'owner-nfr20-8d7328-0392d3@synthetic.invalid')
+E         ('db/auth_user.jsonl', '/email', '7328-0392', 'owner-nfr20-8d7328-0392d3@synthetic.invalid')
+E         ('db/auth_user.jsonl', '/username', '7328-0392', 'owner-nfr20-8d7328-0392d3@synthetic.invalid')
+E       assert [('auth_user'...tic.invalid')] == []
+E         
+E         Left contains 4 more items, first extra item: ('auth_user', '/email', '7328-0392', 'owner-nfr20-8d7328-0392d3@synthetic.invalid')
+E         
+E         Full diff: (-: missing in left side, +: extra in left side)
+E         - []
+E         + [
+E         +     (
+E         +         'auth_user',
+E         +         '/email',
+E         +         '7328-0392',
+E         +         'owner-nfr20-8d7328-0392d3@synthetic.invalid',
+E         +     ),
+E         +     (
+E         +         'auth_user',
+E         +         '/username',
+E         +         '7328-0392',
+E         +         'owner-nfr20-8d7328-0392d3@synthetic.invalid',
+E         +     ),
+E         +     (
+E         +         'db/auth_user.jsonl',
+E         +         '/email',
+E         +         '7328-0392',
+E         +         'owner-nfr20-8d7328-0392d3@synthetic.invalid',
+E         +     ),
+E         +     (
+E         +         'db/auth_user.jsonl',
+E         +         '/username',
+E         +         '7328-0392',
+E         +         'owner-nfr20-8d7328-0392d3@synthetic.invalid',
+E         +     ),
+E         + ]
+
+tests/test_wp01_masking.py:319: AssertionError
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_install_cloud.py:99: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:122: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:130: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:142: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_wp01_masking.py:339: NOT_EXECUTED: TFAI_PG_LOG names no readable server log for this cluster
+FAILED tests/test_wp01_masking.py::test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept - AssertionError: ('auth_user', '/email', '7328-0392', 'owner-nfr20-8d7328-0392d3@synthetic.invalid')
+1 failed, 937 passed, 5 skipped in 565.10s (0:09:25)
+##[error]Process completed with exit code 1.
