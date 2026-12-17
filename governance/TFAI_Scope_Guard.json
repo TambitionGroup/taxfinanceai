@@ -216,7 +216,7 @@
   },
   "reset_confirm": {
    "effect": "DECISION",
-   "note": "WP-09a FU-33 (b) step 5: second confirmation (typed legal name, set, preview hash, recent sign-in) and the stale check; in increment D1 nothing is cleared"
+   "note": "WP-09a FU-33 (b) steps 5 and 6, (c): second confirmation (typed legal name, set, preview hash, recent sign-in), the stale check, then in the same transaction the reset, archive or deletion of the one company (tfai_bk.reset_execute)"
   },
   "reset_preview": {
    "effect": "RECORD",

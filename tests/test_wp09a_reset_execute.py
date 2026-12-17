@@ -1,0 +1,466 @@
+"""WP-09a part 2, increment D2: the execution of a confirmed reset, archive or deletion request (FSD 1.0 FU-33 (b) step 6
+and (c); OPS-015, OPS-016; NFR-013 (3); AT-075 with its negatives; TFAI-BDR-S3-001 §11).
+
+Three synthetic companies besides the one under test, one of them rich (statements, events, proposals approved and
+posted, a ledger snapshot with its read-back, verified sources with their custody records): a confirmed reset clears every
+record the verified snapshot holds and nothing of another company; an archive clears nothing and refuses every later
+writer; a deletion clears the company and leaves its tombstone, and its backup still restores it. The guards of the
+append-only tables refuse every other DELETE as before. The last company is the executor's own test over every company
+table: one synthetic row in each table the ordinary flow leaves empty (written by the test as the database superuser,
+triggers and foreign keys off), and a request brought to VERIFIED by the test with the snapshot of those rows, since such
+rows cannot pass a restore verification; it says what it is in its name. Synthetic data only."""
+import datetime
+import hashlib
+import json
+import re
+import uuid
+
+import psycopg
+import pytest
+from psycopg.types.json import Json, Jsonb
+
+from operations.bk_local_agent import Agent
+from .b19_world import Books, Inst
+from .conftest import synth_email
+from .test_wp09a_backup import Key, binding_of, bk_login, register_agent
+from .test_wp09a_recover import fresh, recover_cli
+from .test_wp09a_reset import Bg, Web, legal_name, night, request, row, steps, verify, wait_for_lock, write_ok
+
+KEPT_ON_RESET = ("tfai_company", "tfai_membership")
+COMPANY_TABLES = ("SELECT c.relname::text FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace "
+                  "AND c.relkind IN ('r', 'p') AND c.relrowsecurity AND EXISTS (SELECT 1 FROM pg_attribute a "
+                  "WHERE a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped) ORDER BY 1")
+
+
+@pytest.fixture(scope="module")
+def rx(tmp_path_factory, bootstrapped):
+    tmp = tmp_path_factory.mktemp("wp09a-execute")
+    src = Inst("rx", tmp).install()
+    pw = tmp / "first.pw"
+    pw.write_text(uuid.uuid4().hex)
+    src.manage("tfai_bootstrap", "--email", synth_email("first-rx"), "--password-file", str(pw))
+    books = {n: Books(src, n) for n in ("RXA", "RXB", "RXC", "RXD")}
+    a = books["RXA"]
+    a.snapshot(a.entry(a.posted()))  # a posted entry, read back from a ledger snapshot
+    a.approved()  # and one approved proposal still to post
+    books["RXC"].approved()  # a company that keeps its verified sources and custody records throughout
+    web = {n: Web(src, b.owner) for n, b in books.items()}
+    key = Key(tmp / "gnupg")
+    src.manage("tfai_bk", "key-register", "--public-key", str(key.public))
+    root = tmp / "drive"
+    agent = Agent(bk_login(src), register_agent(src, "k4-execute"), root, binding_of(src), batch=50)
+    assert agent.run_cycle()["outcome"] == "MATERIALIZED"
+    w = {"src": src, "tmp": tmp, "books": books, "web": web, "key": key, "root": root, "agent": agent}
+    yield w
+    src.sql("DELETE FROM tfai_clock_override")
+    key.close()
+
+
+# ------------------------------------------------------------------------------------------------------ helpers
+def tables(w):
+    return [t for (t,) in w["src"].sql(COMPANY_TABLES)]
+
+
+def counts(w, cid):
+    """Rows of the company in each company table (the audit table: every row of the company)."""
+    q = " UNION ALL ".join(f"SELECT '{t}', count(*) FROM public.{t} WHERE company_id = %(c)s" for t in tables(w))
+    return dict(w["src"].sql(q, {"c": cid}))
+
+
+def digest(w, n, audit_max):
+    return w["src"].sql("SELECT tfai_bk.reset_digest(%s, %s)", [w["books"][n].cid, audit_max])[0][0]
+
+
+def diff(w, a, b):
+    return w["src"].sql("SELECT tfai_bk.digest_diff(%s::jsonb, %s::jsonb)", [json.dumps(a), json.dumps(b)])[0][0]
+
+
+def audit_max(w):
+    return w["src"].sql("SELECT max(id) FROM tfai_audit_event")[0][0]
+
+
+def company(w, n):
+    return w["src"].sql("SELECT workspace_state, profile_version_current, archived_at FROM tfai_company WHERE id = %s",
+                        [w["books"][n].cid])[0]
+
+
+def verified(w, n, action, label):
+    """A request of company ``n`` brought to VERIFIED by the real night and the Operator's restore verification."""
+    rid = request(w, n, action)
+    sid = night(w)["set_id"]
+    res = verify(w, rid, fresh(w, label))
+    assert res.returncode == 0, res.stderr
+    assert row(w, rid)["state"] == "VERIFIED"
+    return rid, sid
+
+
+def preview(w, n, rid):
+    p = w["web"][n].signin().call("reset_preview", company_id=w["books"][n].cid, request_id=rid)
+    assert p["ok"], p
+    return p
+
+
+def confirm(w, n, rid, p, conn=None):
+    return w["web"][n].call("reset_confirm", conn=conn, company_id=w["books"][n].cid, request_id=rid,
+                            set_id=p["preview"]["set_id"], preview_sha256=p["preview_sha256"],
+                            typed_name=p["preview"]["legal_name"], confirm=True)
+
+
+# ----------------------------------------------------------------------------------- FU-33 (b) step 6: the reset
+@pytest.mark.req("OPS-015")
+@pytest.mark.req("OPS-016")
+def test_a_confirmed_reset_clears_every_record_of_the_company_and_nothing_of_another(rx):
+    src, a = rx["src"], rx["books"]["RXA"]
+    m0 = audit_max(rx)
+    others = {n: digest(rx, n, m0) for n in ("RXB", "RXC", "RXD")}
+    rid, sid = verified(rx, "RXA", "RESET", "rxt1")
+    snap = row(rx, rid)["snapshot"]
+    held = {k for k, t in snap["tables"].items() if t["rows"]}
+    # the rich company holds records of every R1a area the ordinary flow writes
+    assert {"tfai_account", "tfai_statement", "tfai_txn_line", "tfai_economic_event", "tfai_event_member",
+            "tfai_proposal", "tfai_proposal_version", "tfai_confirmation", "tfai_posting_attestation",
+            "tfai_ledger_snapshot", "tfai_ledger_row", "tfai_readback", "tfai_source_record", "tfai_source_batch",
+            "tfai_custody_binding", "tfai_verification_receipt", "tfai_csv_mapping", "tfai_ledger_designation",
+            "tfai_profile_version", "tfai_settings_version", "tfai_membership", "tfai_audit_event"} <= held, held
+    # the preview names the effect on each table: everything is cleared but the company and its access
+    p = preview(rx, "RXA", rid)
+    v = p["preview"]
+    effect = {t["table"]: t["effect"] for t in v["tables"]}
+    assert effect == {k: ("KEPT" if k in KEPT_ON_RESET else "CLEARED") for k in snap["tables"]}
+    cleared = {k: t["rows"] for k, t in snap["tables"].items() if k not in KEPT_ON_RESET}
+    assert v["clears_total"] == sum(cleared.values()) and sum(v["clears"].values()) == v["clears_total"]
+    assert (v["reset_log"], v["audit_after_snapshot"], v["drive_originals"], v["read_only_after"]) == (
+        "KEPT", "KEPT", "KEPT", False)
+    r = confirm(rx, "RXA", rid, p)
+    assert r["ok"] is True, r
+    assert (r["outcome"], r["action"], r["cleared"], r["company_state"], r["archived"]) == (
+        "CONFIRMED", "RESET", True, "ACTIVE", False), r
+    # exactly the snapshot's rows were cleared, and none of the company's rows is left but its access and the audit
+    # events written after the snapshot (this request's own trail)
+    assert r["cleared_rows"] == cleared and r["cleared_total"] == sum(cleared.values())
+    q = row(rx, rid)
+    left = {k: n for k, n in counts(rx, a.cid).items() if n}
+    assert left == {"tfai_membership": snap["tables"]["tfai_membership"]["rows"],
+                    "tfai_audit_event": left.get("tfai_audit_event")}, left
+    assert src.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND id <= %s",
+                   [a.cid, q["audit_max_id"]]) == [(0,)]
+    assert company(rx, "RXA")[0::2] == ("ACTIVE", None)
+    # the other companies did not change
+    assert all(diff(rx, others[n], digest(rx, n, m0)) == [] for n in others)
+    # the log keeps the step with what was cleared; the request names its executing transaction
+    assert steps(rx, rid) == ["REQUESTED", "BACKED_UP", "VERIFIED", "PREVIEWED", "CONFIRMED"]
+    d = src.sql("SELECT detail FROM tfai_reset_log WHERE request_id = %s AND step = 'CONFIRMED'", [rid])[0][0]
+    assert (d["cleared"], d["cleared_rows"], d["company_state"], d["archived"]) == (True, cleared, "ACTIVE", False)
+    assert q["executed_xid"] is not None and q["detail"]["cleared_total"] == sum(cleared.values())
+    # the company starts again empty: its settings, an account and a mapping are written anew
+    src.settle(a.owner, "profile_set", company_id=a.cid, fiscal_year_end="12-31", fiscal_period_start="2027-01-01",
+               functional_currency="CAD")
+    assert src.ok(a.owner, "account_list", company_id=a.cid)["accounts"] == []
+    assert write_ok(rx, "RXA")["ok"] is True
+    # NFR-013 (3): the set the reset rests on is kept
+    keep = {k["set_id"]: k["classes"] for k in src.sql("SELECT tfai_bk.retention()")[0][0]["keep"]}
+    assert "RESET_BASIS" in keep[sid]
+    rx["A"], rx["A_set"] = rid, sid
+
+
+# ------------------------------------------------------------------------- the guards outside the executor
+@pytest.mark.req("OPS-015")
+def test_every_other_delete_of_an_append_only_record_is_refused_as_before(rx):
+    src, c = rx["src"], rx["books"]["RXC"]
+    stmts = {"tfai_audit_event": "E-AUDIT-APPEND-ONLY", "tfai_source_record": "E-IMMUTABLE",
+             "tfai_verification_receipt": "E-IMMUTABLE", "tfai_custody_binding": "E-IMMUTABLE",
+             "tfai_source_batch": "E-IMMUTABLE"}
+    # the database superuser, and the executor's own role outside a request's execution (it holds DELETE on every
+    # company table and bypasses row level security)
+    with psycopg.connect(src.super_url(), autocommit=True) as conn:
+        for role in ("postgres", "tfai_bk_owner"):
+            if role != "postgres":
+                conn.execute(f"SET ROLE {role}")
+            for tbl, code in stmts.items():
+                with pytest.raises(psycopg.Error, match=code):
+                    conn.execute(f"DELETE FROM {tbl} WHERE company_id = %s", [c.cid])
+            conn.execute("RESET ROLE")
+    # the tables' owner (the Operator role) sees no company row to delete (row level security, no delete policy)
+    with psycopg.connect(src.migrator_dsn(), autocommit=True) as conn:
+        for tbl in stmts:
+            assert conn.execute(f"DELETE FROM {tbl} WHERE company_id = %s", [c.cid]).rowcount == 0
+    # the key of the guards' exception is the executor's: no other role writes it, and a request never starts with it
+    with psycopg.connect(src.migrator_dsn(), autocommit=True) as conn:
+        with pytest.raises(psycopg.Error, match="E-RESET-GUARD"):
+            conn.execute("UPDATE tfai_reset_request SET executed_xid = pg_current_xact_id() WHERE request_id = %s",
+                         [rx["A"]])
+        with pytest.raises(psycopg.Error, match="E-RESET-GUARD"):
+            conn.execute("INSERT INTO tfai_reset_request (subject_company, legal_name, action, scope, user_id, state, "
+                         "requested_at, executed_xid) VALUES (%s, 'x', 'RESET', 'COMPANY', 1, 'REQUESTED', now(), "
+                         "pg_current_xact_id())", [c.cid])
+    # the executor runs only for a verified request, and only from the confirmation (tfai_svc)
+    with pytest.raises(psycopg.Error, match="E-RESET-STATE"):
+        src.sql("SELECT tfai_bk.reset_execute(%s)", [rx["A"]])
+    with psycopg.connect(src.migrator_dsn(), autocommit=True) as conn:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT tfai_bk.reset_execute(%s)", [rx["A"]])
+    assert counts(rx, c.cid)["tfai_source_record"] > 0
+
+
+# -------------------------------------------------------------------------------- FU-33 (c): the archive
+@pytest.mark.req("OPS-015")
+def test_a_confirmed_archive_clears_nothing_and_makes_the_company_read_only(rx):
+    src, b, web = rx["src"], rx["books"]["RXB"], rx["web"]["RXB"]
+    before = counts(rx, b.cid)
+    rid, sid = verified(rx, "RXB", "ARCHIVE", "rxt2")
+    p = preview(rx, "RXB", rid)
+    v = p["preview"]
+    assert {t["effect"] for t in v["tables"]} == {"KEPT"} and (v["clears"], v["clears_total"]) == ({}, 0)
+    assert (v["clears_records"], v["removes_company"], v["read_only_after"]) == (False, False, True)
+    m = row(rx, rid)["audit_max_id"]
+    snap = digest(rx, "RXB", m)
+    r = confirm(rx, "RXB", rid, p)
+    assert (r["ok"], r["outcome"], r["cleared"], r["cleared_rows"], r["cleared_total"], r["company_state"],
+            r["archived"]) == (True, "CONFIRMED", False, {}, 0, "ACTIVE", True), r
+    # nothing was cleared: only the company row changed (its archive time)
+    assert diff(rx, snap, digest(rx, "RXB", m)) == ["tfai_company"]
+    after = counts(rx, b.cid)
+    assert {k: n for k, n in after.items() if k != "tfai_audit_event"} == {
+        k: n for k, n in before.items() if k != "tfai_audit_event"}
+    state, _, archived_at = company(rx, "RXB")
+    assert state == "ACTIVE" and archived_at is not None
+    assert row(rx, rid)["executed_xid"] is None
+    # every writer is refused; reads go on
+    assert write_ok(rx, "RXB") == {"ok": False, "code": "E-COMPANY-ARCHIVED"}
+    assert src.code(b.owner, "export_open", company_id=b.cid) == "E-COMPANY-ARCHIVED"
+    web.signin()
+    assert web.call("settings_submit", company_id=b.cid, base_version_no=1, content={})["code"] == "E-COMPANY-ARCHIVED"
+    assert src.ok(b.owner, "account_list", company_id=b.cid)["accounts"]
+    assert web.call("settings_get", company_id=b.cid)["ok"] is True
+    st = web.call("reset_status", company_id=b.cid)
+    assert (st["frozen"], st["archived"]) == (False, True)
+    # the company switcher hides it unless asked (FU-35 item 4)
+    listed = {c["company_id"]: c for c in src.ok(b.owner, "company_list")["companies"]}
+    assert b.cid not in listed
+    listed = {c["company_id"]: c for c in src.ok(b.owner, "company_list", include_archived=True)["companies"]}
+    assert listed[b.cid]["archived"] is True and listed[b.cid]["workspace_state"] == "ACTIVE"
+    # an archived company is not reset or archived again; its deletion may be asked for
+    for action in ("RESET", "ARCHIVE"):
+        r = web.signin().call("reset_request", company_id=b.cid, action=action, scope="COMPANY")
+        assert (r["ok"], r["code"]) == (False, "E-COMPANY-ARCHIVED"), r
+    assert steps(rx, rid) == ["REQUESTED", "BACKED_UP", "VERIFIED", "PREVIEWED", "CONFIRMED"]
+    assert src.sql("SELECT detail->'archived' FROM tfai_reset_log WHERE request_id = %s AND step = 'CONFIRMED'",
+                   [rid]) == [(True,)]
+
+
+# ------------------------------------------------------------------------------ FU-33 (c): the deletion
+@pytest.mark.req("OPS-015")
+@pytest.mark.req("NFR-013")
+def test_a_confirmed_deletion_clears_the_company_and_leaves_its_tombstone(rx):
+    src, b, web = rx["src"], rx["books"]["RXB"], rx["web"]["RXB"]
+    m0 = audit_max(rx)
+    other = digest(rx, "RXC", m0)
+    rid, sid = verified(rx, "RXB", "DELETE", "rxt3")
+    snap = row(rx, rid)["snapshot"]
+    p = preview(rx, "RXB", rid)
+    effect = {t["table"]: t["effect"] for t in p["preview"]["tables"]}
+    assert effect == {k: ("TOMBSTONE" if k == "tfai_company" else "CLEARED") for k in snap["tables"]}
+    assert p["preview"]["removes_company"] is True
+    # the confirmation holds the company lock: a writer waiting for it finds no company afterwards
+    with psycopg.connect(src.app_dsn()) as conn:
+        r = confirm(rx, "RXB", rid, p, conn=conn)
+        assert r["ok"] is True, r
+        bg = Bg(lambda: write_ok(rx, "RXB"))
+        bg.start()
+        wait_for_lock(rx)
+        conn.commit()
+    bg.join(30)
+    assert bg.exc is None and bg.res == {"ok": False, "code": "E-NOT-FOUND"}, (bg.exc, bg.res)
+    assert (r["outcome"], r["action"], r["cleared"], r["company_state"]) == ("CONFIRMED", "DELETE", True, "DELETED")
+    assert r["cleared_rows"] == {k: t["rows"] for k, t in snap["tables"].items() if k != "tfai_company"}
+    # the tombstone: the company row, DELETED, its archive time kept; no member, no record but the audit events after
+    # the snapshot
+    state, _, archived_at = company(rx, "RXB")
+    assert state == "DELETED" and archived_at is not None
+    assert {k for k, n in counts(rx, b.cid).items() if n} == {"tfai_audit_event"}
+    assert src.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND id <= %s",
+                   [b.cid, row(rx, rid)["audit_max_id"]]) == [(0,)]
+    # the company is gone for its former Owner: not listed, every call answers as for a company that does not exist
+    for flag in (False, True):
+        assert b.cid not in {c["company_id"] for c in
+                             src.ok(b.owner, "company_list", include_archived=flag)["companies"]}
+    assert src.code(b.owner, "account_list", company_id=b.cid) == "E-NOT-FOUND"
+    assert web.signin().call("reset_status", company_id=b.cid)["code"] == "E-NOT-FOUND"
+    assert web.call("reset_request", company_id=b.cid, action="DELETE", scope="COMPANY")["code"] == "E-NOT-FOUND"
+    # the reset log survives with the whole trail; the other company did not change
+    assert steps(rx, rid) == ["REQUESTED", "BACKED_UP", "VERIFIED", "PREVIEWED", "CONFIRMED"]
+    assert src.sql("SELECT detail->>'company_state' FROM tfai_reset_log WHERE request_id = %s AND step = 'CONFIRMED'",
+                   [rid]) == [("DELETED",)]
+    assert src.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND action = 'RESET_CONFIRMED'",
+                   [b.cid]) == [(1,)]
+    assert diff(rx, other, digest(rx, "RXC", m0)) == []
+    # NFR-013 (3): the deleted company is still in its backup: the set restores it as the snapshot recorded it
+    out = rx["tmp"] / "verification-deleted.json"
+    res = recover_cli(src, "verify-company", "--folder", rx["root"], "--set", sid, "--key-file", rx["key"].secret,
+                      "--company", b.cid, "--out", out, target=fresh(rx, "rxt4"))
+    assert res.returncode == 0, res.stderr
+    assert diff(rx, json.loads(out.read_text())["company_digests"][b.cid], snap) == []
+    rx["B_set"] = sid
+
+
+@pytest.mark.req("NFR-013")
+def test_the_nights_after_a_deletion_go_on_and_keep_its_basis(rx):
+    src = rx["src"]
+    res = night(rx)
+    assert res["outcome"] in ("MATERIALIZED", "SKIPPED_UNCHANGED"), res
+    keep = {k["set_id"]: k["classes"] for k in src.sql("SELECT tfai_bk.retention()")[0][0]["keep"]}
+    assert "RESET_BASIS" in keep[rx["B_set"]] and "RESET_BASIS" in keep[rx["A_set"]]
+    # the deleted company no longer counts for the installation's fiscal year end (retention, BDR §5); the reset one
+    # does (its settings were accepted again)
+    assert src.sql("SELECT tfai_bk.installation_year_end()") == [("12-31",)]
+
+
+# ------------------------------------------------------------------- the executor over every company table
+def _json_sample(col, checks):
+    c = re.escape(col)
+    if any(re.search(r"jsonb_typeof\(%s\) = 'array'" % c, k) for k in checks):
+        return ["synthetic"] if any(re.search(r"jsonb_array_length\(%s\) >= 1" % c, k) for k in checks) else []
+    return {}
+
+
+def _allowed(col, checks):
+    for chk in checks:
+        m = re.search(r"\(?\(?%s\)?(?:::text)?\s*=\s*ANY\s*\(+(?:ARRAY)?\[\s*'([^']*)'" % re.escape(col), chk)
+        if m:
+            return m.group(1)
+        m = re.search(r"\b%s\b\)?(?:::text)?\s*=\s*'([^']*)'" % re.escape(col), chk)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _sample(col, typ, checks):
+    if typ in ("jsonb", "json"):
+        return (Jsonb if typ == "jsonb" else Json)(_json_sample(col, checks))
+    allowed = _allowed(col, checks)
+    if allowed is not None:
+        return allowed
+    if col.endswith("sha256") or any(re.search(r"\b%s ~ '\^\[0-9a-f\]\{64\}\$'" % re.escape(col), k) for k in checks):
+        return "a" * 64
+    t = typ.split("(")[0]
+    simple = {"uuid": lambda: str(uuid.uuid4()), "text": lambda: "synthetic-" + uuid.uuid4().hex[:8],
+              "character varying": lambda: "synthetic-" + uuid.uuid4().hex[:8], "integer": lambda: 1,
+              "bigint": lambda: 1, "smallint": lambda: 1, "numeric": lambda: 0, "boolean": lambda: False,
+              "date": lambda: datetime.date(2026, 1, 2), "bytea": lambda: b"synthetic",
+              "interval": lambda: datetime.timedelta(days=1), "xid8": lambda: None}
+    if t in simple:
+        return simple[t]()
+    if t.startswith("timestamp"):
+        return datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc)
+    if t.endswith("[]"):
+        return []
+    raise AssertionError(f"no synthetic sample for {col} {typ}")
+
+
+# the checks that tie columns together, per table: one consistent synthetic row
+EMPTY = hashlib.sha256(b"{}").hexdigest()
+SHAPES = {
+    "tfai_account": {"masked_identifier": "****1234"},
+    "tfai_company_quarantine": {"state": "QUARANTINED"},
+    "tfai_custody_binding": {"kind": "RECOVERED", "binding_no": 2},
+    "tfai_custody_event": {"status": "INCOMPLETE", "gap_text": "synthetic gap"},
+    "tfai_delivery_attestation": {"kind": "OUTCOME_UNKNOWN"},
+    "tfai_delivery_comparison": {"result": "MATCH"},
+    "tfai_exception": {"code": "SYNTHETIC_CODE"},
+    "tfai_export_item": {"item": "PACKAGE", "state": "NOT_EXPORTABLE"},
+    "tfai_export_readback": {"ok": False, "reason": "synthetic"},
+    "tfai_ledger_snapshot": {"coverage_basis": "DECLARED"},
+    "tfai_manual_match": {"state": "UNRESOLVED"},
+    "tfai_proposal": {"kind": "EXPENSE", "origin": "MANUAL"},
+    "tfai_proposal_version": {"content_sha256": EMPTY},
+    "tfai_readback": {"result": "NO_MATCH"},
+    "tfai_settings_version": {"content_sha256": EMPTY, "state": "PENDING_CONFIRMATION", "origin": "SYNTHETIC"},
+    "tfai_skill_version": {"spec_sha256": EMPTY},
+    "tfai_source_record": {"inbox_file_id": "synthInbox1", "copy_file_id": "synthCopy1", "integrity_state": "REJECTED",
+                           "integrity_reason": "synthetic"},
+    "tfai_sweep_run": {"mode": "ROUTINE"},
+    "tfai_task": {"status": "READY", "input_line_ids": [uuid.UUID(int=1)]},
+    "tfai_task_checkpoint": {"version_no": 1, "epoch": 2},
+    "tfai_task_run": {"started_at": datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc),
+                      "lease_expires_at": datetime.datetime(2026, 1, 3, tzinfo=datetime.timezone.utc)},
+    "tfai_verification_receipt": {"purpose": "RECOVERED", "md5": "0" * 32},
+    "tfai_workpaper_line": {"is_assumption": True, "assumption_text": "synthetic assumption"},
+}
+
+
+def fill_every_table(w, cid):
+    """One synthetic row of company ``cid`` in each company table that has none (superuser, triggers and foreign keys
+    off): the tables the ordinary flow of increment D2 does not reach still hold a row to clear."""
+    filled = []
+    with psycopg.connect(w["src"].super_url()) as conn:
+        conn.execute("SET session_replication_role = replica")
+        for t in tables(w):
+            if conn.execute(f"SELECT count(*) FROM public.{t} WHERE company_id = %s", [cid]).fetchone()[0]:
+                continue
+            cols = conn.execute(
+                "SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, "
+                "(a.atthasdef OR a.attidentity <> '' OR a.attgenerated <> '') FROM pg_attribute a "
+                "WHERE a.attrelid = %s::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+                [f"public.{t}"]).fetchall()
+            checks = [c for (c,) in conn.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                                                 "WHERE conrelid = %s::regclass AND contype = 'c' ORDER BY conname",
+                                                 [f"public.{t}"])]
+            shape = SHAPES.get(t, {})
+            vals = {"company_id": cid}
+            for name, typ, notnull, hasdef in cols:
+                if name in shape:
+                    vals[name] = shape[name]
+                elif name != "company_id" and notnull and not hasdef:
+                    vals[name] = _sample(name, typ, checks)
+            vals.update(shape)
+            conn.execute(f"INSERT INTO public.{t} ({', '.join(vals)}) VALUES ({', '.join(['%s'] * len(vals))})",
+                         list(vals.values()))
+            filled.append(t)
+        conn.commit()
+    return filled
+
+
+@pytest.mark.req("OPS-015")
+def test_executor_on_a_test_verified_request_clears_every_company_table(rx):
+    src, d = rx["src"], rx["books"]["RXD"]
+    rid = request(rx, "RXD", "DELETE")
+    sid = night(rx)["set_id"]
+    assert row(rx, rid)["state"] == "BACKED_UP"
+    filled = fill_every_table(rx, d.cid)
+    before = counts(rx, d.cid)
+    assert all(before.values()) and len(before) == len(tables(rx)) >= 64, before
+    assert "tfai_export" in filled and "tfai_task" in filled and "tfai_drive_root" in filled
+    # the test brings the request to VERIFIED with the snapshot of the company as it now is (the synthetic rows have no
+    # parents, so no restore verifies them; the restore verification itself is tested above)
+    rec = json.dumps({"synthetic": "test-verified request", "set_id": sid})
+    src.sql("WITH s AS (SELECT tfai_bk.reset_digest(subject_company, audit_max_id) AS snap FROM tfai_reset_request "
+            "WHERE request_id = %(r)s) UPDATE tfai_reset_request q SET state = 'VERIFIED', snapshot = s.snap, "
+            "snapshot_sha256 = encode(sha256(convert_to(s.snap::text, 'UTF8')), 'hex'), verification = %(v)s::jsonb, "
+            "verification_sha256 = encode(sha256(convert_to(%(v)s::jsonb::text, 'UTF8')), 'hex'), "
+            "verified_at = now() FROM s WHERE q.request_id = %(r)s", {"r": rid, "v": rec})
+    snap = row(rx, rid)["snapshot"]
+    assert all(snap["tables"][t]["rows"] for t in tables(rx) if t != "tfai_audit_event")
+    p = preview(rx, "RXD", rid)
+    held = counts(rx, d.cid)  # the preview added its audit event
+    # E-RESET-RESIDUE: a cleared count that differs from the snapshot undoes everything (the snapshot is altered for
+    # this check, inside a transaction that is rolled back)
+    with psycopg.connect(src.super_url()) as conn:
+        conn.execute("UPDATE tfai_reset_request SET snapshot = jsonb_set(snapshot, '{tables,tfai_account,rows}', "
+                     "'99'), snapshot_sha256 = encode(sha256(convert_to(jsonb_set(snapshot, "
+                     "'{tables,tfai_account,rows}', '99')::text, 'UTF8')), 'hex') WHERE request_id = %s", [rid])
+        with pytest.raises(psycopg.Error, match="E-RESET-RESIDUE") as exc:
+            conn.execute("SELECT tfai_bk.reset_execute(%s)", [rid])
+        assert json.loads(exc.value.diag.message_detail) == {"fields": ["tfai_account"]}
+        conn.rollback()
+    assert counts(rx, d.cid) == held and row(rx, rid)["state"] == "VERIFIED"
+    assert row(rx, rid)["executed_xid"] is None
+    r = confirm(rx, "RXD", rid, p)
+    assert r["ok"] is True and r["company_state"] == "DELETED", r
+    want = {t: before[t] if t != "tfai_audit_event" else snap["tables"][t]["rows"] for t in tables(rx)}
+    assert r["cleared_rows"] == want
+    left = {k: n for k, n in counts(rx, d.cid).items() if n}
+    assert set(left) <= {"tfai_audit_event"}, left
+    assert src.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND id <= %s",
+                   [d.cid, row(rx, rid)["audit_max_id"]]) == [(0,)]
+    assert company(rx, "RXD")[0] == "DELETED"
+    assert counts(rx, rx["books"]["RXC"].cid)["tfai_source_record"] > 0

@@ -1,7 +1,8 @@
 """WP-09a part 2, increment D1: the reset, archive and deletion request of one company up to its second confirmation
 (FSD 1.0 FU-33 (b) steps 1 to 5 and the stale check of step 6; OPS-015 negatives (1) to (7); OPS-016 scope; NFR-013 (3)
-basis kept; TFAI-BDR-S3-001 §§3, 4 and 11). Nothing is cleared in this increment: a confirmed request ends CONFIRMED
-with "cleared": false and every company keeps its rows.
+basis kept; TFAI-BDR-S3-001 §§3, 4 and 11). These are the gate G part 2 tests, recorded at commit 223926b before any
+clearing code; since increment D2 the confirmed reset of company A also clears it (step 6: tests/test_wp09a_reset_execute.py
+holds the execution tests), and the confirmation test here checks that outcome.
 
 A synthetic source instance (tests/b19_world.py) with three companies, a synthetic OpenPGP key generated per run, the
 local K4 stand-in through the tfai_backup login, and the web app as its SQL client (a bound synthetic Google identity
@@ -355,11 +356,17 @@ def test_the_second_confirmation_is_bound_to_the_name_set_preview_and_a_recent_s
     assert p2["ok"] and p2["preview_sha256"] != p["preview_sha256"]
     assert confirm()["code"] == "E-RESET-PREVIEW-CHANGED"
     r = confirm(preview_sha256=p2["preview_sha256"])
-    assert r["ok"] is True and r["outcome"] == "CONFIRMED" and r["cleared"] is False, r
+    assert r["ok"] is True, r
+    assert (r["outcome"], r["action"], r["cleared"], r["company_state"]) == ("CONFIRMED", "RESET", True, "ACTIVE"), r
     q = row(rz, rid)
-    assert q["state"] == "CONFIRMED" and q["closed_at"] and q["detail"]["cleared"] is False
-    # increment D1 clears nothing: the company still equals its snapshot, and it takes writes again
-    assert src.sql("SELECT tfai_bk.reset_stale(%s)", [rid]) == [([],)]
+    assert q["state"] == "CONFIRMED" and q["closed_at"] and q["detail"]["cleared"] is True
+    # step 6 (increment D2): exactly the snapshot's rows are cleared; the company and its access stay, and it takes
+    # writes again as a new, empty company
+    assert r["cleared_rows"] == {k: t["rows"] for k, t in snap["tables"].items()
+                                 if k not in ("tfai_company", "tfai_membership")}
+    assert src.sql("SELECT count(*) FROM tfai_account WHERE company_id = %s", [a.cid]) == [(0,)]
+    assert src.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND id <= %s",
+                   [a.cid, q["audit_max_id"]]) == [(0,)]
     assert write_ok(rz, "RZA")["ok"] is True
     assert confirm(preview_sha256=p2["preview_sha256"])["code"] == "E-RESET-CLOSED"
     # FU-33 step 7: every step in the append-only log, with the set, its Drive location and the record hashes
@@ -370,9 +377,10 @@ def test_the_second_confirmation_is_bound_to_the_name_set_preview_and_a_recent_s
     assert all(x[5] == "COMPANY" and x[6] == a.owner["id"] for x in logged)
     assert [x[1:3] for x in logged[1:]] == [(sid, f"TFAI-Backups/{sid}/")] * 5
     assert {x[3:5] for x in logged[2:]} == {(m_sha, q["verification_sha256"])}
+    # the company's audit events after the snapshot (this request's own trail) stay; the request itself is logged
     audit = [r[0] for r in src.sql("SELECT action FROM tfai_audit_event WHERE company_id = %s AND action LIKE 'RESET_%%' "
                                    "ORDER BY id", [a.cid])]
-    assert audit[-4:] == ["RESET_REQUESTED", "RESET_PREVIEWED", "RESET_PREVIEWED", "RESET_CONFIRMED"]
+    assert audit == ["RESET_PREVIEWED", "RESET_PREVIEWED", "RESET_CONFIRMED"]
     assert src.sql("SELECT actor_kind FROM tfai_audit_event WHERE action = 'RESET_VERIFY' AND subject_ref = %s",
                    [f"reset_request:{rid}"]) == [("OPERATOR",)]
 
@@ -588,10 +596,15 @@ def test_the_migration_is_reversible_only_while_the_reset_log_is_empty(rz):
     assert t.sql("SELECT count(*) FROM pg_proc WHERE proname LIKE 'tfai\\_reset\\_%%' OR proname LIKE 'tfai\\_tool\\_reset%%' "
                  "OR proname = ANY (%s)", [["tfai_company_frozen", "tfai_ctx_signin_at", "tfai_call_signin_at",
                                             "audit_digest", "reset_digest", "digest_diff", "reset_ready", "reset_stale",
-                                            "reset_backed_up", "reset_verify", "reset_abort"]]) == [(0,)]
+                                            "reset_backed_up", "reset_verify", "reset_abort", "reset_execute",
+                                            "tfai_company_write_block"]]) == [(0,)]
     assert t.sql("SELECT count(*) FROM tfai_tool WHERE name LIKE 'reset_%%'") == [(0,)]
     assert t.sql("SELECT count(*) FROM pg_attribute WHERE attrelid = 'tfai_tool'::regclass AND attname = 'while_frozen'"
                  ) == [(0,)]
+    assert t.sql("SELECT count(*) FROM pg_attribute WHERE attrelid = 'tfai_company'::regclass AND attname = 'archived_at'"
+                 ) == [(0,)]
+    assert t.sql("SELECT count(*) FROM pg_trigger WHERE tgname LIKE '%%\\_no\\_delete' AND tgname <> 'tfai_source_record_no_delete' "
+                 "AND tgname <> 'tfai_reset_log_no_update_delete'") == [(0,)]
     assert t.sql("SELECT has_schema_privilege('tfai_svc', 'tfai_bk', 'USAGE')") == [(False,)]
     head8 = defs()
     assert all(head8[f] != head9[f] for f in fns)
