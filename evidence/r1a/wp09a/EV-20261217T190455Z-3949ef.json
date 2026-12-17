@@ -1,0 +1,41 @@
+{
+ "actual": "1001 passed, 2 skipped (docker daemon unavailable). Includes part 1's #54 tests (the agent surface test, the backup-login egress test) and every reset, records and execution test with the pinned surfaces",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs (the r1a/wp-09a-reset worktree at 8e64193, .venv linked to the checkout's environment)",
+ "commit": "8e64193736da068df9bf68154971bf84bfe86a1f",
+ "created_at": "2026-12-17T19:04:55Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; environment skips named",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_8e64193.log",
+  "sha256": "9689c1fdae7b577ebbe7a9a4ba938a8724352bb20d1a32a22a97deb88d9d2e7f"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T190455Z-3949ef",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-016",
+  "NFR-013",
+  "OPS-013",
+  "UI-017",
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}
