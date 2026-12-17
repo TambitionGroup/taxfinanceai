@@ -19,6 +19,13 @@ part numbers, a table missing from the set (E-BK-COVERAGE) or a set of another f
 unused. The output record (TFAI-RESTORE-VERIFICATION-1) carries the data digest and, for verify-company, the company's
 per-table row counts and content hashes (FU-33 step 3); the K3 side that records RESTORE_VERIFIED is WP-09a increment D.
 
+readable_copy  for a reset request (FU-33 (b): "the ZIP is still written beside the set as a readable copy"): after a
+               verified restore, the company's rows of the set in the R0 full export layout (README.md, company.json,
+               members.json, tables/<table>.jsonl, manifest.json, SHA256SUMS; the tables the R0 export selects, read
+               from the decrypted set, never from the database in use), as one deterministic ZIP
+               <set>.<company>.readable.zip written beside the set's folder in TFAI-Backups/. It is a copy to read,
+               never a recovery basis (E-BK-FORMAT) and never inside the set's folder (strict file list)
+
 Every error starts with its code. Synthetic data only in tests."""
 import hashlib
 import json
@@ -28,6 +35,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -50,6 +58,24 @@ PART_KEYS = {"file", "part_no", "rows", "plain_sha256", "cipher_sha256", "cipher
 SEQUENCE_KEYS = {"last_value", "is_called", "increment_by"}
 NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+COPY_FORMAT = "TFAI-READABLE-COPY-1"
+COPY_SUFFIX = ".readable.zip"
+COPY_NAME = re.compile(r"^([0-9a-f-]{36})\.([0-9a-f-]{36})\.readable\.zip$")
+COPY_DATE = (1980, 1, 1, 0, 0, 0)  # fixed member times: the same set and company give the same bytes
+NON_EXECUTABLE = ("tfai_confirmation", "tfai_skill_activation", "tfai_template_activation")
+# the R0 export's secret scan (operations/sql/b20_export.sql tfai_export_secret_found), plus the set's sentinel value
+SECRET = re.compile(r"(pbkdf2_sha256\$|argon2\$argon2|bcrypt\$|md5\$[A-Za-z0-9]{6,}\$|AGE-SECRET-KEY-1|"
+                    r"-----BEGIN [A-Z ]*PRIVATE KEY)")
+# the tables of the R0 full export (b20_export.sql): company-scoped tables under row security whose every column the
+# tool role reads; the company row and the invitations go to company.json and members.json (no token hashes)
+COPY_TABLES_SQL = """
+  SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE 'tfai\\_%%' AND c.relrowsecurity
+     AND c.relname NOT IN ('tfai_company', 'tfai_invitation')
+     AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped)
+     AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                       AND NOT has_column_privilege('tfai_svc', c.oid, a.attnum, 'SELECT'))
+   ORDER BY c.relname"""
 AGE_MAGIC = b"age-encryption.org/v1"
 ZIP_MAGIC = b"PK\x03\x04"
 
@@ -127,6 +153,13 @@ def list_sets(folder):
     out = []
     for p in sorted(root.iterdir()):
         entry = {"name": p.name}
+        copy = COPY_NAME.match(p.name)
+        if copy and p.is_file():
+            data = p.read_bytes()
+            entry.update(state="READABLE_COPY", set_id=copy.group(1), company_id=copy.group(2), bytes=len(data),
+                         sha256=sha256(data))
+            out.append(entry)
+            continue
         try:
             sniff(p)
             sid = _set_id(p.name)
@@ -143,7 +176,9 @@ def list_sets(folder):
         except (RecoverError, OSError, ValueError) as exc:
             entry.update(state="NOT_A_SET", reason=str(exc))
         out.append(entry)
-    out.sort(key=lambda e: e.get("created_at") or "", reverse=True)
+    created = {e["set_id"]: e["created_at"] for e in out if e.get("state") == "COMPLETE"}
+    out.sort(key=lambda e: (e.get("created_at") or created.get(e.get("set_id")) or "", e["state"] != "READABLE_COPY"),
+             reverse=True)
     return out
 
 
@@ -386,11 +421,15 @@ def check_target(cur, s, plain_bytes, storage_limit):
     return state
 
 
-def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), storage_limit=None):
-    """Steps 2 to 11 into the fresh target. Returns the TFAI-RESTORE-VERIFICATION-1 record."""
+def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), storage_limit=None, readable_copy=False):
+    """Steps 2 to 11 into the fresh target. Returns the TFAI-RESTORE-VERIFICATION-1 record; with ``readable_copy``
+    (one company) the readable copy is written beside the set once the restore is verified, and the record names it."""
     s = read_set(folder, set_ref)
     m, sid = s["manifest"], s["set_id"]
     companies = [_company(c) for c in companies]
+    if readable_copy and len(companies) != 1:
+        raise RecoverError("E-BK-COMPANY: the readable copy is made for exactly one company")
+    copy = None
     with workdir() as wd:
         plain, plain_bytes = decrypt_set(s, key_file, passphrase_file, wd)
         missing = sorted(set(companies) - company_ids(plain))
@@ -436,7 +475,12 @@ def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), stora
             # FU-8 verification: with row level security forced again, the owner itself sees no company row
             cur.execute("SELECT count(*) FROM public.tfai_company")
             report["owner_visible_companies"] = cur.fetchone()[0]
+            if readable_copy:
+                cur.execute(COPY_TABLES_SQL)
+                selected = [r[0] for r in cur.fetchall()]
             db.rollback()
+        if readable_copy:
+            copy = build_copy(s, plain, companies[0], selected)  # from the decrypted set, before it is removed
     checks = read_back(m, sid, report)
     bad = sorted(k for k, ok in checks.items() if not ok)
     rec = {"format": RECORD_FORMAT, "set_id": sid, "manifest_sha256": s["manifest_sha256"],
@@ -448,7 +492,113 @@ def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), stora
            "result": "VERIFIED" if not bad else "FAILED"}
     if bad:
         raise RecoverError(f"E-RECOVER-VERIFY: {bad} after the restore of {sid}; the target is not a valid copy")
+    if copy is not None:
+        rec["readable_copy"] = write_copy(s, copy)
     return rec
+
+
+# ---------------------------------------------------------------------------------------------- the readable copy
+def _rows(files):
+    for f in files:
+        for line in f.read_text(encoding="utf-8").splitlines():
+            yield json.loads(line)
+
+
+def _jsonl(rows):
+    lines = sorted(json.dumps(r, sort_keys=True, ensure_ascii=False, separators=(",", ":")) for r in rows)
+    return "".join(x + "\n" for x in lines)
+
+
+def build_copy(s, plain, cid, selected):
+    """The readable copy of company ``cid`` from the decrypted set: {name: bytes} and its figures. A secret pattern
+    anywhere refuses it (E-EXPORT-SECRET), as the R0 export does; nothing is written then."""
+    m, sid = s["manifest"], s["set_id"]
+    company = [r for r in _rows(plain.get("tfai_company", [])) if str(r.get("id")) == cid]
+    if len(company) != 1:
+        raise RecoverError(f"E-BK-COMPANY: {cid} not in set {sid}")
+    c = company[0]
+    files, tables, skipped = {}, {}, []
+    for tbl in selected:
+        if tbl not in plain:  # a table of the release that the set does not export (its class)
+            skipped.append(tbl)
+            continue
+        rows = [r for r in _rows(plain[tbl]) if str(r.get("company_id")) == cid]
+        if tbl in NON_EXECUTABLE:
+            rows = [{**r, "non_executable": True} for r in rows]
+        files[f"tables/{tbl}.jsonl"] = _jsonl(rows)
+        tables[tbl] = len(rows)
+    invitations = [{k: v for k, v in r.items() if k != "token_sha256"}
+                   for r in _rows(plain.get("tfai_invitation", [])) if str(r.get("company_id")) == cid]
+    memberships = [r for r in _rows(plain.get("tfai_membership", [])) if str(r.get("company_id")) == cid]
+    dump = lambda v: json.dumps(v, sort_keys=True, ensure_ascii=False, indent=2) + "\n"  # noqa: E731
+    files["company.json"] = dump({"company_id": cid, "legal_name": c.get("legal_name"),
+                                  "workspace_state": c.get("workspace_state"), "created_at": c.get("created_at")})
+    files["members.json"] = dump({"memberships": sorted(memberships, key=lambda r: json.dumps(r, sort_keys=True)),
+                                  "invitations": sorted(invitations, key=lambda r: json.dumps(r, sort_keys=True))})
+    not_exported = sorted(set(m["tables"]) - set(selected) - {"tfai_company", "tfai_invitation"})
+    files["manifest.json"] = dump({
+        "format": COPY_FORMAT, "set_id": sid, "set_manifest_sha256": s["manifest_sha256"],
+        "set_created_at": m["created_at"], "company_id": cid, "tables": tables,
+        "rows": sum(tables.values()), "not_in_this_copy": {"tables_of_other_scope_or_class": not_exported,
+                                                           "tables_not_in_the_set": skipped},
+        "recovery_basis": False})
+    files["README.md"] = (
+        f"# READABLE COPY\n\nCompany: {cid}\nBackup set: {sid} (snapshot {m['created_at']})\n\n"
+        "This is a copy to read. It is not a backup and is never restored: the backup is the encrypted set folder "
+        f"{sid}/ beside this file (TFAI-BACKUP-3), restored with tfai_recover (FSD 1.0 FU-33 (b)).\n\n"
+        "- `tables/<table>.jsonl`: every row of this company in the set, one JSON object per line.\n"
+        "- `company.json`, `members.json`: the company and its memberships and invitations (no token hashes).\n"
+        "- Confirmations and activations carry `non_executable: true`: they are history and authorize nothing.\n"
+        "- Not included: password hashes, sessions, invitation token hashes, connections and other secrets; the "
+        "originals in Drive (listed by hash in tables/tfai_source_record.jsonl).\n"
+        "- `manifest.json` lists the tables and rows; `SHA256SUMS` the SHA-256 of every other file.\n\n"
+        f"Tables: {', '.join(sorted(tables))}\n")
+    files = {k: v.encode("utf-8") for k, v in files.items()}
+    files["SHA256SUMS"] = "".join(f"{sha256(files[n])}  {n}\n" for n in sorted(files)).encode("utf-8")
+    sentinel = [str(r.get("value")) for r in _rows(plain.get("tfai_secret_sentinel", [])) if r.get("value")]
+    for name, data in files.items():
+        text = data.decode("utf-8")
+        if SECRET.search(text) or any(v in text for v in sentinel):
+            raise RecoverError(f"E-EXPORT-SECRET: {name} of the readable copy holds a secret pattern; nothing written")
+    return {"company_id": cid, "files": files, "tables": len(tables), "rows": sum(tables.values())}
+
+
+def copy_bytes(files):
+    """One ZIP of {name: bytes}: names sorted, fixed member times, deflated; the same files give the same bytes."""
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in sorted(files):
+            info = zipfile.ZipInfo(name, date_time=COPY_DATE)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, files[name])
+    return buf.getvalue()
+
+
+def write_copy(s, copy):
+    """Writes <set>.<company>.readable.zip beside the set's folder (a partial file renamed at the end) and returns
+    its description for the verification record."""
+    sid, cid = s["set_id"], copy["company_id"]
+    name = f"{sid}.{cid}{COPY_SUFFIX}"
+    data = copy_bytes(copy["files"])
+    dest = Path(s["dir"]).parent / name
+    tmp = dest.with_name(name + ".partial")
+    try:
+        tmp.write_bytes(data)
+        if sha256(tmp.read_bytes()) != sha256(data):
+            raise OSError("read-back differs")
+        os.replace(tmp, dest)
+    except OSError as exc:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise RecoverError(f"E-RECOVER-COPY: the readable copy {name} cannot be written ({type(exc).__name__})") from None
+    folder = Path(s["dir"]).parent.name
+    return {"format": COPY_FORMAT, "file": name, "sha256": sha256(data), "bytes": len(data), "set_id": sid,
+            "company_id": cid, "tables": copy["tables"], "rows": copy["rows"],
+            "location": f"{folder}/{name}"}
 
 
 def _company(c):

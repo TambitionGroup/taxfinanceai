@@ -6,7 +6,7 @@ per run (public key registered in K3, private key only in the test's own GnuPG h
 (operations/bk_local_agent.py) writing into a local folder laid out like the Owner's Drive. The tests run in file order
 as nights of one installation: three rotations with an interrupted upload, a lost completion notice, a refused release
 and a capacity refusal; then the login boundary, revocation, fences and the Operator commands. Every call of the K4
-stand-in and of the tests goes through the six signed tools (FSD FU-1; tfai_bk.agent_backup_*), as K2's backup module
+stand-in and of the tests goes through the signed tools (FSD FU-1; tfai_bk.agent_backup_*), as K2's backup module
 makes them; the FU-1 check itself is tested in tests/test_wp09a_agent.py. Synthetic data only."""
 import hashlib
 import json
@@ -26,7 +26,7 @@ from operations.bk_local_agent import Agent, AgentError, LocalDrive, verify_fold
 from .b19_world import Books, Inst, age_keys
 from .conftest import synth_email
 
-ENTRY_POINTS = set(sig.TOOLS)  # the six signed tools; the five internal functions are not the login's
+ENTRY_POINTS = set(sig.TOOLS)  # the eight signed tools; the internal functions are not the login's
 EXPORTED = ("BUSINESS_HISTORY", "REINIT")
 STAGED = ("MATERIALIZED", "UPLOADING", "COMPLETE")
 

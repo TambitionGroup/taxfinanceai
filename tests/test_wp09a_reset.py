@@ -298,8 +298,10 @@ def test_the_night_records_the_snapshot_and_the_operator_verifies_the_restore(rz
     rec = json.loads(out.read_text())
     assert rec["set_id"] == sid and list(rec["company_digests"]) == [a.cid]
     got = out_json(res)
+    # increment D3: the record also names the readable copy written beside the set (tests/test_wp09a_reset_records.py)
+    copy = {k: rec["readable_copy"][k] for k in ("file", "location", "sha256", "bytes", "tables", "rows")}
     assert got == {"ok": True, "state": "VERIFIED", "set_id": sid, "request_id": rid,
-                   "verification_sha256": row(rz, rid)["verification_sha256"]}
+                   "verification_sha256": row(rz, rid)["verification_sha256"], "readable_copy": copy}
     q = row(rz, rid)
     assert q["state"] == "VERIFIED" and q["verification"] == rec
     assert src.sql("SELECT restore_verified_at IS NOT NULL FROM tfai_bk.backup_set WHERE set_id = %s", [sid]) == [(True,)]

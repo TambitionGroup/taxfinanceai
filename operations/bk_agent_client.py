@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass
 
 TOOLS = ("agent_backup_begin", "agent_backup_part", "agent_backup_manifest", "agent_backup_complete",
-         "agent_backup_release", "agent_backup_prune")
+         "agent_backup_release", "agent_backup_prune", "agent_daily_log_next", "agent_daily_log_ack")
 CODE = re.compile(r"^TFAI-AGENT-1\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$")
 
 
@@ -86,6 +86,10 @@ def send(cur, method, binding, env, text):
         row = cur.execute("SELECT tfai_bk.agent_backup_release(%s::jsonb, %s::jsonb, %s)", args).fetchone()
     elif method == "agent_backup_prune":
         row = cur.execute("SELECT tfai_bk.agent_backup_prune(%s::jsonb, %s::jsonb, %s)", args).fetchone()
+    elif method == "agent_daily_log_next":
+        row = cur.execute("SELECT tfai_bk.agent_daily_log_next(%s::jsonb, %s::jsonb, %s)", args).fetchone()
+    elif method == "agent_daily_log_ack":
+        row = cur.execute("SELECT tfai_bk.agent_daily_log_ack(%s::jsonb, %s::jsonb, %s)", args).fetchone()
     else:
         raise ValueError(f"E-AGENT-TOOL: {method}")
     return row[0]

@@ -61,6 +61,10 @@
   "account_register": {
    "effect": "RECORD"
   },
+  "backup_status": {
+   "effect": "READ",
+   "note": "WP-09a FU-11 item 0 status view (FU-7, FU-33 (b) step 7): the installation's backup sets with their state and restore verification, the reset log of the user's own requests and each request's Daily Log entry"
+  },
   "checklist_ontario": {
    "effect": "READ"
   },
@@ -353,7 +357,7 @@
   },
   "/agent/v1/*": {
    "effect": "ADMINISTER",
-   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the six signed backup tools of the backup agent K4 on the tfai_backup login; writes only backup staging and history in K3"
+   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3"
   },
   "/app": {
    "effect": "READ",
@@ -367,9 +371,17 @@
    "effect": "TOOL_DISPATCH",
    "note": "Prefix dispatch to the web approval application (worker/src/web.js)"
   },
+  "/app/assets/reset.js": {
+   "effect": "READ",
+   "note": "Static browser script of the S12 reset, archive and deletion forms: the shared field rule check (FU-11 item 0)"
+  },
   "/app/assets/settings.js": {
    "effect": "READ",
    "note": "Static browser script of the Settings view: the shared field rule check (FU-11 item 0)"
+  },
+  "/app/c/{}/reset": {
+   "effect": "READ",
+   "note": "S12 page of one company (FU-33): its reset, archive and deletion requests (reset_status) and, when none is open, the request form (F-130, F-131 fixed to COMPANY, F-132)"
   },
   "/app/c/{}/settings": {
    "effect": "READ",
@@ -390,6 +402,22 @@
   "/app/p/{}/{}": {
    "effect": "READ",
    "note": "One proposal of a company with its exact version and content hash"
+  },
+  "/app/reset/cancel": {
+   "effect": "DECISION",
+   "note": "reset_cancel: cancels an open request; the company takes changes again"
+  },
+  "/app/reset/confirm": {
+   "effect": "DECISION",
+   "note": "reset_confirm (FU-33 (b) steps 5 and 6, (c)): the second confirmation with the typed legal name, the backup set and preview hash and a recent sign-in, checked in K3, which then carries out the request"
+  },
+  "/app/reset/preview": {
+   "effect": "RECORD",
+   "note": "reset_preview (FU-33 (b) step 4): records and shows the preview of a verified request, with the second confirmation form"
+  },
+  "/app/reset/request": {
+   "effect": "RECORD",
+   "note": "reset_request (FU-33 (b) step 1): a request for this company only; freezes the company's writes until the request ends"
   },
   "/app/settings/confirm": {
    "effect": "DECISION",
@@ -422,7 +450,7 @@
    "hosts": [
     "docs.google.com"
    ],
-   "note": "OPS-013 status view: the Daily Log location by path and, when configured, its link"
+   "note": "OPS-013 status view: the Daily Log location by path and, when configured, its link; the backup sets and the reset log with its Daily Log entries (backup_status)"
   },
   "/authorize": {
    "effect": "AUTHENTICATION",
@@ -502,7 +530,7 @@
  "scheduled_jobs": {
   "agent-trigger:k4/backup.js:tfaiBackupNight": {
    "effect": "ADMINISTER",
-   "note": "WP-09a K4 nightly backup in the Owner's Google account (TFAI-BDR-S3-001 §4, FSD FU-7): writes the encrypted backup set to the Owner's Drive folder TFAI-Backups through the signed backup tools of the Worker; moves to the Drive trash only the sets K3's retention names (OD-055, standing Owner policy D-07), each after K3 logged its pruning; files, posts and pays nothing"
+   "note": "WP-09a K4 nightly backup in the Owner's Google account (TFAI-BDR-S3-001 §4, FSD FU-7): writes the encrypted backup set to the Owner's Drive folder TFAI-Backups through the signed backup tools of the Worker; moves to the Drive trash only the sets K3's retention names (OD-055, standing Owner policy D-07), each after K3 logged its pruning; after the backup appends the reset log's waiting entries to the end of the Owner's Daily Log (a Google Doc named by a Script Property; FU-33 (b) step 7), never editing or removing a paragraph; files, posts and pays nothing"
   },
   "agent-trigger:k4/backup.js:tfaiBackupContinue": {
    "effect": "ADMINISTER",

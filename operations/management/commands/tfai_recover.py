@@ -15,7 +15,10 @@ TFAI-Backups and the offline private key; never on the Worker. Actions:
                   request's (a different --set or --company is refused before the restore), and the record is submitted
                   to the database in use (tfai_bk.reset_verify): equal to the request's snapshot, the request is
                   VERIFIED; otherwise, and on a damaged or undecryptable set, a wrong key or a failed restore, the
-                  request is aborted (ABORTED_BACKUP_UNVERIFIED)
+                  request is aborted (ABORTED_BACKUP_UNVERIFIED). Before the record is submitted, the company's
+                  readable copy <set>.<company>.readable.zip is written beside the set's folder (FU-33 (b)); the record
+                  names it, and K3 verifies no request without it. A copy that cannot be written (E-RECOVER-COPY,
+                  E-EXPORT-SECRET) submits nothing: the request waits, and its 24-hour deadline still runs
 
 --out writes the verification record (TFAI-RESTORE-VERIFICATION-1) to a file. The target's password is read from the
 environment only, never from the command line. The restore never touches the database in use: the target must be empty
@@ -81,7 +84,7 @@ class Command(BaseCommand):
                 try:
                     res = recover.restore(o["folder"], o["set"], o["key_file"], o["passphrase_file"],
                                           companies=[o["company"]] if action == "verify-company" else [],
-                                          storage_limit=o["storage_limit_bytes"])
+                                          storage_limit=o["storage_limit_bytes"], readable_copy=bool(request))
                 except recover.RecoverError as e:
                     code = str(e).split(":", 1)[0]
                     if request and code in ABORT_CODES:

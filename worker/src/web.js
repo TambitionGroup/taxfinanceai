@@ -7,6 +7,8 @@
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
 import { contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript } from './settings_view.js';
+import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
+  from './reset_view.js';
 
 const COOKIE = '__Host-tfai_s';
 // REV-022 H2I-B06: the login state is bound to the browser that started sign-in. The value lives 10 minutes and
@@ -103,6 +105,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
+  if (request.method === 'GET' && path === '/app/assets/reset.js') {
+    // FU-11 item 0, S12: the field rule check of the reset, archive and deletion forms (no company data)
+    return new Response(resetScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+
   const token = cookieOf(request);
   const session = token ? await db.webSessionGet(await sha256Hex(token)) : { ok: false };
   if (!session.ok) {
@@ -180,6 +188,42 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
       return r.ok ? html('Chosen', `<p>The report is chosen for this company.</p>${back}`)
         : html('Not chosen', `<p>${escapeHtml(refusalText(r))}</p>${back}`, 409);
     }
+    // S12 (FU-33 (b), (c)): each step is the K3 tool of the web channel, which decides; the page only forwards
+    const rback = `<p><a href="/app/c/${escapeHtml(cid)}/reset">Back</a></p>`;
+    const rid = String(form.get('request_id') ?? '');
+    if (path === '/app/reset/request') {
+      const r = await call('reset_request', { company_id: cid, action: String(form.get('action') ?? ''),
+        scope: String(form.get('scope') ?? '') });
+      if (!r.ok) {
+        return html('Not started', `<p>The request was not started: ${escapeHtml(resetRefusal(r))}</p>${signinAgain(r)}`
+          + rback, 409);
+      }
+      return html('Request started', '<p>The company takes no changes until the request ends. The next nightly backup '
+        + `records its snapshot.</p>${rback}`);
+    }
+    if (path === '/app/reset/preview') {
+      const r = await call('reset_preview', { company_id: cid, request_id: rid });
+      if (!r.ok) return html('No preview', `<p>${escapeHtml(resetRefusal(r))}</p>${signinAgain(r)}${rback}`, 409);
+      return html('What will be cleared', previewHtml(cid, csrf, rid, r)
+        + '<script type="module" src="/app/assets/reset.js"></script>');
+    }
+    if (path === '/app/reset/confirm') {
+      const r = await call('reset_confirm', { company_id: cid, request_id: rid, set_id: String(form.get('set_id') ?? ''),
+        preview_sha256: String(form.get('preview_sha256') ?? ''), typed_name: String(form.get('typed_name') ?? ''),
+        confirm: form.get('confirm') === 'true' });
+      if (!r.ok) {
+        const stopped = r.code === 'E-RESET-STALE-BACKUP' ? ' The company\'s data changed after the backup: the request '
+          + 'is stopped and nothing was cleared. Start a new request.' : '';
+        return html('Not confirmed', `<p>The confirmation was refused: ${escapeHtml(resetRefusal(r))}.${stopped}</p>`
+          + `${signinAgain(r)}${rback}`, 409);
+      }
+      return html('Confirmed', confirmedHtml(cid, r));
+    }
+    if (path === '/app/reset/cancel') {
+      const r = await call('reset_cancel', { company_id: cid, request_id: rid });
+      if (!r.ok) return html('Not cancelled', `<p>${escapeHtml(resetRefusal(r))}</p>${rback}`, 409);
+      return html('Cancelled', `<p>The request is cancelled; the company takes changes again.</p>${rback}`);
+    }
     return html('Not found', '', 404);
   }
 
@@ -201,20 +245,31 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
         : '<p>The link to the Daily Log is not configured for this installation (Worker secret DAILY_LOG_URL).</p>')
       + '<p>Each work session reads the Daily Log at its start and appends a dated entry at its end.</p>'
       + `<h2>Books and records location</h2>${records || '<p>No company.</p>'}`
+      + backupStatusHtml(await call('backup_status', {}))
       + '<p><a href="/app/">Back</a></p>');
   }
   if (request.method === 'GET' && (path === '/app/' || path === '/app')) {
-    const cos = await call('company_list', {});
+    // FU-33 (c): an archived company is hidden from the list unless shown (company_list include_archived)
+    const archived = url.searchParams.get('archived') === '1';
+    const cos = await call('company_list', archived ? { include_archived: true } : {});
     if (!cos.ok) return html('Unavailable', `<p>${escapeHtml(cos.code)}</p>`, 503);
     let body = '';
     for (const c of cos.companies.filter((x) => x.role === 'OWNER')) {
+      const links = `<p><a href="/app/c/${escapeHtml(c.company_id)}/settings">Settings</a> · `
+        + `<a href="/app/c/${escapeHtml(c.company_id)}/reset">Reset, archive or delete</a></p>`;
+      if (c.archived) {
+        body += `<h2>${escapeHtml(c.legal_name)} (archived, read-only)</h2>${links}`;
+        continue;
+      }
       const ps = await call('proposal_list', { company_id: c.company_id, status: 'PENDING_APPROVAL' });
       const items = (ps.ok ? ps.proposals : []).map((p) => `<li><a href="/app/p/${escapeHtml(c.company_id)}/`
         + `${escapeHtml(p.proposal_id)}">${escapeHtml(p.kind)} ${escapeHtml(p.content?.memo ?? '')}</a></li>`).join('');
-      body += `<h2>${escapeHtml(c.legal_name)}</h2><p><a href="/app/c/${escapeHtml(c.company_id)}/settings">Settings</a></p>`
+      body += `<h2>${escapeHtml(c.legal_name)}</h2>${links}`
         + `${items ? `<ul>${items}</ul>` : '<p>Nothing waits for approval.</p>'}`;
     }
     return html('TaxFinanceAI approvals', `${body || '<p>No company where you are the Owner.</p>'}`
+      + (archived ? '<p><a href="/app/">Hide archived companies</a></p>'
+        : '<p><a href="/app/?archived=1">Show archived companies</a></p>')
       + '<p><a href="/app/status">Status</a></p>'
       + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">`
       + '<button>Sign out</button></form>');
@@ -226,6 +281,14 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
     if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
     const page = await settingsPage(call, sm[1], csrf, co.legal_name);
     return html('Company settings', page.body, page.status);
+  }
+  const rm = path.match(/^\/app\/c\/([^/]+)\/reset$/);
+  if (request.method === 'GET' && rm && UUID_RE.test(rm[1])) {
+    const cos = await call('company_list', { include_archived: true });
+    const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === rm[1] && x.role === 'OWNER');
+    if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
+    const page = await resetPage(call, rm[1], csrf, co);
+    return html('Reset, archive or delete', page.body, page.status);
   }
   const m = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);
   if (request.method === 'GET' && m && UUID_RE.test(m[1]) && UUID_RE.test(m[2])) {
