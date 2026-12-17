@@ -1,0 +1,245 @@
+# Builder dry run of release/qa/qa_run.sh at 9eba7f3 (WP-09a part 1 with the #54 corrections merged): the per-run
+# passwords (WP00-REV-003) with --k4 and the K4 modes. Simulated QA project: local PostgreSQL 17.12, non-superuser
+# owner with the neon_superuser memberships; npx wrangler and the Worker's HTTP answers replaced by stand-ins without
+# network (the wrangler stand-in keeps the Worker secrets it is given outside the state folder, so the harness can test
+# those logins later). K4 itself is played by the local stand-in (tfai_bk local-cycle) on the QA Worker's backup login
+# with the registration code the script wrote. A Python start-up hook of the harness recorded every secret the run's
+# Python generated (run A: 42, run B: 42, each --k4-check and --k4-revoke: 12); afterwards none of them was found
+# anywhere in the state folder, and the folder holds no secrets.env and no registration code file (removed at revocation).
+#
+# Run A started with a synthetic secrets.env of the earlier script version in the state folder: the script removed it.
+# The first K4 sequence after run A was a harness defect: its nights gave the stand-in the cluster superuser as the
+# Operator login, which the Operator command refuses (E-OPERATOR-DB), so no night ran and the --k4-check results of that
+# sequence are FAIL (nothing to check); its login checks are kept below. The harness then gave tfai_migrator a harness
+# password through the cluster superuser before each night (as an Operator would use the login the last run set) and the
+# whole sequence was repeated after a fresh --k4 run (run B); the agent of run A stayed revoked.
+# The "run A" labels of the login checks name the logins the last --k4 run gave the QA Worker: in the repeated sequence
+# those are run B's. The agent ids, key fingerprints and set ids are synthetic; the stand-in Worker host is replaced by
+# <stand-in URL>; no password, connection string or registration code is in this log.
+
+######## qa_run.sh 9eba7f3 --k4 (run A, with an old secrets.env in the state folder)
+
+== 1/10 Precheck
+run directory: <state>/runs/20261217T183413Z
+
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+Removed <state>/secrets.env: earlier versions of this script kept the QA passwords there (WP00-REV-003).
+
+== 4/10 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 9eba7f3
+database tfai_qa_9eba7f3_u12171834: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+archive: R0's pre-upgrade archive through the Operator login tfai_migrator (ISSUE-0027)
+UPGRADE: PASS  (archive: VERIFIED)
+
+== 5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/10 BACKUP: one set of tfai_qa_9eba7f3_k12171834 through the tfai_backup login, fetched into a local folder
+BACKUP: PASS 
+
+== 7/10 RESTORE: the set into the fresh database tfai_qa_9eba7f3_r12171834, every company compared
+RESTORE: PASS 
+
+== 8/10 WORKER: deploy taxfinanceai-qa from 9eba7f3 against tfai_qa_9eba7f3_u12171834
+Deployed taxfinanceai-qa (version 11111111-2222-3333-4444-555555555555)
+WORKER: PASS 
+
+== 9/10 K4: test key, backup agent and registration code on tfai_qa_9eba7f3_u12171834
+K4: PASS 
+
+== 10/10 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261217T183413Z","commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":8,"databases":{"upgrade":"tfai_qa_9eba7f3_u12171834","interrupt":"tfai_qa_9eba7f3_k12171834","backup_source":"tfai_qa_9eba7f3_k12171834","restore":"tfai_qa_9eba7f3_r12171834"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","BACKUP_MATERIALIZATION":"PASS","RESTORE_VERIFICATION":"PASS","QA_DEPLOYMENT":"PASS","K4_PREPARATION":"PASS"},"notes":{"upgrade":"","interrupt":"","backup":"","restore":"","worker":"","k4":""},"upgrade_archive":{"state":"VERIFIED","archive_tables":97,"archive_sources":0,"archive_bytes":143592,"upgrade_seconds":5.258},"backup":{"parts":26,"rows":431,"cipher_bytes":125138,"manifest_bytes":24555,"egress_estimate_bytes":191447,"night1_seconds":1.063,"night2_seconds":0.581,"staging_bytes_after_night1":229376,"source_database_bytes":16922291,"install_seconds":1.915,"restore_seconds":1.464,"target_database_bytes":17274547,"project_bytes_before_backup":116576371,"project_bytes_after_restore":134099586,"storage_limit_bytes":1073741824,"project_used_pct_after_restore":12.4},"k4":{"agent_id":"fb190732-aef8-4206-8312-b2a3972b567c","key_fingerprint":"2202A1209262294EE1F43478C0C5AEE0221B3B39"},"worker":{"name":"taxfinanceai-qa","version_id":"11111111-2222-3333-4444-555555555555","tail_events":34,"outcomes":{"ok":34}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true,"archive_taken_and_verified":true,"archive_by_operator_login_without_bypass":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"b_checks":{"key_registered":true,"night1_materialized_and_completed":true,"folder_verified_without_the_key":true,"night2_released_then_unchanged":true,"set_released_after_the_folder_check":true,"staging_empty_after_release":true,"no_refused_call":true,"agent_revoked_afterwards":true,"both_companies_digested":true},"r_checks":{"tool_says_verified":true,"read_back_checks":true,"data_digest_equal":true,"every_company_equal":true,"rows_loaded_equal":true,"both_companies_quarantined":true,"source_untouched":true},"w_checks":{"healthz_ok":true,"healthz_schema_head":true,"healthz_bindings_ok":true,"healthz_synthetic":true,"register_201":true,"mcp_unauthenticated_401":true,"app_unauthenticated_signin_only":true,"oauth_metadata_200":true,"agent_unsigned_refused_by_k3":true,"tail_events_seen":true,"no_exceeded_cpu":true},"k4_checks":{"key_registered":true,"agent_registered":true,"backup_authority":true,"registration_code_file":true}}}
+-----8<-----
+QA Worker URL (keep it out of Git): <stand-in URL>
+Run files: <state>/runs/20261217T183413Z (no secrets). No password of this run was kept: they ended with it.
+UPGRADE archive identity: <state>/archive/20261217T183413Z (synthetic age identity; keep it out of Git)
+BACKUP phase files: <state>/backup/20261217T183413Z (synthetic test key pair and the local Drive folder; keep it out of Git)
+K4: agent registered on tfai_qa_9eba7f3_u12171834. Next, docs/runbook/TFAI_K4_Backup_Setup.md: Script Property TFAI_K2_URL is the
+QA Worker URL above; TFAI_AGENT_CODE is the one line in <state>/k4/registration_code (copy it to the clipboard with
+  clip.exe < <state>/k4/registration_code
+and do not paste it into the project thread). Until --k4-revoke, run only --k4-check and --k4-revoke: any other
+run gives the QA roles new passwords, and the QA Worker that K4 calls stops reaching its database.
+exit 0
+
+######## K4 sequence after run A (harness defect: superuser as the Operator login)
+## night 1 (local stand-in on the QA Worker's backup login)
+CommandError: E-OPERATOR-DB: connected as 'postgres', expected 'tfai_migrator'.
+## night 2
+CommandError: E-OPERATOR-DB: connected as 'postgres', expected 'tfai_migrator'.
+## qa_run.sh 9eba7f3 --k4-check (check 1)
+== 1/10 Precheck
+run directory: <state>/runs/20261217T183849Z
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+== 4/4 K4 CHECK: what the backup agent did on tfai_qa_9eba7f3_u12171834
+-----8<-----
+TFAI-QA-K4-SUMMARY v1
+{"format":"tfai-qa-k4/1","run_id":"20261217T183849Z","prepared_at_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","check_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","database":"tfai_qa_9eba7f3_u12171834","agent":{"status":"ACTIVE","revoked":false},"result":"FAIL","checks":{"backup_authority":true,"set_written_and_completed":false,"drive_reverified_and_released":false,"no_refused_tool_call":true,"skipped_unchanged_after_release":false,"staging_empty_unless_a_set_is_open":true,"no_signed_request_refused":true},"runs":[],"sets":[],"refusals":{}}
+-----8<-----
+Run files: <state>/runs/20261217T183849Z (no secrets).
+exit=1
+## logins after check 1
+QA Worker DATABASE_URL (tfai_app, run A): accepted
+QA Worker BACKUP_DATABASE_URL (tfai_backup, run A): accepted
+tfai_migrator with run A's password: refused
+## night 3 (the scheduled night after check 1)
+CommandError: E-OPERATOR-DB: connected as 'postgres', expected 'tfai_migrator'.
+## qa_run.sh 9eba7f3 --k4-check (check 2)
+== 1/10 Precheck
+run directory: <state>/runs/20261217T183851Z
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+== 4/4 K4 CHECK: what the backup agent did on tfai_qa_9eba7f3_u12171834
+-----8<-----
+TFAI-QA-K4-SUMMARY v1
+{"format":"tfai-qa-k4/1","run_id":"20261217T183851Z","prepared_at_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","check_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","database":"tfai_qa_9eba7f3_u12171834","agent":{"status":"ACTIVE","revoked":false},"result":"FAIL","checks":{"backup_authority":true,"set_written_and_completed":false,"drive_reverified_and_released":false,"no_refused_tool_call":true,"skipped_unchanged_after_release":false,"staging_empty_unless_a_set_is_open":true,"no_signed_request_refused":true},"runs":[],"sets":[],"refusals":{}}
+-----8<-----
+Run files: <state>/runs/20261217T183851Z (no secrets).
+exit=1
+## qa_run.sh 9eba7f3 --k4-revoke
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+== 4/4 K4 REVOKE: the backup agent of tfai_qa_9eba7f3_u12171834
+Agent revoked; its registration code file is removed. Now run tfaiBackupNight once in the Apps Script editor:
+it must fail with E-AGENT-REVOKED. Then: bash release/qa/qa_run.sh <commit> --k4-check
+exit=0
+## logins after the revocation
+QA Worker DATABASE_URL (tfai_app, run A): accepted
+QA Worker BACKUP_DATABASE_URL (tfai_backup, run A): accepted
+## night 4 with the revoked code
+CommandError: E-OPERATOR-DB: connected as 'postgres', expected 'tfai_migrator'.
+## qa_run.sh 9eba7f3 --k4-check (check 3)
+== 1/10 Precheck
+run directory: <state>/runs/20261217T183856Z
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+== 4/4 K4 CHECK: what the backup agent did on tfai_qa_9eba7f3_u12171834
+-----8<-----
+TFAI-QA-K4-SUMMARY v1
+{"format":"tfai-qa-k4/1","run_id":"20261217T183856Z","prepared_at_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","check_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","database":"tfai_qa_9eba7f3_u12171834","agent":{"status":"REVOKED","revoked":true},"result":"FAIL","checks":{"backup_authority":true,"set_written_and_completed":false,"drive_reverified_and_released":false,"no_refused_tool_call":true,"skipped_unchanged_after_release":false,"staging_empty_unless_a_set_is_open":true,"no_signed_request_refused":true,"refused_after_revoke":false,"no_run_after_revoke":true},"runs":[],"sets":[],"refusals":{}}
+-----8<-----
+Run files: <state>/runs/20261217T183856Z (no secrets).
+exit=1
+
+######## K4 sequence repeated with the harness fixed, after a fresh --k4 run (run B)
+## qa_run.sh 9eba7f3 --k4 (run B)
+
+== 1/10 Precheck
+run directory: <state>/runs/20261217T184053Z
+
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+
+== 4/10 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 9eba7f3
+database tfai_qa_9eba7f3_u12171840: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+archive: R0's pre-upgrade archive through the Operator login tfai_migrator (ISSUE-0027)
+UPGRADE: PASS  (archive: VERIFIED)
+
+== 5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/10 BACKUP: one set of tfai_qa_9eba7f3_k12171840 through the tfai_backup login, fetched into a local folder
+BACKUP: PASS 
+
+== 7/10 RESTORE: the set into the fresh database tfai_qa_9eba7f3_r12171840, every company compared
+RESTORE: PASS 
+
+== 8/10 WORKER: deploy taxfinanceai-qa from 9eba7f3 against tfai_qa_9eba7f3_u12171840
+Deployed taxfinanceai-qa (version 11111111-2222-3333-4444-555555555555)
+WORKER: PASS 
+
+== 9/10 K4: test key, backup agent and registration code on tfai_qa_9eba7f3_u12171840
+K4: PASS 
+
+== 10/10 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261217T184053Z","commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":8,"databases":{"upgrade":"tfai_qa_9eba7f3_u12171840","interrupt":"tfai_qa_9eba7f3_k12171840","backup_source":"tfai_qa_9eba7f3_k12171840","restore":"tfai_qa_9eba7f3_r12171840"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","BACKUP_MATERIALIZATION":"PASS","RESTORE_VERIFICATION":"PASS","QA_DEPLOYMENT":"PASS","K4_PREPARATION":"PASS"},"notes":{"upgrade":"","interrupt":"","backup":"","restore":"","worker":"","k4":""},"upgrade_archive":{"state":"VERIFIED","archive_tables":97,"archive_sources":0,"archive_bytes":143592,"upgrade_seconds":5.844},"backup":{"parts":26,"rows":431,"cipher_bytes":125130,"manifest_bytes":24555,"egress_estimate_bytes":191439,"night1_seconds":1.118,"night2_seconds":0.611,"staging_bytes_after_night1":229376,"source_database_bytes":16922291,"install_seconds":2.121,"restore_seconds":1.49,"target_database_bytes":17274547,"project_bytes_before_backup":167695500,"project_bytes_after_restore":185199423,"storage_limit_bytes":1073741824,"project_used_pct_after_restore":17.2},"k4":{"agent_id":"5c032608-aa18-4a17-8566-322557afb482","key_fingerprint":"135AA7E4FAE556017B1F67065301F9A89D21B8F0"},"worker":{"name":"taxfinanceai-qa","version_id":"11111111-2222-3333-4444-555555555555","tail_events":33,"outcomes":{"ok":33}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true,"archive_taken_and_verified":true,"archive_by_operator_login_without_bypass":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"b_checks":{"key_registered":true,"night1_materialized_and_completed":true,"folder_verified_without_the_key":true,"night2_released_then_unchanged":true,"set_released_after_the_folder_check":true,"staging_empty_after_release":true,"no_refused_call":true,"agent_revoked_afterwards":true,"both_companies_digested":true},"r_checks":{"tool_says_verified":true,"read_back_checks":true,"data_digest_equal":true,"every_company_equal":true,"rows_loaded_equal":true,"both_companies_quarantined":true,"source_untouched":true},"w_checks":{"healthz_ok":true,"healthz_schema_head":true,"healthz_bindings_ok":true,"healthz_synthetic":true,"register_201":true,"mcp_unauthenticated_401":true,"app_unauthenticated_signin_only":true,"oauth_metadata_200":true,"agent_unsigned_refused_by_k3":true,"tail_events_seen":true,"no_exceeded_cpu":true},"k4_checks":{"key_registered":true,"agent_registered":true,"backup_authority":true,"registration_code_file":true}}}
+-----8<-----
+QA Worker URL (keep it out of Git): <stand-in URL>
+Run files: <state>/runs/20261217T184053Z (no secrets). No password of this run was kept: they ended with it.
+UPGRADE archive identity: <state>/archive/20261217T184053Z (synthetic age identity; keep it out of Git)
+BACKUP phase files: <state>/backup/20261217T184053Z (synthetic test key pair and the local Drive folder; keep it out of Git)
+K4: agent registered on tfai_qa_9eba7f3_u12171840. Next, docs/runbook/TFAI_K4_Backup_Setup.md: Script Property TFAI_K2_URL is the
+QA Worker URL above; TFAI_AGENT_CODE is the one line in <state>/k4/registration_code (copy it to the clipboard with
+  clip.exe < <state>/k4/registration_code
+and do not paste it into the project thread). Until --k4-revoke, run only --k4-check and --k4-revoke: any other
+run gives the QA roles new passwords, and the QA Worker that K4 calls stops reaching its database.
+## night 1 (local stand-in on the QA Worker's backup login)
+{"log": [["MATERIALIZED", "75a2f985-260a-4324-83ee-c990dd60578b", 26], ["COMPLETE", "75a2f985-260a-4324-83ee-c990dd60578b", 26]], "outcome": "MATERIALIZED", "set_id": "75a2f985-260a-4324-83ee-c990dd60578b"}
+## night 2
+{"log": [["RELEASED", "75a2f985-260a-4324-83ee-c990dd60578b", 0], ["SKIPPED_UNCHANGED", "75a2f985-260a-4324-83ee-c990dd60578b", 0]], "outcome": "SKIPPED_UNCHANGED", "set_id": "75a2f985-260a-4324-83ee-c990dd60578b"}
+## qa_run.sh 9eba7f3 --k4-check (check 1)
+== 1/10 Precheck
+run directory: <state>/runs/20261217T184225Z
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+== 4/4 K4 CHECK: what the backup agent did on tfai_qa_9eba7f3_u12171840
+-----8<-----
+TFAI-QA-K4-SUMMARY v1
+{"format":"tfai-qa-k4/1","run_id":"20261217T184225Z","prepared_at_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","check_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","database":"tfai_qa_9eba7f3_u12171840","agent":{"status":"ACTIVE","revoked":false},"result":"PASS","checks":{"backup_authority":true,"set_written_and_completed":true,"drive_reverified_and_released":true,"no_refused_tool_call":true,"skipped_unchanged_after_release":true,"staging_empty_unless_a_set_is_open":true,"no_signed_request_refused":true},"runs":["MATERIALIZED 18:42:23Z","UPLOADING 18:42:24Z","COMPLETE 18:42:24Z","RELEASED 18:42:25Z","SKIPPED_UNCHANGED 18:42:25Z"],"sets":[{"state":"RELEASED","parts":26,"cipher_bytes":121098,"drive_verified":true,"pruned":false}],"refusals":{}}
+-----8<-----
+Run files: <state>/runs/20261217T184225Z (no secrets).
+exit=0
+## logins after check 1
+QA Worker DATABASE_URL (tfai_app, run A): accepted
+QA Worker BACKUP_DATABASE_URL (tfai_backup, run A): accepted
+tfai_migrator with the password it had before check 1 (harness): refused
+## night 3 (the scheduled night after check 1)
+{"log": [["SKIPPED_UNCHANGED", "75a2f985-260a-4324-83ee-c990dd60578b", 0]], "outcome": "SKIPPED_UNCHANGED", "set_id": "75a2f985-260a-4324-83ee-c990dd60578b"}
+## qa_run.sh 9eba7f3 --k4-check (check 2)
+== 1/10 Precheck
+run directory: <state>/runs/20261217T184228Z
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+== 4/4 K4 CHECK: what the backup agent did on tfai_qa_9eba7f3_u12171840
+-----8<-----
+TFAI-QA-K4-SUMMARY v1
+{"format":"tfai-qa-k4/1","run_id":"20261217T184228Z","prepared_at_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","check_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","database":"tfai_qa_9eba7f3_u12171840","agent":{"status":"ACTIVE","revoked":false},"result":"PASS","checks":{"backup_authority":true,"set_written_and_completed":true,"drive_reverified_and_released":true,"no_refused_tool_call":true,"skipped_unchanged_after_release":true,"staging_empty_unless_a_set_is_open":true,"no_signed_request_refused":true},"runs":["MATERIALIZED 18:42:23Z","UPLOADING 18:42:24Z","COMPLETE 18:42:24Z","RELEASED 18:42:25Z","SKIPPED_UNCHANGED 18:42:25Z","SKIPPED_UNCHANGED 18:42:27Z"],"sets":[{"state":"RELEASED","parts":26,"cipher_bytes":121098,"drive_verified":true,"pruned":false}],"refusals":{}}
+-----8<-----
+Run files: <state>/runs/20261217T184228Z (no secrets).
+exit=0
+## qa_run.sh 9eba7f3 --k4-revoke
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+== 4/4 K4 REVOKE: the backup agent of tfai_qa_9eba7f3_u12171840
+Agent revoked; its registration code file is removed. Now run tfaiBackupNight once in the Apps Script editor:
+it must fail with E-AGENT-REVOKED. Then: bash release/qa/qa_run.sh <commit> --k4-check
+exit=0
+## logins after the revocation
+QA Worker DATABASE_URL (tfai_app, run A): accepted
+QA Worker BACKUP_DATABASE_URL (tfai_backup, run A): accepted
+## night 4 with the revoked code
+CommandError: E-AGENT-REVOKED
+## qa_run.sh 9eba7f3 --k4-check (check 3)
+== 1/10 Precheck
+run directory: <state>/runs/20261217T184232Z
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 9eba7f3 (schema head 8)
+== 4/4 K4 CHECK: what the backup agent did on tfai_qa_9eba7f3_u12171840
+-----8<-----
+TFAI-QA-K4-SUMMARY v1
+{"format":"tfai-qa-k4/1","run_id":"20261217T184232Z","prepared_at_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","check_commit":"9eba7f3875bf928210f8da2e06b203fafd0534bb","database":"tfai_qa_9eba7f3_u12171840","agent":{"status":"REVOKED","revoked":true},"result":"PASS","checks":{"backup_authority":true,"set_written_and_completed":true,"drive_reverified_and_released":true,"no_refused_tool_call":true,"skipped_unchanged_after_release":true,"staging_empty_unless_a_set_is_open":true,"no_signed_request_refused":true,"refused_after_revoke":true,"no_run_after_revoke":true},"runs":["MATERIALIZED 18:42:23Z","UPLOADING 18:42:24Z","COMPLETE 18:42:24Z","RELEASED 18:42:25Z","SKIPPED_UNCHANGED 18:42:25Z","SKIPPED_UNCHANGED 18:42:27Z"],"sets":[{"state":"RELEASED","parts":26,"cipher_bytes":121098,"drive_verified":true,"pruned":false}],"refusals":{"E-AGENT-REVOKED":1}}
+-----8<-----
+Run files: <state>/runs/20261217T184232Z (no secrets).
+exit=0
