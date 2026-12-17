@@ -1,0 +1,39 @@
+{
+ "actual": "141 passed, 0 failed; Node egress and static tests 10 passed, 0 failed",
+ "command": "ops/run_tests.sh -v -p no:cacheprovider -rfEs tests/test_wp00_single_user.py tests/test_wp00_scope_guard.py tests/test_b03_membership.py tests/test_b06_proposals.py tests/test_b11_inventory.py tests/test_static_inventory.py; (cd worker && node --import ./test/register.mjs --test test/egress.test.mjs test/static.test.mjs)",
+ "commit": "66bcebc64e77079c88feeb63108a9d4f9839de2b",
+ "created_at": "2026-12-17T18:00:46Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "WP00-REV-001: reactivating a second account refused with E-SECOND-USER and account, membership, sessions and audit unchanged, the one user's reactivation succeeds; WP00-REV-002: mutations (a) to (d) and the escaping constructs fail the guard without a registry entry, the unchanged inventory passes, the runtime egress allowlists refuse every other origin or host",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp00/tests_by_name_66bcebc.log",
+  "sha256": "998a12718a9145a265064ebc82cc76fb654ca8341f51932a4a72346d76c1eeb2"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T180046Z-d0b21a",
+ "requirement_ids": [
+  "SET-001",
+  "SET-012",
+  "CORE-003",
+  "CORE-016"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

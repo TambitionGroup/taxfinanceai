@@ -27,8 +27,8 @@
 # Usage, from your taxfinanceai checkout in WSL (README):  bash release/qa/qa_run.sh <commit> [--database-only]
 # Requirements: git, psql 16 or 17, the Python 3.12 venv of this repository (.venv of this tree or of the main
 # checkout, or TFAI_PYTHON), curl, jq; for the Worker phase Node 22 with npx and wrangler logged in.
-# State: ~/.tfai-qa (mode 700): secrets.env (generated once, reused: the roles are shared by the QA databases),
-# kv_id, runs/<run>/ (logs and JSON results, no secrets).
+# State: ~/.tfai-qa (mode 700): kv_id, runs/<run>/ (logs and JSON results, no secrets). No password, key or connection
+# string is kept in a file (WP00-REV-003): each run generates its own and they end with it.
 set -euo pipefail
 # npx never stops to ask before fetching wrangler: its prompt would be hidden by the redirections below.
 export npm_config_yes=true
@@ -118,15 +118,40 @@ HEAD_WANT="$(sed -n 's/^SCHEMA_HEAD_MAX *= *"\{0,1\}\([0-9]*\)"\{0,1\}.*/\1/p' "
 [ -x "$TMP/rel/release/upgrade.sh" ] || [ -f "$TMP/rel/release/upgrade.sh" ] || die "commit $SHORT has no release/upgrade.sh"
 echo "R0 $R0_TAG at ${R0_SHA:0:7}; release commit $SHORT (schema head $HEAD_WANT)"
 
-# ---------------------------------------------------------------- secrets and the test age key
+# ---------------------------------------------------------------- secrets of this run (WP00-REV-003)
+# No password, key or connection string is kept in a file. Every secret is generated for this run and held in this
+# process's environment only; it ends with the run. The QA roles are shared by the QA databases and R0's install never
+# ALTERs an existing role, so the roles get this run's passwords here, through the owner URL, as SCRAM-SHA-256
+# verifiers: psql reads them from its environment, so neither a command line nor the server sees a password. The new
+# databases are bootstrapped, and the Worker gets its secrets, with this run's values. The password file that earlier
+# versions of this script kept is removed. A Worker left from an earlier run cannot reach the database after this
+# (its DATABASE_URL holds the old password) until a run with the WORKER phase deploys it again.
 umask 077
-if [ ! -f "$STATE/secrets.env" ]; then
-  rnd() { "$PY" -c 'import secrets;print(secrets.token_urlsafe(24))'; }
-  { echo "TFAI_OPERATOR_DB_PASSWORD=$(rnd)"; echo "TFAI_DB_PASSWORD=$(rnd)"; echo "TFAI_SECRET_KEY=$(rnd)";
-    echo "TFAI_CHANNEL_KEY=$("$PY" -c 'import secrets;print(secrets.token_hex(32))')"
-    echo "TFAI_QA_OWNER_PASSWORD=$(rnd)"; } > "$STATE/secrets.env"
+if [ -e "$STATE/secrets.env" ]; then
+  rm -f -- "$STATE/secrets.env" || die "cannot remove $STATE/secrets.env"
+  echo "Removed $STATE/secrets.env: earlier versions of this script kept the QA passwords there (WP00-REV-003)."
 fi
-set -a; . "$STATE/secrets.env"; set +a
+rnd() { "$PY" -c 'import secrets;print(secrets.token_urlsafe(24))'; }
+TFAI_OPERATOR_DB_PASSWORD="$(rnd)"; TFAI_DB_PASSWORD="$(rnd)"; TFAI_SECRET_KEY="$(rnd)"; TFAI_QA_OWNER_PASSWORD="$(rnd)"
+TFAI_CHANNEL_KEY="$("$PY" -c 'import secrets;print(secrets.token_hex(32))')"
+export TFAI_OPERATOR_DB_PASSWORD TFAI_DB_PASSWORD TFAI_SECRET_KEY TFAI_CHANNEL_KEY TFAI_QA_OWNER_PASSWORD
+scram() {  # ENV_NAME -> the SCRAM-SHA-256 verifier of the password in that variable (RFC 5802/7677, as PostgreSQL)
+  "$PY" - "$1" <<'PY'
+import base64, hashlib, hmac, os, secrets, sys
+pw, salt, n = os.environ[sys.argv[1]].encode(), secrets.token_bytes(16), 4096
+salted = hashlib.pbkdf2_hmac("sha256", pw, salt, n)
+key = lambda name: hmac.new(salted, name, "sha256").digest()
+b64 = lambda b: base64.b64encode(b).decode()
+print(f"SCRAM-SHA-256${n}:{b64(salt)}${b64(hashlib.sha256(key(b'Client Key')).digest())}:{b64(key(b'Server Key'))}")
+PY
+}
+QA_MIGRATOR_VERIFIER="$(scram TFAI_OPERATOR_DB_PASSWORD)" QA_APP_VERIFIER="$(scram TFAI_DB_PASSWORD)" \
+  psql "$OWNER_URL" -XAtq -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<'SQL' || die "cannot give the QA roles this run's passwords"
+\getenv migrator QA_MIGRATOR_VERIFIER
+\getenv app QA_APP_VERIFIER
+SELECT format('ALTER ROLE tfai_migrator PASSWORD %L', :'migrator') WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = 'tfai_migrator') \gexec
+SELECT format('ALTER ROLE tfai_app PASSWORD %L', :'app') WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = 'tfai_app') \gexec
+SQL
 # upgrade.sh requires a backup recipient and identity; with QA_NO_BACKUP they are not used (no age needed)
 AGE_PUB="unused-qa-no-backup"; AGE_KEY="/dev/null"
 export TFAI_PYTHON="$PY" TFAI_DB_HOST="$DB_HOST" TFAI_DB_PORT="$DB_PORT" TFAI_PG_SUPER_URL="$OWNER_URL"
@@ -137,7 +162,7 @@ r0_world() {  # LABEL DB -> R0 installed, bootstrapped, one Google-style identit
   local label="$1" db="$2" email="qa-owner-$1@synthetic.invalid" pwf out
   ( cd "$TMP/r0" && TFAI_DB_NAME="$db" bash ops/install_local.sh ) > "$RUN/install_$label.log" 2>&1 \
     || { tail -5 "$RUN/install_$label.log" >&2; die "R0 install of $db failed (log $RUN/install_$label.log)"; }
-  pwf="$(mktemp "$STATE/pw.XXXXXX")"; printf '%s' "$TFAI_QA_OWNER_PASSWORD" > "$pwf"
+  pwf="$(mktemp "$TMP/pw.XXXXXX")"; printf '%s' "$TFAI_QA_OWNER_PASSWORD" > "$pwf"  # $TMP goes at exit
   out="$(cd "$TMP/r0" && TFAI_DB_NAME="$db" TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator \
          "$PY" manage.py tfai_bootstrap --email "$email" --password-file "$pwf" 2>&1)" || { rm -f "$pwf"; echo "$out" | tail -3 >&2; die "bootstrap of $db failed"; }
   rm -f "$pwf"
@@ -352,5 +377,5 @@ echo "TFAI-QA-RUN-SUMMARY v1"
 echo "$RESULT_JSON"
 echo "-----8<-----"
 [ -n "$ORIGIN" ] && echo "QA Worker URL (keep it out of Git): $ORIGIN"
-echo "Run files: $RUN (no secrets). Secrets stay in $STATE/secrets.env."
+echo "Run files: $RUN (no secrets). No secret of this run was kept: its passwords and keys ended with it."
 [ "$RESULT_U" = PASS ] && [ "$RESULT_K" = PASS ] && { [ "$RESULT_W" = PASS ] || [ "$MODE" = "--database-only" ]; }

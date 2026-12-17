@@ -5,7 +5,9 @@ EXECUTE to tfai_migrator only), which refuses a deactivation that would leave
 an ACTIVE company without an Owner whose account is active
 (E-AUTH-LAST-OWNER-ACCOUNT) and writes the OPERATOR audit event. In the same
 transaction the command deletes the user's sessions. Reactivation restores
-sign-in only: revoked memberships stay revoked.
+sign-in only: revoked memberships stay revoked. One user per installation (FSD 1.0 FU-35, WP00-REV-001): the
+function refuses a reactivation while any other account is active or holds an ACTIVE membership (E-SECOND-USER),
+with nothing changed.
 """
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
