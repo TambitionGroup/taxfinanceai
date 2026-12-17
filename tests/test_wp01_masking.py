@@ -206,9 +206,12 @@ def world(tmp_path_factory, bootstrapped):
 EXCLUDED = {"tfai_source_text": "verbatim text of a text source kept by R0 for parsing (build note §4)"}
 # Run scan (b): free text only. Not free text, and never written by the masking step: the declared identifier fields
 # (FU-3 item 5), the locator and digest fields of the custody design (Drive file, folder and revision ids, folder
-# chains, SHA-256 and MD5 values, commits), and the credential stores (password hashes, the secret sentinel).
+# chains, SHA-256 and MD5 values, commits), the credential stores (password hashes, the secret sentinel), and the
+# sign-in name of an account (auth_user e-mail and username): an account identifier, not business text; the synthetic
+# ones end in random hex that can form an 8-digit run (whole-suite CI run at beb1908). The seeded search still reads them.
 IDENTIFIER_KEY = re.compile(r"(?:^|_)(?:id|sha256|md5|hash|revision|commit|digest|password)$")
 NOT_BUSINESS = {"tfai_secret_sentinel": "credential canary of the secret scan, not business data"}
+SIGN_IN_NAME = {"auth_user": ("/email", "/username")}
 
 
 def table_rows(inst):
@@ -225,6 +228,8 @@ def free_text(table, row):
     for path, text in strings(row):
         last = path.rsplit("/", 1)[-1].removesuffix("[]")
         if IDENTIFIER_KEY.search(last) or "/chain" in path:
+            continue
+        if path in SIGN_IN_NAME.get(table, ()):
             continue
         if table == "manifest.json" and path.startswith("/sources[]/bindings"):
             # [binding number, copy file id, copy digest, receipt id]: the backup's key-less copy of the
@@ -246,6 +251,16 @@ def test_the_run_scan_skips_the_manifest_binding_locators_and_still_reads_free_t
     assert not [p for p in found_paths if p.startswith("/sources[]/bindings")]
     assert [r for _, v in free_text("manifest.json", manifest) for r in kept_runs(v)] == ["000123456789"]
     assert [r for _, v in free_text("tfai_custody_binding", {"copy_file_id": "SYNcp54086767"}) for r in kept_runs(v)] == []
+
+
+@pytest.mark.req("NFR-020")
+def test_the_run_scan_skips_the_sign_in_name_and_still_reads_free_text():
+    """A synthetic e-mail whose random hex forms an 8-digit run (seen in the CI run at beb1908) is the account's sign-in
+    name, not business text; other strings of the same row and the same address in another table are still read."""
+    email = "owner-nfr20-8d7328-0392d3@synthetic.invalid"
+    row = {"id": 2, "email": email, "username": email, "first_name": "Note 000123456789"}
+    assert [r for _, v in free_text("auth_user", row) for r in kept_runs(v)] == ["000123456789"]
+    assert [r for _, v in free_text("tfai_exception", {"note": email}) for r in kept_runs(v)] == ["7328-0392"]
 
 
 # ---------------------------------------------------------------- NFR-020: last four digits and the ambiguity hold
