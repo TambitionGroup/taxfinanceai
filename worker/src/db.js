@@ -1,11 +1,16 @@
 // The only database access of the Worker: one statement per action, as tfai_app (W-05). H-2 §9 H-01: every
 // statement carries this build's binding (instance uid, tool-catalogue digest, schema head range, deployment
 // epoch); the database answers E-BINDING-MISMATCH before anything else when it does not match.
-// `query(text, params)` resolves to the result rows; production uses the Neon HTTP driver.
-import { neon } from '@neondatabase/serverless';
+// `query(text, params)` resolves to the result rows; production uses the Neon HTTP driver, whose requests go through
+// the egress allowlist (WP00-REV-002): only this installation's database origin is admitted for them.
+import { neon, neonConfig } from '@neondatabase/serverless';
+import { admitDatabase, egressFetch } from './egress.js';
 import { hex } from './util.js';
 
+neonConfig.fetchFunction = egressFetch;
+
 export function neonQuery(env) {
+  admitDatabase(env.DATABASE_URL);
   const sql = neon(env.DATABASE_URL);
   return (text, params) => sql.query(text, params);
 }

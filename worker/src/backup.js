@@ -16,6 +16,7 @@
 // in one REPEATABLE READ transaction (its snapshot is the set's); every other tool is one statement.
 import { neon } from '@neondatabase/serverless';
 import { bindingOf } from './db.js';
+import { admitDatabase } from './egress.js';
 
 export const SECRET = 'BACKUP_DATABASE_URL';
 export const MAX_BODY = 1024 * 1024;
@@ -38,7 +39,11 @@ const STATUS = { 'E-AGENT-MALFORMED': 400, 'E-AGENT-UNKNOWN': 401, 'E-AGENT-SIGN
   'E-AGENT-NO-BACKUP-AUTHORITY': 403, 'E-BINDING-MISMATCH': 503, 'E-MAINTENANCE': 503 };
 
 // Production: the Neon HTTP driver on the tfai_backup login. (text, params, {repeatableRead}) -> rows
-export function neonBackupQuery(url) {
+// WP00-REV-002: the driver's requests go through the egress allowlist (db.js sets its fetchFunction), and the only
+// database origins admitted are those of this installation's DATABASE_URL. A BACKUP_DATABASE_URL that names another
+// host is therefore refused with E-EGRESS-REFUSED before any request leaves the Worker.
+export function neonBackupQuery(url, databaseUrl) {
+  admitDatabase(databaseUrl);
   const sql = neon(url);
   return async (text, params, opts = {}) => {
     if (!opts.repeatableRead) return sql.query(text, params);

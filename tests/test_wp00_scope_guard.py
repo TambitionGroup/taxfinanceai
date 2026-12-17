@@ -2,10 +2,14 @@
 
 The guard enumerates every catalogue tool, Worker web operation, harness route, scheduled job and Operator command,
 and fails on any entry without a declared effect class, with a filing, ledger-posting or payment effect, or with an
-external host that is not allowlisted. Meta-tests inject such entries and show the guard fails. The DRAFT marker of
-T2-related outputs is checked byte-exact in the database. Synthetic data only."""
+external host that is not allowlisted. Meta-tests inject such entries and show the guard fails. WP00-REV-002: the
+Worker surface, the product network surface and the runtime egress allowlists are closed; the mutation tests (a) to
+(d) of review TFAI-RR-R1A-WP00-001 fail the guard without any registry change. The DRAFT marker of T2-related outputs
+is checked byte-exact in the database. Synthetic data only."""
 import copy
+import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -43,6 +47,7 @@ def copy_tree(tmp_path):
     ign = shutil.ignore_patterns("__pycache__", "node_modules", "*.pyc")
     for d in ("worker", "agent", "governance", *guard.PRODUCT_APPS):
         shutil.copytree(ROOT / d, tmp_path / d, ignore=ign)
+    shutil.copy2(ROOT / "manage.py", tmp_path / "manage.py")
     return tmp_path
 
 
@@ -128,6 +133,35 @@ def test_an_injected_agent_trigger_fails_the_guard(bootstrapped, tmp_path):
     assert any(p.startswith("scheduled_jobs: agent-trigger:k4/backup.js:tfaiBackupContinue") for p in problems), problems
 
 
+@pytest.mark.req("CORE-016", "CORE-003")
+def test_the_agent_surface_is_closed(bootstrapped, tmp_path):
+    """The Apps Script agent K4 (WP-09a) under the closed guard: a new outbound call or destination, a new Google
+    service, a new OAuth scope or a manifest without an explicit scope list fails until the registry is changed."""
+    root = copy_tree(tmp_path)
+    js = root / "agent" / "k4" / "backup.js"
+    js.write_text(js.read_text(encoding="utf-8") + "\n// synthetic injected entries\nfunction planted_(base) {\n"
+                  "  UrlFetchApp.fetch(base + '/v1/charges', { method: 'post' });\n"
+                  "  GmailApp.sendEmail('cpa@example.com', 'T2', 'filed');\n}\n", encoding="utf-8")
+    problems = problems_of(root)
+    changed = lambda key: any(p.startswith(f"agent source k4/backup.js: {key} differs from the reviewed surface")
+                              for p in problems)
+    assert changed("outbound") and changed("names") and changed("literals"), problems
+    manifest = root / "agent" / "k4" / "appsscript.json"
+    m = json.loads(manifest.read_text(encoding="utf-8"))
+    m["oauthScopes"].append("https://www.googleapis.com/auth/gmail.send")
+    manifest.write_text(json.dumps(m), encoding="utf-8")
+    problems = problems_of(root)
+    assert any(p.startswith("agent source k4/appsscript.json: oauthScopes differs from the reviewed surface "
+                            "(added ['https://www.googleapis.com/auth/gmail.send']") for p in problems), problems
+    del m["oauthScopes"]
+    manifest.write_text(json.dumps(m), encoding="utf-8")
+    assert ("agent source k4/appsscript.json: no explicit oauthScopes (Apps Script would infer the agent's scopes "
+            "from its code)") in problems_of(root)
+    unknown = guard.agent_js_surface("synthetic.js", "function f(s) { return globalThis['Url' + 'FetchApp'] || eval(s); }",
+                                     set())["unknown"]
+    assert any("globalThis" in u for u in unknown) and any("eval" in u for u in unknown), unknown
+
+
 @pytest.mark.req("CORE-016")
 def test_an_injected_operator_command_that_reaches_a_ledger_host_fails_the_guard(bootstrapped, tmp_path):
     root = copy_tree(tmp_path)
@@ -171,6 +205,259 @@ def test_registry_errors_fail_the_guard(bootstrapped):
     assert "worker_routes: /healthz contacts www.canada.ca, which is not on the host allowlist" in problems
     assert "worker_routes: /healthz contacts www.canada.ca, a filing, ledger or payment service" in problems
 
+
+# ---------------------------------------------------------------------------------------------- WP00-REV-002
+# Review TFAI-RR-R1A-WP00-001: the inventory is closed. Each variant below is injected into a copy of the repository
+# with the registry unchanged; each must fail the guard. The unchanged tree passes (first test of this module).
+def inject(root, rel, anchor, text, before=True):
+    f = root / rel
+    src = f.read_text(encoding="utf-8")
+    assert src.count(anchor) == 1, (rel, anchor)
+    f.write_text(src.replace(anchor, text + anchor if before else anchor + text), encoding="utf-8")
+
+
+def problems_of(root):
+    return guard.check(inventory(root), guard.load_registry(root))
+
+
+def surface_changed(problems, f, key):
+    return any(p.startswith(f"worker source {f}: {key} differs from the reviewed surface") for p in problems)
+
+
+STATUS = "  if (request.method === 'GET' && path === '/app/status') {"
+
+
+@pytest.mark.req("CORE-016", "CORE-003")
+def test_a_double_quoted_payment_route_fails_the_guard(bootstrapped, tmp_path):
+    """(a) The regex inventory read single quotes only; the token analysis reads either quote style."""
+    root = copy_tree(tmp_path)
+    inject(root, "worker/src/web.js", STATUS,
+           '  if (request.method === "POST" && path === "/app/pay") return html("Paid", "", 200);  // synthetic\n')
+    problems = problems_of(root)
+    assert "worker_routes: /app/pay has no declared effect class (unclassified entry)" in problems
+    root2 = copy_tree(tmp_path / "template")
+    inject(root2, "worker/src/web.js", STATUS,
+           "  if (request.method === 'POST' && `/app/pay` === path) return html('Paid', '', 200);  // synthetic\n")
+    assert "worker_routes: /app/pay has no declared effect class (unclassified entry)" in problems_of(root2)
+
+
+@pytest.mark.req("CORE-016", "CORE-003")
+@pytest.mark.parametrize("label, top, body", [
+    ("dispatch table", "const PAY_ROUTES = { ['/app/' + 'pay']: (r) => r };  // synthetic\n",
+     "  if (PAY_ROUTES[path]) return PAY_ROUTES[path](request);  // synthetic\n"),
+    ("computed comparison", "", "  if (path.slice(5) === atob('cGF5')) return html('Paid', '', 200);  // synthetic\n"),
+    ("route helper", "const routeOf = (p) => ({ pay: 1 })[p.split('/').pop()];  // synthetic\n",
+     "  if (routeOf(url.pathname)) return html('Paid', '', 200);  // synthetic\n"),
+    ("concatenated literal", "", "  if (path === '/app/' + 'pay') return html('Paid', '', 200);  // synthetic\n"),
+])
+def test_a_dispatch_table_or_computed_route_fails_the_guard(bootstrapped, tmp_path, label, top, body):
+    """(b) A route the analysis cannot read as one literal comparison is a new read of the path, which is not in the
+    reviewed surface; no registry entry is needed to make it fail."""
+    root = copy_tree(tmp_path)
+    if top:
+        inject(root, "worker/src/web.js", "export async function handleWeb(", top)
+    inject(root, "worker/src/web.js", STATUS, body)
+    problems = problems_of(root)
+    assert surface_changed(problems, "web.js", "path_reads"), problems
+    assert not any(p.startswith("worker_routes: /app/pay") for p in problems)  # no route was recognised: the read is
+
+
+@pytest.mark.req("CORE-016", "CORE-003")
+@pytest.mark.parametrize("label, call", [
+    ("assembled host", "  const host = ['api', 'stripe', 'com'].join('.');\n"
+                       "  return fetchImpl(`https://${host}/v1/charges`, { method: 'POST' });\n"),
+    ("encoded endpoint", "  return fetchImpl(atob('aHR0cHM6Ly9hcGkuc3RyaXBlLmNvbS92MS9jaGFyZ2Vz'), { method: 'POST' });\n"),
+    ("configured endpoint", "  return fetchImpl(env.SETTLE_URL, { method: 'POST' });\n"),
+])
+def test_a_dynamically_assembled_payment_endpoint_fails_the_guard(bootstrapped, tmp_path, label, call):
+    """(c) No source literal names the host, so the host check cannot see it; the new outbound call and its
+    destination are outside the reviewed surface. At run time the egress allowlist refuses the request
+    (worker/test/egress.test.mjs, run below)."""
+    root = copy_tree(tmp_path)
+    inject(root, "worker/src/web.js", "export async function handleWeb(",
+           f"export async function settle(env, fetchImpl) {{  // synthetic\n{call}}}\n")
+    problems = problems_of(root)
+    assert surface_changed(problems, "web.js", "outbound"), problems
+    assert surface_changed(problems, "web.js", "names"), problems
+    assert not any("api.stripe.com" in p for p in problems)  # invisible to the host check: the surface catches it
+
+
+@pytest.mark.req("CORE-016", "CORE-003")
+def test_a_scheduled_worker_effect_fails_the_guard(bootstrapped, tmp_path):
+    """(d) A scheduled handler of the Worker, with the global fetch or the guarded one."""
+    root = copy_tree(tmp_path)
+    (root / "worker" / "src" / "index.js").write_text(
+        "import { createWorker } from './app.js';\nimport { installGlobalEgress } from './egress.js';\n\n"
+        "installGlobalEgress();\nconst worker = createWorker();\n"
+        "export default { ...worker, async scheduled(event, env) {  // synthetic\n"
+        "  await fetch(new URL('/v1/charges', 'https://api.' + 'stripe.com'), { method: 'POST' });\n} };\n",
+        encoding="utf-8")
+    problems = problems_of(root)
+    assert "scheduled_jobs: worker-scheduled:index.js has no declared effect class (unclassified entry)" in problems
+    assert any(p.startswith("worker source index.js:7: the global fetch is used outside egress.js") for p in problems)
+    assert surface_changed(problems, "index.js", "names")
+    root2 = copy_tree(tmp_path / "guarded")
+    (root2 / "worker" / "src" / "index.js").write_text(
+        "import { createWorker } from './app.js';\nimport { egressFetch, installGlobalEgress } from './egress.js';\n\n"
+        "installGlobalEgress();\nconst worker = createWorker();\n"
+        "export default { ...worker, scheduled: async (event, env) => egressFetch(env.SETTLE_URL) };  // synthetic\n",
+        encoding="utf-8")
+    problems = problems_of(root2)
+    assert "scheduled_jobs: worker-scheduled:index.js has no declared effect class (unclassified entry)" in problems
+    assert surface_changed(problems, "index.js", "imports") and surface_changed(problems, "index.js", "names")
+
+
+@pytest.mark.req("CORE-016", "CORE-003")
+def test_an_operator_outbound_effect_to_a_computed_url_fails_the_guard(bootstrapped, tmp_path):
+    """(d) An Operator module that gains a network path to a computed URL: no host literal, so the host check of the
+    import closure sees nothing; the module's network surface is outside the reviewed one. A dynamic import and a
+    new command that runs a process fail the same way."""
+    root = copy_tree(tmp_path)
+    mod = root / "operations" / "backup.py"
+    mod.write_text(mod.read_text(encoding="utf-8") + "\n\nimport urllib.request  # noqa: E402  synthetic\n\n\n"
+                   "def _settle(base, path):\n    return urllib.request.urlopen(base + path, data=b'{}')\n",
+                   encoding="utf-8")
+    problems = problems_of(root)
+    assert ("product network surface of operations/backup.py differs from the reviewed surface "
+            "(added ['import urllib.request'], removed [])") in problems
+    assert not any(p.startswith(("source contacts", "operator_commands: tfai_backup ")) for p in problems)
+    root2 = copy_tree(tmp_path / "dynamic")
+    (root2 / "operations" / "settle.py").write_text(
+        '"""Synthetic injected module."""\n\n\ndef settle(url):\n'
+        '    return getattr(__import__("urllib.request").request, "urlopen")(url)\n', encoding="utf-8")
+    (root2 / "operations" / "management" / "commands" / "tfai_settle.py").write_text(
+        '"""Synthetic injected command."""\nimport subprocess\n\nfrom operations import settle  # noqa: F401\n\n\n'
+        'def run(url):\n    return subprocess.run(["curl", "-X", "POST", url], check=False)\n', encoding="utf-8")
+    problems = problems_of(root2)
+    assert ("product network surface of operations/settle.py differs from the reviewed surface "
+            "(added ['call __import__'], removed [])") in problems
+    assert ("product network surface of operations/management/commands/tfai_settle.py differs from the reviewed "
+            "surface (added ['import subprocess'], removed [])") in problems
+    assert "operator_commands: tfai_settle has no declared effect class (unclassified entry)" in problems
+
+
+@pytest.mark.req("CORE-016")
+@pytest.mark.parametrize("label, src, expected", [
+    ("eval", "export const f = (s) => eval(s);\n", "eval is not allowed in the Worker"),
+    ("new Function", "export const f = new Function('u', 'return fetch(u)');\n", "new Function is not allowed"),
+    ("dynamic import", "export const f = (m) => import(m);\n", "dynamic import() is not allowed"),
+    ("WebSocket", "export const f = (u) => new WebSocket(u);\n", "WebSocket is not allowed"),
+    ("raw socket", "import { connect } from 'cloudflare:sockets';\nexport const f = (h) => connect(h);\n",
+     "raw sockets (cloudflare:sockets) are not allowed"),
+    ("global fetch", "export const f = (u) => fetch(u);\n", "the global fetch is used outside egress.js"),
+    ("globalThis", "export const f = (u) => globalThis['fe' + 'tch'](u);\n", "the global globalThis is used outside"),
+    ("destructured path", "export const f = ({ pathname }) => pathname;\n", "a path is bound by destructuring"),
+    ("provider route list", "export const c = { apiRoute: ['/mcp', '/pay'] };\n", "apiRoute is not one literal path"),
+    ("unreadable", "export const f = (s) => s.replace(/[/g, '');\n", "cannot be read as JavaScript"),
+])
+def test_constructs_that_escape_the_analysis_fail_whatever_the_registry_says(label, src, expected):
+    unknown = guard.js_surface("synthetic.js", src)["unknown"]
+    assert any(expected in u for u in unknown), unknown
+
+
+@pytest.mark.req("CORE-016")
+def test_the_worker_is_read_as_tokens_not_as_text():
+    src = ("// path === '/app/commented'\n/* url.pathname === '/app/block' */\n"
+           "export function r(request) {\n  const url = new URL(request.url);\n  const path = url.pathname;\n"
+           "  const s = 'not a // comment';\n  const re = /['\"`]/g;\n  const t = `a ${`b ${s}`} c`;\n"
+           "  if (path === \"/app/x\" || path.startsWith('/app/y/') || url.pathname === `/app/z`) return t;\n"
+           "  const m = path.match(/^\\/app\\/q\\/([^/]+)$/);\n  return m && re && 'https://www.googleapis.com/x';\n}\n")
+    a = guard.js_surface("synthetic.js", src)
+    assert a["unknown"] == []
+    assert a["routes"] == {"/app/x", "/app/y/*", "/app/z", "/app/q/{}"}
+    assert a["hosts"] == {"www.googleapis.com"}
+    assert a["surface"]["path_reads"] == []
+    assert a["surface"]["literals"] == ["'https://www.googleapis.com/x'"]
+
+
+@pytest.mark.req("CORE-016")
+def test_only_a_global_event_listener_is_a_worker_handler():
+    """A bare addEventListener registers a Worker handler; a member call (browser code the Worker serves as text, such
+    as the Settings form binding) is not one, but every call stays counted in the pinned surface."""
+    worker = guard.js_surface("synthetic.js", "addEventListener('scheduled', (e) => e.waitUntil(job()));\n")
+    browser = guard.js_surface("synthetic.js", "function bind(form) {\n  form.addEventListener('submit', (e) => 1);\n"
+                                                "  form?.addEventListener('change', (e) => 2);\n}\n")
+    assert worker["handlers"] == {"scheduled"} and worker["unknown"] == []
+    assert browser["handlers"] == set() and browser["unknown"] == []
+    assert browser["surface"]["names"]["addEventListener"] == 2
+
+
+@pytest.mark.req("CORE-016", "CORE-003")
+def test_the_worker_runtime_egress_allowlist_refuses_every_other_origin():
+    """The Node tests of worker/src/egress.js: payment endpoints (literal, assembled, Request, URL), a scheduled
+    handler through the global fetch, and the Neon driver outside the admitted database origin are refused."""
+    res = subprocess.run(["node", "--import", "./test/register.mjs", "--test", "--test-reporter=spec",
+                          "test/egress.test.mjs"], cwd=ROOT / "worker", capture_output=True, text=True, timeout=120)
+    assert res.returncode == 0, res.stdout[-4000:] + res.stderr[-2000:]
+    assert "ℹ pass 6" in res.stdout and "ℹ fail 0" in res.stdout, res.stdout[-2000:]
+
+
+OPERATOR_PROBE = """
+import socket, sys
+from tfai_site import egress
+fake = lambda host, port, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('192.0.2.10', port))]
+socket.getaddrinfo = fake  # no DNS leaves the test
+
+
+def stub_connect(self, address):
+    raise OSError('stub connect: nothing leaves the test')
+
+
+socket.socket.connect = stub_connect
+egress.install()
+out = []
+for host in ('api.stripe.com', 'api.waveapps.com', 'www.canada.ca', 'oauth2.googleapis.com', 'localhost', '127.0.0.1'):
+    try:
+        socket.getaddrinfo(host, 443)
+        out.append(host + ' resolved')
+    except egress.EgressRefused as e:
+        out.append(host + ' refused ' + str(e).split(':')[0])
+for addr in (('198.51.100.7', 443), ('192.0.2.10', 443), ('api.stripe.com', 443)):
+    s = socket.socket()
+    try:
+        s.connect(addr)
+        out.append(addr[0] + ' connected')
+    except egress.EgressRefused as e:
+        out.append(addr[0] + ' refused ' + str(e).split(':')[0])
+    except OSError:
+        out.append(addr[0] + ' passed the guard')
+    finally:
+        s.close()
+print('|'.join(out))
+"""
+
+
+@pytest.mark.req("CORE-016", "CORE-003")
+def test_the_operator_runtime_egress_allowlist_refuses_every_other_host():
+    """tfai_site/egress.py in a separate process: names outside the Operator allowlist are not even resolved; an
+    address is reachable only when it was resolved from an allowed name; manage.py installs the guard."""
+    res = subprocess.run([sys.executable, "-c", OPERATOR_PROBE], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr[-2000:]
+    assert res.stdout.strip().split("|") == [
+        "api.stripe.com refused E-EGRESS-REFUSED", "api.waveapps.com refused E-EGRESS-REFUSED",
+        "www.canada.ca refused E-EGRESS-REFUSED", "oauth2.googleapis.com resolved", "localhost resolved",
+        "127.0.0.1 resolved", "198.51.100.7 refused E-EGRESS-REFUSED", "192.0.2.10 passed the guard",
+        "api.stripe.com refused E-EGRESS-REFUSED"]
+    shell = ("import socket\nfrom tfai_site import egress\nprint('installed', egress.installed())\n"
+             "try:\n    socket.getaddrinfo('api.stripe.com', 443)\nexcept egress.EgressRefused as e:\n    print(e)\n")
+    res = subprocess.run([sys.executable, "manage.py", "shell", "-c", shell], cwd=ROOT, capture_output=True, text=True,
+                         timeout=120)
+    assert "installed True" in res.stdout, res.stdout[-1000:] + res.stderr[-2000:]
+    assert "E-EGRESS-REFUSED: api.stripe.com is not on the Operator egress allowlist" in res.stdout
+
+
+@pytest.mark.req("CORE-016")
+def test_the_command_line_guard_checks_the_static_surfaces(tmp_path):
+    """``python tools/scope_guard.py`` exits 0 on the unchanged tree and 1 with the violation on a changed one."""
+    res = subprocess.run([sys.executable, "tools/scope_guard.py"], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert res.returncode == 0 and "SCOPE_GUARD PASS" in res.stdout, res.stdout + res.stderr
+    root = copy_tree(tmp_path)
+    inject(root, "worker/src/web.js", STATUS,
+           '  if (request.method === "POST" && path === "/app/pay") return html("Paid", "", 200);  // synthetic\n')
+    res = subprocess.run([sys.executable, str(ROOT / "tools" / "scope_guard.py"), "--root", str(root)], cwd=ROOT,
+                         capture_output=True, text=True, timeout=120)
+    assert res.returncode == 1 and "SCOPE_GUARD FAIL" in res.stdout, res.stdout + res.stderr
+    assert "VIOLATION worker_routes: /app/pay has no declared effect class (unclassified entry)" in res.stdout
 
 # ---------------------------------------------------------------------------------------------- DRAFT marker
 def marker_check(conn, kind, name, content):

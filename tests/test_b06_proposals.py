@@ -229,7 +229,9 @@ def test_account_deactivation_supersedes_atomically(fx, tmp_path):
         assert get(fx, q["proposal_id"])["status"] == "PENDING_APPROVAL"
         assert code(u["USER-A"], "posting_instructions", company_id=a, proposal_id=q["proposal_id"]) == "E-NOT-ACTIONABLE"
     finally:
-        super_sql("SELECT tfai_op_set_account_active(%s, true)", [u["OWNER-A2"].pk])
+        # harness only: the shared database holds other active accounts, so the function refuses a reactivation
+        # (WP00-REV-001, E-SECOND-USER); the fixture's account is restored directly
+        super_sql("UPDATE auth_user SET is_active = true WHERE id = %s", [u["OWNER-A2"].pk])
 
 
 @pytest.mark.tid("T05-15")
