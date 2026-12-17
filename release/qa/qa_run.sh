@@ -81,6 +81,7 @@ if [ -z "$PY" ]; then
   done
 fi
 [ -n "$PY" ] && [ -x "$PY" ] || die "no Python venv at $PY (set TFAI_PYTHON)"
+case "$PY" in /*) ;; *) PY="$PWD/$PY" ;; esac   # a relative TFAI_PYTHON: later steps run it from other directories
 "$PY" -c 'import psycopg, django' 2>/dev/null || die "the venv lacks psycopg/django (pip install --require-hashes -r requirements.lock)"
 if [ "$MODE" = "--k4" ]; then
   command -v gpg >/dev/null || die "missing tool: gpg (sudo apt-get install -y gnupg)"
