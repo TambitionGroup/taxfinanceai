@@ -1,0 +1,30 @@
+{
+ "actual": "not run: an Owner-run step; the builder container cannot reach the QA Neon project",
+ "command": "qa_run.sh 0390052 --database-only on the Owner's workstation against the QA Neon project (age and gpg installed)",
+ "commit": "039005290f860d3571dc1da7d03df2560d0dcd1b",
+ "created_at": "2026-12-17T12:28:08Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "UPGRADE PASS with upgrade_archive VERIFIED (ISSUE-0027 on Neon); INTERRUPT, BACKUP and RESTORE PASS; sizes, times and the egress estimate reported",
+ "issue_links": [],
+ "output": null,
+ "reason": "Owner-run QA step on the QA Neon project (increment E); the builder has no network path to it",
+ "record_id": "EV-20261217T122808Z-97c5c1",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-015",
+  "OPS-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": "BACKUP_CHECK",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

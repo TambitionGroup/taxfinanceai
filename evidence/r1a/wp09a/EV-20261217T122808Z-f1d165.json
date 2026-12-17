@@ -1,0 +1,38 @@
+{
+ "actual": "3 failed, 939 passed, 2 skipped: test_wp00_id_consistency::test_every_cited_id_exists_and_the_trace_file_is_current (defect: increment E made OPS-009 and OPS-015 cite release/qa/qa_run.sh and the trace file was not regenerated; fixed in 0390052); test_install_cloud.py two install tests (environment: the detached worktree had no .venv, which these tests take from the checkout; not a code defect)",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs (a detached worktree of 2010d1a)",
+ "commit": "2010d1a080f861c44414301d9f689e25278c494e",
+ "created_at": "2026-12-17T12:28:08Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_2010d1a.log",
+  "sha256": "a57c8023bd0216115285598a5b11b2ed84e089f0e9c343eda912549efbfa1b03"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T122808Z-f1d165",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-015",
+  "OPS-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}
