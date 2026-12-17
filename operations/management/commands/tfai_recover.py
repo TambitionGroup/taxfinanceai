@@ -11,21 +11,35 @@ TFAI-Backups and the offline private key; never on the Worker. Actions:
                   release table owner tfai_migrator; steps 7 to 11). The target is checked first and used once: a
                   failed restore marks it FAILED, and it is dropped and created again, never reused
   verify-company  restore, with the per-table row counts and content hashes of --company computed in the target
-                  before its reinitialization (FU-33 step 3); the K3 comparison is WP-09a increment D
+                  before its reinitialization (FU-33 step 3). With --reset-request the set and the company are the
+                  request's (a different --set or --company is refused before the restore), and the record is submitted
+                  to the database in use (tfai_bk.reset_verify): equal to the request's snapshot, the request is
+                  VERIFIED; otherwise, and on a damaged or undecryptable set, a wrong key or a failed restore, the
+                  request is aborted (ABORTED_BACKUP_UNVERIFIED)
 
 --out writes the verification record (TFAI-RESTORE-VERIFICATION-1) to a file. The target's password is read from the
-environment only, never from the command line. Nothing here touches the database in use: the target must be empty
-and is refused when it is the installation the set came from. Nothing here deletes data."""
+environment only, never from the command line. The restore never touches the database in use: the target must be empty
+and is refused when it is the installation the set came from. Only verify-company --reset-request writes to the
+database in use, and only the state of that request (through the Operator functions tfai_bk.reset_verify and
+tfai_bk.reset_abort). Nothing here deletes data."""
 import json
 from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
 from operations import recover
+from operations.management.commands.tfai_bk import _bk_read, _bk_write, _request_id, reset_abort, reset_verify
+from tenancy.operator import operator_alias
 
 ACTIONS = ("list", "verify", "decrypt", "restore", "verify-company")
 TAGS = {"list": "SETS", "verify": "SET_VERIFIED", "decrypt": "SET_DECRYPTED", "restore": "RESTORE_VERIFIED",
         "verify-company": "COMPANY_RESTORE_VERIFIED"}
+# FU-33 (b) step 3: a failure of the backup set or of its restore aborts the reset request it was made for (a damaged,
+# missing or undecryptable part, a wrong key, a set that does not list the release's tables, a failed or unequal
+# restore). An Operator mistake that says nothing about the set (another folder, a missing argument, a target that is
+# not empty or not this release, capacity, an unknown commit outcome) leaves the request waiting.
+ABORT_CODES = {"E-RECOVER-MARKER", "E-RECOVER-FILES", "E-RECOVER-MANIFEST", "E-RECOVER-CHECKSUM", "E-RECOVER-KEY",
+               "E-RECOVER-DECRYPT", "E-RECOVER-PLAINTEXT", "E-BK-COVERAGE", "E-RECOVER-FAILED", "E-RECOVER-VERIFY"}
 
 
 class Command(BaseCommand):
@@ -41,9 +55,15 @@ class Command(BaseCommand):
         parser.add_argument("--storage-limit-bytes", type=int,
                             help="refuse the restore when the target cluster would exceed this size (E-RECOVER-CAPACITY)")
         parser.add_argument("--out", help="write the verification record to this file")
+        parser.add_argument("--reset-request", help="verify-company: the reset request whose backup set is verified")
 
     def handle(self, *args, **o):
         action = o["action"]
+        request = None
+        if o["reset_request"]:
+            if action != "verify-company":
+                raise CommandError("E-RESET-INPUT: --reset-request goes with verify-company only")
+            request = self.reset_request(o)
         try:
             if action != "list" and not o["set"]:
                 raise recover.RecoverError("E-RECOVER-SET: --set is required")
@@ -58,9 +78,15 @@ class Command(BaseCommand):
             elif action == "decrypt":
                 res = recover.check_decrypt(o["folder"], o["set"], o["key_file"], o["passphrase_file"])
             else:
-                res = recover.restore(o["folder"], o["set"], o["key_file"], o["passphrase_file"],
-                                      companies=[o["company"]] if action == "verify-company" else [],
-                                      storage_limit=o["storage_limit_bytes"])
+                try:
+                    res = recover.restore(o["folder"], o["set"], o["key_file"], o["passphrase_file"],
+                                          companies=[o["company"]] if action == "verify-company" else [],
+                                          storage_limit=o["storage_limit_bytes"])
+                except recover.RecoverError as e:
+                    code = str(e).split(":", 1)[0]
+                    if request and code in ABORT_CODES:
+                        reset_abort(operator_alias(), request, code, str(e))
+                    raise
         except recover.RecoverError as e:
             raise CommandError(str(e)) from None
         text = json.dumps(res, sort_keys=True, default=str)
@@ -68,3 +94,30 @@ class Command(BaseCommand):
             Path(o["out"]).write_text(text + "\n", encoding="utf-8")
         self.stdout.write(TAGS[action])
         self.stdout.write(text)
+        if request:
+            res = reset_verify(operator_alias(), request, res)
+            self.stdout.write("RESET_VERIFY")
+            self.stdout.write(json.dumps(res, sort_keys=True, default=str))
+
+    def reset_request(self, o):
+        """The request's set and company (FU-33 (b) step 3); a request that does not wait for its verification, or a
+        --set or --company that is not the request's, is refused before anything is read or restored."""
+        rid = _request_id(o["reset_request"])
+        _bk_write(operator_alias(), "SELECT public.tfai_reset_expire(NULL)", [], None, None)  # deadlines first
+        req = _bk_read(operator_alias(), """
+          SELECT jsonb_build_object('state', q.state, 'set_id', q.set_id, 'company_id', q.subject_company,
+                                    'set_state', (SELECT s.state FROM tfai_bk.backup_set s WHERE s.set_id = q.set_id))
+            FROM public.tfai_reset_request q WHERE q.request_id = %s::uuid""", [rid])
+        if not req:
+            raise CommandError("E-NOT-FOUND: no such reset request")
+        if req["state"] != "BACKED_UP":
+            raise CommandError(f"E-RESET-STATE: the request is {req['state']}, not waiting for its verification")
+        if req["set_state"] not in ("COMPLETE", "RELEASED"):
+            # K4 has not finished writing the set to Drive yet: nothing to verify (the 24-hour deadline still runs)
+            raise CommandError(f"E-RESET-SET-NOT-IN-DRIVE: the backup set {req['set_id']} is {req['set_state']}")
+        if o["set"] and Path(o["set"]).name.lower() != req["set_id"]:
+            raise CommandError(f"E-RESET-VERIFY-SET: the request's backup set is {req['set_id']}")
+        if o["company"] and str(o["company"]).lower() != req["company_id"]:
+            raise CommandError(f"E-RESET-VERIFY-COMPANY: the request is for company {req['company_id']}")
+        o["set"], o["company"] = req["set_id"], req["company_id"]
+        return rid

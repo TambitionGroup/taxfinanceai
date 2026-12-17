@@ -210,6 +210,25 @@
   "release_disposition_record": {
    "effect": "USER_ATTESTATION"
   },
+  "reset_cancel": {
+   "effect": "DECISION",
+   "note": "Cancels an open reset, archive or deletion request; the company is no longer frozen"
+  },
+  "reset_confirm": {
+   "effect": "DECISION",
+   "note": "WP-09a FU-33 (b) step 5: second confirmation (typed legal name, set, preview hash, recent sign-in) and the stale check; in increment D1 nothing is cleared"
+  },
+  "reset_preview": {
+   "effect": "RECORD",
+   "note": "WP-09a FU-33 (b) step 4: records the preview (row counts per table and class from the verified backup snapshot)"
+  },
+  "reset_request": {
+   "effect": "RECORD",
+   "note": "WP-09a FU-33 (b) step 1: a reset, archive or deletion request of the selected company (scope COMPANY only, web app only); freezes the company's writes until the request ends"
+  },
+  "reset_status": {
+   "effect": "READ"
+  },
   "settings_change_list": {
    "effect": "READ"
   },
@@ -508,7 +527,7 @@
   },
   "tfai_bk": {
    "effect": "ADMINISTER",
-   "note": "WP-09a backup layer: backup roles check, public key, capacity setting, status, agent registration and revocation; local-cycle runs the K4 stand-in into a local folder (builder tests and Owner-run QA)"
+   "note": "WP-09a backup layer: backup roles check, public key, capacity setting, status, agent registration and revocation; local-cycle runs the K4 stand-in into a local folder (builder tests and Owner-run QA); reset-verify and reset-abort record the restore verification of a reset request (FU-33 (b) step 3)"
   },
   "tfai_bootstrap": {
    "effect": "ADMINISTER"
@@ -618,7 +637,7 @@
   },
   "tfai_recover": {
    "effect": "ADMINISTER",
-   "note": "WP-09a recovery of TFAI-BACKUP-3 sets: list, verify and decrypt a local copy of the Drive set with the offline key; restore and verify-company into a fresh isolated target database (TFAI_RECOVER_TARGET_URL), never the database in use"
+   "note": "WP-09a recovery of TFAI-BACKUP-3 sets: list, verify and decrypt a local copy of the Drive set with the offline key; restore and verify-company into a fresh isolated target database (TFAI_RECOVER_TARGET_URL), never the database in use; verify-company --reset-request submits the record for a reset request (FU-33 (b) step 3)"
   },
   "tfai_restore": {
    "effect": "ADMINISTER"

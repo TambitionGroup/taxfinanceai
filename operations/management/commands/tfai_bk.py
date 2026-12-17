@@ -17,6 +17,12 @@
   local-cycle      one nightly cycle of the local K4 stand-in (operations/bk_local_agent.py) into --folder, through the
                    tfai_backup login in TFAI_BK_LOGIN_URL, signed with the registration code in --code-file (builder
                    tests and the Owner-run QA phase only)
+  reset-verify     submit the restore verification record (--record FILE, TFAI-RESTORE-VERIFICATION-1, as tfai_recover
+                   verify-company --out writes it) for a reset request (--request) waiting for its verification (FSD
+                   FU-33 (b) step 3). A record of another set or company changes nothing; a record that is not a clean,
+                   equal restore of the request's snapshot aborts the request (ABORTED_BACKUP_UNVERIFIED)
+  reset-abort      abort a reset request waiting for its backup or verification (--request, --reason): a backup or
+                   recovery failure found by the Operator (FU-33 (b) step 3)
 
 Writes take the shared backup lock and are refused in MAINTENANCE (writer_guard), and each writes an OPERATOR audit
 event. Nothing here deletes data."""
@@ -24,13 +30,15 @@ import json
 import os
 import shutil
 import subprocess
+import uuid
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, connections, transaction
 
 from tenancy.operator import operator_alias, operator_audit, writer_guard
 
-ACTIONS = ("roles-check", "roles-grant", "key-register", "key-show", "config", "status", "agent-register", "agent-revoke", "local-cycle")
+ACTIONS = ("roles-check", "roles-grant", "key-register", "key-show", "config", "status", "agent-register", "agent-revoke",
+           "local-cycle", "reset-verify", "reset-abort")
 
 ROLE_CHECK = """
 SELECT jsonb_build_object(
@@ -107,6 +115,33 @@ def gpg_fingerprint(path):
     raise CommandError("E-BK-KEY: gpg reported no fingerprint")
 
 
+def _request_id(text):
+    """A reset request id as the Operator typed it (refused before any SQL when it is not a UUID)."""
+    try:
+        return str(uuid.UUID(str(text)))
+    except ValueError:
+        raise CommandError("E-NOT-FOUND: not a reset request id") from None
+
+
+def reset_verify(alias, request, record):
+    """FU-33 (b) step 3: tfai_bk.reset_verify, which writes its own OPERATOR audit event; a refusal or an abort is
+    committed first and then reported as an error."""
+    res = _bk_write(alias, "SELECT tfai_bk.reset_verify(%s::uuid, %s::jsonb)", [_request_id(request), json.dumps(record)],
+                    None, None)
+    if not res.get("ok"):
+        raise CommandError(f"{res.get('code')}: {json.dumps(res, sort_keys=True, default=str)}")
+    return res
+
+
+def reset_abort(alias, request, code, reason):
+    """FU-33 (b) step 3: tfai_bk.reset_abort (its own OPERATOR audit event)."""
+    res = _bk_write(alias, "SELECT tfai_bk.reset_abort(%s::uuid, %s, %s)", [_request_id(request), code, reason[:300]],
+                    None, None)
+    if not res.get("ok"):
+        raise CommandError(f"{res.get('code')}: {json.dumps(res, sort_keys=True, default=str)}")
+    return res
+
+
 class Command(BaseCommand):
     help = "Backup layer administration (WP-09a): roles, public key, capacity, status, agents (Operator CLI)."
 
@@ -122,6 +157,9 @@ class Command(BaseCommand):
         parser.add_argument("--code-file", help="local-cycle: a file holding the agent's registration code")
         parser.add_argument("--folder", help="local-cycle: the local folder standing in for the Owner's Drive")
         parser.add_argument("--batch", type=int, default=500, help="local-cycle: rows per part (1 to 10000)")
+        parser.add_argument("--request", help="reset-verify, reset-abort: the reset request id")
+        parser.add_argument("--record", help="reset-verify: the verification record file (tfai_recover --out)")
+        parser.add_argument("--reason", help="reset-abort: why the backup or its verification failed")
 
     def emit(self, tag, obj):
         self.stdout.write(tag)
@@ -197,7 +235,11 @@ class Command(BaseCommand):
                                                          'manifest_sha256', detail->>'manifest_sha256') AS x,
                                       row_number() OVER (ORDER BY run_no DESC) AS n
                                  FROM tfai_bk.backup_run WHERE outcome = 'PRUNED') p),
-            'agents', (SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.registered_at), '[]') FROM public.tfai_agent a))"""))
+            'agents', (SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.registered_at), '[]') FROM public.tfai_agent a),
+            'reset_requests', (SELECT coalesce(jsonb_agg(x ORDER BY x->>'requested_at' DESC), '[]') FROM (
+                       SELECT to_jsonb(q) - 'snapshot' - 'verification' - 'preview' AS x FROM public.tfai_reset_request q
+                        ORDER BY (q.state IN ('REQUESTED', 'BACKED_UP', 'VERIFIED')) DESC, q.requested_at DESC
+                        LIMIT 20) r))"""))
 
     # ------------------------------------------------------------------ writes
     def do_key_register(self, alias, o):
@@ -236,6 +278,20 @@ class Command(BaseCommand):
             raise CommandError("E-AGENT-INPUT: --agent is required")
         # agent_revoke writes its own audit event (AGENT_REVOKED)
         self.emit("AGENT_REVOKED", _bk_write(alias, "SELECT tfai_bk.agent_revoke(%s)", [o["agent"]], None, None))
+
+    def do_reset_verify(self, alias, o):
+        if not o["request"] or not o["record"]:
+            raise CommandError("E-RESET-INPUT: --request and --record FILE are required")
+        try:
+            record = json.loads(open(o["record"], encoding="utf-8").read())
+        except (OSError, ValueError):
+            raise CommandError("E-BK-FORMAT: the record file is not a JSON verification record") from None
+        self.emit("RESET_VERIFY", reset_verify(alias, o["request"], record))
+
+    def do_reset_abort(self, alias, o):
+        if not o["request"] or not o["reason"]:
+            raise CommandError("E-RESET-INPUT: --request and --reason are required")
+        self.emit("RESET_ABORTED", reset_abort(alias, o["request"], "E-RESET-ABORTED", o["reason"]))
 
     # ------------------------------------------------------------------ the local K4 stand-in
     def do_local_cycle(self, alias, o):
