@@ -7,6 +7,7 @@ Worker surface, the product network surface and the runtime egress allowlists ar
 (d) of review TFAI-RR-R1A-WP00-001 fail the guard without any registry change. The DRAFT marker of T2-related outputs
 is checked byte-exact in the database. Synthetic data only."""
 import copy
+import json
 import shutil
 import subprocess
 import sys
@@ -41,9 +42,10 @@ def inventory(root=ROOT, conn=None):
 
 
 def copy_tree(tmp_path):
-    """The parts of the repository the guard reads (Worker source and configuration, product apps, registry)."""
+    """The parts of the repository the guard reads (Worker source and configuration, the Apps Script agent, product
+    apps, registry)."""
     ign = shutil.ignore_patterns("__pycache__", "node_modules", "*.pyc")
-    for d in ("worker", "governance", *guard.PRODUCT_APPS):
+    for d in ("worker", "agent", "governance", *guard.PRODUCT_APPS):
         shutil.copytree(ROOT / d, tmp_path / d, ignore=ign)
     shutil.copy2(ROOT / "manage.py", tmp_path / "manage.py")
     return tmp_path
@@ -56,7 +58,9 @@ def test_every_tool_web_operation_job_and_command_is_classified_and_none_files_p
     assert set(reg["forbidden_effect_classes"]) == {"FILE", "LEDGER_POST", "PAYMENT"}
     inv = inventory()
     assert inv["tools"] and inv["worker_routes"] and inv["harness_routes"] and inv["operator_commands"]
-    assert inv["scheduled_jobs"] == {} and reg["scheduled_jobs"] == {}  # no scheduled job exists today
+    # the only scheduled jobs are the two time triggers of the K4 backup agent (WP-09a; BDR §4, FU-7, D-07)
+    assert set(inv["scheduled_jobs"]) == set(reg["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue"}
+    assert {v["effect"] for v in reg["scheduled_jobs"].values()} == {"ADMINISTER"}
     assert super_sql("SELECT count(*) FROM pg_extension WHERE extname IN ('pg_cron', 'pg_timetable')") == [(0,)]
     assert guard.check(inv, reg) == []
 
@@ -110,6 +114,52 @@ def test_an_injected_scheduled_job_fails_the_guard(bootstrapped, tmp_path):
     problems = guard.check(inventory(root), guard.load_registry(root))
     assert "scheduled_jobs: cron:0 3 * * * has no declared effect class (unclassified entry)" in problems
     assert "scheduled_jobs: worker-scheduled:index.js has no declared effect class (unclassified entry)" in problems
+
+
+@pytest.mark.req("CORE-016")
+def test_an_injected_agent_trigger_fails_the_guard(bootstrapped, tmp_path):
+    root = copy_tree(tmp_path)
+    js = root / "agent" / "k4" / "backup.js"
+    js.write_text(js.read_text(encoding="utf-8") + "\n// synthetic injected entries\nfunction planted_() {\n"
+                  "  ScriptApp.newTrigger('tfaiLedgerPush').timeBased().everyHours(1).create();\n"
+                  "  ScriptApp.newTrigger(HANDLER).timeBased().after(1000).create();\n}\n", encoding="utf-8")
+    problems = guard.check(inventory(root), guard.load_registry(root))
+    assert "scheduled_jobs: agent-trigger:k4/backup.js:tfaiLedgerPush has no declared effect class (unclassified entry)" in problems
+    assert "scheduled_jobs: agent-trigger:k4/backup.js:<not a literal> has no declared effect class (unclassified entry)" in problems
+    # a registered trigger that the agent no longer creates is stale
+    js.write_text(js.read_text(encoding="utf-8").replace("newTrigger('tfaiBackupContinue')", "newTrigger('tfaiBackupLater')"),
+                  encoding="utf-8")
+    problems = guard.check(inventory(root), guard.load_registry(root))
+    assert any(p.startswith("scheduled_jobs: agent-trigger:k4/backup.js:tfaiBackupContinue") for p in problems), problems
+
+
+@pytest.mark.req("CORE-016", "CORE-003")
+def test_the_agent_surface_is_closed(bootstrapped, tmp_path):
+    """The Apps Script agent K4 (WP-09a) under the closed guard: a new outbound call or destination, a new Google
+    service, a new OAuth scope or a manifest without an explicit scope list fails until the registry is changed."""
+    root = copy_tree(tmp_path)
+    js = root / "agent" / "k4" / "backup.js"
+    js.write_text(js.read_text(encoding="utf-8") + "\n// synthetic injected entries\nfunction planted_(base) {\n"
+                  "  UrlFetchApp.fetch(base + '/v1/charges', { method: 'post' });\n"
+                  "  GmailApp.sendEmail('cpa@example.com', 'T2', 'filed');\n}\n", encoding="utf-8")
+    problems = problems_of(root)
+    changed = lambda key: any(p.startswith(f"agent source k4/backup.js: {key} differs from the reviewed surface")
+                              for p in problems)
+    assert changed("outbound") and changed("names") and changed("literals"), problems
+    manifest = root / "agent" / "k4" / "appsscript.json"
+    m = json.loads(manifest.read_text(encoding="utf-8"))
+    m["oauthScopes"].append("https://www.googleapis.com/auth/gmail.send")
+    manifest.write_text(json.dumps(m), encoding="utf-8")
+    problems = problems_of(root)
+    assert any(p.startswith("agent source k4/appsscript.json: oauthScopes differs from the reviewed surface "
+                            "(added ['https://www.googleapis.com/auth/gmail.send']") for p in problems), problems
+    del m["oauthScopes"]
+    manifest.write_text(json.dumps(m), encoding="utf-8")
+    assert ("agent source k4/appsscript.json: no explicit oauthScopes (Apps Script would infer the agent's scopes "
+            "from its code)") in problems_of(root)
+    unknown = guard.agent_js_surface("synthetic.js", "function f(s) { return globalThis['Url' + 'FetchApp'] || eval(s); }",
+                                     set())["unknown"]
+    assert any("globalThis" in u for u in unknown) and any("eval" in u for u in unknown), unknown
 
 
 @pytest.mark.req("CORE-016")
@@ -339,7 +389,7 @@ def test_the_worker_runtime_egress_allowlist_refuses_every_other_origin():
     res = subprocess.run(["node", "--import", "./test/register.mjs", "--test", "--test-reporter=spec",
                           "test/egress.test.mjs"], cwd=ROOT / "worker", capture_output=True, text=True, timeout=120)
     assert res.returncode == 0, res.stdout[-4000:] + res.stderr[-2000:]
-    assert "ℹ pass 6" in res.stdout and "ℹ fail 0" in res.stdout, res.stdout[-2000:]
+    assert "ℹ pass 7" in res.stdout and "ℹ fail 0" in res.stdout, res.stdout[-2000:]
 
 
 OPERATOR_PROBE = """

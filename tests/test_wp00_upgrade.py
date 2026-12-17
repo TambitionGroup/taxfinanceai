@@ -18,6 +18,7 @@ import os
 import secrets
 import signal
 import subprocess
+import sys
 import tarfile
 import time
 from pathlib import Path
@@ -29,12 +30,15 @@ from .b19_world import PY, ROOT, Inst, age_keys
 from .conftest import RUN, record_test_compliance, set_data_class, synth_email
 from .test_b05_banking import BANK_MAP
 
+sys.path.insert(0, str(ROOT / "tools"))
+from r0_roles import r0_roles_from  # noqa: E402
+
 # A relative TFAI_PYTHON (the CI workflow sets .venv/bin/python) names the interpreter from the repository root. The R0
 # tree and the release trees run it from their own directories, so it is made absolute here.
 PY = PY if os.path.isabs(PY) else str(ROOT / PY)
 
 R0_COMMIT = "554159cd9da9c4689a554939ca6450630a7aace6"  # tag v0.1.0-phase1, the deployed R0 (README_DOCS)
-HEAD = 6  # the schema head of this release (WP-01; worker/wrangler.toml SCHEMA_HEAD_MAX)
+HEAD = 8  # the schema head of this release (WP-09a increment C; worker/wrangler.toml SCHEMA_HEAD_MAX)
 LINES = [{"account": "6200 Office", "side": "DEBIT", "amount": "120.00", "currency": "CAD"},
          {"account": "1000 Bank", "side": "CREDIT", "amount": "120.00", "currency": "CAD"}]
 COUNTED = ("auth_user", "tfai_company", "tfai_membership", "tfai_statement", "tfai_txn_line", "tfai_proposal",
@@ -53,6 +57,13 @@ def r0_tree(tmp_path_factory):
     tree = tmp / "tree"
     with tarfile.open(tar) as t:
         t.extractall(tree, filter="data")
+    # WP-09a: the cluster now holds the backup roles (ops/db/10_backup_roles.sql), and R0's role bootstrap refuses
+    # any membership of tfai_migrator other than tfai_svc. The database of an R0 world is therefore created with this
+    # release's 00_roles.sql, which differs from R0's only by accepting tfai_bk_owner -> tfai_migrator (checked
+    # here); the R0 schema and data still come from R0's own migrations and code.
+    r0_roles, roles = (tree / "ops/db/00_roles.sql").read_text(), (ROOT / "ops/db/00_roles.sql").read_text()
+    assert r0_roles == r0_roles_from(roles), "00_roles.sql differs from R0 by more than the WP-09a allowance"
+    (tree / "ops/db/00_roles.sql").write_text(roles)
     return tree
 
 
@@ -148,8 +159,8 @@ def test_an_r0_installation_upgrades_with_its_data_and_the_fence_off(r0_tree, ke
     before = inst.count()
     res = script("upgrade", inst, keys, tmp_path / "u1", check=True)
     assert f"UPGRADE_OK schema_head={HEAD}" in res.stdout
-    assert steps(tmp_path / "u1") == [f"{s} {v}" for s in ("PREFLIGHT", "FENCE_ON", "BACKUP", "MIGRATE", "SMOKE",
-                                                           "FENCE_OFF") for v in ("START", "OK")]
+    assert steps(tmp_path / "u1") == [f"{s} {v}" for s in ("PREFLIGHT", "ROLES", "FENCE_ON", "BACKUP", "MIGRATE",
+                                                           "SMOKE", "FENCE_OFF") for v in ("START", "OK")]
     after = inst.state()
     assert after["schema_head"] == HEAD and after["mode"] == "NORMAL"
     assert {"tenancy.0013_wp00_single_user", "operations.0011_wp00_scope_guard"} <= set(after["applied"])
@@ -273,8 +284,33 @@ def test_the_qa_backup_skip_upgrades_a_synthetic_instance_without_an_archive(r0_
     assert inst.sql("SELECT data_class FROM tfai_instance WHERE id = 1") == [("SYNTHETIC",)]
     res = script("upgrade", inst, keys, tmp_path / "u6", check=True, TFAI_UPGRADE_BACKUP="QA_NO_BACKUP")
     assert f"UPGRADE_OK schema_head={HEAD}" in res.stdout
-    assert steps(tmp_path / "u6") == ["PREFLIGHT START", "PREFLIGHT OK", "FENCE_ON START", "FENCE_ON OK",
+    assert steps(tmp_path / "u6") == ["PREFLIGHT START", "PREFLIGHT OK", "ROLES START", "ROLES OK",
+                                      "FENCE_ON START", "FENCE_ON OK",
                                       "BACKUP SKIPPED_QA", "MIGRATE START", "MIGRATE OK", "SMOKE START", "SMOKE OK",
                                       "FENCE_OFF START", "FENCE_OFF OK"]
     assert not (tmp_path / "u6" / "pre_upgrade.age").exists() and not (tmp_path / "u6" / "backup_archive.txt").exists()
     assert inst.state()["schema_head"] == HEAD and inst.state()["mode"] == "NORMAL"
+
+
+def test_issue_0027_an_r0_installation_upgrades_with_the_archive_taken_by_the_operator_login(r0_tree, keys, tmp_path):
+    """release/upgrade.md P-6: no superuser in the backup URL (as on Neon); the ROLES step creates or checks the backup
+    roles and grants what the pre-upgrade backup needs, which then reads every row through tfai_bk_owner."""
+    inst = r0_world("op", tmp_path, r0_tree)
+    before = inst.count()
+    migrator = (f"postgresql://tfai_migrator:{os.environ['TFAI_OPERATOR_DB_PASSWORD']}@{os.environ['TFAI_DB_HOST']}:"
+                f"{os.environ['TFAI_DB_PORT']}/{inst.db}")
+    assert inst.sql("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = 'tfai_migrator'") == [(False,)]
+    res = script("upgrade", inst, keys, tmp_path / "u7", check=True, TFAI_BACKUP_DB_URL=migrator,
+                 TFAI_PG_ADMIN_URL=inst.super_url())
+    assert f"UPGRADE_OK schema_head={HEAD}" in res.stdout
+    assert steps(tmp_path / "u7")[:4] == ["PREFLIGHT START", "PREFLIGHT OK", "ROLES START", "ROLES OK"]
+    assert "BACKUP_ROLES_GRANTED" in (tmp_path / "u7" / "roles.json").read_text()
+    assert inst.count() == before and inst.state()["schema_head"] == HEAD
+    key, _ = keys
+    plain = tmp_path / "u7" / "pre_upgrade.tar"
+    subprocess.run(["age", "-d", "-i", str(key), "-o", str(plain), str(tmp_path / "u7" / "pre_upgrade.age")], check=True,
+                   capture_output=True)
+    with tarfile.open(plain) as t:
+        man = json.loads(t.extractfile("manifest.json").read())
+    for table in COUNTED:
+        assert man["tables"][table]["rows"] == before[table], table

@@ -1,0 +1,34 @@
+{
+ "actual": "pre-deployment check FAIL only on OPS-016 (no Code_Ref and no Test_Ref: increment D, PR #53), as at 802b39e; trace ID_CONSISTENCY PASS; field rules up to date; ISSUE_LOG PASS (27 issues)",
+ "command": "tools/id_consistency.py --pre-deployment R1a --work-packet WP-09a; tools/id_consistency.py; tools/field_rules.py --check; tools/issue_log.py",
+ "commit": "88ca65db5e4128b9b7ebafaea71c0011b89710ff",
+ "created_at": "2026-12-17T15:35:35Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every check passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/checks_88ca65d.log",
+  "sha256": "aeefe92e39d24b54a36d695765c34108ed1d300b8ade575be2b87a1c5655f86f"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T153535Z-d61ab6",
+ "requirement_ids": [
+  "OPS-016",
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

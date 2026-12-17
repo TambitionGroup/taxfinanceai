@@ -3,6 +3,11 @@
 # Run by the Operator from the new release's checkout. Each step is logged to $TFAI_UPGRADE_DIR/steps.log as
 # "STEP <name> START|OK|FAILED <UTC time>":
 #   PREFLIGHT  manage.py check; the applied migrations and schema head before the upgrade -> pre_state.json
+#   ROLES      WP-09a backup roles: with TFAI_PG_ADMIN_URL (the installer: cluster superuser or Neon project owner),
+#              ops/db/10_backup_roles.sql creates them (needs TFAI_BACKUP_DB_PASSWORD); then tfai_bk roles-grant (the
+#              database grants they need before the migration, ISSUE-0027) and tfai_bk roles-check -> roles.json.
+#              Without TFAI_PG_ADMIN_URL the roles must already exist. Nothing in the database's data changes but
+#              one OPERATOR audit event
 #   FENCE_ON   tfai_maintenance --on (waits for in-flight writers; mutating tools then give E-MAINTENANCE)
 #   BACKUP     tfai_backup -> pre_upgrade.age, then tfai_backup_verify; or, with TFAI_UPGRADE_BACKUP=<archive>,
 #              that archive verified and less than 24 hours old
@@ -15,7 +20,9 @@
 # Required env: TFAI_DB_NAME, TFAI_DB_HOST, TFAI_DB_PORT, TFAI_OPERATOR_DB_PASSWORD, TFAI_DB_PASSWORD,
 #   TFAI_SECRET_KEY, TFAI_BACKUP_DB_URL, TFAI_UPGRADE_DIR, TFAI_BACKUP_RECIPIENT (age public key),
 #   TFAI_BACKUP_IDENTITY (age identity file, for the verify step).
-# Optional: TFAI_UPGRADE_BACKUP (an existing archive), TFAI_PYTHON.
+# Optional: TFAI_UPGRADE_BACKUP (an existing archive), TFAI_PYTHON, TFAI_PG_ADMIN_URL with TFAI_BACKUP_DB_PASSWORD.
+# TFAI_BACKUP_DB_URL may be the Operator's own tfai_migrator login on a cluster without a superuser (Neon): the backup
+#   then reads through tfai_bk_owner (ISSUE-0027, operations/backup.py).
 # QA project only: TFAI_UPGRADE_BACKUP=QA_NO_BACKUP skips the BACKUP step ("STEP BACKUP SKIPPED_QA") for a database
 #   named tfai_qa_* or tfai_test_* whose data class is SYNTHETIC; anything else is refused at PREFLIGHT, before the
 #   fence. Reason: on Neon the archive backup needs the WP-09a backup role (R0's tfai_backup needs EXECUTE on
@@ -48,6 +55,18 @@ if [ "${TFAI_UPGRADE_BACKUP:-}" = QA_NO_BACKUP ]; then
   fi
 fi
 log PREFLIGHT OK
+
+log ROLES START
+if [ -n "${TFAI_PG_ADMIN_URL:-}" ]; then
+  if [ -z "${TFAI_BACKUP_DB_PASSWORD:-}" ]; then
+    echo "E-BK-ROLES-MISSING: TFAI_BACKUP_DB_PASSWORD is required with TFAI_PG_ADMIN_URL" >&2
+    fail ROLES
+  fi
+  psql "$TFAI_PG_ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -v backup_password="$TFAI_BACKUP_DB_PASSWORD" \
+    -f ops/db/10_backup_roles.sql > "$DIR/roles_script.log" || fail ROLES
+fi
+manage tfai_bk roles-grant > "$DIR/roles.json" || fail ROLES
+log ROLES OK
 
 log FENCE_ON START
 manage tfai_maintenance --on || fail FENCE_ON

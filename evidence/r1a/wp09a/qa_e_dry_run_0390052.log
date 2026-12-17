@@ -1,0 +1,128 @@
+# Builder dry run of release/qa/qa_run.sh at 0390052 (WP-09a increment E: phases BACKUP and RESTORE, and the UPGRADE
+# phase's archive through the Operator login, ISSUE-0027) on the simulated QA project: local PostgreSQL 17.12 on its own
+# port, a non-superuser owner holding the neon_superuser memberships, marker tables in neondb; for --k4, npx wrangler and
+# the Worker's HTTP answers replaced by stand-ins without network. Not the QA Neon project: sizes and times here are the
+# local cluster's (the simulated project also holds the databases of earlier dry runs). Run 3 hides age from PATH.
+# Agent ids, key fingerprints, set ids and the dryrun-sim Worker host are synthetic; no registration code, password,
+# age identity or private key is in this log. A first --k4 attempt started in the same minute as run 1 and stopped
+# before any change (E-DB-EXISTS: the database names carry the minute); run 2 is its repetition a minute later.
+## 1. qa_run.sh 0390052 --database-only (age installed)
+
+
+== 1/10 Precheck
+run directory: <scratch>/qa-state/runs/20261217T122400Z
+
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 0390052 (schema head 8)
+
+== 4/10 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 0390052
+database tfai_qa_0390052_u12171224: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+archive: R0's pre-upgrade archive through the Operator login tfai_migrator (ISSUE-0027)
+UPGRADE: PASS  (archive: VERIFIED)
+
+== 5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/10 BACKUP: one set of tfai_qa_0390052_k12171224 through the tfai_backup login, fetched into a local folder
+BACKUP: PASS 
+
+== 7/10 RESTORE: the set into the fresh database tfai_qa_0390052_r12171224, every company compared
+RESTORE: PASS 
+WORKER: NOT_EXECUTED --database-only
+
+== 10/10 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261217T122400Z","commit":"039005290f860d3571dc1da7d03df2560d0dcd1b","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":8,"databases":{"upgrade":"tfai_qa_0390052_u12171224","interrupt":"tfai_qa_0390052_k12171224","backup_source":"tfai_qa_0390052_k12171224","restore":"tfai_qa_0390052_r12171224"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","BACKUP_MATERIALIZATION":"PASS","RESTORE_VERIFICATION":"PASS","QA_DEPLOYMENT":"NOT_EXECUTED","K4_PREPARATION":"NOT_RUN"},"notes":{"upgrade":"","interrupt":"","backup":"","restore":"","worker":"--database-only","k4":""},"upgrade_archive":{"state":"VERIFIED","archive_tables":97,"archive_sources":0,"archive_bytes":143592,"upgrade_seconds":5.576},"backup":{"parts":26,"rows":430,"cipher_bytes":124995,"manifest_bytes":24521,"egress_estimate_bytes":191221,"night1_seconds":1.114,"night2_seconds":0.533,"staging_bytes_after_night1":229376,"source_database_bytes":16914099,"install_seconds":1.976,"restore_seconds":1.639,"target_database_bytes":17274547,"project_bytes_before_backup":516545439,"project_bytes_after_restore":534049362,"storage_limit_bytes":1073741824,"project_used_pct_after_restore":49.7},"k4":{"agent_id":"","key_fingerprint":""},"worker":{"name":"taxfinanceai-qa","version_id":"","tail_events":0,"outcomes":{}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true,"archive_taken_and_verified":true,"archive_by_operator_login_without_bypass":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"b_checks":{"key_registered":true,"night1_materialized_and_completed":true,"folder_verified_without_the_key":true,"night2_released_then_unchanged":true,"set_released_after_the_folder_check":true,"staging_empty_after_release":true,"no_refused_call":true,"agent_revoked_afterwards":true,"both_companies_digested":true},"r_checks":{"tool_says_verified":true,"read_back_checks":true,"data_digest_equal":true,"every_company_equal":true,"rows_loaded_equal":true,"both_companies_quarantined":true,"source_untouched":true}}}
+-----8<-----
+Run files: <scratch>/qa-state/runs/20261217T122400Z (no secrets). Secrets stay in <scratch>/qa-state/secrets.env.
+UPGRADE archive identity: <scratch>/qa-state/archive/20261217T122400Z (synthetic age identity; keep it out of Git)
+BACKUP phase files: <scratch>/qa-state/backup/20261217T122400Z (synthetic test key pair and the local Drive folder; keep it out of Git)
+exit=0
+
+## 2. qa_run.sh 0390052 --k4 (age installed)
+
+
+== 1/10 Precheck
+run directory: <scratch>/qa-state/runs/20261217T122512Z
+
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 0390052 (schema head 8)
+
+== 4/10 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 0390052
+database tfai_qa_0390052_u12171225: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+archive: R0's pre-upgrade archive through the Operator login tfai_migrator (ISSUE-0027)
+UPGRADE: PASS  (archive: VERIFIED)
+
+== 5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/10 BACKUP: one set of tfai_qa_0390052_k12171225 through the tfai_backup login, fetched into a local folder
+BACKUP: PASS 
+
+== 7/10 RESTORE: the set into the fresh database tfai_qa_0390052_r12171225, every company compared
+RESTORE: PASS 
+
+== 8/10 WORKER: deploy taxfinanceai-qa from 0390052 against tfai_qa_0390052_u12171225
+Deployed taxfinanceai-qa (version 11111111-2222-3333-4444-555555555555)
+WORKER: PASS 
+
+== 9/10 K4: test key, backup agent and registration code on tfai_qa_0390052_u12171225
+K4: PASS 
+
+== 10/10 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261217T122512Z","commit":"039005290f860d3571dc1da7d03df2560d0dcd1b","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":8,"databases":{"upgrade":"tfai_qa_0390052_u12171225","interrupt":"tfai_qa_0390052_k12171225","backup_source":"tfai_qa_0390052_k12171225","restore":"tfai_qa_0390052_r12171225"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","BACKUP_MATERIALIZATION":"PASS","RESTORE_VERIFICATION":"PASS","QA_DEPLOYMENT":"PASS","K4_PREPARATION":"PASS"},"notes":{"upgrade":"","interrupt":"","backup":"","restore":"","worker":"","k4":""},"upgrade_archive":{"state":"VERIFIED","archive_tables":97,"archive_sources":0,"archive_bytes":143592,"upgrade_seconds":5.289},"backup":{"parts":26,"rows":430,"cipher_bytes":124995,"manifest_bytes":24522,"egress_estimate_bytes":191226,"night1_seconds":1.037,"night2_seconds":0.512,"staging_bytes_after_night1":229376,"source_database_bytes":16905907,"install_seconds":2.078,"restore_seconds":1.619,"target_database_bytes":17244687,"project_bytes_before_backup":567050700,"project_bytes_after_restore":584524763,"storage_limit_bytes":1073741824,"project_used_pct_after_restore":54.4},"k4":{"agent_id":"9e547abb-4bf3-42b5-9200-1d8cb35b057e","key_fingerprint":"6712F85DEF1D1ED790D0A91D36B171DD1E421BC9"},"worker":{"name":"taxfinanceai-qa","version_id":"11111111-2222-3333-4444-555555555555","tail_events":33,"outcomes":{"ok":33}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true,"archive_taken_and_verified":true,"archive_by_operator_login_without_bypass":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"b_checks":{"key_registered":true,"night1_materialized_and_completed":true,"folder_verified_without_the_key":true,"night2_released_then_unchanged":true,"set_released_after_the_folder_check":true,"staging_empty_after_release":true,"no_refused_call":true,"agent_revoked_afterwards":true,"both_companies_digested":true},"r_checks":{"tool_says_verified":true,"read_back_checks":true,"data_digest_equal":true,"every_company_equal":true,"rows_loaded_equal":true,"both_companies_quarantined":true,"source_untouched":true},"w_checks":{"healthz_ok":true,"healthz_schema_head":true,"healthz_bindings_ok":true,"healthz_synthetic":true,"register_201":true,"mcp_unauthenticated_401":true,"app_unauthenticated_signin_only":true,"oauth_metadata_200":true,"agent_unsigned_refused_by_k3":true,"tail_events_seen":true,"no_exceeded_cpu":true},"k4_checks":{"key_registered":true,"agent_registered":true,"backup_authority":true,"registration_code_file":true}}}
+-----8<-----
+QA Worker URL (keep it out of Git): https://taxfinanceai-qa.dryrun-sim.workers.dev
+Run files: <scratch>/qa-state/runs/20261217T122512Z (no secrets). Secrets stay in <scratch>/qa-state/secrets.env.
+UPGRADE archive identity: <scratch>/qa-state/archive/20261217T122512Z (synthetic age identity; keep it out of Git)
+BACKUP phase files: <scratch>/qa-state/backup/20261217T122512Z (synthetic test key pair and the local Drive folder; keep it out of Git)
+K4: agent registered on tfai_qa_0390052_u12171225. Next, docs/runbook/TFAI_K4_Backup_Setup.md: Script Property TFAI_K2_URL is the
+QA Worker URL above; TFAI_AGENT_CODE is the one line in <scratch>/qa-state/k4/registration_code (copy it to the clipboard with
+  clip.exe < <scratch>/qa-state/k4/registration_code
+and do not paste it into the project thread).
+exit=0
+
+## 3. qa_run.sh 0390052 --database-only (age not on PATH)
+
+
+== 1/10 Precheck
+run directory: <scratch>/qa-state/runs/20261217T122645Z
+
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 0390052 (schema head 8)
+
+== 4/10 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 0390052
+database tfai_qa_0390052_u12171226: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+archive: NOT_EXECUTED: age is not installed (sudo apt-get install -y age)
+UPGRADE: PASS  (archive: NOT_EXECUTED: age is not installed (sudo apt-get install -y age))
+
+== 5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/10 BACKUP: one set of tfai_qa_0390052_k12171226 through the tfai_backup login, fetched into a local folder
+BACKUP: PASS 
+
+== 7/10 RESTORE: the set into the fresh database tfai_qa_0390052_r12171226, every company compared
+RESTORE: PASS 
+WORKER: NOT_EXECUTED --database-only
+
+== 10/10 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261217T122645Z","commit":"039005290f860d3571dc1da7d03df2560d0dcd1b","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":8,"databases":{"upgrade":"tfai_qa_0390052_u12171226","interrupt":"tfai_qa_0390052_k12171226","backup_source":"tfai_qa_0390052_k12171226","restore":"tfai_qa_0390052_r12171226"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","BACKUP_MATERIALIZATION":"PASS","RESTORE_VERIFICATION":"PASS","QA_DEPLOYMENT":"NOT_EXECUTED","K4_PREPARATION":"NOT_RUN"},"notes":{"upgrade":"","interrupt":"","backup":"","restore":"","worker":"--database-only","k4":""},"upgrade_archive":{"state":"NOT_EXECUTED: age is not installed (sudo apt-get install -y age)"},"backup":{"parts":26,"rows":430,"cipher_bytes":124988,"manifest_bytes":24522,"egress_estimate_bytes":191210,"night1_seconds":1.086,"night2_seconds":0.568,"staging_bytes_after_night1":229376,"source_database_bytes":16914099,"install_seconds":2.146,"restore_seconds":1.713,"target_database_bytes":17397427,"project_bytes_before_backup":617795905,"project_bytes_after_restore":635583640,"storage_limit_bytes":1073741824,"project_used_pct_after_restore":59.1},"k4":{"agent_id":"","key_fingerprint":""},"worker":{"name":"taxfinanceai-qa","version_id":"","tail_events":0,"outcomes":{}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"b_checks":{"key_registered":true,"night1_materialized_and_completed":true,"folder_verified_without_the_key":true,"night2_released_then_unchanged":true,"set_released_after_the_folder_check":true,"staging_empty_after_release":true,"no_refused_call":true,"agent_revoked_afterwards":true,"both_companies_digested":true},"r_checks":{"tool_says_verified":true,"read_back_checks":true,"data_digest_equal":true,"every_company_equal":true,"rows_loaded_equal":true,"both_companies_quarantined":true,"source_untouched":true}}}
+-----8<-----
+Run files: <scratch>/qa-state/runs/20261217T122645Z (no secrets). Secrets stay in <scratch>/qa-state/secrets.env.
+BACKUP phase files: <scratch>/qa-state/backup/20261217T122645Z (synthetic test key pair and the local Drive folder; keep it out of Git)
+exit=0

@@ -2,7 +2,8 @@
 
 TaxFinanceAI never files a return or form, never posts to the external ledger and never initiates a payment. This
 module enumerates every surface that can act (the MCP tool catalogue rows, the Worker web operations, the local
-Django harness routes, the scheduled jobs and the Operator commands) and checks each against the reviewed registry
+Django harness routes, the scheduled jobs (Worker cron triggers and scheduled handlers, and the time triggers of the
+Apps Script agent in ``agent/``) and the Operator commands) and checks each against the reviewed registry
 ``governance/TFAI_Scope_Guard.json``:
 
 * every live entry has a registry entry and every registry entry has a live counterpart;
@@ -30,6 +31,10 @@ behaviour:
 * the Worker's runtime egress allowlist (``worker/src/egress.js`` ``EGRESS_ORIGINS``) must equal the registry's
   ``egress.worker_origins``, and the Operator's (``tfai_site/egress.py`` ``EGRESS_HOSTS``) the union of the hosts
   declared for the Operator commands; every one of them is on the host allowlist and none is forbidden;
+* the Apps Script agent in ``agent/`` (WP-09a K4) is read with the same tokens: its time triggers are scheduled jobs;
+  its manifest's explicit ``oauthScopes`` and advanced services (Apps Script's runtime allowlist for the script) and,
+  per source, its location literals, ``UrlFetchApp`` calls with their destination and the count of each Apps Script
+  service form its reviewed surface (``agent_surface``); ``eval``, ``globalThis`` and the Function constructor fail;
 * every product Python module's network, process and dynamic-code capabilities (imports such as ``urllib.request``,
   ``socket``, ``subprocess``; calls such as ``os.system``, ``__import__``, ``exec``) are read with ``ast`` and must
   equal the reviewed ``product_network`` entry, so an Operator module that gains a way to reach a computed URL fails
@@ -62,6 +67,8 @@ HOST = re.compile(r"https://([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
 WORKER_SRC = Path("worker") / "src"
 EGRESS_JS = "egress.js"
 OPERATOR_EGRESS = Path("tfai_site") / "egress.py"
+AGENT = Path("agent")
+AGENT_MANIFEST = "appsscript.json"
 
 
 def load_registry(root: Path = ROOT) -> dict:
@@ -467,6 +474,103 @@ def worker_analysis(root: Path) -> dict:
             "egress": egress}
 
 
+# ---------------------------------------------------------------------------------------------- the Apps Script agent
+# WP-09a: K4, the backup agent in the Owner's Google account (TFAI-BDR-S3-001 §4). Apps Script grants a script only the
+# OAuth scopes its manifest lists when the manifest lists them, so the manifest's ``oauthScopes`` and advanced services
+# are the agent's runtime allowlist; the guard pins them, and refuses a manifest without an explicit scope list (Apps
+# Script would then infer the scopes from the code). Its sources are read with the same JavaScript tokens as the Worker.
+# Apps Script global services: the count of each in a source is part of its reviewed surface.
+AGENT_SERVICES = ("AdminDirectory", "Browser", "CacheService", "CalendarApp", "CardService", "Charts", "ContactsApp",
+                  "ContentService", "DataStudioApp", "DocumentApp", "DriveApp", "FormApp", "GmailApp", "GroupsApp",
+                  "HtmlService", "Jdbc", "LanguageApp", "LockService", "Logger", "MailApp", "Maps", "PropertiesService",
+                  "ScriptApp", "Session", "SitesApp", "SlidesApp", "SpreadsheetApp", "UrlFetchApp", "Utilities",
+                  "XmlService", "console")
+_AGENT_FORBIDDEN = {"eval": "eval", "globalThis": "the global scope (globalThis)", "Function": "the Function constructor"}
+
+
+def agent_js_surface(name: str, src: str, advanced: set[str]) -> dict:
+    """Time triggers, hosts, unknown constructs and the reviewed surface of one source of the Apps Script agent."""
+    try:
+        toks = js_tokens(src)
+    except JSLexError as e:
+        return {"triggers": set(), "hosts": set(), "unknown": [f"{name}: cannot be read as JavaScript ({e})"],
+                "surface": {}}
+    n = len(toks)
+    none = Tok("p", "", 0)
+
+    def at(k: int) -> Tok:
+        return toks[k] if 0 <= k < n else none
+
+    triggers: set[str] = set()
+    outbound: list[str] = []
+    unknown: list[str] = []
+    for k, t in enumerate(toks):
+        if t.kind != "id":
+            continue
+        member = _isp(at(k - 1), ".", "?.")
+        if t.value == "newTrigger" and _isp(at(k + 1), "("):
+            literal = at(k + 2).kind == "str" and _isp(at(k + 3), ")")
+            triggers.add(at(k + 2).value if literal else "<not a literal>")
+        if t.value in ("fetch", "fetchAll") and member and at(k - 2).value == "UrlFetchApp" and _isp(at(k + 1), "("):
+            depth, j = 0, k + 2
+            while j < n and not (depth == 0 and _isp(toks[j], ",", ")")):
+                depth += _isp(toks[j], "(", "[", "{") - _isp(toks[j], ")", "]", "}")
+                j += 1
+            outbound.append(f"UrlFetchApp.{t.value}({_render(toks[k + 2:j])})")
+        if t.value in _AGENT_FORBIDDEN and not member:
+            unknown.append(f"{name}:{t.line}: {_AGENT_FORBIDDEN[t.value]} is not allowed in the agent")
+    watched = set(AGENT_SERVICES) | advanced
+    names = Counter(t.value for k, t in enumerate(toks)
+                    if t.kind == "id" and t.value in watched and not _isp(at(k - 1), ".", "?."))
+    literals = sorted(_render([t]) for t in toks if _location(t))
+    hosts = {h.lower() for t in toks if t.kind in ("str", "tpl") for h in HOST.findall(t.value)}
+    return {"triggers": triggers, "hosts": hosts, "unknown": unknown,
+            "surface": {"literals": literals, "outbound": sorted(outbound), "names": dict(sorted(names.items()))}}
+
+
+def agent_analysis(root: Path) -> dict:
+    """The Apps Script agent as the guard sees it: time triggers, hosts, unknown constructs and its reviewed surface."""
+    jobs: set[str] = set()
+    hosts: set[str] = set()
+    unknown: list[str] = []
+    surface: dict[str, dict] = {}
+    base = root / AGENT
+    files = sorted(p for p in base.rglob("*") if p.is_file()) if base.is_dir() else []
+    advanced: dict[Path, set[str]] = {}
+    for f in files:
+        if f.name != AGENT_MANIFEST:
+            continue
+        rel = f.relative_to(base).as_posix()
+        try:
+            manifest = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError as e:
+            unknown.append(f"{rel}: cannot be read as JSON ({e})")
+            continue
+        services = manifest.get("dependencies", {}).get("enabledAdvancedServices", [])
+        advanced[f.parent] = {s.get("userSymbol") for s in services if isinstance(s.get("userSymbol"), str)}
+        if not manifest.get("oauthScopes"):
+            unknown.append(f"{rel}: no explicit oauthScopes (Apps Script would infer the agent's scopes from its code)")
+        surface[rel] = {"keys": sorted(manifest), "oauthScopes": sorted(manifest.get("oauthScopes", [])),
+                        "advanced_services": sorted(f"{s.get('userSymbol')}:{s.get('serviceId')}:{s.get('version')}"
+                                                    for s in services),
+                        "urlFetchWhitelist": sorted(manifest.get("urlFetchWhitelist", []))}
+    for f in files:
+        rel = f.relative_to(base).as_posix()
+        if f.name == AGENT_MANIFEST:
+            continue
+        if f.suffix not in (".js", ".gs"):
+            unknown.append(f"{rel}: only .js or .gs sources and {AGENT_MANIFEST} are allowed in agent/")
+            continue
+        if f.parent not in advanced:
+            unknown.append(f"{rel}: no {AGENT_MANIFEST} beside it (its scopes are not declared)")
+        a = agent_js_surface(rel, f.read_text(encoding="utf-8"), advanced.get(f.parent, set()))
+        jobs |= {f"agent-trigger:{rel}:{h}" for h in a["triggers"]}
+        hosts |= a["hosts"]
+        unknown += a["unknown"]
+        surface[rel] = a["surface"]
+    return {"jobs": jobs, "hosts": hosts, "unknown": unknown, "surface": surface}
+
+
 # ---------------------------------------------------------------------------------------------- live inventory
 def worker_routes(root: Path) -> set[str]:
     """Paths the Worker serves: literal path comparisons (either quote style), prefix dispatches (``/app/*``), path
@@ -479,8 +583,10 @@ def worker_hosts(root: Path) -> set[str]:
 
 
 def scheduled_jobs(root: Path) -> set[str]:
-    """Cron triggers and queue consumers of the Worker configuration and any event handler in the Worker source."""
-    return worker_analysis(root)["jobs"]
+    """Cron triggers and queue consumers of the Worker configuration, any event handler in the Worker source, and every
+    time trigger the Apps Script agent in ``agent/`` creates (``agent-trigger:<file>:<handler>``; a handler that is
+    not one string literal is listed as ``<not a literal>`` and so fails the guard)."""
+    return worker_analysis(root)["jobs"] | agent_analysis(root)["jobs"]
 
 
 # ---------------------------------------------------------------------------------------------- product network
@@ -623,18 +729,22 @@ def collect(root: Path, tools: list[tuple[str, bool]], harness: set[str]) -> dic
     """The live inventory. ``tools`` are the catalogue rows (name, read_only) read from the database; ``harness`` the
     named routes of the Django URLconf (the local test harness; no server-rendered UI in production)."""
     w = worker_analysis(root)
+    ag = agent_analysis(root)
     return {
         "tools": {name: {"read_only": bool(ro)} for name, ro in tools},
         "worker_routes": {r: {} for r in w["routes"]},
         "harness_routes": {r: {} for r in harness},
-        "scheduled_jobs": {j: {} for j in w["jobs"]},
+        "scheduled_jobs": {j: {} for j in w["jobs"] | ag["jobs"]},
         "operator_commands": {c: {"hosts": sorted(h)} for c, h in operator_commands(root).items()},
         "worker_hosts": sorted(w["hosts"]),
         "product_hosts": sorted(product_hosts(root)),
+        "agent_hosts": sorted(ag["hosts"]),
         # WP00-REV-002: the closed surfaces and the runtime allowlists
         "worker_unknown": w["unknown"],
         "worker_surface": w["surface"],
         "worker_egress": w["egress"],
+        "agent_unknown": ag["unknown"],
+        "agent_surface": ag["surface"],
         "product_network": product_network(root),
         "operator_egress": operator_egress(root),
     }
@@ -704,7 +814,7 @@ def check(inv: dict, reg: dict) -> list[str]:
         if entry is not None and sorted(set(entry.get("hosts", []))) != live["hosts"]:
             problems.append(f"operator_commands: {name} can reach {live['hosts']} but declares "
                             f"{sorted(set(entry.get('hosts', [])))}")
-    for host in sorted(set(inv["worker_hosts"]) | set(inv["product_hosts"])):
+    for host in sorted(set(inv["worker_hosts"]) | set(inv["product_hosts"]) | set(inv["agent_hosts"])):
         if host not in allow:
             problems.append(f"source contacts {host}, which is not on the host allowlist")
         if any(d.search(host) for d in deny):
@@ -714,18 +824,20 @@ def check(inv: dict, reg: dict) -> list[str]:
 
 
 def _closed_surfaces(inv: dict, reg: dict, allow: set[str], deny: list) -> list[str]:
-    """WP00-REV-002: the reviewed Worker surface, the product network surface and the runtime egress allowlists."""
-    problems = [f"worker source {u}" for u in inv["worker_unknown"]]
-    live, declared = inv["worker_surface"], reg.get("worker_surface", {})
-    for f in sorted(set(live) - set(declared)):
-        problems.append(f"worker source {f} is not in the reviewed surface (unreviewed file)")
-    for f in sorted(set(declared) - set(live)):
-        problems.append(f"worker source {f} is in the reviewed surface but does not exist (stale registry entry)")
-    for f in sorted(set(live) & set(declared)):
-        for key in sorted(set(live[f]) | set(declared[f])):
-            if live[f].get(key) != declared[f].get(key):
-                problems.append(f"worker source {f}: {key} differs from the reviewed surface "
-                                f"({_diff(live[f].get(key), declared[f].get(key))})")
+    """WP00-REV-002: the reviewed Worker and agent surfaces, the product network surface and the runtime egress
+    allowlists."""
+    problems = [f"worker source {u}" for u in inv["worker_unknown"]] + [f"agent source {u}" for u in inv["agent_unknown"]]
+    for kind, key in (("worker", "worker_surface"), ("agent", "agent_surface")):
+        live, declared = inv[key], reg.get(key, {})
+        for f in sorted(set(live) - set(declared)):
+            problems.append(f"{kind} source {f} is not in the reviewed surface (unreviewed file)")
+        for f in sorted(set(declared) - set(live)):
+            problems.append(f"{kind} source {f} is in the reviewed surface but does not exist (stale registry entry)")
+        for f in sorted(set(live) & set(declared)):
+            for k in sorted(set(live[f]) | set(declared[f])):
+                if live[f].get(k) != declared[f].get(k):
+                    problems.append(f"{kind} source {f}: {k} differs from the reviewed surface "
+                                    f"({_diff(live[f].get(k), declared[f].get(k))})")
     live, declared = inv["product_network"], reg.get("product_network", {})
     for f in sorted(set(live) | set(declared)):
         if live.get(f) != declared.get(f):
@@ -754,8 +866,11 @@ def _closed_surfaces(inv: dict, reg: dict, allow: set[str], deny: list) -> list[
 def surface(root: Path) -> dict:
     """What a reviewer compares with the registry after a change (``--surface``)."""
     w = worker_analysis(root)
-    return {"worker_routes": sorted(w["routes"]), "scheduled_jobs": sorted(w["jobs"]), "worker_hosts": sorted(w["hosts"]),
-            "worker_unknown": w["unknown"], "worker_egress": w["egress"], "worker_surface": w["surface"],
+    ag = agent_analysis(root)
+    return {"worker_routes": sorted(w["routes"]), "scheduled_jobs": sorted(w["jobs"] | ag["jobs"]),
+            "worker_hosts": sorted(w["hosts"]), "worker_unknown": w["unknown"], "worker_egress": w["egress"],
+            "worker_surface": w["surface"], "agent_hosts": sorted(ag["hosts"]), "agent_unknown": ag["unknown"],
+            "agent_surface": ag["surface"],
             "product_network": product_network(root), "operator_egress": operator_egress(root),
             "operator_commands": {c: sorted(h) for c, h in sorted(operator_commands(root).items())}}
 
@@ -773,7 +888,7 @@ def main(argv: list[str] | None = None) -> int:
     for p in problems:
         print(f"VIOLATION {p}")
     print(f"SCOPE_GUARD {'FAIL' if problems else 'PASS'}: Worker routes, scheduled jobs, Operator commands, hosts, "
-          "the reviewed Worker and product network surfaces and the egress allowlists"
+          "the reviewed Worker, agent and product network surfaces and the egress allowlists"
           f"{'' if problems else ' match the registry'} (catalogue tools and harness routes: "
           "tests/test_wp00_scope_guard.py)")
     return 1 if problems else 0

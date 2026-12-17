@@ -150,7 +150,9 @@ def test_clean_install_security_catalog(fx):
                 "tfai_channel_key", "tfai_channel_nonce",  # REV-024: the MCP grant-proof key and used nonces
                 "tfai_phase1_waiver",  # DEV-06H H-03: instance-level, Operator only
                 "tfai_t2_output_kind",  # WP-00 FU-24: global registry of T2-related output kinds, migrations only
-                "tfai_field_rule"}  # WP-01 FU-27: the field rule file (public design data), migrations only
+                "tfai_field_rule",  # WP-01 FU-27: the field rule file (public design data), migrations only
+                "tfai_agent",  # WP-09a: the backup agent registry, Operator and backup functions only (no app grant)
+                "tfai_agent_secret", "tfai_agent_nonce"}  # WP-09a FU-1: agent keys and used nonces, definer functions only
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

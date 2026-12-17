@@ -1,0 +1,16 @@
+COMMIT 88ca65db5e4128b9b7ebafaea71c0011b89710ff
+2026-12-17T15:35:08Z
+git status --porcelain: 0 changed paths (the untracked .venv link to the checkout's environment not counted)
+$ tools/id_consistency.py --pre-deployment R1a --work-packet WP-09a
+PRE_DEPLOYMENT: OPS-016 (WP-09a): no Code_Ref and no Test_Ref
+ID_CONSISTENCY FAIL
+exit=1
+$ tools/id_consistency.py
+ID_CONSISTENCY PASS
+exit=0
+$ tools/field_rules.py --check
+field rules: up to date
+exit=0
+$ tools/issue_log.py
+ISSUE_LOG PASS (27 issue(s))
+exit=0

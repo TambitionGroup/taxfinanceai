@@ -1,0 +1,12 @@
+# Excerpt of the CI job log (workflow ci, job tests) for PR #51 at 1a94824: GitHub Actions run 49925024454, job 153873462244.
+# The same six upgrade tests failed in CI on PR #46 at 509fa8e and PR #48 at 572a09f (plus the ISSUE-0027 test here).
+# Root cause: the workflow sets TFAI_PYTHON=.venv/bin/python, relative; the tests run it from the R0 worktree.
+2026-12-16T22:57:09.8173299Z 7 failed, 915 passed, 5 skipped in 341.91s (0:05:41)
+2026-12-16T22:57:09.7488804Z E       AssertionError: ops/install_local.sh: line 13: .venv/bin/python: No such file or directory
+2026-12-16T22:57:09.8163748Z FAILED tests/test_wp00_upgrade.py::test_a_failure_after_the_commit_is_rolled_back_by_restoring_the_pre_upgrade_archive - AssertionError: ops/install_local.sh: line 13: .venv/bin/python: No such file or directory
+2026-12-16T22:57:09.8158541Z FAILED tests/test_wp00_upgrade.py::test_a_second_active_account_stops_the_upgrade_and_nothing_changes - AssertionError: ops/install_local.sh: line 13: .venv/bin/python: No such file or directory
+2026-12-16T22:57:09.8156123Z FAILED tests/test_wp00_upgrade.py::test_an_r0_installation_upgrades_with_its_data_and_the_fence_off - AssertionError: ops/install_local.sh: line 13: .venv/bin/python: No such file or directory
+2026-12-16T22:57:09.8161192Z FAILED tests/test_wp00_upgrade.py::test_an_upgrade_killed_inside_the_migration_transaction_leaves_r0_unchanged - AssertionError: ops/install_local.sh: line 13: .venv/bin/python: No such file or directory
+2026-12-16T22:57:09.8171199Z FAILED tests/test_wp00_upgrade.py::test_issue_0027_an_r0_installation_upgrades_with_the_archive_taken_by_the_operator_login - AssertionError: ops/install_local.sh: line 13: .venv/bin/python: No such file or directory
+2026-12-16T22:57:09.8166176Z FAILED tests/test_wp00_upgrade.py::test_the_qa_backup_skip_is_refused_before_the_fence_on_an_instance_of_class_real - AssertionError: ops/install_local.sh: line 13: .venv/bin/python: No such file or directory
+2026-12-16T22:57:09.8168644Z FAILED tests/test_wp00_upgrade.py::test_the_qa_backup_skip_upgrades_a_synthetic_instance_without_an_archive - AssertionError: ops/install_local.sh: line 13: .venv/bin/python: No such file or directory

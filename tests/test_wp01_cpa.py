@@ -125,6 +125,9 @@ def test_no_tool_result_depends_on_the_record_absent_current_expired_or_replaced
         assert row and row[0] == (u["OWNER-A"].pk, False, False), row
 
 
+BACKUP_CLASS_ROW = "  ('tfai_cpa_authorization', 'BUSINESS_HISTORY', NULL),\n"
+
+
 @pytest.mark.req("SET-013")
 @pytest.mark.req("GATE-006")
 def test_no_k3_function_tool_view_or_web_code_reads_the_record():
@@ -152,7 +155,14 @@ def test_no_k3_function_tool_view_or_web_code_reads_the_record():
             rel = path.relative_to(ROOT).as_posix()
             if rel.startswith("proposals/sql/wp01_cpa_authorization") or "migrations" in path.parts:
                 continue  # the record's own SQL and the migration runner
-            assert not pattern.search(path.read_text(encoding="utf-8")), rel
+            text = path.read_text(encoding="utf-8")
+            if rel == "operations/sql/wp09a_backup.sql":
+                # WP-09a: the backup layer's class declaration names every table (BDR §9: one recorded class decision
+                # per table); the backup exports and restores rows generically and never reads this one by name.
+                # Exactly this one class row is exempt.
+                assert text.count(BACKUP_CLASS_ROW) == 1, rel
+                text = text.replace(BACKUP_CLASS_ROW, "")
+            assert not pattern.search(text), rel
 
 
 # ---------------------------------------------------------------- SET-014

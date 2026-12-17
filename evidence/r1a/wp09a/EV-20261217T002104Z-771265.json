@@ -1,0 +1,37 @@
+{
+ "actual": "12 passed (upgrade 7, QA script 5); QA script UPGRADE PASS, INTERRUPT PASS. CI at 1a94824 had failed the 7 upgrade tests (.venv/bin/python not found from the R0 tree), excerpt ci_tests_1a94824_excerpt.log",
+ "command": "TFAI_PYTHON=.venv/bin/python ops/run_tests.sh -p no:cacheprovider -rfEs -v tests/test_wp00_upgrade.py tests/test_wp01_qa_script.py; TFAI_PYTHON=.venv/bin/python qa_run.sh 70fa421 --database-only (simulated QA project)",
+ "commit": "70fa4218b06e8b19bc292690567d364e436d0c28",
+ "created_at": "2026-12-17T00:21:04Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "with a relative interpreter path, as the CI workflow sets it, the changed modules pass and the QA script database phases pass",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/relative_python_70fa421.log",
+  "sha256": "319ed0e5e5a783a42eb41d2b8d8e965ba2dd157504edb052a7c82505f0486002"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T002104Z-771265",
+ "requirement_ids": [
+  "OPS-006",
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

@@ -1,0 +1,40 @@
+{
+ "actual": "as expected: runs 1 and 2 UPGRADE PASS with archive VERIFIED (10 of 10 UPGRADE checks; 97 tables, 143,592 bytes), all results PASS incl. WORKER and K4 with --k4; run 3 upgrade_archive NOT_EXECUTED (age is not installed), all database phases PASS; BACKUP 26 parts, 430 rows, 2 companies; RESTORE 13 read-back checks, both companies' digests equal; exit 0 each. A first --k4 attempt in the same minute as run 1 stopped at the R0 install with E-DB-EXISTS (database names carry the minute) before any change",
+ "command": "scratch harness: qa_run.sh 0390052 --database-only; qa_run.sh 0390052 --k4; qa_run.sh 0390052 --database-only with age hidden from PATH (simulated QA project, no network); a builder dry run, not the QA Neon project",
+ "commit": "039005290f860d3571dc1da7d03df2560d0dcd1b",
+ "created_at": "2026-12-17T12:28:08Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "age": "1.1.1",
+   "embedded-postgres": "17.12.0-beta.19",
+   "gnupg": "2.4.4",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "UPGRADE with age: STEP BACKUP OK, R0's archive taken through the tfai_migrator login (neither superuser nor BYPASSRLS) and verified, upgrade_archive VERIFIED, every UPGRADE check true; without age: upgrade_archive NOT_EXECUTED and the phase otherwise unchanged; BACKUP 9 of 9 and RESTORE 7 of 7 checks true; all other phases PASS; exit 0",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_e_dry_run_0390052.log",
+  "sha256": "90b3b06888639531db2ecd5d3e2524999b500e3e5c284b723343a9d7dfa6bdad"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T122808Z-5fe317",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-015",
+  "OPS-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

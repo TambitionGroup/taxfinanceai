@@ -1,0 +1,38 @@
+{
+ "actual": "30 passed (19 backup, 11 restore and negatives), 0 failed",
+ "command": "ops/run_tests.sh -p no:cacheprovider -rfEs -v tests/test_wp09a_backup.py tests/test_wp09a_recover.py",
+ "commit": "7202c2ae1f82098ae2fa93a67931cf3500b8824c",
+ "created_at": "2026-12-16T22:30:16Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "gnupg": "2.4.4",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "gate G part 1 (FU-33 implementation order): a real TFAI-BACKUP-3 set from the nightly cycle; its decryption with a per-run test key; restore into a fresh isolated database with all 12 read-back checks; the per-company row counts and content hashes equal to the source; the fail-closed negatives corrupted part, extra or missing file, missing table (E-BK-COVERAGE), wrong private key, TFAI-BACKUP-2 or ZIP basis (E-BK-FORMAT), stale data; a failed restore leaves a FAILED target that is never reused",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/gate_g_7202c2a.log",
+  "sha256": "912440459f2a9af64c38a06e95a0de12ae5afc41c55730cba045a570e2f11443"
+ },
+ "reason": null,
+ "record_id": "EV-20261216T223016Z-ab8cdb",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-009",
+  "OPS-003",
+  "NFR-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "RESTORE_DRILL",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

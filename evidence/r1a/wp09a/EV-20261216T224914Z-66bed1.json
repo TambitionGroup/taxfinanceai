@@ -1,0 +1,33 @@
+{
+ "actual": "OPS-016 (reset, archive, delete) has no Code_Ref and no Test_Ref; every other check of the log passes",
+ "command": "tools/id_consistency.py --pre-deployment R1a --work-packet WP-09a",
+ "commit": "82f5fa2c1b3f479193bc8f004feccc9a47259a4d",
+ "created_at": "2026-12-16T22:49:14Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every WP-09a requirement has a Code_Ref and a Test_Ref",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/checks_82f5fa2.log",
+  "sha256": "e5aae594f72b5c421c4f876fb2350acc401b2e7f6658375ce0bdc55a3efb7478"
+ },
+ "reason": "expected until increment D implements OPS-016; not a defect of increments A and B",
+ "record_id": "EV-20261216T224914Z-66bed1",
+ "requirement_ids": [
+  "OPS-016"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

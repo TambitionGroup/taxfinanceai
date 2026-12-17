@@ -1,0 +1,39 @@
+{
+ "actual": "as expected: --database-only and --k4 all results PASS (BACKUP 9 of 9, RESTORE 7 of 7 checks true; 26 parts, 430 rows, 2 companies, 13 read-back checks); the negative run RESTORE FAIL 'step verify-company E-RECOVER-CAPACITY', summary printed, exit 1",
+ "command": "scratch harness: qa_run.sh 2010d1a --database-only; qa_run.sh 2010d1a --k4; TFAI_QA_STORAGE_LIMIT_BYTES=200000000 qa_run.sh 2010d1a --database-only (simulated QA project, no network); a builder dry run, not the QA Neon project",
+ "commit": "2010d1a080f861c44414301d9f689e25278c494e",
+ "created_at": "2026-12-17T12:11:47Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "gnupg": "2.4.4",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "BACKUP: night 1 MATERIALIZED and COMPLETE, folder verified without the key, night 2 RELEASED then SKIPPED_UNCHANGED, staging empty, no refusal, agent revoked; RESTORE: COMPANY_RESTORE_VERIFIED into a fresh database, every read-back check true, data digest and both companies' digests equal to the source, rows loaded equal to the manifest; all other phases PASS; with a storage limit below the project's size the restore is refused (E-RECOVER-CAPACITY) before the target is used and RESTORE is FAIL with the step and code, exit 1",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_e_dry_run_2010d1a.log",
+  "sha256": "d0eda92a39f534d0a9078cfc2af7af17074c527f20541030c1eca906781e2bb0"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T121147Z-d90755",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-015",
+  "OPS-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

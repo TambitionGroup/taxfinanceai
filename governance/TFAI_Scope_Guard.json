@@ -332,6 +332,10 @@
   "/.well-known/oauth-protected-resource": {
    "effect": "METADATA"
   },
+  "/agent/v1/*": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the six signed backup tools of the backup agent K4 on the tfai_backup login; writes only backup staging and history in K3"
+  },
   "/app": {
    "effect": "READ",
    "note": "Web approval application: list of proposals pending approval"
@@ -476,7 +480,16 @@
    "effect": "RECORD"
   }
  },
- "scheduled_jobs": {},
+ "scheduled_jobs": {
+  "agent-trigger:k4/backup.js:tfaiBackupNight": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a K4 nightly backup in the Owner's Google account (TFAI-BDR-S3-001 §4, FSD FU-7): writes the encrypted backup set to the Owner's Drive folder TFAI-Backups through the signed backup tools of the Worker; moves to the Drive trash only the sets K3's retention names (OD-055, standing Owner policy D-07), each after K3 logged its pruning; files, posts and pays nothing"
+  },
+  "agent-trigger:k4/backup.js:tfaiBackupContinue": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a K4 one-off continuation of a night that ran out of time (Apps Script 6-minute limit); same effects as tfaiBackupNight, at most one set a night"
+  }
+ },
  "operator_commands": {
   "tfai_account": {
    "effect": "ADMINISTER"
@@ -492,6 +505,10 @@
   },
   "tfai_backup_verify": {
    "effect": "READ"
+  },
+  "tfai_bk": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a backup layer: backup roles check, public key, capacity setting, status, agent registration and revocation; local-cycle runs the K4 stand-in into a local folder (builder tests and Owner-run QA)"
   },
   "tfai_bootstrap": {
    "effect": "ADMINISTER"
@@ -599,6 +616,10 @@
    ],
    "note": "Reads review comments from the GitHub REST API (GET only)"
   },
+  "tfai_recover": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a recovery of TFAI-BACKUP-3 sets: list, verify and decrypt a local copy of the Drive set with the offline key; restore and verify-company into a fresh isolated target database (TFAI_RECOVER_TARGET_URL), never the database in use"
+  },
   "tfai_restore": {
    "effect": "ADMINISTER"
   },
@@ -659,6 +680,7 @@
    "path_reads": [],
    "outbound": [],
    "imports": [
+    "./backup.js: SECRET, handleAgent, neonBackupQuery, withoutBackupSecret",
     "./db.js: bindingOf, database, neonQuery",
     "./egress.js: egressFetch, guardedFetch",
     "./google.js: googleIdentity, googleRedirect",
@@ -674,11 +696,33 @@
     "fetch": 7,
     "fetchImpl": 3,
     "guardedFetch": 2,
-    "import": 7,
+    "import": 8,
     "pathname": 5,
-    "query": 1,
+    "query": 2,
     "redirect": 5,
     "searchParams": 2
+   }
+  },
+  "backup.js": {
+   "literals": [
+    "'/agent/v1/'"
+   ],
+   "path_reads": [
+    "request . url ) . pathname . slice ("
+   ],
+   "outbound": [],
+   "imports": [
+    "./db.js: bindingOf",
+    "./egress.js: admitDatabase",
+    "@neondatabase/serverless: neon"
+   ],
+   "names": {
+    "admitDatabase": 2,
+    "export": 6,
+    "import": 3,
+    "neon": 2,
+    "pathname": 1,
+    "query": 4
    }
   },
   "db.js": {
@@ -880,12 +924,59 @@
    }
   }
  },
+ "agent_surface": {
+  "k4/appsscript.json": {
+   "keys": [
+    "dependencies",
+    "exceptionLogging",
+    "oauthScopes",
+    "runtimeVersion",
+    "timeZone"
+   ],
+   "oauthScopes": [
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/script.external_request",
+    "https://www.googleapis.com/auth/script.scriptapp"
+   ],
+   "advanced_services": [
+    "Drive:drive:v3"
+   ],
+   "urlFetchWhitelist": []
+  },
+  "k4/backup.js": {
+   "literals": [
+    "'/agent/v1/'",
+    "'TFAI_K2_URL must be https://<worker host> without a path'",
+    "/\\/+$/",
+    "/^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?$/"
+   ],
+   "outbound": [
+    "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
+   ],
+   "names": {
+    "Drive": 1,
+    "DriveApp": 4,
+    "LockService": 1,
+    "PropertiesService": 4,
+    "ScriptApp": 4,
+    "UrlFetchApp": 1,
+    "Utilities": 9,
+    "console": 1
+   }
+  }
+ },
  "product_network": {
   "operations/admission.py": [
    "import subprocess",
    "import urllib.request"
   ],
   "operations/backup.py": [
+   "import subprocess"
+  ],
+  "operations/management/commands/tfai_bk.py": [
+   "import subprocess"
+  ],
+  "operations/recover.py": [
    "import subprocess"
   ],
   "sources/drive.py": [

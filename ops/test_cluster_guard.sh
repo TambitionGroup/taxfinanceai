@@ -17,7 +17,8 @@
 #                         cluster reached through TFAI_DB_HOST/PORT report the same system identifier
 #   E-HARNESS-MARKER      postgres database comment equals TFAI_DISPOSABLE_TEST_CLUSTER:<system_identifier>
 #   E-HARNESS-INVENTORY   only postgres/template0/template1/tfai_test_* databases; only the bootstrap
-#                         superuser, pg_*, tfai_app/tfai_migrator/tfai_svc and tfai_test_* roles
+#                         superuser, pg_*, tfai_app/tfai_migrator/tfai_svc, the WP-09a backup roles
+#                         tfai_bk_owner/tfai_backup and tfai_test_* roles
 #   E-HARNESS-DEPENDENCY  no product/test role dependency outside tfai_test_* databases
 #   E-HARNESS-BUSY        another run holds the lock, or this run's lock session no longer holds it
 #
@@ -74,13 +75,13 @@ tfai_check_inventory() {
                    WHERE datname NOT IN ('postgres', 'template0', 'template1') AND datname !~ '$TFAI_TEST_DB_RE'")"
   [ -z "$bad" ] || _tfai_harness_fail "E-HARNESS-INVENTORY: cluster holds non-test database(s): $bad"
   bad="$(_tfai_q "SELECT string_agg(rolname, ', ') FROM pg_roles
-                   WHERE oid <> 10 AND rolname !~ '^pg_' AND rolname NOT IN ('tfai_app', 'tfai_migrator', 'tfai_svc')
+                   WHERE oid <> 10 AND rolname !~ '^pg_' AND rolname NOT IN ('tfai_app', 'tfai_migrator', 'tfai_svc', 'tfai_bk_owner', 'tfai_backup')
                      AND rolname !~ '^tfai_test_[a-z0-9_]+$'")"
   [ -z "$bad" ] || _tfai_harness_fail "E-HARNESS-INVENTORY: cluster holds foreign role(s): $bad"
   bad="$(_tfai_q "SELECT string_agg(DISTINCT r.rolname || ' in ' || coalesce(d.datname, 'shared object ' || s.objid::text), ', ')
                     FROM pg_shdepend s JOIN pg_roles r ON r.oid = s.refobjid AND s.refclassid = 'pg_authid'::regclass
                     LEFT JOIN pg_database d ON d.oid = s.dbid
-                   WHERE (r.rolname IN ('tfai_app', 'tfai_migrator', 'tfai_svc') OR r.rolname ~ '^tfai_test_')
+                   WHERE (r.rolname IN ('tfai_app', 'tfai_migrator', 'tfai_svc', 'tfai_bk_owner', 'tfai_backup') OR r.rolname ~ '^tfai_test_')
                      AND NOT (s.dbid <> 0 AND d.datname ~ '$TFAI_TEST_DB_RE')
                      AND NOT (s.dbid = 0 AND s.classid = 'pg_database'::regclass
                               AND (SELECT datname FROM pg_database WHERE oid = s.objid) ~ '$TFAI_TEST_DB_RE')")"
@@ -124,6 +125,7 @@ tfai_reset_cluster() {
     _tfai_q "DROP DATABASE \"$db\" WITH (FORCE)"
   done
   psql "$TFAI_PG_SUPER_URL" -XAtq -v ON_ERROR_STOP=1 \
+    -c "DROP ROLE IF EXISTS tfai_backup" -c "DROP ROLE IF EXISTS tfai_bk_owner" \
     -c "DROP ROLE IF EXISTS tfai_app" -c "DROP ROLE IF EXISTS tfai_migrator" -c "DROP ROLE IF EXISTS tfai_svc"
   echo "TEST_CLUSTER_RESET"
 }
