@@ -142,6 +142,50 @@ function iterator(list) {
   return { hasNext: () => i < list.length, next: () => { if (i >= list.length) throw new Error('no more'); return list[i++]; } };
 }
 
+// ------------------------------------------------------------------------------------------ Docs
+// DocumentApp for the Daily Log (WP-09a increment D3): one document per id, its body a list of paragraphs. As in Apps
+// Script, Body.getText() joins the paragraphs with "\n", appendParagraph adds one at the end, and saveAndClose()
+// applies the pending changes and closes the handle (a closed handle refuses further use). openById of an unknown id
+// throws, as for a missing document or one the account cannot read.
+export class FakeDocs {
+  constructor() {
+    this.docs = new Map();
+    this.opened = 0;
+  }
+
+  create(id, paragraphs = ['']) {
+    this.docs.set(id, [...paragraphs]);
+  }
+
+  paragraphs(id) {
+    return [...(this.docs.get(id) ?? [])];
+  }
+
+  services() {
+    const d = this;
+    const DocumentApp = {
+      openById: (id) => {
+        if (!d.docs.has(id)) throw new Error('Document is missing (perhaps it was deleted, or you don\'t have read access?)');
+        d.opened += 1;
+        const pending = d.paragraphs(id);
+        let closed = false;
+        const live = () => { if (closed) throw new Error('Document is closed, its contents cannot be updated.'); };
+        return {
+          getBody: () => {
+            live();
+            return {
+              getText: () => { live(); return pending.join('\n'); },
+              appendParagraph: (text) => { live(); pending.push(String(text)); return {}; },
+            };
+          },
+          saveAndClose: () => { live(); d.docs.set(id, [...pending]); closed = true; },
+        };
+      },
+    };
+    return { DocumentApp };
+  }
+}
+
 // ------------------------------------------------------------------------------------------ Utilities
 function makeBlob(bytes, contentType, name) {
   let data = Array.isArray(bytes) ? unsigned(bytes) : Buffer.from(String(bytes ?? ''), 'utf8');

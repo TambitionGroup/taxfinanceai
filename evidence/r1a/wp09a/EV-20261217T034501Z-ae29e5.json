@@ -1,0 +1,38 @@
+{
+ "actual": "14 passed, 0 failed: sign-in age, web channel, scope F-131, basis E-BK-FORMAT, no backup channel; freeze and lock order; step 2 snapshot under the set's snapshot; verify-company restore and K3 comparison marking the request VERIFIED and the set restore_verified_at; preview; typed confirmation bound to name, set, preview hash, 15 minutes and a recent sign-in; stale check E-RESET-STALE-BACKUP; E-BK-COVERAGE; 24-hour backup and verification deadlines; Drive write error; corrupted part E-RECOVER-CHECKSUM; wrong key E-RECOVER-KEY; another company's or set's record refused, a mismatching or failed record aborts; append-only log; RESET_BASIS retention; reversible migration. A confirmed request ends CONFIRMED with cleared false; the commit holds no clearing code",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -v -p no:cacheprovider -rfEs tests/test_wp09a_reset.py",
+ "commit": "223926bd1f1d727e57a62b80d910f8f97e94583a",
+ "created_at": "2026-12-17T03:45:01Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "gate G part 2 (answers the NOT_EXECUTED record EV-20261216T223016Z-8ea555): OPS-015 negatives (1) to (7) pass and K3 marks a set RESTORE_VERIFIED for one company only, with the request ending at step 5 and nothing cleared, before the first commit that implements the clearing",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/gate_g2_223926b.log",
+  "sha256": "c5498fea06621476869dd0e2a68333c9b0e30f42aeee9a79779b7dba8896aeaa"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T034501Z-ae29e5",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-016",
+  "NFR-013"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "RESTORE_DRILL",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

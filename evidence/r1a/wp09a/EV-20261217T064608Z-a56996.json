@@ -1,0 +1,40 @@
+{
+ "actual": "12 passed, 0 failed: 10 records tests (readable copy and E-RECOVER-COPY; E-RESET-VERIFY-COPY for ten forged copy records; four queued entries with exact texts; queue append-only for the table owner; lost acknowledgements append nothing twice, unknown entry and wrong hash refused, revoked agent refused; backup_status sets, own log, Daily Log entries, E-PARAM-UNKNOWN; S12 pages through the real Worker with five refusals; archived company offers only DELETE; the five K4 Node tests for step 10; K4 static append-only check) and the 2 K4 backup module tests",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -v -p no:cacheprovider -rfEs tests/test_wp09a_reset_records.py tests/test_wp09a_k4.py",
+ "commit": "2b095bcb983875adf27ea574789b5e3fb1cf3805",
+ "created_at": "2026-12-17T06:46:08Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "increment D3 (FU-33 (b) steps 3 and 7, FU-11 item 0): the restore verification writes a deterministic readable copy without secrets beside the set and K3 takes the verification only with its record; each ended request queues one append-only Daily Log entry that the backup agent and K4 append once after its marker and acknowledge; the status view shows the sets to an active Owner and the user's own reset log; the S12 pages walk a reset through the Worker and refuse bad input; K4 only appends; the K4 backup module still passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/increment_d3_2b095bc.log",
+  "sha256": "772f3a0d6d414f7305d35851f4ebda62432475b20f77bb5e98cbec570cba9a64"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T064608Z-a56996",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-016",
+  "NFR-013",
+  "OPS-013",
+  "UI-017"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

@@ -1,0 +1,37 @@
+{
+ "actual": "55 passed",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs tests/test_wp09a_recover.py tests/test_wp09a_reset.py tests/test_wp09a_reset_execute.py tests/test_wp09a_reset_records.py tests/test_wp01_qa_script.py tests/test_wp00_id_consistency.py",
+ "commit": "f0d9575ebc27f540b02dc55756548be988143bcd",
+ "created_at": "2026-12-17T12:42:40Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test of the modules the increment E merge touches passes on the reset branch (tfai_recover --company now repeatable; the reset request keeps one company)",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/tests_by_name_f0d9575.log",
+  "sha256": "0e500405eb090289779743cd460c70c0cf697c59c701abf0c10dfe1a00feaced"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T124240Z-eccd26",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-009",
+  "OPS-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

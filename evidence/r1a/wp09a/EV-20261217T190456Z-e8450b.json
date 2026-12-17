@@ -1,0 +1,35 @@
+{
+ "actual": "pre-deployment trace check for WP-09a PASS; trace ID_CONSISTENCY PASS; field rules up to date; ISSUE_LOG PASS (27 issues); SCOPE_GUARD PASS with part 2's Worker and agent surfaces pinned (the guard's first command-line run on this branch)",
+ "command": "tools/id_consistency.py --pre-deployment R1a --work-packet WP-09a; tools/id_consistency.py; tools/field_rules.py --check; tools/issue_log.py; tools/scope_guard.py",
+ "commit": "8e64193736da068df9bf68154971bf84bfe86a1f",
+ "created_at": "2026-12-17T19:04:56Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "ID_CONSISTENCY PASS twice; field rules up to date; ISSUE_LOG PASS; SCOPE_GUARD PASS (the guard's first command-line run on this branch)",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/checks_8e64193.log",
+  "sha256": "531f438e794eca20881633c1d5e32473d45d4fa4da6468653469f50c13c2ebf3"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T190456Z-e8450b",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-016",
+  "NFR-013"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

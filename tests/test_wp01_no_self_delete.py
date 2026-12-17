@@ -22,7 +22,7 @@ from .conftest import super_dsn, super_sql
 
 ROOT = Path(__file__).resolve().parent.parent
 
-REMOVES = re.compile(r"\bDELETE\s+FROM\s+(?:ONLY\s+)?(?:public\.)?\"?(?P<del>[a-z_0-9]+)"
+REMOVES = re.compile(r"\bDELETE\s+FROM\s+(?:ONLY\s+)?(?:public\.)?\"?(?P<del>[a-z_0-9%]+)"
                      r"|(?<!BEFORE )(?<!AFTER )(?<!OR )\bTRUNCATE\b|\bDROP\s+(?:TABLE|SCHEMA|DATABASE|OWNED)\s+(?:IF\s+EXISTS\s+)?(?P<drop>[a-z_0-9.]*)"
                      r"|\bDROP\s+COLUMN\b", re.I)
 
@@ -47,6 +47,11 @@ FUNCTIONS = {
     # this database may ever hold, which refuses a database holding a user, a company or an earlier attempt.
     "tfai_bk.restore_prepare": "the fresh target's own tables, in the one restore transaction (E-RECOVER-TARGET-NOT-EMPTY "
                                "and E-RECOVER-TARGET-USED otherwise)",
+    # WP-09a increment D2, the Owner's reset and deletion of one company (FSD FU-33 (b) step 6, (c)): the only clearing
+    # of business rows. Reached only from the second confirmation (tfai_reset_confirm_do), executable by tfai_svc alone.
+    "tfai_bk.reset_execute": "the rows of one company that its restore-verified snapshot holds, in the confirming "
+                             "transaction after the stale check (E-RESET-STALE-BACKUP otherwise); the cleared counts "
+                             "equal the snapshot's and nothing of the company is left (E-RESET-RESIDUE otherwise)",
 }
 MIGRATION_STEPS = {
     ("sources", "0005_h2_custody", "DELETE FROM public.tfai_tool"): "catalogue rows of the retired upload tools (H-2)",
@@ -129,6 +134,13 @@ def test_installed_functions_remove_rows_only_where_allowed(bootstrapped):
         # the rotation steps: tfai_bk_owner owns them; no login executes them directly
         for fn in ("tfai_bk.release(uuid, uuid, jsonb)", "tfai_bk.begin(uuid, integer)"):
             assert super_sql("SELECT has_function_privilege(%s, %s, 'EXECUTE')", [role, fn])[0][0] is False, (role, fn)
+    # the reset executor: only the product function owner (the second confirmation) executes it
+    for role, may in (("tfai_app", False), ("tfai_migrator", False), ("tfai_backup", False), ("tfai_svc", True)):
+        assert super_sql("SELECT has_function_privilege(%s, 'tfai_bk.reset_execute(uuid)', 'EXECUTE')",
+                         [role])[0][0] is may, role
+    callers = {r[0] for r in super_sql("SELECT p.oid::regprocedure::text FROM pg_proc p "
+                                       "WHERE p.prosrc ~ 'tfai_bk\\.reset_execute\\M'")}
+    assert callers == {"tfai_reset_confirm_do(jsonb)"}, callers
     # the tfai_backup login reaches them only through the signed tools (FSD FU-1: a valid agent signature first)
     for fn in ("tfai_bk.release(uuid, uuid, jsonb)", "tfai_bk.begin(uuid, integer)"):
         assert super_sql("SELECT has_function_privilege('tfai_backup', %s, 'EXECUTE')", [fn])[0][0] is False, fn
@@ -144,9 +156,12 @@ def test_a_planted_deleting_function_fails_the_check(bootstrapped):
                       "$fn$ BEGIN DELETE FROM public.tfai_txn_line WHERE false; END $fn$")
             c.execute("CREATE FUNCTION public.tfai_zz_planted_truncate() RETURNS void LANGUAGE sql AS "
                       "$fn$ TRUNCATE public.tfai_audit_event $fn$")
+            c.execute("CREATE FUNCTION public.tfai_zz_planted_dynamic() RETURNS void LANGUAGE plpgsql AS "
+                      "$fn$ BEGIN EXECUTE format('DELETE FROM %I WHERE false', 'tfai_txn_line'); END $fn$")
             rows = c.execute("SELECT p.proname, p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
                              "WHERE n.nspname = 'public' AND p.proname LIKE 'tfai_zz_planted%'").fetchall()
     assert sorted(function_findings(rows)) == [("tfai_zz_planted", "DELETE FROM public.tfai_txn_line"),
+                                               ("tfai_zz_planted_dynamic", "DELETE FROM %I"),
                                                ("tfai_zz_planted_truncate", "TRUNCATE")]
 
 

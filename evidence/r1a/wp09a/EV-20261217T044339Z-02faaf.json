@@ -1,0 +1,38 @@
+{
+ "actual": "25 passed, 0 failed: 6 execution tests (rich company reset with 22 record tables cleared and three other companies unchanged; guards for superuser and executor role, E-RESET-GUARD on executed_xid; archive E-COMPANY-ARCHIVED and hidden list; deletion with tombstone, E-NOT-FOUND for a waiting writer, basis set restored equal to the snapshot; nights after; all 64 company tables cleared on a test-verified request, E-RESET-RESIDUE rollback), the 14 D1 request tests, 5 no-self-delete tests (reset_execute allow-listed, only caller tfai_reset_confirm_do, EXECUTE tfai_svc only)",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -v -p no:cacheprovider -rfEs tests/test_wp09a_reset_execute.py tests/test_wp09a_reset.py tests/test_wp01_no_self_delete.py",
+ "commit": "6d4fb273c77fdf5f9c5841458d8ecc92bbec950e",
+ "created_at": "2026-12-17T04:43:39Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "increment D2 (FU-33 (b) step 6 and (c)): a confirmed reset clears exactly the verified snapshot's rows of the one company and nothing of another; an archive clears nothing and refuses every writer; a deletion clears the company and leaves its DELETED tombstone, restorable from its basis set; the append-only guards refuse every other DELETE; the executor clears every company table and rolls back on a count different from the snapshot; the D1 request tests and the NFR-013 allow-list still pass",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/increment_d2_6d4fb27.log",
+  "sha256": "e44f4895eb6d6b12cd5eb658529466ee50aa581ed6ec15512126777b396c7341"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T044339Z-02faaf",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-016",
+  "NFR-013"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

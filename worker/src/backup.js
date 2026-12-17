@@ -1,7 +1,9 @@
 // WP-09a increment C: the Worker's backup module (TFAI-BDR-S3-001 §§2, 4; FSD 1.0 FU-1 "Canonical signed bytes",
 // FU-7). K4, the backup agent in the Owner's Google account, calls
 //
-//   POST /agent/v1/<tool>   tool: agent_backup_begin | _part | _manifest | _complete | _release | _prune
+//   POST /agent/v1/<tool>   tool: agent_backup_begin | _part | _manifest | _complete | _release | _prune, and (WP-09a
+//                           increment D3) agent_daily_log_next | agent_daily_log_ack: the reset log's Daily Log entries
+//                           K4 appends to the Owner's Daily Log (FU-33 (b) step 7)
 //   headers X-TFAI-Agent-Id, X-TFAI-Company ('-' for the installation-wide backup tools), X-TFAI-Timestamp (Unix
 //   seconds), X-TFAI-Nonce (32 lower-case hex), X-TFAI-Signature (hex HMAC-SHA256 over the FU-1 string to sign)
 //   body: the tool's JSON arguments, UTF-8, at most MAX_BODY bytes
@@ -12,7 +14,7 @@
 //
 // BDR §2: the module has its own database login, tfai_backup, whose connection string is the Worker secret
 // BACKUP_DATABASE_URL. Only this module reads it: createWorker (app.js) removes it from the environment that every
-// other handler receives, and the tfai_backup login itself reaches the six signed tools and nothing else. begin runs
+// other handler receives, and the tfai_backup login itself reaches the eight signed tools and nothing else. begin runs
 // in one REPEATABLE READ transaction (its snapshot is the set's); every other tool is one statement.
 import { neon } from '@neondatabase/serverless';
 import { bindingOf } from './db.js';
@@ -21,7 +23,7 @@ import { admitDatabase } from './egress.js';
 export const SECRET = 'BACKUP_DATABASE_URL';
 export const MAX_BODY = 1024 * 1024;
 export const AGENT_TOOLS = ['agent_backup_begin', 'agent_backup_part', 'agent_backup_manifest', 'agent_backup_complete',
-  'agent_backup_release', 'agent_backup_prune'];
+  'agent_backup_release', 'agent_backup_prune', 'agent_daily_log_next', 'agent_daily_log_ack'];
 // literal statements only, one per tool
 const STATEMENTS = {
   agent_backup_begin: 'SELECT tfai_bk.agent_backup_begin($1::jsonb, $2::jsonb, $3) AS r',
@@ -30,6 +32,8 @@ const STATEMENTS = {
   agent_backup_complete: 'SELECT tfai_bk.agent_backup_complete($1::jsonb, $2::jsonb, $3) AS r',
   agent_backup_release: 'SELECT tfai_bk.agent_backup_release($1::jsonb, $2::jsonb, $3) AS r',
   agent_backup_prune: 'SELECT tfai_bk.agent_backup_prune($1::jsonb, $2::jsonb, $3) AS r',
+  agent_daily_log_next: 'SELECT tfai_bk.agent_daily_log_next($1::jsonb, $2::jsonb, $3) AS r',
+  agent_daily_log_ack: 'SELECT tfai_bk.agent_daily_log_ack($1::jsonb, $2::jsonb, $3) AS r',
 };
 const HEADERS = { agent_id: 'x-tfai-agent-id', company: 'x-tfai-company', ts: 'x-tfai-timestamp',
   nonce: 'x-tfai-nonce', sig: 'x-tfai-signature' };

@@ -15,7 +15,12 @@
  *      and log the pruning (agent_backup_prune; FU-7), move the folder to the Drive trash (recoverable for 30 days),
  *      then report the trash step (agent_backup_prune, trashed true), which K3 records as the pruning. A set K3
  *      names as authorized was left half done (a Drive fault, a lost answer): its folder is trashed now, or found in
- *      the trash, and the trash step reported.
+ *      the trash, and the trash step reported;
+ *  10. the Daily Log (WP-09a increment D3; FSD FU-33 (b) step 7): the reset log's entries K3 queued for the Owner's
+ *      Daily Log (agent_daily_log_next), each appended at the end of the Google Doc named by the Script Property
+ *      TFAI_DAILY_LOG_DOC after its marker line, unless that marker is already in the document, then acknowledged
+ *      (agent_daily_log_ack). A lost acknowledgement appends nothing twice. Without the property the entries wait in
+ *      K3, and the web status page shows them. tfaiDailyLogNow does the same step at once.
  *
  * Every call is signed as FSD FU-1 "Canonical signed bytes" defines and goes to the Worker's backup module
  * (POST <K2>/agent/v1/<tool>). The registration code (TFAI-AGENT-1.<agent id>.<key>) is kept in Script Properties
@@ -26,8 +31,11 @@
  * K3 has authorized and logged (trashSet_). Folders K3 does not name, unfinished folders and everything outside
  * TFAI-Backups are never touched.
  *
+ * K4 only appends to the Daily Log: it never edits, moves or removes a paragraph of it.
+ *
  * Setup (docs/runbook/TFAI_K4_Backup_Setup.md): Script Properties TFAI_K2_URL (https://<worker host>, no path) and
- * TFAI_AGENT_CODE (the registration code shown once), then run tfaiBackupSetup once. Synthetic data only in tests.
+ * TFAI_AGENT_CODE (the registration code shown once), then run tfaiBackupSetup once; for step 10 also
+ * TFAI_DAILY_LOG_DOC (the Daily Log's document id, kept in the Owner's account only). Synthetic data only in tests.
  */
 
 var TFAI_BK = {
@@ -43,6 +51,8 @@ var TFAI_BK = {
   MAX_CONTINUATIONS: 12,      // within the 90 minutes of trigger time a day
   BATCH: 500,
   HOUR: 2,
+  DAILY_LOG_LIMIT: 20,        // entries per run; the rest wait for the next run
+  MIN_DAILY_LOG_MS: 30000,    // the Daily Log step is not started with less time left
 };
 
 // ------------------------------------------------------------------------------------------ entry points
@@ -72,6 +82,25 @@ function tfaiBackupContinue() {
   return run_('CONTINUE');
 }
 
+/** Step 10 at once: the reset log's waiting entries appended to the Owner's Daily Log (FSD FU-33 (b) step 7). */
+function tfaiDailyLogNow() {
+  var props = PropertiesService.getScriptProperties();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) {
+    return { outcome: 'BUSY', kind: 'DAILY_LOG' };
+  }
+  try {
+    var res = { outcome: 'DAILY_LOG', kind: 'DAILY_LOG', daily_log: dailyLog_(context_('DAILY_LOG')) };
+    record_(props, res);
+    return res;
+  } catch (e) {
+    record_(props, { outcome: 'FAILED', kind: 'DAILY_LOG', code: e.code || 'E-K4', error: String(e.message) });
+    throw e;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /** The last run, as recorded (for the Owner in the editor). */
 function tfaiBackupLastRun() {
   var last = PropertiesService.getScriptProperties().getProperty('TFAI_BK_LAST');
@@ -97,12 +126,15 @@ function run_(kind) {
     var res = cycle_(ctx);
     if (res.outcome === 'CONTINUE') {
       ScriptApp.newTrigger('tfaiBackupContinue').timeBased().after(TFAI_BK.CONTINUE_AFTER_MS).create();
+    } else {
+      res.daily_log = dailyLogStep_(ctx, res);  // step 10, once the night's backup has settled
     }
     res.kind = kind;
     record_(props, res);
     if (res.alerts.length) {
       // the trigger's failure notice is the Owner's alert; the work of the night is done and recorded
-      var alert = err_('E-K4-ALERT', res.alerts.map(function (a) { return a.code + ' ' + a.set_id; }).join('; '));
+      var alert = err_('E-K4-ALERT', res.alerts.map(function (a) { return a.code + ' ' + (a.set_id || a.detail); })
+        .join('; '));
       alert.recorded = true;
       throw alert;
     }
@@ -456,6 +488,51 @@ function parseCode_(code) {
   var key = Utilities.base64DecodeWebSafe(m[2] + '=');
   if (key.length !== 32) throw err_('E-AGENT-CODE', 'the key of TFAI_AGENT_CODE is not 32 bytes');
   return { agentId: m[1], key: key };
+}
+
+// ------------------------------------------------------------------------------------------ the Daily Log (step 10)
+// In the night: a failure of the Daily Log does not undo the backup; it is the night's alert, and the entries wait.
+function dailyLogStep_(ctx, out) {
+  if (left_(ctx) < TFAI_BK.MIN_DAILY_LOG_MS) return { outcome: 'LATER' };
+  try {
+    return dailyLog_(ctx);
+  } catch (e) {
+    out.alerts.push({ code: 'E-K4-DAILY-LOG', detail: e.code || 'E-K4' });
+    return { outcome: 'FAILED', code: e.code || 'E-K4' };
+  }
+}
+
+// The waiting entries, oldest first: each is checked against its hash, appended after its marker line unless the marker
+// is already a paragraph of the document, saved, and only then acknowledged.
+function dailyLog_(ctx) {
+  var docId = String(ctx.props.getProperty('TFAI_DAILY_LOG_DOC') || '').trim();
+  if (!docId) return { outcome: 'NOT_CONFIGURED' };
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(docId)) {
+    throw err_('E-K4-SETUP', 'TFAI_DAILY_LOG_DOC must be the id of a Google Docs document');
+  }
+  var next = k3_(ctx, 'agent_daily_log_next', { limit: TFAI_BK.DAILY_LOG_LIMIT });
+  var out = { outcome: 'DONE', appended: [], already: [], pending: next.pending };
+  if (!next.entries.length) return out;
+  var doc = DocumentApp.openById(docId);
+  for (var i = 0; i < next.entries.length; i++) {
+    var e = next.entries[i];
+    if (hex_(sha256_(utf8_(e.entry))) !== e.entry_sha256) {
+      throw err_('E-DAILY-LOG-MISMATCH', 'entry ' + e.entry_no + ' differs from its hash');
+    }
+    var body = doc.getBody();
+    if (body.getText().split('\n').indexOf(e.marker) >= 0) {
+      out.already.push(e.entry_no);  // appended by a run whose acknowledgement was lost
+    } else {
+      body.appendParagraph(e.marker);
+      e.entry.split('\n').forEach(function (line) { body.appendParagraph(line); });
+      doc.saveAndClose();
+      doc = DocumentApp.openById(docId);
+      out.appended.push(e.entry_no);
+    }
+    k3_(ctx, 'agent_daily_log_ack', { entry_no: e.entry_no, entry_sha256: e.entry_sha256 });
+    out.pending -= 1;
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------ helpers

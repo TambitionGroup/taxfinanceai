@@ -6,7 +6,7 @@ per run (public key registered in K3, private key only in the test's own GnuPG h
 (operations/bk_local_agent.py) writing into a local folder laid out like the Owner's Drive. The tests run in file order
 as nights of one installation: three rotations with an interrupted upload, a lost completion notice, a refused release
 and a capacity refusal; then the login boundary, revocation, fences and the Operator commands. Every call of the K4
-stand-in and of the tests goes through the six signed tools (FSD FU-1; tfai_bk.agent_backup_*), as K2's backup module
+stand-in and of the tests goes through the signed tools (FSD FU-1; tfai_bk.agent_backup_*), as K2's backup module
 makes them; the FU-1 check itself is tested in tests/test_wp09a_agent.py. Synthetic data only."""
 import hashlib
 import json
@@ -26,7 +26,7 @@ from operations.bk_local_agent import Agent, AgentError, LocalDrive, verify_fold
 from .b19_world import Books, Inst, age_keys
 from .conftest import synth_email
 
-ENTRY_POINTS = set(sig.TOOLS)  # the six signed tools; the five internal functions are not the login's
+ENTRY_POINTS = set(sig.TOOLS)  # the eight signed tools; the internal functions are not the login's
 EXPORTED = ("BUSINESS_HISTORY", "REINIT")
 STAGED = ("MATERIALIZED", "UPLOADING", "COMPLETE")
 
@@ -185,7 +185,7 @@ def w(tmp_path_factory, bootstrapped):
 @pytest.mark.req("OPS-009")
 def test_install_registers_a_class_for_every_table_and_one_public_key(w):
     inst = w["inst"]
-    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(8,)]
+    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(9,)]  # WP-09a part 2
     assert inst.sql("SELECT tfai_bk.class_check()")[0][0] == {"missing": [], "stale": []}
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
     assert classes["tfai_channel_key"] == classes["tfai_agent_secret"] == "CREDENTIAL"
@@ -379,7 +379,7 @@ def test_night_5_third_rotation_and_drive_keeps_every_set(w):
 def test_the_set_is_tfai_backup_3_encrypted_to_the_key_and_reproduces_the_database(w):
     inst, sid = w["inst"], w["sets"][-1]
     manifest, rows = plaintexts(w, sid)
-    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 8
+    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 9
     assert manifest["key_fingerprint"] == w["key"].fpr and manifest["batch_rows"] == 5
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
     assert set(manifest["tables"]) == {t for t, c in classes.items() if c in EXPORTED}

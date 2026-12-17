@@ -127,12 +127,13 @@ def test_k4_moves_to_the_trash_only_an_open_sets_bad_copy_and_a_logged_pruned_se
     # one network call site, to the Worker's backup module only; no literal host
     assert src.count("UrlFetchApp.fetch(") == 1 and "/agent/v1/" in fns["k3_"]
     assert not re.search(r"https://[A-Za-z0-9]", src.replace("https://<worker host>", ""))
-    # the signed tools it calls are the six of the backup module
-    called = set(re.findall(r"'(agent_backup_\w+)'", src))
+    # the signed tools it calls are the eight of the backup module: six for the sets, two for the Daily Log
+    called = set(re.findall(r"'(agent_(?:backup|daily_log)_\w+)'", src))
     assert called == set(sig.TOOLS)
-    # the scopes: Drive, the Worker call, triggers; no mail, no other service
+    # the scopes: the Daily Log document (increment D3), Drive, the Worker call, triggers; no mail, no other service
     manifest = json.loads((K4.parent / "appsscript.json").read_text(encoding="utf-8"))
-    assert manifest["oauthScopes"] == ["https://www.googleapis.com/auth/drive",
+    assert manifest["oauthScopes"] == ["https://www.googleapis.com/auth/documents",
+                                       "https://www.googleapis.com/auth/drive",
                                        "https://www.googleapis.com/auth/script.external_request",
                                        "https://www.googleapis.com/auth/script.scriptapp"]
     assert manifest["dependencies"]["enabledAdvancedServices"] == [{"userSymbol": "Drive", "serviceId": "drive",

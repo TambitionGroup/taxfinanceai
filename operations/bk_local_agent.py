@@ -9,7 +9,12 @@ FSD FU-1, operations/bk_agent_client.py) and writes the set into a local folder 
 
 Every file is re-read after it is written and checked against the manifest before K3 is told; a set already in the
 folder is resumed (existing good files are kept, missing ones fetched). Drive retention (BDR §5) is K4's and is not
-simulated. The real K4 is the Apps Script module agent/k4/backup.js. Synthetic data only."""
+simulated. The real K4 is the Apps Script module agent/k4/backup.js. Synthetic data only.
+
+daily_log (WP-09a increment D3; FU-33 (b) step 7) appends the reset log's Daily Log entries to a local text file that
+stands for the Owner's Daily Log (a Google Doc): the entries K3 queued (agent_daily_log_next), each after its marker line
+unless the marker is already in the document, then acknowledged (agent_daily_log_ack). A lost acknowledgement appends
+nothing twice: the next run finds the marker and only acknowledges."""
 import base64
 import hashlib
 import json
@@ -183,3 +188,40 @@ class Agent:
                 self.upload(r["set_id"], **fault)
             return {"outcome": r["outcome"], "set_id": r["set_id"], "log": self.log}
         raise AgentError("E-AGENT-LOOP: the cycle did not settle")
+
+    def daily_log(self, doc, limit=20, lose_ack_after=None):
+        """The reset log's waiting Daily Log entries appended to ``doc`` (a LocalDailyLog), oldest first. Returns
+        {appended, already, acknowledged, pending}. ``lose_ack_after`` simulates a run that stops after that many
+        appends, before their acknowledgement."""
+        res = self.k3("agent_daily_log_next", {"limit": limit})
+        out = {"appended": [], "already": [], "acknowledged": []}
+        for e in res["entries"]:
+            if sha256(e["entry"].encode("utf-8")) != e["entry_sha256"]:
+                raise AgentError(f"E-DAILY-LOG-MISMATCH: entry {e['entry_no']} differs from its hash")
+            if e["marker"] in doc.text().splitlines():
+                out["already"].append(e["entry_no"])
+            else:
+                doc.append([e["marker"], *e["entry"].split("\n")])
+                out["appended"].append(e["entry_no"])
+                if lose_ack_after is not None and len(out["appended"]) >= lose_ack_after:
+                    self.log.append(("DAILY_LOG_ACK_LOST", e["entry_no"], 0))
+                    raise AgentError(f"E-AGENT-INTERRUPTED: after {len(out['appended'])} entries (simulated)")
+            ack = self.k3("agent_daily_log_ack", {"entry_no": e["entry_no"], "entry_sha256": e["entry_sha256"]})
+            out["acknowledged"].append((e["entry_no"], ack["outcome"]))
+        out["pending"] = res["pending"] - len(out["acknowledged"])
+        self.log.append(("DAILY_LOG", len(out["appended"]), len(out["already"])))
+        return out
+
+
+class LocalDailyLog:
+    """The Owner's Daily Log (a Google Doc) as a local UTF-8 text file: one paragraph per line, appended at the end."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def text(self):
+        return self.path.read_text(encoding="utf-8") if self.path.exists() else ""
+
+    def append(self, lines):
+        with open(self.path, "a", encoding="utf-8") as fh:
+            fh.write("".join(line + "\n" for line in lines))
