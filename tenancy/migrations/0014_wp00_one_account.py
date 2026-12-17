@@ -4,9 +4,8 @@ from pathlib import Path
 
 from django.db import migrations
 
-SQL_DIR = Path(__file__).resolve().parent.parent / "sql"
-SQL = (SQL_DIR / "wp00_one_account.sql").read_text(encoding="utf-8")
-REVERSE = (SQL_DIR / "wp00_one_account_reverse.sql").read_text(encoding="utf-8")
+SQL = (Path(__file__).resolve().parent.parent / "sql" / "wp00_one_account.sql").read_text(encoding="utf-8")
+REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "wp00_one_account_reverse.sql").read_text(encoding="utf-8")
 
 
 class Migration(migrations.Migration):
