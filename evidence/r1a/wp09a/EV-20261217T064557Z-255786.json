@@ -1,0 +1,40 @@
+{
+ "actual": "964 passed, 2 skipped (no Docker daemon), 8 errors: every test of tests/test_wp09a_reset_records.py failed at setup with E-DB-EXISTS, because its source instance used the label rr that tests/test_rev012_corrections.py also uses in the same run (database tfai_test_b19rr_<run> already existed)",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs",
+ "commit": "aaba7128cb764041f88b50cd703a262fc3f78aa7",
+ "created_at": "2026-12-17T06:45:57Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_aaba712.log",
+  "sha256": "09eb5cf2ed689eeb4a13aed5b26d0507331a1c7d4e523a315eacf286eb6f3b26"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T064557Z-255786",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-016",
+  "NFR-013",
+  "OPS-013",
+  "UI-017"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}
