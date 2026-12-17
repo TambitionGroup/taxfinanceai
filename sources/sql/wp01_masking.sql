@@ -4,17 +4,24 @@
 -- import or exception function writes passes it: a run of 8 or more digits, spaces or dashes allowed between the
 -- digits, becomes "****" followed by its last four digits. Kept as written: a 9-digit run immediately followed by RT
 -- and 4 digits (a BN15; a bank or card number never has that form), and, as tokens that are not account numbers, an
--- ISO calendar date (YYYY-MM-DD), a UUID (record ids in exception and audit text) and a hex digest. A run that is the
--- integer part of a decimal amount is not a number to mask (as in R0). Text written before WP-01 keeps its R0 masking.
+-- ISO calendar date (YYYY-MM-DD), a UUID (record ids in exception and audit text) and a hex digest. A run is whole
+-- (it is never shortened to escape a rule) and is masked wherever it stands, also next to a full stop or a comma
+-- ("No.12345678", "acct,12345678"). The one run kept is the integer part of a decimal amount (as in R0, tightened in
+-- review WP01-REV-002): 8 to 12 digits, plain or grouped by thousands with single spaces, followed by a decimal
+-- separator and one or two decimals that end the number ("12345678.90", "12 345 678,90"); a longer run or a run
+-- grouped otherwise ("4111111111111111.00", "1234 5678 9012.50") is masked. Text written before WP-01 keeps its R0
+-- masking.
 --
 -- Statement import by the account's last four digits (FU-3 item 5, Annex B §4 "Account numbers"): when the caller
 -- names the account by its last four digits (and optionally its institution) instead of its id, the one ACTIVE
 -- account of the company that matches is used; two or more matches hold the statement (E-ACCOUNT-AMBIGUOUS: nothing
 -- is imported and the source stays EXTRACTED until the user names the account).
 --
--- Exception text: the R0 exception tools stored the note, reason and evidence as typed; they now pass the masking step
--- (wrappers keep the R0 functions as tfai_r0_*). Settings free text is masked by the settings functions of the
--- proposals app (F-029, F-154); an alias (F-060) or reference (F-150) holding such a run is refused there.
+-- Exception text: the R0 exception tools and the match resolution stored the note, reason and evidence as typed. The
+-- masking step now runs in triggers on the tables that hold that text (tfai_exception, tfai_manual_match), so it
+-- applies to every writer, whatever the call path (review WP01-REV-003); the R0 exception tools are unchanged. Settings
+-- free text is masked by the settings functions of the proposals app (F-029, F-154); an alias (F-060) or reference
+-- (F-150) holding such a run is refused there.
 -- Executed by tfai_migrator; functions owned by tfai_svc.
 
 GRANT CREATE ON SCHEMA public TO tfai_svc;
@@ -32,7 +39,19 @@ AS $fn$
       || '|(?<![0-9A-Za-z])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9A-Za-z])'
 $fn$;
 
--- One piece of text without protected tokens: every run of 8 or more digits becomes **** and its last four digits
+-- The integer part of a decimal amount, not an account number (WP01-REV-002): the whole run is 8 to 12 digits, plain
+-- or grouped by thousands with single spaces, and the text after it starts with a decimal separator and one or two
+-- decimals that end the number
+CREATE FUNCTION public.tfai_mask_amount(p_run text, p_after text) RETURNS boolean
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT (p_run ~ '^[0-9]{8,12}$' OR p_run ~ '^[0-9]{1,3}( [0-9]{3}){2,3}$')
+         AND coalesce(p_after, '') ~ '^[.,][0-9]{1,2}(?![0-9]|[.,][0-9])'
+$fn$;
+
+-- One piece of text without protected tokens: every whole run of 8 or more digits (a single space or dash allowed
+-- between two digits) becomes **** and its last four digits, unless it is the integer part of a decimal amount
 CREATE FUNCTION public.tfai_mask_runs(p text) RETURNS text
 LANGUAGE plpgsql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
@@ -41,16 +60,18 @@ DECLARE
   m text[];
   v_out text := '';
   v_rest text := coalesce(p, '');
+  v_after text;
   v_pos int;
-  v_digits text;
 BEGIN
   LOOP
-    m := regexp_match(v_rest, '(^|[^0-9.,])([0-9](?:[ -]?[0-9]){7,})(?![0-9]|[.,][0-9])');
+    m := regexp_match(v_rest, '(^|[^0-9])([0-9](?:[ -]?[0-9]){7,})');  -- greedy, nothing after it: the whole run
     EXIT WHEN m IS NULL;
     v_pos := strpos(v_rest, m[1] || m[2]);
-    v_digits := regexp_replace(m[2], '[^0-9]', '', 'g');
-    v_out := v_out || substr(v_rest, 1, v_pos - 1) || m[1] || '****' || right(v_digits, 4);
-    v_rest := substr(v_rest, v_pos + length(m[1]) + length(m[2]));
+    v_after := substr(v_rest, v_pos + length(m[1]) + length(m[2]));
+    v_out := v_out || substr(v_rest, 1, v_pos - 1) || m[1]
+             || CASE WHEN public.tfai_mask_amount(m[2], v_after) THEN m[2]
+                     ELSE '****' || right(regexp_replace(m[2], '[^0-9]', '', 'g'), 4) END;
+    v_rest := v_after;
   END LOOP;
   RETURN v_out || v_rest;
 END
@@ -80,15 +101,27 @@ BEGIN
 END
 $fn$;
 
--- NFR-020 (b): the runs of 8 or more digits (separators allowed) left in a text, outside the kept tokens
+-- NFR-020 (b): the runs of 8 or more digits (separators allowed) left in a text, outside the kept tokens: exactly the
+-- runs the masking step would mask
 CREATE FUNCTION public.tfai_digit_runs(p text) RETURNS text[]
-LANGUAGE sql IMMUTABLE
+LANGUAGE plpgsql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT coalesce(array_agg(m[1]), '{}')
-    FROM regexp_matches(
-           regexp_replace(coalesce(p, ''), public.tfai_mask_kept(), ' ', 'g'),
-           '(?<![0-9.,])([0-9](?:[ -]?[0-9]){7,})(?![0-9]|[.,][0-9])', 'g') m
+DECLARE
+  m text[];
+  v_runs text[] := '{}';
+  v_rest text := regexp_replace(coalesce(p, ''), public.tfai_mask_kept(), ' ', 'g');
+BEGIN
+  LOOP
+    m := regexp_match(v_rest, '(^|[^0-9])([0-9](?:[ -]?[0-9]){7,})');
+    EXIT WHEN m IS NULL;
+    v_rest := substr(v_rest, strpos(v_rest, m[1] || m[2]) + length(m[1]) + length(m[2]));
+    IF NOT public.tfai_mask_amount(m[2], v_rest) THEN
+      v_runs := v_runs || m[2];
+    END IF;
+  END LOOP;
+  RETURN v_runs;
+END
 $fn$;
 
 -- The string values of the named keys of a tool input, masked (other keys and non-string values unchanged)
@@ -101,7 +134,11 @@ AS $fn$
                                    WHERE jsonb_typeof(p->k) = 'string'), '{}') END
 $fn$;
 
--- Statement import: the account named by id, or by its last four digits and optionally its institution
+-- Statement import: the account named by id, or by its last four digits and optionally its institution. The R0 import
+-- stays as tfai_r0_statement_import and this wrapper runs it as the caller, so the application role keeps EXECUTE on
+-- it. Calling it directly bypasses nothing (WP01-REV-003): it makes the same permission check and masks the lines
+-- itself; only the last-four lookup is the wrapper's. No tool of the catalogue (tfai_tool.fn) names a tfai_r0_
+-- function; the test suite checks it.
 ALTER FUNCTION public.tfai_tool_statement_import(jsonb) RENAME TO tfai_r0_statement_import;
 CREATE FUNCTION public.tfai_tool_statement_import(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql
@@ -135,39 +172,61 @@ BEGIN
 END
 $fn$;
 
--- Exception text (FU-3 item 5): the note of a raised exception and the reason and evidence of a resolution pass the
--- masking step before the R0 function writes them (R0 stored them as typed)
-ALTER FUNCTION public.tfai_tool_exception_raise(jsonb) RENAME TO tfai_r0_exception_raise;
-CREATE FUNCTION public.tfai_tool_exception_raise(p jsonb) RETURNS jsonb
+-- Exception text (FU-3 item 5; WP01-REV-003): the note and reason in an exception's evidence, the reason and evidence
+-- of its resolution, and the reason and evidence of a manual match resolution pass the masking step in the table's
+-- own trigger, whatever function or statement writes them. A row written before WP-01 keeps its text: an update masks
+-- only a value it changes (Annex B §4: existing rows are inventoried, never cleaned automatically). A restore loads
+-- rows as stored (user triggers disabled).
+CREATE FUNCTION public.tfai_exception_mask() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 BEGIN
-  PERFORM public.tfai_require('RAISE_EXCEPTION');
-  RETURN public.tfai_r0_exception_raise(public.tfai_mask_keys(p, ARRAY['note']));
+  IF TG_OP = 'INSERT' OR NEW.evidence_refs IS DISTINCT FROM OLD.evidence_refs THEN
+    NEW.evidence_refs := public.tfai_mask_keys(NEW.evidence_refs, ARRAY['note', 'reason']);
+  END IF;
+  IF NEW.resolution_reason IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.resolution_reason IS DISTINCT FROM OLD.resolution_reason) THEN
+    NEW.resolution_reason := public.tfai_mask_digits(NEW.resolution_reason);
+  END IF;
+  IF NEW.resolution_evidence IS NOT NULL
+     AND (TG_OP = 'INSERT' OR NEW.resolution_evidence IS DISTINCT FROM OLD.resolution_evidence) THEN
+    NEW.resolution_evidence := public.tfai_mask_digits(NEW.resolution_evidence);
+  END IF;
+  RETURN NEW;
 END
 $fn$;
 
-ALTER FUNCTION public.tfai_tool_exception_resolve(jsonb) RENAME TO tfai_r0_exception_resolve;
-CREATE FUNCTION public.tfai_tool_exception_resolve(p jsonb) RETURNS jsonb
+CREATE FUNCTION public.tfai_manual_match_mask() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 BEGIN
-  PERFORM public.tfai_require('RESOLVE_EXCEPTION');
-  RETURN public.tfai_r0_exception_resolve(public.tfai_mask_keys(p, ARRAY['reason', 'evidence']));
+  IF NEW.resolution_reason IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.resolution_reason IS DISTINCT FROM OLD.resolution_reason) THEN
+    NEW.resolution_reason := public.tfai_mask_digits(NEW.resolution_reason);
+  END IF;
+  IF NEW.resolution_evidence IS NOT NULL
+     AND (TG_OP = 'INSERT' OR NEW.resolution_evidence IS DISTINCT FROM OLD.resolution_evidence) THEN
+    NEW.resolution_evidence := public.tfai_mask_digits(NEW.resolution_evidence);
+  END IF;
+  RETURN NEW;
 END
 $fn$;
 
-REVOKE ALL ON FUNCTION public.tfai_mask_kept(), public.tfai_mask_runs(text), public.tfai_digit_runs(text),
-  public.tfai_mask_keys(jsonb, text[]), public.tfai_tool_statement_import(jsonb), public.tfai_r0_statement_import(jsonb),
-  public.tfai_tool_exception_raise(jsonb), public.tfai_r0_exception_raise(jsonb),
-  public.tfai_tool_exception_resolve(jsonb), public.tfai_r0_exception_resolve(jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.tfai_mask_kept(), public.tfai_mask_runs(text), public.tfai_digit_runs(text),
-  public.tfai_mask_keys(jsonb, text[]), public.tfai_tool_statement_import(jsonb), public.tfai_r0_statement_import(jsonb),
-  public.tfai_tool_exception_raise(jsonb), public.tfai_r0_exception_raise(jsonb),
-  public.tfai_tool_exception_resolve(jsonb), public.tfai_r0_exception_resolve(jsonb) TO tfai_app;
-GRANT EXECUTE ON FUNCTION public.tfai_mask_kept(), public.tfai_mask_runs(text), public.tfai_digit_runs(text)
-  TO tfai_migrator;
+REVOKE ALL ON FUNCTION public.tfai_mask_kept(), public.tfai_mask_amount(text, text), public.tfai_mask_runs(text),
+  public.tfai_digit_runs(text), public.tfai_mask_keys(jsonb, text[]), public.tfai_tool_statement_import(jsonb),
+  public.tfai_r0_statement_import(jsonb), public.tfai_exception_mask(), public.tfai_manual_match_mask() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.tfai_mask_kept(), public.tfai_mask_amount(text, text), public.tfai_mask_runs(text),
+  public.tfai_digit_runs(text), public.tfai_mask_keys(jsonb, text[]), public.tfai_tool_statement_import(jsonb),
+  public.tfai_r0_statement_import(jsonb), public.tfai_exception_mask(), public.tfai_manual_match_mask() TO tfai_app;
+-- the masking step is a pure function: any role that writes exception text runs it through the triggers
+GRANT EXECUTE ON FUNCTION public.tfai_mask_kept(), public.tfai_mask_amount(text, text), public.tfai_mask_runs(text),
+  public.tfai_digit_runs(text), public.tfai_mask_keys(jsonb, text[]), public.tfai_mask_digits(text) TO tfai_migrator;
+GRANT EXECUTE ON FUNCTION public.tfai_exception_mask(), public.tfai_manual_match_mask() TO tfai_migrator;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+
+-- The masking triggers, created by the tables' owner
+CREATE TRIGGER tfai_exception_mask BEFORE INSERT OR UPDATE ON public.tfai_exception
+  FOR EACH ROW EXECUTE FUNCTION public.tfai_exception_mask();
+CREATE TRIGGER tfai_manual_match_mask BEFORE INSERT OR UPDATE ON public.tfai_manual_match
+  FOR EACH ROW EXECUTE FUNCTION public.tfai_manual_match_mask();

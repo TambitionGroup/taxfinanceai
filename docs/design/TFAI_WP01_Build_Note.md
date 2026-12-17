@@ -6,7 +6,7 @@
 | Authority | D-13 (TFAI-DEC-REBASELINE-001; TFAI-DEC-BASELINE-V1-001 §4). Owner instructions 2026-12-16 15:40 UTC ("你能在local做，就在local做": build and test locally) and 15:41 UTC ("QA环境也做": QA Neon project and QA Worker only) |
 | Plan | `/mnt/project-files/r1a/WP-01_Plan.md` (project files). The plan's decision card on the CORE-015 batch clause is unanswered; the build follows its recommended option (batch clause tested with GATE-004 in R1b, NOT_EXECUTED here) |
 | Branch | `r1a/wp-01-settings`, stacked on the WP-00 branch (`r1a/wp-00-engineering-base`, PR #46) |
-| Status | IMPLEMENTED and builder-TESTED on the local PostgreSQL 17 cluster (§9). Not independently reviewed; not accepted. Production untouched |
+| Status | IMPLEMENTED and builder-TESTED on the local PostgreSQL 17 cluster (§9). Independent review TFAI-RR-R1A-WP01-001 (ChatGPT, 2026-12-17) was partial and not published; its three findings and their handling are in §4.1. Not independently verified; not accepted. Production untouched |
 
 ## 1. What was built
 
@@ -56,12 +56,12 @@ Four rules were checked against primary sources (`TFAI_WP01_Rule_Verification.md
 
 ### 3.3 Account numbers (masking v2)
 
-1. A run of 8 or more digits, with single spaces or dashes between them, becomes `****` plus its last four digits. The integer part of a decimal amount is not a run.
+1. A run of 8 or more digits, with single spaces or dashes between them, becomes `****` plus its last four digits. A run is always taken whole and is masked wherever it stands, also right after a full stop or a comma (`No.12345678`, `acct,12345678`). The only run kept is the integer part of a decimal amount (as in R0, tightened by review finding WP01-REV-002): 8 to 12 digits, plain or grouped by thousands with single spaces, followed by a decimal separator and one or two decimals that end the number (`12345678.90`, `12 345 678,90`). A longer run, a run grouped otherwise, three decimals, or a fraction of 8 or more digits is masked (`4111111111111111.00` → `****1111.00`, `1234 5678 9012.50` → `****9012.50`, `1.23456789` → `1.****6789`).
 2. Kept as written: UUIDs, ISO dates, BN15 (nine digits, RT, four digits) and lower-case hex digests of exactly 40 or 64 characters. Phone numbers and compact dates (YYYYMMDD) are masked.
-3. Masked before the write: statement descriptions and file names, exception notes and resolution text, the settings note (F-029), the CPA note (F-154). An alias (F-060) or reference (F-150) holding a run is refused by K3 (`E-FIELD-RULE`); the browser's format check accepts it and K3 decides.
+3. Masked before the write: statement descriptions and file names, the settings note (F-029), the CPA note (F-154). Exception text is masked by triggers on the tables that hold it (`tfai_exception`: the note and reason in `evidence_refs`, the resolution reason and evidence; `tfai_manual_match`: the resolution reason and evidence), so every writer is covered whatever its call path (WP01-REV-003): the R0 exception tools, the R0 match resolution, which stored its reason and evidence as typed, and a direct statement. An update masks only a value it changes, so rows written before WP-01 are not rewritten (Annex B §4); a restore loads rows with user triggers disabled. An alias (F-060) or reference (F-150) holding a run is refused by K3 (`E-FIELD-RULE`); the browser's format check accepts it and K3 decides.
 4. Not masked: legal and operating names and address fields (a numbered company's name is a run of digits by design); declared identifier fields (F-013 BN9, F-014, F-037, F-042 program accounts) are stored in full.
 5. `company_list` keeps its R0 `role` field (always `OWNER`) for R0 client compatibility; it is not user-visible text.
-6. The leak scan skips identifier, locator, digest and credential fields by key name (`id`, `sha256`, `md5`, `hash`, `revision`, `commit`, `digest`, `password`), Drive folder chains, the BN9 in the profile and in `tfai_company_key`, and the secret sentinel.
+6. The leak scan skips identifier, locator, digest and credential fields by key name (`id`, `sha256`, `md5`, `hash`, `revision`, `commit`, `digest`, `password`), Drive folder chains, the BN9 in the profile and in `tfai_company_key`, and the secret sentinel. In `tfai_source_text` it skips only the rows that are the verbatim original of a source (the row's key is the source file's SHA-256: WP01-F1); every other row, such as the masked text derived from a PDF, is scanned.
 7. Server log: `log_parameter_max_length_on_error` is 0 by default, so a failing statement's bound parameters are not logged; refused tool calls return through `tfai_api_call` and are not logged at all. Pinning the setting per role is an installation step to confirm on Neon (§6). The Worker logs only an error's name.
 
 ### 3.4 Deletion and profiles
@@ -73,9 +73,19 @@ Four rules were checked against primary sources (`TFAI_WP01_Rule_Verification.md
 
 | # | Finding | Handling |
 |---|---|---|
-| WP01-F1 | R0 keeps the verbatim text of a text source (CSV) in `tfai_source_text`, unmasked, for parsing; it is also in the backup. This conflicts with NFR-020 (a) and FU-3 ("the original stays in Drive"). | Excluded from the leak scan by name, and the test asserts the seed is present there so the finding stays visible. To be settled with WP-03 intake (mask, or keep only in Drive) |
+| WP01-F1 | R0 keeps the verbatim text of a text source (CSV) in `tfai_source_text`, unmasked, for parsing; it is also in the backup. This conflicts with NFR-020 (a) and FU-3 ("the original stays in Drive"). | **Deviation recorded by the Owner on 2026-12-17** (review finding WP01-REV-001, §4.1): NFR-020 is met only in part by WP-01; the verbatim text goes with the WP-03 parser over signed bytes (FSD 1.0 FU-3 item 4), and R1a cannot be accepted before WP-03 closes it. The leak scan skips only the verbatim original rows (§3.3 item 6), and the test asserts the seeds are there so the deviation stays visible |
 | WP01-F2 | The production and QA Neon projects are in AWS US East 2 (Ohio); Neon offers this account no Canadian region. | Stated in the hosting documents; F-027 should be `OUTSIDE_CANADA` for this installation, which shows "CRA records arrangement required" until F-028 is recorded. Owner decision, not a builder one |
 | WP01-F3 | The R0 Operator backup cannot run on Neon (ISSUE-0027, from WP-00). | Unchanged; WP-09a |
+
+### 4.1 Independent review TFAI-RR-R1A-WP01-001 (partial)
+
+ChatGPT reviewed head `a788acf` on 2026-12-17 from the repository text only: its sandbox could not resolve github.com, so every shell and database check of the review prompt is NOT_EXECUTED, and the review was not published on the pull request. The Owner passed its findings to the builder (one review round, no second review). The handling below is the builder's; it is not independently verified.
+
+| Finding | Severity (reviewer) | Builder assessment | Handling |
+|---|---|---|---|
+| WP01-REV-001 | BLOCKING (NFR-020) | Valid. NFR-020 is a WP-01 requirement and FU-3 masks every text an import function writes; the verbatim CSV text in `tfai_source_text` (and in the backup) is not masked, and deferring it does not establish compliance. Masking that text in place is not possible: the R0 statement and ledger imports parse it later, and masking breaks the `YYYYMMDD` and `DD-MM-YYYY` date formats and integer amounts. The correction is the WP-03 parser over signed bytes (FSD 1.0 FU-3 item 4), which reads the bytes at parse time and keeps no original text | Owner decision 2026-12-17 (decision card in the project thread): recorded deviation, closed by WP-03 before R1a acceptance (§4 WP01-F1, §6). The leak scan exclusion is narrowed from the whole table to the verbatim original rows; a PDF's derived text is now seeded and scanned |
+| WP01-REV-002 | MAJOR (potential; NFR-020) | Valid. The run pattern skipped a run right after `.` or `,` (`No.12345678`, `acct,12345678`) and could shorten a run to fit the amount rule (`1234 5678 9012.50` left `5678 9012`); a 16-digit card number with `.00` passed as an amount | Masking takes whole runs and masks them wherever they stand; the amount exception is limited to 8 to 12 digits (plain or space-grouped thousands) with one or two decimals (§3.3 item 1). `tfai_digit_runs` and the Python scan use the same rule; 13 planted vectors (`test_wp01_masking.py`) |
+| WP01-REV-003 | MAJOR (potential; NFR-020, authorization) | Valid in part. The renamed R0 functions keep `tfai_app` EXECUTE because the wrappers run as the caller. They are not reachable as tools: the dispatcher runs only the function named in the `tfai_tool` catalogue, and no entry names a `tfai_r0_` function. A caller with direct SQL as `tfai_app` already holds INSERT on `tfai_exception` and `tfai_source_text`, so masking that depends on a wrapper cannot hold at that level. Two related gaps found while checking: the R0 match resolution wrote its reason and evidence unmasked, and a note sent as a JSON number skipped the wrapper's masking | Exception text is masked by table triggers for every writer (§3.3 item 3); the exception wrappers and their `tfai_r0_exception_*` functions are removed. `tfai_r0_statement_import` stays: it makes the same permission check and masks its lines itself, so a direct call bypasses only the last-four lookup. Test `test_exception_and_match_text_is_masked_by_the_tables_whatever_the_call_path` (catalogue, triggers, numeric note, match resolution, direct insert). The nine R0 settings functions renamed by `wp01_settings.sql` follow the same catalogue rule |
 
 ## 5. Requirement to test map
 
@@ -100,6 +110,7 @@ Four rules were checked against primary sources (`TFAI_WP01_Rule_Verification.md
 | CORE-015 batch approval clause | NOT_EXECUTED | Batch approval is GATE-004 (R1b); intake and extraction runs are WP-02/WP-03 |
 | SET-005 SOURCE_VERIFIED from an extracted value | NOT_EXECUTED | WP-03 extraction records |
 | NFR-020 PDF and image documents; BN15 field F-076; TFAI-BACKUP-3 backup | NOT_EXECUTED | WP-03; R1b; WP-09a |
+| NFR-020 (a) and (b) for the verbatim text of a text source (`tfai_source_text`, and its copy in backups) | DEVIATION, recorded by the Owner on 2026-12-17 | WP-03 parser over signed bytes (WP01-F1, WP01-REV-001); R1a acceptance waits for it |
 | NFR-013 (3) after a company reset | NOT_EXECUTED | WP-09a |
 | NFR-015 measured RPO and RTO | NOT_EXECUTED | WP-09b drill (R1b) |
 | OPS-006 tester run through tools | NOT_EXECUTED | Needs a QA OAuth client and the independent tester; the QA environment run is Owner-run (`release/qa/README.md`) |
@@ -110,7 +121,7 @@ Four rules were checked against primary sources (`TFAI_WP01_Rule_Verification.md
 
 | Test | Change |
 |---|---|
-| `test_b05_banking.py`, `test_b10_skills.py`, `test_h1_sources.py`, `test_h2_i1_custody.py` | Expected masked text follows masking v2 (`****` plus the last four digits); `test_h1_sources.py` also asserts an ISO date stays |
+| `test_b05_banking.py`, `test_b10_skills.py`, `test_h1_sources.py`, `test_h2_i1_custody.py` | Expected masked text follows masking v2 (`****` plus the last four digits); `test_h1_sources.py` also asserts an ISO date stays, and its kept amount is `150000000000.00` (12 integer digits) instead of `15000000000000.00`, which the amount rule of WP01-REV-002 masks |
 | `test_b03_membership.py` | The WP-01 tables are tenant tables with forced row-level security; `tfai_field_rule` is global design data. T01-27: the reactivation command is refused while the harness's other accounts are active; the test re-enables the account through the R0 SQL step and keeps its sign-in and revoked-membership checks |
 | `test_b11_inventory.py`, `test_static_inventory.py` and others | New tools and commands registered; retired settings tools removed; descriptions without role wording |
 | `test_b20_export.py` | Custody status test marked NFR-013 (4) |
