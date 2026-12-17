@@ -1,12 +1,12 @@
--- Reverse of wp01_masking.sql: the R0 masking step (T03-12), the R0 statement import and the R0 exception tools.
+-- Reverse of wp01_masking.sql: the R0 masking step (T03-12), the R0 statement import, and no masking triggers.
+DROP TRIGGER tfai_exception_mask ON public.tfai_exception;
+DROP TRIGGER tfai_manual_match_mask ON public.tfai_manual_match;
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
+DROP FUNCTION public.tfai_exception_mask();
+DROP FUNCTION public.tfai_manual_match_mask();
 DROP FUNCTION public.tfai_tool_statement_import(jsonb);
 ALTER FUNCTION public.tfai_r0_statement_import(jsonb) RENAME TO tfai_tool_statement_import;
-DROP FUNCTION public.tfai_tool_exception_raise(jsonb);
-ALTER FUNCTION public.tfai_r0_exception_raise(jsonb) RENAME TO tfai_tool_exception_raise;
-DROP FUNCTION public.tfai_tool_exception_resolve(jsonb);
-ALTER FUNCTION public.tfai_r0_exception_resolve(jsonb) RENAME TO tfai_tool_exception_resolve;
 CREATE OR REPLACE FUNCTION public.tfai_mask_digits(p text) RETURNS text
 LANGUAGE plpgsql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
@@ -27,9 +27,11 @@ BEGIN
   RETURN v_out || v_rest;
 END
 $fn$;
+REVOKE EXECUTE ON FUNCTION public.tfai_mask_digits(text) FROM tfai_migrator;
 DROP FUNCTION public.tfai_mask_keys(jsonb, text[]);
 DROP FUNCTION public.tfai_digit_runs(text);
 DROP FUNCTION public.tfai_mask_runs(text);
+DROP FUNCTION public.tfai_mask_amount(text, text);
 DROP FUNCTION public.tfai_mask_kept();
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
