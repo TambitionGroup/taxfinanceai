@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ci-evidence
-          export TFAI_PYTHON=.venv/bin/python TFAI_BASE_PYTHON=python3.12
+          export TFAI_PYTHON="$PWD/.venv/bin/python" TFAI_BASE_PYTHON=python3.12   # absolute: some tests run scripts from a copied code root
           ops/mark_disposable_cluster.sh   # the service container is new and dedicated to this job
           ops/run_tests.sh -q --junitxml=ci-evidence/junit.xml
       - name: Keep test results
