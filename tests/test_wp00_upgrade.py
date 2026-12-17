@@ -33,6 +33,10 @@ from .test_b05_banking import BANK_MAP
 sys.path.insert(0, str(ROOT / "tools"))
 from r0_roles import r0_roles_from  # noqa: E402
 
+# A relative TFAI_PYTHON (the CI workflow sets .venv/bin/python) names the interpreter from the repository root. The R0
+# tree and the release trees run it from their own directories, so it is made absolute here.
+PY = PY if os.path.isabs(PY) else str(ROOT / PY)
+
 R0_COMMIT = "554159cd9da9c4689a554939ca6450630a7aace6"  # tag v0.1.0-phase1, the deployed R0 (README_DOCS)
 HEAD = 8  # the schema head of this release (WP-09a increment C; worker/wrangler.toml SCHEMA_HEAD_MAX)
 LINES = [{"account": "6200 Office", "side": "DEBIT", "amount": "120.00", "currency": "CAD"},
