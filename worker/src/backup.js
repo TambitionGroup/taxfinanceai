@@ -12,6 +12,10 @@
 // signed tool in K3, where the FU-1 check runs in its order and every refusal is audited. A body that is not UTF-8,
 // holds a NUL character or exceeds MAX_BODY is passed as NULL, so K3 refuses it as E-AGENT-MALFORMED and audits it.
 //
+// WP-02 (FSD 1.0 FU-1, FU-2): the same route serves the seven intake tools of the agent (INTAKE_TOOLS, intake.js),
+// passed in the same way to tfai_bk.agent_intake. Their refusals other than the FU-1 checks (E-ROOT-*, E-VERIFY-*,
+// E-INTAKE-*, E-COMPLIANCE-*) answer 409; K4 records them on the item and goes on with the next file.
+//
 // BDR §2: the module has its own database login, tfai_backup, whose connection string is the Worker secret
 // BACKUP_DATABASE_URL. Only this module reads it: createWorker (app.js) removes it from the environment that every
 // other handler receives, and the tfai_backup login itself reaches the eight signed tools and nothing else. begin runs
@@ -19,6 +23,7 @@
 import { neon } from '@neondatabase/serverless';
 import { bindingOf } from './db.js';
 import { admitDatabase } from './egress.js';
+import { INTAKE_STATEMENT, INTAKE_TOOLS } from './intake.js';
 
 export const SECRET = 'BACKUP_DATABASE_URL';
 export const MAX_BODY = 1024 * 1024;
@@ -103,7 +108,8 @@ async function bodyText(request) {
 // has no backup login configured.
 export async function handleAgent(request, env, deps) {
   const tool = new URL(request.url).pathname.slice('/agent/v1/'.length);
-  if (!AGENT_TOOLS.includes(tool)) return reply({ ok: false, code: 'E-AGENT-TOOL' }, 404);
+  const intake = INTAKE_TOOLS.includes(tool);
+  if (!AGENT_TOOLS.includes(tool) && !intake) return reply({ ok: false, code: 'E-AGENT-TOOL' }, 404);
   if (request.method !== 'POST') return reply({ ok: false, code: 'E-AGENT-METHOD' }, 405);
   if (!deps.query) return reply({ ok: false, code: 'E-UNAVAILABLE' }, 503);
   const envelope = { method: tool };
@@ -114,8 +120,9 @@ export async function handleAgent(request, env, deps) {
   const text = await bodyText(request);
   let r;
   try {
-    const rows = await deps.query(STATEMENTS[tool], [JSON.stringify(bindingOf(env)), JSON.stringify(envelope), text],
-      { repeatableRead: tool === 'agent_backup_begin' });
+    const args = [JSON.stringify(bindingOf(env)), JSON.stringify(envelope), text];
+    const rows = intake ? await deps.query(INTAKE_STATEMENT, [tool, ...args])
+      : await deps.query(STATEMENTS[tool], args, { repeatableRead: tool === 'agent_backup_begin' });
     r = rows[0].r;
   } catch {
     return reply({ ok: false, code: 'E-UNAVAILABLE' }, 503);  // K4 retries the next night; nothing is half-done

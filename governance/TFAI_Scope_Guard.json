@@ -30,6 +30,7 @@
   "api.github.com": "GitHub REST API, GET only, for the admission record checks (Owner-run Operator commands only)",
   "docs.google.com": "The Daily Log link shown by /app/status to the signed-in user's browser; the Worker never fetches it",
   "oauth2.googleapis.com": "Google token endpoint",
+  "script.google.com": "The automation agent's own Google Apps Script web app (https://script.google.com/macros/s/<id>/exec), registered by the agent; the Worker POSTs only the signed wake-up of an intake request to it (WP-02, FU-2 step 1)",
   "www.googleapis.com": "Google Drive API for the Owner's own Drive (Owner-run Operator commands only)"
  },
  "forbidden_host_patterns": [
@@ -380,7 +381,7 @@
   },
   "/agent/v1/*": {
    "effect": "ADMINISTER",
-   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3"
+   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3; WP-02 intake module (FU-1, FU-2): the seven signed intake tools of the automation agent (agent_roots, agent_run_requests, agent_intake_progress, agent_source_register, agent_native_export_record, agent_native_source_register, agent_report_exception) through tfai_bk.agent_intake on the same login; they register source files, intake progress and receipts in K3 only"
   },
   "/app": {
    "effect": "READ",
@@ -402,6 +403,13 @@
    "effect": "READ",
    "note": "Static browser script of the Settings view: the shared field rule check (FU-11 item 0)"
   },
+  "/app/c/{}/inbox": {
+   "effect": "READ",
+   "hosts": [
+    "script.google.com"
+   ],
+   "note": "Inbox view of one company (WP-02, FU-1 step 3, FU-2 \"Status\"): the automation agent's binding, the Inbox and Processed roots and root requests, the open or last intake request with each document's progress, and the documents reported beside registration (intake_status); buttons and hidden fields only. Then, when K3 finds the company's open intake request due, the signed wake-up POST to the agent's web app (worker/src/intake.js)."
+  },
   "/app/c/{}/reset": {
    "effect": "READ",
    "note": "S12 page of one company (FU-33): its reset, archive and deletion requests (reset_status) and, when none is open, the request form (F-130, F-131 fixed to COMPANY, F-132)"
@@ -421,6 +429,21 @@
   "/app/decide": {
    "effect": "DECISION",
    "note": "proposal_decide with the exact version, lock and content hash"
+  },
+  "/app/intake/bind": {
+   "effect": "CONFIGURE",
+   "note": "agent_bind without an agent id: binds the installation's only active automation agent to the company (FU-1 step 3)"
+  },
+  "/app/intake/cancel": {
+   "effect": "DECISION",
+   "note": "intake_cancel: ends an open intake request; files already registered stay registered"
+  },
+  "/app/intake/request": {
+   "effect": "RECORD",
+   "hosts": [
+    "script.google.com"
+   ],
+   "note": "intake_request with entry PROCESS_INBOX (WP-02 FU-2): records an on-demand intake request of the company's Drive Inbox; registration only. Then, when K3 finds the company's open intake request due, the signed wake-up POST to the agent's web app (worker/src/intake.js)."
   },
   "/app/p/{}/{}": {
    "effect": "READ",
@@ -495,7 +518,10 @@
   },
   "/mcp": {
    "effect": "TOOL_DISPATCH",
-   "note": "Dispatches to the catalogue tools only; their effects are declared under tools"
+   "note": "Dispatches to the catalogue tools only; their effects are declared under tools. WP-02: after intake_request, or an intake_status that finds the open request due, the signed wake-up POST to the agent's web app (worker/src/intake.js)",
+   "hosts": [
+    "script.google.com"
+   ]
   },
   "/oauth/token": {
    "effect": "AUTHENTICATION",
@@ -736,9 +762,10 @@
   }
  },
  "egress": {
-  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused.",
+  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data).",
   "worker_origins": [
-   "https://oauth2.googleapis.com"
+   "https://oauth2.googleapis.com",
+   "https://script.google.com"
   ]
  },
  "worker_surface": {
@@ -754,6 +781,7 @@
     "./db.js: bindingOf, database, neonQuery",
     "./egress.js: egressFetch, guardedFetch",
     "./google.js: googleIdentity, googleRedirect",
+    "./intake.js: sendWake",
     "./mcp.js: handleMcp",
     "./util.js: escapeHtml",
     "./web.js: handleWeb",
@@ -764,13 +792,14 @@
     "email": 1,
     "export": 3,
     "fetch": 7,
-    "fetchImpl": 3,
+    "fetchImpl": 4,
     "guardedFetch": 2,
-    "import": 8,
+    "import": 9,
     "pathname": 5,
-    "query": 2,
+    "query": 6,
     "redirect": 5,
-    "searchParams": 2
+    "searchParams": 2,
+    "waitUntil": 2
    }
   },
   "backup.js": {
@@ -784,15 +813,16 @@
    "imports": [
     "./db.js: bindingOf",
     "./egress.js: admitDatabase",
+    "./intake.js: INTAKE_STATEMENT, INTAKE_TOOLS",
     "@neondatabase/serverless: neon"
    ],
    "names": {
     "admitDatabase": 2,
     "export": 6,
-    "import": 3,
+    "import": 4,
     "neon": 2,
     "pathname": 1,
-    "query": 4
+    "query": 5
    }
   },
   "db.js": {
@@ -819,6 +849,7 @@
   "egress.js": {
    "literals": [
     "'https://oauth2.googleapis.com'",
+    "'https://script.google.com'",
     "`https://`"
    ],
    "path_reads": [],
@@ -879,6 +910,23 @@
     "import": 1
    }
   },
+  "inbox_view.js": {
+   "literals": [
+    "'/app/intake/bind'",
+    "'/app/intake/cancel'",
+    "'/app/intake/request'",
+    "`/inbox\">Refresh</a> · <a href=\"/app/\">Back</a></p>`"
+   ],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./util.js: escapeHtml"
+   ],
+   "names": {
+    "export": 2,
+    "import": 1
+   }
+  },
   "index.js": {
    "literals": [],
    "path_reads": [],
@@ -893,6 +941,22 @@
     "installGlobalEgress": 2
    }
   },
+  "intake.js": {
+   "literals": [
+    "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/"
+   ],
+   "path_reads": [],
+   "outbound": [
+    "fetchImpl(url)"
+   ],
+   "imports": [],
+   "names": {
+    "export": 6,
+    "fetchImpl": 2,
+    "query": 3,
+    "redirect": 1
+   }
+  },
   "mcp.js": {
    "literals": [],
    "path_reads": [],
@@ -903,6 +967,12 @@
    "names": {
     "export": 1,
     "import": 1
+   }
+  },
+  "package.json": {
+   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@neondatabase/serverless": "1.2.1"
    }
   },
   "reset_view.js": {
@@ -949,9 +1019,12 @@
    "literals": [],
    "path_reads": [],
    "outbound": [],
-   "imports": [],
+   "imports": [
+    "./intake.js: wakeRequestOf"
+   ],
    "names": {
-    "export": 2
+    "export": 2,
+    "import": 1
    }
   },
   "util.js": {
@@ -974,6 +1047,8 @@
     "'https://docs.google.com'",
     "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
     "`/`",
+    "`/inbox\">Back to the Inbox</a></p>`",
+    "`/inbox\">Inbox</a> · `",
     "`/reset\">Back</a></p>`",
     "`/reset\">Reset, archive or delete</a></p>`",
     "`/settings\">Back to Settings</a></p>`",
@@ -985,6 +1060,8 @@
    "outbound": [],
    "imports": [
     "./google.js: googleIdentity, googleRedirect",
+    "./inbox_view.js: inboxHtml, intakeRefusal",
+    "./intake.js: wakeRequestOf",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./settings_view.js: contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript",
     "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
@@ -992,7 +1069,7 @@
    "names": {
     "export": 3,
     "fetchImpl": 2,
-    "import": 4,
+    "import": 6,
     "pathname": 2,
     "searchParams": 3
    }
@@ -1006,12 +1083,6 @@
     "name",
     "vars"
    ]
-  },
-  "package.json": {
-   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "1.4.0",
-    "@neondatabase/serverless": "1.2.1"
-   }
   }
  },
  "agent_surface": {

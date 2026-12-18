@@ -26,6 +26,44 @@ DROP FUNCTION public.tfai_tool_intake_request(jsonb), public.tfai_tool_intake_st
   public.tfai_intake_roots_current(uuid, jsonb), public.tfai_intake_root(uuid, text), public.tfai_intake_bound(uuid, uuid),
   public.tfai_intake_owner(uuid), public.tfai_intake_file_reason(jsonb), public.tfai_intake_native_mime(text),
   public.tfai_intake_media_ok(text);
+-- the web channel's tool list as WP-09a left it
+CREATE OR REPLACE FUNCTION public.tfai_call_entry_app(p_binding jsonb, p_token_sha256 text, p_tool text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+DECLARE
+  s public.tfai_web_session;
+BEGIN
+  IF NOT public.tfai_binding_ok(p_binding) THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'E-BINDING-MISMATCH');
+  END IF;
+  -- WP-01 (FSD 1.0 FU-11 item 0): the R1a Settings view uses the settings, Skill activation and report choice tools;
+  -- WP-09a (FU-33, S12): the reset, archive and deletion requests of the selected company; the status view's backups
+  -- and reset log (backup_status)
+  IF coalesce(p_tool, '') NOT IN ('company_list', 'proposal_list', 'proposal_get', 'proposal_decide',
+                                  'settings_get', 'settings_submit', 'settings_confirm', 'skill_list', 'skill_delta',
+                                  'skill_activate', 'workpaper_template_list', 'workpaper_template_activate',
+                                  'reset_request', 'reset_status', 'reset_preview', 'reset_confirm', 'reset_cancel',
+                                  'backup_status') THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'E-UNKNOWN-TOOL');
+  END IF;
+  SELECT ws.* INTO s FROM public.tfai_web_session ws
+    JOIN public.tfai_connection c ON c.id = ws.connection_id AND c.revoked_at IS NULL
+    JOIN public.auth_user u ON u.id = ws.user_id AND u.is_active
+    JOIN public.tfai_instance i ON i.id = 1 AND i.deploy_epoch = ws.deploy_epoch
+   WHERE ws.token_sha256 = coalesce(p_token_sha256, '') AND ws.revoked_at IS NULL AND ws.expires_at > clock_timestamp();
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'code', 'E-WEB-SESSION'); END IF;
+  DELETE FROM public.tfai_call_entry WHERE created_at < clock_timestamp() - interval '1 hour';
+  INSERT INTO public.tfai_call_entry (txid, kind, tool, user_id, connection_id, client_id, binding, session_token_sha256)
+  VALUES (txid_current(), 'APP', p_tool, s.user_id, s.connection_id, 'web-app', p_binding, p_token_sha256)
+  ON CONFLICT (txid) DO NOTHING;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'code', 'E-CHANNEL'); END IF;
+  RETURN jsonb_build_object('ok', true, 'cred', jsonb_build_object('user_id', s.user_id::text,
+                                                                   'connection_id', s.connection_id));
+END
+$function$;
 CREATE OR REPLACE FUNCTION public.tfai_compliance_paths() RETURNS text[]
 LANGUAGE sql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
