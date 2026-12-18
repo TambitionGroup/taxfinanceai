@@ -1,0 +1,36 @@
+{
+ "actual": "1007 passed, 2 skipped (no Docker daemon), 0 failed in 649.67 s",
+ "command": "ops/run_tests.sh (full suite, local cluster)",
+ "commit": "bea2237554a1378872b77cc60e64bc00c1904d40",
+ "created_at": "2026-12-18T02:48:57Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "postgresql": "17.12"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; the two new QA-script tests with the Neon stand-in among them",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_bea2237.log",
+  "sha256": "acf02a582606bd372c996c2f89312d2bb5df23c40189148f59155b7d8c69a0e1"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T024857Z-e4e2b9",
+ "requirement_ids": [
+  "OPS-006",
+  "OPS-002",
+  "OPS-009",
+  "OPS-015"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

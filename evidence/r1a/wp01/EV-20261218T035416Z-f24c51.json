@@ -1,0 +1,33 @@
+{
+ "actual": "ID_CONSISTENCY PASS (pre-deployment WP-01 and WP-09a, full trace); field rules up to date; ISSUE_LOG PASS (27); SCOPE_GUARD PASS",
+ "command": "id_consistency (pre-deployment WP-01, WP-09a; full trace), field_rules --check, issue_log, scope_guard",
+ "commit": "fd8165abf56cc04cf3ae1e56428fe12de0d13e83",
+ "created_at": "2026-12-18T03:54:16Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every check passes; the NFR-020 trace row lists the new test",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp01/checks_fd8165a.log",
+  "sha256": "3686eae9351fe01e17cf248446cff931478c65dae00811f812b84f0ae5387ebd"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T035416Z-f24c51",
+ "requirement_ids": [
+  "NFR-020"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-01"
+}

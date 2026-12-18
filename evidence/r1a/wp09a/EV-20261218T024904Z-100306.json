@@ -1,0 +1,31 @@
+{
+ "actual": "not run yet",
+ "command": "Owner-run in WSL: release/qa/qa_run.sh ea7cfb1 (no flags) from a detached worktree of bea2237 or a later head of this branch, on the QA Neon project and the QA Worker",
+ "commit": "bea2237554a1378872b77cc60e64bc00c1904d40",
+ "created_at": "2026-12-18T02:49:04Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "the QA roles take the run's plaintext passwords; UPGRADE (archive VERIFIED), INTERRUPT, BACKUP, RESTORE and WORKER PASS; summary block pasted into the project thread",
+ "issue_links": [],
+ "output": null,
+ "reason": "Owner-run step: the builder container cannot reach the Neon database hosts or the Cloudflare API. It repeats, with the corrected script, the run that stopped (FAIL record EV-20261218T024857Z-ee84bf)",
+ "record_id": "EV-20261218T024904Z-100306",
+ "requirement_ids": [
+  "OPS-006",
+  "OPS-002",
+  "OPS-009",
+  "OPS-015"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": null,
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

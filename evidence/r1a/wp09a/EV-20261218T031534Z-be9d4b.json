@@ -1,0 +1,36 @@
+{
+ "actual": "UPGRADE_MIGRATION FAIL: UPGRADE_FAILED step=PREFLIGHT E-EGRESS-REFUSED, as on the QA Neon project; INTERRUPT stopped the same way; exit 1",
+ "command": "release/qa/qa_run.sh ea7cfb1 (no flags), the script of 6c71f1d, on the simulated QA project reached by the host name qa-sim.test (127.0.0.1 in /etc/hosts), stand-ins for wrangler, npx and the Worker's HTTP answers",
+ "commit": "ea7cfb170871d5979ac0163a022de7f60f78c3c4",
+ "created_at": "2026-12-18T03:15:34Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "postgresql": "17.12",
+   "psql": "16.15",
+   "qa_script": "6c71f1df68bd12b8bbd9915f632588b88ba6e086"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "reproduce the Owner's stop at PREFLIGHT when the database is reached by a host name",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_dry_run_named_host_rel_ea7cfb1.log",
+  "sha256": "bf5a92c35e7ad966b549e2a4c755d13dc469bf2e77e5e0945b446c72d802e87d"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T031534Z-be9d4b",
+ "requirement_ids": [
+  "OPS-002",
+  "CORE-016"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": null,
+ "test_set": "UPGRADE_MIGRATION",
+ "work_packet": "WP-09a"
+}

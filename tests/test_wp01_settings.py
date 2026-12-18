@@ -39,7 +39,10 @@ def bn9():
 
 
 def short_code():
-    return "S" + uuid.uuid4().hex[:8].upper()
+    """A synthetic company short code (F-012). The letter in the middle keeps its random hex from forming a run of 8
+    digits, which the masking run scan reads as a kept number (the CI run of the push of 8972d55 drew S25537620)."""
+    h = uuid.uuid4().hex.upper()
+    return f"S{h[:4]}X{h[4:8]}"
 
 
 def profile(**over):

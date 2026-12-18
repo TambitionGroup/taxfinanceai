@@ -1,0 +1,19 @@
+# Checks at bea2237 (builder, local)
+$ python tools/id_consistency.py --pre-deployment R1a --work-packet WP-09a
+ID_CONSISTENCY PASS
+exit=0
+$ python tools/id_consistency.py --pre-deployment R1a --work-packet WP-01
+ID_CONSISTENCY PASS
+exit=0
+$ python tools/id_consistency.py
+ID_CONSISTENCY PASS
+exit=0
+$ python tools/field_rules.py --check
+field rules: up to date
+exit=0
+$ python tools/issue_log.py
+ISSUE_LOG PASS (27 issue(s))
+exit=0
+$ python tools/scope_guard.py
+SCOPE_GUARD PASS: Worker routes, scheduled jobs, Operator commands, hosts, the reviewed Worker, agent and product network surfaces and the egress allowlists match the registry (catalogue tools and harness routes: tests/test_wp00_scope_guard.py)
+exit=0

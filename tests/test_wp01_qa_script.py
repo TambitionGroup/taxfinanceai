@@ -107,3 +107,92 @@ def test_the_qa_script_refuses_a_project_without_the_qa_markers_and_changes_noth
     finally:
         with psycopg.connect(super_url("postgres"), autocommit=True) as c:
             c.execute("DROP DATABASE IF EXISTS neondb")
+
+
+# ---- the role-password step (Owner's QA run of main ea7cfb1, 2026-12-18: Neon refused SCRAM-SHA-256 verifiers)
+
+def password_step():
+    """The QA script's role-password step, from its comment on refusals to ``unset QA_ERR QA_PW``."""
+    text = SCRIPT.read_text()
+    start = text.index("# On a refusal only psql's error lines are shown")
+    end = text.index("unset QA_ERR QA_PW\n") + len("unset QA_ERR QA_PW\n")
+    return text[start:end]
+
+
+# A stand-in for psql on a Neon project: like Neon, it takes a role password only in plain text
+# ("Hashed passwords are not supported", https://neon.com/docs/manage/roles). It records the variables that psql
+# would read with \getenv, and fails as FAKE_RC says.
+FAKE_NEON_PSQL = r'''
+psql() {
+  local sql line val
+  sql="$(cat)"; printf '%s\n' "$sql" > "$WORK/stdin.sql"
+  while IFS= read -r line; do
+    case "$line" in '\getenv '*)
+      set -- $line; val="${!3-}"
+      case "$val" in 'SCRAM-SHA-256$'*|md5*)
+        echo 'psql:<stdin>:5: ERROR:  Neon only supports being given plaintext passwords' >&2; return 3 ;; esac
+      printf '%s=%s\n' "$2" "$val" >> "$WORK/vars" ;; esac
+  done <<< "$sql"
+  if [ "${FAKE_RC:-0}" != 0 ]; then
+    echo "psql:<stdin>:5: ERROR:  password '$TFAI_DB_PASSWORD' refused at $DB_HOST (192.0.2.7): $TFAI_OPERATOR_DB_PASSWORD" >&2
+    echo "psql:<stdin>:5: NOTICE: unrelated line" >&2
+  fi
+  return "${FAKE_RC:-0}"
+}
+'''
+
+
+def run_password_step(tmp_path, *, migrator_pw="QaSynthMigrator-0123456789abcdefXYZ", rc=0, mode=""):
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    script = "\n".join([
+        "set -euo pipefail",
+        'die() { echo "STOP: $*" >&2; exit 1; }',
+        FAKE_NEON_PSQL,
+        'OWNER_URL="postgresql://qa_owner:unused@qa-host.example.invalid/neondb"; DB_HOST="qa-host.example.invalid"',
+        f'MODE="{mode}"',
+        'TFAI_OPERATOR_DB_PASSWORD="$MIGRATOR_PW"; TFAI_DB_PASSWORD="QaSynthApp-0123456789abcdefXYZ"',
+        'TFAI_BACKUP_DB_PASSWORD="QaSynthBackup-0123456789abcdefXYZ"',
+        "export TFAI_OPERATOR_DB_PASSWORD TFAI_DB_PASSWORD TFAI_BACKUP_DB_PASSWORD",
+        """case "$MODE" in --k4-check|--k4-revoke) QA_WORKER_LOGINS=no ;; *) QA_WORKER_LOGINS=yes ;; esac""",
+        password_step(),
+        'echo "PASSWORDS SET"',
+    ])
+    env = dict(os.environ, WORK=str(work), FAKE_RC=str(rc), MIGRATOR_PW=migrator_pw)
+    res = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=60)
+    sent = dict(line.split("=", 1) for line in (work / "vars").read_text().splitlines()) \
+        if (work / "vars").exists() else {}
+    return res, sent, (work / "stdin.sql").read_text() if (work / "stdin.sql").exists() else ""
+
+
+@pytest.mark.req("OPS-006")
+def test_the_qa_script_gives_the_qa_roles_plaintext_passwords_read_by_psql_never_a_hash(tmp_path):
+    """Neon takes only plaintext role passwords: the run's passwords reach psql through its environment (\\getenv),
+    never on a command line and never as a SCRAM-SHA-256 or MD5 hash, and nothing is printed."""
+    text = SCRIPT.read_text()
+    for gone in ("SCRAM-SHA-256$", "pbkdf2_hmac", "scram()", "_VERIFIER"):
+        assert gone not in text, gone
+    res, sent, sql = run_password_step(tmp_path)
+    assert res.returncode == 0 and res.stdout.strip() == "PASSWORDS SET" and res.stderr == "", res.stderr
+    assert sent == {"migrator": "QaSynthMigrator-0123456789abcdefXYZ", "app": "QaSynthApp-0123456789abcdefXYZ",
+                    "backup": "QaSynthBackup-0123456789abcdefXYZ", "worker": "yes"}
+    assert "\\getenv migrator TFAI_OPERATOR_DB_PASSWORD" in sql and "QaSynth" not in sql
+    for role in ("tfai_migrator", "tfai_app", "tfai_backup"):
+        assert f"SELECT format('ALTER ROLE {role} PASSWORD %L'" in sql
+    res, sent, _ = run_password_step(tmp_path, mode="--k4-check")
+    assert res.returncode == 0 and sent["worker"] == "no"
+
+
+@pytest.mark.req("OPS-006")
+def test_the_qa_script_shows_why_the_qa_roles_refused_a_password_without_printing_it(tmp_path):
+    """The Owner's run of main ea7cfb1 stopped with only 'cannot give the QA roles this run's passwords': psql's
+    error was discarded. It is now shown, with the passwords, quoted text, the host and IP addresses masked."""
+    res, _, _ = run_password_step(tmp_path, migrator_pw="SCRAM-SHA-256$4096:c2FsdA==$a2V5:c2VydmVy")
+    assert res.returncode == 1 and "PASSWORDS SET" not in res.stdout
+    assert res.stderr.splitlines() == ["psql:<stdin>:5: ERROR:  Neon only supports being given plaintext passwords",
+                                       "STOP: cannot give the QA roles this run's passwords"]
+    res, _, _ = run_password_step(tmp_path, rc=3)
+    assert res.returncode == 1
+    assert res.stderr.splitlines() == ["psql:<stdin>:5: ERROR:  password '***' refused at *** (***): ***",
+                                       "STOP: cannot give the QA roles this run's passwords"]
+    assert "QaSynth" not in res.stdout + res.stderr and "qa-host" not in res.stderr and "192.0.2" not in res.stderr

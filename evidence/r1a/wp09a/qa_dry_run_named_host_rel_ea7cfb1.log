@@ -1,0 +1,33 @@
+# Builder dry run of release/qa/qa_run.sh from 6c71f1d, release commit ea7cfb1, on the simulated QA project reached by a host
+# name (qa-sim.test, mapped to 127.0.0.1 in the builder container's /etc/hosts) instead of 127.0.0.1, as Neon is; local
+# PostgreSQL 17.12 server, psql 16.15, stand-ins for wrangler, npx and the Worker's HTTP answers; no network.
+# Scratch paths are shown as <scratch>.
+
+== 1/10 Precheck
+run directory: <scratch>/qa-state/runs/20261218T030323Z
+
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit ea7cfb1 (schema head 9)
+
+== 4/10 UPGRADE: R0 with synthetic data, then release/upgrade.sh of ea7cfb1
+database tfai_qa_ea7cfb1_u12180303: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+archive: R0's pre-upgrade archive through the Operator login tfai_migrator (ISSUE-0027)
+UPGRADE: FAIL UPGRADE_FAILED step=PREFLIGHT E-EGRESS-REFUSED (archive: FAILED)
+
+== 5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: NOT_EXECUTED the upgrade did not reach a blocked migration (see <scratch>/qa-state/runs/20261218T030323Z/upgrade_k.out)
+BACKUP: NOT_EXECUTED the INTERRUPT phase did not pass (its database is the backup source)
+RESTORE: NOT_EXECUTED the BACKUP phase did not pass
+WORKER: NOT_EXECUTED the UPGRADE phase did not pass
+
+== 10/10 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261218T030323Z","commit":"ea7cfb170871d5979ac0163a022de7f60f78c3c4","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":9,"databases":{"upgrade":"tfai_qa_ea7cfb1_u12180303","interrupt":"tfai_qa_ea7cfb1_k12180303","backup_source":"","restore":""},"results":{"UPGRADE_MIGRATION":"FAIL","INTERRUPTION_RECOVERY":"NOT_EXECUTED","BACKUP_MATERIALIZATION":"NOT_EXECUTED","RESTORE_VERIFICATION":"NOT_EXECUTED","QA_DEPLOYMENT":"NOT_EXECUTED","K4_PREPARATION":"NOT_RUN"},"notes":{"upgrade":"UPGRADE_FAILED step=PREFLIGHT E-EGRESS-REFUSED","interrupt":"the upgrade did not reach a blocked migration (see <scratch>/qa-state/runs/20261218T030323Z/upgrade_k.out)","backup":"the INTERRUPT phase did not pass (its database is the backup source)","restore":"the BACKUP phase did not pass","worker":"the UPGRADE phase did not pass","k4":""},"upgrade_archive":{"state":"FAILED"},"backup":{},"k4":{"agent_id":"","key_fingerprint":""},"worker":{"name":"taxfinanceai-qa","version_id":"","tail_events":0,"outcomes":{}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"}}
+-----8<-----
+Run files: <scratch>/qa-state/runs/20261218T030323Z (no secrets). No password of this run was kept: they ended with it.
+UPGRADE archive identity: <scratch>/qa-state/archive/20261218T030323Z (synthetic age identity; keep it out of Git)
+exit=1

@@ -1,0 +1,37 @@
+{
+ "actual": "1008 passed, 2 skipped (no Docker daemon), 0 failed in 674.07 s",
+ "command": "ops/run_tests.sh (full suite, local cluster)",
+ "commit": "6c71f1df68bd12b8bbd9915f632588b88ba6e086",
+ "created_at": "2026-12-18T03:15:39Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "postgresql": "17.12"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; the new egress guard test among them",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_6c71f1d.log",
+  "sha256": "e53f525fde17acf50e4d1e39cefe5540f650b163a6f9a1ca4793a835a0930bc9"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T031539Z-90e24f",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-006",
+  "OPS-009",
+  "OPS-015",
+  "CORE-016"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

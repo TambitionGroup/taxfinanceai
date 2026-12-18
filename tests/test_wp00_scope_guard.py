@@ -8,6 +8,7 @@ Worker surface, the product network surface and the runtime egress allowlists ar
 is checked byte-exact in the database. Synthetic data only."""
 import copy
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -444,6 +445,71 @@ def test_the_operator_runtime_egress_allowlist_refuses_every_other_host():
                          timeout=120)
     assert "installed True" in res.stdout, res.stdout[-1000:] + res.stderr[-2000:]
     assert "E-EGRESS-REFUSED: api.stripe.com is not on the Operator egress allowlist" in res.stdout
+
+
+DATABASE_HOST_PROBE = """
+import json, os, socket, sys
+real = socket.getaddrinfo
+# the named database host stands for a Neon endpoint; it resolves to the local test cluster, below the guard
+socket.getaddrinfo = lambda h, *a, **k: real('127.0.0.1' if h == 'qa-db.example.invalid' else h, *a, **k)
+from tfai_site import egress
+mode = sys.argv[1]
+if mode == 'manage':  # the upgrade's PREFLIGHT command, as release/upgrade.sh runs it
+    import runpy
+    sys.argv = ['manage.py', 'tfai_upgrade_migrate', '--state']
+    runpy.run_path('manage.py', run_name='__main__')
+    raise SystemExit(0)
+egress.install(databases=frozenset() if mode == 'without' else None)
+import psycopg
+out = []
+try:
+    url = os.environ['TFAI_PG_SUPER_URL'].replace('127.0.0.1', 'qa-db.example.invalid')
+    with psycopg.connect(url, sslmode='disable') as c:
+        out.append('database ' + str(c.execute('SELECT 1').fetchone()[0]))
+except psycopg.OperationalError as e:
+    out.append('database refused ' + ('E-EGRESS-REFUSED' if 'E-EGRESS-REFUSED' in str(e) else str(e)[:80]))
+for host in ('api.stripe.com', 'other-db.example.invalid'):
+    try:
+        socket.getaddrinfo(host, 5432)
+        out.append(host + ' resolved')
+    except egress.EgressRefused:
+        out.append(host + ' refused')
+print('|'.join(out))
+"""
+
+
+@pytest.mark.req("CORE-016", "OPS-002")
+def test_the_operator_guard_admits_only_the_database_hosts_its_environment_names():
+    """The Owner's QA run on Neon (2026-12-18) stopped at the upgrade's PREFLIGHT with E-EGRESS-REFUSED: psycopg
+    resolves a database host name in Python before libpq connects, and the guard refused the Neon host. The hosts that
+    the Operator environment names as its databases are admitted; nothing else is."""
+    from tfai_site import egress
+    env = {"TFAI_DB_HOST": "Db.Example.Invalid.", "PGHOST": "",
+           "TFAI_BACKUP_DB_URL": "postgresql://u:synthetic@bk.example.invalid:5432/neondb?sslmode=require",
+           "TFAI_BK_LOGIN_URL": "host=agent.example.invalid dbname=neondb user=tfai_backup",
+           "TFAI_RECOVER_TARGET_URL": "postgresql://u@h1.example.invalid,h2.example.invalid/x",
+           "TFAI_PG_SUPER_URL": "postgresql://postgres:x@127.0.0.1:55432/postgres",
+           "TFAI_ABANDONED_DB_URL": "postgresql://u@192.0.2.44/x",
+           "TFAI_WORKER_URL": "https://api.stripe.com/v1/charges", "TFAI_NOTE_URL": "not a connection string",
+           "OTHER_DB_URL": "postgresql://u@other.example.invalid/x", "TFAI_DB_URL_HOST": "postgresql://u@x.invalid/x"}
+    assert egress.database_hosts(env) == {"db.example.invalid", "bk.example.invalid", "agent.example.invalid",
+                                          "h1.example.invalid", "h2.example.invalid"}
+    assert egress.database_hosts({"TFAI_DB_HOST": "/var/run/postgresql"}) == frozenset()
+
+    base = dict(os.environ, TFAI_DB_HOST="qa-db.example.invalid")
+    res = subprocess.run([sys.executable, "-c", DATABASE_HOST_PROBE, "with"], cwd=ROOT, env=base,
+                         capture_output=True, text=True, timeout=60)
+    assert res.stdout.strip() == "database 1|api.stripe.com refused|other-db.example.invalid refused", \
+        res.stdout + res.stderr[-2000:]
+    res = subprocess.run([sys.executable, "-c", DATABASE_HOST_PROBE, "without"], cwd=ROOT, env=base,
+                         capture_output=True, text=True, timeout=60)
+    assert res.stdout.strip() == ("database refused E-EGRESS-REFUSED|api.stripe.com refused|"
+                                  "other-db.example.invalid refused"), res.stdout + res.stderr[-2000:]
+    # the PREFLIGHT command itself, through manage.py and a named database host
+    res = subprocess.run([sys.executable, "-c", DATABASE_HOST_PROBE, "manage"], cwd=ROOT, env=base,
+                         capture_output=True, text=True, timeout=120)
+    assert res.returncode == 0 and "E-EGRESS-REFUSED" not in res.stdout + res.stderr, res.stdout + res.stderr[-2000:]
+    assert "schema_head" in json.loads(res.stdout.strip().splitlines()[-1]), res.stdout[-1000:]
 
 
 @pytest.mark.req("CORE-016")

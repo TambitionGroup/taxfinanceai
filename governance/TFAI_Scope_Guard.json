@@ -713,7 +713,7 @@
   }
  },
  "egress": {
-  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits exactly the hosts declared for the Operator commands.",
+  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, like the Worker, the hosts of its own databases: the names its environment gives as PostgreSQL databases (database_hosts: TFAI_DB_HOST, PGHOST, the host of each connection string in a TFAI_*_URL variable), because psycopg resolves a database host name in Python before libpq connects (correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED). Every other host is refused.",
   "worker_origins": [
    "https://oauth2.googleapis.com"
   ]

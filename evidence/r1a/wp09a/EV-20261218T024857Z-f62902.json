@@ -1,0 +1,31 @@
+{
+ "actual": "ID_CONSISTENCY PASS three times; field rules up to date; ISSUE_LOG PASS (27 issues); SCOPE_GUARD PASS",
+ "command": "tools/id_consistency.py --pre-deployment R1a --work-packet WP-09a; the same for WP-01; tools/id_consistency.py; tools/field_rules.py --check; tools/issue_log.py; tools/scope_guard.py",
+ "commit": "bea2237554a1378872b77cc60e64bc00c1904d40",
+ "created_at": "2026-12-18T02:48:57Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every check passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/checks_bea2237.log",
+  "sha256": "3c5ff3e22e15efe300af73f7b3d80c1250eb8d0aeb66f3a1101cb6f667bab962"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T024857Z-f62902",
+ "requirement_ids": [
+  "OPS-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

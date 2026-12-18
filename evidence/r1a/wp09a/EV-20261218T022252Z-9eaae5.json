@@ -1,0 +1,41 @@
+{
+ "actual": "as expected: UPGRADE PASS (archive VERIFIED, 97 tables, 143,592 bytes), INTERRUPT PASS, BACKUP PASS (26 parts, 443 rows), RESTORE PASS, WORKER PASS (33 tail events, all ok), K4 NOT_RUN (no --k4); exit 0",
+ "command": "scratch harness: qa_run.sh ea7cfb1 (no flags: GUARD, UPGRADE, INTERRUPT, BACKUP, RESTORE, WORKER) from a worktree of main at ea7cfb1 (simulated QA project, no network); a builder dry run, not the QA Neon project",
+ "commit": "ea7cfb170871d5979ac0163a022de7f60f78c3c4",
+ "created_at": "2026-12-18T02:22:52Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "age": "1.1.1",
+   "embedded-postgres": "17.12.0-beta.19",
+   "gnupg": "2.4.4",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "UPGRADE PASS with the archive VERIFIED; INTERRUPT, BACKUP, RESTORE PASS; WORKER PASS against the stand-ins; summary block printed; exit 0",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_dry_run_main_ea7cfb1.log",
+  "sha256": "3fca9e0d6c98b4f1a7c9ab56070fe8ade8ceed9610e7ff5a819a010ec8240e28"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T022252Z-9eaae5",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-006",
+  "OPS-009",
+  "OPS-015"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

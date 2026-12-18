@@ -30,7 +30,7 @@ from .b19_world import Inst, age_keys
 from .conftest import super_sql, synth_email
 from .test_b05_banking import BANK_MAP
 from .test_b07_ledger import KEY_ONLY
-from .test_wp01_settings import TAX, account, bn9, fiscal, ledger, profile
+from .test_wp01_settings import TAX, account, bn9, fiscal, ledger, profile, short_code
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -302,6 +302,20 @@ def test_the_run_scan_skips_the_manifest_binding_locators_and_still_reads_free_t
     assert not [p for p in found_paths if p.startswith("/sources[]/bindings")]
     assert [r for _, v in free_text("manifest.json", manifest) for r in kept_runs(v)] == ["000123456789"]
     assert [r for _, v in free_text("tfai_custody_binding", {"copy_file_id": "SYNcp54086767"}) for r in kept_runs(v)] == []
+
+
+@pytest.mark.req("NFR-020")
+def test_the_synthetic_short_code_never_forms_a_digit_run_and_the_scan_still_reads_the_field():
+    """The seeded world's company short code (F-012) is random hex; all eight of its characters were digits once (the
+    CI run of the push of 8972d55, S25537620), and the scan rightly read it as a kept number. The generator now puts a
+    letter in the middle; the field itself stays in the scan."""
+    codes = [short_code() for _ in range(2000)]
+    assert all(re.fullmatch(r"S[0-9A-F]{4}X[0-9A-F]{4}", c) and re.fullmatch(r"[A-Z][A-Z0-9-]{1,11}", c) for c in codes)
+    assert [r for c in codes for r in kept_runs(c)] == []
+    row = {"content": {"profile": {"F-012": "S2553X7620", "F-010": "Note 25537620"}}}
+    assert [r for _, v in free_text("tfai_settings_version", row) for r in kept_runs(v)] == ["25537620"]
+    assert [r for _, v in free_text("tfai_settings_version", {"content": {"profile": {"F-012": "S25537620"}}})
+            for r in kept_runs(v)] == ["25537620"]
 
 
 @pytest.mark.req("NFR-020")
