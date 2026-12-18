@@ -96,7 +96,15 @@ REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1
                          # (submitted for the WP-01 independent review)
                          "api/sql/wp01_api_call.sql": "1cac8a6f2be60c2a5da8bf288a854b24b93b9ca9bc8f0248fb0e21235c3211eb",
                          "api/sql/wp01_api_call_reverse.sql":
-                             "ec9e8966bdb5e0863b161819d9bea0dee5d31e18e3c4f20f0fe433b74ab3418a"}
+                             "ec9e8966bdb5e0863b161819d9bea0dee5d31e18e3c4f20f0fe433b74ab3418a",
+                         # WP-09a part 2 (FU-33 (b) steps 1 and 5): the WP-01 dispatcher plus the sign-in time of the
+                         # web session (app.signin_at) and E-COMPANY-FROZEN; its reverse is api/sql/wp01_api_call.sql
+                         # (submitted for the WP-09a independent review)
+                         "api/sql/wp09a_api_call.sql": "d4f7bf65fbdf22e785308615227469a49b8efe9d70a80b67edac9c279b9f3bc0",
+                         # WP-09a part 2 increment D2 (FU-33 (c)): the D1 dispatcher with the company's write block
+                         # (E-COMPANY-FROZEN, then E-COMPANY-ARCHIVED) in both checks; its reverse is
+                         # api/sql/wp09a_api_call.sql (submitted for the WP-09a independent review)
+                         "api/sql/wp09a_archive_api_call.sql": "4f2eeefbc3fac14eca30b24b07a8caa3ba2e2c5d8a110f9170b1d8f30c388645"}
 REVIEWED_SQL_SOURCE_RE = re.compile(
     r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
 

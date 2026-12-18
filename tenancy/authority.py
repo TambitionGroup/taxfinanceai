@@ -32,6 +32,7 @@ class Action(str, Enum):
     RESOLVE_EXCEPTION = "RESOLVE_EXCEPTION"          # FC-09.02 (INFO..MEDIUM)
     RESOLVE_EXCEPTION_HIGH = "RESOLVE_EXCEPTION_HIGH"  # FC-09.02 HIGH/CRITICAL: Owner only (FSD §5 name)
     RESOLVE_MATCH_DIFFERENCE = "RESOLVE_MATCH_DIFFERENCE"  # FC-03.09: Owner only
+    RESET_COMPANY = "RESET_COMPANY"                  # FSD 1.0 FU-33: reset, archive and deletion of a company (S12)
 
 
 MATRIX = {
@@ -54,6 +55,7 @@ MATRIX = {
     Action.RESOLVE_EXCEPTION: ALL,
     Action.RESOLVE_EXCEPTION_HIGH: OWNER,
     Action.RESOLVE_MATCH_DIFFERENCE: OWNER,
+    Action.RESET_COMPANY: OWNER,
 }
 
 # OWNER_PENDING workspace: draft preparation only (BRS-MVP 0.2 authority matrix). FSD 0.3 §5 also

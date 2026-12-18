@@ -61,6 +61,10 @@
   "account_register": {
    "effect": "RECORD"
   },
+  "backup_status": {
+   "effect": "READ",
+   "note": "WP-09a FU-11 item 0 status view (FU-7, FU-33 (b) step 7): the installation's backup sets with their state and restore verification, the reset log of the user's own requests and each request's Daily Log entry"
+  },
   "checklist_ontario": {
    "effect": "READ"
   },
@@ -210,6 +214,25 @@
   "release_disposition_record": {
    "effect": "USER_ATTESTATION"
   },
+  "reset_cancel": {
+   "effect": "DECISION",
+   "note": "Cancels an open reset, archive or deletion request; the company is no longer frozen"
+  },
+  "reset_confirm": {
+   "effect": "DECISION",
+   "note": "WP-09a FU-33 (b) steps 5 and 6, (c): second confirmation (typed legal name, set, preview hash, recent sign-in), the stale check, then in the same transaction the reset, archive or deletion of the one company (tfai_bk.reset_execute)"
+  },
+  "reset_preview": {
+   "effect": "RECORD",
+   "note": "WP-09a FU-33 (b) step 4: records the preview (row counts per table and class from the verified backup snapshot)"
+  },
+  "reset_request": {
+   "effect": "RECORD",
+   "note": "WP-09a FU-33 (b) step 1: a reset, archive or deletion request of the selected company (scope COMPANY only, web app only); freezes the company's writes until the request ends"
+  },
+  "reset_status": {
+   "effect": "READ"
+  },
   "settings_change_list": {
    "effect": "READ"
   },
@@ -332,6 +355,10 @@
   "/.well-known/oauth-protected-resource": {
    "effect": "METADATA"
   },
+  "/agent/v1/*": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3"
+  },
   "/app": {
    "effect": "READ",
    "note": "Web approval application: list of proposals pending approval"
@@ -344,9 +371,17 @@
    "effect": "TOOL_DISPATCH",
    "note": "Prefix dispatch to the web approval application (worker/src/web.js)"
   },
+  "/app/assets/reset.js": {
+   "effect": "READ",
+   "note": "Static browser script of the S12 reset, archive and deletion forms: the shared field rule check (FU-11 item 0)"
+  },
   "/app/assets/settings.js": {
    "effect": "READ",
    "note": "Static browser script of the Settings view: the shared field rule check (FU-11 item 0)"
+  },
+  "/app/c/{}/reset": {
+   "effect": "READ",
+   "note": "S12 page of one company (FU-33): its reset, archive and deletion requests (reset_status) and, when none is open, the request form (F-130, F-131 fixed to COMPANY, F-132)"
   },
   "/app/c/{}/settings": {
    "effect": "READ",
@@ -367,6 +402,22 @@
   "/app/p/{}/{}": {
    "effect": "READ",
    "note": "One proposal of a company with its exact version and content hash"
+  },
+  "/app/reset/cancel": {
+   "effect": "DECISION",
+   "note": "reset_cancel: cancels an open request; the company takes changes again"
+  },
+  "/app/reset/confirm": {
+   "effect": "DECISION",
+   "note": "reset_confirm (FU-33 (b) steps 5 and 6, (c)): the second confirmation with the typed legal name, the backup set and preview hash and a recent sign-in, checked in K3, which then carries out the request"
+  },
+  "/app/reset/preview": {
+   "effect": "RECORD",
+   "note": "reset_preview (FU-33 (b) step 4): records and shows the preview of a verified request, with the second confirmation form"
+  },
+  "/app/reset/request": {
+   "effect": "RECORD",
+   "note": "reset_request (FU-33 (b) step 1): a request for this company only; freezes the company's writes until the request ends"
   },
   "/app/settings/confirm": {
    "effect": "DECISION",
@@ -399,7 +450,7 @@
    "hosts": [
     "docs.google.com"
    ],
-   "note": "OPS-013 status view: the Daily Log location by path and, when configured, its link"
+   "note": "OPS-013 status view: the Daily Log location by path and, when configured, its link; the backup sets and the reset log with its Daily Log entries (backup_status)"
   },
   "/authorize": {
    "effect": "AUTHENTICATION",
@@ -476,7 +527,16 @@
    "effect": "RECORD"
   }
  },
- "scheduled_jobs": {},
+ "scheduled_jobs": {
+  "agent-trigger:k4/backup.js:tfaiBackupNight": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a K4 nightly backup in the Owner's Google account (TFAI-BDR-S3-001 §4, FSD FU-7): writes the encrypted backup set to the Owner's Drive folder TFAI-Backups through the signed backup tools of the Worker; moves to the Drive trash only the sets K3's retention names (OD-055, standing Owner policy D-07), each after K3 logged its pruning; after the backup appends the reset log's waiting entries to the end of the Owner's Daily Log (a Google Doc named by a Script Property; FU-33 (b) step 7), never editing or removing a paragraph; files, posts and pays nothing"
+  },
+  "agent-trigger:k4/backup.js:tfaiBackupContinue": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a K4 one-off continuation of a night that ran out of time (Apps Script 6-minute limit); same effects as tfaiBackupNight, at most one set a night"
+  }
+ },
  "operator_commands": {
   "tfai_account": {
    "effect": "ADMINISTER"
@@ -492,6 +552,10 @@
   },
   "tfai_backup_verify": {
    "effect": "READ"
+  },
+  "tfai_bk": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a backup layer: backup roles check, public key, capacity setting, status, agent registration and revocation; local-cycle runs the K4 stand-in into a local folder (builder tests and Owner-run QA); reset-verify and reset-abort record the restore verification of a reset request (FU-33 (b) step 3)"
   },
   "tfai_bootstrap": {
    "effect": "ADMINISTER"
@@ -599,6 +663,10 @@
    ],
    "note": "Reads review comments from the GitHub REST API (GET only)"
   },
+  "tfai_recover": {
+   "effect": "ADMINISTER",
+   "note": "WP-09a recovery of TFAI-BACKUP-3 sets: list, verify and decrypt a local copy of the Drive set with the offline key; restore and verify-company into a fresh isolated target database (TFAI_RECOVER_TARGET_URL), never the database in use; verify-company --reset-request submits the record for a reset request (FU-33 (b) step 3)"
+  },
   "tfai_restore": {
    "effect": "ADMINISTER"
   },
@@ -659,6 +727,7 @@
    "path_reads": [],
    "outbound": [],
    "imports": [
+    "./backup.js: SECRET, handleAgent, neonBackupQuery, withoutBackupSecret",
     "./db.js: bindingOf, database, neonQuery",
     "./egress.js: egressFetch, guardedFetch",
     "./google.js: googleIdentity, googleRedirect",
@@ -674,11 +743,33 @@
     "fetch": 7,
     "fetchImpl": 3,
     "guardedFetch": 2,
-    "import": 7,
+    "import": 8,
     "pathname": 5,
-    "query": 1,
+    "query": 2,
     "redirect": 5,
     "searchParams": 2
+   }
+  },
+  "backup.js": {
+   "literals": [
+    "'/agent/v1/'"
+   ],
+   "path_reads": [
+    "request . url ) . pathname . slice ("
+   ],
+   "outbound": [],
+   "imports": [
+    "./db.js: bindingOf",
+    "./egress.js: admitDatabase",
+    "@neondatabase/serverless: neon"
+   ],
+   "names": {
+    "admitDatabase": 2,
+    "export": 6,
+    "import": 3,
+    "neon": 2,
+    "pathname": 1,
+    "query": 4
    }
   },
   "db.js": {
@@ -792,6 +883,24 @@
     "import": 1
    }
   },
+  "reset_view.js": {
+   "literals": [
+    "`/reset\">Back</a></p>`",
+    "`/reset\">Back</a></p>`"
+   ],
+   "path_reads": [],
+   "outbound": [],
+   "imports": [
+    "./field_check.js: makeFieldCheck, message",
+    "./field_rules.js: FIELD_RULES",
+    "./util.js: escapeHtml"
+   ],
+   "names": {
+    "addEventListener": 2,
+    "export": 9,
+    "import": 3
+   }
+  },
   "settings_view.js": {
    "literals": [
     "'/'",
@@ -843,8 +952,10 @@
     "'https://docs.google.com'",
     "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
     "`/`",
+    "`/reset\">Back</a></p>`",
+    "`/reset\">Reset, archive or delete</a></p>`",
     "`/settings\">Back to Settings</a></p>`",
-    "`/settings\">Settings</a></p>`"
+    "`/settings\">Settings</a> · `"
    ],
    "path_reads": [
     ". test ( u . pathname ) && !"
@@ -852,15 +963,16 @@
    "outbound": [],
    "imports": [
     "./google.js: googleIdentity, googleRedirect",
+    "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./settings_view.js: contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript",
     "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
    ],
    "names": {
     "export": 3,
     "fetchImpl": 2,
-    "import": 3,
+    "import": 4,
     "pathname": 2,
-    "searchParams": 2
+    "searchParams": 3
    }
   },
   "wrangler.toml": {
@@ -880,12 +992,61 @@
    }
   }
  },
+ "agent_surface": {
+  "k4/appsscript.json": {
+   "keys": [
+    "dependencies",
+    "exceptionLogging",
+    "oauthScopes",
+    "runtimeVersion",
+    "timeZone"
+   ],
+   "oauthScopes": [
+    "https://www.googleapis.com/auth/documents",
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/script.external_request",
+    "https://www.googleapis.com/auth/script.scriptapp"
+   ],
+   "advanced_services": [
+    "Drive:drive:v3"
+   ],
+   "urlFetchWhitelist": []
+  },
+  "k4/backup.js": {
+   "literals": [
+    "'/agent/v1/'",
+    "'TFAI_K2_URL must be https://<worker host> without a path'",
+    "/\\/+$/",
+    "/^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?$/"
+   ],
+   "outbound": [
+    "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
+   ],
+   "names": {
+    "DocumentApp": 2,
+    "Drive": 1,
+    "DriveApp": 4,
+    "LockService": 2,
+    "PropertiesService": 5,
+    "ScriptApp": 4,
+    "UrlFetchApp": 1,
+    "Utilities": 9,
+    "console": 1
+   }
+  }
+ },
  "product_network": {
   "operations/admission.py": [
    "import subprocess",
    "import urllib.request"
   ],
   "operations/backup.py": [
+   "import subprocess"
+  ],
+  "operations/management/commands/tfai_bk.py": [
+   "import subprocess"
+  ],
+  "operations/recover.py": [
    "import subprocess"
   ],
   "sources/drive.py": [

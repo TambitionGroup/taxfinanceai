@@ -1,0 +1,29 @@
+{
+ "actual": "not run",
+ "command": "reset request tests of FU-33 (b) steps 1 to 6 (increment D)",
+ "commit": "7202c2ae1f82098ae2fa93a67931cf3500b8824c",
+ "created_at": "2026-12-16T22:30:16Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "gate G part 2: OPS-015 negatives (1) to (7) pass and K3 marks a set RESTORE_VERIFIED for one company only, with the request ending at step 5 and nothing cleared, before the first commit that implements the clearing",
+ "issue_links": [],
+ "output": null,
+ "reason": "the reset request (sign-in age, freeze, step 2 record, K3 comparison and RESTORE_VERIFIED mark, preview, typed confirmation, stale check, scope) is increment D; it is built and evidenced there before any clearing code",
+ "record_id": "EV-20261216T223016Z-8ea555",
+ "requirement_ids": [
+  "OPS-015",
+  "NFR-013"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": "RESTORE_DRILL",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

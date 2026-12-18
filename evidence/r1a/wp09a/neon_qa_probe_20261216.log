@@ -1,0 +1,64 @@
+TaxFinanceAI WP-09a increment A: Neon QA probes before the backup role script and migration (builder evidence)
+Executor: Claude (builder), through the Neon connector, on the QA Neon project authorized by the Owner
+  (2026-12-16 15:41 UTC, "QA environment too"; synthetic data only; never production).
+Project and endpoint identifiers are omitted on purpose (private workspace metadata stays out of Git).
+Database: the upgrade database of the Owner QA run of 70ebd09 (tfai_qa_70ebd09_u*), synthetic, schema head 6.
+Method: each probe is one DO block that ends in RAISE EXCEPTION, so the transaction rolls back and nothing stays.
+The result is the exception text. A follow-up query checks that nothing stayed.
+
+== Probe 1 (2026-12-16 ~21:02 UTC), login role tfai_migrator (database owner, not a superuser)
+DO $p$
+DECLARE r text;
+BEGIN
+  CREATE SCHEMA tfai_probe_crypto;
+  CREATE EXTENSION pgcrypto WITH SCHEMA tfai_probe_crypto;
+  SELECT 'user=' || current_user || ' super=' || (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)::text
+         || ' ext=' || e.extversion || ' ext_owner=' || pg_get_userbyid(e.extowner)
+         || ' fn_owner=' || (SELECT pg_get_userbyid(p.proowner) FROM pg_proc p WHERE p.proname = 'pgp_pub_encrypt_bytea' AND p.pronamespace = 'tfai_probe_crypto'::regnamespace LIMIT 1)
+         || ' digest_ok=' || (encode(tfai_probe_crypto.digest('abc', 'sha256'), 'hex') = encode(sha256('abc'::bytea), 'hex'))::text
+    INTO r FROM pg_extension e WHERE e.extname = 'pgcrypto';
+  RAISE EXCEPTION 'PROBE-RESULT %', r;
+END $p$
+-- result:
+PROBE-RESULT user=tfai_migrator super=false ext=1.3 ext_owner=tfai_migrator fn_owner=cloud_admin digest_ok=true
+-- follow-up (as tfai_migrator): probe_schemas=0 pgcrypto_installed=0 checked_at=2026-12-16T21:02:15.236Z
+
+== Probe 2 (2026-12-16 ~21:02 UTC), login role neondb_owner (the Neon installer role: CREATEROLE, not a superuser)
+DO $p$
+DECLARE r text; m text; n_owner bigint; n_probe bigint;
+BEGIN
+  CREATE ROLE tfai_probe_bk_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS INHERIT;
+  CREATE ROLE tfai_probe_backup LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT;
+  GRANT pg_read_all_data TO tfai_probe_bk_owner WITH INHERIT TRUE, SET FALSE;
+  GRANT tfai_probe_bk_owner TO tfai_migrator WITH INHERIT FALSE, SET TRUE;
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO tfai_probe_bk_owner', current_database());
+  SELECT string_agg(g.rolname || '->' || mm.rolname || ' inherit=' || a.inherit_option || ' set=' || a.set_option
+                    || ' admin=' || a.admin_option || ' grantor=' || pg_get_userbyid(a.grantor), '; ' ORDER BY 1)
+    INTO m FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles mm ON mm.oid = a.member
+   WHERE g.rolname LIKE 'tfai_probe%' OR mm.rolname LIKE 'tfai_probe%';
+  SELECT count(*) INTO n_owner FROM public.tfai_company;
+  GRANT tfai_probe_bk_owner TO CURRENT_USER WITH INHERIT FALSE, SET TRUE;
+  SET LOCAL ROLE tfai_probe_bk_owner;
+  SELECT count(*) INTO n_probe FROM public.tfai_company;
+  r := 'installer=' || session_user || ' current=' || current_user || ' companies_seen_by_installer=' || n_owner
+       || ' companies_seen_by_bk_owner=' || n_probe || ' forced_rls=' ||
+       (SELECT relforcerowsecurity FROM pg_class WHERE oid = 'public.tfai_company'::regclass)::text
+       || ' db_size_readable=' || (pg_database_size(current_database()) > 0)::text || ' | ' || m;
+  RAISE EXCEPTION 'PROBE-RESULT %', r;
+END $p$
+-- result:
+PROBE-RESULT installer=neondb_owner current=tfai_probe_bk_owner companies_seen_by_installer=1 companies_seen_by_bk_owner=1 forced_rls=true db_size_readable=true | pg_read_all_data->tfai_probe_bk_owner inherit=true set=false admin=false grantor=neon_superuser; tfai_probe_bk_owner->tfai_migrator inherit=false set=true admin=false grantor=neondb_owner; tfai_probe_bk_owner->neondb_owner inherit=false set=false admin=true grantor=cloud_admin; tfai_probe_backup->neondb_owner inherit=false set=false admin=true grantor=cloud_admin
+-- follow-up (as neondb_owner): probe_roles=0 migrator_memberships=1 tfai_roles=tfai_app,tfai_migrator,tfai_svc checked_at=2026-12-16T21:02:35.055Z
+
+== Findings used by the design (ops/db/10_backup_roles.sql, operations/sql/wp09a_backup.sql)
+F1 The database owner tfai_migrator, not a superuser, can create the trusted extension pgcrypto 1.3 in its own schema
+   on Neon; the extension's functions are owned by the platform superuser. The migration can therefore install
+   pgcrypto in schema tfai_crypto without the installer.
+F2 The Neon installer role can create the two backup roles, grant pg_read_all_data WITH INHERIT TRUE, SET FALSE
+   (recorded grantor neon_superuser) and grant the owner role to tfai_migrator WITH INHERIT FALSE, SET TRUE.
+F3 PostgreSQL 16+ gives the creating installer ADMIN without INHERIT or SET on each role it creates (grantor cloud_admin);
+   the role script's contract check and postcondition must accept exactly that grant, as ops/db/00_roles.sql does.
+F4 The backup owner role reads a FORCE ROW LEVEL SECURITY table (BYPASSRLS plus pg_read_all_data with INHERIT TRUE)
+   and pg_database_size() with CONNECT on the database.
+Limits: the probes ran inside rolled-back transactions; the real role script and migration run on Neon only in the
+Owner-run QA phase of WP-09a (increment E). Builder evidence, not independent verification.

@@ -1,0 +1,16 @@
+# K4 on real Google Drive, first part: WP-09a commit 8dd385c, QA Neon project and QA Worker, Owner-run 2026-12-17
+# Executed by the Owner (Walter): Apps Script project per docs/runbook/TFAI_K4_Backup_Setup.md sections 3 to 6 in his
+# Google account, tfaiBackupSetup (run twice; idempotent), tfaiBackupNight run twice by hand, then in the WSL
+# Ubuntu-24.04 terminal release/qa/qa_run.sh 8dd385c --k4-check. The two Apps Script SETUP log lines and the summary block
+# were pasted into the project thread at 02:11 and 02:15 UTC and are copied here by the builder. The QA Worker URL, local
+# paths, the Drive folder id and the registration code are not part of them; the agent id is of the synthetic QA test agent.
+# The Apps Script log lines of the two nights were not pasted; K3's run records in the summary show them.
+#
+# Apps Script execution log (tfaiBackupSetup, twice; times in the editor's local time zone)
+9:07:30 PM	Info	{"outcome":"SETUP","agent_id":"ad0de469-eac7-47f3-bed0-4470e38e537e","folder":"TFAI-Backups","hour":2,"staged":null,"version":"k4-backup-1","at":"2026-12-17T02:07:30.715Z"}
+9:11:29 PM	Info	{"outcome":"SETUP","agent_id":"ad0de469-eac7-47f3-bed0-4470e38e537e","folder":"TFAI-Backups","hour":2,"staged":null,"version":"k4-backup-1","at":"2026-12-17T02:11:29.177Z"}
+#
+# qa_run.sh 8dd385c --k4-check
+== 4/4 K4 CHECK: what the backup agent did on tfai_qa_8dd385c_u12170147
+TFAI-QA-K4-SUMMARY v1
+{"format":"tfai-qa-k4/1","run_id":"20261217T021425Z","prepared_at_commit":"8dd385cc0ab392530b7b8cc4547a8188c70fff48","check_commit":"8dd385cc0ab392530b7b8cc4547a8188c70fff48","database":"tfai_qa_8dd385c_u12170147","agent":{"status":"ACTIVE","revoked":false},"result":"PASS","checks":{"backup_authority":true,"set_written_and_completed":true,"drive_reverified_and_released":true,"no_refused_tool_call":true,"skipped_unchanged_after_release":true,"staging_empty_unless_a_set_is_open":true,"no_signed_request_refused":true},"runs":["MATERIALIZED 02:12:27Z","UPLOADING 02:12:29Z","COMPLETE 02:13:27Z","RELEASED 02:13:46Z","SKIPPED_UNCHANGED 02:13:46Z"],"sets":[{"state":"RELEASED","parts":27,"cipher_bytes":121120,"drive_verified":true,"pruned":false}],"refusals":{}}

@@ -59,6 +59,20 @@ def test_the_qa_script_refuses_an_unknown_option_a_pooled_url_and_another_databa
     assert res.returncode == 1 and "STOP: the URL must name the database neondb" in res.stderr
 
 
+@pytest.mark.req("OPS-006", "OPS-015")
+def test_the_qa_script_takes_one_option_and_the_k4_check_needs_a_k4_preparation(tmp_path):
+    """WP-09a increment C: --k4 prepares the real-Drive step; --k4-check and --k4-revoke read or revoke its agent and
+    stop before anything is read when no preparation is recorded."""
+    res = run(tmp_path, "--k4", "--database-only")
+    assert (res.returncode, res.stderr.strip()) == (1, "STOP: one option at most (got --k4 and --database-only)")
+    for mode in ("--k4-check", "--k4-revoke"):
+        res = run(tmp_path, mode)
+        assert res.returncode == 1
+        assert res.stderr.strip() == (f"STOP: no K4 preparation in {tmp_path}/state/k4/current.env: "
+                                      "run qa_run.sh <commit> --k4 first")
+        assert not (tmp_path / "state").exists()
+
+
 @pytest.mark.req("OPS-006")
 def test_the_qa_script_stops_on_a_url_pasted_twice_or_with_a_malformed_parameter_without_printing_it(tmp_path):
     """The owner URL is read hidden; a double paste gave psql 'extra key/value separator' at the Owner's run."""

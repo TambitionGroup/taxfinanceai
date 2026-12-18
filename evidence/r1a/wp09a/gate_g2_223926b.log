@@ -1,0 +1,123 @@
+COMMIT 223926bd1f1d727e57a62b80d910f8f97e94583a
+git status --porcelain: 0 changed paths
+$ TFAI_PG_BIN=<pg17>/bin TFAI_PG_RUN_AS=postgres ops/run_tests.sh -v -p no:cacheprovider -rfEs tests/test_wp09a_reset.py
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying proposals.0002_settings... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying skills.0005_r14_manual_result... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying operations.0010_p1_phase1... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying tenancy.0013_wp00_single_user... OK
+  Applying operations.0011_wp00_scope_guard... OK
+  Applying proposals.0003_wp01_field_rules... OK
+  Applying api.0012_wp01_api_call... OK
+  Applying proposals.0004_wp01_settings... OK
+  Applying proposals.0005_wp01_cpa_authorization... OK
+  Applying proposals.0006_wp01_settings_rendition... OK
+  Applying operations.0012_wp09a_backup... OK
+  Applying operations.0013_wp09a_restore... OK
+  Applying operations.0014_wp09a_agent... OK
+  Applying operations.0015_wp09a_reset... OK
+  Applying api.0013_wp09a_api_call... OK
+  Applying sources.0007_wp01_masking... OK
+INSTALL_OK db=tfai_test_main
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/user/taxfinanceai/.venv/bin/python
+TFAI_RUN_ID=adhoc-ceaa33 COMMIT=223926bd1f1d727e57a62b80d910f8f97e94583a
+rootdir: /home/user/taxfinanceai
+configfile: pytest.ini
+collecting ... collected 14 items
+
+tests/test_wp09a_reset.py::test_a_request_needs_the_web_app_a_recent_sign_in_company_scope_and_a_backup_3_basis PASSED [  7%]
+tests/test_wp09a_reset.py::test_a_request_freezes_the_company_for_every_other_writer_until_it_ends PASSED [ 14%]
+tests/test_wp09a_reset.py::test_the_request_and_the_company_writers_are_ordered_by_the_company_lock PASSED [ 21%]
+tests/test_wp09a_reset.py::test_the_night_records_the_snapshot_and_the_operator_verifies_the_restore PASSED [ 28%]
+tests/test_wp09a_reset.py::test_the_second_confirmation_is_bound_to_the_name_set_preview_and_a_recent_sign_in PASSED [ 35%]
+tests/test_wp09a_reset.py::test_the_reset_log_is_append_only_even_for_the_table_owner PASSED [ 42%]
+tests/test_wp09a_reset.py::test_data_changed_after_the_snapshot_ends_the_request_stale PASSED [ 50%]
+tests/test_wp09a_reset.py::test_a_set_without_a_recorded_table_aborts_the_request PASSED [ 57%]
+tests/test_wp09a_reset.py::test_no_backup_within_24_hours_aborts_and_the_company_takes_writes_again PASSED [ 64%]
+tests/test_wp09a_reset.py::test_a_drive_write_error_leaves_nothing_to_verify_and_the_request_aborts_at_its_deadline PASSED [ 71%]
+tests/test_wp09a_reset.py::test_a_corrupted_part_or_a_wrong_private_key_aborts_the_request PASSED [ 78%]
+tests/test_wp09a_reset.py::test_a_record_of_another_company_or_set_does_not_verify_and_a_failed_one_aborts PASSED [ 85%]
+tests/test_wp09a_reset.py::test_the_backup_of_a_confirmed_request_is_kept_by_retention PASSED [ 92%]
+tests/test_wp09a_reset.py::test_the_migration_is_reversible_only_while_the_reset_log_is_empty PASSED [100%]
+
+============================= 14 passed in 35.32s ==============================
+exit=0
+2026-12-17T03:44:20Z (log file last written)

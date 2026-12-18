@@ -1,0 +1,47 @@
+COMMIT 70fa4218b06e8b19bc292690567d364e436d0c28
+2026-12-17T00:19:12Z
+git status --porcelain: 0 changed paths
+$ TFAI_PYTHON=.venv/bin/python ops/run_tests.sh -p no:cacheprovider -rfEs -v tests/test_wp00_upgrade.py tests/test_wp01_qa_script.py   # relative interpreter path, as the CI workflow sets it
+tests/test_wp00_upgrade.py::test_an_r0_installation_upgrades_with_its_data_and_the_fence_off PASSED
+tests/test_wp00_upgrade.py::test_a_second_active_account_stops_the_upgrade_and_nothing_changes PASSED
+tests/test_wp00_upgrade.py::test_an_upgrade_killed_inside_the_migration_transaction_leaves_r0_unchanged PASSED
+tests/test_wp00_upgrade.py::test_a_failure_after_the_commit_is_rolled_back_by_restoring_the_pre_upgrade_archive PASSED
+tests/test_wp00_upgrade.py::test_the_qa_backup_skip_is_refused_before_the_fence_on_an_instance_of_class_real PASSED
+tests/test_wp00_upgrade.py::test_the_qa_backup_skip_upgrades_a_synthetic_instance_without_an_archive PASSED
+tests/test_wp00_upgrade.py::test_issue_0027_an_r0_installation_upgrades_with_the_archive_taken_by_the_operator_login PASSED
+tests/test_wp01_qa_script.py::test_the_qa_script_stops_in_msys2_or_git_bash_before_anything_is_read PASSED
+tests/test_wp01_qa_script.py::test_the_qa_script_refuses_an_unknown_option_a_pooled_url_and_another_database PASSED
+tests/test_wp01_qa_script.py::test_the_qa_script_takes_one_option_and_the_k4_check_needs_a_k4_preparation PASSED
+tests/test_wp01_qa_script.py::test_the_qa_script_stops_on_a_url_pasted_twice_or_with_a_malformed_parameter_without_printing_it PASSED
+tests/test_wp01_qa_script.py::test_the_qa_script_refuses_a_project_without_the_qa_markers_and_changes_nothing PASSED
+============================= 12 passed in 57.86s ==============================
+exit=0
+
+# QA script phases UPGRADE and INTERRUPT with the same relative TFAI_PYTHON, on the simulated QA project (local PostgreSQL 17.12,
+# non-superuser owner); scratch paths shown as <scratch>.
+$ TFAI_PYTHON=.venv/bin/python bash release/qa/qa_run.sh 70fa421 --database-only
+
+== 1/8 Precheck
+run directory: <scratch>/qa-state/runs/20261217T001841Z
+
+== 2/8 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/8 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 70fa421 (schema head 8)
+
+== 4/8 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 70fa421
+database tfai_qa_70fa421_u12170018: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+UPGRADE: PASS 
+
+== 5/8 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+WORKER: NOT_EXECUTED --database-only
+
+== 8/8 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261217T001841Z","commit":"70fa4218b06e8b19bc292690567d364e436d0c28","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":8,"databases":{"upgrade":"tfai_qa_70fa421_u12170018","interrupt":"tfai_qa_70fa421_k12170018"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","QA_DEPLOYMENT":"NOT_EXECUTED","K4_PREPARATION":"NOT_RUN"},"notes":{"upgrade":"","interrupt":"","worker":"--database-only","k4":""},"k4":{"agent_id":"","key_fingerprint":""},"worker":{"name":"taxfinanceai-qa","version_id":"","tail_events":0,"outcomes":{}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true}}}
+-----8<-----
+Run files: <scratch>/qa-state/runs/20261217T001841Z (no secrets). Secrets stay in <scratch>/qa-state/secrets.env.
+exit=0

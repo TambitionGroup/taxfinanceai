@@ -1,0 +1,38 @@
+{
+ "actual": "as expected: UPGRADE_MIGRATION, INTERRUPTION_RECOVERY, QA_DEPLOYMENT (unsigned agent request refused by K3 on the real tfai_backup login), K4_PREPARATION PASS; one set RELEASED with 26 parts, drive_verified; both checks PASS, refusals E-AGENT-REVOKED 1",
+ "command": "scratch harness: qa_run.sh 2a543da --k4; two nights of the local stand-in with the written registration code; --k4-check; --k4-revoke; a night with the revoked code; --k4-check (simulated QA project, no network); a builder dry run, not the QA Neon project",
+ "commit": "2a543dad0a01c3732dbff0f948b0f9c830887924",
+ "created_at": "2026-12-17T00:21:14Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "gnupg": "2.4.4",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "all phases PASS; first night MATERIALIZED and COMPLETE, second RELEASED then SKIPPED_UNCHANGED; --k4-check PASS; after revocation the night is refused with E-AGENT-REVOKED and --k4-check PASS with refused_after_revoke and no_run_after_revoke",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_k4_dry_run_2a543da.log",
+  "sha256": "b2a401b2b0eaff91fad4180012dfbed6b79ba3023850a8bc698c5f3cfb1a0ae6"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T002114Z-51788a",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-006"
+ ],
+ "retest_of": "EV-20261217T002114Z-c4572e",
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

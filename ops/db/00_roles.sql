@@ -17,7 +17,8 @@
 --   tfai_migrator LOGIN    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT
 --   tfai_app      LOGIN    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT
 --   tfai_svc      NOLOGIN  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT
---   memberships: exactly tfai_svc -> tfai_migrator WITH INHERIT FALSE, SET TRUE (once both exist);
+--   memberships: exactly tfai_svc -> tfai_migrator WITH INHERIT FALSE, SET TRUE (once both exist), and, once
+--                ops/db/10_backup_roles.sql has run (WP-09a), tfai_bk_owner -> tfai_migrator with the same options;
 --                tfai_app is a member of no role and has no members.
 
 SELECT format('DO $chk$ BEGIN RAISE EXCEPTION %L; END $chk$',
@@ -39,6 +40,9 @@ BEGIN
     FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles m ON m.oid = a.member
    WHERE (g.rolname IN ('tfai_migrator', 'tfai_app', 'tfai_svc') OR m.rolname IN ('tfai_migrator', 'tfai_app', 'tfai_svc'))
      AND NOT (g.rolname = 'tfai_svc' AND m.rolname = 'tfai_migrator' AND NOT a.inherit_option AND a.set_option
+              AND NOT a.admin_option)
+     -- WP-09a: the backup owner role of ops/db/10_backup_roles.sql, held the same way (SET only, never inherited)
+     AND NOT (g.rolname = 'tfai_bk_owner' AND m.rolname = 'tfai_migrator' AND NOT a.inherit_option AND a.set_option
               AND NOT a.admin_option)
      -- PostgreSQL 16+: a non-superuser installer with CREATEROLE is automatically granted ADMIN, without
      -- INHERIT or SET, on each role it creates. That grant lets it manage the role, not act as it.

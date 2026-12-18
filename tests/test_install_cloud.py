@@ -63,9 +63,16 @@ def cloud(tmp_path_factory):
     assert r.returncode == 0, r.stderr + (base / "log").read_text()
     sup = f"postgresql://postgres:{pw_super}@127.0.0.1:{port}/postgres"
     with psycopg.connect(sup, autocommit=True) as c:  # the managed service's project owner: no SUPERUSER
-        c.execute(f"CREATE ROLE cloud_owner LOGIN CREATEDB CREATEROLE NOSUPERUSER PASSWORD '{pw_owner}'")
+        # As on Neon (evidence/r1a/wp09a/neon_qa_probe_20261216.log): the owner role has BYPASSRLS and inherits a
+        # platform role that holds pg_read_all_data WITH ADMIN OPTION (Neon: neon_superuser), so it can create the
+        # WP-09a backup roles of ops/db/10_backup_roles.sql.
+        c.execute(f"CREATE ROLE cloud_owner LOGIN CREATEDB CREATEROLE BYPASSRLS NOSUPERUSER PASSWORD '{pw_owner}'")
+        c.execute("CREATE ROLE cloud_platform NOLOGIN NOSUPERUSER")
+        c.execute("GRANT pg_read_all_data TO cloud_platform WITH ADMIN OPTION")
+        c.execute("GRANT cloud_platform TO cloud_owner")
     yield {"port": port, "super": sup, "owner": f"postgresql://cloud_owner:{pw_owner}@127.0.0.1:{port}/postgres",
-           "pw": {"TFAI_OPERATOR_DB_PASSWORD": secrets.token_urlsafe(24), "TFAI_DB_PASSWORD": secrets.token_urlsafe(24)}}
+           "pw": {"TFAI_OPERATOR_DB_PASSWORD": secrets.token_urlsafe(24), "TFAI_DB_PASSWORD": secrets.token_urlsafe(24),
+                  "TFAI_BACKUP_DB_PASSWORD": secrets.token_urlsafe(24)}}
     _as_pg(f"{PG_BIN}/pg_ctl", "-D", str(data), "-m", "immediate", "stop")
     shutil.rmtree(base, ignore_errors=True)
 
@@ -100,7 +107,13 @@ def test_install_succeeds_for_a_non_superuser_cloud_owner_and_leaves_it_no_role_
     assert q(cloud, "SELECT count(*) > 50 FROM django_migrations", "tfai") == [(True,)]
     # Only the contract membership, plus PostgreSQL's automatic ADMIN grant to the creating role:
     # the cloud owner can neither SET ROLE to nor inherit any product role.
-    assert q(cloud, MEMBERSHIPS) == [("tfai_app", "cloud_owner", True, False, False),
+    # WP-09a: the backup roles add pg_read_all_data (inherited, never SET) and the owner role held by tfai_migrator
+    # with SET only, as tfai_svc is.
+    assert q(cloud, MEMBERSHIPS) == [("pg_read_all_data", "tfai_bk_owner", False, True, False),
+                                     ("tfai_app", "cloud_owner", True, False, False),
+                                     ("tfai_backup", "cloud_owner", True, False, False),
+                                     ("tfai_bk_owner", "cloud_owner", True, False, False),
+                                     ("tfai_bk_owner", "tfai_migrator", False, False, True),
                                      ("tfai_migrator", "cloud_owner", True, False, False),
                                      ("tfai_svc", "cloud_owner", True, False, False),
                                      ("tfai_svc", "tfai_migrator", False, False, True)]
@@ -124,3 +137,27 @@ def test_a_cloud_owner_that_can_set_role_to_a_product_role_is_refused(cloud, tmp
         assert q(cloud, "SELECT count(*) FROM pg_database WHERE datname = 'tfai_third'") == [(0,)]
     finally:
         q(cloud, "REVOKE tfai_app FROM cloud_owner GRANTED BY postgres")
+
+
+@pytest.mark.req("OPS-009")
+@pytest.mark.env_optional("throwaway PostgreSQL cluster")
+def test_a_backup_login_with_the_wrong_attributes_is_refused(cloud, tmp_path):
+    """WP-09a (ops/db/10_backup_roles.sql): an existing tfai_backup that could bypass row level security, or a cloud
+    owner that could act as the backup owner, stops the install before any migration."""
+    q(cloud, "ALTER ROLE tfai_backup BYPASSRLS")
+    try:
+        res = install(cloud, "tfai_fourth", tmp_path)
+        assert res.returncode != 0 and "E-ROLE-CONTRACT" in res.stdout + res.stderr, res.stdout[-1500:] + res.stderr[-1500:]
+        if q(cloud, "SELECT count(*) FROM pg_database WHERE datname = 'tfai_fourth'") == [(1,)]:
+            # 00_roles.sql creates the empty database before the backup role script runs: no migration ran in it
+            assert q(cloud, "SELECT to_regclass('public.django_migrations') IS NULL", "tfai_fourth") == [(True,)]
+    finally:
+        q(cloud, "ALTER ROLE tfai_backup NOBYPASSRLS")
+    q(cloud, "GRANT tfai_bk_owner TO cloud_owner WITH INHERIT FALSE, SET TRUE GRANTED BY postgres")
+    try:
+        res = install(cloud, "tfai_fifth", tmp_path)
+        assert res.returncode != 0 and "E-ROLE-CONTRACT" in res.stdout + res.stderr, res.stdout[-1500:] + res.stderr[-1500:]
+    finally:
+        # the owner's automatic ADMIN grant stays (it granted tfai_bk_owner to tfai_migrator); only SET is taken back
+        q(cloud, "REVOKE SET OPTION FOR tfai_bk_owner FROM cloud_owner GRANTED BY postgres")
+    assert ("tfai_bk_owner", "cloud_owner", True, False, False) in q(cloud, MEMBERSHIPS)

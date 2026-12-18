@@ -1,0 +1,40 @@
+{
+ "actual": "925 passed, 2 skipped (no Docker daemon), 0 failed",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs",
+ "commit": "82f5fa2c1b3f479193bc8f004feccc9a47259a4d",
+ "created_at": "2026-12-16T22:49:13Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_82f5fa2.log",
+  "sha256": "dc994c2de6cc84a7f8e8e53c69dc8f9d87dc1a8eea43314a2d70f09f40a809d1"
+ },
+ "reason": null,
+ "record_id": "EV-20261216T224913Z-6e9aec",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-015",
+  "NFR-013",
+  "OPS-003",
+  "NFR-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

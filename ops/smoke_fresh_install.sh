@@ -30,7 +30,7 @@ step "fresh venv from requirements.lock (--require-hashes)"
 "$WORK/venv/bin/python" -c 'import django,psycopg;print("django",django.get_version(),"psycopg",psycopg.__version__)'
 rnd() { "$WORK/venv/bin/python" -c 'import secrets;print(secrets.token_urlsafe(24))'; }
 export TFAI_DB_NAME="$DB" TFAI_PYTHON="$WORK/venv/bin/python"
-export TFAI_SECRET_KEY="$(rnd)" TFAI_OPERATOR_DB_PASSWORD="$(rnd)" TFAI_DB_PASSWORD="$(rnd)"
+export TFAI_SECRET_KEY="$(rnd)" TFAI_OPERATOR_DB_PASSWORD="$(rnd)" TFAI_DB_PASSWORD="$(rnd)" TFAI_BACKUP_DB_PASSWORD="$(rnd)"
 step "reset disposable test cluster"
 tfai_reset_cluster
 step "install_local.sh"

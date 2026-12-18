@@ -1,0 +1,33 @@
+{
+ "actual": "all four facts confirmed; follow-up queries show no probe schema, extension or role left",
+ "command": "rolled-back probes on the QA upgrade database of the Owner QA run of 70ebd09 (one DO block per probe ending in RAISE EXCEPTION) and follow-up queries",
+ "commit": "70ebd0989274e72309c5c8a4c09bcb9f451af9eb",
+ "created_at": "2026-12-16T21:56:31Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "postgresql": "17"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), through the Neon connector",
+  "role": "BUILDER"
+ },
+ "expected": "tfai_migrator installs pgcrypto in its own schema; the project owner creates tfai_bk_owner and tfai_backup and the grants; tfai_bk_owner reads a forced-RLS table fully; pg_database_size is readable; nothing stays",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/neon_qa_probe_20261216.log",
+  "sha256": "79e5602931f6a6729937397e7c9d4139efa223b43dce8329e4bb505da38d7bb7"
+ },
+ "reason": null,
+ "record_id": "EV-20261216T215631Z-9d835d",
+ "requirement_ids": [
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "BUILD",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

@@ -6,7 +6,9 @@ database the suite installed) or in a forward migration (Django's migration grap
 allow-list holds only technical tables that expire by design, the B-19 restore into an empty install and two R0
 migration steps; the Owner reset, archive and delete and the backup rotation join it with WP-09a. Reverse migrations
 are a rollback path, not product behaviour, and are not read. A planted function and a planted migration fail the
-check. No scheduled job exists: no Worker cron or scheduled handler and no scheduled job in the scope guard."""
+check. The only scheduled jobs are the two time triggers of the K4 backup agent in the Owner's Google account
+(WP-09a; TFAI-BDR-S3-001 §4, FSD FU-7, D-07): no Worker cron or scheduled handler exists, and the K4 agent moves to the
+Drive trash only the backup sets that K3's retention names after K3 logged each pruning."""
 import json
 import re
 from pathlib import Path
@@ -20,7 +22,7 @@ from .conftest import super_dsn, super_sql
 
 ROOT = Path(__file__).resolve().parent.parent
 
-REMOVES = re.compile(r"\bDELETE\s+FROM\s+(?:ONLY\s+)?(?:public\.)?\"?(?P<del>[a-z_0-9]+)"
+REMOVES = re.compile(r"\bDELETE\s+FROM\s+(?:ONLY\s+)?(?:public\.)?\"?(?P<del>[a-z_0-9%]+)"
                      r"|(?<!BEFORE )(?<!AFTER )(?<!OR )\bTRUNCATE\b|\bDROP\s+(?:TABLE|SCHEMA|DATABASE|OWNED)\s+(?:IF\s+EXISTS\s+)?(?P<drop>[a-z_0-9.]*)"
                      r"|\bDROP\s+COLUMN\b", re.I)
 
@@ -30,10 +32,26 @@ TECHNICAL = {
     "tfai_channel_nonce": "MCP channel replay window (R25), kept ten minutes",
     "tfai_web_login": "web sign-in state (R22, R23), kept ten minutes",
     "tfai_op_operation_txn": "Operator operation binding of one transaction (R23), kept one day",
+    "tfai_agent_nonce": "agent request replay window (WP-09a, FSD FU-1), kept ten minutes",
 }
 FUNCTIONS = {
     "tfai_op_truncate": "B-19 restore into a fresh install: operations/backup.py restore first checks that the instance "
                         "has no user and no company; executable by no application role",
+    # WP-09a backup rotation (TFAI-BDR-S3-001 §4): the staging table tfai_bk.backup_part holds only ciphertext copies
+    # of one backup set; no business row is removed. Executable by the tfai_backup login only.
+    "tfai_bk.release": "staging copy of a COMPLETE set, after K4 re-verified the whole set in the Owner's Drive "
+                       "(marker, manifest and every part hash equal; E-BK-DRIVE-NOT-VERIFIED otherwise)",
+    "tfai_bk.begin": "staging ciphertext left by an ABANDONED set (agent revoked), before the next set is made",
+    # WP-09a recovery (TFAI-BDR-S3-001 §10): the restore transaction into a fresh isolated target clears the target's
+    # own install-time rows before loading the set. It runs only after tfai_bk.restore_begin recorded the one attempt
+    # this database may ever hold, which refuses a database holding a user, a company or an earlier attempt.
+    "tfai_bk.restore_prepare": "the fresh target's own tables, in the one restore transaction (E-RECOVER-TARGET-NOT-EMPTY "
+                               "and E-RECOVER-TARGET-USED otherwise)",
+    # WP-09a increment D2, the Owner's reset and deletion of one company (FSD FU-33 (b) step 6, (c)): the only clearing
+    # of business rows. Reached only from the second confirmation (tfai_reset_confirm_do), executable by tfai_svc alone.
+    "tfai_bk.reset_execute": "the rows of one company that its restore-verified snapshot holds, in the confirming "
+                             "transaction after the stale check (E-RESET-STALE-BACKUP otherwise); the cleared counts "
+                             "equal the snapshot's and nothing of the company is left (E-RESET-RESIDUE otherwise)",
 }
 MIGRATION_STEPS = {
     ("sources", "0005_h2_custody", "DELETE FROM public.tfai_tool"): "catalogue rows of the retired upload tools (H-2)",
@@ -43,6 +61,9 @@ MIGRATION_STEPS = {
     ("proposals", "0004_wp01_settings", "DELETE FROM public.tfai_tool"):
         "catalogue rows of settings_change_propose and settings_change_decide (OR-13, replaced by the settings tools)",
     ("operations", "0006_h2_r22_corrections", "DELETE FROM public.tfai_web_login"): TECHNICAL["tfai_web_login"],
+    ("operations", "0012_wp09a_backup", "TRUNCATE"):
+        "the TRUNCATE privilege on the staging table tfai_bk.backup_part, granted to the backup owner for the two "
+        "rotation steps above; nothing is removed by the migration",
 }
 
 
@@ -58,9 +79,11 @@ def function_findings(rows):
 
 
 def installed_functions(sql):
-    return sql("SELECT p.proname, p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
-               "JOIN pg_language l ON l.oid = p.prolang WHERE n.nspname = 'public' AND l.lanname IN ('plpgsql', 'sql') "
-               "ORDER BY 1")
+    """Functions of the product schemas (public by bare name, tfai_bk qualified) with their source text."""
+    return sql("SELECT CASE n.nspname WHEN 'public' THEN p.proname::text ELSE n.nspname || '.' || p.proname END, "
+               "p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+               "JOIN pg_language l ON l.oid = p.prolang WHERE n.nspname IN ('public', 'tfai_bk') "
+               "AND l.lanname IN ('plpgsql', 'sql') ORDER BY 1")
 
 
 def forward_sql(op):
@@ -108,6 +131,21 @@ def test_installed_functions_remove_rows_only_where_allowed(bootstrapped):
     for role in ("tfai_app", "tfai_migrator"):  # tfai_svc owns it
         assert super_sql("SELECT has_function_privilege(%s, 'public.tfai_op_truncate(text[])', 'EXECUTE')",
                          [role])[0][0] is False, role
+        # the rotation steps: tfai_bk_owner owns them; no login executes them directly
+        for fn in ("tfai_bk.release(uuid, uuid, jsonb)", "tfai_bk.begin(uuid, integer)"):
+            assert super_sql("SELECT has_function_privilege(%s, %s, 'EXECUTE')", [role, fn])[0][0] is False, (role, fn)
+    # the reset executor: only the product function owner (the second confirmation) executes it
+    for role, may in (("tfai_app", False), ("tfai_migrator", False), ("tfai_backup", False), ("tfai_svc", True)):
+        assert super_sql("SELECT has_function_privilege(%s, 'tfai_bk.reset_execute(uuid)', 'EXECUTE')",
+                         [role])[0][0] is may, role
+    callers = {r[0] for r in super_sql("SELECT p.oid::regprocedure::text FROM pg_proc p "
+                                       "WHERE p.prosrc ~ 'tfai_bk\\.reset_execute\\M'")}
+    assert callers == {"tfai_reset_confirm_do(jsonb)"}, callers
+    # the tfai_backup login reaches them only through the signed tools (FSD FU-1: a valid agent signature first)
+    for fn in ("tfai_bk.release(uuid, uuid, jsonb)", "tfai_bk.begin(uuid, integer)"):
+        assert super_sql("SELECT has_function_privilege('tfai_backup', %s, 'EXECUTE')", [fn])[0][0] is False, fn
+    for fn in ("tfai_bk.agent_backup_release(jsonb, jsonb, text)", "tfai_bk.agent_backup_begin(jsonb, jsonb, text)"):
+        assert super_sql("SELECT has_function_privilege('tfai_backup', %s, 'EXECUTE')", [fn])[0][0] is True, fn
 
 
 @pytest.mark.req("NFR-013")
@@ -118,9 +156,12 @@ def test_a_planted_deleting_function_fails_the_check(bootstrapped):
                       "$fn$ BEGIN DELETE FROM public.tfai_txn_line WHERE false; END $fn$")
             c.execute("CREATE FUNCTION public.tfai_zz_planted_truncate() RETURNS void LANGUAGE sql AS "
                       "$fn$ TRUNCATE public.tfai_audit_event $fn$")
+            c.execute("CREATE FUNCTION public.tfai_zz_planted_dynamic() RETURNS void LANGUAGE plpgsql AS "
+                      "$fn$ BEGIN EXECUTE format('DELETE FROM %I WHERE false', 'tfai_txn_line'); END $fn$")
             rows = c.execute("SELECT p.proname, p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
                              "WHERE n.nspname = 'public' AND p.proname LIKE 'tfai_zz_planted%'").fetchall()
     assert sorted(function_findings(rows)) == [("tfai_zz_planted", "DELETE FROM public.tfai_txn_line"),
+                                               ("tfai_zz_planted_dynamic", "DELETE FROM %I"),
                                                ("tfai_zz_planted_truncate", "TRUNCATE")]
 
 
@@ -157,9 +198,13 @@ def test_a_planted_migration_that_deletes_fails_the_check():
 
 
 @pytest.mark.req("NFR-013")
-def test_no_scheduled_job_exists():
+def test_the_only_scheduled_jobs_are_the_k4_backup_triggers():
     guard = json.loads((ROOT / "governance" / "TFAI_Scope_Guard.json").read_text(encoding="utf-8"))
-    assert guard["scheduled_jobs"] == {}
+    assert set(guard["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue"}
+    agent = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "agent").rglob("*.js"))
+    assert agent == ["agent/k4/backup.js"]
+    assert re.findall(r"newTrigger\(\s*([^)]*)\)", (ROOT / agent[0]).read_text(encoding="utf-8")) == [
+        "'tfaiBackupNight'", "'tfaiBackupContinue'"]
     toml = (ROOT / "worker" / "wrangler.toml").read_text(encoding="utf-8")
     assert "[triggers]" not in toml and "crons" not in toml
     for f in (ROOT / "worker" / "src").glob("*.js"):

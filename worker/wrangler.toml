@@ -2,7 +2,8 @@
 # Secrets (set by the Owner with `wrangler secret put`): DATABASE_URL (role tfai_app), GOOGLE_CLIENT_ID,
 # GOOGLE_CLIENT_SECRET, TFAI_CHANNEL_KEY (REV-024: the MCP grant-proof key; the same key is recorded in the
 # database with `manage.py tfai_channel_key`), DAILY_LOG_URL (OPS-013: the Daily Log link shown by /app/status; never in
-# the repository). H-2 §1, §12: no object store (R2 removed, no card: D-01) and no Google Drive access.
+# the repository), BACKUP_DATABASE_URL (WP-09a, BDR §2: the tfai_backup login of the backup module /agent/v1/*; read by
+# worker/src/backup.js only). H-2 §1, §12: no object store (R2 removed, no card: D-01) and no Google Drive access.
 name = "taxfinanceai"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
@@ -13,8 +14,8 @@ PUBLIC_ORIGIN = ""        # e.g. https://taxfinanceai.<account>.workers.dev (set
 # H-2 §9 H-01: this build's binding, from `manage.py tfai_contract` at release time (not secrets)
 INSTANCE_UID = ""
 CONTRACT_DIGEST = ""
-SCHEMA_HEAD_MIN = "6"
-SCHEMA_HEAD_MAX = "6"
+SCHEMA_HEAD_MIN = "9"
+SCHEMA_HEAD_MAX = "9"
 DEPLOY_EPOCH = "1"
 DATA_CLASS = "SYNTHETIC"   # REAL only after tfai_real_data_admit (then build and deploy again)
 

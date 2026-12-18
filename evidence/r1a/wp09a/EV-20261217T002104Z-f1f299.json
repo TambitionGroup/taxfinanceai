@@ -1,0 +1,28 @@
+{
+ "actual": "not run",
+ "command": "qa_run.sh <commit> --k4; docs/runbook/TFAI_K4_Backup_Setup.md (Apps Script project, two nights); qa_run.sh <commit> --k4-check; --k4-revoke; refused night; --k4-check",
+ "commit": "70fa4218b06e8b19bc292690567d364e436d0c28",
+ "created_at": "2026-12-17T00:21:04Z",
+ "environment": {
+  "kind": "QA_WORKER",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "K4 on real Google Drive against the QA Worker and QA Neon project: set written, completed, re-verified in Drive and released; skipped when unchanged; refused after revocation",
+ "issue_links": [],
+ "output": null,
+ "reason": "Owner-run step at the end of increment C (decision 2026-12-16 20:54 UTC); the builder container reaches neither Google nor Neon nor Cloudflare",
+ "record_id": "EV-20261217T002104Z-f1f299",
+ "requirement_ids": [
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": "BACKUP_CHECK",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

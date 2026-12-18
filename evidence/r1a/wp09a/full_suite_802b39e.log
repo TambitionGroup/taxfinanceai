@@ -1,0 +1,46 @@
+COMMIT 802b39e4f0d1de7738a88c0a9ff40a2a4b4e98e1
+2026-12-17T00:01:02Z
+git status --porcelain: 0 changed paths
+$ TFAI_PG_BIN=<pg17>/bin TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying operations.0010_p1_phase1... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying tenancy.0013_wp00_single_user... OK
+  Applying operations.0011_wp00_scope_guard... OK
+  Applying proposals.0003_wp01_field_rules... OK
+  Applying api.0012_wp01_api_call... OK
+  Applying proposals.0004_wp01_settings... OK
+  Applying proposals.0005_wp01_cpa_authorization... OK
+  Applying proposals.0006_wp01_settings_rendition... OK
+  Applying operations.0012_wp09a_backup... OK
+  Applying operations.0013_wp09a_restore... OK
+  Applying operations.0014_wp09a_agent... OK
+  Applying sources.0007_wp01_masking... OK
+INSTALL_OK db=tfai_test_main
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 22%]
+.................................................ss..................... [ 30%]
+........................................................................ [ 38%]
+........................................................................ [ 45%]
+........................................................................ [ 53%]
+........................................................................ [ 61%]
+........................................................................ [ 68%]
+........................................................................ [ 76%]
+........................................................................ [ 83%]
+........................................................................ [ 91%]
+........................................................................ [ 99%]
+.......                                                                  [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_c03_runtime_config.py:235: docker daemon unavailable
+SKIPPED [1] tests/test_c03_runtime_config.py:266: docker daemon unavailable
+941 passed, 2 skipped in 651.59s (0:10:51)
+exit=0
+2026-12-17T00:11:59Z

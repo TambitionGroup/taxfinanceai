@@ -1,0 +1,41 @@
+{
+ "actual": "973 passed, 2 skipped (docker daemon unavailable), 0 failed, at the merge of part 1's review corrections (WP-01 c208188, WP-09a W9A1-REV-001 at 88ca65d and its evidence 7b0f5db) with the two-step pruning carried into migrations 0015 and 0017, their reverse scripts, the status view and S12",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs",
+ "commit": "7f281d11d10ece228257a61e6e5f6627684d8795",
+ "created_at": "2026-12-17T15:54:18Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_7f281d1.log",
+  "sha256": "4608027a1d7619cb72da8f75e85869a217cbb3b7be4812829f04c294b7f2f218"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T155418Z-347d51",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-016",
+  "NFR-013",
+  "OPS-013",
+  "UI-017",
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

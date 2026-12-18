@@ -1,0 +1,38 @@
+{
+ "actual": "971 passed, 2 skipped (docker daemon unavailable). Includes the new closed-guard agent test (test_the_agent_surface_is_closed), the backup-login egress Node test and the merged WP-00 corrections' tests",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs (the r1a/wp-09a-backup worktree at 9eba7f3, .venv linked to the checkout's environment)",
+ "commit": "9eba7f3875bf928210f8da2e06b203fafd0534bb",
+ "created_at": "2026-12-17T18:46:04Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; environment skips named",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_9eba7f3.log",
+  "sha256": "bc131b87956700702afe66a160adff48b0c331fb09d9f454e2911e737c9f4d3f"
+ },
+ "reason": null,
+ "record_id": "EV-20261217T184604Z-b9273c",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-015",
+  "OPS-006"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

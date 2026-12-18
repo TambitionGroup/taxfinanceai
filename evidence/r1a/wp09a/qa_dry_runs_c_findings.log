@@ -1,0 +1,101 @@
+# Builder dry runs of release/qa/qa_run.sh --k4 on the simulated QA project before the passing sequence at 2a543da
+# (qa_k4_dry_run_2a543da.log). Local PostgreSQL 17.12 with a non-superuser owner holding the neon_superuser memberships;
+# npx wrangler and the Worker's HTTP answers replaced by stand-ins without network. Scratch paths shown as <scratch>.
+#
+# Run 1 at 0d6e111: INTERRUPT stopped. The R0 tree's ops/db/00_roles.sql refuses the WP-09a membership tfai_bk_owner ->
+#   tfai_migrator that the ROLES step of the UPGRADE phase had created cluster-wide. Product finding: the R0 worlds are now
+#   installed with the release's 00_roles.sql after tools/r0_roles.py checked that it differs from R0's only by the WP-09a
+#   allowance (cd71b5d).
+# Run 2 at cd71b5d: WORKER stopped inside the stand-in for npx (it returned 1 for the non-backup secrets). Harness finding;
+#   the stand-in was fixed, the script unchanged.
+# Run 3 at cd71b5d: K4 stopped: gpg-agent could not create its socket because the GnuPG home under the long state
+#   directory exceeded the 108-byte socket path limit. Product finding: the test key is made in a short temporary GnuPG
+#   home and kept as public.asc and secret.asc (4711eae).
+# Run 4 at 4711eae: --k4 all PASS; the first --k4-check failed to compile a jq expression (an object value with a
+#   comparison needs parentheses). Product finding, fixed in 2a543da; the passing sequence follows in the other log.
+
+## run 1
+
+== 1/8 Precheck
+run directory: <scratch>/qa-state/runs/20261216T234939Z
+
+== 2/8 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/8 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 0d6e111 (schema head 8)
+
+== 4/8 UPGRADE: R0 with synthetic data, then release/upgrade.sh of 0d6e111
+database tfai_qa_0d6e111_u12162349: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+UPGRADE: PASS 
+
+== 5/8 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+psql:ops/db/00_roles.sql:52: ERROR:  E-ROLE-CONTRACT: role membership(s) tfai_bk_owner -> tfai_migrator differ from the contract; refusing to change them
+CONTEXT:  PL/pgSQL function inline_code_block line 23 at RAISE
+STOP: R0 install of tfai_qa_0d6e111_k12162349 failed (log <scratch>/qa-state/runs/20261216T234939Z/install_k.log)
+exit=1
+
+## run 2
+
+== 1/8 Precheck
+run directory: <scratch>/qa-state/runs/20261216T235136Z
+
+== 2/8 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/8 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit cd71b5d (schema head 8)
+
+== 4/8 UPGRADE: R0 with synthetic data, then release/upgrade.sh of cd71b5d
+database tfai_qa_cd71b5d_u12162351: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+UPGRADE: PASS 
+
+== 5/8 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/8 WORKER: deploy taxfinanceai-qa from cd71b5d against tfai_qa_cd71b5d_u12162351
+sh: 0: getcwd() failed: No such file or directory
+exit=1
+
+## run 3
+
+== 1/8 Precheck
+run directory: <scratch>/qa-state/runs/20261216T235217Z
+
+== 2/8 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/8 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit cd71b5d (schema head 8)
+
+== 4/8 UPGRADE: R0 with synthetic data, then release/upgrade.sh of cd71b5d
+database tfai_qa_cd71b5d_u12162352: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+UPGRADE: PASS 
+
+== 5/8 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/8 WORKER: deploy taxfinanceai-qa from cd71b5d against tfai_qa_cd71b5d_u12162352
+Deployed taxfinanceai-qa (version 11111111-2222-3333-4444-555555555555)
+WORKER: PASS 
+
+== 7/8 K4: test key, backup agent and registration code on tfai_qa_cd71b5d_u12162352
+STOP: gpg could not make the test key (log <scratch>/qa-state/k4/20261216T235217Z/gpg.log)
+exit=1
+
+## run 4, then qa_run.sh 4711eae --k4-check
+
+== 1/8 Precheck
+run directory: <scratch>/qa-state/runs/20261216T235558Z
+
+== 2/8 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/8 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit 4711eae (schema head 8)
+
+== 4/4 K4 CHECK: what the backup agent did on tfai_qa_4711eae_u12162354
+jq: error: syntax error, unexpected ==, expecting '}' (Unix shell quoting issues?) at <top-level>, line 9:
+     no_refused_tool_call: ([$r[] | select(.outcome == "REFUSED")] | length) == 0,
+jq: 1 compile error
+exit=3

@@ -1,0 +1,136 @@
+COMMIT 82f5fa2c1b3f479193bc8f004feccc9a47259a4d
+2026-12-16T22:46:35Z
+git status --porcelain: 0 changed paths
+$ ops/run_tests.sh -p no:cacheprovider -rfEs -v tests/test_wp09a_backup.py tests/test_wp09a_recover.py
+TEST_CLUSTER_RESET
+System check identified no issues (0 silenced).
+Operations to perform:
+  Apply all migrations: api, auth, banking, contenttypes, core, delivery, exceptions, ledger, operations, proposals, sessions, skills, sources, tenancy, workpapers, workspace
+Running migrations:
+  Applying sessions.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying tenancy.0001_b01_instance... OK
+  Applying tenancy.0002_b02_tenancy_tables... OK
+  Applying tenancy.0003_b02_rls... OK
+  Applying tenancy.0004_b03_invitation_entitlement... OK
+  Applying tenancy.0005_b03_membership_admin... OK
+  Applying tenancy.0006_b01_runtime_reads_migration_state... OK
+  Applying tenancy.0007_c01_active_account... OK
+  Applying tenancy.0008_c07_membership_bootstrap... OK
+  Applying tenancy.0009_c01_lock_protocol... OK
+  Applying tenancy.0010_c01_membership_identity... OK
+  Applying sources.0001_initial... OK
+  Applying sources.0002_rls... OK
+  Applying exceptions.0001_initial... OK
+  Applying exceptions.0002_rls... OK
+  Applying sources.0003_s02r_integrity... OK
+  Applying exceptions.0003_s02r_integrity... OK
+  Applying api.0001_api_call... OK
+  Applying exceptions.0004_h1_tools... OK
+  Applying sources.0004_h1_tools... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_currency_seed... OK
+  Applying banking.0001_banking... OK
+  Applying proposals.0001_proposals... OK
+  Applying ledger.0001_ledger... OK
+  Applying workspace.0001_workspace... OK
+  Applying tenancy.0011_b11a_maintenance_mode... OK
+  Applying api.0002_b11a_maintenance... OK
+  Applying skills.0001_skills... OK
+  Applying api.0003_s03r_connection... OK
+  Applying proposals.0002_s03r_corrections... OK
+  Applying banking.0002_coverage... OK
+  Applying workpapers.0001_workpapers... OK
+  Applying workpapers.0002_checklist... OK
+  Applying delivery.0001_delivery... OK
+  Applying skills.0002_skill_v2... OK
+  Applying skills.0003_handoff... OK
+  Applying proposals.0002_settings... OK
+  Applying tenancy.0012_b19_restore_state... OK
+  Applying operations.0001_quarantine... OK
+  Applying api.0003_b19_quarantine_call... OK
+  Applying operations.0002_export... OK
+  Applying api.0004_worker... OK
+  Applying skills.0004_manual_provider... OK
+  Applying operations.0003_rev012... OK
+  Applying sources.0005_h2_custody... OK
+  Applying sources.0006_h2_i2... OK
+  Applying skills.0005_r14_manual_result... OK
+  Applying operations.0004_h2_i3_export... OK
+  Applying api.0005_h2_i4_hardening... OK
+  Applying operations.0005_h2_i5_admission... OK
+  Applying operations.0006_h2_r22_corrections... OK
+  Applying operations.0007_h2_r23_corrections... OK
+  Applying api.0006_r22_api_dispatch... OK
+  Applying api.0007_r23_api_dispatch... OK
+  Applying operations.0008_h2_r24_corrections... OK
+  Applying operations.0009_r16_release_gate... OK
+  Applying operations.0010_p1_phase1... OK
+  Applying api.0008_r24_api_dispatch... OK
+  Applying api.0009_r25_mcp_entry... OK
+  Applying api.0010_r26_mcp_entry... OK
+  Applying api.0011_r27_mcp_entry... OK
+  Applying tenancy.0013_wp00_single_user... OK
+  Applying operations.0011_wp00_scope_guard... OK
+  Applying proposals.0003_wp01_field_rules... OK
+  Applying api.0012_wp01_api_call... OK
+  Applying proposals.0004_wp01_settings... OK
+  Applying proposals.0005_wp01_cpa_authorization... OK
+  Applying proposals.0006_wp01_settings_rendition... OK
+  Applying operations.0012_wp09a_backup... OK
+  Applying operations.0013_wp09a_restore... OK
+  Applying sources.0007_wp01_masking... OK
+INSTALL_OK db=tfai_test_main
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/user/taxfinanceai/.venv/bin/python
+TFAI_RUN_ID=adhoc-0f144e COMMIT=82f5fa2c1b3f479193bc8f004feccc9a47259a4d
+rootdir: /home/user/taxfinanceai
+configfile: pytest.ini
+collecting ... collected 30 items
+
+tests/test_wp09a_backup.py::test_install_registers_a_class_for_every_table_and_one_public_key PASSED [  3%]
+tests/test_wp09a_backup.py::test_a_table_without_a_class_stops_the_backup PASSED [  6%]
+tests/test_wp09a_backup.py::test_night_1_interrupted_upload_leaves_one_open_set_and_nothing_in_drive_marked PASSED [ 10%]
+tests/test_wp09a_backup.py::test_night_2_resumes_completes_releases_and_skips_an_unchanged_night PASSED [ 13%]
+tests/test_wp09a_backup.py::test_night_3_lost_completion_notice_is_reconciled_the_next_night PASSED [ 16%]
+tests/test_wp09a_backup.py::test_a_drive_report_that_does_not_match_the_manifest_blocks_release PASSED [ 20%]
+tests/test_wp09a_backup.py::test_capacity_refusal_reports_figures_and_changes_nothing PASSED [ 23%]
+tests/test_wp09a_backup.py::test_night_5_third_rotation_and_drive_keeps_every_set PASSED [ 26%]
+tests/test_wp09a_backup.py::test_the_set_is_tfai_backup_3_encrypted_to_the_key_and_reproduces_the_database PASSED [ 30%]
+tests/test_wp09a_backup.py::test_a_set_is_one_snapshot_under_concurrent_writes PASSED [ 33%]
+tests/test_wp09a_backup.py::test_begin_refuses_without_repeatable_read_bad_batch_authority_key_or_when_busy PASSED [ 36%]
+tests/test_wp09a_backup.py::test_begin_waits_for_maintenance_or_a_restore_holding_the_fence PASSED [ 40%]
+tests/test_wp09a_backup.py::test_a_schema_change_committed_after_the_snapshot_of_begin_refuses_the_night PASSED [ 43%]
+tests/test_wp09a_backup.py::test_backup_login_reaches_five_functions_and_no_table PASSED [ 46%]
+tests/test_wp09a_backup.py::test_revocation_waits_for_a_running_call_and_abandons_the_open_set PASSED [ 50%]
+tests/test_wp09a_backup.py::test_company_digest_covers_the_company_tables_and_changes_only_for_that_company PASSED [ 53%]
+tests/test_wp09a_backup.py::test_schema_fingerprint_is_equal_on_a_fresh_install_of_the_same_release PASSED [ 56%]
+tests/test_wp09a_backup.py::test_roles_check_and_writes_refused_in_maintenance PASSED [ 60%]
+tests/test_wp09a_backup.py::test_issue_0027_operator_backup_reads_every_row_through_the_backup_owner PASSED [ 63%]
+tests/test_wp09a_recover.py::test_list_and_verify_read_the_set_without_the_key PASSED [ 66%]
+tests/test_wp09a_recover.py::test_a_damaged_missing_or_extra_file_or_a_second_marker_is_refused PASSED [ 70%]
+tests/test_wp09a_recover.py::test_a_consistently_forged_manifest_with_a_part_gap_or_a_wrong_file_name_is_refused PASSED [ 73%]
+tests/test_wp09a_recover.py::test_tfai_backup_2_archives_zip_files_and_other_formats_are_refused_with_e_bk_format PASSED [ 76%]
+tests/test_wp09a_recover.py::test_the_wrong_private_key_a_public_key_and_a_damaged_ciphertext_are_refused PASSED [ 80%]
+tests/test_wp09a_recover.py::test_a_target_of_another_release_too_small_or_not_fresh_is_refused_and_left_unused PASSED [ 83%]
+tests/test_wp09a_recover.py::test_verify_company_restores_into_a_fresh_target_and_reproduces_the_company_digest PASSED [ 86%]
+tests/test_wp09a_recover.py::test_a_used_target_is_refused_and_a_change_after_the_set_gives_another_company_digest PASSED [ 90%]
+tests/test_wp09a_recover.py::test_a_failed_restore_marks_the_target_failed_rolls_everything_back_and_the_target_is_never_reused PASSED [ 93%]
+tests/test_wp09a_recover.py::test_a_database_with_a_user_is_not_a_restore_target PASSED [ 96%]
+tests/test_wp09a_recover.py::test_step_17_one_restored_company_is_released_with_fresh_credentials_and_the_others_stay_quarantined PASSED [100%]
+
+======================== 30 passed in 73.50s (0:01:13) =========================
+exit=0

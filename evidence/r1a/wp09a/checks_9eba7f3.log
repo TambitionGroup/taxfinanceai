@@ -1,0 +1,19 @@
+COMMIT 9eba7f3875bf928210f8da2e06b203fafd0534bb
+2026-12-17T18:45:31Z
+git status --porcelain: 0 changed paths
+$ tools/id_consistency.py --pre-deployment R1a --work-packet WP-09a
+PRE_DEPLOYMENT: OPS-016 (WP-09a): no Code_Ref and no Test_Ref
+ID_CONSISTENCY FAIL
+exit=1
+$ tools/id_consistency.py
+ID_CONSISTENCY PASS
+exit=0
+$ tools/field_rules.py --check
+field rules: up to date
+exit=0
+$ tools/issue_log.py
+ISSUE_LOG PASS (27 issue(s))
+exit=0
+$ tools/scope_guard.py
+SCOPE_GUARD PASS: Worker routes, scheduled jobs, Operator commands, hosts, the reviewed Worker, agent and product network surfaces and the egress allowlists match the registry (catalogue tools and harness routes: tests/test_wp00_scope_guard.py)
+exit=0

@@ -29,7 +29,7 @@ test('WP00-REV-002: only egress.js refers to the global fetch; the entry point a
 });
 test('wrangler.toml holds no secret values', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  for (const k of ['DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL']) {
+  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL']) {
     assert.doesNotMatch(t, new RegExp(`^\\s*${k}\\s*=`, 'm'), k);
   }
 });
@@ -42,4 +42,21 @@ test('H-2 §12: no R2 binding, R2 secret, presigning library or Drive API anywhe
     const src = readFileSync(new URL(f, dir), 'utf8');
     assert.doesNotMatch(src, /aws4fetch|BLOBS|R2_|googleapis\.com\/drive|drive\.readonly|drive\.file/, f);
   }
+});
+test('WP-09a BDR §2: only the backup module names the backup login secret, and only app.js routes to it', () => {
+  const named = [];
+  const importers = [];
+  for (const f of readdirSync(dir)) {
+    const src = readFileSync(new URL(f, dir), 'utf8');
+    if (src.includes('BACKUP_DATABASE_URL')) named.push(f);
+    if (/from '\.\/backup\.js'/.test(src)) importers.push(f);
+  }
+  assert.deepEqual(named, ['backup.js']);
+  assert.deepEqual(importers, ['app.js']);
+  const app = readFileSync(new URL('app.js', dir), 'utf8');
+  // the agent route is decided before the secret is removed; nothing else sees the Worker's own environment
+  const route = app.indexOf("path.startsWith('/agent/v1/')");
+  const strip = app.indexOf('const env = withoutBackupSecret(workerEnv);');
+  assert.ok(route > 0 && strip > route, 'agent route first, then the stripped environment');
+  assert.equal(app.match(/workerEnv/g).length, 4, 'workerEnv is used only by the agent route and the strip');
 });
