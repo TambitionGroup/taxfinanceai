@@ -1,8 +1,8 @@
 -- TaxFinanceAI: cluster roles and database (run once by a PostgreSQL superuser).
--- Usage:
---   psql "$TFAI_PG_SUPER_URL" -v ON_ERROR_STOP=1 \
---        -v dbname=tfai -v migrator_password=... -v app_password=... \
---        -f ops/db/00_roles.sql
+-- Usage, with the two passwords in the environment variables TFAI_OPERATOR_DB_PASSWORD and TFAI_DB_PASSWORD,
+-- never on a command line (ops/install_local.sh runs it this way; R0's install script used -v variables):
+--   printf '%s\n' '\getenv migrator_password TFAI_OPERATOR_DB_PASSWORD' '\getenv app_password TFAI_DB_PASSWORD' \
+--     '\i ops/db/00_roles.sql' | psql "$TFAI_PG_SUPER_URL" -X -v ON_ERROR_STOP=1 -v dbname=tfai
 --
 -- C-04 (FSD 0.3 FC-10.11; QA-S01-003): this bootstrap never ALTERs an existing
 -- role. Every check runs before any change:

@@ -62,8 +62,11 @@ if [ -n "${TFAI_PG_ADMIN_URL:-}" ]; then
     echo "E-BK-ROLES-MISSING: TFAI_BACKUP_DB_PASSWORD is required with TFAI_PG_ADMIN_URL" >&2
     fail ROLES
   fi
-  psql "$TFAI_PG_ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -v backup_password="$TFAI_BACKUP_DB_PASSWORD" \
-    -f ops/db/10_backup_roles.sql > "$DIR/roles_script.log" || fail ROLES
+  # The first-time tfai_backup password never goes on a command line: psql takes it from its environment.
+  psql "$TFAI_PG_ADMIN_URL" -X -q -v ON_ERROR_STOP=1 > "$DIR/roles_script.log" <<'SQL' || fail ROLES
+\getenv backup_password TFAI_BACKUP_DB_PASSWORD
+\i ops/db/10_backup_roles.sql
+SQL
 fi
 manage tfai_bk roles-grant > "$DIR/roles.json" || fail ROLES
 log ROLES OK

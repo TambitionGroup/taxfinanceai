@@ -7,6 +7,7 @@ ops/install_local.sh against a throwaway PostgreSQL cluster (never the shared te
 administrator is such a role, and checks the role contract afterwards.
 """
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -16,6 +17,8 @@ from pathlib import Path
 
 import psycopg
 import pytest
+
+from .conftest import psql_spy
 
 ROOT = Path(__file__).resolve().parent.parent
 PG_BIN = os.environ.get("TFAI_PG_BIN", "/opt/pg17pkg/node_modules/@embedded-postgres/linux-x64/native/bin")
@@ -78,7 +81,10 @@ def cloud(tmp_path_factory):
 
 
 def install(cloud, db, tmp_path):
+    """Runs ops/install_local.sh with a psql that records its arguments (tmp_path / "psql_argv.log")."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PG", "TFAI_"))}
+    spy, _ = psql_spy(tmp_path)
+    env["PATH"] = f"{spy}:{env['PATH']}"
     env.update(cloud["pw"], TFAI_PG_SUPER_URL=cloud["owner"], TFAI_DB_HOST="127.0.0.1", TFAI_DB_PORT=str(cloud["port"]),
                TFAI_DB_NAME=db, TFAI_SECRET_KEY=secrets.token_urlsafe(32),
                TFAI_STARTUP_BLOB_CHECK="0", TFAI_PYTHON=str(ROOT / ".venv" / "bin" / "python"))
@@ -117,6 +123,17 @@ def test_install_succeeds_for_a_non_superuser_cloud_owner_and_leaves_it_no_role_
                                      ("tfai_migrator", "cloud_owner", True, False, False),
                                      ("tfai_svc", "cloud_owner", True, False, False),
                                      ("tfai_svc", "tfai_migrator", False, False, True)]
+    # The role passwords reached the roles through psql's environment, never through a command line (WP-09a, §12 of
+    # the build note): every psql call is recorded, none carries a password, and each login works with its password.
+    argv = (tmp_path / "psql_argv.log").read_text()
+    assert argv.count("--END--") == ROLE_PASSWORD_SCRIPTS["ops/install_local.sh"]  # every call went through the spy
+    for name, value in cloud["pw"].items():
+        assert value not in argv, f"{name} was on a psql command line"
+    for role, name in (("tfai_migrator", "TFAI_OPERATOR_DB_PASSWORD"), ("tfai_app", "TFAI_DB_PASSWORD"),
+                       ("tfai_backup", "TFAI_BACKUP_DB_PASSWORD")):
+        with psycopg.connect(host="127.0.0.1", port=cloud["port"], dbname="tfai", user=role,
+                             password=cloud["pw"][name]) as c:
+            assert c.execute("SELECT current_user").fetchone() == (role,)
 
 
 @pytest.mark.tid("T12-09")
@@ -161,3 +178,87 @@ def test_a_backup_login_with_the_wrong_attributes_is_refused(cloud, tmp_path):
         # the owner's automatic ADMIN grant stays (it granted tfai_bk_owner to tfai_migrator); only SET is taken back
         q(cloud, "REVOKE SET OPTION FOR tfai_bk_owner FROM cloud_owner GRANTED BY postgres")
     assert ("tfai_bk_owner", "cloud_owner", True, False, False) in q(cloud, MEMBERSHIPS)
+
+
+# W9APW-REV-002: every psql spelling of a variable switch (-v NAME=, -vNAME=, --set=NAME=, --set NAME=, --variable=NAME=,
+# --variable NAME=, and the same as separate Python list items) whose variable name looks like a secret.
+_SECRET_SWITCH = re.compile(r"""(?i)(?<![\w-])(?:-v|--set|--variable)(?:=|\s*|['"]\s*,\s*)['"]?"""
+                            r"""(\w*(?:password|passwd|pwd|secret|token|credential|api_?key)\w*)\s*=""")
+# a command word that names psql: the bare name (found on PATH, so psql_spy sees it) or a path or variable (not seen)
+_PSQL_WORD = re.compile(r"""(?i)[^\s"'();|&<>]*psql(?![\w.-])""")
+# the two scripts that hand psql the role passwords, and how many psql calls each makes
+ROLE_PASSWORD_SCRIPTS = {"ops/install_local.sh": 2, "release/upgrade.sh": 1}
+
+
+def _commands(text):
+    """(first line number, command) for each logical line: backslash continuations joined, comment lines left out."""
+    out, buf, start = [], "", None
+    for n, line in enumerate(text.splitlines(), 1):
+        if not buf and line.lstrip().startswith("#"):
+            continue
+        start = start or n
+        if line.endswith("\\"):
+            buf += line[:-1] + " "
+            continue
+        out.append((start, buf + line))
+        buf, start = "", None
+    if buf:
+        out.append((start, buf))
+    return out
+
+
+def secret_switches(text):
+    """(line, variable name) for every psql variable switch whose name looks like a secret."""
+    return [(n, m.group(1)) for n, cmd in _commands(text) for m in _SECRET_SWITCH.finditer(cmd)]
+
+
+def psql_words(text):
+    """Every command word that names psql, as written."""
+    return [m.group(0) for _, cmd in _commands(text) for m in _PSQL_WORD.finditer(cmd)]
+
+
+@pytest.mark.req("OPS-009")
+def test_the_psql_secret_guard_finds_every_switch_spelling_and_leaves_the_harmless_ones():
+    """W9APW-REV-002: the guard's own synthetic cases."""
+    unsafe = ['psql "$U" -v backup_password="$X" -f f.sql',
+              'psql "$U" --set=backup_password=synthetic',
+              'psql "$U" --set backup_password=synthetic',
+              'psql "$U" --variable=app_pwd=synthetic',
+              'psql "$U" --variable app_secret=synthetic',
+              'psql "$U" -vapi_token=synthetic',
+              'psql "$U" -v backup_password =synthetic',
+              'psql "$U" -X -v ON_ERROR_STOP=1 \\\n  -v migrator_password="$P" -f ops/db/00_roles.sql',
+              'subprocess.run(["psql", url, "-v", "backup_password=synthetic"])',
+              'subprocess.run(["psql", url, "--set", "app_credential=synthetic"])']
+    for case in unsafe:
+        assert secret_switches(case), case
+    harmless = ['psql "$U" -X -q -v ON_ERROR_STOP=1 -v dbname="$TFAI_DB_NAME" <<\'SQL\'',
+                '\\getenv backup_password TFAI_BACKUP_DB_PASSWORD',
+                'PGPASSWORD="$pass" psql -h 127.0.0.1 -U tfai_app -d postgres -XAtc "SELECT 1"',
+                'psql --version',
+                '# psql "$U" -v backup_password=synthetic (a comment)',
+                'grep -v ON_ERROR_STOP=1 file']
+    for case in harmless:
+        assert not secret_switches(case), case
+    assert psql_words('psql "$U" -c "SELECT 1"') == ["psql"]
+    assert psql_words('/usr/lib/postgresql/17/bin/psql "$U"') == ["/usr/lib/postgresql/17/bin/psql"]
+    assert psql_words('"$PG_BIN/psql" "$U"') == ["$PG_BIN/psql"]
+    assert psql_words('$PSQL "$U"') == ["$PSQL"]
+    assert psql_words('[ "$PSQL_MAJOR" -ge 16 ]') == []
+
+
+@pytest.mark.req("OPS-009")
+def test_no_install_or_release_script_puts_a_secret_on_a_psql_command_line():
+    """WP-09a (build note §12): ops/ and release/ scripts give psql a password only through its environment
+    (\\getenv), never as a variable switch, which any local user can read while psql runs."""
+    files = sorted(p for d in ("ops", "release") for pattern in ("*.sh", "*.py") for p in (ROOT / d).rglob(pattern))
+    bad = [f"{p.relative_to(ROOT)}:{n} {name}" for p in files for n, name in secret_switches(p.read_text())]
+    assert len(files) > 5 and not bad, bad
+
+
+@pytest.mark.req("OPS-009")
+def test_the_role_password_scripts_call_the_psql_found_on_path():
+    """W9APW-REV-002: the scripts that hand psql the role passwords call it by its bare name, so the recording psql
+    of the install and upgrade tests sees every call (they also count the calls)."""
+    for script, calls in ROLE_PASSWORD_SCRIPTS.items():
+        assert psql_words((ROOT / script).read_text()) == ["psql"] * calls, script

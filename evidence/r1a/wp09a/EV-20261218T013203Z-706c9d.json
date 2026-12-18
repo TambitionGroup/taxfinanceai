@@ -1,0 +1,38 @@
+{
+ "actual": "1002 passed, 2 skipped (docker daemon unavailable), 0 failed; among them the install test with no password on any psql command line and each login working with its password, the static test, and the ISSUE-0027 upgrade's ROLES step without the tfai_backup password on a command line",
+ "command": "TFAI_PG_BIN=<embedded PostgreSQL 17.12 bin> TFAI_PG_RUN_AS=postgres ops/run_tests.sh -q -p no:cacheprovider -rfEs (the r1a/wp-09a-psql-password worktree at 315a1b7, .venv linked to the checkout's environment)",
+ "commit": "315a1b75b3070a239c0450bb8f96017309229cd5",
+ "created_at": "2026-12-18T01:32:03Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "embedded-postgres": "17.12.0-beta.19",
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; environment skips named",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_315a1b7.log",
+  "sha256": "ca07415ad00f2795319c9151280583af45e85e7af6ca368d217a8fe7ef2af85d"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T013203Z-706c9d",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-010",
+  "OPS-002"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

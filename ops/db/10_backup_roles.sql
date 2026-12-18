@@ -3,8 +3,9 @@
 -- neondb_owner) after ops/db/00_roles.sql on a fresh install, and before the migrations of this release on an
 -- existing one (release/upgrade.sh step ROLES). Cluster-wide: it changes roles only, never a database; the
 -- database privileges (CONNECT, schema tfai_bk, EXECUTE grants) come from migration operations 0012.
--- Usage:
---   psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -v backup_password=... -f ops/db/10_backup_roles.sql
+-- Usage, with the password in the environment variable TFAI_BACKUP_DB_PASSWORD, never on the command line:
+--   printf '%s\n' '\getenv backup_password TFAI_BACKUP_DB_PASSWORD' '\i ops/db/10_backup_roles.sql' |
+--     psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1
 --
 -- Like 00_roles.sql (C-04) it never ALTERs an existing role. Every check runs before any change, in one
 -- transaction:
