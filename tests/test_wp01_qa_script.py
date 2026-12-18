@@ -6,24 +6,28 @@ database or Worker is created. The whole QA run is builder-dry-run on a simulate
 Owner-run on the QA project.
 """
 import os
+import shutil
 import subprocess
+import sys
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 import pytest
 
+from .conftest import psql_spy
 from .test_wp01_profiles import ROOT
 
 SCRIPT = ROOT / "release" / "qa" / "qa_run.sh"
 
 
-def run(tmp_path, *args, url=None, extra_path=None):
+def run(tmp_path, *args, url=None, extra_path=None, extra_env=None):
     env = dict(os.environ, TFAI_QA_STATE=str(tmp_path / "state"), PGSSLMODE="disable")
     env.pop("TFAI_QA_OWNER_URL", None)
     if url is not None:
         env["TFAI_QA_OWNER_URL"] = url
     if extra_path is not None:
         env["PATH"] = f"{extra_path}:{env['PATH']}"
+    env.update(extra_env or {})
     return subprocess.run(["bash", str(SCRIPT), "0000000", *args], cwd=ROOT, env=env, capture_output=True, text=True,
                           timeout=120)
 
@@ -109,6 +113,58 @@ def test_the_qa_script_refuses_a_project_without_the_qa_markers_and_changes_noth
             c.execute("DROP DATABASE IF EXISTS neondb")
 
 
+# A Python that records how it was called (its arguments, one per line, then --END--) and whether the URL variable
+# the QA script reads reached it, then runs the real one: TFAI_PYTHON of the QA script.
+PYTHON_SPY = """#!/usr/bin/env bash
+{{ printf '%s\\n' "$@" "inherited_owner_url=${{TFAI_QA_OWNER_URL:+yes}}" --END--; }} >> '{log}'
+exec '{real}' "$@"
+"""
+
+
+@pytest.mark.req("OPS-006")
+def test_no_program_the_qa_script_starts_gets_the_owner_password_as_an_argument(tmp_path):
+    """R1A-REV-003 (phase review TFAI-RR-R1A-PHASE-001): every local user can read a running program's arguments (ps,
+    /proc/<pid>/cmdline). The QA script splits the pasted URL's password off as soon as it reads it: its Python steps
+    get the URL in their environment, psql gets the URL without the password and the password as PGPASSWORD, and no
+    child inherits the variable that held the pasted URL. Recorded here up to the marker check (no QA markers in this
+    neondb); the builder's named-host dry run records the whole run the same way."""
+    password = urlsplit(os.environ["TFAI_PG_SUPER_URL"]).password
+    assert password
+    spy, psql_argv = psql_spy(tmp_path)
+    py_log = tmp_path / "python_argv.log"
+    py_spy = tmp_path / "python"
+    py_spy.write_text(PYTHON_SPY.format(log=py_log, real=os.environ.get("TFAI_PYTHON") or sys.executable))
+    py_spy.chmod(0o755)
+    seen = tmp_path / "psql_env.log"   # what the last psql had in PGPASSWORD (a stand-in in front of the recording one)
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    (shim / "psql").write_text(f"#!/usr/bin/env bash\nprintf '%s' \"${{PGPASSWORD-}}\" > '{seen}'\n"
+                               f"exec '{spy}/psql' \"$@\"\n")
+    (shim / "psql").chmod(0o755)
+    assert shutil.which("psql")
+    with psycopg.connect(super_url("postgres"), autocommit=True) as c:
+        c.execute("DROP DATABASE IF EXISTS neondb")
+        c.execute("CREATE DATABASE neondb")
+    try:
+        url = super_url("neondb") + "?sslmode=disable"
+        res = run(tmp_path, "--database-only", url=f"psql '{url}'", extra_path=shim,
+                  extra_env={"TFAI_PYTHON": str(py_spy)})
+        assert res.returncode == 1 and "neondb lacks the Stage 3 QA markers" in res.stderr, res.stderr
+        calls = [c.splitlines() for c in psql_argv.read_text().split("--END--\n")[:-1]]
+        assert calls[0] == ["--version"] and len(calls) == 2, calls   # the version check, then the marker query
+        target = calls[1][0]
+        assert urlsplit(target).password is None and urlsplit(target).username == "postgres", target
+        assert seen.read_text() == password   # the marker query's psql had the password in its environment
+        py_calls = py_log.read_text()
+        assert py_calls.count("--END--") >= 2 and "inherited_owner_url=yes" not in py_calls
+        for log in (psql_argv, py_log):
+            assert password not in log.read_text(), f"the owner password was an argument ({log.name})"
+        assert password not in res.stdout + res.stderr
+    finally:
+        with psycopg.connect(super_url("postgres"), autocommit=True) as c:
+            c.execute("DROP DATABASE IF EXISTS neondb")
+
+
 # ---- the role-password step (Owner's QA run of main ea7cfb1, 2026-12-18: Neon refused SCRAM-SHA-256 verifiers)
 
 def password_step():
@@ -119,12 +175,18 @@ def password_step():
     return text[start:end]
 
 
+def opsql():
+    """The QA script's opsql: psql as the QA project owner (R1A-REV-003: password-free URL, password in PGPASSWORD)."""
+    return next(line for line in SCRIPT.read_text().splitlines() if line.startswith("opsql() {"))
+
+
 # A stand-in for psql on a Neon project: like Neon, it takes a role password only in plain text
 # ("Hashed passwords are not supported", https://neon.com/docs/manage/roles). It records the variables that psql
 # would read with \getenv, and fails as FAKE_RC says.
 FAKE_NEON_PSQL = r'''
 psql() {
   local sql line val
+  printf '%s\n' "$@" > "$WORK/argv"; printf '%s' "${PGPASSWORD-}" > "$WORK/pgpassword"
   sql="$(cat)"; printf '%s\n' "$sql" > "$WORK/stdin.sql"
   while IFS= read -r line; do
     case "$line" in '\getenv '*)
@@ -134,7 +196,7 @@ psql() {
       printf '%s=%s\n' "$2" "$val" >> "$WORK/vars" ;; esac
   done <<< "$sql"
   if [ "${FAKE_RC:-0}" != 0 ]; then
-    echo "psql:<stdin>:5: ERROR:  password '$TFAI_DB_PASSWORD' refused at $DB_HOST (192.0.2.7): $TFAI_OPERATOR_DB_PASSWORD" >&2
+    echo "psql:<stdin>:5: ERROR:  password '$TFAI_DB_PASSWORD' refused at $DB_HOST (192.0.2.7): $TFAI_OPERATOR_DB_PASSWORD $PGPASSWORD" >&2
     echo "psql:<stdin>:5: NOTICE: unrelated line" >&2
   fi
   return "${FAKE_RC:-0}"
@@ -149,7 +211,9 @@ def run_password_step(tmp_path, *, migrator_pw="QaSynthMigrator-0123456789abcdef
         "set -euo pipefail",
         'die() { echo "STOP: $*" >&2; exit 1; }',
         FAKE_NEON_PSQL,
-        'OWNER_URL="postgresql://qa_owner:unused@qa-host.example.invalid/neondb"; DB_HOST="qa-host.example.invalid"',
+        'OWNER_URL="postgresql://qa_owner@qa-host.example.invalid/neondb"; DB_HOST="qa-host.example.invalid"',
+        'OWNER_PW="QaSynthOwner-0123456789abcdefXYZ"',
+        opsql(),
         f'MODE="{mode}"',
         'TFAI_OPERATOR_DB_PASSWORD="$MIGRATOR_PW"; TFAI_DB_PASSWORD="QaSynthApp-0123456789abcdefXYZ"',
         'TFAI_BACKUP_DB_PASSWORD="QaSynthBackup-0123456789abcdefXYZ"',
@@ -162,7 +226,9 @@ def run_password_step(tmp_path, *, migrator_pw="QaSynthMigrator-0123456789abcdef
     res = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=60)
     sent = dict(line.split("=", 1) for line in (work / "vars").read_text().splitlines()) \
         if (work / "vars").exists() else {}
-    return res, sent, (work / "stdin.sql").read_text() if (work / "stdin.sql").exists() else ""
+    seen = {"argv": (work / "argv").read_text().splitlines() if (work / "argv").exists() else [],
+            "PGPASSWORD": (work / "pgpassword").read_text() if (work / "pgpassword").exists() else None}
+    return res, sent, (work / "stdin.sql").read_text() if (work / "stdin.sql").exists() else "", seen
 
 
 @pytest.mark.req("OPS-006")
@@ -172,14 +238,17 @@ def test_the_qa_script_gives_the_qa_roles_plaintext_passwords_read_by_psql_never
     text = SCRIPT.read_text()
     for gone in ("SCRAM-SHA-256$", "pbkdf2_hmac", "scram()", "_VERIFIER"):
         assert gone not in text, gone
-    res, sent, sql = run_password_step(tmp_path)
+    res, sent, sql, seen = run_password_step(tmp_path)
     assert res.returncode == 0 and res.stdout.strip() == "PASSWORDS SET" and res.stderr == "", res.stderr
+    # R1A-REV-003: psql's arguments are the owner URL without a password; the owner's password is in PGPASSWORD
+    assert seen["argv"] == ["postgresql://qa_owner@qa-host.example.invalid/neondb", "-XAtq", "-v", "ON_ERROR_STOP=1"]
+    assert seen["PGPASSWORD"] == "QaSynthOwner-0123456789abcdefXYZ"
     assert sent == {"migrator": "QaSynthMigrator-0123456789abcdefXYZ", "app": "QaSynthApp-0123456789abcdefXYZ",
                     "backup": "QaSynthBackup-0123456789abcdefXYZ", "worker": "yes"}
     assert "\\getenv migrator TFAI_OPERATOR_DB_PASSWORD" in sql and "QaSynth" not in sql
     for role in ("tfai_migrator", "tfai_app", "tfai_backup"):
         assert f"SELECT format('ALTER ROLE {role} PASSWORD %L'" in sql
-    res, sent, _ = run_password_step(tmp_path, mode="--k4-check")
+    res, sent, _, _ = run_password_step(tmp_path, mode="--k4-check")
     assert res.returncode == 0 and sent["worker"] == "no"
 
 
@@ -187,12 +256,12 @@ def test_the_qa_script_gives_the_qa_roles_plaintext_passwords_read_by_psql_never
 def test_the_qa_script_shows_why_the_qa_roles_refused_a_password_without_printing_it(tmp_path):
     """The Owner's run of main ea7cfb1 stopped with only 'cannot give the QA roles this run's passwords': psql's
     error was discarded. It is now shown, with the passwords, quoted text, the host and IP addresses masked."""
-    res, _, _ = run_password_step(tmp_path, migrator_pw="SCRAM-SHA-256$4096:c2FsdA==$a2V5:c2VydmVy")
+    res, _, _, _ = run_password_step(tmp_path, migrator_pw="SCRAM-SHA-256$4096:c2FsdA==$a2V5:c2VydmVy")
     assert res.returncode == 1 and "PASSWORDS SET" not in res.stdout
     assert res.stderr.splitlines() == ["psql:<stdin>:5: ERROR:  Neon only supports being given plaintext passwords",
                                        "STOP: cannot give the QA roles this run's passwords"]
-    res, _, _ = run_password_step(tmp_path, rc=3)
+    res, _, _, _ = run_password_step(tmp_path, rc=3)
     assert res.returncode == 1
-    assert res.stderr.splitlines() == ["psql:<stdin>:5: ERROR:  password '***' refused at *** (***): ***",
+    assert res.stderr.splitlines() == ["psql:<stdin>:5: ERROR:  password '***' refused at *** (***): *** ***",
                                        "STOP: cannot give the QA roles this run's passwords"]
     assert "QaSynth" not in res.stdout + res.stderr and "qa-host" not in res.stderr and "192.0.2" not in res.stderr

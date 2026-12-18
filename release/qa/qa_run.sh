@@ -39,6 +39,11 @@
 # ROLES: the UPGRADE and INTERRUPT upgrades pass the pasted owner URL as TFAI_PG_ADMIN_URL, so release/upgrade.sh
 # creates the WP-09a backup roles (tfai_bk_owner, tfai_backup) on the QA project the first time (Neon's owner role has
 # CREATEROLE and BYPASSRLS), with this run's tfai_backup password.
+# PASSWORDS (R1A-REV-003): no password is an argument of any program this script starts. The owner URL's password is
+# split off as soon as the URL is read; psql, the release scripts and the seed tool get it as PGPASSWORD in their own
+# environment, with the URL without it. The role passwords reach psql through its environment (\getenv) and the
+# Worker's secrets reach wrangler on its standard input. R0's frozen install script, which gives psql the role
+# passwords as -v switches, is replayed with \getenv instead (r0_install).
 # ARCHIVE (ISSUE-0027, WP-09a A9): with age installed, the UPGRADE phase runs release/upgrade.sh with its BACKUP step:
 # R0's pre-upgrade archive is taken through the Operator's own tfai_migrator login (no superuser, no BYPASSRLS; the
 # backup reads through tfai_bk_owner) to a synthetic age identity made per run in ~/.tfai-qa/archive/<run>/, and
@@ -59,6 +64,9 @@
 # registration code until revoked, the per-run test key pairs). No password or connection string is kept in a file
 # (WP00-REV-003): each run generates its own and they end with it.
 set -euo pipefail
+# An owner URL given in the environment (TFAI_QA_OWNER_URL, the tests' way) holds its password: it is taken into this
+# shell's own variable and removed from the environment before any program starts, so no child inherits it.
+OWNER_URL="${TFAI_QA_OWNER_URL:-}"; unset TFAI_QA_OWNER_URL
 # npx never stops to ask before fetching wrangler: its prompt would be hidden by the redirections below.
 export npm_config_yes=true
 
@@ -114,16 +122,19 @@ echo "run directory: $RUN"
 
 # ---------------------------------------------------------------- 2. QA project guard
 step "2/10 QA project URL"
-OWNER_URL="${TFAI_QA_OWNER_URL:-}"
 if [ -z "$OWNER_URL" ]; then
   read -rsp "Paste the QA project owner URL (Neon Console > tfai-stage3-qa-synthetic > Connect, database neondb, pooling OFF): " OWNER_URL; echo
 fi
 [ -n "$OWNER_URL" ] || die "empty URL"
 # The input is hidden, so a paste can arrive as the Console's psql line, quoted, with an env-name prefix, or twice.
 # Normalize what is unambiguous; stop on the rest without printing the URL.
-OWNER_URL="$("$PY" - "$OWNER_URL" <<'PY'
-import re, sys, urllib.parse as u
-s = sys.argv[1].strip()
+# R1A-REV-003: no password goes on a command line, where every local user can read it (ps, /proc/<pid>/cmdline). The
+# URL reaches the normalizer in its environment; the normalizer splits the password off. From here on OWNER_URL holds
+# no password and OWNER_PW (a variable of this shell, never exported) holds it; psql and the other programs get it as
+# PGPASSWORD in their own environment only (opsql and the steps below).
+QA_SPLIT="$(QA_URL_IN="$OWNER_URL" "$PY" - <<'PY'
+import os, re, sys, urllib.parse as u
+s = os.environ["QA_URL_IN"].strip()
 s = re.sub(r"^psql\s+", "", s)
 s = re.sub(r"^[A-Z][A-Z0-9_]*=", "", s)
 if len(s) >= 2 and s[0] == s[-1] and s[0] in "'\"":
@@ -140,24 +151,31 @@ pairs = u.parse_qsl(p.query, keep_blank_values=True)
 bad = sorted({k for k, v in pairs if k not in allowed or "=" in v or not v})
 if bad:
     stop("unsupported or malformed URL parameter(s): " + ", ".join(bad))
-print(u.urlunsplit(p._replace(query=u.urlencode(pairs, safe=":/"))))
+password = u.unquote(p.password or "")
+if re.search(r"[\r\n]", password):
+    stop("the URL's password holds a line break: paste the Console's connection string")
+userinfo, at, host = p.netloc.rpartition("@")
+print(password)
+print(u.urlunsplit(p._replace(netloc=userinfo.partition(":")[0] + at + host, query=u.urlencode(pairs, safe=":/"))))
 PY
 )" || die "the pasted URL was not used (nothing changed)"
+OWNER_PW="${QA_SPLIT%%$'\n'*}"; OWNER_URL="${QA_SPLIT#*$'\n'}"; unset QA_SPLIT
 case "$OWNER_URL" in *-pooler.*) die "use the direct URL (connection pooling OFF)";; esac
 export PGSSLMODE="${PGSSLMODE:-require}" PGCONNECT_TIMEOUT=20
-urlpart() { "$PY" - "$OWNER_URL" "$1" "${2:-}" <<'PY'
-import sys, urllib.parse as u
-p = u.urlsplit(sys.argv[1])
-what, db = sys.argv[2], sys.argv[3]
+opsql() { PGPASSWORD="$OWNER_PW" psql "$@"; }   # psql as the QA project owner: URL $1 without password, then arguments
+urlpart() { QA_URL_IN="$OWNER_URL" "$PY" - "$1" "${2:-}" <<'PY'
+import os, sys, urllib.parse as u
+p = u.urlsplit(os.environ["QA_URL_IN"])
+what, db = sys.argv[1], sys.argv[2]
 print({"host": p.hostname or "", "port": str(p.port or 5432), "db": p.path.lstrip("/"),
        "url": u.urlunsplit(p._replace(path="/" + db))}[what])
 PY
 }
 [ "$(urlpart db)" = "neondb" ] || die "the URL must name the database neondb"
-MARK="$(psql "$OWNER_URL" -XAtq -c "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename IN ('test_key','backup_chunk')")" \
+MARK="$(opsql "$OWNER_URL" -XAtq -c "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename IN ('test_key','backup_chunk')")" \
   || die "cannot connect with this URL"
 [ "$MARK" = "2" ] || die "neondb lacks the Stage 3 QA markers (test_key, backup_chunk): not the QA project; nothing changed"
-[ "$(psql "$OWNER_URL" -XAtq -c "SELECT count(*) FROM pg_tables WHERE tablename='tfai_company'")" = "0" ] \
+[ "$(opsql "$OWNER_URL" -XAtq -c "SELECT count(*) FROM pg_tables WHERE tablename='tfai_company'")" = "0" ] \
   || die "neondb holds TaxFinanceAI tables: refusing; nothing changed"
 DB_HOST="$(urlpart host)"; DB_PORT="$(urlpart port)"
 echo "QA project confirmed (marker tables present, no product tables in neondb)."
@@ -218,7 +236,7 @@ export TFAI_OPERATOR_DB_PASSWORD TFAI_DB_PASSWORD TFAI_SECRET_KEY TFAI_CHANNEL_K
 case "$MODE" in --k4-check|--k4-revoke) QA_WORKER_LOGINS=no ;; *) QA_WORKER_LOGINS=yes ;; esac
 # On a refusal only psql's error lines are shown, with this run's passwords, every quoted literal, the database host
 # and IP addresses masked (psql echoes no statement).
-if ! QA_ERR="$(QA_WORKER_LOGINS="$QA_WORKER_LOGINS" psql "$OWNER_URL" -XAtq -v ON_ERROR_STOP=1 2>&1 >/dev/null <<'SQL'
+if ! QA_ERR="$(QA_WORKER_LOGINS="$QA_WORKER_LOGINS" opsql "$OWNER_URL" -XAtq -v ON_ERROR_STOP=1 2>&1 >/dev/null <<'SQL'
 \getenv migrator TFAI_OPERATOR_DB_PASSWORD
 \getenv app TFAI_DB_PASSWORD
 \getenv backup TFAI_BACKUP_DB_PASSWORD
@@ -228,7 +246,7 @@ SELECT format('ALTER ROLE tfai_app PASSWORD %L', :'app') WHERE :'worker' = 'yes'
 SELECT format('ALTER ROLE tfai_backup PASSWORD %L', :'backup') WHERE :'worker' = 'yes' AND EXISTS (SELECT FROM pg_roles WHERE rolname = 'tfai_backup') \gexec
 SQL
 )"; then
-  for QA_PW in "$TFAI_OPERATOR_DB_PASSWORD" "$TFAI_DB_PASSWORD" "$TFAI_BACKUP_DB_PASSWORD" "$DB_HOST"; do
+  for QA_PW in "$TFAI_OPERATOR_DB_PASSWORD" "$TFAI_DB_PASSWORD" "$TFAI_BACKUP_DB_PASSWORD" "$OWNER_PW" "$DB_HOST"; do
     QA_ERR="${QA_ERR//"$QA_PW"/***}"
   done
   { printf '%s\n' "$QA_ERR" | grep -iE 'error|fatal' | sed -E "s/'[^']*'/'***'/g; s/[0-9]+(\.[0-9]+){3}/***/g" | head -5 >&2; } || true
@@ -241,9 +259,30 @@ export TFAI_PYTHON="$PY" TFAI_DB_HOST="$DB_HOST" TFAI_DB_PORT="$DB_PORT" TFAI_PG
 export TFAI_BACKUP_RECIPIENT="$AGE_PUB" TFAI_BACKUP_IDENTITY="$AGE_KEY"
 STAMP="$(date -u +%m%d%H%M)"
 
+# R1A-REV-003: R0's ops/install_local.sh (tag v0.1.0-phase1, frozen) gives psql the two role passwords as -v switches,
+# on its command line. Its three steps run here instead, unchanged but for that: psql runs the roles script (this
+# release's 00_roles.sql, written into the R0 tree above) with the passwords read from its environment (\getenv) and
+# the owner's password as PGPASSWORD; then R0's own manage.py check and migrate. The R0 script is checked byte for
+# byte first, so a different R0 script stops the run.
+R0_INSTALL_SHA256="07a0c71ed9698940fecdf56a1d25dce8c74e0bf7ca3f7af20d5622cfc2a3fab0"
+r0_install() {  # DB -> R0's installation of DB, as R0's ops/install_local.sh makes it
+  [ "$(sha256sum < "$TMP/r0/ops/install_local.sh" | cut -d' ' -f1)" = "$R0_INSTALL_SHA256" ] \
+    || { echo "E-R0-INSTALL: R0's ops/install_local.sh is not the one this script replays" >&2; return 1; }
+  # Called as a condition, where set -e does not apply: each step is checked.
+  ( cd "$TMP/r0" || exit 1; export TFAI_DB_NAME="$1"
+    opsql "$OWNER_URL" -X -q -v ON_ERROR_STOP=1 -v dbname="$1" <<'SQL' || exit 1
+\getenv migrator_password TFAI_OPERATOR_DB_PASSWORD
+\getenv app_password TFAI_DB_PASSWORD
+\i ops/db/00_roles.sql
+SQL
+    export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
+    "$PY" manage.py check --fail-level WARNING || exit 1
+    "$PY" manage.py migrate --database operator --noinput || exit 1
+    echo "INSTALL_OK db=$1" )
+}
 r0_world() {  # LABEL DB -> R0 installed, bootstrapped, one Google-style identity bound, synthetic company
   local label="$1" db="$2" email="qa-owner-$1@synthetic.invalid" pwf out
-  ( cd "$TMP/r0" && TFAI_DB_NAME="$db" bash ops/install_local.sh ) > "$RUN/install_$label.log" 2>&1 \
+  r0_install "$db" > "$RUN/install_$label.log" 2>&1 \
     || { tail -5 "$RUN/install_$label.log" >&2; die "R0 install of $db failed (log $RUN/install_$label.log)"; }
   pwf="$(mktemp "$TMP/pw.XXXXXX")"; printf '%s' "$TFAI_QA_OWNER_PASSWORD" > "$pwf"  # $TMP goes at exit
   out="$(cd "$TMP/r0" && TFAI_DB_NAME="$db" TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator \
@@ -260,20 +299,21 @@ r0_world() {  # LABEL DB -> R0 installed, bootstrapped, one Google-style identit
   W_SEED="$(TFAI_DB_NAME="$db" "$PY" "$HERE/qa_seed.py" seed --user-id "$W_UID" --connection-id "$W_CONN" --label "$label")" \
     || die "synthetic data on $db failed"
 }
-state_of() { TFAI_QA_DB_URL="$(urlpart url "$1")" "$PY" "$HERE/qa_seed.py" state; }
+state_of() { TFAI_QA_DB_URL="$(urlpart url "$1")" PGPASSWORD="$OWNER_PW" "$PY" "$HERE/qa_seed.py" state; }
 jget() { echo "$1" | jq -r "$2"; }
 upgrade() {  # DB DIR -> runs the release's upgrade.sh, output in DIR.out (BACKUP skipped: upgrade.md P-5)
   ( cd "$TMP/rel" && TFAI_DB_NAME="$1" TFAI_BACKUP_DB_URL="$(urlpart url "$1")" TFAI_UPGRADE_DIR="$2" \
-    TFAI_PG_ADMIN_URL="$OWNER_URL" TFAI_UPGRADE_BACKUP=QA_NO_BACKUP bash release/upgrade.sh ) > "$2.out" 2>&1
+    TFAI_PG_ADMIN_URL="$OWNER_URL" PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_BACKUP=QA_NO_BACKUP bash release/upgrade.sh ) \
+    > "$2.out" 2>&1
 }
 upgrade_archived() {  # DB DIR -> upgrade.sh with its BACKUP step: the archive through the Operator login (ISSUE-0027)
-  ( cd "$TMP/rel" && TFAI_DB_NAME="$1" TFAI_UPGRADE_DIR="$2" TFAI_PG_ADMIN_URL="$OWNER_URL" \
+  ( cd "$TMP/rel" && TFAI_DB_NAME="$1" TFAI_UPGRADE_DIR="$2" TFAI_PG_ADMIN_URL="$OWNER_URL" PGPASSWORD="$OWNER_PW" \
     TFAI_BACKUP_DB_URL="host=$DB_HOST port=$DB_PORT dbname=$1 user=tfai_migrator password=$TFAI_OPERATOR_DB_PASSWORD" \
     TFAI_BACKUP_RECIPIENT="$ARCH_PUB" TFAI_BACKUP_IDENTITY="$ARCH_DIR/age.key" bash release/upgrade.sh ) > "$2.out" 2>&1
 }
 rollback() {
   ( cd "$TMP/rel" && TFAI_DB_NAME="$1" TFAI_BACKUP_DB_URL="$(urlpart url "$1")" TFAI_UPGRADE_DIR="$2" \
-    bash release/rollback.sh ) > "$2.rollback.out" 2>&1
+    PGPASSWORD="$OWNER_PW" bash release/rollback.sh ) > "$2.rollback.out" 2>&1
 }
 test_key() {  # DIR NAME EMAIL -> DIR/public.asc and DIR/secret.asc, a synthetic OpenPGP test pair (RSA 3072: pgcrypto
   # cannot encrypt to gpg's default ECC keys, tests/test_wp09a_backup.py). A short GnuPG home: the gpg-agent socket path
@@ -310,7 +350,8 @@ if [ "$MODE" = "--k4-check" ] || [ "$MODE" = "--k4-revoke" ]; then
     exit 0
   fi
   step "4/4 K4 CHECK: what the backup agent did on $K4_DB"
-  K4_STATE="$(TFAI_QA_DB_URL="$(urlpart url "$K4_DB")" "$PY" "$HERE/qa_seed.py" k4-state --agent "$K4_AGENT")" \
+  K4_STATE="$(TFAI_QA_DB_URL="$(urlpart url "$K4_DB")" PGPASSWORD="$OWNER_PW" "$PY" "$HERE/qa_seed.py" k4-state \
+    --agent "$K4_AGENT")" \
     || die "cannot read the K4 state of $K4_DB"
   echo "$K4_STATE" > "$RUN/k4_state.json"
   CHECKS_4="$(echo "$K4_STATE" | jq -c '
@@ -371,7 +412,7 @@ if [ "$U_RC" = 0 ]; then
      removed_tools_gone: ($a.removed_tools_present == 0), one_upgrade_audit: ($a.upgrade_audit_events == 1),
      write_after: ($w.ok == true)}')"
   if [ "$ARCHIVE_U" = TAKEN ]; then   # ISSUE-0027: the archive verified, and taken by a login without either privilege
-    PLAIN="$(psql "$(urlpart url "$DB_U")" -XAtqc "SELECT NOT (rolsuper OR rolbypassrls) FROM pg_roles WHERE rolname = 'tfai_migrator'" 2>/dev/null || true)"
+    PLAIN="$(opsql "$(urlpart url "$DB_U")" -XAtqc "SELECT NOT (rolsuper OR rolbypassrls) FROM pg_roles WHERE rolname = 'tfai_migrator'" 2>/dev/null || true)"
     ARCH_FILE="$(cat "$RUN/upgrade_u/backup_archive.txt" 2>/dev/null || true)"
     ARCH_FIG="$(jq -c -n --slurpfile v <(grep '^{' "$RUN/upgrade_u/backup_verify.json" | tail -1) \
         --argjson by "$(stat -c %s "$ARCH_FILE" 2>/dev/null || echo 0)" --argjson ms "$U_MS" \
@@ -403,19 +444,20 @@ r0_world k "$DB_K"; CID_K="$(jget "$W_SEED" .company_id)"; UID_K="$W_UID"; CONN_
 BEFORE_K="$(state_of "$DB_K")"; echo "$BEFORE_K" > "$RUN/k_before.json"
 K_URL="$(urlpart url "$DB_K")"
 mkfifo "$RUN/lock.fifo"
-psql "$K_URL" -XAtq < "$RUN/lock.fifo" > "$RUN/lock.out" 2>&1 &
+opsql "$K_URL" -XAtq < "$RUN/lock.fifo" > "$RUN/lock.out" 2>&1 &
 LOCK_PID=$!
 exec 7>"$RUN/lock.fifo"
 echo "BEGIN; LOCK TABLE public.tfai_instance IN ACCESS SHARE MODE; SELECT 'LOCKED';" >&7
 for _ in $(seq 1 60); do grep -q LOCKED "$RUN/lock.out" && break; sleep 1; done
 grep -q LOCKED "$RUN/lock.out" || die "could not take the test lock on $DB_K"
 ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_K" TFAI_BACKUP_DB_URL="$K_URL" TFAI_UPGRADE_DIR="$RUN/upgrade_k" \
-  TFAI_PG_ADMIN_URL="$OWNER_URL" TFAI_UPGRADE_BACKUP=QA_NO_BACKUP exec setsid bash release/upgrade.sh ) \
+  TFAI_PG_ADMIN_URL="$OWNER_URL" PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_BACKUP=QA_NO_BACKUP \
+  exec setsid bash release/upgrade.sh ) \
   > "$RUN/upgrade_k.out" 2>&1 &
 UPG_PID=$!
 BLOCKED_AT=""
 for _ in $(seq 1 600); do
-  WAITING="$(psql "$K_URL" -XAtq -c "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+  WAITING="$(opsql "$K_URL" -XAtq -c "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
              WHERE c.relname = 'tfai_instance' AND NOT l.granted")" || WAITING=0
   if [ "$WAITING" != "0" ] && grep -q "^STEP MIGRATE START" "$RUN/upgrade_k/steps.log" 2>/dev/null; then
     BLOCKED_AT="$(date -u +%H:%M:%SZ)"; break
@@ -468,7 +510,7 @@ bk_op() {  # an Operator command (manage.py ACTION ...) with the backup source a
   ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_B" TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator \
     "$PY" manage.py "$@" )
 }
-sizes_now() { TFAI_QA_DB_URL="$OWNER_URL" "$PY" "$HERE/qa_seed.py" sizes; }
+sizes_now() { TFAI_QA_DB_URL="$OWNER_URL" PGPASSWORD="$OWNER_PW" "$PY" "$HERE/qa_seed.py" sizes; }
 backup_phase() {  # every step checked here (set -e does not apply inside a condition); NOTE_B names the failed step
   local t0 out
   sizes_now > "$RUN/b_sizes_before.json" || { NOTE_B="step sizes"; return 1; }
@@ -507,7 +549,8 @@ backup_phase() {  # every step checked here (set -e does not apply inside a cond
   bk_op tfai_bk agent-revoke --agent "$BK_AGENT" > "$RUN/b_revoke.out" 2>&1 \
     || { NOTE_B="step agent-revoke $(codes "$RUN/b_revoke.out")"; return 1; }
   rm -f "$BK_DIR/registration_code"
-  TFAI_QA_DB_URL="$(urlpart url "$DB_B")" "$PY" "$HERE/qa_seed.py" k4-state --agent "$BK_AGENT" > "$RUN/b_state.json" \
+  TFAI_QA_DB_URL="$(urlpart url "$DB_B")" PGPASSWORD="$OWNER_PW" "$PY" "$HERE/qa_seed.py" k4-state --agent "$BK_AGENT" \
+    > "$RUN/b_state.json" \
     || { NOTE_B="step agent-state"; return 1; }
 }
 if [ "$RESULT_K" != "PASS" ]; then
@@ -562,7 +605,7 @@ echo "BACKUP: $RESULT_B $NOTE_B"
 restore_phase() {
   local t0
   t0="$(date +%s%N)"
-  ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_R" bash ops/install_local.sh ) > "$RUN/install_r.log" 2>&1 \
+  ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_R" PGPASSWORD="$OWNER_PW" bash ops/install_local.sh ) > "$RUN/install_r.log" 2>&1 \
     || { NOTE_R="step install $(codes "$RUN/install_r.log")"; return 1; }
   R_INSTALL_MS="$(ms_since "$t0")"
   t0="$(date +%s%N)"

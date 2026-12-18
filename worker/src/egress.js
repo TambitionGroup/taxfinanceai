@@ -3,9 +3,25 @@
 // (neonConfig.fetchFunction in db.js) and, in production, any library through the global fetch, from index.js. A request
 // to any other origin is refused with E-EGRESS-REFUSED before it leaves the Worker. The allowed origins are
 // EGRESS_ORIGINS and the origins of this installation's database: the host of env.DATABASE_URL and the "api." host the
-// Neon HTTP driver derives from it. EGRESS_ORIGINS equals the "egress" list of governance/TFAI_Scope_Guard.json, and
-// tools/scope_guard.py fails when they differ or when any other Worker source refers to the global fetch.
+// Neon HTTP driver derives from it, unless either is a filing, ledger or payment service (FORBIDDEN_HOST_PATTERNS).
+// EGRESS_ORIGINS equals the "egress" list of governance/TFAI_Scope_Guard.json, and tools/scope_guard.py fails when they
+// differ or when any other Worker source refers to the global fetch.
 export const EGRESS_ORIGINS = Object.freeze(['https://oauth2.googleapis.com']);
+// R1A-REV-001: the filing, ledger and payment services that no allowlist may admit, equal to forbidden_host_patterns of
+// governance/TFAI_Scope_Guard.json (tools/scope_guard.py and test/egress.test.mjs check it). A database configuration
+// that names one of them admits no origin at all.
+export const FORBIDDEN_HOST_PATTERNS = Object.freeze([
+  '(^|\\.)gc\\.ca$', '(^|\\.)canada\\.ca$', 'cra-arc', '(^|\\.)ontario\\.ca$', '(^|\\.)waveapps\\.com$',
+  '(^|\\.)wave\\.com$', '(^|\\.)intuit\\.com$', 'quickbooks', '(^|\\.)xero\\.com$', '(^|\\.)sage\\.com$',
+  'freshbooks', '(^|\\.)stripe\\.com$', 'paypal', 'interac', '(^|\\.)plaid\\.com$', '(^|\\.)moneris\\.',
+  '(^|\\.)squareup\\.com$', '(^|\\.)wise\\.com$', 'efile', 'netfile'
+]);
+const DENY = FORBIDDEN_HOST_PATTERNS.map((p) => new RegExp(p, 'i'));
+
+export function forbiddenHost(host) {
+  const h = String(host ?? '').toLowerCase().replace(/\.$/, '');
+  return DENY.some((d) => d.test(h));
+}
 
 let databaseOrigins = Object.freeze([]);
 
@@ -18,7 +34,9 @@ export function originsOfDatabase(databaseUrl) {
     return [];
   }
   if (!/^postgres(ql)?:$/.test(u.protocol) || !u.hostname) return [];
-  return [...new Set([`https://${u.hostname}`, `https://${u.hostname.replace(/^[^.]+\./, 'api.')}`])];
+  const hosts = [u.hostname, u.hostname.replace(/^[^.]+\./, 'api.')];
+  if (hosts.some(forbiddenHost)) return [];  // fail closed: neither origin is admitted
+  return [...new Set(hosts.map((h) => `https://${h}`))];
 }
 
 // Called with each request's env before any database statement (db.js); a Worker serves one installation.

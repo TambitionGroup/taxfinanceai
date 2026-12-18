@@ -45,6 +45,8 @@ Records location (NFR-017): with the database in the United States, set F-027 to
    ops/install_local.sh
    ```
 
+   The script never gives psql a password as an argument, which any local user can read while psql runs: it passes the URL without its password and the password as `PGPASSWORD` in psql's environment only (`ops/pg_target.py`, review finding R1A-REV-003). `TFAI_PG_SUPER_URL` may also be written without the password, with the password in `PGPASSWORD`.
+
    `ops/db/00_roles.sql` creates `tfai_migrator`, `tfai_app` and `tfai_svc`. It supports a cluster superuser and a managed-service owner such as `neondb_owner` (CREATEDB and CREATEROLE, no SUPERUSER). For the second, the script takes `SET` on `tfai_migrator` only for the database and schema ownership statements and gives it back; PostgreSQL's automatic ADMIN grant on the created roles remains (manage, not act as). It refuses to finish if the installer can still `SET ROLE` to or inherit a product role (`E-ROLE-CONTRACT`). Tested on a throwaway local cluster with a non-superuser owner (`tests/test_install_cloud.py`); on Neon itself this step is still unverified.
    - If a statement is refused, stop. Record the failure as a defect and do not work around it by hand.
 3. Provision the one account with the Operator CLI. It is the only account that can sign in, and its e-mail must be the user's **Google** account e-mail. The user is a company Owner, or one CPA, and is the Owner of every company they manage (FSD 1.0 FU-35). Once any account exists, `tfai_bootstrap` and `tfai_provision_user` refuse with `E-SECOND-USER`:

@@ -23,6 +23,7 @@ import sys
 import tarfile
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
 import pytest
@@ -335,6 +336,12 @@ def test_issue_0027_an_r0_installation_upgrades_with_the_archive_taken_by_the_op
     # (build note §12)
     backup_password = inst.env()["TFAI_BACKUP_DB_PASSWORD"]
     assert backup_password and argv.read_text().count("--END--") == 1 and backup_password not in argv.read_text()
+    # R1A-REV-003 (phase review TFAI-RR-R1A-PHASE-001): nor the admin URL's own password; psql's target is the URL
+    # without it, and the password reaches psql as PGPASSWORD (ops/pg_target.py)
+    admin_password = urlsplit(inst.super_url()).password
+    assert admin_password and admin_password not in argv.read_text()
+    target = argv.read_text().splitlines()[0]
+    assert "password" not in target and "user=postgres" in target and f"dbname={inst.db}" in target
     assert "BACKUP_ROLES_GRANTED" in (tmp_path / "u7" / "roles.json").read_text()
     assert inst.count() == before and inst.state()["schema_head"] == HEAD
     key, _ = keys
