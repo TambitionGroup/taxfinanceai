@@ -1,0 +1,31 @@
+{
+ "actual": "not run yet",
+ "command": "Owner-run in WSL: bash ~/tfai-qa-src/release/qa/qa_run.sh ea7cfb1 (worktree of main at ea7cfb1) on the QA Neon project and the QA Worker",
+ "commit": "ea7cfb170871d5979ac0163a022de7f60f78c3c4",
+ "created_at": "2026-12-18T02:22:58Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "UPGRADE (archive VERIFIED with age), INTERRUPT, BACKUP, RESTORE and WORKER PASS on the QA Neon project; summary block pasted into the project thread",
+ "issue_links": [],
+ "output": null,
+ "reason": "Owner-run step: the builder container cannot reach the Neon database hosts or the Cloudflare API. The Owner left the choice to run it to the builder on 2026-12-18; the commands are in the project thread and the pull request",
+ "record_id": "EV-20261218T022258Z-036f16",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-006",
+  "OPS-009",
+  "OPS-015"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": null,
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}
