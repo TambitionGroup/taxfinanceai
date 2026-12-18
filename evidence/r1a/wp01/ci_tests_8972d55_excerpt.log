@@ -1,0 +1,116 @@
+# Excerpt of the automatic CI job 'tests' (push event) of commit 8972d55389ad5d39dee79fc54436f85d1ae38144, GitHub Actions run 50218644102, job 154880508611; the pull_request run 50218649587 of the same commit passed
+# lines: the FAILURES section and the short test summary, timestamps removed
+=================================== FAILURES ===================================
+_ test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept _
+
+world = {'i': <tests.b19_world.Inst object at 0x7f293af74620>, 'owner': {'id': 2, 'email': 'owner-nfr20-bcb785-36db44@syntheti...fda-f7a9-47f6-ba61-9cb234eb2cfd', 'banks': ['87875776', '579245094', '8379459231', '46450020686', '897856517864'], ...}
+
+    @pytest.mark.req("NFR-020")
+    def test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept(world):
+        i, cid = world["i"], world["cid"]
+        leaks, runs = [], []
+        tables = table_rows(i)
+        assert "tfai_txn_line" in tables and "tfai_audit_event" in tables and "tfai_exception" in tables
+        verbatim = verbatim_keys(tables["tfai_source_record"], tables["tfai_source_text"])
+        for t, rows in tables.items():
+            for row in rows:
+                if skipped(t, row, verbatim):
+                    continue
+                text = json.dumps(row, ensure_ascii=False)
+                leaks += [(t, n, window(n, text)) for n in world["seeds"] if found(n, text)]
+                runs += [(t, k, r, v[:80]) for k, v in free_text(t, row) for r in kept_runs(v)]
+        members = world["backup"]
+        assert "manifest.json" in members and "db/tfai_txn_line.jsonl" in members
+        for name, body in members.items():
+            lines = [json.loads(x) for x in body.splitlines() if x.strip()] if name.endswith(".jsonl") else [json.loads(body)]
+            table = name[3:-6] if name.startswith("db/") else name
+            lines = [row for row in lines if not skipped(table, row, verbatim)]
+            text = "\n".join(json.dumps(row, ensure_ascii=False) for row in lines)
+            leaks += [(name, n, window(n, text)) for n in world["seeds"] if found(n, text)]
+            runs += [(name, k, r, v[:80]) for row in lines for k, v in free_text(table, row) for r in kept_runs(v)]
+        output = "\n".join(world["out"])
+        leaks += [("operator output", n, window(n, output)) for n in world["seeds"] if found(n, output)]
+        assert leaks == [], "\n".join(map(repr, leaks[:12]))
+>       assert runs == [], "\n".join(map(repr, runs[:20]))
+E       AssertionError: ('tfai_company_key', '/value', '25537620', 'S25537620')
+E         ('tfai_settings_version', '/content/profile/F-012', '25537620', 'S25537620')
+E         ('db/tfai_company_key.jsonl', '/value', '25537620', 'S25537620')
+E         ('db/tfai_settings_version.jsonl', '/content/profile/F-012', '25537620', 'S25537620')
+E       assert [('tfai_compa... 'S25537620')] == []
+E         
+E         Left contains 4 more items, first extra item: ('tfai_company_key', '/value', '25537620', 'S25537620')
+E         
+E         Full diff: (-: missing in left side, +: extra in left side)
+E         - []
+E         + [
+E         +     (
+E         +         'tfai_company_key',
+E         +         '/value',
+E         +         '25537620',
+E         +         'S25537620',
+E         +     ),
+E         +     (
+E         +         'tfai_settings_version',
+E         +         '/content/profile/F-012',
+E         +         '25537620',
+E         +         'S25537620',
+E         +     ),
+E         +     (
+E         +         'db/tfai_company_key.jsonl',
+E         +         '/value',
+E         +         '25537620',
+E         +         'S25537620',
+E         +     ),
+E         +     (
+E         +         'db/tfai_settings_version.jsonl',
+E         +         '/content/profile/F-012',
+E         +         '25537620',
+E         +         'S25537620',
+E         +     ),
+E         + ]
+
+tests/test_wp01_masking.py:413: AssertionError
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_install_cloud.py:105: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:139: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:147: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:159: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_wp01_masking.py:440: NOT_EXECUTED: TFAI_PG_LOG names no readable server log for this cluster
+FAILED tests/test_wp01_masking.py::test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_identifiers_are_kept - AssertionError: ('tfai_company_key', '/value', '25537620', 'S25537620')
+  ('tfai_settings_version', '/content/profile/F-012', '25537620', 'S25537620')
+  ('db/tfai_company_key.jsonl', '/value', '25537620', 'S25537620')
+  ('db/tfai_settings_version.jsonl', '/content/profile/F-012', '25537620', 'S25537620')
+assert [('tfai_compa... 'S25537620')] == []
+  
+  Left contains 4 more items, first extra item: ('tfai_company_key', '/value', '25537620', 'S25537620')
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  - []
+  + [
+  +     (
+  +         'tfai_company_key',
+  +         '/value',
+  +         '25537620',
+  +         'S25537620',
+  +     ),
+  +     (
+  +         'tfai_settings_version',
+  +         '/content/profile/F-012',
+  +         '25537620',
+  +         'S25537620',
+  +     ),
+  +     (
+  +         'db/tfai_company_key.jsonl',
+  +         '/value',
+  +         '25537620',
+  +         'S25537620',
+  +     ),
+  +     (
+  +         'db/tfai_settings_version.jsonl',
+  +         '/content/profile/F-012',
+  +         '25537620',
+  +         'S25537620',
+  +     ),
+  + ]
+1 failed, 1004 passed, 5 skipped in 683.03s (0:11:23)
+##[error]Process completed with exit code 1.
