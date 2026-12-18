@@ -1,0 +1,39 @@
+{
+ "actual": "1019 passed, 1 failed, 2 skipped (no Docker daemon) in 790.97 s. Failed: tests/test_worker.py::test_worker_static_rules: worker/test/static.test.mjs pins the one platform fetch call of the Worker at egress.js:56; the R1A-REV-001 correction added FORBIDDEN_HOST_PATTERNS above it, so the call is now at line 74 (no new fetch use)",
+ "command": "ops/run_tests.sh -q -p no:cacheprovider -rfEs (full suite, local cluster; the r1a/phase-review-fixes worktree at 36744f2)",
+ "commit": "36744f28cab88a2f3e776fea1dcdbd0a75afa723",
+ "created_at": "2026-12-18T05:20:46Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every test passes; environment skips named",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/full_suite_36744f2.log",
+  "sha256": "73cdfe845953a6b694ee4329e7f28c67fb81ae42c1a30c2dcdddf83c08f97095"
+ },
+ "reason": "a pinned line number in a static test, moved by the correction; corrected at dc37c15",
+ "record_id": "EV-20261218T052046Z-78555a",
+ "requirement_ids": [
+  "CORE-016",
+  "CORE-003",
+  "OPS-002",
+  "OPS-006",
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

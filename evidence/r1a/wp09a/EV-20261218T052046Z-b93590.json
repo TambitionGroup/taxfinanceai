@@ -1,0 +1,37 @@
+{
+ "actual": "ID_CONSISTENCY PASS twice; field rules up to date; ISSUE_LOG PASS (27 issues); SCOPE_GUARD PASS (the forbidden host patterns of egress.py and egress.js equal to the registry)",
+ "command": "tools/id_consistency.py --pre-deployment R1a --work-packet WP-09a; tools/id_consistency.py; tools/field_rules.py --check; tools/issue_log.py; tools/scope_guard.py",
+ "commit": "dc37c15fc03d2524e3c670d7e99fb1178db7bd07",
+ "created_at": "2026-12-18T05:20:46Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "ID_CONSISTENCY PASS twice; field rules up to date; ISSUE_LOG PASS; SCOPE_GUARD PASS",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/checks_dc37c15.log",
+  "sha256": "9adfdb9a385dfb4e695d5f93c501a81d6adf011caa9bb12a3e732ee14203be01"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T052046Z-b93590",
+ "requirement_ids": [
+  "CORE-016",
+  "CORE-003",
+  "OPS-002",
+  "OPS-006",
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}

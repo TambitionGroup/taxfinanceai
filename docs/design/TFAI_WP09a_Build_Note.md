@@ -390,6 +390,11 @@ Recorded in `evidence/r1a/wp09a/` with the commit each run used.
 | same log | **75f247f** | BACKUP on the QA Neon project through the backup login: 26 parts, 443 rows, ciphertext 131,401 bytes, manifest 25,227 bytes; night 1 9.386 s, night 2 1.625 s; all 9 b_checks true | PASS record `EV-20261218T033543Z-44730a` (BACKUP_CHECK) |
 | same log | **75f247f** | RESTORE into a fresh QA Neon database: install 20.5 s, restore 2.97 s; all 7 r_checks true; QA project at 29.3 % of its 1 GiB after the restore | PASS record `EV-20261218T033543Z-299c8a` (BACKUP_RESTORE) |
 | same log | **75f247f** | WORKER: the QA Worker deployed (version `dca6a6cc-4252-4dd5-8d72-9c96e2244398`) against the upgraded QA Neon database; 37 tail events, all ok; all 11 w_checks true. K4 preparation not run (no flag) | PASS record `EV-20261218T033543Z-3b0bae` (QA_DEPLOYMENT, QA_WORKER) |
+| `full_suite_36744f2.log` | **36744f2** (phase review TFAI-RR-R1A-PHASE-001 corrected, §15) | **1019 passed, 1 failed, 2 skipped (no Docker daemon)**. Failed: `tests/test_worker.py::test_worker_static_rules`, whose `worker/test/static.test.mjs` pins the Worker's one platform `fetch` call at `egress.js:56`; the R1A-REV-001 correction put `FORBIDDEN_HOST_PATTERNS` above it (line 74), no new `fetch` use | FAIL record `EV-20261218T052046Z-78555a` |
+| `worker_tests_dc37c15.log` | **dc37c15** (the pinned line 74; `governance/DEVOPS.md` and this note also changed) | The failed test's file rerun: 2 passed, 0 failed | PASS record `EV-20261218T052046Z-c213ba`, retest of `-78555a` |
+| `checks_dc37c15.log` | **dc37c15** | Pre-deployment trace check for WP-09a PASS; full trace check PASS (CORE-003, CORE-016, OPS-002, OPS-006 and OPS-009 rows regenerated for the new tests); field rules up to date; ISSUE_LOG PASS (27); `tools/scope_guard.py` PASS | PASS record `EV-20261218T052046Z-b93590` |
+| `qa_dry_run_traced_rel_dc37c15.log` | **dc37c15** | Named-host dry run of the corrected release under `strace -f -v -e trace=execve`: UPGRADE PASS (archive VERIFIED), INTERRUPT, BACKUP (26 parts, 443 rows), RESTORE and WORKER PASS. 572 programs started; 32 psql connections, each with `PGPASSWORD` in its environment; no argument of any of them holds one of the run's 7 secret values, `password=` or a URI with a password; none of the 99 files kept under the run's state folder holds one (§15.1) | PASS record `EV-20261218T052046Z-4e652f` |
+| none | **dc37c15** (product tree of this branch's head) | `release/qa/qa_run.sh <branch head>` on the QA Neon project and the QA Worker (Owner-run, §15) | NOT_EXECUTED record `EV-20261218T052046Z-0bea65` |
 
 Fixes at `97b2af9`: the two lock keys and three paths in the lock order file and `begin` taking the fence first; `tfai_bk.snapshot_check()` and its test; module-level helpers with names of their own (`_bk_read`, `_bk_write`, `_k3`) and the CONNECT grant in a DO block; the one-row OD-070 exemption.
 
@@ -554,7 +559,7 @@ WP-00's build note §13.3 says the verifiers kept the passwords from reaching th
 
 ## 15. Phase-end review TFAI-RR-R1A-PHASE-001
 
-The R1a phase-end review (ChatGPT, one comment on PR #57, 2026-12-18; verdict CHANGES_REQUIRED) covered every R1a change no earlier review had covered. The Owner's instruction (2026-12-18 04:32 UTC, project thread): Claude corrects the findings, the Owner verifies the corrections against the review's own verification criteria, and there is no second ChatGPT review. Corrections on branch `r1a/phase-review-fixes` at `36744f2`.
+The R1a phase-end review (ChatGPT, one comment on PR #57, 2026-12-18; verdict CHANGES_REQUIRED) covered every R1a change no earlier review had covered. The Owner's instruction (2026-12-18 04:32 UTC, project thread): Claude corrects the findings, the Owner verifies the corrections against the review's own verification criteria, and there is no second ChatGPT review. Corrections on branch `r1a/phase-review-fixes` at `36744f2`, with the Worker static rule's pinned line corrected at `dc37c15`.
 
 | Finding | Disposition | Correction (`36744f2`) | Tests and builder checks |
 |---|---|---|---|
@@ -577,4 +582,11 @@ What the Owner verifies (the review's criteria): (1) `tests/test_wp00_scope_guar
 
 ### 15.1 Builder evidence
 
-PLACEHOLDER_EVIDENCE
+| Item | Detail |
+|---|---|
+| Full suite | `36744f2`: 1019 passed, 1 failed, 2 skipped (no Docker daemon). The failure was a pinned line number in the Worker's static rule (`egress.js:56`, now 74 because the forbidden host patterns were added above the call); corrected at `dc37c15`, where the failed test's file passes (2 passed). `dc37c15` changes, after `36744f2`, only that pinned line, `governance/DEVOPS.md` and this note. Records `EV-20261218T052046Z-78555a` (FAIL) and `-c213ba` (PASS, retest) |
+| Checks | `dc37c15`: trace checks, field rules, issue log and scope guard PASS, `EV-20261218T052046Z-b93590` |
+| Traced dry run | `dc37c15`, the simulated QA project reached by the host name `qa-sim.test`, every phase PASS. The whole run ran under `strace -f -v -e trace=execve`, which records every program started with its arguments and its environment. A scan took the run's secret values from those environments (`PGPASSWORD`, the three role passwords, the QA Owner password, the Django secret key, the channel key and each password in a connection string: 7 values) and checked every argument of all 572 programs for them, for `password=` and for a URI with a password: 0 findings. The 32 psql connections each had `PGPASSWORD` in their environment. None of the 99 files kept under the run's state folder, and not the run log, holds a secret value. The trace itself holds the passwords and is not kept. `EV-20261218T052046Z-4e652f` |
+| Owner QA run | NOT_EXECUTED `EV-20261218T052046Z-0bea65`: `release/qa/qa_run.sh <branch head>` on the QA Neon project and the QA Worker (the branch head's product tree is that of `dc37c15`) |
+
+Builder-tested at `dc37c15`. Not independently verified; the Owner verifies with the review's criteria (§15).
