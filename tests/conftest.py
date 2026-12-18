@@ -157,6 +157,20 @@ def test_client_files(directory):
 test_client_files.__test__ = False
 
 
+def psql_spy(directory):
+    """A ``psql`` that records its arguments, then runs the real one: (directory to put first on PATH, record file).
+    Each call is its arguments, one per line, then a line ``--END--``. Used to show that no password reaches a
+    command line, where every local user can read it."""
+    import shutil
+    real = shutil.which("psql")
+    assert real, "psql is not on PATH"
+    d, log = Path(directory) / "psql_spy", Path(directory) / "psql_argv.log"
+    d.mkdir(exist_ok=True)
+    (d / "psql").write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" --END-- >> '{log}'\nexec '{real}' \"$@\"\n")
+    (d / "psql").chmod(0o755)
+    return str(d), log
+
+
 @pytest.fixture(scope="session")
 def bootstrapped(tmp_path_factory):
     """FC-01.01 bootstrap once per test session (the database is fresh)."""

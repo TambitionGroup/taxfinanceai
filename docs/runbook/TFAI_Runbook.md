@@ -41,7 +41,7 @@ Records location (NFR-017): with the database in the United States, set F-027 to
    ```sh
    export TFAI_PG_SUPER_URL='<Neon owner URL>'
    export TFAI_DB_HOST=<neon host> TFAI_DB_PORT=5432 TFAI_DB_NAME=<db>
-   export TFAI_OPERATOR_DB_PASSWORD=<new> TFAI_DB_PASSWORD=<new> TFAI_SECRET_KEY=<new>
+   export TFAI_OPERATOR_DB_PASSWORD=<new> TFAI_DB_PASSWORD=<new> TFAI_SECRET_KEY=<new> TFAI_BACKUP_DB_PASSWORD=<new>
    ops/install_local.sh
    ```
 

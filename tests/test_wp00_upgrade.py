@@ -27,7 +27,7 @@ import psycopg
 import pytest
 
 from .b19_world import PY, ROOT, Inst, age_keys
-from .conftest import RUN, record_test_compliance, set_data_class, synth_email
+from .conftest import RUN, psql_spy, record_test_compliance, set_data_class, synth_email
 from .test_b05_banking import BANK_MAP
 
 sys.path.insert(0, str(ROOT / "tools"))
@@ -300,10 +300,15 @@ def test_issue_0027_an_r0_installation_upgrades_with_the_archive_taken_by_the_op
     migrator = (f"postgresql://tfai_migrator:{os.environ['TFAI_OPERATOR_DB_PASSWORD']}@{os.environ['TFAI_DB_HOST']}:"
                 f"{os.environ['TFAI_DB_PORT']}/{inst.db}")
     assert inst.sql("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = 'tfai_migrator'") == [(False,)]
+    spy, argv = psql_spy(tmp_path)
     res = script("upgrade", inst, keys, tmp_path / "u7", check=True, TFAI_BACKUP_DB_URL=migrator,
-                 TFAI_PG_ADMIN_URL=inst.super_url())
+                 TFAI_PG_ADMIN_URL=inst.super_url(), PATH=f"{spy}:{os.environ['PATH']}")
     assert f"UPGRADE_OK schema_head={HEAD}" in res.stdout
     assert steps(tmp_path / "u7")[:4] == ["PREFLIGHT START", "PREFLIGHT OK", "ROLES START", "ROLES OK"]
+    # the ROLES step ran ops/db/10_backup_roles.sql through psql without the tfai_backup password on its command line
+    # (build note §12)
+    backup_password = inst.env()["TFAI_BACKUP_DB_PASSWORD"]
+    assert backup_password and argv.read_text().count("--END--") >= 1 and backup_password not in argv.read_text()
     assert "BACKUP_ROLES_GRANTED" in (tmp_path / "u7" / "roles.json").read_text()
     assert inst.count() == before and inst.state()["schema_head"] == HEAD
     key, _ = keys

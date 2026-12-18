@@ -7,6 +7,7 @@ ops/install_local.sh against a throwaway PostgreSQL cluster (never the shared te
 administrator is such a role, and checks the role contract afterwards.
 """
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -16,6 +17,8 @@ from pathlib import Path
 
 import psycopg
 import pytest
+
+from .conftest import psql_spy
 
 ROOT = Path(__file__).resolve().parent.parent
 PG_BIN = os.environ.get("TFAI_PG_BIN", "/opt/pg17pkg/node_modules/@embedded-postgres/linux-x64/native/bin")
@@ -78,7 +81,10 @@ def cloud(tmp_path_factory):
 
 
 def install(cloud, db, tmp_path):
+    """Runs ops/install_local.sh with a psql that records its arguments (tmp_path / "psql_argv.log")."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PG", "TFAI_"))}
+    spy, _ = psql_spy(tmp_path)
+    env["PATH"] = f"{spy}:{env['PATH']}"
     env.update(cloud["pw"], TFAI_PG_SUPER_URL=cloud["owner"], TFAI_DB_HOST="127.0.0.1", TFAI_DB_PORT=str(cloud["port"]),
                TFAI_DB_NAME=db, TFAI_SECRET_KEY=secrets.token_urlsafe(32),
                TFAI_STARTUP_BLOB_CHECK="0", TFAI_PYTHON=str(ROOT / ".venv" / "bin" / "python"))
@@ -117,6 +123,17 @@ def test_install_succeeds_for_a_non_superuser_cloud_owner_and_leaves_it_no_role_
                                      ("tfai_migrator", "cloud_owner", True, False, False),
                                      ("tfai_svc", "cloud_owner", True, False, False),
                                      ("tfai_svc", "tfai_migrator", False, False, True)]
+    # The role passwords reached the roles through psql's environment, never through a command line (WP-09a, §12 of
+    # the build note): every psql call is recorded, none carries a password, and each login works with its password.
+    argv = (tmp_path / "psql_argv.log").read_text()
+    assert argv.count("--END--") >= 2
+    for name, value in cloud["pw"].items():
+        assert value not in argv, f"{name} was on a psql command line"
+    for role, name in (("tfai_migrator", "TFAI_OPERATOR_DB_PASSWORD"), ("tfai_app", "TFAI_DB_PASSWORD"),
+                       ("tfai_backup", "TFAI_BACKUP_DB_PASSWORD")):
+        with psycopg.connect(host="127.0.0.1", port=cloud["port"], dbname="tfai", user=role,
+                             password=cloud["pw"][name]) as c:
+            assert c.execute("SELECT current_user").fetchone() == (role,)
 
 
 @pytest.mark.tid("T12-09")
@@ -161,3 +178,13 @@ def test_a_backup_login_with_the_wrong_attributes_is_refused(cloud, tmp_path):
         # the owner's automatic ADMIN grant stays (it granted tfai_bk_owner to tfai_migrator); only SET is taken back
         q(cloud, "REVOKE SET OPTION FOR tfai_bk_owner FROM cloud_owner GRANTED BY postgres")
     assert ("tfai_bk_owner", "cloud_owner", True, False, False) in q(cloud, MEMBERSHIPS)
+
+
+@pytest.mark.req("OPS-009")
+def test_no_install_or_release_script_puts_a_password_on_a_psql_command_line():
+    """WP-09a (build note §12): ops/ and release/ scripts give psql a password only through its environment
+    (\\getenv), never as a -v variable, which any local user can read while psql runs."""
+    scripts = sorted(p for d in ("ops", "release") for p in (ROOT / d).rglob("*.sh"))
+    bad = [f"{p.relative_to(ROOT)}:{n}" for p in scripts for n, line in enumerate(p.read_text().splitlines(), 1)
+           if re.search(r"(?i)-v\s+\w*(password|secret)\w*=", line)]
+    assert len(scripts) > 5 and not bad, bad
