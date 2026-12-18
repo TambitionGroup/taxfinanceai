@@ -5,8 +5,8 @@
 | Design | FSD 1.0 FU-1 (signed agent requests), FU-2 (on-demand intake, H-2 steps 1-5), FU-25 (3) (Google Docs and Sheets, N1-N6); Annex B §§2-3; OD-046 |
 | Code | `agent/k4/intake.js` with `agent/k4/backup.js` and `agent/k4/appsscript.json` (WP-02 increment C) |
 | Authority | TFAI-DEC-R1A-002 (WP-02). QA only: the QA Neon project and the QA Worker. Synthetic data only, zero cost. This is increment D, a step the Owner runs; the builder cannot reach Google Drive, Neon or Cloudflare |
-| Before | The QA instance's compliance record names the new path `AGENT_INTAKE` (runbook §8.3, `tfai_compliance_decide`; a synthetic QA record, not the decision for real data). Without it the agent's root and custody writes are refused (`E-COMPLIANCE-UNDECIDED`) |
-| Time | About 45 minutes |
+| Before | The instance's compliance record names the new path `AGENT_INTAKE` (runbook §8.3, `tfai_compliance_decide`). Without it the agent's root and custody writes are refused (`E-COMPLIANCE-UNDECIDED`). For the QA test (§4) `qa_run.sh --intake` records a synthetic QA record that permits `AGENT_INTAKE` only; it is not the decision for real data |
+| Time | About 60 minutes for the QA test, most of it the QA run's other phases |
 
 ## 1. What the intake module does
 
@@ -26,7 +26,7 @@ The script never deletes, trashes, moves or changes a file, and never changes an
 
 ## 2. Add the intake module to the K4 project
 
-Use the Apps Script project of the backup agent (`docs/runbook/TFAI_K4_Backup_Setup.md`): both modules share its registration code and its settings.
+In operation, use the Apps Script project of the backup agent (`docs/runbook/TFAI_K4_Backup_Setup.md`): both modules share its registration code and its settings. For the QA test (§4) use a project of its own, as `qa_run.sh --intake` prints: the same three files, its own registration code, and no backup trigger.
 
 1. **Editor**: replace `appsscript.json` with `agent/k4/appsscript.json` from the commit. It adds the `webapp` section (execute as you, anyone may call it: the signature is the check). The four permissions are unchanged.
 2. Replace `Code.gs` with `agent/k4/backup.js` from the commit. Add a script file (**+**, **Script**) named `intake` and paste `agent/k4/intake.js` into it. Save.
@@ -44,16 +44,22 @@ Use the Apps Script project of the backup agent (`docs/runbook/TFAI_K4_Backup_Se
 2. In the editor, select the function `tfaiIntakeSetup` and **Run**. The log shows `"outcome":"SETUP"`, `"web_app":"DEPLOYED"`, `"webapp_url_registered":true`. Do not paste the web-app URL into the thread.
 3. After every later change of the code, use **Deploy**, **Manage deployments**, edit the deployment and choose **New version**: the URL stays the same.
 
-## 4. The real-Drive test (synthetic files only)
+## 4. The real-Drive test (QA, synthetic files only)
 
-1. In My Drive, make a folder `TFAI QA Clients` with two folders in it, `QA-A Inbox` and `QA-B Inbox`, and two folders at the top of My Drive, `QA-A Processed` and `QA-B Processed`.
-2. For two synthetic QA companies (A and B), in the AI chat: bind the agent (Inbox page, **Bind the automation agent**), then ask the AI to call `drive_root_request` for each company's Inbox and Processed folder, with the folder id from the folder's address in Drive.
-3. Put synthetic files into `QA-A Inbox`: one small PDF, one CSV, one Google Doc, one Google Sheet, one ZIP file. Put one synthetic PDF directly into `TFAI QA Clients`.
-4. On company A's Inbox page, press **Process Inbox**. The QA instance is `SYNTHETIC`, so an ordinary company takes no evidence (H-2 §11): K3 runs every check of the file and refuses only at the very last step, the source's verification, with `E-DATA-CLASS`. Within about two minutes the page (reload it) shows the request ended with four items failed `E-DATA-CLASS` (the PDF, the CSV, the Doc, the Sheet: every check before that step passed on real Drive data) and the ZIP rejected (`E-VERIFY-TYPE`). `QA-A Processed` holds the two copies and three exports (`.pdf`, `.docx` of the Doc, `.xlsx` of the Sheet). Nothing in `QA-A Inbox` changed. Any other code on one of the four files is a finding.
-5. Press **Process Inbox** again: the four files end `E-DATA-CLASS` again and nothing new appears in `QA-A Processed` (the copies and the receipted exports are reused). Registration itself is tested locally against a real K3 (`tests/test_wp02_intake.py`, `tests/test_wp02_k4.py`).
-6. In the AI chat, call `intake_request` for company A with scope `INSTALLATION_UNASSIGNED`: the loose PDF in `TFAI QA Clients` is reported as unassigned, not registered.
-7. If a wake-up did not arrive (the request stays "waiting" for more than five minutes), run `tfaiIntakeProcessNow` from the editor; the page shows a hint when the wake-up failed three times.
-8. Paste into the project thread: the Inbox page's counts for each step and the output of `tfaiIntakeLastRun` (counts and codes only).
+The QA Worker has no Google sign-in (`GOOGLE_CLIENT_ID` is `not-configured`), so its Inbox page and the AI chat cannot be used on QA. `qa_run.sh --intake` stands in for them: it asks for the roots and the intake requests through `tfai_api_call` as the Owner, exactly the tool calls the page and the chat make, and sends each wake-up as the Worker does (`worker/src/intake.js` `sendWake`): K3's signed body from `tfai_bk.intake_wake` on the `tfai_backup` login, POSTed to the agent's web app without following the redirect, the outcome reported back to K3. Everything the agent itself does goes through the QA Worker. The Worker's own wake-up path is builder-tested (`worker/test/intake.test.mjs`).
+
+1. In WSL, from your checkout: `git fetch origin && bash release/qa/qa_run.sh <commit> --intake`. Phases 1 to 8 run as in every QA run. Keep the terminal open: phase 9 waits for you.
+2. Phase 9 records the synthetic QA compliance record (`AGENT_INTAKE` `PERMITTED`, every other path `UNRESOLVED`), makes a second synthetic company, registers one intake agent (no backup authority) bound to both, and prints what to do in the browser:
+   - a new Apps Script project `TFAI QA Intake` with the three files of §2 from the commit;
+   - its Script Properties `TFAI_K2_URL` (the QA Worker URL it prints), `TFAI_AGENT_CODE` (`clip.exe < ~/.tfai-qa/intake/registration_code`) and `TFAI_IN_RELEASE_DIGEST` (printed);
+   - the web-app deployment and `tfaiIntakeSetup` of §3;
+   - in My Drive: a folder `TFAI QA Clients` holding `QA-A Inbox`, `QA-B Inbox` and one loose synthetic PDF; `QA-A Processed` and `QA-B Processed` at the top of My Drive; into `QA-A Inbox` one small synthetic PDF, one CSV (uploaded as a file, not converted), one Google Doc, one Google Sheet and one ZIP file. `QA-B Inbox` stays empty.
+3. Press Enter in the terminal. The run checks that K3 holds the web-app URL, then asks for the four folders (paste each folder's address from Drive).
+4. The run asks for the four roots and company A's first `INBOX` request and sends its wake-up. The agent's run (about a minute after the wake-up) registers the roots, then processes the Inbox. The QA instance is `SYNTHETIC`, so an ordinary company takes no evidence (H-2 §11): K3 runs every check of a file and refuses only at the very last step, the source's verification, with `E-DATA-CLASS`. Expected: the request ends `DONE` with five files seen; the PDF, the CSV, the Doc and the Sheet fail `E-DATA-CLASS` (every check before that step passed on real Drive data); the ZIP is rejected `E-VERIFY-TYPE`; three export receipts (PDF and DOCX of the Doc, XLSX of the Sheet). `QA-A Processed` holds the two copies and the three exports. Nothing in `QA-A Inbox` changed. Any other code is a finding.
+5. A second `INBOX` request: the four files end `E-DATA-CLASS` again and nothing new is made (the copies and the receipted exports are reused: still three export receipts). Registration itself is tested locally against a real K3 (`tests/test_wp02_intake.py`, `tests/test_wp02_k4.py`).
+6. An `INSTALLATION_UNASSIGNED` request: `TFAI QA Clients` is the common parent of two companies' Inbox folders, so its loose PDF is reported `UNASSIGNED`, not registered.
+7. If a request is not closed after ten minutes (`TFAI_QA_INTAKE_WAIT_S`, default 600), the run says so: run `tfaiIntakeProcessNow` once in the editor and it waits once more.
+8. The run revokes the agent and removes its code file, then prints the summary (`INTAKE_REAL_DRIVE`, the checks, and per request the counts and codes). Paste the summary block into the project thread. Afterwards you may delete the `TFAI QA Intake` project and the QA folders: the agent is revoked.
 
 ## 5. What to keep out of Git and the thread
 
