@@ -69,6 +69,9 @@ def test_the_qa_script_takes_one_option_and_the_k4_check_needs_a_k4_preparation(
     stop before anything is read when no preparation is recorded."""
     res = run(tmp_path, "--k4", "--database-only")
     assert (res.returncode, res.stderr.strip()) == (1, "STOP: one option at most (got --k4 and --database-only)")
+    # WP-02 increment D: --intake is an option of its own, never combined
+    res = run(tmp_path, "--intake", "--k4")
+    assert (res.returncode, res.stderr.strip()) == (1, "STOP: one option at most (got --intake and --k4)")
     for mode in ("--k4-check", "--k4-revoke"):
         res = run(tmp_path, mode)
         assert res.returncode == 1

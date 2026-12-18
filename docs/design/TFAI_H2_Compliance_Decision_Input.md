@@ -30,6 +30,7 @@
 | P4 `DATABASE_RETENTION` | Neon | Verified text and derived accounting records | — |
 | P5 `INDEPENDENT_BACKUP` | The Owner | Copy of the Drive evidence | — |
 | P6 `DISCONNECTION_HANDLING` | Owner removes P1 or revokes P2/P3 | — | Determines what must be deleted, if anything |
+| P7 `AGENT_INTAKE` (added 2026-12-18, WP-02) | The K4 Apps Script agent in the Owner's Google account, started only by the Owner's intake request (PWA button or AI chat tool) or the Owner's *Process now*; deterministic, no AI in the loop; the Apps Script project's own OAuth grant (Drive, external requests) | Lists Inbox roots, reads metadata and bytes of Inbox originals, makes server-side copies and exports of Google Docs and Sheets into the Processed root | Yes: metadata and hashes (SHA-256, MD5) sent to K3 through the signed agent channel; no file content |
 
 ## 3. Questions the Owner must answer in the decision
 
@@ -39,6 +40,8 @@
 3. P2: The verifier is not AI-driven (F2). Which OAuth mode is used (F9: Personal mode in a new project, or External Testing)? Is that the Owner's determination? `drive.readonly` is restricted (F7) and the verifier transmits restricted-scope data (text) to a server (Neon): does the verification or security-assessment requirement apply to an app in Testing used only by its developer for the developer's own records? If not determinable, record `UNRESOLVED`; a possible alternative is `drive.file` with files opened through a picker (F8), which would change the verifier design.
 4. P4/P5/P6: How long must accounting records be kept (statutory retention), and what is deleted on disconnection or revocation, if F3 is found to apply to any path? Finalized accounting records are never deleted automatically.
 5. Billing: confirm that every path stays in the Standard Tier and no billing account is linked (F5, D-01).
+
+5a. P7: the agent is not AI-driven (F2) and runs as an Apps Script project under the Owner's own account. Does the Owner's determination for P2 (scope, OAuth mode, restricted-scope data) also cover P7, which sends only metadata and hashes, not text? If not determinable, record `UNRESOLVED`; agent registration is then refused (`E-COMPLIANCE-UNRESOLVED`), except for a recovery-drill company while the instance is SYNTHETIC.
 
 6. Before real data: confirm the actual OAuth configuration of each project (mode, scopes, audience) and that no billing account is linked.
 

@@ -13,8 +13,9 @@ test('fetch is used only for the Google token endpoint', () => {
     for (const m of src.matchAll(/(?<![.\w])(?<!async )fetch(Impl)?\s*\(/g)) uses.push(`${f}:${src.slice(0, m.index).split('\n').length}`);
     assert.doesNotMatch(src, /\beval\s*\(|new Function\s*\(/, f);
   }
-  // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange gets the guarded fetch
-  assert.deepEqual(uses.sort(), ['egress.js:74', 'google.js:25'].sort(), uses.join(', '));
+  // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange and the WP-02 wake-up
+  // of the agent's Apps Script web app (intake.js, FU-2 step 1) get the guarded fetch
+  assert.deepEqual(uses.sort(), ['egress.js:76', 'google.js:25', 'intake.js:47'].sort(), uses.join(', '));
 });
 test('WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded', () => {
   for (const f of readdirSync(dir)) {
@@ -58,5 +59,13 @@ test('WP-09a BDR §2: only the backup module names the backup login secret, and 
   const route = app.indexOf("path.startsWith('/agent/v1/')");
   const strip = app.indexOf('const env = withoutBackupSecret(workerEnv);');
   assert.ok(route > 0 && strip > route, 'agent route first, then the stripped environment');
-  assert.equal(app.match(/workerEnv/g).length, 4, 'workerEnv is used only by the agent route and the strip');
+  assert.equal(app.match(/workerEnv/g).length, 5, 'workerEnv is used only by the agent route, the strip and the waker');
+  // WP-02 (FU-2 step 1): the handlers receive the waker, a function; the backup login stays inside it, where it reaches
+  // only the wake-up statement (intake.js sendWake) with the build binding
+  assert.ok(app.indexOf('wakers.set(env, waker(workerEnv, ctx));') > strip);
+  const body = app.slice(app.indexOf('function waker(ownEnv, ctx) {'), app.indexOf('let provider;'));
+  assert.deepEqual(body.match(/ownEnv/g).length, 3);
+  assert.match(body, /query \?\?= makeBackupQuery\(ownEnv\);/);
+  assert.match(body, /sendWake\(query, bindingOf\(ownEnv\), requestId, fetchImpl\)/);
+  assert.doesNotMatch(readFileSync(new URL('intake.js', dir), 'utf8'), /BACKUP_DATABASE_URL|env\b/);
 });

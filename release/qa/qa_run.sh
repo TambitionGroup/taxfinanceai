@@ -32,6 +32,16 @@
 #                ~/.tfai-qa/k4/<run>/ (synthetic; secret.asc for the restore drill), registered as the backup key of the
 #                UPGRADE database; one backup agent with backup authority; its registration code written once to
 #                ~/.tfai-qa/k4/registration_code (mode 600, never printed). Then docs/runbook/TFAI_K4_Backup_Setup.md
+#   9 INTAKE     with --intake only (WP-02 increment D, the Owner's real-Drive step; TFAI-DEC-R1A-002), on the UPGRADE
+#                database while this run's passwords are in memory: a synthetic QA compliance record that names the path
+#                AGENT_INTAKE (the others UNRESOLVED); a second synthetic company; one intake agent without backup
+#                authority, bound to both companies, its registration code written once to
+#                ~/.tfai-qa/intake/registration_code (mode 600, never printed). The script then waits while the Owner
+#                sets up the Apps Script project and the Drive folders (docs/runbook/TFAI_K4_Intake_Setup.md), reads the
+#                four folder ids, asks for the roots and three intake requests through tfai_api_call as the Owner, and
+#                sends each request's wake-up as the Worker would (K3's signed body from tfai_bk.intake_wake on the
+#                tfai_backup login, POSTed to the agent's web app; the QA Worker has no Google sign-in, so its own Process
+#                Inbox button cannot be used). It reads what the agent did (counts and codes only) and revokes the agent
 #  10 SUMMARY    one block to paste into the project thread
 # --k4-check reads what that agent did (runs, sets, refusals; no hash, key or Drive identifier) and prints its own
 # summary block; --k4-revoke revokes the agent (its refusal is then checked with --k4-check). Both use the database
@@ -53,7 +63,7 @@
 # builder-tested on the local cluster); phases 6 and 7 run WP-09a's backup and restore on Neon instead.
 #
 # Usage, from your taxfinanceai checkout in WSL (README):
-#   bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke]
+#   bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke | --intake]
 # Requirements: git, psql 16 or 17, the Python 3.12 venv of this repository (.venv of this tree or of the main
 # checkout, or TFAI_PYTHON), curl, jq, gpg (the test keys of BACKUP and K4); age for the UPGRADE phase's archive
 # (sudo apt-get install -y age; without it that archive is NOT_EXECUTED); for the Worker phase Node 22 with npx and
@@ -80,8 +90,8 @@ die() { echo "STOP: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
 COMMIT="${1:-}"; MODE="${2:-}"
-[ -n "$COMMIT" ] || die "usage: bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke]"
-case "$MODE" in ""|--database-only|--k4|--k4-check|--k4-revoke) ;; *) die "unknown option $MODE";; esac
+[ -n "$COMMIT" ] || die "usage: bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke | --intake]"
+case "$MODE" in ""|--database-only|--k4|--k4-check|--k4-revoke|--intake) ;; *) die "unknown option $MODE";; esac
 [ -z "${3:-}" ] || die "one option at most (got $MODE and $3)"
 if { [ "$MODE" = "--k4-check" ] || [ "$MODE" = "--k4-revoke" ]; } && [ ! -f "$STATE/k4/current.env" ]; then
   die "no K4 preparation in $STATE/k4/current.env: run qa_run.sh <commit> --k4 first"
@@ -111,7 +121,7 @@ case "$MODE" in   # the BACKUP phase (every run but --k4-check and --k4-revoke) 
   --k4-check|--k4-revoke) ;;
   *) command -v gpg >/dev/null || die "missing tool: gpg (sudo apt-get install -y gnupg)";;
 esac
-if [ -z "$MODE" ] || [ "$MODE" = "--k4" ]; then
+if [ -z "$MODE" ] || [ "$MODE" = "--k4" ] || [ "$MODE" = "--intake" ]; then
   command -v npx >/dev/null || die "missing tool: npx (Node 22)"
   npx wrangler whoami >/dev/null 2>&1 || die "wrangler is not logged in: run npx wrangler login"
 fi
@@ -332,7 +342,8 @@ ms_since() { echo $(( ($(date +%s%N) - $1) / 1000000 )); }
 ARCHIVE_U="NOT_RUN"; ARCH_DIR=""; ARCH_FIG='{}'
 RESULT_U="NOT_RUN"; RESULT_K="NOT_RUN"; RESULT_W="NOT_RUN"; RESULT_4="NOT_RUN"; NOTE_U=""; NOTE_K=""; NOTE_W=""; NOTE_4=""
 RESULT_B="NOT_RUN"; RESULT_R="NOT_RUN"; NOTE_B=""; NOTE_R=""
-K4_DIR="$STATE/k4"
+RESULT_I="NOT_RUN"; NOTE_I=""; IN_AGENT=""; I_FIG='{}'
+K4_DIR="$STATE/k4"; IN_DIR="$STATE/intake"
 
 # ---------------------------------------------------------------- --k4-check and --k4-revoke (phases 4 to 7 skipped)
 if [ "$MODE" = "--k4-check" ] || [ "$MODE" = "--k4-revoke" ]; then
@@ -796,12 +807,190 @@ elif [ "$MODE" = "--k4" ]; then
 fi
 [ "$MODE" = "--k4" ] && echo "K4: $RESULT_4 $NOTE_4"
 
+# ---------------------------------------------------------------- 9. INTAKE (--intake only; WP-02 increment D)
+# Interactive: the Owner sets up the agent's Apps Script project and the Drive folders while this run waits, because
+# this run's passwords end with it. Counts and codes only are printed and kept; no Drive id, file name or URL.
+IN_WAIT_S="${TFAI_QA_INTAKE_WAIT_S:-600}"
+[[ "$IN_WAIT_S" =~ ^[0-9]{2,5}$ ]] || die "TFAI_QA_INTAKE_WAIT_S must be seconds (10 to 99999)"
+in_state() {  # COMPANY -> what the agent did for it (qa_seed.py intake-state; owner URL, read only)
+  TFAI_QA_DB_URL="$(urlpart url "$DB_U")" PGPASSWORD="$OWNER_PW" "$PY" "$HERE/qa_seed.py" intake-state \
+    --agent "$IN_AGENT" --company-id "$1"
+}
+in_seed() { TFAI_DB_NAME="$DB_U" "$PY" "$HERE/qa_seed.py" "$@"; }
+in_folder() {  # PROMPT -> a Drive folder id read from the terminal (the part after /folders/ in the folder's address)
+  local v=""
+  while :; do
+    read -rp "$1: " v
+    v="${v##*/folders/}"; v="${v%%[?#]*}"
+    [[ "$v" =~ ^[A-Za-z0-9_-]{10,200}$ ]] && { printf '%s' "$v"; return 0; }
+    echo "  not a Drive folder id; paste the folder's address or the id after /folders/" >&2
+  done
+}
+in_wait() {  # COMPANY N LABEL -> waits until the company's Nth intake request is closed; its state in $RUN/i_LABEL.json
+  local t0 st closed wk again=no
+  t0="$(date +%s)"
+  while :; do
+    st="$(in_state "$1")" || { NOTE_I="step state-$3"; return 1; }
+    closed="$(echo "$st" | jq -r --argjson n "$2" '.requests[$n - 1].closed // false')"
+    if [ "$closed" = true ]; then echo "$st" > "$RUN/i_$3.json"; return 0; fi
+    if [ $(( $(date +%s) - t0 )) -ge "$IN_WAIT_S" ]; then
+      if [ "$again" = yes ]; then echo "$st" > "$RUN/i_$3.json"; NOTE_I="step wait-$3 (request not closed)"; return 1; fi
+      wk="$(echo "$st" | jq -r --argjson n "$2" '.requests[$n - 1] | "\(.last_wake_result), attempts \(.wake_attempts), state \(.state)"')"
+      echo "  The request is not closed after $IN_WAIT_S s (wake-up: $wk)."
+      echo "  In the Apps Script editor run tfaiIntakeProcessNow once; this run waits another $IN_WAIT_S s."
+      again=yes; t0="$(date +%s)"
+    fi
+    sleep 15
+  done
+}
+intake_phase() {  # every step checked here; NOTE_I names the failed step
+  local out code_ok
+  mkdir -p "$IN_DIR" && chmod 700 "$IN_DIR"
+  cd "$TMP/rel"
+  # (a) the synthetic QA compliance record: AGENT_INTAKE PERMITTED, every other path UNRESOLVED (runbook §8.3)
+  jq -n --arg acct "qa-owner-u@synthetic.invalid" --arg sha "$(printf 'TFAI QA synthetic compliance record' | sha256sum | cut -d' ' -f1)" '
+    {paths: {AI_DRIVE_CONNECTOR: "UNRESOLVED", OPERATOR_COPY: "UNRESOLVED", VERIFIER: "UNRESOLVED",
+             EXPORT_WRITER: "UNRESOLVED", DATABASE_RETENTION: "UNRESOLVED", INDEPENDENT_BACKUP: "UNRESOLVED",
+             DISCONNECTION_HANDLING: "UNRESOLVED", AGENT_INTAKE: "PERMITTED"},
+     google_account: $acct, cloud_project_ids: ["tfai-qa-synthetic"],
+     documents: [{url: "https://example.invalid/tfai-qa-synthetic-compliance", version: "QA", sha256: $sha}],
+     lifecycle: {accounting_retention: "QA only, synthetic", on_disconnection: "QA only, synthetic"},
+     note: "QA only, synthetic (WP-02 increment D). Not the decision for real data."}' > "$RUN/i_compliance.json"
+  "$PY" manage.py tfai_compliance_decide --file "$RUN/i_compliance.json" --as "qa-owner-u@synthetic.invalid" \
+    > "$RUN/i_compliance.out" 2>&1 || { NOTE_I="step compliance $(codes "$RUN/i_compliance.out")"; return 1; }
+  # (b) one intake agent, no backup authority; its code in a file only
+  out="$("$PY" manage.py tfai_bk agent-register --label "qa-intake-$SHORT" 2>"$RUN/i_agent.err" | tail -1)" \
+    || { NOTE_I="step agent-register $(codes "$RUN/i_agent.err")"; return 1; }
+  IN_AGENT="$(echo "$out" | jq -r '.agent_id // empty')"
+  ( umask 077; echo "$out" | jq -j '.registration_code // empty' > "$IN_DIR/registration_code" )
+  unset out
+  cd "$REPO"
+  code_ok="$(grep -cE '^TFAI-AGENT-1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$' "$IN_DIR/registration_code" || true)"
+  [[ "$IN_AGENT" =~ ^[0-9a-f-]{36}$ ]] && [ "$code_ok" = 1 ] || { NOTE_I="step agent-register"; return 1; }
+  printf 'IN_RUN=%s\nIN_COMMIT=%s\nIN_DB=%s\nIN_AGENT=%s\n' "$RUN_ID" "$FULL" "$DB_U" "$IN_AGENT" > "$IN_DIR/current.env"
+  # (c) company B (a common parent of two companies' Inbox folders is what INSTALLATION_UNASSIGNED lists), both bound
+  CID_I2="$(in_seed seed --user-id "$UID_U" --connection-id "$CONN_U" --label i2 2>"$RUN/i_seed.err" \
+    | jq -r '.company_id // empty')" || true
+  [[ "$CID_I2" =~ ^[0-9a-f-]{36}$ ]] || { NOTE_I="step second-company $(codes "$RUN/i_seed.err")"; return 1; }
+  for c in "$CID_U" "$CID_I2"; do
+    in_seed intake-bind --user-id "$UID_U" --connection-id "$CONN_U" --company-id "$c" --agent "$IN_AGENT" \
+      >> "$RUN/i_bind.out" 2>&1 || { NOTE_I="step bind $(codes "$RUN/i_bind.out")"; return 1; }
+  done
+  # (d) the Owner's setup, while this run waits
+  echo
+  echo "Intake agent registered and bound to company A ($CID_U) and company B ($CID_I2) on $DB_U."
+  echo "Now, in your browser (docs/runbook/TFAI_K4_Intake_Setup.md §2 to §4, QA form):"
+  echo "  1. script.google.com: New project 'TFAI QA Intake'. Project Settings: tick 'Show appsscript.json'."
+  echo "     Editor: appsscript.json = agent/k4/appsscript.json; Code.gs = agent/k4/backup.js; a script file 'intake' ="
+  echo "     agent/k4/intake.js, each from commit $SHORT (git show $SHORT:<path>). Save."
+  echo "  2. Project Settings, Script Properties:"
+  echo "       TFAI_K2_URL            $ORIGIN"
+  echo "       TFAI_AGENT_CODE        the one line in $IN_DIR/registration_code  (clip.exe < $IN_DIR/registration_code)"
+  echo "       TFAI_IN_RELEASE_DIGEST $(sha256sum < "$TMP/rel/agent/k4/intake.js" | cut -d' ' -f1)"
+  echo "  3. Deploy, New deployment, Web app: execute as Me, access Anyone. Deploy and approve the permissions."
+  echo "     Copy the Web app URL the dialog shows (it ends in /exec) into the Script Property TFAI_IN_WEBAPP_URL."
+  echo "     Then run tfaiIntakeSetup in the editor: the log shows \"webapp_url_registered\":true."
+  echo "  4. Google Drive (My Drive): a folder 'TFAI QA Clients' holding folders 'QA-A Inbox' and 'QA-B Inbox' and one"
+  echo "     synthetic PDF loose beside them; folders 'QA-A Processed' and 'QA-B Processed' at the top of My Drive."
+  echo "     Into 'QA-A Inbox': one small synthetic PDF, one CSV, one Google Doc, one Google Sheet, one ZIP file."
+  echo "     'QA-B Inbox' stays empty. Upload the CSV as a file (Drive settings: 'Convert uploads' off). Do not run"
+  echo "     the backup functions in this project."
+  echo "Do not paste the registration code, the web-app URL or folder ids into the project thread."
+  while :; do
+    read -rp "Press Enter when tfaiIntakeSetup shows webapp_url_registered true (or type stop): " ans
+    [ "$ans" = stop ] && { NOTE_I="stopped by the Owner before the requests"; return 1; }
+    [ "$(in_state "$CID_U" | jq -r '.agent.webapp_url_registered')" = true ] && break
+    echo "  K3 has no web-app URL for this agent yet: deploy the web app, then run tfaiIntakeSetup again."
+  done
+  # (e) the four folders; (f) the root requests, registered by the agent at its next run
+  echo "Paste each folder's address from Drive (or the id after /folders/):"
+  local ia pa ib pb
+  ia="$(in_folder "  QA-A Inbox")"; pa="$(in_folder "  QA-A Processed")"
+  ib="$(in_folder "  QA-B Inbox")"; pb="$(in_folder "  QA-B Processed")"
+  [ "$(printf '%s\n' "$ia" "$pa" "$ib" "$pb" | sort -u | wc -l)" = 4 ] || { NOTE_I="step folders (two are the same)"; return 1; }
+  in_seed intake-roots --user-id "$UID_U" --connection-id "$CONN_U" --company-id "$CID_U" --inbox "$ia" \
+    --processed "$pa" > "$RUN/i_roots_a.json" 2>&1 || { NOTE_I="step roots-A $(codes "$RUN/i_roots_a.json")"; return 1; }
+  in_seed intake-roots --user-id "$UID_U" --connection-id "$CONN_U" --company-id "$CID_I2" --inbox "$ib" \
+    --processed "$pb" > "$RUN/i_roots_b.json" 2>&1 || { NOTE_I="step roots-B $(codes "$RUN/i_roots_b.json")"; return 1; }
+  unset ia pa ib pb
+  # (g) request 1: company A's Inbox (the roots are registered first in the same run)
+  local n=0 scope label
+  for spec in "INBOX r1" "INBOX r2" "INSTALLATION_UNASSIGNED r3"; do
+    scope="${spec% *}"; label="${spec#* }"; n=$((n + 1))
+    echo "Request $n: $scope for company A, wake-up sent; waiting until the agent closes it (about two minutes)."
+    in_seed intake-request --user-id "$UID_U" --connection-id "$CONN_U" --company-id "$CID_U" --scope "$scope" \
+      > "$RUN/i_req_$label.json" 2>"$RUN/i_req_$label.err" || { NOTE_I="step request-$label $(codes "$RUN/i_req_$label.err")"; return 1; }
+    echo "  wake-up: $(jq -r '"\(.wake) \(.http_status // "")\(.reason // "")"' "$RUN/i_req_$label.json")"
+    in_wait "$CID_U" "$n" "$label" || return 1
+  done
+  in_state "$CID_I2" > "$RUN/i_b.json" || { NOTE_I="step state-B"; return 1; }
+  # (j) revoke the agent; its code file goes
+  ( cd "$TMP/rel" && "$PY" manage.py tfai_bk agent-revoke --agent "$IN_AGENT" ) > "$RUN/i_revoke.out" 2>&1 \
+    || { NOTE_I="step agent-revoke $(codes "$RUN/i_revoke.out")"; return 1; }
+  rm -f "$IN_DIR/registration_code"
+  in_state "$CID_U" > "$RUN/i_final.json" || { NOTE_I="step state-final"; return 1; }
+}
+if [ "$MODE" = "--intake" ] && [ "$RESULT_W" != "PASS" ]; then
+  RESULT_I="NOT_EXECUTED"; NOTE_I="the WORKER phase did not pass"
+elif [ "$MODE" = "--intake" ]; then
+  step "9/10 INTAKE: compliance record, intake agent, two companies on $DB_U; then the Owner's Apps Script and Drive"
+  if intake_phase; then
+    # Expected (docs/runbook/TFAI_K4_Intake_Setup.md §4): the QA instance is SYNTHETIC, so each of the four files ends
+    # E-DATA-CLASS at K3's last step; the ZIP is rejected E-VERIFY-TYPE; three export receipts; no source
+    CHECKS_I="$(jq -n --slurpfile r1 "$RUN/i_r1.json" --slurpfile r2 "$RUN/i_r2.json" --slurpfile r3 "$RUN/i_r3.json" \
+        --slurpfile b "$RUN/i_b.json" --slurpfile f "$RUN/i_final.json" '
+      def failed(q; k): [q.items[] | select(.state == "FAILED" and .kind == k) | .count] | add // 0;
+      def codes(q): [q.items[] | .error_code // empty] + [q.receipts[] | .reason // empty] | unique;
+      $r1[0] as $s1 | $r2[0] as $s2 | $r3[0] as $s3 | $s1.requests[0] as $q1 | $s2.requests[1] as $q2 |
+      $s3.requests[2] as $q3 |
+      {instance_synthetic: ($s1.data_class == "SYNTHETIC"),
+       roots_registered_a: ($s1.roots.INBOX == 1 and $s1.roots.PROCESSED == 1
+                            and ([$s1.root_requests[] | select(.state == "REGISTERED")] | length) == 2),
+       roots_registered_b: ($b[0].roots.INBOX == 1 and $b[0].roots.PROCESSED == 1),
+       wake_sent_each: ([$q1, $q2, $q3] | all(.last_wake_result == "SENT")),
+       r1_closed_done: ($q1.state == "DONE" and $q1.files_seen == 5),
+       r1_files_end_data_class: (failed($q1; "FILE") == 2 and failed($q1; "NATIVE") == 2
+                                 and ([$q1.items[] | select(.state == "FAILED") | .error_code] | unique) == ["E-DATA-CLASS"]),
+       r1_zip_rejected_type: (([$q1.receipts[] | select(.outcome == "REJECTED" and .reason == "E-VERIFY-TYPE")
+                                | .count] | add // 0) == 1),
+       r1_no_other_code: (codes($q1) - ["E-DATA-CLASS", "E-VERIFY-TYPE"] == []),
+       exports_pdf_docx_xlsx: ($s1.export_receipts == {"DOCX": 1, "PDF": 1, "XLSX": 1}),
+       r2_same_end: ($q2.state == "DONE" and failed($q2; "FILE") == 2 and failed($q2; "NATIVE") == 2
+                     and codes($q2) - ["E-DATA-CLASS", "E-VERIFY-TYPE"] == []),
+       r2_exports_reused: ($s2.export_receipts == {"DOCX": 1, "PDF": 1, "XLSX": 1}),
+       r3_unassigned_reported: ($q3.state == "DONE" and ($q3.reports.UNASSIGNED // 0) >= 1 and ($q3.items | length) == 0),
+       no_live_source: (($f[0].sources | keys | map(select(startswith("REJECTED/") | not))) == []
+                        and $b[0].sources == {}),
+       zip_source_rejected_type: ($f[0].rejected_sources == {"E-VERIFY-TYPE": 1}),
+       refusals_data_class_only: (($f[0].refusals | keys) - ["E-DATA-CLASS"] == []),
+       company_b_untouched: (($b[0].requests | length) == 0 and $b[0].export_receipts == {}),
+       agent_revoked: ($f[0].agent.status == "REVOKED")}')"
+    echo "$CHECKS_I" > "$RUN/i_checks.json"
+    if [ "$(echo "$CHECKS_I" | jq 'all(.[]; . == true)')" = true ]; then RESULT_I="PASS"
+    else RESULT_I="FAIL"; NOTE_I="checks: $(echo "$CHECKS_I" | jq -c 'with_entries(select(.value != true)) | keys')"; fi
+  else
+    RESULT_I="FAIL"
+    if [[ "$IN_AGENT" =~ ^[0-9a-f-]{36}$ ]]; then   # never leave the agent active; keep what it did for the summary
+      ( cd "$TMP/rel" && "$PY" manage.py tfai_bk agent-revoke --agent "$IN_AGENT" ) > "$RUN/i_revoke.out" 2>&1 \
+        && rm -f "$IN_DIR/registration_code" || NOTE_I="$NOTE_I; the agent is NOT revoked (log $RUN/i_revoke.out)"
+      in_state "$CID_U" > "$RUN/i_final.json" 2>/dev/null || rm -f "$RUN/i_final.json"
+    fi
+    cd "$REPO"
+  fi
+  # the counts the Owner pastes, per request: state, items by kind/state/code, receipts, reports
+  I_FIG="$(jq -c -n --slurpfile f "$RUN/i_final.json" '$f[0] | {export_receipts, sources, rejected_sources, refusals,
+     requests: [.requests[] | {scope, state, files_seen, files_done, files_failed, last_wake_result, wake_attempts,
+                run_count, items, receipts, reports}]}' 2>/dev/null || echo '{}')"
+fi
+[ "$MODE" = "--intake" ] && echo "INTAKE: $RESULT_I $NOTE_I"
+
 # ---------------------------------------------------------------- 10. summary (no secrets, no hosts)
 cd "$REPO"
 RESULT_JSON="$(jq -nc --arg run "$RUN_ID" --arg commit "$FULL" --arg r0 "$R0_SHA" --arg want "$HEAD_WANT" \
   --arg du "$DB_U" --arg dk "$DB_K" --arg ru "$RESULT_U" --arg rk "$RESULT_K" --arg rw "$RESULT_W" \
   --arg nu "$NOTE_U" --arg nk "$NOTE_K" --arg nw "$NOTE_W" --arg ver "${VERSION_ID:-}" --argjson ev "$EVENTS" \
   --arg r4 "$RESULT_4" --arg n4 "$NOTE_4" --arg agent "$K4_AGENT" --arg fpr "$K4_FPR" \
+  --arg ri "$RESULT_I" --arg ni "$NOTE_I" --arg iagent "$IN_AGENT" --argjson ifig "$I_FIG" \
   --arg db_b "$DB_B" --arg db_r "$DB_R" --arg rb "$RESULT_B" --arg rr "$RESULT_R" --arg nb "$NOTE_B" --arg nr "$NOTE_R" \
   --argjson bfig "$B_FIG" --argjson rfig "$R_FIG" --arg arch "$ARCHIVE_U" --argjson afig "$ARCH_FIG" \
   --argjson out "$OUTCOMES" --arg psql "$(psql --version)" --arg py "$("$PY" -V 2>&1)" \
@@ -809,14 +998,15 @@ RESULT_JSON="$(jq -nc --arg run "$RUN_ID" --arg commit "$FULL" --arg r0 "$R0_SHA
   {format: "tfai-qa-run/1", run_id: $run, commit: $commit, r0_commit: $r0, schema_head_expected: ($want|tonumber),
    databases: {upgrade: $du, interrupt: $dk, backup_source: $db_b, restore: $db_r},
    results: {UPGRADE_MIGRATION: $ru, INTERRUPTION_RECOVERY: $rk, BACKUP_MATERIALIZATION: $rb,
-             RESTORE_VERIFICATION: $rr, QA_DEPLOYMENT: $rw, K4_PREPARATION: $r4},
-   notes: {upgrade: $nu, interrupt: $nk, backup: $nb, restore: $nr, worker: $nw, k4: $n4},
+             RESTORE_VERIFICATION: $rr, QA_DEPLOYMENT: $rw, K4_PREPARATION: $r4, INTAKE_REAL_DRIVE: $ri},
+   notes: {upgrade: $nu, interrupt: $nk, backup: $nb, restore: $nr, worker: $nw, k4: $n4, intake: $ni},
    upgrade_archive: ({state: $arch} + $afig),
    backup: ($bfig + $rfig),
    k4: {agent_id: $agent, key_fingerprint: $fpr},
+   intake: ({agent_id: $iagent} + $ifig),
    worker: {name: "taxfinanceai-qa", version_id: $ver, tail_events: $ev, outcomes: $out},
    tools: {psql: $psql, python: $py, node: $node, wrangler: $wr}}')"
-for f in u_checks k_checks b_checks r_checks w_checks k4_checks; do
+for f in u_checks k_checks b_checks r_checks w_checks k4_checks i_checks; do
   [ -f "$RUN/$f.json" ] && RESULT_JSON="$(echo "$RESULT_JSON" | jq -c --slurpfile c "$RUN/$f.json" --arg k "$f" '.checks[$k] = $c[0]')"
 done
 echo "$RESULT_JSON" > "$RUN/qa_result.json"
@@ -838,4 +1028,5 @@ if [ "$RESULT_4" = PASS ]; then
 fi
 [ "$RESULT_U" = PASS ] && [ "$RESULT_K" = PASS ] && [ "$RESULT_B" = PASS ] && [ "$RESULT_R" = PASS ] \
   && { [ "$RESULT_W" = PASS ] || [ "$MODE" = "--database-only" ]; } \
-  && { [ "$MODE" != "--k4" ] || [ "$RESULT_4" = PASS ]; }
+  && { [ "$MODE" != "--k4" ] || [ "$RESULT_4" = PASS ]; } \
+  && { [ "$MODE" != "--intake" ] || [ "$RESULT_I" = PASS ]; }

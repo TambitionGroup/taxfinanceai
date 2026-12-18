@@ -22,8 +22,9 @@ const recorder = () => {
 };
 const refused = (origin) => (e) => e.code === 'E-EGRESS-REFUSED' && e.origin === origin;
 
-test('the allowlist is the Google token origin only; the database origin is admitted from the configuration', () => {
-  assert.deepEqual([...EGRESS_ORIGINS], ['https://oauth2.googleapis.com']);
+test('the allowlist is the Google token origin and the Apps Script web apps; the database origin is admitted from the configuration', () => {
+  // WP-02 (FU-2 step 1): the wake-up of the automation agent's own web app (worker/src/intake.js checks the path)
+  assert.deepEqual([...EGRESS_ORIGINS], ['https://oauth2.googleapis.com', 'https://script.google.com']);
   assert.ok(Object.isFrozen(EGRESS_ORIGINS));
   assert.deepEqual(originsOfDatabase('postgresql://synthetic:pw@ep-synthetic-0001.region.example.test/tfai?sslmode=require'),
     ['https://ep-synthetic-0001.region.example.test', 'https://api.region.example.test']);
@@ -43,6 +44,10 @@ test('a payment endpoint, literal or dynamically assembled, is refused before th
   await assert.rejects(f(new URL('https://www.canada.ca/en/revenue-agency.html')), refused('https://www.canada.ca'));
   await assert.rejects(f('/relative/path'), refused('null'));
   await assert.rejects(f('https://oauth2.googleapis.com.example.test/token'), refused('https://oauth2.googleapis.com.example.test'));
+  await assert.rejects(f('https://script.google.com.example.test/macros/s/x/exec'),
+    refused('https://script.google.com.example.test'));
+  await assert.rejects(f('http://script.google.com/macros/s/x/exec'), refused('http://script.google.com'));
+  await assert.rejects(f('https://script.googleusercontent.com/macros/echo'), refused('https://script.googleusercontent.com'));
   await assert.rejects(f('http://oauth2.googleapis.com/token'), refused('http://oauth2.googleapis.com'));
   assert.deepEqual(r.seen, []);
   assert.equal((await f(GOOGLE_TOKEN, { method: 'POST' })).status, 400);

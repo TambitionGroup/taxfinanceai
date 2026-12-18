@@ -4,6 +4,7 @@ import { SECRET, handleAgent, neonBackupQuery, withoutBackupSecret } from './bac
 import { bindingOf, database, neonQuery } from './db.js';
 import { egressFetch, guardedFetch } from './egress.js';
 import { googleIdentity, googleRedirect } from './google.js';
+import { sendWake } from './intake.js';
 import { handleMcp } from './mcp.js';
 import { handleWeb } from './web.js';
 import { escapeHtml } from './util.js';
@@ -53,6 +54,20 @@ export function createWorker(deps = {}) {
   const fetchImpl = deps.fetch ? guardedFetch(deps.fetch) : egressFetch;
   const now = deps.now ?? (() => Date.now());
   const db = (env) => database(makeQuery(env), bindingOf(env), env.TFAI_CHANNEL_KEY);  // REV-024 H2I-B07
+  // WP-02 (FU-2 step 1): the wake-up of an intake request, on the backup module's login (tfai_bk.intake_wake), after
+  // the response (ctx.waitUntil). The handlers receive only this function, never the login's connection string; it is
+  // kept per request, keyed by the handlers' environment object.
+  const wakers = new WeakMap();
+  function waker(ownEnv, ctx) {
+    let query;
+    return (requestId) => {
+      query ??= makeBackupQuery(ownEnv);
+      if (!query) return undefined;  // no backup login: the agent's own run picks the request up
+      const done = sendWake(query, bindingOf(ownEnv), requestId, fetchImpl);
+      if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(done);
+      return done;
+    };
+  }
   let provider;
   let health = null;
 
@@ -97,7 +112,7 @@ export function createWorker(deps = {}) {
       // §13: the channel and the OAuth client of every call are recorded with each write
       const cred = { user_id: String(p.user_id ?? ''), connection_id: String(p.connection_id ?? ''), channel: 'MCP',
         client_id: String(p.client_id ?? '') };
-      return handleMcp(request, { db: db(env), env, cred });
+      return handleMcp(request, { db: db(env), env, cred, wake: wakers.get(env) });
     },
   };
 
@@ -199,11 +214,12 @@ export function createWorker(deps = {}) {
       // WP-09a (BDR §2): the backup module alone receives the backup login's connection string
       if (path.startsWith('/agent/v1/')) return handleAgent(request, workerEnv, { query: makeBackupQuery(workerEnv) });
       const env = withoutBackupSecret(workerEnv);
+      wakers.set(env, waker(workerEnv, ctx));
       const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
       provider ??= build(origin);
       if (path === '/app' || path.startsWith('/app/')) {
         try {
-          return await handleWeb(request, { db: db(env), env, fetchImpl, origin });
+          return await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env) });
         } catch {
           return new Response('TaxFinanceAI is unavailable. Try again later.', { status: 503,
             headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });

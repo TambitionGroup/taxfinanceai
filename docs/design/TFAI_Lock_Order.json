@@ -13,6 +13,10 @@
     "invoice",
     "workpaper",
     "export",
+    "intake_request",
+    "agent_binding",
+    "root_request",
+    "intake_file",
     "registry",
     "identity",
     "signin",
@@ -27,7 +31,7 @@
     },
     "bk_agent": {
       "key": "hashtextextended('tfai-agent:' || agent, 0)",
-      "shared_by": "every signed backup tool of an agent (tfai_bk.agent_backup_*, after tfai_agent_check; tfai_bk.agent_ok in begin, part, manifest, complete, release, prune and the staged-set query; WP-09a)",
+      "shared_by": "every signed backup tool of an agent (tfai_bk.agent_backup_*, after tfai_agent_check; tfai_bk.agent_ok in begin, part, manifest, complete, release, prune and the staged-set query; WP-09a); tfai_intake_bound and the agent intake tools (WP-02)",
       "exclusive_by": "tfai_bk.agent_revoke (waits for a running backup call, then abandons the agent's open sets)"
     },
     "bk_run": {
@@ -36,7 +40,7 @@
     },
     "compliance": {
       "key": "hashtextextended('tfai-compliance', 0)",
-      "shared_by": "tfai_compliance_require, tfai_op_compliance_check, tfai_op_operation_bind (held to commit of each Operator transaction and across each Google request of an operation)",
+      "shared_by": "tfai_compliance_require, tfai_op_compliance_check, tfai_op_operation_bind (held to commit of each Operator transaction and across each Google request of an operation); tfai_intake_bound (WP-02 agent path, AGENT_INTAKE)",
       "exclusive_by": "tfai_op_compliance_decide, tfai_op_compliance_reopen"
     },
     "company_row": {
@@ -72,7 +76,7 @@
     },
     "registry": {
       "key": "tfai_root_lock_key()",
-      "shared_by": "tfai_chain_root_version, the export steps and the upload transaction (held across an upload), tfai_op_export_finalize, the runtime custody transfer (tfai_registry_read_lock)",
+      "shared_by": "tfai_chain_root_version, the export steps and the upload transaction (held across an upload), tfai_op_export_finalize, the runtime custody transfer (tfai_registry_read_lock), tfai_intake_roots_current (WP-02 agent registration, check order 8)",
       "exclusive_by": "tfai_op_root_register, tfai_op_export_root_prepare"
     },
     "identity": {
@@ -91,6 +95,22 @@
       "key": "hashtextextended('tfai-web-session:' || token, 0)",
       "shared_by": "tfai_web_session_verify (APP call, at the linearization point, held to commit)",
       "exclusive_by": "tfai_web_session_close (sign-out; holds no other lock)"
+    },
+    "intake_request": {
+      "key": "hashtextextended('tfai-intake-request:' || company, 0)",
+      "exclusive_by": "tfai_intake_request_do (WP-02 intake_request: one open request per company and scope; a second request joins it)"
+    },
+    "agent_binding": {
+      "key": "hashtextextended('tfai-agent-binding:' || company, 0)",
+      "exclusive_by": "tfai_agent_bind_do (WP-02 agent_bind: one active binding per company); the agent itself is held by its row FOR SHARE, not by the bk_agent lock, because this user path already holds the company row"
+    },
+    "root_request": {
+      "key": "hashtextextended('tfai-root-request:' || company, 0)",
+      "exclusive_by": "tfai_drive_root_request_do (WP-02 drive_root_request: one pending request per company and role)"
+    },
+    "intake_file": {
+      "key": "hashtextextended('tfai-intake-file:' || company || ':' || file, 0)",
+      "exclusive_by": "the agent's registration of one Inbox file (tfai_agent_source_register, tfai_agent_native_export_record, tfai_agent_native_source_register; WP-02), after tfai_intake_bound (bk_agent shared, the AGENT_INTAKE compliance check under the shared compliance lock, the company row FOR KEY SHARE) and before the registry (tfai_intake_roots_current) and identity locks"
     }
   },
   "paths": {
@@ -195,6 +215,53 @@
       "bk_agent"
     ],
     "restore into a fresh target (tfai_bk.restore_prepare try-lock, tfai_recover; WP-09a)": [
+      "backup"
+    ],
+    "WP-02 agent registration (tfai_agent_call: agent_source_register, agent_native_export_record, agent_native_source_register; tfai_agent_check first)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "intake_file",
+      "registry",
+      "identity"
+    ],
+    "WP-02 agent root report (tfai_agent_call: agent_roots with a report; tfai_op_root_register)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "registry"
+    ],
+    "WP-02 agent progress and exception report (tfai_agent_call: agent_intake_progress, agent_report_exception)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row"
+    ],
+    "WP-02 agent run requests and roots read (tfai_agent_call: agent_run_requests, agent_roots without a report)": [
+      "backup",
+      "bk_agent"
+    ],
+    "WP-02 intake request (tfai_api_call: intake_request)": [
+      "backup",
+      "company_row",
+      "intake_request",
+      "web_session"
+    ],
+    "WP-02 agent bind (tfai_api_call: agent_bind)": [
+      "backup",
+      "company_row",
+      "agent_binding",
+      "web_session"
+    ],
+    "WP-02 Drive root request (tfai_api_call: drive_root_request)": [
+      "backup",
+      "company_row",
+      "root_request",
+      "web_session"
+    ],
+    "WP-02 wake-up (tfai_bk.intake_wake, the Worker after an intake request)": [
       "backup"
     ]
   },

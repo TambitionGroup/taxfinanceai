@@ -59,9 +59,10 @@ def test_every_tool_web_operation_job_and_command_is_classified_and_none_files_p
     assert set(reg["forbidden_effect_classes"]) == {"FILE", "LEDGER_POST", "PAYMENT"}
     inv = inventory()
     assert inv["tools"] and inv["worker_routes"] and inv["harness_routes"] and inv["operator_commands"]
-    # the only scheduled jobs are the two time triggers of the K4 backup agent (WP-09a; BDR §4, FU-7, D-07)
-    assert set(inv["scheduled_jobs"]) == set(reg["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue"}
-    assert {v["effect"] for v in reg["scheduled_jobs"].values()} == {"ADMINISTER"}
+    # the only scheduled jobs are the two time triggers of the K4 backup agent (WP-09a; BDR §4, FU-7, D-07) and the
+    # one-off trigger of the K4 intake run that a signed wake-up creates (WP-02; FU-2, OD-046: on demand, no schedule)
+    assert set(inv["scheduled_jobs"]) == set(reg["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue", "agent-trigger:k4/intake.js:tfaiIntakeRun"}
+    assert {k: v["effect"] for k, v in reg["scheduled_jobs"].items()} == {"agent-trigger:k4/backup.js:tfaiBackupNight": "ADMINISTER", "agent-trigger:k4/backup.js:tfaiBackupContinue": "ADMINISTER", "agent-trigger:k4/intake.js:tfaiIntakeRun": "RECORD"}
     assert super_sql("SELECT count(*) FROM pg_extension WHERE extname IN ('pg_cron', 'pg_timetable')") == [(0,)]
     assert guard.check(inv, reg) == []
 

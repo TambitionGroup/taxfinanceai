@@ -31,7 +31,7 @@ RELEASE_ID = "20261201T120000Z-abc123"
 ACCOUNT = TEST_DRIVE_ACCOUNT
 PROJECTS = TEST_PROJECTS
 PATHS = ["AI_DRIVE_CONNECTOR", "OPERATOR_COPY", "VERIFIER", "EXPORT_WRITER", "DATABASE_RETENTION", "INDEPENDENT_BACKUP",
-         "DISCONNECTION_HANDLING"]
+         "DISCONNECTION_HANDLING", "AGENT_INTAKE"]
 STATE = {}  # the drill of this module, used by the admission test
 
 
@@ -141,7 +141,7 @@ def test_the_schema_head_refuses_a_build_tested_against_an_older_head(fx):
     carries data_class): I-4 and I-5 builds are refused."""
     b = binding()
     # REV-024 set 4; WP-00 (FU-35) 5, WP-01 (FU-28) 6, WP-09a (FU-7) 7, WP-09a signed agent tools (FU-1) 8
-    assert b["schema_head_min"] == 9
+    assert b["schema_head_min"] == 10
     for head in (1, 2, 3, 4, 5, 6, 7):
         old = {**b, "schema_head_min": head, "schema_head_max": head}
         assert call_bound(old, "company_list", cred_of(fx["u"]["OWNER"]))["code"] == "E-BINDING-MISMATCH"

@@ -283,7 +283,7 @@ def reopen(fx, *paths):
 def decide(fx, tmp, **paths):
     d = {"paths": {p: paths.get(p, "PERMITTED") for p in ("AI_DRIVE_CONNECTOR", "OPERATOR_COPY", "VERIFIER", "EXPORT_WRITER",
                                                           "DATABASE_RETENTION", "INDEPENDENT_BACKUP",
-                                                          "DISCONNECTION_HANDLING")},
+                                                          "DISCONNECTION_HANDLING", "AGENT_INTAKE")},
          "google_account": paths.get("account", TEST_DRIVE_ACCOUNT),
          "cloud_project_ids": ["tfai-synthetic-reader", "tfai-synthetic-writer"],
          "documents": [{"url": "https://workspace.google.com/terms/", "version": "2026-11-24", "sha256": "a" * 64}],

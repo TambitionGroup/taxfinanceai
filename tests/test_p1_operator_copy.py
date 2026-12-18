@@ -60,7 +60,7 @@ def decide_paths(**paths):
     """Test databases only: a superuser-recorded decision with some paths changed (record_test_compliance restores)."""
     all_paths = {p: paths.get(p, "PERMITTED") for p in ("AI_DRIVE_CONNECTOR", "OPERATOR_COPY", "VERIFIER",
                                                          "EXPORT_WRITER", "DATABASE_RETENTION", "INDEPENDENT_BACKUP",
-                                                         "DISCONNECTION_HANDLING")}
+                                                         "DISCONNECTION_HANDLING", "AGENT_INTAKE")}
     with psycopg.connect(super_dsn(), autocommit=True) as conn:
         conn.execute("INSERT INTO tfai_compliance_event (kind, decided_by_id, paths, google_account, cloud_project_ids, "
                      "reason) SELECT 'DECIDE', min(id), %s::jsonb, %s, %s::jsonb, 'synthetic P1 decision' "
