@@ -38,8 +38,9 @@
  *
  * Setup (docs/runbook/TFAI_K4_Intake_Setup.md): the backup module's Script Properties TFAI_K2_URL and TFAI_AGENT_CODE,
  * and TFAI_IN_RELEASE_DIGEST (the SHA-256 of this file as released, the receipts' release binding); deploy the project
- * as a web app (execute as me, anyone may call: the HMAC is the check), then run tfaiIntakeSetup once, which registers
- * the web-app URL with K3. Synthetic data only in tests.
+ * as a web app (execute as me, anyone may call: the HMAC is the check), copy the deployment's web-app URL (.../exec)
+ * into TFAI_IN_WEBAPP_URL, then run tfaiIntakeSetup once, which registers that URL with K3. Synthetic data only in
+ * tests.
  */
 
 var TFAI_IN = {
@@ -85,18 +86,26 @@ var TFAI_IN = {
 /** Run once from the editor after deploying the web app: proves the code with K3 and registers the web-app URL. */
 function tfaiIntakeSetup() {
   var ctx = inContext_('SETUP');
-  var url = null;
+  // Run from the editor, ScriptApp.getService().getUrl() answers the editor's test URL (.../dev), not the deployment's
+  // (.../exec) (QA run 20261218T214016Z, D-16). The Owner therefore copies the web-app URL from the deployment
+  // dialog into the Script Property TFAI_IN_WEBAPP_URL; the service URL is used only when it is itself an /exec URL.
+  var given = ctx.props.getProperty('TFAI_IN_WEBAPP_URL');
+  var svc = null;
   try {
-    url = ScriptApp.getService().getUrl();
+    svc = ScriptApp.getService().getUrl();
   } catch (e) {
-    url = null;
+    svc = null;
   }
+  if (given && !TFAI_IN.WEBAPP_RE.test(String(given).trim())) {
+    throw err_('E-K4-SETUP', 'TFAI_IN_WEBAPP_URL is not a web-app URL ending in /exec');
+  }
+  var url = given ? String(given).trim() : (svc && TFAI_IN.WEBAPP_RE.test(String(svc)) ? String(svc) : null);
   var body = {};
-  if (url && TFAI_IN.WEBAPP_RE.test(String(url))) body.webapp_url = String(url);
+  if (url) body.webapp_url = url;
   var res = inCall_(ctx, 'agent_roots', body, '-');
+  var webApp = url ? 'DEPLOYED' : (svc ? 'NEEDS_TFAI_IN_WEBAPP_URL' : 'NOT_DEPLOYED');  // svc: the editor's test URL
   var out = { outcome: 'SETUP', agent_id: ctx.cred.agentId, webapp_url_registered: res.webapp_url_registered === true,
-              web_app: body.webapp_url ? 'DEPLOYED' : 'NOT_DEPLOYED', companies: res.companies.length,
-              version: TFAI_IN.VERSION };
+              web_app: webApp, companies: res.companies.length, version: TFAI_IN.VERSION };
   inRecord_(ctx.props, out);
   return out;
 }

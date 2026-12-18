@@ -248,16 +248,22 @@ def intake_state(a):
                              "receipts": receipts, "reports": reports})
         exports = dict(c.execute("SELECT kind, count(*) FROM public.tfai_native_export_receipt WHERE company_id = %s "
                                  "GROUP BY 1 ORDER BY 1", [a.company_id]).fetchall())
-        sources = dict(c.execute("SELECT coalesce(evidence_class, '-'), count(*) FROM public.tfai_source_record "
-                                 "WHERE company_id = %s AND inbox_file_id IS NOT NULL GROUP BY 1",
-                                 [a.company_id]).fetchall())
+        # by integrity state and evidence class: a rejection leaves a REJECTED source with its reason (FU-2), so
+        # "nothing registered" means no source in any other state (D-17)
+        sources = dict(c.execute("SELECT integrity_state || '/' || coalesce(evidence_class, '-'), count(*) "
+                                 "FROM public.tfai_source_record WHERE company_id = %s AND inbox_file_id IS NOT NULL "
+                                 "GROUP BY 1", [a.company_id]).fetchall())
+        rejected = dict(c.execute("SELECT coalesce(integrity_reason, '-'), count(*) FROM public.tfai_source_record "
+                                  "WHERE company_id = %s AND inbox_file_id IS NOT NULL AND integrity_state = 'REJECTED' "
+                                  "GROUP BY 1", [a.company_id]).fetchall())
         refusals = dict(c.execute(
             "SELECT detail ->> 'code', count(*) FROM public.tfai_audit_event WHERE action = 'AGENT_REFUSED' "
             "AND subject_ref = %s GROUP BY 1 ORDER BY 1", ["agent:" + a.agent]).fetchall())
         data_class = one("SELECT data_class FROM public.tfai_instance WHERE id = 1")[0]
     print(json.dumps({"agent": {"status": st, "webapp_url_registered": bool(url)},
                       "binding": binding[0] if binding else None, "roots": roots, "root_requests": root_requests,
-                      "requests": requests, "export_receipts": exports, "sources": sources, "refusals": refusals,
+                      "requests": requests, "export_receipts": exports, "sources": sources,
+                      "rejected_sources": rejected, "refusals": refusals,
                       "data_class": data_class}, sort_keys=True, default=str))
 
 

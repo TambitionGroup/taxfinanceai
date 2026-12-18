@@ -106,9 +106,18 @@ test('setup needs the release digest, proves the code and registers the deployed
   props.setProperty('TFAI_IN_RELEASE_DIGEST', DIGEST);
   let { res } = run('tfaiIntakeSetup');  // not deployed yet: the code is proved, no URL registered
   assert.deepEqual([res.outcome, res.web_app, res.webapp_url_registered, res.companies], ['SETUP', 'NOT_DEPLOYED', false, 2]);
-  sapp.setUrl('https://script.google.com/macros/s/AKfycbSynthetic/dev');  // the editor's test URL is not a web app
-  assert.equal(run('tfaiIntakeSetup').res.web_app, 'NOT_DEPLOYED');
-  sapp.setUrl(WEBAPP);
+  // run from the editor, the service URL is the editor's test URL even after deploying (D-16): it is not registered
+  sapp.setUrl('https://script.google.com/macros/s/AKfycbSynthetic/dev');
+  ({ res } = run('tfaiIntakeSetup'));
+  assert.deepEqual([res.web_app, res.webapp_url_registered], ['NEEDS_TFAI_IN_WEBAPP_URL', false]);
+  props.setProperty('TFAI_IN_WEBAPP_URL', 'https://script.google.com/macros/s/AKfycbSynthetic/dev');
+  assert.match(run('tfaiIntakeSetup').error.message, /^E-K4-SETUP: TFAI_IN_WEBAPP_URL/);
+  props.setProperty('TFAI_IN_WEBAPP_URL', ` ${WEBAPP} `);  // the URL copied from the deployment dialog
+  ({ res } = run('tfaiIntakeSetup'));
+  assert.deepEqual([res.web_app, res.webapp_url_registered], ['DEPLOYED', true]);
+  assert.deepEqual(await q('SELECT webapp_url FROM tfai_agent WHERE id = $1', [FX.code.split('.')[1]]), [{ webapp_url: WEBAPP }]);
+  props.deleteProperty('TFAI_IN_WEBAPP_URL');
+  sapp.setUrl(WEBAPP);  // a service URL that is itself the deployment's is used as well
   ({ res } = run('tfaiIntakeSetup'));
   assert.deepEqual([res.web_app, res.webapp_url_registered], ['DEPLOYED', true]);
   assert.deepEqual(await q('SELECT webapp_url FROM tfai_agent WHERE id = $1', [FX.code.split('.')[1]]), [{ webapp_url: WEBAPP }]);

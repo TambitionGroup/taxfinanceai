@@ -888,6 +888,7 @@ intake_phase() {  # every step checked here; NOTE_I names the failed step
   echo "       TFAI_AGENT_CODE        the one line in $IN_DIR/registration_code  (clip.exe < $IN_DIR/registration_code)"
   echo "       TFAI_IN_RELEASE_DIGEST $(sha256sum < "$TMP/rel/agent/k4/intake.js" | cut -d' ' -f1)"
   echo "  3. Deploy, New deployment, Web app: execute as Me, access Anyone. Deploy and approve the permissions."
+  echo "     Copy the Web app URL the dialog shows (it ends in /exec) into the Script Property TFAI_IN_WEBAPP_URL."
   echo "     Then run tfaiIntakeSetup in the editor: the log shows \"webapp_url_registered\":true."
   echo "  4. Google Drive (My Drive): a folder 'TFAI QA Clients' holding folders 'QA-A Inbox' and 'QA-B Inbox' and one"
   echo "     synthetic PDF loose beside them; folders 'QA-A Processed' and 'QA-B Processed' at the top of My Drive."
@@ -958,7 +959,9 @@ elif [ "$MODE" = "--intake" ]; then
                      and codes($q2) - ["E-DATA-CLASS", "E-VERIFY-TYPE"] == []),
        r2_exports_reused: ($s2.export_receipts == {"DOCX": 1, "PDF": 1, "XLSX": 1}),
        r3_unassigned_reported: ($q3.state == "DONE" and ($q3.reports.UNASSIGNED // 0) >= 1 and ($q3.items | length) == 0),
-       no_source_registered: ($f[0].sources == {} and $b[0].sources == {}),
+       no_live_source: (($f[0].sources | keys | map(select(startswith("REJECTED/") | not))) == []
+                        and $b[0].sources == {}),
+       zip_source_rejected_type: ($f[0].rejected_sources == {"E-VERIFY-TYPE": 1}),
        refusals_data_class_only: (($f[0].refusals | keys) - ["E-DATA-CLASS"] == []),
        company_b_untouched: (($b[0].requests | length) == 0 and $b[0].export_receipts == {}),
        agent_revoked: ($f[0].agent.status == "REVOKED")}')"
@@ -975,7 +978,7 @@ elif [ "$MODE" = "--intake" ]; then
     cd "$REPO"
   fi
   # the counts the Owner pastes, per request: state, items by kind/state/code, receipts, reports
-  I_FIG="$(jq -c -n --slurpfile f "$RUN/i_final.json" '$f[0] | {export_receipts, sources, refusals,
+  I_FIG="$(jq -c -n --slurpfile f "$RUN/i_final.json" '$f[0] | {export_receipts, sources, rejected_sources, refusals,
      requests: [.requests[] | {scope, state, files_seen, files_done, files_failed, last_wake_result, wake_attempts,
                 run_count, items, receipts, reports}]}' 2>/dev/null || echo '{}')"
 fi

@@ -41,8 +41,9 @@ In operation, use the Apps Script project of the backup agent (`docs/runbook/TFA
 ## 3. Deploy the web app and register it
 
 1. **Deploy**, **New deployment**, type **Web app**. Execute as: **Me**. Who has access: **Anyone**. **Deploy**, and approve the permissions it asks for.
-2. In the editor, select the function `tfaiIntakeSetup` and **Run**. The log shows `"outcome":"SETUP"`, `"web_app":"DEPLOYED"`, `"webapp_url_registered":true`. Do not paste the web-app URL into the thread.
-3. After every later change of the code, use **Deploy**, **Manage deployments**, edit the deployment and choose **New version**: the URL stays the same.
+2. The deployment dialog shows the **Web app URL** (it ends in `/exec`). **Copy** it and add it in **Project Settings**, **Script Properties** as `TFAI_IN_WEBAPP_URL`. (Run from the editor, the script itself only sees the editor's test URL ending in `/dev`, which K3 does not accept; QA run of 2026-12-18, D-16.)
+3. In the editor, select the function `tfaiIntakeSetup` and **Run**. The log shows `"outcome":"SETUP"`, `"web_app":"DEPLOYED"`, `"webapp_url_registered":true`. `"web_app":"NEEDS_TFAI_IN_WEBAPP_URL"` means step 2 was missed. Do not paste the web-app URL into the thread.
+4. After every later change of the code, use **Deploy**, **Manage deployments**, edit the deployment and choose **New version**: the URL stays the same.
 
 ## 4. The real-Drive test (QA, synthetic files only)
 
