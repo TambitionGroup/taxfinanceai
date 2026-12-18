@@ -1,0 +1,103 @@
+# WP-02 build note: on-demand intake from the Owner's Google Drive
+
+| Field | Value |
+|---|---|
+| Packet | WP-02 (release R1a): INT-016, INT-018, SRC-007, SRC-009, YIN-006, OPS-001. FSD 1.0 FU-1, FU-2, FU-25 (3); Annex B §§2-3; OD-046 (intake on request only) |
+| Authority | TFAI-DEC-R1A-002 (Owner, 2026-12-18 13:14 UTC; same terms as D-13: synthetic data only, no production change, deployment or cost; one PR per packet) |
+| Plan | `/mnt/project-files/r1a/WP-02_Plan.md` (project files): increments A (K3), B (K2 Worker), C (K4 Apps Script), D (Owner-run QA on a synthetic Drive tree) |
+| Branch | `r1a/wp-02-intake` from `main` `392d68b`; draft PR #59 |
+| Status | Implemented and builder-tested for increments A to C. Not independently verified. Increment D (QA on real Drive) not executed |
+
+## 1. What was built
+
+### 1A. Increment A: K3 (`850e12b`)
+
+Migration sources 0008 (schema head 10, reversible), `sources/sql/wp02_intake.sql`:
+
+- Agent bindings to companies on the R0 Drive roots (`tfai_drive_root`, its disjoint-root and version rules); root requests that the user makes (`drive_root_request`) and the agent checks live and registers through the R0 root registration.
+- Intake requests (coalesced per company and scope; INBOX, INSTALLATION_UNASSIGNED, YEARLY:YYYY) and per-file items with a state machine; receipts, reports, native export receipts, native sources, derived exports.
+- Seven signed agent tools on the WP-09a channel (`tfai_bk.agent_intake`): `agent_roots`, `agent_run_requests`, `agent_intake_progress`, `agent_source_register` (the R0 H-2 predicates, `verifier_kind = APPS_SCRIPT`, refuses a native MIME type with `E-NATIVE-PATH`), `agent_native_export_record`, `agent_native_source_register`, `agent_report_exception`; the signed wake-up body (`tfai_bk.intake_wake`, `TFAI-WAKE-1`).
+- User tools `intake_request`, `intake_status`, `intake_cancel`, `agent_bind`, `agent_unbind`, `drive_root_request`.
+- A new compliance path `AGENT_INTAKE` for the agent's custody writes (§2 D-1).
+- Evidence class `NATIVE_EXPORT` (FU-25 (3)); the reset executor clears the new company tables; lock-order inventory and scope guard updated.
+
+### 1B. Increment B: K2 Worker (`b427cd9`)
+
+- The agent route `/agent/v1/` serves the seven intake tools on the backup login, the body passed unparsed as for the backup tools.
+- FU-2 step 1: after `intake_request`, or an `intake_status` that finds the open request due, the Worker asks K3 for the wake-up body and POSTs it to the agent's registered Apps Script web app after the response (`ctx.waitUntil`); SENT or FAILED goes back to K3. Only `https://script.google.com/macros/s/<id>/exec` is fetched, no redirect is followed, the body has no file data.
+- Inbox view `/app/c/<id>/inbox` with the buttons *Process Inbox*, *Cancel* and *Bind* (buttons and hidden fields only). The web channel's tool list gains `intake_status`, `intake_request`, `intake_cancel`, `agent_bind`.
+- Egress allowlist and scope guard: host `script.google.com`, routes, reviewed surfaces.
+
+### 1C. Increment C: K4 Apps Script intake module (this commit)
+
+- `agent/k4/intake.js`, a second file of the K4 backup project (shares its helpers and Script Properties). Entry points: `doPost` (wake-up), `tfaiIntakeRun` (the one-off trigger), `tfaiIntakeProcessNow` and `tfaiIntakeLastRun` (editor), `tfaiIntakeSetup` (registers the web-app URL). The design is in the file header; in short:
+  - wake-up: exact keys, agent id, time within 300 s, HMAC compared in constant time, a single-use nonce kept 900 s (at most 150) in a Script Property under the user lock; one one-off trigger 60 s later unless one is pending;
+  - run: script lock or BUSY plus a follow-up (at most 20 in a row); up to three rounds of `agent_run_requests` (end-of-run recheck); root requests one at a time, with `agent_roots` read again after each (K3 refuses a report against a stale inventory, `E-ROOT-INVENTORY-STALE`);
+  - per request: the Inbox root's direct children (Advanced Drive `Files.list`, oldest first), reported in batches of 100; per file an estimate from its size against the 270 s budget, PARTIAL and a follow-up when it does not fit;
+  - H-2 steps 1 to 5: M1 with the parent chain; the copy found by `appProperties` `tfai_src`/`tfai_rev` (oldest; `COPY_DUPLICATES` reported) or a server-side copy; both streams read and hashed (SHA-256 and MD5); M2; `agent_source_register`;
+  - native N1 to N6 for Docs and Sheets (Doc: PDF and DOCX; Sheet: XLSX): N2 asks K3 for the receipts of (file, version); a matching artifact without a receipt is reported `EXPORT_UNANCHORED` and not used; N3 exports through the Drive v3 export endpoint with the script's OAuth token, writes into the Processed root and records the receipt; N4 metadata again; N5 artifacts re-read and hashed; N6 `agent_native_source_register`;
+  - INSTALLATION_UNASSIGNED: files directly in a common parent of the company's Inbox root, outside the root inventory, reported `UNASSIGNED` (SRC-009); none is registered;
+  - a lost K2 response (fetch throws) ends the run with `E-K4-K2-RESPONSE`; K3 ending the request (`E-ROOT-NOT-CURRENT`, `E-INTAKE-CLOSED`, `E-INTAKE-REQUEST`) closes its handling quietly;
+  - the run record in `TFAI_IN_LAST` and the log: counts and codes only, no file names.
+- K3: `agent_native_export_record` without `artifact` is the N2 lookup. It returns `{outcome: RECEIPTS, receipts: [{kind, artifact_file_id, size, sha256, md5}]}` ordered by kind, optionally filtered by kind, after the same native checks (`E-VERIFY-CHAIN` outside the Inbox root, `E-VERIFY-TYPE` for a type other than Doc or Sheet).
+- `agent/k4/appsscript.json`: the `webapp` section (execute as the deploying user, anonymous access); scopes unchanged.
+- Scope guard registry: the scheduled job `agent-trigger:k4/intake.js:tfaiIntakeRun` (effect RECORD), the agent surface of `intake.js`, the host note of `www.googleapis.com` extended to the K4 export.
+- Runbook `docs/runbook/TFAI_K4_Intake_Setup.md` (setup and the increment D test).
+- Tests: `worker/test/k4_intake.test.mjs` (11 Node tests against a Drive fake and the real K3 tools of an isolated synthetic instance) through `tests/test_wp02_k4.py`, which also checks K3 after the run and the script statically. The Drive fake (`worker/test/k4_stubs.mjs`) gained listing, copy, create, export, `appProperties`, native files, edits and fault hooks.
+
+## 2. Readings and builder decisions (stated for the reviewer)
+
+| # | Decision | Why |
+|---|---|---|
+| D-1 | New compliance path `AGENT_INTAKE`; K3 refuses an agent custody write until the Owner decides it (`E-COMPLIANCE-UNDECIDED`), except for a recovery-drill company in a SYNTHETIC instance (the existing §11.1 exception) | The agent reads originals and writes copies with the Owner's Google account through Apps Script: a Google access path of its own under H-2 §11.2. **Open Owner decision before increment D** (§5) |
+| D-2 | An edited Inbox file whose earlier revision is registered is rejected (`E-INBOX-FILE-CHANGED`), with an `INBOX_FILE_CHANGED` exception and a REJECTED receipt; no new source | Annex B treats the Inbox original as immutable evidence; a silent new version would hide a change to a registered source |
+| D-3 | The web-app URL is self-reported by K4 (`tfaiIntakeSetup`) and must match `https://script.google.com/macros/s/<id>/exec`; there is no PWA field for it or for root folders (roots are named with `drive_root_request` in the AI chat) | No free-text field in the PWA for identifiers; K3 checks the form |
+| D-4 | Binding takes the company row `FOR SHARE`; the wake-up runs after the response (`waitUntil`); an HTTP 302 from Apps Script counts as SENT | Apps Script answers a web-app POST with a redirect to the content; following it is not needed |
+| D-5 | N2 is a lookup mode of `agent_native_export_record` (no `artifact`) rather than a new tool | Keeps the agent tool list of the plan (seven tools) and the same checks |
+| D-6 | Export of DOCX and XLSX through `GET https://www.googleapis.com/drive/v3/files/<id>/export` with `ScriptApp.getOAuthToken()`; a new agent host `www.googleapis.com` in the scope guard. The export limit of 10 MB is taken from the Drive documentation [TO VERIFY in V-18]; a larger export is refused by Drive and reported | The Advanced Drive service returns no export bytes; the REST endpoint is the documented export |
+| D-7 | Web app access is anonymous; the HMAC under the agent key, the time window and the single-use nonce are the check; the body carries no instruction | Apps Script web apps called by a server cannot use the Owner's Google session; a forged or replayed wake-up can at most cause a run that finds no request |
+| D-8 | The release digest of `intake.js` is a Script Property (`TFAI_IN_RELEASE_DIGEST`), required before any call | The receipts bind to the released code; Apps Script cannot hash its own source |
+| D-9 | *Process now* is the editor function `tfaiIntakeProcessNow`, not a spreadsheet menu (plan deviation) | A standalone script project has no container UI for a menu; OPS-001 labels it EXCEPTIONAL |
+| D-10 | YEARLY:YYYY requests are processed like INBOX in R1a | The yearly folders are R1b (WP-04); the request scope already exists |
+| D-11 | No periodic scan | FSD: periodic scanning is OFF by default and not in R1a; OD-046 |
+| D-12 | K4 pre-rejects files over 20 MiB and types outside the K3 list (`tfai_intake_media_ok`, mirrored and checked equal by a test) without copying them; K3 records the rejection | Avoids copying a file K3 will refuse; K3 still decides |
+| D-13 | A rejected revision is sent again once in each new request and rejected again (`ALREADY_REJECTED`); a registered one is skipped | K3 keeps the decision; K4 keeps no state of its own about files |
+| D-14 | For an edited file, the copy is made before K3 rejects the change; it is never deleted | K4 never deletes; the copy is evidence of what was read |
+
+## 3. Requirement to test map
+
+| Requirement | Tests |
+|---|---|
+| SRC-007 | `tests/test_wp02_intake.py`: `test_the_user_binds_the_agent_and_names_roots_that_the_agent_registers_with_the_r0_rules`, `test_another_company_and_an_unbound_company_are_refused_with_e_agent_company`, `test_agent_registration_needs_the_owners_agent_intake_compliance_decision`, `test_the_intake_tables_are_isolated_and_the_agent_login_reaches_only_the_signed_entries`; `tests/test_wp02_k4.py` (both tests: roots registered or refused live, Process Inbox; the agent surface) |
+| SRC-009 | `tests/test_wp02_intake.py::test_a_common_parent_is_listed_never_registered_and_its_files_are_reported_unassigned`; `k4_intake.test.mjs` "the common parent: its loose files are reported UNASSIGNED, never registered" |
+| INT-016 | `tests/test_wp02_intake.py`: `test_a_request_is_coalesced_run_and_registers_inbox_files_with_receipts_and_nothing_further`, `test_duplicates_changed_files_and_receipt_conflicts_are_targeted_items_never_silent`, `test_a_root_changed_during_a_run_fails_the_item_and_the_request`, `test_the_wake_up_is_signed_sent_at_most_every_five_minutes_and_three_times_then_process_now`, `test_revoking_the_agent_revokes_every_binding_and_fails_open_requests`; `tests/test_wp02_worker.py::test_worker_intake_tools_wake_up_and_inbox_view`; `k4_intake.test.mjs` (wake-up, Process Inbox, second request, interruption and lost answers, PARTIAL and follow-up, end-of-run recheck and BUSY) |
+| INT-018 | `tests/test_wp02_intake.py`: `test_file_checks_are_k3s_the_caller_names_no_evidence_class_and_google_files_take_the_native_path`, `test_a_google_doc_version_is_registered_from_its_receipted_exports_as_native_export` (with the N2 lookup); `k4_intake.test.mjs` (native export, interrupted export, planted artifact, change between N1 and N4) |
+| YIN-006 | `tests/test_wp02_intake.py::test_a_request_is_coalesced_run_and_registers_inbox_files_with_receipts_and_nothing_further` (INCREMENTAL, steps not delivered marked `INCOMPLETE_CAPABILITY_NOT_DELIVERED`); `tests/test_wp02_worker.py::test_worker_intake_tools_wake_up_and_inbox_view` |
+| OPS-001 | `tests/test_wp02_worker.py`: both tests (Inbox view, the web channel's tools); runbook `TFAI_K4_Intake_Setup.md` (*Process now* as EXCEPTIONAL) |
+
+`docs/design/TFAI_RTM_R1_Trace.csv` is regenerated by `tools/id_consistency.py --write` (PASS).
+
+## 4. Builder test results
+
+Local PostgreSQL 17 and Node, synthetic data only. Builder evidence, not independent.
+
+| Run | Commit | Result |
+|---|---|---|
+| Full local suite, increment A | `850e12b` | 1032 passed, 2 skipped (docker unavailable) |
+| Full local suite, increment B | `b427cd9` | 1034 passed, 2 skipped (docker unavailable) |
+| Full local suite, increment C | this commit | see §4.1 |
+
+### 4.1 Increment C
+
+- `tests/test_wp02_intake.py`: 12 passed. `tests/test_wp02_k4.py`: 2 passed (11 Node tests in the first). `tests/test_wp00_scope_guard.py`: 56 passed (its job list now names the intake trigger). `tools/id_consistency.py`: PASS.
+- Full local suite: recorded in the PR body with the commit it ran on.
+
+## 5. Not executed, and open items
+
+- **Increment D** (Owner-run QA on the QA Worker and a synthetic Drive tree): NOT_EXECUTED. It needs the Owner's steps in `docs/runbook/TFAI_K4_Intake_Setup.md` and, first, the Owner's decision on `AGENT_INTAKE` for the QA instance (D-1), or QA companies created as recovery-drill companies.
+- **V-18** platform facts (Drive export limit, `version` and checksums of native files, `appProperties` search, byte stability of exports): to be read from Google's documentation before increment D; the code does not rely on export byte stability.
+- WP-03 (EML, extraction) is a separate branch and PR.
+
+## 6. History scan and handoff
+
+Before each handoff the complete reachable history of the branch is scanned for credentials, Drive and Neon identifiers, URLs of deployed services and private workspace metadata; the result is recorded in the PR body with the commit scanned.

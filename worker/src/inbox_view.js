@@ -61,7 +61,7 @@ function requestHtml(r, csrf, cid) {
     + `${escapeHtml(STATE_TEXT[r.state] ?? r.state)}${r.last_error ? `, last error ${escapeHtml(r.last_error)}` : ''}.</p>`
     + `<p>Documents seen ${escapeHtml(r.files_seen)}, registered or matched ${escapeHtml(r.files_done)}, `
     + `failed ${escapeHtml(r.files_failed)}; runs ${escapeHtml(r.run_count)}.</p>`
-    + (r.process_now ? '<p><strong>Intake waiting: run <em>Process now</em> in the script menu of the automation agent.'
+    + (r.process_now ? '<p><strong>Intake waiting: run <em>Process now</em> (<code>tfaiIntakeProcessNow</code>) in the automation agent\'s script editor.'
       + '</strong></p>' : '')
     + (items ? '<table><tr><th>Document</th><th>Kind</th><th>Step</th><th>State</th><th>Outcome or error</th></tr>'
       + `${items}</table>` : '<p>No document listed yet.</p>')
