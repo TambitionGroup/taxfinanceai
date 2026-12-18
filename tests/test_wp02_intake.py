@@ -427,6 +427,13 @@ def record(w, co, n, art):
                "artifact": {k: art[k] for k in ("file_id", "size", "sha256", "md5", "chain")}}, company=co["cid"])
 
 
+def receipts(w, co, n, **extra):
+    """N2: the export receipts K3 holds for (file id, version); no artifact in the body."""
+    return ag(w, "agent_native_export_record",
+              {"company_id": co["cid"], "file_id": n["file_id"], "version": n["version"],
+               "native": {k: v for k, v in n.items() if k != "m4"}, **extra}, company=co["cid"])
+
+
 def native_body(w, co, n, arts, **over):
     b = {"company_id": co["cid"], "receipt_id": str(uuid.uuid4()), "verifier_version": "k4-intake-1",
          "release_digest": "0" * 64, "n1_at": (T0 - timedelta(minutes=2)).isoformat(),
@@ -441,8 +448,19 @@ def test_a_google_doc_version_is_registered_from_its_receipted_exports_as_native
     inst, a = iw["inst"], iw["cos"]["A"]
     n = native(iw, a)
     pdf, docx = artifact(iw, a, "PDF", b"%PDF synthetic export"), artifact(iw, a, "DOCX", b"PK synthetic docx")
-    for art in (pdf, docx):
-        assert ok(record(iw, a, n, art))["outcome"] == "RECORDED"
+    assert ok(receipts(iw, a, n)) == {"outcome": "RECEIPTS", "receipts": []}  # N2 of a first run: export every kind
+    assert ok(record(iw, a, n, pdf))["outcome"] == "RECORDED"
+    # N2 after an interruption between the two exports: only the receipted PDF is reused
+    assert ok(receipts(iw, a, n)) == {"outcome": "RECEIPTS", "receipts": [
+        {"kind": "PDF", "artifact_file_id": pdf["file_id"], "size": pdf["size"], "sha256": pdf["sha256"],
+         "md5": pdf["md5"]}]}
+    assert ok(receipts(iw, a, n, kind="DOCX"))["receipts"] == []
+    assert ok(record(iw, a, n, docx))["outcome"] == "RECORDED"
+    assert [r["kind"] for r in ok(receipts(iw, a, n))["receipts"]] == ["DOCX", "PDF"]
+    # the lookup keeps the company and root checks: another company's caller, or a file outside the Inbox root
+    # the lookup keeps K3's checks of the native file: outside the Inbox root, or not a Google Doc or Sheet
+    assert refused(receipts(iw, a, dict(n, chain=under(roots(iw, a)["PROCESSED"])))) == "E-VERIFY-CHAIN"
+    assert refused(receipts(iw, a, dict(n, mime_type="application/pdf"))) == "E-VERIFY-TYPE"
     assert ok(record(iw, a, n, pdf))["outcome"] == "ALREADY_RECORDED"
     other = dict(pdf, sha256="1" * 64)
     assert refused(record(iw, a, n, other)) == "E-RECEIPT-CONFLICT"  # the first receipt stands

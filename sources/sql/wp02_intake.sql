@@ -795,7 +795,7 @@ BEGIN
   v_required := CASE p_method
     WHEN 'agent_intake_progress' THEN ARRAY['company_id', 'request_id']
     WHEN 'agent_source_register' THEN ARRAY['company_id', 'receipt_id', 'verifier_version']
-    WHEN 'agent_native_export_record' THEN ARRAY['company_id', 'file_id', 'version', 'kind', 'native', 'artifact']
+    WHEN 'agent_native_export_record' THEN ARRAY['company_id', 'file_id', 'version', 'native']
     WHEN 'agent_native_source_register' THEN ARRAY['company_id', 'receipt_id', 'verifier_version', 'native']
     WHEN 'agent_report_exception' THEN ARRAY['company_id', 'request_id', 'code', 'file_id']
     ELSE ARRAY[]::text[] END;
@@ -817,8 +817,10 @@ BEGIN
     RETURN coalesce((b ->> 'receipt_id') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', false)
        AND jsonb_typeof(b -> 'verifier_version') = 'string';
   ELSIF p_method = 'agent_native_export_record' THEN
-    RETURN jsonb_typeof(b -> 'file_id') = 'string' AND jsonb_typeof(b -> 'kind') = 'string'
-       AND jsonb_typeof(b -> 'native') = 'object' AND jsonb_typeof(b -> 'artifact') = 'object';
+    -- without "artifact": the N2 lookup of the receipts of (file id, version); "kind" then optional
+    RETURN jsonb_typeof(b -> 'file_id') = 'string' AND jsonb_typeof(b -> 'native') = 'object'
+       AND (NOT b ? 'kind' OR jsonb_typeof(b -> 'kind') = 'string')
+       AND (NOT b ? 'artifact' OR (jsonb_typeof(b -> 'artifact') = 'object' AND b ? 'kind'));
   ELSIF p_method = 'agent_report_exception' THEN
     RETURN jsonb_typeof(b -> 'code') = 'string' AND jsonb_typeof(b -> 'file_id') = 'string'
        AND (NOT b ? 'name' OR jsonb_typeof(b -> 'name') = 'string')
@@ -1350,6 +1352,16 @@ BEGIN
     RAISE EXCEPTION '%', v_reason USING ERRCODE = 'TFA01';
   END IF;
   v_ver := (b ->> 'version')::bigint;
+  IF NOT b ? 'artifact' THEN
+    -- N2 (FSD 1.0 FU-25 (3)): the receipts recorded at N3 of an earlier run for this (file id, version). Only a
+    -- receipted artifact is reused; appProperties on Drive prove nothing.
+    RETURN jsonb_build_object('outcome', 'RECEIPTS', 'receipts', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('kind', r.kind, 'artifact_file_id', r.artifact_file_id, 'size', r.size_bytes,
+                                          'sha256', r.sha256, 'md5', r.md5) ORDER BY r.kind)
+        FROM public.tfai_native_export_receipt r
+       WHERE r.company_id = v_cid AND r.file_id = b ->> 'file_id' AND r.version = v_ver
+         AND (v_kind IS NULL OR r.kind = v_kind)), '[]'::jsonb));
+  END IF;
   IF NOT v_kind = ANY (public.tfai_native_kinds(n ->> 'mime_type')) THEN
     RAISE EXCEPTION 'E-VERIFY-TYPE' USING ERRCODE = 'TFA01';
   END IF;

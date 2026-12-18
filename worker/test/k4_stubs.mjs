@@ -2,7 +2,11 @@
 // documented Apps Script behaviour where K4 depends on it: byte arrays are arrays of signed bytes (-128..127), Drive
 // iterators include items in the trash, trashing a folder trashes what it holds, the Advanced Drive service returns
 // Drive's own sha256Checksum, a one-off trigger stays listed until it is deleted. The K2 calls of UrlFetchApp go
-// through a synchronous bridge to the real Worker (k4_k2_thread.mjs). Synthetic data only.
+// through a synchronous bridge to the real Worker (k4_k2_thread.mjs). For the intake module (agent/k4/intake.js, WP-02)
+// the Advanced Drive service also answers files.get with the fields asked for, files.list with the queries K4 sends
+// (parents, trashed, appProperties), files.copy and files.create, and the Drive v3 export endpoint is served through
+// UrlFetchApp; files carry a head revision and Drive's MD5, Google Docs and Sheets a version and no bytes. Synthetic
+// data only.
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -17,6 +21,33 @@ export const unsigned = (arr) => {
   }));
 };
 const sha256hex = (buf) => createHash('sha256').update(buf).digest('hex');
+const md5hex = (buf) => createHash('md5').update(buf).digest('hex');
+export const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const NATIVE_PREFIX = 'application/vnd.google-apps.';
+
+// "a,b,files(c,d)" -> ['a', 'b', ['files', 'c,d']]
+function fieldList(spec) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of String(spec)) {
+    if (ch === ',' && depth === 0) { out.push(cur); cur = ''; continue; }
+    if (ch === '(') depth += 1;
+    if (ch === ')') depth -= 1;
+    cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out.map((f) => { const m = /^(\w+)\((.*)\)$/.exec(f.trim()); return m ? [m[1], m[2]] : f.trim(); });
+}
+
+function pick(obj, spec) {
+  const out = {};
+  for (const f of fieldList(spec)) {
+    if (Array.isArray(f)) throw new Error(`nested field ${f[0]} on a single item`);
+    if (obj[f] !== undefined) out[f] = obj[f];
+  }
+  return out;
+}
 
 // ------------------------------------------------------------------------------------------ Drive
 export class FakeDrive {
@@ -26,12 +57,19 @@ export class FakeDrive {
     this.trashLog = [];
     this.checksumPending = new Set();  // files whose Drive checksum is not computed yet
     this.trashFault = null;  // (id, name) => true makes Drive refuse to trash that folder (a simulated service error)
+    this.onRead = null;      // (id) => called before a file's bytes are returned (a change during the read)
+    this.onExport = null;    // (id, mime) => called before an export is answered
+    this.unreadable = new Set();  // ids files.get refuses (forbidden, or removed meanwhile)
+    this.copies = 0;
+    this.exports = [];
     this.root = this.#add({ kind: 'folder', name: 'My Drive', parent: null });
   }
 
-  #add(o) {
-    const id = `fake-${++this.seq}`;
-    this.items.set(id, { id, trashed: false, ...o });
+  #add(o, id = null) {
+    id = id ?? `fake-${++this.seq}`;
+    if (this.items.has(id)) throw new Error(`duplicate id ${id}`);
+    this.items.set(id, { id, trashed: false, version: 1, created: ++this.seq, modified: new Date(Date.now()).toISOString(),
+                         rev: `r${this.seq}`, appProperties: undefined, driveId: undefined, ...o });
     return id;
   }
 
@@ -44,12 +82,63 @@ export class FakeDrive {
     return [...this.items.values()].filter((i) => i.parent === parentId && i.kind === kind);
   }
 
-  mkdir(parentId, name) {
-    return this.#add({ kind: 'folder', name, parent: parentId });
+  mkdir(parentId, name, { id = null, driveId = undefined } = {}) {
+    return this.#add({ kind: 'folder', name, parent: parentId, mimeType: FOLDER_MIME, driveId }, id);
   }
 
-  mkfile(parentId, name, buf) {
-    return this.#add({ kind: 'file', name, parent: parentId, bytes: Buffer.from(buf) });
+  mkfile(parentId, name, buf, { id = null, mimeType = 'application/octet-stream', appProperties = undefined } = {}) {
+    return this.#add({ kind: 'file', name, parent: parentId, bytes: Buffer.from(buf), mimeType, appProperties }, id);
+  }
+
+  // a Google Doc or Sheet: no bytes of its own; its exports are derived from its text and version
+  mknative(parentId, name, mimeType, text, { id = null } = {}) {
+    return this.#add({ kind: 'file', name, parent: parentId, native: true, text, mimeType }, id);
+  }
+
+  // a change by the Owner: new bytes (or text), a new head revision and version
+  edit(id, content) {
+    const x = this.items.get(id);
+    if (x.native) x.text = String(content); else x.bytes = Buffer.from(content);
+    x.version += 1;
+    x.rev = `r${++this.seq}`;
+    x.modified = new Date(Date.now() + this.seq).toISOString();
+  }
+
+  exportBytes(id, mime) {
+    const x = this.items.get(id);
+    const tag = { 'application/pdf': '%PDF-1.7 synthetic', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'PK docx synthetic',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'PK xlsx synthetic' }[mime];
+    const ok = (x.mimeType === 'application/vnd.google-apps.document' && mime !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      || (x.mimeType === 'application/vnd.google-apps.spreadsheet' && mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    if (!tag || !ok) return null;
+    return Buffer.from(`${tag} ${x.name} v${x.version}: ${x.text}`, 'utf8');
+  }
+
+  meta(id) {
+    const x = this.items.get(id);
+    const m = { id, name: x.name, mimeType: x.mimeType ?? (x.kind === 'folder' ? FOLDER_MIME : 'application/octet-stream'),
+                trashed: this.trashedOrAncestor(id), parents: x.parent ? [x.parent, ...(x.extraParents ?? [])] : [],
+                version: String(x.version), modifiedTime: x.modified, createdTime: new Date(1700000000000 + x.created * 1000).toISOString() };
+    if (x.driveId) m.driveId = x.driveId;
+    if (x.appProperties) m.appProperties = { ...x.appProperties };
+    if (x.kind === 'file' && !x.native) {
+      m.size = String(x.bytes.length);
+      m.headRevisionId = x.rev;
+      m.md5Checksum = md5hex(x.bytes);
+      if (!this.checksumPending.has(id)) m.sha256Checksum = sha256hex(x.bytes);
+    }
+    return m;
+  }
+
+  // files.list for the queries K4 sends: "'<id>' in parents and trashed = false" and appProperties clauses
+  query(q) {
+    const m = /^'([A-Za-z0-9_-]+)' in parents and trashed = false((?: and appProperties has \{ key='[a-z_]+' and value='[A-Za-z0-9_:.-]+' \})*)$/.exec(q);
+    if (!m) throw new Error(`unexpected query ${q}`);
+    const props = [...m[2].matchAll(/key='([a-z_]+)' and value='([A-Za-z0-9_:.-]+)'/g)].map((x) => [x[1], x[2]]);
+    return [...this.items.values()]
+      .filter((i) => (i.parent === m[1] || (i.extraParents ?? []).includes(m[1])) && !this.trashedOrAncestor(i.id))
+      .filter((i) => props.every(([k, v]) => i.appProperties?.[k] === v))
+      .sort((a, b) => a.created - b.created);
   }
 
   folderWrap(id) {
@@ -85,7 +174,11 @@ export class FakeDrive {
       getSize: () => it().bytes.length,
       isTrashed: () => d.trashedOrAncestor(id),
       setTrashed: (b) => { it().trashed = !!b; d.trashLog.push({ id, kind: 'file', name: it().name, trashed: !!b }); },
-      getBlob: () => makeBlob(signed(it().bytes), 'application/octet-stream', it().name),
+      getBlob: () => {
+        if (it().native) throw new Error('a Google Docs Editors file has no bytes of its own (K4 exports it)');
+        d.onRead?.(id);
+        return makeBlob(signed(it().bytes), 'application/octet-stream', it().name);
+      },
     };
   }
 
@@ -122,20 +215,79 @@ export class FakeDrive {
       getFolderById: (id) => d.folderWrap(id),
       getFileById: (id) => d.fileWrap(id),
     };
+    const notFound = (id) => new Error(`GoogleJsonResponseException: API call to drive.files.get failed with error: File not found: ${id}.`);
     const Drive = {
       Files: {
         get: (id, opts) => {
           const x = d.items.get(id);
-          if (!x) throw new Error('File not found');
-          if (!opts || opts.fields !== 'sha256Checksum') throw new Error(`unexpected fields ${JSON.stringify(opts)}`);
-          if (d.checksumPending.has(id)) { d.checksumPending.delete(id); return {}; }  // not computed yet, once
-          return x.kind === 'file' ? { sha256Checksum: sha256hex(x.bytes) } : {};
+          if (!x || d.unreadable.has(id)) throw notFound(id);
+          if (!opts || typeof opts.fields !== 'string') throw new Error(`unexpected fields ${JSON.stringify(opts)}`);
+          if (opts.fields === 'sha256Checksum') {
+            if (d.checksumPending.has(id)) { d.checksumPending.delete(id); return {}; }  // not computed yet, once
+            return x.kind === 'file' ? { sha256Checksum: sha256hex(x.bytes) } : {};
+          }
+          return pick(d.meta(id), opts.fields);
+        },
+        list: (opts) => {
+          const fl = fieldList(opts.fields);
+          const sub = fl.find((f) => Array.isArray(f) && f[0] === 'files');
+          if (!sub || opts.orderBy !== 'createdTime' || !(opts.pageSize >= 1 && opts.pageSize <= 1000)) {
+            throw new Error(`unexpected list ${JSON.stringify(opts)}`);
+          }
+          const all = d.query(opts.q);
+          const from = opts.pageToken ? Number(opts.pageToken) : 0;
+          const page = all.slice(from, from + opts.pageSize).map((i) => pick(d.meta(i.id), sub[1]));
+          const out = { files: page };
+          if (from + opts.pageSize < all.length && fl.includes('nextPageToken')) out.nextPageToken = String(from + opts.pageSize);
+          return out;
+        },
+        copy: (resource, fileId, opts) => {
+          const x = d.items.get(fileId);
+          if (!x || d.unreadable.has(fileId)) throw notFound(fileId);
+          if (x.native) throw new Error('unexpected copy of a native file');
+          if (!resource?.parents || resource.parents.length !== 1 || !d.items.has(resource.parents[0])) throw new Error('copy parents');
+          d.copies += 1;
+          const id = d.mkfile(resource.parents[0], resource.name ?? x.name, x.bytes,
+            { mimeType: x.mimeType, appProperties: resource.appProperties ? { ...resource.appProperties } : undefined });
+          return pick(d.meta(id), opts?.fields ?? 'id');
+        },
+        create: (resource, blob, opts) => {
+          if (!resource?.parents || resource.parents.length !== 1 || !d.items.has(resource.parents[0])) throw new Error('create parents');
+          if (!blob || typeof blob.getBytes !== 'function') throw new Error('create without media');
+          const id = d.mkfile(resource.parents[0], resource.name, unsigned(blob.getBytes()),
+            { mimeType: resource.mimeType, appProperties: resource.appProperties ? { ...resource.appProperties } : undefined });
+          return pick(d.meta(id), opts?.fields ?? 'id');
         },
       },
     };
     return { DriveApp, Drive };
   }
 }
+
+// The Drive v3 export endpoint (GET /drive/v3/files/<id>/export?mimeType=...) for urlFetchApp's hooks.google.
+FakeDrive.prototype.exportHandler = function exportHandler(token) {
+  const d = this;
+  return (url, opts) => {
+    const u = new URL(url);
+    const m = /^\/drive\/v3\/files\/([A-Za-z0-9_-]+)\/export$/.exec(u.pathname);
+    if (u.origin !== 'https://www.googleapis.com' || !m || opts.method !== 'get'
+        || opts.headers?.Authorization !== `Bearer ${token}`) {
+      return { status: 401, bytes: Buffer.from('{"error":{"code":401}}') };
+    }
+    const id = m[1];
+    const mime = u.searchParams.get('mimeType');
+    const x = d.items.get(id);
+    if (!x || d.unreadable.has(id)) return { status: 404, bytes: Buffer.from('{"error":{"code":404}}') };
+    d.onExport?.(id, mime);
+    const out = d.exportBytes(id, mime);
+    if (!out) return { status: 400, bytes: Buffer.from('{"error":{"code":400}}') };
+    if (out.length > (d.exportLimit ?? 10485760)) {
+      return { status: 403, bytes: Buffer.from('{"error":{"errors":[{"reason":"exportSizeLimitExceeded"}]}}') };
+    }
+    d.exports.push({ id, mime });
+    return { status: 200, bytes: out };
+  };
+};
 
 function iterator(list) {
   let i = 0;
@@ -209,10 +361,10 @@ function makeBlob(bytes, contentType, name) {
 }
 
 export const Utilities = {
-  DigestAlgorithm: { SHA_256: 'SHA_256' },
+  DigestAlgorithm: { SHA_256: 'SHA_256', MD5: 'MD5' },
   computeDigest: (alg, value) => {
-    if (alg !== 'SHA_256') throw new Error(`algorithm ${alg}`);
-    return signed(createHash('sha256').update(unsigned(value)).digest());
+    if (alg !== 'SHA_256' && alg !== 'MD5') throw new Error(`algorithm ${alg}`);
+    return signed(createHash(alg === 'MD5' ? 'md5' : 'sha256').update(unsigned(value)).digest());
   },
   computeHmacSha256Signature: (value, key) => signed(createHmac('sha256', unsigned(key)).update(unsigned(value)).digest()),
   base64Decode: (s) => {
@@ -238,7 +390,18 @@ export function properties(init = {}) {
   };
 }
 
-export function scriptApp() {
+// ContentService for the web app's answer (doPost)
+export const ContentService = {
+  MimeType: { JSON: 'JSON' },
+  createTextOutput: (text) => {
+    const out = { text: String(text), mime: null };
+    return { setMimeType: (m) => { out.mime = m; return { getContent: () => out.text, getMimeType: () => out.mime }; },
+             getContent: () => out.text };
+  },
+};
+
+export function scriptApp({ url = null, token = 'synthetic-oauth-token' } = {}) {
+  const svc = { url };
   const triggers = [];
   let n = 0;
   const builder = (handler) => ({
@@ -255,18 +418,25 @@ export function scriptApp() {
       newTrigger: (h) => builder(h),
       getProjectTriggers: () => triggers.map(wrap),
       deleteTrigger: (w) => { const i = triggers.findIndex((t) => t.id === w.getUniqueId()); if (i >= 0) triggers.splice(i, 1); },
+      getService: () => ({ getUrl: () => svc.url }),
+      getOAuthToken: () => token,
     },
+    setUrl: (u) => { svc.url = u; },
   };
 }
 
 export function lockService() {
-  const state = { held: false, external: false };
+  const state = { held: false, external: false, user: false };
   return {
     state,
     LockService: {
       getScriptLock: () => ({
         tryLock: () => { if (state.held || state.external) return false; state.held = true; return true; },
         releaseLock: () => { state.held = false; },
+      }),
+      getUserLock: () => ({
+        tryLock: () => { if (state.user) return false; state.user = true; return true; },
+        releaseLock: () => { state.user = false; },
       }),
     },
   };
@@ -304,6 +474,13 @@ export function urlFetchApp(bridge, hooks = {}) {
   const calls = [];
   const UrlFetchApp = {
     fetch: (url, opts) => {
+      if (hooks.google && String(url).startsWith('https://www.googleapis.com/')) {
+        if (!opts || opts.muteHttpExceptions !== true || opts.followRedirects !== false) throw new Error('google fetch options');
+        calls.push({ url, tool: 'google', headers: { ...opts.headers } });
+        const g = hooks.google(url, opts);
+        return { getResponseCode: () => g.status, getContent: () => signed(g.bytes),
+                 getContentText: () => g.bytes.toString('utf8'), getHeaders: () => ({}) };
+      }
       if (!opts || opts.method !== 'post' || opts.muteHttpExceptions !== true || opts.followRedirects !== false) {
         throw new Error(`unexpected fetch options ${JSON.stringify(opts)}`);
       }
@@ -343,8 +520,9 @@ export class FakeClock {
   }
 }
 
-export function loadScript(path, globals) {
+// One Apps Script project: its files share one global scope, loaded in order.
+export function loadScript(paths, globals) {
   const ctx = vm.createContext({ ...globals });
-  vm.runInContext(readFileSync(path, 'utf8'), ctx, { filename: 'backup.js' });
+  for (const path of [paths].flat()) vm.runInContext(readFileSync(path, 'utf8'), ctx, { filename: path.split('/').pop() });
   return ctx;
 }

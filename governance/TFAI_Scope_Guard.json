@@ -31,7 +31,7 @@
   "docs.google.com": "The Daily Log link shown by /app/status to the signed-in user's browser; the Worker never fetches it",
   "oauth2.googleapis.com": "Google token endpoint",
   "script.google.com": "The automation agent's own Google Apps Script web app (https://script.google.com/macros/s/<id>/exec), registered by the agent; the Worker POSTs only the signed wake-up of an intake request to it (WP-02, FU-2 step 1)",
-  "www.googleapis.com": "Google Drive API for the Owner's own Drive (Owner-run Operator commands only)"
+  "www.googleapis.com": "Google Drive API for the Owner's own Drive: the Owner-run Operator commands, and the K4 agent's Drive v3 export of a Google Doc or Sheet (files.export, with the script's own OAuth token; WP-02 FU-25 (3) N3). The Worker never calls it"
  },
  "forbidden_host_patterns": [
   "(^|\\.)gc\\.ca$",
@@ -584,6 +584,10 @@
   "agent-trigger:k4/backup.js:tfaiBackupContinue": {
    "effect": "ADMINISTER",
    "note": "WP-09a K4 one-off continuation of a night that ran out of time (Apps Script 6-minute limit); same effects as tfaiBackupNight, at most one set a night"
+  },
+  "agent-trigger:k4/intake.js:tfaiIntakeRun": {
+   "effect": "RECORD",
+   "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing"
   }
  },
  "operator_commands": {
@@ -1092,7 +1096,8 @@
     "exceptionLogging",
     "oauthScopes",
     "runtimeVersion",
-    "timeZone"
+    "timeZone",
+    "webapp"
    ],
    "oauthScopes": [
     "https://www.googleapis.com/auth/documents",
@@ -1126,6 +1131,32 @@
     "Utilities": 9,
     "console": 1
    }
+  },
+  "k4/intake.js": {
+   "literals": [
+    "'/agent/v1/'",
+    "'/export?mimeType='",
+    "'TFAI_K2_URL must be https://<worker host> without a path'",
+    "'https://www.googleapis.com/drive/v3/files/'",
+    "/\\/+$/",
+    "/^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?$/",
+    "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/"
+   ],
+   "names": {
+    "ContentService": 2,
+    "Drive": 8,
+    "DriveApp": 1,
+    "LockService": 2,
+    "PropertiesService": 4,
+    "ScriptApp": 5,
+    "UrlFetchApp": 2,
+    "Utilities": 10,
+    "console": 1
+   },
+   "outbound": [
+    "UrlFetchApp.fetch(TFAI_IN . EXPORT_URL + encodeURIComponent ( fileId ) + '/export?mimeType=' + encodeURIComponent ( mime ))",
+    "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
+   ]
   }
  },
  "product_network": {
