@@ -1,0 +1,32 @@
+{
+ "actual": "not run yet",
+ "command": "Owner-run in WSL: release/qa/qa_run.sh <head of r1a/phase-review-fixes> (no flags) from a detached worktree of that head, whose product tree is that of dc37c15, on the QA Neon project and the QA Worker",
+ "commit": "dc37c15fc03d2524e3c670d7e99fb1178db7bd07",
+ "created_at": "2026-12-18T05:20:46Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "UPGRADE (archive VERIFIED), INTERRUPT, BACKUP, RESTORE and WORKER PASS; summary block pasted into the project thread",
+ "issue_links": [],
+ "output": null,
+ "reason": "Owner-run step: the builder container cannot reach the Neon database hosts or the Cloudflare API. The phase review's corrections change product code (tfai_site/egress.py, manage.py, ops/install_local.sh, release/upgrade.sh) and the QA script, so the passing run of 75f247f (EV-20261218T033543Z-d5c323 and the four records beside it) does not cover them",
+ "record_id": "EV-20261218T052046Z-0bea65",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-006",
+  "OPS-009",
+  "OPS-015",
+  "CORE-016"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "NOT_EXECUTED",
+ "step": null,
+ "test_set": "UPGRADE_MIGRATION",
+ "work_packet": "WP-09a"
+}

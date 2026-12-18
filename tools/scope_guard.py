@@ -30,7 +30,9 @@ behaviour:
   the global ``fetch`` or ``globalThis`` outside ``egress.js``) fail outright;
 * the Worker's runtime egress allowlist (``worker/src/egress.js`` ``EGRESS_ORIGINS``) must equal the registry's
   ``egress.worker_origins``, and the Operator's (``tfai_site/egress.py`` ``EGRESS_HOSTS``) the union of the hosts
-  declared for the Operator commands; every one of them is on the host allowlist and none is forbidden;
+  declared for the Operator commands; every one of them is on the host allowlist and none is forbidden; and both
+  runtime allowlists carry the registry's ``forbidden_host_patterns`` themselves (``FORBIDDEN_HOST_PATTERNS``), so a
+  database host taken from the configuration is checked at run time as well (R1A-REV-001);
 * the Apps Script agent in ``agent/`` (WP-09a K4) is read with the same tokens: its time triggers are scheduled jobs;
   its manifest's explicit ``oauthScopes`` and advanced services (Apps Script's runtime allowlist for the script) and,
   per source, its location literals, ``UrlFetchApp`` calls with their destination and the count of each Apps Script
@@ -293,6 +295,7 @@ def js_surface(name: str, src: str) -> dict:
     outbound: list[str] = []
     imports: list[str] = []
     egress = None
+    forbidden_patterns = None
 
     # names bound to a request path: const|let|var NAME = <expression ending in .pathname>;
     decl: dict[str, set[int]] = {}
@@ -415,14 +418,18 @@ def js_surface(name: str, src: str) -> dict:
                 j += 1
             if at(j).kind == "str":
                 imports.append(f"{at(j).value}: re-export")
-        if v == "EGRESS_ORIGINS" and _isp(at(k + 1), "=") and name == EGRESS_JS:
-            j, egress = k + 2, []
+        if v in ("EGRESS_ORIGINS", "FORBIDDEN_HOST_PATTERNS") and _isp(at(k + 1), "=") and name == EGRESS_JS:
+            j, found = k + 2, []
             while j < n and not _isp(toks[j], ";"):
                 if toks[j].kind == "str":
-                    egress.append(toks[j].value)
+                    found.append(toks[j].value)
                 elif toks[j].kind not in ("id", "p"):
-                    unknown.append(f"{name}:{toks[j].line}: EGRESS_ORIGINS holds a computed entry")
+                    unknown.append(f"{name}:{toks[j].line}: {v} holds a computed entry")
                 j += 1
+            if v == "EGRESS_ORIGINS":
+                egress = found
+            else:
+                forbidden_patterns = found
     for k, t in enumerate(toks):
         if t.kind == "str" and t.value == "cloudflare:sockets":
             unknown.append(f"{name}:{t.line}: raw sockets (cloudflare:sockets) are not allowed in the Worker")
@@ -432,7 +439,7 @@ def js_surface(name: str, src: str) -> dict:
     surface = {"literals": literals, "path_reads": sorted(path_reads), "outbound": sorted(outbound),
                "imports": sorted(imports), "names": dict(sorted(names.items()))}
     return {"routes": routes, "handlers": handlers, "hosts": hosts, "egress": egress, "unknown": unknown,
-            "surface": surface}
+            "surface": surface, "forbidden": forbidden_patterns}
 
 
 def _worker_files(root: Path) -> list[Path]:
@@ -448,6 +455,7 @@ def worker_analysis(root: Path) -> dict:
     unknown: list[str] = []
     surface: dict[str, dict] = {}
     egress = None
+    forbidden_patterns = None
     for f in _worker_files(root):
         rel = f.relative_to(root / WORKER_SRC).as_posix()
         if f.suffix != ".js":
@@ -460,7 +468,7 @@ def worker_analysis(root: Path) -> dict:
         jobs |= {f"worker-{h}:{rel}" for h in a["handlers"]}
         surface[rel] = a["surface"]
         if rel == EGRESS_JS:
-            egress = a["egress"]
+            egress, forbidden_patterns = a["egress"], a["forbidden"]
     conf = root / "worker" / "wrangler.toml"
     if conf.exists():
         cfg = tomllib.loads(conf.read_text(encoding="utf-8"))
@@ -471,7 +479,7 @@ def worker_analysis(root: Path) -> dict:
     if pkg.exists():
         surface["package.json"] = {"dependencies": json.loads(pkg.read_text(encoding="utf-8")).get("dependencies", {})}
     return {"routes": routes, "jobs": jobs, "hosts": hosts, "unknown": unknown, "surface": surface,
-            "egress": egress}
+            "egress": egress, "forbidden": forbidden_patterns}
 
 
 # ---------------------------------------------------------------------------------------------- the Apps Script agent
@@ -645,18 +653,31 @@ def product_network(root: Path) -> dict[str, list[str]]:
     return out
 
 
-def operator_egress(root: Path) -> list[str] | None:
-    """``EGRESS_HOSTS`` of the Operator's runtime allowlist (``tfai_site/egress.py``), read with ``ast``."""
+def _operator_constant(root: Path, name: str):
+    """A literal constant of the Operator's runtime allowlist (``tfai_site/egress.py``), read with ``ast``: the value,
+    ``["<computed>"]`` for a value that is not a literal, None when it is missing."""
     path = root / OPERATOR_EGRESS
     if not path.exists():
         return None
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "EGRESS_HOSTS" for t in node.targets):
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
             try:
-                return sorted(ast.literal_eval(node.value.args[0] if isinstance(node.value, ast.Call) else node.value))
+                return ast.literal_eval(node.value.args[0] if isinstance(node.value, ast.Call) else node.value)
             except (ValueError, IndexError, AttributeError):
                 return ["<computed>"]
     return None
+
+
+def operator_egress(root: Path) -> list[str] | None:
+    """``EGRESS_HOSTS`` of the Operator's runtime allowlist (``tfai_site/egress.py``), sorted."""
+    value = _operator_constant(root, "EGRESS_HOSTS")
+    return None if value is None else sorted(value)
+
+
+def operator_forbidden(root: Path) -> list[str] | None:
+    """``FORBIDDEN_HOST_PATTERNS`` of the Operator's runtime allowlist, in order (R1A-REV-001)."""
+    value = _operator_constant(root, "FORBIDDEN_HOST_PATTERNS")
+    return None if value is None else list(value)
 
 
 def _module_files(root: Path) -> dict[str, Path]:
@@ -747,6 +768,9 @@ def collect(root: Path, tools: list[tuple[str, bool]], harness: set[str]) -> dic
         "agent_surface": ag["surface"],
         "product_network": product_network(root),
         "operator_egress": operator_egress(root),
+        # R1A-REV-001: both runtime allowlists refuse the registry's forbidden hosts themselves
+        "worker_forbidden": w["forbidden"],
+        "operator_forbidden": operator_forbidden(root),
     }
 
 
@@ -851,6 +875,10 @@ def _closed_surfaces(inv: dict, reg: dict, allow: set[str], deny: list) -> list[
     if inv["operator_egress"] != operator_hosts:
         problems.append(f"operator egress allowlist {inv['operator_egress']} differs from the hosts declared for the "
                         f"Operator commands {operator_hosts}")
+    for side in ("worker", "operator"):
+        if inv[f"{side}_forbidden"] != reg["forbidden_host_patterns"]:
+            problems.append(f"{side} runtime forbidden host patterns {inv[f'{side}_forbidden']} differ from the "
+                            f"registry's forbidden_host_patterns")
     origins = [o for o in egress.get("worker_origins") or [] if isinstance(o, str)]
     for host in sorted({re.sub(r"^https://", "", o) for o in origins} | set(inv["operator_egress"] or [])):
         if host not in allow:
@@ -872,6 +900,7 @@ def surface(root: Path) -> dict:
             "worker_surface": w["surface"], "agent_hosts": sorted(ag["hosts"]), "agent_unknown": ag["unknown"],
             "agent_surface": ag["surface"],
             "product_network": product_network(root), "operator_egress": operator_egress(root),
+            "worker_forbidden": w["forbidden"], "operator_forbidden": operator_forbidden(root),
             "operator_commands": {c: sorted(h) for c, h in sorted(operator_commands(root).items())}}
 
 

@@ -1,0 +1,56 @@
+# Builder dry run of release/qa/qa_run.sh from dc37c15, release commit dc37c15, on the simulated QA project reached by a host
+# name (qa-sim.test, mapped to 127.0.0.1 in the builder container's /etc/hosts), as Neon is; local PostgreSQL 17.12 server,
+# psql 16.15, stand-ins for wrangler, npx and the Worker's HTTP answers. Review finding R1A-REV-003: the whole run was traced
+# with `strace -f -v -e trace=execve` (every program started, its arguments and its environment). The trace itself holds the
+# run's synthetic passwords (in environments) and is not kept; its scan, at the end, prints counts only. Scratch paths are
+# shown as <scratch>.
+
+
+== 1/10 Precheck
+run directory: <scratch>/qa-state/runs/20261218T051733Z
+
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit dc37c15 (schema head 9)
+
+== 4/10 UPGRADE: R0 with synthetic data, then release/upgrade.sh of dc37c15
+database tfai_qa_dc37c15_u12180517: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+archive: R0's pre-upgrade archive through the Operator login tfai_migrator (ISSUE-0027)
+UPGRADE: PASS  (archive: VERIFIED)
+
+== 5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/10 BACKUP: one set of tfai_qa_dc37c15_k12180517 through the tfai_backup login, fetched into a local folder
+BACKUP: PASS 
+
+== 7/10 RESTORE: the set into the fresh database tfai_qa_dc37c15_r12180517, every company compared
+RESTORE: PASS 
+
+== 8/10 WORKER: deploy taxfinanceai-qa from dc37c15 against tfai_qa_dc37c15_u12180517
+Deployed taxfinanceai-qa (version 11111111-2222-3333-4444-555555555555)
+WORKER: PASS 
+
+== 10/10 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261218T051733Z","commit":"dc37c15fc03d2524e3c670d7e99fb1178db7bd07","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":9,"databases":{"upgrade":"tfai_qa_dc37c15_u12180517","interrupt":"tfai_qa_dc37c15_k12180517","backup_source":"tfai_qa_dc37c15_k12180517","restore":"tfai_qa_dc37c15_r12180517"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","BACKUP_MATERIALIZATION":"PASS","RESTORE_VERIFICATION":"PASS","QA_DEPLOYMENT":"PASS","K4_PREPARATION":"NOT_RUN"},"notes":{"upgrade":"","interrupt":"","backup":"","restore":"","worker":"","k4":""},"upgrade_archive":{"state":"VERIFIED","archive_tables":97,"archive_sources":0,"archive_bytes":143592,"upgrade_seconds":5.298},"backup":{"parts":26,"rows":443,"cipher_bytes":131396,"manifest_bytes":25227,"egress_estimate_bytes":200459,"night1_seconds":0.804,"night2_seconds":0.403,"staging_bytes_after_night1":237568,"source_database_bytes":17348275,"install_seconds":2.083,"restore_seconds":1.746,"target_database_bytes":17667763,"project_bytes_before_backup":852962055,"project_bytes_after_restore":870886678,"storage_limit_bytes":1073741824,"project_used_pct_after_restore":81.1},"k4":{"agent_id":"","key_fingerprint":""},"worker":{"name":"taxfinanceai-qa","version_id":"11111111-2222-3333-4444-555555555555","tail_events":34,"outcomes":{"ok":34}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true,"archive_taken_and_verified":true,"archive_by_operator_login_without_bypass":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"b_checks":{"key_registered":true,"night1_materialized_and_completed":true,"folder_verified_without_the_key":true,"night2_released_then_unchanged":true,"set_released_after_the_folder_check":true,"staging_empty_after_release":true,"no_refused_call":true,"agent_revoked_afterwards":true,"both_companies_digested":true},"r_checks":{"tool_says_verified":true,"read_back_checks":true,"data_digest_equal":true,"every_company_equal":true,"rows_loaded_equal":true,"both_companies_quarantined":true,"source_untouched":true},"w_checks":{"healthz_ok":true,"healthz_schema_head":true,"healthz_bindings_ok":true,"healthz_synthetic":true,"register_201":true,"mcp_unauthenticated_401":true,"app_unauthenticated_signin_only":true,"oauth_metadata_200":true,"agent_unsigned_refused_by_k3":true,"tail_events_seen":true,"no_exceeded_cpu":true}}}
+-----8<-----
+QA Worker URL (keep it out of Git): https://taxfinanceai-qa.dryrun-sim.workers.dev
+Run files: <scratch>/qa-state/runs/20261218T051733Z (no secrets). No password of this run was kept: they ended with it.
+UPGRADE archive identity: <scratch>/qa-state/archive/20261218T051733Z (synthetic age identity; keep it out of Git)
+BACKUP phase files: <scratch>/qa-state/backup/20261218T051733Z (synthetic test key pair and the local Drive folder; keep it out of Git)
+exit=0
+
+# Trace scan (scan_trace.py, builder harness): every argument of every started program checked for the run's secret
+# values (taken from the traced environments: PGPASSWORD, the three role passwords, the QA Owner password, the Django
+# secret key, the channel key, and each password in a connection string), for 'password=' and for a URI with a password;
+# then every file kept under the run's state folder (<scratch>/qa-state) and this run log checked for those values.
+TRACE execve calls: 572; programs: age 2, age-keygen 2, awk 1, bash 18, cat 7, chmod 3, cp 2, curl 39, cut 2, date 50, dirname 7, git 44, git-remote-https 1, gpg 32, gpg-agent 2, gpg-connect-agent 5, gpgconf 2, grep 20, head 6, jq 52, mkdir 9, mkfifo 1, mktemp 4, node 1, npm 1, npx 10, psql 36, python 109, rm 10, sed 8, seq 7, setsid 2, sha256sum 2, sleep 63, stat 2, tail 9, uname 1
+TRACE psql calls (not --version): 32; with PGPASSWORD in their environment: 32
+TRACE secret values known (owner, role, key and connection-string passwords): 7
+ARGV findings: 0
+FILES scanned: 99; holding a run secret: 0
+ARGV_SCAN PASS

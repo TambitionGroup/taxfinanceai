@@ -14,7 +14,7 @@ test('fetch is used only for the Google token endpoint', () => {
     assert.doesNotMatch(src, /\beval\s*\(|new Function\s*\(/, f);
   }
   // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange gets the guarded fetch
-  assert.deepEqual(uses.sort(), ['egress.js:56', 'google.js:25'].sort(), uses.join(', '));
+  assert.deepEqual(uses.sort(), ['egress.js:74', 'google.js:25'].sort(), uses.join(', '));
 });
 test('WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded', () => {
   for (const f of readdirSync(dir)) {

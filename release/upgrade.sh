@@ -40,6 +40,14 @@ if [ -e "$DIR/steps.log" ]; then echo "UPGRADE_REFUSED: $DIR already holds an up
 log() { echo "STEP $1 $2 $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$DIR/steps.log"; echo "== $1 $2"; }
 fail() { log "$1" FAILED; echo "UPGRADE_FAILED step=$1 (the fence stays on; see release/upgrade.md, then release/rollback.sh)" >&2; exit 1; }
 manage() { "$PY" manage.py "$@"; }
+# R1A-REV-003: psql on the connection string in the variable $1 with no password on its command line: the argument is
+# the string without its password, which psql gets in its environment only (PGPASSWORD; ops/pg_target.py).
+psql_env() {
+  local t
+  t="$("$PY" ops/pg_target.py "$1" </dev/null)" || return 2
+  shift
+  PGPASSWORD="${t%%$'\n'*}" psql "${t#*$'\n'}" "$@"
+}
 
 echo "release_commit=$(git rev-parse HEAD 2>/dev/null || echo unknown) db=$TFAI_DB_NAME" > "$DIR/release.txt"
 
@@ -62,8 +70,9 @@ if [ -n "${TFAI_PG_ADMIN_URL:-}" ]; then
     echo "E-BK-ROLES-MISSING: TFAI_BACKUP_DB_PASSWORD is required with TFAI_PG_ADMIN_URL" >&2
     fail ROLES
   fi
-  # The first-time tfai_backup password never goes on a command line: psql takes it from its environment.
-  psql "$TFAI_PG_ADMIN_URL" -X -q -v ON_ERROR_STOP=1 > "$DIR/roles_script.log" <<'SQL' || fail ROLES
+  # The first-time tfai_backup password never goes on a command line: psql takes it from its environment, and the
+  # administrator's password as well (psql_env).
+  psql_env TFAI_PG_ADMIN_URL -X -q -v ON_ERROR_STOP=1 > "$DIR/roles_script.log" <<'SQL' || fail ROLES
 \getenv backup_password TFAI_BACKUP_DB_PASSWORD
 \i ops/db/10_backup_roles.sql
 SQL

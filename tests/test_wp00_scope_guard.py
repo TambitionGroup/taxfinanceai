@@ -390,7 +390,7 @@ def test_the_worker_runtime_egress_allowlist_refuses_every_other_origin():
     res = subprocess.run(["node", "--import", "./test/register.mjs", "--test", "--test-reporter=spec",
                           "test/egress.test.mjs"], cwd=ROOT / "worker", capture_output=True, text=True, timeout=120)
     assert res.returncode == 0, res.stdout[-4000:] + res.stderr[-2000:]
-    assert "ℹ pass 7" in res.stdout and "ℹ fail 0" in res.stdout, res.stdout[-2000:]
+    assert "ℹ pass 8" in res.stdout and "ℹ fail 0" in res.stdout, res.stdout[-2000:]
 
 
 OPERATOR_PROBE = """
@@ -462,49 +462,252 @@ if mode == 'manage':  # the upgrade's PREFLIGHT command, as release/upgrade.sh r
 egress.install(databases=frozenset() if mode == 'without' else None)
 import psycopg
 out = []
+port = os.environ['TFAI_DB_PORT']
 try:
     url = os.environ['TFAI_PG_SUPER_URL'].replace('127.0.0.1', 'qa-db.example.invalid')
     with psycopg.connect(url, sslmode='disable') as c:
         out.append('database ' + str(c.execute('SELECT 1').fetchone()[0]))
 except psycopg.OperationalError as e:
     out.append('database refused ' + ('E-EGRESS-REFUSED' if 'E-EGRESS-REFUSED' in str(e) else str(e)[:80]))
-for host in ('api.stripe.com', 'other-db.example.invalid'):
+for host, p in (('api.stripe.com', port), ('other-db.example.invalid', port), ('qa-db.example.invalid', 443)):
     try:
-        socket.getaddrinfo(host, 5432)
+        socket.getaddrinfo(host, p)
         out.append(host + ' resolved')
     except egress.EgressRefused:
         out.append(host + ' refused')
 print('|'.join(out))
 """
 
+# (label, connection string, PG* environment): the formats psycopg 3.3.9 accepts, and the name lookups it makes
+PSYCOPG_CASES = [
+    ("one named host", "postgresql://u@a.example.invalid/db", {}),
+    ("host=a,b with one port", "host=a.example.invalid,b.example.invalid port=6001 dbname=db user=u", {}),
+    ("multi-host URI", "postgresql://u@a.example.invalid:6001,b.example.invalid:6002/db", {}),
+    ("host and hostaddr", "host=a.example.invalid hostaddr=127.0.0.1 port=1 dbname=db user=u", {}),
+    ("host list with hostaddr list", "host=a.example.invalid,b.example.invalid hostaddr=127.0.0.1,127.0.0.1 port=1 "
+     "dbname=db user=u", {}),
+    ("PGHOSTADDR", "host=a.example.invalid port=1 dbname=db user=u", {"PGHOSTADDR": "127.0.0.1"}),
+    ("PGHOST and PGPORT", "dbname=db user=u", {"PGHOST": "c.example.invalid", "PGPORT": "6003"}),
+    ("PGHOST list", "dbname=db user=u", {"PGHOST": "c.example.invalid,d.example.invalid", "PGPORT": "6003,6004"}),
+    ("socket directory", "host=/nonexistent/tfai-socket port=1 dbname=db user=u", {}),
+    ("IP address", "host=127.0.0.1 port=1 dbname=db user=u", {}),
+    ("service, service file missing", "service=tfai_qa dbname=db user=u",
+     {"PGSERVICEFILE": "/nonexistent/tfai/pg_service.conf"}),
+    ("service, not in the service file", "service=tfai_qa dbname=db user=u", {"PGSERVICEFILE": "/dev/null"}),
+    ("host and hostaddr lists differ", "host=a.example.invalid,b.example.invalid hostaddr=127.0.0.1 port=1", {}),
+    ("three ports for two hosts", "host=a.example.invalid,b.example.invalid port=6001,6002,6003", {}),
+]
+
+PSYCOPG_SPY = """
+import json, os, socket, sys
+import psycopg
+cases = json.loads(sys.argv[1])
+seen = []
+def spy(host, port, *a, **k):  # every lookup psycopg makes in Python; none leaves the test
+    seen.append([host, str(port)])
+    raise socket.gaierror(socket.EAI_NONAME, 'synthetic: no lookup leaves the test')
+socket.getaddrinfo = spy
+out = []
+for label, conninfo, env in cases:
+    for k in ('PGHOST', 'PGHOSTADDR', 'PGPORT', 'PGSERVICE', 'PGSERVICEFILE'):
+        os.environ.pop(k, None)
+    os.environ.update(env)
+    seen.clear()
+    try:
+        psycopg.connect(conninfo, connect_timeout=2).close()
+        error = ''
+    except psycopg.Error as e:
+        error = str(e)
+    out.append({'label': label, 'lookups': sorted(seen), 'error': error[:300]})
+print(json.dumps(out))
+"""
+
 
 @pytest.mark.req("CORE-016", "OPS-002")
-def test_the_operator_guard_admits_only_the_database_hosts_its_environment_names():
-    """The Owner's QA run on Neon (2026-12-18) stopped at the upgrade's PREFLIGHT with E-EGRESS-REFUSED: psycopg
-    resolves a database host name in Python before libpq connects, and the guard refused the Neon host. The hosts that
-    the Operator environment names as its databases are admitted; nothing else is."""
+def test_the_database_lookups_the_guard_admits_are_those_psycopg_makes():
+    """R1A-REV-002: for each format (host lists, a multi-host URI, hostaddr, PGHOSTADDR, PGHOST and PGPORT, a socket
+    directory, an IP address, a service with a missing or an invalid service file, and lists psycopg refuses), the name
+    lookups ``database_lookups`` admits equal the lookups the pinned psycopg makes in Python before libpq connects (a
+    spy in place of ``socket.getaddrinfo``; no lookup or connection leaves the test)."""
     from tfai_site import egress
-    env = {"TFAI_DB_HOST": "Db.Example.Invalid.", "PGHOST": "",
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("PG") and not k.startswith("TFAI_")}
+    res = subprocess.run([sys.executable, "-c", PSYCOPG_SPY, json.dumps(PSYCOPG_CASES)], cwd=ROOT, env=clean,
+                         capture_output=True, text=True, timeout=120)
+    assert res.returncode == 0, res.stderr[-2000:]
+    observed = {o["label"]: o for o in json.loads(res.stdout)}
+    for label, conninfo, env in PSYCOPG_CASES:
+        admitted, refused = egress.database_lookups({"TFAI_BACKUP_DB_URL": conninfo, **env})
+        expected = {tuple(x) for x in observed[label]["lookups"]}
+        if conninfo.startswith("service="):
+            # psycopg reads no service file and resolves nothing; libpq would read it in C, so the guard refuses it
+            assert expected == set() and "service" in observed[label]["error"], observed[label]
+            assert admitted == frozenset() and refused == (("TFAI_BACKUP_DB_URL", "service tfai_qa"),)
+            continue
+        assert admitted == expected, (label, observed[label])
+        assert refused == (), label
+    assert observed["host=a,b with one port"]["lookups"] == [["a.example.invalid", "6001"],
+                                                             ["b.example.invalid", "6001"]]
+    assert observed["multi-host URI"]["lookups"] == [["a.example.invalid", "6001"], ["b.example.invalid", "6002"]]
+    assert observed["one named host"]["lookups"] == [["a.example.invalid", egress.DEFAULT_PORT]]
+    for label in ("host and hostaddr", "host list with hostaddr list", "PGHOSTADDR", "socket directory", "IP address"):
+        assert observed[label]["lookups"] == [], label
+    for label in ("host and hostaddr lists differ", "three ports for two hosts"):
+        assert observed[label]["lookups"] == [] and "could not match" in observed[label]["error"], observed[label]
+    defaults = {d.keyword.decode(): d.compiled for d in psycopg.pq.Conninfo.get_defaults()}
+    assert defaults["port"] == egress.DEFAULT_PORT.encode()
+
+
+@pytest.mark.req("CORE-016", "OPS-002")
+def test_the_operator_guard_admits_only_the_database_lookups_its_environment_names():
+    """R1A-REV-001: only Django's connection and the connection strings in ``DATABASE_URL_VARIABLES`` (the variables
+    the Operator commands read) name databases; a lookup is admitted for its host and database port only; a filing,
+    ledger or payment service, or a libpq service, is refused whatever variable names it."""
+    from tfai_site import egress
+    env = {"TFAI_DB_HOST": "Db.Example.Invalid.", "TFAI_DB_PORT": "6000", "PGHOST": "",
            "TFAI_BACKUP_DB_URL": "postgresql://u:synthetic@bk.example.invalid:5432/neondb?sslmode=require",
            "TFAI_BK_LOGIN_URL": "host=agent.example.invalid dbname=neondb user=tfai_backup",
-           "TFAI_RECOVER_TARGET_URL": "postgresql://u@h1.example.invalid,h2.example.invalid/x",
-           "TFAI_PG_SUPER_URL": "postgresql://postgres:x@127.0.0.1:55432/postgres",
+           "TFAI_RECOVER_TARGET_URL": "postgresql://u@h1.example.invalid,h2.example.invalid:6002/x",
+           "TFAI_PG_SUPER_URL": "postgresql://postgres:x@super.example.invalid:55432/postgres",
            "TFAI_ABANDONED_DB_URL": "postgresql://u@192.0.2.44/x",
-           "TFAI_WORKER_URL": "https://api.stripe.com/v1/charges", "TFAI_NOTE_URL": "not a connection string",
-           "OTHER_DB_URL": "postgresql://u@other.example.invalid/x", "TFAI_DB_URL_HOST": "postgresql://u@x.invalid/x"}
-    assert egress.database_hosts(env) == {"db.example.invalid", "bk.example.invalid", "agent.example.invalid",
-                                          "h1.example.invalid", "h2.example.invalid"}
-    assert egress.database_hosts({"TFAI_DB_HOST": "/var/run/postgresql"}) == frozenset()
+           "TFAI_WORKER_URL": "https://api.stripe.com/v1/charges", "TFAI_NOTE_URL": "postgresql://u@note.example.invalid/x",
+           "OTHER_DB_URL": "postgresql://u@other.example.invalid/x", "TFAI_QA_DB_URL": "postgresql://u@qa.example.invalid/x"}
+    admitted, refused = egress.database_lookups(env)
+    assert admitted == {("db.example.invalid", "6000"), ("bk.example.invalid", "5432"),
+                        ("agent.example.invalid", "5432"), ("h1.example.invalid", "5432"),
+                        ("h2.example.invalid", "6002")} and refused == ()
+    assert egress.database_lookups({"TFAI_DB_HOST": "/var/run/postgresql"}) == (frozenset(), ())
+    assert egress.database_lookups({}) == (frozenset(), ())  # Django's default host is 127.0.0.1
+    # an empty TFAI_DB_HOST: Django passes no host, so psycopg reads PGHOST; Django's port defaults to 5432
+    assert egress.database_lookups({"TFAI_DB_HOST": "", "PGHOST": "pg.example.invalid", "PGPORT": "6005"}) == \
+        (frozenset({("pg.example.invalid", "5432")}), ())
+    assert egress.database_lookups({"TFAI_DB_HOST": "", "TFAI_DB_PORT": "", "PGHOST": "pg.example.invalid",
+                                    "PGPORT": "6005"}) == (frozenset({("pg.example.invalid", "6005")}), ())
+    assert egress.database_lookups({"TFAI_BACKUP_DB_URL": "not a connection string ="}) == (frozenset(), ())
+    # forbidden hosts and services: refused, never admitted, whatever names them
+    stripe = {"TFAI_BACKUP_DB_URL": "postgresql://u:synthetic@api.stripe.com:5432/db",
+              "TFAI_BK_LOGIN_URL": "host=gql.waveapps.com hostaddr=192.0.2.7 dbname=x",
+              "TFAI_RECOVER_TARGET_URL": "service=tfai_qa", "TFAI_DB_HOST": "", "PGHOST": "www.canada.ca",
+              "PGSERVICE": "tfai_other"}
+    admitted, refused = egress.database_lookups(stripe)
+    assert admitted == frozenset()
+    assert set(refused) == {("TFAI_BACKUP_DB_URL", "api.stripe.com"), ("TFAI_BK_LOGIN_URL", "gql.waveapps.com"),
+                            ("TFAI_RECOVER_TARGET_URL", "service tfai_qa"), ("PGHOST", "www.canada.ca"),
+                            ("PGSERVICE", "service tfai_other")}
+    # the registry and the runtime lists agree (tools/scope_guard.py checks them as well)
+    registry = json.loads((ROOT / "governance" / "TFAI_Scope_Guard.json").read_text(encoding="utf-8"))
+    assert list(egress.FORBIDDEN_HOST_PATTERNS) == registry["forbidden_host_patterns"]
+    # the variables the Operator commands read as connection strings are exactly DATABASE_URL_VARIABLES
+    import re
+    read = set()
+    for app in guard.PRODUCT_APPS:
+        for py in (ROOT / app).rglob("*.py"):
+            if "tests" not in py.parts and "migrations" not in py.parts:
+                read |= set(re.findall(r"[\"'](TFAI_[A-Z0-9_]*_URL)[\"']", py.read_text(encoding="utf-8")))
+    assert read == set(egress.DATABASE_URL_VARIABLES), sorted(read)
 
+
+FORBIDDEN_DATABASE_PROBE = """
+import os, socket, sys
+fake = lambda host, port, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('192.0.2.10', port))]
+socket.getaddrinfo = fake  # no DNS leaves the test
+def stub_connect(self, address):
+    raise OSError('stub connect: nothing leaves the test')
+socket.socket.connect = stub_connect
+from tfai_site import egress
+egress.install()
+import psycopg
+out = ['refused_databases ' + ';'.join(f'{v}={t}' for v, t in egress.refused_databases())]
+for host, port in (('api.stripe.com', 5432), ('api.stripe.com', 443), ('db.example.invalid', 5432),
+                   ('db.example.invalid', 443)):
+    try:
+        socket.getaddrinfo(host, port)
+        out.append(f'lookup {host}:{port} admitted')
+    except egress.EgressRefused as e:
+        out.append(f'lookup {host}:{port} refused ' + str(e).split(':')[0])
+for addr in (('api.stripe.com', 443), ('api.stripe.com', 5432), ('db.example.invalid', 5432), ('192.0.2.10', 5432)):
+    s = socket.socket()
+    try:
+        s.connect(addr)
+    except egress.EgressRefused as e:
+        out.append(f'connect {addr[0]}:{addr[1]} refused ' + str(e).split(':')[0])
+    except OSError:
+        out.append(f'connect {addr[0]}:{addr[1]} passed the guard')
+    finally:
+        s.close()
+try:
+    psycopg.connect(os.environ[sys.argv[1]], connect_timeout=2).close()
+    out.append('psycopg connected')
+except psycopg.OperationalError as e:
+    out.append('psycopg refused ' + ('E-EGRESS-REFUSED' if 'E-EGRESS-REFUSED' in str(e) else str(e)[:80]))
+print('|'.join(out))
+"""
+
+
+@pytest.mark.req("CORE-016", "CORE-003")
+@pytest.mark.parametrize("variable", ["TFAI_BACKUP_DB_URL", "TFAI_NOTE_URL"])
+def test_a_postgresql_url_naming_a_payment_host_opens_no_egress(variable):
+    """R1A-REV-001, the reviewer's case: a PostgreSQL-shaped ``TFAI_*_URL`` whose host is ``api.stripe.com``. Whether the
+    variable is one the Operator reads (``TFAI_BACKUP_DB_URL``) or not (``TFAI_NOTE_URL``), the guard refuses the
+    name lookup and the connection with E-EGRESS-REFUSED and psycopg cannot connect; the database host of the same
+    environment is admitted for its lookup on its port only, and its address stays closed to Python connections. A
+    variable the Operator reads stops ``manage.py`` before any command runs."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+    env.update({"TFAI_DB_HOST": "db.example.invalid", "TFAI_DB_PORT": "5432",
+                variable: "postgresql://u:synthetic@api.stripe.com:5432/db"})
+    res = subprocess.run([sys.executable, "-c", FORBIDDEN_DATABASE_PROBE, variable], cwd=ROOT, env=env,
+                         capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr[-2000:]
+    listed = variable == "TFAI_BACKUP_DB_URL"
+    assert res.stdout.strip().split("|") == [
+        "refused_databases " + ("TFAI_BACKUP_DB_URL=api.stripe.com" if listed else ""),
+        "lookup api.stripe.com:5432 refused E-EGRESS-REFUSED", "lookup api.stripe.com:443 refused E-EGRESS-REFUSED",
+        "lookup db.example.invalid:5432 admitted", "lookup db.example.invalid:443 refused E-EGRESS-REFUSED",
+        "connect api.stripe.com:443 refused E-EGRESS-REFUSED", "connect api.stripe.com:5432 refused E-EGRESS-REFUSED",
+        "connect db.example.invalid:5432 refused E-EGRESS-REFUSED", "connect 192.0.2.10:5432 refused E-EGRESS-REFUSED",
+        "psycopg refused E-EGRESS-REFUSED"], res.stdout + res.stderr[-1000:]
+    if listed:  # the command stops before Django loads; nothing is resolved
+        res = subprocess.run([sys.executable, "manage.py", "tfai_upgrade_migrate", "--state"], cwd=ROOT, env=env,
+                             capture_output=True, text=True, timeout=120)
+        assert res.returncode == 1 and res.stdout == "", res.stdout[-500:] + res.stderr[-1000:]
+        assert res.stderr.strip() == ("E-EGRESS-REFUSED: TFAI_BACKUP_DB_URL names api.stripe.com as a database; the "
+                                      "Operator egress guard refuses it (tfai_site/egress.py)")
+
+
+@pytest.mark.req("CORE-016", "OPS-002")
+@pytest.mark.parametrize("variable, value, target", [
+    ("TFAI_BK_LOGIN_URL", "host=api.stripe.com hostaddr=192.0.2.7 dbname=x user=u", "api.stripe.com"),
+    ("TFAI_RECOVER_TARGET_URL", "service=tfai_qa dbname=x", "service tfai_qa"),
+    ("PGSERVICE", "tfai_qa", "service tfai_qa"),
+    ("PGHOST", "www.canada.ca", "www.canada.ca"),
+])
+def test_manage_py_runs_no_command_against_a_refused_database_target(variable, value, target):
+    """R1A-REV-002: targets libpq would reach in C without a Python lookup (a hostaddr, a service) cannot be guarded
+    at the socket, so ``manage.py`` stops before any command when one names a forbidden host or a service."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+    env.update({"TFAI_DB_HOST": "" if variable == "PGHOST" else "127.0.0.1", variable: value})
+    res = subprocess.run([sys.executable, "manage.py", "tfai_upgrade_migrate", "--state"], cwd=ROOT, env=env,
+                         capture_output=True, text=True, timeout=120)
+    assert res.returncode == 1 and res.stdout == "", res.stdout[-500:] + res.stderr[-1000:]
+    assert res.stderr.strip() == (f"E-EGRESS-REFUSED: {variable} names {target} as a database; the Operator egress "
+                                  "guard refuses it (tfai_site/egress.py)")
+
+
+@pytest.mark.req("CORE-016", "OPS-002")
+def test_a_named_database_host_still_connects_through_the_guard():
+    """The Owner's QA run on Neon (2026-12-18) stopped at the upgrade's PREFLIGHT with E-EGRESS-REFUSED: psycopg
+    resolves a database host name in Python before libpq connects. A named database host (a QA-Neon-style name that
+    resolves to the local test cluster) connects through the guard and through ``manage.py``; without the database
+    lookups it is refused; another host, or the database host on another port, is refused."""
     base = dict(os.environ, TFAI_DB_HOST="qa-db.example.invalid")
     res = subprocess.run([sys.executable, "-c", DATABASE_HOST_PROBE, "with"], cwd=ROOT, env=base,
                          capture_output=True, text=True, timeout=60)
-    assert res.stdout.strip() == "database 1|api.stripe.com refused|other-db.example.invalid refused", \
-        res.stdout + res.stderr[-2000:]
+    assert res.stdout.strip() == ("database 1|api.stripe.com refused|other-db.example.invalid refused|"
+                                  "qa-db.example.invalid refused"), res.stdout + res.stderr[-2000:]
     res = subprocess.run([sys.executable, "-c", DATABASE_HOST_PROBE, "without"], cwd=ROOT, env=base,
                          capture_output=True, text=True, timeout=60)
     assert res.stdout.strip() == ("database refused E-EGRESS-REFUSED|api.stripe.com refused|"
-                                  "other-db.example.invalid refused"), res.stdout + res.stderr[-2000:]
+                                  "other-db.example.invalid refused|qa-db.example.invalid refused"), \
+        res.stdout + res.stderr[-2000:]
     # the PREFLIGHT command itself, through manage.py and a named database host
     res = subprocess.run([sys.executable, "-c", DATABASE_HOST_PROBE, "manage"], cwd=ROOT, env=base,
                          capture_output=True, text=True, timeout=120)

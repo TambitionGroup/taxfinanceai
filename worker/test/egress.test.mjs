@@ -7,8 +7,9 @@ import { test } from 'node:test';
 import { neonConfig } from '@neondatabase/serverless';
 import { neonBackupQuery } from '../src/backup.js';
 import { neonQuery } from '../src/db.js';
-import { admitDatabase, EGRESS_ORIGINS, egressFetch, guardedFetch, installGlobalEgress, originsOfDatabase }
-  from '../src/egress.js';
+import { readFileSync } from 'node:fs';
+import { admitDatabase, EGRESS_ORIGINS, egressFetch, FORBIDDEN_HOST_PATTERNS, forbiddenHost, guardedFetch,
+  installGlobalEgress, originsOfDatabase } from '../src/egress.js';
 import { GOOGLE_TOKEN, googleIdentity } from '../src/google.js';
 
 const recorder = () => {
@@ -124,4 +125,26 @@ test('WP-09a: the backup login reaches only the database origin of this installa
     globalThis.fetch = platform;
     admitDatabase('');
   }
+});
+
+test('R1A-REV-001: a database configuration that names a filing, ledger or payment service admits no origin', async () => {
+  const registry = JSON.parse(readFileSync(new URL('../../governance/TFAI_Scope_Guard.json', import.meta.url), 'utf8'));
+  assert.deepEqual([...FORBIDDEN_HOST_PATTERNS], registry.forbidden_host_patterns);
+  assert.ok(Object.isFrozen(FORBIDDEN_HOST_PATTERNS));
+  for (const host of ['api.stripe.com', 'API.Stripe.Com.', 'gql.waveapps.com', 'www.canada.ca', 'quickbooks.api.example.test']) {
+    assert.ok(forbiddenHost(host), host);
+  }
+  assert.ok(!forbiddenHost('ep-synthetic-0001.region.example.test'));
+  // the host itself, or the api. host the Neon driver derives from it (x.stripe.com -> api.stripe.com)
+  for (const url of ['postgresql://synthetic:pw@api.stripe.com/db', 'postgres://synthetic@ep-1.stripe.com:5432/db',
+    'postgresql://synthetic@db.netfile.example.test/db']) {
+    assert.deepEqual(originsOfDatabase(url), [], url);
+  }
+  const r = recorder();
+  const f = guardedFetch(r.f);
+  admitDatabase('postgresql://synthetic:pw@ep-1.stripe.com/db');
+  await assert.rejects(f('https://api.stripe.com/sql'), refused('https://api.stripe.com'));
+  await assert.rejects(f('https://ep-1.stripe.com/sql'), refused('https://ep-1.stripe.com'));
+  assert.deepEqual(r.seen, []);
+  admitDatabase('');
 });

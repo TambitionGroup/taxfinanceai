@@ -6,17 +6,21 @@ role, and it is automatically granted ADMIN on every role it creates. This test 
 ops/install_local.sh against a throwaway PostgreSQL cluster (never the shared test cluster) whose only
 administrator is such a role, and checks the role contract afterwards.
 """
+import importlib.util
 import os
 import re
 import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
 import pytest
+from psycopg.conninfo import conninfo_to_dict
 
 from .conftest import psql_spy
 
@@ -129,6 +133,13 @@ def test_install_succeeds_for_a_non_superuser_cloud_owner_and_leaves_it_no_role_
     assert argv.count("--END--") == ROLE_PASSWORD_SCRIPTS["ops/install_local.sh"]  # every call went through the spy
     for name, value in cloud["pw"].items():
         assert value not in argv, f"{name} was on a psql command line"
+    # R1A-REV-003 (phase review TFAI-RR-R1A-PHASE-001): nor the installer's own password; psql's target is
+    # TFAI_PG_SUPER_URL without it, and the password reaches psql as PGPASSWORD (ops/pg_target.py)
+    owner_password = urlsplit(cloud["owner"]).password
+    assert owner_password and owner_password not in argv, "the installer's password was on a psql command line"
+    for call in argv.split("--END--\n")[:-1]:
+        target = call.splitlines()[0]
+        assert "password" not in target and "user=cloud_owner" in target, target
     for role, name in (("tfai_migrator", "TFAI_OPERATOR_DB_PASSWORD"), ("tfai_app", "TFAI_DB_PASSWORD"),
                        ("tfai_backup", "TFAI_BACKUP_DB_PASSWORD")):
         with psycopg.connect(host="127.0.0.1", port=cloud["port"], dbname="tfai", user=role,
@@ -186,8 +197,10 @@ _SECRET_SWITCH = re.compile(r"""(?i)(?<![\w-])(?:-v|--set|--variable)(?:=|\s*|['
                             r"""(\w*(?:password|passwd|pwd|secret|token|credential|api_?key)\w*)\s*=""")
 # a command word that names psql: the bare name (found on PATH, so psql_spy sees it) or a path or variable (not seen)
 _PSQL_WORD = re.compile(r"""(?i)[^\s"'();|&<>]*psql(?![\w.-])""")
-# the two scripts that hand psql the role passwords, and how many psql calls each makes
+# the two scripts that hand psql the role passwords, and how many psql calls each makes (all through psql_env)
 ROLE_PASSWORD_SCRIPTS = {"ops/install_local.sh": 2, "release/upgrade.sh": 1}
+# R1A-REV-003: psql_env, the one psql call of each: the target without its password, the password as PGPASSWORD
+PSQL_ENV_CALL = 'PGPASSWORD="${t%%$\'\\n\'*}" psql "${t#*$\'\\n\'}" "$@"'
 
 
 def _commands(text):
@@ -261,4 +274,58 @@ def test_the_role_password_scripts_call_the_psql_found_on_path():
     """W9APW-REV-002: the scripts that hand psql the role passwords call it by its bare name, so the recording psql
     of the install and upgrade tests sees every call (they also count the calls)."""
     for script, calls in ROLE_PASSWORD_SCRIPTS.items():
-        assert psql_words((ROOT / script).read_text()) == ["psql"] * calls, script
+        text = (ROOT / script).read_text()
+        # R1A-REV-003: one psql word, in psql_env, which every call goes through (the password-free target)
+        assert psql_words(text) == ["psql"], script
+        assert sum(1 for _, cmd in _commands(text) if PSQL_ENV_CALL in cmd) == 1, script
+        assert sum(1 for _, cmd in _commands(text) if re.match(r"\s*psql_env\s", cmd)) == calls, script
+
+
+def _pg_target():
+    spec = importlib.util.spec_from_file_location("pg_target", ROOT / "ops" / "pg_target.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.req("OPS-009")
+def test_the_psql_target_holds_no_password_and_the_password_comes_back_on_its_own_line():
+    """R1A-REV-003 (phase review TFAI-RR-R1A-PHASE-001): ops/pg_target.py splits a connection string (URI or libpq
+    key=value pairs) into its password and the same target without it; with no password in the string the caller's
+    PGPASSWORD is used, else nothing (libpq's password file)."""
+    split = _pg_target().split
+    pw, target = split("postgresql://qa_owner:Synth%40pw%3A1@db.example.invalid:5433/neondb?sslmode=require", {})
+    assert pw == "Synth@pw:1"
+    assert conninfo_to_dict(target) == {"host": "db.example.invalid", "port": "5433", "dbname": "neondb",
+                                        "user": "qa_owner", "sslmode": "require"}
+    pw, target = split("host=127.0.0.1 port=55432 dbname=postgres user=postgres password='Synth pw'", {})
+    assert pw == "Synth pw" and "password" not in conninfo_to_dict(target) and "Synth" not in target
+    assert split("postgresql://qa_owner@db.example.invalid/neondb", {"PGPASSWORD": "FromEnv1"})[0] == "FromEnv1"
+    assert split("postgresql://qa_owner:InUrl1@db.example.invalid/neondb", {"PGPASSWORD": "FromEnv1"})[0] == "InUrl1"
+    assert split("postgresql://qa_owner@db.example.invalid/neondb", {})[0] == ""
+    for bad, why in (("  ", "empty"), ("postgresql://u@h/d?no_such_option=1", "not a connection string"),
+                     ("host=h password='a\nb'", "line break")):
+        with pytest.raises(ValueError, match=why):
+            split(bad, {})
+
+
+@pytest.mark.req("OPS-009")
+def test_the_psql_target_tool_reads_the_connection_string_from_the_environment_only():
+    """The tool is called with a variable name; the connection string never is one of its arguments. A refusal prints
+    nothing on standard output and no part of the string."""
+    py = os.environ.get("TFAI_PYTHON") or sys.executable
+    url = "postgresql://qa_owner:SynthPw-0123@db.example.invalid/neondb?sslmode=require"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+    res = subprocess.run([py, "ops/pg_target.py", "QA_TARGET"], cwd=ROOT, env=dict(env, QA_TARGET=url),
+                         capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0 and res.stderr == ""
+    password, target = res.stdout.split("\n")[:2]
+    assert password == "SynthPw-0123" and res.stdout == f"{password}\n{target}\n"
+    assert conninfo_to_dict(target)["host"] == "db.example.invalid" and "SynthPw" not in target
+    for value in ("", "host=h password='Synth\nPw-0123'"):
+        res = subprocess.run([py, "ops/pg_target.py", "QA_TARGET"], cwd=ROOT, env=dict(env, QA_TARGET=value),
+                             capture_output=True, text=True, timeout=60)
+        assert res.returncode == 2 and res.stdout == "" and res.stderr.startswith("E-PG-TARGET: QA_TARGET: ")
+        assert "Synth" not in res.stderr
+    res = subprocess.run([py, "ops/pg_target.py"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+    assert res.returncode == 2 and res.stdout == ""

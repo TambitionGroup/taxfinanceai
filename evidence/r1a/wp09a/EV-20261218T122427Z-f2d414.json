@@ -1,0 +1,36 @@
+{
+ "actual": "BACKUP_MATERIALIZATION PASS: 26 parts, 443 rows, ciphertext 131,398 bytes, manifest 25,226 bytes; night 1 10.421 s, night 2 1.797 s; all nine b_checks true",
+ "command": "release/qa/qa_run.sh 8bb3a67, phase BACKUP (QA Neon project, source tfai_qa_8bb3a67_k12181219, through the tfai_backup login)",
+ "commit": "8bb3a678c2f44e403c4ce8e872a96b3ff114573a",
+ "created_at": "2026-12-18T12:24:27Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.176.0"
+  }
+ },
+ "executor": {
+  "name": "Owner-run (Walter) with the builder's QA script; recorded by Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "one set materialized through the backup login, fetched into a local folder, verified without the key, released; every b_check true",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_run_owner_20261218T121902Z.log",
+  "sha256": "971ab64faf122a651ab744e6265bd156e95a4edb4a9477f88c22dffbcd631d6d"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T122427Z-f2d414",
+ "requirement_ids": [
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "BACKUP_CHECK",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}
