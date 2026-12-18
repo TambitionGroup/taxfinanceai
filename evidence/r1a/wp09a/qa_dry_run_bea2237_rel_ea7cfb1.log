@@ -1,0 +1,41 @@
+# Builder dry run of release/qa/qa_run.sh from bea2237 (the plaintext-password correction), release commit ea7cfb1,
+# on the simulated QA project (local PostgreSQL 17.12 server, psql 16.15, stand-ins for wrangler, npx and the Worker's HTTP answers;
+# no network). Scratch paths are shown as <scratch>.
+
+== 1/10 Precheck
+run directory: <scratch>/qa-state/runs/20261218T023644Z
+
+== 2/10 QA project URL
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit ea7cfb1 (schema head 9)
+
+== 4/10 UPGRADE: R0 with synthetic data, then release/upgrade.sh of ea7cfb1
+database tfai_qa_ea7cfb1_u12180236: R0 schema head 4, auth_user=1 tfai_account=1 tfai_company=1 tfai_connection=1 tfai_membership=1 tfai_profile_version=1
+archive: R0's pre-upgrade archive through the Operator login tfai_migrator (ISSUE-0027)
+UPGRADE: PASS  (archive: VERIFIED)
+
+== 5/10 INTERRUPT: upgrade killed inside the migration transaction, then rollback and a new upgrade
+INTERRUPT: PASS 
+
+== 6/10 BACKUP: one set of tfai_qa_ea7cfb1_k12180236 through the tfai_backup login, fetched into a local folder
+BACKUP: PASS 
+
+== 7/10 RESTORE: the set into the fresh database tfai_qa_ea7cfb1_r12180236, every company compared
+RESTORE: PASS 
+
+== 8/10 WORKER: deploy taxfinanceai-qa from ea7cfb1 against tfai_qa_ea7cfb1_u12180236
+Deployed taxfinanceai-qa (version 11111111-2222-3333-4444-555555555555)
+WORKER: PASS 
+
+== 10/10 SUMMARY (paste everything between the lines into the project thread)
+-----8<-----
+TFAI-QA-RUN-SUMMARY v1
+{"format":"tfai-qa-run/1","run_id":"20261218T023644Z","commit":"ea7cfb170871d5979ac0163a022de7f60f78c3c4","r0_commit":"554159cd9da9c4689a554939ca6450630a7aace6","schema_head_expected":9,"databases":{"upgrade":"tfai_qa_ea7cfb1_u12180236","interrupt":"tfai_qa_ea7cfb1_k12180236","backup_source":"tfai_qa_ea7cfb1_k12180236","restore":"tfai_qa_ea7cfb1_r12180236"},"results":{"UPGRADE_MIGRATION":"PASS","INTERRUPTION_RECOVERY":"PASS","BACKUP_MATERIALIZATION":"PASS","RESTORE_VERIFICATION":"PASS","QA_DEPLOYMENT":"PASS","K4_PREPARATION":"NOT_RUN"},"notes":{"upgrade":"","interrupt":"","backup":"","restore":"","worker":"","k4":""},"upgrade_archive":{"state":"VERIFIED","archive_tables":97,"archive_sources":0,"archive_bytes":143592,"upgrade_seconds":4.812},"backup":{"parts":26,"rows":443,"cipher_bytes":131404,"manifest_bytes":25225,"egress_estimate_bytes":200473,"night1_seconds":0.819,"night2_seconds":0.403,"staging_bytes_after_night1":237568,"source_database_bytes":17536691,"install_seconds":1.608,"restore_seconds":1.241,"target_database_bytes":17667763,"project_bytes_before_backup":719662899,"project_bytes_after_restore":737720970,"storage_limit_bytes":1073741824,"project_used_pct_after_restore":68.7},"k4":{"agent_id":"","key_fingerprint":""},"worker":{"name":"taxfinanceai-qa","version_id":"11111111-2222-3333-4444-555555555555","tail_events":33,"outcomes":{"ok":33}},"tools":{"psql":"psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)","python":"Python 3.12.3","node":"v22.23.5","wrangler":"4.0.0-dryrun"},"checks":{"u_checks":{"upgrade_ok":true,"counts_unchanged":true,"schema_head":true,"mode_normal":true,"owner_only":true,"removed_tools_gone":true,"one_upgrade_audit":true,"write_after":true,"archive_taken_and_verified":true,"archive_by_operator_login_without_bypass":true},"k_checks":{"killed_in_migrate":true,"unchanged_after_kill":true,"fence_on_after_kill":true,"rollback_not_needed":true,"fence_off_after_rollback":true,"new_upgrade_ok":true,"head_after":true,"counts_after":true},"b_checks":{"key_registered":true,"night1_materialized_and_completed":true,"folder_verified_without_the_key":true,"night2_released_then_unchanged":true,"set_released_after_the_folder_check":true,"staging_empty_after_release":true,"no_refused_call":true,"agent_revoked_afterwards":true,"both_companies_digested":true},"r_checks":{"tool_says_verified":true,"read_back_checks":true,"data_digest_equal":true,"every_company_equal":true,"rows_loaded_equal":true,"both_companies_quarantined":true,"source_untouched":true},"w_checks":{"healthz_ok":true,"healthz_schema_head":true,"healthz_bindings_ok":true,"healthz_synthetic":true,"register_201":true,"mcp_unauthenticated_401":true,"app_unauthenticated_signin_only":true,"oauth_metadata_200":true,"agent_unsigned_refused_by_k3":true,"tail_events_seen":true,"no_exceeded_cpu":true}}}
+-----8<-----
+QA Worker URL (keep it out of Git): https://taxfinanceai-qa.dryrun-sim.workers.dev
+Run files: <scratch>/qa-state/runs/20261218T023644Z (no secrets). No password of this run was kept: they ended with it.
+UPGRADE archive identity: <scratch>/qa-state/archive/20261218T023644Z (synthetic age identity; keep it out of Git)
+BACKUP phase files: <scratch>/qa-state/backup/20261218T023644Z (synthetic test key pair and the local Drive folder; keep it out of Git)
+exit=0

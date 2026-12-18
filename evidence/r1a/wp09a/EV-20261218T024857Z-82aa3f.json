@@ -1,0 +1,38 @@
+{
+ "actual": "role-password step passed and every later login used the new passwords; UPGRADE PASS (archive VERIFIED, 97 tables, 143,592 bytes), INTERRUPT PASS, BACKUP PASS (26 parts, 443 rows), RESTORE PASS (every company equal), WORKER PASS (stand-ins, 33 tail events ok); exit 0",
+ "command": "release/qa/qa_run.sh ea7cfb1 (no flags), the script of bea2237, on the simulated QA project with stand-ins for wrangler, npx and the Worker's HTTP answers",
+ "commit": "bea2237554a1378872b77cc60e64bc00c1904d40",
+ "created_at": "2026-12-18T02:48:57Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "postgresql": "17.12",
+   "psql": "16.15",
+   "release_commit": "ea7cfb170871d5979ac0163a022de7f60f78c3c4"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "the QA roles take the run's plaintext passwords; UPGRADE (archive VERIFIED), INTERRUPT, BACKUP, RESTORE and WORKER PASS; exit 0",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_dry_run_bea2237_rel_ea7cfb1.log",
+  "sha256": "2d3014273090bc888d0039efa187cc7363d11ed5d165aebf3c599a5eed078b9e"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T024857Z-82aa3f",
+ "requirement_ids": [
+  "OPS-006",
+  "OPS-002",
+  "OPS-009",
+  "OPS-015"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

@@ -1,0 +1,16 @@
+# QA run of main ea7cfb1 on the QA Neon project, Owner-run 2026-12-18 02:29 UTC
+# Executed by the Owner (Walter) in the WSL Ubuntu-24.04 terminal: a detached worktree of ea7cfb1, then
+# release/qa/qa_run.sh ea7cfb1 (no flags). The terminal output was pasted into the project thread at 02:29:51 UTC and
+# is copied here by the builder. Masked by the builder: the Owner's home folder (<home>) and the QA project's name in
+# the URL prompt (<QA project>). The run stopped before any change to the QA project (steps 1 to 3 only read).
+== 1/10 Precheck
+run directory: <home>/.tfai-qa/runs/20261218T022902Z
+
+== 2/10 QA project URL
+Paste the QA project owner URL (Neon Console > <QA project> > Connect, database neondb, pooling OFF):
+QA project confirmed (marker tables present, no product tables in neondb).
+
+== 3/10 Release trees
+R0 v0.1.0-phase1 at 554159c; release commit ea7cfb1 (schema head 9)
+Removed <home>/.tfai-qa/secrets.env: earlier versions of this script kept the QA passwords there (WP00-REV-003).
+STOP: cannot give the QA roles this run's passwords
