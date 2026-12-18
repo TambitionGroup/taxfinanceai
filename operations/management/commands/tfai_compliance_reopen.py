@@ -9,7 +9,7 @@ from django.core.management.base import BaseCommand
 from tenancy.operator import normalized_email, op_result, operator_alias
 
 PATHS = ["AI_DRIVE_CONNECTOR", "OPERATOR_COPY", "VERIFIER", "EXPORT_WRITER", "DATABASE_RETENTION", "INDEPENDENT_BACKUP",
-         "DISCONNECTION_HANDLING"]
+         "DISCONNECTION_HANDLING", "AGENT_INTAKE"]
 
 
 class Command(BaseCommand):

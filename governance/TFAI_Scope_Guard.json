@@ -61,6 +61,14 @@
   "account_register": {
    "effect": "RECORD"
   },
+  "agent_bind": {
+   "effect": "CONFIGURE",
+   "note": "WP-02 FU-1 (OPS-001): binds the installation's automation agent to the selected company so that it may register that company's Inbox files"
+  },
+  "agent_unbind": {
+   "effect": "CONFIGURE",
+   "note": "WP-02 FU-1: ends the agent's binding to the selected company; the company's open intake requests end"
+  },
   "backup_status": {
    "effect": "READ",
    "note": "WP-09a FU-11 item 0 status view (FU-7, FU-33 (b) step 7): the installation's backup sets with their state and restore verification, the reset log of the user's own requests and each request's Daily Log entry"
@@ -111,6 +119,10 @@
   "draft_preview": {
    "effect": "EXPORT_TO_USER"
   },
+  "drive_root_request": {
+   "effect": "CONFIGURE",
+   "note": "WP-02 FU-1 (OPS-001): names a Drive folder as the selected company's Inbox or Processed root; the agent checks and registers it at its next run"
+  },
   "event_candidates": {
    "effect": "READ"
   },
@@ -137,6 +149,17 @@
    "effect": "EXPORT_TO_USER"
   },
   "history": {
+   "effect": "READ"
+  },
+  "intake_cancel": {
+   "effect": "RECORD",
+   "note": "WP-02 FU-1: cancels an open intake request; files already registered stay registered"
+  },
+  "intake_request": {
+   "effect": "RECORD",
+   "note": "WP-02 FU-1/FU-2 (INT-016, YIN-006): records an on-demand intake request that the agent K4 runs in the Owner's own Drive; registration of source files only, nothing is moved out of the Owner's Drive, posted, paid or filed"
+  },
+  "intake_status": {
    "effect": "READ"
   },
   "ledger_designate": {

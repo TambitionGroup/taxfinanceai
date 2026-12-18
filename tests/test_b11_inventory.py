@@ -48,6 +48,8 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "export_open", "export_status",  # H-2 I-3
     "reset_request", "reset_status", "reset_preview", "reset_confirm", "reset_cancel",  # WP-09a FU-33 (S12)
     "backup_status",  # WP-09a FU-11 item 0 status view: backup sets and the reset log
+    "intake_request", "intake_status", "intake_cancel",  # WP-02 FU-1 on-demand intake (INT-016, YIN-006)
+    "agent_bind", "agent_unbind", "drive_root_request",  # WP-02 FU-1 agent binding and Drive roots (OPS-001)
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
