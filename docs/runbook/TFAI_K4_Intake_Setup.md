@@ -5,7 +5,7 @@
 | Design | FSD 1.0 FU-1 (signed agent requests), FU-2 (on-demand intake, H-2 steps 1-5), FU-25 (3) (Google Docs and Sheets, N1-N6); Annex B §§2-3; OD-046 |
 | Code | `agent/k4/intake.js` with `agent/k4/backup.js` and `agent/k4/appsscript.json` (WP-02 increment C) |
 | Authority | TFAI-DEC-R1A-002 (WP-02). QA only: the QA Neon project and the QA Worker. Synthetic data only, zero cost. This is increment D, a step the Owner runs; the builder cannot reach Google Drive, Neon or Cloudflare |
-| Before | The Owner's decision on the compliance path `AGENT_INTAKE` (build note, open decisions) |
+| Before | The QA instance's compliance record names the new path `AGENT_INTAKE` (runbook §8.3, `tfai_compliance_decide`; a synthetic QA record, not the decision for real data). Without it the agent's root and custody writes are refused (`E-COMPLIANCE-UNDECIDED`) |
 | Time | About 45 minutes |
 
 ## 1. What the intake module does
@@ -49,8 +49,8 @@ Use the Apps Script project of the backup agent (`docs/runbook/TFAI_K4_Backup_Se
 1. In My Drive, make a folder `TFAI QA Clients` with two folders in it, `QA-A Inbox` and `QA-B Inbox`, and two folders at the top of My Drive, `QA-A Processed` and `QA-B Processed`.
 2. For two synthetic QA companies (A and B), in the AI chat: bind the agent (Inbox page, **Bind the automation agent**), then ask the AI to call `drive_root_request` for each company's Inbox and Processed folder, with the folder id from the folder's address in Drive.
 3. Put synthetic files into `QA-A Inbox`: one small PDF, one CSV, one Google Doc, one Google Sheet, one ZIP file. Put one synthetic PDF directly into `TFAI QA Clients`.
-4. On company A's Inbox page, press **Process Inbox**. Within about two minutes the page (reload it) shows the request done: four files registered (the PDF, the CSV, the Doc, the Sheet) and the ZIP refused (`E-VERIFY-TYPE`). `QA-A Processed` holds the two copies and three exports (`.pdf`, `.docx` of the Doc, `.xlsx` of the Sheet). Nothing in `QA-A Inbox` changed.
-5. Press **Process Inbox** again: nothing new is registered and nothing new appears in `QA-A Processed`.
+4. On company A's Inbox page, press **Process Inbox**. The QA instance is `SYNTHETIC`, so an ordinary company takes no evidence (H-2 §11): K3 runs every check of the file and refuses only at the very last step, the source's verification, with `E-DATA-CLASS`. Within about two minutes the page (reload it) shows the request ended with four items failed `E-DATA-CLASS` (the PDF, the CSV, the Doc, the Sheet: every check before that step passed on real Drive data) and the ZIP rejected (`E-VERIFY-TYPE`). `QA-A Processed` holds the two copies and three exports (`.pdf`, `.docx` of the Doc, `.xlsx` of the Sheet). Nothing in `QA-A Inbox` changed. Any other code on one of the four files is a finding.
+5. Press **Process Inbox** again: the four files end `E-DATA-CLASS` again and nothing new appears in `QA-A Processed` (the copies and the receipted exports are reused). Registration itself is tested locally against a real K3 (`tests/test_wp02_intake.py`, `tests/test_wp02_k4.py`).
 6. In the AI chat, call `intake_request` for company A with scope `INSTALLATION_UNASSIGNED`: the loose PDF in `TFAI QA Clients` is reported as unassigned, not registered.
 7. If a wake-up did not arrive (the request stays "waiting" for more than five minutes), run `tfaiIntakeProcessNow` from the editor; the page shows a hint when the wake-up failed three times.
 8. Paste into the project thread: the Inbox page's counts for each step and the output of `tfaiIntakeLastRun` (counts and codes only).

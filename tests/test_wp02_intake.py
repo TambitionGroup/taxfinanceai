@@ -18,7 +18,7 @@ from psycopg import errors
 
 from operations import bk_agent_client as sig
 from .b19_world import Inst
-from .conftest import TEST_DRIVE_ACCOUNT, TEST_PROJECTS, synth_email
+from .conftest import TEST_DRIVE_ACCOUNT, TEST_PROJECTS, set_data_class, synth_email
 from .h2 import MY_DRIVE, fid, file_obs
 from .test_wp09a_backup import binding_of, bk_login, out_json, register_agent
 
@@ -624,6 +624,22 @@ def test_agent_registration_needs_the_owners_agent_intake_compliance_decision(iw
     finally:
         inst.sql(record, [json.dumps({**paths, "AGENT_INTAKE": "PERMITTED"}), TEST_DRIVE_ACCOUNT,
                           json.dumps(TEST_PROJECTS)])
+
+
+@pytest.mark.req("SRC-007")
+def test_before_real_data_admission_the_agent_registers_nothing_in_an_ordinary_company(iw):
+    """H-2 §11 / §4.2 data-class gate: while the instance is SYNTHETIC, an ordinary company takes no new evidence. The
+    agent inserts its source PENDING and verifies it in the same call; the gate's UPDATE trigger refuses the VERIFIED
+    step whatever the session, so the agent path is gated like the runtime path (E-DATA-CLASS), nothing is kept."""
+    inst, a = iw["inst"], iw["cos"]["A"]
+    set_data_class(inst.super_url(), "SYNTHETIC")
+    try:
+        w = {**iw, "binding": binding_of(inst)}  # the installation binding covers the instance record (WP-09a)
+        inbox, copy = files(w, a, b"before admission")
+        assert refused(register(w, a, reg_body(w, a, inbox, copy))) == "E-DATA-CLASS"
+        assert inst.sql("SELECT count(*) FROM tfai_source_record WHERE inbox_file_id = %s", [inbox["file_id"]]) == [(0,)]
+    finally:
+        set_data_class(inst.super_url(), "REAL")
 
 
 # ---------------------------------------------------------------- isolation

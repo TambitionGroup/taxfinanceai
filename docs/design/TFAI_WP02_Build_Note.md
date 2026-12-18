@@ -49,7 +49,7 @@ Migration sources 0008 (schema head 10, reversible), `sources/sql/wp02_intake.sq
 
 | # | Decision | Why |
 |---|---|---|
-| D-1 | New compliance path `AGENT_INTAKE`; K3 refuses an agent custody write until the Owner decides it (`E-COMPLIANCE-UNDECIDED`), except for a recovery-drill company in a SYNTHETIC instance (the existing §11.1 exception) | The agent reads originals and writes copies with the Owner's Google account through Apps Script: a Google access path of its own under H-2 §11.2. **Open Owner decision before increment D** (§5) |
+| D-1 | New compliance path `AGENT_INTAKE`; K3 refuses an agent custody write until the Owner decides it (`E-COMPLIANCE-UNDECIDED`), except for a recovery-drill company in a SYNTHETIC instance (the existing §11.1 exception) | The agent reads originals and writes copies with the Owner's Google account through Apps Script: a Google access path of its own under H-2 §11.2. The Owner decides it before real data, with the other paths; for QA a synthetic compliance record names it |
 | D-2 | An edited Inbox file whose earlier revision is registered is rejected (`E-INBOX-FILE-CHANGED`), with an `INBOX_FILE_CHANGED` exception and a REJECTED receipt; no new source | Annex B treats the Inbox original as immutable evidence; a silent new version would hide a change to a registered source |
 | D-3 | The web-app URL is self-reported by K4 (`tfaiIntakeSetup`) and must match `https://script.google.com/macros/s/<id>/exec`; there is no PWA field for it or for root folders (roots are named with `drive_root_request` in the AI chat) | No free-text field in the PWA for identifiers; K3 checks the form |
 | D-4 | Binding takes the company row `FOR SHARE`; the wake-up runs after the response (`waitUntil`); an HTTP 302 from Apps Script counts as SENT | Apps Script answers a web-app POST with a redirect to the content; following it is not needed |
@@ -63,6 +63,7 @@ Migration sources 0008 (schema head 10, reversible), `sources/sql/wp02_intake.sq
 | D-12 | K4 pre-rejects files over 20 MiB and types outside the K3 list (`tfai_intake_media_ok`, mirrored and checked equal by a test) without copying them; K3 records the rejection | Avoids copying a file K3 will refuse; K3 still decides |
 | D-13 | A rejected revision is sent again once in each new request and rejected again (`ALREADY_REJECTED`); a registered one is skipped | K3 keeps the decision; K4 keeps no state of its own about files |
 | D-14 | For an edited file, the copy is made before K3 rejects the change; it is never deleted | K4 never deletes; the copy is evidence of what was read |
+| D-15 | The agent path meets the data-class gate of H-2 §11 like the runtime path: in a `SYNTHETIC` instance an ordinary company's source is refused at its verification (`E-DATA-CLASS`), after every other check (test `test_before_real_data_admission_the_agent_registers_nothing_in_an_ordinary_company`). Increment D on the SYNTHETIC QA instance therefore proves the real-Drive steps up to that last refusal; registration is proven by the local tests against a real K3 | The admission rule stands; a QA-only exception would weaken it |
 
 ## 3. Requirement to test map
 
@@ -89,13 +90,13 @@ Local PostgreSQL 17 and Node, synthetic data only. Builder evidence, not indepen
 
 ### 4.1 Increment C
 
-- `tests/test_wp02_intake.py`: 12 passed. `tests/test_wp02_k4.py`: 2 passed (11 Node tests in the first). `tests/test_wp00_scope_guard.py`: 56 passed (its job list now names the intake trigger). `tools/id_consistency.py`: PASS.
+- `tests/test_wp02_intake.py`: 13 passed (with D-15). `tests/test_wp02_k4.py`: 2 passed (11 Node tests in the first). `tests/test_wp00_scope_guard.py`: 56 passed (its job list now names the intake trigger). `tools/id_consistency.py`: PASS.
 - Full local suite: recorded in the PR body with the commit it ran on.
 
 ## 5. Not executed, and open items
 
-- **Increment D** (Owner-run QA on the QA Worker and a synthetic Drive tree): NOT_EXECUTED. It needs the Owner's steps in `docs/runbook/TFAI_K4_Intake_Setup.md` and, first, the Owner's decision on `AGENT_INTAKE` for the QA instance (D-1), or QA companies created as recovery-drill companies.
-- **V-18** platform facts (Drive export limit, `version` and checksums of native files, `appProperties` search, byte stability of exports): to be read from Google's documentation before increment D; the code does not rely on export byte stability.
+- **Increment D** (Owner-run QA on the QA Worker and a synthetic Drive tree): NOT_EXECUTED. It needs the Owner's steps in `docs/runbook/TFAI_K4_Intake_Setup.md`, first a QA compliance record that names `AGENT_INTAKE` (D-1). Its expected result is D-15 (every good file ends `E-DATA-CLASS`), pending the Owner's choice on the decision card of 2026-12-18 (the alternative is an Operator path for the recovery-drill company, which the PWA and the AI chat do not see).
+- **V-18** platform facts, read 2026-12-18: the Drive guide *Download and export files* (developers.google.com/workspace/drive/api/guides/manage-downloads) states "Exported content is limited to 10 MB" [FACT]; the Files resource states that `md5Checksum` and `headRevisionId` apply only to files with binary content and that `version` is monotonically increasing [FACT, read through a summarizing fetch; exact wording to be re-read]. Still open: the error Drive returns over the limit, `appProperties` search wording, byte stability of exports (the code does not rely on it).
 - WP-03 (EML, extraction) is a separate branch and PR.
 
 ## 6. History scan and handoff
