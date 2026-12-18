@@ -193,10 +193,13 @@ echo "R0 $R0_TAG at ${R0_SHA:0:7}; release commit $SHORT (schema head $HEAD_WANT
 # ---------------------------------------------------------------- secrets of this run (WP00-REV-003)
 # No password, key or connection string is kept in a file. Every secret is generated for this run and held in this
 # process's environment only; it ends with the run. The QA roles are shared by the QA databases and R0's install never
-# ALTERs an existing role, so the roles get this run's passwords here, through the owner URL, as SCRAM-SHA-256
-# verifiers: psql reads them from its environment, so neither a command line nor the server sees a password. The new
-# databases are bootstrapped, and the Worker gets its secrets, with this run's values. The password file that earlier
-# versions of this script kept is removed. A Worker left from an earlier run cannot reach the database after this
+# ALTERs an existing role, so the roles get this run's passwords here, through the owner URL. psql reads each password
+# from this run's environment (\getenv), so no password is on a command line. The server receives it in plain text:
+# Neon accepts no other form ("Hashed passwords are not supported", https://neon.com/docs/manage/roles; the SCRAM-SHA-256
+# verifiers that an earlier version sent were refused), checks its strength, and may keep the statement in the QA
+# project's pg_stat_statements. These passwords are synthetic and are replaced by the next run. The new databases are
+# bootstrapped, and the Worker gets its secrets, with this run's values. The password file that earlier versions of
+# this script kept is removed. A Worker left from an earlier run cannot reach the database after this
 # (its DATABASE_URL holds the old password) until a run with the WORKER phase deploys it again.
 umask 077
 if [ -e "$STATE/secrets.env" ]; then
@@ -210,30 +213,28 @@ TFAI_CHANNEL_KEY="$("$PY" -c 'import secrets;print(secrets.token_hex(32))')"
 # their own password below, as for the other roles)
 TFAI_BACKUP_DB_PASSWORD="$(rnd)"
 export TFAI_OPERATOR_DB_PASSWORD TFAI_DB_PASSWORD TFAI_SECRET_KEY TFAI_CHANNEL_KEY TFAI_QA_OWNER_PASSWORD TFAI_BACKUP_DB_PASSWORD
-scram() {  # ENV_NAME -> the SCRAM-SHA-256 verifier of the password in that variable (RFC 5802/7677, as PostgreSQL)
-  "$PY" - "$1" <<'PY'
-import base64, hashlib, hmac, os, secrets, sys
-pw, salt, n = os.environ[sys.argv[1]].encode(), secrets.token_bytes(16), 4096
-salted = hashlib.pbkdf2_hmac("sha256", pw, salt, n)
-key = lambda name: hmac.new(salted, name, "sha256").digest()
-b64 = lambda b: base64.b64encode(b).decode()
-print(f"SCRAM-SHA-256${n}:{b64(salt)}${b64(hashlib.sha256(key(b'Client Key')).digest())}:{b64(key(b'Server Key'))}")
-PY
-}
 # --k4-check and --k4-revoke leave the logins of the QA Worker (tfai_app, tfai_backup) as they are: the Worker that the
 # agent K4 calls between nights keeps reaching its database. They need only the Operator's login (agent-revoke).
 case "$MODE" in --k4-check|--k4-revoke) QA_WORKER_LOGINS=no ;; *) QA_WORKER_LOGINS=yes ;; esac
-QA_MIGRATOR_VERIFIER="$(scram TFAI_OPERATOR_DB_PASSWORD)" QA_APP_VERIFIER="$(scram TFAI_DB_PASSWORD)" \
-QA_BACKUP_VERIFIER="$(scram TFAI_BACKUP_DB_PASSWORD)" QA_WORKER_LOGINS="$QA_WORKER_LOGINS" \
-  psql "$OWNER_URL" -XAtq -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<'SQL' || die "cannot give the QA roles this run's passwords"
-\getenv migrator QA_MIGRATOR_VERIFIER
-\getenv app QA_APP_VERIFIER
-\getenv backup QA_BACKUP_VERIFIER
+# On a refusal only psql's error lines are shown, with this run's passwords, every quoted literal, the database host
+# and IP addresses masked (psql echoes no statement).
+if ! QA_ERR="$(QA_WORKER_LOGINS="$QA_WORKER_LOGINS" psql "$OWNER_URL" -XAtq -v ON_ERROR_STOP=1 2>&1 >/dev/null <<'SQL'
+\getenv migrator TFAI_OPERATOR_DB_PASSWORD
+\getenv app TFAI_DB_PASSWORD
+\getenv backup TFAI_BACKUP_DB_PASSWORD
 \getenv worker QA_WORKER_LOGINS
 SELECT format('ALTER ROLE tfai_migrator PASSWORD %L', :'migrator') WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = 'tfai_migrator') \gexec
 SELECT format('ALTER ROLE tfai_app PASSWORD %L', :'app') WHERE :'worker' = 'yes' AND EXISTS (SELECT FROM pg_roles WHERE rolname = 'tfai_app') \gexec
 SELECT format('ALTER ROLE tfai_backup PASSWORD %L', :'backup') WHERE :'worker' = 'yes' AND EXISTS (SELECT FROM pg_roles WHERE rolname = 'tfai_backup') \gexec
 SQL
+)"; then
+  for QA_PW in "$TFAI_OPERATOR_DB_PASSWORD" "$TFAI_DB_PASSWORD" "$TFAI_BACKUP_DB_PASSWORD" "$DB_HOST"; do
+    QA_ERR="${QA_ERR//"$QA_PW"/***}"
+  done
+  { printf '%s\n' "$QA_ERR" | grep -iE 'error|fatal' | sed -E "s/'[^']*'/'***'/g; s/[0-9]+(\.[0-9]+){3}/***/g" | head -5 >&2; } || true
+  die "cannot give the QA roles this run's passwords"
+fi
+unset QA_ERR QA_PW
 # upgrade.sh requires a backup recipient and identity; with QA_NO_BACKUP they are not used (no age needed)
 AGE_PUB="unused-qa-no-backup"; AGE_KEY="/dev/null"
 export TFAI_PYTHON="$PY" TFAI_DB_HOST="$DB_HOST" TFAI_DB_PORT="$DB_PORT" TFAI_PG_SUPER_URL="$OWNER_URL"
