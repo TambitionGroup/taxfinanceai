@@ -1,0 +1,37 @@
+{
+ "actual": "RESTORE_VERIFICATION PASS: all seven r_checks true; install 18.13 s, restore 2.972 s; target 17,539,072 bytes; QA project 349,454,336 bytes before BACKUP and 367,403,008 after RESTORE, 34.2 % of 1,073,741,824",
+ "command": "release/qa/qa_run.sh 8bb3a67, phase RESTORE (QA Neon project, fresh target tfai_qa_8bb3a67_r12181219)",
+ "commit": "8bb3a678c2f44e403c4ce8e872a96b3ff114573a",
+ "created_at": "2026-12-18T12:24:41Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.176.0"
+  }
+ },
+ "executor": {
+  "name": "Owner-run (Walter) with the builder's QA script; recorded by Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "COMPANY_RESTORE_VERIFIED; every read-back check true; digests equal; both companies quarantined; source untouched; within the 1 GB project limit",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_run_owner_20261218T121902Z.log",
+  "sha256": "971ab64faf122a651ab744e6265bd156e95a4edb4a9477f88c22dffbcd631d6d"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T122441Z-6d9fed",
+ "requirement_ids": [
+  "OPS-015",
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

@@ -1,0 +1,37 @@
+{
+ "actual": "QA_DEPLOYMENT PASS: version a159b34f-8e22-4533-8629-e9288b898c5c, 28 tail events all ok; all eleven w_checks true (the Worker reached its Neon database through its egress guard with the pinned forbidden host patterns)",
+ "command": "release/qa/qa_run.sh 8bb3a67, phase WORKER (QA Worker taxfinanceai-qa against tfai_qa_8bb3a67_u12181219)",
+ "commit": "8bb3a678c2f44e403c4ce8e872a96b3ff114573a",
+ "created_at": "2026-12-18T12:24:41Z",
+ "environment": {
+  "kind": "QA_WORKER",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.176.0"
+  }
+ },
+ "executor": {
+  "name": "Owner-run (Walter) with the builder's QA script; recorded by Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "deploy succeeds; every w_check true; tail events seen without exceeded CPU",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1a/wp09a/qa_run_owner_20261218T121902Z.log",
+  "sha256": "971ab64faf122a651ab744e6265bd156e95a4edb4a9477f88c22dffbcd631d6d"
+ },
+ "reason": null,
+ "record_id": "EV-20261218T122441Z-0bd500",
+ "requirement_ids": [
+  "OPS-006",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "QA_DEPLOYMENT",
+ "test_set": null,
+ "work_packet": "WP-09a"
+}
