@@ -428,8 +428,8 @@ export class FakeDocs {
 // ------------------------------------------------------------------------------------------ Utilities
 export const printed = [];
 
-// A worksheet of a real XLSX (spreadsheetml) as Google's CSV export of the converted sheet writes it: one line per row,
-// a numeric cell in its general display form (200.00 becomes 200), text as it is, quoted when it holds a comma, a
+// A worksheet of a real XLSX (spreadsheetml) as Google's CSV export of the converted sheet writes it (seen on real Drive,
+// WP-03 G2 QA run of 2026-12-19): one line per row ending CRLF, a numeric cell in its general display form (200.00 becomes 200), text as it is, quoted when it holds a comma, a
 // quote or a line end; no line end after the last row. Any other entry text is taken as the sheet's CSV already.
 export function sheetCsv(xml) {
   if (!/<sheetData[\s>]/.test(xml)) return xml;
@@ -442,7 +442,7 @@ export function sheetCsv(xml) {
       if (/t="(inlineStr|s|str)"/.test(attrs)) return q(unx(t ? t[1] : (v ? v[1] : '')));
       return v ? String(Number(v[1])) : '';
     }).join(','));
-  return rows.join('\n');
+  return rows.join('\r\n');
 }
 
 function makeBlob(bytes, contentType, name) {

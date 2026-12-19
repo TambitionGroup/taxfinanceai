@@ -201,7 +201,7 @@ test('the CSV and the converted XLSX import into the same statement through the 
   assert.deepEqual([sheet.method, sheet.path, sheet.kind, sheet.processing_state],
     ['DRIVE_CONVERT_CSV', 'sheet-1.csv', 'STATEMENT_CSV', 'EXTRACTED']);
   // Google writes a numeric cell in its general form: 200.00 is 200 in the converted CSV
-  assert.match(drive.items.get(sheet.file_id).bytes.toString(), /^date,description,amount,ref\n2026-03-05,Synthetic customer deposit,200,SYN-R1\n/);
+  assert.match(drive.items.get(sheet.file_id).bytes.toString(), /^date,description,amount,ref\r\n2026-03-05,Synthetic customer deposit,200,SYN-R1\r\n/);
   const two = await srcOf('statement-2sheets.xlsx');
   assert.deepEqual(box(await containerOf(two.id)).slice(0, 2), ['HOST_PATH', 'MULTI_SHEET']);
   const a = await imported(csv.id, FX.accounts.csv);

@@ -84,8 +84,8 @@ test('each fixture ends as the local end-to-end test shows', () => {
   assert.deepEqual(close('statement.xlsx'), ['EXPANDED', null, null, 1, 0, false]);
   const [sheet] = F['statement.xlsx'].derived;
   assert.deepEqual([sheet.method, sheet.path, sheet.mime], ['DRIVE_CONVERT_CSV', 'sheet-1.csv', 'text/csv']);
-  assert.equal(sheet.text, 'date,description,amount,ref\n2026-03-05,Synthetic customer deposit,200,SYN-R1\n'
-    + '2026-03-12,Synthetic supplier payment,-35.25,SYN-R2\n2026-03-20,Synthetic bank fee,-14.75,SYN-R3');
+  assert.equal(sheet.text, 'date,description,amount,ref\r\n2026-03-05,Synthetic customer deposit,200,SYN-R1\r\n'
+    + '2026-03-12,Synthetic supplier payment,-35.25,SYN-R2\r\n2026-03-20,Synthetic bank fee,-14.75,SYN-R3');
   const csv = MANIFEST.files.find((f) => f.name === 'statement.csv');
   assert.deepEqual(F['statement.csv'].parsed, { bytes: csv.size, sha256: csv.sha256 });
   assert.deepEqual(F['statement.pdf'], { drive_mime: 'application/pdf' });  // the host's, not the agent's

@@ -79,7 +79,7 @@ What it should show (the builder compares the line with the local summary that `
 
 - `archive.zip` `EXPANDED`: `docs/member-a.pdf`, `member-b.csv` (parsed), `inner.zip` (`EXPANDED`, `member-c.pdf` at depth 2); `readme.bin` skipped (`skipped` 1). `zip-depth.zip`: `level2.zip` expanded, `level3.zip` closed `REFUSED` `CONTAINER_LIMIT` `DEPTH`, and `refusals` = `["E-CONTAINER-LIMIT"]`. The other ZIP guards closed `REFUSED` `CONTAINER_LIMIT` with reasons `MEMBERS`, `MEMBER_SIZE`, `SIZE`, `ENCRYPTED`, `METHOD` and `FORMAT` (`zip-broken.zip`).
 - `mail.eml` `EXPANDED` with 5 members: `body.txt` (parsed), `body.pdf` (the printed HTML), `SYN-INV-7.pdf`, `payment.csv` (parsed) and `forwarded.eml` (`EXPANDED`, its own `body.txt` parsed); `mail-parts.eml` `REFUSED` `MIME_LIMIT` `PARTS`; `mail-malformed.eml` `REFUSED` `MIME_MALFORMED` `BOUNDARY`.
-- `statement.xlsx` `EXPANDED` into `sheet-1.csv`, converted by Google, whose `text` is the header and the statement's three lines; `statement-2sheets.xlsx` `HOST_PATH` `MULTI_SHEET`.
+- `statement.xlsx` `EXPANDED` into `sheet-1.csv`, converted by Google, whose `text` is the header and the statement's three lines, each line ending CRLF and the last without one, amounts in their general form (`200`, `-35.25`); `statement-2sheets.xlsx` `HOST_PATH` `MULTI_SHEET`.
 - `letter.docx` and `letter.docm` `HOST_PATH` `TEXT_ONLY`, `macro` false and true.
 - `statement.csv` parsed with the manifest's size and SHA-256; `statement.pdf` left for the AI host (no close).
 - No `error` anywhere.
