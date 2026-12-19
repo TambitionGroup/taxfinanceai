@@ -29,6 +29,7 @@ REMOVES = re.compile(r"\bDELETE\s+FROM\s+(?:ONLY\s+)?(?:public\.)?\"?(?P<del>[a-
 # Tables whose rows expire by design; none holds a business record, a source, a log or a backup.
 TECHNICAL = {
     "tfai_call_entry": "per-call entry handshake of tfai_api_call (R23), kept one hour",
+    "tfai_call_verified": "per-call verified credential and channel of tfai_api_call (R1A2-REV-001), kept one hour",
     "tfai_channel_nonce": "MCP channel replay window (R25), kept ten minutes",
     "tfai_web_login": "web sign-in state (R22, R23), kept ten minutes",
     "tfai_op_operation_txn": "Operator operation binding of one transaction (R23), kept one day",

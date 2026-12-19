@@ -149,7 +149,7 @@ def test_clean_install_security_catalog(fx):
                 "tfai_drill_receipt", "tfai_compliance_event", "tfai_deployment", "tfai_admission",
                 "tfai_web_login", "tfai_web_session",  # H-2 I-5: instance-level, Operator or Worker only
                 "tfai_op_operation", "tfai_op_operation_txn", "tfai_drill_execution",  # REV-023: Operator only
-                "tfai_call_entry",  # REV-023: written and read only by the SECURITY DEFINER channel entry steps
+                "tfai_call_entry", "tfai_call_verified",  # REV-023: written and read only by the SECURITY DEFINER channel entry steps
                 "tfai_channel_key", "tfai_channel_nonce",  # REV-024: the MCP grant-proof key and used nonces
                 "tfai_phase1_waiver",  # DEV-06H H-03: instance-level, Operator only
                 "tfai_t2_output_kind",  # WP-00 FU-24: global registry of T2-related output kinds, migrations only

@@ -251,7 +251,23 @@ CREATE TABLE public.tfai_source_derived (
   FOREIGN KEY (company_id, source_id) REFERENCES public.tfai_source_record (company_id, id)
 );
 
+-- R1A2-REV-001: the verified call of the runtime login. tfai_api_authn and tfai_call_entry_take (definer functions)
+-- record, per transaction, the connection a valid credential proved and the channel entry (APP web session or MCP
+-- grant proof) that the call took; the privileged helpers of the tools check it (tfai_call_guard, tfai_call_kind)
+CREATE TABLE public.tfai_call_verified (
+  txid bigint PRIMARY KEY,
+  user_id bigint NOT NULL,
+  connection_id uuid NOT NULL,
+  kind text CHECK (kind IN ('APP', 'MCP')),
+  started_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX tfai_call_verified_created_at ON public.tfai_call_verified (created_at);
+REVOKE ALL ON public.tfai_call_verified FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.tfai_call_verified TO tfai_svc;
+
 INSERT INTO tfai_bk.table_class (tbl, class, reason) VALUES
+  ('tfai_call_verified', 'EPHEMERAL_CALL', 'per-call verified credential and channel of tfai_api_call, kept one hour'),
   ('tfai_agent_binding', 'REINIT',
    'exported as history; every binding REVOKED after restore with its agent (trigger tfai_agent_binding_cascade)'),
   ('tfai_drive_root_request', 'BUSINESS_HISTORY', NULL),
@@ -493,6 +509,104 @@ BEGIN
   END IF;
   RETURN NEW;
 END
+$fn$;
+
+-- ---------------------------------------------------------------------------- 3c. the verified call (R1A2-REV-001)
+-- tfai_api_authn (H-1) records the connection a valid credential proved in this transaction; the APP or MCP channel
+-- of the call is kept when the same connection took its entry (tfai_call_entry_take) in the same transaction
+CREATE OR REPLACE FUNCTION public.tfai_api_authn(p_cred jsonb) RETURNS bigint
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  v_uid bigint;
+BEGIN
+  IF jsonb_typeof(p_cred) <> 'object'
+     OR coalesce(p_cred->>'connection_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     OR coalesce(p_cred->>'user_id', '') !~ '^[1-9][0-9]{0,17}$' THEN
+    RETURN NULL;
+  END IF;
+  SELECT c.user_id INTO v_uid
+    FROM public.tfai_connection c JOIN public.auth_user u ON u.id = c.user_id
+   WHERE c.id = (p_cred->>'connection_id')::uuid AND c.user_id = (p_cred->>'user_id')::bigint
+     AND c.revoked_at IS NULL AND u.is_active;
+  IF v_uid IS NOT NULL THEN
+    DELETE FROM public.tfai_call_verified WHERE created_at < clock_timestamp() - interval '1 hour';
+    INSERT INTO public.tfai_call_verified AS t (txid, user_id, connection_id, kind, started_at)
+    VALUES (txid_current(), v_uid, (p_cred->>'connection_id')::uuid, NULL, transaction_timestamp())
+    ON CONFLICT (txid) DO UPDATE
+      SET kind = CASE WHEN t.user_id = EXCLUDED.user_id AND t.connection_id = EXCLUDED.connection_id
+                           AND t.started_at = EXCLUDED.started_at THEN t.kind END,
+          user_id = EXCLUDED.user_id, connection_id = EXCLUDED.connection_id, started_at = EXCLUDED.started_at,
+          created_at = clock_timestamp();
+  END IF;
+  RETURN v_uid;
+END
+$fn$;
+
+-- R23 entry handshake, unchanged, and the channel of the entry it took is recorded for the transaction
+CREATE OR REPLACE FUNCTION public.tfai_call_entry_take(p_tool text, p_cred jsonb) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  e public.tfai_call_entry;
+BEGIN
+  DELETE FROM public.tfai_call_entry WHERE txid = txid_current() RETURNING * INTO e;
+  IF e.txid IS NULL THEN RETURN NULL; END IF;
+  IF e.tool IS DISTINCT FROM p_tool OR e.user_id::text IS DISTINCT FROM p_cred->>'user_id'
+     OR e.connection_id IS DISTINCT FROM public.tfai_uuid(p_cred->>'connection_id') THEN
+    RETURN jsonb_build_object('code', 'E-CHANNEL');
+  END IF;
+  INSERT INTO public.tfai_call_verified AS t (txid, user_id, connection_id, kind, started_at)
+  VALUES (e.txid, e.user_id, e.connection_id, e.kind, transaction_timestamp())
+  ON CONFLICT (txid) DO UPDATE
+    SET user_id = EXCLUDED.user_id, connection_id = EXCLUDED.connection_id, kind = EXCLUDED.kind,
+        started_at = EXCLUDED.started_at, created_at = clock_timestamp();
+  RETURN to_jsonb(e);
+END
+$fn$;
+
+-- the guard of every privileged helper the runtime login can execute: on a tfai_app session the helper runs only
+-- inside a call whose credential was verified in this transaction, for that call's user and its context company
+-- (tfai_ctx_company_id: an ACTIVE membership, never a drill company). Other sessions (the Operator, the agent
+-- channel) do not run the runtime's tools and are not affected.
+CREATE FUNCTION public.tfai_call_guard(p_company uuid, p_user bigint) RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  v public.tfai_call_verified;
+BEGIN
+  IF session_user IS DISTINCT FROM 'tfai_app' THEN RETURN; END IF;
+  SELECT * INTO v FROM public.tfai_call_verified
+   WHERE txid = txid_current() AND started_at = transaction_timestamp();
+  IF NOT FOUND OR v.user_id IS DISTINCT FROM public.tfai_ctx_user_id()
+     OR (p_user IS NOT NULL AND p_user IS DISTINCT FROM v.user_id)
+     OR (p_company IS NOT NULL AND p_company IS DISTINCT FROM public.tfai_ctx_company_id()) THEN
+    RAISE EXCEPTION 'E-CALL-CONTEXT' USING ERRCODE = 'TFA01';
+  END IF;
+END
+$fn$;
+
+-- the channel entry of the verified call (APP: the user's web session; MCP: an AI host), NULL without one
+CREATE FUNCTION public.tfai_call_kind() RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT v.kind FROM public.tfai_call_verified v
+   WHERE session_user = 'tfai_app' AND v.txid = txid_current() AND v.started_at = transaction_timestamp()
+$fn$;
+
+-- R1A2-REV-008: the data-class gate of the agent path, before anything about a file is kept. While the instance is
+-- not REAL, an ordinary company takes no source, no receipt of any kind, no export artifact and no file name; its
+-- request keeps only its state and counts, and its items and reports only the opaque file id, revision and code.
+CREATE FUNCTION public.tfai_intake_gated(p_company uuid) RETURNS boolean
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT (SELECT data_class FROM public.tfai_instance WHERE id = 1) IS DISTINCT FROM 'REAL'
+         AND NOT coalesce(public.tfai_company_is_drill(p_company), false)
 $fn$;
 
 -- ---------------------------------------------------------------------------- 4. helpers
@@ -989,7 +1103,8 @@ BEGIN
                          AND x.outcome IN ('REGISTERED', 'DUPLICATE'));
     INSERT INTO public.tfai_intake_item (company_id, request_id, file_id, revision, name, kind, step, state, error_code,
                                          updated_at)
-    VALUES (v_cid, r.id, v_file, v_rev, public.tfai_clean_filename(it ->> 'name'), v_kind,
+    VALUES (v_cid, r.id, v_file, v_rev,
+            CASE WHEN public.tfai_intake_gated(v_cid) THEN '' ELSE public.tfai_clean_filename(it ->> 'name') END, v_kind,
             CASE WHEN v_done THEN 'REGISTERED' ELSE v_step END,
             CASE WHEN v_done THEN 'SKIPPED_REGISTERED' ELSE v_state END,
             CASE WHEN v_done THEN NULL WHEN v_state = 'FAILED' THEN v_code END, v_now)
@@ -1115,6 +1230,9 @@ BEGIN
     RAISE EXCEPTION 'E-METHOD-NOT-CALLER' USING ERRCODE = 'TFA01';  -- K3 sets the evidence class (FU-25 (3))
   END IF;
   PERFORM public.tfai_intake_bound(p_agent, v_cid);
+  IF public.tfai_intake_gated(v_cid) THEN
+    RAISE EXCEPTION 'E-DATA-CLASS' USING ERRCODE = 'TFA01';  -- R1A2-REV-008: nothing of the file is kept
+  END IF;
   IF b ? 'request_id' AND jsonb_typeof(b -> 'request_id') <> 'null' THEN
     v_req := (public.tfai_intake_open_request(v_cid, b ->> 'request_id')).id;
   END IF;
@@ -1339,6 +1457,9 @@ BEGIN
     RAISE EXCEPTION 'E-METHOD-NOT-CALLER' USING ERRCODE = 'TFA01';
   END IF;
   PERFORM public.tfai_intake_bound(p_agent, v_cid);
+  IF public.tfai_intake_gated(v_cid) THEN
+    RAISE EXCEPTION 'E-DATA-CLASS' USING ERRCODE = 'TFA01';  -- R1A2-REV-008: nothing of the file is kept
+  END IF;
   IF b ? 'request_id' AND jsonb_typeof(b -> 'request_id') <> 'null' THEN
     v_req := (public.tfai_intake_open_request(v_cid, b ->> 'request_id')).id;
   END IF;
@@ -1433,6 +1554,9 @@ BEGIN
     RAISE EXCEPTION 'E-METHOD-NOT-CALLER' USING ERRCODE = 'TFA01';
   END IF;
   PERFORM public.tfai_intake_bound(p_agent, v_cid);
+  IF public.tfai_intake_gated(v_cid) THEN
+    RAISE EXCEPTION 'E-DATA-CLASS' USING ERRCODE = 'TFA01';  -- R1A2-REV-008: nothing of the file is kept
+  END IF;
   IF b ? 'request_id' AND jsonb_typeof(b -> 'request_id') <> 'null' THEN
     v_req := (public.tfai_intake_open_request(v_cid, b ->> 'request_id')).id;
   END IF;
@@ -1627,8 +1751,11 @@ BEGIN
   END IF;
   INSERT INTO public.tfai_intake_report (company_id, request_id, code, file_id, name, detail, exception_id, reported_at,
                                          agent_id)
-  VALUES (v_cid, r.id, v_code, v_file, public.tfai_clean_filename(b ->> 'name'),
-          coalesce(public.tfai_mask_digits((b -> 'detail')::text)::jsonb, '{}'::jsonb), v_exc, public.tfai_clock(), p_agent)
+  VALUES (v_cid, r.id, v_code, v_file,
+          CASE WHEN public.tfai_intake_gated(v_cid) THEN '' ELSE public.tfai_clean_filename(b ->> 'name') END,
+          CASE WHEN public.tfai_intake_gated(v_cid) THEN '{}'::jsonb
+               ELSE coalesce(public.tfai_mask_digits((b -> 'detail')::text)::jsonb, '{}'::jsonb) END,
+          v_exc, public.tfai_clock(), p_agent)
   RETURNING id INTO v_id;
   RETURN jsonb_build_object('outcome', 'REPORTED', 'report_id', v_id, 'exception_id', v_exc);
 END
@@ -1694,7 +1821,9 @@ BEGIN
          AND coalesce(v_file, '') ~ '^[A-Za-z0-9_-]{1,200}$' AND coalesce(v_rev, '') ~ '^[A-Za-z0-9_:.-]{1,200}$' THEN
         PERFORM public.tfai_intake_item_end(v_cid, v_req, v_file, v_rev,
                                             CASE WHEN p_method = 'agent_source_register' THEN 'FILE' ELSE 'NATIVE' END,
-                                            coalesce(b ->> 'name', b -> 'native' ->> 'name'), NULL, v_code, NULL);
+                                            CASE WHEN v_code <> 'E-DATA-CLASS'
+                                                 THEN coalesce(b ->> 'name', b -> 'native' ->> 'name') END,
+                                            NULL, v_code, NULL);
       END IF;
       IF v_code = 'E-ROOT-NOT-CURRENT' THEN
         UPDATE public.tfai_intake_request SET state = 'FAILED', closed_at = public.tfai_clock(), last_error = v_code
@@ -1769,9 +1898,12 @@ $fn$;
 -- ---------------------------------------------------------------------------- 7. user tools (tfai_app, invoker)
 -- the definer bodies (owner tfai_svc): the request context is the caller's (tfai_ctx_*)
 CREATE FUNCTION public.tfai_intake_status_json(p_company uuid) RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);
+  RETURN (
   WITH o AS (SELECT * FROM public.tfai_intake_request r WHERE r.company_id = p_company
               ORDER BY (r.closed_at IS NULL) DESC, r.seq DESC LIMIT 1)
   SELECT jsonb_build_object(
@@ -1809,7 +1941,8 @@ AS $fn$
                            FROM public.tfai_intake_report p WHERE p.company_id = p_company), '[]'::jsonb),
     'wake_due', EXISTS (SELECT 1 FROM o WHERE o.closed_at IS NULL AND o.wake_attempts < 3
                           AND coalesce(greatest(o.last_wake_at, o.last_progress_at), '-infinity')
-                              <= public.tfai_clock() - interval '5 minutes'))
+                              <= public.tfai_clock() - interval '5 minutes')));
+END
 $fn$;
 
 CREATE FUNCTION public.tfai_intake_request_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
@@ -1822,6 +1955,7 @@ DECLARE
   r public.tfai_intake_request;
   v_id uuid := gen_random_uuid();
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
   IF v_scope !~ '^(INBOX|INSTALLATION_UNASSIGNED|YEARLY:[0-9]{4})$' THEN
     RAISE EXCEPTION 'E-INPUT-SCOPE' USING ERRCODE = 'TFA01';
   END IF;
@@ -1859,6 +1993,7 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE r public.tfai_intake_request;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
   SELECT * INTO r FROM public.tfai_intake_request WHERE company_id = p_company AND id = p_request FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
   IF r.closed_at IS NOT NULL THEN RAISE EXCEPTION 'E-INTAKE-CLOSED' USING ERRCODE = 'TFA01'; END IF;
@@ -1875,6 +2010,7 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE v_agent uuid; bd public.tfai_agent_binding; v_id bigint;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
   IF p_agent IS NULL THEN  -- the installation's only active agent
     SELECT CASE WHEN count(*) = 1 THEN min(id::text)::uuid END INTO v_agent FROM public.tfai_agent WHERE status = 'ACTIVE';
   ELSE
@@ -1908,6 +2044,7 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE bd public.tfai_agent_binding; v_now timestamptz := public.tfai_clock();
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
   SELECT * INTO bd FROM public.tfai_agent_binding WHERE company_id = p_company AND status = 'ACTIVE' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
   UPDATE public.tfai_agent_binding SET status = 'REVOKED', revoked_at = v_now, revoke_reason = 'UNBOUND' WHERE id = bd.id;
@@ -1926,6 +2063,7 @@ AS $fn$
 DECLARE v_role text := coalesce(p ->> 'root', ''); v_folder text := btrim(coalesce(p ->> 'folder_id', ''));
         v_id uuid := gen_random_uuid(); v_now timestamptz := public.tfai_clock();
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
   IF v_role NOT IN ('INBOX', 'PROCESSED') THEN RAISE EXCEPTION 'E-INPUT-ROOT' USING ERRCODE = 'TFA01'; END IF;
   IF v_folder !~ '^[A-Za-z0-9_-]{10,200}$' THEN RAISE EXCEPTION 'E-INPUT-FOLDER' USING ERRCODE = 'TFA01'; END IF;
   IF EXISTS (SELECT 1 FROM public.tfai_drive_root d WHERE d.company_id = p_company AND d.role = v_role
@@ -2052,7 +2190,8 @@ END
 $function$;
 
 -- ---------------------------------------------------------------------------- 8. grants
-REVOKE ALL ON FUNCTION public.tfai_intake_media_ok(text), public.tfai_intake_native_mime(text),
+REVOKE ALL ON FUNCTION public.tfai_call_guard(uuid, bigint), public.tfai_call_kind(), public.tfai_intake_gated(uuid),
+  public.tfai_intake_media_ok(text), public.tfai_intake_native_mime(text),
   public.tfai_intake_file_reason(jsonb), public.tfai_intake_owner(uuid), public.tfai_intake_bound(uuid, uuid),
   public.tfai_intake_root(uuid, text), public.tfai_intake_roots_current(uuid, jsonb),
   public.tfai_intake_chain_reason(uuid, text, jsonb), public.tfai_intake_open_request(uuid, text),
