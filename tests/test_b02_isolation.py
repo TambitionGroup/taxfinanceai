@@ -19,7 +19,9 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         # WP-02 FU-1/FU-2: read and written only by the intake tools' definer functions
                         "tfai_agent_binding", "tfai_drive_root_request", "tfai_intake_request", "tfai_intake_item",
                         "tfai_intake_receipt", "tfai_intake_report", "tfai_native_export_receipt",
-                        "tfai_native_source", "tfai_source_derived"}
+                        "tfai_native_source", "tfai_source_derived",
+                        # WP-03 FU-3: read and written only by the extraction tools' definer functions
+                        "tfai_extraction_record", "tfai_extracted_value"}
 
 
 @pytest.fixture(scope="module")

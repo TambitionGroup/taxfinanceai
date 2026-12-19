@@ -146,6 +146,18 @@
   "export_status": {
    "effect": "READ"
   },
+  "extraction_confirm": {
+   "effect": "DECISION",
+   "note": "WP-03 FU-3 (INT-015, F-077): the user's confirmation or rejection of extracted values, bound to the value hash the user saw"
+  },
+  "extraction_get": {
+   "effect": "READ",
+   "note": "WP-03: an extraction record of the selected company, or the records of one of its sources"
+  },
+  "extraction_submit": {
+   "effect": "RECORD",
+   "note": "WP-03 FU-3 (INT-015): records what an AI host read from a verified source's Processed copy; K3 decides binding, method and states; nothing is used before the user confirms it"
+  },
   "full_export": {
    "effect": "EXPORT_TO_USER"
   },

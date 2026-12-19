@@ -577,7 +577,7 @@ def test_the_migration_is_reversible_only_while_the_reset_log_is_empty(rz):
     src = rz["src"]
     res = src.manage("migrate", "--database", "operator", "operations", "0014_wp09a_agent", check=False)
     assert res.returncode != 0 and "E-RESET-LOG-HISTORY" in res.stdout + res.stderr
-    # WP-02's own reverse (sources 0008, no intake history here) ran first; the WP-09a reverse refused
+    # the WP-03 and WP-02 reverses (sources 0009 and 0008, no history here) ran first; the WP-09a reverse refused
     assert src.sql("SELECT schema_head FROM tfai_instance") == [(9,)]
     # a fresh installation goes back to schema head 8 and forward again
     t = fresh(rz, "rzmig")
@@ -592,7 +592,7 @@ def test_the_migration_is_reversible_only_while_the_reset_log_is_empty(rz):
                      "AND column_name = 'schema_head'")[0][0]
 
     head9 = defs()
-    assert head(t) == "10"  # WP-02 (sources 0008) is reversed first on the way back
+    assert head(t) == "11"  # WP-03 and WP-02 (sources 0009, 0008) are reversed first on the way back
     for app, name in (("api", "0012_wp01_api_call"), ("operations", "0014_wp09a_agent")):
         res = t.manage("migrate", "--database", "operator", app, name, check=False)
         assert res.returncode == 0, res.stdout + res.stderr
@@ -615,4 +615,4 @@ def test_the_migration_is_reversible_only_while_the_reset_log_is_empty(rz):
     assert all(head8[f] != head9[f] for f in fns)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert head(t) == "10" and defs() == head9
+    assert head(t) == "11" and defs() == head9
