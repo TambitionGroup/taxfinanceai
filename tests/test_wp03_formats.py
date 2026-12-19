@@ -436,7 +436,7 @@ def test_the_migration_is_reversible_only_while_no_derivation_container_or_parse
     inst = fw["inst"]
     res = inst.manage("migrate", "--database", "operator", "sources", "0012_wp03_exceptions", check=False)
     assert res.returncode != 0 and "E-FORMATS-HISTORY" in res.stdout + res.stderr
-    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(15,)]
+    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(15,)]  # increment F (0014) was reversed first
     t = Inst("wp03fr", tmp_path_factory.mktemp("wp03f-reverse")).install()
 
     def defs():
@@ -459,13 +459,13 @@ def test_the_migration_is_reversible_only_while_no_derivation_container_or_parse
                      "WHERE conname = 'tfai_source_evidence_class')) > 0, "
                      "(SELECT count(*) FROM tfai_evidence_ref_key WHERE key IN ('path', 'method'))")[0]
 
-    assert state() == ("15", 4, 1, "1RETIRED,2ACTIVE", 9, True, 2)
+    assert state() == ("16", 4, 1, "1RETIRED,2ACTIVE", 9, True, 2)  # increment F (0014) on top
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0012_wp03_exceptions", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("14", 0, 0, "1ACTIVE,2RETIRED", 0, False, 0) and defs() != patched
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("15", 4, 1, "1RETIRED,2ACTIVE", 9, True, 2)
+    assert state() == ("16", 4, 1, "1RETIRED,2ACTIVE", 9, True, 2)
     assert defs() == patched  # the reverse patches are the exact inverse of the forward ones
     assert t.sql("SELECT tfai_parser_current('CSV')") == [("CSV@2",)]

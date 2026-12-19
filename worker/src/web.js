@@ -10,6 +10,9 @@ import { contentFromForm, recordsLocation, refusalText, settingsPage, settingsSc
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { inboxHtml, intakeRefusal } from './inbox_view.js';
+import { CONFIRM_FRAME_SRC, confirmInput, confirmListHtml, confirmRecordHtml, confirmScript, exceptionsHtml,
+  reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
+import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { wakeRequestOf } from './intake.js';
 
 const COOKIE = '__Host-tfai_s';
@@ -24,6 +27,11 @@ const HEADERS = {
   // same-origin check below refused Sign out and every decision. 'same-origin' sends no referrer to any other site.
   'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
 };
+
+// WP-03 (FU-11 item 0, FU-3 item 2): the Confirmation page of one record frames Google Drive's preview of its Processed
+// copy, shown by the user's own browser; no other page frames anything
+const CONFIRM_CSP = `default-src 'self'; frame-src ${CONFIRM_FRAME_SRC}; frame-ancestors 'none'; form-action 'self'; `
+  + "base-uri 'none'";
 
 function html(title, body, status = 200, extra = {}) {
   return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>`
@@ -110,6 +118,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
   if (request.method === 'GET' && path === '/app/assets/reset.js') {
     // FU-11 item 0, S12: the field rule check of the reset, archive and deletion forms (no company data)
     return new Response(resetScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+
+  if (request.method === 'GET' && path === '/app/assets/confirm.js') {
+    // FU-11 item 0, S06: the field rule check of the Confirmation view's F-077 box (no company data)
+    return new Response(confirmScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
@@ -250,6 +264,21 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       if (!r.ok) return html('Not bound', `<p>${escapeHtml(intakeRefusal(r))}</p>${iback}`, 409);
       return html('Bound', `<p>The automation agent is bound to this company.</p>${iback}`);
     }
+    // WP-03 (FU-3 item 2, INT-015, F-077): the Confirmation view's decision on one value, bound to the value hash shown
+    if (path === '/app/extraction/confirm') {
+      const cback = `<p><a href="/app/c/${escapeHtml(cid)}/confirm/${escapeHtml(String(form.get('record_id') ?? ''))}">`
+        + 'Back to the record</a></p>';
+      const c = confirmInput(form, fieldValid);
+      if (c.refused) {
+        return html('Not recorded', `<p>${escapeHtml(c.refused === 'F-077' ? fieldMessage('F-077') : c.refused)}</p>${cback}`,
+          400);
+      }
+      const r = await call('extraction_confirm', { company_id: cid, ...c.input });
+      if (!r.ok) return html('Not recorded', `<p>The decision was not recorded: ${escapeHtml(reviewRefusal(r))}.</p>${cback}`, 409);
+      const d = c.input.decisions[0].decision;
+      return html('Recorded', `<p>${d === 'CONFIRM' ? 'The value is confirmed and may be used.'
+        : 'The value is rejected; ask your AI assistant to read the document again.'}</p>${cback}`);
+    }
     return html('Not found', '', 404);
   }
 
@@ -283,6 +312,9 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     for (const c of cos.companies.filter((x) => x.role === 'OWNER')) {
       const links = `<p><a href="/app/c/${escapeHtml(c.company_id)}/settings">Settings</a> · `
         + `<a href="/app/c/${escapeHtml(c.company_id)}/inbox">Inbox</a> · `
+        + `<a href="/app/c/${escapeHtml(c.company_id)}/exceptions">Worklist and exceptions</a> · `
+        + `<a href="/app/c/${escapeHtml(c.company_id)}/confirm">Confirmation</a> · `
+        + `<a href="/app/c/${escapeHtml(c.company_id)}/workpapers">Workpapers and trace</a> · `
         + `<a href="/app/c/${escapeHtml(c.company_id)}/reset">Reset, archive or delete</a></p>`;
       if (c.archived) {
         body += `<h2>${escapeHtml(c.legal_name)} (archived, read-only)</h2>${links}`;
@@ -326,6 +358,46 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     wakeAfter('intake_status', st);
     const page = inboxHtml(st, csrf, im[1], co.legal_name);
     return html('Inbox', page.body, page.status);
+  }
+  // WP-03 (FU-11 item 0): Confirmation, Worklist and exceptions, Trace; the company must be one where the user is Owner
+  const viewMatch = { confirm: path.match(/^\/app\/c\/([^/]+)\/confirm$/),
+    record: path.match(/^\/app\/c\/([^/]+)\/confirm\/([^/]+)$/), exceptions: path.match(/^\/app\/c\/([^/]+)\/exceptions$/),
+    workpapers: path.match(/^\/app\/c\/([^/]+)\/workpapers$/), wp: path.match(/^\/app\/c\/([^/]+)\/wp\/([^/]+)$/),
+    trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/) };
+  const hit = request.method === 'GET' ? Object.entries(viewMatch).find(([, x]) => x) : undefined;
+  if (hit && UUID_RE.test(hit[1][1])) {
+    const [view, [, cid, id]] = hit;
+    if (id !== undefined && !UUID_RE.test(id)) return html('Not found', '', 404);
+    const cos = await call('company_list', {});
+    const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === cid && x.role === 'OWNER');
+    if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
+    if (view === 'confirm') {
+      const page = confirmListHtml(await call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }), cid,
+        co.legal_name);
+      return html('Confirmation', page.body, page.status);
+    }
+    if (view === 'record') {
+      const page = confirmRecordHtml(await call('extraction_get', { company_id: cid, record_id: id }), csrf, cid,
+        co.legal_name);
+      return html('Confirmation', page.body, page.status, page.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {});
+    }
+    if (view === 'exceptions') {
+      const open = await call('exception_list', { company_id: cid, status: 'OPEN' });
+      const disp = await call('exception_list', { company_id: cid, status: 'DISPOSITIONED' });
+      const conf = await call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' });
+      const page = exceptionsHtml(open, disp, conf, cid, co.legal_name);
+      return html('Worklist and exceptions', page.body, page.status);
+    }
+    if (view === 'workpapers') {
+      const page = workpapersHtml(await call('workpaper_list', { company_id: cid }), cid, co.legal_name);
+      return html('Workpapers and trace', page.body, page.status);
+    }
+    if (view === 'wp') {
+      const page = workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid);
+      return html('Workpaper', page.body, page.status);
+    }
+    const page = traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid);
+    return html('Trace', page.body, page.status);
   }
   const m = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);
   if (request.method === 'GET' && m && UUID_RE.test(m[1]) && UUID_RE.test(m[2])) {

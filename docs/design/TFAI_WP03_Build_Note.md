@@ -8,7 +8,7 @@
 | Branch | `r1a/wp-03-extraction`, stacked on `r1a/wp-02-intake` (`5836881`, PR #59 not merged); the draft PR is retargeted to `main` when #59 merges |
 | Closes | WP01-REV-001 (Owner-recorded deviation, NFR-020: verbatim CSV text in `tfai_source_text`), in increment B (closed by the builder at increment B, see §1B; independent review pending) |
 | Acceptance | AT-056, AT-061, AT-066, AT-074 (R1a milestone); cross-format statement test; DOCM and ZIP guard tests |
-| Status | Increments A to E (E1 K3 formats, E2 K4 formats) implemented and builder-tested. F and G not started. Not independently verified |
+| Status | Increments A to F (E1 K3 formats, E2 K4 formats, F web views) implemented and builder-tested. G not started. Not independently verified |
 
 ## 1. What was built
 
@@ -111,6 +111,19 @@ E2, K4 (`agent/k4/intake.js`, the work phase; the release digest covers it):
 - Every derived file is looked up in K3 first and then in the Processed root by its appProperties (`tfai_dsrc`, `tfai_dpath`) before one is written, and checked byte for byte when found; a run that ends midway writes nothing twice. K4 writes only into the Processed root and deletes nothing.
 - The Node stand-ins gained `Utilities.unzip`, `Utilities.base64Encode`, the HTML-to-PDF print and Drive's conversion of a workbook; synthetic archives, e-mails and workbooks are built in the tests.
 
+### 1F. Increment F: the WP-03 web views
+
+Migration sources 0014 (schema head 16), `sources/sql/wp03_web.sql` (K3) and `worker/src/review_view.js` with its routes in `worker/src/web.js` (K2); FSD 1.0 Part B FU-11 item 0, FU-3 item 2, FU-21, FU-32 item 2; INT-015, CORE-006, EXC-005, NFR-021.
+
+- The new tools of increments A to E were already in the MCP catalogue (`tfai_tool`, listed by `tfai_api_tools_bound`); the AI chat reaches them unchanged. The web channel's tool list (`tfai_call_entry_app`) gains the six tools of the three views: `extraction_get`, `extraction_confirm`, `exception_list`, `workpaper_list`, `workpaper_get`, `figure_trace`. Submitting a reading, raising, resolving or dispositioning an exception, thresholds, the balance confirmation and parse requests stay in the AI chat.
+- `extraction_get` with `review: NEEDS_CONFIRMATION` and no record or source lists the active records of the company with values that still wait for confirmation (newest first, at most 100, each with its count); any other `review` value, or `review` together with a record or source, is refused (`E-INPUT-FILTER`). The record and source forms are unchanged.
+- *Confirmation* (`/app/c/<id>/confirm`, `/app/c/<id>/confirm/<record>`): the list of readings that wait, and one reading with each value, its locator, state and the host's confidence, next to its image region (the region drawn on an A4 page outline, as SVG attributes so the page needs no inline style), with the record's Processed copy shown beside it in Google Drive's preview frame. A value that waits has the F-077 box and two buttons: *Confirm* (the box must be ticked: checked in the browser by the shared rule file, again in the Worker, and the decision is bound in K3 to the value hash the page showed) and *Does not match* (a rejection with a fixed reason; the value is then read again through the AI host, never edited here). POST `/app/extraction/confirm` carries hidden fields and the box only.
+- *Worklist and exceptions* (`/app/c/<id>/exceptions`): the open and the dispositioned exceptions with their state labels, overdue first, risk, subject, next review date and disposition; `BALANCE_MISMATCH`, `CONTINUITY_GAP` and `BALANCE_FAILED` are marked as statement checks that confirming values never clears; the number of readings that wait links to the Confirmation view.
+- *Trace* (`/app/c/<id>/workpapers`, `/app/c/<id>/wp/<workpaper>`, `/app/c/<id>/trace/<line>`): the workpapers, the figures of one (each amount opens its trace) and the trace of a figure: formula, rule or rate (none in R1a), the cited records, the extracted value with its locator, the statement line, the source with its SHA-256 and the link to its Processed copy at the page or line. From a figure to the source page is three steps (FU-32 item 2: at most three taps).
+- Every view checks that the company is one where the user is Owner; another company's record or line is not found. Every name, value and figure is HTML-escaped; region numbers and Drive file identifiers are checked again in the Worker before they reach the page.
+- The Confirmation page of one record is the only page with `frame-src https://drive.google.com` in its CSP; every other page keeps `default-src 'self'`. The Worker never fetches Drive: the scope guard declares `drive.google.com` as a host loaded by the user's browser (as `docs.google.com` for the Daily Log link), and the egress allowlist is unchanged.
+- Release schema head 16; the head tests, the scope guard (routes, host, reviewed surfaces of `web.js` and `review_view.js`) and the R1 trace file updated.
+
 ## 2. Design decisions and deviations
 
 | # | Decision | Why |
@@ -153,6 +166,10 @@ E2, K4 (`agent/k4/intake.js`, the work phase; the release digest covers it):
 | D-36 | K4 checks a ZIP's bounds on its central directory before it decompresses anything; K3 checks the bounds again at each member | `Utilities.unzip` has no size limit; FU-25 (1) refuses the whole container |
 | D-37 | The HTML of an e-mail is stripped of scripts, styles, frames, forms, objects, images, links and event handlers before it is printed to PDF | Documents and e-mails are untrusted input (product rule 9); a remote image is a read receipt |
 | D-38 | The Google Sheet Drive makes from a workbook stays in the Processed root (appProperty `tfai_conv`) and is reused | K4 never deletes (product rule 5); the conversion is made once |
+| D-39 | Increment F has its own migration (sources 0014, schema head 16) for the web channel's tool list and the review list of `extraction_get`, rather than amending 0013 | Each increment is one migration (plan); the schema head names what a Worker build is tested against |
+| D-40 | Open design point 1 (the image region): the page image is the record's Processed copy shown by the user's own browser in Google Drive's preview frame, and the region is drawn beside each value on a page outline. No K4-rendered page image and no image stored in K3 | FSD 1.0 FU-3 item 2 and FU-11 item 0 leave the source open. This takes no new service or cost, keeps the Worker without Drive access (H-2 §1), and stores no page image that could hold an account number (NFR-020). Apps Script cannot render a PDF page to an image |
+| D-41 | A value is rejected in the web view with a fixed reason; there is no free-text field on the Confirmation page | The R1a fields of S06 are F-070, F-071, F-073 and F-077; a rejection reason has no row in the field rule table, and a correction is a new reading (values are immutable, increment A) |
+| D-42 | Raising, resolving and dispositioning exceptions stay in the AI chat; the Worklist view only lists them | FU-11 item 0 lists the open and dispositioned exceptions with their labels; every R1a view adds only the tools it needs to the web channel |
 
 Known limitations of increment B (builder record, for the independent review):
 
@@ -176,7 +193,7 @@ Known limitations of increment D (builder record, for the independent review):
 - EXC-008 "a STALE report cannot be exported as final" is NOT_EXECUTED: R1a has no final export (the workpaper export is DRAFT only).
 - Thresholds are not applied backwards; raising a threshold does not change open exceptions.
 - The tax-rule parameter check of EXC-001 is NOT_EXECUTED (no rule pack before R2).
-- The XLSX "Trace" sheet of FU-32 item 2 is the markdown Trace section of the DRAFT export until the workpaper export format of a later increment; the Trace view of the web app is increment F.
+- The XLSX "Trace" sheet of FU-32 item 2 is the markdown Trace section of the DRAFT export until the workpaper export format of a later increment; the Trace view of the web app came with increment F (§1F).
 - The recomputation script is run by the builder against the synthetic test instance; the AT-074 milestone run on an instance is part of the Owner QA run of increment G.
 - The backfill is tested by calling the same function on a line written below the trigger; a backfill over lines written before head 14 is exercised by the upgrade test only.
 
@@ -191,6 +208,14 @@ Known limitations of increment E (builder record, for the independent review):
 - The MIME read does not join RFC 2231 parameter continuations or decode encoded-word file names; such an attachment gets a generic name and is skipped when its declared type is not accepted. A text body in a charset other than UTF-8, US-ASCII or Latin-1 is passed as it is and fails as not UTF-8 (`UNSUPPORTED_FORMAT`).
 - An item that keeps failing (a custody copy changed by hand, for example) is tried again in every run; it does not block other items. No retry bound is kept yet.
 
+Known limitations of increment F (builder record, for the independent review):
+
+- Drive's preview shows the document from its first page; the page and region of each value are named and drawn beside it, but the frame is not scrolled to the page. Whether Drive's preview loads inside the frame depends on the user's Google session in the same browser; the link *Open the Processed copy in Google Drive* is always shown. Both are checked on the real Drive in the Owner QA run of increment G.
+- A value read from a spreadsheet or a CSV has a row, sheet or cell locator and no image region; such values are usually PARSER values, which need no confirmation.
+- The page outline has A4 portrait proportions; on a landscape page the drawn box is in the right place relative to the page but the outline's shape differs.
+- Amounts are shown in minor units, as on the existing approval page; the R1b PWA formats them.
+- The views list at most 100 readings that wait and 500 exceptions per state (the K3 limits).
+
 ## 3. Builder evidence
 
 Status words follow the project rule: Implemented, Builder-tested; never Independently verified by the builder.
@@ -201,4 +226,5 @@ Status words follow the project rule: Implemented, Builder-tested; never Indepen
 | B | `3591eb1` | `tests/test_wp03_parser.py` (9 tests), `tests/test_wp01_masking.py` (stored text masked, text basis recorded; WP01-REV-001), `tests/test_wp03_extraction.py` (statement exceptions), `tests/test_s03r_corrections.py` (S03R-04 on masked text) and the full local suite on PostgreSQL 17; the result is in the commit message |
 | C | `3e5938d` | `tests/test_wp03_dependency.py` (11 tests: edges in the writing transaction and the refused direct insert, AT-056 in builder form, a blocked source, an open exception, approval withdrawn and APPROVED_STALE, settings, Skill versions and manual records, NFR-007, isolation, walk cost, backfill and reversibility) and the full local suite on PostgreSQL 17; the result is in the commit message |
 | D | `5d61bf9` (D1) and `032dfb6` (D2) | `tests/test_wp03_exceptions.py` (9 tests: floors and thresholds, review dates, document and FX checks, superseding resolution, disposition, statement scope and balance confirmation, gap fill, export completion, reversibility), `tests/test_wp03_trace.py` (4 tests: COPY@1 and ENTERED@1 traces, the Trace section, `figure_trace` to source SHA-256 and custody copy for 20 sampled figures in one query, `E-TRACE-MISSING` for a broken and a missing trace, the independent recomputation) and the full local suite on PostgreSQL 17; the result is in the commit message |
-| E | `eea0728` (E1) and this commit (E2) | `tests/test_wp03_formats.py` (9 tests, K3: agent CSV text, UTF-8 and empty failures, ZIP members and duplicates, container bounds, workbooks and Word files, the full-bytes path and its failure, isolation, reversibility), `tests/test_wp03_k4.py` running `worker/test/k4_formats.test.mjs` (11 node tests, K4 against the real Worker and K3: CSV and TXT, ZIP with a nested archive and refusals, e-mail with HTML made inert and a forwarded mail, malformed e-mails, workbooks, Word macro checks, the full-bytes read and import, a changed custody copy) with the WP-02 K4 tests updated, and the full local suite on PostgreSQL 17; the result is in the commit message |
+| E | `eea0728` (E1) and `bba7068` (E2) | `tests/test_wp03_formats.py` (9 tests, K3: agent CSV text, UTF-8 and empty failures, ZIP members and duplicates, container bounds, workbooks and Word files, the full-bytes path and its failure, isolation, reversibility), `tests/test_wp03_k4.py` running `worker/test/k4_formats.test.mjs` (11 node tests, K4 against the real Worker and K3: CSV and TXT, ZIP with a nested archive and refusals, e-mail with HTML made inert and a forwarded mail, malformed e-mails, workbooks, Word macro checks, the full-bytes read and import, a changed custody copy) with the WP-02 K4 tests updated, and the full local suite on PostgreSQL 17; the result is in the commit message |
+| F | this commit | `tests/test_wp03_web.py` (4 tests, K3 and K2: the web channel's tool list, the review list of `extraction_get` and its refusals, isolation, reversibility of 0014) running `worker/test/review.test.mjs` (9 node tests, the real Worker against K3: home links, the Confirmation list and record page with its CSP, frame, region and forms, confirm and reject with F-077, a changed value, a repeat, cross-site and CSRF refusals, the Worklist and exceptions view, workpapers and the trace to the source, signed-out refusals), the scope guard and head tests updated, and the full local suite on PostgreSQL 17; the result is in the commit message |
