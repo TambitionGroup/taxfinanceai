@@ -412,9 +412,13 @@ SHAPES = {
     "tfai_dependency": {"consumer_kind": "PROPOSAL", "consumer_version": 1, "producer_kind": "SOURCE",
                         "producer_version": 1, "producer_hash": "0" * 64},
     "tfai_dep_consumer": {"consumer_kind": "PROPOSAL", "consumer_version": 1, "dep_state": "CURRENT"},
-    # WP-03 (FU-17)
+    # WP-03 (FU-21)
     "tfai_exception_threshold": {"code": "REVIEW_REQUIRED", "version_no": 1, "risk": "HIGH", "reason": "synthetic"},
     "tfai_exception_disposition": {"disposition": "SOURCE_STATEMENT_DEFECTIVE", "note": "synthetic"},
+    # WP-03 (FU-32)
+    "tfai_figure_trace": {"output_kind": "WORKPAPER_LINE", "figure": "amount_minor", "value_minor": 1, "currency": "CAD",
+                          "formula": "ENTERED@1"},
+    "tfai_figure_trace_link": {"link_no": 1, "link_kind": "ASSUMPTION", "link_id": None},
 }
 
 

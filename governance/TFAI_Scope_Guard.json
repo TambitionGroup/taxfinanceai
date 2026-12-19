@@ -136,7 +136,7 @@
   },
   "exception_disposition": {
    "effect": "RECORD",
-   "note": "WP-03 FU-17 (EXC-001): records that an open check exception stems from a defective source statement or document; the exception stays open and keeps blocking"
+   "note": "WP-03 FU-21 (EXC-001): records that an open check exception stems from a defective source statement or document; the exception stays open and keeps blocking"
   },
   "exception_list": {
    "effect": "READ"
@@ -149,7 +149,7 @@
   },
   "exception_threshold_set": {
    "effect": "CONFIGURE",
-   "note": "WP-03 FU-17 (EXC-001): raises the risk at which an exception code of the selected company is opened, never below the product floor; applies to exceptions opened afterwards"
+   "note": "WP-03 FU-21 (EXC-001): raises the risk at which an exception code of the selected company is opened, never below the product floor; applies to exceptions opened afterwards"
   },
   "export_open": {
    "effect": "EXPORT_TO_USER",
@@ -169,6 +169,10 @@
   "extraction_submit": {
    "effect": "RECORD",
    "note": "WP-03 FU-3 (INT-015): records what an AI host read from a verified source's Processed copy; K3 decides binding, method and states; nothing is used before the user confirms it"
+  },
+  "figure_trace": {
+   "effect": "READ",
+   "note": "WP-03 FU-32 (NFR-021, DOC-005): the trace of one workpaper line figure of the selected company and its chain to the source document, its SHA-256 and its custody copy revision"
   },
   "full_export": {
    "effect": "EXPORT_TO_USER"
@@ -334,7 +338,7 @@
   },
   "statement_balance_confirm": {
    "effect": "RECORD",
-   "note": "WP-03 FU-17 (BNK-003): closes a balance exception of a statement with a confirmed closing balance read from another source that equals the computed closing balance"
+   "note": "WP-03 FU-21 (BNK-003): closes a balance exception of a statement with a confirmed closing balance read from another source that equals the computed closing balance"
   },
   "statement_coverage": {
    "effect": "READ"

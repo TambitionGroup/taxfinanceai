@@ -134,7 +134,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_native_source", "tfai_source_derived",  # WP-02 FU-1, FU-2
                      "tfai_extraction_record", "tfai_extracted_value",  # WP-03 FU-3
                      "tfai_dependency", "tfai_dep_consumer",  # WP-03 FU-15
-                     "tfai_exception_threshold", "tfai_exception_disposition"}  # WP-03 FU-17
+                     "tfai_exception_threshold", "tfai_exception_disposition",  # WP-03 FU-21
+                     "tfai_figure_trace", "tfai_figure_trace_link"}  # WP-03 FU-32
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
@@ -162,7 +163,7 @@ def test_clean_install_security_catalog(fx):
                 "tfai_reset_request", "tfai_reset_log",  # WP-09a FU-33: reset requests and their log, definer functions only
                 "tfai_daily_log_queue",  # WP-09a FU-33 step 7: the reset log's Daily Log entries, definer functions only
                 "tfai_parser",  # WP-03 FU-3: the deterministic parser registry (public code hashes), migrations only
-                "tfai_exception_floor"}  # WP-03 FU-17: the product risk floors per check code, migrations only
+                "tfai_exception_floor"}  # WP-03 FU-21: the product risk floors per check code, migrations only
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

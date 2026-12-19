@@ -8,7 +8,7 @@
 | Branch | `r1a/wp-03-extraction`, stacked on `r1a/wp-02-intake` (`5836881`, PR #59 not merged); the draft PR is retargeted to `main` when #59 merges |
 | Closes | WP01-REV-001 (Owner-recorded deviation, NFR-020: verbatim CSV text in `tfai_source_text`), in increment B (closed by the builder at increment B, see §1B; independent review pending) |
 | Acceptance | AT-056, AT-061, AT-066, AT-074 (R1a milestone); cross-format statement test; DOCM and ZIP guard tests |
-| Status | Increments A, B and C implemented and builder-tested. Increments D to G not started. Not independently verified |
+| Status | Increments A, B, C and D implemented and builder-tested. Increments E to G not started. Not independently verified |
 
 ## 1. What was built
 
@@ -63,6 +63,29 @@ Migration sources 0011 (schema head 13, reversible while no dependency history e
 - Existing consumers are given their edges by the migration (backfill: workpapers, lines, then proposal versions in order).
 - Release schema head 13; the enumeration tests (B-02, B-03, B-11), the reset executor's table shapes, the scope guard entry for `dependency_status` and the R1 trace file updated.
 
+### 1D. Increment D: K3 exceptions and the figure trace
+
+Migration sources 0012 (schema head 14), two operations: `sources/sql/wp03_exceptions.sql` (D1, FU-21, FU-25 item 5; EXC-001 to EXC-005, BNK-003; reversible while no exception history exists) and `sources/sql/wp03_trace.sql` (D2, FU-32 items 1, 3, 4 and 5; NFR-021, DOC-005; AT-074 R1a milestone).
+
+D1, exception management:
+
+- Risk floors (`tfai_exception_floor`, global, changed only by a migration): `BALANCE_MISMATCH`, `BALANCE_FAILED`, `CONTINUITY_GAP`, `DOCUMENT_TOTAL_MISMATCH`, `RECEIPT_CONFLICT` and `CROSS_COMPANY_REFERENCE` are at least HIGH. Company thresholds (`tfai_exception_threshold`, append-only versions, tool `exception_threshold_set`, MANAGE_SETTINGS): a threshold below the floor is refused (`E-RISK-FLOOR`, reason `FLOOR_<risk>`). A trigger on every exception insert sets the risk to the highest of the raised risk, the floor and the threshold, audits `EXCEPTION_RISK_RAISED` when it raises it, and sets the review date (CRITICAL 1 day, HIGH 7 days, MEDIUM 30 days; LOW and INFO none) when none is given.
+- Every open exception has an owner (its assignee, else the company's first active member) and the open list puts overdue exceptions first. `exception_list` also returns the floors, the thresholds and the `DISPOSITIONED` status; `worklist` carries the overdue, dispositioned and open counts.
+- Check exceptions are raised and resolved by K3 only: `exception_resolve` refuses them (`E-INPUT-CODE`). Check set TFAI-CHK-2 adds to TFAI-CHK-1: LINES (document lines add up to the subtotal) and FX (amount times rate equals the converted amount, rate format checked). A host or OCR reading raises `BALANCE_MISMATCH` (statement), `DOCUMENT_TOTAL_MISMATCH` (HIGH) or `CURRENCY_ARITHMETIC` (MEDIUM) on the source; a superseding reading whose checks pass resolves them (`SUPERSEDED_BY_PASSING_EXTRACTION`). A statement imported into a gap that closes exactly at the next opening resolves the `CONTINUITY_GAP` (`GAP_FILLED_BY_STATEMENT`).
+- `statement_balance_confirm` (RESOLVE_EXCEPTION_HIGH): the institution's confirmation of a closing balance, as a value read from its own source and confirmed by the user, resolves the statement's `BALANCE_MISMATCH` when it equals the computed closing (`BALANCE_CONFIRMED_BY_INSTITUTION`); a different amount or another key is refused (`E-BALANCE-UNCONFIRMED`, `CONFIRMED_BALANCE_DIFFERS` or `NOT_A_CONFIRMATION`), an unconfirmed value `E-VALUE-UNCONFIRMED`.
+- `exception_disposition` (RESOLVE_EXCEPTION_HIGH): a check exception on a defective source statement or document is dispositioned with a note (`tfai_exception_disposition`, append-only); it leaves the open items and the worklist but stays OPEN in the register and keeps blocking its scope.
+- Scope (EXC-003, EXC-004): an exception on a producer reaches every consumer that rests on it, through the dependency graph of increment C (`tfai_dep_scope_exceptions`, the root excluded). Completion of a consumer is `BLOCKED` (an open HIGH or CRITICAL), `INCOMPLETE`, `COMPLETED_WITH_EXCEPTIONS` (open MEDIUM or LOW) or `COMPLETE` (INFO is listed only); `dependency_status` returns it, `exception_raise` returns the scope, and the DRAFT workpaper export prints a Completion and an Exceptions section.
+- `exception_raise` accepts `REVIEW_REQUIRED` with a risk on a source, statement, statement line, extracted value or proposal.
+
+D2, figure trace store:
+
+- Tables `tfai_figure_trace` (one row per figure of an output: in R1a each current line amount of the DRAFT workpaper export, with its value, currency, formula and `rule_ref`) and `tfai_figure_trace_link` (the records it cites: source, statement line, manual record, proposal, extracted value, or `ASSUMPTION`). Forced RLS, written and read only by K3; append-only; BUSINESS_HISTORY, cleared only by the Owner's reset.
+- A trigger writes the trace of every workpaper line in the transaction that writes the line, whatever the path; the migration backfills the lines that exist. Formula `COPY@1` when the line amount equals the amount of the record it cites (an extracted amount in the line's currency, a statement line signed by its effect, a manual record), otherwise `ENTERED@1` (the user entered the figure, citing the record as evidence or a marked assumption).
+- The DRAFT workpaper export refuses with `E-TRACE-MISSING` (detail `row`, the line number) when a current line has no trace, a trace without a link, a trace whose value or currency differs from the line, or a link to a record that does not exist in the company. It prints a Trace section and returns the traces (`trace`).
+- Tool `figure_trace` (READ): one query from a line figure to each cited record and on to the extracted value with its extraction record, the statement line with the PARSER value it was read from, the source with its SHA-256, and its custody copy (Drive file, head revision, copy SHA-256): DOC-005 at figure level.
+- `tools/trace_recompute.py` recomputes a sample of traced figures from the cited records without the K3 trace functions and exits 1 on any mismatch (FU-32 item 5).
+- Release schema head 14; the enumeration tests (B-02, B-03, B-11), the reset executor's table shapes, the scope guard entries and the R1 trace file updated.
+
 ## 2. Design decisions and deviations
 
 | # | Decision | Why |
@@ -83,6 +106,17 @@ Migration sources 0011 (schema head 13, reversible while no dependency history e
 | D-14 | A settings change does not raise `DEPENDENCY_CHANGED`; R0's `PROFILE_CHANGED` invalidation stays the one path for it, and the dependency state only marks the consumers | One reconfirmation reason per cause; R0 behaviour unchanged |
 | D-15 | A workpaper's state follows its current lines and is not sticky; its DRAFT export annotates the state instead of refusing | A DRAFT export is never a final figure (R1a has no finalized workpaper); the user needs the draft to see what to recompute |
 | D-16 | A value is blocked while the source it was read from is integrity-rejected, unsupported or conflicting, although its own state stays `CONFIRMED` | FU-15: a result rests on the source through the value; the value's confirmation is kept for when the source is restored, which leaves the results `STALE` until recomputed |
+| D-17 | The document and currency checks are a new check set version, TFAI-CHK-2; records read before keep TFAI-CHK-1 | A check set version names what was checked; an earlier record is never re-judged |
+| D-18 | A disposition is kept in a side table and shown as the effective status `DISPOSITIONED`; the R0 exception row stays `OPEN` | The R0 status machine and its guards stay unchanged; a disposition does not make a defective source correct, so it keeps blocking |
+| D-19 | Thresholds apply at the raise only and accept any well-formed code, also one not raised yet | An exception keeps the risk it was raised with (EXC-002); the user can prepare a threshold before the first occurrence |
+| D-20 | INFO exceptions are listed in the completion but do not change it | FU-21: INFO is information, not an item to resolve |
+| D-21 | The scope of an exception excludes its own subject; a check exception on a statement's PERIOD failure can only be dispositioned | The subject is already blocked directly; a period error is fixed only by another statement, and statement supersession is a later release |
+| D-22 | EXC-001 coverage in R1a: statement balance, document lines and totals, currency arithmetic; R0 match difference, continuity and duplicates. The tax-rule parameter check is not applicable before rule packs exist (R2) | No rule pack in R1a |
+| D-23 | `UNSUPPORTED_FORMAT` on a PDF without a text layer stays open until the user resolves it; a confirmed host reading never resolves it | Product rule 8: AI extracts, the user decides |
+| D-24 | In R1a the trace covers the DRAFT workpaper export only; reports, the delivery package and the T2 draft add their traces in their releases | The workpaper export is the only R1a output with figures |
+| D-25 | `COPY@1` and `ENTERED@1` are the only formulas; `rule_ref` stays NULL in R1a. An `ENTERED@1` figure is checked for its value and its links, not recomputed | No rule or rate is applied in R1a; a figure the user entered cannot be recomputed from records |
+| D-26 | The trace reverse is not refused while traces exist | Traces are derived from the lines and the records they cite; applying the migration again rebuilds them (backfill) |
+| D-27 | A trace's links mirror the line's FU-15 dependency edge (one cited record); the chain follows a statement line to its PARSER value and a value to its source | One source of truth for what a figure rests on |
 
 Known limitations of increment B (builder record, for the independent review):
 
@@ -101,6 +135,15 @@ Known limitations of increment C (builder record, for the independent review):
 - NFR-007 is met here as: edges record the producer versions and hashes, a producer change never rewrites a consumer or its edges, a recompute is a new version, and the same inputs give a byte-identical DRAFT export.
 - Walk cost measured on the local PostgreSQL 17 cluster (builder machine, synthetic graph of 5,300 consumers: a fan-out of 5,000 and a chain of 300 closed into a cycle): about 2.3 s inside the producer's transaction. The 200,000 refresh limit bounds the worst case; a production estimate needs the Neon run of increment G.
 
+Known limitations of increment D (builder record, for the independent review):
+
+- EXC-008 "a STALE report cannot be exported as final" is NOT_EXECUTED: R1a has no final export (the workpaper export is DRAFT only).
+- Thresholds are not applied backwards; raising a threshold does not change open exceptions.
+- The tax-rule parameter check of EXC-001 is NOT_EXECUTED (no rule pack before R2).
+- The XLSX "Trace" sheet of FU-32 item 2 is the markdown Trace section of the DRAFT export until the workpaper export format of a later increment; the Trace view of the web app is increment F.
+- The recomputation script is run by the builder against the synthetic test instance; the AT-074 milestone run on an instance is part of the Owner QA run of increment G.
+- The backfill is tested by calling the same function on a line written below the trigger; a backfill over lines written before head 14 is exercised by the upgrade test only.
+
 ## 3. Builder evidence
 
 Status words follow the project rule: Implemented, Builder-tested; never Independently verified by the builder.
@@ -109,4 +152,5 @@ Status words follow the project rule: Implemented, Builder-tested; never Indepen
 |---|---|---|
 | A | `143704b` | `tests/test_wp03_extraction.py` (13 tests) and the full local suite on PostgreSQL 17 (1050 passed); the result is in the commit message |
 | B | `3591eb1` | `tests/test_wp03_parser.py` (9 tests), `tests/test_wp01_masking.py` (stored text masked, text basis recorded; WP01-REV-001), `tests/test_wp03_extraction.py` (statement exceptions), `tests/test_s03r_corrections.py` (S03R-04 on masked text) and the full local suite on PostgreSQL 17; the result is in the commit message |
-| C | this commit | `tests/test_wp03_dependency.py` (11 tests: edges in the writing transaction and the refused direct insert, AT-056 in builder form, a blocked source, an open exception, approval withdrawn and APPROVED_STALE, settings, Skill versions and manual records, NFR-007, isolation, walk cost, backfill and reversibility) and the full local suite on PostgreSQL 17; the result is in the commit message |
+| C | `3e5938d` | `tests/test_wp03_dependency.py` (11 tests: edges in the writing transaction and the refused direct insert, AT-056 in builder form, a blocked source, an open exception, approval withdrawn and APPROVED_STALE, settings, Skill versions and manual records, NFR-007, isolation, walk cost, backfill and reversibility) and the full local suite on PostgreSQL 17; the result is in the commit message |
+| D | `5d61bf9` (D1) and this commit (D2) | `tests/test_wp03_exceptions.py` (9 tests: floors and thresholds, review dates, document and FX checks, superseding resolution, disposition, statement scope and balance confirmation, gap fill, export completion, reversibility), `tests/test_wp03_trace.py` (4 tests: COPY@1 and ENTERED@1 traces, the Trace section, `figure_trace` to source SHA-256 and custody copy for 20 sampled figures in one query, `E-TRACE-MISSING` for a broken and a missing trace, the independent recomputation) and the full local suite on PostgreSQL 17; the result is in the commit message |

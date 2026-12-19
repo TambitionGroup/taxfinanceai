@@ -467,15 +467,20 @@ def test_the_migration_is_reversible_only_while_no_exception_history_exists(ew, 
                      "'statement_balance_confirm')), "
                      "(SELECT count(*) FROM tfai_exception_subject WHERE type = 'EXTRACTED_VALUE'), "
                      "(SELECT count(*) FROM pg_trigger WHERE tgname IN ('tfai_exception_risk', 'tfai_statement_gap_fill')), "
-                     "has_column_privilege('tfai_svc', 'public.tfai_exception', 'status', 'UPDATE')")[0]
+                     "has_column_privilege('tfai_svc', 'public.tfai_exception', 'status', 'UPDATE'), "
+                     # D2: the figure trace store, its tool and its line trigger
+                     "(SELECT count(*) FROM pg_class WHERE relname LIKE 'tfai\\_figure\\_trace%%' AND relkind = 'r'), "
+                     "(SELECT count(*) FROM tfai_tool WHERE name = 'figure_trace'), "
+                     "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_trace_workpaper_line'), "
+                     "(SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_figure_trace%%')")[0]
 
-    assert state() == ("14", 4, 3, 1, 2, True)
+    assert state() == ("14", 4, 3, 1, 2, True, 2, 1, 1, 2)
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0011_wp03_dependency", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("13", 1, 0, 0, 0, False)  # the R0 subject registry stays
+    assert state() == ("13", 1, 0, 0, 0, False, 0, 0, 0, 0)  # the R0 subject registry stays
     assert defs() != patched
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_exception_%%'") == [(1,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("14", 4, 3, 1, 2, True) and defs() == patched
+    assert state() == ("14", 4, 3, 1, 2, True, 2, 1, 1, 2) and defs() == patched
