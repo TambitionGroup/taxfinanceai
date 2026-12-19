@@ -10,8 +10,8 @@ import { contentFromForm, recordsLocation, refusalText, settingsPage, settingsSc
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { inboxHtml, intakeRefusal } from './inbox_view.js';
-import { CONFIRM_FRAME_SRC, confirmInput, confirmListHtml, confirmRecordHtml, confirmScript, exceptionsHtml,
-  reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
+import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmRecordHtml, confirmScript,
+  exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { wakeRequestOf } from './intake.js';
 
@@ -124,6 +124,11 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
   if (request.method === 'GET' && path === '/app/assets/confirm.js') {
     // FU-11 item 0, S06: the field rule check of the Confirmation view's F-077 box (no company data)
     return new Response(confirmScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+  if (request.method === 'GET' && path === '/app/assets/attest.js') {
+    // FU-32, R1A2-REV-007: the field rule check of the Trace view's attestation reason, F-157 (no company data)
+    return new Response(attestScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
@@ -279,6 +284,19 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       return html('Recorded', `<p>${d === 'CONFIRM' ? 'The value is confirmed and may be used.'
         : 'The value is rejected; ask your AI assistant to read the document again.'}</p>${cback}`);
     }
+    // FU-32, R1A2-REV-007: the user's attestation of an entered figure, bound to the trace, value and currency shown
+    if (path === '/app/trace/attest') {
+      const tback = `<p><a href="/app/c/${escapeHtml(cid)}/trace/${escapeHtml(String(form.get('line_id') ?? ''))}">`
+        + 'Back to the trace</a></p>';
+      const a = attestInput(form, fieldValid);
+      if (a.refused) {
+        return html('Not attested', `<p>${escapeHtml(a.refused === 'F-157' ? fieldMessage('F-157') : a.refused)}</p>${tback}`,
+          400);
+      }
+      const r = await call('figure_attest', { company_id: cid, ...a.input });
+      if (!r.ok) return html('Not attested', `<p>The figure was not attested: ${escapeHtml(reviewRefusal(r))}.</p>${tback}`, 409);
+      return html('Attested', `<p>The entered figure is attested; the workpaper can be exported with it.</p>${tback}`);
+    }
     return html('Not found', '', 404);
   }
 
@@ -396,7 +414,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       const page = workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid);
       return html('Workpaper', page.body, page.status);
     }
-    const page = traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid);
+    const page = traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf);
     return html('Trace', page.body, page.status);
   }
   const m = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);

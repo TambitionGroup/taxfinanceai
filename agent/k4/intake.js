@@ -86,10 +86,11 @@ var TFAI_IN = {
   SHEET: 'application/vnd.google-apps.spreadsheet',
   ZIP_MEMBERS: 500,           // FSD 1.0 FU-25 (1): a ZIP holds at most 500 members and 50 MiB (K3 checks again)
   ZIP_BYTES: 52428800,
+  ZIP_DEPTH: 2,               // members at most two archives deep (K3 tfai_agent_derived_register)
   EML_PARTS: 100,             // an e-mail: at most 100 parts nested at most 5 deep
   EML_DEPTH: 5,
   TEXT_PARSER: 'TEXT@1',
-  ZIP_METHOD: 'ZIP@1',
+  ZIP_METHOD: 'ZIP@2',        // R1A2-REV-004/005: K4's own bounded reader
   EML_METHOD: 'MIME@1',
   CONVERT_METHOD: 'DRIVE@1',
   EXPORT_URL: 'https://www.googleapis.com/drive/v3/files/',
@@ -796,96 +797,372 @@ function inBaseName_(path) {
 }
 
 // ------------------------------------------------------------------------------------------ ZIP
+// R1A2-REV-004/005: the archive is read by K4 itself, never by the Apps Script unzip utility. Its structure is checked whole first
+// (end record, central directory, every local header, names, overlaps); then every member is inflated into a buffer of
+// exactly its declared size (an understated size stops the inflation at that size) and its CRC-32 checked; only when
+// the whole archive and the nesting and aggregate bounds of its top container pass is any member registered. Any
+// violation refuses the container whole, with no member registered.
 function inZip_(ctx, job, it) {
-  var bytes = inCopyBytes_(ctx, it);
-  var dir = inZipDir_(bytes);
-  if (!dir) return inClose_(ctx, job, it, 'REFUSED', 'CONTAINER_LIMIT', 'FORMAT');
-  var files = dir.filter(function (e) { return !e.dir; });
-  var total = 0;
-  var why = null;
-  files.forEach(function (e) {
-    total += e.usize;
-    if (e.flags & 1) why = why || 'ENCRYPTED';
-    if (e.method !== 0 && e.method !== 8) why = why || 'METHOD';
-    if (e.usize > TFAI_IN.MAX_SIZE) why = why || 'MEMBER_SIZE';
-  });
-  if (files.length > TFAI_IN.ZIP_MEMBERS) why = why || 'MEMBERS';
-  if (total > TFAI_IN.ZIP_BYTES) why = why || 'SIZE';
-  if (why) return inClose_(ctx, job, it, 'REFUSED', 'CONTAINER_LIMIT', why);
-  var blobs;
-  try {
-    blobs = Utilities.unzip(Utilities.newBlob(bytes, 'application/zip', 'container.zip'));
-  } catch (e) {
-    return inClose_(ctx, job, it, 'REFUSED', 'CONTAINER_LIMIT', 'FORMAT');
-  }
-  var byName = {};
-  blobs.forEach(function (b) { byName[b.getName()] = b; });
+  var depth = Number(it.depth || 0);
+  if (depth + 1 > TFAI_IN.ZIP_DEPTH) return inClose_(ctx, job, it, 'REFUSED', 'CONTAINER_LIMIT', 'DEPTH');
+  var z = inZipRead_(inU8_(inCopyBytes_(ctx, it)), function () { return true; },
+                     { members: TFAI_IN.ZIP_MEMBERS - Number(it.container_members || 0),
+                       bytes: TFAI_IN.ZIP_BYTES - Number(it.container_bytes || 0) });
+  if (z.why) return inClose_(ctx, job, it, 'REFUSED', 'CONTAINER_LIMIT', z.why);
+  var files = z.entries.filter(function (e) { return !e.dir; });
   var counts = { members: 0, skipped: 0, codes: [] };
   for (var i = 0; i < files.length; i++) {
     var e = files[i];
     var mime = inMimeOf_(e.name);
-    var blob = byName[e.name];
-    if (!mime || !blob) {
-      counts.skipped += 1;  // a type K3 does not accept, or a member the archive did not yield
+    if (!mime) {
+      counts.skipped += 1;  // a type K3 does not accept: not registered, the rest goes on
       continue;
     }
-    var data = blob.getBytes();
-    if (data.length !== e.usize) {
-      if (counts.members === 0) return inClose_(ctx, job, it, 'REFUSED', 'CONTAINER_LIMIT', 'FORMAT');
-      counts.skipped += 1;
-      continue;
-    }
-    try {
-      inDerived_(ctx, job, it, { method: 'ZIP_MEMBER', version: TFAI_IN.ZIP_METHOD, path: e.name,
-                                 name: inBaseName_(e.name), mime: mime, bytes: data }, counts);
-    } catch (x) {
-      // the nesting bound: an archive too deep takes no member (FU-25 (1)); refused whole when nothing came from it
-      if (x.code === 'E-CONTAINER-LIMIT' && counts.members === 0) {
-        return inClose_(ctx, job, it, 'REFUSED', 'CONTAINER_LIMIT', 'DEPTH');
-      }
-      if (x.code === 'E-CONTAINER-LIMIT') {
-        counts.skipped += 1;
-        counts.codes.push(x.code);
-        continue;
-      }
-      throw x;
-    }
+    // a refusal of K3 for a bound here means K3 and K4 disagree: the run stops on it and the container stays open,
+    // so that nothing registered from it is released (tfai_agent_work lists a member only under an EXPANDED parent)
+    inDerived_(ctx, job, it, { method: 'ZIP_MEMBER', version: TFAI_IN.ZIP_METHOD, path: e.name,
+                               name: inBaseName_(e.name), mime: mime, bytes: inSigned_(e.data) }, counts);
   }
   return inClose_(ctx, job, it, 'EXPANDED', null, counts.skipped ? 'SKIPPED' : null, counts);
 }
 
-// The central directory of a ZIP archive: [{name, flags, method, csize, usize, dir}], or null when it cannot be read
-// (no end record, ZIP64, entries outside the archive). Read before anything is decompressed.
-function inZipDir_(bytes) {
-  var n = bytes.length;
-  var u16 = function (i) { return (bytes[i] & 255) | ((bytes[i + 1] & 255) << 8); };
-  var u32 = function (i) { return (u16(i) + u16(i + 2) * 65536); };
+// bytes as unsigned octets, and back
+function inU8_(bytes) {
+  var u = new Uint8Array(bytes.length);
+  for (var i = 0; i < bytes.length; i++) u[i] = bytes[i] & 255;
+  return u;
+}
+
+function inSigned_(u) {
+  var out = new Array(u.length);
+  for (var i = 0; i < u.length; i++) out[i] = u[i] > 127 ? u[i] - 256 : u[i];
+  return out;
+}
+
+// The archive in u, checked whole: {entries: [{name, dir, usize, data}]} with the data of every member that want(name)
+// accepts inflated and its CRC-32 checked, or {why} naming the first violation. With limits {members, bytes}, the
+// archive's files and the sum of their declared sizes are bounded before anything is inflated. Refused: no single end
+// record; more
+// than one disk; ZIP64; a central directory that does not end at the end record; a name that is not valid UTF-8 or
+// not declared UTF-8 while not ASCII, absolute, with a drive, a backslash, a control character, an empty, "." or ".."
+// segment, or that repeats another name (Unicode NFC, case ignored); encryption or an unknown flag; a method other
+// than stored or deflate; a local header that differs from its central record; member data outside the archive's
+// member area or overlapping another; a member over 20 MiB; a declared size, CRC-32 or compressed length that the
+// data do not match.
+function inZipRead_(u, want, limits) {
+  var n = u.length;
+  var u16 = function (i) { return u[i] | (u[i + 1] << 8); };
+  var u32 = function (i) { return (u[i] | (u[i + 1] << 8) | (u[i + 2] << 16)) + u[i + 3] * 16777216; };
   var e = -1;
   for (var k = n - 22; k >= 0 && k >= n - 65557; k--) {
-    if (u32(k) === 0x06054b50) { e = k; break; }
+    if (u[k] === 0x50 && u32(k) === 0x06054b50 && k + 22 + u16(k + 20) === n) { e = k; break; }
   }
-  if (e < 0) return null;
+  if (e < 0) return { why: 'FORMAT' };
+  if (e >= 20 && u32(e - 20) === 0x07064b50) return { why: 'ZIP64' };
   var count = u16(e + 10);
   var size = u32(e + 12);
   var off = u32(e + 16);
-  if (count === 0xffff || off === 0xffffffff || off + size > e) return null;
+  if (count === 0xffff || size === 0xffffffff || off === 0xffffffff) return { why: 'ZIP64' };
+  if (u16(e + 4) !== 0 || u16(e + 6) !== 0 || u16(e + 8) !== count) return { why: 'FORMAT' };
+  if (off + size !== e) return { why: 'FORMAT' };
   var out = [];
+  var seen = {};
   var p = off;
   for (var i = 0; i < count; i++) {
-    if (p + 46 > e || u32(p) !== 0x02014b50) return null;
+    if (p + 46 > e || u32(p) !== 0x02014b50) return { why: 'FORMAT' };
+    var flags = u16(p + 8);
+    var method = u16(p + 10);
     var nl = u16(p + 28);
-    var end = p + 46 + nl + u16(p + 30) + u16(p + 32);
-    if (end > e || nl < 1) return null;
-    var name = Utilities.newBlob(bytes.slice(p + 46, p + 46 + nl)).getDataAsString('UTF-8');
-    out.push({ name: name, flags: u16(p + 8), method: u16(p + 10), csize: u32(p + 20), usize: u32(p + 24),
-               dir: /\/$/.test(name) });
+    var xl = u16(p + 30);
+    var end = p + 46 + nl + xl + u16(p + 32);
+    if (end > e || nl < 1 || u16(p + 34) !== 0) return { why: 'FORMAT' };
+    if (inZipHas64_(u, p + 46 + nl, p + 46 + nl + xl)) return { why: 'ZIP64' };
+    var raw = u.subarray(p + 46, p + 46 + nl);
+    var name = inUtf8Strict_(raw);
+    if (name === null || (!(flags & 0x0800) && raw.some(function (b) { return b > 127; }))) return { why: 'NAME' };
+    if (!inZipPathOk_(name)) return { why: 'PATH' };
+    var key = name.replace(/\/$/, '').normalize('NFC').toLowerCase();
+    if (seen[key]) return { why: 'DUPLICATE' };
+    seen[key] = true;
+    if (flags & 0x0041) return { why: 'ENCRYPTED' };
+    if (flags & ~0x080e) return { why: 'FLAGS' };
+    if (method !== 0 && method !== 8) return { why: 'METHOD' };
+    var x = { name: name, dir: /\/$/.test(name), flags: flags, method: method, crc: u32(p + 16), csize: u32(p + 20),
+              usize: u32(p + 24), lo: u32(p + 42), raw: raw };
+    if (want(name) && x.usize > TFAI_IN.MAX_SIZE) return { why: 'MEMBER_SIZE' };
+    if (method === 0 && x.csize !== x.usize) return { why: 'HEADER' };
+    if (x.dir && x.usize !== 0) return { why: 'HEADER' };
+    out.push(x);
     p = end;
   }
-  return out;
+  if (p !== e) return { why: 'FORMAT' };
+  if (limits) {
+    var files = out.filter(function (y) { return !y.dir; });
+    var declared = files.reduce(function (a, y) { return a + y.usize; }, 0);
+    if (files.length > limits.members) return { why: 'MEMBERS' };
+    if (declared > limits.bytes) return { why: 'SIZE' };
+  }
+  // the local headers: each where its record says, the same as its record; the data inside the member area
+  for (i = 0; i < out.length; i++) {
+    x = out[i];
+    var lo = x.lo;
+    if (lo + 30 > off || u32(lo) !== 0x04034b50) return { why: 'HEADER' };
+    var lnl = u16(lo + 26);
+    var lxl = u16(lo + 28);
+    if (u16(lo + 6) !== x.flags || u16(lo + 8) !== x.method || lnl !== x.raw.length) return { why: 'HEADER' };
+    for (var j = 0; j < lnl; j++) if (u[lo + 30 + j] !== x.raw[j]) return { why: 'HEADER' };
+    if (inZipHas64_(u, lo + 30 + lnl, lo + 30 + lnl + lxl)) return { why: 'ZIP64' };
+    var lcrc = u32(lo + 14);
+    var lcs = u32(lo + 18);
+    var lus = u32(lo + 22);
+    if (!(x.flags & 8) ? (lcrc !== x.crc || lcs !== x.csize || lus !== x.usize)
+        : ((lcrc !== 0 && lcrc !== x.crc) || (lcs !== 0 && lcs !== x.csize) || (lus !== 0 && lus !== x.usize))) {
+      return { why: 'HEADER' };
+    }
+    x.start = lo + 30 + lnl + lxl;
+    x.stop = x.start + x.csize;
+    // a data descriptor follows the data: 12 bytes, or 16 with its signature
+    x.next = x.stop + (x.flags & 8 ? (x.stop + 4 <= off && u32(x.stop) === 0x08074b50 ? 16 : 12) : 0);
+    if (x.next > off) return { why: 'HEADER' };
+  }
+  // the members fill the area before the central directory exactly: nothing before, between or after them, no overlap
+  var byOff = out.slice().sort(function (a, b) { return a.lo - b.lo; });
+  var at = 0;
+  for (i = 0; i < byOff.length; i++) {
+    if (byOff[i].lo < at) return { why: 'OVERLAP' };
+    if (byOff[i].lo > at) return { why: 'FORMAT' };
+    at = byOff[i].next;
+  }
+  if (at !== off) return { why: 'FORMAT' };
+  // the data: every member inflated into exactly its declared size, then its CRC-32 compared
+  for (i = 0; i < out.length; i++) {
+    x = out[i];
+    if (x.dir) {
+      if (x.method === 8 ? inInflate_(u, x.start, x.stop, 0).why : x.csize !== 0) return { why: 'HEADER' };
+      continue;
+    }
+    if (!want(x.name)) continue;
+    var r = x.method === 0 ? { data: u.slice(x.start, x.stop) } : inInflate_(u, x.start, x.stop, x.usize);
+    if (r.why) return { why: r.why };
+    if (inCrc32_(r.data) !== x.crc) return { why: 'CRC' };
+    x.data = r.data;
+  }
+  return { entries: out.map(function (y) { return { name: y.name, dir: y.dir, usize: y.usize, data: y.data || null }; }) };
+}
+
+// a ZIP64 extended-information field (id 1) among the extra fields in u[from, to)
+function inZipHas64_(u, from, to) {
+  for (var q = from; q + 4 <= to; q += 4 + (u[q + 2] | (u[q + 3] << 8))) {
+    if ((u[q] | (u[q + 1] << 8)) === 1) return true;
+  }
+  return false;
+}
+
+// a relative path of named segments, with no control character, backslash or drive
+function inZipPathOk_(name) {
+  if (name.length > 500 || /[\u0000-\u001f\u007f\\]/.test(name) || /^\//.test(name) || /^[A-Za-z]:/.test(name)) {
+    return false;
+  }
+  var segs = name.replace(/\/$/, '').split('/');
+  return segs.every(function (s) { return s !== '' && s !== '.' && s !== '..'; });
+}
+
+// UTF-8 bytes as text, or null when they are not valid UTF-8 (overlong forms, surrogates and over U+10FFFF refused)
+function inUtf8Strict_(b) {
+  var s = '';
+  for (var i = 0; i < b.length;) {
+    var c = b[i];
+    var need = c < 0x80 ? 0 : c >= 0xc2 && c <= 0xdf ? 1 : c >= 0xe0 && c <= 0xef ? 2 : c >= 0xf0 && c <= 0xf4 ? 3 : -1;
+    if (need < 0 || i + need >= b.length + (need ? 0 : 1)) return null;
+    var cp = need === 0 ? c : c & (0x3f >> need);
+    for (var j = 1; j <= need; j++) {
+      if ((b[i + j] & 0xc0) !== 0x80) return null;
+      cp = (cp << 6) | (b[i + j] & 0x3f);
+    }
+    if ((need === 2 && (cp < 0x800 || (cp >= 0xd800 && cp <= 0xdfff))) || (need === 3 && (cp < 0x10000 || cp > 0x10ffff))) {
+      return null;
+    }
+    s += String.fromCodePoint(cp);
+    i += need + 1;
+  }
+  return s;
+}
+
+// CRC-32 (ISO-HDLC) of u
+function inCrc32_(u) {
+  var t = TFAI_IN.CRC || (TFAI_IN.CRC = (function () {
+    var tab = new Int32Array(256);
+    for (var a = 0; a < 256; a++) {
+      var c = a;
+      for (var b = 0; b < 8; b++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      tab[a] = c;
+    }
+    return tab;
+  })());
+  var crc = -1;
+  for (var i = 0; i < u.length; i++) crc = t[(crc ^ u[i]) & 255] ^ (crc >>> 8);
+  return (crc ^ -1) >>> 0;
+}
+
+// A raw DEFLATE stream (RFC 1951) in src[from, to) inflated into exactly cap bytes: {data}, or {why: 'SIZE'} as soon as
+// it would produce more than cap bytes (nothing beyond cap is ever written), {why: 'FORMAT'} when it is not valid, ends
+// short of cap or does not end exactly at to.
+function inInflate_(src, from, to, cap) {
+  var out = new Uint8Array(cap);
+  var op = 0;
+  var pos = from;
+  var buf = 0;
+  var cnt = 0;
+  var BAD = { why: 'FORMAT' };
+  var BIG = { why: 'SIZE' };
+  function bits(need) {
+    while (cnt < need) {
+      if (pos >= to) throw BAD;
+      buf |= src[pos++] << cnt;
+      cnt += 8;
+    }
+    var v = buf & ((1 << need) - 1);
+    buf >>>= need;
+    cnt -= need;
+    return v;
+  }
+  function decode(h) {
+    var code = 0;
+    var first = 0;
+    var index = 0;
+    for (var len = 1; len < 16; len++) {
+      code |= bits(1);
+      var c = h.count[len];
+      if (code - c < first) return h.symbol[index + (code - first)];
+      index += c;
+      first = (first + c) << 1;
+      code <<= 1;
+    }
+    throw BAD;
+  }
+  try {
+    var last;
+    do {
+      last = bits(1);
+      var type = bits(2);
+      if (type === 0) {
+        buf = 0;
+        cnt = 0;  // to the byte boundary
+        if (pos + 4 > to) throw BAD;
+        var len = src[pos] | (src[pos + 1] << 8);
+        if ((src[pos + 2] | (src[pos + 3] << 8)) !== (~len & 0xffff)) throw BAD;
+        pos += 4;
+        if (pos + len > to) throw BAD;
+        if (op + len > cap) throw BIG;
+        out.set(src.subarray(pos, pos + len), op);
+        op += len;
+        pos += len;
+      } else if (type === 1 || type === 2) {
+        var lit;
+        var dist;
+        if (type === 1) {
+          lit = TFAI_IN.FIXED_LIT || (TFAI_IN.FIXED_LIT = inHuff_(inFixedLengths_(288), 288));
+          dist = TFAI_IN.FIXED_DIST || (TFAI_IN.FIXED_DIST = inHuff_(new Array(30).fill(5), 30));
+        } else {
+          var nlen = bits(5) + 257;
+          var ndist = bits(5) + 1;
+          var ncode = bits(4) + 4;
+          if (nlen > 286 || ndist > 30) throw BAD;
+          var order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+          var lens = new Array(19).fill(0);
+          for (var i = 0; i < ncode; i++) lens[order[i]] = bits(3);
+          var lencode = inHuff_(lens, 19);
+          if (!lencode) throw BAD;
+          var all = [];
+          while (all.length < nlen + ndist) {
+            var sym = decode(lencode);
+            if (sym < 16) {
+              all.push(sym);
+            } else {
+              var rep;
+              var val = 0;
+              if (sym === 16) {
+                if (!all.length) throw BAD;
+                val = all[all.length - 1];
+                rep = 3 + bits(2);
+              } else {
+                rep = sym === 17 ? 3 + bits(3) : 11 + bits(7);
+              }
+              if (all.length + rep > nlen + ndist) throw BAD;
+              while (rep--) all.push(val);
+            }
+          }
+          if (!all[256]) throw BAD;
+          lit = inHuff_(all.slice(0, nlen), nlen);
+          dist = inHuff_(all.slice(nlen), ndist);
+          if (!lit || !dist) throw BAD;
+        }
+        for (;;) {
+          var s = decode(lit);
+          if (s < 256) {
+            if (op >= cap) throw BIG;
+            out[op++] = s;
+          } else if (s === 256) {
+            break;
+          } else {
+            s -= 257;
+            if (s >= 29) throw BAD;
+            var length = TFAI_INF.LBASE[s] + bits(TFAI_INF.LEXT[s]);
+            var ds = decode(dist);
+            if (ds >= 30) throw BAD;
+            var back = TFAI_INF.DBASE[ds] + bits(TFAI_INF.DEXT[ds]);
+            if (back > op) throw BAD;
+            if (op + length > cap) throw BIG;
+            for (var q = 0; q < length; q++, op++) out[op] = out[op - back];
+          }
+        }
+      } else {
+        throw BAD;
+      }
+    } while (!last);
+  } catch (x) {
+    if (x === BAD || x === BIG) return x;
+    throw x;
+  }
+  if (op !== cap || pos !== to) return BAD;
+  return { data: out };
+}
+
+var TFAI_INF = {
+  LBASE: [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227,
+    258],
+  LEXT: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0],
+  DBASE: [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097,
+    6145, 8193, 12289, 16385, 24577],
+  DEXT: [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13],
+};
+
+function inFixedLengths_(n) {
+  var l = new Array(n);
+  for (var i = 0; i < n; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+  return l;
+}
+
+// the canonical Huffman code of the given code lengths: {count, symbol}, or null when it is over-subscribed
+function inHuff_(lengths, n) {
+  var count = new Int32Array(16);
+  var offs = new Int32Array(16);
+  var symbol = new Int32Array(n);
+  for (var s = 0; s < n; s++) count[lengths[s]] += 1;
+  count[0] = 0;
+  var left = 1;
+  for (var len = 1; len < 16; len++) {
+    left = (left << 1) - count[len];
+    if (left < 0) return null;
+  }
+  for (len = 1; len < 15; len++) offs[len + 1] = offs[len] + count[len];
+  for (s = 0; s < n; s++) if (lengths[s]) symbol[offs[lengths[s]]++] = s;
+  return { count: count, symbol: symbol };
 }
 
 // ------------------------------------------------------------------------------------------ e-mail
 function inEml_(ctx, job, it) {
+  if (Number(it.depth || 0) + 1 > TFAI_IN.EML_DEPTH) return inClose_(ctx, job, it, 'REFUSED', 'MIME_LIMIT', 'DEPTH');
   var bytes = inCopyBytes_(ctx, it);
   var bin = inBinary_(bytes);
   var st = { parts: 0, leaves: [] };
@@ -896,6 +1173,11 @@ function inEml_(ctx, job, it) {
       return inClose_(ctx, job, it, 'REFUSED', e.code, e.reason || null);
     }
     throw e;
+  }
+  // the parts of the whole message are known before any is registered; with what its top container already holds,
+  // they stay within the container's bound, or nothing is registered (R1A2-REV-005)
+  if (st.leaves.length + Number(it.container_members || 0) > TFAI_IN.EML_PARTS) {
+    return inClose_(ctx, job, it, 'REFUSED', 'MIME_LIMIT', 'PARTS');
   }
   var outs = [];
   var text = null;
@@ -914,7 +1196,7 @@ function inEml_(ctx, job, it) {
   if (html) {
     var page = inSanitize_(Utilities.newBlob(inUtf8Of_(html)).getDataAsString('UTF-8'));
     var pdf = Utilities.newBlob(utf8_(page), 'text/html', 'body.html').getAs('application/pdf').getBytes();
-    inDerived_(ctx, job, it, { method: 'EML_HTML_PDF', version: TFAI_IN.EML_METHOD, path: html.path + '/body.pdf',
+    inDerived_(ctx, job, it, { method: 'EML_HTML_PDF', version: TFAI_HTML.VERSION, path: html.path + '/body.pdf',
                                name: 'body.pdf', mime: 'application/pdf', bytes: pdf }, counts);
   }
   outs.forEach(function (l) {
@@ -1070,14 +1352,130 @@ function inUtf8Of_(leaf) {
   return leaf.data;  // K3 refuses text that is not UTF-8 (UNSUPPORTED_FORMAT, ENCODING)
 }
 
-// The HTML of an e-mail made inert before Google prints it: no script, style, frame, form, embedded object or image,
-// no event handler, no link or other reference that could be fetched (a remote image is a read receipt).
+// R1A2-REV-003, FSD 1.0 FU-25 (2): the HTML of an e-mail rebuilt from scratch before Google prints it. A tokenizer reads
+// the markup; the output is a new document holding only text (escaped, every character outside ASCII as a numeric
+// reference) and the allowed elements — paragraphs, line breaks, headings, lists, tables and inline emphasis — with no
+// attribute at all. script, style, iframe, object, embed, svg, math, head, title, template, form controls and media
+// are dropped with everything in them; every other element is dropped and its text kept; a link becomes its text
+// followed by its address as plain text (http, https and mailto only; any other is "address not shown"); an
+// image becomes the text [image: name]. The output names no resource, so printing it fetches nothing.
+var TFAI_HTML = {
+  VERSION: 'HTML-ALLOW@2',
+  KEEP: { p: 1, br: 1, h1: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1, ul: 1, ol: 1, li: 1, table: 1, thead: 1, tbody: 1,
+          tfoot: 1, tr: 1, th: 1, td: 1, caption: 1, b: 1, strong: 1, i: 1, em: 1, u: 1 },
+  AS: { div: 'p', pre: 'p', blockquote: 'p', center: 'p', hr: 'br', dl: 'ul', dt: 'li', dd: 'li' },
+  // dropped with all they hold (1), or a void element dropped alone (2); with no end tag, the rest of the document
+  DROP: { script: 1, style: 1, iframe: 1, frameset: 1, noframes: 1, object: 1, applet: 1, noscript: 1, noembed: 1,
+          template: 1, svg: 1, math: 1, head: 1, title: 1, textarea: 1, select: 1, option: 1, button: 1, xmp: 1,
+          plaintext: 1, canvas: 1, audio: 1, video: 1, picture: 1, map: 1, embed: 2, frame: 2, param: 2, source: 2,
+          track: 2, area: 2, input: 2, link: 2, meta: 2, base: 2, keygen: 2 },
+};
+
 function inSanitize_(html) {
-  var s = String(html).replace(/<!--[\s\S]*?-->/g, '');
-  s = s.replace(/<(script|style|iframe|object|embed|applet|noscript|template|svg|math|title|head)\b[\s\S]*?<\/\1\s*>/gi, '');
-  s = s.replace(/<\/?(script|style|iframe|frame|frameset|object|embed|applet|link|meta|base|form|input|button|select|textarea|img|picture|video|audio|source|track|svg|math|html|head|body)\b[^>]*>/gi, '');
-  s = s.replace(/\s(on[a-z]+|style|src|srcset|href|background|action|formaction|xlink:href|poster|lowsrc|dynsrc|data|cite|longdesc|usemap|ping)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  return '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' + s + '</body></html>';
+  var s = String(html);
+  var n = s.length;
+  var out = [];
+  var stack = [];
+  var links = [];
+  var i = 0;
+  var text = function (t) { out.push(inHtmlText_(t)); };
+  while (i < n) {
+    var lt = s.indexOf('<', i);
+    if (lt < 0) lt = n;
+    if (lt > i) text(s.slice(i, lt));
+    if (lt >= n) break;
+    i = lt;
+    if (s.substr(i, 4) === '<!--') {
+      var c = s.indexOf('-->', i + 4);
+      i = c < 0 ? n : c + 3;
+      continue;
+    }
+    var m = /^<(\/?)([A-Za-z][A-Za-z0-9:_-]{0,40})/.exec(s.substr(i, 45));
+    if (!m) {
+      if (/^<[!?\/]/.test(s.substr(i, 2))) {  // a declaration, a processing instruction, a bogus comment
+        c = s.indexOf('>', i);
+        i = c < 0 ? n : c + 1;
+      } else {
+        text('<');
+        i += 1;
+      }
+      continue;
+    }
+    var j = i + m[0].length;
+    var q = null;
+    for (; j < n; j++) {
+      var ch = s.charAt(j);
+      if (q) { if (ch === q) q = null; } else if (ch === '"' || ch === "'") { q = ch; } else if (ch === '>') { break; }
+    }
+    var attrs = s.slice(i + m[0].length, j);
+    i = j < n ? j + 1 : n;
+    var name = m[2].toLowerCase();
+    var close = m[1] === '/';
+    if (TFAI_HTML.DROP[name]) {
+      if (!close && TFAI_HTML.DROP[name] === 1 && !/\/\s*$/.test(attrs)) {
+        var re = new RegExp('</' + name + '\\s*>', 'ig');
+        re.lastIndex = i;
+        var e = re.exec(s);
+        i = e ? e.index + e[0].length : n;
+      }
+      continue;
+    }
+    if (name === 'a') {
+      if (!close) {
+        links.push(inHtmlAttr_(attrs, 'href'));
+      } else if (links.length) {
+        var href = links.pop();
+        if (href) text(' (' + (/^(https?:|mailto:)/i.test(href) ? href : 'address not shown') + ')');
+      }
+      continue;
+    }
+    if (name === 'img') {
+      if (!close) {
+        var src = inHtmlAttr_(attrs, 'src') || '';
+        var label = inHtmlAttr_(attrs, 'alt') || (/^https?:/i.test(src) ? src.replace(/[?#].*$/, '').split('/').pop() : '')
+          || 'inline';
+        text('[image: ' + label.slice(0, 100) + ']');
+      }
+      continue;
+    }
+    var tag = TFAI_HTML.KEEP[name] ? name : TFAI_HTML.AS[name];
+    if (!tag) continue;  // any other element: its tags go, its text stays
+    if (tag === 'br') {
+      if (!close) out.push('<br>');
+      continue;
+    }
+    if (!close) {
+      stack.push(tag);
+      out.push('<' + tag + '>');
+    } else if (stack.lastIndexOf(tag) >= 0) {
+      while (stack.length) {
+        var t = stack.pop();
+        out.push('</' + t + '>');
+        if (t === tag) break;
+      }
+    }
+  }
+  while (stack.length) out.push('</' + stack.pop() + '>');
+  return '<!DOCTYPE html><html><body>' + out.join('') + '</body></html>';
+}
+
+// text for the output: references kept when well formed, every other & escaped, < and > escaped, and every character
+// outside printable ASCII written as a numeric reference (the output is ASCII; no charset declaration is needed)
+function inHtmlText_(t) {
+  return String(t).replace(/&(?!(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;')
+    .replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .replace(/[^\u0000-\u007f]/gu, function (x) { return "&#" + x.codePointAt(0) + ";"; });
+}
+
+// the value of one attribute among attrs, its basic references decoded, or null
+function inHtmlAttr_(attrs, name) {
+  var re = new RegExp('(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]+))', 'i');
+  var m = re.exec(attrs);
+  if (!m) return null;
+  var v = m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3];
+  return v.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&').replace(/[\u0000-\u0020]/g, '').slice(0, 500);
 }
 
 // ------------------------------------------------------------------------------------------ spreadsheet
@@ -1087,7 +1485,10 @@ function inConvert_(ctx, job, it) {
   var known = inCall_(ctx, 'agent_derived_register', { company_id: job.cid, parent_source_id: it.source_id,
                                                        method: 'DRIVE_CONVERT_CSV', path: path }, job.cid);
   if (known.outcome !== 'NONE') return inClose_(ctx, job, it, 'EXPANDED', null, null, { members: 1, skipped: 0 });
-  inCopyMeta_(ctx, it);  // the custody copy is the one K3 holds
+  // R1A2-REV-006: the workbook's own bytes are read first; Drive converts only one visible sheet of stored values
+  var why = inWorkbookCheck_(inU8_(inCopyBytes_(ctx, it)), it.media_type);
+  if (why === 'MULTI_SHEET') return inClose_(ctx, job, it, 'HOST_PATH', 'MULTI_SHEET', null);
+  if (why) return inClose_(ctx, job, it, 'HOST_PATH', 'CONVERSION_FAILED', why);
   var conv = inList_(job.processed, [['tfai_conv', it.source_id]]);
   var sheet;
   if (conv.length) {
@@ -1104,7 +1505,8 @@ function inConvert_(ctx, job, it) {
   var book;
   var csv;
   try {
-    book = inZipDir_(inExport_(sheet, TFAI_IN.KINDS[TFAI_IN.SHEET][0].mime));
+    book = inZipRead_(inU8_(inExport_(sheet, TFAI_IN.KINDS[TFAI_IN.SHEET][0].mime)), function () { return false; });
+    book = book.why ? null : book.entries;
   } catch (e) {
     if (e.code === 'E-K4-K2-RESPONSE') throw e;
     return inClose_(ctx, job, it, 'HOST_PATH', 'CONVERSION_FAILED', 'EXPORT');
@@ -1125,25 +1527,240 @@ function inConvert_(ctx, job, it) {
   return inClose_(ctx, job, it, 'EXPANDED', null, null, counts);
 }
 
-// ------------------------------------------------------------------------------------------ Word
-function inInspect_(ctx, job, it) {
-  var bytes = inCopyBytes_(ctx, it);
-  var macro = it.media_type === 'application/vnd.ms-word.document.macroEnabled.12';
-  if (it.media_type === 'application/msword') {
-    macro = macro || inHasVba_(bytes);
-  } else {
-    var dir = inZipDir_(bytes);
-    macro = macro || !!(dir && dir.some(function (e) { return /(^|\/)(vbaProject\.bin|vbaData\.xml)$/i.test(e.name); }));
-  }
-  return inClose_(ctx, job, it, 'HOST_PATH', 'TEXT_ONLY', null, { members: 0, skipped: 0, macro: macro });
+// ------------------------------------------------------------------------------------------ Office structure
+// the container format by its first bytes: 'CFB' (an OLE compound file: DOC, XLS), 'ZIP' (OOXML: DOCX, DOCM, XLSX)
+function inMagic_(u) {
+  var cfb = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+  if (u.length >= 512 && cfb.every(function (b, i) { return u[i] === b; })) return 'CFB';
+  if (u.length >= 4 && u[0] === 0x50 && u[1] === 0x4b && u[2] === 3 && u[3] === 4) return 'ZIP';
+  return null;
 }
 
-// a Word 97-2003 file with a macro project: the compound file names its VBA storage in UTF-16
-function inHasVba_(bytes) {
-  var bin = inBinary_(bytes);
-  return ['_VBA_PROJECT', 'Macros'].some(function (w) {
-    return bin.indexOf(w.split('').join('\u0000') + '\u0000') >= 0;
+// An OLE compound file (MS-CFB, versions 3 and 4) read as K4 needs it: {names: the lower-case names of every
+// directory entry, top: the lower-case names of the root storage's direct children, stream(name): the bytes of a
+// stream directly under the root, or null}. null when the file does not follow the format (a sector chain that loops
+// or leaves the file, a directory that cannot be read).
+function inCfb_(u) {
+  var n = u.length;
+  var u16 = function (i) { return u[i] | (u[i + 1] << 8); };
+  var u32 = function (i) { return (u[i] | (u[i + 1] << 8) | (u[i + 2] << 16)) + u[i + 3] * 16777216; };
+  if (inMagic_(u) !== 'CFB' || u16(28) !== 0xfffe) return null;
+  var shift = u16(30);
+  if (!((u16(26) === 3 && shift === 9) || (u16(26) === 4 && shift === 12)) || u16(32) !== 6) return null;
+  var ss = 1 << shift;
+  var sectors = Math.floor((n - ss) / ss) + (((n - ss) % ss) ? 1 : 0);
+  var at = function (k) { return (k + 1) * ss; };
+  var END = 0xfffffffe;
+  // the FAT, from the 109 header entries of the DIFAT and its chain of DIFAT sectors
+  var fatSecs = [];
+  for (var i = 0; i < 109; i++) {
+    var v = u32(76 + i * 4);
+    if (v < sectors) fatSecs.push(v);
+  }
+  var dif = u32(68);
+  for (var g = 0; dif < sectors && g < sectors; g++) {
+    for (i = 0; i < ss / 4 - 1; i++) {
+      v = u32(at(dif) + i * 4);
+      if (v < sectors) fatSecs.push(v);
+    }
+    dif = u32(at(dif) + ss - 4);
+  }
+  if (fatSecs.length !== u32(44) || fatSecs.length === 0) return null;
+  var fat = [];
+  fatSecs.forEach(function (s) {
+    for (var j = 0; j < ss / 4; j++) fat.push(at(s) + j * 4 + 4 <= n ? u32(at(s) + j * 4) : END);
   });
+  function chain(start, table, limit) {
+    var out = [];
+    for (var k = start; k !== END; k = table[k]) {
+      if (k >= limit || out.length >= limit) return null;
+      out.push(k);
+    }
+    return out;
+  }
+  function read(start, size) {
+    var secs = chain(start, fat, sectors);
+    if (!secs || secs.length * ss < size) return null;
+    var out = new Uint8Array(size);
+    for (var k = 0, o = 0; o < size; k++) {
+      var take = Math.min(ss, size - o);
+      if (at(secs[k]) + take > n) return null;
+      out.set(u.subarray(at(secs[k]), at(secs[k]) + take), o);
+      o += take;
+    }
+    return out;
+  }
+  var dirSecs = chain(u32(48), fat, sectors);
+  if (!dirSecs || !dirSecs.length) return null;
+  var dir = [];
+  dirSecs.forEach(function (s) {
+    for (var off = at(s); off + 128 <= at(s) + ss && off + 128 <= n; off += 128) {
+      var nlen = u16(off + 64);
+      var type = u[off + 66];
+      var name = '';
+      if (nlen >= 2 && nlen <= 64 && !(nlen % 2)) {
+        for (var c = 0; c < nlen - 2; c += 2) name += String.fromCharCode(u16(off + c));
+      }
+      dir.push({ name: name.toLowerCase(), type: type, left: u32(off + 68), right: u32(off + 72), child: u32(off + 76),
+                 start: u32(off + 116), size: u32(off + 120), high: u32(off + 124) });
+    }
+  });
+  if (!dir.length || dir[0].type !== 5) return null;
+  var names = dir.filter(function (d) { return d.type === 1 || d.type === 2; }).map(function (d) { return d.name; });
+  // the root's direct children: its child's red-black tree, walked once each
+  var top = {};
+  var stack = [dir[0].child];
+  var visited = {};
+  while (stack.length) {
+    var id = stack.pop();
+    if (id >= dir.length || visited[id]) continue;
+    visited[id] = true;
+    var d = dir[id];
+    if (d.type === 1 || d.type === 2) top[d.name] = d;
+    stack.push(d.left, d.right);
+  }
+  var cutoff = u32(56);
+  var mini = null;
+  function stream(name) {
+    var d = top[name];
+    if (!d || d.type !== 2 || d.high !== 0 || d.size > n) return null;
+    if (d.size >= cutoff) return read(d.start, d.size);
+    if (!mini) {
+      var root = dir[0];
+      var data = read(root.start, root.size);
+      var mfat = read(u32(60), u32(64) * ss);
+      if (!data || (u32(64) && !mfat)) return null;
+      var table = [];
+      for (var j = 0; mfat && j + 4 <= mfat.length; j += 4) {
+        table.push((mfat[j] | (mfat[j + 1] << 8) | (mfat[j + 2] << 16)) + mfat[j + 3] * 16777216);
+      }
+      mini = { data: data, table: table };
+    }
+    var secs = chain(d.start, mini.table, mini.table.length);
+    if (!secs || secs.length * 64 < d.size) return null;
+    var out = new Uint8Array(d.size);
+    for (var k = 0, o = 0; o < d.size; k++) {
+      var take = Math.min(64, d.size - o);
+      if (secs[k] * 64 + take > mini.data.length) return null;
+      out.set(mini.data.subarray(secs[k] * 64, secs[k] * 64 + take), o);
+      o += take;
+    }
+    return out;
+  }
+  return { names: names, top: Object.keys(top), stream: stream };
+}
+
+// ------------------------------------------------------------------------------------------ Word
+// R1A2-REV-013: the format is read from the bytes, not from the media type. A compound file must be a Word document
+// (a WordDocument stream); its macro project is a VBA storage or stream anywhere in it. An OOXML package must declare
+// a Word main part in [Content_Types].xml; a macro project is a vbaProject or vbaData part, or a macro-enabled
+// content type. A file whose bytes are not the format its type says, or that cannot be read as it, is MACRO_SUSPECT:
+// treated as holding a macro (the MACRO_PRESENT exception), text only. Nothing is run.
+function inInspect_(ctx, job, it) {
+  var w = inWordMacro_(inU8_(inCopyBytes_(ctx, it)), it.media_type);
+  return inClose_(ctx, job, it, 'HOST_PATH', 'TEXT_ONLY', w.suspect ? 'MACRO_SUSPECT' : null,
+                  { members: 0, skipped: 0, macro: w.macro || w.suspect });
+}
+
+function inWordMacro_(u, mediaType) {
+  var magic = inMagic_(u);
+  var SUSPECT = { macro: false, suspect: true };
+  var VBA = /^(macros|vba|_vba_project|_vba_project_cur|project|projectwm)$/;
+  if (mediaType === 'application/msword') {
+    if (magic !== 'CFB') return SUSPECT;
+    var c = inCfb_(u);
+    if (!c || c.top.indexOf('worddocument') < 0) return SUSPECT;
+    return { macro: c.names.some(function (x) { return VBA.test(x); }), suspect: false };
+  }
+  if (magic !== 'ZIP') return SUSPECT;
+  var z = inZipRead_(u, function (name) { return name === '[Content_Types].xml'; });
+  if (z.why) return SUSPECT;
+  var types = z.entries.filter(function (e) { return e.name === '[Content_Types].xml'; })[0];
+  if (!types) return SUSPECT;
+  var ct = inUtf8Strict_(types.data);
+  if (ct === null || !/wordprocessingml\.document\.main\+xml|ms-word\.document\.macroEnabled\.main\+xml/.test(ct)) {
+    return SUSPECT;
+  }
+  var macro = /macroEnabled|vbaProject|vbaData/i.test(ct)
+    || z.entries.some(function (e) { return /(^|\/)(vbaProject\.bin|vbaData\.xml)$/i.test(e.name); });
+  return { macro: macro, suspect: false };
+}
+
+// ------------------------------------------------------------------------------------------ workbooks
+// R1A2-REV-006: a workbook is read before Drive converts it, and goes to the host path unless it is one visible sheet
+// of stored values: formulas are never evaluated by a conversion (FSD 1.0 Annex B FU-3), external references and data
+// connections never followed, hidden sheets never dropped silently. The reason, or null:
+//   MULTI_SHEET, FORMULA, EXTERNAL_LINK, HIDDEN_SHEET, MACRO, ENCRYPTED, LEGACY_FORMAT, FORMAT_MISMATCH, UNREADABLE.
+function inWorkbookCheck_(u, mediaType) {
+  var magic = inMagic_(u);
+  var want = mediaType === 'application/vnd.ms-excel' ? 'CFB' : 'ZIP';
+  if (magic !== want) return magic ? 'FORMAT_MISMATCH' : 'UNREADABLE';
+  return magic === 'ZIP' ? inXlsxCheck_(u) : inXlsCheck_(u);
+}
+
+function inXlsxCheck_(u) {
+  var z = inZipRead_(u, function (name) {
+    return name === '[Content_Types].xml' || name === 'xl/workbook.xml' || /^xl\/worksheets\/[^\/]+\.xml$/.test(name);
+  });
+  if (z.why) return 'UNREADABLE';
+  var text = {};
+  for (var i = 0; i < z.entries.length; i++) {
+    var e = z.entries[i];
+    if (e.data) {
+      text[e.name] = inUtf8Strict_(e.data);
+      if (text[e.name] === null) return 'UNREADABLE';
+    }
+  }
+  var names = z.entries.map(function (x) { return x.name; });
+  if (text['[Content_Types].xml'] === undefined || text['xl/workbook.xml'] === undefined) return 'UNREADABLE';
+  if (/macroEnabled|vbaProject/i.test(text['[Content_Types].xml'])
+      || names.some(function (x) { return /(^|\/)vbaProject\.bin$/i.test(x); })) return 'MACRO';
+  var wb = text['xl/workbook.xml'];
+  if (names.some(function (x) { return /^xl\/(externalLinks|queryTables)\/|^xl\/connections\.xml$/i.test(x); })
+      || /<(\w+:)?externalReferences\b/.test(wb) || /<(\w+:)?definedName\b[^>]*>[^<]*\[/.test(wb)) {
+    return 'EXTERNAL_LINK';
+  }
+  var sheets = wb.match(/<(\w+:)?sheet\b[^>]*>/g) || [];
+  if (sheets.some(function (s) { return /\bstate\s*=\s*["'](hidden|veryHidden)["']/.test(s); })) return 'HIDDEN_SHEET';
+  if (names.indexOf('xl/calcChain.xml') >= 0) return 'FORMULA';
+  var ws = names.filter(function (x) { return /^xl\/worksheets\/[^\/]+\.xml$/.test(x); });
+  if (ws.some(function (x) { return /<(\w+:)?f[\s>\/]/.test(text[x]); })) return 'FORMULA';
+  if (sheets.length > 1 || ws.length > 1) return 'MULTI_SHEET';
+  if (sheets.length !== 1 || ws.length !== 1) return 'UNREADABLE';
+  return null;
+}
+
+// a BIFF8 workbook (XLS): its Workbook stream's records
+function inXlsCheck_(u) {
+  var c = inCfb_(u);
+  if (!c) return 'UNREADABLE';
+  if (c.top.indexOf('encryptioninfo') >= 0) return 'ENCRYPTED';
+  if (c.names.indexOf('_vba_project_cur') >= 0 || c.names.indexOf('vba') >= 0) return 'MACRO';
+  if (c.top.indexOf('workbook') < 0) return c.top.indexOf('book') >= 0 ? 'LEGACY_FORMAT' : 'UNREADABLE';
+  var s = c.stream('workbook');
+  if (!s || s.length < 8) return 'UNREADABLE';
+  var sheets = 0;
+  var why = null;
+  for (var p = 0; p + 4 <= s.length;) {
+    var type = s[p] | (s[p + 1] << 8);
+    var len = s[p + 2] | (s[p + 3] << 8);
+    var d = p + 4;
+    if (d + len > s.length) return 'UNREADABLE';
+    if (p === 0 && (type !== 0x0809 || len < 4 || (s[d] | (s[d + 1] << 8)) !== 0x0600)) return 'LEGACY_FORMAT';
+    if (type === 0x002f) return 'ENCRYPTED';                                     // FILEPASS
+    if (type === 0x01ae && len >= 4 && !((s[d + 2] === 1 && s[d + 3] === 4) || (s[d + 2] === 1 && s[d + 3] === 0x3a))) {
+      why = why || 'EXTERNAL_LINK';                                              // SUPBOOK other than this workbook
+    }
+    if (type === 0x0085 && len >= 6) {                                           // BOUNDSHEET
+      if ((s[d + 4] & 3) !== 0) why = why || 'HIDDEN_SHEET';
+      sheets += 1;
+    }
+    if (type === 0x0006 || type === 0x0221 || type === 0x04bc || type === 0x0236) why = why || 'FORMULA';
+    p = d + len;
+  }
+  if (why) return why;
+  if (sheets > 1) return 'MULTI_SHEET';
+  return sheets === 1 ? null : 'UNREADABLE';
 }
 
 // ------------------------------------------------------------------------------------------ SRC-009

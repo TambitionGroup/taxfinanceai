@@ -11,9 +11,13 @@
 //                            first (exception_list), and the number of readings that wait for confirmation.
 //   Trace                    the workpapers (workpaper_list), the figures of one (workpaper_get) and the trace of one
 //                            figure (figure_trace): the records it cites, the extracted value and statement line, the
-//                            source with its SHA-256 and the link to its Processed copy with the page or line.
+//                            source with its SHA-256 and the link to its Processed copy with the page or line. A
+//                            figure the user entered (ENTERED@1: no record carries it) is exported only once the user
+//                            attests it here with a reason (figure_attest, F-157, bound to the value and currency
+//                            shown; R1A2-REV-007).
 // Every figure, value and name is untrusted input and HTML-escaped; region numbers are re-checked as numbers. Nothing
-// here posts, pays or files; the only write is the user's confirmation or rejection of a value.
+// here posts, pays or files; the only writes are the user's confirmation or rejection of a value and the user's
+// attestation of an entered figure.
 import { escapeHtml as e, UUID_RE } from './util.js';
 import { makeFieldCheck } from './field_check.js';
 import { FIELD_RULES } from './field_rules.js';
@@ -39,9 +43,13 @@ export function reviewRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
   const text = {
     'E-VALUE-CHANGED': 'the value changed after the page was shown; open the record again',
+    'E-PAGE-NOT-SEEN': 'the value is on a later page of the document; go to that page, compare it there and tick the page box',
     'E-EXTRACT-SUPERSEDED': 'a newer reading replaced this record; open the newer record',
     'E-STATE-TRANSITION': 'the value was already confirmed or rejected',
     'E-TRACE-MISSING': 'the figure has no trace; the workpaper cannot be exported until it has one',
+    'E-TRACE-AMOUNT': 'the figure is not the amount of the record it cites; it cannot be attested',
+    'E-USER-ACTION-REQUIRED': 'only you can do this, in this web application',
+    'E-FIELD-RULE': 'the reason is not valid (F-157)',
     'E-NOT-FOUND': 'not found in this company',
     'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company',
     'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
@@ -75,7 +83,8 @@ export function regionOf(loc) {
 }
 
 // The image region beside a value: the page outline with the region marked (SVG attributes only, so the page needs no
-// inline style under CSP default-src 'self'); A4 portrait proportions
+// inline style under CSP default-src 'self'); A4 portrait proportions. R1A2-REV-010: the outline is a locator only,
+// never the document; the document itself is the Processed copy in the frame or in Drive.
 export function regionSvg(loc) {
   const r = regionOf(loc);
   if (!r) return '';
@@ -83,12 +92,17 @@ export function regionSvg(loc) {
   const H = 141;
   const f = (v) => v.toFixed(1);
   return `<svg class="region" viewBox="0 0 ${W} ${H}" width="70" `
-    + `height="99"><title>Region on page ${e(loc.page)}</title><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="#888"/>`
+    + `height="99"><title>Locator only, not the document: the marked area of page ${e(loc.page)}</title><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="#888"/>`
     + `<rect x="${f(r.x * W)}" y="${f(r.y * H)}" width="${f(r.w * W)}" height="${f(r.h * H)}" fill="#c8a24a" `
     + 'fill-opacity="0.45" stroke="#c8a24a"/></svg>';
 }
 
 const pending = (v) => v.present && ['EXTRACTED', 'VALIDATED'].includes(v.state) && !v.usable;
+// the page of a value when it is page two or later (R1A2-REV-010), else null
+export function laterPage(loc) {
+  const p = loc?.page;
+  return Number.isInteger(p) && p > 1 ? p : null;
+}
 
 // --------------------------------------------------------------------------------------------------- Confirmation
 export function confirmListHtml(r, cid, legalName) {
@@ -105,11 +119,21 @@ export function confirmListHtml(r, cid, legalName) {
   };
 }
 
-function valueRow(v, rec, csrf, cid) {
+function valueRow(v, rec, csrf, cid, view) {
+  // R1A2-REV-010: the frame opens at page one; a value on a later page is confirmed only after the user went there
+  const pg = laterPage(v.locator);
+  const pageBox = pg
+    ? `<p class="warn"><strong>This value is on page ${e(pg)}.</strong> The document frame opens at page 1: go to page `
+      + `${e(pg)} in the frame${view ? ` or <a href="${e(view)}" rel="noopener noreferrer" target="_blank">in Google Drive</a>` : ''} `
+      + 'and compare the value there.</p>'
+      + `<label><input type="checkbox" name="page_seen" value="${e(pg)}" id="p-${e(v.value_id)}" data-page="${e(pg)}"> `
+      + `I went to page ${e(pg)} of the document and compared the value there</label><br>`
+      + `<span class="msg" data-for="p-${e(v.value_id)}"></span>`
+    : '';
   const form = pending(v)
     ? `<form method="post" action="/app/extraction/confirm" class="confirm-value" id="v-${e(v.value_id)}">`
       + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}`
-      + `${hidden('value_id', v.value_id)}${hidden('value_sha256', v.value_sha256)}`
+      + `${hidden('value_id', v.value_id)}${hidden('value_sha256', v.value_sha256)}${pageBox}`
       + `<label><input type="checkbox" name="confirm" value="true" id="c-${e(v.value_id)}" data-rule="F-077"> `
       + 'This value matches the document <small>F-077</small></label> '
       + `<span class="msg" data-for="c-${e(v.value_id)}"></span> `
@@ -119,7 +143,8 @@ function valueRow(v, rec, csrf, cid) {
   const conf = v.confidence !== null && v.confidence !== undefined ? `confidence ${e(v.confidence)}`
     : e(v.confidence_reason ?? '');
   return `<tr><td>${e(v.key)}</td><td><strong>${v.present ? e(v.value) : '<em>not present</em>'}</strong></td>`
-    + `<td>${regionSvg(v.locator)}<br>${e(locatorText(v.locator))}</td><td>${e(v.state)}${v.usable ? ', usable' : ''}`
+    + `<td>${regionSvg(v.locator)}<br>${e(locatorText(v.locator))}`
+    + `${regionOf(v.locator) ? '<br><small>Locator only, not the document</small>' : ''}</td><td>${e(v.state)}${v.usable ? ', usable' : ''}`
     + `${v.rejected_reason ? `<br>${e(v.rejected_reason)}` : ''}</td><td>${conf}</td><td>${form}</td></tr>`;
 }
 
@@ -135,7 +160,7 @@ export function confirmRecordHtml(r, csrf, cid, legalName) {
       + `<p><a href="${e(view)}" rel="noopener noreferrer" target="_blank">Open the Processed copy in Google Drive</a> `
       + `(revision ${e(rec.copy_revision)}).</p>`
     : '<p>The Processed copy cannot be shown.</p>';
-  const rows = (rec.values ?? []).map((v) => valueRow(v, rec, csrf, cid)).join('');
+  const rows = (rec.values ?? []).map((v) => valueRow(v, rec, csrf, cid, view)).join('');
   const lim = (rec.limitations ?? []).map(e).join(', ');
   return {
     status: 200,
@@ -144,10 +169,12 @@ export function confirmRecordHtml(r, csrf, cid, legalName) {
       + `${e(rec.review)}.${lim ? ` Limitations: ${lim}.` : ''}</p>`
       + (rec.state === 'SUPERSEDED' ? '<p>A newer reading replaced this record; nothing here can be confirmed.</p>' : '')
       + `<div class="document">${doc}</div>`
-      + '<table><tr><th>Field</th><th>Value</th><th>Image region</th><th>State</th><th>Reading</th><th>Your decision</th>'
+      + '<table><tr><th>Field</th><th>Value</th><th>Where on the page</th><th>State</th><th>Reading</th><th>Your decision</th>'
       + `</tr>${rows}</table>`
-      + '<p>Compare each value with the marked region of the page. A wrong value is rejected here and read again '
-      + 'through your AI assistant; it is never edited.</p>'
+      + '<p>Compare each value with the document at the page and place its locator names; the page outline beside a '
+      + 'value only shows where to look, it is not the document. A value on a later page is confirmed only after you '
+      + 'went to that page. A wrong value is rejected here and read again through your AI assistant; it is never '
+      + 'edited.</p>'
       + '<script type="module" src="/app/assets/confirm.js"></script>' + back(cid),
   };
 }
@@ -164,9 +191,21 @@ function bindConfirmForms(FC) {
       return ok;
     };
     box.addEventListener('change', check);
+    // R1A2-REV-010: a value on a later page also needs the page box
+    const page = form.querySelector('input[name="page_seen"]');
+    const checkPage = () => {
+      if (!page) return true;
+      const msg = form.querySelector(`.msg[data-for="${CSS.escape(page.id)}"]`);
+      if (msg) msg.textContent = page.checked ? '' : `Go to page ${page.dataset.page} and compare the value there first.`;
+      page.setAttribute('aria-invalid', page.checked ? 'false' : 'true');
+      return page.checked;
+    };
+    if (page) page.addEventListener('change', checkPage);
     form.addEventListener('submit', (ev) => {
       if (ev.submitter && ev.submitter.value === 'REJECT') return;
-      if (!check()) ev.preventDefault();
+      const a = check();
+      const b = checkPage();
+      if (!a || !b) ev.preventDefault();
     });
   }
 }
@@ -186,6 +225,12 @@ export function confirmInput(form, valid) {
   }
   if (decision === 'CONFIRM' && !valid('F-077', form.get('confirm') === 'true')) return { refused: 'F-077' };
   const d = { value_id: ids[1], decision, value_sha256: sha };
+  // R1A2-REV-010: the page the user says they compared the value on; K3 checks it against the value's page
+  const seen = form.get('page_seen');
+  if (seen !== null && seen !== undefined) {
+    if (!/^[1-9][0-9]{0,5}$/.test(String(seen))) return { refused: 'Malformed request.' };
+    if (decision === 'CONFIRM') d.page_seen = Number(seen);
+  }
   if (decision === 'REJECT') d.reason = REJECT_REASON;
   return { input: { record_id: ids[0], decisions: [d] } };
 }
@@ -268,7 +313,32 @@ function linkHtml(k) {
   return `<li>${parts.join('<br>')}</li>`;
 }
 
-export function traceHtml(r, cid) {
+// R1A2-REV-007: how the figure was obtained, in words, and for an entered figure the user's attestation or its form
+function originHtml(t, o, csrf, cid) {
+  if (t.formula === 'COPY@1') return '<p>The figure is the amount of the record it cites; it is recomputed from that record.</p>';
+  if (t.formula === 'UNVERIFIED@1') {
+    return '<p><strong>The figure differs from the record it cites.</strong> It is never exported and cannot be attested; '
+      + 'ask your AI assistant to write a superseding line that cites the right record.</p>';
+  }
+  const a = t.attestation;
+  if (a && a.valid) {
+    return `<p>The figure was entered, not copied from a record, and you attested it on ${e(a.attested_at)}: `
+      + `${e(a.reason)}</p>`;
+  }
+  if (o.current === false) return '<p>The figure was entered and is superseded; it needs no attestation.</p>';
+  return '<p><strong>The figure was entered, not copied from a record: no record recomputes it.</strong> The workpaper '
+    + 'is exported only after you attest it. Check the figure against the cited records below first.</p>'
+    + `<form method="post" action="/app/trace/attest" class="attest-figure">`
+    + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('line_id', t.output_id)}${hidden('trace_id', t.trace_id)}`
+    + `${hidden('value_minor', t.value_minor)}${hidden('currency', t.currency)}`
+    + `<label for="attest-reason">Why this figure (${e(t.value_minor)} ${e(t.currency)}, minor units) is right `
+    + '<small>F-157</small></label><br>'
+    + '<input type="text" name="reason" id="attest-reason" maxlength="500" size="80" data-rule="F-157" required> '
+    + '<span class="msg" data-for="attest-reason"></span> <button>Attest this figure</button></form>'
+    + '<script type="module" src="/app/assets/attest.js"></script>';
+}
+
+export function traceHtml(r, cid, csrf = '') {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
   const t = r.trace ?? {};
   const o = r.output ?? {};
@@ -278,6 +348,41 @@ export function traceHtml(r, cid) {
     body: `<p>Figure ${e(t.figure)} = ${e(t.value_minor)} ${e(t.currency)} (minor units), computed ${e(t.formula)}; `
       + `rule or rate: ${rule}.</p><p>Workpaper line ${e(o.line_no)}${o.current === false ? ' (superseded)' : ''}: `
       + `<a href="/app/c/${e(cid)}/wp/${e(o.workpaper_id)}">open the workpaper</a>.</p>`
+      + originHtml(t, o, csrf, cid)
       + `<h2>Cited records</h2><ul>${(r.links ?? []).map(linkHtml).join('')}</ul>` + back(cid),
   };
+}
+
+// The POST's input to figure_attest, or a refusal (F-157 checked here and again by K3)
+export function attestInput(form, valid) {
+  const ids = ['line_id', 'trace_id'].map((k) => String(form.get(k) ?? ''));
+  const minor = String(form.get('value_minor') ?? '');
+  const currency = String(form.get('currency') ?? '');
+  if (!ids.every((x) => UUID_RE.test(x)) || !/^-?[0-9]{1,16}$/.test(minor) || !/^[A-Z]{3}$/.test(currency)) {
+    return { refused: 'Malformed request.' };
+  }
+  const reason = String(form.get('reason') ?? '').trim();
+  if (!valid('F-157', reason)) return { refused: 'F-157' };
+  return { input: { line_id: ids[0], trace_id: ids[1], value_minor: Number(minor), currency, reason } };
+}
+
+// The browser part of the attestation form: the same check code and rule file as K3 (F-157)
+function bindAttestForms(FC) {
+  for (const form of document.querySelectorAll('form.attest-figure')) {
+    const box = form.querySelector('input[data-rule="F-157"]');
+    const check = () => {
+      const ok = FC.valid(box.dataset.rule, box.value.trim());
+      const msg = form.querySelector(`.msg[data-for="${CSS.escape(box.id)}"]`);
+      if (msg) msg.textContent = ok ? '' : FC.message(box.dataset.rule);
+      box.setAttribute('aria-invalid', ok ? 'false' : 'true');
+      return ok;
+    };
+    box.addEventListener('input', check);
+    form.addEventListener('submit', (ev) => { if (!check()) ev.preventDefault(); });
+  }
+}
+
+export function attestScript() {
+  return `const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
+    + `(${bindAttestForms.toString()})(FC);\n`;
 }

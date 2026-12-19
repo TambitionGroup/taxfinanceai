@@ -55,7 +55,7 @@ def fx(tmp_path_factory, bootstrapped):
     fixture = {"binding": inst.sql("SELECT public.tfai_op_instance_binding()")[0][0], "code": code,
                "backup_dsn": _uri(bk_login(inst)), "app_dsn": _uri(inst.app_dsn()), "super_dsn": inst.super_url(),
                "out": str(out), "dir": str(tmp / "files"), "mapping_id": smap, "accounts": accounts,
-               "cid": cid, "cred": inst.cred(owner)}
+               "cid": cid, "cred": inst.cred(owner), "web": inst.web_session(owner)}
     yield {"inst": inst, "env": dict(os.environ, TFAI_K4X_FIXTURE=json.dumps(fixture)), "out": out,
            "manifest": manifest, "dir": tmp / "files"}
 
@@ -119,9 +119,9 @@ def test_the_agent_reads_every_fixture_and_one_statement_agrees_in_three_forms(f
     summary = json.loads(fx["out"].read_text(encoding="utf-8"))
     assert summary["statements"] == 2 and summary["derived"] >= 13
     assert {r["outcome"]: r["n"] for r in summary["containers"]} == {"EXPANDED": 7, "HOST_PATH": 3, "REFUSED": 9}
-    # K3 refused one signed call, the member over the nesting bound; every container closed
-    assert inst.sql("SELECT detail->>'code', detail->>'method' FROM tfai_audit_event WHERE action = 'AGENT_REFUSED'") == [
-        ("E-CONTAINER-LIMIT", "agent_derived_register")]
+    # K3 refused no signed call: the agent refuses the archive three deep before it reads it (R1A2-REV-004), so K3's own
+    # nesting bound is not reached; every container closed
+    assert inst.sql("SELECT detail->>'code', detail->>'method' FROM tfai_audit_event WHERE action = 'AGENT_REFUSED'") == []
     assert inst.sql("SELECT count(*) FROM tfai_source_record s WHERE s.integrity_state = 'VERIFIED' "
                     "AND public.tfai_format_family(s.media_type) IS NOT NULL AND NOT EXISTS "
                     "(SELECT 1 FROM tfai_container c WHERE c.source_id = s.id)")[0][0] == 0

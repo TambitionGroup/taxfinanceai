@@ -30,7 +30,7 @@ export const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-// A ZIP archive of the given entries ([name, bytes, { store, encrypted, usize }]): deflated unless store; encrypted sets
+// A ZIP archive of the given entries ([name, bytes, { store, encrypted, usize, crc }]): deflated unless store; encrypted sets
 // the flag only (the archive is not readable then); usize overrides the size the central directory declares.
 export function makeZip(entries) {
   const locals = [];
@@ -45,11 +45,11 @@ export function makeZip(entries) {
     const usize = o.usize ?? raw.length;
     const lh = Buffer.alloc(30);
     lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(flags, 6); lh.writeUInt16LE(method, 8);
-    lh.writeUInt32LE(crc32(raw), 14); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(usize, 22);
+    lh.writeUInt32LE(o.crc ?? crc32(raw), 14); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(usize, 22);
     lh.writeUInt16LE(nm.length, 26);
     const ch = Buffer.alloc(46);
     ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(flags, 8);
-    ch.writeUInt16LE(method, 10); ch.writeUInt32LE(crc32(raw), 16); ch.writeUInt32LE(body.length, 20);
+    ch.writeUInt16LE(method, 10); ch.writeUInt32LE(o.crc ?? crc32(raw), 16); ch.writeUInt32LE(body.length, 20);
     ch.writeUInt32LE(usize, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
     locals.push(lh, nm, body);
     central.push(ch, nm);
@@ -648,4 +648,91 @@ export function loadScript(paths, globals) {
   const ctx = vm.createContext({ ...globals });
   for (const path of [paths].flat()) vm.runInContext(readFileSync(path, 'utf8'), ctx, { filename: path.split('/').pop() });
   return ctx;
+}
+
+// An OLE compound file (MS-CFB version 3, 512-byte sectors) of the given tree ([{ name, data } | { name, children }]):
+// streams under 4096 bytes in the mini stream, the rest in regular sectors; every storage's children chained through
+// their right siblings. For the Word and workbook readers of the agent (R1A2-REV-006, REV-013). Synthetic only.
+export function makeCfb(tree) {
+  const SS = 512;
+  const END = 0xfffffffe;
+  const FREE = 0xffffffff;
+  const dir = [{ name: 'Root Entry', type: 5, left: FREE, right: FREE, child: FREE, start: END, size: 0, data: null }];
+  const add = (nodes) => {
+    const ids = nodes.map((nd) => {
+      const id = dir.length;
+      dir.push({ name: nd.name, type: nd.children ? 1 : 2, left: FREE, right: FREE, child: FREE, start: END, size: 0,
+                 data: nd.children ? null : Buffer.from(nd.data ?? '') });
+      if (nd.children) dir[id].child = add(nd.children);
+      return id;
+    });
+    ids.forEach((id, i) => { dir[id].right = ids[i + 1] ?? FREE; });
+    return ids.length ? ids[0] : FREE;
+  };
+  dir[0].child = add(tree);
+  const mini = [];
+  const miniFat = [];
+  const bigs = [];
+  for (const d of dir.slice(1)) {
+    if (d.type !== 2) continue;
+    d.size = d.data.length;
+    if (d.size === 0) continue;
+    if (d.size < 4096) {
+      const first = mini.length / 64;
+      const n = Math.ceil(d.size / 64);
+      for (let i = 0; i < n; i++) miniFat.push(i + 1 < n ? first + i + 1 : END);
+      mini.push(...Buffer.concat([d.data, Buffer.alloc(n * 64 - d.size)]));
+      d.start = first;
+    } else {
+      bigs.push(d);
+    }
+  }
+  const dirSecs = Math.ceil(dir.length / 4);
+  const mfSecs = Math.ceil((miniFat.length * 4) / SS);
+  const miniSecs = Math.ceil(mini.length / SS);
+  let next = 1;  // sector 0 is the FAT
+  const fat = [0xfffffffd];
+  const alloc = (count) => {
+    const first = next;
+    for (let i = 0; i < count; i++) fat.push(i + 1 < count ? next + i + 1 : END);
+    next += count;
+    return count ? first : END;
+  };
+  const dirStart = alloc(dirSecs);
+  const mfStart = alloc(mfSecs);
+  dir[0].start = alloc(miniSecs);
+  dir[0].size = mini.length;
+  for (const d of bigs) d.start = alloc(Math.ceil(d.size / SS));
+  if (fat.length > SS / 4) throw new Error('makeCfb: more than one FAT sector');
+  while (fat.length < SS / 4) fat.push(FREE);
+  const header = Buffer.alloc(512);
+  Buffer.from('d0cf11e0a1b11ae1', 'hex').copy(header, 0);
+  header.writeUInt16LE(0x3e, 24); header.writeUInt16LE(3, 26); header.writeUInt16LE(0xfffe, 28);
+  header.writeUInt16LE(9, 30); header.writeUInt16LE(6, 32); header.writeUInt32LE(1, 44);
+  header.writeUInt32LE(dirStart, 48); header.writeUInt32LE(4096, 56);
+  header.writeUInt32LE(mfSecs ? mfStart : END, 60); header.writeUInt32LE(mfSecs, 64);
+  header.writeUInt32LE(END, 68); header.writeUInt32LE(0, 72);
+  for (let i = 0; i < 109; i++) header.writeUInt32LE(i === 0 ? 0 : FREE, 76 + i * 4);
+  const fatSec = Buffer.alloc(SS);
+  fat.forEach((v, i) => fatSec.writeUInt32LE(v, i * 4));
+  const dirBuf = Buffer.alloc(dirSecs * SS);
+  dir.forEach((d, i) => {
+    const o = i * 128;
+    const nm = Buffer.from(d.name, 'utf16le');
+    nm.copy(dirBuf, o);
+    dirBuf.writeUInt16LE(nm.length + 2, o + 64);
+    dirBuf[o + 66] = d.type;
+    dirBuf[o + 67] = 1;
+    dirBuf.writeUInt32LE(d.left, o + 68); dirBuf.writeUInt32LE(d.right, o + 72); dirBuf.writeUInt32LE(d.child, o + 76);
+    dirBuf.writeUInt32LE(d.start, o + 116); dirBuf.writeUInt32LE(d.size, o + 120);
+  });
+  for (let i = dir.length; i < dirSecs * 4; i++) {
+    const o = i * 128;
+    dirBuf.writeUInt32LE(FREE, o + 68); dirBuf.writeUInt32LE(FREE, o + 72); dirBuf.writeUInt32LE(FREE, o + 76);
+  }
+  const mfBuf = Buffer.alloc(mfSecs * SS, 0xff);
+  miniFat.forEach((v, i) => mfBuf.writeUInt32LE(v, i * 4));
+  const miniBuf = Buffer.concat([Buffer.from(mini), Buffer.alloc(miniSecs * SS - mini.length)]);
+  const bigBufs = bigs.map((d) => Buffer.concat([d.data, Buffer.alloc(Math.ceil(d.size / SS) * SS - d.size)]));
+  return Buffer.concat([header, fatSec, dirBuf, mfBuf, miniBuf, ...bigBufs]);
 }

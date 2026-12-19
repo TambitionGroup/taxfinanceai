@@ -22,7 +22,7 @@ from .test_wp03_exceptions import STATEMENT, ok, pdf, reading, val
 from .test_wp09a_backup import binding_of
 from .test_worker import _uri, run_node
 
-NODE_TESTS = 9
+NODE_TESTS = 11
 REGION = {"x": 0.55, "y": 0.62, "w": 0.3, "h": 0.04}
 
 
@@ -33,9 +33,7 @@ def sha(text):
 def session(inst, user):
     """A web session of ``user`` opened as the Worker opens one: the cookie token, and the CSRF token derived from it
     (worker/src/web.js csrfOf), each stored only as a SHA-256."""
-    sub = f"google-wp03w-{secrets.token_hex(6)}"
-    inst.sql("SELECT tfai_op_identity_bind(%s::jsonb)",
-             [json.dumps({"email": user["email"], "subject_sha256": sha(sub), "bound_by": "operator"})])
+    sub = inst.web_subject(user)  # the one Google subject bound to the user (b19_world)
     b = json.dumps(binding_of(inst))
     token = secrets.token_urlsafe(32)
     csrf = sha(f"csrf:{token}")
@@ -63,6 +61,8 @@ def vw(tmp_path_factory, bootstrapped):
     for v in pend:
         if v["key"] == "closing_balance":
             v["locator"] = {"page": 1, "line": 30, "region": REGION}
+        if v["key"] == "line.2.amount":  # R1A2-REV-010: a value on page two
+            v["locator"] = {"page": 2, "line": 3, "region": REGION}
     pend.append(val("line.1.description", '<script>alert("x")</script> Synthetic deposit', 10))
     pvals, prec, psrc = reading(a, pend, confirm=False)
     # 2. a statement whose closing balance does not follow: BALANCE_MISMATCH (open)
@@ -85,6 +85,10 @@ def vw(tmp_path_factory, bootstrapped):
     line = ok(inst.call(a.owner, "workpaper_line_add", company_id=a.cid, workpaper_id=wp, category="Synthetic",
                         description="Synthetic closing balance", amount="1150.00", currency="CAD",
                         source_type="EXTRACTED_VALUE", source_id=cvals["closing_balance"]))["line_id"]
+    # R1A2-REV-007: a figure the user entered (an assumption), exported only once attested in the Trace view
+    entered = ok(inst.call(a.owner, "workpaper_line_add", company_id=a.cid, workpaper_id=wp, category="Synthetic",
+                           description="Synthetic fee estimate", amount="12.50", currency="CAD",
+                           assumption_text="Synthetic estimate of the March fee"))["line_id"]
     # company B: a reading of its own (never reachable from company A's pages)
     _, brec, _ = reading(b, confirm=False)
     token = session(inst, a.owner)
@@ -93,10 +97,11 @@ def vw(tmp_path_factory, bootstrapped):
                "pending": {"record_id": prec["record_id"], "copy_file_id": psrc["copy_file_id"],
                            "values": {v["key"]: {"value_id": v["value_id"], "value_sha256": v["value_sha256"]}
                                       for v in prec["values"]}},
-               "b_record": brec["record_id"], "workpaper": wp, "line": line, "source_sha256": csrc["sha256"],
+               "b_record": brec["record_id"], "workpaper": wp, "line": line, "entered": entered,
+               "source_sha256": csrc["sha256"],
                "copy_file_id": csrc["copy_file_id"], "region": REGION}
     env = dict(os.environ, TFAI_WP03_WEB_FIXTURE=json.dumps(fixture, default=str))
-    yield {"inst": inst, "a": a, "b": b, "env": env, "pending": prec, "pvals": pvals}
+    yield {"inst": inst, "a": a, "b": b, "env": env, "pending": prec, "pvals": pvals, "wp": wp, "entered": entered}
 
 
 @pytest.mark.req("INT-015")
@@ -113,19 +118,27 @@ def test_the_confirmation_worklist_and_trace_views_through_the_worker(vw):
                          "coalesce(rejected_reason, '') FROM tfai_extracted_value WHERE record_id = %s",
                          [vw["pending"]["record_id"]]))
     assert rows["closing_balance"] == f"CONFIRMED:{a.owner['id']}:", rows
+    # R1A2-REV-010: the page-two value was confirmed only once the page box named page two
+    assert rows["line.2.amount"] == f"CONFIRMED:{a.owner['id']}:", rows
     assert rows["opening_balance"] == \
         "REJECTED::The user found in the web view that the value does not match the document.", rows
-    rest = {k: v for k, v in rows.items() if k not in ("closing_balance", "opening_balance")}
+    rest = {k: v for k, v in rows.items() if k not in ("closing_balance", "opening_balance", "line.2.amount")}
     assert rest and all(v in ("EXTRACTED::", "VALIDATED::") for v in rest.values()), rows
     audit = inst.sql("SELECT detail->>'confirmed', detail->>'rejected' FROM tfai_audit_event "
                      "WHERE action = 'EXTRACTION_CONFIRM' AND subject_ref = %s ORDER BY id",
                      ["extraction_record:" + vw["pending"]["record_id"]])
-    assert audit == [("1", "0"), ("0", "1")], audit
+    assert audit == [("1", "0"), ("0", "1"), ("1", "0")], audit
+    # R1A2-REV-007: the entered figure was attested once, through the Worker, with the reason typed in the form; the
+    # workpaper now exports
+    assert inst.sql("SELECT a.value_minor, a.currency, a.reason, a.attested_by FROM tfai_figure_attestation a "
+                    "JOIN tfai_figure_trace t ON t.id = a.trace_id WHERE t.output_id = %s", [vw["entered"]]) == [
+        (1250, "CAD", "Synthetic: the fee schedule of the bank", a.owner["id"])]
+    assert ok(inst.call(a.owner, "workpaper_export", company_id=a.cid, workpaper_id=vw["wp"]))["trace"][1]["attested"]
 
 
 @pytest.mark.req("OPS-001")
 def test_the_web_channel_reaches_the_view_tools_and_no_other_wp03_tool(vw):
-    """The web channel's tool list (tfai_call_entry_app): the six tools of the three views pass to the session check;
+    """The web channel's tool list (tfai_call_entry_app): the seven tools of the three views pass to the session check;
     submitting a reading, raising, resolving or dispositioning an exception and the parse request stay in the AI chat."""
     inst = vw["inst"]
     b = json.dumps(binding_of(inst))
@@ -134,7 +147,7 @@ def test_the_web_channel_reaches_the_view_tools_and_no_other_wp03_tool(vw):
         return inst.sql("SELECT tfai_call_entry_app(%s::jsonb, %s, %s) ->> 'code'", [b, "0" * 64, tool])[0][0]
 
     for tool in ("extraction_get", "extraction_confirm", "exception_list", "workpaper_list", "workpaper_get",
-                 "figure_trace", "intake_status", "proposal_decide"):
+                 "figure_trace", "figure_attest", "intake_status", "proposal_decide"):
         assert entry(tool) == "E-WEB-SESSION", tool
     for tool in ("extraction_submit", "exception_raise", "exception_resolve", "exception_disposition",
                  "exception_threshold_set", "statement_balance_confirm", "parse_request", "dependency_status",
@@ -152,7 +165,7 @@ def test_extraction_get_lists_the_readings_that_wait_for_confirmation(vw):
     got = ok(listed(a, review="NEEDS_CONFIRMATION"))["records"]
     # the pending reading of A only: the confirmed readings and B's reading are not listed
     assert [r["record_id"] for r in got] == [vw["pending"]["record_id"]], got
-    assert got[0]["pending"] == len([v for v in vw["pending"]["values"] if v["present"]]) - 2
+    assert got[0]["pending"] == len([v for v in vw["pending"]["values"] if v["present"]]) - 3
     assert set(got[0]) == {"record_id", "source_id", "kind", "method", "binding", "created_at", "pending"}
     assert len(ok(listed(b, review="NEEDS_CONFIRMATION"))["records"]) == 1
     for bad in ({"review": "ALL"}, {"review": None}, {"review": "NEEDS_CONFIRMATION", "record_id": vw["pending"]["record_id"]},

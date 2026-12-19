@@ -51,6 +51,7 @@ DECLARE
   v_rec uuid := public.tfai_uuid(p ->> 'record_id');
   v_src uuid := public.tfai_uuid(p ->> 'source_id');
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
   IF v_rec IS NOT NULL THEN
     PERFORM 1 FROM public.tfai_extraction_record WHERE company_id = p_company AND id = v_rec;
     IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;

@@ -113,6 +113,52 @@ class Inst:
             return c.execute("SELECT tfai_api_call(%s, %s::jsonb, %s::jsonb)",
                              [tool, json.dumps(self.cred(user)), json.dumps(inp, default=str)]).fetchone()[0]
 
+    def web_call(self, user, tool, **inp):
+        """A tool call through the web channel, as the Worker sends it (tfai_web_call: the user's web session, the
+        installation binding): the user's own act in the web app (R1A2-REV-002). One bound synthetic Google identity
+        and one session per user; a session lost to a restore or a new deployment epoch is opened again."""
+        for attempt in (0, 1):
+            w = self.web_session(user, fresh=bool(attempt))
+            with psycopg.connect(self.app_dsn(), autocommit=True) as c:
+                res = c.execute("SELECT tfai_web_call(%s::jsonb, %s, %s, %s::jsonb)",
+                                [w["binding"], w["token"], tool, json.dumps(inp, default=str)]).fetchone()[0]
+            if res.get("code") not in ("E-WEB-SESSION", "E-BINDING-MISMATCH"):
+                return res
+        return res
+
+    def web_session(self, user, fresh=False):
+        """The user's web session as the Worker holds it: {"binding": the installation binding (JSON text), "token": the
+        SHA-256 of the session token}, for tfai_web_call. Opened once per user, again when fresh."""
+        def sha(text):
+            return hashlib.sha256(text.encode()).hexdigest()
+
+        webs = self.__dict__.setdefault("_webs", {})
+        if user["id"] not in webs or fresh:
+            sub = self.web_subject(user)
+            b = self.sql("SELECT tfai_op_instance_binding()")[0][0]
+            binding = json.dumps({"instance_uid": b["instance_uid"], "contract_digest": b["contract_digest"],
+                                  "schema_head_min": b["schema_head"], "schema_head_max": b["schema_head"],
+                                  "deploy_epoch": b["deploy_epoch"], "data_class": b["data_class"]})
+            token = secrets.token_urlsafe(32)
+            with psycopg.connect(self.app_dsn(), autocommit=True) as c:
+                r = c.execute("SELECT tfai_web_session_open(%s::jsonb, %s, %s, %s)",
+                              [binding, sha(sub), sha(token), sha(sha(f"csrf:{token}"))]).fetchone()[0]
+            assert r["ok"], r
+            webs[user["id"]] = {"binding": binding, "token": sha(token)}
+        return webs[user["id"]]
+
+    def web_subject(self, user):
+        """The synthetic Google subject bound to ``user`` (one per user: a second binding is E-SIGNIN-CONFLICT)."""
+        subs = self.__dict__.setdefault("_subs", {})
+        if user["id"] not in subs:
+            subs[user["id"]] = f"google-b19-{secrets.token_hex(6)}"
+            self.sql("SELECT tfai_op_identity_bind(%s::jsonb)",
+                     [json.dumps({"email": user["email"],
+                                  "subject_sha256": hashlib.sha256(subs[user["id"]].encode()).hexdigest(),
+                                  "bound_by": "operator"})])
+        return subs[user["id"]]
+        return res
+
     def ok(self, user, tool, **inp):
         res = self.call(user, tool, **inp)
         assert res.get("ok") is True, (tool, res)

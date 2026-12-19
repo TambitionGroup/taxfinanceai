@@ -121,8 +121,39 @@ test('Confirmation POST: a rejection needs no box and records the fixed reason; 
   // the confirmed and rejected values no longer offer a form
   const html = await (await get(`/app/c/${A}/confirm/${P.record_id}`)).text();
   assert.equal((html.match(/action="\/app\/extraction\/confirm"/g) ?? []).length, Object.keys(P.values).length - 2);
+  assert.ok(html.includes('This value is on page 2.'));
   assert.ok(html.includes('CONFIRMED, usable') && html.includes('REJECTED'));
 });
+
+test('Confirmation of a value on page two: the outline is a locator only; confirmed only with the page box (R1A2-REV-010)',
+  async () => {
+    let html = await (await get(`/app/c/${A}/confirm/${P.record_id}`)).text();
+    assert.ok(html.includes('<title>Locator only, not the document: the marked area of page 2</title>'), html);
+    assert.ok(html.includes('<small>Locator only, not the document</small>'));
+    assert.ok(html.includes('<th>Where on the page</th>') && !html.includes('Image region'));
+    const form = html.match(new RegExp(`<form [^>]*id="v-${P.values['line.2.amount'].value_id}">([\\s\\S]*?)</form>`));
+    assert.ok(form, html);
+    assert.ok(form[1].includes('<strong>This value is on page 2.</strong> The document frame opens at page 1'));
+    assert.ok(form[1].includes(`<a href="https://drive.google.com/file/d/${P.copy_file_id}/view"`));
+    assert.ok(form[1].includes('name="page_seen" value="2"'));
+    // a page-one value has no page box
+    const one = html.match(new RegExp(`<form [^>]*id="v-${P.values.period_end.value_id}">([\\s\\S]*?)</form>`));
+    assert.ok(one && !one[1].includes('page_seen'));
+    const js = await (await worker.fetch(new Request(`${ORIGIN}/app/assets/confirm.js`), env, ctx)).text();
+    assert.ok(js.includes('page_seen') && js.includes('compare the value there first'));
+    // without the page box, or naming another page, K3 refuses; a malformed page is refused by the Worker
+    let res = await decide('line.2.amount', 'CONFIRM', { confirm: 'true' });
+    assert.equal(res.status, 409);
+    assert.ok((await res.text()).includes('E-PAGE-NOT-SEEN'));
+    res = await decide('line.2.amount', 'CONFIRM', { confirm: 'true', page_seen: '1' });
+    assert.equal(res.status, 409);
+    res = await decide('line.2.amount', 'CONFIRM', { confirm: 'true', page_seen: 'two' });
+    assert.equal(res.status, 400);
+    res = await decide('line.2.amount', 'CONFIRM', { confirm: 'true', page_seen: '2' });
+    assert.equal(res.status, 200, await res.clone().text());
+    html = await (await get(`/app/c/${A}/confirm/${P.record_id}`)).text();
+    assert.ok(!html.includes(`id="v-${P.values['line.2.amount'].value_id}"`));
+  });
 
 test('Worklist and exceptions: open and dispositioned exceptions with their state labels', async () => {
   const res = await get(`/app/c/${A}/exceptions`);
@@ -157,6 +188,41 @@ test('Trace: from the workpaper list to a figure, its trace and the source page 
   assert.equal((await get(`/app/c/${FX.b}/workpapers`)).status, 404);
 });
 
+test('Trace: an entered figure is attested by the user in the view, with a reason (R1A2-REV-007)', async () => {
+  const path = `/app/c/${A}/trace/${FX.entered}`;
+  let html = await (await get(path)).text();
+  assert.ok(html.includes('computed ENTERED@1'), html);
+  assert.ok(html.includes('The figure was entered, not copied from a record: no record recomputes it.'));
+  const form = html.match(/<form method="post" action="\/app\/trace\/attest" class="attest-figure">([\s\S]*?)<\/form>/);
+  assert.ok(form, html);
+  const field = (n) => form[1].match(new RegExp(`name="${n}" value="([^"]*)"`))[1];
+  const base = { company_id: A, line_id: field('line_id'), trace_id: field('trace_id'), value_minor: field('value_minor'),
+                 currency: field('currency') };
+  assert.deepEqual([base.line_id, base.value_minor, base.currency], [FX.entered, '1250', 'CAD']);
+  assert.ok(form[1].includes('data-rule="F-157"'));
+  const js = await (await get('/app/assets/attest.js')).text();
+  assert.ok(js.includes('F-157') && js.includes('attest-figure'));
+  // F-157 in the Worker: no reason, or a control character; a changed value is refused by K3
+  let res = await post('/app/trace/attest', { ...base, reason: '' });
+  assert.equal(res.status, 400);
+  res = await post('/app/trace/attest', { ...base, reason: 'Synthetic\u0007' });
+  assert.equal(res.status, 400);
+  res = await post('/app/trace/attest', { ...base, value_minor: '1251', reason: 'Synthetic: changed value' });
+  assert.equal(res.status, 409);
+  assert.ok((await res.text()).includes('E-VALUE-CHANGED'));
+  res = await post('/app/trace/attest', { ...base, csrf: 'x'.repeat(64), reason: 'Synthetic: forged' });
+  assert.equal(res.status, 403);
+  res = await post('/app/trace/attest', { ...base, reason: 'Synthetic: the fee schedule of the bank' });
+  assert.equal(res.status, 200, await res.clone().text());
+  html = await (await get(path)).text();
+  assert.ok(html.includes('you attested it on') && html.includes('Synthetic: the fee schedule of the bank'), html);
+  assert.ok(!html.includes('class="attest-figure"'));
+  res = await post('/app/trace/attest', { ...base, reason: 'Synthetic: again' });
+  assert.equal(res.status, 409);
+  // a copied figure shows no form
+  assert.ok(!(await (await get(`/app/c/${A}/trace/${FX.line}`)).text()).includes('attest-figure'));
+});
+
 test('regions, Drive links and the confirmation input are checked again in the Worker', () => {
   assert.deepEqual(regionOf({ page: 1, region: FX.region }), FX.region);
   for (const region of [{ x: 0.9, y: 0, w: 0.2, h: 0.1 }, { x: 0, y: 0, w: 0, h: 0.1 }, { x: '0', y: 0, w: 0.1, h: 0.1 },
@@ -175,6 +241,15 @@ test('regions, Drive links and the confirmation input are checked again in the W
     [{ value_id: base.value_id, decision: 'CONFIRM', value_sha256: base.value_sha256 }]);
   assert.equal(confirmInput(form({ ...base, decision: 'CONFIRM', confirm: 'true', value_sha256: 'B'.repeat(64) }), valid)
     .refused, 'Malformed request.');
+  // R1A2-REV-010: the page box passes the page as a number on a confirmation only
+  assert.deepEqual(confirmInput(form({ ...base, decision: 'CONFIRM', confirm: 'true', page_seen: '2' }), valid)
+    .input.decisions[0].page_seen, 2);
+  assert.equal(confirmInput(form({ ...base, decision: 'REJECT', page_seen: '2' }), valid).input.decisions[0].page_seen,
+    undefined);
+  for (const bad of ['0', '-1', '2.5', '1e3', '', '1234567']) {
+    assert.equal(confirmInput(form({ ...base, decision: 'CONFIRM', confirm: 'true', page_seen: bad }), valid).refused,
+      'Malformed request.', bad);
+  }
 });
 
 test('signed out, the views show the sign-in page and a POST is refused', async () => {

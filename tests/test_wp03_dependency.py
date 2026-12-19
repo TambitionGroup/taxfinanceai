@@ -76,7 +76,7 @@ def reading(bk, src=None, supersedes=None):
     if supersedes:
         body["supersedes_record_id"] = supersedes
     rec = ok(i.call(bk.owner, "extraction_submit", **body))
-    rec = ok(i.call(bk.owner, "extraction_confirm", company_id=bk.cid, record_id=rec["record_id"],
+    rec = ok(i.web_call(bk.owner, "extraction_confirm", company_id=bk.cid, record_id=rec["record_id"],
                     decisions=[{"value_id": v["value_id"], "value_sha256": v["value_sha256"], "decision": "CONFIRM"}
                                for v in rec["values"] if v["present"]]))
     return {v["key"]: v["value_id"] for v in rec["values"]}, rec["record_id"], src

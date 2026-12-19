@@ -230,7 +230,7 @@ Known limitations of increment E (builder record, for the independent review):
 
 Known limitations of increment F (builder record, for the independent review):
 
-- Drive's preview shows the document from its first page; the page and region of each value are named and drawn beside it, but the frame is not scrolled to the page. Whether Drive's preview loads inside the frame depends on the user's Google session in the same browser; the link *Open the Processed copy in Google Drive* is always shown. Both are checked on the real Drive in the Owner QA run of increment G.
+- Drive's preview shows the document from its first page; the page and region of each value are named and drawn beside it, but the frame is not scrolled to the page. *Corrected after review TFAI-RR-R1A-PHASE-002 (R1A2-REV-010, D-21):* the outline is labelled a locator only, and a value on page two or later is confirmed only with the user's page box, checked by K3 (`E-PAGE-NOT-SEEN`). Whether Drive's preview loads inside the frame depends on the user's Google session in the same browser; the link *Open the Processed copy in Google Drive* is always shown. Both are checked on the real Drive in the Owner QA run of increment G.
 - A value read from a spreadsheet or a CSV has a row, sheet or cell locator and no image region; such values are usually PARSER values, which need no confirmation.
 - The page outline has A4 portrait proportions; on a landscape page the drawn box is in the right place relative to the page but the outline's shape differs.
 - Amounts are shown in minor units, as on the existing approval page; the R1b PWA formats them.

@@ -8,13 +8,19 @@ its trace alone, without the K3 trace functions:
   recomputed here: an extracted value's decimal text times ten to the currency exponent (``tfai_currency``), a statement
   line's amount signed by its effect, a manual record's amount. The result must equal the trace value and the figure of
   the output (the workpaper line).
-* ``ENTERED@1``: the figure was entered by the user, citing the record as evidence or as a marked assumption. It cannot
-  be recomputed from records; the script checks that the trace value equals the output figure and that every cited
-  record exists, and reports the figure as entered.
+* ``ENTERED@1``: the figure was entered by the user, citing a source document or a proposal as evidence, or as a marked
+  assumption (R1A2-REV-007: a figure citing an amount-bearing record is a copy or is refused). It cannot be recomputed
+  from records and is never counted as recomputed: the script checks that the trace value equals the output figure,
+  that every cited record exists, that the cited records carry no amount, and that the user's attestation
+  (``tfai_figure_attestation``) names the same value and currency; it reports the figure as entered and attested.
+  An entered figure of a current line without that attestation is reported (``UNATTESTED``); a superseded line is
+  in no output and needs none.
+* ``UNVERIFIED@1``: a figure written before the copy rule that differs from the record it cites: always reported.
 
 Usage: ``trace_recompute.py --dsn <libpq DSN> [--company <uuid>] [--sample 20] [--seed 1]``. The DSN needs to read the
 trace and record tables (the test harness passes the synthetic instance's superuser DSN; on an instance, the Operator's
-read-only connection). Prints one JSON object (checked, recomputed, entered, mismatches) and exits 1 on any mismatch.
+read-only connection). Prints one JSON object (checked, recomputed, entered, superseded_entered, mismatches) and exits 1
+on any mismatch.
 Synthetic data only in tests; nothing is written.
 """
 from __future__ import annotations
@@ -27,6 +33,7 @@ from decimal import Decimal, InvalidOperation
 
 import psycopg
 
+AMOUNT_KINDS = {"EXTRACTED_VALUE", "TXN_LINE", "MANUAL_RECORD"}  # a figure citing one is a copy of its amount
 LINK_TABLE = {"SOURCE": "tfai_source_record", "TXN_LINE": "tfai_txn_line", "MANUAL_RECORD": "tfai_manual_record",
               "PROPOSAL": "tfai_proposal", "EXTRACTED_VALUE": "tfai_extracted_value"}
 
@@ -67,17 +74,18 @@ def record_exists(cur, company, kind, rid):
 
 
 def check(dsn, company=None, sample=20, seed=1):
-    out = {"checked": 0, "recomputed": 0, "entered": 0, "mismatches": []}
+    out = {"checked": 0, "recomputed": 0, "entered": 0, "superseded_entered": 0, "mismatches": []}
     with psycopg.connect(dsn) as conn:
         conn.read_only = True
         cur = conn.cursor()
         q = ("SELECT t.company_id::text, t.id::text, t.output_id::text, t.value_minor, t.currency, t.formula, "
-             "l.amount_minor, l.currency FROM tfai_figure_trace t JOIN tfai_workpaper_line l "
+             "l.amount_minor, l.currency, NOT EXISTS (SELECT 1 FROM tfai_workpaper_line n WHERE n.company_id = "
+             "l.company_id AND n.supersedes_id = l.id) FROM tfai_figure_trace t JOIN tfai_workpaper_line l "
              "ON l.company_id = t.company_id AND l.id = t.output_id WHERE t.output_kind = 'WORKPAPER_LINE'")
         rows = cur.execute(q + (" AND t.company_id = %s" if company else "") + " ORDER BY t.id",
                            [company] if company else []).fetchall()
         rng = random.Random(seed)
-        for co, tid, out_id, value, currency, formula, line_amount, line_currency in (
+        for co, tid, out_id, value, currency, formula, line_amount, line_currency, current in (
                 rng.sample(rows, min(sample, len(rows)))):
             out["checked"] += 1
             links = cur.execute("SELECT link_kind, link_id::text FROM tfai_figure_trace_link "
@@ -96,7 +104,18 @@ def check(dsn, company=None, sample=20, seed=1):
                 else:
                     out["recomputed"] += 1
             elif formula == "ENTERED@1":
-                out["entered"] += 1
+                att = cur.execute("SELECT value_minor, currency FROM tfai_figure_attestation "
+                                  "WHERE company_id = %s AND trace_id = %s", [co, tid]).fetchone()
+                if any(k in AMOUNT_KINDS for k, _ in links):
+                    problem = "ENTERED_FROM_AMOUNT_RECORD"
+                elif att == (value, currency):
+                    out["entered"] += 1
+                elif current:
+                    problem = "UNATTESTED"
+                else:
+                    out["superseded_entered"] += 1
+            elif formula == "UNVERIFIED@1":
+                problem = "UNVERIFIED"
             else:
                 problem = "UNKNOWN_FORMULA"
             if problem:

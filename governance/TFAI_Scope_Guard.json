@@ -171,6 +171,10 @@
    "effect": "RECORD",
    "note": "WP-03 FU-3 (INT-015): records what an AI host read from a verified source's Processed copy; K3 decides binding, method and states; nothing is used before the user confirms it"
   },
+  "figure_attest": {
+   "effect": "DECISION",
+   "note": "WP-03 FU-32 item 6 (R1A2-REV-007, NFR-021, F-157): the user's attestation, in the web Trace view only, of a figure entered without an amount-bearing record, bound to the trace, the value and the currency the page showed, with a reason; K3 refuses it on any other channel"
+  },
   "figure_trace": {
    "effect": "READ",
    "note": "WP-03 FU-32 (NFR-021, DOC-005): the trace of one workpaper line figure of the selected company and its chain to the source document, its SHA-256 and its custody copy revision"
@@ -432,6 +436,10 @@
    "effect": "TOOL_DISPATCH",
    "note": "Prefix dispatch to the web approval application (worker/src/web.js)"
   },
+  "/app/assets/attest.js": {
+   "effect": "READ",
+   "note": "Static browser script of the WP-03 Trace view: the shared field rule check of the F-157 attestation reason (FU-11 item 0)"
+  },
   "/app/assets/confirm.js": {
    "effect": "READ",
    "note": "Static browser script of the WP-03 Confirmation view: the shared field rule check of the F-077 box (FU-11 item 0)"
@@ -572,6 +580,10 @@
     "docs.google.com"
    ],
    "note": "OPS-013 status view: the Daily Log location by path and, when configured, its link; the backup sets and the reset log with its Daily Log entries (backup_status)"
+  },
+  "/app/trace/attest": {
+   "effect": "DECISION",
+   "note": "figure_attest (WP-03 FU-32 item 6, R1A2-REV-007, F-157): the user's attestation of one entered figure with a reason, bound to the trace, value and currency the Trace view showed; K3 decides"
   },
   "/authorize": {
    "effect": "AUTHENTICATION",
@@ -1093,8 +1105,8 @@
     "`/wp/`"
    ],
    "names": {
-    "addEventListener": 2,
-    "export": 15,
+    "addEventListener": 5,
+    "export": 18,
     "import": 3,
     "trace": 1
    },
@@ -1154,7 +1166,7 @@
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
-    "./review_view.js: CONFIRM_FRAME_SRC, confirmInput, confirmListHtml, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
+    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./settings_view.js: contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript",
     "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
    ],
@@ -1174,6 +1186,7 @@
     "`/reset\">Reset, archive or delete</a></p>`",
     "`/settings\">Back to Settings</a></p>`",
     "`/settings\">Settings</a> · `",
+    "`/trace/`",
     "`/workpapers\">Workpapers and trace</a> · `"
    ],
    "names": {
@@ -1246,6 +1259,9 @@
   "k4/intake.js": {
    "literals": [
     "'/'",
+    "'/'",
+    "'/'",
+    "'/'",
     "'/agent/v1/'",
     "'/body.pdf'",
     "'/body.txt'",
@@ -1253,15 +1269,24 @@
     "'TFAI_K2_URL must be https://<worker host> without a path'",
     "'https://www.googleapis.com/drive/v3/files/'",
     "/(^|\\/)(vbaProject\\.bin|vbaData\\.xml)$/",
-    "/<(script|style|iframe|object|embed|applet|noscript|template|svg|math|title|head)\\b[\\s\\S]*?<\\/\\1\\s*>/",
-    "/<\\/?(script|style|iframe|frame|frameset|object|embed|applet|link|meta|base|form|input|button|select|textarea|img|picture|video|audio|source|track|svg|math|html|head|body)\\b[^>]*>/",
+    "/(^|\\/)vbaProject\\.bin$/",
+    "/<(\\w+:)?f[\\s>\\/]/",
+    "/\\/$/",
+    "/\\/$/",
     "/\\/$/",
     "/\\/+$/",
+    "/\\/\\s*$/",
     "/^.*[\\/\\\\]/",
+    "/^<(\\/?)([A-Za-z][A-Za-z0-9:_-]{0,40})/",
+    "/^<[!?\\/]/",
     "/^[A-Za-z0-9+\\/]*={0,2}$/",
     "/^[a-z0-9.+-]+\\/[a-z0-9.+-]+$/",
+    "/^\\//",
     "/^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?$/",
     "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/",
+    "/^xl\\/(externalLinks|queryTables)\\/|^xl\\/connections\\.xml$/",
+    "/^xl\\/worksheets\\/[^\\/]+\\.xml$/",
+    "/^xl\\/worksheets\\/[^\\/]+\\.xml$/",
     "/^xl\\/worksheets\\/[^\\/]+\\.xml$/"
    ],
    "names": {
@@ -1272,7 +1297,7 @@
     "PropertiesService": 4,
     "ScriptApp": 5,
     "UrlFetchApp": 2,
-    "Utilities": 20,
+    "Utilities": 17,
     "console": 1
    },
    "outbound": [

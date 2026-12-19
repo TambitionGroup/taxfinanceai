@@ -354,6 +354,7 @@ DECLARE
   passed text[] := '{}';
   failed jsonb := '[]'::jsonb;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
   SELECT * INTO st FROM public.tfai_statement WHERE company_id = p_company AND id = p_statement;
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
   IF st.balance_state = 'BALANCED' THEN
@@ -422,6 +423,7 @@ DECLARE
   v_id uuid := gen_random_uuid();
   v_now timestamptz := clock_timestamp();
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);  -- R1A2-REV-001
   IF p_subject = 'STATEMENT' THEN
     SELECT * INTO st FROM public.tfai_statement WHERE company_id = p_company AND id = p_id;
     IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
@@ -543,9 +545,12 @@ $fn$;
 -- while no BALANCE_MISMATCH or CONTINUITY_GAP of that statement is unresolved (the next statement's gap is found when
 -- the earlier statement is imported later)
 CREATE OR REPLACE FUNCTION public.tfai_value_usable(p_value uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(NULL, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT coalesce((
     SELECT r.state = 'ACTIVE' AND v.present
            AND encode(sha256(convert_to(v.value, 'UTF8')), 'hex') = v.value_sha256
@@ -562,7 +567,10 @@ AS $fn$
                  ELSE false END
       FROM public.tfai_extracted_value v
       JOIN public.tfai_extraction_record r ON r.company_id = v.company_id AND r.id = v.record_id
-     WHERE v.id = p_value), false)
+     WHERE v.id = p_value
+       AND (session_user IS DISTINCT FROM 'tfai_app' OR v.company_id = public.tfai_ctx_company_id())), false)
+  );
+END
 $fn$;
 
 -- ---------------------------------------------------------------------------- 6. the R0 parse, as amended

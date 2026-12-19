@@ -49,7 +49,8 @@ test('the check reads the 17 fixtures with the agent\'s own functions and calls 
   assert.deepEqual(drive.trashLog, []);
   assert.ok([...drive.items.values()].filter((i) => i.appProperties?.tfai_dsrc || i.appProperties?.tfai_conv)
     .every((i) => i.parent === OUT));
-  assert.deepEqual(out.refusals, ['E-CONTAINER-LIMIT']);
+  // the archive three deep is refused by the agent before it is read (R1A2-REV-004): K3's own bound is never reached
+  assert.deepEqual(out.refusals, []);
   // the log line is the summary; it names no Drive id
   assert.equal(logs.length, 1);
   assert.ok(!logs[0].includes(IN) && !logs[0].includes(OUT) && !/"file_id"/.test(logs[0]));

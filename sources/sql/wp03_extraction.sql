@@ -148,9 +148,12 @@ SET LOCAL ROLE tfai_svc;
 -- the PARSER method; its record is ACTIVE. REJECTED and SUPERSEDED values are never usable. The hashes are recomputed
 -- from the stored text, so a value altered after validation or confirmation is void.
 CREATE FUNCTION public.tfai_value_usable(p_value uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(NULL, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT coalesce((
     SELECT r.state = 'ACTIVE' AND v.present
            AND encode(sha256(convert_to(v.value, 'UTF8')), 'hex') = v.value_sha256
@@ -162,16 +165,24 @@ AS $fn$
                  ELSE false END
       FROM public.tfai_extracted_value v
       JOIN public.tfai_extraction_record r ON r.company_id = v.company_id AND r.id = v.record_id
-     WHERE v.id = p_value), false)
+     WHERE v.id = p_value
+       AND (session_user IS DISTINCT FROM 'tfai_app' OR v.company_id = public.tfai_ctx_company_id())), false)
+  );
+END
 $fn$;
 
 -- the value exists in the caller's company (for the workpaper source check, which runs as the runtime)
 CREATE FUNCTION public.tfai_value_exists(p_value uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(NULL, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT EXISTS (SELECT 1 FROM public.tfai_extracted_value v
                   WHERE v.id = p_value AND v.company_id = public.tfai_ctx_company_id())
+  );
+END
 $fn$;
 
 -- the hash of a record's values, in their order: key, presence and value of each (the confirmation binds to it)
@@ -286,12 +297,17 @@ $fn$;
 
 -- usable and of this company
 CREATE FUNCTION public.tfai_value_usable_in(p_company uuid, p_value uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT p_value IS NOT NULL
          AND EXISTS (SELECT 1 FROM public.tfai_extracted_value v WHERE v.id = p_value AND v.company_id = p_company)
          AND public.tfai_value_usable(p_value)
+  );
+END
 $fn$;
 
 -- every string inside a JSON value passes the masking step (locators: sheet names, member paths)
@@ -622,6 +638,7 @@ DECLARE
   v_reason text;
   v_exc uuid;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);  -- R1A2-REV-001
   -- FU-3 (S3R2-01): who may establish the method and the states
   IF p ?| ARRAY['method', 'method_version', 'binding', 'state', 'validation', 'values_sha256', 'processor'] THEN
     RAISE EXCEPTION 'E-METHOD-NOT-CALLER' USING ERRCODE = 'TFA01';
@@ -809,7 +826,10 @@ $fn$;
 -- extraction_confirm (INT-015, F-077): the user confirms or rejects values of an ACTIVE record. Each decision names the
 -- value hash the user saw; a value that changed since is refused (E-VALUE-CHANGED). A confirmation binds the value
 -- hash and the record's values hash. A failed statement check is not cleared by it (FU-3 item 1): the check stays
--- named on the record and its exception stays open.
+-- named on the record and its exception stays open. R1A2-REV-010: the web view's document frame opens at the
+-- document's first page and its page outline is only a locator, so a value read on page two or later is confirmed only
+-- with the user's statement that they went to that page (page_seen equal to the value's page); otherwise
+-- E-PAGE-NOT-SEEN. A rejection needs no page.
 CREATE FUNCTION public.tfai_extraction_confirm_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -824,7 +844,17 @@ DECLARE
   n_conf int := 0;
   n_rej int := 0;
   v_seen uuid[] := '{}';
+  v_page jsonb;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);  -- R1A2-REV-001
+  -- R1A2-REV-002 (FSD 1.0 Annex B §14 FU-11, UI-015: confirming an extraction value "always open[s] a confirmation
+  -- view" and needs "a tap on a labelled button"): the confirmation is the user's own act in the web app's
+  -- Confirmation view, never an AI host's tool call. A value hash
+  -- an AI host read from extraction_get is not the user's confirmation, so the AI channel (MCP) and any call without
+  -- the web session's entry are refused before anything is read or written.
+  IF public.tfai_call_kind() IS DISTINCT FROM 'APP' THEN
+    RAISE EXCEPTION 'E-USER-ACTION-REQUIRED' USING ERRCODE = 'TFA01';
+  END IF;
   IF p ?| ARRAY['method', 'binding', 'state'] THEN RAISE EXCEPTION 'E-METHOD-NOT-CALLER' USING ERRCODE = 'TFA01'; END IF;
   SELECT * INTO r FROM public.tfai_extraction_record
    WHERE company_id = p_company AND id = public.tfai_uuid(p ->> 'record_id') FOR UPDATE;
@@ -850,6 +880,12 @@ BEGIN
     IF v.state NOT IN ('EXTRACTED', 'VALIDATED') THEN RAISE EXCEPTION 'E-STATE-TRANSITION' USING ERRCODE = 'TFA01'; END IF;
     IF v_dec = 'CONFIRM' THEN
       IF NOT v.present THEN RAISE EXCEPTION 'E-STATE-TRANSITION' USING ERRCODE = 'TFA01'; END IF;
+      -- R1A2-REV-010: a value on page two or later needs the user's statement that they compared it on that page
+      v_page := v.locator -> 'page';
+      IF jsonb_typeof(v_page) = 'number' AND (v_page)::numeric > 1
+         AND (jsonb_typeof(x -> 'page_seen') IS DISTINCT FROM 'number' OR (x -> 'page_seen')::numeric <> (v_page)::numeric) THEN
+        PERFORM public.tfai_refuse('E-PAGE-NOT-SEEN', jsonb_build_object('field', 'page_seen', 'param', v_page));
+      END IF;
       UPDATE public.tfai_extracted_value SET state = 'CONFIRMED', confirmed_by_id = p_user, confirmed_at = v_now,
              confirmed_sha256 = v.value_sha256, confirmed_record_sha256 = r.values_sha256
        WHERE company_id = p_company AND id = v.id;
@@ -878,6 +914,7 @@ DECLARE
   v_rec uuid := public.tfai_uuid(p ->> 'record_id');
   v_src uuid := public.tfai_uuid(p ->> 'source_id');
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
   IF v_rec IS NOT NULL THEN
     PERFORM 1 FROM public.tfai_extraction_record WHERE company_id = p_company AND id = v_rec;
     IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;

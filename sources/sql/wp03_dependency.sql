@@ -685,6 +685,7 @@ AS $fn$
 DECLARE
   v jsonb;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
   IF p_company IS DISTINCT FROM public.tfai_ctx_company_id() THEN
     RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01';
   END IF;
@@ -703,6 +704,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
   IF p_company IS DISTINCT FROM public.tfai_ctx_company_id() THEN
     RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01';
   END IF;
@@ -750,6 +752,7 @@ DECLARE
   v_count integer := 0;
   c record;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
   IF p ? 'consumer_kind' = p ? 'producer_kind' THEN
     PERFORM public.tfai_refuse('E-INPUT-SUBJECT', jsonb_build_object('param', 'consumer_kind'));
   END IF;

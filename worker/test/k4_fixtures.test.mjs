@@ -37,6 +37,13 @@ async function call(tool, input) {
     [tool, JSON.stringify(FX.cred), JSON.stringify({ company_id: FX.cid, ...input })])).rows;
   return r.r;
 }
+// the user's own act in the web app (tfai_web_call; R1A2-REV-002: a confirmation is accepted only from there)
+async function web(tool, input) {
+  const [r] = (await app.query('SELECT tfai_web_call($1::jsonb, $2, $3, $4::jsonb) AS r',
+    [FX.web.binding, FX.web.token, tool, JSON.stringify({ company_id: FX.cid, ...input })])).rows;
+  assert.equal(r.r.ok, true, JSON.stringify(r.r));
+  return r.r;
+}
 async function owner(tool, input) {
   const r = await call(tool, input);
   assert.equal(r.ok, true, `${tool} ${JSON.stringify(r)}`);
@@ -100,11 +107,11 @@ test('every fixture is put into the Inbox and read to the end in one request', a
   assert.equal(out.res.outcome, 'IDLE', JSON.stringify(out.res));
   const [req] = await q('SELECT state, files_seen FROM tfai_intake_request WHERE company_id = $1', [FX.cid]);
   assert.deepEqual([req.state, req.files_seen], ['DONE', 17]);
-  // every top-level fixture is a verified source; K3 refused one signed call only: the member three archives deep
-  // (the nesting bound is K3's, FU-25 (1))
+  // every top-level fixture is a verified source; K3 refused no signed call: the archive three deep is refused by K4
+  // before it is read (R1A2-REV-004), and K3 keeps its own nesting bound behind it (FU-25 (1))
   for (const f of MANIFEST.files) assert.ok(await srcOf(f.name), f.name);
   const refusals = await q("SELECT detail FROM tfai_audit_event WHERE action = 'AGENT_REFUSED'");
-  assert.deepEqual(refusals.map((r) => r.detail), [{ code: 'E-CONTAINER-LIMIT', method: 'agent_derived_register' }]);
+  assert.deepEqual(refusals.map((r) => r.detail), []);
 });
 
 // ------------------------------------------------------------------------------------------ containers and guards
@@ -239,7 +246,7 @@ test('the PDF\'s host reading carries the same values, passes the same checks an
   assert.deepEqual(amounts(got), ST.lines.map((l) => Number(l.amount)).sort());
   // the user confirms the values; they become usable
   const decisions = pending.map((x) => ({ value_id: x.value_id, decision: 'CONFIRM', value_sha256: x.value_sha256 }));
-  await owner('extraction_confirm', { record_id: rec.record_id, decisions });
+  await web('extraction_confirm', { record_id: rec.record_id, decisions });
   const [done] = (await owner('extraction_get', { record_id: rec.record_id })).records;
   assert.equal(done.review, 'COMPLETE');
   assert.ok(done.values.filter((x) => x.present).every((x) => x.usable));

@@ -164,20 +164,28 @@ $fn$;
 
 -- the effective status: RESOLVED, DISPOSITIONED (open, cleared from the open items by the user's disposition) or OPEN
 CREATE FUNCTION public.tfai_exc_status(p_company uuid, p_exception uuid, p_status text) RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT CASE WHEN p_status = 'RESOLVED' THEN 'RESOLVED'
               WHEN EXISTS (SELECT 1 FROM public.tfai_exception_disposition d
                             WHERE d.company_id = p_company AND d.exception_id = p_exception) THEN 'DISPOSITIONED'
               ELSE p_status END
+  );
+END
 $fn$;
 
 -- the EXC-005 view of one exception: effective status, owner (the user), review date, overdue, disposition
 CREATE FUNCTION public.tfai_exc_view(p_company uuid, p_exception uuid) RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT jsonb_build_object(
            'status', public.tfai_exc_status(e.company_id, e.id, e.status),
            'owner_user_id', coalesce(e.assignee_id,
@@ -192,13 +200,18 @@ AS $fn$
                              FROM public.tfai_exception_disposition d
                             WHERE d.company_id = e.company_id AND d.exception_id = e.id))
     FROM public.tfai_exception e WHERE e.company_id = p_company AND e.id = p_exception
+  );
+END
 $fn$;
 
 -- the order of the worklist and exception_list: overdue first, then the earliest review date, then the highest risk
 CREATE FUNCTION public.tfai_exc_order(p_company uuid, p_exception uuid) RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT CASE public.tfai_exc_status(e.company_id, e.id, e.status) WHEN 'OPEN' THEN '0' WHEN 'DISPOSITIONED' THEN '1'
                                                                     ELSE '2' END
          || CASE WHEN e.next_review_on < public.tfai_today() AND e.status = 'OPEN' THEN '0' ELSE '1' END
@@ -206,6 +219,8 @@ AS $fn$
          || (9 - public.tfai_risk_rank(e.risk))::text
          || to_char(9999999999 - extract(epoch FROM e.raised_at)::bigint, 'FM0000000000')
     FROM public.tfai_exception e WHERE e.company_id = p_company AND e.id = p_exception
+  );
+END
 $fn$;
 
 -- K3 resolution of a check exception by a superseding event; the acting user is the user who caused the event
@@ -531,6 +546,7 @@ DECLARE
   v_list jsonb;
   v_top integer;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
   SELECT coalesce(jsonb_agg(jsonb_build_object('exception_id', x.exception_id, 'code', x.code, 'risk', x.risk,
                                                'status', x.status, 'subject_type', x.subject_type,
                                                'subject_id', x.subject_id, 'next_review_on', x.next_review_on,
@@ -551,23 +567,31 @@ $fn$;
 
 -- the markdown of a workpaper's completion for its DRAFT export: the status line and the exception list
 CREATE FUNCTION public.tfai_dep_completion_md(p_company uuid, p_workpaper uuid) RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT E'\n## Completion\n\n' || (j->>'status') || E'\n\n## Exceptions\n\n'
          || coalesce((SELECT string_agg('- ' || (x->>'code') || ' (' || (x->>'risk') || ', ' || (x->>'status') || ') on '
                                         || lower(x->>'subject_type') || ' ' || (x->>'subject_id')
                                         || ', exception ' || (x->>'exception_id'), E'\n' ORDER BY o)
                         FROM jsonb_array_elements(j->'exceptions') WITH ORDINALITY q(x, o)), '- None') || E'\n'
     FROM (SELECT public.tfai_dep_completion(p_company, 'WORKPAPER', p_workpaper, 1) j) q
+  );
+END
 $fn$;
 
 -- the consumers an exception on a subject reaches (its dependency scope): every current consumer version reachable
 -- from the producers the subject covers, at most 500
 CREATE FUNCTION public.tfai_exc_scope(p_company uuid, p_type text, p_id uuid) RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   WITH RECURSIVE seeds(kind, id) AS (
     SELECT p_type, p_id WHERE p_type IN ('SOURCE', 'TXN_LINE', 'EXTRACTED_VALUE', 'PROPOSAL')
     UNION ALL SELECT 'TXN_LINE', t.id FROM public.tfai_txn_line t
@@ -594,6 +618,8 @@ AS $fn$
             JOIN public.tfai_dep_consumer c ON c.company_id = p_company AND c.consumer_kind = w.kind
                                            AND c.consumer_id = w.id AND c.consumer_version = w.ver
            WHERE c.superseded_by IS NULL ORDER BY 1, 2 LIMIT 500) q
+  );
+END
 $fn$;
 
 -- the verdict reads the exceptions of the whole scope (build note D-20), not only the direct producers
@@ -647,6 +673,7 @@ DECLARE
   v_floor text;
   v_no integer;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);  -- R1A2-REV-001
   IF jsonb_typeof(p->'code') IS DISTINCT FROM 'string' OR v_code !~ '^[A-Z][A-Z0-9_]{2,60}$' THEN
     PERFORM public.tfai_refuse('E-INPUT-CODE', jsonb_build_object('param', 'code'));
   END IF;
@@ -682,6 +709,7 @@ DECLARE
   v_disp text := p->>'disposition';
   v_note text := btrim(coalesce(p->>'note', ''));
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);  -- R1A2-REV-001
   SELECT * INTO e FROM public.tfai_exception
    WHERE company_id = p_company AND id = public.tfai_uuid(p->>'exception_id') FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
@@ -721,6 +749,7 @@ DECLARE
   v_ids uuid[] := '{}';
   e record;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);  -- R1A2-REV-001
   SELECT * INTO st FROM public.tfai_statement WHERE company_id = p_company AND id = public.tfai_uuid(p->>'statement_id');
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
   SELECT * INTO v FROM public.tfai_extracted_value WHERE company_id = p_company AND id = public.tfai_uuid(p->>'value_id');
@@ -755,9 +784,12 @@ $fn$;
 
 -- the subject of a user exception exists in the company
 CREATE FUNCTION public.tfai_exc_subject_exists(p_company uuid, p_type text, p_id uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT CASE p_type
     WHEN 'SOURCE' THEN EXISTS (SELECT 1 FROM public.tfai_source_record WHERE company_id = p_company AND id = p_id)
     WHEN 'STATEMENT' THEN EXISTS (SELECT 1 FROM public.tfai_statement WHERE company_id = p_company AND id = p_id)
@@ -765,6 +797,8 @@ AS $fn$
     WHEN 'EXTRACTED_VALUE' THEN EXISTS (SELECT 1 FROM public.tfai_extracted_value WHERE company_id = p_company AND id = p_id)
     WHEN 'PROPOSAL' THEN EXISTS (SELECT 1 FROM public.tfai_proposal WHERE company_id = p_company AND id = p_id)
     ELSE false END
+  );
+END
 $fn$;
 
 -- exception_raise (FC-09.01 as extended by FU-21): the R0 member codes on a source with their catalogue risk, and
@@ -852,19 +886,27 @@ END
 $fn$;
 
 CREATE FUNCTION public.tfai_exc_thresholds(p_company uuid) RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT coalesce(jsonb_object_agg(q.code, q.risk), '{}'::jsonb)
     FROM (SELECT DISTINCT ON (t.code) t.code, t.risk FROM public.tfai_exception_threshold t
            WHERE t.company_id = p_company ORDER BY t.code, t.version_no DESC) q
+  );
+END
 $fn$;
 
 -- the worklist's exception section (EXC-005): the open items, overdue first; dispositioned ones are counted apart
 CREATE FUNCTION public.tfai_exc_worklist(p_company uuid) RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT jsonb_build_object('exceptions', jsonb_build_object(
     'overdue', (SELECT count(*) FROM public.tfai_exception e WHERE e.company_id = p_company AND e.status = 'OPEN'
                    AND e.next_review_on < public.tfai_today()
@@ -878,6 +920,8 @@ AS $fn$
                       WHERE e.company_id = p_company AND e.status = 'OPEN'
                         AND public.tfai_exc_status(e.company_id, e.id, e.status) = 'OPEN'
                       ORDER BY o LIMIT 50) q)))
+  );
+END
 $fn$;
 
 CREATE FUNCTION public.tfai_tool_exception_threshold_set(p jsonb) RETURNS jsonb

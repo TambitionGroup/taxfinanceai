@@ -96,7 +96,7 @@ def by_key(rec):
 
 def confirm(xw, rec, keys=None, co="A", decision="CONFIRM", **extra):
     vals = [v for v in rec["values"] if keys is None or v["key"] in keys]
-    c = xw["inst"].call(xw["cos"][co]["owner"], "extraction_confirm", company_id=xw["cos"][co]["cid"],
+    c = xw["inst"].web_call(xw["cos"][co]["owner"], "extraction_confirm", company_id=xw["cos"][co]["cid"],
                         record_id=rec["record_id"],
                         decisions=[{"value_id": v["value_id"], "value_sha256": v["value_sha256"], "decision": decision,
                                     **extra} for v in vals if v["present"]])
@@ -280,12 +280,40 @@ def test_values_need_a_valid_locator_and_a_confidence_or_its_reason(xw):
 
 # ---------------------------------------------------------------- confirmation and the usable predicate
 @pytest.mark.req("INT-015")
+def test_a_value_on_a_later_page_is_confirmed_only_after_the_user_went_to_that_page(xw):
+    """R1A2-REV-010: the Confirmation view's document frame opens at page one and its page outline is a locator only, so
+    a value read on page two or later is confirmed only with the user's statement that they compared it on that page
+    (page_seen equal to the value's page); a page-one value and any rejection need no page. Under the earlier K3 every
+    confirmation below that names no page, or the wrong one, was accepted."""
+    two = {"page": 2, "line": 4, "region": {"x": 0.1, "y": 0.2, "w": 0.3, "h": 0.05}}
+    rec = ok(submit(xw, source(xw), kind="OTHER", values=[
+        {"key": "p2total", "value": "75.00", "locator": two, "confidence": 0.9},
+        {"key": "p2date", "value": "2026-03-31", "locator": {"page": 2, "line": 1}, "confidence": 0.9},
+        val("p1total", "10.00")]))
+    for extra in ({}, {"page_seen": 1}, {"page_seen": "2"}, {"page_seen": 3}, {"page_seen": True}):
+        res = confirm(xw, rec, ["p2total"], **extra)
+        assert refused(res) == "E-PAGE-NOT-SEEN", extra
+        assert res.get("detail", {}).get("param", 2) == 2, res
+    # a decision list is all or nothing: one page-two value without its page refuses the page-one value with it
+    assert refused(confirm(xw, rec, ["p2total", "p1total"])) == "E-PAGE-NOT-SEEN"
+    now = ok(xw["inst"].call(xw["cos"]["A"]["owner"], "extraction_get", company_id=xw["cos"]["A"]["cid"],
+                             record_id=rec["record_id"]))["records"][0]
+    assert {k: v["state"] for k, v in by_key(now).items()} == {
+        "p2total": "VALIDATED", "p2date": "VALIDATED", "p1total": "VALIDATED"}
+    w = by_key(ok(confirm(xw, rec, ["p2total"], page_seen=2)))
+    assert (w["p2total"]["state"], w["p2total"]["usable"]) == ("CONFIRMED", True)
+    assert by_key(ok(confirm(xw, rec, ["p1total"])))["p1total"]["state"] == "CONFIRMED"
+    assert by_key(ok(confirm(xw, rec, ["p2date"], decision="REJECT", reason="Synthetic: not on page two")))[
+        "p2date"]["state"] == "REJECTED"
+
+
+@pytest.mark.req("INT-015")
 def test_confirmation_is_bound_to_the_value_hash_and_makes_the_value_usable(xw):
     rec = ok(submit(xw, source(xw)))
     v = by_key(rec)
     c = xw["cos"]["A"]
     # a decision on a hash the user did not see is refused, nothing changes
-    bad = xw["inst"].call(c["owner"], "extraction_confirm", company_id=c["cid"], record_id=rec["record_id"],
+    bad = xw["inst"].web_call(c["owner"], "extraction_confirm", company_id=c["cid"], record_id=rec["record_id"],
                           decisions=[{"value_id": v["closing_balance"]["value_id"], "value_sha256": "0" * 64,
                                       "decision": "CONFIRM"}])
     assert refused(bad) == "E-VALUE-CHANGED"
@@ -302,12 +330,33 @@ def test_confirmation_is_bound_to_the_value_hash_and_makes_the_value_usable(xw):
     assert refused(confirm(xw, out, ["line.2.description"])) == "E-STATE-TRANSITION"
     # another company's record is not found
     b = xw["cos"]["B"]
-    assert refused(xw["inst"].call(b["owner"], "extraction_confirm", company_id=b["cid"], record_id=rec["record_id"],
+    assert refused(xw["inst"].web_call(b["owner"], "extraction_confirm", company_id=b["cid"], record_id=rec["record_id"],
                                    decisions=[{"value_id": w["period_end"]["value_id"],
                                                "value_sha256": w["period_end"]["value_sha256"],
                                                "decision": "CONFIRM"}])) == "E-NOT-FOUND"
     assert refused(xw["inst"].call(b["owner"], "extraction_get", company_id=b["cid"],
                                    record_id=rec["record_id"])) == "E-NOT-FOUND"
+
+
+@pytest.mark.req("INT-015")
+def test_an_ai_host_cannot_confirm_a_value_only_the_users_act_in_the_web_view_does(xw):
+    """R1A2-REV-002: the AI host can read every value hash from extraction_get, but holding the hash is not the
+    user's confirmation. extraction_confirm from any channel other than the user's web session (the MCP channel, or a
+    runtime call without the web entry) is refused (E-USER-ACTION-REQUIRED) and changes nothing; the same record and
+    hash confirmed by the user in the web view is CONFIRMED. Red before the correction: the AI call confirmed it."""
+    inst, c = xw["inst"], xw["cos"]["A"]
+    src = source(xw)
+    rec = ok(submit(xw, src))
+    v = by_key(rec)["closing_balance"]
+    dec = [{"value_id": v["value_id"], "value_sha256": v["value_sha256"], "decision": "CONFIRM"}]
+    assert refused(inst.call(c["owner"], "extraction_confirm", company_id=c["cid"], record_id=rec["record_id"],
+                             decisions=dec)) == "E-USER-ACTION-REQUIRED"
+    [got] = ok(inst.call(c["owner"], "extraction_get", company_id=c["cid"], source_id=src["source_id"]))["records"]
+    assert by_key(got)["closing_balance"]["state"] == v["state"] != "CONFIRMED"
+    assert usable(xw, v["value_id"]) is False
+    out = by_key(ok(inst.web_call(c["owner"], "extraction_confirm", company_id=c["cid"], record_id=rec["record_id"],
+                                  decisions=dec)))
+    assert (out["closing_balance"]["state"], out["closing_balance"]["usable"]) == ("CONFIRMED", True)
 
 
 @pytest.mark.req("INT-015")
@@ -428,6 +477,90 @@ def test_extraction_needs_a_verified_source_of_the_company(xw):
     assert refused(inst.call(b["owner"], "extraction_get", company_id=b["cid"], source_id=src["source_id"])) \
         == "E-NOT-FOUND"
     assert ok(inst.call(a["owner"], "extraction_get", company_id=a["cid"], source_id=src["source_id"]))["records"] == []
+
+
+# ---------------------------------------------------------------- R1A2-REV-001: the verified call
+# SECURITY DEFINER functions the runtime login may execute without tfai_call_guard: the call steps themselves, context
+# readers and predicates, and the R0 and WP-09a bodies outside this review (listed so that a new one fails this test)
+UNGUARDED = {
+    "tfai_api_authn", "tfai_api_signin", "tfai_api_tools_bound", "tfai_backup_status_json", "tfai_binding_ok",
+    "tfai_bound_write_open", "tfai_call_entry_app", "tfai_call_entry_check", "tfai_call_entry_mcp",
+    "tfai_call_entry_take", "tfai_call_signin_at", "tfai_company_frozen", "tfai_company_is_drill",
+    "tfai_company_write_block", "tfai_compliance_require", "tfai_compliance_status", "tfai_contract_digest",
+    "tfai_create_company", "tfai_ctx_company_id", "tfai_ctx_role", "tfai_ctx_user_id", "tfai_custody_window",
+    "tfai_dcr_reserve", "tfai_export_secret_found", "tfai_gate_compliance", "tfai_gate_data_class", "tfai_health",
+    "tfai_instance_release_if_done", "tfai_is_active_member", "tfai_lock_company_for_membership",
+    "tfai_lock_company_for_write", "tfai_registry_read_lock", "tfai_reset_cancel_do", "tfai_reset_confirm_do",
+    "tfai_reset_json", "tfai_reset_open", "tfai_reset_preview_make", "tfai_reset_status_json", "tfai_restore_sources",
+    "tfai_root_versions_current", "tfai_runtime_write_open", "tfai_validity_invalidate", "tfai_web_login_begin",
+    "tfai_web_login_take", "tfai_web_session_close", "tfai_web_session_get", "tfai_web_session_open",
+    "tfai_web_session_verify",
+}
+
+
+@pytest.mark.req("INT-015")
+@pytest.mark.req("CORE-007")
+def test_the_wp03_definer_helpers_refuse_a_runtime_call_outside_its_verified_call(xw):
+    """R1A2-REV-001: every SECURITY DEFINER helper of WP-02 and WP-03 that the runtime login may execute checks that it
+    runs inside a call K3 verified in this transaction, for that call's user and context company. Called directly by
+    tfai_app with no credential, with a context the login set itself, or inside company A's verified call naming
+    company B or another user, each is refused (E-CALL-CONTEXT); a value of company B is never usable in company A's
+    call. No other definer function the login may execute is new (UNGUARDED). Red before the correction: the direct
+    calls ran for any company."""
+    inst, a, b = xw["inst"], xw["cos"]["A"], xw["cos"]["B"]
+    rows = inst.sql("SELECT p.proname, pg_get_function_identity_arguments(p.oid), p.prosrc LIKE '%%tfai_call_guard(%%' "
+                    "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' "
+                    "AND p.prosecdef AND has_function_privilege('tfai_app', p.oid, 'EXECUTE')")
+    assert {r[0] for r in rows if not r[2]} == UNGUARDED
+    guarded = [(r[0], r[1]) for r in rows if r[2]]
+    assert len(guarded) >= 36
+    ua, ub = a["owner"]["id"], b["owner"]["id"]
+    src_b = source(xw, "B")
+    val_b = ok(submit(xw, src_b, co="B"))["values"][0]["value_id"]
+
+    def call(name, args, company, user):
+        vals, sql = [], []
+        for arg in [x.strip() for x in args.split(",")] if args else []:
+            pname, ptype = arg.split(" ", 1)
+            if pname == "p_company":
+                sql.append("%s::uuid"); vals.append(company)
+            elif pname == "p_user":
+                sql.append("%s::bigint"); vals.append(user)
+            elif pname == "p_value":
+                sql.append("%s::uuid"); vals.append(val_b)
+            else:
+                sql.append({"uuid": "gen_random_uuid()", "jsonb": "'{}'::jsonb", "text": "'X'", "integer": "1",
+                            "boolean": "false", "text[]": "'{}'::text[]"}[ptype])
+        return f"SELECT public.{name}({', '.join(sql)})", vals
+
+    before = inst.sql("SELECT (SELECT count(*) FROM tfai_audit_event), (SELECT count(*) FROM tfai_extraction_record), "
+                      "(SELECT count(*) FROM tfai_exception)")
+    verified_a = [("SELECT public.tfai_api_authn(%s::jsonb)", [json.dumps(inst.cred(a["owner"]))]),
+                  ("SELECT set_config('app.user_id', %s, true)", [str(ua)]),
+                  ("SELECT set_config('app.company_id', %s, true)", [a["cid"]])]
+    ctx_b = [("SELECT set_config('app.user_id', %s, true)", [str(ub)]),
+             ("SELECT set_config('app.company_id', %s, true)", [b["cid"]])]
+    for setup, company, user in (([], b["cid"], ub), (ctx_b, b["cid"], ub), (verified_a, b["cid"], ub),
+                                 (verified_a, b["cid"], ua), (verified_a, a["cid"], ub)):
+        for name, args in guarded:
+            if setup is verified_a and "p_company" not in args and "p_user" not in args:
+                continue  # value_usable and value_exists: checked below
+            if setup is verified_a and company == a["cid"] and "p_user" not in args:
+                continue  # a reader of A's own company in A's call is the call's own business
+            q, v = call(name, args, company, user)
+            with psycopg.connect(inst.app_dsn()) as c:
+                for s_, a_ in setup:
+                    c.execute(s_, a_)
+                with pytest.raises(psycopg.Error) as e:
+                    c.execute(q, v)
+                assert e.value.diag.message_primary == "E-CALL-CONTEXT", (name, setup is verified_a, e.value)
+    # inside company A's verified call, company B's value is neither usable nor known
+    with psycopg.connect(inst.app_dsn()) as c:
+        for s_, a_ in verified_a:
+            c.execute(s_, a_)
+        assert c.execute("SELECT public.tfai_value_usable(%s)", [val_b]).fetchone()[0] is False
+    assert inst.sql("SELECT (SELECT count(*) FROM tfai_audit_event), (SELECT count(*) FROM tfai_extraction_record), "
+                    "(SELECT count(*) FROM tfai_exception)") == before
 
 
 # ---------------------------------------------------------------- the migration itself (keep last: it uses the module)

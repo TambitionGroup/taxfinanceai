@@ -27,7 +27,7 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         # WP-03 FU-21: exception thresholds and dispositions, written only by K3 definer functions
                         "tfai_exception_threshold", "tfai_exception_disposition",
                         # WP-03 FU-32: the figure trace store, written and read only by K3 definer functions
-                        "tfai_figure_trace", "tfai_figure_trace_link",
+                        "tfai_figure_trace", "tfai_figure_trace_link", "tfai_figure_attestation",
                         # WP-03 FU-3 formats: derivations, containers and the full-bytes path, K3 definer functions only
                         "tfai_derivation", "tfai_container", "tfai_parse_request", "tfai_parse_cell"}
 

@@ -76,7 +76,22 @@ function qafDerived_(body) {
 
 function qafItem_(src, fileId, revision) {
   return { company_id: qaf_.cid, source_id: src.id, copy_file_id: fileId, copy_revision: revision,
-           media_type: src.media_type, name: src.name, size: src.size, action: TFAI_QAF.ACTION[src.media_type] };
+           media_type: src.media_type, name: src.name, size: src.size, action: TFAI_QAF.ACTION[src.media_type],
+           derived: src.depth > 0, depth: src.depth };
+}
+
+// What K3's work list adds to an item when it is listed (wp03_formats.sql tfai_agent_work, R1A2-REV-004): the members and
+// bytes its top container holds already, not counting the item's own.
+function qafTotals_(it) {
+  var src = qaf_.sources[it.source_id];
+  var members = 0, bytes = 0;
+  Object.keys(qaf_.sources).forEach(function (k) {
+    var d = qaf_.sources[k];
+    if (d.parent && d.top === src.top && d.parent !== src.id) { members += 1; bytes += d.size; }
+  });
+  it.container_members = members;
+  it.container_bytes = bytes;
+  return it;
 }
 
 function tfaiQaFormats() {
@@ -109,7 +124,7 @@ function tfaiQaFormats() {
       var it = qaf_.queue.shift();
       if (Date.now() - ctx.start > ctx.budget) throw err_('E-QAF-TIME', 'out of time');
       try {
-        inWorkOne_(ctx, job, it);
+        inWorkOne_(ctx, job, qafTotals_(it));
       } catch (e) {
         errors[it.source_id] = String(e.code || e.message || e);
       }

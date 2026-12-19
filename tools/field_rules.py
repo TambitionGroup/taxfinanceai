@@ -198,6 +198,8 @@ MACHINE: dict[str, dict] = {
     "F-154": dict(text(0, 500), pattern="^[^\\u0000-\\u001f\\u007f]+$"),  # as F-029
     "F-155": text(1, 120),  # CPA authorization draft (SET-014), not stored
     "F-156": text(0, 120),
+    # Trace view (FU-32): the reason of an attested entered figure (R1A2-REV-007)
+    "F-157": dict(text(1, 500), pattern="^[^\\u0000-\\u001f\\u007f]+$"),
 }
 
 # The table's own pattern differs from the machine pattern only for these rules, each for the recorded reason.

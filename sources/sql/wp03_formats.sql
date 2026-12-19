@@ -472,6 +472,14 @@ BEGIN
   IF s.integrity_state <> 'VERIFIED' OR s.media_type NOT IN ('text/csv', 'text/plain') THEN
     RAISE EXCEPTION 'E-PARSER-SOURCE' USING ERRCODE = 'TFA01';
   END IF;
+  -- R1A2-REV-005: a member is read only once its container closed EXPANDED (a container left open or refused
+  -- releases nothing registered from it)
+  IF EXISTS (SELECT 1 FROM public.tfai_derivation d WHERE d.company_id = v_cid AND d.source_id = s.id)
+     AND NOT EXISTS (SELECT 1 FROM public.tfai_derivation d
+                       JOIN public.tfai_container c ON c.company_id = d.company_id AND c.source_id = d.parent_source_id
+                      WHERE d.company_id = v_cid AND d.source_id = s.id AND c.outcome = 'EXPANDED') THEN
+    RAISE EXCEPTION 'E-CONTAINER-STATE' USING ERRCODE = 'TFA01';
+  END IF;
   bd := public.tfai_format_binding(v_cid, v_sid);
   IF bd.copy_file_id IS DISTINCT FROM b ->> 'copy_file_id' OR bd.copy_head_revision IS DISTINCT FROM b ->> 'copy_revision' THEN
     RAISE EXCEPTION 'E-PARSER-COPY' USING ERRCODE = 'TFA01';  -- not the current custody copy of the source
@@ -813,7 +821,9 @@ END
 $fn$;
 
 -- the work K4 still has for the companies bound to the agent: verified agent sources not yet parsed, expanded, converted or
--- inspected, and pending parse requests (at most 100, oldest first)
+-- inspected, and pending parse requests (at most 100, oldest first). A derived source is listed only once its parent
+-- container closed EXPANDED; with its depth and what its top container already holds, so that K4 checks a container's
+-- bounds whole before it registers any member (R1A2-REV-004/005).
 CREATE FUNCTION public.tfai_agent_work(p_agent uuid) RETURNS jsonb
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -825,10 +835,17 @@ AS $fn$
                                 'action', public.tfai_format_action(s.media_type, s.size_bytes),
                                 'media_type', s.media_type, 'size', s.size_bytes, 'name', s.original_filename,
                                 'copy_file_id', bd.copy_file_id, 'copy_revision', bd.copy_head_revision,
-                                'derived', s.evidence_class = 'DERIVED') AS item
+                                'derived', s.evidence_class = 'DERIVED', 'depth', coalesce(dd.depth, 0),
+                                'container_members', tot.members, 'container_bytes', tot.bytes) AS item
         FROM public.tfai_source_record s
         JOIN public.tfai_verification_receipt r ON r.id = s.decided_receipt_id AND r.verifier_kind = 'APPS_SCRIPT'
         CROSS JOIN LATERAL public.tfai_format_binding(s.company_id, s.id) bd
+        LEFT JOIN public.tfai_derivation dd ON dd.company_id = s.company_id AND dd.source_id = s.id
+        CROSS JOIN LATERAL (SELECT count(*) AS members, coalesce(sum(t.size_bytes), 0) AS bytes
+                              FROM public.tfai_derivation t
+                             WHERE t.company_id = s.company_id
+                               AND t.container_source_id = coalesce(dd.container_source_id, s.id)
+                               AND t.parent_source_id <> s.id) tot
        WHERE s.company_id IN (SELECT b.company_id FROM public.tfai_agent_binding b
                                 WHERE b.agent_id = p_agent AND b.status = 'ACTIVE'
                                   AND public.tfai_company_write_block(b.company_id) IS NULL)
@@ -836,6 +853,9 @@ AS $fn$
          AND s.evidence_class IN ('BYTE_IDENTICAL', 'DERIVED')
          AND public.tfai_format_action(s.media_type, s.size_bytes) IS NOT NULL
          AND NOT EXISTS (SELECT 1 FROM public.tfai_container c WHERE c.company_id = s.company_id AND c.source_id = s.id)
+         AND (dd.id IS NULL OR EXISTS (SELECT 1 FROM public.tfai_container pc
+                                        WHERE pc.company_id = s.company_id AND pc.source_id = dd.parent_source_id
+                                          AND pc.outcome = 'EXPANDED'))
       UNION ALL
       SELECT q.requested_at, q.id,
              jsonb_build_object('company_id', q.company_id, 'source_id', q.source_id, 'action', 'FULL_PARSE',
@@ -867,6 +887,7 @@ DECLARE
   v_intake jsonb;
   v_id uuid := gen_random_uuid();
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);  -- R1A2-REV-001
   SELECT * INTO s FROM public.tfai_source_record WHERE company_id = p_company AND id = public.tfai_uuid(p ->> 'source_id');
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.tfai_csv_mapping WHERE company_id = p_company AND id = v_map AND kind = 'STATEMENT') THEN
@@ -912,12 +933,17 @@ $fn$;
 
 -- the parse of a statement import has the full-bytes cells of (source, mapping)
 CREATE FUNCTION public.tfai_parse_cells_ready(p_company uuid, p_source uuid, p_mapping uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT EXISTS (SELECT 1 FROM public.tfai_parse_request q
                   WHERE q.company_id = p_company AND q.source_id = p_source AND q.mapping_id = p_mapping
                     AND q.state = 'DONE')
+  );
+END
 $fn$;
 
 -- the fields of one CSV row with the full-bytes cells in place of the masked ones
@@ -931,6 +957,7 @@ DECLARE
   c record;
   j int;
 BEGIN
+  PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001
   FOR c IN SELECT pc.column_key, pc.value FROM public.tfai_parse_cell pc
              JOIN public.tfai_parse_request q ON q.company_id = pc.company_id AND q.id = pc.request_id
             WHERE q.company_id = p_company AND q.source_id = p_source AND q.mapping_id = p_mapping AND q.state = 'DONE'

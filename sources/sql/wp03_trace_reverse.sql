@@ -1,10 +1,10 @@
 -- Reverse of wp03_trace.sql: no figure trace store; the DRAFT workpaper export as after WP-03 increment D1. The trace
 -- rows are derived from the workpaper lines and the records they cite (build note D-26): applying the migration again
 -- rebuilds them from the lines, so the reverse is not refused while they exist.
-DELETE FROM public.tfai_tool WHERE name = 'figure_trace';
+DELETE FROM public.tfai_tool WHERE name IN ('figure_trace', 'figure_attest');
 DROP TRIGGER tfai_trace_workpaper_line ON public.tfai_workpaper_line;
-DROP TABLE public.tfai_figure_trace_link, public.tfai_figure_trace;
-DELETE FROM tfai_bk.table_class WHERE tbl IN ('tfai_figure_trace', 'tfai_figure_trace_link');
+DROP TABLE public.tfai_figure_attestation, public.tfai_figure_trace_link, public.tfai_figure_trace;
+DELETE FROM tfai_bk.table_class WHERE tbl IN ('tfai_figure_trace', 'tfai_figure_trace_link', 'tfai_figure_attestation');
 
 -- the functions are owned by the K3 role: it patches the export back and drops its own functions
 GRANT CREATE ON SCHEMA public TO tfai_svc;
@@ -43,7 +43,9 @@ BEGIN
 END
 $do$;
 
-DROP FUNCTION public.tfai_tool_figure_trace(jsonb), public.tfai_figure_trace_do(uuid, jsonb),
+DROP FUNCTION public.tfai_tool_figure_attest(jsonb), public.tfai_figure_attest_do(uuid, bigint, jsonb),
+  public.tfai_trace_attested(uuid, uuid), public.tfai_trace_amount_bearing(text),
+  public.tfai_tool_figure_trace(jsonb), public.tfai_figure_trace_do(uuid, jsonb),
   public.tfai_trace_chain(uuid, uuid), public.tfai_trace_md(uuid, uuid), public.tfai_trace_json(uuid, uuid),
   public.tfai_trace_missing(uuid, uuid), public.tfai_trace_on_line(), public.tfai_trace_record(uuid, uuid),
   public.tfai_trace_link_exists(uuid, text, uuid), public.tfai_trace_amount(uuid, text, uuid, text),

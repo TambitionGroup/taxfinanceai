@@ -9,7 +9,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { ContentService, FakeClock, FakeDrive, K2Bridge, Utilities, loadScript, lockService, makeZip, printed, properties,
+import { ContentService, FakeClock, FakeDrive, K2Bridge, Utilities, loadScript, lockService, makeCfb, makeZip, printed,
+  properties,
   scriptApp, urlFetchApp } from './k4_stubs.mjs';
 
 const FX = JSON.parse(process.env.TFAI_K4F_FIXTURE ?? '{}');
@@ -178,6 +179,15 @@ test('a ZIP over its bounds, encrypted or unreadable is refused whole: no member
     big: put('big.zip', makeZip([['huge.pdf', '%PDF-1.7 tiny', { usize: 52428801 }]]), 'application/zip'),
     locked: put('locked.zip', makeZip([['a.pdf', '%PDF-1.7 synthetic', { encrypted: true }]]), 'application/zip'),
     junk: put('junk.zip', 'PK synthetic but not an archive', 'application/zip'),
+    // R1A2-REV-004/005: a good member first, then one the archive does not deliver as declared
+    crc: put('crc.zip', makeZip([['a.pdf', '%PDF-1.7 synthetic good'], ['b.pdf', '%PDF-1.7 synthetic bad', { crc: 1 }]]),
+      'application/zip'),
+    understated: put('understated.zip', makeZip([['a.pdf', '%PDF-1.7 synthetic good'],
+      ['b.txt', 'synthetic '.repeat(400), { usize: 100 }]]), 'application/zip'),
+    traversal: put('traversal.zip', makeZip([['a.pdf', '%PDF-1.7 synthetic good'], ['../b.pdf', '%PDF-1.7 synthetic']]),
+      'application/zip'),
+    duplicate: put('duplicate.zip', makeZip([['a.pdf', '%PDF-1.7 synthetic good'], ['A.PDF', '%PDF-1.7 synthetic']]),
+      'application/zip'),
   };
   const before = drive.items.size;
   const { res } = await processInbox();
@@ -192,9 +202,13 @@ test('a ZIP over its bounds, encrypted or unreadable is refused whole: no member
     many: ['REFUSED', 'CONTAINER_LIMIT', 'MEMBERS', 0, 'CONTAINER_LIMIT/MEDIUM'],
     big: ['REFUSED', 'CONTAINER_LIMIT', 'MEMBER_SIZE', 0, 'CONTAINER_LIMIT/MEDIUM'],
     locked: ['REFUSED', 'CONTAINER_LIMIT', 'ENCRYPTED', 0, 'CONTAINER_LIMIT/MEDIUM'],
-    junk: ['REFUSED', 'CONTAINER_LIMIT', 'FORMAT', 0, 'CONTAINER_LIMIT/MEDIUM'] });
-  // only the four copies of the archives were written
-  assert.equal(drive.items.size - before, 4, 'the four copies of the archives');
+    junk: ['REFUSED', 'CONTAINER_LIMIT', 'FORMAT', 0, 'CONTAINER_LIMIT/MEDIUM'],
+    crc: ['REFUSED', 'CONTAINER_LIMIT', 'CRC', 0, 'CONTAINER_LIMIT/MEDIUM'],
+    understated: ['REFUSED', 'CONTAINER_LIMIT', 'SIZE', 0, 'CONTAINER_LIMIT/MEDIUM'],
+    traversal: ['REFUSED', 'CONTAINER_LIMIT', 'PATH', 0, 'CONTAINER_LIMIT/MEDIUM'],
+    duplicate: ['REFUSED', 'CONTAINER_LIMIT', 'DUPLICATE', 0, 'CONTAINER_LIMIT/MEDIUM'] });
+  // only the copies of the archives were written: no member of any of them
+  assert.equal(drive.items.size - before, Object.keys(F.zips).length, 'the copies of the archives');
 });
 
 // ------------------------------------------------------------------------------------------ e-mail
@@ -219,7 +233,11 @@ test('an e-mail: its text, its HTML made inert and printed to PDF, its attachmen
   // the HTML printed: no script, frame, image, link or event handler left
   assert.equal(printed.length, 1);
   assert.ok(printed[0].includes('<b>ready</b>'));
-  for (const bad of ['script', 'iframe', '<img', 'href', 'onload', 'tracker', 'http']) assert.ok(!printed[0].includes(bad), bad);
+  for (const bad of ['script', 'iframe', '<img', 'href', 'onload', 'tracker', 'src=']) assert.ok(!printed[0].includes(bad), bad);
+  // FSD 1.0 FU-25 (2): a link is its text and its address as plain text, an image the text [image: name]; no element
+  // carries an attribute (R1A2-REV-003)
+  assert.ok(printed[0].includes('link (https://synthetic.invalid/x)') && printed[0].includes('[image: p.gif]'));
+  assert.ok(!/<[a-z0-9]+\s/i.test(printed[0].replace('<!DOCTYPE html>', '')), printed[0]);
   assert.equal(drive.items.get(d[2].file_id).bytes.toString(), PDF_ATT.toString());
   // the forwarded mail was expanded in a later round: its own text
   const [fwd] = await q("SELECT source_id FROM tfai_derivation WHERE path = '1.4/forwarded.eml'");
@@ -245,10 +263,18 @@ test('a malformed e-mail or one with too many parts is refused whole', async () 
 });
 
 // ------------------------------------------------------------------------------------------ spreadsheets and Word
+// a workbook as Drive gets it: [Content_Types].xml, xl/workbook.xml naming its sheets, one part per sheet (in the
+// stand-in conversion a sheet part holds the sheet's CSV)
+const book = (sheets, extra = [], wb = '') => makeZip([
+  ['[Content_Types].xml', '<Types><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-'
+    + 'officedocument.spreadsheetml.sheet.main+xml"/></Types>'],
+  ['xl/workbook.xml', `<workbook><sheets>${sheets.map((x, i) => `<sheet name="S${i + 1}" sheetId="${i + 1}"${x.state
+    ? ` state="${x.state}"` : ''}/>`).join('')}</sheets>${wb}</workbook>`],
+  ...sheets.map((x, i) => [`xl/worksheets/sheet${i + 1}.xml`, x.body]), ...extra]);
+
 test('a one-sheet workbook converts to a parsed CSV; several sheets or a failed conversion go to the host path', async () => {
-  F.xlsx = put('ledger.xlsx', makeZip([['xl/workbook.xml', '<workbook/>'],
-    ['xl/worksheets/sheet1.xml', 'date,amount\n2026-03-08,3.00\n']]), XLSX);
-  F.multi = put('book.xlsx', makeZip([['xl/worksheets/sheet1.xml', 'a\n1\n'], ['xl/worksheets/sheet2.xml', 'b\n2\n']]), XLSX);
+  F.xlsx = put('ledger.xlsx', book([{ body: 'date,amount\n2026-03-08,3.00\n' }]), XLSX);
+  F.multi = put('book.xlsx', book([{ body: 'a\n1\n' }, { body: 'b\n2\n' }]), XLSX);
   F.broken = put('broken.xlsx', 'not a workbook', XLSX);
   const { res } = await processInbox();
   assert.equal(res.work.failed, 0, JSON.stringify(res));
@@ -262,31 +288,65 @@ test('a one-sheet workbook converts to a parsed CSV; several sheets or a failed 
   const multi = await srcOf(F.multi);
   assert.deepEqual([(await containerOf(multi.id)).outcome, (await containerOf(multi.id)).code], ['HOST_PATH', 'MULTI_SHEET']);
   const broken = await srcOf(F.broken);
-  assert.deepEqual([(await containerOf(broken.id)).code, await excOf(broken.id)], ['CONVERSION_FAILED', ['CONVERSION_FAILED/LOW']]);
+  assert.deepEqual([(await containerOf(broken.id)).code, (await containerOf(broken.id)).reason, await excOf(broken.id)],
+    ['CONVERSION_FAILED', 'UNREADABLE', ['CONVERSION_FAILED/LOW']]);
   // the converted Sheet is reused, not made again, by a later run
   const conv = drive.conversions;
   await processInbox();
   assert.equal(drive.conversions, conv);
 });
 
-test('Word files go to the host path as text only; a macro project is flagged, never run', async () => {
-  F.docx = put('letter.docx', makeZip([['word/document.xml', '<w:document/>']]), DOCX);
-  F.vba = put('renamed.docx', makeZip([['word/document.xml', '<w:document/>'], ['word/vbaProject.bin', 'synthetic']]), DOCX);
-  F.docm = put('macro.docm', makeZip([['word/document.xml', '<w:document>macro</w:document>']]), DOCM);
-  F.doc = put('old.doc', Buffer.concat([Buffer.from('synthetic compound file '), Buffer.from('Macros', 'utf16le'),
-    Buffer.from([0, 0])]), 'application/msword');
+test('a workbook with a formula, an external link, a hidden sheet or a macro is never converted: the host path (R1A2-REV-006)', async () => {
+  const conv = drive.conversions;
+  F.books = {
+    formula: put('formula.xlsx', book([{ body: '<row><c r="A1"><f>TODAY()</f><v>1</v></c></row>' }]), XLSX),
+    external: put('external.xlsx', book([{ body: 'a\n1\n' }], [['xl/externalLinks/externalLink1.xml', '<externalLink/>']]),
+      XLSX),
+    hidden: put('hidden.xlsx', book([{ body: 'a\n1\n', state: 'hidden' }]), XLSX),
+    macro: put('macro.xlsx', book([{ body: 'a\n1\n' }], [['xl/vbaProject.bin', 'synthetic inert']]), XLSX),
+    xlsAsXlsx: put('legacy.xlsx', makeCfb([{ name: 'Workbook', data: Buffer.alloc(5000) }]), XLSX),
+  };
   const { res } = await processInbox();
   assert.equal(res.work.failed, 0, JSON.stringify(res));
   const got = {};
-  for (const k of ['docx', 'vba', 'docm', 'doc']) {
+  for (const [k, f] of Object.entries(F.books)) {
+    const s = await srcOf(f);
+    const c = await containerOf(s.id);
+    got[k] = [c.outcome, c.code, c.reason, (await derivedOf(s.id)).length, (await excOf(s.id)).join()];
+  }
+  const host = (why) => ['HOST_PATH', 'CONVERSION_FAILED', why, 0, 'CONVERSION_FAILED/LOW'];
+  assert.deepEqual(got, { formula: host('FORMULA'), external: host('EXTERNAL_LINK'), hidden: host('HIDDEN_SHEET'),
+    macro: host('MACRO'), xlsAsXlsx: host('FORMAT_MISMATCH') });
+  assert.equal(drive.conversions, conv, 'Drive converted none of them');
+});
+
+test('Word files go to the host path as text only; a macro project is flagged, never run', async () => {
+  const types = (main) => ['[Content_Types].xml', '<Types><Override PartName="/word/document.xml" ContentType="'
+    + `application/${main}.main+xml"/></Types>`];
+  const W = 'vnd.openxmlformats-officedocument.wordprocessingml.document';
+  F.docx = put('letter.docx', makeZip([types(W), ['word/document.xml', '<w:document/>']]), DOCX);
+  F.vba = put('renamed.docx', makeZip([types(W), ['word/document.xml', '<w:document/>'],
+    ['word/vbaProject.bin', 'synthetic']]), DOCX);
+  F.docm = put('macro.docm', makeZip([types('vnd.ms-word.document.macroEnabled'),
+    ['word/document.xml', '<w:document>macro</w:document>']]), DOCM);
+  const wordDoc = (more, fill = 1) => makeCfb([{ name: 'WordDocument', data: Buffer.alloc(5000, fill) }, ...more]);
+  F.doc = put('old.doc', wordDoc([{ name: 'Macros', children: [{ name: 'VBA', children: [] }] }]), 'application/msword');
+  F.plainDoc = put('plain.doc', wordDoc([]), 'application/msword');
+  // R1A2-REV-013: a compound file named .docx, and a package with no Word main part, are read as what they are
+  F.docAsDocx = put('disguised.docx', wordDoc([], 2), DOCX);
+  F.noMain = put('nomain.docx', makeZip([['word/document.xml', '<w:document/>']]), DOCX);
+  const { res } = await processInbox();
+  assert.equal(res.work.failed, 0, JSON.stringify(res));
+  const got = {};
+  for (const k of ['docx', 'vba', 'docm', 'doc', 'plainDoc', 'docAsDocx', 'noMain']) {
     const s = await srcOf(F[k]);
     const c = await containerOf(s.id);
-    got[k] = [c.outcome, c.code, c.macro_present, (await excOf(s.id)).join()];
+    got[k] = [c.outcome, c.code, c.reason, c.macro_present, (await excOf(s.id)).join()];
   }
-  assert.deepEqual(got, { docx: ['HOST_PATH', 'TEXT_ONLY', false, ''],
-    vba: ['HOST_PATH', 'TEXT_ONLY', true, 'MACRO_PRESENT/MEDIUM'],
-    docm: ['HOST_PATH', 'TEXT_ONLY', true, 'MACRO_PRESENT/MEDIUM'],
-    doc: ['HOST_PATH', 'TEXT_ONLY', true, 'MACRO_PRESENT/MEDIUM'] });
+  const flagged = (reason) => ['HOST_PATH', 'TEXT_ONLY', reason, true, 'MACRO_PRESENT/MEDIUM'];
+  assert.deepEqual(got, { docx: ['HOST_PATH', 'TEXT_ONLY', null, false, ''], vba: flagged(null), docm: flagged(null),
+    doc: flagged(null), plainDoc: ['HOST_PATH', 'TEXT_ONLY', null, false, ''], docAsDocx: flagged('MACRO_SUSPECT'),
+    noMain: flagged('MACRO_SUSPECT') });
 });
 
 // ------------------------------------------------------------------------------------------ the full-bytes path

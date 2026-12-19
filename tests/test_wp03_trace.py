@@ -63,6 +63,13 @@ def trace_of(i, line_id):
 
 
 # ---------------------------------------------------------------- FU-32 items 1 and 3: every line figure is traced
+def attest(i, a, line_id, reason="Synthetic reason: the figure was agreed with the bank", web=True, **over):
+    ch = ok(i.call(a.owner, "figure_trace", company_id=a.cid, line_id=line_id))["trace"]
+    inp = {"company_id": a.cid, "line_id": line_id, "trace_id": ch["trace_id"], "value_minor": ch["value_minor"],
+           "currency": ch["currency"], "reason": reason} | over
+    return (i.web_call if web else i.call)(a.owner, "figure_attest", **inp)
+
+
 @pytest.mark.req("NFR-021")
 def test_every_workpaper_line_figure_is_traced_as_copied_or_entered(tw):
     i, a = tw["inst"], tw["A"]
@@ -76,39 +83,70 @@ def test_every_workpaper_line_figure_is_traced_as_copied_or_entered(tw):
         "copy_neg": line(a, wp, "-50.00", source_type="EXTRACTED_VALUE", source_id=vals["line.2.amount"]),
         "copy_txn": line(a, wp, "-120.00", source_type="TXN_LINE", source_id=txn),
         "copy_manual": line(a, wp, "200.00", source_type="MANUAL_RECORD", source_id=manual),
-        "entered_value": line(a, wp, "1100.00", source_type="EXTRACTED_VALUE", source_id=vals["closing_balance"]),
-        "entered_date": line(a, wp, "5.00", source_type="EXTRACTED_VALUE", source_id=vals["period_end"]),
         "entered_source": line(a, wp, "75.00", source_type="SOURCE", source_id=src["source_id"]),
         "assumption": line(a, wp, "10.00", assumption_text="Synthetic estimate of the bank fee"),
     }
     got = {k: trace_of(i, v) for k, v in lines.items()}
     assert {k: (g[1], g[2]) for k, g in got.items()} == {
         "copy_value": (115000, "COPY@1"), "copy_neg": (-5000, "COPY@1"), "copy_txn": (-12000, "COPY@1"),
-        "copy_manual": (20000, "COPY@1"), "entered_value": (110000, "ENTERED@1"),
-        "entered_date": (500, "ENTERED@1"), "entered_source": (7500, "ENTERED@1"), "assumption": (1000, "ENTERED@1")}
+        "copy_manual": (20000, "COPY@1"), "entered_source": (7500, "ENTERED@1"), "assumption": (1000, "ENTERED@1")}
     assert got["copy_txn"][4] == ["TXN_LINE:" + txn] and got["assumption"][4] == ["ASSUMPTION:"]
     assert got["entered_source"][4] == ["SOURCE:" + src["source_id"]]
     assert all(g[3] is None for g in got.values())  # no rule or rate before R2
+    # R1A2-REV-007: a line citing an amount-bearing record but saying another amount is refused, whoever writes it (an
+    # AI host's line citing CAD 1150.00 and saying CAD 1100.00; a date value cited for an amount; a statement line
+    # cited with another amount); nothing is written. Red before the correction: each was recorded as ENTERED@1.
+    n = i.sql("SELECT count(*) FROM tfai_workpaper_line WHERE workpaper_id = %s", [wp])[0][0]
+    for amount, kind, sid in (("1100.00", "EXTRACTED_VALUE", vals["closing_balance"]),
+                              ("5.00", "EXTRACTED_VALUE", vals["period_end"]), ("-121.00", "TXN_LINE", txn),
+                              ("201.00", "MANUAL_RECORD", manual)):
+        r = refused(i.call(a.owner, "workpaper_line_add", company_id=a.cid, workpaper_id=wp, category="Synthetic",
+                           description="Synthetic mismatched copy", amount=amount, currency="CAD", source_type=kind,
+                           source_id=sid))
+        assert r["code"] == "E-TRACE-AMOUNT", r
+    assert i.sql("SELECT count(*) FROM tfai_workpaper_line WHERE workpaper_id = %s", [wp])[0][0] == n
     # a superseding line gets its own trace; the export reads the current lines
     new = ok(i.call(a.owner, "workpaper_line_add", company_id=a.cid, workpaper_id=wp, category="Synthetic",
                     description="Synthetic corrected", amount="1150.00", currency="CAD", source_type="EXTRACTED_VALUE",
-                    source_id=vals["closing_balance"], supersedes_line_id=lines["entered_value"]))["line_id"]
-    assert trace_of(i, new)[2] == "COPY@1" and trace_of(i, lines["entered_value"])[2] == "ENTERED@1"
+                    source_id=vals["closing_balance"], supersedes_line_id=lines["entered_source"]))["line_id"]
+    assert trace_of(i, new)[2] == "COPY@1" and trace_of(i, lines["entered_source"])[2] == "ENTERED@1"
+    # the entered figure is not exported until the user attests it, and only in the web app with a reason (F-157)
+    ln = i.sql("SELECT line_no FROM tfai_workpaper_line WHERE id = %s", [lines["assumption"]])[0][0]
+    r = refused(export(a, wp))
+    assert (r["code"], r.get("row")) == ("E-TRACE-MISSING", ln)
+    assert refused(attest(i, a, lines["assumption"], web=False))["code"] == "E-USER-ACTION-REQUIRED"
+    assert refused(attest(i, a, lines["assumption"], value_minor=1001))["code"] == "E-VALUE-CHANGED"
+    assert refused(attest(i, a, lines["assumption"], currency="USD"))["code"] == "E-VALUE-CHANGED"
+    r = refused(attest(i, a, lines["assumption"], reason=" "))
+    assert (r["code"], r.get("rule")) == ("E-FIELD-RULE", "F-157")
+    assert refused(attest(i, a, lines["copy_value"]))["code"] == "E-TRACE-AMOUNT"  # a copy needs no attestation
+    assert i.sql("SELECT count(*) FROM tfai_figure_attestation") == [(0,)]
+    ch = ok(attest(i, a, lines["assumption"], reason="Synthetic estimate agreed with account 123456789"))
+    assert ch["trace"]["attestation"]["valid"] is True and ch["trace"]["recomputable"] is False
+    reason = ch["trace"]["attestation"]["reason"]  # digits masked as every free text (WP-01)
+    assert reason.startswith("Synthetic estimate agreed with account ") and "123456789" not in reason
+    assert refused(attest(i, a, lines["assumption"]))["code"] == "E-STATE-TRANSITION"
+    assert i.sql("SELECT action, detail->>'value_minor' FROM tfai_audit_event WHERE action = 'FIGURE_ATTESTED'") == [
+        ("FIGURE_ATTESTED", "1000")]
     ex = ok(export(a, wp))
-    assert [t["line_id"] for t in ex["trace"]] == [lines[k] for k in lines if k != "entered_value"] + [new]
+    assert [t["line_id"] for t in ex["trace"]] == [lines[k] for k in lines if k != "entered_source"] + [new]
     assert {t["formula"] for t in ex["trace"]} == {"COPY@1", "ENTERED@1"}
+    assert [t["attested"] for t in ex["trace"] if t["formula"] == "ENTERED@1"] == [True]
+    assert all(t["recomputable"] for t in ex["trace"] if t["formula"] == "COPY@1")
     assert ex["trace"][0]["links"] == [{"kind": "EXTRACTED_VALUE", "id": vals["closing_balance"]}]
     md = ex["markdown"]
     assert "\n## Trace\n\n" in md
     assert f"amount_minor 115000 CAD = COPY@1 of EXTRACTED_VALUE {vals['closing_balance']}" in md
-    assert "amount_minor 1000 CAD = ENTERED@1 of ASSUMPTION" in md
+    assert "amount_minor 1000 CAD = ENTERED@1 (attested by the user) of ASSUMPTION" in md
     assert ok(export(a, wp))["markdown"] == md  # the same state gives the same export
-    # traces are append-only
+    # traces and attestations are append-only
     with psycopg.connect(i.super_url(), autocommit=True) as c:
         with pytest.raises(psycopg.Error, match="E-IMMUTABLE"):
             c.execute("UPDATE tfai_figure_trace SET value_minor = 1 WHERE output_id = %s", [lines["copy_value"]])
         with pytest.raises(psycopg.Error, match="E-IMMUTABLE"):
             c.execute("DELETE FROM tfai_figure_trace_link WHERE company_id = %s", [a.cid])
+        with pytest.raises(psycopg.Error, match="E-IMMUTABLE"):
+            c.execute("UPDATE tfai_figure_attestation SET reason = 'x'")
     tw["wp"], tw["lines"], tw["vals"], tw["src"], tw["txn"] = wp, lines, vals, src, txn
 
 
@@ -191,6 +229,25 @@ def test_the_export_refuses_a_figure_whose_trace_is_missing_or_broken(tw):
         c.execute("SELECT public.tfai_trace_record(company_id, id) FROM public.tfai_workpaper_line "
                   "WHERE workpaper_id = %s", [wp2])
     assert trace_of(i, new[0])[2] == "COPY@1" and ok(export(a, wp2))["trace"][1]["line_id"] == new[0]
+    # R1A2-REV-007: a line written before the copy rule whose figure differs from its record is UNVERIFIED@1 when
+    # traced: it is never exported and cannot be attested; a superseding line replaces it
+    wp3 = workpaper(a, "Synthetic unverified")
+    with psycopg.connect(i.super_url(), autocommit=True) as c:
+        c.execute("SET session_replication_role = replica")
+        old = c.execute("INSERT INTO tfai_workpaper_line SELECT company_id, gen_random_uuid(), %s, 1, category, "
+                        "'Synthetic written before the rule', 21000, currency, source_type, source_id, is_assumption, "
+                        "assumption_text, tax_status, NULL, created_by, now() FROM tfai_workpaper_line WHERE id = %s "
+                        "RETURNING id::text", [wp3, kept]).fetchone()[0]
+        c.execute("SET session_replication_role = origin")
+        c.execute("SET ROLE tfai_svc")
+        c.execute("SELECT public.tfai_trace_record(company_id, id) FROM public.tfai_workpaper_line WHERE id = %s", [old])
+    assert trace_of(i, old)[1:3] == (21000, "UNVERIFIED@1")
+    assert (refused(export(a, wp3))["code"], refused(export(a, wp3)).get("row")) == ("E-TRACE-MISSING", 1)
+    assert refused(attest(i, a, old))["code"] == "E-TRACE-AMOUNT"
+    fixed = ok(i.call(a.owner, "workpaper_line_add", company_id=a.cid, workpaper_id=wp3, category="Synthetic",
+                      description="Synthetic corrected copy", amount="200.00", currency="CAD",
+                      source_type="EXTRACTED_VALUE", source_id=vals["line.1.amount"], supersedes_line_id=old))["line_id"]
+    assert [t["line_id"] for t in ok(export(a, wp3))["trace"]] == [fixed]
     # the runtime cannot write or read the trace tables
     with psycopg.connect(i.super_url(), autocommit=True) as c:
         c.execute("SET ROLE tfai_app")
@@ -217,5 +274,8 @@ def test_an_independent_recomputation_matches_every_sampled_figure(tw):
     bad = {m["trace_id"] for m in out["mismatches"]}
     assert not bad & {r[0] for r in sound}, out
     rc, out = run("--sample", "1000")
-    assert rc == 1 and [m["problem"] for m in out["mismatches"]] == ["NO_LINK"], out
-    assert out["recomputed"] >= 24 and out["entered"] >= 4
+    # the broken link of the previous test; the superseded UNVERIFIED@1 figure written before the copy rule
+    assert rc == 1 and sorted(m["problem"] for m in out["mismatches"]) == ["NO_LINK", "UNVERIFIED"], out
+    # R1A2-REV-007: the attested entered figure is reported as entered, never as recomputed; the superseded entered
+    # figure is in no output and needs no attestation
+    assert out["recomputed"] >= 24 and out["entered"] == 1 and out["superseded_entered"] == 1

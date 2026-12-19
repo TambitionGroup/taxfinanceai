@@ -24,7 +24,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "intake.js"
-NODE_TESTS = 11
+NODE_TESTS = 12
 
 
 @pytest.fixture(scope="module")
@@ -93,16 +93,41 @@ def test_k4_writes_derived_files_only_into_the_processed_root_and_checks_bounds_
     # a derived file is looked up in K3 and by its appProperties before one is written
     d = fns["inDerived_"]
     assert d.index("'agent_derived_register', base") < d.index("tfai_dpath") < d.index("Drive.Files.create(")
-    # the archive's central directory is read and the bounds checked before anything is decompressed
+    # R1A2-REV-004/005: K4 reads an archive itself, never with Utilities.unzip; the nesting bound is checked before the
+    # archive is read, the member count and declared total before anything is inflated, and every member is checked
+    # before any is registered
+    assert "Utilities.unzip" not in src
     z = fns["inZip_"]
-    assert z.index("inZipDir_(bytes)") < z.index("ZIP_MEMBERS") < z.index("Utilities.unzip(")
+    assert z.index("ZIP_DEPTH") < z.index("inZipRead_(") < z.index("inDerived_(")
+    assert z.index("ZIP_DEPTH") < z.index("inCopyBytes_(") < z.index("inDerived_(")
+    assert "ZIP_MEMBERS" in z and "ZIP_BYTES" in z
+    r = fns["inZipRead_"]
+    assert r.index("'MEMBERS'") < r.index("inInflate_(") and r.index("'SIZE'") < r.index("inInflate_(")
+    assert "inInflate_(u, x.start, x.stop, x.usize)" in r and "inCrc32_(" in r
     # the bounds are FSD 1.0 FU-25 (1)'s
     assert re.search(r"ZIP_MEMBERS: 500,", src) and re.search(r"ZIP_BYTES: 52428800,", src)
+    assert re.search(r"ZIP_DEPTH: 2,", src)
     assert re.search(r"EML_PARTS: 100,", src) and re.search(r"EML_DEPTH: 5,", src)
-    # the HTML of an e-mail is made inert before Google prints it
+    # R1A2-REV-003: the HTML of an e-mail is rebuilt by the allow-list before Google prints it
     e = fns["inEml_"]
     assert e.index("inSanitize_(") < e.index("getAs('application/pdf')")
-    for tag in ("script", "iframe", "img", "link", "meta", "base", "form", "object", "embed"):
-        assert tag in fns["inSanitize_"], tag
+    drop = src[src.index("var TFAI_HTML = {"):src.index("function inSanitize_(")]
+    for tag in ("script", "style", "iframe", "object", "embed", "svg", "math", "link", "meta", "base", "template"):
+        assert re.search(rf"\b{tag}: [12]\b", drop), tag
+    assert "out.push('<' + tag + '>')" in fns["inSanitize_"]  # an allowed element is written with no attribute
+    # R1A2-REV-006: a workbook is checked from its own bytes before Drive converts it
+    c = fns["inConvert_"]
+    assert c.index("inWorkbookCheck_(") < c.index("Drive.Files.copy(")
     # a Word file is only inspected: nothing of it is run or converted
     assert "Drive.Files" not in fns["inInspect_"] and "getAs" not in fns["inInspect_"]
+
+
+@pytest.mark.req("INT-017")
+@pytest.mark.req("INT-001")
+@pytest.mark.req("NFR-021")
+def test_k4_untrusted_file_readers_refuse_every_adversarial_structure():
+    """R1A2-REV-003, 004, 005, 006, 013: worker/test/k4_untrusted.test.mjs (no database): the DEFLATE inflater against
+    zlib and a 64 MiB bomb, every refused ZIP structure, the HTML allow-list on adversarial markup, the compound-file
+    reader, the Word macro check and the workbook check."""
+    res = run_node(dict(os.environ), "test/k4_untrusted.test.mjs")
+    assert "ℹ fail 0" in res and "ℹ cancelled 0" in res and "ℹ pass 12" in res, res[-6000:]

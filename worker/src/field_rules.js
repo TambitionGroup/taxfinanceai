@@ -986,6 +986,19 @@ export const FIELD_RULES = {
    "status": "PROPOSED",
    "type": "text"
   },
+  "F-157": {
+   "field": "Attestation reason",
+   "id": "F-157",
+   "max": 500,
+   "message": "Reason: 1 to 500 characters, no control characters.",
+   "min": 1,
+   "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+   "release": "R1a",
+   "required": "YES",
+   "screen": "Trace view (FU-32)",
+   "status": "PROPOSED",
+   "type": "text"
+  },
   "T-AMOUNT": {
    "field": "Amount (CAD or account currency)",
    "id": "T-AMOUNT",
@@ -1037,6 +1050,6 @@ export const FIELD_RULES = {
  },
  "schema": "tfai-field-rules/1",
  "table": "docs/design/TFAI_PWA_Field_Rule_Table.csv",
- "table_sha256": "1985cc04f82401e99d6d43bffe395d45eba9290d411292374b55332ef2e216e0"
+ "table_sha256": "de139b8ce64b0e82ecb211fcf9b45eb3bba61f8dc9a0963b848de4f62a82a2a4"
 };
 export default FIELD_RULES;

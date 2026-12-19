@@ -211,12 +211,10 @@ def test_zip_members_are_derived_sources_with_their_own_receipts_and_parsed_like
     assert refused(derive(fw, a, zsid, "ZIP_MEMBER", "x.csv", member, evidence_class="BYTE_IDENTICAL")) == \
         "E-METHOD-NOT-CALLER"
     assert refused(derive(fw, a, zsid, "EML_TEXT", "body.txt", b"synthetic", media=TXT)) == "E-DERIVED-PARENT"
-    # the derived CSV is parsed like an original: from its own custody copy
-    mitem, = mine(work(fw), msid)
-    assert mitem["action"] == "PARSE" and mitem["derived"] is True
-    copy = {"file_id": mitem["copy_file_id"], "m1": {"head_revision": mitem["copy_revision"]}}
-    assert ok(parse(fw, a, msid, copy, member))["outcome"] == "EXTRACTED"
-    assert src_row(inst, msid)[1:4] == ("DERIVED", "EXTRACTED", "ORIGINAL_MASKED")
+    # R1A2-REV-004: a member is not worked on while its archive is open (the archive may yet be refused whole)
+    assert mine(work(fw), msid) == []
+    early = {"file_id": "synthNotListed01", "m1": {"head_revision": "1"}}
+    assert refused(parse(fw, a, msid, early, member)) == "E-CONTAINER-STATE"
     # a member with the bytes of a verified source of the company is not registered again: a targeted item
     sid, *_ = a["csv"]
     data = a["csv"][2]
@@ -230,6 +228,12 @@ def test_zip_members_are_derived_sources_with_their_own_receipts_and_parsed_like
     assert refused(close(fw, a, zsid, "REFUSED", "CONTAINER_LIMIT")) == "E-RECEIPT-CONFLICT"
     assert refused(derive(fw, a, zsid, "ZIP_MEMBER", "late.csv", b"date,amount\n")) == "E-CONTAINER-CLOSED"
     assert mine(work(fw), zsid) == []
+    # once the archive is closed EXPANDED, the derived CSV is parsed like an original: from its own custody copy
+    mitem, = mine(work(fw), msid)
+    assert mitem["action"] == "PARSE" and mitem["derived"] is True and mitem["depth"] == 1
+    copy = {"file_id": mitem["copy_file_id"], "m1": {"head_revision": mitem["copy_revision"]}}
+    assert ok(parse(fw, a, msid, copy, member))["outcome"] == "EXTRACTED"
+    assert src_row(inst, msid)[1:4] == ("DERIVED", "EXTRACTED", "ORIGINAL_MASKED")
     a["zip"] = zsid
 
 

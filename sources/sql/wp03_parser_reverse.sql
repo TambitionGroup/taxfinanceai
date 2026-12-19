@@ -200,9 +200,12 @@ END
 $fn$;
 
 CREATE OR REPLACE FUNCTION public.tfai_value_usable(p_value uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(NULL, NULL);  -- R1A2-REV-001
+  RETURN (
   SELECT coalesce((
     SELECT r.state = 'ACTIVE' AND v.present
            AND encode(sha256(convert_to(v.value, 'UTF8')), 'hex') = v.value_sha256
@@ -214,7 +217,10 @@ AS $fn$
                  ELSE false END
       FROM public.tfai_extracted_value v
       JOIN public.tfai_extraction_record r ON r.company_id = v.company_id AND r.id = v.record_id
-     WHERE v.id = p_value), false)
+     WHERE v.id = p_value
+       AND (session_user IS DISTINCT FROM 'tfai_app' OR v.company_id = public.tfai_ctx_company_id())), false)
+  );
+END
 $fn$;
 
 DROP FUNCTION public.tfai_source_text_basis_guard(), public.tfai_parser_current(text),

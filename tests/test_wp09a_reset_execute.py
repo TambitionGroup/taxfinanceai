@@ -419,6 +419,7 @@ SHAPES = {
     "tfai_figure_trace": {"output_kind": "WORKPAPER_LINE", "figure": "amount_minor", "value_minor": 1, "currency": "CAD",
                           "formula": "ENTERED@1"},
     "tfai_figure_trace_link": {"link_no": 1, "link_kind": "ASSUMPTION", "link_id": None},
+    "tfai_figure_attestation": {"value_minor": 1, "currency": "CAD", "reason": "synthetic"},  # R1A2-REV-007
     # WP-03 (FU-3 formats and the full-bytes path)
     "tfai_derivation": {"method": "ZIP_MEMBER", "method_version": "ZIP@1", "path": "synthetic.csv", "depth": 1,
                         "outcome": "DUPLICATE", "source_id": None, "related_source_id": uuid.UUID(int=2),
