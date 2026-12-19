@@ -7,9 +7,11 @@ K4 signs them and sent through the tfai_backup login as K2 sends them. The Drive
 receipt shape of tests/h2.py). The database clock is held (tfai_clock_override). Synthetic data only."""
 import hashlib
 import hmac
+import io
 import json
 import os
 import uuid
+import zipfile
 from datetime import datetime, timedelta, timezone
 
 import psycopg
@@ -639,6 +641,16 @@ def test_before_real_data_admission_the_agent_registers_nothing_in_an_ordinary_c
         inbox, copy = files(w, a, b"before admission")
         assert refused(register(w, a, reg_body(w, a, inbox, copy))) == "E-DATA-CLASS"
         assert inst.sql("SELECT count(*) FROM tfai_source_record WHERE inbox_file_id = %s", [inbox["file_id"]]) == [(0,)]
+        # from WP-03 (E1) a ZIP is an accepted intake type, so it too ends E-DATA-CLASS with nothing kept, not
+        # E-VERIFY-TYPE (the QA intake run's expectation, release/qa/qa_run.sh phase 9)
+        zbuf = io.BytesIO()
+        with zipfile.ZipFile(zbuf, "w") as z:
+            z.writestr("member.pdf", b"%PDF-1.4 synthetic member before admission")
+        inbox, copy = files(w, a, zbuf.getvalue(), media="application/zip")
+        assert refused(register(w, a, reg_body(w, a, inbox, copy, name="Synthetic archive.zip"))) == "E-DATA-CLASS"
+        assert inst.sql("SELECT count(*) FROM tfai_source_record WHERE inbox_file_id = %s", [inbox["file_id"]]) == [(0,)]
+        assert inst.sql("SELECT count(*) FROM tfai_intake_receipt WHERE inbox_file_id = %s AND outcome = 'REJECTED'",
+                        [inbox["file_id"]]) == [(0,)]
     finally:
         set_data_class(inst.super_url(), "REAL")
 
