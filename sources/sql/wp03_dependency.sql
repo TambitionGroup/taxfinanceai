@@ -1,5 +1,5 @@
 -- WP-03 increment C, K3 side: dependency invalidation (FSD 1.0 Part B FU-15; Annex B §18; CORE-006, CORE-007,
--- CORE-009, SKL-009, NFR-007; AT-056 in builder form; decision TFAI-DEC-R1A-002; build note D-11 to D-15).
+-- CORE-009, SKL-009, EXC-008, NFR-007; AT-056 in builder form; decision TFAI-DEC-R1A-002; build note D-11 to D-15).
 --
 --   public.tfai_dependency    one edge per (consumer, producer): which version and hash of the producer the consumer
 --                             was made from. Written only by K3, in the transaction that creates the consumer row,

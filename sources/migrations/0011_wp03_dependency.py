@@ -1,4 +1,4 @@
-"""WP-03 increment C, K3 (FSD 1.0 FU-15; Annex B §18; CORE-006, CORE-007, CORE-009, SKL-009, NFR-007;
+"""WP-03 increment C, K3 (FSD 1.0 FU-15; Annex B §18; CORE-006, CORE-007, CORE-009, SKL-009, EXC-008, NFR-007;
 TFAI-DEC-R1A-002): the dependency graph (tfai_dependency, tfai_dep_consumer) written by triggers on the consumer
 tables, propagation from the producer tables, tfai_dep_check at approval and posting instructions, the dependency
 state in the DRAFT workpaper export, and the dependency_status tool. Existing consumers get their edges. Reversible

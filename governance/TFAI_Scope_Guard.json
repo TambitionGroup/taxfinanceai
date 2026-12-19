@@ -134,6 +134,10 @@
   "event_confirm": {
    "effect": "RECORD"
   },
+  "exception_disposition": {
+   "effect": "RECORD",
+   "note": "WP-03 FU-17 (EXC-001): records that an open check exception stems from a defective source statement or document; the exception stays open and keeps blocking"
+  },
   "exception_list": {
    "effect": "READ"
   },
@@ -142,6 +146,10 @@
   },
   "exception_resolve": {
    "effect": "RECORD"
+  },
+  "exception_threshold_set": {
+   "effect": "CONFIGURE",
+   "note": "WP-03 FU-17 (EXC-001): raises the risk at which an exception code of the selected company is opened, never below the product floor; applies to exceptions opened afterwards"
   },
   "export_open": {
    "effect": "EXPORT_TO_USER",
@@ -323,6 +331,10 @@
   },
   "source_transition": {
    "effect": "RECORD"
+  },
+  "statement_balance_confirm": {
+   "effect": "RECORD",
+   "note": "WP-03 FU-17 (BNK-003): closes a balance exception of a statement with a confirmed closing balance read from another source that equals the computed closing balance"
   },
   "statement_coverage": {
    "effect": "READ"

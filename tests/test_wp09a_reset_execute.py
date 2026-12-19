@@ -412,6 +412,9 @@ SHAPES = {
     "tfai_dependency": {"consumer_kind": "PROPOSAL", "consumer_version": 1, "producer_kind": "SOURCE",
                         "producer_version": 1, "producer_hash": "0" * 64},
     "tfai_dep_consumer": {"consumer_kind": "PROPOSAL", "consumer_version": 1, "dep_state": "CURRENT"},
+    # WP-03 (FU-17)
+    "tfai_exception_threshold": {"code": "REVIEW_REQUIRED", "version_no": 1, "risk": "HIGH", "reason": "synthetic"},
+    "tfai_exception_disposition": {"disposition": "SOURCE_STATEMENT_DEFECTIVE", "note": "synthetic"},
 }
 
 

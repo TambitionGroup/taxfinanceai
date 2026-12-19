@@ -118,7 +118,7 @@ def test_a_host_reading_is_recorded_by_k3_with_its_method_binding_masking_and_ch
         "BOUND", None, "AI:claude", "synthetic-model-1")
     assert rec["copy_revision"] == src["revision"] and rec["processor"].startswith("host:")
     assert rec["kind"] == "BANK_STATEMENT" and rec["classification"]["hints"]["role"] == "HINT_ONLY"
-    assert rec["validation"]["check_set"] == "TFAI-CHK-1" and rec["validation"]["failed"] == []
+    assert rec["validation"]["check_set"] == "TFAI-CHK-2" and rec["validation"]["failed"] == []
     assert set(rec["validation"]["passed"]) == {"FORMAT", "REQUIRED", "TOTALS", "PERIOD"}
     v = by_key(rec)
     # NFR-020: a run of 8 or more digits becomes **** and its last four; the original stays readable in Drive
@@ -435,8 +435,16 @@ def test_extraction_needs_a_verified_source_of_the_company(xw):
 def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, tmp_path_factory):
     inst = xw["inst"]
     res = inst.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
+    # the document totals failure above opened a DOCUMENT_TOTAL_MISMATCH exception: increment D (0012) is refused first
+    assert res.returncode != 0 and "E-EXCEPTION-HISTORY" in res.stdout + res.stderr
+    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(14,)]
+    with psycopg.connect(inst.super_url(), autocommit=True) as c:  # test only: take that history away to reach A's guard
+        c.execute("SET session_replication_role = replica")
+        c.execute("DELETE FROM tfai_exception WHERE code IN ('DOCUMENT_TOTAL_MISMATCH', 'CURRENCY_ARITHMETIC', "
+                  "'REVIEW_REQUIRED') OR subject_type = 'EXTRACTED_VALUE'")
+    res = inst.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode != 0 and "E-EXTRACTION-HISTORY" in res.stdout + res.stderr
-    # increments C (0011) and B (0010) had no dependency or parser history here and were reversed; A was refused
+    # increments D (0012), C (0011) and B (0010) had no history left here and were reversed; A was refused
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(11,)]
     assert inst.sql("SELECT count(*) FROM tfai_tool WHERE name LIKE 'extraction\\_%%'") == [(3,)]
     t = Inst("wp03r", tmp_path_factory.mktemp("wp03-reverse")).install()
@@ -453,11 +461,11 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
                      "WHERE conname = 'tfai_workpaper_line_source_type_check')) > 0, "
                      "has_table_privilege('tfai_svc', 'public.tfai_currency', 'SELECT')")[0]
 
-    assert state() == ("13", 2, 3, 3, True, True, True, True)  # increments B (0010) and C (0011) on top
+    assert state() == ("14", 2, 3, 3, True, True, True, True)  # increments B to D (0010 to 0012) on top
     res = t.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("10", 0, 0, 0, False, False, False, False)
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_extract%%'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("13", 2, 3, 3, True, True, True, True)
+    assert state() == ("14", 2, 3, 3, True, True, True, True)

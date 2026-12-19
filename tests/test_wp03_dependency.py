@@ -200,6 +200,7 @@ def test_every_consumer_gets_its_edges_in_the_transaction_that_writes_it(dw):
 @pytest.mark.req("SKL-009")
 @pytest.mark.req("CORE-009")
 @pytest.mark.req("CORE-006")
+@pytest.mark.req("EXC-008")
 def test_a_corrected_value_makes_its_dependents_stale_and_unrelated_results_stay_current(dw):
     bk, i = dw["A"], dw["inst"]
     vals, rec, src = reading(bk)
@@ -330,6 +331,7 @@ def test_an_approved_proposal_needs_reconfirmation_and_a_posted_one_is_flagged_a
 
 
 @pytest.mark.req("SKL-009")
+@pytest.mark.req("EXC-008")
 def test_a_settings_change_makes_dependents_stale_and_r0_keeps_its_reconfirmation_reason(dw):
     bk, i = dw["B"], dw["inst"]
     p = draft(bk)
@@ -352,6 +354,7 @@ def test_a_settings_change_makes_dependents_stale_and_r0_keeps_its_reconfirmatio
 
 
 @pytest.mark.req("SKL-009")
+@pytest.mark.req("EXC-008")
 def test_skill_versions_and_manual_records_as_producers(dw):
     bk, i = dw["B"], dw["inst"]
     uid = i.sql("SELECT created_by FROM tfai_proposal WHERE company_id = %s LIMIT 1", [bk.cid])[0][0]
@@ -482,7 +485,7 @@ def test_the_migration_backfills_existing_consumers_and_is_reversible_only_witho
     inst = dw["inst"]
     res = inst.manage("migrate", "--database", "operator", "sources", "0010_wp03_parser", check=False)
     assert res.returncode != 0 and "E-DEPENDENCY-HISTORY" in res.stdout + res.stderr
-    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(13,)]
+    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(13,)]  # increment D (0012) had no history: reversed
     tmp = tmp_path_factory.mktemp("wp03d-reverse")
     t = Inst("wp03dr", tmp).install()
     fns = ["public.tfai_tool_proposal_decide(jsonb)", "public.tfai_tool_posting_instructions(jsonb)",
@@ -504,7 +507,7 @@ def test_the_migration_backfills_existing_consumers_and_is_reversible_only_witho
         return t.sql("SELECT md5(string_agg(pg_get_functiondef(f::regprocedure), '|' ORDER BY f)) FROM unnest(%s::text[]) f",
                      [fns])[0][0]
 
-    assert state() == ("13", 2, 1, 13, True, True, 2)
+    assert state() == ("14", 2, 1, 13, True, True, 2)
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0010_wp03_parser", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -517,7 +520,7 @@ def test_the_migration_backfills_existing_consumers_and_is_reversible_only_witho
     p = bk.approved()
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("13", 2, 1, 13, True, True, 2)
+    assert state() == ("14", 2, 1, 13, True, True, 2)
     assert defs() == patched  # the reverse patches are the exact inverse of the forward ones
     assert t.sql("SELECT dep_state FROM tfai_dep_consumer WHERE consumer_id = %s", [p["proposal_id"]]) == [("CURRENT",)]
     assert {r[0] for r in t.sql("SELECT producer_kind FROM tfai_dependency WHERE consumer_id = %s",
