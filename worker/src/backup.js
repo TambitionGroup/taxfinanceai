@@ -6,13 +6,13 @@
 //                           K4 appends to the Owner's Daily Log (FU-33 (b) step 7)
 //   headers X-TFAI-Agent-Id, X-TFAI-Company ('-' for the installation-wide backup tools), X-TFAI-Timestamp (Unix
 //   seconds), X-TFAI-Nonce (32 lower-case hex), X-TFAI-Signature (hex HMAC-SHA256 over the FU-1 string to sign)
-//   body: the tool's JSON arguments, UTF-8, at most MAX_BODY bytes
+//   body: the tool's JSON arguments, UTF-8, at most MAX_BODY bytes (agent_parse_source: MAX_BODY_PARSE)
 //
 // The module checks nothing itself: it passes the build binding, the envelope and the body text, unparsed, to the
 // signed tool in K3, where the FU-1 check runs in its order and every refusal is audited. A body that is not UTF-8,
 // holds a NUL character or exceeds MAX_BODY is passed as NULL, so K3 refuses it as E-AGENT-MALFORMED and audits it.
 //
-// WP-02 (FSD 1.0 FU-1, FU-2): the same route serves the seven intake tools of the agent (INTAKE_TOOLS, intake.js),
+// WP-02 (FSD 1.0 FU-1, FU-2): the same route serves the intake tools of the agent (INTAKE_TOOLS, intake.js),
 // passed in the same way to tfai_bk.agent_intake. Their refusals other than the FU-1 checks (E-ROOT-*, E-VERIFY-*,
 // E-INTAKE-*, E-COMPLIANCE-*) answer 409; K4 records them on the item and goes on with the next file.
 //
@@ -27,6 +27,10 @@ import { INTAKE_STATEMENT, INTAKE_TOOLS } from './intake.js';
 
 export const SECRET = 'BACKUP_DATABASE_URL';
 export const MAX_BODY = 1024 * 1024;
+// WP-03 E (FU-3): agent_parse_source carries the bytes of one CSV or TXT file of at most 5 MiB as base64 (K3 refuses a
+// longer field, tfai_format_bytes); its body may be larger than the other tools'.
+export const MAX_BODY_PARSE = 8 * 1024 * 1024;
+export const maxBodyOf = (tool) => (tool === 'agent_parse_source' ? MAX_BODY_PARSE : MAX_BODY);
 export const AGENT_TOOLS = ['agent_backup_begin', 'agent_backup_part', 'agent_backup_manifest', 'agent_backup_complete',
   'agent_backup_release', 'agent_backup_prune', 'agent_daily_log_next', 'agent_daily_log_ack'];
 // literal statements only, one per tool
@@ -71,10 +75,10 @@ export function withoutBackupSecret(env) {
 const reply = (body, status) => new Response(JSON.stringify(body), { status,
   headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
-// The body as text exactly as sent, or null (not UTF-8, a NUL character, or more than MAX_BODY bytes).
-async function bodyText(request) {
+// The body as text exactly as sent, or null (not UTF-8, a NUL character, or more than max bytes).
+async function bodyText(request, max) {
   const declared = Number(request.headers.get('content-length') ?? NaN);
-  if (Number.isFinite(declared) && declared > MAX_BODY) return null;
+  if (Number.isFinite(declared) && declared > max) return null;
   if (!request.body) return '';
   const reader = request.body.getReader();
   const chunks = [];
@@ -83,7 +87,7 @@ async function bodyText(request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY) {
+    if (size > max) {
       await reader.cancel().catch(() => {});
       return null;
     }
@@ -117,7 +121,7 @@ export async function handleAgent(request, env, deps) {
     const v = request.headers.get(h);
     if (v !== null) envelope[k] = v;  // a missing header stays missing: K3 refuses and audits the request
   }
-  const text = await bodyText(request);
+  const text = await bodyText(request, maxBodyOf(tool));
   let r;
   try {
     const args = [JSON.stringify(bindingOf(env)), JSON.stringify(envelope), text];

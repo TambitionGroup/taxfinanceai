@@ -435,7 +435,7 @@ def test_extraction_needs_a_verified_source_of_the_company(xw):
 def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, tmp_path_factory):
     inst = xw["inst"]
     res = inst.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
-    # the document totals failure above opened a DOCUMENT_TOTAL_MISMATCH exception: increment D (0012) is refused first
+    # the document totals failure above opened a DOCUMENT_TOTAL_MISMATCH exception: E (0013) is reversed, D (0012) is refused
     assert res.returncode != 0 and "E-EXCEPTION-HISTORY" in res.stdout + res.stderr
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(14,)]
     with psycopg.connect(inst.super_url(), autocommit=True) as c:  # test only: take that history away to reach A's guard
@@ -444,7 +444,8 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
                   "'REVIEW_REQUIRED') OR subject_type = 'EXTRACTED_VALUE'")
     res = inst.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode != 0 and "E-EXTRACTION-HISTORY" in res.stdout + res.stderr
-    # increments D (0012), C (0011) and B (0010) had no history left here and were reversed; A was refused
+    # increments E (0013, CSV@2 records kept), D (0012), C (0011) and B (0010) had no history left here and were
+    # reversed; A was refused
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(11,)]
     assert inst.sql("SELECT count(*) FROM tfai_tool WHERE name LIKE 'extraction\\_%%'") == [(3,)]
     t = Inst("wp03r", tmp_path_factory.mktemp("wp03-reverse")).install()
@@ -461,11 +462,11 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
                      "WHERE conname = 'tfai_workpaper_line_source_type_check')) > 0, "
                      "has_table_privilege('tfai_svc', 'public.tfai_currency', 'SELECT')")[0]
 
-    assert state() == ("14", 2, 3, 3, True, True, True, True)  # increments B to D (0010 to 0012) on top
+    assert state() == ("15", 2, 3, 3, True, True, True, True)  # increments B to E (0010 to 0013) on top
     res = t.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("10", 0, 0, 0, False, False, False, False)
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_extract%%'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("14", 2, 3, 3, True, True, True, True)
+    assert state() == ("15", 2, 3, 3, True, True, True, True)

@@ -8,7 +8,7 @@
 | Branch | `r1a/wp-03-extraction`, stacked on `r1a/wp-02-intake` (`5836881`, PR #59 not merged); the draft PR is retargeted to `main` when #59 merges |
 | Closes | WP01-REV-001 (Owner-recorded deviation, NFR-020: verbatim CSV text in `tfai_source_text`), in increment B (closed by the builder at increment B, see §1B; independent review pending) |
 | Acceptance | AT-056, AT-061, AT-066, AT-074 (R1a milestone); cross-format statement test; DOCM and ZIP guard tests |
-| Status | Increments A, B, C and D implemented and builder-tested. Increments E to G not started. Not independently verified |
+| Status | Increments A to D and E1 (K3 formats) implemented and builder-tested. E2 (K4), F and G not started. Not independently verified |
 
 ## 1. What was built
 
@@ -86,6 +86,20 @@ D2, figure trace store:
 - `tools/trace_recompute.py` recomputes a sample of traced figures from the cited records without the K3 trace functions and exits 1 on any mismatch (FU-32 item 5).
 - Release schema head 14; the enumeration tests (B-02, B-03, B-11), the reset executor's table shapes, the scope guard entries and the R1 trace file updated.
 
+### 1E. Increment E: the formats the agent reads
+
+Migration sources 0013 (schema head 15), `sources/sql/wp03_formats.sql` (E1, K3; FU-3 items 1 and 4, FU-25 (1); INT-017; Annex B §4 "PARSER path"; NFR-020). E2 (K4) follows.
+
+E1, K3:
+
+- Agent CSV and TXT files: the agent sends the bytes of a verified source it read from its custody copy (`agent_parse_source`, base64, at most 5 MiB). K3 checks their SHA-256 against the copy (`E-PARSER-BYTES`, `E-PARSER-COPY`), scans the text unmasked in memory, stores it masked (`ORIGINAL_MASKED`, with the line digests of increment B) and moves the source NEW to EXTRACTED; a text that is not UTF-8 or is empty moves it to EXTRACTION_FAILED with an `UNSUPPORTED_FORMAT` item. An agent CSV is now registered as `STATEMENT_CSV`, so the R0 statement import reads it like an uploaded CSV.
+- Derived sources (`agent_derived_register`): a ZIP member (`ZIP_MEMBER`), an e-mail part or body (`MIME_DECODE`, `EML_TEXT`, `EML_HTML_PDF`) or the CSV of a one-sheet workbook converted by Drive (`DRIVE_CONVERT_CSV`), written by the agent into the company's Processed root. K3 checks the file as it checks a copy (chain, stability, type, size) and registers it with evidence class `DERIVED`, its own receipt (purpose `DERIVED`, no Inbox observation) and a `DERIVED` custody binding; `tfai_derivation` records the parent, the top container, the path inside it and the depth. A member with the bytes of a verified source of the company is recorded as `DUPLICATE` with a `DUPLICATE_SUSPECTED` item, not registered again. Without a file, the call is a lookup so that the agent never writes the same member twice.
+- Container bounds (FU-25 (1)): a ZIP nests at most 2 deep, holds at most 500 members and 50 MiB in all; an e-mail at most 100 parts, 5 deep (`E-CONTAINER-LIMIT`). `agent_container_close` ends the agent's work on a container (`tfai_container`): `EXPANDED`, `REFUSED` (`CONTAINER_LIMIT`, `MIME_LIMIT`, `MIME_MALFORMED`: a MEDIUM item, nothing registered from it) or `HOST_PATH` (a workbook of several sheets, a failed conversion with a LOW `CONVERSION_FAILED` item, a Word file read by the AI host as text). A macro-enabled Word file, or one where the agent found a macro project, raises `MACRO_PRESENT` (MEDIUM); a macro is never run.
+- The agent's work list: `agent_run_requests` returns, with the open requests, the verified agent sources of those companies still to be parsed, expanded, converted or inspected, and the pending full-bytes reads (`work`, at most 100, oldest first).
+- The full-bytes path (D-7): tool `parse_request` (IMPORT_SOURCES) asks that a statement CSV whose needed cells masking changed be read once more from its verified bytes with one mapping; it joins an open request and wakes the agent through the company's Inbox intake request. K3 checks the bytes against the custody copy and that they mask to the stored text, then keeps only the needed date and amount cells that masking changed, each validated by the mapping (`tfai_parse_cell`); a read that does not validate fails the request (`E-PARSER-FORMAT` with row and column) and is never used. The statement import (parser `CSV@2`; `CSV@1` retired) reads those cells instead of refusing them; descriptions and references stay masked.
+- The Worker passes the three new signed tools to K3 and wakes the agent after `parse_request`; the body limit of `agent_parse_source` is 8 MiB (the other agent tools keep 1 MiB).
+- Release schema head 15; the enumeration tests (B-02, B-03, B-11), the reset executor's table shapes, the scope guard, the lock-order inventory and the R1 trace file updated.
+
 ## 2. Design decisions and deviations
 
 | # | Decision | Why |
@@ -117,6 +131,13 @@ D2, figure trace store:
 | D-25 | `COPY@1` and `ENTERED@1` are the only formulas; `rule_ref` stays NULL in R1a. An `ENTERED@1` figure is checked for its value and its links, not recomputed | No rule or rate is applied in R1a; a figure the user entered cannot be recomputed from records |
 | D-26 | The trace reverse is not refused while traces exist | Traces are derived from the lines and the records they cite; applying the migration again rebuilds them (backfill) |
 | D-27 | A trace's links mirror the line's FU-15 dependency edge (one cited record); the chain follows a statement line to its PARSER value and a value to its source | One source of truth for what a figure rests on |
+| D-28 | Agent CSV and TXT files are parsed from bytes the agent sends and K3 checks against the custody copy's SHA-256; the text is stored masked like an uploaded text original | Annex B §4: the PARSER path reads signed bytes; NFR-020 keeps no verbatim text |
+| D-29 | An agent CSV is registered as `STATEMENT_CSV` (was `DOCUMENT` in WP-02); agent CSVs registered before this migration stay `DOCUMENT` | The statement import needs the kind; a registered kind is immutable (R0 transition rule) |
+| D-30 | Derived files are sources of their own with evidence class `DERIVED`, a receipt and a binding of their own, and keep the parent's Inbox file and batch | Each figure traces to the file it was read from and on to the Inbox file the user dropped (DOC-005) |
+| D-31 | A container over its bounds is refused as a whole and only when nothing was registered from it; the agent checks the bounds before it writes a member, K3 checks them again at each member | FU-25 (1): the whole container is refused, never part of it |
+| D-32 | The full-bytes path keeps only the needed date and amount cells that masking changed, validated, never the full text; a read whose bytes do not mask to the stored text fails | NFR-020 and D-7: the stored text stays masked; nothing unvalidated is used |
+| D-33 | Parser `CSV@2` replaces `CSV@1`; the reverse migration keeps `CSV@2` records and retires their registry row, and a new install reactivates it only if the code is the same | A parser version names one code; records keep the version they were read with (rule 5) |
+| D-34 | The reverse migration is refused while a derivation, a container, a parse request or a derived source exists (`E-FORMATS-HISTORY`) | Product rule 5 |
 
 Known limitations of increment B (builder record, for the independent review):
 
@@ -143,6 +164,13 @@ Known limitations of increment D (builder record, for the independent review):
 - The XLSX "Trace" sheet of FU-32 item 2 is the markdown Trace section of the DRAFT export until the workpaper export format of a later increment; the Trace view of the web app is increment F.
 - The recomputation script is run by the builder against the synthetic test instance; the AT-074 milestone run on an instance is part of the Owner QA run of increment G.
 - The backfill is tested by calling the same function on a line written below the trigger; a backfill over lines written before head 14 is exercised by the upgrade test only.
+
+Known limitations of increment E (builder record, for the independent review):
+
+- The full-bytes path covers statement imports. A ledger snapshot whose needed cells masking changed is still refused (`E-PARSER-FORMAT`, `MASKED`); its full-bytes path is a later increment.
+- An e-mail is bounded by the 20 MiB file limit of every Inbox file (R0), which is below the 25 MiB of FU-25 (1).
+- The 8 MiB body of `agent_parse_source` passes through the Worker and the Neon serverless driver in one statement. The driver's request size limit on Neon has not been measured; the Owner QA run of increment G sends a 5 MiB file.
+- A workbook is converted by Drive only when it has one sheet; several sheets go to the host path. The XLS (binary) format is converted by Drive in the same way as XLSX.
 
 ## 3. Builder evidence
 

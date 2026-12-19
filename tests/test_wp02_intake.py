@@ -262,13 +262,14 @@ def test_a_request_is_coalesced_run_and_registers_inbox_files_with_receipts_and_
               for f, n in ((in1, "bank.csv"), (in2, "invoice.pdf"))]
     res = ok(progress(iw, a, rid, listed))
     assert [i["state"] for i in res["items"]] == ["PENDING", "PENDING"] and res["request"]["files_seen"] == 2
-    # registration: the H-2 rows with verifier_kind APPS_SCRIPT, processing NEW (extraction is not delivered here)
+    # registration: the H-2 rows with verifier_kind APPS_SCRIPT, processing NEW (WP-03 E: a CSV is a STATEMENT_CSV
+    # source whose text the agent's parse sets; tests/test_wp03_formats.py)
     out = ok(register(iw, a, reg_body(iw, a, in1, cp1, name="bank.csv", request_id=rid)))
     assert out["outcome"] == "REGISTERED" and out["identity"] == "UNIQUE" and out["processing"] == "NEW", out
     sid = out["source_id"]
     assert inst.sql("SELECT integrity_state, evidence_class, processing_state, kind, blob_sha256, batch_id::text, "
                     "inbox_file_id, copy_file_id FROM tfai_source_record WHERE id = %s", [sid]) == [
-        ("VERIFIED", "BYTE_IDENTICAL", "NEW", "DOCUMENT", hashlib.sha256(data1).hexdigest(), rid, in1["file_id"],
+        ("VERIFIED", "BYTE_IDENTICAL", "NEW", "STATEMENT_CSV", hashlib.sha256(data1).hexdigest(), rid, in1["file_id"],
          cp1["file_id"])]
     assert inst.sql("SELECT purpose, verifier_kind FROM tfai_verification_receipt WHERE source_id = %s", [sid]) == [
         ("ORIGINAL", "APPS_SCRIPT")]

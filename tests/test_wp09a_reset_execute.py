@@ -419,6 +419,13 @@ SHAPES = {
     "tfai_figure_trace": {"output_kind": "WORKPAPER_LINE", "figure": "amount_minor", "value_minor": 1, "currency": "CAD",
                           "formula": "ENTERED@1"},
     "tfai_figure_trace_link": {"link_no": 1, "link_kind": "ASSUMPTION", "link_id": None},
+    # WP-03 (FU-3 formats and the full-bytes path)
+    "tfai_derivation": {"method": "ZIP_MEMBER", "method_version": "ZIP@1", "path": "synthetic.csv", "depth": 1,
+                        "outcome": "DUPLICATE", "source_id": None, "related_source_id": uuid.UUID(int=2),
+                        "file_id": "synthMember1", "sha256": "0" * 64, "size_bytes": 1},
+    "tfai_container": {"family": "ZIP", "outcome": "EXPANDED", "code": None},
+    "tfai_parse_request": {"state": "PENDING", "cells": None, "error_code": None, "completed_at": None},
+    "tfai_parse_cell": {"row_no": 2, "column_key": "amount_column", "value": "12345678.00"},
 }
 
 
