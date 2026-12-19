@@ -324,6 +324,10 @@ def test_an_approved_proposal_needs_reconfirmation_and_a_posted_one_is_flagged_a
                  ["proposal:" + b["proposal_id"]]) == [("POSTED_PENDING_VERIFICATION",)]
     imp = ok(status(bk, producer_kind="EXTRACTED_VALUE", producer_id=vals["line.2.amount"]))["impact"]
     assert [(x["id"], x["approved_stale"]) for x in imp] == [(b["proposal_id"], True)]
+    # R1a scope (Owner amendment TFAI-DEC-R1A-003 to FU-15, R1A2-REV-009): no correction proposal is drafted for a
+    # dependency change; the correction draft arrives in R1b with the ledger correction loop FU-18
+    assert i.sql("SELECT count(*) FROM tfai_proposal WHERE company_id = %s AND adjusts_proposal_id = %s",
+                 [bk.cid, b["proposal_id"]]) == [(0,)]
     # APPROVED_STALE is never cleared
     with psycopg.connect(i.super_url()) as conn:
         with pytest.raises(psycopg.Error, match="E-IMMUTABLE"):

@@ -260,10 +260,24 @@ def intake_state(a):
             "SELECT detail ->> 'code', count(*) FROM public.tfai_audit_event WHERE action = 'AGENT_REFUSED' "
             "AND subject_ref = %s GROUP BY 1 ORDER BY 1", ["agent:" + a.agent]).fetchall())
         data_class = one("SELECT data_class FROM public.tfai_instance WHERE id = 1")[0]
+        # R1A2-REV-008 (WP-02 D-19): what an ordinary company keeps before real-data admission, as counts only
+        kept = {
+            "intake_receipts": one("SELECT count(*) FROM public.tfai_intake_receipt WHERE company_id = %s",
+                                   a.company_id)[0],
+            "native_sources": one("SELECT count(*) FROM public.tfai_native_source WHERE company_id = %s", a.company_id)[0],
+            "item_names": one("SELECT count(*) FROM public.tfai_intake_item i JOIN public.tfai_intake_request q "
+                              "ON q.id = i.request_id WHERE q.company_id = %s AND i.name <> ''", a.company_id)[0],
+            "report_names_or_detail": one(
+                "SELECT count(*) FROM public.tfai_intake_report r JOIN public.tfai_intake_request q ON q.id = r.request_id "
+                "WHERE q.company_id = %s AND (r.name <> '' OR r.detail <> '{}'::jsonb)", a.company_id)[0],
+            "refusal_detail_other_keys": one(
+                "SELECT count(*) FROM public.tfai_audit_event WHERE action = 'AGENT_REFUSED' AND subject_ref = %s "
+                "AND EXISTS (SELECT 1 FROM jsonb_object_keys(detail) k WHERE k NOT IN ('code', 'method'))",
+                "agent:" + a.agent)[0]}
     print(json.dumps({"agent": {"status": st, "webapp_url_registered": bool(url)},
                       "binding": binding[0] if binding else None, "roots": roots, "root_requests": root_requests,
                       "requests": requests, "export_receipts": exports, "sources": sources,
-                      "rejected_sources": rejected, "refusals": refusals,
+                      "rejected_sources": rejected, "refusals": refusals, "kept": kept,
                       "data_class": data_class}, sort_keys=True, default=str))
 
 

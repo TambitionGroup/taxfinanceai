@@ -937,8 +937,10 @@ elif [ "$MODE" = "--intake" ]; then
   if intake_phase; then
     # Expected (docs/runbook/TFAI_K4_Intake_Setup.md §4): the QA instance is SYNTHETIC, so each of the five files ends
     # E-DATA-CLASS at K3's last step (from WP-03 a ZIP is an accepted intake type, so it no longer ends E-VERIFY-TYPE);
-    # every item failed, so each INBOX request closes FAILED (FSD 1.0 FU-2 request states); three export receipts;
-    # no source
+    # every item failed, so each INBOX request closes FAILED (FSD 1.0 FU-2 request states). R1A2-REV-008 (WP-02 D-19):
+    # before real-data admission the data-class gate runs before anything of a file is written, so no source (live or
+    # REJECTED), no intake or native-export receipt, no native source, no file name and only code and method in the
+    # refusal audit
     CHECKS_I="$(jq -n --slurpfile r1 "$RUN/i_r1.json" --slurpfile r2 "$RUN/i_r2.json" --slurpfile r3 "$RUN/i_r3.json" \
         --slurpfile b "$RUN/i_b.json" --slurpfile f "$RUN/i_final.json" '
       def failed(q; k): [q.items[] | select(.state == "FAILED" and .kind == k) | .count] | add // 0;
@@ -956,15 +958,17 @@ elif [ "$MODE" = "--intake" ]; then
                                  and ([$q1.items[] | select(.state == "FAILED") | .error_code] | unique) == ["E-DATA-CLASS"]),
        r1_no_rejected_receipt: (([$q1.receipts[] | select(.outcome == "REJECTED") | .count] | add // 0) == 0),
        r1_no_other_code: (codes($q1) - ["E-DATA-CLASS"] == []),
-       exports_pdf_docx_xlsx: ($s1.export_receipts == {"DOCX": 1, "PDF": 1, "XLSX": 1}),
+       no_export_receipt: ($s1.export_receipts == {}),
        r2_same_end: ($q2.state == "FAILED" and $q2.files_seen == 5 and failed($q2; "FILE") == 3 and failed($q2; "NATIVE") == 2
                      and codes($q2) - ["E-DATA-CLASS"] == []),
-       r2_exports_reused: ($s2.export_receipts == {"DOCX": 1, "PDF": 1, "XLSX": 1}),
+       r2_no_export_receipt: ($s2.export_receipts == {}),
        r3_unassigned_reported: ($q3.state == "DONE" and ($q3.reports.UNASSIGNED // 0) >= 1 and ($q3.items | length) == 0),
        no_live_source: (($f[0].sources | keys | map(select(startswith("REJECTED/") | not))) == []
                         and $b[0].sources == {}),
        no_rejected_source: ($f[0].rejected_sources == {}),
        refusals_data_class_only: (($f[0].refusals | keys) - ["E-DATA-CLASS"] == []),
+       nothing_of_a_file_kept: ($f[0].kept == {"intake_receipts": 0, "native_sources": 0, "item_names": 0,
+                                                "report_names_or_detail": 0, "refusal_detail_other_keys": 0}),
        company_b_untouched: (($b[0].requests | length) == 0 and $b[0].export_receipts == {}),
        agent_revoked: ($f[0].agent.status == "REVOKED")}')"
     echo "$CHECKS_I" > "$RUN/i_checks.json"

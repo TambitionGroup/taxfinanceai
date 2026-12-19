@@ -17,7 +17,7 @@
 --                                  value, the statement line, the source with its SHA-256 and its custody copy (Drive
 --                                  file, head revision and copy SHA-256): DOC-005 "extends to figure level"
 --   figure_trace (READ)            that chain for one workpaper line of the selected company
---   R1A2-REV-007 (build note D-20): a line that cites an amount-bearing record (an extracted value, a statement line,
+--   R1A2-REV-007 (build note D-46): a line that cites an amount-bearing record (an extracted value, a statement line,
 --   a manual record) must carry that record's amount in its currency, or it is refused (E-TRACE-AMOUNT): a figure
 --   copied wrongly, by an AI host or anyone, is never recorded as "entered". A line that cites a source or a proposal
 --   as evidence, or is a marked assumption, is ENTERED@1: no record recomputes it, so it is exported only once the
