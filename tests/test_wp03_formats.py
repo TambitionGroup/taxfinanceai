@@ -154,6 +154,7 @@ def test_an_agent_csv_is_a_statement_csv_whose_checked_bytes_are_stored_masked(f
 
 
 @pytest.mark.req("INT-017")
+@pytest.mark.req("INT-006")
 def test_a_file_that_is_not_utf8_text_fails_extraction_with_a_targeted_item(fw):
     inst, a = fw["inst"], fw["cos"]["A"]
     start(fw, a)
@@ -179,6 +180,7 @@ def test_a_file_that_is_not_utf8_text_fails_extraction_with_a_targeted_item(fw):
 # ---------------------------------------------------------------- derived sources and containers
 @pytest.mark.req("INT-017")
 @pytest.mark.req("SRC-007")
+@pytest.mark.req("INT-007")
 def test_zip_members_are_derived_sources_with_their_own_receipts_and_parsed_like_originals(fw):
     inst, a = fw["inst"], fw["cos"]["A"]
     start(fw, a)
@@ -285,6 +287,8 @@ def test_container_bounds_refuse_the_whole_container_with_a_targeted_item(fw):
 
 
 @pytest.mark.req("INT-017")
+@pytest.mark.req("DOC-013")
+@pytest.mark.req("INT-001")
 def test_spreadsheets_convert_to_csv_and_word_files_go_to_the_host_path_with_macros_flagged(fw):
     inst, c = fw["inst"], fw["cos"]["C"]
     start(fw, c)

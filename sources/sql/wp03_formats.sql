@@ -1,5 +1,6 @@
 -- WP-03 increment E1, K3 side: the formats K4 reads and the full-bytes path (FSD 1.0 Part B FU-3 items 1 and 4,
--- FU-25 (1); INT-017; Annex B §4 "PARSER path"; NFR-020; decision TFAI-DEC-R1A-002; build note D-28 to D-36).
+-- FU-25 (1); INT-001 heterogeneous formats, INT-007 ZIP members as their own sources linked to the container,
+-- DOC-013 Word files (host path, macros never run), INT-017; Annex B §4 "PARSER path"; NFR-020; decision TFAI-DEC-R1A-002; build note D-28 to D-36).
 --
 --   text of an agent source       agent_parse_source: K4 sends the bytes (base64) of a CSV or TXT source it registered;
 --                                 K3 checks their SHA-256 against the source's custody copy (E-PARSER-BYTES), decodes

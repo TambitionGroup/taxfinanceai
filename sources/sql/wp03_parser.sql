@@ -1,5 +1,5 @@
 -- WP-03 increment B, K3 side: the CSV parser over verified bytes, statement verification (BNK-003) and the end of the
--- verbatim text store (FSD 1.0 Part B FU-3 item 4, FU-25 item 5; Annex B §4 "PARSER path"; INT-002, INT-015, BNK-003,
+-- verbatim text store (FSD 1.0 Part B FU-3 item 4, FU-25 item 5; Annex B §4 "PARSER path"; INT-002, INT-014, INT-015, BNK-003,
 -- NFR-020; closes the Owner-recorded deviation WP01-REV-001; decision TFAI-DEC-R1A-002; build note D-7 to D-9).
 --
 --   text stream            the verifier hands K3 the text of a text original (CSV, TXT) and K3 checks that its SHA-256

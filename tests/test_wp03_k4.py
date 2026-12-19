@@ -57,6 +57,9 @@ def k4f(tmp_path_factory, bootstrapped):
 @pytest.mark.req("INT-017")
 @pytest.mark.req("SRC-007")
 @pytest.mark.req("NFR-020")
+@pytest.mark.req("INT-001")
+@pytest.mark.req("INT-007")
+@pytest.mark.req("DOC-013")
 def test_k4_reads_csv_zip_email_workbook_and_word_files_against_k2_and_k3(k4f):
     inst = k4f["inst"]
     res = run_node(k4f["env"], "test/k4_formats.test.mjs")

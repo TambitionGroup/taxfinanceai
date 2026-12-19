@@ -108,6 +108,10 @@ def test_the_fixture_files_are_well_formed_deterministic_and_synthetic(tmp_path)
 @pytest.mark.req("INT-017")
 @pytest.mark.req("BNK-003")
 @pytest.mark.req("SRC-007")
+@pytest.mark.req("INT-001")
+@pytest.mark.req("INT-007")
+@pytest.mark.req("INT-014")
+@pytest.mark.req("DOC-013")
 def test_the_agent_reads_every_fixture_and_one_statement_agrees_in_three_forms(fx):
     inst = fx["inst"]
     res = run_node(fx["env"], "test/k4_fixtures.test.mjs")
