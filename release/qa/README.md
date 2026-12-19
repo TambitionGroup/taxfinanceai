@@ -62,3 +62,26 @@ When asked, paste the QA project's owner connection URL: Neon Console, project `
 ## 5. Builder dry run
 
 A local PostgreSQL 17.12 cluster set up like the QA project (owner role without superuser, with BYPASSRLS, CREATEDB, CREATEROLE and the `pg_read_all_data`, `pg_write_all_data`, `pg_signal_backend`, `pg_monitor` memberships that Neon's `neon_superuser` carries; marker tables in `neondb`) and a stand-in for `npx wrangler` that records the calls without network. Logs: `evidence/r1a/wp00/qa_dry_run_*.log` and `evidence/r1a/wp09a/qa_*dry_run*.log`. The HTTP checks of the WORKER phase cannot run in the builder container; the real run is the Owner's.
+
+## 6. Real-Drive format check (WP-03, synthetic files only)
+
+Why: the QA instance is `SYNTHETIC`, so K3 refuses every ordinary company's file at registration (`E-DATA-CLASS`, WP-02 D-15) and the agent's WP-03 work phase (unzip, e-mail reading and HTML printing, workbook conversion, Word inspection) never runs on real Drive through `--intake`. `release/qa/qa_formats.js` runs that work phase, the functions of `agent/k4/intake.js` unchanged, on Google's real Drive, with K3's answers stood in inside the script. K3's own decisions on the same files are proven against the real K3 by `tests/test_wp03_fixtures.py`. The script makes no call outside Google: it replaces `inCall_`, the agent's only path to K2, for its whole project.
+
+Setup (once per check, about 15 minutes; synthetic files only, nothing is deployed):
+
+1. **Files.** In the checkout at the commit named in the project thread: `.venv/bin/python release/qa/qa_fixtures.py ~/tfai-qaf` writes the 17 fixture files and `manifest.json`.
+2. **Drive.** Drive settings, General: **Convert uploads** off. Make two new folders, for example `TFAI QA Formats IN` and `TFAI QA Formats OUT <date>`. Upload the 17 files (not `manifest.json`) into IN; leave OUT empty. Use a new OUT folder for every run.
+3. **Apps Script.** script.google.com, **New project**, named `TFAI QA Formats`; not the intake project. Project Settings: **Show "appsscript.json"** on; replace it with `agent/k4/appsscript.json` from the commit. Replace `Code.gs` with `agent/k4/backup.js`, then add the script files `intake` (`agent/k4/intake.js`) and `qa_formats` (`release/qa/qa_formats.js`), in that order. Services: add **Drive API** if the manifest did not.
+4. **Properties.** Project Settings, Script Properties: `TFAI_QAF_IN` = the IN folder's id, `TFAI_QAF_OUT` = the OUT folder's id (the id is the last part of the folder's address). Nothing else.
+5. **Run.** Choose `tfaiQaFormats`, **Run**, allow the Drive permissions on the Google screen. The log shows one line starting `{"tfai":"TFAI-QA-FORMATS v1"`; copy that line into the project thread. It holds fixture names, outcomes, sizes, SHA-256 values of synthetic bytes and the converted sheet's synthetic CSV text; no Drive id, address or account.
+
+What it should show (the builder compares the line with the local summary that `tests/test_wp03_fixtures.py` writes from the same fixtures):
+
+- `archive.zip` `EXPANDED`: `docs/member-a.pdf`, `member-b.csv` (parsed), `inner.zip` (`EXPANDED`, `member-c.pdf` at depth 2); `readme.bin` skipped (`skipped` 1). `zip-depth.zip`: `level2.zip` expanded, `level3.zip` closed `REFUSED` `CONTAINER_LIMIT` `DEPTH`, and `refusals` = `["E-CONTAINER-LIMIT"]`. The other ZIP guards closed `REFUSED` `CONTAINER_LIMIT` with reasons `MEMBERS`, `MEMBER_SIZE`, `SIZE`, `ENCRYPTED`, `METHOD` and `FORMAT` (`zip-broken.zip`).
+- `mail.eml` `EXPANDED` with 5 members: `body.txt` (parsed), `body.pdf` (the printed HTML), `SYN-INV-7.pdf`, `payment.csv` (parsed) and `forwarded.eml` (`EXPANDED`, its own `body.txt` parsed); `mail-parts.eml` `REFUSED` `MIME_LIMIT` `PARTS`; `mail-malformed.eml` `REFUSED` `MIME_MALFORMED` `BOUNDARY`.
+- `statement.xlsx` `EXPANDED` into `sheet-1.csv`, converted by Google, whose `text` is the header and the statement's three lines; `statement-2sheets.xlsx` `HOST_PATH` `MULTI_SHEET`.
+- `letter.docx` and `letter.docm` `HOST_PATH` `TEXT_ONLY`, `macro` false and true.
+- `statement.csv` parsed with the manifest's size and SHA-256; `statement.pdf` left for the AI host (no close).
+- No `error` anywhere.
+
+Sizes and SHA-256 values of what Google itself produces (the converted sheet, the printed PDF) are Google's and may differ from the local stand-in; outcomes, member names, depths, the CSV text and the bytes taken from the fixtures must match. Afterwards delete the Apps Script project and the two folders; nothing else was created. Builder dry run: `worker/test/qa_formats.test.mjs` runs the same three files on the Drive stand-in of `worker/test/k4_stubs.mjs` (no network) and checks that the script calls nothing but Drive, leaves IN unchanged and writes only into OUT.

@@ -121,3 +121,21 @@ def test_the_agent_reads_every_fixture_and_one_statement_agrees_in_three_forms(f
     assert inst.sql("SELECT count(*) FROM tfai_source_record s WHERE s.integrity_state = 'VERIFIED' "
                     "AND public.tfai_format_family(s.media_type) IS NOT NULL AND NOT EXISTS "
                     "(SELECT 1 FROM tfai_container c WHERE c.source_id = s.id)")[0][0] == 0
+
+
+@pytest.mark.req("INT-017")
+@pytest.mark.req("SRC-007")
+def test_the_qa_format_check_runs_the_agents_own_work_on_the_fixtures_without_k3(tmp_path):
+    """release/qa/qa_formats.js, the Owner's real-Drive check (README §6), run here with the Drive stand-ins: its
+    summary is the expected result of the real run. It replaces the agent's signed call, so it reaches neither K2 nor
+    K3; it never enters an installation's intake project."""
+    qa_fixtures.write(tmp_path / "files")
+    out = tmp_path / "qaf.json"
+    env = dict(os.environ, TFAI_QAF_FIXTURE=json.dumps({"dir": str(tmp_path / "files"), "out": str(out)}))
+    res = run_node(env, "test/qa_formats.test.mjs")
+    assert "ℹ fail 0" in res and "ℹ cancelled 0" in res and "ℹ pass 2" in res, res[-6000:]
+    summary = json.loads(out.read_text(encoding="utf-8"))
+    assert summary["tfai"] == "TFAI-QA-FORMATS v1" and len(summary["files"]) == 17
+    src = (ROOT / "release" / "qa" / "qa_formats.js").read_text(encoding="utf-8")
+    assert "UrlFetchApp" not in src and "agent/v1" not in src  # no call of its own leaves Apps Script
+    assert src.count("function inCall_(") == 1 and "QA ONLY" in src
