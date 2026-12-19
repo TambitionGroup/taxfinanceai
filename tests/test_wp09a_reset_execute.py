@@ -401,6 +401,31 @@ SHAPES = {
                            "modified_time": "2026-01-02T00:00:00.000Z", "name": "synthetic"},
     "tfai_source_derived": {"kind": "PDF", "method": "DRIVE_EXPORT", "file_id": "synthDerived1", "revision": "r1",
                             "size_bytes": 1, "sha256": "0" * 64, "md5": "0" * 32},
+    # WP-03 (FU-3)
+    "tfai_extraction_record": {"kind": "OTHER", "copy_file_id": "synthCopy1", "copy_revision": "r1", "binding": "UNBOUND",
+                               "binding_reason": "UNKNOWN", "method": "OCR", "method_version": "synthetic-1",
+                               "processor": "host:synthetic", "currency": "CAD", "values_sha256": "0" * 64,
+                               "state": "ACTIVE"},
+    "tfai_extracted_value": {"key": "total", "present": True, "value": "1.00",
+                             "value_sha256": hashlib.sha256(b"1.00").hexdigest(), "state": "EXTRACTED"},
+    # WP-03 (FU-15)
+    "tfai_dependency": {"consumer_kind": "PROPOSAL", "consumer_version": 1, "producer_kind": "SOURCE",
+                        "producer_version": 1, "producer_hash": "0" * 64},
+    "tfai_dep_consumer": {"consumer_kind": "PROPOSAL", "consumer_version": 1, "dep_state": "CURRENT"},
+    # WP-03 (FU-21)
+    "tfai_exception_threshold": {"code": "REVIEW_REQUIRED", "version_no": 1, "risk": "HIGH", "reason": "synthetic"},
+    "tfai_exception_disposition": {"disposition": "SOURCE_STATEMENT_DEFECTIVE", "note": "synthetic"},
+    # WP-03 (FU-32)
+    "tfai_figure_trace": {"output_kind": "WORKPAPER_LINE", "figure": "amount_minor", "value_minor": 1, "currency": "CAD",
+                          "formula": "ENTERED@1"},
+    "tfai_figure_trace_link": {"link_no": 1, "link_kind": "ASSUMPTION", "link_id": None},
+    # WP-03 (FU-3 formats and the full-bytes path)
+    "tfai_derivation": {"method": "ZIP_MEMBER", "method_version": "ZIP@1", "path": "synthetic.csv", "depth": 1,
+                        "outcome": "DUPLICATE", "source_id": None, "related_source_id": uuid.UUID(int=2),
+                        "file_id": "synthMember1", "sha256": "0" * 64, "size_bytes": 1},
+    "tfai_container": {"family": "ZIP", "outcome": "EXPANDED", "code": None},
+    "tfai_parse_request": {"state": "PENDING", "cells": None, "error_code": None, "completed_at": None},
+    "tfai_parse_cell": {"row_no": 2, "column_key": "amount_column", "value": "12345678.00"},
 }
 
 

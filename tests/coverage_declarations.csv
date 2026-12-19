@@ -42,7 +42,7 @@ T02-09,FULL,tests/test_b04_sources.py::test_runtime_cannot_change_source_content
 T02-10,FULL,tests/test_b04_sources.py::test_state_transitions_follow_the_table_with_audit_and_version_check,"system edge via sources.services.system_transition (CAS stale E-VER-STALE, illegal E-STATE-TRANSITION); member edges over HTTP; trigger rejects illegal edge; audit from/to per transition; refusals DENY-audited; content unchanged",
 T02-11,FULL,tests/test_b04_sources.py::test_no_route_serves_an_original_and_the_original_never_reaches_the_runtime,"blob outside web roots; no static/media URL; CO-B and revoked user 404; attachment, nosniff, private no-store",
 T03-01,FULL,tests/test_b05_banking.py::test_bank_statement_balances,bank statement BALANCED; source PROCESSED; re-import refused,
-T03-02,FULL,tests/test_b05_banking.py::test_unbalanced_statement_fails_with_high_exception,BALANCE_FAILED with HIGH exception,
+T03-02,FULL,tests/test_b05_banking.py::test_unbalanced_statement_fails_with_high_exception,BALANCE_FAILED with HIGH BALANCE_MISMATCH exception,
 T03-03,FULL,tests/test_b05_banking.py::test_card_statement_uses_the_liability_convention_from_the_account_kind;tests/test_s03r_corrections.py::test_s03r04_debit_and_credit_columns_are_validated_as_a_pair;tests/test_s03r_corrections.py::test_s03r04_import_honours_source_kind_and_needs_a_profile;tests/test_s03r_corrections.py::test_s03r05_csv_text_other_than_the_original_bytes_is_refused;tests/test_s03r_corrections.py::test_s03r05_importers_fail_closed_on_text_not_bound_to_the_original,card BALANCED under liability convention,
 T03-04,FULL,tests/test_b05_banking.py::test_card_statement_uses_the_liability_convention_from_the_account_kind,asset convention on card lines fails; convention from account kind,
 T03-05,FULL,tests/test_b05_banking.py::test_minor_unit_sums_are_exact_and_extra_precision_is_rejected,"0.10+0.20 exactly 0.30; 1.005 CAD E-AMT-PRECISION, nothing stored",
@@ -53,7 +53,7 @@ T03-09,FULL,tests/test_b05_banking.py::test_manual_match_records_difference_and_
 T03-10,FULL,tests/test_b05_banking.py::test_manual_match_records_difference_and_stays_unresolved_until_owner_resolves,unmatched line listed by transaction_list(state=UNMATCHED),
 T03-11,FULL,tests/test_b12_coverage.py::test_gap_and_overlap_raise_exceptions_for_the_account,gap and overlap raise MEDIUM COVERAGE_GAP/COVERAGE_OVERLAP on the new statement; filled gap adds nothing; other accounts independent,
 T03-12,PARTIAL,tests/test_b05_banking.py::test_only_masked_identifiers_are_stored_or_shown,"masked identifier only in account rows, lines, statements, audit, exceptions, sources and tool output",Worker/MCP logs inspected at B-21 (no web UI in H-1)
-T03-13,FULL,tests/test_b05_banking.py::test_range_mix_and_currency_errors_store_nothing,E-AMT-RANGE single and sum; E-CURRENCY-MIX; E-CURRENCY; nothing stored,
+T03-13,FULL,tests/test_b05_banking.py::test_range_mix_and_currency_errors_store_nothing,"E-AMT-RANGE on a balance; a line amount of 8 or more integer digits refused as masked (E-PARSER-FORMAT, WP-03 D-7); E-CURRENCY-MIX; E-CURRENCY; nothing stored",
 T04-01,FULL,tests/test_b06_proposals.py::test_owner_approves_one_and_rejects_another_both_audited,executed through tfai_api_call tools (see test),
 T04-02,FULL,tests/test_b06_proposals.py::test_attestation_consumes_the_approval_and_later_events_change_nothing,executed through tfai_api_call tools (see test),
 T04-03,FULL,tests/test_b07_ledger.py::test_snapshot_older_than_the_attestation_is_stale,executed through tfai_api_call tools (see test),

@@ -202,20 +202,25 @@ test('Process Inbox registers files by the H-2 path and Google files from their 
   assert.equal(res.outcome, 'DONE', JSON.stringify(res));
   const [r] = res.requests;
   assert.deepEqual([r.request_id, r.listed, r.registered, r.rejected, r.failed, r.skipped, r.state],
-    [id, 6, 4, 2, 0, 0, 'DONE'], JSON.stringify(r));
-  assert.deepEqual(r.codes.sort(), ['E-FMT-SIZE', 'E-VERIFY-TYPE']);
+    [id, 6, 5, 1, 0, 0, 'DONE'], JSON.stringify(r));
+  assert.deepEqual(r.codes.sort(), ['E-FMT-SIZE']);
   assert.equal(await reqState(id), 'DONE');
-  // two copies made server-side; the rejected files were not copied
-  assert.equal(drive.copies - before, 2);
+  // three copies made server-side (a ZIP is accepted since WP-03 E); the rejected file was not copied
+  assert.equal(drive.copies - before, 3);
   const srcs = await sources('a');
   const by = Object.fromEntries(srcs.map((s) => [s.inbox_file_id, s]));  // the verified one last
   assert.equal(by[F.statement].evidence_class, 'BYTE_IDENTICAL');
   assert.equal(by[F.statement].blob_sha256, sha256(pdf('statement')));
   assert.equal(by[F.minutes].evidence_class, 'NATIVE_EXPORT');
   assert.equal(by[F.budget].evidence_class, 'NATIVE_EXPORT');
-  assert.deepEqual([by[F.zip]?.integrity_state, by[F.huge]?.integrity_state], ['REJECTED', 'REJECTED']);
+  assert.deepEqual([by[F.zip]?.integrity_state, by[F.huge]?.integrity_state], ['VERIFIED', 'REJECTED']);
+  // the work phase of the same run: the CSV parsed, the unreadable archive refused whole (WP-03 E)
+  assert.deepEqual([res.work.done, res.work.failed], [2, 0], JSON.stringify(res.work));
+  assert.deepEqual((await q('SELECT outcome, code, reason FROM tfai_container WHERE source_id = (SELECT id FROM '
+    + "tfai_source_record WHERE inbox_file_id = $1 AND integrity_state = 'VERIFIED')", [F.zip])),
+  [{ outcome: 'REFUSED', code: 'CONTAINER_LIMIT', reason: 'FORMAT' }]);
   // the Processed root holds the copies and the artifacts, with the appProperties of the mapping
-  assert.deepEqual(drive.list(PROC.a), ['Board minutes.docx', 'Board minutes.pdf', 'Budget.xlsx',
+  assert.deepEqual(drive.list(PROC.a), ['Board minutes.docx', 'Board minutes.pdf', 'Budget.xlsx', 'archive.zip',
     'bank statement 2026-11.pdf', 'ledger.csv']);
   const copy = [...drive.items.values()].find((i) => i.parent === PROC.a && i.name === 'ledger.csv');
   assert.deepEqual(copy.appProperties, { tfai_src: F.ledger, tfai_rev: drive.items.get(F.ledger).rev });
@@ -246,7 +251,7 @@ test('a second request skips what is registered; an edited Inbox file is refused
   const { res } = run();
   const [r] = res.requests;
   assert.equal(r.state, 'DONE');
-  assert.deepEqual([r.registered, r.skipped, r.already, r.rejected], [0, 3, 2, 1], JSON.stringify(r));
+  assert.deepEqual([r.registered, r.skipped, r.already, r.rejected], [0, 4, 1, 1], JSON.stringify(r));  // the ZIP is registered since WP-03 E
   assert.ok(r.codes.includes('E-INBOX-FILE-CHANGED'));
   assert.equal(drive.copies - before.copies, 1, 'the new revision was copied before K3 decided; nothing is deleted');
   assert.equal(drive.exports.length, before.exports, 'no export of an unchanged Doc or Sheet');

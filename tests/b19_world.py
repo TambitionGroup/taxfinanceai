@@ -173,8 +173,10 @@ class Books:
         day = day or f"2026-03-{self.n + 9:02d}"
         csv = f"date,description,amount,ref\n{day},Synthetic {self.name} {self.n},-120.00,\n".encode()
         src = i.register(self.usr, cid, csv, f"st-{uuid.uuid4().hex[:8]}.csv", "text/csv")
+        opening = self.opening(day)  # WP-03 BNK-003: the statements of the account chain (no CONTINUITY_GAP)
         st = i.ok(self.usr, "statement_import", company_id=cid, source_id=src, account_id=self.acct, mapping_id=self.smap,
-                  period_start=day, period_end=day, opening="120.00", closing="0.00")["statement_id"]
+                  period_start=day, period_end=day, opening=f"{opening / 100:.2f}",
+                  closing=f"{(opening - 12000) / 100:.2f}")["statement_id"]
         line = str(i.sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [st])[0][0])
         ev = i.ok(self.usr, "event_confirm", company_id=cid, kind="EXPENSE", members=[["TXN_LINE", line]])["event_id"]
         p = i.ok(self.usr, "proposal_create", company_id=cid, kind="EXPENSE", economic_event_id=ev,
@@ -186,6 +188,19 @@ class Books:
         assert r["status"] == "APPROVED_PENDING_POSTING"
         return {"proposal_id": r["proposal_id"], "lock_version": r["lock_version"], "version_no": r["version_no"],
                 "token": f"TFAI-{r['proposal_id']}-v{r['version_no']}", "day": day}
+
+    def opening(self, day):
+        """The opening balance (minor units) that continues the account's statements around ``day``: the closing of the
+        latest earlier statement, else the opening of the earliest later one plus 120.00 (each statement spends 120.00)."""
+        rows = self.i.sql("SELECT period_start::text, opening_minor, closing_minor FROM tfai_statement WHERE account_id = %s "
+                          "ORDER BY period_start", [self.acct])
+        before = [r for r in rows if r[0] < day]
+        after = [r for r in rows if r[0] > day]
+        if before and after:
+            assert before[-1][2] == after[0][1] + 12000, "no continuous place for a statement on " + day
+        if before:
+            return before[-1][2]
+        return after[0][1] + 12000 if after else 1000000
 
     def posted(self, key=None):
         """An approved proposal attested as posted (POSTED_PENDING_VERIFICATION)."""

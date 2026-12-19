@@ -79,8 +79,9 @@ def test_known_ids_give_code_and_test_references(tmp_path):
 
 def test_pre_deployment_requires_references_for_every_row_of_the_release():
     text = idc.render_trace(ROOT, idc.scan(ROOT))
-    gaps = idc.pre_deployment_gaps(text, "R1a")
-    assert gaps and all("WP-00" not in g for g in gaps)  # the later packets of R1a are not built yet
-    out = subprocess.run([sys.executable, str(ROOT / "tools/id_consistency.py"), "--pre-deployment", "R1a"],
+    assert idc.pre_deployment_gaps(text, "R1a") == []  # every R1a packet is built (WP-03 increment G)
+    gaps = idc.pre_deployment_gaps(text, "R1b")
+    assert gaps and all("R1a" not in g for g in gaps)  # the R1b packets are not built yet
+    out = subprocess.run([sys.executable, str(ROOT / "tools/id_consistency.py"), "--pre-deployment", "R1b"],
                          capture_output=True, text=True)
     assert out.returncode == 1 and "PRE_DEPLOYMENT: " in out.stdout and out.stdout.strip().endswith("FAIL")

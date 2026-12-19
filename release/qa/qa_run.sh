@@ -935,8 +935,10 @@ if [ "$MODE" = "--intake" ] && [ "$RESULT_W" != "PASS" ]; then
 elif [ "$MODE" = "--intake" ]; then
   step "9/10 INTAKE: compliance record, intake agent, two companies on $DB_U; then the Owner's Apps Script and Drive"
   if intake_phase; then
-    # Expected (docs/runbook/TFAI_K4_Intake_Setup.md §4): the QA instance is SYNTHETIC, so each of the four files ends
-    # E-DATA-CLASS at K3's last step; the ZIP is rejected E-VERIFY-TYPE; three export receipts; no source
+    # Expected (docs/runbook/TFAI_K4_Intake_Setup.md §4): the QA instance is SYNTHETIC, so each of the five files ends
+    # E-DATA-CLASS at K3's last step (from WP-03 a ZIP is an accepted intake type, so it no longer ends E-VERIFY-TYPE);
+    # every item failed, so each INBOX request closes FAILED (FSD 1.0 FU-2 request states); three export receipts;
+    # no source
     CHECKS_I="$(jq -n --slurpfile r1 "$RUN/i_r1.json" --slurpfile r2 "$RUN/i_r2.json" --slurpfile r3 "$RUN/i_r3.json" \
         --slurpfile b "$RUN/i_b.json" --slurpfile f "$RUN/i_final.json" '
       def failed(q; k): [q.items[] | select(.state == "FAILED" and .kind == k) | .count] | add // 0;
@@ -948,20 +950,20 @@ elif [ "$MODE" = "--intake" ]; then
                             and ([$s1.root_requests[] | select(.state == "REGISTERED")] | length) == 2),
        roots_registered_b: ($b[0].roots.INBOX == 1 and $b[0].roots.PROCESSED == 1),
        wake_sent_each: ([$q1, $q2, $q3] | all(.last_wake_result == "SENT")),
-       r1_closed_done: ($q1.state == "DONE" and $q1.files_seen == 5),
-       r1_files_end_data_class: (failed($q1; "FILE") == 2 and failed($q1; "NATIVE") == 2
+       r1_closed_all_failed: ($q1.state == "FAILED" and $q1.files_seen == 5 and $q1.files_failed == 5
+                              and $q1.files_done == 0),
+       r1_files_end_data_class: (failed($q1; "FILE") == 3 and failed($q1; "NATIVE") == 2
                                  and ([$q1.items[] | select(.state == "FAILED") | .error_code] | unique) == ["E-DATA-CLASS"]),
-       r1_zip_rejected_type: (([$q1.receipts[] | select(.outcome == "REJECTED" and .reason == "E-VERIFY-TYPE")
-                                | .count] | add // 0) == 1),
-       r1_no_other_code: (codes($q1) - ["E-DATA-CLASS", "E-VERIFY-TYPE"] == []),
+       r1_no_rejected_receipt: (([$q1.receipts[] | select(.outcome == "REJECTED") | .count] | add // 0) == 0),
+       r1_no_other_code: (codes($q1) - ["E-DATA-CLASS"] == []),
        exports_pdf_docx_xlsx: ($s1.export_receipts == {"DOCX": 1, "PDF": 1, "XLSX": 1}),
-       r2_same_end: ($q2.state == "DONE" and failed($q2; "FILE") == 2 and failed($q2; "NATIVE") == 2
-                     and codes($q2) - ["E-DATA-CLASS", "E-VERIFY-TYPE"] == []),
+       r2_same_end: ($q2.state == "FAILED" and $q2.files_seen == 5 and failed($q2; "FILE") == 3 and failed($q2; "NATIVE") == 2
+                     and codes($q2) - ["E-DATA-CLASS"] == []),
        r2_exports_reused: ($s2.export_receipts == {"DOCX": 1, "PDF": 1, "XLSX": 1}),
        r3_unassigned_reported: ($q3.state == "DONE" and ($q3.reports.UNASSIGNED // 0) >= 1 and ($q3.items | length) == 0),
        no_live_source: (($f[0].sources | keys | map(select(startswith("REJECTED/") | not))) == []
                         and $b[0].sources == {}),
-       zip_source_rejected_type: ($f[0].rejected_sources == {"E-VERIFY-TYPE": 1}),
+       no_rejected_source: ($f[0].rejected_sources == {}),
        refusals_data_class_only: (($f[0].refusals | keys) - ["E-DATA-CLASS"] == []),
        company_b_untouched: (($b[0].requests | length) == 0 and $b[0].export_receipts == {}),
        agent_revoked: ($f[0].agent.status == "REVOKED")}')"

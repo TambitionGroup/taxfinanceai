@@ -12,18 +12,21 @@
 //    The redirect Apps Script answers with is not followed: a 2xx or 302 means the script received the request.
 //    A wake-up that fails changes nothing else: the agent's time-driven run picks the request up (FU-2 "No wake-up").
 export const INTAKE_TOOLS = ['agent_roots', 'agent_run_requests', 'agent_intake_progress', 'agent_source_register',
-  'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception'];
+  'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception',
+  // WP-03 E (FU-3): the text of an agent CSV or TXT file, derived sources and containers
+  'agent_parse_source', 'agent_derived_register', 'agent_container_close'];
 export const INTAKE_STATEMENT = 'SELECT tfai_bk.agent_intake($1, $2::jsonb, $3::jsonb, $4) AS r';
 const WAKE_STATEMENT = 'SELECT tfai_bk.intake_wake($1::jsonb, $2::uuid, $3) AS r';
 export const WEBAPP_RE = /^https:\/\/script\.google\.com\/(a\/[A-Za-z0-9.-]{1,100}\/)?macros\/s\/[A-Za-z0-9_-]{10,200}\/exec$/;
 export const WAKE_TIMEOUT_MS = 10_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// The request an intake tool result names for a wake-up: intake_request's own, or the open request intake_status shows
-// as due (wake_due). Any other tool: none.
+// The request an intake tool result names for a wake-up: intake_request's own, the intake request a parse request
+// opened or joined (parse_request, WP-03 E), or the open request intake_status shows as due (wake_due). Any other tool:
+// none.
 export function wakeRequestOf(tool, r) {
   if (!r || r.ok !== true) return null;
-  const id = tool === 'intake_request' ? r.request_id
+  const id = tool === 'intake_request' || tool === 'parse_request' ? r.request_id
     : tool === 'intake_status' && r.wake_due === true ? r.request?.request_id : null;
   return typeof id === 'string' && UUID.test(id) ? id : null;
 }
