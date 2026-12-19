@@ -320,7 +320,7 @@ export class FakeDrive {
             let sheets;
             try {
               sheets = readZip(x.bytes).filter((m) => /^xl\/worksheets\/[^/]+\.xml$/.test(m.name))
-                .sort((a, c) => (a.name < c.name ? -1 : 1)).map((m) => m.bytes.toString('utf8'));
+                .sort((a, c) => (a.name < c.name ? -1 : 1)).map((m) => sheetCsv(m.bytes.toString('utf8')));
             } catch (err) {
               sheets = [];
             }
@@ -427,6 +427,23 @@ export class FakeDocs {
 
 // ------------------------------------------------------------------------------------------ Utilities
 export const printed = [];
+
+// A worksheet of a real XLSX (spreadsheetml) as Google's CSV export of the converted sheet writes it: one line per row,
+// a numeric cell in its general display form (200.00 becomes 200), text as it is, quoted when it holds a comma, a
+// quote or a line end; no line end after the last row. Any other entry text is taken as the sheet's CSV already.
+export function sheetCsv(xml) {
+  if (!/<sheetData[\s>]/.test(xml)) return xml;
+  const unx = (v) => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const q = (v) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const rows = [...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(([, r]) => [...r.matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)]
+    .map(([, attrs, body]) => {
+      const t = /<t[^>]*>([\s\S]*?)<\/t>/.exec(body);
+      const v = /<v>([\s\S]*?)<\/v>/.exec(body);
+      if (/t="(inlineStr|s|str)"/.test(attrs)) return q(unx(t ? t[1] : (v ? v[1] : '')));
+      return v ? String(Number(v[1])) : '';
+    }).join(','));
+  return rows.join('\n');
+}
 
 function makeBlob(bytes, contentType, name) {
   let data = Array.isArray(bytes) ? unsigned(bytes) : Buffer.from(String(bytes ?? ''), 'utf8');
