@@ -655,6 +655,136 @@ def test_before_real_data_admission_the_agent_registers_nothing_in_an_ordinary_c
         set_data_class(inst.super_url(), "REAL")
 
 
+@pytest.mark.req("SRC-007")
+@pytest.mark.req("INT-016")
+def test_before_real_data_admission_nothing_of_a_file_is_kept_for_an_ordinary_company(iw):
+    """R1A2-REV-008: the data-class gate of the agent path runs before anything about a file is written. While the
+    instance is SYNTHETIC, an ordinary company keeps no source (live or REJECTED), no intake receipt, no native export
+    receipt and no file name; its request keeps its state and counts, its items and reports only the opaque file id,
+    revision and code. The refusals that used to reach the gate late (a pre-check rejection, an export receipt) are
+    refused first. Red before the correction: the unsupported file left a REJECTED source and receipt, the export a
+    native export receipt, and every item and report its file name."""
+    inst, d = iw["inst"], iw["cos"]["D"]
+    roots(iw, d)
+    set_data_class(inst.super_url(), "SYNTHETIC")
+    try:
+        w = {**iw, "binding": binding_of(inst)}
+        rid = intake(w, d)["request_id"]
+        good_in, good_cp = files(w, d, b"%PDF-1.4 synthetic before admission")
+        bad_in, bad_cp = files(w, d, b"MZ synthetic", media="application/x-msdownload")
+        n = native(w, d)
+        listed = [{"file_id": f["file_id"], "revision": f["m1"]["head_revision"], "name": "Client statement.pdf"}
+                  for f in (good_in, bad_in)]
+        ok(progress(w, d, rid, listed))
+        assert refused(register(w, d, reg_body(w, d, good_in, good_cp, name="Client statement.pdf",
+                                               request_id=rid))) == "E-DATA-CLASS"
+        assert refused(register(w, d, reg_body(w, d, bad_in, bad_cp, name="Client tool.exe",
+                                               request_id=rid))) == "E-DATA-CLASS"
+        assert refused(record(w, d, n, artifact(w, d, "PDF", b"%PDF-1.4 synthetic export"))) == "E-DATA-CLASS"
+        assert refused(ag(w, "agent_native_source_register", native_body(w, d, n, [], request_id=rid),
+                          company=d["cid"])) \
+            == "E-DATA-CLASS"
+        rep = ok(ag(w, "agent_report_exception", {"company_id": d["cid"], "request_id": rid, "code": "COPY_DUPLICATES",
+                                                   "file_id": good_in["file_id"], "name": "Client statement.pdf",
+                                                   "detail": {"copies": 2}}, company=d["cid"]))
+        assert rep["outcome"] == "REPORTED"
+        files_ = [good_in["file_id"], bad_in["file_id"], n["file_id"]]
+        for table, col in (("tfai_source_record", "inbox_file_id"), ("tfai_intake_receipt", "inbox_file_id"),
+                           ("tfai_native_export_receipt", "file_id"), ("tfai_native_source", "file_id")):
+            assert inst.sql(f"SELECT count(*) FROM {table} WHERE company_id = %s AND {col} = ANY(%s)",  # noqa: S608
+                            [d["cid"], files_]) == [(0,)], table
+        assert inst.sql("SELECT count(*) FROM tfai_source_record WHERE company_id = %s", [d["cid"]]) == [(0,)]
+        assert inst.sql("SELECT file_id, name, state, error_code FROM tfai_intake_item WHERE request_id = %s "
+                        "ORDER BY file_id", [rid]) == sorted([(f, "", "FAILED", "E-DATA-CLASS") for f in files_])
+        assert inst.sql("SELECT name, detail FROM tfai_intake_report WHERE request_id = %s", [rid]) == [("", {})]
+        # the refusal audit names the code and the method, never the file
+        details = [r[0] for r in inst.sql("SELECT detail FROM tfai_audit_event WHERE company_id = %s "
+                                          "AND action = 'AGENT_REFUSED'", [d["cid"]])]
+        assert details and all(set(x) == {"code", "method"} for x in details), details
+        res = ok(progress(w, d, rid, [], run_state="DONE"))
+        assert res["request"] == {"state": "FAILED", "files_seen": 3, "files_done": 0, "files_failed": 3}
+    finally:
+        set_data_class(inst.super_url(), "REAL")
+
+
+@pytest.mark.req("INT-016")
+@pytest.mark.req("YIN-006")
+def test_a_request_whose_every_item_failed_closes_failed_and_one_done_item_closes_it_done(iw):
+    """FSD 1.0 FU-2 request states (R1A2-REV-012): the end of a run closes the request FAILED with E-INTAKE-ALL-FAILED
+    when every item failed, and DONE when at least one item is done. The all-failed state surfaced only in the Owner's
+    QA run at 3eaea95; this is its regression."""
+    inst, e = iw["inst"], iw["cos"]["E"]
+    roots(iw, e)
+    rid = intake(iw, e)["request_id"]
+    bad = [{"file_id": fid("x"), "revision": f"r{k}", "name": f"bad-{k}.zip", "step": "READ", "state": "FAILED",
+            "error_code": "E-CONTAINER-LIMIT"} for k in range(3)]
+    res = ok(progress(iw, e, rid, bad, run_state="DONE"))
+    assert res["request"] == {"state": "FAILED", "files_seen": 3, "files_done": 0, "files_failed": 3}
+    assert inst.sql("SELECT state, last_error FROM tfai_intake_request WHERE id = %s", [rid]) == [
+        ("FAILED", "E-INTAKE-ALL-FAILED")]
+    # one file registered beside a failed one: the request is DONE (partial failures are items, not the request)
+    rid2 = intake(iw, e)["request_id"]
+    in1, cp1 = files(iw, e, b"date,amount\n2026-02-03,12.00\n", media=CSV)
+    ok(progress(iw, e, rid2, [bad[0] | {"revision": "r9"},
+                              {"file_id": in1["file_id"], "revision": in1["m1"]["head_revision"], "name": "b.csv"}]))
+    assert ok(register(iw, e, reg_body(iw, e, in1, cp1, name="b.csv", request_id=rid2)))["outcome"] == "REGISTERED"
+    res = ok(progress(iw, e, rid2, [], run_state="DONE"))
+    assert res["request"] == {"state": "DONE", "files_seen": 2, "files_done": 1, "files_failed": 1}
+
+
+@pytest.mark.req("SRC-007")
+def test_the_privileged_intake_helpers_refuse_a_runtime_call_outside_its_verified_call(iw):
+    """R1A2-REV-001: the runtime login (tfai_app) holds EXECUTE on the definer bodies of the intake tools, so each body
+    checks that it runs inside a call whose credential K3 verified in this transaction, for that call's user and its
+    context company. A direct call with no credential, with a context the login set itself, or with a verified call of
+    one company naming another company is refused (E-CALL-CONTEXT) and leaves nothing; the tools still work. Red before
+    the correction: each direct call ran for any company and user."""
+    inst, a, b = iw["inst"], iw["cos"]["A"], iw["cos"]["B"]
+    roots(iw, a)
+    roots(iw, b)
+    ua, ub = a["owner"]["id"], b["owner"]["id"]
+    calls = [("SELECT public.tfai_intake_status_json(%s)", lambda c, u: [c]),
+             ("SELECT public.tfai_intake_request_do(%s, %s, '{}')", lambda c, u: [c, u]),
+             ("SELECT public.tfai_intake_cancel_do(%s, %s, gen_random_uuid())", lambda c, u: [c, u]),
+             ("SELECT public.tfai_agent_bind_do(%s, %s, NULL)", lambda c, u: [c, u]),
+             ("SELECT public.tfai_agent_unbind_do(%s, %s)", lambda c, u: [c, u]),
+             ("SELECT public.tfai_drive_root_request_do(%s, %s, '{}')", lambda c, u: [c, u])]
+    before = inst.sql("SELECT (SELECT count(*) FROM tfai_intake_request), (SELECT count(*) FROM tfai_audit_event), "
+                      "(SELECT count(*) FROM tfai_drive_root_request)")
+
+    def refused_direct(setup, company, user, only_user_bodies=False):
+        for q, args in calls[1:] if only_user_bodies else calls:
+            with psycopg.connect(inst.app_dsn()) as c:
+                for s_, a_ in setup:
+                    c.execute(s_, a_)
+                with pytest.raises(psycopg.Error) as e:
+                    c.execute(q, args(company, user))
+                assert e.value.diag.message_primary == "E-CALL-CONTEXT", (q, e.value)
+                c.rollback()
+
+    ctx_b = [("SELECT set_config('app.user_id', %s, true)", [str(ub)]),
+             ("SELECT set_config('app.company_id', %s, true)", [b["cid"]])]
+    refused_direct([], b["cid"], ub)  # no context
+    refused_direct(ctx_b, b["cid"], ub)  # a context the login set itself, no verified credential
+    verified_a = [("SELECT public.tfai_api_authn(%s::jsonb)", [json.dumps(inst.cred(a["owner"]))]),
+                  ("SELECT set_config('app.user_id', %s, true)", [str(ua)]),
+                  ("SELECT set_config('app.company_id', %s, true)", [a["cid"]])]
+    refused_direct(verified_a, b["cid"], ub)  # A's verified call naming company B and its user
+    refused_direct(verified_a, b["cid"], ua)  # A's verified call naming company B
+    refused_direct(verified_a, a["cid"], ub, True)  # A's verified call naming another user (the writers)
+    assert inst.sql("SELECT (SELECT count(*) FROM tfai_intake_request), (SELECT count(*) FROM tfai_audit_event), "
+                    "(SELECT count(*) FROM tfai_drive_root_request)") == before
+    # the same verified call reads its own company; the tools work as before
+    with psycopg.connect(inst.app_dsn()) as c:
+        for s_, a_ in verified_a:
+            c.execute(s_, a_)
+        assert "request" in c.execute("SELECT public.tfai_intake_status_json(%s)", [a["cid"]]).fetchone()[0]
+    assert "request" in status(iw, a)
+    # nothing but definer code writes the verified call
+    assert inst.sql("SELECT has_table_privilege('tfai_app', 'tfai_call_verified', 'SELECT,INSERT,UPDATE,DELETE')") \
+        == [(False,)]
+
+
 # ---------------------------------------------------------------- isolation
 @pytest.mark.req("SRC-007")
 def test_the_intake_tables_are_isolated_and_the_agent_login_reaches_only_the_signed_entries(iw):
