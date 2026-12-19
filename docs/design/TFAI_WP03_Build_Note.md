@@ -8,7 +8,7 @@
 | Branch | `r1a/wp-03-extraction`, stacked on `r1a/wp-02-intake` (`5836881`, PR #59 not merged); the draft PR is retargeted to `main` when #59 merges |
 | Closes | WP01-REV-001 (Owner-recorded deviation, NFR-020: verbatim CSV text in `tfai_source_text`), in increment B (closed by the builder at increment B, see §1B; independent review pending) |
 | Acceptance | AT-056, AT-061, AT-066, AT-074 (R1a milestone); cross-format statement test; DOCM and ZIP guard tests |
-| Status | Increments A to F (E1 K3 formats, E2 K4 formats, F web views) implemented and builder-tested. G in progress: G1 (synthetic fixture set, local end-to-end and cross-format test) and G2 (QA-only real-Drive format check with its local dry run; run on the Owner's real Drive at `c23ec19`, PASS) builder-tested; the Owner's QA run on the final R1a candidate to come. Not independently verified |
+| Status | Increments A to G implemented and builder-tested. G1 synthetic fixture set and cross-format test; G2 QA-only real-Drive format check (Owner's Drive, `c23ec19`, PASS); G3 the Owner's QA run on the final R1a candidate (`3eaea95`, run `20261219T143748Z`: phases 1 to 5 PASS, intake phase PASS on the run's data once two check defects were corrected, D-45). Full suite green in CI at `3eaea95`. Ready for the ChatGPT R1a phase review. Not independently verified |
 
 ## 1. What was built
 
@@ -124,7 +124,7 @@ Migration sources 0014 (schema head 16), `sources/sql/wp03_web.sql` (K3) and `wo
 - The Confirmation page of one record is the only page with `frame-src https://drive.google.com` in its CSP; every other page keeps `default-src 'self'`. The Worker never fetches Drive: the scope guard declares `drive.google.com` as a host loaded by the user's browser (as `docs.google.com` for the Daily Log link), and the egress allowlist is unchanged.
 - Release schema head 16; the head tests, the scope guard (routes, host, reviewed surfaces of `web.js` and `review_view.js`) and the R1 trace file updated.
 
-### 1G. Increment G: fixtures, regression, QA (in progress)
+### 1G. Increment G: fixtures, regression, QA
 
 G1: `release/qa/qa_fixtures.py` (standard library only) writes the synthetic fixture set and its manifest; FSD 1.0 Part B FU-3 items 1 to 4, FU-25 (1) to (4), FU-21; INT-015, INT-017, BNK-003, SRC-007; AT-056, AT-061 in builder form.
 
