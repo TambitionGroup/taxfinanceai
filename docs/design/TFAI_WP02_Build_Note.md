@@ -114,7 +114,7 @@ Before each handoff the complete reachable history of the branch is scanned for 
 
 ## 7. Corrections for phase review TFAI-RR-R1A-PHASE-002 (WP-02 findings)
 
-ChatGPT's phase review of WP-02 and WP-03 (posted on PR #60 on 2026-12-19, reviewed commit `6fbe79b`) found WP-02 CHANGES_REQUIRED. This section records the WP-02 corrections; the WP-03 build note §9 records the rest. One review round: the Owner decides the disposition, there is no second review.
+ChatGPT's phase review of WP-02 and WP-03 (posted on PR #60 on 2026-12-19, reviewed commit `6fbe79b`) found WP-02 CHANGES_REQUIRED. This section records the WP-02 corrections; the WP-03 build note §4 records the rest, including the Owner QA intake checks that follow D-19 (they live in the WP-03 version of `release/qa/qa_run.sh`). One review round: the Owner decides the disposition, there is no second review.
 
 | Finding | Correction |
 |---|---|
