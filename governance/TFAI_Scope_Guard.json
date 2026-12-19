@@ -117,6 +117,10 @@
   "delivery_prepare": {
    "effect": "RECORD"
   },
+  "dependency_status": {
+   "effect": "READ",
+   "note": "WP-03 FU-15 (CORE-007, SKL-009): the dependency state of a proposal, workpaper or workpaper line of the selected company with its producers, or the impact list of one producer"
+  },
   "draft_preview": {
    "effect": "EXPORT_TO_USER"
   },

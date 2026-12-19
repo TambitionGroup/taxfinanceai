@@ -436,7 +436,7 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
     inst = xw["inst"]
     res = inst.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode != 0 and "E-EXTRACTION-HISTORY" in res.stdout + res.stderr
-    # increment B (0010) had no parser history here and was reversed; increment A was refused
+    # increments C (0011) and B (0010) had no dependency or parser history here and were reversed; A was refused
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(11,)]
     assert inst.sql("SELECT count(*) FROM tfai_tool WHERE name LIKE 'extraction\\_%%'") == [(3,)]
     t = Inst("wp03r", tmp_path_factory.mktemp("wp03-reverse")).install()
@@ -453,11 +453,11 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
                      "WHERE conname = 'tfai_workpaper_line_source_type_check')) > 0, "
                      "has_table_privilege('tfai_svc', 'public.tfai_currency', 'SELECT')")[0]
 
-    assert state() == ("12", 2, 3, 3, True, True, True, True)  # increment B (0010) on top
+    assert state() == ("13", 2, 3, 3, True, True, True, True)  # increments B (0010) and C (0011) on top
     res = t.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("10", 0, 0, 0, False, False, False, False)
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_extract%%'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("12", 2, 3, 3, True, True, True, True)
+    assert state() == ("13", 2, 3, 3, True, True, True, True)

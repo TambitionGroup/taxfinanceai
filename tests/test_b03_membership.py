@@ -132,7 +132,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_agent_binding", "tfai_drive_root_request", "tfai_intake_request", "tfai_intake_item",
                      "tfai_intake_receipt", "tfai_intake_report", "tfai_native_export_receipt",
                      "tfai_native_source", "tfai_source_derived",  # WP-02 FU-1, FU-2
-                     "tfai_extraction_record", "tfai_extracted_value"}  # WP-03 FU-3
+                     "tfai_extraction_record", "tfai_extracted_value",  # WP-03 FU-3
+                     "tfai_dependency", "tfai_dep_consumer"}  # WP-03 FU-15
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(

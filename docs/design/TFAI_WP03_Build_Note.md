@@ -8,7 +8,7 @@
 | Branch | `r1a/wp-03-extraction`, stacked on `r1a/wp-02-intake` (`5836881`, PR #59 not merged); the draft PR is retargeted to `main` when #59 merges |
 | Closes | WP01-REV-001 (Owner-recorded deviation, NFR-020: verbatim CSV text in `tfai_source_text`), in increment B (closed by the builder at increment B, see §1B; independent review pending) |
 | Acceptance | AT-056, AT-061, AT-066, AT-074 (R1a milestone); cross-format statement test; DOCM and ZIP guard tests |
-| Status | Increments A and B implemented and builder-tested. Increments C to G not started. Not independently verified |
+| Status | Increments A, B and C implemented and builder-tested. Increments D to G not started. Not independently verified |
 
 ## 1. What was built
 
@@ -48,6 +48,21 @@ Migration sources 0010 (schema head 12, reversible while no parser record, maske
 - Release schema head 12; the enumeration tests, the R0 banking test (new exception code) and the R1 trace file updated.
 - R0 tests changed by this increment (builder record): the B-05 range test now expects `E-PARSER-FORMAT` (`MASKED`) for line amounts of 8 or more integer digits and keeps `E-AMT-RANGE` for a balance; the B-05 unbalanced test and the B-19 world fixture import statements whose balances chain, since a break now raises `CONTINUITY_GAP`, which blocks a proposal that rests on the statement like any open HIGH exception; the B-20 secret-sentinel test writes the sentinel row directly, because a registered text is now stored masked and the random sentinel may lose digits on that path.
 
+### 1C. Increment C: K3 dependencies
+
+Migration sources 0011 (schema head 13, reversible while no dependency history exists), `sources/sql/wp03_dependency.sql` (FU-15, Annex B §18; CORE-006, CORE-007, CORE-009, SKL-009, NFR-007):
+
+- Tables `tfai_dependency` (one edge: consumer kind, id and version; producer kind and id with the producer's version and hash when the consumer was written) and `tfai_dep_consumer` (one row per consumer version: `CURRENT`, `STALE` or `BLOCKED`, the reason naming the producers, `approved_stale`, `superseded_by`). Forced RLS, written only by K3 definer functions; the runtime role has no grant. Edges are immutable; a consumer row keeps its identity, `approved_stale` is never cleared and `superseded_by` is set once. Both tables are BUSINESS_HISTORY.
+- Consumers in R1a: a proposal version, a workpaper and a workpaper line. Producers: a source, an extracted value, a statement line, a manual record, an economic event, another proposal, the company settings (profile version and material hash), a Skill version (through the task run that originated a proposal) and a workpaper line (for its workpaper).
+- Edges are written by triggers in the transaction that writes the consumer (SKL-009), whatever the path, a direct insert included. A proposal version records its event, the event's members, the members' sources, the content's source and evidence ids, each line's `value_id`, an adjusted proposal, the settings it was validated against and the originating Skill version. A producer that cannot be resolved refuses the insert (`E-DEP-EDGE-MISSING` with the producer); a consumer is never written without its edges. A new proposal version marks the earlier one superseded; its edges stay as written.
+- Producer changes walk the graph (FU-15 "Change detection"): a value superseded or rejected, a source whose integrity or evidence state changes (also through the values read from it), a superseded manual record, a new profile version, a proposal that gets a new version or is rejected or withdrawn, a Skill version that is superseded or withdrawn. The walk is breadth-first, visits each consumer once per state, follows `PROPOSAL` and `WORKPAPER_LINE` consumers as producers, ends on cycles and stops with `E-DEP-WALK-LIMIT` after 200,000 refreshes (the whole producer change is rolled back).
+- Each consumer's state is the worst of its producers as they are now: missing, rejected, withdrawn or an unusable source or value is `BLOCKED`; a new version, a changed hash, a superseded value, record or Skill version is `STALE`. A proposal or workpaper line that is itself not current passes its state on (`UPSTREAM`). A stale or blocked proposal version stays so until it is recomputed: the recompute is a new proposal version with its own edges (NFR-007). A workpaper takes the state of its current lines, so replacing a stale line makes it current again.
+- The current version of an approved proposal (`APPROVED_PENDING_POSTING`) loses its approval when it turns stale or blocked: R0 `tfai_validity_invalidate` with reason `DEPENDENCY_CHANGED` (new reason), the confirmation superseded, the proposal back to `PENDING_APPROVAL`. A settings change is left to R0's own `PROFILE_CHANGED` path. A posted proposal is never reverted: it is marked `approved_stale` with the audit event `APPROVED_STALE` and appears in the impact list (§2, D-13).
+- Use points (FU-15 "Revalidation at every use point"): `proposal_decide` (APPROVE) and `posting_instructions` refuse a consumer whose stored or live state is not current, `E-DEP-STALE` or `E-DEP-BLOCKED` with the producer kind, id and reason; an open HIGH or CRITICAL exception on a producer (for a statement line also its statement and source, for a value also its source and statement) refuses with `E-DEP-BLOCKED`, reason `EXCEPTION` and the exception id. The DRAFT workpaper export carries the dependency state and names the lines to recompute.
+- Tool `dependency_status` (READ): for a consumer, its state, reason and producers with their live state (for a value also the record, source, method and statement: CORE-007, one call from a figure to its source); for a producer, the consumers it affects with their depth, at most 500, with a truncated flag.
+- Existing consumers are given their edges by the migration (backfill: workpapers, lines, then proposal versions in order).
+- Release schema head 13; the enumeration tests (B-02, B-03, B-11), the reset executor's table shapes, the scope guard entry for `dependency_status` and the R1 trace file updated.
+
 ## 2. Design decisions and deviations
 
 | # | Decision | Why |
@@ -62,6 +77,12 @@ Migration sources 0010 (schema head 12, reversible while no parser record, maske
 | D-8 | The `PARSER` record is written inside the R0 imports, not by a separate tool, and the parser is a registered set of functions checked by code hash | A direct call of an import cannot skip the record or the checks; FU-3 requires the parser identity and version on every parsed value |
 | D-9 | R0's `BALANCE_FAILED` exception is raised as `BALANCE_MISMATCH` for new imports (FU-25 item 5). Existing `BALANCE_FAILED` exceptions are kept and still block use; `tfai_statement.balance_state` keeps the value `BALANCE_FAILED` | One code for the mismatch, as FSD 1.0 names it; no rewrite of existing records (rule 5) |
 | D-10 | Masking a line keeps a hash of its unmasked form for the line identity (`line_digests`), salted with the company id like the R0 identity hash | Without it, S03R-04 (two lines that differ only in an account number are distinct) would regress on masked text; the hash is no weaker than the R0 identity hash already stored on every line |
+| D-11 | Dependency state is kept in a separate table (`tfai_dep_consumer`) rather than in columns of the R0 consumer tables | R0 tables keep their immutability guards and code hashes untouched; the state of every consumer version is kept, not only the current one |
+| D-12 | Exceptions are evaluated live at each use point, not stored in the consumer state | An exception opens and resolves independently of the producer's version; storing it would need a second walk on every exception change (increment D extends the scope) |
+| D-13 | Deviation from FSD 1.0 FU-15 ("a correction is drafted" for a posted result): a posted proposal is marked `APPROVED_STALE`, audited and named in the impact list; no correction proposal is drafted automatically | Product rule 8: the system proposes only what the user asks for; a correction entry needs the user's judgement of the ledger effect. The impact list gives the user every posted result to correct |
+| D-14 | A settings change does not raise `DEPENDENCY_CHANGED`; R0's `PROFILE_CHANGED` invalidation stays the one path for it, and the dependency state only marks the consumers | One reconfirmation reason per cause; R0 behaviour unchanged |
+| D-15 | A workpaper's state follows its current lines and is not sticky; its DRAFT export annotates the state instead of refusing | A DRAFT export is never a final figure (R1a has no finalized workpaper); the user needs the draft to see what to recompute |
+| D-16 | A value is blocked while the source it was read from is integrity-rejected, unsupported or conflicting, although its own state stays `CONFIRMED` | FU-15: a result rests on the source through the value; the value's confirmation is kept for when the source is restored, which leaves the results `STALE` until recomputed |
 
 Known limitations of increment B (builder record, for the independent review):
 
@@ -72,6 +93,14 @@ Known limitations of increment B (builder record, for the independent review):
 - The verification commit is the only function that writes `tfai_source_text` (checked in the catalogue at head 12), so no other path stores a text unmasked. The WP-02 agent registrations store no text until the full-bytes path of increment E.
 - Existing verbatim rows in `tfai_source_text` (R0 data) are not changed by the migration. What the R1a upgrade does with them is an Owner deployment decision (no deletion without the Owner's command, rule 5).
 
+Known limitations of increment C (builder record, for the independent review):
+
+- Consumers in R1a are proposal versions, workpapers and workpaper lines. Ledger snapshot rows, `LEDGER_ROW` event members and delivery packages are not tracked yet; `delivery_prepare` has no dependency check (R1b and R2, with their consumers).
+- `POST_FINALIZATION_CHANGE` is NOT_EXECUTED: R1a has no finalized periods (FU-16, R1b to R2).
+- The exception check at the use points covers the direct producers and, for statement lines and values, their statement and source; the transitive exception scope is increment D.
+- NFR-007 is met here as: edges record the producer versions and hashes, a producer change never rewrites a consumer or its edges, a recompute is a new version, and the same inputs give a byte-identical DRAFT export.
+- Walk cost measured on the local PostgreSQL 17 cluster (builder machine, synthetic graph of 5,300 consumers: a fan-out of 5,000 and a chain of 300 closed into a cycle): about 2.3 s inside the producer's transaction. The 200,000 refresh limit bounds the worst case; a production estimate needs the Neon run of increment G.
+
 ## 3. Builder evidence
 
 Status words follow the project rule: Implemented, Builder-tested; never Independently verified by the builder.
@@ -79,4 +108,5 @@ Status words follow the project rule: Implemented, Builder-tested; never Indepen
 | Increment | Commit | Evidence |
 |---|---|---|
 | A | `143704b` | `tests/test_wp03_extraction.py` (13 tests) and the full local suite on PostgreSQL 17 (1050 passed); the result is in the commit message |
-| B | this commit | `tests/test_wp03_parser.py` (9 tests), `tests/test_wp01_masking.py` (stored text masked, text basis recorded; WP01-REV-001), `tests/test_wp03_extraction.py` (statement exceptions), `tests/test_s03r_corrections.py` (S03R-04 on masked text) and the full local suite on PostgreSQL 17; the result is in the commit message |
+| B | `3591eb1` | `tests/test_wp03_parser.py` (9 tests), `tests/test_wp01_masking.py` (stored text masked, text basis recorded; WP01-REV-001), `tests/test_wp03_extraction.py` (statement exceptions), `tests/test_s03r_corrections.py` (S03R-04 on masked text) and the full local suite on PostgreSQL 17; the result is in the commit message |
+| C | this commit | `tests/test_wp03_dependency.py` (11 tests: edges in the writing transaction and the refused direct insert, AT-056 in builder form, a blocked source, an open exception, approval withdrawn and APPROVED_STALE, settings, Skill versions and manual records, NFR-007, isolation, walk cost, backfill and reversibility) and the full local suite on PostgreSQL 17; the result is in the commit message |

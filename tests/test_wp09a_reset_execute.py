@@ -408,6 +408,10 @@ SHAPES = {
                                "state": "ACTIVE"},
     "tfai_extracted_value": {"key": "total", "present": True, "value": "1.00",
                              "value_sha256": hashlib.sha256(b"1.00").hexdigest(), "state": "EXTRACTED"},
+    # WP-03 (FU-15)
+    "tfai_dependency": {"consumer_kind": "PROPOSAL", "consumer_version": 1, "producer_kind": "SOURCE",
+                        "producer_version": 1, "producer_hash": "0" * 64},
+    "tfai_dep_consumer": {"consumer_kind": "PROPOSAL", "consumer_version": 1, "dep_state": "CURRENT"},
 }
 
 
