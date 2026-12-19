@@ -54,6 +54,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "dependency_status",  # WP-03 FU-15 dependency state and impact list
     "exception_threshold_set", "exception_disposition", "statement_balance_confirm",  # WP-03 FU-21 exceptions
     "figure_trace",  # WP-03 FU-32 the trace of a workpaper figure and its chain to the source
+    "figure_attest",  # WP-03 R1A2-REV-007 (D-46) the user attests an entered figure, web channel only
     "parse_request",  # WP-03 FU-3 the full-bytes parse of statement cells that masking changed
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).

@@ -316,6 +316,10 @@ function linkHtml(k) {
 // R1A2-REV-007: how the figure was obtained, in words, and for an entered figure the user's attestation or its form
 function originHtml(t, o, csrf, cid) {
   if (t.formula === 'COPY@1') return '<p>The figure is the amount of the record it cites; it is recomputed from that record.</p>';
+  if (t.formula === 'NEGATED@1') {
+    return '<p>The figure is the amount of the record it cites with its sign reversed (an outflow shown as a positive '
+      + 'amount); it is recomputed from that record.</p>';
+  }
   if (t.formula === 'UNVERIFIED@1') {
     return '<p><strong>The figure differs from the record it cites.</strong> It is never exported and cannot be attested; '
       + 'ask your AI assistant to write a superseding line that cites the right record.</p>';

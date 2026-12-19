@@ -157,7 +157,6 @@ class Inst:
                                   "subject_sha256": hashlib.sha256(subs[user["id"]].encode()).hexdigest(),
                                   "bound_by": "operator"})])
         return subs[user["id"]]
-        return res
 
     def ok(self, user, tool, **inp):
         res = self.call(user, tool, **inp)

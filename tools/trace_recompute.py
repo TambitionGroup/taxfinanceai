@@ -8,6 +8,7 @@ its trace alone, without the K3 trace functions:
   recomputed here: an extracted value's decimal text times ten to the currency exponent (``tfai_currency``), a statement
   line's amount signed by its effect, a manual record's amount. The result must equal the trace value and the figure of
   the output (the workpaper line).
+* ``NEGATED@1``: the same, with the record's amount negated (an outflow shown as a positive expense).
 * ``ENTERED@1``: the figure was entered by the user, citing a source document or a proposal as evidence, or as a marked
   assumption (R1A2-REV-007: a figure citing an amount-bearing record is a copy or is refused). It cannot be recomputed
   from records and is never counted as recomputed: the script checks that the trace value equals the output figure,
@@ -97,8 +98,10 @@ def check(dsn, company=None, sample=20, seed=1):
                 problem = "OUTPUT_DIFFERS_FROM_TRACE"
             elif not all(record_exists(cur, co, k, i) for k, i in links):
                 problem = "LINKED_RECORD_MISSING"
-            elif formula == "COPY@1":
+            elif formula in ("COPY@1", "NEGATED@1"):
                 got = record_amount(cur, co, links[0][0], links[0][1], currency)
+                if got is not None and formula == "NEGATED@1":
+                    got = -got
                 if len(links) != 1 or got != value:
                     problem = "RECOMPUTED_DIFFERS"
                 else:

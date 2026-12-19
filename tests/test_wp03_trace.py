@@ -82,6 +82,7 @@ def test_every_workpaper_line_figure_is_traced_as_copied_or_entered(tw):
         "copy_value": line(a, wp, "1150.00", source_type="EXTRACTED_VALUE", source_id=vals["closing_balance"]),
         "copy_neg": line(a, wp, "-50.00", source_type="EXTRACTED_VALUE", source_id=vals["line.2.amount"]),
         "copy_txn": line(a, wp, "-120.00", source_type="TXN_LINE", source_id=txn),
+        "negated_txn": line(a, wp, "120.00", source_type="TXN_LINE", source_id=txn),  # the outflow as an expense
         "copy_manual": line(a, wp, "200.00", source_type="MANUAL_RECORD", source_id=manual),
         "entered_source": line(a, wp, "75.00", source_type="SOURCE", source_id=src["source_id"]),
         "assumption": line(a, wp, "10.00", assumption_text="Synthetic estimate of the bank fee"),
@@ -89,7 +90,7 @@ def test_every_workpaper_line_figure_is_traced_as_copied_or_entered(tw):
     got = {k: trace_of(i, v) for k, v in lines.items()}
     assert {k: (g[1], g[2]) for k, g in got.items()} == {
         "copy_value": (115000, "COPY@1"), "copy_neg": (-5000, "COPY@1"), "copy_txn": (-12000, "COPY@1"),
-        "copy_manual": (20000, "COPY@1"), "entered_source": (7500, "ENTERED@1"), "assumption": (1000, "ENTERED@1")}
+        "negated_txn": (12000, "NEGATED@1"), "copy_manual": (20000, "COPY@1"), "entered_source": (7500, "ENTERED@1"), "assumption": (1000, "ENTERED@1")}
     assert got["copy_txn"][4] == ["TXN_LINE:" + txn] and got["assumption"][4] == ["ASSUMPTION:"]
     assert got["entered_source"][4] == ["SOURCE:" + src["source_id"]]
     assert all(g[3] is None for g in got.values())  # no rule or rate before R2
@@ -99,7 +100,7 @@ def test_every_workpaper_line_figure_is_traced_as_copied_or_entered(tw):
     n = i.sql("SELECT count(*) FROM tfai_workpaper_line WHERE workpaper_id = %s", [wp])[0][0]
     for amount, kind, sid in (("1100.00", "EXTRACTED_VALUE", vals["closing_balance"]),
                               ("5.00", "EXTRACTED_VALUE", vals["period_end"]), ("-121.00", "TXN_LINE", txn),
-                              ("201.00", "MANUAL_RECORD", manual)):
+                              ("121.00", "TXN_LINE", txn), ("201.00", "MANUAL_RECORD", manual)):
         r = refused(i.call(a.owner, "workpaper_line_add", company_id=a.cid, workpaper_id=wp, category="Synthetic",
                            description="Synthetic mismatched copy", amount=amount, currency="CAD", source_type=kind,
                            source_id=sid))
@@ -130,14 +131,15 @@ def test_every_workpaper_line_figure_is_traced_as_copied_or_entered(tw):
         ("FIGURE_ATTESTED", "1000")]
     ex = ok(export(a, wp))
     assert [t["line_id"] for t in ex["trace"]] == [lines[k] for k in lines if k != "entered_source"] + [new]
-    assert {t["formula"] for t in ex["trace"]} == {"COPY@1", "ENTERED@1"}
+    assert {t["formula"] for t in ex["trace"]} == {"COPY@1", "NEGATED@1", "ENTERED@1"}
     assert [t["attested"] for t in ex["trace"] if t["formula"] == "ENTERED@1"] == [True]
-    assert all(t["recomputable"] for t in ex["trace"] if t["formula"] == "COPY@1")
+    assert all(t["recomputable"] for t in ex["trace"] if t["formula"] in ("COPY@1", "NEGATED@1"))
     assert ex["trace"][0]["links"] == [{"kind": "EXTRACTED_VALUE", "id": vals["closing_balance"]}]
     md = ex["markdown"]
     assert "\n## Trace\n\n" in md
     assert f"amount_minor 115000 CAD = COPY@1 of EXTRACTED_VALUE {vals['closing_balance']}" in md
     assert "amount_minor 1000 CAD = ENTERED@1 (attested by the user) of ASSUMPTION" in md
+    assert f"amount_minor 12000 CAD = NEGATED@1 of TXN_LINE {txn}" in md
     assert ok(export(a, wp))["markdown"] == md  # the same state gives the same export
     # traces and attestations are append-only
     with psycopg.connect(i.super_url(), autocommit=True) as c:

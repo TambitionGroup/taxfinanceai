@@ -18,8 +18,9 @@
 --                                  file, head revision and copy SHA-256): DOC-005 "extends to figure level"
 --   figure_trace (READ)            that chain for one workpaper line of the selected company
 --   R1A2-REV-007 (build note D-46): a line that cites an amount-bearing record (an extracted value, a statement line,
---   a manual record) must carry that record's amount in its currency, or it is refused (E-TRACE-AMOUNT): a figure
---   copied wrongly, by an AI host or anyone, is never recorded as "entered". A line that cites a source or a proposal
+--   a manual record) must carry that record's amount in its currency (COPY@1), or that amount with its sign reversed
+--   (NEGATED@1: an outflow shown as a positive expense), or it is refused (E-TRACE-AMOUNT): a figure copied wrongly,
+--   by an AI host or anyone, is never recorded as "entered". Both are recomputed from the record alone. A line that cites a source or a proposal
 --   as evidence, or is a marked assumption, is ENTERED@1: no record recomputes it, so it is exported only once the
 --   user has attested it in the web app's Trace view with a reason (public.tfai_figure_attestation, figure_attest,
 --   web channel only). A line written before this rule whose figure differs from its record is UNVERIFIED@1 and is
@@ -39,7 +40,7 @@ CREATE TABLE public.tfai_figure_trace (
   figure text NOT NULL CHECK (figure IN ('amount_minor')),
   value_minor bigint NOT NULL,
   currency text NOT NULL REFERENCES public.tfai_currency (code),
-  formula text NOT NULL CHECK (formula IN ('COPY@1', 'ENTERED@1', 'UNVERIFIED@1')),
+  formula text NOT NULL CHECK (formula IN ('COPY@1', 'NEGATED@1', 'ENTERED@1', 'UNVERIFIED@1')),
   rule_ref jsonb CHECK (rule_ref IS NULL OR jsonb_typeof(rule_ref) = 'object'),
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, id),
@@ -174,13 +175,15 @@ BEGIN
      AND t.figure = 'amount_minor';
   IF v_id IS NOT NULL THEN RETURN v_id; END IF;
   v_amt := public.tfai_trace_amount(p_company, l.source_type, l.source_id, l.currency);
-  -- R1A2-REV-007: a line citing an amount-bearing record copies its amount (COPY@1); one that does not is UNVERIFIED@1
+  -- R1A2-REV-007: a line citing an amount-bearing record copies its amount (COPY@1) or its negation (NEGATED@1); one
+  -- that does neither is UNVERIFIED@1
   -- (only a line written before the rule: tfai_trace_on_line refuses it now); a line citing a source or a proposal,
   -- or a marked assumption, carries a figure the user entered (ENTERED@1), exported once the user attested it
   INSERT INTO public.tfai_figure_trace (company_id, id, output_kind, output_id, figure, value_minor, currency, formula)
   VALUES (p_company, gen_random_uuid(), 'WORKPAPER_LINE', l.id, 'amount_minor', l.amount_minor, l.currency,
           CASE WHEN NOT public.tfai_trace_amount_bearing(l.source_type) THEN 'ENTERED@1'
-               WHEN v_amt = l.amount_minor THEN 'COPY@1' ELSE 'UNVERIFIED@1' END)
+               WHEN v_amt = l.amount_minor THEN 'COPY@1' WHEN -v_amt = l.amount_minor THEN 'NEGATED@1'
+               ELSE 'UNVERIFIED@1' END)
   RETURNING id INTO v_id;
   INSERT INTO public.tfai_figure_trace_link (company_id, trace_id, link_no, link_kind, link_id)
   VALUES (p_company, v_id, 1, coalesce(l.source_type, 'ASSUMPTION'), l.source_id);
@@ -193,11 +196,12 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 BEGIN
-  -- R1A2-REV-007: a figure that cites an amount-bearing record is that record's amount in the line's currency, or the
-  -- line is refused, whoever writes it (an AI host's line citing CAD 100 and saying CAD 110 is never "entered")
+  -- R1A2-REV-007: a figure that cites an amount-bearing record is that record's amount in the line's currency, or
+  -- that amount negated, or the line is refused, whoever writes it (an AI host's line citing CAD 100 and saying
+  -- CAD 110 is never "entered")
   IF public.tfai_trace_amount_bearing(NEW.source_type)
-     AND public.tfai_trace_amount(NEW.company_id, NEW.source_type, NEW.source_id, NEW.currency)
-         IS DISTINCT FROM NEW.amount_minor THEN
+     AND coalesce(abs(public.tfai_trace_amount(NEW.company_id, NEW.source_type, NEW.source_id, NEW.currency))
+                  <> abs(NEW.amount_minor), true) THEN
     PERFORM public.tfai_refuse('E-TRACE-AMOUNT', jsonb_build_object('field', 'amount'));
   END IF;
   PERFORM public.tfai_trace_record(NEW.company_id, NEW.id);
@@ -242,7 +246,7 @@ BEGIN
   SELECT coalesce(jsonb_agg(jsonb_build_object(
            'line_no', l.line_no, 'line_id', l.id, 'trace_id', t.id, 'figure', t.figure, 'value_minor', t.value_minor,
            'currency', t.currency, 'formula', t.formula, 'rule_ref', t.rule_ref,
-           'recomputable', t.formula = 'COPY@1', 'attested', public.tfai_trace_attested(p_company, t.id),
+           'recomputable', t.formula IN ('COPY@1', 'NEGATED@1'), 'attested', public.tfai_trace_attested(p_company, t.id),
            'links', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', k.link_kind, 'id', k.link_id)
                                                ORDER BY k.link_no), '[]'::jsonb)
                        FROM public.tfai_figure_trace_link k WHERE k.company_id = t.company_id AND k.trace_id = t.id))
@@ -329,7 +333,7 @@ AS $fn$
     'trace', (SELECT jsonb_build_object('trace_id', t.id, 'output_kind', t.output_kind, 'output_id', t.output_id,
                                         'figure', t.figure, 'value_minor', t.value_minor, 'currency', t.currency,
                                         'formula', t.formula, 'rule_ref', t.rule_ref,
-                                        'recomputable', t.formula = 'COPY@1',
+                                        'recomputable', t.formula IN ('COPY@1', 'NEGATED@1'),
                                         'attestation', (SELECT jsonb_build_object('value_minor', a.value_minor,
                                                                                   'currency', a.currency,
                                                                                   'reason', a.reason,
