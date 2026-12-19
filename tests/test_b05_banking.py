@@ -117,11 +117,11 @@ def test_bank_statement_balances(fx):
 @pytest.mark.tid("T03-02")
 def test_unbalanced_statement_fails_with_high_exception(fx):
     stmt, _ = import_bank(fx, [("2026-02-05", "Synthetic deposit", "250.00", "C1"),
-                               ("2026-02-06", "Synthetic withdrawal", "-100.00", "C2")], closing="1151.00",
+                               ("2026-02-06", "Synthetic withdrawal", "-100.00", "C2")], opening="1150.00", closing="1301.00",
                           start="2026-02-01", end="2026-02-28")
     assert super_sql("SELECT balance_state FROM tfai_statement WHERE id = %s", [stmt])[0][0] == "BALANCE_FAILED"
     assert super_sql("SELECT code, risk, status FROM tfai_exception WHERE subject_id = %s", [stmt]) == \
-        [("BALANCE_FAILED", "HIGH", "OPEN")]
+        [("BALANCE_MISMATCH", "HIGH", "OPEN")]  # WP-03 FU-25 item 5 (build note D-9): renamed from BALANCE_FAILED
 
 
 @pytest.mark.tid("T03-03", "T03-04")
@@ -155,10 +155,17 @@ def test_range_mix_and_currency_errors_store_nothing(fx):
     before = super_sql("SELECT (SELECT count(*) FROM tfai_statement), (SELECT count(*) FROM tfai_txn_line)")[0]
     huge = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-04-01", "Synthetic", "15000000000000.00", "E1")]),
                "huge.csv")
-    assert stmt_import(fx, huge, fx["bank"], fx["bank_map"], "2026-04-01", "2026-04-30", "0.00", "0.00")["code"] == "E-AMT-RANGE"
+    # WP-03 (build note D-7): the stored text is masked, so a line amount of 8 or more integer digits reaches the parser
+    # as ****dddd and is refused as masked before any range check; its range is checked on the full-bytes path
+    res = stmt_import(fx, huge, fx["bank"], fx["bank_map"], "2026-04-01", "2026-04-30", "0.00", "0.00")
+    assert (res["code"], res["reason"], res["row"], res["column"]) == ("E-PARSER-FORMAT", "MASKED", 2, "amount")
     big = f"{(AMOUNT_BOUND // 2) // 100}.00"
     over = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-04-01", "Synthetic", big, "E2")] * 3), "overflow.csv")
-    assert stmt_import(fx, over, fx["bank"], fx["bank_map"], "2026-04-01", "2026-04-30", "0.00", "0.00")["code"] == "E-AMT-RANGE"
+    assert stmt_import(fx, over, fx["bank"], fx["bank_map"], "2026-04-01", "2026-04-30", "0.00", "0.00")["code"] == \
+        "E-PARSER-FORMAT"
+    small = src(fx, csv_bytes(("date", "description", "amount", "ref"), [("2026-04-01", "Synthetic", "1.00", "E3")]), "range.csv")
+    assert stmt_import(fx, small, fx["bank"], fx["bank_map"], "2026-04-01", "2026-04-30", "0.00",
+                       "15000000000000.00")["code"] == "E-AMT-RANGE"  # a balance out of range
     cm = ok(u["USER-A"], "mapping_create", company_id=a, kind="STATEMENT", spec=dict(BANK_MAP, currency_column="cur"))
     mix = src(fx, csv_bytes(("date", "description", "amount", "ref", "cur"), [("2026-04-02", "Synthetic", "1.00", "", "USD")]),
               "mix.csv")

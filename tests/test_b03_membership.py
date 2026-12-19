@@ -158,7 +158,8 @@ def test_clean_install_security_catalog(fx):
                 "tfai_agent",  # WP-09a: the backup agent registry, Operator and backup functions only (no app grant)
                 "tfai_agent_secret", "tfai_agent_nonce",  # WP-09a FU-1: agent keys and used nonces, definer functions only
                 "tfai_reset_request", "tfai_reset_log",  # WP-09a FU-33: reset requests and their log, definer functions only
-                "tfai_daily_log_queue"}  # WP-09a FU-33 step 7: the reset log's Daily Log entries, definer functions only
+                "tfai_daily_log_queue",  # WP-09a FU-33 step 7: the reset log's Daily Log entries, definer functions only
+                "tfai_parser"}  # WP-03 FU-3: the deterministic parser registry (public code hashes), migrations only
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

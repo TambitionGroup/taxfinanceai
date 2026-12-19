@@ -188,6 +188,15 @@ def test_a_failed_check_leaves_the_values_extracted_with_the_check_named(xw):
     assert {x["state"] for x in rec["values"]} == {"EXTRACTED"}
     assert v["closing_balance"]["validation"]["failed"] == ["TOTALS"]
     assert v["line.2.date"]["validation"]["failed"] == ["PERIOD"] and v["line.1.description"]["validation"]["failed"] == []
+    # FU-25 item 5 (increment B): a statement read on the host path that fails TOTALS or PERIOD raises BALANCE_MISMATCH
+    # on its source, and confirming its values does not clear it
+    exc = xw["inst"].sql("SELECT code, risk, status, evidence_refs->>'check' FROM tfai_exception "
+                         "WHERE subject_id = %s AND evidence_refs->>'record_id' = %s ORDER BY 4",
+                         [src["source_id"], rec["record_id"]])
+    assert exc == [("BALANCE_MISMATCH", "HIGH", "OPEN", "PERIOD"), ("BALANCE_MISMATCH", "HIGH", "OPEN", "TOTALS")]
+    ok(confirm(xw, rec))
+    assert xw["inst"].sql("SELECT count(*) FROM tfai_exception WHERE evidence_refs->>'record_id' = %s "
+                          "AND status = 'OPEN'", [rec["record_id"]]) == [(2,)]
     # FORMAT: an amount that is not an amount, a date that is not a date
     rec = ok(submit(xw, src, values=[val("opening_balance", "1,000"), val("period_start", "2026-02-30"),
                                      val("closing_balance", "10.00"), val("period_end", "2026-03-31")]))
@@ -427,6 +436,7 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
     inst = xw["inst"]
     res = inst.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode != 0 and "E-EXTRACTION-HISTORY" in res.stdout + res.stderr
+    # increment B (0010) had no parser history here and was reversed; increment A was refused
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(11,)]
     assert inst.sql("SELECT count(*) FROM tfai_tool WHERE name LIKE 'extraction\\_%%'") == [(3,)]
     t = Inst("wp03r", tmp_path_factory.mktemp("wp03-reverse")).install()
@@ -443,11 +453,11 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
                      "WHERE conname = 'tfai_workpaper_line_source_type_check')) > 0, "
                      "has_table_privilege('tfai_svc', 'public.tfai_currency', 'SELECT')")[0]
 
-    assert state() == ("11", 2, 3, 3, True, True, True, True)
+    assert state() == ("12", 2, 3, 3, True, True, True, True)  # increment B (0010) on top
     res = t.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("10", 0, 0, 0, False, False, False, False)
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_extract%%'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("11", 2, 3, 3, True, True, True, True)
+    assert state() == ("12", 2, 3, 3, True, True, True, True)

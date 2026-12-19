@@ -6,9 +6,9 @@
 | Authority | TFAI-DEC-R1A-002 (Owner, 2026-12-18 13:14 UTC; same terms as D-13: synthetic data only, no production change, deployment or cost; one PR per packet) |
 | Plan | `/mnt/project-files/r1a/WP-03_Plan.md` (project files): increments A (K3 extraction core), B (K3 parser over signed bytes, statement checks, WP01-REV-001), C (K3 dependencies), D (K3 exceptions and trace), E (K4 formats, ZIP, EML, DOCM), F (K2 Worker and web views), G (fixtures, regression, QA) |
 | Branch | `r1a/wp-03-extraction`, stacked on `r1a/wp-02-intake` (`5836881`, PR #59 not merged); the draft PR is retargeted to `main` when #59 merges |
-| Closes | WP01-REV-001 (Owner-recorded deviation, NFR-020: verbatim CSV text in `tfai_source_text`), in increment B; R1a cannot be accepted before it |
+| Closes | WP01-REV-001 (Owner-recorded deviation, NFR-020: verbatim CSV text in `tfai_source_text`), in increment B (closed by the builder at increment B, see §1B; independent review pending) |
 | Acceptance | AT-056, AT-061, AT-066, AT-074 (R1a milestone); cross-format statement test; DOCM and ZIP guard tests |
-| Status | Increment A implemented and builder-tested. Increments B to G not started. Not independently verified |
+| Status | Increments A and B implemented and builder-tested. Increments C to G not started. Not independently verified |
 
 ## 1. What was built
 
@@ -33,6 +33,21 @@ Migration sources 0009 (schema head 11, reversible while no extraction record ex
 - Consumers: a workpaper line may cite an extracted value (`source_type = EXTRACTED_VALUE`) and a proposal line may name the value it rests on (`value_id`); triggers on both tables refuse a value that is not usable (`E-VALUE-UNCONFIRMED`), also for a direct insert.
 - Release schema head 11 (`worker/wrangler.toml`); scope guard entries for the three tools (RECORD, DECISION, READ); enumeration tests, the reset executor's table shapes and the R1 trace file updated.
 
+### 1B. Increment B: K3 parser, statement checks, WP01-REV-001
+
+Migration sources 0010 (schema head 12, reversible while no parser record, masked text, text basis or source row exists), `sources/sql/wp03_parser.sql`:
+
+- Stored text (NFR-020, closes WP01-REV-001). Registration (`tfai_op_source_verify_commit`) now scans the text unmasked in memory and stores only the masked text (`tfai_mask_digits`), never the verbatim CSV. A new column `tfai_source_record.text_basis` records what the stored text was masked from: `ORIGINAL_MASKED` (the text is the original's own bytes, hash equal to the receipt) or `DERIVED_MASKED` (text derived from another format). It is written once, at verification; a trigger refuses any other write. `tfai_source_csv_check` accepts a masked text only when it is `ORIGINAL_MASKED` and holds no digit run left to mask; rows stored before this migration keep the R0 rule (text hash equals the original's hash) and are not touched (product rule 5).
+- Masking keeps a TaxFinanceAI reference (`TFAI-<uuid>-v<n>`) whole, so a ledger memo still names the record it came from.
+- Line identity (S03R-04) stays exact on masked text: at verification K3 keeps, for each line that masking changed, the SHA-256 of the unmasked line with the company id (`tfai_source_record.line_digests`, written once with `text_basis`, never the line itself). The statement import adds it to the identity of such a line (`tfai-line-v2`); a line masking left alone keeps the R0 identity (`tfai-line-v1`). Two lines that differ only in masked digits stay distinct; the same row in another file is still a duplicate candidate.
+- The parser (FU-3, PARSER path). The R0 statement and ledger imports parse the masked text with the user's mapping, as before. A cell that the parse needs and that masking changed (a period label, a date such as `DD-MM-YYYY` or `YYYYMMDD`, an amount or key with eight or more digits) is refused, `E-PARSER-FORMAT` with `reason MASKED`, the row and the column; nothing is imported. Description and memo cells are not needed and pass masked. The full-bytes path for such files (`agent_parse_source`) is increment E.
+- Each import writes a `PARSER` extraction record in the same transaction: K3 computes the hashes; the binding is `BOUND` from the custody binding of the Processed copy (no record when there is none, or when the copy's hash differs from the original's); kind `BANK_STATEMENT`, `CARD_STATEMENT` or `LEDGER_EXPORT`; method version `CSV@1`. Values: each statement line's date and signed amount (`line.N.*`), each ledger row's date and amount or total (`row.N.*`), with the row of the file as locator (`tfai_txn_line.source_row`, `tfai_ledger_row.source_row`). A source is parsed once (`E-STATE-TRANSITION`).
+- Parser registry `tfai_parser`: id, version, format and the ordered list of functions it runs, with the SHA-256 of their definitions taken at install. The imports check it before parsing; a function changed after install is refused (`E-PARSER-CODE`).
+- Statement checks (BNK-003, FU-25 item 5), check set TFAI-CHK-1 on every statement import: TOTALS (opening plus lines equals closing), PERIOD (every line inside the period) and CONTINUITY (the previous statement's closing equals this opening, and this closing equals the next statement's opening, for the same account and currency). A failed TOTALS or PERIOD raises `BALANCE_MISMATCH` on the statement, with the check and the amounts; a continuity break raises `CONTINUITY_GAP` on the later statement, naming the other statement and the difference. A statement imported later into a gap raises it on the statement after it. Exceptions are HIGH, deduplicated while open, and audited. A host or OCR reading of a statement whose TOTALS or PERIOD failed raises `BALANCE_MISMATCH` on the source.
+- Usable rule: a `VALIDATED` parser value is usable only while its statement has no open `BALANCE_MISMATCH`, `CONTINUITY_GAP` or R0 `BALANCE_FAILED` exception. Confirming a value does not clear the exception; how an exception is resolved (a superseding statement that passes) is increment D.
+- Release schema head 12; the enumeration tests, the R0 banking test (new exception code) and the R1 trace file updated.
+- R0 tests changed by this increment (builder record): the B-05 range test now expects `E-PARSER-FORMAT` (`MASKED`) for line amounts of 8 or more integer digits and keeps `E-AMT-RANGE` for a balance; the B-05 unbalanced test and the B-19 world fixture import statements whose balances chain, since a break now raises `CONTINUITY_GAP`, which blocks a proposal that rests on the statement like any open HIGH exception; the B-20 secret-sentinel test writes the sentinel row directly, because a registered text is now stored masked and the random sentinel may lose digits on that path.
+
 ## 2. Design decisions and deviations
 
 | # | Decision | Why |
@@ -43,6 +58,19 @@ Migration sources 0009 (schema head 11, reversible while no extraction record ex
 | D-4 | The K3 role reads the currency list (`GRANT SELECT ON tfai_currency TO tfai_svc`) | The submit checks the record currency in the definer function |
 | D-5 | `tfai_account.account_last4` is not added; the record carries the reported last four digits checked by F-064 | WP-01 already matches statements to accounts by masked identifier (`E-ACCOUNT-AMBIGUOUS`) |
 | D-6 | Plan deviation: the parser registry (`tfai_parser`) moves from increment A to B, with the parser it registers | A registry with no parser would be an empty table to test; the `PARSER` method and the usable rule for it are already in A |
+| D-7 | K3 stores the masked text of a text original, never the verbatim text, and parses that. The scan reads the text unmasked in memory before masking. A cell that masking changed and that the parse needs is refused, never guessed; such a file waits for the full-bytes path (increment E) | NFR-020 and WP01-REV-001; parsing the masked text gives the same result as the original in every cell masking left alone, so the refusal is exact |
+| D-8 | The `PARSER` record is written inside the R0 imports, not by a separate tool, and the parser is a registered set of functions checked by code hash | A direct call of an import cannot skip the record or the checks; FU-3 requires the parser identity and version on every parsed value |
+| D-9 | R0's `BALANCE_FAILED` exception is raised as `BALANCE_MISMATCH` for new imports (FU-25 item 5). Existing `BALANCE_FAILED` exceptions are kept and still block use; `tfai_statement.balance_state` keeps the value `BALANCE_FAILED` | One code for the mismatch, as FSD 1.0 names it; no rewrite of existing records (rule 5) |
+| D-10 | Masking a line keeps a hash of its unmasked form for the line identity (`line_digests`), salted with the company id like the R0 identity hash | Without it, S03R-04 (two lines that differ only in an account number are distinct) would regress on masked text; the hash is no weaker than the R0 identity hash already stored on every line |
+
+Known limitations of increment B (builder record, for the independent review):
+
+- A line that masking changed has a new identity form (`tfai-line-v2`). The same line imported before this migration and again after it is not recognized as a duplicate; lines that masking leaves alone are.
+- A line amount of 8 or more integer digits written without separators (10,000,000.00 or more) is refused as masked; it waits for the full-bytes path. R0's sum overflow check cannot be reached on that path; the balance range check still applies.
+- A key column whose real value contains `****dddd` is refused as masked (a false refusal, never a wrong value).
+- Continuity uses the account and currency of the statement. Linking accounts across hosts comes with R1b.
+- The verification commit is the only function that writes `tfai_source_text` (checked in the catalogue at head 12), so no other path stores a text unmasked. The WP-02 agent registrations store no text until the full-bytes path of increment E.
+- Existing verbatim rows in `tfai_source_text` (R0 data) are not changed by the migration. What the R1a upgrade does with them is an Owner deployment decision (no deletion without the Owner's command, rule 5).
 
 ## 3. Builder evidence
 
@@ -50,4 +78,5 @@ Status words follow the project rule: Implemented, Builder-tested; never Indepen
 
 | Increment | Commit | Evidence |
 |---|---|---|
-| A | this commit | `tests/test_wp03_extraction.py` (13 tests) and the full local suite on PostgreSQL 17; the result is in the commit message |
+| A | `143704b` | `tests/test_wp03_extraction.py` (13 tests) and the full local suite on PostgreSQL 17 (1050 passed); the result is in the commit message |
+| B | this commit | `tests/test_wp03_parser.py` (9 tests), `tests/test_wp01_masking.py` (stored text masked, text basis recorded; WP01-REV-001), `tests/test_wp03_extraction.py` (statement exceptions), `tests/test_s03r_corrections.py` (S03R-04 on masked text) and the full local suite on PostgreSQL 17; the result is in the commit message |
