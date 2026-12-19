@@ -5,8 +5,12 @@
 // through a synchronous bridge to the real Worker (k4_k2_thread.mjs). For the intake module (agent/k4/intake.js, WP-02)
 // the Advanced Drive service also answers files.get with the fields asked for, files.list with the queries K4 sends
 // (parents, trashed, appProperties), files.copy and files.create, and the Drive v3 export endpoint is served through
-// UrlFetchApp; files carry a head revision and Drive's MD5, Google Docs and Sheets a version and no bytes. Synthetic
-// data only.
+// UrlFetchApp; files carry a head revision and Drive's MD5, Google Docs and Sheets a version and no bytes. For the
+// formats of WP-03 E: Utilities.unzip and base64Encode, a Blob's HTML printed to PDF (the HTML kept in ``printed``),
+// and Drive's conversion of a workbook into a Google Sheet by files.copy (its sheets are the archive's
+// xl/worksheets/*.xml entries, each holding the sheet's CSV); makeZip builds the synthetic archives. Synthetic data
+// only.
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -23,6 +27,66 @@ export const unsigned = (arr) => {
 const sha256hex = (buf) => createHash('sha256').update(buf).digest('hex');
 const md5hex = (buf) => createHash('md5').update(buf).digest('hex');
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+// A ZIP archive of the given entries ([name, bytes, { store, encrypted, usize }]): deflated unless store; encrypted sets
+// the flag only (the archive is not readable then); usize overrides the size the central directory declares.
+export function makeZip(entries) {
+  const locals = [];
+  const central = [];
+  let off = 0;
+  for (const [name, data, o = {}] of entries) {
+    const raw = Buffer.from(data ?? '');
+    const nm = Buffer.from(name, 'utf8');
+    const body = o.store || name.endsWith('/') ? raw : deflateRawSync(raw);
+    const method = o.store || name.endsWith('/') ? 0 : 8;
+    const flags = o.encrypted ? 1 : 0;
+    const usize = o.usize ?? raw.length;
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(flags, 6); lh.writeUInt16LE(method, 8);
+    lh.writeUInt32LE(crc32(raw), 14); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(usize, 22);
+    lh.writeUInt16LE(nm.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(flags, 8);
+    ch.writeUInt16LE(method, 10); ch.writeUInt32LE(crc32(raw), 16); ch.writeUInt32LE(body.length, 20);
+    ch.writeUInt32LE(usize, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, nm, body);
+    central.push(ch, nm);
+    off += 30 + nm.length + body.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+
+// the entries of a ZIP archive made by makeZip (or any plain one): [{ name, bytes }]; throws when it is not one
+export function readZip(buf) {
+  const b = Buffer.from(buf);
+  let e = -1;
+  for (let k = b.length - 22; k >= 0; k--) if (b.readUInt32LE(k) === 0x06054b50) { e = k; break; }
+  if (e < 0) throw new Error('not a zip archive');
+  const count = b.readUInt16LE(e + 10);
+  let p = b.readUInt32LE(e + 16);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    if (b.readUInt32LE(p) !== 0x02014b50) throw new Error('bad central directory');
+    const flags = b.readUInt16LE(p + 8);
+    const method = b.readUInt16LE(p + 10);
+    const csize = b.readUInt32LE(p + 20);
+    const nl = b.readUInt16LE(p + 28);
+    const name = b.subarray(p + 46, p + 46 + nl).toString('utf8');
+    const lo = b.readUInt32LE(p + 42);
+    const start = lo + 30 + b.readUInt16LE(lo + 26) + b.readUInt16LE(lo + 28);
+    if (flags & 1) throw new Error('encrypted entry');
+    const body = b.subarray(start, start + csize);
+    out.push({ name, bytes: method === 8 ? inflateRawSync(body) : Buffer.from(body) });
+    p += 46 + nl + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+  }
+  return out;
+}
 const NATIVE_PREFIX = 'application/vnd.google-apps.';
 
 // "a,b,files(c,d)" -> ['a', 'b', ['files', 'c,d']]
@@ -61,6 +125,7 @@ export class FakeDrive {
     this.onExport = null;    // (id, mime) => called before an export is answered
     this.unreadable = new Set();  // ids files.get refuses (forbidden, or removed meanwhile)
     this.copies = 0;
+    this.conversions = 0;
     this.exports = [];
     this.root = this.#add({ kind: 'folder', name: 'My Drive', parent: null });
   }
@@ -106,6 +171,11 @@ export class FakeDrive {
 
   exportBytes(id, mime) {
     const x = this.items.get(id);
+    if (x.sheets) {  // a converted workbook: XLSX with its sheets, or the CSV of its first sheet
+      if (mime === 'text/csv') return Buffer.from(x.sheets[0], 'utf8');
+      if (mime === XLSX_MIME) return makeZip(x.sheets.map((t, i) => [`xl/worksheets/sheet${i + 1}.xml`, t]));
+      return null;
+    }
     const tag = { 'application/pdf': '%PDF-1.7 synthetic', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'PK docx synthetic',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'PK xlsx synthetic' }[mime];
     const ok = (x.mimeType === 'application/vnd.google-apps.document' && mime !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -245,6 +315,23 @@ export class FakeDrive {
           const x = d.items.get(fileId);
           if (!x || d.unreadable.has(fileId)) throw notFound(fileId);
           if (x.native) throw new Error('unexpected copy of a native file');
+          if (resource?.mimeType === SHEET_MIME) {
+            if (!resource.parents || resource.parents.length !== 1 || !d.items.has(resource.parents[0])) throw new Error('copy parents');
+            let sheets;
+            try {
+              sheets = readZip(x.bytes).filter((m) => /^xl\/worksheets\/[^/]+\.xml$/.test(m.name))
+                .sort((a, c) => (a.name < c.name ? -1 : 1)).map((m) => m.bytes.toString('utf8'));
+            } catch (err) {
+              sheets = [];
+            }
+            if (!sheets.length) throw new Error('GoogleJsonResponseException: API call to drive.files.copy failed with error: Bad Request');
+            d.conversions += 1;
+            const id = d.mknative(resource.parents[0], resource.name ?? x.name, SHEET_MIME, sheets[0]);
+            const it = d.items.get(id);
+            it.sheets = sheets;
+            it.appProperties = resource.appProperties ? { ...resource.appProperties } : undefined;
+            return pick(d.meta(id), opts?.fields ?? 'id');
+          }
           if (!resource?.parents || resource.parents.length !== 1 || !d.items.has(resource.parents[0])) throw new Error('copy parents');
           d.copies += 1;
           const id = d.mkfile(resource.parents[0], resource.name ?? x.name, x.bytes,
@@ -339,12 +426,15 @@ export class FakeDocs {
 }
 
 // ------------------------------------------------------------------------------------------ Utilities
+export const printed = [];
+
 function makeBlob(bytes, contentType, name) {
   let data = Array.isArray(bytes) ? unsigned(bytes) : Buffer.from(String(bytes ?? ''), 'utf8');
   let nm = name ?? null;
   const blob = {
     getBytes: () => signed(data),
     getDataAsString: (charset) => {
+      if (charset === 'ISO-8859-1') return data.toString('latin1');
       if (charset !== undefined && charset !== 'UTF-8') throw new Error(`charset ${charset}`);
       return data.toString('utf8');
     },
@@ -356,6 +446,12 @@ function makeBlob(bytes, contentType, name) {
     getName: () => nm,
     setName: (n) => { nm = n; return blob; },
     getContentType: () => contentType ?? null,
+    // Google's conversion of an HTML blob to PDF; the HTML it was given is kept for the tests (printed)
+    getAs: (type) => {
+      if (type !== 'application/pdf' || contentType !== 'text/html') throw new Error(`getAs ${contentType} -> ${type}`);
+      printed.push(data.toString('utf8'));
+      return makeBlob(signed(Buffer.from(`%PDF-1.4 synthetic print ${sha256hex(data)}`)), 'application/pdf', nm);
+    },
   };
   return blob;
 }
@@ -376,6 +472,16 @@ export const Utilities = {
     return signed(Buffer.from(s, 'base64url'));
   },
   newBlob: (data, contentType, name) => makeBlob(data, contentType, name),
+  base64Encode: (bytes) => Buffer.from(unsigned(bytes)).toString('base64'),
+  unzip: (blob) => {
+    let entries;
+    try {
+      entries = readZip(unsigned(blob.getBytes()));
+    } catch (e) {
+      throw new Error('Could not unzip the file: invalid archive');
+    }
+    return entries.filter((m) => !m.name.endsWith('/')).map((m) => makeBlob(signed(m.bytes), null, m.name));
+  },
   getUuid: () => randomUUID(),
 };
 

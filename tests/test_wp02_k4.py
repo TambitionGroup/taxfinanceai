@@ -86,23 +86,26 @@ def test_k4_intake_deletes_nothing_calls_two_endpoints_and_copies_only_what_k3_a
     for forbidden in ("setTrashed", "Drive.Files.remove", "Drive.Files.delete", "Drive.Files.update", "emptyTrash",
                       "removeFile", "removeFolder", ".remove(", "moveTo(", "setContent", "addFile", "addFolder"):
         assert forbidden not in src, forbidden
-    # Drive writes: a server-side copy (step 2) and a new artifact (N3), both into the Processed root only
-    assert src.count("Drive.Files.copy(") == 1 and "parents: [job.processed]" in fns["inCopyOf_"]
-    assert src.count("Drive.Files.create(") == 1 and "parents: [job.processed]" in fns["inNative_"]
+    # Drive writes: a server-side copy (step 2) and a new artifact (N3), and since WP-03 E a derived file and a
+    # workbook converted by Drive (tests/test_wp03_k4.py), all into the Processed root only
+    assert src.count("Drive.Files.copy(") == 2 and "parents: [job.processed]" in fns["inCopyOf_"]
+    assert src.count("Drive.Files.create(") == 2 and "parents: [job.processed]" in fns["inNative_"]
     # two network call sites: the Worker's agent channel and Drive's export endpoint
     assert src.count("UrlFetchApp.fetch(") == 2
     assert "/agent/v1/" in fns["inCall_"] and "TFAI_IN.EXPORT_URL" in fns["inExport_"]
     assert set(re.findall(r"https://([A-Za-z0-9.-]+)", src)) == {"www.googleapis.com"}  # K2's host is a property
-    # the signed tools it calls are the seven of the intake module
+    # the signed tools it calls are the seven of the intake module and the three of WP-03 E
     called = set(re.findall(r"'(agent_[a-z_]+)'", src))
     assert called == {"agent_roots", "agent_run_requests", "agent_intake_progress", "agent_source_register",
-                      "agent_native_export_record", "agent_native_source_register", "agent_report_exception"}
-    # the types K4 copies are exactly the types K3 accepts (tfai_intake_media_ok); K3 still decides
-    sql = (ROOT / "sources" / "sql" / "wp02_intake.sql").read_text(encoding="utf-8")
-    body = sql[sql.index("CREATE FUNCTION public.tfai_intake_media_ok"):]
+                      "agent_native_export_record", "agent_native_source_register", "agent_report_exception",
+                      "agent_parse_source", "agent_derived_register", "agent_container_close"}
+    # the types K4 copies are exactly the types K3 accepts (tfai_intake_media_ok, as WP-03 E redefined it with the
+    # two names of a ZIP archive); K3 still decides
+    sql = (ROOT / "sources" / "sql" / "wp03_formats.sql").read_text(encoding="utf-8")
+    body = sql[sql.index("CREATE OR REPLACE FUNCTION public.tfai_intake_media_ok"):]
     k3 = re.findall(r"'([a-z]+/[A-Za-z0-9.+-]+)'", body[:body.index("$fn$;")])
     k4 = re.findall(r"'([a-z]+/[A-Za-z0-9.+-]+)'", src[src.index("MEDIA: ["):src.index("KINDS: {")])
-    assert sorted(k3) == sorted(k4) and len(k3) == 12
+    assert sorted(k3) == sorted(k4) and len(k3) == 14
     # the wake-up: HMAC compared in constant time, the nonce kept single-use, the trigger handler a literal
     wake = fns["inWake_"]
     assert "inSame_(want, b.sig)" in wake and "TFAI_IN_NONCES" in wake and "newTrigger('tfaiIntakeRun')" in wake

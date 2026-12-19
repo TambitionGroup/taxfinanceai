@@ -1170,23 +1170,34 @@
   },
   "k4/intake.js": {
    "literals": [
+    "'/'",
     "'/agent/v1/'",
+    "'/body.pdf'",
+    "'/body.txt'",
     "'/export?mimeType='",
     "'TFAI_K2_URL must be https://<worker host> without a path'",
     "'https://www.googleapis.com/drive/v3/files/'",
+    "/(^|\\/)(vbaProject\\.bin|vbaData\\.xml)$/",
+    "/<(script|style|iframe|object|embed|applet|noscript|template|svg|math|title|head)\\b[\\s\\S]*?<\\/\\1\\s*>/",
+    "/<\\/?(script|style|iframe|frame|frameset|object|embed|applet|link|meta|base|form|input|button|select|textarea|img|picture|video|audio|source|track|svg|math|html|head|body)\\b[^>]*>/",
+    "/\\/$/",
     "/\\/+$/",
+    "/^.*[\\/\\\\]/",
+    "/^[A-Za-z0-9+\\/]*={0,2}$/",
+    "/^[a-z0-9.+-]+\\/[a-z0-9.+-]+$/",
     "/^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?$/",
-    "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/"
+    "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/",
+    "/^xl\\/worksheets\\/[^\\/]+\\.xml$/"
    ],
    "names": {
     "ContentService": 2,
-    "Drive": 8,
-    "DriveApp": 1,
+    "Drive": 10,
+    "DriveApp": 2,
     "LockService": 2,
     "PropertiesService": 4,
     "ScriptApp": 5,
     "UrlFetchApp": 2,
-    "Utilities": 10,
+    "Utilities": 20,
     "console": 1
    },
    "outbound": [
