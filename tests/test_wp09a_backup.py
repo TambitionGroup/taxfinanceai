@@ -26,7 +26,7 @@ from operations.bk_local_agent import Agent, AgentError, LocalDrive, verify_fold
 from .b19_world import Books, Inst, age_keys
 from .conftest import synth_email
 
-ENTRY_POINTS = set(sig.TOOLS)  # the eight signed tools; the internal functions are not the login's
+ENTRY_POINTS = set(sig.TOOLS) | {"agent_intake", "intake_wake"}  # the signed tools (WP-09a, WP-02); not the internals
 EXPORTED = ("BUSINESS_HISTORY", "REINIT")
 STAGED = ("MATERIALIZED", "UPLOADING", "COMPLETE")
 
@@ -185,7 +185,7 @@ def w(tmp_path_factory, bootstrapped):
 @pytest.mark.req("OPS-009")
 def test_install_registers_a_class_for_every_table_and_one_public_key(w):
     inst = w["inst"]
-    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(9,)]  # WP-09a part 2
+    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(10,)]  # WP-02
     assert inst.sql("SELECT tfai_bk.class_check()")[0][0] == {"missing": [], "stale": []}
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
     assert classes["tfai_channel_key"] == classes["tfai_agent_secret"] == "CREDENTIAL"
@@ -379,7 +379,7 @@ def test_night_5_third_rotation_and_drive_keeps_every_set(w):
 def test_the_set_is_tfai_backup_3_encrypted_to_the_key_and_reproduces_the_database(w):
     inst, sid = w["inst"], w["sets"][-1]
     manifest, rows = plaintexts(w, sid)
-    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 9
+    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 10
     assert manifest["key_fingerprint"] == w["key"].fpr and manifest["batch_rows"] == 5
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
     assert set(manifest["tables"]) == {t for t, c in classes.items() if c in EXPORTED}

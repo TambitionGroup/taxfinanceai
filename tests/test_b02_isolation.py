@@ -15,7 +15,11 @@ from tenancy.models import AuditEvent, Company, Membership
 from .fixtures import app_tx, make_user, scalar, super_company, super_membership, super_sql
 
 TENANT_TABLES = ("tfai_company", "tfai_membership", "tfai_audit_event")
-OPERATOR_ONLY_TABLES = {"tfai_drive_root"}  # H-2 §2.2: never readable by the runtime
+OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the runtime
+                        # WP-02 FU-1/FU-2: read and written only by the intake tools' definer functions
+                        "tfai_agent_binding", "tfai_drive_root_request", "tfai_intake_request", "tfai_intake_item",
+                        "tfai_intake_receipt", "tfai_intake_report", "tfai_native_export_receipt",
+                        "tfai_native_source", "tfai_source_derived"}
 
 
 @pytest.fixture(scope="module")

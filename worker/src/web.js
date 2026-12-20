@@ -9,6 +9,8 @@ import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
 import { contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript } from './settings_view.js';
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
+import { inboxHtml, intakeRefusal } from './inbox_view.js';
+import { wakeRequestOf } from './intake.js';
 
 const COOKIE = '__Host-tfai_s';
 // REV-022 H2I-B06: the login state is bound to the browser that started sign-in. The value lives 10 minutes and
@@ -59,7 +61,7 @@ export function dailyLogLink(value) {
     && !u.username && !u.password ? u.href : null;
 }
 
-export async function handleWeb(request, { db, env, fetchImpl, origin }) {
+export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (request.method === 'GET' && path === '/app/signin') {
@@ -119,6 +121,11 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
   }
   const tokenSha = await sha256Hex(token);
   const call = (tool, input) => db.webCall(tokenSha, tool, input);  // identity from the session, re-checked per call
+  // WP-02 (FU-2 step 1): an intake request, or a status view that finds one due, wakes the agent after the response
+  const wakeAfter = (tool, r) => {
+    const id = wakeRequestOf(tool, r);
+    if (id && typeof wake === 'function') wake(id);
+  };
   const csrf = await csrfOf(token);
 
   if (request.method === 'POST') {
@@ -224,6 +231,25 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
       if (!r.ok) return html('Not cancelled', `<p>${escapeHtml(resetRefusal(r))}</p>${rback}`, 409);
       return html('Cancelled', `<p>The request is cancelled; the company takes changes again.</p>${rback}`);
     }
+    // WP-02 (FU-1 step 3, FU-2): the Inbox view's buttons; each is the K3 tool of the web channel, which decides
+    const iback = `<p><a href="/app/c/${escapeHtml(cid)}/inbox">Back to the Inbox</a></p>`;
+    if (path === '/app/intake/request') {
+      const r = await call('intake_request', { company_id: cid, entry: 'PROCESS_INBOX' });
+      if (!r.ok) return html('Not requested', `<p>Intake was not requested: ${escapeHtml(intakeRefusal(r))}.</p>${iback}`, 409);
+      wakeAfter('intake_request', r);
+      return html('Intake requested', `<p>${r.coalesced ? 'An intake request for the Inbox is already open; it goes on.'
+        : 'The automation agent registers the Inbox files; this page shows the progress.'}</p>${iback}`);
+    }
+    if (path === '/app/intake/cancel') {
+      const r = await call('intake_cancel', { company_id: cid, request_id: rid });
+      if (!r.ok) return html('Not cancelled', `<p>${escapeHtml(intakeRefusal(r))}</p>${iback}`, 409);
+      return html('Cancelled', `<p>The request is cancelled; files already registered stay registered.</p>${iback}`);
+    }
+    if (path === '/app/intake/bind') {
+      const r = await call('agent_bind', { company_id: cid });
+      if (!r.ok) return html('Not bound', `<p>${escapeHtml(intakeRefusal(r))}</p>${iback}`, 409);
+      return html('Bound', `<p>The automation agent is bound to this company.</p>${iback}`);
+    }
     return html('Not found', '', 404);
   }
 
@@ -256,6 +282,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
     let body = '';
     for (const c of cos.companies.filter((x) => x.role === 'OWNER')) {
       const links = `<p><a href="/app/c/${escapeHtml(c.company_id)}/settings">Settings</a> · `
+        + `<a href="/app/c/${escapeHtml(c.company_id)}/inbox">Inbox</a> · `
         + `<a href="/app/c/${escapeHtml(c.company_id)}/reset">Reset, archive or delete</a></p>`;
       if (c.archived) {
         body += `<h2>${escapeHtml(c.legal_name)} (archived, read-only)</h2>${links}`;
@@ -289,6 +316,16 @@ export async function handleWeb(request, { db, env, fetchImpl, origin }) {
     if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
     const page = await resetPage(call, rm[1], csrf, co);
     return html('Reset, archive or delete', page.body, page.status);
+  }
+  const im = path.match(/^\/app\/c\/([^/]+)\/inbox$/);
+  if (request.method === 'GET' && im && UUID_RE.test(im[1])) {
+    const cos = await call('company_list', {});
+    const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === im[1] && x.role === 'OWNER');
+    if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
+    const st = await call('intake_status', { company_id: im[1] });
+    wakeAfter('intake_status', st);
+    const page = inboxHtml(st, csrf, im[1], co.legal_name);
+    return html('Inbox', page.body, page.status);
   }
   const m = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);
   if (request.method === 'GET' && m && UUID_RE.test(m[1]) && UUID_RE.test(m[2])) {

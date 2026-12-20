@@ -385,6 +385,22 @@ SHAPES = {
                       "lease_expires_at": datetime.datetime(2026, 1, 3, tzinfo=datetime.timezone.utc)},
     "tfai_verification_receipt": {"purpose": "RECOVERED", "md5": "0" * 32},
     "tfai_workpaper_line": {"is_assumption": True, "assumption_text": "synthetic assumption"},
+    # WP-02 (FU-1, FU-2)
+    "tfai_agent_binding": {"status": "ACTIVE"},
+    "tfai_drive_root_request": {"role": "INBOX", "folder_id": "synthFolder01", "state": "PENDING"},
+    "tfai_intake_request": {"scope": "INBOX", "scope_hash": hashlib.sha256(b"INBOX").hexdigest(),
+                            "entry_point": "PROCESS_INBOX", "state": "DONE",
+                            "closed_at": datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc)},
+    "tfai_intake_item": {"file_id": "synthFile1", "revision": "r1", "kind": "FILE", "step": "LISTED", "state": "PENDING"},
+    "tfai_intake_receipt": {"inbox_file_id": "synthInbox2", "inbox_revision": "r1", "kind": "FILE", "outcome": "REJECTED",
+                            "reason": "E-SYNTHETIC", "verifier_kind": "APPS_SCRIPT", "verifier_version": "synthetic"},
+    "tfai_intake_report": {"code": "UNASSIGNED", "file_id": "synthFile2"},
+    "tfai_native_export_receipt": {"file_id": "synthNative1", "version": 1, "kind": "PDF", "artifact_file_id": "synthArt1",
+                                   "size_bytes": 1, "sha256": "0" * 64, "md5": "0" * 32},
+    "tfai_native_source": {"file_id": "synthNative2", "version": 1, "mime_type": "application/vnd.google-apps.document",
+                           "modified_time": "2026-01-02T00:00:00.000Z", "name": "synthetic"},
+    "tfai_source_derived": {"kind": "PDF", "method": "DRIVE_EXPORT", "file_id": "synthDerived1", "revision": "r1",
+                            "size_bytes": 1, "sha256": "0" * 64, "md5": "0" * 32},
 }
 
 

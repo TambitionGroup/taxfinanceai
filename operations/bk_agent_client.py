@@ -19,6 +19,9 @@ from dataclasses import dataclass
 
 TOOLS = ("agent_backup_begin", "agent_backup_part", "agent_backup_manifest", "agent_backup_complete",
          "agent_backup_release", "agent_backup_prune", "agent_daily_log_next", "agent_daily_log_ack")
+# WP-02 intake tools (FSD 1.0 FU-2, FU-25 (3)): one signed entry, public.tfai_agent_call(method, binding, envelope, body)
+INTAKE_TOOLS = ("agent_roots", "agent_run_requests", "agent_intake_progress", "agent_source_register",
+                "agent_native_export_record", "agent_native_source_register", "agent_report_exception")
 CODE = re.compile(r"^TFAI-AGENT-1\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$")
 
 
@@ -60,13 +63,14 @@ def body_text(body):
     return body if isinstance(body, str) else json.dumps(body, separators=(",", ":"), sort_keys=True)
 
 
-def call(cur, binding, cred, method, body, env=None):
-    """One signed backup tool through the tfai_backup login (a psycopg cursor or connection). Returns K3's answer:
-    {ok: true, result} or {ok: false, code, detail}. ``env`` replaces the envelope (negative tests)."""
-    if method not in TOOLS:
+def call(cur, binding, cred, method, body, env=None, company="-"):
+    """One signed backup or intake tool through the tfai_backup login (a psycopg cursor or connection). Returns K3's
+    answer: {ok: true, result} or {ok: false, code, detail}. ``env`` replaces the envelope (negative tests); ``company``
+    is the envelope's company (an intake tool of company scope)."""
+    if method not in TOOLS + INTAKE_TOOLS:
         raise ValueError(f"E-AGENT-TOOL: {method}")
     text = body_text(body)
-    env = envelope(cred, method, text) if env is None else env
+    env = envelope(cred, method, text, company=company) if env is None else env
     return send(cur, method, binding, env, text)
 
 
@@ -90,6 +94,8 @@ def send(cur, method, binding, env, text):
         row = cur.execute("SELECT tfai_bk.agent_daily_log_next(%s::jsonb, %s::jsonb, %s)", args).fetchone()
     elif method == "agent_daily_log_ack":
         row = cur.execute("SELECT tfai_bk.agent_daily_log_ack(%s::jsonb, %s::jsonb, %s)", args).fetchone()
+    elif method in INTAKE_TOOLS:
+        row = cur.execute("SELECT tfai_bk.agent_intake(%s, %s::jsonb, %s::jsonb, %s)", [method, *args]).fetchone()
     else:
         raise ValueError(f"E-AGENT-TOOL: {method}")
     return row[0]

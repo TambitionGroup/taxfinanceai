@@ -29,6 +29,7 @@ REMOVES = re.compile(r"\bDELETE\s+FROM\s+(?:ONLY\s+)?(?:public\.)?\"?(?P<del>[a-
 # Tables whose rows expire by design; none holds a business record, a source, a log or a backup.
 TECHNICAL = {
     "tfai_call_entry": "per-call entry handshake of tfai_api_call (R23), kept one hour",
+    "tfai_call_verified": "per-call verified credential and channel of tfai_api_call (R1A2-REV-001), kept one hour",
     "tfai_channel_nonce": "MCP channel replay window (R25), kept ten minutes",
     "tfai_web_login": "web sign-in state (R22, R23), kept ten minutes",
     "tfai_op_operation_txn": "Operator operation binding of one transaction (R23), kept one day",
@@ -198,13 +199,20 @@ def test_a_planted_migration_that_deletes_fails_the_check():
 
 
 @pytest.mark.req("NFR-013")
-def test_the_only_scheduled_jobs_are_the_k4_backup_triggers():
+def test_the_only_scheduled_jobs_are_the_k4_backup_triggers_and_the_one_off_intake_run():
+    # WP-02: the intake module adds one one-off trigger (60 s after a signed wake-up or as a follow-up), never a
+    # recurring one; its effect is RECORD and it deletes nothing (tests/test_wp02_k4.py checks the script statically)
     guard = json.loads((ROOT / "governance" / "TFAI_Scope_Guard.json").read_text(encoding="utf-8"))
-    assert set(guard["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue"}
+    assert set(guard["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue",
+                                            "agent-trigger:k4/intake.js:tfaiIntakeRun"}
     agent = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "agent").rglob("*.js"))
-    assert agent == ["agent/k4/backup.js"]
+    assert agent == ["agent/k4/backup.js", "agent/k4/intake.js"]
     assert re.findall(r"newTrigger\(\s*([^)]*)\)", (ROOT / agent[0]).read_text(encoding="utf-8")) == [
         "'tfaiBackupNight'", "'tfaiBackupContinue'"]
+    intake = (ROOT / agent[1]).read_text(encoding="utf-8")
+    assert re.findall(r"newTrigger\(\s*([^)]*)\)", intake) == ["'tfaiIntakeRun'", "'tfaiIntakeRun'"]
+    assert re.findall(r"newTrigger\('tfaiIntakeRun'\)([.\w()]*?)\.create\(\)", intake) == [
+        ".timeBased().after(TFAI_IN.AFTER_MS)", ".timeBased().after(TFAI_IN.AFTER_MS)"]
     toml = (ROOT / "worker" / "wrangler.toml").read_text(encoding="utf-8")
     assert "[triggers]" not in toml and "crons" not in toml
     for f in (ROOT / "worker" / "src").glob("*.js"):
