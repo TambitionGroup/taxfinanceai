@@ -126,8 +126,14 @@ CREATE FUNCTION public.tfai_proposal_version_coa() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+DECLARE v text[];
 BEGIN
-  PERFORM public.tfai_coa_check(NEW.company_id, NEW.content -> 'lines');
+  -- not through tfai_coa_check: a proposal version is also written by the run-result core outside a verified tool
+  -- call (D15 R14-B01), where tfai_call_guard refuses; the trigger only reads the map and refuses
+  v := public.tfai_coa_refused(NEW.company_id, NEW.content -> 'lines');
+  IF cardinality(v) > 0 THEN
+    PERFORM public.tfai_refuse('E-ACCOUNT-UNMAPPED', jsonb_build_object('field', 'lines', 'fields', to_jsonb(v)));
+  END IF;
   RETURN NEW;
 END
 $fn$;

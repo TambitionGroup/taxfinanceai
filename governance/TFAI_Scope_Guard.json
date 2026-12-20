@@ -547,6 +547,14 @@
   "ledger_compare": {
    "effect": "RECORD",
    "note": "WP-06 FU-18 C (LED-005): compares two journal exports of the designated ledger and records the differences; unexplained ones raise UNEXPECTED_LEDGER_CHANGE. Nothing in the ledger or the snapshots is changed."
+  },
+  "ledger_change_request": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 D (LED-008): records a ledger correction request (the exact entry the user is to make, with a memo token) or its cancellation; the next ledger_compare verifies it. Nothing is posted to the ledger."
+  },
+  "ledger_change_list": {
+   "effect": "READ",
+   "note": "WP-06 FU-18 D (LED-008): the ledger correction requests with their instructions and states."
   }
  },
  "worker_routes": {

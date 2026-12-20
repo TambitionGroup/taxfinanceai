@@ -66,7 +66,7 @@ def test_the_comparison_explains_attested_entries_and_raises_the_rest(lw):
     assert res["outcome"] == "CREATED" and res["old_snapshot"]["snapshot_id"] == s1["snapshot_id"]
     assert res["new_snapshot"]["snapshot_id"] == s2["snapshot_id"] and res["new_snapshot"]["age_days"] == 0
     assert res["counts"] == {"added": 2, "removed": 1, "changed": 1, "unchanged": 1, "attested": 1, "unexpected": 3,
-                             "accepted": 0}, res["counts"]
+                             "accepted": 0, "corrected": 0}, res["counts"]
     d = by_key(res)
     assert d["G:J-P"]["change"] == "ADDED" and d["G:J-P"]["explanation"] == "ATTESTATION"
     assert d["G:J-P"]["attestation_id"] == p["attestation_id"] and "exception_id" not in d["G:J-P"]
@@ -178,7 +178,7 @@ def test_the_compare_migration_is_reversible_until_a_comparison_exists(lw, tmp_p
                         "(SELECT count(*) FROM tfai_exception_subject WHERE type = 'LEDGER_DIFFERENCE')")[0]
 
     head = state(t)
-    assert head == ("30", True, 1, 1)
+    assert head == ("31", True, 1, 1)
     res = t.manage("migrate", "--database", "operator", "banking", "0015_wp06_coa", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("29", False, 0, 0)
@@ -188,4 +188,8 @@ def test_the_compare_migration_is_reversible_until_a_comparison_exists(lw, tmp_p
     # with a comparison recorded the reverse is refused and nothing changes
     res = lw["inst"].manage("migrate", "--database", "operator", "banking", "0015_wp06_coa", check=False)
     assert res.returncode != 0 and "E-LEDGER-HISTORY" in res.stdout + res.stderr
+    # increment D (no correction request in this world) was reversed first; the comparisons are untouched
+    assert state(lw["inst"]) == ("30",) + head[1:]
+    res = lw["inst"].manage("migrate", "--database", "operator", "--noinput", check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
     assert state(lw["inst"]) == head

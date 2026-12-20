@@ -513,6 +513,13 @@ SHAPES = {
                                "old_sha256": "0" * 64, "new_sha256": "1" * 64, "accounts": "[]", "amount_minor": 0,
                                "currency": "CAD", "basis": "UNEXPECTED", "attestation_id": None,
                                "exception_id": "00000000-0000-4000-8000-000000000001"},
+    # WP-06 D (FU-18)
+    "tfai_ledger_change_request": {"token": "TFAI-ABCDEFGH", "origin_kind": "USER", "origin_item_id": None,
+                                   "target_entry_key": None, "entry_date": "2031-01-02", "currency": "CAD",
+                                   "lines": '[{"account": "1000", "debit_minor": 1, "credit_minor": 0}]',
+                                   "reason": "Synthetic reason", "created_at": "2031-01-02T00:00:00Z"},
+    "tfai_ledger_change_state": {"version_no": 1, "state": "OPEN", "compare_id": None, "difference_id": None,
+                                 "note": "", "set_at": "2031-01-02T00:00:00Z"},
 }
 
 
