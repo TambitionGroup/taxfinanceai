@@ -57,6 +57,8 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "figure_attest",  # WP-03 R1A2-REV-007 (D-46) the user attests an entered figure, web channel only
     "parse_request",  # WP-03 FU-3 the full-bytes parse of statement cells that masking changed
     "fiscal_period_list",  # WP-04 FU-5 the fiscal periods of the selected company and the period of a date
+    "intake_run_start", "intake_run_status", "intake_run_close",  # WP-04 FU-16 Yearly-Intake runs
+    "coverage_report", "expected_document_mark", "knowledge_regenerate", "knowledge_get",  # WP-04 FU-16 coverage
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"

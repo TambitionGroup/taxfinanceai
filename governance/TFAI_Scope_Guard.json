@@ -90,6 +90,10 @@
   "company_release": {
    "effect": "DECISION"
   },
+  "coverage_report": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 (YIN-002, YIN-005): the expected documents of one fiscal period with their states, the counts per kind, the pipeline counts and the open gap and statement-check exceptions"
+  },
   "cpa_authorization_draft": {
    "effect": "READ"
   },
@@ -152,6 +156,10 @@
    "effect": "CONFIGURE",
    "note": "WP-03 FU-21 (EXC-001): raises the risk at which an exception code of the selected company is opened, never below the product floor; applies to exceptions opened afterwards"
   },
+  "expected_document_mark": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (YIN-002): marks one expected document of an open fiscal period NOT_APPLICABLE with the user's reason, or clears the mark; nothing is posted, paid or filed"
+  },
   "export_open": {
    "effect": "EXPORT_TO_USER",
    "note": "Freezes an export package; the Owner-run Operator command writes it to the Owner's own Drive."
@@ -197,8 +205,28 @@
    "effect": "RECORD",
    "note": "WP-02 FU-1/FU-2 (INT-016, YIN-006): records an on-demand intake request that the agent K4 runs in the Owner's own Drive; registration of source files only, nothing is moved out of the Owner's Drive, posted, paid or filed"
   },
+  "intake_run_close": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (YIN-003): closes a run and keeps its summary; a RE_INTAKE run reports what changed against the run it repeats"
+  },
+  "intake_run_start": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (YIN-001, YIN-010): starts a Yearly-Intake run for one fiscal period of the selected company and asks the bound agent to register the Inbox for that year; registration and reading only"
+  },
+  "intake_run_status": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 (YIN-001): a run's documents in its window, the period each belongs to by its own date, the counts and the domains R1 does not deliver"
+  },
   "intake_status": {
    "effect": "READ"
+  },
+  "knowledge_get": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 (YIN-005): the selected company's knowledge, latest or named version"
+  },
+  "knowledge_regenerate": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (YIN-005): regenerates the selected company's knowledge from its own evidence only; deterministic, no AI generation"
   },
   "ledger_designate": {
    "effect": "CONFIGURE"

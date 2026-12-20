@@ -14,6 +14,7 @@
     "workpaper",
     "export",
     "parse_request",
+    "intake_run",
     "intake_request",
     "agent_binding",
     "root_request",
@@ -101,6 +102,10 @@
     "parse_request": {
       "key": "hashtextextended('tfai-parse-request:' || company || ':' || source, 0)",
       "exclusive_by": "tfai_parse_request_do (WP-03 E parse_request: one open full-bytes parse per source and mapping; a second request joins it), before tfai_intake_request_do takes the intake request lock"
+    },
+    "intake_run": {
+      "key": "hashtextextended('tfai-intake-run:' || company, 0)",
+      "exclusive_by": "tfai_intake_run_start_do (WP-04 intake_run_start: one open run per company and fiscal period; a second start joins it), before tfai_intake_request_do takes the intake request lock"
     },
     "intake_request": {
       "key": "hashtextextended('tfai-intake-request:' || company, 0)",
@@ -300,6 +305,13 @@
       "backup",
       "company_row",
       "parse_request",
+      "intake_request",
+      "web_session"
+    ],
+    "WP-04 intake run start (tfai_api_call: intake_run_start; tfai_intake_request_do inside)": [
+      "backup",
+      "company_row",
+      "intake_run",
       "intake_request",
       "web_session"
     ]

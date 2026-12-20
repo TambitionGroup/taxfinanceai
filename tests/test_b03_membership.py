@@ -137,7 +137,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_exception_threshold", "tfai_exception_disposition",  # WP-03 FU-21
                      "tfai_figure_trace", "tfai_figure_trace_link", "tfai_figure_attestation",  # WP-03 FU-32
                      "tfai_derivation", "tfai_container", "tfai_parse_request", "tfai_parse_cell",  # WP-03 FU-3 formats
-                     "tfai_fiscal_period"}  # WP-04 FU-5
+                     "tfai_fiscal_period", "tfai_intake_run", "tfai_expected_mark",
+                     "tfai_company_knowledge"}  # WP-04 FU-5, FU-16
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(

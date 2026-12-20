@@ -31,7 +31,8 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         # WP-03 FU-3 formats: derivations, containers and the full-bytes path, K3 definer functions only
                         "tfai_derivation", "tfai_container", "tfai_parse_request", "tfai_parse_cell",
                         # WP-04 FU-5: fiscal periods, derived and read only by K3 definer functions
-                        "tfai_fiscal_period"}
+                        "tfai_fiscal_period", "tfai_intake_run", "tfai_expected_mark",
+                        "tfai_company_knowledge"}
 
 
 @pytest.fixture(scope="module")

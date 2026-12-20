@@ -430,6 +430,16 @@ SHAPES = {
     # WP-04 (FU-5)
     "tfai_fiscal_period": {"label": "FY2031-12-31", "start_date": "2031-01-01", "end_date": "2031-12-31", "kind": "REGULAR",
                            "status": "OPEN", "reason": "REGULAR", "settings_version_no": 1},
+    # WP-04 (FU-16)
+    "tfai_intake_run": {"mode": "CURRENT_YEAR", "retrieve_from": "2031-01-01", "retrieve_to": "2031-12-31",
+                        "request_id": None, "repeats_run_id": None, "state": "OPEN", "started_by_id": 1,
+                        "started_at": "2031-01-02T00:00:00Z", "closed_by_id": None, "closed_at": None, "summary": None},
+    "tfai_expected_mark": {"kind": "STATEMENT", "account_id": None, "slot_start": "2031-01-01",
+                           "reason": "Synthetic: no statement for this month", "marked_by_id": 1,
+                           "marked_at": "2031-01-02T00:00:00Z", "withdrawn_by_id": None, "withdrawn_at": None},
+    "tfai_company_knowledge": {"version_no": 1, "content": "{}", "generated_by_id": 1,
+                               "content_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                               "generated_at": "2031-01-02T00:00:00Z"},
 }
 
 
