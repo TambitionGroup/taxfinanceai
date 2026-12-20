@@ -5,7 +5,7 @@ GRANT CREATE ON SCHEMA public TO tfai_svc;  -- CREATE OR REPLACE below needs it
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $chk$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_recon_run) THEN
+  IF EXISTS (SELECT 1 FROM public.tfai_recon_run) OR EXISTS (SELECT 1 FROM public.tfai_line_fx) THEN
     RAISE EXCEPTION 'E-RECON-HISTORY: reconciliation runs exist; the WP-05 increment C migration is not reversed';
   END IF;
 END
@@ -37,7 +37,9 @@ BEGIN
   RETURN jsonb_build_object('match_id', mm.id, 'state', 'RESOLVED_DIFFERENCE');
 END
 $fn$;
-DROP FUNCTION public.tfai_tool_reconciliation_run(jsonb), public.tfai_recon_resolve_do(uuid, bigint, jsonb),
+DROP FUNCTION public.tfai_tool_line_fx_record(jsonb), public.tfai_line_fx_record_do(uuid, bigint, jsonb),
+  public.tfai_recon_fx(uuid, uuid, text, jsonb),
+  public.tfai_tool_reconciliation_run(jsonb), public.tfai_recon_resolve_do(uuid, bigint, jsonb),
   public.tfai_recon_run_do(uuid, bigint, jsonb), public.tfai_recon_input_sha(jsonb),
   public.tfai_recon_inputs(uuid, uuid, date), public.tfai_recon_run_json(uuid, uuid), public.tfai_recon_item_json(uuid, uuid),
   public.tfai_recon_taken(uuid, uuid, date), public.tfai_recon_item_state(uuid, uuid, text),
@@ -46,12 +48,14 @@ DROP FUNCTION public.tfai_tool_reconciliation_run(jsonb), public.tfai_recon_reso
   public.tfai_recon_refs(text);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
-DELETE FROM public.tfai_tool WHERE name = 'reconciliation_run';
+DELETE FROM public.tfai_tool WHERE name IN ('reconciliation_run', 'line_fx_record');
 UPDATE public.tfai_tool SET description = split_part(description, ' Reconciliation items (item_id', 1) WHERE name = 'match_resolve';
 DROP TABLE public.tfai_recon_decision;
 DROP TABLE public.tfai_recon_member;
 DROP TABLE public.tfai_recon_item;
 DROP TABLE public.tfai_recon_run;
-DELETE FROM tfai_bk.table_class WHERE tbl IN ('tfai_recon_run', 'tfai_recon_item', 'tfai_recon_member', 'tfai_recon_decision');
+DROP TABLE public.tfai_line_fx;
+DELETE FROM public.tfai_evidence_ref_key WHERE key IN ('rate', 'rate_date', 'rate_source');
+DELETE FROM tfai_bk.table_class WHERE tbl IN ('tfai_line_fx', 'tfai_recon_run', 'tfai_recon_item', 'tfai_recon_member', 'tfai_recon_decision');
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 24;
 UPDATE public.tfai_instance SET schema_head = 24;

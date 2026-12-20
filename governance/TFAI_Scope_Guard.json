@@ -251,6 +251,10 @@
    "effect": "RECORD",
    "note": "WP-05 FU-17 (BNK-005, BNK-011): statement line classes as new versions (rules, pairing, or the user's confirmation with a reason); nothing leaves the product"
   },
+  "line_fx_record": {
+   "effect": "RECORD",
+   "note": "WP-05 FU-17 (BNK-013): the user's record of a statement line's foreign-currency evidence (transaction currency and amount, or the functional-currency settlement) as a new version with a reason; nothing leaves the product"
+  },
   "manual_record_create": {
    "effect": "RECORD"
   },

@@ -142,7 +142,7 @@ def test_clean_install_security_catalog(fx):
                      "tfai_reference_document", "tfai_reference_link", "tfai_opening_baseline",
                      "tfai_year_status",  # WP-04 FU-5, FU-16, FU-20
                      "tfai_recon_rules", "tfai_class_rules", "tfai_line_class",
-                        "tfai_recon_run", "tfai_recon_item", "tfai_recon_member", "tfai_recon_decision"}  # WP-05 FU-17
+                        "tfai_line_fx", "tfai_recon_run", "tfai_recon_item", "tfai_recon_member", "tfai_recon_decision"}  # WP-05 FU-17
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(

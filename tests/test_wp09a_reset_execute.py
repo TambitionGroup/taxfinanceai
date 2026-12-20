@@ -469,6 +469,9 @@ SHAPES = {
                         "event_id": None, "reason": "no classification rule matches", "set_by_id": 1,
                         "set_at": "2031-01-02T00:00:00Z"},
     # WP-05 C (FU-17)
+    "tfai_line_fx": {"version_no": 1, "txn_currency": "USD", "txn_minor": 1, "functional_minor": None,
+                     "reason": "Synthetic FX record", "evidence": "Synthetic", "set_by_id": 1,
+                     "set_at": "2031-01-02T00:00:00Z"},
     "tfai_recon_run": {"month": "2031-01-01", "run_no": 1, "ledger_account_code": "1000", "rules_version": 0,
                        "class_rules_version": 0, "statement_ids": [], "ledger_balance_state": "UNAVAILABLE",
                        "rejected_pairs": [], "input": "{}", "input_sha256": "0" * 64, "created_by_id": 1,

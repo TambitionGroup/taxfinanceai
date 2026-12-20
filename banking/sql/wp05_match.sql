@@ -118,14 +118,38 @@ CREATE TABLE public.tfai_recon_decision (
   CHECK (decision = 'CONFIRM' OR reason IS NOT NULL)
 );
 
-INSERT INTO tfai_bk.table_class (tbl, class, reason) VALUES ('tfai_recon_run', 'BUSINESS_HISTORY', NULL),
+-- BNK-013: the user's record of a line's foreign-currency evidence, as new versions: the transaction currency and amount
+-- of a functional-currency line (a card purchase in USD settled in CAD), or the functional-currency settlement of a
+-- foreign-currency line (the bank's CAD line), each with a reason and the evidence it was read from
+CREATE TABLE public.tfai_line_fx (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  line_id uuid NOT NULL,
+  version_no integer NOT NULL CHECK (version_no >= 1),
+  txn_currency text REFERENCES public.tfai_currency (code),
+  txn_minor bigint CHECK (txn_minor > 0),
+  functional_minor bigint CHECK (functional_minor > 0),
+  reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 400),
+  evidence text NOT NULL CHECK (length(btrim(evidence)) BETWEEN 1 AND 400),
+  set_by_id bigint NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, line_id, version_no),
+  FOREIGN KEY (company_id, line_id) REFERENCES public.tfai_txn_line (company_id, id),
+  CHECK ((txn_currency IS NULL) = (txn_minor IS NULL)),
+  CHECK ((txn_currency IS NULL) <> (functional_minor IS NULL))
+);
+
+INSERT INTO public.tfai_evidence_ref_key (key) VALUES ('rate'), ('rate_date'), ('rate_source');  -- FX_RATE_APPLIED
+
+INSERT INTO tfai_bk.table_class (tbl, class, reason) VALUES ('tfai_line_fx', 'BUSINESS_HISTORY', NULL),
+  ('tfai_recon_run', 'BUSINESS_HISTORY', NULL),
   ('tfai_recon_item', 'BUSINESS_HISTORY', NULL), ('tfai_recon_member', 'BUSINESS_HISTORY', NULL),
   ('tfai_recon_decision', 'BUSINESS_HISTORY', NULL);
 
 DO $rls$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_recon_run', 'tfai_recon_item', 'tfai_recon_member', 'tfai_recon_decision'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_line_fx', 'tfai_recon_run', 'tfai_recon_item', 'tfai_recon_member',
+                           'tfai_recon_decision'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -286,6 +310,77 @@ AS $fn$
 $fn$;
 
 -- the inputs of a reconciliation as they are now (also used by the report to tell STALE)
+-- BNK-013: a line's value in the functional currency and its foreign-currency evidence, or NULL for a
+-- functional-currency line with no foreign amount. A functional-currency line keeps its amount; its transaction
+-- currency and amount come from the user's record, else from the statement text ("USD 100.00": a currency code of the
+-- catalogue, other than the line's, and an amount with that currency's decimals) - basis STATEMENT_SETTLEMENT. A
+-- foreign-currency line is valued from settlement evidence (the user's record, else the functional-currency line of
+-- the same R0 transfer event) - basis SETTLEMENT_EVIDENCE; else by the confirmed rate rule of its currency with the
+-- latest rate date on or before the line's date - basis RATE_RULE (FX_RATE_APPLIED); else it has no value - basis NONE
+-- (FX_UNSUPPORTED, the reconciliation is never complete).
+CREATE FUNCTION public.tfai_recon_fx(p_company uuid, p_line uuid, p_func text, p_rates jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  l public.tfai_txn_line;
+  x public.tfai_line_fx;
+  m text[];
+  v_exp int;
+  v_fexp int;
+  v_rule jsonb;
+  v_other bigint;
+BEGIN
+  SELECT * INTO l FROM public.tfai_txn_line WHERE company_id = p_company AND id = p_line;
+  SELECT * INTO x FROM public.tfai_line_fx WHERE company_id = p_company AND line_id = p_line
+   ORDER BY version_no DESC LIMIT 1;
+  IF l.currency = p_func THEN
+    IF x.txn_currency IS NOT NULL THEN
+      RETURN jsonb_build_object('basis', 'STATEMENT_SETTLEMENT', 'value_minor', l.amount_minor, 'txn_currency',
+                                x.txn_currency, 'txn_minor', x.txn_minor, 'source', 'RECORDED', 'version_no', x.version_no);
+    END IF;
+    m := regexp_match(l.description, '(?:^|[^A-Z])([A-Z]{3}) ?([0-9]{1,9})(?:\.([0-9]{1,4}))?(?![0-9.])');
+    IF m IS NOT NULL AND m[1] <> l.currency THEN
+      SELECT exponent INTO v_exp FROM public.tfai_currency WHERE code = m[1];
+      IF v_exp IS NOT NULL AND coalesce(length(m[3]), 0) = v_exp AND (m[2] || coalesce(m[3], ''))::bigint > 0 THEN
+        RETURN jsonb_build_object('basis', 'STATEMENT_SETTLEMENT', 'value_minor', l.amount_minor, 'txn_currency', m[1],
+                                  'txn_minor', (m[2] || coalesce(m[3], ''))::bigint, 'source', 'STATEMENT_TEXT');
+      END IF;
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF x.functional_minor IS NOT NULL THEN
+    RETURN jsonb_build_object('basis', 'SETTLEMENT_EVIDENCE', 'value_minor', x.functional_minor, 'txn_currency', l.currency,
+                              'txn_minor', l.amount_minor, 'source', 'RECORDED', 'version_no', x.version_no);
+  END IF;
+  SELECT o.amount_minor INTO v_other
+    FROM public.tfai_event_member a
+    JOIN public.tfai_economic_event ev ON ev.company_id = a.company_id AND ev.id = a.event_id
+    JOIN public.tfai_event_member b ON b.company_id = a.company_id AND b.event_id = a.event_id
+                                   AND b.member_type = 'TXN_LINE' AND b.member_id <> a.member_id
+    JOIN public.tfai_txn_line o ON o.company_id = b.company_id AND o.id = b.member_id
+   WHERE a.company_id = p_company AND a.member_type = 'TXN_LINE' AND a.member_id = p_line
+     AND ev.kind IN ('TRANSFER', 'CARD_SETTLEMENT') AND o.currency = p_func
+   ORDER BY o.posted_on, o.id LIMIT 1;
+  IF v_other IS NOT NULL THEN
+    RETURN jsonb_build_object('basis', 'SETTLEMENT_EVIDENCE', 'value_minor', v_other, 'txn_currency', l.currency,
+                              'txn_minor', l.amount_minor, 'source', 'TRANSFER_LINE');
+  END IF;
+  SELECT r INTO v_rule FROM jsonb_array_elements(coalesce(p_rates, '[]')) r
+   WHERE r ->> 'currency' = l.currency AND (r ->> 'rate_date')::date <= l.posted_on
+   ORDER BY (r ->> 'rate_date')::date DESC LIMIT 1;
+  IF v_rule IS NOT NULL THEN
+    SELECT exponent INTO v_exp FROM public.tfai_currency WHERE code = l.currency;
+    SELECT exponent INTO v_fexp FROM public.tfai_currency WHERE code = p_func;
+    RETURN jsonb_build_object('basis', 'RATE_RULE',
+      'value_minor', round(l.amount_minor * (v_rule ->> 'rate')::numeric * power(10::numeric, v_fexp - v_exp))::bigint,
+      'txn_currency', l.currency, 'txn_minor', l.amount_minor, 'rate', v_rule ->> 'rate',
+      'rate_date', v_rule ->> 'rate_date', 'source', v_rule ->> 'source');
+  END IF;
+  RETURN jsonb_build_object('basis', 'NONE', 'value_minor', NULL, 'txn_currency', l.currency, 'txn_minor', l.amount_minor);
+END
+$fn$;
+
 CREATE FUNCTION public.tfai_recon_inputs(p_company uuid, p_account uuid, p_month date) RETURNS jsonb
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -307,6 +402,7 @@ DECLARE
   v_rows jsonb;
   v_carry text[];
   v_taken text[];
+  v_func text := coalesce((public.tfai_profile_current(p_company)).fields ->> 'functional_currency', 'CAD');
 BEGIN
   SELECT * INTO acct FROM public.tfai_account WHERE company_id = p_company AND id = p_account;
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
@@ -352,7 +448,10 @@ BEGIN
                       WHERE r.entry_date <= v_me), 0);
   END IF;
   SELECT coalesce(jsonb_agg(jsonb_build_object(
-           'id', l.id, 'date', l.posted_on, 'signed', CASE l.effect WHEN 'INCREASE' THEN l.amount_minor ELSE -l.amount_minor END,
+           'id', l.id, 'date', l.posted_on,
+           'signed', CASE l.effect WHEN 'INCREASE' THEN 1 ELSE -1 END
+                     * CASE WHEN l.currency = v_func THEN l.amount_minor ELSE (f.fx ->> 'value_minor')::bigint END,
+           'own', CASE l.effect WHEN 'INCREASE' THEN l.amount_minor ELSE -l.amount_minor END, 'fx', f.fx,
            'currency', l.currency, 'refs', to_jsonb(public.tfai_recon_refs(concat_ws(' ', l.description, l.external_ref))),
            'class', (SELECT c.class FROM public.tfai_line_class c WHERE c.company_id = l.company_id AND c.line_id = l.id
                       ORDER BY c.version_no DESC LIMIT 1),
@@ -367,6 +466,7 @@ BEGIN
          ORDER BY l.posted_on, l.id), '[]')
     INTO v_lines
     FROM public.tfai_txn_line l
+    CROSS JOIN LATERAL (SELECT public.tfai_recon_fx(p_company, l.id, v_func, ru.fx_rates) AS fx) f
    WHERE l.company_id = p_company AND l.account_id = p_account AND l.duplicate_of_id IS NULL
      AND l.statement_id = ANY (v_stids) AND l.posted_on >= p_month AND l.posted_on <= v_me;
   -- candidate rows: dated from 5 days before the month to 5 days after it, or left open as timing or ledger-only in
@@ -395,7 +495,7 @@ BEGIN
     'account_id', p_account, 'account_kind', acct.kind, 'currency', acct.currency, 'month', p_month,
     'month_end', v_me, 'ledger_account_code', v_code, 'rules_version', ru.version_no, 'rules_sha256', ru.rules_sha256,
     'tolerance_minor', coalesce((ru.tolerances ->> acct.currency)::bigint, 0), 'materiality_minor', ru.materiality_minor,
-    'functional_currency', (public.tfai_profile_current(p_company)).fields ->> 'functional_currency',
+    'functional_currency', v_func,
     'class_rules_version', (public.tfai_class_rules_current(p_company)).version_no,
     'snapshot_id', snap.id, 'statement_ids', to_jsonb(v_stids), 'statement_closing_minor', v_s,
     'ledger_balance_minor', v_l, 'rejected_pairs', to_jsonb(v_rej), 'lines', v_lines, 'rows', v_rows,
@@ -440,7 +540,8 @@ DECLARE
   rej text[];
   -- bank lines
   b_id uuid[]; b_amt bigint[]; b_date date[]; b_refs jsonb[]; b_xfer boolean[]; b_cp uuid[]; b_ev uuid[];
-  b_used boolean[];
+  b_used boolean[]; b_fx jsonb[]; b_own bigint[];
+  v_fxe jsonb;
   -- ledger rows
   l_id uuid[]; l_amt bigint[]; l_date date[]; l_refs jsonb[]; l_grp text[]; l_fp text[]; l_used boolean[];
   x jsonb;
@@ -485,7 +586,7 @@ BEGIN
   FOR x IN SELECT e FROM jsonb_array_elements(inp -> 'lines') e LOOP
     b_id := b_id || (x ->> 'id')::uuid; b_amt := b_amt || (x ->> 'signed')::bigint; b_date := b_date || (x ->> 'date')::date;
     b_refs := b_refs || (x -> 'refs'); b_used := b_used || false; b_cp := b_cp || (x ->> 'counterpart')::uuid;
-    b_ev := b_ev || (x ->> 'event_id')::uuid;
+    b_ev := b_ev || (x ->> 'event_id')::uuid; b_fx := b_fx || (x -> 'fx'); b_own := b_own || (x ->> 'own')::bigint;
     b_xfer := b_xfer || (coalesce(x ->> 'class', '') IN ('TRANSFER', 'CARD_SETTLEMENT') OR x ->> 'counterpart' IS NOT NULL);
   END LOOP;
   FOR x IN SELECT e FROM jsonb_array_elements(inp -> 'rows') e LOOP
@@ -494,6 +595,12 @@ BEGIN
   END LOOP;
   nb := coalesce(cardinality(b_id), 0);
   nl := coalesce(cardinality(l_id), 0);
+  FOR i IN 1 .. nb LOOP  -- BNK-013: a foreign-currency line without settlement evidence or rate rule has no value
+    CONTINUE WHEN b_amt[i] IS NOT NULL;
+    b_used[i] := true;
+    items := items || jsonb_build_array(jsonb_build_object('class', 'BANK_ONLY', 'b', jsonb_build_array(i), 'l', '[]'::jsonb,
+                                                           'currency', v_cur, 'evidence', '{}'::jsonb));
+  END LOOP;
 
   -- carried items: the confirmed and dispositioned items of the previous run whose members are all still inputs
   IF prev.id IS NOT NULL THEN
@@ -720,15 +827,22 @@ BEGIN
   FOR it IN SELECT e FROM jsonb_array_elements(items) e LOOP
     v_no := v_no + 1;
     v_item := gen_random_uuid();
-    v_b := coalesce((SELECT sum(b_amt[s::int]) FROM jsonb_array_elements_text(it -> 'b') s), 0);
+    v_b := CASE WHEN it ? 'currency'  -- an unvalued foreign-currency line: in its own currency
+                THEN (SELECT sum(b_own[s::int]) FROM jsonb_array_elements_text(it -> 'b') s)
+                ELSE coalesce((SELECT sum(b_amt[s::int]) FROM jsonb_array_elements_text(it -> 'b') s), 0) END;
+    v_fxe := (SELECT jsonb_agg(b_fx[s::int] || jsonb_build_object('line_id', b_id[s::int]))
+                FROM jsonb_array_elements_text(it -> 'b') s WHERE b_fx[s::int] IS NOT NULL
+                 AND jsonb_typeof(b_fx[s::int]) = 'object');
     v_l := coalesce((SELECT sum(l_amt[s::int]) FROM jsonb_array_elements_text(it -> 'l') s), 0);
     v_lin := coalesce((SELECT sum(l_amt[s::int]) FROM jsonb_array_elements_text(it -> 'l') s WHERE l_date[s::int] <= v_me), 0);
     INSERT INTO public.tfai_recon_item (company_id, id, run_id, item_no, class, pass, currency, bank_minor, ledger_minor,
                                         ledger_in_minor, difference_minor, reason_class, evidence, carried_from)
-    VALUES (p_company, v_item, v_run, v_no, it ->> 'class', (it ->> 'pass')::int, v_cur, v_b, v_l, v_lin, v_b - v_l,
-            it ->> 'reason_class', it -> 'evidence', (it ->> 'carried_from')::uuid);
+    VALUES (p_company, v_item, v_run, v_no, it ->> 'class', (it ->> 'pass')::int,
+            coalesce(it ->> 'currency', v_func, v_cur), v_b, v_l, v_lin, v_b - v_l, it ->> 'reason_class',
+            CASE WHEN v_fxe IS NULL THEN it -> 'evidence' ELSE (it -> 'evidence') || jsonb_build_object('fx', v_fxe) END,
+            (it ->> 'carried_from')::uuid);
     INSERT INTO public.tfai_recon_member (company_id, run_id, item_id, side, member_id, fingerprint, signed_minor, on_date)
-    SELECT p_company, v_run, v_item, 'BANK', b_id[s::int], NULL, b_amt[s::int], b_date[s::int]
+    SELECT p_company, v_run, v_item, 'BANK', b_id[s::int], NULL, coalesce(b_amt[s::int], b_own[s::int]), b_date[s::int]
       FROM jsonb_array_elements_text(it -> 'b') s
     UNION ALL
     SELECT p_company, v_run, v_item, 'LEDGER', l_id[s::int], l_fp[s::int], l_amt[s::int], l_date[s::int]
@@ -739,6 +853,17 @@ BEGIN
       SELECT p_company, v_item, 1, d.decision, d.reason, d.reason_class, d.evidence, d.item_id, p_user, now()
         FROM public.tfai_recon_decision d WHERE d.company_id = p_company AND d.item_id = (it ->> 'carried_from')::uuid
        ORDER BY d.decision_no DESC LIMIT 1;
+    END IF;
+  END LOOP;
+  FOR i IN 1 .. nb LOOP
+    CONTINUE WHEN b_fx[i] IS NULL OR jsonb_typeof(b_fx[i]) <> 'object' OR b_fx[i] ->> 'basis' NOT IN ('RATE_RULE', 'NONE');
+    IF b_fx[i] ->> 'basis' = 'RATE_RULE' THEN
+      PERFORM public.tfai_recon_raise(p_company, 'FX_RATE_APPLIED', 'INFO', 'TXN_LINE', b_id[i],
+        jsonb_build_object('currency', b_fx[i] ->> 'txn_currency', 'rate', b_fx[i] ->> 'rate',
+                           'rate_date', b_fx[i] ->> 'rate_date', 'rate_source', b_fx[i] ->> 'source'));
+    ELSE
+      PERFORM public.tfai_recon_raise(p_company, 'FX_UNSUPPORTED', 'MEDIUM', 'TXN_LINE', b_id[i],
+                                      jsonb_build_object('currency', b_fx[i] ->> 'txn_currency'));
     END IF;
   END LOOP;
   INSERT INTO public.tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail)
@@ -830,6 +955,78 @@ BEGIN
 END
 $fn$;
 
+-- line_fx_record (BNK-013): the user's record of a line's foreign-currency evidence, a new version with a reason:
+-- txn_currency and txn_amount for a functional-currency line, or functional_amount for a foreign-currency line
+CREATE FUNCTION public.tfai_line_fx_record_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  v_line uuid := public.tfai_uuid(p ->> 'line_id');
+  l public.tfai_txn_line;
+  v_func text;
+  v_reason text := btrim(coalesce(p ->> 'reason', ''));
+  v_evid text := btrim(coalesce(p ->> 'evidence', ''));
+  v_cur text;
+  v_txn bigint;
+  v_fn bigint;
+  v_no integer;
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  SELECT * INTO l FROM public.tfai_txn_line WHERE company_id = p_company AND id = v_line;
+  IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;
+  v_func := coalesce((public.tfai_profile_current(p_company)).fields ->> 'functional_currency', 'CAD');
+  IF l.currency = v_func THEN  -- the transaction currency and amount of a functional-currency line
+    IF p ? 'functional_amount' THEN
+      PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'functional_amount'));
+    END IF;
+    v_cur := p ->> 'txn_currency';
+    IF v_cur IS NULL OR v_cur = l.currency OR NOT EXISTS (SELECT 1 FROM public.tfai_currency WHERE code = v_cur) THEN
+      PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'txn_currency'));
+    END IF;
+    v_txn := public.tfai_reading_minor(p ->> 'txn_amount', v_cur);
+    IF v_txn IS NULL OR v_txn <= 0 THEN
+      PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'txn_amount'));
+    END IF;
+  ELSE  -- the functional-currency settlement of a foreign-currency line
+    IF p ? 'txn_currency' OR p ? 'txn_amount' THEN
+      PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', CASE WHEN p ? 'txn_currency'
+                                                                         THEN 'txn_currency' ELSE 'txn_amount' END));
+    END IF;
+    v_fn := public.tfai_reading_minor(p ->> 'functional_amount', v_func);
+    IF v_fn IS NULL OR v_fn <= 0 THEN
+      PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'functional_amount'));
+    END IF;
+  END IF;
+  IF length(v_reason) NOT BETWEEN 3 AND 400 THEN RAISE EXCEPTION 'E-INPUT-REASON' USING ERRCODE = 'TFA01'; END IF;
+  IF length(v_evid) NOT BETWEEN 1 AND 400 THEN
+    PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'evidence'));
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('tfai_line_fx:' || p_company));
+  SELECT coalesce(max(version_no), 0) + 1 INTO v_no FROM public.tfai_line_fx
+   WHERE company_id = p_company AND line_id = v_line;
+  INSERT INTO public.tfai_line_fx (company_id, line_id, version_no, txn_currency, txn_minor, functional_minor, reason,
+                                   evidence, set_by_id, set_at)
+  VALUES (p_company, v_line, v_no, v_cur, v_txn, v_fn, v_reason, v_evid, p_user, now());
+  INSERT INTO public.tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail)
+  VALUES (p_company, p_user, 'USER', 'LINE_FX_RECORDED', 'txn_line:' || v_line,
+          jsonb_build_object('version_no', v_no, 'txn_currency', v_cur, 'txn_minor', v_txn, 'functional_minor', v_fn));
+  RETURN jsonb_build_object('line_id', v_line, 'version_no', v_no, 'line_currency', l.currency,
+                            'fx', public.tfai_recon_fx(p_company, v_line, v_func,
+                                                       (public.tfai_recon_rules_current(p_company)).fx_rates));
+END
+$fn$;
+
+CREATE FUNCTION public.tfai_tool_line_fx_record(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+BEGIN
+  PERFORM public.tfai_require('EDIT_DRAFT');
+  RETURN public.tfai_line_fx_record_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
+END
+$fn$;
+
 CREATE FUNCTION public.tfai_tool_reconciliation_run(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -846,9 +1043,11 @@ REVOKE ALL ON FUNCTION public.tfai_recon_refs(text), public.tfai_recon_ledger_si
   public.tfai_recon_taken(uuid, uuid, date), public.tfai_recon_item_json(uuid, uuid), public.tfai_recon_run_json(uuid, uuid),
   public.tfai_recon_inputs(uuid, uuid, date), public.tfai_recon_input_sha(jsonb),
   public.tfai_recon_run_do(uuid, bigint, jsonb), public.tfai_recon_resolve_do(uuid, bigint, jsonb),
-  public.tfai_tool_reconciliation_run(jsonb) FROM PUBLIC;
+  public.tfai_tool_reconciliation_run(jsonb), public.tfai_recon_fx(uuid, uuid, text, jsonb),
+  public.tfai_line_fx_record_do(uuid, bigint, jsonb), public.tfai_tool_line_fx_record(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_recon_run_do(uuid, bigint, jsonb), public.tfai_recon_resolve_do(uuid, bigint, jsonb),
-  public.tfai_tool_reconciliation_run(jsonb) TO tfai_app;
+  public.tfai_tool_reconciliation_run(jsonb), public.tfai_line_fx_record_do(uuid, bigint, jsonb),
+  public.tfai_tool_line_fx_record(jsonb) TO tfai_app;
 
 -- match_resolve (R0): an R0 manual match by match_id, or (WP-05 C) reconciliation items by item_id or items
 CREATE OR REPLACE FUNCTION public.tfai_tool_match_resolve(p jsonb) RETURNS jsonb
@@ -894,7 +1093,12 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
    'Reconcile one bank or card account for one month (YYYY-MM) against the rows of its ledger account in the newest '
    || 'journal export: exact, reference, one-to-many, transfer and tolerance matches, then timing differences, '
    || 'bank-only and ledger-only items, each with its pass, amounts and evidence. Confirmed items carry to later runs; '
-   || 'the same inputs give the same run.');
+   || 'the same inputs give the same run.'),
+  ('line_fx_record', 'tfai_tool_line_fx_record', 'DENY_LINE_FX_RECORD', NULL, NULL, false,
+   'EDIT_DRAFT', false, false, '{line_id,txn_currency,txn_amount,functional_amount,reason,evidence}',
+   'Record the foreign-currency evidence of one statement line, with a reason and where it was read: the '
+   || 'transaction currency and amount of a line in the functional currency, or the functional-currency settlement '
+   || 'of a line in a foreign currency. Each record is a new version; the next reconciliation run uses it.');
 UPDATE public.tfai_tool SET description = description || ' Reconciliation items (item_id, or items for a batch of proposed exact, '
                      || 'reference and transfer matches) are confirmed, rejected with a reason or given a disposition with a reason.'
  WHERE name = 'match_resolve';

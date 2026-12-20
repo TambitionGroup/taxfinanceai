@@ -64,7 +64,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "close_checklist", "year_status_transition",  # WP-04 FU-16 §19 (CLS-001) year status and close checklist
     "reconciliation_rules_set", "reconciliation_rules_get",  # WP-05 FU-17 reconciliation rules
     "classification_rule_set", "classification_rules_get", "line_classify", "line_class_history",  # WP-05 B
-    "reconciliation_run",  # WP-05 C
+    "reconciliation_run", "line_fx_record",  # WP-05 C, D
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
