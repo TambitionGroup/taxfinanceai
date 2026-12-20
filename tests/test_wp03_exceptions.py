@@ -474,7 +474,7 @@ def test_the_migration_is_reversible_only_while_no_exception_history_exists(ew, 
                      "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_trace_workpaper_line'), "
                      "(SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_figure_trace%%')")[0]
 
-    assert state() == ("19", 4, 3, 1, 2, True, 2, 1, 1, 2)
+    assert state() == ("20", 4, 3, 1, 2, True, 2, 1, 1, 2)
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0011_wp03_dependency", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -483,4 +483,4 @@ def test_the_migration_is_reversible_only_while_no_exception_history_exists(ew, 
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_exception_%%'") == [(1,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("19", 4, 3, 1, 2, True, 2, 1, 1, 2) and defs() == patched
+    assert state() == ("20", 4, 3, 1, 2, True, 2, 1, 1, 2) and defs() == patched

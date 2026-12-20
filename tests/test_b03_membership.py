@@ -138,7 +138,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_figure_trace", "tfai_figure_trace_link", "tfai_figure_attestation",  # WP-03 FU-32
                      "tfai_derivation", "tfai_container", "tfai_parse_request", "tfai_parse_cell",  # WP-03 FU-3 formats
                      "tfai_fiscal_period", "tfai_intake_run", "tfai_expected_mark",
-                     "tfai_company_knowledge"}  # WP-04 FU-5, FU-16
+                     "tfai_company_knowledge", "tfai_ledger_report", "tfai_ledger_report_line",
+                     "tfai_reference_document", "tfai_reference_link", "tfai_opening_baseline"}  # WP-04 FU-5, FU-16, FU-20
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(

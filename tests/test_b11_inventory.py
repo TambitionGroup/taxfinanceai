@@ -59,6 +59,8 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "fiscal_period_list",  # WP-04 FU-5 the fiscal periods of the selected company and the period of a date
     "intake_run_start", "intake_run_status", "intake_run_close",  # WP-04 FU-16 Yearly-Intake runs
     "coverage_report", "expected_document_mark", "knowledge_regenerate", "knowledge_get",  # WP-04 FU-16 coverage
+    "trial_balance_import", "reference_register", "reference_link_record", "reference_list",  # WP-04 FU-16, FU-20
+    "opening_baseline_evaluate", "opening_baseline_get",
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"

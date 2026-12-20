@@ -51,6 +51,16 @@ def monthly(fx, w, acct, months):
         statement(fx, w, acct, s, e, opening=1_000_000 - 12000 * MONTHS.index((s, e)))
 
 
+def trial_balance(fx, cid, rows, as_of, who="USER-A", **kw):
+    """The ledger's trial balance as of a date (WP-04 increment D): rows of (code, name, debit, credit)."""
+    u = fx["u"]
+    csv = "Account Code,Account,Debit,Credit\n" + "".join(f"{c},{n},{d},{k}\n" for c, n, d, k in rows) + ",Total,,\n"
+    src = register(u[who], cid, csv.encode(), f"tb-{uuid.uuid4().hex[:8]}.csv", "text/csv",
+                   kind="LEDGER_SNAPSHOT")["source_id"]
+    return ok(u["OWNER-A"], "trial_balance_import", company_id=cid, source_id=src, as_of=as_of,
+              columns={"account": "Account Code", "name": "Account", "debit": "Debit", "credit": "Credit"}, **kw)
+
+
 def report(fx, cid, **kw):
     return ok(fx["u"]["OWNER-A"], "coverage_report", company_id=cid, **kw)
 
@@ -92,38 +102,48 @@ def test_a_missing_month_is_exactly_one_gap_and_the_rerun_clears_it(users):
     assert slots(rep, acct=visa)[0]["account_kind"] == "CREDIT_CARD"
     st = kind_row(rep, "STATEMENT")
     assert (st["expected"], st["received"], st["missing"], st["complete"]) == (24, 23, 1, False)
-    # the ledger exports are expected, and this increment cannot tell yet when one is received: never complete
-    for k in ("GL_DETAIL", "TRIAL_BALANCE", "AR_AGING", "AP_AGING", "CHART_OF_ACCOUNTS"):
+    # the ledger exports are expected; the trial balance (increment D) is missing; this release cannot tell yet when
+    # the others are received (WP-06): never complete
+    for k in ("GL_DETAIL", "AR_AGING", "AP_AGING", "CHART_OF_ACCOUNTS"):
         row = kind_row(rep, k)
         assert (row["expected"], row["not_delivered"], row["delivered"], row["complete"]) == (1, 1, False, False), row
+    tb = kind_row(rep, "TRIAL_BALANCE")
+    assert (tb["expected"], tb["missing"], tb["delivered"], tb["complete"]) == (1, 1, True, False), tb
     assert "CPA_FINAL_STATEMENTS" not in [k["kind"] for k in rep["kinds"]]  # an OPEN year has no filed documents
-    assert (rep["gaps"], rep["complete"]) == (1, False)
+    assert (rep["gaps"], rep["complete"]) == (2, False)  # March and the trial balance: exactly two gaps
     assert rep["pipeline"]["statements_expected"] == 24 and rep["pipeline"]["statements_complete"] == 23
     assert rep["pipeline"]["reconciliations_complete"]["state"] == "NOT_YET_AVAILABLE"
     # the report reads; the gap becomes an exception when a run closes
     assert gap_exceptions(cid) == []
     closed = run_and_close(users, cid)
     cov = closed["coverage"]
-    assert (cov["gaps"], cov["complete"], cov["resolved"]) == (1, False, [])
+    assert (cov["gaps"], cov["complete"], cov["resolved"]) == (2, False, [])
     gaps = gap_exceptions(cid)
-    assert [(g[1], g[2]) for g in gaps] == [("DOCUMENT_MISSING", {"expected_kind": "STATEMENT", "account_id": bank,
-                                                                  "period_from": "2026-03-01",
-                                                                  "period_to": "2026-03-31"})]
-    assert [e["exception_id"] for e in report(users, cid, period_date="2026-06-15")["exceptions_open"]
-            if e["code"].startswith("DOCUMENT_")] == [str(gaps[0][0])]
+    tb_gap = ("DOCUMENT_MISSING", {"expected_kind": "TRIAL_BALANCE", "period_from": "2026-01-01",
+                                   "period_to": "2026-12-31"})
+    assert sorted([(g[1], g[2]) for g in gaps], key=str) == sorted([
+        ("DOCUMENT_MISSING", {"expected_kind": "STATEMENT", "account_id": bank, "period_from": "2026-03-01",
+                              "period_to": "2026-03-31"}), tb_gap], key=str)
+    march = next(g for g in gaps if g[2]["expected_kind"] == "STATEMENT")
+    assert sorted(e["exception_id"] for e in report(users, cid, period_date="2026-06-15")["exceptions_open"]
+                  if e["code"].startswith("DOCUMENT_")) == sorted(str(g[0]) for g in gaps)
     before = super_sql("SELECT count(*) FROM tfai_exception WHERE company_id = %s", [cid])[0][0]
     # the March statement arrives; the rerun clears exactly that gap and raises nothing else
     statement(users, w, bank, *MONTHS[2], opening=1_000_000 - 12000 * 2)
     raised_by_import = super_sql("SELECT count(*) FROM tfai_exception WHERE company_id = %s", [cid])[0][0] - before
     again = run_and_close(users, cid, mode="RE_INTAKE")
-    assert again["coverage"]["resolved"] == [str(gaps[0][0])] and again["coverage"]["gaps"] == 0
-    assert gap_exceptions(cid) == []
+    assert again["coverage"]["resolved"] == [str(march[0])] and again["coverage"]["gaps"] == 1
+    assert [(g[1], g[2]) for g in gap_exceptions(cid)] == [tb_gap]  # the trial balance gap is kept, not raised again
     assert super_sql("SELECT count(*) FROM tfai_exception WHERE company_id = %s", [cid])[0][0] == before + raised_by_import
-    res = super_sql("SELECT status, resolution_reason FROM tfai_exception WHERE id = %s", [gaps[0][0]])[0]
+    res = super_sql("SELECT status, resolution_reason FROM tfai_exception WHERE id = %s", [march[0]])[0]
     assert res == ("RESOLVED", "Coverage evaluation: the slot is RECEIVED")
+    # the year-end trial balance arrives: the second gap clears
+    trial_balance(users, cid, [("1000", "Cash", "8560.00", "")], "2026-12-31")
+    third = run_and_close(users, cid, mode="RE_INTAKE")
+    assert third["coverage"]["gaps"] == 0 and gap_exceptions(cid) == []
     after = report(users, cid, period_date="2026-06-15")
-    assert kind_row(after, "STATEMENT")["complete"] is True and after["gaps"] == 0
-    assert after["complete"] is False  # the ledger exports are not delivered yet
+    assert kind_row(after, "STATEMENT")["complete"] is True and kind_row(after, "TRIAL_BALANCE")["complete"] is True
+    assert after["gaps"] == 0 and after["complete"] is False  # the other ledger exports are not delivered yet
 
 
 @pytest.mark.req("YIN-002")
@@ -149,9 +169,10 @@ def test_duplicate_overlap_partial_and_not_applicable_with_a_reason(users):
     assert (bs["2026-07-01"]["state"], bs["2026-07-01"]["detail"]) == ("MISSING", None)
     closed = run_and_close(users, cid)
     codes = sorted((g[1], g[2]["period_from"]) for g in gap_exceptions(cid))
-    assert codes == [("DOCUMENT_DUPLICATE", "2026-04-01"), ("DOCUMENT_MISSING", "2026-06-01")] + [
+    assert codes == [("DOCUMENT_DUPLICATE", "2026-04-01"), ("DOCUMENT_MISSING", "2026-01-01"),  # the trial balance
+                     ("DOCUMENT_MISSING", "2026-06-01")] + [
         ("DOCUMENT_MISSING", f"2026-{m:02d}-01") for m in range(7, 13)] + [("DOCUMENT_OVERLAP", "2026-05-01")]
-    assert closed["coverage"]["gaps"] == 9
+    assert closed["coverage"]["gaps"] == 10
     # the account was closed in July: the user marks July to December NOT_APPLICABLE with a reason
     july = {"company_id": cid, "period_date": "2026-06-15", "kind": "STATEMENT", "account_id": bank,
             "slot_start": "2026-07-01"}
@@ -192,8 +213,8 @@ def test_a_filed_year_expects_its_filed_documents_and_refuses_marks(users):
     assert [(s["slot_start"], s["slot_end"], s["due_rule"]) for s in slots(rep, acct=bank)] == [
         ("2025-01-01", "2025-03-31", "FISCAL_QUARTER"), ("2025-04-01", "2025-06-30", "FISCAL_QUARTER"),
         ("2025-07-01", "2025-09-30", "FISCAL_QUARTER"), ("2025-10-01", "2025-12-31", "FISCAL_QUARTER")]
-    for k in ("CPA_FINAL_STATEMENTS", "T2_RETURN"):
-        assert kind_row(rep, k)["expected"] == 1 and kind_row(rep, k)["not_delivered"] == 1
+    for k in ("CPA_FINAL_STATEMENTS", "T2_RETURN"):  # delivered by increment D (reference_register)
+        assert (kind_row(rep, k)["expected"], kind_row(rep, k)["missing"], kind_row(rep, k)["delivered"]) == (1, 1, True)
     assert code(u["OWNER-A"], "expected_document_mark", company_id=cid, period_date="2025-06-15", kind="STATEMENT",
                 account_id=bank, slot_start="2025-01-01", reason="x") == "E-PERIOD-FINALIZED"
     # OTHER: one slot for the whole period, received by any statement of the account

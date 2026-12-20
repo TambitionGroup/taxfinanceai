@@ -32,7 +32,8 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_derivation", "tfai_container", "tfai_parse_request", "tfai_parse_cell",
                         # WP-04 FU-5: fiscal periods, derived and read only by K3 definer functions
                         "tfai_fiscal_period", "tfai_intake_run", "tfai_expected_mark",
-                        "tfai_company_knowledge"}
+                        "tfai_company_knowledge", "tfai_ledger_report", "tfai_ledger_report_line",
+                        "tfai_reference_document", "tfai_reference_link", "tfai_opening_baseline"}
 
 
 @pytest.fixture(scope="module")

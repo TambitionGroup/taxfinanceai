@@ -244,6 +244,14 @@
    "effect": "RECORD",
    "note": "Resolves a difference inside the product; nothing is posted."
   },
+  "opening_baseline_evaluate": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (SET-011, LED-003, YIN-004): compares the opening trial balance with the prior year's CPA-final statements per account and raises one exception per difference; nothing is posted"
+  },
+  "opening_baseline_get": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 (SET-011, LED-003): the latest opening baseline of a fiscal period with both values and both sources per account"
+  },
   "parse_request": {
    "effect": "RECORD",
    "note": "WP-03 FU-3 (Annex B §4 PARSER path, NFR-020): records a request that the agent K4 send the bytes of a verified statement CSV once, so K3 keeps only the date and amount cells that masking changed; nothing is moved, posted, paid or filed"
@@ -303,6 +311,18 @@
   },
   "readback_list": {
    "effect": "READ"
+  },
+  "reference_link_record": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-20 (TAX-003): links an assessment to its return or a reassessment to the notice it replaces; nothing is filed"
+  },
+  "reference_list": {
+   "effect": "READ",
+   "note": "WP-04 FU-20 (TAX-003, TAX-025): the reference documents of a fiscal period with their links and carryforwards"
+  },
+  "reference_register": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-20 (TAX-003, TAX-025, YIN-004): registers a filed return, notice of assessment or reassessment or CPA-final statements as a reference record of its fiscal period; nothing is filed or recomputed"
   },
   "release_disposition_record": {
    "effect": "USER_ATTESTATION"
@@ -416,6 +436,10 @@
   },
   "transfer_pair": {
    "effect": "RECORD"
+  },
+  "trial_balance_import": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (SET-011, LED-003): imports the ledger's trial balance as of a date from a registered ledger CSV as an unchanged report; nothing is posted to the ledger"
   },
   "worklist": {
    "effect": "READ"

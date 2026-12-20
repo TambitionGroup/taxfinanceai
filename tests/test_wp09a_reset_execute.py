@@ -440,6 +440,21 @@ SHAPES = {
     "tfai_company_knowledge": {"version_no": 1, "content": "{}", "generated_by_id": 1,
                                "content_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
                                "generated_at": "2031-01-02T00:00:00Z"},
+    # WP-04 (FU-16, FU-20)
+    "tfai_ledger_report": {"kind": "TRIAL_BALANCE", "as_of": "2031-01-01", "currency": "CAD", "columns": "{}",
+                           "row_count": 0, "lines_sha256": "0" * 64, "imported_by_id": 1,
+                           "imported_at": "2031-01-02T00:00:00Z"},
+    "tfai_ledger_report_line": {"line_no": 1, "source_row": 2, "account_code": "1000", "account_name": "Synthetic cash",
+                                "debit_minor": 1, "credit_minor": 0},
+    "tfai_reference_document": {"role": "CPA_FINAL_STATEMENTS", "values_sha256": "0" * 64, "period_end": "2031-12-31",
+                                "registered_by_id": 1, "registered_at": "2031-01-02T00:00:00Z"},
+    "tfai_reference_link": {"link_kind": "ASSESSES", "from_reference_id": uuid.UUID(int=3),
+                            "to_reference_id": uuid.UUID(int=4), "recorded_by_id": 1,
+                            "recorded_at": "2031-01-02T00:00:00Z"},
+    "tfai_opening_baseline": {"evaluation_no": 1, "account_code": "1000", "currency": "CAD", "cpa_final_minor": None,
+                              "ledger_opening_minor": 1, "difference_minor": None, "state": "UNVERIFIED",
+                              "reason": "NO_CPA_FINAL_LINE", "exception_id": None, "evaluated_by_id": 1,
+                              "evaluated_at": "2031-01-02T00:00:00Z"},
 }
 
 
