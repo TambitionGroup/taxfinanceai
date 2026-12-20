@@ -427,6 +427,9 @@ SHAPES = {
     "tfai_container": {"family": "ZIP", "outcome": "EXPANDED", "code": None},
     "tfai_parse_request": {"state": "PENDING", "cells": None, "error_code": None, "completed_at": None},
     "tfai_parse_cell": {"row_no": 2, "column_key": "amount_column", "value": "12345678.00"},
+    # WP-04 (FU-5)
+    "tfai_fiscal_period": {"label": "FY2031-12-31", "start_date": "2031-01-01", "end_date": "2031-12-31", "kind": "REGULAR",
+                           "status": "OPEN", "reason": "REGULAR", "settings_version_no": 1},
 }
 
 

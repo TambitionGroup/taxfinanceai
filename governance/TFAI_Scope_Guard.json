@@ -179,6 +179,10 @@
    "effect": "READ",
    "note": "WP-03 FU-32 (NFR-021, DOC-005): the trace of one workpaper line figure of the selected company and its chain to the source document, its SHA-256 and its custody copy revision"
   },
+  "fiscal_period_list": {
+   "effect": "READ",
+   "note": "WP-04 FU-5 (TAX-002, YIN-009): the fiscal periods of the selected company derived from its accepted settings (start, end, kind, status, reason), and the one period a given date belongs to"
+  },
   "full_export": {
    "effect": "EXPORT_TO_USER"
   },
