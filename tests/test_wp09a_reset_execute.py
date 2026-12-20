@@ -483,6 +483,18 @@ SHAPES = {
     "tfai_recon_decision": {"decision_no": 1, "decision": "CONFIRM", "reason": None, "reason_class": None,
                             "evidence": None, "carried_from": None, "decided_by_id": 1,
                             "decided_at": "2031-01-02T00:00:00Z"},
+    # WP-05 F (FU-19)
+    "tfai_supplier_document": {"kind": "RECEIPT", "supplier": "Synthetic supplier", "supplier_key": "SYNTHETICSUPPLIER",
+                               "document_number": None, "number_key": None, "issue_date": "2031-01-02", "due_date": None,
+                               "currency": "CAD", "subtotal_minor": None, "tax_minor": None, "total_minor": 1,
+                               "tax_code": None, "lines": "[]", "payer_marking": "NONE", "payment_status": "PAID",
+                               "card_last4": None, "remuneration": [], "totals_state": "AGREE",
+                               "source_sha256": "0" * 64, "values_sha256": "0" * 64, "value_refs": "{}",
+                               "registered_by_id": 1, "registered_at": "2031-01-02T00:00:00Z"},
+    "tfai_supplier_doc_class": {"version_no": 1, "class": "UNRESOLVED", "payer": "NONE", "basis": "NONE",
+                                "line_id": None, "reason": "no payment evidence and no payer marking", "set_by_id": 1,
+                                "set_at": "2031-01-02T00:00:00Z"},
+    "tfai_supplier_doc_proposal": {"class_version_no": 1, "created_by_id": 1, "created_at": "2031-01-02T00:00:00Z"},
 }
 
 

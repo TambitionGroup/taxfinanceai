@@ -450,6 +450,22 @@
   "statement_import": {
    "effect": "RECORD"
   },
+  "supplier_document_classify": {
+   "effect": "RECORD",
+   "note": "WP-05 FU-19 (AP-003): a supplier document's class as a new version (automatic again, or the user's class with a reason); nothing leaves the product"
+  },
+  "supplier_document_get": {
+   "effect": "READ",
+   "note": "WP-05 FU-19: a supplier document or the company's list"
+  },
+  "supplier_document_propose": {
+   "effect": "RECORD",
+   "note": "WP-05 FU-19 (AP-006): a draft proposal of a classed supplier document through proposal_create; never entered in the ledger, nothing leaves the product"
+  },
+  "supplier_document_register": {
+   "effect": "RECORD",
+   "note": "WP-05 FU-19 (AP-001, AP-002, AP-003, PAY-010): a supplier document from a confirmed bill or receipt reading, with its totals check, duplicate findings and automatic class; nothing leaves the product"
+  },
   "task_create": {
    "effect": "RECORD"
   },
