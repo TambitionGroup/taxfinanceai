@@ -61,6 +61,32 @@ def trial_balance(fx, cid, rows, as_of, who="USER-A", **kw):
               columns={"account": "Account Code", "name": "Account", "debit": "Debit", "credit": "Credit"}, **kw)
 
 
+LEDGER_KINDS = ("GL_DETAIL", "AR_AGING", "AP_AGING", "CHART_OF_ACCOUNTS")  # delivered by WP-06 A
+
+
+def ledger_exports(fx, cid, as_of, kinds=LEDGER_KINDS, who="USER-A"):
+    """The ledger's other year-end exports (WP-06 increment A): GL detail, AR and AP aging, chart of accounts."""
+    u = fx["u"]
+    shapes = {"GL_DETAIL": (f"Date,Account,Debit,Credit\n{as_of},1000,10.00,\n",
+                            {"date": "Date", "account": "Account", "debit": "Debit", "credit": "Credit"}),
+              "AR_AGING": ("Customer,Total\nSynthetic client,10.00\n", {"party": "Customer", "total": "Total"}),
+              "AP_AGING": ("Supplier,Total\nSynthetic supplier,10.00\n", {"party": "Supplier", "total": "Total"}),
+              "CHART_OF_ACCOUNTS": ("Code,Name\n1000,Cash\n", {"code": "Code", "name": "Name"})}
+    for k in kinds:
+        csv, cols = shapes[k]
+        src = register(u[who], cid, csv.encode(), f"{k.lower()}-{uuid.uuid4().hex[:8]}.csv", "text/csv",
+                       kind="LEDGER_SNAPSHOT")["source_id"]
+        ok(u["OWNER-A"], "ledger_report_import", company_id=cid, source_id=src, kind=k, columns=cols, as_of=as_of)
+
+
+def ledger_gap(kind, start="2026-01-01", end="2026-12-31"):
+    return ("DOCUMENT_MISSING", {"expected_kind": kind, "period_from": start, "period_to": end})
+
+
+def canon(x):
+    return json.dumps(x, sort_keys=True)
+
+
 def report(fx, cid, **kw):
     return ok(fx["u"]["OWNER-A"], "coverage_report", company_id=cid, **kw)
 
@@ -102,28 +128,26 @@ def test_a_missing_month_is_exactly_one_gap_and_the_rerun_clears_it(users):
     assert slots(rep, acct=visa)[0]["account_kind"] == "CREDIT_CARD"
     st = kind_row(rep, "STATEMENT")
     assert (st["expected"], st["received"], st["missing"], st["complete"]) == (24, 23, 1, False)
-    # the ledger exports are expected; the trial balance (increment D) is missing; this release cannot tell yet when
-    # the others are received (WP-06): never complete
-    for k in ("GL_DETAIL", "AR_AGING", "AP_AGING", "CHART_OF_ACCOUNTS"):
+    # the ledger exports are expected and missing: the trial balance (increment D) and, since WP-06 A, GL detail,
+    # aging and chart of accounts
+    for k in ("TRIAL_BALANCE",) + LEDGER_KINDS:
         row = kind_row(rep, k)
-        assert (row["expected"], row["not_delivered"], row["delivered"], row["complete"]) == (1, 1, False, False), row
-    tb = kind_row(rep, "TRIAL_BALANCE")
-    assert (tb["expected"], tb["missing"], tb["delivered"], tb["complete"]) == (1, 1, True, False), tb
+        assert (row["expected"], row["missing"], row["delivered"], row["complete"]) == (1, 1, True, False), row
     assert "CPA_FINAL_STATEMENTS" not in [k["kind"] for k in rep["kinds"]]  # an OPEN year has no filed documents
-    assert (rep["gaps"], rep["complete"]) == (2, False)  # March and the trial balance: exactly two gaps
+    assert (rep["gaps"], rep["complete"]) == (6, False)  # March and the five ledger exports: exactly six gaps
     assert rep["pipeline"]["statements_expected"] == 24 and rep["pipeline"]["statements_complete"] == 23
     assert rep["pipeline"]["reconciliations_complete"]["state"] == "NOT_YET_AVAILABLE"
     # the report reads; the gap becomes an exception when a run closes
     assert gap_exceptions(cid) == []
     closed = run_and_close(users, cid)
     cov = closed["coverage"]
-    assert (cov["gaps"], cov["complete"], cov["resolved"]) == (2, False, [])
+    assert (cov["gaps"], cov["complete"], cov["resolved"]) == (6, False, [])
     gaps = gap_exceptions(cid)
     tb_gap = ("DOCUMENT_MISSING", {"expected_kind": "TRIAL_BALANCE", "period_from": "2026-01-01",
                                    "period_to": "2026-12-31"})
-    assert sorted([(g[1], g[2]) for g in gaps], key=str) == sorted([
+    assert sorted([(g[1], g[2]) for g in gaps], key=canon) == sorted([
         ("DOCUMENT_MISSING", {"expected_kind": "STATEMENT", "account_id": bank, "period_from": "2026-03-01",
-                              "period_to": "2026-03-31"}), tb_gap], key=str)
+                              "period_to": "2026-03-31"}), tb_gap] + [ledger_gap(k) for k in LEDGER_KINDS], key=canon)
     march = next(g for g in gaps if g[2]["expected_kind"] == "STATEMENT")
     assert sorted(e["exception_id"] for e in report(users, cid, period_date="2026-06-15")["exceptions_open"]
                   if e["code"].startswith("DOCUMENT_")) == sorted(str(g[0]) for g in gaps)
@@ -132,18 +156,23 @@ def test_a_missing_month_is_exactly_one_gap_and_the_rerun_clears_it(users):
     statement(users, w, bank, *MONTHS[2], opening=1_000_000 - 12000 * 2)
     raised_by_import = super_sql("SELECT count(*) FROM tfai_exception WHERE company_id = %s", [cid])[0][0] - before
     again = run_and_close(users, cid, mode="RE_INTAKE")
-    assert again["coverage"]["resolved"] == [str(march[0])] and again["coverage"]["gaps"] == 1
-    assert [(g[1], g[2]) for g in gap_exceptions(cid)] == [tb_gap]  # the trial balance gap is kept, not raised again
+    assert again["coverage"]["resolved"] == [str(march[0])] and again["coverage"]["gaps"] == 5
+    # the ledger gaps are kept, not raised again
+    assert sorted([(g[1], g[2]) for g in gap_exceptions(cid)], key=canon) == sorted(
+        [tb_gap] + [ledger_gap(k) for k in LEDGER_KINDS], key=canon)
     assert super_sql("SELECT count(*) FROM tfai_exception WHERE company_id = %s", [cid])[0][0] == before + raised_by_import
     res = super_sql("SELECT status, resolution_reason FROM tfai_exception WHERE id = %s", [march[0]])[0]
     assert res == ("RESOLVED", "Coverage evaluation: the slot is RECEIVED")
-    # the year-end trial balance arrives: the second gap clears
+    # the year-end trial balance arrives: its gap clears; then the other year-end exports (WP-06 A) clear theirs
     trial_balance(users, cid, [("1000", "Cash", "8560.00", "")], "2026-12-31")
     third = run_and_close(users, cid, mode="RE_INTAKE")
-    assert third["coverage"]["gaps"] == 0 and gap_exceptions(cid) == []
+    assert third["coverage"]["gaps"] == 4 and len(gap_exceptions(cid)) == 4
+    ledger_exports(users, cid, "2026-12-31")
+    fourth = run_and_close(users, cid, mode="RE_INTAKE")
+    assert fourth["coverage"]["gaps"] == 0 and gap_exceptions(cid) == []
     after = report(users, cid, period_date="2026-06-15")
-    assert kind_row(after, "STATEMENT")["complete"] is True and kind_row(after, "TRIAL_BALANCE")["complete"] is True
-    assert after["gaps"] == 0 and after["complete"] is False  # the other ledger exports are not delivered yet
+    assert all(kind_row(after, k)["complete"] for k in ("STATEMENT", "TRIAL_BALANCE") + LEDGER_KINDS)
+    assert after["gaps"] == 0 and after["complete"] is False  # payroll is not delivered yet (R5)
 
 
 @pytest.mark.req("YIN-002")
@@ -169,10 +198,10 @@ def test_duplicate_overlap_partial_and_not_applicable_with_a_reason(users):
     assert (bs["2026-07-01"]["state"], bs["2026-07-01"]["detail"]) == ("MISSING", None)
     closed = run_and_close(users, cid)
     codes = sorted((g[1], g[2]["period_from"]) for g in gap_exceptions(cid))
-    assert codes == [("DOCUMENT_DUPLICATE", "2026-04-01"), ("DOCUMENT_MISSING", "2026-01-01"),  # the trial balance
+    assert codes == [("DOCUMENT_DUPLICATE", "2026-04-01")] + [("DOCUMENT_MISSING", "2026-01-01")] * 5 + [  # ledger
                      ("DOCUMENT_MISSING", "2026-06-01")] + [
         ("DOCUMENT_MISSING", f"2026-{m:02d}-01") for m in range(7, 13)] + [("DOCUMENT_OVERLAP", "2026-05-01")]
-    assert closed["coverage"]["gaps"] == 10
+    assert closed["coverage"]["gaps"] == 14
     # the account was closed in July: the user marks July to December NOT_APPLICABLE with a reason
     july = {"company_id": cid, "period_date": "2026-06-15", "kind": "STATEMENT", "account_id": bank,
             "slot_start": "2026-07-01"}

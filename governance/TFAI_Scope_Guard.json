@@ -527,6 +527,14 @@
   "year_status_transition": {
    "effect": "RECORD",
    "note": "WP-04 FU-16 §19 (CLS-001): records one year status transition of a fiscal period against the checklist just shown; FINALIZED locks the period in the product; nothing is posted, paid or filed"
+  },
+  "ledger_report_import": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 A: records a ledger export (GL detail, AR/AP aging, chart of accounts) as a dated snapshot; no ledger write."
+  },
+  "ledger_snapshot_status": {
+   "effect": "READ",
+   "note": "WP-06 FU-18 A: lists current ledger snapshots with age and coverage warnings."
   }
  },
  "worker_routes": {

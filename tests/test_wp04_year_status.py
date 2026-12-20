@@ -103,7 +103,10 @@ def test_the_month_and_year_checklists_name_each_item_with_its_state_and_evidenc
     assert [i["item"] for i in yr["items"]] == YEAR_ITEMS
     by = {i["item"]: i for i in yr["items"]}
     assert (by["COVERAGE"]["state"], by["COVERAGE"]["detail"]) == ("UNSATISFIED", "GAPS")
-    assert {k["kind"] for k in by["COVERAGE"]["evidence"]["not_delivered"]} >= {"GL_DETAIL", "AR_AGING", "AP_AGING"}
+    # since WP-06 A the ledger exports are delivered kinds: missing ones are gaps, not "not delivered"
+    assert not {k["kind"] for k in by["COVERAGE"]["evidence"]["not_delivered"]} & {"GL_DETAIL", "AR_AGING", "AP_AGING"}
+    assert {g["kind"] for g in by["COVERAGE"]["evidence"]["gaps"]} >= {"GL_DETAIL", "AR_AGING", "AP_AGING",
+                                                                       "CHART_OF_ACCOUNTS", "TRIAL_BALANCE"}
     ob = by["OPENING_BASELINE"]
     assert (ob["state"], ob["detail"], ob["evidence"]["prior_period"], ob["evidence"]["missing"]) == (
         "UNSATISFIED", "NOT_EVALUATED", "FY2025-12-31", "BOTH")
@@ -269,13 +272,13 @@ def test_the_migration_is_reversible_only_while_no_transition_exists(tmp_path_fa
                      "(SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text = 'tfai_year_status'), "
                      "position('''items''' IN pg_get_functiondef('public.tfai_refusal_detail(text)'::regprocedure)) > 0")[0]
 
-    assert state() == ("27", 1, 2, 1, True)
+    assert state() == ("28", 1, 2, 1, True)
     res = t.manage("migrate", "--database", "operator", "banking", "0006_wp04_reference", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("20", 0, 0, 0, False)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("27", 1, 2, 1, True)
+    assert state() == ("28", 1, 2, 1, True)
     # with a transition kept, the reverse is refused and nothing changes
     pw = tmp_path_factory.mktemp("wp04e-pw") / "first.pw"
     pw.write_text(uuid.uuid4().hex)

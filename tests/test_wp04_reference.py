@@ -478,7 +478,7 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
                      "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_reference_supersede_guard')")[0]
 
     at22 = defs()
-    assert state() == ("27", 5, 6, 5, True, 1)
+    assert state() == ("28", 5, 6, 5, True, 1)
     assert all("TAX_RETURN" in d or "WP-04 D" in d or "trial_balance_import" in d for d in at22.values())
     res = t.manage("migrate", "--database", "operator", "banking", "0005_wp04_coverage", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -488,7 +488,7 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
     assert "('TRIAL_BALANCE', 'LEDGER', false," in at19["public.tfai_expected_kinds()"]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("27", 5, 6, 5, True, 1) and defs() == at22
+    assert state() == ("28", 5, 6, 5, True, 1) and defs() == at22
     # with a trial balance kept, the reverse is refused and nothing changes
     pw = tmp_path_factory.mktemp("wp04d-pw") / "first.pw"
     pw.write_text(uuid.uuid4().hex)
@@ -502,11 +502,15 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
     res = t.manage("migrate", "--database", "operator", "banking", "0005_wp04_coverage", check=False)
     assert res.returncode != 0 and "E-REFERENCE-HISTORY" in res.stdout + res.stderr
     # the later increment E and G migrations (no history of their own) were reversed first; nothing of increment D
-    # changed (increment G's own patch of the extraction tool is reversed with it)
+    # changed (increment G's own patch of the extraction tool is reversed with it, and WP-06 A's list of delivered
+    # ledger kinds with WP-06 A)
     at20 = defs()
     assert state() == ("20", 5, 6, 5, True, 1)
-    assert {f: d for f, d in at20.items() if f != PATCHED[0]} == {f: d for f, d in at22.items() if f != PATCHED[0]}
+    later = (PATCHED[0], "public.tfai_expected_kinds()")
+    assert {f: d for f, d in at20.items() if f not in later} == {f: d for f, d in at22.items() if f not in later}
+    assert "('GL_DETAIL', 'LEDGER', false, 'WP-06')" in at20["public.tfai_expected_kinds()"]
+    assert "('GL_DETAIL', 'LEDGER', true, 'WP-06 ledger_report_import')" in at22["public.tfai_expected_kinds()"]
     assert "TAX_RETURN" in at20[PATCHED[0]] and "WP-04 G" not in at20[PATCHED[0]] and "WP-04 G" in at22[PATCHED[0]]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("27", 5, 6, 5, True, 1) and defs() == at22
+    assert state() == ("28", 5, 6, 5, True, 1) and defs() == at22

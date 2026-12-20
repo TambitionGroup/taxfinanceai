@@ -189,7 +189,7 @@ def test_a_fresh_installation_has_exactly_one_user(inst):
                       check=False)
     assert res.returncode != 0 and "E-SECOND-USER" in res.stderr
     assert inst.sql("SELECT username FROM auth_user") == [(inst.first,)]
-    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(27,)]  # WP-05 WP-05 F (5 WP-00, 6 WP-01, 7-9 WP-09a, 10 WP-02, 11-16 WP-03 A-F, 17-22 WP-04 A-G, 23-27 WP-05 A-WP-05 F)
+    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(28,)]  # WP-06 A (5 WP-00, 6 WP-01, 7-9 WP-09a, 10 WP-02, 11-16 WP-03 A-F, 17-22 WP-04 A-G, 23-27 WP-05 A-F, 28 WP-06 A)
 
 
 def undo_0013(i):

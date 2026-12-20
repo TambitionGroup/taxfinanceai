@@ -495,6 +495,14 @@ SHAPES = {
                                 "line_id": None, "reason": "no payment evidence and no payer marking", "set_by_id": 1,
                                 "set_at": "2031-01-02T00:00:00Z"},
     "tfai_supplier_doc_proposal": {"class_version_no": 1, "created_by_id": 1, "created_at": "2031-01-02T00:00:00Z"},
+    # WP-06 A (FU-18)
+    "tfai_ledger_detail_line": {"line_no": 1, "source_row": 2, "entry_date": "2031-01-02", "account_code": "2400",
+                                "description": "Synthetic row", "debit_minor": 1, "credit_minor": 0,
+                                "balance_minor": None},
+    "tfai_ledger_aging_line": {"line_no": 1, "source_row": 2, "party": "Synthetic party", "document_number": None,
+                               "document_date": None, "due_date": None, "total_minor": 1, "buckets": "{}"},
+    "tfai_coa_line": {"line_no": 1, "source_row": 2, "account_code": "1000", "account_name": "Synthetic cash",
+                      "account_type": "", "active": True, "gifi_code": None},
 }
 
 
