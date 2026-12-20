@@ -99,7 +99,7 @@ def run_node(env, *files):
 @pytest.mark.tid("T01-01", "T02-08")
 def test_worker_signin_mcp_tools_and_candidates(node_env):
     out = run_node(node_env, "test/worker.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 27" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 29" in out, out[-2000:]
 
 
 
