@@ -282,7 +282,7 @@ def test_the_cpa_migration_is_reversible_until_an_adjustment_exists(cw, tmp_path
                         "IS NOT NULL, (SELECT count(*) FROM tfai_ledger_change_request)")[0]
 
     head = state(t)
-    assert head == ("32", True, 2, True, 0)
+    assert head == ("33", True, 2, True, 0)
     res = t.manage("migrate", "--database", "operator", "banking", "0017_wp06_change", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("31", False, 0, False, 0)
@@ -294,4 +294,8 @@ def test_the_cpa_migration_is_reversible_until_an_adjustment_exists(cw, tmp_path
     assert before[:4] == head[:4]
     res = cw["inst"].manage("migrate", "--database", "operator", "banking", "0017_wp06_change", check=False)
     assert res.returncode != 0 and "E-LEDGER-HISTORY" in res.stdout + res.stderr
+    # the later increment's reverse ran first (head 32); this increment's objects and records are untouched
+    assert state(cw["inst"]) == ("32",) + before[1:]
+    res = cw["inst"].manage("migrate", "--database", "operator", "--noinput", check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
     assert state(cw["inst"]) == before

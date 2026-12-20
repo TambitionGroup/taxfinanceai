@@ -139,10 +139,15 @@ def test_the_opening_baseline_compares_each_account_and_reports_a_difference_onc
         assert r["cpa_source_id"] == w["cpa_source"]["source_id"] and r["cpa_reference_id"] == w["cpa"]["reference_id"]
         assert r["ledger_report_id"] == w["tb"]["trial_balance_id"] and r["ledger_source_id"]
         assert r["cpa_value_id"] and r["account_name"] in ("Cash", "Receivables")
+        # LED-006 (WP-06 F): the trial-balance figure shows its export's as-of, age and coverage
+        b = r["ledger_basis"]
+        assert (b["source"], b["report_id"], b["kind"]) == ("LEDGER_REPORT", r["ledger_report_id"], "TRIAL_BALANCE"), b
+        assert b["coverage"] == {"to": b["as_of"], "basis": "POINT_IN_TIME"} and isinstance(b["age_days"], int), b
     assert (rec["state"], rec["cpa_final_minor"], rec["ledger_opening_minor"], rec["difference_minor"]) == (
         "DIFFERENCE", 250_000, 245_000, 5_000)
     assert (loan["state"], loan["reason"], loan["cpa_final_minor"], loan["ledger_opening_minor"]) == (
         "UNVERIFIED", "NO_LEDGER_ROW", -120_000, None)
+    assert "ledger_basis" not in loan  # no ledger figure, no basis
     assert loan["cpa_source_id"] == w["cpa_source"]["source_id"] and loan["ledger_source_id"] is None
     assert (re_["state"], re_["reason"], re_["cpa_final_minor"], re_["ledger_opening_minor"]) == (
         "UNVERIFIED", "NO_CPA_FINAL_LINE", None, -1_245_000)
@@ -478,7 +483,7 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
                      "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_reference_supersede_guard')")[0]
 
     at22 = defs()
-    assert state() == ("32", 5, 6, 5, True, 1)
+    assert state() == ("33", 5, 6, 5, True, 1)
     assert all("TAX_RETURN" in d or "WP-04 D" in d or "trial_balance_import" in d for d in at22.values())
     res = t.manage("migrate", "--database", "operator", "banking", "0005_wp04_coverage", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -488,7 +493,7 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
     assert "('TRIAL_BALANCE', 'LEDGER', false," in at19["public.tfai_expected_kinds()"]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("32", 5, 6, 5, True, 1) and defs() == at22
+    assert state() == ("33", 5, 6, 5, True, 1) and defs() == at22
     # with a trial balance kept, the reverse is refused and nothing changes
     pw = tmp_path_factory.mktemp("wp04d-pw") / "first.pw"
     pw.write_text(uuid.uuid4().hex)
@@ -513,4 +518,4 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
     assert "TAX_RETURN" in at20[PATCHED[0]] and "WP-04 G" not in at20[PATCHED[0]] and "WP-04 G" in at22[PATCHED[0]]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("32", 5, 6, 5, True, 1) and defs() == at22
+    assert state() == ("33", 5, 6, 5, True, 1) and defs() == at22

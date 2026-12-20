@@ -134,6 +134,10 @@ def test_a_correction_request_is_verified_only_by_the_exact_entry_in_the_next_ex
     req, hist = states(dw, rid)
     assert hist == ["OPEN", "INSTRUCTED", "OBSERVED", "MISMATCH", "OBSERVED", "VERIFIED_IN_LEDGER"]
     assert req["history"][-1]["compare_id"] == cmp3["compare_id"]
+    # LED-006 (WP-06 F): each state observed in a comparison names the export it was observed in
+    assert req["history"][-1]["ledger_basis"]["snapshot_id"] == s3["snapshot_id"]
+    assert {"as_of", "age_days", "coverage"} <= set(req["history"][-1]["ledger_basis"])
+    assert all(("ledger_basis" in h) == ("compare_id" in h) for h in req["history"]), req["history"]
     assert req["history"][-1]["difference_id"] == fix["difference_id"]
 
     # the discrepancy is closed by the verified correction: the item is dispositioned with the comparison as evidence
@@ -238,7 +242,7 @@ def test_the_change_migration_is_reversible_until_a_request_exists(dw, tmp_path_
                         "'tfai_recon_report_of(uuid, uuid, boolean)'::regprocedure)) > 0")[0]
 
     head = state(t)
-    assert head == ("32", True, 2, 1, True, False)
+    assert head == ("33", True, 2, 1, True, False)
     res = t.manage("migrate", "--database", "operator", "banking", "0016_wp06_compare", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("30", False, 0, 0, False, True)
