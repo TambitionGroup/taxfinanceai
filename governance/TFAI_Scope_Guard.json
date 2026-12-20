@@ -29,6 +29,7 @@
   "accounts.google.com": "Google sign-in (Worker OAuth and the Owner-run Drive login)",
   "api.github.com": "GitHub REST API, GET only, for the admission record checks (Owner-run Operator commands only)",
   "docs.google.com": "The Daily Log link shown by /app/status to the signed-in user's browser; the Worker never fetches it",
+  "drive.google.com": "The Processed copy of a document in the signed-in user's own Google Drive: framed (Drive's preview) by the WP-03 Confirmation page and linked by the Confirmation and Trace pages, loaded by the user's browser; the Worker never fetches it",
   "oauth2.googleapis.com": "Google token endpoint",
   "script.google.com": "The automation agent's own Google Apps Script web app (https://script.google.com/macros/s/<id>/exec), registered by the agent; the Worker POSTs only the signed wake-up of an intake request to it (WP-02, FU-2 step 1)",
   "www.googleapis.com": "Google Drive API for the Owner's own Drive: the Owner-run Operator commands, and the K4 agent's Drive v3 export of a Google Doc or Sheet (files.export, with the script's own OAuth token; WP-02 FU-25 (3) N3). The Worker never calls it"
@@ -117,6 +118,10 @@
   "delivery_prepare": {
    "effect": "RECORD"
   },
+  "dependency_status": {
+   "effect": "READ",
+   "note": "WP-03 FU-15 (CORE-007, SKL-009): the dependency state of a proposal, workpaper or workpaper line of the selected company with its producers, or the impact list of one producer"
+  },
   "draft_preview": {
    "effect": "EXPORT_TO_USER"
   },
@@ -130,6 +135,10 @@
   "event_confirm": {
    "effect": "RECORD"
   },
+  "exception_disposition": {
+   "effect": "RECORD",
+   "note": "WP-03 FU-21 (EXC-001): records that an open check exception stems from a defective source statement or document; the exception stays open and keeps blocking"
+  },
   "exception_list": {
    "effect": "READ"
   },
@@ -139,12 +148,36 @@
   "exception_resolve": {
    "effect": "RECORD"
   },
+  "exception_threshold_set": {
+   "effect": "CONFIGURE",
+   "note": "WP-03 FU-21 (EXC-001): raises the risk at which an exception code of the selected company is opened, never below the product floor; applies to exceptions opened afterwards"
+  },
   "export_open": {
    "effect": "EXPORT_TO_USER",
    "note": "Freezes an export package; the Owner-run Operator command writes it to the Owner's own Drive."
   },
   "export_status": {
    "effect": "READ"
+  },
+  "extraction_confirm": {
+   "effect": "DECISION",
+   "note": "WP-03 FU-3 (INT-015, F-077): the user's confirmation or rejection of extracted values, bound to the value hash the user saw"
+  },
+  "extraction_get": {
+   "effect": "READ",
+   "note": "WP-03: an extraction record of the selected company, or the records of one of its sources"
+  },
+  "extraction_submit": {
+   "effect": "RECORD",
+   "note": "WP-03 FU-3 (INT-015): records what an AI host read from a verified source's Processed copy; K3 decides binding, method and states; nothing is used before the user confirms it"
+  },
+  "figure_attest": {
+   "effect": "DECISION",
+   "note": "WP-03 FU-32 item 6 (R1A2-REV-007, NFR-021, F-157): the user's attestation, in the web Trace view only, of a figure entered without an amount-bearing record, bound to the trace, the value and the currency the page showed, with a reason; K3 refuses it on any other channel"
+  },
+  "figure_trace": {
+   "effect": "READ",
+   "note": "WP-03 FU-32 (NFR-021, DOC-005): the trace of one workpaper line figure of the selected company and its chain to the source document, its SHA-256 and its custody copy revision"
   },
   "full_export": {
    "effect": "EXPORT_TO_USER"
@@ -178,6 +211,10 @@
   "match_resolve": {
    "effect": "RECORD",
    "note": "Resolves a difference inside the product; nothing is posted."
+  },
+  "parse_request": {
+   "effect": "RECORD",
+   "note": "WP-03 FU-3 (Annex B §4 PARSER path, NFR-020): records a request that the agent K4 send the bytes of a verified statement CSV once, so K3 keeps only the date and amount cells that masking changed; nothing is moved, posted, paid or filed"
   },
   "posting_attest": {
    "effect": "USER_ATTESTATION",
@@ -308,6 +345,10 @@
   "source_transition": {
    "effect": "RECORD"
   },
+  "statement_balance_confirm": {
+   "effect": "RECORD",
+   "note": "WP-03 FU-21 (BNK-003): closes a balance exception of a statement with a confirmed closing balance read from another source that equals the computed closing balance"
+  },
   "statement_coverage": {
    "effect": "READ"
   },
@@ -381,7 +422,7 @@
   },
   "/agent/v1/*": {
    "effect": "ADMINISTER",
-   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3; WP-02 intake module (FU-1, FU-2): the seven signed intake tools of the automation agent (agent_roots, agent_run_requests, agent_intake_progress, agent_source_register, agent_native_export_record, agent_native_source_register, agent_report_exception) through tfai_bk.agent_intake on the same login; they register source files, intake progress and receipts in K3 only"
+   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3; WP-02 intake module (FU-1, FU-2): the signed intake tools of the automation agent (agent_roots, agent_run_requests, agent_intake_progress, agent_source_register, agent_native_export_record, agent_native_source_register, agent_report_exception; WP-03 E, FU-3: agent_parse_source, agent_derived_register, agent_container_close) through tfai_bk.agent_intake on the same login; they register source files, their masked text, derived sources, containers, intake progress and receipts in K3 only"
   },
   "/app": {
    "effect": "READ",
@@ -395,6 +436,14 @@
    "effect": "TOOL_DISPATCH",
    "note": "Prefix dispatch to the web approval application (worker/src/web.js)"
   },
+  "/app/assets/attest.js": {
+   "effect": "READ",
+   "note": "Static browser script of the WP-03 Trace view: the shared field rule check of the F-157 attestation reason (FU-11 item 0)"
+  },
+  "/app/assets/confirm.js": {
+   "effect": "READ",
+   "note": "Static browser script of the WP-03 Confirmation view: the shared field rule check of the F-077 box (FU-11 item 0)"
+  },
   "/app/assets/reset.js": {
    "effect": "READ",
    "note": "Static browser script of the S12 reset, archive and deletion forms: the shared field rule check (FU-11 item 0)"
@@ -402,6 +451,21 @@
   "/app/assets/settings.js": {
    "effect": "READ",
    "note": "Static browser script of the Settings view: the shared field rule check (FU-11 item 0)"
+  },
+  "/app/c/{}/confirm": {
+   "effect": "READ",
+   "note": "WP-03 Confirmation view (FU-11 item 0, INT-015): the readings of the company whose values wait for the user's confirmation (extraction_get, review NEEDS_CONFIRMATION)"
+  },
+  "/app/c/{}/confirm/{}": {
+   "effect": "READ",
+   "hosts": [
+    "drive.google.com"
+   ],
+   "note": "WP-03 Confirmation view of one reading (FU-3 item 2, INT-015, F-077): each value next to its image region; the record's Processed copy shown by the user's browser in Drive's preview frame (CSP frame-src https://drive.google.com on this page only); the F-077 box and buttons post to /app/extraction/confirm"
+  },
+  "/app/c/{}/exceptions": {
+   "effect": "READ",
+   "note": "WP-03 Worklist and exceptions view (FU-21, EXC-005, CORE-006): the open and the dispositioned exceptions with their state labels, overdue first (exception_list), and the number of readings that wait for confirmation"
   },
   "/app/c/{}/inbox": {
    "effect": "READ",
@@ -418,6 +482,21 @@
    "effect": "READ",
    "note": "Settings view of one company: accepted and pending settings versions, impact list, edit form (S02-S05, F-090, SET-008)"
   },
+  "/app/c/{}/trace/{}": {
+   "effect": "READ",
+   "hosts": [
+    "drive.google.com"
+   ],
+   "note": "WP-03 Trace view (FU-32 item 5, NFR-021): the trace of one figure (figure_trace): the cited records, the extracted value and statement line, the source with its SHA-256 and a link to its Processed copy in the user's Drive at the page or line"
+  },
+  "/app/c/{}/workpapers": {
+   "effect": "READ",
+   "note": "WP-03 Trace view (FU-32 item 5): the workpapers of the company (workpaper_list)"
+  },
+  "/app/c/{}/wp/{}": {
+   "effect": "READ",
+   "note": "WP-03 Trace view (FU-32 item 5): the figures of one workpaper, each linked to its trace (workpaper_get)"
+  },
   "/app/callback": {
    "effect": "AUTHENTICATION",
    "hosts": [
@@ -429,6 +508,10 @@
   "/app/decide": {
    "effect": "DECISION",
    "note": "proposal_decide with the exact version, lock and content hash"
+  },
+  "/app/extraction/confirm": {
+   "effect": "DECISION",
+   "note": "extraction_confirm (WP-03 FU-3 item 2, INT-015, F-077): the user's confirmation (box ticked) or rejection (fixed reason) of one extracted value, bound to the value hash the page showed; K3 decides"
   },
   "/app/intake/bind": {
    "effect": "CONFIGURE",
@@ -497,6 +580,10 @@
     "docs.google.com"
    ],
    "note": "OPS-013 status view: the Daily Log location by path and, when configured, its link; the backup sets and the reset log with its Daily Log entries (backup_status)"
+  },
+  "/app/trace/attest": {
+   "effect": "DECISION",
+   "note": "figure_attest (WP-03 FU-32 item 6, R1A2-REV-007, F-157): the user's attestation of one entered figure with a reason, bound to the trace, value and currency the Trace view showed; K3 decides"
   },
   "/authorize": {
    "effect": "AUTHENTICATION",
@@ -822,7 +909,7 @@
    ],
    "names": {
     "admitDatabase": 2,
-    "export": 6,
+    "export": 8,
     "import": 4,
     "neon": 2,
     "pathname": 1,
@@ -997,6 +1084,35 @@
     "import": 3
    }
   },
+  "review_view.js": {
+   "imports": [
+    "./field_check.js: makeFieldCheck",
+    "./field_rules.js: FIELD_RULES",
+    "./util.js: escapeHtml, e, UUID_RE"
+   ],
+   "literals": [
+    "'https://drive.google.com'",
+    "`/`",
+    "`/confirm\">Confirmation</a> · <a href=\"/app/c/`",
+    "`/confirm\">`",
+    "`/confirm/`",
+    "`/exceptions\">Worklist and exceptions</a> · `",
+    "`/file/d/`",
+    "`/trace/`",
+    "`/workpapers\">All workpapers</a></p>`",
+    "`/workpapers\">Workpapers and trace</a></p>`",
+    "`/wp/`",
+    "`/wp/`"
+   ],
+   "names": {
+    "addEventListener": 5,
+    "export": 18,
+    "import": 3,
+    "trace": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "settings_view.js": {
    "literals": [
     "'/'",
@@ -1044,6 +1160,16 @@
    }
   },
   "web.js": {
+   "imports": [
+    "./field_check.js: valid, fieldValid, message, fieldMessage",
+    "./google.js: googleIdentity, googleRedirect",
+    "./inbox_view.js: inboxHtml, intakeRefusal",
+    "./intake.js: wakeRequestOf",
+    "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
+    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
+    "./settings_view.js: contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript",
+    "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
+   ],
    "literals": [
     "'/app/'",
     "'/app/callback'",
@@ -1051,32 +1177,30 @@
     "'https://docs.google.com'",
     "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
     "`/`",
+    "`/confirm\">Confirmation</a> · `",
+    "`/confirm/`",
+    "`/exceptions\">Worklist and exceptions</a> · `",
     "`/inbox\">Back to the Inbox</a></p>`",
     "`/inbox\">Inbox</a> · `",
     "`/reset\">Back</a></p>`",
     "`/reset\">Reset, archive or delete</a></p>`",
     "`/settings\">Back to Settings</a></p>`",
-    "`/settings\">Settings</a> · `"
-   ],
-   "path_reads": [
-    ". test ( u . pathname ) && !"
-   ],
-   "outbound": [],
-   "imports": [
-    "./google.js: googleIdentity, googleRedirect",
-    "./inbox_view.js: inboxHtml, intakeRefusal",
-    "./intake.js: wakeRequestOf",
-    "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
-    "./settings_view.js: contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript",
-    "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
+    "`/settings\">Settings</a> · `",
+    "`/trace/`",
+    "`/workpapers\">Workpapers and trace</a> · `"
    ],
    "names": {
     "export": 3,
     "fetchImpl": 2,
-    "import": 6,
+    "import": 8,
     "pathname": 2,
-    "searchParams": 3
-   }
+    "searchParams": 3,
+    "trace": 1
+   },
+   "outbound": [],
+   "path_reads": [
+    ". test ( u . pathname ) && !"
+   ]
   },
   "wrangler.toml": {
    "keys": [
@@ -1134,23 +1258,46 @@
   },
   "k4/intake.js": {
    "literals": [
+    "'/'",
+    "'/'",
+    "'/'",
+    "'/'",
     "'/agent/v1/'",
+    "'/body.pdf'",
+    "'/body.txt'",
     "'/export?mimeType='",
     "'TFAI_K2_URL must be https://<worker host> without a path'",
     "'https://www.googleapis.com/drive/v3/files/'",
+    "/(^|\\/)(vbaProject\\.bin|vbaData\\.xml)$/",
+    "/(^|\\/)vbaProject\\.bin$/",
+    "/<(\\w+:)?f[\\s>\\/]/",
+    "/\\/$/",
+    "/\\/$/",
+    "/\\/$/",
     "/\\/+$/",
+    "/\\/\\s*$/",
+    "/^.*[\\/\\\\]/",
+    "/^<(\\/?)([A-Za-z][A-Za-z0-9:_-]{0,40})/",
+    "/^<[!?\\/]/",
+    "/^[A-Za-z0-9+\\/]*={0,2}$/",
+    "/^[a-z0-9.+-]+\\/[a-z0-9.+-]+$/",
+    "/^\\//",
     "/^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?$/",
-    "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/"
+    "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/",
+    "/^xl\\/(externalLinks|queryTables)\\/|^xl\\/connections\\.xml$/",
+    "/^xl\\/worksheets\\/[^\\/]+\\.xml$/",
+    "/^xl\\/worksheets\\/[^\\/]+\\.xml$/",
+    "/^xl\\/worksheets\\/[^\\/]+\\.xml$/"
    ],
    "names": {
     "ContentService": 2,
-    "Drive": 8,
-    "DriveApp": 1,
+    "Drive": 10,
+    "DriveApp": 2,
     "LockService": 2,
     "PropertiesService": 4,
     "ScriptApp": 5,
     "UrlFetchApp": 2,
-    "Utilities": 10,
+    "Utilities": 17,
     "console": 1
    },
    "outbound": [

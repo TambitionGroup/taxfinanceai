@@ -110,7 +110,7 @@ ChatGPT reviewed head `a788acf` on 2026-12-17 from the repository text only: its
 | CORE-015 batch approval clause | NOT_EXECUTED | Batch approval is GATE-004 (R1b); intake and extraction runs are WP-02/WP-03 |
 | SET-005 SOURCE_VERIFIED from an extracted value | NOT_EXECUTED | WP-03 extraction records |
 | NFR-020 PDF and image documents; BN15 field F-076; TFAI-BACKUP-3 backup | NOT_EXECUTED | WP-03; R1b; WP-09a |
-| NFR-020 (a) and (b) for the verbatim text of a text source (`tfai_source_text`, and its copy in backups) | DEVIATION, recorded by the Owner on 2026-12-17 | WP-03 parser over signed bytes (WP01-F1, WP01-REV-001); R1a acceptance waits for it |
+| NFR-020 (a) and (b) for the verbatim text of a text source (`tfai_source_text`, and its copy in backups) | DEVIATION, recorded by the Owner on 2026-12-17; builder correction in WP-03 increment B (2026-12-19, `docs/design/TFAI_WP03_Build_Note.md` §1B, D-7): new text is stored masked, the leak scan now excludes nothing; independent review pending | WP-03 parser (WP01-F1, WP01-REV-001); R1a acceptance waits for the review |
 | NFR-013 (3) after a company reset | NOT_EXECUTED | WP-09a |
 | NFR-015 measured RPO and RTO | NOT_EXECUTED | WP-09b drill (R1b) |
 | OPS-006 tester run through tools | NOT_EXECUTED | Needs a QA OAuth client and the independent tester; the QA environment run is Owner-run (`release/qa/README.md`) |

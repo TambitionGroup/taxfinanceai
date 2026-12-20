@@ -6,7 +6,7 @@ import pytest
 
 from .conftest import super_sql
 from .fixtures import add_member, app_tx, make_user
-from .mcp import code, ok, settle
+from .mcp import attest_figure, code, ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP, csv_bytes
 from .test_h1_sources import register
@@ -113,7 +113,8 @@ def test_an_edit_supersedes_the_line_and_resets_its_status(fx):
     ln = line(fx, wp, category="Rent", description="May rent", amount="900.00", currency="CAD", source_type="TXN_LINE",
               source_id=fx["line"])
     ok(fx["u"]["CPA-AB"], "workpaper_conclude", company_id=fx["A"], line_id=ln["line_id"], note="Synthetic ok")
-    ed = line(fx, wp, category="Rent", description="May rent corrected", amount="950.00", currency="CAD",
+    # R1A2-REV-007 (WP-03 D-46): a line citing a statement line carries its amount (here the -900.00 outflow itself)
+    ed = line(fx, wp, category="Rent", description="May rent corrected", amount="-900.00", currency="CAD",
               source_type="TXN_LINE", source_id=fx["line"], supersedes_line_id=ln["line_id"])
     got = ok(fx["u"]["USER-A"], "workpaper_get", company_id=fx["A"], workpaper_id=wp["workpaper_id"])
     assert [(r["line_id"], r["tax_status"]) for r in got["lines"]] == [(ed["line_id"], "DRAFT")]
@@ -130,10 +131,16 @@ def test_draft_export_is_labelled_complete_and_single_company(fx):
     line(fx, wpb, who="OWNER-B", cid="B", category="CANARY-COB", description="B only", amount="5.00", currency="CAD",
          assumption_text="synthetic")
     wp = workpaper(fx)
-    line(fx, wp, category="Office", description="Receipt", amount="40.00", currency="CAD", source_type="SOURCE",
-         source_id=fx["src"])
-    line(fx, wp, category="Home office", description="Estimated share", amount="250.00", currency="CAD",
-         assumption_text="Synthetic 10% of floor area", tax_status="CPA_CONFIRMATION_REQUIRED")
+    office = line(fx, wp, category="Office", description="Receipt", amount="40.00", currency="CAD", source_type="SOURCE",
+                  source_id=fx["src"])
+    home = line(fx, wp, category="Home office", description="Estimated share", amount="250.00", currency="CAD",
+                assumption_text="Synthetic 10% of floor area", tax_status="CPA_CONFIRMATION_REQUIRED")
+    # R1A2-REV-007 (WP-03 D-46): figures entered against a source or as an assumption are exported only once the user
+    # has attested them in the web app
+    assert code(fx["u"]["USER-A"], "workpaper_export", company_id=fx["A"], workpaper_id=wp["workpaper_id"]) == \
+        "E-TRACE-MISSING"
+    for ln in (office, home):
+        attest_figure(fx["u"]["USER-A"], fx["A"], ln["line_id"])
     ex = ok(fx["u"]["USER-A"], "workpaper_export", company_id=fx["A"], workpaper_id=wp["workpaper_id"])
     md, csv_text = ex["markdown"], ex["csv"]
     assert md.startswith("# DRAFT") and "DRAFT — NOT FILED — NOT TAX ADVICE" in md

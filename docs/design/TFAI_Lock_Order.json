@@ -13,10 +13,12 @@
     "invoice",
     "workpaper",
     "export",
+    "parse_request",
     "intake_request",
     "agent_binding",
     "root_request",
     "intake_file",
+    "derivation",
     "registry",
     "identity",
     "signin",
@@ -96,6 +98,10 @@
       "shared_by": "tfai_web_session_verify (APP call, at the linearization point, held to commit)",
       "exclusive_by": "tfai_web_session_close (sign-out; holds no other lock)"
     },
+    "parse_request": {
+      "key": "hashtextextended('tfai-parse-request:' || company || ':' || source, 0)",
+      "exclusive_by": "tfai_parse_request_do (WP-03 E parse_request: one open full-bytes parse per source and mapping; a second request joins it), before tfai_intake_request_do takes the intake request lock"
+    },
     "intake_request": {
       "key": "hashtextextended('tfai-intake-request:' || company, 0)",
       "exclusive_by": "tfai_intake_request_do (WP-02 intake_request: one open request per company and scope; a second request joins it)"
@@ -111,6 +117,10 @@
     "intake_file": {
       "key": "hashtextextended('tfai-intake-file:' || company || ':' || file, 0)",
       "exclusive_by": "the agent's registration of one Inbox file (tfai_agent_source_register, tfai_agent_native_export_record, tfai_agent_native_source_register; WP-02), after tfai_intake_bound (bk_agent shared, the AGENT_INTAKE compliance check under the shared compliance lock, the company row FOR KEY SHARE) and before the registry (tfai_intake_roots_current) and identity locks"
+    },
+    "derivation": {
+      "key": "hashtextextended('tfai-derivation:' || company || ':' || parent_source, 0)",
+      "exclusive_by": "the agent's registration of a derived source of one parent and the close of that parent as a container (tfai_agent_derived_register, tfai_agent_container_close; WP-03 E), after tfai_intake_bound and before the registry (tfai_intake_roots_current) and identity locks"
     }
   },
   "paths": {
@@ -263,6 +273,35 @@
     ],
     "WP-02 wake-up (tfai_bk.intake_wake, the Worker after an intake request)": [
       "backup"
+    ],
+    "WP-03 agent derived source registration (tfai_agent_call: agent_derived_register; tfai_intake_bound first)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "derivation",
+      "registry",
+      "identity"
+    ],
+    "WP-03 agent container close (tfai_agent_call: agent_container_close)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "derivation"
+    ],
+    "WP-03 agent parse of a CSV or TXT source (tfai_agent_call: agent_parse_source)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row"
+    ],
+    "WP-03 parse request (tfai_api_call: parse_request; tfai_intake_request_do inside)": [
+      "backup",
+      "company_row",
+      "parse_request",
+      "intake_request",
+      "web_session"
     ]
   },
   "boundaries": {

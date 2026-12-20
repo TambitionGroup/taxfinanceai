@@ -7,9 +7,11 @@ K4 signs them and sent through the tfai_backup login as K2 sends them. The Drive
 receipt shape of tests/h2.py). The database clock is held (tfai_clock_override). Synthetic data only."""
 import hashlib
 import hmac
+import io
 import json
 import os
 import uuid
+import zipfile
 from datetime import datetime, timedelta, timezone
 
 import psycopg
@@ -262,13 +264,14 @@ def test_a_request_is_coalesced_run_and_registers_inbox_files_with_receipts_and_
               for f, n in ((in1, "bank.csv"), (in2, "invoice.pdf"))]
     res = ok(progress(iw, a, rid, listed))
     assert [i["state"] for i in res["items"]] == ["PENDING", "PENDING"] and res["request"]["files_seen"] == 2
-    # registration: the H-2 rows with verifier_kind APPS_SCRIPT, processing NEW (extraction is not delivered here)
+    # registration: the H-2 rows with verifier_kind APPS_SCRIPT, processing NEW (WP-03 E: a CSV is a STATEMENT_CSV
+    # source whose text the agent's parse sets; tests/test_wp03_formats.py)
     out = ok(register(iw, a, reg_body(iw, a, in1, cp1, name="bank.csv", request_id=rid)))
     assert out["outcome"] == "REGISTERED" and out["identity"] == "UNIQUE" and out["processing"] == "NEW", out
     sid = out["source_id"]
     assert inst.sql("SELECT integrity_state, evidence_class, processing_state, kind, blob_sha256, batch_id::text, "
                     "inbox_file_id, copy_file_id FROM tfai_source_record WHERE id = %s", [sid]) == [
-        ("VERIFIED", "BYTE_IDENTICAL", "NEW", "DOCUMENT", hashlib.sha256(data1).hexdigest(), rid, in1["file_id"],
+        ("VERIFIED", "BYTE_IDENTICAL", "NEW", "STATEMENT_CSV", hashlib.sha256(data1).hexdigest(), rid, in1["file_id"],
          cp1["file_id"])]
     assert inst.sql("SELECT purpose, verifier_kind FROM tfai_verification_receipt WHERE source_id = %s", [sid]) == [
         ("ORIGINAL", "APPS_SCRIPT")]
@@ -638,6 +641,16 @@ def test_before_real_data_admission_the_agent_registers_nothing_in_an_ordinary_c
         inbox, copy = files(w, a, b"before admission")
         assert refused(register(w, a, reg_body(w, a, inbox, copy))) == "E-DATA-CLASS"
         assert inst.sql("SELECT count(*) FROM tfai_source_record WHERE inbox_file_id = %s", [inbox["file_id"]]) == [(0,)]
+        # from WP-03 (E1) a ZIP is an accepted intake type, so it too ends E-DATA-CLASS with nothing kept, not
+        # E-VERIFY-TYPE (the QA intake run's expectation, release/qa/qa_run.sh phase 9)
+        zbuf = io.BytesIO()
+        with zipfile.ZipFile(zbuf, "w") as z:
+            z.writestr("member.pdf", b"%PDF-1.4 synthetic member before admission")
+        inbox, copy = files(w, a, zbuf.getvalue(), media="application/zip")
+        assert refused(register(w, a, reg_body(w, a, inbox, copy, name="Synthetic archive.zip"))) == "E-DATA-CLASS"
+        assert inst.sql("SELECT count(*) FROM tfai_source_record WHERE inbox_file_id = %s", [inbox["file_id"]]) == [(0,)]
+        assert inst.sql("SELECT count(*) FROM tfai_intake_receipt WHERE inbox_file_id = %s AND outcome = 'REJECTED'",
+                        [inbox["file_id"]]) == [(0,)]
     finally:
         set_data_class(inst.super_url(), "REAL")
 

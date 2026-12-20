@@ -1,0 +1,392 @@
+// WP-03 increment F: the three WP-03 views of the R1a web application (FSD 1.0 Part B FU-11 item 0; FU-3 item 2,
+// FU-21, FU-32 item 5; INT-015, EXC-005, NFR-021).
+//   Confirmation             the records whose values wait for the user's confirmation (extraction_get, review
+//                            NEEDS_CONFIRMATION), and one record: each value next to its image region, with the F-077
+//                            box and button (extraction_confirm, bound to the value hash shown). A correction is a new
+//                            reading through the AI host, never an edit here. The page image is the record's Processed
+//                            copy in Google Drive, shown by the user's own browser in Drive's preview frame; the
+//                            region is drawn as a box on a page outline beside the value (build note D-40). The Worker
+//                            never reads the copy.
+//   Worklist and exceptions  the open and the dispositioned exceptions of the company with their state labels, overdue
+//                            first (exception_list), and the number of readings that wait for confirmation.
+//   Trace                    the workpapers (workpaper_list), the figures of one (workpaper_get) and the trace of one
+//                            figure (figure_trace): the records it cites, the extracted value and statement line, the
+//                            source with its SHA-256 and the link to its Processed copy with the page or line. A
+//                            figure the user entered (ENTERED@1: no record carries it) is exported only once the user
+//                            attests it here with a reason (figure_attest, F-157, bound to the value and currency
+//                            shown; R1A2-REV-007).
+// Every figure, value and name is untrusted input and HTML-escaped; region numbers are re-checked as numbers. Nothing
+// here posts, pays or files; the only writes are the user's confirmation or rejection of a value and the user's
+// attestation of an entered figure.
+import { escapeHtml as e, UUID_RE } from './util.js';
+import { makeFieldCheck } from './field_check.js';
+import { FIELD_RULES } from './field_rules.js';
+
+const DRIVE_ID = /^[A-Za-z0-9_-]{1,200}$/;
+const DRIVE = 'https://drive.google.com';
+// the Confirmation page frames the Drive preview of the record's copy; every other page keeps the application's CSP
+export const CONFIRM_FRAME_SRC = DRIVE;
+export const REJECT_REASON = 'The user found in the web view that the value does not match the document.';
+
+// a Drive link to a Processed copy, or null when the identifier is not a Drive file identifier
+export function driveLink(fileId, mode = 'view') {
+  const id = String(fileId ?? '');
+  return DRIVE_ID.test(id) && (mode === 'view' || mode === 'preview') ? `${DRIVE}/file/d/${id}/${mode}` : null;
+}
+
+const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
+const back = (cid) => `<p><a href="/app/">Back</a> · <a href="/app/c/${e(cid)}/exceptions">Worklist and exceptions</a> · `
+  + `<a href="/app/c/${e(cid)}/confirm">Confirmation</a> · <a href="/app/c/${e(cid)}/workpapers">Workpapers and trace</a></p>`;
+
+// What a refused tool of these views means for the user (the code is always shown as well)
+export function reviewRefusal(r) {
+  const code = String(r?.code ?? 'E-UNAVAILABLE');
+  const text = {
+    'E-VALUE-CHANGED': 'the value changed after the page was shown; open the record again',
+    'E-PAGE-NOT-SEEN': 'the value is on a later page of the document; go to that page, compare it there and tick the page box',
+    'E-EXTRACT-SUPERSEDED': 'a newer reading replaced this record; open the newer record',
+    'E-STATE-TRANSITION': 'the value was already confirmed or rejected',
+    'E-TRACE-MISSING': 'the figure has no trace; the workpaper cannot be exported until it has one',
+    'E-TRACE-AMOUNT': 'the figure is not the amount of the record it cites; it cannot be attested',
+    'E-USER-ACTION-REQUIRED': 'only you can do this, in this web application',
+    'E-FIELD-RULE': 'the reason is not valid (F-157)',
+    'E-NOT-FOUND': 'not found in this company',
+    'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company',
+    'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
+  }[code];
+  return text ? `${text} (${code})` : code;
+}
+
+// ---------------------------------------------------------------------------------------------- locators and regions
+export function locatorText(loc) {
+  if (!loc || typeof loc !== 'object') return '';
+  const parts = [];
+  if (loc.member) parts.push(`file ${loc.member} in the archive`);
+  if (loc.page) parts.push(`page ${loc.page}`);
+  if (loc.line) parts.push(`line ${loc.line}`);
+  if (loc.paragraph) parts.push(`paragraph ${loc.paragraph}`);
+  if (loc.sheet) parts.push(`sheet ${loc.sheet}`);
+  if (loc.cell) parts.push(`cell ${loc.cell}`);
+  if (loc.row) parts.push(`row ${loc.row}`);
+  if (loc.column) parts.push(`column ${loc.column}`);
+  return parts.join(', ');
+}
+
+// the region of a page as fractions (K3 checked them: 0..1, inside the page, not empty); null when there is none
+export function regionOf(loc) {
+  const r = loc?.region;
+  if (!r || typeof r !== 'object') return null;
+  const n = ['x', 'y', 'w', 'h'].map((k) => (typeof r[k] === 'number' && Number.isFinite(r[k]) ? r[k] : NaN));
+  const [x, y, w, h] = n;
+  if (n.some((v) => !(v >= 0 && v <= 1)) || w === 0 || h === 0 || x + w > 1 || y + h > 1) return null;
+  return { x, y, w, h };
+}
+
+// The image region beside a value: the page outline with the region marked (SVG attributes only, so the page needs no
+// inline style under CSP default-src 'self'); A4 portrait proportions. R1A2-REV-010: the outline is a locator only,
+// never the document; the document itself is the Processed copy in the frame or in Drive.
+export function regionSvg(loc) {
+  const r = regionOf(loc);
+  if (!r) return '';
+  const W = 100;
+  const H = 141;
+  const f = (v) => v.toFixed(1);
+  return `<svg class="region" viewBox="0 0 ${W} ${H}" width="70" `
+    + `height="99"><title>Locator only, not the document: the marked area of page ${e(loc.page)}</title><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="#888"/>`
+    + `<rect x="${f(r.x * W)}" y="${f(r.y * H)}" width="${f(r.w * W)}" height="${f(r.h * H)}" fill="#c8a24a" `
+    + 'fill-opacity="0.45" stroke="#c8a24a"/></svg>';
+}
+
+const pending = (v) => v.present && ['EXTRACTED', 'VALIDATED'].includes(v.state) && !v.usable;
+// the page of a value when it is page two or later (R1A2-REV-010), else null
+export function laterPage(loc) {
+  const p = loc?.page;
+  return Number.isInteger(p) && p > 1 ? p : null;
+}
+
+// --------------------------------------------------------------------------------------------------- Confirmation
+export function confirmListHtml(r, cid, legalName) {
+  if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
+  const rows = r.records.map((x) => `<tr><td><a href="/app/c/${e(cid)}/confirm/${e(x.record_id)}">${e(x.kind)}</a></td>`
+    + `<td>${e(x.method)}</td><td>${e(x.binding)}</td><td>${e(x.pending)}</td><td>${e(x.created_at)}</td></tr>`).join('');
+  return {
+    status: 200,
+    body: `<h2>${e(legalName)}</h2>`
+      + (rows ? '<table><tr><th>Document kind</th><th>Read by</th><th>Binding</th><th>Values to confirm</th>'
+        + `<th>Read at</th></tr>${rows}</table>` : '<p>No value waits for your confirmation.</p>')
+      + '<p>A value read by OCR or by an AI host is used only after you confirm it against the document.</p>'
+      + back(cid),
+  };
+}
+
+function valueRow(v, rec, csrf, cid, view) {
+  // R1A2-REV-010: the frame opens at page one; a value on a later page is confirmed only after the user went there
+  const pg = laterPage(v.locator);
+  const pageBox = pg
+    ? `<p class="warn"><strong>This value is on page ${e(pg)}.</strong> The document frame opens at page 1: go to page `
+      + `${e(pg)} in the frame${view ? ` or <a href="${e(view)}" rel="noopener noreferrer" target="_blank">in Google Drive</a>` : ''} `
+      + 'and compare the value there.</p>'
+      + `<label><input type="checkbox" name="page_seen" value="${e(pg)}" id="p-${e(v.value_id)}" data-page="${e(pg)}"> `
+      + `I went to page ${e(pg)} of the document and compared the value there</label><br>`
+      + `<span class="msg" data-for="p-${e(v.value_id)}"></span>`
+    : '';
+  const form = pending(v)
+    ? `<form method="post" action="/app/extraction/confirm" class="confirm-value" id="v-${e(v.value_id)}">`
+      + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}`
+      + `${hidden('value_id', v.value_id)}${hidden('value_sha256', v.value_sha256)}${pageBox}`
+      + `<label><input type="checkbox" name="confirm" value="true" id="c-${e(v.value_id)}" data-rule="F-077"> `
+      + 'This value matches the document <small>F-077</small></label> '
+      + `<span class="msg" data-for="c-${e(v.value_id)}"></span> `
+      + '<button name="decision" value="CONFIRM">Confirm</button> '
+      + '<button name="decision" value="REJECT">Does not match</button></form>'
+    : '';
+  const conf = v.confidence !== null && v.confidence !== undefined ? `confidence ${e(v.confidence)}`
+    : e(v.confidence_reason ?? '');
+  return `<tr><td>${e(v.key)}</td><td><strong>${v.present ? e(v.value) : '<em>not present</em>'}</strong></td>`
+    + `<td>${regionSvg(v.locator)}<br>${e(locatorText(v.locator))}`
+    + `${regionOf(v.locator) ? '<br><small>Locator only, not the document</small>' : ''}</td><td>${e(v.state)}${v.usable ? ', usable' : ''}`
+    + `${v.rejected_reason ? `<br>${e(v.rejected_reason)}` : ''}</td><td>${conf}</td><td>${form}</td></tr>`;
+}
+
+export function confirmRecordHtml(r, csrf, cid, legalName) {
+  if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
+  const rec = r.records?.[0];
+  if (!rec) return { status: 404, body: `<p>${e(reviewRefusal({ code: 'E-NOT-FOUND' }))}</p>${back(cid)}` };
+  const preview = driveLink(rec.copy_file_id, 'preview');
+  const view = driveLink(rec.copy_file_id, 'view');
+  const doc = preview
+    ? `<iframe src="${e(preview)}" title="The Processed copy of the document" width="640" height="820" `
+      + 'sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" loading="lazy"></iframe>'
+      + `<p><a href="${e(view)}" rel="noopener noreferrer" target="_blank">Open the Processed copy in Google Drive</a> `
+      + `(revision ${e(rec.copy_revision)}).</p>`
+    : '<p>The Processed copy cannot be shown.</p>';
+  const rows = (rec.values ?? []).map((v) => valueRow(v, rec, csrf, cid, view)).join('');
+  const lim = (rec.limitations ?? []).map(e).join(', ');
+  return {
+    status: 200,
+    body: `<h2>${e(legalName)}</h2><p>${e(rec.kind)} read by ${e(rec.method)} (${e(rec.method_version)}), binding `
+      + `${e(rec.binding)}${rec.binding_reason ? ` (${e(rec.binding_reason)})` : ''}, ${e(rec.state)}: `
+      + `${e(rec.review)}.${lim ? ` Limitations: ${lim}.` : ''}</p>`
+      + (rec.state === 'SUPERSEDED' ? '<p>A newer reading replaced this record; nothing here can be confirmed.</p>' : '')
+      + `<div class="document">${doc}</div>`
+      + '<table><tr><th>Field</th><th>Value</th><th>Where on the page</th><th>State</th><th>Reading</th><th>Your decision</th>'
+      + `</tr>${rows}</table>`
+      + '<p>Compare each value with the document at the page and place its locator names; the page outline beside a '
+      + 'value only shows where to look, it is not the document. A value on a later page is confirmed only after you '
+      + 'went to that page. A wrong value is rejected here and read again through your AI assistant; it is never '
+      + 'edited.</p>'
+      + '<script type="module" src="/app/assets/confirm.js"></script>' + back(cid),
+  };
+}
+
+// The browser part: the same check code and rule file; the F-077 box must be ticked to confirm (not to reject)
+function bindConfirmForms(FC) {
+  for (const form of document.querySelectorAll('form.confirm-value')) {
+    const box = form.querySelector('input[data-rule="F-077"]');
+    const check = () => {
+      const ok = FC.valid(box.dataset.rule, box.checked);
+      const msg = form.querySelector(`.msg[data-for="${CSS.escape(box.id)}"]`);
+      if (msg) msg.textContent = ok ? '' : FC.message(box.dataset.rule);
+      box.setAttribute('aria-invalid', ok ? 'false' : 'true');
+      return ok;
+    };
+    box.addEventListener('change', check);
+    // R1A2-REV-010: a value on a later page also needs the page box
+    const page = form.querySelector('input[name="page_seen"]');
+    const checkPage = () => {
+      if (!page) return true;
+      const msg = form.querySelector(`.msg[data-for="${CSS.escape(page.id)}"]`);
+      if (msg) msg.textContent = page.checked ? '' : `Go to page ${page.dataset.page} and compare the value there first.`;
+      page.setAttribute('aria-invalid', page.checked ? 'false' : 'true');
+      return page.checked;
+    };
+    if (page) page.addEventListener('change', checkPage);
+    form.addEventListener('submit', (ev) => {
+      if (ev.submitter && ev.submitter.value === 'REJECT') return;
+      const a = check();
+      const b = checkPage();
+      if (!a || !b) ev.preventDefault();
+    });
+  }
+}
+
+export function confirmScript() {
+  return `const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
+    + `(${bindConfirmForms.toString()})(FC);\n`;
+}
+
+// The POST's input to extraction_confirm, or a refusal: the decision, and for CONFIRM the ticked F-077 box
+export function confirmInput(form, valid) {
+  const decision = String(form.get('decision') ?? '');
+  const ids = ['record_id', 'value_id'].map((k) => String(form.get(k) ?? ''));
+  const sha = String(form.get('value_sha256') ?? '');
+  if (!['CONFIRM', 'REJECT'].includes(decision) || !ids.every((x) => UUID_RE.test(x)) || !/^[0-9a-f]{64}$/.test(sha)) {
+    return { refused: 'Malformed request.' };
+  }
+  if (decision === 'CONFIRM' && !valid('F-077', form.get('confirm') === 'true')) return { refused: 'F-077' };
+  const d = { value_id: ids[1], decision, value_sha256: sha };
+  // R1A2-REV-010: the page the user says they compared the value on; K3 checks it against the value's page
+  const seen = form.get('page_seen');
+  if (seen !== null && seen !== undefined) {
+    if (!/^[1-9][0-9]{0,5}$/.test(String(seen))) return { refused: 'Malformed request.' };
+    if (decision === 'CONFIRM') d.page_seen = Number(seen);
+  }
+  if (decision === 'REJECT') d.reason = REJECT_REASON;
+  return { input: { record_id: ids[0], decisions: [d] } };
+}
+
+// ------------------------------------------------------------------------------------- Worklist and exceptions
+const STATUS_TEXT = {
+  OPEN: 'Open',
+  DISPOSITIONED: 'Dispositioned: recorded as a defect of the source document; it stays open and keeps blocking',
+};
+const CHECK_CODES = new Set(['BALANCE_MISMATCH', 'CONTINUITY_GAP', 'BALANCE_FAILED']);
+
+function exceptionRows(list) {
+  return list.map((x) => `<tr><td>${e(x.code)}${CHECK_CODES.has(x.code) ? '<br><small>statement check; confirming '
+    + 'values never clears it</small>' : ''}</td><td>${e(x.risk)}</td><td>${e(STATUS_TEXT[x.status] ?? x.status)}`
+    + `${x.overdue ? ' <strong>(overdue)</strong>' : ''}</td><td>${e(x.subject_type)} <code>${e(x.subject_id)}</code></td>`
+    + `<td>${e(x.next_review_on ?? '')}</td><td>${e(x.raised_at)}</td>`
+    + `<td>${e(x.disposition ? `${x.disposition.disposition}: ${x.disposition.note ?? ''}` : '')}</td></tr>`).join('');
+}
+
+const EXC_HEAD = '<tr><th>Exception</th><th>Risk</th><th>State</th><th>Subject</th><th>Next review</th><th>Raised</th>'
+  + '<th>Disposition</th></tr>';
+
+export function exceptionsHtml(open, disp, conf, cid, legalName) {
+  const bad = [open, disp].find((r) => !r.ok);
+  if (bad) return { status: 409, body: `<p>${e(reviewRefusal(bad))}</p>${back(cid)}` };
+  const n = conf.ok ? conf.records.length : null;
+  return {
+    status: 200,
+    body: `<h2>${e(legalName)}</h2>`
+      + (n === null ? '' : `<p>Readings that wait for your confirmation: <a href="/app/c/${e(cid)}/confirm">${e(n)}</a>.</p>`)
+      + `<h2>Open exceptions</h2>${open.exceptions.length ? `<table>${EXC_HEAD}${exceptionRows(open.exceptions)}</table>`
+        : '<p>No open exception.</p>'}`
+      + `<h2>Dispositioned exceptions</h2>${disp.exceptions.length
+        ? `<table>${EXC_HEAD}${exceptionRows(disp.exceptions)}</table>` : '<p>No dispositioned exception.</p>'}`
+      + '<p>A high or critical exception blocks only the results that depend on its subject. Raising, resolving and '
+      + 'dispositioning are done through your AI assistant.</p>' + back(cid),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------- Trace
+export function workpapersHtml(r, cid, legalName) {
+  if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
+  const rows = r.workpapers.map((w) => `<li><a href="/app/c/${e(cid)}/wp/${e(w.workpaper_id)}">${e(w.title)}</a> `
+    + `(${e(w.label)}, ${e(w.period_start)} to ${e(w.period_end)}${w.stale ? ', stale' : ''})</li>`).join('');
+  return { status: 200, body: `<h2>${e(legalName)}</h2>${rows ? `<ul>${rows}</ul>` : '<p>No workpaper.</p>'}${back(cid)}` };
+}
+
+export function workpaperHtml(r, cid) {
+  if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
+  const rows = (r.lines ?? []).map((l) => `<tr><td>${e(l.line_no)}</td><td>${e(l.category)}</td><td>${e(l.description)}</td>`
+    + `<td><a href="/app/c/${e(cid)}/trace/${e(l.line_id)}">${e(l.amount_minor)}</a></td><td>${e(l.currency)}</td>`
+    + `<td>${e(l.source_type ?? '')}${l.is_assumption ? ' (assumption)' : ''}</td></tr>`).join('');
+  return {
+    status: 200,
+    body: `<h2>${e(r.title)} (${e(r.label)})</h2><p>${e(r.period_start)} to ${e(r.period_end)}${r.stale ? '; stale' : ''}.</p>`
+      + (rows ? '<table><tr><th>Line</th><th>Category</th><th>Description</th><th>Amount (minor units)</th>'
+        + `<th>Currency</th><th>Cites</th></tr>${rows}</table>` : '<p>No line.</p>')
+      + '<p>Each amount opens its trace.</p>' + `<p><a href="/app/c/${e(cid)}/workpapers">All workpapers</a></p>` + back(cid),
+  };
+}
+
+function linkHtml(k) {
+  const parts = [`<strong>${e(k.kind)}</strong>${k.id ? ` <code>${e(k.id)}</code>` : ''}`];
+  if (k.amount_minor !== undefined) parts.push(`amount ${e(k.amount_minor)} (minor units)`);
+  const v = k.value;
+  if (v) {
+    parts.push(`value ${e(v.key)} = ${e(v.value)} (${e(v.state)}, read by ${e(v.method)}), ${e(locatorText(v.locator))}`);
+  }
+  const s = k.statement_line;
+  if (s) parts.push(`statement line ${e(s.line_no)}, source row ${e(s.source_row ?? '')}, posted ${e(s.posted_on ?? '')}`);
+  const src = k.source;
+  if (src) {
+    const link = driveLink(src.copy?.copy_file_id);
+    const where = v ? locatorText(v.locator) : s ? `row ${s.source_row ?? ''}` : '';
+    parts.push(`source document ${e(src.media_type)}, SHA-256 <code>${e(src.sha256)}</code>`
+      + (src.copy ? `, Processed copy revision ${e(src.copy.copy_head_revision)}` : '')
+      + (link ? `: <a href="${e(link)}" rel="noopener noreferrer" target="_blank">open the source${where
+        ? ` at ${e(where)}` : ''}</a>` : ''));
+  }
+  return `<li>${parts.join('<br>')}</li>`;
+}
+
+// R1A2-REV-007: how the figure was obtained, in words, and for an entered figure the user's attestation or its form
+function originHtml(t, o, csrf, cid) {
+  if (t.formula === 'COPY@1') return '<p>The figure is the amount of the record it cites; it is recomputed from that record.</p>';
+  if (t.formula === 'NEGATED@1') {
+    return '<p>The figure is the amount of the record it cites with its sign reversed (an outflow shown as a positive '
+      + 'amount); it is recomputed from that record.</p>';
+  }
+  if (t.formula === 'UNVERIFIED@1') {
+    return '<p><strong>The figure differs from the record it cites.</strong> It is never exported and cannot be attested; '
+      + 'ask your AI assistant to write a superseding line that cites the right record.</p>';
+  }
+  const a = t.attestation;
+  if (a && a.valid) {
+    return `<p>The figure was entered, not copied from a record, and you attested it on ${e(a.attested_at)}: `
+      + `${e(a.reason)}</p>`;
+  }
+  if (o.current === false) return '<p>The figure was entered and is superseded; it needs no attestation.</p>';
+  return '<p><strong>The figure was entered, not copied from a record: no record recomputes it.</strong> The workpaper '
+    + 'is exported only after you attest it. Check the figure against the cited records below first.</p>'
+    + `<form method="post" action="/app/trace/attest" class="attest-figure">`
+    + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('line_id', t.output_id)}${hidden('trace_id', t.trace_id)}`
+    + `${hidden('value_minor', t.value_minor)}${hidden('currency', t.currency)}`
+    + `<label for="attest-reason">Why this figure (${e(t.value_minor)} ${e(t.currency)}, minor units) is right `
+    + '<small>F-157</small></label><br>'
+    + '<input type="text" name="reason" id="attest-reason" maxlength="500" size="80" data-rule="F-157" required> '
+    + '<span class="msg" data-for="attest-reason"></span> <button>Attest this figure</button></form>'
+    + '<script type="module" src="/app/assets/attest.js"></script>';
+}
+
+export function traceHtml(r, cid, csrf = '') {
+  if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
+  const t = r.trace ?? {};
+  const o = r.output ?? {};
+  const rule = t.rule_ref ? e(JSON.stringify(t.rule_ref)) : 'none (no rule or rate is used in R1a)';
+  return {
+    status: 200,
+    body: `<p>Figure ${e(t.figure)} = ${e(t.value_minor)} ${e(t.currency)} (minor units), computed ${e(t.formula)}; `
+      + `rule or rate: ${rule}.</p><p>Workpaper line ${e(o.line_no)}${o.current === false ? ' (superseded)' : ''}: `
+      + `<a href="/app/c/${e(cid)}/wp/${e(o.workpaper_id)}">open the workpaper</a>.</p>`
+      + originHtml(t, o, csrf, cid)
+      + `<h2>Cited records</h2><ul>${(r.links ?? []).map(linkHtml).join('')}</ul>` + back(cid),
+  };
+}
+
+// The POST's input to figure_attest, or a refusal (F-157 checked here and again by K3)
+export function attestInput(form, valid) {
+  const ids = ['line_id', 'trace_id'].map((k) => String(form.get(k) ?? ''));
+  const minor = String(form.get('value_minor') ?? '');
+  const currency = String(form.get('currency') ?? '');
+  if (!ids.every((x) => UUID_RE.test(x)) || !/^-?[0-9]{1,16}$/.test(minor) || !/^[A-Z]{3}$/.test(currency)) {
+    return { refused: 'Malformed request.' };
+  }
+  const reason = String(form.get('reason') ?? '').trim();
+  if (!valid('F-157', reason)) return { refused: 'F-157' };
+  return { input: { line_id: ids[0], trace_id: ids[1], value_minor: Number(minor), currency, reason } };
+}
+
+// The browser part of the attestation form: the same check code and rule file as K3 (F-157)
+function bindAttestForms(FC) {
+  for (const form of document.querySelectorAll('form.attest-figure')) {
+    const box = form.querySelector('input[data-rule="F-157"]');
+    const check = () => {
+      const ok = FC.valid(box.dataset.rule, box.value.trim());
+      const msg = form.querySelector(`.msg[data-for="${CSS.escape(box.id)}"]`);
+      if (msg) msg.textContent = ok ? '' : FC.message(box.dataset.rule);
+      box.setAttribute('aria-invalid', ok ? 'false' : 'true');
+      return ok;
+    };
+    box.addEventListener('input', check);
+    form.addEventListener('submit', (ev) => { if (!check()) ev.preventDefault(); });
+  }
+}
+
+export function attestScript() {
+  return `const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
+    + `(${bindAttestForms.toString()})(FC);\n`;
+}

@@ -5,8 +5,12 @@
 // through a synchronous bridge to the real Worker (k4_k2_thread.mjs). For the intake module (agent/k4/intake.js, WP-02)
 // the Advanced Drive service also answers files.get with the fields asked for, files.list with the queries K4 sends
 // (parents, trashed, appProperties), files.copy and files.create, and the Drive v3 export endpoint is served through
-// UrlFetchApp; files carry a head revision and Drive's MD5, Google Docs and Sheets a version and no bytes. Synthetic
-// data only.
+// UrlFetchApp; files carry a head revision and Drive's MD5, Google Docs and Sheets a version and no bytes. For the
+// formats of WP-03 E: Utilities.unzip and base64Encode, a Blob's HTML printed to PDF (the HTML kept in ``printed``),
+// and Drive's conversion of a workbook into a Google Sheet by files.copy (its sheets are the archive's
+// xl/worksheets/*.xml entries, each holding the sheet's CSV); makeZip builds the synthetic archives. Synthetic data
+// only.
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -23,6 +27,66 @@ export const unsigned = (arr) => {
 const sha256hex = (buf) => createHash('sha256').update(buf).digest('hex');
 const md5hex = (buf) => createHash('md5').update(buf).digest('hex');
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+// A ZIP archive of the given entries ([name, bytes, { store, encrypted, usize, crc }]): deflated unless store; encrypted sets
+// the flag only (the archive is not readable then); usize overrides the size the central directory declares.
+export function makeZip(entries) {
+  const locals = [];
+  const central = [];
+  let off = 0;
+  for (const [name, data, o = {}] of entries) {
+    const raw = Buffer.from(data ?? '');
+    const nm = Buffer.from(name, 'utf8');
+    const body = o.store || name.endsWith('/') ? raw : deflateRawSync(raw);
+    const method = o.store || name.endsWith('/') ? 0 : 8;
+    const flags = o.encrypted ? 1 : 0;
+    const usize = o.usize ?? raw.length;
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(flags, 6); lh.writeUInt16LE(method, 8);
+    lh.writeUInt32LE(o.crc ?? crc32(raw), 14); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(usize, 22);
+    lh.writeUInt16LE(nm.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(flags, 8);
+    ch.writeUInt16LE(method, 10); ch.writeUInt32LE(o.crc ?? crc32(raw), 16); ch.writeUInt32LE(body.length, 20);
+    ch.writeUInt32LE(usize, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, nm, body);
+    central.push(ch, nm);
+    off += 30 + nm.length + body.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+
+// the entries of a ZIP archive made by makeZip (or any plain one): [{ name, bytes }]; throws when it is not one
+export function readZip(buf) {
+  const b = Buffer.from(buf);
+  let e = -1;
+  for (let k = b.length - 22; k >= 0; k--) if (b.readUInt32LE(k) === 0x06054b50) { e = k; break; }
+  if (e < 0) throw new Error('not a zip archive');
+  const count = b.readUInt16LE(e + 10);
+  let p = b.readUInt32LE(e + 16);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    if (b.readUInt32LE(p) !== 0x02014b50) throw new Error('bad central directory');
+    const flags = b.readUInt16LE(p + 8);
+    const method = b.readUInt16LE(p + 10);
+    const csize = b.readUInt32LE(p + 20);
+    const nl = b.readUInt16LE(p + 28);
+    const name = b.subarray(p + 46, p + 46 + nl).toString('utf8');
+    const lo = b.readUInt32LE(p + 42);
+    const start = lo + 30 + b.readUInt16LE(lo + 26) + b.readUInt16LE(lo + 28);
+    if (flags & 1) throw new Error('encrypted entry');
+    const body = b.subarray(start, start + csize);
+    out.push({ name, bytes: method === 8 ? inflateRawSync(body) : Buffer.from(body) });
+    p += 46 + nl + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+  }
+  return out;
+}
 const NATIVE_PREFIX = 'application/vnd.google-apps.';
 
 // "a,b,files(c,d)" -> ['a', 'b', ['files', 'c,d']]
@@ -61,6 +125,7 @@ export class FakeDrive {
     this.onExport = null;    // (id, mime) => called before an export is answered
     this.unreadable = new Set();  // ids files.get refuses (forbidden, or removed meanwhile)
     this.copies = 0;
+    this.conversions = 0;
     this.exports = [];
     this.root = this.#add({ kind: 'folder', name: 'My Drive', parent: null });
   }
@@ -106,6 +171,11 @@ export class FakeDrive {
 
   exportBytes(id, mime) {
     const x = this.items.get(id);
+    if (x.sheets) {  // a converted workbook: XLSX with its sheets, or the CSV of its first sheet
+      if (mime === 'text/csv') return Buffer.from(x.sheets[0], 'utf8');
+      if (mime === XLSX_MIME) return makeZip(x.sheets.map((t, i) => [`xl/worksheets/sheet${i + 1}.xml`, t]));
+      return null;
+    }
     const tag = { 'application/pdf': '%PDF-1.7 synthetic', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'PK docx synthetic',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'PK xlsx synthetic' }[mime];
     const ok = (x.mimeType === 'application/vnd.google-apps.document' && mime !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -245,6 +315,23 @@ export class FakeDrive {
           const x = d.items.get(fileId);
           if (!x || d.unreadable.has(fileId)) throw notFound(fileId);
           if (x.native) throw new Error('unexpected copy of a native file');
+          if (resource?.mimeType === SHEET_MIME) {
+            if (!resource.parents || resource.parents.length !== 1 || !d.items.has(resource.parents[0])) throw new Error('copy parents');
+            let sheets;
+            try {
+              sheets = readZip(x.bytes).filter((m) => /^xl\/worksheets\/[^/]+\.xml$/.test(m.name))
+                .sort((a, c) => (a.name < c.name ? -1 : 1)).map((m) => sheetCsv(m.bytes.toString('utf8')));
+            } catch (err) {
+              sheets = [];
+            }
+            if (!sheets.length) throw new Error('GoogleJsonResponseException: API call to drive.files.copy failed with error: Bad Request');
+            d.conversions += 1;
+            const id = d.mknative(resource.parents[0], resource.name ?? x.name, SHEET_MIME, sheets[0]);
+            const it = d.items.get(id);
+            it.sheets = sheets;
+            it.appProperties = resource.appProperties ? { ...resource.appProperties } : undefined;
+            return pick(d.meta(id), opts?.fields ?? 'id');
+          }
           if (!resource?.parents || resource.parents.length !== 1 || !d.items.has(resource.parents[0])) throw new Error('copy parents');
           d.copies += 1;
           const id = d.mkfile(resource.parents[0], resource.name ?? x.name, x.bytes,
@@ -339,12 +426,32 @@ export class FakeDocs {
 }
 
 // ------------------------------------------------------------------------------------------ Utilities
+export const printed = [];
+
+// A worksheet of a real XLSX (spreadsheetml) as Google's CSV export of the converted sheet writes it (seen on real Drive,
+// WP-03 G2 QA run of 2026-12-19): one line per row ending CRLF, a numeric cell in its general display form (200.00 becomes 200), text as it is, quoted when it holds a comma, a
+// quote or a line end; no line end after the last row. Any other entry text is taken as the sheet's CSV already.
+export function sheetCsv(xml) {
+  if (!/<sheetData[\s>]/.test(xml)) return xml;
+  const unx = (v) => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const q = (v) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const rows = [...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(([, r]) => [...r.matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)]
+    .map(([, attrs, body]) => {
+      const t = /<t[^>]*>([\s\S]*?)<\/t>/.exec(body);
+      const v = /<v>([\s\S]*?)<\/v>/.exec(body);
+      if (/t="(inlineStr|s|str)"/.test(attrs)) return q(unx(t ? t[1] : (v ? v[1] : '')));
+      return v ? String(Number(v[1])) : '';
+    }).join(','));
+  return rows.join('\r\n');
+}
+
 function makeBlob(bytes, contentType, name) {
   let data = Array.isArray(bytes) ? unsigned(bytes) : Buffer.from(String(bytes ?? ''), 'utf8');
   let nm = name ?? null;
   const blob = {
     getBytes: () => signed(data),
     getDataAsString: (charset) => {
+      if (charset === 'ISO-8859-1') return data.toString('latin1');
       if (charset !== undefined && charset !== 'UTF-8') throw new Error(`charset ${charset}`);
       return data.toString('utf8');
     },
@@ -356,6 +463,12 @@ function makeBlob(bytes, contentType, name) {
     getName: () => nm,
     setName: (n) => { nm = n; return blob; },
     getContentType: () => contentType ?? null,
+    // Google's conversion of an HTML blob to PDF; the HTML it was given is kept for the tests (printed)
+    getAs: (type) => {
+      if (type !== 'application/pdf' || contentType !== 'text/html') throw new Error(`getAs ${contentType} -> ${type}`);
+      printed.push(data.toString('utf8'));
+      return makeBlob(signed(Buffer.from(`%PDF-1.4 synthetic print ${sha256hex(data)}`)), 'application/pdf', nm);
+    },
   };
   return blob;
 }
@@ -376,6 +489,16 @@ export const Utilities = {
     return signed(Buffer.from(s, 'base64url'));
   },
   newBlob: (data, contentType, name) => makeBlob(data, contentType, name),
+  base64Encode: (bytes) => Buffer.from(unsigned(bytes)).toString('base64'),
+  unzip: (blob) => {
+    let entries;
+    try {
+      entries = readZip(unsigned(blob.getBytes()));
+    } catch (e) {
+      throw new Error('Could not unzip the file: invalid archive');
+    }
+    return entries.filter((m) => !m.name.endsWith('/')).map((m) => makeBlob(signed(m.bytes), null, m.name));
+  },
   getUuid: () => randomUUID(),
 };
 
@@ -525,4 +648,91 @@ export function loadScript(paths, globals) {
   const ctx = vm.createContext({ ...globals });
   for (const path of [paths].flat()) vm.runInContext(readFileSync(path, 'utf8'), ctx, { filename: path.split('/').pop() });
   return ctx;
+}
+
+// An OLE compound file (MS-CFB version 3, 512-byte sectors) of the given tree ([{ name, data } | { name, children }]):
+// streams under 4096 bytes in the mini stream, the rest in regular sectors; every storage's children chained through
+// their right siblings. For the Word and workbook readers of the agent (R1A2-REV-006, REV-013). Synthetic only.
+export function makeCfb(tree) {
+  const SS = 512;
+  const END = 0xfffffffe;
+  const FREE = 0xffffffff;
+  const dir = [{ name: 'Root Entry', type: 5, left: FREE, right: FREE, child: FREE, start: END, size: 0, data: null }];
+  const add = (nodes) => {
+    const ids = nodes.map((nd) => {
+      const id = dir.length;
+      dir.push({ name: nd.name, type: nd.children ? 1 : 2, left: FREE, right: FREE, child: FREE, start: END, size: 0,
+                 data: nd.children ? null : Buffer.from(nd.data ?? '') });
+      if (nd.children) dir[id].child = add(nd.children);
+      return id;
+    });
+    ids.forEach((id, i) => { dir[id].right = ids[i + 1] ?? FREE; });
+    return ids.length ? ids[0] : FREE;
+  };
+  dir[0].child = add(tree);
+  const mini = [];
+  const miniFat = [];
+  const bigs = [];
+  for (const d of dir.slice(1)) {
+    if (d.type !== 2) continue;
+    d.size = d.data.length;
+    if (d.size === 0) continue;
+    if (d.size < 4096) {
+      const first = mini.length / 64;
+      const n = Math.ceil(d.size / 64);
+      for (let i = 0; i < n; i++) miniFat.push(i + 1 < n ? first + i + 1 : END);
+      mini.push(...Buffer.concat([d.data, Buffer.alloc(n * 64 - d.size)]));
+      d.start = first;
+    } else {
+      bigs.push(d);
+    }
+  }
+  const dirSecs = Math.ceil(dir.length / 4);
+  const mfSecs = Math.ceil((miniFat.length * 4) / SS);
+  const miniSecs = Math.ceil(mini.length / SS);
+  let next = 1;  // sector 0 is the FAT
+  const fat = [0xfffffffd];
+  const alloc = (count) => {
+    const first = next;
+    for (let i = 0; i < count; i++) fat.push(i + 1 < count ? next + i + 1 : END);
+    next += count;
+    return count ? first : END;
+  };
+  const dirStart = alloc(dirSecs);
+  const mfStart = alloc(mfSecs);
+  dir[0].start = alloc(miniSecs);
+  dir[0].size = mini.length;
+  for (const d of bigs) d.start = alloc(Math.ceil(d.size / SS));
+  if (fat.length > SS / 4) throw new Error('makeCfb: more than one FAT sector');
+  while (fat.length < SS / 4) fat.push(FREE);
+  const header = Buffer.alloc(512);
+  Buffer.from('d0cf11e0a1b11ae1', 'hex').copy(header, 0);
+  header.writeUInt16LE(0x3e, 24); header.writeUInt16LE(3, 26); header.writeUInt16LE(0xfffe, 28);
+  header.writeUInt16LE(9, 30); header.writeUInt16LE(6, 32); header.writeUInt32LE(1, 44);
+  header.writeUInt32LE(dirStart, 48); header.writeUInt32LE(4096, 56);
+  header.writeUInt32LE(mfSecs ? mfStart : END, 60); header.writeUInt32LE(mfSecs, 64);
+  header.writeUInt32LE(END, 68); header.writeUInt32LE(0, 72);
+  for (let i = 0; i < 109; i++) header.writeUInt32LE(i === 0 ? 0 : FREE, 76 + i * 4);
+  const fatSec = Buffer.alloc(SS);
+  fat.forEach((v, i) => fatSec.writeUInt32LE(v, i * 4));
+  const dirBuf = Buffer.alloc(dirSecs * SS);
+  dir.forEach((d, i) => {
+    const o = i * 128;
+    const nm = Buffer.from(d.name, 'utf16le');
+    nm.copy(dirBuf, o);
+    dirBuf.writeUInt16LE(nm.length + 2, o + 64);
+    dirBuf[o + 66] = d.type;
+    dirBuf[o + 67] = 1;
+    dirBuf.writeUInt32LE(d.left, o + 68); dirBuf.writeUInt32LE(d.right, o + 72); dirBuf.writeUInt32LE(d.child, o + 76);
+    dirBuf.writeUInt32LE(d.start, o + 116); dirBuf.writeUInt32LE(d.size, o + 120);
+  });
+  for (let i = dir.length; i < dirSecs * 4; i++) {
+    const o = i * 128;
+    dirBuf.writeUInt32LE(FREE, o + 68); dirBuf.writeUInt32LE(FREE, o + 72); dirBuf.writeUInt32LE(FREE, o + 76);
+  }
+  const mfBuf = Buffer.alloc(mfSecs * SS, 0xff);
+  miniFat.forEach((v, i) => mfBuf.writeUInt32LE(v, i * 4));
+  const miniBuf = Buffer.concat([Buffer.from(mini), Buffer.alloc(miniSecs * SS - mini.length)]);
+  const bigBufs = bigs.map((d) => Buffer.concat([d.data, Buffer.alloc(Math.ceil(d.size / SS) * SS - d.size)]));
+  return Buffer.concat([header, fatSec, dirBuf, mfBuf, miniBuf, ...bigBufs]);
 }

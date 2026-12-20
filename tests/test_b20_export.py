@@ -99,7 +99,11 @@ def test_export_refuses_when_the_secret_sentinel_would_leave(users):
     fx = company(users)
     u, a = fx["u"], fx["A"]
     sentinel = super_sql("SELECT value FROM tfai_secret_sentinel")[0][0]
-    register(u["USER-A"], a, f"Synthetic note quoting {sentinel}\n".encode(), "leak.txt")
+    # WP-03 (NFR-020): a registered text is stored masked, so a sentinel with a run of digits no longer survives that
+    # path (the sentinel is random). The scan is the last line of defence for any path: the row is written directly.
+    body = f"Synthetic note quoting {sentinel}\n"
+    super_sql("INSERT INTO tfai_source_text (company_id, sha256, body, char_count) VALUES (%s, %s, %s, %s)",
+              [a, hashlib.sha256(body.encode()).hexdigest(), body, len(body)])
     assert code(u["OWNER-A"], "full_export", company_id=a) == "E-EXPORT-SECRET"
     assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND action = 'FULL_EXPORT'", [a])[0][0] == 0
 

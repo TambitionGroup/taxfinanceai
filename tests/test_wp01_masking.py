@@ -7,11 +7,10 @@ free text. After CSV statement intake, a manual record, an exception raised and 
 aliases), a CPA authorization record and an encrypted backup, the scan reads every table of the instance, the server
 log written meanwhile, the Operator command output and the decrypted backup.
 
-Excluded from the scan, with the reason in TFAI_WP01_Build_Note §4: the rows of tfai_source_text that are the verbatim
-text of a text source (their key is the source file's SHA-256), which R0 keeps for parsing. FU-3 says the original
-stays in Drive; review finding WP01-REV-001; by the Owner's decision of 2026-12-17 a recorded deviation, closed by the
-WP-03 parser over signed bytes before R1a acceptance. Every other row of tfai_source_text is scanned. Deferred by the
-WP-01 plan: PDF and image documents (WP-03), the BN15 declared field F-076 on supplier invoices (R1b), the
+Nothing is excluded from the scan. Until WP-03 the rows of tfai_source_text that were the verbatim text of a text source
+were skipped (review finding WP01-REV-001, a deviation recorded by the Owner on 2026-12-17); WP-03 increment B stores
+the text of a text original masked (text_basis ORIGINAL_MASKED, TFAI_WP03_Build_Note D-7), so every row is scanned and
+the deviation is closed. Deferred by the WP-01 plan: PDF and image documents (WP-03), the BN15 declared field F-076 on supplier invoices (R1b), the
 TFAI-BACKUP-3 backup (WP-09a)."""
 import json
 import os
@@ -247,14 +246,6 @@ def world(tmp_path_factory, bootstrapped):
 
 
 
-def verbatim_keys(source_records, source_texts):
-    """The keys of the tfai_source_text rows that are the verbatim original of a source: the only rows the scan skips
-    (build note §4 WP01-F1; review WP01-REV-001, a deviation recorded by the Owner on 2026-12-17, closed by WP-03)."""
-    return {r["blob_sha256"] for r in source_records} & {r["sha256"] for r in source_texts}
-
-
-def skipped(table, row, verbatim):
-    return table == "tfai_source_text" and row.get("sha256") in verbatim
 # Run scan (b): free text only. Not free text, and never written by the masking step: the declared identifier fields
 # (FU-3 item 5), the locator and digest fields of the custody design (Drive file, folder and revision ids, folder
 # chains, SHA-256 and MD5 values, commits), the credential stores (password hashes, the secret sentinel), and the
@@ -404,11 +395,8 @@ def test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_ident
     leaks, runs = [], []
     tables = table_rows(i)
     assert "tfai_txn_line" in tables and "tfai_audit_event" in tables and "tfai_exception" in tables
-    verbatim = verbatim_keys(tables["tfai_source_record"], tables["tfai_source_text"])
     for t, rows in tables.items():
         for row in rows:
-            if skipped(t, row, verbatim):
-                continue
             text = json.dumps(row, ensure_ascii=False)
             leaks += [(t, n, window(n, text)) for n in world["seeds"] if found(n, text)]
             runs += [(t, k, r, v[:80]) for k, v in free_text(t, row) for r in kept_runs(v)]
@@ -417,7 +405,6 @@ def test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_ident
     for name, body in members.items():
         lines = [json.loads(x) for x in body.splitlines() if x.strip()] if name.endswith(".jsonl") else [json.loads(body)]
         table = name[3:-6] if name.startswith("db/") else name
-        lines = [row for row in lines if not skipped(table, row, verbatim)]
         text = "\n".join(json.dumps(row, ensure_ascii=False) for row in lines)
         leaks += [(name, n, window(n, text)) for n in world["seeds"] if found(n, text)]
         runs += [(name, k, r, v[:80]) for row in lines for k, v in free_text(table, row) for r in kept_runs(v)]
@@ -434,15 +421,14 @@ def test_no_seeded_number_in_tables_log_output_or_the_decrypted_backup_and_ident
             for r in backed if r["company_id"] == cid] == [(world["bn9"], "RT0001", "RP0001")]
     lines = [json.loads(x) for x in members["db/tfai_txn_line.jsonl"].splitlines() if x.strip()]
     assert sum(f"GST/HST {world['bn15']} supplier" == r["description"] for r in lines) == 1
-    # the skipped rows are exactly the verbatim originals of the two statement CSV files and the text document, and the
-    # seeds are there, so that the deviation stays visible (build note §4 WP01-F1, WP01-REV-001)
-    originals = {r["blob_sha256"] for r in tables["tfai_source_record"]
-                 if str(r["id"]) in (world["src_a"], world["src_b"], world["doc"])}
-    assert verbatim == originals and len(originals) == 3
-    derived = [r["body"] for r in tables["tfai_source_text"] if r["sha256"] not in verbatim]
-    assert derived == [f"Please use account ****{world['banks'][4][-4:]} from now on"]  # scanned above, masked
-    kept_text = "\n".join(r["body"] for r in tables["tfai_source_text"] if r["sha256"] in verbatim)
-    assert found(world["banks"][0], kept_text) and found(TEST_CARDS[2], kept_text)
+    # WP01-REV-001 closed (WP-03 D-7): every stored text was scanned above. The two statement CSV files are stored
+    # masked (their text no longer hashes to the file); the text document, which masking does not change, is stored as
+    # it is; the derived text of the PDF is masked
+    basis = {str(r["id"]): (r["text_basis"], r["extracted_text_sha256"] == r["blob_sha256"])
+             for r in tables["tfai_source_record"]}
+    assert [basis[world[k]] for k in ("src_a", "src_b", "doc", "pdf")] == [
+        ("ORIGINAL_MASKED", False), ("ORIGINAL_MASKED", False), ("ORIGINAL_MASKED", True), ("DERIVED_MASKED", False)]
+    assert f"Please use account ****{world['banks'][4][-4:]} from now on" in [r["body"] for r in tables["tfai_source_text"]]
     assert sum(1 for x in members["db/tfai_source_text.jsonl"].splitlines() if x.strip()) == len(tables["tfai_source_text"])
 
 

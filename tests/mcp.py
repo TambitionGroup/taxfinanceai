@@ -64,3 +64,49 @@ def settle(who, tool, **inp):
     confirmation of the version it submitted: the R0 call sites keep their one-step meaning. Against an R0 instance
     (no settings versions) it is ``ok``."""
     return confirm_pending(ok, who, ok(who, tool, **inp), inp["company_id"])
+
+
+_WEBS = {}
+
+
+def web_call(user, tool, **inp):
+    """A tool call through the web channel, as the Worker sends it (``tfai_web_call``: the user's web session and the
+    installation binding): the user's own act in the web app (R1A2-REV-002), e.g. ``figure_attest`` (R1A2-REV-007).
+    One synthetic Google identity is bound per user and one session opened; a lost session is opened again."""
+    def sha(text):
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    res = None
+    for attempt in (0, 1):
+        if user.pk not in _WEBS or attempt:
+            sub = _WEBS.get(user.pk, {}).get("sub")
+            if sub is None:
+                sub = f"google-test-{secrets.token_hex(6)}"
+                super_sql("SELECT tfai_op_identity_bind(%s::jsonb)",
+                          [json.dumps({"email": user.email, "subject_sha256": sha(sub), "bound_by": "operator"})])
+            b = super_sql("SELECT tfai_op_instance_binding()")[0][0]
+            binding = json.dumps({"instance_uid": b["instance_uid"], "contract_digest": b["contract_digest"],
+                                  "schema_head_min": b["schema_head"], "schema_head_max": b["schema_head"],
+                                  "deploy_epoch": b["deploy_epoch"], "data_class": b["data_class"]})
+            token = secrets.token_urlsafe(32)
+            with psycopg.connect(app_dsn(), autocommit=True) as conn:
+                r = conn.execute("SELECT tfai_web_session_open(%s::jsonb, %s, %s, %s)",
+                                 [binding, sha(sub), sha(token), sha(sha(f"csrf:{token}"))]).fetchone()[0]
+            assert r["ok"], r
+            _WEBS[user.pk] = {"sub": sub, "binding": binding, "token": sha(token)}
+        w = _WEBS[user.pk]
+        with psycopg.connect(app_dsn(), autocommit=True) as conn:
+            res = conn.execute("SELECT tfai_web_call(%s::jsonb, %s, %s, %s::jsonb)",
+                               [w["binding"], w["token"], tool, json.dumps(inp, default=str)]).fetchone()[0]
+        if res.get("code") not in ("E-WEB-SESSION", "E-BINDING-MISMATCH"):
+            return res
+    return res
+
+
+def attest_figure(user, company_id, line_id, reason="Synthetic: the user checked the figure against its evidence"):
+    """The user attests an entered figure (ENTERED@1) in the web Trace view (R1A2-REV-007, WP-03 D-46)."""
+    ch = ok(user, "figure_trace", company_id=company_id, line_id=line_id)["trace"]
+    res = web_call(user, "figure_attest", company_id=company_id, line_id=line_id, trace_id=ch["trace_id"],
+                   value_minor=ch["value_minor"], currency=ch["currency"], reason=reason)
+    assert res.get("ok") is True, res
+    return res

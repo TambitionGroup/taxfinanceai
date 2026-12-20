@@ -111,9 +111,10 @@ function status(cid, request, over = {}) {
     reports: [], wake_due: true, ...over };
 }
 
-test('the agent channel: the seven intake tools reach K3 on the backup login; others are refused before it', async () => {
+test('the agent channel: the intake tools reach K3 on the backup login; others are refused before it', async () => {
   assert.deepEqual(INTAKE_TOOLS, ['agent_roots', 'agent_run_requests', 'agent_intake_progress', 'agent_source_register',
-    'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception']);
+    'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception', 'agent_parse_source',
+    'agent_derived_register', 'agent_container_close']);
   for (const path of ['agent_intake', 'tfai_bk.agent_intake', 'agent_roots/x', 'intake_request']) {
     assert.deepEqual((await agent('agent_roots', {}, { path })).body, { ok: false, code: 'E-AGENT-TOOL' }, path);
   }

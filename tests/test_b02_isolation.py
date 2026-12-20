@@ -19,7 +19,17 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         # WP-02 FU-1/FU-2: read and written only by the intake tools' definer functions
                         "tfai_agent_binding", "tfai_drive_root_request", "tfai_intake_request", "tfai_intake_item",
                         "tfai_intake_receipt", "tfai_intake_report", "tfai_native_export_receipt",
-                        "tfai_native_source", "tfai_source_derived"}
+                        "tfai_native_source", "tfai_source_derived",
+                        # WP-03 FU-3: read and written only by the extraction tools' definer functions
+                        "tfai_extraction_record", "tfai_extracted_value",
+                        # WP-03 FU-15: the dependency graph, written and read only by K3 definer functions
+                        "tfai_dependency", "tfai_dep_consumer",
+                        # WP-03 FU-21: exception thresholds and dispositions, written only by K3 definer functions
+                        "tfai_exception_threshold", "tfai_exception_disposition",
+                        # WP-03 FU-32: the figure trace store, written and read only by K3 definer functions
+                        "tfai_figure_trace", "tfai_figure_trace_link", "tfai_figure_attestation",
+                        # WP-03 FU-3 formats: derivations, containers and the full-bytes path, K3 definer functions only
+                        "tfai_derivation", "tfai_container", "tfai_parse_request", "tfai_parse_cell"}
 
 
 @pytest.fixture(scope="module")
