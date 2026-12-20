@@ -309,7 +309,6 @@ AS $fn$
     FROM public.tfai_recon_run r WHERE r.company_id = p_company AND r.id = p_run
 $fn$;
 
--- the inputs of a reconciliation as they are now (also used by the report to tell STALE)
 -- BNK-013: a line's value in the functional currency and its foreign-currency evidence, or NULL for a
 -- functional-currency line with no foreign amount. A functional-currency line keeps its amount; its transaction
 -- currency and amount come from the user's record, else from the statement text ("USD 100.00": a currency code of the
@@ -381,6 +380,7 @@ BEGIN
 END
 $fn$;
 
+-- the inputs of a reconciliation as they are now (also used by the report to tell STALE)
 CREATE FUNCTION public.tfai_recon_inputs(p_company uuid, p_account uuid, p_month date) RETURNS jsonb
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp

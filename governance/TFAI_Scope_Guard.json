@@ -336,6 +336,10 @@
   "readback_list": {
    "effect": "READ"
   },
+  "reconciliation_report": {
+   "effect": "READ",
+   "note": "WP-05 FU-17 (BNK-010, BNK-014): the reconciliation report of one account and month from its latest run; state COMPLETE, INCOMPLETE or STALE"
+  },
   "reconciliation_rules_get": {
    "effect": "READ",
    "note": "WP-05 FU-17: the company's current reconciliation rules"

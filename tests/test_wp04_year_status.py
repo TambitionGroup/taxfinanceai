@@ -80,8 +80,11 @@ def test_the_month_and_year_checklists_name_each_item_with_its_state_and_evidenc
     assert cov["evidence"]["gaps"][0]["exception_id"] is None  # no intake run closed yet: no gap exception
     rec = {i["account_id"]: i for i in items(feb, "RECONCILIATION")}
     assert set(rec) == {bank, visa}
+    # WP-05 E: each month of the dates from the account's reconciliation report; none run yet
     assert all((i["state"], i["detail"], i["delivered_by"], i["required_for"]) == (
-        "NOT_YET_AVAILABLE", "RECONCILIATION_NOT_DELIVERED", "WP-05", "RECONCILED") for i in rec.values())
+        "UNSATISFIED", "NOT_RECONCILED", None, "RECONCILED") for i in rec.values())
+    assert all(i["evidence"]["months"] == [{"month": "2026-02", "state": "NO_RUN", "run_id": None, "unexplained": None}]
+               for i in rec.values())
     assert (rec[visa]["label"], rec[visa]["evidence"]["account_kind"]) == ("Synthetic Visa", "CREDIT_CARD")
     assert items(feb, "HIGH_CRITICAL_EXCEPTIONS")[0]["state"] == "SATISFIED"
     # the run raises the gap exceptions; the month's coverage then names its exception
@@ -153,7 +156,7 @@ def test_a_step_is_refused_while_an_item_it_needs_is_not_satisfied_and_the_refus
     res = step(users, cid, "RECONCILED")
     assert (res["ok"], res["code"]) == (False, "E-CLOSE-CHECKLIST")
     named = [(i["item"], i.get("account_id"), i["state"]) for i in res["items"]]
-    assert ("RECONCILIATION", bank, "NOT_YET_AVAILABLE") in named and ("RECONCILIATION", visa, "NOT_YET_AVAILABLE") in named
+    assert ("RECONCILIATION", bank, "UNSATISFIED") in named and ("RECONCILIATION", visa, "UNSATISFIED") in named
     assert [n[0] for n in named] == ["COVERAGE", "RECONCILIATION", "RECONCILIATION", "OPENING_BASELINE"]
     # RB-REV-006: an open balance exception of one account's statement makes that account BLOCKED, with its evidence
     exc = mismatch(users, w, bank, "2026-03-01", "2026-03-31")
@@ -162,7 +165,7 @@ def test_a_step_is_refused_while_an_item_it_needs_is_not_satisfied_and_the_refus
     assert (rec[bank]["state"], rec[bank]["detail"]) == ("BLOCKED", "STATEMENT_CHECK_OPEN")
     assert [(e["exception_id"], e["code"], e["status"]) for e in rec[bank]["evidence"]["exceptions"]] == [
         (exc, "BALANCE_MISMATCH", "OPEN")]
-    assert rec[visa]["state"] == "NOT_YET_AVAILABLE"
+    assert rec[visa]["state"] == "UNSATISFIED" and len(rec[visa]["evidence"]["months"]) == 12
     hc = items(yr, "HIGH_CRITICAL_EXCEPTIONS")[0]
     assert (hc["state"], [(e["exception_id"], e["risk"], e["basis"]) for e in hc["evidence"]["exceptions"]]) == (
         "UNSATISFIED", [(exc, "HIGH", "STATEMENT")])
@@ -170,7 +173,7 @@ def test_a_step_is_refused_while_an_item_it_needs_is_not_satisfied_and_the_refus
     assert items(checklist(users, cid, month="2026-03"), "HIGH_CRITICAL_EXCEPTIONS")[0]["state"] == "UNSATISFIED"
     assert items(checklist(users, cid, month="2026-02"), "HIGH_CRITICAL_EXCEPTIONS")[0]["state"] == "SATISFIED"
     feb_rec = {i["account_id"]: i["state"] for i in items(checklist(users, cid, month="2026-02"), "RECONCILIATION")}
-    assert feb_rec[bank] == "NOT_YET_AVAILABLE"
+    assert feb_rec[bank] == "UNSATISFIED"
     res = step(users, cid, "RECONCILED")
     assert ("RECONCILIATION", bank, "BLOCKED") in [(i["item"], i.get("account_id"), i["state"]) for i in res["items"]]
     # nothing was recorded by a refused step
@@ -266,13 +269,13 @@ def test_the_migration_is_reversible_only_while_no_transition_exists(tmp_path_fa
                      "(SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text = 'tfai_year_status'), "
                      "position('''items''' IN pg_get_functiondef('public.tfai_refusal_detail(text)'::regprocedure)) > 0")[0]
 
-    assert state() == ("25", 1, 2, 1, True)
+    assert state() == ("26", 1, 2, 1, True)
     res = t.manage("migrate", "--database", "operator", "banking", "0006_wp04_reference", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("20", 0, 0, 0, False)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("25", 1, 2, 1, True)
+    assert state() == ("26", 1, 2, 1, True)
     # with a transition kept, the reverse is refused and nothing changes
     pw = tmp_path_factory.mktemp("wp04e-pw") / "first.pw"
     pw.write_text(uuid.uuid4().hex)

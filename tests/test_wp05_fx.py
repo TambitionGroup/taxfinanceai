@@ -86,6 +86,11 @@ def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
                                      "line_id": ids["usd"]}]
     assert [x["class"] for x in run["items"] if not x["lines"]] == ["LEDGER_ONLY"]
     assert [(r, s) for r, s, _ in exceptions(i, ids["usd"], "FX_UNSUPPORTED")] == [("MEDIUM", "OPEN")]
+    # BNK-013 negative, BNK-010: the reconciliation cannot be COMPLETE while a line has no value
+    rep = i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=usd, month="2026-03")
+    assert (rep["state"], rep["fx"]["unvalued"][0]["amount"], rep["fx"]["unvalued"][0]["currency"]) == \
+        ("INCOMPLETE", "-100.00", "USD")
+    assert "FX_UNVALUED_LINES" in rep["reasons"] and rep["exportable_as_final"] is False
     # a rule dated after the line is not used
     later = dict(RATE, rate_date="2026-03-10")
     i.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(fw["rules"], fx_rates=[later]),
@@ -100,6 +105,9 @@ def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
     it = item_of(run, ids["usd"])
     assert (it["class"], it["currency"], it["bank"], it["ledger"], it["difference_minor"], it["reason_class"]) == \
         ("MATCHED_TOLERANCE", "CAD", "-137.12", "-137.00", -12, "FX_ROUNDING")
+    rep = i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=usd, month="2026-03")
+    assert [(x["difference"], x["state"]) for x in rep["fx"]["exchange_differences"]] == [("-0.12", "PROPOSED")]
+    assert (rep["state"], rep["unexplained"]) == ("INCOMPLETE", "-0.12")  # an unconfirmed tolerance difference
     fx = it["evidence"]["fx"][0]
     assert (fx["basis"], fx["value_minor"], fx["rate"], fx["rate_date"], fx["source"]) == \
         ("RATE_RULE", 13712, "1.3712", "2026-03-01", RATE["source"])
@@ -118,6 +126,14 @@ def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
     # the same inputs give the same run
     again = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=usd, month="2026-03")
     assert again["unchanged"] is True and again["run_id"] == run["run_id"]
+    # the report: compared item by item (the statement balance is in USD), every line valued; the FX section lists
+    # the line's basis and translates the closing at the month-end rule
+    rep = i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=usd, month="2026-03")
+    assert (rep["state"], rep["unexplained"], rep["statement"]["closing"], rep["statement"]["currency"]) == \
+        ("COMPLETE", "0.00", "900.00", "USD")
+    assert [(f["basis"], f["line_id"]) for f in rep["fx"]["lines"]] == [("SETTLEMENT_EVIDENCE", ids["usd"])]
+    assert rep["fx"]["statement_translation"] == {"rate": "1.3712", "rate_date": "2026-03-10",  # the latest rule
+                                                  "source": RATE["source"], "closing": "1234.08"}
 
 
 @pytest.mark.req("BNK-013")
