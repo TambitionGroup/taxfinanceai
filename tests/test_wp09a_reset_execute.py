@@ -458,6 +458,11 @@ SHAPES = {
     "tfai_year_status": {"from_state": "OPEN", "to_state": "INTAKE_COMPLETE", "direction": "FORWARD", "reason": None,
                          "checklist": "[]", "checklist_sha256": "0" * 64, "recorded_by_id": 1,
                          "recorded_at": "2031-01-02T00:00:00Z"},
+    # WP-05 (FU-17)
+    "tfai_recon_rules": {"version_no": 1, "tolerances": "{}", "materiality_minor": None, "fx_rates": "[]",
+                         "ledger_accounts": "{}", "rules_sha256": "0" * 64, "reason": "Synthetic rules",
+                         "set_by_id": 1, "set_at": "2031-01-02T00:00:00Z"},
+    "tfai_statement": {"mapping_id": uuid.UUID(int=5), "record_id": None},  # WP-05 A: one origin
 }
 
 
