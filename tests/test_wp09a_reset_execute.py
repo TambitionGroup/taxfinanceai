@@ -446,7 +446,7 @@ SHAPES = {
                            "imported_at": "2031-01-02T00:00:00Z"},
     "tfai_ledger_report_line": {"line_no": 1, "source_row": 2, "account_code": "1000", "account_name": "Synthetic cash",
                                 "debit_minor": 1, "credit_minor": 0},
-    "tfai_reference_document": {"role": "CPA_FINAL_STATEMENTS", "values_sha256": "0" * 64, "period_end": "2031-12-31",
+    "tfai_reference_document": {"document_type": "CPA_FINAL_STATEMENTS", "values_sha256": "0" * 64, "period_end": "2031-12-31",
                                 "registered_by_id": 1, "registered_at": "2031-01-02T00:00:00Z"},
     "tfai_reference_link": {"link_kind": "ASSESSES", "from_reference_id": uuid.UUID(int=3),
                             "to_reference_id": uuid.UUID(int=4), "recorded_by_id": 1,
