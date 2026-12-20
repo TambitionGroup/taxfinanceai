@@ -520,6 +520,14 @@ SHAPES = {
                                    "reason": "Synthetic reason", "created_at": "2031-01-02T00:00:00Z"},
     "tfai_ledger_change_state": {"version_no": 1, "state": "OPEN", "compare_id": None, "difference_id": None,
                                  "note": "", "set_at": "2031-01-02T00:00:00Z"},
+    # WP-06 E (FU-18)
+    "tfai_cpa_adjustment": {"locator": "aje_1", "kind": "TAX_ONLY", "entry_date": "2031-01-02", "currency": "CAD",
+                            "lines": None, "amount_minor": 1, "description": "Synthetic adjustment",
+                            "value_ids": ["00000000-0000-4000-8000-000000000001"], "change_request_id": None,
+                            "workpaper_id": "00000000-0000-4000-8000-000000000002", "created_by_id": 1,
+                            "created_at": "2031-01-02T00:00:00Z"},
+    "tfai_cpa_adjustment_state": {"version_no": 1, "state": "IDENTIFIED", "workpaper_line_id": None, "set_by_id": 1,
+                                  "set_at": "2031-01-02T00:00:00Z"},
 }
 
 

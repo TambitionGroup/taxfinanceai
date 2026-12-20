@@ -178,7 +178,7 @@ def test_the_compare_migration_is_reversible_until_a_comparison_exists(lw, tmp_p
                         "(SELECT count(*) FROM tfai_exception_subject WHERE type = 'LEDGER_DIFFERENCE')")[0]
 
     head = state(t)
-    assert head == ("31", True, 1, 1)
+    assert head == ("32", True, 1, 1)
     res = t.manage("migrate", "--database", "operator", "banking", "0015_wp06_coa", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("29", False, 0, 0)
@@ -188,7 +188,7 @@ def test_the_compare_migration_is_reversible_until_a_comparison_exists(lw, tmp_p
     # with a comparison recorded the reverse is refused and nothing changes
     res = lw["inst"].manage("migrate", "--database", "operator", "banking", "0015_wp06_coa", check=False)
     assert res.returncode != 0 and "E-LEDGER-HISTORY" in res.stdout + res.stderr
-    # increment D (no correction request in this world) was reversed first; the comparisons are untouched
+    # increments E and D (none recorded in this world) were reversed first; the comparisons are untouched
     assert state(lw["inst"]) == ("30",) + head[1:]
     res = lw["inst"].manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr

@@ -555,6 +555,14 @@
   "ledger_change_list": {
    "effect": "READ",
    "note": "WP-06 FU-18 D (LED-008): the ledger correction requests with their instructions and states."
+  },
+  "cpa_adjustment_record": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 E (LED-004): records one adjustment of a CPA report from its confirmed reading; a BOOK one becomes a ledger correction request the next ledger_compare verifies, a TAX_ONLY one a line of the tax workpaper. Nothing is posted to the ledger."
+  },
+  "cpa_adjustment_list": {
+   "effect": "READ",
+   "note": "WP-06 FU-18 E (LED-004): the CPA adjustments of the company or of one fiscal period, with their states."
   }
  },
  "worker_routes": {

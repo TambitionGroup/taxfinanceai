@@ -511,7 +511,7 @@ def test_the_migration_backfills_existing_consumers_and_is_reversible_only_witho
         return t.sql("SELECT md5(string_agg(pg_get_functiondef(f::regprocedure), '|' ORDER BY f)) FROM unnest(%s::text[]) f",
                      [fns])[0][0]
 
-    assert state() == ("31", 2, 1, 13, True, True, 2)
+    assert state() == ("32", 2, 1, 13, True, True, 2)
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0010_wp03_parser", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -524,7 +524,7 @@ def test_the_migration_backfills_existing_consumers_and_is_reversible_only_witho
     p = bk.approved()
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("31", 2, 1, 13, True, True, 2)
+    assert state() == ("32", 2, 1, 13, True, True, 2)
     assert defs() == patched  # the reverse patches are the exact inverse of the forward ones
     assert t.sql("SELECT dep_state FROM tfai_dep_consumer WHERE consumer_id = %s", [p["proposal_id"]]) == [("CURRENT",)]
     assert {r[0] for r in t.sql("SELECT producer_kind FROM tfai_dependency WHERE consumer_id = %s",

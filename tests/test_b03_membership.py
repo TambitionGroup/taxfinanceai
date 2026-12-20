@@ -146,7 +146,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_supplier_document", "tfai_supplier_doc_class", "tfai_supplier_doc_proposal",  # WP-05 FU-19
                      "tfai_ledger_detail_line", "tfai_ledger_aging_line", "tfai_coa_line", "tfai_coa_gifi",
                      "tfai_ledger_compare", "tfai_ledger_difference",  # WP-06 FU-18
-                     "tfai_ledger_change_request", "tfai_ledger_change_state"}
+                     "tfai_ledger_change_request", "tfai_ledger_change_state",
+                     "tfai_cpa_adjustment", "tfai_cpa_adjustment_state"}
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(

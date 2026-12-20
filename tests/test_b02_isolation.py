@@ -42,7 +42,8 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_supplier_document", "tfai_supplier_doc_class", "tfai_supplier_doc_proposal",
                         "tfai_ledger_detail_line", "tfai_ledger_aging_line", "tfai_coa_line", "tfai_coa_gifi",
                         "tfai_ledger_compare", "tfai_ledger_difference",
-                        "tfai_ledger_change_request", "tfai_ledger_change_state"}
+                        "tfai_ledger_change_request", "tfai_ledger_change_state",
+                        "tfai_cpa_adjustment", "tfai_cpa_adjustment_state"}
 
 
 @pytest.fixture(scope="module")

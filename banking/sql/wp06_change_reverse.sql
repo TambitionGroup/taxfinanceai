@@ -110,6 +110,7 @@ END
 $do$;
 DROP FUNCTION public.tfai_tool_ledger_change_list(jsonb), public.tfai_tool_ledger_change_request(jsonb),
   public.tfai_ledger_change_list_do(uuid, jsonb), public.tfai_ledger_change_request_do(uuid, bigint, jsonb),
+  public.tfai_ledger_change_create(uuid, bigint, text, uuid, text, date, text, jsonb, text),
   public.tfai_ledger_change_open(uuid, uuid, date), public.tfai_ledger_change_of_month(uuid, uuid, date),
   public.tfai_ledger_change_observed(uuid, bigint, uuid, uuid, uuid, boolean),
   public.tfai_ledger_change_match(uuid, uuid, text), public.tfai_ledger_change_json(public.tfai_ledger_change_request),

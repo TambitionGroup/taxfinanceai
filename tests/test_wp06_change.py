@@ -238,7 +238,7 @@ def test_the_change_migration_is_reversible_until_a_request_exists(dw, tmp_path_
                         "'tfai_recon_report_of(uuid, uuid, boolean)'::regprocedure)) > 0")[0]
 
     head = state(t)
-    assert head == ("31", True, 2, 1, True, False)
+    assert head == ("32", True, 2, 1, True, False)
     res = t.manage("migrate", "--database", "operator", "banking", "0016_wp06_compare", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("30", False, 0, 0, False, True)
@@ -248,4 +248,8 @@ def test_the_change_migration_is_reversible_until_a_request_exists(dw, tmp_path_
     # with a request recorded the reverse is refused and nothing changes
     res = dw["inst"].manage("migrate", "--database", "operator", "banking", "0016_wp06_compare", check=False)
     assert res.returncode != 0 and "E-LEDGER-HISTORY" in res.stdout + res.stderr
+    # increment E (no CPA adjustment in this world) was reversed first; the requests are untouched and E comes back
+    assert state(dw["inst"]) == ("31",) + head[1:]
+    res = dw["inst"].manage("migrate", "--database", "operator", "--noinput", check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
     assert state(dw["inst"]) == head

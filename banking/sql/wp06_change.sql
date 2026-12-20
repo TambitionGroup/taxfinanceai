@@ -29,7 +29,7 @@ CREATE TABLE public.tfai_ledger_change_request (
   company_id uuid NOT NULL REFERENCES public.tfai_company (id),
   id uuid NOT NULL,
   token text NOT NULL CHECK (token ~ '^TFAI-[A-Z]{8}$'),
-  origin_kind text NOT NULL CHECK (origin_kind IN ('RECONCILIATION_ITEM', 'USER')),
+  origin_kind text NOT NULL CHECK (origin_kind IN ('RECONCILIATION_ITEM', 'CPA_ADJUSTMENT', 'USER')),  -- E: CPA
   origin_item_id uuid,
   target_entry_key text CHECK (target_entry_key ~ '^[GK]:.{1,120}$'),
   entry_date date NOT NULL,
@@ -227,6 +227,42 @@ AS $fn$
                   WHERE x ->> 'state' NOT IN ('VERIFIED_IN_LEDGER', 'CANCELLED'))
 $fn$;
 
+-- a new request: accounts checked against the map, a fresh token, OPEN then INSTRUCTED (the lines are normalized:
+-- account, debit_minor, credit_minor, balanced; the callers validate them)
+CREATE FUNCTION public.tfai_ledger_change_create(p_company uuid, p_user bigint, p_origin text, p_item uuid, p_key text,
+                                                 p_date date, p_cur text, p_lines jsonb, p_reason text)
+  RETURNS public.tfai_ledger_change_request
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  c public.tfai_ledger_change_request;
+  v_id uuid := gen_random_uuid();
+  v_token text;
+  v_bad text[] := public.tfai_coa_refused(p_company, p_lines);  -- LED-009: only mapped, active accounts once a map exists
+BEGIN
+  IF cardinality(v_bad) > 0 THEN
+    PERFORM public.tfai_refuse('E-ACCOUNT-UNMAPPED', jsonb_build_object('field', 'lines', 'fields', to_jsonb(v_bad)));
+  END IF;
+  LOOP  -- letters only: the masking of digits never touches the token
+    v_token := 'TFAI-' || translate(upper(left(replace(gen_random_uuid()::text, '-', ''), 8)), '0123456789',
+                                    'GHJKMNPQRS');
+    EXIT WHEN NOT EXISTS (SELECT 1 FROM public.tfai_ledger_change_request x
+                           WHERE x.company_id = p_company AND x.token = v_token);
+  END LOOP;
+  INSERT INTO public.tfai_ledger_change_request (company_id, id, token, origin_kind, origin_item_id, target_entry_key,
+                                                 entry_date, currency, lines, reason, created_by_id, created_at)
+  VALUES (p_company, v_id, v_token, p_origin, p_item, p_key, p_date, p_cur, p_lines, public.tfai_mask_digits(p_reason),
+          p_user, public.tfai_clock())
+  RETURNING * INTO c;
+  PERFORM public.tfai_ledger_change_set(p_company, v_id, 'OPEN', NULL, NULL, '', p_user);
+  PERFORM public.tfai_ledger_change_set(p_company, v_id, 'INSTRUCTED', NULL, NULL, '', p_user);
+  PERFORM public.tfai_audit(p_company, p_user, 'LEDGER_CHANGE_REQUESTED', 'ledger_change:' || v_id,
+                            jsonb_strip_nulls(jsonb_build_object('token', v_token, 'origin', p_origin, 'item_id', p_item)));
+  RETURN c;
+END
+$fn$;
+
 -- ledger_change_request: CREATE or CANCEL
 CREATE FUNCTION public.tfai_ledger_change_request_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -237,8 +273,6 @@ DECLARE
   v_reason text := btrim(coalesce(p ->> 'reason', ''));
   c public.tfai_ledger_change_request;
   it public.tfai_recon_item;
-  v_id uuid := gen_random_uuid();
-  v_token text;
   v_date date;
   v_cur text;
   v_key text := nullif(btrim(coalesce(p ->> 'target_entry_key', '')), '');
@@ -247,7 +281,6 @@ DECLARE
   v_amt bigint;
   v_dr bigint := 0;
   v_cr bigint := 0;
-  v_bad text[];
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   IF v_action IS NULL OR v_action NOT IN ('CREATE', 'CANCEL') THEN
@@ -316,25 +349,8 @@ BEGIN
   IF v_dr <> v_cr THEN
     PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'lines', 'rule', 'BALANCED'));
   END IF;
-  v_bad := public.tfai_coa_refused(p_company, v_lines);  -- LED-009: only mapped, active accounts once a map exists
-  IF cardinality(v_bad) > 0 THEN
-    PERFORM public.tfai_refuse('E-ACCOUNT-UNMAPPED', jsonb_build_object('field', 'lines', 'fields', to_jsonb(v_bad)));
-  END IF;
-  LOOP  -- letters only: the masking of digits never touches the token
-    v_token := 'TFAI-' || translate(upper(left(replace(gen_random_uuid()::text, '-', ''), 8)), '0123456789',
-                                    'GHJKMNPQRS');
-    EXIT WHEN NOT EXISTS (SELECT 1 FROM public.tfai_ledger_change_request x
-                           WHERE x.company_id = p_company AND x.token = v_token);
-  END LOOP;
-  INSERT INTO public.tfai_ledger_change_request (company_id, id, token, origin_kind, origin_item_id, target_entry_key,
-                                                 entry_date, currency, lines, reason, created_by_id, created_at)
-  VALUES (p_company, v_id, v_token, CASE WHEN it.id IS NULL THEN 'USER' ELSE 'RECONCILIATION_ITEM' END, it.id, v_key,
-          v_date, v_cur, v_lines, public.tfai_mask_digits(v_reason), p_user, public.tfai_clock())
-  RETURNING * INTO c;
-  PERFORM public.tfai_ledger_change_set(p_company, v_id, 'OPEN', NULL, NULL, '', p_user);
-  PERFORM public.tfai_ledger_change_set(p_company, v_id, 'INSTRUCTED', NULL, NULL, '', p_user);
-  PERFORM public.tfai_audit(p_company, p_user, 'LEDGER_CHANGE_REQUESTED', 'ledger_change:' || v_id,
-                            jsonb_strip_nulls(jsonb_build_object('token', v_token, 'item_id', it.id)));
+  c := public.tfai_ledger_change_create(p_company, p_user, CASE WHEN it.id IS NULL THEN 'USER' ELSE 'RECONCILIATION_ITEM' END,
+                                       it.id, v_key, v_date, v_cur, v_lines, v_reason);
   RETURN public.tfai_ledger_change_json(c);
 END
 $fn$;
@@ -489,6 +505,7 @@ REVOKE ALL ON FUNCTION public.tfai_ledger_change_state_of(uuid, uuid),
   public.tfai_ledger_change_json(public.tfai_ledger_change_request), public.tfai_ledger_change_match(uuid, uuid, text),
   public.tfai_ledger_change_observed(uuid, bigint, uuid, uuid, uuid, boolean),
   public.tfai_ledger_change_of_month(uuid, uuid, date), public.tfai_ledger_change_open(uuid, uuid, date),
+  public.tfai_ledger_change_create(uuid, bigint, text, uuid, text, date, text, jsonb, text),
   public.tfai_ledger_change_request_do(uuid, bigint, jsonb), public.tfai_ledger_change_list_do(uuid, jsonb),
   public.tfai_tool_ledger_change_request(jsonb), public.tfai_tool_ledger_change_list(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_ledger_change_request_do(uuid, bigint, jsonb),

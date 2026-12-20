@@ -4,8 +4,8 @@ CLS-001; TFAI-DEC-R1B-001).
 A period moves OPEN -> INTAKE_COMPLETE -> RECONCILED -> CPA_PACKAGE_READY -> FINALIZED, one step at a time, on the
 checklist the user was shown; a step is refused while an item it needs is unsatisfied, and the refusal names each
 item (an account by its id). A step back needs a reason; FINALIZED locks the period. Items that later packets deliver
-(each account's reconciliation: WP-05; AR and AP aging and the CPA adjustments: WP-06; the CPA package: R2) read
-NOT_YET_AVAILABLE and keep the transitions that need them refused. Synthetic data only."""
+(each account's reconciliation: WP-05; AR and AP aging and the CPA adjustments: WP-06, increment E; the CPA package:
+R2) read NOT_YET_AVAILABLE until then and keep the transitions that need them refused. Synthetic data only."""
 import uuid
 
 import pytest
@@ -113,9 +113,14 @@ def test_the_month_and_year_checklists_name_each_item_with_its_state_and_evidenc
     tb = by["YEAR_END_TRIAL_BALANCE"]
     assert (tb["state"], tb["detail"], tb["required_for"], tb["evidence"]["as_of"]) == (
         "UNSATISFIED", "MISSING", "CPA_PACKAGE_READY", "2026-12-31")
-    for k, by_ in (("AR_AGING", "WP-06"), ("AP_AGING", "WP-06"), ("CPA_ADJUSTMENTS", "WP-06"), ("CPA_PACKAGE", "R2")):
-        assert (by[k]["state"], by[k]["delivered_by"], by[k]["required_for"]) == (
-            "NOT_YET_AVAILABLE", by_, "CPA_PACKAGE_READY"), k
+    # since WP-06 E the year-end aging exports and the CPA adjustments are delivered items; the CPA package is R2's
+    for k, detail in (("AR_AGING", "MISSING"), ("AP_AGING", "MISSING"), ("CPA_ADJUSTMENTS", "NONE_RECORDED")):
+        assert (by[k]["state"], by[k]["detail"], by[k]["delivered_by"], by[k]["required_for"]) == (
+            "UNSATISFIED", detail, None, "CPA_PACKAGE_READY"), k
+    assert by["AR_AGING"]["evidence"] == {"as_of": "2026-12-31", "documents": []}
+    assert by["CPA_ADJUSTMENTS"]["evidence"] == {"adjustments": []}
+    assert (by["CPA_PACKAGE"]["state"], by["CPA_PACKAGE"]["delivered_by"], by["CPA_PACKAGE"]["required_for"]) == (
+        "NOT_YET_AVAILABLE", "R2", "CPA_PACKAGE_READY")
     assert (by["HIGH_CRITICAL_EXCEPTIONS"]["state"], by["HIGH_CRITICAL_EXCEPTIONS"]["required_for"]) == (
         "SATISFIED", "FINALIZED")
     # the next transitions, each with the items that block it; none is allowed
@@ -272,13 +277,13 @@ def test_the_migration_is_reversible_only_while_no_transition_exists(tmp_path_fa
                      "(SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text = 'tfai_year_status'), "
                      "position('''items''' IN pg_get_functiondef('public.tfai_refusal_detail(text)'::regprocedure)) > 0")[0]
 
-    assert state() == ("31", 1, 2, 1, True)
+    assert state() == ("32", 1, 2, 1, True)
     res = t.manage("migrate", "--database", "operator", "banking", "0006_wp04_reference", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("20", 0, 0, 0, False)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("31", 1, 2, 1, True)
+    assert state() == ("32", 1, 2, 1, True)
     # with a transition kept, the reverse is refused and nothing changes
     pw = tmp_path_factory.mktemp("wp04e-pw") / "first.pw"
     pw.write_text(uuid.uuid4().hex)
