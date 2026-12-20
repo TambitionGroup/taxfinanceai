@@ -543,6 +543,10 @@
   "coa_gifi_set": {
    "effect": "RECORD",
    "note": "WP-06 FU-18 B (LED-009): records the user's GIFI code of one mapped account with a reason; the ledger's chart of accounts is not changed."
+  },
+  "ledger_compare": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 C (LED-005): compares two journal exports of the designated ledger and records the differences; unexplained ones raise UNEXPECTED_LEDGER_CHANGE. Nothing in the ledger or the snapshots is changed."
   }
  },
  "worker_routes": {

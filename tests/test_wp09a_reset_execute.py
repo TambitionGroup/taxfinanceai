@@ -506,6 +506,13 @@ SHAPES = {
     # WP-06 B (FU-18)
     "tfai_coa_gifi": {"account_code": "1000", "version_no": 1, "gifi_code": None, "reason": "Synthetic reason",
                       "set_at": "2031-01-02T00:00:00Z"},
+    # WP-06 C (FU-18)
+    "tfai_ledger_compare": {"ledger_identity": "books-synthetic", "added_count": 0, "removed_count": 0,
+                            "changed_count": 1, "unchanged_count": 0, "compared_at": "2031-01-02T00:00:00Z"},
+    "tfai_ledger_difference": {"seq": 1, "entry_key": "G:J-1", "change": "CHANGED", "fields": "[]",
+                               "old_sha256": "0" * 64, "new_sha256": "1" * 64, "accounts": "[]", "amount_minor": 0,
+                               "currency": "CAD", "basis": "UNEXPECTED", "attestation_id": None,
+                               "exception_id": "00000000-0000-4000-8000-000000000001"},
 }
 
 

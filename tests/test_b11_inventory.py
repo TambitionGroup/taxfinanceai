@@ -69,6 +69,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "supplier_document_get",
     "ledger_report_import", "ledger_snapshot_status",  # WP-06 FU-18 A
     "coa_map_get", "coa_gifi_set",  # WP-06 FU-18 B
+    "ledger_compare",  # WP-06 FU-18 C
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"

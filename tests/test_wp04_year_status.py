@@ -272,13 +272,13 @@ def test_the_migration_is_reversible_only_while_no_transition_exists(tmp_path_fa
                      "(SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text = 'tfai_year_status'), "
                      "position('''items''' IN pg_get_functiondef('public.tfai_refusal_detail(text)'::regprocedure)) > 0")[0]
 
-    assert state() == ("29", 1, 2, 1, True)
+    assert state() == ("30", 1, 2, 1, True)
     res = t.manage("migrate", "--database", "operator", "banking", "0006_wp04_reference", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("20", 0, 0, 0, False)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("29", 1, 2, 1, True)
+    assert state() == ("30", 1, 2, 1, True)
     # with a transition kept, the reverse is refused and nothing changes
     pw = tmp_path_factory.mktemp("wp04e-pw") / "first.pw"
     pw.write_text(uuid.uuid4().hex)
