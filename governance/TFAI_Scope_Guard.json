@@ -340,6 +340,10 @@
    "effect": "CONFIGURE",
    "note": "WP-05 FU-17 (BNK-006, BNK-013): a new version of the company's reconciliation rules with a reason: tolerance per currency, materiality, confirmed FX rate rules and each account's ledger account code"
   },
+  "reconciliation_run": {
+   "effect": "RECORD",
+   "note": "WP-05 FU-17 (BNK-006, BNK-008, BNK-009): one account-month reconciliation run against the designated ledger snapshot; items and decisions are kept in the product, nothing is posted"
+  },
   "reference_link_record": {
    "effect": "RECORD",
    "note": "WP-04 FU-20 (TAX-003): links an assessment to its return or a reassessment to the notice it replaces; nothing is filed"

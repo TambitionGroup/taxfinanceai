@@ -468,6 +468,18 @@ SHAPES = {
     "tfai_line_class": {"version_no": 1, "class": "UNRESOLVED", "basis": "NONE", "rules_version": None, "rule_id": None,
                         "event_id": None, "reason": "no classification rule matches", "set_by_id": 1,
                         "set_at": "2031-01-02T00:00:00Z"},
+    # WP-05 C (FU-17)
+    "tfai_recon_run": {"month": "2031-01-01", "run_no": 1, "ledger_account_code": "1000", "rules_version": 0,
+                       "class_rules_version": 0, "statement_ids": [], "ledger_balance_state": "UNAVAILABLE",
+                       "rejected_pairs": [], "input": "{}", "input_sha256": "0" * 64, "created_by_id": 1,
+                       "created_at": "2031-01-02T00:00:00Z"},
+    "tfai_recon_item": {"item_no": 1, "class": "BANK_ONLY", "pass": None, "currency": "CAD", "bank_minor": 1,
+                        "ledger_minor": 0, "ledger_in_minor": 0, "difference_minor": 1, "reason_class": None,
+                        "evidence": "{}", "carried_from": None},
+    "tfai_recon_member": {"side": "BANK", "fingerprint": None, "signed_minor": 1, "on_date": "2031-01-02"},
+    "tfai_recon_decision": {"decision_no": 1, "decision": "CONFIRM", "reason": None, "reason_class": None,
+                            "evidence": None, "carried_from": None, "decided_by_id": 1,
+                            "decided_at": "2031-01-02T00:00:00Z"},
 }
 
 
