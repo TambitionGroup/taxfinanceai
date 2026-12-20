@@ -78,6 +78,14 @@
   "checklist_ontario": {
    "effect": "READ"
   },
+  "classification_rule_set": {
+   "effect": "CONFIGURE",
+   "note": "WP-05 FU-17 (BNK-005): a new version of the company's statement line classification rules with a reason"
+  },
+  "classification_rules_get": {
+   "effect": "READ",
+   "note": "WP-05 FU-17: the company's current classification rules"
+  },
   "close_checklist": {
    "effect": "READ",
    "note": "WP-04 FU-16 §19 (CLS-001): the close checklist of a fiscal period or one month of it, each item with its state and evidence, the year status, the next transitions with the items that block them and the checklist hash"
@@ -234,6 +242,14 @@
   },
   "ledger_designate": {
    "effect": "CONFIGURE"
+  },
+  "line_class_history": {
+   "effect": "READ",
+   "note": "WP-05 FU-17 (BNK-011): every classification version of one line"
+  },
+  "line_classify": {
+   "effect": "RECORD",
+   "note": "WP-05 FU-17 (BNK-005, BNK-011): statement line classes as new versions (rules, pairing, or the user's confirmation with a reason); nothing leaves the product"
   },
   "manual_record_create": {
    "effect": "RECORD"

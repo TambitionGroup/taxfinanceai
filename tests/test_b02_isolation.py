@@ -36,7 +36,7 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_reference_document", "tfai_reference_link", "tfai_opening_baseline",
                         "tfai_year_status",
                         # WP-05 FU-17: reconciliation rules, K3 definer functions only
-                        "tfai_recon_rules"}
+                        "tfai_recon_rules", "tfai_class_rules", "tfai_line_class"}
 
 
 @pytest.fixture(scope="module")

@@ -463,6 +463,11 @@ SHAPES = {
                          "ledger_accounts": "{}", "rules_sha256": "0" * 64, "reason": "Synthetic rules",
                          "set_by_id": 1, "set_at": "2031-01-02T00:00:00Z"},
     "tfai_statement": {"mapping_id": uuid.UUID(int=5), "record_id": None},  # WP-05 A: one origin
+    "tfai_class_rules": {"version_no": 1, "rules": "[]", "rules_sha256": "0" * 64, "reason": "Synthetic rules",
+                         "set_by_id": 1, "set_at": "2031-01-02T00:00:00Z"},
+    "tfai_line_class": {"version_no": 1, "class": "UNRESOLVED", "basis": "NONE", "rules_version": None, "rule_id": None,
+                        "event_id": None, "reason": "no classification rule matches", "set_by_id": 1,
+                        "set_at": "2031-01-02T00:00:00Z"},
 }
 
 
