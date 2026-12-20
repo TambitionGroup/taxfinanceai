@@ -503,6 +503,9 @@ SHAPES = {
                                "document_date": None, "due_date": None, "total_minor": 1, "buckets": "{}"},
     "tfai_coa_line": {"line_no": 1, "source_row": 2, "account_code": "1000", "account_name": "Synthetic cash",
                       "account_type": "", "active": True, "gifi_code": None},
+    # WP-06 B (FU-18)
+    "tfai_coa_gifi": {"account_code": "1000", "version_no": 1, "gifi_code": None, "reason": "Synthetic reason",
+                      "set_at": "2031-01-02T00:00:00Z"},
 }
 
 

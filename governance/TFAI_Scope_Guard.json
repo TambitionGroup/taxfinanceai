@@ -535,6 +535,14 @@
   "ledger_snapshot_status": {
    "effect": "READ",
    "note": "WP-06 FU-18 A: lists current ledger snapshots with age and coverage warnings."
+  },
+  "coa_map_get": {
+   "effect": "READ",
+   "note": "WP-06 FU-18 B (LED-009): the account map from the newest chart-of-accounts export with GIFI codes and coverage."
+  },
+  "coa_gifi_set": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 B (LED-009): records the user's GIFI code of one mapped account with a reason; the ledger's chart of accounts is not changed."
   }
  },
  "worker_routes": {

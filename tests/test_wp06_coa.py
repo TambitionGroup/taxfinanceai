@@ -1,0 +1,177 @@
+"""WP-06 increment B, K3: the account map from the chart of accounts (FSD 1.0 Part B FU-18 §21; LED-009, YIN-007;
+TFAI-DEC-R1B-001). The LED-009 builder fixture: a chart-of-accounts export with 40 accounts, 35 with a GIFI code; the
+map holds all 40, the coverage lists the 5 without; proposals and posting instructions only with mapped, active
+accounts (E-ACCOUNT-UNMAPPED, nothing created). Synthetic data only."""
+import uuid
+
+import pytest
+
+from .b19_world import Books, Inst
+from .test_wp05_match import world
+
+COLS = {"code": "Account Number", "name": "Account Name", "type": "Type", "active": "Status", "gifi": "GIFI"}
+# 40 accounts: the two the synthetic books post to (6200 Office, 1000 Bank), an archived one, 35 more and two
+# without a GIFI code; five accounts have none (WITHOUT)
+WITHOUT = ["4055", "6055", "7055", "1050", "2950"]
+ACCOUNTS = ([("1000", "Bank", "Cash and Bank", "Active", "1001"), ("6200", "Office", "Expense", "Active", "8810"),
+             ("5100", "Old supplies", "Expense", "Archived", "8811")]
+            + [(f"{h}{n:02d}5", f"Synthetic account {h}{n:02d}5", "Other", "Active",
+                "" if f"{h}{n:02d}5" in WITHOUT else f"{h}{n:02d}9") for h in "1234567" for n in range(1, 6)]
+            + [("1050", "Petty cash", "Cash and Bank", "Active", ""), ("2950", "Suspense", "Liability", "Active", "")])
+
+
+def chart(rows, as_of):
+    return (f"Chart of Accounts\nExported {as_of}\nAccount Number,Account Name,Type,Status,GIFI\n"
+            + "".join(",".join(r) + "\n" for r in rows))
+
+
+def import_chart(w, rows, as_of):
+    bk, i = w["bk"], w["inst"]
+    src = i.register(bk.usr, bk.cid, chart(rows, as_of).encode(), f"coa-{uuid.uuid4().hex[:8]}.csv", "text/csv",
+                     kind="LEDGER_SNAPSHOT")
+    return i.ok(bk.owner, "ledger_report_import", company_id=bk.cid, source_id=src, kind="CHART_OF_ACCOUNTS",
+                columns=COLS)
+
+
+def draft(w, lines):
+    bk, i = w["bk"], w["inst"]
+    return i.call(bk.usr, "proposal_create", company_id=bk.cid, kind="EXPENSE",
+                  content={"entry_date": "2026-03-20", "memo": "Synthetic draft", "lines": lines})
+
+
+def two(debit, credit="1000 Bank", amount="50.00"):
+    return [{"account": debit, "side": "DEBIT", "amount": amount, "currency": "CAD"},
+            {"account": credit, "side": "CREDIT", "amount": amount, "currency": "CAD"}]
+
+
+def proposals(w):
+    return w["inst"].sql("SELECT count(*) FROM tfai_proposal WHERE company_id = %s", [w["bk"].cid])[0][0]
+
+
+@pytest.fixture(scope="module")
+def cw(tmp_path_factory, bootstrapped):
+    inst = world(tmp_path_factory, "6b")
+    bk = Books(inst, "CB")
+    yield {"inst": inst, "bk": bk}
+
+
+# ---------------------------------------------------------------- LED-009
+@pytest.mark.req("LED-009")
+@pytest.mark.req("YIN-007")
+def test_the_map_holds_every_account_and_shows_the_gifi_coverage(cw):
+    i, bk = cw["inst"], cw["bk"]
+    assert len(ACCOUNTS) == 40 and sum(1 for a in ACCOUNTS if a[4]) == 35
+    # before the first chart of accounts: no map, proposals as before (WP-06 plan point 2)
+    assert i.ok(bk.owner, "coa_map_get", company_id=bk.cid)["state"] == "NO_CHART_OF_ACCOUNTS"
+    cw["before"] = bk.approved()
+    coa = import_chart(cw, ACCOUNTS, "2026-03-31")
+    m = i.ok(bk.owner, "coa_map_get", company_id=bk.cid)
+    assert (m["state"], m["map"]["report_id"], m["map"]["as_of"]) == ("MAPPED", coa["report_id"], "2026-03-31")
+    assert "age_days" in m["map"] and m["map"]["source_id"] == coa["source_id"]
+    assert len(m["accounts"]) == 40 and [a["account_code"] for a in m["accounts"]] == [a[0] for a in ACCOUNTS]
+    assert m["coverage"] == {"accounts": 40, "active": 39, "with_gifi": 35, "without_gifi": WITHOUT}  # map order
+    office = next(a for a in m["accounts"] if a["account_code"] == "6200")
+    assert office == {"account_code": "6200", "account_name": "Office", "account_type": "Expense", "active": True,
+                      "gifi_code": "8810", "gifi_basis": "EXPORT"}
+    assert next(a for a in m["accounts"] if a["account_code"] == "1050").get("gifi_code") is None
+
+
+@pytest.mark.req("LED-009")
+def test_a_proposal_names_only_mapped_active_accounts_and_nothing_is_created_otherwise(cw):
+    i, bk = cw["inst"], cw["bk"]
+    # mapped accounts by code, by name and as "code name" are accepted (the synthetic books' own entries included)
+    assert bk.approved()["proposal_id"]
+    for debit in ("6200", "Office", "6200 Office", "6200  office"):
+        assert draft(cw, two(debit))["ok"] is True, debit
+    # an empty account stays a draft (R0 ACCOUNT_MISSING)
+    assert draft(cw, two(""))["ok"] is True
+    n = proposals(cw)
+    for debit, refused in (("9999 Unknown", ["9999 Unknown"]), ("5100", ["5100"]), ("Old supplies", ["Old supplies"])):
+        res = draft(cw, two(debit))
+        assert (res["ok"], res["code"], res["field"], res["fields"]) == (False, "E-ACCOUNT-UNMAPPED", "lines",
+                                                                         refused), res
+    res = draft(cw, two("9999", credit="8888"))
+    assert res["fields"] == ["8888", "9999"]
+    assert proposals(cw) == n  # nothing created
+    # a revision is checked the same way (the check is on every proposal version)
+    p = draft(cw, two("6200"))
+    res = i.call(bk.usr, "proposal_revise", company_id=bk.cid, proposal_id=p["proposal_id"],
+                 lock_version=p["lock_version"],
+                 content={"entry_date": "2026-03-20", "memo": "Synthetic draft", "lines": two("5100")})
+    assert (res["ok"], res["code"]) == (False, "E-ACCOUNT-UNMAPPED"), res
+    assert i.sql("SELECT count(*) FROM tfai_proposal_version WHERE proposal_id = %s", [p["proposal_id"]]) == [(1,)]
+    # WP-05 supplier proposals use the map now
+    assert i.sql("SELECT tfai_supdoc_account_known(%s, '6200'), tfai_supdoc_account_known(%s, '5100'), "
+                 "tfai_supdoc_account_known(%s, '9999')", [bk.cid] * 3) == [(True, False, False)]
+
+
+@pytest.mark.req("LED-009")
+def test_gifi_codes_set_by_the_user_are_versions_with_a_reason(cw):
+    i, bk = cw["inst"], cw["bk"]
+    r = i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="1050", gifi_code="1001",
+             reason="Petty cash is cash (GIFI 1001)")
+    assert (r["outcome"], r["gifi_basis"], r["version_no"]) == ("RECORDED", "USER", 1)
+    again = i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="1050", gifi_code="1001", reason="Again")
+    assert again["outcome"] == "UNCHANGED"
+    m = i.ok(bk.owner, "coa_map_get", company_id=bk.cid)
+    assert m["coverage"]["with_gifi"] == 36 and m["coverage"]["without_gifi"] == [c for c in WITHOUT if c != "1050"]
+    assert next(a for a in m["accounts"] if a["account_code"] == "1050")["gifi_basis"] == "USER"
+    # the user overrides the export's code, then clears it
+    i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="6200", gifi_code="8811", reason="CPA mapping")
+    cleared = i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="6200", gifi_code=None, reason="Not sure")
+    assert (cleared["version_no"], cleared["gifi_code"]) == (2, None)
+    office = next(a for a in i.ok(bk.owner, "coa_map_get", company_id=bk.cid)["accounts"] if a["account_code"] == "6200")
+    assert "gifi_code" not in office and "gifi_basis" not in office
+    for kw, err in ((dict(account_code="9999", gifi_code="1001", reason="x"), "E-ACCOUNT-UNMAPPED"),
+                    (dict(account_code="1050", gifi_code="10011", reason="x"), "E-INPUT"),
+                    (dict(account_code="1050", gifi_code=1001, reason="x"), "E-INPUT"),
+                    (dict(account_code="1050", gifi_code="1002", reason="  "), "E-INPUT"),
+                    (dict(account_code="1050", reason="x"), "E-INPUT-MISSING"),
+                    (dict(account_code="1050", gifi_code="1002", reason="x", posted=True), "E-PARAM-UNKNOWN")):
+        assert i.code(bk.owner, "coa_gifi_set", company_id=bk.cid, **kw) == err, kw
+    assert i.sql("SELECT account_code, version_no, gifi_code FROM tfai_coa_gifi WHERE company_id = %s "
+                 "ORDER BY account_code, version_no", [bk.cid]) == [("1050", 1, "1001"), ("6200", 1, "8811"),
+                                                                     ("6200", 2, None)]
+    with pytest.raises(Exception, match="E-IMMUTABLE"):
+        i.sql("UPDATE tfai_coa_gifi SET reason = 'x' WHERE company_id = %s", [bk.cid])
+
+
+@pytest.mark.req("LED-009")
+def test_posting_instructions_are_refused_once_an_account_left_the_map(cw):
+    i, bk = cw["inst"], cw["bk"]
+    p = cw["before"]  # approved before the first chart of accounts
+    assert i.ok(bk.owner, "posting_instructions", company_id=bk.cid, proposal_id=p["proposal_id"])["instructions"]
+    # a newer chart: Office is archived
+    import_chart(cw, [a if a[0] != "6200" else a[:3] + ("Archived", a[4]) for a in ACCOUNTS], "2026-04-30")
+    res = i.call(bk.owner, "posting_instructions", company_id=bk.cid, proposal_id=p["proposal_id"])
+    assert (res["ok"], res["code"], res["fields"]) == (False, "E-ACCOUNT-UNMAPPED", ["6200 Office"]), res
+    assert bk.status(p["proposal_id"]) == "APPROVED_PENDING_POSTING"  # nothing changed, nothing posted
+    # an older chart imported later does not bring Office back (the newest as-of is the map)
+    import_chart(cw, ACCOUNTS, "2026-03-15")
+    assert i.code(bk.owner, "posting_instructions", company_id=bk.cid,
+                  proposal_id=p["proposal_id"]) == "E-ACCOUNT-UNMAPPED"
+
+
+@pytest.mark.req("OPS-015")
+def test_the_map_migration_is_reversible_until_a_gifi_code_is_set(cw, tmp_path_factory, bootstrapped):
+    t = Inst("wp06br", tmp_path_factory.mktemp("wp06-coa-rev")).install()
+
+    def state(inst):
+        return inst.sql("SELECT (SELECT column_default FROM information_schema.columns WHERE table_name = 'tfai_instance' "
+                        "AND column_name = 'schema_head'), to_regclass('public.tfai_coa_gifi') IS NOT NULL, "
+                        "(SELECT count(*) FROM tfai_tool WHERE name IN ('coa_map_get', 'coa_gifi_set')), "
+                        "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_proposal_version_coa'), "
+                        "position('tfai_coa_check' IN pg_get_functiondef('tfai_tool_posting_instructions(jsonb)'::regprocedure)) > 0")[0]
+
+    head = state(t)
+    assert head == ("29", True, 2, 1, True)
+    res = t.manage("migrate", "--database", "operator", "banking", "0014_wp06_reports", check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert state(t) == ("28", False, 0, 0, False)
+    res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert state(t) == head
+    # with a GIFI code set by the user the reverse is refused and nothing changes
+    res = cw["inst"].manage("migrate", "--database", "operator", "banking", "0014_wp06_reports", check=False)
+    assert res.returncode != 0 and "E-LEDGER-HISTORY" in res.stdout + res.stderr
+    assert state(cw["inst"]) == head
