@@ -455,6 +455,9 @@ SHAPES = {
                               "ledger_opening_minor": 1, "difference_minor": None, "state": "UNVERIFIED",
                               "reason": "NO_CPA_FINAL_LINE", "exception_id": None, "evaluated_by_id": 1,
                               "evaluated_at": "2031-01-02T00:00:00Z"},
+    "tfai_year_status": {"from_state": "OPEN", "to_state": "INTAKE_COMPLETE", "direction": "FORWARD", "reason": None,
+                         "checklist": "[]", "checklist_sha256": "0" * 64, "recorded_by_id": 1,
+                         "recorded_at": "2031-01-02T00:00:00Z"},
 }
 
 

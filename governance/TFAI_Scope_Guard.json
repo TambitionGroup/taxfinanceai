@@ -78,6 +78,10 @@
   "checklist_ontario": {
    "effect": "READ"
   },
+  "close_checklist": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 §19 (CLS-001): the close checklist of a fiscal period or one month of it, each item with its state and evidence, the year status, the next transitions with the items that block them and the checklist hash"
+  },
   "company_create": {
    "effect": "CONFIGURE"
   },
@@ -467,6 +471,10 @@
   },
   "workpaper_template_list": {
    "effect": "READ"
+  },
+  "year_status_transition": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 §19 (CLS-001): records one year status transition of a fiscal period against the checklist just shown; FINALIZED locks the period in the product; nothing is posted, paid or filed"
   }
  },
  "worker_routes": {

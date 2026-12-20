@@ -478,7 +478,7 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
                      "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_reference_supersede_guard')")[0]
 
     at20 = defs()
-    assert state() == ("20", 5, 6, 5, True, 1)
+    assert state() == ("21", 5, 6, 5, True, 1)
     assert all("TAX_RETURN" in d or "WP-04 D" in d or "trial_balance_import" in d for d in at20.values())
     res = t.manage("migrate", "--database", "operator", "banking", "0005_wp04_coverage", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -488,7 +488,7 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
     assert "('TRIAL_BALANCE', 'LEDGER', false," in at19["public.tfai_expected_kinds()"]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("20", 5, 6, 5, True, 1) and defs() == at20
+    assert state() == ("21", 5, 6, 5, True, 1) and defs() == at20
     # with a trial balance kept, the reverse is refused and nothing changes
     pw = tmp_path_factory.mktemp("wp04d-pw") / "first.pw"
     pw.write_text(uuid.uuid4().hex)
@@ -501,4 +501,8 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
          columns={"account": "Code", "balance": "Balance"})
     res = t.manage("migrate", "--database", "operator", "banking", "0005_wp04_coverage", check=False)
     assert res.returncode != 0 and "E-REFERENCE-HISTORY" in res.stdout + res.stderr
+    # the later increment E migration (no history of its own) was reversed first; nothing of increment D changed
     assert state() == ("20", 5, 6, 5, True, 1) and defs() == at20
+    res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert state() == ("21", 5, 6, 5, True, 1) and defs() == at20
