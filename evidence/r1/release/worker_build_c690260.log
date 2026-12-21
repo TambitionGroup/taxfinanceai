@@ -1,0 +1,40 @@
+# Worker build (dry run) at c690260044f76581fbe3cb1443a6f9adaac88417
+$ npx wrangler@4.176.0 deploy --dry-run --outdir <scratch>
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.176.0
+────────────────────
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mUSE `cf`, THE CLOUDFLARE CLI[0m
+
+  `cf` 1.0 is now Cloudflare's recommended default CLI.
+  Use it alongside Wrangler for account and platform resource tasks, and find commands in plain language.
+  For Workers, `cf` offers typed configuration and reusable builds.
+  
+  Global install (`npm install -g cf@latest`) or read-only migration preview (`npx cf migrate --dry-run`).
+  Each option requires explicit user approval before running or installing `cf` or changing the project.
+  Read the docs at [4mhttps://developers.cloudflare.com/cf/[0m
+  Set WRANGLER_HIDE_BANNER=true to hide the Wrangler banner.
+
+
+Total Upload: 581.89 KiB / gzip: 141.45 KiB
+Your Worker has access to the following bindings:
+Binding                                      Resource                  
+env.OAUTH_KV (REPLACE_AT_DEPLOY)             KV Namespace              
+env.PUBLIC_ORIGIN ("")                       Environment Variable      
+env.INSTANCE_UID ("")                        Environment Variable      
+env.CONTRACT_DIGEST ("")                     Environment Variable      
+env.SCHEMA_HEAD_MIN ("35")                   Environment Variable      
+env.SCHEMA_HEAD_MAX ("35")                   Environment Variable      
+env.DEPLOY_EPOCH ("1")                       Environment Variable      
+env.DATA_CLASS ("SYNTHETIC")                 Environment Variable      
+
+--dry-run: exiting now.
+exit 0
+# bundle
+total 1592
+-rw-r--r-- 1 root root     113 Dec 21 23:10 README.md
+-rw-r--r-- 1 root root  595852 Dec 21 23:10 index.js
+-rw-r--r-- 1 root root 1028047 Dec 21 23:10 index.js.map
+30443a8b8bbb2c78db66ebd3d12c2b2589b36fedaaa8d8c61e320fe21d2e37cd  <scratch>/wbuildc6/index.js
