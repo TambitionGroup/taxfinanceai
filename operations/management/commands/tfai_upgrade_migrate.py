@@ -76,6 +76,9 @@ SELECT c.relname FROM pg_class c
                      AND (0 = ANY(p.polroles) OR 'tfai_svc'::regrole::oid = ANY(p.polroles))))
  ORDER BY 1
 """
+# the row count of each named public table, by one constant statement (the names are quoted with %I on the server)
+COUNT_SQL = ("SELECT t, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%%I', t), "
+             "false, true, '')))[1]::text::bigint FROM unnest(%s::text[]) AS t")
 USERS_SQL = ("SELECT (SELECT count(*) FROM public.auth_user WHERE is_active), "
              "(SELECT count(DISTINCT user_id) FROM public.tfai_membership WHERE status = 'ACTIVE')")
 
@@ -126,7 +129,7 @@ def inventory(expect_companies=None):
                 "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') "
                 "AND relname = ANY(%s)", [list(listed)]).fetchall()}
             active, members = db.execute(USERS_SQL).fetchone()
-            counts = {t: db.execute(f'SELECT count(*) FROM public."{t}"').fetchone()[0] for t in listed if t in present}
+            counts = dict(db.execute(COUNT_SQL, [[t for t in listed if t in present]]).fetchall())
             db.rollback()
     except (BackupError, psycopg.Error) as e:
         msg = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
