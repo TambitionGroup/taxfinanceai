@@ -88,3 +88,7 @@ Builder evidence for these corrections:
 - R1B-REV-011: `tests/test_wp06_reports.py` (the year slot by required accounts and days; the trial balance or all-account basis; invalid date and undated amount rows refused with their row).
 - R1B-REV-012: the WP-06 tests that make a user decision assert the MCP pending answer and confirm it in the web app (`Inst.dok`, `dok`).
 - R1B-REV-013: `tests/test_wp03_dependency.py::test_an_approved_proposal_needs_reconfirmation_and_a_posted_one_is_flagged_approved_stale` and the migration test.
+
+## 5. Owner QA run at the corrected head
+
+The Owner ran `release/qa/qa_run.sh d37cec2` (full, with the QA Worker; no `--k4`, no `--intake`) on the QA Neon project on 2026-12-21 (run `20261221T114449Z`): UPGRADE_MIGRATION, INTERRUPTION_RECOVERY, BACKUP_MATERIALIZATION, RESTORE_VERIFICATION and QA_DEPLOYMENT PASS, schema head 33, every check true, the R0 pre-upgrade archive VERIFIED. The summary is copied unchanged into `evidence/r1b/wp06/qa_run_owner_20261221T114449Z.log`. It covers WP-04, WP-05 and WP-06 together (#63's head contains #61 and #62). AT-057, AT-058 and AT-059 stay builder and CI evidence because the QA instance is synthetic (Owner choice of 2026-12-20). Builder evidence relayed from the Owner's terminal, not independent verification.
