@@ -4,7 +4,7 @@
 |---|---|
 | Document | TFAI-DEPLOY-R1-001, revision 0.3 (2026-12-21). PROPOSED: waits for the Owner's confirmation in the project thread. Rev 0.2: nightly backup set-up moved to before the first real data (Owner statement of 2026-12-21 14:54 UTC, below). Rev 0.3: the release check TFAI-RR-REL-R1-001 (PR #65): a retained restore branch and a rehearsed rollback (REL-R1-REV-006), the no-data check before the fence (REL-R1-REV-007), the Worker configuration and build checked before the upgrade (REL-R1-REV-008), schema head 34 (REL-R1-REV-001 to -004) |
 | Authority | TFAI-DEC-REL-R1-001 (release authorization, 2026-12-21); TFAI-DEC-R1B-001 point 5 (one release, its gates) |
-| Release commit | The merge on main of the release check corrections (branch `fix/rel-r1-review`); named here when merged. Schema head 4 (R0, tag `v0.1.0-phase1`) to 34. `a80a2cf` (head 33) was the release commit of rev 0.1 and 0.2 |
+| Release commit | `1a101a5` on main (merge of PR #66, the release check corrections; TFAI-DEC-REL-R1-001 amendment 1). Schema head 4 (R0, tag `v0.1.0-phase1`) to 34. `a80a2cf` (head 33) was the release commit of rev 0.1 and 0.2 |
 | Release record | `release/R1/TFAI_Release_Record.json` (OPS-007); evidence in `evidence/r1/release/` |
 | Procedures used | `release/upgrade.md` (upgrade.sh, rollback.sh), `docs/runbook/TFAI_Runbook.md` §5 (deploy) and §8 (operations), `docs/runbook/TFAI_K4_Backup_Setup.md`, `docs/runbook/TFAI_K4_Intake_Setup.md` |
 | Who | Every production step: the Owner (Operator environment in WSL Ubuntu-24.04, Neon Console, Cloudflare, Google Drive). The builder prepares, checks the outputs the Owner pastes back, and reads production only through the MCP connector after the deployment (step F). The builder never changes production |

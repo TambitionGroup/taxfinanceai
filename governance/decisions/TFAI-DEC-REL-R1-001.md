@@ -25,3 +25,7 @@ Related: TFAI-DEC-R1B-001 (point 5: one release for R1a and R1b part 1, its gate
 - During the upgrade the production instance is fenced (`E-MAINTENANCE` for every mutating tool) for a few minutes; the R0 Worker refuses every database action once the migrations commit, until the new Worker is deployed (H-01 binding).
 - The tool-catalogue digest changes, so the Claude and ChatGPT connections are refreshed after the deployment (H-07).
 - The nightly encrypted backup to Drive (WP-09a) starts only after its K4 set-up in the Owner's production Drive; its set-up comes before the first real data (deployment plan rev 0.2: the Owner states production holds no Owner data, project thread 2026-12-21 14:54 UTC); until the first set is verified, the RPO rests on the verified pre-upgrade archive.
+
+## Amendment 1 (2026-12-21): release commit after the release check
+
+The independent release check TFAI-RR-REL-R1-001 (ChatGPT, PR #65, 17:22 UTC) required changes (REL-R1-REV-001 to -008). The builder's corrections were merged by the Owner as PR #66 (merge `1a101a5`, 19:23 UTC); they stay inside the released packets and the upgrade tooling and add no scope. The release commit of decision point 1 is therefore `1a101a5` on main, from schema head 4 to schema head **34**; `a80a2cf` (head 33) is superseded. The release record is rebuilt at `1a101a5`, with the Owner's QA run and rollback rehearsal at that commit (deployment plan rev 0.3, gates A-2 and A-4). Points 2 to 5 are unchanged.
