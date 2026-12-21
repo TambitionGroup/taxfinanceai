@@ -620,21 +620,21 @@ REVOKE ALL ON public.tfai_user_decision FROM PUBLIC;
 GRANT SELECT, INSERT ON public.tfai_user_decision TO tfai_svc;
 GRANT UPDATE (subject, subject_sha256, preview, preview_sha256, decision_sha256, state, preview_txid, decided_by_id,
               decided_at, reason, result) ON public.tfai_user_decision TO tfai_svc;
-GRANT DELETE ON public.tfai_user_decision TO tfai_svc;  -- a PREVIEW row of the same transaction only (guard below)
 GRANT DELETE ON public.tfai_user_decision TO tfai_bk_owner;  -- FU-33 (b) step 6: the Owner's reset only
 
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 
--- a decision's identity and request never change; PREVIEW -> PENDING (or removed in its own transaction, when the same
--- request is pending already), PENDING -> CONFIRMED or DECLINED, nothing after
+-- a decision's identity and request never change; PENDING -> CONFIRMED or DECLINED, nothing after. A PREVIEW row
+-- exists only inside the dry run's subtransaction, which is always rolled back; nothing deletes a decision (product
+-- rule 5) but the Owner's reset
 CREATE FUNCTION public.tfai_user_decision_guard() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    IF OLD.state = 'PREVIEW' AND OLD.preview_txid = txid_current() OR public.tfai_reset_clearing(OLD.company_id) THEN
+    IF public.tfai_reset_clearing(OLD.company_id) THEN
       RETURN OLD;
     END IF;
     RAISE EXCEPTION 'E-IMMUTABLE' USING ERRCODE = 'TFA01';
@@ -643,8 +643,7 @@ BEGIN
          NEW.proposed_at)
      IS DISTINCT FROM ROW(OLD.company_id, OLD.id, OLD.tool, OLD.input, OLD.input_sha256, OLD.proposed_by_id,
                           OLD.proposed_via, OLD.proposed_at)
-     OR NOT ((OLD.state = 'PREVIEW' AND NEW.state = 'PENDING')
-             OR (OLD.state = 'PENDING' AND NEW.state IN ('CONFIRMED', 'DECLINED')
+     OR NOT ((OLD.state = 'PENDING' AND NEW.state IN ('CONFIRMED', 'DECLINED')
                  AND ROW(NEW.subject, NEW.subject_sha256, NEW.preview, NEW.preview_sha256, NEW.decision_sha256)
                      IS NOT DISTINCT FROM ROW(OLD.subject, OLD.subject_sha256, OLD.preview, OLD.preview_sha256,
                                               OLD.decision_sha256))) THEN
@@ -690,17 +689,20 @@ AS $fn$
 $fn$;
 
 -- must this call wait for the user? An AI host's call (any verified channel but APP) does, unless it runs inside the
--- dry run of a pending decision in this very transaction
+-- dry run of a pending decision in this very transaction, for the context company. Definer only to read that one
+-- row's existence; it returns a boolean and reads nothing of any company.
 CREATE FUNCTION public.tfai_user_decision_gate() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
   SELECT session_user = 'tfai_app' AND public.tfai_call_kind() IS DISTINCT FROM 'APP'
          AND NOT EXISTS (SELECT 1 FROM public.tfai_user_decision d
-                          WHERE d.state = 'PREVIEW' AND d.preview_txid = txid_current())
+                          WHERE d.state = 'PREVIEW' AND d.preview_txid = txid_current()
+                            AND d.company_id = public.tfai_ctx_company_id())
 $fn$;
 
--- step 1 of a proposal: the PREVIEW row of this transaction (the dry run's gate opens on it)
+-- step 1 of a proposal, inside the dry run's subtransaction: the PREVIEW row the dry run's gate opens on; it is rolled
+-- back with the dry run
 CREATE FUNCTION public.tfai_user_decision_open(p_company uuid, p_user bigint, p_tool text, p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -722,8 +724,10 @@ BEGIN
 END
 $fn$;
 
--- step 2: the preview is kept with the subject as it stands; the same request pending already is returned instead
-CREATE FUNCTION public.tfai_user_decision_ready(p_company uuid, p_user bigint, p_id uuid, p_preview jsonb) RETURNS jsonb
+-- step 2, after the dry run: the request is kept as PENDING with the subject as it stands and the preview; the same
+-- request pending already (same tool, input and subject) is returned instead
+CREATE FUNCTION public.tfai_user_decision_ready(p_company uuid, p_user bigint, p_tool text, p jsonb, p_preview jsonb)
+RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
@@ -731,27 +735,29 @@ DECLARE
   d public.tfai_user_decision;
   e public.tfai_user_decision;
   v_subj jsonb;
+  v_id uuid := gen_random_uuid();
+  v_in text := public.tfai_user_decision_sha(p);
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
-  SELECT * INTO d FROM public.tfai_user_decision
-   WHERE company_id = p_company AND id = p_id AND state = 'PREVIEW' AND preview_txid = txid_current() FOR UPDATE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'tfai_user_decision_ready: no preview %', p_id; END IF;
-  v_subj := public.tfai_user_decision_subject(p_company, d.tool, d.input);
+  IF NOT EXISTS (SELECT 1 FROM public.tfai_user_decision_tool t WHERE t.tool = p_tool) THEN
+    RAISE EXCEPTION 'tfai_user_decision_ready: % is not a user-reserved tool', p_tool;
+  END IF;
+  v_subj := public.tfai_user_decision_subject(p_company, p_tool, p);
   SELECT * INTO e FROM public.tfai_user_decision x
-   WHERE x.company_id = p_company AND x.tool = d.tool AND x.input_sha256 = d.input_sha256
+   WHERE x.company_id = p_company AND x.tool = p_tool AND x.input_sha256 = v_in
      AND x.subject_sha256 = public.tfai_user_decision_sha(v_subj) AND x.state = 'PENDING';
   IF FOUND THEN
-    DELETE FROM public.tfai_user_decision WHERE company_id = p_company AND id = d.id;
     RETURN jsonb_build_object('outcome', 'AWAITING_USER_CONFIRMATION', 'coalesced', true)
            || public.tfai_user_decision_json(e, 'UNCHANGED');
   END IF;
-  UPDATE public.tfai_user_decision
-     SET subject = v_subj, subject_sha256 = public.tfai_user_decision_sha(v_subj), preview = p_preview,
-         preview_sha256 = public.tfai_user_decision_sha(p_preview), state = 'PENDING', preview_txid = NULL,
-         decision_sha256 = encode(sha256(convert_to(concat_ws('|', d.id, d.tool, d.input_sha256,
-                                   public.tfai_user_decision_sha(v_subj), public.tfai_user_decision_sha(p_preview)),
-                                   'UTF8')), 'hex')
-   WHERE company_id = p_company AND id = d.id
+  INSERT INTO public.tfai_user_decision (company_id, id, tool, input, input_sha256, subject, subject_sha256, preview,
+                                         preview_sha256, decision_sha256, state, preview_txid, proposed_by_id,
+                                         proposed_via, proposed_at)
+  VALUES (p_company, v_id, p_tool, p, v_in, v_subj, public.tfai_user_decision_sha(v_subj), p_preview,
+          public.tfai_user_decision_sha(p_preview),
+          encode(sha256(convert_to(concat_ws('|', v_id, p_tool, v_in, public.tfai_user_decision_sha(v_subj),
+                                             public.tfai_user_decision_sha(p_preview)), 'UTF8')), 'hex'),
+          'PENDING', NULL, p_user, coalesce(public.tfai_call_kind(), 'SQL'), public.tfai_clock())
   RETURNING * INTO d;
   PERFORM public.tfai_audit(p_company, p_user, 'USER_DECISION_PROPOSED', 'user_decision:' || d.id,
                             jsonb_build_object('tool', d.tool, 'proposed_via', d.proposed_via,
@@ -773,15 +779,15 @@ DECLARE
   v_detail text;
 BEGIN
   IF NOT public.tfai_user_decision_gate() THEN RETURN NULL; END IF;
-  o := public.tfai_user_decision_open(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p_tool, p);
-  BEGIN
+  BEGIN  -- the dry run: the PREVIEW row and everything the tool does are rolled back
+    o := public.tfai_user_decision_open(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p_tool, p);
     EXECUTE format('SELECT public.%I($1)', o ->> 'fn') INTO v_preview USING p;
     RAISE EXCEPTION 'tfai dry run' USING ERRCODE = 'TFADR', DETAIL = coalesce(v_preview, 'null'::jsonb)::text;
   EXCEPTION WHEN SQLSTATE 'TFADR' THEN
     GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
   END;
-  RETURN public.tfai_user_decision_ready(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(),
-                                         (o ->> 'decision_id')::uuid, v_detail::jsonb);
+  RETURN public.tfai_user_decision_ready(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p_tool, p,
+                                         v_detail::jsonb);
 END
 $fn$;
 
@@ -986,14 +992,14 @@ $do$;
 REVOKE ALL ON FUNCTION public.tfai_user_decision_guard(), public.tfai_user_decision_sha(jsonb),
   public.tfai_user_decision_subject(uuid, text, jsonb), public.tfai_user_decision_json(public.tfai_user_decision, text),
   public.tfai_user_decision_gate(), public.tfai_user_decision_open(uuid, bigint, text, jsonb),
-  public.tfai_user_decision_ready(uuid, bigint, uuid, jsonb), public.tfai_user_act(text, jsonb),
+  public.tfai_user_decision_ready(uuid, bigint, text, jsonb, jsonb), public.tfai_user_act(text, jsonb),
   public.tfai_user_decision_list_do(uuid, jsonb), public.tfai_user_decision_claim(uuid, bigint, jsonb),
   public.tfai_user_decision_done(uuid, bigint, uuid, jsonb), public.tfai_user_decision_decline_do(uuid, bigint, jsonb),
   public.tfai_tool_decision_list(jsonb), public.tfai_tool_decision_confirm(jsonb),
   public.tfai_tool_decision_decline(jsonb), public.tfai_decision_subject_year_status(uuid, jsonb),
   public.tfai_decision_subject_expected_mark(uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_user_decision_gate(), public.tfai_user_decision_open(uuid, bigint, text, jsonb),
-  public.tfai_user_decision_ready(uuid, bigint, uuid, jsonb), public.tfai_user_act(text, jsonb),
+  public.tfai_user_decision_ready(uuid, bigint, text, jsonb, jsonb), public.tfai_user_act(text, jsonb),
   public.tfai_user_decision_list_do(uuid, jsonb), public.tfai_user_decision_claim(uuid, bigint, jsonb),
   public.tfai_user_decision_done(uuid, bigint, uuid, jsonb), public.tfai_user_decision_decline_do(uuid, bigint, jsonb),
   public.tfai_tool_decision_list(jsonb), public.tfai_tool_decision_confirm(jsonb),
