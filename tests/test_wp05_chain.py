@@ -109,13 +109,13 @@ def test_reconciliation_rules_are_versioned_validated_and_set_with_a_reason(rw):
                 {"ledger_accounts": {str(uuid.uuid4()): "1010"}}, {"unknown": 1}):
         assert i.code(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=bad,
                       reason="Synthetic rules") == "E-INPUT", bad
-    v1 = i.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=rules, reason="Synthetic rules")
+    v1 = i.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=rules, reason="Synthetic rules")
     assert v1["version_no"] == before + 1
     assert (v1["tolerances"], v1["materiality"], v1["ledger_accounts"]) == (
         {"CAD": "0.00", "USD": "0.05"}, "100.00", {bk.acct: "1010", usd: "1020"})
     assert v1["fx_rates"] == [{"currency": "USD", "rate": "1.3650", "rate_date": "2026-03-31",
                                "source": "Synthetic central bank daily rate"}]
-    v2 = i.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(rules, materiality="50.00"),
+    v2 = i.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(rules, materiality="50.00"),
               reason="Lower materiality")
     assert (v2["version_no"], v2["materiality"]) == (before + 2, "50.00")
     # the earlier version stays as it was

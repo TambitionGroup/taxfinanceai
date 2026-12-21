@@ -47,7 +47,7 @@ CREATE TABLE public.tfai_intake_run (
   FOREIGN KEY (company_id, period_id) REFERENCES public.tfai_fiscal_period (company_id, id),
   FOREIGN KEY (company_id, request_id) REFERENCES public.tfai_intake_request (company_id, id),
   FOREIGN KEY (company_id, repeats_run_id) REFERENCES public.tfai_intake_run (company_id, id),
-  CHECK (retrieve_from <= retrieve_to AND retrieve_to - retrieve_from <= 1100),
+  CHECK (retrieve_from <= retrieve_to),  -- no fixed lookback limit (OD-038; R1B-REV-008)
   CHECK ((mode = 'RE_INTAKE') = (repeats_run_id IS NOT NULL)),
   CHECK ((state = 'CLOSED') = (closed_at IS NOT NULL AND closed_by_id IS NOT NULL AND summary IS NOT NULL))
 );
@@ -261,7 +261,8 @@ BEGIN
   -- the retrieval window (YIN-010: it may start before the period; window and attribution stay separate)
   v_from := coalesce(public.tfai_intake_run_date(p, 'retrieve_from'), per.start_date);
   v_to := coalesce(public.tfai_intake_run_date(p, 'retrieve_to'), per.end_date);
-  IF v_from > v_to OR v_to - v_from > 1100 OR v_to < per.start_date OR v_from > per.end_date THEN
+  -- OD-038 (R1B-REV-008): no fixed lookback limit; the window only has to meet the period
+  IF v_from > v_to OR v_to < per.start_date OR v_from > per.end_date THEN
     RAISE EXCEPTION 'E-INPUT-WINDOW' USING ERRCODE = 'TFA01',
       DETAIL = jsonb_build_object('retrieve_from', v_from, 'retrieve_to', v_to, 'period', per.label)::text;
   END IF;

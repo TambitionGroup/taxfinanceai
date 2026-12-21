@@ -5,7 +5,8 @@ GRANT CREATE ON SCHEMA public TO tfai_svc;  -- CREATE OR REPLACE below needs it
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the table is visible to the K3 role
 DO $chk$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_recon_rules) OR EXISTS (SELECT 1 FROM public.tfai_statement WHERE record_id IS NOT NULL) THEN
+  IF EXISTS (SELECT 1 FROM public.tfai_recon_rules) OR EXISTS (SELECT 1 FROM public.tfai_user_decision
+                                                                  WHERE tool = 'reconciliation_rules_set') OR EXISTS (SELECT 1 FROM public.tfai_statement WHERE record_id IS NOT NULL) THEN
     RAISE EXCEPTION 'E-RECON-HISTORY: reconciliation rules or statements from readings exist; the WP-05 increment A migration is not reversed';
   END IF;
 END
@@ -43,6 +44,7 @@ END
 $fn$;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+DELETE FROM public.tfai_user_decision_tool WHERE tool = 'reconciliation_rules_set';
 DELETE FROM public.tfai_tool WHERE name IN ('reconciliation_rules_set', 'reconciliation_rules_get');
 UPDATE public.tfai_tool SET description = replace(description, ' A confirmed reading of a PDF bank or card statement is imported with record_id. '
                      || 'An import without a closing balance is held (INCOMPLETE_STATEMENT) and records nothing.', '')
@@ -50,6 +52,7 @@ UPDATE public.tfai_tool SET description = replace(description, ' A confirmed rea
 DROP TRIGGER tfai_statement_chain ON public.tfai_statement;
 DROP FUNCTION public.tfai_statement_chain_check(), public.tfai_statement_chain(uuid, uuid),
   public.tfai_tool_reconciliation_rules_set(jsonb), public.tfai_tool_reconciliation_rules_get(jsonb),
+  public.tfai_decision_subject_recon_rules(uuid, jsonb),
   public.tfai_statement_from_reading(jsonb), public.tfai_reading_minor(text, text),
   public.tfai_statement_reading_do(uuid, uuid), public.tfai_statement_hold_do(uuid, uuid, jsonb),
   public.tfai_recon_rules_set_do(uuid, bigint, jsonb),

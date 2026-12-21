@@ -647,12 +647,15 @@ describe('WP-05 tools through the Worker', () => {
     const rules = { tolerances: { CAD: '0.01' }, materiality: '25.00' };
     const noReason = await tool(owner, 'reconciliation_rules_set', { company_id: cid, rules });
     assert.deepEqual([noReason.isError, noReason.structuredContent.code], [true, 'E-INPUT-REASON']);
+    // R1B-REV-012: the rules are the user's decision; through the Worker (an AI host) the call awaits the user's
+    // confirmation in the web app and changes nothing
     const set = (await tool(owner, 'reconciliation_rules_set', { company_id: cid, rules,
       reason: 'Synthetic Worker rules' })).structuredContent;
-    assert.deepEqual([set.ok, set.version_no, set.tolerances, set.materiality],
-      [true, before.version_no + 1, { CAD: '0.01' }, '25.00']);
+    assert.deepEqual([set.ok, set.outcome, set.tool, set.state, set.confirm_in],
+      [true, 'AWAITING_USER_CONFIRMATION', 'reconciliation_rules_set', 'PENDING', 'the web app, view Decisions'],
+      JSON.stringify(set));
     const after = (await tool(owner, 'reconciliation_rules_get', { company_id: cid })).structuredContent;
-    assert.deepEqual(after, set);
+    assert.deepEqual(after, before);
     const docs = (await tool(owner, 'supplier_document_get', { company_id: cid })).structuredContent;
     assert.deepEqual([docs.ok, Array.isArray(docs.documents)], [true, true]);
     const missing = await tool(owner, 'supplier_document_get', { company_id: cid, document_id: crypto.randomUUID() });

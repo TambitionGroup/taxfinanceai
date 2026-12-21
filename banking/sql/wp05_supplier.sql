@@ -739,12 +739,29 @@ BEGIN
 END
 $fn$;
 
+-- R1B-REV-012: a class and payer set with the user's reason are the user's decision; classing again from the
+-- statement lines on record is not
+CREATE FUNCTION public.tfai_decision_subject_supdoc_class(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('document_id', p ->> 'document_id',
+    'class', (SELECT jsonb_build_object('version_no', c.version_no, 'class', c.class, 'payer', c.payer, 'basis', c.basis)
+                FROM public.tfai_supplier_doc_class c WHERE c.company_id = p_company
+                 AND c.document_id = public.tfai_uuid(p ->> 'document_id') ORDER BY c.version_no DESC LIMIT 1))
+$fn$;
+
 CREATE FUNCTION public.tfai_tool_supplier_document_classify(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+DECLARE v jsonb;
 BEGIN
   PERFORM public.tfai_require('EDIT_DRAFT');
+  IF p ? 'class' THEN  -- R1B-REV-012
+    v := public.tfai_user_act('supplier_document_classify', p);
+    IF v IS NOT NULL THEN RETURN v; END IF;
+  END IF;
   RETURN public.tfai_supdoc_classify_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
@@ -790,7 +807,8 @@ REVOKE ALL ON FUNCTION public.tfai_remuneration_words(text),
   public.tfai_supdoc_classify_do(uuid, bigint, jsonb), public.tfai_supdoc_propose_plan_do(uuid, bigint, jsonb),
   public.tfai_supdoc_propose_link_do(uuid, bigint, uuid, uuid, integer), public.tfai_supdoc_get_do(uuid, jsonb),
   public.tfai_tool_supplier_document_register(jsonb), public.tfai_tool_supplier_document_classify(jsonb),
-  public.tfai_tool_supplier_document_propose(jsonb), public.tfai_tool_supplier_document_get(jsonb) FROM PUBLIC;
+  public.tfai_tool_supplier_document_propose(jsonb), public.tfai_tool_supplier_document_get(jsonb),
+  public.tfai_decision_subject_supdoc_class(uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_supdoc_register_do(uuid, bigint, jsonb),
   public.tfai_supdoc_classify_do(uuid, bigint, jsonb), public.tfai_supdoc_propose_plan_do(uuid, bigint, jsonb),
   public.tfai_supdoc_propose_link_do(uuid, bigint, uuid, uuid, integer), public.tfai_supdoc_get_do(uuid, jsonb),
@@ -824,6 +842,9 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
    'IMPORT_SOURCES', false, true, '{document_id}',
    'A supplier document with its values, class history head, open exceptions and proposals; without document_id, '
    || 'the list of the company''s supplier documents.');
+
+INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES  -- R1B-REV-012
+  ('supplier_document_classify', 'tfai_decision_subject_supdoc_class', 'WP-05');
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 27;
 UPDATE public.tfai_instance SET schema_head = 27;

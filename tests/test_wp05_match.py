@@ -83,7 +83,7 @@ def mw(tmp_path_factory, bootstrapped):
     snap = bk.snapshot(ledger_rows(LEDGER))
     rules = {"tolerances": {"CAD": "2.50"}, "materiality": "100.00",
              "ledger_accounts": {bk.acct: CHQ, save: SAV}, "fx_rates": []}
-    inst.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=rules, reason="Synthetic reconciliation rules")
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=rules, reason="Synthetic reconciliation rules")
 
     def line(st, text):
         return str(inst.sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s AND description = %s",
@@ -98,6 +98,15 @@ def mw(tmp_path_factory, bootstrapped):
 def by_line(run):
     """item of each bank line, by line id"""
     return {ln["line_id"]: it for it in run["items"] for ln in it["lines"]}
+
+
+def confirm_all(bk, r):
+    """Confirm every proposed match of run ``r`` (FSD Annex B §20: every match is confirmed by the user before the
+    report can be COMPLETE; R1B-REV-001)."""
+    for (item_id,) in bk.i.sql("SELECT id FROM tfai_recon_item WHERE run_id = %s AND "
+                               "tfai_recon_item_state(company_id, id, class) = 'PROPOSED' ORDER BY item_no",
+                               [r["run_id"]]):
+        bk.i.dok(bk.owner, "match_resolve", company_id=bk.cid, item_id=str(item_id), decision="CONFIRM")
 
 
 def memo_of(i, row_id):
@@ -159,21 +168,21 @@ def test_decisions_and_reruns_keep_the_list(mw):
     # passes 3 and 5 are confirmed one by one, never in a batch
     assert i.code(bk.owner, "match_resolve", company_id=bk.cid, items=batch + [split["item_id"]],
                   decision="CONFIRM") == "E-INPUT"
-    out = i.ok(bk.owner, "match_resolve", company_id=bk.cid, items=batch, decision="CONFIRM")
+    out = i.dok(bk.owner, "match_resolve", company_id=bk.cid, items=batch, decision="CONFIRM")
     assert [x["state"] for x in out["items"]] == ["CONFIRMED"] * 3
-    i.ok(bk.owner, "match_resolve", company_id=bk.cid, item_id=split["item_id"], decision="CONFIRM")
+    i.dok(bk.owner, "match_resolve", company_id=bk.cid, item_id=split["item_id"], decision="CONFIRM")
     # an unmatched item is not confirmed; it leaves the list only by a disposition with a reason
     assert i.code(bk.owner, "match_resolve", company_id=bk.cid, item_id=fee["item_id"], decision="CONFIRM") == \
         "E-STATE-TRANSITION"
     assert i.code(bk.owner, "match_resolve", company_id=bk.cid, item_id=fee["item_id"], decision="DISPOSITION") == \
         "E-INPUT-REASON"
-    d = i.ok(bk.owner, "match_resolve", company_id=bk.cid, item_id=fee["item_id"], decision="DISPOSITION",
+    d = i.dok(bk.owner, "match_resolve", company_id=bk.cid, item_id=fee["item_id"], decision="DISPOSITION",
              reason="Bank fee to be booked in the ledger", evidence="Synthetic statement page 2")["items"][0]
     assert d["state"] == "DISPOSITIONED" and d["decisions"][0]["reason"] == "Bank fee to be booked in the ledger"
     # the user rejects the tolerance match: a reason is required; the pair is not proposed again
     assert i.code(bk.owner, "match_resolve", company_id=bk.cid, item_id=tol["item_id"], decision="REJECT") == \
         "E-INPUT-REASON"
-    i.ok(bk.owner, "match_resolve", company_id=bk.cid, item_id=tol["item_id"], decision="REJECT",
+    i.dok(bk.owner, "match_resolve", company_id=bk.cid, item_id=tol["item_id"], decision="REJECT",
          reason="Different invoice: the 400.00 row is another supplier")
     # decisions do not change the run, a rejection changes its inputs: the rerun is run 2
     run2 = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-03")
@@ -195,7 +204,7 @@ def test_decisions_and_reruns_keep_the_list(mw):
     assert i.code(bk.owner, "match_resolve", company_id=bk.cid, item_id=it[ids["CONTRACTOR"]]["item_id"],
                   decision="DISPOSITION", reason="Late decision") == "E-RECON-STALE"
     # a reclassification changes the inputs (BNK-011: dependants are stale): the next run is run 3, same items
-    i.ok(bk.owner, "line_classify", company_id=bk.cid, line_id=ids["MONTHLY FEE"], reason="Bank service charge",
+    i.dok(bk.owner, "line_classify", company_id=bk.cid, line_id=ids["MONTHLY FEE"], reason="Bank service charge",
          **{"class": "OPERATING_EXPENSE"})
     run3 = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-03")
     assert run3["run_no"] == 3 and run3["classes"] == run2["classes"]
@@ -212,7 +221,7 @@ def test_tolerance_zero_and_materiality_refuse_a_difference(tmp_path_factory, bo
     # no ledger account for the account, then no journal export covering the month: refused
     assert i.code(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-05") == \
         "E-ACCOUNT-UNMAPPED"
-    i.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic rules, default tolerance",
+    i.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic rules, default tolerance",
          rules={"tolerances": {}, "ledger_accounts": {bk.acct: CHQ}, "fx_rates": []})
     assert i.code(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-05") == \
         "E-SNAPSHOT-NONE"
@@ -222,7 +231,7 @@ def test_tolerance_zero_and_materiality_refuse_a_difference(tmp_path_factory, bo
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-05")
     assert run["classes"] == {"BANK_ONLY": 2, "LEDGER_ONLY": 2}  # tolerance 0: a 0.01 difference is not matched
     # tolerance 500.00 but materiality 100.00: 0.01 matched with its difference, 300.00 never
-    i.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic rules, wide tolerance",
+    i.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic rules, wide tolerance",
          rules={"tolerances": {"CAD": "500.00"}, "materiality": "100.00", "ledger_accounts": {bk.acct: CHQ},
                 "fx_rates": []})
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-05")

@@ -212,3 +212,23 @@ def test_the_same_reading_again_is_a_no_op_and_a_different_one_is_a_fact_conflic
     # the receipt is dated by its own issue date
     assert super_sql("SELECT tfai_source_document_date(%s, %s)", [a, src["source_id"]])[0][0] == {
         "date": "2026-04-03", "start": None, "basis": "EXTRACTED_ISSUE_DATE"}
+
+
+# ---------------------------------------------------------------- YIN-010, OD-038 (R1B-REV-008)
+@pytest.mark.req("YIN-010")
+def test_a_retrieval_window_has_no_fixed_lookback_limit_and_a_repeat_start_adds_nothing(users):
+    """R1B-REV-008: OD-038 says "no fixed lookback limit". A window four years before the period is accepted, the old
+    document in it is registered but attributed to no period of the company (never to 2026), and the same start again joins the open run
+    without adding anything."""
+    u = users["u"]
+    co = company_with_account(users)
+    old = statement(users, co, "2022-03-01", "2022-03-31", "2022-03-15")
+    mine = statement(users, co, "2026-01-01", "2026-01-31", "2026-01-15")
+    run = start(u["OWNER-A"], co["cid"], mode="CURRENT_YEAR", period_date="2026-01-15", retrieve_from="2022-01-01")
+    assert (run["retrieve_from"], run["retrieve_to"]) == ("2022-01-01", "2026-12-31")  # 1,825 days: no 1,100-day cap
+    by_src = {d["source_id"]: d for d in run["documents"]}
+    assert set(by_src) == {old, mine}
+    assert by_src[old]["attribution"] == "NO_PERIOD" and by_src[mine]["attribution"] == "THIS_PERIOD"  # 2022: no period
+    again = start(u["OWNER-A"], co["cid"], mode="CURRENT_YEAR", period_date="2026-06-01", retrieve_from="2022-01-01")
+    assert (again["run_id"], again["coalesced"], again["counts"]) == (run["run_id"], True, run["counts"])
+    assert super_sql("SELECT count(*) FROM tfai_intake_run WHERE company_id = %s", [co["cid"]]) == [(1,)]

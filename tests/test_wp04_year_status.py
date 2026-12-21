@@ -12,7 +12,7 @@ import pytest
 
 from .b19_world import Inst
 from .conftest import super_sql, synth_email
-from .mcp import call, code, ok
+from .mcp import call, code, decide, ok
 from .test_h1_sources import register
 from .test_wp01_settings import account, full, new_company, users  # noqa: F401
 from .test_wp04_coverage import MONTHS, card, monthly, run_and_close, statement, world
@@ -35,7 +35,7 @@ def step(fx, cid, to_state, sha=None, **kw):
     """One transition of FY2026 with the hash of the checklist just read (unless one is given)."""
     if sha is None:
         sha = checklist(fx, cid)["checklist_sha256"]
-    return call(fx["u"]["OWNER-A"], "year_status_transition", company_id=cid, period_date="2026-06-15",
+    return decide(fx["u"]["OWNER-A"], "year_status_transition", company_id=cid, period_date="2026-06-15",
                 to_state=to_state, checklist_sha256=sha, **kw)
 
 
@@ -150,7 +150,7 @@ def test_a_step_is_refused_while_an_item_it_needs_is_not_satisfied_and_the_refus
                 to_state="RECONCILED", checklist_sha256=checklist(users, cid)["checklist_sha256"]) == "E-STATE-TRANSITION"
     res = step(users, cid, "INTAKE_COMPLETE", sha="0" * 64)
     assert (res["ok"], res["code"], res.get("field")) == (False, "E-CHECKLIST-CHANGED", "checklist_sha256")
-    res = call(users["u"]["OWNER-A"], "year_status_transition", company_id=cid, period_date="2026-06-15",
+    res = decide(users["u"]["OWNER-A"], "year_status_transition", company_id=cid, period_date="2026-06-15",
                to_state="INTAKE_COMPLETE")
     assert (res["ok"], res["code"]) == (False, "E-CHECKLIST-CHANGED")
     res = step(users, cid, "INTAKE_COMPLETE")
@@ -274,16 +274,18 @@ def test_the_migration_is_reversible_only_while_no_transition_exists(tmp_path_fa
                      "AND column_name = 'schema_head'), "
                      "(SELECT count(*) FROM pg_class WHERE relname = 'tfai_year_status'), "
                      "(SELECT count(*) FROM tfai_tool WHERE name IN ('close_checklist', 'year_status_transition')), "
-                     "(SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text = 'tfai_year_status'), "
+                     "(SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text = 'tfai_year_status') "
+                     "+ (SELECT count(*) FROM pg_class WHERE relname IN ('tfai_user_decision', "
+                     "'tfai_user_decision_tool')), "
                      "position('''items''' IN pg_get_functiondef('public.tfai_refusal_detail(text)'::regprocedure)) > 0")[0]
 
-    assert state() == ("33", 1, 2, 1, True)
+    assert state() == ("33", 1, 2, 3, True)
     res = t.manage("migrate", "--database", "operator", "banking", "0006_wp04_reference", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("20", 0, 0, 0, False)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("33", 1, 2, 1, True)
+    assert state() == ("33", 1, 2, 3, True)
     # with a transition kept, the reverse is refused and nothing changes
     pw = tmp_path_factory.mktemp("wp04e-pw") / "first.pw"
     pw.write_text(uuid.uuid4().hex)
@@ -298,5 +300,5 @@ def test_the_migration_is_reversible_only_while_no_transition_exists(tmp_path_fa
           f"'INTAKE_COMPLETE', 'FORWARD', '[]', '{'0' * 64}', (SELECT min(id) FROM auth_user), now()); COMMIT")
     res = t.manage("migrate", "--database", "operator", "banking", "0006_wp04_reference", check=False)
     assert res.returncode != 0 and "E-YEAR-STATUS-HISTORY" in res.stdout + res.stderr
-    assert state() == ("21", 1, 2, 1, True)  # the later increment G migration (no history of its own) was reversed first
+    assert state() == ("21", 1, 2, 3, True)  # the later increment G migration (no history of its own) was reversed first
     assert t.sql("SELECT count(*) FROM tfai_year_status") == [(1,)]

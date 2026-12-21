@@ -78,6 +78,7 @@ CREATE TABLE public.tfai_recon_item (
   reason_class text CHECK (reason_class IN ('BANK_FEE', 'FX_ROUNDING')),
   evidence jsonb NOT NULL CHECK (jsonb_typeof(evidence) = 'object'),
   carried_from uuid,
+  material_sha256 text NOT NULL CHECK (material_sha256 ~ '^[0-9a-f]{64}$'),  -- R1B-REV-003: what a decision is bound to
   PRIMARY KEY (company_id, id),
   UNIQUE (company_id, run_id, item_no),
   FOREIGN KEY (company_id, run_id) REFERENCES public.tfai_recon_run (company_id, id),
@@ -106,16 +107,18 @@ CREATE TABLE public.tfai_recon_decision (
   company_id uuid NOT NULL,
   item_id uuid NOT NULL,
   decision_no integer NOT NULL CHECK (decision_no >= 1),
-  decision text NOT NULL CHECK (decision IN ('CONFIRM', 'REJECT', 'DISPOSITION')),
+  decision text NOT NULL CHECK (decision IN ('CONFIRM', 'REJECT', 'DISPOSITION', 'PAIR')),
   reason text CHECK (length(btrim(reason)) BETWEEN 3 AND 400),
   reason_class text CHECK (reason_class IN ('BANK_FEE', 'FX_ROUNDING')),
   evidence text CHECK (length(btrim(evidence)) BETWEEN 1 AND 400),
   carried_from uuid,
+  pair_group uuid,                      -- R1B-REV-004: the bank-only and ledger-only items the user paired together
   decided_by_id bigint NOT NULL REFERENCES public.auth_user (id),
   decided_at timestamptz NOT NULL,
   PRIMARY KEY (company_id, item_id, decision_no),
   FOREIGN KEY (company_id, item_id) REFERENCES public.tfai_recon_item (company_id, id),
-  CHECK (decision = 'CONFIRM' OR reason IS NOT NULL)
+  CHECK (decision = 'CONFIRM' OR reason IS NOT NULL),
+  CHECK ((decision = 'PAIR') = (pair_group IS NOT NULL))
 );
 
 -- BNK-013: the user's record of a line's foreign-currency evidence, as new versions: the transaction currency and amount
@@ -230,19 +233,20 @@ AS $fn$
    ORDER BY r.run_no DESC LIMIT 1
 $fn$;
 
--- an item's state: matched items PROPOSED, CONFIRMED or REJECTED; the others OPEN or DISPOSITIONED
+-- an item's state: matched items PROPOSED, CONFIRMED or REJECTED; the others OPEN, DISPOSITIONED or PAIRED (R1B-REV-004:
+-- paired by the user with items of the other side)
 CREATE FUNCTION public.tfai_recon_item_state(p_company uuid, p_item uuid, p_class text) RETURNS text
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
   SELECT coalesce((SELECT CASE d.decision WHEN 'CONFIRM' THEN 'CONFIRMED' WHEN 'REJECT' THEN 'REJECTED'
-                                          ELSE 'DISPOSITIONED' END
+                                          WHEN 'PAIR' THEN 'PAIRED' ELSE 'DISPOSITIONED' END
                      FROM public.tfai_recon_decision d WHERE d.company_id = p_company AND d.item_id = p_item
                     ORDER BY d.decision_no DESC LIMIT 1),
                   CASE WHEN p_class LIKE 'MATCHED\_%' THEN 'PROPOSED' ELSE 'OPEN' END)
 $fn$;
 
--- the ledger row fingerprints confirmed in the latest run of every other account and month of the company
+-- the ledger row fingerprints confirmed or paired in the latest run of every other account and month of the company
 CREATE FUNCTION public.tfai_recon_taken(p_company uuid, p_account uuid, p_month date) RETURNS text[]
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -254,7 +258,7 @@ AS $fn$
    WHERE r.company_id = p_company AND (r.account_id, r.month) <> (p_account, p_month)
      AND r.run_no = (SELECT max(x.run_no) FROM public.tfai_recon_run x
                       WHERE x.company_id = r.company_id AND x.account_id = r.account_id AND x.month = r.month)
-     AND public.tfai_recon_item_state(i.company_id, i.id, i.class) = 'CONFIRMED'
+     AND public.tfai_recon_item_state(i.company_id, i.id, i.class) IN ('CONFIRMED', 'PAIRED')
 $fn$;
 
 CREATE FUNCTION public.tfai_recon_item_json(p_company uuid, p_item uuid) RETURNS jsonb
@@ -279,10 +283,11 @@ AS $fn$
                                               ORDER BY m.on_date, m.member_id), '[]')
                       FROM public.tfai_recon_member m WHERE m.company_id = i.company_id AND m.item_id = i.id
                        AND m.side = 'LEDGER'),
-    'evidence', i.evidence, 'carried_from', i.carried_from,
+    'evidence', i.evidence, 'carried_from', i.carried_from, 'material_sha256', i.material_sha256,
     'decisions', (SELECT coalesce(jsonb_agg(jsonb_build_object('decision', d.decision, 'reason', d.reason,
                                                                'reason_class', d.reason_class, 'evidence', d.evidence,
                                                                'carried', d.carried_from IS NOT NULL,
+                                                               'pair_group', d.pair_group,
                                                                'decided_by_id', d.decided_by_id, 'decided_at', d.decided_at)
                                             ORDER BY d.decision_no), '[]')
                     FROM public.tfai_recon_decision d WHERE d.company_id = i.company_id AND d.item_id = i.id))
@@ -381,6 +386,21 @@ END
 $fn$;
 
 -- the inputs of a reconciliation as they are now (also used by the report to tell STALE)
+--   comparison currency   (R1B-REV-002) the currency of the account's ledger rows: the functional currency when rows
+--                         are in it, else the account's own currency when rows are in that; amounts are compared only
+--                         in it. A line in it keeps its amount; a line in another currency is compared at its
+--                         functional-currency value (settlement evidence or a confirmed rate rule, BNK-013) only when
+--                         the comparison currency is the functional currency; otherwise it has no comparable value.
+--                         Rows in another currency are never matched (LEDGER_CURRENCY_MIXED, or LEDGER_CURRENCY_
+--                         UNSUPPORTED when no row is in a usable currency); tolerance in the comparison currency;
+--                         materiality (functional currency) only when that is the comparison currency
+--   outstanding items     (R1B-REV-004) the open bank-only, timing and match-difference lines and the open ledger-only,
+--                         timing and match-difference rows of the latest run of the latest earlier month are carried
+--                         with their origin month until matched, paired or dispositioned
+--   resolved later        (R1B-REV-004) a line or row of this month that a later month's current run confirmed or
+--                         paired is shown as resolved later, with that month, and is never matched again here
+--   The inputs name lines, rows and months, never run or item ids, so running another month again does not make this
+--   month's run stale unless what it reads changed.
 CREATE FUNCTION public.tfai_recon_inputs(p_company uuid, p_account uuid, p_month date) RETURNS jsonb
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -392,6 +412,7 @@ DECLARE
   v_me date := (p_month + interval '1 month')::date - 1;
   snap public.tfai_ledger_snapshot;
   prev public.tfai_recon_run;
+  earlier public.tfai_recon_run;
   v_stids uuid[];
   st public.tfai_statement;
   v_s bigint;
@@ -400,8 +421,16 @@ DECLARE
   v_rej text[] := '{}';
   v_lines jsonb;
   v_rows jsonb;
-  v_carry text[];
+  v_carry_rows jsonb := '[]'::jsonb;
+  v_carry_lines jsonb := '[]'::jsonb;
+  v_crow text[] := '{}';
+  v_cline uuid[] := '{}';
   v_taken text[];
+  v_later_rows jsonb;
+  v_later_lines jsonb;
+  v_rcur text[];
+  v_cmp text;
+  v_cstate text;
   v_func text := coalesce((public.tfai_profile_current(p_company)).fields ->> 'functional_currency', 'CAD');
 BEGIN
   SELECT * INTO acct FROM public.tfai_account WHERE company_id = p_company AND id = p_account;
@@ -421,6 +450,13 @@ BEGIN
   IF NOT FOUND THEN
     PERFORM public.tfai_refuse('E-SNAPSHOT-NONE', jsonb_build_object('field', 'month', 'reason', 'NO_COVERING_SNAPSHOT'));
   END IF;
+  -- R1B-REV-002: the comparison currency
+  SELECT coalesce(array_agg(DISTINCT r.currency ORDER BY r.currency), '{}') INTO v_rcur
+    FROM public.tfai_recon_rows(p_company, snap.id, v_code, acct.kind) r;
+  v_cmp := CASE WHEN cardinality(v_rcur) = 0 OR v_func = ANY (v_rcur) THEN v_func
+                WHEN acct.currency = ANY (v_rcur) THEN acct.currency END;
+  v_cstate := CASE WHEN v_cmp IS NULL THEN 'UNSUPPORTED' WHEN cardinality(v_rcur) > 1 THEN 'MIXED' ELSE 'SINGLE' END;
+  v_cmp := coalesce(v_cmp, v_func);
   prev := public.tfai_recon_latest(p_company, p_account, p_month);
   IF prev.id IS NOT NULL THEN  -- rejected pairs are never proposed again
     v_rej := prev.rejected_pairs || coalesce((
@@ -442,20 +478,72 @@ BEGIN
                                           FROM public.tfai_txn_line l WHERE l.company_id = p_company
                                            AND l.statement_id = st.id AND l.posted_on <= v_me), 0);
   END IF;
-  -- the ledger balance at the month end: available only when the snapshot starts by the account's first statement
+  -- the ledger balance at the month end, in the comparison currency: available only when the snapshot starts by the
+  -- account's first statement
   IF v_first IS NOT NULL AND snap.period_start <= v_first THEN
     v_l := coalesce((SELECT sum(r.signed) FROM public.tfai_recon_rows(p_company, snap.id, v_code, acct.kind) r
-                      WHERE r.entry_date <= v_me), 0);
+                      WHERE r.entry_date <= v_me AND r.currency = v_cmp), 0);
   END IF;
+  -- R1B-REV-004: the outstanding items of the latest run of the latest earlier month
+  SELECT r.* INTO earlier FROM public.tfai_recon_run r
+   WHERE r.company_id = p_company AND r.account_id = p_account AND r.month < p_month
+   ORDER BY r.month DESC, r.run_no DESC LIMIT 1;
+  IF earlier.id IS NOT NULL THEN
+    SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.member_id,
+                                                 'origin_month', coalesce(i.evidence #>> '{outstanding,origin_month}',
+                                                                          to_char(earlier.month, 'YYYY-MM')))
+                              ORDER BY m.on_date, m.member_id), '[]'::jsonb)
+      INTO v_carry_lines
+      FROM public.tfai_recon_item i JOIN public.tfai_recon_member m
+        ON m.company_id = i.company_id AND m.item_id = i.id AND m.side = 'BANK'
+     WHERE i.company_id = p_company AND i.run_id = earlier.id
+       AND i.class IN ('BANK_ONLY', 'TIMING_DIFFERENCE', 'MATCH_DIFFERENCE')
+       AND public.tfai_recon_item_state(i.company_id, i.id, i.class) = 'OPEN';
+    SELECT coalesce(jsonb_agg(jsonb_build_object('fp', m.fingerprint,
+                                                 'origin_month', coalesce(i.evidence #>> '{outstanding,origin_month}',
+                                                                          to_char(earlier.month, 'YYYY-MM')))
+                              ORDER BY m.on_date, m.fingerprint), '[]'::jsonb)
+      INTO v_carry_rows
+      FROM public.tfai_recon_item i JOIN public.tfai_recon_member m
+        ON m.company_id = i.company_id AND m.item_id = i.id AND m.side = 'LEDGER'
+     WHERE i.company_id = p_company AND i.run_id = earlier.id
+       AND i.class IN ('LEDGER_ONLY', 'TIMING_DIFFERENCE', 'MATCH_DIFFERENCE')
+       AND public.tfai_recon_item_state(i.company_id, i.id, i.class) = 'OPEN';
+    v_cline := ARRAY(SELECT (x ->> 'id')::uuid FROM jsonb_array_elements(v_carry_lines) x);
+    v_crow := ARRAY(SELECT x ->> 'fp' FROM jsonb_array_elements(v_carry_rows) x);
+  END IF;
+  -- R1B-REV-004: lines and rows a later month's current run of the account confirmed or paired
+  SELECT coalesce(jsonb_object_agg(m.member_id::text, jsonb_build_object('month', to_char(r.month, 'YYYY-MM'))), '{}')
+    INTO v_later_lines
+    FROM public.tfai_recon_run r
+    JOIN public.tfai_recon_item i ON i.company_id = r.company_id AND i.run_id = r.id
+    JOIN public.tfai_recon_member m ON m.company_id = i.company_id AND m.item_id = i.id AND m.side = 'BANK'
+   WHERE r.company_id = p_company AND r.account_id = p_account AND r.month > p_month
+     AND r.run_no = (SELECT max(x.run_no) FROM public.tfai_recon_run x
+                      WHERE x.company_id = r.company_id AND x.account_id = r.account_id AND x.month = r.month)
+     AND public.tfai_recon_item_state(i.company_id, i.id, i.class) IN ('CONFIRMED', 'PAIRED');
+  SELECT coalesce(jsonb_object_agg(m.fingerprint, jsonb_build_object('month', to_char(r.month, 'YYYY-MM'))), '{}')
+    INTO v_later_rows
+    FROM public.tfai_recon_run r
+    JOIN public.tfai_recon_item i ON i.company_id = r.company_id AND i.run_id = r.id
+    JOIN public.tfai_recon_member m ON m.company_id = i.company_id AND m.item_id = i.id AND m.side = 'LEDGER'
+   WHERE r.company_id = p_company AND r.account_id = p_account AND r.month > p_month
+     AND r.run_no = (SELECT max(x.run_no) FROM public.tfai_recon_run x
+                      WHERE x.company_id = r.company_id AND x.account_id = r.account_id AND x.month = r.month)
+     AND public.tfai_recon_item_state(i.company_id, i.id, i.class) IN ('CONFIRMED', 'PAIRED');
   SELECT coalesce(jsonb_agg(jsonb_build_object(
            'id', l.id, 'date', l.posted_on,
            'signed', CASE l.effect WHEN 'INCREASE' THEN 1 ELSE -1 END
-                     * CASE WHEN l.currency = v_func THEN l.amount_minor ELSE (f.fx ->> 'value_minor')::bigint END,
-           'own', CASE l.effect WHEN 'INCREASE' THEN l.amount_minor ELSE -l.amount_minor END, 'fx', f.fx,
+                     * CASE WHEN l.currency = v_cmp THEN l.amount_minor
+                            WHEN v_cmp = v_func THEN (f.fx ->> 'value_minor')::bigint END,
+           'own', CASE l.effect WHEN 'INCREASE' THEN l.amount_minor ELSE -l.amount_minor END,
+           'fx', CASE WHEN l.currency = v_cmp AND v_cmp <> v_func THEN NULL ELSE f.fx END,  -- keep a settlement trace
            'currency', l.currency, 'refs', to_jsonb(public.tfai_recon_refs(concat_ws(' ', l.description, l.external_ref))),
            'class', (SELECT c.class FROM public.tfai_line_class c WHERE c.company_id = l.company_id AND c.line_id = l.id
                       ORDER BY c.version_no DESC LIMIT 1),
            'event_id', l.economic_event_id,
+           'outstanding', (SELECT x FROM jsonb_array_elements(v_carry_lines) x WHERE (x ->> 'id')::uuid = l.id LIMIT 1),
+           'resolved_later', v_later_lines -> l.id::text,
            'counterpart', (SELECT o.id FROM public.tfai_txn_line o JOIN public.tfai_account oa
                                ON oa.company_id = o.company_id AND oa.id = o.account_id
                             WHERE o.company_id = l.company_id AND o.account_id <> l.account_id
@@ -468,40 +556,40 @@ BEGIN
     FROM public.tfai_txn_line l
     CROSS JOIN LATERAL (SELECT public.tfai_recon_fx(p_company, l.id, v_func, ru.fx_rates) AS fx) f
    WHERE l.company_id = p_company AND l.account_id = p_account AND l.duplicate_of_id IS NULL
-     AND l.statement_id = ANY (v_stids) AND l.posted_on >= p_month AND l.posted_on <= v_me;
-  -- candidate rows: dated from 5 days before the month to 5 days after it, or left open as timing or ledger-only in
-  -- the latest run of the month before; never a row confirmed in another account's or month's current run
-  v_carry := '{}';
-  IF (SELECT r.id FROM public.tfai_recon_run r WHERE r.company_id = p_company AND r.account_id = p_account
-       AND r.month = (p_month - interval '1 month')::date LIMIT 1) IS NOT NULL THEN
-    SELECT coalesce(array_agg(m.fingerprint), '{}') INTO v_carry
-      FROM public.tfai_recon_item i JOIN public.tfai_recon_member m
-        ON m.company_id = i.company_id AND m.item_id = i.id AND m.side = 'LEDGER'
-     WHERE i.company_id = p_company
-       AND i.run_id = (public.tfai_recon_latest(p_company, p_account, (p_month - interval '1 month')::date)).id
-       AND i.class IN ('TIMING_DIFFERENCE', 'LEDGER_ONLY')
-       AND public.tfai_recon_item_state(i.company_id, i.id, i.class) = 'OPEN';
-  END IF;
+     AND l.statement_id = ANY (v_stids)
+     AND ((l.posted_on >= p_month AND l.posted_on <= v_me) OR l.id = ANY (v_cline));
+  -- candidate rows: dated from 5 days before the month to 5 days after it, or outstanding from an earlier month; never
+  -- a row confirmed in another account's or month's current run unless that is a later month of this account (resolved
+  -- later); rows in another currency than the comparison currency are listed but never matched
   v_taken := public.tfai_recon_taken(p_company, p_account, p_month);
   SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'date', r.entry_date, 'signed', r.signed,
                                                'currency', r.currency, 'refs', to_jsonb(r.refs), 'grp', r.grp,
-                                               'fp', r.fingerprint)
+                                               'fp', r.fingerprint,
+                                               'outstanding', (SELECT x FROM jsonb_array_elements(v_carry_rows) x
+                                                                WHERE x ->> 'fp' = r.fingerprint LIMIT 1),
+                                               'resolved_later', v_later_rows -> r.fingerprint)
                             ORDER BY r.entry_date, r.row_no), '[]')
     INTO v_rows
     FROM public.tfai_recon_rows(p_company, snap.id, v_code, acct.kind) r
-   WHERE ((r.entry_date >= p_month - 5 AND r.entry_date <= v_me + 5) OR r.fingerprint = ANY (v_carry))
-     AND NOT r.fingerprint = ANY (v_taken);
+   WHERE ((r.entry_date >= p_month - 5 AND r.entry_date <= v_me + 5) OR r.fingerprint = ANY (v_crow))
+     AND (NOT r.fingerprint = ANY (v_taken) OR v_later_rows ? r.fingerprint);
   RETURN jsonb_build_object(
     'account_id', p_account, 'account_kind', acct.kind, 'currency', acct.currency, 'month', p_month,
     'month_end', v_me, 'ledger_account_code', v_code, 'rules_version', ru.version_no, 'rules_sha256', ru.rules_sha256,
-    'tolerance_minor', coalesce((ru.tolerances ->> acct.currency)::bigint, 0), 'materiality_minor', ru.materiality_minor,
+    'comparison_currency', v_cmp, 'ledger_currencies', to_jsonb(v_rcur), 'ledger_currency_state', v_cstate,
+    'tolerance_minor', coalesce((ru.tolerances ->> v_cmp)::bigint, 0),
+    'materiality_minor', CASE WHEN v_cmp = v_func THEN ru.materiality_minor END,
     'functional_currency', v_func,
     'class_rules_version', (public.tfai_class_rules_current(p_company)).version_no,
     'snapshot_id', snap.id, 'statement_ids', to_jsonb(v_stids), 'statement_closing_minor', v_s,
     'ledger_balance_minor', v_l, 'rejected_pairs', to_jsonb(v_rej), 'lines', v_lines, 'rows', v_rows,
+    'outstanding_from_month', to_char(earlier.month, 'YYYY-MM'),
     'next_lines', (SELECT coalesce(jsonb_agg(jsonb_build_object(
                      'id', l.id, 'date', l.posted_on,
-                     'signed', CASE l.effect WHEN 'INCREASE' THEN l.amount_minor ELSE -l.amount_minor END)
+                     'signed', CASE l.effect WHEN 'INCREASE' THEN 1 ELSE -1 END
+                               * CASE WHEN l.currency = v_cmp THEN l.amount_minor
+                                      WHEN v_cmp = v_func THEN (public.tfai_recon_fx(p_company, l.id, v_func,
+                                                                  ru.fx_rates) ->> 'value_minor')::bigint END)
                      ORDER BY l.posted_on, l.id), '[]')
                      FROM public.tfai_txn_line l WHERE l.company_id = p_company AND l.account_id = p_account
                       AND l.duplicate_of_id IS NULL AND l.statement_id = ANY (v_stids)
@@ -509,7 +597,7 @@ BEGIN
     'next_rows', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'date', r.entry_date, 'signed', r.signed,
                                                                'fp', r.fingerprint) ORDER BY r.entry_date, r.row_no), '[]')
                     FROM public.tfai_recon_rows(p_company, snap.id, v_code, acct.kind) r
-                   WHERE r.entry_date > v_me + 5 AND r.entry_date <= v_me + 45));
+                   WHERE r.entry_date > v_me + 5 AND r.entry_date <= v_me + 45 AND r.currency = v_cmp));
 END
 $fn$;
 
@@ -520,7 +608,26 @@ AS $fn$
   SELECT encode(sha256(convert_to(p_in::text, 'UTF8')), 'hex')
 $fn$;
 
+-- R1B-REV-003: what an item's decision is bound to: class, pass, comparison currency, every bank line (amount compared,
+-- own amount and currency, foreign-currency evidence) and every ledger row (fingerprint, amount, currency), and for a
+-- tolerance match the tolerance and materiality applied. A decision is carried to a later run only when this is equal.
+CREATE FUNCTION public.tfai_recon_material_sha(p_class text, p_pass integer, p_currency text, p_bank jsonb,
+                                               p_ledger jsonb, p_tolerance jsonb) RETURNS text
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT encode(sha256(convert_to(jsonb_build_object('v', 'tfai-recon-material-v1', 'class', p_class, 'pass', p_pass,
+                                                     'currency', p_currency, 'bank', p_bank, 'ledger', p_ledger,
+                                                     'tolerance', CASE WHEN p_class = 'MATCHED_TOLERANCE'
+                                                                       THEN p_tolerance END)::text, 'UTF8')), 'hex')
+$fn$;
+
 -- reconciliation_run: the passes over the inputs; a new run only when the inputs changed
+--   R1B-REV-002 amounts are compared only in the comparison currency: a line without a value in it and a ledger row in
+--               another currency are never matched (their items keep their own currency)
+--   R1B-REV-003 a confirmed, dispositioned or paired item carries only when its material content is unchanged
+--   R1B-REV-004 outstanding lines and rows from an earlier month take part with their origin month (no date window
+--               towards the later side); a line or row resolved in a later month is never matched here again
 CREATE FUNCTION public.tfai_recon_run_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -536,14 +643,15 @@ DECLARE
   v_cur text;
   v_tol bigint;
   v_mat bigint;
-  v_func text;
+  v_tolj jsonb;
   rej text[];
-  -- bank lines
+  -- bank lines (amount in the comparison currency, or NULL when it has no value in it)
   b_id uuid[]; b_amt bigint[]; b_date date[]; b_refs jsonb[]; b_xfer boolean[]; b_cp uuid[]; b_ev uuid[];
-  b_used boolean[]; b_fx jsonb[]; b_own bigint[];
+  b_used boolean[]; b_fx jsonb[]; b_own bigint[]; b_cur text[]; b_out jsonb[]; b_later jsonb[];
   v_fxe jsonb;
   -- ledger rows
-  l_id uuid[]; l_amt bigint[]; l_date date[]; l_refs jsonb[]; l_grp text[]; l_fp text[]; l_used boolean[];
+  l_id uuid[]; l_amt bigint[]; l_date date[]; l_refs jsonb[]; l_grp text[]; l_fp text[]; l_used boolean[]; l_cur text[];
+  l_out jsonb[]; l_later jsonb[];
   x jsonb;
   items jsonb := '[]'::jsonb;
   i integer;
@@ -551,6 +659,8 @@ DECLARE
   k integer;
   best integer;
   v_set integer[];
+  v_bset integer[];
+  v_lset integer[];
   v_sum bigint;
   v_grp text;
   nb integer;
@@ -561,9 +671,15 @@ DECLARE
   v_l bigint;
   v_lin bigint;
   v_b bigint;
+  v_icur text;
+  v_ev jsonb;
+  v_outs jsonb;
   old record;
+  grp record;
   v_ok boolean;
   v_nused uuid[] := '{}';
+  v_pairs jsonb := '{}'::jsonb;  -- pair group -> true when every item of the group carries
+  v_msha text;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   IF coalesce(p ->> 'month', '') !~ '^[0-9]{4}-(0[1-9]|1[0-2])$' THEN
@@ -578,67 +694,128 @@ BEGIN
     RETURN public.tfai_recon_run_json(p_company, prev.id) || jsonb_build_object('unchanged', true);
   END IF;
   v_me := (inp ->> 'month_end')::date;
-  v_cur := inp ->> 'currency';
+  v_cur := inp ->> 'comparison_currency';
   v_tol := (inp ->> 'tolerance_minor')::bigint;
   v_mat := (inp ->> 'materiality_minor')::bigint;
-  v_func := inp ->> 'functional_currency';
+  v_tolj := jsonb_build_object('tolerance_minor', v_tol, 'materiality_minor', v_mat);
   SELECT coalesce(array_agg(e), '{}') INTO rej FROM jsonb_array_elements_text(inp -> 'rejected_pairs') e;
   FOR x IN SELECT e FROM jsonb_array_elements(inp -> 'lines') e LOOP
     b_id := b_id || (x ->> 'id')::uuid; b_amt := b_amt || (x ->> 'signed')::bigint; b_date := b_date || (x ->> 'date')::date;
     b_refs := b_refs || (x -> 'refs'); b_used := b_used || false; b_cp := b_cp || (x ->> 'counterpart')::uuid;
     b_ev := b_ev || (x ->> 'event_id')::uuid; b_fx := b_fx || (x -> 'fx'); b_own := b_own || (x ->> 'own')::bigint;
+    b_cur := b_cur || (x ->> 'currency'); b_out := b_out || nullif(x -> 'outstanding', 'null'); b_later := b_later || nullif(x -> 'resolved_later', 'null');
     b_xfer := b_xfer || (coalesce(x ->> 'class', '') IN ('TRANSFER', 'CARD_SETTLEMENT') OR x ->> 'counterpart' IS NOT NULL);
   END LOOP;
   FOR x IN SELECT e FROM jsonb_array_elements(inp -> 'rows') e LOOP
     l_id := l_id || (x ->> 'id')::uuid; l_amt := l_amt || (x ->> 'signed')::bigint; l_date := l_date || (x ->> 'date')::date;
     l_refs := l_refs || (x -> 'refs'); l_grp := l_grp || (x ->> 'grp'); l_fp := l_fp || (x ->> 'fp'); l_used := l_used || false;
+    l_cur := l_cur || (x ->> 'currency'); l_out := l_out || nullif(x -> 'outstanding', 'null'); l_later := l_later || nullif(x -> 'resolved_later', 'null');
   END LOOP;
   nb := coalesce(cardinality(b_id), 0);
   nl := coalesce(cardinality(l_id), 0);
-  FOR i IN 1 .. nb LOOP  -- BNK-013: a foreign-currency line without settlement evidence or rate rule has no value
-    CONTINUE WHEN b_amt[i] IS NOT NULL;
+  -- R1B-REV-004: lines and rows a later month resolved are shown as resolved later and never matched here
+  FOR i IN 1 .. nb LOOP
+    CONTINUE WHEN b_later[i] IS NULL OR jsonb_typeof(b_later[i]) <> 'object';
     b_used[i] := true;
     items := items || jsonb_build_array(jsonb_build_object('class', 'BANK_ONLY', 'b', jsonb_build_array(i), 'l', '[]'::jsonb,
-                                                           'currency', v_cur, 'evidence', '{}'::jsonb));
+                                                           'evidence', jsonb_build_object('resolved_later', b_later[i])));
+  END LOOP;
+  FOR j IN 1 .. nl LOOP
+    CONTINUE WHEN l_later[j] IS NULL OR jsonb_typeof(l_later[j]) <> 'object';
+    l_used[j] := true;
+    CONTINUE WHEN (l_date[j] < v_month OR l_date[j] > v_me) AND l_out[j] IS NULL;  -- not a row of this month
+    items := items || jsonb_build_array(jsonb_build_object('class', 'LEDGER_ONLY', 'b', '[]'::jsonb, 'l', jsonb_build_array(j),
+                                                           'currency', l_cur[j],
+                                                           'evidence', jsonb_build_object('resolved_later', l_later[j])));
+  END LOOP;
+  FOR i IN 1 .. nb LOOP  -- BNK-013, R1B-REV-002: a line without a value in the comparison currency is never matched
+    CONTINUE WHEN b_used[i] OR b_amt[i] IS NOT NULL;
+    b_used[i] := true;
+    items := items || jsonb_build_array(jsonb_build_object('class', 'BANK_ONLY', 'b', jsonb_build_array(i), 'l', '[]'::jsonb,
+                                                           'currency', b_cur[i],
+                                                           'evidence', jsonb_build_object('not_comparable', true)));
+  END LOOP;
+  FOR j IN 1 .. nl LOOP  -- R1B-REV-002: a ledger row in another currency than the comparison currency is never matched
+    CONTINUE WHEN l_used[j] OR l_cur[j] = v_cur;
+    l_used[j] := true;
+    CONTINUE WHEN (l_date[j] < v_month OR l_date[j] > v_me) AND l_out[j] IS NULL;
+    items := items || jsonb_build_array(jsonb_build_object('class', 'LEDGER_ONLY', 'b', '[]'::jsonb, 'l', jsonb_build_array(j),
+                                                           'currency', l_cur[j],
+                                                           'evidence', jsonb_build_object('not_comparable', true)));
   END LOOP;
 
-  -- carried items: the confirmed and dispositioned items of the previous run whose members are all still inputs
+  -- carried items: the confirmed, dispositioned and paired items of the previous run whose members are all still inputs
+  -- and whose material content is unchanged (R1B-REV-003); a paired group carries only as a whole
   IF prev.id IS NOT NULL THEN
-    FOR old IN SELECT it0.*, public.tfai_recon_item_state(it0.company_id, it0.id, it0.class) st
-                 FROM public.tfai_recon_item it0 WHERE it0.company_id = p_company AND it0.run_id = prev.id
-                ORDER BY it0.item_no LOOP
-      CONTINUE WHEN old.st NOT IN ('CONFIRMED', 'DISPOSITIONED');
-      v_set := '{}'; v_ok := true;
-      FOR x IN SELECT jsonb_build_object('side', m.side, 'id', m.member_id, 'fp', m.fingerprint)
-                 FROM public.tfai_recon_member m WHERE m.company_id = p_company AND m.item_id = old.id LOOP
-        IF x ->> 'side' = 'BANK' THEN
-          k := array_position(b_id, (x ->> 'id')::uuid);
-          IF k IS NULL OR b_used[k] THEN v_ok := false; EXIT; END IF;
-          v_set := v_set || k;
-        ELSE
-          k := array_position(l_fp, x ->> 'fp');
-          IF k IS NULL OR l_used[k] THEN v_ok := false; EXIT; END IF;
-          v_set := v_set || (-k);
+    FOR grp IN SELECT DISTINCT d.pair_group g FROM public.tfai_recon_item i0
+                 JOIN public.tfai_recon_decision d ON d.company_id = i0.company_id AND d.item_id = i0.id
+                WHERE i0.company_id = p_company AND i0.run_id = prev.id AND d.pair_group IS NOT NULL
+                  AND public.tfai_recon_item_state(i0.company_id, i0.id, i0.class) = 'PAIRED' LOOP
+      v_ok := true;
+      FOR old IN SELECT i0.* FROM public.tfai_recon_item i0 WHERE i0.company_id = p_company AND i0.run_id = prev.id
+                    AND public.tfai_recon_item_state(i0.company_id, i0.id, i0.class) = 'PAIRED'
+                    AND (SELECT d.pair_group FROM public.tfai_recon_decision d WHERE d.company_id = i0.company_id
+                          AND d.item_id = i0.id ORDER BY d.decision_no DESC LIMIT 1) = grp.g LOOP
+        v_bset := ARRAY(SELECT array_position(b_id, m.member_id) FROM public.tfai_recon_member m
+                         WHERE m.company_id = p_company AND m.item_id = old.id AND m.side = 'BANK');
+        v_lset := ARRAY(SELECT array_position(l_fp, m.fingerprint) FROM public.tfai_recon_member m
+                         WHERE m.company_id = p_company AND m.item_id = old.id AND m.side = 'LEDGER');
+        IF array_position(v_bset, NULL) IS NOT NULL OR array_position(v_lset, NULL) IS NOT NULL
+           OR EXISTS (SELECT 1 FROM unnest(v_bset) s WHERE b_used[s]) OR EXISTS (SELECT 1 FROM unnest(v_lset) s WHERE l_used[s])
+           OR public.tfai_recon_material_sha(old.class, old.pass, old.currency,
+                (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b_id[s], 'amount', b_amt[s], 'own', b_own[s],
+                                                              'currency', b_cur[s], 'fx', b_fx[s]) ORDER BY b_id[s]), '[]')
+                   FROM unnest(v_bset) s),
+                (SELECT coalesce(jsonb_agg(jsonb_build_object('fp', l_fp[s], 'amount', l_amt[s], 'currency', l_cur[s])
+                                           ORDER BY l_fp[s]), '[]') FROM unnest(v_lset) s),
+                v_tolj) <> old.material_sha256 THEN
+          v_ok := false;
         END IF;
       END LOOP;
-      CONTINUE WHEN NOT v_ok OR cardinality(v_set) = 0;
-      FOREACH k IN ARRAY v_set LOOP
-        IF k > 0 THEN b_used[k] := true; ELSE l_used[-k] := true; END IF;
-      END LOOP;
-      items := items || jsonb_build_array(jsonb_build_object(
-        'class', old.class, 'pass', old.pass, 'b', coalesce((SELECT to_jsonb(array_agg(s)) FROM unnest(v_set) s WHERE s > 0), '[]'::jsonb),
-        'l', coalesce((SELECT to_jsonb(array_agg(-s)) FROM unnest(v_set) s WHERE s < 0), '[]'::jsonb), 'reason_class', old.reason_class,
-        'evidence', old.evidence, 'carried_from', old.id));
+      v_pairs := v_pairs || jsonb_build_object(grp.g::text, v_ok);
+    END LOOP;
+    FOR old IN SELECT it0.*, public.tfai_recon_item_state(it0.company_id, it0.id, it0.class) st,
+                      (SELECT d.pair_group FROM public.tfai_recon_decision d WHERE d.company_id = it0.company_id
+                        AND d.item_id = it0.id ORDER BY d.decision_no DESC LIMIT 1) pg
+                 FROM public.tfai_recon_item it0 WHERE it0.company_id = p_company AND it0.run_id = prev.id
+                ORDER BY it0.item_no LOOP
+      CONTINUE WHEN old.st NOT IN ('CONFIRMED', 'DISPOSITIONED', 'PAIRED');
+      CONTINUE WHEN old.st = 'PAIRED' AND NOT coalesce((v_pairs ->> old.pg::text)::boolean, false);
+      v_bset := ARRAY(SELECT array_position(b_id, m.member_id) FROM public.tfai_recon_member m
+                       WHERE m.company_id = p_company AND m.item_id = old.id AND m.side = 'BANK');
+      v_lset := ARRAY(SELECT array_position(l_fp, m.fingerprint) FROM public.tfai_recon_member m
+                       WHERE m.company_id = p_company AND m.item_id = old.id AND m.side = 'LEDGER');
+      CONTINUE WHEN cardinality(v_bset) + cardinality(v_lset) = 0
+                 OR array_position(v_bset, NULL) IS NOT NULL OR array_position(v_lset, NULL) IS NOT NULL
+                 OR EXISTS (SELECT 1 FROM unnest(v_bset) s WHERE b_used[s])
+                 OR EXISTS (SELECT 1 FROM unnest(v_lset) s WHERE l_used[s]);
+      v_msha := public.tfai_recon_material_sha(old.class, old.pass, old.currency,
+                  (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b_id[s], 'amount', b_amt[s], 'own', b_own[s],
+                                                                'currency', b_cur[s], 'fx', b_fx[s]) ORDER BY b_id[s]), '[]')
+                     FROM unnest(v_bset) s),
+                  (SELECT coalesce(jsonb_agg(jsonb_build_object('fp', l_fp[s], 'amount', l_amt[s], 'currency', l_cur[s])
+                                             ORDER BY l_fp[s]), '[]') FROM unnest(v_lset) s),
+                  v_tolj);
+      CONTINUE WHEN v_msha <> old.material_sha256;  -- R1B-REV-003: changed content is proposed and decided again
+      FOREACH k IN ARRAY v_bset LOOP b_used[k] := true; END LOOP;
+      FOREACH k IN ARRAY v_lset LOOP l_used[k] := true; END LOOP;
+      items := items || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+        'class', old.class, 'pass', old.pass, 'b', to_jsonb(v_bset), 'l', to_jsonb(v_lset), 'reason_class', old.reason_class,
+        'currency', CASE WHEN old.currency <> v_cur THEN old.currency END,
+        'evidence', old.evidence - 'outstanding', 'carried_from', old.id)));
     END LOOP;
   END IF;
 
-  -- pass 1 Exact (lines that are not transfers): same amount, dates within 3 days
+  -- pass 1 Exact (lines that are not transfers): same amount, dates within 3 days, or an outstanding line or row and a
+  -- later one of this month (R1B-REV-004)
   FOR i IN 1 .. nb LOOP
     CONTINUE WHEN b_used[i] OR b_xfer[i];
     best := NULL;
     FOR j IN 1 .. nl LOOP
-      CONTINUE WHEN l_used[j] OR l_amt[j] <> b_amt[i] OR abs(l_date[j] - b_date[i]) > 3
-                    OR (b_id[i]::text || '|' || l_fp[j]) = ANY (rej);
+      CONTINUE WHEN l_used[j] OR l_amt[j] <> b_amt[i] OR (b_id[i]::text || '|' || l_fp[j]) = ANY (rej)
+                    OR (abs(l_date[j] - b_date[i]) > 3
+                        AND NOT ((l_out[j] IS NOT NULL AND b_date[i] >= l_date[j] AND b_date[i] <= v_me)
+                                 OR (b_out[i] IS NOT NULL AND l_date[j] >= b_date[i] AND l_date[j] <= v_me)));
       IF best IS NULL OR abs(l_date[j] - b_date[i]) < abs(l_date[best] - b_date[i]) THEN best := j; END IF;
     END LOOP;
     IF best IS NOT NULL THEN
@@ -717,8 +894,10 @@ BEGIN
     CONTINUE WHEN b_used[i] OR NOT b_xfer[i];
     best := NULL;
     FOR j IN 1 .. nl LOOP
-      CONTINUE WHEN l_used[j] OR l_amt[j] <> b_amt[i] OR abs(l_date[j] - b_date[i]) > 5
-                    OR (b_id[i]::text || '|' || l_fp[j]) = ANY (rej);
+      CONTINUE WHEN l_used[j] OR l_amt[j] <> b_amt[i] OR (b_id[i]::text || '|' || l_fp[j]) = ANY (rej)
+                    OR (abs(l_date[j] - b_date[i]) > 5
+                        AND NOT ((l_out[j] IS NOT NULL AND b_date[i] >= l_date[j] AND b_date[i] <= v_me)
+                                 OR (b_out[i] IS NOT NULL AND l_date[j] >= b_date[i] AND l_date[j] <= v_me)));
       IF best IS NULL OR abs(l_date[j] - b_date[i]) < abs(l_date[best] - b_date[i]) THEN best := j; END IF;
     END LOOP;
     IF best IS NOT NULL THEN
@@ -729,7 +908,8 @@ BEGIN
                                                          'days', l_date[best] - b_date[i]))));
     END IF;
   END LOOP;
-  -- pass 5 Tolerance: a difference within the tolerance and never above the materiality threshold
+  -- pass 5 Tolerance: a difference within the tolerance of the comparison currency and, when that is the functional
+  -- currency, never above the materiality threshold (R1B-REV-002)
   IF v_tol > 0 THEN
     FOR i IN 1 .. nb LOOP
       CONTINUE WHEN b_used[i];
@@ -744,8 +924,9 @@ BEGIN
         b_used[i] := true; l_used[best] := true;
         items := items || jsonb_build_array(jsonb_build_object('class', 'MATCHED_TOLERANCE', 'pass', 5,
           'b', jsonb_build_array(i), 'l', jsonb_build_array(best),
-          'reason_class', CASE WHEN v_cur = v_func THEN 'BANK_FEE' ELSE 'FX_ROUNDING' END,
-          'evidence', jsonb_build_object('tolerance_minor', v_tol, 'materiality_minor', v_mat)));
+          'reason_class', CASE WHEN b_fx[i] IS NULL OR jsonb_typeof(b_fx[i]) <> 'object' THEN 'BANK_FEE'
+                               ELSE 'FX_ROUNDING' END,
+          'evidence', jsonb_strip_nulls(v_tolj)));
       END IF;
     END LOOP;
   END IF;
@@ -808,8 +989,8 @@ BEGIN
     items := items || jsonb_build_array(jsonb_build_object('class', 'BANK_ONLY', 'b', jsonb_build_array(i), 'l', '[]'::jsonb,
                                                            'evidence', '{}'::jsonb));
   END LOOP;
-  FOR j IN 1 .. nl LOOP
-    CONTINUE WHEN l_used[j] OR l_date[j] < v_month OR l_date[j] > v_me;
+  FOR j IN 1 .. nl LOOP  -- rows of the month, and outstanding rows of earlier months (R1B-REV-004)
+    CONTINUE WHEN l_used[j] OR ((l_date[j] < v_month OR l_date[j] > v_me) AND l_out[j] IS NULL);
     items := items || jsonb_build_array(jsonb_build_object('class', 'LEDGER_ONLY', 'b', '[]'::jsonb, 'l', jsonb_build_array(j),
                                                            'evidence', '{}'::jsonb));
   END LOOP;
@@ -827,30 +1008,47 @@ BEGIN
   FOR it IN SELECT e FROM jsonb_array_elements(items) e LOOP
     v_no := v_no + 1;
     v_item := gen_random_uuid();
-    v_b := CASE WHEN it ? 'currency'  -- an unvalued foreign-currency line: in its own currency
-                THEN (SELECT sum(b_own[s::int]) FROM jsonb_array_elements_text(it -> 'b') s)
-                ELSE coalesce((SELECT sum(b_amt[s::int]) FROM jsonb_array_elements_text(it -> 'b') s), 0) END;
-    v_fxe := (SELECT jsonb_agg(b_fx[s::int] || jsonb_build_object('line_id', b_id[s::int]))
-                FROM jsonb_array_elements_text(it -> 'b') s WHERE b_fx[s::int] IS NOT NULL
-                 AND jsonb_typeof(b_fx[s::int]) = 'object');
-    v_l := coalesce((SELECT sum(l_amt[s::int]) FROM jsonb_array_elements_text(it -> 'l') s), 0);
-    v_lin := coalesce((SELECT sum(l_amt[s::int]) FROM jsonb_array_elements_text(it -> 'l') s WHERE l_date[s::int] <= v_me), 0);
+    v_icur := coalesce(it ->> 'currency', v_cur);  -- R1B-REV-002: the comparison currency, or the member's own
+    v_bset := ARRAY(SELECT s::int FROM jsonb_array_elements_text(it -> 'b') s);
+    v_lset := ARRAY(SELECT s::int FROM jsonb_array_elements_text(it -> 'l') s);
+    v_b := CASE WHEN it ? 'currency'  -- a line without a comparable value: in its own currency
+                THEN coalesce((SELECT sum(b_own[s]) FROM unnest(v_bset) s), 0)
+                ELSE coalesce((SELECT sum(b_amt[s]) FROM unnest(v_bset) s), 0) END;
+    v_fxe := (SELECT jsonb_agg(b_fx[s] || jsonb_build_object('line_id', b_id[s]))
+                FROM unnest(v_bset) s WHERE b_fx[s] IS NOT NULL AND jsonb_typeof(b_fx[s]) = 'object');
+    v_l := coalesce((SELECT sum(l_amt[s]) FROM unnest(v_lset) s), 0);
+    v_lin := coalesce((SELECT sum(l_amt[s]) FROM unnest(v_lset) s WHERE l_date[s] <= v_me), 0);
+    -- R1B-REV-004: the outstanding members and the month they come from
+    v_outs := (SELECT jsonb_build_object('origin_month', min(o ->> 'origin_month'), 'lines', count(*) FILTER (WHERE t = 'B'),
+                                         'rows', count(*) FILTER (WHERE t = 'L'))
+                 FROM (SELECT 'B' t, b_out[s] o FROM unnest(v_bset) s WHERE b_out[s] IS NOT NULL
+                       UNION ALL SELECT 'L', l_out[s] FROM unnest(v_lset) s WHERE l_out[s] IS NOT NULL) q HAVING count(*) > 0);
+    v_ev := it -> 'evidence';
+    IF v_fxe IS NOT NULL THEN v_ev := v_ev || jsonb_build_object('fx', v_fxe); END IF;
+    IF v_outs IS NOT NULL THEN v_ev := v_ev || jsonb_build_object('outstanding', v_outs); END IF;
+    v_msha := public.tfai_recon_material_sha(it ->> 'class', (it ->> 'pass')::int, v_icur,
+                (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b_id[s], 'amount', b_amt[s], 'own', b_own[s],
+                                                              'currency', b_cur[s], 'fx', b_fx[s]) ORDER BY b_id[s]), '[]')
+                   FROM unnest(v_bset) s),
+                (SELECT coalesce(jsonb_agg(jsonb_build_object('fp', l_fp[s], 'amount', l_amt[s], 'currency', l_cur[s])
+                                           ORDER BY l_fp[s]), '[]') FROM unnest(v_lset) s),
+                v_tolj);
     INSERT INTO public.tfai_recon_item (company_id, id, run_id, item_no, class, pass, currency, bank_minor, ledger_minor,
-                                        ledger_in_minor, difference_minor, reason_class, evidence, carried_from)
-    VALUES (p_company, v_item, v_run, v_no, it ->> 'class', (it ->> 'pass')::int,
-            coalesce(it ->> 'currency', v_func, v_cur), v_b, v_l, v_lin, v_b - v_l, it ->> 'reason_class',
-            CASE WHEN v_fxe IS NULL THEN it -> 'evidence' ELSE (it -> 'evidence') || jsonb_build_object('fx', v_fxe) END,
-            (it ->> 'carried_from')::uuid);
+                                        ledger_in_minor, difference_minor, reason_class, evidence, carried_from,
+                                        material_sha256)
+    VALUES (p_company, v_item, v_run, v_no, it ->> 'class', (it ->> 'pass')::int, v_icur, v_b, v_l, v_lin, v_b - v_l,
+            it ->> 'reason_class', v_ev, (it ->> 'carried_from')::uuid, v_msha);
     INSERT INTO public.tfai_recon_member (company_id, run_id, item_id, side, member_id, fingerprint, signed_minor, on_date)
-    SELECT p_company, v_run, v_item, 'BANK', b_id[s::int], NULL, coalesce(b_amt[s::int], b_own[s::int]), b_date[s::int]
+    SELECT p_company, v_run, v_item, 'BANK', b_id[s::int], NULL,
+           CASE WHEN it ? 'currency' THEN b_own[s::int] ELSE b_amt[s::int] END, b_date[s::int]
       FROM jsonb_array_elements_text(it -> 'b') s
     UNION ALL
     SELECT p_company, v_run, v_item, 'LEDGER', l_id[s::int], l_fp[s::int], l_amt[s::int], l_date[s::int]
       FROM jsonb_array_elements_text(it -> 'l') s;
     IF it ? 'carried_from' THEN  -- the decision that made the item confirmed or dispositioned, carried with its reason
       INSERT INTO public.tfai_recon_decision (company_id, item_id, decision_no, decision, reason, reason_class, evidence,
-                                              carried_from, decided_by_id, decided_at)
-      SELECT p_company, v_item, 1, d.decision, d.reason, d.reason_class, d.evidence, d.item_id, p_user, now()
+                                              carried_from, pair_group, decided_by_id, decided_at)
+      SELECT p_company, v_item, 1, d.decision, d.reason, d.reason_class, d.evidence, d.item_id, d.pair_group, p_user, now()
         FROM public.tfai_recon_decision d WHERE d.company_id = p_company AND d.item_id = (it ->> 'carried_from')::uuid
        ORDER BY d.decision_no DESC LIMIT 1;
     END IF;
@@ -874,7 +1072,28 @@ BEGIN
 END
 $fn$;
 
--- match_resolve for reconciliation items: CONFIRM, REJECT or DISPOSITION, one item or a batch of proposed matches
+-- R1B-REV-003: a run still reads what it read when it was made (the rejected pairs aside, which its own decisions add);
+-- a decision on a run whose inputs changed is refused until the account and month are run again
+CREATE FUNCTION public.tfai_recon_run_current(p_company uuid, p_run uuid) RETURNS boolean
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  r public.tfai_recon_run;
+BEGIN
+  SELECT * INTO r FROM public.tfai_recon_run WHERE company_id = p_company AND id = p_run;
+  BEGIN
+    RETURN public.tfai_recon_input_sha(public.tfai_recon_inputs(p_company, r.account_id, r.month) - 'rejected_pairs')
+           = public.tfai_recon_input_sha(r.input - 'rejected_pairs');
+  EXCEPTION WHEN OTHERS THEN
+    RETURN false;  -- the account is no longer mapped, or no snapshot covers the month
+  END;
+END
+$fn$;
+
+-- match_resolve for reconciliation items: CONFIRM, REJECT or DISPOSITION, one item or a batch of proposed matches; PAIR
+-- (R1B-REV-004): open bank-only and ledger-only items of one current run that the passes did not match, at least one of
+-- each side, the same currency and equal totals, paired by the user with a reason
 CREATE FUNCTION public.tfai_recon_resolve_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -889,24 +1108,30 @@ DECLARE
   it record;
   v_state text;
   out jsonb := '[]'::jsonb;
+  v_group uuid;
+  v_runs uuid[] := '{}';
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   IF v_batch = (p ? 'item_id') THEN PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'item_id')); END IF;
-  IF v_dec NOT IN ('CONFIRM', 'REJECT', 'DISPOSITION') THEN
+  IF v_dec NOT IN ('CONFIRM', 'REJECT', 'DISPOSITION', 'PAIR') THEN
     PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'decision'));
   END IF;
   IF v_batch THEN
     IF jsonb_typeof(p -> 'items') IS DISTINCT FROM 'array' OR jsonb_array_length(p -> 'items') NOT BETWEEN 1 AND 200 THEN
       PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'items'));
     END IF;
-    IF v_dec <> 'CONFIRM' THEN  -- only proposed matches of passes 1, 2 and 4 are confirmed in a batch
+    IF v_dec NOT IN ('CONFIRM', 'PAIR') THEN  -- a batch confirms proposed matches of passes 1, 2 and 4, or pairs items
       PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'decision'));
     END IF;
-    v_ids := ARRAY(SELECT public.tfai_uuid(e) FROM jsonb_array_elements_text(p -> 'items') e);
+    v_ids := ARRAY(SELECT DISTINCT public.tfai_uuid(e) FROM jsonb_array_elements_text(p -> 'items') e);
+    IF v_dec = 'PAIR' AND cardinality(v_ids) < 2 THEN
+      PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'items'));
+    END IF;
   ELSE
+    IF v_dec = 'PAIR' THEN PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'items')); END IF;
     v_ids := ARRAY[public.tfai_uuid(p ->> 'item_id')];
   END IF;
-  IF v_dec IN ('REJECT', 'DISPOSITION') AND (v_reason IS NULL OR length(v_reason) NOT BETWEEN 3 AND 400) THEN
+  IF v_dec IN ('REJECT', 'DISPOSITION', 'PAIR') AND (v_reason IS NULL OR length(v_reason) NOT BETWEEN 3 AND 400) THEN
     RAISE EXCEPTION 'E-INPUT-REASON' USING ERRCODE = 'TFA01';
   END IF;
   IF v_evid IS NOT NULL AND length(v_evid) > 400 THEN
@@ -916,6 +1141,56 @@ BEGIN
     PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'reason_class'));
   END IF;
   PERFORM pg_advisory_xact_lock(hashtext('tfai_recon:' || p_company));
+  IF v_dec = 'PAIR' THEN
+    IF v_rc IS NOT NULL THEN PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'reason_class')); END IF;
+    IF EXISTS (SELECT 1 FROM unnest(v_ids) u(id) WHERE NOT EXISTS (
+                 SELECT 1 FROM public.tfai_recon_item i WHERE i.company_id = p_company AND i.id = u.id)) THEN
+      RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01';
+    END IF;
+    IF (SELECT count(DISTINCT i.run_id) FROM public.tfai_recon_item i WHERE i.company_id = p_company AND i.id = ANY (v_ids)) <> 1 THEN
+      PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'items', 'reason', 'ONE_RUN'));
+    END IF;
+    FOR it IN SELECT i.*, r.account_id, r.month, r.run_no FROM public.tfai_recon_item i
+                JOIN public.tfai_recon_run r ON r.company_id = i.company_id AND r.id = i.run_id
+               WHERE i.company_id = p_company AND i.id = ANY (v_ids) ORDER BY i.item_no LOOP
+      IF it.run_no <> (public.tfai_recon_latest(p_company, it.account_id, it.month)).run_no
+         OR NOT public.tfai_recon_run_current(p_company, it.run_id) THEN
+        PERFORM public.tfai_refuse('E-RECON-STALE', jsonb_build_object('field', 'items'));
+      END IF;
+      IF it.class NOT IN ('BANK_ONLY', 'LEDGER_ONLY') OR it.evidence ? 'resolved_later' OR it.evidence ? 'not_comparable'
+         OR public.tfai_recon_item_state(p_company, it.id, it.class) <> 'OPEN' THEN
+        RAISE EXCEPTION 'E-STATE-TRANSITION' USING ERRCODE = 'TFA01';
+      END IF;
+      IF EXISTS (SELECT 1 FROM public.tfai_recon_member m WHERE m.company_id = p_company AND m.item_id = it.id
+                    AND m.side = 'LEDGER' AND m.fingerprint = ANY (public.tfai_recon_taken(p_company, it.account_id, it.month))) THEN
+        RAISE EXCEPTION 'E-CONFLICT' USING ERRCODE = 'TFA01';  -- BNK-008: a row confirmed elsewhere is not paired again
+      END IF;
+    END LOOP;
+    IF NOT EXISTS (SELECT 1 FROM public.tfai_recon_item i WHERE i.company_id = p_company AND i.id = ANY (v_ids)
+                      AND i.class = 'BANK_ONLY')
+       OR NOT EXISTS (SELECT 1 FROM public.tfai_recon_item i WHERE i.company_id = p_company AND i.id = ANY (v_ids)
+                         AND i.class = 'LEDGER_ONLY')
+       OR (SELECT count(DISTINCT i.currency) FROM public.tfai_recon_item i WHERE i.company_id = p_company
+              AND i.id = ANY (v_ids)) <> 1
+       OR (SELECT sum(i.bank_minor) - sum(i.ledger_minor) FROM public.tfai_recon_item i WHERE i.company_id = p_company
+              AND i.id = ANY (v_ids)) <> 0 THEN
+      PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'items', 'reason', 'PAIR_NOT_BALANCED'));
+    END IF;
+    v_group := gen_random_uuid();
+    FOR it IN SELECT i.* FROM public.tfai_recon_item i WHERE i.company_id = p_company AND i.id = ANY (v_ids)
+               ORDER BY i.item_no LOOP
+      INSERT INTO public.tfai_recon_decision (company_id, item_id, decision_no, decision, reason, evidence, pair_group,
+                                              decided_by_id, decided_at)
+      VALUES (p_company, it.id, coalesce((SELECT max(d.decision_no) FROM public.tfai_recon_decision d
+                                           WHERE d.company_id = p_company AND d.item_id = it.id), 0) + 1,
+              'PAIR', v_reason, v_evid, v_group, p_user, now());
+      INSERT INTO public.tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail)
+      VALUES (p_company, p_user, 'USER', 'RECONCILIATION_ITEM_PAIR', 'recon_item:' || it.id,
+              jsonb_build_object('class', it.class, 'pair_group', v_group, 'items', cardinality(v_ids)));
+      out := out || jsonb_build_array(public.tfai_recon_item_json(p_company, it.id));
+    END LOOP;
+    RETURN jsonb_build_object('items', out, 'pair_group', v_group);
+  END IF;
   FOR it IN SELECT i.*, r.account_id, r.month, r.run_no FROM unnest(v_ids) WITH ORDINALITY u(id, o)
               LEFT JOIN public.tfai_recon_item i ON i.company_id = p_company AND i.id = u.id
               LEFT JOIN public.tfai_recon_run r ON r.company_id = i.company_id AND r.id = i.run_id
@@ -924,13 +1199,19 @@ BEGIN
     IF it.run_no <> (public.tfai_recon_latest(p_company, it.account_id, it.month)).run_no THEN
       PERFORM public.tfai_refuse('E-RECON-STALE', jsonb_build_object('field', 'item_id'));  -- a later run replaced it
     END IF;
+    IF NOT it.run_id = ANY (v_runs) THEN  -- R1B-REV-003: what the run read has changed since
+      IF NOT public.tfai_recon_run_current(p_company, it.run_id) THEN
+        PERFORM public.tfai_refuse('E-RECON-STALE', jsonb_build_object('field', 'item_id', 'reason', 'INPUTS_CHANGED'));
+      END IF;
+      v_runs := v_runs || it.run_id;
+    END IF;
     v_state := public.tfai_recon_item_state(p_company, it.id, it.class);
     IF v_batch AND it.class NOT IN ('MATCHED_EXACT', 'MATCHED_REFERENCE', 'MATCHED_TRANSFER') THEN
       PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'items', 'reason', 'INDIVIDUAL_CONFIRMATION'));
     END IF;
     IF (v_dec = 'CONFIRM' AND (it.class NOT LIKE 'MATCHED\_%' OR v_state <> 'PROPOSED'))
        OR (v_dec = 'REJECT' AND (it.class NOT LIKE 'MATCHED\_%' OR v_state NOT IN ('PROPOSED', 'CONFIRMED')))
-       OR (v_dec = 'DISPOSITION' AND (it.class LIKE 'MATCHED\_%' OR v_state <> 'OPEN')) THEN
+       OR (v_dec = 'DISPOSITION' AND (it.class LIKE 'MATCHED\_%' OR v_state <> 'OPEN' OR it.evidence ? 'resolved_later')) THEN
       RAISE EXCEPTION 'E-STATE-TRANSITION' USING ERRCODE = 'TFA01';
     END IF;
     IF v_rc IS NOT NULL AND (v_dec <> 'CONFIRM' OR it.class <> 'MATCHED_TOLERANCE') THEN
@@ -1017,12 +1298,41 @@ BEGIN
 END
 $fn$;
 
+-- R1B-REV-012: the subjects the user's decisions are bound to: a line's foreign-currency record version; the state and run
+-- of each reconciliation item
+CREATE FUNCTION public.tfai_decision_subject_line_fx(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('line_id', p ->> 'line_id',
+    'fx_version', (SELECT max(f.version_no) FROM public.tfai_line_fx f WHERE f.company_id = p_company
+                    AND f.line_id = public.tfai_uuid(p ->> 'line_id')))
+$fn$;
+
+CREATE FUNCTION public.tfai_decision_subject_recon_items(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('items', coalesce(jsonb_agg(jsonb_build_object(
+           'item_id', u.e, 'material_sha256', i.material_sha256,
+           'state', CASE WHEN i.id IS NOT NULL THEN public.tfai_recon_item_state(i.company_id, i.id, i.class) END,
+           'run_no', r.run_no, 'latest_run_no', (public.tfai_recon_latest(p_company, r.account_id, r.month)).run_no,
+           'run_input_sha256', r.input_sha256) ORDER BY u.o), '[]'))
+    FROM jsonb_array_elements_text(CASE WHEN p ? 'items' AND jsonb_typeof(p -> 'items') = 'array' THEN p -> 'items'
+                                        ELSE jsonb_build_array(p ->> 'item_id') END) WITH ORDINALITY u(e, o)
+    LEFT JOIN public.tfai_recon_item i ON i.company_id = p_company AND i.id = public.tfai_uuid(u.e)
+    LEFT JOIN public.tfai_recon_run r ON r.company_id = i.company_id AND r.id = i.run_id
+$fn$;
+
 CREATE FUNCTION public.tfai_tool_line_fx_record(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+DECLARE v jsonb;
 BEGIN
   PERFORM public.tfai_require('EDIT_DRAFT');
+  v := public.tfai_user_act('line_fx_record', p);  -- R1B-REV-012: the user's decision, confirmed in the web app
+  IF v IS NOT NULL THEN RETURN v; END IF;
   RETURN public.tfai_line_fx_record_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
@@ -1044,7 +1354,9 @@ REVOKE ALL ON FUNCTION public.tfai_recon_refs(text), public.tfai_recon_ledger_si
   public.tfai_recon_inputs(uuid, uuid, date), public.tfai_recon_input_sha(jsonb),
   public.tfai_recon_run_do(uuid, bigint, jsonb), public.tfai_recon_resolve_do(uuid, bigint, jsonb),
   public.tfai_tool_reconciliation_run(jsonb), public.tfai_recon_fx(uuid, uuid, text, jsonb),
-  public.tfai_line_fx_record_do(uuid, bigint, jsonb), public.tfai_tool_line_fx_record(jsonb) FROM PUBLIC;
+  public.tfai_line_fx_record_do(uuid, bigint, jsonb), public.tfai_tool_line_fx_record(jsonb),
+  public.tfai_recon_material_sha(text, integer, text, jsonb, jsonb, jsonb), public.tfai_recon_run_current(uuid, uuid),
+  public.tfai_decision_subject_line_fx(uuid, jsonb), public.tfai_decision_subject_recon_items(uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_recon_run_do(uuid, bigint, jsonb), public.tfai_recon_resolve_do(uuid, bigint, jsonb),
   public.tfai_tool_reconciliation_run(jsonb), public.tfai_line_fx_record_do(uuid, bigint, jsonb),
   public.tfai_tool_line_fx_record(jsonb) TO tfai_app;
@@ -1055,6 +1367,7 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
+  v jsonb;
   mm record;
   v_reason text := btrim(coalesce(p->>'reason', ''));
   v_evidence text := btrim(coalesce(p->>'evidence', ''));
@@ -1062,6 +1375,8 @@ BEGIN
   PERFORM public.tfai_require('RESOLVE_MATCH_DIFFERENCE');
   IF p ? 'item_id' OR p ? 'items' THEN  -- WP-05 C
     IF p ? 'match_id' THEN PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'match_id')); END IF;
+    v := public.tfai_user_act('match_resolve', p);  -- R1B-REV-012: the user's decision, confirmed in the web app
+    IF v IS NOT NULL THEN RETURN v; END IF;
     RETURN public.tfai_recon_resolve_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
   END IF;
   SELECT * INTO mm FROM public.tfai_manual_match WHERE id = public.tfai_uuid(p->>'match_id') FOR UPDATE;
@@ -1100,8 +1415,14 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
    || 'transaction currency and amount of a line in the functional currency, or the functional-currency settlement '
    || 'of a line in a foreign currency. Each record is a new version; the next reconciliation run uses it.');
 UPDATE public.tfai_tool SET description = description || ' Reconciliation items (item_id, or items for a batch of proposed exact, '
-                     || 'reference and transfer matches) are confirmed, rejected with a reason or given a disposition with a reason.'
+                     || 'reference and transfer matches) are confirmed, rejected with a reason or given a disposition with a reason; '
+                     || 'decision PAIR with items and a reason pairs open bank-only and ledger-only items of one run whose totals '
+                     || 'agree. Over MCP a reconciliation item decision is proposed and the user confirms it in the web app.'
  WHERE name = 'match_resolve';
+
+INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES  -- R1B-REV-012
+  ('line_fx_record', 'tfai_decision_subject_line_fx', 'WP-05'),
+  ('match_resolve', 'tfai_decision_subject_recon_items', 'WP-05');
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 25;
 UPDATE public.tfai_instance SET schema_head = 25;

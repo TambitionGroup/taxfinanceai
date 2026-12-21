@@ -10,7 +10,7 @@ import pytest
 
 from .b19_world import Books
 from .test_wp05_chain import csv_import, new_account
-from .test_wp05_match import OTHER, cents, world
+from .test_wp05_match import OTHER, cents, confirm_all, world
 
 CARD, USD_BANK = "2100 Card", "1030 USD Bank"
 RATE = {"currency": "USD", "rate": "1.3712", "rate_date": "2026-03-01", "source": "Synthetic central bank daily rate"}
@@ -41,9 +41,10 @@ def fw(tmp_path_factory, bootstrapped):
     assert cs["balance_state"] == us["balance_state"] == "BALANCED", (cs, us)
     snap = bk.snapshot(rows(CARD, "C", [("2026-03-04", "-137.12", "Online store"), ("2026-03-09", "-12.40", "Cafe")])
                        + rows(USD_BANK, "U", [("2026-03-06", "-137.00", "US vendor")]))
-    rules = {"tolerances": {"USD": "0.50"}, "materiality": "100.00", "fx_rates": [],
+    # R1B-REV-002: the USD account is compared in CAD, the ledger's currency, so the CAD tolerance applies
+    rules = {"tolerances": {"USD": "0.50", "CAD": "0.50"}, "materiality": "100.00", "fx_rates": [],
              "ledger_accounts": {card: CARD, usd: USD_BANK}}
-    inst.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=rules, reason="Synthetic reconciliation rules")
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=rules, reason="Synthetic reconciliation rules")
 
     def line(st, text):
         return str(inst.sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s AND description = %s",
@@ -93,13 +94,13 @@ def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
     assert "FX_UNVALUED_LINES" in rep["reasons"] and rep["exportable_as_final"] is False
     # a rule dated after the line is not used
     later = dict(RATE, rate_date="2026-03-10")
-    i.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(fw["rules"], fx_rates=[later]),
+    i.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(fw["rules"], fx_rates=[later]),
          reason="Synthetic later rate")
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=usd, month="2026-03")
     assert item_of(run, ids["usd"])["evidence"]["fx"][0]["basis"] == "NONE"
     # the confirmed rule on or before the line's date: valued at 137.12 CAD, FX_RATE_APPLIED with rate, date and source;
     # the 0.12 exchange difference is a tolerance item (FX_ROUNDING), never netted into a match
-    i.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(fw["rules"], fx_rates=[RATE, later]),
+    i.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(fw["rules"], fx_rates=[RATE, later]),
          reason="Synthetic confirmed rate")
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=usd, month="2026-03")
     it = item_of(run, ids["usd"])
@@ -116,7 +117,7 @@ def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
                            "rate_source": RATE["source"]})]
     assert all(x["class"] != "LEDGER_ONLY" for x in run["items"])
     # settlement evidence wins over the rule: the bank's CAD debit of 137.00
-    rec = i.ok(bk.usr, "line_fx_record", company_id=bk.cid, line_id=ids["usd"], functional_amount="137.00",
+    rec = i.dok(bk.usr, "line_fx_record", company_id=bk.cid, line_id=ids["usd"], functional_amount="137.00",
                reason="CAD settlement of the USD payment", evidence="Chequing statement March, CAD debit 137.00")
     assert (rec["version_no"], rec["line_currency"], rec["fx"]["basis"]) == (1, "USD", "SETTLEMENT_EVIDENCE")
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=usd, month="2026-03")
@@ -126,6 +127,7 @@ def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
     # the same inputs give the same run
     again = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=usd, month="2026-03")
     assert again["unchanged"] is True and again["run_id"] == run["run_id"]
+    confirm_all(bk, run)  # R1B-REV-001: the match is confirmed before the report can be COMPLETE
     # the report: compared item by item (the statement balance is in USD), every line valued; the FX section lists
     # the line's basis and translates the closing at the month-end rule
     rep = i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=usd, month="2026-03")
@@ -157,8 +159,8 @@ def test_line_fx_record_refusals_and_versions(fw):
     assert refused(line_id=ids["usd"], functional_amount="-1.00") == ("E-INPUT", "functional_amount")
     assert refused(line_id=ids["store"], txn_currency="USD", txn_amount="100.00", colour="red")[0] == "E-PARAM-UNKNOWN"
     n = i.sql("SELECT count(*) FROM tfai_line_fx")[0][0]
-    r1 = i.ok(bk.usr, "line_fx_record", **dict(base, line_id=ids["cafe"], txn_currency="EUR", txn_amount="8.50"))
-    r2 = i.ok(bk.usr, "line_fx_record", **dict(base, line_id=ids["cafe"], txn_currency="EUR", txn_amount="8.45"))
+    r1 = i.dok(bk.usr, "line_fx_record", **dict(base, line_id=ids["cafe"], txn_currency="EUR", txn_amount="8.50"))
+    r2 = i.dok(bk.usr, "line_fx_record", **dict(base, line_id=ids["cafe"], txn_currency="EUR", txn_amount="8.45"))
     assert (r1["version_no"], r2["version_no"]) == (1, 2)
     assert r2["fx"] == {"basis": "STATEMENT_SETTLEMENT", "value_minor": 1240, "txn_currency": "EUR", "txn_minor": 845,
                         "source": "RECORDED", "version_no": 2}

@@ -13,7 +13,7 @@ import pytest
 
 from .b19_world import BANK_MAP
 from .conftest import super_sql
-from .mcp import call, code, ok
+from .mcp import call, code, dok, ok, web_call
 from .test_h1_sources import register
 from .test_wp01_settings import Y2025, Y2026, account, fiscal, full, new_company, users  # noqa: F401
 from .test_wp04_periods import accept, sql_error
@@ -211,15 +211,15 @@ def test_duplicate_overlap_partial_and_not_applicable_with_a_reason(users):
                 reason="x") == "E-NOT-FOUND"
     assert code(u["OWNER-A"], "expected_document_mark", **july, action="DELETE", reason="x") == "E-INPUT"
     assert code(u["OWNER-A"], "expected_document_mark", **july, action="CLEAR") == "E-STATE-TRANSITION"
-    m = ok(u["OWNER-A"], "expected_document_mark", **july, reason="Account closed on 2026-06-30")
+    m = dok(u["OWNER-A"], "expected_document_mark", **july, reason="Account closed on 2026-06-30")
     assert m["slot"]["state"] == "NOT_APPLICABLE" and m["slot"]["found"] == "MISSING"
     assert m["slot"]["mark"]["reason"] == "Account closed on 2026-06-30" and len(m["evaluation"]["resolved"]) == 1
     # the same mark again changes nothing; another reason is refused
-    assert ok(u["OWNER-A"], "expected_document_mark", **july, reason="Account closed on 2026-06-30")["mark_id"] == m["mark_id"]
+    assert dok(u["OWNER-A"], "expected_document_mark", **july, reason="Account closed on 2026-06-30")["mark_id"] == m["mark_id"]
     assert code(u["OWNER-A"], "expected_document_mark", **july, reason="Another reason") == "E-STATE-TRANSITION"
     assert ("DOCUMENT_MISSING", "2026-07-01") not in [(g[1], g[2]["period_from"]) for g in gap_exceptions(cid)]
     # clearing the mark brings the gap back
-    c = ok(u["OWNER-A"], "expected_document_mark", **july, action="CLEAR")
+    c = dok(u["OWNER-A"], "expected_document_mark", **july, action="CLEAR")
     assert c["slot"]["state"] == "MISSING" and c["slot"]["mark"] is None
     assert ("DOCUMENT_MISSING", "2026-07-01") in [(g[1], g[2]["period_from"]) for g in gap_exceptions(cid)]
     assert super_sql("SELECT count(*) FROM tfai_expected_mark WHERE company_id = %s", [cid]) == [(1,)]  # kept, withdrawn
@@ -314,3 +314,66 @@ def test_company_knowledge_is_regenerated_from_its_own_evidence_and_never_crosse
     assert "E-IMMUTABLE" in str(sql_error("UPDATE tfai_company_knowledge SET generated_at = now() WHERE company_id = %s",
                                           [a["cid"]]))
     assert sql_error("SELECT * FROM tfai_company_knowledge", None, role="tfai_app").sqlstate == "42501"
+
+
+# ---------------------------------------------------------------- R1B-REV-012: the user's decision, in the web app
+@pytest.mark.req("YIN-002")
+def test_an_ai_host_only_proposes_a_mark_and_the_user_confirms_it_in_the_web_app(users):
+    """R1B-REV-012: expected_document_mark is the user's decision. Over MCP it answers AWAITING_USER_CONFIRMATION
+    after a dry run (nothing changes, a refusal comes back at once); the user confirms the decision in the web view
+    Decisions with the hash shown. MCP cannot confirm it; a decision whose subject changed is refused as stale; a
+    declined decision does nothing; the same proposal while pending is the same decision."""
+    u = users["u"]
+    bank = str(uuid.uuid4())
+    w = world(users, [account(bank)])
+    cid = w["cid"]
+    july = {"company_id": cid, "period_date": "2026-06-15", "kind": "STATEMENT", "account_id": bank,
+            "slot_start": "2026-07-01"}
+    assert code(u["OWNER-A"], "expected_document_mark", **july) == "E-INPUT"  # the dry run refuses at once
+    assert super_sql("SELECT count(*) FROM tfai_user_decision WHERE company_id = %s", [cid]) == [(0,)]
+    p = ok(u["OWNER-A"], "expected_document_mark", **july, reason="Account closed on 2026-06-30")
+    assert (p["outcome"], p["tool"], p["state"], p["subject_current"]) == (
+        "AWAITING_USER_CONFIRMATION", "expected_document_mark", "PENDING", "UNCHANGED")
+    assert p["preview"]["slot"]["state"] == "NOT_APPLICABLE" and "mark" not in p["subject"]  # no mark yet
+    assert super_sql("SELECT count(*) FROM tfai_expected_mark WHERE company_id = %s", [cid]) == [(0,)]  # nothing yet
+    assert ok(u["OWNER-A"], "expected_document_mark", **july, reason="Account closed on 2026-06-30")["decision_id"] == \
+        p["decision_id"]  # the same request while pending
+    listed = ok(u["OWNER-A"], "decision_list", company_id=cid)["decisions"]
+    assert [d["decision_id"] for d in listed] == [p["decision_id"]]
+    # MCP cannot confirm or decline; the web channel can, with the hash shown
+    args = {"company_id": cid, "decision_id": p["decision_id"], "decision_sha256": p["decision_sha256"]}
+    assert code(u["OWNER-A"], "decision_confirm", **args) == "E-USER-ACTION-REQUIRED"
+    assert code(u["OWNER-A"], "decision_decline", company_id=cid, decision_id=p["decision_id"]) == "E-USER-ACTION-REQUIRED"
+    res = web_call(u["OWNER-A"], "decision_confirm", **dict(args, decision_sha256="0" * 64))
+    assert (res["ok"], res["code"]) == (False, "E-DECISION-CHANGED")
+    m = web_call(u["OWNER-A"], "decision_confirm", **args)
+    assert m["ok"] is True and m["decision"] == "CONFIRMED" and m["slot"]["state"] == "NOT_APPLICABLE"
+    assert super_sql("SELECT count(*) FROM tfai_expected_mark WHERE company_id = %s AND withdrawn_at IS NULL",
+                     [cid]) == [(1,)]
+    res = web_call(u["OWNER-A"], "decision_confirm", **args)
+    assert (res["ok"], res["code"]) == (False, "E-STATE-TRANSITION")  # once only
+    # a mark proposed while another changes the slot is stale at confirmation
+    again = ok(u["OWNER-A"], "expected_document_mark", **july, action="CLEAR")
+    other = ok(u["OWNER-A"], "expected_document_mark", **dict(july, slot_start="2026-08-01"), reason="Closed")
+    dok(u["OWNER-A"], "expected_document_mark", **july, action="CLEAR",
+        reason="Cleared at once")  # another input (CLEAR ignores a reason): the slot changes under the first proposal
+    assert {d["decision_id"]: d["subject_current"] for d in ok(u["OWNER-A"], "decision_list",
+                                                                company_id=cid)["decisions"]}[again["decision_id"]] \
+        == "CHANGED"
+    res = web_call(u["OWNER-A"], "decision_confirm", company_id=cid, decision_id=again["decision_id"],
+                   decision_sha256=again["decision_sha256"])
+    assert (res["ok"], res["code"]) == (False, "E-DECISION-STALE")
+    # declined: nothing is done
+    d = web_call(u["OWNER-A"], "decision_decline", company_id=cid, decision_id=other["decision_id"], reason="Not closed")
+    assert (d["ok"], d["state"]) == (True, "DECLINED")
+    assert super_sql("SELECT count(*) FROM tfai_expected_mark WHERE company_id = %s AND slot_start = '2026-08-01'",
+                     [cid]) == [(0,)]
+    assert super_sql("SELECT action FROM tfai_audit_event WHERE company_id = %s AND action LIKE 'USER_DECISION%%' "
+                     "ORDER BY id", [cid])[-1] == ("USER_DECISION_DECLINED",)
+    # another company's decision is not reachable; a confirmed decision never changes
+    b = new_company(users, owner="OWNER-B")
+    res = web_call(u["OWNER-B"], "decision_confirm", company_id=b, decision_id=again["decision_id"],
+                   decision_sha256=again["decision_sha256"])
+    assert res["ok"] is False
+    assert "E-IMMUTABLE" in str(sql_error("UPDATE tfai_user_decision SET reason = 'x' WHERE company_id = %s", [cid],
+                                          role="tfai_svc"))

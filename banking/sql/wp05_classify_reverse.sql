@@ -5,7 +5,8 @@ GRANT CREATE ON SCHEMA public TO tfai_svc;  -- CREATE OR REPLACE below needs it
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $chk$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_class_rules) OR EXISTS (SELECT 1 FROM public.tfai_line_class) THEN
+  IF EXISTS (SELECT 1 FROM public.tfai_class_rules) OR EXISTS (SELECT 1 FROM public.tfai_line_class)
+     OR EXISTS (SELECT 1 FROM public.tfai_user_decision WHERE tool IN ('classification_rule_set', 'line_classify')) THEN
     RAISE EXCEPTION 'E-RECON-HISTORY: classification rules or line classes exist; the WP-05 increment B migration is not reversed';
   END IF;
 END
@@ -32,9 +33,11 @@ DROP FUNCTION public.tfai_tool_line_class_history(jsonb), public.tfai_tool_line_
   public.tfai_line_classify_do(uuid, bigint, jsonb), public.tfai_line_class_apply(uuid, bigint, uuid),
   public.tfai_line_class_target(uuid, uuid, public.tfai_class_rules), public.tfai_line_class_json(public.tfai_line_class),
   public.tfai_class_rules_set_do(uuid, bigint, jsonb), public.tfai_class_rules_get_do(uuid),
-  public.tfai_class_rules_current(uuid), public.tfai_line_out(text, text);
+  public.tfai_class_rules_current(uuid), public.tfai_line_out(text, text),
+  public.tfai_decision_subject_class_rules(uuid, jsonb), public.tfai_decision_subject_line_class(uuid, jsonb);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+DELETE FROM public.tfai_user_decision_tool WHERE tool IN ('classification_rule_set', 'line_classify');
 DELETE FROM public.tfai_tool WHERE name IN ('classification_rule_set', 'classification_rules_get', 'line_classify',
                                             'line_class_history');
 DROP TABLE public.tfai_line_class;
