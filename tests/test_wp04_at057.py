@@ -23,7 +23,7 @@ import pytest
 
 from .b19_world import BANK_MAP, Books, Inst
 from .conftest import super_sql, synth_email
-from .mcp import call, code, ok
+from .mcp import call, code, dok, ok
 from .test_h1_sources import register
 from .test_wp01_settings import account, fiscal, full, new_company, users  # noqa: F401
 from .test_wp03_dependency import activate_template, decide, draft, state, val
@@ -106,7 +106,7 @@ def test_at057_a_june_to_may_company_with_a_short_first_year_two_bank_accounts_a
         mark = {"company_id": cid, "period_date": "2026-03-15", "kind": "STATEMENT", "account_id": bank2,
                 "slot_start": s}
         assert code(u["OWNER-A"], "expected_document_mark", **mark) == "E-INPUT"  # no reason, no mark
-        m = ok(u["OWNER-A"], "expected_document_mark", **mark, reason="Savings account closed on 2026-03-31")
+        m = dok(u["OWNER-A"], "expected_document_mark", **mark, reason="Savings account closed on 2026-03-31")
         assert (m["slot"]["state"], m["slot"]["mark"]["reason"]) == ("NOT_APPLICABLE",
                                                                      "Savings account closed on 2026-03-31")
     rep = report(users, cid, period_date="2026-03-15")

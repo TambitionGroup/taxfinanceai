@@ -113,6 +113,17 @@
   "custody_status": {
    "effect": "READ"
   },
+  "decision_confirm": {
+   "effect": "DECISION",
+   "note": "R1B-REV-012: web channel only; the user confirms one pending user-reserved decision that an AI host proposed (bound to its tool, input, subject and dry-run preview); the tool then acts in the user's channel; nothing is posted, paid or filed"
+  },
+  "decision_decline": {
+   "effect": "DECISION",
+   "note": "R1B-REV-012: web channel only; the user declines one pending decision; nothing is done"
+  },
+  "decision_list": {
+   "effect": "READ"
+  },
   "delivery_attest": {
    "effect": "USER_ATTESTATION",
    "note": "Records how the user delivered an invoice outside the product; there is no send path."
@@ -527,6 +538,10 @@
    ],
    "note": "WP-03 Confirmation view of one reading (FU-3 item 2, INT-015, F-077): each value next to its image region; the record's Processed copy shown by the user's browser in Drive's preview frame (CSP frame-src https://drive.google.com on this page only); the F-077 box and buttons post to /app/extraction/confirm"
   },
+  "/app/c/{}/decisions": {
+   "effect": "READ",
+   "note": "R1B-REV-012 Decisions view: the pending user-reserved decisions an AI host proposed, each with its tool, input, subject and dry-run preview (decision_list)"
+  },
   "/app/c/{}/exceptions": {
    "effect": "READ",
    "note": "WP-03 Worklist and exceptions view (FU-21, EXC-005, CORE-006): the open and the dispositioned exceptions with their state labels, overdue first (exception_list), and the number of readings that wait for confirmation"
@@ -572,6 +587,14 @@
   "/app/decide": {
    "effect": "DECISION",
    "note": "proposal_decide with the exact version, lock and content hash"
+  },
+  "/app/decision/confirm": {
+   "effect": "DECISION",
+   "note": "decision_confirm (R1B-REV-012): the user confirms one pending decision with the hash shown; K3 re-checks its subject (E-DECISION-STALE) and runs the tool in the user's channel"
+  },
+  "/app/decision/decline": {
+   "effect": "DECISION",
+   "note": "decision_decline (R1B-REV-012): the user declines one pending decision; nothing is done"
   },
   "/app/extraction/confirm": {
    "effect": "DECISION",
@@ -1001,6 +1024,20 @@
     "query": 13
    }
   },
+  "decision_view.js": {
+   "imports": [
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/decisions\">Back to Decisions</a> · <a href=\"/app/\">Home</a></p>`"
+   ],
+   "names": {
+    "export": 3,
+    "import": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "egress.js": {
    "literals": [
     "'https://oauth2.googleapis.com'",
@@ -1225,6 +1262,7 @@
   },
   "web.js": {
    "imports": [
+    "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
     "./inbox_view.js: inboxHtml, intakeRefusal",
@@ -1243,6 +1281,8 @@
     "`/`",
     "`/confirm\">Confirmation</a> · `",
     "`/confirm/`",
+    "`/decisions\">Back to Decisions</a></p>`",
+    "`/decisions\">Decisions</a> · `",
     "`/exceptions\">Worklist and exceptions</a> · `",
     "`/inbox\">Back to the Inbox</a></p>`",
     "`/inbox\">Inbox</a> · `",
@@ -1256,7 +1296,7 @@
    "names": {
     "export": 3,
     "fetchImpl": 2,
-    "import": 8,
+    "import": 9,
     "pathname": 2,
     "searchParams": 3,
     "trace": 1

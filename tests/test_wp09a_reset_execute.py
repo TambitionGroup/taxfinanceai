@@ -458,6 +458,11 @@ SHAPES = {
     "tfai_year_status": {"from_state": "OPEN", "to_state": "INTAKE_COMPLETE", "direction": "FORWARD", "reason": None,
                          "checklist": "[]", "checklist_sha256": "0" * 64, "recorded_by_id": 1,
                          "recorded_at": "2031-01-02T00:00:00Z"},
+    "tfai_user_decision": {"tool": "year_status_transition", "input": "{}", "input_sha256": "0" * 64,
+                           "subject": "{}", "subject_sha256": "0" * 64, "preview": "{}", "preview_sha256": "0" * 64,
+                           "decision_sha256": "0" * 64, "state": "PENDING", "preview_txid": None,
+                           "proposed_by_id": 1, "proposed_via": "MCP", "proposed_at": "2031-01-02T00:00:00Z",
+                           "decided_by_id": None, "decided_at": None, "reason": None, "result": None},
 }
 
 
