@@ -538,6 +538,42 @@
   "year_status_transition": {
    "effect": "RECORD",
    "note": "WP-04 FU-16 §19 (CLS-001): records one year status transition of a fiscal period against the checklist just shown; FINALIZED locks the period in the product; nothing is posted, paid or filed"
+  },
+  "ledger_report_import": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 A: records a ledger export (GL detail, AR/AP aging, chart of accounts) as a dated snapshot; no ledger write."
+  },
+  "ledger_snapshot_status": {
+   "effect": "READ",
+   "note": "WP-06 FU-18 A: lists current ledger snapshots with age and coverage warnings."
+  },
+  "coa_map_get": {
+   "effect": "READ",
+   "note": "WP-06 FU-18 B (LED-009): the account map from the newest chart-of-accounts export with GIFI codes and coverage."
+  },
+  "coa_gifi_set": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 B (LED-009): records the user's GIFI code of one mapped account with a reason; the ledger's chart of accounts is not changed."
+  },
+  "ledger_compare": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 C (LED-005): compares two journal exports of the designated ledger and records the differences; unexplained ones raise UNEXPECTED_LEDGER_CHANGE. Nothing in the ledger or the snapshots is changed."
+  },
+  "ledger_change_request": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 D (LED-008): records a ledger correction request (the exact entry the user is to make, with a memo token) or its cancellation; the next ledger_compare verifies it. Nothing is posted to the ledger."
+  },
+  "ledger_change_list": {
+   "effect": "READ",
+   "note": "WP-06 FU-18 D (LED-008): the ledger correction requests with their instructions and states."
+  },
+  "cpa_adjustment_record": {
+   "effect": "RECORD",
+   "note": "WP-06 FU-18 E (LED-004): records one adjustment of a CPA report from its confirmed reading; a BOOK one becomes a ledger correction request the next ledger_compare verifies, a TAX_ONLY one a line of the tax workpaper. Nothing is posted to the ledger."
+  },
+  "cpa_adjustment_list": {
+   "effect": "READ",
+   "note": "WP-06 FU-18 E (LED-004): the CPA adjustments of the company or of one fiscal period, with their states."
   }
  },
  "worker_routes": {

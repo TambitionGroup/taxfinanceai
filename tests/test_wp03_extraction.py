@@ -11,6 +11,7 @@ import uuid
 import psycopg
 import pytest
 
+from . import coa_seed
 from .b19_world import Inst
 from .conftest import synth_email
 
@@ -571,6 +572,7 @@ def test_the_wp03_definer_helpers_refuse_a_runtime_call_outside_its_verified_cal
 @pytest.mark.req("OPS-015")
 def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, tmp_path_factory):
     inst = xw["inst"]
+    coa_seed.remove_seeded(inst.super_url())  # test only: the harness's charts, so the reverse reaches WP-03
     res = inst.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     # the document totals failure above opened a DOCUMENT_TOTAL_MISMATCH exception: E (0013) is reversed, D (0012) is refused
     assert res.returncode != 0 and "E-EXCEPTION-HISTORY" in res.stdout + res.stderr
@@ -599,11 +601,11 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
                      "WHERE conname = 'tfai_workpaper_line_source_type_check')) > 0, "
                      "has_table_privilege('tfai_svc', 'public.tfai_currency', 'SELECT')")[0]
 
-    assert state() == ("27", 2, 3, 3, True, True, True, True)  # increments B to F (0010 to 0014) and WP-04 A-G on top
+    assert state() == ("33", 2, 3, 3, True, True, True, True)  # increments B to F (0010 to 0014) and WP-04 A-G on top
     res = t.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("10", 0, 0, 0, False, False, False, False)
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_extract%%'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("27", 2, 3, 3, True, True, True, True)
+    assert state() == ("33", 2, 3, 3, True, True, True, True)

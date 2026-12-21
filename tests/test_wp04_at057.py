@@ -21,6 +21,7 @@ import uuid
 
 import pytest
 
+from . import coa_seed
 from .b19_world import BANK_MAP, Books, Inst
 from .conftest import super_sql, synth_email
 from .mcp import call, code, dok, ok
@@ -128,12 +129,13 @@ def test_at057_a_june_to_may_company_with_a_short_first_year_two_bank_accounts_a
     cg = super_sql("SELECT s.period_start::text FROM tfai_exception e JOIN tfai_statement s ON s.id = e.subject_id "
                    "WHERE e.company_id = %s AND e.code = 'CONTINUITY_GAP' AND e.status = 'OPEN'", [cid])
     assert cg == [("2026-02-15",)]
-    # the run: one gap exception per gap, the trial balance of the designated ledger included; the marked months none
+    # the run: one gap exception per gap, the five ledger exports of the designated ledger included (the trial
+    # balance; GL detail, aging and chart of accounts since WP-06 A); the marked months none
     first = run_and_close(users, cid, date="2026-03-15")
     gaps = sorted((g[1], g[2].get("account_id", ""), g[2]["period_from"]) for g in gap_exceptions(cid))
     assert gaps == sorted([("DOCUMENT_MISSING", bank1, "2026-01-01"), ("DOCUMENT_DUPLICATE", bank1, "2025-11-01"),
-                           ("DOCUMENT_OVERLAP", bank2, "2026-02-01"), ("DOCUMENT_MISSING", "", "2025-09-15")])
-    assert first["coverage"]["gaps"] == 4
+                           ("DOCUMENT_OVERLAP", bank2, "2026-02-01")] + [("DOCUMENT_MISSING", "", "2025-09-15")] * 5)
+    assert first["coverage"]["gaps"] == 8
     # YIN-010: the rerun finds no new facts and raises nothing again
     before = super_sql("SELECT (SELECT count(*) FROM tfai_source_record WHERE company_id = %s), "
                        "(SELECT count(*) FROM tfai_txn_line WHERE company_id = %s), "
@@ -375,7 +377,8 @@ def test_the_source_version_migration_is_reversible(cw):
                      "position('WP-04 G' IN pg_get_functiondef('public.tfai_extraction_statement_check()'"
                      "::regprocedure)) > 0")[0]
 
-    assert state() == ("27", True, True)
+    assert state() == ("33", True, True)
+    coa_seed.remove_seeded(t.super_url())  # test only: the harness's charts, so the reverse reaches WP-04
     res = t.manage("migrate", "--database", "operator", "banking", "0007_wp04_year_status", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("21", False, False)
@@ -383,4 +386,4 @@ def test_the_source_version_migration_is_reversible(cw):
     assert t.sql("SELECT count(*) FROM tfai_extraction_record WHERE state = 'SUPERSEDED'")[0][0] >= 2
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("27", True, True)
+    assert state() == ("33", True, True)

@@ -666,3 +666,41 @@ describe('WP-05 tools through the Worker', () => {
     assert.equal((await tool(stranger, 'reconciliation_rules_get', { company_id: cid })).isError, true);
   });
 });
+
+const WP06_TOOLS = ['ledger_report_import', 'ledger_snapshot_status', 'coa_map_get', 'coa_gifi_set', 'ledger_compare',
+  'ledger_change_request', 'ledger_change_list', 'cpa_adjustment_record', 'cpa_adjustment_list'];
+
+describe('WP-06 tools through the Worker', () => {
+  test('each WP-06 tool is listed as the database catalogue states it', async () => {
+    const listed = new Map((await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => [t.name, t]));
+    const rows = await superQuery('SELECT name, description, read_only FROM tfai_tool WHERE name = ANY($1)', [WP06_TOOLS]);
+    assert.equal(rows.length, WP06_TOOLS.length);
+    for (const r of rows) {
+      const t = listed.get(r.name);
+      assert.ok(t, r.name);
+      assert.deepEqual([t.description, t.annotations.readOnlyHint], [r.description, r.read_only], r.name);
+    }
+  });
+  test('the ledger status, map, requests and adjustments pass through unchanged, a refusal with its field', async () => {
+    const cid = FX.company_id;
+    const status = (await tool(owner, 'ledger_snapshot_status', { company_id: cid })).structuredContent;
+    assert.deepEqual([status.ok, Array.isArray(status.kinds), Array.isArray(status.warnings)], [true, true, true]);
+    const map = (await tool(owner, 'coa_map_get', { company_id: cid })).structuredContent;
+    assert.equal(map.ok, true, JSON.stringify(map));
+    assert.ok(['NO_CHART_OF_ACCOUNTS', 'MAPPED'].includes(map.state), map.state);
+    const reqs = (await tool(owner, 'ledger_change_list', { company_id: cid })).structuredContent;
+    assert.deepEqual([reqs.ok, Array.isArray(reqs.requests)], [true, true]);
+    const adj = (await tool(owner, 'cpa_adjustment_list', { company_id: cid })).structuredContent;
+    assert.deepEqual([adj.ok, Array.isArray(adj.adjustments)], [true, true]);
+    const noReason = await tool(owner, 'ledger_change_request', { company_id: cid, action: 'CREATE',
+      entry_date: '2026-03-05', lines: [] });
+    assert.deepEqual([noReason.isError, noReason.structuredContent.code, noReason.structuredContent.field],
+      [true, 'E-INPUT', 'reason']);
+    const missing = await tool(owner, 'ledger_compare', { company_id: cid, new_snapshot_id: crypto.randomUUID() });
+    assert.deepEqual([missing.isError, missing.structuredContent.code], [true, 'E-NOT-FOUND']);
+    const unknown = await tool(owner, 'cpa_adjustment_record', { company_id: cid, record_id: crypto.randomUUID(),
+      locator: 'aje_1', kind: 'BOOK', extra: 1 });
+    assert.deepEqual([unknown.isError, unknown.structuredContent.code], [true, 'E-PARAM-UNKNOWN']);
+    assert.equal((await tool(stranger, 'ledger_change_list', { company_id: cid })).isError, true);
+  });
+});

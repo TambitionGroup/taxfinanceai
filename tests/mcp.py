@@ -29,8 +29,36 @@ def cred_of(user):
     return _CREDS[user.pk]
 
 
+def _seed_chart(who, cid, csv, accounts):
+    """A synthetic chart of accounts of a company, through the product path (see tests.coa_seed). A refusal is left to
+    the call that needed the chart."""
+    from . import coa_seed, h2
+    from django.contrib.auth import get_user_model
+    user = who
+    if isinstance(who, dict):
+        user = get_user_model().objects.db_manager("operator").get(pk=int(who["user_id"]))
+    try:
+        src = h2.verify(user, cid, csv, coa_seed.name(), media="text/csv", kind="LEDGER_SNAPSHOT")
+    except AssertionError:
+        return
+    if src.get("ok"):
+        res = _call(who, "ledger_report_import", company_id=cid, source_id=src["source_id"], kind="CHART_OF_ACCOUNTS",
+                    columns=coa_seed.COLS)
+        if res.get("ok") is True:
+            coa_seed.seeded(super_sql, cid, accounts)
+
+
 def call(who, tool, **inp):
-    """``who`` is a user (a cached connection is used) or a cred dict."""
+    """``who`` is a user (a cached connection is used) or a cred dict. A company's first call of a tool that names
+    accounts brings the synthetic chart of accounts first (tests.coa_seed, R1B-REV-005)."""
+    from . import coa_seed
+    chart = coa_seed.plan(tool, inp, super_sql)
+    if chart:
+        _seed_chart(who, str(inp["company_id"]), *chart)
+    return _call(who, tool, **inp)
+
+
+def _call(who, tool, **inp):
     cred = who if isinstance(who, dict) else cred_of(who)
     with psycopg.connect(app_dsn(), autocommit=True) as conn:
         return conn.execute("SELECT tfai_api_call(%s, %s::jsonb, %s::jsonb)",

@@ -12,6 +12,7 @@ import uuid
 import psycopg
 import pytest
 
+from . import coa_seed
 from .b19_world import LINES, Books, Inst
 from .conftest import synth_email
 
@@ -446,6 +447,7 @@ def test_the_workpaper_export_states_its_completion_and_lists_the_exceptions_in_
 @pytest.mark.req("OPS-015")
 def test_the_migration_is_reversible_only_while_no_exception_history_exists(ew, tmp_path_factory):
     inst = ew["inst"]
+    coa_seed.remove_seeded(inst.super_url())  # test only: the harness's charts, so the reverse reaches WP-03
     res = inst.manage("migrate", "--database", "operator", "sources", "0011_wp03_dependency", check=False)
     assert res.returncode != 0 and "E-EXCEPTION-HISTORY" in res.stdout + res.stderr
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(14,)]
@@ -474,7 +476,7 @@ def test_the_migration_is_reversible_only_while_no_exception_history_exists(ew, 
                      "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_trace_workpaper_line'), "
                      "(SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_figure_trace%%')")[0]
 
-    assert state() == ("27", 4, 3, 1, 2, True, 2, 1, 1, 2)
+    assert state() == ("33", 4, 3, 1, 2, True, 2, 1, 1, 2)
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0011_wp03_dependency", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -483,4 +485,4 @@ def test_the_migration_is_reversible_only_while_no_exception_history_exists(ew, 
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_exception_%%'") == [(1,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("27", 4, 3, 1, 2, True, 2, 1, 1, 2) and defs() == patched
+    assert state() == ("33", 4, 3, 1, 2, True, 2, 1, 1, 2) and defs() == patched

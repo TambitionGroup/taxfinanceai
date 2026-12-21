@@ -109,6 +109,23 @@ class Inst:
         return self.creds[user["id"]]
 
     def call(self, user, tool, **inp):
+        """A company's first call of a tool that names accounts brings the synthetic chart of accounts first
+        (tests.coa_seed, R1B-REV-005)."""
+        from . import coa_seed
+        chart = coa_seed.plan(tool, inp, self.sql)
+        if chart:
+            try:
+                src = self.register(user, inp["company_id"], chart[0], coa_seed.name(), "text/csv", kind="LEDGER_SNAPSHOT")
+            except AssertionError:
+                src = None  # a refusal is left to the call that needed the chart
+            if src:
+                with psycopg.connect(self.app_dsn(), autocommit=True) as c:
+                    res = c.execute("SELECT tfai_api_call(%s, %s::jsonb, %s::jsonb)",
+                                    ["ledger_report_import", json.dumps(self.cred(user)),
+                                     json.dumps({"company_id": str(inp["company_id"]), "source_id": str(src),
+                                                 "kind": "CHART_OF_ACCOUNTS", "columns": coa_seed.COLS})]).fetchone()[0]
+                if res.get("ok") is True:
+                    coa_seed.seeded(self.sql, inp["company_id"], chart[1])
         with psycopg.connect(self.app_dsn(), autocommit=True) as c:
             return c.execute("SELECT tfai_api_call(%s, %s::jsonb, %s::jsonb)",
                              [tool, json.dumps(self.cred(user)), json.dumps(inp, default=str)]).fetchone()[0]
