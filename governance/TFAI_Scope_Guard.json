@@ -1462,7 +1462,6 @@
     "'https://www.googleapis.com/drive/v3/files/'",
     "/(^|\\/)(vbaProject\\.bin|vbaData\\.xml)$/",
     "/(^|\\/)vbaProject\\.bin$/",
-    "/<(\\w+:)?f[\\s>\\/]/",
     "/\\/$/",
     "/\\/$/",
     "/\\/$/",

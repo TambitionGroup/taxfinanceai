@@ -275,6 +275,8 @@ def test_the_role_password_scripts_call_the_psql_found_on_path():
     of the install and upgrade tests sees every call (they also count the calls)."""
     for script, calls in ROLE_PASSWORD_SCRIPTS.items():
         text = (ROOT / script).read_text()
+        # REL-R1-REV-008: upgrade.sh's PREFLIGHT tool check names psql (command -v) without calling it
+        text = re.sub(r'(?m)^\[ -n "\$\{TFAI_PG_ADMIN_URL:-\}" \] && NEED\+=\(psql\)$', "", text)
         # R1A-REV-003: one psql word, in psql_env, which every call goes through (the password-free target)
         assert psql_words(text) == ["psql"], script
         assert sum(1 for _, cmd in _commands(text) if PSQL_ENV_CALL in cmd) == 1, script
