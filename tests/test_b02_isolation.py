@@ -34,7 +34,13 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_fiscal_period", "tfai_intake_run", "tfai_expected_mark",
                         "tfai_company_knowledge", "tfai_ledger_report", "tfai_ledger_report_line",
                         "tfai_reference_document", "tfai_reference_link", "tfai_opening_baseline",
-                        "tfai_year_status", "tfai_user_decision"}
+                        "tfai_year_status",
+                        # WP-05 FU-17: reconciliation rules, K3 definer functions only
+                        "tfai_recon_rules", "tfai_class_rules", "tfai_line_class",
+                        "tfai_line_fx", "tfai_recon_run", "tfai_recon_item", "tfai_recon_member", "tfai_recon_decision",
+                        # WP-05 FU-19: supplier documents, K3 definer functions only
+                        "tfai_supplier_document", "tfai_supplier_doc_class", "tfai_supplier_doc_proposal",
+                        "tfai_user_decision"}  # R1B-REV-012
 
 
 @pytest.fixture(scope="module")

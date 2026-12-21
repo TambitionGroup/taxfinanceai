@@ -478,7 +478,7 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
                      "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_reference_supersede_guard')")[0]
 
     at22 = defs()
-    assert state() == ("22", 5, 6, 5, True, 1)
+    assert state() == ("27", 5, 6, 5, True, 1)
     assert all("TAX_RETURN" in d or "WP-04 D" in d or "trial_balance_import" in d for d in at22.values())
     res = t.manage("migrate", "--database", "operator", "banking", "0005_wp04_coverage", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -488,7 +488,7 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
     assert "('TRIAL_BALANCE', 'LEDGER', false," in at19["public.tfai_expected_kinds()"]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("22", 5, 6, 5, True, 1) and defs() == at22
+    assert state() == ("27", 5, 6, 5, True, 1) and defs() == at22
     # with a trial balance kept, the reverse is refused and nothing changes
     pw = tmp_path_factory.mktemp("wp04d-pw") / "first.pw"
     pw.write_text(uuid.uuid4().hex)
@@ -509,4 +509,4 @@ def test_the_migration_is_reversible_only_while_no_reference_or_trial_balance_ex
     assert "TAX_RETURN" in at20[PATCHED[0]] and "WP-04 G" not in at20[PATCHED[0]] and "WP-04 G" in at22[PATCHED[0]]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("22", 5, 6, 5, True, 1) and defs() == at22
+    assert state() == ("27", 5, 6, 5, True, 1) and defs() == at22

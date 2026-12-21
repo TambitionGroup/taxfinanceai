@@ -14,8 +14,8 @@ PUBLIC_ORIGIN = ""        # e.g. https://taxfinanceai.<account>.workers.dev (set
 # H-2 §9 H-01: this build's binding, from `manage.py tfai_contract` at release time (not secrets)
 INSTANCE_UID = ""
 CONTRACT_DIGEST = ""
-SCHEMA_HEAD_MIN = "22"
-SCHEMA_HEAD_MAX = "22"
+SCHEMA_HEAD_MIN = "27"
+SCHEMA_HEAD_MAX = "27"
 DEPLOY_EPOCH = "1"
 DATA_CLASS = "SYNTHETIC"   # REAL only after tfai_real_data_admit (then build and deploy again)
 

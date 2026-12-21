@@ -620,3 +620,49 @@ describe('WP-04 tools through the Worker', () => {
     assert.equal((await tool(stranger, 'close_checklist', at)).isError, true);
   });
 });
+
+// ---------------------------------------------------------------- WP-05 increment G (BNK-006, BNK-010, AP-001)
+// The Worker adds nothing to the WP-05 tools either: each is listed as the database catalogue states it, and a result
+// or a refusal with its detail passes through unchanged.
+const WP05_TOOLS = ['reconciliation_rules_set', 'reconciliation_rules_get', 'classification_rule_set',
+  'classification_rules_get', 'line_classify', 'line_class_history', 'reconciliation_run', 'line_fx_record',
+  'reconciliation_report', 'supplier_document_register', 'supplier_document_classify', 'supplier_document_propose',
+  'supplier_document_get'];
+
+describe('WP-05 tools through the Worker', () => {
+  test('each WP-05 tool is listed as the database catalogue states it', async () => {
+    const listed = new Map((await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => [t.name, t]));
+    const rows = await superQuery('SELECT name, description, read_only FROM tfai_tool WHERE name = ANY($1)', [WP05_TOOLS]);
+    assert.equal(rows.length, WP05_TOOLS.length);
+    for (const r of rows) {
+      const t = listed.get(r.name);
+      assert.ok(t, r.name);
+      assert.deepEqual([t.description, t.annotations.readOnlyHint], [r.description, r.read_only], r.name);
+    }
+  });
+  test('the reconciliation rules and the supplier documents pass through unchanged, a refusal with its field', async () => {
+    const cid = FX.company_id;
+    const before = (await tool(owner, 'reconciliation_rules_get', { company_id: cid })).structuredContent;
+    assert.equal(before.ok, true, JSON.stringify(before));
+    const rules = { tolerances: { CAD: '0.01' }, materiality: '25.00' };
+    const noReason = await tool(owner, 'reconciliation_rules_set', { company_id: cid, rules });
+    assert.deepEqual([noReason.isError, noReason.structuredContent.code], [true, 'E-INPUT-REASON']);
+    // R1B-REV-012: the rules are the user's decision; through the Worker (an AI host) the call awaits the user's
+    // confirmation in the web app and changes nothing
+    const set = (await tool(owner, 'reconciliation_rules_set', { company_id: cid, rules,
+      reason: 'Synthetic Worker rules' })).structuredContent;
+    assert.deepEqual([set.ok, set.outcome, set.tool, set.state, set.confirm_in],
+      [true, 'AWAITING_USER_CONFIRMATION', 'reconciliation_rules_set', 'PENDING', 'the web app, view Decisions'],
+      JSON.stringify(set));
+    const after = (await tool(owner, 'reconciliation_rules_get', { company_id: cid })).structuredContent;
+    assert.deepEqual(after, before);
+    const docs = (await tool(owner, 'supplier_document_get', { company_id: cid })).structuredContent;
+    assert.deepEqual([docs.ok, Array.isArray(docs.documents)], [true, true]);
+    const missing = await tool(owner, 'supplier_document_get', { company_id: cid, document_id: crypto.randomUUID() });
+    assert.deepEqual([missing.isError, missing.structuredContent.code], [true, 'E-NOT-FOUND']);
+    const unknown = await tool(owner, 'supplier_document_register', { company_id: cid, record_id: crypto.randomUUID(),
+      extra: 1 });
+    assert.deepEqual([unknown.isError, unknown.structuredContent.code], [true, 'E-PARAM-UNKNOWN']);
+    assert.equal((await tool(stranger, 'reconciliation_rules_get', { company_id: cid })).isError, true);
+  });
+});

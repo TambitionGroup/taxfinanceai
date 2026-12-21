@@ -62,6 +62,11 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "trial_balance_import", "reference_register", "reference_link_record", "reference_list",  # WP-04 FU-16, FU-20
     "opening_baseline_evaluate", "opening_baseline_get",
     "close_checklist", "year_status_transition",  # WP-04 FU-16 §19 (CLS-001) year status and close checklist
+    "reconciliation_rules_set", "reconciliation_rules_get",  # WP-05 FU-17 reconciliation rules
+    "classification_rule_set", "classification_rules_get", "line_classify", "line_class_history",  # WP-05 B
+    "reconciliation_run", "line_fx_record", "reconciliation_report",  # WP-05 C, D, E
+    "supplier_document_register", "supplier_document_classify", "supplier_document_propose",  # WP-05 F
+    "supplier_document_get",
     "decision_list", "decision_confirm", "decision_decline",  # R1B-REV-012 user-reserved decisions (web confirmation)
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
