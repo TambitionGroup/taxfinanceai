@@ -145,7 +145,7 @@ def script(name, inst, keys, upgrade_dir, check=None, cwd=None, **extra):
     key, pub = keys
     # REL-R1-REV-008: the tfai_test_* databases skip the production Worker configuration check unless a test gives one
     env = dict(inst.env(), TFAI_PYTHON=PY, TFAI_UPGRADE_DIR=str(upgrade_dir), TFAI_BACKUP_RECIPIENT=pub,
-               TFAI_BACKUP_IDENTITY=str(key), TFAI_UPGRADE_WORKER_CONFIG="QA_SKIP")
+               TFAI_BACKUP_IDENTITY=str(key), TFAI_UPGRADE_WORKER_CONFIG="QA_SKIP", TFAI_UPGRADE_RESTORE_POINT="none")
     env.update(extra)
     for k in [k for k, v in env.items() if v is None]:
         del env[k]
@@ -257,7 +257,7 @@ def test_an_upgrade_killed_inside_the_migration_transaction_leaves_r0_unchanged(
     key, pub = keys
     env = dict(inst.env(), TFAI_PYTHON=PY, TFAI_UPGRADE_DIR=str(tmp_path / "u3"), TFAI_BACKUP_RECIPIENT=pub,
                TFAI_BACKUP_IDENTITY=str(key), TFAI_UPGRADE_FAULT="hang_after:tenancy.0013_wp00_single_user",
-               TFAI_UPGRADE_WORKER_CONFIG="QA_SKIP")
+               TFAI_UPGRADE_WORKER_CONFIG="QA_SKIP", TFAI_UPGRADE_RESTORE_POINT="none")
     proc = subprocess.Popen(["release/upgrade.sh"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, start_new_session=True)
     seen = []
@@ -495,7 +495,7 @@ def test_the_worker_configuration_check_refuses_an_incomplete_production_configu
         assert "0123456789abcdef" not in res.stderr + res.stdout  # never the namespace id
     _prod_config(worker_cfg)
     text = worker_cfg.read_text()
-    worker_cfg.write_text(text.replace('SCHEMA_HEAD_MAX = "34"', 'SCHEMA_HEAD_MAX = "33"')
+    worker_cfg.write_text(text.replace(f'SCHEMA_HEAD_MAX = "{HEAD}"', f'SCHEMA_HEAD_MAX = "{HEAD - 1}"')
                           .replace('[vars]', '[vars]\nOAUTH_KV = "0123456789abcdef0123456789abcdef"'))
     res = check("check", "--config", str(worker_cfg), "--data-class", "REAL", "--build", str(build))
     assert "SCHEMA_HEAD_MIN and SCHEMA_HEAD_MAX" in res.stderr and "not in [vars]" in res.stderr
@@ -590,3 +590,59 @@ def test_rollback_from_a_detached_worktree_finds_the_interpreter_the_upgrade_use
         assert inst.state()["schema_head"] == 4 and inst.state()["mode"] == "NORMAL"
     finally:
         subprocess.run(["git", "-C", str(ROOT), "worktree", "remove", "--force", str(wt)], capture_output=True)
+
+
+def test_the_retained_branch_is_made_under_the_fence_and_a_change_meanwhile_stops_the_upgrade(r0_tree, keys, tmp_path):
+    """REL-R1-VER-004: the restore point (the retained branch of plan step C) is made at RESTORE_POINT, under the fence
+    and before the migration; the upgrade goes on only when the typed name matches and the restore-point digest of
+    the setup, binding and business tables did not change while the branch was made."""
+    inst = r0_bare("rp", tmp_path, r0_tree)
+    state = inst.state()
+    res = script("upgrade", inst, keys, tmp_path / "q0", check=False, TFAI_UPGRADE_RESTORE_POINT=None)
+    assert res.returncode == 1 and "E-UPGRADE-RESTORE-POINT" in res.stderr and inst.state() == state
+    assert steps(tmp_path / "q0") == ["PREFLIGHT START", "PREFLIGHT FAILED"]
+
+    def waiting(d, act, answer):
+        """the upgrade waiting at RESTORE_POINT; ``act`` runs while it waits, then ``answer`` is typed"""
+        key, pub = keys
+        env = dict(inst.env(), TFAI_PYTHON=PY, TFAI_UPGRADE_DIR=str(tmp_path / d), TFAI_BACKUP_RECIPIENT=pub,
+                   TFAI_BACKUP_IDENTITY=str(key), TFAI_UPGRADE_WORKER_CONFIG="QA_SKIP",
+                   TFAI_UPGRADE_RESTORE_POINT="pre-r1-upgrade", TFAI_UPGRADE_EXPECT_COMPANIES="1")
+        env.pop("TFAI_SOFTWARE_COMMIT", None)
+        proc = subprocess.Popen(["release/upgrade.sh"], cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
+        seen = []
+        for line in proc.stdout:
+            seen.append(line)
+            if line.startswith("UPGRADE_WAITING_FOR_RESTORE_POINT"):
+                break
+        assert seen and seen[-1].startswith("UPGRADE_WAITING_FOR_RESTORE_POINT"), "".join(seen)
+        assert inst.state() == dict(state, mode="MAINTENANCE")  # fenced, not migrated
+        act()
+        out, _ = proc.communicate(answer + "\n", timeout=600)
+        return proc.returncode, "".join(seen) + out
+
+    # a wrong name: stopped before the migration; R-1
+    code, out = waiting("q1", lambda: None, "pre-r1-upgrad")
+    assert code == 1 and "E-UPGRADE-RESTORE-POINT" in out and "UPGRADE_FAILED step=RESTORE_POINT" in out
+    assert steps(tmp_path / "q1")[-2:] == ["RESTORE_POINT START", "RESTORE_POINT FAILED"]
+    assert "ROLLBACK_NOT_NEEDED" in script("rollback", inst, keys, tmp_path / "q1", check=True).stdout
+    assert inst.state() == state
+    # a setup change while the branch is made (the fence keeps the application out; here the cluster superuser writes)
+    code, out = waiting("q2", lambda: inst.sql("UPDATE tfai_account SET display_name = 'Changed meanwhile'"),
+                        "pre-r1-upgrade")
+    assert code == 1 and "E-UPGRADE-DRIFT" in out and inst.state() == dict(state, mode="MAINTENANCE")
+    before = json.loads((tmp_path / "q2" / "restore_point_before.json").read_text())
+    after = json.loads((tmp_path / "q2" / "restore_point_after.json").read_text())
+    assert [t for t in before["tables"] if before["tables"][t] != after["tables"][t]] == ["tfai_account"]
+    assert "ROLLBACK_NOT_NEEDED" in script("rollback", inst, keys, tmp_path / "q2", check=True).stdout
+    assert inst.state() == state
+    # nothing changes while the branch is made: the upgrade completes and records the restore point
+    code, out = waiting("q3", lambda: None, "pre-r1-upgrade")
+    assert code == 0 and f"UPGRADE_OK schema_head={HEAD}" in out, out[-3000:]
+    done = steps(tmp_path / "q3")
+    at = done.index("RESTORE_POINT START")
+    assert done[at - 1:at + 4] == ["FENCED_INVENTORY OK", "RESTORE_POINT START", "RESTORE_POINT OK", "MIGRATE START",
+                                   "MIGRATE OK"] and done.index("FENCE_ON OK") < at
+    assert (tmp_path / "q3" / "restore_point.txt").read_text().startswith("restore_point=pre-r1-upgrade digest=")
+    assert inst.state()["schema_head"] == HEAD and inst.state()["mode"] == "NORMAL"
