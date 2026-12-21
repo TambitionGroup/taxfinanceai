@@ -130,4 +130,4 @@ def test_k4_untrusted_file_readers_refuse_every_adversarial_structure():
     zlib and a 64 MiB bomb, every refused ZIP structure, the HTML allow-list on adversarial markup, the compound-file
     reader, the Word macro check and the workbook check."""
     res = run_node(dict(os.environ), "test/k4_untrusted.test.mjs")
-    assert "ℹ fail 0" in res and "ℹ cancelled 0" in res and "ℹ pass 13" in res, res[-6000:]
+    assert "ℹ fail 0" in res and "ℹ cancelled 0" in res and "ℹ pass 14" in res, res[-6000:]

@@ -622,8 +622,20 @@ def test_the_retained_branch_is_made_under_the_fence_and_a_change_meanwhile_stop
         out, _ = proc.communicate(answer + "\n", timeout=600)
         return proc.returncode, "".join(seen) + out
 
+    # what the retained branch holds (R-2): the fenced R0 with its own binding, whose fence R0's own command turns off
+    def contract():
+        return {k: v for k, v in json.loads(inst.manage("tfai_contract").stdout).items() if k != "mode"}
+
+    binding = contract()
+
+    def r0_opens_the_fence():
+        assert contract() == binding
+        inst.manage("tfai_maintenance", "--off")
+        assert inst.state() == state and contract() == binding
+        inst.manage("tfai_maintenance", "--on")
+
     # a wrong name: stopped before the migration; R-1
-    code, out = waiting("q1", lambda: None, "pre-r1-upgrad")
+    code, out = waiting("q1", r0_opens_the_fence, "pre-r1-upgrad")
     assert code == 1 and "E-UPGRADE-RESTORE-POINT" in out and "UPGRADE_FAILED step=RESTORE_POINT" in out
     assert steps(tmp_path / "q1")[-2:] == ["RESTORE_POINT START", "RESTORE_POINT FAILED"]
     assert "ROLLBACK_NOT_NEEDED" in script("rollback", inst, keys, tmp_path / "q1", check=True).stdout
