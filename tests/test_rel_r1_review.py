@@ -8,10 +8,14 @@ unconfirmed period never proves anything. REL-R1-REV-002: an outstanding Februar
 exports omit stays visible with its February origin, is never matched or paired, blocks March, and closes once by the
 user's disposition. REL-R1-REV-003: a full-year and a month-only export of the same entry spanning the month boundary
 give no CHANGED, while a genuine change in the same coverage is still found. Synthetic data only."""
+import hashlib
+import uuid
+
 import pytest
 
 from .b19_world import Books
-from .test_wp05_chain import READING, csv_import, pdf_reading
+from .test_wp03_dependency import val
+from .test_wp05_chain import READING, csv_import, new_account, pdf_reading
 from .test_wp05_match import CHQ, confirm_all, ledger_rows, world
 from .test_wp06_compare import e, exceptions
 
@@ -44,9 +48,10 @@ def reading(start, end):
     return [(k, {"period_start": start, "period_end": end}.get(k, v)) for k, v in READING if k != "closing_balance"]
 
 
-def held(bk, last4, start, end, label, confirm=True):
+def held(bk, last4, start, end, label, confirm=True, digits_value=False):
     """a PDF statement read without a closing balance and imported: held; its source and the hold"""
-    sid, rec = pdf_reading(bk, reading(start, end), last4=last4, label=label, confirm=confirm)
+    values = reading(start, end) + ([("account_last4", last4)] if digits_value else [])
+    sid, rec = pdf_reading(bk, values, last4=last4, label=label, confirm=confirm)
     res = bk.i.ok(bk.usr, "statement_import", company_id=bk.cid, record_id=rec["record_id"])
     assert (res["held"], res["statement_id"]) == ("INCOMPLETE_STATEMENT", None), res
     return sid, res["exception_id"]
@@ -66,8 +71,9 @@ def test_a_held_import_keeps_its_month_incomplete_until_resolved(inst):
     rep = report(bk, "2026-03")
     assert (rep["state"], rep["exportable_as_final"], rep["reasons"], rep["gates"]["held_imports"]) == \
         ("COMPLETE", True, [], [])
-    # holds proven to belong elsewhere: another account's digits; this account's digits but a confirmed February period
-    other, _ = held(bk, "8801", "2026-03-01", "2026-03-31", "other-account")
+    # holds proven to belong elsewhere: another account's digits, read as a value the user confirmed (REL-R1-VER-001:
+    # the record-level claim alone proves nothing); this account's digits but a confirmed February period
+    other, _ = held(bk, "8801", "2026-03-01", "2026-03-31", "other-account", digits_value=True)
     feb, _ = held(bk, "4321", "2026-02-01", "2026-02-28", "february")
     rep = report(bk, "2026-03")
     assert (rep["state"], rep["reasons"]) == ("COMPLETE", [])
@@ -96,6 +102,91 @@ def test_a_held_import_keeps_its_month_incomplete_until_resolved(inst):
     rep = report(bk, "2026-03")
     assert (rep["state"], rep["exportable_as_final"], rep["reasons"]) == ("COMPLETE", True, [])
     assert [h["attribution"] for h in rep["gates"]["held_imports"]] == ["OTHER_ACCOUNT", "OTHER_PERIOD"]
+
+
+def held_claim(bk, values, label, confirm=True, kind="BANK_STATEMENT", **claims):
+    """a held PDF statement whose reading carries only the record-level claims given (account_last4, currency: the
+    host's, without provenance; currency CAD when omitted) and the values given, confirmed unless told not to"""
+    i = bk.i
+    data = f"%PDF-1.4 synthetic {label} {uuid.uuid4().hex}".encode()
+    sid = i.register(bk.usr, bk.cid, data, f"{label}-{uuid.uuid4().hex[:6]}.pdf", media="application/pdf")
+    cp = i.sql("SELECT copy_file_id FROM tfai_custody_binding WHERE source_id = %s ORDER BY binding_no DESC LIMIT 1",
+               [sid])[0][0]
+    rec = i.ok(bk.owner, "extraction_submit", company_id=bk.cid, source_id=sid, copy_file_id=cp, host="claude",
+               model="synthetic-model-1", observed_sha256=hashlib.sha256(data).hexdigest(),
+               classification={"kind": kind, "evidence": ["institution header", "statement period"]},
+               values=[val(k, v, 10 + n) for n, (k, v) in enumerate(values)], **claims)
+    if confirm:
+        res = i.web_call(bk.owner, "extraction_confirm", company_id=bk.cid, record_id=rec["record_id"],
+                         decisions=[{"value_id": v["value_id"], "value_sha256": v["value_sha256"], "decision": "CONFIRM"}
+                                    for v in rec["values"] if v["present"]])
+        assert res.get("ok") is True, res
+    res = i.ok(bk.usr, "statement_import", company_id=bk.cid, record_id=rec["record_id"])
+    assert (res["held"], res["statement_id"]) == ("INCOMPLETE_STATEMENT", None), res
+    return sid, res["exception_id"]
+
+
+def attribution(bk, hold, account, month):
+    return bk.i.sql("SELECT tfai_recon_hold_attribution(%s, %s, %s, %s)", [bk.cid, hold, account, month])[0][0]
+
+
+# ---------------------------------------------------------------- REL-R1-VER-001
+@pytest.mark.req("BNK-002")
+@pytest.mark.req("BNK-010")
+def test_a_hold_is_set_aside_only_on_established_account_evidence(inst):
+    bk = Books(inst, "RV")  # the account ends in 4321, CAD
+    _, mar = csv_import(bk, bk.acct, "2026-03-01", "2026-03-31", [("2026-03-12", "RENT MARCH", "-500.00")],
+                        "1000.00", "500.00")
+    assert mar["balance_state"] == "BALANCED", mar
+    bk.snapshot(ledger_rows([("2026-01-01", "1000.00", "Opening balance"), ("2026-03-12", "-500.00", "Rent")]))
+    rules(bk)
+    confirm_all(bk, run(bk, "2026-03"))
+    assert report(bk, "2026-03")["state"] == "COMPLETE"
+    march = reading("2026-03-01", "2026-03-31")
+
+    def gate(src):
+        rep = report(bk, "2026-03")
+        h = {x["source_id"]: x for x in rep["gates"]["held_imports"]}[src]
+        return rep["state"], rep["reasons"], h["attribution"], h["blocks"], h["basis"]["account"]
+
+    # host claims without provenance never set a hold aside: a USD claim with no digits, wrong digits with the
+    # currency omitted (CAD by default), a card kind with this account's digits
+    cases = [(dict(currency="USD"), "BANK_STATEMENT", ("INCOMPLETE", ["HELD_IMPORT_UNATTRIBUTED"], "UNATTRIBUTED",
+                                                        True, "NONE")),
+             (dict(account_last4="8801"), "BANK_STATEMENT", ("INCOMPLETE", ["HELD_IMPORT_UNATTRIBUTED"],
+                                                             "UNATTRIBUTED", True, "CLAIMED")),
+             (dict(account_last4="4321", currency="USD"), "CARD_STATEMENT", ("INCOMPLETE", ["HELD_IMPORT"],
+                                                                           "THIS_ACCOUNT", True, "CLAIMED"))]
+    for n, (claims, kind, want) in enumerate(cases):
+        src, hold = held_claim(bk, march, f"claim-{n}", kind=kind, **claims)
+        assert gate(src) == want, claims
+        resolve(bk, hold)
+    # a currency value the reading shows but the user has not confirmed proves nothing
+    src, hold = held_claim(bk, march + [("currency", "USD")], "unconfirmed-currency", confirm=False, currency="USD")
+    assert gate(src) == ("INCOMPLETE", ["HELD_IMPORT_UNATTRIBUTED"], "UNATTRIBUTED", True, "NONE")
+    resolve(bk, hold)
+    # a confirmed currency of another account, nothing pointing here: proven unrelated, it does not block
+    usd, _ = held_claim(bk, march + [("currency", "USD")], "confirmed-usd", currency="USD")
+    assert gate(usd) == ("COMPLETE", [], "OTHER_ACCOUNT", False, "ESTABLISHED")
+    # a contradiction blocks: a confirmed foreign currency, but the host's digits are this account's
+    src, hold = held_claim(bk, march + [("currency", "USD")], "contradiction", currency="USD", account_last4="4321")
+    assert gate(src) == ("INCOMPLETE", ["HELD_IMPORT"], "THIS_ACCOUNT", True, "ESTABLISHED")
+    resolve(bk, hold)
+    # confirmed digits of another account and a confirmed currency of this one: still another account
+    od, _ = held_claim(bk, march + [("currency", "CAD"), ("account_last4", "8801")], "other-digits",
+                       account_last4="8801")
+    assert gate(od) == ("COMPLETE", [], "OTHER_ACCOUNT", False, "ESTABLISHED")
+    # a USD account: a hold whose currency was omitted (CAD by default) is not proven to be another account's
+    usd_acct = new_account(bk, "7734", currency="USD", name="USD account")
+    src, hold = held_claim(bk, march, "usd-account-omitted")
+    a = attribution(bk, hold, usd_acct, "2026-03-01")
+    assert (a["currency"], a["attribution"], a["blocks"], a["basis"]) == \
+        ("CAD", "UNATTRIBUTED", True, {"account": "NONE", "period": "ESTABLISHED"})
+    resolve(bk, hold)
+    rep = report(bk, "2026-03")
+    assert (rep["state"], rep["reasons"]) == ("COMPLETE", [])
+    assert [(h["source_id"], h["attribution"]) for h in rep["gates"]["held_imports"]] == \
+        [(usd, "OTHER_ACCOUNT"), (od, "OTHER_ACCOUNT")]
 
 
 # ---------------------------------------------------------------- REL-R1-REV-002
@@ -200,16 +291,31 @@ def test_the_correction_migration_is_reversible(inst):
     defs = ("SELECT md5(string_agg(pg_get_functiondef(p.oid), '' ORDER BY p.oid::regprocedure::text)) "
             "FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ "
             "'^tfai_(recon_|ledger_entry_change|ledger_compare_do)'")
-    assert state() == ("34", True, True, True, True, True, True)
+    assert state() == ("35", True, True, True, True, True, True)
     res = inst.manage("migrate", "--database", "operator", "banking", "0019_wp06_basis", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("33", False, False, False, False, False, False)
     before = inst.sql(defs)
     res = inst.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("34", True, True, True, True, True, True)
+    assert state() == ("35", True, True, True, True, True, True)
     res = inst.manage("migrate", "--database", "operator", "banking", "0019_wp06_basis", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert inst.sql(defs) == before
     res = inst.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_the_verification_migration_is_reversible(inst):
+    def state():
+        return inst.sql("SELECT (SELECT column_default FROM information_schema.columns WHERE table_name = 'tfai_instance' "
+                        "AND column_name = 'schema_head'), position('raised_by_kind' IN pg_get_functiondef("
+                        "'public.tfai_recon_hold_attribution(uuid, uuid, uuid, date)'::regprocedure)) > 0")[0]
+
+    assert state() == ("35", True)
+    res = inst.manage("migrate", "--database", "operator", "banking", "0020_rel_r1_review", check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert state() == ("34", False)
+    res = inst.manage("migrate", "--database", "operator", "--noinput", check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert state() == ("35", True)

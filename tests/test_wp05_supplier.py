@@ -322,7 +322,7 @@ def test_the_supplier_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_line_class_remuneration')")[0]
 
     head = state()
-    assert head == ("34", True, 4, 1)
+    assert head == ("35", True, 4, 1)
     res = t.manage("migrate", "--database", "operator", "banking", "0012_wp05_report", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("26", False, 0, 0)
