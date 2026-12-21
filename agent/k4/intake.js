@@ -1698,6 +1698,13 @@ function inWorkbookCheck_(u, mediaType) {
   return magic === 'ZIP' ? inXlsxCheck_(u) : inXlsCheck_(u);
 }
 
+// REL-R1-REV-004: an element by its local name under any namespace prefix. An XML prefix is any NCName (letters,
+// digits, '.', '-', '_' and non-ASCII letters), so the prefix is every run of name characters before one colon, not \w+.
+// The tail after the name defaults to a word boundary; a name that does not end there is another element.
+function inXmlTag_(local, tail, flags, after) {
+  return new RegExp('<(?:[^\\s<>\\/:!?="\']+:)?' + local + (after || '(?![\\w.\\-:])') + (tail || ''), flags || '');
+}
+
 function inXlsxCheck_(u) {
   var z = inZipRead_(u, function (name) {
     return name === '[Content_Types].xml' || name === 'xl/workbook.xml' || /^xl\/worksheets\/[^\/]+\.xml$/.test(name);
@@ -1717,14 +1724,14 @@ function inXlsxCheck_(u) {
       || names.some(function (x) { return /(^|\/)vbaProject\.bin$/i.test(x); })) return 'MACRO';
   var wb = text['xl/workbook.xml'];
   if (names.some(function (x) { return /^xl\/(externalLinks|queryTables)\/|^xl\/connections\.xml$/i.test(x); })
-      || /<(\w+:)?externalReferences\b/.test(wb) || /<(\w+:)?definedName\b[^>]*>[^<]*\[/.test(wb)) {
+      || inXmlTag_('externalReferences').test(wb) || inXmlTag_('definedName', '[^>]*>[^<]*\\[').test(wb)) {
     return 'EXTERNAL_LINK';
   }
-  var sheets = wb.match(/<(\w+:)?sheet\b[^>]*>/g) || [];
+  var sheets = wb.match(inXmlTag_('sheet', '[^>]*>', 'g')) || [];
   if (sheets.some(function (s) { return /\bstate\s*=\s*["'](hidden|veryHidden)["']/.test(s); })) return 'HIDDEN_SHEET';
   if (names.indexOf('xl/calcChain.xml') >= 0) return 'FORMULA';
   var ws = names.filter(function (x) { return /^xl\/worksheets\/[^\/]+\.xml$/.test(x); });
-  if (ws.some(function (x) { return /<(\w+:)?f[\s>\/]/.test(text[x]); })) return 'FORMULA';
+  if (ws.some(function (x) { return inXmlTag_('f', '', '', '[\\s>\\/]').test(text[x]); })) return 'FORMULA';
   if (sheets.length > 1 || ws.length > 1) return 'MULTI_SHEET';
   if (sheets.length !== 1 || ws.length !== 1) return 'UNREADABLE';
   return null;

@@ -306,6 +306,23 @@ test('a workbook converts only as one visible sheet of stored values; anything e
     xlsSelfRef: null, xlsEncrypted: 'ENCRYPTED', xlsMacro: 'MACRO', biff5: 'LEGACY_FORMAT', garbage: 'UNREADABLE' });
 });
 
+test('workbook checks hold under any valid namespace prefix; a stored-value book with prefixes still passes (REL-R1-REV-004)', () => {
+  const ns = (prefix) => ({
+    formula: book(xlsx({ ws: [`<${prefix}:worksheet><${prefix}:sheetData><${prefix}:row r="1"><${prefix}:c r="A1">`
+      + `<${prefix}:f>NOW()</${prefix}:f><${prefix}:v>1</${prefix}:v></${prefix}:c></${prefix}:row></${prefix}:sheetData></${prefix}:worksheet>`] }), XLSX),
+    hidden: book(xlsx({ sheets: [`<${prefix}:sheet name="S" sheetId="1" state="hidden" r:id="rId1"/>`] }), XLSX),
+    externalRef: book(xlsx({ wbExtra: `<${prefix}:externalReferences><${prefix}:externalReference r:id="rId9"/></${prefix}:externalReferences>` }), XLSX),
+    externalName: book(xlsx({ wbExtra: `<${prefix}:definedNames><${prefix}:definedName name="x">[1]Sheet1!$A$1</${prefix}:definedName></${prefix}:definedNames>` }), XLSX),
+    twoSheets: book(xlsx({ sheets: [`<${prefix}:sheet name="A" sheetId="1"/>`, `<${prefix}:sheet name="B" sheetId="2"/>`],
+      ws: [sheetXml('')] }), XLSX),
+    values: book(xlsx({ sheets: [`<${prefix}:sheet name="S" sheetId="1" r:id="rId1"/>`],
+      ws: [`<${prefix}:worksheet><${prefix}:sheetData><${prefix}:row r="1"><${prefix}:c r="A1"><${prefix}:v>1</${prefix}:v></${prefix}:c></${prefix}:row></${prefix}:sheetData></${prefix}:worksheet>`] }), XLSX),
+  });
+  const want = { formula: 'FORMULA', hidden: 'HIDDEN_SHEET', externalRef: 'EXTERNAL_LINK', externalName: 'EXTERNAL_LINK',
+    twoSheets: 'MULTI_SHEET', values: null };
+  for (const prefix of ['x', 's.ml', 'x-1', 'ns_2', 'é', 'a.b-c_d']) assert.deepEqual(ns(prefix), want, prefix);
+});
+
 test('the versions of the readers are recorded with every derivation', () => {
   assert.deepEqual([k4.TFAI_IN.ZIP_METHOD, k4.TFAI_HTML.VERSION], ['ZIP@2', 'HTML-ALLOW@2']);
 });
