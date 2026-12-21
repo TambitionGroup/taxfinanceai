@@ -49,15 +49,9 @@ cd "$(dirname "$0")/.."
 : "${TFAI_BACKUP_DB_URL:?}" "${TFAI_UPGRADE_DIR:?}" "${TFAI_BACKUP_RECIPIENT:?}" "${TFAI_BACKUP_IDENTITY:?}"
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
 REPO="$PWD"
-# REL-R1-REV-008: a new detached worktree has no .venv of its own (.venv is not in Git); the main checkout's is used
-PY="${TFAI_PYTHON:-}"
-if [ -z "$PY" ]; then
-  MAIN_TREE="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && MAIN_TREE="$(dirname "$MAIN_TREE")"
-  for c in "$REPO/.venv/bin/python" "${MAIN_TREE:+$MAIN_TREE/.venv/bin/python}"; do
-    if [ -n "$c" ] && [ -x "$c" ]; then PY="$c"; break; fi
-  done
-fi
-case "$PY" in ""|/*) ;; *) PY="$REPO/$PY" ;; esac
+# REL-R1-REV-008, REL-R1-VER-003: the interpreter, resolved as release/rollback.sh resolves it (release/python.sh)
+. "$REPO/release/python.sh"
+PY="$(tfai_python "$REPO")"
 TEST_DB=no; [[ "$TFAI_DB_NAME" == tfai_test_* ]] && TEST_DB=yes
 FAULT="${TFAI_UPGRADE_FAULT:-}"; [ "$TEST_DB" = yes ] || FAULT=""
 INV_ARGS=(--inventory)
@@ -80,7 +74,7 @@ psql_env() {
 echo "release_commit=$(git rev-parse HEAD 2>/dev/null || echo unknown) db=$TFAI_DB_NAME" > "$DIR/release.txt"
 
 log PREFLIGHT START
-if [ -z "$PY" ] || [ ! -x "$PY" ] || ! "$PY" -c 'import psycopg, django' 2>/dev/null; then
+if ! tfai_python_usable "$PY"; then
   echo "E-UPGRADE-PYTHON: no usable interpreter (${PY:-none found}): set TFAI_PYTHON to the Python of a .venv made from" \
        "requirements.lock (pip install --require-hashes -r requirements.lock); nothing was changed" >&2
   fail PREFLIGHT

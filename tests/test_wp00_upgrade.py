@@ -559,3 +559,34 @@ def test_preflight_stops_on_a_missing_interpreter_tool_or_worker_configuration_a
         assert "E-UPGRADE-PYTHON" not in res.stderr
     finally:
         subprocess.run(["git", "-C", str(ROOT), "worktree", "remove", "--force", str(wt)], capture_output=True)
+
+
+def test_rollback_from_a_detached_worktree_finds_the_interpreter_the_upgrade_used(r0_tree, keys, tmp_path):
+    """REL-R1-VER-003: release/rollback.sh resolves its interpreter as release/upgrade.sh does (release/python.sh). From
+    a new detached worktree without a .venv and without TFAI_PYTHON, an upgrade stopped after the fence and before the
+    migration is rolled back: ROLLBACK_NOT_NEEDED, the original head, the fence off. An unusable TFAI_PYTHON stops the
+    rollback with nothing changed."""
+    if not (ROOT / ".venv/bin/python").exists():
+        pytest.skip("no .venv in the main checkout to find (the CI venv lives elsewhere)")
+    inst = r0_world("rbwt", tmp_path, r0_tree)
+    other = inst.user("upg-rbwt-second")
+    inst.sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
+             "VALUES (%s, %s, 'CPA', 'ACTIVE', 'INVITE_TOKEN_ONLY')", [inst.cid, other["id"]])
+    state = inst.state()
+    wt = tmp_path / "wt"
+    subprocess.run(["git", "-C", str(ROOT), "worktree", "add", "--detach", str(wt), "HEAD"], check=True,
+                   capture_output=True)
+    try:
+        assert not (wt / ".venv").exists()
+        res = script("upgrade", inst, keys, tmp_path / "r1", check=False, cwd=wt, TFAI_PYTHON=None,
+                     TFAI_UPGRADE_FAULT="skip_unfenced_checks")
+        assert res.returncode == 1 and "UPGRADE_FAILED step=FENCED_INVENTORY" in res.stderr, res.stderr[-2000:]
+        assert inst.state() == dict(state, mode="MAINTENANCE")  # fenced, no migration
+        bad = script("rollback", inst, keys, tmp_path / "r1", check=False, cwd=wt,
+                     TFAI_PYTHON=str(tmp_path / "no-venv" / "python"))
+        assert bad.returncode == 1 and "E-ROLLBACK-PYTHON" in bad.stderr and inst.state()["mode"] == "MAINTENANCE"
+        rb = script("rollback", inst, keys, tmp_path / "r1", check=True, cwd=wt, TFAI_PYTHON=None)
+        assert "ROLLBACK_NOT_NEEDED" in rb.stdout and inst.state() == state
+        assert inst.state()["schema_head"] == 4 and inst.state()["mode"] == "NORMAL"
+    finally:
+        subprocess.run(["git", "-C", str(ROOT), "worktree", "remove", "--force", str(wt)], capture_output=True)
