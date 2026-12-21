@@ -323,6 +323,26 @@ test('workbook checks hold under any valid namespace prefix; a stored-value book
   for (const prefix of ['x', 's.ml', 'x-1', 'ns_2', 'é', 'a.b-c_d']) assert.deepEqual(ns(prefix), want, prefix);
 });
 
+test('a hidden sheet or external name is found in any XML encoding; visible sheets and constants still pass (REL-R1-VER-002)', () => {
+  const sheet = (attrs) => book(xlsx({ sheets: [`<sheet name="S" sheetId="1" ${attrs} r:id="rId1"/>`] }), XLSX);
+  const name = (body) => book(xlsx({ wbExtra: `<definedNames><definedName name="x">${body}</definedName></definedNames>` }), XLSX);
+  const hidden = {
+    decimal: sheet('state="&#104;idden"'), hex: sheet('state="&#x68;&#x69;dden"'), mid: sheet("state='hid&#100;en'"),
+    veryHidden: sheet('state="very&#x48;idden"'), spaced: sheet('state=" &#32;hidden"'),
+    unknown: sheet('state="secret"'), malformed: sheet('state="&#xZZ;hidden"'), bare: sheet('state="&hidden"'),
+    gtBefore: sheet('name2="a>b" state="hidden"'),
+    prefixed: book(xlsx({ sheets: ['<x:sheet name="S" sheetId="1" state="&#x76;eryHidden" r:id="rId1"/>'] }), XLSX),
+  };
+  for (const [k, v] of Object.entries(hidden)) assert.equal(v, 'HIDDEN_SHEET', k);
+  assert.deepEqual({
+    visible: sheet('state="visible"'), encodedVisible: sheet('state="&#118;isible"'), none: sheet(''),
+    externalEncoded: name('&#91;1]Sheet1!$A$1'), externalHex: name('&#x5b;1]Sheet1!$A$1'),
+    externalBad: name('&#x5bq;1]Sheet1'), constant: name('42'), localRef: name('Sheet1!$A$1'),
+    formula: book(xlsx({ ws: [sheetXml('<c r="A1"><f>1+1</f><v>2</v></c>')] }), XLSX),
+  }, { visible: null, encodedVisible: null, none: null, externalEncoded: 'EXTERNAL_LINK', externalHex: 'EXTERNAL_LINK',
+    externalBad: 'EXTERNAL_LINK', constant: null, localRef: null, formula: 'FORMULA' });
+});
+
 test('the versions of the readers are recorded with every derivation', () => {
   assert.deepEqual([k4.TFAI_IN.ZIP_METHOD, k4.TFAI_HTML.VERSION], ['ZIP@2', 'HTML-ALLOW@2']);
 });

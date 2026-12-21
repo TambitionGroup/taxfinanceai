@@ -1705,6 +1705,40 @@ function inXmlTag_(local, tail, flags, after) {
   return new RegExp('<(?:[^\\s<>\\/:!?="\']+:)?' + local + (after || '(?![\\w.\\-:])') + (tail || ''), flags || '');
 }
 
+// REL-R1-VER-002: XML text or an attribute value with its entity and character references decoded (&amp; &lt; &gt;
+// &quot; &apos;, &#NN; and &#xHH;), or null when a reference is malformed, unknown or not a valid XML character, so
+// that the caller fails closed.
+function inXmlDecode_(v) {
+  var bad = false;
+  var named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  var out = v.replace(/&([^;&\s]{0,12});?/g, function (m, ref) {
+    if (m.charAt(m.length - 1) !== ';') { bad = true; return ''; }
+    if (Object.prototype.hasOwnProperty.call(named, ref)) return named[ref];
+    var n = /^#[0-9]{1,7}$/.test(ref) ? parseInt(ref.slice(1), 10)
+      : /^#x[0-9A-Fa-f]{1,6}$/.test(ref) ? parseInt(ref.slice(2), 16) : -1;
+    if (n === 0x9 || n === 0xa || n === 0xd || (n >= 0x20 && n <= 0xd7ff) || (n >= 0xe000 && n <= 0xfffd)
+        || (n >= 0x10000 && n <= 0x10ffff)) return String.fromCodePoint(n);
+    bad = true;
+    return '';
+  });
+  return bad ? null : out;
+}
+
+// REL-R1-VER-002: a sheet element is visible only when it has no state attribute, or every attribute whose local name
+// is state decodes to exactly "visible"; anything else (hidden, veryHidden in any encoding, a malformed value) is hidden
+function inSheetHidden_(tag) {
+  var re = /\s([^\s=<>\/"']+)\s*=\s*("([^"]*)"|'([^']*)')/g;
+  var m;
+  while ((m = re.exec(tag)) !== null) {
+    var name = m[1];
+    var local = name.slice(name.lastIndexOf(':') + 1);
+    if (/^xmlns(:|$)/.test(name) || inXmlDecode_(local) !== 'state') continue;
+    var value = inXmlDecode_(m[3] !== undefined ? m[3] : m[4]);
+    if (value === null || value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '') !== 'visible') return true;
+  }
+  return false;
+}
+
 function inXlsxCheck_(u) {
   var z = inZipRead_(u, function (name) {
     return name === '[Content_Types].xml' || name === 'xl/workbook.xml' || /^xl\/worksheets\/[^\/]+\.xml$/.test(name);
@@ -1724,11 +1758,16 @@ function inXlsxCheck_(u) {
       || names.some(function (x) { return /(^|\/)vbaProject\.bin$/i.test(x); })) return 'MACRO';
   var wb = text['xl/workbook.xml'];
   if (names.some(function (x) { return /^xl\/(externalLinks|queryTables)\/|^xl\/connections\.xml$/i.test(x); })
-      || inXmlTag_('externalReferences').test(wb) || inXmlTag_('definedName', '[^>]*>[^<]*\\[').test(wb)) {
+      || inXmlTag_('externalReferences').test(wb)
+      || (wb.match(inXmlTag_('definedName', '[^>]*>([^<]*)', 'g')) || []).some(function (d) {
+        var body = inXmlDecode_(d.slice(d.indexOf('>') + 1));  // REL-R1-VER-002: a reference written as &#91; too
+        return body === null || body.indexOf('[') >= 0;
+      })) {
     return 'EXTERNAL_LINK';
   }
-  var sheets = wb.match(inXmlTag_('sheet', '[^>]*>', 'g')) || [];
-  if (sheets.some(function (s) { return /\bstate\s*=\s*["'](hidden|veryHidden)["']/.test(s); })) return 'HIDDEN_SHEET';
+  // the whole start tag: an attribute value may hold '>' (REL-R1-VER-002)
+  var sheets = wb.match(inXmlTag_('sheet', '(?:[^>"\']|"[^"]*"|\'[^\']*\')*>', 'g')) || [];
+  if (sheets.some(inSheetHidden_)) return 'HIDDEN_SHEET';
   if (names.indexOf('xl/calcChain.xml') >= 0) return 'FORMULA';
   var ws = names.filter(function (x) { return /^xl\/worksheets\/[^\/]+\.xml$/.test(x); });
   if (ws.some(function (x) { return inXmlTag_('f', '', '', '[\\s>\\/]').test(text[x]); })) return 'FORMULA';
