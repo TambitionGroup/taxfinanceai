@@ -498,6 +498,7 @@ UNGUARDED = {
     "tfai_root_versions_current", "tfai_runtime_write_open", "tfai_validity_invalidate", "tfai_web_login_begin",
     "tfai_web_login_take", "tfai_web_session_close", "tfai_web_session_get", "tfai_web_session_open",
     "tfai_web_session_verify",
+    "tfai_user_decision_gate",  # R1B-REV-012: a boolean about this transaction's own dry run; reads no company's data
 }
 
 

@@ -57,7 +57,7 @@ DROP FUNCTION public.tfai_tool_decision_list(jsonb), public.tfai_tool_decision_c
   public.tfai_decision_subject_expected_mark(uuid, jsonb), public.tfai_user_decision_decline_do(uuid, bigint, jsonb),
   public.tfai_user_decision_done(uuid, bigint, uuid, jsonb), public.tfai_user_decision_claim(uuid, bigint, jsonb),
   public.tfai_user_decision_list_do(uuid, jsonb), public.tfai_user_act(text, jsonb),
-  public.tfai_user_decision_ready(uuid, bigint, uuid, jsonb), public.tfai_user_decision_open(uuid, bigint, text, jsonb),
+  public.tfai_user_decision_ready(uuid, bigint, text, jsonb, jsonb), public.tfai_user_decision_open(uuid, bigint, text, jsonb),
   public.tfai_user_decision_gate(), public.tfai_user_decision_json(public.tfai_user_decision, text),
   public.tfai_user_decision_subject(uuid, text, jsonb), public.tfai_user_decision_sha(jsonb);
 DROP TABLE public.tfai_user_decision;
