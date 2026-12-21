@@ -24,6 +24,12 @@ that is rolled back, printing counts only, never a name or a value:
   to hold no Owner data. ``release/upgrade.sh`` runs it after ROLES, before the fence (INVENTORY), and again under the
   fence after BACKUP (FENCED_INVENTORY).
 
+``--fingerprint`` (REL-R1-VER-004; release/upgrade.md P-8), through the same backup reading role in a READ ONLY
+transaction: an md5 digest of the rows of every setup, binding and business table (the companies and their profiles,
+accounts, memberships and settings; the instance and deployment binding; every listed business table), one per table
+and one over all, never a value. ``release/upgrade.sh`` takes it under the fence before and after the Owner makes the
+retained branch (RESTORE_POINT), and stops before the migration if it changed.
+
 Test seam (disposable ``tfai_test_*`` databases only, ignored elsewhere): ``TFAI_UPGRADE_FAULT=fail_after:<app>.<name>``
 raises after that migration is applied inside the transaction; ``hang_after:<app>.<name>`` writes
 ``UPGRADE_HANGING`` and waits inside the open transaction so that a test can kill the process."""
@@ -79,6 +85,16 @@ SELECT c.relname FROM pg_class c
 # the row count of each named public table, by one constant statement (the names are quoted with %I on the server)
 COUNT_SQL = ("SELECT t, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%%I', t), "
              "false, true, '')))[1]::text::bigint FROM unnest(%s::text[]) AS t")
+# REL-R1-VER-004: the tables whose rows make the restore point: setup and binding (by name or prefix) and business
+FINGERPRINT_TABLES = ("auth_user", "tfai_instance", "tfai_deployment", "tfai_account", "tfai_membership",
+                      "tfai_profile_version", "tfai_ledger_designation", "tfai_csv_mapping", "tfai_drive_root",
+                      "tfai_provider_policy", "tfai_settings_change_request", "tfai_template_activation")
+FINGERPRINT_PREFIXES = ("tfai_company", "tfai_skill_")
+# the row digest of each named public table, by one constant statement (rows in a fixed order; the names are quoted
+# with %I on the server)
+DIGEST_SQL = ("SELECT t, (xpath('/row/c/text()', query_to_xml(format("
+              "'SELECT md5(coalesce(string_agg(x::text, chr(10) ORDER BY x::text), chr(32))) AS c FROM public.%%I x', "
+              "t), false, true, '')))[1]::text FROM unnest(%s::text[]) AS t")
 USERS_SQL = ("SELECT (SELECT count(*) FROM public.auth_user WHERE is_active), "
              "(SELECT count(DISTINCT user_id) FROM public.tfai_membership WHERE status = 'ACTIVE')")
 
@@ -148,6 +164,33 @@ def inventory(expect_companies=None):
     return report, error
 
 
+def fingerprint():
+    """The restore-point digest (REL-R1-VER-004): one md5 per setup, binding and business table and one over all,
+    through the backup reading role in a READ ONLY transaction; returns (report, error or None)."""
+    from operations.backup import BackupError, backup_db_url, read_as_backup_owner
+    import hashlib
+    import psycopg
+    try:
+        with psycopg.connect(backup_db_url()) as db:
+            db.execute("SET TRANSACTION READ ONLY")
+            read_as_backup_owner(db)
+            whole = db.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user").fetchone()[0]
+            if not whole:
+                raise BackupError("E-UPGRADE-INVENTORY: the backup reading role does not bypass row security")
+            present = [r[0] for r in db.execute(
+                "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') "
+                "ORDER BY relname").fetchall()]
+            wanted = sorted(t for t in present if t in FINGERPRINT_TABLES or t in BUSINESS_TABLES or t in SETUP_TABLES
+                            or t.startswith(FINGERPRINT_PREFIXES))
+            tables = dict(db.execute(DIGEST_SQL, [wanted]).fetchall())
+            db.rollback()
+    except (BackupError, psycopg.Error) as e:
+        msg = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+        return {"result": "E-UPGRADE-INVENTORY"}, (msg if msg.startswith("E-") else f"E-UPGRADE-INVENTORY: {msg}")
+    digest = hashlib.sha256(json.dumps(tables, sort_keys=True).encode()).hexdigest()
+    return {"tables": tables, "digest": digest, "result": "OK"}, None
+
+
 def _fault(alias):
     spec = os.environ.get("TFAI_UPGRADE_FAULT", "")
     if not spec or not connections[alias].settings_dict["NAME"].startswith("tfai_test_"):
@@ -166,6 +209,9 @@ class Command(BaseCommand):
         parser.add_argument("--inventory", action="store_true",
                             help="read-only, through the backup reading role: active accounts, companies and "
                                  "business-table row counts (P-3, P-7)")
+        parser.add_argument("--fingerprint", action="store_true",
+                            help="read-only, through the backup reading role: the restore-point digest of the setup, "
+                                 "binding and business tables (REL-R1-VER-004)")
         parser.add_argument("--expect-companies", type=int, default=None,
                             help="with --inventory: refuse unless exactly this many companies and no business row")
 
@@ -174,8 +220,9 @@ class Command(BaseCommand):
         if opts["state"]:
             self.stdout.write(json.dumps(applied_state(alias), sort_keys=True))
             return
-        if opts["users"] or opts["inventory"]:
-            report, error = users(alias) if opts["users"] else inventory(opts["expect_companies"])
+        if opts["users"] or opts["inventory"] or opts["fingerprint"]:
+            report, error = (users(alias) if opts["users"] else fingerprint() if opts["fingerprint"]
+                             else inventory(opts["expect_companies"]))
             self.stdout.write(json.dumps(report, sort_keys=True))
             if error:
                 raise CommandError(error)

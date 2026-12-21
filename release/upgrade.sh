@@ -34,6 +34,8 @@
 #   QA_SKIP for a tfai_qa_* or tfai_test_* database (the QA Worker is configured by release/qa/qa_run.sh).
 # Optional: TFAI_UPGRADE_BACKUP (an existing archive), TFAI_PYTHON, TFAI_PG_ADMIN_URL with TFAI_BACKUP_DB_PASSWORD,
 #   TFAI_UPGRADE_EXPECT_COMPANIES (an installation meant to hold no Owner data: its number of companies, P-7).
+# TFAI_UPGRADE_RESTORE_POINT (P-8, REL-R1-VER-004; required for data class REAL): the name of the retained branch the
+#   Owner makes under the fence, at the RESTORE_POINT step between FENCED_INVENTORY and MIGRATE; or none.
 # TFAI_BACKUP_DB_URL may be the Operator's own tfai_migrator login on a cluster without a superuser (Neon): the backup
 #   then reads through tfai_bk_owner (ISSUE-0027, operations/backup.py).
 # QA project only: TFAI_UPGRADE_BACKUP=QA_NO_BACKUP skips the BACKUP step ("STEP BACKUP SKIPPED_QA") for a database
@@ -49,15 +51,9 @@ cd "$(dirname "$0")/.."
 : "${TFAI_BACKUP_DB_URL:?}" "${TFAI_UPGRADE_DIR:?}" "${TFAI_BACKUP_RECIPIENT:?}" "${TFAI_BACKUP_IDENTITY:?}"
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
 REPO="$PWD"
-# REL-R1-REV-008: a new detached worktree has no .venv of its own (.venv is not in Git); the main checkout's is used
-PY="${TFAI_PYTHON:-}"
-if [ -z "$PY" ]; then
-  MAIN_TREE="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && MAIN_TREE="$(dirname "$MAIN_TREE")"
-  for c in "$REPO/.venv/bin/python" "${MAIN_TREE:+$MAIN_TREE/.venv/bin/python}"; do
-    if [ -n "$c" ] && [ -x "$c" ]; then PY="$c"; break; fi
-  done
-fi
-case "$PY" in ""|/*) ;; *) PY="$REPO/$PY" ;; esac
+# REL-R1-REV-008, REL-R1-VER-003: the interpreter, resolved as release/rollback.sh resolves it (release/python.sh)
+. "$REPO/release/python.sh"
+PY="$(tfai_python "$REPO")"
 TEST_DB=no; [[ "$TFAI_DB_NAME" == tfai_test_* ]] && TEST_DB=yes
 FAULT="${TFAI_UPGRADE_FAULT:-}"; [ "$TEST_DB" = yes ] || FAULT=""
 INV_ARGS=(--inventory)
@@ -80,7 +76,7 @@ psql_env() {
 echo "release_commit=$(git rev-parse HEAD 2>/dev/null || echo unknown) db=$TFAI_DB_NAME" > "$DIR/release.txt"
 
 log PREFLIGHT START
-if [ -z "$PY" ] || [ ! -x "$PY" ] || ! "$PY" -c 'import psycopg, django' 2>/dev/null; then
+if ! tfai_python_usable "$PY"; then
   echo "E-UPGRADE-PYTHON: no usable interpreter (${PY:-none found}): set TFAI_PYTHON to the Python of a .venv made from" \
        "requirements.lock (pip install --require-hashes -r requirements.lock); nothing was changed" >&2
   fail PREFLIGHT
@@ -117,6 +113,19 @@ if [ "${TFAI_UPGRADE_BACKUP:-}" = QA_NO_BACKUP ]; then
          "(this one: $TFAI_DB_NAME, $CLASS); nothing was changed" >&2
     fail PREFLIGHT
   fi
+fi
+# REL-R1-VER-004: an instance of data class REAL names its restore point (the retained branch), or says none
+RESTORE_POINT="${TFAI_UPGRADE_RESTORE_POINT:-}"
+if [ -z "$RESTORE_POINT" ]; then
+  if [ "$CLASS" = REAL ]; then
+    echo "E-UPGRADE-RESTORE-POINT: TFAI_UPGRADE_RESTORE_POINT is not set: name the retained branch made under the" \
+         "fence (release/upgrade.md P-8), or none; nothing was changed" >&2
+    fail PREFLIGHT
+  fi
+  RESTORE_POINT=none
+elif [ "$RESTORE_POINT" != none ] && ! [[ "$RESTORE_POINT" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]]; then
+  echo "E-UPGRADE-RESTORE-POINT: '$RESTORE_POINT' is not a branch name; nothing was changed" >&2
+  fail PREFLIGHT
 fi
 log PREFLIGHT OK
 
@@ -175,6 +184,31 @@ fi
 log FENCED_INVENTORY START
 manage tfai_upgrade_migrate "${INV_ARGS[@]}" > "$DIR/inventory.json" || fail FENCED_INVENTORY
 log FENCED_INVENTORY OK
+
+# REL-R1-VER-004: the retained branch is made under the fence, and nothing may change while it is made. With
+# TFAI_UPGRADE_RESTORE_POINT=<branch name>, the script takes the restore-point digest, waits until the Owner has made
+# the branch (in a second window) and typed its name, takes the digest again and stops before the migration if
+# anything changed (E-UPGRADE-DRIFT) or the name differs (E-UPGRADE-RESTORE-POINT). The fence stays on: R-1.
+if [ "$RESTORE_POINT" != none ]; then
+  log RESTORE_POINT START
+  manage tfai_upgrade_migrate --fingerprint > "$DIR/restore_point_before.json" || fail RESTORE_POINT
+  echo "UPGRADE_WAITING_FOR_RESTORE_POINT: the fence is on. In a SECOND window make the retained branch" \
+       "'$RESTORE_POINT' (plan step C) and check that it is listed; then type its name here and press Enter."
+  typed=""
+  IFS= read -r typed || true
+  if [ "$typed" != "$RESTORE_POINT" ]; then
+    echo "E-UPGRADE-RESTORE-POINT: the typed name is not '$RESTORE_POINT'; nothing was migrated" >&2
+    fail RESTORE_POINT
+  fi
+  manage tfai_upgrade_migrate --fingerprint > "$DIR/restore_point_after.json" || fail RESTORE_POINT
+  if ! cmp -s "$DIR/restore_point_before.json" "$DIR/restore_point_after.json"; then
+    echo "E-UPGRADE-DRIFT: the database changed while the restore point was made; nothing was migrated" >&2
+    fail RESTORE_POINT
+  fi
+  log RESTORE_POINT OK
+  "$PY" -c 'import json,sys;print("restore_point=" + sys.argv[2] + " digest=" + json.load(open(sys.argv[1]))["digest"])' \
+    "$DIR/restore_point_after.json" "$RESTORE_POINT" > "$DIR/restore_point.txt"
+fi
 
 log MIGRATE START
 manage tfai_upgrade_migrate || fail MIGRATE

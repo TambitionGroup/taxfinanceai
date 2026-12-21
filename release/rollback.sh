@@ -17,9 +17,18 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 : "${TFAI_DB_NAME:?}" "${TFAI_UPGRADE_DIR:?}" "${TFAI_BACKUP_IDENTITY:?}"
 export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator
-PY="${TFAI_PYTHON:-.venv/bin/python}"
+# REL-R1-VER-003: the interpreter, resolved as release/upgrade.sh resolves it (release/python.sh): TFAI_PYTHON, else
+# this checkout's .venv, else the main checkout's when this is a detached worktree; absolute, so that the previous
+# release's checkout uses the same one
+. "$PWD/release/python.sh"
+PY="$(tfai_python "$PWD")"
 DIR="$TFAI_UPGRADE_DIR"
 [ -f "$DIR/steps.log" ] || { echo "ROLLBACK_REFUSED: $DIR holds no upgrade" >&2; exit 2; }
+if ! tfai_python_usable "$PY"; then
+  echo "E-ROLLBACK-PYTHON: no usable interpreter (${PY:-none found}): set TFAI_PYTHON to the Python of a .venv made" \
+       "from requirements.lock; nothing was changed" >&2
+  exit 1
+fi
 log() { echo "STEP ROLLBACK_$1 $2 $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$DIR/steps.log"; echo "== ROLLBACK_$1 $2"; }
 manage() { "$PY" manage.py "$@"; }
 if [ ! -s "$DIR/pre_state.json" ]; then

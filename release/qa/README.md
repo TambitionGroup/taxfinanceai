@@ -101,10 +101,10 @@ bash release/qa/qa_run.sh <commit> --rollback-rehearsal
 and paste the `qa-rr` owner URL when asked. The run does phases 1 to 3, then (each pause prints the exact command, with `<rehearsal branch>` = `qa-rr`):
 
 1. Makes an R0 world (tag `v0.1.0-phase1`, data class SYNTHETIC: one synthetic company with its profile and bank account) and records its state and its R0 binding (`manage.py tfai_contract`).
-2. Pauses for the retained branch: `branches create --name rr-pre-<time> --parent qa-rr --no-compute`.
-3. Upgrades with `release/upgrade.sh`, its archive and `TFAI_UPGRADE_EXPECT_COMPANIES=1`, as in production (`UPGRADE_OK` at the release's schema head). This stands for a failure found after the migration commit.
+2. Upgrades with `release/upgrade.sh`, its archive, `TFAI_UPGRADE_EXPECT_COMPANIES=1` and `TFAI_UPGRADE_RESTORE_POINT=rr-pre-<time>`, as in production (REL-R1-VER-004). When it prints `UPGRADE_WAITING_FOR_RESTORE_POINT` the fence is on: in a second window run `branches create --name rr-pre-<time> --parent qa-rr --no-compute` and `branches list`, then type `rr-pre-<time>` in the run's window. The upgrade goes on only when nothing changed meanwhile (`STEP RESTORE_POINT OK`), then ends with `UPGRADE_OK` at the release's schema head.
+3. That upgrade stands for a failure found after the migration commit.
 4. Pauses for the restore: `branches restore qa-rr rr-pre-<time> --preserve-under-name rr-upgraded-<time>`. The connection string stays the same; the upgraded state is kept as `rr-upgraded-<time>`.
-5. Checks the restored database: its state equals step 1 (schema head 4, mode NORMAL, the same rows), its R0 binding is unchanged (instance uid, contract digest, epoch, schema head), and an R0 tool call (`profile_set` through `tfai_api_call` with the Owner's bound connection) succeeds.
+5. Checks the restored database: it was made under the fence (mode MAINTENANCE, schema head 4), and R0's own `tfai_maintenance --off` turns the fence off, as plan R-2 step 3 does; then its state equals step 1 (schema head 4, mode NORMAL, the same rows), its R0 binding is unchanged (instance uid, contract digest, epoch, schema head), and an R0 tool call (`profile_set` through `tfai_api_call` with the Owner's bound connection) succeeds.
 6. Deploys the R0 Worker (the tag's `worker/`) as the QA Worker with the restored binding and checks `/healthz`: schema head 4, `bindings_ok`.
 7. Pauses for a compute on the preserved branch: `branches add-compute rr-upgraded-<time> --type read_write`; paste the host it prints (the host only). The upgraded database must be there at the release's schema head with the same rows: nothing was lost by the restore.
 

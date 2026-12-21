@@ -67,8 +67,10 @@
 #                                       --rollback-rehearsal]
 # --rollback-rehearsal (REL-R1-REV-006; release/R1/TFAI_R1_Deployment_Plan.md R-2): run it with the owner URL of a QA
 # CHILD branch made for it (never the QA root branch: the branch is restored). Phases 1 to 3, then: an R0 world of data
-# class SYNTHETIC; a pause while the Owner creates the retained branch rr-pre-<time> from that branch (current data);
-# release/upgrade.sh with its archive and TFAI_UPGRADE_EXPECT_COMPANIES=1; a pause while the Owner restores the branch
+# class SYNTHETIC; release/upgrade.sh with its archive, TFAI_UPGRADE_EXPECT_COMPANIES=1 and
+# TFAI_UPGRADE_RESTORE_POINT=rr-pre-<time>, which waits under the fence while the Owner creates that retained branch from
+# the rehearsal branch and types its name (REL-R1-VER-004), and stops if anything changed meanwhile; the restored R0 is
+# fenced, and R0's tfai_maintenance --off turns the fence off; a pause while the Owner restores the branch
 # from rr-pre-<time> at its head with the Neon CLI (no use of the history window); then the restored database must equal
 # the R0 world (state, counts, schema head 4, mode NORMAL), keep its R0 binding (instance uid, contract digest, epoch), take an R0 tool call
 # through tfai_api_call with the Owner's bound connection, and serve the R0 Worker (tag v0.1.0-phase1, deployed as
@@ -428,12 +430,24 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   r0_op tfai_channel_key >/dev/null 2>&1 || true
   r0_op tfai_channel_key --verify | grep -q CHANNEL_KEY_MATCH || die "channel key not recorded on the R0 world"
   echo "R0 world $DB_RR: schema head $(jget "$BEFORE" .schema_head), $(jget "$BEFORE" '.counts | to_entries | map("\(.key)=\(.value)") | join(" ")')"
-  pause "Retained branch, from the branch of the URL you pasted (<rehearsal branch>), current data: $NEON branches create --name $PRE --parent <rehearsal branch> --no-compute"
   ARCH_DIR="$STATE/archive/$RUN_ID"; mkdir -p "$STATE/archive" && chmod 700 "$STATE/archive"; mkdir -m 700 "$ARCH_DIR"
   ( umask 077; age-keygen -o "$ARCH_DIR/age.key" 2>/dev/null ) || die "age-keygen failed"
   ARCH_PUB="$(age-keygen -y "$ARCH_DIR/age.key")"
   export TFAI_UPGRADE_EXPECT_COMPANIES=1
-  RR_RC=0; upgrade_archived "$DB_RR" "$RUN/upgrade_rr" || RR_RC=$?
+  # REL-R1-VER-004: as in production (plan step D), the retained branch is made at the upgrade's RESTORE_POINT step,
+  # under the fence; the upgrade waits, and goes on only when the typed name matches and nothing changed meanwhile
+  echo ">>> When the upgrade prints UPGRADE_WAITING_FOR_RESTORE_POINT, in a SECOND window run:"
+  echo ">>>   $NEON branches create --name $PRE --parent <rehearsal branch> --no-compute"
+  echo ">>>   $NEON branches list      (check that $PRE is listed)"
+  echo ">>> then type $PRE in THIS window and press Enter."
+  RR_RC=0
+  ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_RR" TFAI_UPGRADE_DIR="$RUN/upgrade_rr" TFAI_PG_ADMIN_URL="$OWNER_URL" \
+    PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_RESTORE_POINT="$PRE" \
+    TFAI_BACKUP_DB_URL="host=$DB_HOST port=$DB_PORT dbname=$DB_RR user=tfai_migrator password=$TFAI_OPERATOR_DB_PASSWORD" \
+    TFAI_BACKUP_RECIPIENT="$ARCH_PUB" TFAI_BACKUP_IDENTITY="$ARCH_DIR/age.key" bash release/upgrade.sh ) \
+    </dev/tty 2>&1 | tee "$RUN/upgrade_rr.out" | grep --line-buffered -E "^== |^UPGRADE_|^E-" || true
+  grep -q "^UPGRADE_OK" "$RUN/upgrade_rr.out" || RR_RC=1
+  grep -q "STEP RESTORE_POINT OK" "$RUN/upgrade_rr/steps.log" || RR_RC=1
   unset TFAI_UPGRADE_EXPECT_COMPANIES
   [ "$RR_RC" = 0 ] && grep -q "UPGRADE_OK schema_head=$HEAD_WANT" "$RUN/upgrade_rr.out" \
     || { tail -5 "$RUN/upgrade_rr.out" >&2; die "the rehearsal's upgrade failed (see $RUN/upgrade_rr.out)"; }
@@ -443,6 +457,11 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   RESTORED=""
   for _ in $(seq 1 24); do RESTORED="$(state_of "$DB_RR" 2>/dev/null)" && [ -n "$RESTORED" ] && break; sleep 5; done
   [ -n "$RESTORED" ] || die "the restored branch does not answer"
+  # REL-R1-VER-004: the retained branch was made under the fence, so the restored R0 is fenced; R0's own command
+  # turns the fence off (plan R-2 step 3)
+  FENCED="$RESTORED"; echo "$FENCED" > "$RUN/rr_restored_fenced.json"
+  r0_op tfai_maintenance --off >/dev/null || die "tfai_maintenance --off on the restored database failed"
+  RESTORED="$(state_of "$DB_RR")" || die "the restored branch does not answer"
   echo "$RESTORED" > "$RUN/rr_restored.json"
   BIND1="$(r0_op tfai_contract)" || die "tfai_contract on the restored database failed"; echo "$BIND1" > "$RUN/rr_binding_after.json"
   WRITE="$(TFAI_DB_NAME="$DB_RR" "$PY" "$HERE/qa_seed.py" write --user-id "$UID_RR" --connection-id "$CONN_RR" --company-id "$CID_RR")"
@@ -480,11 +499,14 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   OLD_URL="$(urlpart url "$DB_RR" | "$PY" -c 'import sys,urllib.parse as u;p=u.urlsplit(sys.stdin.read().strip());h=sys.argv[1];print(u.urlunsplit(p._replace(netloc=p.netloc.rsplit("@",1)[0]+"@"+h+(":"+str(p.port) if p.port else ""))))' "$OLD_HOST")"
   OLD_HEAD="$(opsql "$OLD_URL" -XAtqc "SELECT schema_head FROM tfai_instance WHERE id = 1" 2>/dev/null || true)"
   OLD_COUNTS="$(TFAI_QA_DB_URL="$OLD_URL" PGPASSWORD="$OWNER_PW" "$PY" "$HERE/qa_seed.py" state 2>/dev/null | jq -c .counts || echo null)"
+  RP_OK=false; grep -q "STEP RESTORE_POINT OK" "$RUN/upgrade_rr/steps.log" && RP_OK=true
   CHECKS="$(jq -n --argjson b "$BEFORE" --argjson r "$RESTORED" --argjson up "$UPGRADED" --argjson b0 "$BIND0" \
+    --argjson f "$FENCED" --argjson rp "$RP_OK" \
     --argjson b1 "$BIND1" --argjson w "$WRITE" --arg h "$HEALTH" --arg oh "$OLD_HEAD" --argjson oc "$OLD_COUNTS" \
     --arg want "$HEAD_WANT" '
     ($h | try fromjson catch {}) as $hz |
     {upgraded_to_release_head: ($up.schema_head|tostring == $want),
+     restore_point_made_under_the_fence: ($rp and $f.mode == "MAINTENANCE" and $f.schema_head == 4),
      restored_equals_r0_world: ($r == $b), restored_schema_head_4: ($r.schema_head == 4), restored_mode_normal: ($r.mode == "NORMAL"),
      binding_kept: ([$b1.instance_uid, $b1.contract_digest, $b1.deploy_epoch, $b1.schema_head] ==
                     [$b0.instance_uid, $b0.contract_digest, $b0.deploy_epoch, $b0.schema_head]),
