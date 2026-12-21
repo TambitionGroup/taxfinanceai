@@ -103,6 +103,26 @@ def web_call(user, tool, **inp):
     return res
 
 
+def decide(user, tool, **inp):
+    """R1B-REV-012: a decision reserved to the user. Called over MCP (the AI host), the tool only proposes: it answers
+    AWAITING_USER_CONFIRMATION with a pending decision (a dry run, nothing changed). The user then confirms that
+    decision in the web app, view Decisions (``decision_confirm`` on the web channel), which runs the tool. A refusal
+    of the proposal comes back as it is. MCP success alone is never the user's confirmation."""
+    res = call(user, tool, **inp)
+    if res.get("ok") is True and res.get("outcome") == "AWAITING_USER_CONFIRMATION":
+        res = web_call(user, "decision_confirm", company_id=inp["company_id"], decision_id=res["decision_id"],
+                       decision_sha256=res["decision_sha256"])
+        if res.get("ok") is True:  # the tool's own result (decision_confirm adds the decision id and CONFIRMED)
+            assert res.pop("decision") == "CONFIRMED" and res.pop("decision_id"), res
+    return res
+
+
+def dok(user, tool, **inp):
+    res = decide(user, tool, **inp)
+    assert res.get("ok") is True, (tool, res)
+    return res
+
+
 def attest_figure(user, company_id, line_id, reason="Synthetic: the user checked the figure against its evidence"):
     """The user attests an entered figure (ENTERED@1) in the web Trace view (R1A2-REV-007, WP-03 D-46)."""
     ch = ok(user, "figure_trace", company_id=company_id, line_id=line_id)["trace"]

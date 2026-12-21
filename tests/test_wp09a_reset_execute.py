@@ -495,6 +495,11 @@ SHAPES = {
                                 "line_id": None, "reason": "no payment evidence and no payer marking", "set_by_id": 1,
                                 "set_at": "2031-01-02T00:00:00Z"},
     "tfai_supplier_doc_proposal": {"class_version_no": 1, "created_by_id": 1, "created_at": "2031-01-02T00:00:00Z"},
+    "tfai_user_decision": {"tool": "year_status_transition", "input": "{}", "input_sha256": "0" * 64,
+                           "subject": "{}", "subject_sha256": "0" * 64, "preview": "{}", "preview_sha256": "0" * 64,
+                           "decision_sha256": "0" * 64, "state": "PENDING", "preview_txid": None,
+                           "proposed_by_id": 1, "proposed_via": "MCP", "proposed_at": "2031-01-02T00:00:00Z",
+                           "decided_by_id": None, "decided_at": None, "reason": None, "result": None},
 }
 
 
