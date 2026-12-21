@@ -85,3 +85,27 @@ What it should show (the builder compares the line with the local summary that `
 - No `error` anywhere.
 
 Sizes and SHA-256 values of what Google itself produces (the converted sheet, the printed PDF) are Google's and may differ from the local stand-in; outcomes, member names, depths, the CSV text and the bytes taken from the fixtures must match. Afterwards delete the Apps Script project and the two folders; nothing else was created. Builder dry run: `worker/test/qa_formats.test.mjs` runs the same three files on the Drive stand-in of `worker/test/k4_stubs.mjs` (no network) and checks that the script calls nothing but Drive, leaves IN unchanged and writes only into OUT.
+
+## 7. Rollback rehearsal (`--rollback-rehearsal`, release check REL-R1-REV-006)
+
+Why: the first release's rollback (`release/R1/TFAI_R1_Deployment_Plan.md` R-2) restores the production branch from a branch made just before the upgrade, `pre-r1-upgrade`, and puts the R0 Worker back. This mode does the same on the QA project, once, before the production steps, so that the restore path is shown to work instead of assumed. It restores from the retained branch at its head (latest data), so it does not depend on Neon's history window. The Neon Console's Backup & Restore page restores only from a root branch (https://neon.com/docs/postgres/backup-restore/branch-restore, read 2026-12-21), and the retained branch is a child, so the restore uses the Neon CLI (`npx neonctl`, https://neon.com/docs/cli/branches; no cost). Sign it in once with `npx neonctl auth`. The QA project id is typed on the command line where the run prints `<QA project id>`; it is never written to a file.
+
+Setup (once, about 20 minutes): make a child branch of the QA branch for the rehearsal, for example `npx neonctl --project-id <QA project id> branches create --name qa-rr --parent <QA branch>` (it gets a read-write compute), and copy its connection string as the project owner role with connection pooling off. Do not use the QA root branch itself: this mode restores the branch it runs on.
+
+Run, in the checkout at the commit named in the project thread:
+
+```
+bash release/qa/qa_run.sh <commit> --rollback-rehearsal
+```
+
+and paste the `qa-rr` owner URL when asked. The run does phases 1 to 3, then (each pause prints the exact command, with `<rehearsal branch>` = `qa-rr`):
+
+1. Makes an R0 world (tag `v0.1.0-phase1`, data class SYNTHETIC: one synthetic company with its profile and bank account) and records its state and its R0 binding (`manage.py tfai_contract`).
+2. Pauses for the retained branch: `branches create --name rr-pre-<time> --parent qa-rr --no-compute`.
+3. Upgrades with `release/upgrade.sh`, its archive and `TFAI_UPGRADE_EXPECT_COMPANIES=1`, as in production (`UPGRADE_OK` at the release's schema head). This stands for a failure found after the migration commit.
+4. Pauses for the restore: `branches restore qa-rr rr-pre-<time> --preserve-under-name rr-upgraded-<time>`. The connection string stays the same; the upgraded state is kept as `rr-upgraded-<time>`.
+5. Checks the restored database: its state equals step 1 (schema head 4, mode NORMAL, the same rows), its R0 binding is unchanged (instance uid, contract digest, epoch, schema head), and an R0 tool call (`profile_set` through `tfai_api_call` with the Owner's bound connection) succeeds.
+6. Deploys the R0 Worker (the tag's `worker/`) as the QA Worker with the restored binding and checks `/healthz`: schema head 4, `bindings_ok`.
+7. Pauses for a compute on the preserved branch: `branches add-compute rr-upgraded-<time> --type read_write`; paste the host it prints (the host only). The upgraded database must be there at the release's schema head with the same rows: nothing was lost by the restore.
+
+It prints a `TFAI-QA-ROLLBACK-REHEARSAL v1` block between `-----8<-----` lines (outcome and checks only; no host, key or identifier); copy it into the project thread. PASS needs every check true. Authenticated MCP sign-in through the Worker is not part of it (the QA origin has no Google OAuth client, §1); the tool call goes through the same database gate the Worker uses. Afterwards the QA Worker runs R0 until the next full run deploys the release again. Clean-up, after the evidence is recorded: delete `rr-upgraded-<time>`, `rr-pre-<time>` and `qa-rr` (the Free plan allows 10 branches per project).
