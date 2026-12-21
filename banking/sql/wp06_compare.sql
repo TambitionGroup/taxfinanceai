@@ -9,6 +9,13 @@
 --                            just before the newer one): ADDED, REMOVED and CHANGED entries; a change names its fields
 --                            (lines, entry_date, account_code, amount, currency, memo) and the accounts whose net amount
 --                            moved, with the amount. One comparison per pair: asking again returns it (UNCHANGED)
+--   coverage                 R1B-REV-007: two exports are compared on their common coverage, the overlap of their
+--                            periods (none: refused, NO_COMMON_COVERAGE). An entry in both is compared wherever it is
+--                            dated. An entry in one export only is ADDED or REMOVED only when all its dates lie in the
+--                            common coverage; otherwise it was not observed by the other export and is EXCLUDED: no
+--                            difference, no exception, no correction evidence. The comparison keeps the common
+--                            coverage, both exports' periods, the ranges only one export covers and the excluded
+--                            entries, as evidence of what was not compared
 --   explanation              an added entry that carries a posting attestation of TaxFinanceAI (its reference token in
 --                            the memo, or its external key) is ATTESTATION. Anything else is UNEXPECTED: an exception
 --                            UNEXPECTED_LEDGER_CHANGE (MEDIUM) on the difference, naming the accounts, the amount and
@@ -31,6 +38,8 @@ CREATE TABLE public.tfai_ledger_compare (
   removed_count integer NOT NULL CHECK (removed_count >= 0),
   changed_count integer NOT NULL CHECK (changed_count >= 0),
   unchanged_count integer NOT NULL CHECK (unchanged_count >= 0),
+  excluded_count integer NOT NULL DEFAULT 0 CHECK (excluded_count >= 0),  -- R1B-REV-007
+  coverage jsonb NOT NULL CHECK (jsonb_typeof(coverage) = 'object'),     -- R1B-REV-007
   compared_by_id bigint NOT NULL REFERENCES public.auth_user (id),
   compared_at timestamptz NOT NULL,
   PRIMARY KEY (company_id, id), UNIQUE (id), UNIQUE (company_id, old_snapshot_id, new_snapshot_id),
@@ -126,6 +135,31 @@ AS $fn$
     FROM r GROUP BY r.k
 $fn$;
 
+-- R1B-REV-007: what one entry is to the comparison. In both exports: UNCHANGED or CHANGED. In one export only: ADDED or
+-- REMOVED when all its dates (p_dates, ascending) lie in the common coverage, else EXCLUDED (not observed by the other)
+CREATE FUNCTION public.tfai_ledger_entry_change(p_old text, p_new text, p_old_sha text, p_new_sha text, p_dates jsonb,
+                                                p_from date, p_to date) RETURNS text
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT CASE WHEN p_old IS NOT NULL AND p_new IS NOT NULL THEN
+                CASE WHEN p_old_sha = p_new_sha THEN 'UNCHANGED' ELSE 'CHANGED' END
+              WHEN (p_dates ->> 0)::date >= p_from AND (p_dates ->> -1)::date <= p_to THEN
+                CASE WHEN p_old IS NULL THEN 'ADDED' ELSE 'REMOVED' END
+              ELSE 'EXCLUDED' END
+$fn$;
+
+-- R1B-REV-007: the parts of [p_start, p_end] outside [p_from, p_to] (at most two ranges)
+CREATE FUNCTION public.tfai_date_ranges_outside(p_start date, p_end date, p_from date, p_to date) RETURNS jsonb
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT coalesce(jsonb_agg(r ORDER BY o), '[]'::jsonb) FROM (
+    SELECT 1 AS o, jsonb_build_object('from', p_start, 'to', least(p_end, p_from - 1)) AS r WHERE p_start < p_from
+    UNION ALL
+    SELECT 2, jsonb_build_object('from', greatest(p_start, p_to + 1), 'to', p_end) WHERE p_end > p_to) q
+$fn$;
+
 -- the posting attestation an added entry carries (its reference token, or its external key on a LEDGER_ENTRY_ID ledger)
 CREATE FUNCTION public.tfai_ledger_entry_attestation(p_company uuid, p_snapshot uuid, p_tokens text[], p_keys text[])
   RETURNS uuid
@@ -177,8 +211,9 @@ AS $fn$
     'new_snapshot', (SELECT jsonb_build_object('snapshot_id', s.id, 'as_of', s.as_of,
                                                'age_days', (public.tfai_today() - (s.as_of AT TIME ZONE 'UTC')::date))
                        FROM public.tfai_ledger_snapshot s WHERE s.company_id = c.company_id AND s.id = c.new_snapshot_id),
+    'coverage', c.coverage,  -- R1B-REV-007
     'counts', (SELECT jsonb_build_object(
-                 'added', c.added_count, 'removed', c.removed_count, 'changed', c.changed_count,
+                 'excluded', c.excluded_count, 'added', c.added_count, 'removed', c.removed_count, 'changed', c.changed_count,
                  'unchanged', c.unchanged_count,
                  'attested', count(*) FILTER (WHERE d.j ->> 'explanation' = 'ATTESTATION'),
                  'unexpected', count(*) FILTER (WHERE d.j ->> 'explanation' = 'UNEXPECTED'),
@@ -206,6 +241,10 @@ DECLARE
   v_att uuid;
   v_exc uuid;
   v_n jsonb;
+  v_from date;  -- R1B-REV-007: the common coverage
+  v_to date;
+  v_cov jsonb;
+  v_excl text[] := '{}';
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   IF NOT p ? 'new_snapshot_id' THEN
@@ -247,28 +286,48 @@ BEGIN
                          ELSE r.external_key IS NULL END) THEN
     PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'new_snapshot_id', 'rule', 'ENTRY_IDENTITY'));
   END IF;
+  -- R1B-REV-007: the common coverage of both exports; an entry outside it in one export only is not observed by the other
+  v_from := greatest(so.period_start, sn.period_start);
+  v_to := least(so.period_end, sn.period_end);
+  IF v_from > v_to THEN
+    PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'old_snapshot_id', 'rule', 'NO_COMMON_COVERAGE'));
+  END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai_ledger_compare:' || p_company, 0));
   SELECT * INTO c FROM public.tfai_ledger_compare
    WHERE company_id = p_company AND old_snapshot_id = so.id AND new_snapshot_id = sn.id;
   IF FOUND THEN RETURN public.tfai_ledger_compare_json(c, 'UNCHANGED'); END IF;
 
   SELECT jsonb_build_object(
-           'ADDED', count(*) FILTER (WHERE o.entry_key IS NULL),
-           'REMOVED', count(*) FILTER (WHERE n.entry_key IS NULL),
-           'CHANGED', count(*) FILTER (WHERE o.sha256 <> n.sha256),
-           'UNCHANGED', count(*) FILTER (WHERE o.sha256 = n.sha256))
-    INTO v_n
-    FROM public.tfai_ledger_entries(so.id) o FULL JOIN public.tfai_ledger_entries(sn.id) n ON n.entry_key = o.entry_key;
+           'ADDED', count(*) FILTER (WHERE q.change = 'ADDED'), 'REMOVED', count(*) FILTER (WHERE q.change = 'REMOVED'),
+           'CHANGED', count(*) FILTER (WHERE q.change = 'CHANGED'),
+           'UNCHANGED', count(*) FILTER (WHERE q.change = 'UNCHANGED'),
+           'EXCLUDED', count(*) FILTER (WHERE q.change = 'EXCLUDED')),
+         coalesce(array_agg(q.k ORDER BY q.k) FILTER (WHERE q.change = 'EXCLUDED'), '{}')
+    INTO v_n, v_excl
+    FROM (SELECT coalesce(o.entry_key, n.entry_key) AS k,
+                 public.tfai_ledger_entry_change(o.entry_key, n.entry_key, o.sha256, n.sha256,
+                                                 coalesce(o.dates, n.dates), v_from, v_to) AS change
+            FROM public.tfai_ledger_entries(so.id) o
+            FULL JOIN public.tfai_ledger_entries(sn.id) n ON n.entry_key = o.entry_key) q;
+  v_cov := jsonb_build_object(
+    'from', v_from, 'to', v_to,
+    'equal', so.period_start = sn.period_start AND so.period_end = sn.period_end,
+    'old', jsonb_build_object('from', so.period_start, 'to', so.period_end, 'basis', so.coverage_basis),
+    'new', jsonb_build_object('from', sn.period_start, 'to', sn.period_end, 'basis', sn.coverage_basis),
+    'old_only', public.tfai_date_ranges_outside(so.period_start, so.period_end, v_from, v_to),
+    'new_only', public.tfai_date_ranges_outside(sn.period_start, sn.period_end, v_from, v_to),
+    'excluded_entries', to_jsonb(v_excl[1:200]));
   INSERT INTO public.tfai_ledger_compare (company_id, id, ledger_identity, old_snapshot_id, new_snapshot_id,
-                                          added_count, removed_count, changed_count, unchanged_count, compared_by_id,
-                                          compared_at)
+                                          added_count, removed_count, changed_count, unchanged_count, excluded_count,
+                                          coverage, compared_by_id, compared_at)
   VALUES (p_company, v_cid, sn.ledger_identity, so.id, sn.id, (v_n ->> 'ADDED')::integer, (v_n ->> 'REMOVED')::integer,
-          (v_n ->> 'CHANGED')::integer, (v_n ->> 'UNCHANGED')::integer, p_user, public.tfai_clock())
+          (v_n ->> 'CHANGED')::integer, (v_n ->> 'UNCHANGED')::integer, (v_n ->> 'EXCLUDED')::integer, v_cov, p_user,
+          public.tfai_clock())
   RETURNING * INTO c;
   FOR x IN
     SELECT coalesce(o.entry_key, n.entry_key) AS k,
-           CASE WHEN o.entry_key IS NULL THEN 'ADDED' WHEN n.entry_key IS NULL THEN 'REMOVED'
-                WHEN o.sha256 = n.sha256 THEN 'UNCHANGED' ELSE 'CHANGED' END AS change,
+           public.tfai_ledger_entry_change(o.entry_key, n.entry_key, o.sha256, n.sha256, coalesce(o.dates, n.dates),
+                                           v_from, v_to) AS change,
            o.sha256 AS o_sha, n.sha256 AS n_sha, o.row_nos AS o_rows, n.row_nos AS n_rows,
            coalesce(n.currency, o.currency) AS currency, coalesce(n.debit_minor, o.debit_minor) AS debit_minor,
            coalesce(o.nets, '{}') AS o_nets, coalesce(n.nets, '{}') AS n_nets,
@@ -279,7 +338,7 @@ BEGIN
       FROM public.tfai_ledger_entries(so.id) o FULL JOIN public.tfai_ledger_entries(sn.id) n ON n.entry_key = o.entry_key
      ORDER BY 1
   LOOP
-    CONTINUE WHEN x.change = 'UNCHANGED';
+    CONTINUE WHEN x.change IN ('UNCHANGED', 'EXCLUDED');  -- R1B-REV-007: an excluded entry is not a difference
     v_seq := v_seq + 1;
     v_id := gen_random_uuid();
     v_fields := '[]';
@@ -345,7 +404,8 @@ BEGIN
   PERFORM public.tfai_audit(p_company, p_user, 'LEDGER_COMPARED', 'ledger_compare:' || v_cid,
                             jsonb_build_object('old_snapshot_id', so.id, 'new_snapshot_id', sn.id,
                                                'added', c.added_count, 'removed', c.removed_count,
-                                               'changed', c.changed_count));
+                                               'changed', c.changed_count, 'excluded', c.excluded_count,
+                                               'coverage_from', v_from, 'coverage_to', v_to));
   RETURN public.tfai_ledger_compare_json(c, 'CREATED');
 END
 $fn$;
@@ -361,6 +421,8 @@ END
 $fn$;
 
 REVOKE ALL ON FUNCTION public.tfai_ledger_entries(uuid), public.tfai_ledger_entry_attestation(uuid, uuid, text[], text[]),
+  public.tfai_ledger_entry_change(text, text, text, text, jsonb, date, date),
+  public.tfai_date_ranges_outside(date, date, date, date),
   public.tfai_ledger_difference_json(public.tfai_ledger_difference),
   public.tfai_ledger_compare_json(public.tfai_ledger_compare, text), public.tfai_ledger_compare_do(uuid, bigint, jsonb),
   public.tfai_tool_ledger_compare(jsonb) FROM PUBLIC;
@@ -392,7 +454,9 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
   ('ledger_compare', 'tfai_tool_ledger_compare', 'DENY_LEDGER_COMPARE', NULL, NULL, false,
    'IMPORT_SOURCES', false, false, '{old_snapshot_id,new_snapshot_id}',
    'Compare two journal exports of the designated ledger (old_snapshot_id defaults to the snapshot imported just '
-   || 'before new_snapshot_id): the entries added, removed and changed by entry identity, with the fields and the '
+   || 'before new_snapshot_id) on their common coverage (the overlap of their periods; entries one export does not '
+   || 'cover are EXCLUDED, not removed or added): the entries added, removed and changed by entry identity, with the '
+   || 'fields and the '
    || 'accounts and amount each change moved. An added entry carrying a posting attestation is explained; any other '
    || 'difference is UNEXPECTED_LEDGER_CHANGE (exception, MEDIUM), which the user accepts with exception_resolve and '
    || 'a reason. Asking again returns the same comparison; nothing in either snapshot is changed.');

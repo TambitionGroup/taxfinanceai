@@ -9,19 +9,32 @@
 --                            only, so that the masking of digits never touches it) and the instructions: "make this
 --                            entry and put the token in its memo". States, as versions: OPEN → INSTRUCTED (at creation,
 --                            with the instructions) → OBSERVED → VERIFIED_IN_LEDGER or MISMATCH, or CANCELLED (the
---                            user, with a reason, while not verified)
+--                            user, with a reason, while not verified; R1B-REV-012: the user's decision, confirmed in
+--                            the web app, as every user-reserved tool). R1B-REV-006: a request is bound at creation to
+--                            the company, its designated ledger (ledger_identity; none: E-LEDGER-UNDESIGNATED), the
+--                            newest journal export of that ledger then (baseline_snapshot_id, may be none) and the time
+--                            it was issued; the accounts are checked against the map (R1B-REV-005: no map refuses)
 --   in ledger_compare        an added or changed entry whose memo carries the token of a live request is OBSERVED for
 --                            it. It is VERIFIED_IN_LEDGER only when the entry is exactly the requested one: the same
 --                            lines (account by the snapshot's account rule, debit, credit, currency), the same date and,
 --                            when one was named, the same entry. The difference is then explained (CORRECTION_REQUEST).
 --                            Any other entry carrying the token is a MISMATCH: exception CORRECTION_MISMATCH (MEDIUM) on
 --                            the difference. A MISMATCH is corrected by a later export; a change the request did not ask
---                            for, in the same export, stays UNEXPECTED_LEDGER_CHANGE (increment C)
+--                            for, in the same export, stays UNEXPECTED_LEDGER_CHANGE (increment C).
+--                            R1B-REV-006: only an export of the request's ledger imported after the request was issued
+--                            is evidence for it (an earlier export, or another ledger's, leaves the entry UNEXPECTED and
+--                            the request unchanged). The evidence must be one entry: two entries of the export carrying
+--                            the token, or one entry carrying the tokens of two requests, is a MISMATCH. Once verified,
+--                            only that entry, unchanged, is recognized again (historical evidence, CORRECTION_REQUEST);
+--                            another entry carrying the token is CORRECTION_MISMATCH and the request and its history
+--                            stay as they are
 --   the discrepancy          the reconciliation item a request corrects stays open until the request is
 --                            VERIFIED_IN_LEDGER: the month's report lists its correction requests and is not COMPLETE
 --                            while one is live (CORRECTION_REQUEST_OPEN). On VERIFIED_IN_LEDGER the item, if still open,
 --                            is dispositioned with the comparison and the difference as its evidence
 --   tools                    ledger_change_request (CREATE, CANCEL), ledger_change_list
+--   correction draft         R1B-REV-013 (FU-15 with FU-18, TFAI-DEC-R1A-003): a posted proposal that becomes
+--                            APPROVED_STALE gets one inert linked ADJUSTMENT draft, origin DEPENDENCY (section 4)
 --
 -- Executed by tfai_migrator; functions owned by tfai_svc. Nothing here deletes a row. Schema head 31.
 -- ---------------------------------------------------------------------------- 1. tables
@@ -36,10 +49,14 @@ CREATE TABLE public.tfai_ledger_change_request (
   currency text NOT NULL REFERENCES public.tfai_currency (code),
   lines jsonb NOT NULL CHECK (jsonb_typeof(lines) = 'array' AND jsonb_array_length(lines) BETWEEN 1 AND 50),
   reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 400),
+  ledger_identity text NOT NULL,      -- R1B-REV-006: the designated ledger the request is for
+  baseline_snapshot_id uuid,          -- R1B-REV-006: that ledger's newest journal export at creation (none: NULL)
+  issued_at timestamptz NOT NULL DEFAULT now(),  -- R1B-REV-006: only exports imported after it are evidence
   created_by_id bigint NOT NULL REFERENCES public.auth_user (id),
   created_at timestamptz NOT NULL,
   PRIMARY KEY (company_id, id), UNIQUE (id), UNIQUE (company_id, token),
   FOREIGN KEY (company_id, origin_item_id) REFERENCES public.tfai_recon_item (company_id, id),
+  FOREIGN KEY (company_id, baseline_snapshot_id) REFERENCES public.tfai_ledger_snapshot (company_id, id),
   CHECK ((origin_kind = 'RECONCILIATION_ITEM') = (origin_item_id IS NOT NULL))
 );
 CREATE TABLE public.tfai_ledger_change_state (
@@ -120,6 +137,7 @@ AS $fn$
   SELECT jsonb_strip_nulls(jsonb_build_object(
     'request_id', c.id, 'token', c.token, 'state', public.tfai_ledger_change_state_of(c.company_id, c.id),
     'origin', jsonb_build_object('kind', c.origin_kind, 'item_id', c.origin_item_id), 'reason', c.reason,
+    'ledger_identity', c.ledger_identity, 'baseline_snapshot_id', c.baseline_snapshot_id,  -- R1B-REV-006
     'instructions', jsonb_build_object(
       'action', CASE WHEN c.target_entry_key IS NULL THEN 'ADD_ENTRY' ELSE 'CHANGE_ENTRY' END,
       'target_entry_key', c.target_entry_key, 'entry_date', c.entry_date, 'currency', c.currency,
@@ -137,31 +155,79 @@ AS $fn$
     'created_at', c.created_at))
 $fn$;
 
--- the live request whose token an entry of a snapshot carries, and whether the entry is exactly the requested one
+-- the request whose token an entry of a snapshot carries, and whether the entry is exactly the requested one
+-- (R1B-REV-006): no row when no live or verified request's token is there, or when the snapshot is not evidence for the
+-- request (another ledger, or imported before the request was issued); exact only for one entry carrying one request's
+-- token with exactly the requested lines, date, currency and (when named) entry, and once verified only for the entry
+-- that verified it
 CREATE FUNCTION public.tfai_ledger_change_match(p_company uuid, p_snapshot uuid, p_key text)
   RETURNS TABLE (request_id uuid, exact boolean)
-LANGUAGE sql STABLE
+LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  WITH s AS (SELECT * FROM public.tfai_ledger_snapshot WHERE company_id = p_company AND id = p_snapshot),
-  r AS (SELECT x.*, s.account_code_rule FROM public.tfai_ledger_row x JOIN s ON s.company_id = x.company_id AND s.id = x.snapshot_id
-         WHERE CASE s.entry_identity WHEN 'GROUP_COLUMN' THEN 'G:' || x.entry_group_key ELSE 'K:' || x.external_key END = p_key),
-  t AS (SELECT DISTINCT m[2] AS token FROM r,
-               regexp_matches(r.memo, '(^|[^A-Za-z0-9_-])(TFAI-[A-Z]{8})(?![A-Za-z0-9_-])', 'g') m),
-  q AS (SELECT c.* FROM public.tfai_ledger_change_request c JOIN t ON t.token = c.token
-         WHERE c.company_id = p_company
-           AND public.tfai_ledger_change_state_of(c.company_id, c.id) IN ('INSTRUCTED', 'OBSERVED', 'MISMATCH', 'VERIFIED_IN_LEDGER')
-         ORDER BY c.created_at, c.id LIMIT 1),
-  got AS (SELECT array_agg(v ORDER BY v) AS a FROM (
-            SELECT concat_ws('|', public.tfai_account_canon(r.account_code, r.account_code_rule),
-                             coalesce(r.debit_minor, 0), coalesce(r.credit_minor, 0), r.currency, r.entry_date) AS v
-              FROM r) z),
-  want AS (SELECT array_agg(v ORDER BY v) AS a FROM (
-             SELECT concat_ws('|', public.tfai_account_canon(l ->> 'account', s.account_code_rule),
-                              (l ->> 'debit_minor')::bigint, (l ->> 'credit_minor')::bigint, q.currency, q.entry_date) AS v
-               FROM q, s, jsonb_array_elements(q.lines) l) z)
-  SELECT q.id, (q.target_entry_key IS NULL OR q.target_entry_key = p_key) AND got.a = want.a
-    FROM q, got, want
+DECLARE
+  s public.tfai_ledger_snapshot;
+  c public.tfai_ledger_change_request;
+  v_tokens text[];
+  v_n integer;
+  v_entries integer;
+  v_vkey text;
+  v_got text[];
+  v_want text[];
+BEGIN
+  SELECT * INTO s FROM public.tfai_ledger_snapshot x WHERE x.company_id = p_company AND x.id = p_snapshot;
+  IF NOT FOUND THEN RETURN; END IF;
+  -- the tokens in the memos of the entry's rows
+  SELECT array_agg(DISTINCT m[2]) INTO v_tokens
+    FROM public.tfai_ledger_row r,
+         regexp_matches(r.memo, '(^|[^A-Za-z0-9_-])(TFAI-[A-Z]{8})(?![A-Za-z0-9_-])', 'g') m
+   WHERE r.company_id = p_company AND r.snapshot_id = s.id
+     AND CASE s.entry_identity WHEN 'GROUP_COLUMN' THEN 'G:' || r.entry_group_key ELSE 'K:' || r.external_key END = p_key;
+  IF v_tokens IS NULL THEN RETURN; END IF;
+  SELECT count(*) INTO v_n FROM public.tfai_ledger_change_request x
+   WHERE x.company_id = p_company AND x.token = ANY (v_tokens)
+     AND public.tfai_ledger_change_state_of(x.company_id, x.id) IN ('INSTRUCTED', 'OBSERVED', 'MISMATCH', 'VERIFIED_IN_LEDGER');
+  IF v_n = 0 THEN RETURN; END IF;
+  SELECT x.* INTO c FROM public.tfai_ledger_change_request x
+   WHERE x.company_id = p_company AND x.token = ANY (v_tokens)
+     AND public.tfai_ledger_change_state_of(x.company_id, x.id) IN ('INSTRUCTED', 'OBSERVED', 'MISMATCH', 'VERIFIED_IN_LEDGER')
+   ORDER BY x.created_at, x.id LIMIT 1;
+  -- evidence only from an export of the request's ledger imported after the request was issued
+  IF s.ledger_identity <> c.ledger_identity OR s.imported_at <= c.issued_at
+     OR (c.baseline_snapshot_id IS NOT NULL AND s.id = c.baseline_snapshot_id) THEN
+    RETURN;
+  END IF;
+  request_id := c.id;
+  exact := false;
+  IF v_n > 1 THEN RETURN NEXT; RETURN; END IF;  -- the tokens of two requests in one entry: ambiguous
+  -- the entries of this export carrying the token: more than one is ambiguous
+  SELECT count(DISTINCT CASE s.entry_identity WHEN 'GROUP_COLUMN' THEN 'G:' || r.entry_group_key
+                                              ELSE 'K:' || r.external_key END) INTO v_entries
+    FROM public.tfai_ledger_row r
+   WHERE r.company_id = p_company AND r.snapshot_id = s.id
+     AND r.memo ~ ('(^|[^A-Za-z0-9_-])' || c.token || '($|[^A-Za-z0-9_-])');
+  IF v_entries <> 1 THEN RETURN NEXT; RETURN; END IF;
+  -- once verified, only the entry that verified it
+  IF public.tfai_ledger_change_state_of(p_company, c.id) = 'VERIFIED_IN_LEDGER' THEN
+    SELECT d.entry_key INTO v_vkey FROM public.tfai_ledger_change_state st
+      JOIN public.tfai_ledger_difference d ON d.company_id = st.company_id AND d.id = st.difference_id
+     WHERE st.company_id = p_company AND st.request_id = c.id AND st.state = 'VERIFIED_IN_LEDGER'
+     ORDER BY st.version_no LIMIT 1;
+    IF v_vkey IS DISTINCT FROM p_key THEN RETURN NEXT; RETURN; END IF;
+  END IF;
+  SELECT array_agg(v ORDER BY v) INTO v_got FROM (
+    SELECT concat_ws('|', public.tfai_account_canon(r.account_code, s.account_code_rule),
+                     coalesce(r.debit_minor, 0), coalesce(r.credit_minor, 0), r.currency, r.entry_date) AS v
+      FROM public.tfai_ledger_row r
+     WHERE r.company_id = p_company AND r.snapshot_id = s.id
+       AND CASE s.entry_identity WHEN 'GROUP_COLUMN' THEN 'G:' || r.entry_group_key ELSE 'K:' || r.external_key END = p_key) z;
+  SELECT array_agg(v ORDER BY v) INTO v_want FROM (
+    SELECT concat_ws('|', public.tfai_account_canon(l ->> 'account', s.account_code_rule),
+                     (l ->> 'debit_minor')::bigint, (l ->> 'credit_minor')::bigint, c.currency, c.entry_date) AS v
+      FROM jsonb_array_elements(c.lines) l) z;
+  exact := (c.target_entry_key IS NULL OR c.target_entry_key = p_key) AND v_got = v_want;
+  RETURN NEXT;
+END
 $fn$;
 
 -- what a comparison found for a request: OBSERVED, then VERIFIED_IN_LEDGER or MISMATCH (a verified or cancelled
@@ -239,11 +305,19 @@ DECLARE
   c public.tfai_ledger_change_request;
   v_id uuid := gen_random_uuid();
   v_token text;
-  v_bad text[] := public.tfai_coa_refused(p_company, p_lines);  -- LED-009: only mapped, active accounts once a map exists
+  v_bad text[] := public.tfai_coa_refused(p_company, p_lines);  -- LED-009: only mapped, active accounts (no map: all)
+  dz public.tfai_ledger_designation;
+  v_base uuid;
 BEGIN
   IF cardinality(v_bad) > 0 THEN
-    PERFORM public.tfai_refuse('E-ACCOUNT-UNMAPPED', jsonb_build_object('field', 'lines', 'fields', to_jsonb(v_bad)));
+    PERFORM public.tfai_refuse('E-ACCOUNT-UNMAPPED', public.tfai_coa_refusal(p_company, v_bad));  -- R1B-REV-005
   END IF;
+  -- R1B-REV-006: the designated ledger and its newest journal export now
+  SELECT * INTO dz FROM public.tfai_ledger_designation WHERE company_id = p_company AND superseded_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'E-LEDGER-UNDESIGNATED' USING ERRCODE = 'TFA01'; END IF;
+  SELECT x.id INTO v_base FROM public.tfai_ledger_snapshot x
+   WHERE x.company_id = p_company AND x.ledger_identity = dz.ledger_identity AND x.form = 'JOURNAL_LINES'
+   ORDER BY x.imported_at DESC, x.as_of DESC, x.id DESC LIMIT 1;
   LOOP  -- letters only: the masking of digits never touches the token
     v_token := 'TFAI-' || translate(upper(left(replace(gen_random_uuid()::text, '-', ''), 8)), '0123456789',
                                     'GHJKMNPQRS');
@@ -251,14 +325,17 @@ BEGIN
                            WHERE x.company_id = p_company AND x.token = v_token);
   END LOOP;
   INSERT INTO public.tfai_ledger_change_request (company_id, id, token, origin_kind, origin_item_id, target_entry_key,
-                                                 entry_date, currency, lines, reason, created_by_id, created_at)
+                                                 entry_date, currency, lines, reason, ledger_identity,
+                                                 baseline_snapshot_id, created_by_id, created_at)
   VALUES (p_company, v_id, v_token, p_origin, p_item, p_key, p_date, p_cur, p_lines, public.tfai_mask_digits(p_reason),
-          p_user, public.tfai_clock())
+          dz.ledger_identity, v_base, p_user, public.tfai_clock())
   RETURNING * INTO c;
   PERFORM public.tfai_ledger_change_set(p_company, v_id, 'OPEN', NULL, NULL, '', p_user);
   PERFORM public.tfai_ledger_change_set(p_company, v_id, 'INSTRUCTED', NULL, NULL, '', p_user);
   PERFORM public.tfai_audit(p_company, p_user, 'LEDGER_CHANGE_REQUESTED', 'ledger_change:' || v_id,
-                            jsonb_strip_nulls(jsonb_build_object('token', v_token, 'origin', p_origin, 'item_id', p_item)));
+                            jsonb_strip_nulls(jsonb_build_object('token', v_token, 'origin', p_origin, 'item_id', p_item,
+                                                                 'ledger_identity', dz.ledger_identity,
+                                                                 'baseline_snapshot_id', v_base)));
   RETURN c;
 END
 $fn$;
@@ -373,12 +450,30 @@ BEGIN
 END
 $fn$;
 
+-- R1B-REV-012: cancelling a request is the user's decision (it leaves the correction unmade); drafting one is not
+CREATE FUNCTION public.tfai_decision_subject_ledger_change(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('request_id', p ->> 'request_id',
+    'state', (SELECT jsonb_build_object('token', c.token, 'state', public.tfai_ledger_change_state_of(c.company_id, c.id),
+                                        'versions', (SELECT max(s.version_no) FROM public.tfai_ledger_change_state s
+                                                      WHERE s.company_id = c.company_id AND s.request_id = c.id))
+                FROM public.tfai_ledger_change_request c
+               WHERE c.company_id = p_company AND c.id = public.tfai_uuid(p ->> 'request_id')))
+$fn$;
+
 CREATE FUNCTION public.tfai_tool_ledger_change_request(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+DECLARE v jsonb;
 BEGIN
   PERFORM public.tfai_require('EDIT_DRAFT');
+  IF p ->> 'action' = 'CANCEL' THEN  -- R1B-REV-012: the user's decision, confirmed in the web app
+    v := public.tfai_user_act('ledger_change_request', p);
+    IF v IS NOT NULL THEN RETURN v; END IF;
+  END IF;
   RETURN public.tfai_ledger_change_request_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
@@ -446,7 +541,9 @@ DECLARE
   d text := pg_get_functiondef('public.tfai_ledger_difference_json(public.tfai_ledger_difference)'::regprocedure);
   v_old text := $a$    'explanation', CASE WHEN d.basis = 'ATTESTATION' THEN 'ATTESTATION'$a$;
   v_new text := $a$    'correction', (SELECT jsonb_build_object('request_id', c.id, 'token', c.token,  -- WP-06 D
-                                     'state', public.tfai_ledger_change_state_of(c.company_id, c.id))
+                                     'state', public.tfai_ledger_change_state_of(c.company_id, c.id),
+                                     -- R1B-REV-006: this entry is the requested one, or only carries its token
+                                     'entry', CASE WHEN d.basis = 'CORRECTION_REQUEST' THEN 'EXACT' ELSE 'MISMATCH' END)
                      FROM public.tfai_ledger_change_request c
                     WHERE c.company_id = d.company_id AND c.id = d.change_request_id),
     'explanation', CASE WHEN d.basis = 'ATTESTATION' THEN 'ATTESTATION'
@@ -507,7 +604,8 @@ REVOKE ALL ON FUNCTION public.tfai_ledger_change_state_of(uuid, uuid),
   public.tfai_ledger_change_of_month(uuid, uuid, date), public.tfai_ledger_change_open(uuid, uuid, date),
   public.tfai_ledger_change_create(uuid, bigint, text, uuid, text, date, text, jsonb, text),
   public.tfai_ledger_change_request_do(uuid, bigint, jsonb), public.tfai_ledger_change_list_do(uuid, jsonb),
-  public.tfai_tool_ledger_change_request(jsonb), public.tfai_tool_ledger_change_list(jsonb) FROM PUBLIC;
+  public.tfai_tool_ledger_change_request(jsonb), public.tfai_tool_ledger_change_list(jsonb),
+  public.tfai_decision_subject_ledger_change(uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_ledger_change_request_do(uuid, bigint, jsonb),
   public.tfai_ledger_change_list_do(uuid, jsonb), public.tfai_tool_ledger_change_request(jsonb),
   public.tfai_tool_ledger_change_list(jsonb) TO tfai_app;
@@ -539,13 +637,99 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
    'CREATE a ledger correction request: the exact entry the user is to make in the ledger (a new one, or the existing '
    || 'entry target_entry_key to change), its date, currency and balanced lines (account, side, amount), a reason and '
    || 'optionally the open reconciliation item it corrects. It returns the instructions and a memo token TFAI-<8 '
-   || 'letters> to put in the entry''s memo; ledger_compare of the next export sets VERIFIED_IN_LEDGER only when the '
-   || 'entry is exactly the requested one, else MISMATCH. CANCEL a request that is not verified, with a reason. '
+   || 'letters> to put in the entry''s memo; ledger_compare of an export imported later sets VERIFIED_IN_LEDGER only '
+   || 'when one entry is exactly the requested one, else MISMATCH. CANCEL a request that is not verified, with a '
+   || 'reason: the user''s decision, confirmed in the web app (over MCP it awaits that confirmation). '
    || 'The user makes the entry in the ledger; TaxFinanceAI does not.'),
   ('ledger_change_list', 'tfai_tool_ledger_change_list', 'DENY_LEDGER_CHANGE_LIST', NULL, NULL, true,
    'EDIT_DRAFT', false, true, '{state}',
    'The ledger correction requests of the company (optionally of one state), each with its token, instructions and '
    || 'the history of its states with the comparison that observed it.');
+
+INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES  -- R1B-REV-012
+  ('ledger_change_request', 'tfai_decision_subject_ledger_change', 'WP-06');
+
+-- ---------------------------------------------------------------------------- 4. correction draft (R1B-REV-013)
+-- FU-15 as amended by TFAI-DEC-R1A-003 (with FU-18): when a posted proposal becomes APPROVED_STALE (an input it cites
+-- changed after posting), one inert ADJUSTMENT draft linked to it is created, origin DEPENDENCY, status PROPOSED. Its
+-- content names the cause but carries no lines: the correcting amounts are the user's (or an AI proposal's) to enter,
+-- never computed or guessed here; it cannot be submitted until it has lines, and it is never approved or posted on its
+-- own. The original keeps its status, approval and posting history. The draft is idempotent: none is created while an
+-- open adjustment of the original exists (tfai_proposal_one_open_adjustment). A settings change (producer SETTINGS) makes no
+-- draft: it does not make the posted entry wrong; the flag and the impact list show it. Should the draft be refused (for example by
+-- the chart-of-accounts check), the refusal is audited (CORRECTION_DRAFT_REFUSED) and the dependency walk goes on.
+-- After the user completes, approves and posts it, a ledger_change_request may carry it into the ledger and the next
+-- export verifies it (FU-18).
+ALTER TABLE public.tfai_proposal DROP CONSTRAINT tfai_proposal_origin_check,
+  ADD CONSTRAINT tfai_proposal_origin_check CHECK (origin IN ('MANUAL', 'SKILL', 'DEPENDENCY'));
+GRANT INSERT ON public.tfai_proposal_version TO tfai_svc;  -- the draft's version 1 (the K3 role writes proposals)
+
+GRANT CREATE ON SCHEMA public TO tfai_svc;
+SET LOCAL ROLE tfai_svc;
+CREATE FUNCTION public.tfai_dep_correction_draft() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  pr public.tfai_proposal;
+  pv public.tfai_proposal_version;
+  prof public.tfai_profile_version;
+  v_cause jsonb := NEW.dep_reason -> 'cause';
+  v_id uuid := gen_random_uuid();
+  v_user bigint;
+  v_content jsonb;
+BEGIN
+  SELECT * INTO pr FROM public.tfai_proposal WHERE company_id = NEW.company_id AND id = NEW.consumer_id;
+  -- a settings change does not make a posted entry wrong (as for the approval, FU-15): flagged and listed, no draft
+  IF NOT FOUND OR pr.kind = 'NO_POSTING' OR v_cause ->> 'producer_kind' = 'SETTINGS' THEN RETURN NULL; END IF;
+  IF EXISTS (SELECT 1 FROM public.tfai_proposal a
+              WHERE a.company_id = pr.company_id AND a.adjusts_proposal_id = pr.id
+                AND a.status NOT IN ('REJECTED', 'WITHDRAWN', 'VERIFIED_POSTED', 'RECONCILED')) THEN
+    RETURN NULL;  -- an open adjustment of the original exists: nothing new
+  END IF;
+  SELECT * INTO pv FROM public.tfai_proposal_version
+   WHERE company_id = pr.company_id AND proposal_id = pr.id AND version_no = NEW.consumer_version;
+  v_user := coalesce(public.tfai_ctx_user_id(), pr.created_by);
+  BEGIN
+    prof := public.tfai_profile_current(pr.company_id);
+    IF prof.version_no IS NULL THEN RAISE EXCEPTION 'E-PROFILE-MISSING' USING ERRCODE = 'TFA01'; END IF;
+    v_content := jsonb_build_object(
+      'entry_date', coalesce(pv.content ->> 'entry_date', (public.tfai_clock() AT TIME ZONE 'UTC')::date::text),
+      'memo', 'Correction draft: an input of the posted original changed after posting ('
+              || coalesce(v_cause ->> 'producer_kind', 'UNKNOWN') || '). Enter the correcting lines before submitting.',
+      'lines', '[]'::jsonb,
+      'source_ids', coalesce(pv.content -> 'source_ids', '[]'::jsonb),
+      'unpaid_evidence_source_id', NULL);
+    INSERT INTO public.tfai_proposal (company_id, id, kind, economic_event_id, adjusts_proposal_id, status,
+                                      current_version_no, created_by, origin)
+    VALUES (pr.company_id, v_id, 'ADJUSTMENT', NULL, pr.id, 'PROPOSED', 1, v_user, 'DEPENDENCY');
+    INSERT INTO public.tfai_proposal_version (company_id, proposal_id, version_no, content, content_sha256,
+                                              profile_version_no, profile_material_hash, created_by)
+    VALUES (pr.company_id, v_id, 1, v_content, encode(sha256(convert_to(v_content::text, 'UTF8')), 'hex'),
+            prof.version_no, prof.material_hash, v_user);
+    INSERT INTO public.tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail)
+    VALUES (pr.company_id, NULL, 'SYSTEM', 'PROPOSAL_CREATED', 'proposal:' || v_id,
+            jsonb_build_object('kind', 'ADJUSTMENT', 'version_no', 1, 'origin', 'DEPENDENCY',
+                               'adjusts_proposal_id', pr.id, 'adjusts_version_no', NEW.consumer_version,
+                               'cause', v_cause));
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO public.tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail)
+    VALUES (pr.company_id, NULL, 'SYSTEM', 'CORRECTION_DRAFT_REFUSED', 'proposal:' || pr.id,
+            jsonb_build_object('version_no', NEW.consumer_version, 'cause', v_cause, 'error', left(SQLERRM, 200)));
+  END;
+  RETURN NULL;
+END
+$fn$;
+REVOKE ALL ON FUNCTION public.tfai_dep_correction_draft() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.tfai_dep_correction_draft() TO tfai_migrator;  -- for the CREATE TRIGGER below only
+RESET ROLE;
+CREATE TRIGGER tfai_dep_correction_draft AFTER UPDATE OF approved_stale ON public.tfai_dep_consumer
+  FOR EACH ROW WHEN (NEW.approved_stale AND NOT OLD.approved_stale AND NEW.consumer_kind = 'PROPOSAL')
+  EXECUTE FUNCTION public.tfai_dep_correction_draft();
+SET LOCAL ROLE tfai_svc;
+REVOKE EXECUTE ON FUNCTION public.tfai_dep_correction_draft() FROM tfai_migrator;
+RESET ROLE;
+REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 31;
 UPDATE public.tfai_instance SET schema_head = 31;

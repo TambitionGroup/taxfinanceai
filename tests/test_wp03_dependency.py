@@ -13,7 +13,7 @@ import uuid
 import psycopg
 import pytest
 
-from .b19_world import LINES, Books, Inst
+from .b19_world import LINES, ROOT, Books, Inst
 from .conftest import synth_email
 
 RESULTS = {}
@@ -309,7 +309,7 @@ def test_an_approved_proposal_needs_reconfirmation_and_a_posted_one_is_flagged_a
     b = ok(decide(bk, posted))
     ok(i.call(bk.usr, "posting_attest", company_id=bk.cid, proposal_id=b["proposal_id"], lock_version=b["lock_version"],
               external_key=f"JE-{uuid.uuid4().hex[:6]}"))
-    reading(bk, src=src, supersedes=rec)
+    _, rec2, _ = reading(bk, src=src, supersedes=rec)
     # APPROVED_PENDING_POSTING: the approval is withdrawn, the decision kept, the user confirms again
     assert i.sql("SELECT status FROM tfai_proposal WHERE id = %s", [a["proposal_id"]]) == [("PENDING_APPROVAL",)]
     ev = i.sql("SELECT reason, trigger_ref, actor_kind FROM tfai_validity_event WHERE proposal_id = %s", [a["proposal_id"]])
@@ -323,11 +323,27 @@ def test_an_approved_proposal_needs_reconfirmation_and_a_posted_one_is_flagged_a
     assert i.sql("SELECT detail->>'status' FROM tfai_audit_event WHERE action = 'APPROVED_STALE' AND subject_ref = %s",
                  ["proposal:" + b["proposal_id"]]) == [("POSTED_PENDING_VERIFICATION",)]
     imp = ok(status(bk, producer_kind="EXTRACTED_VALUE", producer_id=vals["line.2.amount"]))["impact"]
-    assert [(x["id"], x["approved_stale"]) for x in imp] == [(b["proposal_id"], True)]
-    # R1a scope (Owner amendment TFAI-DEC-R1A-003 to FU-15, R1A2-REV-009): no correction proposal is drafted for a
-    # dependency change; the correction draft arrives in R1b with the ledger correction loop FU-18
+    assert [(x["id"], x["approved_stale"]) for x in imp][0] == (b["proposal_id"], True)
+    # R1B-REV-013: the correction draft linked to the original rests on it, so it is in the impact list too
+    adj = i.sql("SELECT id::text FROM tfai_proposal WHERE adjusts_proposal_id = %s", [b["proposal_id"]])
+    assert [(x["id"], x["approved_stale"]) for x in imp][1:] == [(adj[0][0], False)], imp
+    # R1b (FU-15 with FU-18, TFAI-DEC-R1A-003, R1B-REV-013): one inert ADJUSTMENT draft linked to the posted original,
+    # origin DEPENDENCY, no lines, never approved or posted on its own; the original keeps its status and history
+    drafts = i.sql("SELECT id::text, kind, status, origin, current_version_no FROM tfai_proposal "
+                   "WHERE company_id = %s AND adjusts_proposal_id = %s", [bk.cid, b["proposal_id"]])
+    assert [d[1:] for d in drafts] == [("ADJUSTMENT", "PROPOSED", "DEPENDENCY", 1)]
+    (content,) = i.sql("SELECT content FROM tfai_proposal_version WHERE proposal_id = %s", [drafts[0][0]])[0]
+    assert content["lines"] == [] and "EXTRACTED_VALUE" in content["memo"]
+    (det,) = i.sql("SELECT detail FROM tfai_audit_event WHERE action = 'PROPOSAL_CREATED' AND subject_ref = %s",
+                   ["proposal:" + drafts[0][0]])[0]
+    assert det["origin"] == "DEPENDENCY" and det["adjusts_proposal_id"] == b["proposal_id"]
+    assert det["cause"]["producer_kind"] == "EXTRACTED_VALUE"
+    assert i.sql("SELECT count(*) FROM tfai_confirmation WHERE proposal_id = %s", [drafts[0][0]]) == [(0,)]
+    # a further change of the same input: APPROVED_STALE is already set, no second draft (idempotent)
+    reading(bk, src=src, supersedes=rec2)
     assert i.sql("SELECT count(*) FROM tfai_proposal WHERE company_id = %s AND adjusts_proposal_id = %s",
-                 [bk.cid, b["proposal_id"]]) == [(0,)]
+                 [bk.cid, b["proposal_id"]]) == [(1,)]
+    assert i.sql("SELECT status FROM tfai_proposal WHERE id = %s", [b["proposal_id"]]) == [("POSTED_PENDING_VERIFICATION",)]
     # APPROVED_STALE is never cleared
     with psycopg.connect(i.super_url()) as conn:
         with pytest.raises(psycopg.Error, match="E-IMMUTABLE"):
@@ -487,9 +503,15 @@ def test_the_walk_ends_on_cycles_and_deep_chains_and_its_cost_is_measured(dw):
 @pytest.mark.req("OPS-015")
 def test_the_migration_backfills_existing_consumers_and_is_reversible_only_without_dependency_history(dw, tmp_path_factory):
     inst = dw["inst"]
+    # the companies of this world have the synthetic chart of accounts (tests.coa_seed, R1B-REV-005): the reverse
+    # stops at the WP-06 report migration first, which keeps its history
     res = inst.manage("migrate", "--database", "operator", "sources", "0010_wp03_parser", check=False)
-    assert res.returncode != 0 and "E-DEPENDENCY-HISTORY" in res.stdout + res.stderr
-    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(13,)]  # increment D (0012) had no history: reversed
+    assert res.returncode != 0 and "E-LEDGER-HISTORY" in res.stdout + res.stderr
+    # the WP-03 increment C reverse itself refuses on the dependency history (its check, in a rolled-back transaction)
+    with psycopg.connect(inst.migrator_dsn()) as c:
+        with pytest.raises(psycopg.Error, match="E-DEPENDENCY-HISTORY"):
+            c.execute((ROOT / "sources" / "sql" / "wp03_dependency_reverse.sql").read_text())
+        c.rollback()
     tmp = tmp_path_factory.mktemp("wp03d-reverse")
     t = Inst("wp03dr", tmp).install()
     fns = ["public.tfai_tool_proposal_decide(jsonb)", "public.tfai_tool_posting_instructions(jsonb)",
@@ -511,7 +533,7 @@ def test_the_migration_backfills_existing_consumers_and_is_reversible_only_witho
         return t.sql("SELECT md5(string_agg(pg_get_functiondef(f::regprocedure), '|' ORDER BY f)) FROM unnest(%s::text[]) f",
                      [fns])[0][0]
 
-    assert state() == ("33", 2, 1, 13, True, True, 2)
+    assert state() == ("33", 2, 1, 14, True, True, 2)
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0010_wp03_parser", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -524,7 +546,7 @@ def test_the_migration_backfills_existing_consumers_and_is_reversible_only_witho
     p = bk.approved()
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("33", 2, 1, 13, True, True, 2)
+    assert state() == ("33", 2, 1, 14, True, True, 2)
     assert defs() == patched  # the reverse patches are the exact inverse of the forward ones
     assert t.sql("SELECT dep_state FROM tfai_dep_consumer WHERE consumer_id = %s", [p["proposal_id"]]) == [("CURRENT",)]
     assert {r[0] for r in t.sql("SELECT producer_kind FROM tfai_dependency WHERE consumer_id = %s",

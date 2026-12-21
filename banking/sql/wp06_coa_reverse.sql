@@ -41,10 +41,12 @@ DROP TRIGGER tfai_proposal_version_coa ON public.tfai_proposal_version;
 SET LOCAL ROLE tfai_svc;
 DROP FUNCTION public.tfai_tool_coa_gifi_set(jsonb), public.tfai_tool_coa_map_get(jsonb),
   public.tfai_coa_gifi_set_do(uuid, bigint, jsonb), public.tfai_coa_map_get_do(uuid, jsonb),
-  public.tfai_proposal_version_coa(), public.tfai_coa_check(uuid, jsonb), public.tfai_coa_refused(uuid, jsonb),
-  public.tfai_coa_account_state(uuid, text), public.tfai_coa_map(uuid);
+  public.tfai_proposal_version_coa(), public.tfai_coa_check(uuid, jsonb), public.tfai_coa_refusal(uuid, text[]),
+  public.tfai_coa_refused(uuid, jsonb),
+  public.tfai_coa_account_state(uuid, text), public.tfai_coa_map(uuid), public.tfai_decision_subject_coa_gifi(uuid, jsonb);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+DELETE FROM public.tfai_user_decision_tool WHERE tool = 'coa_gifi_set';  -- R1B-REV-012
 DELETE FROM public.tfai_tool WHERE name IN ('coa_map_get', 'coa_gifi_set');
 DROP TABLE public.tfai_coa_gifi;
 DELETE FROM tfai_bk.table_class WHERE tbl = 'tfai_coa_gifi';

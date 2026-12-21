@@ -12,7 +12,9 @@ $chk$;
 DROP FUNCTION public.tfai_tool_ledger_compare(jsonb), public.tfai_ledger_compare_do(uuid, bigint, jsonb),
   public.tfai_ledger_compare_json(public.tfai_ledger_compare, text),
   public.tfai_ledger_difference_json(public.tfai_ledger_difference),
-  public.tfai_ledger_entry_attestation(uuid, uuid, text[], text[]), public.tfai_ledger_entries(uuid);
+  public.tfai_ledger_entry_attestation(uuid, uuid, text[], text[]), public.tfai_ledger_entries(uuid),
+  public.tfai_ledger_entry_change(text, text, text, text, jsonb, date, date),
+  public.tfai_date_ranges_outside(date, date, date, date);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 DELETE FROM public.tfai_tool WHERE name = 'ledger_compare';

@@ -12,6 +12,7 @@ import uuid
 import psycopg
 import pytest
 
+from . import coa_seed
 from .b19_world import LINES, Books, Inst
 from .conftest import synth_email
 
@@ -446,6 +447,7 @@ def test_the_workpaper_export_states_its_completion_and_lists_the_exceptions_in_
 @pytest.mark.req("OPS-015")
 def test_the_migration_is_reversible_only_while_no_exception_history_exists(ew, tmp_path_factory):
     inst = ew["inst"]
+    coa_seed.remove_seeded(inst.super_url())  # test only: the harness's charts, so the reverse reaches WP-03
     res = inst.manage("migrate", "--database", "operator", "sources", "0011_wp03_dependency", check=False)
     assert res.returncode != 0 and "E-EXCEPTION-HISTORY" in res.stdout + res.stderr
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(14,)]

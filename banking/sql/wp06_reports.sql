@@ -16,7 +16,14 @@
 --                            balance when exported. A row without a date that reads starting, opening or beginning
 --                            balance gives the opening; ending or closing balance gives the closing. The running
 --                            balance must follow the rows (debit-normal or credit-normal, taken from the first row
---                            that moves it) and end at the export's closing: otherwise E-LEDGER-BALANCE naming the row
+--                            that moves it) and end at the export's closing: otherwise E-LEDGER-BALANCE naming the row.
+--                            A running balance whose side cannot be told (credit-normal opening with an ambiguous sign)
+--                            is refused the same way, never guessed. R1B-REV-011: an undated row is a structural row
+--                            only when it reads as a balance or total line, or carries no amount and an empty date
+--                            cell (a heading); a row whose date cell holds something that is not a date is refused
+--                            (E-INPUT, rule INVALID_DATE), and an undated row with an amount that is not a balance or
+--                            total line (a debit, credit or balance) is refused (E-INPUT, rule UNDATED_AMOUNT), both naming the row; nothing is
+--                            silently skipped
 --   AR_AGING, AP_AGING       one row per party (and document when exported) with the total and the age buckets the
 --                            export has; buckets must add up to the total; total rows are skipped
 --   CHART_OF_ACCOUNTS        code, name, type, active and the GIFI code when exported (four digits); a code twice is
@@ -29,7 +36,14 @@
 --                            limit (default 31 days, max_age_days), and a year-end trial balance or aging missing
 --                            after a fiscal year ended (LED-002, LED-006). The R0 journal exports are listed too
 --   coverage                 GL_DETAIL, AR_AGING, AP_AGING and CHART_OF_ACCOUNTS are delivered kinds of the WP-04
---                            coverage report: a year's slot is RECEIVED by a report of the kind as of the year end
+--                            coverage report: a year's slot is RECEIVED by a report of the kind as of the year end.
+--                            R1B-REV-011: the GL_DETAIL slot is RECEIVED only when every required account is covered
+--                            for every day of the fiscal year by the GL exports' coverage (an all-account export covers
+--                            every account for its range). The required accounts are those with an amount on the
+--                            year-end trial balance, else the active accounts of the chart of accounts; with neither,
+--                            only an all-account export can cover the year. Otherwise the slot is MISSING and its
+--                            documents end with {kind: COVERAGE_GAPS, required_accounts_basis, gaps: [{account_code,
+--                            ranges: [{from, to}]}]}
 --   tools                    ledger_report_import, ledger_snapshot_status
 --
 -- No Wave API is called: every ledger input is a file export (FSD FU-18, API read CONDITIONAL). Executed by
@@ -347,7 +361,16 @@ BEGIN
                     THEN public.tfai_report_minor(v_f[(col ->> lower(btrim(v_cols ->> 'balance')))::int], v_cur) END;
       IF v_date IS NULL THEN
         -- an undated row: the opening or closing balance line (of the export, or of the account it names in a
-        -- multi-account export), or a heading or total (skipped)
+        -- multi-account export), or a total, or a heading without an amount (skipped). R1B-REV-011: anything else is a
+        -- transaction row that cannot be read, refused with its row
+        IF array_to_string(v_f, ' ') !~* '((starting|opening|beginning|ending|closing) balance|(^|[^a-z])totals?([^a-z]|$))' THEN
+          IF btrim(v_f[(col ->> lower(btrim(v_cols ->> 'date')))::int]) <> '' THEN
+            PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'row ' || i, 'rule', 'INVALID_DATE'));
+          END IF;
+          IF v_dr <> 0 OR v_cr <> 0 OR v_bal IS NOT NULL THEN
+            PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'row ' || i, 'rule', 'UNDATED_AMOUNT'));
+          END IF;
+        END IF;
         v_amt := coalesce(v_bal, v_dr - v_cr);
         IF array_to_string(v_f, ' ') ~* '(starting|opening|beginning) balance' THEN
           IF v_cols ? 'account' THEN
@@ -637,13 +660,107 @@ AS $fn$
          ('PAYROLL', 'PAYROLL', false, 'R5')
 $fn$;
 
+-- R1B-REV-011: the GL_DETAIL slot of a fiscal year from the coverage of the GL exports (see the header)
+CREATE FUNCTION public.tfai_gl_year_coverage(p_company uuid, p_period uuid, p_end date)
+  RETURNS TABLE (state text, documents jsonb)
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  v_start date;
+  v_year datemultirange;
+  v_all datemultirange;
+  v_acc datemultirange;
+  v_req text[];
+  v_basis text;
+  v_gaps jsonb := '[]'::jsonb;
+  v_tb uuid;
+  a text;
+BEGIN
+  SELECT f.start_date INTO v_start FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.id = p_period;
+  v_start := coalesce(v_start, p_end);
+  v_year := datemultirange(daterange(v_start, p_end, '[]'));
+  -- the GL exports whose coverage meets the year
+  SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+           'report_id', t.id, 'source_id', t.source_id, 'as_of', t.as_of, 'account_code', t.account_code,
+           'coverage_from', coalesce(t.coverage_from, t.coverage_to, t.as_of), 'coverage_to', coalesce(t.coverage_to, t.as_of),
+           'sha256', sr.blob_sha256)) ORDER BY t.seq), '[]'::jsonb)
+    INTO documents
+    FROM public.tfai_ledger_report t
+    JOIN public.tfai_source_record sr ON sr.company_id = t.company_id AND sr.id = t.source_id
+   WHERE t.company_id = p_company AND t.kind = 'GL_DETAIL'
+     AND coalesce(t.coverage_from, t.coverage_to, t.as_of) <= p_end AND coalesce(t.coverage_to, t.as_of) >= v_start;
+  IF jsonb_array_length(documents) = 0 THEN
+    state := 'MISSING';
+    RETURN NEXT;
+    RETURN;
+  END IF;
+  SELECT coalesce(range_agg(daterange(coalesce(t.coverage_from, t.coverage_to, t.as_of), coalesce(t.coverage_to, t.as_of),
+                                      '[]')), '{}'::datemultirange)
+    INTO v_all FROM public.tfai_ledger_report t
+   WHERE t.company_id = p_company AND t.kind = 'GL_DETAIL' AND t.account_code IS NULL;
+  -- the accounts the year must cover: the year-end trial balance's, else the chart of accounts' active ones
+  SELECT r.id INTO v_tb FROM public.tfai_ledger_report r
+   WHERE r.company_id = p_company AND r.kind = 'TRIAL_BALANCE' AND r.as_of = p_end ORDER BY r.seq DESC LIMIT 1;
+  IF v_tb IS NOT NULL THEN
+    v_basis := 'TRIAL_BALANCE';
+    SELECT coalesce(array_agg(DISTINCT btrim(l.account_code)), '{}') INTO v_req FROM public.tfai_ledger_report_line l
+     WHERE l.company_id = p_company AND l.report_id = v_tb AND (l.debit_minor <> 0 OR l.credit_minor <> 0);
+  ELSE
+    SELECT r.id INTO v_tb FROM public.tfai_ledger_report_current(p_company, 'CHART_OF_ACCOUNTS', NULL) r;
+    IF v_tb IS NOT NULL THEN
+      v_basis := 'CHART_OF_ACCOUNTS';
+      SELECT coalesce(array_agg(DISTINCT btrim(l.account_code)), '{}') INTO v_req FROM public.tfai_coa_line l
+       WHERE l.company_id = p_company AND l.report_id = v_tb AND l.active;
+    END IF;
+  END IF;
+  IF v_basis IS NULL THEN  -- no list of accounts: only an all-account export covers the year
+    IF NOT isempty(v_year - v_all) THEN
+      v_gaps := jsonb_build_array(jsonb_build_object('account_code', NULL, 'ranges', public.tfai_date_gaps(v_year - v_all)));
+    END IF;
+  ELSE
+    FOREACH a IN ARRAY v_req LOOP
+      SELECT v_all + coalesce(range_agg(daterange(coalesce(t.coverage_from, t.coverage_to, t.as_of),
+                                                  coalesce(t.coverage_to, t.as_of), '[]')), '{}'::datemultirange)
+        INTO v_acc FROM public.tfai_ledger_report t
+       WHERE t.company_id = p_company AND t.kind = 'GL_DETAIL' AND upper(btrim(t.account_code)) = upper(a);
+      IF NOT isempty(v_year - v_acc) THEN
+        v_gaps := v_gaps || jsonb_build_object('account_code', a, 'ranges', public.tfai_date_gaps(v_year - v_acc));
+      END IF;
+    END LOOP;
+  END IF;
+  IF jsonb_array_length(v_gaps) = 0 THEN
+    state := 'RECEIVED';
+  ELSE
+    state := 'MISSING';
+    documents := documents || jsonb_build_array(jsonb_build_object(
+      'kind', 'COVERAGE_GAPS', 'required_accounts_basis', coalesce(v_basis, 'UNKNOWN'),
+      'gaps', (SELECT jsonb_agg(g ORDER BY g ->> 'account_code') FROM jsonb_array_elements(v_gaps) g)));
+  END IF;
+  RETURN NEXT;
+END
+$fn$;
+
+-- the days of a multirange as inclusive ranges
+CREATE FUNCTION public.tfai_date_gaps(p datemultirange) RETURNS jsonb
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('from', lower(r), 'to', upper(r) - 1) ORDER BY lower(r)), '[]'::jsonb)
+    FROM unnest(p) r
+$fn$;
+
 -- the yearly slot of a ledger kind: received by a report of the kind as of the year end (WP-04 D handled the trial
--- balance only); patched by exact anchor, the reverse applies the inverse
+-- balance only; R1B-REV-011: GL detail by its coverage); patched by exact anchor, the reverse applies the inverse
 DO $do$
 DECLARE
   v_def text := pg_get_functiondef('public.tfai_expected_slot_year(uuid,uuid,text,date)'::regprocedure);
   v_old0 text := $a$  IF p_kind = 'TRIAL_BALANCE' THEN$a$;
-  v_new0 text := $a$  IF p_kind IN ('TRIAL_BALANCE', 'GL_DETAIL', 'AR_AGING', 'AP_AGING', 'CHART_OF_ACCOUNTS') THEN  -- WP-06 A$a$;
+  v_new0 text := $a$  IF p_kind = 'GL_DETAIL' THEN  -- R1B-REV-011: by coverage of the required accounts and days
+    SELECT x.state, x.documents INTO state, documents FROM public.tfai_gl_year_coverage(p_company, p_period, p_end) x;
+    RETURN NEXT;
+    RETURN;
+  ELSIF p_kind IN ('TRIAL_BALANCE', 'AR_AGING', 'AP_AGING', 'CHART_OF_ACCOUNTS') THEN  -- WP-06 A$a$;
   v_old1 text := $a$           count(DISTINCT sr.blob_sha256)
       INTO documents, state
       FROM public.tfai_ledger_report t$a$;
@@ -670,7 +787,8 @@ REVOKE ALL ON FUNCTION public.tfai_ledger_report_import_do(uuid, bigint, jsonb),
   public.tfai_ledger_report_current(uuid, text, text),
   public.tfai_ledger_report_is_current(uuid, public.tfai_ledger_report),
   public.tfai_ledger_report_columns(text), public.tfai_ledger_preamble_date(text),
-  public.tfai_ledger_preamble_first_date(text), public.tfai_ledger_cell_date(text) FROM PUBLIC;
+  public.tfai_ledger_preamble_first_date(text), public.tfai_ledger_cell_date(text),
+  public.tfai_gl_year_coverage(uuid, uuid, date), public.tfai_date_gaps(datemultirange) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_ledger_report_import_do(uuid, bigint, jsonb),
   public.tfai_ledger_snapshot_status_do(uuid, jsonb), public.tfai_tool_ledger_report_import(jsonb),
   public.tfai_tool_ledger_snapshot_status(jsonb) TO tfai_app;

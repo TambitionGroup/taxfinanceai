@@ -14,7 +14,7 @@ import pytest
 
 from .b19_world import Books, Inst
 from .test_wp05_chain import csv_import
-from .test_wp05_match import CHQ, OTHER, ledger_rows, world
+from .test_wp05_match import CHQ, OTHER, confirm_all, ledger_rows, world
 
 MARCH = [("2026-03-05", "DEPOSIT INV-4100", "1040.00"), ("2026-03-12", "RENT MARCH", "-500.00")]
 
@@ -37,7 +37,7 @@ def dw(tmp_path_factory, bootstrapped):
     _, mar = csv_import(bk, bk.acct, "2026-03-01", "2026-03-31", MARCH, "4480.00", "5020.00")
     assert mar["balance_state"] == "BALANCED", mar
     s1 = bk.snapshot(ledger())
-    inst.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
             rules={"tolerances": {}, "materiality": "100.00", "ledger_accounts": {bk.acct: CHQ}, "fx_rates": []})
     yield {"inst": inst, "bk": bk, "s1": s1}
 
@@ -74,8 +74,9 @@ def test_a_correction_request_is_verified_only_by_the_exact_entry_in_the_next_ex
     rep = report(dw)
     item = next(x for x in rep["items"] if x["class"] == "MATCH_DIFFERENCE")
     assert (item["bank"], item["ledger"], item["difference"]) == ("1040.00", "1160.00", "-120.00")
-    assert (rep["state"], rep["unexplained"], rep["reasons"], rep["correction_requests"]) == \
-        ("INCOMPLETE", "-120.00", ["UNEXPLAINED_DIFFERENCE"], [])
+    assert (rep["state"], rep["unexplained"], rep["correction_requests"]) == ("INCOMPLETE", "-120.00", [])
+    # WP-05 (R1B-REV-001/004): the proposed matches await the user's confirmation and the difference is an open item
+    assert rep["reasons"] == ["UNCONFIRMED_MATCHES", "OPEN_ITEMS", "UNEXPLAINED_DIFFERENCE"], rep["reasons"]
     assert "correction_requests_delivered_by" not in rep
 
     # the request: the exact change, a token of letters, the instructions
@@ -96,7 +97,7 @@ def test_a_correction_request_is_verified_only_by_the_exact_entry_in_the_next_ex
                     reason="A second request")
     assert again["code"] == "E-STATE-TRANSITION"
     rep = report(dw)
-    assert rep["reasons"] == ["UNEXPLAINED_DIFFERENCE", "CORRECTION_REQUEST_OPEN"]
+    assert rep["reasons"][-2:] == ["UNEXPLAINED_DIFFERENCE", "CORRECTION_REQUEST_OPEN"], rep["reasons"]
     assert [(c["request_id"], c["token"], c["item_id"], c["state"]) for c in rep["correction_requests"]] == \
         [(rid, token, item["item_id"], "INSTRUCTED")]
 
@@ -106,7 +107,7 @@ def test_a_correction_request_is_verified_only_by_the_exact_entry_in_the_next_ex
     d2 = {d["entry_key"]: d for d in cmp2["differences"]}
     assert list(d2) == ["G:J-1"]
     assert d2["G:J-1"]["explanation"] == "UNEXPECTED"
-    assert d2["G:J-1"]["correction"] == {"request_id": rid, "token": token, "state": "MISMATCH"}
+    assert d2["G:J-1"]["correction"] == {"request_id": rid, "token": token, "state": "MISMATCH", "entry": "MISMATCH"}
     assert cmp2["counts"]["corrected"] == 0
     mis = exceptions(dw, "CORRECTION_MISMATCH")
     assert [(x[0], x[1], x[2]) for x in mis] == [(d2["G:J-1"]["exception_id"], "MEDIUM", "OPEN")]
@@ -121,7 +122,8 @@ def test_a_correction_request_is_verified_only_by_the_exact_entry_in_the_next_ex
     d3 = {d["entry_key"]: d for d in cmp3["differences"]}
     fix = d3["G:J-1"]
     assert (fix["change"], fix["explanation"], fix["correction"]) == \
-        ("CHANGED", "CORRECTION_REQUEST", {"request_id": rid, "token": token, "state": "VERIFIED_IN_LEDGER"})
+        ("CHANGED", "CORRECTION_REQUEST", {"request_id": rid, "token": token, "state": "VERIFIED_IN_LEDGER",
+                                          "entry": "EXACT"})
     assert fix.get("exception_id") is None
     extra = d3["G:J-9"]
     assert (extra["change"], extra["explanation"], extra["amount"]) == ("ADDED", "UNEXPECTED", "75.00")
@@ -157,6 +159,7 @@ def test_a_correction_request_is_verified_only_by_the_exact_entry_in_the_next_ex
     assert report(dw)["state"] == "STALE"
     run2 = i.ok(bk.owner, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-03")
     assert run2["run_id"] != run["run_id"]
+    confirm_all(bk, run2)  # FSD Annex B §20: the user confirms the proposed matches (R1B-REV-001)
     rep = report(dw)
     assert (rep["state"], rep["unexplained"], rep["reasons"]) == ("COMPLETE", "0.00", []), rep
     assert rep["correction_requests"] == [{"request_id": rid, "token": token, "item_id": item["item_id"],
@@ -200,7 +203,13 @@ def test_requests_are_validated_cancelled_and_kept(dw):
     assert (res["origin"], res["instructions"]["action"], res["instructions"]["currency"]) == \
         ({"kind": "USER"}, "ADD_ENTRY", "CAD")
     assert "target_entry_key" not in res["instructions"]
-    gone = i.ok(bk.owner, "ledger_change_request", company_id=bk.cid, action="CANCEL", request_id=res["request_id"],
+    # R1B-REV-012: the cancellation is the user's decision: over MCP it only awaits the user's confirmation
+    pend = i.ok(bk.owner, "ledger_change_request", company_id=bk.cid, action="CANCEL", request_id=res["request_id"],
+                reason="The bank refunded the charge")
+    assert (pend["outcome"], pend["state"], pend["tool"]) == ("AWAITING_USER_CONFIRMATION", "PENDING",
+                                                              "ledger_change_request"), pend
+    assert states(dw, res["request_id"])[0]["state"] == "INSTRUCTED"
+    gone = i.dok(bk.owner, "ledger_change_request", company_id=bk.cid, action="CANCEL", request_id=res["request_id"],
                 reason="The bank refunded the charge")
     assert gone["state"] == "CANCELLED" and gone["history"][-1]["note"] == "The bank refunded the charge"
     assert request(dw, action="CANCEL", request_id=res["request_id"], reason="Again")["code"] == "E-STATE-TRANSITION"
@@ -224,6 +233,68 @@ def test_requests_are_validated_cancelled_and_kept(dw):
             i.sql(f"UPDATE {t} SET company_id = company_id WHERE company_id = %s", [bk.cid])
         with pytest.raises(Exception, match="E-IMMUTABLE"):
             i.sql(f"DELETE FROM {t} WHERE company_id = %s", [bk.cid])
+
+
+def fix_entry(group, token, debit=CHQ, amount="1040.00", day="2026-03-20", entry_id=""):
+    return [(entry_id, group, day, debit, amount, "", f"Correction {token}"),
+            (entry_id, group, day, OTHER, "", amount, "Contra")]
+
+
+@pytest.mark.req("LED-008")
+def test_a_request_is_verified_only_by_one_exact_entry_of_its_ledger_imported_after_it(dw):
+    """R1B-REV-006: the evidence is one entry of an export of the request's ledger imported after the request was
+    issued. Another company's token, a second entry carrying the token, a wrong amount, account or date, and an export
+    imported before the request never verify it; after verification only the verified entry is recognized again."""
+    i = dw["inst"]
+    bk, other = Books(i, "LX"), Books(i, "LZ")
+    w, wo = {"inst": i, "bk": bk}, {"inst": i, "bk": other}
+
+    def compare(snap):
+        return {d["entry_key"]: d for d in i.ok(bk.owner, "ledger_compare", company_id=bk.cid,
+                                               new_snapshot_id=snap["snapshot_id"])["differences"]}
+
+    base = [("", "J-0", "2026-03-01", CHQ, "10.00", "", "Opening"), ("", "J-0", "2026-03-01", OTHER, "", "10.00", "C")]
+    bk.snapshot(base)
+    req = request(w, action="CREATE", entry_date="2026-03-20", lines=FIX, reason="Synthetic correction")
+    assert req["ok"] is True, req
+    rid, token = req["request_id"], req["token"]
+    assert req["ledger_identity"] == bk.identity
+    foreign = request(wo, action="CREATE", entry_date="2026-03-20", lines=FIX, reason="Another company's request")
+    assert foreign["ok"] is True, foreign
+
+    # another company's token is no evidence for anything here
+    d = compare(bk.snapshot(base + fix_entry("J-1", foreign["token"])))
+    assert d["G:J-1"]["explanation"] == "UNEXPECTED" and "correction" not in d["G:J-1"]
+    assert states(wo, foreign["request_id"])[1] == ["OPEN", "INSTRUCTED"]
+    # two entries carrying the token: MISMATCH, even though each is the requested entry
+    d = compare(bk.snapshot(base + fix_entry("J-2", token) + fix_entry("J-3", token)))
+    assert {d[k]["correction"]["state"] for k in ("G:J-2", "G:J-3")} == {"MISMATCH"}
+    # one entry, but a wrong amount, account or date: MISMATCH each time
+    for wrong in (fix_entry("J-4", token, amount="1050.00"), fix_entry("J-4", token, debit="1020 Savings"),
+                  fix_entry("J-4", token, day="2026-03-21")):
+        d = compare(bk.snapshot(base + wrong))
+        assert d["G:J-4"]["correction"]["state"] == "MISMATCH", d
+    assert states(w, rid)[0]["state"] == "MISMATCH"
+    # the exact entry in an export imported before the request was issued (backdated here): no evidence
+    early = bk.snapshot(base + fix_entry("J-5", token))
+    i.sql("ALTER TABLE tfai_ledger_snapshot DISABLE TRIGGER USER")
+    try:
+        i.sql("UPDATE tfai_ledger_snapshot SET imported_at = %s::timestamptz - interval '1 day' WHERE id = %s",
+              [i.sql("SELECT issued_at FROM tfai_ledger_change_request WHERE id = %s", [rid])[0][0],
+               early["snapshot_id"]])
+    finally:
+        i.sql("ALTER TABLE tfai_ledger_snapshot ENABLE TRIGGER USER")
+    d = compare(early)
+    assert "correction" not in d["G:J-5"] and states(w, rid)[0]["state"] == "MISMATCH"
+    # the exact entry, once, in a later export: VERIFIED_IN_LEDGER
+    d = compare(bk.snapshot(base + fix_entry("J-6", token)))
+    assert d["G:J-6"]["correction"]["state"] == "VERIFIED_IN_LEDGER" and d["G:J-6"]["explanation"] == \
+        "CORRECTION_REQUEST"
+    # after verification another entry carrying the token is a mismatch; the request and its history stay
+    hist = states(w, rid)[1]
+    d = compare(bk.snapshot(base + fix_entry("J-6", token) + fix_entry("J-7", token)))
+    assert (d["G:J-7"]["explanation"], d["G:J-7"]["correction"]["entry"]) == ("UNEXPECTED", "MISMATCH"), d
+    assert states(w, rid)[1] == hist and states(w, rid)[0]["state"] == "VERIFIED_IN_LEDGER"
 
 
 @pytest.mark.req("OPS-015")

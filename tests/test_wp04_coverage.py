@@ -67,7 +67,8 @@ LEDGER_KINDS = ("GL_DETAIL", "AR_AGING", "AP_AGING", "CHART_OF_ACCOUNTS")  # del
 def ledger_exports(fx, cid, as_of, kinds=LEDGER_KINDS, who="USER-A"):
     """The ledger's other year-end exports (WP-06 increment A): GL detail, AR and AP aging, chart of accounts."""
     u = fx["u"]
-    shapes = {"GL_DETAIL": (f"Date,Account,Debit,Credit\n{as_of},1000,10.00,\n",
+    # the GL export covers the fiscal year up to as_of (R1B-REV-011: the year slot needs every day of the year)
+    shapes = {"GL_DETAIL": (f"General Ledger\n{as_of[:4]}-01-01 to {as_of}\nDate,Account,Debit,Credit\n{as_of},1000,10.00,\n",
                             {"date": "Date", "account": "Account", "debit": "Debit", "credit": "Credit"}),
               "AR_AGING": ("Customer,Total\nSynthetic client,10.00\n", {"party": "Customer", "total": "Total"}),
               "AP_AGING": ("Supplier,Total\nSynthetic supplier,10.00\n", {"party": "Supplier", "total": "Total"}),
@@ -76,7 +77,9 @@ def ledger_exports(fx, cid, as_of, kinds=LEDGER_KINDS, who="USER-A"):
         csv, cols = shapes[k]
         src = register(u[who], cid, csv.encode(), f"{k.lower()}-{uuid.uuid4().hex[:8]}.csv", "text/csv",
                        kind="LEDGER_SNAPSHOT")["source_id"]
-        ok(u["OWNER-A"], "ledger_report_import", company_id=cid, source_id=src, kind=k, columns=cols, as_of=as_of)
+        # the GL export's header names its range, and so its as-of (the range is its coverage only from the header)
+        extra = {} if k == "GL_DETAIL" else {"as_of": as_of}
+        ok(u["OWNER-A"], "ledger_report_import", company_id=cid, source_id=src, kind=k, columns=cols, **extra)
 
 
 def ledger_gap(kind, start="2026-01-01", end="2026-12-31"):
@@ -169,7 +172,7 @@ def test_a_missing_month_is_exactly_one_gap_and_the_rerun_clears_it(users):
     assert third["coverage"]["gaps"] == 4 and len(gap_exceptions(cid)) == 4
     ledger_exports(users, cid, "2026-12-31")
     fourth = run_and_close(users, cid, mode="RE_INTAKE")
-    assert fourth["coverage"]["gaps"] == 0 and gap_exceptions(cid) == []
+    assert fourth["coverage"]["gaps"] == 0 and gap_exceptions(cid) == [], gap_exceptions(cid)
     after = report(users, cid, period_date="2026-06-15")
     assert all(kind_row(after, k)["complete"] for k in ("STATEMENT", "TRIAL_BALANCE") + LEDGER_KINDS)
     assert after["gaps"] == 0 and after["complete"] is False  # payroll is not delivered yet (R5)

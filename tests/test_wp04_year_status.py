@@ -118,7 +118,7 @@ def test_the_month_and_year_checklists_name_each_item_with_its_state_and_evidenc
         assert (by[k]["state"], by[k]["detail"], by[k]["delivered_by"], by[k]["required_for"]) == (
             "UNSATISFIED", detail, None, "CPA_PACKAGE_READY"), k
     assert by["AR_AGING"]["evidence"] == {"as_of": "2026-12-31", "documents": []}
-    assert by["CPA_ADJUSTMENTS"]["evidence"] == {"adjustments": []}
+    assert by["CPA_ADJUSTMENTS"]["evidence"] == {"adjustments": [], "none_declared": None}
     assert (by["CPA_PACKAGE"]["state"], by["CPA_PACKAGE"]["delivered_by"], by["CPA_PACKAGE"]["required_for"]) == (
         "NOT_YET_AVAILABLE", "R2", "CPA_PACKAGE_READY")
     assert (by["HIGH_CRITICAL_EXCEPTIONS"]["state"], by["HIGH_CRITICAL_EXCEPTIONS"]["required_for"]) == (

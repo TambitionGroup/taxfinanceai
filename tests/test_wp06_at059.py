@@ -55,7 +55,7 @@ def aw(tmp_path_factory, bootstrapped):
     _, mar = csv_import(bk, bk.acct, "2026-03-01", "2026-03-31", MARCH, "4480.00", "4780.00")
     assert mar["balance_state"] == "BALANCED", mar
     s1 = bk.snapshot(OPENING + rent())
-    inst.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
             rules={"tolerances": {}, "materiality": "100.00", "ledger_accounts": {bk.acct: CHQ}, "fx_rates": []})
     yield {"inst": inst, "bk": bk, "wp": wp, "s1": s1}
 
@@ -144,9 +144,9 @@ def test_at059_the_ledger_correction_loop_to_verified_in_ledger(aw):
 
     # 6. the CPA's adjustments: one book (a correction request, verified by the next export), one tax-only
     _, rec = pdf_reading(bk, AJE_1 + AJE_3, kind="OTHER", label="cpa-report")
-    a1 = i.ok(bk.owner, "cpa_adjustment_record", company_id=bk.cid, record_id=rec["record_id"], locator="aje_1",
+    a1 = i.dok(bk.owner, "cpa_adjustment_record", company_id=bk.cid, record_id=rec["record_id"], locator="aje_1",
               kind="BOOK")
-    a3 = i.ok(bk.owner, "cpa_adjustment_record", company_id=bk.cid, record_id=rec["record_id"], locator="aje_3",
+    a3 = i.dok(bk.owner, "cpa_adjustment_record", company_id=bk.cid, record_id=rec["record_id"], locator="aje_3",
               kind="TAX_ONLY", workpaper_id=aw["wp"])
     assert (a1["state"], a3["state"], a3["amount"]) == ("IDENTIFIED", "IN_TAX_WORKPAPER", "1200.00")
     aje = entry("J-3", "2026-11-30", [(OFFICE, "300.00", ""), (PAYABLE, "", "300.00")],

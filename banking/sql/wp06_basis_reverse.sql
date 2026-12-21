@@ -5,7 +5,9 @@ DROP FUNCTION public.tfai_readback_run(uuid), public.tfai_snapshot_json(public.t
   public.tfai_ledger_change_json(public.tfai_ledger_change_request),
   public.tfai_ledger_report_json(public.tfai_ledger_report),
   public.tfai_ledger_compare_json(public.tfai_ledger_compare, text),
-  public.tfai_recon_run_json(uuid, uuid), public.tfai_recon_report_of(uuid, uuid, boolean);
+  public.tfai_recon_run_json(uuid, uuid), public.tfai_recon_report_of(uuid, uuid, boolean),
+  public.tfai_recon_month_state(uuid, uuid, date);
+ALTER FUNCTION public.tfai_recon_month_state_wp05(uuid, uuid, date) RENAME TO tfai_recon_month_state;
 ALTER FUNCTION public.tfai_readback_run_r0(uuid) RENAME TO tfai_readback_run;
 ALTER FUNCTION public.tfai_snapshot_json_r0(public.tfai_ledger_snapshot) RENAME TO tfai_snapshot_json;
 ALTER FUNCTION public.tfai_ledger_change_json_wp06d(public.tfai_ledger_change_request) RENAME TO tfai_ledger_change_json;

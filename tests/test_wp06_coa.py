@@ -6,6 +6,7 @@ import uuid
 
 import pytest
 
+from . import coa_seed
 from .b19_world import Books, Inst
 from .test_wp05_match import world
 
@@ -61,10 +62,10 @@ def cw(tmp_path_factory, bootstrapped):
 def test_the_map_holds_every_account_and_shows_the_gifi_coverage(cw):
     i, bk = cw["inst"], cw["bk"]
     assert len(ACCOUNTS) == 40 and sum(1 for a in ACCOUNTS if a[4]) == 35
-    # before the first chart of accounts: no map, proposals as before (WP-06 plan point 2)
+    # before the first chart of accounts: no map, and nothing that names an account is accepted (R1B-REV-005)
     assert i.ok(bk.owner, "coa_map_get", company_id=bk.cid)["state"] == "NO_CHART_OF_ACCOUNTS"
-    cw["before"] = bk.approved()
     coa = import_chart(cw, ACCOUNTS, "2026-03-31")
+    cw["before"] = bk.approved()  # approved under the first chart
     m = i.ok(bk.owner, "coa_map_get", company_id=bk.cid)
     assert (m["state"], m["map"]["report_id"], m["map"]["as_of"]) == ("MAPPED", coa["report_id"], "2026-03-31")
     assert "age_days" in m["map"] and m["map"]["source_id"] == coa["source_id"]
@@ -74,6 +75,41 @@ def test_the_map_holds_every_account_and_shows_the_gifi_coverage(cw):
     assert office == {"account_code": "6200", "account_name": "Office", "account_type": "Expense", "active": True,
                       "gifi_code": "8810", "gifi_basis": "EXPORT"}
     assert next(a for a in m["accounts"] if a["account_code"] == "1050").get("gifi_code") is None
+
+
+@pytest.mark.req("LED-009")
+def test_without_a_chart_of_accounts_every_named_account_is_refused(cw):
+    """R1B-REV-005: no chart of accounts is no permission. A proposal version, a ledger correction request and a posting
+    instruction that name an account are refused (E-ACCOUNT-UNMAPPED, rule NO_CHART_OF_ACCOUNTS) and create nothing;
+    the chart's import stays available."""
+    i = cw["inst"]
+    bk = Books(i, "CN")
+    coa_seed.NO_CHART.add(bk.cid)  # this company has no chart until the test imports one
+    assert i.ok(bk.owner, "coa_map_get", company_id=bk.cid)["state"] == "NO_CHART_OF_ACCOUNTS"
+    w = {"inst": i, "bk": bk}
+    res = draft(w, two("6200 Office"))
+    assert (res["ok"], res["code"], res["field"], res["rule"], res["fields"]) == (
+        False, "E-ACCOUNT-UNMAPPED", "lines", "NO_CHART_OF_ACCOUNTS", ["1000 Bank", "6200 Office"]), res
+    assert proposals(w) == 0
+    req = i.call(bk.owner, "ledger_change_request", company_id=bk.cid, action="CREATE", entry_date="2026-03-05",
+                 lines=two("6200 Office"), reason="Synthetic request without a chart")
+    assert (req["ok"], req["code"], req["rule"]) == (False, "E-ACCOUNT-UNMAPPED", "NO_CHART_OF_ACCOUNTS"), req
+    assert i.sql("SELECT count(*) FROM tfai_ledger_change_request WHERE company_id = %s", [bk.cid]) == [(0,)]
+    # a proposal approved before the upgrade to WP-06 (simulated: the check is off while it is made): its posting
+    # instruction is refused until a chart maps its accounts
+    i.sql("ALTER TABLE tfai_proposal_version DISABLE TRIGGER tfai_proposal_version_coa")
+    try:
+        p = bk.approved()
+    finally:
+        i.sql("ALTER TABLE tfai_proposal_version ENABLE TRIGGER tfai_proposal_version_coa")
+    res = i.call(bk.owner, "posting_instructions", company_id=bk.cid, proposal_id=p["proposal_id"])
+    assert (res["ok"], res["code"], res["rule"]) == (False, "E-ACCOUNT-UNMAPPED", "NO_CHART_OF_ACCOUNTS"), res
+    assert bk.status(p["proposal_id"]) == "APPROVED_PENDING_POSTING"
+    assert i.sql("SELECT tfai_supdoc_account_known(%s, '6200')", [bk.cid]) == [(False,)]
+    # the chart arrives: the same paths work
+    import_chart(w, ACCOUNTS, "2026-03-31")
+    assert i.ok(bk.owner, "posting_instructions", company_id=bk.cid, proposal_id=p["proposal_id"])["instructions"]
+    assert draft(w, two("6200 Office"))["ok"] is True
 
 
 @pytest.mark.req("LED-009")
@@ -108,17 +144,22 @@ def test_a_proposal_names_only_mapped_active_accounts_and_nothing_is_created_oth
 @pytest.mark.req("LED-009")
 def test_gifi_codes_set_by_the_user_are_versions_with_a_reason(cw):
     i, bk = cw["inst"], cw["bk"]
-    r = i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="1050", gifi_code="1001",
+    # R1B-REV-012: a GIFI code is the user's decision: over MCP it only awaits the user's confirmation
+    pend = i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="1050", gifi_code="1001",
+                reason="Synthetic pending")
+    assert (pend["outcome"], pend["state"], pend["tool"]) == ("AWAITING_USER_CONFIRMATION", "PENDING", "coa_gifi_set")
+    assert i.sql("SELECT count(*) FROM tfai_coa_gifi WHERE company_id = %s", [bk.cid]) == [(0,)]
+    r = i.dok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="1050", gifi_code="1001",
              reason="Petty cash is cash (GIFI 1001)")
     assert (r["outcome"], r["gifi_basis"], r["version_no"]) == ("RECORDED", "USER", 1)
-    again = i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="1050", gifi_code="1001", reason="Again")
+    again = i.dok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="1050", gifi_code="1001", reason="Again")
     assert again["outcome"] == "UNCHANGED"
     m = i.ok(bk.owner, "coa_map_get", company_id=bk.cid)
     assert m["coverage"]["with_gifi"] == 36 and m["coverage"]["without_gifi"] == [c for c in WITHOUT if c != "1050"]
     assert next(a for a in m["accounts"] if a["account_code"] == "1050")["gifi_basis"] == "USER"
     # the user overrides the export's code, then clears it
-    i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="6200", gifi_code="8811", reason="CPA mapping")
-    cleared = i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="6200", gifi_code=None, reason="Not sure")
+    i.dok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="6200", gifi_code="8811", reason="CPA mapping")
+    cleared = i.dok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="6200", gifi_code=None, reason="Not sure")
     assert (cleared["version_no"], cleared["gifi_code"]) == (2, None)
     office = next(a for a in i.ok(bk.owner, "coa_map_get", company_id=bk.cid)["accounts"] if a["account_code"] == "6200")
     assert "gifi_code" not in office and "gifi_basis" not in office
@@ -139,7 +180,7 @@ def test_gifi_codes_set_by_the_user_are_versions_with_a_reason(cw):
 @pytest.mark.req("LED-009")
 def test_posting_instructions_are_refused_once_an_account_left_the_map(cw):
     i, bk = cw["inst"], cw["bk"]
-    p = cw["before"]  # approved before the first chart of accounts
+    p = cw["before"]  # approved under the first chart of accounts
     assert i.ok(bk.owner, "posting_instructions", company_id=bk.cid, proposal_id=p["proposal_id"])["instructions"]
     # a newer chart: Office is archived
     import_chart(cw, [a if a[0] != "6200" else a[:3] + ("Archived", a[4]) for a in ACCOUNTS], "2026-04-30")

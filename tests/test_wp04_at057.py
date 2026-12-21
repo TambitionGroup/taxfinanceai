@@ -21,6 +21,7 @@ import uuid
 
 import pytest
 
+from . import coa_seed
 from .b19_world import BANK_MAP, Books, Inst
 from .conftest import super_sql, synth_email
 from .mcp import call, code, dok, ok
@@ -377,6 +378,7 @@ def test_the_source_version_migration_is_reversible(cw):
                      "::regprocedure)) > 0")[0]
 
     assert state() == ("33", True, True)
+    coa_seed.remove_seeded(t.super_url())  # test only: the harness's charts, so the reverse reaches WP-04
     res = t.manage("migrate", "--database", "operator", "banking", "0007_wp04_year_status", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("21", False, False)

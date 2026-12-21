@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from .b19_world import KEY_NOMEMO, Books, Inst
+from .b19_world import KEY_NOMEMO, Books, Inst, today
 from .test_wp05_match import world
 
 
@@ -66,7 +66,7 @@ def test_the_comparison_explains_attested_entries_and_raises_the_rest(lw):
     assert res["outcome"] == "CREATED" and res["old_snapshot"]["snapshot_id"] == s1["snapshot_id"]
     assert res["new_snapshot"]["snapshot_id"] == s2["snapshot_id"] and res["new_snapshot"]["age_days"] == 0
     assert res["counts"] == {"added": 2, "removed": 1, "changed": 1, "unchanged": 1, "attested": 1, "unexpected": 3,
-                             "accepted": 0, "corrected": 0}, res["counts"]
+                             "accepted": 0, "corrected": 0, "excluded": 0}, res["counts"]
     d = by_key(res)
     assert d["G:J-P"]["change"] == "ADDED" and d["G:J-P"]["explanation"] == "ATTESTATION"
     assert d["G:J-P"]["attestation_id"] == p["attestation_id"] and "exception_id" not in d["G:J-P"]
@@ -165,6 +165,41 @@ def test_an_external_key_ledger_matches_attestations_by_key_and_names_date_chang
     # no net amount moved: the entry's accounts are named with no change, the amount is the entry's size
     assert memo["amount"] == "50.00"
     assert [(a["account_code"], a["change"]) for a in memo["accounts"]] == [("1000 Bank", "0.00"), ("6200 Office", "0.00")]
+
+
+@pytest.mark.req("LED-005")
+def test_only_the_common_coverage_of_two_exports_is_compared(lw):
+    """R1B-REV-007: an entry outside the date range both exports cover is EXCLUDED, never REMOVED or ADDED, and raises
+    no exception; the comparison states the coverage it used; exports without a common day are refused."""
+    i = lw["inst"]
+    bk = Books(i, "LY")
+    jan = e("J-A", "2026-01-15", "6200 Office", "20.00", "January supplies")
+    mar = e("J-1", "2026-03-02", "6200 Office", "50.00", "Supplies")
+    year = bk.snapshot(src=bk.snapshot_source(jan + mar, start="2026-01-01")[0])  # to today
+    month = bk.snapshot(src=bk.snapshot_source(mar, start="2026-03-01", end="2026-03-31")[0])
+    n_exc = len(exceptions(i, bk.cid))
+    res = i.ok(bk.owner, "ledger_compare", company_id=bk.cid, old_snapshot_id=year["snapshot_id"],
+               new_snapshot_id=month["snapshot_id"])
+    assert (res["counts"]["removed"], res["counts"]["added"], res["counts"]["unchanged"], res["counts"]["excluded"]) \
+        == (0, 0, 1, 1), res["counts"]
+    assert res["differences"] == [] and len(exceptions(i, bk.cid)) == n_exc
+    cov = res["coverage"]
+    assert (cov["from"], cov["to"], cov["equal"], cov["excluded_entries"]) == (
+        "2026-03-01", "2026-03-31", False, ["G:J-A"]), cov
+    assert cov["old_only"] == [{"from": "2026-01-01", "to": "2026-02-28"}, {"from": "2026-04-01", "to": str(today())}]
+    assert cov["new_only"] == []
+    # an export of February only shares no day with the March one: refused, nothing recorded
+    feb = bk.snapshot(src=bk.snapshot_source(e("J-F", "2026-02-10", "6200 Office", "5.00", "Feb"),
+                                             start="2026-02-01", end="2026-02-28")[0])
+    n_cmp = i.sql("SELECT count(*) FROM tfai_ledger_compare WHERE company_id = %s", [bk.cid])
+    res = i.call(bk.owner, "ledger_compare", company_id=bk.cid, old_snapshot_id=month["snapshot_id"],
+                 new_snapshot_id=feb["snapshot_id"])
+    if res.get("code") == "E-INPUT" and res.get("rule") == "OLDER_SNAPSHOT":  # same upload second: compare the other way
+        res = i.call(bk.owner, "ledger_compare", company_id=bk.cid, old_snapshot_id=feb["snapshot_id"],
+                     new_snapshot_id=month["snapshot_id"])
+    assert (res["ok"], res["code"], res["field"], res["rule"]) == (False, "E-INPUT", "old_snapshot_id",
+                                                                   "NO_COMMON_COVERAGE"), res
+    assert i.sql("SELECT count(*) FROM tfai_ledger_compare WHERE company_id = %s", [bk.cid]) == n_cmp
 
 
 @pytest.mark.req("OPS-015")

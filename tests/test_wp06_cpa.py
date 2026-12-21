@@ -65,8 +65,8 @@ def cw(tmp_path_factory, bootstrapped):
 
 def record(w, rec=None, **kw):
     bk = w["bk"]
-    return w["inst"].call(bk.owner, "cpa_adjustment_record", company_id=bk.cid,
-                          record_id=(rec or w["rec"])["record_id"], **kw)
+    return w["inst"].decide(bk.owner, "cpa_adjustment_record", company_id=bk.cid,
+                            record_id=(rec or w["rec"])["record_id"], **kw)
 
 
 def checklist(w, period_date="2026-06-15"):
@@ -255,7 +255,7 @@ def test_the_year_end_aging_items_come_from_the_ledger_exports(cw):
             "UNSATISFIED", "MISSING", None, "CPA_PACKAGE_READY"), k
         assert yr[k]["evidence"]["as_of"] == "2026-12-31"
     # the company has no supplier balances: the user marks the year's AP aging NOT_APPLICABLE with a reason
-    i.ok(bk.owner, "expected_document_mark", company_id=bk.cid, period_date="2026-06-15", kind="AP_AGING",
+    i.dok(bk.owner, "expected_document_mark", company_id=bk.cid, period_date="2026-06-15", kind="AP_AGING",
          slot_start="2026-01-01", reason="No suppliers on account in 2026")
     yr = checklist(cw)
     assert (yr["AP_AGING"]["state"], yr["AP_AGING"]["detail"]) == ("NOT_APPLICABLE", None)
@@ -268,6 +268,76 @@ def test_the_year_end_aging_items_come_from_the_ledger_exports(cw):
     assert y25["AR_AGING"]["evidence"]["as_of"] == "2025-12-31"
     assert (y25["AP_AGING"]["state"], y25["AP_AGING"]["detail"]) == ("UNSATISFIED", "MISSING")
     assert (y25["CPA_ADJUSTMENTS"]["state"], y25["CPA_ADJUSTMENTS"]["detail"]) == ("UNSATISFIED", "NONE_RECORDED")
+
+
+@pytest.mark.req("LED-004")
+@pytest.mark.req("CLS-001")
+def test_a_year_without_adjustments_is_declared_and_a_withdrawn_or_cancelled_one_is_never_complete(cw):
+    """R1B-REV-009: the CPA_ADJUSTMENTS item is SATISFIED only by every book adjustment verified in the ledger, or by
+    the user's declaration that the year has none (with evidence); an adjustment is withdrawn only with a reason and
+    evidence; a cancelled correction request leaves its adjustment open (REQUEST_CANCELLED), never complete. Each of
+    these is the user's decision: over MCP it awaits the confirmation in the web app."""
+    i = cw["inst"]
+    bk = Books(i, "LW")
+    accept_settings(bk)
+    w = {"inst": i, "bk": bk}
+    _, rec = pdf_reading(bk, AJE_1 + AJE_2, kind="OTHER", label="cpa-report-w")
+    w["rec"] = rec
+    item = checklist(w)["CPA_ADJUSTMENTS"]
+    assert (item["state"], item["detail"]) == ("UNSATISFIED", "NONE_RECORDED"), item
+    basis = {"reason": "The CPA confirmed no adjustment for 2026", "evidence": "CPA email of 2027-02-01"}
+    # over MCP: pending, nothing declared
+    pend = i.ok(bk.owner, "cpa_adjustment_record", company_id=bk.cid, action="DECLARE_NONE", period_date="2026-06-15",
+                **basis)
+    assert (pend["outcome"], pend["state"]) == ("AWAITING_USER_CONFIRMATION", "PENDING"), pend
+    assert i.sql("SELECT count(*) FROM tfai_cpa_none WHERE company_id = %s", [bk.cid]) == [(0,)]
+    for bad, field in (({"reason": "x"}, "reason"), ({"evidence": ""}, "evidence")):
+        res = record(w, action="DECLARE_NONE", period_date="2026-06-15", **{**basis, **bad})
+        assert (res["ok"], res["field"]) == (False, field), res
+    none = record(w, action="DECLARE_NONE", period_date="2026-06-15", **basis)
+    assert (none["outcome"], none["period"], none["none_declared"]["version_no"]) == ("DECLARED", "FY2026-12-31", 1)
+    item = checklist(w)["CPA_ADJUSTMENTS"]
+    assert item["state"] == "SATISFIED" and item["evidence"]["none_declared"]["evidence"] == basis["evidence"], item
+
+    # an adjustment recorded later reopens the item; the declaration is then refused
+    a1 = record(w, locator="aje_1", kind="BOOK")
+    a2 = record(w, locator="aje_2", kind="BOOK")
+    assert a1["state"] == a2["state"] == "IDENTIFIED"
+    assert checklist(w)["CPA_ADJUSTMENTS"]["state"] == "UNSATISFIED"
+    res = record(w, action="DECLARE_NONE", period_date="2026-06-15", **basis)
+    assert (res["code"], res["rule"]) == ("E-STATE-TRANSITION", "ADJUSTMENTS_RECORDED"), res
+
+    # aje_2's correction request is cancelled: the adjustment is REQUEST_CANCELLED, the item stays UNSATISFIED
+    i.dok(bk.owner, "ledger_change_request", company_id=bk.cid, action="CANCEL",
+          request_id=a2["correction"]["request_id"], reason="Entered by mistake")
+    adj = {a["locator"]: a for a in i.ok(bk.owner, "cpa_adjustment_list", company_id=bk.cid)["adjustments"]}
+    assert adj["aje_2"]["state"] == "REQUEST_CANCELLED"
+    item = checklist(w)["CPA_ADJUSTMENTS"]
+    assert (item["state"], item["detail"]) == ("UNSATISFIED", "REQUEST_CANCELLED"), item
+
+    # withdrawal: a reason and evidence; aje_1's live request is cancelled with it; aje_2 is withdrawn too
+    res = record(w, action="WITHDRAW", adjustment_id=a1["adjustment_id"], reason="Withdrawn by the CPA")
+    assert (res["ok"], res["code"], res["field"]) == (False, "E-INPUT-MISSING", "evidence"), res
+    wd = record(w, action="WITHDRAW", adjustment_id=a1["adjustment_id"], reason="Withdrawn by the CPA",
+                evidence="CPA revised report of 2027-02-10")
+    assert (wd["outcome"], wd["state"], wd["withdrawal"]["evidence"]) == (
+        "WITHDRAWN", "WITHDRAWN", "CPA revised report of 2027-02-10"), wd
+    assert states(w, a1["correction"]["request_id"]) == "CANCELLED"
+    assert record(w, action="WITHDRAW", adjustment_id=a1["adjustment_id"], reason="Again",
+                  evidence="Again")["code"] == "E-STATE-TRANSITION"
+    record(w, action="WITHDRAW", adjustment_id=a2["adjustment_id"], reason="Not applicable",
+           evidence="CPA revised report of 2027-02-10")
+    # with every adjustment withdrawn the year needs the declaration again
+    item = checklist(w)["CPA_ADJUSTMENTS"]
+    assert item["state"] == "SATISFIED" and item["evidence"]["none_declared"]["version_no"] == 1, item
+    assert record(w, action="DECLARE_NONE", period_date="2026-06-15", **basis)["none_declared"]["version_no"] == 2
+    assert record(w, action="EXPLAIN")["code"] == "E-INPUT"
+
+
+def states(w, rid):
+    bk = w["bk"]
+    return next(r for r in w["inst"].ok(bk.owner, "ledger_change_list", company_id=bk.cid)["requests"]
+                if r["request_id"] == rid)["state"]
 
 
 @pytest.mark.req("OPS-015")

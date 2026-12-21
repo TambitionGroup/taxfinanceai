@@ -13,7 +13,11 @@ $chk$;
 DO $do$
 DECLARE
   v_def text := pg_get_functiondef('public.tfai_expected_slot_year(uuid,uuid,text,date)'::regprocedure);
-  v_old0 text := $a$  IF p_kind IN ('TRIAL_BALANCE', 'GL_DETAIL', 'AR_AGING', 'AP_AGING', 'CHART_OF_ACCOUNTS') THEN  -- WP-06 A$a$;
+  v_old0 text := $a$  IF p_kind = 'GL_DETAIL' THEN  -- R1B-REV-011: by coverage of the required accounts and days
+    SELECT x.state, x.documents INTO state, documents FROM public.tfai_gl_year_coverage(p_company, p_period, p_end) x;
+    RETURN NEXT;
+    RETURN;
+  ELSIF p_kind IN ('TRIAL_BALANCE', 'AR_AGING', 'AP_AGING', 'CHART_OF_ACCOUNTS') THEN  -- WP-06 A$a$;
   v_new0 text := $a$  IF p_kind = 'TRIAL_BALANCE' THEN$a$;
   v_old1 text := $a$           -- one export per account scope (a GL detail export per account is not a duplicate)  -- WP-06 A
            CASE WHEN count(*) = 0 THEN 0
@@ -54,7 +58,8 @@ DROP FUNCTION public.tfai_tool_ledger_report_import(jsonb), public.tfai_tool_led
   public.tfai_ledger_report_is_current(uuid, public.tfai_ledger_report),
   public.tfai_ledger_report_current(uuid, text, text), public.tfai_ledger_report_json(public.tfai_ledger_report),
   public.tfai_ledger_report_columns(text), public.tfai_ledger_cell_date(text),
-  public.tfai_ledger_preamble_first_date(text), public.tfai_ledger_preamble_date(text);
+  public.tfai_ledger_preamble_first_date(text), public.tfai_ledger_preamble_date(text),
+  public.tfai_gl_year_coverage(uuid, uuid, date), public.tfai_date_gaps(datemultirange);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 DELETE FROM public.tfai_tool WHERE name IN ('ledger_report_import', 'ledger_snapshot_status');

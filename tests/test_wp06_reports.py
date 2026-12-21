@@ -221,20 +221,77 @@ def test_the_ledger_exports_are_received_slots_of_the_year(users):
     for k in ("GL_DETAIL", "AR_AGING", "AP_AGING", "CHART_OF_ACCOUNTS"):
         row = kind_row(rep, k)
         assert (row["expected"], row["missing"], row["delivered"]) == (1, 1, True), row
-    # per-account GL exports as of the year end: one slot, received, not a duplicate
-    for acct, bal in (("1010", "5000.00"), ("2000", "800.00")):
-        text = f"Ledger\n2026-01-01 to 2026-12-31\nDate,Memo,Amount,Balance\n2026-06-01,Synthetic,1.00,{bal}\n"
+    # per-account GL exports for the year: one slot, received only when every required account is covered for every
+    # day of the year (R1B-REV-011)
+    def gl_year(acct, frm="2026-01-01", to="2026-12-31", bal="5.00"):
+        text = f"Ledger\n{frm} to {to}\nDate,Memo,Amount,Balance\n{frm},Synthetic,1.00,{bal}\n"
         assert imp(users, cid, source(users, cid, text, "gl-y"), "GL_DETAIL",
                    {"date": "Date", "description": "Memo", "amount": "Amount", "balance": "Balance"},
                    account_code=acct)["ok"] is True
+
+    for acct in ("1010", "2000"):
+        gl_year(acct)
     imp(users, cid, source(users, cid, AR.replace("2025-12-31", "2026-12-31"), "ar-y"), "AR_AGING", AGING_COLS)
     imp(users, cid, source(users, cid, COA.replace("2026-03-31", "2026-12-31"), "coa-y"), "CHART_OF_ACCOUNTS",
         COA_COLS)
     rep = report(users, cid, period_date="2026-06-15")
     got = {k: slots(rep, k)[0]["state"] for k in ("GL_DETAIL", "AR_AGING", "AP_AGING", "CHART_OF_ACCOUNTS")}
-    assert got == {"GL_DETAIL": "RECEIVED", "AR_AGING": "RECEIVED", "AP_AGING": "MISSING",
+    # the chart's active account 2400 has no GL export: the GL slot is not received, and says what is missing
+    assert got == {"GL_DETAIL": "MISSING", "AR_AGING": "RECEIVED", "AP_AGING": "MISSING",
                    "CHART_OF_ACCOUNTS": "RECEIVED"}, got
-    assert len(slots(rep, "GL_DETAIL")[0]["documents"]) == 2
+    gaps = slots(rep, "GL_DETAIL")[0]["documents"][-1]
+    assert gaps == {"kind": "COVERAGE_GAPS", "required_accounts_basis": "CHART_OF_ACCOUNTS",
+                    "gaps": [{"account_code": "2400", "ranges": [{"from": "2026-01-01", "to": "2026-12-31"}]}]}, gaps
+    # a part of the year only: the rest of the year is the gap
+    gl_year("2400", to="2026-06-30")
+    gaps = slots(report(users, cid, period_date="2026-06-15"), "GL_DETAIL")[0]
+    assert gaps["state"] == "MISSING" and gaps["documents"][-1]["gaps"] == [
+        {"account_code": "2400", "ranges": [{"from": "2026-07-01", "to": "2026-12-31"}]}], gaps
+    gl_year("2400", frm="2026-07-01")
+    gl = slots(report(users, cid, period_date="2026-06-15"), "GL_DETAIL")[0]
+    assert gl["state"] == "RECEIVED" and len(gl["documents"]) == 4, gl
+    assert all(d.get("kind") != "COVERAGE_GAPS" for d in gl["documents"])
+
+
+@pytest.mark.req("YIN-007")
+def test_the_gl_slot_follows_the_year_end_trial_balance_or_an_all_account_export(users):
+    """R1B-REV-011: the trial balance names the accounts the year must cover; with neither a trial balance nor a chart
+    only an all-account export covers the year."""
+    cid = company(users)
+    one = ("Ledger\n2026-01-01 to 2026-12-31\nDate,Memo,Amount,Balance\n2026-02-01,Synthetic,1.00,5.00\n")
+    cols = {"date": "Date", "description": "Memo", "amount": "Amount", "balance": "Balance"}
+    imp(users, cid, source(users, cid, one, "gl-1"), "GL_DETAIL", cols, account_code="1010")
+    gl = slots(report(users, cid, period_date="2026-06-15"), "GL_DETAIL")[0]
+    assert gl["state"] == "MISSING" and gl["documents"][-1]["required_accounts_basis"] == "UNKNOWN", gl
+    assert gl["documents"][-1]["gaps"] == [{"account_code": None,
+                                            "ranges": [{"from": "2026-01-01", "to": "2026-12-31"}]}]
+    # the year-end trial balance: 1010 and 1200 carry amounts, 3000 is zero and not required
+    trial_balance(users, cid, [("1010", "Cash", "10.00", ""), ("1200", "Receivable", "5.00", ""),
+                               ("3000", "Capital", "", "15.00"), ("3100", "Retained", "0.00", "0.00")], "2026-12-31")
+    gl = slots(report(users, cid, period_date="2026-06-15"), "GL_DETAIL")[0]
+    assert gl["state"] == "MISSING" and gl["documents"][-1]["required_accounts_basis"] == "TRIAL_BALANCE", gl
+    assert [g["account_code"] for g in gl["documents"][-1]["gaps"]] == ["1200", "3000"]
+    # one export of all accounts for the whole year covers them all
+    imp(users, cid, source(users, cid, GL.replace("2026-03-31", "2026-12-31"), "gl-all"), "GL_DETAIL", GL_COLS)
+    gl = slots(report(users, cid, period_date="2026-06-15"), "GL_DETAIL")[0]
+    assert gl["state"] == "RECEIVED", gl
+
+
+@pytest.mark.req("LED-010")
+def test_an_unreadable_or_undated_amount_row_is_refused_with_its_row(users):
+    """R1B-REV-011: a GL row is never silently skipped: a date cell that is not a date, or an amount without a date on
+    a row that is not a balance or total line, is refused naming the row."""
+    cid = company(users)
+    bad_date = GL.replace("1010,Chequing,2026-02-10,Rent February", "1010,Chequing,10/Feb/2026x,Rent February")
+    r = imp(users, cid, source(users, cid, bad_date, "gl-bd"), "GL_DETAIL", GL_COLS)
+    assert (r["ok"], r["code"], r["rule"], r["field"]) == (False, "E-INPUT", "INVALID_DATE", "row 9"), r
+    undated = GL.replace("1010,Chequing,2026-02-10,Rent February", "1010,Chequing,,Rent February")
+    r = imp(users, cid, source(users, cid, undated, "gl-ud"), "GL_DETAIL", GL_COLS)
+    assert (r["ok"], r["code"], r["rule"], r["field"]) == (False, "E-INPUT", "UNDATED_AMOUNT", "row 9"), r
+    # a heading row without an amount is still a heading
+    heading = GL.replace("2000,Accounts payable,,Starting Balance", "2000,Accounts payable,,Section: liabilities,,,\n"
+                         "2000,Accounts payable,,Starting Balance")
+    assert imp(users, cid, source(users, cid, heading, "gl-h"), "GL_DETAIL", GL_COLS)["ok"] is True
 
 
 @pytest.mark.req("OPS-015")

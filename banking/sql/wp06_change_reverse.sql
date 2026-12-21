@@ -9,6 +9,14 @@ BEGIN
   END IF;
 END
 $chk$;
+-- R1B-REV-013: the correction-draft trigger; refused while a DEPENDENCY draft exists
+DO $chk$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.tfai_proposal WHERE origin = 'DEPENDENCY') THEN
+    RAISE EXCEPTION 'E-LEDGER-HISTORY: dependency correction drafts exist; the WP-06 increment D migration is not reversed';
+  END IF;
+END
+$chk$;
 DO $do$
 DECLARE
   d text := pg_get_functiondef('public.tfai_recon_report_of(uuid, uuid, boolean)'::regprocedure);
@@ -51,7 +59,9 @@ DECLARE
   d text := pg_get_functiondef('public.tfai_ledger_difference_json(public.tfai_ledger_difference)'::regprocedure);
   v_new text := $a$    'explanation', CASE WHEN d.basis = 'ATTESTATION' THEN 'ATTESTATION'$a$;
   v_old text := $a$    'correction', (SELECT jsonb_build_object('request_id', c.id, 'token', c.token,  -- WP-06 D
-                                     'state', public.tfai_ledger_change_state_of(c.company_id, c.id))
+                                     'state', public.tfai_ledger_change_state_of(c.company_id, c.id),
+                                     -- R1B-REV-006: this entry is the requested one, or only carries its token
+                                     'entry', CASE WHEN d.basis = 'CORRECTION_REQUEST' THEN 'EXACT' ELSE 'MISMATCH' END)
                      FROM public.tfai_ledger_change_request c
                     WHERE c.company_id = d.company_id AND c.id = d.change_request_id),
     'explanation', CASE WHEN d.basis = 'ATTESTATION' THEN 'ATTESTATION'
@@ -115,9 +125,17 @@ DROP FUNCTION public.tfai_tool_ledger_change_list(jsonb), public.tfai_tool_ledge
   public.tfai_ledger_change_observed(uuid, bigint, uuid, uuid, uuid, boolean),
   public.tfai_ledger_change_match(uuid, uuid, text), public.tfai_ledger_change_json(public.tfai_ledger_change_request),
   public.tfai_ledger_change_set(uuid, uuid, text, uuid, uuid, text, bigint),
-  public.tfai_ledger_change_state_of(uuid, uuid);
+  public.tfai_ledger_change_state_of(uuid, uuid), public.tfai_decision_subject_ledger_change(uuid, jsonb);
+RESET ROLE;
+DROP TRIGGER tfai_dep_correction_draft ON public.tfai_dep_consumer;  -- R1B-REV-013
+SET LOCAL ROLE tfai_svc;
+DROP FUNCTION public.tfai_dep_correction_draft();
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+ALTER TABLE public.tfai_proposal DROP CONSTRAINT tfai_proposal_origin_check,
+  ADD CONSTRAINT tfai_proposal_origin_check CHECK (origin IN ('MANUAL', 'SKILL'));
+REVOKE INSERT ON public.tfai_proposal_version FROM tfai_svc;
+DELETE FROM public.tfai_user_decision_tool WHERE tool = 'ledger_change_request';  -- R1B-REV-012
 DELETE FROM public.tfai_tool WHERE name IN ('ledger_change_request', 'ledger_change_list');
 ALTER TABLE public.tfai_ledger_difference DROP CONSTRAINT tfai_ledger_difference_request_check;
 ALTER TABLE public.tfai_ledger_difference DROP CONSTRAINT tfai_ledger_difference_basis_check;

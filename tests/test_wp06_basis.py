@@ -13,7 +13,7 @@ import pytest
 from .b19_world import Books, Inst
 from .test_wp05_chain import csv_import
 from .test_wp05_match import CHQ, ledger_rows, world
-from .test_wp05_report import LEDGER, MARCH
+from .test_wp05_report import LEDGER, MARCH, close_item
 from .test_wp06_reports import AGING_COLS, AR
 
 KEYS = {"source", "as_of", "age_days", "coverage"}
@@ -26,7 +26,7 @@ def fw(tmp_path_factory, bootstrapped):
     _, mar = csv_import(bk, bk.acct, "2026-03-01", "2026-03-31", MARCH, "4480.00", "5000.00")
     assert mar["balance_state"] == "BALANCED", mar
     s1 = bk.snapshot(ledger_rows(LEDGER))
-    inst.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
             rules={"tolerances": {}, "materiality": "100.00", "ledger_accounts": {bk.acct: CHQ}, "fx_rates": []})
     yield {"inst": inst, "bk": bk, "s1": s1}
 
@@ -55,6 +55,9 @@ def test_every_ledger_figure_shows_the_as_of_age_and_coverage_of_its_export(fw):
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-03")
     snapshot_basis(i, run["ledger_basis"], sid)
     rep = i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=bk.acct, month="2026-03")
+    # R1B-REV-010: the close checklist's month of reconciliation names the export its ledger balance came from
+    item = close_item(fw)
+    snapshot_basis(i, item["evidence"]["months"][0]["ledger_basis"], sid)
     led = rep["ledger"]
     assert led["balance"] == "5020.00" and led["snapshot_id"] == sid
     b = snapshot_basis(i, led["ledger_basis"], sid)
@@ -107,6 +110,15 @@ def test_an_output_without_the_as_of_of_its_ledger_figure_is_refused(fw):
               [json.dumps(dict(good, coverage={"from": None, "to": None, "basis": None}))])
     with pytest.raises(Exception, match="E-TRACE-MISSING"):
         i.sql("SELECT tfai_ledger_basis_check(NULL, 'probe')")
+    # R1B-REV-010: a period export without its start date is refused; only a point-in-time report has none
+    with pytest.raises(Exception, match="E-TRACE-MISSING"):
+        i.sql("SELECT tfai_ledger_basis_check(%s::jsonb, 'probe')",
+              [json.dumps(dict(good, coverage=dict(good["coverage"], **{"from": None})))])
+    pit = dict(good, coverage={"to": good["coverage"]["to"], "basis": "POINT_IN_TIME"})
+    assert i.sql("SELECT tfai_ledger_basis_check(%s::jsonb, 'probe')", [json.dumps(pit)])[0][0] == pit
+    # an opening-baseline amount whose trial balance is not named: no basis, refused
+    with pytest.raises(Exception, match="E-TRACE-MISSING"):
+        i.sql("SELECT tfai_ledger_basis_check(tfai_ledger_basis_of_report(%s, NULL), 'probe')", [bk.cid])
     # the basis of every journal export made to omit the as-of: each output that shows a ledger figure is refused
     fn = "public.tfai_ledger_basis_snapshot(public.tfai_ledger_snapshot)"
     saved = i.sql("SELECT pg_get_functiondef(%s::regprocedure)", [fn])[0][0]

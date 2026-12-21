@@ -11,6 +11,7 @@ import uuid
 import psycopg
 import pytest
 
+from . import coa_seed
 from .b19_world import KEY_NOMEMO, MEMO_GROUP, Books, Inst
 from .conftest import synth_email
 from .test_b05_banking import BANK_MAP
@@ -271,6 +272,7 @@ def test_the_parser_runs_only_with_its_registered_code(pw):
 @pytest.mark.req("OPS-015")
 def test_the_migration_is_reversible_only_while_no_parser_history_exists(pw, tmp_path_factory):
     inst = pw["inst"]
+    coa_seed.remove_seeded(inst.super_url())  # test only: the harness's charts, so the reverse reaches WP-03
     res = inst.manage("migrate", "--database", "operator", "sources", "0009_wp03_extraction", check=False)
     assert res.returncode != 0 and "E-EXTRACTION-HISTORY" in res.stdout + res.stderr
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(12,)]  # increments D (0012) and C (0011) had no history: reversed

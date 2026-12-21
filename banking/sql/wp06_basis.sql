@@ -12,12 +12,17 @@
 --                            POINT_IN_TIME; a key without a value is left out
 --   check                    tfai_ledger_basis_check(basis, where): an output whose ledger basis lacks the export, the
 --                            as-of, the age or the coverage is refused with E-TRACE-MISSING (field = where,
---                            rule = LED-006); nothing incomplete reaches the caller
+--                            rule = LED-006); nothing incomplete reaches the caller. R1B-REV-010: a range (any basis
+--                            but POINT_IN_TIME) needs both endpoints, from and to
 --   outputs                  each output that shows a ledger figure takes the basis of its export, checked:
 --                              reconciliation report (ledger block; as_of and age_days from the basis)
 --                              reconciliation run (top level)
+--                              close checklist, reconciliation item (R1B-REV-010): each month's unexplained amount
+--                              with the basis of its run's export
 --                              opening baseline as opening_baseline_get shows it (each row with a trial-balance
---                              figure; the stored rows the evaluation compares stay unchanged)
+--                              figure; the stored rows the evaluation compares stay unchanged; R1B-REV-010: a row with
+--                              a ledger amount but no trial balance is refused, a row without a ledger amount has
+--                              no basis)
 --                              ledger compare (old and new snapshot)
 --                              ledger report as the tools show it (report import, snapshot status, chart-of-accounts
 --                              map; age_days from the basis)
@@ -82,7 +87,8 @@ BEGIN
      OR coalesce(p_basis ->> 'snapshot_id', p_basis ->> 'report_id') IS NULL
      OR p_basis ->> 'as_of' IS NULL OR p_basis ->> 'age_days' IS NULL
      OR jsonb_typeof(p_basis -> 'coverage') IS DISTINCT FROM 'object'
-     OR p_basis -> 'coverage' ->> 'to' IS NULL OR p_basis -> 'coverage' ->> 'basis' IS NULL THEN
+     OR p_basis -> 'coverage' ->> 'to' IS NULL OR p_basis -> 'coverage' ->> 'basis' IS NULL
+     OR (p_basis -> 'coverage' ->> 'basis' <> 'POINT_IN_TIME' AND p_basis -> 'coverage' ->> 'from' IS NULL) THEN
     PERFORM public.tfai_refuse('E-TRACE-MISSING', jsonb_build_object('field', p_where, 'rule', 'LED-006'));
   END IF;
   RETURN p_basis;
@@ -121,13 +127,31 @@ AS $fn$
    WHERE v IS NOT NULL
 $fn$;
 
+-- the close checklist's reconciliation item (WP-05): a month's unexplained amount is a ledger-derived figure, shown with
+-- the basis of the export its run compared (R1B-REV-010); a month without a run shows no figure
+ALTER FUNCTION public.tfai_recon_month_state(uuid, uuid, date) RENAME TO tfai_recon_month_state_wp05;
+CREATE FUNCTION public.tfai_recon_month_state(p_company uuid, p_account uuid, p_month date) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT CASE WHEN v ->> 'run_id' IS NULL THEN v
+              ELSE v || jsonb_build_object('ledger_basis', public.tfai_ledger_basis_check(
+                     (SELECT public.tfai_ledger_basis_of_snapshot(r.company_id, r.snapshot_id) FROM public.tfai_recon_run r
+                       WHERE r.company_id = p_company AND r.id = public.tfai_uuid(v ->> 'run_id')),
+                     'close_checklist.reconciliation.' || (v ->> 'month'))) END
+    FROM (SELECT public.tfai_recon_month_state_wp05(p_company, p_account, p_month) AS v) q
+$fn$;
+
 -- the opening baseline (WP-04) as opening_baseline_get shows it: each row with a trial-balance figure. The stored
 -- rows (tfai_opening_baseline_rows) stay as they are: the evaluation compares them with a new computation
 CREATE FUNCTION public.tfai_opening_baseline_rows_shown(p_company uuid, p_period uuid) RETURNS jsonb
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT coalesce(jsonb_agg(CASE WHEN x ->> 'ledger_report_id' IS NULL THEN x
+  -- R1B-REV-010: a ledger amount is shown only with its trial balance (a missing report id is refused by the check);
+  -- a row without a ledger amount (absent from the trial balance) shows no figure and so no basis
+  SELECT coalesce(jsonb_agg(CASE WHEN nullif(x -> 'ledger_opening_minor', 'null'::jsonb) IS NULL
+                                      AND x ->> 'ledger_report_id' IS NULL THEN x
                                  ELSE x || jsonb_build_object('ledger_basis', public.tfai_ledger_basis_check(
                                         public.tfai_ledger_basis_of_report(p_company,
                                           public.tfai_uuid(x ->> 'ledger_report_id')),
@@ -236,7 +260,7 @@ REVOKE ALL ON FUNCTION public.tfai_ledger_basis_snapshot(public.tfai_ledger_snap
   public.tfai_ledger_basis_report(public.tfai_ledger_report), public.tfai_ledger_basis_of_snapshot(uuid, uuid),
   public.tfai_ledger_basis_of_report(uuid, uuid), public.tfai_ledger_basis_check(jsonb, text),
   public.tfai_recon_report_of(uuid, uuid, boolean), public.tfai_recon_run_json(uuid, uuid),
-  public.tfai_opening_baseline_rows_shown(uuid, uuid), public.tfai_ledger_compare_json(public.tfai_ledger_compare, text),
+  public.tfai_recon_month_state(uuid, uuid, date), public.tfai_opening_baseline_rows_shown(uuid, uuid), public.tfai_ledger_compare_json(public.tfai_ledger_compare, text),
   public.tfai_ledger_report_json(public.tfai_ledger_report),
   public.tfai_ledger_change_json(public.tfai_ledger_change_request),
   public.tfai_snapshot_json(public.tfai_ledger_snapshot), public.tfai_readback_run(uuid) FROM PUBLIC;

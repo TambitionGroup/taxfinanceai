@@ -7,16 +7,18 @@
 --                            (basis EXPORT), else none. Settings are versions; nothing is rewritten
 --   coverage                 coa_map_get: the accounts, the snapshot they come from (as-of, age, source) and the
 --                            GIFI coverage: how many accounts have a GIFI code and which do not
---   account check            once the company has a map, a proposal version may name only accounts of the map that are
---                            active (by code, by name when exactly one account has it, or as "code name"): otherwise E-ACCOUNT-UNMAPPED
---                            with the accounts named, and nothing is created (a trigger on the proposal version, so
---                            every way of creating or revising a proposal is covered). An empty account stays allowed
---                            in a draft (R0: ACCOUNT_MISSING keeps it not actionable). Posting instructions are refused
---                            the same way when an account left the map or became inactive after the proposal was made.
---                            Before the first chart-of-accounts import nothing changes (WP-06 plan point 2): the
---                            supplier proposals of WP-05 check the newest trial balance, other proposals as in R0
---   supplier documents       WP-05 supplier proposals use the map once one exists (tfai_supdoc_account_known)
---   tools                    coa_map_get, coa_gifi_set
+--   account check            a proposal version may name only accounts of the map that are active (by code, by name
+--                            when exactly one account has it, or as "code name"): otherwise E-ACCOUNT-UNMAPPED with
+--                            the accounts named, and nothing is created (a trigger on the proposal version, so every
+--                            way of creating or revising a proposal is covered). An empty account stays allowed in a
+--                            draft (R0: ACCOUNT_MISSING keeps it not actionable). Posting instructions are refused the
+--                            same way when an account left the map or became inactive after the proposal was made.
+--                            R1B-REV-005: the check fails closed. Before the first chart-of-accounts import there is no
+--                            authoritative map, so every named account is refused (E-ACCOUNT-UNMAPPED, rule
+--                            NO_CHART_OF_ACCOUNTS); the chart-of-accounts import itself stays available
+--   supplier documents       WP-05 supplier proposals use the map (tfai_supdoc_account_known); no map refuses
+--   tools                    coa_map_get, coa_gifi_set (R1B-REV-012: a GIFI code is the user's decision, confirmed in
+--                            the web app; over MCP it awaits that confirmation)
 --
 -- Executed by tfai_migrator; functions owned by tfai_svc. Nothing here deletes a row. Schema head 29.
 -- ---------------------------------------------------------------------------- 1. tables
@@ -94,7 +96,8 @@ BEGIN
 END
 $fn$;
 
--- the accounts of a proposal's lines that the map refuses (empty when there is no map or all are mapped and active)
+-- the accounts of a proposal's lines that the map refuses: every named account when there is no map (R1B-REV-005: fail
+-- closed), else those not mapped or not active (empty when all are mapped and active)
 CREATE FUNCTION public.tfai_coa_refused(p_company uuid, p_lines jsonb) RETURNS text[]
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -102,7 +105,17 @@ AS $fn$
   SELECT coalesce(array_agg(DISTINCT left(btrim(x ->> 'account'), 60) ORDER BY left(btrim(x ->> 'account'), 60)), '{}')
     FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_lines) = 'array' THEN p_lines ELSE '[]'::jsonb END) x
    WHERE btrim(coalesce(x ->> 'account', '')) <> ''
-     AND public.tfai_coa_account_state(p_company, x ->> 'account') IN ('UNMAPPED', 'INACTIVE')
+     AND public.tfai_coa_account_state(p_company, x ->> 'account') IN ('UNMAPPED', 'INACTIVE', 'NO_MAP')
+$fn$;
+
+-- the refusal's detail: the accounts, and rule NO_CHART_OF_ACCOUNTS when the company has no map yet (R1B-REV-005)
+CREATE FUNCTION public.tfai_coa_refusal(p_company uuid, p_accounts text[]) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('field', 'lines', 'fields', to_jsonb(p_accounts))
+         || CASE WHEN (public.tfai_ledger_report_current(p_company, 'CHART_OF_ACCOUNTS', NULL)).id IS NULL
+                 THEN jsonb_build_object('rule', 'NO_CHART_OF_ACCOUNTS') ELSE '{}'::jsonb END
 $fn$;
 
 -- the check itself: E-ACCOUNT-UNMAPPED naming the accounts (definer: the map is read by the K3 role whoever writes the
@@ -116,7 +129,7 @@ BEGIN
   PERFORM public.tfai_call_guard(p_company, NULL);  -- R1A2-REV-001: only inside the verified call of that company
   v := public.tfai_coa_refused(p_company, p_lines);
   IF cardinality(v) > 0 THEN
-    PERFORM public.tfai_refuse('E-ACCOUNT-UNMAPPED', jsonb_build_object('field', 'lines', 'fields', to_jsonb(v)));
+    PERFORM public.tfai_refuse('E-ACCOUNT-UNMAPPED', public.tfai_coa_refusal(p_company, v));
   END IF;
 END
 $fn$;
@@ -132,7 +145,7 @@ BEGIN
   -- call (D15 R14-B01), where tfai_call_guard refuses; the trigger only reads the map and refuses
   v := public.tfai_coa_refused(NEW.company_id, NEW.content -> 'lines');
   IF cardinality(v) > 0 THEN
-    PERFORM public.tfai_refuse('E-ACCOUNT-UNMAPPED', jsonb_build_object('field', 'lines', 'fields', to_jsonb(v)));
+    PERFORM public.tfai_refuse('E-ACCOUNT-UNMAPPED', public.tfai_coa_refusal(NEW.company_id, v));
   END IF;
   RETURN NEW;
 END
@@ -223,29 +236,37 @@ BEGIN
 END
 $fn$;
 
+-- R1B-REV-012: the account's GIFI code as it stands, and the map it is in
+CREATE FUNCTION public.tfai_decision_subject_coa_gifi(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('account_code', p ->> 'account_code',
+    'map', (SELECT jsonb_build_array(m.report_id, m.active, m.gifi_code, m.gifi_basis) FROM public.tfai_coa_map(p_company) m
+             WHERE m.account_code = btrim(coalesce(p ->> 'account_code', ''))),
+    'version', (SELECT max(g.version_no) FROM public.tfai_coa_gifi g
+                 WHERE g.company_id = p_company AND g.account_code = btrim(coalesce(p ->> 'account_code', ''))))
+$fn$;
+
 CREATE FUNCTION public.tfai_tool_coa_gifi_set(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+DECLARE v jsonb;
 BEGIN
   PERFORM public.tfai_require('IMPORT_SOURCES');
+  v := public.tfai_user_act('coa_gifi_set', p);  -- R1B-REV-012: the user's decision, confirmed in the web app
+  IF v IS NOT NULL THEN RETURN v; END IF;
   RETURN public.tfai_coa_gifi_set_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
 
--- WP-05 supplier proposals: the map once one exists, else the newest trial balance (as WP-05 left it)
+-- WP-05 supplier proposals: the map; no map refuses (R1B-REV-005: the trial balance is not an account map)
 CREATE OR REPLACE FUNCTION public.tfai_supdoc_account_known(p_company uuid, p_code text) RETURNS boolean
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT CASE public.tfai_coa_account_state(p_company, p_code)
-           WHEN 'OK' THEN true
-           WHEN 'NO_MAP' THEN coalesce((
-             SELECT EXISTS (SELECT 1 FROM public.tfai_ledger_report_line ln
-                             WHERE ln.company_id = r.company_id AND ln.report_id = r.id AND btrim(ln.account_code) = p_code)
-               FROM public.tfai_ledger_report r WHERE r.company_id = p_company AND r.kind = 'TRIAL_BALANCE'
-              ORDER BY r.as_of DESC, r.seq DESC LIMIT 1), false)
-           ELSE false END
+  SELECT public.tfai_coa_account_state(p_company, p_code) = 'OK'
 $fn$;
 
 -- posting instructions: refused when an account of the proposal is no longer mapped and active
@@ -268,9 +289,11 @@ END
 $do$;
 
 REVOKE ALL ON FUNCTION public.tfai_coa_map(uuid), public.tfai_coa_account_state(uuid, text),
-  public.tfai_coa_refused(uuid, jsonb), public.tfai_coa_check(uuid, jsonb), public.tfai_proposal_version_coa(),
+  public.tfai_coa_refused(uuid, jsonb), public.tfai_coa_refusal(uuid, text[]), public.tfai_coa_check(uuid, jsonb),
+  public.tfai_proposal_version_coa(),
   public.tfai_coa_map_get_do(uuid, jsonb), public.tfai_coa_gifi_set_do(uuid, bigint, jsonb),
-  public.tfai_tool_coa_map_get(jsonb), public.tfai_tool_coa_gifi_set(jsonb) FROM PUBLIC;
+  public.tfai_tool_coa_map_get(jsonb), public.tfai_tool_coa_gifi_set(jsonb),
+  public.tfai_decision_subject_coa_gifi(uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_coa_map_get_do(uuid, jsonb), public.tfai_coa_gifi_set_do(uuid, bigint, jsonb),
   public.tfai_tool_coa_map_get(jsonb), public.tfai_tool_coa_gifi_set(jsonb), public.tfai_coa_check(uuid, jsonb)
   TO tfai_app;  -- the trigger function runs as its owner: no grant to the runtime login
@@ -301,7 +324,11 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
   ('coa_gifi_set', 'tfai_tool_coa_gifi_set', 'DENY_COA_GIFI_SET', NULL, NULL, false,
    'IMPORT_SOURCES', false, false, '{account_code,gifi_code,reason}',
    'Record the GIFI code (four digits, or null to clear it) of one account of the map, with a reason. Each record is '
-   || 'a new version; the ledger''s chart of accounts is not changed.');
+   || 'a new version; the ledger''s chart of accounts is not changed. The user''s decision, confirmed in the web app '
+   || '(over MCP it awaits that confirmation).');
+
+INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES  -- R1B-REV-012
+  ('coa_gifi_set', 'tfai_decision_subject_coa_gifi', 'WP-06');
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 29;
 UPDATE public.tfai_instance SET schema_head = 29;

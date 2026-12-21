@@ -8,14 +8,23 @@
 --                            confirmed (E-VALUE-UNCONFIRMED naming the keys); the date names the fiscal period (not a
 --                            FINALIZED one). Kind BOOK (the user's classification): it must be made in the ledger, so
 --                            it produces a ledger correction request (increment D, origin CPA_ADJUSTMENT) with the
---                            adjustment's lines; it is IDENTIFIED until that request is VERIFIED_IN_LEDGER (CANCELLED
---                            when the request is cancelled). Kind TAX_ONLY: never booked; it becomes a line of the tax
---                            workpaper the user names (R0 workpaper, category BOOK_TAX_DIFFERENCE, sourced to the CPA's
---                            report) and is IN_TAX_WORKPAPER. The same adjustment again: UNCHANGED
+--                            adjustment's lines; it is IDENTIFIED until that request is VERIFIED_IN_LEDGER
+--                            (R1B-REV-009: a cancelled request leaves it unresolved, REQUEST_CANCELLED). Kind
+--                            TAX_ONLY: never booked; it becomes a line of the tax workpaper the user names (R0
+--                            workpaper, category BOOK_TAX_DIFFERENCE, sourced to the CPA's report) and is
+--                            IN_TAX_WORKPAPER. The same adjustment again: UNCHANGED
+--   withdrawal, none         R1B-REV-009, the user's recorded decisions with a reason and evidence (a description of
+--                            the document, optionally its source record): WITHDRAW an adjustment the CPA withdrew or
+--                            that does not apply (IDENTIFIED or REQUEST_CANCELLED; its live request is cancelled with
+--                            it) → WITHDRAWN; DECLARE_NONE for a period with no adjustment (refused while one that is
+--                            not withdrawn exists) → tfai_cpa_none, versioned
+--   decisions                R1B-REV-012: every action of cpa_adjustment_record (the kind BOOK or TAX_ONLY, a
+--                            withdrawal, a declaration of none) is the user's decision, confirmed in the web app
 --   close checklist          the year's AR_AGING and AP_AGING items from the year-end slots of the ledger exports
 --                            (received, not applicable or missing); CPA_ADJUSTMENTS: SATISFIED when the period has
---                            adjustments and every BOOK one is VERIFIED_IN_LEDGER or CANCELLED, otherwise UNSATISFIED
---                            (NONE_RECORDED, NOT_VERIFIED_IN_LEDGER) naming each adjustment and its request
+--                            adjustments, each VERIFIED_IN_LEDGER, IN_TAX_WORKPAPER or WITHDRAWN and not all
+--                            withdrawn, or when the user declared none; otherwise UNSATISFIED (NONE_RECORDED, NOT_VERIFIED_IN_LEDGER,
+--                            REQUEST_CANCELLED) naming each adjustment, its request and the declaration
 --   tools                    cpa_adjustment_record, cpa_adjustment_list
 --
 -- Executed by tfai_migrator; functions owned by tfai_svc. Nothing here deletes a row. Schema head 32.
@@ -52,23 +61,42 @@ CREATE TABLE public.tfai_cpa_adjustment_state (
   company_id uuid NOT NULL,
   adjustment_id uuid NOT NULL,
   version_no integer NOT NULL CHECK (version_no > 0),
-  state text NOT NULL CHECK (state IN ('IDENTIFIED', 'IN_TAX_WORKPAPER')),
+  state text NOT NULL CHECK (state IN ('IDENTIFIED', 'IN_TAX_WORKPAPER', 'WITHDRAWN')),
   workpaper_line_id uuid,
+  reason text CHECK (reason IS NULL OR length(btrim(reason)) BETWEEN 3 AND 400),        -- R1B-REV-009
+  evidence text CHECK (evidence IS NULL OR length(btrim(evidence)) BETWEEN 3 AND 400),  -- R1B-REV-009
+  evidence_source_id uuid,
   set_by_id bigint NOT NULL REFERENCES public.auth_user (id),
   set_at timestamptz NOT NULL,
   PRIMARY KEY (company_id, adjustment_id, version_no),
   FOREIGN KEY (company_id, adjustment_id) REFERENCES public.tfai_cpa_adjustment (company_id, id),
   FOREIGN KEY (company_id, workpaper_line_id) REFERENCES public.tfai_workpaper_line (company_id, id),
-  CHECK ((state = 'IN_TAX_WORKPAPER') = (workpaper_line_id IS NOT NULL))
+  FOREIGN KEY (company_id, evidence_source_id) REFERENCES public.tfai_source_record (company_id, id),
+  CHECK ((state = 'IN_TAX_WORKPAPER') = (workpaper_line_id IS NOT NULL)),
+  CHECK ((state = 'WITHDRAWN') = (reason IS NOT NULL AND evidence IS NOT NULL))
+);
+-- R1B-REV-009: the user's declaration that a period has no CPA adjustment (versions; the newest counts)
+CREATE TABLE public.tfai_cpa_none (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  period_id uuid NOT NULL,
+  version_no integer NOT NULL CHECK (version_no > 0),
+  reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 400),
+  evidence text NOT NULL CHECK (length(btrim(evidence)) BETWEEN 3 AND 400),
+  evidence_source_id uuid,
+  declared_by_id bigint NOT NULL REFERENCES public.auth_user (id),
+  declared_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, period_id, version_no),
+  FOREIGN KEY (company_id, period_id) REFERENCES public.tfai_fiscal_period (company_id, id),
+  FOREIGN KEY (company_id, evidence_source_id) REFERENCES public.tfai_source_record (company_id, id)
 );
 
 INSERT INTO tfai_bk.table_class (tbl, class, reason) VALUES ('tfai_cpa_adjustment', 'BUSINESS_HISTORY', NULL),
-  ('tfai_cpa_adjustment_state', 'BUSINESS_HISTORY', NULL);
+  ('tfai_cpa_adjustment_state', 'BUSINESS_HISTORY', NULL), ('tfai_cpa_none', 'BUSINESS_HISTORY', NULL);
 
 DO $do$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_cpa_adjustment', 'tfai_cpa_adjustment_state'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_cpa_adjustment', 'tfai_cpa_adjustment_state', 'tfai_cpa_none'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -83,16 +111,21 @@ $do$;
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 
--- the state of an adjustment: a BOOK one follows its correction request, a TAX_ONLY one its own versions
+-- the state of an adjustment: WITHDRAWN once the user withdrew it; else a BOOK one follows its correction request (a
+-- cancelled request leaves it unresolved: REQUEST_CANCELLED, R1B-REV-009), a TAX_ONLY one its own versions
 CREATE FUNCTION public.tfai_cpa_adjustment_state_of(a public.tfai_cpa_adjustment) RETURNS text
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT CASE WHEN a.kind = 'BOOK' THEN
-           CASE public.tfai_ledger_change_state_of(a.company_id, a.change_request_id)
-             WHEN 'VERIFIED_IN_LEDGER' THEN 'VERIFIED_IN_LEDGER' WHEN 'CANCELLED' THEN 'CANCELLED' ELSE 'IDENTIFIED' END
-         ELSE (SELECT s.state FROM public.tfai_cpa_adjustment_state s
-                WHERE s.company_id = a.company_id AND s.adjustment_id = a.id ORDER BY s.version_no DESC LIMIT 1) END
+  SELECT CASE WHEN w.state = 'WITHDRAWN' THEN 'WITHDRAWN'
+              WHEN a.kind = 'BOOK' THEN
+                CASE public.tfai_ledger_change_state_of(a.company_id, a.change_request_id)
+                  WHEN 'VERIFIED_IN_LEDGER' THEN 'VERIFIED_IN_LEDGER' WHEN 'CANCELLED' THEN 'REQUEST_CANCELLED'
+                  ELSE 'IDENTIFIED' END
+              ELSE w.state END
+    FROM (SELECT (SELECT s.state FROM public.tfai_cpa_adjustment_state s
+                   WHERE s.company_id = a.company_id AND s.adjustment_id = a.id
+                   ORDER BY s.version_no DESC LIMIT 1) AS state) w
 $fn$;
 
 CREATE FUNCTION public.tfai_cpa_adjustment_json(a public.tfai_cpa_adjustment) RETURNS jsonb
@@ -122,6 +155,11 @@ AS $fn$
                    'line_id', (SELECT s.workpaper_line_id FROM public.tfai_cpa_adjustment_state s
                                 WHERE s.company_id = a.company_id AND s.adjustment_id = a.id
                                   AND s.workpaper_line_id IS NOT NULL ORDER BY s.version_no DESC LIMIT 1)) END,
+    'withdrawal', (SELECT jsonb_strip_nulls(jsonb_build_object('reason', s.reason, 'evidence', s.evidence,
+                                                               'evidence_source_id', s.evidence_source_id, 'at', s.set_at))
+                     FROM public.tfai_cpa_adjustment_state s
+                    WHERE s.company_id = a.company_id AND s.adjustment_id = a.id AND s.state = 'WITHDRAWN'
+                    ORDER BY s.version_no DESC LIMIT 1),
     'created_at', a.created_at))
 $fn$;
 
@@ -290,6 +328,163 @@ BEGIN
 END
 $fn$;
 
+-- R1B-REV-009: a reason and evidence (a description of the document, optionally its source record of the company)
+CREATE FUNCTION public.tfai_cpa_decision_basis(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  v_reason text := btrim(coalesce(p ->> 'reason', ''));
+  v_evidence text := btrim(coalesce(p ->> 'evidence', ''));
+  v_src uuid;
+BEGIN
+  IF length(v_reason) NOT BETWEEN 3 AND 400 THEN
+    PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'reason'));
+  END IF;
+  IF length(v_evidence) NOT BETWEEN 3 AND 400 THEN
+    PERFORM public.tfai_refuse(CASE WHEN v_evidence = '' THEN 'E-INPUT-MISSING' ELSE 'E-INPUT' END,
+                               jsonb_build_object('field', 'evidence'));
+  END IF;
+  IF nullif(p -> 'evidence_source_id', 'null'::jsonb) IS NOT NULL THEN
+    SELECT x.id INTO v_src FROM public.tfai_source_record x
+     WHERE x.company_id = p_company AND x.id = public.tfai_uuid(p ->> 'evidence_source_id');
+    IF v_src IS NULL THEN
+      RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01', DETAIL = '{"field": "evidence_source_id"}';
+    END IF;
+  END IF;
+  RETURN jsonb_build_object('reason', public.tfai_mask_digits(v_reason), 'evidence', v_evidence,
+                            'evidence_source_id', v_src);
+END
+$fn$;
+
+-- WITHDRAW: the user's withdrawal of an adjustment that is not resolved (the CPA withdrew it, or it does not apply);
+-- its live correction request is cancelled with it
+CREATE FUNCTION public.tfai_cpa_adjustment_withdraw_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  a public.tfai_cpa_adjustment;
+  per public.tfai_fiscal_period;
+  b jsonb;
+  v_state text;
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  PERFORM pg_advisory_xact_lock(hashtext('tfai_cpa_adjustment:' || p_company));  -- one CPA decision at a time
+  SELECT * INTO a FROM public.tfai_cpa_adjustment
+   WHERE company_id = p_company AND id = public.tfai_uuid(p ->> 'adjustment_id');
+  IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01', DETAIL = '{"field": "adjustment_id"}'; END IF;
+  b := public.tfai_cpa_decision_basis(p_company, p);
+  v_state := public.tfai_cpa_adjustment_state_of(a);
+  IF v_state NOT IN ('IDENTIFIED', 'REQUEST_CANCELLED') THEN
+    PERFORM public.tfai_refuse('E-STATE-TRANSITION', jsonb_build_object('field', 'adjustment_id', 'rule', v_state));
+  END IF;
+  SELECT * INTO per FROM public.tfai_fiscal_period WHERE company_id = p_company AND id = a.period_id;
+  IF per.status = 'FINALIZED' OR public.tfai_year_state(p_company, per) = 'FINALIZED' THEN
+    RAISE EXCEPTION 'E-PERIOD-FINALIZED' USING ERRCODE = 'TFA01', DETAIL = jsonb_build_object('period', per.label)::text;
+  END IF;
+  IF a.kind = 'BOOK'
+     AND public.tfai_ledger_change_state_of(p_company, a.change_request_id) NOT IN ('VERIFIED_IN_LEDGER', 'CANCELLED') THEN
+    PERFORM public.tfai_ledger_change_set(p_company, a.change_request_id, 'CANCELLED', NULL, NULL,
+                                          'CPA adjustment withdrawn: ' || (b ->> 'reason'), p_user);
+    PERFORM public.tfai_audit(p_company, p_user, 'LEDGER_CHANGE_CANCELLED', 'ledger_change:' || a.change_request_id,
+                              jsonb_build_object('adjustment_id', a.id));
+  END IF;
+  INSERT INTO public.tfai_cpa_adjustment_state (company_id, adjustment_id, version_no, state, reason, evidence,
+                                                evidence_source_id, set_by_id, set_at)
+  SELECT p_company, a.id, max(s.version_no) + 1, 'WITHDRAWN', b ->> 'reason', b ->> 'evidence',
+         public.tfai_uuid(b ->> 'evidence_source_id'), p_user, public.tfai_clock()
+    FROM public.tfai_cpa_adjustment_state s WHERE s.company_id = p_company AND s.adjustment_id = a.id;
+  PERFORM public.tfai_audit(p_company, p_user, 'CPA_ADJUSTMENT_WITHDRAWN', 'cpa_adjustment:' || a.id,
+                            jsonb_strip_nulls(jsonb_build_object('from', v_state, 'evidence_source_id',
+                                                                 b ->> 'evidence_source_id')));
+  RETURN public.tfai_cpa_adjustment_json(a) || jsonb_build_object('outcome', 'WITHDRAWN');
+END
+$fn$;
+
+-- the newest declaration of no adjustment of a period, or NULL
+CREATE FUNCTION public.tfai_cpa_none_of(p_company uuid, p_period uuid) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_strip_nulls(jsonb_build_object('version_no', n.version_no, 'reason', n.reason, 'evidence', n.evidence,
+                                              'evidence_source_id', n.evidence_source_id, 'declared_at', n.declared_at))
+    FROM public.tfai_cpa_none n WHERE n.company_id = p_company AND n.period_id = p_period
+   ORDER BY n.version_no DESC LIMIT 1
+$fn$;
+
+-- DECLARE_NONE: the user's declaration that a period has no CPA adjustment (refused while one not withdrawn exists)
+CREATE FUNCTION public.tfai_cpa_none_declare_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  per public.tfai_fiscal_period;
+  b jsonb;
+  v_no integer;
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  per := public.tfai_period_of_input(p_company, p);
+  b := public.tfai_cpa_decision_basis(p_company, p);
+  IF per.status = 'FINALIZED' OR public.tfai_year_state(p_company, per) = 'FINALIZED' THEN
+    RAISE EXCEPTION 'E-PERIOD-FINALIZED' USING ERRCODE = 'TFA01', DETAIL = jsonb_build_object('period', per.label)::text;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('tfai_cpa_adjustment:' || p_company));  -- one CPA decision at a time
+  IF EXISTS (SELECT 1 FROM public.tfai_cpa_adjustment a WHERE a.company_id = p_company AND a.period_id = per.id
+                AND public.tfai_cpa_adjustment_state_of(a) <> 'WITHDRAWN') THEN
+    PERFORM public.tfai_refuse('E-STATE-TRANSITION', jsonb_build_object('field', 'period_id',
+                                                                        'rule', 'ADJUSTMENTS_RECORDED'));
+  END IF;
+  SELECT coalesce(max(n.version_no), 0) + 1 INTO v_no FROM public.tfai_cpa_none n
+   WHERE n.company_id = p_company AND n.period_id = per.id;
+  INSERT INTO public.tfai_cpa_none (company_id, period_id, version_no, reason, evidence, evidence_source_id,
+                                    declared_by_id, declared_at)
+  VALUES (p_company, per.id, v_no, b ->> 'reason', b ->> 'evidence', public.tfai_uuid(b ->> 'evidence_source_id'), p_user,
+          public.tfai_clock());
+  PERFORM public.tfai_audit(p_company, p_user, 'CPA_ADJUSTMENTS_NONE_DECLARED', 'fiscal_period:' || per.id,
+                            jsonb_strip_nulls(jsonb_build_object('version_no', v_no, 'period', per.label,
+                                                                 'evidence_source_id', b ->> 'evidence_source_id')));
+  RETURN jsonb_build_object('period', per.label, 'none_declared', public.tfai_cpa_none_of(p_company, per.id),
+                            'outcome', 'DECLARED');
+END
+$fn$;
+
+-- R1B-REV-012: what the user's decision on cpa_adjustment_record is about, as it stands
+CREATE FUNCTION public.tfai_decision_subject_cpa_adjustment(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  v_action text := coalesce(p ->> 'action', 'RECORD');
+  per public.tfai_fiscal_period;
+BEGIN
+  IF v_action = 'WITHDRAW' THEN
+    RETURN (SELECT jsonb_build_object('adjustment_id', a.id, 'state', public.tfai_cpa_adjustment_state_of(a))
+              FROM public.tfai_cpa_adjustment a
+             WHERE a.company_id = p_company AND a.id = public.tfai_uuid(p ->> 'adjustment_id'));
+  ELSIF v_action = 'DECLARE_NONE' THEN
+    per := public.tfai_period_of_input(p_company, p);
+    RETURN jsonb_build_object('period_id', per.id,
+      'adjustments', (SELECT coalesce(jsonb_agg(jsonb_build_array(a.id, public.tfai_cpa_adjustment_state_of(a))
+                                                ORDER BY a.id), '[]'::jsonb)
+                        FROM public.tfai_cpa_adjustment a WHERE a.company_id = p_company AND a.period_id = per.id),
+      'declared', public.tfai_cpa_none_of(p_company, per.id) -> 'version_no');
+  END IF;
+  RETURN jsonb_build_object('record_id', p ->> 'record_id', 'locator', p ->> 'locator',
+    'record', (SELECT jsonb_build_array(r.state, r.binding) FROM public.tfai_extraction_record r
+                WHERE r.company_id = p_company AND r.id = public.tfai_uuid(p ->> 'record_id')),
+    'values', (SELECT coalesce(jsonb_agg(jsonb_build_array(x.key, x.id, x.value,
+                                                           public.tfai_value_usable_in(p_company, x.id)) ORDER BY x.ord),
+                               '[]'::jsonb)
+                 FROM public.tfai_extracted_value x
+                WHERE x.company_id = p_company AND x.record_id = public.tfai_uuid(p ->> 'record_id') AND x.present
+                  AND left(x.key, length(coalesce(p ->> 'locator', '')) + 1) = coalesce(p ->> 'locator', '') || '.'),
+    'adjustment', (SELECT jsonb_build_array(a.id, a.kind) FROM public.tfai_cpa_adjustment a
+                    WHERE a.company_id = p_company AND a.record_id = public.tfai_uuid(p ->> 'record_id')
+                      AND a.locator = p ->> 'locator'));
+END
+$fn$;
+
 -- the adjustments of a period (or of the company)
 CREATE FUNCTION public.tfai_cpa_adjustments_of(p_company uuid, p_period uuid) RETURNS jsonb
 LANGUAGE sql STABLE
@@ -325,8 +520,19 @@ DECLARE
   v jsonb;
   w record;
   l jsonb;
+  v_action text := coalesce(p ->> 'action', 'RECORD');
 BEGIN
   PERFORM public.tfai_require('EDIT_DRAFT');
+  IF v_action NOT IN ('RECORD', 'WITHDRAW', 'DECLARE_NONE') THEN
+    PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'action'));
+  END IF;
+  v := public.tfai_user_act('cpa_adjustment_record', p);  -- R1B-REV-012: the user's decision, confirmed in the web app
+  IF v IS NOT NULL THEN RETURN v; END IF;
+  IF v_action = 'WITHDRAW' THEN  -- R1B-REV-009
+    RETURN public.tfai_cpa_adjustment_withdraw_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
+  ELSIF v_action = 'DECLARE_NONE' THEN
+    RETURN public.tfai_cpa_none_declare_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
+  END IF;
   IF p ->> 'kind' = 'TAX_ONLY' AND public.tfai_uuid(p ->> 'workpaper_id') IS NOT NULL THEN
     SELECT x.id, x.period_start, x.period_end INTO w FROM public.tfai_workpaper x
      WHERE x.company_id = public.tfai_ctx_company_id() AND x.id = public.tfai_uuid(p ->> 'workpaper_id');
@@ -373,6 +579,7 @@ DECLARE
   s jsonb;
   v_adj jsonb;
   v_open jsonb;
+  v_none jsonb;
 BEGIN
   IF p_item ->> 'item' IN ('AR_AGING', 'AP_AGING') THEN
     SELECT x INTO s FROM jsonb_array_elements(public.tfai_expected_slots(p_company, per.id)) x
@@ -385,17 +592,25 @@ BEGIN
       'delivered_by', NULL,
       'evidence', jsonb_build_object('as_of', per.end_date, 'documents', coalesce(s -> 'documents', '[]'::jsonb)));
   END IF;
-  -- CPA_ADJUSTMENTS
+  -- CPA_ADJUSTMENTS (R1B-REV-009): every adjustment resolved (verified in the ledger, in the tax workpaper, or
+  -- withdrawn by the user with evidence) and at least one not withdrawn, or the user declared none
   v_adj := public.tfai_cpa_adjustments_of(p_company, per.id);
+  v_none := public.tfai_cpa_none_of(p_company, per.id);
   SELECT coalesce(jsonb_agg(x ORDER BY o), '[]'::jsonb) INTO v_open
-    FROM jsonb_array_elements(v_adj) WITH ORDINALITY t(x, o) WHERE x ->> 'state' = 'IDENTIFIED';
+    FROM jsonb_array_elements(v_adj) WITH ORDINALITY t(x, o) WHERE x ->> 'state' IN ('IDENTIFIED', 'REQUEST_CANCELLED');
   RETURN p_item || jsonb_build_object(
-    'state', CASE WHEN jsonb_array_length(v_adj) = 0 OR jsonb_array_length(v_open) > 0 THEN 'UNSATISFIED'
-                  ELSE 'SATISFIED' END,
-    'detail', CASE WHEN jsonb_array_length(v_adj) = 0 THEN 'NONE_RECORDED'
-                   WHEN jsonb_array_length(v_open) > 0 THEN 'NOT_VERIFIED_IN_LEDGER' END,
+    'state', CASE WHEN jsonb_array_length(v_open) > 0 THEN 'UNSATISFIED'
+                  WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(v_adj) x WHERE x ->> 'state' <> 'WITHDRAWN')
+                       OR v_none IS NOT NULL THEN 'SATISFIED'
+                  ELSE 'UNSATISFIED' END,
+    'detail', CASE WHEN jsonb_array_length(v_open) > 0 THEN
+                     CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(v_open) x WHERE x ->> 'state' = 'REQUEST_CANCELLED')
+                          THEN 'REQUEST_CANCELLED' ELSE 'NOT_VERIFIED_IN_LEDGER' END
+                   WHEN v_none IS NULL AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_adj) x
+                                                        WHERE x ->> 'state' <> 'WITHDRAWN')
+                     THEN 'NONE_RECORDED' END,  -- none, or every one withdrawn
     'delivered_by', NULL,
-    'evidence', jsonb_build_object('adjustments', (
+    'evidence', jsonb_build_object('none_declared', v_none, 'adjustments', (
       SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
                'adjustment_id', x ->> 'adjustment_id', 'locator', x ->> 'locator', 'kind', x ->> 'kind',
                'state', x ->> 'state', 'request_id', x -> 'correction' ->> 'request_id',
@@ -420,19 +635,23 @@ REVOKE ALL ON FUNCTION public.tfai_cpa_adjustment_state_of(public.tfai_cpa_adjus
   public.tfai_cpa_adjustment_record_do(uuid, bigint, jsonb),
   public.tfai_cpa_adjustment_tax_line_do(uuid, bigint, uuid, uuid), public.tfai_cpa_adjustments_of(uuid, uuid),
   public.tfai_cpa_adjustment_list_do(uuid, jsonb), public.tfai_tool_cpa_adjustment_record(jsonb),
-  public.tfai_tool_cpa_adjustment_list(jsonb),
+  public.tfai_tool_cpa_adjustment_list(jsonb), public.tfai_cpa_decision_basis(uuid, jsonb),
+  public.tfai_cpa_adjustment_withdraw_do(uuid, bigint, jsonb), public.tfai_cpa_none_of(uuid, uuid),
+  public.tfai_cpa_none_declare_do(uuid, bigint, jsonb), public.tfai_decision_subject_cpa_adjustment(uuid, jsonb),
   public.tfai_ledger_close_item(uuid, public.tfai_fiscal_period, jsonb),
   public.tfai_close_checklist(uuid, public.tfai_fiscal_period, date, date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_cpa_adjustment_record_do(uuid, bigint, jsonb),
   public.tfai_cpa_adjustment_tax_line_do(uuid, bigint, uuid, uuid), public.tfai_cpa_adjustment_list_do(uuid, jsonb),
-  public.tfai_tool_cpa_adjustment_record(jsonb), public.tfai_tool_cpa_adjustment_list(jsonb) TO tfai_app;
+  public.tfai_tool_cpa_adjustment_record(jsonb), public.tfai_tool_cpa_adjustment_list(jsonb),
+  public.tfai_cpa_adjustment_withdraw_do(uuid, bigint, jsonb), public.tfai_cpa_none_declare_do(uuid, bigint, jsonb)
+  TO tfai_app;
 GRANT EXECUTE ON FUNCTION public.tfai_reference_guard() TO tfai_migrator;  -- for the CREATE TRIGGER below only
 RESET ROLE;
 
 DO $do$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_cpa_adjustment', 'tfai_cpa_adjustment_state'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_cpa_adjustment', 'tfai_cpa_adjustment_state', 'tfai_cpa_none'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_reference_guard()',
                    t || '_guard', t);
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON public.%I FOR EACH ROW WHEN (NOT public.tfai_reset_clearing(OLD.company_id)) '
@@ -450,17 +669,24 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key, read_only, action, locks_company,
                               quarantine_allowed, params, description) VALUES
   ('cpa_adjustment_record', 'tfai_tool_cpa_adjustment_record', 'DENY_CPA_ADJUSTMENT_RECORD', NULL, NULL, false,
-   'EDIT_DRAFT', false, false, '{record_id,locator,kind,target_entry_key,workpaper_id}',
+   'EDIT_DRAFT', false, false,
+   '{action,record_id,locator,kind,target_entry_key,workpaper_id,adjustment_id,period_id,period_date,reason,evidence,evidence_source_id}',
    'Record one adjustment of a CPA report from the confirmed reading of the report (record_id), named by its locator '
    || '(the prefix of its values: <locator>.date, <locator>.line.N.account_code, .debit, .credit, or for a tax-only '
    || 'one <locator>.amount and .description). BOOK: a ledger correction request with the adjustment''s lines, '
    || 'IDENTIFIED until the next ledger export shows it exactly (VERIFIED_IN_LEDGER). TAX_ONLY: a line of the tax '
-   || 'workpaper workpaper_id (a book-tax difference), never booked. The user makes ledger entries; TaxFinanceAI '
-   || 'does not.'),
+   || 'workpaper workpaper_id (a book-tax difference), never booked. action WITHDRAW (adjustment_id, reason, '
+   || 'evidence): the CPA withdrew the adjustment or it does not apply; its live correction request is cancelled. '
+   || 'action DECLARE_NONE (period_id or period_date, reason, evidence): the period has no CPA adjustment. Every '
+   || 'action is the user''s decision, confirmed in the web app (over MCP it awaits that confirmation). The user '
+   || 'makes ledger entries; TaxFinanceAI does not.'),
   ('cpa_adjustment_list', 'tfai_tool_cpa_adjustment_list', 'DENY_CPA_ADJUSTMENT_LIST', NULL, NULL, true,
    'EDIT_DRAFT', false, true, '{period_id,period_date}',
    'The CPA adjustments of the company or of one fiscal period, each with its kind, state, lines or amount, the '
    || 'correction request of a BOOK one and the workpaper line of a TAX_ONLY one.');
+
+INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES  -- R1B-REV-012
+  ('cpa_adjustment_record', 'tfai_decision_subject_cpa_adjustment', 'WP-06');
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 32;
 UPDATE public.tfai_instance SET schema_head = 32;
