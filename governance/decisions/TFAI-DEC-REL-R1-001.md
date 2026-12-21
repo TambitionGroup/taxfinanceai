@@ -24,4 +24,4 @@ Related: TFAI-DEC-R1B-001 (point 5: one release for R1a and R1b part 1, its gate
 
 - During the upgrade the production instance is fenced (`E-MAINTENANCE` for every mutating tool) for a few minutes; the R0 Worker refuses every database action once the migrations commit, until the new Worker is deployed (H-01 binding).
 - The tool-catalogue digest changes, so the Claude and ChatGPT connections are refreshed after the deployment (H-07).
-- The nightly encrypted backup to Drive (WP-09a) starts only after its K4 set-up in the Owner's production Drive; until the first set is verified, the RPO rests on the pre-upgrade archive and the Neon restore point taken before the upgrade.
+- The nightly encrypted backup to Drive (WP-09a) starts only after its K4 set-up in the Owner's production Drive; its set-up comes before the first real data (deployment plan rev 0.2: the Owner states production holds no Owner data, project thread 2026-12-21 14:54 UTC); until the first set is verified, the RPO rests on the verified pre-upgrade archive.

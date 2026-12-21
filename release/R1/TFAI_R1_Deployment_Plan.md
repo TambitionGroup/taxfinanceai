@@ -2,14 +2,15 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-001, revision 0.1 (2026-12-21). PROPOSED: waits for the Owner's confirmation in the project thread |
+| Document | TFAI-DEPLOY-R1-001, revision 0.2 (2026-12-21). PROPOSED: waits for the Owner's confirmation in the project thread. Rev 0.2: no separate restore point, shorter rollback, nightly backup set-up moved to before the first real data (Owner statement of 2026-12-21 14:54 UTC, below) |
 | Authority | TFAI-DEC-REL-R1-001 (release authorization, 2026-12-21); TFAI-DEC-R1B-001 point 5 (one release, its gates) |
 | Release commit | `a80a2cf` on main (merge of PR #63). Schema head 4 (R0, tag `v0.1.0-phase1`) to 33 |
 | Release record | `release/R1/TFAI_Release_Record.json` (OPS-007); evidence in `evidence/r1/release/` |
 | Procedures used | `release/upgrade.md` (upgrade.sh, rollback.sh), `docs/runbook/TFAI_Runbook.md` §5 (deploy) and §8 (operations), `docs/runbook/TFAI_K4_Backup_Setup.md`, `docs/runbook/TFAI_K4_Intake_Setup.md` |
 | Who | Every production step: the Owner (Operator environment in WSL Ubuntu-24.04, Neon Console, Cloudflare, Google Drive). The builder prepares, checks the outputs the Owner pastes back, and reads production only through the MCP connector after the deployment (step F). The builder never changes production |
-| Cost | None: Neon Free (one child branch, within 10 per project), Cloudflare Workers Free, the Owner's Google account |
-| Time | About 60 minutes for steps B to F; the backup and intake set-up (G, H) about 45 minutes, plus one look the next morning |
+| Cost | None: Neon Free, Cloudflare Workers Free, the Owner's Google account |
+| Time | About 45 minutes for steps B to F; the intake set-up (H) about 20 minutes. The nightly backup set-up (G) about 25 minutes, before the first real data |
+| Basis of rev 0.2 | The Owner states that production holds no Owner data: this is the first real installation (project thread, 2026-12-21 14:54 UTC). It agrees with the go-live record: R0 holds only the synthetic test company "ZZ Synthetic Test Co", and no document or financial data was ever imported. Production stays an R0 installation of data class `REAL` at schema head 4, so the rehearsed upgrade path (`upgrade.sh`, QA run at `a80a2cf`) is kept. Its own verified pre-upgrade archive cannot be skipped on a `REAL` database (`release/upgrade.md` P-5) and takes seconds on an empty one; it is the only backup step left. A fresh installation in place of the upgrade (dropping the R0 database) was not rehearsed and is not proposed |
 
 No real company data goes into the repository, the thread or the release record: connection strings, passwords, keys, Neon project or branch ids, the Worker host name and Drive ids stay in the Owner's environment.
 
@@ -19,7 +20,7 @@ No real company data goes into the repository, the thread or the release record:
 |---|---|---|
 | A-1 | Release record PRE_DEPLOYMENT check passes at `a80a2cf`: every release step (BUILD, TESTS, MIGRATION, QA_DEPLOYMENT, BACKUP_CHECK, RESTORE_DRILL, ID_CONSISTENCY) and every test set PASS, RTM diff link, hosting values | `tools/release_evidence.py check-release release/R1/TFAI_Release_Record.json` |
 | A-2 | The R0 data upgrade rehearsed on the QA Neon project, with interruption, backup and restore drill, at the release commit | Owner QA run 20261221T130046Z of `qa_run.sh a80a2cf`: all phases PASS (K4 and intake phases not run), recorded in `evidence/r1/release/` |
-| A-3 | Independent review of the release. The phase reviews TFAI-RR-R1A-PHASE-001, -002 and TFAI-RR-R1B-PHASE-001 are closed (PR #53, #60, #63), but each was made before its corrections, which the Owner verified (one-round rule). The release record's timeline needs an INDEPENDENT_REVIEW entry at the release commit before OWNER_AUTHORIZATION (OPS-004); none exists yet. OPEN: the Owner decides how this gate is met | Owner decision in the project thread |
+| A-3 | Independent review of the release. The phase reviews TFAI-RR-R1A-PHASE-001, -002 and TFAI-RR-R1B-PHASE-001 are closed (PR #53, #60, #63), but each was made before its corrections, which the Owner verified (one-round rule). The release record's timeline needs an INDEPENDENT_REVIEW entry at the release commit before OWNER_AUTHORIZATION (OPS-004); none exists yet. OPEN: the Owner decides how this gate is met | Owner chose a narrow independent release check by ChatGPT, TFAI-RR-REL-R1-001 on PR #65 (project thread, 2026-12-21 14:54 UTC); OPEN until it is posted and its findings are dispositioned |
 | A-4 | After A-1 passes, the Owner confirms this plan in the project thread. The release record takes that confirmation as its OWNER_AUTHORIZATION entry (the check refuses an authorization recorded before the PRE_DEPLOYMENT check passed); the release decision itself is TFAI-DEC-REL-R1-001 | Thread message |
 
 ## B. Preparation (Owner; production unchanged)
@@ -30,12 +31,9 @@ No real company data goes into the repository, the thread or the release record:
 4. Read-only check: `cd ~/tfai-r1 && .venv/bin/python manage.py tfai_contract` shows `schema_head` 4 and `data_class` `REAL`. Paste the output (it holds no secret) into the thread.
 5. The R0 Worker configuration that is deployed today (`worker/wrangler.toml` of the R0 checkout: name, `PUBLIC_ORIGIN`, KV namespace id) stays in the R0 checkout; step E copies the three values from it.
 
-## C. Restore point (Owner, Neon Console)
+## C. Restore point
 
-1. Production project, branch `production`: **Branches → Create branch** from `production`, at the current head, named `pre-r1-upgrade`. Note the time (UTC). It is a free child branch and does not change `production`.
-2. Note the time (UTC) just before step D: it is the restore point of rollback R-2.
-
-The Free plan keeps 6 hours of change history for instant restore (neon.com/docs/introduction/plans, "Instant restore", last updated 2026-12-19, read 2026-12-21). Within those 6 hours the Console restores `production` from its own history and it stays a root branch. The named branch keeps the restore point beyond them; restoring from it needs the Neon CLI, because the Console's **Backup & Restore** page takes only a root branch as the source, and it makes `production` a child branch (neon.com/docs/postgres/backup-restore/branch-restore, last updated 2026-12-18, read 2026-12-21). Every restore keeps the state before it in an automatic backup branch `production_old_<time>`.
+None separate (rev 0.2). The pre-upgrade archive of step D, encrypted to the B-2 key and verified by the script, is the restore point; its `backup_verify.json` lists what the database held. Neon's own change history (Free plan: 6 hours, "Instant restore", neon.com/docs/introduction/plans, read 2026-12-21) stays available without preparation.
 
 ## D. Upgrade (Owner, WSL)
 
@@ -43,7 +41,7 @@ The Free plan keeps 6 hours of change history for instant restore (neon.com/docs
 cd ~/tfai-r1 && bash release/upgrade.sh
 ```
 
-Expected: the steps PREFLIGHT, ROLES, FENCE_ON, BACKUP, MIGRATE, SMOKE, FENCE_OFF each `OK` in `$TFAI_UPGRADE_DIR/steps.log`, and `UPGRADE_OK schema_head=33`. From MIGRATE on, the R0 Worker refuses every database action until step E (expected; H-01). Paste `steps.log`, `pre_state.json` and `post_state.json` into the thread (no secrets in them). Copy `pre_upgrade.age` to the Owner's offline place with the key.
+Expected: the steps PREFLIGHT, ROLES, FENCE_ON, BACKUP, MIGRATE, SMOKE, FENCE_OFF each `OK` in `$TFAI_UPGRADE_DIR/steps.log`, and `UPGRADE_OK schema_head=33`. From MIGRATE on, the R0 Worker refuses every database action until step E (expected; H-01). Paste `steps.log`, `pre_state.json`, `post_state.json` and `backup_verify.json` into the thread (no secrets in them). If `backup_verify.json` shows any company other than the synthetic test company, or any document or statement row, stop at step E and tell the builder: the no-data basis of rev 0.2 does not hold. Keep `pre_upgrade.age` and the key until the first nightly set is verified.
 
 A second active account stops the migration with `E-SECOND-USER` and nothing changed (P-3): then go to rollback R-1.
 
@@ -62,27 +60,26 @@ A second active account stops the migration with `E-SECOND-USER` and nothing cha
 2. Builder, through the connector (read-only): the tool list (the R1 catalogue), `company_list`, the status view `/app/status` checks the Owner pastes. Nothing is created or changed.
 3. Builder records the production MIGRATION and the DEPLOYED timeline entry in the release record (pushed on the release branch).
 
-## G. Nightly backup (Owner; WP-09a K4 module)
+## G. Nightly backup (Owner; WP-09a K4 module; before the first real data)
 
-`docs/runbook/TFAI_K4_Backup_Setup.md` §§2 to 7, with the production Worker in place of `taxfinanceai-qa`, a new Apps Script project "TFAI Backup" and a production backup key pair (not the QA test key). The next morning: the first set `RELEASED`, verified from the Drive folder without the key. Until then the RPO rests on `pre_upgrade.age` and the `pre-r1-upgrade` branch.
+`docs/runbook/TFAI_K4_Backup_Setup.md` §§2 to 7, with the production Worker in place of `taxfinanceai-qa`, a new Apps Script project "TFAI Backup" and a production backup key pair (not the QA test key). The next morning: the first set `RELEASED`, verified from the Drive folder without the key. **When:** before the first real document or figure enters the system (rev 0.2); while the instance holds no Owner data there is nothing for it to protect. The RPO target of 24 hours applies from the first real data.
 
 ## H. Drive intake (Owner; WP-02 and WP-03 K4 module)
 
-`docs/runbook/TFAI_K4_Intake_Setup.md` §§2 and 3 for the production Drive (Inbox and Processed folders of each company). Then the first real use: the Wave exports (general ledger detail, trial balance) and the bank and card statements of one company and one year through the Inbox (TFAI-DEC-R1B-001 point 6).
+`docs/runbook/TFAI_K4_Intake_Setup.md` §§2 and 3 for the production Drive (Inbox and Processed folders of each company). Then step G, then the first real use: the Wave exports (general ledger detail, trial balance) and the bank and card statements of one company and one year through the Inbox (TFAI-DEC-R1B-001 point 6).
 
 ## I. Clean-up (Owner's choice)
 
-Keep `pre-r1-upgrade` until the first nightly set is verified and a week of use has passed; then delete it in the Neon Console. `git worktree remove ~/tfai-r1` only after the next release.
+`git worktree remove ~/tfai-r1` only after the next release. `pre_upgrade.age` may be deleted after the first nightly set is verified.
 
 ## Rollback plan
 
-The Owner decides; the builder recommends. Roll back when step D ends in `UPGRADE_FAILED`, or when `/healthz` in step E does not show schema head 33 with `bindings_ok` within 30 minutes of `UPGRADE_OK`, or when step F shows a defect that blocks use and has no fix within the day. The instance is fenced or refused from the start of step D until step E passes, so no user data is written between the restore point and a rollback decided in that window. After the first real use, a rollback would also remove that use's data; it is then decided case by case.
+The Owner decides; the builder recommends. Roll back when step D ends in `UPGRADE_FAILED`, or when `/healthz` in step E does not show schema head 33 with `bindings_ok` within 30 minutes of `UPGRADE_OK`, or when step F shows a defect that blocks use and has no fix within the day. The instance is fenced or refused from the start of step D until step E passes, and it holds no Owner data (rev 0.2), so a rollback in that window loses nothing. After the first real use, a rollback would also remove that use's data; it is then decided case by case.
 
 | Id | Situation | Action | Result |
 |---|---|---|---|
 | R-1 | Failure before the migration commits (PREFLIGHT, ROLES, FENCE_ON, BACKUP, MIGRATE; `E-SECOND-USER`; an interruption inside MIGRATE) | `bash release/rollback.sh` with the same `TFAI_UPGRADE_DIR` (`release/upgrade.md` §3, §4) | `ROLLBACK_NOT_NEEDED`; fence off; the R0 Worker serves as before. Roles created by ROLES stay; they hold no data |
-| R-2 | Failure after the commit (SMOKE, FENCE_OFF), or the new Worker cannot be made healthy | 1. Cloudflare: `npx wrangler rollback` to the R0 Worker version (from `npx wrangler deployments list`), or deploy the R0 checkout's Worker again. 2. Neon Console, branch `production`: **Backup & Restore → Restore from history**, at the time noted in C-2 (within 6 hours of it). Later than 6 hours: `npx neonctl branches restore production pre-r1-upgrade` (Neon CLI, free; needs a Neon API key of the Owner) | `/healthz` of the R0 Worker shows schema head 4; the instance is as at C-2. Neon keeps the upgraded state in the backup branch `production_old_<time>` for diagnosis |
-| R-3 | R-2's Neon restore fails | Restore `pre_upgrade.age` into a new database with the WP-09a restore (`docs/runbook/TFAI_Runbook.md` §8, BDR runbook), then point the R0 Worker at it after the quarantine release | R0 instance restored in `RESTORED_QUARANTINE`, released by the runbook |
+| R-2 | Failure after the commit (SMOKE, FENCE_OFF), or the new Worker cannot be made healthy | 1. Cloudflare: `npx wrangler rollback` to the R0 Worker version (from `npx wrangler deployments list`), or deploy the R0 checkout's Worker again. 2. Neon Console, branch `production`: **Backup & Restore → Restore from history**, at a time just before step D (within 6 hours). Later than that, or if it fails: restore `pre_upgrade.age` into a new database with the WP-09a restore (`docs/runbook/TFAI_Runbook.md` §8) | `/healthz` of the R0 Worker shows schema head 4. With no Owner data, the alternative is to fix forward: correct the defect, then run the upgrade again |
 
 A rollback is recorded in the release record (a FAIL record for the failed step, never removed) and in the Daily Log.
 
