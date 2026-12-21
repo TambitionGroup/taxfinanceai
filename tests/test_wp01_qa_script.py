@@ -72,6 +72,12 @@ def test_the_qa_script_takes_one_option_and_the_k4_check_needs_a_k4_preparation(
     # WP-02 increment D: --intake is an option of its own, never combined
     res = run(tmp_path, "--intake", "--k4")
     assert (res.returncode, res.stderr.strip()) == (1, "STOP: one option at most (got --intake and --k4)")
+    # REL-R1-REV-006: --rollback-rehearsal is an option of its own too
+    res = run(tmp_path, "--rollback-rehearsal", "--database-only")
+    assert (res.returncode, res.stderr.strip()) == (
+        1, "STOP: one option at most (got --rollback-rehearsal and --database-only)")
+    res = run(tmp_path, "--rollback")
+    assert (res.returncode, res.stderr.strip()) == (1, "STOP: unknown option --rollback")
     for mode in ("--k4-check", "--k4-revoke"):
         res = run(tmp_path, mode)
         assert res.returncode == 1
@@ -268,3 +274,33 @@ def test_the_qa_script_shows_why_the_qa_roles_refused_a_password_without_printin
     assert res.stderr.splitlines() == ["psql:<stdin>:5: ERROR:  password '***' refused at *** (***): *** ***",
                                        "STOP: cannot give the QA roles this run's passwords"]
     assert "QaSynth" not in res.stdout + res.stderr and "qa-host" not in res.stderr and "192.0.2" not in res.stderr
+
+
+@pytest.mark.req("OPS-006", "OPS-007")
+def test_the_rollback_rehearsal_restores_from_a_retained_branch_and_stops_before_the_upgrade_phase():
+    """REL-R1-REV-006: the rehearsal of plan R-2 on the QA project. A structural check of the Owner-run block (it needs
+    the Neon Console and Cloudflare, so the run itself is the Owner's evidence): it upgrades with the production
+    inventory, restores from the retained branch at its head, checks the R0 state, binding, tool call and Worker and the
+    preserved upgraded branch, and exits before phase 4; it deploys only the QA Worker."""
+    text = SCRIPT.read_text()
+    start = text.index('if [ "$MODE" = "--rollback-rehearsal" ]; then\n  step "4/10 ROLLBACK REHEARSAL')
+    block = text[start:text.index("# ---------------------------------------------------------------- 4. upgrade")]
+    assert start < text.index('step "4/10 UPGRADE')
+    # REL-R1-VER-004: the retained branch is made at the upgrade's RESTORE_POINT step, under the fence; the restored
+    # R0 is fenced and R0's own command turns the fence off
+    order = ["r0_world rr", "export TFAI_UPGRADE_EXPECT_COMPANIES=1",
+             "branches create --name $PRE --parent <rehearsal branch> --no-compute",
+             'TFAI_UPGRADE_RESTORE_POINT="$PRE"', "bash release/upgrade.sh ) \\\n    </dev/tty",
+             'grep -q "STEP RESTORE_POINT OK" "$RUN/upgrade_rr/steps.log"',
+             "branches restore <rehearsal branch> $PRE --preserve-under-name $KEEP",
+             'FENCED="$RESTORED"', "r0_op tfai_maintenance --off",
+             'RESTORED="$(state_of "$DB_RR")"', "qa_seed.py\" write", 'cd "$TMP/r0/worker"',
+             "branches add-compute $KEEP --type read_write", "TFAI-QA-ROLLBACK-REHEARSAL v1", "exit $?"]
+    at = [block.index(s) for s in order]
+    assert at == sorted(at)
+    for check in ("restore_point_made_under_the_fence", "restored_equals_r0_world", "restored_schema_head_4", "binding_kept", "r0_tool_call_authorized",
+                  "r0_worker_healthz", "upgraded_database_preserved"):
+        assert f"{check}:" in block
+    assert block.count("npx wrangler deploy --config \"$CFG\"") == 1 and '--arg name "$WORKER_NAME"' in block
+    assert 'WORKER_NAME="taxfinanceai-qa"' in text and '"taxfinanceai"' not in block
+    assert "history_window_used: false" in block

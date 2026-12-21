@@ -244,10 +244,10 @@ def test_the_chain_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "position('WP-05 A' IN pg_get_functiondef('public.tfai_tool_statement_import(jsonb)'::regprocedure))"
                      " > 0, (SELECT count(*) FROM tfai_tool WHERE name LIKE 'reconciliation_rules_%')")[0]
 
-    assert state() == ("33", True, True, 2)  # increment B (0010) on top
+    assert state() == ("35", True, True, 2)  # increment B (0010) on top
     res = t.manage("migrate", "--database", "operator", "banking", "0008_wp04_source_version", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("22", False, False, 0)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("33", True, True, 2)
+    assert state() == ("35", True, True, 2)

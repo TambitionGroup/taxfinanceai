@@ -139,7 +139,7 @@ def test_the_report_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "(SELECT count(*) FROM tfai_tool WHERE name = 'reconciliation_report')")[0]
 
     head = state()
-    assert head == ("33", True, True, 1)
+    assert head == ("35", True, True, 1)
     res = t.manage("migrate", "--database", "operator", "banking", "0011_wp05_match", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("25", False, True, 0)
