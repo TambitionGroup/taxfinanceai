@@ -1,0 +1,27 @@
+# TFAI-DEC-REL-R1-001 — Release of R1a and R1b part 1 to production
+
+Version: 1.0
+Status: APPROVED — Product Owner decision (release authorization); the deployment itself waits for the Owner's confirmation of the deployment plan (point 3)
+Date: 2026-12-21 (America/Toronto)
+Authority: The Product Owner's message in the TaxFinanceAI project thread, 2026-12-21 12:52 UTC: "授权" ("Authorized"). It answered the builder's message of 12:38 UTC, which reported that WP-04, WP-05 and WP-06 were merged (main `a80a2cf`), that the next step was the release decision for R1a and R1b part 1 under TFAI-DEC-R1B-001 point 5, that this step needs the Owner's separate authorization, and that after it the builder drafts the release record and the deployment plan and gives them to the Owner to confirm before anything is executed. This record transcribes that message in English; it is not a new approval or a cryptographic signature. It takes effect on main when the Owner merges the pull request that carries it.
+Related: TFAI-DEC-R1B-001 (point 5: one release for R1a and R1b part 1, its gates), TFAI-DEC-BASELINE-V1-001 (D-13), TFAI-DEC-R1A-002, TFAI-DEC-R1A-003, TFAI-DEC-DEVOPS-003, `release/upgrade.md`, `docs/runbook/TFAI_Runbook.md` §5, §8 and §9, `release/R1/TFAI_R1_Deployment_Plan.md`.
+
+## Background
+
+- R1a (WP-00, WP-01, WP-09a, WP-02, WP-03) is on main since PR #60 (merge `11e2f02`, 2026-12-20). R1b part 1 (WP-04, WP-05, WP-06) is on main since PR #63 (merge `a80a2cf`, 2026-12-21 12:38 UTC).
+- Phase reviews TFAI-RR-R1A-PHASE-001, TFAI-RR-R1A-PHASE-002 and TFAI-RR-R1B-PHASE-001 were corrected and closed. The Owner's QA run `20261221T114449Z` at `d37cec2` (code tree equal to `a80a2cf`) passed every phase.
+- Production runs R0 (tag `v0.1.0-phase1`, schema head 4, data class REAL), deployed and not accepted.
+
+## Approved decision
+
+1. **R1a and R1b part 1 are released to production as one release** (TFAI-DEC-R1B-001 point 5), at release commit `a80a2cf` on main, from schema head 4 to schema head 33.
+2. **The builder prepares the release:** this record; the release record (OPS-007) with the evidence of both parts at the release commit; the deployment plan with its rollback plan and its acceptance list (R1a and R1b part 1 listed separately). Evidence at another commit is stale and is not used (CLAUDE.md, OPS-007).
+3. **Production changes only after both of these:** (a) the release record passes its PRE_DEPLOYMENT check (`tools/release_evidence.py check-release`), and (b) the Owner confirms the deployment plan in the project thread. The Owner runs every production step (Operator environment, Neon Console, Cloudflare, Google Drive); the builder reads production only through the steps the plan names and never changes it.
+4. **Merging this record and the release record** to main follows the usual rule: the builder's explicit merge instruction, a merge commit.
+5. **Not authorized by this record:** R1b part 2 (WP-07, WP-11, WP-08, WP-09b, WP-10), any new paid service or cost (the release stays on Neon Free, Cloudflare Workers Free and the Owner's Google account), and the acceptance itself, which is the Owner's separate step after use (OWNER_ACCEPTANCE in the release record).
+
+## Consequences
+
+- During the upgrade the production instance is fenced (`E-MAINTENANCE` for every mutating tool) for a few minutes; the R0 Worker refuses every database action once the migrations commit, until the new Worker is deployed (H-01 binding).
+- The tool-catalogue digest changes, so the Claude and ChatGPT connections are refreshed after the deployment (H-07).
+- The nightly encrypted backup to Drive (WP-09a) starts only after its K4 set-up in the Owner's production Drive; until the first set is verified, the RPO rests on the pre-upgrade archive and the Neon restore point taken before the upgrade.

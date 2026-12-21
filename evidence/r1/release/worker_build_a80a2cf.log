@@ -1,0 +1,43 @@
+# Worker build (dry run) at a80a2cfee777d6191acbf2411866e3d93a62ba02
+$ npx wrangler@4.176.0 deploy --dry-run --outdir <scratch>
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.176.0
+────────────────────
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mUSE `cf`, THE CLOUDFLARE CLI[0m
+
+  `cf` 1.0 is now Cloudflare's recommended default CLI.
+  Use it alongside Wrangler for account and platform resource tasks, and find commands in plain language.
+  For Workers, `cf` offers typed configuration and reusable builds.
+  
+  Global install (`npm install -g cf@latest`) or read-only migration preview (`npx cf migrate --dry-run`).
+  Each option requires explicit user approval before running or installing `cf` or changing the project.
+  Read the docs at [4mhttps://developers.cloudflare.com/cf/[0m
+  Set WRANGLER_HIDE_BANNER=true to hide the Wrangler banner.
+
+
+Total Upload: 581.94 KiB / gzip: 141.49 KiB
+Your Worker has access to the following bindings:
+Binding                                      Resource                  
+env.OAUTH_KV (REPLACE_AT_DEPLOY)             KV Namespace              
+env.PUBLIC_ORIGIN ("")                       Environment Variable      
+env.INSTANCE_UID ("")                        Environment Variable      
+env.CONTRACT_DIGEST ("")                     Environment Variable      
+env.SCHEMA_HEAD_MIN ("33")                   Environment Variable      
+env.SCHEMA_HEAD_MAX ("33")                   Environment Variable      
+env.DEPLOY_EPOCH ("1")                       Environment Variable      
+env.DATA_CLASS ("SYNTHETIC")                 Environment Variable      
+
+--dry-run: exiting now.
+
+Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+exit 0
+# bundle
+total 1592
+-rw-r--r-- 1 root root     113 Dec 21 12:57 README.md
+-rw-r--r-- 1 root root  595904 Dec 21 12:57 index.js
+-rw-r--r-- 1 root root 1028075 Dec 21 12:57 index.js.map
+58a141faa724f44f5d09ba578484e8878f4e6d6f84ceb037116979ac27970f9a  <scratch>/wbuild/index.js

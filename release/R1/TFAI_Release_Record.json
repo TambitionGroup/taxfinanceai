@@ -1,0 +1,123 @@
+{
+ "schema": "tfai-release-record/1",
+ "release": "R1 (R1a with R1b part 1)",
+ "authorization": "governance/decisions/TFAI-DEC-REL-R1-001.md (release); governance/decisions/TFAI-DEC-R1B-001.md point 5 (grouping and gates)",
+ "work_packets": [
+  "WP-00",
+  "WP-01",
+  "WP-09a",
+  "WP-02",
+  "WP-03",
+  "WP-04",
+  "WP-05",
+  "WP-06"
+ ],
+ "release_commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02",
+ "rtm_diff_link": "https://github.com/TambitionGroup/taxfinanceai/compare/v0.1.0-phase1...a80a2cfee777d6191acbf2411866e3d93a62ba02",
+ "hosting": {
+  "database_region": "Neon, AWS US East 2 (Ohio), United States (docs/runbook/TFAI_Runbook.md section 0)",
+  "worker_deployment": "Cloudflare Workers Free, global network, no placement setting; the Worker keeps no business records",
+  "drive_location": "The Owner's Google account; Google chooses the storage location, no Canadian location can be selected",
+  "rpo_target": "24 hours (nightly encrypted backup set in Drive, WP-09a)",
+  "rto_target": "2 working days (restore of the Drive set into a fresh Neon database, TFAI-BDR-S3-001 section 11)"
+ },
+ "evidence_dir": "evidence/r1/release",
+ "evidence_index": [
+  {
+   "record": "EV-20261221T130526Z-2703f7",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130526Z-3ffd12",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130526Z-886c55",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130526Z-b33a20",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130526Z-dc9211",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130534Z-183b61",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130534Z-c88aaa",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131855Z-ba1ef8",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-1dc092",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-686d9c",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-c5f710",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-e87f97",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-ef3ef2",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  }
+ ],
+ "claimed_status": {},
+ "timeline": [
+  {
+   "kind": "PR",
+   "at": "2026-12-21T12:38:15Z",
+   "by": "Walter",
+   "role": "OWNER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/pull/63",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02",
+   "note": "Merge of PR #63 (head ce9ee2b) created the release commit; R1a PRs #46-#60 and R1b PRs #61-#62 merged before it"
+  },
+  {
+   "kind": "BUILDER_EVIDENCE",
+   "at": "2026-12-21T13:18:56Z",
+   "by": "Claude (builder)",
+   "role": "BUILDER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/tree/release/r1-first/evidence/r1/release",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02",
+   "note": "13 records at the release commit; the five QA_NEON/QA_WORKER records are the Owner's run 20261221T130046Z, recorded by the builder"
+  },
+  {
+   "kind": "PRE_DEPLOYMENT_PASSED",
+   "at": "2026-12-21T13:21:31Z",
+   "by": "Claude (builder)",
+   "role": "BUILDER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/blob/release/r1-first/release/R1/TFAI_Release_Record.json",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02",
+   "note": "tools/release_evidence.py check-release: 15 of 15 PASS, no gap, no violation; deployment blocked until OWNER_AUTHORIZATION"
+  }
+ ],
+ "notes": "1. Independent review: the phase reviews (TFAI-RR-R1A-PHASE-001, -002 and TFAI-RR-R1B-PHASE-001, the last at a8b3489) were made before their corrections; the corrections were verified by the Owner under the one-round rule (governance/DEVOPS.md). No independent review exists at the release commit, so no INDEPENDENT_REVIEW entry is recorded; the Owner decides how this gate is met before OWNER_AUTHORIZATION. 2. Test set PWA covers the web views and the field rules; the PWA itself is WP-08 (R1b part 2) and is not in this release. 3. The Owner's QA run at d37cec2 (20261221T114449Z) is superseded for this record by the run at the release commit (20261221T130046Z); K4 and intake phases were NOT_RUN in both. 4. AT-057, AT-058 and AT-059 are builder and CI evidence (Owner choice of 2026-12-20): the QA Neon instance is synthetic."
+}
