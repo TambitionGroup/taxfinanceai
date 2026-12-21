@@ -13,7 +13,7 @@ import pytest
 
 from .b19_world import Books, Inst
 from .test_wp05_chain import csv_import
-from .test_wp05_match import CHQ, ledger_rows, world
+from .test_wp05_match import CHQ, confirm_all, ledger_rows, world
 
 MARCH = [("2026-03-05", "DEPOSIT INV-4100", "1040.00"), ("2026-03-12", "RENT MARCH", "-500.00"),
          ("2026-03-20", "SERVICE CHARGE", "-20.00")]
@@ -30,7 +30,7 @@ def rw(tmp_path_factory, bootstrapped):
                         "5000.00", "4900.00")
     assert mar["balance_state"] == apr["balance_state"] == "BALANCED", (mar, apr)
     snap = bk.snapshot(ledger_rows(LEDGER))
-    inst.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
             rules={"tolerances": {}, "materiality": "100.00", "ledger_accounts": {bk.acct: CHQ}, "fx_rates": []})
     yield {"inst": inst, "bk": bk, "snap": snap}
 
@@ -87,7 +87,8 @@ def test_an_unexplained_difference_until_the_corrected_ledger_export(rw):
     assert [x["ledger"] for x in rep["timing_differences"]] == ["-100.00"]
     assert [x["difference"] for x in rep["match_differences"]] == ["-100.00"]
     assert rep["ledger_only"] == [] and rep["correction_requests"] == []
-    assert (rep["explained"], rep["unexplained"], rep["reasons"]) == ("80.00", "-100.00", ["UNEXPLAINED_DIFFERENCE"])
+    assert (rep["explained"], rep["unexplained"], rep["reasons"]) == \
+        ("80.00", "-100.00", ["UNCONFIRMED_MATCHES", "OPEN_ITEMS", "UNEXPLAINED_DIFFERENCE"])
     item = close_item(rw)
     assert (item["state"], item["evidence"]["months"][0]["state"], item["evidence"]["months"][0]["unexplained"]) == \
         ("UNSATISFIED", "INCOMPLETE", "-100.00")
@@ -98,6 +99,15 @@ def test_an_unexplained_difference_until_the_corrected_ledger_export(rw):
     assert close_item(rw)["evidence"]["months"][0]["state"] == "STALE"
     run2 = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-03")
     assert run2["run_no"] == 2
+    rep = report(rw)
+    # R1B-REV-001: no unexplained difference, but the proposed matches and the open bank fee still gate finality
+    assert (rep["run_no"], rep["state"], rep["unexplained"], rep["reasons"]) == \
+        (2, "INCOMPLETE", "0.00", ["UNCONFIRMED_MATCHES", "OPEN_ITEMS"])
+    assert close_item(rw)["evidence"]["months"][0]["state"] == "INCOMPLETE"
+    confirm_all(bk, run2)
+    fee = next(x for x in run2["items"] if x["class"] == "BANK_ONLY")
+    i.dok(bk.owner, "match_resolve", company_id=bk.cid, item_id=fee["item_id"], decision="DISPOSITION",
+          reason="Bank service charge, booked by the operator next month", evidence="Synthetic statement fee line")
     rep = report(rw)
     assert (rep["run_no"], rep["state"], rep["exportable_as_final"], rep["reasons"]) == (2, "COMPLETE", True, [])
     assert (rep["ledger"]["balance"], rep["explained"], rep["unexplained"]) == ("4920.00", "80.00", "0.00")
@@ -112,7 +122,7 @@ def test_an_unexplained_difference_until_the_corrected_ledger_export(rw):
     assert (two["state"], [m["state"] for m in two["evidence"]["months"]]) == ("UNSATISFIED", ["COMPLETE", "NO_RUN"])
     # a rejected match makes the run out of date: STALE until the rerun
     rent = next(x for x in report(rw)["items"] if x["class"] == "MATCHED_EXACT" and x["bank"] == "-500.00")
-    i.ok(bk.usr, "match_resolve", company_id=bk.cid, item_id=rent["item_id"], decision="REJECT",
+    i.dok(bk.usr, "match_resolve", company_id=bk.cid, item_id=rent["item_id"], decision="REJECT",
          reason="Not the March rent payment")
     assert report(rw)["state"] == "STALE"
 

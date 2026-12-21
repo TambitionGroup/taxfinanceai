@@ -70,7 +70,7 @@ def sw(tmp_path_factory, bootstrapped):
     tb = inst.ok(bk.owner, "trial_balance_import", company_id=bk.cid, source_id=src, as_of="2026-02-28",
                  columns={"account": "Code", "name": "Account", "balance": "Balance"})
     assert tb["outcome"] == "RECORDED", tb
-    inst.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
             rules={"tolerances": {}, "ledger_accounts": {bk.acct: "1010", card: "2100"}, "fx_rates": []})
 
     def line(st, text):
@@ -156,7 +156,7 @@ def test_documents_keep_their_values_and_the_payer_follows_the_payment_evidence(
     seen = {d["class"]["class"], d2["class"]["class"], b1["class"]["class"], d3["class"]["class"]}
     for n, cls in enumerate(["SHAREHOLDER_PAYABLE", "ASSET_ACQUISITION", "PREPAYMENT", "ADJUSTMENT",
                              "NO_POSTING_REQUIRED"], 2):
-        r = i.ok(bk.owner, "supplier_document_classify", company_id=bk.cid, document_id=did,
+        r = i.dok(bk.owner, "supplier_document_classify", company_id=bk.cid, document_id=did,
                  reason=f"Synthetic: the user's class {cls}", **{"class": cls})
         assert (r["class"]["class"], r["class"]["basis"], r["class"]["version_no"]) == (cls, "CONFIRMATION", n)
         seen.add(cls)
@@ -287,7 +287,7 @@ def test_remuneration_is_unresolved_and_blocking_until_the_user_classes_and_reso
                  debit_account="5200", credit_account="2000")
     assert (res["code"], res["fields"]) == ("E-EXC-OPEN", ["UNRESOLVED_REMUNERATION"])
     # the user's class with a reason, and the finding resolved: then the proposal
-    c = i.ok(bk.owner, "supplier_document_classify", company_id=bk.cid, document_id=d["document_id"],
+    c = i.dok(bk.owner, "supplier_document_classify", company_id=bk.cid, document_id=d["document_id"],
              reason="Independent contractor invoice, not employment", **{"class": "UNPAID_SUPPLIER_BILL"})
     assert (c["class"]["class"], c["class"]["basis"]) == ("UNPAID_SUPPLIER_BILL", "CONFIRMATION")
     assert i.code(bk.usr, "supplier_document_propose", company_id=bk.cid, document_id=d["document_id"],
@@ -303,7 +303,7 @@ def test_remuneration_is_unresolved_and_blocking_until_the_user_classes_and_reso
     refs = i.sql("SELECT evidence_refs, risk FROM tfai_exception WHERE subject_id = %s", [line])[0]
     assert refs == ({"matched": ["PAYROLL"]}, "HIGH")
     # the user's class with a reason raises nothing more; the finding stays until the user resolves it
-    i.ok(bk.owner, "line_classify", company_id=bk.cid, line_id=line, reason="Owner's salary, payroll from R5",
+    i.dok(bk.owner, "line_classify", company_id=bk.cid, line_id=line, reason="Owner's salary, payroll from R5",
          **{"class": "OPERATING_EXPENSE"})
     assert i.sql("SELECT count(*) FROM tfai_exception WHERE subject_id = %s", [line])[0][0] == 1
     # card lines of suppliers are not remuneration

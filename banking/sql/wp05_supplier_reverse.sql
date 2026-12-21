@@ -5,7 +5,8 @@ GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $chk$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_supplier_document) THEN
+  IF EXISTS (SELECT 1 FROM public.tfai_supplier_document)
+     OR EXISTS (SELECT 1 FROM public.tfai_user_decision WHERE tool = 'supplier_document_classify') THEN
     RAISE EXCEPTION 'E-SUPPLIER-HISTORY: supplier documents exist; the WP-05 increment F migration is not reversed';
   END IF;
 END
@@ -23,9 +24,11 @@ DROP FUNCTION public.tfai_tool_supplier_document_register(jsonb), public.tfai_to
   public.tfai_supdoc_auto(uuid, public.tfai_supplier_document),
   public.tfai_supdoc_payment_line(uuid, public.tfai_supplier_document), public.tfai_supplier_words(text),
   public.tfai_supplier_key(text), public.tfai_line_class_remuneration(),
-  public.tfai_raise_once(uuid, text, text, text, uuid, jsonb), public.tfai_remuneration_words(text);
+  public.tfai_raise_once(uuid, text, text, text, uuid, jsonb), public.tfai_remuneration_words(text),
+  public.tfai_decision_subject_supdoc_class(uuid, jsonb);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+DELETE FROM public.tfai_user_decision_tool WHERE tool = 'supplier_document_classify';
 DELETE FROM public.tfai_tool WHERE name IN ('supplier_document_register', 'supplier_document_classify',
                                             'supplier_document_propose', 'supplier_document_get');
 DROP TABLE public.tfai_supplier_doc_proposal;

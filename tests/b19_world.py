@@ -168,6 +168,23 @@ class Inst:
         assert res.get("ok") is False, (tool, res)
         return res["code"]
 
+    def decide(self, user, tool, **inp):
+        """R1B-REV-012: a decision reserved to the user (see tests.mcp.decide): proposed over MCP, where it only answers
+        AWAITING_USER_CONFIRMATION with a pending decision, then confirmed by the user in the web app
+        (``decision_confirm`` on the web channel), which runs the tool. A refusal of the proposal comes back as it is."""
+        res = self.call(user, tool, **inp)
+        if res.get("ok") is True and res.get("outcome") == "AWAITING_USER_CONFIRMATION":
+            res = self.web_call(user, "decision_confirm", company_id=inp["company_id"], decision_id=res["decision_id"],
+                                decision_sha256=res["decision_sha256"])
+            if res.get("ok") is True:
+                assert res.pop("decision") == "CONFIRMED" and res.pop("decision_id"), res
+        return res
+
+    def dok(self, user, tool, **inp):
+        res = self.decide(user, tool, **inp)
+        assert res.get("ok") is True, (tool, res)
+        return res
+
     def settle(self, user, tool, **inp):
         """A settings tool followed by the user's confirmation of the version it submitted (see tests.mcp.settle)."""
         from .mcp import confirm_pending

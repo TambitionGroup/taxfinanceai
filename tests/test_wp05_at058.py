@@ -16,7 +16,7 @@ import pytest
 from .b19_world import Books
 from .test_wp05_chain import csv_import, new_account
 from .test_wp05_fx import CARD, USD_BANK, rows
-from .test_wp05_match import CHQ, LEDGER, MARCH, SAV, by_line, cents, ledger_rows, memo_of, world
+from .test_wp05_match import CHQ, LEDGER, MARCH, SAV, by_line, cents, confirm_all, ledger_rows, memo_of, world
 
 CLOSE = 1_000_000 + sum(cents(a) for _, _, a in MARCH)
 
@@ -48,7 +48,7 @@ def gw(tmp_path_factory, bootstrapped):
                        + rows(USD_BANK, "U", [("2026-03-06", "-137.00", "US vendor")]))
     rules = {"tolerances": {"CAD": "2.50", "USD": "0.50"}, "materiality": "100.00", "fx_rates": [],
              "ledger_accounts": {chq: CHQ, save: SAV, card: CARD, usd: USD_BANK}}
-    inst.ok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=rules, reason="Synthetic AT-058 rules")
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=rules, reason="Synthetic AT-058 rules")
     yield {"inst": inst, "bk": bk, "chq": chq, "twin": twin, "save": save, "card": card, "usd": usd, "snap": snap}
 
 
@@ -109,7 +109,7 @@ def test_at058_every_result_class_then_decisions_bring_the_difference_to_zero(gw
     fee = ids["MONTHLY FEE"]
     assert i.code(bk.owner, "line_classify", company_id=bk.cid, line_id=fee,
                   **{"class": "OPERATING_EXPENSE"}) == "E-INPUT-REASON"
-    i.ok(bk.owner, "line_classify", company_id=bk.cid, line_id=fee, reason="Bank service charge",
+    i.dok(bk.owner, "line_classify", company_id=bk.cid, line_id=fee, reason="Bank service charge",
          **{"class": "OPERATING_EXPENSE"})
     assert i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=chq, month="2026-03")["state"] == "STALE"
     run2 = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=chq, month="2026-03")
@@ -119,11 +119,13 @@ def test_at058_every_result_class_then_decisions_bring_the_difference_to_zero(gw
     assert (again["unchanged"], again["run_id"]) == (True, run2["run_id"])
     # the user confirms the tolerance match (bank fee) and gives each ledger-only row a disposition with a reason
     it2 = by_line(run2)
-    i.ok(bk.owner, "match_resolve", company_id=bk.cid, item_id=it2[ids["SUPPLIER SERVICE"]]["item_id"],
+    i.dok(bk.owner, "match_resolve", company_id=bk.cid, item_id=it2[ids["SUPPLIER SERVICE"]]["item_id"],
          decision="CONFIRM")
+    # R1B-REV-001: every match confirmed (passes 1, 2 and 4 in a batch) and every open item dispositioned
+    confirm_all(bk, run2)
     for x in run2["items"]:
-        if x["class"] == "LEDGER_ONLY":
-            i.ok(bk.owner, "match_resolve", company_id=bk.cid, item_id=x["item_id"], decision="DISPOSITION",
+        if x["class"] in ("LEDGER_ONLY", "BANK_ONLY"):
+            i.dok(bk.owner, "match_resolve", company_id=bk.cid, item_id=x["item_id"], decision="DISPOSITION",
                  reason="Booked in the ledger, not in this account: correction listed for the CPA",
                  evidence="Synthetic ledger review")
     rep = i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=chq, month="2026-03")
@@ -144,6 +146,7 @@ def test_at058_a_usd_card_purchase_and_a_usd_line_without_then_with_settlement_e
     store = by_line(run)[cl["ONLINE STORE USD 100.00"]]
     assert (store["class"], store["currency"], store["evidence"]["fx"][0]["basis"]) == \
         ("MATCHED_EXACT", "CAD", "STATEMENT_SETTLEMENT")
+    confirm_all(bk, run)
     assert i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=card, month="2026-03")["state"] == \
         "COMPLETE"
     # no settlement evidence and no rate rule: bank-only in USD, FX_UNSUPPORTED, never COMPLETE
@@ -154,10 +157,11 @@ def test_at058_a_usd_card_purchase_and_a_usd_line_without_then_with_settlement_e
     rep = i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=usd, month="2026-03")
     assert rep["state"] == "INCOMPLETE" and "FX_UNVALUED_LINES" in rep["reasons"]
     # the bank's CAD debit recorded as settlement evidence: matched, and COMPLETE
-    i.ok(bk.usr, "line_fx_record", company_id=bk.cid, line_id=ul["US VENDOR"], functional_amount="137.00",
+    i.dok(bk.usr, "line_fx_record", company_id=bk.cid, line_id=ul["US VENDOR"], functional_amount="137.00",
          reason="CAD settlement of the USD payment", evidence="Chequing statement March, CAD debit 137.00")
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=usd, month="2026-03")
     assert (by_line(run)[ul["US VENDOR"]]["class"], by_line(run)[ul["US VENDOR"]]["bank"]) == \
         ("MATCHED_EXACT", "-137.00")
+    confirm_all(bk, run)
     rep = i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=usd, month="2026-03")
     assert (rep["state"], rep["unexplained"]) == ("COMPLETE", "0.00")

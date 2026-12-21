@@ -524,12 +524,24 @@ BEGIN
 END
 $fn$;
 
+-- R1B-REV-012: the rules (tolerances, materiality, FX rate rules, ledger account codes) are the user's decision
+CREATE FUNCTION public.tfai_decision_subject_recon_rules(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('rules_version', r.version_no, 'rules_sha256', r.rules_sha256)
+    FROM (SELECT (public.tfai_recon_rules_current(p_company)).*) r
+$fn$;
+
 CREATE FUNCTION public.tfai_tool_reconciliation_rules_set(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+DECLARE v jsonb;
 BEGIN
   PERFORM public.tfai_require('IMPORT_SOURCES');
+  v := public.tfai_user_act('reconciliation_rules_set', p);  -- R1B-REV-012: the user's decision, confirmed in the web app
+  IF v IS NOT NULL THEN RETURN v; END IF;
   RETURN public.tfai_recon_rules_set_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
@@ -551,7 +563,7 @@ REVOKE ALL ON FUNCTION public.tfai_recon_raise(uuid, text, text, text, uuid, jso
   public.tfai_statement_chain(uuid, uuid), public.tfai_statement_chain_check(), public.tfai_statement_hold_do(uuid, uuid, jsonb),
   public.tfai_statement_reading_do(uuid, uuid), public.tfai_reading_minor(text, text),
   public.tfai_statement_from_reading(jsonb), public.tfai_tool_reconciliation_rules_set(jsonb),
-  public.tfai_tool_reconciliation_rules_get(jsonb) FROM PUBLIC;
+  public.tfai_tool_reconciliation_rules_get(jsonb), public.tfai_decision_subject_recon_rules(uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_recon_rules_get_do(uuid), public.tfai_recon_rules_set_do(uuid, bigint, jsonb),
   public.tfai_statement_hold_do(uuid, uuid, jsonb),
   public.tfai_statement_reading_do(uuid, uuid), public.tfai_reading_minor(text, text),
@@ -579,6 +591,8 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
   ('reconciliation_rules_get', 'tfai_tool_reconciliation_rules_get', 'DENY_RECON_READ', NULL, NULL, true,
    'IMPORT_SOURCES', false, true, '{}',
    'The company''s current reconciliation rules with their version, reason and hash.');
+INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES  -- R1B-REV-012
+  ('reconciliation_rules_set', 'tfai_decision_subject_recon_rules', 'WP-05');
 UPDATE public.tfai_tool SET description = description || ' A confirmed reading of a PDF bank or card statement is imported with record_id. '
                      || 'An import without a closing balance is held (INCOMPLETE_STATEMENT) and records nothing.'
  WHERE name = 'statement_import';

@@ -387,12 +387,35 @@ BEGIN
 END
 $fn$;
 
+-- R1B-REV-012: the classification rules and a line's confirmed class are the user's decisions; applying the
+-- confirmed rules to lines is not
+CREATE FUNCTION public.tfai_decision_subject_class_rules(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('rules_version', r.version_no, 'rules_sha256', r.rules_sha256)
+    FROM (SELECT (public.tfai_class_rules_current(p_company)).*) r
+$fn$;
+
+CREATE FUNCTION public.tfai_decision_subject_line_class(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('line_id', p ->> 'line_id',
+    'class', (SELECT jsonb_build_object('version_no', c.version_no, 'class', c.class, 'basis', c.basis)
+                FROM public.tfai_line_class c WHERE c.company_id = p_company
+                 AND c.line_id = public.tfai_uuid(p ->> 'line_id') ORDER BY c.version_no DESC LIMIT 1))
+$fn$;
+
 CREATE FUNCTION public.tfai_tool_classification_rule_set(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+DECLARE v jsonb;
 BEGIN
   PERFORM public.tfai_require('EDIT_DRAFT');
+  v := public.tfai_user_act('classification_rule_set', p);  -- R1B-REV-012: the user's decision, confirmed in the web app
+  IF v IS NOT NULL THEN RETURN v; END IF;
   RETURN public.tfai_class_rules_set_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
@@ -411,8 +434,13 @@ CREATE FUNCTION public.tfai_tool_line_classify(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
+DECLARE v jsonb;
 BEGIN
   PERFORM public.tfai_require('EDIT_DRAFT');
+  IF p ? 'class' THEN  -- R1B-REV-012: a line's class confirmed by the user, in the web app
+    v := public.tfai_user_act('line_classify', p);
+    IF v IS NOT NULL THEN RETURN v; END IF;
+  END IF;
   RETURN public.tfai_line_classify_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
@@ -453,7 +481,8 @@ REVOKE ALL ON FUNCTION public.tfai_line_out(text, text), public.tfai_class_rules
   public.tfai_line_classify_do(uuid, bigint, jsonb), public.tfai_line_class_history_do(uuid, uuid),
   public.tfai_class_worklist(uuid), public.tfai_tool_classification_rule_set(jsonb),
   public.tfai_tool_classification_rules_get(jsonb), public.tfai_tool_line_classify(jsonb),
-  public.tfai_tool_line_class_history(jsonb) FROM PUBLIC;
+  public.tfai_tool_line_class_history(jsonb), public.tfai_decision_subject_class_rules(uuid, jsonb),
+  public.tfai_decision_subject_line_class(uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_class_rules_get_do(uuid), public.tfai_class_rules_set_do(uuid, bigint, jsonb),
   public.tfai_line_classify_do(uuid, bigint, jsonb), public.tfai_line_class_history_do(uuid, uuid),
   public.tfai_class_worklist(uuid), public.tfai_tool_classification_rule_set(jsonb),
@@ -481,6 +510,10 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
   ('line_class_history', 'tfai_tool_line_class_history', 'DENY_LINE_CLASS_READ', NULL, NULL, true,
    'EDIT_DRAFT', false, true, '{line_id}',
    'Every classification version of one statement line with its basis, rule, reason, user and time.');
+
+INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES  -- R1B-REV-012
+  ('classification_rule_set', 'tfai_decision_subject_class_rules', 'WP-05'),
+  ('line_classify', 'tfai_decision_subject_line_class', 'WP-05');
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 24;
 UPDATE public.tfai_instance SET schema_head = 24;

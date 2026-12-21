@@ -79,7 +79,7 @@ def test_each_line_is_classed_by_a_rule_a_pairing_or_stays_unresolved(cw):
     bad = RULES + [{"contains": "PAYROLL", "class": "WAGES"}]
     res = i.call(bk.owner, "classification_rule_set", company_id=bk.cid, rules=bad, reason="Synthetic rules")
     assert (res["code"], res["field"], res["row"]) == ("E-INPUT", "class", 7), res
-    r = i.ok(bk.owner, "classification_rule_set", company_id=bk.cid, rules=RULES, reason="Synthetic first rules")
+    r = i.dok(bk.owner, "classification_rule_set", company_id=bk.cid, rules=RULES, reason="Synthetic first rules")
     assert (r["version_no"], r["unchanged"]) == (1, False)
     got = i.ok(bk.owner, "classification_rules_get", company_id=bk.cid)
     assert got["version_no"] == 1 and [x["rule_id"] for x in got["rules"]] == ["R1", "R2", "R3", "R4", "R5", "R6"]
@@ -138,11 +138,11 @@ def test_a_reclassification_is_a_new_version_with_reason_user_and_time(cw):
     assert i.code(bk.owner, "line_classify", company_id=bk.cid, line_id=misc, reason="Not sure",
                   **{"class": "UNRESOLVED"}) == "E-INPUT"
     assert current(i, misc) == ("UNRESOLVED", "NONE", None, 1)
-    r = i.ok(bk.owner, "line_classify", company_id=bk.cid, line_id=misc, reason="Courier charge, receipt on file",
+    r = i.dok(bk.owner, "line_classify", company_id=bk.cid, line_id=misc, reason="Courier charge, receipt on file",
              **{"class": "OPERATING_EXPENSE"})
     assert r["lines"][0]["changed"] and r["lines"][0]["version_no"] == 2
     # the user reclassifies again: version 3; every version stays readable
-    i.ok(bk.owner, "line_classify", company_id=bk.cid, line_id=misc, reason="Courier for the lathe: part of its cost",
+    i.dok(bk.owner, "line_classify", company_id=bk.cid, line_id=misc, reason="Courier for the lathe: part of its cost",
          **{"class": "CAPITAL_EXPENDITURE"})
     h = i.ok(bk.owner, "line_class_history", company_id=bk.cid, line_id=misc)["versions"]
     assert [(v["version_no"], v["class"], v["basis"]) for v in h] == [
@@ -150,14 +150,14 @@ def test_a_reclassification_is_a_new_version_with_reason_user_and_time(cw):
     assert h[2]["reason"] == "Courier for the lathe: part of its cost" and h[2]["set_by_id"] == bk.owner["id"]
     assert h[1]["set_at"] <= h[2]["set_at"]
     # the same confirmation again writes nothing
-    same = i.ok(bk.owner, "line_classify", company_id=bk.cid, line_id=misc, reason="Again",
+    same = i.dok(bk.owner, "line_classify", company_id=bk.cid, line_id=misc, reason="Again",
                 **{"class": "CAPITAL_EXPENDITURE"})
     assert same["lines"][0]["changed"] is False
     # a confirmation wins over a later rule; a rule change reclassifies the lines it now decides (new versions)
     rules2 = RULES + [{"contains": "MISC", "class": "OPERATING_EXPENSE"},
                       {"contains": "DEPOT EQUIPMENT", "class": "CAPITAL_EXPENDITURE"}]
     rules2[0] = {"contains": "OFFICE DEPOT 00", "direction": "OUT", "class": "OPERATING_EXPENSE"}
-    assert i.ok(bk.owner, "classification_rule_set", company_id=bk.cid, rules=rules2,
+    assert i.dok(bk.owner, "classification_rule_set", company_id=bk.cid, rules=rules2,
                 reason="Synthetic: desks are equipment")["version_no"] == 2
     out = i.ok(bk.usr, "line_classify", company_id=bk.cid, statement_id=cw["stmt"])
     changed = {x["line_id"]: (x["class"], x["rule_id"]) for x in out["lines"] if x["changed"]}

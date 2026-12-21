@@ -5,7 +5,8 @@ GRANT CREATE ON SCHEMA public TO tfai_svc;  -- CREATE OR REPLACE below needs it
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $chk$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_recon_run) OR EXISTS (SELECT 1 FROM public.tfai_line_fx) THEN
+  IF EXISTS (SELECT 1 FROM public.tfai_recon_run) OR EXISTS (SELECT 1 FROM public.tfai_line_fx)
+     OR EXISTS (SELECT 1 FROM public.tfai_user_decision WHERE tool IN ('line_fx_record', 'match_resolve')) THEN
     RAISE EXCEPTION 'E-RECON-HISTORY: reconciliation runs exist; the WP-05 increment C migration is not reversed';
   END IF;
 END
@@ -38,6 +39,8 @@ BEGIN
 END
 $fn$;
 DROP FUNCTION public.tfai_tool_line_fx_record(jsonb), public.tfai_line_fx_record_do(uuid, bigint, jsonb),
+  public.tfai_decision_subject_line_fx(uuid, jsonb), public.tfai_decision_subject_recon_items(uuid, jsonb),
+  public.tfai_recon_run_current(uuid, uuid), public.tfai_recon_material_sha(text, integer, text, jsonb, jsonb, jsonb),
   public.tfai_recon_fx(uuid, uuid, text, jsonb),
   public.tfai_tool_reconciliation_run(jsonb), public.tfai_recon_resolve_do(uuid, bigint, jsonb),
   public.tfai_recon_run_do(uuid, bigint, jsonb), public.tfai_recon_input_sha(jsonb),
@@ -48,6 +51,7 @@ DROP FUNCTION public.tfai_tool_line_fx_record(jsonb), public.tfai_line_fx_record
   public.tfai_recon_refs(text);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+DELETE FROM public.tfai_user_decision_tool WHERE tool IN ('line_fx_record', 'match_resolve');
 DELETE FROM public.tfai_tool WHERE name IN ('reconciliation_run', 'line_fx_record');
 UPDATE public.tfai_tool SET description = split_part(description, ' Reconciliation items (item_id', 1) WHERE name = 'match_resolve';
 DROP TABLE public.tfai_recon_decision;

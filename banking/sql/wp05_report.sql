@@ -16,8 +16,26 @@
 -- (its statement balance is in that currency): its unexplained difference is the sum of the unexplained parts.
 --
 -- State: STALE when the run's inputs changed since (a rerun is due; never exportable as final); COMPLETE when the
--- unexplained difference is 0.00, both balances are known and every line has a value in the functional currency;
--- otherwise INCOMPLETE with its reasons. Correction requests (FU-18, LED-008) come with WP-06.
+-- unexplained difference is 0.00, both balances are known, every amount is in the comparison currency and none of the
+-- gates below names a reason; otherwise INCOMPLETE with its reasons. Correction requests (FU-18, LED-008) come with
+-- WP-06.
+--
+-- Gates (R1B-REV-001, R1B-REV-002, R1B-REV-004), each a reason that keeps the report INCOMPLETE; none is netted away:
+--   STATEMENT_COVERAGE_GAP       a day of the month, from the account's first statement on, that no statement covers
+--   STATEMENT_BALANCE_MISMATCH   a statement of the month whose declared closing differs from its opening and lines
+--   STATEMENT_CONTINUITY         two consecutive statements of the month where the closing is not the next opening
+--   STATEMENT_EXCEPTIONS         a balance, continuity, changed or overlapping statement exception on a statement of the
+--                                month or its source that is not RESOLVED: open or only dispositioned, with its ids
+--   STATEMENT_SUPERSEDED         a statement whose source has a newer version (identity CHANGED) not yet imported
+--   UNCONFIRMED_MATCHES          a proposed match not yet confirmed or rejected
+--   OPEN_ITEMS                   an open bank-only, ledger-only or match-difference item, of the month or outstanding
+--                                from an earlier month, that is neither paired, dispositioned nor resolved later
+--   LEDGER_CURRENCY_MIXED        ledger rows in another currency than the comparison currency
+--   LEDGER_CURRENCY_UNSUPPORTED  no ledger row in the functional currency or the account's currency
+-- The arithmetic stays as BNK-014 states it (an identified bank-only item is shown, not unexplained); finality is
+-- gated item by item, so open items of opposite sign never net to a COMPLETE report. Items outstanding from earlier
+-- months are listed apart from the month's own items with their origin month; items resolved in a later month are
+-- listed with it.
 --
 -- The close checklist (WP-04) now fills each account's RECONCILIATION item from these states, month by month of its
 -- dates: SATISFIED when every month is COMPLETE. The WP-04 function is kept under the name tfai_close_checklist_wp04
@@ -53,21 +71,33 @@ DECLARE
   v_trans jsonb;
   v_exp int;
   v_fexp int;
+  v_cmp text;
+  v_me date;
+  v_from date;
+  v_gaps jsonb;
+  v_exc jsonb;
+  v_ids jsonb;
+  v_open_items jsonb;
+  v_unconf jsonb;
 BEGIN
   SELECT * INTO r FROM public.tfai_recon_run WHERE company_id = p_company AND id = p_run;
   SELECT * INTO acct FROM public.tfai_account WHERE company_id = p_company AND id = r.account_id;
   SELECT * INTO snap FROM public.tfai_ledger_snapshot WHERE company_id = p_company AND id = r.snapshot_id;
   v_func := coalesce(r.input ->> 'functional_currency', 'CAD');
-  v_foreign := acct.currency <> v_func;
+  v_cmp := coalesce(r.input ->> 'comparison_currency', v_func);  -- R1B-REV-002
+  v_foreign := acct.currency <> v_cmp;  -- the statement balance is not in the comparison currency: item by item
+  v_me := (r.month + interval '1 month')::date - 1;
   FOR it IN SELECT i.*, public.tfai_recon_item_state(i.company_id, i.id, i.class) AS st
               FROM public.tfai_recon_item i WHERE i.company_id = p_company AND i.run_id = p_run ORDER BY i.item_no LOOP
     IF it.evidence ? 'fx' THEN
       v_fxlines := v_fxlines || (SELECT jsonb_agg(f || jsonb_build_object('item_id', it.id))
                                    FROM jsonb_array_elements(it.evidence -> 'fx') f);
     END IF;
-    IF it.currency <> v_func THEN  -- a line without a value in the functional currency (FX_UNSUPPORTED)
-      v_unvalued := v_unvalued || jsonb_build_object('item_id', it.id, 'currency', it.currency,
-                                                     'amount', public.tfai_minor_decimal(it.bank_minor, it.currency));
+    IF it.currency <> v_cmp THEN  -- a line or row without a value in the comparison currency (R1B-REV-002)
+      v_unvalued := v_unvalued || jsonb_build_object('item_id', it.id, 'class', it.class, 'currency', it.currency,
+                                                     'amount', public.tfai_minor_decimal(
+                                                       CASE WHEN it.class = 'LEDGER_ONLY' THEN -it.ledger_minor
+                                                            ELSE it.bank_minor END, it.currency));
       CONTINUE;
     END IF;
     IF it.class = 'MATCHED_TOLERANCE' AND it.reason_class = 'FX_ROUNDING' THEN
@@ -77,7 +107,7 @@ BEGIN
     END IF;
     v_part := CASE
       WHEN it.st = 'REJECTED' THEN 0
-      WHEN it.st = 'DISPOSITIONED' THEN it.bank_minor - it.ledger_in_minor
+      WHEN it.st IN ('DISPOSITIONED', 'PAIRED') OR it.evidence ? 'resolved_later' THEN it.bank_minor - it.ledger_in_minor
       WHEN it.class = 'LEDGER_ONLY' THEN 0
       WHEN it.class = 'MATCH_DIFFERENCE' OR (it.class = 'MATCHED_TOLERANCE' AND it.st <> 'CONFIRMED')
         THEN it.bank_minor - it.ledger_in_minor - it.difference_minor
@@ -106,7 +136,60 @@ BEGIN
   END IF;
   IF r.statement_closing_minor IS NULL THEN v_reasons := v_reasons || 'STATEMENT_BALANCE_UNAVAILABLE'::text; END IF;
   IF NOT v_foreign AND r.ledger_balance_minor IS NULL THEN v_reasons := v_reasons || 'LEDGER_BALANCE_UNAVAILABLE'::text; END IF;
-  IF jsonb_array_length(v_unvalued) > 0 THEN v_reasons := v_reasons || 'FX_UNVALUED_LINES'::text; END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_unvalued) u WHERE u ->> 'class' <> 'LEDGER_ONLY') THEN
+    v_reasons := v_reasons || 'FX_UNVALUED_LINES'::text;
+  END IF;
+  IF r.input ->> 'ledger_currency_state' = 'UNSUPPORTED' THEN
+    v_reasons := v_reasons || 'LEDGER_CURRENCY_UNSUPPORTED'::text;
+  ELSIF r.input ->> 'ledger_currency_state' = 'MIXED'
+        OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_unvalued) u WHERE u ->> 'class' = 'LEDGER_ONLY') THEN
+    v_reasons := v_reasons || 'LEDGER_CURRENCY_MIXED'::text;
+  END IF;
+  -- R1B-REV-001: the statements of the month (the run's statements whose period meets the month)
+  SELECT min(s.period_start) INTO v_from FROM public.tfai_statement s
+   WHERE s.company_id = p_company AND s.id = ANY (r.statement_ids);
+  SELECT coalesce(jsonb_agg(to_char(d, 'YYYY-MM-DD') ORDER BY d), '[]') INTO v_gaps
+    FROM generate_series(greatest(r.month, coalesce(v_from, r.month)), v_me, interval '1 day') g(d)
+   WHERE NOT EXISTS (SELECT 1 FROM public.tfai_statement s WHERE s.company_id = p_company AND s.id = ANY (r.statement_ids)
+                        AND g.d::date BETWEEN s.period_start AND s.period_end);
+  IF jsonb_array_length(v_gaps) > 0 THEN v_reasons := v_reasons || 'STATEMENT_COVERAGE_GAP'::text; END IF;
+  IF EXISTS (SELECT 1 FROM public.tfai_statement s WHERE s.company_id = p_company AND s.id = ANY (r.statement_ids)
+                AND s.period_start <= v_me AND s.period_end >= r.month AND s.balance_state <> 'BALANCED') THEN
+    v_reasons := v_reasons || 'STATEMENT_BALANCE_MISMATCH'::text;
+  END IF;
+  IF EXISTS (SELECT 1 FROM (SELECT s.period_start, s.period_end, s.opening_minor, s.closing_minor,
+                                   lag(s.closing_minor) OVER (ORDER BY s.period_start, s.imported_at, s.id) prev_close,
+                                   lag(s.period_end) OVER (ORDER BY s.period_start, s.imported_at, s.id) prev_end
+                              FROM public.tfai_statement s WHERE s.company_id = p_company AND s.id = ANY (r.statement_ids)) q
+              WHERE q.period_start <= v_me AND q.period_end >= r.month AND q.prev_end >= r.month - 1
+                AND q.prev_close <> q.opening_minor) THEN
+    v_reasons := v_reasons || 'STATEMENT_CONTINUITY'::text;
+  END IF;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('exception_id', e.id, 'code', e.code, 'subject_type', e.subject_type,
+                                               'subject_id', e.subject_id, 'statement_id', s.id, 'source_id', s.source_id,
+                                               'status', public.tfai_exc_status(p_company, e.id, e.status))
+                            ORDER BY e.raised_at, e.id), '[]')
+    INTO v_exc
+    FROM public.tfai_statement s
+    JOIN public.tfai_exception e ON e.company_id = s.company_id AND e.status = 'OPEN'
+     AND e.code IN ('BALANCE_MISMATCH', 'CONTINUITY_GAP', 'STATEMENT_CHANGED', 'STATEMENT_OVERLAP')
+     AND ((e.subject_type = 'STATEMENT' AND e.subject_id = s.id) OR (e.subject_type = 'SOURCE' AND e.subject_id = s.source_id))
+   WHERE s.company_id = p_company AND s.id = ANY (r.statement_ids) AND s.period_start <= v_me AND s.period_end >= r.month;
+  IF jsonb_array_length(v_exc) > 0 THEN v_reasons := v_reasons || 'STATEMENT_EXCEPTIONS'::text; END IF;
+  IF EXISTS (SELECT 1 FROM public.tfai_statement s JOIN public.tfai_source_record n
+                ON n.company_id = s.company_id AND n.related_source_id = s.source_id AND n.identity_state = 'CHANGED'
+              WHERE s.company_id = p_company AND s.id = ANY (r.statement_ids) AND s.period_start <= v_me
+                AND s.period_end >= r.month) THEN
+    v_reasons := v_reasons || 'STATEMENT_SUPERSEDED'::text;
+  END IF;
+  SELECT coalesce(jsonb_agg(i.id ORDER BY i.item_no), '[]') INTO v_unconf FROM public.tfai_recon_item i
+   WHERE i.company_id = p_company AND i.run_id = p_run
+     AND public.tfai_recon_item_state(i.company_id, i.id, i.class) = 'PROPOSED';
+  IF jsonb_array_length(v_unconf) > 0 THEN v_reasons := v_reasons || 'UNCONFIRMED_MATCHES'::text; END IF;
+  SELECT coalesce(jsonb_agg(i.id ORDER BY i.item_no), '[]') INTO v_open_items FROM public.tfai_recon_item i
+   WHERE i.company_id = p_company AND i.run_id = p_run AND i.class IN ('BANK_ONLY', 'LEDGER_ONLY', 'MATCH_DIFFERENCE')
+     AND NOT i.evidence ? 'resolved_later' AND public.tfai_recon_item_state(i.company_id, i.id, i.class) = 'OPEN';
+  IF jsonb_array_length(v_open_items) > 0 THEN v_reasons := v_reasons || 'OPEN_ITEMS'::text; END IF;
   IF v_unexpl IS NOT NULL AND v_unexpl <> 0 THEN v_reasons := v_reasons || 'UNEXPLAINED_DIFFERENCE'::text; END IF;
   v_state := CASE WHEN p_stale THEN 'STALE' WHEN cardinality(v_reasons) = 0 AND v_unexpl = 0 THEN 'COMPLETE'
                   ELSE 'INCOMPLETE' END;
@@ -114,16 +197,24 @@ BEGIN
     'account_id', r.account_id, 'month', to_char(r.month, 'YYYY-MM'), 'account_currency', acct.currency,
     'functional_currency', v_func, 'run_id', r.id, 'run_no', r.run_no, 'run_at', r.created_at,
     'state', v_state, 'exportable_as_final', v_state = 'COMPLETE', 'reasons', to_jsonb(v_reasons),
+    'comparison_currency', v_cmp,
+    'gates', jsonb_build_object('coverage_gap_days', v_gaps, 'statement_exceptions', v_exc,
+                                'unconfirmed_matches', v_unconf, 'open_items', v_open_items,
+                                'held_imports', (SELECT coalesce(jsonb_agg(jsonb_build_object('exception_id', e.id,
+                                                   'source_id', e.subject_id) ORDER BY e.raised_at, e.id), '[]')
+                                                   FROM public.tfai_exception e WHERE e.company_id = p_company
+                                                    AND e.code = 'INCOMPLETE_STATEMENT' AND e.status = 'OPEN')),
     'statement', jsonb_build_object('closing', public.tfai_minor_decimal(r.statement_closing_minor, acct.currency),
                                     'closing_minor', r.statement_closing_minor, 'currency', acct.currency,
                                     'statement_ids', to_jsonb(r.statement_ids)),
     'ledger', jsonb_build_object('account_code', r.ledger_account_code,
-                                 'balance', public.tfai_minor_decimal(r.ledger_balance_minor, v_func),
+                                 'balance', public.tfai_minor_decimal(r.ledger_balance_minor, v_cmp),
+                                 'currency', v_cmp,
                                  'balance_minor', r.ledger_balance_minor, 'balance_state', r.ledger_balance_state,
                                  'snapshot_id', r.snapshot_id, 'as_of', snap.as_of,
                                  'age_days', current_date - snap.as_of::date),
     'balance_difference', CASE WHEN NOT v_foreign THEN public.tfai_minor_decimal(
-                            r.statement_closing_minor - r.ledger_balance_minor, v_func) END,
+                            r.statement_closing_minor - r.ledger_balance_minor, v_cmp) END,
     'classes', (SELECT coalesce(jsonb_agg(jsonb_build_object(
                    'class', q.class, 'currency', q.currency, 'count', q.n,
                    'bank', public.tfai_minor_decimal(q.b, q.currency), 'ledger', public.tfai_minor_decimal(q.l, q.currency),
@@ -135,13 +226,19 @@ BEGIN
     'timing_differences', public.tfai_recon_report_items(p_company, p_run, 'TIMING_DIFFERENCE'),
     'bank_only', public.tfai_recon_report_items(p_company, p_run, 'BANK_ONLY'),
     'ledger_only', public.tfai_recon_report_items(p_company, p_run, 'LEDGER_ONLY'),
+    'outstanding_prior', (SELECT coalesce(jsonb_agg(public.tfai_recon_item_json(i.company_id, i.id) ORDER BY i.item_no), '[]')
+                            FROM public.tfai_recon_item i WHERE i.company_id = p_company AND i.run_id = p_run
+                             AND i.evidence ? 'outstanding'),
+    'resolved_later', (SELECT coalesce(jsonb_agg(public.tfai_recon_item_json(i.company_id, i.id) ORDER BY i.item_no), '[]')
+                         FROM public.tfai_recon_item i WHERE i.company_id = p_company AND i.run_id = p_run
+                          AND i.evidence ? 'resolved_later'),
     'match_differences', public.tfai_recon_report_items(p_company, p_run, 'MATCH_DIFFERENCE'),
     'tolerance_matches', public.tfai_recon_report_items(p_company, p_run, 'MATCHED_TOLERANCE'),
     'fx', jsonb_build_object('lines', v_fxlines, 'exchange_differences', v_xd,
                              'exchange_difference', public.tfai_minor_decimal(v_xd_total, v_func),
                              'unvalued', v_unvalued, 'statement_translation', v_trans),
-    'explained', public.tfai_minor_decimal(v_expl, v_func),
-    'unexplained', public.tfai_minor_decimal(v_unexpl, v_func), 'unexplained_minor', v_unexpl,
+    'explained', public.tfai_minor_decimal(v_expl, v_cmp),
+    'unexplained', public.tfai_minor_decimal(v_unexpl, v_cmp), 'unexplained_minor', v_unexpl,
     'correction_requests', '[]'::jsonb, 'correction_requests_delivered_by', 'WP-06');
 END
 $fn$;
