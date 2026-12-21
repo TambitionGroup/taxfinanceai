@@ -10,6 +10,20 @@ MAINTENANCE.
 ``--state`` prints the applied migrations and the schema head as JSON (``release/rollback.sh`` compares them with
 the state recorded before the upgrade).
 
+Two read-only checks (REL-R1-REV-007, REL-R1-REV-008; release/upgrade.md P-3, P-7), each in a READ ONLY transaction
+that is rolled back, printing counts only, never a name or a value:
+
+* ``--users``, as ``tfai_svc`` on the Operator connection (no backup role needed, so ``release/upgrade.sh`` runs it at
+  PREFLIGHT, before anything is written): refuses with ``E-SECOND-USER`` when more than one account is active or holds
+  an active membership (P-3), and with ``E-UPGRADE-INVENTORY`` when ``tfai_svc`` cannot read those tables whole.
+* ``--inventory``, through the backup reading role (``TFAI_BACKUP_DB_URL``; R0's company tables give ``tfai_svc`` no
+  policy, so only a role that row security does not limit sees every company's rows): the same account check, the
+  companies, the setup rows and the rows of every business table (documents, statements, ledger exports, records,
+  events, proposals, working papers, exports, tasks). With ``--expect-companies N`` it refuses with
+  ``E-UPGRADE-NOT-EMPTY`` unless there are exactly N companies and no business row: the check of an installation meant
+  to hold no Owner data. ``release/upgrade.sh`` runs it after ROLES, before the fence (INVENTORY), and again under the
+  fence after BACKUP (FENCED_INVENTORY).
+
 Test seam (disposable ``tfai_test_*`` databases only, ignored elsewhere): ``TFAI_UPGRADE_FAULT=fail_after:<app>.<name>``
 raises after that migration is applied inside the transaction; ``hang_after:<app>.<name>`` writes
 ``UPGRADE_HANGING`` and waits inside the open transaction so that a test can kill the process."""
@@ -35,6 +49,102 @@ def applied_state(alias):
     return {"applied": applied, "schema_head": row[0] if row else None, "mode": row[1] if row else None}
 
 
+# The R0 tables (tag v0.1.0-phase1) and the later ones that hold an Owner's documents, financial records or work. A
+# table missing from the database is skipped (an older schema); every listed table that exists is counted.
+BUSINESS_TABLES = (
+    "tfai_source_batch", "tfai_source_record", "tfai_source_text", "tfai_verification_receipt", "tfai_custody_binding",
+    "tfai_custody_observation", "tfai_statement", "tfai_txn_line", "tfai_ledger_snapshot", "tfai_ledger_row",
+    "tfai_manual_record", "tfai_manual_match", "tfai_economic_event", "tfai_event_member", "tfai_proposal",
+    "tfai_proposal_version", "tfai_posting_attestation", "tfai_readback", "tfai_workpaper", "tfai_workpaper_line",
+    "tfai_invoice_of_record", "tfai_invoice_delivery", "tfai_export", "tfai_export_item", "tfai_export_entry",
+    "tfai_delivery_attestation", "tfai_cpa_conclusion", "tfai_task", "tfai_task_run",
+    # R1a and R1b part 1
+    "tfai_native_source", "tfai_source_derived", "tfai_extraction_record", "tfai_extracted_value", "tfai_opening_baseline",
+    "tfai_recon_run", "tfai_recon_item", "tfai_ledger_report", "tfai_ledger_report_line", "tfai_ledger_detail_line",
+    "tfai_ledger_aging_line", "tfai_supplier_document", "tfai_reference_document", "tfai_cpa_adjustment")
+SETUP_TABLES = ("tfai_membership", "tfai_account")
+# the P-3 check as tfai_svc needs these two tables whole: row security off, or a permissive policy for tfai_svc (or
+# PUBLIC) that reads every row, and no restrictive policy that applies to it
+USER_TABLES = ("auth_user", "tfai_membership")
+RLS_GAPS = """
+SELECT c.relname FROM pg_class c
+ WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY(%s) AND c.relrowsecurity
+   AND (NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polpermissive AND p.polcmd IN ('*', 'r')
+                     AND (0 = ANY(p.polroles) OR 'tfai_svc'::regrole::oid = ANY(p.polroles))
+                     AND pg_get_expr(p.polqual, p.polrelid) = 'true')
+        OR EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND NOT p.polpermissive AND p.polcmd IN ('*', 'r')
+                     AND (0 = ANY(p.polroles) OR 'tfai_svc'::regrole::oid = ANY(p.polroles))))
+ ORDER BY 1
+"""
+USERS_SQL = ("SELECT (SELECT count(*) FROM public.auth_user WHERE is_active), "
+             "(SELECT count(DISTINCT user_id) FROM public.tfai_membership WHERE status = 'ACTIVE')")
+
+
+def _second_user(active, members):
+    if active > 1 or members > 1:
+        return (f"E-SECOND-USER: {members} accounts hold ACTIVE memberships and {active} accounts are active; one user "
+                "per installation (FSD 1.0 FU-35). Revoke the other memberships and deactivate those accounts first "
+                "(release/upgrade.md P-3). Nothing was changed")
+    return None
+
+
+def users(alias):
+    """P-3 before anything is written (no backup role needed): as tfai_svc in a READ ONLY transaction rolled back."""
+    with transaction.atomic(using=alias):
+        with connections[alias].cursor() as cur:
+            cur.execute("SET TRANSACTION READ ONLY")
+            cur.execute("SET LOCAL ROLE tfai_svc")
+            cur.execute(RLS_GAPS, [list(USER_TABLES)])
+            gaps = [r[0] for r in cur.fetchall()]
+            active = members = None
+            if not gaps:
+                cur.execute(USERS_SQL)
+                active, members = cur.fetchone()
+        transaction.set_rollback(True, using=alias)
+    report = {"users_active": active, "member_users_active": members, "uncountable": gaps}
+    error = (f"E-UPGRADE-INVENTORY: these tables cannot be read completely as tfai_svc: {', '.join(gaps)}" if gaps
+             else _second_user(active, members))
+    report["result"] = error.split(":", 1)[0] if error else "OK"
+    return report, error
+
+
+def inventory(expect_companies=None):
+    """Read-only counts (no names, no values) through the backup reading role, which row security does not limit
+    (operations/backup.py: a superuser, a BYPASSRLS login or the Operator login through tfai_bk_owner); returns
+    (report, error or None)."""
+    from operations.backup import BackupError, backup_db_url, read_as_backup_owner
+    import psycopg
+    try:
+        with psycopg.connect(backup_db_url()) as db:
+            db.execute("SET TRANSACTION READ ONLY")
+            read_as_backup_owner(db)
+            whole = db.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user").fetchone()[0]
+            if not whole:
+                raise BackupError("E-UPGRADE-INVENTORY: the backup reading role does not bypass row security")
+            listed = ("tfai_company",) + SETUP_TABLES + BUSINESS_TABLES
+            present = {r[0] for r in db.execute(
+                "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') "
+                "AND relname = ANY(%s)", [list(listed)]).fetchall()}
+            active, members = db.execute(USERS_SQL).fetchone()
+            counts = {t: db.execute(f'SELECT count(*) FROM public."{t}"').fetchone()[0] for t in listed if t in present}
+            db.rollback()
+    except (BackupError, psycopg.Error) as e:
+        msg = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+        return {"result": "E-UPGRADE-INVENTORY"}, (msg if msg.startswith("E-") else f"E-UPGRADE-INVENTORY: {msg}")
+    business = {t: counts[t] for t in BUSINESS_TABLES if t in counts}
+    report = {"users_active": active, "member_users_active": members, "companies": counts.get("tfai_company"),
+              "setup_rows": {t: counts[t] for t in SETUP_TABLES if t in counts}, "business_rows": business,
+              "business_rows_total": sum(business.values()), "expect_companies": expect_companies}
+    error = _second_user(active, members)
+    if not error and expect_companies is not None and (report["companies"] != expect_companies
+                                                       or report["business_rows_total"]):
+        error = (f"E-UPGRADE-NOT-EMPTY: {report['companies']} companies (expected {expect_companies}) and "
+                 f"{report['business_rows_total']} business rows (expected 0); the installation holds data the "
+                 "no-data plan does not cover (release/upgrade.md P-7). Nothing was changed")
+    report["result"] = error.split(":", 1)[0] if error else "OK"
+    return report, error
+
+
 def _fault(alias):
     spec = os.environ.get("TFAI_UPGRADE_FAULT", "")
     if not spec or not connections[alias].settings_dict["NAME"].startswith("tfai_test_"):
@@ -48,12 +158,27 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--state", action="store_true", help="print the applied migrations and schema head")
+        parser.add_argument("--users", action="store_true",
+                            help="read-only, as tfai_svc: one active account (P-3)")
+        parser.add_argument("--inventory", action="store_true",
+                            help="read-only, through the backup reading role: active accounts, companies and "
+                                 "business-table row counts (P-3, P-7)")
+        parser.add_argument("--expect-companies", type=int, default=None,
+                            help="with --inventory: refuse unless exactly this many companies and no business row")
 
     def handle(self, *args, **opts):
         alias = operator_alias()
         if opts["state"]:
             self.stdout.write(json.dumps(applied_state(alias), sort_keys=True))
             return
+        if opts["users"] or opts["inventory"]:
+            report, error = users(alias) if opts["users"] else inventory(opts["expect_companies"])
+            self.stdout.write(json.dumps(report, sort_keys=True))
+            if error:
+                raise CommandError(error)
+            return
+        if opts["expect_companies"] is not None:
+            raise CommandError("--expect-companies goes with --inventory")
         before = applied_state(alias)
         if before["mode"] != "MAINTENANCE":
             raise CommandError(f"E-NOT-MAINTENANCE: instance mode is {before['mode']}; release/upgrade.sh turns the "

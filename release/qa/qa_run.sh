@@ -267,6 +267,9 @@ unset QA_ERR QA_PW
 AGE_PUB="unused-qa-no-backup"; AGE_KEY="/dev/null"
 export TFAI_PYTHON="$PY" TFAI_DB_HOST="$DB_HOST" TFAI_DB_PORT="$DB_PORT" TFAI_PG_SUPER_URL="$OWNER_URL"
 export TFAI_BACKUP_RECIPIENT="$AGE_PUB" TFAI_BACKUP_IDENTITY="$AGE_KEY"
+# REL-R1-REV-008: upgrade.sh checks the production Worker configuration at PREFLIGHT; the QA databases (tfai_qa_*) skip
+# it, as the QA Worker is configured by this script's WORKER phase
+export TFAI_UPGRADE_WORKER_CONFIG=QA_SKIP
 STAMP="$(date -u +%m%d%H%M)"
 
 # R1A-REV-003: R0's ops/install_local.sh (tag v0.1.0-phase1, frozen) gives psql the two role passwords as -v switches,
