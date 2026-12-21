@@ -286,13 +286,19 @@ def test_the_rollback_rehearsal_restores_from_a_retained_branch_and_stops_before
     start = text.index('if [ "$MODE" = "--rollback-rehearsal" ]; then\n  step "4/10 ROLLBACK REHEARSAL')
     block = text[start:text.index("# ---------------------------------------------------------------- 4. upgrade")]
     assert start < text.index('step "4/10 UPGRADE')
-    order = ["r0_world rr", "branches create --name $PRE --parent <rehearsal branch> --no-compute", "export TFAI_UPGRADE_EXPECT_COMPANIES=1",
-             'upgrade_archived "$DB_RR"', "branches restore <rehearsal branch> $PRE --preserve-under-name $KEEP",
-             'RESTORED="$(state_of "$DB_RR"', "qa_seed.py\" write", 'cd "$TMP/r0/worker"',
+    # REL-R1-VER-004: the retained branch is made at the upgrade's RESTORE_POINT step, under the fence; the restored
+    # R0 is fenced and R0's own command turns the fence off
+    order = ["r0_world rr", "export TFAI_UPGRADE_EXPECT_COMPANIES=1",
+             "branches create --name $PRE --parent <rehearsal branch> --no-compute",
+             'TFAI_UPGRADE_RESTORE_POINT="$PRE"', "bash release/upgrade.sh ) \\\n    </dev/tty",
+             'grep -q "STEP RESTORE_POINT OK" "$RUN/upgrade_rr/steps.log"',
+             "branches restore <rehearsal branch> $PRE --preserve-under-name $KEEP",
+             'FENCED="$RESTORED"', "r0_op tfai_maintenance --off",
+             'RESTORED="$(state_of "$DB_RR")"', "qa_seed.py\" write", 'cd "$TMP/r0/worker"',
              "branches add-compute $KEEP --type read_write", "TFAI-QA-ROLLBACK-REHEARSAL v1", "exit $?"]
     at = [block.index(s) for s in order]
     assert at == sorted(at)
-    for check in ("restored_equals_r0_world", "restored_schema_head_4", "binding_kept", "r0_tool_call_authorized",
+    for check in ("restore_point_made_under_the_fence", "restored_equals_r0_world", "restored_schema_head_4", "binding_kept", "r0_tool_call_authorized",
                   "r0_worker_healthz", "upgraded_database_preserved"):
         assert f"{check}:" in block
     assert block.count("npx wrangler deploy --config \"$CFG\"") == 1 and '--arg name "$WORKER_NAME"' in block
