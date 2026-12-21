@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.11 (2026-12-16) |
+| Revision | 0.12 (2026-12-21) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -223,6 +223,14 @@ The Owner approved the thirteen decisions of TFAI-RB-03 §3 as recommended ("按
 |---|---|---|---|---|
 | OD-071 | "我要做什么？需求和架构不再审了，只审核功能，然后就进入开发" ("What do I need to do? Requirements and architecture are not reviewed again; only the functional design is reviewed, then development starts.") | D-03 (review scope narrowed from "the OR amendments and the consolidated FSD" to the functional design) | Independent review of FSD 1.0 and its acceptance criteria only; the register, Product Master BRS, roadmap and architecture enter baseline v1.0 on the Owner's approval without another independent review; development starts after that approval under D-13 | APPLIED |
 
+### 3.15 Interface language (2026-12-21 00:19 UTC)
+
+Asked whether the web and PWA interface shows Chinese or English alone or both at once, the Owner answered in the project chat. The baseline had no interface-language requirement (FSD 1.0 asks only that each message be in plain language; the field rules and messages exist in English only).
+
+| ID | Directive (the Owner's words, then translation) | Amends | Derived | State |
+|---|---|---|---|---|
+| OD-072 | "PWA和网页界面中英二选一，内部只有英文" ("The PWA and the web interface offer Chinese or English, one of the two at a time; internally English only.") | OD-044, OD-047, OD-061 (interface); the repository-English rule is unchanged | A language switch in the PWA and the web views (English or Simplified Chinese, one shown at a time, the user's choice kept); labels, prompts, validation and error messages, help text and generated user-facing views in the chosen language; everything internal stays English only: stored data, codes and error codes, tool names and parameters, logs, audit records, the repository and its documents. Placed in the PWA work of R1b part 2 (WP-08, not yet authorized); the FSD and the field rule table gain the Chinese texts when that packet is planned | RECORDED |
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -268,3 +276,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | 0.9 | 2026-12-12 | OD-052…OD-057 recorded from the Owner's consolidated instruction on the Codex review TFAI-RR-S3-CODEX-001 (13:25 UTC); OD-025 and OD-028 amended by OD-052 (CPA authorization record-only), AI-026/NFR-018 provider authorization amended by OD-053 |
 | 0.10 | 2026-12-16 | OD-058…OD-070 recorded from the Owner requirements OR-01…OR-13 of the re-baseline (05:06 UTC); decisions D-01…D-13 (10:02 UTC) referenced in §3.13. OD-003 amended by OD-070 (one user role); OD-045/OD-048 file format amended by OD-062 |
 | 0.11 | 2026-12-16 | OD-071 recorded from the Owner's message of 11:23 UTC: baseline v1.0 review limited to the functional design (narrows D-03) |
+| 0.12 | 2026-12-21 | OD-072 recorded from the Owner's message of 00:19 UTC: Chinese or English interface (one at a time), internal English only; placed in R1b part 2 (WP-08) |
