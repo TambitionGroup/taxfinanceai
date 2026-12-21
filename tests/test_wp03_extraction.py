@@ -197,19 +197,21 @@ def test_a_failed_check_leaves_the_values_extracted_with_the_check_named(xw):
     ok(confirm(xw, rec))
     assert xw["inst"].sql("SELECT count(*) FROM tfai_exception WHERE evidence_refs->>'record_id' = %s "
                           "AND status = 'OPEN'", [rec["record_id"]]) == [(2,)]
+    # each further reading below is of another source: a second reading of the same source with other values is a
+    # fact conflict (FU-5, WP-04 increment B), not a new record
     # FORMAT: an amount that is not an amount, a date that is not a date
-    rec = ok(submit(xw, src, values=[val("opening_balance", "1,000"), val("period_start", "2026-02-30"),
+    rec = ok(submit(xw, source(xw), values=[val("opening_balance", "1,000"), val("period_start", "2026-02-30"),
                                      val("closing_balance", "10.00"), val("period_end", "2026-03-31")]))
     assert {f["check"]: f["keys"] for f in rec["validation"]["failed"]}["FORMAT"] == ["opening_balance", "period_start"]
     # a statement without its balances and period
-    rec = ok(submit(xw, src, values=[val("line.1.amount", "5.00")]))
+    rec = ok(submit(xw, source(xw), values=[val("line.1.amount", "5.00")]))
     assert {f["check"]: sorted(f["keys"]) for f in rec["validation"]["failed"]} == {
         "REQUIRED": ["closing_balance", "opening_balance", "period_end", "period_start"]}
     # an invoice: subtotal + tax = total within 0.01
     inv = [val("subtotal", "100.00"), val("tax_amount", "13.00"), val("total", "113.01")]
-    assert ok(submit(xw, src, kind="INVOICE", values=inv))["validation"]["failed"] == []
+    assert ok(submit(xw, source(xw), kind="INVOICE", values=inv))["validation"]["failed"] == []
     inv[2] = val("total", "113.02")
-    assert ok(submit(xw, src, kind="INVOICE", values=inv))["validation"]["failed"][0]["check"] == "TOTALS"
+    assert ok(submit(xw, source(xw), kind="INVOICE", values=inv))["validation"]["failed"][0]["check"] == "TOTALS"
 
 
 @pytest.mark.req("INT-003")
@@ -247,6 +249,7 @@ def test_classification_needs_content_evidence_and_unclassified_content_raises_a
     assert refused(submit(xw, src, classification={"kind": "PAYSTUB", "evidence": ["x"]})) == "E-INPUT-CLASSIFICATION"
     rec = ok(submit(xw, src))
     assert rec["classification"]["hints"]["file_name"] == "receipt_march.pdf"  # a hint only, the kind is the content's
+    src = source(xw, name="receipt_april.pdf")  # another source: a second reading of the first one would conflict
     rec = ok(submit(xw, src, classification={"kind": "UNCLASSIFIED"}, values=[{"key": "document_type", "absent": True}]))
     assert rec["kind"] == "UNCLASSIFIED" and rec["exception_id"]
     assert xw["inst"].sql("SELECT code, subject_type, subject_id::text, evidence_refs->>'record_id' FROM tfai_exception "
@@ -495,6 +498,7 @@ UNGUARDED = {
     "tfai_root_versions_current", "tfai_runtime_write_open", "tfai_validity_invalidate", "tfai_web_login_begin",
     "tfai_web_login_take", "tfai_web_session_close", "tfai_web_session_get", "tfai_web_session_open",
     "tfai_web_session_verify",
+    "tfai_user_decision_gate",  # R1B-REV-012: a boolean about this transaction's own dry run; reads no company's data
 }
 
 
@@ -595,11 +599,11 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
                      "WHERE conname = 'tfai_workpaper_line_source_type_check')) > 0, "
                      "has_table_privilege('tfai_svc', 'public.tfai_currency', 'SELECT')")[0]
 
-    assert state() == ("16", 2, 3, 3, True, True, True, True)  # increments B to F (0010 to 0014) on top
+    assert state() == ("22", 2, 3, 3, True, True, True, True)  # increments B to F (0010 to 0014) and WP-04 A-G on top
     res = t.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("10", 0, 0, 0, False, False, False, False)
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_extract%%'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("16", 2, 3, 3, True, True, True, True)
+    assert state() == ("22", 2, 3, 3, True, True, True, True)

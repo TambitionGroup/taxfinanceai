@@ -567,3 +567,56 @@ describe('H-2 §13 web approval application', () => {
     assert.deepEqual(ch, [{ channel: 'MCP', client: clientId }]);
   });
 });
+
+// ---------------------------------------------------------------- WP-04 increment F (FU-16, FU-20; CLS-001)
+// The Worker adds nothing to the WP-04 tools: the catalogue entry, the result and a refusal with its detail are the
+// database's. A synthetic fiscal period FY2031 of the fixture company (inserted with foreign keys off, far from the
+// fixture's own dates) carries the close checklist and one year status step.
+const WP04_TOOLS = ['fiscal_period_list', 'intake_run_start', 'intake_run_status', 'intake_run_close', 'coverage_report',
+  'expected_document_mark', 'knowledge_regenerate', 'knowledge_get', 'trial_balance_import', 'reference_register',
+  'reference_link_record', 'reference_list', 'opening_baseline_evaluate', 'opening_baseline_get', 'close_checklist',
+  'year_status_transition'];
+
+describe('WP-04 tools through the Worker', () => {
+  test('each WP-04 tool is listed as the database catalogue states it', async () => {
+    const listed = new Map((await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => [t.name, t]));
+    const rows = await superQuery('SELECT name, description, read_only FROM tfai_tool WHERE name = ANY($1)', [WP04_TOOLS]);
+    assert.equal(rows.length, WP04_TOOLS.length);
+    for (const r of rows) {
+      const t = listed.get(r.name);
+      assert.ok(t, r.name);
+      assert.deepEqual([t.description, t.annotations.readOnlyHint], [r.description, r.read_only], r.name);
+    }
+  });
+  test('the close checklist and a year status step pass through unchanged, a refusal with the items it names', async () => {
+    const cid = FX.company_id;
+    await superQuery(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no)
+      VALUES ('${cid}', 'FY2031-12-31', '2031-01-01', '2031-12-31', 'REGULAR', 'OPEN', 'REGULAR', 1); COMMIT`);
+    const at = { company_id: cid, period_date: '2031-06-15' };
+    const chk = (await tool(owner, 'close_checklist', at)).structuredContent;
+    assert.equal(chk.ok, true, JSON.stringify(chk));
+    assert.deepEqual([chk.scope, chk.period.label, chk.year_status, chk.history], ['YEAR', 'FY2031-12-31', 'OPEN', []]);
+    assert.match(chk.checklist_sha256, /^[0-9a-f]{64}$/);
+    assert.deepEqual([chk.items[0].item, chk.items.at(-1).item], ['COVERAGE', 'HIGH_CRITICAL_EXCEPTIONS']);
+    assert.deepEqual((await tool(owner, 'close_checklist', at)).structuredContent, chk);  // deterministic
+    const month = (await tool(owner, 'close_checklist', { ...at, month: '2031-02' })).structuredContent;
+    assert.deepEqual([month.scope, month.from, month.to], ['MONTH', '2031-02-01', '2031-02-28']);
+    const bad = await tool(owner, 'close_checklist', { ...at, month: '2032-01' });
+    assert.deepEqual([bad.isError, bad.structuredContent.code, bad.structuredContent.field], [true, 'E-INPUT', 'month']);
+    const next = chk.transitions[0];
+    assert.equal(next.to_state, 'INTAKE_COMPLETE');
+    const step = await tool(owner, 'year_status_transition', { ...at, to_state: 'INTAKE_COMPLETE',
+      checklist_sha256: chk.checklist_sha256 });
+    // the fixture company's account has no FY2031 statement: the coverage blocks the step, and the refusal names it
+    assert.equal(next.allowed, false);
+    assert.equal(next.blocking[0].item, 'COVERAGE');
+    assert.deepEqual([step.isError, step.structuredContent.code], [true, 'E-CLOSE-CHECKLIST']);
+    assert.deepEqual(step.structuredContent.items, next.blocking);
+    assert.equal((await tool(owner, 'close_checklist', at)).structuredContent.history.length, 0);  // nothing recorded
+    const stale = await tool(owner, 'year_status_transition', { ...at, to_state: 'INTAKE_COMPLETE',
+      checklist_sha256: '0'.repeat(64) });
+    assert.deepEqual([stale.structuredContent.code, stale.structuredContent.field], ['E-CHECKLIST-CHANGED', 'checklist_sha256']);
+    assert.equal((await tool(stranger, 'close_checklist', at)).isError, true);
+  });
+});

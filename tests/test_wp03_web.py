@@ -189,7 +189,7 @@ def test_the_migration_is_reversible(vw):
                         "md5(pg_get_functiondef('public.tfai_extraction_get_do(uuid,jsonb)'::regprocedure))")[0]
 
     fwd = state()
-    assert fwd[:3] == (16, "{record_id,source_id,review}", True)
+    assert fwd[:3] == (22, "{record_id,source_id,review}", True)
     res = inst.manage("migrate", "--database", "operator", "sources", "0013_wp03_formats", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     back = state()

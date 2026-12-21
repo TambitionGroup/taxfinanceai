@@ -78,6 +78,10 @@
   "checklist_ontario": {
    "effect": "READ"
   },
+  "close_checklist": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 §19 (CLS-001): the close checklist of a fiscal period or one month of it, each item with its state and evidence, the year status, the next transitions with the items that block them and the checklist hash"
+  },
   "company_create": {
    "effect": "CONFIGURE"
   },
@@ -89,6 +93,10 @@
   },
   "company_release": {
    "effect": "DECISION"
+  },
+  "coverage_report": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 (YIN-002, YIN-005): the expected documents of one fiscal period with their states, the counts per kind, the pipeline counts and the open gap and statement-check exceptions"
   },
   "cpa_authorization_draft": {
    "effect": "READ"
@@ -103,6 +111,17 @@
    "effect": "USER_ATTESTATION"
   },
   "custody_status": {
+   "effect": "READ"
+  },
+  "decision_confirm": {
+   "effect": "DECISION",
+   "note": "R1B-REV-012: web channel only; the user confirms one pending user-reserved decision that an AI host proposed (bound to its tool, input, subject and dry-run preview); the tool then acts in the user's channel; nothing is posted, paid or filed"
+  },
+  "decision_decline": {
+   "effect": "DECISION",
+   "note": "R1B-REV-012: web channel only; the user declines one pending decision; nothing is done"
+  },
+  "decision_list": {
    "effect": "READ"
   },
   "delivery_attest": {
@@ -152,6 +171,10 @@
    "effect": "CONFIGURE",
    "note": "WP-03 FU-21 (EXC-001): raises the risk at which an exception code of the selected company is opened, never below the product floor; applies to exceptions opened afterwards"
   },
+  "expected_document_mark": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (YIN-002): marks one expected document of an open fiscal period NOT_APPLICABLE with the user's reason, or clears the mark; nothing is posted, paid or filed"
+  },
   "export_open": {
    "effect": "EXPORT_TO_USER",
    "note": "Freezes an export package; the Owner-run Operator command writes it to the Owner's own Drive."
@@ -179,6 +202,10 @@
    "effect": "READ",
    "note": "WP-03 FU-32 (NFR-021, DOC-005): the trace of one workpaper line figure of the selected company and its chain to the source document, its SHA-256 and its custody copy revision"
   },
+  "fiscal_period_list": {
+   "effect": "READ",
+   "note": "WP-04 FU-5 (TAX-002, YIN-009): the fiscal periods of the selected company derived from its accepted settings (start, end, kind, status, reason), and the one period a given date belongs to"
+  },
   "full_export": {
    "effect": "EXPORT_TO_USER"
   },
@@ -193,8 +220,28 @@
    "effect": "RECORD",
    "note": "WP-02 FU-1/FU-2 (INT-016, YIN-006): records an on-demand intake request that the agent K4 runs in the Owner's own Drive; registration of source files only, nothing is moved out of the Owner's Drive, posted, paid or filed"
   },
+  "intake_run_close": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (YIN-003): closes a run and keeps its summary; a RE_INTAKE run reports what changed against the run it repeats"
+  },
+  "intake_run_start": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (YIN-001, YIN-010): starts a Yearly-Intake run for one fiscal period of the selected company and asks the bound agent to register the Inbox for that year; registration and reading only"
+  },
+  "intake_run_status": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 (YIN-001): a run's documents in its window, the period each belongs to by its own date, the counts and the domains R1 does not deliver"
+  },
   "intake_status": {
    "effect": "READ"
+  },
+  "knowledge_get": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 (YIN-005): the selected company's knowledge, latest or named version"
+  },
+  "knowledge_regenerate": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (YIN-005): regenerates the selected company's knowledge from its own evidence only; deterministic, no AI generation"
   },
   "ledger_designate": {
    "effect": "CONFIGURE"
@@ -211,6 +258,14 @@
   "match_resolve": {
    "effect": "RECORD",
    "note": "Resolves a difference inside the product; nothing is posted."
+  },
+  "opening_baseline_evaluate": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (SET-011, LED-003, YIN-004): compares the opening trial balance with the prior year's CPA-final statements per account and raises one exception per difference; nothing is posted"
+  },
+  "opening_baseline_get": {
+   "effect": "READ",
+   "note": "WP-04 FU-16 (SET-011, LED-003): the latest opening baseline of a fiscal period with both values and both sources per account"
   },
   "parse_request": {
    "effect": "RECORD",
@@ -271,6 +326,18 @@
   },
   "readback_list": {
    "effect": "READ"
+  },
+  "reference_link_record": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-20 (TAX-003): links an assessment to its return or a reassessment to the notice it replaces; nothing is filed"
+  },
+  "reference_list": {
+   "effect": "READ",
+   "note": "WP-04 FU-20 (TAX-003, TAX-025): the reference documents of a fiscal period with their links and carryforwards"
+  },
+  "reference_register": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-20 (TAX-003, TAX-025, YIN-004): registers a filed return, notice of assessment or reassessment or CPA-final statements as a reference record of its fiscal period; nothing is filed or recomputed"
   },
   "release_disposition_record": {
    "effect": "USER_ATTESTATION"
@@ -385,6 +452,10 @@
   "transfer_pair": {
    "effect": "RECORD"
   },
+  "trial_balance_import": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 (SET-011, LED-003): imports the ledger's trial balance as of a date from a registered ledger CSV as an unchanged report; nothing is posted to the ledger"
+  },
   "worklist": {
    "effect": "READ"
   },
@@ -411,6 +482,10 @@
   },
   "workpaper_template_list": {
    "effect": "READ"
+  },
+  "year_status_transition": {
+   "effect": "RECORD",
+   "note": "WP-04 FU-16 §19 (CLS-001): records one year status transition of a fiscal period against the checklist just shown; FINALIZED locks the period in the product; nothing is posted, paid or filed"
   }
  },
  "worker_routes": {
@@ -463,6 +538,10 @@
    ],
    "note": "WP-03 Confirmation view of one reading (FU-3 item 2, INT-015, F-077): each value next to its image region; the record's Processed copy shown by the user's browser in Drive's preview frame (CSP frame-src https://drive.google.com on this page only); the F-077 box and buttons post to /app/extraction/confirm"
   },
+  "/app/c/{}/decisions": {
+   "effect": "READ",
+   "note": "R1B-REV-012 Decisions view: the pending user-reserved decisions an AI host proposed, each with its tool, input, subject and dry-run preview (decision_list)"
+  },
   "/app/c/{}/exceptions": {
    "effect": "READ",
    "note": "WP-03 Worklist and exceptions view (FU-21, EXC-005, CORE-006): the open and the dispositioned exceptions with their state labels, overdue first (exception_list), and the number of readings that wait for confirmation"
@@ -508,6 +587,14 @@
   "/app/decide": {
    "effect": "DECISION",
    "note": "proposal_decide with the exact version, lock and content hash"
+  },
+  "/app/decision/confirm": {
+   "effect": "DECISION",
+   "note": "decision_confirm (R1B-REV-012): the user confirms one pending decision with the hash shown; K3 re-checks its subject (E-DECISION-STALE) and runs the tool in the user's channel"
+  },
+  "/app/decision/decline": {
+   "effect": "DECISION",
+   "note": "decision_decline (R1B-REV-012): the user declines one pending decision; nothing is done"
   },
   "/app/extraction/confirm": {
    "effect": "DECISION",
@@ -937,6 +1024,20 @@
     "query": 13
    }
   },
+  "decision_view.js": {
+   "imports": [
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/decisions\">Back to Decisions</a> · <a href=\"/app/\">Home</a></p>`"
+   ],
+   "names": {
+    "export": 3,
+    "import": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "egress.js": {
    "literals": [
     "'https://oauth2.googleapis.com'",
@@ -1161,6 +1262,7 @@
   },
   "web.js": {
    "imports": [
+    "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
     "./inbox_view.js: inboxHtml, intakeRefusal",
@@ -1179,6 +1281,8 @@
     "`/`",
     "`/confirm\">Confirmation</a> · `",
     "`/confirm/`",
+    "`/decisions\">Back to Decisions</a></p>`",
+    "`/decisions\">Decisions</a> · `",
     "`/exceptions\">Worklist and exceptions</a> · `",
     "`/inbox\">Back to the Inbox</a></p>`",
     "`/inbox\">Inbox</a> · `",
@@ -1192,7 +1296,7 @@
    "names": {
     "export": 3,
     "fetchImpl": 2,
-    "import": 8,
+    "import": 9,
     "pathname": 2,
     "searchParams": 3,
     "trace": 1
