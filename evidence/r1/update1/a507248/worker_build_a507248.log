@@ -1,0 +1,20 @@
+# Worker build (dry run) at a5072483992940d2e077fb5d1f36ece43e6bac60
+$ cd worker && npm ci --ignore-scripts
+$ npx wrangler@4.176.0 deploy --dry-run --outdir <scratch>
+Total Upload: 585.31 KiB / gzip: 142.22 KiB
+Your Worker has access to the following bindings:
+Binding                                      Resource                  
+env.OAUTH_KV (REPLACE_AT_DEPLOY)             KV Namespace              
+env.PUBLIC_ORIGIN ("")                       Environment Variable      
+env.INSTANCE_UID ("")                        Environment Variable      
+env.CONTRACT_DIGEST ("")                     Environment Variable      
+env.SCHEMA_HEAD_MIN ("39")                   Environment Variable      
+env.SCHEMA_HEAD_MAX ("39")                   Environment Variable      
+env.DEPLOY_EPOCH ("1")                       Environment Variable      
+env.DATA_CLASS ("SYNTHETIC")                 Environment Variable      
+
+--dry-run: exiting now.
+exit 0
+$ sha256sum <scratch>/index.js   # the bundle this run wrote; the hash is part of the record since REL-R1-FIX-005
+66347d4306a4b002339ad6ff6d3c16e78f1dded839a649cc91e0cf3e611070b3  index.js (599360 bytes)
+# The same hash as at da37cb6: between the two commits only worker/wrangler.toml (schema pins 38 to 39) changed under worker/.

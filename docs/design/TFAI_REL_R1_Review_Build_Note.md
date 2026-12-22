@@ -182,7 +182,7 @@ Builder evidence: `tests/test_rel_r1_upd.py` (41 tests; with the corrections tak
 | Review | TFAI-RR-REL-R1-006, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-FIX-001 to -005 (one BLOCKING, two MAJOR, two MINOR). A static review; REL-R1-UPD-001, -004, -006, -008, -009 and REL-R1-USE-001 closed by it |
 | Reviewed target | main `da37cb6` (schema head 38, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: correct all five findings, then one independent check of this change only |
-| Branch | `fix/rel-r1-upd-review` from main `da37cb6` |
+| Branch | `fix/rel-r1-upd-review` from main `da37cb6`; merged by the Owner as PR #71 (`a507248`, the release commit of update 1). -004 and -005 on `release/r1-first` (PR #65) |
 | Schema | Head 38 to 39 (banking migration 0025, reversible: functions and tool descriptions only). The Worker accepts head 39 only. Migrations 0023 and 0024 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -191,8 +191,8 @@ Builder evidence: `tests/test_rel_r1_upd.py` (41 tests; with the corrections tak
 | REL-R1-FIX-001 BLOCKING | Yes | Every total row of a reading that prints a figure is kept with its row, a printed 0.00 included, and checked where it stands: it must be the sum of the rows above it, from the beginning or from an earlier total (the total of a page or a section). The last total must count every row, and no row may follow it. A cell left blank beside a printed one is a zero; a total row without any figure is a heading. In a general ledger the rule holds for each account and for the whole report. A total belongs to the account its row names (also as "Total for ..."); one that names no account must be right for the account above it or for the report. An opening balance may be counted in it, on the side of its account only. The same rule holds for a trial balance (a CSV that prints totals too) and for the total and the age columns of an aging. A second closing balance of an account that differs from the first is refused |
 | REL-R1-FIX-002 MINOR | Yes | `OPENING_PLUS_MOVEMENTS` and `PRINTED_TOTAL` name the row that prints the figure (`field`) and the account (`account`), in a multi-account report and in an export of one account |
 | REL-R1-FIX-003 MAJOR | Yes | A date above the rows settles how dates read only when its line says nothing but the period: a range of two dates (with or without For, Period, Date range or From before it; two dates side by side only after such a label), or one date after its label (as of, as at, to, period ending; from, start date). Two lines that name different ends are no evidence. "Generated March 31, 2026", a date alone and any other sentence are none. One date that reads one way only still settles the file |
-| REL-R1-FIX-004 MAJOR | Yes | Rehearsal script and its order: corrected on PR #65 |
-| REL-R1-FIX-005 MINOR | Yes | Evidence record of the Worker build: corrected on PR #65 with the evidence of the next release commit |
+| REL-R1-FIX-004 MAJOR | Yes | `release/qa/qa_run.sh` (PR #65): both upgrades of the rehearsal, and the agent registration, count only when the program and every part of its output pipe end with exit status 0; the printed result and the step log are still checked. After the release's Worker was checked, the script puts the Worker of the base back with `wrangler rollback` before it asks for the branch restore, the order of plan step R-2; the health check follows when the fence is off. `tests/test_wp01_qa_script.py` runs the whole rehearsal block with stand-ins, once with each upgrade program ending in an error |
+| REL-R1-FIX-005 MINOR | Yes | The build log of the release commit holds the full sha256 of the bundle, computed in the run that built it, and the record quotes it: `evidence/r1/update1/a507248/worker_build_a507248.log` (PR #65) |
 
 Limits that remain, besides those of section 9:
 
