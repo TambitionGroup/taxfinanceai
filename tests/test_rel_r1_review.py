@@ -104,9 +104,10 @@ def test_a_held_import_keeps_its_month_incomplete_until_resolved(inst):
     assert [h["attribution"] for h in rep["gates"]["held_imports"]] == ["OTHER_ACCOUNT", "OTHER_PERIOD"]
 
 
-def held_claim(bk, values, label, confirm=True, kind="BANK_STATEMENT", **claims):
+def held_claim(bk, values, label, confirm=True, kind="BANK_STATEMENT", unconfirmed=(), **claims):
     """a held PDF statement whose reading carries only the record-level claims given (account_last4, currency: the
-    host's, without provenance; currency CAD when omitted) and the values given, confirmed unless told not to"""
+    host's, without provenance; currency CAD when omitted) and the values given, confirmed unless told not to (none
+    with confirm=False, the keys in unconfirmed otherwise)"""
     i = bk.i
     data = f"%PDF-1.4 synthetic {label} {uuid.uuid4().hex}".encode()
     sid = i.register(bk.usr, bk.cid, data, f"{label}-{uuid.uuid4().hex[:6]}.pdf", media="application/pdf")
@@ -119,7 +120,7 @@ def held_claim(bk, values, label, confirm=True, kind="BANK_STATEMENT", **claims)
     if confirm:
         res = i.web_call(bk.owner, "extraction_confirm", company_id=bk.cid, record_id=rec["record_id"],
                          decisions=[{"value_id": v["value_id"], "value_sha256": v["value_sha256"], "decision": "CONFIRM"}
-                                    for v in rec["values"] if v["present"]])
+                                    for v in rec["values"] if v["present"] and v["key"] not in unconfirmed])
         assert res.get("ok") is True, res
     res = i.ok(bk.usr, "statement_import", company_id=bk.cid, record_id=rec["record_id"])
     assert (res["held"], res["statement_id"]) == ("INCOMPLETE_STATEMENT", None), res
@@ -187,6 +188,79 @@ def test_a_hold_is_set_aside_only_on_established_account_evidence(inst):
     assert (rep["state"], rep["reasons"]) == ("COMPLETE", [])
     assert [(h["source_id"], h["attribution"]) for h in rep["gates"]["held_imports"]] == \
         [(usd, "OTHER_ACCOUNT"), (od, "OTHER_ACCOUNT")]
+
+
+# ---------------------------------------------------------------- REL-R1-DLT-001
+@pytest.mark.req("BNK-002")
+@pytest.mark.req("BNK-010")
+def test_an_invalid_or_contradicted_identifier_never_sets_a_hold_aside(inst):
+    bk = Books(inst, "RD")  # the account ends in 4321, CAD
+    _, mar = csv_import(bk, bk.acct, "2026-03-01", "2026-03-31", [("2026-03-12", "RENT MARCH", "-500.00")],
+                        "1000.00", "500.00")
+    assert mar["balance_state"] == "BALANCED", mar
+    bk.snapshot(ledger_rows([("2026-01-01", "1000.00", "Opening balance"), ("2026-03-12", "-500.00", "Rent")]))
+    rules(bk)
+    confirm_all(bk, run(bk, "2026-03"))
+    assert report(bk, "2026-03")["state"] == "COMPLETE"
+    march = reading("2026-03-01", "2026-03-31")
+    assert inst.sql("SELECT count(*) FROM tfai_currency WHERE code IN ('CDN', 'ZZZ')")[0][0] == 0
+    this, none = ("HELD_IMPORT", "THIS_ACCOUNT"), ("HELD_IMPORT_UNATTRIBUTED", "UNATTRIBUTED")
+    blocking = [
+        # a confirmed three-letter text that is no currency of the catalogue: 'CDN' is how many statements print CAD
+        ("cdn", march + [("currency", "CDN")], (), {}, none),
+        ("zzz", march + [("currency", "zzz")], (), {}, none),
+        # a confirmed foreign currency, but the reading shows this account's digits, not confirmed, and the host left
+        # its own claim out: plain, or masked as the statement prints them
+        ("digits", march + [("currency", "USD"), ("account_last4", "4321")], ("account_last4",),
+         dict(currency="USD"), this),
+        ("masked", march + [("currency", "USD"), ("account_last4", "****4321")], ("account_last4",),
+         dict(currency="USD"), this),
+        # confirmed digits of another account, but the host's claim names this one
+        ("claim", march + [("account_last4", "8801")], (), dict(account_last4="4321"), this),
+        # a confirmed period that ends before it starts is no period: it proves nothing about the month
+        ("period", reading("2026-04-01", "2026-02-28"), (), {}, none),
+    ]
+    got = {}
+    for label, values, unconfirmed, claims, _ in blocking:
+        src, hold = held_claim(bk, values, label, unconfirmed=unconfirmed, **claims)
+        rep = report(bk, "2026-03")
+        h = {x["source_id"]: x for x in rep["gates"]["held_imports"]}[src]
+        got[label] = (rep["state"], rep["exportable_as_final"], rep["reasons"], h["attribution"], h["blocks"])
+        resolve(bk, hold)
+    assert got == {label: ("INCOMPLETE", False, [want[0]], want[1], True) for label, _, _, _, want in blocking}
+    # separate valid evidence still proves exclusion, with an invalid currency beside it or without
+    for label, values in (("usd", march + [("currency", "usd")]),
+                          ("cdn-digits", march + [("currency", "CDN"), ("account_last4", "8801")])):
+        src, _ = held_claim(bk, values, label)
+        rep = report(bk, "2026-03")
+        h = {x["source_id"]: x for x in rep["gates"]["held_imports"]}[src]
+        assert (rep["state"], rep["exportable_as_final"], rep["reasons"], h["attribution"], h["blocks"]) == \
+            ("COMPLETE", True, [], "OTHER_ACCOUNT", False), label
+
+
+# ---------------------------------------------------------------- REL-R1-KI-001
+@pytest.mark.req("LED-006")
+def test_a_journal_exports_age_in_the_status_is_the_age_of_its_basis_at_any_hour(inst):
+    bk = Books(inst, "RK")
+    sid = bk.snapshot(ledger_rows([("2026-01-01", "1000.00", "Opening balance")]))["snapshot_id"]
+    try:
+        # exported at 22:30 on May 31 in Ontario, already June 1 in UTC; seen at 21:00 and 23:59 on July 1 and at 00:00
+        # on July 2 in Ontario
+        inst.sql("BEGIN; SET LOCAL session_replication_role = replica; "
+                 "UPDATE tfai_ledger_snapshot SET as_of = '2026-06-01T02:30:00Z', period_end = '2026-05-31' "
+                 f"WHERE id = '{sid}'; COMMIT")
+        for clock, today, age in (("2026-07-02T01:00:00Z", "2026-07-01", 31), ("2026-07-02T03:59:59Z", "2026-07-01", 31),
+                                  ("2026-07-02T04:00:00Z", "2026-07-02", 32)):
+            inst.sql("INSERT INTO tfai_clock_override (id, at) VALUES (1, %s) ON CONFLICT (id) DO UPDATE "
+                     "SET at = EXCLUDED.at", [clock])
+            st, basis = inst.sql("SELECT tfai_ledger_snapshot_status_do(%s, '{}'), "
+                                 "tfai_ledger_basis_of_snapshot(%s, %s)", [bk.cid, bk.cid, sid])[0]
+            cur = next(k for k in st["kinds"] if k["kind"] == "JOURNAL_LINES")["current"]
+            old = [w["age_days"] for w in st["warnings"] if w["warning"] == "SNAPSHOT_OLD"]
+            assert (st["today"], cur["as_of"], cur["age_days"], basis["age_days"], old) == \
+                (today, "2026-05-31", age, age, [32] if age > 31 else []), clock
+    finally:
+        inst.sql("DELETE FROM tfai_clock_override")
 
 
 # ---------------------------------------------------------------- REL-R1-REV-002
@@ -291,14 +365,14 @@ def test_the_correction_migration_is_reversible(inst):
     defs = ("SELECT md5(string_agg(pg_get_functiondef(p.oid), '' ORDER BY p.oid::regprocedure::text)) "
             "FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ "
             "'^tfai_(recon_|ledger_entry_change|ledger_compare_do)'")
-    assert state() == ("35", True, True, True, True, True, True)
+    assert state() == ("36", True, True, True, True, True, True)
     res = inst.manage("migrate", "--database", "operator", "banking", "0019_wp06_basis", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("33", False, False, False, False, False, False)
     before = inst.sql(defs)
     res = inst.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("35", True, True, True, True, True, True)
+    assert state() == ("36", True, True, True, True, True, True)
     res = inst.manage("migrate", "--database", "operator", "banking", "0019_wp06_basis", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert inst.sql(defs) == before
@@ -312,10 +386,36 @@ def test_the_verification_migration_is_reversible(inst):
                         "AND column_name = 'schema_head'), position('raised_by_kind' IN pg_get_functiondef("
                         "'public.tfai_recon_hold_attribution(uuid, uuid, uuid, date)'::regprocedure)) > 0")[0]
 
-    assert state() == ("35", True)
+    assert state() == ("36", True)
     res = inst.manage("migrate", "--database", "operator", "banking", "0020_rel_r1_review", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("34", False)
     res = inst.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("35", True)
+    assert state() == ("36", True)
+
+
+def test_the_delta_migration_is_reversible(inst):
+    fns = ("SELECT md5(string_agg(pg_get_functiondef(f::regprocedure), '' ORDER BY f)) FROM unnest(ARRAY["
+           "'public.tfai_recon_hold_attribution(uuid, uuid, uuid, date)', "
+           "'public.tfai_ledger_snapshot_status_do(uuid, jsonb)', "
+           "'public.tfai_intake_run_start_do(uuid, bigint, jsonb)']) f")
+
+    def state():
+        return inst.sql("SELECT (SELECT column_default FROM information_schema.columns WHERE table_name = 'tfai_instance' "
+                        "AND column_name = 'schema_head'), position('tfai_currency' IN pg_get_functiondef("
+                        "'public.tfai_recon_hold_attribution(uuid, uuid, uuid, date)'::regprocedure)) > 0, "
+                        "position('tfai_today()' IN pg_get_functiondef("
+                        "'public.tfai_ledger_snapshot_status_do(uuid, jsonb)'::regprocedure)) > 0, "
+                        "position('tfai_today()' IN pg_get_functiondef("
+                        "'public.tfai_intake_run_start_do(uuid, bigint, jsonb)'::regprocedure)) > 0")[0]
+
+    assert state() == ("36", True, True, True)
+    at36 = inst.sql(fns)
+    for _ in range(2):
+        res = inst.manage("migrate", "--database", "operator", "banking", "0021_rel_r1_verify", check=False)
+        assert res.returncode == 0, res.stdout + res.stderr
+        assert state() == ("35", False, False, False)
+        res = inst.manage("migrate", "--database", "operator", "--noinput", check=False)
+        assert res.returncode == 0, res.stdout + res.stderr
+        assert state() == ("36", True, True, True) and inst.sql(fns) == at36

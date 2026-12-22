@@ -50,3 +50,19 @@ The approved documents keep their wording. No production step, deployment or cos
 | REL-R1-VER-005 | MINOR | Accepted as a review limitation, no code change. The builder rebuilds the release record at the merge commit and runs `check-release` there as builder evidence | release record on PR #65 | After the merge |
 
 Owner verification: read the dispositions and merge #67 (merge commit); then `qa_run.sh <merge commit>` (A-2) and `qa_run.sh <merge commit> --rollback-rehearsal` (A-4, now with the restore point at RESTORE_POINT); the builder rebuilds the release record and writes the delta-only re-check prompt.
+
+## 5. Release delta re-check TFAI-RR-REL-R1-003 (delta to `c690260`) and known issue REL-R1-KI-001
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-003, ChatGPT, delta-only re-check at release commit `c690260`, posted on PR #65 on 2026-12-22 00:34 UTC: CHANGES_REQUIRED. REL-R1-VER-002, -003 and -004 CLOSED; REL-R1-VER-001 stays open through REL-R1-DLT-001 (BLOCKING); REL-R1-DLT-002 (MINOR, review limitation) |
+| Authority | TFAI-DEC-REL-R1-001. A BLOCKING finding goes back to the Owner: how to go on is the Owner's decision, open when this branch was made. The branch only prepares the correction; it merges, deploys and authorizes nothing |
+| Branch | `fix/rel-r1-dlt` from main `c690260` |
+| Schema | Head 35 to 36 (banking migration 0022, reversible; no table changes) |
+| Status | Implemented, Builder-tested. Not independently verified |
+
+| Finding | Severity | Disposition | Where | Builder evidence |
+|---|---|---|---|---|
+| REL-R1-DLT-001 | BLOCKING | Confirmed by a test at `c690260` and fixed. A currency value counts as evidence only when it is a code of `tfai_currency`; any other text, confirmed or not ("CDN", a misread code), names no currency and proves nothing. Digits the reading shows and the user has not rejected count as a claim even when they are unconfirmed or printed masked and the host left its record-level claim out: digits of this account keep the hold blocking. Found by the builder in the same check: a confirmed period that ends before it starts proved another period; it now proves nothing. Separate valid evidence of another account still sets the hold aside | `banking/sql/rel_r1_dlt.sql` (`tfai_recon_hold_attribution`) | Red at `c690260`: for "CDN", "zzz", unconfirmed and masked digits of this account beside a confirmed USD, and the reversed period, the month was COMPLETE and exportable as final. Green: `test_an_invalid_or_contradicted_identifier_never_sets_a_hold_aside`, `test_the_delta_migration_is_reversible` |
+| REL-R1-DLT-002 | MINOR | Accepted as a review limitation, no code change. The builder runs `check-release` at the release commit as builder evidence | release record on PR #65 | After the merge |
+| REL-R1-KI-001 | MINOR (builder; the re-check agrees) | Fixed here because the release commit changes anyway. `ledger_snapshot_status` and `intake_run_start` take the Ontario calendar day (`tfai_today`); a journal export's as-of day in the status is the Ontario day too, as in its ledger basis | `banking/sql/rel_r1_dlt.sql` | Red at `c690260`, green here, with the database clock on both sides of midnight in Ontario, winter and summer: `test_the_status_counts_ontario_days_in_the_evening_too`, `test_a_journal_exports_age_in_the_status_is_the_age_of_its_basis_at_any_hour`, `test_a_historical_run_waits_until_the_year_has_ended_in_ontario`. The test expectation that failed in the evening (`test_wp06_reports.py`, general ledger age) is corrected as on PR #65 |
