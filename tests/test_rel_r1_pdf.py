@@ -197,10 +197,10 @@ def test_a_page_left_out_of_the_reading_is_refused(fw, pw):
         "E-LEDGER-BALANCE", f"account {CHQ}")
     short = [[r for n, r in enumerate(TB_ROWS[0]) if n != 3]]  # an account left out, the printed total kept
     rec = read(pw, pdf(fw, pw["co"], "tb.pdf"), "LEDGER_EXPORT", [("as_of", "2026-03-31")], table=table(short))
-    assert refused(pw, "trial_balance_import", record_id=rec["record_id"]) == ("E-LEDGER-BALANCE", "total")
+    assert refused(pw, "trial_balance_import", record_id=rec["record_id"]) == ("E-LEDGER-BALANCE", "row 4")
     aged = put(AGING_ROWS, 0, 3, 3, "185.00")
     rec = read(pw, pdf(fw, pw["co"], "aged.pdf"), "LEDGER_EXPORT", [("as_of", "2026-03-31")], table=table(aged))
-    assert refused(pw, "ledger_report_import", record_id=rec["record_id"], kind="AR_AGING") == ("E-LEDGER-BALANCE", "total")
+    assert refused(pw, "ledger_report_import", record_id=rec["record_id"], kind="AR_AGING") == ("E-LEDGER-BALANCE", "row 4")
     assert counts(pw) == (0, 0)
 
 
