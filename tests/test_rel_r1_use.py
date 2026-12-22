@@ -259,7 +259,7 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
     w = first_use(fw, ledger=False)
     i, own = w["i"], w["own"]
     here = catalogue(i)
-    assert (here["parser"], head(i)) == ([("CSV@3",)], 41)
+    assert (here["parser"], head(i)) == ([("CSV@3",)], 42)
     args = dict(company_id=w["cid"], source_id=arrive(fw, w["co"], COA, "coa.csv"), kind="CHART_OF_ACCOUNTS",
                 columns=COA_COLS)
     i.ok(own, "ledger_report_import", **args)
