@@ -174,3 +174,31 @@ Limits that remain:
 - A CSV whose dates all read two ways and that prints no usable period cannot be imported as a CSV.
 
 Builder evidence: `tests/test_rel_r1_upd.py` (41 tests; with the corrections taken out of the migration 36 of them fail and 5 pass, the 5 being cases that were right before), `tests/test_rel_r1_use.py` (the reverse), and the changed cases of `tests/test_rel_r1_pdf.py`. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.
+
+## 10. Release check TFAI-RR-REL-R1-006 (update 1 at `da37cb6`)
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-006, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-FIX-001 to -005 (one BLOCKING, two MAJOR, two MINOR). A static review; REL-R1-UPD-001, -004, -006, -008, -009 and REL-R1-USE-001 closed by it |
+| Reviewed target | main `da37cb6` (schema head 38, never deployed). Production is at `0c11ea8`, head 36, without real data |
+| Owner's decision | 2026-12-22: correct all five findings, then one independent check of this change only |
+| Branch | `fix/rel-r1-upd-review` from main `da37cb6` |
+| Schema | Head 38 to 39 (banking migration 0025, reversible: functions and tool descriptions only). The Worker accepts head 39 only. Migrations 0023 and 0024 are unchanged |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+| Finding | Reproduced | Correction |
+|---|---|---|
+| REL-R1-FIX-001 BLOCKING | Yes | Every total row of a reading that prints a figure is kept with its row, a printed 0.00 included, and checked where it stands: it must be the sum of the rows above it, from the beginning or from an earlier total (the total of a page or a section). The last total must count every row, and no row may follow it. A cell left blank beside a printed one is a zero; a total row without any figure is a heading. In a general ledger the rule holds for each account and for the whole report. A total belongs to the account its row names (also as "Total for ..."); one that names no account must be right for the account above it or for the report. An opening balance may be counted in it, on the side of its account only. The same rule holds for a trial balance (a CSV that prints totals too) and for the total and the age columns of an aging. A second closing balance of an account that differs from the first is refused |
+| REL-R1-FIX-002 MINOR | Yes | `OPENING_PLUS_MOVEMENTS` and `PRINTED_TOTAL` name the row that prints the figure (`field`) and the account (`account`), in a multi-account report and in an export of one account |
+| REL-R1-FIX-003 MAJOR | Yes | A date above the rows settles how dates read only when its line says nothing but the period: a range of two dates (with or without For, Period, Date range or From before it; two dates side by side only after such a label), or one date after its label (as of, as at, to, period ending; from, start date). Two lines that name different ends are no evidence. "Generated March 31, 2026", a date alone and any other sentence are none. One date that reads one way only still settles the file |
+| REL-R1-FIX-004 MAJOR | Yes | Rehearsal script and its order: corrected on PR #65 |
+| REL-R1-FIX-005 MINOR | Yes | Evidence record of the Worker build: corrected on PR #65 with the evidence of the next release commit |
+
+Limits that remain, besides those of section 9:
+
+- A general ledger or trial balance that prints totals in a way the rule does not know (for example a net movement in a row called total) is refused, not guessed. The reading then has to be corrected, or the export made in another form.
+- A total of the whole general ledger that counts the opening balances is taken only when the side of every opening balance is known from the rows.
+- When the call names no as-of date, the as-of date of a CSV is still the last date printed above its rows (LED-002), whatever that line says; the answer and the report show it. It settles nothing about how the dates of the rows read.
+- The totals of a general ledger CSV are not checked: a CSV is complete by its bytes, and its running and closing balances are.
+
+Builder evidence: `tests/test_rel_r1_fix.py` (59 tests; at `da37cb6` 31 of them fail and 28 pass, the 28 being cases that were right before) and the changed row numbers in `tests/test_rel_r1_upd.py` and `tests/test_rel_r1_pdf.py`. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.

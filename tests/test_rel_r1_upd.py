@@ -185,7 +185,7 @@ def test_the_use_of_a_reading_keeps_the_kind_a_user_declared_and_is_guarded(fw, 
                  [f, f]) == [(False, True)]
     with psycopg.connect(i.app_dsn(), autocommit=True) as c, pytest.raises(psycopg.Error):
         c.execute("SELECT public.tfai_reading_use_do(%s, %s, 'LEDGER')", [cid, agents])
-    for f in ("tfai_ledger_prints_date(text,date,boolean)", "tfai_ledger_date_doubt(text,jsonb,text,date,date)"):
+    for f in ("tfai_ledger_names_period(text,date,boolean)", "tfai_ledger_date_doubt(text,jsonb,text,date,date)"):
         assert i.sql("SELECT has_function_privilege('tfai_app', %s, 'EXECUTE')", ["public." + f]) == [(False,)], f
 
 
@@ -201,7 +201,7 @@ BLANK = [COLS, *account("A", "100.00", [("2026-03-03", "PAPER", "20.00", "", "")
 @pytest.mark.req("INT-015")
 @pytest.mark.req("LED-010")
 @pytest.mark.parametrize("rows, field, rule", [
-    (BLANK, "account A", "OPENING_PLUS_MOVEMENTS"),  # the review's example: 100.00, debit 20.00 without balance, 100.00
+    (BLANK, "row 4", "OPENING_PLUS_MOVEMENTS"),  # the review's example: 100.00, debit 20.00 without balance, 100.00
     # the last row without a balance, after rows that settle the side
     ([COLS, *account("A", "100.00", [("2026-03-03", "X", "20.00", "", "120.00"), ("2026-03-04", "Y", "5.00", "", "")],
                      "120.00")], "row 5", None),
@@ -210,7 +210,7 @@ BLANK = [COLS, *account("A", "100.00", [("2026-03-03", "PAPER", "20.00", "", "")
                                      ("2026-03-05", "Z", "1.00", "", "121.00")], "121.00")], "row 5", None),
     # the second account of the report, of the other side
     ([COLS, *account("A", "0.00", [("2026-03-03", "X", "20.00", "", "20.00")], "20.00"),
-      *account("B", "-7.00", [("2026-03-03", "X", "", "20.00", "")], "14.00")], "account B", "OPENING_PLUS_MOVEMENTS"),
+      *account("B", "-7.00", [("2026-03-03", "X", "", "20.00", "")], "14.00")], "row 7", "OPENING_PLUS_MOVEMENTS"),
     # rows out of their place
     ([COLS, ["2026-03-03", "A", "X", "20.00", "", "120.00"], *account("A", "100.00", [], "120.00")], "row 3", "OPENING_FIRST"),
     ([COLS, *account("A", "100.00", [], "100.00"), ["2026-03-03", "A", "X", "20.00", "", ""]], "row 4", "CLOSING_LAST"),
@@ -269,12 +269,14 @@ def test_a_trial_balance_must_agree_with_its_printed_totals(fw, w):
         out = w["i"].call(w["own"], "trial_balance_import", company_id=w["cid"], record_id=rec["record_id"])
         return out.get("code"), out.get("field"), out.get("rule")
 
-    printed = ("E-LEDGER-BALANCE", "total", "PRINTED_TOTAL")
-    assert tb([SPLIT[0], SPLIT[2]]) == printed  # the review's example: 500/500 left of a report that prints 600/600
-    assert tb([SPLIT[0], SPLIT[2]], confirmed=False) == printed
-    assert tb(put(SPLIT, 2, 0, 3, "610.00")) == printed
-    assert tb(put(put(SPLIT, 2, 0, 2, "610.00"), 2, 0, 3, "610.00")) == printed
-    assert tb(SPLIT[:2]) == printed  # no total row: that nothing is missing cannot be shown
+    def printed(where):
+        return "E-LEDGER-BALANCE", where, "PRINTED_TOTAL"
+
+    assert tb([SPLIT[0], SPLIT[2]]) == printed("row 4")  # the review's example: 500/500 left of a report that prints 600/600
+    assert tb([SPLIT[0], SPLIT[2]], confirmed=False) == printed("row 4")
+    assert tb(put(SPLIT, 2, 0, 3, "610.00")) == printed("row 6")
+    assert tb(put(put(SPLIT, 2, 0, 2, "610.00"), 2, 0, 3, "610.00")) == printed("row 6")
+    assert tb(SPLIT[:2]) == printed("total")  # no total row: that nothing is missing cannot be shown
     assert tb(put(SPLIT, 1, 0, 0, "")) == ("E-MAP-INVALID", "row 4", None)  # figures of no account
     assert counts(w) == (0, 0)
     assert tb(SPLIT) == (None, None, None)
@@ -283,14 +285,14 @@ def test_a_trial_balance_must_agree_with_its_printed_totals(fw, w):
     assert tb(named) == (None, None, None)
     one = [["account", "balance"], ["1010", "500.00"], ["2000", "-500.00"], ["Total", "0.00"]]
     assert tb([one]) == (None, None, None)
-    assert tb(put([one], 0, 3, 1, "1.00")) == printed
+    assert tb(put([one], 0, 3, 1, "1.00")) == printed("row 4")
 
 
 @pytest.mark.req("LED-002")
 def test_a_trial_balance_csv_that_contradicts_its_own_total_is_refused(fw, w):
     args = dict(as_of="2026-03-31", columns=TB_COLS)
     bad = arrive(fw, w["co"], TB + "Total,,5000.00,5100.00\n", "tb.csv")
-    assert refused(w, "trial_balance_import", source_id=bad, **args) == ("E-LEDGER-BALANCE", "total")
+    assert refused(w, "trial_balance_import", source_id=bad, **args) == ("E-LEDGER-BALANCE", "row 5")
     for tail in ("", "Total,,5000.00,5000.00\n"):  # a CSV is complete by its bytes: a total row is not required
         good = arrive(fw, w["co"], TB + tail, "tb.csv")
         w["i"].ok(w["own"], "trial_balance_import", company_id=w["cid"], source_id=good, **args)
@@ -309,9 +311,8 @@ def test_the_totals_an_account_prints_are_those_of_its_rows(fw, w):
         out = w["i"].call(w["own"], "ledger_report_import", company_id=w["cid"], record_id=rec, kind="GL_DETAIL")
         return out.get("code"), out.get("field"), out.get("rule")
 
-    printed = ("E-LEDGER-BALANCE", f"account {CHQ}", "PRINTED_TOTAL")
-    assert gl(rows[:2] + rows[4:]) == printed
-    assert gl(put([rows], 0, 5, 3, "56.00")[0]) == printed
+    assert gl(rows[:2] + rows[4:]) == ("E-LEDGER-BALANCE", "row 4", "PRINTED_TOTAL")
+    assert gl(put([rows], 0, 5, 3, "56.00")[0]) == ("E-LEDGER-BALANCE", "row 6", "PRINTED_TOTAL")
     assert counts(w) == (0, 0)
     assert gl(rows) == (None, None, None)
     assert gl(put([rows], 0, 5, 3, "155.00")[0]) == (None, None, None)  # a total that counts the opening balance
@@ -543,7 +544,7 @@ def test_a_heading_or_a_column_that_names_two_things_is_refused(fw, w):
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory, bootstrapped):
-    """38 -> 37 -> 38 with a reading imported: every function, privilege and tool text, and the rows."""
+    """39 -> 37 -> 39 with a reading imported: every function, privilege and tool text, and the rows."""
     fw = drive_world(tmp_path_factory, "updrev")
     w = first_use(fw)
     i = w["i"]
@@ -566,6 +567,6 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
         assert state() == here
-    assert here[0] == 38
+    assert here[0] == 39
     assert w["i"].ok(w["own"], "ledger_report_import", company_id=w["cid"], record_id=rep["record_id"], kind="GL_DETAIL")[
         "outcome"] == "UNCHANGED"
