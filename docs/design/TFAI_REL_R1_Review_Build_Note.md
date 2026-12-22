@@ -228,3 +228,28 @@ Limits that remain, besides those of sections 9 and 10:
 - A date written as eight digits is stored masked (account number rule); a line that claims a period with one therefore settles nothing.
 
 Builder evidence: `tests/test_rel_r1_fck.py` (66 tests; at `a507248` 49 of them fail and 17 pass, the 17 being cases that were right before) and one changed expectation in `tests/test_rel_r1_upd.py`, a refusal that now names its rule. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.
+
+## 12. Release check TFAI-RR-REL-R1-008 (update 1 at `986e107`)
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-008, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-RCK-001 (BLOCKING) and -002 (MAJOR). A static review; REL-R1-FCK-002, REL-R1-FIX-002, REL-R1-UPD-002, REL-R1-USE-003, the migration, the release record and the plan closed by it |
+| Reviewed target | main `986e107` (schema head 40, never deployed). Production is at `0c11ea8`, head 36, without real data |
+| Branch | `fix/rel-r1-rck` from main `986e107` |
+| Schema | Head 40 to 41 (banking migration 0027, reversible: functions only). The Worker accepts head 41 only. Migrations 0023 to 0026 are unchanged |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+| Finding | Reproduced | Correction |
+|---|---|---|
+| REL-R1-RCK-001 BLOCKING | Yes, also for section totals, running totals and totals with another name | What the words of a total row say comes before the account in its row. A page's, a section's, a running and the report's total is never checked against one account. The account of the row counts only when the words leave it open: Total, Subtotal, or Total with the name of that account. The name must be the same words; either side may leave out the account number. A total with another name, or with a part of the account's name ("Total Expenses" in the row of Office Expenses), is checked as a section's. Every text cell of the row is read, also the date cell. Two cells that say different things (Page total and Section total; "Total A" in the row of B) are refused with their row (`PRINTED_TOTAL`) |
+| REL-R1-RCK-002 MAJOR | Yes, for the end and for the start of a period | A line above the rows is read as a whole instead of by its last or first date. It names the period only as one label with one date, or one range, with nothing else in the line that could be a date or a limit. Every line that could hold a date must be such a line and agree with the period, or say that the report was printed (generated, prepared, run, report date, ...) on its only date. Any other line leaves the period open, and dates that read two ways are refused (`DATE_AMBIGUOUS`), with or without dates in the call |
+
+The rule for the dates is now a list of what is accepted, no longer a list of what is excluded: an unknown wording is refused, not guessed.
+
+Limits that remain, besides those of sections 9 to 11:
+
+- A line above the rows with a number and a month or a word such as "to" or "period" that is no period (an address in "12 March Road", "Accounts 1000 to 5999") leaves the period open. It matters only when the dates of the rows read two ways; the export then has to be made with dates as YYYY-MM-DD.
+- A year with two digits, or a day and month that read two ways ("As of 03/04/2026"), never settles a period, also when the other lines agree.
+- A running total below one account's rows is that of every row above it, also when it was meant for the account only; such a report is refused.
+
+Builder evidence: `tests/test_rel_r1_rck.py` (59 tests; at `986e107` 43 of them fail and 16 pass, the 16 being cases that were right before). Two expectations changed in `tests/test_rel_r1_fix.py`: a wrong page total is now refused as the page's, without an account, and a right one no longer stands in for the account's total. Besides the tests, 120,000 random lines made of labels, dates and print words were tried on the date rule: every line that settled the end or the start was one range or one label with its date. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.
