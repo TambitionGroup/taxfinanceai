@@ -246,3 +246,29 @@ Limits that remain, besides those of sections 9 to 11:
 - A running total below one account's rows is that of every row above it, also when it was meant for the account only; such a report is refused.
 
 Builder evidence: `tests/test_rel_r1_rck.py` (59 tests; at `986e107` 43 of them fail and 16 pass, the 16 being cases that were right before). Two expectations changed in `tests/test_rel_r1_fix.py`: a wrong page total is now refused as the page's, without an account, and a right one no longer stands in for the account's total. Besides the tests, 120,000 random lines made of labels, dates and print words were tried on the date rule: every line that settled the end or the start was one range or one label with its date. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.
+
+## 13. Release check TFAI-RR-REL-R1-009 (update 1 at `c6da0c5`)
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-009, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-NCK-001 (BLOCKING) and -002 (MAJOR). A static review; the migration, the update records and the release record closed by it |
+| Reviewed target | main `c6da0c5` (schema head 41, never deployed). Production is at `0c11ea8`, head 36, without real data |
+| Owner's decision | 2026-12-22: correct both findings, then one independent check of this change only |
+| Branch | `fix/rel-r1-nck` from main `c6da0c5` |
+| Schema | Head 41 to 42 (banking migration 0028, reversible: functions only). The Worker accepts head 42 only. Migrations 0023 to 0027 are unchanged |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+| Finding | Reproduced | Correction |
+|---|---|---|
+| REL-R1-NCK-001 BLOCKING | Yes, also with the name of the other account alone in a cell ("A" in the row of B), with a named subtotal, with two sections, and in the rows of an opening or closing balance | One function (`tfai_printed_total_claim`) reads every cell of a total row that is no figure, also one beyond the last column, and says what the row is the total of. Each cell must say the same or leave it open. Refused with the row (`PRINTED_TOTAL`), whatever the figure: cells that name two accounts, two sections, an account and a section, or two scopes (page, section, running, report); an account's or a section's name beside a page's, a running or the report's total; an account's name beside a section total; a subtotal beside the report's total. A name in the row of an account that is not that account's ("Total Expenses", or "Expenses" beside "Total") is checked as a section's, never against the account. A subtotal with a name counts as a total with that name, and a subtotal in the date cell is read (it was passed over). In a general ledger the row of an opening or closing balance may not name another account (`OPENING_AND_CLOSING`). The totals of an aging report and a trial balance are read by the same function |
+| REL-R1-NCK-002 MAJOR | Yes, in the date rule and in the import of a CSV | A range names the period only when both its dates are days that read one way and stand in their order. A first date without a year takes the year of the end or the one before, less than a year back; when that is no day either (February 30), the line settles nothing. Such a line also leaves the period open beside a good line, in either order, and dates that read two ways are refused, with or without dates in the call |
+
+Changes that accept more than before, each still checked against the account's own figures: an account whose name holds the word of a scope ("Marketing Group total" for the account Marketing Group), and an account's name that stands in two cells.
+
+Limits that remain, besides those of sections 9 to 12:
+
+- A cell without the word total that is neither an account nor a neutral word (a month, a number, "3 entries") counts as a part of the total's name. A remark in the row of an account's total ("Total", B, "paper and ink") therefore makes it a section's total, and the report is refused when the figure is the account's only.
+- A number alone in a cell that is no account of the report says nothing.
+- The balance column of a total row that does not say "closing balance" is not compared; every account must have its opening and closing balance rows, which are.
+
+Builder evidence: `tests/test_rel_r1_nck.py` (69 tests). One of them compares the function with a rule written separately on 6,516 combinations of three cells, another the date rule with the meaning of 840 ranges, alone and beside a good line in either order. An earlier state of the file with 68 tests was run against `c6da0c5`: 47 failed and 21 passed, the 21 being cases that were right before. No expectation of an earlier test changed except schema heads and the function that the reversal test of section 12 looks for. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.

@@ -213,7 +213,7 @@ def test_the_compare_migration_is_reversible_until_a_comparison_exists(lw, tmp_p
                         "(SELECT count(*) FROM tfai_exception_subject WHERE type = 'LEDGER_DIFFERENCE')")[0]
 
     head = state(t)
-    assert head == ("41", True, 1, 1)
+    assert head == ("42", True, 1, 1)
     res = t.manage("migrate", "--database", "operator", "banking", "0015_wp06_coa", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("29", False, 0, 0)
