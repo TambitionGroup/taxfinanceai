@@ -564,7 +564,7 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   echo "$RR_JSON"
   echo "-----8<-----"
   echo "Run files: $RUN (no secrets). The QA Worker now runs $BASE_NAME; the next full qa_run.sh deploys the release again."
-  echo "Clean-up when the evidence is recorded: $NEON branches delete $KEEP, then $PRE, then <rehearsal branch>."
+  echo "Clean-up when the evidence is recorded, children first: $NEON branches delete <rehearsal branch>, then $PRE, then $KEEP."
   [ "$RESULT_RR" = PASS ]; exit $?
 fi
 

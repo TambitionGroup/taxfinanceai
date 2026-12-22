@@ -62,6 +62,36 @@
    "record": "EV-20261222T105401Z-158a6b",
    "status": "FAIL",
    "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6"
+  },
+  {
+   "record": "EV-20261222T105441Z-15f8a0",
+   "status": "PASS",
+   "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6"
+  },
+  {
+   "record": "EV-20261222T105441Z-19a787",
+   "status": "PASS",
+   "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6"
+  },
+  {
+   "record": "EV-20261222T105441Z-629aad",
+   "status": "PASS",
+   "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6"
+  },
+  {
+   "record": "EV-20261222T105441Z-9cff99",
+   "status": "PASS",
+   "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6"
+  },
+  {
+   "record": "EV-20261222T105441Z-fe5a91",
+   "status": "PASS",
+   "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6"
+  },
+  {
+   "record": "EV-20261222T105825Z-a3a6ab",
+   "status": "PASS",
+   "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6"
   }
  ],
  "claimed_status": {},
@@ -74,6 +104,24 @@
    "link": "https://github.com/TambitionGroup/taxfinanceai/pull/69",
    "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6",
    "note": "Merge of PR #69 (REL-R1-USE-001 to -005) created the release commit of update 1; schema head 37. Production runs 0c11ea8 (schema head 36)"
+  },
+  {
+   "kind": "BUILDER_EVIDENCE",
+   "at": "2026-12-22T10:58:25Z",
+   "by": "Claude (builder)",
+   "role": "BUILDER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/tree/release/r1-first/evidence/r1/update1",
+   "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6",
+   "note": "14 records at the release commit (one of them the failed first rehearsal), all builder evidence: QA run 20261222T104114Z and rollback rehearsal 20261222T105533Z (repeat of the failed run 20261222T104939Z), both on the Owner's workstation with the Owner's agreement; ID consistency, Worker build; full suite (1264 passed, 5 skipped, CI run 51035647624) and four test-set extracts"
+  },
+  {
+   "kind": "PRE_DEPLOYMENT_PASSED",
+   "at": "2026-12-22T10:58:40Z",
+   "by": "Claude (builder)",
+   "role": "BUILDER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/blob/release/r1-first/release/R1/TFAI_Release_Record_U1.json",
+   "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6",
+   "note": "tools/release_evidence.py check-release at 00915ef: 15 of 15 PASS, no gap; deployment blocked until INDEPENDENT_REVIEW and OWNER_AUTHORIZATION"
   }
  ],
  "notes": "1. This record covers the change from 0c11ea8 to 00915ef only; the first deployment is release/R1/TFAI_Release_Record.json. 2. Every record is builder evidence: the QA run and the rollback rehearsal ran on the Owner's workstation at the Owner's agreement, on the synthetic QA Neon project; the full suite is the automatic CI run of the release commit on main (TFAI-DEC-DEVOPS-003). None is independent. 3. The rehearsal follows the path of production: from the deployed commit 0c11ea8 (schema head 36) to 37 and back with the code of 0c11ea8. The rehearsal option and tests/test_rel_r1_previous_release.py are on the release branch, after the release commit; the product code is unchanged. 4. NOT_EXECUTED: a run with a real AI host, its Drive connector and a real PDF; real exports of Wave or another ledger package. K4 and intake phases of the QA run were NOT_RUN; the agent files are the same as at 0c11ea8. 5. Test set PWA covers the web views and the field rules; the PWA itself is not in this release."
