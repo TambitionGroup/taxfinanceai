@@ -15,7 +15,7 @@ from .conftest import super_sql
 from .mcp import call, code, ok, settle
 from .test_h1_sources import register
 from .test_wp01_settings import Y2025, Y2026, fiscal, full, new_company, users  # noqa: F401
-from .test_wp04_periods import accept
+from .test_wp04_periods import accept, sql_error
 
 
 def company_with_account(fx):
@@ -89,6 +89,27 @@ def test_a_run_needs_a_designated_fiscal_period_and_a_mode_that_fits_it(users):
     assert caps["BANK_AND_CARD_STATEMENTS"] == "DELIVERED" and hist["complete"] is False
     assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND action = 'INTAKE_RUN_STARTED'",
                      [a]) == [(1,)]
+
+
+# ---------------------------------------------------------------- REL-R1-KI-001
+@pytest.mark.req("YIN-001")
+def test_a_historical_run_waits_until_the_year_has_ended_in_ontario(users):
+    u = users["u"]
+    a = new_company(users)
+    accept(u["OWNER-A"], a, full(users, a))
+    begin = "SELECT tfai_intake_run_start_do(%s, %s, '{\"mode\": \"HISTORICAL_FILED\", \"period_date\": \"2025-06-01\"}')"
+    try:
+        # 21:00 and 23:59 on December 31 in Ontario, already January 1 in UTC: FY2025 has not ended
+        for clock in ("2026-01-01T02:00:00Z", "2026-01-01T04:59:59Z"):
+            super_sql("INSERT INTO tfai_clock_override (id, at) VALUES (1, %s) ON CONFLICT (id) DO UPDATE "
+                      "SET at = EXCLUDED.at", [clock])
+            err = sql_error(begin, [a, u["OWNER-A"].pk])
+            assert "E-INTAKE-MODE" in str(err) and "PERIOD_NOT_ENDED" in str(err.diag.message_detail), clock
+        super_sql("UPDATE tfai_clock_override SET at = '2026-01-01T05:00:00Z'")
+        run = super_sql(begin, [a, u["OWNER-A"].pk])[0][0]
+        assert (run["period"], run["mode"], run["state"]) == ("FY2025-12-31", "HISTORICAL_FILED", "OPEN")
+    finally:
+        super_sql("DELETE FROM tfai_clock_override")
 
 
 # ---------------------------------------------------------------- YIN-010, YIN-001 counts
