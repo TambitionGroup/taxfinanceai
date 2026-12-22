@@ -204,7 +204,7 @@ BLANK = [COLS, *account("A", "100.00", [("2026-03-03", "PAPER", "20.00", "", "")
     (BLANK, "row 4", "OPENING_PLUS_MOVEMENTS"),  # the review's example: 100.00, debit 20.00 without balance, 100.00
     # the last row without a balance, after rows that settle the side
     ([COLS, *account("A", "100.00", [("2026-03-03", "X", "20.00", "", "120.00"), ("2026-03-04", "Y", "5.00", "", "")],
-                     "120.00")], "row 5", None),
+                     "120.00")], "row 5", "OPENING_PLUS_MOVEMENTS"),
     # a row without a balance between two that have one
     ([COLS, *account("A", "100.00", [("2026-03-03", "X", "20.00", "", "120.00"), ("2026-03-04", "Y", "5.00", "", ""),
                                      ("2026-03-05", "Z", "1.00", "", "121.00")], "121.00")], "row 5", None),
@@ -544,7 +544,7 @@ def test_a_heading_or_a_column_that_names_two_things_is_refused(fw, w):
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory, bootstrapped):
-    """39 -> 37 -> 39 with a reading imported: every function, privilege and tool text, and the rows."""
+    """40 -> 37 -> 40 with a reading imported: every function, privilege and tool text, and the rows."""
     fw = drive_world(tmp_path_factory, "updrev")
     w = first_use(fw)
     i = w["i"]
@@ -567,6 +567,6 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
         assert state() == here
-    assert here[0] == 39
+    assert here[0] == 40
     assert w["i"].ok(w["own"], "ledger_report_import", company_id=w["cid"], record_id=rep["record_id"], kind="GL_DETAIL")[
         "outcome"] == "UNCHANGED"
