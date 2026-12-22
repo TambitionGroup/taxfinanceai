@@ -1,0 +1,37 @@
+{
+ "actual": "17 of 17 checks true; exit 0",
+ "command": "release/qa/qa_run.sh c6da0c5 --rollback-rehearsal --from 0c11ea8 (script at a48506c, run 20261222T195310Z)",
+ "commit": "c6da0c5eb420908bb8c77d50b492ac8dc073d656",
+ "created_at": "2026-12-22T20:05:53Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.177.0"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), on the Owner's workstation by Remote Control, with the Owner's agreement",
+  "role": "BUILDER"
+ },
+ "expected": "17 of 17 checks true and exit status 0 of both upgrades: 0c11ea8 with an existing set-up and its Worker upgraded to c6da0c5 and its Worker, set-up kept, a backup night; then the Worker version rolled back, the database restored from the retained branch, set-up kept, a backup night with the code of 0c11ea8",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/c6da0c5/qa_rollback_rehearsal_20261222T195310Z.log",
+  "sha256": "3843639287807dd14d7d9458172ccf959468abd4fefa07bc596fb644eab78ffc"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T200553Z-a81ba5",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "ROLLBACK",
+ "work_packet": "WP-00"
+}
