@@ -3,7 +3,7 @@
 
 The text of an agent CSV or TXT source (agent_parse_source), derived sources (ZIP members, e-mail parts, the CSV of a
 converted spreadsheet), container bounds and outcomes (agent_container_close), the agent's work list, and the
-full-bytes path for statement cells that masking changed (parse_request, parser CSV@2).
+full-bytes path for statement cells that masking changed (parse_request, parser CSV@2; CSV@3 since banking 0023).
 
 One isolated synthetic instance with one registered agent and synthetic companies, as tests/test_wp02_intake.py: the
 user tools are called as the runtime calls them (tfai_api_call); the agent tools are signed in Python exactly as K4
@@ -375,14 +375,14 @@ def test_a_masked_cell_is_read_once_from_the_verified_bytes_and_the_statement_im
     assert mine(work(fw), sid) == []
     done = inst.ok(b["owner"], "parse_request", company_id=b["cid"], source_id=sid, mapping_id=ymd)
     assert (done["parse_request_id"], done["state"], done["cells"]) == (pid, "DONE", 3)
-    # the import reads them (parser CSV@2); the description stays masked
+    # the import reads them (parser CSV@3); the description stays masked
     st = inst.ok(b["owner"], "statement_import", **imp)
     lines = inst.sql("SELECT posted_on::text, effect, amount_minor, description, source_row FROM tfai_txn_line "
                      "WHERE statement_id = %s ORDER BY posted_on", [st["statement_id"]])
     assert [r[:3] + r[4:] for r in lines] == [("2026-03-05", "INCREASE", 1234567800, 2), ("2026-03-20", "DECREASE", 150, 3)]
     assert ACCT12 not in lines[0][3] and "****4321" in lines[0][3]
     assert inst.sql("SELECT method_version FROM tfai_extraction_record WHERE statement_id = %s",
-                    [st["statement_id"]]) == [("CSV@2",)]
+                    [st["statement_id"]]) == [("CSV@3",)]
     # once imported, the source is no longer a text to be read again
     assert inst.code(b["owner"], "parse_request", company_id=b["cid"], source_id=sid, mapping_id=ymd) == \
         "E-PARSE-NOT-NEEDED"
@@ -434,8 +434,9 @@ def test_the_new_tables_are_k3s_and_the_runtime_reaches_them_only_through_the_to
               "tfai_agent_container_close(uuid,jsonb)", "tfai_agent_work(uuid)", "tfai_format_bytes(text,text)"):
         assert inst.sql("SELECT has_function_privilege('tfai_app', %s, 'EXECUTE')", [f"public.{f}"]) == [(False,)]
     assert inst.sql("SELECT action, read_only FROM tfai_tool WHERE name = 'parse_request'") == [("IMPORT_SOURCES", False)]
-    assert inst.sql("SELECT status FROM tfai_parser WHERE id = 'CSV' ORDER BY version") == [("RETIRED",), ("ACTIVE",)]
-    assert inst.sql("SELECT tfai_parser_current('CSV')") == [("CSV@2",)]
+    assert inst.sql("SELECT status FROM tfai_parser WHERE id = 'CSV' ORDER BY version") == [
+        ("RETIRED",), ("RETIRED",), ("ACTIVE",)]  # CSV@3: REL-R1-USE-001 (banking 0023)
+    assert inst.sql("SELECT tfai_parser_current('CSV')") == [("CSV@3",)]
 
 
 # ---------------------------------------------------------------- the migration itself (keep last)
@@ -467,13 +468,13 @@ def test_the_migration_is_reversible_only_while_no_derivation_container_or_parse
                      "WHERE conname = 'tfai_source_evidence_class')) > 0, "
                      "(SELECT count(*) FROM tfai_evidence_ref_key WHERE key IN ('path', 'method'))")[0]
 
-    assert state() == ("36", 4, 1, "1RETIRED,2ACTIVE", 9, True, 2)  # increment F (0014) and WP-04 A-G on top
+    assert state() == ("37", 4, 1, "1RETIRED,2RETIRED,3ACTIVE", 9, True, 2)  # increment F (0014) and WP-04 A-G on top
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0012_wp03_exceptions", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("14", 0, 0, "1ACTIVE,2RETIRED", 0, False, 0) and defs() != patched
+    assert state() == ("14", 0, 0, "1ACTIVE,2RETIRED,3RETIRED", 0, False, 0) and defs() != patched
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("36", 4, 1, "1RETIRED,2ACTIVE", 9, True, 2)
+    assert state() == ("37", 4, 1, "1RETIRED,2RETIRED,3ACTIVE", 9, True, 2)
     assert defs() == patched  # the reverse patches are the exact inverse of the forward ones
-    assert t.sql("SELECT tfai_parser_current('CSV')") == [("CSV@2",)]
+    assert t.sql("SELECT tfai_parser_current('CSV')") == [("CSV@3",)]

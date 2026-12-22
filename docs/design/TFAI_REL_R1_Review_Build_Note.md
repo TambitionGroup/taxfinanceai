@@ -66,3 +66,26 @@ Owner verification: read the dispositions and merge #67 (merge commit); then `qa
 | REL-R1-DLT-001 | BLOCKING | Confirmed by a test at `c690260` and fixed. A currency value counts as evidence only when it is a code of `tfai_currency`; any other text, confirmed or not ("CDN", a misread code), names no currency and proves nothing. Digits the reading shows and the user has not rejected count as a claim even when they are unconfirmed or printed masked and the host left its record-level claim out: digits of this account keep the hold blocking. Found by the builder in the same check: a confirmed period that ends before it starts proved another period; it now proves nothing. Separate valid evidence of another account still sets the hold aside | `banking/sql/rel_r1_dlt.sql` (`tfai_recon_hold_attribution`) | Red at `c690260`: for "CDN", "zzz", unconfirmed and masked digits of this account beside a confirmed USD, and the reversed period, the month was COMPLETE and exportable as final. Green: `test_an_invalid_or_contradicted_identifier_never_sets_a_hold_aside`, `test_the_delta_migration_is_reversible` |
 | REL-R1-DLT-002 | MINOR | Accepted as a review limitation, no code change. The builder runs `check-release` at the release commit as builder evidence | release record on PR #65 | After the merge |
 | REL-R1-KI-001 | MINOR (builder; the re-check agrees) | Fixed here because the release commit changes anyway. `ledger_snapshot_status` and `intake_run_start` take the Ontario calendar day (`tfai_today`); a journal export's as-of day in the status is the Ontario day too, as in its ledger basis | `banking/sql/rel_r1_dlt.sql` | Red at `c690260`, green here, with the database clock on both sides of midnight in Ontario, winter and summer: `test_the_status_counts_ontario_days_in_the_evening_too`, `test_a_journal_exports_age_in_the_status_is_the_age_of_its_basis_at_any_hour`, `test_a_historical_run_waits_until_the_year_has_ended_in_ontario`. The test expectation that failed in the evening (`test_wp06_reports.py`, general ledger age) is corrected as on PR #65 |
+
+## 7. Defect found after the deployment: REL-R1-USE-001 (ledger exports from the Drive intake)
+
+Section 6 (TFAI-RR-REL-R1-004) is on PR #65.
+
+| Field | Value |
+|---|---|
+| Found | 2026-12-22, by the builder, while the first-use steps were checked against the deployed release `0c11ea8`, before any real data. Not found by the builder tests, the phase reviews or the release checks: every test registered its ledger file with a declared kind, which the Drive intake cannot do |
+| Effect | Every ledger export that came in through the Drive intake is refused with `E-INPUT-KIND` by `snapshot_import`, `ledger_report_import` and `trial_balance_import`. The reconciliation against the ledger, the ledger reports and the trial balance cannot be done from the Inbox. Settings, intake and statement imports are not affected; nothing wrong is recorded |
+| Cause | The agent knows only the media type, so K3 gives each of its CSV files the kind `STATEMENT_CSV` (`tfai_intake_kind`), and the kind of a source never changes. The three ledger imports took `LEDGER_SNAPSHOT` only |
+| Authority | TFAI-DEC-REL-R1-001. The branch only prepares the correction; it merges, deploys and authorizes nothing |
+| Branch | `fix/r1-intake-ledger-csv` from main `0c11ea8` |
+| Schema | Head 36 to 37 (banking migration 0023, reversible; no table changes). The Worker accepts head 37 only |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+| Decision | Reason |
+|---|---|
+| The first import decides the use of a CSV the agent registered: the ledger imports take it when no statement was imported from it, and `statement_import` refuses a CSV that a ledger import has used. The kind stored with the source is not changed | One file is never both a statement and a ledger export, and the user does not have to declare a kind in Drive or by file name. The mapping, the columns and the balance checks of each import still decide whether the file can be read |
+| A file whose kind the user declared (`source_candidate`, the Operator path) keeps the R0 rule | The declaration is the user's; it is not overridden |
+| One advisory lock per source (`tfai-source-use`, before the account lines lock; `TFAI_Lock_Order.json`) | Two imports at the same time cannot both use one file |
+| Parser `CSV@3` replaces `CSV@2` | The statement and snapshot import are code of the registered parser, and a parser version names one code (WP-03 D-33). What a file is read as does not change; records of `CSV@2` keep their name; the reverse makes `CSV@2` active again |
+
+Builder evidence: `tests/test_rel_r1_use.py`. Red at `0c11ea8` (the reverse migration in the same file shows the refusal again), green here: one month reconciled to COMPLETE, after the user confirmed its matches, from a statement and a journal export that both came in through the agent; general ledger, chart of accounts and trial balance from the agent; one file never used twice, in both directions, also when two imports run at the same time; declared kinds unchanged; the function's grants and guard; reverse and forward twice.
