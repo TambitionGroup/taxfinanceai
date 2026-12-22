@@ -41,3 +41,7 @@ The delta-only re-check TFAI-RR-REL-R1-003 (ChatGPT, PR #65, 00:34 UTC) of `c690
 ## Plan confirmation (2026-12-22, gate A-5)
 
 The independent check TFAI-RR-REL-R1-004 (ChatGPT, PR #65, 02:06 UTC) of the change to `0c11ea8` ended PASS_WITH_FINDINGS with two MINOR findings, so the independent-review gate is closed under the rule of amendment 3. The Owner then confirmed the deployment plan TFAI-DEPLOY-R1-001 rev 0.8 for release commit `0c11ea8` on the decision card in the project thread (02:08 UTC), with the choice to start the preparation now. This is the OWNER_AUTHORIZATION entry of the release record. The Owner runs every production step.
+
+## Execution (2026-12-22)
+
+The Owner ran the preparation (step B) and the database upgrade (step D): `UPGRADE_OK schema_head=36` at 02:33 UTC. The Owner then handed over the Worker deployment in the project thread (02:35 UTC, after the builder had given the step's commands: "now you carry on"), and the builder ran step E on the Owner's workstation by Remote Control: Worker deployed at 02:37:55 UTC, `/healthz` with schema head 36, bindings ok and data class `REAL`. This departs from the sentence above and from the plan's "Who" row for step E only. Status: Deployed, not accepted. Open: steps F to I of the plan.

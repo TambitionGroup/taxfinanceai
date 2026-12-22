@@ -1,0 +1,32 @@
+{
+ "actual": "All ten steps OK; companies 1, business rows 0; archive verified (97 tables); retained branch 4 of 4 checks; 44 migrations; UPGRADE_OK schema_head=36",
+ "command": "release/upgrade.sh with TFAI_UPGRADE_EXPECT_COMPANIES=1 and TFAI_UPGRADE_RESTORE_POINT=pre-r1-upgrade (plan step D, production)",
+ "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+ "created_at": "2026-12-22T02:39:42Z",
+ "environment": {
+  "kind": "PRODUCTION",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Walter (Owner) ran it; recorded by Claude (builder) from the pasted output",
+  "role": "BUILDER"
+ },
+ "expected": "All ten steps OK, one company and no business row, retained branch made in this attempt from the production branch, UPGRADE_OK schema_head=36",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/release/production_upgrade_20261222.log",
+  "sha256": "34ddeaa5a1eb04da89b34d3d01db05074f793f9b2a89687792274d90ee008d67"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T023942Z-62fca5",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "MIGRATION",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

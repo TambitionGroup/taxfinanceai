@@ -12,13 +12,13 @@ Decision D-12 renumbered the releases. "R1" stays the umbrella name for R1a and 
 
 | Earlier name | Current name | Content |
 |---|---|---|
-| R0 | R0 | Phase 1 as deployed (`v0.1.0-phase1`): deployed, not accepted |
+| R0 | R0 | Phase 1 as deployed (`v0.1.0-phase1`): deployed, not accepted; replaced in production by R1a with R1b part 1 on 2026-12-22 (UTC) |
 | R1 | R1a | Foundation: governance files and scope guard, OR-13 cleanup, settings forms and field rules, early backup and Owner reset, on-demand intake, extraction with balance checks, figure traces (WP-00, WP-01, WP-09a, WP-02, WP-03) |
 | R1 | R1b | Yearly-Intake and coverage, bank and card reconciliation, external ledger loop, AI handoff, compliance calendar with Todoist, PWA, final recovery drill (WP-04…WP-08, WP-09b, WP-10, WP-11) |
 
 **Owner decision [TFAI-DEC-R1B-001](governance/decisions/TFAI-DEC-R1B-001.md) (2026-12-20):** R1b is split. **R1b part 1** (WP-04, WP-05, WP-06: Yearly-Intake and opening balances, bank and card reconciliation, external ledger loop) goes to production **together with R1a as one release**; **R1b part 2** (WP-07, WP-11, WP-08, WP-09b, WP-10) is a later release. This deviates from the roadmap rule that R1a and R1b are released separately; the roadmap keeps its approved wording.
 
-**Owner decision [TFAI-DEC-REL-R1-001](governance/decisions/TFAI-DEC-REL-R1-001.md) (2026-12-21):** the release of R1a with R1b part 1 is authorized; its release commit is `0c11ea8` (amendment 3; before it `a80a2cf`, `1a101a5` and `c690260`). Its release record is `release/R1/TFAI_Release_Record.json` (JSON data, not linked) (evidence in `evidence/r1/release/`) and its deployment plan [`release/R1/TFAI_R1_Deployment_Plan.md`](release/R1/TFAI_R1_Deployment_Plan.md) (rev 0.8, confirmed by the Owner on 2026-12-22). No production step runs before the PRE_DEPLOYMENT check passes and the Owner confirms the plan; the Owner runs every production step.
+**Owner decision [TFAI-DEC-REL-R1-001](governance/decisions/TFAI-DEC-REL-R1-001.md) (2026-12-21):** the release of R1a with R1b part 1 is authorized; its release commit is `0c11ea8` (amendment 3; before it `a80a2cf`, `1a101a5` and `c690260`). Its release record is `release/R1/TFAI_Release_Record.json` (JSON data, not linked) (evidence in `evidence/r1/release/`) and its deployment plan [`release/R1/TFAI_R1_Deployment_Plan.md`](release/R1/TFAI_R1_Deployment_Plan.md) (rev 0.8, confirmed by the Owner on 2026-12-22). No production step runs before the PRE_DEPLOYMENT check passes and the Owner confirms the plan. **Deployed on 2026-12-22 (UTC), not accepted:** production database at schema head 36, Worker `0c11ea8`; who ran which step is in the decision record, Execution.
 | — | R2 (new) | Year-end and Owner decisions: CPA package, compensation optimizer, shareholder loan monitoring, prior-year acceptance run |
 | R2 | R3 | Accounting operations, including mail intake |
 | R4 | R4 | T2 and tax |
