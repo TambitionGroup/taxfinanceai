@@ -369,7 +369,9 @@ SHAPES = {
     "tfai_exception": {"code": "SYNTHETIC_CODE"},
     "tfai_export_item": {"item": "PACKAGE", "state": "NOT_EXPORTABLE"},
     "tfai_export_readback": {"ok": False, "reason": "synthetic"},
-    "tfai_ledger_snapshot": {"coverage_basis": "DECLARED"},
+    # one origin (REL-R1-USE-003): a mapped file, not an ACCOUNT_LINES report; UNSUPPORTED needs no entry identity
+    "tfai_ledger_snapshot": {"coverage_basis": "DECLARED", "form": "UNSUPPORTED", "mapping_id": uuid.UUID(int=6),
+                             "report_id": None},
     "tfai_manual_match": {"state": "UNRESOLVED"},
     "tfai_proposal": {"kind": "EXPENSE", "origin": "MANUAL"},
     "tfai_proposal_version": {"content_sha256": EMPTY},

@@ -592,7 +592,7 @@ def test_the_migration_is_reversible_only_while_the_reset_log_is_empty(rz):
                      "AND column_name = 'schema_head'")[0][0]
 
     head9 = defs()
-    assert head(t) == "36"  # WP-05 and WP-04 (banking 0022 to 0003), WP-03 and WP-02 (sources 0014 to 0008) are reversed first
+    assert head(t) == "37"  # WP-05 and WP-04 (banking 0023 to 0003), WP-03 and WP-02 (sources 0014 to 0008) are reversed first
     for app, name in (("api", "0012_wp01_api_call"), ("operations", "0014_wp09a_agent")):
         res = t.manage("migrate", "--database", "operator", app, name, check=False)
         assert res.returncode == 0, res.stdout + res.stderr
@@ -615,4 +615,4 @@ def test_the_migration_is_reversible_only_while_the_reset_log_is_empty(rz):
     assert all(head8[f] != head9[f] for f in fns)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert head(t) == "36" and defs() == head9
+    assert head(t) == "37" and defs() == head9

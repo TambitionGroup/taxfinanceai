@@ -75,3 +75,71 @@ ChatGPT, posted on PR #65 on 2026-12-22 02:06 UTC: PASS_WITH_FINDINGS. REL-R1-VE
 |---|---|---|---|---|
 | REL-R1-CHK-001 | MINOR | Accepted. The boundary test for a June 30 fiscal year-end is added: refused at 03:59:59 UTC on July 1, accepted at 04:00:00 UTC. No product change; the test is on the release branch, after the release commit | `tests/test_wp04_intake_runs.py`, `test_a_historical_run_of_a_june_year_end_waits_for_ontario_midnight_in_daylight_time` | Green on the release branch, whose product code is that of `0c11ea8` |
 | REL-R1-CHK-002 | MINOR | Accepted as a review limitation (formerly REL-R1-DLT-002), no code change. `check-release` was run by the builder only | release record on PR #65 | 15 of 15 PASS, builder evidence |
+
+## 7. Defect found after the deployment: REL-R1-USE-001 (ledger exports from the Drive intake)
+
+| Field | Value |
+|---|---|
+| Found | 2026-12-22, by the builder, while the first-use steps were checked against the deployed release `0c11ea8`, before any real data. Not found by the builder tests, the phase reviews or the release checks: every test registered its ledger file with a declared kind, which the Drive intake cannot do |
+| Effect | Every ledger export that came in through the Drive intake is refused with `E-INPUT-KIND` by `snapshot_import`, `ledger_report_import` and `trial_balance_import`. The reconciliation against the ledger, the ledger reports and the trial balance cannot be done from the Inbox. Settings, intake and statement imports are not affected; nothing wrong is recorded |
+| Cause | The agent knows only the media type, so K3 gives each of its CSV files the kind `STATEMENT_CSV` (`tfai_intake_kind`), and the kind of a source never changes. The three ledger imports took `LEDGER_SNAPSHOT` only |
+| Authority | TFAI-DEC-REL-R1-001. The branch only prepares the correction; it merges, deploys and authorizes nothing |
+| Branch | `fix/r1-intake-ledger-csv` from main `0c11ea8` |
+| Schema | Head 36 to 37 (banking migration 0023, reversible; section 8 adds the table changes). The Worker accepts head 37 only |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+| Decision | Reason |
+|---|---|
+| The first import decides the use of a CSV the agent registered: the ledger imports take it when no statement was imported from it, and `statement_import` refuses a CSV that a ledger import has used. The kind stored with the source is not changed | One file is never both a statement and a ledger export, and the user does not have to declare a kind in Drive or by file name. The mapping, the columns and the balance checks of each import still decide whether the file can be read |
+| A file whose kind the user declared (`source_candidate`, the Operator path) keeps the R0 rule | The declaration is the user's; it is not overridden |
+| One advisory lock per source (`tfai-source-use`, before the account lines lock; `TFAI_Lock_Order.json`) | Two imports at the same time cannot both use one file |
+| Parser `CSV@3` replaces `CSV@2` | The statement and snapshot import are code of the registered parser, and a parser version names one code (WP-03 D-33). What a file is read as does not change; records of `CSV@2` keep their name; the reverse makes `CSV@2` active again |
+
+Builder evidence: `tests/test_rel_r1_use.py`. Red at `0c11ea8` (the reverse migration in the same file shows the refusal again), green here: one month reconciled to COMPLETE, after the user confirmed its matches, from a statement and a journal export that both came in through the agent; general ledger, chart of accounts and trial balance from the agent; one file never used twice, in both directions, also when two imports run at the same time; declared kinds unchanged; the function's grants and guard; reverse and forward twice.
+
+## 8. Formats from the Inbox to the reconciliation: REL-R1-USE-002 to -005
+
+Found on 2026-12-22 when the Owner stated how the product is used: the AI host reads the PDF files directly from Drive; ledger reports come as CSV and as PDF, from several accounting packages; statements are mainly PDF, and also CSV, HTML and email. These are approved requirements (INT-001, LED-001, LED-002, LED-010; FSD 1.0 FU-3 item 4, FU-18, FU-25), so the gaps below are defects of the release and are corrected on the same branch, before the first real data.
+
+| Defect | Effect in the deployed release `0c11ea8` | Correction |
+|---|---|---|
+| REL-R1-USE-002 | A ledger report as PDF could be registered, read by the AI host and confirmed, but no import took the reading | `extraction_submit` takes a printed table (`table`, by page); `ledger_report_import` and `trial_balance_import` take `record_id`, a LEDGER_EXPORT reading, instead of `source_id` |
+| REL-R1-USE-003 | `reconciliation_run` took a journal export with an entry number per row only. A general ledger report by account has none, so it could not be reconciled against, neither as CSV nor as PDF | A `GL_DETAIL` import also records its rows as a snapshot of form `ACCOUNT_LINES`, which the reconciliation of that account takes |
+| REL-R1-USE-004 | A CSV report with other date forms, the account as a heading above its rows, a column without a name, or a title above the trial balance was refused | `ledger_report_import` takes `date_format`, `period_start` and `account_sections`; a column without a name is named by its position (`#1`); titles, footers and the total row of a trial balance are skipped |
+| REL-R1-USE-005 | The Confirmation view took one value at a time. A statement or ledger PDF has one to several hundred values, so confirming a PDF was not practical | One form per document page confirms the values shown on that page together |
+
+| Decision | Reason |
+|---|---|
+| FU-3 item 4 stands: K3 has no PDF parser. The host reads, K3 decides the binding, the user confirms every value | Approved design (RB-REV-002); product rule 3 |
+| The figures of a ledger reading are checked before the confirmation is asked for: rows numbered without a gap, opening plus rows equal closing for every account of a GL detail, the total of an aging, debits equal to credits in a trial balance. A reading that does not add up is refused naming its row, and nothing is stored | The user does not confirm a page that is known to be misread, and a page left out is found |
+| The rows of a reading go through the code of the CSV import | One set of rules for both formats |
+| A corrected reading (`supersedes_record_id`) gives a new report; the earlier one stays and is no longer current | FU-18 snapshot rules; nothing is deleted |
+| The ledger balance of an `ACCOUNT_LINES` snapshot is the report's opening balance plus its rows | The report prints both; the closing balance is checked |
+| An account stays on one form of export from month to month (`E-SNAPSHOT-NONE`, reason `LEDGER_FORM`) | The rows of two forms cannot be told to be the same row, so an earlier open item could be counted twice |
+| Entry compare, change requests and readback still need `JOURNAL_LINES` | They work on entries, which a report by account does not show |
+| The page form carries the identifier and hash of every value shown. K3 checks each one and takes all or none; the form of page two or later also needs the page box (FU-3 item 2, `E-PAGE-NOT-SEEN`). Single confirmation and rejection stay | The confirmation is still the user's, still bound to what was shown, and still stored per value. The box stands under the page instead of beside each value |
+
+Formats checked from the registered Inbox file to a COMPLETE reconciliation (`tests/test_rel_r1_formats.py`, `tests/test_rel_r1_pdf.py`; synthetic files):
+
+| Document | Format | Read by |
+|---|---|---|
+| Statement | PDF, HTML, email body as text, email body as HTML, PDF attached to an email, CSV without column names | AI host, confirmed by the user |
+| Statement | CSV, CSV attached to an email | K3 parser |
+| Ledger report | PDF with debit and credit columns, PDF with one signed amount column | AI host, confirmed by the user |
+| Ledger report | CSV with an account column, CSV with account headings, MM/DD/YYYY dates and an unnamed column | K3 |
+
+Limits:
+
+- The layouts in the tests are invented. No real export of Wave, QuickBooks, Xero or another package was used, and the AI host's reading of a real PDF is not part of these tests: they submit the reading a host would submit. NOT_EXECUTED: a run with a real host, a real Drive connector and a real PDF.
+- Email means an `.eml` file in the Inbox (FU-25 item 2). Reading a mailbox directly is FU-10, release R2.
+- A single signed amount column must be positive for a debit; otherwise the reading gives debit and credit columns.
+- A whole account missing from a general ledger reading is found only when that account is reconciled.
+- An account with an opening balance other than zero and no rows in the period has no ledger balance in the reconciliation report; the report says so.
+- One reading holds at most 2,000 values, so a longer ledger PDF is exported per account or per period.
+- `AI_DRIVE_CONNECTOR` is a compliance decision of the Owner. The host reads real documents through its Drive connector only after that decision is recorded as PERMITTED.
+
+The tool catalogue changes: `extraction_submit` (`table`), `ledger_report_import` (`record_id`, `date_format`, `period_start`, `account_sections`) and `trial_balance_import` (`record_id`). The migration is reversible while no report was imported from a reading and no `ACCOUNT_LINES` snapshot exists; afterwards the reverse is refused with `E-REVERSE-DATA`, and the way back is the retained database branch of the release plan.
+
+Builder evidence: the two test files above, `tests/test_rel_r1_use.py` and, for the page confirmation, `tests/test_wp03_web.py` with `worker/test/review_page.test.mjs`.
+
+First CI run, at `cc105fe`: 1263 passed, 1 failed, 5 skipped. The failure was a test fixture, not the product: `tests/test_wp09a_reset_execute.py` writes one synthetic row into every company table and left out what the snapshot table now requires (one origin, and an entry identity unless the form needs none). The fixture names an `UNSUPPORTED` file with its mapping, as before. The reset itself clears all company tables in one statement, so the new reference from a snapshot to its report does not change its order. The file passes locally after the correction (6 tests).
