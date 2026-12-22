@@ -688,6 +688,10 @@
    "effect": "DECISION",
    "note": "extraction_confirm (WP-03 FU-3 item 2, INT-015, F-077): the user's confirmation (box ticked) or rejection (fixed reason) of one extracted value, bound to the value hash the page showed; K3 decides"
   },
+  "/app/extraction/confirm-page": {
+   "effect": "DECISION",
+   "note": "extraction_confirm (REL-R1-USE-005): the user's confirmation (box ticked, from page two the page box too) of all the values one document page showed, each bound to its value hash; K3 takes all or none"
+  },
   "/app/intake/bind": {
    "effect": "CONFIGURE",
    "note": "agent_bind without an agent id: binds the installation's only active automation agent to the company (FU-1 step 3)"
@@ -1295,7 +1299,7 @@
    ],
    "names": {
     "addEventListener": 5,
-    "export": 18,
+    "export": 19,
     "import": 3,
     "trace": 1
    },
@@ -1356,7 +1360,7 @@
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
-    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
+    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./settings_view.js: contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript",
     "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
    ],

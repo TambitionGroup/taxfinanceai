@@ -9,6 +9,7 @@
     "company_row",
     "skill",
     "validity",
+    "source_use",
     "account_lines",
     "invoice",
     "workpaper",
@@ -60,6 +61,10 @@
       "key": "tfai_validity_lock_key(company)",
       "shared_by": "validity readers",
       "exclusive_by": "validity changes"
+    },
+    "source_use": {
+      "key": "hashtextextended('tfai-source-use:' || company || ':' || source, 0)",
+      "exclusive_by": "tfai_source_use_do (REL-R1-USE-001: statement_import, snapshot_import, ledger_report_import and trial_balance_import of one source, before the account lines lock), so one file is never both a statement and a ledger export"
     },
     "account_lines": {
       "key": "hashtextextended('tfai-account-lines:' || account, 0)",

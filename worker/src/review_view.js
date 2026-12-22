@@ -2,7 +2,9 @@
 // FU-21, FU-32 item 5; INT-015, EXC-005, NFR-021).
 //   Confirmation             the records whose values wait for the user's confirmation (extraction_get, review
 //                            NEEDS_CONFIRMATION), and one record: each value next to its image region, with the F-077
-//                            box and button (extraction_confirm, bound to the value hash shown). A correction is a new
+//                            box and button (extraction_confirm, bound to the value hash shown); the values of one
+//                            document page can be confirmed together, after the user compared that page
+//                            (REL-R1-USE-005). A correction is a new
 //                            reading through the AI host, never an edit here. The page image is the record's Processed
 //                            copy in Google Drive, shown by the user's own browser in Drive's preview frame; the
 //                            region is drawn as a box on a page outline beside the value (build note D-40). The Worker
@@ -119,6 +121,42 @@ export function confirmListHtml(r, cid, legalName) {
   };
 }
 
+// REL-R1-USE-005: the values that wait, by document page (0: the reading names no page). One form per page confirms
+// them together: it carries the identifier and the hash of every value shown, and K3 checks each of them again.
+const PAGE_MAX = 2000;
+const pageOf = (v) => (Number.isInteger(v.locator?.page) && v.locator.page > 0 ? v.locator.page : 0);
+
+function pageForm(pg, list, rec, csrf, cid, view) {
+  const n = list.length;
+  if (n < 2 || n > PAGE_MAX) return '';
+  const id = `${rec.record_id}-${pg}`;
+  const where = pg ? `on page ${pg}` : 'of this reading';
+  const seen = pg > 1
+    ? `<label><input type="checkbox" name="page_seen" value="${e(pg)}" id="pp-${e(id)}" data-page="${e(pg)}"> `
+      + `I went to page ${e(pg)} of the document${view ? ` (<a href="${e(view)}" rel="noopener noreferrer" `
+      + 'target="_blank">open it in Google Drive</a>)' : ''} and compared the values there</label><br>`
+      + `<span class="msg" data-for="pp-${e(id)}"></span>`
+    : '';
+  return `<form method="post" action="/app/extraction/confirm-page" class="confirm-page" id="page-${e(pg)}">`
+    + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}`
+    + `${hidden('values', list.map((v) => `${v.value_id}:${v.value_sha256}`).join(' '))}${seen}`
+    + `<label><input type="checkbox" name="confirm" value="true" id="cp-${e(id)}" data-rule="F-077"> `
+    + `I compared all ${e(n)} waiting values ${e(where)} with the document; every one matches <small>F-077</small></label> `
+    + `<span class="msg" data-for="cp-${e(id)}"></span> <button>Confirm all ${e(n)} values ${e(where)}</button></form>`;
+}
+
+function valueRows(rec, csrf, cid, view) {
+  const groups = new Map();
+  for (const v of rec.values ?? []) groups.set(pageOf(v), [...(groups.get(pageOf(v)) ?? []), v]);
+  return [...groups.keys()].sort((a, b) => a - b).map((pg) => {
+    const list = groups.get(pg);
+    const wait = list.filter(pending);
+    return `<tr><th colspan="6">${pg ? `Page ${e(pg)}` : 'No page named'}: ${e(list.length)} values, `
+      + `${e(wait.length)} to confirm</th></tr>${list.map((v) => valueRow(v, rec, csrf, cid, view)).join('')}`
+      + (wait.length > 1 ? `<tr><td colspan="6">${pageForm(pg, wait, rec, csrf, cid, view)}</td></tr>` : '');
+  }).join('');
+}
+
 function valueRow(v, rec, csrf, cid, view) {
   // R1A2-REV-010: the frame opens at page one; a value on a later page is confirmed only after the user went there
   const pg = laterPage(v.locator);
@@ -160,7 +198,7 @@ export function confirmRecordHtml(r, csrf, cid, legalName) {
       + `<p><a href="${e(view)}" rel="noopener noreferrer" target="_blank">Open the Processed copy in Google Drive</a> `
       + `(revision ${e(rec.copy_revision)}).</p>`
     : '<p>The Processed copy cannot be shown.</p>';
-  const rows = (rec.values ?? []).map((v) => valueRow(v, rec, csrf, cid, view)).join('');
+  const rows = valueRows(rec, csrf, cid, view);
   const lim = (rec.limitations ?? []).map(e).join(', ');
   return {
     status: 200,
@@ -173,7 +211,8 @@ export function confirmRecordHtml(r, csrf, cid, legalName) {
       + `</tr>${rows}</table>`
       + '<p>Compare each value with the document at the page and place its locator names; the page outline beside a '
       + 'value only shows where to look, it is not the document. A value on a later page is confirmed only after you '
-      + 'went to that page. A wrong value is rejected here and read again through your AI assistant; it is never '
+      + 'went to that page. When every value of a page matches, the button under the page confirms them together; when one '
+      + 'does not, reject that one first. A wrong value is rejected here and read again through your AI assistant; it is never '
       + 'edited.</p>'
       + '<script type="module" src="/app/assets/confirm.js"></script>' + back(cid),
   };
@@ -181,7 +220,7 @@ export function confirmRecordHtml(r, csrf, cid, legalName) {
 
 // The browser part: the same check code and rule file; the F-077 box must be ticked to confirm (not to reject)
 function bindConfirmForms(FC) {
-  for (const form of document.querySelectorAll('form.confirm-value')) {
+  for (const form of document.querySelectorAll('form.confirm-value, form.confirm-page')) {
     const box = form.querySelector('input[data-rule="F-077"]');
     const check = () => {
       const ok = FC.valid(box.dataset.rule, box.checked);
@@ -233,6 +272,21 @@ export function confirmInput(form, valid) {
   }
   if (decision === 'REJECT') d.reason = REJECT_REASON;
   return { input: { record_id: ids[0], decisions: [d] } };
+}
+
+// REL-R1-USE-005: the POST of one page: every value the page showed, confirmed together (K3 takes all or none)
+export function confirmPageInput(form, valid) {
+  const rec = String(form.get('record_id') ?? '');
+  const list = String(form.get('values') ?? '').split(' ').map((x) => x.split(':'));
+  const seen = form.get('page_seen');
+  if (!UUID_RE.test(rec) || list.length > PAGE_MAX || new Set(list.map((x) => x[0])).size !== list.length
+      || !list.every((x) => x.length === 2 && UUID_RE.test(x[0]) && /^[0-9a-f]{64}$/.test(x[1]))
+      || (seen !== null && seen !== undefined && !/^[1-9][0-9]{0,5}$/.test(String(seen)))) {
+    return { refused: 'Malformed request.' };
+  }
+  if (!valid('F-077', form.get('confirm') === 'true')) return { refused: 'F-077' };
+  return { input: { record_id: rec, decisions: list.map(([id, sha]) => ({ value_id: id, decision: 'CONFIRM',
+    value_sha256: sha, ...(seen ? { page_seen: Number(seen) } : {}) })) } };
 }
 
 // ------------------------------------------------------------------------------------- Worklist and exceptions
