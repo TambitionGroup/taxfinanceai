@@ -478,8 +478,8 @@ UPDATE public.tfai_tool SET description = replace(replace(description,
          'the opening balance, total and closing balance rows kept, undated, above and below the rows of their account)')
  WHERE name IN ('ledger_report_import', 'trial_balance_import');
 UPDATE public.tfai_tool SET description = description
-  || ' Dates that read as day/month and as month/day alike are refused (DATE_AMBIGUOUS) unless the file settles it: read '
-  || 'that file with extraction_submit too, with the dates as YYYY-MM-DD for the user to confirm.'
+  || ' Dates that read as day/month and as month/day alike are refused (DATE_AMBIGUOUS) unless the export settles it: read '
+  || 'that export with extraction_submit too, with the dates as YYYY-MM-DD for the user to confirm.'
  WHERE name = 'ledger_report_import';
 UPDATE public.tfai_tool SET description = replace(description,
          '{pages: [{page, rows: [one CSV text per printed row, ...]}], confidence}',
