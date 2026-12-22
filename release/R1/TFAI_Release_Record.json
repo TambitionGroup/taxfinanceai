@@ -12,8 +12,8 @@
   "WP-05",
   "WP-06"
  ],
- "release_commit": "1a101a537ccebb71976099bb9776cf8390e2193d",
- "rtm_diff_link": "https://github.com/TambitionGroup/taxfinanceai/compare/v0.1.0-phase1...1a101a537ccebb71976099bb9776cf8390e2193d",
+ "release_commit": "c690260044f76581fbe3cb1443a6f9adaac88417",
+ "rtm_diff_link": "https://github.com/TambitionGroup/taxfinanceai/compare/v0.1.0-phase1...c690260044f76581fbe3cb1443a6f9adaac88417",
  "hosting": {
   "database_region": "Neon, AWS US East 2 (Ohio), United States (docs/runbook/TFAI_Runbook.md section 0)",
   "worker_deployment": "Cloudflare Workers Free, global network, no placement setting; the Worker keeps no business records",
@@ -197,37 +197,67 @@
    "record": "EV-20261221T234009Z-d9cbcd",
    "status": "PASS",
    "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-2403e7",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-26b020",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-66dd88",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-bd5dd8",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-bf59f5",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-c6cb93",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
   }
  ],
  "claimed_status": {},
  "timeline": [
   {
    "kind": "PR",
-   "at": "2026-12-21T19:23:00Z",
+   "at": "2026-12-21T23:09:46Z",
    "by": "Walter",
    "role": "OWNER",
-   "link": "https://github.com/TambitionGroup/taxfinanceai/pull/66",
-   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d",
-   "note": "Merge of PR #66 (head 2e8c3b9, the release check corrections REL-R1-REV-001 to -008) created the release commit; schema head 34. R1a PRs #46-#60 and R1b PRs #61-#63 merged before it"
+   "link": "https://github.com/TambitionGroup/taxfinanceai/pull/67",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417",
+   "note": "Merge of PR #67 (head 85d38e2, the release verification corrections REL-R1-VER-001 to -005) created the release commit; schema head 35. PR #66 (REL-R1-REV-001 to -008), R1a PRs #46-#60 and R1b PRs #61-#63 merged before it"
   },
   {
    "kind": "BUILDER_EVIDENCE",
-   "at": "2026-12-21T20:43:28Z",
+   "at": "2026-12-22T00:00:41Z",
    "by": "Claude (builder)",
    "role": "BUILDER",
    "link": "https://github.com/TambitionGroup/taxfinanceai/tree/release/r1-first/evidence/r1/release",
-   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d",
-   "note": "14 records at the release commit: the Owner's QA run 20261221T192703Z (five QA_NEON/QA_WORKER records) and rollback rehearsal 20261221T200548Z (QA_NEON), recorded by the builder; ID consistency, Worker build, full suite (1223 passed, 3 skipped) and five test-set extracts"
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417",
+   "note": "14 records at the release commit, all builder-run: QA run 20261221T235330Z (five QA_NEON/QA_WORKER records) and rollback rehearsal 20261221T235713Z (QA_NEON), both on the Owner's workstation at the Owner's request; ID consistency, Worker build, full suite (1227 passed, 3 skipped) and five test-set extracts"
   },
   {
    "kind": "PRE_DEPLOYMENT_PASSED",
-   "at": "2026-12-21T20:43:49Z",
+   "at": "2026-12-22T00:01:04Z",
    "by": "Claude (builder)",
    "role": "BUILDER",
    "link": "https://github.com/TambitionGroup/taxfinanceai/blob/release/r1-first/release/R1/TFAI_Release_Record.json",
-   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d",
-   "note": "tools/release_evidence.py check-release at 1a101a5: 15 of 15 PASS, no gap, no violation; deployment blocked until OWNER_AUTHORIZATION (REL-R1-REV-005: builder evidence, not independent execution)"
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417",
+   "note": "tools/release_evidence.py check-release at c690260: 15 of 15 PASS, no gap, no violation; deployment blocked until INDEPENDENT_REVIEW and OWNER_AUTHORIZATION (REL-R1-VER-005: builder evidence, not independent execution)"
   }
  ],
- "notes": "1. Independent review: the narrow release check TFAI-RR-REL-R1-001 (ChatGPT, PR #65, 2026-12-21 17:22 UTC) reviewed a80a2cf and its records and returned CHANGES_REQUIRED (REL-R1-REV-001 to -008); the corrections were merged as 1a101a5 (PR #66) and verified by the Owner. No independent review exists at 1a101a5, so no INDEPENDENT_REVIEW entry is recorded; the Owner decides how this gate is met before OWNER_AUTHORIZATION. 2. Test set PWA covers the web views and the field rules; the PWA itself is WP-08 (R1b part 2) and is not in this release. 3. Earlier records at a80a2cf (release commit of plan rev 0.1/0.2, schema head 33) stay in evidence_dir and are stale for this record; the Owner's QA run 20261221T130046Z at a80a2cf is superseded by 20261221T192703Z at 1a101a5. K4 and intake phases were NOT_RUN. 4. Rollback R-2 was rehearsed on a QA child branch (run 20261221T200548Z, 8 of 8 checks); test set ROLLBACK also holds the local upgrade tests. 5. AT-057, AT-058 and AT-059 are builder and CI evidence (Owner choice of 2026-12-20): the QA Neon instance is synthetic."
+ "notes": "1. Independent review: TFAI-RR-REL-R1-001 (ChatGPT, PR #65, 2026-12-21 17:22 UTC) reviewed a80a2cf: CHANGES_REQUIRED (REL-R1-REV-001 to -008), corrected on PR #66 (1a101a5). TFAI-RR-REL-R1-002 (ChatGPT, PR #65, 21:27 UTC) reviewed 1a101a5: CHANGES_REQUIRED (REL-R1-VER-001 to -005), corrected on PR #67 (c690260). By the Owner's choice of 21:32 UTC one delta-only re-check, TFAI-RR-REL-R1-003, follows at c690260; no INDEPENDENT_REVIEW entry is recorded until it is posted and leaves only MINOR findings. 2. Test set PWA covers the web views and the field rules; the PWA itself is WP-08 (R1b part 2) and is not in this release. 3. Earlier records at a80a2cf (schema head 33) and 1a101a5 (schema head 34) stay in evidence_dir and are stale for this record. K4 and intake phases were NOT_RUN. 4. Rollback R-2 was rehearsed on a QA child branch (run 20261221T235713Z, 9 of 9 checks, retained branch made under the fence); test set ROLLBACK also holds the local upgrade tests. 5. AT-057, AT-058 and AT-059 are builder and CI evidence (Owner choice of 2026-12-20): the QA Neon instance is synthetic."
 }
