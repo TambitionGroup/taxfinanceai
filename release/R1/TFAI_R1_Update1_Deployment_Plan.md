@@ -6,7 +6,7 @@
 | What it deploys | `da37cb6` on main (merge of PR #70, 2026-12-22 12:38 UTC): the corrections REL-R1-USE-001 to -005 (PR #69, `00915ef`, never deployed) with those of their check, REL-R1-UPD-001 to -005 and -009, so that bank and card statements and ledger reports in every agreed format go from the Inbox to a complete reconciliation (`docs/design/TFAI_REL_R1_Review_Build_Note.md` §§7 to 9) |
 | From, to | `0c11ea8` (schema head 36, in production since 2026-12-22 02:37 UTC, Deployed, not accepted) to `da37cb6` (schema head **38**) |
 | Authority | None yet. TFAI-DEC-REL-R1-001 covers the first deployment. This update needs its own explicit Owner authorization (gate U-5) |
-| Release record | `release/R1/TFAI_Release_Record_U1.json`; evidence in `evidence/r1/update1/`. The record and the evidence of the first deployment stay unchanged |
+| Release record | `release/R1/TFAI_Release_Record_U1.json`; evidence in `evidence/r1/update1/da37cb6/` (`evidence/r1/update1/` itself holds the records of `00915ef`, superseded). The record and the evidence of the first deployment stay unchanged |
 | Procedures used | `release/upgrade.md`; the first plan, `release/R1/TFAI_R1_Deployment_Plan.md`, for everything this plan does not change |
 | Who | Every production step: the Owner. A step the Owner hands to the builder in writing is named in the decision record (as step E of the first deployment was). The passwords are typed by the Owner only |
 | Cost | None |
@@ -31,8 +31,8 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 | Id | Gate | State |
 |---|---|---|
 | U-1 | Release record: `tools/release_evidence.py check-release release/R1/TFAI_Release_Record_U1.json` has no gap before deployment | OPEN (after U-2 and U-3) |
-| U-2 | QA run at `da37cb6` on the QA Neon project | OPEN |
-| U-3 | The path of production: 36 to 38, and back to 36 with the code of `0c11ea8`. (a) Local test `tests/test_rel_r1_previous_release.py`. (b) Rehearsal on the QA project, `qa_run.sh da37cb6 --rollback-rehearsal --from 0c11ea8`. The table below says what each one proves | (a) and (b) OPEN |
+| U-2 | QA run at `da37cb6` on the QA Neon project | PASS, run 20261222T124226Z, five phases (`K4_PREPARATION` and `INTAKE_REAL_DRIVE` NOT_RUN) |
+| U-3 | The path of production: 36 to 38, and back to 36 with the code of `0c11ea8`. (a) Local test `tests/test_rel_r1_previous_release.py`. (b) Rehearsal on the QA project, `qa_run.sh da37cb6 --rollback-rehearsal --from 0c11ea8`. The table below says what each one proves | (a) PASS (1 test). (b) PASS, run 20261222T124813Z, 17 of 17 checks |
 | U-4 | Independent check of this change only (ChatGPT, on PR #65), with no BLOCKING or MAJOR finding open. TFAI-RR-REL-R1-005 at `00915ef`: CHANGES_REQUIRED, nine findings, all corrected. TFAI-RR-REL-R1-006 checks the corrections | OPEN |
 | U-5 | Owner authorization of this plan and of the production update, after U-1 to U-4 | OPEN |
 | U-6 | Production still holds no Owner data: one company (the synthetic test company) and no business row. The upgrade checks it itself (INVENTORY, FENCED_INVENTORY) | Checked at the update |
