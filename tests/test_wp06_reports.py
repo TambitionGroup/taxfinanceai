@@ -110,7 +110,9 @@ def test_a_general_ledger_export_is_read_with_its_running_balances_and_coverage(
                              "2026-05-03,Fee,-10.00\n,Closing balance,4900.00\n", "gl-close")
     res = imp(users, cid, bad, "GL_DETAIL", {"date": "Date", "description": "Memo", "amount": "Amount"},
               account_code="1010")
-    assert (res["code"], res["field"]) == ("E-LEDGER-BALANCE", "closing"), res
+    # migration 0025: the refusal names the row that prints the closing balance (it said only "closing" before)
+    assert (res["code"], res["field"], res["account"], res["rule"]) == (
+        "E-LEDGER-BALANCE", "row 6", "1010", "OPENING_PLUS_MOVEMENTS"), res
     assert super_sql("SELECT count(*) FROM tfai_ledger_report WHERE company_id = %s", [cid]) == [(2,)]
     for sql in ("UPDATE tfai_ledger_detail_line SET debit_minor = 1 WHERE company_id = %s",
                 "DELETE FROM tfai_ledger_detail_line WHERE company_id = %s"):
