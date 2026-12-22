@@ -302,7 +302,7 @@ def test_the_other_way_round_the_period_excludes_by_its_start_too(fw, w):
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory, bootstrapped):
-    """42 -> 38 -> 42 with a reading imported: every function, privilege and tool text, and the rows."""
+    """43 -> 38 -> 43 with a reading imported: every function, privilege and tool text, and the rows."""
     fw = drive_world(tmp_path_factory, "fixrev")
     w = first_use(fw)
     i = w["i"]
@@ -319,7 +319,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 42 and (here[3], here[4]) == (True, False)
+    assert here[0] == 43 and (here[3], here[4]) == (True, False)
     texts = dict(i.sql("SELECT name, description FROM tfai_tool WHERE name IN ('ledger_report_import', 'extraction_submit')"))
     assert "a line above the rows that names its period" in texts["ledger_report_import"]
     back = []
