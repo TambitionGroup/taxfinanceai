@@ -1,4 +1,4 @@
-"""Production update 1 (0c11ea8 to da37cb6, schema head 36 to 38): steps 1 to 6 of
+"""Production update 1 (0c11ea8 to a507248, schema head 36 to 39): steps 1 to 6 of
 release/R1/TFAI_R1_Update1_Deployment_Plan.md (TFAI-DEPLOY-R1-002). Run by the Owner, on the Owner's workstation, only after
 the Owner's authorization of the plan (gate U-5):
 
@@ -20,8 +20,8 @@ import urllib.parse
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-RELEASE, OLD = "da37cb65c909645c18be3c310a5f2623ce6cc6a1", "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
-HEAD, OLD_HEAD = 38, 36
+RELEASE, OLD = "a5072483992940d2e077fb5d1f36ece43e6bac60", "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+HEAD, OLD_HEAD = 39, 36
 BRANCH = "pre-r1-update-1"
 BRANCH_LIMIT = 10  # Neon Free plan, branches per project (https://neon.com/docs/introduction/plans, read 2026-12-22)
 HOME = Path.home()
