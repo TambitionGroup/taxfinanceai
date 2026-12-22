@@ -106,11 +106,11 @@ def test_the_totals_of_pages_and_of_the_whole_general_ledger(fw, w):
             [*b, total("Grand total", "28.00", "5.00", "")]]
     n = stored(w)
     assert gl(put(good, 0, 4, 3, "19.00")) == no("row 5", "A")                # the first page
-    assert gl(put(good, 1, 1, 3, "2.00")) == no("row 7", "A")                 # the second, neither its own nor to date
+    assert gl(put(good, 1, 1, 3, "2.00")) == no("row 7")                      # the second: a page's, REL-R1-RCK-001
     assert gl(put(good, 1, 2, 3, "1.00")) == no("row 8", "A")                 # the last of the account leaves rows out
     assert gl(put(good, 2, 4, 3, "0.00")) == no("row 14")                     # of the report
     assert gl(put(put(good, 2, 4, 3, "0.00"), 2, 4, 4, "0.00")) == no("row 14")
-    assert gl([good[0], [first[3], good[1][1], close], good[2]]) == no("row 7", "A")  # a page total is not the account's
+    assert gl([good[0], [first[3], good[1][1], close], good[2]]) == no("row 6", "A")  # a page total is not the account's
     assert gl([good[0], [first[3], close], good[2]]) == no("row 6", "A")      # an entry below the last total
     late = [good[0], good[1], [good[2][-1], *b]]
     assert gl(late) == no("row 10")                                           # the report's total above an account
@@ -302,7 +302,7 @@ def test_the_other_way_round_the_period_excludes_by_its_start_too(fw, w):
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory, bootstrapped):
-    """40 -> 38 -> 40 with a reading imported: every function, privilege and tool text, and the rows."""
+    """41 -> 38 -> 41 with a reading imported: every function, privilege and tool text, and the rows."""
     fw = drive_world(tmp_path_factory, "fixrev")
     w = first_use(fw)
     i = w["i"]
@@ -319,7 +319,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 40 and (here[3], here[4]) == (True, False)
+    assert here[0] == 41 and (here[3], here[4]) == (True, False)
     texts = dict(i.sql("SELECT name, description FROM tfai_tool WHERE name IN ('ledger_report_import', 'extraction_submit')"))
     assert "a line above the rows that names its period" in texts["ledger_report_import"]
     back = []
