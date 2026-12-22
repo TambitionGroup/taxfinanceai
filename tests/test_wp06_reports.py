@@ -75,7 +75,9 @@ def test_a_general_ledger_export_is_read_with_its_running_balances_and_coverage(
     assert (gl["outcome"], gl["kind"], gl["as_of"], gl["asof_basis"], gl["coverage"], gl["row_count"]) == (
         "RECORDED", "GL_DETAIL", "2026-03-31", "EXPORT_HEADER", {"from": "2026-01-01", "to": "2026-03-31"}, 4), gl
     assert gl["current"] is True and gl["columns"] == GL_COLS and "account_code" not in gl
-    assert gl["age_days"] == super_sql("SELECT tfai_clock()::date - date '2026-03-31'")[0][0]
+    # the age counts Ontario calendar days (FU-18 §21), not UTC ones: they differ from 19:00 or 20:00 to midnight
+    assert gl["age_days"] == super_sql(
+        "SELECT (tfai_clock() AT TIME ZONE 'America/Toronto')::date - date '2026-03-31'")[0][0]
     rows = super_sql("SELECT line_no, source_row, entry_date::text, account_code, description, debit_minor, "
                      "credit_minor, balance_minor FROM tfai_ledger_detail_line WHERE report_id = %s ORDER BY line_no",
                      [gl["report_id"]])
