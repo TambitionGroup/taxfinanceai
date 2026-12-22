@@ -85,8 +85,8 @@
 # must be the same after the upgrade and after the restore, and a backup night must run with the release's code on the
 # upgraded database and with the base release's code on the restored one (qa_seed.py setup; tfai_bk local-cycle).
 # In both forms the QA Worker goes the way of the production Worker: the base release's Worker is deployed and healthy
-# before the upgrade, the release's Worker is deployed and healthy on the upgraded database, and after the restore
-# `wrangler rollback` puts the noted base version back, as the plan's R-2 does.
+# before the upgrade, the release's Worker is deployed and healthy on the upgraded database; then, in the order of the
+# plan's R-2, `wrangler rollback` puts the noted base version back, the branch is restored and the fence turned off.
 # Requirements: git, psql 16 or 17, the Python 3.12 venv of this repository (.venv of this tree or of the main
 # checkout, or TFAI_PYTHON), curl, jq, gpg (the test keys of BACKUP and K4); age for the UPGRADE phase's archive
 # (sudo apt-get install -y age; without it that archive is NOT_EXECUTED); for the Worker phase Node 22 with npx and
@@ -495,14 +495,28 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
       | jq -r '.versions | select(length == 1) | .[0].version_id'
   }
   base_op() { ( cd "$BASE_DIR" && TFAI_DB_NAME="$DB_RR" TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator "$PY" manage.py "$@" ); }
+  # REL-R1-FIX-004: an upgrade counts only with exit status 0 of upgrade.sh and of every program behind it (pipefail);
+  # what it printed and its step log are checked besides
+  rr_upgrade_base() {  # the base release's own upgrade.sh takes the R0 world to the base release
+    ( cd "$BASE_DIR" && TFAI_DB_NAME="$DB_RR" TFAI_BACKUP_DB_URL="$(urlpart url "$DB_RR")" TFAI_UPGRADE_DIR="$RUN/upgrade_base" \
+      TFAI_PG_ADMIN_URL="$OWNER_URL" PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_BACKUP=QA_NO_BACKUP TFAI_UPGRADE_EXPECT_COMPANIES=1 \
+      bash release/upgrade.sh ) > "$RUN/upgrade_base.out" 2>&1 </dev/null \
+      || { echo "the base release's upgrade.sh ended with exit status $?" >&2; return 1; }
+  }
+  rr_upgrade() {  # the release's upgrade.sh, its steps shown while it runs; it reads the branch name from the terminal
+    if ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_RR" TFAI_UPGRADE_DIR="$RUN/upgrade_rr" TFAI_PG_ADMIN_URL="$OWNER_URL" \
+         PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_RESTORE_POINT="$PRE" \
+         TFAI_BACKUP_DB_URL="host=$DB_HOST port=$DB_PORT dbname=$DB_RR user=tfai_migrator password=$TFAI_OPERATOR_DB_PASSWORD" \
+         TFAI_BACKUP_RECIPIENT="$ARCH_PUB" TFAI_BACKUP_IDENTITY="$ARCH_DIR/age.key" bash release/upgrade.sh ) \
+         </dev/tty 2>&1 | tee "$RUN/upgrade_rr.out" | grep --line-buffered -E "^== |^UPGRADE_|^E-"
+    then return 0
+    else echo "exit statuses of upgrade.sh, tee and grep: ${PIPESTATUS[*]}" >&2; return 1; fi
+  }
   DB_RR="tfai_qa_${SHORT}_rr${STAMP}"; PRE="rr-pre-${STAMP}"; KEEP="rr-upgraded-${STAMP}"
   NEON='npx neonctl --project-id <QA project id>'   # the Owner's Neon CLI (npx neonctl auth once); the id is typed, never kept
   r0_world rr "$DB_RR"; CID_RR="$(jget "$W_SEED" .company_id)"; UID_RR="$W_UID"; CONN_RR="$W_CONN"
   if [ -n "$FROM" ]; then   # production's history: R0 upgraded by the deployed release's own upgrade.sh
-    ( cd "$BASE_DIR" && TFAI_DB_NAME="$DB_RR" TFAI_BACKUP_DB_URL="$(urlpart url "$DB_RR")" TFAI_UPGRADE_DIR="$RUN/upgrade_base" \
-      TFAI_PG_ADMIN_URL="$OWNER_URL" PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_BACKUP=QA_NO_BACKUP TFAI_UPGRADE_EXPECT_COMPANIES=1 \
-      bash release/upgrade.sh ) > "$RUN/upgrade_base.out" 2>&1 </dev/null || true
-    grep -q "^UPGRADE_OK schema_head=$BASE_HEAD$" "$RUN/upgrade_base.out" \
+    rr_upgrade_base && grep -q "^UPGRADE_OK schema_head=$BASE_HEAD$" "$RUN/upgrade_base.out" \
       || die "the upgrade of the R0 world to $BASE_NAME failed: $(codes "$RUN/upgrade_base.out") (see $RUN/upgrade_base.out)"
     echo "R0 world upgraded to $BASE_NAME with its own release/upgrade.sh"
     # REL-R1-UPD-007: what production has since its first upgrade, made with the base release's own commands
@@ -511,7 +525,7 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
     base_op tfai_bk key-register --public-key "$RR_BK/public.asc" > "$RUN/rr_key.out" 2>&1 \
       || die "key-register failed: $(codes "$RUN/rr_key.out")"
     ( umask 077; base_op tfai_bk agent-register --label "qa-rr-backup" --backup-authority 2>/dev/null | tail -1 \
-        | jq -j '.registration_code // empty' > "$RR_BK/registration_code" ) || true
+        | jq -j '.registration_code // empty' > "$RR_BK/registration_code" ) || die "agent-register (backup) failed"
     [ -s "$RR_BK/registration_code" ] || die "agent-register (backup) failed"
     base_op tfai_bk agent-register --label "qa-rr-intake" >/dev/null 2>&1 || die "agent-register (intake) failed"
     jq -n --arg acct "qa-owner-rr@synthetic.invalid" --arg sha "$(printf 'TFAI QA synthetic compliance record' | sha256sum | cut -d' ' -f1)" '
@@ -557,17 +571,10 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   echo ">>>   $NEON branches create --name $PRE --parent <rehearsal branch> --no-compute"
   echo ">>>   $NEON branches list      (check that $PRE is listed)"
   echo ">>> then type $PRE in THIS window and press Enter."
-  RR_RC=0
-  ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_RR" TFAI_UPGRADE_DIR="$RUN/upgrade_rr" TFAI_PG_ADMIN_URL="$OWNER_URL" \
-    PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_RESTORE_POINT="$PRE" \
-    TFAI_BACKUP_DB_URL="host=$DB_HOST port=$DB_PORT dbname=$DB_RR user=tfai_migrator password=$TFAI_OPERATOR_DB_PASSWORD" \
-    TFAI_BACKUP_RECIPIENT="$ARCH_PUB" TFAI_BACKUP_IDENTITY="$ARCH_DIR/age.key" bash release/upgrade.sh ) \
-    </dev/tty 2>&1 | tee "$RUN/upgrade_rr.out" | grep --line-buffered -E "^== |^UPGRADE_|^E-" || true
-  grep -q "^UPGRADE_OK" "$RUN/upgrade_rr.out" || RR_RC=1
-  grep -q "STEP RESTORE_POINT OK" "$RUN/upgrade_rr/steps.log" || RR_RC=1
-  unset TFAI_UPGRADE_EXPECT_COMPANIES
-  [ "$RR_RC" = 0 ] && grep -q "UPGRADE_OK schema_head=$HEAD_WANT" "$RUN/upgrade_rr.out" \
+  rr_upgrade && grep -q "^UPGRADE_OK schema_head=$HEAD_WANT$" "$RUN/upgrade_rr.out" \
+    && grep -q "STEP RESTORE_POINT OK" "$RUN/upgrade_rr/steps.log" \
     || { tail -5 "$RUN/upgrade_rr.out" >&2; die "the rehearsal's upgrade failed (see $RUN/upgrade_rr.out)"; }
+  unset TFAI_UPGRADE_EXPECT_COMPANIES
   # the release on the upgraded database: every set-up row as before, its Worker healthy, the next backup night
   SETUP1='{}'; NIGHT1='{}'
   if [ -n "$FROM" ]; then SETUP1="$(setup_of)" || die "cannot read the set-up rows"; NIGHT1="$(night rel_op upgraded)"; fi
@@ -578,6 +585,12 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   echo "the Worker of $SHORT answers with schema head $(echo "$HEALTH1" | jq -r .schema_head 2>/dev/null)"
   UPGRADED="$(state_of "$DB_RR")"; echo "$UPGRADED" > "$RUN/rr_upgraded.json"
   echo "upgraded to schema head $(jget "$UPGRADED" .schema_head); this stands for a failure after the migration commit"
+  # REL-R1-FIX-004: in the order of plan R-2. Step 1, the Worker: the noted version of the base release again, by wrangler
+  # rollback; its health is checked after steps 2 and 3, until then the database is not at its schema head
+  RB_OK=false
+  if ( cd "$BASE_DIR/worker" && npx wrangler rollback "$BASE_VERSION" --config "$BASE_CFG" --message "rollback rehearsal" --yes ) \
+      </dev/null > "$RUN/rr_wrangler_rollback.out" 2>&1 && [ "$(rr_version)" = "$BASE_VERSION" ]; then RB_OK=true; fi
+  # step 2, the database
   pause "Restore the branch from $PRE at its head (latest data; the Console's Backup & Restore page restores only from a root branch, so the CLI): $NEON branches restore <rehearsal branch> $PRE --preserve-under-name $KEEP"
   RESTORED=""
   for _ in $(seq 1 24); do RESTORED="$(state_of "$DB_RR" 2>/dev/null)" && [ -n "$RESTORED" ] && break; sleep 5; done
@@ -593,10 +606,7 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   echo "$SETUP2" > "$RUN/rr_setup_restored.json"
   BIND1="$(base_op tfai_contract)" || die "tfai_contract on the restored database failed"; echo "$BIND1" > "$RUN/rr_binding_after.json"
   WRITE="$(TFAI_DB_NAME="$DB_RR" "$PY" "$HERE/qa_seed.py" write --user-id "$UID_RR" --connection-id "$CONN_RR" --company-id "$CID_RR")"
-  # the plan's R-2 for the Worker: the noted version of the base release again, by wrangler rollback
-  RB_OK=false
-  if ( cd "$BASE_DIR/worker" && npx wrangler rollback "$BASE_VERSION" --config "$BASE_CFG" --message "rollback rehearsal" --yes ) \
-      </dev/null > "$RUN/rr_wrangler_rollback.out" 2>&1 && [ "$(rr_version)" = "$BASE_VERSION" ]; then RB_OK=true; fi
+  # the fence is off and the Worker is back: the base release answers as before (plan R-2 step 4)
   HEALTH="$(wait_healthz "$ORIGIN" "$BASE_HEAD")"
   echo "$HEALTH" > "$RUN/rr_healthz.json"
   pause "A compute for the preserved upgraded branch: $NEON branches add-compute $KEEP --type read_write  (copy the Host it prints: ep-...neon.tech)"
