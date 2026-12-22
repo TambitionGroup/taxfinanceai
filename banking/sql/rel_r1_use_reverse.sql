@@ -1,9 +1,13 @@
 -- Reverse of rel_r1_use.sql: the imports, the reading and the reconciliation as they were at schema head 36. Refused while
--- a report imported from a reading, a report read twice or an ACCOUNT_LINES snapshot exists: head 36 cannot hold them.
+-- a report imported from a reading, a report read twice or an ACCOUNT_LINES snapshot exists, or a report whose reading
+-- of the export (date form, account headings, unnamed columns, opening balances) head 36 has no place for
+-- (REL-R1-UPD-009): head 36 cannot hold them.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $do$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_ledger_report WHERE record_id IS NOT NULL)
+  IF EXISTS (SELECT 1 FROM public.tfai_ledger_report r WHERE r.record_id IS NOT NULL OR r.date_format IS NOT NULL
+                OR r.openings <> '{}'::jsonb
+                OR EXISTS (SELECT 1 FROM jsonb_each_text(r.columns) e WHERE e.value = '(account section)' OR e.value ~ '^#'))
      OR EXISTS (SELECT 1 FROM public.tfai_ledger_snapshot WHERE report_id IS NOT NULL) THEN
     RAISE EXCEPTION 'E-REVERSE-DATA: ledger reports or snapshots of schema head 37 exist';
   END IF;

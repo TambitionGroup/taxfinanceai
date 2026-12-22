@@ -64,7 +64,7 @@
     },
     "source_use": {
       "key": "hashtextextended('tfai-source-use:' || company || ':' || source, 0)",
-      "exclusive_by": "tfai_source_use_do (REL-R1-USE-001: statement_import, snapshot_import, ledger_report_import and trial_balance_import of one source, before the account lines lock), so one file is never both a statement and a ledger export"
+      "exclusive_by": "tfai_source_use_do (REL-R1-USE-001: statement_import, snapshot_import, ledger_report_import and trial_balance_import of one source, before the account lines lock) and tfai_reading_use_do (REL-R1-UPD-001: the same for ledger_report_import, trial_balance_import and the statement made from a reading), so one file is never both a statement and a ledger export"
     },
     "account_lines": {
       "key": "hashtextextended('tfai-account-lines:' || account, 0)",

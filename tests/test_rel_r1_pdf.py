@@ -50,7 +50,7 @@ def line(cells):
 
 def table(pages, **kw):
     return {"pages": [{"page": n, "rows": [line(r) for r in rows]} for n, rows in enumerate(pages, 1)],
-            **(kw or {"confidence": 0.98})}
+            "page_count": len(pages), **(kw or {"confidence": 0.98})}
 
 
 def put(pages, page, row, col, value):
@@ -195,7 +195,7 @@ def test_a_page_left_out_of_the_reading_is_refused(fw, pw):
     rec = read(pw, pdf(fw, pw["co"], "gl.pdf"), "LEDGER_EXPORT", GL_HEAD, table=table(GL_ROWS[:1]))
     assert refused(pw, "ledger_report_import", record_id=rec["record_id"], kind="GL_DETAIL") == (
         "E-LEDGER-BALANCE", f"account {CHQ}")
-    short = put(TB_ROWS, 0, 3, 0, "")
+    short = [[r for n, r in enumerate(TB_ROWS[0]) if n != 3]]  # an account left out, the printed total kept
     rec = read(pw, pdf(fw, pw["co"], "tb.pdf"), "LEDGER_EXPORT", [("as_of", "2026-03-31")], table=table(short))
     assert refused(pw, "trial_balance_import", record_id=rec["record_id"]) == ("E-LEDGER-BALANCE", "total")
     aged = put(AGING_ROWS, 0, 3, 3, "185.00")
