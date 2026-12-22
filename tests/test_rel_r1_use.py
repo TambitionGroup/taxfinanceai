@@ -5,6 +5,7 @@ Every file of the first test takes the path of real use: the automation agent re
 text, then the user's tools import it. No test helper declares a kind. Each refusal below (E-INPUT-KIND) is what the
 release 0c11ea8 answered for every ledger export of the agent. Synthetic data only."""
 import json
+import subprocess
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +15,7 @@ import pytest
 
 from operations import bk_agent_client as sig
 
-from .b19_world import LEDGER_HEADER, MEMO_GROUP
+from .b19_world import LEDGER_HEADER, MEMO_GROUP, ROOT, Inst
 from .test_b05_banking import BANK_MAP
 from .test_wp02_intake import T0, at, company, ok
 from .test_wp03_formats import parse, source, start
@@ -208,39 +209,125 @@ def test_the_use_check_is_internal_and_guarded(uw):
         c.execute("SELECT public.tfai_source_use_do(%s, %s, 'LEDGER')", [uw["cid"], uuid.uuid4()])
 
 
+DOWN = ("migrate", "--database", "operator", "banking", "0022_rel_r1_dlt")
+CATALOGUE = {
+    "functions": "SELECT p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)), p.proacl::text, p.proowner::regrole::text "
+                 "FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind = 'f'",
+    "tools": "SELECT t.name, t::text FROM tfai_tool t",
+    "constraints": "SELECT c.conrelid::regclass::text, c.conname, pg_get_constraintdef(c.oid) FROM pg_constraint c "
+                   "WHERE c.connamespace = 'public'::regnamespace",
+    "indexes": "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public'",
+    "columns": "SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns "
+               "WHERE table_schema = 'public'",
+    "policies": "SELECT tablename, policyname, cmd, roles::text, qual, with_check FROM pg_policies WHERE schemaname = 'public'",
+    "privileges": "SELECT c.relname, c.relacl::text FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace",
+    "triggers": "SELECT t.tgrelid::regclass::text, pg_get_triggerdef(t.oid) FROM pg_trigger t WHERE NOT t.tgisinternal",
+    "parser": "SELECT tfai_parser_current('CSV')",
+    "parsers": "SELECT (to_jsonb(p) - 'installed_at')::text FROM tfai_parser p WHERE NOT (p.id = 'CSV' AND p.version = 3)",
+}
+
+
+def catalogue(i):
+    return {k: sorted(i.sql(q), key=repr) for k, q in CATALOGUE.items()}
+
+
+def head(i):
+    return i.sql("SELECT schema_head FROM tfai_instance")[0][0]
+
+
+def installed_at_head_36(tmp_path_factory):
+    """An instance the installer took to the schema of release 0c11ea8 only: the later migrations never ran in it."""
+    i = Inst("base36", tmp_path_factory.mktemp("base36"))
+    text = (ROOT / "ops" / "install_local.sh").read_text(encoding="utf-8")
+    last = '"$PY" manage.py migrate --database operator --noinput\n'
+    assert text.count(last) == 1
+    to = last.replace("--noinput", "--noinput {}")
+    script = i.tmp / "install.sh"
+    script.write_text(text.replace('cd "$(dirname "$0")/.."', f"cd '{ROOT}'").replace(
+        last, to.format("banking 0022_rel_r1_dlt") + "".join(
+            to.format(a) for a in ("contenttypes", "auth", "sessions", "tenancy", "sources", "operations"))), encoding="utf-8")
+    res = subprocess.run(["bash", str(script)], cwd=ROOT, env=i.env(), capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    return i
+
+
 @pytest.mark.req("OPS-015")
-def test_the_correction_is_reversible_and_comes_back_the_same(uw, tmp_path_factory):
-    """With imports of CSV@3 in place, the reverse gives head 36 with CSV@2 and the old rule; again forward. Rows that
-    head 36 cannot hold (a report's rows as a snapshot) stop it before anything changes."""
-    down = ("migrate", "--database", "operator", "banking", "0022_rel_r1_dlt")
-    res = uw["i"].manage(*down, check=False)
-    assert res.returncode != 0 and "E-REVERSE-DATA" in res.stdout + res.stderr, res.stdout + res.stderr
-    assert uw["i"].sql("SELECT schema_head FROM tfai_instance") == [(37,)]
+def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, bootstrapped):
+    """With an import of CSV@3 in place, the reverse gives head 36 exactly as an instance that never had a later migration
+    (REL-R1-UPD-009), with CSV@2 and the old rule; again forward."""
     fw = drive_world(tmp_path_factory, "userev")
     w = first_use(fw, ledger=False)
-    i, own, fns = w["i"], w["own"], [
-        "public.tfai_tool_snapshot_import(jsonb)", "public.tfai_ledger_report_import_do(uuid, bigint, jsonb)",
-        "public.tfai_trial_balance_import_do(uuid, bigint, jsonb)", "public.tfai_r0_statement_import(jsonb)",
-        "public.tfai_recon_inputs_wp05(uuid, uuid, date)", "public.tfai_extraction_submit_do(uuid, bigint, jsonb)"]
-
-    def state():
-        return i.sql("SELECT (SELECT schema_head FROM tfai_instance), tfai_parser_current('CSV'), "
-                     "to_regprocedure('public.tfai_source_use_do(uuid, uuid, text)') IS NOT NULL, "
-                     "(SELECT md5(string_agg(pg_get_functiondef(f::regprocedure), '|' ORDER BY f)) FROM unnest(%s::text[]) f), "
-                     "(SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t)",
-                     [fns])[0]
-
-    here = state()
-    assert here[:3] == (37, "CSV@3", True)
-    src = arrive(fw, w["co"], GL, "gl.csv")
-    i.ok(own, "ledger_report_import", **gl_args(w, src))
+    i, own = w["i"], w["own"]
+    here = catalogue(i)
+    assert (here["parser"], head(i)) == ([("CSV@3",)], 38)
+    args = dict(company_id=w["cid"], source_id=arrive(fw, w["co"], COA, "coa.csv"), kind="CHART_OF_ACCOUNTS",
+                columns=COA_COLS)
+    i.ok(own, "ledger_report_import", **args)
+    base = catalogue(installed_at_head_36(tmp_path_factory))
     for _ in range(2):
-        res = i.manage(*down, check=False)
+        res = i.manage(*DOWN, check=False)
         assert res.returncode == 0, res.stdout + res.stderr
-        old = state()
-        assert old[:3] == (36, "CSV@2", False) and old[3] != here[3] and old[4] != here[4]
-        assert i.code(own, "ledger_report_import", **gl_args(w, src)) == "E-INPUT-KIND"  # the defect of 0c11ea8
+        old = catalogue(i)
+        for k in CATALOGUE:
+            assert old[k] == base[k], (k, [x for x in old[k] if x not in base[k]], [x for x in base[k] if x not in old[k]])
+        assert (old["parser"], head(i)) == ([("CSV@2",)], 36) and old["functions"] != here["functions"]
+        assert i.code(own, "ledger_report_import", **args) == "E-INPUT-KIND"  # the defect of 0c11ea8
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
-        assert state() == here
-    assert i.ok(own, "ledger_report_import", **gl_args(w, src))["outcome"] == "UNCHANGED"
+        assert catalogue(i) == here
+    assert i.ok(own, "ledger_report_import", **args)["outcome"] == "UNCHANGED"
+
+
+@pytest.mark.req("OPS-015")
+@pytest.mark.req("LED-002")
+def test_a_report_whose_reading_of_the_export_head_36_cannot_hold_stops_the_reverse(tmp_path_factory, bootstrapped):
+    """REL-R1-UPD-009: no ledger is designated, so none of these reports has a snapshot; each kept its date form, its
+    account headings, an unnamed column or its opening balances, which the reverse would have dropped without a word.
+    Last, a report with none of these whose rows are a snapshot."""
+    fw = drive_world(tmp_path_factory, "usekeep")
+    w = first_use(fw, ledger=False)
+    i, own, cid = w["i"], w["own"], w["cid"]
+
+    def imported(tool, text, **args):
+        out = i.ok(own, tool, company_id=cid, source_id=arrive(fw, w["co"], text, "x.csv"), **args)
+        return out.get("report_id") or out["trial_balance_id"]
+
+    def stopped(what):
+        res = i.manage(*DOWN, check=False)
+        assert res.returncode != 0 and "E-REVERSE-DATA" in res.stdout + res.stderr, (what, res.stdout + res.stderr)
+        assert head(i) == 37  # 0024 has nothing to lose; 0023 stopped before anything changed
+        forward()
+
+    def forward():
+        res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
+        assert res.returncode == 0, res.stdout + res.stderr
+
+    chart = imported("ledger_report_import", COA, kind="CHART_OF_ACCOUNTS", columns=COA_COLS)
+    cols = {"date": "Date", "account": "Account", "debit": "Debit", "credit": "Credit"}
+    plain = "Date,Account,Debit,Credit\n"
+    span = {"as_of": "2026-03-31", "period_start": "2026-01-01"}
+    for tool, text, args in (
+            ("ledger_report_import", GL, dict(kind="GL_DETAIL", columns=GL_COLS)),  # opening balances
+            ("ledger_report_import", plain + "03/25/2026,1010,5.00,\n",
+             dict(kind="GL_DETAIL", columns=cols, date_format="%m/%d/%Y", **span)),
+            ("ledger_report_import", ",Date,Debit,Credit\nChequing,,,\n,2026-03-25,5.00,\n",
+             dict(kind="GL_DETAIL", columns={k: v for k, v in cols.items() if k != "account"}, account_sections=True, **span)),
+            ("trial_balance_import", ",Debit,Credit\n1010,5.00,\n3000,,5.00\n",
+             dict(as_of="2026-03-31", columns={"account": "#1", "debit": "Debit", "credit": "Credit"}))):
+        rep = imported(tool, text, **args)
+        assert i.sql("SELECT count(*) FROM tfai_ledger_snapshot") == [(0,)]
+        stopped(text)
+        with psycopg.connect(i.super_url(), autocommit=True) as c:  # test-only: take this report out before the next
+            c.execute("SET session_replication_role = replica")
+            for t in ("tfai_ledger_detail_line", "tfai_ledger_report_line"):
+                c.execute(f"DELETE FROM {t} WHERE report_id = %s", [rep])
+            c.execute("DELETE FROM tfai_ledger_report WHERE id = %s", [rep])
+    assert i.sql("SELECT id::text FROM tfai_ledger_report") == [(chart,)]
+    res = i.manage(*DOWN, check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    forward()
+    designate(w)
+    imported("ledger_report_import", plain + "2026-03-25,1010,5.00,\n", kind="GL_DETAIL", columns=cols, **span)
+    assert i.sql("SELECT form FROM tfai_ledger_snapshot") == [("ACCOUNT_LINES",)]
+    assert i.sql("SELECT openings, date_format FROM tfai_ledger_report WHERE kind = 'GL_DETAIL'") == [({}, None)]
+    stopped("snapshot")
