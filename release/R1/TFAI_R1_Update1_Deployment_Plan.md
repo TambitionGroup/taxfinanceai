@@ -30,13 +30,13 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| U-1 | Release record: `tools/release_evidence.py check-release release/R1/TFAI_Release_Record_U1.json` has no gap before deployment | OPEN (after U-2 and U-3) |
+| U-1 | Release record: `tools/release_evidence.py check-release release/R1/TFAI_Release_Record_U1.json` has no gap before deployment | PASS, 15 of 15; deployment stays blocked until U-4 and U-5 |
 | U-2 | QA run at `da37cb6` on the QA Neon project | PASS, run 20261222T124226Z, five phases (`K4_PREPARATION` and `INTAKE_REAL_DRIVE` NOT_RUN) |
 | U-3 | The path of production: 36 to 38, and back to 36 with the code of `0c11ea8`. (a) Local test `tests/test_rel_r1_previous_release.py`. (b) Rehearsal on the QA project, `qa_run.sh da37cb6 --rollback-rehearsal --from 0c11ea8`. The table below says what each one proves | (a) PASS (1 test). (b) PASS, run 20261222T124813Z, 17 of 17 checks |
 | U-4 | Independent check of this change only (ChatGPT, on PR #65), with no BLOCKING or MAJOR finding open. TFAI-RR-REL-R1-005 at `00915ef`: CHANGES_REQUIRED, nine findings, all corrected. TFAI-RR-REL-R1-006 checks the corrections | OPEN |
 | U-5 | Owner authorization of this plan and of the production update, after U-1 to U-4 | OPEN |
 | U-6 | Production still holds no Owner data: one company (the synthetic test company) and no business row. The upgrade checks it itself (INVENTORY, FENCED_INVENTORY) | Checked at the update |
-| U-7 | The first scheduled backup set is RELEASED and opens with the offline key (first plan, step G) | RELEASED: yes (2026-12-22 07:47 UTC; read with `backup_status` at 12:30 UTC). Offline key: OPEN |
+| U-7 | The first scheduled backup set is RELEASED and opens with the offline key (first plan, step G) | RELEASED: yes (2026-12-22 07:47 UTC; read with `backup_status` at 12:30 UTC). Private key: a set verified and decrypted by the Owner on 2026-12-22 (12:53 UTC) |
 
 What U-3 proves (REL-R1-UPD-007):
 

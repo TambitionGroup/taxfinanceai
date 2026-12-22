@@ -1,0 +1,38 @@
+# Test set FINANCIAL_INTEGRITY at da37cb65c909645c18be3c310a5f2623ce6cc6a1
+# Scope: statement balance and continuity, ledger, working papers, traceability of figures, opening balances, bank and card reconciliation (AT-058), external ledger loop (AT-059), filed-year protection (AT-057), the release check corrections REL-R1-REV-001 to -003, REL-R1-VER-001 and REL-R1-DLT-001 (held imports set aside only on valid, established evidence) and REL-R1-KI-001 (Ontario calendar day), and ledger reports of every agreed format from the Inbox to the reconciliation (REL-R1-USE-001 to -005) with the corrections of its review (REL-R1-UPD-001 to -005 and -009).
+# Source: the full suite of CI run 51059516982 (evidence/r1/update1/da37cb6/full_suite_da37cb6.log: 1306 passed, 5 skipped, 0 failed).
+# Count per file: the tests pytest collects at this commit (--collect-only: 1311, equal to passed plus skipped of the run)
+# minus the skips the run names per file; the run reports no failure and no error. The JUnit report of the run was not read:
+# the builder's network does not allow the artifact host. Builder evidence, not independent testing.
+
+tests/test_b05_banking.py: 14 passed, 0 failed, 0 skipped
+tests/test_b07_ledger.py: 18 passed, 0 failed, 0 skipped
+tests/test_b13_workpapers.py: 6 passed, 0 failed, 0 skipped
+tests/test_s02r_integrity.py: 7 passed, 0 failed, 0 skipped
+tests/test_wp03_dependency.py: 11 passed, 0 failed, 0 skipped
+tests/test_wp03_trace.py: 4 passed, 0 failed, 0 skipped
+tests/test_wp04_at057.py: 5 passed, 0 failed, 0 skipped
+tests/test_wp04_coverage.py: 6 passed, 0 failed, 0 skipped
+tests/test_wp04_reference.py: 8 passed, 0 failed, 0 skipped
+tests/test_wp05_at058.py: 3 passed, 0 failed, 0 skipped
+tests/test_wp05_chain.py: 5 passed, 0 failed, 0 skipped
+tests/test_wp05_classify.py: 3 passed, 0 failed, 0 skipped
+tests/test_wp05_corrections.py: 11 passed, 0 failed, 0 skipped
+tests/test_wp05_fx.py: 3 passed, 0 failed, 0 skipped
+tests/test_wp05_match.py: 4 passed, 0 failed, 0 skipped
+tests/test_wp05_report.py: 3 passed, 0 failed, 0 skipped
+tests/test_wp05_supplier.py: 5 passed, 0 failed, 0 skipped
+tests/test_wp06_at059.py: 1 passed, 0 failed, 0 skipped
+tests/test_wp06_basis.py: 3 passed, 0 failed, 0 skipped
+tests/test_wp06_change.py: 4 passed, 0 failed, 0 skipped
+tests/test_wp06_coa.py: 6 passed, 0 failed, 0 skipped
+tests/test_wp06_compare.py: 5 passed, 0 failed, 0 skipped
+tests/test_wp06_cpa.py: 5 passed, 0 failed, 0 skipped
+tests/test_wp06_reports.py: 9 passed, 0 failed, 0 skipped
+tests/test_rel_r1_review.py: 9 passed, 0 failed, 0 skipped
+tests/test_rel_r1_use.py: 8 passed, 0 failed, 0 skipped
+tests/test_rel_r1_formats.py: 15 passed, 0 failed, 0 skipped
+tests/test_rel_r1_pdf.py: 11 passed, 0 failed, 0 skipped
+tests/test_rel_r1_upd.py: 41 passed, 0 failed, 0 skipped
+
+TOTAL 233 passed, 0 failed, 0 skipped
