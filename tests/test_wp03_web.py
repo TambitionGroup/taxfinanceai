@@ -176,6 +176,28 @@ def test_extraction_get_lists_the_readings_that_wait_for_confirmation(vw):
     assert ok(listed(a, record_id=vw["pending"]["record_id"]))["records"][0]["review"] == "NEEDS_CONFIRMATION"
 
 
+@pytest.mark.req("INT-015")
+def test_one_document_page_is_confirmed_at_once_through_the_worker(vw):
+    """REL-R1-USE-005: a reading of two pages; the user confirms the values of each page together, bound to the hash of
+    every value shown, the values of page two only with the page box; a page holding a rejected value confirms the rest"""
+    inst, a = vw["inst"], vw["a"]
+    values = [dict(v, locator={"page": 2, "line": 3}) if v["key"].startswith("line.2.") else dict(v) for v in STATEMENT]
+    _, rec, _ = reading(a, values, confirm=False)
+    by_page = {n: [{"value_id": v["value_id"], "value_sha256": v["value_sha256"], "key": v["key"]}
+                   for v in rec["values"] if v["present"] and v["locator"]["page"] == n] for n in (1, 2)}
+    assert len(by_page[1]) == 6 and len(by_page[2]) == 2, by_page
+    fixture = dict(json.loads(vw["env"]["TFAI_WP03_WEB_FIXTURE"]), pages={"record_id": rec["record_id"], **by_page})
+    out = run_node(dict(vw["env"], TFAI_WP03_WEB_FIXTURE=json.dumps(fixture)), "test/review_page.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 4" in out, out[-3000:]
+    rows = dict(inst.sql("SELECT key, state || ':' || coalesce(confirmed_by_id::text, '') FROM tfai_extracted_value "
+                         "WHERE record_id = %s", [rec["record_id"]]))
+    assert rows.pop("opening_balance") == "REJECTED:", rows
+    assert set(rows.values()) == {f"CONFIRMED:{a.owner['id']}"}, rows
+    assert inst.sql("SELECT detail->>'confirmed', detail->>'rejected' FROM tfai_audit_event "
+                    "WHERE action = 'EXTRACTION_CONFIRM' AND subject_ref = %s ORDER BY id",
+                    ["extraction_record:" + rec["record_id"]]) == [("0", "1"), ("5", "0"), ("2", "0")]
+
+
 # ---------------------------------------------------------------- the migration itself (keep last)
 @pytest.mark.req("OPS-015")
 def test_the_migration_is_reversible(vw):

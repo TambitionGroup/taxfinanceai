@@ -47,17 +47,15 @@ def arrive(fw, co, text, name):
     return sid
 
 
-@pytest.fixture(scope="module")
-def fw(tmp_path_factory, bootstrapped):
+def drive_world(tmp_path_factory, name):
     """An instance with one registered automation agent, as in production."""
-    inst = world(tmp_path_factory, "use")
+    inst = world(tmp_path_factory, name)
     code = register_agent(inst, "k4-use", authority=False)
     at(inst, T0)
     return {"inst": inst, "cred": sig.parse_code(code), "binding": binding_of(inst)}
 
 
-@pytest.fixture(scope="module")
-def uw(fw):
+def first_use(fw, ledger=True):
     """One company set up as in first use: profile, one account, both mappings, the designated ledger, the rules."""
     i, co = fw["inst"], company(fw["inst"], "USE")
     own, cid = co["owner"], co["cid"]
@@ -66,12 +64,28 @@ def uw(fw):
     acct = i.settle(own, "account_register", company_id=cid, kind="BANK", currency="CAD", institution="Synthetic Bank",
                     display_name="Chequing", identifier="4321")["account_id"]
     smap = i.ok(own, "mapping_create", company_id=cid, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
-    lmap = i.ok(own, "mapping_create", company_id=cid, kind="LEDGER_SNAPSHOT", spec=MEMO_GROUP)["mapping_id"]
-    i.settle(own, "ledger_designate", company_id=cid, system_name="Synthetic Books", ledger_identity="books-use",
-             readback_key="TFAI_REFERENCE_IN_MEMO", snapshot_mapping_id=lmap)
+    w = {"i": i, "co": co, "own": own, "cid": cid, "acct": acct, "smap": smap}
+    if ledger:
+        designate(w)
     i.dok(own, "reconciliation_rules_set", company_id=cid, reason="Synthetic first-use rules",
           rules={"tolerances": {"CAD": "0.00"}, "materiality": "100.00", "fx_rates": [], "ledger_accounts": {acct: CHQ}})
-    return {"i": i, "co": co, "own": own, "cid": cid, "acct": acct, "smap": smap}
+    return w
+
+
+def designate(w):
+    lmap = w["i"].ok(w["own"], "mapping_create", company_id=w["cid"], kind="LEDGER_SNAPSHOT", spec=MEMO_GROUP)["mapping_id"]
+    w["i"].settle(w["own"], "ledger_designate", company_id=w["cid"], system_name="Synthetic Books",
+                  ledger_identity="books-use", readback_key="TFAI_REFERENCE_IN_MEMO", snapshot_mapping_id=lmap)
+
+
+@pytest.fixture(scope="module")
+def fw(tmp_path_factory, bootstrapped):
+    return drive_world(tmp_path_factory, "use")
+
+
+@pytest.fixture(scope="module")
+def uw(fw):
+    return first_use(fw)
 
 
 def st_args(w, sid):
@@ -142,7 +156,7 @@ def test_one_file_is_never_both_a_statement_and_a_ledger_export(fw, uw):
     i.ok(own, "snapshot_import", **snap_args(uw, jr))
     assert i.code(own, "statement_import", **dict(args, source_id=jr)) == "E-INPUT-KIND"
     assert i.ok(own, "ledger_report_import", **gl_args(uw, gl))["report_id"] == first["report_id"]
-    assert n() == (before[0], before[1] + 1, before[2] + 1)
+    assert n() == (before[0], before[1] + 2, before[2] + 1)
 
 
 @pytest.mark.req("SRC-007")
@@ -195,28 +209,38 @@ def test_the_use_check_is_internal_and_guarded(uw):
 
 
 @pytest.mark.req("OPS-015")
-def test_the_correction_is_reversible_and_comes_back_the_same(uw):
-    """Keep last: with imports of CSV@3 in place, the reverse gives head 36 with CSV@2 and the old rule; again forward."""
-    i, own, fns = uw["i"], uw["own"], [
+def test_the_correction_is_reversible_and_comes_back_the_same(uw, tmp_path_factory):
+    """With imports of CSV@3 in place, the reverse gives head 36 with CSV@2 and the old rule; again forward. Rows that
+    head 36 cannot hold (a report's rows as a snapshot) stop it before anything changes."""
+    down = ("migrate", "--database", "operator", "banking", "0022_rel_r1_dlt")
+    res = uw["i"].manage(*down, check=False)
+    assert res.returncode != 0 and "E-REVERSE-DATA" in res.stdout + res.stderr, res.stdout + res.stderr
+    assert uw["i"].sql("SELECT schema_head FROM tfai_instance") == [(37,)]
+    fw = drive_world(tmp_path_factory, "userev")
+    w = first_use(fw, ledger=False)
+    i, own, fns = w["i"], w["own"], [
         "public.tfai_tool_snapshot_import(jsonb)", "public.tfai_ledger_report_import_do(uuid, bigint, jsonb)",
-        "public.tfai_trial_balance_import_do(uuid, bigint, jsonb)", "public.tfai_r0_statement_import(jsonb)"]
+        "public.tfai_trial_balance_import_do(uuid, bigint, jsonb)", "public.tfai_r0_statement_import(jsonb)",
+        "public.tfai_recon_inputs_wp05(uuid, uuid, date)", "public.tfai_extraction_submit_do(uuid, bigint, jsonb)"]
 
     def state():
         return i.sql("SELECT (SELECT schema_head FROM tfai_instance), tfai_parser_current('CSV'), "
                      "to_regprocedure('public.tfai_source_use_do(uuid, uuid, text)') IS NOT NULL, "
-                     "(SELECT md5(string_agg(pg_get_functiondef(f::regprocedure), '|' ORDER BY f)) FROM unnest(%s::text[]) f)",
+                     "(SELECT md5(string_agg(pg_get_functiondef(f::regprocedure), '|' ORDER BY f)) FROM unnest(%s::text[]) f), "
+                     "(SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t)",
                      [fns])[0]
 
     here = state()
     assert here[:3] == (37, "CSV@3", True)
-    src = i.sql("SELECT source_id FROM tfai_ledger_report WHERE company_id = %s AND kind = 'GL_DETAIL' LIMIT 1", [uw["cid"]])[0][0]
+    src = arrive(fw, w["co"], GL, "gl.csv")
+    i.ok(own, "ledger_report_import", **gl_args(w, src))
     for _ in range(2):
-        res = i.manage("migrate", "--database", "operator", "banking", "0022_rel_r1_dlt", check=False)
+        res = i.manage(*down, check=False)
         assert res.returncode == 0, res.stdout + res.stderr
         old = state()
-        assert old[:3] == (36, "CSV@2", False) and old[3] != here[3]
-        assert i.code(own, "ledger_report_import", **gl_args(uw, src)) == "E-INPUT-KIND"  # the defect of 0c11ea8
+        assert old[:3] == (36, "CSV@2", False) and old[3] != here[3] and old[4] != here[4]
+        assert i.code(own, "ledger_report_import", **gl_args(w, src)) == "E-INPUT-KIND"  # the defect of 0c11ea8
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
         assert state() == here
-    assert i.ok(own, "ledger_report_import", **gl_args(uw, src))["outcome"] == "UNCHANGED"
+    assert i.ok(own, "ledger_report_import", **gl_args(w, src))["outcome"] == "UNCHANGED"

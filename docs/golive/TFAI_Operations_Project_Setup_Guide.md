@@ -2,6 +2,8 @@
 
 Status: Builder record, 2026-12-11. Proposed; not independently reviewed. Based on release `v0.1.0-phase1` (`554159c`), runbook `docs/runbook/TFAI_Runbook.md` §4–§8.3, Owner steps `docs/golive/TFAI_Phase1_GoLive_Owner_Steps.md` and H-2 design `docs/design/TFAI_H2_Drive_Custody_and_Hardening_Design.md` §2, §4. Items marked **UNVERIFIED** were not executed by the builder.
 
+**Superseded 2026-12-22.** This guide describes release R0. With R1a and R1b part 1 the AI host reads PDF, HTML, image and e-mail documents directly from Drive (after the Owner's decision on `AI_DRIVE_CONNECTOR`), so sections 1, 4.2 and 5a no longer apply. The current operations files are in the Owner's project library.
+
 ## 0. Decisions this guide follows (Owner, 2026-12-11)
 
 | # | Decision |

@@ -10,8 +10,8 @@ import { contentFromForm, recordsLocation, refusalText, settingsPage, settingsSc
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { inboxHtml, intakeRefusal } from './inbox_view.js';
-import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmRecordHtml, confirmScript,
-  exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
+import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput,
+  confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { decisionInput, decisionRefusal, decisionsHtml } from './decision_view.js';
 import { wakeRequestOf } from './intake.js';
@@ -271,16 +271,21 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       return html('Bound', `<p>The automation agent is bound to this company.</p>${iback}`);
     }
     // WP-03 (FU-3 item 2, INT-015, F-077): the Confirmation view's decision on one value, bound to the value hash shown
-    if (path === '/app/extraction/confirm') {
+    // or, REL-R1-USE-005, on all the values one document page showed
+    if (path === '/app/extraction/confirm' || path === '/app/extraction/confirm-page') {
+      const whole = path === '/app/extraction/confirm-page';
       const cback = `<p><a href="/app/c/${escapeHtml(cid)}/confirm/${escapeHtml(String(form.get('record_id') ?? ''))}">`
         + 'Back to the record</a></p>';
-      const c = confirmInput(form, fieldValid);
+      const c = whole ? confirmPageInput(form, fieldValid) : confirmInput(form, fieldValid);
       if (c.refused) {
         return html('Not recorded', `<p>${escapeHtml(c.refused === 'F-077' ? fieldMessage('F-077') : c.refused)}</p>${cback}`,
           400);
       }
       const r = await call('extraction_confirm', { company_id: cid, ...c.input });
       if (!r.ok) return html('Not recorded', `<p>The decision was not recorded: ${escapeHtml(reviewRefusal(r))}.</p>${cback}`, 409);
+      if (whole) {
+        return html('Recorded', `<p>${escapeHtml(c.input.decisions.length)} values are confirmed and may be used.</p>${cback}`);
+      }
       const d = c.input.decisions[0].decision;
       return html('Recorded', `<p>${d === 'CONFIRM' ? 'The value is confirmed and may be used.'
         : 'The value is rejected; ask your AI assistant to read the document again.'}</p>${cback}`);

@@ -402,11 +402,10 @@ def test_a_reference_needs_its_kind_a_bound_active_record_and_a_period_of_its_ow
 def test_a_trial_balance_is_read_from_the_named_columns_and_kept_unchanged(users):
     u = users["u"]
     cid = filed_company(users)
-    csv = ("Synthetic Books trial balance\n\nCode,Account,Balance\n1000,Cash,\"$10,000.00\"\n"
-           "2400,Shareholder loan,\"(1,200.00)\"\n,Assets,\n1500,Equipment,\n").encode()
-    src = register(u["USER-A"], cid, csv, "tb-bal.csv", "text/csv", kind="LEDGER_SNAPSHOT")["source_id"]
-    # the first non-empty line is the header: a title line above the header is refused as an unknown column
+    # the header is the first line that holds the named columns; a file without them is refused
     cols = {"account": "Code", "name": "Account", "balance": "Balance"}
+    src = register(u["USER-A"], cid, b"Synthetic Books trial balance\n\nCode,Account,Amount\n1000,Cash,1.00\n", "tb-bal.csv",
+                   "text/csv", kind="LEDGER_SNAPSHOT")["source_id"]
     assert code(u["OWNER-A"], "trial_balance_import", company_id=cid, source_id=src, as_of="2025-12-31",
                 columns=cols) == "E-MAP-INVALID"
     csv = "Code,Account,Balance\n1000,Cash,\"$10,000.00\"\n2400,Shareholder loan,\"(1,200.00)\"\n,Assets,\n1500,Equipment,\n"
@@ -423,8 +422,9 @@ def test_a_trial_balance_is_read_from_the_named_columns_and_kept_unchanged(users
         "UNCHANGED", tb["trial_balance_id"], tb["lines_sha256"])
     assert code(u["OWNER-A"], "trial_balance_import", company_id=cid, source_id=src, as_of="2025-11-30",
                 columns=cols) == "E-STATE-TRANSITION"
-    # a second trial balance of a filed year with the same figures is no change after finalization
-    src2 = register(u["USER-A"], cid, (csv + "\n").encode(), "tb-bal3.csv", "text/csv",
+    # a second trial balance of a filed year with the same figures is no change after finalization (here with a title
+    # line above the header, which is skipped: REL-R1-USE-004)
+    src2 = register(u["USER-A"], cid, ("Synthetic Books trial balance\n\n" + csv).encode(), "tb-bal3.csv", "text/csv",
                     kind="LEDGER_SNAPSHOT")["source_id"]
     same = ok(u["OWNER-A"], "trial_balance_import", company_id=cid, source_id=src2, as_of="2025-12-31", columns=cols)
     assert same["lines_sha256"] == tb["lines_sha256"] and same["post_finalization_exception_id"] is None
