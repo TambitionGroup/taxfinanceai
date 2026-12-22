@@ -202,3 +202,29 @@ Limits that remain, besides those of section 9:
 - The totals of a general ledger CSV are not checked: a CSV is complete by its bytes, and its running and closing balances are.
 
 Builder evidence: `tests/test_rel_r1_fix.py` (59 tests; at `da37cb6` 31 of them fail and 28 pass, the 28 being cases that were right before) and the changed row numbers in `tests/test_rel_r1_upd.py` and `tests/test_rel_r1_pdf.py`. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.
+
+## 11. Release check TFAI-RR-REL-R1-007 (update 1 at `a507248`)
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-007, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-FCK-001 to -003 (one BLOCKING, one MINOR, one MAJOR). A static review; REL-R1-FIX-004 and -005, the plan, the scripts and the release record closed by it |
+| Reviewed target | main `a507248` (schema head 39, never deployed). Production is at `0c11ea8`, head 36, without real data |
+| Owner's decision | 2026-12-22: correct all three findings, then one independent check of this change only |
+| Branch | `fix/rel-r1-fck` from main `a507248` |
+| Schema | Head 39 to 40 (banking migration 0026, reversible: functions and tool descriptions only). The Worker accepts head 40 only. Migrations 0023 to 0025 are unchanged |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+| Finding | Reproduced | Correction |
+|---|---|---|
+| REL-R1-FCK-001 BLOCKING | Yes | What a printed total is the total of comes from the words of its row, no longer from a sum that fits. Grand total and report total: every row above it, and no row below it. Page total: the rows of its page. Total carried forward, to date, running total: every row above it. Section total: the rows since the last section. Subtotal: the same, or the account above it. "Total" with a name: the rows of the account or party of that name, else whole sections above it. "Total" alone: at the end of a page or of the report, every row above it or its page's own; in a trial balance row without an account also a section's. A total that does not fit its own words is refused with its row. As before the last total counts every row and no row follows it. In an aging every total row that prints any figure is checked, a blank cell in it is a zero, and figures in a row without a party are refused (`E-MAP-INVALID`) |
+| REL-R1-FCK-002 MINOR | Yes | Every refusal of a closing balance names the row, the account and the rule (`OPENING_PLUS_MOVEMENTS`, `CLOSING_LAST`), with or without a running balance, for one account or several, for a CSV and a reading. Long digit runs in these two details are masked |
+| REL-R1-FCK-003 MAJOR | Yes | Another line above the rows that speaks of an end, a start or a period and holds a date, a month or a year in any spelling must name the same day in a form that reads one way only. Otherwise the printed period settles nothing and ambiguous dates are refused (`DATE_AMBIGUOUS`), with or without dates in the call. "Generated 04/09/2026" and lines like it claim no period |
+
+Limits that remain, besides those of sections 9 and 10:
+
+- "Total" alone at the foot of a page may be the page's sum or the sum to date: both are taken, because the words do not say which. "Total" or "Subtotal" below an account may be that account's or, when it is not, the wider one.
+- A total with the name of a group that leaves out an account printed inside the group is refused; the reading then has to be corrected or the export made in another form.
+- The totals of a general ledger CSV and of an aging CSV are not checked: a CSV is complete by its bytes. Those of a trial balance CSV are.
+- A date written as eight digits is stored masked (account number rule); a line that claims a period with one therefore settles nothing.
+
+Builder evidence: `tests/test_rel_r1_fck.py` (66 tests; at `a507248` 49 of them fail and 17 pass, the 17 being cases that were right before) and one changed expectation in `tests/test_rel_r1_upd.py`, a refusal that now names its rule. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.
