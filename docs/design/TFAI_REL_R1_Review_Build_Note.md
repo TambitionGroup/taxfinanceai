@@ -235,7 +235,7 @@ Builder evidence: `tests/test_rel_r1_fck.py` (66 tests; at `a507248` 49 of them 
 |---|---|
 | Review | TFAI-RR-REL-R1-008, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-RCK-001 (BLOCKING) and -002 (MAJOR). A static review; REL-R1-FCK-002, REL-R1-FIX-002, REL-R1-UPD-002, REL-R1-USE-003, the migration, the release record and the plan closed by it |
 | Reviewed target | main `986e107` (schema head 40, never deployed). Production is at `0c11ea8`, head 36, without real data |
-| Branch | `fix/rel-r1-rck` from main `986e107`; merged by the Owner as PR #73 (`c6da0c5`, the release commit of update 1) |
+| Branch | `fix/rel-r1-rck` from main `986e107`; merged by the Owner as PR #73 (`c6da0c5`) |
 | Schema | Head 40 to 41 (banking migration 0027, reversible: functions only). The Worker accepts head 41 only. Migrations 0023 to 0026 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -261,7 +261,7 @@ Builder evidence: `tests/test_rel_r1_rck.py` (59 tests; at `986e107` 43 of them 
 | Review | TFAI-RR-REL-R1-009, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-NCK-001 (BLOCKING) and -002 (MAJOR). A static review; the migration, the update records and the release record closed by it |
 | Reviewed target | main `c6da0c5` (schema head 41, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: correct both findings, then one independent check of this change only |
-| Branch | `fix/rel-r1-nck` from main `c6da0c5` |
+| Branch | `fix/rel-r1-nck` from main `c6da0c5`; merged by the Owner as PR #74 (`7de731c`, the release commit of update 1) |
 | Schema | Head 41 to 42 (banking migration 0028, reversible: functions only). The Worker accepts head 42 only. Migrations 0023 to 0027 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
