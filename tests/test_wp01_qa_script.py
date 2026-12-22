@@ -314,3 +314,27 @@ def test_the_rollback_rehearsal_restores_from_a_retained_branch_and_stops_before
     assert block.count("npx wrangler deploy --config \"$CFG\"") == 1 and '--arg name "$WORKER_NAME"' in block
     assert 'WORKER_NAME="taxfinanceai-qa"' in text and '"taxfinanceai"' not in block
     assert "history_window_used: false" in block
+
+
+@pytest.mark.req("OPS-006", "OPS-007")
+def test_the_health_check_waits_for_the_worker_version_just_deployed(tmp_path):
+    """Rehearsal run 20261222T104939Z: right after the deploy the Worker version before it still answered ``ok`` with its
+    own schema head, and the script judged that answer. It waits for the expected head; a wrong head never passes."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    start = text.index("wait_healthz() {")
+    function = text[start:text.index("\n}\n", start) + 3]
+    assert 'HEALTH="$(wait_healthz "$ORIGIN" "$BASE_HEAD")"' in text
+    assert 'HEALTH="$(wait_healthz "$ORIGIN" "$HEAD_WANT")"' in text
+
+    def wait(old_answers):
+        calls = tmp_path / f"calls{old_answers}"
+        stub = (f'sleep() {{ :; }}\ncurl() {{ echo x >> "{calls}"; n=$(wc -l < "{calls}"); if [ "$n" -le {old_answers} ]; '
+                'then echo \'{"ok":true,"schema_head":37}\'; else echo \'{"ok":true,"schema_head":36}\'; fi; }\n')
+        res = subprocess.run(["bash", "-euo", "pipefail", "-c", stub + function + "wait_healthz https://qa.invalid 36"],
+                             capture_output=True, text=True, timeout=60)
+        assert res.returncode == 0, res.stderr
+        return res.stdout.strip(), len(calls.read_text().splitlines())
+
+    assert wait(0) == ('{"ok":true,"schema_head":36}', 1)
+    assert wait(3) == ('{"ok":true,"schema_head":36}', 4)
+    assert wait(99) == ('{"ok":true,"schema_head":37}', 24)  # the old version stays: the check that follows fails

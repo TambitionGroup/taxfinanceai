@@ -104,6 +104,17 @@ REPO="$(git -C "$HERE" rev-parse --show-toplevel)"
 
 die() { echo "STOP: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
+wait_healthz() {  # ORIGIN HEAD -> the last /healthz answer. A new Worker version can be a while behind its deploy: the
+  # version before it still answers, with ok true. So wait (at most 120 s) for the schema head of the version just
+  # deployed; the checks judge whatever answer came last.
+  local h="" i
+  for i in $(seq 1 24); do
+    h="$(curl -s --max-time 20 "$1/healthz" || true)"
+    if echo "$h" | jq -e --arg w "$2" '.ok == true and (.schema_head|tostring) == $w' >/dev/null 2>&1; then break; fi
+    sleep 5
+  done
+  echo "$h"
+}
 
 COMMIT="${1:-}"; MODE="${2:-}"
 [ -n "$COMMIT" ] || die "usage: bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke | --intake | --rollback-rehearsal [--from <deployed commit>]]"
@@ -520,8 +531,7 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   cd "$REPO"
   ORIGIN="$(echo "$DEPLOY_OUT" | grep -oE "https://${WORKER_NAME}\.[a-z0-9-]+\.workers\.dev" | head -1)"
   [ -n "$ORIGIN" ] || die "deployed, but the workers.dev URL was not found in the output"
-  HEALTH=""
-  for i in $(seq 1 12); do HEALTH="$(curl -s --max-time 20 "$ORIGIN/healthz" || true)"; echo "$HEALTH" | jq -e '.ok == true' >/dev/null 2>&1 && break; sleep 5; done
+  HEALTH="$(wait_healthz "$ORIGIN" "$BASE_HEAD")"
   echo "$HEALTH" > "$RUN/rr_healthz.json"
   pause "A compute for the preserved upgraded branch: $NEON branches add-compute $KEEP --type read_write  (copy the Host it prints: ep-...neon.tech)"
   read -r -p ">>> Host of the backup branch's compute: " OLD_HOST </dev/tty
@@ -877,7 +887,7 @@ else
     if [ "$(tail_events)" -gt 0 ]; then TAIL_READY_S=$((i * 3)); break; fi
   done
   EV_WARMUP="$(tail_events)"
-  HEALTH="$($C "$ORIGIN/healthz" || true)"
+  HEALTH="$(wait_healthz "$ORIGIN" "$HEAD_WANT")"
   REG="$($C -o /dev/null -w '%{http_code}' -X POST "$ORIGIN/register" -H 'content-type: application/json' \
     -d '{"client_name":"tfai-qa-probe","redirect_uris":["https://example.invalid/cb"],"token_endpoint_auth_method":"none"}' || true)"
   MCP="$($C -o /dev/null -w '%{http_code}' -X POST "$ORIGIN/mcp" -H 'content-type: application/json' \
