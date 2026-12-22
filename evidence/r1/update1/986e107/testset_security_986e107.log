@@ -1,0 +1,18 @@
+# Test set SECURITY at 986e1076bd421a868eadf1dfadf93aa0086bff08
+# Scope: company isolation under forced RLS, one user, hardening, masking of account numbers (NFR-020), static inventory of definer functions and grants, no self-delete, scope guard, the K4 agent with its workbook guards (REL-R1-VER-002).
+# Source: the full suite of CI run 51113610286 (evidence/r1/update1/986e107/full_suite_986e107.log: 1431 passed, 5 skipped, 0 failed).
+# Count per file: the tests pytest collects at this commit (--collect-only: 1436, equal to passed plus skipped of the run)
+# minus the skips the run names per file; the run reports no failure and no error. The JUnit report of the run was not read:
+# the builder's network does not allow the artifact host. Builder evidence, not independent testing.
+
+tests/test_b02_isolation.py: 21 passed, 0 failed, 0 skipped
+tests/test_b03_membership.py: 22 passed, 0 failed, 0 skipped
+tests/test_h2_i4_hardening.py: 16 passed, 0 failed, 0 skipped
+tests/test_wp00_single_user.py: 14 passed, 0 failed, 0 skipped
+tests/test_wp01_masking.py: 9 passed, 0 failed, 1 skipped
+tests/test_static_inventory.py: 35 passed, 0 failed, 0 skipped
+tests/test_wp01_no_self_delete.py: 5 passed, 0 failed, 0 skipped
+tests/test_wp00_scope_guard.py: 56 passed, 0 failed, 0 skipped
+tests/test_wp03_k4.py: 3 passed, 0 failed, 0 skipped
+
+TOTAL 181 passed, 0 failed, 1 skipped
