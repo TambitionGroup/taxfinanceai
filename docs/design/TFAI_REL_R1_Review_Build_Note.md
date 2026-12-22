@@ -134,12 +134,43 @@ Limits:
 - Email means an `.eml` file in the Inbox (FU-25 item 2). Reading a mailbox directly is FU-10, release R2.
 - A single signed amount column must be positive for a debit; otherwise the reading gives debit and credit columns.
 - A whole account missing from a general ledger reading is found only when that account is reconciled.
-- An account with an opening balance other than zero and no rows in the period has no ledger balance in the reconciliation report; the report says so.
+- An account whose opening balance is not shown, or whose side the export does not settle, has no ledger balance in the reconciliation report; the report says so and the month stays incomplete (section 9, REL-R1-UPD-004).
 - One reading holds at most 2,000 values, so a longer ledger PDF is exported per account or per period.
 - `AI_DRIVE_CONNECTOR` is a compliance decision of the Owner. The host reads real documents through its Drive connector only after that decision is recorded as PERMITTED.
 
-The tool catalogue changes: `extraction_submit` (`table`), `ledger_report_import` (`record_id`, `date_format`, `period_start`, `account_sections`) and `trial_balance_import` (`record_id`). The migration is reversible while no report was imported from a reading and no `ACCOUNT_LINES` snapshot exists; afterwards the reverse is refused with `E-REVERSE-DATA`, and the way back is the retained database branch of the release plan.
+The tool catalogue changes: `extraction_submit` (`table`), `ledger_report_import` (`record_id`, `date_format`, `period_start`, `account_sections`) and `trial_balance_import` (`record_id`). The migration is reversible while no imported report depends on what is new here: no report from a reading, no `ACCOUNT_LINES` snapshot, no date format, opening balance, account heading or unnamed column (section 9, REL-R1-UPD-009); otherwise the reverse is refused with `E-REVERSE-DATA`, and the way back is the retained database branch of the release plan.
 
 Builder evidence: the two test files above, `tests/test_rel_r1_use.py` and, for the page confirmation, `tests/test_wp03_web.py` with `worker/test/review_page.test.mjs`.
 
 First CI run, at `cc105fe`: 1263 passed, 1 failed, 5 skipped. The failure was a test fixture, not the product: `tests/test_wp09a_reset_execute.py` writes one synthetic row into every company table and left out what the snapshot table now requires (one origin, and an entry identity unless the form needs none). The fixture names an `UNSUPPORTED` file with its mapping, as before. The reset itself clears all company tables in one statement, so the new reference from a snapshot to its report does not change its order. The file passes locally after the correction (6 tests).
+
+## 9. Release check TFAI-RR-REL-R1-005 (update 1 at `00915ef`)
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-005, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-UPD-001 to -009 (three BLOCKING, five MAJOR, one MINOR). A static review; REL-R1-USE-005 closed by it |
+| Reviewed target | main `00915ef` (schema head 37, never deployed). Production is at `0c11ea8`, head 36, without real data |
+| Owner's decision | 2026-12-22: correct all nine findings, then one independent check of this change only |
+| Branch | `fix/rel-r1-use-review` from main `00915ef` |
+| Schema | Head 37 to 38 (banking migration 0024, reversible). The Worker accepts head 38 only. Migration 0023 is unchanged forward; its reverse is corrected (UPD-009) |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+| Finding | Reproduced | Correction |
+|---|---|---|
+| REL-R1-UPD-001 BLOCKING | Yes | `tfai_reading_use_do` applies the one-use rule of section 7 to every import that names a reading (`ledger_report_import`, `trial_balance_import`, and the statement made from a reading), under the same advisory lock and before the account lines lock. A file that gave a statement gives no ledger report, and the reverse; a kind the user declared is kept |
+| REL-R1-UPD-002 BLOCKING | Yes | Every row of an account counts, with or without a running balance. Opening balance plus movements must be the closing balance wherever the account shows both, as debit less credit or as credit less debit, and the running balances shown must agree on the way. An opening balance below rows of its account and rows below its closing balance are refused. Each refusal names its row and stores nothing |
+| REL-R1-UPD-003 BLOCKING | Yes | The reading states how many pages the report has (`page_count`); the pages must be 1 to n, each once and in order, and "pages a-b" is one of the values the user confirms. A trial balance reading needs its printed total row, and the total must be the sum of the debits and of the credits (a CSV that prints one is held to it too). The totals an account of a general ledger prints must be those of its rows |
+| REL-R1-UPD-004 MAJOR | Yes | An opening balance that is not known stays unknown: the ledger balance is not available and the month stays incomplete (`LEDGER_BALANCE_UNAVAILABLE`). Where the running balances settle it, the opening balance is what they say. The requested monthly test found one more defect, corrected here: with exports that start each month, an outstanding row of an earlier month was reported as lost by the ledger, so the next month could not be completed; it now takes part in the matching, because its amount is in the opening balance |
+| REL-R1-UPD-005 MAJOR | Yes | Dates that read both as day/month and as month/day are taken only when the file settles the order: one date that reads one way only, or a period printed above the rows that the other order would leave. The format or the period the caller names is no evidence. Otherwise the import is refused (`DATE_AMBIGUOUS`, with the row) and the way is a reading by the AI host, whose dates the user confirms. A heading that names two accounts of the chart, and a named column the export has twice, are refused |
+| REL-R1-UPD-006 MAJOR | Yes | Release tooling and plan: corrected on PR #65 |
+| REL-R1-UPD-007 MAJOR | Yes | Rehearsal evidence: corrected on PR #65 |
+| REL-R1-UPD-008 MINOR | Yes | Plan and compliance input text: corrected on PR #65 |
+| REL-R1-UPD-009 MAJOR | Yes | The reverse of migration 0023 is refused (`E-REVERSE-DATA`) also when a report has a date format, opening balances, account headings or an unnamed column, with or without a snapshot. The test compares the reversed database with one installed separately at head 36: functions, tools, constraints, indexes, columns, policies, privileges, triggers and parsers are equal |
+
+Limits that remain:
+
+- K3 has no PDF parser. A row the host leaves out of a page it did read, in a report whose printed totals are also left out or still agree, and a page count the host states wrongly, are found only by the user's confirmation against the document. The user confirms the page range with the values.
+- A reading must show the opening and the closing balance of every account. A CSV need not: an account in it that prints neither a closing balance nor totals has nothing its rows can be checked against. When it is reconciled, the statement side shows the difference.
+- A CSV whose dates all read two ways and that prints no usable period cannot be imported as a CSV.
+
+Builder evidence: `tests/test_rel_r1_upd.py` (41 tests; with the corrections taken out of the migration 36 of them fail and 5 pass, the 5 being cases that were right before), `tests/test_rel_r1_use.py` (the reverse), and the changed cases of `tests/test_rel_r1_pdf.py`. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.

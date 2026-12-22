@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-002, revision 0.2 (2026-12-22; the release check TFAI-RR-REL-R1-005 is answered: new release commit, REL-R1-UPD-006 to -008). DRAFT: not confirmed by the Owner |
-| What it deploys | `@@R7@@` on main (merge of PR #@@PR@@, @@AT@@): the corrections REL-R1-USE-001 to -005 (PR #69, `00915ef`, never deployed) with those of their check, REL-R1-UPD-001 to -005 and -009, so that bank and card statements and ledger reports in every agreed format go from the Inbox to a complete reconciliation (`docs/design/TFAI_REL_R1_Review_Build_Note.md` §§7 to 9) |
-| From, to | `0c11ea8` (schema head 36, in production since 2026-12-22 02:37 UTC, Deployed, not accepted) to `@@R7@@` (schema head **38**) |
+| What it deploys | `da37cb6` on main (merge of PR #70, 2026-12-22 12:38 UTC): the corrections REL-R1-USE-001 to -005 (PR #69, `00915ef`, never deployed) with those of their check, REL-R1-UPD-001 to -005 and -009, so that bank and card statements and ledger reports in every agreed format go from the Inbox to a complete reconciliation (`docs/design/TFAI_REL_R1_Review_Build_Note.md` §§7 to 9) |
+| From, to | `0c11ea8` (schema head 36, in production since 2026-12-22 02:37 UTC, Deployed, not accepted) to `da37cb6` (schema head **38**) |
 | Authority | None yet. TFAI-DEC-REL-R1-001 covers the first deployment. This update needs its own explicit Owner authorization (gate U-5) |
 | Release record | `release/R1/TFAI_Release_Record_U1.json`; evidence in `evidence/r1/update1/`. The record and the evidence of the first deployment stay unchanged |
 | Procedures used | `release/upgrade.md`; the first plan, `release/R1/TFAI_R1_Deployment_Plan.md`, for everything this plan does not change |
@@ -30,13 +30,13 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| U-1 | Release record: `tools/release_evidence.py check-release release/R1/TFAI_Release_Record_U1.json` has no gap before deployment | @@U1@@ |
-| U-2 | QA run at `@@R7@@` on the QA Neon project | @@U2@@ |
-| U-3 | The path of production: 36 to 38, and back to 36 with the code of `0c11ea8`. (a) Local test `tests/test_rel_r1_previous_release.py`. (b) Rehearsal on the QA project, `qa_run.sh @@R7@@ --rollback-rehearsal --from 0c11ea8`. The table below says what each one proves | @@U3@@ |
+| U-1 | Release record: `tools/release_evidence.py check-release release/R1/TFAI_Release_Record_U1.json` has no gap before deployment | OPEN (after U-2 and U-3) |
+| U-2 | QA run at `da37cb6` on the QA Neon project | OPEN |
+| U-3 | The path of production: 36 to 38, and back to 36 with the code of `0c11ea8`. (a) Local test `tests/test_rel_r1_previous_release.py`. (b) Rehearsal on the QA project, `qa_run.sh da37cb6 --rollback-rehearsal --from 0c11ea8`. The table below says what each one proves | (a) and (b) OPEN |
 | U-4 | Independent check of this change only (ChatGPT, on PR #65), with no BLOCKING or MAJOR finding open. TFAI-RR-REL-R1-005 at `00915ef`: CHANGES_REQUIRED, nine findings, all corrected. TFAI-RR-REL-R1-006 checks the corrections | OPEN |
 | U-5 | Owner authorization of this plan and of the production update, after U-1 to U-4 | OPEN |
 | U-6 | Production still holds no Owner data: one company (the synthetic test company) and no business row. The upgrade checks it itself (INVENTORY, FENCED_INVENTORY) | Checked at the update |
-| U-7 | The first scheduled backup set is RELEASED and opens with the offline key (first plan, step G) | OPEN |
+| U-7 | The first scheduled backup set is RELEASED and opens with the offline key (first plan, step G) | RELEASED: yes (2026-12-22 07:47 UTC; read with `backup_status` at 12:30 UTC). Offline key: OPEN |
 
 What U-3 proves (REL-R1-UPD-007):
 
@@ -47,7 +47,7 @@ What U-3 proves (REL-R1-UPD-007):
 | Worker of `0c11ea8` deployed and healthy at 36 before the upgrade | No | Yes |
 | Upgrade with the archive and the retained point under the fence | Yes; a database copy stands for the Neon branch | Yes; a Neon branch |
 | Every set-up row unchanged, the next backup night releases the first set | Yes | Yes |
-| Worker of `@@R7@@` deployed and healthy at 38 on the upgraded database | No | Yes |
+| Worker of `da37cb6` deployed and healthy at 38 on the upgraded database | No | Yes |
 | Restore from the retained point, fence off with the old code, same binding, same set-up rows, a backup night with the old code | Yes, on the copy | Yes, by `neonctl branches restore` |
 | Worker back by `wrangler rollback` to the noted version, healthy at 36 | No | Yes |
 | The upgraded database is preserved | Not applicable | Yes |
@@ -60,13 +60,13 @@ Not executed anywhere: a run with a real AI host, its real Drive connector and a
 
 One script does steps 1 to 6: `release/R1/update1.sh` (with `update1.py`), taken at the commit the authorization names. `prepare` is steps 1 to 3 and changes nothing in production; `update` is steps 4 and 5 and starts only after the typed word `UPDATE`; `text` is step 6. It asks for the two database passwords, stops at the first failed check, rolls nothing back by itself, and prints codes, counts and states only. `tests/test_rel_r1_update1.py` runs all of it against a local installation at `0c11ea8` with stand-ins for Neon's CLI, npm, wrangler and curl.
 
-1. **Checkout.** `git worktree add --detach ~/tfai-r1u1 @@R7@@`, beside `~/tfai-r1` (`0c11ea8`), which stays unchanged for the rollback. `~/taxfinanceai` (R0) is not touched.
+1. **Checkout.** `git worktree add --detach ~/tfai-r1u1 da37cb6`, beside `~/tfai-r1` (`0c11ea8`), which stays unchanged for the rollback. `~/taxfinanceai` (R0) is not touched.
 2. **Worker configuration and build.** Copy `~/tfai-r1/worker/wrangler.production.toml` into `~/tfai-r1u1/worker/`, set `SCHEMA_HEAD_MIN` and `SCHEMA_HEAD_MAX` to 38; `npm ci --ignore-scripts`; dry-run build into a new directory; `release/worker_config.py check` prints `WORKER_CONFIG_OK`. Note the version id of the Worker deployed now (`wrangler deployments list`), for the rollback.
 3. **Read-only checks.** The Operator and application logins; `tfai_contract` shows schema head 36 and `REAL`; `tfai_upgrade_migrate --users` is OK; the production project and its default branch are identified; no branch `pre-r1-update-1` exists; the project has at least **two** free branch places (at most 8 of the 10 branches of the Free plan in use): one for the retained branch of step 4 and one for the preserved branch of the rollback R-2. With fewer, the script stops here, before anything is changed.
 4. **Upgrade.** `release/upgrade.sh` in `~/tfai-r1u1` with a new, empty `TFAI_UPGRADE_DIR`, `TFAI_UPGRADE_EXPECT_COMPANIES=1`, `TFAI_UPGRADE_RESTORE_POINT=pre-r1-update-1`, the Worker configuration and build of step 2, and the age key of the first deployment. While it waits at RESTORE_POINT under the fence, the script makes the retained branch `pre-r1-update-1` from the production branch with no compute, and the four checks of the first plan (section D) must hold: made in this attempt, the same id, the production branch as parent, created after the wait began. Only then is the name given to the upgrade. Expected: ten steps OK and `UPGRADE_OK schema_head=38`. From MIGRATE until step 5 ends, the old Worker refuses every database action (expected).
 5. **Worker.** `release/worker_config.py fill` with the new `binding.json`; `wrangler deploy --config wrangler.production.toml`; `/healthz` shows `"ok":true`, schema head 38, `"bindings_ok":true`, `REAL`. The first answers may be `{"ok":false}`, or may still come from the Worker version before (`"ok":true` with schema range 36), for about a minute: only an answer with schema head 38 counts.
 6. **Corrected retention text.** Compliance decision 3 (2026-12-22) carries a text on disconnection from decision 1 which says that the assistants do not use their own Drive connectors. That contradicts `AI_DRIVE_CONNECTOR` = `PERMITTED`. No function reads the text: `tfai_op_compliance_decide` only checks that it is present. A new decision with the same paths, account, projects and documents records the text of section 4. The Owner reads it and types `PERMIT`; anything else records nothing.
-7. **Connections.** In Claude and in ChatGPT, remove and add the TaxFinanceAI connector and sign in. The builder checks through the connector, read-only: the tool list equals the catalogue of `@@R7@@`, `extraction_submit` has the parameter `table` with `page_count`, one company, `backup_status` as before.
+7. **Connections.** In Claude and in ChatGPT, remove and add the TaxFinanceAI connector and sign in. The builder checks through the connector, read-only: the tool list equals the catalogue of `da37cb6`, `extraction_submit` has the parameter `table` with `page_count`, one company, `backup_status` as before.
 8. **Next morning.** The builder checks that the backup set made after the update is RELEASED.
 9. **Operations project.** The builder updates the reference, the issue list and the setup guide; the Owner replaces the two context files. After that the first real file may go into the Inbox.
 

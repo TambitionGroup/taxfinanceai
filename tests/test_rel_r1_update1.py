@@ -17,7 +17,7 @@ from .test_rel_r1_previous_release import DEPLOYED, deployed_tree, rows  # noqa:
 from .test_wp00_upgrade import PY, ROOT, keys, r0_bare, r0_tree, script, steps  # noqa: F401  (fixtures)
 
 pytestmark = [pytest.mark.req("OPS-002", "OPS-007"), pytest.mark.usefixtures("bootstrapped")]
-RELEASE = "@@RF@@"
+RELEASE = "da37cb65c909645c18be3c310a5f2623ce6cc6a1"
 VERSION = "0f0f0f0f-1111-4222-8333-444444444444"
 
 NPX = '''#!{py}
