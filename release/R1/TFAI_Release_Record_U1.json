@@ -67,6 +67,31 @@
    "record": "EV-20261222T145759Z-3aaf23",
    "status": "PASS",
    "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60"
+  },
+  {
+   "record": "EV-20261222T151551Z-037f72",
+   "status": "PASS",
+   "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60"
+  },
+  {
+   "record": "EV-20261222T151551Z-553625",
+   "status": "PASS",
+   "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60"
+  },
+  {
+   "record": "EV-20261222T151551Z-72d12c",
+   "status": "PASS",
+   "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60"
+  },
+  {
+   "record": "EV-20261222T151551Z-8d5d6d",
+   "status": "PASS",
+   "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60"
+  },
+  {
+   "record": "EV-20261222T151551Z-def75f",
+   "status": "PASS",
+   "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60"
   }
  ],
  "claimed_status": {},
@@ -79,6 +104,15 @@
    "link": "https://github.com/TambitionGroup/taxfinanceai/pull/71",
    "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60",
    "note": "Merge of PR #71 (REL-R1-FIX-001 to -003) created the release commit of update 1; schema head 39. It contains PR #69 (REL-R1-USE-001 to -005, merge 00915ef, schema head 37) and PR #70 (REL-R1-UPD-001 to -005 and -009, merge da37cb6, schema head 38); neither was deployed. TFAI-RR-REL-R1-006 answered da37cb6 with CHANGES_REQUIRED. Production runs 0c11ea8 (schema head 36)"
+  },
+  {
+   "kind": "BUILDER_EVIDENCE",
+   "at": "2026-12-22T15:15:51Z",
+   "by": "Claude (builder)",
+   "role": "BUILDER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/tree/release/r1-first/evidence/r1/update1/a507248",
+   "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60",
+   "note": "Builder evidence complete at a507248: QA run 20261222T144810Z, rollback rehearsal 20261222T145332Z (17 of 17 checks), full suite of CI run 51086356488, ID consistency, Worker build with the sha256 of its bundle and the local set-up preservation test"
   }
  ],
  "notes": "1. This record covers the change from 0c11ea8 to a507248 only; the first deployment is release/R1/TFAI_Release_Record.json. The records of 00915ef in evidence/r1/update1 and of da37cb6 in evidence/r1/update1/da37cb6 are superseded and not counted here. 2. Every record is builder evidence: the QA run and the rollback rehearsal ran on the Owner's workstation with the Owner's agreement, on the synthetic QA Neon project; the full suite is the automatic CI run of the release commit on main (TFAI-DEC-DEVOPS-003). None is independent. 3. The rehearsal follows the path of production: from the deployed commit 0c11ea8 (schema head 36) with an existing set-up and its Worker, to 39 and back with the code and the Worker version of 0c11ea8. The rehearsal option and tests/test_rel_r1_previous_release.py are on the release branch, after the release commit; the product code is unchanged. 4. NOT_EXECUTED: a run with a real AI host, its Drive connector and a real PDF; real exports of Wave or another ledger package; release/R1/update1.sh against real Neon and Cloudflare. K4 and intake phases of the QA run were NOT_RUN; the agent files are the same as at 0c11ea8. 5. Test set PWA covers the web views and the field rules; the PWA itself is not in this release."
