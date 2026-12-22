@@ -182,7 +182,7 @@ Builder evidence: `tests/test_rel_r1_upd.py` (41 tests; with the corrections tak
 | Review | TFAI-RR-REL-R1-006, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-FIX-001 to -005 (one BLOCKING, two MAJOR, two MINOR). A static review; REL-R1-UPD-001, -004, -006, -008, -009 and REL-R1-USE-001 closed by it |
 | Reviewed target | main `da37cb6` (schema head 38, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: correct all five findings, then one independent check of this change only |
-| Branch | `fix/rel-r1-upd-review` from main `da37cb6`; merged by the Owner as PR #71 (`a507248`, the release commit of update 1). -004 and -005 on `release/r1-first` (PR #65) |
+| Branch | `fix/rel-r1-upd-review` from main `da37cb6`; merged by the Owner as PR #71 (`a507248`). -004 and -005 on `release/r1-first` (PR #65) |
 | Schema | Head 38 to 39 (banking migration 0025, reversible: functions and tool descriptions only). The Worker accepts head 39 only. Migrations 0023 and 0024 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -210,7 +210,7 @@ Builder evidence: `tests/test_rel_r1_fix.py` (59 tests; at `da37cb6` 31 of them 
 | Review | TFAI-RR-REL-R1-007, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-FCK-001 to -003 (one BLOCKING, one MINOR, one MAJOR). A static review; REL-R1-FIX-004 and -005, the plan, the scripts and the release record closed by it |
 | Reviewed target | main `a507248` (schema head 39, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: correct all three findings, then one independent check of this change only |
-| Branch | `fix/rel-r1-fck` from main `a507248` |
+| Branch | `fix/rel-r1-fck` from main `a507248`; merged by the Owner as PR #72 (`986e107`, the release commit of update 1) |
 | Schema | Head 39 to 40 (banking migration 0026, reversible: functions and tool descriptions only). The Worker accepts head 40 only. Migrations 0023 to 0025 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
