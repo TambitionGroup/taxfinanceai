@@ -216,6 +216,28 @@ def test_an_older_snapshot_never_replaces_a_newer_one_and_status_warns(users):
     assert ("YEAR_END_SNAPSHOT_MISSING", "TRIAL_BALANCE") not in warn
 
 
+# ---------------------------------------------------------------- REL-R1-KI-001
+@pytest.mark.req("LED-006")
+@pytest.mark.req("YIN-007")
+def test_the_status_counts_ontario_days_in_the_evening_too(users):
+    cid = company(users)
+    imp(users, cid, source(users, cid, AR.replace("2025-12-31", "2025-11-30"), "ar-nov"), "AR_AGING", AGING_COLS)
+    try:
+        # 21:00 and 23:59 on December 31 and 00:00 on January 1 in Ontario (the UTC day is January 1 in all three)
+        for clock, today, age in (("2026-01-01T02:00:00Z", "2025-12-31", 31), ("2026-01-01T04:59:59Z", "2025-12-31", 31),
+                                  ("2026-01-01T05:00:00Z", "2026-01-01", 32)):
+            super_sql("INSERT INTO tfai_clock_override (id, at) VALUES (1, %s) ON CONFLICT (id) DO UPDATE "
+                      "SET at = EXCLUDED.at", [clock])
+            st = super_sql("SELECT tfai_ledger_snapshot_status_do(%s, '{}')", [cid])[0][0]
+            cur = next(k for k in st["kinds"] if k["kind"] == "AR_AGING")["current"]
+            old = [w["age_days"] for w in st["warnings"] if w["warning"] == "SNAPSHOT_OLD"]
+            missing = {w["period"] for w in st["warnings"] if w["warning"] == "YEAR_END_SNAPSHOT_MISSING"}
+            assert (st["today"], cur["age_days"], old, missing) == \
+                (today, age, [32] if age > 31 else [], {"FY2025-12-31"} if age > 31 else set()), clock
+    finally:
+        super_sql("DELETE FROM tfai_clock_override")
+
+
 @pytest.mark.req("YIN-007")
 def test_the_ledger_exports_are_received_slots_of_the_year(users):
     cid = company(users)
@@ -310,7 +332,7 @@ def test_the_report_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "md5(pg_get_functiondef('tfai_expected_slot_year(uuid,uuid,text,date)'::regprocedure))")[0]
 
     head = state()
-    assert head[:5] == ("35", True, 2, 1, 8)
+    assert head[:5] == ("36", True, 2, 1, 8)
     res = t.manage("migrate", "--database", "operator", "banking", "0013_wp05_supplier", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     back = state()
