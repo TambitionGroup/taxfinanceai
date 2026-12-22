@@ -271,7 +271,7 @@ def test_a_printed_day_reads_one_way_only_or_not_at_all(w):
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory, bootstrapped):
-    """41 -> 40 -> 41 with a reading imported: every function, privilege and tool text, and the rows."""
+    """42 -> 40 -> 42 with a reading imported: every function, privilege and tool text, and the rows."""
     fw = drive_world(tmp_path_factory, "rckrev")
     w = first_use(fw)
     i = w["i"]
@@ -282,11 +282,11 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "coalesce(p.proacl::text, '') || p.proowner, '|' ORDER BY p.oid::regprocedure::text COLLATE \"C\")) "
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
                      "(SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t), "
-                     "to_regprocedure('public.tfai_printed_total_kind(text, text, jsonb, boolean)') IS NOT NULL, "
+                     "to_regprocedure('public.tfai_printed_total_names(text, text)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 41 and here[3] is True
+    assert here[0] == 42 and here[3] is True
     back = []
     for _ in range(2):
         res = i.manage("migrate", "--database", "operator", "banking", "0026_rel_r1_fck", check=False)
