@@ -1,4 +1,4 @@
-"""Production update 1 (0c11ea8 to 00915ef, schema head 36 to 37): steps 1 to 6 of
+"""Production update 1 (0c11ea8 to @@R7@@, schema head 36 to 38): steps 1 to 6 of
 release/R1/TFAI_R1_Update1_Deployment_Plan.md (TFAI-DEPLOY-R1-002). Run by the Owner, on the Owner's workstation, only after
 the Owner's authorization of the plan (gate U-5):
 
@@ -20,9 +20,10 @@ import urllib.parse
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-RELEASE, OLD = "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6", "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
-HEAD, OLD_HEAD = 37, 36
+RELEASE, OLD = "@@RF@@", "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+HEAD, OLD_HEAD = 38, 36
 BRANCH = "pre-r1-update-1"
+BRANCH_LIMIT = 10  # Neon Free plan, branches per project (https://neon.com/docs/introduction/plans, read 2026-12-22)
 HOME = Path.home()
 R0, R1, U1 = HOME / "taxfinanceai", HOME / "tfai-r1", HOME / "tfai-r1u1"
 OLD_STATE, STATE = HOME / ".tfai-r1", HOME / ".tfai-r1u1"  # keys and Neon project of the first deployment; this update
@@ -31,12 +32,17 @@ CONFIG, BUILD = U1 / "worker" / "wrangler.production.toml", STATE / "worker-buil
 E = os.environ
 
 DISCONNECTION = (
-    "When a Google access path is disconnected or revoked (the assistant's own Google Drive connector, the verifier or writer "
-    "credential, the intake agent's grant), it reads nothing more, and refresh tokens held on the Owner's computer are deleted. "
-    "No Google technical information (embeddings, indexes, profiles) is kept by TaxFinanceAI. The files stay in the Owner's Google "
-    "Drive. Values that an assistant read through its connector and the Owner confirmed are accounting records: they stay, with the "
-    "source hashes, for the statutory retention, like the verified records. Values not confirmed stay marked as unconfirmed until "
-    "the Owner's reset, archive or delete command. What an AI provider keeps in its own chats follows that provider's terms.")
+    "Recording a compliance decision disconnects nothing by itself; the Owner disconnects each Google access path: the "
+    "assistant's own Google Drive connector at its host (Claude or ChatGPT) and in the Google account; the verifier and "
+    "writer credentials in the Google account, and then their refresh tokens on the Owner's computer, which the Owner "
+    "deletes; the intake agent by revoking it in TaxFinanceAI and its grant in the Google account. A disconnected path "
+    "gives TaxFinanceAI nothing more, and nothing is erased automatically at that moment. The files stay in the Owner's "
+    "Google Drive. Kept as accounting records for the statutory retention: values that an assistant read through its "
+    "connector and the Owner confirmed, with the source hashes, and the verified records. Kept until the Owner's reset, "
+    "archive or delete command: values not confirmed (they stay marked as unconfirmed), file names and ids, hashes, and the"
+    " masked text of CSV and text files. Encrypted backup sets that hold these data stay until their rotation. TaxFinanceAI"
+    " keeps no Google technical information (embeddings, indexes, profiles). What an AI provider keeps of its own chats "
+    "follows that provider's terms; TaxFinanceAI neither controls nor checks it.")
 
 
 def clean(text):
@@ -111,7 +117,7 @@ def prepare():
     run("git", "fetch", "-q", "origin", "main", cwd=R0)
     if not U1.exists():
         run("git", "worktree", "add", "-q", "--detach", U1, RELEASE, cwd=R0)
-    need(run("git", "rev-parse", "HEAD", cwd=U1).stdout.strip() == RELEASE, "checkout of the release 00915ef")
+    need(run("git", "rev-parse", "HEAD", cwd=U1).stdout.strip() == RELEASE, f"checkout of the release {RELEASE[:7]}")
     need(run("git", "status", "--porcelain", "--untracked-files=no", cwd=U1).stdout == "", "the release checkout is unchanged")
     need(run("git", "rev-parse", "HEAD", cwd=R1).stdout.strip() == OLD, "the checkout for a rollback is 0c11ea8")
 
@@ -150,7 +156,10 @@ def prepare():
     prod = [x for x in b if x.get("default")]
     need(len(prod) == 1, f"one production branch, {len(b)} branches in the project")
     need(not any(x["name"] == BRANCH for x in b), f"no branch {BRANCH} exists yet")
-    need(len(b) <= 8, "room for the retained branch and for a rollback")
+    # REL-R1-UPD-006: one place for the retained branch, one for the branch a rollback preserves (plan R-2)
+    need(len(b) <= BRANCH_LIMIT - 2, "two free branch places: the retained branch and the one a rollback preserves",
+         f"{len(b)} of {BRANCH_LIMIT} branches are in use: the update needs two free places (the retained branch, and the one a "
+         "rollback preserves). Nothing was changed")
     (STATE / "prod_branch.json").write_text(json.dumps({"id": prod[0]["id"]}), encoding="utf-8")
     for tool in ("age", "age-keygen", "git", "curl"):
         run("sh", "-c", f"command -v {tool}")
@@ -216,14 +225,14 @@ def worker():
     (STATE / "worker_deploy.log").write_text(out.stdout + out.stderr, encoding="utf-8")
     ok("Worker deployed")
     h = {}
-    for _ in range(36):  # the version before it can still answer: only schema head 37 counts
+    for _ in range(36):  # the version before it can still answer: only the new schema head counts
         h = healthz()
         if h.get("ok") is True and h.get("schema_head") == HEAD:
             break
         run("sleep", "5")
     print("healthz: " + clean(json.dumps(h)))
     need(h.get("ok") is True and h.get("schema_head") == HEAD and h.get("bindings_ok") is True and h.get("data_class") == "REAL",
-         "the Worker answers with schema head 37", "healthz is not as expected; change nothing and send this output")
+         f"the Worker answers with schema head {HEAD}", "healthz is not as expected; change nothing and send this output")
 
 
 def update():
@@ -237,10 +246,10 @@ def update():
             stop("an update was already started and did not end; change nothing and send this output")
         print("The database is already updated: only the Worker step runs.")
         if contract()["schema_head"] != HEAD:
-            stop("the database is not at schema head 37; change nothing and send this output")
+            stop(f"the database is not at schema head {HEAD}; change nothing and send this output")
     else:
         prepare()
-        print("\nThis updates PRODUCTION: database 36 to 37, then the Worker 00915ef.")
+        print(f"\nThis updates PRODUCTION: database {OLD_HEAD} to {HEAD}, then the Worker {RELEASE[:7]}.")
         if input("Type UPDATE to start (anything else stops): ").strip() != "UPDATE":
             sys.exit("U1_STOPPED: production was not changed")
         upgrade()
@@ -252,7 +261,7 @@ def update():
 def text():
     import psycopg
     if contract()["schema_head"] != HEAD:
-        stop("the database is not at schema head 37; nothing was changed")
+        stop(f"the database is not at schema head {HEAD}; nothing was changed")
     with psycopg.connect(host=E["TFAI_DB_HOST"], port=E["TFAI_DB_PORT"], dbname=E["TFAI_DB_NAME"], user="tfai_migrator",
                          password=E["TFAI_OPERATOR_DB_PASSWORD"], connect_timeout=20) as c:
         r = c.execute("SELECT id, kind, paths, google_account, cloud_project_ids, documents, lifecycle, reason, decided_by_id "

@@ -64,7 +64,7 @@ def logged(out):
 def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_runs(
         r0_tree, deployed_tree, keys, tmp_path):  # noqa: F811
     old_head, new_head = head_of(deployed_tree), head_of(ROOT)
-    assert (old_head, new_head) == (36, 37)
+    assert (old_head, new_head) == (36, 38)
     # ---- production's history: R0, the deployed release's own upgrade, then its set-up with its own commands
     inst = r0_bare("prv", tmp_path, r0_tree)
     res = script("upgrade", inst, keys, tmp_path / "first", check=True, cwd=deployed_tree,
@@ -123,10 +123,10 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     inventory = json.loads((tmp_path / "second" / "inventory.json").read_text())
     assert (inventory["result"], inventory["companies"], inventory["business_rows_total"]) == ("OK", 1, 0)
 
-    # ---- upgraded: only the new migration was added, every set-up row is as before, the next night's backup runs
+    # ---- upgraded: only the new migrations were added, every set-up row is as before, the next night's backup runs
     after = inst.state()
     assert (after["schema_head"], after["mode"]) == (new_head, "NORMAL")
-    assert set(after["applied"]) - set(state["applied"]) == {"banking.0023_rel_r1_use"}
+    assert set(after["applied"]) - set(state["applied"]) == {"banking.0023_rel_r1_use", "banking.0024_rel_r1_upd"}
     assert rows(inst) == before
     inst.code_root = ROOT
     second = night(inst, code, folder)

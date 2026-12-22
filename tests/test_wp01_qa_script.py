@@ -298,22 +298,33 @@ def test_the_rollback_rehearsal_restores_from_a_retained_branch_and_stops_before
     # database is fenced and the base release's own command turns the fence off
     order = ["r0_world rr", 'if [ -n "$FROM" ]; then', 'cd "$BASE_DIR" && TFAI_DB_NAME="$DB_RR" TFAI_BACKUP_DB_URL=',
              'grep -q "^UPGRADE_OK schema_head=$BASE_HEAD$"', 'BEFORE="$(state_of "$DB_RR")"',
+             # REL-R1-UPD-007: the base release's Worker is deployed, healthy and noted before the upgrade
+             'rr_worker "$BASE_DIR" "$BIND0" before', 'HEALTH0="$(wait_healthz "$ORIGIN" "$BASE_HEAD")"', 'BASE_VERSION="$(rr_version)"',
              "export TFAI_UPGRADE_EXPECT_COMPANIES=1",
              "branches create --name $PRE --parent <rehearsal branch> --no-compute",
              'TFAI_UPGRADE_RESTORE_POINT="$PRE"', "bash release/upgrade.sh ) \\\n    </dev/tty",
              'grep -q "STEP RESTORE_POINT OK" "$RUN/upgrade_rr/steps.log"',
+             'rr_worker "$TMP/rel" "$BIND_UP" upgraded', 'HEALTH1="$(wait_healthz "$ORIGIN" "$HEAD_WANT")"',
              "branches restore <rehearsal branch> $PRE --preserve-under-name $KEEP",
              'FENCED="$RESTORED"', "base_op tfai_maintenance --off",
-             'RESTORED="$(state_of "$DB_RR")"', "qa_seed.py\" write", 'cd "$BASE_DIR/worker"',
-             "branches add-compute $KEEP --type read_write", "TFAI-QA-ROLLBACK-REHEARSAL v2", "exit $?"]
+             'RESTORED="$(state_of "$DB_RR")"', "qa_seed.py\" write", 'npx wrangler rollback "$BASE_VERSION"',
+             '[ "$(rr_version)" = "$BASE_VERSION" ]', 'HEALTH="$(wait_healthz "$ORIGIN" "$BASE_HEAD")"',
+             "branches add-compute $KEEP --type read_write", "TFAI-QA-ROLLBACK-REHEARSAL v3", "exit $?"]
     at = [block.index(s) for s in order]
     assert at == sorted(at)
     for check in ("restore_point_made_under_the_fence", "restored_equals_base", "restored_schema_head", "binding_kept",
-                  "base_tool_call_authorized", "base_worker_healthz", "upgraded_database_preserved"):
+                  "base_tool_call_authorized", "base_worker_healthz_before", "release_worker_healthz_upgraded",
+                  "worker_version_rolled_back", "base_worker_healthz", "upgraded_database_preserved",
+                  "setup_present", "setup_kept_by_the_upgrade", "setup_kept_by_the_restore",
+                  "backup_night_on_the_upgraded_database", "backup_night_on_the_restored_database"):
         assert f"{check}:" in block
     assert block.count("npx wrangler deploy --config \"$CFG\"") == 1 and '--arg name "$WORKER_NAME"' in block
     assert 'WORKER_NAME="taxfinanceai-qa"' in text and '"taxfinanceai"' not in block
     assert "history_window_used: false" in block
+    # production's set-up is made with the base release's own commands, only when the base is not R0
+    setup = block[block.index('if [ -n "$FROM" ]; then'):block.index("SETUP0='{}'")]
+    for command in ("tfai_bk key-register", "tfai_bk agent-register", "--backup-authority", "tfai_compliance_decide", "night base_op before"):
+        assert command in setup
 
 
 @pytest.mark.req("OPS-006", "OPS-007")

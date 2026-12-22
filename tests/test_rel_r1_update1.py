@@ -17,7 +17,7 @@ from .test_rel_r1_previous_release import DEPLOYED, deployed_tree, rows  # noqa:
 from .test_wp00_upgrade import PY, ROOT, keys, r0_bare, r0_tree, script, steps  # noqa: F401  (fixtures)
 
 pytestmark = [pytest.mark.req("OPS-002", "OPS-007"), pytest.mark.usefixtures("bootstrapped")]
-RELEASE = "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6"
+RELEASE = "@@RF@@"
 VERSION = "0f0f0f0f-1111-4222-8333-444444444444"
 
 NPX = '''#!{py}
@@ -34,7 +34,7 @@ if a[0] == "wrangler":
     elif a[1:3] == ["deployments", "list"]:
         print("Version(s): (100%) {version}")
     elif a[1] == "deploy":
-        (d / "head").write_text("37")
+        (d / "head").write_text("38")
     else:
         sys.exit(9)
 elif a[0] == "connection-string":
@@ -134,21 +134,21 @@ def test_the_update_script_takes_the_deployed_installation_to_the_release(desk):
         assert rc == 0 and out.rstrip().endswith("U1_READY: production was not changed"), out
     assert inst.state() == state and "wrangler deploy --config" not in desk.calls() and "branches create" not in desk.calls()
     rc, out = desk.run("text", "PERMIT\n")
-    assert rc and "not at schema head 37" in out
+    assert rc and "not at schema head 38" in out
     # ---- update: only after the typed word
     rc, out = desk.run("update", "yes\n")
     assert rc and "U1_STOPPED: production was not changed" in out and inst.state() == state
     rc, out = desk.run("update", "UPDATE\n")
-    assert rc == 0 and "UPGRADE_OK schema_head=37" in out and "U1_OK 20" in out, out
+    assert rc == 0 and "UPGRADE_OK schema_head=38" in out and "U1_OK 20" in out, out
     assert out.count("OK   retained branch: ") == 4 and "FAIL" not in out
     after = inst.state()
-    assert (after["schema_head"], after["mode"]) == (37, "NORMAL") and rows(inst) == before
+    assert (after["schema_head"], after["mode"]) == (38, "NORMAL") and rows(inst) == before
     assert "BACKUP OK" in steps(desk.home / ".tfai-r1u1/upgrade")
     branch = json.loads((desk.stub / "branches.json").read_text())[-1]
     assert (branch["name"], branch["parent_id"], branch["compute"]) == ("pre-r1-update-1", "br-prod", False)
     toml = (desk.home / "tfai-r1u1/worker/wrangler.production.toml").read_text()
     binding = json.loads((desk.home / ".tfai-r1u1/upgrade/binding.json").read_text())
-    assert f'CONTRACT_DIGEST = "{binding["contract_digest"]}"' in toml and 'SCHEMA_HEAD_MAX = "37"' in toml
+    assert f'CONTRACT_DIGEST = "{binding["contract_digest"]}"' in toml and 'SCHEMA_HEAD_MAX = "38"' in toml
     # ---- a second start runs the Worker step only
     rc, out = desk.run("update")
     assert rc == 0 and "only the Worker step runs" in out and "U1_OK" in out and desk.calls().count("branches create") == 1
@@ -160,11 +160,28 @@ def test_the_update_script_takes_the_deployed_installation_to_the_release(desk):
     old, new = inst.sql("SELECT paths, google_account, cloud_project_ids, documents, lifecycle FROM tfai_compliance_event "
                         "ORDER BY id DESC LIMIT 2")[::-1]
     assert old[:4] == new[:4] and new[4]["accounting_retention"] == "statutory period"
-    assert new[4]["on_disconnection"].startswith("When a Google access path is disconnected")
+    assert new[4]["on_disconnection"].startswith("Recording a compliance decision disconnects nothing by itself")
     plan = (ROOT / "release/R1/TFAI_R1_Update1_Deployment_Plan.md").read_text(encoding="utf-8")
     assert "> " + new[4]["on_disconnection"] in plan
     rc, out = desk.run("text")
     assert rc == 0 and "already has this text" in out
+
+
+def test_the_update_script_needs_two_free_branch_places_before_anything_changes(desk):
+    """REL-R1-UPD-006: the retained branch and the branch a rollback preserves (plan R-2)."""
+    state, f = desk.inst.state(), desk.stub / "branches.json"
+    prod = json.loads(f.read_text())
+    used = lambda n: f.write_text(json.dumps(prod + [{"id": f"br-{i}", "name": f"b{i}"} for i in range(n - 1)]))  # noqa: E731
+    assert desk.run("prepare")[0] == 0  # one branch: enough places
+    for n in (10, 9):  # no place, one place
+        used(n)
+        for stage in ("prepare", "update"):
+            rc, out = desk.run(stage, "UPDATE\n")
+            assert rc and f"{n} of 10 branches are in use" in out and "U1_READY" not in out, out
+    assert desk.inst.state() == state and "branches create" not in desk.calls()
+    used(8)
+    rc, out = desk.run("prepare")
+    assert rc == 0 and "two free branch places" in out and "U1_READY" in out, out
 
 
 def test_the_update_script_stops_before_the_migration_when_the_branch_cannot_be_made(desk):
