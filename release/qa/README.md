@@ -98,7 +98,15 @@ Run, in the checkout at the commit named in the project thread:
 bash release/qa/qa_run.sh <commit> --rollback-rehearsal
 ```
 
-and paste the `qa-rr` owner URL when asked. The run does phases 1 to 3, then (each pause prints the exact command, with `<rehearsal branch>` = `qa-rr`):
+From the second release on, production no longer runs R0. Add `--from <deployed commit>`:
+
+```
+bash release/qa/qa_run.sh <commit> --rollback-rehearsal --from <deployed commit>
+```
+
+The R0 world of step 1 is then upgraded to the deployed commit with that commit's own `release/upgrade.sh` (no archive: a SYNTHETIC QA database), and the resulting installation takes R0's place in every step below: its state, schema head, commands and Worker. The builder ran this mode on a local cluster on 2026-12-22 with stand-ins for Neon and Cloudflare.
+
+Paste the `qa-rr` owner URL when asked. The run does phases 1 to 3, then (each pause prints the exact command, with `<rehearsal branch>` = `qa-rr`):
 
 1. Makes an R0 world (tag `v0.1.0-phase1`, data class SYNTHETIC: one synthetic company with its profile and bank account) and records its state and its R0 binding (`manage.py tfai_contract`).
 2. Upgrades with `release/upgrade.sh`, its archive, `TFAI_UPGRADE_EXPECT_COMPANIES=1` and `TFAI_UPGRADE_RESTORE_POINT=rr-pre-<time>`, as in production (REL-R1-VER-004). When it prints `UPGRADE_WAITING_FOR_RESTORE_POINT` the fence is on: in a second window run `branches create --name rr-pre-<time> --parent qa-rr --no-compute` and `branches list`, then type `rr-pre-<time>` in the run's window. The upgrade goes on only when nothing changed meanwhile (`STEP RESTORE_POINT OK`), then ends with `UPGRADE_OK` at the release's schema head.
@@ -108,4 +116,4 @@ and paste the `qa-rr` owner URL when asked. The run does phases 1 to 3, then (ea
 6. Deploys the R0 Worker (the tag's `worker/`) as the QA Worker with the restored binding and checks `/healthz`: schema head 4, `bindings_ok`.
 7. Pauses for a compute on the preserved branch: `branches add-compute rr-upgraded-<time> --type read_write`; paste the host it prints (the host only). The upgraded database must be there at the release's schema head with the same rows: nothing was lost by the restore.
 
-It prints a `TFAI-QA-ROLLBACK-REHEARSAL v1` block between `-----8<-----` lines (outcome and checks only; no host, key or identifier); copy it into the project thread. PASS needs every check true. Authenticated MCP sign-in through the Worker is not part of it (the QA origin has no Google OAuth client, §1); the tool call goes through the same database gate the Worker uses. Afterwards the QA Worker runs R0 until the next full run deploys the release again. Clean-up, after the evidence is recorded: delete `rr-upgraded-<time>`, `rr-pre-<time>` and `qa-rr` (the Free plan allows 10 branches per project).
+It prints a `TFAI-QA-ROLLBACK-REHEARSAL v2` block (v2 names the base release and its schema head; v1 always started from R0) between `-----8<-----` lines (outcome and checks only; no host, key or identifier); copy it into the project thread. PASS needs every check true. Authenticated MCP sign-in through the Worker is not part of it (the QA origin has no Google OAuth client, §1); the tool call goes through the same database gate the Worker uses. Afterwards the QA Worker runs the base release until the next full run deploys the release again. Clean-up, after the evidence is recorded: delete `rr-upgraded-<time>`, `rr-pre-<time>` and `qa-rr` (the Free plan allows 10 branches per project).
