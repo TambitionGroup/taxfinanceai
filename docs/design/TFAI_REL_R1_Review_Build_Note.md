@@ -408,15 +408,15 @@ Builder evidence: `tests/test_rel_r1_lbl.py` (70 tests at `722d768`; more since 
 | REL-R1-SNT-001 BLOCKING, new in `722d768`: a row that says both closing balance and net movement ("Total net movement and closing balance") had its debit and credit compared with nothing | They are the movement of the account: both sides, or the difference on one side. The closing balance beside them is compared as before |
 | REL-R1-SNT-002 BLOCKING by the brief, older, contrived: "Closing balance CAD USD", "this year this month", "page 3 of 2" at the right balance | Two currencies, two spans of time, two pages, a page that cannot be, and previous beside next refuse an opening or closing balance row too, in one cell and in two |
 | REL-R1-SNT-003 MINOR: "Total for the three month period ended March 31, 2026" was refused | One span (`tfai_printed_total_spans`). "Period 3 of the year 2026" and "month end" are names, not a second span |
-| REL-R1-SNT-004 MINOR: "Total all transactions", "Total all the accounts", "Total due to" were refused | "All" followed by a noun is the total of the report. A label that ends in to, from or by stays refused: the name is missing |
+| REL-R1-SNT-004 MINOR: "Total all transactions", "Total all the accounts", "Total due to" were refused | "All transactions" and "all the accounts" are the total of the report; other nouns: section 18, REL-R1-FIN-005. A label that ends in to, from or by stays refused: the name is missing |
 | REL-R1-SNT-005 MINOR: a closing balance of all accounts that prints a debit and a credit, but no balance | "Totals and ending balance" says what they are, and they are compared as totals. "Total closing balance" with the sums of the entries stays refused: that is not the closing balance |
 | REL-R1-SNT-006 MINOR: the same row in a report with one amount column, without the account's name | Accepted for the account above it, when the amount is its movement and the balance its closing balance |
 | REL-R1-SNT-007 MINOR: a section total with the sum of its closing balances | Not changed, see the limits |
-| REL-R1-SNT-008 MINOR: the total of a report of accounts in credit, in their natural sign | Accepted for the report of one account (a card). Not for several, see the limits |
+| REL-R1-SNT-008 MINOR: the total of a report of accounts in credit, in their natural sign | Accepted for the report of one account (a card) under "Grand total", "Report total" and "Total ending balance"; other labels: section 18, REL-R1-FIN-008. Not for several accounts, see the limits |
 | REL-R1-SNT-009 MINOR: an account's balance carried over a page break in a row that does not name the account | Compared with the balance so far of the account above it |
 | REL-R1-SNT-010 MINOR: the balance change of the whole report on one side | Not changed. The sentence in section 16 is corrected |
 | REL-R1-SNT-011 MINOR: a currency in a section total, an account's total or a balance row | Not compared: an account may have it in its name. The sentence in section 16 is corrected |
-| REL-R1-SNT-012 MINOR: other names of a movement and of a closing balance | "Current period change", "period change" and "net change" are read as a balance change and compared. "Activity", "Balance" and "Current balance" stay refused (`UNDATED_AMOUNT`) |
+| REL-R1-SNT-012 MINOR: other names of a movement and of a closing balance | "Current period change", "period change" and "net change" are read as a balance change, in a reading also compared, when the cell says nothing else (since section 18). "Activity", "Balance" and "Current balance" stay refused (`UNDATED_AMOUNT`) |
 
 Limits that remain, besides those of sections 15 and 16. Each refuses a report that may be right, and is a case for the usage issue log when a real report prints it:
 
@@ -424,6 +424,33 @@ Limits that remain, besides those of sections 15 and 16. Each refuses a report t
 - The balance of a report total of several accounts in credit, printed without a sign.
 - The balance change of the whole report on one side.
 - A debit and a credit beside an account's balance carried over a page break, in a row that does not name the account.
-- Undated rows named "Activity", "Balance", "Current balance" or "Balance as at" a date.
+- Undated rows with another name for a movement or a balance, such as "Activity", "Current period activity", "Change in period", "Balance", "Current balance", "Account balance", "Balance at end of period" or "Balance as at" a date.
 
-Builder evidence: `tests/test_rel_r1_lbl.py` (73 tests). The reviewer's generated reports were run again on the corrected functions: of 4,104 with a wrong figure all are refused (28 were recorded at `722d768`), and in the other 1,511 the changed answers are those of the findings above. No earlier test changed its expectation. Synthetic data, invented layouts. NOT_EXECUTED: as in section 15.
+Builder evidence: `tests/test_rel_r1_lbl.py` (73 tests at `53e10ff`; more since section 18). The reviewer's generated reports were run again on the corrected functions: of 4,104 with a wrong figure all are refused (28 were recorded at `722d768`), and in the other 1,511 the changed answers are those of the findings above. No earlier test changed its expectation. Synthetic data, invented layouts. NOT_EXECUTED: as in section 15.
+
+## 18. Review TFAI-RR-REL-R1-014 (this pull request at `53e10ff`)
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-014, 2026-12-23, round 3 of three and the last one by the Owner's decision of 2026-12-23: a new separate Claude session with its own checkout, on the model of round 2. It is not a ChatGPT review. CHANGES_REQUIRED, nine findings, REL-R1-FIN-001 to -009: two BLOCKING and introduced by the correction of section 17, two BLOCKING by the wording of the brief with contrived labels, five MINOR. It found no wrong figure recorded under an ordinary total label |
+| Reviewed target | `fix/rel-r1-lbl` at `53e10ff` (schema head 44, not merged) |
+| Correction | REL-R1-FIN-001 to -004 and the statements of -009, in the same migration (banking 0030, head 44), which was never merged or deployed. REL-R1-FIN-005 to -008 are left open and go to the Owner with their effect |
+| Status | Implemented, Builder-tested. **The correction of this section has not been reviewed by another session.** Not independently verified, not deployed |
+
+| Finding | Result |
+|---|---|
+| REL-R1-FIN-001 BLOCKING, rare: a running total without an account ("Total year to date", "Total carried forward") as the last line of the report was compared with the balance of the last account; its debit and credit were compared with the report | Corrected. It is the balance of the account above it only when that account goes on below it, with an entry or its closing balance. Else it is the report's |
+| REL-R1-FIN-002 BLOCKING, rare: in a CSV with account headings, the heading "4900 Net change in fair value" was read as a balance change, and the entries of that account were stored under the account above it | Corrected. "Net change" and "period change" are a balance change only when the cell says nothing else (a word total, "for the period", "in the account" and the like may stand beside them) |
+| REL-R1-FIN-003 MINOR, rare: a reading with such an account name was refused, and no other reading of the document could be accepted | Corrected, by the same rule. Besides, the name of the row's own account no longer says what the row's figures are: the builder found the same refusal for total rows of accounts such as "Activity fees" and for "Net movement reserve" |
+| REL-R1-FIN-004 MINOR, contrived: in a CSV, an entry "Net change order 5" that lost its date was skipped | Corrected, by the same rule: refused (`UNDATED_AMOUNT`) |
+| REL-R1-FIN-005 BLOCKING by the brief, contrived: "Total all closing balances", "Total all amounts" and the like, without an account, are accepted with the figures of the last account. "Total all records", "items", "entries" or "lines" are refused with the right figures of the report | **Open.** Effect: a check of the report's total is missed. The entries and balances that are stored are right |
+| REL-R1-FIN-006 MINOR, contrived: an opening balance row whose description holds two currencies or two spans ("Opening balance converted from USD to CAD") is refused | **Open.** Effect: a right report is refused with its row |
+| REL-R1-FIN-007 BLOCKING by the brief, contrived: some labels with two spans of time ("Total year period to date", "Total quarter 1 month 2") are accepted at the right figure | **Open.** Effect: none on a figure, a wrong one is refused |
+| REL-R1-FIN-008 MINOR, rare: "Grand total ending balance" in a report with one amount column, and "Total closing balance all accounts" or "Grand total ending balance" of one account in credit, are refused | **Open.** Effect: a right report is refused with its row |
+| REL-R1-FIN-009 MINOR: statements of sections 16 and 17 | Corrected in section 17. The sentence of section 13 that a running total is never checked against one account holds except for a balance carried over a page break (sections 16 to 18) |
+
+An older limit found on the way: a heading in a CSV with account headings that holds "balance change", "net movement", "opening balance" or the like, or the word total, is not read as a heading (sections 7 and 8).
+
+Builder evidence: `tests/test_rel_r1_lbl.py` (80 tests, seven of them new and failing at `53e10ff`). The reports of the reviewers of rounds 2 and 3 were run again on the corrected functions: of 4,104 with a wrong figure all are refused, the 1,511 others of round 2 answer as at `53e10ff`, and of the 1,979 others of round 3 those of REL-R1-FIN-001 to -004 changed, each to the answer that the finding asks for, and no other. No earlier test changed its expectation. Synthetic data, invented layouts. NOT_EXECUTED: as in section 15.
+
+The automatic CI run of `53e10ff` ended without a result: both jobs were stopped by the limit of 45 minutes, at 95 % of the suite and without a failure until then. The runners of that hour were slower in every part of the suite, also in those that this change does not touch. The limit in `ci.yml` is now 75 minutes; triggers, runner and cost are unchanged.

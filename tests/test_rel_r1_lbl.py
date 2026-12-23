@@ -1,5 +1,5 @@
-"""REL-R1-LBL-001 and -002, REL-R1-CLR-001 to -012 and REL-R1-SNT-001 to -012 (docs/design/TFAI_REL_R1_Review_Build_Note.md sections
-15 to 17): the corrections of the release checks TFAI-RR-REL-R1-011 to -013 (FSD 1.0 Part B FU-3, FU-17, FU-18; INT-015, CORE-007, LED-010, NFR-021).
+"""REL-R1-LBL-001 and -002, REL-R1-CLR-001 to -012, REL-R1-SNT-001 to -012 and REL-R1-FIN-001 to -004 (docs/design/
+TFAI_REL_R1_Review_Build_Note.md sections 15 to 18): the corrections of the release checks TFAI-RR-REL-R1-011 to -014 (FSD 1.0 Part B FU-3, FU-17, FU-18; INT-015, CORE-007, LED-010, NFR-021).
 
 What a total's label says beside its scope is compared, and no figure that a reading's undated row prints goes unchecked.
 Synthetic data only: the layouts are invented after the kinds they stand for."""
@@ -12,9 +12,9 @@ import pytest
 from .test_rel_r1_fck import COLS, ar, gl, grand, one, tb
 from .test_rel_r1_fix import X, Y, moved, no, read, stored
 from .test_rel_r1_nck import A, B, book
-from .test_rel_r1_pdf import GL_HEAD, pdf, report, table
+from .test_rel_r1_pdf import GL_HEAD, line, pdf, report, table
 from .test_rel_r1_upd import TB_HEAD
-from .test_rel_r1_use import drive_world, first_use
+from .test_rel_r1_use import arrive, drive_world, first_use
 
 CARD = "2100 Card"
 
@@ -540,6 +540,80 @@ def test_right_reports_that_the_second_correction_refused(fw, w):
             assert gl(fw, w, [[*BASE, [*cells, "20.00", "5.00", "15.00"]]]) == "RECORDED", cells
             for figures in (("30.00", "15.00", "15.00"), ("20.00", "5.00", "16.00"), ("999.00", "", "")):
                 assert gl(fw, w, [[*BASE, [*cells, *figures]]]) == no("row 9"), (cells, figures)
+
+
+# ---------------------------------------------------------------------------------------------- REL-R1-FIN
+FV = "4900 Net change in fair value"
+NAMES = (FV, "7100 Period change adjustments", "3200 Accumulated net change", "Net movement reserve", "Activity fees")
+
+
+@pytest.mark.req("INT-015")
+@pytest.mark.req("LED-010")
+@pytest.mark.req("NFR-021")
+def test_a_running_total_below_all_accounts_is_that_of_the_report(fw, w):
+    """REL-R1-FIN-001: it was compared with the last account, whose balance a wrong report prints most easily."""
+    n = stored(w)
+    for label in ("Total year to date", "Year to date total", "Total carried forward", "Running total", "Cumulative total"):
+        for figures in (("40.00", "5.00", "115.00"), ("", "", "115.00")):
+            for cells in (["", "", label], [label, "", ""]):
+                assert gl(fw, w, [[*BASE, [*cells, *figures]]]) == no("row 9"), (cells, figures)
+        assert gl(fw, w, [BASE, [["", "", label, "", "", "115.00"]]]) == no("row 9"), label  # on a page of its own
+        assert gl(fw, w, [[*AMOUNTS[:1], ["", "A", "Opening balance", "", "0.00"], ["2026-03-03", "A", "PAPER", "30.00", "30.00"],
+                           ["", "A", "Closing balance", "", "30.00"], *AMOUNTS[1:], ["", "", label, "45.00", "115.00"]]]) == no("row 9"), label
+    assert stored(w) == n
+    for figures in (("40.00", "5.00", "135.00"), ("40.00", "5.00", "35.00"), ("", "", "135.00")):
+        assert gl(fw, w, [[*BASE, ["", "", "Total year to date", *figures]]]) == "RECORDED", figures
+    # the page breaks between the last entry and the closing balance of an account
+    for out, answer in (("120.00", "RECORDED"), ("121.00", no("row 4"))):
+        pages = [[COLS, ["", "B", "Opening balance", "", "", "100.00"], [X[0], "B", *X[1:]], ["", "", "Total carried forward", "", "", out]],
+                 [["", "B", "Closing balance", "", "", "120.00"]]]
+        assert gl(fw, w, pages) == answer, out
+
+
+@pytest.mark.req("LED-001")
+@pytest.mark.req("LED-010")
+def test_the_heading_of_an_account_is_not_read_as_a_balance_change(fw, w):
+    """REL-R1-FIN-002: the entries of the account were stored under the account above it."""
+    head = ["date", "description", "debit", "credit"]
+    args = dict(kind="GL_DETAIL", columns={c: c for c in head}, account_sections=True, as_of="2026-03-31")
+
+    def imported(rows):
+        sid = arrive(fw, w["co"], "\n".join(line(r) for r in [head, *rows]) + "\n", "ledger.csv")
+        out = w["i"].call(w["own"], "ledger_report_import", company_id=w["cid"], source_id=sid, **args)
+        return out["code"] + " " + out["field"] if out.get("ok") is not True else w["i"].sql(
+            "SELECT account_code, description FROM tfai_ledger_detail_line WHERE report_id = %s ORDER BY line_no", [out["report_id"]])
+
+    for name in NAMES[:3]:
+        own = [[name, "", "", ""], ["2026-03-03", "ADJ", "", "5.00"]]
+        assert imported([["1000 Chequing", "", "", ""], *own]) == [(name, "ADJ")]
+        above = [["1000 Chequing", "", "", ""], ["2026-03-02", "DEPOSIT", "10.00", ""]]
+        assert imported([*above, *own]) == "E-MAP-INVALID row 4"  # the section above is not closed
+        assert imported([*above, ["Total for 1000 Chequing", "", "10.00", ""], *own, [f"Total for {name}", "", "", "5.00"]]) == [
+            ("1000 Chequing", "DEPOSIT"), (name, "ADJ")]
+        assert imported([*own, [f"Total for {name}", "", "", "5.00"], ["Net change", "", "", "5.00"], *above]) == [
+            (name, "ADJ"), ("1000 Chequing", "DEPOSIT")]
+    # an entry that lost its date is still refused (REL-R1-FIN-004)
+    rows = [["1000 Chequing", "", "", ""], ["2026-03-02", "DEPOSIT", "10.00", ""], ["", "Net change order 5", "50.00", ""]]
+    assert imported(rows) == "E-INPUT row 4"
+
+
+@pytest.mark.req("INT-015")
+@pytest.mark.req("LED-010")
+@pytest.mark.req("NFR-021")
+@pytest.mark.parametrize("name", NAMES)
+def test_an_account_may_have_the_words_of_a_balance_change_in_its_name(fw, w, name):
+    """REL-R1-FIN-003: such a reading was refused, and no other reading of the same document could be accepted."""
+    rows = [COLS, *A, *moved(name, "100.00", [("2026-03-03", "ADJ", "20.00", "", "120.00")], "120.00")]
+    assert gl(fw, w, [rows]) == "RECORDED"
+    for cells in (["", name, "Total"], ["", "", f"Total {name}"], [f"Total for {name}", "", ""]):
+        assert gl(fw, w, [[*rows, [*cells, "20.00", "0.00", "120.00"], grand("40.00")]]) == "RECORDED", cells
+        assert gl(fw, w, [[*rows, [*cells, "20.00", "0.00", "999.00"], grand("40.00")]])[1] == "row 8", cells
+        assert gl(fw, w, [[*rows, [*cells, "21.00", "0.00", "120.00"], grand("40.00")]])[1] == "row 8", cells
+    for figures, answer in ((("20.00", "0.00", "20.00"), "RECORDED"), (("20.00", "0.00", "120.00"), no("row 8"))):
+        assert gl(fw, w, [[*rows, ["", name, "Net change", *figures]]]) == answer, figures  # the balance change of this account
+    one_ = [COLS, ["", "B", "Opening balance - net change in fair value", "", "", "100.00"], [X[0], "B", *X[1:]],
+            ["", "B", "Closing balance", "", "", "120.00"]]
+    assert gl(fw, w, [one_]) == "RECORDED"
 
 
 # ---------------------------------------------------------------------------------------------- the migration

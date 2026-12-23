@@ -176,7 +176,14 @@ $a$,
      $a$          v_totals := v_totals || jsonb_build_object('row', i, 'account', coalesce(v_acct, ''), 'above', v_above,
 $a$],
     ['public.tfai_ledger_report_import_do(uuid, bigint, jsonb)', $a$ THEN v_tk := 'PLAIN'; END IF;
-        v_says := public.tfai_ledger_row_says(v_f, v_tk IS NOT NULL);  -- REL-R1-CLR-003
+        -- REL-R1-CLR-003; the name of the row's account, in its column beside a label or in the label, says nothing (REL-R1-FIN-003)
+        v_says := public.tfai_ledger_row_says(ARRAY(
+          SELECT CASE WHEN q.o = (col ->> lower(btrim(v_cols ->> 'account')))::int AND EXISTS (
+                             SELECT 1 FROM unnest(v_f) WITH ORDINALITY s(x, o)
+                              WHERE s.o <> q.o AND s.x ~* '(starting|opening|beginning|ending|closing) balance|balance change|net movement|\mtotals?\M') THEN ''
+                      WHEN v_above ~* 'balance change|(net|period) (change|movement|activity)|\m(movements?|activity)\M' THEN replace(q.x, v_above, ' ')
+                      ELSE q.x END
+            FROM unnest(v_f) WITH ORDINALITY q(x, o) ORDER BY q.o), v_tk IS NOT NULL);
 $a$,
      $a$ THEN v_tk := 'PLAIN'; END IF;
 $a$],

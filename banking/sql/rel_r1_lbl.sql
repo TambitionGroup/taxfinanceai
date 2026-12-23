@@ -33,6 +33,12 @@
 --   to -009, -012    balance", the total of a report of one account in credit, an account's balance carried over a page break without
 --                    its name, "current period change".
 --
+-- and after the review TFAI-RR-REL-R1-014 (REL-R1-FIN-001 to -009, build note section 18):
+--
+--   REL-R1-FIN-001   a running total without an account, below the last row of the account above it, is the report's.
+--   REL-R1-FIN-002   "net change" and "period change" are a balance change only when the cell says nothing else, and the name of
+--   to -004          the row's account says nothing of its figures: the section "4900 Net change in fair value" lost its heading.
+--
 -- No table, column, role or tool parameter changes. Schema head 44. Reversible at any time.
 
 GRANT CREATE ON SCHEMA public TO tfai_svc;
@@ -136,13 +142,15 @@ END
 $fn$;
 
 -- the words of an undated row that say opening or closing balance and do not mean one (REL-R1-CLR-010 and -011): the account
--- "Opening Balance Equity"; and what else a balance change is called (REL-R1-SNT-012)
+-- "Opening Balance Equity"; and what else a balance change is called (REL-R1-SNT-012): the whole cell, because "Net change in
+-- fair value" is the name of an account (REL-R1-FIN-002)
 CREATE FUNCTION public.tfai_ledger_label(p_text text) RETURNS text
 LANGUAGE sql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT regexp_replace(regexp_replace(p_text, '\m(opening) (balance equity)\M', '\1-\2', 'gi'),
-    '\m((the )?difference between (the )?(starting|opening|beginning)( balances?)? and (the )?(ending|closing) balances?|(net|(current )?period) change)\M', 'Balance change', 'gi')
+  SELECT regexp_replace(regexp_replace(regexp_replace(p_text, '\m(opening) (balance equity)\M', '\1-\2', 'gi'),
+    '\m(the )?difference between (the )?(starting|opening|beginning)( balances?)? and (the )?(ending|closing) balances?\M', 'Balance change', 'gi'),
+    '^([[:space:][:punct:]]*(totals? )?)(net|(current )?period) change(( (for|in|of|during))?( (the|this))?( current)? (period|month|quarter|year|account|balance))?(?=[[:space:][:punct:]]*$)', '\1Balance change', 'i')
 $fn$;
 REVOKE ALL ON FUNCTION public.tfai_ledger_label(text) FROM PUBLIC;
 
@@ -306,7 +314,10 @@ BEGIN
       IF NOT x ? 'kind' AND v_flow <> v_bal THEN RETURN v_row; END IF;
       v_bal := coalesce(v_bal, CASE WHEN v_what <> 'NET' OR a IS NULL THEN v_flow END);
       v_shown := x ->> 'account' = '';
-      IF v_kind = 'RUNNING' AND v_what = 'TOTAL' AND (NOT v_shown OR a IS NULL) AND (p_opens || v_sums) ? coalesce(nullif(x ->> 'account', ''), x ->> 'above') THEN
+      IF v_kind = 'RUNNING' AND v_what = 'TOTAL' AND (NOT v_shown OR a IS NULL) AND (p_opens || v_sums) ? coalesce(nullif(x ->> 'account', ''), x ->> 'above')
+         AND (NOT v_shown OR EXISTS (  -- REL-R1-FIN-001: the account above goes on below this row
+           SELECT 1 FROM (SELECT y FROM jsonb_array_elements(p_rows) y UNION ALL SELECT y FROM jsonb_array_elements(p_prints) y WHERE y ->> 'what' = 'CLOSE') q
+            WHERE q.y ->> 'account' = x ->> 'above' AND (q.y ->> 'row')::int > v_row)) THEN
         -- REL-R1-CLR-009, REL-R1-SNT-009: an account's balance carried over a page break, that of the account above without a name
         a := coalesce(nullif(x ->> 'account', ''), x ->> 'above');
         SELECT coalesce(sum((y ->> 'dr')::bigint - (y ->> 'cr')::bigint), 0) INTO v_net
@@ -420,7 +431,14 @@ $a$],
     ['public.tfai_ledger_report_import_do(uuid, bigint, jsonb)', $a$ THEN v_tk := 'PLAIN'; END IF;
 $a$,
      $a$ THEN v_tk := 'PLAIN'; END IF;
-        v_says := public.tfai_ledger_row_says(v_f, v_tk IS NOT NULL);  -- REL-R1-CLR-003
+        -- REL-R1-CLR-003; the name of the row's account, in its column beside a label or in the label, says nothing (REL-R1-FIN-003)
+        v_says := public.tfai_ledger_row_says(ARRAY(
+          SELECT CASE WHEN q.o = (col ->> lower(btrim(v_cols ->> 'account')))::int AND EXISTS (
+                             SELECT 1 FROM unnest(v_f) WITH ORDINALITY s(x, o)
+                              WHERE s.o <> q.o AND s.x ~* '(starting|opening|beginning|ending|closing) balance|balance change|net movement|\mtotals?\M') THEN ''
+                      WHEN v_above ~* 'balance change|(net|period) (change|movement|activity)|\m(movements?|activity)\M' THEN replace(q.x, v_above, ' ')
+                      ELSE q.x END
+            FROM unnest(v_f) WITH ORDINALITY q(x, o) ORDER BY q.o), v_tk IS NOT NULL);
 $a$],
     ['public.tfai_ledger_report_import_do(uuid, bigint, jsonb)', $a$          v_totals := v_totals || jsonb_build_object('row', i, 'account', coalesce(v_acct, ''), 'above', v_above,
 $a$,
