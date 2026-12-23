@@ -343,7 +343,7 @@ A new function, `tfai_ledger_figure_doubt`, takes every undated row of a general
 What the words now decide besides:
 
 - "Carried forward from the previous page" is brought forward, "brought forward to the next page" is not understood.
-- A total brought forward stands above the rows of its page, one carried forward not above further rows of its page. Without page numbers (a CSV) this is not checked.
+- A total brought forward stands above the rows of its page, one carried forward not above further rows of its page. Without page numbers (a CSV) this is not checked. (Until section 16 this held only for totals that print a debit or a credit.)
 - "All customers" is accepted in a receivables aging only, "all suppliers" or "all vendors" in a payables aging only; "all accounts" everywhere.
 
 Labels that were accepted before and are refused now, on purpose: a scope word said twice in one cell ("Grand total grand", "Running total running"), "year to date" beside "to date" in one cell, and an opening balance row that names no account.
@@ -351,9 +351,45 @@ Labels that were accepted before and are refused now, on purpose: a scope word s
 Limits that remain, besides those of sections 9 to 14:
 
 - "Year to date" and "period to date" are compared with each other, not with the period of the report. The figure must be that of the rows above it.
-- An account whose own name holds the words "opening balance" (some packages have an "Opening Balance Equity") makes its undated rows read as opening balances, and the report is refused. This fails closed and is a case for the usage issue log.
+- An account whose own name holds the words "opening balance" makes its undated rows read as opening balances, and the report is refused. This fails closed and is a case for the usage issue log. "Opening Balance Equity" is read rightly since section 16.
 - In a trial balance a label in the account column must begin with the word total or a known scope; "Total assets" or "Total ytd" is read as an account there. Its figures then count twice and the report is refused by its total.
 - In a report with one amount column the amount beside a closing balance of an account in credit may have either sign.
-- The comparison of the undated rows is that of a reading (PDF). The rows of a CSV export are checked by its totals as before.
+- The comparison of the undated rows is that of a reading (PDF). In a CSV export the totals of a trial balance are checked; those of a general ledger and of an aging report are not (sections 10 and 11; the owner's decision on this is asked for in section 16).
 
-Builder evidence: `tests/test_rel_r1_lbl.py` (47 tests). One of them takes four reports that are right (a ledger with debit and credit, one with an amount column, an aging report, a trial balance) and changes every printed figure one after the other, by ten and to the other sign, then debit and credit by the same amount, and in the ledger with debit and credit also their sides: every changed report is refused. Another compares the reading of labels with a rule written separately, on every ordered pair of 30 expressions, in one cell in three positions and in two cells. The same file run against `9f9dd93`: 33 failed and 14 passed, the 14 being cases that were right before. No expectation of an earlier test changed except schema heads. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.
+Builder evidence: `tests/test_rel_r1_lbl.py` (47 tests at `fd10c22`; more since section 16). One of them takes four reports that are right (a ledger with debit and credit, one with an amount column, an aging report, a trial balance) and changes every printed figure one after the other, by ten and to the other sign, then debit and credit by the same amount, and in the ledger with debit and credit also their sides: every changed report is refused. Another compares the reading of labels with a rule written separately, on every ordered pair of 30 expressions, in one cell in three positions and in two cells. The same file run against `9f9dd93`: 33 failed and 14 passed, the 14 being cases that were right before. No expectation of an earlier test changed except schema heads. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.
+
+## 16. Review TFAI-RR-REL-R1-012 (this pull request at `fd10c22`)
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-012, 2026-12-23, round 1 of at most three: a separate Claude session that did not write the change, with its own checkout, by the Owner's decision of 2026-12-23 (section 15). It is not a ChatGPT review. CHANGES_REQUIRED, twelve findings, REL-R1-CLR-001 to -012. It ran about 11,900 inputs on a local database |
+| Reviewed target | `fix/rel-r1-lbl` at `fd10c22` (schema head 44, not merged) |
+| Correction | In the same migration (banking 0030, head 44), which was never merged or deployed |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+The builder ran the reviewer's 68 cases before the correction (57 failed) and after it. After it 61 give the answer that the reviewer expects; the seven others are the two limits named under CLR-006 and CLR-007.
+
+| Finding | Correction |
+|---|---|
+| REL-R1-CLR-001 BLOCKING: the labels of LBL-001 are not read in the row of an opening or a closing balance | Read there as well: the cells that speak of a total, or of where a balance comes from or goes to. A total of something else, "brought forward" at a closing balance, "carried forward" at an opening one, and two words that differ refuse the row |
+| REL-R1-CLR-002 MAJOR: the place of a total that prints only a balance is not checked | `tfai_printed_total_place` checks every total row that prints a figure, in a ledger, an aging report and a trial balance. A total carried forward as the first row of a page is refused too |
+| REL-R1-CLR-003 BLOCKING: with the word total, "balance change" or "closing balance" does not decide the figure | They decide it with or without that word (`tfai_ledger_row_says`): a movement is compared with the movement only, a closing balance with the closing balances only. The movement of an account on one side is accepted in both forms. "Total net change", "Total activity" and "Total closing" are read in the same way |
+| REL-R1-CLR-004 BLOCKING and MAJOR: other labels that contradict themselves | Refused: two currencies, page 3 of 2 or page 0, two different spans of time (year, quarter, month, week, period), in one cell and in two. Read as what they are: carry and bring forward, c/d, b/d, cfwd, bfwd, and all clients, debtors or creditors |
+| REL-R1-CLR-005 MAJOR: a page number in a label is not compared | The page numbers of the totals must run with the pages, from any first number, and "of" the same number of pages. A currency in the label of a total that names no account must be that of the report |
+| REL-R1-CLR-006 MAJOR: labels that are cut off | "Total to", "Total year to", "Total all" and "Total forward" are refused. A total row that prints no figure is still passed over: there is nothing in it to compare |
+| REL-R1-CLR-007: totals, labels and balance changes in a general ledger or aging CSV | Not changed: the limit of sections 10 and 11. The rows of such a CSV are stored as they are and its totals are ignored, so a file that was cut short or edited is not noticed by its totals; an opening and a closing balance that it shows are compared. The Owner decides whether this stays |
+| REL-R1-CLR-008 MINOR: statements of section 15 | Corrected there |
+| REL-R1-CLR-009 MINOR: right reports refused by the first correction | Recorded again: a ledger without entries, an account's balance carried over a page break, a page total that prints only a balance. An account without a closing balance is again told so |
+| REL-R1-CLR-010 MAJOR: "Opening Balance Equity" | Its rows are read like those of any account, also below a heading in a CSV |
+| REL-R1-CLR-011 MINOR: further right layouts | The caption "Difference between starting and ending balances" is read as a balance change. The others stay refused, see below |
+| REL-R1-CLR-012 MINOR: time | Each label is read once. The reviewer's two larger readings, on the builder's machine: 1,962 rows in 2.6 s, 1,922 rows of 480 accounts in 6.7 s (the reviewer measured 3.1 s and 9.7 s at `fd10c22`, 1.7 s and 3.6 s at `9f9dd93`) |
+
+Limits that remain, besides those of section 15. The first and the last let something pass that cannot be compared; the others refuse a report that may be right:
+
+- A total row without a figure is passed over, whatever its label says.
+- "Balance brought forward" without the word total, as a row of its own at a page break, is refused (`UNDATED_AMOUNT`).
+- A section total that prints only a balance, two section totals without a total of the report, and a net movement printed with a minus sign for an account in credit are refused.
+- An opening balance of all accounts together is refused.
+- When the side of an account is not known (a balance and no entries), the total of all closing balances is accepted with that account on either side; with many such accounts it is refused.
+
+Builder evidence: `tests/test_rel_r1_lbl.py` (70 tests). The report that is changed figure by figure now has a fifth form, with totals that print only a balance, a page break inside an account and net movements with the word total. One earlier expectation changed: `tests/test_rel_r1_fck.py` had the label "Page 2 of 3 totals" on two pages, which is now refused; it has the right numbers and keeps the old form as a refused case. Synthetic data, invented layouts. NOT_EXECUTED: as in section 15.

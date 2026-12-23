@@ -1,5 +1,5 @@
-"""REL-R1-LBL-001 and -002 (docs/design/TFAI_REL_R1_Review_Build_Note.md section 15): the corrections of the release check
-TFAI-RR-REL-R1-011 (FSD 1.0 Part B FU-3, FU-17, FU-18; INT-015, CORE-007, LED-010, NFR-021).
+"""REL-R1-LBL-001 and -002 and REL-R1-CLR-001 to -012 (docs/design/TFAI_REL_R1_Review_Build_Note.md sections 15 and 16): the
+corrections of the release checks TFAI-RR-REL-R1-011 and -012 (FSD 1.0 Part B FU-3, FU-17, FU-18; INT-015, CORE-007, LED-010, NFR-021).
 
 What a total's label says beside its scope is compared, and no figure that a reading's undated row prints goes unchecked.
 Synthetic data only: the layouts are invented after the kinds they stand for."""
@@ -120,7 +120,20 @@ AGING = [[["party", "current", "days_1_30", "total"], ["Client A", "10.00", "2.0
          [["Total brought forward", "10.00", "7.00", "17.00"], ["Client C", "3.00", "1.00", "4.00"], ["Total all customers", "13.00", "8.00", "21.00"]]]
 TRIAL = [[["account", "name", "debit", "credit"], ["1010", "Chequing", "50.00", ""], ["Section total", "", "50.00", "0.00"],
           ["3000", "Equity", "", "45.00"], ["Page total", "", "50.00", "45.00"]],
-         [["Total carried forward", "", "50.00", "45.00"], ["4000", "Sales", "", "5.00"], ["Grand total", "", "50.00", "50.00"]]]
+         [["Total brought forward", "", "50.00", "45.00"], ["4000", "Sales", "", "5.00"], ["Grand total", "", "50.00", "50.00"]]]
+
+BANK, OBE = "1000 Bank", "3000 Opening Balance Equity"
+BALANCE = [[  # totals that print a balance only, a balance carried over a page break, net movements with the word total
+    COLS, ["", BANK, "Opening balance brought forward", "", "", "1500.00"], ["2026-03-02", BANK, "DEPOSIT", "300.00", "", "1800.00"],
+    ["", BANK, "Total carried forward", "", "", "1800.00"], ["Page 1 of 2 total", "", "", "", "", "300.00"],
+], [
+    ["", BANK, "Total brought forward", "", "", "1800.00"], ["2026-03-05", BANK, "RENT", "", "450.00", "1350.00"],
+    ["", BANK, "Total closing balance carried forward", "", "", "1350.00"], ["", BANK, "Total balance change", "", "150.00", "-150.00"],
+    ["", BANK, "Total net movement", "300.00", "450.00", "-150.00"], ["", OBE, "Starting Balance", "", "", "1500.00"],
+    ["2026-03-06", OBE, "ADJUSTMENT", "", "100.00", "1600.00"], ["", OBE, "Ending Balance", "", "", "1600.00"],
+    ["Page 2 of 2 total", "", "", "", "", "-550.00"], ["Total ending balance all accounts", "", "", "", "", "-250.00"],
+    ["Total net movement all accounts", "", "", "300.00", "550.00", "-250.00"],
+]]
 
 
 def changed(pages, columns):
@@ -158,13 +171,14 @@ def first_answer(fw, w, pages, head, tool, **args):
 @pytest.mark.req("INT-015")
 @pytest.mark.req("LED-010")
 @pytest.mark.req("NFR-021")
-@pytest.mark.parametrize("name", ["FULL", "AMOUNT", "AGING", "TRIAL"])
+@pytest.mark.parametrize("name", ["FULL", "AMOUNT", "BALANCE", "AGING", "TRIAL"])
 def test_no_printed_figure_can_be_changed_unseen(fw, w, name):
     """Each figure of a report that is right, one after the other, ten more and with the other sign; debit and credit together."""
 
     pages, columns, head, tool, args = {
         "FULL": (FULL, (3, 4, 5), GL_HEAD, "ledger_report_import", {"kind": "GL_DETAIL"}),
         "AMOUNT": (AMOUNT, (3, 4), GL_HEAD, "ledger_report_import", {"kind": "GL_DETAIL"}),
+        "BALANCE": (BALANCE, (3, 4, 5), GL_HEAD, "ledger_report_import", {"kind": "GL_DETAIL"}),
         "AGING": (AGING, (1, 2, 3), TB_HEAD, "ledger_report_import", {"kind": "AR_AGING"}),
         "TRIAL": (TRIAL, (2, 3), TB_HEAD, "trial_balance_import", {})}[name]
     assert first_answer(fw, w, pages, head, tool, **args) == "E-VALUE-UNCONFIRMED"
@@ -299,6 +313,160 @@ def test_every_two_expressions_say_what_the_rule_says(w):
         assert claim == want, (a, b)
 
 
+# ---------------------------------------------------------------------------------------------- REL-R1-CLR-001 to -011
+BASE = [COLS, *A, *moved("B", "100.00", [X, Y], "115.00")]  # rows 1 to 8; the opening of B is row 5, its closing row 8
+CONTRARY = ["Total carried forward brought forward", "Grand total all customers all vendors", "Year to date total period to date"]
+
+
+def instead(row, cells):
+    """BASE with another row in the place of this one."""
+    return [[*BASE[:row - 1], cells, *BASE[row:]]]
+
+
+@pytest.mark.req("INT-015")
+@pytest.mark.req("LED-010")
+@pytest.mark.req("NFR-021")
+def test_the_row_of_a_balance_is_read_like_that_of_a_total(fw, w):
+    """REL-R1-CLR-001: the same labels, with the right balance."""
+    n = stored(w)
+    for label in CONTRARY:
+        for cells in (["", "B", f"{label} opening balance", "", "", "100.00"], ["", "B", f"{label} opening balance", "100.00", "", "100.00"]):
+            assert gl(fw, w, instead(5, cells)) == no("row 5"), cells
+        assert gl(fw, w, instead(8, ["", "B", f"{label} ending balance", "", "", "115.00"])) == no("row 8"), label
+        assert gl(fw, w, [[*BASE, [f"{label} closing balance", "B", "", "", "", "115.00"]]]) == no("row 9"), label
+        assert gl(fw, w, [[*BASE, [f"{label} closing balance", "", "", "", "", "115.00"]]]) == no("row 9"), label
+        assert gl(fw, w, [[["date", "account", "description", "amount", "balance"], ["", "B", "Opening balance", "", "100.00"],
+                           ["2026-03-03", "B", "PAPER", "20.00", "120.00"], ["", "B", f"{label} ending balance", "20.00", "120.00"]]]) == no("row 4")
+    for cells in (["Total carried forward ending balance", "B", "Brought forward"], ["Year to date total closing balance", "B", "Period to date total"],
+                  ["Closing balance brought forward", "B", ""], ["Closing balance", "B", "b/f"], ["Closing balance grand total", "B", ""],
+                  ["Page total closing balance", "B", ""], ["Section total closing balance", "B", ""], ["Total Expenses closing balance", "B", ""],
+                  ["Closing balance", "B", "Net movement"], ["Closing balance, total of all accounts", "B", ""]):
+        assert gl(fw, w, instead(8, [*cells, "", "", "115.00"])) == no("row 8"), cells
+    for cells in (["Opening balance carried forward", "B", ""], ["Opening balance", "B", "c/f"], ["Report total opening balance", "B", ""],
+                  ["Opening balance", "B", "Net movement"]):
+        assert gl(fw, w, instead(5, [*cells, "", "", "100.00"])) == no("row 5"), cells
+    assert stored(w) == n
+    for cells in (["Opening balance brought forward", "B", ""], ["Opening balance", "B", "Brought forward from last page"], ["Total opening balance", "B", ""],
+                  ["Opening balance", "B", "As in the general ledger, page 7"], ["Opening balance to date", "B", ""]):
+        assert gl(fw, w, instead(5, [*cells, "", "", "100.00"])) == "RECORDED", cells
+    for cells in (["Closing balance carried forward", "B", ""], ["Total B closing balance", "B", ""], ["Closing balance", "B", "To next page"],
+                  ["Running total ending balance", "B", ""]):
+        assert gl(fw, w, instead(8, [*cells, "", "", "115.00"])) == "RECORDED", cells
+    assert gl(fw, w, [[*BASE, ["Ending balance", "", "carried forward", "", "", "115.00"]]]) == "RECORDED"
+
+
+@pytest.mark.req("INT-015")
+@pytest.mark.req("LED-010")
+@pytest.mark.req("NFR-021")
+def test_a_total_stands_where_it_says_whatever_it_prints(fw, w):
+    """REL-R1-CLR-002 and -005: also with a balance alone, and by the number of its page."""
+    n = stored(w)
+    assert gl(fw, w, [[COLS, *A, *B, ["Total brought forward", "", "", "", "", "27.00"], grand("27.00")]]) == no("row 8")
+    assert gl(fw, w, [[COLS, *A, ["Total carried forward", "", "", "", "", "20.00"], *B, grand("27.00")]]) == no("row 7")
+    assert gl(fw, w, [[COLS, *A, ["Total brought forward", "", "", "", "", "20.00"]], [*B, grand("27.00")]]) == no("row 5")
+    assert gl(fw, w, [[COLS, *A], [["Total carried forward", "", "", "20.00", "0.00", ""], *B, grand("27.00")]]) == no("row 7")
+
+    def pages(one_, two, bal=False):
+        figures = (["", "", "20.00"], ["", "", "7.00"]) if bal else (["20.00", "0.00", ""], ["7.00", "0.00", ""])
+        return gl(fw, w, [[COLS, *A, [one_, "", "", *figures[0]]], [*B, [two, "", "", *figures[1]], grand("27.00")]])
+
+    for bal in (False, True):
+        for labels in (("Page 1 total", "Page 1 total"), ("Page 2 total", "Page 1 total"), ("Total page 9", "Total page 7"),
+                       ("Page 1 of 2 total", "Page 2 of 3 total")):
+            assert pages(*labels, bal) == no("row 9"), labels
+        assert pages("Page 0 total", "Page 1 total", bal) == no("row 5")
+    rows = ["party", "current", "total"], ["C", "20.00", "20.00"], ["D", "7.00", "7.00"]
+    trial = ["account", "name", "debit", "credit"], ["1010", "Chequing", "50.00", ""], ["3000", "Equity", "", "50.00"]
+    for one_, two, bad in (("Page 1 total", "Page 3 total", "row 5"), ("Total brought forward", "Page 2 total", "row 3")):
+        assert ar(fw, w, [[*rows[:2], [one_, "20.00", "20.00"]], [rows[2], [two, "7.00", "7.00"], ["Total", "27.00", "27.00"]]]) == no(bad)
+        assert tb(fw, w, [[*trial[:2], [one_, "", "50.00", ""]], [trial[2], [two, "", "", "50.00"], ["Total", "", "50.00", "50.00"]]]) == no(bad)
+    assert stored(w) == n
+    for labels in (("Page 1 total", "Page 2 total"), ("Page 1 of 2 total", "Page 2 of 2 total"), ("Page 11 total", "Page 12 total"), ("Page total", "Page total")):
+        assert pages(*labels) == pages(*labels, True) == "RECORDED", labels
+
+
+@pytest.mark.req("INT-015")
+@pytest.mark.req("LED-010")
+@pytest.mark.req("NFR-021")
+def test_the_words_say_which_figure_the_balance_is(fw, w):
+    """REL-R1-CLR-003: a movement is no closing balance, and the other way round, with the word total or without."""
+    n = stored(w)
+    for cells in (["Total balance change", "B", "", "", "", "115.00"], ["Net movement total", "B", "", "120.00", "5.00", "115.00"],
+                  ["Net movement total", "B", "", "20.00", "5.00", "115.00"], ["Total net change", "B", "", "", "", "115.00"],
+                  ["Total activity", "B", "", "120.00", "5.00", ""], ["Total balance change", "", "", "", "", "115.00"],
+                  ["Total net movement all accounts", "", "", "", "", "135.00"], ["Total net movement all accounts", "", "", "140.00", "5.00", "135.00"],
+                  ["Total ending balance all accounts", "", "", "", "", "35.00"], ["Total closing balance", "", "", "", "", "15.00"],
+                  ["Total closing balance", "B", "", "", "", "15.00"], ["Total closing", "B", "", "", "", "15.00"],
+                  ["Total closing balance", "", "", "40.00", "5.00", ""], ["Total balance change", "B", "", "", "15.00", "15.00"]):
+        assert gl(fw, w, [[*BASE, cells]])[:2] == ("E-LEDGER-BALANCE", "row 9"), cells
+    assert stored(w) == n
+    for cells in (["Total balance change", "B", "", "15.00", "", "15.00"], ["Net movement total", "B", "", "20.00", "5.00", "15.00"],
+                  ["Total balance change", "", "", "", "", "15.00"], ["Total activity", "B", "", "20.00", "5.00", ""],
+                  ["Total net movement all accounts", "", "", "40.00", "5.00", "35.00"], ["Total net movement all accounts", "", "", "", "", "35.00"],
+                  ["Total ending balance all accounts", "", "", "", "", "135.00"], ["Net movement and closing balance", "B", "", "20.00", "5.00", "115.00"],
+                  ["Section total net movement Costs", "", "", "40.00", "5.00", "35.00"]):
+        assert gl(fw, w, [[*BASE, cells, grand("40.00")[:4] + ["5.00", ""]]]) == "RECORDED", cells
+    card = [COLS, *moved(CARD, "50.00", [("2026-03-05", "FUEL", "", "30.00", "80.00"), ("2026-03-06", "PAYMENT", "10.00", "", "70.00")], "70.00")]
+    for figures, answer in ((("10.00", "30.00", "20.00"), "RECORDED"), (("", "20.00", "20.00"), "RECORDED"), (("", "", "20.00"), "RECORDED"),
+                            (("10.00", "30.00", "70.00"), no("row 6")), (("20.00", "", "20.00"), no("row 6"))):  # an account in credit
+        assert gl(fw, w, [[*card, ["Total net movement", CARD, "", *figures]]]) == answer, figures
+
+
+@pytest.mark.req("INT-015")
+@pytest.mark.req("LED-010")
+@pytest.mark.req("NFR-021")
+@pytest.mark.parametrize("label", [
+    "Total CAD USD", "Page 3 of 2 total", "Page 0 total", "Year to date total for the period", "Total carry forward bring forward", "Total c/d b/d",
+    "Total cfwd bfwd", "Total all debtors all creditors", "Total this year this month", "Total for the quarter and the year", "Total all", "Total year to",
+    "Total to", "Total forward", "Grand total all", "Grand total USD", "Total USD"])
+def test_a_label_that_cannot_be_true_or_is_cut_off_is_refused(fw, w, label):
+    """REL-R1-CLR-004 to -006, in every kind of report: the figure is that of the rows."""
+    n = stored(w)
+    assert gl(fw, w, book((label, "", ""), "27.00")) == gl(fw, w, book(("", "", label), "27.00")) == no("row 8")
+    rows = [["party", "current", "total"], ["C", "20.00", "20.00"], ["D", "7.00", "7.00"], [label, "27.00", "27.00"], ["Total", "27.00", "27.00"]]
+    got = ar(fw, w, [rows])  # "Year to date total" does not begin like a total there: a party, whose figures then count twice
+    assert got == no("row 5" if label.startswith("Year") else "row 4")
+    trial = [["account", "name", "debit", "credit"], ["1010", "Chequing", "50.00", ""], ["3000", "Equity", "", "50.00"],
+             [label, "", "50.00", "50.00"], ["Total", "", "50.00", "50.00"]]
+    assert tb(fw, w, [trial])[0] == "E-LEDGER-BALANCE"
+    assert stored(w) == n
+
+
+@pytest.mark.req("INT-015")
+@pytest.mark.req("LED-010")
+def test_what_two_cells_say_of_time_and_money_agrees_too(fw, w):
+    n = stored(w)
+    for cells in (("Year to date total", "", "Period total"), ("Total for the month", "", "Year"), ("Total CAD", "", "USD"), ("Total", "", "USD"),
+                  ("Page 1 total", "", "Page 2"), ("Page 1 of 2 total", "", "Page 1 of 3")):
+        assert gl(fw, w, book(cells, "27.00")) == no("row 8"), cells
+    assert stored(w) == n
+    for cells in (("Total for the period", "", ""), ("Total for the year", "", "2026"), ("Grand total CAD", "", ""), ("Total CAD", "", "March 2026"),
+                  ("Total", "", "for the month of March"), ("Total c/d", "", ""), ("Total for", "", "the period")):
+        assert gl(fw, w, book(cells, "27.00")) == "RECORDED", cells
+
+
+@pytest.mark.req("INT-015")
+@pytest.mark.req("LED-010")
+def test_right_reports_that_the_first_correction_refused(fw, w):
+    """REL-R1-CLR-009 to -011."""
+    quiet = [COLS, ["", "B", "Opening balance", "", "", "100.00"], ["", "B", "Closing balance", "", "", "100.00"]]
+    assert gl(fw, w, [[*quiet, ["Grand total", "", "", "0.00", "0.00", "100.00"]]]) == "RECORDED"
+    assert gl(fw, w, [[*quiet, ["Grand total", "", "", "0.00", "0.00", "90.00"]]]) == no("row 4")
+    assert gl(fw, w, [[*quiet, *A, ["Grand total", "", "", "20.00", "0.00", "-80.00"]]]) == "RECORDED"  # the side of B is not known
+    assert gl(fw, w, [[*quiet, *A, ["Grand total", "", "", "20.00", "0.00", "100.00"]]]) == no("row 7")
+    # an account without its closing balance is told so, and not that its total is wrong
+    assert gl(fw, w, [[COLS, ["", "B", "Opening balance", "", "", "100.00"], [X[0], "B", *X[1:]], ["", "B", "Total for B", "20.00", "", "120.00"]]]) == (
+        "E-LEDGER-BALANCE", "account B", "OPENING_AND_CLOSING", None)
+    caption = "Difference between starting and ending balances"
+    for cells in ([caption, "B", "Balance Change"], ["Balance Change", "B", caption], [f"Balance Change: {caption}", "B", ""], [caption, "", ""]):
+        assert gl(fw, w, [[*BASE, [*cells, "20.00", "5.00", "15.00"]]]) == "RECORDED", cells
+        assert gl(fw, w, [[*BASE, [*cells, "20.00", "5.00", "115.00"]]]) == no("row 9"), cells
+    # an account of this name, in the rows and as the heading of a section
+    rows = [COLS, *A, *moved(OBE, "0.00", [("2026-03-01", "ADJUSTMENT", "", "100.00", "100.00")], "100.00")]
+    assert gl(fw, w, [rows]) == gl(fw, w, [[*rows, ["", "", f"Total {OBE}", "0.00", "100.00", "100.00"]]]) == "RECORDED"
+    assert gl(fw, w, [[*rows, ["", "", f"Total {OBE}", "0.00", "90.00", ""]]]) == no("row 8", OBE)
+
+
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory, bootstrapped):
@@ -313,7 +481,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "coalesce(p.proacl::text, '') || p.proowner, '|' ORDER BY p.oid::regprocedure::text COLLATE \"C\")) "
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
                      "(SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t), "
-                     "to_regprocedure('public.tfai_ledger_figure_doubt(jsonb,jsonb,jsonb,jsonb,jsonb,boolean,integer,jsonb)') IS NOT NULL, "
+                     "to_regprocedure('public.tfai_ledger_figure_doubt(jsonb,jsonb,jsonb,jsonb,jsonb,boolean,integer,jsonb,jsonb)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()

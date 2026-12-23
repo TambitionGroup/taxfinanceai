@@ -68,8 +68,8 @@ def test_nothing_follows_the_grand_total_of_a_general_ledger(fw, w):
 def test_a_page_total_is_the_sum_of_its_page(fw, w):
     a, b, c = one("A", "20.00"), one("B", "7.00"), one("C", "3.00")
 
-    def book(first, second, label="Page total"):
-        return [[COLS, *a, grand(first, "", label)], [*b, *c, grand(second, "", label)], [grand("30.00")]]
+    def book(first, second, label="Page total", top=None):
+        return [[COLS, *a, grand(first, "", top or label)], [*b, *c, grand(second, "", label)], [grand("30.00")]]
 
     n = stored(w)
     assert gl(fw, w, book("20.00", "30.00")) == no("row 12")                  # right as a sum to date only
@@ -78,7 +78,8 @@ def test_a_page_total_is_the_sum_of_its_page(fw, w):
     assert gl(fw, w, [[COLS, *a, grand("20.00", "", "Page total"), *b], [grand("27.00")]]) == no("row 7")  # its page goes on
     assert stored(w) == n
     assert gl(fw, w, book("20.00", "10.00")) == "RECORDED"
-    assert gl(fw, w, book("20.00", "10.00", "Page 2 of 3 totals")) == "RECORDED"
+    assert gl(fw, w, book("20.00", "10.00", "Page 2 of 3 totals", "Page 1 of 3 totals")) == "RECORDED"
+    assert gl(fw, w, book("20.00", "10.00", "Page 2 of 3 totals")) == no("row 12")  # REL-R1-CLR-005: page 2 twice
     assert gl(fw, w, book("20.00", "30.00", "Total carried forward")) == "RECORDED"
     foot = [[COLS, *a, *b, *c, grand("30.00"), grand("30.00", "", "Total for this page")]]
     assert gl(fw, w, foot) == "RECORDED"
