@@ -17,7 +17,7 @@ from .test_rel_r1_previous_release import DEPLOYED, deployed_tree, rows  # noqa:
 from .test_wp00_upgrade import PY, ROOT, keys, r0_bare, r0_tree, script, steps  # noqa: F401  (fixtures)
 
 pytestmark = [pytest.mark.req("OPS-002", "OPS-007"), pytest.mark.usefixtures("bootstrapped")]
-RELEASE = "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
+RELEASE = "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5"
 VERSION = "0f0f0f0f-1111-4222-8333-444444444444"
 
 NPX = '''#!{py}
@@ -34,7 +34,7 @@ if a[0] == "wrangler":
     elif a[1:3] == ["deployments", "list"]:
         print("Version(s): (100%) {version}")
     elif a[1] == "deploy":
-        (d / "head").write_text("43")
+        (d / "head").write_text("44")
     else:
         sys.exit(9)
 elif a[0] == "connection-string":
@@ -134,21 +134,21 @@ def test_the_update_script_takes_the_deployed_installation_to_the_release(desk):
         assert rc == 0 and out.rstrip().endswith("U1_READY: production was not changed"), out
     assert inst.state() == state and "wrangler deploy --config" not in desk.calls() and "branches create" not in desk.calls()
     rc, out = desk.run("text", "PERMIT\n")
-    assert rc and "not at schema head 43" in out
+    assert rc and "not at schema head 44" in out
     # ---- update: only after the typed word
     rc, out = desk.run("update", "yes\n")
     assert rc and "U1_STOPPED: production was not changed" in out and inst.state() == state
     rc, out = desk.run("update", "UPDATE\n")
-    assert rc == 0 and "UPGRADE_OK schema_head=43" in out and "U1_OK 20" in out, out
+    assert rc == 0 and "UPGRADE_OK schema_head=44" in out and "U1_OK 20" in out, out
     assert out.count("OK   retained branch: ") == 4 and "FAIL" not in out
     after = inst.state()
-    assert (after["schema_head"], after["mode"]) == (43, "NORMAL") and rows(inst) == before
+    assert (after["schema_head"], after["mode"]) == (44, "NORMAL") and rows(inst) == before
     assert "BACKUP OK" in steps(desk.home / ".tfai-r1u1/upgrade")
     branch = json.loads((desk.stub / "branches.json").read_text())[-1]
     assert (branch["name"], branch["parent_id"], branch["compute"]) == ("pre-r1-update-1", "br-prod", False)
     toml = (desk.home / "tfai-r1u1/worker/wrangler.production.toml").read_text()
     binding = json.loads((desk.home / ".tfai-r1u1/upgrade/binding.json").read_text())
-    assert f'CONTRACT_DIGEST = "{binding["contract_digest"]}"' in toml and 'SCHEMA_HEAD_MAX = "43"' in toml
+    assert f'CONTRACT_DIGEST = "{binding["contract_digest"]}"' in toml and 'SCHEMA_HEAD_MAX = "44"' in toml
     # ---- a second start runs the Worker step only
     rc, out = desk.run("update")
     assert rc == 0 and "only the Worker step runs" in out and "U1_OK" in out and desk.calls().count("branches create") == 1
