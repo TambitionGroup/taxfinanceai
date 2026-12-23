@@ -13,7 +13,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-RELEASE, OLD = "0" * 40, "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5"  # RELEASE: the merge commit of pull request #77
+RELEASE, OLD = "63f58e1369c0e6a79c4838d099172f233c876752", "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5"  # RELEASE: the merge commit of pull request #77
 HEAD = 44
 CHANGED = {"worker/src/tools.js"}  # the only file of the running product that differs from OLD
 PRODUCT = ("worker/src", "worker/package.json", "worker/package-lock.json", "worker/wrangler.toml", "agent", "*.sql", "*/migrations/*")

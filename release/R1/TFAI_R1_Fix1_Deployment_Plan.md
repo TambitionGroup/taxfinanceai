@@ -3,16 +3,16 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-DEPLOY-R1-003 |
-| Revision | 0.1 (2026-12-23) |
+| Revision | 0.2 (2026-12-23): merge commit entered. 0.1: first text |
 | Status | PROPOSED. Production needs the Owner's authorization of this plan; the choice of 2026-12-23 21:08 UTC covers the correction and its tests only |
 | Change | Pull request #77: `worker/src/tools.js`. Lists and objects that an AI host sends as text are read back; their types are published (UL-023) |
-| From, to | Worker of `cf7cb65` to the merge commit of #77. Database, schema head 44, configuration, secrets and the agent script stay as they are |
+| From, to | Worker of `cf7cb65` to `63f58e1`, the merge commit of #77 (merged by the Owner 2026-12-23 22:09 UTC; same tree as its head `6c87267`). Database, schema head 44, configuration, secrets and the agent script stay as they are |
 | Script | `release/R1/fix1.py`; it asks for no password |
 
 ## 1. Gates
 
-1. CI passes at the head of #77 and at the merge commit.
-2. The Owner merges #77 (merge commit). The builder enters the merge commit in the script.
+1. CI passes at the head of #77 (`6c87267`: 1743 passed, 5 skipped) and at the merge commit (running when this revision was written).
+2. The Owner merges #77 (merge commit). The builder enters the merge commit in the script. Both done.
 3. The Owner decides on the usual checks between merge and production. Recommendation: no QA run, no database rollback rehearsal and no separate review for this change, because no migration, no database code and no configuration changes, and the step back is one command. This departs from the rule of 2026-12-22 for corrections, so it needs the Owner's word.
 4. The Owner authorizes the step in writing.
 
@@ -32,4 +32,4 @@ Not between 01:30 and 04:00 Toronto time (nightly backup). The connector need no
 
 ## 4. Evidence
 
-The script was run locally with stand-ins for npm, wrangler and curl, with real checkouts and the real configuration check: stop without the word, update, refused second start, rollback. NOT_EXECUTED: a run against Cloudflare. The commands `deployments status --json` and `rollback --yes` were read in the source of wrangler.
+The script was run locally at the merge commit with stand-ins for npm, wrangler and curl, with real checkouts and the real configuration check: stop without the word, update, refused second start, rollback. The real wrangler built the merge commit in a dry run. NOT_EXECUTED: a run against Cloudflare. The commands `deployments status --json` and `rollback --yes` were read in the source of wrangler.
