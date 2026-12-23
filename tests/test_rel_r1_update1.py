@@ -18,6 +18,7 @@ from .test_wp00_upgrade import PY, ROOT, keys, r0_bare, r0_tree, script, steps  
 
 pytestmark = [pytest.mark.req("OPS-002", "OPS-007"), pytest.mark.usefixtures("bootstrapped")]
 RELEASE = "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5"
+OWNER_ENV = ("TFAI_DB_HOST", "TFAI_DB_PORT", "TFAI_DB_NAME", "TFAI_DB_PASSWORD", "TFAI_OPERATOR_DB_PASSWORD")
 VERSION = "0f0f0f0f-1111-4222-8333-444444444444"
 
 NPX = '''#!{py}
@@ -92,9 +93,11 @@ class Desk:
                            "npm": "#!/bin/sh\nexit 0\n", "sleep": "#!/bin/sh\nexit 0\n"}.items():
             (bin_ / name).write_text(body)
             (bin_ / name).chmod(0o755)
-        self.env = dict(inst.env(), HOME=str(self.home), STUB=str(self.stub), TFAI_PYTHON=PY, PGSSLMODE="disable",
+        # only what the Owner's shell and update1.sh give: a variable that the test harness sets would hide a missing one
+        # (production, 2026-12-23: prepare stopped at the inventory without TFAI_BACKUP_DB_URL)
+        given = {k: v for k, v in inst.env().items() if not k.startswith(("TFAI_", "PG", "DJANGO")) or k in OWNER_ENV}
+        self.env = dict(given, HOME=str(self.home), STUB=str(self.stub), TFAI_PYTHON=PY, PGSSLMODE="disable",
                         PATH=f"{bin_}:{os.environ['PATH']}")
-        self.env.pop("TFAI_SOFTWARE_COMMIT", None)
         (self.home / "tfai-neon-env.sh").write_text("true\n")  # the Owner's own file asks for the passwords
 
     def run(self, stage, typed=""):

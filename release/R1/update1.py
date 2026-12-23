@@ -74,6 +74,13 @@ def run(*cmd, cwd=None, check=True, env=None):
     return r
 
 
+def backup_login():
+    """The inventory and the archive read through the Operator's own login (release/upgrade.md P-6): prepare needs it too."""
+    pw = urllib.parse.quote(E["TFAI_OPERATOR_DB_PASSWORD"], safe="")
+    E["TFAI_BACKUP_DB_URL"] = (f"postgresql://tfai_migrator:{pw}@{E['TFAI_DB_HOST']}:{E['TFAI_DB_PORT']}/{E['TFAI_DB_NAME']}"
+                               f"?sslmode={E.get('PGSSLMODE') or 'require'}")
+
+
 def manage(*args, check=True):
     return run(sys.executable, "manage.py", *args, cwd=U1, check=check)
 
@@ -187,12 +194,9 @@ def make_branch(waiting_since):
 
 def upgrade():
     key = OLD_STATE / "age.key"
-    pw = urllib.parse.quote(E["TFAI_OPERATOR_DB_PASSWORD"], safe="")
     env = dict(E, TFAI_PYTHON=sys.executable, TFAI_UPGRADE_DIR=str(UPGRADE), TFAI_UPGRADE_EXPECT_COMPANIES="1",
                TFAI_UPGRADE_RESTORE_POINT=BRANCH, TFAI_UPGRADE_WORKER_CONFIG=str(CONFIG), TFAI_UPGRADE_WORKER_BUILD=str(BUILD),
-               TFAI_BACKUP_IDENTITY=str(key), TFAI_BACKUP_RECIPIENT=run("age-keygen", "-y", key).stdout.strip(),
-               TFAI_BACKUP_DB_URL=f"postgresql://tfai_migrator:{pw}@{E['TFAI_DB_HOST']}:{E['TFAI_DB_PORT']}/{E['TFAI_DB_NAME']}"
-                                  f"?sslmode={E.get('PGSSLMODE') or 'require'}")
+               TFAI_BACKUP_IDENTITY=str(key), TFAI_BACKUP_RECIPIENT=run("age-keygen", "-y", key).stdout.strip())
     for k in ("TFAI_PG_ADMIN_URL", "TFAI_BACKUP_DB_PASSWORD", "TFAI_UPGRADE_BACKUP", "TFAI_UPGRADE_FAULT"):
         env.pop(k, None)
     p = subprocess.Popen(["bash", "release/upgrade.sh"], cwd=U1, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -289,4 +293,5 @@ if __name__ == "__main__":
     STATE.mkdir(mode=0o700, exist_ok=True)
     if len(sys.argv) != 2 or sys.argv[1] not in ("prepare", "update", "text"):
         sys.exit("usage: update1.py prepare | update | text")
+    backup_login()
     {"prepare": prepare, "update": update, "text": text}[sys.argv[1]]()
