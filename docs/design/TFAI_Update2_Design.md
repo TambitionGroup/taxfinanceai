@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-DSN-U2-001 |
-| Revision | 0.8 (2026-12-23): GST/HST fiscal year (UL-026), point 4 of section 5a. Rev 0.7: connector tool inputs (UL-023 to UL-025, first real files), section 5a. Rev 0.6: the company folder lies above Inbox and Processed (the Owner's layout). Rev 0.5: look binding for the whole PWA (OD-081). Rev 0.4: folder layouts found in use (UL-021, UL-022). Rev 0.3: reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
-| Status | PROPOSED. Not authorized for implementation, not independently reviewed |
-| Basis | OD-078 to OD-081; usage issues UL-013 to UL-025 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
+| Revision | 0.9 (2026-12-23): section 5 follows OD-082 (blue palette, density, icons, pictures); parts C and D are built on branch `fix/r1-walkthrough`, together with the corrections UL-027 to UL-044. Rev 0.8: GST/HST fiscal year (UL-026), point 4 of section 5a. Rev 0.7: connector tool inputs (UL-023 to UL-025, first real files), section 5a. Rev 0.6: the company folder lies above Inbox and Processed (the Owner's layout). Rev 0.5: look binding for the whole PWA (OD-081). Rev 0.4: folder layouts found in use (UL-021, UL-022). Rev 0.3: reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
+| Status | PROPOSED. By the builder's reading of the Owner's words of 2026-12-23 22:10 UTC ("use it, look for errors from my point of view, then correct and QA") the development on a branch with synthetic data is authorized; merge and production are not. Not independently reviewed |
+| Basis | OD-078 to OD-082; usage issues UL-013 to UL-025 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
 | Changes nothing in | Calculations, reconciliation, ledger import, backup format, the rule that nothing is posted, paid or filed |
 
 ## 1. Purpose
@@ -87,9 +87,12 @@ The database stays the authority: no server rule is removed or relaxed, except t
 
 ## 5. Part D: appearance
 
-One style sheet for all pages, following the palette and typography of FSD 1.0 FU-11: walnut ground, ivory text, antique brass for actions and rules, green and burgundy for states, serif headings, sans-serif body, aligned figures. Totals carry the accountant's double rule. A company menu replaces the separate links.
+One style sheet for all pages. The binding look is that of the blue samples the Owner accepted on 2026-12-23 at 23:27 UTC (OD-082, which amends the colours and the two-column layout of OD-081):
 
-Reference look: of the two sample screens (Inbox, Settings) the Owner chose the second, Settings, and made it binding for every web view and for all screens of the PWA (OD-081, 2026-12-23 20:13 and 20:16 UTC). Its framed fields in two columns, the message under each field, the state colours and the burgundy notice bar are the pattern for every page, the Inbox page included.
+- **Colours:** those of the visual style guide of The Church of Jesus Christ of Latter-day Saints, section 2.5 (https://www.churchofjesuschrist.org/bc/content/ldsorg/style/GVSG_Complete.pdf, read 2026-12-23): deep blue grounds, white text, Blue 25 (`#007DA5`) for buttons, Blue 10 for links, gold for the rule under the title and the marked menu item, green and red for states.
+- **Layout:** a menu at the side with an icon beside each word (a house for Home), the title over a picture, then dense panels and tables. Settings shows as many fields in a row as the width allows. On a telephone the menu stands above the page.
+- **Home** shows what to do next, the months received and missing, the accounts and the latest documents of one company.
+- **Pictures:** temples and religious paintings whose licence allows a public repository, toned blue, each with source, author and licence statement in `worker/licences/PICTURES.md`. Pictures owned by the Church are not used without its permission for a product or project (https://permissions.churchofjesuschrist.org/).
 
 The fonts (EB Garamond and Source Sans 3, SIL Open Font License) are served by the Worker itself; the content security policy keeps `default-src 'self'` and no outside host is contacted. Text contrast is at least 4.5:1, every control works by keyboard, and the pages work on a tablet and a telephone. The Chinese/English switch and the installable app stay with the PWA (WP-08); the PWA uses the same style sheet.
 
@@ -104,7 +107,7 @@ The fonts (EB Garamond and Source Sans 3, SIL Open Font License) are served by t
 
 | Tier | Change |
 |---|---|
-| Database | One migration (head 45): set-up request with its candidates; `company_setup_request`; agent methods to report candidates and created folders; folder hints of a source; `FOLDER` scope; `OUTSIDE_LAYOUT` report; separate alias messages |
+| Database | One migration (head 46; head 45 is taken by the walkthrough corrections): set-up request with its candidates; `company_setup_request`; agent methods to report candidates and created folders; folder hints of a source; `FOLDER` scope; `OUTSIDE_LAYOUT` report; separate alias messages |
 | Worker | Style sheet, fonts and script files as own-origin assets; page frame with menu; same-page refusals; Inbox page |
 | Agent script | Candidate search, folder creation, listing of the two folder levels. The Owner pastes the new script once, as in update 1 |
 | Documents | FSD FU-1, FU-2 and FU-11, field rule table, RTM, runbook, Operations reference |
