@@ -279,3 +279,46 @@ Limits that remain, besides those of sections 9 to 12:
 - The balance column of a total row that does not say "closing balance" is not compared; every account must have its opening and closing balance rows, which are.
 
 Builder evidence: `tests/test_rel_r1_nck.py` (69 tests). One of them compares the function with a rule written separately on 6,516 combinations of three cells, another the date rule with the meaning of 840 ranges, alone and beside a good line in either order. An earlier state of the file with 68 tests was run against `c6da0c5`: 47 failed and 21 passed, the 21 being cases that were right before. No expectation of an earlier test changed except schema heads and the function that the reversal test of section 12 looks for. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.
+
+## 14. Release check TFAI-RR-REL-R1-010 (update 1 at `7de731c`)
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-010, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, one finding, REL-R1-TCK-001 (BLOCKING). REL-R1-NCK-002, the migration, the update records and the release record closed by it. A static review |
+| Reviewed target | main `7de731c` (schema head 42, never deployed). Production is at `0c11ea8`, head 36, without real data |
+| Owner's decision | 2026-12-22: a total row whose label is not completely understood is refused, instead of one more correction of single forms; then one independent check of this change only |
+| Branch | `fix/rel-r1-tck` from main `7de731c` |
+| Schema | Head 42 to 43 (banking migration 0029, reversible: functions only). The Worker accepts head 43 only. Migrations 0023 to 0028 are unchanged |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+| Finding | Reproduced | Correction |
+|---|---|---|
+| REL-R1-TCK-001 BLOCKING | Yes, in a general ledger, an aging report and a trial balance: "Section total Expenses" beside "Section total Income", and "Grand total Page total" in one cell, were recorded when the figure was that of the rows (27.00). At 7.00 and 20.00 the general ledger was refused before too | The rule is turned round. `tfai_printed_total_read` takes a cell apart by a closed list of forms and answers "not understood" when anything is left over; `tfai_printed_total_claim` compares what all cells of the row say. A row with a cell that is not understood, or with two cells that do not agree, is refused with its row (`PRINTED_TOTAL`), whatever its figure |
+
+What a cell may say (the forms; punctuation, case and words such as "for", "of", "the", "net", "ending balance", "CAD" do not count):
+
+1. The word total or subtotal, once, or not at all in a cell that is a part of the label.
+2. At most one scope: the report's ("grand", "report", "ledger", "overall", "final", "all accounts" or customers, suppliers, vendors, pages, sections, groups), a running one ("carried forward", "brought forward", "to date", "running", "cumulative"), a page's, with its number, or a section's ("section", "group", "category", "class", "type").
+3. "This account" or "account total": the account in whose row it stands or the one above it, never a sum of several.
+4. One name, on one side of the word total: an account (party) of the report, or a section's name. Beside a page's, a running or the report's total no name is understood; a month, a year or a number beside the report's or a running total is.
+5. A word that changes what is added up ("excluding", "less", "before", "previous", "not", "pages") is not understood, except in the name of an account of the report.
+
+Between the cells: one scope, one page number, one name (the same name twice agrees), one account, and the same months, years and currency. An account that is named outside its own column is a part of the label; the account's own column only says in whose row the total stands. A section's name may not be that of an account, nor made up of the names of several accounts. An account of the report may have any of these words in its name ("Marketing Group", "Loss carried forward").
+
+Found by the builder in the same review of the rule, and corrected here: a row "Balance Change" or "Net movement" of a general ledger reading was passed over with any figure (999.00 was recorded). It is now compared with its account: the balance column with the closing less the opening balance, the debit and credit columns with the entries. Its row may name no other account and no section.
+
+Labels that were accepted before and are refused now, on purpose:
+
+- "Page total c/f", "Page total carried forward": a page's or a running total; the figure of the two differs from the second page on.
+- A section's or an account's name beside a page's, a running or the report's total, also without the word total ("Page total" beside "Expenses").
+- Two different names in two cells, or a section's name printed over several columns ("Cost of", "Total", "Sales"). An account's name over several columns is still read.
+- A section's name that consists of the names of several accounts ("Total Bank and Cash" in a report with the accounts Bank and Cash).
+- A net movement of the whole report without an account.
+
+Limits that remain, besides those of sections 9 to 13:
+
+- The names of sections cannot be compared with anything in the report. "Total Expenses" is accepted when its figure is that of a section that ends there, whichever its accounts are.
+- The rule is stricter than real exports may be. A label that it does not know refuses the whole report and names the row; it is then a case for the usage issue log. No real export was available to measure how often this happens.
+- The rule knows English labels. Another word beside the word total is read as a section's name.
+
+Builder evidence: `tests/test_rel_r1_tck.py` (103 tests). One of them compares the function with a rule written separately on every pair of 100 generated labels, with and without an account in the row (19,838 rows); another tests 126 labels with a foreign word beside a scope. The same file run against `7de731c`: 80 failed and 23 passed, the 23 being cases that were right before. The generated test of section 13 follows the stricter rule for names outside the account's column; no other expectation of an earlier test changed except schema heads. Synthetic data, invented layouts. NOT_EXECUTED: a real AI host with a real Drive connector and a real PDF; a real export of an accounting package.

@@ -544,7 +544,7 @@ def test_a_heading_or_a_column_that_names_two_things_is_refused(fw, w):
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory, bootstrapped):
-    """42 -> 37 -> 42 with a reading imported: every function, privilege and tool text, and the rows."""
+    """43 -> 37 -> 43 with a reading imported: every function, privilege and tool text, and the rows."""
     fw = drive_world(tmp_path_factory, "updrev")
     w = first_use(fw)
     i = w["i"]
@@ -567,6 +567,6 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
         assert state() == here
-    assert here[0] == 42
+    assert here[0] == 43
     assert w["i"].ok(w["own"], "ledger_report_import", company_id=w["cid"], record_id=rep["record_id"], kind="GL_DETAIL")[
         "outcome"] == "UNCHANGED"

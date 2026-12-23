@@ -145,17 +145,17 @@ def meant(cells):
     """The rule in the words of the build note, on the meanings above and not on the words."""
     said = [MEANS[c] for c in cells]
     accounts, scopes = {s[0] for s in said if s[0]}, {s[2] for s in said if s[2]}
-    names = {s[1] for s in said if s[1] and s[3]}
-    owned = any(s[0] and s[3] for s in said)            # "Total A", not the account's own cell
-    if len(accounts) > 1 or len(scopes) > 1 or len(names) > 1:
+    names = {s[1] for s in said if s[1]}
+    owned = any(s[0] and (s[3] or c != cells[1]) for c, s in zip(cells, said, strict=True))  # not the account's own cell
+    if len(accounts) > 1 or len(scopes) > 1 or len(names) > 1 or owned and (names or scopes):  # section 14: a name outside
         return "OTHER", None
     if scopes:
         scope = scopes.pop()
-        if owned or names and scope != "SECTION" or scope == "GRAND" and any(s[3] == "S" for s in said):
+        if names and scope != "SECTION" or scope == "GRAND" and any(s[3] == "S" for s in said):
             return "OTHER", None
         return scope, None
-    if any(s[1] for s in said):
-        return "OTHER" if owned else "NAMED", None
+    if names:
+        return "NAMED", None
     return "PLAIN" if any(s[3] == "T" for s in said) else "SUBTOTAL", accounts.pop() if accounts else None
 
 
@@ -258,7 +258,7 @@ def test_the_ranges_and_lines_that_were_right_still_settle(fw, w, names):
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory, bootstrapped):
-    """42 -> 41 -> 42 with a reading imported: every function, privilege and tool text, and the rows."""
+    """43 -> 41 -> 43 with a reading imported: every function, privilege and tool text, and the rows."""
     fw = drive_world(tmp_path_factory, "nckrev")
     w = first_use(fw)
     i = w["i"]
@@ -274,7 +274,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 42 and here[3:5] == (True, False)
+    assert here[0] == 43 and here[3:5] == (True, False)
     back = []
     for _ in range(2):
         res = i.manage("migrate", "--database", "operator", "banking", "0027_rel_r1_rck", check=False)
