@@ -288,7 +288,7 @@ def test_the_words_of_a_row_say_what_it_is_the_total_of(w):
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory, bootstrapped):
-    """43 -> 39 -> 43 with a reading imported: every function, privilege and tool text, and the rows."""
+    """44 -> 39 -> 44 with a reading imported: every function, privilege and tool text, and the rows."""
     fw = drive_world(tmp_path_factory, "fckrev")
     w = first_use(fw)
     i = w["i"]
@@ -304,7 +304,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 43 and (here[3], here[4]) == (True, False)
+    assert here[0] == 44 and (here[3], here[4]) == (True, False)
     texts = dict(i.sql("SELECT name, description FROM tfai_tool WHERE name IN ('ledger_report_import', 'trial_balance_import')"))
     assert "of a page Page total, of a section Subtotal" in texts["ledger_report_import"]
     assert "every total row kept, named as printed" in texts["ledger_report_import"]
