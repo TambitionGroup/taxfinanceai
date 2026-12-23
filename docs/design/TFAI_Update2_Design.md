@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-DSN-U2-001 |
-| Revision | 0.6 (2026-12-23): the company folder lies above Inbox and Processed (the Owner's layout). Rev 0.5: look binding for the whole PWA (OD-081). Rev 0.4: folder layouts found in use (UL-021, UL-022). Rev 0.3: reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
+| Revision | 0.7 (2026-12-23): connector tool inputs (UL-023 to UL-025, first real files), section 5a. Rev 0.6: the company folder lies above Inbox and Processed (the Owner's layout). Rev 0.5: look binding for the whole PWA (OD-081). Rev 0.4: folder layouts found in use (UL-021, UL-022). Rev 0.3: reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
 | Status | PROPOSED. Not authorized for implementation, not independently reviewed |
-| Basis | OD-078 to OD-081; usage issues UL-013 to UL-022 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
+| Basis | OD-078 to OD-081; usage issues UL-013 to UL-025 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
 | Changes nothing in | Calculations, reconciliation, ledger import, backup format, the rule that nothing is posted, paid or filed |
 
 ## 1. Purpose
@@ -93,6 +93,12 @@ Reference look: of the two sample screens (Inbox, Settings) the Owner chose the 
 
 The fonts (EB Garamond and Source Sans 3, SIL Open Font License) are served by the Worker itself; the content security policy keeps `default-src 'self'` and no outside host is contacted. Text contrast is at least 4.5:1, every control works by keyboard, and the pages work on a tablet and a telephone. The Chinese/English switch and the installable app stay with the PWA (WP-08); the PWA uses the same style sheet.
 
+## 5a. Connector tool inputs
+
+1. **Defect UL-023 (blocking).** The tools publish no parameter types, so an AI host may send a list or an object as JSON text, which the database refuses. The Worker publishes the type of every such parameter, and turns the JSON text of exactly these parameters back into the list or object before the call. Text that is not valid JSON, or is of the other type, goes on unchanged and is refused by the database as today. A test sends both forms for every tool concerned. The Owner decides whether this point is delivered before update 2 as a separate small correction; it needs no schema change.
+2. **Refusals of a reading (UL-024)** name the key and the rule that failed, never the content.
+3. **Official documents and settings (UL-025):** a difference between a confirmed reading of an official document, such as a registration date, and the confirmed settings is reported; nothing is changed by itself.
+
 ## 6. Technical changes
 
 | Tier | Change |
@@ -123,6 +129,9 @@ Existing companies, folders, sources and settings stay valid. A company that is 
 | U2-10 | Settings refused by the database | Same page, entries kept, message at the field |
 | U2-11 | Settings changed meanwhile | Both values shown; nothing overwritten |
 | U2-12 | Every page | Style applied, contrast and keyboard check passed, no request to another host |
+| U2-14 | Each tool with a list or object parameter, called with the real form and with its JSON text | Same result; invalid text refused as before |
+| U2-15 | A reading with one wrong key | Refusal names the key and the rule, no content |
+| U2-16 | Read registration date differs from the settings | Difference reported; settings unchanged |
 | U2-13 | Backup, restore and reset with the new data | Complete, as in the existing scenarios |
 
 ## 8. Order and gates
