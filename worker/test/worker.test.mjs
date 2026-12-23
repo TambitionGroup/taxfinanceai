@@ -704,3 +704,37 @@ describe('WP-06 tools through the Worker', () => {
     assert.equal((await tool(stranger, 'ledger_change_list', { company_id: cid })).isError, true);
   });
 });
+
+// ---------------------------------------------------------------- UL-023: lists and objects sent as JSON text
+describe('UL-023 arguments sent as JSON text', () => {
+  const answer = async (name, args) => (await tool(owner, name, { company_id: FX.company_id, ...args })).structuredContent;
+  test('the database gives the same answer to the real form and to its JSON text, for every typed argument', async () => {
+    const typed = (await rpc(owner, 'tools/list', {})).body.result.tools.filter((t) => t.inputSchema.properties);
+    assert.equal(typed.length, 23);
+    const sample = { array: [], object: {}, integer: 1, boolean: true };
+    for (const t of typed) {
+      const args = Object.fromEntries(Object.entries(t.inputSchema.properties).map(([k, p]) => [k, sample[p.type]]));
+      const text = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, JSON.stringify(v)]));
+      const [a, b] = [await answer(t.name, args), await answer(t.name, text)];
+      assert.deepEqual([b.ok, b.code, b.field], [a.ok, a.code, a.field], t.name);
+      assert.notEqual(a.code, 'E-PARAM-UNKNOWN', t.name);
+    }
+  });
+  test('a reading with its list as text passes the check of the list; text that is no list is refused as before', async () => {
+    const reading = { source_id: crypto.randomUUID(), copy_file_id: 'synthetic', host: 'claude', model: 'm-1',
+      classification: { kind: 'BANK_STATEMENT', evidence: ['heading'] } };
+    const item = { key: 'period_start', value: '2026-03-01', locator: { page: 1 } };
+    const real = await answer('extraction_submit', { ...reading, values: [item] });
+    assert.equal(real.code, 'E-INPUT-CONFIDENCE', JSON.stringify(real));  // the list arrived: the next check answers
+    assert.deepEqual(await answer('extraction_submit', { ...reading, classification: JSON.stringify(reading.classification),
+      values: JSON.stringify([item]) }), real);
+    assert.equal((await answer('extraction_submit', { ...reading, values: '[{' })).code, 'E-INPUT-VALUES');
+  });
+  test('a mapping and the reconciliation rules sent as text are taken', async () => {
+    const m = await answer('mapping_create', { kind: 'STATEMENT', spec: JSON.stringify(FX.bank_map) });
+    assert.equal(m.ok, true, JSON.stringify(m));
+    const r = await answer('reconciliation_rules_set', { reason: 'Synthetic rules as text',
+      rules: JSON.stringify({ tolerances: { CAD: '0.02' }, materiality: '25.00' }) });
+    assert.deepEqual([r.ok, r.outcome], [true, 'AWAITING_USER_CONFIRMATION'], JSON.stringify(r));
+  });
+});

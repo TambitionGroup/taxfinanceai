@@ -454,3 +454,25 @@ An older limit found on the way: a heading in a CSV with account headings that h
 Builder evidence: `tests/test_rel_r1_lbl.py` (80 tests, seven of them new and failing at `53e10ff`). The reports of the reviewers of rounds 2 and 3 were run again on the corrected functions: of 4,104 with a wrong figure all are refused, the 1,511 others of round 2 answer as at `53e10ff`, and of the 1,979 others of round 3 those of REL-R1-FIN-001 to -004 changed, each to the answer that the finding asks for, and no other. No earlier test changed its expectation. Synthetic data, invented layouts. NOT_EXECUTED: as in section 15.
 
 The automatic CI run of `53e10ff` ended without a result: both jobs were stopped by the limit of 45 minutes, at 95 % of the suite and without a failure until then. The runners of that hour were slower in every part of the suite, also in those that this change does not touch. The limit in `ci.yml` is now 75 minutes; triggers, runner and cost are unchanged.
+
+## 19. Defect found in the first real use: UL-023 (lists and objects sent as text)
+
+| Field | Value |
+|---|---|
+| Found | 2026-12-23, first real bank statements, production at `cf7cb65`: every `extraction_submit` of the Claude host was refused with `E-INPUT-VALUES`. One further call that could record nothing showed that the list `values` arrived as JSON text |
+| Cause | `tools/list` published an empty input schema for every tool (UL-001). A host that is told no type may send a list or an object as text. The tests did not find it because their client sends real lists |
+| Authorization | Owner, 2026-12-23 21:08 UTC, choice "correct it separately first": interface tier only, no change of the database structure, tests with synthetic data; the Owner merges, and production needs a separate authorization |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Correction** (`worker/src/tools.js` only; no migration, schema head stays 44):
+
+1. `tools/list` publishes the type of every argument that the database takes only as a list, an object, a number or a true/false: 30 arguments of 23 tools. All other arguments stay without a type, and no argument is marked as required.
+2. `tools/call` reads the JSON text of exactly these arguments back into the list, object, number or true/false. Text that is not JSON, or JSON of another type, goes to the database unchanged and is refused there as before. No other argument is touched: a note such as `["a"]` stays text.
+
+The database stays the only judge of the content. The web pages do not use this path.
+
+**How the arguments were found:** the functions of the tools were searched for the arguments that they test or read as JSON, and the types were compared with those that the existing test suite sends.
+
+**Not changed:** UL-024 (the refusal names neither the value nor the rule) needs a database change and stays with update 2, as does the full schema of UL-001. `settings_value_confirm` takes a `value` whose type depends on the field; it has no published type, and a number or true/false sent as text is refused as before.
+
+**Builder evidence:** `worker/test/tool_inputs.test.mjs` (4 tests) and three tests in `worker/test/worker.test.mjs` against the real database: each of the 23 tools gives the same answer to the real form and to the text form; a reading passes the check of the list; a mapping and the reconciliation rules sent as text are taken. NOT_EXECUTED: a call of a real AI host with the corrected Worker; it is the first check after the deployment.

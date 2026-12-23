@@ -48,6 +48,7 @@ def node_env(tmp_path_factory, bootstrapped):
         bind_identity(fixture[f"{k}_email"], sub)
     fixture["proposals"] = proposals
     fixture["binding"] = binding()
+    fixture["bank_map"] = BANK_MAP
     env = dict(os.environ, TFAI_WORKER_FIXTURE=json.dumps(fixture), TFAI_WORKER_TEST_DSN=_uri(app_dsn()),
                TFAI_WORKER_SUPER_DSN=_uri(super_dsn()))
     return env
@@ -99,8 +100,13 @@ def run_node(env, *files):
 @pytest.mark.tid("T01-01", "T02-08")
 def test_worker_signin_mcp_tools_and_candidates(node_env):
     out = run_node(node_env, "test/worker.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 33" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 36" in out, out[-2000:]
 
+
+def test_worker_reads_lists_and_objects_sent_as_text(node_env):
+    """UL-023 (first real use): an AI host sends a list or an object as JSON text when no type is published."""
+    out = run_node(node_env, "test/tool_inputs.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 4" in out, out[-2000:]
 
 
 @pytest.mark.tid("T05-09")
