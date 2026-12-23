@@ -1,0 +1,12 @@
+# Test set PWA at 9f9dd93a447474a6fab257b21121b2a5a5d5a5eb
+# Scope: the web views of this release (/app: Confirmation, Worklist and exceptions, Trace, Decisions) and the server-side field rules; the PWA itself is WP-08, R1b part 2, not in this release.
+# Source: the full suite of CI run 51205430190 (evidence/r1/update1/9f9dd93/full_suite_9f9dd93.log: 1662 passed, 5 skipped, 0 failed).
+# Count per file: the tests pytest collects at this commit (--collect-only: 1667, equal to passed plus skipped of the run)
+# minus the skips the run names per file; the run reports no failure and no error. The JUnit report of the run was not read:
+# the builder's network does not allow the artifact host. Builder evidence, not independent testing.
+
+tests/test_wp03_web.py: 5 passed, 0 failed, 0 skipped
+tests/test_wp04_decisions_web.py: 1 passed, 0 failed, 0 skipped
+tests/test_wp01_field_rules.py: 6 passed, 0 failed, 0 skipped
+
+TOTAL 12 passed, 0 failed, 0 skipped
