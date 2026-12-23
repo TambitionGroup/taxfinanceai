@@ -449,3 +449,28 @@ def test_the_health_check_waits_for_the_worker_version_just_deployed(tmp_path):
     assert wait(0) == ('{"ok":true,"schema_head":36}', 1)
     assert wait(3) == ('{"ok":true,"schema_head":36}', 4)
     assert wait(99) == ('{"ok":true,"schema_head":37}', 24)  # the old version stays: the check that follows fails
+
+
+@pytest.mark.req("OPS-006", "OPS-009")
+def test_the_backup_agent_check_waits_for_the_secret_just_set(tmp_path):
+    """QA run 20261223T130737Z: seconds after the backup secret was set the unsigned agent request still got 503, and the
+    script judged that first answer. It waits while the answer is 503; a 503 that stays, or another answer, still fails."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    start = text.index("agent_probe() {")
+    function = text[start:text.index("\n}\n", start) + 3]
+    assert 'AGENT="$(agent_probe "$ORIGIN" "$RUN/agent_probe.json")"' in text
+    assert '($agent == "400" and $agent_code == "E-AGENT-MALFORMED")' in text
+
+    def probe(unavailable, then):
+        calls = tmp_path / f"calls{unavailable}-{then}"
+        stub = (f'sleep() {{ :; }}\ncurl() {{ echo x >> "{calls}"; n=$(wc -l < "{calls}"); if [ "$n" -le {unavailable} ]; '
+                f'then printf 503; else printf {then}; fi; }}\n')
+        res = subprocess.run(["bash", "-euo", "pipefail", "-c", stub + function + f'agent_probe https://qa.invalid "{tmp_path}/b"'],
+                             capture_output=True, text=True, timeout=60)
+        assert res.returncode == 0, res.stderr
+        return res.stdout.strip(), len(calls.read_text().splitlines())
+
+    assert probe(0, 400) == ("400", 1)
+    assert probe(2, 400) == ("400", 3)
+    assert probe(0, 404) == ("404", 1)   # a wrong answer is not waited out
+    assert probe(99, 400) == ("503", 12)  # the login does not work: the check that follows fails

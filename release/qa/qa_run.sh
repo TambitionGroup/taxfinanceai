@@ -122,6 +122,19 @@ wait_healthz() {  # ORIGIN HEAD -> the last /healthz answer. A new Worker versio
   done
   echo "$h"
 }
+agent_probe() {  # ORIGIN FILE -> the last HTTP status; the body goes to FILE. An unsigned backup agent request. The backup
+  # secret is set last, seconds before the checks, so a first answer can still be 503 E-UNAVAILABLE (run 20261223T130737Z).
+  # So wait (at most 60 s) while it is that one; the checks judge whatever answer came last.
+  local s="" i
+  for i in $(seq 1 12); do
+    [ "$i" -eq 1 ] || sleep 5
+    s="$(curl -s --max-time 20 -o "$2" -w '%{http_code}' -X POST "$1/agent/v1/agent_backup_manifest" \
+      -H 'content-type: application/json' -d '{"set_id":null}' || true)"
+    if [ "$s" != 503 ]; then break; fi
+    echo "backup agent probe $i: 503" >&2
+  done
+  echo "$s"
+}
 
 COMMIT="${1:-}"; MODE="${2:-}"
 [ -n "$COMMIT" ] || die "usage: bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke | --intake | --rollback-rehearsal [--from <deployed commit>]]"
@@ -987,9 +1000,8 @@ else
   APP_COOKIE="$(grep -ci '^set-cookie:' "$RUN/app_status.headers" 2>/dev/null || true)"
   META="$($C -o /dev/null -w '%{http_code}' "$ORIGIN/.well-known/oauth-authorization-server" || true)"
   # WP-09a: an unsigned backup agent request reaches K3 through the tfai_backup login and is refused there (FU-1
-  # E-AGENT-MALFORMED, audited); 503 E-UNAVAILABLE would mean the backup login or its secret does not work
-  AGENT="$($C -o "$RUN/agent_probe.json" -w '%{http_code}' -X POST "$ORIGIN/agent/v1/agent_backup_manifest" \
-    -H 'content-type: application/json' -d '{"set_id":null}' || true)"
+  # E-AGENT-MALFORMED, audited); 503 E-UNAVAILABLE that stays would mean the backup login or its secret does not work
+  AGENT="$(agent_probe "$ORIGIN" "$RUN/agent_probe.json")"
   AGENT_CODE="$(jq -r '.code // empty' "$RUN/agent_probe.json" 2>/dev/null || true)"
   for i in $(seq 1 10); do
     $C -o /dev/null "$ORIGIN/healthz?n=$i" || true; $C -o /dev/null -X POST "$ORIGIN/mcp" -d '{}' || true
