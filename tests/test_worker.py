@@ -19,6 +19,7 @@ from .mcp import ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import event
+from .test_wp01_settings import TAX_NONE, account, fiscal, profile
 
 WORKER = Path(__file__).resolve().parent.parent / "worker"
 
@@ -49,6 +50,8 @@ def node_env(tmp_path_factory, bootstrapped):
     fixture["proposals"] = proposals
     fixture["binding"] = binding()
     fixture["bank_map"] = BANK_MAP
+    fixture["settings_content"] = {"profile": profile(), "tax": dict(TAX_NONE), "fiscal": fiscal(),
+                                   "accounts": [account(None, alias="Chequing two")]}
     env = dict(os.environ, TFAI_WORKER_FIXTURE=json.dumps(fixture), TFAI_WORKER_TEST_DSN=_uri(app_dsn()),
                TFAI_WORKER_SUPER_DSN=_uri(super_dsn()))
     return env
@@ -100,7 +103,7 @@ def run_node(env, *files):
 @pytest.mark.tid("T01-01", "T02-08")
 def test_worker_signin_mcp_tools_and_candidates(node_env):
     out = run_node(node_env, "test/worker.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 36" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 37" in out, out[-2000:]
 
 
 def test_worker_reads_lists_and_objects_sent_as_text(node_env):

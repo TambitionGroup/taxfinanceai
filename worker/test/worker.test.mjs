@@ -725,10 +725,23 @@ describe('UL-023 arguments sent as JSON text', () => {
       classification: { kind: 'BANK_STATEMENT', evidence: ['heading'] } };
     const item = { key: 'period_start', value: '2026-03-01', locator: { page: 1 } };
     const real = await answer('extraction_submit', { ...reading, values: [item] });
-    assert.equal(real.code, 'E-INPUT-CONFIDENCE', JSON.stringify(real));  // the list arrived: the next check answers
+    assert.equal(real.code, 'E-NOT-FOUND', JSON.stringify(real));  // the list passed: the next check, the source, answers
     assert.deepEqual(await answer('extraction_submit', { ...reading, classification: JSON.stringify(reading.classification),
       values: JSON.stringify([item]) }), real);
     assert.equal((await answer('extraction_submit', { ...reading, values: '[{' })).code, 'E-INPUT-VALUES');
+  });
+  test('a settings version sent as text is stored as the same content as the real form', async () => {
+    const st = await answer('settings_get', {});
+    const content = structuredClone(FX.settings_content);
+    content.accounts[0].account_id = st.accepted.content.accounts[0].account_id;
+    const LATER = ['ledger/F-090', 'ledger/F-096', 'ledger/F-097', 'ledger/F-098'];
+    const sent = (c, u) => answer('settings_submit', { base_version_no: st.current_version_no, content: c, unresolved: u });
+    const text = await sent(JSON.stringify(content), JSON.stringify(LATER));
+    assert.equal(text.ok, true, JSON.stringify(text));
+    assert.equal(text.settings.state, 'PENDING_CONFIRMATION');
+    assert.equal(text.settings.content.accounts[0]['F-060'], 'Chequing two');
+    const again = await answer('settings_submit', { base_version_no: text.settings.version_no, content, unresolved: LATER });
+    assert.deepEqual([again.ok, again.settings?.content_sha256], [true, text.settings.content_sha256], JSON.stringify(again));
   });
   test('a mapping and the reconciliation rules sent as text are taken', async () => {
     const m = await answer('mapping_create', { kind: 'STATEMENT', spec: JSON.stringify(FX.bank_map) });
