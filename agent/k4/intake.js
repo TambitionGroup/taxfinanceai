@@ -62,6 +62,8 @@ var TFAI_IN = {
   MAX_SIZE: 20971520,         // 20 MiB (FU-2; K3 E-FMT-SIZE)
   EXPORT_LIMIT: 10485760,     // Drive export limit, 10 MB (FU-25 (3) N3) [TO VERIFY in V-18]
   ITEMS: 100,                 // listing items per progress call
+  FOLDER_DEPTH: 6,            // levels of folders below the Inbox root (FU-2, OD-079)
+  FOLDERS: 200,               // folders read per request; one not read is shown as a failed item, never passed over
   ROUNDS: 6,                  // end-of-run rechecks (a nested container is read in a later round)
   FOLDER: 'application/vnd.google-apps.folder',
   NATIVE_PREFIX: 'application/vnd.google-apps.',
@@ -363,6 +365,37 @@ function inChain_(ctx, parentId) {
 }
 
 // ------------------------------------------------------------------------------------------ one request
+// Every file below the Inbox root and the path of its folder ('2026/banking'; '' directly in the Inbox), level by level.
+// A shortcut to a folder is not followed (it is not a folder). A folder below the last level, or beyond the number read
+// per request, is returned as a failed item. null: no time left, the next run starts the listing again.
+function inWalk_(ctx, roots, top) {
+  var out = { files: [], unread: [] };
+  var queue = [{ id: top, path: '', depth: 0 }];
+  for (var n = 0; n < queue.length; n++) {
+    if (inLeft_(ctx) < TFAI_IN.FILE_MS) return null;
+    var at = queue[n];
+    inList_(at.id, null).forEach(function (x) {
+      if (x.mimeType !== TFAI_IN.FOLDER) {
+        x.folder = at.path;
+        out.files.push(x);
+        return;
+      }
+      if (roots.inventory.indexOf(x.id) >= 0) return;  // a registered folder has its own listing
+      var name = String(x.name || '').replace(/\//g, '_');
+      var deep = at.depth >= TFAI_IN.FOLDER_DEPTH;
+      if (!deep && queue.length <= TFAI_IN.FOLDERS) {
+        queue.push({ id: x.id, path: at.path ? at.path + '/' + name : name, depth: at.depth + 1 });
+        return;
+      }
+      var it = { file_id: x.id, revision: 'folder', kind: 'FILE', name: name, step: 'LISTED', state: 'FAILED',
+                 error_code: deep ? 'E-INTAKE-FOLDER-DEPTH' : 'E-INTAKE-FOLDER-COUNT' };
+      if (at.path) it.folder = at.path;
+      out.unread.push(it);
+    });
+  }
+  return out;
+}
+
 function inRequest_(ctx, roots, req) {
   var res = { request_id: req.request_id, scope: req.scope, listed: 0, registered: 0, already: 0, rejected: 0,
               retry: 0, failed: 0, skipped: 0, reports: 0, codes: [], state: null };
@@ -380,10 +413,21 @@ function inRequest_(ctx, roots, req) {
     res.state = inProgress_(ctx, req, [], 'DONE').request.state;
     return res;
   }
-  // INBOX, and YEARLY:<year> (its window is R1b, WP-04): the direct children of the Inbox root
-  var files = inList_(job.inbox, null).filter(function (f) { return f.mimeType !== TFAI_IN.FOLDER; });
+  // INBOX, and YEARLY:<year> (its window is R1b, WP-04): every file below the Inbox root, with its folder
+  var tree = inWalk_(ctx, roots, job.inbox);
+  if (!tree) {
+    res.state = inProgress_(ctx, req, [], 'PARTIAL').request.state;
+    return res;
+  }
+  for (var u = 0; u < tree.unread.length; u += TFAI_IN.ITEMS) {
+    inProgress_(ctx, req, tree.unread.slice(u, u + TFAI_IN.ITEMS), 'RUNNING');
+  }
+  tree.unread.forEach(function (x) {
+    res.failed += 1;
+    if (res.codes.indexOf(x.error_code) < 0) res.codes.push(x.error_code);
+  });
   var items = [];
-  files.forEach(function (f) {
+  tree.files.forEach(function (f) {
     var native = String(f.mimeType || '').indexOf(TFAI_IN.NATIVE_PREFIX) === 0;
     var rev = native ? 'version:' + String(f.version || '') : String(f.headRevisionId || '');
     if (!TFAI_IN.ID_RE.test(f.id) || !TFAI_IN.REV_RE.test(rev) || rev === 'version:') {
@@ -399,8 +443,10 @@ function inRequest_(ctx, roots, req) {
   for (var i = 0; i < items.length; i += TFAI_IN.ITEMS) {
     var batch = items.slice(i, i + TFAI_IN.ITEMS);
     var p = inProgress_(ctx, req, batch.map(function (f) {
-      return { file_id: f.id, revision: f.revision, kind: f.native ? 'NATIVE' : 'FILE', name: String(f.name || ''),
-               step: 'LISTED', state: 'PENDING' };
+      var it = { file_id: f.id, revision: f.revision, kind: f.native ? 'NATIVE' : 'FILE', name: String(f.name || ''),
+                 step: 'LISTED', state: 'PENDING' };
+      if (f.folder) it.folder = f.folder;
+      return it;
     }), 'RUNNING');
     var states = {};
     p.items.forEach(function (it) { states[it.file_id + '\n' + it.revision] = it.state; });

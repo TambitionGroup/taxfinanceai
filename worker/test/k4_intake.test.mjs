@@ -244,6 +244,47 @@ test('Process Inbox registers files by the H-2 path and Google files from their 
   assert.ok(!logs.join('\n').includes('bank statement') && !logs.join('\n').includes('Board minutes'));
 });
 
+test('folders below the Inbox: every level is read, the folder kept as a hint; a folder too deep is shown, not passed over', async () => {
+  const year = drive.mkdir(INBOX.b, '2026');
+  const inc = drive.mkdir(year, '27-Invoices-Income');
+  const bank = drive.mkdir(year, 'Banking');
+  const odd = drive.mkdir(INBOX.b, 'Misc/old');  // a name with a slash is one folder
+  const files = {
+    top: drive.mkfile(INBOX.b, 'top.pdf', pdf('b top'), { mimeType: 'application/pdf' }),
+    inc: drive.mkfile(inc, 'invoice 1.pdf', pdf('b invoice'), { mimeType: 'application/pdf' }),
+    bank: drive.mkfile(bank, 'statement.pdf', pdf('b statement'), { mimeType: 'application/pdf' }),
+    odd: drive.mkfile(odd, 'letter.pdf', pdf('b letter'), { mimeType: 'application/pdf' }),
+  };
+  drive.mkfile(bank, 'shortcut to a folder', '', { mimeType: 'application/vnd.google-apps.shortcut' });
+  let deep = odd;
+  for (let i = 2; i <= 7; i++) deep = drive.mkdir(deep, `level ${i}`);
+  drive.mkfile(deep, 'too deep.pdf', pdf('b deep'), { mimeType: 'application/pdf' });
+  const id = await request('b');
+  const { res } = run();
+  const r = res.requests.find((x) => x.request_id === id);
+  assert.deepEqual([r.registered, r.state], [4, 'DONE'], JSON.stringify(r));
+  assert.ok(r.codes.includes('E-INTAKE-FOLDER-DEPTH'));
+  const by = Object.fromEntries((await q("SELECT file_id, folder FROM tfai_intake_item WHERE request_id = $1 AND outcome = 'REGISTERED'",
+    [id])).map((x) => [x.file_id, x.folder]));
+  assert.deepEqual(by, { [files.top]: '', [files.inc]: '2026/27-Invoices-Income', [files.bank]: '2026/Banking', [files.odd]: 'Misc_old' });
+  assert.deepEqual(await q("SELECT file_id, folder, state FROM tfai_intake_item WHERE request_id = $1 AND error_code = 'E-INTAKE-FOLDER-DEPTH'",
+    [id]), [{ file_id: deep, folder: 'Misc_old/level 2/level 3/level 4/level 5/level 6', state: 'FAILED' }]);
+  // what the page and the AI read: the folders with the year and the kind of their names, and the folder of a source
+  const st = await owner('b', 'intake_status', {});
+  const hint = Object.fromEntries(st.request.folders.map((f) => [f.folder, [f.year, f.kind, f.registered]]));
+  assert.deepEqual([hint['2026/27-Invoices-Income'], hint['2026/Banking'], hint.Misc_old],
+    [[2026, 'INVOICE_INCOME', 1], [2026, 'BANKING', 1], [null, null, 1]]);
+  const src = (await owner('b', 'source_list', {})).sources.find((s) => s.inbox_file_id === files.inc);
+  assert.deepEqual(src.inbox_folder, { path: '2026/27-Invoices-Income', year: 2026, kind: 'INVOICE_INCOME' });
+  // a second request reads the folders again and registers nothing twice
+  const again = await request('b');
+  const r2 = run().res.requests.find((x) => x.request_id === again);
+  assert.deepEqual([r2.registered, r2.state], [0, 'DONE'], JSON.stringify(r2));
+  drive.items.get(year).trashed = true;  // the later tests count the files directly in this Inbox
+  drive.items.get(odd).trashed = true;
+  drive.items.get(files.top).trashed = true;
+});
+
 test('a second request skips what is registered; an edited Inbox file is refused as changed, its source kept', async () => {
   drive.edit(F.ledger, 'date,amount\n2026-11-01,10.00\n2026-11-02,20.00\n');
   const before = { copies: drive.copies, exports: drive.exports.length };

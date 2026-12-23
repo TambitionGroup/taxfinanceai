@@ -25,7 +25,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "intake.js"
-NODE_TESTS = 11
+NODE_TESTS = 12
 
 
 @pytest.fixture(scope="module")

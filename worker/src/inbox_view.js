@@ -54,11 +54,32 @@ function rootsHtml(s) {
       + '(<code>drive_root_request</code>) and the automation agent checks them at its next run.</p>');
 }
 
+const ITEM_TEXT = {
+  'E-INTAKE-FOLDER-DEPTH': 'This folder lies more than 6 levels below the Inbox and was not read. Move it up',
+  'E-INTAKE-FOLDER-COUNT': 'This folder was not read: one request reads 200 folders. Join small folders',
+};
+const KIND_TEXT = {
+  BANKING: 'Bank and card statements', INVESTMENT: 'Investment statements', INVOICE_INCOME: 'Invoices to customers',
+  INVOICE_EXPENSE: 'Invoices from suppliers', LEDGER_REPORT: 'Ledger reports', TIMESHEET_PAYROLL: 'Timesheets and payroll',
+  CORPORATION: 'Company documents', CPA_REPORT: 'Reports from the CPA', CRA_REPORT: 'Letters and reports from CRA',
+};
+
+// The folders of the Inbox (OD-079): how many documents each one holds and what its name says about them
+function foldersHtml(folders) {
+  if (!folders?.some((f) => f.folder)) return '';
+  const rows = folders.map((f) => `<tr><td>${escapeHtml(f.folder || 'Directly in the Inbox')}</td><td>${escapeHtml(f.year ?? '')}</td>`
+    + `<td>${escapeHtml(KIND_TEXT[f.kind] ?? (f.folder ? 'Not told by the name' : ''))}</td><td class="num">${escapeHtml(f.files)}</td>`
+    + `<td class="num">${escapeHtml(f.registered)}</td><td class="num">${escapeHtml(f.refused + f.failed)}</td></tr>`).join('');
+  return '<h3>Folders</h3><table><tr><th>Folder</th><th>Year</th><th>Documents by the folder name</th><th class="num">Files</th>'
+    + `<th class="num">Registered</th><th class="num">Refused or failed</th></tr>${rows}</table>`
+    + '<p>The year and the kind come from the folder names. Each document itself decides its period and its type.</p>';
+}
+
 function requestHtml(r, csrf, cid) {
   if (!r) return '<h2>Last intake</h2><p>No intake yet.</p>';
-  const items = (r.items ?? []).map((i) => `<tr><td>${escapeHtml(i.name || i.file_id)}</td>`
+  const items = (r.items ?? []).map((i) => `<tr><td>${escapeHtml(i.name || i.file_id)}</td><td>${escapeHtml(i.folder || 'Inbox')}</td>`
     + `<td>${escapeHtml(words(i.step))}</td><td>${escapeHtml(words(i.state))}</td>`
-    + `<td>${escapeHtml(words(i.outcome ?? i.error_code ?? ''))}</td></tr>`).join('');
+    + `<td>${escapeHtml(ITEM_TEXT[i.error_code] ?? words(i.outcome ?? i.error_code ?? ''))}</td></tr>`).join('');
   const open = OPEN.has(r.state);
   return `<h2>${open ? 'Intake now' : 'Last intake'}</h2><p>Requested ${escapeHtml(when(r.requested_at))}: `
     + `${escapeHtml(STATE_TEXT[r.state] ?? r.state)}${r.last_error ? `, last error ${escapeHtml(r.last_error)}` : ''}. `
@@ -66,7 +87,8 @@ function requestHtml(r, csrf, cid) {
     + `${escapeHtml(r.files_failed)} failed.</p>`
     + (r.process_now ? '<p class="notice warn">Intake waiting: run <em>Process now</em> (<code>tfaiIntakeProcessNow</code>) in the automation agent\'s script editor.'
       + '</p>' : '')
-    + (items ? '<table><tr><th>Document</th><th>Step</th><th>State</th><th>Result</th></tr>'
+    + foldersHtml(r.folders)
+    + (items ? '<table><tr><th>Document</th><th>Folder</th><th>Step</th><th>State</th><th>Result</th></tr>'
       + `${items}</table>` : '<p>No document listed yet.</p>')
     + (open ? button('/app/intake/cancel', csrf, cid, 'Cancel this request', hidden('request_id', r.request_id), 'no', true) : '');
 }
@@ -89,7 +111,7 @@ export function inboxHtml(s, csrf, cid) {
     body: `<section class="panel"><div class="row">${act}<a class="button quiet" href="/app/c/${escapeHtml(cid)}/inbox">${icon('refresh')}Refresh</a></div>`
       + `<p>${bound ? `The automation agent is connected${bound.webapp_registered ? '' : '; its web app is not registered yet, so a request '
         + 'waits for the agent\'s own run or <em>Process now</em>'}.` : 'No automation agent is connected to this company yet.'} `
-      + 'Process Inbox registers the documents in the company\'s Inbox folder and keeps a verified copy in the Processed folder.</p>'
+      + 'Process Inbox registers the documents in the company\'s Inbox folder and all folders below it, and keeps a verified copy in the Processed folder.</p>'
       + `${rootsHtml(s)}</section>${requestHtml(s.request, csrf, cid)}${reportsHtml(s)}`,
   };
 }
