@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-DSN-U2-001 |
-| Revision | 0.4 (2026-12-23): folder layouts found in use (UL-021, UL-022). Rev 0.3: reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
+| Revision | 0.5 (2026-12-23): look binding for the whole PWA (OD-081). Rev 0.4: folder layouts found in use (UL-021, UL-022). Rev 0.3: reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
 | Status | PROPOSED. Not authorized for implementation, not independently reviewed |
-| Basis | OD-078, OD-079, OD-080; usage issues UL-013 to UL-022 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
+| Basis | OD-078 to OD-081; usage issues UL-013 to UL-022 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
 | Changes nothing in | Calculations, reconciliation, ledger import, backup format, the rule that nothing is posted, paid or filed |
 
 ## 1. Purpose
@@ -89,7 +89,7 @@ The database stays the authority: no server rule is removed or relaxed, except t
 
 One style sheet for all pages, following the palette and typography of FSD 1.0 FU-11: walnut ground, ivory text, antique brass for actions and rules, green and burgundy for states, serif headings, sans-serif body, aligned figures. Totals carry the accountant's double rule. A company menu replaces the separate links.
 
-Reference look: of the two sample screens (Inbox, Settings) the Owner chose the second, Settings (2026-12-23 20:13 UTC). Builder reading: its framed fields in two columns, the message under each field, the state colours and the burgundy notice bar are the pattern for every page, the Inbox page included.
+Reference look: of the two sample screens (Inbox, Settings) the Owner chose the second, Settings, and made it binding for every web view and for all screens of the PWA (OD-081, 2026-12-23 20:13 and 20:16 UTC). Its framed fields in two columns, the message under each field, the state colours and the burgundy notice bar are the pattern for every page, the Inbox page included.
 
 The fonts (EB Garamond and Source Sans 3, SIL Open Font License) are served by the Worker itself; the content security policy keeps `default-src 'self'` and no outside host is contacted. Text contrast is at least 4.5:1, every control works by keyboard, and the pages work on a tablet and a telephone. The Chinese/English switch and the installable app stay with the PWA (WP-08); the PWA uses the same style sheet.
 
