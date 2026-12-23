@@ -82,7 +82,7 @@ The paragraphs above and the next one authorize nothing by themselves; the autho
 
 | Step | State on 2026-12-23 |
 |---|---|
-| 6 | The Owner reported it done (14:07 UTC). Its closing line `U1_TEXT_OK` has not been shown to the builder, so the result is not confirmed |
+| 6 | Done by the Owner, who reported the closing line `U1_TEXT_OK` (14:58 UTC). The builder has not read the decision in the database |
 | 7 | Done for Claude, with one check left out. The Owner removed and added the connector. The builder read through it: one company, the synthetic test company, no source and no intake request, backup sets as before. The Owner asked a new Claude conversation, which quoted the descriptions of `extraction_submit` (with `page_count`) and `ledger_report_import` (with `record_id`); they are those of `cf7cb65`. ChatGPT answered from the pasted text and not from its own connector, so its list is not confirmed. NOT_EXECUTED: the comparison of all tool names, because the builder's session still held the list of before the update |
 | 8 | Open: checked on the morning of 2026-12-24, and on 2026-12-25 for the release of that set |
 | 9 | The builder updated the files of the operations project. The Owner replaces them there |
