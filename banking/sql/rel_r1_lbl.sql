@@ -25,10 +25,31 @@
 --   to -011          prints a balance only, the account "Opening Balance Equity", the caption of a balance change.
 --   REL-R1-CLR-012   each label is read once.
 --
+-- and after the review TFAI-RR-REL-R1-013 (REL-R1-SNT-001 to -012, build note section 17):
+--
+--   REL-R1-SNT-001   a row that says both closing balance and net movement: its debit and credit are the movement.
+--   REL-R1-SNT-002   two currencies, spans or pages in the label of an opening or closing balance without the word total.
+--   REL-R1-SNT-003   right labels and reports that were refused: "the three month period", "all transactions", "totals and ending
+--   to -009, -012    balance", the total of a report of one account in credit, an account's balance carried over a page break without
+--                    its name, "current period change".
+--
 -- No table, column, role or tool parameter changes. Schema head 44. Reversible at any time.
 
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
+
+-- the spans of time that a label names, each once: YEAR, QUARTER, MONTH, WEEK, PERIOD (REL-R1-CLR-004). "The three month period" is
+-- one, and "period 3", "year 2026" or "month end" is a name, not a span (REL-R1-SNT-003). p_text: lower case, without punctuation
+CREATE FUNCTION public.tfai_printed_total_spans(p_text text) RETURNS text[]
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT ARRAY(SELECT DISTINCT upper(m[1]) FROM regexp_matches(regexp_replace(regexp_replace(replace(replace(p_text, '#Y', 'year'), '#D', 'period'),
+    '\m(year|quarter|month|week)s? (period)\M|\m(year|quarter|month|week) end\M', '\2', 'g'),
+    '(?<!\m(this|the) )(?<!\mcurrent )\m(year [0-9]{4}|(quarter|month|week|period) [0-9]{1,2})\M', ' ', 'g'),
+    '\m(year|quarter|month|week|period)\M', 'g') m)
+$fn$;
+REVOKE ALL ON FUNCTION public.tfai_printed_total_spans(text) FROM PUBLIC;
 
 -- one cell of a total row, as in rel_r1_tck.sql, and what it says beside its scope: {dir, span, pop, last: of so many pages}
 CREATE OR REPLACE FUNCTION public.tfai_printed_total_read(p_text text) RETURNS jsonb
@@ -65,8 +86,8 @@ BEGIN
   l := regexp_replace(regexp_replace(l, '\m(year to date|ytd)\M', '#Y', 'g'), '\mperiod to date\M', '#D', 'g');
   l := regexp_replace(regexp_replace(l, '\mto date\M', '#U', 'g'), '\m(running|cumulative)\M', '#R', 'g');
   l := regexp_replace(l, '\m(((whole|entire|full) )?(general )?(report|ledger)|grand|overall|final)\M', '#G', 'g');
-  l := regexp_replace(regexp_replace(l, '\mall accounts\M', '#1', 'g'), '\mall (customers|clients|debtors)\M', '#2', 'g');
-  l := regexp_replace(regexp_replace(l, '\mall (suppliers|vendors|creditors)\M', '#3', 'g'), '\mall (pages|sections|groups)\M', '#L', 'g');
+  l := regexp_replace(regexp_replace(l, '\mall (of )?(the )?accounts\M', '#1', 'g'), '\mall (of )?(the )?(customers|clients|debtors)\M', '#2', 'g');
+  l := regexp_replace(regexp_replace(l, '\mall (of )?(the )?(suppliers|vendors|creditors)\M', '#3', 'g'), '\mall (pages|sections|groups)\M', '#L', 'g');
   v_last := substring(l FROM '\mpage(?: (?:no|number))? [0-9]+ of ([0-9]+)\M');
   v_page := substring(l FROM '\mpage(?: (?:no|number))? ([0-9]+)\M');
   l := regexp_replace(l, '\mpage( (no|number))?( [0-9]+( of [0-9]+)?)?\M', '#P', 'g');
@@ -82,10 +103,9 @@ BEGIN
     RETURN NULL;
   END IF;
   -- REL-R1-CLR-004, -006: one span of time, one currency, a page that can be, and no word that is left hanging
-  v_spans := ARRAY(SELECT DISTINCT upper(m[1]) FROM regexp_matches(replace(replace(l, '#Y', 'year'), '#D', 'period'),
-                                                                    '\m(year|quarter|month|week|period)\M', 'g') m);
+  v_spans := public.tfai_printed_total_spans(l);
   l := regexp_replace(l, '\m((this|the|current) )?(year|quarter|month|week|period)\M', ' ', 'g');
-  v_all := l ~ '\mall\M';
+  v_all := l ~ '\mall( of)?( the)? *(#|$)';  -- REL-R1-SNT-004: "all transactions" is the report
   IF cardinality(v_spans) > 1 OR l ~ '\mcad\M.*\musd\M|\musd\M.*\mcad\M' OR v_page::numeric < 1 OR v_last::numeric < v_page::numeric
      OR l ~ '#[ST]' AND l ~ '\m(to|from|by) *$' THEN
     RETURN NULL;
@@ -116,13 +136,13 @@ END
 $fn$;
 
 -- the words of an undated row that say opening or closing balance and do not mean one (REL-R1-CLR-010 and -011): the account
--- "Opening Balance Equity", and the caption that explains a balance change
+-- "Opening Balance Equity"; and what else a balance change is called (REL-R1-SNT-012)
 CREATE FUNCTION public.tfai_ledger_label(p_text text) RETURNS text
 LANGUAGE sql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
   SELECT regexp_replace(regexp_replace(p_text, '\m(opening) (balance equity)\M', '\1-\2', 'gi'),
-    '\m(the )?difference between (the )?(starting|opening|beginning)( balances?)? and (the )?(ending|closing) balances?\M', 'Balance change', 'gi')
+    '\m((the )?difference between (the )?(starting|opening|beginning)( balances?)? and (the )?(ending|closing) balances?|(net|(current )?period) change)\M', 'Balance change', 'gi')
 $fn$;
 REVOKE ALL ON FUNCTION public.tfai_ledger_label(text) FROM PUBLIC;
 
@@ -189,7 +209,9 @@ REVOKE ALL ON FUNCTION public.tfai_printed_total_place(jsonb, jsonb, jsonb) FROM
 --   OPEN, CLOSE   the balance; debit and credit beside it are the entries' (with or without the opening balance) or the balance
 --                 itself, on one side. An opening balance names its account; a closing balance without one is that of the account
 --                 above it, and with the word total also the closing balances, debit less credit, of all accounts. The rest of the
---                 label agrees: no other total, not brought forward to a closing or carried forward from an opening balance
+--                 label agrees: no other total, not brought forward to a closing or carried forward from an opening balance, no
+--                 two currencies, spans of time or pages (REL-R1-SNT-002). Beside a movement in the same label, debit and credit are
+--                 the movement (REL-R1-SNT-001); "totals and ending balance" says that they are the entries'
 --   NET           the balance column is the closing less the opening balance; debit and credit are each those of the entries, or
 --                 one of them is the difference and the other is zero or blank. With the word total also that of all entries
 --   TOTAL         the balance column is the closing balance or the movement of its account, the movement in its own row, for a page
@@ -227,12 +249,16 @@ DECLARE
   v_shown boolean;
   v_move boolean;
   v_ok boolean;
+  l text;
 BEGIN
   FOR v_each IN SELECT e.value::bigint AS v, CASE p_sides ->> e.key WHEN 'DEBIT' THEN '{1}' WHEN 'CREDIT' THEN '{-1}' ELSE '{1,-1}' END::int[] AS s
                   FROM jsonb_each_text(p_ends) e WHERE e.value IS DISTINCT FROM '0' LOOP
     v_all := ARRAY(SELECT DISTINCT q.t + v_each.v * k.s FROM unnest(v_all) q(t), unnest(v_each.s) k(s));
     IF cardinality(v_all) > 256 OR v_each.v IS NULL THEN v_all := '{}'; END IF;  -- too many to say anything
   END LOOP;
+  IF (SELECT count(*) FROM jsonb_object_keys(p_opens || p_ends || v_sums)) = 1 THEN  -- REL-R1-SNT-008: the report of one account
+    v_all := v_all || ARRAY(SELECT e.value::bigint FROM jsonb_each_text(p_ends) e WHERE e.value IS NOT NULL);
+  END IF;
   FOR x IN SELECT q.x FROM jsonb_array_elements(p_prints) q(x) ORDER BY (q.x ->> 'row')::int LOOP
     v_row := (x ->> 'row')::int;
     v_what := x ->> 'what';
@@ -246,6 +272,15 @@ BEGIN
     v_try := false;
     -- two of the three words: only movements beside the closing balance, each in its own columns
     IF jsonb_array_length(x -> 'says') > 1 AND NOT (x -> 'says' = '["CLOSE", "NET"]' AND v_dr IS NOT NULL AND v_bal IS NOT NULL) THEN RETURN v_row; END IF;
+    IF v_what IN ('OPEN', 'CLOSE') THEN  -- REL-R1-SNT-002; "period 3 of the year 2026" and "the three month period" are one span each
+      l := (SELECT string_agg(regexp_replace(lower(c.t), '[[:space:][:punct:]]+', ' ', 'g'), ' ; ' ORDER BY c.o)
+              FROM jsonb_array_elements_text(x -> 'cells') WITH ORDINALITY c(t, o) WHERE c.o IS DISTINCT FROM p_at);
+      IF l ~ '\mcad\M.*\musd\M|\musd\M.*\mcad\M|\m(previous|prior|last)\M.*\mnext\M|\mnext\M.*\m(previous|prior|last)\M|\mpage( (no|number))? [0-9]+\M.*\mpage( (no|number))? [0-9]+\M'
+         OR EXISTS (SELECT 1 FROM regexp_matches(l, '\mpage(?: (?:no|number))? ([0-9]+)(?: of ([0-9]+))?\M', 'g') m WHERE m[1]::numeric < 1 OR m[2]::numeric < m[1]::numeric)
+         OR cardinality(public.tfai_printed_total_spans(l)) > 1 THEN
+        RETURN v_row;
+      END IF;
+    END IF;
     IF v_what = 'CLOSE' AND v_claim ->> 'dir' = 'IN' OR v_claim ->> 'kind' = 'OTHER' THEN RETURN v_row; END IF;
     IF v_what IN ('OPEN', 'CLOSE') AND NOT (a IS NULL AND (x ->> 'total')::boolean) AND EXISTS (
          SELECT 1 FROM jsonb_array_elements_text(x -> 'cells') t WHERE regexp_replace(lower(t), '[[:space:][:punct:]]+', ' ', 'g') ~ c_says) THEN
@@ -259,20 +294,27 @@ BEGIN
       END IF;
       a := coalesce(a, v_claim ->> 'account');
     END IF;
+    -- REL-R1-SNT-006: the amount and the balance of the account above, without its name
+    CONTINUE WHEN p_net AND v_what = 'CLOSE' AND a IS NULL AND v_claim ->> 'kind' IN ('PLAIN', 'SUBTOTAL', 'OWN') AND v_claim ->> 'account' IS NULL
+      AND jsonb_array_length(x -> 'says') = 1 AND v_bal = (p_ends ->> (x ->> 'above'))::bigint
+      AND v_flow = (v_sums -> (x ->> 'above') ->> 0)::bigint - (v_sums -> (x ->> 'above') ->> 1)::bigint;
     IF v_what IN ('TOTAL', 'NET') AND v_claim IS NOT NULL OR v_what = 'CLOSE' AND a IS NULL AND (x ->> 'total')::boolean THEN
       v_kind := coalesce(x ->> 'kind', v_claim ->> 'kind');
       a := CASE WHEN x ? 'kind' THEN x ->> 'of' ELSE v_claim ->> 'account' END;
-      CONTINUE WHEN x ? 'kind' AND v_bal IS NULL AND (v_what = 'TOTAL' OR v_what = 'NET' AND a IS NULL);  -- its debit and credit are compared already
+      CONTINUE WHEN x ? 'kind' AND v_bal IS NULL AND (v_what = 'TOTAL' OR v_what = 'NET' AND a IS NULL OR
+        EXISTS (SELECT 1 FROM jsonb_array_elements_text(x -> 'cells') t WHERE t ~* '\mtotals? and (the )?(ending|closing) balance'));  -- its debit and credit are compared already
       IF NOT x ? 'kind' AND v_flow <> v_bal THEN RETURN v_row; END IF;
       v_bal := coalesce(v_bal, CASE WHEN v_what <> 'NET' OR a IS NULL THEN v_flow END);
-      IF v_kind = 'RUNNING' AND v_what = 'TOTAL' AND (p_opens ? (x ->> 'account') OR v_sums ? (x ->> 'account')) THEN
-        -- REL-R1-CLR-009: an account's balance carried over a page break
-        a := x ->> 'account';
+      v_shown := x ->> 'account' = '';
+      IF v_kind = 'RUNNING' AND v_what = 'TOTAL' AND (NOT v_shown OR a IS NULL) AND (p_opens || v_sums) ? coalesce(nullif(x ->> 'account', ''), x ->> 'above') THEN
+        -- REL-R1-CLR-009, REL-R1-SNT-009: an account's balance carried over a page break, that of the account above without a name
+        a := coalesce(nullif(x ->> 'account', ''), x ->> 'above');
         SELECT coalesce(sum((y ->> 'dr')::bigint - (y ->> 'cr')::bigint), 0) INTO v_net
           FROM jsonb_array_elements(p_rows) y WHERE y ->> 'account' = a AND (y ->> 'row')::int < v_row;
         v_open := (p_opens ->> a)::bigint;
-        CONTINUE WHEN v_open IS NULL OR v_bal = v_open + CASE p_sides ->> a WHEN 'CREDIT' THEN -v_net ELSE v_net END OR x ? 'kind' AND v_bal = v_flow;
-        RETURN v_row;
+        CONTINUE WHEN v_open IS NULL AND NOT v_shown OR v_bal = v_open + CASE p_sides ->> a WHEN 'CREDIT' THEN -v_net ELSE v_net END OR x ? 'kind' AND v_bal = v_flow;
+        IF NOT v_shown THEN RETURN v_row; END IF;
+        a := NULL;
       END IF;
       IF a IS NULL AND (v_kind IN ('PLAIN', 'SUBTOTAL', 'OWN') OR v_kind = 'NAMED' AND coalesce(v_claim -> 'names' ? (x ->> 'above'), false))
          AND NOT x ? 'kind' THEN
@@ -289,6 +331,10 @@ BEGIN
     v_side := CASE p_sides ->> a WHEN 'DEBIT' THEN 1 WHEN 'CREDIT' THEN -1 END;
     v_d := coalesce((v_sums -> a ->> 0)::bigint, 0);
     v_c := coalesce((v_sums -> a ->> 1)::bigint, 0);
+    IF jsonb_array_length(x -> 'says') > 1 AND a IS NOT NULL
+       AND (v_dr = v_d AND v_cr = v_c OR (v_dr = 0 OR v_cr = 0) AND v_flow = v_d - v_c) IS NOT TRUE THEN  -- REL-R1-SNT-001
+      RETURN v_row;
+    END IF;
     v_move := coalesce(v_bal = v_close - v_open, true)
       AND coalesce(v_dr = v_d AND v_cr = v_c OR (v_dr = 0 OR v_cr = 0) AND v_flow = v_d - v_c, true);
     IF v_kind IS NOT NULL AND NOT (v_what = 'NET' AND a IS NOT NULL AND NOT v_try) THEN
@@ -318,7 +364,7 @@ BEGIN
     v_ok := CASE v_what
       WHEN 'OPEN' THEN v_dr IS NULL OR v_shown OR v_dr = 0 AND v_cr = 0 OR v_bal IS NULL AND (v_dr = 0 OR v_cr = 0)
       WHEN 'CLOSE' THEN coalesce(v_bal = v_close, true) AND (
-        v_dr IS NULL OR v_shown OR x ? 'kind'
+        v_dr IS NULL OR v_shown OR x ? 'kind' OR jsonb_array_length(x -> 'says') > 1
         OR p_net AND v_flow IN (v_d - v_c, v_d - v_c + v_side * v_open)
         OR NOT p_net AND (v_dr = v_d AND v_cr = v_c
                           OR v_dr = v_d + greatest(v_side * v_open, 0) AND v_cr = v_c + greatest(-v_side * v_open, 0)))
@@ -367,7 +413,7 @@ $a$],
     ['public.tfai_ledger_report_import_do(uuid, bigint, jsonb)', $a$      IF v_date IS NULL THEN
         -- an undated row$a$,
      $a$      IF v_date IS NULL THEN
-        IF array_to_string(v_f, ' ') ~* 'opening balance equity|difference between' THEN  -- REL-R1-CLR-010 and -011
+        IF array_to_string(v_f, ' ') ~* 'opening balance equity|difference between|(net|period) change' THEN  -- REL-R1-CLR-010, -011, REL-R1-SNT-012
           v_f := ARRAY(SELECT public.tfai_ledger_label(q.x) FROM unnest(v_f) WITH ORDINALITY q(x, o) ORDER BY q.o);
         END IF;
         -- an undated row$a$],

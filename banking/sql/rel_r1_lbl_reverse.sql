@@ -181,7 +181,7 @@ $a$,
      $a$ THEN v_tk := 'PLAIN'; END IF;
 $a$],
     ['public.tfai_ledger_report_import_do(uuid, bigint, jsonb)', $a$      IF v_date IS NULL THEN
-        IF array_to_string(v_f, ' ') ~* 'opening balance equity|difference between' THEN  -- REL-R1-CLR-010 and -011
+        IF array_to_string(v_f, ' ') ~* 'opening balance equity|difference between|(net|period) change' THEN  -- REL-R1-CLR-010, -011, REL-R1-SNT-012
           v_f := ARRAY(SELECT public.tfai_ledger_label(q.x) FROM unnest(v_f) WITH ORDINALITY q(x, o) ORDER BY q.o);
         END IF;
         -- an undated row$a$,
@@ -228,7 +228,8 @@ END
 $do$;
 
 DROP FUNCTION public.tfai_ledger_figure_doubt(jsonb, jsonb, jsonb, jsonb, jsonb, boolean, int, jsonb, jsonb),
-  public.tfai_printed_total_place(jsonb, jsonb, jsonb), public.tfai_ledger_row_says(text[], boolean), public.tfai_ledger_label(text);
+  public.tfai_printed_total_place(jsonb, jsonb, jsonb), public.tfai_ledger_row_says(text[], boolean), public.tfai_ledger_label(text),
+  public.tfai_printed_total_spans(text);
 
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;

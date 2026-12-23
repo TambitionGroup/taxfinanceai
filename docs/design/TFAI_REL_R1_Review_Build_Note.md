@@ -373,15 +373,15 @@ The builder ran the reviewer's 68 cases before the correction (57 failed) and af
 |---|---|
 | REL-R1-CLR-001 BLOCKING: the labels of LBL-001 are not read in the row of an opening or a closing balance | Read there as well: the cells that speak of a total, or of where a balance comes from or goes to. A total of something else, "brought forward" at a closing balance, "carried forward" at an opening one, and two words that differ refuse the row |
 | REL-R1-CLR-002 MAJOR: the place of a total that prints only a balance is not checked | `tfai_printed_total_place` checks every total row that prints a figure, in a ledger, an aging report and a trial balance. A total carried forward as the first row of a page is refused too |
-| REL-R1-CLR-003 BLOCKING: with the word total, "balance change" or "closing balance" does not decide the figure | They decide it with or without that word (`tfai_ledger_row_says`): a movement is compared with the movement only, a closing balance with the closing balances only. The movement of an account on one side is accepted in both forms. "Total net change", "Total activity" and "Total closing" are read in the same way |
+| REL-R1-CLR-003 BLOCKING: with the word total, "balance change" or "closing balance" does not decide the figure | They decide it with or without that word (`tfai_ledger_row_says`): a movement is compared with the movement only, a closing balance with the closing balances only. The movement of an account on one side is accepted in both forms, with the word total only when the row names the account. "Total net change", "Total activity" and "Total closing" are read in the same way |
 | REL-R1-CLR-004 BLOCKING and MAJOR: other labels that contradict themselves | Refused: two currencies, page 3 of 2 or page 0, two different spans of time (year, quarter, month, week, period), in one cell and in two. Read as what they are: carry and bring forward, c/d, b/d, cfwd, bfwd, and all clients, debtors or creditors |
-| REL-R1-CLR-005 MAJOR: a page number in a label is not compared | The page numbers of the totals must run with the pages, from any first number, and "of" the same number of pages. A currency in the label of a total that names no account must be that of the report |
+| REL-R1-CLR-005 MAJOR: a page number in a label is not compared | The page numbers of the totals must run with the pages, from any first number, and "of" the same number of pages. A currency in the label of a total of the whole report must be that of the report; in a section total, in the total of an account and beside a balance it is not compared |
 | REL-R1-CLR-006 MAJOR: labels that are cut off | "Total to", "Total year to", "Total all" and "Total forward" are refused. A total row that prints no figure is still passed over: there is nothing in it to compare |
 | REL-R1-CLR-007: totals, labels and balance changes in a general ledger or aging CSV | Not changed: the limit of sections 10 and 11. The rows of such a CSV are stored as they are and its totals are ignored, so a file that was cut short or edited is not noticed by its totals; an opening and a closing balance that it shows are compared. The Owner decides whether this stays |
 | REL-R1-CLR-008 MINOR: statements of section 15 | Corrected there |
-| REL-R1-CLR-009 MINOR: right reports refused by the first correction | Recorded again: a ledger without entries, an account's balance carried over a page break, a page total that prints only a balance. An account without a closing balance is again told so |
+| REL-R1-CLR-009 MINOR: right reports refused by the first correction | Recorded again: a ledger without entries, an account's balance carried over a page break (without the account's name since section 17), a page total that prints only a balance. An account without a closing balance is again told so |
 | REL-R1-CLR-010 MAJOR: "Opening Balance Equity" | Its rows are read like those of any account, also below a heading in a CSV |
-| REL-R1-CLR-011 MINOR: further right layouts | The caption "Difference between starting and ending balances" is read as a balance change. The others stay refused, see below |
+| REL-R1-CLR-011 MINOR: further right layouts | The caption "Difference between starting and ending balances" is read as a balance change. The others stay refused, see below and section 17 |
 | REL-R1-CLR-012 MINOR: time | Each label is read once. The reviewer's two larger readings, on the builder's machine: 1,962 rows in 2.6 s, 1,922 rows of 480 accounts in 6.7 s (the reviewer measured 3.1 s and 9.7 s at `fd10c22`, 1.7 s and 3.6 s at `9f9dd93`) |
 
 Limits that remain, besides those of section 15. The first and the last let something pass that cannot be compared; the others refuse a report that may be right:
@@ -392,4 +392,38 @@ Limits that remain, besides those of section 15. The first and the last let some
 - An opening balance of all accounts together is refused.
 - When the side of an account is not known (a balance and no entries), the total of all closing balances is accepted with that account on either side; with many such accounts it is refused.
 
-Builder evidence: `tests/test_rel_r1_lbl.py` (70 tests). The report that is changed figure by figure now has a fifth form, with totals that print only a balance, a page break inside an account and net movements with the word total. One earlier expectation changed: `tests/test_rel_r1_fck.py` had the label "Page 2 of 3 totals" on two pages, which is now refused; it has the right numbers and keeps the old form as a refused case. Synthetic data, invented layouts. NOT_EXECUTED: as in section 15.
+Builder evidence: `tests/test_rel_r1_lbl.py` (70 tests at `722d768`; more since section 17). The report that is changed figure by figure now has a fifth form, with totals that print only a balance, a page break inside an account and net movements with the word total. One earlier expectation changed: `tests/test_rel_r1_fck.py` had the label "Page 2 of 3 totals" on two pages, which is now refused; it has the right numbers and keeps the old form as a refused case. Synthetic data, invented layouts. NOT_EXECUTED: as in section 15.
+
+## 17. Review TFAI-RR-REL-R1-013 (this pull request at `722d768`)
+
+| Field | Value |
+|---|---|
+| Review | TFAI-RR-REL-R1-013, 2026-12-23, round 2 of at most three: another separate Claude session, on another model than round 1 and the builder, with its own checkout, by the Owner's decision of 2026-12-23. It is not a ChatGPT review. CHANGES_REQUIRED, twelve findings, REL-R1-SNT-001 to -012, one of them BLOCKING and new, one BLOCKING by the wording of the brief and older, ten MINOR. It ran about 5,600 reports on a local database, most of them also at `fd10c22` and `9f9dd93` |
+| Reviewed target | `fix/rel-r1-lbl` at `722d768` (schema head 44, not merged) |
+| Correction | In the same migration (banking 0030, head 44), which was never merged or deployed |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+| Finding | Correction |
+|---|---|
+| REL-R1-SNT-001 BLOCKING, new in `722d768`: a row that says both closing balance and net movement ("Total net movement and closing balance") had its debit and credit compared with nothing | They are the movement of the account: both sides, or the difference on one side. The closing balance beside them is compared as before |
+| REL-R1-SNT-002 BLOCKING by the brief, older, contrived: "Closing balance CAD USD", "this year this month", "page 3 of 2" at the right balance | Two currencies, two spans of time, two pages, a page that cannot be, and previous beside next refuse an opening or closing balance row too, in one cell and in two |
+| REL-R1-SNT-003 MINOR: "Total for the three month period ended March 31, 2026" was refused | One span (`tfai_printed_total_spans`). "Period 3 of the year 2026" and "month end" are names, not a second span |
+| REL-R1-SNT-004 MINOR: "Total all transactions", "Total all the accounts", "Total due to" were refused | "All" followed by a noun is the total of the report. A label that ends in to, from or by stays refused: the name is missing |
+| REL-R1-SNT-005 MINOR: a closing balance of all accounts that prints a debit and a credit, but no balance | "Totals and ending balance" says what they are, and they are compared as totals. "Total closing balance" with the sums of the entries stays refused: that is not the closing balance |
+| REL-R1-SNT-006 MINOR: the same row in a report with one amount column, without the account's name | Accepted for the account above it, when the amount is its movement and the balance its closing balance |
+| REL-R1-SNT-007 MINOR: a section total with the sum of its closing balances | Not changed, see the limits |
+| REL-R1-SNT-008 MINOR: the total of a report of accounts in credit, in their natural sign | Accepted for the report of one account (a card). Not for several, see the limits |
+| REL-R1-SNT-009 MINOR: an account's balance carried over a page break in a row that does not name the account | Compared with the balance so far of the account above it |
+| REL-R1-SNT-010 MINOR: the balance change of the whole report on one side | Not changed. The sentence in section 16 is corrected |
+| REL-R1-SNT-011 MINOR: a currency in a section total, an account's total or a balance row | Not compared: an account may have it in its name. The sentence in section 16 is corrected |
+| REL-R1-SNT-012 MINOR: other names of a movement and of a closing balance | "Current period change", "period change" and "net change" are read as a balance change and compared. "Activity", "Balance" and "Current balance" stay refused (`UNDATED_AMOUNT`) |
+
+Limits that remain, besides those of sections 15 and 16. Each refuses a report that may be right, and is a case for the usage issue log when a real report prints it:
+
+- A section total whose balance column is the sum of its closing balances.
+- The balance of a report total of several accounts in credit, printed without a sign.
+- The balance change of the whole report on one side.
+- A debit and a credit beside an account's balance carried over a page break, in a row that does not name the account.
+- Undated rows named "Activity", "Balance", "Current balance" or "Balance as at" a date.
+
+Builder evidence: `tests/test_rel_r1_lbl.py` (73 tests). The reviewer's generated reports were run again on the corrected functions: of 4,104 with a wrong figure all are refused (28 were recorded at `722d768`), and in the other 1,511 the changed answers are those of the findings above. No earlier test changed its expectation. Synthetic data, invented layouts. NOT_EXECUTED: as in section 15.
