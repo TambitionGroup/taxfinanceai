@@ -255,7 +255,7 @@ def test_no_word_beside_a_scope_is_passed_over(w):
 # ---------------------------------------------------------------------------------------------- the migration
 @pytest.mark.req("OPS-015")
 def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, bootstrapped):
-    """43 -> 42 -> 43 with a reading imported: every function, privilege and tool text, and the rows."""
+    """44 -> 42 -> 44 with a reading imported: every function, privilege and tool text, and the rows."""
     fw = drive_world(tmp_path_factory, "tckrev")
     w = first_use(fw)
     i = w["i"]
@@ -270,7 +270,7 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 43 and here[3] is True
+    assert here[0] == 44 and here[3] is True
     back = []
     for _ in range(2):
         res = i.manage("migrate", "--database", "operator", "banking", "0028_rel_r1_nck", check=False)
