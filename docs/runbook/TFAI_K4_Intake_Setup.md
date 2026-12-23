@@ -24,6 +24,12 @@ A Google Doc or Sheet has no bytes of its own. The script exports it (Doc: PDF a
 
 From schema head 46 on, the script reads the Inbox folder and the folders below it, at most 6 levels deep and 200 folders per request. A folder beyond these limits is shown on the Inbox page as a failed item. The script never deletes, trashes, moves or changes a file, and never changes anything in the Inbox. A run stops taking files after 4.5 minutes, reports the request as partial and wakes itself once more for the rest. Its summary (counts and codes, no file names) is in the Script Property `TFAI_IN_LAST` and the execution log.
 
+### 1a. Set up a company in one step (from schema head 47 on)
+
+On the Inbox page of the company press **Set up this company**, or let the AI chat call `company_setup_request`. The script then looks into the folder `TaxFinanceAI` of My Drive. A folder there belongs to the company when its name is the company's legal name or short code; capital letters, spaces and punctuation do not matter. In it, the folders named `Inbox` and `Processed` (a number in front is allowed, as in `20-Inbox`) become the company's roots. A missing one is made (`20-Inbox`, `30-Processed`), and a new Inbox gets the folders `<year>/<kind>` for the last three fiscal years on record. Nothing that exists is renamed, moved or removed, and no document is registered.
+
+The result is on the Inbox page after about a minute. The script asks instead of guessing: when no folder carries the company's name but others hold an Inbox or Processed folder, or when several carry it, the page offers them and **None of these, make new folders**. When the company's folder holds two Inbox or two Processed folders, nothing is registered until one is renamed. Folders outside `TaxFinanceAI` are named as before (`drive_root_request`).
+
 ## 2. Add the intake module to the K4 project
 
 In operation, use the Apps Script project of the backup agent (`docs/runbook/TFAI_K4_Backup_Setup.md`): both modules share its registration code and its settings. For the QA test (§4) use a project of its own, as `qa_run.sh --intake` prints: the same three files, its own registration code, and no backup trigger.
@@ -43,7 +49,7 @@ In operation, use the Apps Script project of the backup agent (`docs/runbook/TFA
 1. **Deploy**, **New deployment**, type **Web app**. Execute as: **Me**. Who has access: **Anyone**. **Deploy**, and approve the permissions it asks for.
 2. The deployment dialog shows the **Web app URL** (it ends in `/exec`). **Copy** it and add it in **Project Settings**, **Script Properties** as `TFAI_IN_WEBAPP_URL`. (Run from the editor, the script itself only sees the editor's test URL ending in `/dev`, which K3 does not accept; QA run of 2026-12-18, D-16.)
 3. In the editor, select the function `tfaiIntakeSetup` and **Run**. The log shows `"outcome":"SETUP"`, `"web_app":"DEPLOYED"`, `"webapp_url_registered":true`. `"web_app":"NEEDS_TFAI_IN_WEBAPP_URL"` means step 2 was missed. Do not paste the web-app URL into the thread.
-4. **Order of an upgrade to schema head 46 (Inbox folders).** First the database and the Worker, then this script. The earlier script works with the new database; it reads only the files directly in the Inbox. The new script on a database below head 46 fails with `E-INTAKE-ITEM` for a file in a folder. Set `TFAI_IN_RELEASE_DIGEST` again (section 2, step 3).
+4. **Order of an upgrade to schema head 46 or 47 (Inbox folders, one-step set-up).** First the database and the Worker, then this script. The earlier script works with the new database; it reads only the files directly in the Inbox. The new script on a database below head 46 fails with `E-INTAKE-ITEM` for a file in a folder. With the earlier script a set-up request ends with `E-ROOT-MISSING` and changes nothing. Set `TFAI_IN_RELEASE_DIGEST` again (section 2, step 3).
 5. After every later change of the code, use **Deploy**, **Manage deployments**, edit the deployment and choose **New version**: the URL stays the same.
 
 ## 4. The real-Drive test (QA, synthetic files only)

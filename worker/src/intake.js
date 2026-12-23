@@ -14,7 +14,8 @@
 export const INTAKE_TOOLS = ['agent_roots', 'agent_run_requests', 'agent_intake_progress', 'agent_source_register',
   'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception',
   // WP-03 E (FU-3): the text of an agent CSV or TXT file, derived sources and containers
-  'agent_parse_source', 'agent_derived_register', 'agent_container_close'];
+  'agent_parse_source', 'agent_derived_register', 'agent_container_close',
+  'agent_setup'];  // the set-up of a company (OD-080)
 export const INTAKE_STATEMENT = 'SELECT tfai_bk.agent_intake($1, $2::jsonb, $3::jsonb, $4) AS r';
 const WAKE_STATEMENT = 'SELECT tfai_bk.intake_wake($1::jsonb, $2::uuid, $3) AS r';
 export const WEBAPP_RE = /^https:\/\/script\.google\.com\/(a\/[A-Za-z0-9.-]{1,100}\/)?macros\/s\/[A-Za-z0-9_-]{10,200}\/exec$/;
@@ -22,12 +23,12 @@ export const WAKE_TIMEOUT_MS = 10_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The request an intake tool result names for a wake-up: intake_request's own, the intake request a parse request
-// opened or joined (parse_request, WP-03 E), or the open request intake_status shows as due (wake_due). Any other tool:
-// none.
+// opened or joined (parse_request, WP-03 E), the set-up of a company (company_setup_request, OD-080), or the open
+// request intake_status shows as due (wake_due). Any other tool: none.
 export function wakeRequestOf(tool, r) {
   if (!r || r.ok !== true) return null;
-  const id = tool === 'intake_request' || tool === 'parse_request' ? r.request_id
-    : tool === 'intake_status' && r.wake_due === true ? r.request?.request_id : null;
+  const id = ['intake_request', 'parse_request', 'company_setup_request'].includes(tool) ? r.request_id
+    : tool === 'intake_status' && r.wake_due === true ? r.wake_request_id ?? r.request?.request_id : null;
   return typeof id === 'string' && UUID.test(id) ? id : null;
 }
 

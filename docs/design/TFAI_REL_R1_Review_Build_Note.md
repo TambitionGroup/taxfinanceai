@@ -540,3 +540,21 @@ UL-016, UL-020, UL-022 and UL-024 to UL-026 (folders by year and kind, one-step 
 **Order of deployment.** Database and Worker first, then the agent script, which the Owner pastes once (`docs/runbook/TFAI_K4_Intake_Setup.md`, section 3).
 
 **Tests.** `worker/test/k4_intake.test.mjs` (folders at every level, a folder too deep, a slash in a name, a second request), `tests/test_wui_folders.py` (names, reverse and forward). NOT_EXECUTED: a run on real Google Drive, the Owner's QA run and a rollback rehearsal with this head.
+
+## 22. Set-up of a company in one step (OD-080, schema head 47)
+
+| Field | Value |
+|---|---|
+| Issue | UL-020: before the first document could be read, the Owner had to connect the agent and hand over the links of two folders |
+| Authorization | As section 20. Not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Behaviour.** One press on the Inbox page, or the tool `company_setup_request` in the AI chat, connects the installation's only active agent and opens an intake request with the scope `SETUP`. The agent reports the folders directly in `TaxFinanceAI` of My Drive with their Inbox and Processed folders. The database compares the names and orders one of three steps: make named folders, register the two folders, or end. The agent decides nothing. The registration itself is the existing one, with all its checks (R0 rules, overlap, compliance record). The user's steps and the questions are in `docs/runbook/TFAI_K4_Intake_Setup.md`, section 1a.
+
+**Safeguards.** Nothing is made or registered while anything is unclear: no or several folders `TaxFinanceAI`, no folder of the company's name while others may be its own, several Inbox folders, a folder of another company. A registered folder is never replaced by a set-up. The agent makes folders only on the order of the database, and changes, moves or removes none.
+
+**Differences from design TFAI-DSN-U2-001 rev 0.9, section 2.** Only the layout `TaxFinanceAI/<company>/20-Inbox` and `/30-Processed` is searched. A common Inbox with one folder per company is still named with `drive_root_request`.
+
+**Database** (`banking/sql/company_setup.sql`, migration `banking.0033_company_setup`, with its reverse): one column `setup` on `tfai_intake_request`, one more scope, six functions, four changed functions, one tool. The reverse cancels an open set-up and keeps registered folders. The locks are in `docs/design/TFAI_Lock_Order.json`.
+
+**Tests.** `worker/test/k4_intake.test.mjs` (found, made, registered, each question, another company's folder), `worker/test/intake.test.mjs` (button, choices, wake-up), `tests/test_wui_setup.py` (who may ask, one open set-up, reverse and forward). NOT_EXECUTED: a run on real Google Drive, the Owner's QA run and a rollback rehearsal with this head.

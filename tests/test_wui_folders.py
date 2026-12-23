@@ -32,14 +32,21 @@ def test_a_folder_name_gives_a_year_and_a_kind_only_when_it_is_one_of_the_names(
     assert clean("/2026//ban<k>ing/") == "2026/banking" and clean(None) == "" and len(clean("x" * 200 + "/" + "y" * 200)) == 255
 
 
+def _functions(inst):
+    return inst.sql("SELECT p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+                    "WHERE n.nspname = 'public' AND p.prokind = 'f' ORDER BY 1")
+
+
+def _head(inst):
+    return inst.sql("SELECT column_default::int FROM information_schema.columns WHERE table_name = 'tfai_instance' AND column_name = 'schema_head'")[0][0]
+
+
 @pytest.mark.req("SRC-007")
 def test_the_release_goes_back_and_forward_with_the_functions_unchanged(fo):
-    fns = ("SELECT p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
-           "WHERE n.nspname = 'public' AND p.prokind = 'f' ORDER BY 1")
     col = "SELECT count(*) FROM information_schema.columns WHERE table_name = 'tfai_intake_item' AND column_name = 'folder'"
-    here = fo.sql(fns)
+    here = _functions(fo)
     fo.manage("migrate", "--database", "operator", "banking", "0031_wui_overview")
-    assert fo.sql("SELECT schema_head FROM tfai_instance") == [(45,)] and fo.sql(col) == [(0,)]
-    assert not [r for r in fo.sql(fns) if r[0].startswith(("tfai_intake_folder", "tfai_folder_hint", "tfai_source_folder"))]
+    assert _head(fo) == 45 and fo.sql(col) == [(0,)]
+    assert not [r for r in _functions(fo) if r[0].startswith(("tfai_intake_folder", "tfai_folder_hint", "tfai_source_folder"))]
     fo.manage("migrate", "--database", "operator", "--noinput")
-    assert fo.sql("SELECT schema_head FROM tfai_instance") == [(46,)] and fo.sql(fns) == here
+    assert _head(fo) == 47 and _functions(fo) == here

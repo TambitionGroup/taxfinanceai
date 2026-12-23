@@ -432,6 +432,17 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       return r.ok ? done(at('inbox'), 'The request is cancelled; files already registered stay registered.')
         : refused(at('inbox'), `Not cancelled: ${intakeRefusal(r)}.`);
     }
+    // OD-080: one press sets the company up; the choice of a folder, or new folders, comes back through the same step
+    if (path === '/app/intake/setup') {
+      const args = { company_id: cid };
+      if (form.get('folder_id')) args.folder_id = String(form.get('folder_id'));
+      if (form.get('new_folders') === 'true') args.new_folders = true;
+      const r = await call('company_setup_request', args);
+      if (!r.ok) return refused(at('inbox'), `Not set up: ${intakeRefusal(r)}.`);
+      wakeAfter('company_setup_request', r);
+      return done(at('inbox'), r.state === 'READY' ? 'This company is already set up.'
+        : 'The automation agent looks for the folders of this company; this page shows the result in about a minute.');
+    }
     if (path === '/app/intake/bind') {
       const r = await call('agent_bind', { company_id: cid });
       return r.ok ? done(at('inbox'), 'The automation agent is connected to this company.')

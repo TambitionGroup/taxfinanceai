@@ -445,6 +445,70 @@ test('the end-of-run recheck takes a request made during the run; a held lock ma
   assert.deepEqual(triggers, []);
 });
 
+test('one-step set-up: the company\'s folders in TaxFinanceAI are found, made and registered; what is unclear is asked', async () => {
+  const setup = async (co, args = {}) => {
+    const r = await owner(co, 'company_setup_request', args);
+    const { res, calls: cs } = run();
+    const x = res.requests.find((y) => y.request_id === r.request_id);
+    assert.equal(x.state, 'DONE', JSON.stringify(res));
+    assert.ok(cs.every((k) => !['agent_source_register', 'agent_native_source_register'].includes(k.tool)));  // no document
+    const st = await owner(co, 'intake_status', {});
+    assert.equal(st.request, null);  // a set-up is not shown as an intake of documents
+    return st;
+  };
+  const names = (id) => drive.children(id, 'folder').map((f) => f.name).sort();
+  const how = (st) => Object.fromEntries(st.setup.result.folders.map((f) => [f.role, [f.path, f.how]]));
+  let st = await setup('c');
+  assert.equal(st.setup.result.state, 'NO_TOP_FOLDER');
+  assert.ok(st.binding);  // the press bound the agent
+
+  // an Inbox is there, Processed is missing: made beside it; the name differs only in capitals and punctuation
+  const top = drive.mkdir(D, 'TaxFinanceAI');
+  drive.mkdir(top, '00-Operations');
+  const home = drive.mkdir(top, 'co-k4i-c  SYNTHETIC.');
+  const inbox = drive.mkdir(home, '20-Inbox');
+  drive.mkfile(inbox, 'waiting.pdf', pdf('c waiting'), { mimeType: 'application/pdf' });
+  st = await setup('c');
+  assert.deepEqual([st.setup.result.state, how(st)], ['READY', { INBOX: ['co-k4i-c  SYNTHETIC./20-Inbox', 'FOUND'],
+    PROCESSED: ['co-k4i-c  SYNTHETIC./30-Processed', 'CREATED'] }], JSON.stringify(st.setup));
+  assert.deepEqual([names(home), names(inbox), st.roots.INBOX.folder_id], [['20-Inbox', '30-Processed'], [], inbox]);
+  assert.equal((await owner('c', 'company_setup_request', {})).state, 'READY');  // pressed again: nothing to do
+
+  // no folder carries the name and another one has an Inbox: nothing is made, the user is asked
+  const old = drive.mkdir(top, 'Old Books Ltd');
+  const oldInbox = drive.mkdir(old, 'Inbox');
+  st = await setup('d');
+  assert.deepEqual([st.setup.result.state, st.setup.result.choices, st.roots], ['CHOOSE', [{ folder_id: old, name: 'Old Books Ltd' }], {}]);
+  // "none of these": the company's own folder, both roots, and the folders of the years of its fiscal periods
+  await db.query(`BEGIN; SET LOCAL session_replication_role = replica;
+    INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no)
+    VALUES ('${FX.d.cid}', 'FY2026-05-31', '2025-06-10', '2026-05-31', 'SHORT', 'OPEN', 'FIRST_YEAR', 1); COMMIT`);
+  st = await setup('d', { new_folders: true });
+  assert.deepEqual([st.setup.result.state, how(st)], ['READY', { INBOX: ['CO-K4I-D Synthetic/20-Inbox', 'CREATED'],
+    PROCESSED: ['CO-K4I-D Synthetic/30-Processed', 'CREATED'] }], JSON.stringify(st.setup));
+  assert.deepEqual(names(st.roots.INBOX.folder_id), ['2026']);
+  assert.equal(names(drive.children(st.roots.INBOX.folder_id, 'folder')[0].id).length, 9);
+
+  // two Inbox folders in the chosen folder: nothing registered; after one is renamed the choice goes through
+  drive.mkdir(old, '20-Inbox');
+  st = await setup('e', { folder_id: old });
+  assert.deepEqual([st.setup.result.state, st.roots], ['SEVERAL', {}]);
+  assert.deepEqual(names(old), ['20-Inbox', 'Inbox']);  // nothing made either
+  drive.children(old, 'folder').find((f) => f.name === '20-Inbox').name = 'spare';
+  st = await setup('e', { folder_id: old });
+  assert.deepEqual([st.setup.result.state, st.roots.INBOX.folder_id, names(old)], ['READY', oldInbox, ['30-Processed', 'Inbox', 'spare']]);
+
+  // a folder of another company is refused; a folder that is gone is said to be gone
+  st = await setup('f', { folder_id: old });
+  assert.deepEqual([st.setup.result.state, st.roots], ['OTHER_COMPANY', {}]);
+  st = await setup('f', { folder_id: 'synthGoneFolder01' });
+  assert.equal(st.setup.result.state, 'FOLDER_GONE');
+  drive.mkdir(D, 'TaxFinanceAI');
+  st = await setup('f');
+  assert.equal(st.setup.result.state, 'SEVERAL_TOP_FOLDERS');
+  assert.equal(drive.trashLog.length, 0);
+});
+
 test('the common parent: its loose files are reported UNASSIGNED, never registered', async () => {
   const id = await request('a', 'INSTALLATION_UNASSIGNED');
   const { res } = run();

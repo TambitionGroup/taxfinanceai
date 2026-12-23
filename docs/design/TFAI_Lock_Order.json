@@ -114,7 +114,7 @@
     },
     "intake_request": {
       "key": "hashtextextended('tfai-intake-request:' || company, 0)",
-      "exclusive_by": "tfai_intake_request_do (WP-02 intake_request: one open request per company and scope; a second request joins it)"
+      "exclusive_by": "tfai_intake_request_do (WP-02 intake_request: one open request per company and scope; a second request joins it); tfai_company_setup_do (OD-080 company_setup_request: one open set-up per company), before the agent binding"
     },
     "agent_binding": {
       "key": "hashtextextended('tfai-agent-binding:' || company, 0)",
@@ -122,7 +122,7 @@
     },
     "root_request": {
       "key": "hashtextextended('tfai-root-request:' || company, 0)",
-      "exclusive_by": "tfai_drive_root_request_do (WP-02 drive_root_request: one pending request per company and role)"
+      "exclusive_by": "tfai_drive_root_request_do (WP-02 drive_root_request: one pending request per company and role); tfai_agent_setup (OD-080, the requests of a set-up), after tfai_intake_bound"
     },
     "intake_file": {
       "key": "hashtextextended('tfai-intake-file:' || company || ':' || file, 0)",
@@ -280,6 +280,20 @@
       "company_row",
       "root_request",
       "web_session"
+    ],
+    "OD-080 company set-up (tfai_api_call: company_setup_request; tfai_agent_bind_do inside)": [
+      "backup",
+      "company_row",
+      "intake_request",
+      "agent_binding",
+      "web_session"
+    ],
+    "OD-080 agent step of a set-up (tfai_agent_call: agent_setup; tfai_intake_bound first)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "root_request"
     ],
     "WP-02 wake-up (tfai_bk.intake_wake, the Worker after an intake request)": [
       "backup"
