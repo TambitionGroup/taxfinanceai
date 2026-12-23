@@ -226,7 +226,7 @@ def surface_changed(problems, f, key):
     return any(p.startswith(f"worker source {f}: {key} differs from the reviewed surface") for p in problems)
 
 
-STATUS = "  if (request.method === 'GET' && path === '/app/status') {"
+STATUS = "  if (request.method === 'GET' && path === '/app/assets/settings.js') {"
 
 
 @pytest.mark.req("CORE-016", "CORE-003")

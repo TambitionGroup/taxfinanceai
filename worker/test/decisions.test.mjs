@@ -54,13 +54,13 @@ test('Decisions: each pending decision with its request, subject, dry run and ha
     assert.ok(html.includes(`<input type="hidden" name="decision_id" value="${d.id}">`), d.id);
     assert.ok(html.includes(`<code>${d.sha}</code>`), d.sha);
   }
-  assert.equal([...html.matchAll(/<h3>expected_document_mark<\/h3>/g)].length, 3);
+  assert.equal([...html.matchAll(/<h2>Expected document mark<\/h2>/g)].length, 3);
   assert.ok(html.includes('Account closed &lt;b&gt;\\&quot;June\\&quot;&lt;/b&gt; &amp; moved'), html);
   assert.ok(!html.includes('<b>"June"</b>'));
   // the stale decision can only be declined: its Confirm button is disabled
-  const staleSection = html.split('<section>').find((s) => s.includes(FX.stale.id));
-  assert.ok(staleSection.includes('Its subject changed since') && staleSection.includes('<button disabled>Confirm'));
-  const freshSection = html.split('<section>').find((s) => s.includes(FX.confirm.id));
+  const staleSection = html.split('<section class="card">').find((s) => s.includes(FX.stale.id));
+  assert.ok(staleSection.includes('Its subject changed since') && /<button disabled>(<svg[^]*?<\/svg>)?Confirm/.test(staleSection));
+  const freshSection = html.split('<section class="card">').find((s) => s.includes(FX.confirm.id));
   assert.ok(!freshSection.includes('disabled'));
 });
 

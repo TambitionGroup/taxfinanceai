@@ -138,7 +138,7 @@ def test_the_confirmation_worklist_and_trace_views_through_the_worker(vw):
 
 @pytest.mark.req("OPS-001")
 def test_the_web_channel_reaches_the_view_tools_and_no_other_wp03_tool(vw):
-    """The web channel's tool list (tfai_call_entry_app): the seven tools of the three views pass to the session check;
+    """The web channel's tool list (tfai_call_entry_app): the tools of the views and the worklist of the Home page pass to the session check;
     submitting a reading, raising, resolving or dispositioning an exception and the parse request stay in the AI chat."""
     inst = vw["inst"]
     b = json.dumps(binding_of(inst))
@@ -147,7 +147,7 @@ def test_the_web_channel_reaches_the_view_tools_and_no_other_wp03_tool(vw):
         return inst.sql("SELECT tfai_call_entry_app(%s::jsonb, %s, %s) ->> 'code'", [b, "0" * 64, tool])[0][0]
 
     for tool in ("extraction_get", "extraction_confirm", "exception_list", "workpaper_list", "workpaper_get",
-                 "figure_trace", "figure_attest", "intake_status", "proposal_decide"):
+                 "figure_trace", "figure_attest", "intake_status", "proposal_decide", "worklist"):
         assert entry(tool) == "E-WEB-SESSION", tool
     for tool in ("extraction_submit", "exception_raise", "exception_resolve", "exception_disposition",
                  "exception_threshold_set", "statement_balance_confirm", "parse_request", "dependency_status",
@@ -166,7 +166,7 @@ def test_extraction_get_lists_the_readings_that_wait_for_confirmation(vw):
     # the pending reading of A only: the confirmed readings and B's reading are not listed
     assert [r["record_id"] for r in got] == [vw["pending"]["record_id"]], got
     assert got[0]["pending"] == len([v for v in vw["pending"]["values"] if v["present"]]) - 3
-    assert set(got[0]) == {"record_id", "source_id", "kind", "method", "binding", "created_at", "pending"}
+    assert set(got[0]) == {"record_id", "source_id", "kind", "method", "binding", "created_at", "pending", "source_name"}
     assert len(ok(listed(b, review="NEEDS_CONFIRMATION"))["records"]) == 1
     for bad in ({"review": "ALL"}, {"review": None}, {"review": "NEEDS_CONFIRMATION", "record_id": vw["pending"]["record_id"]},
                 {"review": "NEEDS_CONFIRMATION", "source_id": str(uuid.uuid4())}):
@@ -211,7 +211,7 @@ def test_the_migration_is_reversible(vw):
                         "md5(pg_get_functiondef('public.tfai_extraction_get_do(uuid,jsonb)'::regprocedure))")[0]
 
     fwd = state()
-    assert fwd[:3] == (44, "{record_id,source_id,review}", True)
+    assert fwd[:3] == (45, "{record_id,source_id,review}", True)
     res = inst.manage("migrate", "--database", "operator", "sources", "0013_wp03_formats", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     back = state()

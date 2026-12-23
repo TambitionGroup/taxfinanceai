@@ -6,18 +6,20 @@
 // confirmation of the exact version (number and content hash shown with its impact list).
 import { FIELD_RULES } from './field_rules.js';
 import { makeFieldCheck, message } from './field_check.js';
+import { makeSettingsCheck, settingsCheck } from './settings_check.js';
+import { SCRIPT_HEAD, words } from './look.js';
 import { escapeHtml, UUID_RE } from './util.js';
 
 const R = (id) => FIELD_RULES.rules[id];
 
 // The settings content's sections and their fields, keyed by rule ID (K3 tfai_settings_rule)
 export const SECTIONS = [
-  { key: 'profile', title: 'Company profile (S02)', fields: ['F-010', 'F-011', 'F-012', 'F-013', 'F-014', 'F-015',
+  { key: 'profile', title: 'Company profile', fields: ['F-010', 'F-011', 'F-012', 'F-013', 'F-014', 'F-015',
     'F-016', 'F-017', 'F-018', 'F-019', 'F-020', 'F-021', 'F-022', 'F-023', 'F-024', 'F-025', 'F-026', 'F-027', 'F-028'] },
-  { key: 'tax', title: 'Tax registration (S03)', fields: ['F-030', 'F-031', 'F-032', 'F-033', 'F-034', 'F-035', 'F-036',
+  { key: 'tax', title: 'Tax registration', fields: ['F-030', 'F-031', 'F-032', 'F-033', 'F-034', 'F-035', 'F-036',
     'F-037', 'F-038', 'F-039', 'F-040', 'F-041', 'F-042', 'F-043'] },
-  { key: 'fiscal', title: 'Fiscal year (S04)', fields: ['F-050', 'F-051', 'F-055'] },
-  { key: 'ledger', title: 'Designated ledger (S08)', fields: ['F-090', 'F-096', 'F-097', 'F-098'] },
+  { key: 'fiscal', title: 'Fiscal year', fields: ['F-050', 'F-051', 'F-055'] },
+  { key: 'ledger', title: 'Designated ledger', fields: ['F-090', 'F-096', 'F-097', 'F-098'] },
   { key: 'notes', title: 'Note (not material)', fields: ['F-029'] },
 ];
 export const PERIOD_FIELDS = ['F-052', 'F-053', 'F-054', 'F-056'];
@@ -25,38 +27,121 @@ export const ACCOUNT_FIELDS = ['F-060', 'F-061', 'F-062', 'F-063', 'F-064', 'F-0
 const PROVENANCE = { ENTERED: 'entered', USER_CONFIRMED: 'confirmed by you', CPA_CONFIRMED: 'matches a CPA document',
   SOURCE_VERIFIED: 'matches a source' };
 
+// What the user reads in a list; the stored value stays the rule file's code
+const CHOICES = {
+  'F-015': { FEDERAL: 'Federal (Canada)' }, 'F-061': { CHEQUING: 'Chequing', SAVINGS: 'Savings', CREDIT_CARD: 'Credit card',
+    LINE_OF_CREDIT: 'Line of credit', LOAN: 'Loan', INVESTMENT: 'Investment' },
+  'F-054': { REGULAR: 'Regular (a full year)', SHORT: 'Short (for example the first year)', SPECIAL: 'Special (another year end)' },
+  'F-056': { OPEN: 'Open: still being worked on', FINALIZED: 'Finished: the return is filed' },
+  'F-097': { LEDGER_ENTRY_ID: 'The ledger shows its own entry number', TFAI_REFERENCE_IN_MEMO: 'A TaxFinanceAI reference in the memo' },
+};
+const PLACES = { AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador',
+  NS: 'Nova Scotia', NT: 'Northwest Territories', NU: 'Nunavut', ON: 'Ontario', PE: 'Prince Edward Island', QC: 'Quebec',
+  SK: 'Saskatchewan', YT: 'Yukon' };
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+  'November', 'December'];
+export const choiceText = (id, v) => CHOICES[id]?.[v] ?? (['F-015', 'F-019'].includes(id) ? PLACES[v] : undefined)
+  ?? (/^[A-Z]{3}$/.test(v) ? v : words(v));
+
+// What to enter, with an example where the form is not obvious
+const HINTS = {
+  'F-011': 'Only if it differs from the legal name.', 'F-012': 'Your own short name for the company, for example MAPLE.',
+  'F-013': 'The first 9 digits of every CRA account number.', 'F-014': 'For example RC0001. The whole number may be pasted.',
+  'F-020': 'For example M5V 2T6.', 'F-022': '10 digits.', 'F-028': 'Only if a location above is outside Canada.',
+  'F-034': 'At most 500000.00. Associated corporations share it: ask your CPA for the share.',
+  'F-037': 'For example RT0001. The whole number may be pasted.', 'F-042': 'For example RP0001. The whole number may be pasted.',
+  'F-055': 'The year in which the first period you will process ends, for example 2026.',
+  'F-060': 'Your own name for the account, for example Chequing CAD.', 'F-064': 'Never the full number.',
+  'F-065': 'The first day of the first statement you will import, not the day before it.',
+  'F-066': 'The opening balance printed on that statement, for example 1000.00.',
+  'F-096': 'The short name of your books in the ledger, for example maple-synthetic.',
+  'F-098': 'Your assistant sets this up with the first ledger report.',
+};
+
 // One input element for a field path; its name is the path, data-rule the rule ID. Hidden inputs carry no user value.
-function input(path, id, value) {
+function input(path, id, value, state, fixed) {
   const s = R(id);
-  const attrs = `name="v:${escapeHtml(path)}" data-rule="${id}" id="${escapeHtml(path)}"`;
+  const attrs = `name="v:${escapeHtml(path)}" data-rule="${id}" id="${escapeHtml(path)}" aria-describedby="m:${escapeHtml(path)}"`
+    + `${state === 'bad' ? ' aria-invalid="true"' : ''}`;
   const v = value === undefined || value === null ? '' : String(value);
-  if (s.type === 'bool') {
-    return `<select ${attrs}><option value=""></option>${['true', 'false'].map((x) => `<option value="${x}"`
-      + `${v === x ? ' selected' : ''}>${x === 'true' ? 'Yes' : 'No'}</option>`).join('')}</select>`;
+  if (fixed) {  // K3 never changes this value (S05, SET-006): shown, and submitted unchanged
+    const text = s.type === 'enum' ? choiceText(id, v) : v;
+    return `<input type="hidden" name="v:${escapeHtml(path)}" data-rule="${id}" id="${escapeHtml(path)}" value="${escapeHtml(v)}">`
+      + `<span class="fixed">${escapeHtml(text)}</span>`;
   }
-  if (s.type === 'enum') {
-    return `<select ${attrs}><option value=""></option>${s.values.map((x) => `<option value="${escapeHtml(x)}"`
-      + `${v === x ? ' selected' : ''}>${escapeHtml(x)}</option>`).join('')}</select>`;
-  }
+  const options = (xs, text) => `<option value=""></option>${xs.map((x) => `<option value="${escapeHtml(x)}"`
+    + `${v === String(x) ? ' selected' : ''}>${escapeHtml(text(x))}</option>`).join('')}`;
+  if (s.type === 'bool') return `<select ${attrs}>${options(['true', 'false'], (x) => (x === 'true' ? 'Yes' : 'No'))}</select>`;
+  if (s.type === 'enum') return `<select ${attrs}>${options(s.values, (x) => choiceText(id, x))}</select>`;
+  if (id === 'F-050') return `<select ${attrs}>${options(MONTHS.map((_, i) => i + 1), (x) => MONTHS[x - 1])}</select>`;
   const type = s.type === 'date' ? 'date' : 'text';
-  const mode = s.type === 'int' || s.type === 'amount' ? ' inputmode="decimal"' : '';
+  const digits = s.type === 'int' || ['F-013', 'F-064', 'F-022'].includes(id);
+  const mode = digits ? ' inputmode="numeric"' : s.type === 'amount' ? ' inputmode="decimal"' : '';
   const list = s.values && s.type === 'text' ? ` list="list-${id}"` : '';
   const dl = list ? `<datalist id="list-${id}">${s.values.map((x) => `<option value="${escapeHtml(x)}">`).join('')}</datalist>` : '';
-  return `<input type="${type}" ${attrs} value="${escapeHtml(v)}"${mode}${list}>${dl}`;
+  return `<input type="${type}" ${attrs} value="${escapeHtml(v)}"${mode}${list} autocomplete="off">${dl}`;
 }
 
-function unresolvedBox(path, id, unresolved) {
-  if (R(id).required === 'NO' || PERIOD_FIELDS.includes(id)) return '';
-  return ` <label><input type="checkbox" name="u:${escapeHtml(path)}" data-rule="${id}" value="1"`
-    + `${unresolved.includes(path) ? ' checked' : ''}> unresolved</label>`;
+const LATER = 'Needed';
+
+function field(path, id, form, prov) {
+  const [kind, text] = form.state[path] ?? ['none', ''];
+  const p = kind === 'ok' && !form.touched ? PROVENANCE[prov?.[path]?.state] : null;
+  const msg = text || (kind === 'ok' ? `Accepted${p ? `, ${p}` : ''}.` : kind === 'later' ? LATER : '');
+  const saved = form.saved?.[path];
+  return `<div class="field ${kind}" data-field="${escapeHtml(path)}"><label for="${escapeHtml(path)}">${escapeHtml(R(id).field)}`
+    + ` <small>${id}</small></label>${input(path, id, form.values[path], kind, form.fixed.has(path))}`
+    + `${HINTS[id] ? `<span class="hint">${escapeHtml(HINTS[id])}</span>` : ''}`
+    + `${saved === undefined ? '' : `<span class="hint saved">Saved meanwhile: ${escapeHtml(saved || '(empty)')}</span>`}`
+    + `<span class="msg" id="m:${escapeHtml(path)}" data-for="${escapeHtml(path)}" role="status">${escapeHtml(msg)}</span></div>`;
 }
 
-function row(path, id, value, unresolved, provenance) {
-  const p = provenance?.[path]?.state;
-  return `<tr><th><label for="${escapeHtml(path)}">${escapeHtml(R(id).field)}</label> <small>${id}</small></th>`
-    + `<td>${input(path, id, value)}${unresolvedBox(path, id, unresolved)} <span class="msg" data-for="${escapeHtml(path)}">`
-    + '</span></td>'
-    + `<td>${p ? escapeHtml(PROVENANCE[p] ?? p) : ''}</td></tr>`;
+// The stored content as form values by path, and the paths K3 never lets change
+export function valuesOf(content) {
+  const out = {};
+  const put = (path, o, ids) => ids.forEach((id) => { if (o?.[id] !== undefined && o[id] !== null) out[`${path}/${id}`] = String(o[id]); });
+  for (const s of SECTIONS) put(s.key, content?.[s.key], s.fields);
+  (content?.fiscal?.periods ?? []).forEach((p, i) => put(`fiscal/periods/${i}`, p, PERIOD_FIELDS));
+  (content?.accounts ?? []).forEach((a) => put(`accounts/${a.account_id}`, a, ACCOUNT_FIELDS));
+  return out;
+}
+
+function fixedPaths(values, accepted) {
+  const fixed = new Set();
+  (accepted?.accounts ?? []).forEach((a) => ['F-061', 'F-063', 'F-064'].forEach((id) => {
+    if (a[id] !== undefined) fixed.add(`accounts/${a.account_id}/${id}`);
+  }));
+  const done = (accepted?.fiscal?.periods ?? []).filter((p) => p['F-056'] === 'FINALIZED')
+    .map((p) => PERIOD_FIELDS.map((id) => p[id]).join('|'));
+  for (const path of Object.keys(values)) {
+    const m = path.match(/^(fiscal\/periods\/[0-9]+)\/F-052$/);
+    if (m && done.includes(PERIOD_FIELDS.map((id) => values[`${m[1]}/${id}`]).join('|'))) {
+      PERIOD_FIELDS.forEach((id) => fixed.add(`${m[1]}/${id}`));
+    }
+  }
+  return fixed;
+}
+
+// every path the page shows, so that the check knows the empty fields as well
+function withEmpty(values, periods, accounts) {
+  const all = {};
+  for (const s of SECTIONS) for (const id of s.fields) all[`${s.key}/${id}`] = '';
+  for (const k of [...periods, 'new']) for (const id of PERIOD_FIELDS) all[`fiscal/periods/${k}/${id}`] = '';
+  for (const k of [...accounts, 'new']) for (const id of ACCOUNT_FIELDS) all[`accounts/${k}/${id}`] = '';
+  return { ...all, ...values };
+}
+
+const keysOf = (values, prefix) => [...new Set(Object.keys(values).filter((p) => p.startsWith(prefix))
+  .map((p) => p.slice(prefix.length).split('/')[0]))].filter((k) => k !== 'new');
+
+// The name of a field path for a list: "Business number (BN9)", "Chequing CAD: Opening baseline date"
+export function pathText(path, values = {}) {
+  if (path === 'fiscal/periods') return 'Fiscal periods';
+  const parts = String(path).split('/');
+  const f = R(parts[parts.length - 1])?.field ?? path;
+  if (parts[0] === 'accounts') return `${values[`accounts/${parts[1]}/F-060`] || 'Account'}: ${f}`;
+  if (parts[1] === 'periods') return `Period ${Number(parts[2]) + 1}: ${f}`;
+  return f;
 }
 
 // NFR-017: where any books-and-records location is outside Canada, the arrangement must be recorded (F-028)
@@ -67,119 +152,173 @@ export function recordsLocation(content) {
   return { items, required: outside && !p['F-028'], arrangement: p['F-028'] ?? null };
 }
 
-function impactHtml(impact) {
+function impactHtml(impact, values) {
   if (!impact) return '';
-  const li = (xs, f) => (xs?.length ? `<ul>${xs.map((x) => `<li>${f(x)}</li>`).join('')}</ul>` : '<p>None.</p>');
-  return `<h4>Changed fields</h4>${li(impact.changed, escapeHtml)}`
-    + `<h4>Periods</h4>${li(impact.periods, (x) => escapeHtml(`${x.start} to ${x.end} ${x.kind} ${x.status}: ${x.effect}`))}`
-    + `<h4>Proposals</h4>${li(impact.proposals, (x) => escapeHtml(`${x.kind} ${x.proposal_id} ${x.status}: ${x.effect}`))}`
-    + `<h4>Workpapers</h4>${li(impact.workpapers, (x) => escapeHtml(`${x.template_id} ${x.period_start} to ${x.period_end}: ${x.effect}`))}`
-    + `<h4>Checklists and reports</h4>${li([...(impact.checklists ?? []), ...(impact.reports ?? [])],
-      (x) => escapeHtml(`${x.checklist ?? x.report}: ${x.effect}`))}`;
+  const li = (title, xs, f) => (xs?.length ? `<h3>${title}</h3><ul>${xs.map((x) => `<li>${f(x)}</li>`).join('')}</ul>` : '');
+  return li('Changed fields', impact.changed, (x) => escapeHtml(pathText(x, values)))
+    + li('Periods', impact.periods, (x) => escapeHtml(`${x.start} to ${x.end}, ${words(x.kind)}, ${words(x.status)}: ${words(x.effect)}`))
+    + li('Proposals', impact.proposals, (x) => escapeHtml(`${words(x.kind)}, ${words(x.status)}: ${words(x.effect)}`))
+    + li('Workpapers', impact.workpapers, (x) => escapeHtml(`${x.template_id} ${x.period_start} to ${x.period_end}: ${words(x.effect)}`))
+    + li('Checklists and reports', [...(impact.checklists ?? []), ...(impact.reports ?? [])],
+      (x) => escapeHtml(`${words(x.checklist ?? x.report)}: ${words(x.effect)}`));
 }
 
 const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}">`;
 
-// The Settings page of one company
-export async function settingsPage(call, cid, csrf, legalName) {
+// The Settings page of one company. `entry` is a refused submission: the same page with every entry kept, each
+// message at its field (OD-078): { values, errors: { path: text }, base, notice }
+export async function settingsPage(call, cid, csrf, entry = null) {
   const st = await call('settings_get', { company_id: cid });
   if (!st.ok) return { status: 404, body: `<p>${escapeHtml(st.code)}</p>` };
   const cur = st.pending ?? st.accepted;
   const content = cur?.content ?? {};
-  const unresolved = cur?.unresolved ?? [];
   const prov = st.accepted?.provenance ?? {};
-  let body = `<p><a href="/app/">Back</a></p><h2>${escapeHtml(legalName)}</h2>`;
-  const loc = recordsLocation(st.accepted?.content);
-  if (loc.required) body += '<p><strong>CRA records arrangement required.</strong> A books-and-records location is outside Canada.</p>';
-  if (st.pending) {
-    const p = st.pending;
-    body += `<section><h3>Waiting for your confirmation: version ${escapeHtml(p.version_no)}</h3>`
-      + `<p>Content SHA-256 <code>${escapeHtml(p.content_sha256)}</code></p>${impactHtml(p.impact)}`
-      + (p.unresolved?.length ? `<h4>Unresolved</h4><ul>${p.unresolved.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>` : '')
-      + `<form method="post" action="/app/settings/confirm">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
-      + `${hidden('version_no', p.version_no)}${hidden('content_sha256', p.content_sha256)}`
-      + '<button>Confirm this version</button></form></section>';
-  }
-  if (st.accepted?.unresolved?.length) {
-    body += `<h3>Unresolved in the accepted settings</h3><ul>${st.accepted.unresolved.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`;
-  }
-  body += `<form method="post" action="/app/settings/submit" id="settings" novalidate>${hidden('csrf', csrf)}`
-    + `${hidden('company_id', cid)}${hidden('base_version_no', st.current_version_no ?? 0)}`;
-  for (const sec of SECTIONS) {
-    body += `<h3>${escapeHtml(sec.title)}</h3><table>`;
-    for (const id of sec.fields) body += row(`${sec.key}/${id}`, id, content[sec.key]?.[id], unresolved, prov);
-    body += '</table>';
-    if (sec.key === 'fiscal') {
-      const periods = [...(content.fiscal?.periods ?? []), {}];
-      periods.forEach((per, i) => {
-        body += `<h4>${i < periods.length - 1 ? `Period ${i + 1}` : 'Add a period'}</h4><table>`;
-        for (const id of PERIOD_FIELDS) body += row(`fiscal/periods/${i}/${id}`, id, per[id], unresolved, prov);
-        body += '</table>';
-      });
+  const stored = valuesOf(content);
+  const known = (st.accepted?.content?.accounts ?? []).map((a) => a.account_id);
+  const source = entry?.values ?? stored;
+  const periods = keysOf(source, 'fiscal/periods/').sort((a, b) => a - b);
+  const accounts = keysOf(source, 'accounts/');
+  const checked = settingsCheck(withEmpty(source, periods, accounts), { known });
+  for (const [p, text] of Object.entries(entry?.errors ?? {})) checked.state[p] = ['bad', text];
+  const form = { values: source, state: checked.state, touched: !!entry, fixed: fixedPaths(source, st.accepted?.content) };
+  if (entry?.stale) {  // the saved value beside an entry that differs from it
+    form.saved = {};
+    for (const p of Object.keys(checked.state)) {
+      if ((stored[p] ?? '') !== (source[p] ?? '')) form.saved[p] = stored[p] ?? '';
     }
   }
-  body += '<h3>Bank and card accounts (S05)</h3>';
-  for (const a of [...(content.accounts ?? []), { account_id: 'new' }]) {
-    body += `<h4>${a.account_id === 'new' ? 'Add an account' : escapeHtml(a['F-060'] ?? a.account_id)}</h4><table>`;
-    for (const id of ACCOUNT_FIELDS) body += row(`accounts/${a.account_id}/${id}`, id, a[id], unresolved, prov);
-    body += '</table>';
+  const bad = Object.values(form.state).filter((x) => x[0] === 'bad').length;
+  let body = '';
+  const loc = recordsLocation(st.accepted?.content);
+  if (loc.required) body += '<p class="notice warn">CRA records arrangement required: a books-and-records location is outside Canada (F-028).</p>';
+  if (st.pending && !entry) {
+    const p = st.pending;
+    const v = valuesOf(p.content);
+    body += `<section class="panel"><h2>Waiting for your confirmation: version ${escapeHtml(p.version_no)}</h2>`
+      + '<p>Nothing below applies before you confirm.</p>'
+      + `<form method="post" action="/app/settings/confirm">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
+      + `${hidden('version_no', p.version_no)}${hidden('content_sha256', p.content_sha256)}`
+      + '<button>Confirm this version</button></form>'
+      + `<div class="lists">${impactHtml(p.impact, v)}</div>`
+      + (p.unresolved?.length ? `<h3>Still missing</h3><p>You can confirm now and add them later.</p><ul>${p.unresolved
+        .map((x) => `<li>${escapeHtml(pathText(x, v))}</li>`).join('')}</ul>` : '')
+      + `<details><summary>Technical details</summary><p>Content SHA-256 <code>${escapeHtml(p.content_sha256)}</code></p></details></section>`;
   }
-  body += '<p><button>Submit as a new settings version</button></p></form>';
+  if (!st.pending && !entry && st.accepted?.unresolved?.length) {
+    const n = st.accepted.unresolved.length;
+    body += `<section class="panel"><h2>${n === 1 ? '1 field is' : `${n} fields are`} still missing</h2><ul>${st.accepted.unresolved
+      .map((x) => `<li><a href="#${escapeHtml(x)}">${escapeHtml(pathText(x, stored))}</a></li>`).join('')}</ul></section>`;
+  }
+  const group = (paths) => `<div class="fields">${paths.map(([p, id]) => field(p, id, form, prov)).join('')}</div>`;
+  body += '<p class="lead">Each field is checked while you type. Nothing you entered is lost when a field is refused.</p>'
+    + `<form method="post" action="/app/settings/submit" id="settings" novalidate data-known="${escapeHtml(known.join(' '))}">`
+    + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('base_version_no', st.current_version_no ?? 0)}`
+    + `<p class="notice bad" id="settings-count" role="alert"${bad ? '' : ' hidden'}>${escapeHtml(countText(bad))}</p>`;
+  const isBad = (prefix) => Object.entries(form.state).some(([p, x]) => p.startsWith(prefix) && x[0] === 'bad');
+  for (const sec of SECTIONS) {
+    body += `<h2>${escapeHtml(sec.title)}</h2>${group(sec.fields.map((id) => [`${sec.key}/${id}`, id]))}`;
+    if (sec.key === 'fiscal') {
+      const ends = (k) => source[`fiscal/periods/${k}/F-053`];
+      periods.forEach((k) => {
+        body += `<h3>Period${ends(k) ? ` ending ${escapeHtml(ends(k))}` : ''}</h3>`
+          + group(PERIOD_FIELDS.map((id) => [`fiscal/periods/${k}/${id}`, id]));
+      });
+      const open = !periods.length || PERIOD_FIELDS.some((id) => source[`fiscal/periods/new/${id}`]) || isBad('fiscal/periods/new/');
+      body += `<details${open ? ' open' : ''}><summary>Add a period</summary>`
+        + `${group(PERIOD_FIELDS.map((id) => [`fiscal/periods/new/${id}`, id]))}</details>`;
+    }
+    if (sec.key === 'ledger') {
+      body += '<h2>Bank and card accounts</h2><p>Your assistant reads a new account from its first statement and proposes it '
+        + 'here; you only confirm it.</p>';
+      for (const k of accounts) {
+        body += `<h3>${escapeHtml(source[`accounts/${k}/F-060`] ?? 'Account')}</h3>`
+          + group(ACCOUNT_FIELDS.map((id) => [`accounts/${k}/${id}`, id]));
+      }
+      const open = ACCOUNT_FIELDS.some((id) => source[`accounts/new/${id}`]);
+      body += `<details${open ? ' open' : ''}><summary>Add an account yourself</summary>`
+        + `${group(ACCOUNT_FIELDS.map((id) => [`accounts/new/${id}`, id]))}</details>`;
+    }
+  }
+  body += `<div class="save"><button>Save as a new version</button> <a class="button quiet" href="/app/c/${escapeHtml(cid)}/settings">`
+    + 'Cancel</a></div></form>';
   body += await choicesHtml(call, cid, csrf, content);
   body += '<script type="module" src="/app/assets/settings.js"></script>';
-  return { status: 200, body };
+  return { status: entry ? 409 : 200, body };
+}
+
+const countText = (n) => (n === 1 ? '1 field needs a correction before you can save.' : `${n} fields need a correction before you can save.`);
+
+// One submission: every field checked, then the tool. The answer is the saved version or the entry for the same page.
+export async function submitSettings(call, cid, form) {
+  const values = {};
+  for (const [name, raw] of form.entries()) if (name.startsWith('v:')) values[name.slice(2)] = String(raw);
+  const st = await call('settings_get', { company_id: cid });
+  if (!st.ok) return { missing: st.code };
+  const known = (st.accepted?.content?.accounts ?? []).map((a) => a.account_id);
+  const periods = keysOf(values, 'fiscal/periods/');
+  const accounts = keysOf(values, 'accounts/');
+  const c = settingsCheck(withEmpty(values, periods, accounts), { known });
+  const kept = Object.fromEntries(Object.keys(values).map((p) => [p, c.clean[p] ?? values[p]]));
+  if (c.bad.length) return { entry: { values: kept, notice: null } };
+  const { content, order, fresh } = contentFromValues(c.clean, (st.pending ?? st.accepted)?.content);
+  // an empty field that is needed is saved as missing, by its name: nothing is left out silently (UL-036)
+  const unresolved = c.later.filter((p) => fresh || !p.startsWith('accounts/new/'))
+    .map((p) => p.replace('accounts/new/', `accounts/${fresh}/`));
+  const r = await call('settings_submit', { company_id: cid, base_version_no: Number(form.get('base_version_no')), content, unresolved });
+  if (r.ok) return { settings: r.settings };
+  if (r.code === 'E-SETTINGS-STALE') {
+    return { entry: { values: kept, stale: true, notice: 'The settings were changed after you opened this page. Your entries '
+      + 'are kept; where a saved value differs it is shown under the field. Check them and save again (E-SETTINGS-STALE).' } };
+  }
+  const errors = {};
+  let path = r.field ?? '';
+  path = path.replace(`accounts/${fresh}/`, 'accounts/new/').replace(/^fiscal\/periods\/([0-9]+)\//, (_, i) => `fiscal/periods/${order[i] ?? i}/`);
+  if (path in c.state) errors[path] = refusalText({ ...r, field: null });
+  return { entry: { values: kept, errors, notice: Object.keys(errors).length ? null
+    : `The settings were not saved: ${refusalText(r)}` } };
 }
 
 // SET-008: Skill activation (the delta hash shown is what the activation binds) and report choices
 async function choicesHtml(call, cid, csrf, content) {
-  let out = '<h3>Skill activation (S05)</h3>';
+  let out = '';
   const sk = await call('skill_list', { company_id: cid });
   const active = new Set(content.skills ?? []);
   for (const v of (sk.ok ? sk.skills : [])) {
-    out += `<p>${escapeHtml(v.skill_key)} version ${escapeHtml(v.version_no)}: ${escapeHtml(v.status)}`
+    out += `<p>${escapeHtml(v.skill_key)} version ${escapeHtml(v.version_no)}: ${escapeHtml(words(v.status))}`
       + `${active.has(v.skill_version_id) ? ' (activated for this company)' : ''}</p>`;
     if (v.status === 'DRAFT') {
       const d = await call('skill_delta', { company_id: cid, skill_version_id: v.skill_version_id });
       if (d.ok) {
         out += `<form method="post" action="/app/settings/skill">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
           + `${hidden('skill_version_id', v.skill_version_id)}${hidden('delta_sha256', d.delta_sha256)}`
-          + `<p>Change SHA-256 <code>${escapeHtml(d.delta_sha256)}</code> <button>Activate this version</button></p></form>`;
+          + `<button class="quiet">Activate this version</button><details><summary>Technical details</summary><p>Change SHA-256 `
+          + `<code>${escapeHtml(d.delta_sha256)}</code></p></details></form>`;
       }
     }
   }
-  out += '<h3>Report choices (S05)</h3>';
+  if (out) out = `<h2>Skill activation</h2>${out}`;
   const tl = await call('workpaper_template_list', { company_id: cid });
   const chosen = new Set(content.reports ?? []);
-  for (const t of (tl.ok ? tl.templates : [])) {
-    out += `<form method="post" action="/app/settings/report">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
-      + `${hidden('template_id', t.template_id)}${hidden('template_sha256', t.sha256)}`
-      + `<p>${escapeHtml(t.template_id)} version ${escapeHtml(t.version)}${chosen.has(t.template_id) ? ' (chosen)'
-        : t.enabled ? ' <button>Choose this report</button>' : ' (not available)'}</p></form>`;
-  }
-  return out;
+  const reports = (tl.ok ? tl.templates : []).map((t) => `<form method="post" action="/app/settings/report">${hidden('csrf', csrf)}`
+    + `${hidden('company_id', cid)}${hidden('template_id', t.template_id)}${hidden('template_sha256', t.sha256)}`
+    + `<p>${escapeHtml(words(t.template_id))}, version ${escapeHtml(t.version)}${chosen.has(t.template_id) ? ' (chosen)'
+      : t.enabled ? ' <button class="quiet">Choose this report</button>' : ' (not available)'}</p></form>`).join('');
+  return out + (reports ? `<h2>Reports</h2>${reports}` : '');
 }
 
-// The form's values as a settings content; the current content gives the SET-008 lists (kept by their own tools).
-// The "add" rows: a new account gets a fresh id; an add row left empty adds nothing, with its unresolved marks.
-export function contentFromForm(form, current) {
+// The checked values as a settings content; the current content gives the SET-008 lists (kept by their own tools).
+// The "add" rows: a new account gets a fresh id; an add row left empty adds nothing. K3 sorts the periods by start
+// date, and names them by that order in a refusal: `order` gives the form's row of each.
+export function contentFromValues(values, current) {
   const content = {};
-  const marks = [];
   const fresh = crypto.randomUUID();
   const periods = {};
   const accounts = {};
-  for (const [name, raw] of form.entries()) {
-    const value = String(raw);
-    const kind = name.slice(0, 2);
-    if (kind !== 'v:' && kind !== 'u:') continue;
-    const parts = name.slice(2).split('/');
+  for (const [name, value] of Object.entries(values)) {
+    const parts = name.split('/');
     if (parts[0] === 'accounts') {
       if (parts[1] === 'new') parts[1] = fresh;
       else if (!UUID_RE.test(parts[1] ?? '')) continue;
-    }
-    const path = parts.join('/');
-    if (kind === 'u:') {
-      marks.push(path);
-      continue;
     }
     const id = parts[parts.length - 1];
     const s = R(id);
@@ -189,51 +328,86 @@ export function contentFromForm(form, current) {
     else if (parts[0] === 'accounts') (accounts[parts[1]] ??= { account_id: parts[1] })[id] = typed;
     else if (SECTIONS.some((x) => x.key === parts[0])) (content[parts[0]] ??= {})[id] = typed;
   }
-  const rows = Object.keys(periods).sort((a, b) => a - b).map((k) => periods[k]);
-  if (rows.length) (content.fiscal ??= {}).periods = rows;
+  const start = (k) => `${periods[k]['F-052'] ?? '9999'} ${periods[k]['F-053'] ?? '9999'}`;
+  const order = Object.keys(periods).sort((x, y) => (start(x) < start(y) ? -1 : 1));
+  if (order.length) (content.fiscal ??= {}).periods = order.map((k) => periods[k]);
   if (Object.keys(accounts).length) content.accounts = Object.values(accounts);
   if (current?.skills?.length) content.skills = current.skills;
   if (current?.reports?.length) content.reports = current.reports;
-  const unresolved = marks.filter((m) => {
-    const parts = m.split('/');
-    if (parts[0] === 'accounts') return parts[1] in accounts;
-    return parts[0] !== 'fiscal' || parts[1] !== 'periods';  // period fields are never left unresolved in the view
-  });
-  return { content, unresolved };
+  return { content, order, fresh: fresh in accounts ? fresh : null };
 }
+
+const CODES = {
+  'E-SETTINGS-CREDENTIAL': 'this looks like a password or a key; never enter one here',
+  'E-ACCOUNT-IMMUTABLE': 'the kind, currency and last 4 digits of an accepted account never change',
+  'E-ACCOUNT-REMOVED': 'an accepted account cannot be removed',
+  'E-PERIOD-FINALIZED': 'a finished period cannot change',
+  'E-LEDGER-PENDING': 'a proposal waits for posting; finish it before the ledger changes',
+  'E-SETTINGS-STALE': 'the settings changed meanwhile; open them again',
+  'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company',
+};
 
 // A refusal in words: the rule's own message and the field (FU-27 item 3)
 export function refusalText(r) {
-  if (r.rule) return `${message(r.rule)} (${r.field ?? ''})`;
-  return `${r.code}${r.field ? ` (${r.field})` : ''}`;
+  if (r.rule === 'F-012' || r.rule === 'F-013') return `${message(r.rule)} It must also be unique among your companies.`;
+  if (r.rule) return `${message(r.rule)}${r.field ? ` (${pathText(r.field)})` : ''}`;
+  return CODES[r.code] ? `${CODES[r.code]} (${r.code})` : `${r.code}${r.field ? ` (${pathText(r.field)})` : ''}`;
 }
 
-// The browser part: the same check code and rule file, bound to every input that names a rule
-function bindSettingsForm(FC) {
+// The browser part: the same check code and rule file over the whole form, after every change of any field
+function bindSettingsForm(FC, makeCheck) {
   const form = document.getElementById('settings');
   if (!form) return;
-  const typed = (el) => {
-    const s = FC.rule(el.dataset.rule);
-    if (s.type === 'bool') return el.value === 'true';
-    return el.value;
+  const checkAll = makeCheck(FC);
+  const known = (form.dataset.known || '').split(' ').filter(Boolean);
+  const inputs = [...form.querySelectorAll('[data-rule]')];
+  const counter = document.getElementById('settings-count');
+  const show = () => {
+    const values = {};
+    for (const el of inputs) values[el.id] = el.value;
+    const r = checkAll(values, { known });
+    for (const el of inputs) {
+      const box = form.querySelector(`[data-field="${CSS.escape(el.id)}"]`);
+      const [kind, text] = r.state[el.id] || ['none', ''];
+      if (!box) continue;
+      box.className = `field ${kind}`;
+      const msg = box.querySelector('.msg');
+      const say = text || (kind === 'ok' ? 'Accepted.' : kind === 'later' ? 'Needed' : '');
+      if (msg && msg.textContent !== say) msg.textContent = say;
+      if (kind === 'bad') el.setAttribute('aria-invalid', 'true');
+      else el.removeAttribute('aria-invalid');
+    }
+    const n = r.bad.length;
+    counter.hidden = n === 0;
+    counter.textContent = n === 1 ? '1 field needs a correction before you can save.'
+      : `${n} fields need a correction before you can save.`;
+    return r;
   };
-  const check = (el) => {
-    if (el.type === 'checkbox' || el.type === 'hidden') return true;
-    const msg = form.querySelector(`.msg[data-for="${CSS.escape(el.id)}"]`);
-    const ok = el.value === '' || FC.valid(el.dataset.rule, typed(el));
-    if (msg) msg.textContent = ok ? '' : FC.message(el.dataset.rule);
-    el.setAttribute('aria-invalid', ok ? 'false' : 'true');
-    return ok;
-  };
-  form.addEventListener('change', (e) => { if (e.target.dataset?.rule) check(e.target); });
-  form.addEventListener('submit', (e) => {
-    let ok = true;
-    for (const el of form.querySelectorAll('[data-rule]')) ok = check(el) && ok;
-    if (!ok) e.preventDefault();
+  form.addEventListener('input', show);
+  form.addEventListener('change', (e) => {
+    const r = show();
+    const el = e.target;
+    // the tidy form of an accepted entry: capitals, spaces, the program part of a whole CRA account number
+    if (el.dataset.rule && r.state[el.id]?.[0] === 'ok' && r.clean[el.id] !== el.value) el.value = r.clean[el.id];
   });
+  const first = (paths) => {
+    const el = inputs.find((x) => paths.includes(x.id) && x.type !== 'hidden');
+    if (!el) return;
+    for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    el.focus();
+    el.scrollIntoView({ block: 'center' });
+  };
+  form.addEventListener('submit', (e) => {
+    const r = show();
+    if (!r.bad.length) return;
+    e.preventDefault();
+    first(r.bad);
+  });
+  const refused = inputs.filter((el) => el.getAttribute('aria-invalid') === 'true').map((el) => el.id);
+  if (refused.length) first(refused);
 }
 
 export function settingsScript() {
-  return `const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
-    + `(${bindSettingsForm.toString()})(FC);\n`;
+  return `${SCRIPT_HEAD}const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
+    + `(${bindSettingsForm.toString()})(FC, ${makeSettingsCheck.toString()});\n`;
 }

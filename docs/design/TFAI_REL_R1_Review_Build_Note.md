@@ -476,3 +476,47 @@ The database stays the only judge of the content. The web pages do not use this 
 **Not changed:** UL-024 (the refusal names neither the value nor the rule) needs a database change and stays with update 2, as does the full schema of UL-001. `settings_value_confirm` takes a `value` whose type depends on the field; it has no published type, and a number or true/false sent as text is refused as before.
 
 **Builder evidence:** `worker/test/tool_inputs.test.mjs` (4 tests) and four tests in `worker/test/worker.test.mjs` against the real database: each of the 23 tools gives the same answer to the real form and to the text form; at the earlier `tools.js` these tests fail; a reading passes the check of the list; a settings version sent as text is stored with the same content; a mapping and the reconciliation rules sent as text are taken. NOT_EXECUTED: a call of a real AI host with the corrected Worker; it is the first check after the deployment.
+
+## 20. Corrections of the walkthrough as the user, and the look of the web views (schema head 45)
+
+| Field | Value |
+|---|---|
+| Found | 2026-12-23, first set-up of a real company at `cf7cb65` (findings of the operator, no real data here) and a walkthrough of every web view by the builder on a synthetic company |
+| Authorization | Owner, 2026-12-23: 22:10 UTC "use it, look for errors from my point of view, then correct and QA"; 22:18, 22:27, 22:51 and 23:27 UTC for the look (OD-082). Builder's reading, told to the Owner: development and tests on a branch with synthetic data. It is not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Issues.** "Corrected" means in this change.
+
+| ID | Observed | Result |
+|---|---|---|
+| UL-013 to UL-015, UL-017 | Settings fields refused one at a time, without an example, and the entries lost | Corrected: an example beside the field, the whole CRA account number may be pasted, the entries stay on the page after a refusal |
+| UL-018 | The checks in the browser did not run in the deployed build | Corrected: every page script carries the build helper it calls |
+| UL-019 | No look | Corrected: one style sheet for all pages (OD-078, OD-081, OD-082) |
+| UL-027 | `checklist_ontario` for a finished year mixed the start of the current year with the end of the finished one | Corrected: start and end come from the same fiscal period |
+| UL-028 | The checklist asked for tax facts already confirmed in the settings | Corrected: it takes them from the accepted settings |
+| UL-029 | `statement_coverage` showed no gap where `coverage_report` showed twelve missing months | Corrected: `missing_periods` beside the gaps between statements |
+| UL-030 | `coverage_report` counted no document while documents without a date were registered | Corrected: `documents_undated` |
+| UL-031 | Home said that nothing waits while settings, statements and readings were open | Corrected: Home shows what to do next, the months received and missing, accounts and documents (`worklist`, `overview`) |
+| UL-032 | Reconciliations and the CPA package were called "not yet available, WP-05, WP-06" after their delivery | Corrected: the number of reconciled months; the CPA package comes with R2 |
+| UL-033 | Nothing compared the opening balance of the settings with the first statement | Corrected: statement check `OPENING_BASELINE`, when the first statement starts on the date in F-065. Its exception is resolved by the user as every balance check |
+| UL-034 | The worklist read as "no backup" although the night backup was complete | Corrected: `overview.night_backup` |
+| UL-035 | 14 of 17 refused submits of one set-up named one field each | Corrected: every field is checked at once, at the field, before anything is sent. The server still decides |
+| UL-036 | Settings with an unanswered needed field left no reminder | Corrected: named on Home, on the Worklist and at the top of Settings, each with a link |
+| UL-037 | `worklist` returns the list of all tool names | Open: an AI host may use it; no harm to the user |
+| UL-038 | `knowledge_get` answered only E-NOT-FOUND before the first generation | Corrected: the refusal names the reason and the step |
+| UL-039 | Sign-in, consent and refusal pages without a look and without a language choice | Look corrected. The language choice comes with WP-08 (OD-072) |
+| UL-040 | The records location (F-024 to F-027) can be confirmed against the facts of the deployment | Open: the Owner decided to leave these settings until the CPA has answered |
+| UL-041 | A trial company stood beside the real one with the same links | Corrected: Home opens one company, the others are one line each |
+| UL-042 | Settings showed codes instead of field names, and Save only at the end of the page | Corrected |
+| UL-043 | The Inbox showed Drive ids, tool names and raw times | Corrected: links, words and Toronto time. The folder names of the Owner's layout come with OD-079 |
+| UL-044 | The Status page showed raw times and codes | Corrected |
+
+UL-016, UL-020, UL-022 and UL-024 to UL-026 (folders by year and kind, one-step company set-up, refusal text of a reading, GST/HST fiscal year) are not in this change.
+
+**Database** (`banking/sql/wui_overview.sql`, migration `banking.0031_wui_overview`, head 45, with its reverse): functions, one evidence key and one parser version; no table and no stored record changes. The statement checks are code of the registered CSV parser, so it becomes `CSV@4`; the rules for reading a file are those of `CSV@3`.
+
+**Look.** Colours come from the visual style guide of The Church of Jesus Christ of Latter-day Saints, section 2.5 (https://www.churchofjesuschrist.org/bc/content/ldsorg/style/GVSG_Complete.pdf, read 2026-12-23), as the Owner asked. Every text colour has a contrast of at least 4.5 to 1 on every ground, checked by a test. Pictures and typefaces are served by the Worker itself; no page loads anything from another host, except Google Drive's preview of a document on its Confirmation page as before. Sources and licences: `worker/licences/`. Pictures owned by the Church are not used, because its permission page asks for a request for use in a product or project.
+
+**Scope guard.** The reviewed Worker surface was read line by line and updated for five new source files. No route, host, outbound call or forbidden effect was added.
+
+**Tests.** New: `tests/test_wui_overview.py`, `worker/test/settings_check.test.mjs`, `worker/test/home_view.test.mjs`, `worker/test/look.test.mjs`. Changed expectations: the opening balance of the settings must now agree with the first statement (`test_wp04_coverage.py`, `test_wp04_at057.py`); words of pages. NOT_EXECUTED: production build in Cloudflare, a real AI host, the Owner's QA run and a rollback rehearsal with this head.

@@ -5,6 +5,7 @@ import { bindingOf, database, neonQuery } from './db.js';
 import { egressFetch, guardedFetch } from './egress.js';
 import { googleIdentity, googleRedirect } from './google.js';
 import { sendWake } from './intake.js';
+import { frame, icon } from './look.js';
 import { handleMcp } from './mcp.js';
 import { handleWeb } from './web.js';
 import { escapeHtml } from './util.js';
@@ -29,9 +30,9 @@ function page(title, body, headers = new Headers(), status = 200, formAction = "
   headers.set('content-type', 'text/html; charset=utf-8');
   headers.set('cache-control', 'no-store');
   headers.set('x-frame-options', 'DENY');
-  headers.set('content-security-policy', `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}`);
-  return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>`
-    + `<body style="font-family:sans-serif;max-width:36rem;margin:3rem auto">${body}</body></html>`, { status, headers });
+  headers.set('content-security-policy', "default-src 'none'; style-src 'self'; font-src 'self'; "
+    + `img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action ${formAction}`);
+  return new Response(frame(title, body), { status, headers });  // OD-078: the look of every page
 }
 
 function redirect(location, headers = new Headers()) {
@@ -126,7 +127,7 @@ export function createWorker(deps = {}) {
       } catch (e) {
         if (!(e instanceof AuthorizationError)) throw e;
         if (e.redirectTo) return redirect(e.redirectTo);
-        return page('Cannot connect', `<h1>Cannot connect TaxFinanceAI</h1><p>${escapeHtml(e.description ?? e.code)}</p>`
+        return page('Cannot connect TaxFinanceAI', `<p>${escapeHtml(e.description ?? e.code)}</p>`
           + '<p>Close this window and start the connection again from your AI assistant (Claude or ChatGPT).</p>', new Headers(), 400);
       }
     },
@@ -141,12 +142,11 @@ export function createWorker(deps = {}) {
         const authReq = await oauth.parseAuthRequest(request);
         const d = await oauth.describeConsent(authReq);
         const t = await oauth.beginConsent(authReq);
-        return page('Connect TaxFinanceAI', `<h1>Connect TaxFinanceAI</h1>`
-          + `<p><b>${escapeHtml(d.clientName)}</b> asks to use TaxFinanceAI tools for your companies.</p>`
+        return page('Connect TaxFinanceAI', `<p><b>${escapeHtml(d.clientName)}</b> asks to use TaxFinanceAI tools for your companies.</p>`
           + `<p>Tokens will be sent to <b>${escapeHtml(d.redirectHost ?? new URL(authReq.redirectUri).host)}</b>.</p>`
           + `<p>You sign in with Google next. Only a provisioned account can sign in.</p>`
-          + `<form method="post" action="/authorize"><input type="hidden" name="handle" value="${escapeHtml(t.handle)}">`
-          + `<button name="decision" value="allow">Allow</button> <button name="decision" value="deny">Deny</button></form>`,
+          + `<form method="post" action="/authorize" class="row"><input type="hidden" name="handle" value="${escapeHtml(t.handle)}">`
+          + `<button name="decision" value="allow">${icon('yes')}Allow</button> <button class="quiet" name="decision" value="deny">${icon('no')}Deny</button></form>`,
         t.headers, 200, consentFormAction(authReq.redirectUri));
       }
       if (url.pathname === '/authorize' && request.method === 'POST') {

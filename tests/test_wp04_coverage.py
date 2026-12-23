@@ -31,7 +31,8 @@ def world(fx, accounts):
     """A company with 2025 (FINALIZED) and 2026 (OPEN), the given S05 accounts and a statement mapping."""
     u = fx["u"]
     a = new_company(fx)
-    accept(u["OWNER-A"], a, full(fx, a, accounts=accounts))
+    # the opening balance entered in the settings is the one of the first statement (OPENING_BASELINE, UL-033)
+    accept(u["OWNER-A"], a, full(fx, a, accounts=[{**x, "F-066": "10000.00"} for x in accounts]))
     smap = ok(u["OWNER-A"], "mapping_create", company_id=a, kind="STATEMENT", spec=BANK_MAP)["mapping_id"]
     return {"cid": a, "map": smap}
 
@@ -139,7 +140,7 @@ def test_a_missing_month_is_exactly_one_gap_and_the_rerun_clears_it(users):
     assert "CPA_FINAL_STATEMENTS" not in [k["kind"] for k in rep["kinds"]]  # an OPEN year has no filed documents
     assert (rep["gaps"], rep["complete"]) == (6, False)  # March and the five ledger exports: exactly six gaps
     assert rep["pipeline"]["statements_expected"] == 24 and rep["pipeline"]["statements_complete"] == 23
-    assert rep["pipeline"]["reconciliations_complete"]["state"] == "NOT_YET_AVAILABLE"
+    assert rep["pipeline"]["reconciliations"]["complete"] == 0
     # the report reads; the gap becomes an exception when a run closes
     assert gap_exceptions(cid) == []
     closed = run_and_close(users, cid)
@@ -278,7 +279,7 @@ def test_the_pipeline_counts_follow_the_documents_of_the_year(users):
     assert pipe["extractions_confirmed"] == 3
     assert (pipe["proposals"], pipe["proposals_approved"], pipe["proposals_posted"], pipe["proposals_verified"],
             pipe["workpapers"]) == (0, 0, 0, 0, 0)
-    assert pipe["cpa_package"] == {"state": "NOT_YET_AVAILABLE", "delivered_by": "WP-06"}
+    assert pipe["cpa_package"] == {"state": "NOT_YET_AVAILABLE", "delivered_by": "R2"}
     earlier = report(users, cid, period_date="2025-06-15")["pipeline"]
     assert (earlier["documents_received"], earlier["extractions_confirmed"]) == (1, 1)
 

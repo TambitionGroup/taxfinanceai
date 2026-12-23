@@ -78,9 +78,9 @@ def card_statement(fx, w, acct, start, end):
 def test_at057_a_june_to_may_company_with_a_short_first_year_two_bank_accounts_and_a_card(users):
     u = users["u"]
     bank1, bank2, visa = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
-    w = jm_company(users, [dict(account(bank1), **{"F-065": "2025-09-15"}),
-                           dict(account(bank2, "5555", "Savings"), **{"F-065": "2025-09-15"}),
-                           dict(card(visa), **{"F-065": "2025-10-01"})])
+    w = jm_company(users, [dict(account(bank1), **{"F-065": "2025-09-15", "F-066": "10000.00"}),
+                           dict(account(bank2, "5555", "Savings"), **{"F-065": "2025-09-15", "F-066": "10000.00"}),
+                           dict(card(visa), **{"F-065": "2025-10-01", "F-066": "500.00"})])
     cid = w["cid"]
     periods = ok(u["OWNER-A"], "fiscal_period_list", company_id=cid)["periods"]
     assert [(p["label"], p["start"], p["end"], p["kind"]) for p in periods] == [
@@ -212,7 +212,7 @@ def test_at057_a_december_company_with_an_opening_difference_is_not_finalized_an
         "E-PERIOD-FINALIZED"
     assert kind_row(report(users, cid, period_date="2025-06-01"), "TRIAL_BALANCE")["received"] == 1
     # the same user's June-to-May company: each company's knowledge is its own
-    j = jm_company(users, [dict(account(bank_j, "1111", "Operating J"), **{"F-065": "2025-09-15"})])
+    j = jm_company(users, [dict(account(bank_j, "1111", "Operating J"), **{"F-065": "2025-09-15", "F-066": "10000.00"})])
     kd = ok(u["OWNER-A"], "knowledge_regenerate", company_id=cid)
     kj = ok(u["OWNER-A"], "knowledge_regenerate", company_id=j["cid"])
     assert [a["account_id"] for a in kd["content"]["accounts"]] == [bank_d]
@@ -377,7 +377,7 @@ def test_the_source_version_migration_is_reversible(cw):
                      "position('WP-04 G' IN pg_get_functiondef('public.tfai_extraction_statement_check()'"
                      "::regprocedure)) > 0")[0]
 
-    assert state() == ("44", True, True)
+    assert state() == ("45", True, True)
     coa_seed.remove_seeded(t.super_url())  # test only: the harness's charts, so the reverse reaches WP-04
     res = t.manage("migrate", "--database", "operator", "banking", "0007_wp04_year_status", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -386,4 +386,4 @@ def test_the_source_version_migration_is_reversible(cw):
     assert t.sql("SELECT count(*) FROM tfai_extraction_record WHERE state = 'SUPERSEDED'")[0][0] >= 2
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("44", True, True)
+    assert state() == ("45", True, True)
