@@ -1,0 +1,128 @@
+# TaxFinanceAI: Production Update 2, Design
+
+| Field | Value |
+|---|---|
+| Document ID | TFAI-DSN-U2-001 |
+| Revision | 0.1 (2026-12-23) |
+| Status | PROPOSED. Not authorized for implementation, not independently reviewed |
+| Basis | OD-078, OD-079, OD-080; usage issues UL-013 to UL-020 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
+| Changes nothing in | Calculations, reconciliation, ledger import, backup format, the rule that nothing is posted, paid or filed |
+
+## 1. Purpose
+
+The first day of real use showed four obstacles. They are solved together, in one update:
+
+| Part | Result for the Owner | Source |
+|---|---|---|
+| A. One-step company set-up | One button replaces binding the agent, creating two folders, copying two addresses and asking the assistant to register them | OD-080, UL-020 |
+| B. Inbox folders | `Inbox/<company>/<YYYY>/<kind>` is read; one folder can be processed at a time | OD-079, UL-016 |
+| C. Field checks | Each field answers while it is typed; a server refusal is shown at its field and no entry is lost | OD-078, UL-013 to UL-015, UL-017, UL-018 |
+| D. Appearance | One dark, classical European style on every web page | OD-078, UL-019 |
+
+## 2. Part A: one-step company set-up
+
+### 2.1 Today
+
+A new company needs: *Bind the automation agent* on the Inbox page; two Drive folders made by hand; both addresses given to the assistant; two `drive_root_request` calls; an intake run that registers them. *Process Inbox* before that is refused with `E-INTAKE-NO-AGENT`.
+
+### 2.2 New flow
+
+The Inbox page of a company that is not ready shows one button, **Set up this company**. The assistant can start the same step with the tool `company_setup_request`, after the Owner's yes. The press is the Owner's consent to connect the agent and to register the folders found by the rules below.
+
+1. The database (K3) binds the installation's only active agent, records a set-up request and wakes the agent (K4). With no active agent, or more than one, it refuses and says which.
+2. The agent looks only below the folder `TaxFinanceAI` in My Drive and reports candidates with their path and parent chain: `Inbox/<name>` with `Processed/<name>` (layout 1) and `<name>/Inbox` with `<name>/Processed` (layout 2). It decides nothing.
+3. The database compares `<name>` with the company's legal name and short code. The comparison ignores case, spaces and punctuation; it is otherwise exact, never "similar".
+4. The database orders one of these actions:
+
+| Found | Action |
+|---|---|
+| One Inbox and one Processed | Register both |
+| One Inbox, no Processed | The agent creates Processed in the same layout; register both |
+| No Inbox | The agent creates both in layout 1, with the folders of section 3 for the years of the recorded fiscal periods; register both |
+| More than one Inbox or Processed, or both layouts | Register nothing. The page lists the paths and the Owner picks one |
+| A folder already registered for another company | Refuse and name the reason |
+
+5. Registration uses the existing checks without change (`tfai_drive_root_request`, parent chains, no root inside another root). The page shows both paths, *Found* or *Created*, and the files waiting per folder. No Drive id is shown or typed.
+
+Set-up registers no document. The Owner starts processing in a separate step (section 3.3). Pressing the button again finishes an incomplete set-up and changes nothing in a complete one. The agent never renames, moves or deletes a folder. Creating folders is a new action of the agent and is limited to this request.
+
+## 3. Part B: Inbox folders
+
+### 3.1 Layout
+
+`<company Inbox>/<YYYY>/<kind>/<file>`. Kinds: `banking`, `investment`, `invoice-income`, `invoice-expense`, `Ledger-Report`, `Timesheet-payroll`, `Corporation`, `CPA-report`, `CRA-report`. Capital letters do not matter.
+
+`YYYY` and `kind` are kept with the source as hints. The document's own content decides its period and type; a difference is reported, not corrected. Assumption: `YYYY` is the year in which the fiscal year ends.
+
+### 3.2 What is read
+
+| Place of a file | Result |
+|---|---|
+| In a kind folder | Registered, with the hints |
+| Directly in the company's Inbox | Registered as today, without a hint |
+| Any other folder, or deeper | Not registered; reported with its path (`OUTSIDE_LAYOUT`) |
+| A copy of a file already registered | Reported as a duplicate, not registered twice |
+
+A shortcut to a folder is not followed. Files of `investment` and `Timesheet-payroll` are registered and kept, but not read further in this update; the page says so.
+
+### 3.3 Processing in portions
+
+The Inbox page lists the number of files per folder. The Owner processes one folder or all. A new request scope `FOLDER:<YYYY>/<kind>` serves the first case. The existing limit of 4.5 minutes per run and the automatic continuation stay.
+
+## 4. Part C: field checks
+
+1. **Defect UL-018.** The page scripts call a helper that exists only in the build, so they stop in the browser. They become plain script files that are served as written and need no build helper. A test opens the pages **from the built Worker** in Chromium, so that this fault cannot pass again.
+2. **While typing:** impossible characters are blocked; the message says what is missing ("8 of 9 digits"); the state is given in words as well as in colour.
+3. **Rules across fields** (repeated alias, province and postal code, year end and periods) are checked on the page and again in the database.
+4. **Server refusal:** the same page returns with every entry kept, the message at its field and the first wrong field in focus. This also covers `E-SETTINGS-STALE`: the newer saved value is shown beside the entry.
+5. **Tax accounts (UL-013):** a pasted whole number is accepted when its nine digits are those of the business number; only the program part is kept.
+6. **Ledger section (UL-015):** it may stay "later" at first set-up; the identifier has an example and capitals are lowered.
+7. **Alias (UL-017):** separate messages for a wrong format, a missing alias and a repeated alias.
+
+The database stays the authority: no server rule is removed or relaxed, except the two input forms accepted in points 5 and 6.
+
+## 5. Part D: appearance
+
+One style sheet for all pages, following the palette and typography of FSD 1.0 FU-11: walnut ground, ivory text, antique brass for actions and rules, green and burgundy for states, serif headings, sans-serif body, aligned figures. Totals carry the accountant's double rule. A company menu replaces the separate links.
+
+The fonts (EB Garamond and Source Sans 3, SIL Open Font License) are served by the Worker itself; the content security policy keeps `default-src 'self'` and no outside host is contacted. Text contrast is at least 4.5:1, every control works by keyboard, and the pages work on a tablet and a telephone. The Chinese/English switch and the installable app stay with the PWA (WP-08); the PWA uses the same style sheet.
+
+## 6. Technical changes
+
+| Tier | Change |
+|---|---|
+| Database | One migration (head 45): set-up request with its candidates; `company_setup_request`; agent methods to report candidates and created folders; folder hints of a source; `FOLDER` scope; `OUTSIDE_LAYOUT` report; separate alias messages |
+| Worker | Style sheet, fonts and script files as own-origin assets; page frame with menu; same-page refusals; Inbox page |
+| Agent script | Candidate search, folder creation, listing of the two folder levels. The Owner pastes the new script once, as in update 1 |
+| Documents | FSD FU-1, FU-2 and FU-11, field rule table, RTM, runbook, Operations reference |
+
+Existing companies, folders, sources and settings stay valid. A company that is already set up needs no action. New tables are added to the backup and the reset.
+
+## 7. Acceptance checks
+
+| No. | Input | Expected |
+|---|---|---|
+| U2-01 | New company, Inbox present, Processed missing, one press | Agent bound, Processed created, both registered, no id typed, no document registered |
+| U2-02 | New company, no folder | Both folders and the kind folders created and registered |
+| U2-03 | Two folders match the company | Nothing registered; both paths listed; the pick is registered |
+| U2-04 | Folder name similar, not equal | Not taken |
+| U2-05 | Folder of another company | Refused |
+| U2-06 | Set-up pressed twice, or interrupted | One binding, one folder of each role |
+| U2-07 | Files in all nine kinds, one directly in Inbox, one in an unknown folder | Ten registered, one reported with its path |
+| U2-08 | One folder processed, then all | No file registered twice |
+| U2-09 | Built Worker in Chromium, wrong entry in each checked page | Message at the field while typing; nothing sent |
+| U2-10 | Settings refused by the database | Same page, entries kept, message at the field |
+| U2-11 | Settings changed meanwhile | Both values shown; nothing overwritten |
+| U2-12 | Every page | Style applied, contrast and keyboard check passed, no request to another host |
+| U2-13 | Backup, restore and reset with the new data | Complete, as in the existing scenarios |
+
+## 8. Order and gates
+
+1. The first small batch of real files is processed with the present version; its problems are added to this design (rev 0.2).
+2. The Owner approves the design and authorizes the development (synthetic data only).
+3. Development on one branch with a draft pull request; the Owner sees the pages before the merge.
+4. Independent check, QA run, rollback rehearsal, merge and production each need the Owner's separate approval.
+
+## 9. Not included
+
+Payroll, investment and GST/HST processing, T2 computation, scheduled intake, reading a mailbox, the PWA and the language switch.
