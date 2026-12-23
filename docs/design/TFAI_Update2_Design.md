@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-DSN-U2-001 |
-| Revision | 0.3 (2026-12-23): reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
+| Revision | 0.4 (2026-12-23): folder layouts found in use (UL-021, UL-022). Rev 0.3: reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
 | Status | PROPOSED. Not authorized for implementation, not independently reviewed |
-| Basis | OD-078, OD-079, OD-080; usage issues UL-013 to UL-020 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
+| Basis | OD-078, OD-079, OD-080; usage issues UL-013 to UL-022 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
 | Changes nothing in | Calculations, reconciliation, ledger import, backup format, the rule that nothing is posted, paid or filed |
 
 ## 1. Purpose
@@ -40,6 +40,7 @@ The Inbox page of a company that is not ready shows one button, **Set up this co
 | One Inbox, no Processed for this company | The agent creates it in the same layout. An existing common folder such as `30-Processed` is used, so the new folder is `30-Processed/<name>`; a second common Processed folder is never created. Register both |
 | No Inbox | The agent creates both in layout 1, under the existing common folders or, if there are none, under `20-Inbox` and `30-Processed`, with the folders of section 3 for the years of the recorded fiscal periods; register both |
 | More than one Inbox or Processed, or both layouts | Register nothing. The page lists the paths and the Owner picks one |
+| Kind folders directly below the common Inbox, no company folder | Register nothing. The page offers two choices: use a company folder (the agent creates it in Inbox and in Processed; the Owner moves the kind folders into it), or use the common folders for this company alone, with the notice that no second company can then be added below them |
 | A folder already registered for another company | Refuse and name the reason |
 
 5. Registration uses the existing checks without change (`tfai_drive_root_request`, parent chains, no root inside another root). The page shows both paths, *Found* or *Created*, and the files waiting per folder. No Drive id is shown or typed.
@@ -50,7 +51,10 @@ Set-up registers no document. The Owner starts processing in a separate step (se
 
 ### 3.1 Layout
 
-`<company Inbox>/<YYYY>/<kind>/<file>`. Kinds: `banking`, `investment`, `invoice-income`, `invoice-expense`, `Ledger-Report`, `Timesheet-payroll`, `Corporation`, `CPA-report`, `CRA-report`. Capital letters do not matter.
+`<company Inbox>/<YYYY>/<kind>/<file>`. Kinds: `banking`, `investment`, `invoice-income`, `invoice-expense`, `Ledger-Report`, `Timesheet-payroll`, `Corporation`, `CPA-report`, `CRA-report`. Capital letters, a number prefix and plural forms do not matter: `27-Invoices-Income` is `invoice-income`.
+
+- The year level may be missing (`<company Inbox>/<kind>/<file>`); the year hint is then empty.
+- A folder whose name matches no kind is listed on the Inbox page. The Owner assigns it to one of the nine kinds, or to "leave out", once; the database keeps the choice for the company. The agent does not rename the folder and does not guess.
 
 `YYYY` and `kind` are kept with the source as hints. The document's own content decides its period and type; a difference is reported, not corrected. Assumption: `YYYY` is the year in which the fiscal year ends.
 
@@ -60,7 +64,7 @@ Set-up registers no document. The Owner starts processing in a separate step (se
 |---|---|
 | In a kind folder | Registered, with the hints |
 | Directly in the company's Inbox | Registered as today, without a hint |
-| Any other folder, or deeper | Not registered; reported with its path (`OUTSIDE_LAYOUT`) |
+| A folder not yet assigned to a kind, or deeper | Not registered; reported with its path (`OUTSIDE_LAYOUT`) |
 | A copy of a file already registered | Reported as a duplicate, not registered twice |
 
 A shortcut to a folder is not followed. Files of `investment` and `Timesheet-payroll` are registered and kept, but not read further in this update; the page says so.
@@ -112,6 +116,8 @@ Existing companies, folders, sources and settings stay valid. A company that is 
 | U2-05 | Folder of another company | Refused |
 | U2-06 | Set-up pressed twice, or interrupted | One binding, one folder of each role |
 | U2-07 | Files in all nine kinds, one directly in Inbox, one in an unknown folder | Ten registered, one reported with its path |
+| U2-07a | Prefixed and plural folder names, no year level, one unknown name | Known kinds read; the unknown folder listed; read after the Owner assigns it |
+| U2-07b | Kind folders directly below the common Inbox | Nothing registered; both choices shown |
 | U2-08 | One folder processed, then all | No file registered twice |
 | U2-09 | Built Worker in Chromium, wrong entry in each checked page | Message at the field while typing; nothing sent |
 | U2-10 | Settings refused by the database | Same page, entries kept, message at the field |
