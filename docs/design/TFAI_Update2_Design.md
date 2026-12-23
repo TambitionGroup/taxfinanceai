@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-DSN-U2-001 |
-| Revision | 0.5 (2026-12-23): look binding for the whole PWA (OD-081). Rev 0.4: folder layouts found in use (UL-021, UL-022). Rev 0.3: reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
+| Revision | 0.6 (2026-12-23): the company folder lies above Inbox and Processed (the Owner's layout). Rev 0.5: look binding for the whole PWA (OD-081). Rev 0.4: folder layouts found in use (UL-021, UL-022). Rev 0.3: reference look chosen by the Owner. Rev 0.2: folder names with a number prefix (`20-Inbox`, `30-Processed`) |
 | Status | PROPOSED. Not authorized for implementation, not independently reviewed |
 | Basis | OD-078 to OD-081; usage issues UL-013 to UL-022 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
 | Changes nothing in | Calculations, reconciliation, ledger import, backup format, the rule that nothing is posted, paid or filed |
@@ -15,7 +15,7 @@ The first day of real use showed four obstacles. They are solved together, in on
 | Part | Result for the Owner | Source |
 |---|---|---|
 | A. One-step company set-up | One button replaces binding the agent, creating two folders, copying two addresses and asking the assistant to register them | OD-080, UL-020 |
-| B. Inbox folders | `Inbox/<company>/<YYYY>/<kind>` is read; one folder can be processed at a time | OD-079, UL-016 |
+| B. Inbox folders | `<company>/20-Inbox/<YYYY>/<kind>` is read; one folder can be processed at a time | OD-079, UL-016 |
 | C. Field checks | Each field answers while it is typed; a server refusal is shown at its field and no entry is lost | OD-078, UL-013 to UL-015, UL-017, UL-018 |
 | D. Appearance | One dark, classical European style on every web page | OD-078, UL-019 |
 
@@ -30,17 +30,17 @@ A new company needs: *Bind the automation agent* on the Inbox page; two Drive fo
 The Inbox page of a company that is not ready shows one button, **Set up this company**. The assistant can start the same step with the tool `company_setup_request`, after the Owner's yes. The press is the Owner's consent to connect the agent and to register the folders found by the rules below.
 
 1. The database (K3) binds the installation's only active agent, records a set-up request and wakes the agent (K4). With no active agent, or more than one, it refuses and says which.
-2. The agent looks only below the folder `TaxFinanceAI` in My Drive and reports candidates with their path and parent chain: `Inbox/<name>` with `Processed/<name>` (layout 1) and `<name>/Inbox` with `<name>/Processed` (layout 2). A number prefix on the folder of a role is part of the normal naming and is ignored in the search: `20-Inbox` is an Inbox and `30-Processed` is a Processed folder. It decides nothing.
+2. The agent looks only below the folder `TaxFinanceAI` in My Drive and reports candidates with their path and parent chain: `<name>/Inbox` with `<name>/Processed` (layout 1, the one in use) and `Inbox/<name>` with `Processed/<name>` (layout 2). A number prefix on the folder of a role is part of the normal naming and is ignored in the search: `20-Inbox` is an Inbox and `30-Processed` is a Processed folder. It decides nothing.
 3. The database compares `<name>` with the company's legal name and short code. The comparison ignores case, spaces and punctuation; it is otherwise exact, never "similar".
 4. The database orders one of these actions:
 
 | Found | Action |
 |---|---|
 | One Inbox and one Processed | Register both |
-| One Inbox, no Processed for this company | The agent creates it in the same layout. An existing common folder such as `30-Processed` is used, so the new folder is `30-Processed/<name>`; a second common Processed folder is never created. Register both |
-| No Inbox | The agent creates both in layout 1, under the existing common folders or, if there are none, under `20-Inbox` and `30-Processed`, with the folders of section 3 for the years of the recorded fiscal periods; register both |
+| One Inbox, no Processed for this company | The agent creates it in the same layout. A second Processed folder beside an existing one, such as `30-Processed`, is never created. Register both |
+| No Inbox | The agent creates `<name>/20-Inbox` and `<name>/30-Processed`, with the folders of section 3 for the years of the recorded fiscal periods; register both |
 | More than one Inbox or Processed, or both layouts | Register nothing. The page lists the paths and the Owner picks one |
-| Kind folders directly below the common Inbox, no company folder | Register nothing. The page offers two choices: use a company folder (the agent creates it in Inbox and in Processed; the Owner moves the kind folders into it), or use the common folders for this company alone, with the notice that no second company can then be added below them |
+| An Inbox that lies in no company folder and holds no company folder | Register nothing. The page shows the path and asks whether it belongs to this company alone |
 | A folder already registered for another company | Refuse and name the reason |
 
 5. Registration uses the existing checks without change (`tfai_drive_root_request`, parent chains, no root inside another root). The page shows both paths, *Found* or *Created*, and the files waiting per folder. No Drive id is shown or typed.
@@ -111,13 +111,13 @@ Existing companies, folders, sources and settings stay valid. A company that is 
 | U2-01 | New company, Inbox present, Processed missing, one press | Agent bound, Processed created, both registered, no id typed, no document registered |
 | U2-02 | New company, no folder | Both folders and the kind folders created and registered |
 | U2-03 | Two folders match the company | Nothing registered; both paths listed; the pick is registered |
-| U2-01a | Common folders named `20-Inbox` and `30-Processed`, company folder only in the first | `30-Processed/<name>` created; no second common folder |
+| U2-01a | `<name>/20-Inbox` and `<name>/30-Processed` present | Both found and registered; nothing created |
 | U2-04 | Folder name similar, not equal | Not taken |
 | U2-05 | Folder of another company | Refused |
 | U2-06 | Set-up pressed twice, or interrupted | One binding, one folder of each role |
 | U2-07 | Files in all nine kinds, one directly in Inbox, one in an unknown folder | Ten registered, one reported with its path |
 | U2-07a | Prefixed and plural folder names, no year level, one unknown name | Known kinds read; the unknown folder listed; read after the Owner assigns it |
-| U2-07b | Kind folders directly below the common Inbox | Nothing registered; both choices shown |
+| U2-07b | An Inbox outside any company folder | Nothing registered until the Owner confirms it |
 | U2-08 | One folder processed, then all | No file registered twice |
 | U2-09 | Built Worker in Chromium, wrong entry in each checked page | Message at the field while typing; nothing sent |
 | U2-10 | Settings refused by the database | Same page, entries kept, message at the field |
