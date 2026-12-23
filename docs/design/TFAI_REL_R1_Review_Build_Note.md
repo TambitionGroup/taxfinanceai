@@ -287,7 +287,7 @@ Builder evidence: `tests/test_rel_r1_nck.py` (69 tests). One of them compares th
 | Review | TFAI-RR-REL-R1-010, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, one finding, REL-R1-TCK-001 (BLOCKING). REL-R1-NCK-002, the migration, the update records and the release record closed by it. A static review |
 | Reviewed target | main `7de731c` (schema head 42, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: a total row whose label is not completely understood is refused, instead of one more correction of single forms; then one independent check of this change only |
-| Branch | `fix/rel-r1-tck` from main `7de731c`; merged by the Owner as PR #75 (`9f9dd93`, the release commit of update 1) |
+| Branch | `fix/rel-r1-tck` from main `7de731c`; merged by the Owner as PR #75 (`9f9dd93`) |
 | Schema | Head 42 to 43 (banking migration 0029, reversible: functions only). The Worker accepts head 43 only. Migrations 0023 to 0028 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -330,7 +330,7 @@ Builder evidence: `tests/test_rel_r1_tck.py` (103 tests). One of them compares t
 | Review | TFAI-RR-REL-R1-011, ChatGPT, 2026-12-23, given to the builder by the Owner (not posted on PR #65): CHANGES_REQUIRED, two findings, REL-R1-LBL-001 and -002 (both BLOCKING). The migration, ownership and privileges, the update records and the release record closed by it. A static review of an offline package |
 | Reviewed target | main `9f9dd93` (schema head 43, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-23: the review is completed first and everything it finds is corrected at once; further re-reviews are made by Claude, in another mode and depth, instead of ChatGPT |
-| Branch | `fix/rel-r1-lbl` from main `9f9dd93` |
+| Branch | `fix/rel-r1-lbl` from main `9f9dd93`; merged by the Owner as PR #76 (`cf7cb65`, the release commit of update 1) |
 | Schema | Head 43 to 44 (banking migration 0030, reversible: functions only). The Worker accepts head 44 only. Migrations 0023 to 0029 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -441,7 +441,7 @@ Builder evidence: `tests/test_rel_r1_lbl.py` (73 tests at `53e10ff`; more since 
 |---|---|
 | Review | TFAI-RR-REL-R1-014, 2026-12-23, round 3 of three and the last one by the Owner's decision of 2026-12-23: a new separate Claude session with its own checkout, on the model of round 2. It is not a ChatGPT review. CHANGES_REQUIRED, nine findings, REL-R1-FIN-001 to -009: two BLOCKING and introduced by the correction of section 17, two BLOCKING by the wording of the brief with contrived labels, five MINOR. It found no wrong figure recorded under an ordinary total label |
 | Reviewed target | `fix/rel-r1-lbl` at `53e10ff` (schema head 44, not merged) |
-| Correction | REL-R1-FIN-001 to -004 and the statements of -009, in the same migration (banking 0030, head 44), which was never merged or deployed. REL-R1-FIN-005 to -008 are left open and go to the Owner with their effect |
+| Correction | REL-R1-FIN-001 to -004 and the statements of -009, in the same migration (banking 0030, head 44), which was never merged or deployed. REL-R1-FIN-005 to -008 are left open and went to the Owner with their effect; the Owner accepted them, and REL-R1-CLR-007, as known limits (decision card, 2026-12-23 12:56 UTC) |
 | Status | Implemented, Builder-tested. **The correction of this section has not been reviewed by another session.** Not independently verified, not deployed |
 
 | Finding | Result |
