@@ -261,7 +261,7 @@ Builder evidence: `tests/test_rel_r1_rck.py` (59 tests; at `986e107` 43 of them 
 | Review | TFAI-RR-REL-R1-009, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-NCK-001 (BLOCKING) and -002 (MAJOR). A static review; the migration, the update records and the release record closed by it |
 | Reviewed target | main `c6da0c5` (schema head 41, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: correct both findings, then one independent check of this change only |
-| Branch | `fix/rel-r1-nck` from main `c6da0c5`; merged by the Owner as PR #74 (`7de731c`, the release commit of update 1) |
+| Branch | `fix/rel-r1-nck` from main `c6da0c5`; merged by the Owner as PR #74 (`7de731c`) |
 | Schema | Head 41 to 42 (banking migration 0028, reversible: functions only). The Worker accepts head 42 only. Migrations 0023 to 0027 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -287,7 +287,7 @@ Builder evidence: `tests/test_rel_r1_nck.py` (69 tests). One of them compares th
 | Review | TFAI-RR-REL-R1-010, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, one finding, REL-R1-TCK-001 (BLOCKING). REL-R1-NCK-002, the migration, the update records and the release record closed by it. A static review |
 | Reviewed target | main `7de731c` (schema head 42, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: a total row whose label is not completely understood is refused, instead of one more correction of single forms; then one independent check of this change only |
-| Branch | `fix/rel-r1-tck` from main `7de731c` |
+| Branch | `fix/rel-r1-tck` from main `7de731c`; merged by the Owner as PR #75 (`9f9dd93`, the release commit of update 1) |
 | Schema | Head 42 to 43 (banking migration 0029, reversible: functions only). The Worker accepts head 43 only. Migrations 0023 to 0028 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 

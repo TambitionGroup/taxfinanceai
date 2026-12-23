@@ -1,6 +1,6 @@
 {
  "schema": "tfai-release-record/1",
- "release": "R1 update 1 (REL-R1-USE-001 to -005, REL-R1-UPD-001 to -009, REL-R1-FIX-001 to -005, REL-R1-FCK-001 to -003, REL-R1-RCK-001 and -002, REL-R1-NCK-001 and -002; R1a with R1b part 1)",
+ "release": "R1 update 1 (REL-R1-USE-001 to -005, REL-R1-UPD-001 to -009, REL-R1-FIX-001 to -005, REL-R1-FCK-001 to -003, REL-R1-RCK-001 and -002, REL-R1-NCK-001 and -002, REL-R1-TCK-001; R1a with R1b part 1)",
  "authorization": "governance/decisions/TFAI-DEC-REL-R1-001.md, Update 1: prepared, NOT yet authorized for production",
  "work_packets": [
   "WP-00",
@@ -12,8 +12,8 @@
   "WP-05",
   "WP-06"
  ],
- "release_commit": "7de731cce800be5ccde513e886e7e3e7bd628b11",
- "rtm_diff_link": "https://github.com/TambitionGroup/taxfinanceai/compare/0c11ea87ce2d53dab39f4a35153b8ff369bc53b7...7de731cce800be5ccde513e886e7e3e7bd628b11",
+ "release_commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb",
+ "rtm_diff_link": "https://github.com/TambitionGroup/taxfinanceai/compare/0c11ea87ce2d53dab39f4a35153b8ff369bc53b7...9f9dd93a447474a6fab257b21121b2a5a5d5a5eb",
  "hosting": {
   "database_region": "Neon, AWS US East 2 (Ohio), United States (docs/runbook/TFAI_Runbook.md section 0)",
   "worker_deployment": "Cloudflare Workers Free, global network, no placement setting; the Worker keeps no business records",
@@ -21,99 +21,99 @@
   "rpo_target": "24 hours (nightly encrypted backup set in Drive, WP-09a)",
   "rto_target": "2 working days (restore of the Drive set into a fresh Neon database, TFAI-BDR-S3-001 section 11)"
  },
- "evidence_dir": "evidence/r1/update1/7de731c",
+ "evidence_dir": "evidence/r1/update1/9f9dd93",
  "evidence_index": [
   {
-   "record": "EV-20261222T214854Z-085969",
+   "record": "EV-20261223T001458Z-043ece",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T214854Z-57a5c4",
+   "record": "EV-20261223T001458Z-d46e17",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T214854Z-ad6c31",
+   "record": "EV-20261223T001459Z-2997ea",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T215118Z-2c145b",
+   "record": "EV-20261223T004548Z-2bab5c",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T215118Z-740257",
+   "record": "EV-20261223T004548Z-2d70c4",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T215118Z-b83d89",
+   "record": "EV-20261223T004548Z-ae4d16",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T215119Z-2a0dab",
+   "record": "EV-20261223T004548Z-e08293",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T215119Z-4f4ed2",
+   "record": "EV-20261223T004548Z-ef3aad",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T215527Z-715299",
+   "record": "EV-20261223T005610Z-11f59c",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T222150Z-03aa6b",
+   "record": "EV-20261223T005610Z-3c932d",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T222150Z-a6e9b4",
+   "record": "EV-20261223T005610Z-7f730b",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T222150Z-adcec2",
+   "record": "EV-20261223T005610Z-8c46d3",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T222150Z-bc4ad9",
+   "record": "EV-20261223T005610Z-a39ea1",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   },
   {
-   "record": "EV-20261222T222150Z-c139e2",
+   "record": "EV-20261223T010914Z-345cb7",
    "status": "PASS",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11"
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb"
   }
  ],
  "claimed_status": {},
  "timeline": [
   {
    "kind": "PR",
-   "at": "2026-12-22T21:45:01Z",
+   "at": "2026-12-23T00:11:07Z",
    "by": "Walter",
    "role": "OWNER",
-   "link": "https://github.com/TambitionGroup/taxfinanceai/pull/74",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11",
-   "note": "Merge of PR #74 (REL-R1-NCK-001 and -002) created the release commit of update 1; schema head 42. It contains PR #69 (REL-R1-USE-001 to -005, merge 00915ef, schema head 37), PR #70 (REL-R1-UPD-001 to -005 and -009, merge da37cb6, schema head 38), PR #71 (REL-R1-FIX-001 to -003, merge a507248, schema head 39), PR #72 (REL-R1-FCK-001 to -003, merge 986e107, schema head 40) and PR #73 (REL-R1-RCK-001 and -002, merge c6da0c5, schema head 41); none of them was deployed. TFAI-RR-REL-R1-009 answered c6da0c5 with CHANGES_REQUIRED. Production runs 0c11ea8 (schema head 36)"
+   "link": "https://github.com/TambitionGroup/taxfinanceai/pull/75",
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb",
+   "note": "Merge of PR #75 (REL-R1-TCK-001) created the release commit of update 1; schema head 43. It contains PR #69 (REL-R1-USE-001 to -005, merge 00915ef, schema head 37), PR #70 (REL-R1-UPD-001 to -005 and -009, merge da37cb6, schema head 38), PR #71 (REL-R1-FIX-001 to -003, merge a507248, schema head 39), PR #72 (REL-R1-FCK-001 to -003, merge 986e107, schema head 40), PR #73 (REL-R1-RCK-001 and -002, merge c6da0c5, schema head 41) and PR #74 (REL-R1-NCK-001 and -002, merge 7de731c, schema head 42); none of them was deployed. TFAI-RR-REL-R1-010 answered 7de731c with CHANGES_REQUIRED. Production runs 0c11ea8 (schema head 36)"
   },
   {
    "kind": "BUILDER_EVIDENCE",
-   "at": "2026-12-22T22:21:50Z",
+   "at": "2026-12-23T01:09:14Z",
    "by": "Claude (builder)",
    "role": "BUILDER",
-   "link": "https://github.com/TambitionGroup/taxfinanceai/tree/release/r1-first/evidence/r1/update1/7de731c",
-   "commit": "7de731cce800be5ccde513e886e7e3e7bd628b11",
-   "note": "QA run 20261222T214736Z (five phases PASS), rollback rehearsal 20261222T215127Z (17 of 17), CI run 51177855017 on main (1559 passed, 5 skipped, 0 failed), local set-up preservation test, Worker build and ID consistency at 7de731c. Builder evidence; the independent check TFAI-RR-REL-R1-010 is open"
+   "link": "https://github.com/TambitionGroup/taxfinanceai/tree/release/r1-first/evidence/r1/update1/9f9dd93",
+   "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb",
+   "note": "QA run 20261223T005205Z (five phases PASS), rollback rehearsal 20261223T005629Z (17 of 17), CI run 51205430190 on main (1662 passed, 5 skipped, 0 failed), local set-up preservation test, Worker build and ID consistency at 9f9dd93. Builder evidence; the independent check TFAI-RR-REL-R1-011 is open"
   }
  ],
- "notes": "1. This record covers the change from 0c11ea8 to 7de731c only; the first deployment is release/R1/TFAI_Release_Record.json. The records of 00915ef in evidence/r1/update1, of da37cb6 in evidence/r1/update1/da37cb6, of a507248 in evidence/r1/update1/a507248, of 986e107 in evidence/r1/update1/986e107 and of c6da0c5 in evidence/r1/update1/c6da0c5 are superseded and not counted here. 2. Every record is builder evidence: the QA run and the rollback rehearsal ran on the Owner's workstation with the Owner's agreement, on the synthetic QA Neon project; the full suite is the automatic CI run of the release commit on main (TFAI-DEC-DEVOPS-003). None is independent. 3. The rehearsal follows the path of production: from the deployed commit 0c11ea8 (schema head 36) with an existing set-up and its Worker, to 42 and back with the code and the Worker version of 0c11ea8. The rehearsal option and tests/test_rel_r1_previous_release.py are on the release branch, after the release commit; the product code is unchanged. 4. NOT_EXECUTED: a run with a real AI host, its Drive connector and a real PDF; real exports of Wave or another ledger package; release/R1/update1.sh against real Neon and Cloudflare. K4 and intake phases of the QA run were NOT_RUN; the agent files are the same as at 0c11ea8. 5. Test set PWA covers the web views and the field rules; the PWA itself is not in this release."
+ "notes": "1. This record covers the change from 0c11ea8 to 9f9dd93 only; the first deployment is release/R1/TFAI_Release_Record.json. The records of 00915ef in evidence/r1/update1, of da37cb6 in evidence/r1/update1/da37cb6, of a507248 in evidence/r1/update1/a507248, of 986e107 in evidence/r1/update1/986e107, of c6da0c5 in evidence/r1/update1/c6da0c5 and of 7de731c in evidence/r1/update1/7de731c are superseded and not counted here. 2. Every record is builder evidence: the QA run and the rollback rehearsal ran on the Owner's workstation with the Owner's agreement, on the synthetic QA Neon project; the full suite is the automatic CI run of the release commit on main (TFAI-DEC-DEVOPS-003). None is independent. 3. The rehearsal follows the path of production: from the deployed commit 0c11ea8 (schema head 36) with an existing set-up and its Worker, to 43 and back with the code and the Worker version of 0c11ea8. The rehearsal option and tests/test_rel_r1_previous_release.py are on the release branch, after the release commit; the product code is unchanged. 4. NOT_EXECUTED: a run with a real AI host, its Drive connector and a real PDF; real exports of Wave or another ledger package; release/R1/update1.sh against real Neon and Cloudflare. K4 and intake phases of the QA run were NOT_RUN; the agent files are the same as at 0c11ea8. 5. Test set PWA covers the web views and the field rules; the PWA itself is not in this release."
 }
