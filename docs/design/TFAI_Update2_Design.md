@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-DSN-U2-001 |
-| Revision | 0.1 (2026-12-23) |
+| Revision | 0.2 (2026-12-23): folder names with a number prefix (`20-Inbox`, `30-Processed`) |
 | Status | PROPOSED. Not authorized for implementation, not independently reviewed |
 | Basis | OD-078, OD-079, OD-080; usage issues UL-013 to UL-020 (`docs/golive/TFAI_Phase1_Usage_Issue_Log.md`, PR #65); production release `cf7cb65`, schema head 44 |
 | Changes nothing in | Calculations, reconciliation, ledger import, backup format, the rule that nothing is posted, paid or filed |
@@ -30,15 +30,15 @@ A new company needs: *Bind the automation agent* on the Inbox page; two Drive fo
 The Inbox page of a company that is not ready shows one button, **Set up this company**. The assistant can start the same step with the tool `company_setup_request`, after the Owner's yes. The press is the Owner's consent to connect the agent and to register the folders found by the rules below.
 
 1. The database (K3) binds the installation's only active agent, records a set-up request and wakes the agent (K4). With no active agent, or more than one, it refuses and says which.
-2. The agent looks only below the folder `TaxFinanceAI` in My Drive and reports candidates with their path and parent chain: `Inbox/<name>` with `Processed/<name>` (layout 1) and `<name>/Inbox` with `<name>/Processed` (layout 2). It decides nothing.
+2. The agent looks only below the folder `TaxFinanceAI` in My Drive and reports candidates with their path and parent chain: `Inbox/<name>` with `Processed/<name>` (layout 1) and `<name>/Inbox` with `<name>/Processed` (layout 2). A number prefix on the folder of a role is part of the normal naming and is ignored in the search: `20-Inbox` is an Inbox and `30-Processed` is a Processed folder. It decides nothing.
 3. The database compares `<name>` with the company's legal name and short code. The comparison ignores case, spaces and punctuation; it is otherwise exact, never "similar".
 4. The database orders one of these actions:
 
 | Found | Action |
 |---|---|
 | One Inbox and one Processed | Register both |
-| One Inbox, no Processed | The agent creates Processed in the same layout; register both |
-| No Inbox | The agent creates both in layout 1, with the folders of section 3 for the years of the recorded fiscal periods; register both |
+| One Inbox, no Processed for this company | The agent creates it in the same layout. An existing common folder such as `30-Processed` is used, so the new folder is `30-Processed/<name>`; a second common Processed folder is never created. Register both |
+| No Inbox | The agent creates both in layout 1, under the existing common folders or, if there are none, under `20-Inbox` and `30-Processed`, with the folders of section 3 for the years of the recorded fiscal periods; register both |
 | More than one Inbox or Processed, or both layouts | Register nothing. The page lists the paths and the Owner picks one |
 | A folder already registered for another company | Refuse and name the reason |
 
@@ -105,6 +105,7 @@ Existing companies, folders, sources and settings stay valid. A company that is 
 | U2-01 | New company, Inbox present, Processed missing, one press | Agent bound, Processed created, both registered, no id typed, no document registered |
 | U2-02 | New company, no folder | Both folders and the kind folders created and registered |
 | U2-03 | Two folders match the company | Nothing registered; both paths listed; the pick is registered |
+| U2-01a | Common folders named `20-Inbox` and `30-Processed`, company folder only in the first | `30-Processed/<name>` created; no second common folder |
 | U2-04 | Folder name similar, not equal | Not taken |
 | U2-05 | Folder of another company | Refused |
 | U2-06 | Set-up pressed twice, or interrupted | One binding, one folder of each role |
@@ -118,7 +119,7 @@ Existing companies, folders, sources and settings stay valid. A company that is 
 
 ## 8. Order and gates
 
-1. The first small batch of real files is processed with the present version; its problems are added to this design (rev 0.2).
+1. The first small batch of real files is processed with the present version; its problems are added to the next revision of this design.
 2. The Owner approves the design and authorizes the development (synthetic data only).
 3. Development on one branch with a draft pull request; the Owner sees the pages before the merge.
 4. Independent check, QA run, rollback rehearsal, merge and production each need the Owner's separate approval.
