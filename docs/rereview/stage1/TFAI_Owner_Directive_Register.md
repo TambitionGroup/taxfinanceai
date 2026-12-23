@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-ODR-001 |
-| Revision | 0.12 (2026-12-21) |
+| Revision | 0.13 (2026-12-23) |
 | Maintained by | Claude (builder), as a record only. Claude does not create, interpret away or close an Owner directive |
 | Status | RECORD of directives stated by the Product Owner. The derived requirement texts in the Product Master BRS remain PROPOSED until the Owner approves that baseline |
 | Rule | This register holds **Owner directives only**. Independent reviewer recommendations (U01–U12 of TFAI-RR-S1-REV-001) are listed separately in §4 and in the Product Master BRS. A reviewer interpretation never becomes a directive by being written here |
@@ -236,6 +236,15 @@ Asked whether the web and PWA interface shows Chinese or English alone or both a
 | OD-076 | "因为是加拿大Tax，因此关键术语用英文，如果选了中文版本，那么就出现英中/法/印度。" ("Because this is Canadian tax, key terms are in English; if the Chinese version is chosen, they appear in English and Chinese / French / the Indian language.") | OD-073 (display of key terms) | In every display language other than English, the key Canadian tax and accounting terms (for example T2, GIFI, HST, CPP, shareholder loan, CCA) are shown in English with the chosen language beside them; English shows them once. A glossary of the key terms with their translations is part of the language work in WP-08 | WITHDRAWN by OD-077 |
 | OD-077 | "取消变更，维持现在界面的中英二个按键选语言，但不要同时中英都使用。" ("Cancel the change; keep the interface's two buttons to choose Chinese or English, but never use Chinese and English at the same time.") | OD-073 (language parts), OD-076 | OD-072 stands as written: two language buttons, English and Simplified Chinese, one language shown at a time, never mixed (no English terms beside Chinese text); internals English only. The currency directives OD-074 and OD-075 and the currency part of OD-073 are not withdrawn by these words (the coordinator is confirming this with the Owner). Note: the interface built so far is English only; the two buttons are part of WP-08 | RECORDED |
 
+### 3.16 Web views and Inbox folders (2026-12-23 19:39 UTC)
+
+Stated by the Owner in the project thread on the first day of real use of production update 1, as changes for the next stage.
+
+| ID | Directive (the Owner's words, then translation) | Amends | Derived | State |
+|---|---|---|---|---|
+| OD-078 | "Web的画面一点美感都没有，和PWA一样，要改深色系欧洲古典风格，同时输入字段要有马上判断和回信息，而不是确认跑到下一页出信息" ("The web screens have no beauty at all; like the PWA they must change to a dark, classical European style. At the same time the input fields must be judged at once and answer with a message, instead of the message appearing on the next page after confirming.") | OD-061 (extended from the PWA to the existing web views) | One dark classical style for every web view; each field is checked while it is typed, with its message beside it; a refusal by the server is shown on the same page, at its field, with all entries kept. The server checks stay | RECORDED |
+| OD-079 | "Inbox/<公司名>/要建目录 YYYY/<种类>二级目录。我已放了全部文件，种类包括banking/investment/invoice-income/invoice-expense/Ledger-Report/Timesheet-payroll/Corporation/CPA-report/CRA-report" ("Inbox/<company name>/ must have the directories YYYY/<kind>, two levels. I have already put in all files; the kinds include banking, investment, invoice-income, invoice-expense, Ledger-Report, Timesheet-payroll, Corporation, CPA-report and CRA-report.") | OD-035 (one Inbox folder per company), folder layout of the intake | Below a company's Inbox folder the intake reads `<YYYY>/<kind>` with these nine kinds. Builder reading, not the Owner's words: the folder is a hint for sorting; period and kind are still decided by the document's own content (TAX-002), and a file or folder outside the layout is reported, never passed over in silence. Reading a file of a kind does not deliver its processing: payroll, investment statements and GST/HST returns remain for later releases | RECORDED |
+
 ## 4. Independent reviewer recommendations (for reference, not directives)
 
 Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **direction** of U01–U10 and U12 (OD-019); the recommendations remain the reviewer's words.
@@ -282,3 +291,4 @@ Source: TFAI-RR-S1-REV-001 rev 1.1, Part A. The Owner agreed with the **directio
 | 0.10 | 2026-12-16 | OD-058…OD-070 recorded from the Owner requirements OR-01…OR-13 of the re-baseline (05:06 UTC); decisions D-01…D-13 (10:02 UTC) referenced in §3.13. OD-003 amended by OD-070 (one user role); OD-045/OD-048 file format amended by OD-062 |
 | 0.11 | 2026-12-16 | OD-071 recorded from the Owner's message of 11:23 UTC: baseline v1.0 review limited to the functional design (narrows D-03) |
 | 0.12 | 2026-12-21 | OD-072 recorded from the Owner's message of 00:19 UTC (Chinese or English interface, internal English only) and OD-073 from 00:25 UTC (English, French, Chinese and one Indian language, pending which, chosen once in the settings; CAD base; multi-currency invoices as in Wave) OD-074 from 00:26 UTC (income in several currencies) OD-075 from 00:31 UTC (rate of the transaction date; weekend and holiday rate chosen 00:35 UTC) OD-076 from 00:35 UTC (key tax terms in English beside the chosen language) and OD-077 from 00:43 UTC (language changes of OD-073 and OD-076 withdrawn; OD-072 stands); languages placed in R1b part 2 (WP-08) |
+| 0.13 | 2026-12-23 | OD-078 (web views: dark classical style, immediate field messages) and OD-079 (Inbox folders `<YYYY>/<kind>`) recorded from the Owner's message of 19:39 UTC |
