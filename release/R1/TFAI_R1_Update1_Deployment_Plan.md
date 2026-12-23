@@ -79,7 +79,7 @@ One script does steps 1 to 6: `release/R1/update1.sh` (with `update1.py`), taken
 6. **Corrected retention text.** Compliance decision 3 (2026-12-22) carries a text on disconnection from decision 1 which says that the assistants do not use their own Drive connectors. That contradicts `AI_DRIVE_CONNECTOR` = `PERMITTED`. No function reads the text: `tfai_op_compliance_decide` only checks that it is present. A new decision with the same paths, account, projects and documents records the text of section 4. The Owner reads it and types `PERMIT`; anything else records nothing.
 7. **Connections.** In Claude and in ChatGPT, remove and add the TaxFinanceAI connector and sign in. The builder checks through the connector, read-only: the tool list equals the catalogue of `cf7cb65`, `extraction_submit` has the parameter `table` with `page_count`, one company, `backup_status` as before.
 8. **Next morning.** The builder checks that the backup set made after the update is RELEASED.
-9. **Operations project.** The builder updates the reference, the issue list and the setup guide; the Owner replaces the two context files. After that the first real file may go into the Inbox.
+9. **Operations project.** The builder updates the reference, the issue list and the setup guide; the Owner replaces the two context files. After that the first real file may go into the Inbox. (The Owner decided on 2026-12-23 to put it in before step 8: TFAI-DEC-REL-R1-001, execution of update 1.)
 
 ## 4. Text for step 6 (a proposal; the determination is the Owner's)
 
