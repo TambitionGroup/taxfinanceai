@@ -8,3 +8,7 @@ __pycache__/
 /var/
 /staticfiles/
 worker/node_modules/
+
+# REL-R1-REV-008: the Owner's production Worker configuration (release/upgrade.md P-4); never in Git
+/worker/wrangler.production.toml
+/worker/wrangler.test-*.toml

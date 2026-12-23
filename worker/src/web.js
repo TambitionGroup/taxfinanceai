@@ -10,9 +10,10 @@ import { contentFromForm, recordsLocation, refusalText, settingsPage, settingsSc
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { inboxHtml, intakeRefusal } from './inbox_view.js';
-import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmRecordHtml, confirmScript,
-  exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
+import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput,
+  confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
+import { decisionInput, decisionRefusal, decisionsHtml } from './decision_view.js';
 import { wakeRequestOf } from './intake.js';
 
 const COOKIE = '__Host-tfai_s';
@@ -270,19 +271,38 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       return html('Bound', `<p>The automation agent is bound to this company.</p>${iback}`);
     }
     // WP-03 (FU-3 item 2, INT-015, F-077): the Confirmation view's decision on one value, bound to the value hash shown
-    if (path === '/app/extraction/confirm') {
+    // or, REL-R1-USE-005, on all the values one document page showed
+    if (path === '/app/extraction/confirm' || path === '/app/extraction/confirm-page') {
+      const whole = path === '/app/extraction/confirm-page';
       const cback = `<p><a href="/app/c/${escapeHtml(cid)}/confirm/${escapeHtml(String(form.get('record_id') ?? ''))}">`
         + 'Back to the record</a></p>';
-      const c = confirmInput(form, fieldValid);
+      const c = whole ? confirmPageInput(form, fieldValid) : confirmInput(form, fieldValid);
       if (c.refused) {
         return html('Not recorded', `<p>${escapeHtml(c.refused === 'F-077' ? fieldMessage('F-077') : c.refused)}</p>${cback}`,
           400);
       }
       const r = await call('extraction_confirm', { company_id: cid, ...c.input });
       if (!r.ok) return html('Not recorded', `<p>The decision was not recorded: ${escapeHtml(reviewRefusal(r))}.</p>${cback}`, 409);
+      if (whole) {
+        return html('Recorded', `<p>${escapeHtml(c.input.decisions.length)} values are confirmed and may be used.</p>${cback}`);
+      }
       const d = c.input.decisions[0].decision;
       return html('Recorded', `<p>${d === 'CONFIRM' ? 'The value is confirmed and may be used.'
         : 'The value is rejected; ask your AI assistant to read the document again.'}</p>${cback}`);
+    }
+    // R1B-REV-012: the Decisions view's buttons; each is the K3 tool of the web channel, which decides
+    if (path === '/app/decision/confirm' || path === '/app/decision/decline') {
+      const dback = `<p><a href="/app/c/${escapeHtml(cid)}/decisions">Back to Decisions</a></p>`;
+      const d = decisionInput(form);
+      if (d.refused) return html('Not recorded', `<p>${escapeHtml(d.refused)}</p>${dback}`, 400);
+      if (path === '/app/decision/confirm') {
+        const r = await call('decision_confirm', { company_id: cid, decision_id: d.id, decision_sha256: d.sha });
+        if (!r.ok) return html('Not confirmed', `<p>The decision was not confirmed: ${escapeHtml(decisionRefusal(r))}.</p>${dback}`, 409);
+        return html('Confirmed', `<p>The decision is confirmed and done.</p>${dback}`);
+      }
+      const r = await call('decision_decline', { company_id: cid, decision_id: d.id, ...(d.reason ? { reason: d.reason } : {}) });
+      if (!r.ok) return html('Not declined', `<p>${escapeHtml(decisionRefusal(r))}</p>${dback}`, 409);
+      return html('Declined', `<p>The decision is declined; nothing was done.</p>${dback}`);
     }
     // FU-32, R1A2-REV-007: the user's attestation of an entered figure, bound to the trace, value and currency shown
     if (path === '/app/trace/attest') {
@@ -332,6 +352,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
         + `<a href="/app/c/${escapeHtml(c.company_id)}/inbox">Inbox</a> · `
         + `<a href="/app/c/${escapeHtml(c.company_id)}/exceptions">Worklist and exceptions</a> · `
         + `<a href="/app/c/${escapeHtml(c.company_id)}/confirm">Confirmation</a> · `
+        + `<a href="/app/c/${escapeHtml(c.company_id)}/decisions">Decisions</a> · `
         + `<a href="/app/c/${escapeHtml(c.company_id)}/workpapers">Workpapers and trace</a> · `
         + `<a href="/app/c/${escapeHtml(c.company_id)}/reset">Reset, archive or delete</a></p>`;
       if (c.archived) {
@@ -381,7 +402,8 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
   const viewMatch = { confirm: path.match(/^\/app\/c\/([^/]+)\/confirm$/),
     record: path.match(/^\/app\/c\/([^/]+)\/confirm\/([^/]+)$/), exceptions: path.match(/^\/app\/c\/([^/]+)\/exceptions$/),
     workpapers: path.match(/^\/app\/c\/([^/]+)\/workpapers$/), wp: path.match(/^\/app\/c\/([^/]+)\/wp\/([^/]+)$/),
-    trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/) };
+    trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
+    decisions: path.match(/^\/app\/c\/([^/]+)\/decisions$/) };
   const hit = request.method === 'GET' ? Object.entries(viewMatch).find(([, x]) => x) : undefined;
   if (hit && UUID_RE.test(hit[1][1])) {
     const [view, [, cid, id]] = hit;
@@ -405,6 +427,10 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       const conf = await call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' });
       const page = exceptionsHtml(open, disp, conf, cid, co.legal_name);
       return html('Worklist and exceptions', page.body, page.status);
+    }
+    if (view === 'decisions') {
+      const page = decisionsHtml(await call('decision_list', { company_id: cid }), cid, co.legal_name, csrf);
+      return html('Decisions', page.body, page.status);
     }
     if (view === 'workpapers') {
       const page = workpapersHtml(await call('workpaper_list', { company_id: cid }), cid, co.legal_name);

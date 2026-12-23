@@ -109,6 +109,23 @@ class Inst:
         return self.creds[user["id"]]
 
     def call(self, user, tool, **inp):
+        """A company's first call of a tool that names accounts brings the synthetic chart of accounts first
+        (tests.coa_seed, R1B-REV-005)."""
+        from . import coa_seed
+        chart = coa_seed.plan(tool, inp, self.sql)
+        if chart:
+            try:
+                src = self.register(user, inp["company_id"], chart[0], coa_seed.name(), "text/csv", kind="LEDGER_SNAPSHOT")
+            except AssertionError:
+                src = None  # a refusal is left to the call that needed the chart
+            if src:
+                with psycopg.connect(self.app_dsn(), autocommit=True) as c:
+                    res = c.execute("SELECT tfai_api_call(%s, %s::jsonb, %s::jsonb)",
+                                    ["ledger_report_import", json.dumps(self.cred(user)),
+                                     json.dumps({"company_id": str(inp["company_id"]), "source_id": str(src),
+                                                 "kind": "CHART_OF_ACCOUNTS", "columns": coa_seed.COLS})]).fetchone()[0]
+                if res.get("ok") is True:
+                    coa_seed.seeded(self.sql, inp["company_id"], chart[1])
         with psycopg.connect(self.app_dsn(), autocommit=True) as c:
             return c.execute("SELECT tfai_api_call(%s, %s::jsonb, %s::jsonb)",
                              [tool, json.dumps(self.cred(user)), json.dumps(inp, default=str)]).fetchone()[0]
@@ -167,6 +184,23 @@ class Inst:
         res = self.call(user, tool, **inp)
         assert res.get("ok") is False, (tool, res)
         return res["code"]
+
+    def decide(self, user, tool, **inp):
+        """R1B-REV-012: a decision reserved to the user (see tests.mcp.decide): proposed over MCP, where it only answers
+        AWAITING_USER_CONFIRMATION with a pending decision, then confirmed by the user in the web app
+        (``decision_confirm`` on the web channel), which runs the tool. A refusal of the proposal comes back as it is."""
+        res = self.call(user, tool, **inp)
+        if res.get("ok") is True and res.get("outcome") == "AWAITING_USER_CONFIRMATION":
+            res = self.web_call(user, "decision_confirm", company_id=inp["company_id"], decision_id=res["decision_id"],
+                                decision_sha256=res["decision_sha256"])
+            if res.get("ok") is True:
+                assert res.pop("decision") == "CONFIRMED" and res.pop("decision_id"), res
+        return res
+
+    def dok(self, user, tool, **inp):
+        res = self.decide(user, tool, **inp)
+        assert res.get("ok") is True, (tool, res)
+        return res
 
     def settle(self, user, tool, **inp):
         """A settings tool followed by the user's confirmation of the version it submitted (see tests.mcp.settle)."""

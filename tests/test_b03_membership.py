@@ -136,7 +136,18 @@ def test_clean_install_security_catalog(fx):
                      "tfai_dependency", "tfai_dep_consumer",  # WP-03 FU-15
                      "tfai_exception_threshold", "tfai_exception_disposition",  # WP-03 FU-21
                      "tfai_figure_trace", "tfai_figure_trace_link", "tfai_figure_attestation",  # WP-03 FU-32
-                     "tfai_derivation", "tfai_container", "tfai_parse_request", "tfai_parse_cell"}  # WP-03 FU-3 formats
+                     "tfai_derivation", "tfai_container", "tfai_parse_request", "tfai_parse_cell",  # WP-03 FU-3 formats
+                     "tfai_fiscal_period", "tfai_intake_run", "tfai_expected_mark",
+                     "tfai_company_knowledge", "tfai_ledger_report", "tfai_ledger_report_line",
+                     "tfai_reference_document", "tfai_reference_link", "tfai_opening_baseline",
+                     "tfai_year_status", "tfai_user_decision",  # WP-04 FU-5, FU-16, FU-20; R1B-REV-012
+                     "tfai_recon_rules", "tfai_class_rules", "tfai_line_class",
+                        "tfai_line_fx", "tfai_recon_run", "tfai_recon_item", "tfai_recon_member", "tfai_recon_decision",  # WP-05 FU-17
+                     "tfai_supplier_document", "tfai_supplier_doc_class", "tfai_supplier_doc_proposal",  # WP-05 FU-19
+                     "tfai_ledger_detail_line", "tfai_ledger_aging_line", "tfai_coa_line", "tfai_coa_gifi", "tfai_cpa_none",
+                     "tfai_ledger_compare", "tfai_ledger_difference",  # WP-06 FU-18
+                     "tfai_ledger_change_request", "tfai_ledger_change_state",
+                     "tfai_cpa_adjustment", "tfai_cpa_adjustment_state"}
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
@@ -164,7 +175,8 @@ def test_clean_install_security_catalog(fx):
                 "tfai_reset_request", "tfai_reset_log",  # WP-09a FU-33: reset requests and their log, definer functions only
                 "tfai_daily_log_queue",  # WP-09a FU-33 step 7: the reset log's Daily Log entries, definer functions only
                 "tfai_parser",  # WP-03 FU-3: the deterministic parser registry (public code hashes), migrations only
-                "tfai_exception_floor"}  # WP-03 FU-21: the product risk floors per check code, migrations only
+                "tfai_exception_floor",  # WP-03 FU-21: the product risk floors per check code, migrations only
+                "tfai_user_decision_tool"}  # R1B-REV-012: the user-reserved tools and their subjects, migrations only
     assert set(rls) - tenant_tables == globals_
     assert all(rls[t] == (False, False) for t in globals_)
     assert super_sql("SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'tfai_app' "

@@ -56,6 +56,23 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "figure_trace",  # WP-03 FU-32 the trace of a workpaper figure and its chain to the source
     "figure_attest",  # WP-03 R1A2-REV-007 (D-46) the user attests an entered figure, web channel only
     "parse_request",  # WP-03 FU-3 the full-bytes parse of statement cells that masking changed
+    "fiscal_period_list",  # WP-04 FU-5 the fiscal periods of the selected company and the period of a date
+    "intake_run_start", "intake_run_status", "intake_run_close",  # WP-04 FU-16 Yearly-Intake runs
+    "coverage_report", "expected_document_mark", "knowledge_regenerate", "knowledge_get",  # WP-04 FU-16 coverage
+    "trial_balance_import", "reference_register", "reference_link_record", "reference_list",  # WP-04 FU-16, FU-20
+    "opening_baseline_evaluate", "opening_baseline_get",
+    "close_checklist", "year_status_transition",  # WP-04 FU-16 §19 (CLS-001) year status and close checklist
+    "reconciliation_rules_set", "reconciliation_rules_get",  # WP-05 FU-17 reconciliation rules
+    "classification_rule_set", "classification_rules_get", "line_classify", "line_class_history",  # WP-05 B
+    "reconciliation_run", "line_fx_record", "reconciliation_report",  # WP-05 C, D, E
+    "supplier_document_register", "supplier_document_classify", "supplier_document_propose",  # WP-05 F
+    "supplier_document_get",
+    "ledger_report_import", "ledger_snapshot_status",  # WP-06 FU-18 A
+    "coa_map_get", "coa_gifi_set",  # WP-06 FU-18 B
+    "ledger_compare",  # WP-06 FU-18 C
+    "ledger_change_request", "ledger_change_list",  # WP-06 FU-18 D
+    "cpa_adjustment_record", "cpa_adjustment_list",  # WP-06 FU-18 E
+    "decision_list", "decision_confirm", "decision_decline",  # R1B-REV-012 user-reserved decisions (web confirmation)
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
 FORBIDDEN = re.compile(r"\b(send|sends|sent|post|posts|pay|pays|payment|trade|trading|file|filing|e-?file|delete|"
@@ -136,7 +153,7 @@ def test_routes_commands_and_workers_match_the_allowlist():
             for line in (ROOT / "requirements.lock").read_text().splitlines() if line and line[0].isalpha()}
     assert not deps & WORKER_LIBS  # no task queue, scheduler or network client library
     exts = {r[0] for r in super_sql("SELECT extname FROM pg_extension")}
-    assert exts <= {"plpgsql", "pgcrypto"}  # no pg_cron, dblink, http or pg_net
+    assert exts <= {"plpgsql", "pgcrypto", "btree_gist"}  # no pg_cron, dblink, http or pg_net (btree_gist: WP-04)
     for app in PRODUCT_APPS:
         for f in (ROOT / app).rglob("*.py"):
             if "migrations" in f.parts:

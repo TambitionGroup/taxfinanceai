@@ -9,11 +9,13 @@
     "company_row",
     "skill",
     "validity",
+    "source_use",
     "account_lines",
     "invoice",
     "workpaper",
     "export",
     "parse_request",
+    "intake_run",
     "intake_request",
     "agent_binding",
     "root_request",
@@ -60,6 +62,10 @@
       "shared_by": "validity readers",
       "exclusive_by": "validity changes"
     },
+    "source_use": {
+      "key": "hashtextextended('tfai-source-use:' || company || ':' || source, 0)",
+      "exclusive_by": "tfai_source_use_do (REL-R1-USE-001: statement_import, snapshot_import, ledger_report_import and trial_balance_import of one source, before the account lines lock) and tfai_reading_use_do (REL-R1-UPD-001: the same for ledger_report_import, trial_balance_import and the statement made from a reading), so one file is never both a statement and a ledger export"
+    },
     "account_lines": {
       "key": "hashtextextended('tfai-account-lines:' || account, 0)",
       "exclusive_by": "statement import of one account"
@@ -101,6 +107,10 @@
     "parse_request": {
       "key": "hashtextextended('tfai-parse-request:' || company || ':' || source, 0)",
       "exclusive_by": "tfai_parse_request_do (WP-03 E parse_request: one open full-bytes parse per source and mapping; a second request joins it), before tfai_intake_request_do takes the intake request lock"
+    },
+    "intake_run": {
+      "key": "hashtextextended('tfai-intake-run:' || company, 0)",
+      "exclusive_by": "tfai_intake_run_start_do (WP-04 intake_run_start: one open run per company and fiscal period; a second start joins it), before tfai_intake_request_do takes the intake request lock"
     },
     "intake_request": {
       "key": "hashtextextended('tfai-intake-request:' || company, 0)",
@@ -300,6 +310,13 @@
       "backup",
       "company_row",
       "parse_request",
+      "intake_request",
+      "web_session"
+    ],
+    "WP-04 intake run start (tfai_api_call: intake_run_start; tfai_intake_request_do inside)": [
+      "backup",
+      "company_row",
+      "intake_run",
       "intake_request",
       "web_session"
     ]

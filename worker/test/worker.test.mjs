@@ -567,3 +567,140 @@ describe('H-2 §13 web approval application', () => {
     assert.deepEqual(ch, [{ channel: 'MCP', client: clientId }]);
   });
 });
+
+// ---------------------------------------------------------------- WP-04 increment F (FU-16, FU-20; CLS-001)
+// The Worker adds nothing to the WP-04 tools: the catalogue entry, the result and a refusal with its detail are the
+// database's. A synthetic fiscal period FY2031 of the fixture company (inserted with foreign keys off, far from the
+// fixture's own dates) carries the close checklist and one year status step.
+const WP04_TOOLS = ['fiscal_period_list', 'intake_run_start', 'intake_run_status', 'intake_run_close', 'coverage_report',
+  'expected_document_mark', 'knowledge_regenerate', 'knowledge_get', 'trial_balance_import', 'reference_register',
+  'reference_link_record', 'reference_list', 'opening_baseline_evaluate', 'opening_baseline_get', 'close_checklist',
+  'year_status_transition'];
+
+describe('WP-04 tools through the Worker', () => {
+  test('each WP-04 tool is listed as the database catalogue states it', async () => {
+    const listed = new Map((await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => [t.name, t]));
+    const rows = await superQuery('SELECT name, description, read_only FROM tfai_tool WHERE name = ANY($1)', [WP04_TOOLS]);
+    assert.equal(rows.length, WP04_TOOLS.length);
+    for (const r of rows) {
+      const t = listed.get(r.name);
+      assert.ok(t, r.name);
+      assert.deepEqual([t.description, t.annotations.readOnlyHint], [r.description, r.read_only], r.name);
+    }
+  });
+  test('the close checklist and a year status step pass through unchanged, a refusal with the items it names', async () => {
+    const cid = FX.company_id;
+    await superQuery(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no)
+      VALUES ('${cid}', 'FY2031-12-31', '2031-01-01', '2031-12-31', 'REGULAR', 'OPEN', 'REGULAR', 1); COMMIT`);
+    const at = { company_id: cid, period_date: '2031-06-15' };
+    const chk = (await tool(owner, 'close_checklist', at)).structuredContent;
+    assert.equal(chk.ok, true, JSON.stringify(chk));
+    assert.deepEqual([chk.scope, chk.period.label, chk.year_status, chk.history], ['YEAR', 'FY2031-12-31', 'OPEN', []]);
+    assert.match(chk.checklist_sha256, /^[0-9a-f]{64}$/);
+    assert.deepEqual([chk.items[0].item, chk.items.at(-1).item], ['COVERAGE', 'HIGH_CRITICAL_EXCEPTIONS']);
+    assert.deepEqual((await tool(owner, 'close_checklist', at)).structuredContent, chk);  // deterministic
+    const month = (await tool(owner, 'close_checklist', { ...at, month: '2031-02' })).structuredContent;
+    assert.deepEqual([month.scope, month.from, month.to], ['MONTH', '2031-02-01', '2031-02-28']);
+    const bad = await tool(owner, 'close_checklist', { ...at, month: '2032-01' });
+    assert.deepEqual([bad.isError, bad.structuredContent.code, bad.structuredContent.field], [true, 'E-INPUT', 'month']);
+    const next = chk.transitions[0];
+    assert.equal(next.to_state, 'INTAKE_COMPLETE');
+    const step = await tool(owner, 'year_status_transition', { ...at, to_state: 'INTAKE_COMPLETE',
+      checklist_sha256: chk.checklist_sha256 });
+    // the fixture company's account has no FY2031 statement: the coverage blocks the step, and the refusal names it
+    assert.equal(next.allowed, false);
+    assert.equal(next.blocking[0].item, 'COVERAGE');
+    assert.deepEqual([step.isError, step.structuredContent.code], [true, 'E-CLOSE-CHECKLIST']);
+    assert.deepEqual(step.structuredContent.items, next.blocking);
+    assert.equal((await tool(owner, 'close_checklist', at)).structuredContent.history.length, 0);  // nothing recorded
+    const stale = await tool(owner, 'year_status_transition', { ...at, to_state: 'INTAKE_COMPLETE',
+      checklist_sha256: '0'.repeat(64) });
+    assert.deepEqual([stale.structuredContent.code, stale.structuredContent.field], ['E-CHECKLIST-CHANGED', 'checklist_sha256']);
+    assert.equal((await tool(stranger, 'close_checklist', at)).isError, true);
+  });
+});
+
+// ---------------------------------------------------------------- WP-05 increment G (BNK-006, BNK-010, AP-001)
+// The Worker adds nothing to the WP-05 tools either: each is listed as the database catalogue states it, and a result
+// or a refusal with its detail passes through unchanged.
+const WP05_TOOLS = ['reconciliation_rules_set', 'reconciliation_rules_get', 'classification_rule_set',
+  'classification_rules_get', 'line_classify', 'line_class_history', 'reconciliation_run', 'line_fx_record',
+  'reconciliation_report', 'supplier_document_register', 'supplier_document_classify', 'supplier_document_propose',
+  'supplier_document_get'];
+
+describe('WP-05 tools through the Worker', () => {
+  test('each WP-05 tool is listed as the database catalogue states it', async () => {
+    const listed = new Map((await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => [t.name, t]));
+    const rows = await superQuery('SELECT name, description, read_only FROM tfai_tool WHERE name = ANY($1)', [WP05_TOOLS]);
+    assert.equal(rows.length, WP05_TOOLS.length);
+    for (const r of rows) {
+      const t = listed.get(r.name);
+      assert.ok(t, r.name);
+      assert.deepEqual([t.description, t.annotations.readOnlyHint], [r.description, r.read_only], r.name);
+    }
+  });
+  test('the reconciliation rules and the supplier documents pass through unchanged, a refusal with its field', async () => {
+    const cid = FX.company_id;
+    const before = (await tool(owner, 'reconciliation_rules_get', { company_id: cid })).structuredContent;
+    assert.equal(before.ok, true, JSON.stringify(before));
+    const rules = { tolerances: { CAD: '0.01' }, materiality: '25.00' };
+    const noReason = await tool(owner, 'reconciliation_rules_set', { company_id: cid, rules });
+    assert.deepEqual([noReason.isError, noReason.structuredContent.code], [true, 'E-INPUT-REASON']);
+    // R1B-REV-012: the rules are the user's decision; through the Worker (an AI host) the call awaits the user's
+    // confirmation in the web app and changes nothing
+    const set = (await tool(owner, 'reconciliation_rules_set', { company_id: cid, rules,
+      reason: 'Synthetic Worker rules' })).structuredContent;
+    assert.deepEqual([set.ok, set.outcome, set.tool, set.state, set.confirm_in],
+      [true, 'AWAITING_USER_CONFIRMATION', 'reconciliation_rules_set', 'PENDING', 'the web app, view Decisions'],
+      JSON.stringify(set));
+    const after = (await tool(owner, 'reconciliation_rules_get', { company_id: cid })).structuredContent;
+    assert.deepEqual(after, before);
+    const docs = (await tool(owner, 'supplier_document_get', { company_id: cid })).structuredContent;
+    assert.deepEqual([docs.ok, Array.isArray(docs.documents)], [true, true]);
+    const missing = await tool(owner, 'supplier_document_get', { company_id: cid, document_id: crypto.randomUUID() });
+    assert.deepEqual([missing.isError, missing.structuredContent.code], [true, 'E-NOT-FOUND']);
+    const unknown = await tool(owner, 'supplier_document_register', { company_id: cid, record_id: crypto.randomUUID(),
+      extra: 1 });
+    assert.deepEqual([unknown.isError, unknown.structuredContent.code], [true, 'E-PARAM-UNKNOWN']);
+    assert.equal((await tool(stranger, 'reconciliation_rules_get', { company_id: cid })).isError, true);
+  });
+});
+
+const WP06_TOOLS = ['ledger_report_import', 'ledger_snapshot_status', 'coa_map_get', 'coa_gifi_set', 'ledger_compare',
+  'ledger_change_request', 'ledger_change_list', 'cpa_adjustment_record', 'cpa_adjustment_list'];
+
+describe('WP-06 tools through the Worker', () => {
+  test('each WP-06 tool is listed as the database catalogue states it', async () => {
+    const listed = new Map((await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => [t.name, t]));
+    const rows = await superQuery('SELECT name, description, read_only FROM tfai_tool WHERE name = ANY($1)', [WP06_TOOLS]);
+    assert.equal(rows.length, WP06_TOOLS.length);
+    for (const r of rows) {
+      const t = listed.get(r.name);
+      assert.ok(t, r.name);
+      assert.deepEqual([t.description, t.annotations.readOnlyHint], [r.description, r.read_only], r.name);
+    }
+  });
+  test('the ledger status, map, requests and adjustments pass through unchanged, a refusal with its field', async () => {
+    const cid = FX.company_id;
+    const status = (await tool(owner, 'ledger_snapshot_status', { company_id: cid })).structuredContent;
+    assert.deepEqual([status.ok, Array.isArray(status.kinds), Array.isArray(status.warnings)], [true, true, true]);
+    const map = (await tool(owner, 'coa_map_get', { company_id: cid })).structuredContent;
+    assert.equal(map.ok, true, JSON.stringify(map));
+    assert.ok(['NO_CHART_OF_ACCOUNTS', 'MAPPED'].includes(map.state), map.state);
+    const reqs = (await tool(owner, 'ledger_change_list', { company_id: cid })).structuredContent;
+    assert.deepEqual([reqs.ok, Array.isArray(reqs.requests)], [true, true]);
+    const adj = (await tool(owner, 'cpa_adjustment_list', { company_id: cid })).structuredContent;
+    assert.deepEqual([adj.ok, Array.isArray(adj.adjustments)], [true, true]);
+    const noReason = await tool(owner, 'ledger_change_request', { company_id: cid, action: 'CREATE',
+      entry_date: '2026-03-05', lines: [] });
+    assert.deepEqual([noReason.isError, noReason.structuredContent.code, noReason.structuredContent.field],
+      [true, 'E-INPUT', 'reason']);
+    const missing = await tool(owner, 'ledger_compare', { company_id: cid, new_snapshot_id: crypto.randomUUID() });
+    assert.deepEqual([missing.isError, missing.structuredContent.code], [true, 'E-NOT-FOUND']);
+    const unknown = await tool(owner, 'cpa_adjustment_record', { company_id: cid, record_id: crypto.randomUUID(),
+      locator: 'aje_1', kind: 'BOOK', extra: 1 });
+    assert.deepEqual([unknown.isError, unknown.structuredContent.code], [true, 'E-PARAM-UNKNOWN']);
+    assert.equal((await tool(stranger, 'ledger_change_list', { company_id: cid })).isError, true);
+  });
+});

@@ -11,6 +11,7 @@ import uuid
 import psycopg
 import pytest
 
+from . import coa_seed
 from .b19_world import KEY_NOMEMO, MEMO_GROUP, Books, Inst
 from .conftest import synth_email
 from .test_b05_banking import BANK_MAP
@@ -128,7 +129,7 @@ def test_the_statement_import_parses_the_masked_text_and_writes_a_bound_parser_r
     assert ACCT12 not in lines[0][2] and "****5678" in lines[0][2]
     (method, version, proc, binding, kind, sid, snap, state, valid), vals = record(inst, res["record_id"])
     assert (method, version, proc, binding, kind, sid, snap, state) == (
-        "PARSER", "CSV@2", "parser:CSV@2", "BOUND", "BANK_STATEMENT", uuid.UUID(res["statement_id"]), None, "ACTIVE")
+        "PARSER", "CSV@3", "parser:CSV@3", "BOUND", "BANK_STATEMENT", uuid.UUID(res["statement_id"]), None, "ACTIVE")
     assert valid["inputs"] == {"opening": "1000.00", "closing": "1150.00", "period_start": "2026-03-01",
                                "period_end": "2026-03-31"}
     assert [(k, v, loc, s) for k, v, loc, s, _ in vals] == [
@@ -220,7 +221,7 @@ def test_the_ledger_import_writes_a_parser_record_and_tfai_references_survive_ma
     assert [r[0] for r in got] == [4, 5]  # two header rows and the column header come first
     assert got[0][2] == [p["token"]] and p["token"] in got[0][1] and ACCT12 not in got[0][1] and "****5678" in got[0][1]
     (method, version, _, binding, kind, sid, snap, _, _), vals = record(inst, res["record_id"])
-    assert (method, version, binding, kind, sid, snap) == ("PARSER", "CSV@2", "BOUND", "LEDGER_EXPORT", None,
+    assert (method, version, binding, kind, sid, snap) == ("PARSER", "CSV@3", "BOUND", "LEDGER_EXPORT", None,
                                                           uuid.UUID(res["snapshot_id"]))
     assert [(k, v, loc, s) for k, v, loc, s, _ in vals] == [
         ("row.1.date", p["day"], {"row": 4}, "VALIDATED"), ("row.1.amount", "120.00", {"row": 4}, "VALIDATED"),
@@ -243,11 +244,12 @@ def test_a_ledger_key_changed_by_masking_is_refused(pw):
 @pytest.mark.req("INT-002")
 def test_the_parser_runs_only_with_its_registered_code(pw):
     inst, bk = pw["inst"], pw["bk"]
-    # CSV@1 (increment B) is retired by increment E (0013); CSV@2 is the active version and names its code
+    # CSV@1 (increment B) is retired by increment E (0013) and CSV@2 by banking 0023 (REL-R1-USE-001); CSV@3 is the
+    # active version and names its code
     assert inst.sql("SELECT version, status FROM tfai_parser WHERE id = 'CSV' ORDER BY version") == [
-        (1, "RETIRED"), (2, "ACTIVE")]
+        (1, "RETIRED"), (2, "RETIRED"), (3, "ACTIVE")]
     (fns, code, status), = inst.sql("SELECT functions, code_sha256, status FROM tfai_parser WHERE id = 'CSV' "
-                                    "AND version = 2")
+                                    "AND version = 3")
     assert status == "ACTIVE" and inst.sql("SELECT tfai_parser_code_sha256(%s)", [fns]) == [(code,)]
     with psycopg.connect(inst.app_dsn(), autocommit=True) as c:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -264,13 +266,14 @@ def test_the_parser_runs_only_with_its_registered_code(pw):
     finally:
         with psycopg.connect(inst.super_url(), autocommit=True) as c:
             c.execute(orig)  # the owner stays tfai_svc
-    assert inst.sql("SELECT tfai_parser_current('CSV')") == [("CSV@2",)]
+    assert inst.sql("SELECT tfai_parser_current('CSV')") == [("CSV@3",)]
 
 
 # ---------------------------------------------------------------- the migration itself (keep last: it uses the module)
 @pytest.mark.req("OPS-015")
 def test_the_migration_is_reversible_only_while_no_parser_history_exists(pw, tmp_path_factory):
     inst = pw["inst"]
+    coa_seed.remove_seeded(inst.super_url())  # test only: the harness's charts, so the reverse reaches WP-03
     res = inst.manage("migrate", "--database", "operator", "sources", "0009_wp03_extraction", check=False)
     assert res.returncode != 0 and "E-EXTRACTION-HISTORY" in res.stdout + res.stderr
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(12,)]  # increments D (0012) and C (0011) had no history: reversed
@@ -297,7 +300,7 @@ def test_the_migration_is_reversible_only_while_no_parser_history_exists(pw, tmp
                      [["public.tfai_op_source_verify_commit(jsonb)", "public.tfai_r0_statement_import(jsonb)",
                        "public.tfai_tool_snapshot_import(jsonb)"]])[0][0]
 
-    assert state() == ("16", 5, 1, True, True, True, True, True)
+    assert state() == ("44", 5, 1, True, True, True, True, True)
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0009_wp03_extraction", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -305,6 +308,6 @@ def test_the_migration_is_reversible_only_while_no_parser_history_exists(pw, tmp
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text = 'tfai_parser'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("16", 5, 1, True, True, True, True, True)
+    assert state() == ("44", 5, 1, True, True, True, True, True)
     assert defs() == patched  # the reverse patches are the exact inverse of the forward ones
-    assert t.sql("SELECT tfai_parser_current('CSV')") == [("CSV@2",)]
+    assert t.sql("SELECT tfai_parser_current('CSV')") == [("CSV@3",)]

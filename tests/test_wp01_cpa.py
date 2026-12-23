@@ -141,7 +141,9 @@ def test_no_k3_function_tool_view_or_web_code_reads_the_record():
     assert super_sql("SELECT count(*) FROM pg_views WHERE definition ~ 'cpa_authorization'")[0][0] == 0
     assert super_sql("SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid "
                      "WHERE p.prosrc ~ 'cpa_authorization'")[0][0] == 0
-    tools = {r[0]: r[1] for r in super_sql("SELECT name, fn FROM tfai_tool WHERE name LIKE 'cpa%%'")}
+    # the CPA adjustments of WP-06 E (cpa_adjustment_*) read the CPA's report, not this record: the readers above
+    tools = {r[0]: r[1] for r in super_sql("SELECT name, fn FROM tfai_tool WHERE name LIKE 'cpa%%' "
+                                           "AND name NOT LIKE 'cpa\\_adjustment\\_%%'")}
     assert tools == {"cpa_authorization_record": "tfai_tool_cpa_authorization_record",
                      "cpa_authorization_list": "tfai_tool_cpa_authorization_list",
                      "cpa_authorization_draft": "tfai_tool_cpa_authorization_draft"}
