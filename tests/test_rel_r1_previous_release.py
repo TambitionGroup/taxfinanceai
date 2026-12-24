@@ -1,12 +1,12 @@
-"""The upgrade production takes next (release/R1, OPS-002, OPS-007): from the deployed first release to this one.
+"""The upgrade production takes next (release/R1, OPS-002, OPS-007): from the deployed release to this one.
 
 tests/test_wp00_upgrade.py starts from R0. Production no longer runs R0: it was upgraded to ``0c11ea8`` (schema head
-36) and then got its backup key, a backup agent, a first complete backup set, an intake agent and a compliance
-decision. This test builds that installation with the deployed release's own files (``git archive``) and history, takes
-the release checked out here through ``release/upgrade.sh`` as plan step D does (data class REAL, one company, no
-business row, the retained branch made under the fence), and shows that
+36), got its backup key, agents, backup sets and a compliance decision, and was upgraded to ``cf7cb65`` (schema head 44).
+It holds the Owner's records now. This test builds that installation with the released commits' own files (``git
+archive``) and history, with synthetic records, takes the release checked out here through ``release/upgrade.sh`` as the
+plan of update 2 does (data class REAL, records present, the retained branch made under the fence), and shows that
 
-* the schema head is this release's, with every set-up row kept and the next night's backup running;
+* the schema head is this release's, with every set-up row and every record kept and the next night's backup running;
 * the retained copy (a database copied while the upgrade waits, in place of the Neon branch) is served by the deployed
   release's own code again: same binding, same data, the fence turned off by its own command, a backup night.
 
@@ -20,10 +20,13 @@ import tarfile
 import pytest
 
 from .conftest import RUN
-from .test_wp00_upgrade import PY, ROOT, keys, r0_bare, r0_tree, script, steps  # noqa: F401  (fixtures)
+from operations.management.commands.tfai_upgrade_migrate import BUSINESS_TABLES
+
+from .test_wp00_upgrade import PY, ROOT, keys, r0_tree, r0_world, script, steps  # noqa: F401  (fixtures)
 from .test_wp09a_backup import Key, bk_login, out_json
 
-DEPLOYED = "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"  # in production since 2026-12-22 (release/R1 plan)
+FIRST = "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"  # in production from 2026-12-22 to 2026-12-23
+DEPLOYED = "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5"  # in production since 2026-12-23 (update 1)
 SETUP = ("auth_user", "tfai_company", "tfai_membership", "tfai_account", "tfai_settings_version", "tfai_profile_version",
          "tfai_compliance_event", "tfai_connection", "tfai_agent", "tfai_agent_secret", "tfai_bk.backup_key",
          "tfai_bk.backup_set")
@@ -34,21 +37,36 @@ def head_of(tree):
     return int(re.search(r'(?m)^SCHEMA_HEAD_MAX *= *"(\d+)"', (tree / "worker/wrangler.toml").read_text())[1])
 
 
-@pytest.fixture(scope="module")
-def deployed_tree(tmp_path_factory):
-    """The deployed release's files (``git archive`` of its commit; the clone must hold it)."""
-    if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{DEPLOYED}^{{commit}}"]).returncode:
-        pytest.fail(f"commit {DEPLOYED} is not in this clone")
-    tmp = tmp_path_factory.mktemp("deployed")
-    subprocess.run(["git", "-C", str(ROOT), "archive", "-o", str(tmp / "d.tar"), DEPLOYED], check=True)
+def tree_of(commit, tmp_path_factory):
+    """A released commit's files (``git archive``; the clone must hold it)."""
+    if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{commit}^{{commit}}"]).returncode:
+        pytest.fail(f"commit {commit} is not in this clone")
+    tmp = tmp_path_factory.mktemp("released")
+    subprocess.run(["git", "-C", str(ROOT), "archive", "-o", str(tmp / "d.tar"), commit], check=True)
     with tarfile.open(tmp / "d.tar") as t:
         t.extractall(tmp / "tree", filter="data")
     return tmp / "tree"
 
 
+@pytest.fixture(scope="module")
+def first_tree(tmp_path_factory):
+    return tree_of(FIRST, tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def deployed_tree(tmp_path_factory):
+    return tree_of(DEPLOYED, tmp_path_factory)
+
+
 def rows(inst):
     """Every set-up row as text, so that a changed value shows and not only a changed count."""
     return {t: sorted(r[0] for r in inst.sql(f"SELECT to_jsonb(x)::text FROM {t} x")) for t in SETUP}
+
+
+def records(inst):
+    """The rows of every business table that holds one, in the same way."""
+    all_ = {t: sorted(r[0] for r in inst.sql(f"SELECT to_jsonb(x)::text FROM {t} x")) for t in BUSINESS_TABLES}
+    return {t: r for t, r in all_.items() if r}
 
 
 def night(inst, code, folder):
@@ -62,13 +80,14 @@ def logged(out):
 
 
 def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_runs(
-        r0_tree, deployed_tree, keys, tmp_path):  # noqa: F811
+        r0_tree, first_tree, deployed_tree, keys, tmp_path):  # noqa: F811
     old_head, new_head = head_of(deployed_tree), head_of(ROOT)
-    assert (old_head, new_head) == (36, 44)
-    # ---- production's history: R0, the deployed release's own upgrade, then its set-up with its own commands
-    inst = r0_bare("prv", tmp_path, r0_tree)
-    res = script("upgrade", inst, keys, tmp_path / "first", check=True, cwd=deployed_tree,
-                 TFAI_UPGRADE_EXPECT_COMPANIES="1")
+    assert (old_head, new_head) == (44, 47)
+    # ---- production's history: R0 (here with synthetic records), the upgrades of the two releases since, each with its
+    # own script, then the set-up with the deployed release's commands
+    inst = r0_world("prv", tmp_path, r0_tree)
+    script("upgrade", inst, keys, tmp_path / "to_first", check=True, cwd=first_tree)
+    res = script("upgrade", inst, keys, tmp_path / "first", check=True, cwd=deployed_tree)
     assert f"UPGRADE_OK schema_head={old_head}" in res.stdout
     inst.code_root = deployed_tree
     key = Key(tmp_path / "gnupg")
@@ -91,7 +110,8 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
         "lifecycle": {"accounting_retention": "statutory period", "on_disconnection": "no deletion of ledger"},
         "note": "synthetic test decision"}))
     inst.manage("tfai_compliance_decide", "--file", str(decision), "--as", inst.owner["email"])
-    state, before = inst.state(), rows(inst)
+    state, before, held = inst.state(), rows(inst), records(inst)
+    assert {"tfai_statement", "tfai_txn_line", "tfai_proposal", "tfai_economic_event"} <= set(held)
     assert (state["schema_head"], state["mode"]) == (old_head, "NORMAL") and len(before["tfai_agent"]) == 2
     binding = {k: v for k, v in json.loads(inst.manage("tfai_contract").stdout).items() if k != "mode"}
 
@@ -99,7 +119,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     age_key, pub = keys
     env = dict(inst.env(), TFAI_PYTHON=PY, TFAI_UPGRADE_DIR=str(tmp_path / "second"), TFAI_BACKUP_RECIPIENT=pub,
                TFAI_BACKUP_IDENTITY=str(age_key), TFAI_UPGRADE_WORKER_CONFIG="QA_SKIP",
-               TFAI_UPGRADE_RESTORE_POINT="pre-r1-upgrade-2", TFAI_UPGRADE_EXPECT_COMPANIES="1")
+               TFAI_UPGRADE_RESTORE_POINT="pre-r1-update-2")
     env.pop("TFAI_SOFTWARE_COMMIT", None)
     proc = subprocess.Popen(["release/upgrade.sh"], cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
@@ -113,7 +133,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     db, copy = inst.db, f"tfai_test_upgprvcopy_{RUN}_{secrets.token_hex(2)}"
     with_copy = subprocess.run(["psql", inst.super_url("postgres"), "-Xqc", f'CREATE DATABASE {copy} TEMPLATE {db}'],
                                capture_output=True, text=True)
-    out, _ = proc.communicate("pre-r1-upgrade-2\n", timeout=600)
+    out, _ = proc.communicate("pre-r1-update-2\n", timeout=600)
     out = "".join(seen) + out
     assert with_copy.returncode == 0, with_copy.stderr
     assert proc.returncode == 0 and f"UPGRADE_OK schema_head={new_head}" in out, out[-4000:]
@@ -121,16 +141,14 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
         "PREFLIGHT", "ROLES", "INVENTORY", "FENCE_ON", "BACKUP", "FENCED_INVENTORY", "RESTORE_POINT", "MIGRATE", "SMOKE",
         "FENCE_OFF") for v in ("START", "OK")]
     inventory = json.loads((tmp_path / "second" / "inventory.json").read_text())
-    assert (inventory["result"], inventory["companies"], inventory["business_rows_total"]) == ("OK", 1, 0)
+    assert (inventory["result"], inventory["companies"], inventory["business_rows_total"]) == ("OK", 1, sum(map(len, held.values())))
 
     # ---- upgraded: only the new migrations were added, every set-up row is as before, the next night's backup runs
     after = inst.state()
     assert (after["schema_head"], after["mode"]) == (new_head, "NORMAL")
-    assert set(after["applied"]) - set(state["applied"]) == {"banking.0023_rel_r1_use", "banking.0024_rel_r1_upd",
-                                                            "banking.0025_rel_r1_fix", "banking.0026_rel_r1_fck",
-                                                            "banking.0027_rel_r1_rck", "banking.0028_rel_r1_nck",
-                                                            "banking.0029_rel_r1_tck", "banking.0030_rel_r1_lbl"}
-    assert rows(inst) == before
+    assert set(after["applied"]) - set(state["applied"]) == {"banking.0031_wui_overview", "banking.0032_inbox_folders",
+                                                            "banking.0033_company_setup"}
+    assert rows(inst) == before and records(inst) == held
     inst.code_root = ROOT
     second = night(inst, code, folder)
     assert ("RELEASED", first["set_id"]) in logged(second) and second["outcome"] == "MATERIALIZED", second
@@ -138,7 +156,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
 
     # ---- R-2: the retained copy with the deployed release's own code
     inst.db, inst.code_root = copy, deployed_tree
-    assert inst.state() == dict(state, mode="MAINTENANCE") and rows(inst) == before
+    assert inst.state() == dict(state, mode="MAINTENANCE") and rows(inst) == before and records(inst) == held
     inst.manage("tfai_maintenance", "--off")
     assert inst.state() == state
     assert {k: v for k, v in json.loads(inst.manage("tfai_contract").stdout).items() if k != "mode"} == binding

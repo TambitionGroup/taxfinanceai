@@ -13,7 +13,9 @@ import subprocess
 
 import pytest
 
-from .test_rel_r1_previous_release import DEPLOYED, deployed_tree, rows  # noqa: F401  (fixture)
+from .test_rel_r1_previous_release import FIRST as DEPLOYED
+from .test_rel_r1_previous_release import first_tree as deployed_tree  # noqa: F401  (fixture)
+from .test_rel_r1_previous_release import rows
 from .test_wp00_upgrade import PY, ROOT, keys, r0_bare, r0_tree, script, steps  # noqa: F401  (fixtures)
 
 pytestmark = [pytest.mark.req("OPS-002", "OPS-007"), pytest.mark.usefixtures("bootstrapped")]
@@ -34,8 +36,10 @@ if a[0] == "wrangler":
         out = pathlib.Path(opt("--outdir")); out.mkdir(parents=True, exist_ok=True); (out / "index.js").write_text("bundle")
     elif a[1:3] == ["deployments", "list"]:
         print("Version(s): (100%) {version}")
+    elif a[1:3] == ["deployments", "status"]:
+        print(json.dumps({{"versions": [{{"version_id": "{version}", "percentage": 100}}]}}))
     elif a[1] == "deploy":
-        (d / "head").write_text("44")
+        (d / "head").write_text((d / "next_head").read_text())
     else:
         sys.exit(9)
 elif a[0] == "connection-string":
@@ -87,6 +91,7 @@ class Desk:
         shutil.copy(keys[0], state / "age.key")
         (self.stub / "branches.json").write_text(json.dumps([{"id": "br-prod", "name": "production", "default": True}]))
         (self.stub / "head").write_text("36")
+        (self.stub / "next_head").write_text("44")
         bin_ = tmp / "bin"
         bin_.mkdir()
         for name, body in {"npx": NPX.format(py=PY, version=VERSION), "curl": CURL, "git": GIT.format(git=git),
@@ -100,8 +105,8 @@ class Desk:
                         PATH=f"{bin_}:{os.environ['PATH']}")
         (self.home / "tfai-neon-env.sh").write_text("true\n")  # the Owner's own file asks for the passwords
 
-    def run(self, stage, typed=""):
-        res = subprocess.run(["bash", str(ROOT / "release/R1/update1.sh"), stage], cwd=self.home, env=self.env,
+    def run(self, stage, typed="", script="update1.sh"):
+        res = subprocess.run(["bash", str(ROOT / "release/R1" / script), stage], cwd=self.home, env=self.env,
                              input=typed, capture_output=True, text=True, timeout=900)
         out = res.stdout + res.stderr
         for secret in ("TFAI_DB_PASSWORD", "TFAI_OPERATOR_DB_PASSWORD"):

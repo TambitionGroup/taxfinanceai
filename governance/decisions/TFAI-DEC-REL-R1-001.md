@@ -88,3 +88,16 @@ The paragraphs above and the next one authorize nothing by themselves; the autho
 | 9 | The builder updated the files of the operations project. The Owner replaces them there |
 
 **Deviation from the order of the plan.** The plan puts the first real file after step 8. The Owner decided on the decision card (2026-12-23 14:54 UTC) to put it into the Inbox on the day of the update, before the first night backup at schema head 44. The card named the effect: until that night there is no backup of the new version, and after a rollback the work of that day has to be entered again.
+
+## After update 1 (2026-12-23 and 2026-12-24): corrections and update 2
+
+| When (UTC) | Owner's decision, in the project thread | Effect as the builder reads it |
+|---|---|---|
+| 2026-12-23 21:08 | Decision card: the connector defect UL-023 is corrected first and alone | PR #77 |
+| 2026-12-23 22:09 | Merged PR #77 (merge `63f58e1`) | Schema head stays 44 |
+| 2026-12-23 22:10 | In Chinese (translated): "Waived. You use it, look for errors from my point of view, then you correct and do QA" | (a) No QA run, rollback rehearsal or independent review for the production step of UL-023, plan TFAI-DEPLOY-R1-003, which the Owner runs himself with the typed word `UPDATE`. (b) The builder may use the product with synthetic data, correct what it finds on a branch and test it, with the design items of update 2 (OD-078 to OD-082). Not a merge or production authorization. The Owner was told this reading and did not object |
+| 2026-12-23 22:18 to 23:27 | More information on each page, pictures and icons; layout like a named site; the deep blue look; mainly publicly available pictures of temples and religious subjects | OD-078, OD-081, OD-082; PR #78 |
+| 2026-12-24 02:11 | Merged PR #78 (merge `975a4f9`) | Schema head 45 |
+| 2026-12-24 02:12 | Merged PR #79 (merge `7282127`) | Schema heads 46 and 47 |
+
+Open on 2026-12-24: the Owner's result of the production step of UL-023 is not reported, so production is recorded as `cf7cb65`. Update 2 (`cf7cb65` or `63f58e1` to `7282127`, schema head 44 to 47) has a proposed plan, `release/R1/TFAI_R1_Update2_Deployment_Plan.md`; the Owner was asked whether the QA run and the rollback rehearsal come first. No independent review of PR #77, #78 and #79 was made, and none is claimed. **Update 2 is not authorized.**
