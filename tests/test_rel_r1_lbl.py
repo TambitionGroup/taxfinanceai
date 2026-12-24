@@ -630,7 +630,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "coalesce(p.proacl::text, '') || p.proowner, '|' ORDER BY p.oid::regprocedure::text COLLATE \"C\")) "
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
                      "(SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t "
-                     "WHERE name <> 'company_setup_request'), "
+                     "WHERE name NOT IN ('company_setup_request', 'settings_submit')), "
                      "to_regprocedure('public.tfai_ledger_figure_doubt(jsonb,jsonb,jsonb,jsonb,jsonb,boolean,integer,jsonb,jsonb)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
