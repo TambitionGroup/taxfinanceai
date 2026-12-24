@@ -83,9 +83,9 @@ def test_a_run_needs_a_designated_fiscal_period_and_a_mode_that_fits_it(users):
     assert (again["run_id"], again["coalesced"]) == (hist["run_id"], True)
     assert code(u["OWNER-A"], "intake_run_start", company_id=a, mode="RE_INTAKE",
                 period_date="2025-01-01") == "E-INTAKE-RUN-OPEN"
-    # domains outside R1 are never complete
+    # domains outside R1 are never complete; payroll is delivered with WP-14
     caps = hist["capabilities"]
-    assert caps["PAYROLL"] == caps["T2_COMPUTATION"] == "INCOMPLETE_CAPABILITY_NOT_DELIVERED"
+    assert caps["GST_HST_RETURNS"] == caps["T2_COMPUTATION"] == "INCOMPLETE_CAPABILITY_NOT_DELIVERED" and caps["PAYROLL"] == "DELIVERED"
     assert caps["BANK_AND_CARD_STATEMENTS"] == "DELIVERED" and hist["complete"] is False
     assert super_sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND action = 'INTAKE_RUN_STARTED'",
                      [a]) == [(1,)]

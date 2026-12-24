@@ -617,6 +617,61 @@
   "log_close": {
    "effect": "RECORD",
    "note": "WP-12 (FU-39): an entry of the event log; no earlier entry is changed"
+  },
+  "payroll_status": {
+   "effect": "READ"
+  },
+  "employee_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): a version of the employee record; from an AI host a proposal the user confirms in the web app"
+  },
+  "employee_sin_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the number of an employee, already encrypted by the Worker; the web app only, no AI host"
+  },
+  "payroll_settings_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the remitter type from a date; from an AI host a proposal the user confirms"
+  },
+  "payroll_rates_confirm": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the user has compared a CRA rate pack with its source; from an AI host a proposal the user confirms"
+  },
+  "payroll_period_open": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): a pay period and the orders for its empty timesheets in the Owner's Drive"
+  },
+  "timesheet_record": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): hours of one employee; from an AI host a proposal the user confirms"
+  },
+  "payroll_amount_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): a bonus or another amount besides the hours; from an AI host a proposal the user confirms"
+  },
+  "payroll_opening_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the figures of the year before the first period here; from an AI host a proposal the user confirms"
+  },
+  "payroll_calculate": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): calculates draft pay slips and orders their files; nobody is paid and nothing is remitted"
+  },
+  "payslip_return": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): compares the pay slip the user paid with the calculation; from an AI host a proposal the user confirms"
+  },
+  "payroll_reopen": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): makes the latest final period a draft again for a correction; from an AI host a proposal the user confirms"
+  },
+  "payroll_remittance_match": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): names the bank line that shows a remittance the user made; it pays nothing"
+  },
+  "payroll_entry_propose": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): a proposal for the ledger entry; the user approves it and enters it in the ledger personally"
   }
  },
  "worker_routes": {
@@ -868,6 +923,18 @@
   "/register": {
    "effect": "AUTHENTICATION",
    "note": "OAuth dynamic client registration (daily reservation)"
+  },
+  "/app/c/{}/payroll": {
+   "effect": "READ",
+   "note": "WP-14 (FU-40 to FU-46) Payroll page of one company: what waits, employees with the last three digits of the number, pay periods, remittances, rates and settings of one calendar year (payroll_status)"
+  },
+  "/app/c/{}/payroll/{}": {
+   "effect": "READ",
+   "note": "WP-14 (FU-42 to FU-46) one pay period: timesheets, amounts, pay slips with their calculation, the entry for the ledger (payroll_status)"
+  },
+  "/app/payroll/{}": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the forms of the Payroll page, one catalogue tool each through tfai_web_call; an employee's number is encrypted in the Worker before the call; nobody is paid, nothing is remitted or filed"
   }
  },
  "harness_routes": {
@@ -1121,6 +1188,7 @@
     "./lang.js: localize",
     "./look.js: frame, icon",
     "./mcp.js: handleMcp",
+    "./sin.js: sealer",
     "./util.js: escapeHtml",
     "./web.js: handleWeb, pageLang",
     "@cloudflare/workers-oauth-provider: AuthorizationError, OAuthProvider"
@@ -1136,7 +1204,7 @@
     "fetch": 7,
     "fetchImpl": 4,
     "guardedFetch": 2,
-    "import": 11,
+    "import": 12,
     "pathname": 5,
     "query": 6,
     "redirect": 5,
@@ -1158,12 +1226,13 @@
     "./db.js: bindingOf",
     "./egress.js: admitDatabase",
     "./intake.js: INTAKE_STATEMENT, INTAKE_TOOLS",
+    "./sin.js: SIN_SECRET, openSins",
     "@neondatabase/serverless: neon"
    ],
    "names": {
     "admitDatabase": 2,
     "export": 8,
-    "import": 4,
+    "import": 5,
     "neon": 2,
     "pathname": 1,
     "query": 5
@@ -1456,6 +1525,7 @@
     "./intake.js: wakeRequestOf",
     "./lang.js: LANGS, formsScript, langOf, localize",
     "./look.js: LOOKS, frame, icon, lookAsset, money, notice, words",
+    "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
@@ -1487,9 +1557,9 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 13,
+    "import": 14,
     "pathname": 2,
-    "searchParams": 7,
+    "searchParams": 8,
     "trace": 2
    },
    "outbound": [],
@@ -1688,6 +1758,37 @@
    },
    "outbound": [],
    "path_reads": []
+  },
+  "payroll_view.js": {
+   "imports": [
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/app/c/`",
+    "`/payroll`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "sin.js": {
+   "imports": [
+    "./util.js: b64url, fromB64url, sha256Hex, UUID_RE"
+   ],
+   "literals": [],
+   "names": {
+    "export": 4,
+    "import": 1
+   },
+   "outbound": [],
+   "path_reads": []
   }
  },
  "agent_surface": {
@@ -1740,7 +1841,6 @@
     "'/'",
     "'/'",
     "'/'",
-    "'/'",
     "'/agent/v1/'",
     "'/body.pdf'",
     "'/body.txt'",
@@ -1749,7 +1849,6 @@
     "'https://www.googleapis.com/drive/v3/files/'",
     "/(^|\\/)(vbaProject\\.bin|vbaData\\.xml)$/",
     "/(^|\\/)vbaProject\\.bin$/",
-    "/(pay[^a-z\\/]*(roll|stub|slip)|time[^a-z\\/]*sheet)/",
     "/\\/$/",
     "/\\/$/",
     "/\\/$/",

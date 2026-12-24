@@ -62,7 +62,7 @@ function rootsHtml(s) {
 const ITEM_TEXT = {
   'E-INTAKE-FOLDER-DEPTH': 'This folder lies more than 6 levels below the Inbox and was not read. Move it up',
   'E-INTAKE-FOLDER-COUNT': 'This folder was not read: one request reads 200 folders. Join small folders',
-  'E-INTAKE-FOLDER-PAYROLL': 'Not read in this version. Payroll and timesheets can hold social insurance numbers',
+  'E-INTAKE-FOLDER-PAYROLL': 'Left alone by an earlier version. Process the Inbox again: the folder is read now',
 };
 const KIND_TEXT = {
   BANKING: 'Bank and card statements', INVESTMENT: 'Investment statements', INVOICE_INCOME: 'Invoices to customers',
@@ -79,7 +79,7 @@ function foldersHtml(folders) {
     : `<td class="num">${escapeHtml(f.files)}</td><td class="num">${escapeHtml(f.registered)}</td><td class="num">${escapeHtml(f.refused + f.failed)}</td>`}</tr>`).join('');
   return '<h3>Folders</h3><table><tr><th>Folder</th><th>Year</th><th>Documents by the folder name</th><th class="num">Files</th>'
     + `<th class="num">Registered</th><th class="num">Refused or failed</th></tr>${rows}</table>`
-    + '<p>The year and the kind come from the folder names. Each document itself decides its period and its type. A payroll or timesheet folder is not read.</p>';
+    + '<p>The year and the kind come from the folder names. Each document itself decides its period and its type. A timesheet or a pay slip in the payroll folder goes to the page Payroll.</p>';
 }
 
 function requestHtml(r, csrf, cid) {

@@ -567,6 +567,6 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
         assert state() == here
-    assert here[0] == 50
+    assert here[0] == 51
     assert w["i"].ok(w["own"], "ledger_report_import", company_id=w["cid"], record_id=rep["record_id"], kind="GL_DETAIL")[
         "outcome"] == "UNCHANGED"

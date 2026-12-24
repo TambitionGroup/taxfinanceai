@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { sealer } from '../src/sin.js';
 import { ContentService, FakeClock, FakeDocs, FakeDrive, K2Bridge, Utilities, loadScript, lockService, printed, properties,
   readZip, scriptApp, urlFetchApp } from './k4_stubs.mjs';
 
@@ -18,7 +19,7 @@ const FILES = ['backup.js', 'intake.js', 'desk.js'].map((f) => fileURLToPath(new
 const DIGEST = createHash('sha256').update(readFileSync(FILES[1])).digest('hex');
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
-const bridge = new K2Bridge({ backup_dsn: FX.backup_dsn, binding: FX.binding, origin: ORIGIN });
+const bridge = new K2Bridge({ backup_dsn: FX.backup_dsn, binding: FX.binding, origin: ORIGIN, sin_key: 'ab'.repeat(32) });
 after(() => bridge.close());
 const db = new pg.Pool({ connectionString: FX.super_dsn, max: 1 });
 after(() => db.end());
@@ -293,6 +294,38 @@ test('the nightly run brings along what no wake-up has written', async () => {
   assert.throws(() => run('tfaiBackupNight'), /E-K4-DESK/);
   assert.equal(JSON.parse(props.getProperty('TFAI_BK_LAST')).desk.outcome, 'FAILED');
   assert.equal(run().desk.outcome, 'DONE');
+});
+
+test('WP-14: an employee number is in the file in the private folder and nowhere else; one that does not come stops the file', async () => {
+  const SIN = '046 454 286';  // fictitious: numbers that start with 0 are never issued
+  const web = async (tool, input) => {
+    const { r } = (await app.query('SELECT tfai_web_call($1::jsonb, $2, $3, $4::jsonb) AS r', [FX.a.web.binding, FX.a.web.token, tool, JSON.stringify({ company_id: FX.a.cid, ...input })])).rows[0];
+    assert.equal(r.ok, true, JSON.stringify(r));
+    return r;
+  };
+  const { employee_id: id } = await web('employee_set', { name: 'Synthetic Worker', address: '1 Example Road, Toronto ON', start_date: '2026-01-01', effective_from: '2026-01-01',
+    pay_basis: 'HOURLY', rate: '25.00', frequency: 'BIWEEKLY', week_hours: '40', vacation_percent: '4', vacation_method: 'EACH_PERIOD', td1_federal: 'BASIC', td1_ontario: 'BASIC',
+    relation: 'NONE', cpp: 'NORMAL', ei: 'INSURABLE', overtime_rule: 'YES', holiday_rule: 'YES', dental_code: '1' });
+  const list = () => web('output_request', { report: 'EMPLOYEE_LIST' });
+  const dir = at('CO-A Synthetic', '70-Employee-Private');
+  // encrypted with another key: the Worker cannot open it, so the number does not come and no file is made
+  await web('employee_sin_set', { employee_id: id, ...(await sealer({ SIN_KEY: 'cd'.repeat(32) })(FX.a.cid, id, SIN)) });
+  await list();
+  const no = run();
+  assert.deepEqual([no.desk.outcome, no.desk.files, no.desk.codes, drive.list(dir)], ['DONE', 0, ['E-SIN-KEY'], []]);
+  await web('employee_sin_set', { employee_id: id, ...(await sealer({ SIN_KEY: 'ab'.repeat(32) })(FX.a.cid, id, SIN)) });
+  // the list names the second in which a number was recorded: with another second it is a new version beside the one that waits
+  await q("UPDATE tfai_employee SET sin_set_at = sin_set_at + interval '2 seconds'");
+  await list();
+  await later();
+  assert.deepEqual([run().desk.codes, drive.list(dir).length], [[], 2]);
+  for (const name of drive.list(dir)) {
+    const text = readZip(drive.read(dir, name)).map((p) => p.bytes.toString('utf8')).join('');
+    assert.ok(name.endsWith('.xlsx') && text.includes(SIN) && !text.includes('{{SIN'));
+  }
+  const db1 = await q("SELECT o.spec::text AS s, o.files::text AS f FROM tfai_output o WHERE o.report = 'EMPLOYEE_LIST'");
+  const said = [...calls.map((c) => String(c.body)), ...logs, ...logDoc(), JSON.stringify(props.all?.() ?? {}), JSON.stringify(db1)].join('\n');
+  assert.ok(db1.length && said.includes('{{SIN:') && !/046.?454.?286/.test(said));
 });
 
 test('nothing was trashed or removed, and no file name or line reached the script log', () => {

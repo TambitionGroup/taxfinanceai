@@ -8,6 +8,7 @@ import { sendWake } from './intake.js';
 import { localize } from './lang.js';
 import { frame, icon } from './look.js';
 import { handleMcp } from './mcp.js';
+import { sealer } from './sin.js';
 import { handleWeb, pageLang } from './web.js';
 import { escapeHtml } from './util.js';
 
@@ -226,7 +227,8 @@ export function createWorker(deps = {}) {
       provider ??= build(origin);
       if (path === '/app' || path.startsWith('/app/')) {
         try {
-          const res = await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env) });
+          const res = await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env),
+            seal: sealer(workerEnv) });  // WP-14: the page can encrypt an employee's number, not open one
           if (request.method === 'POST' && res.status < 400) wakers.get(env).desk();
           return res;
         } catch {

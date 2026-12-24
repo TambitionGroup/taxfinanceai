@@ -133,4 +133,4 @@ def test_the_home_page_and_the_settings_check(node_env):
 def test_the_two_languages_of_the_web_views(node_env):
     """OD-072, OD-077, OD-110: English or Chinese, never mixed; every form message and every character has its Chinese"""
     out = run_node(node_env, "test/lang.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 7" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 8" in out, out[-2000:]

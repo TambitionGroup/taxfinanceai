@@ -17,6 +17,7 @@ import { inboxHtml, intakeRefusal } from './inbox_view.js';
 import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput,
   confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
+import { payrollHtml, payrollPost, periodHtml } from './payroll_view.js';
 import { decisionInput, decisionRefusal, decisionsHtml } from './decision_view.js';
 import { wakeRequestOf } from './intake.js';
 
@@ -144,7 +145,7 @@ function proposalHtml(p, csrf, cid, pid) {
     + `<p>Approval posts nothing; you enter it in the ledger yourself.</p><details><summary>Technical details</summary><p>Content SHA-256 <code>${escapeHtml(p.content_sha256)}</code></p></details>` };
 }
 
-export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
+export async function handleWeb(request, { db, env, fetchImpl, origin, wake, seal }) {
   let ctx = {};  // the signed-in user's page frame: the menu, the company shown and what waits in it
   const look = cookieOf(request, LOOK_COOKIE);
   const lang = pageLang(request);
@@ -324,13 +325,15 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       decisions: path.match(/^\/app\/c\/([^/]+)\/decisions$/),
       workpapers: path.match(/^\/app\/c\/([^/]+)\/workpapers$/),
       wp: path.match(/^\/app\/c\/([^/]+)\/wp\/([^/]+)$/),
+      payroll: path.match(/^\/app\/c\/([^/]+)\/payroll$/),
+      period: path.match(/^\/app\/c\/([^/]+)\/payroll\/([^/]+)$/),
       trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
     };
     const name = Object.keys(views).find((k) => views[k]);
     if (!name) return missing();
     const [, cid, id] = views[name];
     if (!UUID_RE.test(cid) || (id !== undefined && !UUID_RE.test(id))) return missing();
-    const MENU_OF = { record: 'confirm', wp: 'workpapers', trace: 'workpapers' };
+    const MENU_OF = { record: 'confirm', wp: 'workpapers', trace: 'workpapers', period: 'payroll' };
     const co = await owned(cid, MENU_OF[name] ?? name, name === 'reset');
     if (!co) return missing();
     if (name === 'settings') return viewed('Settings', await settingsPage(call, cid, csrf, note.entry));
@@ -354,6 +357,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       return viewed('Worklist', exceptionsHtml(open, disp, ctx.counts, wl, cid));
     }
     if (name === 'decisions') return viewed('Decisions', decisionsHtml(await call('decision_list', { company_id: cid }), cid, csrf));
+    // WP-14 (FU-40 to FU-46): payroll, one calendar year or one pay period
+    if (name === 'payroll') {
+      const y = url.searchParams.get('year');
+      return viewed('Payroll', payrollHtml(await call('payroll_status', { company_id: cid, ...(/^2[01][0-9]{2}$/.test(y ?? '') ? { year: Number(y) } : {}) }), csrf, cid));
+    }
+    if (name === 'period') return viewed('Pay period', periodHtml(await call('payroll_status', { company_id: cid, period_id: id }), csrf, cid));
     if (name === 'workpapers') return viewed('Workpapers', workpapersHtml(await call('workpaper_list', { company_id: cid }), cid));
     if (name === 'wp') return viewed('Workpaper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
@@ -530,6 +539,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       const r = await call('decision_decline', { company_id: cid, decision_id: d.id, ...(d.reason ? { reason: d.reason } : {}) });
       return r.ok ? done(at('decisions'), 'The decision is declined; nothing was done.')
         : refused(at('decisions'), `Not declined: ${decisionRefusal(r)}.`);
+    }
+    // WP-14: one form of the Payroll pages; each is one K3 tool of the web channel, which decides
+    const pay = path.match(/^\/app\/payroll\/([a-z]+)$/);
+    if (pay) {
+      const r = await payrollPost(pay[1], form, cid, { call, seal });
+      if (r) return r.ok ? done(at(r.view), r.text) : refused(at(r.view), r.text);
     }
     // FU-32, R1A2-REV-007: the user's attestation of an entered figure, bound to the trace, value and currency shown
     if (path === '/app/trace/attest') {

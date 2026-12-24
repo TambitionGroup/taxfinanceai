@@ -35,12 +35,15 @@ def test_a_folder_name_gives_a_year_and_a_kind_only_when_it_is_one_of_the_names(
 
 
 @pytest.mark.req("SRC-007")
-def test_a_folder_that_may_hold_payroll_is_private(fo):
-    private = lambda p: fo.sql("SELECT tfai_folder_private(%s)", (p,))[0][0]  # noqa: E731
-    for name in ("26-Timesheet-Payroll", "2026/payroll", "Pay Roll", "PAYSTUBS/2025", "pay-slips", "time sheets", "x/Timesheets/y"):
-        assert private(name), name
-    for name in ("", None, "2026/21-Banking", "payments", "29-CRA-Notices", "pay/rolls", "Sheets of time"):
-        assert not private(name), name
+def test_no_folder_is_left_alone_any_more_and_the_reverse_restores_the_rule(fo):
+    """WP-14 (Owner, 2026-12-24): folder 26 is read. The rule of head 49 comes back with the reverse."""
+    names = ("26-Timesheet-Payroll", "2026/payroll", "Pay Roll", "PAYSTUBS/2025", "pay-slips", "x/Timesheets/y")
+    private = lambda: [fo.sql("SELECT tfai_folder_private(%s)", (p,))[0][0] for p in (*names, "2026/21-Banking", "payments")]  # noqa: E731
+    assert not any(private())
+    fo.manage("migrate", "--database", "operator", "banking", "0036_drive_output")
+    assert _head(fo) == 50 and private() == [True] * len(names) + [False, False]
+    fo.manage("migrate", "--database", "operator", "--noinput")
+    assert not any(private())
 
 
 def _functions(inst):
@@ -63,4 +66,4 @@ def test_the_release_goes_back_and_forward_with_the_functions_unchanged(fo):
     assert _head(fo) == 45 and fo.sql(col) == [(0,)]
     assert not [r for r in _functions(fo) if r[0].startswith(("tfai_intake_folder", "tfai_folder_hint", "tfai_source_folder"))]
     fo.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(fo) == 50 and _functions(fo) == here and fo.sql(text) == [(said,)]
+    assert _head(fo) == 51 and _functions(fo) == here and fo.sql(text) == [(said,)]
