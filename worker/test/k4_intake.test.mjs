@@ -259,10 +259,19 @@ test('folders below the Inbox: every level is read, the folder kept as a hint; a
   let deep = odd;
   for (let i = 2; i <= 7; i++) deep = drive.mkdir(deep, `level ${i}`);
   drive.mkfile(deep, 'too deep.pdf', pdf('b deep'), { mimeType: 'application/pdf' });
+  // a payroll or timesheet folder is not opened, at any level
+  const pay = [drive.mkdir(year, '26-Timesheet-Payroll'), drive.mkdir(odd, 'Pay stubs 2025')];
+  const slip = drive.mkfile(pay[0], 'payroll register.pdf', pdf('b payroll'), { mimeType: 'application/pdf' });
+  drive.mkfile(drive.mkdir(pay[0], 'Banking'), 'hidden below.pdf', pdf('b below'), { mimeType: 'application/pdf' });
+  const copies = drive.copies;
   const id = await request('b');
   const { res } = run();
   const r = res.requests.find((x) => x.request_id === id);
-  assert.deepEqual([r.registered, r.state], [4, 'DONE'], JSON.stringify(r));
+  assert.deepEqual([r.registered, r.failed, r.state], [4, 1, 'DONE'], JSON.stringify(r));
+  assert.equal(drive.copies - copies, 4, 'no copy of a payroll file');
+  assert.deepEqual(await q("SELECT file_id, folder FROM tfai_intake_item WHERE request_id = $1 AND error_code = 'E-INTAKE-FOLDER-PAYROLL' ORDER BY folder",
+    [id]), [{ file_id: pay[0], folder: '2026/26-Timesheet-Payroll' }, { file_id: pay[1], folder: 'Misc_old/Pay stubs 2025' }]);
+  assert.deepEqual(await q("SELECT 1 FROM tfai_intake_item WHERE file_id = $1 OR name LIKE '%payroll register%'", [slip]), []);
   assert.ok(r.codes.includes('E-INTAKE-FOLDER-DEPTH'));
   const by = Object.fromEntries((await q("SELECT file_id, folder FROM tfai_intake_item WHERE request_id = $1 AND outcome = 'REGISTERED'",
     [id])).map((x) => [x.file_id, x.folder]));
@@ -274,6 +283,8 @@ test('folders below the Inbox: every level is read, the folder kept as a hint; a
   const hint = Object.fromEntries(st.request.folders.map((f) => [f.folder, [f.year, f.kind, f.registered]]));
   assert.deepEqual([hint['2026/27-Invoices-Income'], hint['2026/Banking'], hint.Misc_old],
     [[2026, 'INVOICE_INCOME', 1], [2026, 'BANKING', 1], [null, null, 1]]);
+  assert.deepEqual(st.request.folders.filter((f) => f.not_read).map((f) => f.folder), ['2026/26-Timesheet-Payroll', 'Misc_old/Pay stubs 2025']);
+  assert.equal(st.request.files_failed, 1, 'only the folder too deep');
   const src = (await owner('b', 'source_list', {})).sources.find((s) => s.inbox_file_id === files.inc);
   assert.deepEqual(src.inbox_folder, { path: '2026/27-Invoices-Income', year: 2026, kind: 'INVOICE_INCOME' });
   // a second request reads the folders again and registers nothing twice
@@ -493,7 +504,7 @@ test('one-step set-up: the company\'s folders in TaxFinanceAI are found, made an
   assert.deepEqual([st.setup.result.state, how(st)], ['READY', { INBOX: ['CO-K4I-D Synthetic/20-Inbox', 'CREATED'],
     PROCESSED: ['CO-K4I-D Synthetic/30-Processed', 'CREATED'] }], JSON.stringify(st.setup));
   assert.deepEqual(names(st.roots.INBOX.folder_id), ['2026']);
-  assert.equal(names(drive.children(st.roots.INBOX.folder_id, 'folder')[0].id).length, 9);
+  assert.equal(names(drive.children(st.roots.INBOX.folder_id, 'folder')[0].id).length, 10);
 
   // two Inbox folders in the chosen folder: nothing registered; after one is renamed the choice goes through
   drive.mkdir(old, '20-Inbox');

@@ -311,6 +311,20 @@ def test_a_request_is_coalesced_run_and_registers_inbox_files_with_receipts_and_
     a["registered"] = (in1, cp1, sid)
 
 
+@pytest.mark.req("SRC-007")
+def test_a_file_listed_in_a_payroll_folder_is_never_registered(iw):
+    """The second guard behind the agent, which does not open such a folder (OD-079)."""
+    inst, a = iw["inst"], iw["cos"]["A"]
+    roots(iw, a)
+    rid = intake(iw, a)["request_id"]
+    f, c = files(iw, a, b"%PDF-1.4 synthetic payroll")
+    ok(progress(iw, a, rid, [{"file_id": f["file_id"], "revision": f["m1"]["head_revision"], "name": "x.pdf",
+                              "folder": "2026/26-Timesheet-Payroll"}]))
+    assert refused(register(iw, a, reg_body(iw, a, f, c, request_id=rid))) == "E-INTAKE-FOLDER-PAYROLL"
+    assert inst.sql("SELECT count(*) FROM tfai_source_record WHERE inbox_file_id = %s", [f["file_id"]]) == [(0,)]
+    assert inst.ok(a["owner"], "intake_cancel", company_id=a["cid"], request_id=rid)["state"] == "CANCELLED"
+
+
 @pytest.mark.req("INT-016")
 def test_duplicates_changed_files_and_receipt_conflicts_are_targeted_items_never_silent(iw):
     inst, a = iw["inst"], iw["cos"]["A"]

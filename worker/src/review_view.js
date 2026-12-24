@@ -177,7 +177,9 @@ function valueRow(v, rec, csrf, cid, view) {
   const conf = v.confidence !== null && v.confidence !== undefined ? `confidence ${e(v.confidence)}`
     : e(v.confidence_reason ?? '');
   const state = form ? '' : `<strong>${e(words(v.state))}</strong>${v.usable ? ', usable' : ''}${v.rejected_reason ? `<br>${e(v.rejected_reason)}` : ''}`;
-  return `<tr><td>${e(keyText(v.key))}</td><td><strong>${v.present ? e(v.value) : '<em>not present</em>'}</strong></td>`
+  return `<tr><td>${e(keyText(v.key))}</td><td><strong>${v.present ? e(v.value) : '<em>not present</em>'}</strong>`
+    // UL-046: a long number is stored with its last four digits only, so the value differs from the page there
+    + `${/\*{4}/.test(String(v.value ?? '')) ? '<br><small>**** stands for the digits before the last four; they are never stored. Compare the rest.</small>' : ''}</td>`
     + `<td>${regionSvg(v.locator)}${regionOf(v.locator) ? '<br>' : ''}${e(locatorText(v.locator))}`
     + `${regionOf(v.locator) ? '<br><small>Locator only, not the document</small>' : ''}${conf ? `<br><small>${conf}</small>` : ''}</td>`
     + `<td>${form}${state}</td></tr>`;

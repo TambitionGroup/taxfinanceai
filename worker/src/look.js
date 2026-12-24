@@ -1,12 +1,11 @@
 // The look of every web view (OD-078, OD-081; FSD 1.0 FU-11): one page frame with the company menu, one style sheet,
-// the typefaces, the icons and the background engraving, all served by the Worker (the content security policy keeps
-// default-src 'self'; no inline style, no outside host). Dark classical European: deep blue ground, white text, blue
-// for actions, gold for the current place, green and rose for states. Also the words, amounts and times a user reads instead of codes,
-// minor units and UTC. No company data is in the assets. Colours (OD-082): the blue family of the Church's Global Visual
-// Style Guide, Blue 5 to Blue 40, with its Yellow 10 for the current place and its Red 5 and Green 10 for states; the
-// darkest grounds are shades of Blue 40. Every text and ground pair is at least 4.5 to 1 (worker/test/look.test.mjs).
+// the typefaces, the icons and the pictures, all served by the Worker (the content security policy keeps default-src
+// 'self'; no inline style, no outside host). Three looks share the sheet and differ in colours and pictures (OD-083); the
+// user picks one in the menu. Also the words, amounts and times a user reads instead of codes, minor units and UTC. No
+// company data is in the assets. Every text and ground pair of every look is at least 4.5 to 1 (worker/test/look.test.mjs).
 import { FONTS } from './fonts.js';
 import { PICTURES } from './pictures.js';
+import { TOWN } from './town_pictures.js';
 import { escapeHtml as e } from './util.js';
 
 // UL-018: the deployed build keeps function names through a helper that exists only in the Worker; a page script made
@@ -60,6 +59,7 @@ const ICONS = {
   confirm: '<path d="M6 3.5h9l3.5 3.5v13.5H6zM15 3.5V7h3.5M9 13.5l2.2 2.2 4.3-4.7"/>',
   worklist: '<path d="M9 6.5h11M9 12h11M9 17.5h11M3.8 6.3l1.1 1.1 2-2.2M3.8 11.8l1.1 1.1 2-2.2M3.8 17.3l1.1 1.1 2-2.2"/>',
   decisions: '<path d="M12 4v16M8 20h8M5 7h14M5 7l-2.8 6h5.6zM19 7l-2.8 6h5.6zM2.2 13a2.8 2.8 0 0 0 5.6 0M16.2 13a2.8 2.8 0 0 0 5.6 0"/>',
+  look: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.6 0 2-1 1.6-2-.6-1.6.4-2.6 2-2.6h2.2a2.7 2.7 0 0 0 2.7-2.8c0-5.2-3.8-9.6-8.5-9.6z"/><path d="M7.6 12.2v.1M9.6 8v.1M14.4 8v.1"/>',
   workpapers: '<path d="M4 4.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-1.5H4zM20 4.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-1.5h6z"/>',
   reset: '<path d="M4 4.5h16v4H4zM5.5 8.5V20h13V8.5M9.5 12.5h5"/>',
   status: '<path d="M3 12.5h4l2.5-7 4.5 13 2.5-6H21"/>',
@@ -73,7 +73,7 @@ export const icon = (name) => (ICONS[name] ? `<svg class="i" viewBox="0 0 24 24"
 
 // --------------------------------------------------------------------------------------------- background engraving
 // A temple front over a guilloche band, as on old bank notes and ledgers: line work drawn here, no photograph
-export function engraving() {
+export function engraving(stroke = '#7de3f4') {
   const out = [];
   const col = (x) => {
     for (let k = 0; k <= 6; k += 1) out.push(`M${x + 6 + k * 8} 330V700`);
@@ -97,17 +97,54 @@ export function engraving() {
     }
     out.push(`M${pts.join('L')}`);
   }
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 900" fill="none" stroke="#7de3f4" stroke-width="1.2" '
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 900" fill="none" stroke="${stroke}" stroke-width="1.2" `
     + `opacity="0.22"><path d="${out.join('')}"/></svg>`;
 }
 
+// --------------------------------------------------------------------------------------------------- the three looks
+// 1 (OD-082): the blue family of the Church's Global Visual Style Guide, Blue 5 to Blue 40, with its Yellow 10 for the
+// current place and its Red 5 and Green 10 for states; temples and religious art. 2 (OD-078): the first look, walnut and
+// ivory, antique gold and the engraving, with lighter text than at first. 3 (OD-083): an autumn town at dusk, forest
+// green, turquoise and pumpkin, drawn for this product. shade: the darkest ground as red green blue, laid over pictures.
+const fade = (from, mid, to, up) => `linear-gradient(90deg,rgb(var(--shade)/${from}),rgb(var(--shade)/${mid}) 38%,rgb(var(--shade)/${to}) 72%),`
+  + `linear-gradient(0deg,rgb(var(--shade)/${up}),transparent 60%)`;
+const SLOTS = ['temple', 'tabernacle', 'sermon', 'plains', 'cumorah'];
+const hero = (image, places, cover) => SLOTS.map((k) => `.${k}{background-image:${cover},url(/app/assets/${image[k]});`
+  + `background-position:${`center,center,${places[k]}`}}`).join('\n');
+const WARM = Object.fromEntries(SLOTS.map((k) => [k, 'engraving-2.svg']));
+export const LOOKS = {
+  1: { name: 'Temples, deep blue', icon: 'company', shade: '0 26 46',
+    colours: { ground: '#00263f', deep: '#001a2e', raise: '#003057', rule: '#2c6283', line: '#1b4a68', text: '#ffffff', soft: '#d0e4ec',
+      link: '#7de3f4', gold: '#ffb81c', act: '#007da5', act2: '#006184', green: '#bed21e', rose: '#fda1b2', red: '#8f124a', edge: '#6fa3bd', ok: '#123a2c' },
+    more: `${hero(Object.fromEntries(SLOTS.map((k) => [k, `${k}.webp`])), { temple: 'center 34%', tabernacle: 'center 42%', sermon: 'center 19%',
+      plains: 'center 72%', cumorah: 'center 20%' }, fade(0.8, 0.42, 0.1, 0.82))}
+.hero.big.temple{background-position:center,center,center 8%}
+.plain{background:var(--ground) url(/app/assets/engraving.svg) no-repeat center bottom -60px/min(900px,120vw)}` },
+  2: { name: 'Classical, walnut and gold', icon: 'workpapers', shade: '27 17 15',
+    colours: { ground: '#251713', deep: '#1b110f', raise: '#35231c', rule: '#7a5b44', line: '#4f392d', text: '#fdf6e6', soft: '#e6d8c0',
+      link: '#f3d290', gold: '#d9ab55', act: '#7a5317', act2: '#5e3f10', green: '#b9d8a6', rose: '#f9b6ac', red: '#7d2836', edge: '#a98d6a', ok: '#2c4026' },
+    more: `${hero(WARM, { temple: 'right 4% top -40px', tabernacle: 'right 8% top -150px', sermon: 'right 4% top -40px', plains: 'right 12% top -300px',
+      cumorah: 'right 8% top -90px' }, 'linear-gradient(90deg,rgb(var(--shade)),rgb(var(--shade)/0) 75%),linear-gradient(0deg,rgb(var(--shade)/.6),transparent 60%)')}
+.hero{background-color:#4a3021;background-size:auto,auto,760px auto}
+main{background:url(/app/assets/engraving-2.svg) no-repeat right -120px bottom -80px/820px fixed}
+.plain{background:var(--ground) url(/app/assets/engraving-2.svg) no-repeat center bottom -60px/min(900px,120vw)}.plain main{background:none}` },
+  3: { name: 'Autumn town', icon: 'home', shade: '13 28 21',
+    colours: { ground: '#14291f', deep: '#0d1c15', raise: '#1f3d2e', rule: '#5f7d4e', line: '#34523d', text: '#fff9ea', soft: '#e6dfc4',
+      link: '#8feadb', gold: '#ffb52e', act: '#b0410f', act2: '#8a300a', green: '#c4e472', rose: '#ffb0a2', red: '#a3202e', edge: '#93b181', ok: '#24502f' },
+    more: `${hero({ temple: 'town.webp', tabernacle: 'street.webp', sermon: 'lake.webp', plains: 'harvest.webp', cumorah: 'bridge.webp' },
+      { temple: 'center 66%', tabernacle: 'center 72%', sermon: 'center 56%', plains: 'center 86%', cumorah: 'center 62%' }, fade(0.94, 0.62, 0, 0.55))}
+.hero.big.temple{background-position:center,center,center 78%}
+.plain{background:linear-gradient(0deg,rgb(var(--shade)/.1),rgb(var(--shade)/.72)),url(/app/assets/town.webp) no-repeat center/cover;min-height:100vh}
+.plain main{background:rgb(var(--shade)/.92);border-radius:4px}` },
+};
+export const lookOf = (v) => (Object.hasOwn(LOOKS, String(v ?? '')) ? String(v) : '1');
+
 // ---------------------------------------------------------------------------------------------------- style sheet
-const CSS = `
+const sheet = (root, more) => `
 @font-face{font-family:"EB Garamond";font-weight:500;font-display:swap;src:url(/app/assets/garamond-500.woff2) format("woff2")}
 @font-face{font-family:"Source Sans 3";font-weight:400;font-display:swap;src:url(/app/assets/sans-400.woff2) format("woff2")}
 @font-face{font-family:"Source Sans 3";font-weight:600;font-display:swap;src:url(/app/assets/sans-600.woff2) format("woff2")}
-:root{color-scheme:dark;--ground:#00263f;--deep:#001a2e;--raise:#003057;--rule:#2c6283;--line:#1b4a68;--text:#ffffff;--soft:#d0e4ec;
---link:#7de3f4;--gold:#ffb81c;--act:#007da5;--act2:#006184;--green:#bed21e;--rose:#fda1b2;--red:#8f124a}
+${root}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Source Sans 3",system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums}
@@ -116,24 +153,20 @@ body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Sour
 .side .in{position:sticky;top:18px}
 .brand{display:flex;gap:9px;align-items:center;padding:0 18px;font:500 23px/1.1 "EB Garamond",Georgia,serif;color:var(--link);text-decoration:none}
 .co{padding:5px 18px 12px;color:var(--soft);overflow-wrap:anywhere}
-.side a.nav,.side button.nav{display:flex;gap:11px;align-items:center;width:100%;padding:7px 18px;border:0;border-left:3px solid transparent;border-radius:0;background:none;color:var(--text);font:inherit;text-align:left;text-decoration:none;cursor:pointer;min-height:36px}
-.side a.nav:hover,.side button.nav:hover{background:var(--raise)}
+.side a.nav,.side button.nav,.side summary.nav{display:flex;gap:11px;align-items:center;width:100%;padding:7px 18px;border:0;border-left:3px solid transparent;border-radius:0;background:none;color:var(--text);font:inherit;text-align:left;text-decoration:none;cursor:pointer;min-height:36px}
+.side a.nav:hover,.side button.nav:hover,.side summary.nav:hover{background:var(--raise)}
 .side a.nav[aria-current]{border-left-color:var(--gold);background:var(--raise);color:#fff;font-weight:600}
 .side hr{border:0;border-top:1px solid var(--rule);margin:10px 18px}
 .side form{margin:0}
+.looks summary{list-style:none}.looks summary::-webkit-details-marker{display:none}.looks{margin:0}
+.looks form{padding:2px 0 6px}.side .looks button.nav{padding-left:34px;font-size:14px;min-height:32px}.side .looks button[aria-pressed=true]{color:var(--gold);font-weight:600}
 .n{margin-left:auto;min-width:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;text-align:center;font-size:13px;line-height:20px}
 main{min-width:0}
-.hero{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:172px;padding:20px 26px 16px;background:#001a2e center 42%/cover no-repeat;border-bottom:2px solid var(--gold);text-shadow:0 1px 10px #000d18,0 0 3px #000d18}
+.hero{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:172px;padding:20px 26px 16px;background:var(--deep) center/cover no-repeat;border-bottom:2px solid var(--gold);text-shadow:0 1px 10px rgb(var(--shade)),0 0 3px rgb(var(--shade))}
 .hero h1{margin:0}
 .hero p{margin:3px 0 0;color:var(--text);max-width:70ch}
 .hero.big{min-height:372px}.hero.big h1{font-size:46px}
-.hero .tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:16px 0 0;text-shadow:none}.hero .tile{background:rgba(0,26,46,.82)}
-.temple{background-image:linear-gradient(90deg,rgba(0,26,46,.72),rgba(0,26,46,.12) 62%),linear-gradient(0deg,rgba(0,26,46,.86),transparent 60%),url(/app/assets/temple.webp);background-position:center 8%}
-.hero:not(.big).temple{background-position:center 34%}
-.tabernacle{background-image:linear-gradient(90deg,rgba(0,26,46,.8),rgba(0,26,46,.1) 65%),linear-gradient(0deg,rgba(0,26,46,.8),transparent 60%),url(/app/assets/tabernacle.webp)}
-.sermon{background-image:linear-gradient(90deg,rgba(0,26,46,.8),rgba(0,26,46,.1) 65%),linear-gradient(0deg,rgba(0,26,46,.8),transparent 60%),url(/app/assets/sermon.webp);background-position:center 19%}
-.plains{background-image:linear-gradient(90deg,rgba(0,26,46,.8),rgba(0,26,46,.1) 65%),linear-gradient(0deg,rgba(0,26,46,.8),transparent 60%),url(/app/assets/plains.webp);background-position:center 72%}
-.cumorah{background-image:linear-gradient(90deg,rgba(0,26,46,.8),rgba(0,26,46,.1) 65%),linear-gradient(0deg,rgba(0,26,46,.8),transparent 60%),url(/app/assets/cumorah.webp);background-position:center 20%}
+.hero .tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:16px 0 0;text-shadow:none}.hero .tile{background:rgb(var(--shade)/.82)}
 .body{padding:16px 26px 60px}
 .home{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,8fr);gap:14px;align-items:start}
 .home .panel{margin:0}.home h2{font-size:22px}.home h2 .i{color:var(--link);width:21px;height:21px}
@@ -145,10 +178,9 @@ main{min-width:0}
 .steps li::before{content:counter(s);position:absolute;left:0;top:6px;width:25px;height:25px;border:1px solid var(--link);border-radius:50%;color:var(--text);font:500 16px/23px "EB Garamond",Georgia,serif;text-align:center}
 .year td.m,.year th.m{padding:5px 2px;text-align:center;font-size:13px;min-width:28px}
 i.got,i.gone,i.later{display:inline-block;width:15px;height:15px;border-radius:2px;vertical-align:-3px;border:1px solid var(--green);background:var(--green)}
-i.gone{border:2px solid var(--rose);background:none}i.later{border:1px dashed #6fa3bd;background:none}
+i.gone{border:2px solid var(--rose);background:none}i.later{border:1px dashed var(--edge);background:none}
 .key{color:var(--soft);font-size:13px}.key i:not(:first-child){margin-left:12px}
 .plain main{max-width:640px;margin:8vh auto 0;padding:32px;background:none}
-.plain{background:var(--ground) url(/app/assets/engraving.svg) no-repeat center bottom -60px/min(900px,120vw)}
 h1,h2,h3{font-family:"EB Garamond",Georgia,serif;font-weight:500;line-height:1.15;text-wrap:balance}
 h1{font-size:36px;margin:0 0 10px}
 h2{font-size:24px;margin:24px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--rule)}
@@ -168,7 +200,7 @@ button:hover,.button:hover{background:var(--act2);border-color:var(--link);color
 button.quiet,.button.quiet{border-color:var(--link);background:var(--deep);color:var(--text)}
 button.quiet:hover,.button.quiet:hover{background:var(--raise);color:var(--text)}
 button:disabled{opacity:.5;cursor:not-allowed}
-input[type=text],input[type=date],input:not([type]),select{width:100%;min-height:36px;padding:6px 10px;border:1px solid #6fa3bd;border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
+input[type=text],input[type=date],input:not([type]),select{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-align:-4px;margin:0 6px 0 0}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:9px 16px;align-items:start}
 .field label{display:block;font-weight:600;margin-bottom:3px}
@@ -186,9 +218,9 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-al
 .lead{color:var(--soft)}
 .notice{margin:0 0 14px;padding:9px 14px;border-radius:3px;border:1px solid var(--rule);background:var(--raise);max-width:none}
 .notice.bad{background:var(--red);border-color:var(--red)}
-.notice.ok{border-color:var(--green);background:#123a2c}
+.notice.ok{border-color:var(--green);background:var(--ok)}
 .notice.warn{border-color:var(--gold)}
-.panel,.card{background:rgba(0,26,46,.86);border:1px solid var(--rule);border-radius:4px;padding:12px 16px;margin:0 0 14px}
+.panel,.card{background:rgb(var(--shade)/.86);border:1px solid var(--rule);border-radius:4px;padding:12px 16px;margin:0 0 14px}
 .panel h2,.card h2{margin-top:0}
 .save{position:sticky;bottom:0;display:flex;gap:10px;flex-wrap:wrap;margin-top:20px;padding:10px 0;background:linear-gradient(transparent,var(--ground) 30%)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -203,7 +235,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-al
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:4px 22px}
 .cols h3{margin-top:8px}
 ol{margin:6px 0;padding-left:22px}li{margin:2px 0}
-.tw{overflow-x:auto;margin:6px 0 12px;background:rgba(0,26,46,.86);border:1px solid var(--rule);border-radius:4px}
+.tw{overflow-x:auto;margin:6px 0 12px;background:rgb(var(--shade)/.86);border:1px solid var(--rule);border-radius:4px}
 table{border-collapse:collapse;width:100%}
 th,td{padding:5px 11px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
 tr:first-child>th{border-top:0;color:var(--soft);font-weight:600;border-bottom:1px solid var(--rule)}
@@ -223,23 +255,30 @@ summary{cursor:pointer;color:var(--link);padding:4px 0}
 .review td button{min-height:30px;padding:3px 10px;font-size:14px}
 .region{float:right;margin-left:8px}
 .rose{color:var(--rose)}
+${more}
 @media (max-width:1100px){.home{grid-template-columns:minmax(0,1fr)}.review{grid-template-columns:1fr}.document{position:static}.document iframe{height:60vh}}
 @media (max-width:760px){.year .num{display:none}.year td,.year th{padding-left:4px;padding-right:4px}.year td.m,.year th.m{min-width:0;padding:5px 1px;font-size:10px}.year i{width:11px;height:11px}.shell{grid-template-columns:1fr}.side{border-right:0;border-bottom:1px solid var(--rule);padding:10px 0}.side .in{position:static}
-.side nav{display:flex;flex-wrap:wrap}.side a.nav,.side button.nav{width:auto;min-height:44px;padding:8px 12px;border-left:0;border-bottom:3px solid transparent}.side a.nav[aria-current]{border-bottom-color:var(--gold)}
+.side nav{display:flex;flex-wrap:wrap}.side a.nav,.side button.nav,.side summary.nav{width:auto;min-height:44px;padding:8px 12px;border-left:0;border-bottom:3px solid transparent}.side a.nav[aria-current]{border-bottom-color:var(--gold)}
 .side hr{display:none}.hero{padding:14px}.hero.big{min-height:300px}.hero.big h1{font-size:34px}.body{padding:14px 14px 50px}h1{font-size:30px}button,.button,input[type=text],input[type=date],select{min-height:44px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media print{.side,.save,button,.button{display:none}.shell{display:block}body,main{background:#fff;color:#000}}
 `;
 
+const SHEETS = Object.fromEntries(Object.entries(LOOKS).map(([k, t]) => [k, sheet(`:root{color-scheme:dark;--shade:${t.shade};${Object.entries(t.colours)
+  .map(([n, v]) => `--${n}:${v}`).join(';')}}`, t.more)]));
+const sheetPath = (look) => `/app/assets/look${look === '1' ? '' : `-${look}`}.css`;
+
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-export const LOOK_ASSET = /^\/app\/assets\/(look\.css|engraving\.svg|(garamond-500|sans-400|sans-600)\.woff2|(temple|tabernacle|sermon|plains|cumorah)\.webp)$/;
+export const LOOK_ASSET = new RegExp('^/app/assets/(?:look(?:-([23]))?\\.css|engraving(-2)?\\.svg|(garamond-500|sans-400|sans-600)\\.woff2|'
+  + '(temple|tabernacle|sermon|plains|cumorah|town|street|lake|harvest|bridge)\\.webp)$');
 export function lookAsset(path) {
   const m = path.match(LOOK_ASSET);
   if (!m) return null;
-  const [body, type] = m[1] === 'look.css' ? [CSS, 'text/css; charset=utf-8'] : m[1] === 'engraving.svg' ? [engraving(), 'image/svg+xml']
-    : m[3] ? [bytes(PICTURES[m[3]]), 'image/webp'] : [bytes(FONTS[m[2]]), 'font/woff2'];
+  const [, look, warm, font, picture] = m;
+  const [body, type] = font ? [bytes(FONTS[font]), 'font/woff2'] : picture ? [bytes(PICTURES[picture] ?? TOWN[picture]), 'image/webp']
+    : path.endsWith('.svg') ? [engraving(warm ? '#d9ab55' : undefined), 'image/svg+xml'] : [SHEETS[look ?? '1'], 'text/css; charset=utf-8'];
   return new Response(body, { status: 200, headers: { 'content-type': type, 'x-content-type-options': 'nosniff',
-    'cache-control': m[2] || m[3] ? 'public, max-age=604800' : 'no-cache' } });
+    'cache-control': font || picture ? 'public, max-age=604800' : 'no-cache' } });
 }
 
 // ----------------------------------------------------------------------------------------------------- page frame
@@ -249,14 +288,20 @@ const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['confirm', 'Confirm
 // the picture behind the title of each page
 const PICTURE_OF = { settings: 'tabernacle', inbox: 'plains', confirm: 'sermon', decisions: 'sermon', workpapers: 'cumorah' };
 
-const head = (title) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-  + `<title>${e(title)}</title><link rel="stylesheet" href="/app/assets/look.css"></head>`;
+const head = (title, look) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+  + `<title>${e(title)}</title><link rel="stylesheet" href="${sheetPath(look)}"></head>`;
 const wrap = (body) => body.replace(/<table/g, '<div class="tw"><table').replace(/<\/table>/g, '</table></div>');
 
-// ctx: { csrf, view, company: { id, name, archived }, counts: { confirm, exceptions, decisions } }; without csrf the
+// The button that changes the look (OD-083): it opens the three names; a press comes back to the same page
+const looksMenu = (ctx, look) => `<details class="looks"><summary class="nav">${icon('look')}Style</summary><form method="post" action="/app/look?back=${e(encodeURIComponent(ctx.here ?? '/app/'))}">`
+  + `<input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
+  + `${Object.entries(LOOKS).map(([k, t]) => `<button class="nav" name="look" value="${k}" aria-pressed="${k === look}">${icon(t.icon)}${e(t.name)}</button>`).join('')}</form></details>`;
+
+// ctx: { look, here, csrf, view, company: { id, name, archived }, counts: { confirm, exceptions, decisions } }; without csrf the
 // page of a user who is not signed in
 export function frame(title, body, ctx = {}) {
-  if (!ctx.csrf) return `${head(title)}<body class="plain"><main><h1>${e(title)}</h1>${wrap(body)}</main></body></html>`;
+  const look = lookOf(ctx.look);
+  if (!ctx.csrf) return `${head(title, look)}<body class="plain"><main><h1>${e(title)}</h1>${wrap(body)}</main></body></html>`;
   const h = ctx.hero ?? {};
   const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${ctx.hero ? ' big' : ''}"><h1>${e(h.title ?? title)}</h1>`
     + `${h.html ?? ''}</div><div class="body">${wrap(body)}</div></main>`;
@@ -265,10 +310,11 @@ export function frame(title, body, ctx = {}) {
   const co = ctx.company;
   const menu = co ? MENU.map(([k, name, ic]) => item(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')
     + `<hr>${item(`/app/c/${co.id}/reset`, 'Reset or archive', 'reset', ctx.view === 'reset')}` : '';
-  return `${head(co ? `${title} · ${co.name}` : title)}<body><div class="shell"><header class="side"><div class="in">`
+  return `${head(co ? `${title} · ${co.name}` : title, look)}<body><div class="shell"><header class="side"><div class="in">`
     + `<a class="brand" href="/app/">${icon('company')}TaxFinanceAI</a><div class="co">${co ? e(co.name) : ''}`
     + `${co?.archived ? ' (archived, read-only)' : ''}</div><nav aria-label="Menu">${item('/app/', 'Home', 'home', ctx.view === 'home')}`
     + `${menu}${item('/app/status', 'Status', 'status', ctx.view === 'status')}`
+    + looksMenu(ctx, look)
     + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
     + `<button class="nav">${icon('signout')}Sign out</button></form></nav></div></header>${main}</div></body></html>`;
 }

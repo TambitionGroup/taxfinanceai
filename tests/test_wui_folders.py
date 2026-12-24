@@ -10,6 +10,8 @@ KINDS = {
     "invoice-income": "INVOICE_INCOME", "27-Invoices-Income": "INVOICE_INCOME", "invoice-expense": "INVOICE_EXPENSE",
     "Expenses Invoices": "INVOICE_EXPENSE", "Ledger-Report": "LEDGER_REPORT", "ledger_reports": "LEDGER_REPORT",
     "Timesheet-payroll": "TIMESHEET_PAYROLL", "Corporation": "CORPORATION", "CPA-report": "CPA_REPORT", "CRA-report": "CRA_REPORT",
+    "24-CPA-Worksheets": "CPA_REPORT", "29-CRA-Notices": "CRA_REPORT", "25-Corporation-Documents": "CORPORATION",
+    "25-Tax-Form": "TAX_SLIP", "Tax Slips": "TAX_SLIP",
     "CRA": None, "bank": None, "invoices": None, "bankings misc": None, "": None, "2026": None,
 }
 
@@ -32,6 +34,15 @@ def test_a_folder_name_gives_a_year_and_a_kind_only_when_it_is_one_of_the_names(
     assert clean("/2026//ban<k>ing/") == "2026/banking" and clean(None) == "" and len(clean("x" * 200 + "/" + "y" * 200)) == 255
 
 
+@pytest.mark.req("SRC-007")
+def test_a_folder_that_may_hold_payroll_is_private(fo):
+    private = lambda p: fo.sql("SELECT tfai_folder_private(%s)", (p,))[0][0]  # noqa: E731
+    for name in ("26-Timesheet-Payroll", "2026/payroll", "Pay Roll", "PAYSTUBS/2025", "pay-slips", "time sheets", "x/Timesheets/y"):
+        assert private(name), name
+    for name in ("", None, "2026/21-Banking", "payments", "29-CRA-Notices", "pay/rolls", "Sheets of time"):
+        assert not private(name), name
+
+
 def _functions(inst):
     return inst.sql("SELECT p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
                     "WHERE n.nspname = 'public' AND p.prokind = 'f' ORDER BY 1")
@@ -45,8 +56,11 @@ def _head(inst):
 def test_the_release_goes_back_and_forward_with_the_functions_unchanged(fo):
     col = "SELECT count(*) FROM information_schema.columns WHERE table_name = 'tfai_intake_item' AND column_name = 'folder'"
     here = _functions(fo)
+    text = "SELECT description FROM tfai_tool WHERE name = 'settings_submit'"  # UL-045: one sentence more, taken off again
+    said, more = fo.sql(text)[0][0], " A new account needs an account_id made by the caller: a new random UUID in lower-case letters."
     fo.manage("migrate", "--database", "operator", "banking", "0031_wui_overview")
+    assert said.endswith(more) and fo.sql(text) == [(said.removesuffix(more),)]
     assert _head(fo) == 45 and fo.sql(col) == [(0,)]
     assert not [r for r in _functions(fo) if r[0].startswith(("tfai_intake_folder", "tfai_folder_hint", "tfai_source_folder"))]
     fo.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(fo) == 47 and _functions(fo) == here
+    assert _head(fo) == 48 and _functions(fo) == here and fo.sql(text) == [(said,)]
