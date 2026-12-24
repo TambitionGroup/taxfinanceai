@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-006, revision 0.2 (2026-12-24; the release commit entered) |
-| Status | PREPARED. Not authorized, not executed. It waits for gate V-6 |
+| Document | TFAI-DEPLOY-R1-006, revision 0.3 (2026-12-24; the authorization entered, no step changed since revision 0.2 at `8ea6df1`) |
+| Status | AUTHORIZED by the Owner on 2026-12-24 15:26 UTC (revision 0.2, commit `8ea6df1`). Not executed yet |
 | What it deploys | `9438300` on main (merge of PR #84, 2026-12-24 14:11 UTC): PR #81 (`79f5415`, the web app as an assistant, English and Chinese; Worker only) and PR #84 (bank and card statements used without a confirmation when they check out, OD-109; UL-068, UL-069). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, the sections on OD-110 and OD-109 |
 | From, to | Schema head 48 to **49**. The database is the one of `506fdf0`; the Worker before is the one of `506fdf0`, or the one of `79f5415` when TFAI-DEPLOY-R1-005 was run first. The script accepts both |
 | Procedures used | `release/upgrade.md`; the plan of update 2 (`release/R1/TFAI_R1_Update2_Deployment_Plan.md`) for everything this plan does not change |
@@ -33,8 +33,8 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 | V-2 | The path 48 to 49 with records, and back to 48 with the code of `506fdf0`: `tests/test_rel_r1_previous_release.py`; the script itself: `tests/test_rel_r1_update3.py` (local PostgreSQL 17, synthetic records, stand-ins for Neon's CLI, npm, wrangler and curl) | See section 6 |
 | V-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The Owner's waiver of 2026-12-24 02:21 UTC covered update 2 only; the authorization V-6 must name this gate |
 | V-4 | Independent review of PR #81 and #84 | NOT_EXECUTED. None is claimed; the authorization V-6 must name it |
-| V-5 | The backup set of the night before is COMPLETE | PASS for an update on 2026-12-24: the set of 07:46 UTC, at schema head 48, is COMPLETE (read 12:30 UTC). Read again when the update runs on a later day |
-| V-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | OPEN |
+| V-5 | The backup set of the night before is COMPLETE | PASS for an update on 2026-12-24: the set of 07:46 UTC, at schema head 48, is COMPLETE (read 12:30 and again 15:27 UTC). Read again when the update runs on a later day |
+| V-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | GIVEN 2026-12-24 15:26 UTC in the project thread: revision 0.2 at `8ea6df1`, release commit `9438300`, without a QA run, a rollback rehearsal and an independent review (V-3, V-4), risk accepted. Record: `governance/decisions/TFAI-DEC-REL-R1-001.md` |
 
 ## 3. Steps
 
