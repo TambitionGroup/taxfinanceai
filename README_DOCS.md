@@ -27,6 +27,8 @@ Decision D-12 renumbered the releases. "R1" stays the umbrella name for R1a and 
 
 Requirement counts per release are generated from the register; see the [Release Roadmap §3](docs/rereview/stage1/TFAI_Release_Roadmap.md).
 
+**Owner decision OD-109 (2026-12-24), a deviation from FSD 1.0 FU-3 item 4 (INT-015) and OD-043:** a bank or card statement read by an AI host is used without the user's confirmation when two readings agree and its balances, period and continuity hold. Every other value read by OCR or AI still needs the confirmation. The approved documents keep their wording; the rule and its limits are in the [build note, section 25](docs/design/TFAI_REL_R1_Review_Build_Note.md).
+
 ## 1. Governing documents
 
 | Area | Releases | Document | Status | Path |

@@ -1286,8 +1286,8 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
   ('log_list', 'tfai_tool_log_list', 'DENY_LOG_LIST', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{kind,state,from_date,to_date,limit,before_entry_no}',
    'The event log of the selected company and of the installation, newest first: events, reminders, faults, upgrade requests and corrections. state OPEN shows what is not done.');
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 49;
-UPDATE public.tfai_instance SET schema_head = 49;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 50;
+UPDATE public.tfai_instance SET schema_head = 50;
 
 DO $cls$
 DECLARE v jsonb := tfai_bk.class_check();

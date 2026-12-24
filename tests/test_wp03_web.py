@@ -166,7 +166,7 @@ def test_extraction_get_lists_the_readings_that_wait_for_confirmation(vw):
     # the pending reading of A only: the confirmed readings and B's reading are not listed
     assert [r["record_id"] for r in got] == [vw["pending"]["record_id"]], got
     assert got[0]["pending"] == len([v for v in vw["pending"]["values"] if v["present"]]) - 3
-    assert set(got[0]) == {"record_id", "source_id", "kind", "method", "binding", "created_at", "pending", "source_name"}
+    assert set(got[0]) == {"record_id", "source_id", "kind", "method", "binding", "created_at", "pending", "source_name", "second_reading"}
     assert len(ok(listed(b, review="NEEDS_CONFIRMATION"))["records"]) == 1
     for bad in ({"review": "ALL"}, {"review": None}, {"review": "NEEDS_CONFIRMATION", "record_id": vw["pending"]["record_id"]},
                 {"review": "NEEDS_CONFIRMATION", "source_id": str(uuid.uuid4())}):
@@ -211,7 +211,7 @@ def test_the_migration_is_reversible(vw):
                         "md5(pg_get_functiondef('public.tfai_extraction_get_do(uuid,jsonb)'::regprocedure))")[0]
 
     fwd = state()
-    assert fwd[:3] == (49, "{record_id,source_id,review}", True)
+    assert fwd[:3] == (50, "{record_id,source_id,review}", True)
     res = inst.manage("migrate", "--database", "operator", "sources", "0013_wp03_formats", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     back = state()

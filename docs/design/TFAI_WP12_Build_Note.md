@@ -5,12 +5,12 @@
 | Packet | WP-12 (R1b, update 3): parts of CLS-003, NFR-021, SRC-009, AI-033, OPS-008, OPS-013, OPS-014, OPS-016 as `TFAI_R1B_Full_Acceptance_Criteria.csv` states them |
 | Design | TFAI-FD-R1B2-001 section 1 (FU-36 to FU-39) |
 | Authority | TFAI-DEC-R1B-002 (Owner, 2026-12-24): D-13 terms, synthetic data only, no production change, deployment or cost |
-| Branch | `feat/wp-12-drive-output`, based on main `506fdf0` (schema head 48) |
+| Branch | `feat/wp-12-drive-output`, stacked on `feat/statement-auto-accept` (PR #84, schema head 49) |
 | Status | Implemented, builder-tested. Not independently verified, not deployed. The run on real Google Drive is NOT_EXECUTED: the builder cannot reach it |
 
 ## 1. What was built
 
-- **Database**, migration banking 0035, `banking/sql/drive_output.sql` with its reverse, schema head 49. Four tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company only by the Owner's reset: `tfai_drive_folder`, `tfai_output`, `tfai_requirement`, `tfai_event_log`.
+- **Database**, migration banking 0036, `banking/sql/drive_output.sql` with its reverse, schema head 50. Four tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company only by the Owner's reset: `tfai_drive_folder`, `tfai_output`, `tfai_requirement`, `tfai_event_log`.
   - A report is a structured specification with its trace and control totals, stored with its SHA-256. The first report is `MISSING_DOCUMENTS` (No. 17); later packets add theirs to `tfai_output_kinds`, which also states the file formats and whether a kind belongs to a fiscal year, a calendar year, no year or an event.
   - Two triggers write the log in the transaction of the event: one on the audit trail (registry `tfai_log_rule`), one on the closing of an intake request.
   - The agent gets two signed calls, `agent_desk_next` and `agent_desk_ack`. The Worker's wake-up for them is `tfai_bk.desk_wake`.
@@ -40,7 +40,7 @@
 Builder evidence only, not independent testing. The continuous integration run of the pull request is the run of the whole suite in one piece at the pull request's head.
 
 1. Whole suite before the last corrections, run in three parallel parts: 1,778 passed, 11 failed, 3 skipped. None of the 11 showed a defect of the product code:
-   - Eight older tests held a pinned list or number that this packet changes (schema head 49, nine new tools, two agent calls, the new table that the audit trail feeds). The tests were changed: `test_wp01_no_self_delete`, `test_wp09a_backup`, `test_b08_exceptions`, `test_rel_r1_lbl`, `_nck`, `_rck`, `_tck` and `test_wp03_web`. The four `rel_r1` tests now compare the tools that existed before, and no longer the whole table.
+   - Eight older tests held a pinned list or number that this packet changes (schema head 50, nine new tools, two agent calls, the new table that the audit trail feeds). The tests were changed: `test_wp01_no_self_delete`, `test_wp09a_backup`, `test_b08_exceptions`, `test_rel_r1_lbl`, `_nck`, `_rck`, `_tck` and `test_wp03_web`. The four `rel_r1` tests now compare the tools that existed before, and no longer the whole table.
    - Two tests of `test_wp00_upgrade` need a Python environment in the main checkout, which was missing on the builder's machine. They passed unchanged once it was there.
    - `test_ops_harness` (coverage declarations) needs the whole suite in one run. NOT_EXECUTED locally in that form; the continuous integration run covers it.
 2. Every other failed test passed when it was run again after the correction. The packet's own tests, the reset, the scope guard, the identifiers, the Worker tests and the lock order passed again at the final content.
