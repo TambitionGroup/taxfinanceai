@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-006, revision 0.3 (2026-12-24; the authorization entered, no step changed since revision 0.2 at `8ea6df1`) |
-| Status | AUTHORIZED by the Owner on 2026-12-24 15:26 UTC (revision 0.2, commit `8ea6df1`). Not executed yet |
+| Status | DEPLOYED on 2026-12-24, not accepted. Authorized by the Owner at 15:26 UTC (revision 0.2, commit `8ea6df1`); the Owner reported `U3_OK` at 15:36 UTC |
 | What it deploys | `9438300` on main (merge of PR #84, 2026-12-24 14:11 UTC): PR #81 (`79f5415`, the web app as an assistant, English and Chinese; Worker only) and PR #84 (bank and card statements used without a confirmation when they check out, OD-109; UL-068, UL-069). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, the sections on OD-110 and OD-109 |
 | From, to | Schema head 48 to **49**. The database is the one of `506fdf0`; the Worker before is the one of `506fdf0`, or the one of `79f5415` when TFAI-DEPLOY-R1-005 was run first. The script accepts both |
 | Procedures used | `release/upgrade.md`; the plan of update 2 (`release/R1/TFAI_R1_Update2_Deployment_Plan.md`) for everything this plan does not change |
@@ -82,4 +82,12 @@ It is no evidence of a run on Neon, Cloudflare or Google Drive.
 
 ## 7. Execution
 
-NOT_EXECUTED.
+| When (UTC) | What | Source |
+|---|---|---|
+| 2026-12-24 15:26 | Production authorization (gate V-6) | The Owner, in the project thread |
+| 2026-12-24, between 15:27 and 15:36 | The Owner ran the script; it ended with `U3_OK` | Reported by the Owner at 15:36. Only the word was reported: the time printed by the script and its output are not recorded here |
+| 2026-12-24, after 15:36 | Read-only check through the connector: both companies ACTIVE; all registered files present and verified, the one refused file still refused; all readings present, each with the new field for a second reading; `extraction_verify` in the list of actions; the backup sets unchanged | The builder. This is builder evidence, not an acceptance |
+
+Production is `9438300`, schema head 49: **Deployed, not accepted.** The retained branch is `pre-r1-update-3`.
+
+Open: the Owner reconnects the connector and opens the web page once; the first night backup at schema head 49.

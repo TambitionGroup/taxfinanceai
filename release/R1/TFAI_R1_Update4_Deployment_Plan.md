@@ -30,7 +30,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| W-0 | Update 3 ended with `U3_OK` and its pages were checked | OPEN |
+| W-0 | Update 3 ended with `U3_OK` and its pages were checked | PART DONE: `U3_OK` reported 2026-12-24 15:36 UTC, data checked through the connector. OPEN: the Owner's look at the web page and the reconnected connector |
 | W-1 | CI of the full suite at the release commit | PASS at `b7de2c9`, the head of PR #89: 1888 passed, 5 skipped (run 51563362324). The tree of the release commit is identical |
 | W-2 | The path 49 to 55 with records, and back to 49 with the code of `9438300`; the script itself | See section 6 |
 | W-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The authorization W-6 must name this gate |
