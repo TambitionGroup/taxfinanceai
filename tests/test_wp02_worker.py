@@ -17,7 +17,7 @@ from .conftest import synth_email
 from .test_wp09a_backup import binding_of, bk_login, register_agent
 from .test_worker import _uri, run_node
 
-NODE_TESTS = 10
+NODE_TESTS = 11
 WEBAPP_URL = "https://script.google.com/macros/s/AKfycbSyntheticWorkerTest0001/exec"  # synthetic
 
 

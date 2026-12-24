@@ -85,3 +85,29 @@ def test_pre_deployment_requires_references_for_every_row_of_the_release():
     out = subprocess.run([sys.executable, str(ROOT / "tools/id_consistency.py"), "--pre-deployment", "R1b"],
                          capture_output=True, text=True)
     assert out.returncode == 1 and "PRE_DEPLOYMENT: " in out.stdout and out.stdout.strip().endswith("FAIL")
+
+
+HEAD = "Requirement_ID,Approved_Release,Delivery_Release,Work_Packet,FSD_Unit,Coverage,Acceptance_Criterion,Acceptance_Scenarios\n"
+
+
+def test_a_requirement_brought_forward_by_a_later_decision_is_traced_under_its_packet(tmp_path):
+    root = repo(tmp_path, {idc.SUPPLEMENT: HEAD + "CLS-003,R2,R1b,WP-12/WP-16,FU-36,PART,Synthetic criterion,AT-073\n",
+                           "banking/x.sql": "-- CLS-003\n"})
+    text = idc.render_trace(root, idc.scan(root))
+    assert text.splitlines()[-1] == "CLS-003,R1b,WP-12/WP-16,banking/x.sql,"
+    assert idc.pre_deployment_gaps(text, "R1b", "WP-12") == ["CLS-003 (WP-12/WP-16): no Test_Ref"]
+
+
+@pytest.mark.parametrize("row", [f"{OPS_U},R1a,R1b,WP-12,FU-36,PART,Synthetic criterion,AT-073",
+                                 "CLS-003,R2,R9,WP-12,FU-36,PART,Synthetic criterion,AT-073",
+                                 "CLS-003,R2,R1b,,FU-36,PART,Synthetic criterion,AT-073",
+                                 "CLS-003,R2,R1b,WP-12,FU-36,PART,,AT-073"])
+def test_a_row_without_its_requirement_release_packet_or_criterion_stops_the_check(tmp_path, row):
+    root = repo(tmp_path, {idc.SUPPLEMENT: HEAD + row + "\n"})
+    with pytest.raises(SystemExit):
+        idc.render_trace(root, idc.scan(root))
+
+
+def test_every_row_of_a_built_packet_of_the_supplement_has_code_and_tests():
+    text = idc.render_trace(ROOT, idc.scan(ROOT))
+    assert idc.pre_deployment_gaps(text, "R1b", "WP-12") == []

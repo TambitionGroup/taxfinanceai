@@ -21,6 +21,8 @@
  *      TFAI_DAILY_LOG_DOC after its marker line, unless that marker is already in the document, then acknowledged
  *      (agent_daily_log_ack). A lost acknowledgement appends nothing twice. Without the property the entries wait in
  *      K3, and the web status page shows them. tfaiDailyLogNow does the same step at once.
+ *  11. the desk (WP-12, desk.js, when that file is in the project): the folders, log lines and reports no wake-up has
+ *      brought along during the day.
  *
  * Every call is signed as FSD FU-1 "Canonical signed bytes" defines and goes to the Worker's backup module
  * (POST <K2>/agent/v1/<tool>). The registration code (TFAI-AGENT-1.<agent id>.<key>) is kept in Script Properties
@@ -128,6 +130,10 @@ function run_(kind) {
       ScriptApp.newTrigger('tfaiBackupContinue').timeBased().after(TFAI_BK.CONTINUE_AFTER_MS).create();
     } else {
       res.daily_log = dailyLogStep_(ctx, res);  // step 10, once the night's backup has settled
+      if (typeof dkStep_ === 'function') {  // step 11 (WP-12): the folders, log lines and reports still open (desk.js)
+        res.desk = dkStep_(ctx);
+        if (res.desk.outcome === 'FAILED') res.alerts.push({ code: 'E-K4-DESK', detail: res.desk.codes.join(' ') });
+      }
     }
     res.kind = kind;
     record_(props, res);

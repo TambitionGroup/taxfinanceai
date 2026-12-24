@@ -51,6 +51,9 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "intake_request", "intake_status", "intake_cancel",  # WP-02 FU-1 on-demand intake (INT-016, YIN-006)
     "agent_bind", "agent_unbind", "drive_root_request",  # WP-02 FU-1 agent binding and Drive roots (OPS-001)
     "company_setup_request",  # OD-080 one-step set-up of a company
+    "output_request", "output_list",  # WP-12 FU-36 reports as files in the Owner's Drive
+    "requirement_add", "requirement_change", "requirement_list",  # WP-12 FU-38 temporary requirements
+    "log_add", "log_correct", "log_close", "log_list",  # WP-12 FU-39 event log
     "extraction_submit", "extraction_confirm", "extraction_get",  # WP-03 FU-3 host-path extraction (INT-015)
     "dependency_status",  # WP-03 FU-15 dependency state and impact list
     "exception_threshold_set", "exception_disposition", "statement_balance_confirm",  # WP-03 FU-21 exceptions

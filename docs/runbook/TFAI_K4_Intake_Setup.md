@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Design | FSD 1.0 FU-1 (signed agent requests), FU-2 (on-demand intake, H-2 steps 1-5), FU-25 (3) (Google Docs and Sheets, N1-N6); Annex B §§2-3; OD-046 |
-| Code | `agent/k4/intake.js` with `agent/k4/backup.js` and `agent/k4/appsscript.json` (WP-02 increment C) |
+| Code | `agent/k4/intake.js` with `agent/k4/backup.js` and `agent/k4/appsscript.json` (WP-02 increment C); from schema head 49 on also `agent/k4/desk.js` (WP-12) |
 | Authority | TFAI-DEC-R1A-002 (WP-02). QA only: the QA Neon project and the QA Worker. Synthetic data only, zero cost. This is increment D, a step the Owner runs; the builder cannot reach Google Drive, Neon or Cloudflare |
 | Before | The instance's compliance record names the new path `AGENT_INTAKE` (runbook §8.3, `tfai_compliance_decide`). Without it the agent's root and custody writes are refused (`E-COMPLIANCE-UNDECIDED`). For the QA test (§4) `qa_run.sh --intake` records a synthetic QA record that permits `AGENT_INTAKE` only; it is not the decision for real data |
 | Time | About 60 minutes for the QA test, most of it the QA run's other phases |
@@ -30,12 +30,22 @@ On the Inbox page of the company press **Set up this company**, or let the AI ch
 
 The result is on the Inbox page after about a minute. The script asks instead of guessing: when no folder carries the company's name but others hold an Inbox or Processed folder, when several carry it, or when an Inbox lies directly in `TaxFinanceAI` and may be common to several companies, the page offers the company folders it found and **None of these, make new folders**. When the company's folder holds two Inbox or two Processed folders, nothing is registered until one is renamed. Folders outside `TaxFinanceAI` are named as before (`drive_root_request`).
 
+### 1b. Folders, reports, requirements and the event log (from schema head 49 on)
+
+After the requests of a run the script asks K3 for the other open work, and the nightly run does the same. `desk.js` does it:
+
+- **Folders.** In the main folder `TaxFinanceAI`: `10-Governance` and `60-Daily-Logs`. In each company folder whose Inbox and Processed folders are registered: `40-CPA-Worksheets`, `50-Corp-Reports` and `90-Archive` with one folder for each of the latest three fiscal years, and `70-Employee-Private`. A folder that exists under this exact name is used. Two folders of one name are reported and neither is used: rename one.
+- **Documents.** The Google Doc `Temporary Requirements` in `10-Governance` and one Google Doc `Event Log <year>` in `60-Daily-Logs`. The script only adds lines at the end. What you write into them stays, but the system does not read it: tell the AI a requirement, and it records the line.
+- **Reports.** `output_request` in the AI chat orders a report; one or two minutes later an XLSX and a PDF lie in the folder of the year. The files of the version before move to `90-Archive/<year>`. A file you changed, moved or removed is left as it is. The script deletes nothing.
+
+The main folder must be named `TaxFinanceAI`, every company folder must lie directly in it, and the Inbox and Processed folders directly in the company folder. With another layout nothing is written and the event log shows the fault `E-OUTPUT-LAYOUT`; reading the Inbox is not affected.
+
 ## 2. Add the intake module to the K4 project
 
 In operation, use the Apps Script project of the backup agent (`docs/runbook/TFAI_K4_Backup_Setup.md`): both modules share its registration code and its settings. For the QA test (§4) use a project of its own, as `qa_run.sh --intake` prints: the same three files, its own registration code, and no backup trigger.
 
 1. **Editor**: replace `appsscript.json` with `agent/k4/appsscript.json` from the commit. It adds the `webapp` section (execute as you, anyone may call it: the signature is the check). The four permissions are unchanged.
-2. Replace `Code.gs` with `agent/k4/backup.js` from the commit. Add a script file (**+**, **Script**) named `intake` and paste `agent/k4/intake.js` into it. Save.
+2. Replace `Code.gs` with `agent/k4/backup.js` from the commit. Add a script file (**+**, **Script**) named `intake` and paste `agent/k4/intake.js` into it. From schema head 49 on add a third script file named `desk` with `agent/k4/desk.js`. Save.
 3. Compute the release digest of the intake file on your computer, from the checkout of the commit:
 
    ```bash
@@ -50,7 +60,8 @@ In operation, use the Apps Script project of the backup agent (`docs/runbook/TFA
 2. The deployment dialog shows the **Web app URL** (it ends in `/exec`). **Copy** it and add it in **Project Settings**, **Script Properties** as `TFAI_IN_WEBAPP_URL`. (Run from the editor, the script itself only sees the editor's test URL ending in `/dev`, which K3 does not accept; QA run of 2026-12-18, D-16.)
 3. In the editor, select the function `tfaiIntakeSetup` and **Run**. The log shows `"outcome":"SETUP"`, `"web_app":"DEPLOYED"`, `"webapp_url_registered":true`. `"web_app":"NEEDS_TFAI_IN_WEBAPP_URL"` means step 2 was missed. Do not paste the web-app URL into the thread.
 4. **Order of an upgrade to schema head 46, 47 or 48 (Inbox folders, one-step set-up, payroll folders left alone).** First the database and the Worker, then this script. The earlier script works with the new database; it reads only the files directly in the Inbox. The new script on a database below head 46 fails with `E-INTAKE-ITEM` for a file in a folder. With the earlier script a set-up request ends with `E-ROOT-MISSING` and changes nothing. Set `TFAI_IN_RELEASE_DIGEST` again (section 2, step 3).
-5. After every later change of the code, use **Deploy**, **Manage deployments**, edit the deployment and choose **New version**: the URL stays the same.
+5. **Order of an upgrade to schema head 49 (folders, reports, requirements, event log).** First the database and the Worker, then the script: replace `Code.gs` (`backup.js`) and `intake`, add the file `desk`, set `TFAI_IN_RELEASE_DIGEST` again, and deploy a new version (step 6). The permissions are the same, so Google does not ask again. The earlier script works with the new database: it reads the Inbox as before, and folders, lines and reports wait. The new script on a database below head 49 also reads the Inbox as before; its log then shows `E-AGENT-TOOL` for the desk, and a night ends with the alert `E-K4-DESK`.
+6. After every later change of the code, use **Deploy**, **Manage deployments**, edit the deployment and choose **New version**: the URL stays the same.
 
 ## 4. The real-Drive test (QA, synthetic files only)
 

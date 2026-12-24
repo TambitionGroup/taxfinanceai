@@ -23,7 +23,8 @@ TOOLS = ("agent_backup_begin", "agent_backup_part", "agent_backup_manifest", "ag
 INTAKE_TOOLS = ("agent_roots", "agent_run_requests", "agent_intake_progress", "agent_source_register",
                 "agent_native_export_record", "agent_native_source_register", "agent_report_exception",
                 # WP-03 E (FU-3): the text of an agent CSV or TXT file, derived sources and containers
-                "agent_parse_source", "agent_derived_register", "agent_container_close")
+                "agent_parse_source", "agent_derived_register", "agent_container_close",
+                "agent_desk_next", "agent_desk_ack")  # WP-12: folders, log lines and reports for the Owner's Drive
 CODE = re.compile(r"^TFAI-AGENT-1\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$")
 
 

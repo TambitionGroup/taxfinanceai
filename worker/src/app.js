@@ -61,13 +61,17 @@ export function createWorker(deps = {}) {
   const wakers = new WeakMap();
   function waker(ownEnv, ctx) {
     let query;
-    return (requestId) => {
+    let woken = false;
+    const wake = (requestId) => {
+      woken = true;
       query ??= makeBackupQuery(ownEnv);
       if (!query) return undefined;  // no backup login: the agent's own run picks the request up
       const done = sendWake(query, bindingOf(ownEnv), requestId, fetchImpl);
       if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(done);
       return done;
     };
+    wake.desk = () => (woken ? undefined : wake(null));  // WP-12: log lines, requirements and reports; one wake-up is enough
+    return wake;
   }
   let provider;
   let health = null;
@@ -219,7 +223,9 @@ export function createWorker(deps = {}) {
       provider ??= build(origin);
       if (path === '/app' || path.startsWith('/app/')) {
         try {
-          return await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env) });
+          const res = await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env) });
+          if (request.method === 'POST' && res.status < 400) wakers.get(env).desk();
+          return res;
         } catch {
           return new Response('TaxFinanceAI is unavailable. Try again later.', { status: 503,
             headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });

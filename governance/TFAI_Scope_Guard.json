@@ -578,6 +578,39 @@
   "cpa_adjustment_list": {
    "effect": "READ",
    "note": "WP-06 FU-18 E (LED-004): the CPA adjustments of the company or of one fiscal period, with their states."
+  },
+  "output_request": {
+   "effect": "EXPORT_TO_USER",
+   "note": "WP-12 (FU-36): orders one report of the selected company as XLSX and PDF; the Owner's own Drive agent writes both files into the company's folder in the Owner's Google Drive and moves the earlier version, when unchanged, into 90-Archive; nothing is sent to anyone else"
+  },
+  "output_list": {
+   "effect": "READ"
+  },
+  "requirement_list": {
+   "effect": "READ"
+  },
+  "log_list": {
+   "effect": "READ"
+  },
+  "requirement_add": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-38): a line about how the Owner wants the work done; it has no authority over any rule, confirmation, rate, account or limit"
+  },
+  "requirement_change": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-38): a line about how the Owner wants the work done; it has no authority over any rule, confirmation, rate, account or limit"
+  },
+  "log_add": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-39): an entry of the event log; no earlier entry is changed"
+  },
+  "log_correct": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-39): an entry of the event log; no earlier entry is changed"
+  },
+  "log_close": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-39): an entry of the event log; no earlier entry is changed"
   }
  },
  "worker_routes": {
@@ -865,7 +898,7 @@
   },
   "agent-trigger:k4/intake.js:tfaiIntakeRun": {
    "effect": "RECORD",
-   "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing"
+   "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing; WP-12 (desk.js, at the end of the run and of the nightly backup run): makes the ordered output folders, appends requirement and log lines to its own two kinds of Google Docs, writes the ordered reports as XLSX and PDF and moves the unchanged files of an earlier version of a report into 90-Archive"
   }
  },
  "operator_commands": {
@@ -1249,7 +1282,7 @@
    ],
    "imports": [],
    "names": {
-    "export": 6,
+    "export": 7,
     "fetchImpl": 2,
     "query": 3,
     "redirect": 1
@@ -1365,7 +1398,7 @@
    "path_reads": [],
    "outbound": [],
    "imports": [
-    "./intake.js: wakeRequestOf"
+    "./intake.js: deskWakeOf, wakeRequestOf"
    ],
    "names": {
     "export": 2,
@@ -1638,6 +1671,26 @@
     "UrlFetchApp.fetch(TFAI_IN . EXPORT_URL + encodeURIComponent ( fileId ) + '/export?mimeType=' + encodeURIComponent ( mime ))",
     "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
    ]
+  },
+  "k4/desk.js": {
+   "literals": [
+    "'/>'",
+    "'/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>'",
+    "'/styles\" Target=\"styles.xml\"/></Relationships>'",
+    "'/worksheet\" Target=\"worksheets/sheet'",
+    "'<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
+    "'<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"'",
+    "'<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
+    "'http://schemas.openxmlformats.org/officeDocument/2006/relationships'",
+    "'http://schemas.openxmlformats.org/package/2006/'"
+   ],
+   "names": {
+    "DocumentApp": 1,
+    "Drive": 5,
+    "DriveApp": 1,
+    "Utilities": 4
+   },
+   "outbound": []
   }
  },
  "product_network": {

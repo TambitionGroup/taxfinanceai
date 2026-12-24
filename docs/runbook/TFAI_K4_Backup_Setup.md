@@ -16,6 +16,8 @@ Every request K4 sends is signed with the agent key in its registration code (FS
 
 Step 10 of the night (increment D3): when a reset, archive or deletion request has ended (done, cancelled or stopped), K3 writes one plain-text entry for it to a queue. K4 appends each waiting entry at the end of the Google Doc named by the Script Property `TFAI_DAILY_LOG_DOC`, after a marker line `[TFAI reset log, Daily Log entry <n>, <hash>]`, saves the document, and only then tells K3 the entry is appended. If that acknowledgement is lost, the next run finds the marker in the document and appends nothing twice. K4 only appends: it never edits, moves or removes anything already in the document. Without the property the entries wait in K3, and the web status page (`/app/status`) lists them as waiting.
 
+Step 11 (WP-12, from schema head 49 on, when the file `desk` is in the project): the folders, log lines and reports that no run of the day has written. `docs/runbook/TFAI_K4_Intake_Setup.md` section 1b describes them. A fault there gives the alert `E-K4-DESK` with its code and does not touch the backup, which is finished by then.
+
 ## 2. Before you start
 
 1. A QA run with the K4 preparation, from a checkout of the commit named in the project thread (`release/qa/README.md` §3):

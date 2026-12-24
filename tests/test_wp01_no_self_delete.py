@@ -206,10 +206,11 @@ def test_the_only_scheduled_jobs_are_the_k4_backup_triggers_and_the_one_off_inta
     assert set(guard["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue",
                                             "agent-trigger:k4/intake.js:tfaiIntakeRun"}
     agent = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "agent").rglob("*.js"))
-    assert agent == ["agent/k4/backup.js", "agent/k4/intake.js"]
+    assert agent == ["agent/k4/backup.js", "agent/k4/desk.js", "agent/k4/intake.js"]
+    assert "newTrigger" not in (ROOT / agent[1]).read_text(encoding="utf-8")  # WP-12: the desk runs inside the other two
     assert re.findall(r"newTrigger\(\s*([^)]*)\)", (ROOT / agent[0]).read_text(encoding="utf-8")) == [
         "'tfaiBackupNight'", "'tfaiBackupContinue'"]
-    intake = (ROOT / agent[1]).read_text(encoding="utf-8")
+    intake = (ROOT / agent[2]).read_text(encoding="utf-8")
     assert re.findall(r"newTrigger\(\s*([^)]*)\)", intake) == ["'tfaiIntakeRun'", "'tfaiIntakeRun'"]
     assert re.findall(r"newTrigger\('tfaiIntakeRun'\)([.\w()]*?)\.create\(\)", intake) == [
         ".timeBased().after(TFAI_IN.AFTER_MS)", ".timeBased().after(TFAI_IN.AFTER_MS)"]

@@ -11,7 +11,7 @@ import { after, test } from 'node:test';
 import pg from 'pg';
 import { createWorker } from '../src/app.js';
 import { inboxHtml } from '../src/inbox_view.js';
-import { INTAKE_TOOLS, WEBAPP_RE, sendWake, wakeRequestOf } from '../src/intake.js';
+import { INTAKE_TOOLS, deskWakeOf, WEBAPP_RE, sendWake, wakeRequestOf } from '../src/intake.js';
 import { callTool } from '../src/tools.js';
 import { FakeKV, guardNetwork } from './fakes.mjs';
 
@@ -118,7 +118,7 @@ function status(cid, request, over = {}) {
 test('the agent channel: the intake tools reach K3 on the backup login; others are refused before it', async () => {
   assert.deepEqual(INTAKE_TOOLS, ['agent_roots', 'agent_run_requests', 'agent_intake_progress', 'agent_source_register',
     'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception', 'agent_parse_source',
-    'agent_derived_register', 'agent_container_close', 'agent_setup']);
+    'agent_derived_register', 'agent_container_close', 'agent_setup', 'agent_desk_next', 'agent_desk_ack']);
   for (const path of ['agent_intake', 'tfai_bk.agent_intake', 'agent_roots/x', 'intake_request']) {
     assert.deepEqual((await agent('agent_roots', {}, { path })).body, { ok: false, code: 'E-AGENT-TOOL' }, path);
   }
@@ -223,7 +223,7 @@ test('Cancel and Bind are the web tools intake_cancel and agent_bind (no agent i
   assert.equal((await post('/app/intake/bind', { company_id: FX.a.cid, agent_id: 'ignored' })).status, 200);
   assert.deepEqual(seen, [['intake_cancel', { company_id: FX.a.cid, request_id: FX.a.req }],
     ['agent_bind', { company_id: FX.a.cid }]]);
-  assert.deepEqual(await settled(), []);
+  assert.deepEqual(await settled(), ['FAILED', 'NOT_DUE']);  // no intake wake-up; one for the log lines in ten minutes (WP-12)
 });
 
 test('Set up this company is one web tool with the user\'s choice; it wakes the agent only when a set-up is open', async () => {
@@ -240,7 +240,7 @@ test('Set up this company is one web tool with the user\'s choice; it wakes the 
   answer = { ok: true, state: 'READY', coalesced: false };
   await post('/app/intake/setup', { ...at, folder_id: 'synthFolder0001' });
   await post('/app/intake/setup', { ...at, new_folders: 'true' });
-  assert.deepEqual(await settled(), []);
+  assert.deepEqual(await settled(), ['NOT_DUE', 'NOT_DUE']);  // no intake wake-up; the log was asked for already
   assert.deepEqual(seen, [['company_setup_request', at], ['company_setup_request', { ...at, folder_id: 'synthFolder0001' }],
     ['company_setup_request', { ...at, new_folders: true }]]);
 });
@@ -283,6 +283,21 @@ test('the Worker fetches only an Apps Script web-app URL, follows no redirect an
   assert.equal(await sendWake(async () => { throw new Error('down'); }, binding, FX.a.req, f), 'UNAVAILABLE');
   const thrower = async () => { throw new Error('unreachable'); };
   assert.equal(await sendWake(fake({ due: true, url: URL_A, body: {} }), binding, FX.a.req, thrower), 'FAILED');
+});
+
+test('WP-12: a tool that writes asks for the desk wake-up once, a reading or refused one does not', async () => {
+  for (const t of ['log_add', 'requirement_add', 'output_request', 'statement_import', 'settings_submit', 'year_status_transition']) {
+    assert.equal(deskWakeOf(t, { ok: true }), true, t);
+    assert.equal(deskWakeOf(t, { ok: false }), false, t);
+  }
+  for (const t of ['log_list', 'output_list', 'requirement_list', 'source_get', 'intake_status', 'figure_trace', 'worklist', 'checklist_ontario']) {
+    assert.equal(deskWakeOf(t, { ok: true }), false, t);
+  }
+  const asked = [];
+  const query = async (text, params) => { asked.push([/desk_wake|intake_wake/.exec(text)[0], params.length]); return [{ r: { ok: true, result: { due: false } } }]; };
+  assert.equal(await sendWake(query, binding, null, google), 'NOT_DUE');
+  assert.equal(await sendWake(query, binding, FX.a.req, google), 'NOT_DUE');
+  assert.deepEqual(asked, [['desk_wake', 2], ['intake_wake', 3]]);
 });
 
 test('the MCP tools: intake_request, or intake_status when due, wakes after the answer; nothing else does', async () => {
