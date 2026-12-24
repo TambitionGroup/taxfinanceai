@@ -105,7 +105,7 @@ test('a task is stopped, and one whose time ran out is opened again', async () =
 test('a package that an assistant wrote shows its changes and is taken over by the user; the packages of the release in one press', async () => {
   let t = await open('tasks');
   const card = t.slice(t.indexOf('An AI assistant wrote this version'));
-  assert.ok(card.includes('Work through the pay period in this order. Ask first.') && card.includes('calls 50'));
+  assert.ok(card.includes('Work through the pay period in this order. Ask first.') && card.includes('<span>Most writing calls</span>: 50'));
   const csrf = unescape(t.match(/name="csrf" value="([^"]*)"/)[1]);
   const post = (path, body) => worker.fetch(new Request(`${ORIGIN}/app/tasks/${path}`, { method: 'POST', body: new URLSearchParams({ csrf, company_id: FX.a, ...body }).toString(),
     headers: { cookie, origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }), env, ctx);
