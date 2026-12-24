@@ -314,12 +314,15 @@ test('WP-14: an employee number is in the file in the private folder and nowhere
   const no = run();
   assert.deepEqual([no.desk.outcome, no.desk.files, no.desk.codes, drive.list(dir)], ['DONE', 0, ['E-SIN-KEY'], []]);
   await web('employee_sin_set', { employee_id: id, ...(await sealer({ SIN_KEY: 'ab'.repeat(32) })(FX.a.cid, id, SIN)) });
+  // the list names the second in which a number was recorded: with another second it is a new version beside the one that waits
+  await q("UPDATE tfai_employee SET sin_set_at = sin_set_at + interval '2 seconds'");
   await list();
   await later();
-  assert.deepEqual([run().desk.codes, drive.list(dir).length], [[], 1]);
-  const [name] = drive.list(dir);
-  const text = readZip(drive.read(dir, name)).map((p) => p.bytes.toString('utf8')).join('');
-  assert.ok(name.endsWith('.xlsx') && text.includes(SIN) && !text.includes('{{SIN'));
+  assert.deepEqual([run().desk.codes, drive.list(dir).length], [[], 2]);
+  for (const name of drive.list(dir)) {
+    const text = readZip(drive.read(dir, name)).map((p) => p.bytes.toString('utf8')).join('');
+    assert.ok(name.endsWith('.xlsx') && text.includes(SIN) && !text.includes('{{SIN'));
+  }
   const db1 = await q("SELECT o.spec::text AS s, o.files::text AS f FROM tfai_output o WHERE o.report = 'EMPLOYEE_LIST'");
   const said = [...calls.map((c) => String(c.body)), ...logs, ...logDoc(), JSON.stringify(props.all?.() ?? {}), JSON.stringify(db1)].join('\n');
   assert.ok(db1.length && said.includes('{{SIN:') && !/046.?454.?286/.test(said));
