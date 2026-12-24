@@ -480,6 +480,10 @@ def test_company_folders_in_two_main_folders_stop_every_writing_with_one_fault(t
     assert inst.ok(a["owner"], "company_create", legal_name="60-Daily-Logs")["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
     assert _head(inst) == 51 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    # a requirement is in the user's own words: with one of them the tables stay
+    inst.ok(a["owner"], "requirement_add", company_id=a["cid"], words="short answers", understanding="Answer in three lines.", effect="AT_ONCE")
+    res = inst.manage("migrate", "--database", "operator", "banking", "0034_inbox_private", check=False)
+    assert res.returncode != 0 and "E-REQUIREMENT-HISTORY" in res.stdout + res.stderr and _head(inst) == 49
 
 
 def nxt_err(w):

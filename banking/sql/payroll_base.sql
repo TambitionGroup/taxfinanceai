@@ -466,6 +466,7 @@ BEGIN
     PERFORM public.tfai_refuse('E-EMPLOYEE-CPA-QUESTION', '{"field": "ei_reason"}');
   END IF;
   IF d ->> 'cpp' = 'EXEMPT' AND (d ->> 'cpp_months')::int = 12 THEN d := d || '{"cpp_months": 0}'; END IF;
+  IF d ->> 'cpp' = 'NORMAL' AND (d ->> 'cpp_months')::int = 0 THEN d := d || '{"cpp_months": 12}'; END IF;  -- the 0 of an exemption that has ended
   IF e.id IS NOT NULL THEN
     SELECT max(t.end_date) INTO v_final FROM public.tfai_pay_line l JOIN public.tfai_pay_period t ON t.company_id = l.company_id AND t.id = l.period_id
      WHERE l.company_id = p_company AND l.employee_id = e.id AND l.state = 'FINAL';

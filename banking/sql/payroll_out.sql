@@ -813,11 +813,21 @@ $a$      ('EMPLOYEE_RECORDED', 'EVENT', true, 'Employee ' || coalesce(d ->> 'cod
 $a$          'files', v_old.files) END);
     END IF;$a$,
 $a$          'files', v_old.files) END);
-      IF strpos(o.spec::text, '{{SIN:') > 0 THEN  -- the ciphertext; only the Worker can read it
+      IF o.report IN ('EMPLOYEE_LIST', 'T4_DRAFTS') AND strpos(o.spec::text, '{{SIN:') > 0 THEN  -- the ciphertext; only the Worker can read it
         v_output := v_output || jsonb_build_object('secrets', (SELECT coalesce(jsonb_agg(jsonb_build_object('employee_id', e.id, 'cipher', e.sin_cipher, 'key', e.sin_key) ORDER BY e.code), '[]'::jsonb)
           FROM public.tfai_employee e WHERE e.company_id = o.company_id AND e.sin_cipher IS NOT NULL AND strpos(o.spec::text, '{{SIN:' || e.id || '}}') > 0));
       END IF;
     END IF;$a$],
+    ['public.tfai_output_order(uuid, bigint, text, int, text, jsonb)',
+$a$BEGIN
+  SELECT * INTO k FROM public.tfai_output_kinds() x WHERE x.report = p_report;$a$,
+$a$BEGIN
+  IF p_report NOT IN ('EMPLOYEE_LIST', 'T4_DRAFTS') THEN  -- text of a document never becomes a mark for an employee's number
+    p_spec := replace(p_spec::text, '{{SIN:', '{ {SIN:')::jsonb;
+    v_totals := public.tfai_output_totals(p_spec);
+    v_sha := encode(sha256(convert_to(p_spec::text, 'UTF8')), 'hex');
+  END IF;
+  SELECT * INTO k FROM public.tfai_output_kinds() x WHERE x.report = p_report;$a$],
     ['public.tfai_format_text_store(uuid, uuid, text, text)',
 $a$  v_scan jsonb := public.tfai_scan(p_text);$a$,
 $a$  v_scan jsonb;$a$],
