@@ -72,6 +72,12 @@ All three are transaction-level advisory locks taken after the H-1 backup lock a
 
 The S03R-07 lease check reads the actual clock (`clock_timestamp()` unless a test override is set) after the task lock and again immediately before draft writes, so a result that waited past the lease is abandoned.
 
+## WP-07 work tasks (TFAI-FD-R1B2-001 section 9)
+
+- `work_task` (`tfai-work-task:<company>`): taken by `task_create`, for the number of a task.
+- The write control `tfai_work_gate` runs before the called tool, in the same transaction. It locks the row of every task concerned (the task of the call and the tasks that own the records the call names) with `FOR UPDATE`, in the order of their ids, and only then reads their state, version and deadline. The task tools lock their one row the same way. Both come after the company `KEY SHARE` and before every lock of the called tool, so two hosts at one task are seen in one order and the second reads the version that the first left.
+- The registry is `TFAI_Lock_Order.json`; `tests/test_lock_order.py` compares it with the code.
+
 ## Tests
 
 `tests/test_c01_concurrency.py` uses independent connections. A competing backend is observed blocked on a lock (`pg_stat_activity`) before the first transaction commits, or `SET CONSTRAINTS ALL IMMEDIATE` makes a backstop run inside its transaction. The tests cover:

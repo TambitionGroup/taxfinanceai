@@ -755,10 +755,38 @@
   },
   "cpa_package": {
    "effect": "RECORD",
-   "note": "WP-16 (FU-78, FU-79): orders the working papers, the index and the ZIP files of a year for the CPA, or the archive of a finished year; written by the bound agent to the Owner's Drive; from an AI host a proposal the user confirms; nothing is sent, paid or filed"
+   "note": "WP-16 (FU-78, FU-79): orders the working papers, the index and the ZIP files of a year for the CPA, or the archive of a finished year; written by the bound agent to the Owner's Drive; an order acts at once, also from an AI host; nothing is sent, paid or filed"
   },
   "tax_worksheets": {
    "effect": "READ"
+  },
+  "task_checkpoint": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): the last state of a work task, for the next host"
+  },
+  "task_cancel": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): stops a work task; what it made stays"
+  },
+  "task_restart": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): opens a work task again, with the answer of the user or as another attempt"
+  },
+  "task_operation": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): the record of a step the host or the user takes outside the system; the product takes no such step itself"
+  },
+  "instructions_get": {
+   "effect": "READ",
+   "note": "WP-07 (FU-12): the active temporary requirements with their version"
+  },
+  "skill_test": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-22): the result of a test of one Skill version"
+  },
+  "skill_release_activate": {
+   "effect": "DECISION",
+   "note": "WP-07 (FU-22): the user puts the packages of the release into use, web application only"
   }
  },
  "worker_routes": {
@@ -1073,6 +1101,14 @@
   "/app/cpa/{}": {
    "effect": "RECORD",
    "note": "WP-16 (FU-78, FU-79): the two buttons of the CPA page, cpa_package through tfai_web_call; nothing is sent, paid or filed"
+  },
+  "/app/c/{}/tasks": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): the page AI tasks of one company (task_list, task_get, skill_list, instructions_get); reading a task stops it when its time has run out"
+  },
+  "/app/tasks/{}": {
+   "effect": "DECISION",
+   "note": "WP-07 (FU-6, FU-22): the forms of the page AI tasks, one catalogue tool each through tfai_web_call: answer, open again, stop, outcome of a step, put packages into use; nothing is posted, paid or filed"
   }
  },
  "harness_routes": {
@@ -1389,14 +1425,12 @@
    }
   },
   "db.js": {
-   "literals": [],
-   "path_reads": [],
-   "outbound": [],
    "imports": [
     "./egress.js: admitDatabase, egressFetch",
     "./util.js: hex",
     "@neondatabase/serverless: neon, neonConfig"
    ],
+   "literals": [],
    "names": {
     "admitDatabase": 2,
     "egressFetch": 2,
@@ -1406,8 +1440,10 @@
     "import": 3,
     "neon": 2,
     "neonConfig": 2,
-    "query": 13
-   }
+    "query": 14
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "decision_view.js": {
    "imports": [
@@ -1537,16 +1573,20 @@
    }
   },
   "mcp.js": {
-   "literals": [],
-   "path_reads": [],
-   "outbound": [],
    "imports": [
     "./tools.js: callTool, listTools"
+   ],
+   "literals": [
+    "'tfai://instructions/current'",
+    "/^tfai:\\/\\/instructions\\/current\\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/",
+    "`/{company_id}`"
    ],
    "names": {
     "export": 1,
     "import": 1
-   }
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "package.json": {
    "dependencies": {
@@ -1642,16 +1682,17 @@
    "path_reads": []
   },
   "tools.js": {
-   "literals": [],
-   "path_reads": [],
-   "outbound": [],
    "imports": [
+    "./contracts.js: TYPES",
     "./intake.js: deskWakeOf, wakeRequestOf"
    ],
+   "literals": [],
    "names": {
     "export": 2,
-    "import": 1
-   }
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "util.js": {
    "literals": [
@@ -1686,6 +1727,7 @@
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
+    "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
    ],
    "literals": [
@@ -1714,7 +1756,7 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 20,
+    "import": 21,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2
@@ -2079,6 +2121,33 @@
     "`/settings\">Look at the settings</a></p></section>`",
     "`/view\" target=\"_blank\" rel=\"noopener noreferrer\">`",
     "`<a translate=\"no\" href=\"https://drive.google.com/file/d/`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "contracts.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "task_view.js": {
+   "imports": [
+    "./invoice_view.js: data, get, hidden, invoiceRefusal, select, text",
+    "./look.js: icon, notice, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/tasks\">All tasks</a></p><section class=\"panel\"><h2>Task `",
+    "`/tasks?task=`"
    ],
    "names": {
     "export": 5,

@@ -52,7 +52,7 @@ The company folder is the parent of the registered Inbox root, the main folder i
 
 `requirement_change` corrects the understanding or the effect, withdraws a line, or marks it absorbed in a release; the earlier text stays in the history. `requirement_list` returns the lines; the server instructions tell every AI host to read the active lines before work. A line holds for all companies or for one; a line of another company is not shown. A line has no authority: no function of the database reads it, so a line that tries to switch off a rule has no effect whatever its text. A text with a social insurance number is refused (`E-INPUT-PRIVATE`). Every addition and change is logged at once and copied into the Google Doc "Temporary Requirements".
 
-FU-12 (AI instruction file) stays with WP-07 and will read the same lines.
+FU-12 (AI instruction file) is WP-07 and reads the same lines (section 9).
 
 ### FU-39 Event log
 
@@ -678,3 +678,59 @@ One line per class, and one line per vehicle of class 10.1. The columns follow t
 **Page CPA**, one per company, in English and Chinese: the fiscal year, what is missing, what applies, the figures of the T2 draft in one table, the state of the package with links to the files, and the two buttons. The answers of FU-73 are entered on the page Registers. Fields: F-313 to F-354 of the companion field rule table.
 
 **Tools.** tax_worksheets gives the same to an AI host. cpa_package orders the package or the archive.
+
+## 9. WP-07: AI tasks, handover between assistants, packages, instructions and the contract of the tools
+
+Requirements: AI-001, AI-010, AI-012, AI-013, AI-014, AI-018, AI-021 to AI-024, AI-026, AI-029 to AI-033, SKL-001, SKL-002, SKL-005, SKL-008, NFR-018 and NFR-019. The units are FU-6, FU-12, FU-22 and FU-23 of FSD 1.0 with Annex B sections 7, 15, 25 and 26; their criteria in `TFAI_FSD_1.0_Acceptance_Criteria.csv` apply unchanged. This section says how they are built and where the build differs.
+
+### 9.1 The task (FU-6)
+
+A task holds everything the next assistant needs: company, period, purpose, the package and its version, the sources with their SHA-256, the rules and the version of the instructions at the start, the last checkpoint, the records it made, the steps outside the system, the open exceptions, the limits with what is used, and the history. `task_get` returns all of it. A chat history is never needed.
+
+| State | Meaning | Goes on with |
+|---|---|---|
+| OPEN | created, or opened again | `task_run_start` |
+| RUNNING | one assistant works, until the deadline | `task_checkpoint`, `task_switch_provider` |
+| WAITING_OPERATOR | only the user can answer the question | the answer (`task_restart`, or the page) |
+| TIMED_OUT, CANCELLED | stopped; what it made stays | `task_restart`, one attempt more |
+| DONE | finished with an outcome and a checked output | nothing |
+
+**Checkpoint.** Six lists that are always sent and may be empty: done, pending, assumptions, unconfirmed, open issues, evidence. Each checkpoint sets the deadline again.
+
+**Write control.** Every tool that writes for a company passes one gate in the database, before the tool runs and in the same transaction. A write that names a task carries the task version and a key. Under the lock of the task the gate checks in this order: state, deadline, version, pins, limits, records that wait for a check, steps of unknown outcome. A refusal is an answer, so its audit record `TASK_STALE_REJECTED` stays. After the write the task version is one higher and the answer is kept under the key; the same key with the same input gets the first answer again.
+
+**Records.** A proposal, reading, supplier document, workpaper, workpaper line or reconciliation made by a task belongs to it. While the task is open, running or waiting, a host writes to such a record only through the task (`E-TASK-CONTEXT-REQUIRED`). The user's own pages need no task. A switch, a stop, a time-out and the end raise the version of every record that is still open, so a result worked out before is refused with or without the task. After a switch or a restart the next assistant looks at each open record again and names it in `checked_records` before it uses it. A new version of the package marks the records the same way; the task itself goes on with the version it began with.
+
+**Steps outside the system.** The assistant announces a step with a key before it does it; `proceed` is true once. A lost answer is recorded as UNKNOWN and blocks the record it concerns, the steps that depend on it and the end of the task, for every caller. The user or an assistant looks at the other system and records what happened. Nothing is repeated on its own. Another task goes on.
+
+### 9.2 Packages (FU-22)
+
+Five packages come with the release: bills and receipts, statements, a month against the ledger, a payroll, the year for the CPA. A package names purpose, input and output schema, the checks of the database it rests on, its tools, dependencies, evidence, exceptions, sample outputs and limits; `SKILL.md` holds the text for both assistants. A task can use only the tools of its package (`E-SKILL-TOOL`), and it ends only with an output that fits the schema (`E-SKILL-OUTPUT`).
+
+An assistant can write a new version: another text, fewer tools, lower limits, more samples. The database tests the exact content: all fields present, every tool and check exists, not wider than the release, each sample passes or fails as it says. Only the user puts a version into use, on the page, after a passed test and with the changes shown. The version before stays in use until then. The five packages are put into use per company with one button.
+
+### 9.3 Instructions (FU-12)
+
+The instructions are the lines of the temporary requirements (FU-38). The version is the number of the last line the reader may see; every earlier version can be read again. They reach an assistant in three ways: in the text the server sends when it connects, as the resource `tfai://instructions/current` (with `/<company>` for one company), and with `instructions_get`. A task keeps the version it started with; `task_get` and `worklist` name the current one.
+
+A line for all companies holds no company name, no run of six digits, no amount of money and no e-mail address (`E-INSTRUCTIONS-COMPANY-DATA`). No line holds a credential (`E-INPUT-CREDENTIAL`). A line gives no permission: no function that decides reads it.
+
+### 9.4 One contract for every tool (NFR-019)
+
+The database holds the parameters of a tool and their types and gives the JSON Schema. `tools/build_contracts.py` writes one file per tool to `contracts/tools/` and the part the Worker needs; `--check` compares them. The schema goes into the digest that the Worker compares with the database at every call, so a changed parameter without a new Worker stops the service instead of failing silently.
+
+### 9.5 Page AI tasks
+
+In the menu, in English and Chinese: what waits for the user (a question, a step of unknown outcome, a time-out), all tasks, one task with everything the next assistant gets, the packages, the instructions. The user answers, records how a step ended, stops a task, opens it again and puts packages into use. The Worklist names the number of tasks that wait. Fields: F-355 to F-362.
+
+### 9.6 Differences from FSD 1.0
+
+| FSD 1.0 | Built | Reason |
+|---|---|---|
+| Annex B section 7 reuses `tfai_task`, `tfai_task_run`, `tfai_task_checkpoint` | Own tables `tfai_work_*`; the R0 tables and their rules stay | The R0 records belong to the frozen provider runtime, whose constraints do not fit a task without a run |
+| Annex B section 15: a file, later a Google Doc, imported by the agent | The lines of the temporary requirements, which the agent copies into the Google Doc "Temporary Requirements" | The Owner's order of 2026-12-24 made these lines the place for run-time instructions, written by the AI. Two sources would contradict each other |
+| Fields `issue_ref` and `absorb_by` of an entry | Not kept as fields; an absorbed line names the release | Follows from the line above |
+| Contract files as the source, the database compared with them | The database is the source, the files are generated and compared | One definition where the rule is enforced |
+| Refusal codes `E-STALE-VERSION` and `E-VER-STALE` for an old record version | `E-VER-STALE` | The code R0 already uses |
+
+**Going back.** Once a company has a task or a package for the assistants, the migration is not reversed (`E-HANDOFF-HISTORY`).

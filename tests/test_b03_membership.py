@@ -154,6 +154,7 @@ def test_clean_install_security_catalog(fx):
                      "tfai_deadline", "tfai_deadline_change", "tfai_calendar_setting", "tfai_todo_section", "tfai_todo_link", "tfai_todo_odd", "tfai_todo_state",  # WP-11 FU-60 to FU-63
                      "tfai_register_entry",  # WP-15 FU-64
                      "tfai_cpa_package",  # WP-16 FU-78
+                     "tfai_work_task", "tfai_work_checkpoint", "tfai_work_object", "tfai_work_operation", "tfai_work_call", "tfai_skill_test",  # WP-07 FU-6, FU-22
                      "tfai_recon_rules", "tfai_class_rules", "tfai_line_class",
                         "tfai_line_fx", "tfai_recon_run", "tfai_recon_item", "tfai_recon_member", "tfai_recon_decision",  # WP-05 FU-17
                      "tfai_supplier_document", "tfai_supplier_doc_class", "tfai_supplier_doc_proposal",  # WP-05 FU-19

@@ -400,7 +400,7 @@ def test_a_step_outside_the_system_is_done_once_and_an_unknown_end_blocks(hw):
     web(hw, "task_cancel", task_id=t["task_id"])
 
 
-@pytest.mark.req("TEN-001")
+@pytest.mark.req("CORE-001")
 def test_a_task_belongs_to_one_company(hw):
     a, b = hw["claude"], Host(hw, "Claude", "B")
     assert web(hw, "skill_release_activate", "B")["ok"]
