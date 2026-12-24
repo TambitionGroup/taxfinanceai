@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ledger_snapshot_status",
+ "title": "ledger_snapshot_status",
+ "description": "The ledger snapshots of the company: for each kind the current one with as-of, age in days and coverage, every report of the kind, and warnings for a snapshot older than the age limit (default 31 days) or a year-end trial balance or aging missing after the year ended.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  },
+  "max_age_days": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

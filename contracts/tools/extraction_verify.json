@@ -1,0 +1,68 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:extraction_verify",
+ "title": "extraction_verify",
+ "description": "The second reading of a bank or card statement that extraction_submit recorded. Call it with record_id alone first: it names the keys to read (head_keys, line_fields, the number of the first line). Then open the document again, read every value from the page and not from the first reading, and call it with kind, account_last4, currency and values [{key, value}], the lines numbered in printed order. When both readings agree, the balances add up and the statement continues the account, the reading is accepted and statement_import may use it without the user's confirmation. Otherwise the reasons are named: correct a wrong first reading with extraction_submit, import an earlier statement that is missing first, or ask the user to confirm on the Confirmation page. One second reading per record; afterwards record_id alone checks again.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "host": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "model": {
+   "type": "string"
+  },
+  "values": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "record_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "copy_file_id": {
+   "type": "string"
+  },
+  "observed_md5": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "account_last4": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "observed_sha256": {
+   "type": "string"
+  },
+  "observed_revision": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:payroll_settings_set",
+ "title": "payroll_settings_set",
+ "description": "Set the CRA remitter type of the company from a month on: QUARTERLY, REGULAR or ACCELERATED_1. Over MCP the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "remitter": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "effective_from": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

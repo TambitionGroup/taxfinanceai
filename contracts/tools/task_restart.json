@@ -1,0 +1,32 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_restart",
+ "title": "task_restart",
+ "description": "Open a work task again: with the answer of the user when it waits for one, else as another attempt, which counts against its limit. The sources and rules are taken as they are now, and open records of the task have to be checked again. Then start it with task_run_start.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "answer": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "source_ids": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "task_version": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:source_batch_open",
+ "title": "source_batch_open",
+ "description": "Open (idempotently) a registration batch after the Owner confirmed the batch plan for files in 20-Inbox. Arguments: batch_id (uuid chosen by the caller), note (optional).",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "note": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "batch_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

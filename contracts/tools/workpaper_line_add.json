@@ -1,0 +1,62 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:workpaper_line_add",
+ "title": "workpaper_line_add",
+ "description": "Add a source-linked or ASSUMPTION line; an edit supersedes the earlier line and resets its status.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "amount": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "category": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "tax_status": {
+   "type": "string"
+  },
+  "description": {
+   "type": "string"
+  },
+  "source_type": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "workpaper_id": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "assumption_text": {
+   "type": "string"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "supersedes_line_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

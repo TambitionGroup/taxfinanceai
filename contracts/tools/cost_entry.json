@@ -1,0 +1,53 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cost_entry",
+ "title": "cost_entry",
+ "description": "Draft one ledger entry for each month for the home, vehicle, toll and parking costs that the owner paid and the ledger does not hold: balanced lines and a reference for the memo. A cost with an open question is held back. The user enters it in the ledger; the next ledger export with that reference closes it. months: a list of YYYY-MM, all when left out. Over MCP the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "months": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "accounts": {
+   "type": "object"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "tax_account": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "other_account": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

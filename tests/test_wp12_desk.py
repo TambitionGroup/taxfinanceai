@@ -479,7 +479,7 @@ def test_company_folders_in_two_main_folders_stop_every_writing_with_one_fault(t
     assert not [r for r in _functions(inst) if "desk" in str(r)]
     assert inst.ok(a["owner"], "company_create", legal_name="60-Daily-Logs")["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 57 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 58 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
     # a requirement is in the user's own words: with one of them the tables stay
     inst.ok(a["owner"], "requirement_add", company_id=a["cid"], words="short answers", understanding="Answer in three lines.", effect="AT_ONCE")
     res = inst.manage("migrate", "--database", "operator", "banking", "0035_statement_accept", check=False)

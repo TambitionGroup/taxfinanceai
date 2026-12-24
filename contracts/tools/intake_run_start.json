@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:intake_run_start",
+ "title": "intake_run_start",
+ "description": "Start a Yearly-Intake run for one fiscal period of the selected company (mode HISTORICAL_FILED, CURRENT_YEAR, INCREMENTAL or RE_INTAKE; the retrieval window may start before the period). Registration and reading only: nothing is posted, paid or filed.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "mode": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "period_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_date": {
+   "type": "string"
+  },
+  "retrieve_to": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "retrieve_from": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

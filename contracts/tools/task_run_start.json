@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_run_start",
+ "title": "task_run_start",
+ "description": "Start a work task that is OPEN, with host_label (Claude or ChatGPT) and task_version. The answer has everything task_get gives. From then on every tool that writes a record for this task takes task_id, task_version from the last answer and a new idempotency_key. For an internal categorizing task: provider.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "provider": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

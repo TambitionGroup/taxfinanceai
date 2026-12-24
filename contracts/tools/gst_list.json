@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:gst_list",
+ "title": "gst_list",
+ "description": "GST/HST of a fiscal year: registration, methods with their start, each reporting period with its state, lines, due date and what changed after the return, records, the account with the CRA, bank lines that look like it, instalments, and the open problems. details true adds the documents behind each draft.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "details": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

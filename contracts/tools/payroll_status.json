@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:payroll_status",
+ "title": "payroll_status",
+ "description": "The payroll of the selected company: employees (last three digits only), settings, rate packs, periods with timesheets and findings, payslips, remittances with due dates, and what is open. period_id shows one period with every step of the calculation.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "year": {
+   "type": "integer"
+  },
+  "period_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

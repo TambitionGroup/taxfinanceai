@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:exception_raise",
+ "title": "exception_raise",
+ "description": "Raise an exception with a note: a catalogue code on a source, or REVIEW_REQUIRED on a source, statement, transaction line, extracted value or proposal with a risk (default MEDIUM). Returns the review date and what depends on the subject.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "code": {
+   "type": "string"
+  },
+  "note": {
+   "type": "string"
+  },
+  "risk": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "subject_id": {
+   "type": "string"
+  },
+  "subject_type": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

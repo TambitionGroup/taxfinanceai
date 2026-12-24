@@ -1,0 +1,89 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:payroll_opening_set",
+ "title": "payroll_opening_set",
+ "description": "The figures of a calendar year up to a date (until) from before this system did the payroll, amounts as text. Over MCP the user confirms them in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "ei": {
+   "type": "string"
+  },
+  "cpp": {
+   "type": "string"
+  },
+  "net": {
+   "type": "string"
+  },
+  "tax": {
+   "type": "string"
+  },
+  "cpp2": {
+   "type": "string"
+  },
+  "bonus": {
+   "type": "string"
+  },
+  "gross": {
+   "type": "string"
+  },
+  "until": {
+   "type": "string"
+  },
+  "benefit": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "bonus_f5": {
+   "type": "string"
+  },
+  "vacation": {
+   "type": "string"
+  },
+  "insurable": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "employee_id": {
+   "type": "string"
+  },
+  "employer_ei": {
+   "type": "string"
+  },
+  "pensionable": {
+   "type": "string"
+  },
+  "employer_cpp": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "employee_code": {
+   "type": "string"
+  },
+  "employer_cpp2": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "vacation_balance": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

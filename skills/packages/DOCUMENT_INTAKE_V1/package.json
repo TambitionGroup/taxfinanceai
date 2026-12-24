@@ -1,0 +1,224 @@
+{
+ "kind": "HOST",
+ "key": "DOCUMENT_INTAKE_V1",
+ "version": 1,
+ "purpose": "Read supplier bills, receipts, customer invoices, tax slips and ledger reports of a company from their documents.",
+ "input_schema": {
+  "type": "object",
+  "required": [
+   "source_ids"
+  ],
+  "additionalProperties": false,
+  "properties": {
+   "source_ids": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "maxItems": 200,
+    "minItems": 1
+   },
+   "period_id": {
+    "type": "string",
+    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+   }
+  }
+ },
+ "output_schema": {
+  "type": "object",
+  "required": [
+   "documents",
+   "not_read",
+   "problems"
+  ],
+  "additionalProperties": false,
+  "properties": {
+   "documents": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "source_id",
+      "kind",
+      "outcome"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "source_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "record_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "kind": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "outcome": {
+       "type": "string",
+       "enum": [
+        "REGISTERED",
+        "WAITS_FOR_USER",
+        "ALREADY_THERE"
+       ]
+      }
+     }
+    },
+    "maxItems": 500
+   },
+   "not_read": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "source_id",
+      "reason"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "source_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "reason": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      }
+     }
+    },
+    "maxItems": 500
+   },
+   "problems": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "what",
+      "evidence"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "what": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "evidence": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "record_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+     }
+    },
+    "maxItems": 500
+   }
+  }
+ },
+ "validators": [
+  "tfai_extract_validate",
+  "tfai_source_csv_check"
+ ],
+ "tools": [
+  "worklist",
+  "settings_get",
+  "source_list",
+  "source_get",
+  "exception_list",
+  "exception_raise",
+  "dependency_status",
+  "log_add",
+  "intake_request",
+  "intake_status",
+  "extraction_submit",
+  "extraction_get",
+  "supplier_document_register",
+  "supplier_document_classify",
+  "supplier_document_get",
+  "reference_register",
+  "ledger_report_import",
+  "trial_balance_import",
+  "mileage_record",
+  "expected_document_mark",
+  "coverage_report",
+  "invoice_list",
+  "invoice_reconcile"
+ ],
+ "dependencies": [
+  "The files are registered from the Inbox (intake_request)."
+ ],
+ "evidence": [
+  "The registered copy of each document with its SHA-256.",
+  "The place of each value on the page."
+ ],
+ "exceptions": [
+  "A page cannot be read.",
+  "The lines and the taxes do not add up to the total.",
+  "The same document number of the same supplier is there already.",
+  "The document belongs to another company."
+ ],
+ "budget": {
+  "calls": 800,
+  "retries": 5,
+  "minutes": 120
+ },
+ "data_categories": [
+  "SOURCE_TEXT",
+  "AMOUNTS",
+  "DESCRIPTIONS"
+ ],
+ "tests": [
+  {
+   "name": "one bill waits for the user",
+   "valid": true,
+   "output": {
+    "documents": [
+     {
+      "source_id": "11111111-1111-4111-8111-111111111111",
+      "kind": "SUPPLIER_INVOICE",
+      "outcome": "WAITS_FOR_USER"
+     }
+    ],
+    "not_read": [],
+    "problems": []
+   }
+  },
+  {
+   "name": "a document without its kind",
+   "valid": false,
+   "output": {
+    "documents": [
+     {
+      "source_id": "11111111-1111-4111-8111-111111111111",
+      "outcome": "REGISTERED"
+     }
+    ],
+    "not_read": [],
+    "problems": []
+   }
+  },
+  {
+   "name": "a name in place of the record",
+   "valid": false,
+   "output": {
+    "documents": [
+     {
+      "source_id": "bill.pdf",
+      "kind": "RECEIPT",
+      "outcome": "REGISTERED"
+     }
+    ],
+    "not_read": [],
+    "problems": []
+   }
+  }
+ ]
+}

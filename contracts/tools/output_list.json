@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:output_list",
+ "title": "output_list",
+ "description": "The reports there are, and every version made for the selected company with its state, folder and files.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "report": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

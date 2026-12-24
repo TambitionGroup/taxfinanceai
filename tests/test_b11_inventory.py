@@ -39,6 +39,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "checklist_ontario",  # B-14
     "delivery_prepare", "delivery_attest", "delivery_get", "delivery_list",  # B-15
     "task_switch_provider",  # B-17
+    "task_checkpoint", "task_cancel", "task_restart", "task_operation", "instructions_get", "skill_test", "skill_release_activate",  # WP-07
     "settings_change_list",  # B-18 (read-only after WP-01)
     "settings_get", "settings_submit", "settings_confirm", "settings_value_confirm",  # WP-01 (FU-4, FU-28)
     "cpa_authorization_record", "cpa_authorization_list", "cpa_authorization_draft",  # WP-01 (FU-23)

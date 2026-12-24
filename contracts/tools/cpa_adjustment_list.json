@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cpa_adjustment_list",
+ "title": "cpa_adjustment_list",
+ "description": "The CPA adjustments of the company or of one fiscal period, each with its kind, state, lines or amount, the correction request of a BOOK one and the workpaper line of a TAX_ONLY one.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "period_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_date": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

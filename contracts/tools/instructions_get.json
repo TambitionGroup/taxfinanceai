@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:instructions_get",
+ "title": "instructions_get",
+ "description": "The current instructions of the user as a numbered version: the active temporary requirements for all companies, and with company_id also those of that company. version gives an earlier one. A running task keeps the version it began with; the next one takes the current version.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}

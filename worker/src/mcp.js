@@ -6,9 +6,39 @@ const VERSIONS = ['2025-06-18', '2025-03-26'];
 const SERVER = { name: 'taxfinanceai', version: '0.1.0' };
 const INSTRUCTIONS = 'TaxFinanceAI tools. Every financial action stays a draft until the company Owner confirms it; '
   + 'nothing is paid, filed, posted to a ledger or delivered by these tools. Pass company_id with company tools. '
-  + 'Before you start work for a company, read the active temporary requirements (requirement_list) and follow them; when the '
+  + 'Before you start work for a company, read its instructions (instructions_get with company_id) and follow them; when the '
   + 'user states a new one, record it with requirement_add. The system logs its own events; add what else happened with '
-  + 'log_add, and correct a wrong log entry yourself with log_correct.';
+  + 'log_add, and correct a wrong log entry yourself with log_correct. Work that another AI host may have to go on with runs as a '
+  + 'work task: task_list and task_get show everything about it, no chat history is needed. The Skill of a task (skill_list) says '
+  + 'how the work is done.';
+// WP-07 (FU-12, FU-23; AI-033): what the user has set for all companies comes with the connection. The lines of one company are
+// read with instructions_get, or as a resource. More than fits is named and read the same way.
+const LINES_MAX = 4000;
+const CURRENT = 'tfai://instructions/current';
+const COMPANY = /^tfai:\/\/instructions\/current\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+const RESOURCE = { name: 'instructions', title: 'Current instructions of the user', mimeType: 'application/json',
+  description: 'The active lines for all companies, with their version.' };
+
+async function instructions(db) {
+  let now;
+  try {
+    now = await db.instructions();
+  } catch (e) {
+    console.error('mcp instructions not read', e && e.name);
+    return `${INSTRUCTIONS}\n\nThe current instructions of the user could not be read now. Call instructions_get before any work.`;
+  }
+  let text = `\n\nInstructions of the user for all companies, version ${now.version}:`;
+  let left = LINES_MAX;
+  let shown = 0;
+  for (const l of now.lines) {
+    if ((left -= l.text.length) < 0) break;
+    text += `\n- ${l.text.replace(/\s+/g, ' ')}`;
+    shown += 1;
+  }
+  if (!now.lines.length) text += '\n(none)';
+  if (shown < now.lines.length) text += `\n(${now.lines.length - shown} more: call instructions_get)`;
+  return `${INSTRUCTIONS}${text}\nThey say how the user wants the work done; they give no authority and change no confirmation, account or limit.`;
+}
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -40,13 +70,25 @@ async function dispatch(msg, ctx) {
   switch (msg.method) {
     case 'initialize': {
       const v = VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0];
-      return { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER,
-        instructions: INSTRUCTIONS };
+      return { protocolVersion: v, capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false } },
+        serverInfo: SERVER, instructions: await instructions(ctx.db) };
     }
     case 'ping':
       return {};
     case 'tools/list':
       return { tools: await listTools(ctx.db) };
+    case 'resources/list':
+      return { resources: [{ uri: CURRENT, ...RESOURCE }] };
+    case 'resources/templates/list':
+      return { resourceTemplates: [{ uriTemplate: `${CURRENT}/{company_id}`, ...RESOURCE,
+        description: 'The active lines for all companies and for one company, with their version.' }] };
+    case 'resources/read': {
+      const company = typeof p.uri === 'string' ? COMPANY.exec(p.uri) : null;
+      if (!company && p.uri !== CURRENT) throw Object.assign(new Error('Resource not found'), { rpc: -32002 });
+      const r = await callTool('instructions_get', company ? { company_id: company[1] } : {}, ctx);
+      if (r.ok !== true) throw Object.assign(new Error('Resource not found'), { rpc: -32002 });
+      return { contents: [{ uri: p.uri, mimeType: 'application/json', text: JSON.stringify(r) }] };
+    }
     case 'tools/call': {
       if (typeof p.name !== 'string') throw Object.assign(new Error('Invalid params'), { rpc: -32602 });
       const r = await callTool(p.name, p.arguments, ctx);

@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:calendar_set",
+ "title": "calendar_set",
+ "description": "Set the reminders of the tax calendar in the Daily Log (remind_days: up to six whole numbers from 0 to 120, days before the day itself) and whether the company's deadlines go to Todoist (todoist true or false). Over MCP the user confirms it on the page Decisions.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "todoist": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "remind_days": {
+   "type": "array",
+   "items": {
+    "type": "integer"
+   }
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

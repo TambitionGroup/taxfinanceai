@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reset_request",
+ "title": "reset_request",
+ "description": "Start a reset, archive or deletion request for the selected company (scope COMPANY only; web app with a sign-in of the last five minutes). The company is frozen for changes until the request ends; the next nightly backup records its snapshot.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "basis": {
+   "type": "string"
+  },
+  "scope": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

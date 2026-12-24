@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:close_checklist",
+ "title": "close_checklist",
+ "description": "The close checklist of a fiscal period, or of one month of it (month YYYY-MM): source coverage, each bank and card reconciliation, the opening baseline, the year-end trial balance, AR and AP aging, the CPA adjustments and package, and the open HIGH and CRITICAL exceptions, each with its state and evidence; the year status, the next transitions with the items that block them, the history and the checklist hash.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "month": {
+   "type": "string"
+  },
+  "period_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_date": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

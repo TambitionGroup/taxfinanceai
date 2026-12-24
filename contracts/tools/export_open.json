@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:export_open",
+ "title": "export_open",
+ "description": "Owner: freeze an export of the company to its Google Drive export folder: the database package and the inventory of every source, in one state. The Owner-run export writer then copies them and the read-only verifier reads every copy back. Returns export_id and counts.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

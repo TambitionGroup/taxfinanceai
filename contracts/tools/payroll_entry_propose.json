@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:payroll_entry_propose",
+ "title": "payroll_entry_propose",
+ "description": "Draft the ledger entry of a final payroll period as a proposal, with accounts of the newest trial balance; it then goes through validation and the approval of the user like every proposal. Nothing is entered in the ledger.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "period_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "cra_account": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "wages_account": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "net_pay_account": {
+   "type": "string"
+  },
+  "vacation_account": {
+   "type": "string"
+  },
+  "employer_cost_account": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

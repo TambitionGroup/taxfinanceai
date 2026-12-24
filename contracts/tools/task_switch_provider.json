@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_switch_provider",
+ "title": "task_switch_provider",
+ "description": "Take over a work task from another host on the word of the user: host_label of the new host and task_version. The task version goes up, so a late write of the earlier host is refused; checkpoint, limits and records stay, and open records have to be checked again. For an internal categorizing task: provider.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "provider": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

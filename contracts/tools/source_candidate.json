@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:source_candidate",
+ "title": "source_candidate",
+ "description": "Record a candidate: an Inbox original and its server-side copy in 30-Processed. A candidate is a claim and cannot be used until the Owner runs the verifier. Arguments: batch_id, inbox_file_id, copy_file_id, name, media_type (text/csv, text/plain or application/pdf), kind (optional).",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "name": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "batch_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "media_type": {
+   "type": "string"
+  },
+  "copy_file_id": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "inbox_file_id": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

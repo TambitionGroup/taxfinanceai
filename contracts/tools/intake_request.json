@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:intake_request",
+ "title": "intake_request",
+ "description": "Ask the automation agent to register the files in the selected company's Drive Inbox (scope INBOX, INSTALLATION_UNASSIGNED for a common parent, or YEARLY:<year>). A second request for the same scope joins the open one. Registration only: nothing is posted, paid or filed.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "entry": {
+   "type": "string"
+  },
+  "scope": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

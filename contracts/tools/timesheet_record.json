@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:timesheet_record",
+ "title": "timesheet_record",
+ "description": "Record the hours of a scanned or photographed timesheet, or correct one. rows: a list with one object for each day of the period: date, regular, overtime, holiday, vacation, unpaid (hours as text). Copy what is written; ask when it cannot be read. Over MCP the user confirms the hours in the web app. A completed workbook is read by the system itself.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "rows": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "timesheet_id": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:transfer_pair",
+ "title": "transfer_pair",
+ "description": "Pair two own-account lines as a TRANSFER or CARD_SETTLEMENT (never an expense).",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "line_a": {
+   "type": "string"
+  },
+  "line_b": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

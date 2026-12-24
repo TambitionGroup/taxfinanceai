@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:drive_root_request",
+ "title": "drive_root_request",
+ "description": "Name a Google Drive folder as the selected company's Inbox or Processed root. The automation agent reads the folder and registers it at its next run if it overlaps no other root.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "root": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "folder_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_run_result_manual",
+ "title": "task_run_result_manual",
+ "description": "Write the result of a MANUAL run from the JSON response the user uploaded as a source (same guards as task_run_result)",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "epoch": {
+   "type": "string"
+  },
+  "run_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

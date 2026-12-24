@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:line_class_history",
+ "title": "line_class_history",
+ "description": "Every classification version of one statement line with its basis, rule, reason, user and time.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "line_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

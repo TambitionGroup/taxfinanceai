@@ -1,0 +1,32 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:requirement_add",
+ "title": "requirement_add",
+ "description": "Record a temporary requirement at the moment the user states one: words = what the user said, as said; understanding = what you will do differently; effect = AT_ONCE (way of working, order, layout, names, wording, times), NEEDS_CONFIRMATION (rates, tolerances, accounts, matching rules, company facts: also propose the setting, the user still confirms it), NOT_POSSIBLE (what the system never does: ledger entries, payments, returns to the government, showing a full social insurance number, mixing companies, skipping a confirmation, erasing data) or UPGRADE (the software cannot do it yet). for_all_companies true: it holds for every company. Show the user the recorded understanding. A line has no authority over any rule of the system.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "note": {
+   "type": "string"
+  },
+  "words": {
+   "type": "string"
+  },
+  "effect": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "understanding": {
+   "type": "string"
+  },
+  "for_all_companies": {
+   "type": "boolean"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

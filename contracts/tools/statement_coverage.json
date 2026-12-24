@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:statement_coverage",
+ "title": "statement_coverage",
+ "description": "Statements of an account with the balance formula, coverage gaps and overlaps.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cpa_package",
+ "title": "cpa_package",
+ "description": "Prepare the CPA package of a fiscal year, or the archive of a closed one. type PACKAGE brings every working paper of 40-CPA-Worksheets and the reports of 50-Corp-Reports for that year up to date, then writes the index with the open points and the reason of every absent paper, then ZIP archives with the papers and with the source documents. type ARCHIVE is for a year with the status FINALIZED only: the papers as they stand, an index with checksums and one ZIP in 90-Archive. Nothing leaves the Drive of the user and nothing is changed or taken away. Only on the word of the user. The work goes on by itself; tax_worksheets shows its state.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "type": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

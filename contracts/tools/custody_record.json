@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:custody_record",
+ "title": "custody_record",
+ "description": "Custody status event: the Owner attests COMPLETE with an evidence source, or records an INCOMPLETE gap.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "gap": {
+   "type": "string"
+  },
+  "status": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "export_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "evidence_source_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

@@ -1,0 +1,32 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reset_confirm",
+ "title": "reset_confirm",
+ "description": "Second confirmation of a verified request: the company's legal name typed exactly, the backup set and preview hash, and a sign-in of the last five minutes. The company's data is compared with the snapshot first; then, in one transaction, a reset clears the company's records (the company and its access stay), a deletion clears them and closes the company, and an archive makes it read-only. The reset log keeps every step.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "set_id": {
+   "type": "string"
+  },
+  "confirm": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "request_id": {
+   "type": "string"
+  },
+  "typed_name": {
+   "type": "string"
+  },
+  "preview_sha256": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

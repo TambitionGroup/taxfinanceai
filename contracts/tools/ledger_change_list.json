@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ledger_change_list",
+ "title": "ledger_change_list",
+ "description": "The ledger correction requests of the company (optionally of one state), each with its token, instructions and the history of its states with the comparison that observed it.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "state": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:payslip_return",
+ "title": "payslip_return",
+ "description": "Compare a final payslip that came back into the payroll folder as another document with the calculated one. figures: gross, vacation, cpp, cpp2, ei, tax, net exactly as printed, as text. A match makes the line final, a difference is listed. Over MCP the user confirms the figures in the web app. The unchanged PDF of the system needs no reading.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "figures": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "pay_line_id": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

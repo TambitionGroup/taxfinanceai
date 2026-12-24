@@ -54,6 +54,13 @@ export function database(query, binding, channelKey) {
       if (!r.ok) throw Object.assign(new Error(r.code), { rpc: -32000 });
       return r.tools;
     },
+    // WP-07 (FU-12): the version and the active lines of the instructions for all companies
+    async instructions() {
+      const rows = await query('SELECT public.tfai_api_tools_bound($1::jsonb) AS r', [b]);
+      const r = rows[0].r;
+      if (!r.ok || !r.instructions) throw Object.assign(new Error(r.code), { rpc: -32000 });
+      return r.instructions;
+    },
     async signin(subjectSha256, email) {
       const rows = await query('SELECT public.tfai_api_signin_bound($1::jsonb, $2, $3, $4) AS r',
         [b, 'GOOGLE', subjectSha256, email]);

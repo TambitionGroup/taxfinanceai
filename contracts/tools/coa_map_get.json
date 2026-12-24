@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:coa_map_get",
+ "title": "coa_map_get",
+ "description": "The account map of the company from its newest chart-of-accounts export: every account with code, name, type, active and GIFI code (and whether the code is the export's or the user's), the snapshot it comes from, and the GIFI coverage: how many accounts have a code and which do not.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

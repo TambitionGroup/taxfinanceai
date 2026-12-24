@@ -7,6 +7,7 @@
     "bk_run",
     "compliance",
     "company_row",
+    "work_task",
     "skill",
     "validity",
     "source_use",
@@ -131,6 +132,10 @@
     "root_request": {
       "key": "hashtextextended('tfai-root-request:' || company, 0)",
       "exclusive_by": "tfai_drive_root_request_do (WP-02 drive_root_request: one pending request per company and role); tfai_agent_setup (OD-080, the requests of a set-up), after tfai_intake_bound"
+    },
+    "work_task": {
+      "key": "hashtextextended('tfai-work-task:' || company, 0)",
+      "exclusive_by": "tfai_work_create_do (WP-07 task_create: the task number of a company). The write control tfai_work_gate and the task tools lock the rows of the tasks concerned, in the order of their ids, after the company lock and before any lock the called tool takes"
     },
     "register": {
       "key": "hashtextextended('tfai-register:' || company, 0)",

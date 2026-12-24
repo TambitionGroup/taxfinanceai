@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:line_fx_record",
+ "title": "line_fx_record",
+ "description": "Record the foreign-currency evidence of one statement line, with a reason and where it was read: the transaction currency and amount of a line in the functional currency, or the functional-currency settlement of a line in a foreign currency. Each record is a new version; the next reconciliation run uses it.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "reason": {
+   "type": "string"
+  },
+  "line_id": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "evidence": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "txn_amount": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "txn_currency": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "functional_amount": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

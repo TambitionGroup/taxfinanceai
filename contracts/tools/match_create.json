@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:match_create",
+ "title": "match_create",
+ "description": "Manually match two items; a non-zero difference stays UNRESOLVED with an exception.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "left_id": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "right_id": {
+   "type": "string"
+  },
+  "left_type": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "right_type": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

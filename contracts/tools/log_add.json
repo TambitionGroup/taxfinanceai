@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:log_add",
+ "title": "log_add",
+ "description": "Write one entry into the event log at the moment something happens that the system does not record itself: kind = EVENT, REMINDER, FAULT or UPGRADE_REQUEST. The system logs its own events. No amounts, account numbers or personal numbers: name the record instead.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "text": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "for_all_companies": {
+   "type": "boolean"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

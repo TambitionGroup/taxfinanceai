@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:log_correct",
+ "title": "log_correct",
+ "description": "Correct a wrong log entry yourself as soon as you find it: entry_no, text = what is right, reason. The wrong entry stays readable. An entry about a confirmed figure or a ledger entry is refused (E-LOG-CONFIRMED): propose the change of the figure to the user.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "text": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "entry_no": {
+   "type": "integer"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

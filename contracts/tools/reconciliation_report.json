@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reconciliation_report",
+ "title": "reconciliation_report",
+ "description": "The reconciliation report of one bank or card account for one month (YYYY-MM) from its latest reconciliation run: statement closing, ledger balance with its snapshot date and age, counts and amounts per result class, timing differences, bank-only and ledger-only items, the foreign-currency section and the unexplained difference; COMPLETE only at 0.00 with every line valued, STALE when the inputs changed since the run.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "month": {
+   "type": "string"
+  },
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

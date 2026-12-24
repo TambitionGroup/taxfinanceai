@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:checklist_ontario",
+ "title": "checklist_ontario",
+ "description": "Ontario CCPC/HST evidence checklist for a tax year: official sources, missing facts, short period, CPA review flags and invoice arithmetic; never a tax figure.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "facts": {
+   "type": "object"
+  },
+  "payees": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "invoices": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "tax_year": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}
