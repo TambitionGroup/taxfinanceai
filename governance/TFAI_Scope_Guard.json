@@ -1532,6 +1532,7 @@
     "'/app/intake/cancel'",
     "'/app/intake/request'",
     "'/app/intake/setup'",
+    "`/`",
     "`/inbox\">`",
     "`<a href=\"https://drive.google.com/drive/folders/`"
    ],
@@ -1712,6 +1713,7 @@
   },
   "web.js": {
    "imports": [
+    "./areas_view.js: areasHtml",
     "./ask.js: CHIPS, answer",
     "./calendar_view.js: calendarHtml, calendarPost",
     "./costs_view.js: costsHtml, costsPost, costsQuery",
@@ -1720,7 +1722,7 @@
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost, gstQuery",
-    "./home_view.js: heroHtml, homeHtml, homeScript, matters",
+    "./home_view.js: heroHtml, homeHtml, homeScript, matters, yearOf",
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
     "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
@@ -1745,7 +1747,7 @@
     "'/app/callback'",
     "'/app/callback'",
     "'https://docs.google.com'",
-    "/^\\/app\\/([a-z0-9/-]*(\\?[a-z]+=[a-z0-9-]+)?|\\?company=[0-9a-f-]{36}&on=[a-z]+)$/",
+    "/^\\/app\\/([a-z0-9/-]*(\\?[a-z]+=[a-z0-9-]+)?|\\?company=[0-9a-f-]{36}&(on=[a-z]+|end=[0-9-]{10}))$/",
     "/^\\/app\\/c\\/([0-9a-f-]{36})\\//",
     "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
     "`/`",
@@ -1760,9 +1762,9 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 21,
+    "import": 22,
     "pathname": 2,
-    "searchParams": 8,
+    "searchParams": 9,
     "trace": 2
    },
    "outbound": [],
@@ -1839,7 +1841,7 @@
    ],
    "names": {
     "addEventListener": 3,
-    "export": 19,
+    "export": 20,
     "import": 8
    },
    "outbound": [],
@@ -2035,7 +2037,7 @@
     "`/invoices?side=EXPENSE&amp;year=`"
    ],
    "names": {
-    "export": 5,
+    "export": 7,
     "import": 3,
     "searchParams": 1
    },
@@ -2107,7 +2109,7 @@
     "`/registers?year=`"
    ],
    "names": {
-    "export": 7,
+    "export": 8,
     "import": 3,
     "searchParams": 1
    },
@@ -2128,7 +2130,7 @@
     "`<a translate=\"no\" href=\"https://drive.google.com/file/d/`"
    ],
    "names": {
-    "export": 5,
+    "export": 8,
     "import": 3,
     "searchParams": 1
    },
@@ -2158,6 +2160,27 @@
     "export": 5,
     "import": 3,
     "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "areas_view.js": {
+   "imports": [
+    "./costs_view.js: CAR, HOME",
+    "./cpa_view.js: BLOCKED, STAGE, STATE",
+    "./home_view.js: handover, plural",
+    "./look.js: icon, money, when, words",
+    "./register_view.js: REPORT",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/`",
+    "`/app/c/`",
+    "`/settings\">Look at the settings</a></p></section>`"
+   ],
+   "names": {
+    "export": 1,
+    "import": 6
    },
    "outbound": [],
    "path_reads": []
@@ -2213,6 +2236,7 @@
     "'/'",
     "'/'",
     "'/'",
+    "'/'",
     "'/agent/v1/'",
     "'/body.pdf'",
     "'/body.txt'",
@@ -2243,7 +2267,7 @@
    ],
    "names": {
     "ContentService": 2,
-    "Drive": 11,
+    "Drive": 12,
     "DriveApp": 2,
     "LockService": 2,
     "PropertiesService": 4,

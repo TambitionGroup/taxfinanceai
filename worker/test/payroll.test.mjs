@@ -204,6 +204,12 @@ test('remittance type, opening figures and reports', async () => {
     t = await send(t, 'report', {}, { has: `value="${report}"` });
     assert.match(said(t), /being written to Google Drive/);
   }
+  // OD-115: the button of the area Payroll on Home orders the register of the fiscal year shown there
+  const home = await answer(await worker.fetch(new Request(`${ORIGIN}/app/?company=${FX.a}&end=2027-05-31`, { headers: { cookie: `__Host-tfai_s=${FX.token}` } }), env, ctx), 200);
+  assert.ok(home.includes('<strong>Fiscal year to 2027-05-31</strong>'));
+  assert.deepEqual(fields(home, 'report', 'value="PAYROLL_REGISTER"').filter(([k]) => k !== 'csrf'), [['company_id', FX.a], ['report', 'PAYROLL_REGISTER'], ['year', '2027'], ['period_end', '2027-05-31']]);
+  t = await send(home, 'report', {}, { has: 'value="PAYROLL_REGISTER"' });
+  assert.match(said(t), /being written to Google Drive/);
 });
 
 test('an unknown form does nothing; the number and the key are in no page and in no database call', async () => {

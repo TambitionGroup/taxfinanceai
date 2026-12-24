@@ -7,7 +7,7 @@ import { data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
 
 const DATE_RE = /^2[01][0-9]{2}-[01][0-9]-[0-3][0-9]$/;
 const FILE_ID = /^[A-Za-z0-9_-]{1,200}$/;
-const STATE = { CALCULATED: 'Every answer is there. The draft is worked out.', CPA_CONFIRMATION_REQUIRED: 'Answers are missing. The tax is worked out once they are there.', UNSUPPORTED: 'The tax of this year is not worked out here. The CPA does it.' };
+export const STATE = { CALCULATED: 'Every answer is there. The draft is worked out.', CPA_CONFIRMATION_REQUIRED: 'Answers are missing. The tax is worked out once they are there.', UNSUPPORTED: 'The tax of this year is not worked out here. The CPA does it.' };
 const YEAR = { OPEN: 'Open', INTAKE_COMPLETE: 'Documents complete', RECONCILED: 'Reconciled', CPA_PACKAGE_READY: 'Ready for the CPA', FINALIZED: 'Finished: the return is filed' };
 const TB = { OK: 'Debits and credits agree', NO_TRIAL_BALANCE: 'No trial balance of the last day of the fiscal year', TB_OTHER_DAY: 'The trial balance is of another day', TB_UNEQUAL: 'Debits and credits differ' };
 const APPLIES = { APPLICABLE: 'Applies', NOT_APPLICABLE: 'Does not apply', UNCERTAIN: 'Not certain yet', YES: 'Applies', NO: 'Does not apply' };
@@ -17,10 +17,10 @@ const OUTCOME = { NOT_NEEDED: 'Not needed', PREPARED: 'Prepared', FILED_BY_CPA: 
 const COMPARE = { EQUAL: 'Equal', ROUNDING: 'Equal, rounded', DIFFERENT: 'Different', NOT_FILED: 'Not on the return', NOT_CALCULATED: 'Not worked out here' };
 const BASIS = { FILED: 'Filed', ASSESSED: 'Assessed' };
 const FORM = { GIFI: 'GIFI code', T2: 'T2', S1: 'Schedule 1', S5: 'Schedule 5', S8: 'Schedule 8' };
-const STAGE = { COLLECT: 'The papers are being written', INDEX: 'The index is being written', ZIP: 'The ZIP files are being written', DONE: 'Finished', FAILED: 'Not finished' };
+export const STAGE = { COLLECT: 'The papers are being written', INDEX: 'The index is being written', ZIP: 'The ZIP files are being written', DONE: 'Finished', FAILED: 'Not finished' };
 const TYPE = { PACKAGE: 'CPA package', ARCHIVE: 'Archive of the year' };
 const PAPER = { WRITTEN: 'Written', SUPERSEDED: 'Written', REQUESTED: 'Being written', FAILED: 'Failed', LEFT_OUT: 'Left out' };
-const BLOCKED = { 'E-OUTPUT-NO-AGENT': 'No automation agent is bound to this company, so nothing can be written to Google Drive.', 'E-OUTPUT-NO-FOLDERS': 'The folders of the company in Google Drive are not known yet. Run the Inbox once.',
+export const BLOCKED = { 'E-OUTPUT-NO-AGENT': 'No automation agent is bound to this company, so nothing can be written to Google Drive.', 'E-OUTPUT-NO-FOLDERS': 'The folders of the company in Google Drive are not known yet. Run the Inbox once.',
   'E-OUTPUT-LAYOUT': 'The folders of the company in Google Drive have another layout.' };
 const CODES = { 'E-PACKAGE-YEAR': 'only a finished year goes to the archive', 'E-PACKAGE-EMPTY': 'there is nothing to archive for this year yet: prepare the CPA package first', 'E-PACKAGE-TYPE': 'this is not right', 'E-OUTPUT-YEAR': 'the settings have no such fiscal year',
   'E-PACKAGE-FILE': 'a file of the package was changed or taken away in Google Drive; put its earlier content back in Google Drive, from the versions of the file or from the trash, then order again; the papers of the CPA package itself are also written anew when you prepare the package again', 'E-OUTPUT-CHECKSUM': 'a file arrived in Google Drive with other content; order it again' };
