@@ -805,7 +805,6 @@ DECLARE
   v_idx text; v_zip text;
   v_members jsonb; v_docs jsonb; v_zips jsonb; v_gaps jsonb;
   v_wait boolean; v_code text;
-  n int;
 BEGIN
   FOR v_id IN SELECT x.id FROM public.tfai_cpa_package x WHERE x.company_id = ANY (p_companies) AND x.closed_at IS NULL ORDER BY x.id LOOP
     BEGIN
@@ -830,7 +829,7 @@ BEGIN
           SELECT * INTO o FROM public.tfai_output x WHERE x.company_id = k.company_id AND x.id = k.index_id;
           EXIT WHEN o.state = 'REQUESTED';
           IF o.state = 'FAILED' THEN PERFORM public.tfai_refuse(o.code, '{}'::jsonb); END IF;
-          v_zips := '[]'::jsonb; n := 0;
+          v_zips := '[]'::jsonb;
           -- the papers; the index goes into the first ZIP
           FOR z IN
             WITH RECURSIVE m AS (
@@ -861,7 +860,7 @@ BEGIN
           VALUES (k.company_id, NULL, 'SYSTEM', CASE k.type WHEN 'ARCHIVE' THEN 'CPA_ARCHIVE_DONE' ELSE 'CPA_PACKAGE_DONE' END, 'cpa_package:' || k.id, jsonb_build_object('year', v_year, 'period_end', per.end_date, 'missing', jsonb_array_length(k.gaps)));
         END IF;
       END LOOP;
-    EXCEPTION WHEN SQLSTATE 'TFA01' OR data_exception OR integrity_constraint_violation THEN
+    EXCEPTION WHEN SQLSTATE 'TFA01' OR data_exception OR integrity_constraint_violation OR syntax_error_or_access_rule_violation THEN  -- one package that fails stops no other order
       v_code := CASE WHEN SQLSTATE = 'TFA01' AND SQLERRM ~ '^E-[A-Z0-9-]{1,60}$' THEN SQLERRM ELSE 'E-PACKAGE-STEP' END;
       UPDATE public.tfai_cpa_package SET stage = 'FAILED', code = v_code, closed_at = public.tfai_clock() WHERE id = v_id AND closed_at IS NULL RETURNING * INTO k;
       INSERT INTO public.tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail) VALUES (k.company_id, NULL, 'SYSTEM', 'CPA_PACKAGE_FAILED', 'cpa_package:' || v_id, jsonb_build_object('code', v_code));

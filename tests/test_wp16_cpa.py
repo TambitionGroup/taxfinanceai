@@ -10,11 +10,17 @@ from decimal import Decimal as D
 import psycopg
 import pytest
 
-from .test_wp01_settings import account, profile
-from .test_wp02_intake import at
+from .test_wp01_settings import account
+from .test_wp02_intake import ag, at, ok
 from .test_wp05_chain import csv_import
+from .test_wp05_match import world
+from operations import bk_agent_client as sig
+
+from .b19_world import Books
 from .h2 import fid
 from .test_wp06_cpa import activate_template, pdf_reading, record, workpaper
+from .test_wp09a_backup import binding_of, register_agent
+from .test_wp12_desk import _functions, _head, nxt_output, place
 from .test_wp13_invoices import buy, export, run, web
 from .test_wp15_registers import bad, made, paper, put
 
@@ -453,3 +459,147 @@ def test_the_six_new_kinds_refuse_what_cannot_be(tw):
     r = w["inst"].web_call(w["bk"].owner, "register_set", company_id=w["bk"].cid, entries=[{"kind": "TAX_LINE", "item_id": b, "reason": "Wrong line", "values": {"year_end": "2025-12-31", "form": "S8", "code": "201", "amount": "1.00", "basis": "FILED"}}])
     assert a != b and (r["code"], r["field"], r["rule"]) == ("E-REGISTER-RULE", "code", "ALREADY_THERE")
     assert bad(w, "ASSOCIATE", name="Other Example Inc", relation="ASSOCIATED", number="12345")[1] == "number"
+
+
+# ---------------------------------------------------------------- the package and the archive
+@pytest.fixture
+def desk(tw, monkeypatch):
+    """The agent of this installation: it finds the folders and writes what waits."""
+    from . import test_wp12_desk as desk
+    monkeypatch.setattr(desk, "call", lambda w, method, body: ag(w, method, body, when=TODAY))
+    if "cred" not in tw:
+        tw.update(cred=sig.parse_code(register_agent(tw["inst"], "k4-wp16", authority=False)), binding=binding_of(tw["inst"]), main=fid("main"), drive={})
+        place(tw, {"cid": tw["bk"].cid, "owner": tw["bk"].owner, "home": fid("home"), "roots": {}})
+    return tw
+
+
+def drive(w, fail=None):
+    """The agent writes every order that waits. fail: {kind: code} of a file that cannot be written. Returns the orders by name."""
+    done = {}
+    while True:
+        try:
+            o = nxt_output(w)
+        except AssertionError:
+            return done
+        o["report"] = w["inst"].sql("SELECT report FROM tfai_output WHERE id = %s", [o["output_id"]])[0][0]
+        o["spec"] = json.loads(o["spec"])
+        done[o["name"]] = o
+        if fail and o["report"] in fail:
+            ok(ag(w, "agent_desk_ack", {"output": {"output_id": o["output_id"], "code": fail[o["report"]]}}, when=TODAY))
+            continue
+        files = []
+        for f in o["formats"]:
+            data = f"synthetic {o['output_id']} {f}".encode()
+            if f == "ZIP":  # what goes in is compared with its checksum first
+                for m_ in o["spec"]["members"]:
+                    assert m_["file_id"] not in w["drive"] or hashlib.sha256(w["drive"][m_["file_id"]]).hexdigest() == m_["sha256"], m_
+            files.append({"format": f, "file_id": fid(f.lower()), "name": f"{o['name']}.{f.lower()}", "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "folder_id": o["folder_id"]})
+            w["drive"][files[-1]["file_id"]] = data
+        res = ok(ag(w, "agent_desk_ack", {"output": {"output_id": o["output_id"], "spec_sha256": o["spec_sha256"], "totals": o["totals"], "archived": [{"file_id": x["file_id"], "state": "MOVED"} for x in (o["archive"] or {}).get("files", [])], "files": files}}, when=TODAY))
+        assert res["state"] == "WRITTEN", (o["name"], res)
+
+
+@pytest.mark.req("CLS-003")
+def test_one_order_leads_to_the_papers_the_index_and_the_zip_files(desk):
+    w = desk
+    drive(w)
+    r = web(w, "cpa_package", fiscal_year=Y)
+    assert (r["type"], r["stage"], r["running"], r.get("blocked")) == ("PACKAGE", "COLLECT", False, None)
+    assert web(w, "cpa_package", fiscal_year=Y)["package_id"] == r["package_id"]  # one at a time: the running one is shown
+    done = drive(w)
+    r = calc(w)["packages"][0]
+    assert (r["stage"], r["complete"], r["missing"]) == ("DONE", True, []), r
+    order = [o["report"] for o in done.values()]
+    assert order.index("CPA_INDEX") == len(order) - 3 and order[-2:] == ["CPA_ZIP", "CPA_ZIP"]
+    # the index: every file with its checksum, every absent paper with its reason
+    index = next(o for o in done.values() if o["report"] == "CPA_INDEX")["spec"]
+    contents = {x["name"]: x["rows"] for x in index["sheets"]}["Contents"]
+    assert "Every paper that the year needs is here. Papers left out are listed with the reason." in index["lines"]
+    assert all(hashlib.sha256(b"").hexdigest() != x[4] and len(x[4]) == 64 and not x[5] for x in contents if x[2]) and all(x[5] for x in contents if not x[2])
+    assert {x[2].rsplit(".", 1)[1] for x in contents if x[2] and "Trial balance" in x[1]} == {"csv", "pdf", "xlsx"}
+    assert {("Loans and leases 2026", "No data of this kind for the year"), ("GST-HST return", "Not prepared yet for this year")} <= {(x[1], x[5]) for x in contents}
+    # the ZIP of the papers holds the index first and each written file once; the documents go in byte for byte
+    papers, docs = [m_["path"] for m_ in done["00 CPA package 2026-12-31 v1"]["spec"]["members"]], done["00 CPA package 2026-12-31 documents 1 v1"]["spec"]["members"]
+    assert papers[0].startswith("A Index/") and len(papers) == len(set(papers)) == 2 + sum(1 for x in contents if x[2])
+    kept = dict(w["inst"].sql("SELECT coalesce(b.copy_file_id, y.copy_file_id), coalesce(b.copy_sha256, y.blob_sha256) FROM tfai_source_record y LEFT JOIN tfai_custody_binding b ON b.source_id = y.id WHERE y.company_id = %s", [w["bk"].cid]))
+    assert all(kept[d["file_id"]] == d["sha256"] for d in docs) and "Registers and slips/2027-03-10 resolution.pdf" in [d["path"] for d in docs]
+    assert {d["path"].split("/")[0] for d in docs} == {"Bank and card statements", "Ledger exports", "Supplier invoices", "Registers and slips", "CPA documents and references"}
+    assert all(d["sha256"] and d["size"] for d in docs)
+    assert not [p_ for p_ in papers + [d["path"] for d in docs] if "SIN" in p_ or "70-Employee" in p_]
+
+
+@pytest.mark.req("CLS-003")
+def test_a_changed_document_stops_the_zip_and_an_early_order_says_what_is_missing(desk):
+    w = desk
+    drive(w)
+    n = w["inst"].sql("SELECT count(*) FROM tfai_output")[0][0]
+    web(w, "cpa_package", fiscal_year=Y)
+    assert drive(w) == {} and calc(w)["packages"][0]["stage"] == "DONE" and w["inst"].sql("SELECT count(*) FROM tfai_output")[0][0] == n  # nothing changed: nothing is written again
+    put(w, "TAX_YEAR", **{**ANSWERS, "donations_claimed": "1400.00"})
+    web(w, "cpa_package", fiscal_year=Y)
+    for _ in range(3):  # the agent compared a member with its checksum: they differ
+        drive(w, fail={"CPA_ZIP": "E-PACKAGE-MEMBER"})
+        w["inst"].sql("UPDATE tfai_output SET tried_at = tried_at - interval '11 minutes' WHERE state = 'REQUESTED'")
+    r = calc(w)["packages"][0]
+    assert (r["stage"], r["code"]) == ("FAILED", "E-PACKAGE-MEMBER") and "complete" not in r
+    web(w, "cpa_package", fiscal_year=2027)
+    drive(w)
+    r = calc(w, 2027)["packages"][0]
+    assert r["stage"] == "DONE" and r["complete"] is False and "TRIAL_BALANCE" in [x["report"] for x in r["missing"]]
+    assert any(x.startswith("NOT COMPLETE. Missing: ") for x in w["inst"].sql("SELECT spec FROM tfai_output WHERE report = 'CPA_INDEX' AND fiscal_year = 2027")[0][0]["lines"])
+
+
+@pytest.mark.req("CLS-002")
+@pytest.mark.req("FA-008")
+def test_a_closed_year_keeps_its_papers_and_its_archive(desk):
+    w = desk
+    r = w["inst"].web_call(w["bk"].owner, "cpa_package", company_id=w["bk"].cid, fiscal_year=Y, type="ARCHIVE")
+    assert (r["ok"], r["code"]) == (False, "E-PACKAGE-YEAR")  # an open year has no archive
+    r = w["inst"].web_call(w["bk"].owner, "cpa_package", company_id=w["bk"].cid, fiscal_year=2025, type="ARCHIVE")
+    assert (r["ok"], r["code"]) == (False, "E-PACKAGE-EMPTY")
+    web(w, "output_request", report="FIXED_ASSETS", fiscal_year=2025)
+    web(w, "output_request", report="CCA_SCHEDULE", fiscal_year=2025)
+    drive(w)
+    r = web(w, "cpa_package", fiscal_year=2025, type="ARCHIVE")
+    done = drive(w)
+    assert calc(w, 2025)["packages"][0]["stage"] == "DONE" and [o["report"] for o in done.values()] == ["ARCHIVE_INDEX", "ARCHIVE_ZIP"]
+    index, zip_ = (o["spec"] for o in done.values())
+    assert any("Keep until 2031-12-31" in x for x in index["lines"]) and all(o["path"] == "90-Archive/2025" for o in done.values())
+    first = {m_["path"]: m_["sha256"] for m_ in zip_["members"]}
+    assert len(first) == 6 and sum(p_.startswith("40-CPA-Worksheets/2025/") for p_ in first) == 2
+    # a finding after the close: version 2 of the paper; version 1 goes to 90-Archive and the archive keeps it
+    shed = w["inst"].sql("SELECT item_id::text FROM tfai_register_now(%s, 'ASSET') WHERE content ->> 'name' = 'Shelf'", [w["bk"].cid])[0][0]
+    put(w, "ASSET", item=shed, reason="Invoice found", cost="650.00")
+    web(w, "output_request", report="CCA_SCHEDULE", fiscal_year=2025)
+    done = drive(w)
+    v = w["inst"].sql("SELECT version_no, state, files -> 0 ->> 'archived' FROM tfai_output WHERE report = 'CCA_SCHEDULE' AND fiscal_year = 2025 ORDER BY 1")
+    assert v == [(1, "SUPERSEDED", "MOVED"), (2, "WRITTEN", None)] and [o["archive"]["path"] for o in done.values()] == ["90-Archive/2025"]
+    assert w["inst"].sql("SELECT count(*) FROM tfai_output WHERE report = 'ARCHIVE_ZIP' AND state = 'WRITTEN' AND spec -> 'members' = %s::jsonb", [json.dumps(zip_["members"])]) == [(1,)]
+    assert calc(w, 2025)["year_state"] == "FINALIZED"
+
+
+def test_the_tools_stay_inside_their_company_and_the_log_names_each_package(desk):
+    w = desk
+    other = Books(w["inst"], "OTH")
+    r = w["inst"].web_call(other.owner, "tax_worksheets", company_id=other.cid)
+    assert r["ok"] and not r.get("packages") and "Aspen" not in json.dumps(r)
+    r = w["inst"].web_call(other.owner, "tax_worksheets", company_id=w["bk"].cid, fiscal_year=Y)
+    assert not r["ok"], r
+    for a in ({"fiscal_year": 1999}, {"fiscal_year": "x"}, {"fiscal_year": Y, "period_end": "2026-06-30"}):
+        assert w["inst"].web_call(w["bk"].owner, "cpa_package", company_id=w["bk"].cid, **a)["code"] in ("E-OUTPUT-YEAR", "E-INPUT")
+    assert w["inst"].web_call(w["bk"].owner, "cpa_package", company_id=w["bk"].cid, fiscal_year=Y, type="FILE")["code"] in ("E-PACKAGE-TYPE", "E-INPUT")
+    log = {c for c, in w["inst"].sql("SELECT DISTINCT code FROM tfai_event_log WHERE company_id = %s AND code LIKE 'CPA_%%'", [w["bk"].cid])}
+    assert {"CPA_PACKAGE_DONE", "CPA_ARCHIVE_DONE"} <= log, log
+    fault = w["inst"].sql("SELECT kind, text FROM tfai_event_log WHERE company_id = %s AND text LIKE '%%E-PACKAGE-MEMBER%%' ORDER BY id", [w["bk"].cid])
+    assert fault and {k for k, _ in fault} == {"FAULT"}, fault
+
+
+def test_the_migration_is_reversible_and_history_stops_it(tw, tmp_path_factory, bootstrapped):
+    with pytest.raises(AssertionError, match="E-CPA-HISTORY|E-REGISTER-HISTORY"):
+        tw["inst"].manage("migrate", "--database", "operator", "banking", "0042_corp_reports")
+    inst = world(tmp_path_factory, "cparev")
+    now, functions = _head(inst), _functions(inst)
+    inst.manage("migrate", "--database", "operator", "banking", "0042_corp_reports")
+    assert _head(inst) == 57
+    inst.manage("migrate", "--database", "operator", "--noinput")
+    assert _head(inst) == now == 57 and _functions(inst) == functions
