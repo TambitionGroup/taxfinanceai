@@ -7,7 +7,10 @@
  "type": "object",
  "properties": {
   "names": {
-   "type": "string"
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
   },
   "owner": {
    "type": "string"
@@ -22,7 +25,7 @@
    "type": "string"
   },
   "accounts": {
-   "type": "string"
+   "type": "object"
   },
   "company_id": {
    "type": "string"
@@ -31,10 +34,10 @@
    "type": "string"
   },
   "ontario_90": {
-   "type": "string"
+   "type": "boolean"
   },
   "opening_km": {
-   "type": "string"
+   "type": "object"
   },
   "description": {
    "type": "string"

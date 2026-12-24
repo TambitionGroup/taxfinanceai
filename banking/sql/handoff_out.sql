@@ -149,8 +149,7 @@ $a$'tax_worksheets', 'cpa_package',
 $a$'name', t.name, 'description', t.description, 'read_only', t.read_only) ORDER BY t.name), '[]')
            FROM public.tfai_tool t))$a$,
 $a$'name', t.name, 'description', t.description, 'read_only', t.read_only, 'input_schema', public.tfai_tool_schema(t.name)) ORDER BY t.name), '[]')
-           FROM public.tfai_tool t),
-           'instructions', public.tfai_instructions_json(NULL, public.tfai_instructions_version(NULL)))$a$],
+           FROM public.tfai_tool t))$a$],
     ['public.tfai_contract_digest()',
 $a$t.locks_company::text, t.description)$a$,
 $a$t.locks_company::text, t.description, coalesce(t.params::text, ''), t.types::text)$a$],
@@ -390,6 +389,8 @@ UPDATE public.tfai_tool t SET types = e.value FROM jsonb_each($types${
  "transaction_list": {"account_id": {"type": "string"}, "state": {"type": "string"}},
  "transfer_pair": {"line_a": {"type": "string"}, "line_b": {"type": "string"}},
  "trial_balance_import": {"columns": {"type": "object"}},
+ "vehicle_rate_set": {"year": {"type": "integer"}},
+ "vehicle_set": {"accounts": {"type": "object"}, "names": {"items": {"type": "string"}, "type": "array"}, "ontario_90": {"type": "boolean"}, "opening_km": {"type": "object"}},
  "workpaper_conclude": {"line_id": {"type": "string"}, "note": {"type": "string"}},
  "workpaper_create": {"period_end": {"type": "string"}, "period_start": {"type": "string"}, "template_id": {"type": "string"}, "title": {"type": "string"}},
  "workpaper_export": {"workpaper_id": {"type": "string"}},

@@ -320,7 +320,9 @@ AS $fn$
          CASE o.object_type WHEN 'PROPOSAL' THEN p.status WHEN 'EXTRACTION_RECORD' THEN CASE WHEN r.state <> 'ACTIVE' THEN 'SUPERSEDED' WHEN public.tfai_work_open(t.company_id, o.object_type, o.object_id) THEN 'UNCONFIRMED' ELSE 'CONFIRMED' END
            ELSE CASE WHEN public.tfai_work_open(t.company_id, o.object_type, o.object_id) THEN 'DRAFT' ELSE 'RECORDED' END END,
          public.tfai_work_open(t.company_id, o.object_type, o.object_id),
-         t.state <> 'DONE' AND (o.needs_check OR o.checked_skill_version_id <> public.tfai_work_skill_now(t.company_id, o.checked_skill_version_id)), o.made_at_version
+         -- nothing is left to check on a record that is closed and that nothing may rest on (rejected, withdrawn, replaced)
+         t.state <> 'DONE' AND (o.needs_check OR o.checked_skill_version_id <> public.tfai_work_skill_now(t.company_id, o.checked_skill_version_id))
+           AND (public.tfai_work_open(t.company_id, o.object_type, o.object_id) OR public.tfai_work_usable(t.company_id, o.object_type, o.object_id)), o.made_at_version
     FROM public.tfai_work_object o
     LEFT JOIN public.tfai_proposal p ON o.object_type = 'PROPOSAL' AND p.company_id = o.company_id AND p.id = o.object_id
     LEFT JOIN public.tfai_extraction_record r ON o.object_type = 'EXTRACTION_RECORD' AND r.company_id = o.company_id AND r.id = o.object_id
@@ -836,7 +838,6 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
-  c_uuid constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
   v_app boolean := public.tfai_call_kind() IS NOT DISTINCT FROM 'APP';
   v_with boolean := p ? 'task_id' AND NOT (p_tool = 'extraction_submit' AND NOT public.tfai_work_is(p_company, p ->> 'task_id'));
   v_ids uuid[];
@@ -853,7 +854,9 @@ DECLARE
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   UPDATE public.tfai_work_task SET writing_txid = NULL WHERE company_id = p_company AND writing_txid = txid_current();
-  SELECT coalesce(array_agg(DISTINCT s.v::uuid), '{}') INTO v_ids FROM (SELECT j #>> '{}' v FROM jsonb_path_query(p - ARRAY['task_id', 'company_id'], 'lax $.**') j WHERE jsonb_typeof(j) = 'string') s WHERE s.v ~ c_uuid;
+  -- every record the call names, in any form the database takes as an id (capital letters too)
+  SELECT coalesce(array_agg(DISTINCT CASE WHEN pg_input_is_valid(s.v, 'uuid') THEN s.v::uuid END), '{}') INTO v_ids
+    FROM (SELECT j #>> '{}' v FROM jsonb_path_query(p - ARRAY['task_id', 'company_id'], 'lax $.**') j WHERE jsonb_typeof(j) = 'string') s WHERE pg_input_is_valid(s.v, 'uuid');
   -- AI-031: a record with a step of unknown outcome takes no write, from anyone, until the outcome is known
   IF EXISTS (SELECT 1 FROM public.tfai_work_operation q WHERE q.company_id = p_company AND q.state = 'UNKNOWN' AND q.object_id = ANY (v_ids)) THEN
     RETURN public.tfai_work_refusal(p_company, p_user, NULL, p_tool, p, 'E-OPERATION-UNKNOWN', 'RECORD'); END IF;
@@ -895,7 +898,7 @@ BEGIN
     IF o.open AND x.state = 'WAITING_OPERATOR' THEN RETURN public.tfai_work_refusal(p_company, p_user, x, p_tool, p, 'E-TASK-WAITING', 'WAITING_OPERATOR'); END IF;
     IF o.open AND x.state IN ('OPEN', 'RUNNING') THEN RETURN public.tfai_work_refusal(p_company, p_user, x, p_tool, p, 'E-TASK-CONTEXT-REQUIRED', CASE WHEN v_with THEN 'OTHER_TASK' ELSE 'TASK' END); END IF;
     -- a record of an ended task is an ordinary record; a proposal checks its own version, the other kinds are checked here
-    IF o.open AND o.object_type <> 'PROPOSAL' AND o.object_id::text IN (SELECT e.value #>> '{}' FROM jsonb_each(p) e WHERE jsonb_typeof(e.value) = 'string') THEN
+    IF o.open AND o.object_type <> 'PROPOSAL' AND EXISTS (SELECT 1 FROM jsonb_each(p) e WHERE jsonb_typeof(e.value) = 'string' AND CASE WHEN pg_input_is_valid(e.value #>> '{}', 'uuid') THEN (e.value #>> '{}')::uuid = o.object_id END) THEN
       IF (p ->> 'object_version') IS DISTINCT FROM o.object_version::text THEN RETURN public.tfai_work_refusal(p_company, p_user, x, p_tool, p, 'E-VER-STALE', 'OBJECT_VERSION'); END IF;
       v_top := v_top || o.object_id;
     END IF;

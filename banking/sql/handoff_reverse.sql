@@ -74,8 +74,7 @@ $a$'tax_worksheets', 'cpa_package',
 $a$'tax_worksheets', 'cpa_package') THEN$a$],
     ['public.tfai_api_tools_bound(jsonb)',
 $a$'name', t.name, 'description', t.description, 'read_only', t.read_only, 'input_schema', public.tfai_tool_schema(t.name)) ORDER BY t.name), '[]')
-           FROM public.tfai_tool t),
-           'instructions', public.tfai_instructions_json(NULL, public.tfai_instructions_version(NULL)))$a$,
+           FROM public.tfai_tool t))$a$,
 $a$'name', t.name, 'description', t.description, 'read_only', t.read_only) ORDER BY t.name), '[]')
            FROM public.tfai_tool t))$a$],
     ['public.tfai_contract_digest()',

@@ -40,3 +40,22 @@
 9. The list of the instructions with their outcome for a release record is read with `requirement_list`. No tool writes the release record.
 10. An assistant whose connection was made before the upgrade may not know the new parameters. Its writes without a task work as before; its writes to a record of a running task are refused.
 11. Once a company has a task or a package for the assistants, the migration is not reversed (`E-HANDOFF-HISTORY`).
+12. A task that still runs under a package, rule or source that changed is not repaired in place: it is ended or cancelled and opened again.
+13. An assistant can record the user's answer itself when it opens a task again. The page shows it under "Your answers" and does not say who wrote it.
+14. A reading or working paper made by a task needs its version in every later call of an assistant, also after the task is done.
+
+## 4. Builder evidence
+
+Synthetic data only, PostgreSQL 17, one builder machine. The whole suite ran in three parts at commit `33b4b44`. Result: 1,977 tests, 1,966 passed, 3 skipped, 8 failed. Seven failures were in the product files or in tests that did not know the new tools: the release manifest did not list the five packages, four reversibility tests and two source scans did not know the new column, descriptions and generated types. They are corrected in the commit after `33b4b44`, and these seven and the tests of the changed parts passed there. The eighth, `test_coverage_declarations_match_the_collected_markers`, needs the whole suite in one run and is checked by the CI run of the pull request. The whole suite was not run again on this machine after the corrections; the CI run does that.
+
+One internal review by a second model was made on `33b4b44`. It is not independent verification. Corrected after it:
+
+| Finding | Correction | Test |
+|---|---|---|
+| A record named with its id in capitals or without hyphens passed the write control (blocking) | The ids of a call are compared as ids and not as text | `test_wp07_handoff.py` |
+| Two vehicle tools had no types for four parameters | Types added; contracts made again | `test_wp07_handoff.py`, `tool_inputs.test.mjs` |
+| A record that was already refused or withdrawn held up the end of its task | Only a record that is open or usable is still to be checked | `test_a_rejected_record_does_not_hold_up_the_end_of_a_task` |
+| The page gave the wrong next step for a stale task | New text in both languages | `lang.test.mjs` |
+| The Worker read the instructions outside its one way to call a tool | It calls `instructions_get` like every tool | `mcp_instructions.test.mjs` |
+
+The limits 12 to 14 are the findings that stay open.

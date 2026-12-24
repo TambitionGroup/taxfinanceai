@@ -7,7 +7,7 @@
  "type": "object",
  "properties": {
   "year": {
-   "type": "string"
+   "type": "integer"
   },
   "reason": {
    "type": "string"

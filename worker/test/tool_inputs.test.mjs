@@ -12,7 +12,7 @@ const NAMES = ['checklist_ontario', 'classification_rule_set', 'event_confirm', 
   'extraction_verify', 'figure_attest', 'fiscal_period_list', 'knowledge_get', 'ledger_change_request', 'ledger_report_import',
   'ledger_snapshot_status', 'mapping_create', 'match_resolve', 'profile_set', 'proposal_create', 'proposal_revise',
   'reconciliation_rules_set', 'settings_confirm', 'settings_submit', 'skill_draft', 'task_create', 'task_run_result',
-  'trial_balance_import'];
+  'trial_balance_import', 'vehicle_rate_set', 'vehicle_set'];
 const contract = (name) => JSON.parse(readFileSync(new URL(`../../contracts/tools/${name}.json`, import.meta.url), 'utf8'));
 const schemaOf = (name) => Object.fromEntries(['type', 'properties', 'required', 'additionalProperties'].map((k) => [k, contract(name)[k]]).filter(([, v]) => v !== undefined));
 const typed = (name) => Object.entries(listed.get(name).properties).filter(([, p]) => p.type !== 'string');

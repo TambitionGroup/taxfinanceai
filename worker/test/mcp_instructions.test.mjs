@@ -6,7 +6,7 @@ import { handleMcp } from '../src/mcp.js';
 
 const init = async (instructions) => {
   const r = await handleMcp(new Request('https://k2.example/mcp', { method: 'POST',
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) }), { db: { instructions }, cred: {} });
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) }), { db: { call: async (tool) => { assert.equal(tool, 'instructions_get'); return { ok: true, ...await instructions() }; } }, cred: {} });
   return (await r.json()).result;
 };
 const line = (text) => ({ requirement_no: 1, text });
@@ -28,4 +28,5 @@ test('AI-033 a database that does not answer is said plainly; the connection sti
   const r = await init(async () => { throw new Error('down'); });
   assert.ok(r.instructions.includes('could not be read now. Call instructions_get before any work.'));
   assert.equal(r.serverInfo.name, 'taxfinanceai');
+  assert.ok((await init(async () => ({ ok: false, code: 'E-AUTH' }))).instructions.includes('could not be read now.'));
 });

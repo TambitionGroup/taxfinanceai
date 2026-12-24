@@ -72,8 +72,8 @@ AI-013,R1b,WP-07,,tests/test_wp07_hosts.py::test_there_and_back_again_nothing_is
 AI-014,R1b,WP-07,banking/sql/handoff_run.sql,tests/test_wp07_handoff.py::test_a_changed_source_or_rule_stops_the_task
 AI-018,R1b,WP-07,banking/sql/handoff_base.sql,tests/test_wp07_handoff.py::test_a_task_goes_from_claude_to_chatgpt_with_nothing_but_the_task
 AI-019,R1b,WP-08,,tests/test_wp07_handoff.py::test_a_task_goes_from_claude_to_chatgpt_with_nothing_but_the_task
-AI-021,R1b,WP-07,,tests/test_wp07_handoff.py::test_a_record_of_a_running_task_is_written_only_through_it;tests/test_wp07_handoff.py::test_a_task_past_its_time_takes_no_write_and_keeps_what_it_made;tests/test_wp07_handoff.py::test_a_write_and_a_stop_in_both_orders
-AI-022,R1b,WP-07,,tests/test_wp07_hosts.py::test_a_result_that_comes_after_the_switch_changes_nothing
+AI-021,R1b,WP-07,,tests/test_wp07_handoff.py::test_a_reading_of_an_ended_task_needs_its_version_however_its_id_is_written;tests/test_wp07_handoff.py::test_a_record_of_a_running_task_is_written_only_through_it;tests/test_wp07_handoff.py::test_a_task_past_its_time_takes_no_write_and_keeps_what_it_made;tests/test_wp07_handoff.py::test_a_write_and_a_stop_in_both_orders
+AI-022,R1b,WP-07,,tests/test_wp07_handoff.py::test_a_rejected_record_does_not_hold_up_the_end_of_a_task;tests/test_wp07_hosts.py::test_a_result_that_comes_after_the_switch_changes_nothing
 AI-023,R1b,WP-07,banking/sql/handoff_run.sql,tests/test_wp07_handoff.py::test_a_changed_source_or_rule_stops_the_task;tests/test_wp07_handoff.py::test_a_task_past_its_time_takes_no_write_and_keeps_what_it_made;tests/test_wp07_hosts.py::test_what_an_older_package_made_is_checked_again
 AI-024,R1b,WP-07,,tests/test_wp07_handoff.py::test_the_limits_of_a_task_hold_across_hosts_and_attempts
 AI-026,R1b,WP-07,,tests/test_wp07_hosts.py::test_each_host_has_a_connection_of_its_own

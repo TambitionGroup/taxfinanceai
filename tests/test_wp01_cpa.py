@@ -165,6 +165,9 @@ def test_no_k3_function_tool_view_or_web_code_reads_the_record():
                 # Exactly this one class row is exempt.
                 assert text.count(BACKUP_CLASS_ROW) == 1, rel
                 text = text.replace(BACKUP_CLASS_ROW, "")
+            if rel == "worker/src/contracts.js":  # WP-07: the generated types of the arguments, one row for each tool
+                text, n = re.subn(r"(?m)^  cpa_authorization_(?:record|draft): \{[^{}]*\},\n", "", text)
+                assert n, rel
             assert not pattern.search(text), rel
 
 

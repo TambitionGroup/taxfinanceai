@@ -64,7 +64,7 @@ function taskHtml(ctx, t) {
   return `<p><a href="/app/c/${ctx.id}/tasks">All tasks</a></p><section class="panel"><h2>Task ${e(t.task_no)}: ${data(t.purpose)}</h2><p><strong>${says(STATE[t.state] ?? words(t.state))}</strong></p>`
     + `<p>${skillName(t.skill?.key)}${t.host_label ? `, <span>assistant</span> ${data(t.host_label)}` : ''}${t.period ? `, <span>period</span> ${data(t.period.label)}` : ''}</p>`
     + (t.state === 'WAITING_OPERATOR' ? `<p>${data(t.question)}</p>${ctx.form('answer', `${ctx.of(t)}<div class="fields">${text('answer', 'Your answer', { max: 2000 })}</div>`, 'Answer', 'yes')}` : '')
-    + (t.outcome ? `<p>${data(t.outcome)}</p>` : '') + (t.pin_changed && !over ? notice('A document, a rule or the package of this task has changed since it began. Open it again to go on with the new ones.', 'warn') : '')
+    + (t.outcome ? `<p>${data(t.outcome)}</p>` : '') + (t.pin_changed && !over ? notice('A document, a rule or the package of this task has changed since it began, so nothing more can be recorded in it. Ask your AI assistant to go on with the new ones.', 'warn') : '')
     + (t.state === 'OPEN' ? `<p>Tell your AI assistant: go on with task ${e(t.task_no)}.</p>` : '')
     + `<div class="row">${['RUNNING', 'CANCELLED', 'TIMED_OUT'].includes(t.state) ? ctx.form('restart', ctx.of(t), 'Open it again', 'refresh', true) : ''}</div>`
     + (['OPEN', 'RUNNING', 'WAITING_OPERATOR'].includes(t.state) ? `<details><summary>Stop this task</summary>${ctx.form('stop', `${ctx.of(t)}<div class="fields">${text('reason', 'Reason', { max: 500, optional: true })}</div>`, 'Stop it', 'no', true)}</details>` : '')
