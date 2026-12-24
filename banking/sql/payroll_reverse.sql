@@ -5,9 +5,10 @@
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_pay_line WHERE state IN ('FINAL', 'REOPENED'))
+  IF EXISTS (SELECT 1 FROM public.tfai_employee)
+     OR EXISTS (SELECT 1 FROM public.tfai_pay_line WHERE state IN ('FINAL', 'REOPENED'))
      OR EXISTS (SELECT 1 FROM public.tfai_user_decision d JOIN public.tfai_user_decision_tool k ON k.tool = d.tool WHERE k.delivered_by = 'WP-14') THEN
-    RAISE EXCEPTION 'E-PAYROLL-HISTORY: final pay lines or decisions of the user exist; the WP-14 migration is not reversed';
+    RAISE EXCEPTION 'E-PAYROLL-HISTORY: employees, final pay lines or decisions of the user exist; the WP-14 migration is not reversed';
   END IF;
 END
 $guard$;
@@ -38,6 +39,16 @@ DECLARE
   f text;
   d text;
   pairs text[] := ARRAY[
+    ['public.tfai_output_order(uuid, bigint, text, int, text, jsonb)',
+$a$BEGIN
+  IF p_report NOT IN ('EMPLOYEE_LIST', 'T4_DRAFTS') THEN  -- text of a document never becomes a mark for an employee's number
+    p_spec := replace(p_spec::text, '{{SIN:', '{ {SIN:')::jsonb;
+    v_totals := public.tfai_output_totals(p_spec);
+    v_sha := encode(sha256(convert_to(p_spec::text, 'UTF8')), 'hex');
+  END IF;
+  SELECT * INTO k FROM public.tfai_output_kinds() x WHERE x.report = p_report;$a$,
+$a$BEGIN
+  SELECT * INTO k FROM public.tfai_output_kinds() x WHERE x.report = p_report;$a$],
     ['public.tfai_log_rule(text, jsonb)',
 $a$      ('EMPLOYEE_RECORDED', 'EVENT', true, 'Employee ' || coalesce(d ->> 'code', '') || ' recorded, version ' || coalesce(d ->> 'version', '') || '.'),
       ('EMPLOYEE_SIN_SET', 'EVENT', false, 'The private number of employee ' || coalesce(d ->> 'code', '') || ' was recorded, encrypted.'),
@@ -60,7 +71,7 @@ $a$      ('EMPLOYEE_RECORDED', 'EVENT', true, 'Employee ' || coalesce(d ->> 'cod
 $a$      ('OUTPUT_WRITTEN', 'EVENT', false, 'Report written: ' || coalesce(d ->> 'name', '') || '.'),$a$],
     ['public.tfai_agent_desk_next(uuid)',
 $a$          'files', v_old.files) END);
-      IF strpos(o.spec::text, '{{SIN:') > 0 THEN  -- the ciphertext; only the Worker can read it
+      IF o.report IN ('EMPLOYEE_LIST', 'T4_DRAFTS') AND strpos(o.spec::text, '{{SIN:') > 0 THEN  -- the ciphertext; only the Worker can read it
         v_output := v_output || jsonb_build_object('secrets', (SELECT coalesce(jsonb_agg(jsonb_build_object('employee_id', e.id, 'cipher', e.sin_cipher, 'key', e.sin_key) ORDER BY e.code), '[]'::jsonb)
           FROM public.tfai_employee e WHERE e.company_id = o.company_id AND e.sin_cipher IS NOT NULL AND strpos(o.spec::text, '{{SIN:' || e.id || '}}') > 0));
       END IF;

@@ -37,6 +37,8 @@
 5. Accelerated remitter threshold 2 is not supported.
 6. No oracle of a CPA was available: AT-043 and AT-044 are run against figures published by the CRA and against the packet's own arithmetic. They are not executed for acceptance.
 7. A loss of `SIN_KEY` means typing the numbers again; there is no rotation command.
+8. `cpp_months` stays on the employee record until it is changed. A part year, such as the year of the 18th birthday, needs 12 again from January 1; the T4 draft points it out, the calculation does not.
+9. `output_request` for the employee list and the T4 drafts needs no confirmation. Its answer holds no number, but an AI host that can also open Google Drive can open the file.
 
 ## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
 
@@ -52,3 +54,11 @@ Builder evidence only, not independent testing. The continuous integration run o
 | `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers` | It compares with the tests collected in one run, so it cannot pass in a run in parts | Covered by the CI run |
 
 The complete suite was not run again locally after the correction of the eight functions; the CI run of the pull request is that run.
+
+## 5. Builder review of update 3, round 1 (2026-12-24)
+
+A second model read the six packets of update 3. This is part of the builder's work, not an independent review. Corrected in this packet, each with a test unless it says otherwise:
+
+- **A number in the wrong report.** Text of a document that looked like the place for an employee's number, `{{SIN:<employee id>}}`, was filled in when that text stood in any report, for example in the description of a ledger row. Now the place works in the employee list and the T4 drafts only, and such text in every other report stays text.
+- **CPP after an exemption.** An employee who was exempt and contributes again kept 0 months, so no CPP was deducted. The months are now 12.
+- The reverse of the migration also stops while an employee is recorded.
