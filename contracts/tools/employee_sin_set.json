@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:employee_sin_set",
+ "title": "employee_sin_set",
+ "description": "Web app only: keep the encrypted social insurance number the user typed on the payroll page. An AI host is refused (E-USER-ACTION-REQUIRED).",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "key": {
+   "type": "string"
+  },
+  "last3": {
+   "type": "string"
+  },
+  "cipher": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "employee_id": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,62 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ledger_report_import",
+ "title": "ledger_report_import",
+ "description": "Import a ledger report export (GL_DETAIL, AR_AGING, AP_AGING or CHART_OF_ACCOUNTS) from a registered ledger CSV as a dated snapshot: columns names the export's header of each field; the as-of date comes from the export's heading or the call. The same export again changes nothing; an older as-of never becomes current. For a report that is a PDF, pass record_id and kind only: the LEDGER_EXPORT reading of extraction_submit whose table has the columns date, account, description, debit, credit, balance (GL_DETAIL: dates as YYYY-MM-DD, the account on every row, the opening balance, total and closing balance rows kept, undated, above and below the rows of their account; a total of the whole report with the account Grand total, of a page Page total, of a section Subtotal); party, document, date, due, current, days_1_30, days_31_60, days_61_90, days_over_90, total (AR_AGING, AP_AGING; every total row kept, named as printed); or code, name, type, active, gifi (CHART_OF_ACCOUNTS). Leave out a column the report does not print. An account is written the same way in every report: its code, or its name when the ledger prints no codes. Call it before asking the user to confirm: it checks the figures first and answers E-VALUE-UNCONFIRMED when only the confirmation is missing. For a CSV: date_format when its dates are not YYYY-MM-DD (%m/%d/%Y, %d/%m/%Y, %d-%m-%Y, %Y/%m/%d, %Y%m%d); period_start, the first day of a GL_DETAIL report whose heading does not print it as YYYY-MM-DD; account_sections true, without an account column, when each account is a heading above its rows; a column without a name is named by its position (#1). A layout that is still refused is read like a PDF: extraction_submit, then record_id. Dates that read as day/month and as month/day alike are refused (DATE_AMBIGUOUS) unless the export settles it (one date that reads one way only, or a line above the rows that names its period): read that export with extraction_submit too, with the dates as YYYY-MM-DD for the user to confirm.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "as_of": {
+   "type": "string"
+  },
+  "columns": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "record_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "date_format": {
+   "type": "string"
+  },
+  "account_code": {
+   "type": "string"
+  },
+  "period_start": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "account_sections": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

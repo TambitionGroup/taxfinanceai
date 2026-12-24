@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:snapshot_get",
+ "title": "snapshot_get",
+ "description": "Snapshot age, uploader, coverage basis and form; optionally its rows.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  },
+  "snapshot_id": {
+   "type": "string"
+  },
+  "include_rows": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:year_status_transition",
+ "title": "year_status_transition",
+ "description": "Advance a fiscal period to its next year status (INTAKE_COMPLETE, RECONCILED, CPA_PACKAGE_READY, FINALIZED) with the checklist hash just shown; refused while an item it needs is unsatisfied, naming each one. A step back to an earlier status needs a reason; FINALIZED locks the period and is never left.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "to_state": {
+   "type": "string"
+  },
+  "period_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_date": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "checklist_sha256": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_cancel",
+ "title": "task_cancel",
+ "description": "Stop a work task on the word of the user. Later writes under this task are refused; what it made stays as drafts, one version on.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

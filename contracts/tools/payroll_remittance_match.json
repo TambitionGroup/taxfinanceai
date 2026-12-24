@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:payroll_remittance_match",
+ "title": "payroll_remittance_match",
+ "description": "Match a bank line (line_id) to the CRA payroll remittance of the remitting period that starts on period_from; withdraw true takes the match back. payroll_status lists the periods and lines that fit.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "line_id": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "withdraw": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_from": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

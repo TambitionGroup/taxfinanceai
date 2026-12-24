@@ -283,7 +283,7 @@ async function choicesHtml(call, cid, csrf, content) {
   let out = '';
   const sk = await call('skill_list', { company_id: cid });
   const active = new Set(content.skills ?? []);
-  for (const v of (sk.ok ? sk.skills : [])) {
+  for (const v of (sk.ok ? sk.skills : []).filter((x) => x.spec?.kind !== 'HOST')) {  // the packages of the AI assistants are on the page AI tasks
     out += `<p>${escapeHtml(v.skill_key)} version ${escapeHtml(v.version_no)}: ${escapeHtml(words(v.status))}`
       + `${active.has(v.skill_version_id) ? ' (activated for this company)' : ''}</p>`;
     if (v.status === 'DRAFT') {

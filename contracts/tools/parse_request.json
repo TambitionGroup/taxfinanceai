@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:parse_request",
+ "title": "parse_request",
+ "description": "Ask the automation agent to read a statement CSV of the selected company once more from its verified bytes, when statement_import refused it with E-PARSER-FORMAT (reason MASKED): a date or amount the mapping needs was changed by masking. Only those dates and amounts are kept; run statement_import again once the request is DONE. Calling it again shows the state of the request. Nothing is posted, paid or filed.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "mapping_id": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

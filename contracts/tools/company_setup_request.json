@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:company_setup_request",
+ "title": "company_setup_request",
+ "description": "Set up the selected company in one step, after the user said yes: connect the automation agent, find the company's Inbox and Processed folders in the Google Drive folder TaxFinanceAI, make the missing ones and register both. Call it without arguments; intake_status shows the result under setup. When its state is CHOOSE, ask the user, then call again with the folder_id chosen, or with new_folders true. No document is registered by this step.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "folder_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "new_folders": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

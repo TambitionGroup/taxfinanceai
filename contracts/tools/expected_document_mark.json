@@ -1,0 +1,53 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:expected_document_mark",
+ "title": "expected_document_mark",
+ "description": "Mark one expected document of an open fiscal period NOT_APPLICABLE with a reason, or clear the mark (action CLEAR). The period's gaps are evaluated again.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "period_id": {
+   "type": "string"
+  },
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "slot_start": {
+   "type": "string"
+  },
+  "period_date": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

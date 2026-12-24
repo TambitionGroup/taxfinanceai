@@ -1,0 +1,14 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:company_list",
+ "title": "company_list",
+ "description": "The caller's companies (company switcher); archived companies only with include_archived.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "include_archived": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": true
+}

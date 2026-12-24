@@ -1,0 +1,56 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:account_register",
+ "title": "account_register",
+ "description": "Submit a new bank, card or other account (alias, kind, institution, currency, last four digits only) as a settings version; the account exists once the version is confirmed.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "identifier": {
+   "type": "string"
+  },
+  "institution": {
+   "type": "string"
+  },
+  "display_name": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "baseline_date": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "baseline_balance": {
+   "type": "string"
+  },
+  "statement_frequency": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

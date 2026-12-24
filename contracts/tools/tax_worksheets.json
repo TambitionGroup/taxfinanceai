@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:tax_worksheets",
+ "title": "tax_worksheets",
+ "description": "The working papers for the CPA for a fiscal year, as a draft: what the CPA has to answer first (CCPC, associated corporations, personal services business, establishments, passive income), the open points, net income for tax purposes with every line of Schedule 1, the tax step by step with the rule of each line, capital cost allowance by class, which schedules apply and why, the lines of the filed return and of the assessment beside the figures worked out here, the register of returns with due days, instalments, and the state of the last CPA packages with their documents. Without the answers no tax is shown: ask the user to get them from the CPA and never assume one. Answers go into the registers with register_set, kinds TAX_YEAR, TAX_BALANCE, CCA_CLASS, TAX_LINE, ASSOCIATE and RETURN. The papers themselves are ordered one by one with output_request or together with cpa_package.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

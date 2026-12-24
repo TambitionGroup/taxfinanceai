@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_create",
+ "title": "task_create",
+ "description": "Create a work task that Claude and ChatGPT can hand to each other: purpose, skill_key of an active Skill (skill_list, spec.kind HOST), source_ids it works from, period_id, minutes. It is OPEN until task_run_start. With skill_version_id and line_ids instead: a run of the internal categorizing Skill over statement lines.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "minutes": {
+   "type": "integer"
+  },
+  "purpose": {
+   "type": "string"
+  },
+  "line_ids": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "period_id": {
+   "type": "string"
+  },
+  "skill_key": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "source_ids": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "skill_version_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

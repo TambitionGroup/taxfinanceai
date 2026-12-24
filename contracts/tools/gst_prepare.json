@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:gst_prepare",
+ "title": "gst_prepare",
+ "description": "Prepare the draft of a GST/HST return: refreshes the two invoice registers, works out every line under the method in force with the other method beside it, lists the documents held back with the tax at stake, compares with the ledger, and orders the working paper for 40-CPA-Worksheets and the report HST continuity. Without period_end it takes the oldest ended period that has no return yet, else the running one as a preview. A period that has a return needs amend true. Nothing goes to the CRA; the user or the CPA does that.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "amend": {
+   "type": "boolean"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

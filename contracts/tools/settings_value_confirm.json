@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:settings_value_confirm",
+ "title": "settings_value_confirm",
+ "description": "Confirm one accepted settings value as correct, or record that it matches a CPA-prepared document of the company.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "basis": {
+   "type": "string"
+  },
+  "field": {
+   "type": "string"
+  },
+  "value": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "document_source_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

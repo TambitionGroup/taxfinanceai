@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:requirement_list",
+ "title": "requirement_list",
+ "description": "The active temporary requirements of the selected company and of all companies. Read them before you start work. history true: also the earlier and ended ones.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "history": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

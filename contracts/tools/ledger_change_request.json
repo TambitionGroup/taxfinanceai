@@ -1,0 +1,59 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ledger_change_request",
+ "title": "ledger_change_request",
+ "description": "CREATE a ledger correction request: the exact entry the user is to make in the ledger (a new one, or the existing entry target_entry_key to change), its date, currency and balanced lines (account, side, amount), a reason and optionally the open reconciliation item it corrects. It returns the instructions and a memo token TFAI-<8 letters> to put in the entry's memo; ledger_compare of an export imported later sets VERIFIED_IN_LEDGER only when one entry is exactly the requested one, else MISMATCH. CANCEL a request that is not verified, with a reason: the user's decision, confirmed in the web app (over MCP it awaits that confirmation). The user makes the entry in the ledger; TaxFinanceAI does not.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "lines": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "action": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "entry_date": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "request_id": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "origin_item_id": {
+   "type": "string"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "target_entry_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

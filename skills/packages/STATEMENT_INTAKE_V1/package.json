@@ -1,0 +1,230 @@
+{
+ "kind": "HOST",
+ "key": "STATEMENT_INTAKE_V1",
+ "version": 1,
+ "purpose": "Read the bank and card statements of a company from their documents, twice, and import those that agree.",
+ "input_schema": {
+  "type": "object",
+  "required": [
+   "source_ids"
+  ],
+  "additionalProperties": false,
+  "properties": {
+   "source_ids": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "maxItems": 200,
+    "minItems": 1
+   },
+   "period_id": {
+    "type": "string",
+    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+   }
+  }
+ },
+ "output_schema": {
+  "type": "object",
+  "required": [
+   "statements",
+   "not_read",
+   "problems"
+  ],
+  "additionalProperties": false,
+  "properties": {
+   "statements": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "source_id",
+      "outcome"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "source_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "record_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "statement_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "outcome": {
+       "type": "string",
+       "enum": [
+        "IMPORTED",
+        "WAITS_FOR_USER",
+        "ALREADY_THERE"
+       ]
+      }
+     }
+    },
+    "maxItems": 500
+   },
+   "not_read": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "source_id",
+      "reason"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "source_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "reason": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      }
+     }
+    },
+    "maxItems": 500
+   },
+   "problems": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "what",
+      "evidence"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "what": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "evidence": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "record_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+     }
+    },
+    "maxItems": 500
+   }
+  }
+ },
+ "validators": [
+  "tfai_extract_validate",
+  "tfai_second_reading_check",
+  "tfai_extraction_statement_check",
+  "tfai_statement_chain_check"
+ ],
+ "tools": [
+  "worklist",
+  "settings_get",
+  "source_list",
+  "source_get",
+  "exception_list",
+  "exception_raise",
+  "dependency_status",
+  "log_add",
+  "account_list",
+  "intake_request",
+  "intake_status",
+  "intake_run_start",
+  "intake_run_status",
+  "intake_run_close",
+  "parse_request",
+  "extraction_submit",
+  "extraction_get",
+  "extraction_verify",
+  "statement_import",
+  "statement_get",
+  "statement_coverage",
+  "coverage_report",
+  "classification_rules_get",
+  "line_classify"
+ ],
+ "dependencies": [
+  "The files are registered from the Inbox (intake_request).",
+  "The bank and card accounts of the company are registered (account_list)."
+ ],
+ "evidence": [
+  "The registered copy of each statement with its SHA-256.",
+  "The place of each value on the page.",
+  "Two readings that agree in every value."
+ ],
+ "exceptions": [
+  "A page cannot be read.",
+  "The two readings differ.",
+  "Opening balance plus movements does not give the closing balance.",
+  "A statement is missing between two others.",
+  "The account is not registered."
+ ],
+ "budget": {
+  "calls": 600,
+  "retries": 5,
+  "minutes": 120
+ },
+ "data_categories": [
+  "SOURCE_TEXT",
+  "TRANSACTIONS",
+  "AMOUNTS"
+ ],
+ "tests": [
+  {
+   "name": "one imported, one refused",
+   "valid": true,
+   "output": {
+    "statements": [
+     {
+      "source_id": "11111111-1111-4111-8111-111111111111",
+      "outcome": "IMPORTED"
+     }
+    ],
+    "not_read": [
+     {
+      "source_id": "22222222-2222-4222-8222-222222222222",
+      "reason": "Page 2 is cut off"
+     }
+    ],
+    "problems": []
+   }
+  },
+  {
+   "name": "outcome that does not exist",
+   "valid": false,
+   "output": {
+    "statements": [
+     {
+      "source_id": "11111111-1111-4111-8111-111111111111",
+      "outcome": "ACCEPTED"
+     }
+    ],
+    "not_read": [],
+    "problems": []
+   }
+  },
+  {
+   "name": "a document left out without a reason",
+   "valid": false,
+   "output": {
+    "statements": [],
+    "not_read": [
+     {
+      "source_id": "22222222-2222-4222-8222-222222222222"
+     }
+    ],
+    "problems": []
+   }
+  }
+ ]
+}

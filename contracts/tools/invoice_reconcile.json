@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:invoice_reconcile",
+ "title": "invoice_reconcile",
+ "description": "Check and reconcile the invoices of a fiscal year in one step: register every confirmed reading, check each invoice against the CRA requirements, match it with the ledger export and with the bank and card lines, and write the register report. side EXPENSE or INCOME, both when left out. It returns the counts, the control total and one list of the real problems: show that list as a whole, do not ask invoice by invoice.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "side": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

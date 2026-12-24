@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_get",
+ "title": "task_get",
+ "description": "A task with everything another host needs to go on: purpose, company, period, Skill with its instructions, sources with their hashes, last checkpoint, records made, steps outside the system, open exceptions, limits used and the instructions in force. No chat history is needed. Reading also stops a task whose time has run out.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

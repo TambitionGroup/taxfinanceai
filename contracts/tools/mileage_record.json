@@ -1,0 +1,59 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:mileage_record",
+ "title": "mileage_record",
+ "description": "Complete a mileage report the system could not read alone, or record one that is a PDF. For a CSV give only what is open: unit KM or MI, date_format MDY or DMY, from_date and to_date (the days it covers), columns {date, distance, from, to, act, purpose: column title}. For a PDF give the days, the unit and rows: {date, distance, from, to, activity, purpose, vehicle} exactly as printed; no row means no trip in these days. Over MCP the user confirms it in the web app. A readable CSV in folder 28 is read by the system itself.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "rows": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "unit": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "columns": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "to_date": {
+   "type": "string"
+  },
+  "from_date": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "date_format": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

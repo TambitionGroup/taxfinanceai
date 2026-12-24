@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reset_status",
+ "title": "reset_status",
+ "description": "The company's reset, archive and deletion requests: state, backup set, restore verification and readable copy, preview, deadlines and the Daily Log entry.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -21,6 +21,7 @@ import { costsHtml, costsPost, costsQuery } from './costs_view.js';
 import { gstHtml, gstPost, gstQuery } from './gst_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
 import { cpaHtml, cpaPost, cpaQuery } from './cpa_view.js';
+import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
 import { calendarHtml, calendarPost } from './calendar_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
 import { payrollHtml, payrollPost, periodHtml } from './payroll_view.js';
@@ -342,6 +343,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
       registers: path.match(/^\/app\/c\/([^/]+)\/registers$/),
       cpa: path.match(/^\/app\/c\/([^/]+)\/cpa$/),
+      tasks: path.match(/^\/app\/c\/([^/]+)\/tasks$/),
       trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
     };
     const name = Object.keys(views).find((k) => views[k]);
@@ -390,6 +392,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       return viewed('Registers', registersHtml(await call('register_list', { company_id: cid, ...input }), csrf, cid, q, note.typed ?? null));
     }
     if (name === 'cpa') return viewed('CPA', cpaHtml(await call('tax_worksheets', { company_id: cid, ...cpaQuery(url) }), csrf, cid));  // WP-16 (FU-73 to FU-79)
+    if (name === 'tasks') return viewed('AI tasks', tasksHtml(await tasksRead(url, cid, call), csrf, cid));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
     if (name === 'workpapers') return viewed('Workpapers', workpapersHtml(await call('workpaper_list', { company_id: cid }), cid));
     if (name === 'wp') return viewed('Workpaper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
@@ -602,6 +605,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
     if (cpa) {
       const r = await cpaPost(cpa[1], form, cid, { call });
       if (r) return show(at('cpa'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // WP-07: one form of the page AI tasks; K3 decides
+    const work = path.match(/^\/app\/tasks\/([a-z]+)$/);
+    if (work) {
+      const r = await tasksPost(work[1], form, cid, { call });
+      if (r) return show(at('tasks'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // WP-11: one form of the Calendar page; "Sync now" runs the sync after K3 took the user's update
     const cal = path.match(/^\/app\/calendar\/([a-z]+)$/);

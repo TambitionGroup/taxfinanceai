@@ -1,0 +1,107 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:employee_set",
+ "title": "employee_set",
+ "description": "Record an employee, or a change from effective_from on (employee_code; a field left out keeps its value). pay_basis HOURLY or SALARY with rate as text (an hour, or a period); frequency WEEKLY, BIWEEKLY, SEMI_MONTHLY or MONTHLY; vacation_method EACH_PERIOD or ACCRUED; TD1 amounts as text or BASIC; relation NONE, RELATED or CONTROLS_40; cpp NORMAL or EXEMPT; ei INSURABLE, NOT_INSURABLE or OPEN (the CPA has not answered); overtime_rule, holiday_rule YES or NO. Over MCP the user confirms it in the web app. Never a social insurance number: the user types it in the web app only.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "ei": {
+   "type": "string"
+  },
+  "cpp": {
+   "type": "string"
+  },
+  "name": {
+   "type": "string"
+  },
+  "rate": {
+   "type": "string"
+  },
+  "address": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "end_date": {
+   "type": "string"
+  },
+  "relation": {
+   "type": "string"
+  },
+  "ei_reason": {
+   "type": "string"
+  },
+  "extra_tax": {
+   "type": "string"
+  },
+  "frequency": {
+   "type": "string"
+  },
+  "pay_basis": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "cpp_months": {
+   "type": "string"
+  },
+  "cpp_reason": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "start_date": {
+   "type": "string"
+  },
+  "week_hours": {
+   "type": "string"
+  },
+  "dental_code": {
+   "type": "string"
+  },
+  "employee_id": {
+   "type": "string"
+  },
+  "td1_federal": {
+   "type": "string"
+  },
+  "td1_ontario": {
+   "type": "string"
+  },
+  "holiday_rule": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "employee_code": {
+   "type": "string"
+  },
+  "overtime_rule": {
+   "type": "string"
+  },
+  "effective_from": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "vacation_method": {
+   "type": "string"
+  },
+  "vacation_percent": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cost_list",
+ "title": "cost_list",
+ "description": "Home office, vehicle, tolls and parking of a fiscal year: the settings with their start, the kilometre rates with their source, the mileage reports, each month with kilometres and allowance, the documents, what waits for a ledger entry. trips true adds every trip with its class. The open questions are in the one list of invoice_list.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "trips": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

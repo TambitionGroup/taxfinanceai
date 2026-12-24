@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:manual_record_create",
+ "title": "manual_record_create",
+ "description": "Record a manual amount backed by an attachment source; a correction supersedes once.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "date": {
+   "type": "string"
+  },
+  "amount": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "description": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "supersedes_id": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

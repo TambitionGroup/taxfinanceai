@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:trial_balance_import",
+ "title": "trial_balance_import",
+ "description": "Import the ledger's trial balance as of a date from a registered ledger CSV: columns names the header of the account code column and either the debit and credit columns or one signed balance column (name optional). The trial balance is kept unchanged; it is the ledger side of the next year's opening baseline. For a report that is a PDF, pass record_id only: the LEDGER_EXPORT reading of extraction_submit whose table has the columns account, name, debit, credit (the printed total row kept as the last one, with the account Total; the total of a section with an empty account, of a page with the account Page total). Call it before asking the user to confirm: it checks the figures first and answers E-VALUE-UNCONFIRMED when only the confirmation is missing.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "as_of": {
+   "type": "string"
+  },
+  "columns": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "record_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

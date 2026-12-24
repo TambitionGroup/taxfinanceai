@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_operation",
+ "title": "task_operation",
+ "description": "Announce a step outside this system before you do it, under a key of your own, then record how it ended. Do the step only when proceed is true; the same key again gives the first record and proceed false. state DONE or FAILED when you know it, UNKNOWN when you do not: then look at the other system first and record what you saw as evidence. Never repeat a step with an unknown outcome.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "key": {
+   "type": "string"
+  },
+  "what": {
+   "type": "string"
+  },
+  "state": {
+   "type": "string"
+  },
+  "result": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "evidence": {
+   "type": "string"
+  },
+  "record_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "depends_on": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "task_version": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

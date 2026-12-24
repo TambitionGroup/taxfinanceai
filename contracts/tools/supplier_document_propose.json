@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:supplier_document_propose",
+ "title": "supplier_document_propose",
+ "description": "Draft the proposal of a classed supplier document with accounts of the newest trial balance, the tax code and amounts and the source link; it then goes through validation and the Owner's approval like every proposal. Nothing is entered in the ledger.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "entry_date": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "document_id": {
+   "type": "string"
+  },
+  "tax_account": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "debit_account": {
+   "type": "string"
+  },
+  "credit_account": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

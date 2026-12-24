@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:exception_threshold_set",
+ "title": "exception_threshold_set",
+ "description": "Set the selected company's business risk threshold for one exception code: exceptions of that code are raised at least at this risk. A threshold can never be below the fixed floor of the code (a balance failure, a receipt conflict and a cross-company reference are at least HIGH).",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "code": {
+   "type": "string"
+  },
+  "risk": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

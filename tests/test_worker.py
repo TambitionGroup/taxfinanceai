@@ -103,13 +103,19 @@ def run_node(env, *files):
 @pytest.mark.tid("T01-01", "T02-08")
 def test_worker_signin_mcp_tools_and_candidates(node_env):
     out = run_node(node_env, "test/worker.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 40" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 41" in out, out[-2000:]
 
 
 def test_worker_reads_lists_and_objects_sent_as_text(node_env):
     """UL-023 (first real use): an AI host sends a list or an object as JSON text when no type is published."""
     out = run_node(node_env, "test/tool_inputs.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 4" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 5" in out, out[-2000:]
+
+
+@pytest.mark.req("AI-033")
+def test_a_host_is_told_the_current_instructions_when_it_connects(node_env):
+    out = run_node(node_env, "test/mcp_instructions.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 3" in out, out[-2000:]
 
 
 @pytest.mark.tid("T05-09")
@@ -133,4 +139,4 @@ def test_the_home_page_and_the_settings_check(node_env):
 def test_the_two_languages_of_the_web_views(node_env):
     """OD-072, OD-077, OD-110: English or Chinese, never mixed; every form message and every character has its Chinese"""
     out = run_node(node_env, "test/lang.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 14" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 15" in out, out[-2000:]

@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:intake_run_status",
+ "title": "intake_run_status",
+ "description": "A Yearly-Intake run: its period, mode, window, the documents in the window with the period each belongs to by its own date, the counts, and the domains this release does not deliver.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "run_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_date": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:calendar_list",
+ "title": "calendar_list",
+ "description": "The tax calendar of the company for the next 15 months: T2 return, corporate tax balance and instalments, GST/HST returns and instalments, T4 and T5 slips, each with its day, how it was worked out, the CRA source and what does not apply and why; open payroll remittances; settings that are missing (gaps); what the settings give now and the calendar does not say yet (pending); reminders and the state of the Todoist sync. details true adds the changes with their reasons, all true also older and replaced ones.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "all": {
+   "type": "boolean"
+  },
+  "details": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

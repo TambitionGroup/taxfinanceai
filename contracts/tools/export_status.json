@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:export_status",
+ "title": "export_status",
+ "description": "The company's exports to Drive: destination folder, item counts, latest completion (INCOMPLETE, INVENTORY_REPORT_COMPLETE or EVIDENCE_PACKAGE_COMPLETE) and whether that package is still current.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

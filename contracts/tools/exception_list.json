@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:exception_list",
+ "title": "exception_list",
+ "description": "List exceptions of the company (status OPEN, DISPOSITIONED, RESOLVED or ALL), overdue first, with their owner and next review date, the fixed risk floors and the company's thresholds.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "risk": {
+   "type": "string"
+  },
+  "status": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "subject_id": {
+   "type": "string"
+  },
+  "subject_type": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:fiscal_period_list",
+ "title": "fiscal_period_list",
+ "description": "The fiscal periods of the selected company (start, end, kind, status and why a period is short or changed), taken from its accepted settings; with a date, the one period that date belongs to.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "date": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "include_withdrawn": {
+   "type": "boolean"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

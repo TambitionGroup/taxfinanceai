@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:profile_set",
+ "title": "profile_set",
+ "description": "Submit the profile fields (legal name, functional currency, fiscal year end, current period start, GST_HST and PAYROLL registrations) as a settings version; confirm it with settings_confirm.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "legal_name": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "fiscal_year_end": {
+   "type": "string"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "tax_registrations": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "fiscal_period_start": {
+   "type": "string"
+  },
+  "functional_currency": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

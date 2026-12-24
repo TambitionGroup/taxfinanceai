@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_run_result",
+ "title": "task_run_result",
+ "description": "Write a run result after every recheck; drafts only (PROPOSED); stale, expired or invalid results write nothing.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "epoch": {
+   "type": "string"
+  },
+  "error": {
+   "type": "string"
+  },
+  "output": {
+   "type": "object"
+  },
+  "run_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

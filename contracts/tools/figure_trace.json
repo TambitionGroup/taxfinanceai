@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:figure_trace",
+ "title": "figure_trace",
+ "description": "The trace of one workpaper line figure of the selected company: how the figure was obtained (copied from the record it cites, or entered by the user and attested in the web app) and the chain from each cited record to the extracted value, the statement line, the source document with its SHA-256 and its custody copy revision.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "line_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

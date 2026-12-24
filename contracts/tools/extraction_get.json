@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:extraction_get",
+ "title": "extraction_get",
+ "description": "The extraction records of a source document (or one record): method, binding, checks, and each value with its locator, state and whether it may be used. With review NEEDS_CONFIRMATION and no record or source: the records whose values still wait for the user's confirmation.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "review": {
+   "type": "string"
+  },
+  "record_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

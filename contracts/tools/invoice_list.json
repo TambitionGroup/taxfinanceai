@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:invoice_list",
+ "title": "invoice_list",
+ "description": "The latest invoice result of a fiscal year: counts, control total, problems and tasks; state STALE when something changed since. details true adds every invoice, every ledger entry of the year, the accounts with their kinds and the years.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "side": {
+   "type": "string"
+  },
+  "details": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

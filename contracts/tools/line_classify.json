@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:line_classify",
+ "title": "line_classify",
+ "description": "Classify statement lines: apply the classification rules to a statement (statement_id), to an account's lines of a month (account_id, month) or to one line (line_id); or confirm one line's class with a reason (line_id, class, reason). Each change is a new version; a line no rule or pairing classes stays UNRESOLVED.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "class": {
+   "type": "string"
+  },
+  "month": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "line_id": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "statement_id": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

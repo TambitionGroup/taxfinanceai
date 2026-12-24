@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:log_list",
+ "title": "log_list",
+ "description": "The event log of the selected company and of the installation, newest first: events, reminders, faults, upgrade requests and corrections. state OPEN shows what is not done.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "limit": {
+   "type": "integer"
+  },
+  "state": {
+   "type": "string"
+  },
+  "to_date": {
+   "type": "string"
+  },
+  "from_date": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "before_entry_no": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

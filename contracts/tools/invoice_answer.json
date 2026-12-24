@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:invoice_answer",
+ "title": "invoice_answer",
+ "description": "Record the answers of the user to the invoice problems, many in one call. answers: a list of {subject, question, target, answer, percent, reason} with subject and code as invoice_list gives them. LEDGER or BANK_LINE with target (the ledger entry key or line id): ACCEPT or REJECT. COST: COMPANY, PERSONAL or MIXED with percent (the business share). KIND: EXPENSE, ASSET or MEALS. REGISTRY: REGISTERED or NOT_REGISTERED. NO_INVOICE: YES or NO for a ledger entry. STATUS: DISPUTED, WRITTEN_OFF or NORMAL. FINDING with target (the problem code): ACCEPT with a reason, or REOPEN. Over MCP the user confirms the list once in the web app. USE for a bill: RENT, ELECTRICITY, GAS, WATER, INTERNET, HOME_INSURANCE, OTHER_UTILITY, TOLL, PARKING, VEHICLE_COST or NONE (an ordinary cost). TRIP for a TRIPS subject: BUSINESS (the reason is the purpose of the trips) or PERSONAL.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "side": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "answers": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

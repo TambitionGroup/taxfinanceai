@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:register_list",
+ "title": "register_list",
+ "description": "The registers of the company for a fiscal year: the open questions first (what a shareholder owes and until when, movements without an answer, dividends without a resolution, slips and CRA letters without an entry, assets missing in the register, investments that mature, differences to the ledger, suppliers without an answer for the T4A), then every entry with what is worked out from it, the postings on the shareholder accounts with their keys, the files in 25-Tax-Form and 29-CRA-Notices, the ledger accounts, and the fields of each kind. documents true adds every document that an entry can name. The reports are ordered with output_request.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "documents": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

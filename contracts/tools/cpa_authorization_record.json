@@ -1,0 +1,53 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cpa_authorization_record",
+ "title": "cpa_authorization_record",
+ "description": "Record a signed CPA authorization document of the company (a registered source) with its reference and dates, or replace one as a new version; a company record only, it grants or changes no permission.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "note": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "reference": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "effective_to": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "effective_from": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "base_version_no": {
+   "type": "string"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "authorization_id": {
+   "type": "string"
+  },
+  "document_source_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

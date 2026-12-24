@@ -1,0 +1,223 @@
+{
+ "kind": "HOST",
+ "key": "RECONCILE_MONTH_V1",
+ "version": 1,
+ "purpose": "Reconcile the bank and card accounts of a company with its ledger for one or more months and list the real problems once.",
+ "input_schema": {
+  "type": "object",
+  "required": [
+   "months"
+  ],
+  "additionalProperties": false,
+  "properties": {
+   "months": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+    },
+    "maxItems": 24,
+    "minItems": 1
+   },
+   "account_ids": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "maxItems": 50
+   }
+  }
+ },
+ "output_schema": {
+  "type": "object",
+  "required": [
+   "months",
+   "problems"
+  ],
+  "additionalProperties": false,
+  "properties": {
+   "months": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "account_id",
+      "month",
+      "state",
+      "unexplained"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "account_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "month": {
+       "type": "string",
+       "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+      },
+      "state": {
+       "type": "string",
+       "enum": [
+        "COMPLETE",
+        "OPEN",
+        "NOT_POSSIBLE"
+       ]
+      },
+      "unexplained": {
+       "type": "string",
+       "pattern": "^(-?[0-9]{1,15}[.][0-9]{2}|not known)$"
+      },
+      "reason": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      }
+     }
+    },
+    "maxItems": 500
+   },
+   "problems": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "what",
+      "evidence"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "what": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "evidence": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "record_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+     }
+    },
+    "maxItems": 500
+   }
+  }
+ },
+ "validators": [
+  "tfai_ledger_basis_check",
+  "tfai_recon_run_stale",
+  "tfai_statement_chain_check"
+ ],
+ "tools": [
+  "worklist",
+  "settings_get",
+  "source_list",
+  "source_get",
+  "exception_list",
+  "exception_raise",
+  "dependency_status",
+  "log_add",
+  "account_list",
+  "transaction_list",
+  "statement_coverage",
+  "ledger_snapshot_status",
+  "reconciliation_rules_get",
+  "classification_rules_get",
+  "reconciliation_run",
+  "reconciliation_report",
+  "line_classify",
+  "line_fx_record",
+  "transfer_pair",
+  "match_create",
+  "match_resolve",
+  "ledger_compare",
+  "ledger_change_request",
+  "ledger_change_list",
+  "proposal_create",
+  "proposal_revise",
+  "proposal_validate",
+  "proposal_submit",
+  "proposal_get",
+  "proposal_list",
+  "supplier_document_propose",
+  "supplier_document_get",
+  "invoice_reconcile",
+  "invoice_list",
+  "close_checklist",
+  "decision_list"
+ ],
+ "dependencies": [
+  "The statements of the months are imported.",
+  "A ledger export that covers the months is imported.",
+  "The accounts are mapped to ledger accounts in the settings."
+ ],
+ "evidence": [
+  "The reconciliation run of each account and month with its input hash.",
+  "The statement line and the ledger entry of each problem."
+ ],
+ "exceptions": [
+  "The ledger export is older than the month.",
+  "A difference stays that no item explains.",
+  "A payment on the statement has no entry in the ledger.",
+  "An entry in the ledger has no line on the statement."
+ ],
+ "budget": {
+  "calls": 500,
+  "retries": 5,
+  "minutes": 120
+ },
+ "data_categories": [
+  "TRANSACTIONS",
+  "AMOUNTS",
+  "DESCRIPTIONS"
+ ],
+ "tests": [
+  {
+   "name": "a month without a difference",
+   "valid": true,
+   "output": {
+    "months": [
+     {
+      "account_id": "11111111-1111-4111-8111-111111111111",
+      "month": "2026-01",
+      "state": "COMPLETE",
+      "unexplained": "0.00"
+     }
+    ],
+    "problems": []
+   }
+  },
+  {
+   "name": "an amount without cents",
+   "valid": false,
+   "output": {
+    "months": [
+     {
+      "account_id": "11111111-1111-4111-8111-111111111111",
+      "month": "2026-01",
+      "state": "COMPLETE",
+      "unexplained": "0"
+     }
+    ],
+    "problems": []
+   }
+  },
+  {
+   "name": "a problem without evidence",
+   "valid": false,
+   "output": {
+    "months": [],
+    "problems": [
+     {
+      "what": "One line has no entry"
+     }
+    ]
+   }
+  }
+ ]
+}

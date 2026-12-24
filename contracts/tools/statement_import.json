@@ -1,0 +1,62 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:statement_import",
+ "title": "statement_import",
+ "description": "Import a statement CSV source for an account with opening/closing balances; checks the balance. A confirmed reading of a PDF bank or card statement is imported with record_id. An import without a closing balance is held (INCOMPLETE_STATEMENT) and records nothing.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "closing": {
+   "type": "string"
+  },
+  "opening": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "record_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "mapping_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "institution": {
+   "type": "string"
+  },
+  "period_start": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "account_last4": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

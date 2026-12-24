@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:vehicle_rate_set",
+ "title": "vehicle_rate_set",
+ "description": "Record the kilometre allowance limits of a calendar year that this system does not hold yet, in cents: up to 5,000 km, and after. Read them on the page of the Government of Canada and give its address and the day. Over MCP the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "year": {
+   "type": "integer"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "read_on": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "source_url": {
+   "type": "string"
+  },
+  "after_cents": {
+   "type": "string"
+  },
+  "first_cents": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

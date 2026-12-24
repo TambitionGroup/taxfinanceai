@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ledger_compare",
+ "title": "ledger_compare",
+ "description": "Compare two journal exports of the designated ledger (old_snapshot_id defaults to the snapshot imported just before new_snapshot_id) on their common coverage (the overlap of their periods; entries one export does not cover are EXCLUDED, not removed or added): the entries added, removed and changed by entry identity, with the fields and the accounts and amount each change moved. An added entry carrying a posting attestation is explained; any other difference is UNEXPECTED_LEDGER_CHANGE (exception, MEDIUM), which the user accepts with exception_resolve and a reason. Asking again returns the same comparison; nothing in either snapshot is changed.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "new_snapshot_id": {
+   "type": "string"
+  },
+  "old_snapshot_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

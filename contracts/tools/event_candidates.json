@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:event_candidates",
+ "title": "event_candidates",
+ "description": "Suggest other lines/records that may be the same economic event (never merged automatically).",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "member_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "member_type": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

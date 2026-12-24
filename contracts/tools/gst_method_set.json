@@ -1,0 +1,53 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:gst_method_set",
+ "title": "gst_method_set",
+ "description": "Set the GST/HST accounting method from the first day of a reporting period on: REGULAR or QUICK. For QUICK give category SERVICES or GOODS, not_excluded true when the business is none of the kinds the CRA guide RC4058 excludes, associated_sales (a year of taxable sales of associated companies) and source_id of the letter of the CRA. Set QUICK only after the CRA confirmed the election. Over MCP the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "method": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "category": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "not_excluded": {
+   "type": "boolean"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "effective_from": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "associated_sales": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}
