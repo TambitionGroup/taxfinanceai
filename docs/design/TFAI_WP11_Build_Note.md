@@ -14,7 +14,7 @@
 - **Four tools**: `calendar_list`, `calendar_update`, `calendar_mark` and `calendar_set`. The last two wait in Decisions when an AI host calls them; the web application acts at once.
 - **Worker**: the daily run (`triggers.crons` in `wrangler.toml`, `scheduled` in `app.js`), the Todoist client (`worker/src/todoist.js`) and the page Calendar (`worker/src/calendar_view.js`) in English and Chinese. `https://api.todoist.com` is on the egress allowlist and in the scope guard.
 - **Home page**: three matters more, for deadlines, payroll steps and open invoice questions (FU-62). The overview of the tool `worklist` carries the first and the last (`tfai_home_waits`).
-- **Agent** (K4): no change. An upgrade to head 54 needs the database and the Worker only.
+- **Agent** (K4): no change. An upgrade to head 55 needs the database and the Worker only.
 
 ## 2. Design choices
 
@@ -55,6 +55,8 @@ Builder evidence only, not independent testing. The continuous integration run o
 | `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers` | It compares the markers of the whole suite and cannot pass when the suite runs in parts | Covered by the continuous integration run, which is one piece |
 
 That run was made before the corrections of the builder review of update 3 were merged into this branch. After the merge the tests of WP-11, WP-12 (folders and reports), WP-13, WP-14, WP-17 and WP-18 were run again: 101 passed.
+
+The six packets of update 3 were then merged onto PR #84 (statement acceptance, banking 0035, head 49) and each migration moved up by one. Second run of the whole suite at `7ebc634`, again in three parts: 1,889 passed, 1 failed, 3 skipped. The failure is the marker comparison of the table above. Two small changes came after it: the tables of the packets in the row counts of an upgrade (`tfai_upgrade_migrate`), and a test of WP-12 that refused the made-up name of its own file when the random name held seven digits in a row. The tests of the upgrade, the inventory, the scope guard and the log were run again for them.
 
 ## 6. Builder review of update 3 (2026-12-24)
 
