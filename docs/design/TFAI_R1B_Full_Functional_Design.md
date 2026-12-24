@@ -659,7 +659,7 @@ One line per class, and one line per vehicle of class 10.1. The columns follow t
 | G Next year | instalments and the days of the calendar |
 | H Evidence | index of source documents, and the documents themselves in ZIP files of their own |
 
-**Order and safety.** The step from papers to index to ZIP happens in the database when the agent asks for work. The agent reads each member by its file id, compares its SHA-256 with the record and stops the ZIP when one differs; the next order then writes the papers of the package anew, except a GST/HST return, a payslip or a timesheet, which is ordered again by its own action. Documents go in byte for byte, by category, up to 40 MB or 100 files in one ZIP; the next ones follow in another. The private employee list is never a member. The T4 drafts hold social insurance numbers, so the index says that the package is for the CPA only.
+**Order and safety.** The step from papers to index to ZIP happens in the database when the agent asks for work. The agent reads each member by its file id, compares its SHA-256 with the record and stops the ZIP when one differs; the next order of the package then writes its own papers anew. Any other file (a timesheet, a payslip, a GST/HST return, a report that only the archive holds, a source document) is put back by the user from its versions in Google Drive. Documents go in byte for byte, by category, up to 40 MB or 100 files in one ZIP; the next ones follow in another. The private employee list is never a member. The T4 drafts hold social insurance numbers, so the index says that the package is for the CPA only.
 
 **Close checklist.** A finished package satisfies the item CPA package of the year (CLS-001), so the year can become CPA_PACKAGE_READY.
 

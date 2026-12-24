@@ -34,7 +34,7 @@
 4. Donations above 75 percent of net income and losses above the income of the year are not used, and the paper says so. The higher donation limit for gifts of capital property and the periods for carrying losses are not worked out. The CPA states what is used.
 5. The outcome of a GST/HST return in the register of returns is one per year. The page GST/HST has each period.
 6. The system does not know whether a supplier or a recipient of dividends lives outside Canada. It asks.
-7. When a file of a package is changed or taken away in Google Drive, the ZIP is refused with `E-PACKAGE-FILE`. The next order writes the papers of that package as new versions, because the refusal does not say which file differs. This does not reach a GST/HST return, payslip or timesheet, which has its own action and is ordered again there, nor a second order of the archive, which needs a new package first. A source document must be put back by the user.
+7. When a file of a package is changed or taken away in Google Drive, the ZIP is refused with `E-PACKAGE-FILE`. The next order writes the papers of that package as new versions, because the refusal does not say which file differs. It does not write anew what belongs to another action: a timesheet, a payslip, a GST/HST return, or a report that only the archive holds. For these and for a source document the user puts the earlier content back in Google Drive, from the versions of the file or from the trash. Google Drive keeps old versions for a limited time only.
 8. When a later package has fewer document ZIP files, the surplus files of the earlier one stay in the folder. The index names the files that count.
 9. The time and memory that Google Apps Script needs for a ZIP of 40 MB were not measured on a real Google Drive. This is a step of the Owner after deployment.
 10. A package is called complete although a paper that not every year needs failed to be written. The index names that paper with its reason, but the close checklist takes the package.
@@ -48,6 +48,16 @@
 ## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
 
 Builder evidence only, not independent testing. The continuous integration run of the pull request is the run of the whole suite in one piece at the pull request's head.
+
+The whole suite ran at `b654f79`, before the corrections of the reviews, in three parallel parts: 1,932 passed, 3 failed, 3 skipped.
+
+| Failed test | Reason | State |
+|---|---|---|
+| `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers` | It compares the markers of the whole suite and cannot pass when the suite runs in parts | The continuous integration run has the suite in one piece |
+| `test_wp01_settings.py::test_no_user_visible_text_mentions_roles_invitations_or_members` | The refusal code held the word MEMBER, which the page shows | The code is now `E-PACKAGE-FILE`. Passed |
+| `test_wp01_cpa.py::test_no_k3_function_tool_view_or_web_code_reads_the_record` | An older test listed every tool whose name begins with `cpa` | The test names `cpa_package`, which does not read the authorization record. Passed |
+
+After the corrections the tests they touch ran again: the two tests above with their files, the tests of WP-15 and WP-16 with their pages, the scope guard, the lock order and the agent (`test_wp12_k4.py`), 123 passed. Skipped: two tests need Docker, one needs the log of the database server.
 
 ## 5. Corrections after the review rounds
 
@@ -64,4 +74,6 @@ A review inside Claude by another model (not independent, not ChatGPT) read the 
 | A loss or donation above the income was shown as used in full | Used up to the income (donations up to 75 percent of it); the paper names the rest |
 | After `E-PACKAGE-FILE` a new order met the same changed file again | The papers of that package are written anew |
 
-The second round read only these corrections and found nothing that gives a wrong figure. It found the text on a changed file too broad; the page, the design and limit 7 now name the exceptions, and limits 15 and 16 were added.
+The second round read only these corrections and found nothing that gives a wrong figure. It found the text on a changed file too broad; limits 15 and 16 were added.
+
+The third and last round read only the changes of the second. It found that the new text told the user to order a timesheet or payslip again, which the product does not offer. The page, the design and limit 7 now say to put the earlier content back.

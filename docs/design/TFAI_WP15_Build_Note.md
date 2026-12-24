@@ -44,6 +44,8 @@
 14. A payment to a card that the card shows before its statement day and the bank after it is taken off twice.
 15. A dividend that the statement shows, but whose stated day of payment is later than the statement, stands in the forecast again.
 16. The report on dividends adds up every dividend account of the ledger. A dividend that passes through an account "Dividends payable" gives a ledger total of zero, shown as a difference.
+17. The 20 percent on top of a payment holds for every loan, not only for a lease. A second recurring payment to the same lender of up to 20 percent more than the loan payment is left out of the forecast.
+18. The remark on a lease without an end also stands when its first payment falls after the 13 weeks.
 
 ## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
 
