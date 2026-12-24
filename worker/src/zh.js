@@ -1569,7 +1569,7 @@ export const ZH = {
   '{n1} month is not calculated yet.': '有 {n1} 个月还没有计算。', '{n1} months are not calculated yet.': '有 {n1} 个月还没有计算。', 'No vehicle for the business.': '业务不用车。',
   'No open question about invoices is known.': '目前没有已知的发票问题。', 'The statements are compared with the ledger report. E-mail is not part of it yet.': '对账单与账本报表核对。邮件目前还不包括在内。',
   'Let your AI assistant do it': '让 AI 助手来做', 'Check the invoices from suppliers': '核对供应商发票', 'Check the invoices to customers': '核对客户发票',
-  'No step of the payroll waits.': '工资没有等待处理的步骤。', 'T4, T4A and T5 slips follow the calendar year, as the CRA requires.': '按 CRA 规定，T4、T4A 和 T5 单按日历年。',
+  'No step of the payroll waits.': '工资没有等待处理的步骤。', 'Prepare the payroll register': '生成工资登记表', 'T4, T4A and T5 slips follow the calendar year, as the CRA requires.': '按 CRA 规定，T4、T4A 和 T5 单按日历年。',
   '{n1} open point.': '有 {n1} 个待处理事项。', '{n1} open points.': '有 {n1} 个待处理事项。', 'CPA package:': 'CPA 资料包：', 'No CPA package yet.': '还没有 CPA 资料包。',
   'No report of this fiscal year yet.': '这个财年还没有报表。', '{n1} report is written.': '已生成 {n1} 份报表。', '{n1} reports are written.': '已生成 {n1} 份报表。', 'Last one: {d1}.': '最近一份：{d1}。',
   '{n1} report is being written.': '正在生成 {n1} 份报表。', '{n1} reports are being written.': '正在生成 {n1} 份报表。', '{n1} report failed.': '有 {n1} 份报表没能生成。', '{n1} reports failed.': '有 {n1} 份报表没能生成。',

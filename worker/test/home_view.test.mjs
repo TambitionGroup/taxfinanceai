@@ -175,22 +175,22 @@ test('Home has six areas, and every figure and button is of the fiscal year show
   assert.match(plain(cardOf(html, 'cpa')), /Answers are missing\..*3 open points.*No CPA package yet/);
   assert.match(plain(cardOf(html, 'reports')), /1 report is written.*2026-06-03.*1 report is being written.*1 report failed/);
   const forms = [...html.matchAll(/<form method="post" action="([^"]+)">([^]*?)<\/form>/g)];
-  assert.deepEqual(forms.map((m) => m[1]), ['/app/costs/check', '/app/costs/check', '/app/invoices/check', '/app/invoices/check', '/app/cpa/package', '/app/registers/report']);
+  assert.deepEqual(forms.map((m) => m[1]), ['/app/costs/check', '/app/costs/check', '/app/invoices/check', '/app/invoices/check', '/app/payroll/report', '/app/cpa/package', '/app/registers/report']);
   for (const [, action, body] of forms) {
     assert.ok(body.includes('name="csrf" value="k"') && body.includes(`name="company_id" value="${C.company_id}"`), action);
-    assert.ok(body.includes(action === '/app/cpa/package' ? 'name="period_end" value="2026-05-31"' : 'name="fiscal_year" value="2026"'), action);
+    assert.ok(body.includes({ '/app/cpa/package': 'name="period_end" value="2026-05-31"', '/app/payroll/report': 'name="year" value="2026"' }[action] ?? 'name="fiscal_year" value="2026"'), action);
   }
-  assert.ok(forms[5][2].includes('name="report" value="ALL"'));
-  for (const to of ['costs?year=2026#home', 'costs?year=2026#vehicle', 'invoices?side=EXPENSE&amp;year=2026#problems', 'cpa?end=2026-05-31', 'registers?year=2026#reports']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
-  // the payroll page chooses the fiscal year itself; the slips stay by calendar year
-  assert.ok(cardOf(html, 'payroll').includes(`/app/c/${C.company_id}/payroll"`) && /T4, T4A and T5 slips follow the calendar year/.test(html));
+  assert.ok(forms[4][2].includes('name="report" value="PAYROLL_REGISTER"') && forms[4][2].includes('name="period_end" value="2026-05-31"') && forms[6][2].includes('name="report" value="ALL"'));
+  for (const to of ['costs?year=2026#home', 'costs?year=2026#vehicle', 'invoices?side=EXPENSE&amp;year=2026#problems', 'cpa?end=2026-05-31', 'registers?year=2026#reports', 'payroll?year=2026']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
+  // the slips stay by calendar year
+  assert.ok(/T4, T4A and T5 slips follow the calendar year/.test(html));
 });
 
 test('an area without data says what is missing and shows no zero', () => {
   const none = areas({ costs: { ...COSTS, office: [], vehicle: [], documents: [], months: [], waiting: [] }, outputs: { ...OUT, versions: [] }, pay: { ok: true, employees: [] }, d: { ...D, years: [YEAR] } });
   assert.match(plain(cardOf(none, 'office')), /The rented home is not set yet/);
   assert.match(plain(cardOf(none, 'vehicle')), /Nothing is said about the vehicle yet/);
-  assert.match(plain(cardOf(none, 'payroll')), /No employee yet/);
+  assert.ok(/No employee yet/.test(plain(cardOf(none, 'payroll'))) && !cardOf(none, 'payroll').includes('<form'), 'no payroll register without an employee');
   assert.match(plain(cardOf(none, 'reports')), /No report of this fiscal year yet/);
   assert.ok(!/0\.00| 0 /.test(plain(none)), plain(none));
   const early = areas({ costs: { ...COSTS, checked_at: null, documents: [], waiting: [] } });

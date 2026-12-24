@@ -5,8 +5,8 @@
 | Document | TFAI-FD-R1B2-003 |
 | Requirements | OD-113, OD-114, OD-115 (small part) |
 | Authority | [TFAI-DEC-R1B-003](../../governance/decisions/TFAI-DEC-R1B-003.md) (Owner, 2026-12-24). Terms of D-13: synthetic data only; merge and deployment need a separate Owner authorization |
-| Branch | `feat/small-update-inbox-home`, stacked on WP-10 (`feat/wp-10-end-to-end`, pull request #94) |
-| Schema | Unchanged. No migration, no new database function, no new tool, no new route |
+| Branch | `feat/small-update-inbox-home`, stacked on the payroll by fiscal year (`feat/payroll-fiscal-year`, pull request #97, schema head 61), which is stacked on WP-10 (pull request #94) |
+| Schema | No migration of its own, no new database function, no new tool, no new route |
 | Status | Implemented, Builder-tested. Not independently verified. Not deployed |
 
 ## 1. OD-113: the Inbox page by subfolder
@@ -48,7 +48,7 @@
    | Office rental expense | Company part of rent, utilities, internet and insurance; open questions; documents that wait for an entry | Check the costs of this year |
    | Vehicle expense | Business kilometres, company part of allowance, tolls, parking and vehicle costs; months not calculated | Check the costs of this year |
    | Reconciliation | Open questions about invoices of this fiscal year | Check the invoices from suppliers; check the invoices to customers |
-   | Payroll | Steps that wait | The way to the page Payroll |
+   | Payroll | Steps that wait | Prepare the payroll register |
    | CPA worksheets | State of the T2 draft, open points, the last CPA package | Prepare the CPA package |
    | Corporate reports | Reports written, being written and failed | Prepare all reports |
 
@@ -68,14 +68,14 @@
 
 ## 4. Going live (needs the Owner's separate consent)
 
-1. Deploy the Worker. No migration.
+1. Take it together with or after pull request #97, which brings banking 0047. Then deploy the Worker. No other migration.
 2. Paste `agent/k4/intake.js` again, compute its release digest and set it, as in the [intake setup](../runbook/TFAI_K4_Intake_Setup.md), section 2. Until then new copies go to 30-Processed as before; the other two parts do not depend on it.
 3. Rollback: the earlier Worker version and the earlier `intake.js`. Copies in year folders stay valid for the earlier script and the database, but the earlier script does not look for copies inside year folders. A document that is registered already is recognized by the database; for one that was copied but not registered, a second copy can appear.
 
 ## 5. Known limits
 
-- Two fiscal years that end in the same calendar year: the pages Office and vehicle, Invoices and Registers take a year number only and refuse it, so their buttons on Home are refused too. The CPA package takes the last day and works. Existing limit, listed for the next version.
-- Payroll reports are by calendar year at this commit. The correction to the fiscal year is a separate change of the page Payroll; Home opens that page without a year.
+- Two fiscal years that end in the same calendar year: the pages Office and vehicle, Invoices and Registers take a year number only and refuse it, so their buttons on Home are refused too. The CPA package and the payroll register take the last day and work. Existing limit, listed for the next version.
+- The area Payroll orders the payroll register only. The remittances, the T4 drafts and the employee list are ordered on the page Payroll.
 - Home makes three more read calls to the database for the six areas.
 - The question bar returns to the fiscal year in the title of Home, not to another one that was chosen.
 
@@ -87,6 +87,7 @@
 | 30-Processed/YYYY: new, repeated, lost answer, earlier copy, no year, two folders of a year, converted files | `worker/test/k4_intake.test.mjs`, `worker/test/k4_formats.test.mjs` |
 | Six areas: one fiscal year, missing data, running package, words for an AI host, Chinese | `worker/test/home_view.test.mjs` |
 | Sums equal to the page Office and vehicle, every button against the database | `worker/test/costs.test.mjs` |
+| The payroll register of the fiscal year, from the button on Home to the order | `worker/test/payroll.test.mjs` |
 | Worker and agent surfaces | `governance/TFAI_Scope_Guard.json`, `tools/scope_guard.py` |
 
 The results are in the pull request, bound to its head commit. NOT_EXECUTED: a real Google Drive, a real phone, Safari, a screen reader.

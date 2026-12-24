@@ -68,7 +68,8 @@ export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
     + helper('hand-reconcile', `Reconcile the bank and card statements of ${c.legal_name} in TaxFinanceAI with the ledger reports for ${span}, then go through the differences with me.`);
 
   const steps = (d.payroll ?? []).length;
-  const payroll = !pay?.ok ? NOT_NOW : (pay.employees ?? []).length === 0 && !steps ? says('No employee yet.')
+  const paid = (pay?.employees ?? []).length > 0 || steps > 0;
+  const payroll = !pay?.ok ? NOT_NOW : !paid ? says('No employee yet.')
     : (steps ? says(`${steps} ${plural(steps, 'step of the payroll waits', 'steps of the payroll wait')} for you.`) : says('No step of the payroll waits.'))
       + helper('hand-payroll', `Go through the open payroll steps of ${c.legal_name} in TaxFinanceAI with me, one by one.`);
 
@@ -95,7 +96,8 @@ export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
     card('vehicle', 'costs', 'Vehicle expense', vehicle, [check, link(`costs?year=${fy}#vehicle`, 'Open the page Office and vehicle')]),
     card('reconcile', 'worklist', 'Reconciliation', reconcile, [form('invoices/check', { fiscal_year: fy, side: 'EXPENSE' }, 'Check the invoices from suppliers'),
       form('invoices/check', { fiscal_year: fy, side: 'INCOME' }, 'Check the invoices to customers'), link(`invoices?side=EXPENSE&amp;year=${fy}#problems`, 'Open the page Invoices')]),
-    card('payroll', 'payroll', 'Payroll', `${payroll}${says('T4, T4A and T5 slips follow the calendar year, as the CRA requires.')}`, [link('payroll', 'Open the page Payroll')]),
+    card('payroll', 'payroll', 'Payroll', `${payroll}${says('T4, T4A and T5 slips follow the calendar year, as the CRA requires.')}`, [...(pay?.ok && paid ? [form('payroll/report', { report: 'PAYROLL_REGISTER', year: fy, period_end: year.end }, 'Prepare the payroll register')] : []),
+      link(`payroll?year=${fy}`, 'Open the page Payroll')]),
     card('cpa', 'cpa', 'CPA worksheets', cpa, [...(running ? [] : [form('cpa/package', { period_end: year.end }, 'Prepare the CPA package')]), link(`cpa?end=${e(year.end)}`, 'Open the page CPA')]),
     card('reports', 'registers', 'Corporate reports', reports, [form('registers/report', { fiscal_year: fy, report: 'ALL' }, 'Prepare all reports'), link(`registers?year=${fy}#reports`, 'Open the page Registers')]),
   ].join('')}</div></section>`;
