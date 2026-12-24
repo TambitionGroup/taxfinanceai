@@ -1,0 +1,67 @@
+// OD-072, OD-110: the web views in English or Simplified Chinese, one at a time, and the Kai typeface of the Chinese.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { LANGS, formsScript, langOf, localize, makeTranslator } from '../src/lang.js';
+import { ZH, ZH_FORMS } from '../src/zh.js';
+import { KAI_CHARS } from '../src/kai_fonts.js';
+import { FIELD_RULES } from '../src/field_rules.js';
+import { LOOKS, frame } from '../src/look.js';
+import { settingsCheck } from '../src/settings_check.js';
+import { untranslated } from './chinese.mjs';
+
+test('the language is the button pressed, else the first language of the browser, else English', () => {
+  assert.deepEqual([langOf('zh', 'en'), langOf('en', 'zh-CN'), langOf('', 'zh-CN,en;q=0.8'), langOf('', 'en-CA,zh;q=0.5'), langOf('constructor', ''), langOf(null, null)],
+    ['zh', 'en', 'zh', 'en', 'en', 'en']);
+});
+
+test('an entry keeps the data of its text, and a text without an entry stays whole', () => {
+  const t = makeTranslator({ 'Version {n1}: {w1}.': '第 {n1} 版：{w1}。', saved: '已保存', lost: '丢失', '{n1} of {n2} done': '{n2} 中 {n1}', 'Hello {v1}': '你好 {v1}' });
+  assert.equal(t('Version 3: saved.'), '第 3 版：已保存。');
+  assert.equal(t('Version 3: saved, lost.'), '第 3 版：已保存、丢失。');
+  assert.equal(t('Version 3: unknown.'), null, 'never half of each language');
+  assert.equal(t('2 of 1,150.00 done'), '1,150.00 中 2');
+  assert.equal(t('Hello $& {n1}'), '你好 $& {n1}', 'data is never read as a pattern');
+});
+
+test('a page in Chinese keeps names, codes, hidden values and scripts, and gains no markup', () => {
+  const html = '<title>Home</title><h1 translate="no">Home</h1><p>Home</p><code>Home</code><input type="hidden" name="Home" value="Home"><input placeholder="Your question">'
+    + '<p translate="no">Home <b>Home</b></p><p>Accepted, &lt;img src=x&gt;.</p><a title="Home">Leave it for now</a><script>Home</script><p>F-010: &lt;b&gt;</p>';
+  assert.equal(localize(html, 'en'), html);
+  assert.equal(localize(html, 'zh'), '<title>首页</title><h1 translate="no">Home</h1><p>首页</p><code>Home</code><input type="hidden" name="Home" value="Home"><input placeholder="你的问题">'
+    + '<p translate="no">Home <b>Home</b></p><p>Accepted, &lt;img src=x&gt;.</p><a title="首页">先放一放</a><script>Home</script><p>F-010：&lt;b&gt;</p>');
+  const v = localize('<p>Activated: x</p><p>The set-up ended with &lt;script&gt;&amp;.</p>', 'zh');
+  assert.ok(v.includes('&lt;script&gt;&amp;') && !v.includes('<script>'), v);
+});
+
+test('every entry names the same holes in both languages', () => {
+  const holes = (s) => (s.match(/\{[vndcw][0-9]\}/g) ?? []).sort().join();
+  for (const [en, zh] of Object.entries(ZH)) assert.equal(holes(zh), holes(en), en);
+});
+
+test('every Chinese character of the pages is in the typeface (else run tools/build_kai_font.py)', () => {
+  const have = new Set(KAI_CHARS);
+  const text = Object.values(ZH).join('') + Object.values(LANGS).flat().join('');
+  assert.deepEqual([...new Set(text)].filter((c) => /[\u3001-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(c) && !have.has(c)), []);
+});
+
+test('every message of the forms has its Chinese in the browser too', () => {
+  const t = makeTranslator(ZH_FORMS);
+  const left = Object.entries(FIELD_RULES.rules).flatMap(([id, r]) => [r.message, `${id}: ${r.message}`]).filter((m) => m && t(m) === null);
+  assert.deepEqual(left, []);
+  const bad = { 'company/F-010': '', 'company/F-013': '12345', 'company/F-020': 'M5V', 'company/F-016': '2999-01-01', 'tax/F-014': 'RC1', 'fiscal/F-050': '02', 'fiscal/F-051': '31' };
+  const r = settingsCheck(bad, { known: [] });
+  for (const s of Object.values(r.state)) if (s?.text) assert.notEqual(t(s.text), null, s.text);
+  new Function(`return () => { ${formsScript()} }`);  // it parses
+});
+
+test('the frame has both language buttons, each in its own language, and one language at a time', () => {
+  for (const lang of ['en', 'zh']) {
+    const html = localize(frame('Settings', '<p>Home</p>', { csrf: 'c', lang, view: 'settings', here: '/app/', look: '1' }), lang);
+    assert.ok(html.includes(`<html lang="${LANGS[lang][1]}">`));
+    assert.deepEqual([...html.matchAll(/name="lang" value="(\w+)" lang="[\w-]+" aria-pressed="(\w+)"/g)].map((m) => m.slice(1)), [['en', String(lang === 'en')], ['zh', String(lang === 'zh')]]);
+    assert.ok(html.includes('English') && html.includes('简体中文'));
+    assert.equal(html.includes('>首页<') || html.includes('首页</p>'), lang === 'zh');
+    assert.equal(html.includes('/app/assets/zh.js'), lang === 'zh');
+    for (const l of Object.values(LOOKS)) assert.equal(html.includes(l.name), lang === 'en', l.name);
+  }
+});

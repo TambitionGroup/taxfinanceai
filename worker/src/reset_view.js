@@ -113,7 +113,7 @@ export function previewHtml(cid, csrf, rid, p) {
   const v = p.preview;
   const effect = (t) => `<tr><td>${e(t.table)}</td><td>${e(t.class)}</td><td>${e(t.rows)}</td><td>${e(t.effect)}</td></tr>`;
   const clears = Object.entries(v.clears ?? {}).map(([k, n]) => `<li>${e(k)}: ${e(n)} rows</li>`).join('');
-  return `<h2>${e(v.legal_name)}</h2><p>Action: <strong>${e(v.action)}</strong> (scope ${e(v.scope)})</p>`
+  return `<h2 translate="no">${e(v.legal_name)}</h2><p>Action: <strong>${e(v.action)}</strong> (scope ${e(v.scope)})</p>`
     + `<p>Backup set ${e(v.set_id)} in Google Drive &rsaquo; ${e(v.drive_location)}; restore verified `
     + `(record SHA-256 <code>${e(v.verification_sha256)}</code>).</p>`
     + (v.clears_records ? `<p>Rows that will be cleared: <strong>${e(v.clears_total)}</strong></p><ul>${clears}</ul>`
@@ -158,7 +158,7 @@ export function backupStatusHtml(b) {
     : '<p>No backup set.</p>';
   // a hash by its first characters; the whole one is its title
   const hash = (h) => (h ? `<code title="${e(h)}">${e(String(h).slice(0, 12))}</code>` : '');
-  const log = (l) => `<tr><td>${e(when(l.at))}</td><td>${e(l.legal_name)}</td><td>${e(words(l.action))}</td><td>${e(words(l.step))}</td>`
+  const log = (l) => `<tr><td>${e(when(l.at))}</td><td translate="no">${e(l.legal_name)}</td><td>${e(words(l.action))}</td><td>${e(words(l.step))}</td>`
     + `<td>${e(l.set_id ?? '')}</td><td>${e(l.drive_location ?? '')}</td><td>${hash(l.manifest_sha256)}</td>`
     + `<td>${hash(l.verification_sha256)}</td><td>${e(l.detail?.cleared_total ?? '')}</td></tr>`;
   const entries = b.reset_log.length ? '<table><tr><th>Time</th><th>Company</th><th>Action</th><th>Step</th>'

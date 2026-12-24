@@ -170,7 +170,7 @@ test('Worklist and exceptions: open and dispositioned exceptions with their stat
 
 test('Trace: from the workpaper list to a figure, its trace and the source page in three steps', async () => {
   const list = await (await get(`/app/c/${A}/workpapers`)).text();
-  assert.ok(list.includes(`href="/app/c/${A}/wp/${FX.workpaper}">Synthetic &lt;i&gt;trace&lt;/i&gt;</a>`));
+  assert.ok(list.includes(`href="/app/c/${A}/wp/${FX.workpaper}" translate="no">Synthetic &lt;i&gt;trace&lt;/i&gt;</a>`));
   const wp = await (await get(`/app/c/${A}/wp/${FX.workpaper}`)).text();
   assert.ok(wp.includes(`<a href="/app/c/${A}/trace/${FX.line}">1,150.00 CAD</a>`), wp);
   const res = await get(`/app/c/${A}/trace/${FX.line}`);

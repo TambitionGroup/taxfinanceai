@@ -5,9 +5,10 @@ import { bindingOf, database, neonQuery } from './db.js';
 import { egressFetch, guardedFetch } from './egress.js';
 import { googleIdentity, googleRedirect } from './google.js';
 import { sendWake } from './intake.js';
+import { localize } from './lang.js';
 import { frame, icon } from './look.js';
 import { handleMcp } from './mcp.js';
-import { handleWeb } from './web.js';
+import { handleWeb, pageLang } from './web.js';
 import { escapeHtml } from './util.js';
 
 const SCOPES = ['mcp'];
@@ -26,13 +27,14 @@ export function consentFormAction(redirectUri) {
   return [...new Set(targets)].join(' ');
 }
 
-function page(title, body, headers = new Headers(), status = 200, formAction = "'self'") {
+function pageIn(lang, title, body, headers = new Headers(), status = 200, formAction = "'self'") {
   headers.set('content-type', 'text/html; charset=utf-8');
   headers.set('cache-control', 'no-store');
   headers.set('x-frame-options', 'DENY');
   headers.set('content-security-policy', "default-src 'none'; style-src 'self'; font-src 'self'; "
     + `img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action ${formAction}`);
-  return new Response(frame(title, body), { status, headers });  // OD-078: the look of every page
+  // OD-078: the look of every page; OD-110: its language (no buttons here: a press would leave the sign-in)
+  return new Response(localize(frame(title, body, { lang }), lang), { status, headers });
 }
 
 function redirect(location, headers = new Headers()) {
@@ -127,7 +129,7 @@ export function createWorker(deps = {}) {
       } catch (e) {
         if (!(e instanceof AuthorizationError)) throw e;
         if (e.redirectTo) return redirect(e.redirectTo);
-        return page('Cannot connect TaxFinanceAI', `<p>${escapeHtml(e.description ?? e.code)}</p>`
+        return pageIn(pageLang(request), 'Cannot connect TaxFinanceAI', `<p${/; start again$/.test(e.description ?? '') ? '' : ' translate="no"'}>${escapeHtml(e.description ?? e.code)}</p>`
           + '<p>Close this window and start the connection again from your AI assistant (Claude or ChatGPT).</p>', new Headers(), 400);
       }
     },
@@ -135,6 +137,7 @@ export function createWorker(deps = {}) {
 
   async function route(request, env) {
     {
+      const page = (...a) => pageIn(pageLang(request), ...a);
       const url = new URL(request.url);
       const oauth = env.OAUTH_PROVIDER;
       if (url.pathname === '/healthz') return healthz(env);
@@ -142,8 +145,8 @@ export function createWorker(deps = {}) {
         const authReq = await oauth.parseAuthRequest(request);
         const d = await oauth.describeConsent(authReq);
         const t = await oauth.beginConsent(authReq);
-        return page('Connect TaxFinanceAI', `<p><b>${escapeHtml(d.clientName)}</b> asks to use TaxFinanceAI tools for your companies.</p>`
-          + `<p>Tokens will be sent to <b>${escapeHtml(d.redirectHost ?? new URL(authReq.redirectUri).host)}</b>.</p>`
+        return page('Connect TaxFinanceAI', `<p><b translate="no">${escapeHtml(d.clientName)}</b> asks to use TaxFinanceAI tools for your companies.</p>`
+          + `<p>Tokens will be sent to <b translate="no">${escapeHtml(d.redirectHost ?? new URL(authReq.redirectUri).host)}</b>.</p>`
           + `<p>You sign in with Google next. Only a provisioned account can sign in.</p>`
           + `<form method="post" action="/authorize" class="row"><input type="hidden" name="handle" value="${escapeHtml(t.handle)}">`
           + `<button name="decision" value="allow">${icon('yes')}Allow</button> <button class="quiet" name="decision" value="deny">${icon('no')}Deny</button></form>`,

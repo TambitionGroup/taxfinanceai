@@ -28,8 +28,10 @@
  "hosts": {
   "accounts.google.com": "Google sign-in (Worker OAuth and the Owner-run Drive login)",
   "api.github.com": "GitHub REST API, GET only, for the admission record checks (Owner-run Operator commands only)",
+  "chatgpt.com": "A plain link to the user's own AI assistant on the Home page (OD-110), opened by the user's browser; no data is in the link and the Worker never contacts it",
+  "claude.ai": "A plain link to the user's own AI assistant on the Home page (OD-110), opened by the user's browser; no data is in the link and the Worker never contacts it",
   "docs.google.com": "The Daily Log link shown by /app/status to the signed-in user's browser; the Worker never fetches it",
-  "drive.google.com": "The Processed copy of a document in the signed-in user's own Google Drive: framed (Drive's preview) by the WP-03 Confirmation page and linked by the Confirmation and Trace pages, loaded by the user's browser; the Worker never fetches it",
+  "drive.google.com": "The Processed copy of a document in the signed-in user's own Google Drive: framed (Drive's preview) by the WP-03 Confirmation page and by the Home page for a reading that waits (OD-110), and linked by the Confirmation and Trace pages, loaded by the user's browser; the Worker never fetches it",
   "oauth2.googleapis.com": "Google token endpoint",
   "script.google.com": "The automation agent's own Google Apps Script web app (https://script.google.com/macros/s/<id>/exec), registered by the agent; the Worker POSTs only the signed wake-up of an intake request to it (WP-02, FU-2 step 1)",
   "www.googleapis.com": "Google Drive API for the Owner's own Drive: the Owner-run Operator commands, and the K4 agent's Drive v3 export of a Google Doc or Sheet (files.export, with the script's own OAuth token; WP-02 FU-25 (3) N3). The Worker never calls it"
@@ -593,7 +595,12 @@
   },
   "/app": {
    "effect": "READ",
-   "note": "Web approval application: list of proposals pending approval"
+   "hosts": [
+    "chatgpt.com",
+    "claude.ai",
+    "drive.google.com"
+   ],
+   "note": "Home page of one company (OD-110): what waits for the user with its buttons, the balances of the last statements, the documents and the question bar. A reading that waits is shown beside its Processed copy in Drive's preview frame (CSP frame-src https://drive.google.com only then); a question no rule covers ends with plain links to the user's own Claude or ChatGPT, opened by the user's browser, with nothing of the question in the link"
   },
   "/app/": {
    "effect": "READ",
@@ -707,6 +714,22 @@
   "/app/look": {
    "effect": "CONFIGURE",
    "note": "OD-083: the look of the pages in this browser, 1, 2 or 3, in a cookie; no database call and no company data"
+  },
+  "/app/language": {
+   "effect": "CONFIGURE",
+   "note": "OD-072, OD-110: the language of the pages in this browser, en or zh, in a cookie; same origin only, also before sign-in; no database call and no company data"
+  },
+  "/app/ask": {
+   "effect": "READ",
+   "note": "OD-110 question bar of the Home page (worker/src/ask.js): a question answered by fixed rules from the records the Home page reads, as the signed-in user; no AI model and no outside service is called, and the question is neither stored nor logged"
+  },
+  "/app/assets/home.js": {
+   "effect": "READ",
+   "note": "Static browser script of the Home page: copies the words for the AI assistant when the user presses Copy, and dims the page while a form is sent (no company data)"
+  },
+  "/app/assets/zh.js": {
+   "effect": "READ",
+   "note": "Static browser script of the Chinese pages: the Chinese texts of the form messages (no company data)"
   },
   "/app/intake/cancel": {
    "effect": "DECISION",
@@ -1052,23 +1075,22 @@
  },
  "worker_surface": {
   "app.js": {
-   "literals": [
-    "'https://accounts.google.com'",
-    "`/mcp`"
-   ],
-   "path_reads": [],
-   "outbound": [],
    "imports": [
     "./backup.js: SECRET, handleAgent, neonBackupQuery, withoutBackupSecret",
     "./db.js: bindingOf, database, neonQuery",
     "./egress.js: egressFetch, guardedFetch",
     "./google.js: googleIdentity, googleRedirect",
     "./intake.js: sendWake",
+    "./lang.js: localize",
     "./look.js: frame, icon",
     "./mcp.js: handleMcp",
     "./util.js: escapeHtml",
-    "./web.js: handleWeb",
+    "./web.js: handleWeb, pageLang",
     "@cloudflare/workers-oauth-provider: AuthorizationError, OAuthProvider"
+   ],
+   "literals": [
+    "'https://accounts.google.com'",
+    "`/mcp`"
    ],
    "names": {
     "egressFetch": 2,
@@ -1077,13 +1099,15 @@
     "fetch": 7,
     "fetchImpl": 4,
     "guardedFetch": 2,
-    "import": 10,
+    "import": 11,
     "pathname": 5,
     "query": 6,
     "redirect": 5,
     "searchParams": 2,
     "waitUntil": 2
-   }
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "backup.js": {
    "literals": [
@@ -1321,6 +1345,13 @@
    "path_reads": []
   },
   "settings_view.js": {
+   "imports": [
+    "./field_check.js: makeFieldCheck, message",
+    "./field_rules.js: FIELD_RULES",
+    "./look.js: SCRIPT_HEAD, words",
+    "./settings_check.js: makeSettingsCheck, settingsCheck",
+    "./util.js: escapeHtml, UUID_RE"
+   ],
    "literals": [
     "'/'",
     "'/'",
@@ -1345,20 +1376,13 @@
     "`/`",
     "`/settings\">`"
    ],
-   "path_reads": [],
-   "outbound": [],
-   "imports": [
-    "./field_check.js: makeFieldCheck, message",
-    "./field_rules.js: FIELD_RULES",
-    "./look.js: SCRIPT_HEAD, words",
-    "./settings_check.js: makeSettingsCheck, settingsCheck",
-    "./util.js: escapeHtml, UUID_RE"
-   ],
    "names": {
     "addEventListener": 3,
-    "export": 12,
+    "export": 17,
     "import": 5
-   }
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "tools.js": {
    "literals": [],
@@ -1386,13 +1410,15 @@
   },
   "web.js": {
    "imports": [
+    "./ask.js: CHIPS, answer",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
-    "./home_view.js: companyHtml, figuresHtml",
+    "./home_view.js: heroHtml, homeHtml, homeScript, matters",
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
-    "./look.js: LOOKS, frame, icon, lookAsset, money, notice, when, words",
+    "./lang.js: LANGS, formsScript, langOf, localize",
+    "./look.js: LOOKS, frame, icon, lookAsset, money, notice, words",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
@@ -1404,31 +1430,35 @@
     "'/app/'",
     "'/app/'",
     "'/app/'",
+    "'/app/'",
+    "'/app/'",
     "'/app/callback'",
     "'/app/callback'",
     "'https://docs.google.com'",
-    "/^\\/app\\/[a-z0-9/-]*(\\?[a-z]+=[a-z0-9-]+)?$/",
+    "/^\\/app\\/([a-z0-9/-]*(\\?[a-z]+=[a-z0-9-]+)?|\\?company=[0-9a-f-]{36}&on=[a-z]+)$/",
+    "/^\\/app\\/c\\/([0-9a-f-]{36})\\//",
     "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
     "`/`",
     "`/`",
     "`/`",
+    "`/app/?company=`",
+    "`/app/?company=`",
     "`/app/c/`",
-    "`/app/c/`",
-    "`/app/p/`",
     "`/app/p/`",
     "`/reset\">Reset, archive or delete</a>`"
    ],
    "names": {
-    "export": 3,
+    "export": 4,
     "fetchImpl": 2,
-    "import": 11,
+    "import": 13,
     "pathname": 2,
-    "searchParams": 5,
+    "searchParams": 7,
     "trace": 2
    },
    "outbound": [],
    "path_reads": [
     "'GET' ) return show ( path , { }",
+    ") ) : show ( path , { text",
     ". test ( u . pathname ) && !",
     "409 ) => show ( path , { text",
     "; const done = ( path , text )",
@@ -1436,7 +1466,7 @@
     "?? 200 ; here = path + url .",
     "const asset = lookAsset ( path ) ; if",
     "const show = async ( path , note =",
-    "text ) => show ( path , { text"
+    "{ text , next : path . match ("
    ]
   },
   "wrangler.toml": {
@@ -1460,22 +1490,40 @@
   },
   "home_view.js": {
    "imports": [
+    "./decision_view.js: decisionsHtml",
     "./look.js: icon, money, when, words",
-    "./settings_view.js: valuesOf, pathText",
+    "./review_view.js: confirmRecordHtml",
+    "./settings_check.js: settingsCheck",
+    "./settings_view.js: fixedPaths, field, impactHtml, keysOf, pathText, valuesOf, withEmpty",
     "./util.js: escapeHtml, e"
    ],
    "literals": [
+    "'/'",
+    "'/'",
+    "'/app/intake/request'",
+    "'/app/intake/setup'",
+    "'/app/settings/confirm'",
+    "'<a class=\"button quiet\" href=\"https://chatgpt.com/\" target=\"_blank\" rel=\"noopener noreferrer\" translate=\"no\">ChatGPT</a></div></div>'",
+    "'<a class=\"button quiet\" href=\"https://claude.ai/new\" target=\"_blank\" rel=\"noopener noreferrer\" translate=\"no\">Claude</a>'",
+    "`/F-060`",
     "`/`",
-    "`/confirm`",
-    "`/decisions`",
+    "`/app/?company=`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
     "`/exceptions`",
+    "`/inbox\">Open the Inbox page</a></p></section>`",
+    "`/inbox`",
+    "`/inbox`",
     "`/inbox`",
     "`/settings`",
-    "`/workpapers`"
+    "`/settings`"
    ],
    "names": {
-    "export": 5,
-    "import": 3
+    "addEventListener": 3,
+    "export": 19,
+    "import": 6
    },
    "outbound": [],
    "path_reads": []
@@ -1483,6 +1531,8 @@
   "look.js": {
    "imports": [
     "./fonts.js: FONTS",
+    "./kai_fonts.js: KAI, KAI_CHARS, KAI_RANGE",
+    "./lang.js: LANGS",
     "./pictures.js: PICTURES",
     "./town_pictures.js: TOWN",
     "./util.js: escapeHtml, e"
@@ -1493,7 +1543,10 @@
     "'/app/status'",
     "/<\\/table>/",
     "`/`",
+    "`/`",
+    "`/app/?company=`",
     "`/app/assets/look`",
+    "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
     "`/reset`",
@@ -1501,7 +1554,7 @@
    ],
    "names": {
     "export": 13,
-    "import": 4
+    "import": 6
    },
    "outbound": [],
    "path_reads": []
@@ -1538,6 +1591,63 @@
    "literals": [],
    "names": {
     "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "ask.js": {
+   "imports": [
+    "./home_view.js: accountsHtml, documentsHtml, goneOf, handover, missingHtml, plural, problemRows, turn",
+    "./look.js: icon, when",
+    "./settings_view.js: pathText, valuesOf",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "'/app/status'",
+    "`/app/c/`",
+    "`/exceptions`",
+    "`/inbox`",
+    "`/inbox`",
+    "`/settings`"
+   ],
+   "names": {
+    "export": 4,
+    "import": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "kai_fonts.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "lang.js": {
+   "imports": [
+    "./util.js: escapeHtml",
+    "./zh.js: ZH, ZH_FORMS"
+   ],
+   "literals": [
+    "'/>'",
+    "'/>'",
+    "/^<(\\/?)([a-z][a-z0-9]*)/"
+   ],
+   "names": {
+    "export": 5,
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "zh.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 2
    },
    "outbound": [],
    "path_reads": []

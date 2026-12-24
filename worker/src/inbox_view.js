@@ -74,7 +74,7 @@ const KIND_TEXT = {
 // The folders of the Inbox (OD-079): how many documents each one holds and what its name says about them
 function foldersHtml(folders) {
   if (!folders?.some((f) => f.folder)) return '';
-  const rows = folders.map((f) => `<tr><td>${escapeHtml(f.folder || 'Directly in the Inbox')}</td><td>${escapeHtml(f.year ?? '')}</td>`
+  const rows = folders.map((f) => `<tr><td${f.folder ? ' translate="no"' : ''}>${escapeHtml(f.folder || 'Directly in the Inbox')}</td><td>${escapeHtml(f.year ?? '')}</td>`
     + `<td>${escapeHtml(KIND_TEXT[f.kind] ?? (f.folder ? 'Not told by the name' : ''))}</td>${f.not_read ? '<td colspan="3">Not read</td>'
     : `<td class="num">${escapeHtml(f.files)}</td><td class="num">${escapeHtml(f.registered)}</td><td class="num">${escapeHtml(f.refused + f.failed)}</td>`}</tr>`).join('');
   return '<h3>Folders</h3><table><tr><th>Folder</th><th>Year</th><th>Documents by the folder name</th><th class="num">Files</th>'
@@ -84,7 +84,7 @@ function foldersHtml(folders) {
 
 function requestHtml(r, csrf, cid) {
   if (!r) return '<h2>Last intake</h2><p>No intake yet.</p>';
-  const items = (r.items ?? []).map((i) => `<tr><td>${escapeHtml(i.name || i.file_id)}</td><td>${escapeHtml(i.folder || 'Inbox')}</td>`
+  const items = (r.items ?? []).map((i) => `<tr><td translate="no">${escapeHtml(i.name || i.file_id)}</td><td${i.folder ? ' translate="no"' : ''}>${escapeHtml(i.folder || 'Inbox')}</td>`
     + `${i.error_code === 'E-INTAKE-FOLDER-PAYROLL' && i.revision === 'folder' ? '<td>Folder</td><td>Left alone</td>'
       : `<td>${escapeHtml(words(i.step))}</td><td>${escapeHtml(words(i.state))}</td>`}`
     + `<td>${escapeHtml(ITEM_TEXT[i.error_code] ?? words(i.outcome ?? i.error_code ?? ''))}</td></tr>`).join('');
@@ -102,7 +102,7 @@ function requestHtml(r, csrf, cid) {
 }
 
 function reportsHtml(s) {
-  const rows = (s.reports ?? []).map((p) => `<tr><td>${escapeHtml(p.name || p.file_id)}</td><td>${escapeHtml(words(p.code))}</td>`
+  const rows = (s.reports ?? []).map((p) => `<tr><td translate="no">${escapeHtml(p.name || p.file_id)}</td><td>${escapeHtml(words(p.code))}</td>`
     + `<td>${escapeHtml(when(p.reported_at))}</td></tr>`).join('');
   return rows ? `<h2>Reported, not registered</h2><table><tr><th>Document</th><th>Why</th><th>When</th></tr>${rows}</table>` : '';
 }

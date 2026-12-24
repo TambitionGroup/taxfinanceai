@@ -6,8 +6,10 @@
 // checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
-import { LOOKS, frame, icon, lookAsset, money, notice, when, words } from './look.js';
-import { companyHtml, figuresHtml } from './home_view.js';
+import { LOOKS, frame, icon, lookAsset, money, notice, words } from './look.js';
+import { heroHtml, homeHtml, homeScript, matters } from './home_view.js';
+import { CHIPS, answer } from './ask.js';
+import { LANGS, formsScript, langOf, localize } from './lang.js';
 import { recordsLocation, refusalText, settingsPage, settingsScript, submitSettings } from './settings_view.js';
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
@@ -25,6 +27,12 @@ const LOGIN_COOKIE = '__Host-tfai_l';
 const SESSION_SECONDS = 8 * 3600;
 // OD-083: the look the user picked, 1, 2 or 3, kept in this browser for a year; no company data and no identity
 const LOOK_COOKIE = '__Host-tfai_v';
+// OD-072, OD-110: the language the user picked, en or zh, kept the same way
+const LANG_COOKIE = '__Host-tfai_g';
+const choiceCookie = (name, v) => ({ 'set-cookie': `${name}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000` });
+// the page a change of look or language comes back to: a page of this application, else Home
+const BACK = /^\/app\/([a-z0-9/-]*(\?[a-z]+=[a-z0-9-]+)?|\?company=[0-9a-f-]{36}&on=[a-z]+)$/i;
+const backOf = (url) => (BACK.test(url.searchParams.get('back') ?? '') ? url.searchParams.get('back') : '/app/');
 const HEADERS = {
   'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
@@ -33,13 +41,13 @@ const HEADERS = {
   'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
 };
 
-// WP-03 (FU-11 item 0, FU-3 item 2): the Confirmation page of one record frames Google Drive's preview of its Processed
-// copy, shown by the user's own browser; no other page frames anything
+// WP-03 (FU-11 item 0, FU-3 item 2): the Confirmation page of one record, and Home while a reading waits (FU-80), frame
+// Google Drive's preview of the Processed copy, shown by the user's own browser; no other page frames anything
 const CONFIRM_CSP = `default-src 'self'; frame-src ${CONFIRM_FRAME_SRC}; frame-ancestors 'none'; form-action 'self'; `
   + "base-uri 'none'";
 
 function page(title, body, status, extra, ctx) {
-  return new Response(frame(title, body, ctx), { status, headers: { ...HEADERS, ...extra } });
+  return new Response(localize(frame(title, body, ctx), ctx.lang), { status, headers: { ...HEADERS, ...extra } });
 }
 
 function to(location, extra = {}) {
@@ -53,6 +61,8 @@ function cookieOf(request, name = COOKIE) {
   }
   return '';
 }
+// the language of the pages of this request (also for the sign-in pages of app.js)
+export const pageLang = (request) => langOf(cookieOf(request, LANG_COOKIE), request.headers.get('accept-language'));
 const clearLogin = `${LOGIN_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`;
 
 const csrfOf = (token) => sha256Hex(`csrf:${token}`);  // bound to the session token; only its hash is stored
@@ -77,7 +87,7 @@ export function dailyLogLink(value) {
 async function waiting(call, cid) {
   const [conf, exc, dec] = await Promise.all([call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }),
     call('exception_list', { company_id: cid, status: 'OPEN' }), call('decision_list', { company_id: cid })]);
-  return { confirm: conf.records?.length ?? 0, exceptions: exc.exceptions?.length ?? 0, decisions: dec.decisions?.length ?? 0 };
+  return { confirm: conf.records?.length ?? 0, exceptions: exc.exceptions?.length ?? 0, decisions: dec.decisions?.length ?? 0, conf, exc, dec };
 }
 
 const YEAR_NAMES = { AR_AGING: 'Accounts receivable aging', AP_AGING: 'Accounts payable aging',
@@ -90,30 +100,41 @@ async function firstCompany(call, live) {
   return live[v.indexOf(Math.max(...v))];
 }
 
-// The Home page of one company from the worklist's overview (UL-031): the figures over the picture and the page below
-async function companyHome(call, c) {
-  const at = `/app/c/${escapeHtml(c.company_id)}`;
+// The Home page of one company (UL-031, OD-110): what the tools answer, the matters in their order, the one asked for
+// (on) or the first, and the answer to a question ({ key, text })
+async function companyHome(call, c, csrf, { on, ask, foot }) {
   const company_id = c.company_id;
   const [n, st, ps, intake, wl] = await Promise.all([waiting(call, company_id), call('settings_get', { company_id }),
     call('proposal_list', { company_id, status: 'PENDING_APPROVAL' }), call('intake_status', { company_id }), call('worklist', { company_id })]);
-  if (!wl.ok) return { figures: '', body: notice(`The overview is not available (${wl.code}).`, 'bad'), n };
+  if (!wl.ok) return { n, body: notice(`The overview is not available (${wl.code}).`, 'bad') + foot };
   const o = wl.overview;
-  const years = o.years.map((y) => ({ ...y, rows: y.rows.map((r) => ({ name: r.name ?? YEAR_NAMES[r.kind] ?? words(r.kind),
+  // a row with a name of its own shows data; the others show a word of the page
+  const years = o.years.map((y) => ({ ...y, rows: y.rows.map((r) => ({ name: r.name ?? YEAR_NAMES[r.kind] ?? words(r.kind), data: !!r.name,
     months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
-  const d = { st, n, docs: o.documents, years, accounts: o.accounts, intake, proposals: (ps.proposals ?? []).map((p) => ({
-    href: `/app/p/${c.company_id}/${p.proposal_id}`, text: `${words(p.kind)} ${p.content?.memo ?? ''}` })) };
-  const year = o.years.find((y) => y.status === 'OPEN') ?? o.years[0];
-  const lead = [year ? `Year to ${year.end}, ${words(year.status).toLowerCase()}.` : 'No fiscal year is set yet.',
-    o.night_backup ? `Last backup ${when(o.night_backup.completed_at)}.` : 'No backup yet.'].join(' ');
-  return { figures: `<p>${escapeHtml(lead)}</p>${figuresHtml(at, d)}`, body: companyHtml(at, d), n };
+  const d = { st, n, docs: o.documents, years, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [] };
+  const list = matters(d);
+  const current = list.find((m) => m.key === on) ?? list[0];
+  const x = { exceptions: n.exc, decision: n.dec };
+  if (current?.key === 'readings') x.record = await call('extraction_get', { company_id, record_id: n.conf.records[0].record_id });
+  if (current?.key === 'proposals') {
+    const [first, ...more] = d.proposals;
+    const p = await call('proposal_get', { company_id, proposal_id: first.proposal_id });
+    x.proposalBody = (p.ok ? `<h3>${escapeHtml(words(p.kind))} proposal</h3>${proposalHtml(p, csrf, company_id, first.proposal_id).body}` : '')
+      + (more.length ? `<h3>The others</h3><ul>${more.map((q) => `<li><a href="/app/p/${escapeHtml(company_id)}/${escapeHtml(q.proposal_id)}">${escapeHtml(words(q.kind))}</a> `
+        + `<span translate="no">${escapeHtml(q.content?.memo ?? '')}</span></li>`).join('')}</ul>` : '');
+  }
+  const free = ask?.key === 'free';
+  const q = { chips: CHIPS, ...(ask ? { free, asked: free ? ask.text : CHIPS.find(([k]) => k === ask.key)[1], answer: answer(ask.key, ask.text, { c, d, list, x }) } : {}) };
+  return { n, hero: heroHtml(c, d, list, current), body: homeHtml({ c, d, list, current, x, csrf, q, foot }),
+    headers: x.record?.ok ? { 'content-security-policy': CONFIRM_CSP } : {} };
 }
 
 // One proposal: the approval binds the content hash shown under the technical details
 function proposalHtml(p, csrf, cid, pid) {
-  const lines = (p.content?.lines ?? []).map((l) => `<tr><td>${escapeHtml(l.account)}</td><td>${escapeHtml(words(l.side))}</td>`
+  const lines = (p.content?.lines ?? []).map((l) => `<tr><td translate="no">${escapeHtml(l.account)}</td><td>${escapeHtml(words(l.side))}</td>`
     + `<td class="num">${escapeHtml(money(l.amount_minor, l.currency))}</td><td>${escapeHtml(l.tax_code)}</td></tr>`).join('');
   const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}">`;
-  return { status: 200, body: `<dl><dt>Status</dt><dd>${escapeHtml(words(p.status))}</dd><dt>Memo</dt><dd>${escapeHtml(p.content?.memo ?? '')}</dd>`
+  return { status: 200, body: `<dl><dt>Status</dt><dd>${escapeHtml(words(p.status))}</dd><dt>Memo</dt><dd translate="no">${escapeHtml(p.content?.memo ?? '')}</dd>`
     + `<dt>Date</dt><dd>${escapeHtml(p.content?.entry_date ?? '')}</dd><dt>Version</dt><dd>${escapeHtml(p.version_no)}</dd></dl>`
     + `<table><tr><th>Account</th><th>Side</th><th class="num">Amount</th><th>Tax code</th></tr>${lines}</table>`
     + `<form method="post" action="/app/decide" class="row">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
@@ -126,8 +147,9 @@ function proposalHtml(p, csrf, cid, pid) {
 export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
   let ctx = {};  // the signed-in user's page frame: the menu, the company shown and what waits in it
   const look = cookieOf(request, LOOK_COOKIE);
+  const lang = pageLang(request);
   let here = '/app/';  // the page a change of the look comes back to
-  const html = (title, body, status = 200, extra = {}) => page(title, body, status, extra, { ...ctx, look, here });
+  const html = (title, body, status = 200, extra = {}) => page(title, body, status, extra, { ...ctx, look, lang, here });
   const url = new URL(request.url);
   const path = url.pathname;
   if (request.method === 'GET' && path === '/app/signin') {
@@ -162,7 +184,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     const h = new Headers(HEADERS);
     h.append('set-cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}`);
     h.append('set-cookie', clearLogin);
-    return new Response(frame('Signed in', '<p><a href="/app/">Continue to TaxFinanceAI</a></p>', { look })
+    return new Response(localize(frame('Signed in', '<p><a href="/app/">Continue to TaxFinanceAI</a></p>', { look, lang }), lang)
       .replace('</title>', '</title><meta http-equiv="refresh" content="0;url=/app/">'), { status: 200, headers: h });
   }
 
@@ -194,6 +216,22 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
+  if (request.method === 'GET' && (path === '/app/assets/home.js' || path === '/app/assets/zh.js')) {
+    // OD-110: the Home page's copy button, and the Chinese texts of the form messages (no company data)
+    return new Response(path === '/app/assets/home.js' ? homeScript() : formsScript(), { status: 200, headers: {
+      'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+
+  // same origin only: a cross-site form or fetch is refused before anything else
+  const site = request.headers.get('sec-fetch-site');
+  const crossSite = request.headers.get('origin') !== origin || (site && site !== 'same-origin');
+  if (request.method === 'POST' && path === '/app/language') {
+    // the language of the pages, for a visitor who is not signed in too: it needs no session and touches no record
+    if (crossSite) return html('Refused', '<p>Cross-site request refused.</p>', 403);
+    const v = String((await request.formData().catch(() => null))?.get('lang') ?? '');
+    return to(backOf(url), Object.hasOwn(LANGS, v) ? choiceCookie(LANG_COOKIE, v) : {});
+  }
+
   const token = cookieOf(request);
   const session = token ? await db.webSessionGet(await sha256Hex(token)) : { ok: false };
   if (!session.ok) {
@@ -216,7 +254,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
   const show = async (path, note = {}, url = new URL(origin)) => {
     const status = note.status ?? 200;
     here = path + url.search;
-    const top = notice(note.text, note.kind ?? 'ok');
+    const top = notice(note.text, note.kind ?? 'ok') + (note.next ? `<p><a class="button quiet" href="/app/?company=${note.next}">${icon('home')}What waits next</a></p>` : '');
     const owned = async (cid, view, archived = false) => {
       const cos = await call('company_list', archived ? { include_archived: true } : {});
       const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === cid && x.role === 'OWNER');
@@ -237,7 +275,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       for (const c of (cos.ok ? cos.companies : [])) {
         const st = await call('settings_get', { company_id: c.company_id });
         const loc = recordsLocation(st.ok ? st.accepted?.content : null);
-        records += `<h3>${escapeHtml(c.legal_name)}</h3><dl>${loc.items.map(([k, v]) => `<dt>${escapeHtml(k.replace('Records location: ', ''))}</dt>`
+        records += `<h3 translate="no">${escapeHtml(c.legal_name)}</h3><dl>${loc.items.map(([k, v]) => `<dt>${escapeHtml(k.replace('Records location: ', ''))}</dt>`
           + `<dd>${escapeHtml(words(v))}</dd>`).join('')}</dl>${loc.required ? '<p><strong>CRA records arrangement required.</strong></p>'
           : loc.arrangement ? `<p>CRA records arrangement: ${escapeHtml(loc.arrangement)}</p>` : ''}`;
       }
@@ -259,14 +297,14 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       // the company asked for, else the one last worked on; the others are one line each
       const c = live.find((x) => x.company_id === url.searchParams.get('company')) ?? await firstCompany(call, live);
       const others = mine.filter((x) => x !== c).map((x) => `<li>${x.archived
-        ? `${escapeHtml(x.legal_name)} (archived, read-only) <a href="/app/c/${escapeHtml(x.company_id)}/reset">Reset, archive or delete</a>`
-        : `<a href="/app/?company=${escapeHtml(x.company_id)}">${escapeHtml(x.legal_name)}</a>`}</li>`).join('');
-      const foot = `${others ? `<h2>Other companies</h2><ul>${others}</ul>` : ''}<p>${archived
-        ? '<a href="/app/">Hide archived companies</a>' : '<a href="/app/?archived=1">Show archived companies</a>'}</p>`;
+        ? `<span translate="no">${escapeHtml(x.legal_name)}</span> (archived, read-only) <a href="/app/c/${escapeHtml(x.company_id)}/reset">Reset, archive or delete</a>`
+        : `<a href="/app/?company=${escapeHtml(x.company_id)}" translate="no">${escapeHtml(x.legal_name)}</a>`}</li>`).join('');
+      const foot = `<section>${others ? `<h2>Other companies</h2><ul>${others}</ul>` : ''}<p>${archived
+        ? '<a href="/app/">Hide archived companies</a>' : '<a href="/app/?archived=1">Show archived companies</a>'}</p></section>`;
       if (!c) return html('Home', `${top}<p>No company yet. Ask your AI assistant to create one; you then complete its settings here.</p>${foot}`, status);
-      const home = await companyHome(call, c);
-      ctx = { ...ctx, company: { id: c.company_id, name: c.legal_name }, counts: home.n, hero: { title: c.legal_name, html: home.figures } };
-      return html('Home', top + home.body + foot, status);
+      const home = await companyHome(call, c, csrf, { on: url.searchParams.get('on'), ask: note.ask, foot });
+      ctx = { ...ctx, company: { id: c.company_id, name: c.legal_name }, counts: home.n, hero: home.hero };
+      return html('Home', top + home.body, status, home.headers);
     }
     const pm = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);
     if (pm) {
@@ -320,15 +358,14 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     if (name === 'wp') return viewed('Workpaper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
   };
-  const done = (path, text) => show(path, { text });
+  let from = null;  // { cid, on }: the step was taken on the Home page and goes on there
+  const done = (path, text) => (from ? show('/app/', { text }, new URL(`/app/?company=${from.cid}&on=${from.on}`, origin))
+    : show(path, { text, next: path.match(/^\/app\/c\/([0-9a-f-]{36})\//i)?.[1] }));
   const refused = (path, text, code = 409) => show(path, { text, kind: 'bad', status: code });
 
   if (request.method === 'POST') {
-    // same origin only (a cross-site form or fetch is refused before anything else), then the session's CSRF token
-    const site = request.headers.get('sec-fetch-site');
-    if (request.headers.get('origin') !== origin || (site && site !== 'same-origin')) {
-      return html('Refused', '<p>Cross-site request refused.</p>', 403);
-    }
+    // same origin only, then the session's CSRF token
+    if (crossSite) return html('Refused', '<p>Cross-site request refused.</p>', 403);
     let form;
     try {
       form = await request.formData();
@@ -344,9 +381,10 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     }
     if (path === '/app/look') {
       const v = String(form.get('look') ?? '');
-      const back = url.searchParams.get('back') ?? '';
-      return to(/^\/app\/[a-z0-9/-]*(\?[a-z]+=[a-z0-9-]+)?$/i.test(back) ? back : '/app/', Object.hasOwn(LOOKS, v)
-        ? { 'set-cookie': `${LOOK_COOKIE}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000` } : {});
+      return to(backOf(url), Object.hasOwn(LOOKS, v) ? choiceCookie(LOOK_COOKIE, v) : {});
+    }
+    if (UUID_RE.test(String(form.get('company_id') ?? '')) && /^[a-z]{1,20}$/.test(String(form.get('from') ?? ''))) {
+      from = { cid: String(form.get('company_id')), on: String(form.get('from')) };
     }
     if (path === '/app/decide') {
       const decision = form.get('decision');
@@ -365,6 +403,13 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     const cid = String(form.get('company_id') ?? '');
     if (!UUID_RE.test(cid)) return html('Refused', '<p>Malformed request.</p>', 400);
     const at = (view) => `/app/c/${cid}/${view}`;
+    if (path === '/app/ask') {
+      // OD-110: a question to the Home page, answered by fixed rules (ask.js); it is neither stored nor logged
+      const key = String(form.get('ask') ?? '');
+      const text = String(form.get('q') ?? '').trim().slice(0, 300);
+      const known = CHIPS.some(([k]) => k === key) || (key === 'free' && text);
+      return show('/app/', known ? { ask: { key, text } } : {}, new URL(`/app/?company=${cid}`, origin));
+    }
     if (path === '/app/settings/submit') {
       // FU-4: the whole content as a new version from the version the page showed (E-SETTINGS-STALE otherwise)
       const r = await submitSettings(call, cid, form);
