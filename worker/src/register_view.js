@@ -5,8 +5,10 @@ import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, words } from './look.js';
 import { data, field, get, hidden, invoiceRefusal, minor, select, text } from './invoice_view.js';
 
-const KIND = { SHAREHOLDER: 'Shareholders and related persons', DIVIDEND: 'Dividends', LOAN: 'Loans and leases', ASSET: 'Fixed assets', DEFERRAL: 'Prepaid and accrued amounts', INVESTMENT: 'Investments', SLIP: 'Slips received', CRA: 'Accounts with the CRA', PAYEE: 'Suppliers and the T4A' };
-const ONE = { SHAREHOLDER: 'New person', DIVIDEND: 'New dividend', LOAN: 'New loan or lease', ASSET: 'New asset', DEFERRAL: 'New prepaid or accrued amount', INVESTMENT: 'New investment', SLIP: 'New slip', CRA: 'New entry of a CRA account', PAYEE: 'New answer for a supplier' };
+const KIND = { SHAREHOLDER: 'Shareholders and related persons', DIVIDEND: 'Dividends', LOAN: 'Loans and leases', ASSET: 'Fixed assets', DEFERRAL: 'Prepaid and accrued amounts', INVESTMENT: 'Investments', SLIP: 'Slips received', CRA: 'Accounts with the CRA', PAYEE: 'Suppliers and the T4A',
+  TAX_YEAR: 'Tax year: answers of the CPA', TAX_BALANCE: 'Tax balances', CCA_CLASS: 'Capital cost allowance by class', ASSOCIATE: 'Associated and related corporations', TAX_LINE: 'Lines of the filed or assessed return', RETURN: 'Returns and what became of them' };  // the last six: WP-16 (FU-73)
+const ONE = { SHAREHOLDER: 'New person', DIVIDEND: 'New dividend', LOAN: 'New loan or lease', ASSET: 'New asset', DEFERRAL: 'New prepaid or accrued amount', INVESTMENT: 'New investment', SLIP: 'New slip', CRA: 'New entry of a CRA account', PAYEE: 'New answer for a supplier',
+  TAX_YEAR: 'Answer for a tax year', TAX_BALANCE: 'New tax balance', CCA_CLASS: 'New amounts of a class', ASSOCIATE: 'New corporation', TAX_LINE: 'New line of a return', RETURN: 'New outcome of a return' };
 const PROBLEM = {
   LOAN_LATE: 'Owed to the company, and the day to repay it has passed', LOAN_DUE: 'Owed to the company; to be repaid by the day shown', LOAN_SERIES: 'Taken again soon after a repayment: ask the CPA whether it is one series of loans',
   DEEMED_INTEREST: 'Money was owed to the company in this year: the CPA looks at the interest benefit', OPENING_UNKNOWN: 'The balance at the start is not known: enter it in the entry of this person', LEDGER_MISSING: 'No ledger export yet, so there are no postings to show',
@@ -26,6 +28,10 @@ const WORD = {
   RELATED_COMPANY: 'Related company', SALARY: 'Salary', DIVIDEND: 'Dividend', LOAN_ADVANCE: 'Loan to the person', LOAN_REPAYMENT: 'Repayment by the person', EXPENSE_REIMBURSEMENT: 'Expenses paid back', EXPENSE_PAID_BY_OWNER: 'Expenses paid by the person',
   CAPITAL_CONTRIBUTION: 'Capital brought in', UNRESOLVED: 'Not answered', ELIGIBLE: 'Eligible', NOT_ELIGIBLE: 'Not eligible', OPEN: 'Not decided yet', YES: 'Yes', NO: 'No', INCOME_TAX: 'Corporate income tax', PAYROLL: 'Payroll', ASSESSMENT: 'Assessment', REASSESSMENT: 'Reassessment',
   INSTALMENT: 'Instalment', PAYMENT: 'Payment', REFUND: 'Refund', INTEREST: 'Interest', PENALTY: 'Penalty', ADJUSTMENT: 'Adjustment', BALANCE: 'Balance the CRA states', T5: 'T5', T3: 'T3', T5008: 'T5008',
+  ONTARIO: 'All in Ontario', MAXIMUM: 'The largest amount', GRIP: 'GRIP, general rate income pool', LRIP: 'LRIP, low rate income pool', ERDTOH: 'Eligible refundable tax (RDTOH)', NERDTOH: 'Non-eligible refundable tax (RDTOH)', CDA: 'CDA, capital dividend account',
+  NON_CAPITAL_LOSS: 'Non-capital loss', NET_CAPITAL_LOSS: 'Net capital loss', DONATIONS: 'Donations not used yet', CONFIRMED_BY_CPA: 'Confirmed by the CPA', FROM_FILED_RETURN: 'From the filed return', NOT_CONFIRMED: 'An estimate, not confirmed', FILED_RETURN: 'The filed return', CPA: 'The CPA', ESTIMATE: 'An estimate',
+  GIFI: 'GIFI code', T2: 'T2', S1: 'Schedule 1', S2: 'Schedule 2', S3: 'Schedule 3', S4: 'Schedule 4', S5: 'Schedule 5', S6: 'Schedule 6', S7: 'Schedule 7', S8: 'Schedule 8', S50: 'Schedule 50', S53: 'Schedule 53', S55: 'Schedule 55', S500: 'Schedule 500', FILED: 'Filed', ASSESSED: 'Assessed',
+  ASSOCIATED: 'Associated', RELATED: 'Related only', T4: 'T4', T4A: 'T4A', T4A_NR: 'T4A-NR', NR4: 'NR4', GST_HST: 'GST/HST', NOT_NEEDED: 'Not needed', PREPARED: 'Prepared', FILED_BY_CPA: 'Filed by the CPA', ACCEPTED: 'Accepted', REJECTED: 'Rejected', AMENDED: 'Amended',
 };
 const LABEL = {
   name: 'Name', category: 'Category', how: 'How it came to the company', acquired: 'Acquired on', cost: 'Cost', supplier: 'Supplier', currency: 'Currency', original: 'Amount in that currency', in_service: 'In use since', location: 'Location', serial: 'Serial number', account: 'Ledger account',
@@ -35,17 +41,29 @@ const LABEL = {
   first_payment: 'First payment', payments: 'Number of payments', balance: 'Balance on the statement', balance_day: 'Day of that balance', relation: 'Relation', percent: 'Share of the company, percent', shares: 'Shares', opening: 'Balance at the start', opening_day: 'Day of that balance',
   lead_days: 'Days of the warning', window: 'Days that make a series', key: 'Posting', class: 'What it is', declared: 'Declared on', recipient: 'Paid to', paid: 'Paid on', designation: 'Kind of dividend', t4a: 'Needs a T4A', what: 'What it is', day: 'Day', period_end: 'Year or period to',
   issuer: 'Issuer', tax_year: 'Calendar year', boxes: 'Boxes', source_id: 'Document', reason: 'Reason', entries: 'entries', item_id: 'entry', kind: 'kind', values: 'values', withdraw: 'entry',
+  year_end: 'Fiscal year to', ccpc: 'Canadian-controlled private corporation all year', associated: 'Associated with another corporation', psb: 'Personal services business', establishments: 'Where the establishments are', business_limit: 'Business limit of the company', taxable_capital: 'Taxable capital of the year before',
+  aaii: 'Passive income of the year before', active_income: 'Active business income', compliance: 'All returns and payments were on time', loss_applied: 'Loss of other years to use', capital_loss_applied: 'Net capital loss of other years to use', donations_claimed: 'Donations to claim', cca: 'Capital cost allowance',
+  next_tax: 'Tax expected for the next year', status: 'Where it comes from', origin: 'Year of the loss or donation', claim: 'Capital cost allowance claimed', basis: 'Where it comes from', form: 'Form or schedule', code: 'Line or GIFI code', number: 'Business number', limit: 'Business limit allocated to it',
+  year: 'Year', state: 'Outcome', filed: 'Filed on', confirmation: 'Confirmation number',
 };
+// where a field of one kind is called something else
+const LABEL_OF = { 'CCA_CLASS.class': 'CCA class', 'CCA_CLASS.opening': 'Undepreciated capital cost at the start', 'TAX_LINE.basis': 'Which return', 'TAX_LINE.amount': 'Amount on the return' };
+const labelOf = (kind, f) => LABEL_OF[`${kind}.${f}`] ?? LABEL[f];
 const HINT = {
   'ASSET.cost': 'In Canadian dollars, without the GST/HST that is claimed back', 'ASSET.tax_class': 'For the CPA, for example 50 for computers', 'ASSET.life_months': 'For the straight line', 'ASSET.rate': 'For the declining balance', 'INVESTMENT.rate': 'Of the interest', 'LOAN.payment': 'Principal and interest together',
   'INVESTMENT.holding': 'Never the full number', 'SHAREHOLDER.account': 'Each person has an account of their own', 'SHAREHOLDER.opening': 'A plus is owed to the person, a minus to the company', 'SHAREHOLDER.lead_days': 'Empty: 90, 30, 7', 'SHAREHOLDER.window': 'Empty: 30. A loan this soon after a repayment is asked about',
   'CRA.amount': 'A balance owed by the company is a plus. The tax of an assessment is its whole amount for the year', 'CRA.period_end': 'For an assessment or reassessment', 'PAYEE.t4a': 'Yes for services, no for goods. The CPA decides in doubt', 'DEFERRAL.booked': 'The day the ledger has it',
+  'TAX_YEAR.establishments': 'Other: one of them is in another province or country', 'TAX_YEAR.business_limit': 'Needed with an associated corporation. Empty: 500,000', 'TAX_YEAR.taxable_capital': 'Of the company and its associated corporations. Empty: below 10 million',
+  'TAX_YEAR.aaii': 'Of the company and its associated corporations; 0 when there was none', 'TAX_YEAR.active_income': 'Only when the CPA gives it. Empty: worked out', 'TAX_YEAR.compliance': 'Of the last twelve months, all accounts. For quarterly instalments', 'TAX_YEAR.cca': 'Empty: the largest amount, shown as a proposal',
+  'TAX_YEAR.next_tax': 'For the instalments of the next year', 'TAX_BALANCE.status': 'An estimate is shown and never used', 'TAX_BALANCE.origin': 'For a loss or a donation', 'CCA_CLASS.opening': 'From Schedule 8 of the year before', 'CCA_CLASS.claim': 'Only when the CPA gives it',
+  'CCA_CLASS.basis': 'An estimate is shown and never used', 'TAX_LINE.code': 'Three digits; a GIFI code has four', 'TAX_LINE.amount': 'With its sign on the return', 'ASSOCIATE.number': 'Nine digits, then RC and four digits', 'RETURN.year': 'The year in which the period ends',
 };
 const RULE = {
   BEFORE_ACQUIRED: 'this day is before the asset was acquired', DISPOSAL_PAIR: 'the day and what became of it belong together', METHOD_NEEDS: 'the depreciation method needs this value', ABOVE_COST: 'this is more than the cost', PAIR: 'the amount and its day belong together',
   CURRENCY_PAIR: 'the currency and the amount in it belong together', END_BEFORE_START: 'this day is too early', SAME_CURRENCY: 'the amount is in Canadian dollars already and cannot have another value', PAYMENT_NEEDS: 'payment, how often and the first day belong together',
   PAYMENT_TOO_SMALL: 'this payment does not even cover the interest', ACCOUNT_USED: 'another person has this ledger account', ABOVE_100: 'the shares of all persons are more than 100 percent', PERIOD_NEEDED: 'an assessment needs the end of its year',
   REMITTANCE_ELSEWHERE: 'payroll remittances are recorded on the page Payroll', NOT_NEGATIVE: 'this amount is above zero', YEAR_NOT_ENDED: 'this calendar year has not begun yet',
+  NOT_A_YEAR_END: 'the settings have no fiscal year that ends on this day', CCA_NEEDS: 'give the amount at the start or the amount claimed', ABOVE_LIMIT: 'the business limit is at most 500,000', CODE_FORM: 'a line has three digits, a GIFI code four', ALREADY_THERE: 'there is an entry for this already: change that one',
 };
 const CODES = { 'E-REGISTER-FIELD': 'this value is needed', 'E-INPUT': 'this entry is not right', 'E-INPUT-AMOUNT': 'this amount is not right', 'E-INPUT-TEXT': 'this text is missing or too long', 'E-NOT-FOUND': 'this is not there', NOTHING: 'choose at least one answer',
   'E-OUTPUT-REPORT': 'there is no such report', 'E-OUTPUT-YEAR': 'the settings have no fiscal period, or more than one, that ends in this year' };
@@ -57,10 +75,10 @@ const REPORT = [['SHAREHOLDER_ACCOUNTS', '05 Shareholder accounts'], ['DIVIDENDS
 
 export function registerRefusal(r) {
   const c = r?.code === 'E-REGISTER-RULE' ? RULE[r.rule] ?? 'this entry is not right' : CODES[r?.code];
-  return c ? `${c}${LABEL[r.field] ? `: ${LABEL[r.field]}` : ''}${r.box ? ` (box ${r.box})` : ''}${r.row > 1 ? ` (line ${r.row})` : ''} (${r.code})` : invoiceRefusal(r);
+  return c ? `${c}${LABEL[r.field] ? `: ${labelOf(r.kind, r.field)}` : ''}${r.box ? ` (box ${r.box})` : ''}${r.row > 1 ? ` (line ${r.row})` : ''} (${r.code})` : invoiceRefusal(r);
 }
 // every fixed text the page chooses by a code, for the test of the Chinese page
-export const registerLabels = () => [KIND, ONE, PROBLEM, WORD, LABEL, HINT, RULE, CODES, GAP, BASIS, Object.fromEntries(REPORT)].flatMap((x) => Object.values(x));
+export const registerLabels = () => [KIND, ONE, PROBLEM, WORD, LABEL, LABEL_OF, HINT, RULE, CODES, GAP, BASIS, Object.fromEntries(REPORT)].flatMap((x) => Object.values(x));
 export const registerWords = () => WORD;
 export const registerFields = () => LABEL;
 
@@ -122,6 +140,12 @@ const VIEW = {
   SLIP: [['Slip', 'Issuer', 'Calendar year', 'Boxes', 'Document', ''], (ctx, x) => `${td(e(word(v(x).type)))}${td(data(v(x).issuer))}${td(e(v(x).tax_year))}${td(data(Object.entries(v(x).boxes).map(([b, n]) => `${b}: ${typeof n === 'number' ? minor(n) : n}`).join('; ')))}${td(file(x))}`],
   CRA: [['Account', 'What it is', 'Day', '#Amount', 'Document', ''], (ctx, x) => `${td(`<span>${e(word(v(x).account))}</span>`)}${td(`<span>${e(word(v(x).what))}</span>${v(x).period_end ? ` <span>to ${e(v(x).period_end)}</span>` : ''}`)}${td(e(v(x).day))}${num(v(x).amount)}${td(file(x))}`],
   PAYEE: [['Supplier', 'Needs a T4A', ''], (ctx, x) => `${td(data(v(x).name))}${td(`<span>${e(word(v(x).t4a))}</span>`)}`],
+  TAX_YEAR: [['Fiscal year to', 'Answers', ''], (ctx, x) => `${td(e(v(x).year_end))}${td(Object.entries(v(x)).filter(([k]) => !['year_end', 'note'].includes(k)).map(([k, y]) => `<span>${e(labelOf('TAX_YEAR', k))}</span>: ${typeof y === 'number' ? minor(y) : `<span>${e(word(y))}</span>`}`).join('<br>'))}`],
+  TAX_BALANCE: [['Type', 'Day', '#Amount', 'Where it comes from', 'Document', ''], (ctx, x) => `${td(`<span>${e(word(v(x).type))}</span>${v(x).origin ? ` ${e(v(x).origin)}` : ''}`)}${td(e(v(x).day))}${num(v(x).amount)}${td(`<span>${e(word(v(x).status))}</span>`)}${td(file(x))}`],
+  CCA_CLASS: [['CCA class', 'Fiscal year to', '#At the start', '#Claimed', 'Where it comes from', ''], (ctx, x) => `${td(e(v(x).class))}${td(e(v(x).year_end))}${num(v(x).opening)}${num(v(x).claim)}${td(`<span>${e(word(v(x).basis))}</span>`)}`],
+  ASSOCIATE: [['Name', 'Relation', 'Business number', '#Business limit allocated to it', ''], (ctx, x) => `${td(data(v(x).name))}${td(`<span>${e(word(v(x).relation))}</span>`)}${td(data(v(x).number ?? ''))}${num(v(x).limit)}`],
+  TAX_LINE: [['Fiscal year to', 'Which return', 'Form or schedule', 'Line or GIFI code', '#Amount', ''], (ctx, x) => `${td(e(v(x).year_end))}${td(`<span>${e(word(v(x).basis))}</span>`)}${td(`<span>${e(word(v(x).form))}</span>`)}${td(e(v(x).code))}${num(v(x).amount)}`],
+  RETURN: [['Return', 'Year', 'Outcome', 'Filed on', 'Document', ''], (ctx, x) => `${td(`<span>${e(word(v(x).type))}</span>`)}${td(e(v(x).year))}${td(`<span>${e(word(v(x).state))}</span>`)}${td(e(v(x).filed ?? ''))}${td(file(x))}`],
 };
 const options = (list, value, empty = '') => `${empty ? `<option value="">${e(empty)}</option>` : ''}${list.map((k) => `<option value="${e(k)}"${k === value ? ' selected' : ''}>${e(word(k))}</option>`).join('')}`;
 
@@ -168,13 +192,13 @@ const day = (name, label, value, optional, hint) => field(label, (id) => `<input
 
 function input(ctx, st, kind, f, value) {
   const [t, a] = [f.spec.split(':')[0], f.spec.slice(f.spec.indexOf(':') + 1)];
-  const [name, label, hint, optional] = [`v_${f.field}`, LABEL[f.field] ?? words(f.field), HINT[`${kind}.${f.field}`] ?? '', !f.required];
+  const [name, label, hint, optional] = [`v_${f.field}`, labelOf(kind, f.field) ?? words(f.field), HINT[`${kind}.${f.field}`] ?? '', !f.required];
   if (t === 'ENUM') return select(name, label, options(a.split(','), value, optional ? 'Not said' : value ? '' : 'Choose'), hint, optional);
   if (t === 'CUR') return field(label, (id) => `<input type="text" id="${id}" name="${name}" value="${e(value || (optional ? '' : 'CAD'))}" maxlength="3" pattern="[A-Z]{3}" autocomplete="off"${optional ? '' : ' required'}>`, hint, optional);
   if (t === 'DATE') return day(name, label, value, optional, hint);
   if (t === 'ACCOUNT') return select(name, label, `<option value="">${optional ? 'Not said' : 'Choose'}</option>${(st.accounts ?? []).map((x) => `<option translate="no" value="${e(x.account)}"${x.account.toLowerCase() === value.toLowerCase() ? ' selected' : ''}>${e(`${x.account} ${x.name ?? ''}`.trim())}</option>`).join('')}`
     + `${value && !(st.accounts ?? []).some((x) => x.account.toLowerCase() === value.toLowerCase()) ? `<option translate="no" value="${e(value)}" selected>${e(value)}</option>` : ''}`, hint, optional);
-  const pattern = { MONEY: a === 'MINUS' ? '-?[0-9,]+(\\.[0-9]{1,2})?' : '[0-9,]+(\\.[0-9]{1,2})?', RATE: '[0-9]{1,3}(\\.[0-9]{1,4})?', NUM: '[0-9]{1,12}(\\.[0-9]{1,6})?', INT: '[0-9]{1,4}', CLASS: '[0-9]{1,2}(\\.[0-9])?' }[t] ?? '';
+  const pattern = { MONEY: a === 'MINUS' ? '-?[0-9,]+(\\.[0-9]{1,2})?' : '[0-9,]+(\\.[0-9]{1,2})?', RATE: '[0-9]{1,3}(\\.[0-9]{1,4})?', NUM: '[0-9]{1,12}(\\.[0-9]{1,6})?', INT: '[0-9]{1,4}', CLASS: '[0-9]{1,2}(\\.[0-9])?', CODE: '[0-9]{3,4}', BN: '[0-9]{9} ?[Rr][Cc] ?[0-9]{4}' }[t] ?? '';
   return text(name, label, { hint, optional, value, pattern, max: t === 'TEXT' || t === 'SERIAL' ? Number(a) : t === 'DAYS' ? 40 : 20 });
 }
 function boxes(st, type, value) {
@@ -187,12 +211,13 @@ function boxes(st, type, value) {
 
 // what the form starts with: the entry, what was just typed, or what the file or the invoice says
 function formHtml(ctx, st, q, typed) {
-  const old = q.item ? st.entries.find((x) => x.item_id === q.item) : null;
+  // one entry of answers per fiscal year: the page CPA asks for a new one, and gets the one that is there
+  const old = q.item ? st.entries.find((x) => x.item_id === q.item) : q.new === 'TAX_YEAR' ? st.entries.find((x) => x.kind === 'TAX_YEAR' && x.values.year_end === st.to) : null;
   if (q.item && !old) return '<section class="panel" id="form"><p>This entry is not there any more.</p></section>';
   const kind = old?.kind ?? q.new;
   if (!Object.hasOwn(KIND, kind ?? '') || !st.fields?.[kind]) return '';
   const from = kind === 'ASSET' ? (st.problems ?? []).find((p) => p.code === 'ASSET_NOT_REGISTERED' && p.source_id === q.file) : null;
-  const start = old?.values ?? (from ? { supplier: from.name, acquired: from.day, cost: from.amount, how: 'PURCHASE' } : {});
+  const start = old?.values ?? (from ? { supplier: from.name, acquired: from.day, cost: from.amount, how: 'PURCHASE' } : ['TAX_YEAR', 'CCA_CLASS', 'TAX_LINE'].includes(kind) ? { year_end: st.to } : kind === 'RETURN' ? { type: q.type ?? undefined, year: q.of } : {});
   const type = kind === 'SLIP' ? (['T5', 'T3', 'T5008', 'OTHER'].includes(q.type) ? q.type : old?.values.type ?? 'T5') : null;
   const source = typed?.get('source_id') ?? q.file ?? old?.source_id ?? '';
   const files = [...(st.documents ?? [])].sort((a, b) => Number(b.folder === (kind === 'SLIP' ? 'TAX_SLIP' : 'CRA_REPORT')) - Number(a.folder === (kind === 'SLIP' ? 'TAX_SLIP' : 'CRA_REPORT')));
@@ -220,7 +245,8 @@ export function registersHtml(st, csrf, cid, q = {}, typed = null) {
 // ------------------------------------------------------------------------------------------------------ actions
 const YEAR_RE = /^2[01][0-9]{2}$/;
 const amount = (x) => x.replaceAll(',', '').replace('$', '').trim();
-const MONEY = new Set(['cost', 'original', 'residual', 'taken', 'proceeds', 'amount', 'cost_cad', 'tax_cost', 'value', 'proceeds_cad', 'principal', 'payment', 'balance', 'opening']);
+const MONEY = new Set(['cost', 'original', 'residual', 'taken', 'proceeds', 'amount', 'cost_cad', 'tax_cost', 'value', 'proceeds_cad', 'principal', 'payment', 'balance', 'opening',
+  'business_limit', 'taxable_capital', 'aaii', 'active_income', 'loss_applied', 'capital_loss_applied', 'donations_claimed', 'next_tax', 'claim', 'limit']);
 const done = (r) => { const x = r.entries.filter((z) => z.what !== 'UNCHANGED'); return x.length ? `Saved: ${x.length}.` : 'Nothing changed.'; };
 const pairs = (f, a, b) => { const [x, y] = [a, b].map((k) => f.getAll(k).map(String)); return x.map((k, i) => [k, y[i] ?? '']).filter(([, z]) => z); };
 
@@ -265,7 +291,7 @@ export async function registerPost(action, form, cid, { call }) {
     : a.entries.some((x) => x.item_id !== undefined && !UUID_RE.test(x.item_id)) ? { code: 'E-NOT-FOUND', field: 'item_id' } : null;
   const r = bad ?? await call('register_set', { company_id: cid, entries: a.entries.slice(0, 100) });
   if (r.ok) return { view, ok: true, text: done(r) };
-  return { view: view + (a.again && /^[&=\w-]*$/.test(a.again) ? a.again : ''), ok: false, text: `Not done: ${registerRefusal(r)}.`, typed: action === 'save' ? form : null };
+  return { view: view + (a.again && /^[&=\w-]*$/.test(a.again) ? a.again : ''), ok: false, text: `Not done: ${registerRefusal({ ...r, kind: a.entries[0]?.kind })}.`, typed: action === 'save' ? form : null };
 }
 
 // what the page asks for, from its address: the fiscal year, and the entry whose form is open
@@ -273,6 +299,6 @@ export function registerQuery(url) {
   const p = url.searchParams;
   const y = p.get('year') ?? '';
   const uuid = (k) => (UUID_RE.test(p.get(k) ?? '') ? p.get(k) : null);
-  const q = { new: Object.hasOwn(KIND, p.get('new') ?? '') ? p.get('new') : null, item: uuid('item'), file: uuid('file'), type: p.get('type') };
+  const q = { new: Object.hasOwn(KIND, p.get('new') ?? '') ? p.get('new') : null, item: uuid('item'), file: uuid('file'), type: p.get('type'), of: YEAR_RE.test(p.get('of') ?? '') ? Number(p.get('of')) : undefined };
   return { q, input: { ...(YEAR_RE.test(y) ? { fiscal_year: Number(y) } : {}), ...(q.new || q.item ? { documents: true } : {}) } };
 }
