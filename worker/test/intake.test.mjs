@@ -314,6 +314,7 @@ test('the Inbox view of an unbound company offers the set-up only; of a refusal,
   const ask = setup({ result: { state: 'CHOOSE', folders: [], choices: [{ folder_id: 'synthFolder0001', name: 'Old <Books>' }] } });
   assert.ok(ask.includes('Use Old &lt;Books&gt;') && ask.includes('value="synthFolder0001"') && ask.includes('name="new_folders" value="true"'));
   assert.ok(setup({ result: { state: 'REFUSED', code: 'E-ROOT-OVERLAP', folders: [] } }).includes('(E-ROOT-OVERLAP)'));
+  assert.ok(setup({ result: { state: 'CHOOSE', folders: [], choices: [] } }).includes('>Make new folders<'));
   assert.ok(setup({ result: {} }).includes('its script is older than this step'));
   assert.ok(!setup({ state: 'RUNNING', result: {} }).includes('/app/intake/setup'));
   assert.ok(unbound.body.includes('/app/intake/setup') && !unbound.body.includes('/app/intake/request'));

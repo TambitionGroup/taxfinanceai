@@ -51,11 +51,13 @@ def test_a_set_up_needs_the_agent_and_the_owner_and_is_asked_once(su):
 
 @pytest.mark.req("SRC-007")
 def test_the_reverse_cancels_an_open_set_up_and_the_functions_come_back_unchanged(su):
-    here = _functions(su)
+    tools = "SELECT md5(string_agg(t::text, '|' ORDER BY name)), count(*) FILTER (WHERE name = 'company_setup_request') FROM tfai_tool t"
+    here = _functions(su), su.sql(tools)
+    assert here[1][0][1] == 1
     assert su.sql("SELECT count(*) FROM tfai_intake_request WHERE scope = 'SETUP' AND closed_at IS NULL") == [(1,)]
     su.manage("migrate", "--database", "operator", "banking", "0032_inbox_folders")
-    assert _head(su) == 46 and not [r for r in _functions(su) if "setup" in r[0]]
+    assert _head(su) == 46 and su.sql(tools)[0][1] == 0 and not [r for r in _functions(su) if "setup" in r[0]]
     assert su.sql("SELECT state, closed_at IS NOT NULL FROM tfai_intake_request") == [("CANCELLED", True)]
     assert su.ok(su.users[0], "intake_request", company_id=su.companies[0])["state"] == "REQUESTED"
     su.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(su) == 47 and _functions(su) == here
+    assert _head(su) == 47 and (_functions(su), su.sql(tools)) == here

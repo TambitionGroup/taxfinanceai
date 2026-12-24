@@ -474,6 +474,12 @@ test('one-step set-up: the company\'s folders in TaxFinanceAI are found, made an
   assert.deepEqual([names(home), names(inbox), st.roots.INBOX.folder_id], [['20-Inbox', '30-Processed'], [], inbox]);
   assert.equal((await owner('c', 'company_setup_request', {})).state, 'READY');  // pressed again: nothing to do
 
+  // an Inbox directly in TaxFinanceAI may be common to several companies: asked, nothing made
+  const common = drive.mkdir(top, '20-Inbox');
+  st = await setup('d');
+  assert.deepEqual([st.setup.result.state, st.setup.result.choices, names(top).length], ['CHOOSE', [], 3]);
+  drive.items.delete(common);
+
   // no folder carries the name and another one has an Inbox: nothing is made, the user is asked
   const old = drive.mkdir(top, 'Old Books Ltd');
   const oldInbox = drive.mkdir(old, 'Inbox');

@@ -41,9 +41,14 @@ function rootsHtml(s) {
   const roots = s.roots ?? {};
   const link = (id) => (/^[A-Za-z0-9_-]{1,200}$/.test(id) ? `<a href="https://drive.google.com/drive/folders/${escapeHtml(id)}" `
     + `rel="noopener noreferrer" target="_blank">open in Google Drive</a>` : '');
+  const found = (s.setup?.result?.folders ?? []).filter((f) => f.path);
+  const path = (role) => {  // the names a set-up found or made; else only that the folder is registered
+    const f = found.find((x) => x.role === role);
+    return f ? `${escapeHtml(f.path)} (${escapeHtml(HOW_TEXT[f.how] ?? words(f.how))})` : 'Registered';
+  };
   const row = (role, label) => {
     const r = roots[role];
-    return `<dt>${label} folder</dt><dd>${r ? `Registered, ${link(r.folder_id)}` : 'Not registered yet'}</dd>`;
+    return `<dt>${label} folder</dt><dd>${r ? `${path(role)}, ${link(r.folder_id)}` : 'Not registered yet'}</dd>`;
   };
   const waiting = (s.root_requests ?? []).filter((q) => !roots[q.role] || q.folder_id !== roots[q.role].folder_id);
   const reqs = waiting.map((q) => `<li>${escapeHtml(words(q.role))}: ${escapeHtml(words(q.state))}`
@@ -108,7 +113,7 @@ const SETUP_TEXT = {
   REFUSED: 'The folders were found, but not accepted.',
   CREATING: 'The missing folders are being made.',
   REGISTERING: 'The folders are being registered. If this stays for some minutes, set up the company again.',
-  CHOOSE: 'No folder carries exactly the name of this company, or more than one does. Which folder belongs to it?',
+  CHOOSE: 'No folder in TaxFinanceAI carries exactly the name of this company, or more than one does. Which folder belongs to it?',
   READY: 'The company is set up.',
 };
 const OLD_SCRIPT = 'The automation agent did not look for the folders: its script is older than this step. Put the current script into the '
@@ -130,7 +135,7 @@ function setupHtml(s, csrf, cid) {
   const old = u?.state === 'DONE' && !r.state;
   const list = (r.folders ?? []).filter((f) => f.path).map((f) => `<li>${escapeHtml(f.path)}: ${escapeHtml(HOW_TEXT[f.how] ?? words(f.how))}</li>`).join('');
   const choose = r.state === 'CHOOSE' ? `<div class="row">${(r.choices ?? []).map((c) => go(`Use ${c.name}`, hidden('folder_id', c.folder_id))).join('')}`
-    + `${go('None of these, make new folders', hidden('new_folders', 'true'), true)}</div>` : '';
+    + `${go(r.choices?.length ? 'None of these, make new folders' : 'Make new folders', hidden('new_folders', 'true'), true)}</div>` : '';
   const said = u ? `<p class="notice">${escapeHtml(old ? OLD_SCRIPT : SETUP_TEXT[r.state] ?? (u.last_error ? `The set-up ended with ${u.last_error}.` : `The set-up is ${words(u.state)}.`))}`
     + `${r.code ? ` (${escapeHtml(r.code)})` : ''}</p>${list ? `<ul>${list}</ul>` : ''}` : '';
   return `<section class="panel"><h2>Set up this company</h2>${said}${choose || `<p>One press connects the automation agent, finds the company\'s Inbox and Processed `

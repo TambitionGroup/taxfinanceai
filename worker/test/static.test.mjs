@@ -15,7 +15,7 @@ test('fetch is used only for the Google token endpoint', () => {
   }
   // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange and the WP-02 wake-up
   // of the agent's Apps Script web app (intake.js, FU-2 step 1) get the guarded fetch
-  assert.deepEqual(uses.sort(), ['egress.js:76', 'google.js:25', 'intake.js:50'].sort(), uses.join(', '));
+  assert.deepEqual(uses.sort(), ['egress.js:76', 'google.js:25', 'intake.js:51'].sort(), uses.join(', '));
 });
 test('WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded', () => {
   for (const f of readdirSync(dir)) {

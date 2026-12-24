@@ -104,8 +104,11 @@ BEGIN
     v_state := 'CHOOSE';
   ELSIF jsonb_array_length(v_hits) = 0 AND v_ask ? 'folder_id' THEN
     v_state := 'FOLDER_GONE';
-  ELSIF jsonb_array_length(v_hits) = 0 AND jsonb_array_length(v_choices) > 0 AND NOT coalesce((v_ask ->> 'new_folders')::boolean, false) THEN
-    v_state := 'CHOOSE';  -- nothing carries the company's name, and there are folders that may be its own
+  ELSIF jsonb_array_length(v_hits) = 0 AND NOT coalesce((v_ask ->> 'new_folders')::boolean, false)
+        AND (jsonb_array_length(v_choices) > 0 OR EXISTS (SELECT 1 FROM jsonb_array_elements(b -> 'found') x
+               WHERE x ->> 'name' ~* '^\s*([0-9]+[^A-Za-z0-9]*)?(inbox|processed)\s*$')) THEN
+    -- nothing carries the company's name, and there are folders that may be its own, or an Inbox common to several companies
+    v_state := 'CHOOSE';
   END IF;
 
   IF v_state IS NULL THEN

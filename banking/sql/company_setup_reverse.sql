@@ -1,5 +1,5 @@
 -- Reverse of company_setup.sql: the functions as they were at schema head 46. A set-up that is still open is cancelled; the
--- closed ones stay as history (the check on the scope then holds for new rows only). Registered folders stay registered.
+-- closed ones stay as history (where there are any, the check on the scope holds for new rows only). Registered folders stay registered.
 DELETE FROM public.tfai_tool WHERE name = 'company_setup_request';
 
 GRANT CREATE ON SCHEMA public TO tfai_svc;
@@ -80,8 +80,15 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 ALTER TABLE public.tfai_intake_request DROP CONSTRAINT tfai_intake_request_setup_check;
 ALTER TABLE public.tfai_intake_request DROP COLUMN setup;
 ALTER TABLE public.tfai_intake_request DROP CONSTRAINT tfai_intake_request_scope_check;
-ALTER TABLE public.tfai_intake_request ADD CONSTRAINT tfai_intake_request_scope_check
-  CHECK (scope ~ '^(INBOX|INSTALLATION_UNASSIGNED|YEARLY:[0-9]{4})$') NOT VALID;
+DO $do$
+BEGIN
+  ALTER TABLE public.tfai_intake_request ADD CONSTRAINT tfai_intake_request_scope_check
+    CHECK (scope ~ '^(INBOX|INSTALLATION_UNASSIGNED|YEARLY:[0-9]{4})$');
+EXCEPTION WHEN check_violation THEN  -- set-ups are on record: they stay, the check holds for new rows
+  ALTER TABLE public.tfai_intake_request ADD CONSTRAINT tfai_intake_request_scope_check
+    CHECK (scope ~ '^(INBOX|INSTALLATION_UNASSIGNED|YEARLY:[0-9]{4})$') NOT VALID;
+END
+$do$;
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 46;
 UPDATE public.tfai_instance SET schema_head = 46;

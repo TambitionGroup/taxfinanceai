@@ -265,7 +265,8 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
         return i.sql("SELECT (SELECT schema_head FROM tfai_instance), (SELECT md5(string_agg(pg_get_functiondef(p.oid) || "
                      "coalesce(p.proacl::text, '') || p.proowner, '|' ORDER BY p.oid::regprocedure::text COLLATE \"C\")) "
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
-                     "(SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t), "
+                     "(SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t "
+                     "WHERE name <> 'company_setup_request'), "
                      "to_regprocedure('public.tfai_printed_total_read(text)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
