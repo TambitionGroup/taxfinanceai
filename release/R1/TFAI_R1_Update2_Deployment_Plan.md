@@ -93,5 +93,6 @@ Reported by the Owner in the project thread (script output), 2026-12-24 04:47 UT
 | Read by the builder through the connector, after step 5 | Both companies, the registered documents, the accepted and the pending settings version and the backup sets are there |
 | 6 | Reported by the Owner: `tfaiIntakeSetup` gives `SETUP`, web app `DEPLOYED`, URL registered. The log does not show which version of the script the web app serves; step 8 shows it |
 | 7 | Connector reconnected (Owner). The builder read `company_setup_request` in the list of allowed tools that the server returns; its own tool list, loaded before the update, does not show it |
+| 8 | Requested by the builder through the connector on the Owner's instruction (05:56 UTC), closed 06:11 UTC after three runs of the agent: 196 items, 187 registered, 6 registered before, 2 duplicates, 1 refused (`E-VERIFY-TYPE`: an e-mail in Outlook's `.msg` format, which is not supported). The files carry their year and folder kind, and the payroll folder is named as not read, so the web app serves the new version of the script |
 
 State: Deployed, not accepted. Never independently verified.
