@@ -113,14 +113,14 @@ def test_the_month_and_year_checklists_name_each_item_with_its_state_and_evidenc
     tb = by["YEAR_END_TRIAL_BALANCE"]
     assert (tb["state"], tb["detail"], tb["required_for"], tb["evidence"]["as_of"]) == (
         "UNSATISFIED", "MISSING", "CPA_PACKAGE_READY", "2026-12-31")
-    # since WP-06 E the year-end aging exports and the CPA adjustments are delivered items; the CPA package is R2's
+    # since WP-06 E the year-end aging exports and the CPA adjustments are delivered items, since WP-16 the CPA package too
     for k, detail in (("AR_AGING", "MISSING"), ("AP_AGING", "MISSING"), ("CPA_ADJUSTMENTS", "NONE_RECORDED")):
         assert (by[k]["state"], by[k]["detail"], by[k]["delivered_by"], by[k]["required_for"]) == (
             "UNSATISFIED", detail, None, "CPA_PACKAGE_READY"), k
     assert by["AR_AGING"]["evidence"] == {"as_of": "2026-12-31", "documents": []}
     assert by["CPA_ADJUSTMENTS"]["evidence"] == {"adjustments": [], "none_declared": None}
-    assert (by["CPA_PACKAGE"]["state"], by["CPA_PACKAGE"]["delivered_by"], by["CPA_PACKAGE"]["required_for"]) == (
-        "NOT_YET_AVAILABLE", "R2", "CPA_PACKAGE_READY")
+    assert (by["CPA_PACKAGE"]["state"], by["CPA_PACKAGE"]["detail"], by["CPA_PACKAGE"]["delivered_by"],
+            by["CPA_PACKAGE"]["required_for"]) == ("UNSATISFIED", "NOT_PREPARED", None, "CPA_PACKAGE_READY")
     assert (by["HIGH_CRITICAL_EXCEPTIONS"]["state"], by["HIGH_CRITICAL_EXCEPTIONS"]["required_for"]) == (
         "SATISFIED", "FINALIZED")
     # the next transitions, each with the items that block it; none is allowed

@@ -60,6 +60,7 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         # WP-11 FU-60 to FU-63: the tax calendar and its Todoist tasks, K3 definer functions only
                         "tfai_deadline", "tfai_deadline_change", "tfai_calendar_setting", "tfai_todo_section", "tfai_todo_link", "tfai_todo_odd",
                         "tfai_register_entry",  # WP-15 FU-64: the registers, K3 definer functions only
+                        "tfai_cpa_package",  # WP-16 FU-78: the orders of a CPA package, K3 definer functions only
                         "tfai_todo_state"}  # the last run of the sync, one row of the installation
 
 

@@ -138,7 +138,7 @@ test('the reports of the year are ordered at once, and again only when something
 
 test('every form of a new entry has its fields', async () => {
   for (const kind of ['SHAREHOLDER', 'DIVIDEND', 'LOAN', 'ASSET', 'DEFERRAL', 'INVESTMENT', 'CRA', 'PAYEE', 'SLIP&type=T5', 'SLIP&type=T5008', 'SLIP&type=OTHER',
-    'TAX_YEAR', 'TAX_BALANCE', 'CCA_CLASS', 'ASSOCIATE', 'TAX_LINE', 'RETURN', 'RETURN&type=T2&of=2026'])) {
+    'TAX_YEAR', 'TAX_BALANCE', 'CCA_CLASS', 'ASSOCIATE', 'TAX_LINE', 'RETURN', 'RETURN&type=T2&of=2026']) {
     const t = await page(`&new=${kind}`);
     assert.ok(t.includes('Save the entry') && !t.includes('undefined'), kind);
   }

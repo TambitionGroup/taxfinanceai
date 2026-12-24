@@ -77,7 +77,7 @@ BUSINESS_TABLES = (
     "tfai_cost_setting", "tfai_mileage_report",
     "tfai_gst_method", "tfai_gst_return", "tfai_gst_event",
     "tfai_deadline", "tfai_deadline_change", "tfai_calendar_setting", "tfai_todo_link",
-    "tfai_register_entry")
+    "tfai_register_entry", "tfai_cpa_package")
 SETUP_TABLES = ("tfai_membership", "tfai_account")
 # the P-3 check as tfai_svc needs these two tables whole: row security off, or a permissive policy for tfai_svc (or
 # PUBLIC) that reads every row, and no restrictive policy that applies to it

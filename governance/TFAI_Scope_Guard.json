@@ -752,6 +752,13 @@
   "register_set": {
    "effect": "RECORD",
    "note": "WP-15 (FU-64): entries of the registers (assets, investments, loans, shareholders, dividends, slips, CRA letters); from an AI host a proposal the user confirms; nothing is posted, paid or filed"
+  },
+  "cpa_package": {
+   "effect": "RECORD",
+   "note": "WP-16 (FU-78, FU-79): orders the working papers, the index and the ZIP files of a year for the CPA, or the archive of a finished year; written by the bound agent to the Owner's Drive; from an AI host a proposal the user confirms; nothing is sent, paid or filed"
+  },
+  "tax_worksheets": {
+   "effect": "READ"
   }
  },
  "worker_routes": {
@@ -1058,6 +1065,14 @@
   "/app/registers/{}": {
    "effect": "RECORD",
    "note": "WP-15 (FU-72): the forms of the Registers page, one catalogue tool each through tfai_web_call; nothing is posted, paid or filed"
+  },
+  "/app/c/{}/cpa": {
+   "effect": "READ",
+   "note": "WP-16 (FU-73 to FU-79): the CPA page of one company (tax_worksheets)"
+  },
+  "/app/cpa/{}": {
+   "effect": "RECORD",
+   "note": "WP-16 (FU-78, FU-79): the two buttons of the CPA page, cpa_package through tfai_web_call; nothing is sent, paid or filed"
   }
  },
  "harness_routes": {
@@ -1655,6 +1670,7 @@
     "./ask.js: CHIPS, answer",
     "./calendar_view.js: calendarHtml, calendarPost",
     "./costs_view.js: costsHtml, costsPost, costsQuery",
+    "./cpa_view.js: cpaHtml, cpaPost, cpaQuery",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
@@ -1698,7 +1714,7 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 19,
+    "import": 20,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2
@@ -2050,6 +2066,27 @@
    },
    "outbound": [],
    "path_reads": []
+  },
+  "cpa_view.js": {
+   "imports": [
+    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, notice, when, words",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/cpa?end=`",
+    "`/registers?year=`",
+    "`/settings\">Look at the settings</a></p></section>`",
+    "`/view\" target=\"_blank\" rel=\"noopener noreferrer\">`",
+    "`<a translate=\"no\" href=\"https://drive.google.com/file/d/`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
   }
  },
  "agent_surface": {
@@ -2161,8 +2198,8 @@
    "names": {
     "DocumentApp": 1,
     "Drive": 5,
-    "DriveApp": 1,
-    "Utilities": 4
+    "DriveApp": 2,
+    "Utilities": 6
    },
    "outbound": []
   }

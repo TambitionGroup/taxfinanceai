@@ -802,12 +802,14 @@ DECLARE
   o public.tfai_output;
   z record;
   v_id bigint;
+  v_company uuid;
   v_year int;
   v_idx text; v_zip text;
   v_members jsonb; v_docs jsonb; v_zips jsonb; v_gaps jsonb;
   v_wait boolean; v_code text;
 BEGIN
-  FOR v_id IN SELECT x.id FROM public.tfai_cpa_package x WHERE x.company_id = ANY (p_companies) AND x.closed_at IS NULL ORDER BY x.id LOOP
+  FOR v_id, v_company IN SELECT x.id, x.company_id FROM public.tfai_cpa_package x WHERE x.company_id = ANY (p_companies) AND x.closed_at IS NULL ORDER BY x.company_id, x.id LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('tfai-cpa-package:' || v_company, 0));  -- the same lock as an order, before the row and before the output lock
     BEGIN
       FOR i IN 1 .. 4 LOOP
         SELECT * INTO k FROM public.tfai_cpa_package x WHERE x.id = v_id FOR UPDATE;

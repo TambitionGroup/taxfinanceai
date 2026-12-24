@@ -583,6 +583,8 @@ SHAPES = {
     "tfai_todo_odd": {"task_id": "synthetic", "kind": "DUPLICATE", "deadline_id": 1},
     # WP-15 (FU-64)
     "tfai_register_entry": {"kind": "PAYEE", "version_no": 1, "state": "ACTIVE", "content": '{"name": "Synthetic", "t4a": "NO"}', "source_id": None, "reason": "Synthetic reason"},
+    # WP-16 (FU-78)
+    "tfai_cpa_package": {"type": "PACKAGE", "stage": "COLLECT", "papers": "[]", "zips": "[]", "gaps": "[]", "index_id": None, "code": None, "closed_at": None},
 }
 
 
