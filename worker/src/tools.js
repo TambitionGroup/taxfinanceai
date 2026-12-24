@@ -26,6 +26,7 @@ const TYPED = {
   event_confirm: { members: { type: 'array', items: T } },
   extraction_confirm: { decisions: L },
   extraction_submit: { classification: O, values: L, limitations: T, table: O },
+  extraction_verify: { values: L },
   figure_attest: { value_minor: N },
   fiscal_period_list: { include_withdrawn: B },
   invoice_answer: { fiscal_year: N, answers: L },

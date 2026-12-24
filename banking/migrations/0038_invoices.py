@@ -1,5 +1,5 @@
 """WP-13 (TFAI-DEC-R1B-002): invoices. The register of both sides, the compliance check, the matching with the ledger and the
-bank, the answers of the user, corrections and the two register reports. Schema head 51. Reversible."""
+bank, the answers of the user, corrections and the two register reports. Schema head 52. Reversible."""
 from pathlib import Path
 
 from django.db import migrations
@@ -12,5 +12,5 @@ REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "invoice_reverse.sql
 
 
 class Migration(migrations.Migration):
-    dependencies = [("banking", "0036_payroll")]
+    dependencies = [("banking", "0037_payroll")]
     operations = [migrations.RunSQL(sql=[BASE, MATCH, RUN, OUT], reverse_sql=[REVERSE])]

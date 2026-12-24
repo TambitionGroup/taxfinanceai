@@ -200,13 +200,17 @@
    "effect": "DECISION",
    "note": "WP-03 FU-3 (INT-015, F-077): the user's confirmation or rejection of extracted values, bound to the value hash the user saw"
   },
+  "extraction_verify": {
+   "effect": "RECORD",
+   "note": "OD-109: the second reading of a bank or card statement; the database compares it with the first and applies the acceptance rule; nothing is posted, paid or filed"
+  },
   "extraction_get": {
    "effect": "READ",
    "note": "WP-03: an extraction record of the selected company, or the records of one of its sources"
   },
   "extraction_submit": {
    "effect": "RECORD",
-   "note": "WP-03 FU-3 (INT-015): records what an AI host read from a verified source's Processed copy; K3 decides binding, method and states; nothing is used before the user confirms it"
+   "note": "WP-03 FU-3 (INT-015): records what an AI host read from a verified source's Processed copy; K3 decides binding, method and states; nothing is used before the user confirms it, or before extraction_verify accepts a bank or card statement (OD-109)"
   },
   "figure_attest": {
    "effect": "DECISION",
@@ -1466,7 +1470,7 @@
    ],
    "names": {
     "addEventListener": 5,
-    "export": 20,
+    "export": 21,
     "import": 4,
     "trace": 1
    },

@@ -1,4 +1,4 @@
--- Reverse of invoice_base.sql, invoice_match.sql, invoice_run.sql and invoice_out.sql: the functions as they were at schema head 50.
+-- Reverse of invoice_base.sql, invoice_match.sql, invoice_run.sql and invoice_out.sql: the functions as they were at schema head 51.
 -- A registered customer invoice and an answer of the user are records of the company: with one of them the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
@@ -103,5 +103,5 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_customer_invoice,tfai_invoice_setting,tfai_invoice_answer,tfai_invoice_run}'::text[]);
 DROP TABLE public.tfai_invoice_run, public.tfai_invoice_answer, public.tfai_invoice_setting, public.tfai_customer_invoice;
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 50;
-UPDATE public.tfai_instance SET schema_head = 50;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 51;
+UPDATE public.tfai_instance SET schema_head = 51;

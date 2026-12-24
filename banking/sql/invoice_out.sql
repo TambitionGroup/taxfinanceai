@@ -210,8 +210,8 @@ INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by)
 -- one set of keys for every AI host that reads a bill, a receipt or an invoice
 UPDATE public.tfai_tool SET description = description || ' A bill, receipt or invoice uses these keys, each only when the document shows it: supplier (kind INVOICE, the company''s own invoice: customer), document_number, issue_date, due_date, terms, service_from, service_to, buyer, description, line.1.description, line.1.amount and so on, subtotal, tax_amount (GST or HST only), tax_rate, tax_included (YES when the document says the tax is included), other_tax_amount (QST or PST), tip_amount, total, supplier_gst_hst_number (of whoever issued the document), customer_place (two-letter province code, or the country). Subtotal, GST or HST, other tax and tip together are the total.' WHERE name = 'extraction_submit';
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 51;
-UPDATE public.tfai_instance SET schema_head = 51;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 52;
+UPDATE public.tfai_instance SET schema_head = 52;
 
 DO $cls$
 DECLARE v jsonb := tfai_bk.class_check();
