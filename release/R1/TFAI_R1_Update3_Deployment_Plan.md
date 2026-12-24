@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-006, revision 0.1 (2026-12-24) |
-| Status | PREPARED. Not authorized, not executed. It waits for the merge of PR #84, the release commit in the script and gate V-6 |
-| What it deploys | The merge commit of PR #84 on main: PR #81 (`79f5415`, the web app as an assistant, English and Chinese; Worker only) and PR #84 (bank and card statements used without a confirmation when they check out, OD-109; UL-068, UL-069). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, the sections on OD-110 and OD-109 |
+| Document | TFAI-DEPLOY-R1-006, revision 0.2 (2026-12-24; the release commit entered) |
+| Status | PREPARED. Not authorized, not executed. It waits for gate V-6 |
+| What it deploys | `9438300` on main (merge of PR #84, 2026-12-24 14:11 UTC): PR #81 (`79f5415`, the web app as an assistant, English and Chinese; Worker only) and PR #84 (bank and card statements used without a confirmation when they check out, OD-109; UL-068, UL-069). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, the sections on OD-110 and OD-109 |
 | From, to | Schema head 48 to **49**. The database is the one of `506fdf0`; the Worker before is the one of `506fdf0`, or the one of `79f5415` when TFAI-DEPLOY-R1-005 was run first. The script accepts both |
 | Procedures used | `release/upgrade.md`; the plan of update 2 (`release/R1/TFAI_R1_Update2_Deployment_Plan.md`) for everything this plan does not change |
 | Who | Every production step: the Owner. The builder never changes production |
@@ -29,7 +29,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| V-1 | CI of the full suite at the release's tree | PASS at `93d96fc`, the head of PR #84: 1768 passed, 5 skipped (run 51532285509). The tree of the merge commit is compared with it when the commit exists |
+| V-1 | CI of the full suite at the release's tree | PASS at `93d96fc`, the head of PR #84: 1768 passed, 5 skipped (run 51532285509). The tree of the release commit is identical |
 | V-2 | The path 48 to 49 with records, and back to 48 with the code of `506fdf0`: `tests/test_rel_r1_previous_release.py`; the script itself: `tests/test_rel_r1_update3.py` (local PostgreSQL 17, synthetic records, stand-ins for Neon's CLI, npm, wrangler and curl) | See section 6 |
 | V-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The Owner's waiver of 2026-12-24 02:21 UTC covered update 2 only; the authorization V-6 must name this gate |
 | V-4 | Independent review of PR #81 and #84 | NOT_EXECUTED. None is claimed; the authorization V-6 must name it |
@@ -40,7 +40,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 `release/R1/update3.sh`, with `update3.py` and `update1.py` beside it, does steps 1 to 5. It asks for the two database passwords, stops at the first failed check and rolls nothing back by itself.
 
-1. **Checkout.** `~/tfai-r1u3` at the release commit, beside `~/tfai-r1u2` (`506fdf0`), which stays for the rollback.
+1. **Checkout.** `~/tfai-r1u3` at `9438300`, beside `~/tfai-r1u2` (`506fdf0`), which stays for the rollback.
 2. **Worker configuration and build.** A copy of the serving configuration with the schema pins 49; build and `WORKER_CONFIG_OK`; the serving Worker version is noted in `~/.tfai-r1u3/version_before`.
 3. **Read-only checks.** Schema head 48, `REAL`, one active account, the inventory (counts only), the healthy Worker, the production project and branch, no branch `pre-r1-update-3`, two free branch places. `prepare` ends here with `U3_READY`; production is not changed.
 4. **Upgrade.** After the typed word `UPDATE`: `release/upgrade.sh` with the retained branch `pre-r1-update-3` made under the fence. Expected: `UPGRADE_OK schema_head=49`, then "the records are kept". Until step 5 ends, the old Worker refuses every database action.
@@ -68,12 +68,12 @@ The retained branches and the archives stay until the Owner accepts the release.
 
 ## 6. Builder evidence for the script and the path
 
-Builder evidence, local PostgreSQL 17, synthetic records, 2026-12-24, with `93d96fc` in the script in place of the merge commit:
+Builder evidence, local PostgreSQL 17, synthetic records, 2026-12-24, with `93d96fc` in the script in place of the merge commit, whose tree is the same:
 
 | Test | Result |
 |---|---|
 | `tests/test_rel_r1_previous_release.py`: 48 to 49 with records, each record as before, a night backup, and back to 48 with the code of `506fdf0` | 1 passed |
-| `tests/test_rel_r1_update3.py`: the script with stand-ins; an old page, a changed count and a branch that cannot be made stop it | 3 passed |
+| `tests/test_rel_r1_update3.py`: the script with stand-ins; an old page, a changed count and a branch that cannot be made stop it | 3 passed; run again with the release commit entered: 3 passed |
 | `tests/test_rel_r1_update2.py`: the script of update 2, whose test now starts from its own release | 3 passed |
 
 NOT_EXECUTED: a run of `prepare` on the Owner's workstation.

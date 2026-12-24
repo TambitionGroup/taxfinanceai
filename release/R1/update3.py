@@ -20,7 +20,7 @@ import tomllib
 
 import update1 as u
 
-RELEASE, OLD = "93d96fc70b99de3793fd8d991f581babff6a056b", "506fdf016fa2a5e4bbfe6a3e44f4b8a03b61a8bd"  # RELEASE: the merge commit of pull request #84
+RELEASE, OLD = "94383001e4049472ef60f26eb477da238ffe235a", "506fdf016fa2a5e4bbfe6a3e44f4b8a03b61a8bd"  # RELEASE: the merge commit of pull request #84
 HEAD, OLD_HEAD = 49, 48
 E = os.environ
 BASE, U3, STATE = u.HOME / "tfai-r1u2", u.HOME / "tfai-r1u3", u.HOME / ".tfai-r1u3"  # BASE: the checkout of the running database
