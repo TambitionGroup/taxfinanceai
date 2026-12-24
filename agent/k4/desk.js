@@ -11,8 +11,10 @@
  *            Two folders of one name are reported, neither is used.
  *   notes    append lines to a Google Doc: the temporary requirements, and the event log of a year. Every line starts with
  *            its number; a line whose number the document already holds is not appended again (a lost answer).
- *   output   build one report from K3's specification as XLSX, PDF or both, add up the control totals again, write both files,
+ *   output   build one report from K3's specification as XLSX, PDF or CSV, add up the control totals again, write the files,
  *            read back their checksums, then move the files of the earlier version to 90-Archive.
+ *   ZIP      (WP-16, FU-78) an output of the kind ZIP names files by their Drive id. Each one is read, compared with its
+ *            recorded SHA-256 and put in unchanged; one that differs or is gone stops the whole ZIP.
  *
  * The module calculates nothing but the control totals and decides nothing. It changes only what it made: a line is
  * added to its own documents, and a file is moved only when it is the one K3 has on record and its content is unchanged.
@@ -21,14 +23,16 @@
  */
 
 var TFAI_DK = {
-  VERSION: 'k4-desk-1',
+  VERSION: 'k4-desk-2',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
-  MIN_MS: 45000,              // a round is not started with less time left
+  MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
   DOC: 'application/vnd.google-apps.document',
   FOLDER: 'application/vnd.google-apps.folder',
   XLSX: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   PDF: 'application/pdf',
+  CSV: 'text/csv',
+  ZIP: 'application/zip',
   META: 'id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties',
   // cell styles of the workbook (dkStyles_)
   S: { TEXT: 0, HEAD: 1, MONEY: 2, DATE: 3, INT: 4, SUM_MONEY: 5, SUM_INT: 6, TITLE: 7, DECIMAL: 8 },
@@ -209,7 +213,9 @@ function dkFile_(o, spec, totals, fmt) {
     if (!x && m && m.name === name && (m.appProperties || {}).tfai_sha256 === dkSum_(m)) x = m;
   });
   if (!x) {
-    var bytes = fmt === 'XLSX' ? dkXlsx_(spec, totals, o.name) : dkPdf_(spec, totals, o.name);
+    var bytes = fmt === 'XLSX' ? dkXlsx_(spec, totals, o.name) : fmt === 'PDF' ? dkPdf_(spec, totals, o.name)
+      : fmt === 'CSV' ? dkCsv_(spec) : fmt === 'ZIP' ? dkZip_(spec, name) : null;
+    if (!bytes) throw err_('E-OUTPUT-FORMAT', 'a format this version does not write');
     var sha = hex_(sha256_(bytes));
     var id = Drive.Files.create({ name: name, mimeType: TFAI_DK[fmt], parents: [o.folder_id],
                                   appProperties: { tfai_output: o.output_id, tfai_format: fmt, tfai_sha256: sha } },
@@ -394,4 +400,49 @@ function dkPdf_(spec, totals, name) {
   var bytes = Utilities.newBlob(html, 'text/html', name + '.html').getAs(TFAI_DK.PDF).getBytes();
   if (bytes.length < 5 || bytes[0] !== 37 || bytes[1] !== 80 || bytes[2] !== 68 || bytes[3] !== 70) throw err_('E-OUTPUT-PDF', 'no PDF');
   return bytes;
+}
+
+// ------------------------------------------------------------------------------------------ CSV (WP-16)
+// One table for another program: the first sheet and the ones that continue it (same columns). No title, no totals.
+function dkCsv_(spec) {
+  var columns = spec.sheets[0].columns;
+  var same = JSON.stringify(columns);
+  var rows = [columns.map(function (c) { return c.title; })];
+  spec.sheets.forEach(function (sh) {
+    if (JSON.stringify(sh.columns) !== same) return;
+    sh.rows.forEach(function (r) {
+      rows.push(columns.map(function (c, k) { return r[k] === null ? '' : c.type === 'MONEY' ? dkMoney_(r[k]) : r[k]; }));
+    });
+  });
+  return utf8_('\uFEFF' + dkCsvText_(rows));
+}
+
+// a text that a spreadsheet program would run as a formula gets an apostrophe in front; a plain number stays a number
+function dkCsvText_(rows) {
+  return rows.map(function (r) {
+    return r.map(function (v) {
+      var t = String(v);
+      if (/^[=+\-@\t\r]/.test(t) && !/^[+-]?[0-9][0-9.,]*$/.test(t)) t = "'" + t;
+      return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    }).join(',') + '\r\n';
+  }).join('');
+}
+
+// ------------------------------------------------------------------------------------------ ZIP (WP-16)
+function dkZip_(spec, name) {
+  var list = [['File', 'Bytes', 'SHA-256']];
+  var parts = spec.members.map(function (m) {
+    var blob = null;
+    var bytes = null;
+    try {
+      blob = dkMeta_(m.file_id) && DriveApp.getFileById(m.file_id).getBlob();
+      bytes = blob && blob.getBytes();
+    } catch (e) {
+      bytes = null;
+    }
+    if (!bytes || bytes.length !== m.size || hex_(sha256_(bytes)) !== m.sha256) throw err_('E-PACKAGE-MEMBER', 'a file differs from its record or is gone');
+    list.push([m.path, m.size, m.sha256]);
+    return blob.setName(m.path);
+  });
+  return Utilities.zip(parts.concat([Utilities.newBlob(utf8_('\uFEFF' + dkCsvText_(list)), TFAI_DK.CSV, 'MANIFEST.csv')]), name).getBytes();
 }

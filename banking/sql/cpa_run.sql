@@ -620,11 +620,12 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
   c_max constant bigint := 40000000;  -- an Apps Script file object holds about 50 MB
+  c_files constant int := 100;  -- the agent reads one file after the other, and one run lasts minutes
   v_from date := per.start_date; v_to date := per.end_date;
   v_years int[] := ARRAY(SELECT generate_series(extract(year FROM per.start_date)::int, extract(year FROM per.end_date)::int));
   r record;
   v_out jsonb := '[]'::jsonb;
-  v_zip int := 0; v_size bigint := 0; v_cat text := '';
+  v_zip int := 0; v_size bigint := 0; v_n int := 0;
   v_state text; v_path text; v_name text;
   v_paths text[] := '{}'; v_files text[] := '{}';
 BEGIN
@@ -660,8 +661,8 @@ BEGIN
     v_state := CASE WHEN r.hidden THEN 'PRIVATE' WHEN r.fid IS NULL OR r.sha IS NULL OR r.size IS NULL THEN 'NO_COPY' WHEN r.fid = ANY (v_files) THEN 'SAME_FILE' WHEN r.size > c_max THEN 'TOO_LARGE' ELSE 'PACKED' END;
     v_path := NULL;
     IF v_state = 'PACKED' THEN
-      IF v_zip = 0 OR v_size + r.size > c_max THEN v_zip := v_zip + 1; v_size := 0; END IF;
-      v_size := v_size + r.size; v_files := v_files || r.fid;
+      IF v_zip = 0 OR v_size + r.size > c_max OR v_n = c_files THEN v_zip := v_zip + 1; v_size := 0; v_n := 0; END IF;
+      v_size := v_size + r.size; v_n := v_n + 1; v_files := v_files || r.fid;
       v_name := r.category || '/' || CASE WHEN r.day IS NOT NULL THEN r.day || ' ' ELSE '' END || left(btrim(regexp_replace(coalesce(nullif(r.file, ''), 'document'), '[\\/:*?"<>|[:cntrl:]]+', '_', 'g')), 140);
       v_path := v_name;
       FOR i IN 2 .. 1000 LOOP
@@ -836,8 +837,9 @@ BEGIN
               SELECT row_number() OVER (ORDER BY q.o, q.n, q.fmt) AS i, q.* FROM (
                 SELECT 0 AS o, 0::bigint AS n, f ->> 'format' AS fmt, CASE k.type WHEN 'ARCHIVE' THEN '' ELSE 'A Index/' END || (f ->> 'name') AS path, f FROM jsonb_array_elements(o.files) f
                 UNION ALL SELECT 1, x.n, x.file ->> 'format', x.part || '/' || (x.file ->> 'name'), x.file FROM public.tfai_cpa_members(k.company_id, k.papers) x WHERE x.file IS NOT NULL) q),
-            b AS (SELECT m.i, 1 AS zip, (m.f ->> 'size_bytes')::bigint AS total FROM m WHERE m.i = 1
-                  UNION ALL SELECT m.i, CASE WHEN b.total + (m.f ->> 'size_bytes')::bigint > 40000000 THEN b.zip + 1 ELSE b.zip END, CASE WHEN b.total + (m.f ->> 'size_bytes')::bigint > 40000000 THEN 0 ELSE b.total END + (m.f ->> 'size_bytes')::bigint FROM b JOIN m ON m.i = b.i + 1)
+            b AS (SELECT m.i, 1 AS zip, 1 AS files, (m.f ->> 'size_bytes')::bigint AS total FROM m WHERE m.i = 1
+                  UNION ALL SELECT m.i, b.zip + g.next::int, CASE WHEN g.next THEN 1 ELSE b.files + 1 END, CASE WHEN g.next THEN 0 ELSE b.total END + (m.f ->> 'size_bytes')::bigint FROM b JOIN m ON m.i = b.i + 1
+                    CROSS JOIN LATERAL (SELECT b.files = 100 OR b.total + (m.f ->> 'size_bytes')::bigint > 40000000 AS next) g)
             SELECT b.zip, jsonb_agg(jsonb_build_object('path', m.path, 'file_id', m.f -> 'file_id', 'sha256', m.f -> 'sha256', 'size', m.f -> 'size_bytes') ORDER BY m.i) AS members FROM b JOIN m USING (i) GROUP BY b.zip ORDER BY b.zip
           LOOP
             o := public.tfai_output_order(k.company_id, k.requested_by_id, v_zip, v_year, per.end_date || CASE WHEN z.zip > 1 THEN ' part ' || z.zip ELSE '' END, public.tfai_cpa_zip_spec(k, per, CASE k.type WHEN 'ARCHIVE' THEN 'Archive' ELSE 'CPA package' END, z.members));
