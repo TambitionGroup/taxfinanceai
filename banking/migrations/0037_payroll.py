@@ -1,5 +1,5 @@
 """WP-14 (TFAI-DEC-R1B-002): payroll. Employees with the encrypted social insurance number, rate packs, timesheets, the
-calculation, pay slips and their way back, remittances, T4 drafts. Schema head 50. Reversible."""
+calculation, pay slips and their way back, remittances, T4 drafts. Schema head 51. Reversible."""
 from pathlib import Path
 
 from django.db import migrations
@@ -11,5 +11,5 @@ REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "payroll_reverse.sql
 
 
 class Migration(migrations.Migration):
-    dependencies = [("banking", "0035_drive_output")]
+    dependencies = [("banking", "0036_drive_output")]
     operations = [migrations.RunSQL(sql=[BASE, CALC, OUT], reverse_sql=[REVERSE])]

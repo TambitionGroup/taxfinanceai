@@ -1,4 +1,4 @@
--- Reverse of drive_output.sql: the functions as they were at schema head 48. The orders, the requirements and the event log are
+-- Reverse of drive_output.sql: the functions as they were at schema head 49. The orders, the requirements and the event log are
 -- dropped with their tables; the files and documents already in the Owner's Google Drive stay where they are.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
@@ -89,5 +89,5 @@ DELETE FROM tfai_bk.table_class WHERE tbl IN ('tfai_drive_folder', 'tfai_output'
 DROP TABLE public.tfai_event_log, public.tfai_requirement, public.tfai_output, public.tfai_drive_folder;
 ALTER TABLE public.tfai_agent DROP COLUMN desk_wake_at, DROP COLUMN desk_wake_result;
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 48;
-UPDATE public.tfai_instance SET schema_head = 48;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 49;
+UPDATE public.tfai_instance SET schema_head = 49;

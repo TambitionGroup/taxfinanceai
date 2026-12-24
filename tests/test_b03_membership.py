@@ -133,6 +133,7 @@ def test_clean_install_security_catalog(fx):
                      "tfai_intake_receipt", "tfai_intake_report", "tfai_native_export_receipt",
                      "tfai_native_source", "tfai_source_derived",  # WP-02 FU-1, FU-2
                      "tfai_extraction_record", "tfai_extracted_value",  # WP-03 FU-3
+                     "tfai_second_reading",  # OD-109
                      "tfai_dependency", "tfai_dep_consumer",  # WP-03 FU-15
                      "tfai_exception_threshold", "tfai_exception_disposition",  # WP-03 FU-21
                      "tfai_figure_trace", "tfai_figure_trace_link", "tfai_figure_attestation",  # WP-03 FU-32

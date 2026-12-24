@@ -410,6 +410,9 @@ SHAPES = {
                                "state": "ACTIVE"},
     "tfai_extracted_value": {"key": "total", "present": True, "value": "1.00",
                              "value_sha256": hashlib.sha256(b"1.00").hexdigest(), "state": "EXTRACTED"},
+    "tfai_second_reading": {"values_sha256": "0" * 64, "compared": 1, "differences": "[]", "method": "AI:synthetic",  # OD-109
+                            "method_version": "synthetic-1", "processor": "host:synthetic", "read_by_id": 1,
+                            "read_at": "2031-01-02T00:00:00Z", "reasons": [], "accepted_at": None, "basis": None},
     # WP-03 (FU-15)
     "tfai_dependency": {"consumer_kind": "PROPOSAL", "consumer_version": 1, "producer_kind": "SOURCE",
                         "producer_version": 1, "producer_hash": "0" * 64},

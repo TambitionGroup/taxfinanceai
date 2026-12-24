@@ -1101,8 +1101,8 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
 INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by)
   SELECT x, 'tfai_decision_subject_payroll', 'WP-14' FROM unnest('{employee_set,payroll_settings_set,payroll_rates_confirm,timesheet_record,payroll_amount_set,payroll_opening_set,payslip_return,payroll_reopen}'::text[]) x;
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 50;
-UPDATE public.tfai_instance SET schema_head = 50;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 51;
+UPDATE public.tfai_instance SET schema_head = 51;
 
 DO $cls$
 DECLARE v jsonb := tfai_bk.class_check();
