@@ -62,12 +62,13 @@ function rootsHtml(s) {
 const ITEM_TEXT = {
   'E-INTAKE-FOLDER-DEPTH': 'This folder lies more than 6 levels below the Inbox and was not read. Move it up',
   'E-INTAKE-FOLDER-COUNT': 'This folder was not read: one request reads 200 folders. Join small folders',
-  'E-INTAKE-FOLDER-PAYROLL': 'Not read. Payroll and timesheets stay outside TaxFinanceAI, because they can hold social insurance numbers',
+  'E-INTAKE-FOLDER-PAYROLL': 'Not read in this version. Payroll and timesheets can hold social insurance numbers',
 };
 const KIND_TEXT = {
   BANKING: 'Bank and card statements', INVESTMENT: 'Investment statements', INVOICE_INCOME: 'Invoices to customers',
   INVOICE_EXPENSE: 'Invoices from suppliers', LEDGER_REPORT: 'Ledger reports', TIMESHEET_PAYROLL: 'Timesheets and payroll',
   CORPORATION: 'Company documents', CPA_REPORT: 'Reports from the CPA', CRA_REPORT: 'Letters and reports from CRA',
+  TAX_SLIP: 'Tax slips received',
 };
 
 // The folders of the Inbox (OD-079): how many documents each one holds and what its name says about them
