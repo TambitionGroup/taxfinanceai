@@ -344,5 +344,7 @@ def test_the_fallback_backup_is_checked_by_the_same_steps(b19):
     got = out_json(runs(w, "open"))
     assert b19["flag"].cid in got["open"]
     res = runs(w, "references")
-    assert res.returncode != 0 and b19["nosweep"].cid in out_json(res)["without_a_complete_sweep"]
+    cid = b19["nosweep"].cid  # test_h2_i2_custody gives this company its sweep when it runs before this test
+    swept = b19["tgt"].sql("SELECT EXISTS (SELECT 1 FROM tfai_sweep_run WHERE company_id = %s AND mode = 'RESTORE' AND complete)", [cid])[0][0]
+    assert (res.returncode == 0, out_json(res)["without_a_complete_sweep"]) == (swept, [] if swept else [cid])
     assert refused(runs({"t": b19["src"]}, "open")).startswith("E-RECOVER-TARGET")
