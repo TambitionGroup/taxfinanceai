@@ -5,12 +5,12 @@
 | Packet | WP-17 (R1b, update 3): OFC-001 to OFC-015, VEH-001 to VEH-018 as `TFAI_R1B_Full_Acceptance_Criteria.csv` states them |
 | Design | TFAI-FD-R1B2-001 section 4 (FU-51 to FU-54) |
 | Authority | TFAI-DEC-R1B-002 (Owner, 2026-12-24): D-13 terms, synthetic data only, no production change, deployment or cost |
-| Branch | `feat/wp-17-office-vehicle`, stacked on `feat/wp-13-invoices` (schema head 51) |
+| Branch | `feat/wp-17-office-vehicle`, stacked on `feat/wp-13-invoices` (schema head 52) |
 | Status | Implemented, builder-tested. Not independently verified, not deployed |
 
 ## 1. What was built
 
-- **Database**, migration banking 0038, schema head 52: `banking/sql/office_base.sql` (what a bill is for, settings of home and vehicle, rates), `office_mileage.sql` (the reader of mileage reports, trips, the allowance of each month), `office_run.sql` (rent and allowance of a month, problems, the entry of a month), `office_out.sql` (work papers, tools, the places in WP-13 it extends) and `office_reverse.sql`. Two tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company by the reset.
+- **Database**, migration banking 0039, schema head 53: `banking/sql/office_base.sql` (what a bill is for, settings of home and vehicle, rates), `office_mileage.sql` (the reader of mileage reports, trips, the allowance of each month), `office_run.sql` (rent and allowance of a month, problems, the entry of a month), `office_out.sql` (work papers, tools, the places in WP-13 it extends) and `office_reverse.sql`. Two tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company by the reset.
 - **Six tools**: `office_set`, `vehicle_set`, `vehicle_rate_set`, `mileage_record`, `cost_entry`, `cost_list`. The first five wait in Decisions when an AI host calls them; the web application acts at once.
 - **Worker**: the page Office and vehicle (`worker/src/costs_view.js`) and the new questions on the page Invoices, in English and Chinese.
 - **Reports**: 21 Office rent, 22 Utilities, 23 Vehicle parking and tolls, by fiscal year, XLSX and PDF.

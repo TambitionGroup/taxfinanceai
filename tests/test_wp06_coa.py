@@ -205,7 +205,7 @@ def test_the_map_migration_is_reversible_until_a_gifi_code_is_set(cw, tmp_path_f
                         "position('tfai_coa_check' IN pg_get_functiondef('tfai_tool_posting_instructions(jsonb)'::regprocedure)) > 0")[0]
 
     head = state(t)
-    assert head == ("53", True, 2, 1, True)
+    assert head == ("54", True, 2, 1, True)
     res = t.manage("migrate", "--database", "operator", "banking", "0014_wp06_reports", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("28", False, 0, 0, False)

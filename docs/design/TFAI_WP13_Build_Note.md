@@ -5,12 +5,12 @@
 | Packet | WP-13 (R1b, update 3): AR-001, AR-004, AR-005, AR-008 to AR-011, AP-005, AP-010 to AP-012 as `TFAI_R1B_Full_Acceptance_Criteria.csv` states them |
 | Design | TFAI-FD-R1B2-001 section 3 (FU-47 to FU-50) |
 | Authority | TFAI-DEC-R1B-002 (Owner, 2026-12-24): D-13 terms, synthetic data only, no production change, deployment or cost |
-| Branch | `feat/wp-13-invoices`, stacked on `feat/wp-14-payroll` (schema head 50) |
+| Branch | `feat/wp-13-invoices`, stacked on `feat/wp-14-payroll` (schema head 51) |
 | Status | Implemented, builder-tested. Not independently verified, not deployed |
 
 ## 1. What was built
 
-- **Database**, migration banking 0037, schema head 51: `banking/sql/invoice_base.sql` (register of the company's own invoices, kinds of the accounts, answers, the check of each document), `invoice_match.sql` (postings, bank lines, the matching), `invoice_run.sql` (the result of a side and a year, answers, corrections), `invoice_out.sql` (reports, tools) and `invoice_reverse.sql`. Four tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company by the reset. Expense documents stay in the supplier register of WP-05.
+- **Database**, migration banking 0038, schema head 52: `banking/sql/invoice_base.sql` (register of the company's own invoices, kinds of the accounts, answers, the check of each document), `invoice_match.sql` (postings, bank lines, the matching), `invoice_run.sql` (the result of a side and a year, answers, corrections), `invoice_out.sql` (reports, tools) and `invoice_reverse.sql`. Four tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company by the reset. Expense documents stay in the supplier register of WP-05.
 - **Five tools**: `invoice_reconcile`, `invoice_list`, `invoice_answer`, `invoice_correct`, `invoice_settings_set`. Answers, corrections and kinds of the accounts of an AI host wait in Decisions; the web application acts at once.
 - **Worker**: the Invoices page of a company (`worker/src/invoice_view.js`), in English and Chinese.
 - **Reports**: 08 Income invoice register and 09 Expense invoice register, by fiscal year, XLSX and PDF.

@@ -5,12 +5,12 @@
 | Packet | WP-18 (R1b, update 3): the GST/HST requirements as `TFAI_R1B_Full_Acceptance_Criteria.csv` states them |
 | Design | TFAI-FD-R1B2-001 section 5 (FU-55 to FU-59) |
 | Authority | TFAI-DEC-R1B-002 (Owner, 2026-12-24): D-13 terms, synthetic data only, no production change, deployment or cost |
-| Branch | `feat/wp-18-gst-hst`, stacked on `feat/wp-17-office-vehicle` (schema head 52) |
+| Branch | `feat/wp-18-gst-hst`, stacked on `feat/wp-17-office-vehicle` (schema head 53) |
 | Status | Implemented, builder-tested. Not independently verified, not deployed |
 
 ## 1. What was built
 
-- **Database**, migration banking 0039, schema head 53: `banking/sql/gst_base.sql` (tables, methods, remittance rates, periods), `gst_run.sql` (figures of a return, checks, records, the account with the CRA, instalments, problems), `gst_out.sql` (work papers and tools) and `gst_reverse.sql`. Three tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company by the reset.
+- **Database**, migration banking 0040, schema head 54: `banking/sql/gst_base.sql` (tables, methods, remittance rates, periods), `gst_run.sql` (figures of a return, checks, records, the account with the CRA, instalments, problems), `gst_out.sql` (work papers and tools) and `gst_reverse.sql`. Three tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company by the reset.
 - **Four tools**: `gst_prepare`, `gst_record`, `gst_method_set` and `gst_list`. The method and the records wait in Decisions when an AI host calls them; the web application acts at once.
 - **Worker**: the page GST/HST (`worker/src/gst_view.js`) in English and Chinese.
 - **Reports**: "GST-HST return to YYYY-MM-DD" in 40-CPA-Worksheets/YYYY and "12 HST continuity" in 50-Corp-Reports/YYYY, XLSX and PDF.

@@ -1,4 +1,4 @@
--- Reverse of office_base.sql, office_mileage.sql, office_run.sql and office_out.sql: the functions as they were at schema head 51.
+-- Reverse of office_base.sql, office_mileage.sql, office_run.sql and office_out.sql: the functions as they were at schema head 52.
 -- A setting, a mileage report and an answer of the user are records of the company: with one of them the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
@@ -202,5 +202,5 @@ ALTER TABLE public.tfai_invoice_answer
   ADD CONSTRAINT tfai_invoice_answer_subject_check CHECK (subject ~ '^(DOC|POSTING|NUMBER|SUPPLIER|AGEING):.{1,120}$'),
   ADD CONSTRAINT tfai_invoice_answer_question_check CHECK (question IN ('LEDGER', 'BANK_LINE', 'COST', 'KIND', 'REGISTRY', 'NO_INVOICE', 'STATUS', 'FINDING', 'INSTRUCTION'));
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 51;
-UPDATE public.tfai_instance SET schema_head = 51;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 52;
+UPDATE public.tfai_instance SET schema_head = 52;

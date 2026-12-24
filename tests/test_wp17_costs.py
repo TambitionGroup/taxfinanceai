@@ -1,4 +1,4 @@
-"""WP-17, K3: the rented home, the vehicle, tolls and parking (FU-51 to FU-54; TFAI-DEC-R1B-002; schema head 52). One synthetic
+"""WP-17, K3: the rented home, the vehicle, tolls and parking (FU-51 to FU-54; TFAI-DEC-R1B-002; schema head 53). One synthetic
 company whose owner rents a home and drives an own car. Areas, rent, trips and bills are invented; every expected figure is written
 here by hand. The file of the tracking app is invented too: its columns are found by their titles. Synthetic data only."""
 import base64
@@ -449,16 +449,16 @@ def test_the_report_comes_through_the_inbox_as_a_file_or_in_a_zip(aw):
 def test_the_migration_goes_back_and_forward_and_refuses_while_history_exists(cw):
     i = cw["inst"]
     here = _functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")
-    res = i.manage("migrate", "--database", "operator", "banking", "0037_invoices", check=False)
-    assert res.returncode != 0 and "E-COST-HISTORY" in res.stdout + res.stderr and _head(i) == 52
+    res = i.manage("migrate", "--database", "operator", "banking", "0038_invoices", check=False)
+    assert res.returncode != 0 and "E-COST-HISTORY" in res.stdout + res.stderr and _head(i) == 53
     with psycopg.connect(i.super_url(), autocommit=True) as c:  # test only: past the immutability triggers
         c.execute("SET session_replication_role = replica")
         for t in ("tfai_user_decision", "tfai_invoice_answer", "tfai_cost_setting", "tfai_mileage_report"):
             c.execute(f"DELETE FROM {t}")
-    i.manage("migrate", "--database", "operator", "banking", "0037_invoices")
-    assert _head(i) == 51 and i.sql("SELECT count(*) FROM pg_class WHERE relname IN ('tfai_cost_setting', 'tfai_mileage_report')") == [(0,)]
+    i.manage("migrate", "--database", "operator", "banking", "0038_invoices")
+    assert _head(i) == 52 and i.sql("SELECT count(*) FROM pg_class WHERE relname IN ('tfai_cost_setting', 'tfai_mileage_report')") == [(0,)]
     assert i.sql("SELECT count(*) FROM tfai_tool WHERE name IN ('office_set', 'vehicle_set', 'vehicle_rate_set', 'mileage_record', 'cost_entry', 'cost_list')") == [(0,)]
     assert i.sql("SELECT proname FROM pg_proc WHERE proname ~ '^tfai_(cost|office|vehicle|mileage|trip)_'") == []
     assert run(cw, "EXPENSE")["counts"]["documents"] > 0  # the checks of WP-13 still run
     i.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(i) == 53 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(i) == 54 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

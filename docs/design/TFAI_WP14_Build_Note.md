@@ -5,12 +5,12 @@
 | Packet | WP-14 (R1b, update 3): PAY-001 to PAY-004, PAY-006, PAY-008, PAY-009, PAY-011 to PAY-015 as `TFAI_R1B_Full_Acceptance_Criteria.csv` states them |
 | Design | TFAI-FD-R1B2-001 section 2 (FU-40 to FU-46) |
 | Authority | TFAI-DEC-R1B-002 (Owner, 2026-12-24): D-13 terms, synthetic data only, no production change, deployment or cost |
-| Branch | `feat/wp-14-payroll`, stacked on `feat/wp-12-drive-output` (schema head 49) |
+| Branch | `feat/wp-14-payroll`, stacked on `feat/wp-12-drive-output` (schema head 50) |
 | Status | Implemented, builder-tested. Not independently verified, not deployed. The run on real Google Drive is NOT_EXECUTED: the builder cannot reach it |
 
 ## 1. What was built
 
-- **Database**, migration banking 0036, schema head 50: `banking/sql/payroll_base.sql` (employees, encrypted number, rate packs, holidays, periods, timesheets), `payroll_calc.sql` (the calculation), `payroll_out.sql` (pay slips, remittances, ledger entry, reports, T4 drafts, tools) and `payroll_reverse.sql`. Twelve tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company only by the Owner's reset.
+- **Database**, migration banking 0037, schema head 51: `banking/sql/payroll_base.sql` (employees, encrypted number, rate packs, holidays, periods, timesheets), `payroll_calc.sql` (the calculation), `payroll_out.sql` (pay slips, remittances, ledger entry, reports, T4 drafts, tools) and `payroll_reverse.sql`. Twelve tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company only by the Owner's reset.
 - **Fourteen tools**: `employee_set`, `payroll_settings_set`, `payroll_rates_confirm`, `payroll_period_open`, `timesheet_record`, `payroll_amount_set`, `payroll_opening_set`, `payroll_calculate`, `payslip_return`, `payroll_reopen`, `payroll_remittance_match`, `payroll_entry_propose`, `payroll_status`, and `employee_sin_set`, which only the web application can call. A call of an AI host that changes payroll waits in Decisions for the user.
 - **Worker**: the Payroll page of a company, the page of one pay period (`worker/src/payroll_view.js`) and the encryption of the number (`worker/src/sin.js`).
 - **Agent** (K4): the folder `26-Timesheet-Payroll` is read; a report that needs the number gets it in the signed answer, in memory only. No new Google permission.

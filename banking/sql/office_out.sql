@@ -369,8 +369,8 @@ INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by)
   SELECT x, 'tfai_decision_subject_cost', 'WP-17' FROM unnest('{office_set,vehicle_set,vehicle_rate_set,mileage_record,cost_entry}'::text[]) x;
 UPDATE public.tfai_tool SET description = description || ' USE for a bill: RENT, ELECTRICITY, GAS, WATER, INTERNET, HOME_INSURANCE, OTHER_UTILITY, TOLL, PARKING, VEHICLE_COST or NONE (an ordinary cost). TRIP for a TRIPS subject: BUSINESS (the reason is the purpose of the trips) or PERSONAL.' WHERE name = 'invoice_answer';
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 52;
-UPDATE public.tfai_instance SET schema_head = 52;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 53;
+UPDATE public.tfai_instance SET schema_head = 53;
 
 DO $cls$
 DECLARE v jsonb := tfai_bk.class_check();
