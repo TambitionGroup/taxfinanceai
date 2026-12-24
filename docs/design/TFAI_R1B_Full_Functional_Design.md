@@ -1,6 +1,6 @@
 # TFAI-FD-R1B2-001 — Functional design of the remaining R1b functions (supplement to FSD 1.0)
 
-Revision 0.3, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
+Revision 0.4, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
 
 ## 0. Rules for every packet
 
@@ -158,3 +158,111 @@ A final line never changes. A draft period whose earlier period changed is marke
 **Going back.** The reverse migration refuses while a final or reopened pay, or a decision of the user made with a payroll tool, exists (`E-PAYROLL-HISTORY`).
 
 Limits stated on the draft: Ontario only; no pension plan, union dues, garnishment, commission employee or Quebec rule; the Ontario tax reduction for dependants is not applied. Employer Health Tax and WSIB are not calculated; the period summary says that they are off.
+
+## 3. WP-13: invoices
+
+The Owner drops income invoices into 27 and expense invoices into 28. An AI host reads them and the Owner confirms the values, as for every reading. From there the system registers, checks and reconciles them on one command. Every invoice ends in one stated result, against the ledger and against the bank, and one list holds the real problems.
+
+### FU-47 Invoice register
+
+**Sides.** EXPENSE: a reading of kind BILL or RECEIPT, registered as a supplier document (WP-05). INCOME: a reading of kind INVOICE, the company's own invoice, registered as a customer invoice: customer, number, dates, service period, currency, amounts, lines. `invoice_reconcile` registers every active reading whose values are confirmed. A reading that cannot be registered is listed with its reason; one that only waits for the confirmation is counted, not reported as a problem. A reading whose kind contradicts its folder gets the finding WRONG_FOLDER.
+
+**Values of a reading.** `supplier` or `customer`, `document_number`, `issue_date`, `due_date`, `terms`, `service_from`, `service_to`, `buyer`, `description`, `line.<n>.description`, `line.<n>.amount`, `subtotal`, `tax_amount` (GST or HST only), `tax_rate`, `tax_included` (YES when the document says so), `other_tax_amount` (QST or PST), `tip_amount`, `total`, `supplier_gst_hst_number` (the number printed by whoever issued the document), `customer_place` (province code, or the country). Subtotal, GST/HST, other tax and tip together are the total. The description of `extraction_submit` names these keys, so that every AI host uses the same ones.
+
+**Currency.** The figures of a foreign invoice are kept in its currency. Its value in CAD is the settled amount when a statement line shows the payment, else the amount at the confirmed rate of the invoice date from the reconciliation rules; for a weekend or a holiday the last business day before it, at most seven days earlier. Without either the finding is RATE_MISSING and no value is assumed (OD-074, OD-075).
+
+### FU-48 Compliance check
+
+Amounts are in CAD with tax. The levels are those of the Input Tax Credit Information (GST/HST) Regulations.
+
+| Finding | Expense invoice |
+|---|---|
+| NO_TAX_STATEMENT | $100 or more with the supplier's GST/HST number printed, and neither the tax charged nor a statement that it is included |
+| NO_SUPPLIER_NUMBER | $100 or more with GST/HST, and no GST/HST number of the supplier |
+| NO_BUYER | $500 or more without the buyer's name |
+| NO_DESCRIPTION, NO_TERMS | $500 or more with GST/HST, without a description, or without the terms of payment. A receipt that shows it is paid needs no other terms |
+| OTHER_BUYER | the buyer named is not the company |
+| BAD_ARITHMETIC | the parts do not add up to the total |
+| WRONG_RATE | GST/HST above every rate in force on the date. A lower amount is only noted, because part of a purchase can be zero-rated |
+| DUPLICATE | the same number, or the same amount within three days, of the same supplier; or the same file |
+| SUPPLIER_NOT_REGISTERED | GST/HST is charged and the user answered that the supplier's number is not in the registry |
+| ASSET_OR_EXPENSE | a net amount of $500 or more that reads like equipment: the Owner says once whether it is an asset |
+
+On both sides: WRONG_FOLDER (the kind of the document contradicts its folder), RATE_MISSING (a foreign amount without a settled value and without a confirmed rate) and NOT_REGISTERED (a confirmed reading that could not be registered, with the reason).
+
+A supplier number seen for the first time gives the task CHECK_REGISTRY with the address of the CRA registry. It is asked once per supplier and does not hold anything back.
+
+| Finding | Income invoice |
+|---|---|
+| NO_OWN_NUMBER, WRONG_OWN_NUMBER | the company is registered, tax is charged, and the company's GST/HST number is missing or another one |
+| NO_TAX_CHARGED | the company is registered, the customer is in Canada or the place is not known, and no GST/HST is charged |
+| TAX_NOT_REGISTERED | tax charged before the registration date or without registration |
+| WRONG_RATE | the tax is not the rate of the customer's province; without a place, not a rate in force |
+| BAD_ARITHMETIC, DUPLICATE | as for expense invoices; one number used twice is always a duplicate |
+| NUMBER_GAP | numbers missing between the first and the last invoice number of the fiscal year, per prefix. A series is looked at only when its range is less than ten times the count of its invoices; at most 50 numbers are listed |
+
+**Input tax credit.** For each expense invoice the check states the GST/HST that the document can support: the tax, half of it for meals and entertainment, times the business share, and nothing while NO_TAX_STATEMENT, NO_SUPPLIER_NUMBER, NO_BUYER, NO_DESCRIPTION, NO_TERMS, OTHER_BUYER, BAD_ARITHMETIC, WRONG_RATE, SUPPLIER_NOT_REGISTERED or DUPLICATE stands, for a personal cost, or for a date before the company's own registration. Accepting a finding does not bring the credit back; only an accepted DUPLICATE does, because it says that there are two purchases. Tax that is included and not printed is computed from the rate. The return itself is WP-18.
+
+**Kind of cost.** EXPENSE, ASSET or MEALS. Meals are recognised by words of the supplier's name and the description and shown as such; the Owner can change it.
+
+### FU-49 Reconciliation
+
+**Ledger side.** The rows of the general ledger exports (GL_DETAIL). For each day and account the newest export that covers it counts. Rows of one day and one description are one posting; its cost or income, tax and other side follow from the role of each account. The role comes from the type and name in the chart of accounts, and the user can set it (`invoice_settings_set`): COST, INCOME, ASSET, TAX, RECEIVABLE, PAYABLE, BANK, SHAREHOLDER, NO_INVOICE (bank charges, interest, payroll, amortization, income tax, exchange) or OTHER.
+
+**Matching.** Each document and each posting is used once. The passes run in this order, the nearest date first, and give the same result for the same data. Equal invoices of one party are interchangeable.
+
+| Pass | A posting belongs to an invoice when | Result |
+|---|---|---|
+| ACCEPTED | the user accepted it; a match the user rejected is never made again | sure |
+| REFERENCE | its text holds the reference `TFAI-…` of a correction instruction | sure |
+| NUMBER | its text holds the invoice number, with the same amount or the party's name | sure |
+| NAME | the amount is the same, its text shows a word of the party's name, and its date is from five days before to 45 days after the invoice | sure |
+| PAYMENT_DAY | the amount is the same, and its date is the day of the statement line that settles the invoice | sure |
+| TOGETHER | it has the sum of all invoices that one statement line settled, within five days of that line | sure |
+| AMOUNT, NUMBER_ONLY, NEAR | only the amount and the date fit; only the number is there; or the name and the date fit and the amount differs by at most $5 or 5 percent | PROPOSED, waits for the user |
+
+| Ledger result | Meaning |
+|---|---|
+| MATCHED | found, amount and tax agree |
+| DIFFERENCE | found, with AMOUNT, TAX, DATE (more than seven days apart, unless posted on the day of payment), WRONG_YEAR, PERSONAL (a private cost stands on a cost account) or ACCOUNT (an asset stands on a cost account) |
+| PROPOSED | probably found; accept or reject |
+| MISSING | not in the ledger, although an export covers the date |
+| INSTRUCTED | a correction instruction is on its way; it is closed by the next export that shows its reference |
+| NOT_CHECKED | no export covers the date |
+| NOT_NEEDED | personal cost, duplicate, or classed as needing no entry |
+
+Every posting of the year on a cost, asset or income account is in one class: MATCHED, DIFFERENCE, PROPOSED, OTHER_YEAR (its invoice belongs to another fiscal year), NO_INVOICE_NEEDED (by the role of its account), ANSWERED (the user said that it needs no invoice), REVERSED (a posting and its reversal within 60 days) or LEDGER_ONLY.
+
+LEDGER_ONLY is a problem: a posting without an invoice. The user can state that it needs none.
+
+**Payment.** Bank and card lines are the proof of payment; no receipt is asked for. One line may settle several invoices of one party that follow each other in date, and several lines may settle one invoice. A line in CAD that shows a foreign amount settles the invoice in that currency. Results: PAID, PARTLY_PAID, UNPAID, OVERDUE, OWNER_PAID, PROPOSED (the amount fits, the name does not show), PAID_NO_LINE (the document says paid, the statements of that time are there, and no line fits) and NOT_CHECKED (the statements of that time are missing). The user can mark an invoice DISPUTED or WRITTEN_OFF; that word stands beside the payment state and never replaces it.
+
+**Ageing.** The newest receivable or payable ageing dated in the fiscal year is compared with the invoices open on its date: AGEING_PAID (listed as open, but paid), AGEING_AMOUNT (another open amount), AGEING_MISSING (open, but not listed), AGEING_NO_INVOICE (listed, and no such invoice registered).
+
+**Tie.** The income, or the cost and assets, of the ledger for the year is the sum of the classes above. It is added up a second time from the rows of the export themselves; a run that does not tie is refused (`E-INVOICE-TIE`).
+
+### FU-50 Problems, answers, corrections and reports
+
+**One command.** `invoice_reconcile(fiscal_year, side)` registers, checks and matches, keeps a new run only when something changed, and orders the report. Without `side` it does both. `invoice_list` shows the latest run: counts, problems, tasks and, on request, every invoice, posting, open instruction and kind of account. Without a year it takes the year last checked, else the present one, else the newest. It says STALE when a record changed since.
+
+**Answers.** `invoice_answer` takes a list of 1 to 200 answers with one reason for all, or a reason for each. When an AI host gives it, the user confirms the whole list once in the web application. If one answer of the list is wrong, nothing is recorded and the refusal names its row.
+
+| Question | About | Answers |
+|---|---|---|
+| LEDGER, BANK_LINE | an invoice and one posting or statement line | ACCEPT, REJECT |
+| COST | an expense invoice | COMPANY, PERSONAL, MIXED with the business share in percent |
+| KIND | an expense invoice | EXPENSE, ASSET, MEALS |
+| REGISTRY | a supplier's number | REGISTERED, NOT_REGISTERED |
+| NO_INVOICE | a posting | YES, NO |
+| STATUS | an invoice | DISPUTED, WRITTEN_OFF, NORMAL |
+| FINDING | a problem of the list, by its code | ACCEPT (it leaves the list), REOPEN |
+
+An answer holds for later runs until another replaces it, and only as long as the document is the same.
+
+**Corrections.** `invoice_correct` turns an invoice that is MISSING or has a DIFFERENCE into a ledger instruction, after the user's confirmation when an AI host asks: the complete correct entry with its date and balanced lines, the reason with the posting it replaces, and the reference for its memo. The cost account is given by the user or the AI host; tax, payable, bank and shareholder accounts follow from the kinds, and E-INVOICE-ACCOUNT names the kind that has none or several. The Owner posts it. The next export with the reference makes the result MATCHED; nothing else does.
+
+**Reports.** 08 Income invoice register and 09 Expense invoice register, fiscal year, XLSX and PDF, in 50-Corp-Reports/YYYY: summary with the tie to the ledger, one row per invoice with its results, the problems, ledger postings without invoice, and the trace. Report 09 states the supported tax per invoice.
+
+**Page.** Invoices, one page per company with both sides and the year, in English and Chinese: what to do now, one list of problems answered with one button, the corrections with their entries, the control total, every invoice, and the kinds of the accounts. The fields are F-180 to F-190 of the companion field rule table.
+
+**Going back.** With a registered customer invoice or an answer of the user the migration is not reversed (`E-INVOICE-HISTORY`).

@@ -25,6 +25,7 @@
     "registry",
     "identity",
     "payroll",
+    "invoice_check",
     "output",
     "signin",
     "signin_user",
@@ -130,6 +131,10 @@
     "payroll": {
       "key": "hashtextextended('tfai-payroll:' || company, 0)",
       "exclusive_by": "every function that writes payroll of a company (WP-14: settings, employees, periods, timesheets, calculation, pay slips, remittances) and the trigger tfai_payslip_back when a registered file is one of its pay slips; before the output lock of the reports it orders"
+    },
+    "invoice_check": {
+      "key": "hashtextextended('tfai-invoice-check:' || company, 0)",
+      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections); before the output lock of the reports it orders"
     },
     "output": {
       "key": "hashtextextended('tfai-output:' || company, 0)",
@@ -391,6 +396,12 @@
       "registry",
       "identity",
       "payroll",
+      "output"
+    ],
+    "WP-13 invoice check (tfai_api_call: invoice_settings_set, invoice_reconcile, invoice_answer, invoice_correct; tfai_output_order inside)": [
+      "backup",
+      "company_row",
+      "invoice_check",
       "output"
     ]
   },

@@ -50,7 +50,9 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         # WP-14 FU-40 to FU-46: payroll, K3 definer functions only
                         "tfai_employee", "tfai_employee_version", "tfai_payroll_setting", "tfai_payroll_pack_use",
                         "tfai_pay_period", "tfai_timesheet", "tfai_timesheet_reading", "tfai_pay_amount", "tfai_pay_opening",
-                        "tfai_pay_line", "tfai_payroll_payment", "tfai_payroll_proposal"}
+                        "tfai_pay_line", "tfai_payroll_payment", "tfai_payroll_proposal",
+                        # WP-13 FU-47 to FU-50: the invoice check, K3 definer functions only
+                        "tfai_customer_invoice", "tfai_invoice_setting", "tfai_invoice_answer", "tfai_invoice_run"}
 
 
 @pytest.fixture(scope="module")

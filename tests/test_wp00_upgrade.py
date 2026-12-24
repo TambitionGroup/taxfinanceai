@@ -40,7 +40,7 @@ from r0_roles import r0_roles_from  # noqa: E402
 PY = PY if os.path.isabs(PY) else str(ROOT / PY)
 
 R0_COMMIT = "554159cd9da9c4689a554939ca6450630a7aace6"  # tag v0.1.0-phase1, the deployed R0 (README_DOCS)
-HEAD = 50  # the schema head of this release (payroll, banking 0036; worker/wrangler.toml SCHEMA_HEAD_MAX)
+HEAD = 51  # the schema head of this release (invoices, banking 0037; worker/wrangler.toml SCHEMA_HEAD_MAX)
 LINES = [{"account": "6200 Office", "side": "DEBIT", "amount": "120.00", "currency": "CAD"},
          {"account": "1000 Bank", "side": "CREDIT", "amount": "120.00", "currency": "CAD"}]
 COUNTED = ("auth_user", "tfai_company", "tfai_membership", "tfai_statement", "tfai_txn_line", "tfai_proposal",

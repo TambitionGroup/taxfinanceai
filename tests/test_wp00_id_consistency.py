@@ -110,4 +110,4 @@ def test_a_row_without_its_requirement_release_packet_or_criterion_stops_the_che
 
 def test_every_row_of_a_built_packet_of_the_supplement_has_code_and_tests():
     text = idc.render_trace(ROOT, idc.scan(ROOT))
-    assert [g for wp in ("WP-12", "WP-14") for g in idc.pre_deployment_gaps(text, "R1b", wp)] == []
+    assert [g for wp in ("WP-12", "WP-14", "WP-13") for g in idc.pre_deployment_gaps(text, "R1b", wp)] == []

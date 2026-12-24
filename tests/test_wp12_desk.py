@@ -479,7 +479,7 @@ def test_company_folders_in_two_main_folders_stop_every_writing_with_one_fault(t
     assert not [r for r in _functions(inst) if "desk" in str(r)]
     assert inst.ok(a["owner"], "company_create", legal_name="60-Daily-Logs")["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 50 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 51 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
 
 
 def nxt_err(w):

@@ -668,6 +668,25 @@
   "payroll_entry_propose": {
    "effect": "RECORD",
    "note": "WP-14 (FU-40 to FU-46): a proposal for the ledger entry; the user approves it and enters it in the ledger personally"
+  },
+  "invoice_list": {
+   "effect": "READ"
+  },
+  "invoice_reconcile": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): registers the readings, compares invoices, ledger and bank lines of a fiscal year and orders the report"
+  },
+  "invoice_settings_set": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): the use of ledger accounts and other names of the company; from an AI host a proposal the user confirms"
+  },
+  "invoice_answer": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): the user's answers to a list of findings; from an AI host a proposal the user confirms"
+  },
+  "invoice_correct": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): an instruction for the ledger entry of one invoice; the user enters it in the ledger personally"
   }
  },
  "worker_routes": {
@@ -931,6 +950,14 @@
   "/app/payroll/{}": {
    "effect": "RECORD",
    "note": "WP-14 (FU-40 to FU-46): the forms of the Payroll page, one catalogue tool each through tfai_web_call; an employee's number is encrypted in the Worker before the call; nobody is paid, nothing is remitted or filed"
+  },
+  "/app/c/{}/invoices": {
+   "effect": "READ",
+   "note": "WP-13 (FU-47 to FU-50): Invoices page of one company: findings, documents, ledger postings and settings of one fiscal year (invoice_list)"
+  },
+  "/app/invoices/{}": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): the forms of the Invoices page, one catalogue tool each through tfai_web_call; nothing is paid, posted or filed"
   }
  },
  "harness_routes": {
@@ -1519,6 +1546,7 @@
     "./home_view.js: heroHtml, homeHtml, homeScript, matters",
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
+    "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
     "./lang.js: LANGS, formsScript, langOf, localize",
     "./look.js: LOOKS, frame, icon, lookAsset, money, notice, words",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
@@ -1553,7 +1581,7 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 14,
+    "import": 15,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2
@@ -1782,6 +1810,26 @@
    "names": {
     "export": 4,
     "import": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "invoice_view.js": {
+   "imports": [
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/confirm\">`",
+    "`/confirm/`",
+    "`/confirm/`",
+    "`/invoices?side=`"
+   ],
+   "names": {
+    "export": 6,
+    "import": 2,
+    "searchParams": 2
    },
    "outbound": [],
    "path_reads": []
