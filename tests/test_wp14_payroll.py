@@ -305,6 +305,17 @@ def test_a_period_orders_one_timesheet_for_each_employee_without_the_number(pw):
     assert inst.sql("SELECT count(*) FROM tfai_output WHERE report = 'TIMESHEET' AND state = 'WRITTEN'") == [(2,)]
 
 
+@pytest.mark.req("PAY-012")
+@pytest.mark.req("PAY-006")
+def test_the_mask_leaves_the_reference_of_a_timesheet_as_it_is(pw):
+    """About one identifier in 460 holds nine digits that pass the check digit: masked, its timesheet would not be found."""
+    mask = lambda t: pw["inst"].sql("SELECT tfai_sin_mask(%s)", [t])[0][0]  # noqa: E731
+    ref = "Reference TFAI-0e676971-7833-4570-9116-a046454286bc-v1"
+    assert mask(ref) == ref
+    assert mask(f"{SIN}, {ref}, {SIN.replace(' ', '')} and {ref} {SIN.replace(' ', '-')}") == f"*** *** 286, {ref}, *** *** 286 and {ref} *** *** 286"
+    assert mask("no number") == "no number" and mask("") == "" and mask(None) is None
+
+
 @pytest.mark.req("PAY-002")
 @pytest.mark.req("PAY-012")
 @pytest.mark.req("PAY-006")

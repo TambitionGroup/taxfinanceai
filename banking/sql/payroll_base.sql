@@ -181,19 +181,29 @@ SET LOCAL ROLE tfai_svc;
 
 -- ---------------------------------------------------------------------------- 1. social insurance numbers in texts (FU-40)
 -- Every group of nine digits that passes the check digit keeps its last three. The same test as tfai_text_has_sin.
+-- A reference of this system (an identifier with hyphens) is not a number of a person and stays as it is: it may hold nine such digits.
 CREATE FUNCTION public.tfai_sin_mask(p text) RETURNS text
 LANGUAGE plpgsql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
-  v text := p;
+  v_rest text := p;
+  v_part text;
+  v_ref text;
+  v text := '';
   m text[];
 BEGIN
-  FOR m IN SELECT DISTINCT regexp_matches(coalesce(p, ''),
-      '(?<![0-9])([0-9]{3}[ -]?[0-9]{3}[ -]?[0-9]{3})(?![0-9]|[ -]?[A-Za-z]{2}[ -]?[0-9]{4})', 'g') LOOP
-    IF public.tfai_text_has_sin(m[1]) THEN v := replace(v, m[1], '*** *** ' || right(m[1], 3)); END IF;
+  LOOP
+    v_ref := substring(v_rest FROM '(?<![0-9A-Za-z])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9A-Za-z])');
+    v_part := CASE WHEN v_ref IS NULL THEN v_rest ELSE left(v_rest, strpos(v_rest, v_ref) - 1) END;
+    FOR m IN SELECT DISTINCT regexp_matches(coalesce(v_part, ''),
+        '(?<![0-9])([0-9]{3}[ -]?[0-9]{3}[ -]?[0-9]{3})(?![0-9]|[ -]?[A-Za-z]{2}[ -]?[0-9]{4})', 'g') LOOP
+      IF public.tfai_text_has_sin(m[1]) THEN v_part := replace(v_part, m[1], '*** *** ' || right(m[1], 3)); END IF;
+    END LOOP;
+    v := v || v_part || coalesce(v_ref, '');
+    IF v_ref IS NULL THEN RETURN v; END IF;
+    v_rest := substr(v_rest, strpos(v_rest, v_ref) + length(v_ref));
   END LOOP;
-  RETURN v;
 END
 $fn$;
 

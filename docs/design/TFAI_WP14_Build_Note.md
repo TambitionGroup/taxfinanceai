@@ -48,6 +48,7 @@ Builder evidence only, not independent testing. The continuous integration run o
 |---|---|---|
 | `test_worker.py::test_the_two_languages_of_the_web_views` | The pinned number of language tests did not include the new payroll test | Number changed; passed when run again |
 | `test_wp03_extraction.py::test_the_wp03_definer_helpers_refuse_a_runtime_call_outside_its_verified_call` | Eight payroll functions read their input before they checked the caller. A direct call without a verified session was refused, but with an input error in place of the context error | The caller is now checked first in all eight; passed when run again, with the whole of `test_wp03_extraction.py` (16) and the payroll tests (28) |
+| `test_wp14_payroll.py::test_a_workbook_is_read_through_the_csv_made_from_it` (one of about 47 later runs of the file) | The masking of social insurance numbers also changed the reference of a timesheet when its identifier held nine digits that pass the check digit (about 1 of 460). The timesheet that came back was then not recognised | The mask leaves identifiers as they are; a test with such an identifier was added. With the former code it fails in the same way, with the new one it passes |
 | `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers` | It compares with the tests collected in one run, so it cannot pass in a run in parts | Covered by the CI run |
 
 The complete suite was not run again locally after the correction of the eight functions; the CI run of the pull request is that run.
