@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-004, revision 0.3 (2026-12-24; status entries updated after the authorization) |
-| Status | AUTHORIZED by the Owner on 2026-12-24 04:39 UTC (gate V-6). Steps 1 to 5 EXECUTED by the Owner: `U2_OK 2026-12-24T04:46:48Z`. Steps 6 to 9 open |
+| Status | AUTHORIZED by the Owner on 2026-12-24 04:39 UTC (gate V-6). Steps 1 to 5 EXECUTED by the Owner: `U2_OK 2026-12-24T04:46:48Z`. Steps 6 and 7 done by the Owner, 04:52 to 04:56 UTC. Steps 8 and 9 open |
 | What it deploys | `506fdf0` on main (merge of PR #80): PR #77 (`63f58e1`, UL-023, already in production by TFAI-DEPLOY-R1-003), PR #78 (`975a4f9`, walkthrough corrections and the new look, schema head 45), PR #79 (`7282127`, Inbox folders by year and kind, schema head 46; company set-up in one step, schema head 47) and PR #80 (style button; payroll folders left alone, schema head 48). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, sections 19 to 24 |
 | From, to | Schema head 44 to **48**. The database is the one of `cf7cb65`, the Worker before the update the one of `63f58e1` (UL-023, live since 2026-12-24) |
 | Procedures used | `release/upgrade.md`; the plan of update 1 (`release/R1/TFAI_R1_Update1_Deployment_Plan.md`) for everything this plan does not change |
@@ -91,5 +91,7 @@ Reported by the Owner in the project thread (script output), 2026-12-24 04:47 UT
 | 4 | Backup, retained branch `pre-r1-update-2` (made under the fence, its parent the production branch), 4 migrations, `UPGRADE_OK schema_head=48`; the records are kept: 2 companies, 58 business rows |
 | 5 | Worker `506fdf0` deployed; `/healthz` ok, schema head 48, bindings ok, `REAL`; `U2_OK 2026-12-24T04:46:48Z` |
 | Read by the builder through the connector, after step 5 | Both companies, the registered documents, the accepted and the pending settings version and the backup sets are there |
+| 6 | Reported by the Owner: `tfaiIntakeSetup` gives `SETUP`, web app `DEPLOYED`, URL registered. The log does not show which version of the script the web app serves; step 8 shows it |
+| 7 | Connector reconnected (Owner). The builder read `company_setup_request` in the list of allowed tools that the server returns; its own tool list, loaded before the update, does not show it |
 
 State: Deployed, not accepted. Never independently verified.
