@@ -69,8 +69,8 @@ def spec(w, co, kind, fiscal_year, **p):
 def test_the_pay_files_lie_in_the_folder_of_the_fiscal_year_that_holds_the_pay_date(fy):
     a = fy["cos"]["A"]
     got = fy["inst"].sql("SELECT report, fiscal_year, count(*), min(folder) FROM tfai_output WHERE company_id = %s AND report IN ('TIMESHEET', 'PAYSLIP', 'PAY_PERIOD_SUMMARY') "
-                         "GROUP BY 1, 2 ORDER BY 1, 2", [a["cid"]])
-    assert got == [(r, y, n, f"50-Corp-Reports/{y}/Payroll") for r, y, n in (
+                         "GROUP BY 1, 2", [a["cid"]])
+    assert sorted(got) == [(r, y, n, f"50-Corp-Reports/{y}/Payroll") for r, y, n in (
         ("PAYSLIP", 2027, 7), ("PAYSLIP", 2028, 3), ("PAY_PERIOD_SUMMARY", 2027, 3), ("PAY_PERIOD_SUMMARY", 2028, 1), ("TIMESHEET", 2027, 7), ("TIMESHEET", 2028, 3))]
 
 

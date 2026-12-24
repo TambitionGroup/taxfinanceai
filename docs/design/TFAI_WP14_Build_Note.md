@@ -86,4 +86,13 @@ Limits of this change:
 2. An employee whose opening figures reach over the start of the fiscal year has a register that does not hold the pay from before this system. The note says so; the user adds it from the earlier payroll records.
 3. The remittances report cannot be tied to the ledger of the fiscal year without the quarter or month at its edge. The notes name that period.
 
+Points of the internal review (one round by a second model, nothing that blocks; not an independent review), left for the next version:
+
+1. The page offers both reports for a fiscal year that is not recorded on Settings yet; the order is refused with `E-OUTPUT-YEAR` until the year is recorded.
+2. Pay in no fiscal year of the company is on no year of the page; its open periods are reached from "What to do now".
+3. After the year end, the link of a late remittance of the old year opens the new year; the user goes back one year.
+4. Paid twice a month, a pay dated exactly January 1 outside this system and the first pay here on January 15: opening figures are not asked for, so the year to date misses the pay of January 1. The user enters the opening figures.
+5. Without a fiscal year the page has no button for the T4 drafts.
+6. When all pay of a fiscal year lies in a quarter that ends after it, the remittance report says that there is no payroll in the year.
+
 Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17; not independent testing): `test_payroll_fiscal.py` (10) and `test_wp14_payroll.py` (30) passed with the final SQL; `test_wp14_payroll_web.py`, `test_wp12_desk.py`, `test_wp15_registers.py`, `test_wp16_cpa.py`, `test_wp10_end_to_end.py` and `test_worker.py` passed before the change of the bank rule above. The CI run of the pull request is the run of the whole suite.
