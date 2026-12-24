@@ -567,6 +567,9 @@ SHAPES = {
     "tfai_invoice_setting": {"version_no": 1, "roles": "{}", "names": "[]", "reason": "Synthetic reason"},
     "tfai_invoice_answer": {"side": "EXPENSE", "subject": "DOC:synthetic", "question": "KIND", "target": "", "answer": "EXPENSE", "value": "{}", "reason": "Synthetic reason"},
     "tfai_invoice_run": {"side": "EXPENSE", "fiscal_year": 2031, "result": "{}", "result_sha256": "0" * 64},
+    # WP-17 (FU-51 to FU-54)
+    "tfai_cost_setting": {"kind": "OFFICE", "effective_from": "2031-01-01", "content": "{}", "reason": "Synthetic reason"},
+    "tfai_mileage_report": {"basis": "FILE", "state": "OPEN", "from_date": None, "to_date": None, "trips": "[]", "findings": "[]", "reason": "", "recorded_by_id": None},
 }
 
 

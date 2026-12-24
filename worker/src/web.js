@@ -17,6 +17,7 @@ import { inboxHtml, intakeRefusal } from './inbox_view.js';
 import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput,
   confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
+import { costsHtml, costsPost, costsQuery } from './costs_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
 import { payrollHtml, payrollPost, periodHtml } from './payroll_view.js';
 import { decisionInput, decisionRefusal, decisionsHtml } from './decision_view.js';
@@ -329,6 +330,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       payroll: path.match(/^\/app\/c\/([^/]+)\/payroll$/),
       period: path.match(/^\/app\/c\/([^/]+)\/payroll\/([^/]+)$/),
       invoices: path.match(/^\/app\/c\/([^/]+)\/invoices$/),
+      costs: path.match(/^\/app\/c\/([^/]+)\/costs$/),
       trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
     };
     const name = Object.keys(views).find((k) => views[k]);
@@ -369,6 +371,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       const q = invoiceQuery(url);
       return viewed('Invoices', invoicesHtml(await call('invoice_list', { company_id: cid, ...q }), csrf, cid, q.side));
     }
+    if (name === 'costs') return viewed('Office and vehicle', costsHtml(await call('cost_list', { company_id: cid, ...costsQuery(url) }), csrf, cid));  // WP-17 (FU-51 to FU-54)
     if (name === 'workpapers') return viewed('Workpapers', workpapersHtml(await call('workpaper_list', { company_id: cid }), cid));
     if (name === 'wp') return viewed('Workpaper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
@@ -557,6 +560,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
     if (bill) {
       const r = await invoicePost(bill[1], form, cid, { call });
       if (r) return show(at('invoices'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // WP-17: one form of the page Office and vehicle; each is one K3 tool of the web channel, which decides
+    const cost = path.match(/^\/app\/costs\/([a-z]+)$/);
+    if (cost) {
+      const r = await costsPost(cost[1], form, cid, { call });
+      if (r) return show(at('costs'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // FU-32, R1A2-REV-007: the user's attestation of an entered figure, bound to the trace, value and currency shown
     if (path === '/app/trace/attest') {

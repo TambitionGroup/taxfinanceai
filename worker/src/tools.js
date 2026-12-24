@@ -23,6 +23,8 @@ const B = { type: 'boolean' };
 const TYPED = {
   checklist_ontario: { facts: O, invoices: L, payees: L },
   classification_rule_set: { rules: L },
+  cost_entry: { fiscal_year: N, months: T, accounts: O },
+  cost_list: { fiscal_year: N, trips: B },
   event_confirm: { members: { type: 'array', items: T } },
   extraction_confirm: { decisions: L },
   extraction_submit: { classification: O, values: L, limitations: T, table: O },
@@ -44,6 +46,8 @@ const TYPED = {
   log_list: { limit: N, before_entry_no: N },
   mapping_create: { spec: O },
   match_resolve: { items: T },
+  mileage_record: { columns: O, rows: L },
+  office_set: { areas: L, kinds: O, rent: O, names: T, accounts: O },
   output_list: { fiscal_year: N },
   output_request: { fiscal_year: N },
   payroll_remittance_match: { withdraw: B },

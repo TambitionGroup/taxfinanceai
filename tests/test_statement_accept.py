@@ -336,4 +336,4 @@ def test_the_reverse_gives_every_function_and_tool_back(aw):
     assert not [r for r in _functions(i) if "second_reading" in str(r)] and "extraction_verify" not in str(old)
     assert take(bk, x)["code"] == "E-VALUE-UNCONFIRMED"  # the acceptance went with the table: the user confirms
     i.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(i) == 52 and (_functions(i), i.sql(tools)) == here
+    assert _head(i) == 53 and (_functions(i), i.sql(tools)) == here

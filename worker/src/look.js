@@ -63,6 +63,7 @@ const ICONS = {
   decisions: '<path d="M12 4v16M8 20h8M5 7h14M5 7l-2.8 6h5.6zM19 7l-2.8 6h5.6zM2.2 13a2.8 2.8 0 0 0 5.6 0M16.2 13a2.8 2.8 0 0 0 5.6 0"/>',
   look: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.6 0 2-1 1.6-2-.6-1.6.4-2.6 2-2.6h2.2a2.7 2.7 0 0 0 2.7-2.8c0-5.2-3.8-9.6-8.5-9.6z"/><path d="M7.6 12.2v.1M9.6 8v.1M14.4 8v.1"/>',
   workpapers: '<path d="M4 4.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-1.5H4zM20 4.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-1.5h6z"/>',
+  costs: '<path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9M9.5 19v-4.5h5V19"/>',
   invoices: '<path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM9 7.5h6M9 11h6M9 14.5h3.5"/>',
   payroll: '<circle cx="8" cy="8" r="3.2"/><path d="M2.5 19.5v-2a4 4 0 0 1 4-4h3a4 4 0 0 1 4 4v2M15 6.5h6.5M15 10.5h6.5M17 14.5h4.5"/>',
   reset: '<path d="M4 4.5h16v4H4zM5.5 8.5V20h13V8.5M9.5 12.5h5"/>',
@@ -331,7 +332,7 @@ export function lookAsset(path) {
 
 // ----------------------------------------------------------------------------------------------------- page frame
 const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['confirm', 'Confirmation'], ['exceptions', 'Worklist', 'worklist'],
-  ['decisions', 'Decisions'], ['invoices', 'Invoices'], ['payroll', 'Payroll'], ['workpapers', 'Workpapers']];
+  ['decisions', 'Decisions'], ['invoices', 'Invoices'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['workpapers', 'Workpapers']];
 const TABS = ['inbox', 'confirm', 'exceptions', 'decisions'];
 
 // the picture behind the title of each page

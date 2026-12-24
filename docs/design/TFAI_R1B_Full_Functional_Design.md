@@ -1,6 +1,6 @@
 # TFAI-FD-R1B2-001 — Functional design of the remaining R1b functions (supplement to FSD 1.0)
 
-Revision 0.4, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
+Revision 0.5, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
 
 ## 0. Rules for every packet
 
@@ -266,3 +266,75 @@ An answer holds for later runs until another replaces it, and only as long as th
 **Page.** Invoices, one page per company with both sides and the year, in English and Chinese: what to do now, one list of problems answered with one button, the corrections with their entries, the control total, every invoice, and the kinds of the accounts. The fields are F-180 to F-190 of the companion field rule table.
 
 **Going back.** With a registered customer invoice or an answer of the user the migration is not reversed (`E-INVOICE-HISTORY`).
+
+## 4. WP-17: office at home, vehicle, tolls and parking
+
+The Owner drops the bills of the home, the 407 bills, parking receipts and the mileage report of a tracking app into 28. The system knows what each bill is for, takes the business share by area, computes the vehicle allowance by kilometre, and proposes one ledger entry for each month. The documents run through the same register, check, matching and list of problems as every other expense invoice (WP-13).
+
+### FU-51 Settings of the home and the vehicle; what a bill is for
+
+**Home.** `office_set` keeps, from a start date on: the rooms with their area in one unit (square feet or square metres) and their use (business, personal, or shared with a percent), an own percent of the user when it differs, an own share for a kind of cost, who pays the bills (the company or its owner), the rent (landlord, amount for a month, day, payer, what it includes, the lease as source), the names on the bills and the ledger account of each kind. Only a rented home is built; the costs of an owned home (mortgage interest, property tax) are not.
+
+**Share.** Business share = business area / whole area, a shared room counted by its percent. The own percent replaces it and both are shown. A bill that covers several days takes the average of the shares in force on each of its days. Without a setting for one of its days no share is assumed (OFFICE_SHARE_MISSING).
+
+**Vehicle.** `vehicle_set` keeps, from a start date on: whose vehicle it is (the owner's, the company's, none), its description, who pays tolls and parking, whether at least 90 percent of the kilometres are in Ontario, the business kilometres of a calendar year before the first report, names and accounts.
+
+**A new version replaces nothing.** Each setting keeps its start date, its reason and who set it. Every version stays readable (OFC-011).
+
+**Use of a bill.** RENT, ELECTRICITY, GAS, WATER, INTERNET, HOME_INSURANCE, OTHER_UTILITY; TOLL, PARKING, VEHICLE_COST. It is read from the words of the document whatever the provider; words of a vehicle go first, so that "gas" of a fuel station is not heating. The user's answer USE wins, NONE makes it an ordinary purchase.
+
+### FU-52 Mileage
+
+**Report.** Any CSV with a date and a distance is read when it arrives in 28, directly or as a member of a ZIP. TripLog is the first one; no software is required. The columns are known by their titles. Each trip keeps the date, distance and unit as written, beside the kilometres (1 mile = 1.609344 km). The original file stays untouched in custody.
+
+**Nothing is guessed.** A report stays OPEN when the unit is not said, when day and month cannot be told apart, when a row cannot be read or when the file is not whole. `mileage_record` tells the system what is missing, or carries the trips of a PDF or paper report that an AI host read and the user confirmed. A row that appears twice counts once and is reported; a distance that does not fit the odometer, or a total that differs from the rows, is a problem of the list.
+
+**Days covered.** The two dates above the table, or the days the user states; otherwise the whole months of the first and last trip. A later report replaces an earlier one for the days it covers. One report for each part of a calendar year is enough: a fiscal year that spans two calendar years takes two.
+
+**Class of a trip.** PERSONAL or BUSINESS as the report says; UNRESOLVED when it does not. A place alone never makes a trip business. Unresolved trips are asked as one question for each group of the same words, answered once with TRIP.
+
+**Allowance.** For an owner's vehicle: business kilometres of the month at the rate of the calendar year, the first 5,000 km of the calendar year at the first rate and the rest at the second one, also when the fiscal year changes in between. Rates are the limits of Income Tax Regulation 7306 for the provinces, each with its official page and the day it was read:
+
+| Calendar year | First 5,000 km | After |
+|---|---|---|
+| 2024 | 70 cents | 64 cents |
+| 2025 | 72 cents | 66 cents |
+| 2026 | 73 cents | 67 cents |
+| 2027 | 77 cents | 71 cents |
+
+A later year waits for `vehicle_rate_set` with a page of canada.ca or of the laws of Canada. A month has an amount only when every day of its calendar year up to its end is known and none of its trips is open; otherwise it says HELD, MISSING, OPEN_TRIPS, NO_RATE or NOT_ENDED. No report is no figure.
+
+### FU-53 Documents of a month and their problems
+
+**Rent and allowance.** Nobody issues them each month, so the system makes the document itself: the agreed rent of a month, unless a rent invoice for that month is there, and the allowance of a finished month. Each has a fixed identity by company, kind and month; no month is ever proposed twice.
+
+**Tax.** Home rent is exempt: no credit. The allowance holds 13/113 of tax when at least 90 percent of the kilometres are in Ontario (Excise Tax Act, section 174); otherwise 5/105 (CRA, GST/HST Memorandum 9-3). Tolls of highway 407 are exempt. Parking takes the tax its receipt shows and nothing when it shows none. Every credit goes through the checks of WP-13; a share of the cost gives the same share of the tax.
+
+| Problem | When | Answer |
+|---|---|---|
+| OFFICE_NOT_SET | bills of a home, and nothing said about the home | the settings, or accept once for a company with its own premises |
+| OFFICE_SHARE_MISSING | a bill for days no setting covers | an earlier start date |
+| INCLUDED_IN_RENT | a utility that the rent includes | leave out, or count it |
+| IN_ALLOWANCE | fuel, repair, insurance or lease of the owner's vehicle, which the allowance covers | leave out, or count it |
+| NO_TRIP | a toll or parking on days a report covers and that show no business trip | accept with the reason, or private |
+| PARKING_TAX_UNKNOWN | parking receipts without a word about tax, one line for all | accept |
+| VEHICLE_NOT_SET, VEHICLE_RATE_MISSING, KM_BEFORE_UNKNOWN | the allowance cannot be computed | the settings |
+| MILEAGE_MISSING | days without a report, asked when that part of the calendar year has ended | the report |
+| MILEAGE_NOT_READ, MILEAGE_CHECK | the report is open, or its figures do not agree | the missing fact, or accept |
+| TRIPS_UNRESOLVED | trips without a class | business with the purpose, or personal |
+| TRIPS_NO_PURPOSE | business trips without a purpose, one line for all | accept, or a better report |
+| COST_DOCUMENT_GAP | a hole in a series of at least three bills of one provider | the missing bill, or accept |
+
+A cost with an open INCLUDED_IN_RENT, IN_ALLOWANCE or NO_TRIP counts nowhere twice: the first two are not needed in the ledger until the user counts them, the third is held back from the entry.
+
+### FU-54 Ledger entry, work papers and page
+
+**Payer.** The company's own payment is matched with the bank as every invoice. What the owner paid is OWNER_PAID and becomes a debt of the company to the owner. The allowance of the owner's vehicle is always owed to the owner. The system does not judge whether a cost is deductible or a benefit; the share is arithmetic, and the notes of the work papers name what the CPA decides (home office conditions, taxable parking or personal use for payroll).
+
+**Entry.** `cost_entry` makes one balanced instruction for each month from what waits and has no open question: cost accounts by kind, GST/HST, and the shareholder account. The user confirms and enters it in the ledger. The next export with its reference closes all its documents at once; another amount is a DIFFERENCE for each. The same month has nothing left afterwards (`E-COST-NOTHING`).
+
+**Reports.** 21 Office rent, 22 Utilities, 23 Vehicle parking and tolls, by fiscal year, XLSX and PDF, in 50-Corp-Reports/YYYY: totals by month, each document with supplier, service days, amount, tax, basis of the share, areas, ratio, business and private part, account and state of the entry; the versions of the basis; kilometres by month, every trip and the reports. They are ordered with the check of the expense side.
+
+**Page.** Office and vehicle, one page per company in English and Chinese: what to do now, the entry of a month, the settings, rates, reports and the kilometres by month. Questions stay in the one list on the page Invoices. The fields are F-191 to F-204 of the companion field rule table.
+
+**Going back.** With a setting, a mileage report or an answer about a use or a trip the migration is not reversed (`E-COST-HISTORY`).

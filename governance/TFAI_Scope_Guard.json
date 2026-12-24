@@ -691,6 +691,29 @@
   "invoice_correct": {
    "effect": "RECORD",
    "note": "WP-13 (FU-47 to FU-50): an instruction for the ledger entry of one invoice; the user enters it in the ledger personally"
+  },
+  "cost_list": {
+   "effect": "READ"
+  },
+  "office_set": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): areas, shares, rent and accounts of the home from a start date; from an AI host a proposal the user confirms"
+  },
+  "vehicle_set": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): whose vehicle and who bears its costs from a start date; from an AI host a proposal the user confirms"
+  },
+  "vehicle_rate_set": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): the official rate of a year with its source page; from an AI host a proposal the user confirms"
+  },
+  "mileage_record": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): what a mileage report leaves open; from an AI host a proposal the user confirms"
+  },
+  "cost_entry": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): an instruction for the ledger entry of a month; the user enters it in the ledger personally"
   }
  },
  "worker_routes": {
@@ -962,6 +985,14 @@
   "/app/invoices/{}": {
    "effect": "RECORD",
    "note": "WP-13 (FU-47 to FU-50): the forms of the Invoices page, one catalogue tool each through tfai_web_call; nothing is paid, posted or filed"
+  },
+  "/app/c/{}/costs": {
+   "effect": "READ",
+   "note": "WP-17 (FU-51 to FU-54): Office and vehicle page of one company (cost_list)"
+  },
+  "/app/costs/{}": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): the forms of the Office and vehicle page, one catalogue tool each through tfai_web_call; nothing is paid, posted or filed"
   }
  },
  "harness_routes": {
@@ -1544,6 +1575,7 @@
   "web.js": {
    "imports": [
     "./ask.js: CHIPS, answer",
+    "./costs_view.js: costsHtml, costsPost, costsQuery",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
@@ -1585,7 +1617,7 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 15,
+    "import": 16,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2
@@ -1828,12 +1860,33 @@
     "`/confirm\">`",
     "`/confirm/`",
     "`/confirm/`",
+    "`/costs?year=`",
     "`/invoices?side=`"
    ],
    "names": {
-    "export": 6,
+    "export": 20,
     "import": 2,
     "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "costs_view.js": {
+   "imports": [
+    "./invoice_view.js: LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text",
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "'https://'",
+    "`/confirm/`",
+    "`/costs?year=`",
+    "`/invoices?side=EXPENSE&amp;year=`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 3,
+    "searchParams": 1
    },
    "outbound": [],
    "path_reads": []

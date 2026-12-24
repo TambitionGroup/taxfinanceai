@@ -73,7 +73,8 @@ BUSINESS_TABLES = (
     "tfai_employee", "tfai_employee_version", "tfai_payroll_setting", "tfai_payroll_pack_use", "tfai_pay_period",
     "tfai_timesheet", "tfai_timesheet_reading", "tfai_pay_amount", "tfai_pay_opening", "tfai_pay_line",
     "tfai_payroll_payment", "tfai_payroll_proposal",
-    "tfai_customer_invoice", "tfai_invoice_setting", "tfai_invoice_answer", "tfai_invoice_run")
+    "tfai_customer_invoice", "tfai_invoice_setting", "tfai_invoice_answer", "tfai_invoice_run",
+    "tfai_cost_setting", "tfai_mileage_report")
 SETUP_TABLES = ("tfai_membership", "tfai_account")
 # the P-3 check as tfai_svc needs these two tables whole: row security off, or a permissive policy for tfai_svc (or
 # PUBLIC) that reads every row, and no restrictive policy that applies to it
