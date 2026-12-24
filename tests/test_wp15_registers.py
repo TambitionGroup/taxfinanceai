@@ -493,12 +493,13 @@ def test_the_forecast_counts_nothing_twice_and_loses_nothing(tmp_path_factory, b
     at(inst, TODAY)
     savings = new_account(bk, "3344", kind="BANK", name="Savings")
     csv_import(bk, savings, "2025-12-01", "2025-12-31", [("2025-12-31", "INTEREST", "1.00")], "99.00", "100.00")
-    months = [(f"2026-{m:02d}-01", "HARBOUR BANK LOAN", "-500.00") for m in range(2, 7)] + [(f"2026-{m:02d}-15", "HARBOUR BANK FEE", "-12.00") for m in range(1, 7)] + [(f"2026-{m:02d}-01", "GREENFIELD PROPERTIES", "-2000.00") for m in range(1, 7)]
+    months = [(f"2026-{m:02d}-01", "HARBOUR BANK LOAN", "-500.00") for m in range(2, 7)] + [(f"2026-{m:02d}-15", "HARBOUR BANK FEE", "-12.00") for m in range(1, 7)] + [(f"2026-{m:02d}-01", "GREENFIELD PROPERTIES", "-2000.00") for m in range(1, 7)] + [(f"2026-{m:02d}-20", "SUMMIT EQUIPMENT", "-565.00") for m in range(1, 7)]
     lines = sorted(months + [("2026-06-28", "ONLINE PAYMENT CREDIT CARD", "-1850.00")])
     end = D("30000.00") + sum(D(a) for _, _, a in lines)
     csv_import(bk, bk.acct, "2026-01-01", "2026-06-30", lines, "30000.00", str(end))
     csv_import(bk, w["card"], "2026-05-16", "2026-06-15", [("2026-06-02", "OFFICE DEPOT 0042", "-1850.00")], "0.00", "1850.00")
     buy(w, "Greenfield Properties", "2000.00", "2026-07-01", kind="BILL", number="GP-7", gst=None, due_date="2026-07-31")
+    buy(w, "Greenfield Properties", "50.00", "2026-07-02", kind="BILL", number="GP-8", gst=None, due_date="2026-07-30")  # a repair: it stands for no rent
     sell(w, "Acme Industrial", "11300.00", "2026-05-20", "3001", tax="1300.00", subtotal="10000.00", due_date="2026-07-20")
     run(w, "EXPENSE")
     run(w, "INCOME")
@@ -507,19 +508,23 @@ def test_the_forecast_counts_nothing_twice_and_loses_nothing(tmp_path_factory, b
     put(w, "LOAN", type="LOAN", party="Harbour Bank", currency="CAD", principal="20000.00", start="2026-01-01", rate="6", payment="500.00", every="MONTH", first_payment="2026-02-01")
     put(w, "LOAN", type="CREDIT_LINE", party="Greenfield Credit", currency="CAD", principal="5000.00", start="2026-01-01")
     put(w, "LOAN", type="LEASE", party="Summit Leasing", currency="USD", principal="40000.00", start="2026-01-01", payment="500.00", every="MONTH", first_payment="2026-01-31")
+    put(w, "LOAN", type="LEASE", party="Summit Equipment", currency="CAD", principal="12000.00", start="2026-01-01", payment="500.00", every="MONTH", first_payment="2026-01-20")  # the bank takes 565.00, with HST
     s = sheets(w, "CASH_FORECAST")
     assert [(x[1], x[2], x[3], x[5]) for x in s["What is in it"]] == [
-        ("2026-07-10", "Loan or lease", "Harbour Bank", 50000), ("2026-07-15", "Recurring payment", "HARBOUR BANK", 1200), ("2026-07-31", "Bill to pay", "Greenfield Properties", 200000),
-        ("2026-08-01", "Loan or lease", "Harbour Bank", 50000), ("2026-08-01", "Recurring payment", "GREENFIELD PROPERTIES", 200000), ("2026-08-15", "Recurring payment", "HARBOUR BANK", 1200),
-        ("2026-09-01", "Loan or lease", "Harbour Bank", 50000), ("2026-09-01", "Recurring payment", "GREENFIELD PROPERTIES", 200000), ("2026-09-15", "Recurring payment", "HARBOUR BANK", 1200),
+        ("2026-07-10", "Loan or lease", "Harbour Bank", 50000), ("2026-07-15", "Recurring payment", "HARBOUR BANK", 1200), ("2026-07-20", "Loan or lease", "Summit Equipment", 50000), ("2026-07-30", "Bill to pay", "Greenfield Properties", 5000), ("2026-07-31", "Bill to pay", "Greenfield Properties", 200000),
+        ("2026-08-01", "Loan or lease", "Harbour Bank", 50000), ("2026-08-01", "Recurring payment", "GREENFIELD PROPERTIES", 200000), ("2026-08-15", "Recurring payment", "HARBOUR BANK", 1200), ("2026-08-20", "Loan or lease", "Summit Equipment", 50000),
+        ("2026-09-01", "Loan or lease", "Harbour Bank", 50000), ("2026-09-01", "Recurring payment", "GREENFIELD PROPERTIES", 200000), ("2026-09-15", "Recurring payment", "HARBOUR BANK", 1200), ("2026-09-20", "Loan or lease", "Summit Equipment", 50000),
         ("2026-10-01", "Loan or lease", "Harbour Bank", 50000), ("2026-10-01", "Recurring payment", "GREENFIELD PROPERTIES", 200000)]
-    # 13,578.00 + 100.00 at the start; out four times 500.00 and 2,000.00, three times 12.00
-    assert end == D("13578.00") and s["By week"][-1][5] == 1367800 - 4 * 250000 - 3 * 1200
-    assert {x[0][:22]: x[1] for x in s["Assumptions"]} == {"The last statement of ": 1, "Loans in another curre": 1, "Payments due between t": 1, "Disputed invoices are ": 1, "A payment to a card af": 1}
+    # 10,188.00 + 100.00 at the start; out four times 500.00 and 2,000.00, three times 12.00 and 500.00, and 50.00
+    assert end == D("10188.00") and s["By week"][-1][5] == 1028800 - 4 * 250000 - 3 * 51200 - 5000
+    assert {x[0][:22]: x[1] for x in s["Assumptions"]} == {"The last statement of ": 1, "Loans in another curre": 1, "Payments due between t": 1, "Disputed invoices are ": 1, "A payment to a card af": 1, "A lease without a rate": 1}
     # a disputed invoice is still open; a lease without a rate shows its payments and no split of them
     assert [x[5] for x in sheets(w, "PARTIES")["Customers"]] == [1130000]
     lease = next(x for x in sheets(w, "LOANS")["Loans"] if x[1] == "Summit Leasing")
     assert lease[6:12] == [0, None, None, 600000, None, 600000]
+    over = {"type": "LEASE", "principal": 1200000, "payment": 100000, "every": "MONTH", "first_payment": "2024-01-01"}  # it ends with a balance of zero or with its number of payments
+    ends = [inst.sql("SELECT max(day)::text FROM tfai_register_schedule(%s::jsonb, '2026-12-31')", [json.dumps({**over, **x})])[0][0] for x in ({}, {"balance": 0, "balance_day": "2026-06-15"}, {"payments": 12})]
+    assert ends == ["2026-12-01", "2026-06-01", "2024-12-01"]
 
 
 @pytest.mark.req("TAX-004")

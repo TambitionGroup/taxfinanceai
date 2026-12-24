@@ -40,6 +40,10 @@
 10. A ledger account typed in an entry is not checked for a social insurance number, as free text is.
 11. With several cards, a payment that names no card is taken off a balance only when it is exactly that balance.
 12. A loan whose day of repayment has passed before it is first entered is shown on the Registers page, but gives no deadline in the calendar.
+13. When the bank shows a lease payment with HST on top, the forecast takes the payment of the entry. Enter the payment with HST.
+14. A payment to a card that the card shows before its statement day and the bank after it is taken off twice.
+15. A dividend that the statement shows, but whose stated day of payment is later than the statement, stands in the forecast again.
+16. The report on dividends adds up every dividend account of the ledger. A dividend that passes through an account "Dividends payable" gives a ledger total of zero, shown as a difference.
 
 ## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
 
@@ -66,3 +70,11 @@ A second model read the whole difference of this packet inside Claude (not an in
 | A disputed invoice was shown as not open | It stays open; the forecast leaves it out and says so |
 
 Tests: `test_the_forecast_counts_nothing_twice_and_loses_nothing` (new) and `test_foreign_amounts_have_a_rate_with_its_day_and_a_missing_rate_is_listed` (extended).
+
+**Second round** (only the corrections were read). Three findings, all in the forecast and the schedule, confirmed and corrected:
+
+| Finding | Correction |
+|---|---|
+| A lease without a rate and without a number of payments never ended | It ends with a stated balance of zero; until then the forecast names the assumption |
+| A small bill took the place of a large recurring payment of the same supplier | A bill covers a payment only when the two differ by less than half, and only a bill inside the 13 weeks |
+| A lease and its bank debit with HST on top were both counted | A loan covers a series of up to 20% above its payment |

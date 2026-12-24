@@ -185,7 +185,10 @@ BEGIN
     n := k + 1;
     day := (v_first + make_interval(months => k * v_step))::date;
     EXIT WHEN day > p_to;
-    IF v_bare THEN payment := v_pay; RETURN NEXT; CONTINUE; END IF;
+    IF v_bare THEN  -- without the number of payments it goes on until the lender's balance is stated as zero
+      EXIT WHEN v_set < day AND c ->> 'balance' = '0';
+      payment := v_pay; RETURN NEXT; CONTINUE;
+    END IF;
     IF NOT v_done AND v_set < day THEN v_bal := (c ->> 'balance')::bigint; v_done := true; END IF;  -- the lender's own balance counts from its day on
     IF v_bal <= 0 THEN EXIT WHEN v_done OR v_set IS NULL; CONTINUE; END IF;
     interest := round(v_bal::numeric * coalesce((c ->> 'rate')::numeric, 0) / 100 * v_step / 12);
@@ -454,13 +457,13 @@ AS $fn$
   loan AS (SELECT l.content AS c, s.day, s.payment, coalesce((SELECT y.upto FROM l y WHERE y.side = CASE WHEN l.content ->> 'type' = 'LENT' THEN 'INCOME' ELSE 'EXPENSE' END AND y.kind = 'BANK' AND y.val = (l.content ->> 'payment')::bigint
                    ORDER BY public.tfai_party_in(l.content ->> 'party', y.descr, true) DESC, y.day DESC LIMIT 1), t.s) AS upto
              FROM t, public.tfai_register_now(p_company, 'LOAN') l CROSS JOIN LATERAL public.tfai_register_schedule(l.content, t.z) s WHERE l.content ->> 'currency' = 'CAD' AND s.day >= t.d - 400),
-  -- a loan with a payment of about that size stands for the recurring payment to its party
+  -- a loan with a payment of about that size stands for the recurring payment to its party; the bank can show HST on top of the payment
   rec AS (SELECT r.*, row_number() OVER () AS no, coalesce((SELECT max(a.day) FROM a WHERE a.account = r.account AND a.kind = r.account_kind), t.s) AS upto,
                  CASE r.every WHEN 'WEEK' THEN interval '7 days' WHEN 'TWO_WEEKS' THEN interval '14 days' WHEN 'MONTH' THEN interval '1 month' WHEN 'QUARTER' THEN interval '3 months' ELSE interval '12 months' END AS step
             FROM t CROSS JOIN public.tfai_register_recurring(p_company, t.d) r WHERE NOT r.stopped AND r.last_day >= t.d - 400
-             AND NOT EXISTS (SELECT 1 FROM loan WHERE loan.day >= r.last_day AND loan.c ->> 'type' <> 'LENT' AND public.tfai_party_in(loan.c ->> 'party', r.payee, true) AND r.last_minor BETWEEN loan.payment * 0.9 AND loan.payment * 1.1)),
-  -- an open bill stands for one payment: the next one of the series of that supplier nearest in amount
-  cover AS (SELECT q.no, count(*) AS n FROM bill CROSS JOIN LATERAL (SELECT rec.no FROM rec WHERE public.tfai_party_in(bill.x ->> 'party', rec.payee, true) AND bill.due > rec.last_day ORDER BY abs(rec.last_minor - (bill.x ->> 'value')::bigint), rec.no LIMIT 1) q WHERE bill.side = 'EXPENSE' GROUP BY q.no),
+             AND NOT EXISTS (SELECT 1 FROM loan WHERE loan.day >= r.last_day AND loan.c ->> 'type' <> 'LENT' AND public.tfai_party_in(loan.c ->> 'party', r.payee, true) AND r.last_minor BETWEEN loan.payment * 0.9 AND loan.payment * 1.2)),
+  -- an open bill stands for one payment: the next one of the series of that supplier nearest in amount, when the two differ by less than half
+  cover AS (SELECT q.no, count(*) AS n FROM t CROSS JOIN bill CROSS JOIN LATERAL (SELECT rec.no FROM rec WHERE public.tfai_party_in(bill.x ->> 'party', rec.payee, true) AND bill.due > rec.last_day AND bill.due <= t.z AND (bill.x ->> 'value')::bigint BETWEEN rec.last_minor * 0.5 AND rec.last_minor * 1.5 ORDER BY abs(rec.last_minor - (bill.x ->> 'value')::bigint), rec.no LIMIT 1) q WHERE bill.side = 'EXPENSE' GROUP BY q.no),
   come AS (SELECT r.no, r.payee, r.last_minor, g.day::date AS day, row_number() OVER (PARTITION BY r.no ORDER BY g.day) AS k FROM t, rec r CROSS JOIN LATERAL generate_series(r.last_day + r.step, t.z::timestamp, r.step) g (day) WHERE g.day > r.upto),
   i (day, late, side, kind, party, amount, since) AS (
     SELECT CASE WHEN b.due < t.d THEN t.d + 14 ELSE b.due END, b.due < t.d, 'IN', 'INVOICE', b.x ->> 'party', b.open, false FROM t, bill b WHERE b.side = 'INCOME'
@@ -486,7 +489,8 @@ AS $fn$
         (4, 'CARD_IN_TWO_WEEKS', (SELECT count(*) FROM j WHERE j.kind = 'CARD')), (5, 'NOT_CHECKED', (SELECT count(*) FROM doc WHERE x ->> 'status' IS NULL AND (x ->> 'payment' IN ('NOT_CHECKED', 'PROPOSED') OR (x ->> 'payment' IN ('UNPAID', 'OVERDUE', 'PARTLY_PAID') AND doc.open IS NULL)))),
         (11, 'DISPUTED', (SELECT count(*) FROM doc WHERE x ->> 'status' = 'DISPUTED' AND x ->> 'payment' NOT IN ('PAID', 'OWNER_PAID', 'NOT_NEEDED'))), (12, 'CARD_PAID', (SELECT count(*) FROM card WHERE card.paid > 0)),
         (6, 'FOREIGN_ACCOUNTS', (SELECT count(*) FROM a WHERE a.currency <> 'CAD')), (7, 'FOREIGN_LOANS', (SELECT count(*) FROM public.tfai_register_now(p_company, 'LOAN') l WHERE l.content ->> 'currency' <> 'CAD' AND l.content ? 'payment')),
-        (8, 'MATURES', (SELECT count(*) FROM public.tfai_register_now(p_company, 'INVESTMENT') e WHERE (e.content ->> 'matures')::date BETWEEN t.d AND t.z AND NOT e.content ? 'sold')), (9, 'SINCE', (SELECT count(*) FROM j WHERE j.since)), (10, 'TAX_DAY', (SELECT count(*) FROM j WHERE j.kind = 'INCOME_TAX'))) q (o, code, n) WHERE q.n > 0))
+        (8, 'MATURES', (SELECT count(*) FROM public.tfai_register_now(p_company, 'INVESTMENT') e WHERE (e.content ->> 'matures')::date BETWEEN t.d AND t.z AND NOT e.content ? 'sold')), (13, 'LEASE_NO_END', (SELECT count(*) FROM public.tfai_register_now(p_company, 'LOAN') l WHERE l.content ->> 'currency' = 'CAD' AND l.content ->> 'type' = 'LEASE' AND l.content ? 'payment' AND l.content ? 'first_payment' AND NOT l.content ? 'rate' AND NOT l.content ? 'payments' AND coalesce(l.content ->> 'balance', '') <> '0')),
+        (9, 'SINCE', (SELECT count(*) FROM j WHERE j.since)), (10, 'TAX_DAY', (SELECT count(*) FROM j WHERE j.kind = 'INCOME_TAX'))) q (o, code, n) WHERE q.n > 0))
     FROM t
 $fn$;
 
