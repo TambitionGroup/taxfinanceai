@@ -27,5 +27,8 @@ $do$;
 
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+-- UL-048: an AI host took the empty list of the old proposals for "nothing waits"
+UPDATE public.tfai_tool SET description = 'The settings change proposals of the first release only, read only. A settings version that waits for the confirmation of the user is not listed here; settings_get shows it.' WHERE name = 'settings_change_list' AND description = 'Earlier settings change proposals of the company, read only.';
+
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 60;
 UPDATE public.tfai_instance SET schema_head = 60;

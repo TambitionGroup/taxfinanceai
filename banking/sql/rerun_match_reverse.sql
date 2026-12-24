@@ -21,5 +21,7 @@ $do$;
 
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+UPDATE public.tfai_tool SET description = 'Earlier settings change proposals of the company, read only.' WHERE name = 'settings_change_list' AND description = 'The settings change proposals of the first release only, read only. A settings version that waits for the confirmation of the user is not listed here; settings_get shows it.';
+
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 59;
 UPDATE public.tfai_instance SET schema_head = 59;

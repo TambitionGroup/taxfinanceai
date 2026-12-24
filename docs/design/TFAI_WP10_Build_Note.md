@@ -12,8 +12,9 @@
 
 - **Test** `tests/test_wp10_end_to_end.py`: 12 steps on the same records. A step that needs an earlier one says so when that one failed.
 - **Correction of the reconciliation** (usage issue UL-047), migration banking 0046, schema head 60: `banking/sql/rerun_match.sql` changes one place of `tfai_recon_run_do`; `banking/sql/rerun_match_reverse.sql`. No table, no data.
+- **Text of one tool** (UL-048), in the same migration: the description of `settings_change_list` says that a version waiting for confirmation is shown by `settings_get`.
 - **Correction of the drill**, `operations/recovery_run.py`: it belongs to WP-09b and is in that branch.
-- **No change** of the Worker, the agent, the tools or the pages. The Worker needs the new schema head only.
+- **No change** of the Worker, the agent or the pages, and none in the behaviour of a tool. The Worker needs the new schema head only.
 
 ## 2. The company and its steps
 
