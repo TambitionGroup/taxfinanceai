@@ -751,3 +751,12 @@ FSD 1.0 FU-7 and FU-8 and TFAI-BDR-S3-001 §11 and §12 stay as they are. WP-09a
 **Correction: the user can sign in again after a restore.** A restore revokes every connection. Until now a revoked connection kept its Google identity for good, so the same account could not be bound again and nobody could enter the restored installation. Now the Operator binds the same identity to the same account again. The connection is new, so a token from before the loss stays without effect. An identity that is in use, or that belonged to another account, is refused as before.
 
 **Going back.** Once an identity was bound again, the migration is not reversed (`E-RECOVERY-HISTORY`).
+
+## 11. WP-10: one company through the whole release
+
+WP-10 adds no function. `tests/test_wp10_end_to_end.py` takes one synthetic company through all packets of R1: registration, statements with a missing month, opening balances, reconciliation in CAD and USD, a correction in the ledger, the adjustments of the CPA, one bill twice, a task that goes from one AI host to another, a report, the separation of two companies, the loss of the database, its recovery from Google Drive, and a second intake that creates nothing.
+
+The run found two errors of earlier packets. Both are corrected here.
+
+- **The month after a correction (WP-05, WP-06).** A correction request that was verified in the ledger closes the bank line it corrects. The next run of the month took the closed line over, so the new ledger entry found no line and stood as an open entry with an unexplained difference of its whole amount. Now the line is not taken over when an entry of the same amount within 3 days waits for it. The two are proposed as an exact match, and the user confirms it like every other match. A line that the user closed in words is taken over as before.
+- **The end of a drill (WP-09b).** When the last company is released, the installation is a normal one again, and step 17 and the end of the drill refused it. An installation with one company could never finish its drill. Now the steps read every database that was restored from the set of the drill.
