@@ -37,8 +37,8 @@ def test_an_event_is_logged_in_its_own_transaction_without_an_amount(users):
     seen = ok(own, "log_list", company_id=w["cid"])["entries"]
     assert [e["entry_no"] for e in seen] == sorted((e["entry_no"] for e in seen), reverse=True)
     assert got[0][0] in [e["entry_no"] for e in seen]
-    for e in seen:  # nothing that looks like money or an account number
-        assert not re.search(r"\d\.\d{2}\b|\d{7,}", e["text"]), e
+    for e in seen:  # nothing that looks like money or an account number; the made-up name of the test file is random hex
+        assert not re.search(r"\d\.\d{2}\b|\d{7,}", re.sub(r"\bst-[0-9a-f]+\.\w+", "", e["text"])), e
 
 
 @pytest.mark.req("OPS-013")
