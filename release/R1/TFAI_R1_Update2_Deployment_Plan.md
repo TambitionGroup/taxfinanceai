@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-004, revision 0.3 (2026-12-24; status entries updated after the authorization) |
-| Status | AUTHORIZED by the Owner on 2026-12-24 04:39 UTC (gate V-6); not executed yet |
+| Status | AUTHORIZED by the Owner on 2026-12-24 04:39 UTC (gate V-6). Steps 1 to 5 EXECUTED by the Owner: `U2_OK 2026-12-24T04:46:48Z`. Steps 6 to 9 open |
 | What it deploys | `506fdf0` on main (merge of PR #80): PR #77 (`63f58e1`, UL-023, already in production by TFAI-DEPLOY-R1-003), PR #78 (`975a4f9`, walkthrough corrections and the new look, schema head 45), PR #79 (`7282127`, Inbox folders by year and kind, schema head 46; company set-up in one step, schema head 47) and PR #80 (style button; payroll folders left alone, schema head 48). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, sections 19 to 24 |
-| From, to | Schema head 44 to **48**. The database is the one of `cf7cb65`, the running Worker the one of `63f58e1` (UL-023, live since 2026-12-24) |
+| From, to | Schema head 44 to **48**. The database is the one of `cf7cb65`, the Worker before the update the one of `63f58e1` (UL-023, live since 2026-12-24) |
 | Procedures used | `release/upgrade.md`; the plan of update 1 (`release/R1/TFAI_R1_Update1_Deployment_Plan.md`) for everything this plan does not change |
 | Who | Every production step: the Owner. The builder never changes production |
 | Cost | None |
@@ -80,3 +80,16 @@ Builder evidence, local PostgreSQL 17, synthetic records, 2026-12-24, at `8d9d24
 | `tests/test_rel_r1_update1.py`: the shared parts of the script of update 1 | 4 passed |
 
 It is no evidence of a run on Neon, Cloudflare or Google Drive.
+
+## 7. Execution
+
+Reported by the Owner in the project thread (script output), 2026-12-24 04:47 UTC:
+
+| Step | Result |
+|---|---|
+| 1 to 3 | `U2_READY`: schema head 44, `REAL`, one active account, 2 companies and 58 business rows, 3 branches |
+| 4 | Backup, retained branch `pre-r1-update-2` (made under the fence, its parent the production branch), 4 migrations, `UPGRADE_OK schema_head=48`; the records are kept: 2 companies, 58 business rows |
+| 5 | Worker `506fdf0` deployed; `/healthz` ok, schema head 48, bindings ok, `REAL`; `U2_OK 2026-12-24T04:46:48Z` |
+| Read by the builder through the connector, after step 5 | Both companies, the registered documents, the accepted and the pending settings version and the backup sets are there |
+
+State: Deployed, not accepted. Never independently verified.
