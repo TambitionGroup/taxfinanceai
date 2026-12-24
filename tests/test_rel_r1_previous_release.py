@@ -1,10 +1,10 @@
 """The upgrade production takes next (release/R1, OPS-002, OPS-007): from the deployed release to this one.
 
 tests/test_wp00_upgrade.py starts from R0. Production no longer runs R0: it was upgraded to ``0c11ea8`` (schema head
-36), got its backup key, agents, backup sets and a compliance decision, and was upgraded to ``cf7cb65`` (schema head 44).
-It holds the Owner's records now. This test builds that installation with the released commits' own files (``git
+36), got its backup key, agents, backup sets and a compliance decision, and was upgraded to ``cf7cb65`` (schema head 44)
+and to ``506fdf0`` (schema head 48). It holds the Owner's records. This test builds that installation with the released commits' own files (``git
 archive``) and history, with synthetic records, takes the release checked out here through ``release/upgrade.sh`` as the
-plan of update 2 does (data class REAL, records present, the retained branch made under the fence), and shows that
+plan of update 3 does (data class REAL, records present, the retained branch made under the fence), and shows that
 
 * the schema head is this release's, with every set-up row and every record kept and the next night's backup running;
 * the retained copy (a database copied while the upgrade waits, in place of the Neon branch) is served by the deployed
@@ -26,7 +26,8 @@ from .test_wp00_upgrade import PY, ROOT, keys, r0_tree, r0_world, script, steps 
 from .test_wp09a_backup import Key, bk_login, out_json
 
 FIRST = "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"  # in production from 2026-12-22 to 2026-12-23
-DEPLOYED = "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5"  # in production since 2026-12-23 (update 1)
+SECOND = "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5"  # in production from 2026-12-23 to 2026-12-24 (update 1)
+DEPLOYED = "506fdf016fa2a5e4bbfe6a3e44f4b8a03b61a8bd"  # the database in production since 2026-12-24 (update 2)
 SETUP = ("auth_user", "tfai_company", "tfai_membership", "tfai_account", "tfai_settings_version", "tfai_profile_version",
          "tfai_compliance_event", "tfai_connection", "tfai_agent", "tfai_agent_secret", "tfai_bk.backup_key",
          "tfai_bk.backup_set")
@@ -51,6 +52,11 @@ def tree_of(commit, tmp_path_factory):
 @pytest.fixture(scope="module")
 def first_tree(tmp_path_factory):
     return tree_of(FIRST, tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def second_tree(tmp_path_factory):
+    return tree_of(SECOND, tmp_path_factory)
 
 
 @pytest.fixture(scope="module")
@@ -80,13 +86,14 @@ def logged(out):
 
 
 def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_runs(
-        r0_tree, first_tree, deployed_tree, keys, tmp_path):  # noqa: F811
+        r0_tree, first_tree, second_tree, deployed_tree, keys, tmp_path):  # noqa: F811
     old_head, new_head = head_of(deployed_tree), head_of(ROOT)
-    assert (old_head, new_head) == (44, 48)
-    # ---- production's history: R0 (here with synthetic records), the upgrades of the two releases since, each with its
+    assert (old_head, new_head) == (48, 49)
+    # ---- production's history: R0 (here with synthetic records), the upgrades of the three releases since, each with its
     # own script, then the set-up with the deployed release's commands
     inst = r0_world("prv", tmp_path, r0_tree)
     script("upgrade", inst, keys, tmp_path / "to_first", check=True, cwd=first_tree)
+    script("upgrade", inst, keys, tmp_path / "to_second", check=True, cwd=second_tree)
     res = script("upgrade", inst, keys, tmp_path / "first", check=True, cwd=deployed_tree)
     assert f"UPGRADE_OK schema_head={old_head}" in res.stdout
     inst.code_root = deployed_tree
@@ -119,7 +126,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     age_key, pub = keys
     env = dict(inst.env(), TFAI_PYTHON=PY, TFAI_UPGRADE_DIR=str(tmp_path / "second"), TFAI_BACKUP_RECIPIENT=pub,
                TFAI_BACKUP_IDENTITY=str(age_key), TFAI_UPGRADE_WORKER_CONFIG="QA_SKIP",
-               TFAI_UPGRADE_RESTORE_POINT="pre-r1-update-2")
+               TFAI_UPGRADE_RESTORE_POINT="pre-r1-update-3")
     env.pop("TFAI_SOFTWARE_COMMIT", None)
     proc = subprocess.Popen(["release/upgrade.sh"], cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
@@ -133,7 +140,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     db, copy = inst.db, f"tfai_test_upgprvcopy_{RUN}_{secrets.token_hex(2)}"
     with_copy = subprocess.run(["psql", inst.super_url("postgres"), "-Xqc", f'CREATE DATABASE {copy} TEMPLATE {db}'],
                                capture_output=True, text=True)
-    out, _ = proc.communicate("pre-r1-update-2\n", timeout=600)
+    out, _ = proc.communicate("pre-r1-update-3\n", timeout=600)
     out = "".join(seen) + out
     assert with_copy.returncode == 0, with_copy.stderr
     assert proc.returncode == 0 and f"UPGRADE_OK schema_head={new_head}" in out, out[-4000:]
@@ -146,8 +153,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     # ---- upgraded: only the new migrations were added, every set-up row is as before, the next night's backup runs
     after = inst.state()
     assert (after["schema_head"], after["mode"]) == (new_head, "NORMAL")
-    assert set(after["applied"]) - set(state["applied"]) == {"banking.0031_wui_overview", "banking.0032_inbox_folders",
-                                                            "banking.0033_company_setup", "banking.0034_inbox_private"}
+    assert set(after["applied"]) - set(state["applied"]) == {"banking.0035_statement_accept"}
     assert rows(inst) == before and records(inst) == held
     inst.code_root = ROOT
     second = night(inst, code, folder)
