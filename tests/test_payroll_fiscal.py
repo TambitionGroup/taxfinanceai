@@ -142,7 +142,7 @@ def test_the_first_pay_of_january_asks_for_no_opening_figures(fy):
 
 
 @pytest.mark.req("PAY-008")
-def test_one_bank_line_proves_one_pay_also_at_the_turn_of_the_calendar_year(fy):
+def test_one_bank_line_proves_one_pay_also_at_the_edge_of_a_year(fy):
     a, inst = fy["cos"]["A"], fy["inst"]
     line = bank(fy, a, "2026-12-15", "2027-01-14", "5000.00", [("2027-01-02", "Wages", "-1234.56")])["Wages"]
     with psycopg.connect(inst.super_url()) as c:  # rolled back: the same net pay on December 31 and January 5
@@ -150,10 +150,12 @@ def test_one_bank_line_proves_one_pay_also_at_the_turn_of_the_calendar_year(fy):
         c.execute("UPDATE tfai_pay_period SET end_date = '2027-01-05', pay_date = '2027-01-05' WHERE id = %s", [a["p"]["JAN"]])
         n = c.execute("""UPDATE tfai_pay_line SET state = 'FINAL', final_at = now(), returned = '{}', result = result || '{"net": 123456}' WHERE state = 'DRAFT' AND period_id IN (%s, %s) AND employee_id = """
                       "(SELECT id FROM tfai_employee WHERE company_id = %s AND code = 'E001')", [a["p"]["DEC"], a["p"]["JAN"], a["cid"]]).rowcount
-        got = c.execute("SELECT t.pay_date::text, b.bank_line::text FROM tfai_payroll_bank(%s, '2026-06-01', '2027-05-31') b JOIN tfai_pay_line l ON l.id = b.pay_line "
-                        "JOIN tfai_pay_period t ON t.id = l.period_id", [a["cid"]]).fetchall()
+        got = [c.execute("SELECT t.pay_date::text, b.bank_line::text FROM tfai_payroll_bank(%s, %s, %s) b JOIN tfai_pay_line l ON l.id = b.pay_line "
+                         "JOIN tfai_pay_period t ON t.id = l.period_id", [a["cid"], *days]).fetchall()
+               for days in (("2026-06-01", "2027-05-31"), ("2026-06-01", "2026-12-31"), ("2027-01-01", "2027-05-31"))]
         c.rollback()
-    assert n == 2 and got == [("2026-12-31", line)]
+    # in one year, and the same when the year would end between the two: the later pay does not take the line again
+    assert n == 2 and got == [[("2026-12-31", line)], [("2026-12-31", line)], []]
 
 
 @pytest.mark.req("PAY-008")

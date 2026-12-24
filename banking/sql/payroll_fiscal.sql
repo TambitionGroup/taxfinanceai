@@ -31,7 +31,7 @@ AS $fn$
 $fn$;
 
 -- the bank line that paid the net pay of each final pay line with a pay date within these days: the same amount within ten days, every
--- bank line once, the nearest first
+-- bank line once, the nearest first. Pay of the 31 days before and after takes part, so a line at the edge of two years proves one pay only
 DROP FUNCTION public.tfai_payroll_bank(uuid, int);
 CREATE FUNCTION public.tfai_payroll_bank(p_company uuid, p_from date, p_to date) RETURNS TABLE (pay_line uuid, bank_line uuid, posted_on date)
 LANGUAGE plpgsql STABLE
@@ -42,17 +42,18 @@ DECLARE
   v_pay uuid[] := '{}';
   v_bank uuid[] := '{}';
 BEGIN
-  FOR r IN SELECT l.id AS p, b.id AS b, b.posted_on AS d
+  FOR r IN SELECT l.id AS p, b.id AS b, b.posted_on AS d, t.pay_date AS pd
              FROM public.tfai_pay_line l JOIN public.tfai_pay_period t ON t.company_id = l.company_id AND t.id = l.period_id
              JOIN public.tfai_txn_line b ON b.company_id = l.company_id AND b.amount_minor = (l.result ->> 'net')::bigint AND b.currency = 'CAD'
               AND b.duplicate_of_id IS NULL AND b.posted_on BETWEEN t.pay_date - 10 AND t.pay_date + 10
              JOIN public.tfai_account a ON a.company_id = b.company_id AND a.id = b.account_id AND a.kind = 'BANK' AND public.tfai_line_out(a.kind, b.effect)
-            WHERE l.company_id = p_company AND l.state = 'FINAL' AND t.pay_date BETWEEN p_from AND p_to
+            WHERE l.company_id = p_company AND l.state = 'FINAL' AND t.pay_date BETWEEN p_from - 31 AND p_to + 31
               AND NOT EXISTS (SELECT 1 FROM public.tfai_payroll_payment y WHERE y.company_id = p_company AND y.line_id = b.id AND y.withdrawn_at IS NULL)
             ORDER BY abs(b.posted_on - t.pay_date), t.pay_date, l.id, b.posted_on, b.id LOOP
     CONTINUE WHEN r.p = ANY (v_pay) OR r.b = ANY (v_bank);
     v_pay := v_pay || r.p;
     v_bank := v_bank || r.b;
+    CONTINUE WHEN r.pd NOT BETWEEN p_from AND p_to;
     pay_line := r.p; bank_line := r.b; posted_on := r.d;
     RETURN NEXT;
   END LOOP;

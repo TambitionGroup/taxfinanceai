@@ -78,9 +78,12 @@ All 44 kinds of output were checked against the rule. Only payroll did not follo
 - **Opening figures** are added to the register only when the time they cover lies wholly in the fiscal year. Otherwise a note names employee and dates.
 - **A remitting period** stands in the fiscal year in which it ends. A quarter that reaches over the year end is named in the notes of both years.
 - **Usage issue UL-049**: the first pay of a year asked for opening figures although the pay before it was one regular period earlier. The gap allowed is now one period of the pay frequency.
+- **A bank line at the edge of two years** proves one pay only: pay of the 31 days before and after a fiscal year takes part when bank lines are assigned.
 
 Limits of this change:
 
 1. Files made before this change stay in the folder of the calendar year. If payroll is used in production before this change is deployed, the reports are made again; timesheets and pay slips keep their place.
 2. An employee whose opening figures reach over the start of the fiscal year has a register that does not hold the pay from before this system. The note says so; the user adds it from the earlier payroll records.
 3. The remittances report cannot be tied to the ledger of the fiscal year without the quarter or month at its edge. The notes name that period.
+
+Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17; not independent testing): `test_payroll_fiscal.py` (10) and `test_wp14_payroll.py` (30) passed with the final SQL; `test_wp14_payroll_web.py`, `test_wp12_desk.py`, `test_wp15_registers.py`, `test_wp16_cpa.py`, `test_wp10_end_to_end.py` and `test_worker.py` passed before the change of the bank rule above. The CI run of the pull request is the run of the whole suite.
