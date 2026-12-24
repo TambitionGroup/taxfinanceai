@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-007, revision 0.1 (2026-12-24) |
-| Status | PREPARED. Not authorized, not executed. It waits for update 3 (gate W-0) and for the gates W-5 and W-6 |
+| Document | TFAI-DEPLOY-R1-007, revision 0.2 (2026-12-24). 0.2: gate W-0 done and the order with the work on the statements; steps and scripts as in 0.1 |
+| Status | PREPARED. Not authorized, not executed. It waits for the gates W-5 and W-6 |
 | What it deploys | `a775f8d` on main (2026-12-24 14:14 UTC): PR #82 (WP-12: files into Google Drive, temporary requirements, event log), #85 (WP-14: payroll up to the T4 draft), #86 (WP-13: invoices of both sides), #87 (WP-17: office at home, vehicle, tolls), #88 (WP-18: GST/HST return and refund), #89 (WP-11: tax calendar, reminders, Todoist). Authority for the build: `governance/decisions/TFAI-DEC-R1B-002.md`; design: `docs/design/TFAI_R1B_Full_Functional_Design.md`. The documents of the build call this content "update 3 of R1b"; in production it is the fourth update |
 | From, to | Schema head 49 to **55**, Worker `9438300` to `a775f8d` |
 | Procedures used | `release/upgrade.md`; the plan of update 3 (`release/R1/TFAI_R1_Update3_Deployment_Plan.md`) for everything this plan does not change |
@@ -30,12 +30,12 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| W-0 | Update 3 ended with `U3_OK` and its pages were checked | PART DONE: `U3_OK` reported 2026-12-24 15:36 UTC, data checked through the connector. OPEN: the Owner's look at the web page and the reconnected connector |
+| W-0 | Update 3 ended with `U3_OK` and its pages were checked | DONE 2026-12-24: `U3_OK` reported 15:36 UTC; data checked through the connector; the Owner reported at 16:12 UTC that the home page and the change of language work; the connector offers `extraction_verify` |
 | W-1 | CI of the full suite at the release commit | PASS at `b7de2c9`, the head of PR #89: 1888 passed, 5 skipped (run 51563362324). The tree of the release commit is identical |
 | W-2 | The path 49 to 55 with records, and back to 49 with the code of `9438300`; the script itself | See section 6 |
 | W-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The authorization W-6 must name this gate |
 | W-4 | Independent review of the six pull requests | NOT_EXECUTED. Two internal rounds by another Claude model are builder evidence. The authorization W-6 must name it |
-| W-5 | The backup set of the night before is COMPLETE | Read on the day of the update |
+| W-5 | The backup set of the night before is COMPLETE | Read on the day of the update. The update does not start while second readings or statement imports are being written |
 | W-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | OPEN |
 
 ## 3. Steps

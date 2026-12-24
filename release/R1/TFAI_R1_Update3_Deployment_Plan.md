@@ -90,4 +90,6 @@ It is no evidence of a run on Neon, Cloudflare or Google Drive.
 
 Production is `9438300`, schema head 49: **Deployed, not accepted.** The retained branch is `pre-r1-update-3`.
 
-Open: the Owner reconnects the connector and opens the web page once; the first night backup at schema head 49.
+The Owner reported at 16:12 UTC that the home page shows correctly and the language can be changed; the connector then offered `extraction_verify`.
+
+Open: the first night backup at schema head 49.
