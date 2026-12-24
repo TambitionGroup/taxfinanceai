@@ -374,7 +374,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       return viewed('Worklist', exceptionsHtml(open, disp, ctx.counts, wl, cid));
     }
     if (name === 'decisions') return viewed('Decisions', decisionsHtml(await call('decision_list', { company_id: cid }), cid, csrf));
-    // WP-14 (FU-40 to FU-46): payroll, one calendar year or one pay period
+    // WP-14 (FU-40 to FU-46): payroll, one fiscal year or one pay period
     if (name === 'payroll') {
       const y = url.searchParams.get('year');
       return viewed('Payroll', payrollHtml(await call('payroll_status', { company_id: cid, ...(/^2[01][0-9]{2}$/.test(y ?? '') ? { year: Number(y) } : {}) }), csrf, cid));

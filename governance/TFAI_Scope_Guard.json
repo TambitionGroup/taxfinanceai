@@ -1041,7 +1041,7 @@
   },
   "/app/c/{}/payroll": {
    "effect": "READ",
-   "note": "WP-14 (FU-40 to FU-46) Payroll page of one company: what waits, employees with the last three digits of the number, pay periods, remittances, rates and settings of one calendar year (payroll_status)"
+   "note": "WP-14 (FU-40 to FU-46) Payroll page of one company: what waits, employees with the last three digits of the number, pay periods, remittances, rates and settings of one fiscal year (payroll_status)"
   },
   "/app/c/{}/payroll/{}": {
    "effect": "READ",
@@ -1979,7 +1979,8 @@
     "`/`",
     "`/`",
     "`/app/c/`",
-    "`/payroll`"
+    "`/payroll`",
+    "`/settings\">Open Settings</a></p>`"
    ],
    "names": {
     "export": 6,

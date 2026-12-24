@@ -62,3 +62,25 @@ A second model read the six packets of update 3. This is part of the builder's w
 - **A number in the wrong report.** Text of a document that looked like the place for an employee's number, `{{SIN:<employee id>}}`, was filled in when that text stood in any report, for example in the description of a ledger row. Now the place works in the employee list and the T4 drafts only, and such text in every other report stays text.
 - **CPP after an exemption.** An employee who was exempt and contributes again kept 0 months, so no CPP was deducted. The months are now 12.
 - The reverse of the migration also stops while an employee is recorded.
+
+## 6. Payroll by fiscal year (2026-12-24)
+
+| Field | Value |
+|---|---|
+| Authority | Owner, 2026-12-24: every report made at one click goes by the fiscal year. TFAI-DEC-R1B-002, same terms |
+| Branch | `feat/payroll-fiscal-year`, stacked on `feat/wp-10-end-to-end` (schema head 60) |
+| Migration | banking 0047, schema head 61: `banking/sql/payroll_fiscal.sql`, `banking/sql/payroll_fiscal_reverse.sql`. No table, no data |
+
+All 44 kinds of output were checked against the rule. Only payroll did not follow it: the register, the remittances and the folder of timesheets, pay slips and period summaries went by calendar year.
+
+- **Now by fiscal year**: these three, the Payroll page, and with them the CPA package, which takes both reports once for its fiscal year.
+- **Still by calendar year**, because the CRA prescribes it: year to date, maximum CPP and EI, rates, opening figures and the T4, T4A and T5 drafts.
+- **Opening figures** are added to the register only when the time they cover lies wholly in the fiscal year. Otherwise a note names employee and dates.
+- **A remitting period** stands in the fiscal year in which it ends. A quarter that reaches over the year end is named in the notes of both years.
+- **Usage issue UL-049**: the first pay of a year asked for opening figures although the pay before it was one regular period earlier. The gap allowed is now one period of the pay frequency.
+
+Limits of this change:
+
+1. Files made before this change stay in the folder of the calendar year. If payroll is used in production before this change is deployed, the reports are made again; timesheets and pay slips keep their place.
+2. An employee whose opening figures reach over the start of the fiscal year has a register that does not hold the pay from before this system. The note says so; the user adds it from the earlier payroll records.
+3. The remittances report cannot be tied to the ledger of the fiscal year without the quarter or month at its edge. The notes name that period.
