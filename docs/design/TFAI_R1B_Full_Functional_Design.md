@@ -7,7 +7,7 @@ Revision 0.9, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved
 - The database calculates and decides; the agent in the Owner's Google account (K4) writes what the database ordered and proves it; an AI host proposes and records.
 - Money is held in minor units; no floating point figure enters a calculation.
 - Every tax output carries the line "DRAFT - prepared for CPA review - not filed".
-- YYYY in a folder name is the year in which the fiscal year ends; payroll and T4 files use the calendar year.
+- YYYY in a folder name is the year in which the fiscal year ends. This holds for every report made at one click (Owner, 2026-12-24), payroll included: a pay file lies in the fiscal year that holds its pay date. Only the drafts of the slips T4, T4A and T5 use the calendar year, because the CRA does.
 - A list never hides what it cannot answer: a part without data is listed as missing or not applicable, with the reason.
 
 ## 1. WP-12: output into Drive, folders, temporary requirements, event log
@@ -94,7 +94,7 @@ A pack holds the figures of CRA publication T4127 for one edition: brackets, bas
 
 **Period.** `payroll_period_open(start, end, pay_date)` opens a period for one pay frequency. Its length must fit the frequency, it must not overlap another period of the same frequency, and the pay date must not be before its last day (`E-PAYROLL-PERIOD`). For each active employee of that frequency it orders one timesheet.
 
-**Timesheet.** One XLSX, one sheet, in 50-Corp-Reports/YYYY/Payroll, with the employee code and name (no SIN), the period, one row per day and the columns date, regular, overtime, public holiday, vacation and other unpaid hours. A line holds the reference `TFAI-<timesheet id>-v1`. The sheet has no formula, so that the converted file reads as typed.
+**Timesheet.** One XLSX, one sheet, in 50-Corp-Reports/YYYY/Payroll of the fiscal year that holds the pay date, with the employee code and name (no SIN), the period, one row per day and the columns date, regular, overtime, public holiday, vacation and other unpaid hours. A line holds the reference `TFAI-<timesheet id>-v1`. The sheet has no formula, so that the converted file reads as typed.
 
 **Reading.** When the agent converted a completed workbook and the database stored its text, the reference names the timesheet and the database reads the rows itself; no AI takes part. A scanned or photographed timesheet is read by the AI host, which proposes the hours with `timesheet_record`; they count only after the user confirmed them in Decisions (PAY-006). The same tool corrects a wrong timesheet. The user can also enter the hours on the page of the pay period, with a reason that says where they come from.
 
@@ -129,7 +129,7 @@ A customer timesheet is not an employee timesheet: only a file of folder 26 with
 | EI | the smaller of (year maximum - year to date) and rate x insurable pay; the employer pays 1.4 times. A benefit that is not cash is not insurable |
 | Tax | T4127 Option 1, federal and Ontario separately; bonus and vacation payout with the bonus method |
 
-Pay from before the system started in a calendar year is entered once per employee as opening figures with the last pay date they include (`payroll_opening_set`), confirmed by the user; without them the first calculation in a year that is not the employee's first asks for them (`E-PAYROLL-OPENING`).
+Pay from before the system started in a calendar year is entered once per employee as opening figures with the last pay date they include (`payroll_opening_set`), confirmed by the user; without them the first calculation in a year that is not the employee's first asks for them (`E-PAYROLL-OPENING`). They are not asked for when the pay before this one was in the year before: the start of a year is not a gap for a person paid every month.
 
 Each pay line keeps its inputs, the pack, the year-to-date figures before it and every intermediate factor, so that the pay slip can say how each figure was reached (NFR-021).
 
@@ -147,7 +147,9 @@ A final line never changes. A draft period whose earlier period changed is marke
 
 **Ledger entry.** The period summary shows the entry: wages expense (gross), employer CPP and EI expense, payroll liabilities to the CRA (employee and employer parts), net pay. Employee deductions are never employer expense. The page of the pay period shows the entry; the AI host drafts it with `payroll_entry_propose` as a proposal with accounts of the company's chart; it goes through validation and the Owner's approval like every other proposal (PAY-014).
 
-**Reports.** 14 Payroll register and 15 Payroll remittances (calendar year, XLSX and PDF), Employee list (XLSX only, 70-Employee-Private, no year level, older versions stay in that folder).
+**Fiscal year.** The register, the remittances, the folder of timesheets, pay slips and period summaries, and the Payroll page go by the fiscal year that holds the pay date. Two fiscal years that end in one calendar year are told apart by the last day (`period_end`). A pay period cannot be opened while no fiscal year holds its pay date (`E-OUTPUT-YEAR`): the user completes the year end on Settings. The sums by employee add the pay dates of the fiscal year, over the turn of the calendar year. Opening figures are added only when the time they cover lies wholly in the fiscal year; otherwise a note names them. A remitting period stands once, in the fiscal year in which it ends, and a note names a period that also holds days of the year before or after. The calculation itself stays by calendar year, as the CRA prescribes it: year to date, maximum CPP and EI, rates, opening figures, the T4 drafts and the summary of the T4.
+
+**Reports.** 14 Payroll register and 15 Payroll remittances (fiscal year, XLSX and PDF), Employee list (XLSX only, 70-Employee-Private, no year level, older versions stay in that folder).
 
 **Net pay in the bank.** A bank line that equals the net pay of a final pay slip and lies within ten days from its pay date is offered as its payment; the register shows PAID with the line or NOT_SEEN. An empty ledger payroll report proves nothing (PAY-007).
 

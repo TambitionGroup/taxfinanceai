@@ -39,6 +39,7 @@ const CODES = {
   'E-PAYROLL-NOT-FINAL': 'an earlier pay period is not final yet', 'E-PAYROLL-PAYMENT': 'this bank line does not fit the remittance',
   'E-PAYROLL-SOURCE': 'the document is not in the folder for timesheets and payroll', 'E-TIMESHEET': 'the timesheet is not right',
   'E-STATE-TRANSITION': 'this step is not possible in the present state', 'E-CONFLICT': 'this was already done with other figures',
+  'E-OUTPUT-YEAR': 'the settings have no fiscal year for this; complete the fiscal year on the page Settings first',
   'E-NOT-FOUND': 'not found in this company', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
 };
 // What a refused payroll tool means for the user, in words; the code is always shown as well. No typed value is repeated.
@@ -77,7 +78,7 @@ const OPENING = [['gross', 'Gross pay', 1], ['cpp', 'CPP withheld', 1], ['cpp2',
   ['employer_cpp2', 'CPP2 of the employer'], ['employer_ei', 'EI of the employer']];
 const EMPLOYEE = ['effective_from', 'name', 'address', 'start_date', 'end_date', 'pay_basis', 'rate', 'frequency', 'week_hours', 'vacation_percent', 'vacation_method', 'td1_federal', 'td1_ontario',
   'extra_tax', 'relation', 'cpp', 'cpp_months', 'cpp_reason', 'ei', 'ei_reason', 'overtime_rule', 'holiday_rule', 'dental_code'];
-const REPORT = [['PAYROLL_REGISTER', 'Payroll register'], ['PAYROLL_REMITTANCES', 'Payroll remittances'], ['T4_DRAFTS', 'T4 drafts'], ['EMPLOYEE_LIST', 'Employee list']];
+const REPORT = [['PAYROLL_REGISTER', 'Payroll register'], ['PAYROLL_REMITTANCES', 'Payroll remittances'], ['EMPLOYEE_LIST', 'Employee list']];
 const FIGURES = [['gross', 'Gross pay'], ['vacation', 'of it vacation pay'], ['cpp', 'CPP'], ['cpp2', 'CPP2'], ['ei', 'EI'], ['tax', 'Income tax'], ['net', 'Net pay']];
 const DAY = ['regular', 'overtime', 'holiday', 'vacation', 'unpaid'];
 
@@ -128,10 +129,10 @@ export function openHtml(ctx, open) {
 }
 
 const PERIOD_STATE = { OPEN: 'Waits for timesheets', READY: 'Ready to calculate', DRAFT: 'Calculated, waits for the pay slips', CALCULATE_AGAIN: 'Calculate again', FINAL: 'Final' };
-function ratesHtml(ctx, rates, year) {
+function ratesHtml(ctx, rates, years) {
   const pct = (n) => `${Number((n * 100).toFixed(4))}%`;
   const steps = (rows) => rows.map(([from, rate]) => `<span>${e(`${pct(rate)} from ${amount(from)}`)}</span>`).join('; ');
-  return rates.map((k) => `<details${k.confirmed_at || Number(k.year) !== year ? '' : ' open'}><summary>${e(k.edition)}: ${k.confirmed_at ? `confirmed ${e(when(k.confirmed_at))}` : 'not confirmed'}</summary><dl>`
+  return rates.map((k) => `<details${k.confirmed_at || !years.includes(Number(k.year)) ? '' : ' open'}><summary>${e(k.edition)}: ${k.confirmed_at ? `confirmed ${e(when(k.confirmed_at))}` : 'not confirmed'}</summary><dl>`
     + `<dt>Federal tax</dt><dd>${steps(k.data.federal)}; <span>basic amount ${e(amount(k.data.bpaf.max))} to ${e(amount(k.data.bpaf.min))}; employment amount ${e(amount(k.data.cea))}</span></dd>`
     + `<dt>Ontario tax</dt><dd>${steps(k.data.ontario)}; <span>basic amount ${e(amount(k.data.ontario_basic))}; surtax from ${e(amount(k.data.surtax[0]))} and ${e(amount(k.data.surtax[1]))} of tax</span></dd>`
     + `<dt>CPP</dt><dd>${pct(k.data.cpp.rate)} of the earnings from ${amount(k.data.cpp.exemption)} to ${amount(k.data.cpp.ympe)}, at most ${amount(k.data.cpp.max)}; CPP2 ${pct(k.data.cpp.rate2)} up to ${amount(k.data.cpp.yampe)}, at most ${amount(k.data.cpp.max2)}</dd>`
@@ -154,11 +155,21 @@ const context = (cid, csrf, st, back) => {
     + `${back ? hidden('back', back) : ''}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
 };
 
-// The Payroll page of one company; `st` is payroll_status's result for one calendar year
+// The calendar years a T4 draft can be made for while a fiscal year is shown: those whose last day it holds; for a short fiscal year
+// without a December 31, the one it ends in. The CRA wants the T4 by calendar year; everything else here goes by fiscal year.
+const t4Years = (spans) => [...new Set(spans.flatMap((s) => {
+  const [a, b] = [s.start_date, s.end_date].map((d) => Number(d.slice(0, 4)));
+  const all = Array.from({ length: b - a + 1 }, (_, i) => a + i).filter((y) => `${y}-12-31` <= s.end_date);
+  return all.length ? all : [b];
+}))];
+
+// The Payroll page of one company; `st` is payroll_status's result for one fiscal year (the year in which it ends)
 export function payrollHtml(st, csrf, cid) {
   if (!st.ok) return { status: 409, body: `<p>${e(payrollRefusal(st))}</p>` };
   const ctx = context(cid, csrf, st);
   const year = Number(st.year);
+  const spans = st.fiscal_years ?? [];
+  const touched = spans.flatMap((s) => [Number(s.start_date.slice(0, 4)), Number(s.end_date.slice(0, 4))]);
   const periods = st.periods.map((t) => `<tr><td><a href="${ctx.at}/${e(t.period_id)}">${e(t.start_date)} to ${e(t.end_date)}</a></td><td>${e(t.pay_date)}</td><td>${e(nameOf(FREQUENCY, t.frequency))}</td>`
     + `<td>${e(PERIOD_STATE[t.state] ?? words(t.state))}</td><td class="num">${e((t.timesheets ?? []).filter((s) => s.state === 'ACCEPTED').length)} of ${e((t.timesheets ?? []).length)}</td><td class="num">${e(t.lines.filter((l) => l.state === 'FINAL').length)} of ${e(t.lines.length)}</td></tr>`).join('');
   const last = st.periods[0];
@@ -169,11 +180,11 @@ export function payrollHtml(st, csrf, cid) {
       + `<dt>Record</dt><dd>Version ${e(x.versions?.[0]?.version)}, valid from ${e(x.versions?.[0]?.effective_from)}</dd></dl>`
       + `<details${x.sin === 'MISSING' ? ' open' : ''}><summary>${x.sin === 'MISSING' ? 'Enter' : 'Replace'} the social insurance number</summary>${ctx.form('sin', hidden('employee_id', x.employee_id)
         + input('sin', 'Social insurance number', { pattern: '[0-9]{3}[ \\-]?[0-9]{3}[ \\-]?[0-9]{3}', max: 11, hint: 'Stored encrypted. This page shows only the last three digits.' }), 'Store the number')}</details>`
-      + `<details><summary>Change the employee</summary>${employeeForm(ctx, x)}</details><details><summary>Pay of ${e(year)} from before this system${x.opening ? '' : ' (none entered)'}</summary>`
+      + `<details><summary>Change the employee</summary>${employeeForm(ctx, x)}</details><details><summary>Pay from before this system${x.opening ? '' : ' (none entered)'}</summary>`
       + `<p>Only when this employee was paid in the same calendar year before the first pay period here.</p>${openingForm(ctx, x)}</details></section>`;
   }).join('');
   return { status: 200, body: `<section class="panel"><h2>What to do now</h2>${openHtml(ctx, st.open)}</section>`
-    + `<p class="row"><a class="button quiet" href="${ctx.at}?year=${year - 1}">${icon('back')}${year - 1}</a><strong>Calendar year ${year}</strong><a class="button quiet" href="${ctx.at}?year=${year + 1}">${year + 1}</a></p>`
+    + `<p class="row"><a class="button quiet" href="${ctx.at}?year=${year - 1}">${icon('back')}${year - 1}</a><strong>${spans.length ? spans.map((s) => `<span>Fiscal year ${e(s.start_date)} to ${e(s.end_date)}</span>`).join('; ') : `No fiscal year of the company ends in ${year}`}</strong><a class="button quiet" href="${ctx.at}?year=${year + 1}">${year + 1}</a></p>${spans.length ? '' : `<p>The page Settings holds the fiscal year of the company. <a href="/app/c/${e(cid)}/settings">Open Settings</a></p>`}`
     + `<h2 id="periods">Pay periods</h2>${periods ? `<table><tr><th>Period</th><th>Pay date</th><th>Paid</th><th>State</th><th class="num">Timesheets</th><th class="num">Final pay slips</th></tr>${periods}</table>` : '<p>No pay period in this year.</p>'}`
     + `<details${st.employees.length && !last ? ' open' : ''}><summary>Open a pay period</summary><p>One timesheet for each employee is written to the folder 50-Corp-Reports. The employee fills it in; you put it into the Inbox folder 26.</p>`
     + `${ctx.form('period', `<div class="fields">${input('frequency', 'Pay period', { options: FREQUENCY, value: last?.frequency ?? st.employees[0]?.record?.frequency })}${input('start_date', 'First day', { date: true })}${input('end_date', 'Last day', { date: true })}`
@@ -181,12 +192,15 @@ export function payrollHtml(st, csrf, cid) {
     + `<h2 id="remittances">Remittances to the CRA</h2>${st.remittances.length ? `<table><tr><th>Period</th><th>Due</th><th class="num">Pay slips</th><th class="num">To pay</th><th class="num">Paid</th><th class="num">Difference</th><th>Bank</th></tr>${st.remittances.map((r) => remittanceHtml(ctx, r)).join('')}</table>` : '<p>None in this year.</p>'}`
     + '<p class="lead">You pay the CRA yourself. The bank statement proves the payment.</p>'
     + `<h2 id="employees">Employees</h2>${people || '<p>No employee yet.</p>'}<details${people ? '' : ' open'}><summary>Add an employee</summary>${employeeForm(ctx)}</details>`
-    + `<h2 id="rates">Rates</h2><p>The rates come from the CRA. You confirm each edition once before its first use.</p>${ratesHtml(ctx, st.rates, year)}`
+    + `<h2 id="rates">Rates</h2><p>The rates come from the CRA. You confirm each edition once before its first use.</p>${ratesHtml(ctx, st.rates, touched.length ? touched : [year])}`
     + `<h2 id="settings">How often you pay the CRA</h2><p>Now: ${e(nameOf(REMITTER, st.settings.remitter))}. The CRA tells the company its type by letter.</p><details><summary>Change it</summary>${ctx.form('settings', `<div class="fields">${input('remitter', 'Remitter type', { options: REMITTER, value: st.settings.remitter })}`
       + `${input('effective_from', 'Valid from', { date: true, hint: 'The first day of a month; for quarterly, of a quarter' })}</div>`, 'Save the type')}</details>`
     + '<p>Employer health tax and workplace insurance (WSIB) are not calculated.</p>'
-    + `<h2 id="reports">Reports</h2><p>Each one is written to the company folder in Google Drive, for the calendar year ${year}. A T4 draft is prepared for CPA review and is not filed.</p><div class="row">${REPORT.map(([k, t]) => ctx.form('report', hidden('report', k)
-      + hidden('year', year), t, 'play', true)).join('')}</div>` };
+    + `<h2 id="reports">Reports</h2><p>Each one is written to the company folder in Google Drive. The register and the remittances go by fiscal year. The CRA wants the T4 by calendar year; a T4 draft is prepared for CPA review and is not filed.</p>`
+    + spans.map((s) => `${spans.length > 1 ? `<h3>Fiscal year ${e(s.start_date)} to ${e(s.end_date)}</h3>` : ''}<div class="row">${REPORT.slice(0, 2).map(([k, t]) => ctx.form('report', hidden('report', k)
+      + hidden('year', year) + (spans.length > 1 ? hidden('period_end', s.end_date) : ''), t, 'play', true)).join('')}</div>`).join('')
+    + `<div class="row">${t4Years(spans).map((y) => ctx.form('report', hidden('report', 'T4_DRAFTS') + hidden('year', y), `T4 drafts, calendar year ${y}`, 'play', true)).join('')}`
+    + `${ctx.form('report', hidden('report', 'EMPLOYEE_LIST'), 'Employee list', 'play', true)}</div>` };
 }
 
 // every label a page can show by a code; a Node test checks that each one has its Chinese entry
@@ -236,7 +250,7 @@ export function periodHtml(st, csrf, cid) {
   const amounts = t.amounts.map((a) => `<tr><td translate="no">${e(a.employee_code)}</td><td>${e(nameOf(KIND, a.kind))}</td><td class="num">${e(amount(a.amount))}</td><td translate="no">${e(a.reason)}</td></tr>`).join('');
   const staff = (t.timesheets ?? []).map((s) => [s.employee_code, `${s.employee_code} ${s.name ?? ''}`]);
   const entry = (t.entry ?? []).map((x) => `<tr><td>${e(x.title)}</td><td class="num">${e(Number(x.debit) ? amount(x.debit) : '')}</td><td class="num">${e(Number(x.credit) ? amount(x.credit) : '')}</td></tr>`).join('');
-  return { status: 200, body: `<p><a class="button quiet" href="${ctx.at}?year=${e(t.pay_date.slice(0, 4))}">${icon('back')}Payroll</a></p><dl><dt>Period</dt><dd>${e(t.start_date)} to ${e(t.end_date)}</dd><dt>Pay date</dt><dd>${e(t.pay_date)}</dd>`
+  return { status: 200, body: `<p><a class="button quiet" href="${ctx.at}?year=${e(st.year)}">${icon('back')}Payroll</a></p><dl><dt>Period</dt><dd>${e(t.start_date)} to ${e(t.end_date)}</dd><dt>Pay date</dt><dd>${e(t.pay_date)}</dd>`
     + `<dt>State</dt><dd>${e(PERIOD_STATE[t.state] ?? words(t.state))}</dd></dl><h2>Timesheets</h2><table><tr><th>Employee</th><th>State</th><th class="num">Hours</th><th>How</th></tr>${sheets}</table>${enter}`
     + `<h2>Amounts besides the hours</h2>${amounts ? `<table><tr><th>Employee</th><th>What</th><th class="num">Amount</th><th>Reason</th></tr>${amounts}</table>` : '<p>None.</p>'}`
     + `${finals === t.lines.length && finals ? '' : `<details><summary>Add or change an amount</summary>${ctx.form('amount', `${period}<div class="fields">${input('employee_code', 'Employee', { options: staff })}${input('kind', 'What', { options: KIND })}`
@@ -275,8 +289,8 @@ const ACTIONS = {
   reopen: (f) => ({ tool: 'payroll_reopen', input: pick(f, ['period_id', 'reason']), say: () => 'The pay period is open again.' }),
   remittance: (f) => ({ tool: 'payroll_remittance_match', input: { ...pick(f, ['period_from', 'line_id']), ...(f.get('withdraw') === 'true' ? { withdraw: true } : {}) },
     say: () => (f.get('withdraw') === 'true' ? 'The bank line is no longer matched.' : 'The bank line proves this remittance.') }),
-  report: (f) => ({ tool: 'output_request', input: { report: String(f.get('report') ?? ''), ...(f.get('report') === 'EMPLOYEE_LIST' ? {} : { fiscal_year: Number(f.get('year')) }) },
-    say: () => 'The report is being written to Google Drive; it is there in a minute or two.' }),
+  report: (f) => ({ tool: 'output_request', input: { report: String(f.get('report') ?? ''), ...(f.get('report') === 'EMPLOYEE_LIST' ? {} : { fiscal_year: Number(f.get('year')), ...pick(f, ['period_end']) }) },
+    say: (r) => (r.state === 'NOT_APPLICABLE' ? 'There is no payroll in this year, so no report is made.' : 'The report is being written to Google Drive; it is there in a minute or two.') }),
 };
 
 // One form of the pages. deps: { call(tool, input), seal(company, employee, typed) } -> { view, text, ok }
