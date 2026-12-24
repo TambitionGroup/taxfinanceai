@@ -479,10 +479,12 @@ def test_12_the_correction_of_the_reconciliation_is_reversible(tmp_path, bootstr
     pw = tmp_path / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-e2v"), "--password-file", str(pw))
-    text = "SELECT (SELECT schema_head FROM tfai_instance), (SELECT md5(pg_get_functiondef(oid)) FROM pg_proc WHERE proname = 'tfai_recon_run_do')"
+    text = ("SELECT (SELECT schema_head FROM tfai_instance), (SELECT md5(pg_get_functiondef(oid)) FROM pg_proc WHERE proname = 'tfai_recon_run_do'), "
+            "(SELECT description FROM tfai_tool WHERE name = 'settings_change_list')")
     now = inst.sql(text)[0]
     inst.manage("migrate", "--database", "operator", "banking", "0045_recovery")
     was = inst.sql(text)[0]
     assert (now[0], was[0]) == (60, 59) and was[1] != now[1]
+    assert was[2] == "Earlier settings change proposals of the company, read only." and "settings_get" in now[2]  # UL-048
     inst.manage("migrate", "--database", "operator", "banking")
     assert inst.sql(text)[0] == now

@@ -31,7 +31,7 @@
 | 9 | The report of the reconciliation; 24 copied figures and a typed one | 24 computed again; the typed one attested |
 | 10 | The other company asks for the records of this one | Refused, with its own company and with this one |
 | 11 | The database is dropped; steps 1 to 17 from the set alone; both companies released | The same months, figures and trace; a second intake creates nothing |
-| 12 | The correction of the reconciliation forward, back and forward | The same function as before |
+| 12 | The correction of the reconciliation and the tool text forward, back and forward | The same function and text as before |
 
 ## 3. Known limits
 
@@ -39,7 +39,21 @@
 2. A month that was reconciled again after a correction before this change keeps its open entry until its inputs change. The user closes that entry with a reason, or imports the next ledger export and runs the month again.
 3. An entry dated more than 3 days from the bank line is not matched by the first rule. The line stays closed by the correction, as before, and the user closes the entry.
 4. The packets of the pages (WP-08), payroll, GST/HST and tax have their own tests and are not repeated in this run.
+5. Another entry of the same amount within 3 days, which has nothing to do with the correction, can open a bank line again that the correction had closed. This happens when the entry that corrected it is dated more than 3 days away. The user rejects the pair and closes the line with a reason. The month shows an open line; it never shows as complete by mistake.
 
-## 4. Builder evidence
+The review of WP-09b together with this packet left three limits of the drill:
 
-See the pull request for the commit, the commands and the results.
+6. When the drill passed but the mark in the database in use could not be written (a wrong address, for example), `finish --record` cannot be repeated, because the drill file is closed. The record beside the backup set is complete; the retention does not know that the set is proven. The user runs `finish` again from a copy of the drill file without its `result`.
+7. When a set is restored a second time within one drill, only step 17 must be repeated. The user repeats steps 12 to 16 as well, because their results belong to the first restored database.
+8. Step 16 passes with an empty folder. The answer shows the number of files of each company; a 0 means that nothing was checked.
+
+## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
+
+Builder evidence only, not independent testing. The continuous integration run of the pull request is the run of the whole suite in one piece at the pull request's head.
+
+The whole suite ran at `9ecbf12` in three parallel parts: 1,992 passed, 5 failed, 3 skipped. The 12 steps of this packet passed.
+
+- `test_rel_r1_nck.py`, `test_rel_r1_tck.py`, `test_rel_r1_lbl.py`, `test_rel_r1_rck.py`, the test of reversibility in each: they compare the tool texts of an early release with those of today, and UL-048 changed one. Corrected in the tests: `settings_change_list` joins the texts that a later packet changed. Step 12 of this packet now checks that text forward and back.
+- `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers`: it needs the whole suite in one run.
+
+After it the four tests and step 12 passed (5). The skipped tests need a Docker daemon (2) and a readable server log (1).
