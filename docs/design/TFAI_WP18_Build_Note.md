@@ -14,7 +14,7 @@
 - **Four tools**: `gst_prepare`, `gst_record`, `gst_method_set` and `gst_list`. The method and the records wait in Decisions when an AI host calls them; the web application acts at once.
 - **Worker**: the page GST/HST (`worker/src/gst_view.js`) in English and Chinese.
 - **Reports**: "GST-HST return to YYYY-MM-DD" in 40-CPA-Worksheets/YYYY and "12 HST continuity" in 50-Corp-Reports/YYYY, XLSX and PDF.
-- **Agent** (K4): no change. An upgrade to head 53 needs the database and the Worker only.
+- **Agent** (K4): no change. An upgrade to head 54 needs the database and the Worker only.
 
 ## 2. Design choices
 
