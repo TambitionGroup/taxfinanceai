@@ -60,9 +60,12 @@ def test_every_tool_web_operation_job_and_command_is_classified_and_none_files_p
     inv = inventory()
     assert inv["tools"] and inv["worker_routes"] and inv["harness_routes"] and inv["operator_commands"]
     # the only scheduled jobs are the two time triggers of the K4 backup agent (WP-09a; BDR §4, FU-7, D-07) and the
-    # one-off trigger of the K4 intake run that a signed wake-up creates (WP-02; FU-2, OD-046: on demand, no schedule)
-    assert set(inv["scheduled_jobs"]) == set(reg["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue", "agent-trigger:k4/intake.js:tfaiIntakeRun"}
-    assert {k: v["effect"] for k, v in reg["scheduled_jobs"].items()} == {"agent-trigger:k4/backup.js:tfaiBackupNight": "ADMINISTER", "agent-trigger:k4/backup.js:tfaiBackupContinue": "ADMINISTER", "agent-trigger:k4/intake.js:tfaiIntakeRun": "RECORD"}
+    # one-off trigger of the K4 intake run that a signed wake-up creates (WP-02; FU-2, OD-046: on demand, no schedule);
+    # and the daily run of the Worker for the tax calendar and its Todoist tasks (WP-11; FU-30 (4), D-09)
+    assert set(inv["scheduled_jobs"]) == set(reg["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue", "agent-trigger:k4/intake.js:tfaiIntakeRun",
+                                                                        "cron:0 10 * * *", "worker-scheduled:app.js"}
+    assert {k: v["effect"] for k, v in reg["scheduled_jobs"].items()} == {"agent-trigger:k4/backup.js:tfaiBackupNight": "ADMINISTER", "agent-trigger:k4/backup.js:tfaiBackupContinue": "ADMINISTER", "agent-trigger:k4/intake.js:tfaiIntakeRun": "RECORD",
+                                                                                   "cron:0 10 * * *": "RECORD", "worker-scheduled:app.js": "RECORD"}
     assert super_sql("SELECT count(*) FROM pg_extension WHERE extname IN ('pg_cron', 'pg_timetable')") == [(0,)]
     assert guard.check(inv, reg) == []
 
@@ -109,7 +112,9 @@ def test_an_injected_web_operation_with_a_payment_endpoint_fails_the_guard(boots
 def test_an_injected_scheduled_job_fails_the_guard(bootstrapped, tmp_path):
     root = copy_tree(tmp_path)
     conf = root / "worker" / "wrangler.toml"
-    conf.write_text(conf.read_text(encoding="utf-8") + '\n[triggers]\ncrons = ["0 3 * * *"]\n', encoding="utf-8")
+    text = conf.read_text(encoding="utf-8")
+    assert text.count('crons = ["0 10 * * *"]') == 1
+    conf.write_text(text.replace('crons = ["0 10 * * *"]', 'crons = ["0 10 * * *", "0 3 * * *"]'), encoding="utf-8")
     idx = root / "worker" / "src" / "index.js"
     idx.write_text(idx.read_text(encoding="utf-8") + "\n// synthetic injected entry\nexport const job = { async scheduled(e) {} };\n",
                    encoding="utf-8")

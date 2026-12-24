@@ -45,6 +45,20 @@ test('what waits is in the order of the work, each with its window, and nothing 
   assert.match(page(QUIET), /Everything that arrived is read/);
 });
 
+test('deadlines, payroll steps and invoice questions wait on Home too (WP-11, FU-62)', () => {
+  const due = (days, more = {}) => ({ rule: 'T2-RETURN', from: '2026-01-01', to: '2026-12-31', due: '2027-06-30', days, ...more });
+  const d = { ...D, deadlines: [due(20)], payroll: [{ code: 'TIMESHEET_WAITING', period_id: 'p', pay_date: '2026-12-31', employees: ['E1 <b>'] }],
+    invoices: [{ side: 'EXPENSE', fiscal_year: 2026, problems: 3 }, { side: 'INCOME', fiscal_year: 2026, problems: 1 }] };
+  assert.deepEqual(matters(d).map((m) => m.key), ['unread', 'readings', 'payroll', 'invoices', 'due', 'missing']);
+  assert.deepEqual(matters({ ...d, deadlines: [due(20), due(7)] }).map((m) => m.key).slice(0, 2), ['due', 'unread'], 'within a week: before the documents');
+  assert.equal(matters({ ...d, deadlines: [due(-1), due(3)] })[0].title, '1 deadline is late');
+  assert.equal(matters(d)[3].title, '4 questions about invoices are open');
+  const html = page({ ...d, deadlines: [due(5), { rule: 'REMITTANCE', from: '2026-11-01', to: '2026-11-30', due: '2026-12-15', days: -9 }] }, 'due');
+  assert.ok(html.includes('T2 return') && html.includes('Payroll remittance to the CRA') && html.includes('9 days late') && html.includes(`/app/c/${C.company_id}/calendar`));
+  assert.ok(page(d, 'payroll').includes('E1 &lt;b&gt;') && page(d, 'payroll').includes(`/app/c/${C.company_id}/payroll/p`));
+  assert.match(page(d, 'invoices'), /invoices\?side=EXPENSE&amp;year=2026#problems/);
+});
+
 test('the greeting follows the hour in Ontario', () => {
   assert.deepEqual(['2026-12-24T09:59:00Z', '2026-12-24T10:00:00Z', '2026-12-24T17:00:00Z', '2026-12-24T23:00:00Z'].map((t) => greeting(new Date(t))),
     ['Good evening.', 'Good morning.', 'Good afternoon.', 'Good evening.']);
@@ -95,10 +109,14 @@ test('a question is answered by a fixed rule, in both languages; without a rule 
 
 test('every matter and every answer has its Chinese', () => {
   const full = { ...D, night_backup: { completed_at: '2026-12-23T08:00:00Z' }, st: { ok: true, pending: { version_no: 3, unresolved: ['company/F-011', 'fiscal/F-051'], content: {}, impact: {} } },
-    intake: { ok: true }, n: { confirm: 1, exceptions: 1, decisions: 1 } };
+    intake: { ok: true }, n: { confirm: 1, exceptions: 1, decisions: 1 }, deadlines: [{ rule: 'T4', from: '2026-01-01', to: '2026-12-31', due: '2027-02-28', days: 9 },
+      { rule: 'REMITTANCE', from: '2026-11-01', to: '2026-11-30', due: '2026-12-15', days: -9 }], invoices: [{ side: 'EXPENSE', fiscal_year: 2026, problems: 1 }, { side: 'INCOME', fiscal_year: 2026, problems: 2 }],
+    payroll: [{ code: 'CALCULATE', period_id: 'p', pay_date: '2026-12-31', employees: ['E1'] }] };
   const x = { exceptions: { exceptions: [{ code: 'BALANCE_MISMATCH', risk: 'HIGH', subject_type: 'STATEMENT' }] } };
   const list = matters(full);
-  const pages = [...list.map((m) => page(full, m.key, x)), page({ ...QUIET, st: { ok: true } }, 'start'), page(QUIET), heroHtml(C, full, list, list[0]).html,
+  const some = (n, late) => ({ ...full, deadlines: Array(n).fill({ ...full.deadlines[0], days: late ? -1 : 9 }), payroll: Array(n).fill(full.payroll[0]), invoices: [{ ...full.invoices[0], problems: n }] });
+  const more = [some(1, true), some(1, false), some(2, true), some(2, false)].flatMap((d) => matters(d).filter((m) => ['due', 'payroll', 'invoices'].includes(m.key)).map((m) => page(d, m.key, x)));
+  const pages = [...more, ...list.map((m) => page(full, m.key, x)), page({ ...QUIET, st: { ok: true } }, 'start'), page(QUIET), heroHtml(C, full, list, list[0]).html,
     ...[full, QUIET].flatMap((d) => [...CHIPS.map(([k]) => k), 'month', 'fields', 'company'].map((k) => answer(k, 'July statement', { c: C, d, list, x }))), answer('free', 'x', { c: C, d: D, list, x })];
   assert.deepEqual([...new Set(pages.flatMap(untranslated))], []);
 });

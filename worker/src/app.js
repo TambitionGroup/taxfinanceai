@@ -9,6 +9,7 @@ import { localize } from './lang.js';
 import { frame, icon } from './look.js';
 import { handleMcp } from './mcp.js';
 import { sealer } from './sin.js';
+import { TODOIST_SECRET, calendarJob } from './todoist.js';
 import { handleWeb, pageLang } from './web.js';
 import { escapeHtml } from './util.js';
 
@@ -78,6 +79,8 @@ export function createWorker(deps = {}) {
   }
   let provider;
   let health = null;
+  // WP-11 (FU-61, FU-63): the daily run and the sync, on the backup module's login; the token goes to todoist.js only
+  const calendar = (ownEnv) => calendarJob({ query: makeBackupQuery(ownEnv), binding: bindingOf(ownEnv), token: String(ownEnv?.[TODOIST_SECRET] ?? '').trim(), fetchImpl, now });
 
   // H-03: {ok, schema_head, schema_range, bindings_ok, data_class} or a generic 503
   async function healthz(env) {
@@ -228,7 +231,8 @@ export function createWorker(deps = {}) {
       if (path === '/app' || path.startsWith('/app/')) {
         try {
           const res = await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env),
-            seal: sealer(workerEnv) });  // WP-14: the page can encrypt an employee's number, not open one
+            seal: sealer(workerEnv),  // WP-14: the page can encrypt an employee's number, not open one
+            sync: () => calendar(workerEnv).sync('USER') });  // WP-11: "Sync now"
           if (request.method === 'POST' && res.status < 400) wakers.get(env).desk();
           return res;
         } catch {
@@ -238,6 +242,14 @@ export function createWorker(deps = {}) {
       }
       if (path === '/register' && request.method === 'POST') return register(request, env, ctx);
       return provider.fetch(request, env, ctx);
+    },
+    // WP-11 (FU-61): once a day (wrangler.toml): the deadlines and reminders of every company, then the Todoist sync. The log
+    // lines go to the Owner's Drive as after any other change.
+    async scheduled(_event, workerEnv, ctx) {
+      const job = calendar(workerEnv);
+      await job.tick();
+      await job.sync('DAILY');
+      await waker(workerEnv, ctx).desk();
     },
   };
 }

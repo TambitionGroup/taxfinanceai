@@ -6,6 +6,8 @@ import { fixedPaths, field, impactHtml, keysOf, pathText, valuesOf, withEmpty } 
 import { settingsCheck } from './settings_check.js';
 import { decisionsHtml } from './decision_view.js';
 import { confirmRecordHtml } from './review_view.js';
+import { days, deadlineName } from './calendar_view.js';
+import { openHtml as payrollSteps } from './payroll_view.js';
 import { icon, money, when, words } from './look.js';
 import { escapeHtml as e } from './util.js';
 
@@ -22,7 +24,7 @@ export const GROUPS = { company: ['Company', 'company', 'settings'], documents: 
 export const goneOf = (y) => y.rows.map((r) => ({ name: r.name, data: r.data,
   months: r.months.filter((m) => m.state === 'MISSING').map((m) => m.month) })).filter((r) => r.months.length);
 
-export function matters({ st, n, docs, years, intake, proposals = [] }) {
+export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [] }) {
   const out = [];
   const add = (key, group, title) => out.push({ key, group, title });
   const cur = st.pending ?? st.accepted;
@@ -34,11 +36,20 @@ export function matters({ st, n, docs, years, intake, proposals = [] }) {
     if (st.pending) add('settings', 'company', `Settings version ${st.pending.version_no} waits for your confirmation`);
   }
   if (intake.ok && !intake.binding) add('agent', 'company', 'The automation agent is not connected yet');
+  // a deadline that is late or due within a week comes before the documents, a later one after them
+  const late = deadlines.filter((x) => x.days < 0).length;
+  const due = () => deadlines.length && add('due', 'company', late ? `${late} ${plural(late, 'deadline is', 'deadlines are')} late` : `${deadlines.length} ${plural(deadlines.length, 'deadline is', 'deadlines are')} in the next 30 days`);
+  const urgent = deadlines.some((x) => x.days <= 7);
+  if (urgent) due();
   if (docs.unread) add('unread', 'documents', `${docs.unread} ${plural(docs.unread, 'document is', 'documents are')} not read yet`);
   if (n.confirm) add('readings', 'figures', `${n.confirm} ${plural(n.confirm, 'reading waits', 'readings wait')} for your confirmation`);
   if (n.exceptions) add('problems', 'figures', `${n.exceptions} ${plural(n.exceptions, 'problem is', 'problems are')} open`);
   if (n.decisions) add('decisions', 'decisions', `${n.decisions} ${plural(n.decisions, 'decision waits', 'decisions wait')} for you`);
   if (proposals.length) add('proposals', 'decisions', `${proposals.length} ${plural(proposals.length, 'proposal waits', 'proposals wait')} for your approval`);
+  if (payroll.length) add('payroll', 'figures', `${payroll.length} ${plural(payroll.length, 'step of the payroll waits', 'steps of the payroll wait')} for you`);
+  const open = invoices.reduce((s, x) => s + x.problems, 0);
+  if (open) add('invoices', 'figures', `${open} ${plural(open, 'question about invoices is', 'questions about invoices are')} open`);
+  if (!urgent) due();
   const gone = years.reduce((s, y) => s + goneOf(y).reduce((k, r) => k + r.months.length, 0), 0);
   if (gone) add('missing', 'documents', `${gone} ${plural(gone, 'document has', 'documents have')} not arrived`);
   return st.accepted ? [...out.filter((m) => m.key !== 'fields'), ...out.filter((m) => m.key === 'fields')] : out;
@@ -173,6 +184,14 @@ export function matterHtml(m, d, x, c, csrf) {
     say.body = x.decision?.decisions?.length ? decisionsHtml({ ...x.decision, decisions: x.decision.decisions.slice(0, 1) }, cid, csrf).body : '';
   } else if (m.key === 'proposals') {
     say.body = x.proposalBody ?? '';
+  } else if (m.key === 'due') {
+    say.body = `<ul class="gone">${d.deadlines.slice(0, 8).map((x) => `<li>${deadlineName(x)}, <span>due ${e(x.due)}</span>, ${days(x.days)}</li>`).join('')}</ul>`
+      + `<p>You or the CPA hand everything in; this system never does.</p><div class="row">${link(`${at}/calendar`, 'Open the Calendar', 'calendar')}</div>`;
+  } else if (m.key === 'payroll') {
+    say.body = `${payrollSteps({ at: `${at}/payroll` }, d.payroll)}<div class="row">${link(`${at}/payroll`, 'Open the page Payroll', 'payroll')}</div>`;
+  } else if (m.key === 'invoices') {
+    say.body = `<p>The last check found them. Each has one answer, on the page Invoices.</p><ul class="gone">${d.invoices.map((x) => `<li><a href="${at}/invoices?side=${e(x.side)}&amp;year=${e(x.fiscal_year)}#problems">`
+      + `${x.side === 'INCOME' ? 'Invoices to customers' : 'Invoices from suppliers'}</a>, <span>Fiscal year ${e(x.fiscal_year)}</span>: <span>${e(x.problems)}</span></li>`).join('')}</ul>`;
   } else if (m.key === 'missing') {
     say.body = `${missingHtml(years)}<p>Put them into the Inbox folder of this company in Google Drive. ${free ? 'Then press the button and I bring them in.' : ''}</p><div class="row">`
       + `${free ? post('/app/intake/request', '', 'Process Inbox', 'play') : ''}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}</div>`;

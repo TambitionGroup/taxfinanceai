@@ -574,6 +574,13 @@ SHAPES = {
     "tfai_gst_method": {"effective_from": "2031-01-01", "method": "REGULAR", "category": None, "source_id": None, "reason": "Synthetic reason"},
     "tfai_gst_return": {"from_date": "2031-01-01", "to_date": "2031-03-31", "method": "REGULAR", "result": "{}", "result_sha256": "0" * 64},
     "tfai_gst_event": {"kind": "BALANCE", "from_date": None, "to_date": None, "day": "2031-01-01", "detail": "{}", "return_id": None, "source_id": None, "line_id": None, "void_id": None, "reason": "Synthetic reason"},
+    # WP-11 (FU-60 to FU-63)
+    "tfai_deadline": {"rule_id": "T2-RETURN", "period_key": "2031-12-31", "from_date": "2031-01-01", "to_date": "2031-12-31", "state": "OPEN", "why": None, "due": "2032-06-30",
+                      "rule_version": 1, "settings_version_no": 1, "note": "Synthetic note", "done_on": None, "done_by": None},
+    "tfai_deadline_change": {"deadline_id": 1, "version_no": 1, "new_state": "OPEN", "new_due": "2032-06-30", "rule_version": 1, "settings_version_no": 1, "reason": "Synthetic reason", "origin": "DAILY"},
+    "tfai_calendar_setting": {"remind_days": "{30,7,1}", "todoist": False},
+    "tfai_todo_link": {"deadline_id": 1, "state": "UNKNOWN"},
+    "tfai_todo_odd": {"task_id": "synthetic", "kind": "DUPLICATE", "deadline_id": 1},
 }
 
 

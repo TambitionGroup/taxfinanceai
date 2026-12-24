@@ -56,7 +56,10 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         # WP-17 FU-51 to FU-54: home, vehicle and mileage, K3 definer functions only
                         "tfai_cost_setting", "tfai_mileage_report",
                         # WP-18 FU-55 to FU-59: GST/HST, K3 definer functions only
-                        "tfai_gst_method", "tfai_gst_return", "tfai_gst_event"}
+                        "tfai_gst_method", "tfai_gst_return", "tfai_gst_event",
+                        # WP-11 FU-60 to FU-63: the tax calendar and its Todoist tasks, K3 definer functions only
+                        "tfai_deadline", "tfai_deadline_change", "tfai_calendar_setting", "tfai_todo_section", "tfai_todo_link", "tfai_todo_odd",
+                        "tfai_todo_state"}  # the last run of the sync, one row of the installation
 
 
 @pytest.fixture(scope="module")

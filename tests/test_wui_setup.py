@@ -60,4 +60,4 @@ def test_the_reverse_cancels_an_open_set_up_and_the_functions_come_back_unchange
     assert su.sql("SELECT state, closed_at IS NOT NULL FROM tfai_intake_request") == [("CANCELLED", True)]
     assert su.ok(su.users[0], "intake_request", company_id=su.companies[0])["state"] == "REQUESTED"
     su.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(su) == 54 and (_functions(su), su.sql(tools)) == here
+    assert _head(su) == 55 and (_functions(su), su.sql(tools)) == here

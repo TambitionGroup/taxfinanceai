@@ -461,4 +461,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_history_exists(cw
     assert i.sql("SELECT proname FROM pg_proc WHERE proname ~ '^tfai_(cost|office|vehicle|mileage|trip)_'") == []
     assert run(cw, "EXPENSE")["counts"]["documents"] > 0  # the checks of WP-13 still run
     i.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(i) == 54 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(i) == 55 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
