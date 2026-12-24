@@ -14,7 +14,7 @@
 - **Six tools**: `office_set`, `vehicle_set`, `vehicle_rate_set`, `mileage_record`, `cost_entry`, `cost_list`. The first five wait in Decisions when an AI host calls them; the web application acts at once.
 - **Worker**: the page Office and vehicle (`worker/src/costs_view.js`) and the new questions on the page Invoices, in English and Chinese.
 - **Reports**: 21 Office rent, 22 Utilities, 23 Vehicle parking and tolls, by fiscal year, XLSX and PDF.
-- **Agent** (K4): no change. An upgrade to head 52 needs the database and the Worker only.
+- **Agent** (K4): no change. An upgrade to head 53 needs the database and the Worker only.
 
 ## 2. Design choices
 
