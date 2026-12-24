@@ -49,7 +49,8 @@ BEGIN
       IF v_share IS NULL THEN v_share := public.tfai_office_share(p_company, 'RENT', m, m); END IF;
     ELSE
       v_total := (s ->> 'amount')::bigint;
-      v_tax := CASE WHEN v_reg AND (s ->> 'ontario_90')::boolean THEN round(v_total * 13 / 113::numeric) ELSE 0 END;  -- the allowance counts as tax included (Excise Tax Act s. 174)
+      -- the allowance counts as tax included (Excise Tax Act s. 174): 13/113 when at least 90% of the use is in Ontario, else 5/105 (CRA, GST/HST Memorandum 9-3)
+      v_tax := CASE WHEN NOT v_reg THEN 0 WHEN (s ->> 'ontario_90')::boolean THEN round(v_total * 13 / 113::numeric) ELSE round(v_total * 5 / 105::numeric) END;
       v_share := 100;
     END IF;
     v_cost := v_ans #>> '{COST:,answer}';

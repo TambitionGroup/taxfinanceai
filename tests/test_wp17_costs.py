@@ -392,6 +392,11 @@ def test_costs_the_company_pays_itself_are_not_owed_to_the_owner(cw):
     # the company pays the rent; the allowance for the owner's own car is always owed to the owner
     assert {(k[0], x["payment"]) for k, x in d.items()} == {("RENT", "NOT_CHECKED"), ("ALLOWANCE", "OWNER_PAID")} and d[("ALLOWANCE", "2026-01")]["value"] == 87600
     assert problems(r) == []  # the days after the report are asked for when that part of the year has ended
+    # 13/113 of the allowance is tax when at least 90 percent of the driving is in Ontario, else 5/105
+    assert d[("ALLOWANCE", "2026-01")]["itc"] == round(87600 * 13 / 113)
+    i.dok(co.owner, "vehicle_set", company_id=co.cid, **{**{k: v for k, v in CAR.items() if k != "accounts"}, "payer": "COMPANY", "ontario_90": False})
+    run(w, "EXPENSE")
+    assert uses(w)[("ALLOWANCE", "2026-01")]["itc"] == round(87600 * 5 / 105)
     at(i, datetime(2027, 1, 10, 15, 0, tzinfo=timezone.utc))
     missing = [p for p in run(w, "EXPENSE")["problems"] if p["code"] == "MILEAGE_MISSING"]
     assert [(p["date"], p["detail"].split(", ")[0]) for p in missing] == [("2026-02-01", "2026-02")]

@@ -35,6 +35,9 @@
 4. One vehicle at a time. Costs of a vehicle of the company are ordinary expense invoices, without a comparison of the two methods.
 5. The use of a bill is read from its words. A provider the system does not know stays an ordinary invoice until the user answers USE.
 6. The rates cover the provinces, not the territories.
+7. A month counts by the vehicle setting of its last day. After a change of the vehicle inside a month the user enters the difference as a cost.
+8. Kilometres driven with a vehicle of the company count towards the first 5,000 kilometres when the owner's vehicle is used again in the same calendar year, and the next allowance then pays for them. The case needs two changes of vehicle in one year.
+9. Two equal trips on one day in a file without times are counted once; the report on the mileage says so.
 
 ## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
 
@@ -47,3 +50,9 @@ Builder evidence only, not independent testing. The continuous integration run o
 |---|---|---|
 | `test_wp13_invoices.py` and `test_wp17_costs.py`: the migration goes back and forward | The tests named the wrong schema head after the reverse (52 instead of 51); the migration itself was right | The number is corrected; both modules passed when run again |
 | `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers` | It compares the markers of the whole suite and cannot pass when the suite runs in parts | Covered by the continuous integration run, which is one piece |
+
+## 5. Builder review of update 3, round 1 (2026-12-24)
+
+A second model read the six packets of update 3. This is part of the builder's work, not an independent review. Corrected in this packet, each with a test unless it says otherwise:
+
+- **Tax in the allowance.** With less than 90 percent of the driving in Ontario the allowance gave no credit, although 5/105 of it counts as GST (CRA, GST/HST Memorandum 9-3). It now does, as the page Office and vehicle says.
