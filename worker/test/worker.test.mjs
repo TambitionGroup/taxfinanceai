@@ -508,6 +508,42 @@ describe('H-2 §13 web approval application', () => {
     assert.equal((await pick('2', '/app/', { csrf: 'x' })).status, 403);
     assert.equal((await pick('2', '/app/', { csrf }, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status, 403);
   });
+  test('OD-110: the language buttons set the language for this browser, signed in or not; nothing else accepts the change', async () => {
+    const pick = (lang, back, headers = sameSite) => req(`/app/language?back=${encodeURIComponent(back)}`, { method: 'POST',
+      headers: { ...headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ lang }) });
+    const r = await pick('zh', `/app/c/${FX.company_id}/settings`);
+    assert.deepEqual([r.status, new URL(r.headers.get('location'), ORIGIN).pathname], [303, `/app/c/${FX.company_id}/settings`]);
+    const set = r.headers.getSetCookie()[0];
+    assert.match(set, /^__Host-tfai_g=zh; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000$/);
+    const zh = set.split(';')[0];
+    const out = await (await req('/app/', { headers: { cookie: zh } })).text();
+    assert.ok(out.includes('<html lang="zh-Hans">') && out.includes('用 Google 登录') && !out.includes('Sign in with Google'), out);
+    assert.ok((await (await req('/app/', { headers: { cookie: `${cookie}; ${zh}` } })).text()).includes('>首页<'), 'signed in');
+    // without a choice the browser's language decides; the choice wins over it
+    assert.ok((await (await req('/app/', { headers: { 'accept-language': 'zh-CN,zh;q=0.9' } })).text()).includes('<html lang="zh-Hans">'));
+    assert.ok((await (await req('/app/', { headers: { 'accept-language': 'zh-CN', cookie: '__Host-tfai_g=en' } })).text()).includes('<html lang="en">'));
+    assert.ok((await (await req('/app/', { headers: { cookie: '__Host-tfai_g="><b>' } })).text()).includes('<html lang="en">'));
+    for (const back of ['https://evil.example/', '//evil.example', '/app/../x', '/token']) {
+      assert.equal(new URL((await pick('zh', back)).headers.get('location'), ORIGIN).href, `${ORIGIN}/app/`, back);
+    }
+    assert.deepEqual((await pick('fr', '/app/')).headers.getSetCookie(), []);
+    assert.equal((await pick('zh', '/app/', { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status, 403);
+  });
+  test('OD-110: a question on Home is answered by rules from the records, and only from the form of the page', async () => {
+    const home = await (await req(`/app/?company=${FX.company_id}`, { headers: { cookie } })).text();
+    const csrf = home.match(/name="csrf" value="([^"]+)"/)[1];
+    const ask = (fields, headers = sameSite) => req('/app/ask', { method: 'POST',
+      headers: { cookie, ...headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf, company_id: FX.company_id, ...fields }) });
+    const safe = await (await ask({ ask: 'free', q: 'Do you pay or file anything?' })).text();
+    assert.ok(safe.includes('Do you pay or file anything?'), safe);
+    // a question no rule covers is handed over as words to copy; the text is shown as text
+    const free = await (await ask({ ask: 'free', q: 'Why is <b>tax</b> so high?' })).text();
+    assert.ok(free.includes('Why is &lt;b&gt;tax&lt;/b&gt; so high?') && !free.includes('<b>tax</b>') && free.includes('https://claude.ai/new'), free);
+    assert.equal((await ask({ q: 'x', csrf: 'x' })).status, 403);
+    assert.equal((await ask({ q: 'x' }, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status, 403);
+    const other = await (await ask({ ask: 'free', q: 'What waits for me?', company_id: '00000000-0000-4000-8000-000000000000' })).text();
+    assert.ok(!other.includes('name="company_id" value="00000000') && other.includes(`name="company_id" value="${FX.company_id}"`), 'only a company of the user');
+  });
   test('H2I-B06: a callback in another browser (or without the login cookie) is refused', async () => {
     for (const browser of ['__Host-tfai_l=another-browser', 'unrelated=1']) {
       const { cb } = await webSignIn(FX.owner_sub, { browser });
@@ -517,8 +553,13 @@ describe('H-2 §13 web approval application', () => {
   });
   test('the Owner sees pending proposals as text and approves exactly the version shown', async () => {
     const [p1, p2] = FX.proposals;
-    const list = await (await req('/app/', { headers: { cookie } })).text();
-    assert.ok(list.includes(`/app/p/${FX.company_id}/${p1}`) && list.includes(`/app/p/${FX.company_id}/${p2}`), list);
+    // OD-110: Home shows the first one with its buttons and leads to the other
+    const list = await (await req(`/app/?company=${FX.company_id}&on=proposals`, { headers: { cookie } })).text();
+    const shown = [p1, p2].filter((p) => list.includes(`name="proposal_id" value="${p}"`));
+    const linked = [p1, p2].filter((p) => list.includes(`/app/p/${FX.company_id}/${p}`));
+    assert.deepEqual([...shown, ...linked].sort(), [p1, p2].sort(), list);
+    assert.equal(shown.length, 1);
+    assert.ok(!list.includes('<b>Synthetic'));
     const page = await (await req(`/app/p/${FX.company_id}/${p1}`, { headers: { cookie } })).text();
     assert.ok(page.includes('&lt;b&gt;Synthetic&lt;/b&gt; chair &amp; &quot;desk&quot;'), page);
     assert.ok(!page.includes('<b>Synthetic'));

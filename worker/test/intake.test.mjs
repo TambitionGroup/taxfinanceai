@@ -148,7 +148,7 @@ test('the Inbox view: status from intake_status, untrusted names escaped, button
   assert.ok(html.includes('CO-A &lt;Synthetic&gt;') && html.includes('&lt;img src=x onerror=alert(1)&gt;.pdf'));
   assert.ok(!html.includes('<img'));
   assert.ok(html.includes('Not registered yet') && html.includes('drive_root_request'));
-  const inputs = [...html.matchAll(/<input ([^>]*)>/g)].map((x) => x[1]);
+  const inputs = [...html.slice(html.indexOf('<div class="body">')).matchAll(/<input ([^>]*)>/g)].map((x) => x[1]);
   assert.ok(inputs.length > 0 && inputs.every((i) => /^type="hidden" /.test(i)), inputs.join('\n'));
   assert.ok(html.includes('action="/app/intake/cancel"') && !html.includes('action="/app/intake/request"'));
   assert.ok(!html.includes('/app/intake/bind'));  // already bound

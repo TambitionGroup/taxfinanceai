@@ -84,7 +84,7 @@ function input(path, id, value, state, fixed) {
 
 const LATER = 'Needed';
 
-function field(path, id, form, prov) {
+export function field(path, id, form, prov) {
   const [kind, text] = form.state[path] ?? ['none', ''];
   const p = kind === 'ok' && !form.touched ? PROVENANCE[prov?.[path]?.state] : null;
   const msg = text || (kind === 'ok' ? `Accepted${p ? `, ${p}` : ''}.` : kind === 'later' ? LATER : '');
@@ -106,7 +106,7 @@ export function valuesOf(content) {
   return out;
 }
 
-function fixedPaths(values, accepted) {
+export function fixedPaths(values, accepted) {
   const fixed = new Set();
   (accepted?.accounts ?? []).forEach((a) => ['F-061', 'F-063', 'F-064'].forEach((id) => {
     if (a[id] !== undefined) fixed.add(`accounts/${a.account_id}/${id}`);
@@ -123,7 +123,7 @@ function fixedPaths(values, accepted) {
 }
 
 // every path the page shows, so that the check knows the empty fields as well
-function withEmpty(values, periods, accounts) {
+export function withEmpty(values, periods, accounts) {
   const all = {};
   for (const s of SECTIONS) for (const id of s.fields) all[`${s.key}/${id}`] = '';
   for (const k of [...periods, 'new']) for (const id of PERIOD_FIELDS) all[`fiscal/periods/${k}/${id}`] = '';
@@ -131,7 +131,7 @@ function withEmpty(values, periods, accounts) {
   return { ...all, ...values };
 }
 
-const keysOf = (values, prefix) => [...new Set(Object.keys(values).filter((p) => p.startsWith(prefix))
+export const keysOf = (values, prefix) => [...new Set(Object.keys(values).filter((p) => p.startsWith(prefix))
   .map((p) => p.slice(prefix.length).split('/')[0]))].filter((k) => k !== 'new');
 
 // The name of a field path for a list: "Business number (BN9)", "Chequing CAD: Opening baseline date"
@@ -152,7 +152,7 @@ export function recordsLocation(content) {
   return { items, required: outside && !p['F-028'], arrangement: p['F-028'] ?? null };
 }
 
-function impactHtml(impact, values) {
+export function impactHtml(impact, values) {
   if (!impact) return '';
   const li = (title, xs, f) => (xs?.length ? `<h3>${title}</h3><ul>${xs.map((x) => `<li>${f(x)}</li>`).join('')}</ul>` : '');
   return li('Changed fields', impact.changed, (x) => escapeHtml(pathText(x, values)))
