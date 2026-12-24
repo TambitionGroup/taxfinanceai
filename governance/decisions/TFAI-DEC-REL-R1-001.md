@@ -102,6 +102,7 @@ The paragraphs above and the next one authorize nothing by themselves; the autho
 | 2026-12-24 02:18 | Reported that the production step of UL-023 was run | The builder confirmed it through the connector: a list sent as text is now read, and a malformed one is refused with its own code. Production is the database of `cf7cb65` (schema head 44) with the Worker of `63f58e1`: Deployed, not accepted |
 | 2026-12-24 02:18 | A button with three styles; no further review of the styles; the builder decides on the third | OD-083; PR #80 |
 | 2026-12-24 02:21 | Decision card: "no rehearsal, prepare to go live directly" | No QA run and no rollback rehearsal for update 2. Not a production authorization |
-| 2026-12-24 04:31 | Merged PR #80 (merge `506fdf0`) | Schema head 48: the release commit of update 2. CI at its head `c35a57b`: 1757 passed, 5 skipped. Not deployed; the authorization of plan TFAI-DEPLOY-R1-004 is open |
+| 2026-12-24 04:31 | Merged PR #80 (merge `506fdf0`) | Schema head 48: the release commit of update 2. CI at its head `c35a57b`: 1757 passed, 5 skipped. Not deployed at that time |
+| 2026-12-24 04:39 | In Chinese (translated): "I authorize updating the production environment by TFAI-DEPLOY-R1-004 rev 0.3 (commit 2c3ec2d): database 44 to 48, Worker to 506fdf0. I know that there was no QA, no rollback rehearsal and no independent review, and accept this risk." | Production authorization of update 2 (gate V-6); it covers this plan and this release commit only. The Owner runs the script |
 
 Update 2 (Worker `63f58e1` and database head 44 to schema head 48) has a proposed plan, `release/R1/TFAI_R1_Update2_Deployment_Plan.md`. No independent review of PR #77 to #80 was made, and none is claimed. **Update 2 is not authorized.**

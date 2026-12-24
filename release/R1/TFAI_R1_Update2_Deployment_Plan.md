@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-004, revision 0.3 (2026-12-24) |
-| Status | PROPOSED. It authorizes nothing: production needs the Owner's written authorization of this plan (gate V-6) |
+| Document | TFAI-DEPLOY-R1-004, revision 0.3 (2026-12-24; status entries updated after the authorization) |
+| Status | AUTHORIZED by the Owner on 2026-12-24 04:39 UTC (gate V-6); not executed yet |
 | What it deploys | `506fdf0` on main (merge of PR #80): PR #77 (`63f58e1`, UL-023, already in production by TFAI-DEPLOY-R1-003), PR #78 (`975a4f9`, walkthrough corrections and the new look, schema head 45), PR #79 (`7282127`, Inbox folders by year and kind, schema head 46; company set-up in one step, schema head 47) and PR #80 (style button; payroll folders left alone, schema head 48). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, sections 19 to 24 |
 | From, to | Schema head 44 to **48**. The database is the one of `cf7cb65`, the running Worker the one of `63f58e1` (UL-023, live since 2026-12-24) |
 | Procedures used | `release/upgrade.md`; the plan of update 1 (`release/R1/TFAI_R1_Update1_Deployment_Plan.md`) for everything this plan does not change |
@@ -35,7 +35,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 | V-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. WAIVED by the Owner on the decision card of 2026-12-24 02:21 UTC: "no rehearsal, prepare to go live directly". Remaining risk: the first run of this script on a real Neon project is the production run; the rollback R-2 is tested only on local PostgreSQL |
 | V-4 | Independent review of PR #77 to #80 | NOT_EXECUTED. None is claimed. The authorization V-6 names it as accepted |
 | V-5 | The backup set of the night before is COMPLETE | Read 2026-12-24 04:33 UTC: the set of 2026-12-23 is COMPLETE. It was made before the Owner's records were entered; those are in the archive and the retained branch that step 4 makes, and in the set of the next night when the update runs after it |
-| V-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | Open |
+| V-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | GIVEN 2026-12-24 04:39 UTC for revision 0.3 at `2c3ec2d` (decision record TFAI-DEC-REL-R1-001) |
 
 NOT_EXECUTED anywhere: the new intake script against a real Google Drive; a real AI host with the new tool.
 
