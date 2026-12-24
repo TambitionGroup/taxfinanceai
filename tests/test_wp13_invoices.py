@@ -1,6 +1,7 @@
 """WP-13, K3: invoices (FU-47 to FU-50; TFAI-DEC-R1B-002; schema head 51). One synthetic company with a fiscal year of expense
 and income invoices, its ledger exports, statements and ageing. Every expected figure is written here by hand; the control total
 is added up a second time from the export itself. Synthetic data only."""
+import json
 import uuid
 from decimal import Decimal as D
 
@@ -197,6 +198,24 @@ def test_one_command_registers_checks_and_reconciles_the_expense_invoices(iw):
 
 @pytest.mark.req("AR-001")
 @pytest.mark.req("AR-004")
+@pytest.mark.req("AR-008")
+@pytest.mark.req("AP-010")
+def test_parts_never_come_to_more_than_the_invoice(iw):
+    """A second payment of the same customer that is for something else does not raise the value or the tax of the invoice."""
+    a, b, c = (str(uuid.uuid4()) for _ in range(3))
+    doc_ = {"id": a, "party": "Acme Industrial", "pkey": "ACMEINDUSTRIAL", "nkey": "2001", "issue": "2026-03-01", "due": "2026-03-31", "cur": "CAD", "total": 113000, "fx": 1, "dup": False, "owner_paid": False}
+    row = lambda i, day, amt: {"id": i, "date": day, "descr": "ACME INDUSTRIAL PAYMENT", "cur": "CAD", "amt": amt, "fcur": None, "famt": None, "val": amt, "account": "x", "account_id": a}  # noqa: E731
+    match = lambda lines, ans=(): iw["inst"].sql("SELECT tfai_invoice_match_bank('INCOME', %s, %s, %s)", [json.dumps([doc_]), json.dumps(lines), json.dumps(list(ans))])[0][0][a]  # noqa: E731
+    m = match([row(b, "2026-04-02", 90000), row(c, "2026-05-10", 56500)])
+    assert (m["how"], m["lines"], m["settled"], m["value"]) == ("PART", [b], 90000, None)
+    m = match([row(b, "2026-04-02", 90000), row(c, "2026-05-10", 20000)])
+    assert (m["how"], m["lines"], m["settled"], m["value"]) == ("PART", [b, c], 110000, None)
+    # lines the user chose: the money above the invoice is not part of its value
+    yes = [{"subject": f"DOC:{a}", "question": "BANK_LINE", "target": t, "answer": "ACCEPT"} for t in (b, c)]
+    m = match([row(b, "2026-04-02", 90000), row(c, "2026-05-10", 56500)], yes)
+    assert (m["how"], m["settled"], m["value"]) == ("ACCEPTED", 113000, 113000)
+
+
 @pytest.mark.req("AR-008")
 def test_the_income_invoices_are_checked_against_the_ledger_the_bank_and_their_own_numbers(iw):
     w = iw
