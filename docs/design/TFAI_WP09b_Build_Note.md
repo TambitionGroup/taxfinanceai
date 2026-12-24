@@ -32,6 +32,15 @@
 6. Google documents in an Inbox have no bytes in a local copy. They are counted and not checked.
 7. A set can be restored only with the release that made it. The release must stay available as a Git tag.
 
-## 4. Builder evidence
+## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
 
-See the pull request for the commit, the commands and the results.
+Builder evidence only, not independent testing. The continuous integration run of the pull request is the run of the whole suite in one piece at the pull request's head.
+
+The whole suite ran at `aa13ba8` in three parallel parts: 1,983 passed, 2 failed, 3 skipped.
+
+- `test_b03_membership.py::test_clean_install_security_catalog`: two new functions set a time zone, and the rule of the catalogue allows the search path only. Corrected: the functions give times in UTC themselves.
+- `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers`: it needs the whole suite in one run.
+
+After it, WP-10 found that the drill could not be finished once every company was released, because the installation is then a normal one. Corrected in `operations/recovery_run.py`; `tests/test_wp10_end_to_end.py` releases both companies and finishes the drill.
+
+After both corrections `test_b03_membership.py` and `test_wp09b_recovery.py` passed (31). The skipped tests need a Docker daemon (2) and a readable server log (1).

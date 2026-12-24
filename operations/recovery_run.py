@@ -150,13 +150,15 @@ class Target:
         self.db.read_only = True
         self.cur = self.db.cursor()
         try:
+            self.cur.execute("SET TimeZone TO 'UTC'")
             self.config = ask(self.cur, "SELECT public.tfai_op_recovery_config()")
             self.config["backup_key"] = ask(self.cur, "SELECT EXISTS (SELECT 1 FROM tfai_bk.backup_key WHERE active)")
         except psycopg.Error as exc:
             self.db.close()
             raise RecoverError(recover._k3_error(exc)) from None
         inst = self.config["instance"] or {}
-        if inst.get("mode") != "RESTORED_QUARANTINE":
+        # after the release of the last company the mode is NORMAL again: step 17 and the later ones still read it
+        if not (inst.get("restored_at") and inst.get("backup_id")):
             self.db.close()
             raise RecoverError("E-RECOVER-TARGET: the target database is not a restored installation")
         if self.drill and inst["backup_id"] != self.drill.rec["set_id"]:

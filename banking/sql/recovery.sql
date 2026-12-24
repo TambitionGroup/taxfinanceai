@@ -76,7 +76,6 @@ $fn$;
 CREATE FUNCTION public.tfai_op_recovery_compute(p_company uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
-SET "TimeZone" = 'UTC'
 AS $fn$
   WITH st AS (
     SELECT s.id, s.balance_state = CASE WHEN s.opening_minor + x.moved = s.closing_minor THEN 'BALANCED' ELSE 'BALANCE_FAILED' END AND s.computed_closing_minor = s.opening_minor + x.moved AS same
@@ -111,7 +110,6 @@ $fn$;
 CREATE FUNCTION public.tfai_op_recovery_lineage(p_company uuid, p_n integer, p_ids uuid[] DEFAULT NULL) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
-SET "TimeZone" = 'UTC'
 AS $fn$
   WITH pick AS (
     SELECT l.*, EXISTS (SELECT 1 FROM public.tfai_proposal p JOIN public.tfai_confirmation c ON c.company_id = p.company_id AND c.proposal_id = p.id
@@ -126,7 +124,7 @@ AS $fn$
                           'sha256', encode(sha256(convert_to(jsonb_build_array(st.account_id, st.period_start, st.period_end, st.opening_minor, st.closing_minor, st.currency, st.balance_state)::text, 'UTF8')), 'hex')),
            'event_id', l.economic_event_id,
            'proposals', (SELECT coalesce(jsonb_agg(jsonb_build_object('proposal_id', p.id, 'version_no', v.version_no, 'content_sha256', v.content_sha256,
-                                   'approvals', (SELECT coalesce(jsonb_agg(jsonb_build_object('approval_id', c.id, 'decision', c.decision, 'content_sha256', c.content_sha256, 'by', c.actor_id, 'at', c.created_at) ORDER BY c.created_at, c.id), '[]')
+                                   'approvals', (SELECT coalesce(jsonb_agg(jsonb_build_object('approval_id', c.id, 'decision', c.decision, 'content_sha256', c.content_sha256, 'by', c.actor_id, 'at', to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) ORDER BY c.created_at, c.id), '[]')
                                                    FROM public.tfai_confirmation c WHERE c.company_id = v.company_id AND c.proposal_id = v.proposal_id AND c.version_no = v.version_no)) ORDER BY p.id, v.version_no), '[]')
                            FROM public.tfai_proposal p JOIN public.tfai_proposal_version v ON v.company_id = p.company_id AND v.proposal_id = p.id
                           WHERE p.company_id = l.company_id AND p.economic_event_id = l.economic_event_id)) ORDER BY l.id), '[]')
