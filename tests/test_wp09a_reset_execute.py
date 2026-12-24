@@ -581,6 +581,8 @@ SHAPES = {
     "tfai_calendar_setting": {"remind_days": "{30,7,1}", "todoist": False},
     "tfai_todo_link": {"deadline_id": 1, "state": "UNKNOWN"},
     "tfai_todo_odd": {"task_id": "synthetic", "kind": "DUPLICATE", "deadline_id": 1},
+    # WP-15 (FU-64)
+    "tfai_register_entry": {"kind": "PAYEE", "version_no": 1, "state": "ACTIVE", "content": '{"name": "Synthetic", "t4a": "NO"}', "source_id": None, "reason": "Synthetic reason"},
 }
 
 

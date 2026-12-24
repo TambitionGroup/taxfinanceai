@@ -119,7 +119,7 @@ DROP FUNCTION
   public.tfai_register_parties(uuid, text, uuid), public.tfai_register_payees(uuid, int), public.tfai_register_rhythm(int[]), public.tfai_register_recurring(uuid, date),
   public.tfai_register_cra(uuid, text, date), public.tfai_register_results(uuid, date, date), public.tfai_register_month_known(uuid, date),
   public.tfai_register_cash(uuid, date), public.tfai_register_forecast(uuid), public.tfai_register_account_gaps(uuid, public.tfai_fiscal_period),
-  public.tfai_register_files(uuid), public.tfai_register_problems(uuid, public.tfai_fiscal_period),
+  public.tfai_register_files(uuid), public.tfai_register_documents(uuid), public.tfai_register_problems(uuid, public.tfai_fiscal_period),
   public.tfai_register_json(uuid, public.tfai_register_entry, public.tfai_fiscal_period), public.tfai_register_list_do(uuid, bigint, jsonb),
   public.tfai_register_word(text), public.tfai_register_spec(uuid, public.tfai_fiscal_period, text, text[], jsonb, jsonb), public.tfai_register_file(uuid, uuid),
   public.tfai_register_account_sheet(uuid, public.tfai_fiscal_period, text), public.tfai_report_assets(uuid, int, public.tfai_fiscal_period),

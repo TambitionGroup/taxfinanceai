@@ -487,6 +487,16 @@ AS $fn$
    WHERE s.company_id = p_company AND k.kind IN ('TAX_SLIP', 'CRA_REPORT') ORDER BY s.uploaded_at DESC, s.id LIMIT 200
 $fn$;
 
+-- every file an entry can name as its document, for the form of the page; the payroll folder is not offered
+CREATE FUNCTION public.tfai_register_documents(p_company uuid) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('source_id', q.id, 'name', q.name, 'folder', q.kind, 'day', q.day)) ORDER BY q.day DESC, q.id), '[]'::jsonb)
+    FROM (SELECT s.id, s.original_filename AS name, s.uploaded_at::date AS day, CASE WHEN s.kind = 'CRA_REPORT' THEN 'CRA_REPORT' ELSE public.tfai_source_folder_kind(p_company, s.id) END AS kind
+            FROM public.tfai_source_record s WHERE s.company_id = p_company ORDER BY s.uploaded_at DESC, s.id LIMIT 600) q WHERE coalesce(q.kind, '') <> 'TIMESHEET_PAYROLL'
+$fn$;
+
 CREATE FUNCTION public.tfai_register_problems(p_company uuid, per public.tfai_fiscal_period) RETURNS SETOF jsonb
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -586,6 +596,7 @@ BEGIN
     'files', (SELECT coalesce(jsonb_agg(jsonb_build_object('source_id', f.source_id, 'name', f.name, 'folder', f.folder, 'day', f.uploaded, 'used', f.used)), '[]'::jsonb) FROM public.tfai_register_files(p_company) f),
     'accounts', (SELECT coalesce(jsonb_agg(jsonb_build_object('account', a.account, 'name', a.name) ORDER BY a.account), '[]'::jsonb) FROM public.tfai_invoice_roles(p_company) a),
     'fields', (SELECT jsonb_object_agg(q.kind, q.f) FROM (SELECT f.kind, jsonb_agg(jsonb_build_object('field', f.field, 'spec', f.spec, 'required', f.required) ORDER BY f.n) AS f FROM public.tfai_register_fields() f GROUP BY f.kind) q),
-    'boxes', (SELECT jsonb_agg(jsonb_build_object('slip', b.slip, 'box', b.box, 'title', b.title, 'role', b.role) ORDER BY b.slip, b.box) FROM public.tfai_register_boxes() b));
+    'boxes', (SELECT jsonb_agg(jsonb_build_object('slip', b.slip, 'box', b.box, 'title', b.title, 'role', b.role) ORDER BY b.slip, b.box) FROM public.tfai_register_boxes() b))
+    || CASE WHEN p ->> 'documents' = 'true' THEN jsonb_build_object('documents', public.tfai_register_documents(p_company)) ELSE '{}'::jsonb END;
 END
 $fn$;

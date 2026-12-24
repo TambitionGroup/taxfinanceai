@@ -571,7 +571,7 @@ Both reports are management estimates and are marked so.
 
 ### FU-72 Page, tools and problems
 
-**Page Registers**, one per company, in English and Chinese. For the chosen fiscal year: the open questions first, then one part per kind with its entries and a form for a new one, files in 25-Tax-Form and 29-CRA-Notices that no entry names, and proposals from the invoices. Fields: F-219 onward of the companion field rule table.
+**Page Registers**, one per company, in English and Chinese. For the chosen fiscal year: the open questions first, then one part per kind with its entries and a form for a new one, files in 25-Tax-Form and 29-CRA-Notices that no entry names, and proposals from the invoices. A document is chosen from the files the company already has; files of the payroll folder are not offered. After a refusal the form opens again with what was typed. Fields: F-219 to F-312 of the companion field rule table.
 
 **Tools.** `register_set` takes a batch and waits for the confirmation of the user when an AI host proposes it. `register_list` reads. The reports are ordered with `output_request` like the others.
 

@@ -378,23 +378,25 @@ BEGIN
     FROM public.tfai_account a CROSS JOIN LATERAL public.tfai_recon_statements(p_company, a.id) s JOIN public.tfai_txn_line t ON t.company_id = p_company AND t.statement_id = s.id
     CROSS JOIN LATERAL public.tfai_recon_fx(p_company, t.id, f, (public.tfai_recon_rules_current(p_company)).fx_rates) v LEFT JOIN public.tfai_currency c ON c.code = v ->> 'txn_currency'
    WHERE a.company_id = p_company AND a.kind IN ('BANK', 'CARD') AND t.posted_on BETWEEN per.start_date AND per.end_date AND t.duplicate_of_id IS NULL AND v IS NOT NULL;
-  SELECT coalesce(jsonb_agg(jsonb_build_object('side', q.side, 'd', x, 'paid', p.v) ORDER BY x ->> 'issue', x ->> 'party'), '[]'::jsonb) INTO d
+  -- the value of the invoice check is the settled amount once an invoice is paid; the difference needs the value at the rate of the invoice day
+  SELECT coalesce(jsonb_agg(jsonb_build_object('side', q.side, 'd', x, 'paid', p.v, 'value', round((x ->> 'total')::numeric * (x #>> '{rate,rate}')::numeric * 100 / power(10::numeric, c.exponent))) ORDER BY x ->> 'issue', x ->> 'party'), '[]'::jsonb) INTO d
     FROM unnest('{EXPENSE,INCOME}'::text[]) q (side) CROSS JOIN LATERAL jsonb_array_elements((public.tfai_invoice_latest(p_company, q.side, per.id)).result -> 'documents') x
-    CROSS JOIN LATERAL (SELECT CASE WHEN x ->> 'payment' = 'PAID' THEN sum((y ->> 'cad')::bigint) END AS v FROM jsonb_array_elements(x -> 'paid') y) p WHERE x ->> 'cur' <> f AND x ->> 'payment' <> 'NOT_NEEDED';
+    CROSS JOIN LATERAL (SELECT CASE WHEN x ->> 'payment' = 'PAID' THEN sum((y ->> 'cad')::bigint) END AS v FROM jsonb_array_elements(x -> 'paid') y) p
+    LEFT JOIN public.tfai_currency c ON c.code = x ->> 'cur' WHERE x ->> 'cur' <> f AND x ->> 'payment' <> 'NOT_NEEDED';
   IF l = '[]'::jsonb AND d = '[]'::jsonb THEN RETURN NULL; END IF;
   RETURN public.tfai_register_spec(p_company, per, 'Foreign currency', ARRAY['The amount settled on the statement wins over a published rate. A line without a rate is listed; no rate is filled in.', 'An exchange difference is shown for an invoice that is fully paid: a plus is a gain for an invoice you issued and a loss for a bill.'],
     jsonb_build_array(
       public.tfai_cost_sheet('Statement lines', 'Date:DATE|Account:TEXT|Description:TEXT|Direction:TEXT|Currency:TEXT|Amount:DECIMAL|Rate:DECIMAL|Day of the rate:DATE|Source of the rate:TEXT|Value in CAD:MONEY',
         (SELECT coalesce(jsonb_agg(jsonb_build_array(x -> 'day', x -> 'acc', x -> 'descr', CASE WHEN (x ->> 'out')::boolean THEN 'Out' ELSE 'In' END, x #> '{x,txn_currency}', public.tfai_minor_decimal((x #>> '{x,txn_minor}')::bigint, x #>> '{x,txn_currency}'), trim_scale((x ->> 'rate')::numeric)::text, coalesce(x #> '{x,rate_date}', x -> 'day'),
-           CASE x #>> '{x,basis}' WHEN 'STATEMENT_SETTLEMENT' THEN 'Amount in CAD on the statement' WHEN 'SETTLEMENT_EVIDENCE' THEN 'Recorded settlement' WHEN 'RATE_RULE' THEN coalesce(x #>> '{x,source}', 'Recorded rate') ELSE 'No rate' END, x #> '{x,value_minor}') ORDER BY n), '[]'::jsonb) FROM jsonb_array_elements(l) WITH ORDINALITY z (x, n))),
+           CASE x #>> '{x,basis}' WHEN 'STATEMENT_SETTLEMENT' THEN 'Amount in CAD on the statement' WHEN 'SETTLEMENT_EVIDENCE' THEN 'Recorded settlement' WHEN 'RATE_RULE' THEN coalesce(x #>> '{x,source}', 'Recorded rate') || CASE WHEN (x #>> '{x,rate_date}')::date < (x ->> 'day')::date - 4 THEN '. Too old for this day: record the rate of the day' ELSE '' END ELSE 'No rate' END, x #> '{x,value_minor}') ORDER BY n), '[]'::jsonb) FROM jsonb_array_elements(l) WITH ORDINALITY z (x, n))),
       public.tfai_cost_sheet('Invoices', 'Date:DATE|Side:TEXT|Party:TEXT|Number:TEXT|Currency:TEXT|Amount:DECIMAL|Rate:DECIMAL|Value in CAD:MONEY|Settled in CAD:MONEY|Exchange difference:MONEY+|Status:TEXT',
         (SELECT coalesce(jsonb_agg(jsonb_build_array(x #> '{d,issue}', CASE x ->> 'side' WHEN 'INCOME' THEN 'Issued' ELSE 'Received' END, x #> '{d,party}', coalesce(x #>> '{d,number}', ''), x #> '{d,cur}', public.tfai_minor_decimal((x #>> '{d,total}')::bigint, x #>> '{d,cur}'),
-           trim_scale(round((x #>> '{d,value}')::numeric / 100 / nullif((x #>> '{d,total}')::numeric / power(10::numeric, c.exponent), 0), 6))::text, x #> '{d,value}', x -> 'paid', (x ->> 'paid')::bigint - (x #>> '{d,value}')::bigint, CASE WHEN x #>> '{d,value}' IS NULL THEN 'No rate' ELSE public.tfai_register_word(x #>> '{d,payment}') END) ORDER BY n), '[]'::jsonb)
-           FROM jsonb_array_elements(d) WITH ORDINALITY z (x, n) LEFT JOIN public.tfai_currency c ON c.code = x #>> '{d,cur}')),
+           trim_scale((x #>> '{d,rate,rate}')::numeric)::text, x -> 'value', x -> 'paid', (x ->> 'paid')::bigint - (x ->> 'value')::bigint, CASE WHEN x ->> 'value' IS NULL THEN 'No rate' ELSE public.tfai_register_word(x #>> '{d,payment}') END) ORDER BY n), '[]'::jsonb)
+           FROM jsonb_array_elements(d) WITH ORDINALITY z (x, n))),
       public.tfai_cost_sheet('Without a rate', 'Date:DATE|What:TEXT|Currency:TEXT|Amount:DECIMAL',
         (SELECT coalesce(jsonb_agg(jsonb_build_array(q.a, q.b, q.c, q.d) ORDER BY q.a, q.b), '[]'::jsonb) FROM (
            SELECT x ->> 'day' a, x ->> 'descr' b, x #>> '{x,txn_currency}' c, public.tfai_minor_decimal((x #>> '{x,txn_minor}')::bigint, x #>> '{x,txn_currency}') d FROM jsonb_array_elements(l) x WHERE x #>> '{x,value_minor}' IS NULL
-           UNION ALL SELECT x #>> '{d,issue}', concat_ws(' ', x #>> '{d,party}', x #>> '{d,number}'), x #>> '{d,cur}', public.tfai_minor_decimal((x #>> '{d,total}')::bigint, x #>> '{d,cur}') FROM jsonb_array_elements(d) x WHERE x #>> '{d,value}' IS NULL) q))),
+           UNION ALL SELECT x #>> '{d,issue}', concat_ws(' ', x #>> '{d,party}', x #>> '{d,number}'), x #>> '{d,cur}', public.tfai_minor_decimal((x #>> '{d,total}')::bigint, x #>> '{d,cur}') FROM jsonb_array_elements(d) x WHERE x ->> 'value' IS NULL) q))),
     '[{"figure": "Value in CAD", "sources": "The statements, recorded settlements and rates", "rule": "OD-074 and OD-075: the rate of the transaction date, the last business day before it for weekends and holidays"},
       {"figure": "Exchange difference", "sources": "Invoice check of the year", "rule": "Functional design R1b, FU-70: settled value less value on the day of the invoice"}]'::jsonb);
 END
@@ -588,7 +590,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_register_parties(uuid, text, uuid), public.tfai_register_payees(uuid, int), public.tfai_register_rhythm(int[]), public.tfai_register_recurring(uuid, date),
   public.tfai_register_cra(uuid, text, date), public.tfai_register_results(uuid, date, date), public.tfai_register_month_known(uuid, date),
   public.tfai_register_cash(uuid, date), public.tfai_register_forecast(uuid), public.tfai_register_account_gaps(uuid, public.tfai_fiscal_period),
-  public.tfai_register_files(uuid), public.tfai_register_problems(uuid, public.tfai_fiscal_period),
+  public.tfai_register_files(uuid), public.tfai_register_documents(uuid), public.tfai_register_problems(uuid, public.tfai_fiscal_period),
   public.tfai_register_json(uuid, public.tfai_register_entry, public.tfai_fiscal_period), public.tfai_register_list_do(uuid, bigint, jsonb),
   public.tfai_register_word(text), public.tfai_register_spec(uuid, public.tfai_fiscal_period, text, text[], jsonb, jsonb), public.tfai_register_file(uuid, uuid),
   public.tfai_register_account_sheet(uuid, public.tfai_fiscal_period, text), public.tfai_report_assets(uuid, int, public.tfai_fiscal_period),
@@ -610,13 +612,13 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
   ('register_set', 'tfai_tool_register_set', 'DENY_REGISTER_SET', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{entries}',
    'Record entries in the registers of the company, up to 100 in one call. entries: a list of {kind, values, source_id, reason}, or with item_id to change an entry (only the changed values, reason needed), or {item_id, withdraw true, '
    || 'reason} for an entry that was wrong. kind: ASSET (fixed asset), DEFERRAL (prepaid or accrued amount), INVESTMENT, LOAN (loan, lease, credit line, money lent), SHAREHOLDER (person with the ledger account of that person), MOVEMENT '
-   || '(key and class of a posting on such an account, from register_list), DIVIDEND, PAYEE (t4a YES or NO for a supplier), CRA (assessment, instalment, payment, refund, interest, penalty or balance of the INCOME_TAX or PAYROLL account), '
-   || 'SLIP (T5, T3, T5008 or another slip received, from Inbox folder 25-Tax-Form; boxes {box: amount}). register_list gives the fields of each kind and the boxes. Money with a decimal point, days YYYY-MM-DD. Give source_id of the '
-   || 'document; leave out what the document does not say, never fill it in. No full account numbers and no SIN. Over MCP the user confirms the batch on the page Decisions.'),
-  ('register_list', 'tfai_tool_register_list', 'DENY_REGISTER_LIST', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{fiscal_year,period_end}',
+   || '(key and class of a posting on such an account, from register_list), DIVIDEND, PAYEE (t4a YES or NO for a supplier), CRA (assessment, instalment, amount paid, refund, interest, penalty or balance of the INCOME_TAX or PAYROLL '
+   || 'account), SLIP (T5, T3, T5008 or another slip received, from Inbox folder 25-Tax-Form; boxes {box: amount}). register_list gives the fields of each kind and the boxes. Money with a decimal point, days YYYY-MM-DD. Give source_id of '
+   || 'the document; leave out what the document does not say, never fill it in. No full account numbers and no SIN. Over MCP the user confirms the batch on the page Decisions.'),
+  ('register_list', 'tfai_tool_register_list', 'DENY_REGISTER_LIST', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{fiscal_year,period_end,documents}',
    'The registers of the company for a fiscal year: the open questions first (what a shareholder owes and until when, movements without an answer, dividends without a resolution, slips and CRA letters without an entry, assets missing '
    || 'in the register, investments that mature, differences to the ledger, suppliers without an answer for the T4A), then every entry with what is worked out from it, the postings on the shareholder accounts with their keys, the files '
-   || 'in 25-Tax-Form and 29-CRA-Notices, the ledger accounts, and the fields of each kind. The reports are ordered with output_request.');
+   || 'in 25-Tax-Form and 29-CRA-Notices, the ledger accounts, and the fields of each kind. documents true adds every document that an entry can name. The reports are ordered with output_request.');
 INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES ('register_set', 'tfai_decision_subject_register', 'WP-15');
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 56;

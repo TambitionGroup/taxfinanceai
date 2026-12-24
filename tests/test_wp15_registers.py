@@ -137,9 +137,9 @@ def sheets(w, report, year=Y):
     return newest(w, report)[3]
 
 
-@pytest.fixture(scope="module")
-def rw(tmp_path_factory, bootstrapped):
-    w = made(tmp_path_factory, "reg")
+def half_year(tmp_path_factory, label):
+    """The company of these tests with its ledger, statements, invoices and registers, on 2026-07-10."""
+    w = made(tmp_path_factory, label)
     inst, bk = w["inst"], w["bk"]
     at(inst, datetime(2026, 4, 5, 15, tzinfo=UTC))
     gl(w, Y2025, "2025-01-01", "2025-12-31")
@@ -200,6 +200,11 @@ def rw(tmp_path_factory, bootstrapped):
     put(w, "CRA", account="INCOME_TAX", what="BALANCE", day="2026-06-10", amount="350.00")
     put(w, "CRA", account="INCOME_TAX", what="REASSESSMENT", day="2026-06-20", period_end="2025-12-31", amount="2600.00")
     return w
+
+
+@pytest.fixture(scope="module")
+def rw(tmp_path_factory, bootstrapped):
+    return half_year(tmp_path_factory, "reg")
 
 
 @pytest.mark.req("SHL-001")
@@ -478,6 +483,26 @@ def test_the_cash_of_13_weeks_is_added_up_by_hand(rw):
     assert (w["chequing"], s["Start"]) == (D("4957.99"), [["Chequing", "2026-06-30", 495799]])
     assert [x[5] for x in s["By week"]] == [393599, 1483599, 1453499, 1351299, 1351299, 1351299, 1351299, 1251299, 1249099, 1249099, 1249099, 1149099, 1146899]
     assert {x[0][:22]: x[1] for x in s["Assumptions"]} == {"The balance of a card ": 1, "Payments due between t": 2, "The balance of the cor": 1}
+
+
+@pytest.mark.req("TAX-004")
+def test_foreign_amounts_have_a_rate_with_its_day_and_a_missing_rate_is_listed(tmp_path_factory, bootstrapped):
+    w = made(tmp_path_factory, "regfx")
+    inst, bk = w["inst"], w["bk"]
+    at(inst, TODAY)
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="A rate", rules={"tolerances": {}, "ledger_accounts": {bk.acct: "1010", w["card"]: "2100"},
+             "fx_rates": [{"currency": "USD", "rate": "1.3600", "rate_date": "2026-04-10", "source": "Synthetic rate"}]})
+    usd = new_account(bk, "7788", kind="BANK", name="US account", currency="USD")
+    csv_import(bk, usd, "2026-01-01", "2026-06-30", [("2026-04-11", "SATURDAY FEE", "-10.00"), ("2026-05-12", "WIRE FEE", "-15.00")], "100.00", "75.00")
+    csv_import(bk, w["card"], "2026-01-01", "2026-06-30", [("2026-04-12", "CLOUDLINE.EXAMPLE", "-137.50")], "0.00", "137.50")
+    buy(w, "Cloudline Inc", "100.00", "2026-04-11", number="CL-9", gst=None, currency="USD")
+    buy(w, "Rheinland GmbH", "80.00", "2026-05-11", number="RH-1", gst=None, currency="EUR")
+    run(w, "EXPENSE")
+    s = sheets(w, "FOREIGN_CURRENCY")
+    # Saturday takes the rate of Friday 2026-04-10: 10.00 x 1.36 = 13.60; the card settled 137.50 for 136.00
+    assert s["Statement lines"] == [["2026-04-11", "US account", "SATURDAY FEE", "Out", "USD", "10.00", "1.36", "2026-04-10", "Synthetic rate", 1360], ["2026-05-12", "US account", "WIRE FEE", "Out", "USD", "15.00", "1.36", "2026-04-10", "Synthetic rate. Too old for this day: record the rate of the day", 2040]]
+    assert [x[:10] for x in s["Invoices"]] == [["2026-04-11", "Received", "Cloudline Inc", "CL-9", "USD", "100.00", "1.36", 13600, 13750, 150], ["2026-05-11", "Received", "Rheinland GmbH", "RH-1", "EUR", "80.00", None, None, None, None]]
+    assert s["Without a rate"] == [["2026-05-11", "Rheinland GmbH RH-1", "EUR", "80.00"]]
 
 
 def test_the_tools_stay_inside_their_company_and_the_user_confirms_a_batch_of_the_host(rw):

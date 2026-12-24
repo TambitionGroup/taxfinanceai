@@ -5,10 +5,10 @@ import { escapeHtml as e } from './util.js';
 import { icon, when } from './look.js';
 import { data, field, get, hidden, invoiceRefusal, minor, select, text } from './invoice_view.js';
 
-const RULE = { 'T2-RETURN': 'T2 return', 'T2-BALANCE': 'Corporate tax balance', 'T2-INSTALMENT': 'Corporate tax instalment', 'GST-RETURN': 'GST/HST return and payment', 'GST-INSTALMENT': 'GST/HST instalment', T4: 'T4 slips and summary', T5: 'T5 slips and summary' };
+const RULE = { 'T2-RETURN': 'T2 return', 'T2-BALANCE': 'Corporate tax balance', 'T2-INSTALMENT': 'Corporate tax instalment', 'GST-RETURN': 'GST/HST return and payment', 'GST-INSTALMENT': 'GST/HST instalment', T4: 'T4 slips and summary', T5: 'T5 slips and summary', 'SHAREHOLDER-LOAN': 'Repayment of a shareholder loan' };
 const WHY = { NEW_COMPANY: 'No instalments in the first tax year of a new corporation', NONE_STATED: 'The settings say that no instalments are due', SHORT_YEAR: 'The tax year is shorter than one instalment period', NOT_REGISTERED: 'Not registered for GST/HST',
   BEFORE_REGISTRATION: 'Before the registration for GST/HST', NOT_ANNUAL: 'Instalments are for annual filers only', BELOW_LIMIT: 'The net tax of a year is below $3,000', NO_PAYROLL: 'No payroll account and no pay in the year', NO_DIVIDENDS: 'No dividends or interest paid',
-  REPLACED: 'The settings give other periods now' };
+  REPLACED: 'The settings give other periods now', LOAN_REPAID: 'The loan is repaid' };
 const DONE_BY = { USER: 'marked by you', RECORD: 'by the recorded return', TODOIST: 'completed in Todoist' };
 const MOVE = { NEW: 'New', CHANGE: 'Another day', REPLACED: 'Not needed any more', REOPEN: 'Open again', DONE: 'Done' };
 const SETTING = { 'F-030': 'Canadian-controlled private corporation', 'F-031': 'Small business deduction claimed', 'F-033': 'Taxable income of the year before', 'F-034': 'Business limit of the year before', 'F-035': 'Corporate tax instalments', 'F-036': 'Registered for GST/HST',
@@ -30,7 +30,7 @@ export const days = (n) => (n < 0 ? `<strong>${-n} days late</strong>` : n === 0
 // the reasons this system writes have a Chinese text; what the user typed is data
 const OWN = /^(Settings version [0-9]+[.:]|Rule |Marked as done by the user\.$|Opened again |Completed in Todoist\.$|The return is recorded as filed |The record of filing|Worked out )/;
 const said = (t) => (OWN.test(t) ? `<span>${e(t)}</span>` : data(t));
-const period = (d) => (d.rule === 'T4' || d.rule === 'T5' ? `calendar year ${d.to.slice(0, 4)}` : d.rule === 'GST-RETURN' ? `${d.from} to ${d.to}` : d.rule === 'GST-INSTALMENT' && d.state !== 'NOT_APPLICABLE' ? `quarter to ${d.to}` : `year to ${d.to}`);
+const period = (d) => (d.rule === 'T4' || d.rule === 'T5' ? `calendar year ${d.to.slice(0, 4)}` : d.rule === 'GST-RETURN' ? `${d.from} to ${d.to}` : d.rule === 'GST-INSTALMENT' && d.state !== 'NOT_APPLICABLE' ? `quarter to ${d.to}` : d.rule === 'SHAREHOLDER-LOAN' ? `taken on ${d.from}` : `year to ${d.to}`);
 export const deadlineName = (d) => (d.rule === 'REMITTANCE' ? `<span>Payroll remittance to the CRA</span>: <span>${e(d.from)} to ${e(d.to)}</span>` : name(d));
 const name = (d) => `<span>${e(RULE[d.rule] ?? d.title)}</span>: <span>${e(period(d))}</span>`;
 

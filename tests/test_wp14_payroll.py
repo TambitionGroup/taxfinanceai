@@ -707,6 +707,21 @@ def test_the_register_and_the_remittance_report_agree_with_the_pay_slips_and_the
     assert [r[3] for r in s["sheets"][1]["rows"]] == ["Receiver General", "Part"]
 
 
+@pytest.mark.req("PAY-008")
+@pytest.mark.req("TAX-024")
+def test_the_payroll_account_is_compared_with_the_balance_the_cra_stated(pw):
+    """WP-15 (FU-70): on 2027-03-01 the January remittance is owed and paid, 100.00 came in advance for February, which is owed on 2027-03-15."""
+    a = pw["cos"]["A"]
+    s = report(pw, a, "CRA_ACCOUNTS")[1]
+    row = next(r for r in s["sheets"][0]["rows"] if r[0] == "Payroll deductions")
+    owed, end = int(D(remit(pw, a, "2027-01-01")["due_amount"]) * 100), -10000
+    assert row[1:] == [0, owed, -owed - 10000, end, None, None, None, "Not compared, no balance stated"]
+    do(pw, a, "register_set", entries=[{"kind": "CRA", "values": {"account": "PAYROLL", "what": "BALANCE", "day": "2027-02-28", "amount": str(D(end + 1234) / 100)}}])
+    row = next(r for r in report(pw, a, "CRA_ACCOUNTS")[1]["sheets"][0]["rows"] if r[0] == "Payroll deductions")
+    assert row[4:] == [end, end + 1234, "2027-02-28", -1234, "Differs"]
+    pw["inst"].sql("DELETE FROM tfai_register_entry")  # an entry would keep the migration of WP-15 from going back in the last test here
+
+
 @pytest.mark.req("PAY-004")
 @pytest.mark.req("PAY-011")
 def test_the_t4_draft_and_the_employee_list_carry_a_place_for_the_number_and_the_cipher_goes_to_the_agent_only(pw):
@@ -806,4 +821,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_a_final_pay_exist
     a = pw["cos"]["A"]
     assert inst.ok(a["owner"], "output_list", company_id=a["cid"])["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 55 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 56 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

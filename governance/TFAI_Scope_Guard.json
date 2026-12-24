@@ -745,6 +745,13 @@
   "calendar_set": {
    "effect": "CONFIGURE",
    "note": "WP-11 (FU-60 to FU-63): the days of the reminders and whether the deadlines go to Todoist; from an AI host a proposal the user confirms"
+  },
+  "register_list": {
+   "effect": "READ"
+  },
+  "register_set": {
+   "effect": "RECORD",
+   "note": "WP-15 (FU-64): entries of the registers (assets, investments, loans, shareholders, dividends, slips, CRA letters); from an AI host a proposal the user confirms; nothing is posted, paid or filed"
   }
  },
  "worker_routes": {
@@ -1043,6 +1050,14 @@
     "api.todoist.com"
    ],
    "note": "WP-11 (FU-60 to FU-63): the forms of the Calendar page, one catalogue tool each through tfai_web_call, and the button that starts a Todoist run; nothing is paid, posted or filed"
+  },
+  "/app/c/{}/registers": {
+   "effect": "READ",
+   "note": "WP-15 (FU-72): the Registers page of one company (register_list)"
+  },
+  "/app/registers/{}": {
+   "effect": "RECORD",
+   "note": "WP-15 (FU-72): the forms of the Registers page, one catalogue tool each through tfai_web_call; nothing is posted, paid or filed"
   }
  },
  "harness_routes": {
@@ -1651,6 +1666,7 @@
     "./lang.js: LANGS, formsScript, langOf, localize",
     "./look.js: LOOKS, frame, icon, lookAsset, money, notice, words",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
+    "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
@@ -1682,7 +1698,7 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 18,
+    "import": 19,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2
@@ -2014,6 +2030,25 @@
    "outbound": [
     "fetchImpl(`` TODOIST `/api/v1/` path ``)"
    ],
+   "path_reads": []
+  },
+  "register_view.js": {
+   "imports": [
+    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
+    "./look.js: icon, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/registers?year=`",
+    "`/registers?year=`",
+    "`/registers?year=`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
    "path_reads": []
   }
  },
