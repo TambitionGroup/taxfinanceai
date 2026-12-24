@@ -62,6 +62,10 @@ var TFAI_IN = {
   MAX_SIZE: 20971520,         // 20 MiB (FU-2; K3 E-FMT-SIZE)
   EXPORT_LIMIT: 10485760,     // Drive export limit, 10 MB (FU-25 (3) N3) [TO VERIFY in V-18]
   ITEMS: 100,                 // listing items per progress call
+  TOP: 'TaxFinanceAI',        // the one folder of My Drive that a company set-up looks into (OD-080)
+  COMPANIES: 200,             // folders of companies read per set-up
+  FOLDER_DEPTH: 6,            // levels of folders below the Inbox root (FU-2, OD-079)
+  FOLDERS: 200,               // folders read per request; one not read is shown as a failed item, never passed over
   ROUNDS: 6,                  // end-of-run rechecks (a nested container is read in a later round)
   FOLDER: 'application/vnd.google-apps.folder',
   NATIVE_PREFIX: 'application/vnd.google-apps.',
@@ -363,11 +367,122 @@ function inChain_(ctx, parentId) {
 }
 
 // ------------------------------------------------------------------------------------------ one request
+// ------------------------------------------------------------------------------------------ the set-up of a company (OD-080)
+// Reports the folders in TaxFinanceAI, does the one step K3 answers with (make the named folders, or register the two
+// folders as any other root request), and reports again until K3 ends it. It names no company itself and changes nothing
+// that exists: a folder is only ever added, and only when K3 orders it for this request.
+function inSetup_(ctx, roots, req, res) {
+  var made = [];
+  for (var n = 0; n < 5; n++) {
+    var top = inList_('root', null).filter(function (x) { return x.mimeType === TFAI_IN.FOLDER && x.name === TFAI_IN.TOP; });
+    var found = top.length === 1 ? inSetupFound_(ctx, top[0].id, made) : [];
+    if (!found) {
+      res.state = inProgress_(ctx, req, [], 'PARTIAL').request.state;
+      return res;
+    }
+    var a = inCall_(ctx, 'agent_setup', { company_id: req.company_id, request_id: req.request_id, tops: top.length,
+                                          found: found }, req.company_id);
+    if (a.next === 'CREATE') {
+      inSetupMake_(top[0].id, a, made);
+    } else if (a.next === 'REGISTER') {
+      var after = inRootRequests_(ctx, inCall_(ctx, 'agent_roots', {}, '-'), { roots: [], alerts: res.codes });
+      ['companies', 'inventory', 'common_parents'].forEach(function (k) { roots[k] = after[k]; });  // for the requests after this one
+    } else {
+      break;
+    }
+  }
+  res.state = inProgress_(ctx, req, [], 'DONE').request.state;
+  return res;
+}
+
+// 'INBOX' or 'PROCESSED' for a folder of that name, with or without a number in front ('20-Inbox'); else null
+function inRole_(name) {
+  var m = /^(?:[0-9]+[^A-Za-z0-9]*)?(inbox|processed)$/i.exec(String(name || '').trim());
+  return m ? m[1].toUpperCase() : null;
+}
+
+// The folders directly in TaxFinanceAI, each with the Inbox and Processed folders in it. A folder made in this run is added
+// when Drive does not list it yet. null: no time left.
+function inSetupFound_(ctx, topId, made) {
+  var folders = function (parentId) {
+    var got = inList_(parentId, null).filter(function (x) { return x.mimeType === TFAI_IN.FOLDER; });
+    made.forEach(function (m) {
+      if (m.parent === parentId && !got.some(function (x) { return x.id === m.id; })) got.push(m);
+    });
+    return got;
+  };
+  var out = [];
+  var all = folders(topId);
+  if (all.length > TFAI_IN.COMPANIES) throw err_('E-SETUP-FOLDERS', 'more than ' + TFAI_IN.COMPANIES + ' folders in ' + TFAI_IN.TOP);
+  for (var i = 0; i < all.length; i++) {
+    if (inLeft_(ctx) < TFAI_IN.FILE_MS) return null;
+    var roles = [];
+    folders(all[i].id).forEach(function (x) {
+      var role = inRole_(x.name);
+      if (role) roles.push({ role: role, folder_id: x.id, name: String(x.name).slice(0, 1000) });
+    });
+    out.push({ folder_id: all[i].id, name: String(all[i].name || '').slice(0, 1000), roles: roles });
+  }
+  return out;
+}
+
+// The folders K3 ordered: the company's own (when none was found), the Inbox and Processed folders, and in a new Inbox one
+// folder per year and kind of document. A folder of a kind that already exists is not made twice: a new Inbox is empty.
+function inSetupMake_(topId, a, made) {
+  var make = function (name, parent) {
+    var x = Drive.Files.create({ name: name, mimeType: TFAI_IN.FOLDER, parents: [parent] }, null, { fields: 'id,name' });
+    var m = { id: x.id, name: name, parent: parent, mimeType: TFAI_IN.FOLDER };
+    made.push(m);
+    return m.id;
+  };
+  var home = a.home.folder_id || make(String(a.home.name), topId);
+  a.create.forEach(function (c) {
+    var id = make(String(c.name), home);
+    if (c.role !== 'INBOX') return;
+    a.years.forEach(function (y) {
+      var year = make(String(y), id);
+      a.kinds.forEach(function (k) { make(String(k), year); });
+    });
+  });
+}
+
+// Every file below the Inbox root and the path of its folder ('2026/banking'; '' directly in the Inbox), level by level.
+// A shortcut to a folder is not followed (it is not a folder). A folder below the last level, or beyond the number read
+// per request, is returned as a failed item. null: no time left, the next run starts the listing again.
+function inWalk_(ctx, roots, top) {
+  var out = { files: [], unread: [] };
+  var queue = [{ id: top, path: '', depth: 0 }];
+  for (var n = 0; n < queue.length; n++) {
+    if (inLeft_(ctx) < TFAI_IN.FILE_MS) return null;
+    var at = queue[n];
+    inList_(at.id, null).forEach(function (x) {
+      if (x.mimeType !== TFAI_IN.FOLDER) {
+        x.folder = at.path;
+        out.files.push(x);
+        return;
+      }
+      if (roots.inventory.indexOf(x.id) >= 0) return;  // a registered folder has its own listing
+      var name = String(x.name || '').replace(/\//g, '_');
+      var deep = at.depth >= TFAI_IN.FOLDER_DEPTH;
+      if (!deep && queue.length <= TFAI_IN.FOLDERS) {
+        queue.push({ id: x.id, path: at.path ? at.path + '/' + name : name, depth: at.depth + 1 });
+        return;
+      }
+      var it = { file_id: x.id, revision: 'folder', kind: 'FILE', name: name, step: 'LISTED', state: 'FAILED',
+                 error_code: deep ? 'E-INTAKE-FOLDER-DEPTH' : 'E-INTAKE-FOLDER-COUNT' };
+      if (at.path) it.folder = at.path;
+      out.unread.push(it);
+    });
+  }
+  return out;
+}
+
 function inRequest_(ctx, roots, req) {
   var res = { request_id: req.request_id, scope: req.scope, listed: 0, registered: 0, already: 0, rejected: 0,
               retry: 0, failed: 0, skipped: 0, reports: 0, codes: [], state: null };
   var co = null;
   roots.companies.forEach(function (c) { if (c.company_id === req.company_id) co = c; });
+  if (req.scope === 'SETUP') return inSetup_(ctx, roots, req, res);
   if (!co || !co.roots.INBOX || !co.roots.PROCESSED) {
     res.codes.push('E-ROOT-MISSING');  // shown in the status view: roots are named in the AI chat (drive_root_request)
     res.state = inProgress_(ctx, req, [], 'DONE').request.state;
@@ -380,10 +495,21 @@ function inRequest_(ctx, roots, req) {
     res.state = inProgress_(ctx, req, [], 'DONE').request.state;
     return res;
   }
-  // INBOX, and YEARLY:<year> (its window is R1b, WP-04): the direct children of the Inbox root
-  var files = inList_(job.inbox, null).filter(function (f) { return f.mimeType !== TFAI_IN.FOLDER; });
+  // INBOX, and YEARLY:<year> (its window is R1b, WP-04): every file below the Inbox root, with its folder
+  var tree = inWalk_(ctx, roots, job.inbox);
+  if (!tree) {
+    res.state = inProgress_(ctx, req, [], 'PARTIAL').request.state;
+    return res;
+  }
+  for (var u = 0; u < tree.unread.length; u += TFAI_IN.ITEMS) {
+    inProgress_(ctx, req, tree.unread.slice(u, u + TFAI_IN.ITEMS), 'RUNNING');
+  }
+  tree.unread.forEach(function (x) {
+    res.failed += 1;
+    if (res.codes.indexOf(x.error_code) < 0) res.codes.push(x.error_code);
+  });
   var items = [];
-  files.forEach(function (f) {
+  tree.files.forEach(function (f) {
     var native = String(f.mimeType || '').indexOf(TFAI_IN.NATIVE_PREFIX) === 0;
     var rev = native ? 'version:' + String(f.version || '') : String(f.headRevisionId || '');
     if (!TFAI_IN.ID_RE.test(f.id) || !TFAI_IN.REV_RE.test(rev) || rev === 'version:') {
@@ -399,8 +525,10 @@ function inRequest_(ctx, roots, req) {
   for (var i = 0; i < items.length; i += TFAI_IN.ITEMS) {
     var batch = items.slice(i, i + TFAI_IN.ITEMS);
     var p = inProgress_(ctx, req, batch.map(function (f) {
-      return { file_id: f.id, revision: f.revision, kind: f.native ? 'NATIVE' : 'FILE', name: String(f.name || ''),
-               step: 'LISTED', state: 'PENDING' };
+      var it = { file_id: f.id, revision: f.revision, kind: f.native ? 'NATIVE' : 'FILE', name: String(f.name || ''),
+                 step: 'LISTED', state: 'PENDING' };
+      if (f.folder) it.folder = f.folder;
+      return it;
     }), 'RUNNING');
     var states = {};
     p.items.forEach(function (it) { states[it.file_id + '\n' + it.revision] = it.state; });

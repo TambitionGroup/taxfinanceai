@@ -92,7 +92,7 @@ export function makeFieldCheck(RULES) {
     return `${id}: ${s ? s.message : "invalid value"}`.slice(0, 120);
   }
 
-  return { rule, torontoToday, valid, message };
+  return { rule, torontoToday, isoDate, valid, message };
 }
 
 const CHECK = makeFieldCheck(FIELD_RULES);

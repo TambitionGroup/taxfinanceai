@@ -156,6 +156,10 @@ describe('D2-01 consent page in a browser', () => {
   test('the consent form may redirect to Google (Allow) and to the client (Deny), nowhere else', async () => {
     const a = await beginConsent();
     assert.equal(a.consent.status, 200);
+    // OD-078: the look of every page, without inline style and from this origin only
+    const csp = a.consent.headers.get('content-security-policy');
+    assert.ok(csp.startsWith("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; frame-ancestors 'none'"), csp);
+    assert.match(await a.consent.clone().text(), /<link rel="stylesheet" href="\/app\/assets\/look\.css">/);
     const allowed = formActionOf(a.consent);
     assert.deepEqual(allowed, ["'self'", 'https://accounts.google.com', 'https://client.example']);
     const allow = await a.post('allow');
@@ -509,7 +513,7 @@ describe('H-2 §13 web approval application', () => {
     const before = (await superQuery("SELECT coalesce(max(id), 0)::bigint AS n FROM tfai_audit_event"))[0].n;
     const done = await post({ ...f, decision: 'APPROVE' });
     assert.equal(done.status, 200);
-    assert.match(await done.text(), /APPROVED_PENDING_POSTING/);
+    assert.match(await done.text(), /Approved: the decision is recorded\./);
     const ch = await superQuery("SELECT detail->>'channel' AS channel, detail->>'client_id' AS client FROM tfai_audit_event "
       + "WHERE action = 'CALL_CHANNEL' AND subject_ref = 'tool:proposal_decide' AND id > $1", [before]);
     assert.deepEqual(ch, [{ channel: 'APP', client: 'web-app' }]);
@@ -702,5 +706,52 @@ describe('WP-06 tools through the Worker', () => {
       locator: 'aje_1', kind: 'BOOK', extra: 1 });
     assert.deepEqual([unknown.isError, unknown.structuredContent.code], [true, 'E-PARAM-UNKNOWN']);
     assert.equal((await tool(stranger, 'ledger_change_list', { company_id: cid })).isError, true);
+  });
+});
+
+// ---------------------------------------------------------------- UL-023: lists and objects sent as JSON text
+describe('UL-023 arguments sent as JSON text', () => {
+  const answer = async (name, args) => (await tool(owner, name, { company_id: FX.company_id, ...args })).structuredContent;
+  test('the database gives the same answer to the real form and to its JSON text, for every typed argument', async () => {
+    const typed = (await rpc(owner, 'tools/list', {})).body.result.tools.filter((t) => t.inputSchema.properties);
+    assert.equal(typed.length, 23);
+    const sample = { array: [], object: {}, integer: 1, boolean: true };
+    for (const t of typed) {
+      const args = Object.fromEntries(Object.entries(t.inputSchema.properties).map(([k, p]) => [k, sample[p.type]]));
+      const text = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, JSON.stringify(v)]));
+      const [a, b] = [await answer(t.name, args), await answer(t.name, text)];
+      assert.deepEqual([b.ok, b.code, b.field], [a.ok, a.code, a.field], t.name);
+      assert.notEqual(a.code, 'E-PARAM-UNKNOWN', t.name);
+    }
+  });
+  test('a reading with its list as text passes the check of the list; text that is no list is refused as before', async () => {
+    const reading = { source_id: crypto.randomUUID(), copy_file_id: 'synthetic', host: 'claude', model: 'm-1',
+      classification: { kind: 'BANK_STATEMENT', evidence: ['heading'] } };
+    const item = { key: 'period_start', value: '2026-03-01', locator: { page: 1 } };
+    const real = await answer('extraction_submit', { ...reading, values: [item] });
+    assert.equal(real.code, 'E-NOT-FOUND', JSON.stringify(real));  // the list passed: the next check, the source, answers
+    assert.deepEqual(await answer('extraction_submit', { ...reading, classification: JSON.stringify(reading.classification),
+      values: JSON.stringify([item]) }), real);
+    assert.equal((await answer('extraction_submit', { ...reading, values: '[{' })).code, 'E-INPUT-VALUES');
+  });
+  test('a settings version sent as text is stored as the same content as the real form', async () => {
+    const st = await answer('settings_get', {});
+    const content = structuredClone(FX.settings_content);
+    content.accounts[0].account_id = st.accepted.content.accounts[0].account_id;
+    const LATER = ['ledger/F-090', 'ledger/F-096', 'ledger/F-097', 'ledger/F-098'];
+    const sent = (c, u) => answer('settings_submit', { base_version_no: st.current_version_no, content: c, unresolved: u });
+    const text = await sent(JSON.stringify(content), JSON.stringify(LATER));
+    assert.equal(text.ok, true, JSON.stringify(text));
+    assert.equal(text.settings.state, 'PENDING_CONFIRMATION');
+    assert.equal(text.settings.content.accounts[0]['F-060'], 'Chequing two');
+    const again = await answer('settings_submit', { base_version_no: text.settings.version_no, content, unresolved: LATER });
+    assert.deepEqual([again.ok, again.settings?.content_sha256], [true, text.settings.content_sha256], JSON.stringify(again));
+  });
+  test('a mapping and the reconciliation rules sent as text are taken', async () => {
+    const m = await answer('mapping_create', { kind: 'STATEMENT', spec: JSON.stringify(FX.bank_map) });
+    assert.equal(m.ok, true, JSON.stringify(m));
+    const r = await answer('reconciliation_rules_set', { reason: 'Synthetic rules as text',
+      rules: JSON.stringify({ tolerances: { CAD: '0.02' }, materiality: '25.00' }) });
+    assert.deepEqual([r.ok, r.outcome], [true, 'AWAITING_USER_CONFIRMATION'], JSON.stringify(r));
   });
 });

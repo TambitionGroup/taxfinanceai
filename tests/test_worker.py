@@ -19,6 +19,7 @@ from .mcp import ok, settle
 from .test_b03_membership import create_self, grant
 from .test_b05_banking import BANK_MAP
 from .test_b06_proposals import event
+from .test_wp01_settings import TAX_NONE, account, fiscal, profile
 
 WORKER = Path(__file__).resolve().parent.parent / "worker"
 
@@ -48,6 +49,9 @@ def node_env(tmp_path_factory, bootstrapped):
         bind_identity(fixture[f"{k}_email"], sub)
     fixture["proposals"] = proposals
     fixture["binding"] = binding()
+    fixture["bank_map"] = BANK_MAP
+    fixture["settings_content"] = {"profile": profile(), "tax": dict(TAX_NONE), "fiscal": fiscal(),
+                                   "accounts": [account(None, alias="Chequing two")]}
     env = dict(os.environ, TFAI_WORKER_FIXTURE=json.dumps(fixture), TFAI_WORKER_TEST_DSN=_uri(app_dsn()),
                TFAI_WORKER_SUPER_DSN=_uri(super_dsn()))
     return env
@@ -99,11 +103,28 @@ def run_node(env, *files):
 @pytest.mark.tid("T01-01", "T02-08")
 def test_worker_signin_mcp_tools_and_candidates(node_env):
     out = run_node(node_env, "test/worker.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 33" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 37" in out, out[-2000:]
 
+
+def test_worker_reads_lists_and_objects_sent_as_text(node_env):
+    """UL-023 (first real use): an AI host sends a list or an object as JSON text when no type is published."""
+    out = run_node(node_env, "test/tool_inputs.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 4" in out, out[-2000:]
 
 
 @pytest.mark.tid("T05-09")
 def test_worker_static_rules(node_env):
     out = run_node(node_env, "test/static.test.mjs")
     assert "ℹ fail 0" in out, out[-2000:]
+
+
+def test_the_look_of_the_web_views_is_readable(node_env):
+    """OD-082: contrast of every text colour, own-origin assets only, an icon beside each menu word"""
+    out = run_node(node_env, "test/look.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 3" in out, out[-2000:]
+
+
+def test_the_home_page_and_the_settings_check(node_env):
+    """OD-078, UL-031: one company on one screen; every message of the Settings form at its field"""
+    out = run_node(node_env, "test/home_view.test.mjs", "test/settings_check.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 7" in out, out[-2000:]

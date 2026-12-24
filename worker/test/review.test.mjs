@@ -122,7 +122,7 @@ test('Confirmation POST: a rejection needs no box and records the fixed reason; 
   const html = await (await get(`/app/c/${A}/confirm/${P.record_id}`)).text();
   assert.equal((html.match(/action="\/app\/extraction\/confirm"/g) ?? []).length, Object.keys(P.values).length - 2);
   assert.ok(html.includes('This value is on page 2.'));
-  assert.ok(html.includes('CONFIRMED, usable') && html.includes('REJECTED'));
+  assert.ok(html.includes('<strong>Confirmed</strong>, usable') && html.includes('<strong>Rejected</strong>'));
 });
 
 test('Confirmation of a value on page two: the outline is a locator only; confirmed only with the page box (R1A2-REV-010)',
@@ -159,27 +159,27 @@ test('Worklist and exceptions: open and dispositioned exceptions with their stat
   const res = await get(`/app/c/${A}/exceptions`);
   assert.equal(res.status, 200);
   const html = await res.text();
-  const [open, disp] = html.split('<h2>Dispositioned exceptions</h2>');
+  const [open, disp] = html.split('<h2>Recorded as a defect of the document</h2>');
   assert.ok(open.includes('BALANCE_MISMATCH') && open.includes('confirming values never clears it'));
-  assert.ok(open.includes('<td>HIGH</td><td>Open'));
+  assert.ok(open.includes('<td class="rose">High</td>'), open);
   assert.ok(!open.includes('DOCUMENT_TOTAL_MISMATCH'));
   assert.ok(disp.includes('DOCUMENT_TOTAL_MISMATCH') && disp.includes('Dispositioned: recorded as a defect')
-    && disp.includes('SOURCE_DOCUMENT_DEFECTIVE: Synthetic: the supplier&#39;s total is wrong'));
-  assert.ok(html.includes(`Readings that wait for your confirmation: <a href="/app/c/${A}/confirm">1</a>`));
+    && disp.includes('Source document defective: Synthetic: the supplier&#39;s total is wrong'));
+  assert.ok(html.includes(`<li><a href="/app/c/${A}/confirm">1 reading waits for your confirmation</a></li>`), html);
 });
 
 test('Trace: from the workpaper list to a figure, its trace and the source page in three steps', async () => {
   const list = await (await get(`/app/c/${A}/workpapers`)).text();
   assert.ok(list.includes(`href="/app/c/${A}/wp/${FX.workpaper}">Synthetic &lt;i&gt;trace&lt;/i&gt;</a>`));
   const wp = await (await get(`/app/c/${A}/wp/${FX.workpaper}`)).text();
-  assert.ok(wp.includes(`<a href="/app/c/${A}/trace/${FX.line}">115000</a>`), wp);
+  assert.ok(wp.includes(`<a href="/app/c/${A}/trace/${FX.line}">1,150.00 CAD</a>`), wp);
   const res = await get(`/app/c/${A}/trace/${FX.line}`);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-security-policy'), APP_CSP);
   const html = await res.text();
   assert.ok(html.includes('Figure amount_minor = 115000 CAD (minor units), computed COPY@1'));
-  assert.ok(html.includes('none (no rule or rate is used in R1a)'));
-  assert.ok(html.includes('<strong>EXTRACTED_VALUE</strong>') && html.includes('value closing_balance = 1150.00'));
+  assert.ok(html.includes('rule or rate: none.'));
+  assert.ok(html.includes('<strong>Extracted value</strong>') && html.includes('value Closing balance = 1150.00'));
   assert.ok(html.includes(`SHA-256 <code>${FX.source_sha256}</code>`));
   assert.ok(html.includes(`<a href="https://drive.google.com/file/d/${FX.copy_file_id}/view" rel="noopener noreferrer" `
     + 'target="_blank">open the source at page 1, line 1</a>'), html);

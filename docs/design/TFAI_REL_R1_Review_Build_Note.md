@@ -461,3 +461,107 @@ An older limit found on the way: a heading in a CSV with account headings that h
 Builder evidence: `tests/test_rel_r1_lbl.py` (80 tests, seven of them new and failing at `53e10ff`). The reports of the reviewers of rounds 2 and 3 were run again on the corrected functions: of 4,104 with a wrong figure all are refused, the 1,511 others of round 2 answer as at `53e10ff`, and of the 1,979 others of round 3 those of REL-R1-FIN-001 to -004 changed, each to the answer that the finding asks for, and no other. No earlier test changed its expectation. Synthetic data, invented layouts. NOT_EXECUTED: as in section 15.
 
 The automatic CI run of `53e10ff` ended without a result: both jobs were stopped by the limit of 45 minutes, at 95 % of the suite and without a failure until then. The runners of that hour were slower in every part of the suite, also in those that this change does not touch. The limit in `ci.yml` is now 75 minutes; triggers, runner and cost are unchanged.
+
+## 19. Defect found in the first real use: UL-023 (lists and objects sent as text)
+
+| Field | Value |
+|---|---|
+| Found | 2026-12-23, first real bank statements, production at `cf7cb65`: every `extraction_submit` of the Claude host was refused with `E-INPUT-VALUES`. One further call that could record nothing showed that the list `values` arrived as JSON text |
+| Cause | `tools/list` published an empty input schema for every tool (UL-001). A host that is told no type may send a list or an object as text. The tests did not find it because their client sends real lists |
+| Authorization | Owner, 2026-12-23 21:08 UTC, choice "correct it separately first": interface tier only, no change of the database structure, tests with synthetic data; the Owner merges, and production needs a separate authorization |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Correction** (`worker/src/tools.js` only; no migration, schema head stays 44):
+
+1. `tools/list` publishes the type of every argument that the database takes only as a list, an object, a number or a true/false: 30 arguments of 23 tools. All other arguments stay without a type, and no argument is marked as required.
+2. `tools/call` reads the JSON text of exactly these arguments back into the list, object, number or true/false. Text that is not JSON, or JSON of another type, goes to the database unchanged and is refused there as before. No other argument is touched: a note such as `["a"]` stays text.
+
+The database stays the only judge of the content. The web pages do not use this path.
+
+**How the arguments were found:** the functions of the tools were searched for the arguments that they test or read as JSON, and the types were compared with those that the existing test suite sends.
+
+**Not changed:** UL-024 (the refusal names neither the value nor the rule) needs a database change and stays with update 2, as does the full schema of UL-001. `settings_value_confirm` takes a `value` whose type depends on the field; it has no published type, and a number or true/false sent as text is refused as before.
+
+**Builder evidence:** `worker/test/tool_inputs.test.mjs` (4 tests) and four tests in `worker/test/worker.test.mjs` against the real database: each of the 23 tools gives the same answer to the real form and to the text form; at the earlier `tools.js` these tests fail; a reading passes the check of the list; a settings version sent as text is stored with the same content; a mapping and the reconciliation rules sent as text are taken. NOT_EXECUTED: a call of a real AI host with the corrected Worker; it is the first check after the deployment.
+
+## 20. Corrections of the walkthrough as the user, and the look of the web views (schema head 45)
+
+| Field | Value |
+|---|---|
+| Found | 2026-12-23, first set-up of a real company at `cf7cb65` (findings of the operator, no real data here) and a walkthrough of every web view by the builder on a synthetic company |
+| Authorization | Owner, 2026-12-23: 22:10 UTC "use it, look for errors from my point of view, then correct and QA"; 22:18, 22:27, 22:51 and 23:27 UTC for the look (OD-082). Builder's reading, told to the Owner: development and tests on a branch with synthetic data. It is not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Issues.** "Corrected" means in this change.
+
+| ID | Observed | Result |
+|---|---|---|
+| UL-013 to UL-015, UL-017 | Settings fields refused one at a time, without an example, and the entries lost | Corrected: an example beside the field, the whole CRA account number may be pasted, the entries stay on the page after a refusal |
+| UL-018 | The checks in the browser did not run in the deployed build | Corrected: every page script carries the build helper it calls |
+| UL-019 | No look | Corrected: one style sheet for all pages (OD-078, OD-081, OD-082) |
+| UL-027 | `checklist_ontario` for a finished year mixed the start of the current year with the end of the finished one | Corrected: start and end come from the same fiscal period |
+| UL-028 | The checklist asked for tax facts already confirmed in the settings | Corrected: it takes them from the accepted settings |
+| UL-029 | `statement_coverage` showed no gap where `coverage_report` showed twelve missing months | Corrected: `missing_periods` beside the gaps between statements |
+| UL-030 | `coverage_report` counted no document while documents without a date were registered | Corrected: `documents_undated` |
+| UL-031 | Home said that nothing waits while settings, statements and readings were open | Corrected: Home shows what to do next, the months received and missing, accounts and documents (`worklist`, `overview`) |
+| UL-032 | Reconciliations and the CPA package were called "not yet available, WP-05, WP-06" after their delivery | Corrected: the number of reconciled months; the CPA package comes with R2 |
+| UL-033 | Nothing compared the opening balance of the settings with the first statement | Corrected: statement check `OPENING_BASELINE`, when the first statement starts on the date in F-065. Its exception is resolved by the user as every balance check |
+| UL-034 | The worklist read as "no backup" although the night backup was complete | Corrected: `overview.night_backup` |
+| UL-035 | 14 of 17 refused submits of one set-up named one field each | Corrected: every field is checked at once, at the field, before anything is sent. The server still decides |
+| UL-036 | Settings with an unanswered needed field left no reminder | Corrected: named on Home, on the Worklist and at the top of Settings, each with a link |
+| UL-037 | `worklist` returns the list of all tool names | Open: an AI host may use it; no harm to the user |
+| UL-038 | `knowledge_get` answered only E-NOT-FOUND before the first generation | Corrected: the refusal names the reason and the step |
+| UL-039 | Sign-in, consent and refusal pages without a look and without a language choice | Look corrected. The language choice comes with WP-08 (OD-072) |
+| UL-040 | The records location (F-024 to F-027) can be confirmed against the facts of the deployment | Open: the Owner decided to leave these settings until the CPA has answered |
+| UL-041 | A trial company stood beside the real one with the same links | Corrected: Home opens one company, the others are one line each |
+| UL-042 | Settings showed codes instead of field names, and Save only at the end of the page | Corrected |
+| UL-043 | The Inbox showed Drive ids, tool names and raw times | Corrected: links, words and Toronto time. The folder names of the Owner's layout come with OD-079 |
+| UL-044 | The Status page showed raw times and codes | Corrected |
+
+UL-016, UL-020, UL-022 and UL-024 to UL-026 (folders by year and kind, one-step company set-up, refusal text of a reading, GST/HST fiscal year) are not in this change.
+
+**Database** (`banking/sql/wui_overview.sql`, migration `banking.0031_wui_overview`, head 45, with its reverse): functions, one evidence key and one parser version; no table and no stored record changes. The statement checks are code of the registered CSV parser, so it becomes `CSV@4`; the rules for reading a file are those of `CSV@3`.
+
+**Look.** Colours come from the visual style guide of The Church of Jesus Christ of Latter-day Saints, section 2.5 (https://www.churchofjesuschrist.org/bc/content/ldsorg/style/GVSG_Complete.pdf, read 2026-12-23), as the Owner asked. Every text colour has a contrast of at least 4.5 to 1 on every ground, checked by a test. Pictures and typefaces are served by the Worker itself; no page loads anything from another host, except Google Drive's preview of a document on its Confirmation page as before. Sources and licences: `worker/licences/`. Pictures owned by the Church are not used, because its permission page asks for a request for use in a product or project.
+
+**Scope guard.** The reviewed Worker surface was read line by line and updated for five new source files. No route, host, outbound call or forbidden effect was added.
+
+**Tests.** New: `tests/test_wui_overview.py`, `worker/test/settings_check.test.mjs`, `worker/test/home_view.test.mjs`, `worker/test/look.test.mjs`. Changed expectations: the opening balance of the settings must now agree with the first statement (`test_wp04_coverage.py`, `test_wp04_at057.py`); words of pages. NOT_EXECUTED: production build in Cloudflare, a real AI host, the Owner's QA run and a rollback rehearsal with this head.
+
+## 21. Folders of the Inbox (OD-079, schema head 46)
+
+| Field | Value |
+|---|---|
+| Issue | UL-016: only files directly in the Inbox were registered; the Owner's files lie in `<year>/<kind>` folders |
+| Authorization | As section 20. Not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Behaviour.** The agent (`agent/k4/intake.js`) lists the Inbox and every folder below it, at most 6 levels and 200 folders per request, and sends the folder path of each file with the listing. A folder beyond a limit is a failed item with the code `E-INTAKE-FOLDER-DEPTH` or `E-INTAKE-FOLDER-COUNT`; nothing is passed over without a word. A shortcut to a folder is not followed. A registered root of a company is not entered from another folder. The registration checks of a file are unchanged: its parent chain must lead to the company's Inbox root, which was always allowed at any depth.
+
+**Hint.** The database reads a year (a folder named with four digits) and one of the nine kinds from the folder names. Capital letters, a number in front, plural forms and the order of the words do not matter: `27-Invoices-Income` is an invoice to a customer. Any other name gives no kind; its files are registered all the same. The hint decides nothing: the document itself decides its period and its type. `intake_status` returns `request.folders` and the folder of each item, `source_get` and `source_list` return `inbox_folder`, and the Inbox page shows the folders with their counts.
+
+**Difference from design TFAI-DSN-U2-001 rev 0.9, section 3.** The design left files of an unknown folder unregistered until the Owner assigned the folder to a kind, and offered processing of one folder. Both are left out: an unknown folder is read and shown without a kind, so no file waits for an assignment, and registration of a file already registered costs nothing, so one button is enough.
+
+**Database** (`banking/sql/inbox_folders.sql`, migration `banking.0032_inbox_folders`, with its reverse): one column `folder` on `tfai_intake_item`, one index, four functions and three changed functions. The reverse drops the folder names; sources and copies do not depend on them. Folder names of an ordinary company before real-data admission are not kept, like file names.
+
+**Order of deployment.** Database and Worker first, then the agent script, which the Owner pastes once (`docs/runbook/TFAI_K4_Intake_Setup.md`, section 3).
+
+**Tests.** `worker/test/k4_intake.test.mjs` (folders at every level, a folder too deep, a slash in a name, a second request), `tests/test_wui_folders.py` (names, reverse and forward). NOT_EXECUTED: a run on real Google Drive, the Owner's QA run and a rollback rehearsal with this head.
+
+## 22. Set-up of a company in one step (OD-080, schema head 47)
+
+| Field | Value |
+|---|---|
+| Issue | UL-020: before the first document could be read, the Owner had to connect the agent and hand over the links of two folders |
+| Authorization | As section 20. Not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Behaviour.** One press on the Inbox page, or the tool `company_setup_request` in the AI chat, connects the installation's only active agent and opens an intake request with the scope `SETUP`. The agent reports the folders directly in `TaxFinanceAI` of My Drive with their Inbox and Processed folders. The database compares the names and orders one of three steps: make named folders, register the two folders, or end. The agent decides nothing. The registration itself is the existing one, with all its checks (R0 rules, overlap, compliance record). The user's steps and the questions are in `docs/runbook/TFAI_K4_Intake_Setup.md`, section 1a.
+
+**Safeguards.** Nothing is made or registered while anything is unclear: no or several folders `TaxFinanceAI`, no folder of the company's name while others may be its own, several Inbox folders, a folder of another company. A registered folder is never replaced by a set-up. The agent makes folders only on the order of the database, and changes, moves or removes none.
+
+**Differences from design TFAI-DSN-U2-001 rev 0.9, section 2.** Only the layout `TaxFinanceAI/<company>/20-Inbox` and `/30-Processed` is searched. A common Inbox with one folder per company is still named with `drive_root_request`.
+
+**Database** (`banking/sql/company_setup.sql`, migration `banking.0033_company_setup`, with its reverse): one column `setup` on `tfai_intake_request`, one more scope, six functions, four changed functions, one tool. The reverse cancels an open set-up and keeps registered folders. The locks are in `docs/design/TFAI_Lock_Order.json`.
+
+**Tests.** `worker/test/k4_intake.test.mjs` (found, made, registered, each question, another company's folder), `worker/test/intake.test.mjs` (button, choices, wake-up), `tests/test_wui_setup.py` (who may ask, one open set-up, reverse and forward). NOT_EXECUTED: a run on real Google Drive, the Owner's QA run and a rollback rehearsal with this head.

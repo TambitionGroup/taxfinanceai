@@ -50,6 +50,10 @@ async function appQuery(text, params) {
       return [{ r: { ok: true, companies: [{ company_id: FX.a.cid, role: 'OWNER', legal_name: 'CO-A <Synthetic>' },
         { company_id: FX.b.cid, role: 'OWNER', legal_name: 'CO-B Synthetic' }] } }];
     }
+    // the menu's counts, on every page of a company
+    const quiet = { extraction_get: { ok: true, records: [] }, exception_list: { ok: true, exceptions: [] },
+      decision_list: { ok: true, decisions: [] } }[tool];
+    if (quiet) return [{ r: quiet }];
     return [{ r: toolAnswer(tool, input) }];
   }
   throw new Error(`unexpected application statement: ${text.slice(0, 60)}`);
@@ -114,7 +118,7 @@ function status(cid, request, over = {}) {
 test('the agent channel: the intake tools reach K3 on the backup login; others are refused before it', async () => {
   assert.deepEqual(INTAKE_TOOLS, ['agent_roots', 'agent_run_requests', 'agent_intake_progress', 'agent_source_register',
     'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception', 'agent_parse_source',
-    'agent_derived_register', 'agent_container_close']);
+    'agent_derived_register', 'agent_container_close', 'agent_setup']);
   for (const path of ['agent_intake', 'tfai_bk.agent_intake', 'agent_roots/x', 'intake_request']) {
     assert.deepEqual((await agent('agent_roots', {}, { path })).body, { ok: false, code: 'E-AGENT-TOOL' }, path);
   }
@@ -143,7 +147,7 @@ test('the Inbox view: status from intake_status, untrusted names escaped, button
   const html = await res.text();
   assert.ok(html.includes('CO-A &lt;Synthetic&gt;') && html.includes('&lt;img src=x onerror=alert(1)&gt;.pdf'));
   assert.ok(!html.includes('<img'));
-  assert.ok(html.includes('INCOMPLETE_CAPABILITY_NOT_DELIVERED') && html.includes('drive_root_request'));
+  assert.ok(html.includes('Not registered yet') && html.includes('drive_root_request'));
   const inputs = [...html.matchAll(/<input ([^>]*)>/g)].map((x) => x[1]);
   assert.ok(inputs.length > 0 && inputs.every((i) => /^type="hidden" /.test(i)), inputs.join('\n'));
   assert.ok(html.includes('action="/app/intake/cancel"') && !html.includes('action="/app/intake/request"'));
@@ -181,6 +185,7 @@ test('FU-2 step 1: the view that finds the request due wakes the agent with a bo
 
 test('Process Inbox: intake_request with entry PROCESS_INBOX, then a wake-up whose failure is recorded', async () => {
   toolAnswer = (tool, input) => {
+    if (tool === 'intake_status') return status(FX.b.cid, FX.b.req, { wake_due: false });  // the page after the button
     assert.deepEqual([tool, input], ['intake_request', { company_id: FX.b.cid, entry: 'PROCESS_INBOX' }]);
     return { ok: true, request_id: FX.b.req, state: 'REQUESTED', scope: 'INBOX', coalesced: false, wake_due: true };
   };
@@ -198,7 +203,8 @@ test('Process Inbox: intake_request with entry PROCESS_INBOX, then a wake-up who
   assert.equal(sent.length, 2);
   assert.equal(sent[1].url, URL_A);
   // a refused request wakes nothing
-  toolAnswer = () => ({ ok: false, code: 'E-INTAKE-NO-AGENT' });
+  toolAnswer = (tool) => (tool === 'intake_status' ? status(FX.b.cid, FX.b.req, { wake_due: false })
+    : { ok: false, code: 'E-INTAKE-NO-AGENT' });
   const refused = await post('/app/intake/request', { company_id: FX.b.cid });
   assert.equal(refused.status, 409);
   assert.ok((await refused.text()).includes('no automation agent is bound to this company yet (E-INTAKE-NO-AGENT)'));
@@ -208,6 +214,7 @@ test('Process Inbox: intake_request with entry PROCESS_INBOX, then a wake-up who
 test('Cancel and Bind are the web tools intake_cancel and agent_bind (no agent id), nothing else', async () => {
   const seen = [];
   toolAnswer = (tool, input) => {
+    if (tool === 'intake_status') return status(input.company_id, FX.a.req, { wake_due: false });
     seen.push([tool, input]);
     return tool === 'intake_cancel' ? { ok: true, request_id: input.request_id, state: 'CANCELLED' }
       : { ok: true, binding_id: 1, agent_id: AGENT.id, state: 'BOUND' };
@@ -217,6 +224,25 @@ test('Cancel and Bind are the web tools intake_cancel and agent_bind (no agent i
   assert.deepEqual(seen, [['intake_cancel', { company_id: FX.a.cid, request_id: FX.a.req }],
     ['agent_bind', { company_id: FX.a.cid }]]);
   assert.deepEqual(await settled(), []);
+});
+
+test('Set up this company is one web tool with the user\'s choice; it wakes the agent only when a set-up is open', async () => {
+  const seen = [];
+  let answer = { ok: true, request_id: FX.a.req, state: 'REQUESTED', coalesced: false };
+  toolAnswer = (tool, input) => {
+    if (tool === 'intake_status') return status(input.company_id, FX.a.req, { wake_due: false });
+    seen.push([tool, input]);
+    return answer;
+  };
+  const at = { company_id: FX.a.cid };
+  assert.equal((await post('/app/intake/setup', { ...at, other: 'ignored' })).status, 200);
+  assert.equal((await settled()).length, 1);  // one signed wake-up
+  answer = { ok: true, state: 'READY', coalesced: false };
+  await post('/app/intake/setup', { ...at, folder_id: 'synthFolder0001' });
+  await post('/app/intake/setup', { ...at, new_folders: 'true' });
+  assert.deepEqual(await settled(), []);
+  assert.deepEqual(seen, [['company_setup_request', at], ['company_setup_request', { ...at, folder_id: 'synthFolder0001' }],
+    ['company_setup_request', { ...at, new_folders: true }]]);
 });
 
 test('a run: a company-scope intake tool needs the company header equal to the body; progress is recorded in K3', async () => {
@@ -278,11 +304,20 @@ test('the MCP tools: intake_request, or intake_status when due, wakes after the 
   assert.deepEqual(await callTool('intake_request', {}, { db, cred: {} }), { ok: true, request_id: id });
 });
 
-test('the Inbox view of an unbound company offers Bind only; of a refusal, its code', () => {
+test('the Inbox view of an unbound company offers the set-up only; of a refusal, its code', () => {
   const unbound = inboxHtml({ ok: true, binding: null, roots: {}, root_requests: [], request: null, reports: [],
     wake_due: false }, CSRF, FX.a.cid, 'CO-A');
   assert.equal(unbound.status, 200);
-  assert.ok(unbound.body.includes('/app/intake/bind') && !unbound.body.includes('/app/intake/request'));
+  // the set-up asks: a button per folder, its name escaped, and one for new folders; an open set-up has no button
+  const setup = (x) => inboxHtml({ ok: true, binding: { webapp_registered: true }, roots: {}, root_requests: [], request: null, reports: [],
+    wake_due: false, setup: { request_id: FX.a.req, state: 'DONE', process_now: false, ...x } }, CSRF, FX.a.cid).body;
+  const ask = setup({ result: { state: 'CHOOSE', folders: [], choices: [{ folder_id: 'synthFolder0001', name: 'Old <Books>' }] } });
+  assert.ok(ask.includes('Use Old &lt;Books&gt;') && ask.includes('value="synthFolder0001"') && ask.includes('name="new_folders" value="true"'));
+  assert.ok(setup({ result: { state: 'REFUSED', code: 'E-ROOT-OVERLAP', folders: [] } }).includes('(E-ROOT-OVERLAP)'));
+  assert.ok(setup({ result: { state: 'CHOOSE', folders: [], choices: [] } }).includes('>Make new folders<'));
+  assert.ok(setup({ result: {} }).includes('its script is older than this step'));
+  assert.ok(!setup({ state: 'RUNNING', result: {} }).includes('/app/intake/setup'));
+  assert.ok(unbound.body.includes('/app/intake/setup') && !unbound.body.includes('/app/intake/request'));
   const refused = inboxHtml({ ok: false, code: 'E-COMPANY-FROZEN' }, CSRF, FX.a.cid, 'CO-A');
   assert.equal(refused.status, 409);
   assert.ok(refused.body.includes('(E-COMPANY-FROZEN)'));

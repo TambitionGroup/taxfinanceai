@@ -625,6 +625,7 @@ def test_no_user_visible_text_mentions_roles_invitations_or_members(users):
         hits += [("tool", name, w) for w in ROLE_WORDS.findall(f"{name} {desc}")]
     for f in sorted((ROOT / "worker" / "src").glob("*.js")):
         for lit in js_literals(f.read_text(encoding="utf-8")):
+            lit = re.sub(r' role="(?:img|status|alert| )"', "", lit)  # the ARIA attribute for a screen reader, not a text
             if lit not in RETIRED_NAMES:
                 hits += [(f.name, lit[:60], w) for w in ROLE_WORDS.findall(lit)]
     for f in sorted(ROOT.glob("*/templates/**/*.html")):
