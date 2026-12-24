@@ -28,6 +28,7 @@
  "hosts": {
   "accounts.google.com": "Google sign-in (Worker OAuth and the Owner-run Drive login)",
   "api.github.com": "GitHub REST API, GET only, for the admission record checks (Owner-run Operator commands only)",
+  "api.todoist.com": "Todoist API v1 (WP-11, FSD FU-30 (4), D-09): the Worker's daily run and a run the user starts write the tax calendar's deadlines as tasks into the user's own Todoist project TaxFinanceAI and read completions back; tasks are created, changed, commented, closed and opened, never deleted; the token is a Worker secret",
   "chatgpt.com": "A plain link to the user's own AI assistant on the Home page (OD-110), opened by the user's browser; no data is in the link and the Worker never contacts it",
   "claude.ai": "A plain link to the user's own AI assistant on the Home page (OD-110), opened by the user's browser; no data is in the link and the Worker never contacts it",
   "docs.google.com": "The Daily Log link shown by /app/status to the signed-in user's browser; the Worker never fetches it",
@@ -584,6 +585,166 @@
   "cpa_adjustment_list": {
    "effect": "READ",
    "note": "WP-06 FU-18 E (LED-004): the CPA adjustments of the company or of one fiscal period, with their states."
+  },
+  "output_request": {
+   "effect": "EXPORT_TO_USER",
+   "note": "WP-12 (FU-36): orders one report of the selected company as XLSX and PDF; the Owner's own Drive agent writes both files into the company's folder in the Owner's Google Drive and moves the earlier version, when unchanged, into 90-Archive; nothing is sent to anyone else"
+  },
+  "output_list": {
+   "effect": "READ"
+  },
+  "requirement_list": {
+   "effect": "READ"
+  },
+  "log_list": {
+   "effect": "READ"
+  },
+  "requirement_add": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-38): a line about how the Owner wants the work done; it has no authority over any rule, confirmation, rate, account or limit"
+  },
+  "requirement_change": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-38): a line about how the Owner wants the work done; it has no authority over any rule, confirmation, rate, account or limit"
+  },
+  "log_add": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-39): an entry of the event log; no earlier entry is changed"
+  },
+  "log_correct": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-39): an entry of the event log; no earlier entry is changed"
+  },
+  "log_close": {
+   "effect": "RECORD",
+   "note": "WP-12 (FU-39): an entry of the event log; no earlier entry is changed"
+  },
+  "payroll_status": {
+   "effect": "READ"
+  },
+  "employee_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): a version of the employee record; from an AI host a proposal the user confirms in the web app"
+  },
+  "employee_sin_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the number of an employee, already encrypted by the Worker; the web app only, no AI host"
+  },
+  "payroll_settings_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the remitter type from a date; from an AI host a proposal the user confirms"
+  },
+  "payroll_rates_confirm": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the user has compared a CRA rate pack with its source; from an AI host a proposal the user confirms"
+  },
+  "payroll_period_open": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): a pay period and the orders for its empty timesheets in the Owner's Drive"
+  },
+  "timesheet_record": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): hours of one employee; from an AI host a proposal the user confirms"
+  },
+  "payroll_amount_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): a bonus or another amount besides the hours; from an AI host a proposal the user confirms"
+  },
+  "payroll_opening_set": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the figures of the year before the first period here; from an AI host a proposal the user confirms"
+  },
+  "payroll_calculate": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): calculates draft pay slips and orders their files; nobody is paid and nothing is remitted"
+  },
+  "payslip_return": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): compares the pay slip the user paid with the calculation; from an AI host a proposal the user confirms"
+  },
+  "payroll_reopen": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): makes the latest final period a draft again for a correction; from an AI host a proposal the user confirms"
+  },
+  "payroll_remittance_match": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): names the bank line that shows a remittance the user made; it pays nothing"
+  },
+  "payroll_entry_propose": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): a proposal for the ledger entry; the user approves it and enters it in the ledger personally"
+  },
+  "invoice_list": {
+   "effect": "READ"
+  },
+  "invoice_reconcile": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): registers the readings, compares invoices, ledger and bank lines of a fiscal year and orders the report"
+  },
+  "invoice_settings_set": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): the use of ledger accounts and other names of the company; from an AI host a proposal the user confirms"
+  },
+  "invoice_answer": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): the user's answers to a list of findings; from an AI host a proposal the user confirms"
+  },
+  "invoice_correct": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): an instruction for the ledger entry of one invoice; the user enters it in the ledger personally"
+  },
+  "cost_list": {
+   "effect": "READ"
+  },
+  "office_set": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): areas, shares, rent and accounts of the home from a start date; from an AI host a proposal the user confirms"
+  },
+  "vehicle_set": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): whose vehicle and who bears its costs from a start date; from an AI host a proposal the user confirms"
+  },
+  "vehicle_rate_set": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): the official rate of a year with its source page; from an AI host a proposal the user confirms"
+  },
+  "mileage_record": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): what a mileage report leaves open; from an AI host a proposal the user confirms"
+  },
+  "cost_entry": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): an instruction for the ledger entry of a month; the user enters it in the ledger personally"
+  },
+  "gst_list": {
+   "effect": "READ"
+  },
+  "gst_method_set": {
+   "effect": "RECORD",
+   "note": "WP-18 (FU-55 to FU-59): the GST/HST method the CRA confirmed, from the first day of a period; from an AI host a proposal the user confirms"
+  },
+  "gst_prepare": {
+   "effect": "RECORD",
+   "note": "WP-18 (FU-55 to FU-59): the draft of a return with its work papers; nothing is handed in"
+  },
+  "gst_record": {
+   "effect": "RECORD",
+   "note": "WP-18 (FU-55 to FU-59): what the user or the CRA did with a return, or a bank line that shows it; from an AI host a proposal the user confirms"
+  },
+  "calendar_list": {
+   "effect": "READ"
+  },
+  "calendar_update": {
+   "effect": "RECORD",
+   "note": "WP-11 (FU-60 to FU-63): the deadlines worked out again from the accepted settings and the records; nothing is filed or paid"
+  },
+  "calendar_mark": {
+   "effect": "RECORD",
+   "note": "WP-11 (FU-60 to FU-63): a deadline marked as done or opened again by the user; from an AI host a proposal the user confirms"
+  },
+  "calendar_set": {
+   "effect": "CONFIGURE",
+   "note": "WP-11 (FU-60 to FU-63): the days of the reminders and whether the deadlines go to Todoist; from an AI host a proposal the user confirms"
   }
  },
  "worker_routes": {
@@ -835,6 +996,53 @@
   "/register": {
    "effect": "AUTHENTICATION",
    "note": "OAuth dynamic client registration (daily reservation)"
+  },
+  "/app/c/{}/payroll": {
+   "effect": "READ",
+   "note": "WP-14 (FU-40 to FU-46) Payroll page of one company: what waits, employees with the last three digits of the number, pay periods, remittances, rates and settings of one calendar year (payroll_status)"
+  },
+  "/app/c/{}/payroll/{}": {
+   "effect": "READ",
+   "note": "WP-14 (FU-42 to FU-46) one pay period: timesheets, amounts, pay slips with their calculation, the entry for the ledger (payroll_status)"
+  },
+  "/app/payroll/{}": {
+   "effect": "RECORD",
+   "note": "WP-14 (FU-40 to FU-46): the forms of the Payroll page, one catalogue tool each through tfai_web_call; an employee's number is encrypted in the Worker before the call; nobody is paid, nothing is remitted or filed"
+  },
+  "/app/c/{}/invoices": {
+   "effect": "READ",
+   "note": "WP-13 (FU-47 to FU-50): Invoices page of one company: findings, documents, ledger postings and settings of one fiscal year (invoice_list)"
+  },
+  "/app/invoices/{}": {
+   "effect": "RECORD",
+   "note": "WP-13 (FU-47 to FU-50): the forms of the Invoices page, one catalogue tool each through tfai_web_call; nothing is paid, posted or filed"
+  },
+  "/app/c/{}/costs": {
+   "effect": "READ",
+   "note": "WP-17 (FU-51 to FU-54): Office and vehicle page of one company (cost_list)"
+  },
+  "/app/costs/{}": {
+   "effect": "RECORD",
+   "note": "WP-17 (FU-51 to FU-54): the forms of the Office and vehicle page, one catalogue tool each through tfai_web_call; nothing is paid, posted or filed"
+  },
+  "/app/c/{}/gst": {
+   "effect": "READ",
+   "note": "WP-18 (FU-55 to FU-59): GST/HST page of one company (gst_list)"
+  },
+  "/app/gst/{}": {
+   "effect": "RECORD",
+   "note": "WP-18 (FU-55 to FU-59): the forms of the GST/HST page, one catalogue tool each through tfai_web_call; nothing is paid, posted or filed"
+  },
+  "/app/c/{}/calendar": {
+   "effect": "READ",
+   "note": "WP-11 (FU-60 to FU-63): the Calendar page of one company (calendar_list)"
+  },
+  "/app/calendar/{}": {
+   "effect": "RECORD",
+   "hosts": [
+    "api.todoist.com"
+   ],
+   "note": "WP-11 (FU-60 to FU-63): the forms of the Calendar page, one catalogue tool each through tfai_web_call, and the button that starts a Todoist run; nothing is paid, posted or filed"
   }
  },
  "harness_routes": {
@@ -892,7 +1100,15 @@
   },
   "agent-trigger:k4/intake.js:tfaiIntakeRun": {
    "effect": "RECORD",
-   "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing"
+   "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing; WP-12 (desk.js, at the end of the run and of the nightly backup run): makes the ordered output folders, appends requirement and log lines to its own two kinds of Google Docs, writes the ordered reports as XLSX and PDF and moves the unchanged files of an earlier version of a report into 90-Archive"
+  },
+  "cron:0 10 * * *": {
+   "effect": "RECORD",
+   "note": "WP-11 (FU-61, FU-63; FSD FU-30 (4)): once a day at 10:00 UTC, the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid"
+  },
+  "worker-scheduled:app.js": {
+   "effect": "RECORD",
+   "note": "WP-11 (FU-61, FU-63): the handler of the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid"
   }
  },
  "operator_commands": {
@@ -1074,7 +1290,8 @@
   "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data).",
   "worker_origins": [
    "https://oauth2.googleapis.com",
-   "https://script.google.com"
+   "https://script.google.com",
+   "https://api.todoist.com"
   ]
  },
  "worker_surface": {
@@ -1088,6 +1305,8 @@
     "./lang.js: localize",
     "./look.js: frame, icon",
     "./mcp.js: handleMcp",
+    "./sin.js: sealer",
+    "./todoist.js: TODOIST_SECRET, calendarJob",
     "./util.js: escapeHtml",
     "./web.js: handleWeb, pageLang",
     "@cloudflare/workers-oauth-provider: AuthorizationError, OAuthProvider"
@@ -1101,12 +1320,13 @@
     "email": 1,
     "export": 3,
     "fetch": 7,
-    "fetchImpl": 4,
+    "fetchImpl": 5,
     "guardedFetch": 2,
-    "import": 11,
+    "import": 13,
     "pathname": 5,
-    "query": 6,
+    "query": 7,
     "redirect": 5,
+    "scheduled": 1,
     "searchParams": 2,
     "waitUntil": 2
    },
@@ -1125,12 +1345,14 @@
     "./db.js: bindingOf",
     "./egress.js: admitDatabase",
     "./intake.js: INTAKE_STATEMENT, INTAKE_TOOLS",
+    "./sin.js: SIN_SECRET, openSins",
+    "./todoist.js: TODOIST_SECRET",
     "@neondatabase/serverless: neon"
    ],
    "names": {
     "admitDatabase": 2,
     "export": 8,
-    "import": 4,
+    "import": 6,
     "neon": 2,
     "pathname": 1,
     "query": 5
@@ -1172,6 +1394,7 @@
   },
   "egress.js": {
    "literals": [
+    "'https://api.todoist.com'",
     "'https://oauth2.googleapis.com'",
     "'https://script.google.com'",
     "`https://`"
@@ -1277,7 +1500,7 @@
    ],
    "imports": [],
    "names": {
-    "export": 6,
+    "export": 7,
     "fetchImpl": 2,
     "query": 3,
     "redirect": 1
@@ -1393,7 +1616,7 @@
    "path_reads": [],
    "outbound": [],
    "imports": [
-    "./intake.js: wakeRequestOf"
+    "./intake.js: deskWakeOf, wakeRequestOf"
    ],
    "names": {
     "export": 2,
@@ -1415,14 +1638,19 @@
   "web.js": {
    "imports": [
     "./ask.js: CHIPS, answer",
+    "./calendar_view.js: calendarHtml, calendarPost",
+    "./costs_view.js: costsHtml, costsPost, costsQuery",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
+    "./gst_view.js: gstHtml, gstPost, gstQuery",
     "./home_view.js: heroHtml, homeHtml, homeScript, matters",
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
+    "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
     "./lang.js: LANGS, formsScript, langOf, localize",
     "./look.js: LOOKS, frame, icon, lookAsset, money, notice, words",
+    "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
@@ -1454,9 +1682,9 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 13,
+    "import": 18,
     "pathname": 2,
-    "searchParams": 7,
+    "searchParams": 8,
     "trace": 2
    },
    "outbound": [],
@@ -1480,6 +1708,7 @@
     "kv_namespaces",
     "main",
     "name",
+    "triggers",
     "vars"
    ]
   },
@@ -1494,8 +1723,10 @@
   },
   "home_view.js": {
    "imports": [
+    "./calendar_view.js: days, deadlineName",
     "./decision_view.js: decisionsHtml",
     "./look.js: icon, money, when, words",
+    "./payroll_view.js: openHtml, payrollSteps",
     "./review_view.js: confirmRecordHtml",
     "./settings_check.js: settingsCheck",
     "./settings_view.js: fixedPaths, field, impactHtml, keysOf, pathText, valuesOf, withEmpty",
@@ -1516,18 +1747,22 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/calendar`",
     "`/exceptions`",
     "`/inbox\">Open the Inbox page</a></p></section>`",
     "`/inbox`",
     "`/inbox`",
     "`/inbox`",
+    "`/invoices?side=`",
+    "`/payroll`",
+    "`/payroll`",
     "`/settings`",
     "`/settings`"
    ],
    "names": {
     "addEventListener": 3,
     "export": 19,
-    "import": 6
+    "import": 8
    },
    "outbound": [],
    "path_reads": []
@@ -1655,6 +1890,131 @@
    },
    "outbound": [],
    "path_reads": []
+  },
+  "payroll_view.js": {
+   "imports": [
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/app/c/`",
+    "`/payroll`"
+   ],
+   "names": {
+    "export": 6,
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "sin.js": {
+   "imports": [
+    "./util.js: b64url, fromB64url, sha256Hex, UUID_RE"
+   ],
+   "literals": [],
+   "names": {
+    "export": 4,
+    "import": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "invoice_view.js": {
+   "imports": [
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/confirm\">`",
+    "`/confirm/`",
+    "`/confirm/`",
+    "`/costs?year=`",
+    "`/invoices?side=`"
+   ],
+   "names": {
+    "export": 20,
+    "import": 2,
+    "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "costs_view.js": {
+   "imports": [
+    "./invoice_view.js: LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text",
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "'https://'",
+    "`/confirm/`",
+    "`/costs?year=`",
+    "`/invoices?side=EXPENSE&amp;year=`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "gst_view.js": {
+   "imports": [
+    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/gst?year=`",
+    "`/invoices?side=EXPENSE&amp;year=`",
+    "`/settings\">Look at the settings</a></p></section>`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "calendar_view.js": {
+   "imports": [
+    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
+    "./look.js: icon, when",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/payroll\">Record a remittance on the page Payroll</a></p>`",
+    "`/settings\">Look at the settings</a></p>`"
+   ],
+   "names": {
+    "export": 6,
+    "import": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "todoist.js": {
+   "imports": [],
+   "literals": [
+    "'https://api.todoist.com'",
+    "`/api/v1/`"
+   ],
+   "names": {
+    "export": 6,
+    "fetchImpl": 6,
+    "query": 5,
+    "redirect": 1
+   },
+   "outbound": [
+    "fetchImpl(`` TODOIST `/api/v1/` path ``)"
+   ],
+   "path_reads": []
   }
  },
  "agent_surface": {
@@ -1707,7 +2067,6 @@
     "'/'",
     "'/'",
     "'/'",
-    "'/'",
     "'/agent/v1/'",
     "'/body.pdf'",
     "'/body.txt'",
@@ -1716,7 +2075,6 @@
     "'https://www.googleapis.com/drive/v3/files/'",
     "/(^|\\/)(vbaProject\\.bin|vbaData\\.xml)$/",
     "/(^|\\/)vbaProject\\.bin$/",
-    "/(pay[^a-z\\/]*(roll|stub|slip)|time[^a-z\\/]*sheet)/",
     "/\\/$/",
     "/\\/$/",
     "/\\/$/",
@@ -1752,6 +2110,26 @@
     "UrlFetchApp.fetch(TFAI_IN . EXPORT_URL + encodeURIComponent ( fileId ) + '/export?mimeType=' + encodeURIComponent ( mime ))",
     "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
    ]
+  },
+  "k4/desk.js": {
+   "literals": [
+    "'/>'",
+    "'/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>'",
+    "'/styles\" Target=\"styles.xml\"/></Relationships>'",
+    "'/worksheet\" Target=\"worksheets/sheet'",
+    "'<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
+    "'<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"'",
+    "'<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
+    "'http://schemas.openxmlformats.org/officeDocument/2006/relationships'",
+    "'http://schemas.openxmlformats.org/package/2006/'"
+   ],
+   "names": {
+    "DocumentApp": 1,
+    "Drive": 5,
+    "DriveApp": 1,
+    "Utilities": 4
+   },
+   "outbound": []
   }
  },
  "product_network": {

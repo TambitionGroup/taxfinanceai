@@ -67,7 +67,16 @@ BUSINESS_TABLES = (
     # R1a and R1b part 1
     "tfai_native_source", "tfai_source_derived", "tfai_extraction_record", "tfai_extracted_value", "tfai_opening_baseline",
     "tfai_recon_run", "tfai_recon_item", "tfai_ledger_report", "tfai_ledger_report_line", "tfai_ledger_detail_line",
-    "tfai_ledger_aging_line", "tfai_supplier_document", "tfai_reference_document", "tfai_cpa_adjustment")
+    "tfai_ledger_aging_line", "tfai_supplier_document", "tfai_reference_document", "tfai_cpa_adjustment",
+    # R1b update 3: PR #84 and WP-12, WP-14, WP-13, WP-17, WP-18, WP-11; not the event log, which an upgrade can add to
+    "tfai_second_reading", "tfai_output", "tfai_requirement",
+    "tfai_employee", "tfai_employee_version", "tfai_payroll_setting", "tfai_payroll_pack_use", "tfai_pay_period",
+    "tfai_timesheet", "tfai_timesheet_reading", "tfai_pay_amount", "tfai_pay_opening", "tfai_pay_line",
+    "tfai_payroll_payment", "tfai_payroll_proposal",
+    "tfai_customer_invoice", "tfai_invoice_setting", "tfai_invoice_answer", "tfai_invoice_run",
+    "tfai_cost_setting", "tfai_mileage_report",
+    "tfai_gst_method", "tfai_gst_return", "tfai_gst_event",
+    "tfai_deadline", "tfai_deadline_change", "tfai_calendar_setting", "tfai_todo_link")
 SETUP_TABLES = ("tfai_membership", "tfai_account")
 # the P-3 check as tfai_svc needs these two tables whole: row security off, or a permissive policy for tfai_svc (or
 # PUBLIC) that reads every row, and no restrictive policy that applies to it

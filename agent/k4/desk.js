@@ -1,0 +1,397 @@
+/**
+ * TaxFinanceAI K4, desk module (Google Apps Script, V8 runtime). WP-12 (TFAI-DEC-R1B-002; FU-36 to FU-39).
+ *
+ * Writes what K3 orders into the Owner's Google Drive. It shares the Apps Script project with backup.js and intake.js and
+ * uses their helpers. It has no trigger of its own: dkStep_ runs at the end of an intake run (a wake-up starts one) and
+ * at the end of the nightly run. K3 hands over the open work with agent_desk_next and records each answer with
+ * agent_desk_ack:
+ *
+ *   folders  find the named folder in its parent, or make it: 10-Governance and 60-Daily-Logs in the main folder,
+ *            40-CPA-Worksheets, 50-Corp-Reports, 70-Employee-Private and 90-Archive in a company folder, and the years.
+ *            Two folders of one name are reported, neither is used.
+ *   notes    append lines to a Google Doc: the temporary requirements, and the event log of a year. Every line starts with
+ *            its number; a line whose number the document already holds is not appended again (a lost answer).
+ *   output   build one report from K3's specification as XLSX, PDF or both, add up the control totals again, write both files,
+ *            read back their checksums, then move the files of the earlier version to 90-Archive.
+ *
+ * The module calculates nothing but the control totals and decides nothing. It changes only what it made: a line is
+ * added to its own documents, and a file is moved only when it is the one K3 has on record and its content is unchanged.
+ * It deletes and trashes nothing. A fault is reported to K3 by its code and never stops an intake or a backup run.
+ * Synthetic data only in tests.
+ */
+
+var TFAI_DK = {
+  VERSION: 'k4-desk-1',
+  TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
+  ROUNDS: 60,
+  MIN_MS: 45000,              // a round is not started with less time left
+  DOC: 'application/vnd.google-apps.document',
+  FOLDER: 'application/vnd.google-apps.folder',
+  XLSX: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  PDF: 'application/pdf',
+  META: 'id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties',
+  // cell styles of the workbook (dkStyles_)
+  S: { TEXT: 0, HEAD: 1, MONEY: 2, DATE: 3, INT: 4, SUM_MONEY: 5, SUM_INT: 6, TITLE: 7, DECIMAL: 8 },
+};
+
+/** The open desk work of this run. run: a context with url, cred, budget and start. Never throws. */
+function dkStep_(run) {
+  var ctx = { url: run.url, cred: run.cred, budget: run.budget, start: run.start };
+  var out = { outcome: 'IDLE', folders: 0, lines: 0, files: 0, codes: [] };
+  try {
+    for (var n = 0; n < TFAI_DK.ROUNDS; n++) {
+      if (inLeft_(ctx) < TFAI_DK.MIN_MS) {
+        out.outcome = 'LATER';
+        return out;
+      }
+      var next = inCall_(ctx, 'agent_desk_next', {}, '-');
+      if (next.blocked) out.blocked = next.blocked;
+      if (!next.folders.length && !next.notes.length && !next.output) return out;  // K3 asks for a failed one again later
+      out.outcome = 'DONE';
+      if (next.folders.length) dkFolders_(ctx, next.folders, out);
+      next.notes.forEach(function (d) { dkNotes_(ctx, d, out); });
+      if (next.output) dkOutput_(ctx, next.output, out);
+    }
+    out.outcome = 'LATER';
+  } catch (e) {
+    out.outcome = 'FAILED';
+    out.codes.push(e.code || 'E-K4');
+  }
+  return out;
+}
+
+// the answer to one order: work() returns the fields, a fault becomes its code
+function dkTry_(out, answer, work) {
+  try {
+    var r = work();
+    Object.keys(r).forEach(function (k) { answer[k] = r[k]; });
+  } catch (e) {
+    answer.code = /^E-[A-Z0-9-]{1,60}$/.test(e.code || '') ? e.code : 'E-DESK-DRIVE';
+    if (e.path !== undefined) answer.path = e.path;
+    out.codes.push(answer.code);
+  }
+  return answer;
+}
+
+function dkMeta_(id) {
+  var x;
+  try {
+    x = Drive.Files.get(id, { fields: TFAI_DK.META });
+  } catch (e) {
+    return null;
+  }
+  return x && !x.trashed ? x : null;
+}
+
+// Drive's own checksum; read from the bytes while Drive has none yet
+function dkSum_(x) {
+  return x.sha256Checksum || checksum_(DriveApp.getFileById(x.id));
+}
+
+function dkIn_(x, parentId) {
+  return (x.parents || []).indexOf(parentId) >= 0;
+}
+
+// the one item of this name and type in a folder; null when there is none
+function dkFind_(parentId, name, mime) {
+  var found = inList_(parentId).filter(function (x) { return x.name === name && x.mimeType === mime; });
+  if (found.length > 1) throw err_('E-DESK-DOUBLE', 'two items of one name');
+  return found.length ? found[0].id : null;
+}
+
+// ------------------------------------------------------------------------------------------ folders
+function dkFolders_(ctx, orders, out) {
+  var acks = orders.map(function (f) {
+    var a = { path: f.path, parent_id: f.parent_id };
+    if (f.company_id) a.company_id = f.company_id;
+    return dkTry_(out, a, function () { return { folder_id: dkFolder_(f) }; });
+  });
+  inCall_(ctx, 'agent_desk_ack', { folders: acks }, '-');
+  out.folders += acks.filter(function (a) { return a.folder_id; }).length;
+}
+
+function dkFolder_(f) {
+  if (f.path === '') {  // the main folder is only checked, never made
+    var top = dkMeta_(f.folder_id);
+    if (!top || top.mimeType !== TFAI_DK.FOLDER || top.name !== TFAI_DK.TOP) throw err_('E-DESK-MAIN', 'not the main folder');
+    return top.id;
+  }
+  var up = dkMeta_(f.parent_id);
+  if (!up || up.mimeType !== TFAI_DK.FOLDER) throw err_('E-DESK-PARENT', 'the folder above is gone');
+  return dkFind_(f.parent_id, f.name, TFAI_DK.FOLDER)
+    || Drive.Files.create({ name: f.name, mimeType: TFAI_DK.FOLDER, parents: [f.parent_id] }, null, { fields: 'id' }).id;
+}
+
+// ------------------------------------------------------------------------------------------ documents
+function dkNotes_(ctx, d, out) {
+  var a = dkTry_(out, { path: d.path, parent_id: d.parent_id }, function () {
+    var id = d.doc_id;
+    if (id) {
+      var x = dkMeta_(id);
+      if (!x || x.mimeType !== TFAI_DK.DOC || !dkIn_(x, d.parent_id)) throw err_('E-DESK-GONE', 'the document is not there');
+    } else {
+      if (!dkMeta_(d.parent_id)) throw err_('E-DESK-PARENT', 'the folder above is gone');
+      id = dkFind_(d.parent_id, d.name, TFAI_DK.DOC)
+        || Drive.Files.create({ name: d.name, mimeType: TFAI_DK.DOC, parents: [d.parent_id] }, null, { fields: 'id' }).id;
+    }
+    d.entries.forEach(function (e) {
+      if (e.line.indexOf(e.key + ' | ') !== 0 || hex_(sha256_(utf8_(e.line))) !== e.sha256) {
+        throw err_('E-DESK-HASH', 'a line differs from its hash');
+      }
+    });
+    var doc = DocumentApp.openById(id);
+    var body = doc.getBody();
+    var have = {};
+    body.getText().split('\n').forEach(function (line) { have[line.split(' | ')[0]] = true; });
+    d.entries.forEach(function (e) { if (!have[e.key]) body.appendParagraph(e.line); });
+    doc.saveAndClose();
+    return { folder_id: id, keys: d.entries.map(function (e) { return e.key; }) };
+  });
+  inCall_(ctx, 'agent_desk_ack', { notes: a }, '-');
+  if (!a.code) out.lines += a.keys.length;
+}
+
+// ------------------------------------------------------------------------------------------ reports
+function dkOutput_(ctx, o, out) {
+  var a = dkTry_(out, { output_id: o.output_id }, function () {
+    if (hex_(sha256_(utf8_(o.spec))) !== o.spec_sha256) throw err_('E-OUTPUT-SPEC', 'the specification differs from its hash');
+    var spec = JSON.parse(o.spec);
+    var totals = dkTotals_(spec);
+    if (JSON.stringify(totals.map(dkTotalKey_)) !== JSON.stringify(o.totals.map(dkTotalKey_))) {
+      throw err_('E-OUTPUT-TOTALS', 'a control total differs');
+    }
+    dkSecrets_(spec, o.secrets);
+    dkFolderThere_(o.folder_id, o.path);
+    if (o.archive) dkFolderThere_(o.archive.folder_id, o.archive.path);
+    var files = o.formats.map(function (fmt) { return dkFile_(o, spec, totals, fmt); });
+    return { spec_sha256: o.spec_sha256, totals: totals, files: files, archived: o.archive ? dkArchive_(o.archive) : [] };
+  });
+  var r = inCall_(ctx, 'agent_desk_ack', { output: a }, '-');
+  if (r.state === 'WRITTEN') out.files += a.files.length;
+  else if (!a.code) out.codes.push(r.code);
+}
+
+// WP-14 (FU-40): an employee's number stands in the order as a mark; the Worker sends the numbers beside it. They go into the
+// file only: not into the answer, the log or a property. A number that did not come stops the file.
+function dkSecrets_(spec, secrets) {
+  spec.sheets.forEach(function (sh) {
+    sh.rows.forEach(function (r) {
+      r.forEach(function (v, k) {
+        if (typeof v !== 'string' || v.indexOf('{{SIN:') < 0) return;
+        r[k] = v.replace(/\{\{SIN:([0-9a-f-]{36})\}\}/g, function (all, id) {
+          var n = (secrets || {})[id];
+          if (!/^[0-9]{3} [0-9]{3} [0-9]{3}$/.test(n || '')) throw err_('E-SIN-KEY', 'a number did not come with the order');
+          return n;
+        });
+      });
+    });
+  });
+}
+
+function dkTotalKey_(t) {
+  return [t.sheet, t.column, t.total];
+}
+
+function dkFolderThere_(id, path) {
+  var x = dkMeta_(id);
+  if (x && x.mimeType === TFAI_DK.FOLDER) return;
+  var e = err_('E-DESK-GONE', 'the folder is not there');
+  e.path = path;
+  throw e;
+}
+
+// One file of the report: the one written by a run whose answer was lost, else a new one; its checksum is read back.
+function dkFile_(o, spec, totals, fmt) {
+  var name = o.name + '.' + fmt.toLowerCase();
+  var x = null;
+  inList_(o.folder_id, [['tfai_output', o.output_id], ['tfai_format', fmt]]).forEach(function (f) {
+    var m = dkMeta_(f.id);
+    if (!x && m && m.name === name && (m.appProperties || {}).tfai_sha256 === dkSum_(m)) x = m;
+  });
+  if (!x) {
+    var bytes = fmt === 'XLSX' ? dkXlsx_(spec, totals, o.name) : dkPdf_(spec, totals, o.name);
+    var sha = hex_(sha256_(bytes));
+    var id = Drive.Files.create({ name: name, mimeType: TFAI_DK[fmt], parents: [o.folder_id],
+                                  appProperties: { tfai_output: o.output_id, tfai_format: fmt, tfai_sha256: sha } },
+                                Utilities.newBlob(bytes, TFAI_DK[fmt], name), { fields: 'id' }).id;
+    x = dkMeta_(id);
+    if (!x || dkSum_(x) !== sha) throw err_('E-OUTPUT-CHECKSUM', 'the file in Drive differs');
+  }
+  return { format: fmt, file_id: x.id, name: x.name, size_bytes: Number(x.size), sha256: dkSum_(x), folder_id: o.folder_id };
+}
+
+// The files of the earlier version go to the archive folder. One that was changed, moved or removed stays as it is.
+function dkArchive_(a) {
+  return a.files.map(function (f) {
+    var x = dkMeta_(f.file_id);
+    var state = !x ? 'GONE' : dkIn_(x, a.folder_id) ? 'MOVED' : dkSum_(x) !== f.sha256 ? 'CHANGED'
+      : !dkIn_(x, a.from_id) ? 'ELSEWHERE' : 'MOVE';
+    if (state === 'MOVE') {
+      Drive.Files.update({}, x.id, null, { addParents: a.folder_id, removeParents: a.from_id, fields: 'id,parents' });
+      state = 'MOVED';
+    }
+    return { file_id: f.file_id, state: state };
+  });
+}
+
+function dkTotals_(spec) {
+  var out = [];
+  spec.sheets.forEach(function (sh, s) {
+    sh.columns.forEach(function (c, k) {
+      if (!c.sum) return;
+      var t = sh.rows.reduce(function (n, r) { return n + (r[k] === null ? 0 : r[k]); }, 0);
+      if (!Number.isSafeInteger(t)) throw err_('E-OUTPUT-TOTALS', 'a total is too large');
+      out.push({ sheet: s, column: k, total: t });
+    });
+  });
+  return out;
+}
+
+// The sheets as printed: the ordered ones, then where the figures come from (not on a form to fill in)
+function dkSheets_(spec, totals) {
+  var sheets = spec.sheets.map(function (sh, s) {
+    return { name: sh.name, columns: sh.columns, rows: sh.rows, totals: totals.filter(function (t) { return t.sheet === s; }) };
+  });
+  if (spec.layout === 'FORM') return sheets;
+  var text = function (t) { return { title: t, type: 'TEXT' }; };
+  sheets.push({ name: spec.layout === 'SLIP' ? 'How it was calculated' : 'Trace', columns: [text('Figure'), text('Sources'), text('Rule')], totals: [],
+                rows: spec.trace.map(function (t) { return [t.figure, t.sources, t.rule]; }) });
+  return sheets;
+}
+
+// whole minor units as a decimal number, without floating point: -105 -> "-1.05"
+function dkMoney_(n, grouped) {
+  var s = String(Math.abs(n));
+  while (s.length < 3) s = '0' + s;
+  var whole = s.slice(0, -2);
+  if (grouped) whole = whole.replace(/\B(?=([0-9]{3})+$)/g, ',');
+  return (n < 0 ? '-' : '') + whole + '.' + s.slice(-2);
+}
+
+// ------------------------------------------------------------------------------------------ XLSX
+function dkXml_(v) {
+  return String(v).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD]/g, function (c) { return /[\uD800-\uDFFF]/.test(c) ? c : ''; })
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function dkCol_(k) {
+  return (k >= 26 ? String.fromCharCode(64 + Math.floor(k / 26)) : '') + String.fromCharCode(65 + k % 26);
+}
+
+function dkCell_(col, row, type, v, style) {
+  if (v === null || v === undefined || v === '') return '';
+  var at = '<c r="' + dkCol_(col) + row + '" s="' + style + '"';
+  if (type === 'TEXT') return at + ' t="inlineStr"><is><t xml:space="preserve">' + dkXml_(v) + '</t></is></c>';
+  if (type === 'MONEY') v = dkMoney_(v);
+  if (type === 'DATE') v = Math.round(Date.parse(v + 'T00:00:00Z') / 86400000) + 25569;  // days since 1899-12-30
+  return at + '><v>' + v + '</v></c>';
+}
+
+function dkSheetXml_(spec, sh, name) {
+  var S = TFAI_DK.S;
+  var rows = [];
+  var line = function (cells) { rows.push('<row r="' + (rows.length + 1) + '">' + cells(rows.length + 1) + '</row>'); };
+  line(function (n) { return dkCell_(0, n, 'TEXT', spec.title, S.TITLE); });
+  spec.lines.concat([name], spec.notes).forEach(function (t) { line(function (n) { return dkCell_(0, n, 'TEXT', t, S.TEXT); }); });
+  line(function () { return ''; });
+  line(function (n) { return sh.columns.map(function (c, k) { return dkCell_(k, n, 'TEXT', c.title, S.HEAD); }).join(''); });
+  var first = rows.length + 1;
+  sh.rows.forEach(function (r) {
+    line(function (n) { return sh.columns.map(function (c, k) { return dkCell_(k, n, c.type, r[k], S[c.type]); }).join(''); });
+  });
+  if (sh.totals.length) {
+    line(function (n) {
+      return sh.columns.map(function (c, k) {
+        var t = sh.totals.filter(function (x) { return x.column === k; })[0];
+        if (!t) return k === 0 ? dkCell_(0, n, 'TEXT', 'Total', S.HEAD) : '';
+        var sum = sh.rows.length ? '<f>SUM(' + dkCol_(k) + first + ':' + dkCol_(k) + (n - 1) + ')</f>' : '';
+        return '<c r="' + dkCol_(k) + n + '" s="' + (c.type === 'MONEY' ? S.SUM_MONEY : S.SUM_INT) + '">' + sum
+          + '<v>' + (c.type === 'MONEY' ? dkMoney_(t.total) : t.total) + '</v></c>';
+      }).join('');
+    });
+  }
+  var cols = sh.columns.map(function (c, k) {
+    var w = sh.rows.reduce(function (m, r) { return Math.max(m, r[k] === null ? 0 : String(r[k]).length); }, c.title.length);
+    return '<col min="' + (k + 1) + '" max="' + (k + 1) + '" width="' + Math.min(Math.max(w + 3, 12), 60) + '" customWidth="1"/>';
+  }).join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
+    + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="' + (first - 1) + '" topLeftCell="A' + first
+    + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+    + '<cols>' + cols + '</cols><sheetData>' + rows.join('') + '</sheetData>'
+    + '<pageSetup orientation="landscape" fitToHeight="0"/></worksheet>';
+}
+
+function dkStyles_() {
+  var xf = function (num, font) {
+    return '<xf numFmtId="' + num + '" fontId="' + font + '" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"'
+      + (num === 164 ? ' applyAlignment="1"><alignment horizontal="left"/></xf>' : '/>');
+  };
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/></numFmts>'
+    + '<fonts count="3"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font>'
+    + '<font><b/><sz val="14"/><name val="Arial"/></font></fonts>'
+    + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+    + '<borders count="1"><border/></borders>'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    + '<cellXfs count="9">' + xf(0, 0) + xf(0, 1) + xf(4, 0) + xf(164, 0) + xf(1, 0) + xf(4, 1) + xf(1, 1) + xf(0, 2) + xf(0, 0)
+    + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+}
+
+function dkXlsx_(spec, totals, name) {
+  var sheets = dkSheets_(spec, totals);
+  var head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  var rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  var pack = 'http://schemas.openxmlformats.org/package/2006/';
+  var type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  var parts = [
+    ['[Content_Types].xml', head + '<Types xmlns="' + pack + 'content-types">'
+      + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      + '<Default Extension="xml" ContentType="application/xml"/>'
+      + '<Override PartName="/xl/workbook.xml" ContentType="' + type + 'sheet.main+xml"/>'
+      + '<Override PartName="/xl/styles.xml" ContentType="' + type + 'styles+xml"/>'
+      + sheets.map(function (s, i) {
+        return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + type + 'worksheet+xml"/>';
+      }).join('') + '</Types>'],
+    ['_rels/.rels', head + '<Relationships xmlns="' + pack + 'relationships"><Relationship Id="rId1" Type="' + rel
+      + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', head + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + rel + '"><sheets>'
+      + sheets.map(function (s, i) { return '<sheet name="' + dkXml_(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('')
+      + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', head + '<Relationships xmlns="' + pack + 'relationships">'
+      + sheets.map(function (s, i) {
+        return '<Relationship Id="rId' + (i + 1) + '" Type="' + rel + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>';
+      }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + rel + '/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', dkStyles_()],
+  ].concat(sheets.map(function (s, i) { return ['xl/worksheets/sheet' + (i + 1) + '.xml', dkSheetXml_(spec, s, name)]; }));
+  return Utilities.zip(parts.map(function (p) { return Utilities.newBlob(utf8_(p[1]), 'application/xml', p[0]); }), 'report.xlsx').getBytes();
+}
+
+// ------------------------------------------------------------------------------------------ PDF
+function dkPdf_(spec, totals, name) {
+  var show = function (type, v) { return v === null || v === undefined ? '' : type === 'MONEY' ? dkMoney_(v, true) : dkXml_(v); };
+  var cell = function (tag, c, v) {
+    return '<' + tag + (c.type === 'MONEY' || c.type === 'INT' || c.type === 'DECIMAL' ? ' align="right"' : ' align="left"') + '>' + v + '</' + tag + '>';
+  };
+  var html = '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (spec.layout === 'SLIP' ? 'portrait' : 'landscape') + ';margin:1.5cm}'
+    + 'body{font-family:Arial,sans-serif;font-size:8pt}h1{font-size:14pt;margin:0 0 4pt}h2{font-size:10pt;margin:12pt 0 3pt}'
+    + 'p{margin:1pt 0}table{border-collapse:collapse;width:100%}th,td{border:0.5pt solid #999;padding:2pt 4pt;vertical-align:top}'
+    + 'th{background:#eee}</style></head><body><h1>' + dkXml_(spec.title) + '</h1>'
+    + spec.lines.concat([name], spec.notes).map(function (t) { return '<p>' + dkXml_(t) + '</p>'; }).join('')
+    + dkSheets_(spec, totals).map(function (sh) {
+      return '<h2>' + dkXml_(sh.name) + '</h2><table><thead><tr>'
+        + sh.columns.map(function (c) { return cell('th', c, dkXml_(c.title)); }).join('') + '</tr></thead><tbody>'
+        + sh.rows.map(function (r) {
+          return '<tr>' + sh.columns.map(function (c, k) { return cell('td', c, show(c.type, r[k])); }).join('') + '</tr>';
+        }).join('')
+        + (sh.totals.length ? '<tr>' + sh.columns.map(function (c, k) {
+          var t = sh.totals.filter(function (x) { return x.column === k; })[0];
+          return cell('th', c, t ? show(c.type, t.total) : k === 0 ? 'Total' : '');
+        }).join('') + '</tr>' : '') + '</tbody></table>';
+    }).join('') + '</body></html>';
+  var bytes = Utilities.newBlob(html, 'text/html', name + '.html').getAs(TFAI_DK.PDF).getBytes();
+  if (bytes.length < 5 || bytes[0] !== 37 || bytes[1] !== 80 || bytes[2] !== 68 || bytes[3] !== 70) throw err_('E-OUTPUT-PDF', 'no PDF');
+  return bytes;
+}

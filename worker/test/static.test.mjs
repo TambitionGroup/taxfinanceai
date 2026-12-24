@@ -14,8 +14,8 @@ test('fetch is used only for the Google token endpoint', () => {
     assert.doesNotMatch(src, /\beval\s*\(|new Function\s*\(/, f);
   }
   // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange and the WP-02 wake-up
-  // of the agent's Apps Script web app (intake.js, FU-2 step 1) get the guarded fetch
-  assert.deepEqual(uses.sort(), ['egress.js:76', 'google.js:25', 'intake.js:51'].sort(), uses.join(', '));
+  // of the agent's Apps Script web app (intake.js, FU-2 step 1) and Todoist (todoist.js, WP-11) get the guarded fetch
+  assert.deepEqual(uses.sort(), ['egress.js:77', 'google.js:25', 'intake.js:61', 'todoist.js:32'].sort(), uses.join(', '));
 });
 test('WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded', () => {
   for (const f of readdirSync(dir)) {
@@ -30,7 +30,7 @@ test('WP00-REV-002: only egress.js refers to the global fetch; the entry point a
 });
 test('wrangler.toml holds no secret values', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL']) {
+  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL', 'SIN_KEY', 'TODOIST_TOKEN']) {
     assert.doesNotMatch(t, new RegExp(`^\\s*${k}\\s*=`, 'm'), k);
   }
 });
@@ -43,6 +43,22 @@ test('H-2 §12: no R2 binding, R2 secret, presigning library or Drive API anywhe
     const src = readFileSync(new URL(f, dir), 'utf8');
     assert.doesNotMatch(src, /aws4fetch|BLOBS|R2_|googleapis\.com\/drive|drive\.readonly|drive\.file/, f);
   }
+});
+test('WP-14 FU-40: the key of the employee numbers is named in sin.js alone; app.js gets the encrypting half, backup.js the other', () => {
+  const of = (re) => readdirSync(dir).filter((f) => re.test(readFileSync(new URL(f, dir), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '$1')));
+  assert.deepEqual(of(/'SIN_KEY'/), ['sin.js']);
+  assert.deepEqual(of(/\bsealer\b/), ['app.js', 'sin.js']);
+  assert.deepEqual(of(/\bopenSins\b/), ['backup.js', 'sin.js']);
+});
+test('WP-11 FU-63: the token of Todoist is read in app.js alone, taken from every handler, and used in todoist.js alone', () => {
+  const src = (f) => readFileSync(new URL(f, dir), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '$1');
+  const of = (re) => readdirSync(dir).filter((f) => re.test(src(f)));
+  assert.deepEqual(of(/'TODOIST_TOKEN'/), ['todoist.js']);
+  assert.deepEqual(of(/TODOIST_SECRET/), ['app.js', 'backup.js', 'todoist.js']);
+  assert.match(src('backup.js'), /delete out\[TODOIST_SECRET\];/);
+  assert.equal(src('app.js').match(/TODOIST_SECRET\]/g).length, 1);
+  assert.deepEqual(of(/api\.todoist\.com/), ['egress.js', 'todoist.js']);
+  assert.equal(src('todoist.js').match(/\$\{token\}/g).length, 1);
 });
 test('WP-09a BDR §2: only the backup module names the backup login secret, and only app.js routes to it', () => {
   const named = [];
@@ -59,7 +75,9 @@ test('WP-09a BDR §2: only the backup module names the backup login secret, and 
   const route = app.indexOf("path.startsWith('/agent/v1/')");
   const strip = app.indexOf('const env = withoutBackupSecret(workerEnv);');
   assert.ok(route > 0 && strip > route, 'agent route first, then the stripped environment');
-  assert.equal(app.match(/workerEnv/g).length, 5, 'workerEnv is used only by the agent route, the strip and the waker');
+  assert.equal(app.match(/workerEnv/g).length, 10, 'workerEnv is used only by the agent route, the strip, the waker, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11)');
+  assert.equal(app.match(/calendar\(workerEnv\)/g).length, 2);
+  assert.equal(app.match(/seal: sealer\(workerEnv\)/g).length, 1);
   // WP-02 (FU-2 step 1): the handlers receive the waker, a function; the backup login stays inside it, where it reaches
   // only the wake-up statement (intake.js sendWake) with the build binding
   assert.ok(app.indexOf('wakers.set(env, waker(workerEnv, ctx));') > strip);

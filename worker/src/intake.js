@@ -15,9 +15,11 @@ export const INTAKE_TOOLS = ['agent_roots', 'agent_run_requests', 'agent_intake_
   'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception',
   // WP-03 E (FU-3): the text of an agent CSV or TXT file, derived sources and containers
   'agent_parse_source', 'agent_derived_register', 'agent_container_close',
-  'agent_setup'];  // the set-up of a company (OD-080)
+  'agent_setup',  // the set-up of a company (OD-080)
+  'agent_desk_next', 'agent_desk_ack'];  // WP-12: folders, log lines and reports for the Owner's Drive
 export const INTAKE_STATEMENT = 'SELECT tfai_bk.agent_intake($1, $2::jsonb, $3::jsonb, $4) AS r';
 const WAKE_STATEMENT = 'SELECT tfai_bk.intake_wake($1::jsonb, $2::uuid, $3) AS r';
+const DESK_STATEMENT = 'SELECT tfai_bk.desk_wake($1::jsonb, $2) AS r';
 export const WEBAPP_RE = /^https:\/\/script\.google\.com\/(a\/[A-Za-z0-9.-]{1,100}\/)?macros\/s\/[A-Za-z0-9_-]{10,200}\/exec$/;
 export const WAKE_TIMEOUT_MS = 10_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,12 +34,20 @@ export function wakeRequestOf(tool, r) {
   return typeof id === 'string' && UUID.test(id) ? id : null;
 }
 
+// WP-12: a tool that may have made a log line, a requirement or a report order; K3 decides whether the agent is woken
+// (tfai_desk_wake: at once for an order or a requirement, else at most once in ten minutes). Reading tools: no.
+const READS = /(^|_)(list|get|status|report|history|trace|preview|candidates|coverage|worklist|instructions|delta|checklist|ontario)$/;
+export const deskWakeOf = (tool, r) => !!r && r.ok === true && !READS.test(tool);
+
 // One wake-up of one request. query: the tfai_backup login's (text, params) -> rows; fetchImpl: the egress-guarded
 // fetch. Returns 'NOT_DUE' | 'SENT' | 'FAILED' | 'UNAVAILABLE'; never throws.
+// requestId null: the wake-up for the orders that are no intake request (WP-12).
 export async function sendWake(query, binding, requestId, fetchImpl) {
+  const ask = (report) => (requestId === null ? query(DESK_STATEMENT, [JSON.stringify(binding), report])
+    : query(WAKE_STATEMENT, [JSON.stringify(binding), requestId, report]));
   let w;
   try {
-    w = (await query(WAKE_STATEMENT, [JSON.stringify(binding), requestId, null]))[0].r;
+    w = (await ask(null))[0].r;
   } catch {
     return 'UNAVAILABLE';
   }
@@ -55,7 +65,7 @@ export async function sendWake(query, binding, requestId, fetchImpl) {
     clearTimeout(timer);
   }
   try {
-    await query(WAKE_STATEMENT, [JSON.stringify(binding), requestId, outcome]);
+    await ask(outcome);
   } catch { /* the attempt stays PENDING; the next status call or the agent's own run goes on */ }
   return outcome;
 }

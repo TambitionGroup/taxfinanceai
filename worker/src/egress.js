@@ -8,7 +8,8 @@
 // differ or when any other Worker source refers to the global fetch.
 // WP-02 (FSD 1.0 FU-2 step 1): https://script.google.com, the wake-up POST to the agent's registered Apps Script web
 // app (intake.js; the URL is checked against WEBAPP_RE before the request).
-export const EGRESS_ORIGINS = Object.freeze(['https://oauth2.googleapis.com', 'https://script.google.com']);
+// WP-11 (FU-63): https://api.todoist.com, the tasks of the filing calendar (todoist.js, the only file that names it).
+export const EGRESS_ORIGINS = Object.freeze(['https://oauth2.googleapis.com', 'https://script.google.com', 'https://api.todoist.com']);
 // R1A-REV-001: the filing, ledger and payment services that no allowlist may admit, equal to forbidden_host_patterns of
 // governance/TFAI_Scope_Guard.json (tools/scope_guard.py and test/egress.test.mjs check it). A database configuration
 // that names one of them admits no origin at all.

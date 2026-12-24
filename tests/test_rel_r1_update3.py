@@ -8,7 +8,9 @@ import subprocess
 
 import pytest
 
-from .test_rel_r1_previous_release import DEPLOYED, deployed_tree, first_tree, records, rows, second_tree  # noqa: F401  (fixtures)
+from .test_rel_r1_previous_release import THIRD as DEPLOYED
+from .test_rel_r1_previous_release import first_tree, records, rows, second_tree  # noqa: F401  (fixtures)
+from .test_rel_r1_previous_release import third_tree as deployed_tree  # noqa: F401  (fixture)
 from .test_rel_r1_update2 import Desk2
 from .test_wp00_upgrade import ROOT, keys, r0_tree, r0_world, script, steps  # noqa: F401  (fixtures)
 

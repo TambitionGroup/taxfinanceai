@@ -538,6 +538,49 @@ SHAPES = {
                            "decision_sha256": "0" * 64, "state": "PENDING", "preview_txid": None,
                            "proposed_by_id": 1, "proposed_via": "MCP", "proposed_at": "2031-01-02T00:00:00Z",
                            "decided_by_id": None, "decided_at": None, "reason": None, "result": None},
+    # WP-12 (FU-36 to FU-39)
+    "tfai_drive_folder": {"path": "50-Corp-Reports", "parent_id": "synthFolder01", "folder_id": "synthFolder02", "code": None,
+                          "tried_at": "2031-01-02T00:00:00Z"},
+    "tfai_output": {"report": "MISSING_DOCUMENTS", "fiscal_year": 2031, "variant": "", "version_no": 1, "name": "17 Missing documents 2031 v1",
+                    "folder": "50-Corp-Reports/2031", "spec": "{}", "spec_sha256": "0" * 64, "totals": "[]", "state": "REQUESTED",
+                    "tries": 0, "code": None, "files": "[]", "requested_by_id": 1, "requested_at": "2031-01-02T00:00:00Z", "closed_at": None},
+    "tfai_requirement": {"requirement_no": 1, "revision": 1, "words": "Synthetic words", "understanding": "Synthetic understanding",
+                         "effect": "AT_ONCE", "state": "ACTIVE", "note": None, "recorded_by_id": 1, "recorded_at": "2031-01-02T00:00:00Z",
+                         "written_at": None},
+    "tfai_event_log": {"kind": "EVENT", "code": "NOTE", "origin": "AI", "event_at": "2031-01-02T00:00:00Z", "last_at": "2031-01-02T00:00:00Z",
+                       "text": "Synthetic entry", "state": None, "corrects_id": None, "recorded_by_id": 1, "written_at": None},
+    # WP-14 (FU-40 to FU-46)
+    "tfai_employee": {"code": "E001", "sin_cipher": None, "sin_key": None, "sin_last3": None, "sin_set_at": None},
+    "tfai_employee_version": {"version_no": 1, "effective_from": "2031-01-02", "data": "{}"},
+    "tfai_payroll_setting": {"version_no": 1, "effective_from": "2031-01-02", "remitter": "REGULAR"},
+    "tfai_payroll_pack_use": {"pack": "T4127-124", "data_sha256": "0" * 64},
+    "tfai_pay_period": {"frequency": "WEEKLY", "start_date": "2031-01-02", "end_date": "2031-01-08", "pay_date": "2031-01-08"},
+    "tfai_timesheet_reading": {"state": "REFUSED", "basis": "FILE", "rows": "[]", "findings": "[]", "recorded_by_id": None},
+    "tfai_pay_amount": {"kind": "BONUS", "amount_minor": 1, "reason": "Synthetic reason"},
+    "tfai_pay_opening": {"year": 2031, "version_no": 1, "data": "{}"},
+    "tfai_pay_line": {"version_no": 1, "state": "DRAFT", "pack": "T4127-124", "inputs": "{}", "result": "{}", "steps": "[]", "returned": None, "final_at": None},
+    "tfai_payroll_payment": {"period_from": "2031-01-01", "period_to": "2031-01-31", "amount_minor": 1, "withdrawn_at": None},
+    # WP-13 (FU-47 to FU-50)
+    "tfai_customer_invoice": {"customer": "Synthetic Customer", "customer_key": "SYNTHETICCUSTOMER", "document_number": "S-1", "number_key": "S1", "issue_date": "2031-01-02",
+                              "due_date": None, "service_from": None, "service_to": None, "subtotal_minor": None, "tax_minor": None, "total_minor": 1, "lines": "[]",
+                              "source_sha256": "0" * 64, "values_sha256": "0" * 64, "value_refs": "{}"},
+    "tfai_invoice_setting": {"version_no": 1, "roles": "{}", "names": "[]", "reason": "Synthetic reason"},
+    "tfai_invoice_answer": {"side": "EXPENSE", "subject": "DOC:synthetic", "question": "KIND", "target": "", "answer": "EXPENSE", "value": "{}", "reason": "Synthetic reason"},
+    "tfai_invoice_run": {"side": "EXPENSE", "fiscal_year": 2031, "result": "{}", "result_sha256": "0" * 64},
+    # WP-17 (FU-51 to FU-54)
+    "tfai_cost_setting": {"kind": "OFFICE", "effective_from": "2031-01-01", "content": "{}", "reason": "Synthetic reason"},
+    "tfai_mileage_report": {"basis": "FILE", "state": "OPEN", "from_date": None, "to_date": None, "trips": "[]", "findings": "[]", "reason": "", "recorded_by_id": None},
+    # WP-18 (FU-55 to FU-59)
+    "tfai_gst_method": {"effective_from": "2031-01-01", "method": "REGULAR", "category": None, "source_id": None, "reason": "Synthetic reason"},
+    "tfai_gst_return": {"from_date": "2031-01-01", "to_date": "2031-03-31", "method": "REGULAR", "result": "{}", "result_sha256": "0" * 64},
+    "tfai_gst_event": {"kind": "BALANCE", "from_date": None, "to_date": None, "day": "2031-01-01", "detail": "{}", "return_id": None, "source_id": None, "line_id": None, "void_id": None, "reason": "Synthetic reason"},
+    # WP-11 (FU-60 to FU-63)
+    "tfai_deadline": {"rule_id": "T2-RETURN", "period_key": "2031-12-31", "from_date": "2031-01-01", "to_date": "2031-12-31", "state": "OPEN", "why": None, "due": "2032-06-30",
+                      "rule_version": 1, "settings_version_no": 1, "note": "Synthetic note", "done_on": None, "done_by": None},
+    "tfai_deadline_change": {"deadline_id": 1, "version_no": 1, "new_state": "OPEN", "new_due": "2032-06-30", "rule_version": 1, "settings_version_no": 1, "reason": "Synthetic reason", "origin": "DAILY"},
+    "tfai_calendar_setting": {"remind_days": "{30,7,1}", "todoist": False},
+    "tfai_todo_link": {"deadline_id": 1, "state": "UNKNOWN"},
+    "tfai_todo_odd": {"task_id": "synthetic", "kind": "DUPLICATE", "deadline_id": 1},
 }
 
 

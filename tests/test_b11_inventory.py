@@ -51,6 +51,16 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "intake_request", "intake_status", "intake_cancel",  # WP-02 FU-1 on-demand intake (INT-016, YIN-006)
     "agent_bind", "agent_unbind", "drive_root_request",  # WP-02 FU-1 agent binding and Drive roots (OPS-001)
     "company_setup_request",  # OD-080 one-step set-up of a company
+    "output_request", "output_list",  # WP-12 FU-36 reports as files in the Owner's Drive
+    "requirement_add", "requirement_change", "requirement_list",  # WP-12 FU-38 temporary requirements
+    "log_add", "log_correct", "log_close", "log_list",  # WP-12 FU-39 event log
+    "employee_set", "employee_sin_set", "payroll_settings_set", "payroll_rates_confirm",  # WP-14 FU-40, FU-41 the set-up of payroll
+    "payroll_period_open", "timesheet_record", "payroll_amount_set", "payroll_opening_set", "payroll_calculate",  # WP-14 FU-42, FU-43
+    "payslip_return", "payroll_reopen", "payroll_remittance_match", "payroll_entry_propose", "payroll_status",  # WP-14 FU-44 to FU-46
+    "invoice_settings_set", "invoice_reconcile", "invoice_list", "invoice_answer", "invoice_correct",  # WP-13 FU-47 to FU-50 the invoice check
+    "office_set", "vehicle_set", "vehicle_rate_set", "mileage_record", "cost_entry", "cost_list",  # WP-17 FU-51 to FU-54 home, vehicle, mileage
+    "gst_method_set", "gst_prepare", "gst_record", "gst_list",  # WP-18 FU-55 to FU-59 GST/HST returns
+    "calendar_list", "calendar_update", "calendar_mark", "calendar_set",  # WP-11 FU-60 to FU-63 tax calendar
     "extraction_submit", "extraction_confirm", "extraction_get",  # WP-03 FU-3 host-path extraction (INT-015)
     "extraction_verify",  # OD-109 the second reading of a bank or card statement
     "dependency_status",  # WP-03 FU-15 dependency state and impact list

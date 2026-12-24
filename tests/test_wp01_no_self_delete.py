@@ -7,8 +7,9 @@ allow-list holds only technical tables that expire by design, the B-19 restore i
 migration steps; the Owner reset, archive and delete and the backup rotation join it with WP-09a. Reverse migrations
 are a rollback path, not product behaviour, and are not read. A planted function and a planted migration fail the
 check. The only scheduled jobs are the two time triggers of the K4 backup agent in the Owner's Google account
-(WP-09a; TFAI-BDR-S3-001 §4, FSD FU-7, D-07): no Worker cron or scheduled handler exists, and the K4 agent moves to the
-Drive trash only the backup sets that K3's retention names after K3 logged each pruning."""
+(WP-09a; TFAI-BDR-S3-001 §4, FSD FU-7, D-07), the one-off intake run (WP-02) and the Worker's one daily run of the tax
+calendar (WP-11, FU-61), which records deadlines and reminders and deletes nothing. The K4 agent moves to the Drive trash
+only the backup sets that K3's retention names after K3 logged each pruning."""
 import json
 import re
 from pathlib import Path
@@ -199,21 +200,30 @@ def test_a_planted_migration_that_deletes_fails_the_check():
 
 
 @pytest.mark.req("NFR-013")
-def test_the_only_scheduled_jobs_are_the_k4_backup_triggers_and_the_one_off_intake_run():
+def test_the_only_scheduled_jobs_are_the_k4_backup_triggers_the_one_off_intake_run_and_the_daily_calendar():
     # WP-02: the intake module adds one one-off trigger (60 s after a signed wake-up or as a follow-up), never a
     # recurring one; its effect is RECORD and it deletes nothing (tests/test_wp02_k4.py checks the script statically)
     guard = json.loads((ROOT / "governance" / "TFAI_Scope_Guard.json").read_text(encoding="utf-8"))
     assert set(guard["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue",
-                                            "agent-trigger:k4/intake.js:tfaiIntakeRun"}
+                                            "agent-trigger:k4/intake.js:tfaiIntakeRun", "cron:0 10 * * *", "worker-scheduled:app.js"}
     agent = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "agent").rglob("*.js"))
-    assert agent == ["agent/k4/backup.js", "agent/k4/intake.js"]
+    assert agent == ["agent/k4/backup.js", "agent/k4/desk.js", "agent/k4/intake.js"]
+    assert "newTrigger" not in (ROOT / agent[1]).read_text(encoding="utf-8")  # WP-12: the desk runs inside the other two
     assert re.findall(r"newTrigger\(\s*([^)]*)\)", (ROOT / agent[0]).read_text(encoding="utf-8")) == [
         "'tfaiBackupNight'", "'tfaiBackupContinue'"]
-    intake = (ROOT / agent[1]).read_text(encoding="utf-8")
+    intake = (ROOT / agent[2]).read_text(encoding="utf-8")
     assert re.findall(r"newTrigger\(\s*([^)]*)\)", intake) == ["'tfaiIntakeRun'", "'tfaiIntakeRun'"]
     assert re.findall(r"newTrigger\('tfaiIntakeRun'\)([.\w()]*?)\.create\(\)", intake) == [
         ".timeBased().after(TFAI_IN.AFTER_MS)", ".timeBased().after(TFAI_IN.AFTER_MS)"]
     toml = (ROOT / "worker" / "wrangler.toml").read_text(encoding="utf-8")
-    assert "[triggers]" not in toml and "crons" not in toml
-    for f in (ROOT / "worker" / "src").glob("*.js"):
-        assert not re.search(r"\bscheduled\s*[(:]", f.read_text(encoding="utf-8")), f.name
+    # WP-11 (FU-61): one daily run of the Worker, with these three calls and no other; none of them removes anything
+    assert re.findall(r"^crons\s*=.*$", toml, re.M) == ['crons = ["0 10 * * *"]']
+    handlers = {f.name: re.findall(r"\bscheduled\s*[(:]", f.read_text(encoding="utf-8")) for f in (ROOT / "worker" / "src").glob("*.js")}
+    assert {k: len(v) for k, v in handlers.items() if v} == {"app.js": 1}
+    body = re.search(r"async scheduled\(_event, workerEnv, ctx\) \{(.*?)\n    \},", (ROOT / "worker" / "src" / "app.js").read_text(encoding="utf-8"), re.S)[1]
+    assert re.findall(r"await ([^;]+);", body) == ["job.tick()", "job.sync('DAILY')", "waker(workerEnv, ctx).desk()"]
+    sent = re.findall(r"jsonb_build_object\('type', '([a-z_]+)'", (ROOT / "banking" / "sql" / "calendar_run.sql").read_text(encoding="utf-8"))
+    assert set(sent) == {"project_add", "section_add", "item_add", "item_update", "item_close", "item_uncomplete", "note_add"}
+    assert "plan.commands" in (worker := (ROOT / "worker" / "src" / "todoist.js").read_text(encoding="utf-8")) and "type:" not in worker  # it sends the plan only
+    assert not [f for f in super_sql("SELECT proname, prosrc FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND (proname LIKE 'tfai\\_calendar%%' OR proname LIKE 'tfai\\_todo%%')")
+                if REMOVES.search(f[1])]

@@ -9,6 +9,8 @@
    of the approved RTM, the code files that cite the ID (Code_Ref) and the tests that carry it in a ``req`` marker or,
    for the Worker's node tests, in the test title (Test_Ref). The approved v1.0 RTM itself is not edited; the release
    PR shows the diff of this file. ``--write`` regenerates it; the check fails when it is out of date.
+   TFAI-DEC-R1B-002 brings requirements of other releases, or further parts of a requirement, into R1b: each row of
+   its map (``docs/design/TFAI_R1B_Full_Acceptance_Criteria.csv``) follows as a row of its own with its packets.
 3. ``--pre-deployment R1a`` (the release record's PRE_DEPLOYMENT stage) also requires a Code_Ref and a Test_Ref for
    every row of that release; ``--work-packet WP-00`` limits this to one packet's rows.
 
@@ -28,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REGISTER = "docs/rereview/stage1/TFAI_BRS_ReReview_Register.csv"
 RTM = "docs/rereview/stage1/TFAI_Requirements_Traceability_Matrix.csv"
+SUPPLEMENT = "docs/design/TFAI_R1B_Full_Acceptance_Criteria.csv"
 TRACE = "docs/design/TFAI_RTM_R1_Trace.csv"
 TRACE_HEADER = ("Requirement_ID", "Delivery_Release", "Work_Packet", "Code_Ref", "Test_Ref")
 TRACED_RELEASES = ("R1a", "R1b")
@@ -125,11 +128,27 @@ def rtm_rows(root: Path = ROOT) -> list[dict]:
         return [r for r in csv.DictReader(f) if r["Delivery_Release"] in TRACED_RELEASES]
 
 
+def supplement_rows(root: Path = ROOT) -> list[dict]:
+    """The requirements and parts TFAI-DEC-R1B-002 brings into R1b, as rows of the RTM."""
+    path = root / SUPPLEMENT
+    if not path.is_file():
+        return []
+    ids = register_ids(root)
+    with path.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        if r["Requirement_ID"] not in ids or r["Delivery_Release"] not in TRACED_RELEASES or not r["Work_Packet"].strip() \
+                or not r["Acceptance_Criterion"].strip():
+            raise SystemExit(f"{SUPPLEMENT}: row {r['Requirement_ID']} names no requirement of the register, no traced "
+                             "release, no work packet or no criterion")
+    return [{**r, "Milestones": r["Work_Packet"]} for r in rows]
+
+
 def render_trace(root: Path, refs: dict) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(TRACE_HEADER)
-    for r in rtm_rows(root):
+    for r in rtm_rows(root) + supplement_rows(root):
         i = r["Requirement_ID"]
         w.writerow([i, r["Delivery_Release"], r["Milestones"], ";".join(sorted(refs["code"].get(i, ()))),
                     ";".join(sorted(refs["test"].get(i, ())))])

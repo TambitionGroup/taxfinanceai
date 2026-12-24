@@ -19,10 +19,16 @@
     "intake_request",
     "agent_binding",
     "root_request",
+    "todoist_sync",
+    "calendar",
+    "requirement",
     "intake_file",
     "derivation",
     "registry",
     "identity",
+    "payroll",
+    "invoice_check",
+    "output",
     "signin",
     "signin_user",
     "web_session"
@@ -123,6 +129,30 @@
     "root_request": {
       "key": "hashtextextended('tfai-root-request:' || company, 0)",
       "exclusive_by": "tfai_drive_root_request_do (WP-02 drive_root_request: one pending request per company and role); tfai_agent_setup (OD-080, the requests of a set-up), after tfai_intake_bound"
+    },
+    "payroll": {
+      "key": "hashtextextended('tfai-payroll:' || company, 0)",
+      "exclusive_by": "every function that writes payroll of a company (WP-14: settings, employees, periods, timesheets, calculation, pay slips, remittances) and the trigger tfai_payslip_back when a registered file is one of its pay slips; before the output lock of the reports it orders"
+    },
+    "invoice_check": {
+      "key": "hashtextextended('tfai-invoice-check:' || company, 0)",
+      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month; WP-18: the GST/HST method, the draft of a return, records); before the output lock of the reports it orders"
+    },
+    "output": {
+      "key": "hashtextextended('tfai-output:' || company, 0)",
+      "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company)"
+    },
+    "todoist_sync": {
+      "key": "hashtextextended('tfai-todoist-sync', 0)",
+      "exclusive_by": "tfai_calendar_step (WP-11, FSD FU-30 (4): BEGIN, PLAN, RESULT and FAILED of a Todoist run; pg_try_advisory_xact_lock, a step that finds it taken answers BUSY and writes nothing; between the steps the lease in tfai_todo_state holds the run)"
+    },
+    "calendar": {
+      "key": "hashtextextended('tfai-calendar:' || company, 0)",
+      "exclusive_by": "tfai_calendar_refresh, tfai_calendar_mark_do and the PLAN step of a Todoist run (WP-11: the deadlines of one company); a run over all companies takes them in the order of the company ids"
+    },
+    "requirement": {
+      "key": "hashtextextended('tfai-requirement:', 0)",
+      "exclusive_by": "tfai_requirement_write_do (WP-12 requirement_add, requirement_change: numbers without a gap or a double)"
     },
     "intake_file": {
       "key": "hashtextextended('tfai-intake-file:' || company || ':' || file, 0)",
@@ -333,6 +363,82 @@
       "intake_run",
       "intake_request",
       "web_session"
+    ],
+    "WP-12 report order (tfai_api_call: output_request)": [
+      "backup",
+      "company_row",
+      "output"
+    ],
+    "WP-12 temporary requirement (tfai_api_call: requirement_add, requirement_change)": [
+      "backup",
+      "company_row",
+      "requirement"
+    ],
+    "WP-12 agent desk (tfai_agent_call: agent_desk_next, agent_desk_ack; tfai_intake_bound per company, in company order)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row"
+    ],
+    "WP-12 wake-up of the agent desk (tfai_bk.desk_wake)": [
+      "backup"
+    ],
+    "WP-14 payroll (tfai_api_call: the payroll tools; tfai_output_order inside)": [
+      "backup",
+      "company_row",
+      "payroll",
+      "output"
+    ],
+    "WP-14 timesheet read by the agent (tfai_agent_call: agent_parse_source, agent_format_text; tfai_timesheet_read inside)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "payroll",
+      "output"
+    ],
+    "WP-14 pay slip that comes back (trigger tfai_payslip_back inside a source registration)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "intake_file",
+      "registry",
+      "identity",
+      "payroll",
+      "output"
+    ],
+    "WP-13 invoice check (tfai_api_call: invoice_settings_set, invoice_reconcile, invoice_answer, invoice_correct; tfai_output_order inside)": [
+      "backup",
+      "company_row",
+      "invoice_check",
+      "output"
+    ],
+    "WP-17 home, vehicle and mileage (tfai_api_call: office_set, vehicle_set, vehicle_rate_set, mileage_record, cost_entry; tfai_output_order inside cost_entry)": [
+      "backup",
+      "company_row",
+      "invoice_check",
+      "output"
+    ],
+    "WP-18 GST/HST (tfai_api_call: gst_method_set, gst_prepare, gst_record; tfai_invoice_store and tfai_output_order inside gst_prepare)": [
+      "backup",
+      "company_row",
+      "invoice_check",
+      "output"
+    ],
+    "WP-11 tax calendar (tfai_api_call: calendar_update, calendar_mark)": [
+      "backup",
+      "company_row",
+      "calendar"
+    ],
+    "WP-11 daily run (tfai_bk.calendar_step TICK: every company in the order of its id)": [
+      "backup",
+      "calendar"
+    ],
+    "WP-11 step of a Todoist run (tfai_bk.calendar_step BEGIN, PLAN, RESULT, FAILED; no transaction is open while Todoist is asked)": [
+      "backup",
+      "todoist_sync",
+      "calendar"
     ]
   },
   "boundaries": {

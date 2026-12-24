@@ -38,11 +38,11 @@ def actions(subject_ref):
 
 
 def snapshot_except_exceptions():
-    """Every product table except the exception register and the audit log (resolution writes those)."""
+    """Every product table except the exception register, the audit log and the event log fed by it (resolution writes those)."""
     tables = [r[0] for r in super_sql(
         "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
         "WHERE n.nspname = 'public' AND c.relkind = 'r' AND (c.relname LIKE 'tfai\\_%%' OR c.relname = 'auth_user') "
-        "AND c.relname NOT IN ('tfai_exception', 'tfai_audit_event') ORDER BY 1")]
+        "AND c.relname NOT IN ('tfai_exception', 'tfai_audit_event', 'tfai_event_log') ORDER BY 1")]
     snap = {}
     for t in tables:
         cols = "id, username, email, password, is_active" if t == "auth_user" else "*"

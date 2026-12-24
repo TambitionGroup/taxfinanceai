@@ -1,0 +1,481 @@
+# TFAI-FD-R1B2-001 — Functional design of the remaining R1b functions (supplement to FSD 1.0)
+
+Revision 0.7, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
+
+## 0. Rules for every packet
+
+- The database calculates and decides; the agent in the Owner's Google account (K4) writes what the database ordered and proves it; an AI host proposes and records.
+- Money is held in minor units; no floating point figure enters a calculation.
+- Every tax output carries the line "DRAFT - prepared for CPA review - not filed".
+- YYYY in a folder name is the year in which the fiscal year ends; payroll and T4 files use the calendar year.
+- A list never hides what it cannot answer: a part without data is listed as missing or not applicable, with the reason.
+
+## 1. WP-12: output into Drive, folders, temporary requirements, event log
+
+### FU-36 Files written into Google Drive
+
+**Request.** `output_request(report, fiscal_year)` builds a report from the database as it is now. The answer names the version, or says that nothing changed since the last written version (no new file is then made). `output_list` shows the reports there are, and for each year the versions, their state and their files.
+
+**Specification.** A report function returns one structured specification: title, subtitle lines, one or more sheets (columns with a type and an optional sum, rows), notes, and a trace (for each figure or group of figures: its sources and the rule used, NFR-021). The database checks its shape, refuses one without a trace (`E-TRACE-MISSING`), computes the control total of every sum column itself and stores the specification with its SHA-256. Nothing outside the database can change it.
+
+**Writing.** K4 asks for the next order (`agent_desk_next`), checks the hash of the specification, adds up every sum column again and compares it with the database's total, then builds one XLSX (one sheet per sheet of the specification plus a sheet "Trace"; totals are formulas with the value beside them) and one PDF. It writes both as new files, tagged with the order, reads them back from Drive, and reports name, size, SHA-256, folder and totals (`agent_desk_ack`). The database compares all of it with the order; a difference fails the order with its code and nothing is reported as written. A run whose answer was lost finds its files by the tag and does not write a second pair.
+
+**Versions.** The file name is `<number> <title> <year> v<version>`. When version n is written, K4 moves the files of version n-1 into 90-Archive/YYYY. K4 moves a file only when it carries K4's own tag for that order and still lies where K4 wrote it; one that the Owner moved, changed or removed is left alone and reported. Nothing is deleted.
+
+**Kinds.** Each kind of file names its folder, its formats (XLSX, PDF or both) and what its year is: the year a fiscal year ends in, a calendar year, or none. A kind without a year lies directly in its folder and its older versions stay there. A kind that a step of the work makes, such as a pay slip, cannot be asked for with `output_request`. A report that has nothing to show for the company answers NOT_APPLICABLE and no file is made. Two layouts differ from the plain report: FORM, one sheet to fill in without the trace, and SLIP, one upright page whose trace is headed "How it was calculated".
+
+**Faults.** An order that failed, or whose answer never came, is handed out again after ten minutes; other orders go first. After the third try it is closed as FAILED and logged as a fault. The Owner or the AI requests the report again.
+
+### FU-37 Folders
+
+| Level | Folder | Year level | Holds |
+|---|---|---|---|
+| TaxFinanceAI | 10-Governance | no | the Google Doc "Temporary Requirements" |
+| TaxFinanceAI | 60-Daily-Logs | no | one Google Doc per calendar year |
+| Company | 40-CPA-Worksheets | yes | tax drafts and working papers |
+| Company | 50-Corp-Reports | yes | corporate reports |
+| Company | 70-Employee-Private | no | employee list (WP-14) |
+| Company | 90-Archive | yes | replaced versions; closed-year packages (WP-16) |
+
+The company folder is the parent of the registered Inbox root, the main folder is the parent of the company folder, both from the folder chain the root was registered with. The Processed root must lie in the same company folder, all companies in one main folder, and the main folder must be named TaxFinanceAI; otherwise nothing is written and the fault `E-OUTPUT-LAYOUT` says so. K4 finds a folder by the id the database holds (a folder the Owner renames stays the same folder), else by its exact name, else makes it. Two folders of the same name are refused (`E-DESK-DOUBLE`), never guessed; the agent asks again after ten minutes. A folder the Owner put into the trash is made again. The folders of a company, with the years of its latest three fiscal periods, are made without a request once both roots are registered. A failed folder stops only what belongs into it. No company may be created with the name of a main folder (`E-COMPANY-NAME-RESERVED`). A set-up that makes a new Inbox adds the kind Tax-Form.
+
+### FU-38 Temporary requirements
+
+`requirement_add(words, understanding, effect, for_all_companies)` records what the Owner said, as said, and how the AI understood it; the answer has the number and the text to show the Owner. `effect` is one of:
+
+| Effect | Meaning |
+|---|---|
+| AT_ONCE | way of working, order of work, layout, names, wording, reminder times: followed from now on |
+| NEEDS_CONFIRMATION | rates, tolerances, accounts, matching rules, company facts: recorded; the matching setting still has to be proposed and confirmed |
+| NOT_POSSIBLE | posting, paying, filing, showing a full SIN outside its places, mixing companies, skipping a confirmation, deleting data: recorded as refused, never active |
+| UPGRADE | not supported by the software yet: recorded, and an upgrade request is logged |
+
+`requirement_change` corrects the understanding or the effect, withdraws a line, or marks it absorbed in a release; the earlier text stays in the history. `requirement_list` returns the lines; the server instructions tell every AI host to read the active lines before work. A line holds for all companies or for one; a line of another company is not shown. A line has no authority: no function of the database reads it, so a line that tries to switch off a rule has no effect whatever its text. A text with a social insurance number is refused (`E-INPUT-PRIVATE`). Every addition and change is logged at once and copied into the Google Doc "Temporary Requirements".
+
+FU-12 (AI instruction file) stays with WP-07 and will read the same lines.
+
+### FU-39 Event log
+
+One table holds the log; an entry gets its number and the time of its event at once.
+
+| Kind | Written by |
+|---|---|
+| EVENT | the database itself, from the audit events listed in the registry `tfai_log_rule` (files registered, statements and reports imported, reconciliations, confirmations, decisions, settings, reports written, backups); the AI for what happens outside the database |
+| REMINDER | the AI now; the calendar in WP-11 |
+| FAULT | the database, from refused calls of the agent, refused files and folders, an Inbox that was not read or not read completely, failed orders and a folder layout that allows no writing; the AI for what the database does not see. The same fault raises the count and the last time of its open entry instead of filling the log, and the next success of the same work closes it. A failed night of the backup keeps its own notice (WP-09a): it can fail before it reaches the database |
+| UPGRADE_REQUEST | the AI, and every requirement with the effect UPGRADE |
+| CORRECTION | `log_correct`: names the wrong entry, says what is right and why |
+
+`log_add`, `log_correct`, `log_close` (a fault or reminder is done) and `log_list` are the tools. The AI corrects its own errors with `log_correct` without asking. The wrong entry stays readable and is marked as corrected; it can be corrected again through its correction. An entry the database wrote about a confirmed figure or a ledger entry is a fact, not an opinion: `log_correct` on it is refused (`E-LOG-CONFIRMED`) and the refusal is logged; the figure is changed only by its own confirmation. An entry holds no amount, no account number and no social insurance number.
+
+The entries are copied into the Google Doc of their year in 60-Daily-Logs in their order. Each line starts with its number (`L-<n>`; for a requirement `T-<number>.<revision>`), and the agent does not append a line whose number the document already holds, so that an entry is never written twice even when an answer is lost. K4 copies them at every run and every night. After a call that left something to write, the Worker wakes K4, at most once in ten minutes for log entries and at once for a requested report or a requirement.
+
+This log is the product's. The Daily Log of the development sessions (OPS-013, FU-26) stays a separate document.
+
+## 2. WP-14: payroll
+
+The Owner drops two files per pay period into 26-Timesheet-Payroll: the completed timesheets, then the final pay slips. Everything between is calculated here. Nothing is paid, remitted or filed.
+
+### FU-40 Employee record and social insurance number
+
+**Record.** An employee has a code (`E001` and so on, given by the system) and versions with an effective date: name, address, start and end date, pay basis (HOURLY with a rate per hour, or SALARY with an amount per pay period), pay frequency, normal hours per week, vacation percentage and whether it is paid each period or accrued, federal and Ontario TD1 claim amounts (or "basic"), additional tax asked for on the TD1, CPP status, EI status, whether overtime and public holiday rules of the Ontario ESA apply, and the relation to the owners. The version in force on the last day of a pay period applies to the whole period. The user confirms each version; an AI host may propose one, which waits in Decisions. The Payroll page of the company is the place for employees, pay periods, hours, remittances and reports.
+
+**CPP and EI status.** CPP is NORMAL or EXEMPT with a reason, and the number of pensionable months of the year when the status changes within it. EI is INSURABLE, NOT_INSURABLE or OPEN. A person who controls more than 40 percent of the voting shares is not insurable: the relation CONTROLS_40 with INSURABLE is refused (`E-EMPLOYEE-EI`). Another related person needs the CPA's answer: with the relation RELATED the EI status stays OPEN until that answer is recorded as its reason (`E-EMPLOYEE-CPA-QUESTION`); while it is OPEN no pay is calculated for the employee and the question stands on the Payroll page (PAY-009). Family membership alone decides nothing.
+
+**SIN.** The Owner types the SIN once, in the web application, never through an AI host. The Worker tests the nine digits and the check digit and encrypts it with AES-256-GCM, a fresh nonce, and the company and employee ids as associated data. The key is the Worker secret `SIN_KEY`, 64 hexadecimal characters (`openssl rand -hex 32`); the database never sees the key or the number. The database keeps the ciphertext, the key's fingerprint and the last three digits. Where a document needs the full number (T4 draft, employee list), its specification holds the placeholder `{{SIN:<employee id>}}`. The database hands the ciphertext over with the order, the Worker decrypts it in memory and adds the numbers to the agent's answer beside the specification, and the agent puts them into the cells. The specification, its hash, the logs and the audit never hold a number. A page, a pay slip, any other report and any tool answer show the last three digits only. Without the key, or with another key, the order fails with `E-SIN-KEY` and nothing is written.
+
+**Text of files.** A source from the folders 26-Timesheet-Payroll and 25-Tax-Form may hold a SIN. The file stays as filed; the text the system keeps shows the last three digits of a number that passes the SIN check.
+
+### FU-41 Rate packs
+
+A pack holds the figures of CRA publication T4127 for one edition: brackets, basic amounts, CPP, CPP2, EI, Ontario surtax, health premium and tax reduction, with the address of the source, the edition and the date it was read. Packs for 2026 (122nd edition, January 1, and 123rd, July 1) and 2027 (124th edition, January 1) come with the software. The pack of a pay slip is the newest one whose effective date is not after the pay date and whose year is the year of the pay date. Without such a pack the calculation is refused (`E-PAYROLL-NO-RATES`); an earlier year's figures are never used instead. The user confirms a pack once per company before its first use (`E-PAYROLL-RATES-UNCONFIRMED`).
+
+### FU-42 Pay periods and timesheets
+
+**Period.** `payroll_period_open(start, end, pay_date)` opens a period for one pay frequency. Its length must fit the frequency, it must not overlap another period of the same frequency, and the pay date must not be before its last day (`E-PAYROLL-PERIOD`). For each active employee of that frequency it orders one timesheet.
+
+**Timesheet.** One XLSX, one sheet, in 50-Corp-Reports/YYYY/Payroll, with the employee code and name (no SIN), the period, one row per day and the columns date, regular, overtime, public holiday, vacation and other unpaid hours. A line holds the reference `TFAI-<timesheet id>-v1`. The sheet has no formula, so that the converted file reads as typed.
+
+**Reading.** When the agent converted a completed workbook and the database stored its text, the reference names the timesheet and the database reads the rows itself; no AI takes part. A scanned or photographed timesheet is read by the AI host, which proposes the hours with `timesheet_record`; they count only after the user confirmed them in Decisions (PAY-006). The same tool corrects a wrong timesheet. The user can also enter the hours on the page of the pay period, with a reason that says where they come from.
+
+**Checks.** The timesheet is accepted when every check passes; otherwise its findings are listed and nothing is calculated for the employee.
+
+| Finding | Meaning |
+|---|---|
+| WRONG_PERIOD | a date outside the period |
+| MISSING_DAY | a day of the period without a row |
+| DOUBLE_DAY | a day twice |
+| BAD_HOURS | not a number, negative, more than two decimals, or more than 24 hours on one day |
+| UNKNOWN_EMPLOYEE | the code on the sheet is not the employee of the reference |
+| DUPLICATE | another accepted timesheet of the same employee and period with other hours; the same hours again are ignored |
+| OVERTIME | the overtime differs from the hours above 44 in a work week (Sunday to Saturday), for an employee the overtime rule applies to |
+| NOT_EMPLOYED | hours before the start or after the end of the employment |
+| NO_HOURS | no hours at all for an hourly employee |
+
+A customer timesheet is not an employee timesheet: only a file of folder 26 with a payroll reference is read here (PAY-002).
+
+### FU-43 Calculation
+
+`payroll_calculate(period_id)` calculates every employee of the period as a new draft version. It is refused while a timesheet is missing or not accepted. The rules are those of T4127, Option 1; money is rounded to the cent, half up, and ratios are not rounded.
+
+| Step | Rule |
+|---|---|
+| Regular pay | HOURLY: hours x rate. SALARY: the amount of the period; the part for vacation hours is shown as vacation pay |
+| Overtime | 1.5 x the regular rate; SALARY: weekly salary / 44 |
+| Public holiday | HOURLY and the rule applies: public holiday pay = (regular wages of the four work weeks before the week of the holiday + vacation pay payable for them) / 20, and hours worked that day at 1.5 x. When the system does not hold those four weeks, the amount is asked for (`E-PAYROLL-HOLIDAY-BASE`) and entered as HOLIDAY_PAY, never guessed |
+| Vacation | paid each period: percentage x gross without vacation pay, own line. Accrued: the balance grows by the percentage; vacation hours are paid from it; more than the balance is a finding |
+| Additional amounts | BONUS, VACATION_PAYOUT, HOLIDAY_PAY, TAXABLE_BENEFIT (not cash), each with a reason, confirmed by the user (`payroll_amount_set`) |
+| CPP | the smaller of (year maximum x months/12 - year to date) and rate x (pensionable pay - period exemption); CPP2 on pay above the first ceiling |
+| EI | the smaller of (year maximum - year to date) and rate x insurable pay; the employer pays 1.4 times. A benefit that is not cash is not insurable |
+| Tax | T4127 Option 1, federal and Ontario separately; bonus and vacation payout with the bonus method |
+
+Pay from before the system started in a calendar year is entered once per employee as opening figures with the last pay date they include (`payroll_opening_set`), confirmed by the user; without them the first calculation in a year that is not the employee's first asks for them (`E-PAYROLL-OPENING`).
+
+Each pay line keeps its inputs, the pack, the year-to-date figures before it and every intermediate factor, so that the pay slip can say how each figure was reached (NFR-021).
+
+### FU-44 Pay slips and final state
+
+The calculation orders one pay slip (PDF) per employee and one period summary (XLSX and PDF) into 50-Corp-Reports/YYYY/Payroll. The pay slip shows the period and pay date, employee code and name, wage rate, hours, gross pay and how it was calculated, each deduction with its purpose, vacation pay as its own line, net pay, the year to date and, for accrued vacation, the balance. It is a draft and says so; it is never permission to pay, remit or file.
+
+The Owner pays, then drops the final pay slip into 26. When its bytes are those the system wrote, the line is final at once. Otherwise its printed figures are recorded with `payslip_return`, read by the AI host and confirmed by the user in Decisions, or entered by the user on the page of the pay period, always for a named document of folder 26; the database compares gross, vacation pay, CPP, CPP2, EI, tax and net. A match marks the line final, a difference is listed and the line stays a draft. When all lines are final the period is final.
+
+A final line never changes. A draft period whose earlier period changed is marked STALE and must be calculated again. `payroll_reopen(period_id, reason)`, confirmed by the user, opens the latest final period of the year again; the earlier version stays on record.
+
+### FU-45 Remittance, ledger entry, reports
+
+**Remittance.** For each remitting period: employee and employer CPP and CPP2, employee EI, employer EI and tax of all pay dated in it. The remitter type is a payroll setting with an effective date: QUARTERLY, REGULAR (the start value), or ACCELERATED_1. Due: the 15th of the month after the quarter or month; for ACCELERATED_1 the 25th for pay of the 1st to 15th and the 10th of the next month for the rest. A due date on a Saturday, Sunday or public holiday the CRA recognizes moves to the next business day; both dates are shown. Accelerated threshold 2 is not supported and is said so. A month without pay is listed as a nil remittance to report. The user records a payment by naming the bank line that paid it (`payroll_remittance_match`); the report shows due, paid and difference (PAY-008, PAY-015).
+
+**Ledger entry.** The period summary shows the entry: wages expense (gross), employer CPP and EI expense, payroll liabilities to the CRA (employee and employer parts), net pay. Employee deductions are never employer expense. The page of the pay period shows the entry; the AI host drafts it with `payroll_entry_propose` as a proposal with accounts of the company's chart; it goes through validation and the Owner's approval like every other proposal (PAY-014).
+
+**Reports.** 14 Payroll register and 15 Payroll remittances (calendar year, XLSX and PDF), Employee list (XLSX only, 70-Employee-Private, no year level, older versions stay in that folder).
+
+**Net pay in the bank.** A bank line that equals the net pay of a final pay slip and lies within ten days from its pay date is offered as its payment; the register shows PAID with the line or NOT_SEEN. An empty ledger payroll report proves nothing (PAY-007).
+
+### FU-46 T4 drafts
+
+`output_request(T4_DRAFTS, year)` writes one workbook and one PDF into 40-CPA-Worksheets/YYYY: a slip per employee and the T4 Summary, with full SIN and address, marked as a draft. Boxes 14, 16, 16A, 18, 22, 24, 26, 28 (only when exempt for the whole period of employment), 45, 54 and 10; Summary lines 88, 14, 16, 16A, 18, 19, 22, 27, 27A, 80, 82, 84 and 86. A box the system cannot know is listed as open for the CPA and not filled in: code 45 is a field of the employee record. Code 40 repeats the taxable benefits that are in box 14; box 24 stops at the EI maximum and box 26 at the second CPP ceiling, the latter for the pensionable months only. Periods that are not final, a missing SIN and a missing address are listed on the first sheet; the figures come from final lines and opening figures only. The due date is the last day of February, moved to the next business day.
+
+**Going back.** The reverse migration refuses while a final or reopened pay, or a decision of the user made with a payroll tool, exists (`E-PAYROLL-HISTORY`).
+
+Limits stated on the draft: Ontario only; no pension plan, union dues, garnishment, commission employee or Quebec rule; the Ontario tax reduction for dependants is not applied. Employer Health Tax and WSIB are not calculated; the period summary says that they are off.
+
+## 3. WP-13: invoices
+
+The Owner drops income invoices into 27 and expense invoices into 28. An AI host reads them and the Owner confirms the values, as for every reading. From there the system registers, checks and reconciles them on one command. Every invoice ends in one stated result, against the ledger and against the bank, and one list holds the real problems.
+
+### FU-47 Invoice register
+
+**Sides.** EXPENSE: a reading of kind BILL or RECEIPT, registered as a supplier document (WP-05). INCOME: a reading of kind INVOICE, the company's own invoice, registered as a customer invoice: customer, number, dates, service period, currency, amounts, lines. `invoice_reconcile` registers every active reading whose values are confirmed. A reading that cannot be registered is listed with its reason; one that only waits for the confirmation is counted, not reported as a problem. A reading whose kind contradicts its folder gets the finding WRONG_FOLDER.
+
+**Values of a reading.** `supplier` or `customer`, `document_number`, `issue_date`, `due_date`, `terms`, `service_from`, `service_to`, `buyer`, `description`, `line.<n>.description`, `line.<n>.amount`, `subtotal`, `tax_amount` (GST or HST only), `tax_rate`, `tax_included` (YES when the document says so), `other_tax_amount` (QST or PST), `tip_amount`, `total`, `supplier_gst_hst_number` (the number printed by whoever issued the document), `customer_place` (province code, or the country). Subtotal, GST/HST, other tax and tip together are the total. The description of `extraction_submit` names these keys, so that every AI host uses the same ones.
+
+**Currency.** The figures of a foreign invoice are kept in its currency. Its value in CAD is the settled amount when a statement line shows the payment, else the amount at the confirmed rate of the invoice date from the reconciliation rules; for a weekend or a holiday the last business day before it, at most seven days earlier. Without either the finding is RATE_MISSING and no value is assumed (OD-074, OD-075).
+
+### FU-48 Compliance check
+
+Amounts are in CAD with tax. The levels are those of the Input Tax Credit Information (GST/HST) Regulations.
+
+| Finding | Expense invoice |
+|---|---|
+| NO_TAX_STATEMENT | $100 or more with the supplier's GST/HST number printed, and neither the tax charged nor a statement that it is included |
+| NO_SUPPLIER_NUMBER | $100 or more with GST/HST, and no GST/HST number of the supplier |
+| NO_BUYER | $500 or more without the buyer's name |
+| NO_DESCRIPTION, NO_TERMS | $500 or more with GST/HST, without a description, or without the terms of payment. A receipt that shows it is paid needs no other terms |
+| OTHER_BUYER | the buyer named is not the company |
+| BAD_ARITHMETIC | the parts do not add up to the total |
+| WRONG_RATE | GST/HST above every rate in force on the date. A lower amount is only noted, because part of a purchase can be zero-rated |
+| DUPLICATE | the same number, or the same amount within three days, of the same supplier; or the same file |
+| SUPPLIER_NOT_REGISTERED | GST/HST is charged and the user answered that the supplier's number is not in the registry |
+| ASSET_OR_EXPENSE | a net amount of $500 or more that reads like equipment: the Owner says once whether it is an asset |
+
+On both sides: WRONG_FOLDER (the kind of the document contradicts its folder), RATE_MISSING (a foreign amount without a settled value and without a confirmed rate) and NOT_REGISTERED (a confirmed reading that could not be registered, with the reason).
+
+A supplier number seen for the first time gives the task CHECK_REGISTRY with the address of the CRA registry. It is asked once per supplier and does not hold anything back.
+
+| Finding | Income invoice |
+|---|---|
+| NO_OWN_NUMBER, WRONG_OWN_NUMBER | the company is registered, tax is charged, and the company's GST/HST number is missing or another one |
+| NO_TAX_CHARGED | the company is registered, the customer is in Canada or the place is not known, and no GST/HST is charged |
+| TAX_NOT_REGISTERED | tax charged before the registration date or without registration |
+| WRONG_RATE | the tax is not the rate of the customer's province; without a place, not a rate in force |
+| BAD_ARITHMETIC, DUPLICATE | as for expense invoices; one number used twice is always a duplicate |
+| NUMBER_GAP | numbers missing between the first and the last invoice number of the fiscal year, per prefix. A series is looked at only when its range is less than ten times the count of its invoices; at most 50 numbers are listed |
+
+**Input tax credit.** For each expense invoice the check states the GST/HST that the document can support: the tax, half of it for meals and entertainment, times the business share, and nothing while NO_TAX_STATEMENT, NO_SUPPLIER_NUMBER, NO_BUYER, NO_DESCRIPTION, NO_TERMS, OTHER_BUYER, BAD_ARITHMETIC, WRONG_RATE, SUPPLIER_NOT_REGISTERED or DUPLICATE stands, for a personal cost, or for a date before the company's own registration. Accepting a finding does not bring the credit back; only an accepted DUPLICATE does, because it says that there are two purchases. Tax that is included and not printed is computed from the rate. The return itself is WP-18.
+
+**Kind of cost.** EXPENSE, ASSET or MEALS. Meals are recognised by words of the supplier's name and the description and shown as such; the Owner can change it.
+
+### FU-49 Reconciliation
+
+**Ledger side.** The rows of the general ledger exports (GL_DETAIL). For each day and account the newest export that covers it counts. Rows of one day and one description are one posting; its cost or income, tax and other side follow from the role of each account. The role comes from the type and name in the chart of accounts, and the user can set it (`invoice_settings_set`): COST, INCOME, ASSET, TAX, RECEIVABLE, PAYABLE, BANK, SHAREHOLDER, NO_INVOICE (bank charges, interest, payroll, amortization, income tax, exchange) or OTHER.
+
+**Matching.** Each document and each posting is used once. The passes run in this order, the nearest date first, and give the same result for the same data. Equal invoices of one party are interchangeable.
+
+| Pass | A posting belongs to an invoice when | Result |
+|---|---|---|
+| ACCEPTED | the user accepted it; a match the user rejected is never made again | sure |
+| REFERENCE | its text holds the reference `TFAI-…` of a correction instruction | sure |
+| NUMBER | its text holds the invoice number, with the same amount or the party's name | sure |
+| NAME | the amount is the same, its text shows a word of the party's name, and its date is from five days before to 45 days after the invoice | sure |
+| PAYMENT_DAY | the amount is the same, and its date is the day of the statement line that settles the invoice | sure |
+| TOGETHER | it has the sum of all invoices that one statement line settled, within five days of that line | sure |
+| AMOUNT, NUMBER_ONLY, NEAR | only the amount and the date fit; only the number is there; or the name and the date fit and the amount differs by at most $5 or 5 percent | PROPOSED, waits for the user |
+
+| Ledger result | Meaning |
+|---|---|
+| MATCHED | found, amount and tax agree |
+| DIFFERENCE | found, with AMOUNT, TAX, DATE (more than seven days apart, unless posted on the day of payment), WRONG_YEAR, PERSONAL (a private cost stands on a cost account) or ACCOUNT (an asset stands on a cost account) |
+| PROPOSED | probably found; accept or reject |
+| MISSING | not in the ledger, although an export covers the date |
+| INSTRUCTED | a correction instruction is on its way; it is closed by the next export that shows its reference |
+| NOT_CHECKED | no export covers the date |
+| NOT_NEEDED | personal cost, duplicate, or classed as needing no entry |
+
+Every posting of the year on a cost, asset or income account is in one class: MATCHED, DIFFERENCE, PROPOSED, OTHER_YEAR (its invoice belongs to another fiscal year), NO_INVOICE_NEEDED (by the role of its account), ANSWERED (the user said that it needs no invoice), REVERSED (a posting and its reversal within 60 days) or LEDGER_ONLY.
+
+LEDGER_ONLY is a problem: a posting without an invoice. The user can state that it needs none.
+
+**Payment.** Bank and card lines are the proof of payment; no receipt is asked for. One line may settle several invoices of one party that follow each other in date, and several lines may settle one invoice. A line in CAD that shows a foreign amount settles the invoice in that currency. Results: PAID, PARTLY_PAID, UNPAID, OVERDUE, OWNER_PAID, PROPOSED (the amount fits, the name does not show), PAID_NO_LINE (the document says paid, the statements of that time are there, and no line fits) and NOT_CHECKED (the statements of that time are missing). The user can mark an invoice DISPUTED or WRITTEN_OFF; that word stands beside the payment state and never replaces it.
+
+**Ageing.** The newest receivable or payable ageing dated in the fiscal year is compared with the invoices open on its date: AGEING_PAID (listed as open, but paid), AGEING_AMOUNT (another open amount), AGEING_MISSING (open, but not listed), AGEING_NO_INVOICE (listed, and no such invoice registered).
+
+**Tie.** The income, or the cost and assets, of the ledger for the year is the sum of the classes above. It is added up a second time from the rows of the export themselves; a run that does not tie is refused (`E-INVOICE-TIE`).
+
+### FU-50 Problems, answers, corrections and reports
+
+**One command.** `invoice_reconcile(fiscal_year, side)` registers, checks and matches, keeps a new run only when something changed, and orders the report. Without `side` it does both. `invoice_list` shows the latest run: counts, problems, tasks and, on request, every invoice, posting, open instruction and kind of account. Without a year it takes the year last checked, else the present one, else the newest. It says STALE when a record changed since.
+
+**Answers.** `invoice_answer` takes a list of 1 to 200 answers with one reason for all, or a reason for each. When an AI host gives it, the user confirms the whole list once in the web application. If one answer of the list is wrong, nothing is recorded and the refusal names its row.
+
+| Question | About | Answers |
+|---|---|---|
+| LEDGER, BANK_LINE | an invoice and one posting or statement line | ACCEPT, REJECT |
+| COST | an expense invoice | COMPANY, PERSONAL, MIXED with the business share in percent |
+| KIND | an expense invoice | EXPENSE, ASSET, MEALS |
+| REGISTRY | a supplier's number | REGISTERED, NOT_REGISTERED |
+| NO_INVOICE | a posting | YES, NO |
+| STATUS | an invoice | DISPUTED, WRITTEN_OFF, NORMAL |
+| FINDING | a problem of the list, by its code | ACCEPT (it leaves the list), REOPEN |
+
+An answer holds for later runs until another replaces it, and only as long as the document is the same.
+
+**Corrections.** `invoice_correct` turns an invoice that is MISSING or has a DIFFERENCE into a ledger instruction, after the user's confirmation when an AI host asks: the complete correct entry with its date and balanced lines, the reason with the posting it replaces, and the reference for its memo. The cost account is given by the user or the AI host; tax, payable, bank and shareholder accounts follow from the kinds, and E-INVOICE-ACCOUNT names the kind that has none or several. The Owner posts it. The next export with the reference makes the result MATCHED; nothing else does.
+
+**Reports.** 08 Income invoice register and 09 Expense invoice register, fiscal year, XLSX and PDF, in 50-Corp-Reports/YYYY: summary with the tie to the ledger, one row per invoice with its results, the problems, ledger postings without invoice, and the trace. Report 09 states the supported tax per invoice.
+
+**Page.** Invoices, one page per company with both sides and the year, in English and Chinese: what to do now, one list of problems answered with one button, the corrections with their entries, the control total, every invoice, and the kinds of the accounts. The fields are F-180 to F-190 of the companion field rule table.
+
+**Going back.** With a registered customer invoice or an answer of the user the migration is not reversed (`E-INVOICE-HISTORY`).
+
+## 4. WP-17: office at home, vehicle, tolls and parking
+
+The Owner drops the bills of the home, the 407 bills, parking receipts and the mileage report of a tracking app into 28. The system knows what each bill is for, takes the business share by area, computes the vehicle allowance by kilometre, and proposes one ledger entry for each month. The documents run through the same register, check, matching and list of problems as every other expense invoice (WP-13).
+
+### FU-51 Settings of the home and the vehicle; what a bill is for
+
+**Home.** `office_set` keeps, from a start date on: the rooms with their area in one unit (square feet or square metres) and their use (business, personal, or shared with a percent), an own percent of the user when it differs, an own share for a kind of cost, who pays the bills (the company or its owner), the rent (landlord, amount for a month, day, payer, what it includes, the lease as source), the names on the bills and the ledger account of each kind. Only a rented home is built; the costs of an owned home (mortgage interest, property tax) are not.
+
+**Share.** Business share = business area / whole area, a shared room counted by its percent. The own percent replaces it and both are shown. A bill that covers several days takes the average of the shares in force on each of its days. Without a setting for one of its days no share is assumed (OFFICE_SHARE_MISSING).
+
+**Vehicle.** `vehicle_set` keeps, from a start date on: whose vehicle it is (the owner's, the company's, none), its description, who pays tolls and parking, whether at least 90 percent of the kilometres are in Ontario, the business kilometres of a calendar year before the first report, names and accounts.
+
+**A new version replaces nothing.** Each setting keeps its start date, its reason and who set it. Every version stays readable (OFC-011).
+
+**Use of a bill.** RENT, ELECTRICITY, GAS, WATER, INTERNET, HOME_INSURANCE, OTHER_UTILITY; TOLL, PARKING, VEHICLE_COST. It is read from the words of the document whatever the provider; words of a vehicle go first, so that "gas" of a fuel station is not heating. The user's answer USE wins, NONE makes it an ordinary purchase.
+
+### FU-52 Mileage
+
+**Report.** Any CSV with a date and a distance is read when it arrives in 28, directly or as a member of a ZIP. TripLog is the first one; no software is required. The columns are known by their titles. Each trip keeps the date, distance and unit as written, beside the kilometres (1 mile = 1.609344 km). The original file stays untouched in custody.
+
+**Nothing is guessed.** A report stays OPEN when the unit is not said, when day and month cannot be told apart, when a row cannot be read or when the file is not whole. `mileage_record` tells the system what is missing, or carries the trips of a PDF or paper report that an AI host read and the user confirmed. A row that appears twice counts once and is reported; a distance that does not fit the odometer, or a total that differs from the rows, is a problem of the list.
+
+**Days covered.** The two dates above the table, or the days the user states; otherwise the whole months of the first and last trip. A later report replaces an earlier one for the days it covers. One report for each part of a calendar year is enough: a fiscal year that spans two calendar years takes two.
+
+**Class of a trip.** PERSONAL or BUSINESS as the report says; UNRESOLVED when it does not. A place alone never makes a trip business. Unresolved trips are asked as one question for each group of the same words, answered once with TRIP.
+
+**Allowance.** For an owner's vehicle: business kilometres of the month at the rate of the calendar year, the first 5,000 km of the calendar year at the first rate and the rest at the second one, also when the fiscal year changes in between. Rates are the limits of Income Tax Regulation 7306 for the provinces, each with its official page and the day it was read:
+
+| Calendar year | First 5,000 km | After |
+|---|---|---|
+| 2024 | 70 cents | 64 cents |
+| 2025 | 72 cents | 66 cents |
+| 2026 | 73 cents | 67 cents |
+| 2027 | 77 cents | 71 cents |
+
+A later year waits for `vehicle_rate_set` with a page of canada.ca or of the laws of Canada. A month has an amount only when every day of its calendar year up to its end is known and none of its trips is open; otherwise it says HELD, MISSING, OPEN_TRIPS, NO_RATE or NOT_ENDED. No report is no figure.
+
+### FU-53 Documents of a month and their problems
+
+**Rent and allowance.** Nobody issues them each month, so the system makes the document itself: the agreed rent of a month, unless a rent invoice for that month is there, and the allowance of a finished month. Each has a fixed identity by company, kind and month; no month is ever proposed twice.
+
+**Tax.** Home rent is exempt: no credit. The allowance holds 13/113 of tax when at least 90 percent of the kilometres are in Ontario (Excise Tax Act, section 174); otherwise 5/105 (CRA, GST/HST Memorandum 9-3). Tolls of highway 407 are exempt. Parking takes the tax its receipt shows and nothing when it shows none. Every credit goes through the checks of WP-13; a share of the cost gives the same share of the tax.
+
+| Problem | When | Answer |
+|---|---|---|
+| OFFICE_NOT_SET | bills of a home, and nothing said about the home | the settings, or accept once for a company with its own premises |
+| OFFICE_SHARE_MISSING | a bill for days no setting covers | an earlier start date |
+| INCLUDED_IN_RENT | a utility that the rent includes | leave out, or count it |
+| IN_ALLOWANCE | fuel, repair, insurance or lease of the owner's vehicle, which the allowance covers | leave out, or count it |
+| NO_TRIP | a toll or parking on days a report covers and that show no business trip | accept with the reason, or private |
+| PARKING_TAX_UNKNOWN | parking receipts without a word about tax, one line for all | accept |
+| VEHICLE_NOT_SET, VEHICLE_RATE_MISSING, KM_BEFORE_UNKNOWN | the allowance cannot be computed | the settings |
+| MILEAGE_MISSING | days without a report, asked when that part of the calendar year has ended | the report |
+| MILEAGE_NOT_READ, MILEAGE_CHECK | the report is open, or its figures do not agree | the missing fact, or accept |
+| TRIPS_UNRESOLVED | trips without a class | business with the purpose, or personal |
+| TRIPS_NO_PURPOSE | business trips without a purpose, one line for all | accept, or a better report |
+| COST_DOCUMENT_GAP | a hole in a series of at least three bills of one provider | the missing bill, or accept |
+
+A cost with an open INCLUDED_IN_RENT, IN_ALLOWANCE or NO_TRIP counts nowhere twice: the first two are not needed in the ledger until the user counts them, the third is held back from the entry.
+
+### FU-54 Ledger entry, work papers and page
+
+**Payer.** The company's own payment is matched with the bank as every invoice. What the owner paid is OWNER_PAID and becomes a debt of the company to the owner. The allowance of the owner's vehicle is always owed to the owner. The system does not judge whether a cost is deductible or a benefit; the share is arithmetic, and the notes of the work papers name what the CPA decides (home office conditions, taxable parking or personal use for payroll).
+
+**Entry.** `cost_entry` makes one balanced instruction for each month from what waits and has no open question: cost accounts by kind, GST/HST, and the shareholder account. The user confirms and enters it in the ledger. The next export with its reference closes all its documents at once; another amount is a DIFFERENCE for each. The same month has nothing left afterwards (`E-COST-NOTHING`).
+
+**Reports.** 21 Office rent, 22 Utilities, 23 Vehicle parking and tolls, by fiscal year, XLSX and PDF, in 50-Corp-Reports/YYYY: totals by month, each document with supplier, service days, amount, tax, basis of the share, areas, ratio, business and private part, account and state of the entry; the versions of the basis; kilometres by month, every trip and the reports. They are ordered with the check of the expense side.
+
+**Page.** Office and vehicle, one page per company in English and Chinese: what to do now, the entry of a month, the settings, rates, reports and the kilometres by month. Questions stay in the one list on the page Invoices. The fields are F-191 to F-204 of the companion field rule table.
+
+**Going back.** With a setting, a mileage report or an answer about a use or a trip the migration is not reversed (`E-COST-HISTORY`).
+
+## 5. WP-18: GST/HST return and refund
+
+For each reporting period the system prepares the figures of the return from the invoices of WP-13, says what is missing, keeps what the user filed and follows the money until it is on the bank statement. The user or the CPA hands the return in. A refund is not a separate process: it is a return whose net tax is below zero.
+
+### FU-55 Registration, method and rates
+
+**Settings.** Registration, GST/HST account, effective date and reporting period are F-036 to F-040 of the settings. Without a registration there is no return (`E-GST-NOT-REGISTERED`); an incomplete one is named (`E-GST-SETTINGS`).
+
+**Method.** The regular method applies until the user records another one with `gst_method_set`. An election that is only applied for changes nothing: the draft shows the other method beside it. A method starts on the first day of a reporting period (`E-GST-START`), not in a period that is filed (`E-GST-FILED`), and stays for a year at least (`E-GST-ONE-YEAR`). For the Quick Method the user states the kind of business (services, or goods bought for resale), that it is none of the kinds the guide excludes (`E-GST-EXCLUDED`), the sales of associated companies and the letter of the CRA from folder 29. Without a letter the method works and GST_METHOD_NO_LETTER stays in the list.
+
+**Rates.** The 32 remittance rates of the CRA guide RC4058(E) Rev. 25 (date modified 2025-07-21, read 2026-12-24) by kind of business, rate at the place of the company and rate charged. For services in Ontario: 1.8, 8.8, 9.6 and 10.4 percent of sales charged at 5, 13, 14 and 15 percent.
+
+**Limit.** Taxable sales with tax, with the associated companies, of the first four or of the last four of the five fiscal quarters before the period: one of the two at or below $400,000 is enough. The quarters the system does not know are counted and shown. Above the limit: GST_QUICK_LIMIT.
+
+### FU-56 Periods and figures
+
+**Periods.** Fiscal months, quarters or years from the registration on. Due one month after a month or quarter, three months after a year. A filed period keeps its days when the reporting period changes.
+
+**Documents.** The register of WP-13 is the only source; a return keeps no second one. A sale counts by its invoice date. A credit counts when WP-13 says that the document supports it (section 3, Input tax credit), at the business share.
+
+| Line | Regular method | Quick Method |
+|---|---|---|
+| 101 | sales without tax, whole dollars | taxed sales with tax, whole dollars |
+| 103 | tax charged | sales by the rate charged x remittance rate |
+| 104, 107 | adjustments the user recorded | the same; 107 also holds 1 percent of the first $30,000 of taxed sales of the fiscal year, when the method was in force at its beginning |
+| 106 | credits of the documents | credits of capital assets, and the credit that belongs to a rate of zero |
+| 109 | 103 + 104 - 106 - 107 | the same |
+| 110, 114, 115 | instalments recorded, refund, amount owing | the same |
+
+One rate applies to all taxed sales when at least 90 percent of them were charged at it.
+
+**Credits of earlier periods.** A document that comes in after its period was filed gives its credit in the next return, until the return of the last period that ends within four years. A credit held by a filed return is never used again. The method in force on the day of the document decides, so tax from before the Quick Method stays claimable.
+
+### FU-57 Checks of a draft
+
+- **Held back**: each document whose tax is not in the return, with the reason and the amount at stake; sales without tax, with a wrong rate or written off.
+- **Ledger**: tax on sales and tax credits of the documents beside the tax accounts of the ledger export; NOT_CHECKED without an export for the period.
+- **Not confirmed**: readings that wait for the user.
+- **Both methods** beside each other, and the limit of the Quick Method.
+
+A check stops nothing. The draft says what it lacks.
+
+### FU-58 What happened, and the account with the CRA
+
+`gst_record` takes a list and records all of it or nothing: FILED, ASSESSED, PAID, REFUND, INSTALMENT, ADJUSTMENT, BALANCE (as the CRA states it) and VOID, which takes a record back with a reason. Nothing is overwritten. A payment or a refund can name its bank line, which gives day and amount and is used once (`E-GST-LINE-USED`). The page proposes the bank lines that name GST/HST, or the CRA with an amount that fits an open period.
+
+**A filed return stays.** The figures of its draft are kept. When the documents say something else later, the difference is shown line by line (GST_CHANGED_AFTER_FILING): added, gone or changed sales, credits that are gone or changed. With `amend` the system drafts the changed return, which the user asks the CRA for. A return prepared elsewhere is recorded with its net tax; the system then does not know its credits and adds none from its period to a later return.
+
+**Account.** One row for each movement: filed return, difference of an assessment with interest and penalty, payment, instalment, refund, and the balance after it. A balance the CRA states is compared with it (GST_BALANCE_DIFFERS).
+
+| State of a period | Meaning |
+|---|---|
+| RUNNING, TO_PREPARE, OVERDUE | not ended; ended without a filed return; the same after the due date |
+| PREPARED | a draft is there; it says when documents changed since |
+| TO_PAY, REFUND_OPEN, SETTLED | filed or assessed, with an amount open to the CRA, to the company, or none |
+
+Problems: GST_OVERDUE, GST_DUE, GST_PAYMENT_OPEN, GST_REFUND_WAITING, GST_CHANGED_AFTER_FILING, GST_ASSESSED_DIFFERS, GST_BANK_LINES, GST_BALANCE_DIFFERS, GST_METHOD_NO_LETTER, GST_QUICK_LIMIT.
+
+### FU-59 Instalments, work papers and page
+
+**Instalments.** Only for an annual filer whose net tax of the year before is $3,000 or more, a short first year raised to a full one: a quarter of it within one month after each fiscal quarter. A year that is not filed is taken from its draft and says so. Every other company gets no schedule.
+
+**Work papers.** "GST-HST return to YYYY-MM-DD" in 40-CPA-Worksheets/YYYY: figures, sales, credits by supplier and one by one, held back, checks, Quick Method. "12 HST continuity" in 50-Corp-Reports/YYYY: by period, account with the CRA, changes after filing, instalments. XLSX and PDF, a new version only when something changed, every figure with its source and rule, marked "DRAFT - prepared for CPA review - not filed".
+
+**Tools.** `gst_prepare`, `gst_record`, `gst_method_set` and `gst_list`. The method and the records wait for the confirmation of the user when an AI host proposes them.
+
+**Page.** GST/HST, one page per company in English and Chinese: what to do now, the returns of the year, records and bank lines, account, method, instalments. The fields are F-205 to F-214 of the companion field rule table.
+
+**Going back.** With a method, a draft or a record the migration is not reversed (`E-GST-HISTORY`).
+
+## 6. WP-11: tax calendar, reminders and Todoist
+
+This section details FU-30 of FSD 1.0. Its requirements TAX-026, TAX-027 and TAX-028 and their criteria stay as the acceptance criteria file of FSD 1.0 states them. FU-60 to FU-63 name the parts.
+
+### FU-60 Rules, dates and changes
+
+**Rules.** Seven rules: T2 return, corporate tax balance, corporate tax instalment, GST/HST return and payment, GST/HST instalment, T4 slips, T5 slips. Each has a version, the CRA page, the day the page was changed and the day it was read. A new version names its reason, and only the deadlines of that rule are worked out again.
+
+**Facts.** The accepted settings, the recorded fiscal years, the GST/HST periods and records of WP-18, and the pay runs of WP-14. A fact that is missing gives no date. It is listed as a gap with its field, because a guessed deadline is worse than none.
+
+| Deadline | Day |
+|---|---|
+| T2 return | 6 months after the tax year-end |
+| Corporate tax balance | 2 months after the year-end; 3 months when the corporation is a CCPC, claims the small business deduction, and its taxable income of the year before is within the business limit |
+| Corporate tax instalment | monthly or quarterly as the settings say, a month (a quarter) less a day after the start of the tax year; none in the first tax year of a new corporation |
+| GST/HST return | 1 month after a month or a quarter, 3 months after a year |
+| GST/HST instalment | annual filers only: 1 month after each fiscal quarter, when the settings say so or WP-18 finds a net tax of $3,000 or more |
+| T4, T5 | the last day of February after the calendar year |
+
+A period that ends on the last day of a month gives the last day of a month (guide T4012, chapter 1).
+
+**A day is never moved.** On a weekend day or a holiday the page adds until when the CRA takes it as on time. The day itself stays.
+
+**Window.** Deadlines from today to 15 months ahead. A deadline that does not apply is listed with its reason. Payroll remittances are not deadlines of this calendar (FU-30); the open ones of WP-14 are shown beside it and get the same reminders.
+
+**States.** OPEN, DONE and NOT_APPLICABLE. A deadline is done by the user, by its task in Todoist, or by the record of a filed GST/HST return (`gst_record`). The last one opens again only when that record is taken back (`E-CALENDAR-STATE`). What the user or Todoist closed is not changed by a later calculation.
+
+**Changes.** The database refuses a changed day or state without a line that says old day, new day and reason (`E-CALENDAR-REASON`). Deadlines that the settings do not give any more become NOT_APPLICABLE; nothing is removed.
+
+### FU-61 Daily run and reminders
+
+The Worker runs once a day at 10:00 UTC (5 a.m. in winter and 6 a.m. in summer in Toronto). For each active company with accepted settings the database works out the calendar again and writes the reminders into the Daily Log of the company (FU-39). A company that fails is logged as a fault (`E-CALENDAR`), and the others go on. Then the Todoist sync runs, and the automation agent is woken for the log lines that wait.
+
+**Reminders.** 30, 7 and 1 days before a deadline, or up to six other numbers from 0 to 120, and once when it is late. A later reminder closes the earlier one, and all close when the deadline is done or its day changes. Once a week: decisions that wait for more than two days, and documents that an ended period lacks.
+
+### FU-62 Page and tools
+
+**Page Calendar**, one per company, in English and Chinese: what to do now, what the settings and records change, the deadlines with the way each day was worked out, its CRA page and its changes, what is done, what does not apply and why, payroll remittances, reminders and Todoist, and the rules. The fields are F-215 to F-218 of the companion field rule table.
+
+**Home page.** Three matters come with this packet: deadlines and payroll remittances that are late or due within 30 days, the steps of the payroll that wait, and the questions the last check of each invoice side left open. A deadline that is late or due within seven days stands above the documents, a later one below the figures. Nothing is worked out again for the Home page: it shows what the last run stored.
+
+**Tools.** `calendar_list`, `calendar_update`, `calendar_mark` and `calendar_set`. The last two wait for the confirmation of the user when an AI host proposes them.
+
+### FU-63 Todoist
+
+FU-30 (4) of FSD 1.0 applies. The interface is the Todoist API v1: `/sync` for changes, `/projects`, `/sections`, `/tasks` and `/tasks/completed/by_completion_date` for reading.
+
+**Off until the user turns it on**, company by company. The token is the Worker secret `TODOIST_TOKEN`. The database is only told whether there is one.
+
+**Project and section.** The project is called TaxFinanceAI. The sync uses the one with that name or makes it, so F-121 of the field rule table needs no choice. A company has one section, named by its short code (F-012).
+
+**One run.** The run takes the lock `tfai-todoist-sync` and a lease of five minutes. It reads the project, tells the database what is there, receives the changes, sends them and reports the result, at most 60 changes at a time and five times in a run. No database transaction is open while Todoist is asked. The database decides every change; the Worker only carries it.
+
+| What is found | What happens |
+|---|---|
+| no task for an open deadline | a task with the key `TFAI-DL-<id>`, due day, rule and CRA page |
+| the day changed here | the task gets the new day and a comment with old day, new day, reason and source |
+| the day changed in Todoist | it is set back, with a comment that TaxFinanceAI keeps the day |
+| the task was completed in Todoist | the deadline is DONE |
+| the task was opened again in Todoist | the deadline is OPEN again |
+| the deadline is done or does not apply any more | a comment, then the task is closed |
+| the user removed the task of an open deadline | a new one is made |
+| a second task with the same key | the oldest stays; the other gets the comment "duplicate of <id>; not used" and is shown on the page |
+| a task of another company in this section | shown on the page, never changed |
+
+**Lost answers.** A new task keeps its command number until its outcome is known, and Todoist does not carry out the same number twice. The next run reads back whether the task is there before it asks again.
+
+**Faults.** `SYNC_FAILED` with NO_TOKEN, AUTH, RATE_LIMIT, NETWORK, UNKNOWN_OUTCOME or REFUSED goes into the Daily Log of the installation and closes itself with the next complete run. The deadlines here are never affected.
+
+**Going back.** With a calendar setting, a deadline marked as done, a Todoist task or a decision of the user the migration is not reversed (`E-CALENDAR-HISTORY`). Deadlines that were only worked out are no history.

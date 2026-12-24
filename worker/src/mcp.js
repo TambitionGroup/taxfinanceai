@@ -5,7 +5,10 @@ import { callTool, listTools } from './tools.js';
 const VERSIONS = ['2025-06-18', '2025-03-26'];
 const SERVER = { name: 'taxfinanceai', version: '0.1.0' };
 const INSTRUCTIONS = 'TaxFinanceAI tools. Every financial action stays a draft until the company Owner confirms it; '
-  + 'nothing is paid, filed, posted to a ledger or delivered by these tools. Pass company_id with company tools.';
+  + 'nothing is paid, filed, posted to a ledger or delivered by these tools. Pass company_id with company tools. '
+  + 'Before you start work for a company, read the active temporary requirements (requirement_list) and follow them; when the '
+  + 'user states a new one, record it with requirement_add. The system logs its own events; add what else happened with '
+  + 'log_add, and correct a wrong log entry yourself with log_correct.';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });

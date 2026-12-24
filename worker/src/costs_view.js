@@ -1,0 +1,168 @@
+// WP-17 (FU-51 to FU-54): the page Office and vehicle of the web application. It shows cost_list of one company and fiscal
+// year: what waits for an entry, the rented home, the vehicle, the kilometre rates, the mileage reports and the documents of
+// these costs. K3 decides and calculates; the page only forwards. Nothing is entered in the ledger here, and questions about
+// one document are answered on the page Invoices.
+import { UUID_RE, escapeHtml as e } from './util.js';
+import { icon, when, words } from './look.js';
+import { LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text } from './invoice_view.js';
+
+const HOME = { RENT: 'Rent', ELECTRICITY: 'Electricity', GAS: 'Gas or heating', WATER: 'Water', INTERNET: 'Internet', HOME_INSURANCE: 'Home insurance', OTHER_UTILITY: 'Another cost of the home' };
+const CAR = { ALLOWANCE: 'Vehicle allowance', TOLL: 'Tolls', PARKING: 'Parking', VEHICLE_COST: 'Fuel, repair or insurance' };
+const NAME = { ...HOME, ...CAR };
+const PAYER = [['OWNER', 'The owner, for the company'], ['COMPANY', 'The company']];
+const AREA = [['BUSINESS', 'Business only'], ['SHARED', 'Partly business'], ['PERSONAL', 'Private']];
+const OWNER = [['OWNER', 'The owner: allowance for each kilometre'], ['COMPANY', 'The company: its own costs'], ['NONE', 'No vehicle for the business']];
+const YES = [['yes', 'Yes'], ['no', 'No']];
+const UNIT = [['SQFT', 'Square feet'], ['SQM', 'Square metres']];
+const DISTANCE = [['KM', 'Kilometres'], ['MI', 'Miles']];
+const DATES = [['MDY', 'Month first'], ['DMY', 'Day first']];
+const MONTH = { READY: 'Calculated', MISSING: 'No mileage report', OPEN_TRIPS: 'Trips to be answered', HELD: 'Waits for an earlier month', NO_RATE: 'No kilometre rate' };
+const CODES = {
+  'E-INPUT-NUMBER': 'this number is not right', 'E-INPUT-AMOUNT': 'this amount is not right', 'E-INPUT-MISSING': 'this is missing', 'E-INPUT': 'this entry is not right', 'E-INVOICE-ACCOUNT': 'choose the ledger account',
+  'E-OFFICE-UNIT': 'all areas have the same unit', 'E-MILEAGE': 'the report still cannot be read; ask Claude or ChatGPT in the chat to read it', 'E-COST-NOTHING': 'nothing is ready for an entry; answer the open questions first', 'E-NOT-FOUND': 'this document is not there',
+};
+const FIELD = { effective_from: 'valid from', areas: 'areas of the home', unit: 'unit', stated_percent: 'your own percent', kinds: 'own percent of one kind of cost', payer: 'who pays', landlord: 'landlord', amount: 'rent for a month', day: 'day of the month', includes: 'included in the rent',
+  names: 'names on the bills', accounts: 'ledger accounts', reason: 'reason', owner: 'whose vehicle', opening_km: 'business kilometres before the first report', year: 'calendar year', first_cents: 'cents up to 5,000 km', after_cents: 'cents after 5,000 km', source_url: 'official page',
+  read_on: 'read on', source_id: 'document', from_date: 'first day', to_date: 'last day', date_format: 'order of day and month', months: 'months', tax_account: 'GST/HST account', other_account: 'account on the other side' };
+export function costRefusal(r) {
+  const c = CODES[r?.code];
+  return c ? `${c}${FIELD[r.field] ? `: ${FIELD[r.field]}` : ''}${r.row ? ` (line ${r.row})` : ''} (${r.code})` : invoiceRefusal(r);
+}
+// every fixed text of the page, for the test of the Chinese page
+export const costLabels = () => [NAME, MONTH, CODES, FIELD, ...[PAYER, AREA, OWNER, YES, UNIT, DISTANCE, DATES].map(Object.fromEntries)].flatMap((x) => Object.values(x));
+
+const pick = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${e(t)}</option>`).join('');
+const date = (name, label, value = '', hint = '', optional = false) => field(label, (id) => `<input type="date" id="${id}" name="${name}" value="${e(value)}"${optional ? '' : ' required'}>`, hint, optional);
+const cell = (name, label, value, more = '') => `<input type="text" name="${e(name)}" aria-label="${e(label)}" value="${e(value ?? '')}"${more}>`;
+const NUMBER = ' inputmode="decimal" maxlength="9"';
+const table = (heads, rows) => `<table><tr>${heads.map((h) => (h.startsWith('#') ? `<th class="num">${e(h.slice(1))}</th>` : `<th>${e(h)}</th>`)).join('')}</tr>${rows.join('')}</table>`;
+const account = (ctx, use, now) => `<select name="account:${use}" aria-label="Ledger account"><option value="">Not chosen</option>${accounts(ctx, ['COST', 'ASSET']).replace(/<option /g, '<option translate="no" ').replace(`value="${e(now ?? '')}"`, (m) => (now ? `${m} selected` : m))}</select>`;
+const reason = () => text('reason', 'Reason');
+
+// ------------------------------------------------------------------------------------------------------ what to do now
+function nowHtml(ctx, st) {
+  const { id, fy } = ctx;
+  const years = [...new Set([...(st.years ?? []), fy])].sort();
+  const nav = `<p class="row">${years.map((y) => (y === fy ? `<strong>Fiscal year ${y}</strong>` : `<a class="button quiet" href="/app/c/${id}/costs?year=${y}">${y}</a>`)).join('')}</p>`;
+  const waiting = st.waiting ?? [];
+  const free = waiting.filter((w) => Number(w.documents) > Number(w.held));
+  const months = [...new Set(free.map((w) => w.month))];
+  const need = [...new Set(free.map((w) => w.use))];
+  const form = months.length ? ctx.form('entry', `<div class="fields">${select('month', 'Month', `<option value="">All months</option>${months.map((m) => option([m, m]).replace('<option ', '<option translate="no" ')).join('')}`)}`
+    + need.map((u) => chooser(ctx, `account:${u}`, NAME[u] ?? words(u), ['COST', 'ASSET'], 'The account set below is used when you choose none')).join('')
+    + `${chooser(ctx, 'tax_account', 'GST/HST account', ['TAX'])}${chooser(ctx, 'other_account', 'Account of the owner', ['SHAREHOLDER'])}</div>`, 'Draft the entries') : '';
+  return `${nav}<section class="panel"><h2>What to do now</h2><p>${st.checked_at ? `<span>Last check: ${e(when(st.checked_at))}.</span>` : 'The costs of this year were not checked yet.'} <a href="/app/c/${id}/invoices?side=EXPENSE&amp;year=${fy}#problems">Open questions are answered on the page Invoices</a></p>`
+    + `${ctx.form('check', '', 'Check the costs of this year', 'play', Boolean(st.checked_at))}</section>`
+    + `<h2 id="entries">Costs the owner paid for the company</h2>${waiting.length ? `<p>These are not in the ledger yet. One entry holds a whole month.</p>${table(['Month', 'Cost', '#Documents', '#Company part', 'State'],
+      waiting.map((w) => `<tr><td translate="no">${e(w.month)}</td><td>${e(NAME[w.use] ?? words(w.use))}</td><td class="num">${e(w.documents)}</td><td class="num">${minor(w.amount)}</td><td>${Number(w.held) ? 'An open question first' : 'Ready'}</td></tr>`))}${form}` : '<p>Nothing waits for an entry.</p>'}`
+    + ((st.instructions ?? []).length ? `<h3>Enter these in the ledger</h3>${st.instructions.map((c) => entryCard(ctx, c, String(c.instructions.entry_date).slice(0, 7))).join('')}` : '');
+}
+
+// ------------------------------------------------------------------------------------------------------ the rented home
+function officeHtml(ctx, st) {
+  const [now, ...before] = st.office ?? [];
+  const s = now ?? { areas: [], kinds: {}, accounts: {}, names: [] };
+  const rent = s.rent ?? {};
+  const areas = [...(s.areas ?? []), {}, {}, {}].slice(0, 30);
+  const said = now ? `<dl><dt>Valid from</dt><dd>${e(now.effective_from)}</dd><dt>Business share</dt><dd>${e(now.share)}%</dd>${now.area_share ? `<dt>Share by the areas</dt><dd>${e(now.area_share)}%</dd>` : ''}`
+    + `${rent.amount_minor ? `<dt>Rent for a month</dt><dd>${minor(rent.amount_minor)}</dd>` : ''}</dl>${before.length ? `<p>Earlier: ${before.map((x) => `<span>${e(x.effective_from)}: ${e(x.share)}%</span>`).join(', ')}</p>` : ''}` : '<p>Nothing is said about the home yet.</p>';
+  const body = `<h3>Areas</h3><p>Measure each area once. A partly private area has a percent for the business.</p>${table(['Area', 'Size', 'Use', 'Percent'], areas.map((a) => `<tr><td>${cell('area_name', 'Area', a.name, ' maxlength="60"')}</td><td>${cell('area_size', 'Size', a.size, NUMBER)}</td>`
+    + `<td><select name="area_use" aria-label="Use">${pick(AREA, a.use ?? 'PERSONAL')}</select></td><td>${cell('area_percent', 'Percent', a.use === 'SHARED' ? a.percent : '', NUMBER)}</td></tr>`))}`
+    + `<div class="fields">${select('unit', 'Unit', pick(UNIT, s.unit ?? 'SQFT'))}${text('stated_percent', 'Your own percent', { optional: true, max: 6, value: s.stated ?? '', hint: 'It is used instead of the share by the areas; the difference is reported' })}</div>`
+    + `<h3>Rent</h3><div class="fields">${text('landlord', 'Landlord', { optional: true, max: 120, value: rent.landlord ?? '', hint: 'Leave the rent empty when each month has its own invoice' })}${text('amount', 'Rent for a month', { optional: true, max: 12, value: rent.amount_minor ? minor(rent.amount_minor).replaceAll(',', '') : '' })}`
+    + `${text('day', 'Day of the month', { optional: true, max: 2, value: rent.day ?? '' })}${select('rent_payer', 'Who pays the rent', pick(PAYER, rent.payer ?? s.payer ?? 'OWNER'))}</div>${hidden('source_id', rent.source_id ?? '')}`
+    + `<h3>Kinds of cost</h3>${table(['Cost', 'Own percent', 'Included in the rent', 'Ledger account'], Object.entries(HOME).map(([k, t]) => `<tr><td>${e(t)}</td><td>${cell(`kind:${k}`, 'Own percent', s.kinds?.[k], NUMBER)}</td>`
+      + `<td>${k === 'RENT' ? '' : `<select name="in:${k}" aria-label="Included in the rent">${pick(YES, (rent.includes ?? []).includes(k) ? 'yes' : 'no')}</select>`}</td><td>${account(ctx, k, s.accounts?.[k])}</td></tr>`))}`
+    + `<div class="fields">${select('payer', 'Who pays the bills', pick(PAYER, s.payer ?? 'OWNER'))}${text('names', 'Names on the bills', { optional: true, max: 1000, value: (s.names ?? []).join('; '), hint: 'Your own name when the bills are in it, with ; between names' })}`
+    + `${date('effective_from', 'Valid from', s.effective_from ?? st.from, 'A change of the areas or the rent gets a new date; the earlier days keep their share')}${reason()}</div>`;
+  return `<h2 id="home">The rented home</h2>${said}<details${now ? '' : ' open'}><summary>${now ? 'Change it' : 'Set it'}</summary>${ctx.form('office', body, 'Save the home')}</details>`;
+}
+
+// ------------------------------------------------------------------------------------------------------ the vehicle
+function vehicleHtml(ctx, st) {
+  const now = st.vehicle?.[0];
+  const s = now ?? {};
+  const [a, b] = [st.from, st.to].map((d) => Number(String(d).slice(0, 4)));
+  const years = a === b ? [a] : [a, b];
+  const open = Object.assign({}, ...[...(st.vehicle ?? [])].reverse().map((v) => v.opening_km ?? {}));
+  const body = `<div class="fields">${select('owner', 'Whose vehicle', pick(OWNER, s.owner ?? 'OWNER'))}${text('description', 'Vehicle', { optional: true, max: 120, value: s.description ?? '' })}${select('payer', 'Who pays tolls and parking', pick(PAYER, s.payer ?? 'OWNER'))}`
+    + `${select('ontario_90', 'At least 90% of the kilometres in Ontario', pick(YES, s.ontario_90 === false ? 'no' : 'yes'), 'The allowance then holds 13% HST, else 5% GST')}`
+    + years.map((y) => text(`km:${y}`, `Business kilometres of ${y} before the first report`, { optional: true, max: 10, value: open[y] ?? '', hint: 'Only when the vehicle was used before the first report of the year' })).join('')
+    + `${text('names', 'Names on the bills', { optional: true, max: 1000, value: (s.names ?? []).join('; '), hint: 'Your own name when the bills are in it, with ; between names' })}${date('effective_from', 'Valid from', s.effective_from ?? st.from)}${reason()}</div>`
+    + `${Object.entries(open).filter(([y]) => !years.includes(Number(y))).map(([y, v]) => hidden(`km:${y}`, v)).join('')}${table(['Cost', 'Ledger account'], Object.entries(CAR).map(([k, t]) => `<tr><td>${e(t)}</td><td>${account(ctx, k, s.accounts?.[k])}</td></tr>`))}`;
+  const rates = st.rates ?? [];
+  const missing = years.filter((y) => !rates.some((r) => Number(r.year) === y));
+  return `<h2 id="vehicle">The vehicle</h2>${now ? `<dl><dt>Whose vehicle</dt><dd>${e(Object.fromEntries(OWNER)[now.owner])}</dd>${now.description ? `<dt>Vehicle</dt><dd translate="no">${e(now.description)}</dd>` : ''}<dt>Valid from</dt><dd>${e(now.effective_from)}</dd></dl>` : '<p>Nothing is said about the vehicle yet.</p>'}`
+    + `<details${now ? '' : ' open'}><summary>${now ? 'Change it' : 'Set it'}</summary>${ctx.form('vehicle', body, 'Save the vehicle')}</details>`
+    + `<h3 id="rates">Kilometre rates</h3>${rates.length ? table(['Calendar year', '#Up to 5,000 km', '#After 5,000 km', 'Official source', 'Read on'], rates.map((r) => `<tr><td>${e(r.year)}</td><td class="num">$${e((Number(r.first) / 100).toFixed(4).replace(/00$/, ''))}</td><td class="num">$${e((Number(r.after) / 100).toFixed(4).replace(/00$/, ''))}</td>`
+      + `<td>${String(r.source).startsWith('https://') ? `<a href="${e(r.source)}" rel="noreferrer">Government of Canada</a>` : ''}</td><td>${e(r.read_on)}</td></tr>`)) : ''}`
+    + missing.map((y) => `<p>The rate of ${y} is missing. Take it from the official page.</p>${ctx.form('rate', `${hidden('year', y)}<div class="fields">${text('first_cents', 'Cents up to 5,000 km', { max: 6 })}${text('after_cents', 'Cents after 5,000 km', { max: 6 })}`
+      + `${text('source_url', 'Address of the official page', { max: 400, hint: 'A page of canada.ca or of the laws of Canada' })}${date('read_on', 'Read on')}${reason()}</div>`, 'Save the rate')}`).join('');
+}
+
+const finding = (f) => { const { code, ...more } = f; const n = Object.values(more).filter((v) => typeof v !== 'object').join(' '); return `<span>${e(MILEAGE[code] ?? words(code))}</span>${n ? ` ${data(n)}` : ''}`; };
+function mileageHtml(ctx, st) {
+  const reports = st.reports ?? [];
+  const open = reports.filter((r) => r.state !== 'READY');
+  const months = (st.months ?? []).filter((m) => m.state !== 'NOT_ENDED');
+  return `<h2 id="mileage">Mileage reports</h2><p>Download the report of your mileage app as CSV, one for each part of a calendar year, and put it into the Inbox folder of the expense invoices.</p>`
+    + `${reports.length ? table(['Report', 'First day', 'Last day', '#Trips', 'State'], reports.map((r) => `<tr><td translate="no">${e(r.name)}</td><td>${e(r.from ?? '')}</td><td>${e(r.to ?? '')}</td><td class="num">${e(r.trips)}</td><td>${r.state === 'READY' ? 'Read' : 'Not read'}${(r.findings ?? []).length ? `: ${r.findings.map(finding).join(', ')}` : ''}</td></tr>`)) : '<p>No report yet.</p>'}`
+    + `${open.length ? `<h3>Help to read a report</h3>${ctx.form('mileage', `<div class="fields">${select('source_id', 'Report', open.map((r) => option([r.source_id, r.name]).replace('<option ', '<option translate="no" ')).join(''))}${select('unit', 'Distances in', `<option value="">As the report says</option>${pick(DISTANCE)}`)}`
+      + `${select('date_format', 'Dates', `<option value="">As the report says</option>${pick(DATES)}`)}${date('from_date', 'First day', '', '', true)}${date('to_date', 'Last day', '', '', true)}${reason()}</div>`, 'Read it again', 'play')}` : ''}`
+    + `${months.length ? `<h3>Allowance by month</h3>${table(['Month', '#Business km', '#Private km', '#Business km before it in the year', '#Allowance', 'State'], months.map((m) => `<tr><td translate="no">${e(m.month)}</td><td class="num">${e(m.km)}</td><td class="num">${e(m.private_km)}</td><td class="num">${e(m.before ?? '')}</td><td class="num">${minor(m.amount)}</td><td>${e(MONTH[m.state] ?? words(m.state))}</td></tr>`))}` : ''}`;
+}
+
+function documentsHtml(ctx, st) {
+  const docs = st.documents ?? [];
+  const part = (d) => (d.value === null || d.value === undefined || d.share === null || d.share === undefined ? null : Math.round((Number(d.value) * Number(d.share)) / 100));
+  return `<h2 id="documents">Documents of the year</h2>${docs.length ? table(['Date', 'Cost', 'Supplier', 'Number', '#Total', '#Business share', '#Company part', '#GST/HST the document supports', 'Ledger'],
+    docs.map((d) => `<tr><td>${e(d.issue)}</td><td>${e(NAME[d.use] ?? words(d.use))}</td><td>${d.record_id ? `<a href="/app/c/${ctx.id}/confirm/${e(d.record_id)}" translate="no">${e(d.party)}</a>` : d.kind === 'ALLOWANCE' ? '' : data(d.party)}</td><td translate="no">${e(d.number ?? '')}</td><td class="num">${minor(d.value)}</td>`
+      + `<td class="num">${d.share === null || d.share === undefined ? '' : `${e(Number(d.share))}%`}</td><td class="num">${minor(part(d))}</td><td class="num">${minor(d.itc)}</td><td>${e(LEDGER[d.ledger] ?? words(d.ledger))}</td></tr>`)) : '<p>None.</p>'}`
+    + '<p>The workpapers of rent, utilities and vehicle are written to the company folder in Google Drive with each check.</p>';
+}
+
+export function costsHtml(st, csrf, cid) {
+  if (!st.ok) return { status: 409, body: `<p>${e(costRefusal(st))}</p>` };
+  const fy = Number(st.fiscal_year);
+  const ctx = { id: e(cid), fy, accounts: st.accounts ?? [],
+    form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/costs/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
+  return { status: 200, body: [nowHtml, officeHtml, vehicleHtml, mileageHtml, documentsHtml].map((f) => f(ctx, st)).join('') };
+}
+
+// ------------------------------------------------------------------------------------------------------ actions
+const list = (s) => s.split(';').map((x) => x.trim()).filter(Boolean);
+const chosen = (f, prefix, uses) => Object.fromEntries(uses.map((k) => [k, get(f, `${prefix}:${k}`)]).filter(([, v]) => v));
+const given = (f, keys) => Object.fromEntries(keys.map((k) => [k, get(f, k)]).filter(([, v]) => v));
+const ACTIONS = {
+  check: () => ({ tool: 'invoice_reconcile', year: true, input: { side: 'EXPENSE' }, say: (r) => `Checked: ${r.sides[0].counts.documents} invoices, ${r.sides[0].counts.problems} open problems.` }),
+  office: (f) => {
+    const [names, sizes, uses, percents] = ['area_name', 'area_size', 'area_use', 'area_percent'].map((k) => f.getAll(k).map((v) => String(v).trim()));
+    const areas = names.slice(0, 30).map((name, i) => ({ name, size: sizes[i] ?? '', use: uses[i] ?? '', ...(uses[i] === 'SHARED' ? { percent: percents[i] ?? '' } : {}) })).filter((a) => a.name || a.size);
+    const amount = get(f, 'amount').replaceAll(',', '');
+    const rent = amount || get(f, 'landlord') ? { rent: { landlord: get(f, 'landlord'), amount, ...given(f, ['day', 'source_id']), payer: get(f, 'rent_payer'), includes: Object.keys(HOME).filter((k) => get(f, `in:${k}`) === 'yes') } } : {};
+    return { tool: 'office_set', input: { effective_from: get(f, 'effective_from'), payer: get(f, 'payer'), ...(areas.length ? { unit: get(f, 'unit'), areas } : {}), ...given(f, ['stated_percent']), kinds: chosen(f, 'kind', Object.keys(HOME)), ...rent,
+      names: list(get(f, 'names')), accounts: chosen(f, 'account', Object.keys(HOME)), reason: get(f, 'reason') }, say: (r) => `The home is saved: ${r.share}% is business. Check the costs again.` };
+  },
+  vehicle: (f) => ({ tool: 'vehicle_set', input: { effective_from: get(f, 'effective_from'), owner: get(f, 'owner'), ...given(f, ['description']), payer: get(f, 'payer'), ontario_90: get(f, 'ontario_90') === 'yes',
+    opening_km: Object.fromEntries([...f.keys()].filter((k) => /^km:20[0-9]{2}$/.test(k)).map((k) => [k.slice(3), get(f, k).replaceAll(',', '')]).filter(([, v]) => v)), names: list(get(f, 'names')), accounts: chosen(f, 'account', Object.keys(CAR)), reason: get(f, 'reason') },
+  say: () => 'The vehicle is saved. Check the costs again.' }),
+  rate: (f) => ({ tool: 'vehicle_rate_set', input: { year: Number(get(f, 'year')), ...given(f, ['first_cents', 'after_cents', 'source_url', 'read_on']), reason: get(f, 'reason') }, say: () => 'The rate is saved. Check the costs again.' }),
+  mileage: (f) => ({ tool: 'mileage_record', input: { ...given(f, ['source_id', 'unit', 'date_format', 'from_date', 'to_date']), reason: get(f, 'reason') }, say: (r) => `The report is read: ${r.trips} trips. Check the costs again.` }),
+  entry: (f) => ({ tool: 'cost_entry', year: true, input: { ...(get(f, 'month') ? { months: [get(f, 'month')] } : {}), accounts: chosen(f, 'account', Object.keys(NAME)), ...given(f, ['tax_account', 'other_account']) },
+    say: (r) => `${r.entries.length} entries are drafted. Enter them in the ledger; they are listed below.` }),
+};
+
+const YEAR_RE = /^2[01][0-9]{2}$/;
+// One form of the page. deps: { call(tool, input) } -> { view, text, ok }
+export async function costsPost(action, form, cid, { call }) {
+  const year = get(form, 'fiscal_year');
+  const view = YEAR_RE.test(year) ? `?year=${year}` : '';
+  const a = Object.hasOwn(ACTIONS, action) ? ACTIONS[action](form) : null;
+  if (!a) return null;
+  if (a.input.source_id !== undefined && !UUID_RE.test(a.input.source_id)) return { view, ok: false, text: `Not done: ${costRefusal({ code: 'E-INPUT', field: 'source_id' })}.` };
+  const r = await call(a.tool, { company_id: cid, ...(a.year && YEAR_RE.test(year) ? { fiscal_year: Number(year) } : {}), ...a.input });
+  return r.ok ? { view, ok: true, text: a.say(r) } : { view, ok: false, text: `Not done: ${costRefusal(r)}.` };
+}
+
+// what the page asks for: the fiscal year of its address
+export const costsQuery = (url) => { const y = url.searchParams.get('year') ?? ''; return YEAR_RE.test(y) ? { fiscal_year: Number(y) } : {}; };

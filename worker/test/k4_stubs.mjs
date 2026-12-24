@@ -8,8 +8,9 @@
 // UrlFetchApp; files carry a head revision and Drive's MD5, Google Docs and Sheets a version and no bytes. For the
 // formats of WP-03 E: Utilities.unzip and base64Encode, a Blob's HTML printed to PDF (the HTML kept in ``printed``),
 // and Drive's conversion of a workbook into a Google Sheet by files.copy (its sheets are the archive's
-// xl/worksheets/*.xml entries, each holding the sheet's CSV); makeZip builds the synthetic archives. Synthetic data
-// only.
+// xl/worksheets/*.xml entries, each holding the sheet's CSV); makeZip builds the synthetic archives. For the desk
+// module (agent/k4/desk.js, WP-12): Utilities.zip, files.update that moves a file, and files.create of an empty Google
+// Doc, which a FakeDocs given as ``drive.docs`` then opens. Synthetic data only.
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -28,6 +29,7 @@ const sha256hex = (buf) => createHash('sha256').update(buf).digest('hex');
 const md5hex = (buf) => createHash('md5').update(buf).digest('hex');
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+const DOC_MIME = 'application/vnd.google-apps.document';
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 // A ZIP archive of the given entries ([name, bytes, { store, encrypted, usize, crc }]): deflated unless store; encrypted sets
@@ -127,6 +129,8 @@ export class FakeDrive {
     this.copies = 0;
     this.conversions = 0;
     this.exports = [];
+    this.moves = [];
+    this.docs = null;        // a FakeDocs: files.create then makes empty Google Docs in it
     this.root = this.#add({ kind: 'folder', name: 'My Drive', parent: null });
   }
 
@@ -344,10 +348,24 @@ export class FakeDrive {
           if (resource.mimeType === FOLDER_MIME && blob === null) {  // a folder has no media
             return pick(d.meta(d.mkdir(resource.parents[0], resource.name)), opts?.fields ?? 'id');
           }
+          if (resource.mimeType === DOC_MIME && blob === null && d.docs) {  // an empty Google Doc
+            const doc = d.mknative(resource.parents[0], resource.name, DOC_MIME, '');
+            d.docs.create(doc);
+            return pick(d.meta(doc), opts?.fields ?? 'id');
+          }
           if (!blob || typeof blob.getBytes !== 'function') throw new Error('create without media');
           const id = d.mkfile(resource.parents[0], resource.name, unsigned(blob.getBytes()),
             { mimeType: resource.mimeType, appProperties: resource.appProperties ? { ...resource.appProperties } : undefined });
           return pick(d.meta(id), opts?.fields ?? 'id');
+        },
+        update: (resource, fileId, blob, opts) => {  // only a move between two folders
+          const x = d.items.get(fileId);
+          if (!x) throw notFound(fileId);
+          if (Object.keys(resource).length || blob !== null || !opts?.addParents || !opts?.removeParents) throw new Error('unexpected update');
+          if (x.parent !== opts.removeParents || d.items.get(opts.addParents)?.kind !== 'folder') throw new Error('update parents');
+          x.parent = opts.addParents;
+          d.moves.push({ id: fileId, from: opts.removeParents, to: opts.addParents });
+          return pick(d.meta(fileId), opts.fields ?? 'id');
         },
       },
     };
@@ -503,6 +521,7 @@ export const Utilities = {
     }
     return entries.filter((m) => !m.name.endsWith('/')).map((m) => makeBlob(signed(m.bytes), null, m.name));
   },
+  zip: (blobs, name) => makeBlob(signed(makeZip(blobs.map((b) => [b.getName(), unsigned(b.getBytes())]))), 'application/zip', name),
   getUuid: () => randomUUID(),
 };
 

@@ -44,7 +44,22 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_ledger_compare", "tfai_ledger_difference",
                         "tfai_ledger_change_request", "tfai_ledger_change_state",
                         "tfai_cpa_adjustment", "tfai_cpa_adjustment_state",
-                        "tfai_user_decision"}  # R1B-REV-012
+                        "tfai_user_decision",  # R1B-REV-012
+                        # WP-12 FU-36 to FU-39: files into Drive, requirements and the event log, K3 definer functions only
+                        "tfai_drive_folder", "tfai_output", "tfai_requirement", "tfai_event_log",
+                        # WP-14 FU-40 to FU-46: payroll, K3 definer functions only
+                        "tfai_employee", "tfai_employee_version", "tfai_payroll_setting", "tfai_payroll_pack_use",
+                        "tfai_pay_period", "tfai_timesheet", "tfai_timesheet_reading", "tfai_pay_amount", "tfai_pay_opening",
+                        "tfai_pay_line", "tfai_payroll_payment", "tfai_payroll_proposal",
+                        # WP-13 FU-47 to FU-50: the invoice check, K3 definer functions only
+                        "tfai_customer_invoice", "tfai_invoice_setting", "tfai_invoice_answer", "tfai_invoice_run",
+                        # WP-17 FU-51 to FU-54: home, vehicle and mileage, K3 definer functions only
+                        "tfai_cost_setting", "tfai_mileage_report",
+                        # WP-18 FU-55 to FU-59: GST/HST, K3 definer functions only
+                        "tfai_gst_method", "tfai_gst_return", "tfai_gst_event",
+                        # WP-11 FU-60 to FU-63: the tax calendar and its Todoist tasks, K3 definer functions only
+                        "tfai_deadline", "tfai_deadline_change", "tfai_calendar_setting", "tfai_todo_section", "tfai_todo_link", "tfai_todo_odd",
+                        "tfai_todo_state"}  # the last run of the sync, one row of the installation
 
 
 @pytest.fixture(scope="module")

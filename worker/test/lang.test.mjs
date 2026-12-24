@@ -6,6 +6,11 @@ import { ZH, ZH_FORMS } from '../src/zh.js';
 import { KAI_CHARS } from '../src/kai_fonts.js';
 import { FIELD_RULES } from '../src/field_rules.js';
 import { LOOKS, frame } from '../src/look.js';
+import { costLabels, costRefusal } from '../src/costs_view.js';
+import { gstLabels, gstRefusal } from '../src/gst_view.js';
+import { calendarLabels, calendarRefusal } from '../src/calendar_view.js';
+import { invoiceLabels, invoiceRefusal } from '../src/invoice_view.js';
+import { payrollLabels, payrollRefusal } from '../src/payroll_view.js';
 import { settingsCheck } from '../src/settings_check.js';
 import { untranslated } from './chinese.mjs';
 
@@ -63,5 +68,52 @@ test('the frame has both language buttons, each in its own language, and one lan
     assert.equal(html.includes('>首页<') || html.includes('首页</p>'), lang === 'zh');
     assert.equal(html.includes('/app/assets/zh.js'), lang === 'zh');
     for (const l of Object.values(LOOKS)) assert.equal(html.includes(l.name), lang === 'en', l.name);
+  }
+});
+
+test('every label and every refusal of the Payroll pages has its Chinese, with its details', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(payrollLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-SIN' }, { code: 'E-INPUT-MISSING', field: 'rate' }, { code: 'E-INPUT-NUMBER', field: 'vacation_percent', min: 4, max: 100 }, { code: 'E-PAYROLL-FINAL', employees: ['E001', 'E002'] },
+    { code: 'E-PAYROLL-HOLIDAY-BASE', employee: 'E001', holiday: 'Family Day' }, { code: 'E-PAYROLL-OPENING', employee: 'E001', final_until: '2027-01-22' }, { code: 'E-TIMESHEET', findings: [{ code: 'DOUBLE_DAY', date: '2027-01-04' }, { code: 'NO_HOURS' }] }]) {
+    const zh = t(`Not done: ${payrollRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh), `${payrollRefusal(r)} -> ${zh}`);
+  }
+  assert.equal(t('124th edition, effective January 1, 2027: not confirmed'), '第 124 版，2027 年 1 月 1 日生效：未确认');
+});
+
+test('every label and every refusal of the Invoices page has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(invoiceLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-INVOICE-ACCOUNT', field: 'other_account' }, { code: 'E-INPUT-NUMBER', field: 'percent' }, { code: 'E-STATE-TRANSITION' }, { code: 'E-OUTPUT-YEAR' }]) {
+    const zh = t(`Not done: ${invoiceRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh), `${invoiceRefusal(r)} -> ${zh}`);
+  }
+});
+
+test('every label and every refusal of the page Office and vehicle has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(costLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-INPUT-NUMBER', field: 'areas', row: 2 }, { code: 'E-OFFICE-UNIT', field: 'areas', row: 1 }, { code: 'E-MILEAGE', field: 'source_id' }, { code: 'E-COST-NOTHING', field: 'months' }, { code: 'E-OUTPUT-YEAR' }]) {
+    const zh = t(`Not done: ${costRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh.replace(/Claude|ChatGPT/g, '')), `${costRefusal(r)} -> ${zh}`);
+  }
+});
+
+test('every label and every refusal of the GST/HST page has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(gstLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-GST-LINE-USED', field: 'line_id', row: 2 }, { code: 'E-GST-NO-DRAFT', field: 'period_end', row: 1 }, { code: 'E-GST-EXCLUDED', field: 'not_excluded' }, { code: 'E-INPUT-AMOUNT', field: 'amount' }, { code: 'E-GST-SETTINGS' }]) {
+    const zh = t(`Not done: ${gstRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh.replace(/Claude|ChatGPT/g, '')), `${gstRefusal(r)} -> ${zh}`);
+  }
+});
+
+test('every label and every refusal of the Calendar page has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(calendarLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-CALENDAR-STATE', field: 'deadline_id' }, { code: 'E-SETTINGS-NOT-ACCEPTED', field: 'settings' }, { code: 'E-INPUT', field: 'remind_days' }, { code: 'E-INPUT-TEXT', field: 'reason' }]) {
+    const zh = t(`Not done: ${calendarRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh.replace(/Claude|ChatGPT/g, '')), `${calendarRefusal(r)} -> ${zh}`);
   }
 });

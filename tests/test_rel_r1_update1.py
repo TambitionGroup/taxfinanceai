@@ -40,6 +40,16 @@ if a[0] == "wrangler":
         print(json.dumps({{"versions": [{{"version_id": "{version}", "percentage": 100}}]}}))
     elif a[1] == "deploy":
         (d / "head").write_text((d / "next_head").read_text())
+        if "[triggers]" in pathlib.Path(opt("--config")).read_text() and not (d / "no_schedule").exists():
+            print("  schedule: 0 10 * * *")
+    elif a[1:3] == ["secret", "list"]:
+        print(json.dumps([{{"name": "DATABASE_URL", "type": "secret_text"}}] + [{{"name": n, "type": "secret_text"}} for n in
+                         ["SIN_KEY"] if (d / n).exists()]))
+    elif a[1:3] == ["secret", "put"]:
+        value = sys.stdin.read()
+        if (d / "secret_fails").exists():
+            sys.exit("ERROR: the value " + value.strip() + " was refused")
+        (d / a[3]).write_text(value)
     else:
         sys.exit(9)
 elif a[0] == "connection-string":

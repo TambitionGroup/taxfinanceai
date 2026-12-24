@@ -7,7 +7,7 @@ import { createWorker } from '../src/app.js';
 import { FakeKV, guardNetwork } from './fakes.mjs';
 
 guardNetwork();
-const { sab, backup_dsn: dsn, binding: B, origin } = workerData;
+const { sab, backup_dsn: dsn, binding: B, origin, sin_key: sinKey } = workerData;
 const ctl = new Int32Array(sab, 0, 2);
 const data = new Uint8Array(sab, 8);
 const pool = new pg.Pool({ connectionString: dsn, max: 2 });
@@ -38,7 +38,8 @@ const worker = createWorker({
 const env = { OAUTH_KV: new FakeKV(), PUBLIC_ORIGIN: origin, GOOGLE_CLIENT_ID: 'tfai-test.apps.example',
   GOOGLE_CLIENT_SECRET: 'google-secret', INSTANCE_UID: B.instance_uid, CONTRACT_DIGEST: B.contract_digest,
   SCHEMA_HEAD_MIN: String(B.schema_head), SCHEMA_HEAD_MAX: String(B.schema_head), DEPLOY_EPOCH: String(B.deploy_epoch),
-  DATA_CLASS: B.data_class, BACKUP_DATABASE_URL: 'postgresql://tfai_backup@k4-test.invalid/tfai' };
+  DATA_CLASS: B.data_class, BACKUP_DATABASE_URL: 'postgresql://tfai_backup@k4-test.invalid/tfai',
+  ...(sinKey ? { SIN_KEY: sinKey } : {}) };
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 
 function answer(obj) {

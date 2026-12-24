@@ -352,7 +352,7 @@ def test_the_cpa_migration_is_reversible_until_an_adjustment_exists(cw, tmp_path
                         "IS NOT NULL, (SELECT count(*) FROM tfai_ledger_change_request)")[0]
 
     head = state(t)
-    assert head == ("49", True, 2, True, 0)
+    assert head == ("55", True, 2, True, 0)
     res = t.manage("migrate", "--database", "operator", "banking", "0017_wp06_change", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("31", False, 0, False, 0)
