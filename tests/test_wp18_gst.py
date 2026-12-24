@@ -360,4 +360,4 @@ def test_the_migration_is_reversible_and_history_stops_it(rw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0039_office")
     assert _head(inst) == 53
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 59 and _functions(inst) == functions
+    assert _head(inst) == now == 60 and _functions(inst) == functions

@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:settings_change_list",
  "title": "settings_change_list",
- "description": "Earlier settings change proposals of the company, read only.",
+ "description": "The settings change proposals of the first release only, read only. A settings version that waits for the confirmation of the user is not listed here; settings_get shows it.",
  "x-read-only": true,
  "type": "object",
  "properties": {
