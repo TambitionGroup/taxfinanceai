@@ -70,7 +70,7 @@ $a$  BEGIN
     EXECUTE format('SELECT public.%I($1)', t.fn) INTO v_res USING v_input;$a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$'tax_worksheets', 'cpa_package',
-                                  'task_list', 'task_get', 'task_cancel', 'task_restart', 'task_operation', 'skill_test', 'skill_release_activate', 'instructions_get') THEN$a$,
+                                  'task_list', 'task_get', 'task_cancel', 'task_restart', 'task_operation', 'skill_test', 'skill_release_activate', 'skill_template_list', 'instructions_get') THEN$a$,
 $a$'tax_worksheets', 'cpa_package') THEN$a$],
     ['public.tfai_api_tools_bound(jsonb)',
 $a$'name', t.name, 'description', t.description, 'read_only', t.read_only, 'input_schema', public.tfai_tool_schema(t.name)) ORDER BY t.name), '[]')

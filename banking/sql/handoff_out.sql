@@ -144,7 +144,7 @@ $a$  -- WP-07 (FU-6, CX-04): after the company lock, the write control of the wo
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$'tax_worksheets', 'cpa_package') THEN$a$,
 $a$'tax_worksheets', 'cpa_package',
-                                  'task_list', 'task_get', 'task_cancel', 'task_restart', 'task_operation', 'skill_test', 'skill_release_activate', 'instructions_get') THEN$a$],
+                                  'task_list', 'task_get', 'task_cancel', 'task_restart', 'task_operation', 'skill_test', 'skill_release_activate', 'skill_template_list', 'instructions_get') THEN$a$],
     ['public.tfai_api_tools_bound(jsonb)',
 $a$'name', t.name, 'description', t.description, 'read_only', t.read_only) ORDER BY t.name), '[]')
            FROM public.tfai_tool t))$a$,

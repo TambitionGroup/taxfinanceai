@@ -961,7 +961,8 @@ AS $fn$
 BEGIN
   PERFORM public.tfai_call_guard(p_company, NULL);
   RETURN jsonb_build_object('instructions_version', public.tfai_instructions_version(p_company), 'work_tasks', (SELECT coalesce(jsonb_agg(jsonb_build_object('task_id', t.id, 'task_no', t.task_no, 'purpose', t.purpose,
-    'state', CASE WHEN public.tfai_work_late(t) THEN 'TIMED_OUT' ELSE t.state END, 'host_label', t.host_label, 'question', t.question) ORDER BY t.task_no), '[]'::jsonb)
+    'state', CASE WHEN public.tfai_work_late(t) THEN 'TIMED_OUT' ELSE t.state END, 'host_label', t.host_label, 'question', t.question,
+    'unknown_operations', (SELECT count(*) FROM public.tfai_work_operation o WHERE o.company_id = t.company_id AND o.task_id = t.id AND o.state = 'UNKNOWN')) ORDER BY t.task_no), '[]'::jsonb)
     FROM public.tfai_work_task t WHERE t.company_id = p_company AND t.state NOT IN ('DONE', 'CANCELLED')));
 END
 $fn$;

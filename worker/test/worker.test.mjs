@@ -791,8 +791,8 @@ describe('UL-023 arguments sent as JSON text', () => {
   test('the database gives the same answer to the real form and to its JSON text, for every typed argument', async () => {
     const typed = (await rpc(owner, 'tools/list', {})).body.result.tools
       .map((t) => ({ ...t, kinds: Object.entries(t.inputSchema.properties).filter(([k, p]) => p.type !== 'string' && !['task_version', 'object_version'].includes(k)) }))
-      .filter((t) => t.kinds.length && !t.name.startsWith('task_'));
-    assert.ok(typed.length >= 57, `${typed.length}`);
+      .filter((t) => t.kinds.length);
+    assert.equal(typed.length, 61);
     const sample = { array: [], object: {}, integer: 1, boolean: true };
     for (const t of typed) {
       const args = Object.fromEntries(t.kinds.map(([k, p]) => [k, sample[p.type]]));
