@@ -608,7 +608,7 @@ AS $fn$
         LEFT JOIN LATERAL (SELECT ev.day FROM public.tfai_gst_events(p_company) ev WHERE r.type = 'GST_HST' AND ev.kind = 'FILED' AND ev.from_date || ' to ' || ev.to_date = r.period ORDER BY ev.id DESC LIMIT 1) f ON true)
   SELECT o.type, o.year, o.period, CASE WHEN o.c ->> 'state' = 'NOT_NEEDED' THEN 'NO' ELSE o.applies END, CASE WHEN o.c ->> 'state' = 'NOT_NEEDED' THEN 'Not needed, by the entry in the register of returns.' ELSE o.why END, o.due, o.draft,
          coalesce(o.c ->> 'state', CASE WHEN o.gst_day IS NOT NULL THEN 'RECORDED_AS_FILED' END), coalesce((o.c ->> 'filed')::date, o.gst_day), o.c ->> 'confirmation',
-         o.applies <> 'NO' AND o.due < public.tfai_today() AND o.gst_day IS NULL AND coalesce(o.c ->> 'state', '') NOT IN ('NOT_NEEDED', 'FILED_BY_CPA', 'ACCEPTED', 'AMENDED')
+         o.applies <> 'NO' AND coalesce(o.due < public.tfai_today(), false) AND o.gst_day IS NULL AND coalesce(o.c ->> 'state', '') NOT IN ('NOT_NEEDED', 'FILED_BY_CPA', 'ACCEPTED', 'AMENDED')
     FROM o ORDER BY o.n, o.period
 $fn$;
 
