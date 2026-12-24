@@ -104,16 +104,48 @@ export function laterPage(loc) {
   return Number.isInteger(p) && p > 1 ? p : null;
 }
 
+// OD-109: a bank or card statement read twice alike, in balance and continuing the account is used without the user's
+// confirmation; else each reason why it waits, in the words of the page
+const WAITS = {
+  READINGS_DIFFER: 'Two readings of this statement differ.',
+  COPY_NOT_PROVEN: 'It is not proven that the reading came from the verified copy.',
+  CHECK_FAILED: 'The balances, lines or dates of the statement do not agree.',
+  VALUE_REJECTED: 'You rejected a value of this reading.',
+  SOURCE_EXCEPTION_OPEN: 'A check of this document is still open in the Worklist.',
+  LINE_INCOMPLETE: 'A line has no date or no amount.',
+  AMOUNT_FORMAT: 'An amount has more decimals than its currency.',
+  ACCOUNT_UNKNOWN: 'No active account has these last four digits.',
+  ACCOUNT_AMBIGUOUS: 'Several accounts have these last four digits.',
+  ACCOUNT_KIND_DIFFERS: 'A card statement was read for a bank account, or a bank statement for a card.',
+  ACCOUNT_CURRENCY_DIFFERS: 'The statement and the account have different currencies.',
+  PERIOD_OVERLAPS: 'Another statement of the account covers a part of the same period.',
+  PREVIOUS_STATEMENT_MISSING: 'The statement before this one is not in yet.',
+  OPENING_BALANCE_DIFFERS: 'The opening balance is not the closing balance of the statement before it.',
+  CLOSING_BALANCE_DIFFERS: 'The closing balance is not the opening balance of the statement after it.',
+};
+
+export function acceptanceHtml(q) {
+  if (!q) return '';
+  if (q.holds) {
+    return '<p class="notice">Used without your confirmation: two readings agree, the balances add up and the statement continues the account. '
+      + 'If a value is wrong, press Does not match.</p>';
+  }
+  if (q.accepted_at) return '<p class="notice warn">The automatic acceptance no longer holds: a value was rejected or a check is open in the Worklist.</p>';
+  return `<p class="notice warn">This statement waits for you:</p><ul>${(q.reasons ?? []).map((x) => `<li>${e(WAITS[x] ?? words(x))}</li>`).join('')}</ul>`
+    + ((q.differences ?? []).length ? `<p>The two readings differ at:</p><ul>${q.differences.map((d) => `<li translate="no">${e(keyText(d.key))}</li>`).join('')}</ul>` : '');
+}
+
 // --------------------------------------------------------------------------------------------------- Confirmation
 export function confirmListHtml(r, cid) {
   if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>` };
-  const rows = r.records.map((x) => `<tr><td><a href="/app/c/${e(cid)}/confirm/${e(x.record_id)}">${e(x.source_name ?? words(x.kind))}</a></td>`
+  const rows = r.records.map((x) => `<tr><td><a href="/app/c/${e(cid)}/confirm/${e(x.record_id)}"${x.source_name ? ' translate="no"' : ''}>${e(x.source_name ?? words(x.kind))}</a></td>`
     + `<td>${e(words(x.kind))}</td><td class="num">${e(x.pending)}</td><td>${e(when(x.created_at))}</td><td>${e(words(String(x.method).replace(/^AI:/, 'AI: ')))}</td></tr>`).join('');
   return {
     status: 200,
     body: (rows ? '<table><tr><th>Document</th><th>Kind</th><th class="num">Values to confirm</th><th>Read</th><th>Read by</th></tr>'
       + `${rows}</table>` : '<p>No value waits for your confirmation.</p>')
-      + '<p class="lead">A value read by OCR or by an AI host is used only after you confirm it against the document.</p>',
+      + '<p class="lead">A bank or card statement is used without your confirmation when two readings agree and its balances and dates hold. '
+      + 'Every other value read by OCR or by an AI host is used only after you confirm it against the document.</p>',
   };
 }
 
@@ -174,15 +206,21 @@ function valueRow(v, rec, csrf, cid, view) {
       + `<button name="decision" value="CONFIRM">${icon('yes')}Confirm</button> `
       + `<button class="quiet" name="decision" value="REJECT">${icon('no')}Does not match</button></form>`
     : '';
+  // OD-109: a value used without the user's confirmation can still be rejected here
+  const undo = !form && rec.second_reading?.holds && v.present && v.state === 'VALIDATED'
+    ? `<form method="post" action="/app/extraction/confirm" id="v-${e(v.value_id)}">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
+      + `${hidden('record_id', rec.record_id)}${hidden('value_id', v.value_id)}${hidden('value_sha256', v.value_sha256)}`
+      + `<button class="quiet" name="decision" value="REJECT">${icon('no')}Does not match</button></form>`
+    : '';
   const conf = v.confidence !== null && v.confidence !== undefined ? `confidence ${e(v.confidence)}`
     : e(v.confidence_reason ?? '');
   const state = form ? '' : `<strong>${e(words(v.state))}</strong>${v.usable ? ', usable' : ''}${v.rejected_reason ? `<br>${e(v.rejected_reason)}` : ''}`;
-  return `<tr><td>${e(keyText(v.key))}</td><td><strong>${v.present ? e(v.value) : '<em>not present</em>'}</strong>`
+  return `<tr><td>${e(keyText(v.key))}</td><td><strong${v.present ? ' translate="no"' : ''}>${v.present ? e(v.value) : '<em>not present</em>'}</strong>`
     // UL-046: a long number is stored with its last four digits only, so the value differs from the page there
     + `${/\*{4}/.test(String(v.value ?? '')) ? '<br><small>**** stands for the digits before the last four; they are never stored. Compare the rest.</small>' : ''}</td>`
     + `<td>${regionSvg(v.locator)}${regionOf(v.locator) ? '<br>' : ''}${e(locatorText(v.locator))}`
     + `${regionOf(v.locator) ? '<br><small>Locator only, not the document</small>' : ''}${conf ? `<br><small>${conf}</small>` : ''}</td>`
-    + `<td>${form}${state}</td></tr>`;
+    + `<td>${form}${state}${undo}</td></tr>`;
 }
 
 // closing_balance -> Closing balance; line.2.amount -> Line 2: amount
@@ -209,9 +247,10 @@ export function confirmRecordHtml(r, csrf, cid) {
   const left = (rec.values ?? []).filter(pending).length;
   return {
     status: 200,
-    body: `<p><strong>${e(rec.source_name ?? words(rec.kind))}</strong>: ${left ? `${e(left)} ${left === 1 ? 'value waits' : 'values wait'} for your confirmation`
+    body: `<p><strong${rec.source_name ? ' translate="no"' : ''}>${e(rec.source_name ?? words(rec.kind))}</strong>: ${left ? `${e(left)} ${left === 1 ? 'value waits' : 'values wait'} for your confirmation`
       : 'nothing waits for you here'}. `
       + `<a href="/app/c/${e(cid)}/confirm">All readings</a></p>`
+      + (rec.state === 'SUPERSEDED' ? '' : acceptanceHtml(rec.second_reading))
       + (lim ? `<p class="notice warn">Limitations of this reading: ${lim}.</p>` : '')
       + (rec.state === 'SUPERSEDED' ? '<p class="notice warn">A newer reading replaced this record; nothing here can be confirmed.</p>' : '')
       + `<div class="review"><div class="document">${doc}</div><div>`
@@ -342,7 +381,7 @@ export function exceptionsHtml(open, disp, counts, wl, cid) {
 // ---------------------------------------------------------------------------------------------------------- Trace
 export function workpapersHtml(r, cid) {
   if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>` };
-  const rows = r.workpapers.map((w) => `<tr><td><a href="/app/c/${e(cid)}/wp/${e(w.workpaper_id)}">${e(w.title)}</a></td>`
+  const rows = r.workpapers.map((w) => `<tr><td><a href="/app/c/${e(cid)}/wp/${e(w.workpaper_id)}" translate="no">${e(w.title)}</a></td>`
     + `<td>${e(w.period_start)} to ${e(w.period_end)}</td><td>${e(words(w.label))}${w.stale ? ', out of date' : ''}</td></tr>`).join('');
   return { status: 200, body: rows ? `<table><tr><th>Workpaper</th><th>Period</th><th>State</th></tr>${rows}</table>`
     : '<p>No workpaper yet. Your AI assistant creates them from the records.</p>' };
@@ -350,12 +389,12 @@ export function workpapersHtml(r, cid) {
 
 export function workpaperHtml(r, cid) {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };
-  const rows = (r.lines ?? []).map((l) => `<tr><td>${e(l.line_no)}</td><td>${e(words(l.category))}</td><td>${e(l.description)}</td>`
+  const rows = (r.lines ?? []).map((l) => `<tr><td>${e(l.line_no)}</td><td>${e(words(l.category))}</td><td translate="no">${e(l.description)}</td>`
     + `<td class="num"><a href="/app/c/${e(cid)}/trace/${e(l.line_id)}">${e(money(l.amount_minor, l.currency))}</a></td>`
     + `<td>${e(words(l.source_type ?? ''))}${l.is_assumption ? ' (assumption)' : ''}</td></tr>`).join('');
   return {
     status: 200,
-    body: `<h2>${e(r.title)}</h2><p>${e(r.period_start)} to ${e(r.period_end)}, ${e(words(r.label))}${r.stale ? ', out of date' : ''}. `
+    body: `<h2 translate="no">${e(r.title)}</h2><p>${e(r.period_start)} to ${e(r.period_end)}, ${e(words(r.label))}${r.stale ? ', out of date' : ''}. `
       + `<a href="/app/c/${e(cid)}/workpapers">All workpapers</a></p>`
       + (rows ? '<table><tr><th>Line</th><th>Category</th><th>Description</th><th class="num">Amount</th>'
         + `<th>Comes from</th></tr>${rows}</table>` : '<p>No line.</p>')

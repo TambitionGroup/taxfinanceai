@@ -598,3 +598,36 @@ UL-016, UL-020, UL-022 and UL-024 to UL-026 (folders by year and kind, one-step 
 **Readability.** All three looks pass the same test: text at least 4.5 to 1 on every ground, field edges at least 3 to 1 (`worker/test/look.test.mjs`).
 
 **Scope guard.** One route, `POST /app/look`, with the same origin and form checks as every other form and no database call of its own. The return address must be a path below `/app/`.
+
+## 25. A bank or card statement read twice alike is used (OD-109; UL-068, UL-069; schema head 49)
+
+| Field | Value |
+|---|---|
+| Issue UL-069 | Every value of a statement read by an AI host waited for the user's confirmation, page by page. The bank's own arithmetic already shows whether a statement was read right, and the user asked for problems only, not for every document |
+| Issue UL-068 | A bank may print the last day of one statement as the first day of the next. The checks read that as an overlapping period, and did not compare the two balances |
+| Authorization | Owner, 2026-12-24 06:01 UTC, on the question how a statement reading is confirmed: "accept automatically when it checks out". For bank and card statements: used directly when balances, period and continuity hold and two readings agree; only a problem goes to the Owner. This amends OD-043 and product rule 3 for these two kinds (OD-109). Not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Behaviour.** After `extraction_submit` the host calls the new tool `extraction_verify`. With the record alone it answers which keys to read, without their values. With the values of a second reading of the same verified copy, the database compares the two readings value by value: amounts and dates by value, text by its letters and digits. It keeps the keys that differ, never a value of the second reading. The reading is accepted when all of these hold:
+
+| Condition | Reason kept when it does not hold |
+|---|---|
+| Both readings agree, also in kind, currency and last four digits | `READINGS_DIFFER` |
+| The reading is proven to come from the verified copy | `COPY_NOT_PROVEN` |
+| Opening balance plus lines gives the closing balance; every line is dated inside the period and has an amount | `CHECK_FAILED`, `LINE_INCOMPLETE`, `AMOUNT_FORMAT` |
+| No check of the document is open; the user rejected no value | `SOURCE_EXCEPTION_OPEN`, `VALUE_REJECTED` |
+| One active account has the last four digits, the kind and the currency | `ACCOUNT_UNKNOWN`, `ACCOUNT_AMBIGUOUS`, `ACCOUNT_KIND_DIFFERS`, `ACCOUNT_CURRENCY_DIFFERS` |
+| No other statement covers a part of the period | `PERIOD_OVERLAPS` |
+| The opening balance is the closing balance of the adjacent statement before it, or, for the first one, the opening balance of the settings (F-065, F-066); or a statement that follows directly opens with its closing balance | `PREVIOUS_STATEMENT_MISSING`, `OPENING_BALANCE_DIFFERS`, `CLOSING_BALANCE_DIFFERS` |
+
+A statement that waits only for the one before it is checked again when it is imported, so statements imported in date order need nothing from the user. Each record has one second reading: readings that differ are settled by a corrected new reading or by the user, never by a third try.
+
+**What stays.** `CONFIRMED` is only ever the user's own act on the Confirmation page; an accepted value stays `VALIDATED` and `tfai_value_usable` answers for both. The page shows why a statement is used or why it waits, and an accepted value can still be rejected there. An accepted reading is no longer used when a value is rejected, a newer reading replaces it, or a balance or continuity check of its statement opens later. It can be imported only into the account it was checked against. Readings by OCR, investment statements, invoices, receipts and ledger reports still need the user's confirmation. Matching and every other decision are unchanged.
+
+**Limit.** The database cannot prove that the second reading was made independently of the first. The controls that do not depend on the reader are the arithmetic of the statement and the continuity of the balances. A wrong description, or two errors that cancel each other inside one statement and appear in both readings, would not be found by them.
+
+**Shared day.** `tfai_statement_abuts` names the case: the later statement begins on the last day of the earlier one and opens with its closing balance. Such a pair is adjacent in the continuity check, the statement chain, the coverage checks and the coverage tool. At a month end that both cover, the reconciliation takes the later statement, which has the lines of that day. A shared day whose balances differ is still an overlap, and now also a continuity gap.
+
+**Database** (`banking/sql/statement_accept.sql`, migration `banking.0035_statement_accept`, with its reverse): one table `tfai_second_reading` (company-isolated, in the backup, append-only but for the check result), ten functions, eleven changed functions, one tool, one changed tool description, parser version CSV@5 because the continuity check is part of its registered code. The reverse drops the second readings: statements already imported stay, and their values wait for the user again.
+
+**Tests.** `tests/test_statement_accept.py`, `worker/test/home_view.test.mjs`, and the changed expectations of the earlier tests (schema head, CSV@5). NOT_EXECUTED: an independent review, the Owner's QA run and a rollback rehearsal with this head.

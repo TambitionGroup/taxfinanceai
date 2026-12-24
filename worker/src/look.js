@@ -1,11 +1,13 @@
-// The look of every web view (OD-078, OD-081; FSD 1.0 FU-11): one page frame with the company menu, one style sheet,
+// The look of every web view (OD-078, OD-081, OD-110; FSD 1.0 FU-11, FU-80): one page frame with the company menu, one style sheet,
 // the typefaces, the icons and the pictures, all served by the Worker (the content security policy keeps default-src
 // 'self'; no inline style, no outside host). Three looks share the sheet and differ in colours and pictures (OD-083); the
 // user picks one in the menu. Also the words, amounts and times a user reads instead of codes, minor units and UTC. No
 // company data is in the assets. Every text and ground pair of every look is at least 4.5 to 1 (worker/test/look.test.mjs).
 import { FONTS } from './fonts.js';
+import { KAI, KAI_CHARS, KAI_RANGE } from './kai_fonts.js';
 import { PICTURES } from './pictures.js';
 import { TOWN } from './town_pictures.js';
+import { LANGS } from './lang.js';
 import { escapeHtml as e } from './util.js';
 
 // UL-018: the deployed build keeps function names through a helper that exists only in the Worker; a page script made
@@ -67,6 +69,10 @@ const ICONS = {
   yes: '<path d="m5 12.5 4.5 4.5L19 7"/>', no: '<path d="m6 6 12 12M18 6 6 18"/>', back: '<path d="M20 12H5M10 6.5 4.5 12l5.5 5.5"/>',
   save: '<path d="M4.5 4.5h12l3 3v12h-15zM8 4.5v5h7v-5M8 19.5v-6h8v6"/>', play: '<path d="M7 4.5 19 12 7 19.5z"/>',
   link: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M10 6H4.5v13.5H18V14"/>', refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v4h-4"/>',
+  file: '<path d="M6 3.5h9l3.5 3.5v13.5H6zM15 3.5V7h3.5M9 11h6.5M9 14h6.5M9 17h4"/>',
+  send: '<path d="M12 19V5M6 11l6-6 6 6"/>', later: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3.2 2"/>',
+  copy: '<path d="M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  lang: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>',
   company: '<path d="M4 20.5h16M5.5 20.5V9M18.5 20.5V9M9.8 20.5V9M14.2 20.5V9M3.5 9h17L12 3.5z"/>',
 };
 export const icon = (name) => (ICONS[name] ? `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>` : '');
@@ -144,14 +150,22 @@ const sheet = (root, more) => `
 @font-face{font-family:"EB Garamond";font-weight:500;font-display:swap;src:url(/app/assets/garamond-500.woff2) format("woff2")}
 @font-face{font-family:"Source Sans 3";font-weight:400;font-display:swap;src:url(/app/assets/sans-400.woff2) format("woff2")}
 @font-face{font-family:"Source Sans 3";font-weight:600;font-display:swap;src:url(/app/assets/sans-600.woff2) format("woff2")}
+@font-face{font-family:"LXGW WenKai";font-weight:400;font-display:swap;src:url(/app/assets/kai-400.woff2?v=${KAI_CHARS.length}) format("woff2");unicode-range:${KAI_RANGE}}
+@font-face{font-family:"LXGW WenKai";font-weight:500 700;font-display:swap;src:url(/app/assets/kai-500.woff2?v=${KAI_CHARS.length}) format("woff2");unicode-range:${KAI_RANGE}}
+@view-transition{navigation:auto}
 ${root}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Source Sans 3",system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums}
+body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Source Sans 3","LXGW WenKai","Kaiti SC","KaiTi",system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums}
 .shell{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:100vh}
 .side{background:var(--deep);border-right:1px solid var(--rule);padding:18px 0;display:flex;flex-direction:column}
 .side .in{position:sticky;top:18px}
-.brand{display:flex;gap:9px;align-items:center;padding:0 18px;font:500 23px/1.1 "EB Garamond",Georgia,serif;color:var(--link);text-decoration:none}
+.top{display:flex;flex-direction:column}.top .brand{order:0}.burger,.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.langs{display:flex;gap:2px;align-items:center;padding:0 18px 12px}.langs button{min-height:34px;padding:4px 9px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--soft);font-weight:400}
+.langs button:hover{color:var(--text);background:var(--raise)}.langs button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--gold)}.langs .i{color:var(--link);margin-right:4px}
+.plain .langs{padding:0 0 22px;margin-left:-4px}
+.tabs{display:none}
+.brand{display:flex;gap:9px;align-items:center;padding:0 18px;font:500 23px/1.1 "EB Garamond","LXGW WenKai","Kaiti SC","KaiTi",Georgia,serif;color:var(--link);text-decoration:none}
 .co{padding:5px 18px 12px;color:var(--soft);overflow-wrap:anywhere}
 .side a.nav,.side button.nav,.side summary.nav{display:flex;gap:11px;align-items:center;width:100%;padding:7px 18px;border:0;border-left:3px solid transparent;border-radius:0;background:none;color:var(--text);font:inherit;text-align:left;text-decoration:none;cursor:pointer;min-height:36px}
 .side a.nav:hover,.side button.nav:hover,.side summary.nav:hover{background:var(--raise)}
@@ -165,23 +179,54 @@ main{min-width:0}
 .hero{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:172px;padding:20px 26px 16px;background:var(--deep) center/cover no-repeat;border-bottom:2px solid var(--gold);text-shadow:0 1px 10px rgb(var(--shade)),0 0 3px rgb(var(--shade))}
 .hero h1{margin:0}
 .hero p{margin:3px 0 0;color:var(--text);max-width:70ch}
-.hero.big{min-height:372px}.hero.big h1{font-size:46px}
-.hero .tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:16px 0 0;text-shadow:none}.hero .tile{background:rgb(var(--shade)/.82)}
 .body{padding:16px 26px 60px}
-.home{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,8fr);gap:14px;align-items:start}
-.home .panel{margin:0}.home h2{font-size:22px}.home h2 .i{color:var(--link);width:21px;height:21px}
-.home .tw{border:0;background:none;margin:4px 0}
+.hero.big{min-height:0;padding:34px 32px 0}.hero.big h1{font-size:clamp(30px,3.6vw,46px);line-height:1.14;max-width:18em}
+.hero .sub{margin-top:10px;font-size:17px;text-shadow:0 0 8px rgb(var(--shade)),0 0 2px rgb(var(--shade))}.hero .sub b{font-weight:600;margin-right:6px}.hero .sub span{display:inline-block}
+.wins{display:flex;gap:18px;margin-top:24px;align-items:flex-start}
+.win{width:122px;color:var(--text);text-align:center;line-height:1.3;text-decoration:none;text-shadow:0 0 8px rgb(var(--shade)),0 0 3px rgb(var(--shade))}
+.win .glass{display:grid;place-items:center;height:104px;margin:0 12px;border:2px solid var(--edge);border-bottom:0;border-radius:49px 49px 0 0;background:linear-gradient(90deg,transparent 48.5%,rgb(var(--shade)) 48.5% 51.5%,transparent 51.5%),linear-gradient(0deg,transparent 58%,rgb(var(--shade)) 58% 61%,transparent 61%),linear-gradient(rgb(var(--shade)/.6),rgb(var(--shade)/.88))}
+.win .glass .i{width:44px;height:44px;padding:9px;border-radius:50%;background:rgb(var(--shade)/.94)}
+.win .name{display:block;padding:8px 2px 14px;border-top:3px solid var(--edge)}.win .name b{display:block;font-weight:600}
+.win:hover .glass{border-color:var(--text)}.win[aria-current] .glass{border-color:var(--gold)}.win[aria-current] .name{border-top-color:var(--gold)}
+.win.lit .glass{border-color:var(--gold);color:#1b110f;box-shadow:0 0 34px rgb(255 184 28/.5);background:linear-gradient(90deg,transparent 48.5%,#7a4a00 48.5% 51.5%,transparent 51.5%),linear-gradient(0deg,transparent 58%,#7a4a00 58% 61%,transparent 61%),radial-gradient(circle at 50% 45%,#fff3c9,#ffc84a 60%,#f0a010)}
+.win.lit .glass .i{background:#fff3c9}
+.mark{display:block;width:26px;height:36px;border:2px solid var(--gold);border-radius:13px 13px 2px 2px;background:linear-gradient(90deg,transparent 45%,#7a4a00 45% 55%,transparent 55%),linear-gradient(0deg,transparent 52%,#7a4a00 52% 59%,transparent 59%),radial-gradient(circle at 50% 45%,#fff3c9,#ffc84a 65%,#f0a010);box-shadow:0 0 16px rgb(255 184 28/.45);animation:breathe 1.6s ease-in-out 2}
+.busy .mark{animation-iteration-count:infinite}
+@keyframes breathe{50%{box-shadow:0 0 30px 5px rgb(255 184 28/.75);filter:brightness(1.18)}}
+.home-page .body{padding:0}.home-page .body>.notice{margin:18px 32px 0}
+.desk{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+.flow{display:flex;flex-direction:column;min-height:62vh;padding:26px 32px 0}
+.turn{display:grid;grid-template-columns:26px minmax(0,1fr);gap:16px;margin-bottom:28px;max-width:900px}
+.full .turn:first-child{max-width:none}
+.said>*{margin:0 0 14px}.said p{max-width:44em}
+.say{margin:0 0 12px;padding:0;border:0;font-size:24px;line-height:1.4;text-wrap:pretty}
+.said>.need{padding:14px 16px 16px;border:1px solid var(--gold);background:rgb(var(--shade)/.6)}.need .fields{margin-bottom:16px}
+.said .row form{margin:0}
+.next{color:var(--soft)}.next a{margin-right:12px}
+.me{width:fit-content;max-width:80%;margin:0 0 18px auto;padding:9px 16px;border-radius:18px 18px 3px 18px;background:var(--act);color:#fff;overflow-wrap:anywhere}
+#answer{max-width:900px;scroll-margin-top:24px}
+.hand blockquote{margin:0 0 10px;padding:10px 14px;border-left:3px solid var(--gold);background:var(--deep);overflow-wrap:anywhere}
+button.ok[data-copy]{border-color:var(--green);color:var(--green)}
+ul.gone{list-style:none;padding:0;margin:4px 0 12px}ul.gone li{display:flex;flex-wrap:wrap;gap:2px 14px;padding:7px 0;border-top:1px solid var(--line)}ul.gone b{min-width:12em;font-weight:600}ul.gone span{color:var(--soft)}
+.ask{position:sticky;bottom:0;z-index:3;margin:auto -32px 0;padding:22px 32px 16px;background:linear-gradient(transparent,var(--ground) 24%)}
+.chips{display:flex;gap:8px;margin:0 -32px 10px 0;padding:3px 32px 3px 3px;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;padding:5px 14px;border-color:var(--rule);border-radius:18px;background:var(--deep);color:var(--text);font-weight:400}.chip:hover{border-color:var(--link);background:var(--raise);color:var(--text)}
+.bar{display:flex;gap:12px;align-items:center;max-width:860px;padding:6px 6px 6px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--deep)}.bar:focus-within{border-color:var(--gold)}
+.bar input[type=text]{flex:1;min-width:0;min-height:44px;border:0;background:none;outline:0;font-size:17px}.bar input::placeholder{color:var(--soft);opacity:1}
+.bar .send{justify-content:center;width:44px;height:44px;padding:0}
+.ask small{display:block;margin-top:6px}
+.facts{display:grid;gap:22px;padding:24px 26px 30px 0}.facts h2{display:flex;gap:9px;align-items:center;margin:0 0 4px;font-size:20px}.facts h2 .i{color:var(--link)}
+.facts h3{margin:10px 0 2px;font-size:16px}.facts .tw{border:0;background:none;margin:2px 0}
+.accs{list-style:none;margin:0;padding:0}.accs li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;margin:0;padding:8px 0;border-bottom:1px solid var(--line)}.accs b{font-weight:600;overflow-wrap:anywhere}.accs small{grid-column:1/-1}
+.facts .year{table-layout:fixed}.facts .year th:first-child{width:92px}.facts .year td:first-child,.facts .year th:first-child{padding-left:0}
+.desk.full{grid-template-columns:minmax(0,1fr)}.desk.full .facts{grid-template-columns:repeat(auto-fit,minmax(290px,1fr));padding:10px 32px 30px}
 .lists ul{columns:230px;column-gap:22px}
-.steps{padding-left:0;list-style:none;counter-reset:s}
-.steps li{counter-increment:s;position:relative;padding:7px 0 7px 38px;border-top:1px solid var(--line)}
-.steps li:first-child{border-top:0}
-.steps li::before{content:counter(s);position:absolute;left:0;top:6px;width:25px;height:25px;border:1px solid var(--link);border-radius:50%;color:var(--text);font:500 16px/23px "EB Garamond",Georgia,serif;text-align:center}
-.year td.m,.year th.m{padding:5px 2px;text-align:center;font-size:13px;min-width:28px}
-i.got,i.gone,i.later{display:inline-block;width:15px;height:15px;border-radius:2px;vertical-align:-3px;border:1px solid var(--green);background:var(--green)}
-i.gone{border:2px solid var(--rose);background:none}i.later{border:1px dashed var(--edge);background:none}
-.key{color:var(--soft);font-size:13px}.key i:not(:first-child){margin-left:12px}
+.year td.m,.year th.m{padding:4px 1px;text-align:center;font-size:12px}
+i.got,i.gone,i.later,i.twice{display:inline-block;width:14px;height:14px;border-radius:2px;vertical-align:-3px;border:1px solid var(--act);background:var(--act)}
+i.twice{border-color:var(--gold);background:var(--gold)}i.gone{border:2px solid var(--rose);background:none}i.later{border:1px dashed var(--edge);background:none}
+.key{color:var(--soft);font-size:13px}.key i:not(:first-child){margin-left:12px}:lang(zh-Hans) .key i{margin-right:5px}
 .plain main{max-width:640px;margin:8vh auto 0;padding:32px;background:none}
-h1,h2,h3{font-family:"EB Garamond",Georgia,serif;font-weight:500;line-height:1.15;text-wrap:balance}
+h1,h2,h3{font-family:"EB Garamond","LXGW WenKai","Kaiti SC","KaiTi",Georgia,serif;font-weight:500;line-height:1.15;text-wrap:balance}
 h1{font-size:36px;margin:0 0 10px}
 h2{font-size:24px;margin:24px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--rule)}
 h3{font-size:19px;margin:16px 0 6px;color:var(--text)}
@@ -192,10 +237,10 @@ a:hover{color:var(--text)}
 ul{margin:6px 0;padding-left:20px}
 code,pre{font-family:ui-monospace,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
 pre{white-space:pre-wrap;background:var(--deep);border:1px solid var(--rule);border-radius:3px;padding:8px 10px;max-height:320px;overflow:auto}
-small,.hint{color:var(--soft);font-size:13px}label small{white-space:nowrap}
+small,.hint{color:var(--soft);font-size:13px}label small{white-space:nowrap}:lang(zh-Hans) :is(label,.year td) small{margin-left:4px}
 .i{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px}
 :focus-visible{outline:2px solid var(--text);outline-offset:2px}
-button,.button{display:inline-flex;gap:8px;align-items:center;min-height:36px;padding:6px 15px;border:1px solid var(--act);border-radius:4px;background:var(--act);color:#fff;font:600 15px/1.2 "Source Sans 3",system-ui,sans-serif;text-decoration:none;cursor:pointer}
+button,.button{display:inline-flex;gap:8px;align-items:center;min-height:36px;padding:6px 15px;border:1px solid var(--act);border-radius:4px;background:var(--act);color:#fff;font:600 15px/1.2 "Source Sans 3","LXGW WenKai","Kaiti SC","KaiTi",system-ui,sans-serif;text-decoration:none;cursor:pointer}
 button:hover,.button:hover{background:var(--act2);border-color:var(--link);color:#fff}
 button.quiet,.button.quiet{border-color:var(--link);background:var(--deep);color:var(--text)}
 button.quiet:hover,.button.quiet:hover{background:var(--raise);color:var(--text)}
@@ -224,22 +269,14 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-al
 .panel h2,.card h2{margin-top:0}
 .save{position:sticky;bottom:0;display:flex;gap:10px;flex-wrap:wrap;margin-top:20px;padding:10px 0;background:linear-gradient(transparent,var(--ground) 30%)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0}
-.tile{display:flex;gap:10px;align-items:center;padding:8px 11px;border:1px solid var(--rule);border-radius:4px;background:var(--deep);color:var(--text);text-decoration:none;min-height:52px}
-.tile:hover{border-color:var(--link);color:var(--text)}
-.tile .i{width:24px;height:24px;color:var(--link)}
-.tile b{display:block;font:500 21px/1 "EB Garamond",Georgia,serif}
-.tile span{font-size:13px;line-height:1.2;color:var(--soft)}
-.tile.todo{border-color:var(--rose)}
-.tile.todo b{color:var(--rose)}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:4px 22px}
 .cols h3{margin-top:8px}
 ol{margin:6px 0;padding-left:22px}li{margin:2px 0}
 .tw{overflow-x:auto;margin:6px 0 12px;background:rgb(var(--shade)/.86);border:1px solid var(--rule);border-radius:4px}
 table{border-collapse:collapse;width:100%}
 th,td{padding:5px 11px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
-tr:first-child>th{border-top:0;color:var(--soft);font-weight:600;border-bottom:1px solid var(--rule)}
-tr>th[colspan]{color:var(--text);font:500 18px "EB Garamond",Georgia,serif}
+tr:first-child>th{border-top:0;word-break:keep-all;color:var(--soft);font-weight:600;border-bottom:1px solid var(--rule)}
+tr>th[colspan]{color:var(--text);font:500 18px "EB Garamond","LXGW WenKai","Kaiti SC","KaiTi",Georgia,serif}
 td.num,th.num{text-align:right;white-space:nowrap}
 .total td{border-top:1px solid var(--text);border-bottom:3px double var(--text);font-weight:600}
 dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 16px;margin:6px 0}
@@ -253,15 +290,24 @@ summary{cursor:pointer;color:var(--link);padding:4px 0}
 .review form{margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .review td form label{flex:1 1 100%}
 .review td button{min-height:30px;padding:3px 10px;font-size:14px}
-.region{float:right;margin-left:8px}
+.region{display:block;margin:0 0 4px}.region+br{display:none}
 .rose{color:var(--rose)}
 ${more}
-@media (max-width:1100px){.home{grid-template-columns:minmax(0,1fr)}.review{grid-template-columns:1fr}.document{position:static}.document iframe{height:60vh}}
-@media (max-width:760px){.year .num{display:none}.year td,.year th{padding-left:4px;padding-right:4px}.year td.m,.year th.m{min-width:0;padding:5px 1px;font-size:10px}.year i{width:11px;height:11px}.shell{grid-template-columns:1fr}.side{border-right:0;border-bottom:1px solid var(--rule);padding:10px 0}.side .in{position:static}
-.side nav{display:flex;flex-wrap:wrap}.side a.nav,.side button.nav,.side summary.nav{width:auto;min-height:44px;padding:8px 12px;border-left:0;border-bottom:3px solid transparent}.side a.nav[aria-current]{border-bottom-color:var(--gold)}
-.side hr{display:none}.hero{padding:14px}.hero.big{min-height:300px}.hero.big h1{font-size:34px}.body{padding:14px 14px 50px}h1{font-size:30px}button,.button,input[type=text],input[type=date],select{min-height:44px}}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-@media print{.side,.save,button,.button{display:none}.shell{display:block}body,main{background:#fff;color:#000}}
+@media (max-width:1100px){.desk{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:repeat(auto-fit,minmax(290px,1fr));padding:10px 32px 30px}.review{grid-template-columns:1fr}.document{position:static}.document iframe{height:60vh}}
+@media (max-width:760px){body{padding-bottom:62px}.shell{display:block}.side{position:sticky;top:0;z-index:5;display:block;border-right:0;border-bottom:1px solid var(--rule);padding:0}.side .in{position:static}
+.top{flex-direction:row;align-items:center;min-height:54px}.top .brand{flex:1;padding:0 14px;font-size:20px}.langs{padding:0}.langs>.i{display:none}.langs button{min-height:44px;padding:8px 7px;font-size:14px}
+.burger{position:static;width:auto;height:auto;clip-path:none;display:grid;place-items:center;min-width:48px;min-height:48px;cursor:pointer}.vh:focus-visible+.burger{outline:2px solid var(--text)}
+.co{padding:0 14px 8px}.side nav{display:none;max-height:calc(100dvh - 116px);overflow:auto;padding-bottom:10px}.in:has(.vh:checked) nav{display:block}.side a.nav,.side button.nav,.side summary.nav{min-height:46px}
+.tabs{position:fixed;z-index:6;inset:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--deep);border-top:1px solid var(--rule)}
+.tabs a{position:relative;display:grid;justify-items:center;gap:1px;min-height:61px;padding:7px 2px 8px;border-top:3px solid transparent;color:var(--soft);font-size:13px;text-decoration:none}.tabs a[aria-current]{border-top-color:var(--gold);color:var(--text);font-weight:600}.tabs .n{position:absolute;top:4px;left:54%;margin:0;min-width:18px;font-size:12px;line-height:17px;padding:0 5px}
+.hero{padding:14px;min-height:120px}.hero.big{padding:22px 16px 0}.hero .sub{font-size:16px}.body{padding:14px 14px 50px}h1{font-size:30px}
+.wins{gap:6px}.win{flex:1;min-width:0;width:auto;font-size:14px}.win .glass{height:78px;margin:0 6px;border-radius:40px 40px 0 0}.win .glass .i{width:36px;height:36px;padding:7px}
+.flow{padding:20px 16px 0}.turn{grid-template-columns:20px minmax(0,1fr);gap:12px}.turn>.mark{width:20px;height:28px;border-radius:10px 10px 2px 2px}.say{font-size:21px}.home-page .body>.notice{margin:14px 16px 0}
+.full .turn:first-child{display:block}.full .turn:first-child>.mark{float:left;margin-right:12px}
+.ask{bottom:61px;margin:auto -16px 0;padding:18px 16px 10px}.chips{margin-inline:-16px;padding-inline:16px}.facts,.desk.full .facts{padding:16px 16px 30px}
+button,.button,input[type=text],input[type=date],select{min-height:44px}.review td{display:block;padding:4px 10px;border:0}.review tr{display:block;border-top:1px solid var(--line);padding:6px 0}.review tr:has(>th:not([colspan])){display:none}.review tr>th[colspan]{display:block;border:0}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark{animation:none}@view-transition{navigation:none}}
+@media print{.side,.tabs,.ask,.save,button,.button{display:none}.shell{display:block}body,main{background:#fff;color:#000}}
 `;
 
 const SHEETS = Object.fromEntries(Object.entries(LOOKS).map(([k, t]) => [k, sheet(`:root{color-scheme:dark;--shade:${t.shade};${Object.entries(t.colours)
@@ -269,13 +315,13 @@ const SHEETS = Object.fromEntries(Object.entries(LOOKS).map(([k, t]) => [k, shee
 const sheetPath = (look) => `/app/assets/look${look === '1' ? '' : `-${look}`}.css`;
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-export const LOOK_ASSET = new RegExp('^/app/assets/(?:look(?:-([23]))?\\.css|engraving(-2)?\\.svg|(garamond-500|sans-400|sans-600)\\.woff2|'
+export const LOOK_ASSET = new RegExp('^/app/assets/(?:look(?:-([23]))?\\.css|engraving(-2)?\\.svg|(garamond-500|sans-400|sans-600|kai-400|kai-500)\\.woff2|'
   + '(temple|tabernacle|sermon|plains|cumorah|town|street|lake|harvest|bridge)\\.webp)$');
 export function lookAsset(path) {
   const m = path.match(LOOK_ASSET);
   if (!m) return null;
   const [, look, warm, font, picture] = m;
-  const [body, type] = font ? [bytes(FONTS[font]), 'font/woff2'] : picture ? [bytes(PICTURES[picture] ?? TOWN[picture]), 'image/webp']
+  const [body, type] = font ? [bytes(FONTS[font] ?? KAI[font]), 'font/woff2'] : picture ? [bytes(PICTURES[picture] ?? TOWN[picture]), 'image/webp']
     : path.endsWith('.svg') ? [engraving(warm ? '#d9ab55' : undefined), 'image/svg+xml'] : [SHEETS[look ?? '1'], 'text/css; charset=utf-8'];
   return new Response(body, { status: 200, headers: { 'content-type': type, 'x-content-type-options': 'nosniff',
     'cache-control': font || picture ? 'public, max-age=604800' : 'no-cache' } });
@@ -284,39 +330,53 @@ export function lookAsset(path) {
 // ----------------------------------------------------------------------------------------------------- page frame
 const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['confirm', 'Confirmation'], ['exceptions', 'Worklist', 'worklist'],
   ['decisions', 'Decisions'], ['workpapers', 'Workpapers']];
+const TABS = ['inbox', 'confirm', 'exceptions', 'decisions'];
 
 // the picture behind the title of each page
 const PICTURE_OF = { settings: 'tabernacle', inbox: 'plains', confirm: 'sermon', decisions: 'sermon', workpapers: 'cumorah' };
 
-const head = (title, look) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+const head = (title, look, lang) => `<!doctype html><html lang="${LANGS[lang][1]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
   + `<title>${e(title)}</title><link rel="stylesheet" href="${sheetPath(look)}"></head>`;
 const wrap = (body) => body.replace(/<table/g, '<div class="tw"><table').replace(/<\/table>/g, '</table></div>');
+
+// The two language buttons (OD-072, OD-110), each in its own language, on every page, signed in or not
+const langsMenu = (ctx, lang) => (!ctx.here ? '' : `<form method="post" class="langs" action="/app/language?back=${e(encodeURIComponent(ctx.here))}" aria-label="Language">${icon('lang')}`
+  + `${Object.entries(LANGS).map(([k, [name, code]]) => `<button name="lang" value="${k}" lang="${code}" aria-pressed="${k === lang}" translate="no">${name}</button>`).join('')}</form>`);
 
 // The button that changes the look (OD-083): it opens the three names; a press comes back to the same page
 const looksMenu = (ctx, look) => `<details class="looks"><summary class="nav">${icon('look')}Style</summary><form method="post" action="/app/look?back=${e(encodeURIComponent(ctx.here ?? '/app/'))}">`
   + `<input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
   + `${Object.entries(LOOKS).map(([k, t]) => `<button class="nav" name="look" value="${k}" aria-pressed="${k === look}">${icon(t.icon)}${e(t.name)}</button>`).join('')}</form></details>`;
 
-// ctx: { look, here, csrf, view, company: { id, name, archived }, counts: { confirm, exceptions, decisions } }; without csrf the
-// page of a user who is not signed in
+// The page in English; web.js puts the finished page into the user's language (lang.js).
+// ctx: { look, lang, here, csrf, view, company: { id, name, archived }, counts: { confirm, exceptions, decisions }, hero:
+// { title, html } of the Home page }; without csrf the page of a user who is not signed in
 export function frame(title, body, ctx = {}) {
   const look = lookOf(ctx.look);
-  if (!ctx.csrf) return `${head(title, look)}<body class="plain"><main><h1>${e(title)}</h1>${wrap(body)}</main></body></html>`;
-  const h = ctx.hero ?? {};
-  const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${ctx.hero ? ' big' : ''}"><h1>${e(h.title ?? title)}</h1>`
-    + `${h.html ?? ''}</div><div class="body">${wrap(body)}</div></main>`;
-  const item = (href, name, ic, on, n) => `<a class="nav" href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}${name}`
-    + `${n ? `<span class="n">${e(n)}</span>` : ''}</a>`;
+  const lang = Object.hasOwn(LANGS, String(ctx.lang ?? '')) ? ctx.lang : 'en';
+  if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main></body></html>`;
+  const h = ctx.hero;
+  const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${h ? ' big' : ''}"><h1>${h ? h.title : e(title)}</h1>`
+    + `${h?.html ?? ''}</div><div class="body">${wrap(body)}</div></main>`;
+  const count = (n) => (n ? `<span class="n">${e(n)}</span>` : '');
+  const item = (href, name, ic, on, n) => `<a class="nav" href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}${name}${count(n)}</a>`;
   const co = ctx.company;
+  const homeHref = co && !co.archived ? `/app/?company=${co.id}` : '/app/';
   const menu = co ? MENU.map(([k, name, ic]) => item(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')
     + `<hr>${item(`/app/c/${co.id}/reset`, 'Reset or archive', 'reset', ctx.view === 'reset')}` : '';
-  return `${head(co ? `${title} · ${co.name}` : title, look)}<body><div class="shell"><header class="side"><div class="in">`
-    + `<a class="brand" href="/app/">${icon('company')}TaxFinanceAI</a><div class="co">${co ? e(co.name) : ''}`
-    + `${co?.archived ? ' (archived, read-only)' : ''}</div><nav aria-label="Menu">${item('/app/', 'Home', 'home', ctx.view === 'home')}`
+  // on a phone: the pages used most, at the thumb
+  const tab = (href, name, ic, on, n) => `<a href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${count(n)}</a>`;
+  const tabs = co ? `<nav class="tabs" aria-label="Main pages">${tab(homeHref, 'Home', 'home', ctx.view === 'home')}${TABS.map((k) => MENU.find((m) => m[0] === k))
+    .map(([k, name, ic]) => tab(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')}</nav>` : '';
+  return `${head(co ? `${title} · ${co.name}` : title, look, lang)}<body${h ? ' class="home-page"' : ''}><div class="shell"><header class="side"><div class="in"><div class="top">`
+    + `<a class="brand" href="${homeHref}" translate="no">${icon('company')}TaxFinanceAI</a>${langsMenu(ctx, lang)}<input type="checkbox" class="vh" id="menu" aria-label="Menu"><label for="menu" class="burger">${icon('menu')}</label></div>`
+    + `<div class="co">${co ? `<span translate="no">${e(co.name)}</span>` : ''}${co?.archived ? ' (archived, read-only)' : ''}</div>`
+    + `<nav aria-label="Menu">${item(homeHref, 'Home', 'home', ctx.view === 'home')}`
     + `${menu}${item('/app/status', 'Status', 'status', ctx.view === 'status')}`
     + looksMenu(ctx, look)
     + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
-    + `<button class="nav">${icon('signout')}Sign out</button></form></nav></div></header>${main}</div></body></html>`;
+    + `<button class="nav">${icon('signout')}Sign out</button></form></nav></div></header>${main}</div>${tabs}`
+    + `${lang === 'en' ? '' : `<script type="module" src="/app/assets/${lang}.js"></script>`}</body></html>`;
 }
 
 export const notice = (text, kind) => (text ? `<p class="notice ${kind}" role="${kind === 'bad' ? 'alert' : 'status'}">${e(text)}</p>` : '');
@@ -338,9 +398,11 @@ export function facts(v) {
   if (typeof v !== 'object') {
     const t = String(v);
     if (HEX.test(t) || UUID.test(t)) return '';
-    return e(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T/.test(t) ? when(t) : words(t));
+    // a code is a word of the page; anything else is data and is never put into another language
+    return /^[A-Z][A-Z0-9_]+$/.test(t) ? e(words(t)) : `<span translate="no">${e(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T/.test(t) ? when(t) : t)}</span>`;
   }
-  const rows = Object.entries(v).map(([k, x]) => [e(label(k)), k.endsWith('_minor') ? e(money(x, v.currency)) : facts(x)])
+  const rows = Object.entries(v).map(([k, x]) => [e(label(k)), k.endsWith('_minor') ? e(money(x, v.currency))
+    : /(^|_)currency$/.test(k) && typeof x === 'string' ? `<span translate="no">${e(x)}</span>` : facts(x)])
     .filter(([, x]) => x);
   return rows.length ? `<dl>${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>` : '';
 }

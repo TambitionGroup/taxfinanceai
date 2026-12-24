@@ -559,7 +559,7 @@ def test_an_archived_company_is_listed_on_request_and_offers_only_its_deletion(r
                               {"path": f"/app/c/{c.cid}/reset", "token": tok})
     name = esc(legal_name(rr, "RRC"))
     assert name not in home["body"] and '<a href="/app/?archived=1">Show archived companies</a>' in home["body"]
-    assert (f'<li>{name} (archived, read-only) <a href="/app/c/{c.cid}/reset">Reset, archive or delete</a></li>'
+    assert (f'<li><span translate="no">{name}</span> (archived, read-only) <a href="/app/c/{c.cid}/reset">Reset, archive or delete</a></li>'
             in shown["body"]) and "Hide archived companies" in shown["body"]
     assert "<strong>Archived:</strong>" in form["body"]
     assert re.findall(r'<option value="([A-Z]+)">', form["body"]) == ["DELETE"]

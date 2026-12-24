@@ -1,87 +1,265 @@
-// The Home page (FSD 1.0 FU-11; OD-078, OD-081, OD-082): for each company what is there, what waits and what is
-// missing, on one screen. Pure functions of the tools' answers; no company data is kept.
-import { valuesOf, pathText } from './settings_view.js';
+// The Home page (FSD 1.0 FU-11, FU-80; OD-110): the assistant's page of one company. It says in words what waits for the
+// user, settles one matter at a time on the page itself, and answers questions by fixed rules (ask.js). No AI model is
+// connected (Owner decision of 2026-12-24): every sentence comes from the tools' answers through the rules below. Pure
+// functions; no company data is kept. A matter's forms are the forms of its own page and go to the same steps.
+import { fixedPaths, field, impactHtml, keysOf, pathText, valuesOf, withEmpty } from './settings_view.js';
+import { settingsCheck } from './settings_check.js';
+import { decisionsHtml } from './decision_view.js';
+import { confirmRecordHtml } from './review_view.js';
 import { icon, money, when, words } from './look.js';
 import { escapeHtml as e } from './util.js';
 
 export const plural = (n, one, many) => (n === 1 ? one : many);
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
+const own = (text, tag = 'span') => `<${tag} translate="no">${e(text)}</${tag}>`;  // data, never put into another language
 
-// What to do next for one company, in the order it has to be done; every line leads to its page or names who does it
-export function nextSteps(at, { st, n, docs, years, intake }) {
+// ------------------------------------------------------------------------------------------------------- the matters
+// What waits in one company, in the order it has to be done. key: its place in the address; group: its window
+export const GROUPS = { company: ['Company', 'company', 'settings'], documents: ['Documents', 'inbox', 'inbox'],
+  figures: ['Figures', 'confirm', 'confirm'], decisions: ['Decisions', 'decisions', 'decisions'] };
+
+// the documents that are missing by account or kind: [{ name, months }], in one fiscal year
+export const goneOf = (y) => y.rows.map((r) => ({ name: r.name, data: r.data,
+  months: r.months.filter((m) => m.state === 'MISSING').map((m) => m.month) })).filter((r) => r.months.length);
+
+export function matters({ st, n, docs, years, intake, proposals = [] }) {
   const out = [];
-  const step = (view, text) => out.push(`<li>${view ? `<a href="${at}/${view}">${e(text)}</a>` : e(text)}</li>`);
-  if (st.pending) step('settings', `Confirm settings version ${st.pending.version_no}`);
-  else if (!st.accepted) step('settings', 'Fill in the company settings');
-  const missing = st.pending ? [] : st.accepted?.unresolved ?? [];
-  if (missing.length) {
-    const values = valuesOf(st.accepted.content);
-    step('settings', `Complete the settings: ${missing.slice(0, 5).map((x) => pathText(x, values)).join(', ')}`
-      + `${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`);
+  const add = (key, group, title) => out.push({ key, group, title });
+  const cur = st.pending ?? st.accepted;
+  if (st.ok !== false) {
+    if (!cur) add('start', 'company', 'This company has no settings yet');
+    const missing = cur?.unresolved?.length ?? 0;
+    // once a version is accepted, a field left empty blocks nothing: it is asked for last, after the work that waits
+    if (missing) add('fields', 'company', `${missing} ${plural(missing, 'field', 'fields')} of the settings ${plural(missing, 'is', 'are')} empty`);
+    if (st.pending) add('settings', 'company', `Settings version ${st.pending.version_no} waits for your confirmation`);
   }
-  if (intake.ok && !intake.binding) step('inbox', 'Connect the automation agent, which registers the Inbox documents');
-  if (docs.unread) step('', `Ask your AI assistant to read ${docs.unread} ${plural(docs.unread, 'document', 'documents')} not read yet`);
-  if (n.confirm) step('confirm', `Confirm the values of ${n.confirm} ${plural(n.confirm, 'reading', 'readings')} against the document`);
-  if (n.exceptions) step('exceptions', `Look at ${n.exceptions} open ${plural(n.exceptions, 'exception', 'exceptions')}`);
-  if (n.decisions) step('decisions', `Decide ${n.decisions} ${plural(n.decisions, 'proposal', 'proposals')} of your AI assistant`);
-  for (const y of years) {
-    const gone = y.rows.reduce((s, r) => s + r.months.filter((m) => m.state === 'MISSING').length, 0);
-    if (gone) step('', `Put ${gone} missing ${plural(gone, 'document', 'documents')} of the year to ${y.end} into the Inbox folder`);
-  }
-  return out.length ? `<ol class="steps">${out.join('')}</ol>` : '<p>Nothing waits for you.</p>';
+  if (intake.ok && !intake.binding) add('agent', 'company', 'The automation agent is not connected yet');
+  if (docs.unread) add('unread', 'documents', `${docs.unread} ${plural(docs.unread, 'document is', 'documents are')} not read yet`);
+  if (n.confirm) add('readings', 'figures', `${n.confirm} ${plural(n.confirm, 'reading waits', 'readings wait')} for your confirmation`);
+  if (n.exceptions) add('problems', 'figures', `${n.exceptions} ${plural(n.exceptions, 'problem is', 'problems are')} open`);
+  if (n.decisions) add('decisions', 'decisions', `${n.decisions} ${plural(n.decisions, 'decision waits', 'decisions wait')} for you`);
+  if (proposals.length) add('proposals', 'decisions', `${proposals.length} ${plural(proposals.length, 'proposal waits', 'proposals wait')} for your approval`);
+  const gone = years.reduce((s, y) => s + goneOf(y).reduce((k, r) => k + r.months.length, 0), 0);
+  if (gone) add('missing', 'documents', `${gone} ${plural(gone, 'document has', 'documents have')} not arrived`);
+  return st.accepted ? [...out.filter((m) => m.key !== 'fields'), ...out.filter((m) => m.key === 'fields')] : out;
 }
 
+const homeAt = (cid, key) => `/app/?company=${e(cid)}${key ? `&amp;on=${e(key)}` : ''}`;
+
+// ------------------------------------------------------------------------------------------------------ hero, windows
+const hourOf = (now) => Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: '2-digit', hourCycle: 'h23' }).format(now));
+export function greeting(now = new Date()) {
+  const h = hourOf(now);
+  return h < 5 || h >= 18 ? 'Good evening.' : h < 12 ? 'Good morning.' : 'Good afternoon.';
+}
+
+// The four windows: each is dark while something waits in it and lights up when nothing does
+export function windowsHtml(cid, list, current) {
+  return `<div class="wins">${Object.entries(GROUPS).map(([g, [name, ic, view]]) => {
+    const mine = list.filter((m) => m.group === g);
+    const on = current?.group === g;
+    return `<a class="win${mine.length ? '' : ' lit'}" href="${mine.length ? homeAt(cid, mine[0].key) : `/app/c/${e(cid)}/${view}`}"${on ? ' aria-current="true"' : ''}>`
+      + `<span class="glass">${icon(mine.length ? ic : 'yes')}</span><span class="name"><b>${name}</b><span>${mine.length
+        ? `${mine.length} ${plural(mine.length, 'waits', 'wait')}` : 'All done'}</span></span></a>`;
+  }).join('')}</div>`;
+}
+
+export function heroHtml(c, d, list, current, now) {
+  const year = d.years.find((y) => y.status === 'OPEN') ?? d.years[0];
+  const n = list.length;
+  return { title: `<span>${greeting(now)} </span><span>${n ? `${n} ${plural(n, 'thing waits', 'things wait')} for you.` : 'Nothing waits for you.'}</span>`,
+    html: `<p class="sub">${own(c.legal_name, 'b')} <span>${year ? `Year to ${e(year.end)}, ${e(words(year.status).toLowerCase())}.` : 'No fiscal year is set yet.'}</span> `
+      + `<span>${d.night_backup ? `Last backup ${e(when(d.night_backup.completed_at))}.` : 'No backup yet.'}</span></p>${windowsHtml(c.company_id, list, current)}` };
+}
+
+// ------------------------------------------------------------------------------------------- the assistant's sentences
+export const turn = (say, body = '', id = '') => `<section class="turn"${id ? ` id="${id}"` : ''}><span class="mark" aria-hidden="true"></span><div class="said">`
+  + `<h2 class="say">${say}</h2>${body}</div></section>`;
+
+// Work that an AI host does: the words to give it, ready to copy, and the way to Claude and ChatGPT. The text is never
+// put into the address of the other site: the user pastes it there.
+export function handover(text, data = false) {
+  return `<div class="hand"><blockquote id="hand"${data ? ' translate="no"' : ''}>${e(text)}</blockquote><div class="row">`
+    + `<button type="button" class="quiet" data-copy="hand" hidden>${icon('copy')}<span>Copy</span></button>`
+    + '<a class="button quiet" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer" translate="no">Claude</a>'
+    + '<a class="button quiet" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" translate="no">ChatGPT</a></div></div>';
+}
+
+const link = (href, text, ic) => `<a class="button quiet" href="${href}">${icon(ic)}${text}</a>`;
+
+// Which fields the assistant asks for next: at most five, a fiscal period as one group, and the first intake year only
+// once there is a period it can name
+export function nextFields(st) {
+  const cur = st.pending ?? st.accepted;
+  const missing = [...(cur ? cur.unresolved ?? [] : settingsCheck(withEmpty({}, [], []), { known: [] }).later)];
+  const period = missing.indexOf('fiscal/periods');
+  if (period >= 0) {
+    missing.splice(period, 1);
+    const year = missing.indexOf('fiscal/F-055');
+    missing.splice(year >= 0 ? year : period, 0, 'fiscal/periods');
+  }
+  const pick = [];
+  for (const p of missing) {
+    if (p === 'fiscal/periods') return pick.length ? pick : ['F-052', 'F-053', 'F-054', 'F-056'].map((id) => `fiscal/periods/new/${id}`);
+    pick.push(p);
+    if (pick.length === 5) break;
+  }
+  return pick;
+}
+
+// A few empty fields of the settings. The stored values go along unseen, so that the step saves the whole content as the
+// Settings page does (FU-4); a refused entry comes back on that page with every value and message.
+function fieldsHtml(st, cid, csrf) {
+  const cur = st.pending ?? st.accepted;
+  const values = valuesOf(cur?.content);
+  const known = (st.accepted?.content?.accounts ?? []).map((a) => a.account_id);
+  const pick = nextFields(st);
+  const checked = settingsCheck(withEmpty(values, keysOf(values, 'fiscal/periods/'), keysOf(values, 'accounts/')), { known });
+  const form = { values, state: checked.state, touched: true, fixed: fixedPaths(values, st.accepted?.content) };
+  const idOf = (p) => p.slice(p.lastIndexOf('/') + 1);
+  const account = (p) => (p.startsWith('accounts/') ? own(values[`accounts/${p.split('/')[1]}/F-060`] ?? '', 'h3') : '');
+  let last = '';
+  const boxes = pick.map((p) => {
+    const head = account(p);
+    const out = `${head && head !== last ? head : ''}${field(p, idOf(p), form)}`;
+    last = head;
+    return out;
+  }).join('');
+  return `<form method="post" action="/app/settings/submit" id="settings" class="need" novalidate data-known="${e(known.join(' '))}">${hidden('csrf', csrf)}`
+    + `${hidden('company_id', cid)}${hidden('base_version_no', st.current_version_no ?? 0)}`
+    + `<p class="notice bad" id="settings-count" role="alert" hidden></p><div class="fields">${boxes}</div>`
+    + Object.entries(values).filter(([p]) => !pick.includes(p)).map(([p, v]) => `<input type="hidden" name="v:${e(p)}" data-rule="${idOf(p)}" id="${e(p)}" value="${e(v)}">`).join('')
+    + `<div class="row"><button>${icon('save')}Save and go on</button>${link(`/app/c/${e(cid)}/settings`, 'Open all settings', 'settings')}</div></form>`
+    + '<script type="module" src="/app/assets/settings.js"></script>';
+}
+
+const goneList = (y) => `<ul class="gone">${goneOf(y).map((r) => `<li><b${r.data ? ' translate="no"' : ''}>${e(r.name)}</b> <span translate="no">${r.months.map(e).join(', ')}</span></li>`).join('')}</ul>`;
+export const missingHtml = (years) => years.filter((y) => goneOf(y).length).map((y) => `<h3>Year to ${e(y.end)}</h3>${goneList(y)}`).join('');
+
+export const problemRows = (list) => `<ul class="gone">${list.slice(0, 6).map((x) => `<li><b${['HIGH', 'CRITICAL'].includes(x.risk) ? ' class="rose"' : ''}>${e(words(x.code))}</b> `
+  + `${x.subject_label ? own(x.subject_label) : `<span>${e(words(x.subject_type))}</span>`}</li>`).join('')}</ul>`;
+
+// One matter: what the assistant says, the document or the form it needs, and the way to leave it for now.
+// x: what the page read for this matter { record, decision, proposal, exceptions, proposalBody }
+export function matterHtml(m, d, x, c, csrf) {
+  const cid = c.company_id;
+  const at = `/app/c/${e(cid)}`;
+  const { st, n, docs, years, intake } = d;
+  const post = (action, extra, label, ic) => `<form method="post" action="${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${extra}<button>${icon(ic)}${label}</button></form>`;
+  const free = intake.ok && intake.binding && !['REQUESTED', 'WAKE_SENT', 'RUNNING', 'PARTIAL'].includes(intake.request?.state);
+  const say = { say: `${e(m.title)}.`, body: '' };
+  if (m.key === 'start') {
+    say.body = `<p>I need them before I can work for this company. I ask for a few at a time; you can stop at any point and nothing is lost.</p>${fieldsHtml(st, cid, csrf)}`;
+  } else if (m.key === 'fields') {
+    say.body = `<p>These come next. Leave a field empty if you do not know it yet.</p>${fieldsHtml(st, cid, csrf)}`;
+  } else if (m.key === 'settings') {
+    const p = st.pending;
+    say.body = `<p>Nothing of it applies before you confirm.</p><div class="lists">${impactHtml(p.impact, valuesOf(p.content))}</div><div class="row">`
+      + `${post('/app/settings/confirm', hidden('version_no', p.version_no) + hidden('content_sha256', p.content_sha256), 'Confirm this version', 'yes')}`
+      + `${link(`${at}/settings`, 'Open all settings', 'settings')}</div>`;
+  } else if (m.key === 'agent') {
+    say.body = '<p>It brings the documents of your Google Drive folder TaxFinanceAI in. One press connects it, finds the folders of this company and makes the missing ones.</p>'
+      + `<div class="row">${post('/app/intake/setup', '', 'Set up this company', 'company')}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}</div>`;
+  } else if (m.key === 'unread') {
+    say.body = `<p>${docs.unread === 1 ? 'It is' : 'They are'} safely registered. Your AI assistant reads ${docs.unread === 1 ? 'it' : 'them'}; then I show you each reading beside the document. Give it these words:</p>`
+      + `${handover(`Read the documents of ${c.legal_name} in TaxFinanceAI that are not read yet.`)}<div class="row">${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}</div>`;
+  } else if (m.key === 'readings') {
+    say.body = x.record ? confirmRecordHtml(x.record, csrf, cid).body : '';
+  } else if (m.key === 'problems') {
+    say.body = `<p>What depends on ${n.exceptions === 1 ? 'it' : 'them'} waits until ${n.exceptions === 1 ? 'it is' : 'they are'} settled.</p>${problemRows(x.exceptions?.exceptions ?? [])}`
+      + `<p>Your AI assistant explains and settles ${n.exceptions === 1 ? 'it' : 'them'} with you:</p>${handover(`Go through the open exceptions of ${c.legal_name} in TaxFinanceAI with me, one by one.`)}`
+      + `<div class="row">${link(`${at}/exceptions`, 'Open the Worklist', 'worklist')}</div>`;
+  } else if (m.key === 'decisions') {
+    say.body = x.decision?.decisions?.length ? decisionsHtml({ ...x.decision, decisions: x.decision.decisions.slice(0, 1) }, cid, csrf).body : '';
+  } else if (m.key === 'proposals') {
+    say.body = x.proposalBody ?? '';
+  } else if (m.key === 'missing') {
+    say.body = `${missingHtml(years)}<p>Put them into the Inbox folder of this company in Google Drive. ${free ? 'Then press the button and I bring them in.' : ''}</p><div class="row">`
+      + `${free ? post('/app/intake/request', '', 'Process Inbox', 'play') : ''}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}</div>`;
+  }
+  return say;
+}
+
+// ----------------------------------------------------------------------------------------------- the facts at the side
 // One fiscal year as a grid: a row for each account or kind of document, a column for each month
 export function yearHtml(y) {
   const cols = [];
   for (let [Y, M] = y.start.split('-').map(Number); `${Y}-${String(M).padStart(2, '0')}` <= y.end.slice(0, 7) && cols.length < 24;
     [Y, M] = M === 12 ? [Y + 1, 1] : [Y, M + 1]) cols.push(`${Y}-${String(M).padStart(2, '0')}`);
   const mark = { RECEIVED: ['got', 'received'], MISSING: ['gone', 'missing'], NOT_DUE: ['later', 'not due yet'],
-    DUPLICATE: ['gone', 'received twice, to check'], OVERLAP: ['gone', 'overlaps another one, to check'],
+    DUPLICATE: ['twice', 'received twice, to check'], OVERLAP: ['twice', 'overlaps another one, to check'],
     NOT_APPLICABLE: ['', 'not applicable'], CAPABILITY_NOT_DELIVERED: ['', 'not tracked yet'] };
   const rows = y.rows.map((r) => {
     const by = new Map(r.months.map((m) => [m.month, m.state]));
     const got = r.months.filter((m) => m.state === 'RECEIVED').length;
     const all = r.months.filter((m) => !['NOT_APPLICABLE', 'CAPABILITY_NOT_DELIVERED'].includes(m.state)).length;
-    return `<tr><td>${e(r.name)}</td>${cols.map((c) => {
+    return `<tr><td>${r.data ? own(r.name) : e(r.name)}${all ? ` <small>${got} of ${all}</small>` : ''}</td>${cols.map((c) => {
       const [cls, text] = mark[by.get(c)] ?? ['', 'not expected'];
       return `<td class="m">${cls ? `<i class="${cls}" role="img" title="${e(`${c} ${text}`)}" aria-label="${e(`${c} ${text}`)}"></i>` : ''}</td>`;
-    }).join('')}<td class="num">${all ? `${got} of ${all}` : ''}</td></tr>`;
+    }).join('')}</tr>`;
   }).join('');
   return `<h3>Year ${e(y.start)} to ${e(y.end)}, ${e(words(y.status).toLowerCase())}</h3>${rows
-    ? `<table class="year"><tr><th>Documents</th>${cols.map((c) => `<th class="m">${MONTHS[Number(c.slice(5, 7)) - 1]}</th>`).join('')}`
-      + `<th class="num">Received</th></tr>${rows}</table><p class="key"><i class="got"></i> received <i class="gone"></i> missing `
-      + '<i class="later"></i> not due yet</p>' : '<p>No document is expected yet.</p>'}`;
+    ? `<table class="year"><tr><th>Month</th>${cols.map((c) => `<th class="m">${Number(c.slice(5, 7))}</th>`).join('')}</tr>${rows}</table>`
+      + '<p class="key"><i class="got"></i> received <i class="gone"></i> missing <i class="later"></i> not due yet</p>' : '<p>No document is expected yet.</p>'}`;
 }
 
-const tile = (href, ic, big, text, todo) => `<a class="tile${todo ? ' todo' : ''}" href="${href}">${icon(ic)}<span><b>${e(big)}</b>`
-  + `${e(text)}</span></a>`;
+export const accountsHtml = (accounts) => `<ul class="accs">${accounts.map((a) => `<li>${own(a.name, 'b')}<b class="num">${a.last_statement
+  ? e(money(a.closing_minor, a.currency)) : ''}</b><small>${a.last_statement ? `at ${e(a.last_statement)}` : 'No statement'}</small></li>`).join('')}</ul>`;
 
-// d: { company, st (settings_get), n, docs { received, unread, latest }, years, accounts, intake (intake_status) }
-export function figuresHtml(at, { st, n, docs }) {
-  const missing = (st.pending ?? st.accepted)?.unresolved?.length ?? 0;
-  const s = !st.ok ? ['–', 'settings'] : st.pending ? ['Confirm', `settings version ${st.pending.version_no}`]
-    : !st.accepted ? ['Start', 'settings are empty'] : [missing || 'Complete', missing ? `settings ${plural(missing, 'field', 'fields')} missing`
-      : `settings, version ${st.accepted.version_no}`];
-  return `<div class="tiles">${tile(`${at}/settings`, 'settings', ...s, st.ok && (!!st.pending || !st.accepted || missing > 0))
-    + tile(`${at}/inbox`, 'inbox', docs.received, `${plural(docs.received, 'document', 'documents')}, ${docs.unread} not read`, docs.unread > 0)
-    + tile(`${at}/confirm`, 'confirm', n.confirm, `${plural(n.confirm, 'reading', 'readings')} to confirm`, n.confirm > 0)
-    + tile(`${at}/exceptions`, 'worklist', n.exceptions, `open ${plural(n.exceptions, 'exception', 'exceptions')}`, n.exceptions > 0)
-    + tile(`${at}/decisions`, 'decisions', n.decisions, `${plural(n.decisions, 'decision', 'decisions')} for you`, n.decisions > 0)
-    + tile(`${at}/workpapers`, 'workpapers', n.workpapers ?? 'Open', 'workpapers', false)}</div>`;
+export const documentsHtml = (docs) => `<table><tr><th>Document</th><th>Kind</th><th>State</th><th class="num">Received</th></tr>${docs.latest.map((x) => `<tr><td>${own(x.name)}</td>`
+  + `<td>${e(words(x.kind))}</td><td>${e(words(x.state))}</td><td class="num">${e(when(x.received_at).slice(0, 10))}</td></tr>`).join('')}</table>`;
+
+export function factsHtml(at, { docs, years, accounts }) {
+  return `<section><h2>${icon('company')}Accounts</h2>${accounts.length ? accountsHtml(accounts)
+    : '<p>No account yet. Your AI assistant registers them from the statements.</p>'}</section>`
+    + `<section><h2>${icon('status')}What has arrived</h2>${years.map(yearHtml).join('') || '<p>No fiscal year is set yet.</p>'}</section>`
+    + `<section><h2>${icon('file')}Latest documents</h2>${docs.latest.length ? `<p class="lead">${docs.received} ${plural(docs.received, 'document', 'documents')}, ${docs.unread} not read</p>`
+      + `<ul class="accs">${docs.latest.slice(0, 5).map((x) => `<li>${own(x.name, 'b')}<span class="num">${e(when(x.received_at).slice(0, 10))}</span><small>${e(words(x.state))}</small></li>`).join('')}</ul>`
+      : '<p>No document yet.</p>'}<p><a href="${at}/inbox">Open the Inbox page</a></p></section>`;
 }
 
-export function companyHtml(at, d) {
-  const { docs, years, accounts, proposals = [] } = d;
-  const latest = docs.latest.map((x) => `<tr><td>${e(x.name)}</td><td>${e(words(x.kind))}</td><td>${e(words(x.state))}</td>`
-    + `<td class="num">${e(when(x.received_at).slice(0, 10))}</td></tr>`).join('');
-  const accts = accounts.map((a) => `<tr><td>${e(a.name)}</td><td>${e(a.last_statement ?? 'No statement')}</td><td class="num">${a.last_statement
-    ? e(money(a.closing_minor, a.currency)) : ''}</td></tr>`).join('');
-  return `<div class="home"><section class="panel"><h2>${icon('worklist')} What to do next</h2>${nextSteps(at, d)}${proposals.length
-    ? `<h3>Waits for your approval</h3><ul>${proposals.map((p) => `<li><a href="${e(p.href)}">${e(p.text)}</a></li>`).join('')}</ul>` : ''}</section>`
-    + `<section class="panel wide"><h2>${icon('status')} What has arrived</h2>${years.map(yearHtml).join('') || '<p>No fiscal year is set yet.</p>'}</section>`
-    + `<section class="panel"><h2>${icon('company')} Bank and card accounts</h2>${accts ? `<table><tr><th>Account</th><th>Last statement</th>`
-      + `<th class="num">Closing balance</th></tr>${accts}</table>` : '<p>No account yet. Your AI assistant registers them from the statements.</p>'}</section>`
-    + `<section class="panel wide"><h2>${icon('inbox')} Latest documents</h2>${latest ? `<table><tr><th>Document</th><th>Kind</th><th>State</th><th class="num">Received</th></tr>`
-      + `${latest}</table>` : '<p>No document yet.</p>'}</section></div>`;
+// --------------------------------------------------------------------------------------------------------- the page
+// q: { chips [[key, text]], asked, answer } from ask.js
+export function homeHtml({ c, d, list, current, x, csrf, q, foot }) {
+  const cid = c.company_id;
+  let work;
+  if (current) {
+    const m = matterHtml(current, d, x, c, csrf);
+    const next = list[(list.indexOf(current) + 1) % list.length];
+    // a step taken here comes back here, to the next matter
+    work = turn(m.say, m.body.replace(/<form method="post"[^>]*>/g, (f) => `${f}${hidden('from', current.key)}`)
+      + (next !== current ? `<p class="next"><a href="${homeAt(cid, next.key)}">${icon('later')}Leave it for now</a> <span>Next:</span> <span>${e(next.title)}</span></p>` : ''));
+  } else {
+    work = turn('Nothing waits for you.', '<p>Everything that arrived is read, confirmed and decided. Ask me anything about it below.</p>');
+  }
+  const said = q.asked === undefined ? '' : `<div id="answer">${q.asked ? `<p class="me"${q.free ? ' translate="no"' : ''}>${e(q.asked)}</p>` : ''}${q.answer}</div>`;
+  // two forms, so that Enter in the box always sends the question and never the first prepared one
+  const form = (cls) => `<form method="post" action="/app/ask#answer" class="${cls}">${hidden('csrf', csrf)}${hidden('company_id', cid)}`;
+  const ask = `<div class="ask">${form('chips')}${q.chips.map(([k, t]) => `<button class="chip" name="ask" value="${k}">${e(t)}</button>`).join('')}</form>`
+    + `${form('bar')}<input type="text" name="q" maxlength="300" autocomplete="off" aria-label="Your question" placeholder="Ask about the books of this company">`
+    + `<button name="ask" value="free" class="send" aria-label="Send">${icon('send')}</button></form>`
+    + '<small>Answered by fixed rules from your records; no AI model reads this page.</small></div>';
+  return `<div class="desk${current?.key === 'readings' ? ' full' : ''}"><div class="flow">${work}${said}${ask}</div><aside class="facts">${factsHtml(`/app/c/${e(cid)}`, d)}${foot}</aside></div>`
+    + '<script type="module" src="/app/assets/home.js"></script>';
+}
+
+// The browser part: the copy button, and the assistant's window that breathes while a step runs. The page works without it.
+function bindHome() {
+  for (const b of document.querySelectorAll('button[data-copy]')) {
+    b.hidden = false;
+    b.addEventListener('click', async () => {
+      const el = document.getElementById(b.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(el.textContent);
+        b.classList.add('ok');
+      } catch {
+        getSelection().selectAllChildren(el);
+      }
+    });
+  }
+  document.addEventListener('submit', (ev) => { if (!ev.defaultPrevented) document.body.classList.add('busy'); });
+  document.defaultView.addEventListener('pageshow', () => document.body.classList.remove('busy'));
+}
+export function homeScript() {
+  return `const __name = (f) => f;\n(${bindHome.toString()})();\n`;
 }
