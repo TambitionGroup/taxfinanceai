@@ -223,7 +223,7 @@ CATALOGUE = {
     "privileges": "SELECT c.relname, c.relacl::text FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace",
     "triggers": "SELECT t.tgrelid::regclass::text, pg_get_triggerdef(t.oid) FROM pg_trigger t WHERE NOT t.tgisinternal",
     "parser": "SELECT tfai_parser_current('CSV')",
-    "parsers": "SELECT (to_jsonb(p) - 'installed_at')::text FROM tfai_parser p WHERE NOT (p.id = 'CSV' AND p.version IN (3, 4))",
+    "parsers": "SELECT (to_jsonb(p) - 'installed_at')::text FROM tfai_parser p WHERE NOT (p.id = 'CSV' AND p.version IN (3, 4, 5))",
 }
 
 
@@ -259,7 +259,7 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
     w = first_use(fw, ledger=False)
     i, own = w["i"], w["own"]
     here = catalogue(i)
-    assert (here["parser"], head(i)) == ([("CSV@4",)], 52)
+    assert (here["parser"], head(i)) == ([("CSV@5",)], 53)
     args = dict(company_id=w["cid"], source_id=arrive(fw, w["co"], COA, "coa.csv"), kind="CHART_OF_ACCOUNTS",
                 columns=COA_COLS)
     i.ok(own, "ledger_report_import", **args)

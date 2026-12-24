@@ -1,4 +1,4 @@
-"""WP-12, K3: the event log and the temporary requirements (FU-38, FU-39; OD-086, OD-087; TFAI-DEC-R1B-002; schema head 49).
+"""WP-12, K3: the event log and the temporary requirements (FU-38, FU-39; OD-086, OD-087; TFAI-DEC-R1B-002; schema head 50).
 
 The audit trail writes the log in the same transaction; the AI host adds what the system does not see, corrects its own
 entries and closes what is done. Neither the log nor a requirement has any authority over a figure, a setting or a

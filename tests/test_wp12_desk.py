@@ -1,4 +1,4 @@
-"""WP-12, K3: the desk of the automation agent (FU-36, FU-37; OD-084, OD-085; TFAI-DEC-R1B-002; schema head 49): which folders,
+"""WP-12, K3: the desk of the automation agent (FU-36, FU-37; OD-084, OD-085; TFAI-DEC-R1B-002; schema head 50): which folders,
 lines and reports it is handed, what of its answers is believed, and that a fault of one order stops no other. The agent is
 signed as K4 signs (operations/bk_agent_client.py); the writing itself is tested with a Drive in worker/test/k4_desk.test.mjs.
 Isolated synthetic instances; synthetic data only."""
@@ -472,18 +472,18 @@ def test_company_folders_in_two_main_folders_stop_every_writing_with_one_fault(t
 
     # the reverse: the tables and tools go, every changed function is as before, and forward again gives the same
     here = _functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")
-    inst.manage("migrate", "--database", "operator", "banking", "0034_inbox_private")
-    assert _head(inst) == 48
+    inst.manage("migrate", "--database", "operator", "banking", "0035_statement_accept")
+    assert _head(inst) == 49
     assert inst.sql("SELECT count(*) FROM pg_class WHERE relname IN ('tfai_output', 'tfai_requirement', 'tfai_event_log', 'tfai_drive_folder')") == [(0,)]
     assert inst.sql("SELECT count(*) FROM tfai_tool WHERE name ~ '^(output|requirement|log)_'") == [(0,)]
     assert not [r for r in _functions(inst) if "desk" in str(r)]
     assert inst.ok(a["owner"], "company_create", legal_name="60-Daily-Logs")["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 52 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 53 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
     # a requirement is in the user's own words: with one of them the tables stay
     inst.ok(a["owner"], "requirement_add", company_id=a["cid"], words="short answers", understanding="Answer in three lines.", effect="AT_ONCE")
-    res = inst.manage("migrate", "--database", "operator", "banking", "0034_inbox_private", check=False)
-    assert res.returncode != 0 and "E-REQUIREMENT-HISTORY" in res.stdout + res.stderr and _head(inst) == 49
+    res = inst.manage("migrate", "--database", "operator", "banking", "0035_statement_accept", check=False)
+    assert res.returncode != 0 and "E-REQUIREMENT-HISTORY" in res.stdout + res.stderr and _head(inst) == 50
 
 
 def nxt_err(w):

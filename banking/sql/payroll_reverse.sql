@@ -1,4 +1,4 @@
--- Reverse of payroll_base.sql, payroll_calc.sql and payroll_out.sql: the functions as they were at schema head 49. Employees, timesheets
+-- Reverse of payroll_base.sql, payroll_calc.sql and payroll_out.sql: the functions as they were at schema head 50. Employees, timesheets
 -- and pay lines are dropped with their tables; the files already in the Owner's Google Drive stay where they are.
 -- A pay that was final is a payroll record the company must keep, and so is a decision of the user: with one of them the migration is
 -- not reversed.
@@ -160,5 +160,5 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_employee,tfai_employee_version,tfai_payroll_setting,tfai_payroll_pack_use,tfai_pay_period,tfai_timesheet,tfai_timesheet_reading,tfai_pay_amount,tfai_pay_opening,tfai_pay_line,tfai_payroll_payment,tfai_payroll_proposal}'::text[]);
 DROP TABLE public.tfai_payroll_proposal, public.tfai_payroll_payment, public.tfai_pay_line, public.tfai_pay_opening, public.tfai_pay_amount, public.tfai_timesheet_reading, public.tfai_timesheet, public.tfai_pay_period, public.tfai_payroll_pack_use, public.tfai_payroll_setting, public.tfai_employee_version, public.tfai_employee;
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 49;
-UPDATE public.tfai_instance SET schema_head = 49;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 50;
+UPDATE public.tfai_instance SET schema_head = 50;

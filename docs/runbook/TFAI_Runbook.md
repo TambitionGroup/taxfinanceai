@@ -74,7 +74,7 @@ npx wrangler kv namespace create OAUTH_KV        # put the printed id into wrang
    npx wrangler secret put GOOGLE_CLIENT_ID
    npx wrangler secret put GOOGLE_CLIENT_SECRET
    npx wrangler secret put TFAI_CHANNEL_KEY      # REV-024: 64 hex characters, e.g. from `openssl rand -hex 32`
-   npx wrangler secret put SIN_KEY               # WP-14, from schema head 50: 64 hex characters, `openssl rand -hex 32`
+   npx wrangler secret put SIN_KEY               # WP-14, from schema head 51: 64 hex characters, `openssl rand -hex 32`
    ```
 
    `SIN_KEY` encrypts the social insurance numbers of the employees (TFAI-FD-R1B2-001 FU-40). It is never in the database, a backup, the repository or a message. **Keep one copy with the offline backup key**: Cloudflare does not return a deployed secret, and without the key the stored numbers cannot be read again. After a loss, set a new key and type each number again on the Payroll page. A key other than the one that encrypted a number gives `E-SIN-KEY`, and no file is written. Payroll works without the key except for typing a number, the T4 drafts and the employee list. There is no rotation command: a new key means typing the numbers again.
