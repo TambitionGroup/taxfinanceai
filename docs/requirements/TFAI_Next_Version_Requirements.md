@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-NVR-001 |
-| Revision | 0.1 (2026-12-24) |
+| Revision | 0.2 (2026-12-24) |
 | Maintained by | Claude (builder) |
-| Status | RECORD of the Owner's message of 2026-12-24 18:00 UTC, with the builder's sizing. It authorizes no work |
+| Status | RECORD of the Owner's message of 2026-12-24 18:00 UTC, with the builder's sizing. It authorizes no work. The small parts are authorized separately by the Owner's choice of 18:08 UTC (section 7) |
 | Code read for the sizing | `main` at `58b343a` and the open packets up to `4daf997` (WP-07, WP-09b, WP-10) |
 
 ## 1. The Owner's order
@@ -20,9 +20,11 @@
 |---|---|---|---|
 | OD-111 | Should the whole PWA be designed with All or YYYY, two ways of display | Large | Next major version |
 | OD-112 | The company folder and its subfolders may be shortcuts that point to a Drive folder shared by the customer | Large | Next major version |
-| OD-113 | The Inbox page shows its content by subfolder | Small | May come earlier; Owner decides |
-| OD-114 | 30-Processed gets a folder level YYYY | Small, needs a new paste of the agent script | May come earlier; Owner decides |
-| OD-115 | Home shows six areas: office rent, vehicle, reconciliation, payroll, CPA worksheets, corporate reports | Split: cards and links small, one reconciliation across all sources large | Cards may come earlier; the rest in the next major version |
+| OD-113 | The Inbox page shows its content by subfolder | Small | Small update after the open R1b packets |
+| OD-114 | 30-Processed gets a folder level YYYY | Small, needs a new paste of the agent script | Small update after the open R1b packets |
+| OD-115 | Home shows six areas: office rent, vehicle, reconciliation, payroll, CPA worksheets, corporate reports | Split: cards and links small, one reconciliation across all sources large | Cards in the small update; the rest in the next major version |
+
+**Fiscal year.** The Owner added at 18:09 UTC: "Every one-click generation must be by fiscal year, otherwise it has no meaning." In this document YYYY is therefore the fiscal year, named by the year in which it ends, for every item and every button. The builder's reading, told to the Owner: only the T4, T4A and T5 slips stay by calendar year, because the CRA requires it.
 
 ## 2. OD-111 All or one year, on every page
 
@@ -34,13 +36,13 @@
 
 - Costs, invoices, GST/HST, registers, CPA and payroll show one year at a time, each with its own year buttons. The tools behind them return one year for each call.
 - Confirmation, Worklist, Decisions, Workpapers, Inbox, Calendar and AI tasks have no year. Their tools take no year as input.
-- The year has two meanings. Payroll and mileage rates use the calendar year; the ledger, costs, GST/HST, registers and the CPA page use the fiscal year.
+- The year has two meanings. The ledger, costs, GST/HST, registers and the CPA page use the fiscal year. The page Payroll uses the calendar year at the commit read; its correction to the fiscal year is separate work that follows the rule in section 1.
 
 **Why it is large.** About twelve read functions need a year or an all-years form, every page changes, and totals over several years need a rule.
 
 **To design.**
 
-1. YYYY is the fiscal year by the year it ends in, as in 40-CPA-Worksheets/YYYY and 50-Corp-Reports/YYYY. Payroll keeps calendar years and says so.
+1. YYYY is the fiscal year by the year it ends in, as in 40-CPA-Worksheets/YYYY and 50-Corp-Reports/YYYY. Payroll follows it too. Only the T4, T4A and T5 slips are by calendar year, and their page says so. A rate that the CRA sets by calendar year is applied by the date of each entry inside the fiscal year.
 2. An open question never disappears because another year is chosen: the page names how many wait in other years.
 3. Under All, amounts stand by year beside each other. A sum over years is shown only where it has a meaning.
 4. An action that writes for a year asks for the year under All.
@@ -95,7 +97,7 @@
 
 **Effort for the Owner.** One new paste of the agent script. Best taken together with a production update that needs a paste anyway.
 
-**Acceptance.** A document in 20-Inbox/2026/… has its verified copy in 30-Processed/2026, and a second run makes none. Negative: two year folders of the same name are refused, and a copy from before the change is found and used again.
+**Acceptance.** A document in 20-Inbox/2026/… has its verified copy in 30-Processed/2026, and a second run makes none. Negative: with two year folders of the same name the oldest one is used and no third one is made, and a copy from before the change is found and used again.
 
 ## 6. OD-115 Home with six areas
 
@@ -122,11 +124,12 @@ A repeated run is safe: an unchanged paper is not written again, and a changed o
 
 ## 7. What the Owner decides
 
-1. Whether the small parts (OD-113, OD-114 and the cards of OD-115) come as one small update after the open R1b packets, or wait for the next major version.
-2. When the next major version is planned: the scope, and the rule for shortcuts in section 3.
+1. Decided on 2026-12-24 at 18:08 UTC: the small parts (OD-113, OD-114 and the cards of OD-115) come as one small update after the open R1b packets. Merge and production update need a separate consent. The record is TFAI-DEC-R1B-003, in the pull request of that update.
+2. Open: when the next major version is planned: the scope, and the rule for shortcuts in section 3.
 
 ## 8. Change log
 
 | Revision | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-24 | First issue: OD-111 to OD-115 |
+| 0.2 | 2026-12-24 | The Owner's choice of a small update; YYYY is the fiscal year for every one-click generation; OD-114: the oldest of two equal year folders is used |
