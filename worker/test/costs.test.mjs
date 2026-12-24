@@ -114,3 +114,29 @@ test('one entry for each month is drafted and listed for the ledger', async () =
     headers: { cookie, origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }), env, ctx)).status, 404);
   if (FX.out) writeFileSync(FX.out, last);
 });
+
+test('OD-115: Home shows the same sums as this page for one fiscal year, and each of its buttons works for that year', async () => {
+  const home = async (query = '') => answer(await worker.fetch(new Request(`${ORIGIN}/app/?company=${FX.a}${query}`, { headers: { cookie } }), env, ctx), 200);
+  const costs = await page('?year=2026');
+  const rows = costs.slice(costs.indexOf('id="documents"')).match(/<tr><td>[^]*?<\/tr>/g).map((r) => [...r.matchAll(/<td[^>]*>([^]*?)<\/td>/g)].map((m) => m[1]));
+  const cents = (x) => Number(x.replaceAll(',', '').replace('.', ''));
+  const sum = (names) => rows.filter((r) => names.includes(r[1]) && r[6]).reduce((n, r) => n + cents(r[6]), 0);
+  const area = (t, name) => t.match(new RegExp(`<article class="card" id="area-${name}">[^]*?</article>`))[0];
+  let t = await home('&end=2026-12-31');
+  assert.ok(t.includes('<strong>Fiscal year to 2026-12-31</strong>'), 'the fixture has this fiscal year');
+  const shown = (name) => cents(area(t, name).match(/<dt>Company part<\/dt><dd translate="no">([0-9.,]+) CAD/)[1]);
+  assert.equal(shown('office'), sum(['Rent', 'Electricity', 'Gas or heating', 'Water', 'Internet', 'Home insurance', 'Another cost of the home']));
+  assert.equal(shown('vehicle'), sum(['Vehicle allowance', 'Tolls', 'Parking', 'Fuel, repair or insurance']));
+  assert.ok(shown('office') > 0 && shown('vehicle') > 0);
+  // every button of the six areas, as the browser sends it
+  const texts = {};
+  for (const [name, action] of [['costs', 'check'], ['invoices', 'check'], ['cpa', 'package'], ['registers', 'report']]) texts[name] = said(await send(await home('&end=2026-12-31'), action, undefined, 200, name));
+  assert.match(texts.costs, /^Checked: \d+ invoices/);
+  assert.match(texts.invoices, /^Checked: \d+ invoices/);
+  assert.equal(texts.cpa, 'The CPA package is ordered. Every paper is written again where something changed.');
+  assert.match(texts.registers, /^(Reports being written to Google Drive: \d+\.|Nothing changed since the last reports\.)/);
+  t = await home('&end=2026-12-31');
+  assert.ok(!t.includes('action="/app/cpa/package"') && /reports? (is|are) being written|No report of this fiscal year yet/.test(area(t, 'reports')));
+  // an address with something else shows the year at the top of the page
+  assert.ok((await home('&end=x')).includes('<strong>Fiscal year to '));
+});

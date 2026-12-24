@@ -75,8 +75,11 @@ export function windowsHtml(cid, list, current) {
   }).join('')}</div>`;
 }
 
+// the fiscal year the page is about: the open one, else the first of the list
+export const yearOf = (d) => d.years.find((y) => y.status === 'OPEN') ?? d.years[0];
+
 export function heroHtml(c, d, list, current, now) {
-  const year = d.years.find((y) => y.status === 'OPEN') ?? d.years[0];
+  const year = yearOf(d);
   const n = list.length;
   return { title: `<span>${greeting(now)} </span><span>${n ? `${n} ${plural(n, 'thing waits', 'things wait')} for you.` : 'Nothing waits for you.'}</span>`,
     html: `<p class="sub">${own(c.legal_name, 'b')} <span>${year ? `Year to ${e(year.end)}, ${e(words(year.status).toLowerCase())}.` : 'No fiscal year is set yet.'}</span> `
@@ -89,9 +92,9 @@ export const turn = (say, body = '', id = '') => `<section class="turn"${id ? ` 
 
 // Work that an AI host does: the words to give it, ready to copy, and the way to Claude and ChatGPT. The text is never
 // put into the address of the other site: the user pastes it there.
-export function handover(text, data = false) {
-  return `<div class="hand"><blockquote id="hand"${data ? ' translate="no"' : ''}>${e(text)}</blockquote><div class="row">`
-    + `<button type="button" class="quiet" data-copy="hand" hidden>${icon('copy')}<span>Copy</span></button>`
+export function handover(text, data = false, id = 'hand') {
+  return `<div class="hand"><blockquote id="${id}"${data ? ' translate="no"' : ''}>${e(text)}</blockquote><div class="row">`
+    + `<button type="button" class="quiet" data-copy="${id}" hidden>${icon('copy')}<span>Copy</span></button>`
     + '<a class="button quiet" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer" translate="no">Claude</a>'
     + '<a class="button quiet" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" translate="no">ChatGPT</a></div></div>';
 }
@@ -258,7 +261,7 @@ export function homeHtml({ c, d, list, current, x, csrf, q, foot }) {
     + `${form('bar')}<input type="text" name="q" maxlength="300" autocomplete="off" aria-label="Your question" placeholder="Ask about the books of this company">`
     + `<button name="ask" value="free" class="send" aria-label="Send">${icon('send')}</button></form>`
     + '<small>Answered by fixed rules from your records; no AI model reads this page.</small></div>';
-  return `<div class="desk${current?.key === 'readings' ? ' full' : ''}"><div class="flow">${work}${said}${ask}</div><aside class="facts">${factsHtml(`/app/c/${e(cid)}`, d)}${foot}</aside></div>`
+  return `<div class="desk${current?.key === 'readings' ? ' full' : ''}"><div class="flow">${work}${x.areas ?? ''}${said}${ask}</div><aside class="facts">${factsHtml(`/app/c/${e(cid)}`, d)}${foot}</aside></div>`
     + '<script type="module" src="/app/assets/home.js"></script>';
 }
 

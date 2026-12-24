@@ -6,8 +6,8 @@ import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, when, words } from './look.js';
 import { LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text } from './invoice_view.js';
 
-const HOME = { RENT: 'Rent', ELECTRICITY: 'Electricity', GAS: 'Gas or heating', WATER: 'Water', INTERNET: 'Internet', HOME_INSURANCE: 'Home insurance', OTHER_UTILITY: 'Another cost of the home' };
-const CAR = { ALLOWANCE: 'Vehicle allowance', TOLL: 'Tolls', PARKING: 'Parking', VEHICLE_COST: 'Fuel, repair or insurance' };
+export const HOME = { RENT: 'Rent', ELECTRICITY: 'Electricity', GAS: 'Gas or heating', WATER: 'Water', INTERNET: 'Internet', HOME_INSURANCE: 'Home insurance', OTHER_UTILITY: 'Another cost of the home' };
+export const CAR = { ALLOWANCE: 'Vehicle allowance', TOLL: 'Tolls', PARKING: 'Parking', VEHICLE_COST: 'Fuel, repair or insurance' };
 const NAME = { ...HOME, ...CAR };
 const PAYER = [['OWNER', 'The owner, for the company'], ['COMPANY', 'The company']];
 const AREA = [['BUSINESS', 'Business only'], ['SHARED', 'Partly business'], ['PERSONAL', 'Private']];

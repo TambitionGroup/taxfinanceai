@@ -133,7 +133,7 @@ def test_the_look_of_the_web_views_is_readable(node_env):
 def test_the_home_page_and_the_settings_check(node_env):
     """OD-078, UL-031: one company on one screen; every message of the Settings form at its field"""
     out = run_node(node_env, "test/home_view.test.mjs", "test/settings_check.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 15" in out, out[-2000:]
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 20" in out, out[-2000:]
 
 
 def test_the_two_languages_of_the_web_views(node_env):

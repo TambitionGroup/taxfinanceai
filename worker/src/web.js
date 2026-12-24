@@ -7,7 +7,8 @@
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
 import { LOOKS, frame, icon, lookAsset, money, notice, words } from './look.js';
-import { heroHtml, homeHtml, homeScript, matters } from './home_view.js';
+import { heroHtml, homeHtml, homeScript, matters, yearOf } from './home_view.js';
+import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
 import { LANGS, formsScript, langOf, localize } from './lang.js';
 import { recordsLocation, refusalText, settingsPage, settingsScript, submitSettings } from './settings_view.js';
@@ -39,7 +40,7 @@ const LOOK_COOKIE = '__Host-tfai_v';
 const LANG_COOKIE = '__Host-tfai_g';
 const choiceCookie = (name, v) => ({ 'set-cookie': `${name}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000` });
 // the page a change of look or language comes back to: a page of this application, else Home
-const BACK = /^\/app\/([a-z0-9/-]*(\?[a-z]+=[a-z0-9-]+)?|\?company=[0-9a-f-]{36}&on=[a-z]+)$/i;
+const BACK = /^\/app\/([a-z0-9/-]*(\?[a-z]+=[a-z0-9-]+)?|\?company=[0-9a-f-]{36}&(on=[a-z]+|end=[0-9-]{10}))$/i;
 const backOf = (url) => (BACK.test(url.searchParams.get('back') ?? '') ? url.searchParams.get('back') : '/app/');
 const HEADERS = {
   'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY',
@@ -110,7 +111,7 @@ async function firstCompany(call, live) {
 
 // The Home page of one company (UL-031, OD-110): what the tools answer, the matters in their order, the one asked for
 // (on) or the first, and the answer to a question ({ key, text })
-async function companyHome(call, c, csrf, { on, ask, foot }) {
+async function companyHome(call, c, csrf, { on, end, ask, foot }) {
   const company_id = c.company_id;
   const [n, st, ps, intake, wl, pay] = await Promise.all([waiting(call, company_id), call('settings_get', { company_id }),
     call('proposal_list', { company_id, status: 'PENDING_APPROVAL' }), call('intake_status', { company_id }), call('worklist', { company_id }),
@@ -126,6 +127,11 @@ async function companyHome(call, c, csrf, { on, ask, foot }) {
   const list = matters(d);
   const current = list.find((m) => m.key === on) ?? list[0];
   const x = { exceptions: n.exc, decision: n.dec };
+  // OD-115: the six areas show one fiscal year, the one asked for, else the year at the top of the page
+  const year = years.find((y) => y.end === end) ?? yearOf(d);
+  const [costs, tax, outputs] = year ? await Promise.all([call('cost_list', { company_id, fiscal_year: Number(year.end.slice(0, 4)), period_end: year.end }),
+    call('tax_worksheets', { company_id, fiscal_year: Number(year.end.slice(0, 4)), period_end: year.end }), call('output_list', { company_id, fiscal_year: Number(year.end.slice(0, 4)) })]) : [];
+  x.areas = areasHtml({ c, d, year, costs, tax, outputs, pay, csrf });
   if (current?.key === 'readings') x.record = await call('extraction_get', { company_id, record_id: n.conf.records[0].record_id });
   if (current?.key === 'proposals') {
     const [first, ...more] = d.proposals;
@@ -313,7 +319,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       const foot = `<section>${others ? `<h2>Other companies</h2><ul>${others}</ul>` : ''}<p>${archived
         ? '<a href="/app/">Hide archived companies</a>' : '<a href="/app/?archived=1">Show archived companies</a>'}</p></section>`;
       if (!c) return html('Home', `${top}<p>No company yet. Ask your AI assistant to create one; you then complete its settings here.</p>${foot}`, status);
-      const home = await companyHome(call, c, csrf, { on: url.searchParams.get('on'), ask: note.ask, foot });
+      const home = await companyHome(call, c, csrf, { on: url.searchParams.get('on'), end: url.searchParams.get('end'), ask: note.ask, foot });
       ctx = { ...ctx, company: { id: c.company_id, name: c.legal_name }, counts: home.n, hero: home.hero };
       return html('Home', top + home.body, status, home.headers);
     }

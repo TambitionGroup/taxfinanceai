@@ -69,7 +69,7 @@ const CODES = { 'E-REGISTER-FIELD': 'this value is needed', 'E-INPUT': 'this ent
   'E-OUTPUT-REPORT': 'there is no such report', 'E-OUTPUT-YEAR': 'the settings have no fiscal period, or more than one, that ends in this year' };
 const GAP = { RESOLUTION: 'Resolution missing', CLASS: 'Class of shares missing', DESIGNATION: 'Eligible or not is open' };
 const BASIS = { STATED: 'as entered', LEDGER: 'from the ledger', UNKNOWN: 'not known' };
-const REPORT = [['SHAREHOLDER_ACCOUNTS', '05 Shareholder accounts'], ['DIVIDENDS', '07 Dividends declared and paid'], ['OWNER_PAID', '06 Expenses paid by the owner'], ['LOANS', '04 Loans and leases'], ['FIXED_ASSETS', '01 Fixed asset register'], ['DEFERRALS', '02 Prepaid and accrued amounts'],
+export const REPORT = [['SHAREHOLDER_ACCOUNTS', '05 Shareholder accounts'], ['DIVIDENDS', '07 Dividends declared and paid'], ['OWNER_PAID', '06 Expenses paid by the owner'], ['LOANS', '04 Loans and leases'], ['FIXED_ASSETS', '01 Fixed asset register'], ['DEFERRALS', '02 Prepaid and accrued amounts'],
   ['INVESTMENTS', '03 Investments and slips received'], ['PARTIES', '10 Customers and suppliers'], ['RECURRING_PAYMENTS', '11 Recurring payments'], ['CRA_ACCOUNTS', '13 Accounts with the CRA'], ['RECONCILIATION_SUMMARY', '16 Bank and card reconciliation'], ['FOREIGN_CURRENCY', '18 Foreign currency'],
   ['MONTHLY_RESULTS', '19 Monthly results'], ['CASH_FORECAST', '20 Cash forecast 13 weeks']];
 
