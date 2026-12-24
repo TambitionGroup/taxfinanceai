@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-DEPLOY-R1-003 |
-| Revision | 0.2 (2026-12-23): merge commit entered. 0.1: first text |
-| Status | PROPOSED. Production needs the Owner's authorization of this plan; the choice of 2026-12-23 21:08 UTC covers the correction and its tests only |
+| Revision | 0.3 (2026-12-24): result entered. 0.2 (2026-12-23): merge commit entered. 0.1: first text |
+| Status | EXECUTED by the Owner, reported 2026-12-24 02:18 UTC, and confirmed by the builder through the connector: a list sent as text is read. Deployed, not accepted. The checks between merge and production were waived by the Owner on 2026-12-23 22:10 UTC |
 | Change | Pull request #77: `worker/src/tools.js`. Lists and objects that an AI host sends as text are read back; their types are published (UL-023) |
 | From, to | Worker of `cf7cb65` to `63f58e1`, the merge commit of #77 (merged by the Owner 2026-12-23 22:09 UTC; same tree as its head `6c87267`). Database, schema head 44, configuration, secrets and the agent script stay as they are |
 | Script | `release/R1/fix1.py`; it asks for no password |

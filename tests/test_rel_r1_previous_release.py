@@ -82,7 +82,7 @@ def logged(out):
 def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_runs(
         r0_tree, first_tree, deployed_tree, keys, tmp_path):  # noqa: F811
     old_head, new_head = head_of(deployed_tree), head_of(ROOT)
-    assert (old_head, new_head) == (44, 47)
+    assert (old_head, new_head) == (44, 48)
     # ---- production's history: R0 (here with synthetic records), the upgrades of the two releases since, each with its
     # own script, then the set-up with the deployed release's commands
     inst = r0_world("prv", tmp_path, r0_tree)
@@ -147,7 +147,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     after = inst.state()
     assert (after["schema_head"], after["mode"]) == (new_head, "NORMAL")
     assert set(after["applied"]) - set(state["applied"]) == {"banking.0031_wui_overview", "banking.0032_inbox_folders",
-                                                            "banking.0033_company_setup"}
+                                                            "banking.0033_company_setup", "banking.0034_inbox_private"}
     assert rows(inst) == before and records(inst) == held
     inst.code_root = ROOT
     second = night(inst, code, folder)

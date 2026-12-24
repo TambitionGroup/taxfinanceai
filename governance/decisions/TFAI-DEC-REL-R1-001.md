@@ -99,5 +99,8 @@ The paragraphs above and the next one authorize nothing by themselves; the autho
 | 2026-12-23 22:18 to 23:27 | More information on each page, pictures and icons; layout like a named site; the deep blue look; mainly publicly available pictures of temples and religious subjects | OD-078, OD-081, OD-082; PR #78 |
 | 2026-12-24 02:11 | Merged PR #78 (merge `975a4f9`) | Schema head 45 |
 | 2026-12-24 02:12 | Merged PR #79 (merge `7282127`) | Schema heads 46 and 47 |
+| 2026-12-24 02:18 | Reported that the production step of UL-023 was run | The builder confirmed it through the connector: a list sent as text is now read, and a malformed one is refused with its own code. Production is the database of `cf7cb65` (schema head 44) with the Worker of `63f58e1`: Deployed, not accepted |
+| 2026-12-24 02:18 | A button with three styles; no further review of the styles; the builder decides on the third | OD-083; PR #80 |
+| 2026-12-24 02:21 | Decision card: "no rehearsal, prepare to go live directly" | No QA run and no rollback rehearsal for update 2. Not a production authorization |
 
-Open on 2026-12-24: the Owner's result of the production step of UL-023 is not reported, so production is recorded as `cf7cb65`. Update 2 (`cf7cb65` or `63f58e1` to `7282127`, schema head 44 to 47) has a proposed plan, `release/R1/TFAI_R1_Update2_Deployment_Plan.md`; the Owner was asked whether the QA run and the rollback rehearsal come first. No independent review of PR #77, #78 and #79 was made, and none is claimed. **Update 2 is not authorized.**
+Update 2 (Worker `63f58e1` and database head 44 to schema head 48) has a proposed plan, `release/R1/TFAI_R1_Update2_Deployment_Plan.md`. No independent review of PR #77 to #80 was made, and none is claimed. **Update 2 is not authorized.**

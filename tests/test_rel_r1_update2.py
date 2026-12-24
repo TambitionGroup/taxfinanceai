@@ -28,7 +28,7 @@ class Desk2(Desk):
             toml = toml.replace(f'SCHEMA_HEAD_{k} = "36"', f'SCHEMA_HEAD_{k} = "44"')
         (self.home / "tfai-r1u1/worker/wrangler.production.toml").write_text(toml)
         (self.stub / "head").write_text("44")
-        (self.stub / "next_head").write_text("47")
+        (self.stub / "next_head").write_text("48")
 
     def go(self, stage, typed=""):
         return self.run(stage, typed, script="update2.sh")
@@ -58,17 +58,17 @@ def test_the_script_takes_an_installation_with_records_to_the_release_and_keeps_
     rc, out = desk.go("update", "yes\n")
     assert rc and "U2_STOPPED: production was not changed" in out and inst.state() == state
     rc, out = desk.go("update", "UPDATE\n")
-    assert rc == 0 and "UPGRADE_OK schema_head=47" in out and "U2_OK 20" in out, out
+    assert rc == 0 and "UPGRADE_OK schema_head=48" in out and "U2_OK 20" in out, out
     assert out.count("OK   retained branch: ") == 4 and "FAIL" not in out
     assert out.index("UPGRADE_OK") < out.index("the records are kept: 1 companies") < out.index("Worker deployed")
     after = inst.state()
-    assert (after["schema_head"], after["mode"]) == (47, "NORMAL") and rows(inst) == before and records(inst) == held
+    assert (after["schema_head"], after["mode"]) == (48, "NORMAL") and rows(inst) == before and records(inst) == held
     assert "BACKUP OK" in steps(desk.home / ".tfai-r1u2/upgrade")
     branch = json.loads((desk.stub / "branches.json").read_text())[-1]
     assert (branch["name"], branch["parent_id"], branch["compute"]) == ("pre-r1-update-2", "br-prod", False)
     toml = (desk.home / "tfai-r1u2/worker/wrangler.production.toml").read_text()
     binding = json.loads((desk.home / ".tfai-r1u2/upgrade/binding.json").read_text())
-    assert f'CONTRACT_DIGEST = "{binding["contract_digest"]}"' in toml and 'SCHEMA_HEAD_MAX = "47"' in toml
+    assert f'CONTRACT_DIGEST = "{binding["contract_digest"]}"' in toml and 'SCHEMA_HEAD_MAX = "48"' in toml
     # ---- a second start runs the Worker step only
     rc, out = desk.go("update")
     assert rc == 0 and "only the Worker step runs" in out and "U2_OK" in out and desk.calls().count("branches create") == 1
@@ -85,7 +85,7 @@ def test_a_changed_count_stops_the_script_before_the_worker(desk):
     inv = json.loads(f.read_text().strip().splitlines()[-1])
     inv["business_rows"]["tfai_statement"] += 1
     f.write_text(json.dumps(inv))
-    (desk.stub / "next_head").write_text("47")
+    (desk.stub / "next_head").write_text("48")
     deploys = desk.calls().count("wrangler deploy --config")
     rc, out = desk.go("update")
     assert rc and "U2_FAILED: a count differs" in out and "(tfai_statement)" in out and "U2_OK" not in out, out

@@ -1,4 +1,4 @@
-"""Production update 2 (schema head 44 to 47; pull requests #77, #78 and #79): steps 1 to 5 of
+"""Production update 2 (schema head 44 to 48; pull requests #77 to #80): steps 1 to 5 of
 release/R1/TFAI_R1_Update2_Deployment_Plan.md (TFAI-DEPLOY-R1-004). Run by the Owner, on the Owner's workstation, only after
 the Owner's authorization of the plan:
 
@@ -20,8 +20,8 @@ import tomllib
 
 import update1 as u
 
-RELEASE, OLD = "7282127fc8523c5a2cd9fa2c9494d39eefc486a9", u.RELEASE  # RELEASE: the merge commit of pull request #79
-HEAD, OLD_HEAD = 47, 44
+RELEASE, OLD = "728d48f39d2d556aad7ed4870dd7b76ea635a882", u.RELEASE  # RELEASE: the merge commit of pull request #80
+HEAD, OLD_HEAD = 48, 44
 E = os.environ
 BASE, U2, STATE = u.U1, u.HOME / "tfai-r1u2", u.HOME / ".tfai-r1u2"  # BASE: the checkout of the running version
 UPGRADE, CONFIG, BUILD = STATE / "upgrade", U2 / "worker" / "wrangler.production.toml", STATE / "worker-build"
@@ -125,7 +125,7 @@ def upgrade():
 
 
 def same_rows():
-    """Every count taken under the fence is the same now. The old Worker refuses schema head 47, so nothing wrote meanwhile."""
+    """Every count taken under the fence is the same now. The old Worker refuses schema head 48, so nothing wrote meanwhile."""
     before, now = json.loads((UPGRADE / "inventory.json").read_text(encoding="utf-8").strip().splitlines()[-1]), inventory()
     moved = sorted(t for k in ROWS[1:] for t in set(before[k]) | set(now[k]) if before[k].get(t) != now[k].get(t))
     need(before["companies"] == now["companies"] and not moved,
