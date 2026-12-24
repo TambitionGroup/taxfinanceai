@@ -46,3 +46,9 @@ Builder evidence only, not independent testing. The continuous integration run o
 2. Every other failed test passed when it was run again after the correction. The packet's own tests, the reset, the scope guard, the identifiers, the Worker tests and the lock order passed again at the final content.
 3. Skipped: two tests need a Docker daemon, one needs a readable server log.
 4. NOT_EXECUTED: the run on real Google Drive, Google Docs and Apps Script; the tests use stand-ins for these services.
+
+## 5. Builder review of update 3, round 1 (2026-12-24)
+
+A second model read the six packets of update 3. This is part of the builder's work, not an independent review. Corrected in this packet, each with a test unless it says otherwise:
+
+- The reverse of the migration dropped the requirements the user had written. It now stops with E-REQUIREMENT-HISTORY while there is one.

@@ -49,3 +49,9 @@ Builder evidence only, not independent testing. The continuous integration run o
 | `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers` | It compares the markers of the whole suite and cannot pass when the suite runs in parts | Covered by the continuous integration run, which is one piece |
 
 Time with 410 documents and about 370 postings of one year: the check 2.6 seconds, the list 2.5 seconds.
+
+## 5. Builder review of update 3, round 1 (2026-12-24)
+
+A second model read the six packets of update 3. This is part of the builder's work, not an independent review. Corrected in this packet, each with a test unless it says otherwise:
+
+- **Parts above the invoice.** A second payment of the same customer that belonged to something else was added to an invoice paid in parts, and its value and tax rose above the invoice. A part that takes the sum past the total is now left alone, and money above the total that the user assigned does not raise the value.

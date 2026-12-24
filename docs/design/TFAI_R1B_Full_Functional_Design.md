@@ -308,7 +308,7 @@ A later year waits for `vehicle_rate_set` with a page of canada.ca or of the law
 
 **Rent and allowance.** Nobody issues them each month, so the system makes the document itself: the agreed rent of a month, unless a rent invoice for that month is there, and the allowance of a finished month. Each has a fixed identity by company, kind and month; no month is ever proposed twice.
 
-**Tax.** Home rent is exempt: no credit. The allowance holds 13/113 of tax when at least 90 percent of the kilometres are in Ontario (Excise Tax Act, section 174); otherwise none is computed. Tolls of highway 407 are exempt. Parking takes the tax its receipt shows and nothing when it shows none. Every credit goes through the checks of WP-13; a share of the cost gives the same share of the tax.
+**Tax.** Home rent is exempt: no credit. The allowance holds 13/113 of tax when at least 90 percent of the kilometres are in Ontario (Excise Tax Act, section 174); otherwise 5/105 (CRA, GST/HST Memorandum 9-3). Tolls of highway 407 are exempt. Parking takes the tax its receipt shows and nothing when it shows none. Every credit goes through the checks of WP-13; a share of the cost gives the same share of the tax.
 
 | Problem | When | Answer |
 |---|---|---|

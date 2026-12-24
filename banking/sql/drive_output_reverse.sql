@@ -1,5 +1,14 @@
 -- Reverse of drive_output.sql: the functions as they were at schema head 48. The orders, the requirements and the event log are
 -- dropped with their tables; the files and documents already in the Owner's Google Drive stay where they are.
+SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
+DO $guard$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.tfai_requirement) THEN
+    RAISE EXCEPTION 'E-REQUIREMENT-HISTORY: requirements of the user exist; the WP-12 migration is not reversed';
+  END IF;
+END
+$guard$;
+RESET ROLE;
 DELETE FROM public.tfai_tool WHERE name IN ('output_request', 'output_list', 'requirement_add', 'requirement_change', 'requirement_list',
   'log_add', 'log_correct', 'log_close', 'log_list');
 DROP TRIGGER tfai_audit_event_to_log ON public.tfai_audit_event;

@@ -741,6 +741,25 @@ def test_the_t4_draft_and_the_employee_list_carry_a_place_for_the_number_and_the
     assert everywhere(inst, CIPHER["cipher"]) == ["public.tfai_employee"]
 
 
+@pytest.mark.req("PAY-004")
+@pytest.mark.req("PAY-011")
+def test_the_place_for_a_number_in_the_text_of_a_document_stays_text(pw):
+    """The description of a bank or ledger row can hold anything: in any other report the mark is broken and no cipher goes out."""
+    a, inst = pw["cos"]["A"], pw["inst"]
+    write_all(pw)
+    mark = "{{SIN:" + next(e["employee_id"] for e in status(pw, a)["employees"] if e["code"] == "E001") + "}}"
+    spec = {"title": "Synthetic", "lines": [mark], "notes": [], "trace": [{"figure": "a", "sources": "b", "rule": "c"}],
+            "sheets": [{"name": "Rows", "columns": [{"title": "Text", "type": "TEXT"}], "rows": [["Refund {" + mark + mark]]}]}
+    with psycopg.connect(inst.super_url(), autocommit=True) as c:
+        uid = c.execute("SELECT requested_by_id FROM tfai_output WHERE company_id = %s LIMIT 1", [a["cid"]]).fetchone()[0]
+        got = c.execute("SELECT o.spec, o.spec_sha256 = encode(sha256(convert_to(o.spec::text, 'UTF8')), 'hex') FROM public.tfai_output_order(%s, %s, 'PAYROLL_REGISTER', 2027, '', %s) o",
+                        [a["cid"], uid, json.dumps(spec)]).fetchone()
+    assert "{{SIN:" not in json.dumps(got[0]) and json.dumps(got[0]).count("{ {SIN:") == 3 and got[1] is True
+    o = nxt_output(pw)
+    assert "secrets" not in o and "{{SIN:" not in o["spec"]
+    write_all(pw)
+
+
 # ---------------------------------------------------------------- 10. isolation, questions for the CPA, the way back
 @pytest.mark.req("PAY-009")
 @pytest.mark.req("PAY-001")
@@ -755,6 +774,10 @@ def test_a_related_person_waits_for_the_cpa_and_nothing_of_one_company_is_seen_i
     assert (x["code"], x.get("employee")) == ("E-EMPLOYEE-CPA-QUESTION", "E002")
     do(pw, b, "employee_set", employee_code="E002", effective_from="2027-03-01", ei="INSURABLE", ei_reason="The CPA answered: terms like those of a stranger")
     assert do(pw, b, "payroll_calculate", period_id=pid)["calculated"] == 2
+    # the 0 months of an exemption do not outlive it, also when the page sends them back
+    assert do(pw, b, "employee_set", employee_code="E002", effective_from="2027-06-01", cpp="EXEMPT", cpp_reason="Receives a pension")["record"]["cpp_months"] == 0
+    assert do(pw, b, "employee_set", employee_code="E002", effective_from="2027-07-01", cpp="NORMAL")["record"]["cpp_months"] == 12
+    assert do(pw, b, "employee_set", employee_code="E002", effective_from="2027-08-01", cpp="NORMAL", cpp_months="0")["record"]["cpp_months"] == 12
     # the other company's ids are not found
     ln = line(pw, a, a["p4"])["pay_line_id"]
     for tool, p in (("payroll_calculate", {"period_id": a["p4"]}), ("payroll_reopen", {"period_id": a["p3"], "reason": "x"}), ("payroll_status", {"period_id": a["p1"]}),
@@ -775,6 +798,7 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_a_final_pay_exist
     with psycopg.connect(inst.super_url(), autocommit=True) as c:  # test only: past the immutability triggers
         c.execute("SET session_replication_role = replica")
         c.execute("DELETE FROM tfai_user_decision")
+        c.execute("DELETE FROM tfai_employee")
     inst.sql("UPDATE tfai_pay_line SET state = 'REPLACED' WHERE state IN ('FINAL', 'REOPENED')")
     inst.manage("migrate", "--database", "operator", "banking", "0035_drive_output")
     assert _head(inst) == 49 and inst.sql("SELECT count(*) FROM pg_class WHERE relname LIKE 'tfai_pay%' OR relname LIKE 'tfai_employee%' OR relname LIKE 'tfai_timesheet%'") == [(0,)]

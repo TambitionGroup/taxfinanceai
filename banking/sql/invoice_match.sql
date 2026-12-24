@@ -147,12 +147,14 @@ BEGIN
   FOR r IN
     WITH d AS MATERIALIZED (SELECT *, count(*) OVER (PARTITION BY pkey) AS open FROM jsonb_to_recordset(p_docs) d (id uuid, party text, pkey text, nkey text, issue date, due date, cur text, total bigint, dup boolean, owner_paid boolean)
                              WHERE NOT dup AND NOT owner_paid AND NOT m ? id::text)
-    SELECT d.id AS doc, l.id AS line FROM d JOIN jsonb_to_recordset(p_lines) l (id uuid, date date, descr text, cur text, amt bigint) ON l.cur = d.cur AND l.amt < d.total AND l.date BETWEEN d.issue - 5 AND coalesce(d.due, d.issue) + 180
+    SELECT d.id AS doc, d.total, l.id AS line, l.amt FROM d JOIN jsonb_to_recordset(p_lines) l (id uuid, date date, descr text, cur text, amt bigint) ON l.cur = d.cur AND l.amt < d.total AND l.date BETWEEN d.issue - 5 AND coalesce(d.due, d.issue) + 180
      WHERE NOT l.id = ANY (used) AND (public.tfai_number_in(d.nkey, d.party, l.descr) OR (p_side = 'INCOME' AND d.open = 1 AND public.tfai_party_in(d.party, l.descr, true)))
        AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(p_ans) a (subject text, question text, target text, answer text) WHERE a.subject = 'DOC:' || d.id AND a.question = 'BANK_LINE' AND a.target = l.id::text AND a.answer = 'REJECT')
      ORDER BY d.issue, d.id, l.date, l.id
   LOOP
     CONTINUE WHEN r.line = ANY (used);
+    -- a line that would take the parts past the invoice belongs to something else
+    CONTINUE WHEN r.amt + coalesce((SELECT sum(l.amt) FROM jsonb_to_recordset(p_lines) l (id uuid, amt bigint) WHERE m #> ARRAY[r.doc::text, 'lines'] ? l.id::text), 0) > r.total;
     m := m || jsonb_build_object(r.doc, jsonb_build_object('how', 'PART', 'sure', true, 'lines', coalesce(m #> ARRAY[r.doc::text, 'lines'], '[]'::jsonb) || to_jsonb(r.line)));
     used := used || r.line;
   END LOOP;
@@ -167,8 +169,9 @@ BEGIN
     m := m || jsonb_build_object(r.doc, jsonb_build_object('how', 'AMOUNT', 'sure', false, 'lines', jsonb_build_array(r.line)));
   END LOOP;
   -- what was settled, in the currency of the document and in the company's
-  SELECT coalesce(jsonb_object_agg(q.doc, m -> q.doc || jsonb_build_object('settled', least(q.settled, q.total), 'value', CASE WHEN q.settled >= q.total THEN q.val END, 'last', q.last, 'rows', q.rows)), '{}'::jsonb) INTO m
-    FROM (SELECT d.id::text AS doc, d.total, max(l.date) AS last,
+  SELECT coalesce(jsonb_object_agg(q.doc, m -> q.doc || jsonb_build_object('settled', least(q.settled, q.total), 'value',
+           CASE WHEN q.settled > q.total AND q.known THEN round(q.val * q.total / q.settled) WHEN q.settled >= q.total THEN q.val END, 'last', q.last, 'rows', q.rows)), '{}'::jsonb) INTO m
+    FROM (SELECT d.id::text AS doc, d.total, max(l.date) AS last, bool_and(l.cur = d.cur OR coalesce(l.fcur = d.cur, false)) AS known,
                  CASE WHEN m #> ARRAY[d.id::text, 'part'] IS NOT NULL THEN d.total ELSE sum(CASE WHEN l.cur = d.cur THEN l.amt WHEN l.fcur = d.cur THEN l.famt ELSE d.total END) END AS settled,
                  CASE WHEN m #> ARRAY[d.id::text, 'part'] IS NOT NULL THEN round(sum(l.val::numeric / l.amt * d.total)) ELSE sum(l.val) END AS val,
                  jsonb_agg(jsonb_build_object('id', l.id, 'date', l.date, 'descr', l.descr, 'cur', l.cur, 'amt', l.amt, 'account', l.account, 'account_id', l.account_id) ORDER BY l.date, l.id) AS rows
