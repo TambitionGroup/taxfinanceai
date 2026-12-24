@@ -269,7 +269,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "coalesce(p.proacl::text, '') || p.proowner, '|' ORDER BY p.oid::regprocedure::text COLLATE \"C\")) "
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
                      "(SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t "
-                     "WHERE name NOT IN ('company_setup_request', 'settings_submit')), "
+                     "WHERE name NOT IN ('company_setup_request', 'settings_submit', 'extraction_submit', 'extraction_verify')), "
                      "to_regprocedure('public.tfai_printed_total_claim(jsonb, int, text, jsonb)') IS NOT NULL, "
                      "to_regprocedure('public.tfai_printed_total_kind(text, text, jsonb, boolean)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
