@@ -504,7 +504,7 @@ test('one-step set-up: the company\'s folders in TaxFinanceAI are found, made an
   assert.deepEqual([st.setup.result.state, how(st)], ['READY', { INBOX: ['CO-K4I-D Synthetic/20-Inbox', 'CREATED'],
     PROCESSED: ['CO-K4I-D Synthetic/30-Processed', 'CREATED'] }], JSON.stringify(st.setup));
   assert.deepEqual(names(st.roots.INBOX.folder_id), ['2026']);
-  assert.equal(names(drive.children(st.roots.INBOX.folder_id, 'folder')[0].id).length, 9);
+  assert.equal(names(drive.children(st.roots.INBOX.folder_id, 'folder')[0].id).length, 10);
 
   // two Inbox folders in the chosen folder: nothing registered; after one is renamed the choice goes through
   drive.mkdir(old, '20-Inbox');

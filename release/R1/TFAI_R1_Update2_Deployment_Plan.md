@@ -71,7 +71,7 @@ The retained branches and the archives stay until the Owner accepts the release.
 
 ## 6. Builder evidence for the script and the path
 
-Builder evidence, local PostgreSQL 17, synthetic records, 2026-12-24, at the tree of PR #80 head `728d48f` (the release tree when nothing else is merged):
+Builder evidence, local PostgreSQL 17, synthetic records, 2026-12-24, at the tree of PR #80 head `8d9d24a` (the release tree when nothing else is merged):
 
 | Test | Result |
 |---|---|
