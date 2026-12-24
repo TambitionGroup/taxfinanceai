@@ -36,7 +36,7 @@ export function wakeRequestOf(tool, r) {
 
 // WP-12: a tool that may have made a log line, a requirement or a report order; K3 decides whether the agent is woken
 // (tfai_desk_wake: at once for an order or a requirement, else at most once in ten minutes). Reading tools: no.
-const READS = /(^|_)(list|get|status|report|history|trace|preview|candidates|coverage|worklist|instructions|delta|checklist|ontario)$/;
+const READS = /(^|_)(list|get|status|report|history|trace|preview|candidates|coverage|worklist|worksheets|instructions|delta|checklist|ontario)$/;
 export const deskWakeOf = (tool, r) => !!r && r.ok === true && !READS.test(tool);
 
 // One wake-up of one request. query: the tfai_backup login's (text, params) -> rows; fetchImpl: the egress-guarded

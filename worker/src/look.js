@@ -65,6 +65,7 @@ const ICONS = {
   workpapers: '<path d="M4 4.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-1.5H4zM20 4.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-1.5h6z"/>',
   gst: '<path d="M5 19 19 5"/><circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="16.5" r="3"/>',
   calendar: '<path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V8M15.5 3.5V8M8 14h2.5M13.5 14H16M8 17h2.5"/>',
+  cpa: '<path d="M4 8.5h16v11H4zM9 8.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v2.5M4 13h16M12 12v2.5"/>',
   registers: '<path d="M5 3.5h12.5a1.5 1.5 0 0 1 1.5 1.5v15.5H6.5A1.5 1.5 0 0 1 5 19zM5 19a1.5 1.5 0 0 1 1.5-1.5H19M8.5 7.5h7M8.5 11h7"/>',
   costs: '<path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9M9.5 19v-4.5h5V19"/>',
   invoices: '<path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM9 7.5h6M9 11h6M9 14.5h3.5"/>',
@@ -313,6 +314,7 @@ ${more}
 .full .turn:first-child{display:block}.full .turn:first-child>.mark{float:left;margin-right:12px}
 .ask{bottom:61px;margin:auto -16px 0;padding:18px 16px 10px}.chips{margin-inline:-16px;padding-inline:16px}.facts,.desk.full .facts{padding:16px 16px 30px}
 button,.button,input[type=text],input[type=date],select{min-height:44px}.review td{display:block;padding:4px 10px;border:0}.review tr{display:block;border-top:1px solid var(--line);padding:6px 0}.review tr:has(>th:not([colspan])){display:none}.review tr>th[colspan]{display:block;border:0}}
+@media (max-width:760px){table.wide{min-width:680px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark{animation:none}@view-transition{navigation:none}}
 @media print{.side,.tabs,.ask,.save,button,.button{display:none}.shell{display:block}body,main{background:#fff;color:#000}}
 `;
@@ -336,7 +338,7 @@ export function lookAsset(path) {
 
 // ----------------------------------------------------------------------------------------------------- page frame
 const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['confirm', 'Confirmation'], ['exceptions', 'Worklist', 'worklist'],
-  ['decisions', 'Decisions'], ['invoices', 'Invoices'], ['costs', 'Office and vehicle'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['payroll', 'Payroll'], ['workpapers', 'Workpapers']];
+  ['decisions', 'Decisions'], ['invoices', 'Invoices'], ['costs', 'Office and vehicle'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['cpa', 'CPA'], ['payroll', 'Payroll'], ['workpapers', 'Workpapers']];
 const TABS = ['inbox', 'confirm', 'exceptions', 'decisions'];
 
 // the picture behind the title of each page

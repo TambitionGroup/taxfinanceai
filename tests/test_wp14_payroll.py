@@ -6,6 +6,7 @@ Isolated synthetic instance; synthetic people, hours and amounts only. The one s
 import base64
 import hashlib
 import json
+import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal as D
@@ -297,7 +298,8 @@ def test_a_period_orders_one_timesheet_for_each_employee_without_the_number(pw):
     assert no(pw, a, "payroll_period_open", **{**P1, "start_date": "2027-01-10", "end_date": "2027-01-23", "pay_date": "2027-01-29"})["rule"] == "OVERLAP"
     s = sheet(pw, a, "E001", "2027-01-03")
     assert s["layout"] == "FORM" and len(s["sheets"][0]["rows"]) == 14 and s["sheets"][0]["rows"][0][:2] == ["2027-01-03", "Sunday"]
-    assert "Employee E001 Synthetic Worker" in s["lines"] and "286" not in json.dumps(s)
+    text = re.sub(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", "", json.dumps(s))  # a random reference can hold any three digits
+    assert "Employee E001 Synthetic Worker" in s["lines"] and "286" not in text
     p = one(pw, a, a["p1"])
     assert p["state"] == "OPEN" and [t["state"] for t in p["timesheets"]] == ["WAITING", "WAITING"]
     done = write_all(pw)
@@ -821,4 +823,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_a_final_pay_exist
     a = pw["cos"]["A"]
     assert inst.ok(a["owner"], "output_list", company_id=a["cid"])["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 56 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 57 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

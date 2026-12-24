@@ -328,6 +328,35 @@ test('WP-14: an employee number is in the file in the private folder and nowhere
   assert.ok(db1.length && said.includes('{{SIN:') && !/046.?454.?286/.test(said));
 });
 
+test('WP-16: a CSV is one table that no spreadsheet program runs as a formula', () => {
+  const col = (title, type) => ({ title, type });
+  const c = [col('Day', 'DATE'), col('Text', 'TEXT'), col('Debit', 'MONEY')];
+  const csv = Buffer.from(k4.dkCsv_({ sheets: [{ name: 'Rows', columns: c, rows: [['2026-01-02', '=HYPERLINK("x")', -105], ['2026-01-03', 'a, b', null]] },
+    { name: 'Rows 2', columns: c, rows: [['2026-01-04', '-12.50', 123456]] }, { name: 'Notes', columns: [col('Note', 'TEXT')], rows: [['not in the table']] }] }).map((b) => b & 255)).toString('utf8');
+  assert.equal(csv, '\uFEFFDay,Text,Debit\r\n2026-01-02,"\'=HYPERLINK(""x"")",-1.05\r\n2026-01-03,"a, b",\r\n2026-01-04,-12.50,1234.56\r\n');
+});
+
+test('WP-16: the CPA package: its papers, its index, then ZIP files with every member byte for byte', async () => {
+  const pack = async () => (await q("SELECT stage, code, papers, index_id, zips FROM tfai_cpa_package WHERE company_id = $1 ORDER BY requested_at DESC LIMIT 1", [FX.a.cid]))[0];
+  await owner('a', 'cpa_package', { fiscal_year: 2026 });
+  let r;
+  for (let n = 0; n < 5 && !['DONE', 'FAILED'].includes((await pack()).stage); n += 1) { r = run(); await later(); }
+  assert.deepEqual([(await pack()).stage, r.desk.codes], ['DONE', []]);
+  const dir = at('CO-A Synthetic', '40-CPA-Worksheets', '2026');
+  const zips = drive.list(dir).filter((n) => n.endsWith('.zip'));
+  assert.ok(zips.length >= 1);
+  const [z] = await q("SELECT spec, files FROM tfai_output WHERE company_id = $1 AND report = 'CPA_ZIP' AND state = 'WRITTEN' ORDER BY name LIMIT 1", [FX.a.cid]);
+  const inside = readZip(drive.read(dir, z.files[0].name));
+  assert.deepEqual(inside.map((m) => m.name), [...z.spec.members.map((m) => m.path), 'MANIFEST.csv']);
+  z.spec.members.forEach((m, n) => assert.deepEqual([sha256(inside[n].bytes), inside[n].bytes.length], [m.sha256, m.size]));
+  assert.deepEqual(inside.at(-1).bytes.toString('utf8').trim().split('\r\n').slice(1), z.spec.members.map((m) => [m.path, m.size, m.sha256].join(',')));
+  assert.ok(inside[0].name.startsWith('A Index/') && !inside.some((m) => /70-Employee|Employee list/.test(m.name)));
+  // a member that was changed or removed since: nothing is written
+  const spec = { members: [{ ...z.spec.members[0] }] };
+  assert.throws(() => k4.dkZip_({ members: [{ ...spec.members[0], sha256: '0'.repeat(64) }] }, 'x.zip'), (e) => e.code === 'E-PACKAGE-FILE');
+  assert.throws(() => k4.dkZip_({ members: [{ ...spec.members[0], file_id: 'synthGone00001' }] }, 'x.zip'), (e) => e.code === 'E-PACKAGE-FILE');
+});
+
 test('nothing was trashed or removed, and no file name or line reached the script log', () => {
   assert.deepEqual(drive.trashLog.filter((t) => t.trashed && !/^TFAI|^[0-9a-f-]{36}$/.test(t.name)), []);
   assert.ok(logs.length && !logs.some((l) => /Missing documents|Synthetic|the lease/.test(l)));

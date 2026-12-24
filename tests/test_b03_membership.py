@@ -153,6 +153,7 @@ def test_clean_install_security_catalog(fx):
                      "tfai_gst_method", "tfai_gst_return", "tfai_gst_event",  # WP-18 FU-55 to FU-59
                      "tfai_deadline", "tfai_deadline_change", "tfai_calendar_setting", "tfai_todo_section", "tfai_todo_link", "tfai_todo_odd", "tfai_todo_state",  # WP-11 FU-60 to FU-63
                      "tfai_register_entry",  # WP-15 FU-64
+                     "tfai_cpa_package",  # WP-16 FU-78
                      "tfai_recon_rules", "tfai_class_rules", "tfai_line_class",
                         "tfai_line_fx", "tfai_recon_run", "tfai_recon_item", "tfai_recon_member", "tfai_recon_decision",  # WP-05 FU-17
                      "tfai_supplier_document", "tfai_supplier_doc_class", "tfai_supplier_doc_proposal",  # WP-05 FU-19

@@ -1,6 +1,6 @@
 # TFAI-FD-R1B2-001 — Functional design of the remaining R1b functions (supplement to FSD 1.0)
 
-Revision 0.8, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
+Revision 0.9, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
 
 ## 0. Rules for every packet
 
@@ -578,3 +578,103 @@ Both reports are management estimates and are marked so.
 **Problems** are listed once, together: asset or slip or CRA letter without an entry, movement without an answer, amount owed that is due, possible series, dividend without a resolution or designation, income without a slip and the reverse, investment that matures in 30 days, old value, missing value in CAD, supplier without an answer for the T4A.
 
 **Going back.** With an entry in a register or a decision of the user the migration is not reversed (`E-REGISTER-HISTORY`).
+
+## 8. WP-16: 40-CPA-Worksheets, the T2 draft, the CPA package and the archive
+
+Requirements: CLS-002, CLS-003, YIN-011, AR-010 rest, FA-003, FA-006, FA-007, FA-008 and FA-009 rest, SHL-006, SHL-007 rest, TAX-001, TAX-003 to 005, TAX-009 to 011, TAX-016 to 021, TAX-023 and TAX-025. Every paper of this section says "DRAFT - prepared for CPA review - not filed". The system calculates; it decides no status, election, designation or claim. The CPA files.
+
+### FU-73 What the CPA decides, and the rates
+
+**Answers for the tax year** are entries of the registers (FU-64), with the same form, versions, evidence and tools:
+
+| Kind | What it holds |
+|---|---|
+| TAX_YEAR | one per fiscal year: CCPC all year, associated corporations, personal services business, all establishments in Ontario, business limit after assignment, taxable capital, passive income of the group in the year before, active business income when the CPA sets it, losses and donations to use, whether the CPA wants the largest CCA, perfect compliance for instalments |
+| TAX_BALANCE | GRIP, LRIP, eligible and non-eligible RDTOH, CDA, non-capital loss, net capital loss, donations: amount, day, year of origin, and where it comes from |
+| CCA_CLASS | one per class and fiscal year: UCC at the start and the claim, each only if the CPA gives it |
+| TAX_LINE | one per fiscal year, form and line: the filed or assessed amount |
+| ASSOCIATE | associated or related corporation, business number, allocated limit |
+| RETURN | a return or slip set per year: not needed, prepared, filed by the CPA, accepted, rejected, amended |
+
+A balance is final only when its source is the filed return, an assessment or the CPA. An estimate, also of the cost of a class or of a claim, stands as an open question and is not used in the tax calculation.
+
+**Confirmation required.** Without an answer on CCPC, associated corporations, personal services business, establishments and the passive income of the year before, no figure of tax is shown. An associated corporation also needs the allocated business limit. The place says CPA_CONFIRMATION_REQUIRED and names what is missing. The worksheets up to net income for tax purposes do not depend on the status and are shown.
+
+**Rates** are a list with first day, last day, value, source address and the day it was read. A rate that changes inside a tax year is weighted by days. A tax year with a day outside the list is marked UNSUPPORTED: the worksheets are written, the tax is not calculated. The list covers tax years that begin on or after 2022-04-07 and end by 2027-12-31. An establishment outside Ontario is UNSUPPORTED as well.
+
+### FU-74 Trial balance, general ledger and adjusting entries
+
+**Trial balance** at the fiscal year-end from the ledger export of that day, with the GIFI code of each account and whether the code came from the export or from the user, as XLSX, CSV and PDF. Debits equal credits, or the paper says by how much they differ. An export of another day is named with its day and is an open question.
+
+**General ledger detail** by account, as XLSX and CSV: day, description, debit, credit. The rows are split over sheets of 20,000 rows. A year that does not fit in one file (more than 30,000 rows) is not cut: the paper names the export in the evidence part instead.
+
+**Adjusting entries** in two parts: the entries the CPA gave (WP-06), with their state in the ledger, and the proposals of the system: depreciation, prepaid and accrued amounts, office and vehicle costs, invoice corrections. An accrued income and its later settlement stay two facts. A closed year is not changed: a later finding stands as a proposed correction in the year in which it was found.
+
+### FU-75 Capital cost allowance (Schedule 8)
+
+One line per class, and one line per vehicle of class 10.1. The columns follow the schedule: UCC at the start, additions, disposals at no more than cost, the immediate or first-year factor, the half-year rule, the rate, recapture, terminal loss, the claim and the UCC at the end.
+
+**Start.** The UCC the CPA gives, else the end of the year before when it was calculated here, else zero only when no asset of the class is older than the year. Otherwise it is an open question and no claim is worked out for the class.
+
+**Additions** are assets of the register that are available for use in the year. An asset without the day of use is not counted and is listed. An asset without a tax class is listed; the system proposes no class. Classes 13 and 14 follow the life of the lease or right and are left to the CPA, and so are the classes for zero-emission vehicles, manufacturing and energy equipment.
+
+**Rates and factors** belong to the class and to the days of acquisition and first use. A class or a day that the list does not know is listed as unsupported. A measure that is announced but not enacted (2026-09-15, first-year deduction for most property) is named as a question and never applied.
+
+**Claim.** The largest amount, a stated amount up to it, or none, as the answer for the year says; without an answer the largest amount is shown as a proposal. A short tax year is counted by days.
+
+### FU-76 T2 draft, comparison with the filed return
+
+**What applies.** Each schedule is APPLICABLE, NOT_APPLICABLE or UNCERTAIN, with the reason, from the facts of the company: 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 23, 50, 53, 55, 100, 125 and 141, and Ontario 500 and 510. Schedules the system does not know are named as not checked.
+
+**Schedules 100 and 125** are the trial balance by GIFI code, with the entries of the CPA that are not in the ledger yet. Assets equal liabilities and equity with the result of the year, or the difference is shown. An account without a code stands in the list of questions, never in another code.
+
+**Schedule 1** begins with the net result after tax. Added: income tax, book amortization, half of meals and entertainment, donations, book losses, taxable capital gain, recapture. Deducted: book gains, CCA, terminal loss. The tax-only adjustments of the CPA follow with their text. Which GIFI code gives which line is part of the paper.
+
+**Calculation.** Taxable income after the losses, donations and dividends to use, a loss up to the income that is left and donations up to 75% of net income; the federal tax with abatement, small business deduction, general reduction and the refundable tax on investment income; Part IV tax; the dividend refund; the Ontario tax with its small business deduction. The business limit is reduced for a short year, for taxable capital and for passive income; Ontario follows the first two only. Each step is a row with its rule. Instalments and payments come from the entries of the CRA account.
+
+**Filed return.** Lines typed from the filed T2 or read by the AI host and confirmed are compared with the figure calculated here: form, line, filed, calculated, difference and state: EQUAL, ROUNDING (one dollar or less), DIFFERENT, NOT_CALCULATED or NOT_FILED. No difference is hidden and no filed line is changed. An assessment is compared the same way, by its own tax year, never by the day of the letter.
+
+### FU-77 Slips, returns and instalments
+
+**T5 drafts** per calendar year and recipient from dividends that are final (FU-68): boxes 10 to 12 or 24 to 26, type of recipient, summary. The taxable amount and credit are left empty for a corporation. A dividend that is not final gives a line in the open points and no slip. The social insurance number of the recipient is not known to the system and stays a marked empty field for the CPA.
+
+**T4A drafts** per calendar year for suppliers answered YES: box 048, summary. No answer gives an open point. A supplier outside Canada is a question (T4A-NR).
+
+**Register of returns** per year: T2, GST/HST, T4, T4A, T5, T4A-NR and NR4: whether it applies and why, the due day, the draft, and the outcome that the user or the CPA states. Only that answer says "filed".
+
+**Instalments of the next year.** Whether they are required (the federal and the provincial tax are each tested against $3,000, in the year and in the year before; the first tax year, the one of the incorporation, has none), the three bases with their amounts and due days, monthly, and quarterly when the conditions are met. The first two years of tax come from this calculation or the filed lines. The lowest base is not chosen; the CPA chooses.
+
+### FU-78 CPA package
+
+**One action.** "Prepare CPA package" for a company and fiscal year writes every paper of 40-CPA-Worksheets, brings the reports of 50-Corp-Reports that belong to it up to date, then writes the index, and last the ZIP. A paper that is up to date is not written again. The parts:
+
+| Part | Contents |
+|---|---|
+| A Index | contents with version, reason of every absent paper, open questions, coverage, SHA-256 of every file |
+| B Ledger | trial balance, general ledger detail, adjusting entries |
+| C Reconciliations | bank and card, customers and suppliers, shareholder accounts, investments |
+| D Schedules | fixed assets, prepaid and accrued amounts, loans, foreign currency |
+| E T2 draft | worksheets, CCA, comparison with the filed return |
+| F Other returns | register of returns, GST/HST, T4, T4A and T5 drafts |
+| G Next year | instalments and the days of the calendar |
+| H Evidence | index of source documents, and the documents themselves in ZIP files of their own |
+
+**Order and safety.** The step from papers to index to ZIP happens in the database when the agent asks for work. The agent reads each member by its file id, compares its SHA-256 with the record and stops the ZIP when one differs; the next order of the package then writes its own papers anew. Any other file (a timesheet, a payslip, a GST/HST return, a report that only the archive holds, a source document) is put back by the user from its versions in Google Drive. Documents go in byte for byte, by category, up to 40 MB or 100 files in one ZIP; the next ones follow in another. The private employee list is never a member. The T4 drafts hold social insurance numbers, so the index says that the package is for the CPA only.
+
+**Close checklist.** A finished package satisfies the item CPA package of the year (CLS-001), so the year can become CPA_PACKAGE_READY.
+
+**Private.** Files of the folder 26-Timesheet-Payroll are listed, not packed.
+
+**Absent.** A paper that does not apply, has no data or could not be written stands in the index with the reason. The package is never called complete while a paper is missing for want of data.
+
+### FU-79 Archive, page and tools
+
+**A closed year.** Its papers can be written again, but a paper that differs is a new version with its day; the package of the year and the archive keep the earlier one (CLS-002, FA-008).
+
+**Archive of a closed year** on request only, and only when the year has the state FINALIZED. The final papers of 40 and 50, the index and the checksums are copied into one ZIP in 90-Archive/YYYY. Nothing is moved or removed; the originals stay where they are, and the index names them. A later correction makes a new version beside the old one.
+
+**Kept until.** Six years after the end of the last tax year the records relate to. The index names the day for this year and says that share records and papers of long-term property are kept longer.
+
+**Page CPA**, one per company, in English and Chinese: the fiscal year, what is missing, what applies, the figures of the T2 draft in one table, the state of the package with links to the files, and the two buttons. The answers of FU-73 are entered on the page Registers. Fields: F-313 to F-354 of the companion field rule table.
+
+**Tools.** tax_worksheets gives the same to an AI host. cpa_package orders the package or the archive.

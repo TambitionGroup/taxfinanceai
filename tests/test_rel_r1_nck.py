@@ -275,7 +275,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 56 and here[3:5] == (True, False)
+    assert here[0] == 57 and here[3:5] == (True, False)
     back = []
     for _ in range(2):
         res = i.manage("migrate", "--database", "operator", "banking", "0027_rel_r1_rck", check=False)

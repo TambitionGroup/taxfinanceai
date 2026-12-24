@@ -29,6 +29,7 @@
     "register",
     "payroll",
     "invoice_check",
+    "cpa_package",
     "output",
     "signin",
     "signin_user",
@@ -142,6 +143,10 @@
     "invoice_check": {
       "key": "hashtextextended('tfai-invoice-check:' || company, 0)",
       "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month; WP-18: the GST/HST method, the draft of a return, records); before the output lock of the reports it orders"
+    },
+    "cpa_package": {
+      "key": "hashtextextended('tfai-cpa-package:' || company, 0)",
+      "exclusive_by": "tfai_cpa_package_do (WP-16 cpa_package: one open package per fiscal year and type) and tfai_cpa_step (the step from papers to index to ZIP, also when the agent asks for work, company after company in the order of their ids); before the row of the package and before the output lock of the reports it orders"
     },
     "output": {
       "key": "hashtextextended('tfai-output:' || company, 0)",
@@ -449,6 +454,20 @@
       "backup",
       "company_row",
       "register"
+    ],
+    "WP-16 CPA package (tfai_api_call: cpa_package; tfai_output_order inside)": [
+      "backup",
+      "company_row",
+      "cpa_package",
+      "output"
+    ],
+    "WP-16 next step of a CPA package (tfai_agent_call: agent_desk_next; tfai_cpa_step inside, after tfai_intake_bound of every company)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "cpa_package",
+      "output"
     ]
   },
   "boundaries": {
