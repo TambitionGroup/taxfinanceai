@@ -35,7 +35,7 @@ for (const [look, { css, root }] of Object.entries(sheets)) {
     for (const [, name] of css.matchAll(/var\(--([a-z0-9]+)/g)) assert.ok(root[name], name);
     for (const [, url] of css.matchAll(/url\(([^)]+)\)/g)) {
       assert.ok(url.startsWith('/app/assets/'), url);
-      assert.equal(lookAsset(url)?.status, 200, url);
+      assert.equal(lookAsset(url.split('?')[0])?.status, 200, url);
     }
   });
 }

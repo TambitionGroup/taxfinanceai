@@ -107,7 +107,7 @@ export function laterPage(loc) {
 // --------------------------------------------------------------------------------------------------- Confirmation
 export function confirmListHtml(r, cid) {
   if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>` };
-  const rows = r.records.map((x) => `<tr><td><a href="/app/c/${e(cid)}/confirm/${e(x.record_id)}">${e(x.source_name ?? words(x.kind))}</a></td>`
+  const rows = r.records.map((x) => `<tr><td><a href="/app/c/${e(cid)}/confirm/${e(x.record_id)}"${x.source_name ? ' translate="no"' : ''}>${e(x.source_name ?? words(x.kind))}</a></td>`
     + `<td>${e(words(x.kind))}</td><td class="num">${e(x.pending)}</td><td>${e(when(x.created_at))}</td><td>${e(words(String(x.method).replace(/^AI:/, 'AI: ')))}</td></tr>`).join('');
   return {
     status: 200,
@@ -177,7 +177,7 @@ function valueRow(v, rec, csrf, cid, view) {
   const conf = v.confidence !== null && v.confidence !== undefined ? `confidence ${e(v.confidence)}`
     : e(v.confidence_reason ?? '');
   const state = form ? '' : `<strong>${e(words(v.state))}</strong>${v.usable ? ', usable' : ''}${v.rejected_reason ? `<br>${e(v.rejected_reason)}` : ''}`;
-  return `<tr><td>${e(keyText(v.key))}</td><td><strong>${v.present ? e(v.value) : '<em>not present</em>'}</strong>`
+  return `<tr><td>${e(keyText(v.key))}</td><td><strong${v.present ? ' translate="no"' : ''}>${v.present ? e(v.value) : '<em>not present</em>'}</strong>`
     // UL-046: a long number is stored with its last four digits only, so the value differs from the page there
     + `${/\*{4}/.test(String(v.value ?? '')) ? '<br><small>**** stands for the digits before the last four; they are never stored. Compare the rest.</small>' : ''}</td>`
     + `<td>${regionSvg(v.locator)}${regionOf(v.locator) ? '<br>' : ''}${e(locatorText(v.locator))}`
@@ -209,7 +209,7 @@ export function confirmRecordHtml(r, csrf, cid) {
   const left = (rec.values ?? []).filter(pending).length;
   return {
     status: 200,
-    body: `<p><strong>${e(rec.source_name ?? words(rec.kind))}</strong>: ${left ? `${e(left)} ${left === 1 ? 'value waits' : 'values wait'} for your confirmation`
+    body: `<p><strong${rec.source_name ? ' translate="no"' : ''}>${e(rec.source_name ?? words(rec.kind))}</strong>: ${left ? `${e(left)} ${left === 1 ? 'value waits' : 'values wait'} for your confirmation`
       : 'nothing waits for you here'}. `
       + `<a href="/app/c/${e(cid)}/confirm">All readings</a></p>`
       + (lim ? `<p class="notice warn">Limitations of this reading: ${lim}.</p>` : '')
@@ -342,7 +342,7 @@ export function exceptionsHtml(open, disp, counts, wl, cid) {
 // ---------------------------------------------------------------------------------------------------------- Trace
 export function workpapersHtml(r, cid) {
   if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>` };
-  const rows = r.workpapers.map((w) => `<tr><td><a href="/app/c/${e(cid)}/wp/${e(w.workpaper_id)}">${e(w.title)}</a></td>`
+  const rows = r.workpapers.map((w) => `<tr><td><a href="/app/c/${e(cid)}/wp/${e(w.workpaper_id)}" translate="no">${e(w.title)}</a></td>`
     + `<td>${e(w.period_start)} to ${e(w.period_end)}</td><td>${e(words(w.label))}${w.stale ? ', out of date' : ''}</td></tr>`).join('');
   return { status: 200, body: rows ? `<table><tr><th>Workpaper</th><th>Period</th><th>State</th></tr>${rows}</table>`
     : '<p>No workpaper yet. Your AI assistant creates them from the records.</p>' };
@@ -350,12 +350,12 @@ export function workpapersHtml(r, cid) {
 
 export function workpaperHtml(r, cid) {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };
-  const rows = (r.lines ?? []).map((l) => `<tr><td>${e(l.line_no)}</td><td>${e(words(l.category))}</td><td>${e(l.description)}</td>`
+  const rows = (r.lines ?? []).map((l) => `<tr><td>${e(l.line_no)}</td><td>${e(words(l.category))}</td><td translate="no">${e(l.description)}</td>`
     + `<td class="num"><a href="/app/c/${e(cid)}/trace/${e(l.line_id)}">${e(money(l.amount_minor, l.currency))}</a></td>`
     + `<td>${e(words(l.source_type ?? ''))}${l.is_assumption ? ' (assumption)' : ''}</td></tr>`).join('');
   return {
     status: 200,
-    body: `<h2>${e(r.title)}</h2><p>${e(r.period_start)} to ${e(r.period_end)}, ${e(words(r.label))}${r.stale ? ', out of date' : ''}. `
+    body: `<h2 translate="no">${e(r.title)}</h2><p>${e(r.period_start)} to ${e(r.period_end)}, ${e(words(r.label))}${r.stale ? ', out of date' : ''}. `
       + `<a href="/app/c/${e(cid)}/workpapers">All workpapers</a></p>`
       + (rows ? '<table><tr><th>Line</th><th>Category</th><th>Description</th><th class="num">Amount</th>'
         + `<th>Comes from</th></tr>${rows}</table>` : '<p>No line.</p>')
