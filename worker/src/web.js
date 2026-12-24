@@ -19,6 +19,7 @@ import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmList
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost, costsQuery } from './costs_view.js';
 import { gstHtml, gstPost, gstQuery } from './gst_view.js';
+import { calendarHtml, calendarPost } from './calendar_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
 import { payrollHtml, payrollPost, periodHtml } from './payroll_view.js';
 import { decisionInput, decisionRefusal, decisionsHtml } from './decision_view.js';
@@ -108,14 +109,17 @@ async function firstCompany(call, live) {
 // (on) or the first, and the answer to a question ({ key, text })
 async function companyHome(call, c, csrf, { on, ask, foot }) {
   const company_id = c.company_id;
-  const [n, st, ps, intake, wl] = await Promise.all([waiting(call, company_id), call('settings_get', { company_id }),
-    call('proposal_list', { company_id, status: 'PENDING_APPROVAL' }), call('intake_status', { company_id }), call('worklist', { company_id })]);
+  const [n, st, ps, intake, wl, pay] = await Promise.all([waiting(call, company_id), call('settings_get', { company_id }),
+    call('proposal_list', { company_id, status: 'PENDING_APPROVAL' }), call('intake_status', { company_id }), call('worklist', { company_id }),
+    call('payroll_status', { company_id })]);
   if (!wl.ok) return { n, body: notice(`The overview is not available (${wl.code}).`, 'bad') + foot };
   const o = wl.overview;
   // a row with a name of its own shows data; the others show a word of the page
   const years = o.years.map((y) => ({ ...y, rows: y.rows.map((r) => ({ name: r.name ?? YEAR_NAMES[r.kind] ?? words(r.kind), data: !!r.name,
     months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
-  const d = { st, n, docs: o.documents, years, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [] };
+  const d = { st, n, docs: o.documents, years, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
+    // the remittances to the CRA are among the deadlines already
+    deadlines: o.deadlines ?? [], invoices: o.invoices ?? [], payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
   const list = matters(d);
   const current = list.find((m) => m.key === on) ?? list[0];
   const x = { exceptions: n.exc, decision: n.dec };
@@ -148,7 +152,7 @@ function proposalHtml(p, csrf, cid, pid) {
     + `<p>Approval posts nothing; you enter it in the ledger yourself.</p><details><summary>Technical details</summary><p>Content SHA-256 <code>${escapeHtml(p.content_sha256)}</code></p></details>` };
 }
 
-export async function handleWeb(request, { db, env, fetchImpl, origin, wake, seal }) {
+export async function handleWeb(request, { db, env, fetchImpl, origin, wake, seal, sync }) {
   let ctx = {};  // the signed-in user's page frame: the menu, the company shown and what waits in it
   const look = cookieOf(request, LOOK_COOKIE);
   const lang = pageLang(request);
@@ -333,6 +337,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       invoices: path.match(/^\/app\/c\/([^/]+)\/invoices$/),
       costs: path.match(/^\/app\/c\/([^/]+)\/costs$/),
       gst: path.match(/^\/app\/c\/([^/]+)\/gst$/),
+      calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
       trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
     };
     const name = Object.keys(views).find((k) => views[k]);
@@ -375,6 +380,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
     }
     if (name === 'costs') return viewed('Office and vehicle', costsHtml(await call('cost_list', { company_id: cid, ...costsQuery(url) }), csrf, cid));  // WP-17 (FU-51 to FU-54)
     if (name === 'gst') return viewed('GST/HST', gstHtml(await call('gst_list', { company_id: cid, ...gstQuery(url) }), csrf, cid));  // WP-18 (FU-55 to FU-59)
+    if (name === 'calendar') return viewed('Calendar', calendarHtml(await call('calendar_list', { company_id: cid, details: true, all: true }), csrf, cid));  // WP-11 (FU-60 to FU-63)
     if (name === 'workpapers') return viewed('Workpapers', workpapersHtml(await call('workpaper_list', { company_id: cid }), cid));
     if (name === 'wp') return viewed('Workpaper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
@@ -575,6 +581,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
     if (gst) {
       const r = await gstPost(gst[1], form, cid, { call });
       if (r) return show(at('gst'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // WP-11: one form of the Calendar page; "Sync now" runs the sync after K3 took the user's update
+    const cal = path.match(/^\/app\/calendar\/([a-z]+)$/);
+    if (cal) {
+      const r = await calendarPost(cal[1], form, cid, { call, sync });
+      if (r) return r.ok ? done(at('calendar'), r.text) : refused(at('calendar'), r.text);
     }
     // FU-32, R1A2-REV-007: the user's attestation of an entered figure, bound to the trace, value and currency shown
     if (path === '/app/trace/attest') {

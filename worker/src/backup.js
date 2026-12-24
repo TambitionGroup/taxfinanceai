@@ -25,6 +25,7 @@ import { bindingOf } from './db.js';
 import { admitDatabase } from './egress.js';
 import { INTAKE_STATEMENT, INTAKE_TOOLS } from './intake.js';
 import { SIN_SECRET, openSins } from './sin.js';
+import { TODOIST_SECRET } from './todoist.js';
 
 export const SECRET = 'BACKUP_DATABASE_URL';
 export const MAX_BODY = 1024 * 1024;
@@ -67,11 +68,12 @@ export function neonBackupQuery(url, databaseUrl) {
 }
 
 // The environment every other handler receives: the same bindings without the backup login's connection string and
-// without the key of the employees' numbers (WP-14).
+// without the key of the employees' numbers (WP-14) and the token of Todoist (WP-11).
 export function withoutBackupSecret(env) {
   const out = { ...(env ?? {}) };
   delete out[SECRET];
   delete out[SIN_SECRET];
+  delete out[TODOIST_SECRET];
   return out;
 }
 

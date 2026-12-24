@@ -8,6 +8,7 @@ import { FIELD_RULES } from '../src/field_rules.js';
 import { LOOKS, frame } from '../src/look.js';
 import { costLabels, costRefusal } from '../src/costs_view.js';
 import { gstLabels, gstRefusal } from '../src/gst_view.js';
+import { calendarLabels, calendarRefusal } from '../src/calendar_view.js';
 import { invoiceLabels, invoiceRefusal } from '../src/invoice_view.js';
 import { payrollLabels, payrollRefusal } from '../src/payroll_view.js';
 import { settingsCheck } from '../src/settings_check.js';
@@ -105,5 +106,14 @@ test('every label and every refusal of the GST/HST page has its Chinese', () => 
   for (const r of [{ code: 'E-GST-LINE-USED', field: 'line_id', row: 2 }, { code: 'E-GST-NO-DRAFT', field: 'period_end', row: 1 }, { code: 'E-GST-EXCLUDED', field: 'not_excluded' }, { code: 'E-INPUT-AMOUNT', field: 'amount' }, { code: 'E-GST-SETTINGS' }]) {
     const zh = t(`Not done: ${gstRefusal(r)}.`);
     assert.ok(zh && !/[a-z]{3}/.test(zh.replace(/Claude|ChatGPT/g, '')), `${gstRefusal(r)} -> ${zh}`);
+  }
+});
+
+test('every label and every refusal of the Calendar page has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(calendarLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-CALENDAR-STATE', field: 'deadline_id' }, { code: 'E-SETTINGS-NOT-ACCEPTED', field: 'settings' }, { code: 'E-INPUT', field: 'remind_days' }, { code: 'E-INPUT-TEXT', field: 'reason' }]) {
+    const zh = t(`Not done: ${calendarRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh.replace(/Claude|ChatGPT/g, '')), `${calendarRefusal(r)} -> ${zh}`);
   }
 });

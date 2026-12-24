@@ -28,6 +28,7 @@
  "hosts": {
   "accounts.google.com": "Google sign-in (Worker OAuth and the Owner-run Drive login)",
   "api.github.com": "GitHub REST API, GET only, for the admission record checks (Owner-run Operator commands only)",
+  "api.todoist.com": "Todoist API v1 (WP-11, FSD FU-30 (4), D-09): the Worker's daily run and a run the user starts write the tax calendar's deadlines as tasks into the user's own Todoist project TaxFinanceAI and read completions back; tasks are created, changed, commented, closed and opened, never deleted; the token is a Worker secret",
   "chatgpt.com": "A plain link to the user's own AI assistant on the Home page (OD-110), opened by the user's browser; no data is in the link and the Worker never contacts it",
   "claude.ai": "A plain link to the user's own AI assistant on the Home page (OD-110), opened by the user's browser; no data is in the link and the Worker never contacts it",
   "docs.google.com": "The Daily Log link shown by /app/status to the signed-in user's browser; the Worker never fetches it",
@@ -725,6 +726,21 @@
   "gst_record": {
    "effect": "RECORD",
    "note": "WP-18 (FU-55 to FU-59): what the user or the CRA did with a return, or a bank line that shows it; from an AI host a proposal the user confirms"
+  },
+  "calendar_list": {
+   "effect": "READ"
+  },
+  "calendar_update": {
+   "effect": "RECORD",
+   "note": "WP-11 (FU-60 to FU-63): the deadlines worked out again from the accepted settings and the records; nothing is filed or paid"
+  },
+  "calendar_mark": {
+   "effect": "RECORD",
+   "note": "WP-11 (FU-60 to FU-63): a deadline marked as done or opened again by the user; from an AI host a proposal the user confirms"
+  },
+  "calendar_set": {
+   "effect": "CONFIGURE",
+   "note": "WP-11 (FU-60 to FU-63): the days of the reminders and whether the deadlines go to Todoist; from an AI host a proposal the user confirms"
   }
  },
  "worker_routes": {
@@ -1012,6 +1028,17 @@
   "/app/gst/{}": {
    "effect": "RECORD",
    "note": "WP-18 (FU-55 to FU-59): the forms of the GST/HST page, one catalogue tool each through tfai_web_call; nothing is paid, posted or filed"
+  },
+  "/app/c/{}/calendar": {
+   "effect": "READ",
+   "note": "WP-11 (FU-60 to FU-63): the Calendar page of one company (calendar_list)"
+  },
+  "/app/calendar/{}": {
+   "effect": "RECORD",
+   "hosts": [
+    "api.todoist.com"
+   ],
+   "note": "WP-11 (FU-60 to FU-63): the forms of the Calendar page, one catalogue tool each through tfai_web_call, and the button that starts a Todoist run; nothing is paid, posted or filed"
   }
  },
  "harness_routes": {
@@ -1070,6 +1097,14 @@
   "agent-trigger:k4/intake.js:tfaiIntakeRun": {
    "effect": "RECORD",
    "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing; WP-12 (desk.js, at the end of the run and of the nightly backup run): makes the ordered output folders, appends requirement and log lines to its own two kinds of Google Docs, writes the ordered reports as XLSX and PDF and moves the unchanged files of an earlier version of a report into 90-Archive"
+  },
+  "cron:0 10 * * *": {
+   "effect": "RECORD",
+   "note": "WP-11 (FU-61, FU-63; FSD FU-30 (4)): once a day at 10:00 UTC, the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid"
+  },
+  "worker-scheduled:app.js": {
+   "effect": "RECORD",
+   "note": "WP-11 (FU-61, FU-63): the handler of the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid"
   }
  },
  "operator_commands": {
@@ -1251,7 +1286,8 @@
   "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data).",
   "worker_origins": [
    "https://oauth2.googleapis.com",
-   "https://script.google.com"
+   "https://script.google.com",
+   "https://api.todoist.com"
   ]
  },
  "worker_surface": {
@@ -1266,6 +1302,7 @@
     "./look.js: frame, icon",
     "./mcp.js: handleMcp",
     "./sin.js: sealer",
+    "./todoist.js: TODOIST_SECRET, calendarJob",
     "./util.js: escapeHtml",
     "./web.js: handleWeb, pageLang",
     "@cloudflare/workers-oauth-provider: AuthorizationError, OAuthProvider"
@@ -1279,12 +1316,13 @@
     "email": 1,
     "export": 3,
     "fetch": 7,
-    "fetchImpl": 4,
+    "fetchImpl": 5,
     "guardedFetch": 2,
-    "import": 12,
+    "import": 13,
     "pathname": 5,
-    "query": 6,
+    "query": 7,
     "redirect": 5,
+    "scheduled": 1,
     "searchParams": 2,
     "waitUntil": 2
    },
@@ -1304,12 +1342,13 @@
     "./egress.js: admitDatabase",
     "./intake.js: INTAKE_STATEMENT, INTAKE_TOOLS",
     "./sin.js: SIN_SECRET, openSins",
+    "./todoist.js: TODOIST_SECRET",
     "@neondatabase/serverless: neon"
    ],
    "names": {
     "admitDatabase": 2,
     "export": 8,
-    "import": 5,
+    "import": 6,
     "neon": 2,
     "pathname": 1,
     "query": 5
@@ -1351,6 +1390,7 @@
   },
   "egress.js": {
    "literals": [
+    "'https://api.todoist.com'",
     "'https://oauth2.googleapis.com'",
     "'https://script.google.com'",
     "`https://`"
@@ -1594,6 +1634,7 @@
   "web.js": {
    "imports": [
     "./ask.js: CHIPS, answer",
+    "./calendar_view.js: calendarHtml, calendarPost",
     "./costs_view.js: costsHtml, costsPost, costsQuery",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
@@ -1637,7 +1678,7 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 17,
+    "import": 18,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2
@@ -1663,6 +1704,7 @@
     "kv_namespaces",
     "main",
     "name",
+    "triggers",
     "vars"
    ]
   },
@@ -1677,8 +1719,10 @@
   },
   "home_view.js": {
    "imports": [
+    "./calendar_view.js: days, deadlineName",
     "./decision_view.js: decisionsHtml",
     "./look.js: icon, money, when, words",
+    "./payroll_view.js: openHtml, payrollSteps",
     "./review_view.js: confirmRecordHtml",
     "./settings_check.js: settingsCheck",
     "./settings_view.js: fixedPaths, field, impactHtml, keysOf, pathText, valuesOf, withEmpty",
@@ -1699,18 +1743,22 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/calendar`",
     "`/exceptions`",
     "`/inbox\">Open the Inbox page</a></p></section>`",
     "`/inbox`",
     "`/inbox`",
     "`/inbox`",
+    "`/invoices?side=`",
+    "`/payroll`",
+    "`/payroll`",
     "`/settings`",
     "`/settings`"
    ],
    "names": {
     "addEventListener": 3,
     "export": 19,
-    "import": 6
+    "import": 8
    },
    "outbound": [],
    "path_reads": []
@@ -1852,7 +1900,7 @@
     "`/payroll`"
    ],
    "names": {
-    "export": 5,
+    "export": 6,
     "import": 2
    },
    "outbound": [],
@@ -1928,6 +1976,40 @@
     "searchParams": 1
    },
    "outbound": [],
+   "path_reads": []
+  },
+  "calendar_view.js": {
+   "imports": [
+    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
+    "./look.js: icon, when",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/payroll\">Record a remittance on the page Payroll</a></p>`",
+    "`/settings\">Look at the settings</a></p>`"
+   ],
+   "names": {
+    "export": 6,
+    "import": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "todoist.js": {
+   "imports": [],
+   "literals": [
+    "'https://api.todoist.com'",
+    "`/api/v1/`"
+   ],
+   "names": {
+    "export": 6,
+    "fetchImpl": 6,
+    "query": 5,
+    "redirect": 1
+   },
+   "outbound": [
+    "fetchImpl(`` TODOIST `/api/v1/` path ``)"
+   ],
    "path_reads": []
   }
  },

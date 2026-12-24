@@ -777,7 +777,7 @@ describe('UL-023 arguments sent as JSON text', () => {
   const answer = async (name, args) => (await tool(owner, name, { company_id: FX.company_id, ...args })).structuredContent;
   test('the database gives the same answer to the real form and to its JSON text, for every typed argument', async () => {
     const typed = (await rpc(owner, 'tools/list', {})).body.result.tools.filter((t) => t.inputSchema.properties);
-    assert.equal(typed.length, 49);
+    assert.equal(typed.length, 52);
     const sample = { array: [], object: {}, integer: 1, boolean: true };
     for (const t of typed) {
       const args = Object.fromEntries(Object.entries(t.inputSchema.properties).map(([k, p]) => [k, sample[p.type]]));

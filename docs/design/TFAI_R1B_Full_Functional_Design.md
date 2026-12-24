@@ -1,6 +1,6 @@
 # TFAI-FD-R1B2-001 — Functional design of the remaining R1b functions (supplement to FSD 1.0)
 
-Revision 0.6, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
+Revision 0.7, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
 
 ## 0. Rules for every packet
 
@@ -408,3 +408,74 @@ Problems: GST_OVERDUE, GST_DUE, GST_PAYMENT_OPEN, GST_REFUND_WAITING, GST_CHANGE
 **Page.** GST/HST, one page per company in English and Chinese: what to do now, the returns of the year, records and bank lines, account, method, instalments. The fields are F-205 to F-214 of the companion field rule table.
 
 **Going back.** With a method, a draft or a record the migration is not reversed (`E-GST-HISTORY`).
+
+## 6. WP-11: tax calendar, reminders and Todoist
+
+This section details FU-30 of FSD 1.0. Its requirements TAX-026, TAX-027 and TAX-028 and their criteria stay as the acceptance criteria file of FSD 1.0 states them. FU-60 to FU-63 name the parts.
+
+### FU-60 Rules, dates and changes
+
+**Rules.** Seven rules: T2 return, corporate tax balance, corporate tax instalment, GST/HST return and payment, GST/HST instalment, T4 slips, T5 slips. Each has a version, the CRA page, the day the page was changed and the day it was read. A new version names its reason, and only the deadlines of that rule are worked out again.
+
+**Facts.** The accepted settings, the recorded fiscal years, the GST/HST periods and records of WP-18, and the pay runs of WP-14. A fact that is missing gives no date. It is listed as a gap with its field, because a guessed deadline is worse than none.
+
+| Deadline | Day |
+|---|---|
+| T2 return | 6 months after the tax year-end |
+| Corporate tax balance | 2 months after the year-end; 3 months when the corporation is a CCPC, claims the small business deduction, and its taxable income of the year before is within the business limit |
+| Corporate tax instalment | monthly or quarterly as the settings say, a month (a quarter) less a day after the start of the tax year; none in the first tax year of a new corporation |
+| GST/HST return | 1 month after a month or a quarter, 3 months after a year |
+| GST/HST instalment | annual filers only: 1 month after each fiscal quarter, when the settings say so or WP-18 finds a net tax of $3,000 or more |
+| T4, T5 | the last day of February after the calendar year |
+
+A period that ends on the last day of a month gives the last day of a month (guide T4012, chapter 1).
+
+**A day is never moved.** On a weekend day or a holiday the page adds until when the CRA takes it as on time. The day itself stays.
+
+**Window.** Deadlines from today to 15 months ahead. A deadline that does not apply is listed with its reason. Payroll remittances are not deadlines of this calendar (FU-30); the open ones of WP-14 are shown beside it and get the same reminders.
+
+**States.** OPEN, DONE and NOT_APPLICABLE. A deadline is done by the user, by its task in Todoist, or by the record of a filed GST/HST return (`gst_record`). The last one opens again only when that record is taken back (`E-CALENDAR-STATE`). What the user or Todoist closed is not changed by a later calculation.
+
+**Changes.** The database refuses a changed day or state without a line that says old day, new day and reason (`E-CALENDAR-REASON`). Deadlines that the settings do not give any more become NOT_APPLICABLE; nothing is removed.
+
+### FU-61 Daily run and reminders
+
+The Worker runs once a day at 10:00 UTC (5 a.m. in winter and 6 a.m. in summer in Toronto). For each active company with accepted settings the database works out the calendar again and writes the reminders into the Daily Log of the company (FU-39). A company that fails is logged as a fault (`E-CALENDAR`), and the others go on. Then the Todoist sync runs, and the automation agent is woken for the log lines that wait.
+
+**Reminders.** 30, 7 and 1 days before a deadline, or up to six other numbers from 0 to 120, and once when it is late. A later reminder closes the earlier one, and all close when the deadline is done or its day changes. Once a week: decisions that wait for more than two days, and documents that an ended period lacks.
+
+### FU-62 Page and tools
+
+**Page Calendar**, one per company, in English and Chinese: what to do now, what the settings and records change, the deadlines with the way each day was worked out, its CRA page and its changes, what is done, what does not apply and why, payroll remittances, reminders and Todoist, and the rules. The fields are F-215 to F-218 of the companion field rule table.
+
+**Home page.** Three matters come with this packet: deadlines and payroll remittances that are late or due within 30 days, the steps of the payroll that wait, and the questions the last check of each invoice side left open. A deadline that is late or due within seven days stands above the documents, a later one below the figures. Nothing is worked out again for the Home page: it shows what the last run stored.
+
+**Tools.** `calendar_list`, `calendar_update`, `calendar_mark` and `calendar_set`. The last two wait for the confirmation of the user when an AI host proposes them.
+
+### FU-63 Todoist
+
+FU-30 (4) of FSD 1.0 applies. The interface is the Todoist API v1: `/sync` for changes, `/projects`, `/sections`, `/tasks` and `/tasks/completed/by_completion_date` for reading.
+
+**Off until the user turns it on**, company by company. The token is the Worker secret `TODOIST_TOKEN`. The database is only told whether there is one.
+
+**Project and section.** The project is called TaxFinanceAI. The sync uses the one with that name or makes it, so F-121 of the field rule table needs no choice. A company has one section, named by its short code (F-012).
+
+**One run.** The run takes the lock `tfai-todoist-sync` and a lease of five minutes. It reads the project, tells the database what is there, receives the changes, sends them and reports the result, at most 60 changes at a time and five times in a run. No database transaction is open while Todoist is asked. The database decides every change; the Worker only carries it.
+
+| What is found | What happens |
+|---|---|
+| no task for an open deadline | a task with the key `TFAI-DL-<id>`, due day, rule and CRA page |
+| the day changed here | the task gets the new day and a comment with old day, new day, reason and source |
+| the day changed in Todoist | it is set back, with a comment that TaxFinanceAI keeps the day |
+| the task was completed in Todoist | the deadline is DONE |
+| the task was opened again in Todoist | the deadline is OPEN again |
+| the deadline is done or does not apply any more | a comment, then the task is closed |
+| the user removed the task of an open deadline | a new one is made |
+| a second task with the same key | the oldest stays; the other gets the comment "duplicate of <id>; not used" and is shown on the page |
+| a task of another company in this section | shown on the page, never changed |
+
+**Lost answers.** A new task keeps its command number until its outcome is known, and Todoist does not carry out the same number twice. The next run reads back whether the task is there before it asks again.
+
+**Faults.** `SYNC_FAILED` with NO_TOKEN, AUTH, RATE_LIMIT, NETWORK, UNKNOWN_OUTCOME or REFUSED goes into the Daily Log of the installation and closes itself with the next complete run. The deadlines here are never affected.
+
+**Going back.** With a calendar setting, a deadline marked as done, a Todoist task or a decision of the user the migration is not reversed (`E-CALENDAR-HISTORY`). Deadlines that were only worked out are no history.

@@ -21,6 +21,9 @@ const O = { type: 'object' };
 const N = { type: 'integer' };
 const B = { type: 'boolean' };
 const TYPED = {
+  calendar_list: { details: B, all: B },
+  calendar_mark: { deadline_id: N, done: B },
+  calendar_set: { remind_days: { type: 'array', items: N }, todoist: B },
   checklist_ontario: { facts: O, invoices: L, payees: L },
   classification_rule_set: { rules: L },
   cost_entry: { fiscal_year: N, months: T, accounts: O },

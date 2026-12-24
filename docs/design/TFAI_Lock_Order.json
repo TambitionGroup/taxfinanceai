@@ -19,6 +19,8 @@
     "intake_request",
     "agent_binding",
     "root_request",
+    "todoist_sync",
+    "calendar",
     "requirement",
     "intake_file",
     "derivation",
@@ -139,6 +141,14 @@
     "output": {
       "key": "hashtextextended('tfai-output:' || company, 0)",
       "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company)"
+    },
+    "todoist_sync": {
+      "key": "hashtextextended('tfai-todoist-sync', 0)",
+      "exclusive_by": "tfai_calendar_step (WP-11, FSD FU-30 (4): BEGIN, PLAN, RESULT and FAILED of a Todoist run; pg_try_advisory_xact_lock, a step that finds it taken answers BUSY and writes nothing; between the steps the lease in tfai_todo_state holds the run)"
+    },
+    "calendar": {
+      "key": "hashtextextended('tfai-calendar:' || company, 0)",
+      "exclusive_by": "tfai_calendar_refresh, tfai_calendar_mark_do and the PLAN step of a Todoist run (WP-11: the deadlines of one company); a run over all companies takes them in the order of the company ids"
     },
     "requirement": {
       "key": "hashtextextended('tfai-requirement:', 0)",
@@ -415,6 +425,20 @@
       "company_row",
       "invoice_check",
       "output"
+    ],
+    "WP-11 tax calendar (tfai_api_call: calendar_update, calendar_mark)": [
+      "backup",
+      "company_row",
+      "calendar"
+    ],
+    "WP-11 daily run (tfai_bk.calendar_step TICK: every company in the order of its id)": [
+      "backup",
+      "calendar"
+    ],
+    "WP-11 step of a Todoist run (tfai_bk.calendar_step BEGIN, PLAN, RESULT, FAILED; no transaction is open while Todoist is asked)": [
+      "backup",
+      "todoist_sync",
+      "calendar"
     ]
   },
   "boundaries": {

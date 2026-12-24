@@ -168,6 +168,8 @@ def iw(tmp_path_factory, bootstrapped):
 def test_one_command_registers_checks_and_reconciles_the_expense_invoices(iw):
     w = iw
     r = run(w, "EXPENSE")
+    # the Home page counts them without a new check (FU-62)
+    assert {"side": "EXPENSE", "fiscal_year": Y, "problems": len(r["problems"])} in web(w, "worklist")["overview"]["invoices"]
     assert problems(r) == [
         ("ASSET_OR_EXPENSE", "Maple Computers", "M-300"), ("DUPLICATE", "Northwind Office Supply", "R-1001"), ("LEDGER_DIFFERENCE", "Granite Legal LLP", "INV-77"),
         ("LEDGER_MISSING", "Harbour Hardware", "H-5"), ("LEDGER_MISSING", "Upper Signs", "U-1"), ("LEDGER_ONLY", "Mystery vendor", ""), ("NO_BUYER", "Granite Legal LLP", "INV-77"),
@@ -409,4 +411,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     bk = iw["bk"]
     assert inst.ok(bk.owner, "output_list", company_id=bk.cid)["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 53 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 54 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

@@ -117,7 +117,7 @@ const OPEN_TEXT = {
   CALCULATE: 'Calculate the pay', CALCULATE_AGAIN: 'Something changed: calculate the pay again', PAYSLIP_DIFFERENT: 'The pay slip put back differs from the calculation',
   PAYSLIP_WAITING: 'Pay the employee, then put the pay slip back into the Inbox folder 26', REMITTANCE_LATE: 'A remittance to the CRA is late, or its bank line is not matched yet', REMITTANCE_DUE: 'A remittance to the CRA is due soon',
 };
-function openHtml(ctx, open) {
+export function openHtml(ctx, open) {
   if (!open.length) return '<p>Nothing waits for you.</p>';
   return `<ol class="steps">${open.map((x) => {
     const to = x.period_id ? `${ctx.at}/${x.period_id}` : `${ctx.at}#${x.code.startsWith('REMITTANCE') ? 'remittances' : x.code.includes('RATES') ? 'rates' : 'employees'}`;
