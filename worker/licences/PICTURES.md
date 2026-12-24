@@ -13,3 +13,7 @@ marked as public domain on its Wikimedia Commons page (read 2026-12-23). No pict
 Photographs and artwork owned by The Church of Jesus Christ of Latter-day Saints are not used: its permissions page
 (https://permissions.churchofjesuschrist.org/, read 2026-12-23) allows personal, non-commercial and Church use without a
 request and asks for a permission request for use in a product or project.
+
+## Look 3, "Autumn town" (`worker/src/town_pictures.js`)
+
+`town`, `harvest`, `lake`, `street` and `bridge` are original drawings of this project, made as vector drawings by `tools/pictures/autumn_town.mjs` and turned into WebP files by `tools/pictures/render.mjs`. They contain no brand, no text and no part of another picture. The Owner gave a picture for its mood and colours only; it is not in the repository and nothing was copied from it. Licence: that of the repository.

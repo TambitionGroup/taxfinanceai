@@ -6,7 +6,7 @@
 // checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
-import { frame, icon, lookAsset, money, notice, when, words } from './look.js';
+import { LOOKS, frame, icon, lookAsset, money, notice, when, words } from './look.js';
 import { companyHtml, figuresHtml } from './home_view.js';
 import { recordsLocation, refusalText, settingsPage, settingsScript, submitSettings } from './settings_view.js';
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
@@ -23,6 +23,8 @@ const COOKIE = '__Host-tfai_s';
 // is SameSite=Lax because Google's redirect back to /app/callback is a cross-site top-level navigation.
 const LOGIN_COOKIE = '__Host-tfai_l';
 const SESSION_SECONDS = 8 * 3600;
+// OD-083: the look the user picked, 1, 2 or 3, kept in this browser for a year; no company data and no identity
+const LOOK_COOKIE = '__Host-tfai_v';
 const HEADERS = {
   'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
@@ -123,7 +125,9 @@ function proposalHtml(p, csrf, cid, pid) {
 
 export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
   let ctx = {};  // the signed-in user's page frame: the menu, the company shown and what waits in it
-  const html = (title, body, status = 200, extra = {}) => page(title, body, status, extra, ctx);
+  const look = cookieOf(request, LOOK_COOKIE);
+  let here = '/app/';  // the page a change of the look comes back to
+  const html = (title, body, status = 200, extra = {}) => page(title, body, status, extra, { ...ctx, look, here });
   const url = new URL(request.url);
   const path = url.pathname;
   if (request.method === 'GET' && path === '/app/signin') {
@@ -158,7 +162,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     const h = new Headers(HEADERS);
     h.append('set-cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}`);
     h.append('set-cookie', clearLogin);
-    return new Response(frame('Signed in', '<p><a href="/app/">Continue to TaxFinanceAI</a></p>')
+    return new Response(frame('Signed in', '<p><a href="/app/">Continue to TaxFinanceAI</a></p>', { look })
       .replace('</title>', '</title><meta http-equiv="refresh" content="0;url=/app/">'), { status: 200, headers: h });
   }
 
@@ -211,6 +215,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
   // nobody has to find the way back (UL-035): note = { text, kind: ok | bad, status, entry }
   const show = async (path, note = {}, url = new URL(origin)) => {
     const status = note.status ?? 200;
+    here = path + url.search;
     const top = notice(note.text, note.kind ?? 'ok');
     const owned = async (cid, view, archived = false) => {
       const cos = await call('company_list', archived ? { include_archived: true } : {});
@@ -336,6 +341,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     if (path === '/app/signout') {
       await db.webSessionClose(await sha256Hex(token));
       return to('/app/', { 'set-cookie': `${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0` });
+    }
+    if (path === '/app/look') {
+      const v = String(form.get('look') ?? '');
+      const back = url.searchParams.get('back') ?? '';
+      return to(/^\/app\/[a-z0-9/-]*(\?[a-z]+=[a-z0-9-]+)?$/i.test(back) ? back : '/app/', Object.hasOwn(LOOKS, v)
+        ? { 'set-cookie': `${LOOK_COOKIE}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000` } : {});
     }
     if (path === '/app/decide') {
       const decision = form.get('decision');

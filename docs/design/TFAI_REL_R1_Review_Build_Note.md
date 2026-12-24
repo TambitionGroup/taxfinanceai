@@ -517,6 +517,8 @@ The database stays the only judge of the content. The web pages do not use this 
 | UL-042 | Settings showed codes instead of field names, and Save only at the end of the page | Corrected |
 | UL-043 | The Inbox showed Drive ids, tool names and raw times | Corrected: links, words and Toronto time. The folder names of the Owner's layout come with OD-079 |
 | UL-044 | The Status page showed raw times and codes | Corrected |
+| UL-045 | `settings_submit` with a new account refused the submit until the caller made an `account_id`, and no description said so | Corrected with section 23: the tool description says it |
+| UL-046 | A telephone number of a merchant is stored as `****` and four digits, and the user is asked whether the value matches the document | Corrected with section 24: a note beside such a value on the Confirmation page. The masking rule itself is unchanged |
 
 UL-016, UL-020, UL-022 and UL-024 to UL-026 (folders by year and kind, one-step company set-up, refusal text of a reading, GST/HST fiscal year) are not in this change.
 
@@ -565,3 +567,34 @@ UL-016, UL-020, UL-022 and UL-024 to UL-026 (folders by year and kind, one-step 
 **Database** (`banking/sql/company_setup.sql`, migration `banking.0033_company_setup`, with its reverse): one column `setup` on `tfai_intake_request`, one more scope, six functions, four changed functions, one tool. The reverse cancels an open set-up and keeps registered folders. The locks are in `docs/design/TFAI_Lock_Order.json`.
 
 **Tests.** `worker/test/k4_intake.test.mjs` (found, made, registered, each question, another company's folder), `worker/test/intake.test.mjs` (button, choices, wake-up), `tests/test_wui_setup.py` (who may ask, one open set-up, reverse and forward). NOT_EXECUTED: a run on real Google Drive, the Owner's QA run and a rollback rehearsal with this head.
+
+## 23. Payroll folders are left alone (OD-079, schema head 48)
+
+| Field | Value |
+|---|---|
+| Issue | Section 21 registers every folder below the Inbox, also the Owner's timesheet and payroll folder. Its files can carry social insurance numbers, and no function of this release needs them. Two folder names of the Owner's layout were not recognised |
+| Authorization | As section 20. Not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Behaviour.** The agent does not open a folder whose name says payroll, pay stubs, pay slips or timesheets, in any spelling with a space, hyphen, underscore or number in front. It reports the folder itself, and the Inbox page shows it as left alone, not as a failure. A second guard in the database, `tfai_intake_not_private`, refuses the registration of a file listed in such a folder with `E-INTAKE-FOLDER-PAYROLL`. A file with payroll content in another folder is not recognised by its name; keeping it out is the user's step.
+
+**Later releases.** The names are in one function, `tfai_folder_private`, and one expression of the agent, `TFAI_IN.PRIVATE`. A payroll function opens the folder by changing these two; its files then need their own rule for social insurance numbers.
+
+**Folder names.** `CPA-Worksheets` is a CPA report, `CRA-Notices` a CRA report, and `Company-Information` and `Corporate-Documents` are corporation documents. The hint still decides nothing.
+
+**Database** (`banking/sql/inbox_private.sql`, migration `banking.0034_inbox_private`, with its reverse): two functions, five changed functions, one tool description. No table and no stored record changes.
+
+**Tests.** `worker/test/k4_intake.test.mjs`, `tests/test_wui_folders.py`, `tests/test_wp02_intake.py`. NOT_EXECUTED: a run on real Google Drive, the Owner's QA run and a rollback rehearsal with this head.
+
+## 24. A button for the style (OD-083)
+
+| Field | Value |
+|---|---|
+| Authorization | Owner, 2026-12-24 02:18 UTC: one button that offers three styles, 1 the last one with religious pictures, 2 the first one, 3 in the manner of a picture he gave; the builder decides on the third and no review of the styles is needed. Not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Behaviour.** "Style" in the menu opens three names: *Temples, deep blue* (as section 20, the default), *Classical, walnut and gold* (the first look, OD-078, with lighter text and darker buttons because the first version was hard to read) and *Autumn town* (new, own drawings). A press changes every page and returns to the page it was made on. The choice is kept in a cookie of this browser for a year; it is not in the database and not in a backup. The Google sign-in consent page of an AI host keeps look 1.
+
+**Readability.** All three looks pass the same test: text at least 4.5 to 1 on every ground, field edges at least 3 to 1 (`worker/test/look.test.mjs`).
+
+**Scope guard.** One route, `POST /app/look`, with the same origin and form checks as every other form and no database call of its own. The return address must be a path below `/app/`.
