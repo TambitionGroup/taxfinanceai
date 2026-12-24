@@ -704,6 +704,10 @@
    "effect": "CONFIGURE",
    "note": "company_setup_request (OD-080): the same one step from the Inbox page, with the user's choice of a folder or of new folders; then the signed wake-up of the automation agent"
   },
+  "/app/look": {
+   "effect": "CONFIGURE",
+   "note": "OD-083: the look of the pages in this browser, 1, 2 or 3, in a cookie; no database call and no company data"
+  },
   "/app/intake/cancel": {
    "effect": "DECISION",
    "note": "intake_cancel: ends an open intake request; files already registered stay registered"
@@ -1388,7 +1392,7 @@
     "./home_view.js: companyHtml, figuresHtml",
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
-    "./look.js: frame, icon, lookAsset, money, notice, when, words",
+    "./look.js: LOOKS, frame, icon, lookAsset, money, notice, when, words",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
@@ -1398,9 +1402,12 @@
     "'/app/'",
     "'/app/'",
     "'/app/'",
+    "'/app/'",
+    "'/app/'",
     "'/app/callback'",
     "'/app/callback'",
     "'https://docs.google.com'",
+    "/^\\/app\\/[a-z0-9/-]*(\\?[a-z]+=[a-z0-9-]+)?$/",
     "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
     "`/`",
     "`/`",
@@ -1416,7 +1423,7 @@
     "fetchImpl": 2,
     "import": 11,
     "pathname": 2,
-    "searchParams": 4,
+    "searchParams": 5,
     "trace": 2
    },
    "outbound": [],
@@ -1426,6 +1433,7 @@
     "409 ) => show ( path , { text",
     "; const done = ( path , text )",
     "; const refused = ( path , text ,",
+    "?? 200 ; here = path + url .",
     "const asset = lookAsset ( path ) ; if",
     "const show = async ( path , note =",
     "text ) => show ( path , { text"
@@ -1476,22 +1484,24 @@
    "imports": [
     "./fonts.js: FONTS",
     "./pictures.js: PICTURES",
+    "./town_pictures.js: TOWN",
     "./util.js: escapeHtml, e"
    ],
    "literals": [
     "'/app/'",
+    "'/app/'",
     "'/app/status'",
-    "'<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"#7de3f4\" stroke-width=\"1.2\" '",
     "/<\\/table>/",
-    "/^\\/app\\/assets\\/(look\\.css|engraving\\.svg|(garamond-500|sans-400|sans-600)\\.woff2|(temple|tabernacle|sermon|plains|cumorah)\\.webp)$/",
     "`/`",
+    "`/app/assets/look`",
     "`/app/c/`",
     "`/app/c/`",
-    "`/reset`"
+    "`/reset`",
+    "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"`"
    ],
    "names": {
-    "export": 11,
-    "import": 3
+    "export": 13,
+    "import": 4
    },
    "outbound": [],
    "path_reads": []
@@ -1519,6 +1529,15 @@
    "names": {
     "export": 2,
     "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "town_pictures.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 1
    },
    "outbound": [],
    "path_reads": []
@@ -1574,6 +1593,7 @@
     "'/'",
     "'/'",
     "'/'",
+    "'/'",
     "'/agent/v1/'",
     "'/body.pdf'",
     "'/body.txt'",
@@ -1582,6 +1602,7 @@
     "'https://www.googleapis.com/drive/v3/files/'",
     "/(^|\\/)(vbaProject\\.bin|vbaData\\.xml)$/",
     "/(^|\\/)vbaProject\\.bin$/",
+    "/(pay[^a-z\\/]*(roll|stub|slip)|time[^a-z\\/]*sheet)/",
     "/\\/$/",
     "/\\/$/",
     "/\\/$/",

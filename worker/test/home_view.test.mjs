@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { companyHtml, figuresHtml, nextSteps, yearHtml } from '../src/home_view.js';
+import { confirmRecordHtml } from '../src/review_view.js';
 
 const YEAR = { start: '2025-06-10', end: '2026-05-31', status: 'FINALIZED', rows: [{ name: 'Chequing <A>', months: [
   { month: '2025-06', state: 'RECEIVED' }, { month: '2025-07', state: 'MISSING' }, { month: '2026-05', state: 'NOT_DUE' }] }] };
@@ -29,4 +30,10 @@ test('figures and tables show names, amounts and local days, escaped', () => {
   assert.match(figuresHtml('/a', D), /3<\/b>documents, 2 not read/);
   const html = companyHtml('/a', D);
   assert.ok(html.includes('1,234.56 CAD') && html.includes('2026-12-22') && html.includes('&lt;i&gt;x&lt;/i&gt;.pdf'), html);
+});
+
+test('a value with a long number says why it differs from the document (UL-046)', () => {
+  const v = (key, value) => ({ value_id: key, key, value, present: true, state: 'PROPOSED', locator: {} });
+  const { body } = confirmRecordHtml({ ok: true, records: [{ record_id: 'r', values: [v('line.1.description', 'TELCO ****6789'), v('line.2.description', 'RENT')] }] }, 'c', 'i');
+  assert.equal(body.match(/stands for the digits before the last four/g).length, 1);
 });

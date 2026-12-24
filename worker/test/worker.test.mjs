@@ -486,6 +486,28 @@ describe('H-2 §13 web approval application', () => {
     assert.equal((await out({ origin: 'null', 'sec-fetch-site': 'same-origin' })).status, 403, 'Origin null is still refused');
     assert.equal((await out(sameSite)).status, 303, 'the same-origin sign-out works');
   });
+  test('OD-083: the style button sets the look for this browser and comes back to the page', async () => {
+    const { cb } = await webSignIn(FX.owner_sub);
+    const c = cb.headers.getSetCookie()[0].split(';')[0];
+    const page = await (await req('/app/', { headers: { cookie: c } })).text();
+    const csrf = page.match(/name="csrf" value="([^"]+)"/)[1];
+    const pick = (look, back, fields = { csrf }, headers = sameSite) => req(`/app/look?back=${encodeURIComponent(back)}`, { method: 'POST',
+      headers: { cookie: c, ...headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...fields, look }) });
+    const r = await pick('3', `/app/c/${FX.company_id}/settings`);
+    assert.deepEqual([r.status, new URL(r.headers.get('location'), ORIGIN).pathname], [303, `/app/c/${FX.company_id}/settings`]);
+    const set = r.headers.getSetCookie()[0];
+    assert.match(set, /^__Host-tfai_v=3; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000$/);
+    for (const cookies of [`${c}; ${set.split(';')[0]}`, set.split(';')[0]]) {
+      assert.ok((await (await req('/app/', { headers: { cookie: cookies } })).text()).includes('/app/assets/look-3.css'), 'signed in or not');
+    }
+    assert.ok((await (await req('/app/', { headers: { cookie: `${c}; __Host-tfai_v="><b>` } })).text()).includes('/app/assets/look.css"'));
+    for (const back of ['https://evil.example/', '//evil.example', '/app/../x', '/app/a?b=c&d=e', '/token']) {
+      assert.equal(new URL((await pick('2', back)).headers.get('location'), ORIGIN).href, `${ORIGIN}/app/`, back);
+    }
+    assert.deepEqual((await pick('9', '/app/')).headers.getSetCookie(), []);
+    assert.equal((await pick('2', '/app/', { csrf: 'x' })).status, 403);
+    assert.equal((await pick('2', '/app/', { csrf }, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status, 403);
+  });
   test('H2I-B06: a callback in another browser (or without the login cookie) is refused', async () => {
     for (const browser of ['__Host-tfai_l=another-browser', 'unrelated=1']) {
       const { cb } = await webSignIn(FX.owner_sub, { browser });
