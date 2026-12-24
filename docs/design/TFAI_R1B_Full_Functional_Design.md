@@ -529,7 +529,7 @@ What the ledger already booked can be stated with its day; the calculation then 
 
 ### FU-67 Loans and leases (report 04)
 
-A schedule by the stated principal, yearly rate, payment and rhythm: interest of a period is balance times rate over periods per year, the rest is principal, the last payment closes the balance. A stated balance of the lender replaces the calculated one from its day on. The report shows the balance at the start and the end of the year, interest and principal of the year, payments of the next twelve months, and the difference to the ledger account. A credit line has no schedule. A lease without a rate lists its payments only.
+A schedule by the stated principal, yearly rate, payment and rhythm: interest of a period is balance times rate over periods per year, the rest is principal, the last payment closes the balance. A stated balance of the lender replaces the calculated one from its day on. The report shows the balance at the start and the end of the year, interest and principal of the year, payments of the next twelve months, and the difference to the ledger account. A credit line has no schedule. A lease without a rate lists its payments only: interest, principal and balance stay empty. Any other loan without a rate counts as free of interest.
 
 ### FU-68 Shareholders, owner-paid expenses and dividends (reports 05, 06 and 07)
 
@@ -547,9 +547,9 @@ A schedule by the stated principal, yearly rate, payment and rhythm: interest of
 
 ### FU-69 Customers, suppliers and recurring payments (reports 10 and 11)
 
-**Totals per party** for the fiscal year: documents, amount without tax, tax, open, share of the total. A party with more than a quarter of the total is marked.
+**Totals per party** for the fiscal year: documents, amount without tax, tax, open, share of the total. A disputed invoice stays open; one that is written off does not. A party with more than a quarter of the total is marked.
 
-**T4A question.** Per calendar year, suppliers with more than $500 paid, without tax. The CRA asks for a slip (box 048) for services, not for goods, also when the payee is a corporation (pages read 2026-12-24). The system does not know what was a service: the user answers per supplier once. No answer keeps the question open. A payee outside Canada is a question for the CPA (T4A-NR).
+**T4A question.** Per calendar year, suppliers with more than $500 paid, without tax. A payment in part, or in the currency of the invoice, counts for its part of the invoice. The CRA asks for a slip (box 048) for services, not for goods, also when the payee is a corporation (pages read 2026-12-24). The system does not know what was a service: the user answers per supplier once. No answer keeps the question open. A payee outside Canada is a question for the CPA (T4A-NR).
 
 **Recurring payments.** Bank and card lines with the same payee at a steady interval: weekly, every two weeks, monthly, quarterly or yearly, three times or more (yearly: twice). Shown: last amount, change of the price, next expected day, and payments that stopped.
 
@@ -565,7 +565,7 @@ A schedule by the stated principal, yearly rate, payment and rhythm: interest of
 
 **Monthly results.** Income, cost and result by month from the ledger export, by the type of the account, beside the same month of the year before; the bank balance at each month end from the statements. A month outside the export is empty, not zero.
 
-**Forecast.** From today, 13 weeks. Start: the last closing balance of every bank account in CAD with its day; payments due between that day and today are taken as made and stand in the first week. In: open income invoices on their due day, late ones two weeks from now. Out: open supplier bills, recurring payments that no bill covers, payroll remittances, GST/HST that is due, loan payments, dividends with a day of payment, the balance of the corporate income tax with the CRA, and the balance of a card in two weeks. Each amount names its source. A late payment and an unknown amount are assumptions and are listed. Only the fiscal year that holds today has a forecast.
+**Forecast.** From today, 13 weeks. Start: the last closing balance of every bank account in CAD with its day; payments due between that day and today are taken as made and stand in the first week. The day is that of the account the payment comes from, when the statements show it; an account whose statements stopped two months before the others does not count otherwise. In: open income invoices on their due day, late ones two weeks from now. Out: open supplier bills, recurring payments that no bill or loan covers (one open bill covers one payment; a loan covers a series of about its own payment), payroll remittances, GST/HST that is due, loan payments, dividends with a day of payment, the balance of the corporate income tax with the CRA, and the balance of a card in two weeks, less what the bank shows as paid to it since its last statement. Disputed invoices are left out and counted. Each amount names its source. A late payment and an unknown amount are assumptions and are listed. Only the fiscal year that holds today has a forecast.
 
 Both reports are management estimates and are marked so.
 

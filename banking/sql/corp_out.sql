@@ -381,7 +381,7 @@ BEGIN
   -- the value of the invoice check is the settled amount once an invoice is paid; the difference needs the value at the rate of the invoice day
   SELECT coalesce(jsonb_agg(jsonb_build_object('side', q.side, 'd', x, 'paid', p.v, 'value', round((x ->> 'total')::numeric * (x #>> '{rate,rate}')::numeric * 100 / power(10::numeric, c.exponent))) ORDER BY x ->> 'issue', x ->> 'party'), '[]'::jsonb) INTO d
     FROM unnest('{EXPENSE,INCOME}'::text[]) q (side) CROSS JOIN LATERAL jsonb_array_elements((public.tfai_invoice_latest(p_company, q.side, per.id)).result -> 'documents') x
-    CROSS JOIN LATERAL (SELECT CASE WHEN x ->> 'payment' = 'PAID' THEN sum((y ->> 'cad')::bigint) END AS v FROM jsonb_array_elements(x -> 'paid') y) p
+    CROSS JOIN LATERAL (SELECT CASE WHEN x ->> 'payment' = 'PAID' THEN round(sum(y.amount))::bigint END AS v FROM public.tfai_register_paid(x, f) y) p
     LEFT JOIN public.tfai_currency c ON c.code = x ->> 'cur' WHERE x ->> 'cur' <> f AND x ->> 'payment' <> 'NOT_NEEDED';
   IF l = '[]'::jsonb AND d = '[]'::jsonb THEN RETURN NULL; END IF;
   RETURN public.tfai_register_spec(p_company, per, 'Foreign currency', ARRAY['The amount settled on the statement wins over a published rate. A line without a rate is listed; no rate is filled in.', 'An exchange difference is shown for an invoice that is fully paid: a plus is a gain for an invoice you issued and a loss for a bill.'],
@@ -460,7 +460,8 @@ BEGIN
       public.tfai_cost_sheet('Assumptions', 'Assumption:TEXT|Number:INT',
         (SELECT coalesce(jsonb_agg(jsonb_build_array(CASE x ->> 'code' WHEN 'NO_BALANCE' THEN 'A bank account in CAD has no statement: the balance at the start is not known' WHEN 'OLD_BALANCE' THEN 'The last statement of an account is older than 35 days' WHEN 'LATE' THEN 'Late amounts are paid in one week, late invoices of customers in two weeks'
              WHEN 'CARD_IN_TWO_WEEKS' THEN 'The balance of a card is paid in two weeks; its later payments count on the day of the purchase' WHEN 'NOT_CHECKED' THEN 'Invoices whose payment is not checked or not confirmed are left out' WHEN 'FOREIGN_ACCOUNTS' THEN 'Accounts in another currency are left out'
-             WHEN 'FOREIGN_LOANS' THEN 'Loans in another currency are left out' WHEN 'MATURES' THEN 'Investments that mature in this time are left out; they may be renewed' WHEN 'SINCE' THEN 'Payments due between the last statement and today are taken as made; they stand in the first week' ELSE 'The balance of the corporate income tax is paid in one week' END, x -> 'n') ORDER BY n), '[]'::jsonb) FROM jsonb_array_elements(f -> 'assumptions') WITH ORDINALITY z (x, n)))),
+             WHEN 'FOREIGN_LOANS' THEN 'Loans in another currency are left out' WHEN 'MATURES' THEN 'Investments that mature in this time are left out; they may be renewed' WHEN 'SINCE' THEN 'Payments due between the last statement and today are taken as made; they stand in the first week' WHEN 'DISPUTED' THEN 'Disputed invoices are left out'
+             WHEN 'CARD_PAID' THEN 'A payment to a card after its last statement is taken off its balance' ELSE 'The balance of the corporate income tax is paid in one week' END, x -> 'n') ORDER BY n), '[]'::jsonb) FROM jsonb_array_elements(f -> 'assumptions') WITH ORDINALITY z (x, n)))),
     '[{"figure": "Start", "sources": "The last closing balance of each bank account in CAD", "rule": "Functional design R1b, FU-71"},
       {"figure": "In and out", "sources": "Open invoices, recurring payments, payroll, GST/HST, loans, dividends and the CRA account", "rule": "Functional design R1b, FU-71"}]'::jsonb);
 END
@@ -584,7 +585,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_decision_subject_register(uuid, jsonb), public.tfai_register_year_end(uuid, date), public.tfai_register_months(date, date),
   public.tfai_register_ledger(uuid, text, date), public.tfai_register_taken(uuid, jsonb, date), public.tfai_register_asset_year(uuid, jsonb, date, date),
   public.tfai_register_asset_gaps(uuid, uuid), public.tfai_register_deferred(jsonb, date), public.tfai_register_accrued(jsonb, date),
-  public.tfai_register_income_accounts(uuid), public.tfai_register_income(uuid, int), public.tfai_register_schedule(jsonb, date),
+  public.tfai_register_income_accounts(uuid), public.tfai_register_income(uuid, int), public.tfai_register_schedule(jsonb, date), public.tfai_register_paid(jsonb, text),
   public.tfai_register_loan_balance(jsonb, date), public.tfai_register_opening(uuid, jsonb), public.tfai_register_movements(uuid, date),
   public.tfai_register_lots(uuid, uuid, date), public.tfai_register_loan_days(uuid, date, date), public.tfai_register_dividend_gaps(public.tfai_register_entry),
   public.tfai_register_parties(uuid, text, uuid), public.tfai_register_payees(uuid, int), public.tfai_register_rhythm(int[]), public.tfai_register_recurring(uuid, date),

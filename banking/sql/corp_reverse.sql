@@ -113,7 +113,7 @@ DROP FUNCTION
   public.tfai_decision_subject_register(uuid, jsonb), public.tfai_register_year_end(uuid, date), public.tfai_register_months(date, date),
   public.tfai_register_ledger(uuid, text, date), public.tfai_register_taken(uuid, jsonb, date), public.tfai_register_asset_year(uuid, jsonb, date, date),
   public.tfai_register_asset_gaps(uuid, uuid), public.tfai_register_deferred(jsonb, date), public.tfai_register_accrued(jsonb, date),
-  public.tfai_register_income_accounts(uuid), public.tfai_register_income(uuid, int), public.tfai_register_schedule(jsonb, date),
+  public.tfai_register_income_accounts(uuid), public.tfai_register_income(uuid, int), public.tfai_register_schedule(jsonb, date), public.tfai_register_paid(jsonb, text),
   public.tfai_register_loan_balance(jsonb, date), public.tfai_register_opening(uuid, jsonb), public.tfai_register_movements(uuid, date),
   public.tfai_register_lots(uuid, uuid, date), public.tfai_register_loan_days(uuid, date, date), public.tfai_register_dividend_gaps(public.tfai_register_entry),
   public.tfai_register_parties(uuid, text, uuid), public.tfai_register_payees(uuid, int), public.tfai_register_rhythm(int[]), public.tfai_register_recurring(uuid, date),

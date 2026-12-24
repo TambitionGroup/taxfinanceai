@@ -35,6 +35,11 @@
 5. A loan with a changing rate or an irregular payment is followed by stating the balance of the lender again.
 6. The forecast covers accounts in CAD. Balances in another currency are listed and not converted.
 7. No real slip, loan contract or broker statement was used. The tests use invented ones.
+8. Two equal entries (same kind, same values) are kept once. The second needs a note or serial number that makes it different.
+9. The answers to the movements of a shareholder are proposed in the form; saving the form records every proposal that was not changed.
+10. A ledger account typed in an entry is not checked for a social insurance number, as free text is.
+11. With several cards, a payment that names no card is taken off a balance only when it is exactly that balance.
+12. A loan whose day of repayment has passed before it is first entered is shown on the Registers page, but gives no deadline in the calendar.
 
 ## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
 
@@ -46,3 +51,18 @@ Builder evidence only, not independent testing. The continuous integration run o
 |---|---|---|
 | `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers` | It compares the markers of the whole suite and cannot pass when the suite runs in parts | Covered by the continuous integration run, which is one piece |
 | `test_worker.py::test_the_two_languages_of_the_web_views` | The test counted 12 language checks; this packet adds a thirteenth, for the Registers page | Count corrected to 13, run again: passed |
+
+## 5. Corrections after the first review round (2026-12-24)
+
+A second model read the whole difference of this packet inside Claude (not an independent review in the sense of `governance/DEVOPS.md`). Six findings were wrong results, all confirmed in the code and corrected in the same migration, which is not deployed anywhere:
+
+| Finding | Correction |
+|---|---|
+| An invoice in a foreign currency paid in parts counted its whole value for each part (T4A question, exchange difference) | `tfai_register_paid`: each payment counts for its part |
+| The forecast took the balance of a card out again after it was paid | What the bank shows as paid to the card since its statement is taken off |
+| One old account made months of paid items come back in the first week | The day is that of the account the payment comes from; an account that stopped two months before the others does not count otherwise |
+| One open bill, or any loan entry, removed all recurring payments to that party | A bill covers one payment; a loan covers a series of about its own payment |
+| A lease without a rate showed interest of zero and a balance | Payments only |
+| A disputed invoice was shown as not open | It stays open; the forecast leaves it out and says so |
+
+Tests: `test_the_forecast_counts_nothing_twice_and_loses_nothing` (new) and `test_foreign_amounts_have_a_rate_with_its_day_and_a_missing_rate_is_listed` (extended).
