@@ -19,6 +19,7 @@ import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmList
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost, costsQuery } from './costs_view.js';
 import { gstHtml, gstPost, gstQuery } from './gst_view.js';
+import { registerPost, registerQuery, registersHtml } from './register_view.js';
 import { calendarHtml, calendarPost } from './calendar_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
 import { payrollHtml, payrollPost, periodHtml } from './payroll_view.js';
@@ -338,6 +339,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       costs: path.match(/^\/app\/c\/([^/]+)\/costs$/),
       gst: path.match(/^\/app\/c\/([^/]+)\/gst$/),
       calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
+      registers: path.match(/^\/app\/c\/([^/]+)\/registers$/),
       trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
     };
     const name = Object.keys(views).find((k) => views[k]);
@@ -381,6 +383,10 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
     if (name === 'costs') return viewed('Office and vehicle', costsHtml(await call('cost_list', { company_id: cid, ...costsQuery(url) }), csrf, cid));  // WP-17 (FU-51 to FU-54)
     if (name === 'gst') return viewed('GST/HST', gstHtml(await call('gst_list', { company_id: cid, ...gstQuery(url) }), csrf, cid));  // WP-18 (FU-55 to FU-59)
     if (name === 'calendar') return viewed('Calendar', calendarHtml(await call('calendar_list', { company_id: cid, details: true, all: true }), csrf, cid));  // WP-11 (FU-60 to FU-63)
+    if (name === 'registers') {  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
+      const { q, input } = registerQuery(url);
+      return viewed('Registers', registersHtml(await call('register_list', { company_id: cid, ...input }), csrf, cid, q, note.typed ?? null));
+    }
     if (name === 'workpapers') return viewed('Workpapers', workpapersHtml(await call('workpaper_list', { company_id: cid }), cid));
     if (name === 'wp') return viewed('Workpaper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
@@ -581,6 +587,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
     if (gst) {
       const r = await gstPost(gst[1], form, cid, { call });
       if (r) return show(at('gst'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // WP-15: one form of the Registers page; each is one K3 tool of the web channel, which decides
+    const reg = path.match(/^\/app\/registers\/([a-z]+)$/);
+    if (reg) {
+      const r = await registerPost(reg[1], form, cid, { call });
+      if (r) return show(at('registers'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409, typed: r.typed }) }, new URL(r.view, origin));
     }
     // WP-11: one form of the Calendar page; "Sync now" runs the sync after K3 took the user's update
     const cal = path.match(/^\/app\/calendar\/([a-z]+)$/);

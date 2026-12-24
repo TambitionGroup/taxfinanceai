@@ -26,6 +26,7 @@
     "derivation",
     "registry",
     "identity",
+    "register",
     "payroll",
     "invoice_check",
     "output",
@@ -129,6 +130,10 @@
     "root_request": {
       "key": "hashtextextended('tfai-root-request:' || company, 0)",
       "exclusive_by": "tfai_drive_root_request_do (WP-02 drive_root_request: one pending request per company and role); tfai_agent_setup (OD-080, the requests of a set-up), after tfai_intake_bound"
+    },
+    "register": {
+      "key": "hashtextextended('tfai-register:' || company, 0)",
+      "exclusive_by": "tfai_register_set_do (one batch of register entries of one company after the other; WP-15, FU-64)"
     },
     "payroll": {
       "key": "hashtextextended('tfai-payroll:' || company, 0)",
@@ -439,6 +444,11 @@
       "backup",
       "todoist_sync",
       "calendar"
+    ],
+    "WP-15 registers (tfai_api_call: register_set)": [
+      "backup",
+      "company_row",
+      "register"
     ]
   },
   "boundaries": {

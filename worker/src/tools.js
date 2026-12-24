@@ -57,6 +57,8 @@ const TYPED = {
   office_set: { areas: L, kinds: O, rent: O, names: T, accounts: O },
   output_list: { fiscal_year: N },
   output_request: { fiscal_year: N },
+  register_list: { fiscal_year: N, documents: B },
+  register_set: { entries: L },
   payroll_remittance_match: { withdraw: B },
   payroll_status: { year: N },
   payslip_return: { figures: O },

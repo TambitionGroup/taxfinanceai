@@ -61,6 +61,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "office_set", "vehicle_set", "vehicle_rate_set", "mileage_record", "cost_entry", "cost_list",  # WP-17 FU-51 to FU-54 home, vehicle, mileage
     "gst_method_set", "gst_prepare", "gst_record", "gst_list",  # WP-18 FU-55 to FU-59 GST/HST returns
     "calendar_list", "calendar_update", "calendar_mark", "calendar_set",  # WP-11 FU-60 to FU-63 tax calendar
+    "register_set", "register_list",  # WP-15 FU-64 to FU-72 registers and corporate reports
     "extraction_submit", "extraction_confirm", "extraction_get",  # WP-03 FU-3 host-path extraction (INT-015)
     "extraction_verify",  # OD-109 the second reading of a bank or card statement
     "dependency_status",  # WP-03 FU-15 dependency state and impact list

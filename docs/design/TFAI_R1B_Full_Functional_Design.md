@@ -1,6 +1,6 @@
 # TFAI-FD-R1B2-001 — Functional design of the remaining R1b functions (supplement to FSD 1.0)
 
-Revision 0.7, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
+Revision 0.8, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
 
 ## 0. Rules for every packet
 
@@ -479,3 +479,102 @@ FU-30 (4) of FSD 1.0 applies. The interface is the Todoist API v1: `/sync` for c
 **Faults.** `SYNC_FAILED` with NO_TOKEN, AUTH, RATE_LIMIT, NETWORK, UNKNOWN_OUTCOME or REFUSED goes into the Daily Log of the installation and closes itself with the next complete run. The deadlines here are never affected.
 
 **Going back.** With a calendar setting, a deadline marked as done, a Todoist task or a decision of the user the migration is not reversed (`E-CALENDAR-HISTORY`). Deadlines that were only worked out are no history.
+
+## 7. WP-15: registers and the reports of 50-Corp-Reports
+
+Requirements: SHL-001 to 005, 007 to 009 and 011, FA-001 to 006 and 008, INV-001 to 003, 005, 006, 008 and 010 to 012, TAX-004, TAX-012, TAX-020 and TAX-024 in part, PAY-008 rest. The ledger stays the book of record. A register keeps what a ledger cannot say: which asset, which person, which loan, until when, and by which document.
+
+### FU-64 Registers
+
+**One entry** is one fact of one kind with its evidence. An entry is never overwritten: a change is a new version with a reason, and an entry that was wrong is withdrawn, not removed. The same content said twice makes no second version.
+
+| Kind | What it holds |
+|---|---|
+| ASSET | name, category, day and way of acquisition, cost, supplier, in service since, place, serial number, way of book depreciation, tax class as the CPA stated it, ledger account, disposal |
+| DEFERRAL | prepaid cost, accrued cost, deferred or accrued income: party, amount, first and last day it belongs to |
+| INVESTMENT | GIC, term deposit, savings, shares, fund, bond, linked note: institution, account, currency, cost, tax cost, rate, maturity, last value with its day, sale |
+| LOAN | loan, lease, credit line, or money lent: party, principal, rate, payment, first payment, last stated balance |
+| SHAREHOLDER | person or related company, ledger account of that person only, percentage, opening balance, reminder days, days to look for a series |
+| MOVEMENT | what one posting on a shareholder account is |
+| DIVIDEND | declared, paid, recipient, class of shares, amount, designation, resolution |
+| PAYEE | whether a supplier needs a T4A |
+| CRA | assessment, instalment, payment, refund, interest, penalty or balance of the corporate tax or payroll account; GST/HST has its own page (FU-58) |
+| SLIP | a T5, T3, T5008 or other slip the company received: issuer, calendar year, boxes |
+
+**Who confirms.** An AI host reads documents and proposes a batch. The user confirms the batch once. On the page the user enters or corrects an entry directly.
+
+**Checks.** Type, range and length of every field, the fields a kind needs, and the rules between fields: nothing is disposed before it was acquired, a percentage total is at most 100, one ledger account belongs to one shareholder, and a currency other than CAD needs its value in CAD before the entry enters a total in CAD. Money is typed with a decimal point and kept in minor units.
+
+### FU-65 Fixed assets, prepaid and accrued amounts (reports 01 and 02)
+
+**Book depreciation** is a proposal for the CPA. Straight line: (cost less residual value) over the months of life, from the month the asset is in service, none in the month of the disposal. Declining balance: the yearly rate on the book value at the start of the fiscal year, by months in the first and in a short year, never below the residual value. NONE: no depreciation, for example land. Sums are rounded once per fiscal year on the cumulative amount, so the years add up to the total.
+
+What the ledger already booked can be stated with its day; the calculation then goes on from there. Tax depreciation (CCA) is a different figure and stands in the CPA worksheets (WP-16). The register shows only the class that the user or the CPA stated.
+
+**Checks.** A purchase that the invoice check (WP-13) put on an asset account and that no entry names is listed. An asset without an invoice is listed. The cost of the register is compared with the balance of each asset account.
+
+**Prepaid and accrued amounts** are split by days over the period they belong to. The report shows for each entry what belongs to the years before, this year and later, and the entry the CPA may post at year-end.
+
+### FU-66 Investments and slips received (report 03)
+
+**Holdings** at the year-end by currency and type, with cost, value, difference and the day of the value. A value older than the last statement month is marked as old, and never shown as a market price. Cost, book value, tax cost and value stay four figures. A change in value is not income.
+
+**Slips.** Files in 25-Tax-Form are read by the AI host, the user confirms the batch. Boxes follow the CRA pages for the T5 (modified 2025-12-05), T3 (2026-05-12) and T5008 (2026-05-19), read 2026-12-24.
+
+**Comparison** per calendar year of three sources: income boxes of the slips, income posted on the ledger accounts for interest, dividends and investment income, and the receipts on the bank statements that name the issuer. A difference is a question, not a correction. Income without a slip and a slip without income are listed. Banks need not issue a slip for small amounts, so income without a slip is never called an error.
+
+**Fiscal year.** A slip covers a calendar year. For a fiscal year that is not the calendar year its amount is split by days and marked as an estimate; the ledger holds the exact amounts.
+
+**Interest not yet received** on a GIC, term deposit, bond or note is estimated by days from the stated rate, as a question for the CPA. The CPA decides the tax treatment.
+
+### FU-67 Loans and leases (report 04)
+
+A schedule by the stated principal, yearly rate, payment and rhythm: interest of a period is balance times rate over periods per year, the rest is principal, the last payment closes the balance. A stated balance of the lender replaces the calculated one from its day on. The report shows the balance at the start and the end of the year, interest and principal of the year, payments of the next twelve months, and the difference to the ledger account. A credit line has no schedule. A lease without a rate lists its payments only: interest, principal and balance stay empty. It ends with its number of payments or with a stated balance of zero; without either it goes on, and the forecast says so. Any other loan without a rate counts as free of interest.
+
+### FU-68 Shareholders, owner-paid expenses and dividends (reports 05, 06 and 07)
+
+**Account per person.** The movements are the postings on the ledger account of the person, in the order of the days. The balance is what the company owes the person; below zero the person owes the company. Without an exported ledger there is no movement, and the report says so.
+
+**What a movement is.** The nine words of SHL-002. The description gives a proposal; only the user's answer counts, and an open one stays UNRESOLVED.
+
+**Repayment day.** Money that a person owes gets the day "one year after the end of the tax year in which it was advanced" (SHL-011; Income Tax Act 15(2.6)). Every day on which the balance falls below zero, or further below, makes an amount owed with that day. A credit repays the oldest amount first. The CPA confirms the order, the exceptions and any inclusion in income; the report concludes nothing.
+
+**Warnings.** Each open amount is a deadline of the calendar (FU-60) with the reminder days of the person, 90, 30 and 7 when nothing else was set. So it stands on the Home page, in the Daily Log and in Todoist. The task names neither the person nor the amount. A new advance soon after a repayment (30 days, can be changed) of at least half its size is listed as a possible series of loans and repayments. A person who owes the company also gives the question about a deemed interest benefit (SHL-004). A balance the company owes gives no warning.
+
+**Owner-paid expenses.** From the invoice check: receipts paid by the owner, and what was posted and paid back. The amount enters the account of a person through the ledger only.
+
+**Dividends.** Final only with a resolution on file, a declaration day, the recipient, the class, the amount and the designation. What is missing is listed. Each dividend is compared with the ledger and the bank. T5 drafts come with WP-16.
+
+### FU-69 Customers, suppliers and recurring payments (reports 10 and 11)
+
+**Totals per party** for the fiscal year: documents, amount without tax, tax, open, share of the total. A disputed invoice stays open; one that is written off does not. A party with more than a quarter of the total is marked.
+
+**T4A question.** Per calendar year, suppliers with more than $500 paid, without tax. A payment in part, or in the currency of the invoice, counts for its part of the invoice. The CRA asks for a slip (box 048) for services, not for goods, also when the payee is a corporation (pages read 2026-12-24). The system does not know what was a service: the user answers per supplier once. No answer keeps the question open. A payee outside Canada is a question for the CPA (T4A-NR).
+
+**Recurring payments.** Bank and card lines with the same payee at a steady interval: weekly, every two weeks, monthly, quarterly or yearly, three times or more (yearly: twice). Shown: last amount, change of the price, next expected day, and payments that stopped.
+
+### FU-70 CRA accounts, reconciliation, foreign currency (reports 13, 16 and 18)
+
+**CRA accounts.** Corporate income tax from the register, payroll from the pay runs and their payments, GST/HST from FU-58. For each: what was assessed or owed, what was paid, the balance, and the last balance the CRA stated with the difference.
+
+**Reconciliation summary.** Every bank and card account by month: state of the reconciliation, closing balance of the statement and of the ledger, what is unexplained, and months without a statement.
+
+**Foreign currency.** Every bank and card line and every invoice in another currency with its rate, the day and source of the rate, its value in CAD, and the exchange difference. A line without a rate is listed, not filled in.
+
+### FU-71 Monthly results and the 13-week cash forecast (reports 19 and 20)
+
+**Monthly results.** Income, cost and result by month from the ledger export, by the type of the account, beside the same month of the year before; the bank balance at each month end from the statements. A month outside the export is empty, not zero.
+
+**Forecast.** From today, 13 weeks. Start: the last closing balance of every bank account in CAD with its day; payments due between that day and today are taken as made and stand in the first week. The day is that of the account the payment comes from, when the statements show it; an account whose statements stopped two months before the others does not count otherwise. In: open income invoices on their due day, late ones two weeks from now. Out: open supplier bills, recurring payments that no bill or loan covers (one open bill covers one payment of about its amount, a difference of up to half; a loan covers a series of its own payment, with up to 20% on top for HST), payroll remittances, GST/HST that is due, loan payments, dividends with a day of payment, the balance of the corporate income tax with the CRA, and the balance of a card in two weeks, less what the bank shows as paid to it since its last statement. Disputed invoices are left out and counted. Each amount names its source. A late payment and an unknown amount are assumptions and are listed. Only the fiscal year that holds today has a forecast.
+
+Both reports are management estimates and are marked so.
+
+### FU-72 Page, tools and problems
+
+**Page Registers**, one per company, in English and Chinese. For the chosen fiscal year: the open questions first, then one part per kind with its entries and a form for a new one, files in 25-Tax-Form and 29-CRA-Notices that no entry names, and proposals from the invoices. A document is chosen from the files the company already has; files of the payroll folder are not offered. After a refusal the form opens again with what was typed. Fields: F-219 to F-312 of the companion field rule table.
+
+**Tools.** `register_set` takes a batch and waits for the confirmation of the user when an AI host proposes it. `register_list` reads. The reports are ordered with `output_request` like the others.
+
+**Problems** are listed once, together: asset or slip or CRA letter without an entry, movement without an answer, amount owed that is due, possible series, dividend without a resolution or designation, income without a slip and the reverse, investment that matures in 30 days, old value, missing value in CAD, supplier without an answer for the T4A.
+
+**Going back.** With an entry in a register or a decision of the user the migration is not reversed (`E-REGISTER-HISTORY`).
