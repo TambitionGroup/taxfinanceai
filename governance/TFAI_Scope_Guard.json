@@ -1052,6 +1052,7 @@
     "./egress.js: egressFetch, guardedFetch",
     "./google.js: googleIdentity, googleRedirect",
     "./intake.js: sendWake",
+    "./look.js: frame, icon",
     "./mcp.js: handleMcp",
     "./util.js: escapeHtml",
     "./web.js: handleWeb",
@@ -1064,7 +1065,7 @@
     "fetch": 7,
     "fetchImpl": 4,
     "guardedFetch": 2,
-    "import": 9,
+    "import": 10,
     "pathname": 5,
     "query": 6,
     "redirect": 5,
@@ -1118,14 +1119,13 @@
   },
   "decision_view.js": {
    "imports": [
+    "./look.js: facts, icon, when, words",
     "./util.js: escapeHtml, e"
    ],
-   "literals": [
-    "`/decisions\">Back to Decisions</a> · <a href=\"/app/\">Home</a></p>`"
-   ],
+   "literals": [],
    "names": {
     "export": 3,
-    "import": 1
+    "import": 2
    },
    "outbound": [],
    "path_reads": []
@@ -1199,16 +1199,18 @@
     "'/app/intake/bind'",
     "'/app/intake/cancel'",
     "'/app/intake/request'",
-    "`/inbox\">Refresh</a> · <a href=\"/app/\">Back</a></p>`"
+    "`/inbox\">`",
+    "`<a href=\"https://drive.google.com/drive/folders/`"
    ],
    "path_reads": [],
    "outbound": [],
    "imports": [
+    "./look.js: icon, when, words",
     "./util.js: escapeHtml"
    ],
    "names": {
     "export": 2,
-    "import": 1
+    "import": 2
    }
   },
   "index.js": {
@@ -1269,38 +1271,38 @@
    "imports": [
     "./field_check.js: makeFieldCheck, message",
     "./field_rules.js: FIELD_RULES",
+    "./look.js: SCRIPT_HEAD, icon, when, words",
     "./util.js: escapeHtml"
    ],
    "names": {
     "addEventListener": 2,
     "export": 9,
-    "import": 3
+    "import": 4
    }
   },
   "review_view.js": {
    "imports": [
     "./field_check.js: makeFieldCheck",
     "./field_rules.js: FIELD_RULES",
+    "./look.js: SCRIPT_HEAD, icon, money, when, words",
     "./util.js: escapeHtml, e, UUID_RE"
    ],
    "literals": [
     "'https://drive.google.com'",
     "`/`",
-    "`/confirm\">Confirmation</a> · <a href=\"/app/c/`",
-    "`/confirm\">`",
+    "`/`",
+    "`/confirm\">All readings</a></p>`",
     "`/confirm/`",
-    "`/exceptions\">Worklist and exceptions</a> · `",
     "`/file/d/`",
     "`/trace/`",
     "`/workpapers\">All workpapers</a></p>`",
-    "`/workpapers\">Workpapers and trace</a></p>`",
     "`/wp/`",
     "`/wp/`"
    ],
    "names": {
     "addEventListener": 5,
-    "export": 19,
-    "import": 3,
+    "export": 20,
+    "import": 4,
     "trace": 1
    },
    "outbound": [],
@@ -1311,21 +1313,39 @@
     "'/'",
     "'/'",
     "'/'",
+    "/^(fiscal\\/periods\\/[0-9]+)\\/F-052$/",
+    "/^fiscal\\/periods\\/([0-9]+)\\//",
+    "`/F-053`",
+    "`/F-060`",
+    "`/F-060`",
     "`/`",
     "`/`",
-    "`/`"
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/settings\">`"
    ],
    "path_reads": [],
    "outbound": [],
    "imports": [
     "./field_check.js: makeFieldCheck, message",
     "./field_rules.js: FIELD_RULES",
+    "./look.js: SCRIPT_HEAD, words",
+    "./settings_check.js: makeSettingsCheck, settingsCheck",
     "./util.js: escapeHtml, UUID_RE"
    ],
    "names": {
-    "addEventListener": 2,
-    "export": 8,
-    "import": 3
+    "addEventListener": 3,
+    "export": 12,
+    "import": 5
    }
   },
   "tools.js": {
@@ -1357,45 +1377,50 @@
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
+    "./home_view.js: companyHtml, figuresHtml",
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
+    "./look.js: frame, icon, lookAsset, money, notice, when, words",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
-    "./settings_view.js: contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript",
+    "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
     "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
    ],
    "literals": [
+    "'/app/'",
+    "'/app/'",
     "'/app/'",
     "'/app/callback'",
     "'/app/callback'",
     "'https://docs.google.com'",
     "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
     "`/`",
-    "`/confirm\">Confirmation</a> · `",
-    "`/confirm/`",
-    "`/decisions\">Back to Decisions</a></p>`",
-    "`/decisions\">Decisions</a> · `",
-    "`/exceptions\">Worklist and exceptions</a> · `",
-    "`/inbox\">Back to the Inbox</a></p>`",
-    "`/inbox\">Inbox</a> · `",
-    "`/reset\">Back</a></p>`",
-    "`/reset\">Reset, archive or delete</a></p>`",
-    "`/settings\">Back to Settings</a></p>`",
-    "`/settings\">Settings</a> · `",
-    "`/trace/`",
-    "`/workpapers\">Workpapers and trace</a> · `"
+    "`/`",
+    "`/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/p/`",
+    "`/app/p/`",
+    "`/reset\">Reset, archive or delete</a>`"
    ],
    "names": {
     "export": 3,
     "fetchImpl": 2,
-    "import": 9,
+    "import": 11,
     "pathname": 2,
-    "searchParams": 3,
-    "trace": 1
+    "searchParams": 4,
+    "trace": 2
    },
    "outbound": [],
    "path_reads": [
-    ". test ( u . pathname ) && !"
+    "'GET' ) return show ( path , { }",
+    ". test ( u . pathname ) && !",
+    "409 ) => show ( path , { text",
+    "; const done = ( path , text )",
+    "; const refused = ( path , text ,",
+    "const asset = lookAsset ( path ) ; if",
+    "const show = async ( path , note =",
+    "text ) => show ( path , { text"
    ]
   },
   "wrangler.toml": {
@@ -1407,6 +1432,88 @@
     "name",
     "vars"
    ]
+  },
+  "fonts.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "home_view.js": {
+   "imports": [
+    "./look.js: icon, money, when, words",
+    "./settings_view.js: valuesOf, pathText",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/`",
+    "`/confirm`",
+    "`/decisions`",
+    "`/exceptions`",
+    "`/inbox`",
+    "`/settings`",
+    "`/workpapers`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "look.js": {
+   "imports": [
+    "./fonts.js: FONTS",
+    "./pictures.js: PICTURES",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "'/app/'",
+    "'/app/status'",
+    "'<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"#7de3f4\" stroke-width=\"1.2\" '",
+    "/<\\/table>/",
+    "/^\\/app\\/assets\\/(look\\.css|engraving\\.svg|(garamond-500|sans-400|sans-600)\\.woff2|(temple|tabernacle|sermon|plains|cumorah)\\.webp)$/",
+    "`/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/reset`"
+   ],
+   "names": {
+    "export": 11,
+    "import": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "pictures.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "settings_check.js": {
+   "imports": [
+    "./field_check.js: makeFieldCheck",
+    "./field_rules.js: FIELD_RULES"
+   ],
+   "literals": [
+    "'/'",
+    "'/'",
+    "`/`",
+    "`/`"
+   ],
+   "names": {
+    "export": 2,
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
   }
  },
  "agent_surface": {

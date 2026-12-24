@@ -23,6 +23,7 @@
 import { escapeHtml as e, UUID_RE } from './util.js';
 import { makeFieldCheck } from './field_check.js';
 import { FIELD_RULES } from './field_rules.js';
+import { SCRIPT_HEAD, icon, money, when, words } from './look.js';
 
 const DRIVE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 const DRIVE = 'https://drive.google.com';
@@ -37,9 +38,6 @@ export function driveLink(fileId, mode = 'view') {
 }
 
 const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
-const back = (cid) => `<p><a href="/app/">Back</a> · <a href="/app/c/${e(cid)}/exceptions">Worklist and exceptions</a> · `
-  + `<a href="/app/c/${e(cid)}/confirm">Confirmation</a> · <a href="/app/c/${e(cid)}/workpapers">Workpapers and trace</a></p>`;
-
 // What a refused tool of these views means for the user (the code is always shown as well)
 export function reviewRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
@@ -94,9 +92,9 @@ export function regionSvg(loc) {
   const H = 141;
   const f = (v) => v.toFixed(1);
   return `<svg class="region" viewBox="0 0 ${W} ${H}" width="70" `
-    + `height="99"><title>Locator only, not the document: the marked area of page ${e(loc.page)}</title><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="#888"/>`
-    + `<rect x="${f(r.x * W)}" y="${f(r.y * H)}" width="${f(r.w * W)}" height="${f(r.h * H)}" fill="#c8a24a" `
-    + 'fill-opacity="0.45" stroke="#c8a24a"/></svg>';
+    + `height="99"><title>Locator only, not the document: the marked area of page ${e(loc.page)}</title><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="#6fa3bd"/>`
+    + `<rect x="${f(r.x * W)}" y="${f(r.y * H)}" width="${f(r.w * W)}" height="${f(r.h * H)}" fill="#ffb81c" `
+    + 'fill-opacity="0.45" stroke="#ffb81c"/></svg>';
 }
 
 const pending = (v) => v.present && ['EXTRACTED', 'VALIDATED'].includes(v.state) && !v.usable;
@@ -107,17 +105,15 @@ export function laterPage(loc) {
 }
 
 // --------------------------------------------------------------------------------------------------- Confirmation
-export function confirmListHtml(r, cid, legalName) {
-  if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
-  const rows = r.records.map((x) => `<tr><td><a href="/app/c/${e(cid)}/confirm/${e(x.record_id)}">${e(x.kind)}</a></td>`
-    + `<td>${e(x.method)}</td><td>${e(x.binding)}</td><td>${e(x.pending)}</td><td>${e(x.created_at)}</td></tr>`).join('');
+export function confirmListHtml(r, cid) {
+  if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>` };
+  const rows = r.records.map((x) => `<tr><td><a href="/app/c/${e(cid)}/confirm/${e(x.record_id)}">${e(x.source_name ?? words(x.kind))}</a></td>`
+    + `<td>${e(words(x.kind))}</td><td class="num">${e(x.pending)}</td><td>${e(when(x.created_at))}</td><td>${e(words(String(x.method).replace(/^AI:/, 'AI: ')))}</td></tr>`).join('');
   return {
     status: 200,
-    body: `<h2>${e(legalName)}</h2>`
-      + (rows ? '<table><tr><th>Document kind</th><th>Read by</th><th>Binding</th><th>Values to confirm</th>'
-        + `<th>Read at</th></tr>${rows}</table>` : '<p>No value waits for your confirmation.</p>')
-      + '<p>A value read by OCR or by an AI host is used only after you confirm it against the document.</p>'
-      + back(cid),
+    body: (rows ? '<table><tr><th>Document</th><th>Kind</th><th class="num">Values to confirm</th><th>Read</th><th>Read by</th></tr>'
+      + `${rows}</table>` : '<p>No value waits for your confirmation.</p>')
+      + '<p class="lead">A value read by OCR or by an AI host is used only after you confirm it against the document.</p>',
   };
 }
 
@@ -141,8 +137,8 @@ function pageForm(pg, list, rec, csrf, cid, view) {
     + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}`
     + `${hidden('values', list.map((v) => `${v.value_id}:${v.value_sha256}`).join(' '))}${seen}`
     + `<label><input type="checkbox" name="confirm" value="true" id="cp-${e(id)}" data-rule="F-077"> `
-    + `I compared all ${e(n)} waiting values ${e(where)} with the document; every one matches <small>F-077</small></label> `
-    + `<span class="msg" data-for="cp-${e(id)}"></span> <button>Confirm all ${e(n)} values ${e(where)}</button></form>`;
+    + `I compared all ${e(n)} waiting values ${e(where)} with the document; every one matches</label> `
+    + `<span class="msg" data-for="cp-${e(id)}"></span> <button>${icon('yes')}Confirm all ${e(n)} values ${e(where)}</button></form>`;
 }
 
 function valueRows(rec, csrf, cid, view) {
@@ -151,9 +147,9 @@ function valueRows(rec, csrf, cid, view) {
   return [...groups.keys()].sort((a, b) => a - b).map((pg) => {
     const list = groups.get(pg);
     const wait = list.filter(pending);
-    return `<tr><th colspan="6">${pg ? `Page ${e(pg)}` : 'No page named'}: ${e(list.length)} values, `
+    return `<tr><th colspan="4">${pg ? `Page ${e(pg)}` : 'No page named'}: ${e(list.length)} ${list.length === 1 ? 'value' : 'values'}, `
       + `${e(wait.length)} to confirm</th></tr>${list.map((v) => valueRow(v, rec, csrf, cid, view)).join('')}`
-      + (wait.length > 1 ? `<tr><td colspan="6">${pageForm(pg, wait, rec, csrf, cid, view)}</td></tr>` : '');
+      + (wait.length > 1 ? `<tr><td colspan="4">${pageForm(pg, wait, rec, csrf, cid, view)}</td></tr>` : '');
   }).join('');
 }
 
@@ -173,48 +169,58 @@ function valueRow(v, rec, csrf, cid, view) {
       + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}`
       + `${hidden('value_id', v.value_id)}${hidden('value_sha256', v.value_sha256)}${pageBox}`
       + `<label><input type="checkbox" name="confirm" value="true" id="c-${e(v.value_id)}" data-rule="F-077"> `
-      + 'This value matches the document <small>F-077</small></label> '
+      + 'This value matches the document</label> '
       + `<span class="msg" data-for="c-${e(v.value_id)}"></span> `
-      + '<button name="decision" value="CONFIRM">Confirm</button> '
-      + '<button name="decision" value="REJECT">Does not match</button></form>'
+      + `<button name="decision" value="CONFIRM">${icon('yes')}Confirm</button> `
+      + `<button class="quiet" name="decision" value="REJECT">${icon('no')}Does not match</button></form>`
     : '';
   const conf = v.confidence !== null && v.confidence !== undefined ? `confidence ${e(v.confidence)}`
     : e(v.confidence_reason ?? '');
-  return `<tr><td>${e(v.key)}</td><td><strong>${v.present ? e(v.value) : '<em>not present</em>'}</strong></td>`
-    + `<td>${regionSvg(v.locator)}<br>${e(locatorText(v.locator))}`
-    + `${regionOf(v.locator) ? '<br><small>Locator only, not the document</small>' : ''}</td><td>${e(v.state)}${v.usable ? ', usable' : ''}`
-    + `${v.rejected_reason ? `<br>${e(v.rejected_reason)}` : ''}</td><td>${conf}</td><td>${form}</td></tr>`;
+  const state = form ? '' : `<strong>${e(words(v.state))}</strong>${v.usable ? ', usable' : ''}${v.rejected_reason ? `<br>${e(v.rejected_reason)}` : ''}`;
+  return `<tr><td>${e(keyText(v.key))}</td><td><strong>${v.present ? e(v.value) : '<em>not present</em>'}</strong></td>`
+    + `<td>${regionSvg(v.locator)}${regionOf(v.locator) ? '<br>' : ''}${e(locatorText(v.locator))}`
+    + `${regionOf(v.locator) ? '<br><small>Locator only, not the document</small>' : ''}${conf ? `<br><small>${conf}</small>` : ''}</td>`
+    + `<td>${form}${state}</td></tr>`;
 }
 
-export function confirmRecordHtml(r, csrf, cid, legalName) {
-  if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
+// closing_balance -> Closing balance; line.2.amount -> Line 2: amount
+export function keyText(key) {
+  const t = String(key ?? '');
+  const m = t.match(/^line\.([0-9]+)\.(.+)$/);
+  const w = (m ? m[2] : t).replace(/[_.]/g, ' ');
+  return m ? `Line ${m[1]}: ${w}` : w.replace(/^./, (x) => x.toUpperCase());
+}
+
+export function confirmRecordHtml(r, csrf, cid) {
+  if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };
   const rec = r.records?.[0];
-  if (!rec) return { status: 404, body: `<p>${e(reviewRefusal({ code: 'E-NOT-FOUND' }))}</p>${back(cid)}` };
+  if (!rec) return { status: 404, body: `<p>${e(reviewRefusal({ code: 'E-NOT-FOUND' }))}</p>` };
   const preview = driveLink(rec.copy_file_id, 'preview');
   const view = driveLink(rec.copy_file_id, 'view');
   const doc = preview
     ? `<iframe src="${e(preview)}" title="The Processed copy of the document" width="640" height="820" `
       + 'sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" loading="lazy"></iframe>'
-      + `<p><a href="${e(view)}" rel="noopener noreferrer" target="_blank">Open the Processed copy in Google Drive</a> `
-      + `(revision ${e(rec.copy_revision)}).</p>`
+      + `<p><a href="${e(view)}" rel="noopener noreferrer" target="_blank">Open the Processed copy in Google Drive</a></p>`
     : '<p>The Processed copy cannot be shown.</p>';
   const rows = valueRows(rec, csrf, cid, view);
-  const lim = (rec.limitations ?? []).map(e).join(', ');
+  const lim = (rec.limitations ?? []).map((x) => e(words(x))).join(', ');
+  const left = (rec.values ?? []).filter(pending).length;
   return {
     status: 200,
-    body: `<h2>${e(legalName)}</h2><p>${e(rec.kind)} read by ${e(rec.method)} (${e(rec.method_version)}), binding `
-      + `${e(rec.binding)}${rec.binding_reason ? ` (${e(rec.binding_reason)})` : ''}, ${e(rec.state)}: `
-      + `${e(rec.review)}.${lim ? ` Limitations: ${lim}.` : ''}</p>`
-      + (rec.state === 'SUPERSEDED' ? '<p>A newer reading replaced this record; nothing here can be confirmed.</p>' : '')
-      + `<div class="document">${doc}</div>`
-      + '<table><tr><th>Field</th><th>Value</th><th>Where on the page</th><th>State</th><th>Reading</th><th>Your decision</th>'
-      + `</tr>${rows}</table>`
-      + '<p>Compare each value with the document at the page and place its locator names; the page outline beside a '
-      + 'value only shows where to look, it is not the document. A value on a later page is confirmed only after you '
-      + 'went to that page. When every value of a page matches, the button under the page confirms them together; when one '
-      + 'does not, reject that one first. A wrong value is rejected here and read again through your AI assistant; it is never '
-      + 'edited.</p>'
-      + '<script type="module" src="/app/assets/confirm.js"></script>' + back(cid),
+    body: `<p><strong>${e(rec.source_name ?? words(rec.kind))}</strong>: ${left ? `${e(left)} ${left === 1 ? 'value waits' : 'values wait'} for your confirmation`
+      : 'nothing waits for you here'}. `
+      + `<a href="/app/c/${e(cid)}/confirm">All readings</a></p>`
+      + (lim ? `<p class="notice warn">Limitations of this reading: ${lim}.</p>` : '')
+      + (rec.state === 'SUPERSEDED' ? '<p class="notice warn">A newer reading replaced this record; nothing here can be confirmed.</p>' : '')
+      + `<div class="review"><div class="document">${doc}</div><div>`
+      + `<table><tr><th>Field</th><th>Value</th><th>Where on the page</th><th>Your decision</th></tr>${rows}</table>`
+      + '<p class="lead">Compare each value with the document at the page and place its locator names. When every value of a page '
+      + 'matches, the button under the page confirms them together; when one does not, reject that one first. A wrong value is '
+      + 'read again through your AI assistant; it is never edited.</p>'
+      + `<details><summary>Technical details</summary><dl><dt>Read by</dt><dd>${e(rec.method)} (${e(rec.method_version)})</dd>`
+      + `<dt>Binding</dt><dd>${e(rec.binding)}${rec.binding_reason ? ` (${e(rec.binding_reason)})` : ''}</dd><dt>State</dt><dd>${e(rec.state)}: ${e(rec.review)}</dd>`
+      + `<dt>Revision of the copy</dt><dd>${e(rec.copy_revision)}</dd></dl></details></div></div>`
+      + '<script type="module" src="/app/assets/confirm.js"></script>',
   };
 }
 
@@ -250,7 +256,7 @@ function bindConfirmForms(FC) {
 }
 
 export function confirmScript() {
-  return `const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
+  return `${SCRIPT_HEAD}const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
     + `(${bindConfirmForms.toString()})(FC);\n`;
 }
 
@@ -296,62 +302,72 @@ const STATUS_TEXT = {
 };
 const CHECK_CODES = new Set(['BALANCE_MISMATCH', 'CONTINUITY_GAP', 'BALANCE_FAILED']);
 
-function exceptionRows(list) {
-  return list.map((x) => `<tr><td>${e(x.code)}${CHECK_CODES.has(x.code) ? '<br><small>statement check; confirming '
-    + 'values never clears it</small>' : ''}</td><td>${e(x.risk)}</td><td>${e(STATUS_TEXT[x.status] ?? x.status)}`
-    + `${x.overdue ? ' <strong>(overdue)</strong>' : ''}</td><td>${e(x.subject_type)} <code>${e(x.subject_id)}</code></td>`
-    + `<td>${e(x.next_review_on ?? '')}</td><td>${e(x.raised_at)}</td>`
-    + `<td>${e(x.disposition ? `${x.disposition.disposition}: ${x.disposition.note ?? ''}` : '')}</td></tr>`).join('');
+const RISK_ROSE = new Set(['HIGH', 'CRITICAL']);
+
+function exceptionRows(list, disposed) {
+  return list.map((x) => `<tr><td>${e(words(x.code))}<br><small>${e(x.code)}${CHECK_CODES.has(x.code) ? '; statement check, confirming '
+    + 'values never clears it' : ''}</small></td><td${RISK_ROSE.has(x.risk) ? ' class="rose"' : ''}>${e(words(x.risk))}</td>`
+    + `<td>${e(words(x.subject_type))}${x.subject_label ? `: ${e(x.subject_label)}` : ''}</td>`
+    + `<td>${e(when(x.raised_at))}</td><td>${e(x.next_review_on ?? '')}${x.overdue ? ' <strong class="rose">(overdue)</strong>' : ''}</td>`
+    + `${disposed ? `<td>${e(STATUS_TEXT[x.status] ?? x.status)}</td><td>${e(x.disposition ? `${words(x.disposition.disposition)}: ${x.disposition.note ?? ''}` : '')}</td>`
+      : ''}</tr>`).join('');
 }
 
-const EXC_HEAD = '<tr><th>Exception</th><th>Risk</th><th>State</th><th>Subject</th><th>Next review</th><th>Raised</th>'
-  + '<th>Disposition</th></tr>';
+const EXC_HEAD = '<th>What is wrong</th><th>Risk</th><th>About</th><th>Raised</th><th>Next review</th>';
 
-export function exceptionsHtml(open, disp, conf, cid, legalName) {
+// counts: the readings, exceptions and decisions that wait; wl: the worklist (settings fields still missing)
+export function exceptionsHtml(open, disp, counts, wl, cid) {
   const bad = [open, disp].find((r) => !r.ok);
-  if (bad) return { status: 409, body: `<p>${e(reviewRefusal(bad))}</p>${back(cid)}` };
-  const n = conf.ok ? conf.records.length : null;
+  if (bad) return { status: 409, body: `<p>${e(reviewRefusal(bad))}</p>` };
+  const todo = [];
+  const item = (n, one, many, view) => { if (n) todo.push(`<li><a href="/app/c/${e(cid)}/${view}">${e(n)} ${n === 1 ? one : many}</a></li>`); };
+  item(wl?.settings?.pending_version_no ? 1 : 0, 'settings version waits for your confirmation', '', 'settings');
+  item(counts?.confirm, 'reading waits for your confirmation', 'readings wait for your confirmation', 'confirm');
+  item(counts?.decisions, 'decision waits for you', 'decisions wait for you', 'decisions');
+  item(wl?.settings?.unresolved?.length, 'settings field is missing', 'settings fields are missing', 'settings');
   return {
     status: 200,
-    body: `<h2>${e(legalName)}</h2>`
-      + (n === null ? '' : `<p>Readings that wait for your confirmation: <a href="/app/c/${e(cid)}/confirm">${e(n)}</a>.</p>`)
-      + `<h2>Open exceptions</h2>${open.exceptions.length ? `<table>${EXC_HEAD}${exceptionRows(open.exceptions)}</table>`
+    body: `<h2>Waits for you</h2>${todo.length ? `<ul>${todo.join('')}</ul>` : '<p>Nothing waits for you.</p>'}`
+      + `<h2>Open exceptions</h2>${open.exceptions.length ? `<table><tr>${EXC_HEAD}</tr>${exceptionRows(open.exceptions)}</table>`
         : '<p>No open exception.</p>'}`
-      + `<h2>Dispositioned exceptions</h2>${disp.exceptions.length
-        ? `<table>${EXC_HEAD}${exceptionRows(disp.exceptions)}</table>` : '<p>No dispositioned exception.</p>'}`
-      + '<p>A high or critical exception blocks only the results that depend on its subject. Raising, resolving and '
-      + 'dispositioning are done through your AI assistant.</p>' + back(cid),
+      + (disp.exceptions.length ? '<h2>Recorded as a defect of the document</h2><table><tr>'
+        + `${EXC_HEAD}<th>State</th><th>Your note</th></tr>${exceptionRows(disp.exceptions, true)}</table>` : '')
+      + '<p class="lead">A high or critical exception blocks only the results that depend on it. Ask your AI assistant to '
+      + 'resolve one.</p>',
   };
 }
 
 // ---------------------------------------------------------------------------------------------------------- Trace
-export function workpapersHtml(r, cid, legalName) {
-  if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
-  const rows = r.workpapers.map((w) => `<li><a href="/app/c/${e(cid)}/wp/${e(w.workpaper_id)}">${e(w.title)}</a> `
-    + `(${e(w.label)}, ${e(w.period_start)} to ${e(w.period_end)}${w.stale ? ', stale' : ''})</li>`).join('');
-  return { status: 200, body: `<h2>${e(legalName)}</h2>${rows ? `<ul>${rows}</ul>` : '<p>No workpaper.</p>'}${back(cid)}` };
+export function workpapersHtml(r, cid) {
+  if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>` };
+  const rows = r.workpapers.map((w) => `<tr><td><a href="/app/c/${e(cid)}/wp/${e(w.workpaper_id)}">${e(w.title)}</a></td>`
+    + `<td>${e(w.period_start)} to ${e(w.period_end)}</td><td>${e(words(w.label))}${w.stale ? ', out of date' : ''}</td></tr>`).join('');
+  return { status: 200, body: rows ? `<table><tr><th>Workpaper</th><th>Period</th><th>State</th></tr>${rows}</table>`
+    : '<p>No workpaper yet. Your AI assistant creates them from the records.</p>' };
 }
 
 export function workpaperHtml(r, cid) {
-  if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
-  const rows = (r.lines ?? []).map((l) => `<tr><td>${e(l.line_no)}</td><td>${e(l.category)}</td><td>${e(l.description)}</td>`
-    + `<td><a href="/app/c/${e(cid)}/trace/${e(l.line_id)}">${e(l.amount_minor)}</a></td><td>${e(l.currency)}</td>`
-    + `<td>${e(l.source_type ?? '')}${l.is_assumption ? ' (assumption)' : ''}</td></tr>`).join('');
+  if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };
+  const rows = (r.lines ?? []).map((l) => `<tr><td>${e(l.line_no)}</td><td>${e(words(l.category))}</td><td>${e(l.description)}</td>`
+    + `<td class="num"><a href="/app/c/${e(cid)}/trace/${e(l.line_id)}">${e(money(l.amount_minor, l.currency))}</a></td>`
+    + `<td>${e(words(l.source_type ?? ''))}${l.is_assumption ? ' (assumption)' : ''}</td></tr>`).join('');
   return {
     status: 200,
-    body: `<h2>${e(r.title)} (${e(r.label)})</h2><p>${e(r.period_start)} to ${e(r.period_end)}${r.stale ? '; stale' : ''}.</p>`
-      + (rows ? '<table><tr><th>Line</th><th>Category</th><th>Description</th><th>Amount (minor units)</th>'
-        + `<th>Currency</th><th>Cites</th></tr>${rows}</table>` : '<p>No line.</p>')
-      + '<p>Each amount opens its trace.</p>' + `<p><a href="/app/c/${e(cid)}/workpapers">All workpapers</a></p>` + back(cid),
+    body: `<h2>${e(r.title)}</h2><p>${e(r.period_start)} to ${e(r.period_end)}, ${e(words(r.label))}${r.stale ? ', out of date' : ''}. `
+      + `<a href="/app/c/${e(cid)}/workpapers">All workpapers</a></p>`
+      + (rows ? '<table><tr><th>Line</th><th>Category</th><th>Description</th><th class="num">Amount</th>'
+        + `<th>Comes from</th></tr>${rows}</table>` : '<p>No line.</p>')
+      + '<p class="lead">Each amount opens its trace.</p>',
   };
 }
 
 function linkHtml(k) {
-  const parts = [`<strong>${e(k.kind)}</strong>${k.id ? ` <code>${e(k.id)}</code>` : ''}`];
-  if (k.amount_minor !== undefined) parts.push(`amount ${e(k.amount_minor)} (minor units)`);
+  const parts = [`<strong>${e(words(k.kind))}</strong>`];
+  if (k.amount_minor !== undefined) parts.push(`amount ${e(money(k.amount_minor, k.currency))}`);
+  const tech = [k.id ? `record <code>${e(k.id)}</code>` : ''];
   const v = k.value;
   if (v) {
-    parts.push(`value ${e(v.key)} = ${e(v.value)} (${e(v.state)}, read by ${e(v.method)}), ${e(locatorText(v.locator))}`);
+    parts.push(`value ${e(keyText(v.key))} = ${e(v.value)} (${e(words(v.state))}, read by ${e(v.method)}), ${e(locatorText(v.locator))}`);
   }
   const s = k.statement_line;
   if (s) parts.push(`statement line ${e(s.line_no)}, source row ${e(s.source_row ?? '')}, posted ${e(s.posted_on ?? '')}`);
@@ -359,12 +375,11 @@ function linkHtml(k) {
   if (src) {
     const link = driveLink(src.copy?.copy_file_id);
     const where = v ? locatorText(v.locator) : s ? `row ${s.source_row ?? ''}` : '';
-    parts.push(`source document ${e(src.media_type)}, SHA-256 <code>${e(src.sha256)}</code>`
-      + (src.copy ? `, Processed copy revision ${e(src.copy.copy_head_revision)}` : '')
-      + (link ? `: <a href="${e(link)}" rel="noopener noreferrer" target="_blank">open the source${where
+    tech.push(`source SHA-256 <code>${e(src.sha256)}</code>`, src.copy ? `Processed copy revision ${e(src.copy.copy_head_revision)}` : '');
+    parts.push(`source document (${e(src.media_type)})` + (link ? `: <a href="${e(link)}" rel="noopener noreferrer" target="_blank">open the source${where
         ? ` at ${e(where)}` : ''}</a>` : ''));
   }
-  return `<li>${parts.join('<br>')}</li>`;
+  return `<li>${parts.join('<br>')}<details><summary>Technical details</summary><p>${tech.filter(Boolean).join('<br>')}</p></details></li>`;
 }
 
 // R1A2-REV-007: how the figure was obtained, in words, and for an entered figure the user's attestation or its form
@@ -380,7 +395,7 @@ function originHtml(t, o, csrf, cid) {
   }
   const a = t.attestation;
   if (a && a.valid) {
-    return `<p>The figure was entered, not copied from a record, and you attested it on ${e(a.attested_at)}: `
+    return `<p>The figure was entered, not copied from a record, and you attested it on ${e(when(a.attested_at))}: `
       + `${e(a.reason)}</p>`;
   }
   if (o.current === false) return '<p>The figure was entered and is superseded; it needs no attestation.</p>';
@@ -389,7 +404,7 @@ function originHtml(t, o, csrf, cid) {
     + `<form method="post" action="/app/trace/attest" class="attest-figure">`
     + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('line_id', t.output_id)}${hidden('trace_id', t.trace_id)}`
     + `${hidden('value_minor', t.value_minor)}${hidden('currency', t.currency)}`
-    + `<label for="attest-reason">Why this figure (${e(t.value_minor)} ${e(t.currency)}, minor units) is right `
+    + `<label for="attest-reason">Why this figure (${e(money(t.value_minor, t.currency))}) is right `
     + '<small>F-157</small></label><br>'
     + '<input type="text" name="reason" id="attest-reason" maxlength="500" size="80" data-rule="F-157" required> '
     + '<span class="msg" data-for="attest-reason"></span> <button>Attest this figure</button></form>'
@@ -397,17 +412,18 @@ function originHtml(t, o, csrf, cid) {
 }
 
 export function traceHtml(r, cid, csrf = '') {
-  if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>${back(cid)}` };
+  if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };
   const t = r.trace ?? {};
   const o = r.output ?? {};
-  const rule = t.rule_ref ? e(JSON.stringify(t.rule_ref)) : 'none (no rule or rate is used in R1a)';
+  const rule = t.rule_ref ? e(JSON.stringify(t.rule_ref)) : 'none';
   return {
     status: 200,
-    body: `<p>Figure ${e(t.figure)} = ${e(t.value_minor)} ${e(t.currency)} (minor units), computed ${e(t.formula)}; `
-      + `rule or rate: ${rule}.</p><p>Workpaper line ${e(o.line_no)}${o.current === false ? ' (superseded)' : ''}: `
-      + `<a href="/app/c/${e(cid)}/wp/${e(o.workpaper_id)}">open the workpaper</a>.</p>`
+    body: `<h2>${e(money(t.value_minor, t.currency))}</h2><p>Workpaper line ${e(o.line_no)}${o.current === false ? ' (superseded)' : ''}. `
+      + `<a href="/app/c/${e(cid)}/wp/${e(o.workpaper_id)}">Open the workpaper</a></p>`
       + originHtml(t, o, csrf, cid)
-      + `<h2>Cited records</h2><ul>${(r.links ?? []).map(linkHtml).join('')}</ul>` + back(cid),
+      + `<h2>Cited records</h2><ul>${(r.links ?? []).map(linkHtml).join('')}</ul>`
+      + `<details><summary>Technical details</summary><p>Figure ${e(t.figure)} = ${e(t.value_minor)} ${e(t.currency)} (minor units), `
+      + `computed ${e(t.formula)}; rule or rate: ${rule}.</p></details>`,
   };
 }
 
@@ -441,6 +457,6 @@ function bindAttestForms(FC) {
 }
 
 export function attestScript() {
-  return `const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
+  return `${SCRIPT_HEAD}const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
     + `(${bindAttestForms.toString()})(FC);\n`;
 }

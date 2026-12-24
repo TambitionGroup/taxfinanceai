@@ -223,7 +223,7 @@ CATALOGUE = {
     "privileges": "SELECT c.relname, c.relacl::text FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace",
     "triggers": "SELECT t.tgrelid::regclass::text, pg_get_triggerdef(t.oid) FROM pg_trigger t WHERE NOT t.tgisinternal",
     "parser": "SELECT tfai_parser_current('CSV')",
-    "parsers": "SELECT (to_jsonb(p) - 'installed_at')::text FROM tfai_parser p WHERE NOT (p.id = 'CSV' AND p.version = 3)",
+    "parsers": "SELECT (to_jsonb(p) - 'installed_at')::text FROM tfai_parser p WHERE NOT (p.id = 'CSV' AND p.version IN (3, 4))",
 }
 
 
@@ -253,13 +253,13 @@ def installed_at_head_36(tmp_path_factory):
 
 @pytest.mark.req("OPS-015")
 def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, bootstrapped):
-    """With an import of CSV@3 in place, the reverse gives head 36 exactly as an instance that never had a later migration
+    """With an import of the active parser in place, the reverse gives head 36 exactly as an instance that never had a later migration
     (REL-R1-UPD-009), with CSV@2 and the old rule; again forward."""
     fw = drive_world(tmp_path_factory, "userev")
     w = first_use(fw, ledger=False)
     i, own = w["i"], w["own"]
     here = catalogue(i)
-    assert (here["parser"], head(i)) == ([("CSV@3",)], 44)
+    assert (here["parser"], head(i)) == ([("CSV@4",)], 45)
     args = dict(company_id=w["cid"], source_id=arrive(fw, w["co"], COA, "coa.csv"), kind="CHART_OF_ACCOUNTS",
                 columns=COA_COLS)
     i.ok(own, "ledger_report_import", **args)

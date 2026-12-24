@@ -470,7 +470,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     tok = app_session(rr, "RRE")
     home, form, script = pages(rr, {"path": "/app/", "token": tok}, {"path": f"/app/c/{e.cid}/reset", "token": tok},
                                {"path": "/app/assets/reset.js"})
-    assert f'<a href="/app/c/{e.cid}/reset">Reset, archive or delete</a>' in home["body"]
+    assert re.search(rf'<a class="nav" href="/app/c/{e.cid}/reset">.*?Reset or archive</a>', home["body"])
     assert form["status"] == 200 and "default-src 'self'" in form["csp"]
     assert '<script type="module" src="/app/assets/reset.js"></script>' in form["body"]
     assert script["status"] == 200 and script["type"].startswith("text/javascript")
@@ -559,8 +559,8 @@ def test_an_archived_company_is_listed_on_request_and_offers_only_its_deletion(r
                               {"path": f"/app/c/{c.cid}/reset", "token": tok})
     name = esc(legal_name(rr, "RRC"))
     assert name not in home["body"] and '<a href="/app/?archived=1">Show archived companies</a>' in home["body"]
-    assert f"<h2>{name} (archived, read-only)</h2>" in shown["body"] and "Hide archived companies" in shown["body"]
-    assert "Nothing waits for approval." not in shown["body"].split(f"<h2>{name} (archived, read-only)</h2>")[1][:200]
+    assert (f'<li>{name} (archived, read-only) <a href="/app/c/{c.cid}/reset">Reset, archive or delete</a></li>'
+            in shown["body"]) and "Hide archived companies" in shown["body"]
     assert "<strong>Archived:</strong>" in form["body"]
     assert re.findall(r'<option value="([A-Z]+)">', form["body"]) == ["DELETE"]
 

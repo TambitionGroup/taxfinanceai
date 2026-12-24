@@ -156,6 +156,10 @@ describe('D2-01 consent page in a browser', () => {
   test('the consent form may redirect to Google (Allow) and to the client (Deny), nowhere else', async () => {
     const a = await beginConsent();
     assert.equal(a.consent.status, 200);
+    // OD-078: the look of every page, without inline style and from this origin only
+    const csp = a.consent.headers.get('content-security-policy');
+    assert.ok(csp.startsWith("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; frame-ancestors 'none'"), csp);
+    assert.match(await a.consent.clone().text(), /<link rel="stylesheet" href="\/app\/assets\/look\.css">/);
     const allowed = formActionOf(a.consent);
     assert.deepEqual(allowed, ["'self'", 'https://accounts.google.com', 'https://client.example']);
     const allow = await a.post('allow');
@@ -509,7 +513,7 @@ describe('H-2 §13 web approval application', () => {
     const before = (await superQuery("SELECT coalesce(max(id), 0)::bigint AS n FROM tfai_audit_event"))[0].n;
     const done = await post({ ...f, decision: 'APPROVE' });
     assert.equal(done.status, 200);
-    assert.match(await done.text(), /APPROVED_PENDING_POSTING/);
+    assert.match(await done.text(), /Approved: the decision is recorded\./);
     const ch = await superQuery("SELECT detail->>'channel' AS channel, detail->>'client_id' AS client FROM tfai_audit_event "
       + "WHERE action = 'CALL_CHANNEL' AND subject_ref = 'tool:proposal_decide' AND id > $1", [before]);
     assert.deepEqual(ch, [{ channel: 'APP', client: 'web-app' }]);

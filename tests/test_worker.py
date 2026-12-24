@@ -116,3 +116,15 @@ def test_worker_reads_lists_and_objects_sent_as_text(node_env):
 def test_worker_static_rules(node_env):
     out = run_node(node_env, "test/static.test.mjs")
     assert "ℹ fail 0" in out, out[-2000:]
+
+
+def test_the_look_of_the_web_views_is_readable(node_env):
+    """OD-082: contrast of every text colour, own-origin assets only, an icon beside each menu word"""
+    out = run_node(node_env, "test/look.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 3" in out, out[-2000:]
+
+
+def test_the_home_page_and_the_settings_check(node_env):
+    """OD-078, UL-031: one company on one screen; every message of the Settings form at its field"""
+    out = run_node(node_env, "test/home_view.test.mjs", "test/settings_check.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 7" in out, out[-2000:]

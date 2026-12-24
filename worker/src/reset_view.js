@@ -11,6 +11,7 @@
 import { FIELD_RULES } from './field_rules.js';
 import { makeFieldCheck, message } from './field_check.js';
 import { escapeHtml } from './util.js';
+import { SCRIPT_HEAD, icon, when, words } from './look.js';
 
 const hidden = (k, v, rule) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}"${rule ? ` data-rule="${rule}"` : ''}>`;
 const e = escapeHtml;
@@ -53,14 +54,14 @@ function dailyLogText(d) {
 export function requestHtml(q) {
   const rows = [
     ['Action', q.action], ['Scope', q.scope], ['State', `${q.state} (${STATES[q.state] ?? ''})`],
-    ['Requested', q.requested_at], ['Backup due by', q.backup_due], ['Backup set', q.set_id],
-    ['Drive location', q.drive_location], ['Snapshot SHA-256', q.snapshot_sha256], ['Backed up', q.backed_up_at],
-    ['Verification due by', q.verification_due], ['Restore verified', q.verified_at],
+    ['Requested', when(q.requested_at)], ['Backup due by', when(q.backup_due)], ['Backup set', q.set_id],
+    ['Drive location', q.drive_location], ['Snapshot SHA-256', q.snapshot_sha256], ['Backed up', when(q.backed_up_at)],
+    ['Verification due by', when(q.verification_due)], ['Restore verified', when(q.verified_at)],
     ['Verification record SHA-256', q.verification_sha256],
     ['Readable copy', q.readable_copy ? `${q.readable_copy.location} (${q.readable_copy.bytes} bytes, SHA-256 `
       + `${q.readable_copy.sha256})` : null],
-    ['Preview SHA-256', q.preview_sha256], ['Confirm by', q.confirm_by], ['Confirmed', q.confirmed_at],
-    ['Closed', q.closed_at], ['Overdue', q.overdue ? 'yes' : null], ['Code', q.code], ['Reason', q.reason],
+    ['Preview SHA-256', q.preview_sha256], ['Confirm by', when(q.confirm_by)], ['Confirmed', when(q.confirmed_at)],
+    ['Closed', when(q.closed_at)], ['Overdue', q.overdue ? 'yes' : null], ['Code', q.code], ['Reason', q.reason],
     ['Rows cleared', q.cleared_total], ['Daily Log', q.daily_log ? dailyLogText(q.daily_log) : null],
   ].filter(([, v]) => v !== null && v !== undefined && v !== '');
   return `<dl>${rows.map(([k, v]) => `<dt>${e(k)}</dt><dd>${k === 'Daily Log' ? v : e(v)}</dd>`).join('')}</dl>`;
@@ -68,14 +69,14 @@ export function requestHtml(q) {
 
 function cancelForm(csrf, cid, rid) {
   return `<form method="post" action="/app/reset/cancel">${hidden('csrf', csrf)}${hidden('company_id', cid, 'F-132')}`
-    + `${hidden('request_id', rid)}<button>Cancel this request</button></form>`;
+    + `${hidden('request_id', rid)}<button class="quiet">${icon('no')}Cancel this request</button></form>`;
 }
 
 // S12: the company's requests and, when none is open, the request form (F-130, F-131 fixed, F-132)
 export async function resetPage(call, cid, csrf, company) {
   const st = await call('reset_status', { company_id: cid });
   if (!st.ok) return { status: 404, body: `<p>${e(st.code)}</p>` };
-  let body = `<p><a href="/app/">Back</a></p><h2>${e(company.legal_name)}</h2>`;
+  let body = '';
   if (st.archived) body += '<p><strong>Archived:</strong> the company is read-only. Only a deletion can be requested.</p>';
   const open = st.requests.find((q) => OPEN.includes(q.state));
   if (open) {
@@ -90,10 +91,10 @@ export async function resetPage(call, cid, csrf, company) {
     const actions = st.archived ? ['DELETE'] : FIELD_RULES.rules['F-130'].values;
     body += '<h3>New request</h3><form method="post" action="/app/reset/request" id="reset-request" novalidate>'
       + `${hidden('csrf', csrf)}${hidden('company_id', cid, 'F-132')}${hidden('scope', 'COMPANY', 'F-131')}`
-      + '<p><label for="action">Action <small>F-130</small></label> <select name="action" id="action" data-rule="F-130">'
-      + `<option value=""></option>${actions.map((a) => `<option value="${e(a)}">${e(a)}</option>`).join('')}</select> `
+      + '<p><label for="action">Action</label> <select name="action" id="action" data-rule="F-130">'
+      + `<option value=""></option>${actions.map((a) => `<option value="${e(a)}">${e(words(a))}</option>`).join('')}</select> `
       + '<span class="msg" data-for="action"></span></p>'
-      + '<p>Scope <small>F-131</small>: this company only. A whole installation is never reset here.</p>'
+      + '<p>Scope: this company only. A whole installation is never reset here.</p>'
       + `<ul>${actions.map((a) => `<li>${e(ACTIONS[a])}</li>`).join('')}</ul>`
       + '<p>The request needs a sign-in of the last five minutes. The company takes no changes from the request until '
       + 'it ends. The next nightly backup records its snapshot; the Operator verifies that backup by restoring it; '
@@ -126,10 +127,10 @@ export function previewHtml(cid, csrf, rid, p) {
     + '<form method="post" action="/app/reset/confirm" id="reset-confirm" novalidate>'
     + `${hidden('csrf', csrf)}${hidden('company_id', cid, 'F-132')}${hidden('request_id', rid)}${hidden('set_id', v.set_id)}`
     + `${hidden('preview_sha256', p.preview_sha256)}`
-    + '<p><label for="typed_name">Type the company\'s legal name exactly <small>F-133</small></label> '
+    + '<p><label for="typed_name">Type the company\'s legal name exactly</label> '
     + '<input type="text" name="typed_name" id="typed_name" data-rule="F-133" autocomplete="off" value=""> '
     + '<span class="msg" data-for="typed_name"></span></p>'
-    + '<p>The confirmation needs a sign-in of the last five minutes <small>F-134</small>.</p>'
+    + '<p>The confirmation needs a sign-in of the last five minutes.</p>'
     + `<p><button name="confirm" value="true" id="confirm" data-rule="F-134">Confirm the ${e(String(v.action).toLowerCase())}</button></p>`
     + `</form><p><a href="/app/c/${e(cid)}/reset">Back</a></p>`;
 }
@@ -148,21 +149,23 @@ export function confirmedHtml(cid, r) {
 // each request's Daily Log entry
 export function backupStatusHtml(b) {
   if (!b || !b.ok) return `<h2>Backups</h2><p>${e(b?.code ?? 'Unavailable')}</p>`;
-  const set = (s) => `<tr><td>${e(s.set_id)}</td><td>${e(s.state)}</td><td>${e(s.created_at)}</td>`
-    + `<td>${e(s.drive_verified_at ?? '')}</td><td>${e(s.restore_verified_at ?? '')}</td>`
-    + `<td>${e(s.pruned_at ?? (s.prune_authorized_at ? `authorized ${s.prune_authorized_at}, not yet trashed` : ''))}</td>`
+  const set = (s) => `<tr><td>${e(s.set_id)}</td><td>${e(words(s.state))}</td><td>${e(when(s.created_at))}</td>`
+    + `<td>${e(when(s.drive_verified_at))}</td><td>${e(when(s.restore_verified_at))}</td>`
+    + `<td>${e(s.pruned_at ? when(s.pruned_at) : s.prune_authorized_at ? `authorized ${when(s.prune_authorized_at)}, not yet trashed` : '')}</td>`
     + `<td>${e(s.pruned_at ? '' : s.drive_location)}</td></tr>`;
   const sets = b.sets.length ? '<table><tr><th>Backup set</th><th>State</th><th>Created</th><th>Verified in Drive</th>'
     + `<th>Restore verified</th><th>Pruned</th><th>Drive location</th></tr>${b.sets.map(set).join('')}</table>`
     : '<p>No backup set.</p>';
-  const log = (l) => `<tr><td>${e(l.at)}</td><td>${e(l.legal_name)}</td><td>${e(l.action)}</td><td>${e(l.step)}</td>`
-    + `<td>${e(l.set_id ?? '')}</td><td>${e(l.drive_location ?? '')}</td><td>${e(l.manifest_sha256 ?? '')}</td>`
-    + `<td>${e(l.verification_sha256 ?? '')}</td><td>${e(l.detail?.cleared_total ?? '')}</td></tr>`;
+  // a hash by its first characters; the whole one is its title
+  const hash = (h) => (h ? `<code title="${e(h)}">${e(String(h).slice(0, 12))}</code>` : '');
+  const log = (l) => `<tr><td>${e(when(l.at))}</td><td>${e(l.legal_name)}</td><td>${e(words(l.action))}</td><td>${e(words(l.step))}</td>`
+    + `<td>${e(l.set_id ?? '')}</td><td>${e(l.drive_location ?? '')}</td><td>${hash(l.manifest_sha256)}</td>`
+    + `<td>${hash(l.verification_sha256)}</td><td>${e(l.detail?.cleared_total ?? '')}</td></tr>`;
   const entries = b.reset_log.length ? '<table><tr><th>Time</th><th>Company</th><th>Action</th><th>Step</th>'
     + '<th>Backup set</th><th>Drive location</th><th>Manifest SHA-256</th><th>Verification SHA-256</th>'
     + `<th>Rows cleared</th></tr>${b.reset_log.map(log).join('')}</table>` : '<p>No reset, archive or deletion request.</p>';
   const d = b.daily_log;
-  const dl = d.entries.map((x) => `<li>Request ${e(x.request_id)}: ${x.appended_at ? `appended ${e(x.appended_at)}`
+  const dl = d.entries.map((x) => `<li>Request ${e(x.request_id)}: ${x.appended_at ? `appended ${e(when(x.appended_at))}`
     : 'waits for the backup agent'}<pre>${e(x.entry)}</pre></li>`).join('');
   return `<h2>Backups</h2>${sets}<h2>Reset log</h2>${entries}`
     + `<h3>Daily Log entries of the reset log</h3><p>${e(d.appended)} appended, ${e(d.pending)} waiting.</p>`
@@ -193,6 +196,6 @@ function bindResetForms(FC) {
 }
 
 export function resetScript() {
-  return `const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
+  return `${SCRIPT_HEAD}const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
     + `(${bindResetForms.toString()})(FC);\n`;
 }

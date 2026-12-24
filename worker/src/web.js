@@ -6,7 +6,9 @@
 // checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
-import { contentFromForm, recordsLocation, refusalText, settingsPage, settingsScript } from './settings_view.js';
+import { frame, icon, lookAsset, money, notice, when, words } from './look.js';
+import { companyHtml, figuresHtml } from './home_view.js';
+import { recordsLocation, refusalText, settingsPage, settingsScript, submitSettings } from './settings_view.js';
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { inboxHtml, intakeRefusal } from './inbox_view.js';
@@ -34,9 +36,8 @@ const HEADERS = {
 const CONFIRM_CSP = `default-src 'self'; frame-src ${CONFIRM_FRAME_SRC}; frame-ancestors 'none'; form-action 'self'; `
   + "base-uri 'none'";
 
-function html(title, body, status = 200, extra = {}) {
-  return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>`
-    + `<body><h1>${escapeHtml(title)}</h1>${body}</body></html>`, { status, headers: { ...HEADERS, ...extra } });
+function page(title, body, status, extra, ctx) {
+  return new Response(frame(title, body, ctx), { status, headers: { ...HEADERS, ...extra } });
 }
 
 function to(location, extra = {}) {
@@ -70,7 +71,59 @@ export function dailyLogLink(value) {
     && !u.username && !u.password ? u.href : null;
 }
 
+// What waits for the user in one company, for the menu and the Home page
+async function waiting(call, cid) {
+  const [conf, exc, dec] = await Promise.all([call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }),
+    call('exception_list', { company_id: cid, status: 'OPEN' }), call('decision_list', { company_id: cid })]);
+  return { confirm: conf.records?.length ?? 0, exceptions: exc.exceptions?.length ?? 0, decisions: dec.decisions?.length ?? 0 };
+}
+
+const YEAR_NAMES = { AR_AGING: 'Accounts receivable aging', AP_AGING: 'Accounts payable aging',
+  TRIAL_BALANCE: 'Trial balance', GL_DETAIL: 'General ledger detail', CHART_OF_ACCOUNTS: 'Chart of accounts' };
+
+// Without a choice Home shows the company whose settings were accepted most often, so a trial company stays below (UL-041)
+async function firstCompany(call, live) {
+  if (live.length < 2) return live[0];
+  const v = await Promise.all(live.map(async (c) => (await call('settings_get', { company_id: c.company_id })).accepted?.version_no ?? 0));
+  return live[v.indexOf(Math.max(...v))];
+}
+
+// The Home page of one company from the worklist's overview (UL-031): the figures over the picture and the page below
+async function companyHome(call, c) {
+  const at = `/app/c/${escapeHtml(c.company_id)}`;
+  const company_id = c.company_id;
+  const [n, st, ps, intake, wl] = await Promise.all([waiting(call, company_id), call('settings_get', { company_id }),
+    call('proposal_list', { company_id, status: 'PENDING_APPROVAL' }), call('intake_status', { company_id }), call('worklist', { company_id })]);
+  if (!wl.ok) return { figures: '', body: notice(`The overview is not available (${wl.code}).`, 'bad'), n };
+  const o = wl.overview;
+  const years = o.years.map((y) => ({ ...y, rows: y.rows.map((r) => ({ name: r.name ?? YEAR_NAMES[r.kind] ?? words(r.kind),
+    months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
+  const d = { st, n, docs: o.documents, years, accounts: o.accounts, intake, proposals: (ps.proposals ?? []).map((p) => ({
+    href: `/app/p/${c.company_id}/${p.proposal_id}`, text: `${words(p.kind)} ${p.content?.memo ?? ''}` })) };
+  const year = o.years.find((y) => y.status === 'OPEN') ?? o.years[0];
+  const lead = [year ? `Year to ${year.end}, ${words(year.status).toLowerCase()}.` : 'No fiscal year is set yet.',
+    o.night_backup ? `Last backup ${when(o.night_backup.completed_at)}.` : 'No backup yet.'].join(' ');
+  return { figures: `<p>${escapeHtml(lead)}</p>${figuresHtml(at, d)}`, body: companyHtml(at, d), n };
+}
+
+// One proposal: the approval binds the content hash shown under the technical details
+function proposalHtml(p, csrf, cid, pid) {
+  const lines = (p.content?.lines ?? []).map((l) => `<tr><td>${escapeHtml(l.account)}</td><td>${escapeHtml(words(l.side))}</td>`
+    + `<td class="num">${escapeHtml(money(l.amount_minor, l.currency))}</td><td>${escapeHtml(l.tax_code)}</td></tr>`).join('');
+  const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}">`;
+  return { status: 200, body: `<dl><dt>Status</dt><dd>${escapeHtml(words(p.status))}</dd><dt>Memo</dt><dd>${escapeHtml(p.content?.memo ?? '')}</dd>`
+    + `<dt>Date</dt><dd>${escapeHtml(p.content?.entry_date ?? '')}</dd><dt>Version</dt><dd>${escapeHtml(p.version_no)}</dd></dl>`
+    + `<table><tr><th>Account</th><th>Side</th><th class="num">Amount</th><th>Tax code</th></tr>${lines}</table>`
+    + `<form method="post" action="/app/decide" class="row">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
+    + `${hidden('proposal_id', pid)}${hidden('lock_version', p.lock_version)}${hidden('version_no', p.version_no)}`
+    + `${hidden('content_sha256', p.content_sha256)}<button name="decision" value="APPROVE">${icon('yes')}Approve this version</button> `
+    + `<button class="quiet" name="decision" value="REJECT">${icon('no')}Reject</button></form>`
+    + `<p>Approval posts nothing; you enter it in the ledger yourself.</p><details><summary>Technical details</summary><p>Content SHA-256 <code>${escapeHtml(p.content_sha256)}</code></p></details>` };
+}
+
 export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
+  let ctx = {};  // the signed-in user's page frame: the menu, the company shown and what waits in it
+  const html = (title, body, status = 200, extra = {}) => page(title, body, status, extra, ctx);
   const url = new URL(request.url);
   const path = url.pathname;
   if (request.method === 'GET' && path === '/app/signin') {
@@ -105,11 +158,15 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     const h = new Headers(HEADERS);
     h.append('set-cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}`);
     h.append('set-cookie', clearLogin);
-    return new Response('<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/app/">'
-      + '<title>Signed in</title></head><body><h1>Signed in</h1><p><a href="/app/">Continue to TaxFinanceAI approvals</a></p>'
-      + '</body></html>', { status: 200, headers: h });
+    return new Response(frame('Signed in', '<p><a href="/app/">Continue to TaxFinanceAI</a></p>')
+      .replace('</title>', '</title><meta http-equiv="refresh" content="0;url=/app/">'), { status: 200, headers: h });
   }
 
+  if (request.method === 'GET') {
+    // OD-078, OD-081: the style sheet, typefaces and background engraving of every page (no company data)
+    const asset = lookAsset(path);
+    if (asset) return asset;
+  }
   if (request.method === 'GET' && path === '/app/assets/settings.js') {
     // FU-11 item 0: the field rule check of the Settings view (the rule file and check code; no company data)
     return new Response(settingsScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
@@ -137,7 +194,8 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
   const session = token ? await db.webSessionGet(await sha256Hex(token)) : { ok: false };
   if (!session.ok) {
     if (request.method !== 'GET') return html('Signed out', '<p>Sign in again.</p>', 403);
-    return html('TaxFinanceAI approvals', '<p><a href="/app/signin">Sign in with Google</a></p>');
+    return html('TaxFinanceAI', '<p>Your companies, their documents and what waits for you.</p>'
+      + `<p><a class="button" href="/app/signin">${icon('signout')}Sign in with Google</a></p>`);
   }
   const tokenSha = await sha256Hex(token);
   const call = (tool, input) => db.webCall(tokenSha, tool, input);  // identity from the session, re-checked per call
@@ -147,6 +205,118 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     if (id && typeof wake === 'function') wake(id);
   };
   const csrf = await csrfOf(token);
+  ctx = { csrf };
+
+  // One page of the application. After a decision or a refusal the same page comes back with a line on top, so that
+  // nobody has to find the way back (UL-035): note = { text, kind: ok | bad, status, entry }
+  const show = async (path, note = {}, url = new URL(origin)) => {
+    const status = note.status ?? 200;
+    const top = notice(note.text, note.kind ?? 'ok');
+    const owned = async (cid, view, archived = false) => {
+      const cos = await call('company_list', archived ? { include_archived: true } : {});
+      const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === cid && x.role === 'OWNER');
+      if (!co) return null;
+      ctx = { csrf, view, company: { id: cid, name: co.legal_name, archived: !!co.archived }, counts: await waiting(call, cid) };
+      return co;
+    };
+    const missing = () => html('Not found', '<p>This page or record is not in your companies (E-NOT-FOUND).</p>'
+      + `<p><a class="button" href="/app/">${icon('home')}Home</a></p>`, 404);
+    const viewed = (title, r) => html(title, top + r.body, note.status ?? r.status, r.headers ?? {});
+    if (path === '/app/status') {
+      ctx = { csrf, view: 'status' };
+      const link = dailyLogLink(env.DAILY_LOG_URL);
+      const where = DAILY_LOG_PATH.map(escapeHtml).join(' &rsaquo; ');
+      // NFR-017: each company's books-and-records location from its accepted settings
+      let records = '';
+      const cos = await call('company_list', {});
+      for (const c of (cos.ok ? cos.companies : [])) {
+        const st = await call('settings_get', { company_id: c.company_id });
+        const loc = recordsLocation(st.ok ? st.accepted?.content : null);
+        records += `<h3>${escapeHtml(c.legal_name)}</h3><dl>${loc.items.map(([k, v]) => `<dt>${escapeHtml(k.replace('Records location: ', ''))}</dt>`
+          + `<dd>${escapeHtml(words(v))}</dd>`).join('')}</dl>${loc.required ? '<p><strong>CRA records arrangement required.</strong></p>'
+          : loc.arrangement ? `<p>CRA records arrangement: ${escapeHtml(loc.arrangement)}</p>` : ''}`;
+      }
+      return html('Status', `${top}<h2>Daily Log</h2><p>Google Drive &rsaquo; ${where}</p>`
+        + (link ? `<p><a href="${escapeHtml(link)}" rel="noopener noreferrer">Open the Daily Log</a></p>`
+          : '<p>The link to the Daily Log is not configured for this installation (Worker secret DAILY_LOG_URL).</p>')
+        + '<p>Each work session reads the Daily Log at its start and appends a dated entry at its end.</p>'
+        + backupStatusHtml(await call('backup_status', {}))
+        + `<h2>Books and records location</h2>${records || '<p>No company.</p>'}`, status);
+    }
+    if (path === '/app/' || path === '/app') {
+      ctx = { csrf, view: 'home' };
+      // FU-33 (c): an archived company is hidden from the list unless shown (company_list include_archived)
+      const archived = url.searchParams.get('archived') === '1';
+      const cos = await call('company_list', archived ? { include_archived: true } : {});
+      if (!cos.ok) return html('Unavailable', `<p>${escapeHtml(cos.code)}</p>`, 503);
+      const mine = cos.companies.filter((x) => x.role === 'OWNER');
+      const live = mine.filter((c) => !c.archived);
+      // the company asked for, else the one last worked on; the others are one line each
+      const c = live.find((x) => x.company_id === url.searchParams.get('company')) ?? await firstCompany(call, live);
+      const others = mine.filter((x) => x !== c).map((x) => `<li>${x.archived
+        ? `${escapeHtml(x.legal_name)} (archived, read-only) <a href="/app/c/${escapeHtml(x.company_id)}/reset">Reset, archive or delete</a>`
+        : `<a href="/app/?company=${escapeHtml(x.company_id)}">${escapeHtml(x.legal_name)}</a>`}</li>`).join('');
+      const foot = `${others ? `<h2>Other companies</h2><ul>${others}</ul>` : ''}<p>${archived
+        ? '<a href="/app/">Hide archived companies</a>' : '<a href="/app/?archived=1">Show archived companies</a>'}</p>`;
+      if (!c) return html('Home', `${top}<p>No company yet. Ask your AI assistant to create one; you then complete its settings here.</p>${foot}`, status);
+      const home = await companyHome(call, c);
+      ctx = { ...ctx, company: { id: c.company_id, name: c.legal_name }, counts: home.n, hero: { title: c.legal_name, html: home.figures } };
+      return html('Home', top + home.body + foot, status);
+    }
+    const pm = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);
+    if (pm) {
+      const [, cid, pid] = pm;
+      if (!UUID_RE.test(cid) || !UUID_RE.test(pid) || !await owned(cid, 'home')) return missing();
+      const p = await call('proposal_get', { company_id: cid, proposal_id: pid });
+      return p.ok ? viewed(`${words(p.kind)} proposal`, proposalHtml(p, csrf, cid, pid)) : missing();
+    }
+    // one literal pattern for each view, so that the scope guard sees every route (WP00-REV-002)
+    const views = {
+      settings: path.match(/^\/app\/c\/([^/]+)\/settings$/),
+      inbox: path.match(/^\/app\/c\/([^/]+)\/inbox$/),
+      reset: path.match(/^\/app\/c\/([^/]+)\/reset$/),
+      confirm: path.match(/^\/app\/c\/([^/]+)\/confirm$/),
+      record: path.match(/^\/app\/c\/([^/]+)\/confirm\/([^/]+)$/),
+      exceptions: path.match(/^\/app\/c\/([^/]+)\/exceptions$/),
+      decisions: path.match(/^\/app\/c\/([^/]+)\/decisions$/),
+      workpapers: path.match(/^\/app\/c\/([^/]+)\/workpapers$/),
+      wp: path.match(/^\/app\/c\/([^/]+)\/wp\/([^/]+)$/),
+      trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
+    };
+    const name = Object.keys(views).find((k) => views[k]);
+    if (!name) return missing();
+    const [, cid, id] = views[name];
+    if (!UUID_RE.test(cid) || (id !== undefined && !UUID_RE.test(id))) return missing();
+    const MENU_OF = { record: 'confirm', wp: 'workpapers', trace: 'workpapers' };
+    const co = await owned(cid, MENU_OF[name] ?? name, name === 'reset');
+    if (!co) return missing();
+    if (name === 'settings') return viewed('Settings', await settingsPage(call, cid, csrf, note.entry));
+    if (name === 'reset') return viewed('Reset, archive or delete', await resetPage(call, cid, csrf, co));
+    if (name === 'inbox') {
+      const st = await call('intake_status', { company_id: cid });
+      wakeAfter('intake_status', st);
+      return viewed('Inbox', inboxHtml(st, csrf, cid));
+    }
+    // WP-03 (FU-11 item 0): Confirmation, Worklist and exceptions, Trace
+    if (name === 'confirm') {
+      return viewed('Confirmation', confirmListHtml(await call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }), cid));
+    }
+    if (name === 'record') {
+      const r = confirmRecordHtml(await call('extraction_get', { company_id: cid, record_id: id }), csrf, cid);
+      return viewed('Confirmation', { ...r, headers: r.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {} });
+    }
+    if (name === 'exceptions') {
+      const [open, disp, wl] = await Promise.all([call('exception_list', { company_id: cid, status: 'OPEN' }),
+        call('exception_list', { company_id: cid, status: 'DISPOSITIONED' }), call('worklist', { company_id: cid })]);
+      return viewed('Worklist', exceptionsHtml(open, disp, ctx.counts, wl, cid));
+    }
+    if (name === 'decisions') return viewed('Decisions', decisionsHtml(await call('decision_list', { company_id: cid }), cid, csrf));
+    if (name === 'workpapers') return viewed('Workpapers', workpapersHtml(await call('workpaper_list', { company_id: cid }), cid));
+    if (name === 'wp') return viewed('Workpaper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
+    return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
+  };
+  const done = (path, text) => show(path, { text });
+  const refused = (path, text, code = 409) => show(path, { text, kind: 'bad', status: code });
 
   if (request.method === 'POST') {
     // same origin only (a cross-site form or fetch is refused before anything else), then the session's CSRF token
@@ -169,54 +339,52 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
     }
     if (path === '/app/decide') {
       const decision = form.get('decision');
+      const cid = String(form.get('company_id') ?? '');
+      const pid = String(form.get('proposal_id') ?? '');
       if (!['APPROVE', 'REJECT'].includes(decision)) return html('Refused', '<p>Unknown decision.</p>', 400);
-      const r = await call('proposal_decide', {
-        company_id: String(form.get('company_id') ?? ''), proposal_id: String(form.get('proposal_id') ?? ''),
+      const r = await call('proposal_decide', { company_id: cid, proposal_id: pid,
         lock_version: Number(form.get('lock_version')), version_no: Number(form.get('version_no')),
         content_sha256: String(form.get('content_sha256') ?? ''), decision });
       if (!r.ok) {
-        return html('Not recorded', `<p>The decision was not recorded (${escapeHtml(r.code)}). The proposal may have `
-          + 'changed; open it again.</p><p><a href="/app/">Back</a></p>', 409);
+        return refused(UUID_RE.test(cid) && UUID_RE.test(pid) ? `/app/p/${cid}/${pid}` : '/app/',
+          `The decision was not recorded (${r.code}). The proposal may have changed; check it as it is now.`);
       }
-      return html('Recorded', `<p>${escapeHtml(decision)} recorded: ${escapeHtml(r.status)}.</p><p><a href="/app/">Back</a></p>`);
+      return done('/app/', `${decision === 'APPROVE' ? 'Approved' : 'Rejected'}: the decision is recorded.`);
     }
     const cid = String(form.get('company_id') ?? '');
-    const back = `<p><a href="/app/c/${escapeHtml(cid)}/settings">Back to Settings</a></p>`;
+    if (!UUID_RE.test(cid)) return html('Refused', '<p>Malformed request.</p>', 400);
+    const at = (view) => `/app/c/${cid}/${view}`;
     if (path === '/app/settings/submit') {
       // FU-4: the whole content as a new version from the version the page showed (E-SETTINGS-STALE otherwise)
-      const st = await call('settings_get', { company_id: cid });
-      if (!st.ok) return html('Not found', `<p>${escapeHtml(st.code)}</p>`, 404);
-      const { content, unresolved } = contentFromForm(form, (st.pending ?? st.accepted)?.content);
-      const r = await call('settings_submit', { company_id: cid, base_version_no: Number(form.get('base_version_no')),
-        content, unresolved });
-      if (!r.ok) return html('Not saved', `<p>The settings were not saved: ${escapeHtml(refusalText(r))}.</p>${back}`, 409);
+      const r = await submitSettings(call, cid, form);
+      if (r.missing) return html('Not found', `<p>${escapeHtml(r.missing)}</p>`, 404);
+      if (r.entry) return show(at('settings'), { text: r.entry.notice, kind: 'bad', status: 409, entry: r.entry });
       const v = r.settings;
-      return html('Saved', `<p>Version ${escapeHtml(v.version_no)}: ${v.unchanged ? 'nothing changed'
-        : v.state === 'ACCEPTED' ? 'saved; it is not material and applies now' : 'waits for your confirmation'}.</p>${back}`);
+      return done(at('settings'), `Version ${v.version_no}: ${v.unchanged ? 'nothing changed'
+        : v.state === 'ACCEPTED' ? 'saved; it is not material and applies now' : 'saved; it waits for your confirmation below'}.`);
     }
     if (path === '/app/settings/confirm') {
       const r = await call('settings_confirm', { company_id: cid, version_no: Number(form.get('version_no')),
         content_sha256: String(form.get('content_sha256') ?? '') });
-      if (!r.ok) {
-        return html('Not confirmed', `<p>The version was not confirmed (${escapeHtml(refusalText(r))}). It may have `
-          + `changed; open Settings again.</p>${back}`, 409);
-      }
-      return html('Confirmed', `<p>Version ${escapeHtml(r.version_no)} is now the company's settings.</p>${back}`);
+      return r.ok ? done(at('settings'), `Confirmed: version ${r.version_no} is now the company's settings.`)
+        : refused(at('settings'), `The version was not confirmed: ${refusalText(r)}. This is the version as it is now.`);
     }
     if (path === '/app/settings/skill') {
       const r = await call('skill_activate', { company_id: cid, skill_version_id: String(form.get('skill_version_id') ?? ''),
         delta_sha256: String(form.get('delta_sha256') ?? '') });
-      return r.ok ? html('Activated', `<p>The Skill version is active for this company.</p>${back}`)
-        : html('Not activated', `<p>${escapeHtml(refusalText(r))}</p>${back}`, 409);
+      return r.ok ? done(at('settings'), 'Activated: the Skill version is active for this company.')
+        : refused(at('settings'), `Not activated: ${refusalText(r)}`);
     }
     if (path === '/app/settings/report') {
       const r = await call('workpaper_template_activate', { company_id: cid, template_id: String(form.get('template_id') ?? ''),
         template_sha256: String(form.get('template_sha256') ?? '') });
-      return r.ok ? html('Chosen', `<p>The report is chosen for this company.</p>${back}`)
-        : html('Not chosen', `<p>${escapeHtml(refusalText(r))}</p>${back}`, 409);
+      return r.ok ? done(at('settings'), 'The report is chosen for this company.')
+        : refused(at('settings'), `Not chosen: ${refusalText(r)}`);
     }
-    // S12 (FU-33 (b), (c)): each step is the K3 tool of the web channel, which decides; the page only forwards
-    const rback = `<p><a href="/app/c/${escapeHtml(cid)}/reset">Back</a></p>`;
+    // S12 (FU-33 (b), (c)): each step is the K3 tool of the web channel, which decides; the page only forwards. Their
+    // refusals keep their own page: they can need a new sign-in.
+    ctx = { csrf, view: 'reset' };
+    const rback = `<p><a class="button quiet" href="${at('reset')}">${icon('back')}Back</a></p>`;
     const rid = String(form.get('request_id') ?? '');
     if (path === '/app/reset/request') {
       const r = await call('reset_request', { company_id: cid, action: String(form.get('action') ?? ''),
@@ -252,213 +420,62 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake }) {
       return html('Cancelled', `<p>The request is cancelled; the company takes changes again.</p>${rback}`);
     }
     // WP-02 (FU-1 step 3, FU-2): the Inbox view's buttons; each is the K3 tool of the web channel, which decides
-    const iback = `<p><a href="/app/c/${escapeHtml(cid)}/inbox">Back to the Inbox</a></p>`;
     if (path === '/app/intake/request') {
       const r = await call('intake_request', { company_id: cid, entry: 'PROCESS_INBOX' });
-      if (!r.ok) return html('Not requested', `<p>Intake was not requested: ${escapeHtml(intakeRefusal(r))}.</p>${iback}`, 409);
+      if (!r.ok) return refused(at('inbox'), `Intake was not requested: ${intakeRefusal(r)}.`);
       wakeAfter('intake_request', r);
-      return html('Intake requested', `<p>${r.coalesced ? 'An intake request for the Inbox is already open; it goes on.'
-        : 'The automation agent registers the Inbox files; this page shows the progress.'}</p>${iback}`);
+      return done(at('inbox'), r.coalesced ? 'An intake request for the Inbox is already open; it goes on.'
+        : 'The automation agent registers the Inbox files; this page shows the progress.');
     }
     if (path === '/app/intake/cancel') {
       const r = await call('intake_cancel', { company_id: cid, request_id: rid });
-      if (!r.ok) return html('Not cancelled', `<p>${escapeHtml(intakeRefusal(r))}</p>${iback}`, 409);
-      return html('Cancelled', `<p>The request is cancelled; files already registered stay registered.</p>${iback}`);
+      return r.ok ? done(at('inbox'), 'The request is cancelled; files already registered stay registered.')
+        : refused(at('inbox'), `Not cancelled: ${intakeRefusal(r)}.`);
     }
     if (path === '/app/intake/bind') {
       const r = await call('agent_bind', { company_id: cid });
-      if (!r.ok) return html('Not bound', `<p>${escapeHtml(intakeRefusal(r))}</p>${iback}`, 409);
-      return html('Bound', `<p>The automation agent is bound to this company.</p>${iback}`);
+      return r.ok ? done(at('inbox'), 'The automation agent is connected to this company.')
+        : refused(at('inbox'), `Not connected: ${intakeRefusal(r)}.`);
     }
     // WP-03 (FU-3 item 2, INT-015, F-077): the Confirmation view's decision on one value, bound to the value hash shown
     // or, REL-R1-USE-005, on all the values one document page showed
     if (path === '/app/extraction/confirm' || path === '/app/extraction/confirm-page') {
       const whole = path === '/app/extraction/confirm-page';
-      const cback = `<p><a href="/app/c/${escapeHtml(cid)}/confirm/${escapeHtml(String(form.get('record_id') ?? ''))}">`
-        + 'Back to the record</a></p>';
+      const rec = String(form.get('record_id') ?? '');
+      const here = UUID_RE.test(rec) ? at(`confirm/${rec}`) : at('confirm');
       const c = whole ? confirmPageInput(form, fieldValid) : confirmInput(form, fieldValid);
-      if (c.refused) {
-        return html('Not recorded', `<p>${escapeHtml(c.refused === 'F-077' ? fieldMessage('F-077') : c.refused)}</p>${cback}`,
-          400);
-      }
+      if (c.refused) return refused(here, c.refused === 'F-077' ? fieldMessage('F-077') : c.refused, 400);
       const r = await call('extraction_confirm', { company_id: cid, ...c.input });
-      if (!r.ok) return html('Not recorded', `<p>The decision was not recorded: ${escapeHtml(reviewRefusal(r))}.</p>${cback}`, 409);
-      if (whole) {
-        return html('Recorded', `<p>${escapeHtml(c.input.decisions.length)} values are confirmed and may be used.</p>${cback}`);
-      }
-      const d = c.input.decisions[0].decision;
-      return html('Recorded', `<p>${d === 'CONFIRM' ? 'The value is confirmed and may be used.'
-        : 'The value is rejected; ask your AI assistant to read the document again.'}</p>${cback}`);
+      if (!r.ok) return refused(here, `The decision was not recorded: ${reviewRefusal(r)}.`);
+      return done(here, whole ? `${c.input.decisions.length} values are confirmed and may be used.`
+        : c.input.decisions[0].decision === 'CONFIRM' ? 'The value is confirmed and may be used.'
+          : 'The value is rejected; ask your AI assistant to read the document again.');
     }
     // R1B-REV-012: the Decisions view's buttons; each is the K3 tool of the web channel, which decides
     if (path === '/app/decision/confirm' || path === '/app/decision/decline') {
-      const dback = `<p><a href="/app/c/${escapeHtml(cid)}/decisions">Back to Decisions</a></p>`;
       const d = decisionInput(form);
-      if (d.refused) return html('Not recorded', `<p>${escapeHtml(d.refused)}</p>${dback}`, 400);
+      if (d.refused) return refused(at('decisions'), d.refused, 400);
       if (path === '/app/decision/confirm') {
         const r = await call('decision_confirm', { company_id: cid, decision_id: d.id, decision_sha256: d.sha });
-        if (!r.ok) return html('Not confirmed', `<p>The decision was not confirmed: ${escapeHtml(decisionRefusal(r))}.</p>${dback}`, 409);
-        return html('Confirmed', `<p>The decision is confirmed and done.</p>${dback}`);
+        return r.ok ? done(at('decisions'), 'The decision is confirmed and done.')
+          : refused(at('decisions'), `The decision was not confirmed: ${decisionRefusal(r)}.`);
       }
       const r = await call('decision_decline', { company_id: cid, decision_id: d.id, ...(d.reason ? { reason: d.reason } : {}) });
-      if (!r.ok) return html('Not declined', `<p>${escapeHtml(decisionRefusal(r))}</p>${dback}`, 409);
-      return html('Declined', `<p>The decision is declined; nothing was done.</p>${dback}`);
+      return r.ok ? done(at('decisions'), 'The decision is declined; nothing was done.')
+        : refused(at('decisions'), `Not declined: ${decisionRefusal(r)}.`);
     }
     // FU-32, R1A2-REV-007: the user's attestation of an entered figure, bound to the trace, value and currency shown
     if (path === '/app/trace/attest') {
-      const tback = `<p><a href="/app/c/${escapeHtml(cid)}/trace/${escapeHtml(String(form.get('line_id') ?? ''))}">`
-        + 'Back to the trace</a></p>';
+      const line = String(form.get('line_id') ?? '');
+      const here = UUID_RE.test(line) ? at(`trace/${line}`) : at('workpapers');
       const a = attestInput(form, fieldValid);
-      if (a.refused) {
-        return html('Not attested', `<p>${escapeHtml(a.refused === 'F-157' ? fieldMessage('F-157') : a.refused)}</p>${tback}`,
-          400);
-      }
+      if (a.refused) return refused(here, a.refused === 'F-157' ? fieldMessage('F-157') : a.refused, 400);
       const r = await call('figure_attest', { company_id: cid, ...a.input });
-      if (!r.ok) return html('Not attested', `<p>The figure was not attested: ${escapeHtml(reviewRefusal(r))}.</p>${tback}`, 409);
-      return html('Attested', `<p>The entered figure is attested; the workpaper can be exported with it.</p>${tback}`);
+      return r.ok ? done(here, 'The entered figure is attested; the workpaper can be exported with it.')
+        : refused(here, `The figure was not attested: ${reviewRefusal(r)}.`);
     }
     return html('Not found', '', 404);
   }
-
-  if (request.method === 'GET' && path === '/app/status') {
-    const link = dailyLogLink(env.DAILY_LOG_URL);
-    const where = DAILY_LOG_PATH.map(escapeHtml).join(' &rsaquo; ');
-    // NFR-017: each company's books-and-records location from its accepted settings
-    let records = '';
-    const cos = await call('company_list', {});
-    for (const c of (cos.ok ? cos.companies : [])) {
-      const st = await call('settings_get', { company_id: c.company_id });
-      const loc = recordsLocation(st.ok ? st.accepted?.content : null);
-      records += `<h3>${escapeHtml(c.legal_name)}</h3><ul>${loc.items.map(([k, v]) => `<li>${escapeHtml(k)}: `
-        + `${escapeHtml(v)}</li>`).join('')}</ul>${loc.required ? '<p><strong>CRA records arrangement required.</strong></p>'
-        : loc.arrangement ? `<p>CRA records arrangement: ${escapeHtml(loc.arrangement)}</p>` : ''}`;
-    }
-    return html('TaxFinanceAI status', `<h2>Daily Log</h2><p>Google Drive &rsaquo; ${where}</p>`
-      + (link ? `<p><a href="${escapeHtml(link)}" rel="noopener noreferrer">Open the Daily Log</a></p>`
-        : '<p>The link to the Daily Log is not configured for this installation (Worker secret DAILY_LOG_URL).</p>')
-      + '<p>Each work session reads the Daily Log at its start and appends a dated entry at its end.</p>'
-      + `<h2>Books and records location</h2>${records || '<p>No company.</p>'}`
-      + backupStatusHtml(await call('backup_status', {}))
-      + '<p><a href="/app/">Back</a></p>');
-  }
-  if (request.method === 'GET' && (path === '/app/' || path === '/app')) {
-    // FU-33 (c): an archived company is hidden from the list unless shown (company_list include_archived)
-    const archived = url.searchParams.get('archived') === '1';
-    const cos = await call('company_list', archived ? { include_archived: true } : {});
-    if (!cos.ok) return html('Unavailable', `<p>${escapeHtml(cos.code)}</p>`, 503);
-    let body = '';
-    for (const c of cos.companies.filter((x) => x.role === 'OWNER')) {
-      const links = `<p><a href="/app/c/${escapeHtml(c.company_id)}/settings">Settings</a> · `
-        + `<a href="/app/c/${escapeHtml(c.company_id)}/inbox">Inbox</a> · `
-        + `<a href="/app/c/${escapeHtml(c.company_id)}/exceptions">Worklist and exceptions</a> · `
-        + `<a href="/app/c/${escapeHtml(c.company_id)}/confirm">Confirmation</a> · `
-        + `<a href="/app/c/${escapeHtml(c.company_id)}/decisions">Decisions</a> · `
-        + `<a href="/app/c/${escapeHtml(c.company_id)}/workpapers">Workpapers and trace</a> · `
-        + `<a href="/app/c/${escapeHtml(c.company_id)}/reset">Reset, archive or delete</a></p>`;
-      if (c.archived) {
-        body += `<h2>${escapeHtml(c.legal_name)} (archived, read-only)</h2>${links}`;
-        continue;
-      }
-      const ps = await call('proposal_list', { company_id: c.company_id, status: 'PENDING_APPROVAL' });
-      const items = (ps.ok ? ps.proposals : []).map((p) => `<li><a href="/app/p/${escapeHtml(c.company_id)}/`
-        + `${escapeHtml(p.proposal_id)}">${escapeHtml(p.kind)} ${escapeHtml(p.content?.memo ?? '')}</a></li>`).join('');
-      body += `<h2>${escapeHtml(c.legal_name)}</h2>${links}`
-        + `${items ? `<ul>${items}</ul>` : '<p>Nothing waits for approval.</p>'}`;
-    }
-    return html('TaxFinanceAI approvals', `${body || '<p>No company where you are the Owner.</p>'}`
-      + (archived ? '<p><a href="/app/">Hide archived companies</a></p>'
-        : '<p><a href="/app/?archived=1">Show archived companies</a></p>')
-      + '<p><a href="/app/status">Status</a></p>'
-      + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">`
-      + '<button>Sign out</button></form>');
-  }
-  const sm = path.match(/^\/app\/c\/([^/]+)\/settings$/);
-  if (request.method === 'GET' && sm && UUID_RE.test(sm[1])) {
-    const cos = await call('company_list', {});
-    const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === sm[1]);
-    if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
-    const page = await settingsPage(call, sm[1], csrf, co.legal_name);
-    return html('Company settings', page.body, page.status);
-  }
-  const rm = path.match(/^\/app\/c\/([^/]+)\/reset$/);
-  if (request.method === 'GET' && rm && UUID_RE.test(rm[1])) {
-    const cos = await call('company_list', { include_archived: true });
-    const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === rm[1] && x.role === 'OWNER');
-    if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
-    const page = await resetPage(call, rm[1], csrf, co);
-    return html('Reset, archive or delete', page.body, page.status);
-  }
-  const im = path.match(/^\/app\/c\/([^/]+)\/inbox$/);
-  if (request.method === 'GET' && im && UUID_RE.test(im[1])) {
-    const cos = await call('company_list', {});
-    const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === im[1] && x.role === 'OWNER');
-    if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
-    const st = await call('intake_status', { company_id: im[1] });
-    wakeAfter('intake_status', st);
-    const page = inboxHtml(st, csrf, im[1], co.legal_name);
-    return html('Inbox', page.body, page.status);
-  }
-  // WP-03 (FU-11 item 0): Confirmation, Worklist and exceptions, Trace; the company must be one where the user is Owner
-  const viewMatch = { confirm: path.match(/^\/app\/c\/([^/]+)\/confirm$/),
-    record: path.match(/^\/app\/c\/([^/]+)\/confirm\/([^/]+)$/), exceptions: path.match(/^\/app\/c\/([^/]+)\/exceptions$/),
-    workpapers: path.match(/^\/app\/c\/([^/]+)\/workpapers$/), wp: path.match(/^\/app\/c\/([^/]+)\/wp\/([^/]+)$/),
-    trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
-    decisions: path.match(/^\/app\/c\/([^/]+)\/decisions$/) };
-  const hit = request.method === 'GET' ? Object.entries(viewMatch).find(([, x]) => x) : undefined;
-  if (hit && UUID_RE.test(hit[1][1])) {
-    const [view, [, cid, id]] = hit;
-    if (id !== undefined && !UUID_RE.test(id)) return html('Not found', '', 404);
-    const cos = await call('company_list', {});
-    const co = (cos.ok ? cos.companies : []).find((x) => x.company_id === cid && x.role === 'OWNER');
-    if (!co) return html('Not found', '<p>E-NOT-FOUND</p>', 404);
-    if (view === 'confirm') {
-      const page = confirmListHtml(await call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }), cid,
-        co.legal_name);
-      return html('Confirmation', page.body, page.status);
-    }
-    if (view === 'record') {
-      const page = confirmRecordHtml(await call('extraction_get', { company_id: cid, record_id: id }), csrf, cid,
-        co.legal_name);
-      return html('Confirmation', page.body, page.status, page.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {});
-    }
-    if (view === 'exceptions') {
-      const open = await call('exception_list', { company_id: cid, status: 'OPEN' });
-      const disp = await call('exception_list', { company_id: cid, status: 'DISPOSITIONED' });
-      const conf = await call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' });
-      const page = exceptionsHtml(open, disp, conf, cid, co.legal_name);
-      return html('Worklist and exceptions', page.body, page.status);
-    }
-    if (view === 'decisions') {
-      const page = decisionsHtml(await call('decision_list', { company_id: cid }), cid, co.legal_name, csrf);
-      return html('Decisions', page.body, page.status);
-    }
-    if (view === 'workpapers') {
-      const page = workpapersHtml(await call('workpaper_list', { company_id: cid }), cid, co.legal_name);
-      return html('Workpapers and trace', page.body, page.status);
-    }
-    if (view === 'wp') {
-      const page = workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid);
-      return html('Workpaper', page.body, page.status);
-    }
-    const page = traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf);
-    return html('Trace', page.body, page.status);
-  }
-  const m = path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/);
-  if (request.method === 'GET' && m && UUID_RE.test(m[1]) && UUID_RE.test(m[2])) {
-    const p = await call('proposal_get', { company_id: m[1], proposal_id: m[2] });
-    if (!p.ok) return html('Not found', `<p>${escapeHtml(p.code)}</p>`, 404);
-    // amounts are shown in minor units exactly as stored; the approval binds the content hash shown below
-    const lines = (p.content?.lines ?? []).map((l) => `<tr><td>${escapeHtml(l.account)}</td><td>${escapeHtml(l.side)}</td>`
-      + `<td>${escapeHtml(l.amount_minor)}</td><td>${escapeHtml(l.currency)}</td><td>${escapeHtml(l.tax_code)}</td></tr>`).join('');
-    const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}">`;
-    return html(`${p.kind} proposal`, `<p>Status: ${escapeHtml(p.status)}</p><p>Memo: ${escapeHtml(p.content?.memo ?? '')}</p>`
-      + `<p>Date: ${escapeHtml(p.content?.entry_date ?? '')}</p>`
-      + `<table><tr><th>Account</th><th>Side</th><th>Amount (minor units)</th><th>Currency</th><th>Tax code</th></tr>${lines}</table>`
-      + `<p>Version ${escapeHtml(p.version_no)}, content SHA-256 <code>${escapeHtml(p.content_sha256)}</code></p>`
-      + `<form method="post" action="/app/decide">${hidden('csrf', csrf)}${hidden('company_id', m[1])}`
-      + `${hidden('proposal_id', m[2])}${hidden('lock_version', p.lock_version)}${hidden('version_no', p.version_no)}`
-      + `${hidden('content_sha256', p.content_sha256)}<button name="decision" value="APPROVE">Approve this version</button> `
-      + '<button name="decision" value="REJECT">Reject</button></form><p><a href="/app/">Back</a></p>');
-  }
+  if (request.method === 'GET') return show(path, {}, url);
   return html('Not found', '', 404);
 }

@@ -50,6 +50,10 @@ async function appQuery(text, params) {
       return [{ r: { ok: true, companies: [{ company_id: FX.a.cid, role: 'OWNER', legal_name: 'CO-A <Synthetic>' },
         { company_id: FX.b.cid, role: 'OWNER', legal_name: 'CO-B Synthetic' }] } }];
     }
+    // the menu's counts, on every page of a company
+    const quiet = { extraction_get: { ok: true, records: [] }, exception_list: { ok: true, exceptions: [] },
+      decision_list: { ok: true, decisions: [] } }[tool];
+    if (quiet) return [{ r: quiet }];
     return [{ r: toolAnswer(tool, input) }];
   }
   throw new Error(`unexpected application statement: ${text.slice(0, 60)}`);
@@ -143,7 +147,7 @@ test('the Inbox view: status from intake_status, untrusted names escaped, button
   const html = await res.text();
   assert.ok(html.includes('CO-A &lt;Synthetic&gt;') && html.includes('&lt;img src=x onerror=alert(1)&gt;.pdf'));
   assert.ok(!html.includes('<img'));
-  assert.ok(html.includes('INCOMPLETE_CAPABILITY_NOT_DELIVERED') && html.includes('drive_root_request'));
+  assert.ok(html.includes('Not registered yet') && html.includes('drive_root_request'));
   const inputs = [...html.matchAll(/<input ([^>]*)>/g)].map((x) => x[1]);
   assert.ok(inputs.length > 0 && inputs.every((i) => /^type="hidden" /.test(i)), inputs.join('\n'));
   assert.ok(html.includes('action="/app/intake/cancel"') && !html.includes('action="/app/intake/request"'));
@@ -181,6 +185,7 @@ test('FU-2 step 1: the view that finds the request due wakes the agent with a bo
 
 test('Process Inbox: intake_request with entry PROCESS_INBOX, then a wake-up whose failure is recorded', async () => {
   toolAnswer = (tool, input) => {
+    if (tool === 'intake_status') return status(FX.b.cid, FX.b.req, { wake_due: false });  // the page after the button
     assert.deepEqual([tool, input], ['intake_request', { company_id: FX.b.cid, entry: 'PROCESS_INBOX' }]);
     return { ok: true, request_id: FX.b.req, state: 'REQUESTED', scope: 'INBOX', coalesced: false, wake_due: true };
   };
@@ -198,7 +203,8 @@ test('Process Inbox: intake_request with entry PROCESS_INBOX, then a wake-up who
   assert.equal(sent.length, 2);
   assert.equal(sent[1].url, URL_A);
   // a refused request wakes nothing
-  toolAnswer = () => ({ ok: false, code: 'E-INTAKE-NO-AGENT' });
+  toolAnswer = (tool) => (tool === 'intake_status' ? status(FX.b.cid, FX.b.req, { wake_due: false })
+    : { ok: false, code: 'E-INTAKE-NO-AGENT' });
   const refused = await post('/app/intake/request', { company_id: FX.b.cid });
   assert.equal(refused.status, 409);
   assert.ok((await refused.text()).includes('no automation agent is bound to this company yet (E-INTAKE-NO-AGENT)'));
@@ -208,6 +214,7 @@ test('Process Inbox: intake_request with entry PROCESS_INBOX, then a wake-up who
 test('Cancel and Bind are the web tools intake_cancel and agent_bind (no agent id), nothing else', async () => {
   const seen = [];
   toolAnswer = (tool, input) => {
+    if (tool === 'intake_status') return status(input.company_id, FX.a.req, { wake_due: false });
     seen.push([tool, input]);
     return tool === 'intake_cancel' ? { ok: true, request_id: input.request_id, state: 'CANCELLED' }
       : { ok: true, binding_id: 1, agent_id: AGENT.id, state: 'BOUND' };
