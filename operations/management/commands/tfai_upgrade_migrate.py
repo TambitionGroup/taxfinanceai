@@ -67,7 +67,9 @@ BUSINESS_TABLES = (
     # R1a and R1b part 1
     "tfai_native_source", "tfai_source_derived", "tfai_extraction_record", "tfai_extracted_value", "tfai_opening_baseline",
     "tfai_recon_run", "tfai_recon_item", "tfai_ledger_report", "tfai_ledger_report_line", "tfai_ledger_detail_line",
-    "tfai_ledger_aging_line", "tfai_supplier_document", "tfai_reference_document", "tfai_cpa_adjustment")
+    "tfai_ledger_aging_line", "tfai_supplier_document", "tfai_reference_document", "tfai_cpa_adjustment",
+    # R1b update 3: PR #84 and WP-12, WP-14, WP-13, WP-17, WP-18, WP-11; not the event log, which an upgrade can add to
+    "tfai_second_reading", "tfai_output", "tfai_requirement")
 SETUP_TABLES = ("tfai_membership", "tfai_account")
 # the P-3 check as tfai_svc needs these two tables whole: row security off, or a permissive policy for tfai_svc (or
 # PUBLIC) that reads every row, and no restrictive policy that applies to it

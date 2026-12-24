@@ -19,6 +19,8 @@
     "intake_request",
     "agent_binding",
     "root_request",
+    "output",
+    "requirement",
     "intake_file",
     "derivation",
     "registry",
@@ -123,6 +125,14 @@
     "root_request": {
       "key": "hashtextextended('tfai-root-request:' || company, 0)",
       "exclusive_by": "tfai_drive_root_request_do (WP-02 drive_root_request: one pending request per company and role); tfai_agent_setup (OD-080, the requests of a set-up), after tfai_intake_bound"
+    },
+    "output": {
+      "key": "hashtextextended('tfai-output:' || company, 0)",
+      "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company)"
+    },
+    "requirement": {
+      "key": "hashtextextended('tfai-requirement:', 0)",
+      "exclusive_by": "tfai_requirement_write_do (WP-12 requirement_add, requirement_change: numbers without a gap or a double)"
     },
     "intake_file": {
       "key": "hashtextextended('tfai-intake-file:' || company || ':' || file, 0)",
@@ -333,6 +343,25 @@
       "intake_run",
       "intake_request",
       "web_session"
+    ],
+    "WP-12 report order (tfai_api_call: output_request)": [
+      "backup",
+      "company_row",
+      "output"
+    ],
+    "WP-12 temporary requirement (tfai_api_call: requirement_add, requirement_change)": [
+      "backup",
+      "company_row",
+      "requirement"
+    ],
+    "WP-12 agent desk (tfai_agent_call: agent_desk_next, agent_desk_ack; tfai_intake_bound per company, in company order)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row"
+    ],
+    "WP-12 wake-up of the agent desk (tfai_bk.desk_wake)": [
+      "backup"
     ]
   },
   "boundaries": {

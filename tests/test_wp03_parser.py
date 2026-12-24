@@ -300,7 +300,7 @@ def test_the_migration_is_reversible_only_while_no_parser_history_exists(pw, tmp
                      [["public.tfai_op_source_verify_commit(jsonb)", "public.tfai_r0_statement_import(jsonb)",
                        "public.tfai_tool_snapshot_import(jsonb)"]])[0][0]
 
-    assert state() == ("49", 5, 1, True, True, True, True, True)
+    assert state() == ("50", 5, 1, True, True, True, True, True)
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0009_wp03_extraction", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -308,6 +308,6 @@ def test_the_migration_is_reversible_only_while_no_parser_history_exists(pw, tmp
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text = 'tfai_parser'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("49", 5, 1, True, True, True, True, True)
+    assert state() == ("50", 5, 1, True, True, True, True, True)
     assert defs() == patched  # the reverse patches are the exact inverse of the forward ones
     assert t.sql("SELECT tfai_parser_current('CSV')") == [("CSV@5",)]

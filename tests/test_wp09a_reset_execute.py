@@ -538,6 +538,17 @@ SHAPES = {
                            "decision_sha256": "0" * 64, "state": "PENDING", "preview_txid": None,
                            "proposed_by_id": 1, "proposed_via": "MCP", "proposed_at": "2031-01-02T00:00:00Z",
                            "decided_by_id": None, "decided_at": None, "reason": None, "result": None},
+    # WP-12 (FU-36 to FU-39)
+    "tfai_drive_folder": {"path": "50-Corp-Reports", "parent_id": "synthFolder01", "folder_id": "synthFolder02", "code": None,
+                          "tried_at": "2031-01-02T00:00:00Z"},
+    "tfai_output": {"report": "MISSING_DOCUMENTS", "fiscal_year": 2031, "variant": "", "version_no": 1, "name": "17 Missing documents 2031 v1",
+                    "folder": "50-Corp-Reports/2031", "spec": "{}", "spec_sha256": "0" * 64, "totals": "[]", "state": "REQUESTED",
+                    "tries": 0, "code": None, "files": "[]", "requested_by_id": 1, "requested_at": "2031-01-02T00:00:00Z", "closed_at": None},
+    "tfai_requirement": {"requirement_no": 1, "revision": 1, "words": "Synthetic words", "understanding": "Synthetic understanding",
+                         "effect": "AT_ONCE", "state": "ACTIVE", "note": None, "recorded_by_id": 1, "recorded_at": "2031-01-02T00:00:00Z",
+                         "written_at": None},
+    "tfai_event_log": {"kind": "EVENT", "code": "NOTE", "origin": "AI", "event_at": "2031-01-02T00:00:00Z", "last_at": "2031-01-02T00:00:00Z",
+                       "text": "Synthetic entry", "state": None, "corrects_id": None, "recorded_by_id": 1, "written_at": None},
 }
 
 

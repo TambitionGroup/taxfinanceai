@@ -44,7 +44,9 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_ledger_compare", "tfai_ledger_difference",
                         "tfai_ledger_change_request", "tfai_ledger_change_state",
                         "tfai_cpa_adjustment", "tfai_cpa_adjustment_state",
-                        "tfai_user_decision"}  # R1B-REV-012
+                        "tfai_user_decision",  # R1B-REV-012
+                        # WP-12 FU-36 to FU-39: files into Drive, requirements and the event log, K3 definer functions only
+                        "tfai_drive_folder", "tfai_output", "tfai_requirement", "tfai_event_log"}
 
 
 @pytest.fixture(scope="module")

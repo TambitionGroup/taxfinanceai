@@ -268,20 +268,20 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
         return i.sql("SELECT (SELECT schema_head FROM tfai_instance), (SELECT md5(string_agg(pg_get_functiondef(p.oid) || "
                      "coalesce(p.proacl::text, '') || p.proowner, '|' ORDER BY p.oid::regprocedure::text COLLATE \"C\")) "
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
-                     "(SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t "
+                     "(SELECT jsonb_object_agg(name, md5(t::text)) FROM tfai_tool t "
                      "WHERE name NOT IN ('company_setup_request', 'settings_submit', 'extraction_submit', 'extraction_verify')), "
                      "to_regprocedure('public.tfai_printed_total_claim(jsonb, int, text, jsonb)') IS NOT NULL, "
                      "to_regprocedure('public.tfai_printed_total_kind(text, text, jsonb, boolean)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 49 and here[3:5] == (True, False)
+    assert here[0] == 50 and here[3:5] == (True, False)
     back = []
     for _ in range(2):
         res = i.manage("migrate", "--database", "operator", "banking", "0027_rel_r1_rck", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
         back.append(state())
-        assert back[-1][0] == 41 and back[-1][3:5] == (False, True) and back[-1][1] != here[1] and back[-1][2] == here[2]
+        assert back[-1][0] == 41 and back[-1][3:5] == (False, True) and back[-1][1] != here[1] and back[-1][2].items() <= here[2].items()  # later releases add tools
         assert back[-1][5] == here[5]
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
