@@ -252,7 +252,7 @@ def test_the_matching_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "(SELECT description FROM tfai_tool WHERE name = 'match_resolve')")[0]
 
     head = state()
-    assert head[:4] == ("45", True, True, 1) and "Reconciliation items" in head[4]
+    assert head[:4] == ("47", True, True, 1) and "Reconciliation items" in head[4]
     res = t.manage("migrate", "--database", "operator", "banking", "0010_wp05_classify", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("24", False, False, 0, "Owner: resolve a match difference with reason and evidence (never MATCHED).")

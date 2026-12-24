@@ -520,3 +520,41 @@ UL-016, UL-020, UL-022 and UL-024 to UL-026 (folders by year and kind, one-step 
 **Scope guard.** The reviewed Worker surface was read line by line and updated for five new source files. No route, host, outbound call or forbidden effect was added.
 
 **Tests.** New: `tests/test_wui_overview.py`, `worker/test/settings_check.test.mjs`, `worker/test/home_view.test.mjs`, `worker/test/look.test.mjs`. Changed expectations: the opening balance of the settings must now agree with the first statement (`test_wp04_coverage.py`, `test_wp04_at057.py`); words of pages. NOT_EXECUTED: production build in Cloudflare, a real AI host, the Owner's QA run and a rollback rehearsal with this head.
+
+## 21. Folders of the Inbox (OD-079, schema head 46)
+
+| Field | Value |
+|---|---|
+| Issue | UL-016: only files directly in the Inbox were registered; the Owner's files lie in `<year>/<kind>` folders |
+| Authorization | As section 20. Not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Behaviour.** The agent (`agent/k4/intake.js`) lists the Inbox and every folder below it, at most 6 levels and 200 folders per request, and sends the folder path of each file with the listing. A folder beyond a limit is a failed item with the code `E-INTAKE-FOLDER-DEPTH` or `E-INTAKE-FOLDER-COUNT`; nothing is passed over without a word. A shortcut to a folder is not followed. A registered root of a company is not entered from another folder. The registration checks of a file are unchanged: its parent chain must lead to the company's Inbox root, which was always allowed at any depth.
+
+**Hint.** The database reads a year (a folder named with four digits) and one of the nine kinds from the folder names. Capital letters, a number in front, plural forms and the order of the words do not matter: `27-Invoices-Income` is an invoice to a customer. Any other name gives no kind; its files are registered all the same. The hint decides nothing: the document itself decides its period and its type. `intake_status` returns `request.folders` and the folder of each item, `source_get` and `source_list` return `inbox_folder`, and the Inbox page shows the folders with their counts.
+
+**Difference from design TFAI-DSN-U2-001 rev 0.9, section 3.** The design left files of an unknown folder unregistered until the Owner assigned the folder to a kind, and offered processing of one folder. Both are left out: an unknown folder is read and shown without a kind, so no file waits for an assignment, and registration of a file already registered costs nothing, so one button is enough.
+
+**Database** (`banking/sql/inbox_folders.sql`, migration `banking.0032_inbox_folders`, with its reverse): one column `folder` on `tfai_intake_item`, one index, four functions and three changed functions. The reverse drops the folder names; sources and copies do not depend on them. Folder names of an ordinary company before real-data admission are not kept, like file names.
+
+**Order of deployment.** Database and Worker first, then the agent script, which the Owner pastes once (`docs/runbook/TFAI_K4_Intake_Setup.md`, section 3).
+
+**Tests.** `worker/test/k4_intake.test.mjs` (folders at every level, a folder too deep, a slash in a name, a second request), `tests/test_wui_folders.py` (names, reverse and forward). NOT_EXECUTED: a run on real Google Drive, the Owner's QA run and a rollback rehearsal with this head.
+
+## 22. Set-up of a company in one step (OD-080, schema head 47)
+
+| Field | Value |
+|---|---|
+| Issue | UL-020: before the first document could be read, the Owner had to connect the agent and hand over the links of two folders |
+| Authorization | As section 20. Not an authorization to merge or to deploy |
+| Status | Implemented, Builder-tested. Not independently verified, not deployed |
+
+**Behaviour.** One press on the Inbox page, or the tool `company_setup_request` in the AI chat, connects the installation's only active agent and opens an intake request with the scope `SETUP`. The agent reports the folders directly in `TaxFinanceAI` of My Drive with their Inbox and Processed folders. The database compares the names and orders one of three steps: make named folders, register the two folders, or end. The agent decides nothing. The registration itself is the existing one, with all its checks (R0 rules, overlap, compliance record). The user's steps and the questions are in `docs/runbook/TFAI_K4_Intake_Setup.md`, section 1a.
+
+**Safeguards.** Nothing is made or registered while anything is unclear: no or several folders `TaxFinanceAI`, no folder of the company's name while others may be its own, several Inbox folders, a folder of another company. A registered folder is never replaced by a set-up. The agent makes folders only on the order of the database, and changes, moves or removes none.
+
+**Differences from design TFAI-DSN-U2-001 rev 0.9, section 2.** Only the layout `TaxFinanceAI/<company>/20-Inbox` and `/30-Processed` is searched. A common Inbox with one folder per company is still named with `drive_root_request`.
+
+**Database** (`banking/sql/company_setup.sql`, migration `banking.0033_company_setup`, with its reverse): one column `setup` on `tfai_intake_request`, one more scope, six functions, four changed functions, one tool. The reverse cancels an open set-up and keeps registered folders. The locks are in `docs/design/TFAI_Lock_Order.json`.
+
+**Tests.** `worker/test/k4_intake.test.mjs` (found, made, registered, each question, another company's folder), `worker/test/intake.test.mjs` (button, choices, wake-up), `tests/test_wui_setup.py` (who may ask, one open set-up, reverse and forward). NOT_EXECUTED: a run on real Google Drive, the Owner's QA run and a rollback rehearsal with this head.

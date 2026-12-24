@@ -156,6 +156,10 @@
    "effect": "CONFIGURE",
    "note": "WP-02 FU-1 (OPS-001): names a Drive folder as the selected company's Inbox or Processed root; the agent checks and registers it at its next run"
   },
+  "company_setup_request": {
+   "effect": "CONFIGURE",
+   "note": "OD-080: one-step set-up of the selected company: binds the installation's agent and asks it to find, or make, the company's Inbox and Processed folders in the Drive folder TaxFinanceAI and to register both; no document is registered and no existing folder is changed"
+  },
   "event_candidates": {
    "effect": "READ"
   },
@@ -585,7 +589,7 @@
   },
   "/agent/v1/*": {
    "effect": "ADMINISTER",
-   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3; WP-02 intake module (FU-1, FU-2): the signed intake tools of the automation agent (agent_roots, agent_run_requests, agent_intake_progress, agent_source_register, agent_native_export_record, agent_native_source_register, agent_report_exception; WP-03 E, FU-3: agent_parse_source, agent_derived_register, agent_container_close) through tfai_bk.agent_intake on the same login; they register source files, their masked text, derived sources, containers, intake progress and receipts in K3 only"
+   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3; WP-02 intake module (FU-1, FU-2): the signed intake tools of the automation agent (agent_roots, agent_run_requests, agent_intake_progress, agent_source_register, agent_native_export_record, agent_native_source_register, agent_report_exception; WP-03 E, FU-3: agent_parse_source, agent_derived_register, agent_container_close; OD-080: agent_setup) through tfai_bk.agent_intake on the same login; they register source files, their masked text, derived sources, containers, intake progress and receipts in K3 only"
   },
   "/app": {
    "effect": "READ",
@@ -695,6 +699,10 @@
   "/app/intake/bind": {
    "effect": "CONFIGURE",
    "note": "agent_bind without an agent id: binds the installation's only active automation agent to the company (FU-1 step 3)"
+  },
+  "/app/intake/setup": {
+   "effect": "CONFIGURE",
+   "note": "company_setup_request (OD-080): the same one step from the Inbox page, with the user's choice of a folder or of new folders; then the signed wake-up of the automation agent"
   },
   "/app/intake/cancel": {
    "effect": "DECISION",
@@ -1196,9 +1204,9 @@
   },
   "inbox_view.js": {
    "literals": [
-    "'/app/intake/bind'",
     "'/app/intake/cancel'",
     "'/app/intake/request'",
+    "'/app/intake/setup'",
     "`/inbox\">`",
     "`<a href=\"https://drive.google.com/drive/folders/`"
    ],
@@ -1565,6 +1573,7 @@
     "'/'",
     "'/'",
     "'/'",
+    "'/'",
     "'/agent/v1/'",
     "'/body.pdf'",
     "'/body.txt'",
@@ -1577,6 +1586,7 @@
     "/\\/$/",
     "/\\/$/",
     "/\\/+$/",
+    "/\\//",
     "/\\/\\s*$/",
     "/\\s([^\\s=<>\\/\"']+)\\s*=\\s*(\"([^\"]*)\"|'([^']*)')/",
     "/^.*[\\/\\\\]/",
@@ -1594,7 +1604,7 @@
    ],
    "names": {
     "ContentService": 2,
-    "Drive": 10,
+    "Drive": 11,
     "DriveApp": 2,
     "LockService": 2,
     "PropertiesService": 4,

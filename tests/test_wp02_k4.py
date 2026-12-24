@@ -25,7 +25,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "intake.js"
-NODE_TESTS = 11
+NODE_TESTS = 13
 
 
 @pytest.fixture(scope="module")
@@ -43,6 +43,10 @@ def k4i(tmp_path_factory, bootstrapped):
         cid = inst.ok(owner, "company_create", legal_name=f"CO-K4I-{n.upper()} Synthetic")["company_id"]
         assert inst.ok(owner, "agent_bind", company_id=cid)["state"] == "BOUND"
         cos[n] = {"cid": cid, "cred": inst.cred(owner)}
+    for n in ("c", "d", "e", "f"):  # not bound and without roots: the one-step set-up (OD-080)
+        owner = inst.user(f"owner-k4i-{n}")
+        inst.manage("tfai_entitlement", "--email", owner["email"], "--grant", "COMPANY_CREATE")
+        cos[n] = {"cid": inst.ok(owner, "company_create", legal_name=f"CO-K4I-{n.upper()} Synthetic")["company_id"], "cred": inst.cred(owner)}
     out = tmp / "k4i-summary.json"
     fixture = {"binding": inst.sql("SELECT public.tfai_op_instance_binding()")[0][0], "code": code,
                "backup_dsn": _uri(bk_login(inst)), "migrator_dsn": _uri(inst.migrator_dsn()),
@@ -89,7 +93,9 @@ def test_k4_intake_deletes_nothing_calls_two_endpoints_and_copies_only_what_k3_a
     # Drive writes: a server-side copy (step 2) and a new artifact (N3), and since WP-03 E a derived file and a
     # workbook converted by Drive (tests/test_wp03_k4.py), all into the Processed root only
     assert src.count("Drive.Files.copy(") == 2 and "parents: [job.processed]" in fns["inCopyOf_"]
-    assert src.count("Drive.Files.create(") == 2 and "parents: [job.processed]" in fns["inNative_"]
+    assert src.count("Drive.Files.create(") == 3 and "parents: [job.processed]" in fns["inNative_"]
+    # the third makes a folder, only on K3's order in a set-up (OD-080), and has no content
+    assert "mimeType: TFAI_IN.FOLDER, parents: [parent] }, null," in fns["inSetupMake_"]
     # two network call sites: the Worker's agent channel and Drive's export endpoint
     assert src.count("UrlFetchApp.fetch(") == 2
     assert "/agent/v1/" in fns["inCall_"] and "TFAI_IN.EXPORT_URL" in fns["inExport_"]
@@ -98,7 +104,7 @@ def test_k4_intake_deletes_nothing_calls_two_endpoints_and_copies_only_what_k3_a
     called = set(re.findall(r"'(agent_[a-z_]+)'", src))
     assert called == {"agent_roots", "agent_run_requests", "agent_intake_progress", "agent_source_register",
                       "agent_native_export_record", "agent_native_source_register", "agent_report_exception",
-                      "agent_parse_source", "agent_derived_register", "agent_container_close"}
+                      "agent_parse_source", "agent_derived_register", "agent_container_close", "agent_setup"}
     # the types K4 copies are exactly the types K3 accepts (tfai_intake_media_ok, as WP-03 E redefined it with the
     # two names of a ZIP archive); K3 still decides
     sql = (ROOT / "sources" / "sql" / "wp03_formats.sql").read_text(encoding="utf-8")

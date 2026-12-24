@@ -118,7 +118,7 @@ function status(cid, request, over = {}) {
 test('the agent channel: the intake tools reach K3 on the backup login; others are refused before it', async () => {
   assert.deepEqual(INTAKE_TOOLS, ['agent_roots', 'agent_run_requests', 'agent_intake_progress', 'agent_source_register',
     'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception', 'agent_parse_source',
-    'agent_derived_register', 'agent_container_close']);
+    'agent_derived_register', 'agent_container_close', 'agent_setup']);
   for (const path of ['agent_intake', 'tfai_bk.agent_intake', 'agent_roots/x', 'intake_request']) {
     assert.deepEqual((await agent('agent_roots', {}, { path })).body, { ok: false, code: 'E-AGENT-TOOL' }, path);
   }
@@ -226,6 +226,25 @@ test('Cancel and Bind are the web tools intake_cancel and agent_bind (no agent i
   assert.deepEqual(await settled(), []);
 });
 
+test('Set up this company is one web tool with the user\'s choice; it wakes the agent only when a set-up is open', async () => {
+  const seen = [];
+  let answer = { ok: true, request_id: FX.a.req, state: 'REQUESTED', coalesced: false };
+  toolAnswer = (tool, input) => {
+    if (tool === 'intake_status') return status(input.company_id, FX.a.req, { wake_due: false });
+    seen.push([tool, input]);
+    return answer;
+  };
+  const at = { company_id: FX.a.cid };
+  assert.equal((await post('/app/intake/setup', { ...at, other: 'ignored' })).status, 200);
+  assert.equal((await settled()).length, 1);  // one signed wake-up
+  answer = { ok: true, state: 'READY', coalesced: false };
+  await post('/app/intake/setup', { ...at, folder_id: 'synthFolder0001' });
+  await post('/app/intake/setup', { ...at, new_folders: 'true' });
+  assert.deepEqual(await settled(), []);
+  assert.deepEqual(seen, [['company_setup_request', at], ['company_setup_request', { ...at, folder_id: 'synthFolder0001' }],
+    ['company_setup_request', { ...at, new_folders: true }]]);
+});
+
 test('a run: a company-scope intake tool needs the company header equal to the body; progress is recorded in K3', async () => {
   const body = { company_id: FX.a.cid, request_id: FX.a.req, run_state: 'RUNNING',
     items: [{ file_id: 'synthFile0001', revision: 'r1', name: 'Synthetic statement.pdf', step: 'LISTED' }] };
@@ -285,11 +304,20 @@ test('the MCP tools: intake_request, or intake_status when due, wakes after the 
   assert.deepEqual(await callTool('intake_request', {}, { db, cred: {} }), { ok: true, request_id: id });
 });
 
-test('the Inbox view of an unbound company offers Bind only; of a refusal, its code', () => {
+test('the Inbox view of an unbound company offers the set-up only; of a refusal, its code', () => {
   const unbound = inboxHtml({ ok: true, binding: null, roots: {}, root_requests: [], request: null, reports: [],
     wake_due: false }, CSRF, FX.a.cid, 'CO-A');
   assert.equal(unbound.status, 200);
-  assert.ok(unbound.body.includes('/app/intake/bind') && !unbound.body.includes('/app/intake/request'));
+  // the set-up asks: a button per folder, its name escaped, and one for new folders; an open set-up has no button
+  const setup = (x) => inboxHtml({ ok: true, binding: { webapp_registered: true }, roots: {}, root_requests: [], request: null, reports: [],
+    wake_due: false, setup: { request_id: FX.a.req, state: 'DONE', process_now: false, ...x } }, CSRF, FX.a.cid).body;
+  const ask = setup({ result: { state: 'CHOOSE', folders: [], choices: [{ folder_id: 'synthFolder0001', name: 'Old <Books>' }] } });
+  assert.ok(ask.includes('Use Old &lt;Books&gt;') && ask.includes('value="synthFolder0001"') && ask.includes('name="new_folders" value="true"'));
+  assert.ok(setup({ result: { state: 'REFUSED', code: 'E-ROOT-OVERLAP', folders: [] } }).includes('(E-ROOT-OVERLAP)'));
+  assert.ok(setup({ result: { state: 'CHOOSE', folders: [], choices: [] } }).includes('>Make new folders<'));
+  assert.ok(setup({ result: {} }).includes('its script is older than this step'));
+  assert.ok(!setup({ state: 'RUNNING', result: {} }).includes('/app/intake/setup'));
+  assert.ok(unbound.body.includes('/app/intake/setup') && !unbound.body.includes('/app/intake/request'));
   const refused = inboxHtml({ ok: false, code: 'E-COMPANY-FROZEN' }, CSRF, FX.a.cid, 'CO-A');
   assert.equal(refused.status, 409);
   assert.ok(refused.body.includes('(E-COMPANY-FROZEN)'));

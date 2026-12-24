@@ -86,8 +86,9 @@ def test_k4_writes_derived_files_only_into_the_processed_root_and_checks_bounds_
     src = K4.read_text(encoding="utf-8")
     fns = _functions(src)
     # Drive writes: the server-side copy (step 2), a native artifact (N3), a derived file and a converted workbook,
+    # (the third create makes a folder of a set-up, OD-080: tests/test_wp02_k4.py)
     # every one into the Processed root
-    assert src.count("Drive.Files.copy(") == 2 and src.count("Drive.Files.create(") == 2
+    assert src.count("Drive.Files.copy(") == 2 and src.count("Drive.Files.create(") == 3
     for fn in ("inCopyOf_", "inNative_", "inDerived_", "inConvert_"):
         assert "parents: [job.processed]" in fns[fn], fn
     # a derived file is looked up in K3 and by its appProperties before one is written

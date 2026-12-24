@@ -202,6 +202,7 @@ export class FakeDrive {
 
   // files.list for the queries K4 sends: "'<id>' in parents and trashed = false" and appProperties clauses
   query(q) {
+    q = q.replace(/^'root' in/, `'${this.root}' in`);  // Drive's alias of My Drive
     const m = /^'([A-Za-z0-9_-]+)' in parents and trashed = false((?: and appProperties has \{ key='[a-z_]+' and value='[A-Za-z0-9_:.-]+' \})*)$/.exec(q);
     if (!m) throw new Error(`unexpected query ${q}`);
     const props = [...m[2].matchAll(/key='([a-z_]+)' and value='([A-Za-z0-9_:.-]+)'/g)].map((x) => [x[1], x[2]]);
@@ -340,6 +341,9 @@ export class FakeDrive {
         },
         create: (resource, blob, opts) => {
           if (!resource?.parents || resource.parents.length !== 1 || !d.items.has(resource.parents[0])) throw new Error('create parents');
+          if (resource.mimeType === FOLDER_MIME && blob === null) {  // a folder has no media
+            return pick(d.meta(d.mkdir(resource.parents[0], resource.name)), opts?.fields ?? 'id');
+          }
           if (!blob || typeof blob.getBytes !== 'function') throw new Error('create without media');
           const id = d.mkfile(resource.parents[0], resource.name, unsigned(blob.getBytes()),
             { mimeType: resource.mimeType, appProperties: resource.appProperties ? { ...resource.appProperties } : undefined });
