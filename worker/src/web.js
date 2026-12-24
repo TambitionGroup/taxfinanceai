@@ -18,6 +18,7 @@ import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmList
   confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost, costsQuery } from './costs_view.js';
+import { gstHtml, gstPost, gstQuery } from './gst_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
 import { payrollHtml, payrollPost, periodHtml } from './payroll_view.js';
 import { decisionInput, decisionRefusal, decisionsHtml } from './decision_view.js';
@@ -331,6 +332,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       period: path.match(/^\/app\/c\/([^/]+)\/payroll\/([^/]+)$/),
       invoices: path.match(/^\/app\/c\/([^/]+)\/invoices$/),
       costs: path.match(/^\/app\/c\/([^/]+)\/costs$/),
+      gst: path.match(/^\/app\/c\/([^/]+)\/gst$/),
       trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
     };
     const name = Object.keys(views).find((k) => views[k]);
@@ -372,6 +374,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       return viewed('Invoices', invoicesHtml(await call('invoice_list', { company_id: cid, ...q }), csrf, cid, q.side));
     }
     if (name === 'costs') return viewed('Office and vehicle', costsHtml(await call('cost_list', { company_id: cid, ...costsQuery(url) }), csrf, cid));  // WP-17 (FU-51 to FU-54)
+    if (name === 'gst') return viewed('GST/HST', gstHtml(await call('gst_list', { company_id: cid, ...gstQuery(url) }), csrf, cid));  // WP-18 (FU-55 to FU-59)
     if (name === 'workpapers') return viewed('Workpapers', workpapersHtml(await call('workpaper_list', { company_id: cid }), cid));
     if (name === 'wp') return viewed('Workpaper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
@@ -566,6 +569,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
     if (cost) {
       const r = await costsPost(cost[1], form, cid, { call });
       if (r) return show(at('costs'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // WP-18: one form of the GST/HST page; each is one K3 tool of the web channel, which decides
+    const gst = path.match(/^\/app\/gst\/([a-z]+)$/);
+    if (gst) {
+      const r = await gstPost(gst[1], form, cid, { call });
+      if (r) return show(at('gst'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // FU-32, R1A2-REV-007: the user's attestation of an entered figure, bound to the trace, value and currency shown
     if (path === '/app/trace/attest') {

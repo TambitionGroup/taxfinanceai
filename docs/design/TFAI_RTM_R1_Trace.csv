@@ -208,3 +208,11 @@ VEH-015,R1b,WP-17,banking/sql/office_base.sql,tests/test_wp17_costs.py::test_cos
 VEH-016,R1b,WP-17,banking/sql/office_run.sql,tests/test_wp17_costs.py::test_one_entry_for_each_month_and_the_next_export_closes_it
 VEH-017,R1b,WP-17,banking/sql/office_out.sql,tests/test_wp17_costs.py::test_the_workpapers_show_each_document_its_basis_and_the_totals
 VEH-018,R1b,WP-17,banking/sql/office_run.sql,tests/test_wp17_costs.py::test_every_bill_is_known_by_its_use_and_nothing_is_counted_twice
+TAX-006,R1b,WP-18,banking/sql/gst_base.sql;banking/sql/gst_out.sql;banking/sql/gst_run.sql,tests/test_wp18_gst.py::test_a_company_that_is_not_registered_gets_no_return;tests/test_wp18_gst.py::test_a_regular_return_holds_the_sales_and_only_the_supported_credits;tests/test_wp18_gst.py::test_the_quick_method_gives_the_worked_example_of_the_guide;tests/test_wp18_gst_web.py::test_the_page_from_the_first_draft_to_the_settled_account
+TAX-007,R1b,WP-18,banking/sql/gst_run.sql,tests/test_wp18_gst.py::test_a_regular_return_holds_the_sales_and_only_the_supported_credits
+TAX-008,R1b,WP-18,banking/sql/gst_base.sql;banking/sql/gst_out.sql;banking/sql/gst_run.sql,tests/test_wp18_gst.py::test_the_quick_method_gives_the_worked_example_of_the_guide
+TAX-009,R1b,WP-18,banking/sql/gst_out.sql;banking/sql/gst_run.sql,tests/test_wp18_gst_web.py::test_the_page_from_the_first_draft_to_the_settled_account
+TAX-010,R1b,WP-18,banking/sql/gst_run.sql,tests/test_wp18_gst.py::test_a_filed_return_stays_and_later_documents_go_into_the_next_one;tests/test_wp18_gst.py::test_a_refund_is_followed_until_the_bank_shows_it_and_the_account_agrees_with_the_cra;tests/test_wp18_gst_web.py::test_the_page_from_the_first_draft_to_the_settled_account
+TAX-014,R1b,WP-18,banking/sql/gst_base.sql,tests/test_wp18_gst.py::test_the_limit_of_the_quick_method_is_the_guides_two_windows;tests/test_wp18_gst.py::test_the_method_changes_only_on_a_confirmed_start_and_for_a_year
+TAX-022,R1b,WP-18,banking/sql/gst_run.sql,tests/test_wp18_gst.py::test_instalments_are_planned_for_annual_filers_above_the_threshold_only
+TAX-024,R1b,WP-18,banking/sql/gst_run.sql,tests/test_wp18_gst.py::test_a_filed_return_stays_and_later_documents_go_into_the_next_one;tests/test_wp18_gst.py::test_a_refund_is_followed_until_the_bank_shows_it_and_the_account_agrees_with_the_cra

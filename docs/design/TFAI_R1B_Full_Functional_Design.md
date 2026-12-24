@@ -1,6 +1,6 @@
 # TFAI-FD-R1B2-001 — Functional design of the remaining R1b functions (supplement to FSD 1.0)
 
-Revision 0.5, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
+Revision 0.6, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
 
 ## 0. Rules for every packet
 
@@ -338,3 +338,73 @@ A cost with an open INCLUDED_IN_RENT, IN_ALLOWANCE or NO_TRIP counts nowhere twi
 **Page.** Office and vehicle, one page per company in English and Chinese: what to do now, the entry of a month, the settings, rates, reports and the kilometres by month. Questions stay in the one list on the page Invoices. The fields are F-191 to F-204 of the companion field rule table.
 
 **Going back.** With a setting, a mileage report or an answer about a use or a trip the migration is not reversed (`E-COST-HISTORY`).
+
+## 5. WP-18: GST/HST return and refund
+
+For each reporting period the system prepares the figures of the return from the invoices of WP-13, says what is missing, keeps what the user filed and follows the money until it is on the bank statement. The user or the CPA hands the return in. A refund is not a separate process: it is a return whose net tax is below zero.
+
+### FU-55 Registration, method and rates
+
+**Settings.** Registration, GST/HST account, effective date and reporting period are F-036 to F-040 of the settings. Without a registration there is no return (`E-GST-NOT-REGISTERED`); an incomplete one is named (`E-GST-SETTINGS`).
+
+**Method.** The regular method applies until the user records another one with `gst_method_set`. An election that is only applied for changes nothing: the draft shows the other method beside it. A method starts on the first day of a reporting period (`E-GST-START`), not in a period that is filed (`E-GST-FILED`), and stays for a year at least (`E-GST-ONE-YEAR`). For the Quick Method the user states the kind of business (services, or goods bought for resale), that it is none of the kinds the guide excludes (`E-GST-EXCLUDED`), the sales of associated companies and the letter of the CRA from folder 29. Without a letter the method works and GST_METHOD_NO_LETTER stays in the list.
+
+**Rates.** The 32 remittance rates of the CRA guide RC4058(E) Rev. 25 (date modified 2025-07-21, read 2026-12-24) by kind of business, rate at the place of the company and rate charged. For services in Ontario: 1.8, 8.8, 9.6 and 10.4 percent of sales charged at 5, 13, 14 and 15 percent.
+
+**Limit.** Taxable sales with tax, with the associated companies, of the first four or of the last four of the five fiscal quarters before the period: one of the two at or below $400,000 is enough. The quarters the system does not know are counted and shown. Above the limit: GST_QUICK_LIMIT.
+
+### FU-56 Periods and figures
+
+**Periods.** Fiscal months, quarters or years from the registration on. Due one month after a month or quarter, three months after a year. A filed period keeps its days when the reporting period changes.
+
+**Documents.** The register of WP-13 is the only source; a return keeps no second one. A sale counts by its invoice date. A credit counts when WP-13 says that the document supports it (section 3, Input tax credit), at the business share.
+
+| Line | Regular method | Quick Method |
+|---|---|---|
+| 101 | sales without tax, whole dollars | taxed sales with tax, whole dollars |
+| 103 | tax charged | sales by the rate charged x remittance rate |
+| 104, 107 | adjustments the user recorded | the same; 107 also holds 1 percent of the first $30,000 of taxed sales of the fiscal year, when the method was in force at its beginning |
+| 106 | credits of the documents | credits of capital assets, and the credit that belongs to a rate of zero |
+| 109 | 103 + 104 - 106 - 107 | the same |
+| 110, 114, 115 | instalments recorded, refund, amount owing | the same |
+
+One rate applies to all taxed sales when at least 90 percent of them were charged at it.
+
+**Credits of earlier periods.** A document that comes in after its period was filed gives its credit in the next return, until the return of the last period that ends within four years. A credit held by a filed return is never used again. The method in force on the day of the document decides, so tax from before the Quick Method stays claimable.
+
+### FU-57 Checks of a draft
+
+- **Held back**: each document whose tax is not in the return, with the reason and the amount at stake; sales without tax, with a wrong rate or written off.
+- **Ledger**: tax on sales and tax credits of the documents beside the tax accounts of the ledger export; NOT_CHECKED without an export for the period.
+- **Not confirmed**: readings that wait for the user.
+- **Both methods** beside each other, and the limit of the Quick Method.
+
+A check stops nothing. The draft says what it lacks.
+
+### FU-58 What happened, and the account with the CRA
+
+`gst_record` takes a list and records all of it or nothing: FILED, ASSESSED, PAID, REFUND, INSTALMENT, ADJUSTMENT, BALANCE (as the CRA states it) and VOID, which takes a record back with a reason. Nothing is overwritten. A payment or a refund can name its bank line, which gives day and amount and is used once (`E-GST-LINE-USED`). The page proposes the bank lines that name GST/HST, or the CRA with an amount that fits an open period.
+
+**A filed return stays.** The figures of its draft are kept. When the documents say something else later, the difference is shown line by line (GST_CHANGED_AFTER_FILING): added, gone or changed sales, credits that are gone or changed. With `amend` the system drafts the changed return, which the user asks the CRA for. A return prepared elsewhere is recorded with its net tax; the system then does not know its credits and adds none from its period to a later return.
+
+**Account.** One row for each movement: filed return, difference of an assessment with interest and penalty, payment, instalment, refund, and the balance after it. A balance the CRA states is compared with it (GST_BALANCE_DIFFERS).
+
+| State of a period | Meaning |
+|---|---|
+| RUNNING, TO_PREPARE, OVERDUE | not ended; ended without a filed return; the same after the due date |
+| PREPARED | a draft is there; it says when documents changed since |
+| TO_PAY, REFUND_OPEN, SETTLED | filed or assessed, with an amount open to the CRA, to the company, or none |
+
+Problems: GST_OVERDUE, GST_DUE, GST_PAYMENT_OPEN, GST_REFUND_WAITING, GST_CHANGED_AFTER_FILING, GST_ASSESSED_DIFFERS, GST_BANK_LINES, GST_BALANCE_DIFFERS, GST_METHOD_NO_LETTER, GST_QUICK_LIMIT.
+
+### FU-59 Instalments, work papers and page
+
+**Instalments.** Only for an annual filer whose net tax of the year before is $3,000 or more, a short first year raised to a full one: a quarter of it within one month after each fiscal quarter. A year that is not filed is taken from its draft and says so. Every other company gets no schedule.
+
+**Work papers.** "GST-HST return to YYYY-MM-DD" in 40-CPA-Worksheets/YYYY: figures, sales, credits by supplier and one by one, held back, checks, Quick Method. "12 HST continuity" in 50-Corp-Reports/YYYY: by period, account with the CRA, changes after filing, instalments. XLSX and PDF, a new version only when something changed, every figure with its source and rule, marked "DRAFT - prepared for CPA review - not filed".
+
+**Tools.** `gst_prepare`, `gst_record`, `gst_method_set` and `gst_list`. The method and the records wait for the confirmation of the user when an AI host proposes them.
+
+**Page.** GST/HST, one page per company in English and Chinese: what to do now, the returns of the year, records and bank lines, account, method, instalments. The fields are F-205 to F-214 of the companion field rule table.
+
+**Going back.** With a method, a draft or a record the migration is not reversed (`E-GST-HISTORY`).

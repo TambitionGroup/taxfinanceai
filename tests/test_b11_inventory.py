@@ -59,6 +59,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "payslip_return", "payroll_reopen", "payroll_remittance_match", "payroll_entry_propose", "payroll_status",  # WP-14 FU-44 to FU-46
     "invoice_settings_set", "invoice_reconcile", "invoice_list", "invoice_answer", "invoice_correct",  # WP-13 FU-47 to FU-50 the invoice check
     "office_set", "vehicle_set", "vehicle_rate_set", "mileage_record", "cost_entry", "cost_list",  # WP-17 FU-51 to FU-54 home, vehicle, mileage
+    "gst_method_set", "gst_prepare", "gst_record", "gst_list",  # WP-18 FU-55 to FU-59 GST/HST returns
     "extraction_submit", "extraction_confirm", "extraction_get",  # WP-03 FU-3 host-path extraction (INT-015)
     "dependency_status",  # WP-03 FU-15 dependency state and impact list
     "exception_threshold_set", "exception_disposition", "statement_balance_confirm",  # WP-03 FU-21 exceptions

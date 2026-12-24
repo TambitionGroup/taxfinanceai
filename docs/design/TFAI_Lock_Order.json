@@ -134,7 +134,7 @@
     },
     "invoice_check": {
       "key": "hashtextextended('tfai-invoice-check:' || company, 0)",
-      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month); before the output lock of the reports it orders"
+      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month; WP-18: the GST/HST method, the draft of a return, records); before the output lock of the reports it orders"
     },
     "output": {
       "key": "hashtextextended('tfai-output:' || company, 0)",
@@ -405,6 +405,12 @@
       "output"
     ],
     "WP-17 home, vehicle and mileage (tfai_api_call: office_set, vehicle_set, vehicle_rate_set, mileage_record, cost_entry; tfai_output_order inside cost_entry)": [
+      "backup",
+      "company_row",
+      "invoice_check",
+      "output"
+    ],
+    "WP-18 GST/HST (tfai_api_call: gst_method_set, gst_prepare, gst_record; tfai_invoice_store and tfai_output_order inside gst_prepare)": [
       "backup",
       "company_row",
       "invoice_check",

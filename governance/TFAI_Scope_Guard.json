@@ -710,6 +710,21 @@
   "cost_entry": {
    "effect": "RECORD",
    "note": "WP-17 (FU-51 to FU-54): an instruction for the ledger entry of a month; the user enters it in the ledger personally"
+  },
+  "gst_list": {
+   "effect": "READ"
+  },
+  "gst_method_set": {
+   "effect": "RECORD",
+   "note": "WP-18 (FU-55 to FU-59): the GST/HST method the CRA confirmed, from the first day of a period; from an AI host a proposal the user confirms"
+  },
+  "gst_prepare": {
+   "effect": "RECORD",
+   "note": "WP-18 (FU-55 to FU-59): the draft of a return with its work papers; nothing is handed in"
+  },
+  "gst_record": {
+   "effect": "RECORD",
+   "note": "WP-18 (FU-55 to FU-59): what the user or the CRA did with a return, or a bank line that shows it; from an AI host a proposal the user confirms"
   }
  },
  "worker_routes": {
@@ -989,6 +1004,14 @@
   "/app/costs/{}": {
    "effect": "RECORD",
    "note": "WP-17 (FU-51 to FU-54): the forms of the Office and vehicle page, one catalogue tool each through tfai_web_call; nothing is paid, posted or filed"
+  },
+  "/app/c/{}/gst": {
+   "effect": "READ",
+   "note": "WP-18 (FU-55 to FU-59): GST/HST page of one company (gst_list)"
+  },
+  "/app/gst/{}": {
+   "effect": "RECORD",
+   "note": "WP-18 (FU-55 to FU-59): the forms of the GST/HST page, one catalogue tool each through tfai_web_call; nothing is paid, posted or filed"
   }
  },
  "harness_routes": {
@@ -1575,6 +1598,7 @@
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
+    "./gst_view.js: gstHtml, gstPost, gstQuery",
     "./home_view.js: heroHtml, homeHtml, homeScript, matters",
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
@@ -1613,7 +1637,7 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 16,
+    "import": 17,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2
@@ -1878,6 +1902,25 @@
     "`/confirm/`",
     "`/costs?year=`",
     "`/invoices?side=EXPENSE&amp;year=`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "gst_view.js": {
+   "imports": [
+    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/gst?year=`",
+    "`/invoices?side=EXPENSE&amp;year=`",
+    "`/settings\">Look at the settings</a></p></section>`"
    ],
    "names": {
     "export": 5,

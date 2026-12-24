@@ -149,6 +149,7 @@ def test_clean_install_security_catalog(fx):
                      # WP-13 FU-47 to FU-50
                      "tfai_customer_invoice", "tfai_invoice_setting", "tfai_invoice_answer", "tfai_invoice_run",
                      "tfai_cost_setting", "tfai_mileage_report",  # WP-17 FU-51 to FU-54
+                     "tfai_gst_method", "tfai_gst_return", "tfai_gst_event",  # WP-18 FU-55 to FU-59
                      "tfai_recon_rules", "tfai_class_rules", "tfai_line_class",
                         "tfai_line_fx", "tfai_recon_run", "tfai_recon_item", "tfai_recon_member", "tfai_recon_decision",  # WP-05 FU-17
                      "tfai_supplier_document", "tfai_supplier_doc_class", "tfai_supplier_doc_proposal",  # WP-05 FU-19
