@@ -2,11 +2,22 @@
 -- account with the CRA, and the instalments. Every document is read from the runs of WP-13; nothing here keeps a second register.
 
 -- ---------------------------------------------------------------------------- 1. the documents of a period (FU-56, TAX-006, TAX-007)
+-- one key for a document through all corrections of its reading: the first record of the chain; rent and allowance have no record
+CREATE FUNCTION public.tfai_gst_document_key(p_company uuid, d jsonb) RETURNS text
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  WITH RECURSIVE c AS (
+    SELECT r.id, r.supersedes_id FROM public.tfai_extraction_record r WHERE r.company_id = p_company AND r.id = (d ->> 'record_id')::uuid
+    UNION ALL SELECT r.id, r.supersedes_id FROM c JOIN public.tfai_extraction_record r ON r.company_id = p_company AND r.id = c.supersedes_id)
+  SELECT coalesce((SELECT c.id::text FROM c WHERE c.supersedes_id IS NULL), d ->> 'id')
+$fn$;
+
 CREATE FUNCTION public.tfai_gst_documents(p_company uuid, p_side text, p_from date, p_to date) RETURNS SETOF jsonb
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT d FROM public.tfai_fiscal_period f CROSS JOIN LATERAL (SELECT (public.tfai_invoice_latest(p_company, p_side, f.id)).result AS r) q CROSS JOIN LATERAL jsonb_array_elements(q.r -> 'documents') d
+  SELECT d || jsonb_build_object('key', public.tfai_gst_document_key(p_company, d)) FROM public.tfai_fiscal_period f CROSS JOIN LATERAL (SELECT (public.tfai_invoice_latest(p_company, p_side, f.id)).result AS r) q CROSS JOIN LATERAL jsonb_array_elements(q.r -> 'documents') d
    WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND f.start_date <= p_to AND f.end_date >= p_from
      AND (d ->> 'issue')::date BETWEEN p_from AND p_to AND d ->> 'payment' <> 'NOT_NEEDED'
    ORDER BY d ->> 'issue', d ->> 'id'
@@ -36,13 +47,13 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
   WITH per AS MATERIALIZED (SELECT * FROM public.tfai_gst_periods(p_company) q WHERE q.to_date <= p_to AND p_to <= (q.to_date + 1 + interval '4 years')::date - 1),
   filed AS MATERIALIZED (SELECT * FROM public.tfai_gst_filed(p_company)),
-  held AS MATERIALIZED (SELECT c ->> 'id' AS id FROM filed f JOIN public.tfai_gst_return r ON r.company_id = p_company AND r.id = f.return_id CROSS JOIN LATERAL jsonb_array_elements(r.result -> 'credits') c WHERE f.to_date <> p_to),
+  held AS MATERIALIZED (SELECT c ->> 'key' AS key FROM filed f JOIN public.tfai_gst_return r ON r.company_id = p_company AND r.id = f.return_id CROSS JOIN LATERAL jsonb_array_elements(r.result -> 'credits') c WHERE f.to_date <> p_to),
   docs AS (SELECT d, per.from_date, per.to_date FROM per CROSS JOIN LATERAL public.tfai_gst_documents(p_company, 'EXPENSE', per.from_date, per.to_date) d
             WHERE (per.from_date, per.to_date) = (p_from, p_to) OR EXISTS (SELECT 1 FROM filed f WHERE f.to_date = per.to_date AND f.return_id IS NOT NULL))
-  SELECT jsonb_build_object('id', d -> 'id', 'source_id', d -> 'source_id', 'issue', d -> 'issue', 'party', d -> 'party', 'number', d -> 'number', 'value', d -> 'value', 'tax', d -> 'tax_value', 'itc', d -> 'itc', 'share', d -> 'share',
+  SELECT jsonb_build_object('id', d -> 'id', 'key', d -> 'key', 'source_id', d -> 'source_id', 'issue', d -> 'issue', 'party', d -> 'party', 'number', d -> 'number', 'value', d -> 'value', 'tax', d -> 'tax_value', 'itc', d -> 'itc', 'share', d -> 'share',
            'kind', d -> 'cost_kind', 'use', d -> 'use', 'ledger', d -> 'ledger', 'period', docs.to_date)
     FROM docs
-   WHERE (d ->> 'itc')::bigint > 0 AND NOT EXISTS (SELECT 1 FROM held h WHERE h.id = d ->> 'id')
+   WHERE (d ->> 'itc')::bigint > 0 AND NOT EXISTS (SELECT 1 FROM held h WHERE h.key = d ->> 'key')
      AND (d ->> 'cost_kind' = 'ASSET' OR 'REGULAR' = CASE WHEN docs.to_date = p_to THEN p_method ELSE coalesce((public.tfai_gst_method_on(p_company, (d ->> 'issue')::date)).method, 'REGULAR') END)
    ORDER BY d ->> 'issue', d ->> 'party', d ->> 'id'
 $fn$;
@@ -92,7 +103,7 @@ DECLARE
   v_net bigint;
 BEGIN
   SELECT * INTO f FROM public.tfai_fiscal_period x WHERE x.company_id = p_company AND x.status <> 'WITHDRAWN' AND p_to BETWEEN x.start_date AND x.end_date;
-  SELECT coalesce(jsonb_agg(jsonb_build_object('id', d -> 'id', 'source_id', d -> 'source_id', 'issue', d -> 'issue', 'party', d -> 'party', 'number', d -> 'number', 'value', d -> 'value', 'tax', d -> 'tax_value', 'ledger', d -> 'ledger',
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', d -> 'id', 'key', d -> 'key', 'source_id', d -> 'source_id', 'issue', d -> 'issue', 'party', d -> 'party', 'number', d -> 'number', 'value', d -> 'value', 'tax', d -> 'tax_value', 'ledger', d -> 'ledger',
            'rate', public.tfai_gst_rate_of((d ->> 'value')::bigint, (d ->> 'tax_value')::bigint, (d ->> 'issue')::date))), '[]'::jsonb) INTO v_sales
     FROM public.tfai_gst_documents(p_company, 'INCOME', p_from, p_to) d WHERE d ->> 'value' IS NOT NULL;
   SELECT coalesce(jsonb_agg(c), '[]'::jsonb), coalesce(sum((c ->> 'itc')::bigint), 0) INTO v_credits, l106 FROM public.tfai_gst_credits(p_company, p_from, p_to, v_method) c;
@@ -182,9 +193,9 @@ AS $fn$
   c AS (SELECT x FROM r, jsonb_array_elements(r.result -> 'credits') x),
   s AS (SELECT CASE WHEN a.x IS NULL THEN 'SALE_ADDED' WHEN b.d IS NULL THEN 'SALE_GONE' ELSE 'SALE_CHANGED' END AS code, coalesce(b.d, a.x) AS z, coalesce((a.x ->> 'tax')::bigint, 0) AS was, coalesce((b.d ->> 'tax_value')::bigint, 0) AS now,
                coalesce((a.x ->> 'value')::bigint, 0) <> coalesce((b.d ->> 'value')::bigint, 0) AS other
-          FROM a FULL JOIN b ON a.x ->> 'id' = b.d ->> 'id'),
+          FROM a FULL JOIN b ON a.x ->> 'key' = b.d ->> 'key'),
   k AS (SELECT CASE WHEN d.d IS NULL THEN 'CREDIT_GONE' ELSE 'CREDIT_CHANGED' END AS code, c.x AS z, (c.x ->> 'itc')::bigint AS was, coalesce((d.d ->> 'itc')::bigint, 0) AS now
-          FROM c LEFT JOIN LATERAL (SELECT d FROM public.tfai_gst_documents(p_company, 'EXPENSE', (c.x ->> 'issue')::date - 400, (c.x ->> 'issue')::date + 400) d WHERE d ->> 'id' = c.x ->> 'id' LIMIT 1) d ON true)
+          FROM c LEFT JOIN LATERAL (SELECT d FROM public.tfai_gst_documents(p_company, 'EXPENSE', (c.x ->> 'issue')::date - 400, (c.x ->> 'issue')::date + 400) d WHERE d ->> 'key' = c.x ->> 'key' LIMIT 1) d ON true)
   SELECT coalesce(jsonb_agg(jsonb_build_object('code', q.code, 'id', q.z -> 'id', 'source_id', q.z -> 'source_id', 'party', q.z -> 'party', 'number', q.z -> 'number', 'issue', q.z -> 'issue', 'was', q.was, 'now', q.now) ORDER BY q.code, q.z ->> 'issue', q.z ->> 'id'), '[]'::jsonb)
     FROM (SELECT code, z, was, now FROM s WHERE EXISTS (SELECT 1 FROM r) AND (was <> now OR (other AND now + was > 0) OR (code <> 'SALE_CHANGED' AND was + now > 0)) UNION ALL SELECT * FROM k WHERE was <> now) q
 $fn$;

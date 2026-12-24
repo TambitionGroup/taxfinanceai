@@ -178,7 +178,7 @@ BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_gst_list
 REVOKE ALL ON FUNCTION
   public.tfai_gst_quick_rates(), public.tfai_gst_method_on(uuid, date), public.tfai_gst_events(uuid), public.tfai_gst_basis(uuid), public.tfai_gst_periods(uuid),
   public.tfai_gst_ready(uuid), public.tfai_gst_method_json(public.tfai_gst_method), public.tfai_gst_money(text, text, int, boolean),
-  public.tfai_gst_method_set_do(uuid, bigint, jsonb), public.tfai_gst_documents(uuid, text, date, date), public.tfai_gst_filed(uuid),
+  public.tfai_gst_method_set_do(uuid, bigint, jsonb), public.tfai_gst_document_key(uuid, jsonb), public.tfai_gst_documents(uuid, text, date, date), public.tfai_gst_filed(uuid),
   public.tfai_gst_rate_of(bigint, bigint, date), public.tfai_gst_credits(uuid, date, date, text), public.tfai_gst_quick_test(uuid, date, bigint),
   public.tfai_gst_compute(uuid, date, date, text), public.tfai_gst_checks(uuid, date, date, jsonb), public.tfai_gst_changes(uuid, public.tfai_gst_event),
   public.tfai_gst_account(uuid), public.tfai_gst_lines(uuid, date, date), public.tfai_gst_instalments(uuid, date, date),

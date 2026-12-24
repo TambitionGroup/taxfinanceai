@@ -36,6 +36,7 @@
 4. The simplified method for credits and the special rules for charities, public service bodies and financial institutions are not supported.
 5. The letters offered for the election are the files of folder 29. No real letter or statement of account was used; the tests use invented ones.
 6. The interest the CRA charges is recorded from its assessment. The system does not compute it.
+7. The sale of capital property under the Quick Method goes through the remittance rate with the other sales. Its tax belongs on line 103 in full (RC4058), so the user corrects it with an adjustment.
 
 ## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
 
@@ -46,3 +47,9 @@ Builder evidence only, not independent testing. The continuous integration run o
 | Test | Cause | Result |
 |---|---|---|
 | `test_ops_harness.py::test_coverage_declarations_match_the_collected_markers` | It compares the markers of the whole suite and cannot pass when the suite runs in parts | Covered by the continuous integration run, which is one piece |
+
+## 5. Builder review of update 3, round 1 (2026-12-24)
+
+A second model read the six packets of update 3. This is part of the builder's work, not an independent review. Corrected in this packet, each with a test unless it says otherwise:
+
+- **A credit claimed twice.** When the reading of a bill was corrected after its return was filed, the bill got a new number inside the system and its credit came into the next return again. A document now keeps one key through all corrections of its reading. The filed return shows a change only when the amounts changed.

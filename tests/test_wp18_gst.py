@@ -13,9 +13,11 @@ from .b19_world import Books
 from .test_wp01_settings import TAX, account, profile
 from .test_wp02_intake import at
 from .test_wp05_chain import csv_import, new_account
+from .test_wp03_dependency import val
 from .test_wp05_match import world
+from .test_wp05_supplier import doc
 from .test_wp12_desk import _functions, _head
-from .test_wp13_invoices import COA, Y, buy, export, full, gl, refused, run, sell, web
+from .test_wp13_invoices import COA, GST, Y, buy, export, full, gl, refused, run, sell, web
 
 UTC = timezone.utc
 GL = [("2026-03-05", "Northwind Office Supply", {"5200": "100.00", "2210": "13.00", "2100": "-113.00"}),
@@ -187,6 +189,18 @@ def test_a_refund_is_followed_until_the_bank_shows_it_and_the_account_agrees_wit
     # no credit is claimed twice: the third quarter holds neither the laptop nor the late receipt, and its draft of the first is not a claim
     q3 = web(w, "gst_prepare", period_end="2026-09-30")
     assert (q3["credits"], lines(q3, "106", "109")) == (0, (0, 0)) and q3["to"] == "2026-09-30"
+    # a corrected reading is the same bill: its credit was claimed with the second quarter and is not claimed again
+    bk = w["bk"]
+    sid, old, sha, cp = i.sql("SELECT d.source_id::text, d.record_id::text, d.source_sha256, b.copy_file_id FROM tfai_supplier_document d JOIN tfai_custody_binding b ON b.source_id = d.source_id "
+                              "WHERE d.company_id = %s AND d.document_number = 'H-5'", [bk.cid])[0]
+    v = doc("Harbour Hardware", "226.00", "2026-03-20", number="H-5", subtotal="200.00", tax="26.00") + [("supplier_gst_hst_number", GST), ("buyer", "CO-INV Synthetic")]
+    rec = i.ok(bk.owner, "extraction_submit", company_id=bk.cid, source_id=sid, copy_file_id=cp, host="claude", model="synthetic-model-1", observed_sha256=sha, supersedes_record_id=old,
+               classification={"kind": "RECEIPT", "evidence": ["supplier header", "document total"]}, values=[val(k, x, 10 + n) for n, (k, x) in enumerate(v)])
+    assert i.web_call(bk.owner, "extraction_confirm", company_id=bk.cid, record_id=rec["record_id"],
+                      decisions=[{"value_id": x["value_id"], "value_sha256": x["value_sha256"], "decision": "CONFIRM"} for x in rec["values"] if x["present"]])["ok"]
+    q3 = web(w, "gst_prepare", period_end="2026-09-30")
+    assert i.sql("SELECT count(*) FROM tfai_supplier_document WHERE company_id = %s AND document_number = 'H-5'", [bk.cid]) == [(2,)]
+    assert (q3["credits"], lines(q3, "106", "109")) == (0, (0, 0)) and "changes" not in period(web(w, "gst_list", fiscal_year=Y), "2026-06-30")
     # the CRA assesses another figure, and its statement says so
     web(w, "gst_record", entries=[{"kind": "ASSESSED", "period_end": "2026-06-30", "day": "2026-08-20", "amount": "-16.00", "interest": "0.50"}])
     r = web(w, "gst_list", fiscal_year=Y)
