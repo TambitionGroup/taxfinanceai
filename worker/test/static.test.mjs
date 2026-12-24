@@ -30,7 +30,7 @@ test('WP00-REV-002: only egress.js refers to the global fetch; the entry point a
 });
 test('wrangler.toml holds no secret values', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL']) {
+  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL', 'SIN_KEY']) {
     assert.doesNotMatch(t, new RegExp(`^\\s*${k}\\s*=`, 'm'), k);
   }
 });
@@ -43,6 +43,12 @@ test('H-2 §12: no R2 binding, R2 secret, presigning library or Drive API anywhe
     const src = readFileSync(new URL(f, dir), 'utf8');
     assert.doesNotMatch(src, /aws4fetch|BLOBS|R2_|googleapis\.com\/drive|drive\.readonly|drive\.file/, f);
   }
+});
+test('WP-14 FU-40: the key of the employee numbers is named in sin.js alone; app.js gets the encrypting half, backup.js the other', () => {
+  const of = (re) => readdirSync(dir).filter((f) => re.test(readFileSync(new URL(f, dir), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '$1')));
+  assert.deepEqual(of(/'SIN_KEY'/), ['sin.js']);
+  assert.deepEqual(of(/\bsealer\b/), ['app.js', 'sin.js']);
+  assert.deepEqual(of(/\bopenSins\b/), ['backup.js', 'sin.js']);
 });
 test('WP-09a BDR §2: only the backup module names the backup login secret, and only app.js routes to it', () => {
   const named = [];
@@ -59,7 +65,8 @@ test('WP-09a BDR §2: only the backup module names the backup login secret, and 
   const route = app.indexOf("path.startsWith('/agent/v1/')");
   const strip = app.indexOf('const env = withoutBackupSecret(workerEnv);');
   assert.ok(route > 0 && strip > route, 'agent route first, then the stripped environment');
-  assert.equal(app.match(/workerEnv/g).length, 5, 'workerEnv is used only by the agent route, the strip and the waker');
+  assert.equal(app.match(/workerEnv/g).length, 6, 'workerEnv is used only by the agent route, the strip, the waker and the sealer (WP-14: one key, encrypt only)');
+  assert.equal(app.match(/seal: sealer\(workerEnv\)/g).length, 1);
   // WP-02 (FU-2 step 1): the handlers receive the waker, a function; the backup login stays inside it, where it reaches
   // only the wake-up statement (intake.js sendWake) with the build binding
   assert.ok(app.indexOf('wakers.set(env, waker(workerEnv, ctx));') > strip);

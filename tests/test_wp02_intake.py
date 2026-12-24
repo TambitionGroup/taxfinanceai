@@ -312,16 +312,17 @@ def test_a_request_is_coalesced_run_and_registers_inbox_files_with_receipts_and_
 
 
 @pytest.mark.req("SRC-007")
-def test_a_file_listed_in_a_payroll_folder_is_never_registered(iw):
-    """The second guard behind the agent, which does not open such a folder (OD-079)."""
+def test_a_file_of_the_payroll_folder_is_registered_and_its_numbers_are_masked(iw):
+    """Folder 26 is read since WP-14 (Owner, 2026-12-24); until head 49 it was left alone (OD-079)."""
     inst, a = iw["inst"], iw["cos"]["A"]
     roots(iw, a)
     rid = intake(iw, a)["request_id"]
     f, c = files(iw, a, b"%PDF-1.4 synthetic payroll")
     ok(progress(iw, a, rid, [{"file_id": f["file_id"], "revision": f["m1"]["head_revision"], "name": "x.pdf",
                               "folder": "2026/26-Timesheet-Payroll"}]))
-    assert refused(register(iw, a, reg_body(iw, a, f, c, request_id=rid))) == "E-INTAKE-FOLDER-PAYROLL"
-    assert inst.sql("SELECT count(*) FROM tfai_source_record WHERE inbox_file_id = %s", [f["file_id"]]) == [(0,)]
+    sid = ok(register(iw, a, reg_body(iw, a, f, c, request_id=rid)))["source_id"]
+    assert inst.sql("SELECT tfai_source_folder_kind(%s, %s), tfai_source_sin_mask(%s, %s, 'SIN 046 454 286, 80 hours')", [a["cid"], sid, a["cid"], sid]) == [
+        ("TIMESHEET_PAYROLL", "SIN *** *** 286, 80 hours")]
     assert inst.ok(a["owner"], "intake_cancel", company_id=a["cid"], request_id=rid)["state"] == "CANCELLED"
 
 

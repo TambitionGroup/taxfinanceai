@@ -40,6 +40,9 @@ const TYPED = {
   match_resolve: { items: T },
   output_list: { fiscal_year: N },
   output_request: { fiscal_year: N },
+  payroll_remittance_match: { withdraw: B },
+  payroll_status: { year: N },
+  payslip_return: { figures: O },
   profile_set: { tax_registrations: T },
   proposal_create: { content: O },
   proposal_revise: { content: O },
@@ -52,6 +55,7 @@ const TYPED = {
   skill_draft: { providers: T, data_categories: T },
   task_create: { line_ids: T },
   task_run_result: { output: O },
+  timesheet_record: { rows: L },
   trial_balance_import: { columns: O },
 };
 const typedOf = (name) => (Object.prototype.hasOwnProperty.call(TYPED, name) ? TYPED[name] : null);

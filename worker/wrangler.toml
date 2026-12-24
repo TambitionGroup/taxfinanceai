@@ -3,7 +3,8 @@
 # GOOGLE_CLIENT_SECRET, TFAI_CHANNEL_KEY (REV-024: the MCP grant-proof key; the same key is recorded in the
 # database with `manage.py tfai_channel_key`), DAILY_LOG_URL (OPS-013: the Daily Log link shown by /app/status; never in
 # the repository), BACKUP_DATABASE_URL (WP-09a, BDR §2: the tfai_backup login of the backup module /agent/v1/*; read by
-# worker/src/backup.js only). H-2 §1, §12: no object store (R2 removed, no card: D-01) and no Google Drive access.
+# worker/src/backup.js only), SIN_KEY (WP-14, FU-40: 64 hexadecimal digits, the key of the employees' social insurance
+# numbers; read by worker/src/sin.js only, never in the database; keep a copy with the offline backup key). H-2 §1, §12: no object store (R2 removed, no card: D-01) and no Google Drive access.
 name = "taxfinanceai"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
@@ -14,8 +15,8 @@ PUBLIC_ORIGIN = ""        # e.g. https://taxfinanceai.<account>.workers.dev (set
 # H-2 §9 H-01: this build's binding, from `manage.py tfai_contract` at release time (not secrets)
 INSTANCE_UID = ""
 CONTRACT_DIGEST = ""
-SCHEMA_HEAD_MIN = "49"
-SCHEMA_HEAD_MAX = "49"
+SCHEMA_HEAD_MIN = "50"
+SCHEMA_HEAD_MAX = "50"
 DEPLOY_EPOCH = "1"
 DATA_CLASS = "SYNTHETIC"   # REAL only after tfai_real_data_admit (then build and deploy again)
 

@@ -160,6 +160,7 @@ function dkOutput_(ctx, o, out) {
     if (JSON.stringify(totals.map(dkTotalKey_)) !== JSON.stringify(o.totals.map(dkTotalKey_))) {
       throw err_('E-OUTPUT-TOTALS', 'a control total differs');
     }
+    dkSecrets_(spec, o.secrets);
     dkFolderThere_(o.folder_id, o.path);
     if (o.archive) dkFolderThere_(o.archive.folder_id, o.archive.path);
     var files = o.formats.map(function (fmt) { return dkFile_(o, spec, totals, fmt); });
@@ -168,6 +169,23 @@ function dkOutput_(ctx, o, out) {
   var r = inCall_(ctx, 'agent_desk_ack', { output: a }, '-');
   if (r.state === 'WRITTEN') out.files += a.files.length;
   else if (!a.code) out.codes.push(r.code);
+}
+
+// WP-14 (FU-40): an employee's number stands in the order as a mark; the Worker sends the numbers beside it. They go into the
+// file only: not into the answer, the log or a property. A number that did not come stops the file.
+function dkSecrets_(spec, secrets) {
+  spec.sheets.forEach(function (sh) {
+    sh.rows.forEach(function (r) {
+      r.forEach(function (v, k) {
+        if (typeof v !== 'string' || v.indexOf('{{SIN:') < 0) return;
+        r[k] = v.replace(/\{\{SIN:([0-9a-f-]{36})\}\}/g, function (all, id) {
+          var n = (secrets || {})[id];
+          if (!/^[0-9]{3} [0-9]{3} [0-9]{3}$/.test(n || '')) throw err_('E-SIN-KEY', 'a number did not come with the order');
+          return n;
+        });
+      });
+    });
+  });
 }
 
 function dkTotalKey_(t) {

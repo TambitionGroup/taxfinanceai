@@ -25,7 +25,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "desk.js"
-NODE_TESTS = 15
+NODE_TESTS = 16
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 
@@ -57,7 +57,7 @@ def k4d(tmp_path_factory, bootstrapped):
         cid = inst.ok(owner, "company_create", legal_name=f"CO-{n.upper()} Synthetic")["company_id"]
         assert inst.ok(owner, "agent_bind", company_id=cid)["state"] == "BOUND"
         settings(inst, owner, cid)
-        cos[n] = {"cid": cid, "cred": inst.cred(owner)}
+        cos[n] = {"cid": cid, "cred": inst.cred(owner), "web": inst.web_session(owner)}
     out, xlsx = tmp / "summary.json", tmp / "report.xlsx"
     fixture = {"binding": inst.sql("SELECT public.tfai_op_instance_binding()")[0][0], "code": code, "backup_dsn": _uri(bk_login(inst)),
                "app_dsn": _uri(inst.app_dsn()), "super_dsn": inst.super_url(), "out": str(out), "xlsx": str(xlsx), **cos}

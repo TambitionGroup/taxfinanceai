@@ -68,8 +68,6 @@ var TFAI_IN = {
   COMPANIES: 200,             // folders of companies read per set-up
   FOLDER_DEPTH: 6,            // levels of folders below the Inbox root (FU-2, OD-079)
   FOLDERS: 200,               // folders read per request; one not read is shown as a failed item, never passed over
-  // a folder that may hold payroll (social insurance numbers) is not opened; as public.tfai_folder_private in K3
-  PRIVATE: /(pay[^a-z\/]*(roll|stub|slip)|time[^a-z\/]*sheet)/i,
   ROUNDS: 6,                  // end-of-run rechecks (a nested container is read in a later round)
   FOLDER: 'application/vnd.google-apps.folder',
   NATIVE_PREFIX: 'application/vnd.google-apps.',
@@ -456,7 +454,7 @@ function inSetupMake_(topId, a, made) {
 
 // Every file below the Inbox root and the path of its folder ('2026/banking'; '' directly in the Inbox), level by level.
 // A shortcut to a folder is not followed (it is not a folder). A folder below the last level, or beyond the number read
-// per request, is returned as a failed item; a payroll or timesheet folder too, without a look inside.
+// per request, is returned as a failed item. Folder 26 (timesheets and payroll) is read as every other one (WP-14).
 // null: no time left, the next run starts the listing again.
 function inWalk_(ctx, roots, top) {
   var out = { files: [], unread: [] };
@@ -472,11 +470,6 @@ function inWalk_(ctx, roots, top) {
       }
       if (roots.inventory.indexOf(x.id) >= 0) return;  // a registered folder has its own listing
       var name = String(x.name || '').replace(/\//g, '_');
-      if (TFAI_IN.PRIVATE.test(name)) {
-        out.unread.push({ file_id: x.id, revision: 'folder', kind: 'FILE', name: name, step: 'LISTED', state: 'FAILED',
-                          error_code: 'E-INTAKE-FOLDER-PAYROLL', folder: at.path ? at.path + '/' + name : name });
-        return;
-      }
       var deep = at.depth >= TFAI_IN.FOLDER_DEPTH;
       if (!deep && queue.length <= TFAI_IN.FOLDERS) {
         queue.push({ id: x.id, path: at.path ? at.path + '/' + name : name, depth: at.depth + 1 });
@@ -519,7 +512,7 @@ function inRequest_(ctx, roots, req) {
     inProgress_(ctx, req, tree.unread.slice(u, u + TFAI_IN.ITEMS), 'RUNNING');
   }
   tree.unread.forEach(function (x) {
-    if (x.error_code !== 'E-INTAKE-FOLDER-PAYROLL') res.failed += 1;  // left alone on purpose: no failure
+    res.failed += 1;
     if (res.codes.indexOf(x.error_code) < 0) res.codes.push(x.error_code);
   });
   var items = [];

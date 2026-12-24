@@ -546,6 +546,17 @@ SHAPES = {
                          "written_at": None},
     "tfai_event_log": {"kind": "EVENT", "code": "NOTE", "origin": "AI", "event_at": "2031-01-02T00:00:00Z", "last_at": "2031-01-02T00:00:00Z",
                        "text": "Synthetic entry", "state": None, "corrects_id": None, "recorded_by_id": 1, "written_at": None},
+    # WP-14 (FU-40 to FU-46)
+    "tfai_employee": {"code": "E001", "sin_cipher": None, "sin_key": None, "sin_last3": None, "sin_set_at": None},
+    "tfai_employee_version": {"version_no": 1, "effective_from": "2031-01-02", "data": "{}"},
+    "tfai_payroll_setting": {"version_no": 1, "effective_from": "2031-01-02", "remitter": "REGULAR"},
+    "tfai_payroll_pack_use": {"pack": "T4127-124", "data_sha256": "0" * 64},
+    "tfai_pay_period": {"frequency": "WEEKLY", "start_date": "2031-01-02", "end_date": "2031-01-08", "pay_date": "2031-01-08"},
+    "tfai_timesheet_reading": {"state": "REFUSED", "basis": "FILE", "rows": "[]", "findings": "[]", "recorded_by_id": None},
+    "tfai_pay_amount": {"kind": "BONUS", "amount_minor": 1, "reason": "Synthetic reason"},
+    "tfai_pay_opening": {"year": 2031, "version_no": 1, "data": "{}"},
+    "tfai_pay_line": {"version_no": 1, "state": "DRAFT", "pack": "T4127-124", "inputs": "{}", "result": "{}", "steps": "[]", "returned": None, "final_at": None},
+    "tfai_payroll_payment": {"period_from": "2031-01-01", "period_to": "2031-01-31", "amount_minor": 1, "withdrawn_at": None},
 }
 
 

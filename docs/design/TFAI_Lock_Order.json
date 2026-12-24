@@ -19,12 +19,13 @@
     "intake_request",
     "agent_binding",
     "root_request",
-    "output",
     "requirement",
     "intake_file",
     "derivation",
     "registry",
     "identity",
+    "payroll",
+    "output",
     "signin",
     "signin_user",
     "web_session"
@@ -125,6 +126,10 @@
     "root_request": {
       "key": "hashtextextended('tfai-root-request:' || company, 0)",
       "exclusive_by": "tfai_drive_root_request_do (WP-02 drive_root_request: one pending request per company and role); tfai_agent_setup (OD-080, the requests of a set-up), after tfai_intake_bound"
+    },
+    "payroll": {
+      "key": "hashtextextended('tfai-payroll:' || company, 0)",
+      "exclusive_by": "every function that writes payroll of a company (WP-14: settings, employees, periods, timesheets, calculation, pay slips, remittances) and the trigger tfai_payslip_back when a registered file is one of its pay slips; before the output lock of the reports it orders"
     },
     "output": {
       "key": "hashtextextended('tfai-output:' || company, 0)",
@@ -362,6 +367,31 @@
     ],
     "WP-12 wake-up of the agent desk (tfai_bk.desk_wake)": [
       "backup"
+    ],
+    "WP-14 payroll (tfai_api_call: the payroll tools; tfai_output_order inside)": [
+      "backup",
+      "company_row",
+      "payroll",
+      "output"
+    ],
+    "WP-14 timesheet read by the agent (tfai_agent_call: agent_parse_source, agent_format_text; tfai_timesheet_read inside)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "payroll",
+      "output"
+    ],
+    "WP-14 pay slip that comes back (trigger tfai_payslip_back inside a source registration)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "intake_file",
+      "registry",
+      "identity",
+      "payroll",
+      "output"
     ]
   },
   "boundaries": {

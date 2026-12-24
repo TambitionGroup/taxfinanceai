@@ -46,7 +46,11 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_cpa_adjustment", "tfai_cpa_adjustment_state",
                         "tfai_user_decision",  # R1B-REV-012
                         # WP-12 FU-36 to FU-39: files into Drive, requirements and the event log, K3 definer functions only
-                        "tfai_drive_folder", "tfai_output", "tfai_requirement", "tfai_event_log"}
+                        "tfai_drive_folder", "tfai_output", "tfai_requirement", "tfai_event_log",
+                        # WP-14 FU-40 to FU-46: payroll, K3 definer functions only
+                        "tfai_employee", "tfai_employee_version", "tfai_payroll_setting", "tfai_payroll_pack_use",
+                        "tfai_pay_period", "tfai_timesheet", "tfai_timesheet_reading", "tfai_pay_amount", "tfai_pay_opening",
+                        "tfai_pay_line", "tfai_payroll_payment", "tfai_payroll_proposal"}
 
 
 @pytest.fixture(scope="module")
