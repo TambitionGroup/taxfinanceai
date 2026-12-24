@@ -43,4 +43,6 @@ The whole suite ran at `aa13ba8` in three parallel parts: 1,983 passed, 2 failed
 
 After it, WP-10 found that the drill could not be finished once every company was released, because the installation is then a normal one. Corrected in `operations/recovery_run.py`; `tests/test_wp10_end_to_end.py` releases both companies and finishes the drill.
 
+The continuous integration run at `877450a` found one more: `test_the_fallback_backup_is_checked_by_the_same_steps` expected a company without a restore sweep, and in a run of the whole suite an older test has given it one. Corrected in the test, which now reads that state; it passed alone and after all the tests that share its database (65 passed).
+
 After both corrections `test_b03_membership.py` and `test_wp09b_recovery.py` passed (31). The skipped tests need a Docker daemon (2) and a readable server log (1).
