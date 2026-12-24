@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { callTool, listTools } from '../src/tools.js';
 
 const NAMES = ['checklist_ontario', 'classification_rule_set', 'event_confirm', 'extraction_confirm', 'extraction_submit',
-  'figure_attest', 'fiscal_period_list', 'knowledge_get', 'ledger_change_request', 'ledger_report_import',
+  'extraction_verify', 'figure_attest', 'fiscal_period_list', 'knowledge_get', 'ledger_change_request', 'ledger_report_import',
   'ledger_snapshot_status', 'mapping_create', 'match_resolve', 'profile_set', 'proposal_create', 'proposal_revise',
   'reconciliation_rules_set', 'settings_confirm', 'settings_submit', 'skill_draft', 'task_create', 'task_run_result',
   'trial_balance_import'];
