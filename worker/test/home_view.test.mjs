@@ -1,10 +1,11 @@
 // FU-80, FU-81, UL-031, OD-082, OD-110: the Home page of one company and its question bar, from the tools' answers.
 // Synthetic data only.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { accountsHtml, documentsHtml, factsHtml, greeting, heroHtml, homeHtml, matters, nextFields, yearHtml } from '../src/home_view.js';
 import { CHIPS, answer, monthOf, ruleOf } from '../src/ask.js';
-import { confirmRecordHtml } from '../src/review_view.js';
+import { acceptanceHtml, confirmListHtml, confirmRecordHtml } from '../src/review_view.js';
 import { untranslated } from './chinese.mjs';
 
 const YEAR = { start: '2025-06-10', end: '2026-05-31', status: 'FINALIZED', rows: [{ name: 'Chequing <A>', data: true, months: [
@@ -124,4 +125,23 @@ test('a value with a long number says why it differs from the document (UL-046)'
   const v = (key, value) => ({ value_id: key, key, value, present: true, state: 'PROPOSED', locator: {} });
   const { body } = confirmRecordHtml({ ok: true, records: [{ record_id: 'r', values: [v('line.1.description', 'TELCO ****6789'), v('line.2.description', 'RENT')] }] }, 'c', 'i');
   assert.equal(body.match(/stands for the digits before the last four/g).length, 1);
+});
+
+test('a statement says why it is used without a confirmation, or why it waits, in both languages (OD-109)', () => {
+  const v = { value_id: 'v1', key: 'opening_balance', value: '10.00', value_sha256: 'h', present: true, state: 'VALIDATED', usable: true, locator: {} };
+  const rec = (q, values = [v]) => confirmRecordHtml({ ok: true, records: [{ record_id: 'r', state: 'ACTIVE', values, second_reading: q }] }, 'c', 'i').body;
+  const used = rec({ holds: true, accepted_at: 'x', reasons: [], differences: [] });
+  assert.ok(used.includes('Used without your confirmation') && used.includes('value="REJECT"') && !used.includes('value="CONFIRM"'));
+  const waits = rec({ holds: false, accepted_at: null, reasons: ['READINGS_DIFFER'], differences: [{ key: 'line.2.amount', difference: 'DIFFERENT' }] }, [{ ...v, usable: false }]);
+  assert.ok(waits.includes('Two readings of this statement differ.') && waits.includes('Line 2: amount') && waits.includes('value="CONFIRM"'));
+  assert.ok(!rec(null).includes('without your confirmation') && !rec(null).includes('value="REJECT"'));
+  const sql = readFileSync(new URL('../../banking/sql/statement_accept.sql', import.meta.url), 'utf8');
+  const check = sql.slice(sql.indexOf('FUNCTION public.tfai_second_reading_check'), sql.indexOf('FUNCTION public.tfai_second_reading_accept'));
+  const codes = [...new Set(check.match(/'[A-Z]+(_[A-Z]+)+'(?=::text| ELSE|\s+ELSE| END)/g))].map((x) => x.slice(1, -1))
+    .filter((x) => !['PREVIOUS_STATEMENT', 'NEXT_STATEMENT', 'SETTINGS_OPENING_BALANCE'].includes(x));
+  assert.ok(codes.length >= 14, codes.join());
+  const all = acceptanceHtml({ holds: false, reasons: codes, differences: [] });
+  assert.equal((all.match(/<li>[^<]*\.<\/li>/g) ?? []).length, codes.length, 'every reason of the database is a sentence');
+  const pages = [used, waits, all, acceptanceHtml({ holds: false, accepted_at: 'x' }), confirmListHtml({ ok: true, records: [] }, 'i').body];
+  assert.deepEqual([...new Set(pages.flatMap(untranslated))], []);
 });

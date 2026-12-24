@@ -5,12 +5,12 @@
 | Packet | WP-11 (R1b, update 3): TAX-026, TAX-027, TAX-028 as the acceptance criteria file of FSD 1.0 states them |
 | Design | FU-30 of FSD 1.0, detailed in TFAI-FD-R1B2-001 section 6 (FU-60 to FU-63) |
 | Authority | TFAI-DEC-R1B-002 (Owner, 2026-12-24): D-13 terms, synthetic data only, no production change, deployment or cost |
-| Branch | `feat/wp-11-calendar`, stacked on `feat/wp-18-gst-hst` (schema head 53) |
+| Branch | `feat/wp-11-calendar`, stacked on `feat/wp-18-gst-hst` (schema head 54) |
 | Status | Implemented, builder-tested. Not independently verified, not deployed |
 
 ## 1. What was built
 
-- **Database**, migration banking 0040, schema head 54: `banking/sql/calendar_base.sql` (tables, rules, dates, changes, reminders), `calendar_run.sql` (list, marks, settings and the steps of the daily run and of the Todoist sync), `calendar_out.sql` (tools and the entry of the Worker) and `calendar_reverse.sql`. Six company tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company by the reset; one table for the state of the last run, which is not in a backup.
+- **Database**, migration banking 0041, schema head 55: `banking/sql/calendar_base.sql` (tables, rules, dates, changes, reminders), `calendar_run.sql` (list, marks, settings and the steps of the daily run and of the Todoist sync), `calendar_out.sql` (tools and the entry of the Worker) and `calendar_reverse.sql`. Six company tables with forced RLS, written only by definer functions, classed for the backup and cleared for a company by the reset; one table for the state of the last run, which is not in a backup.
 - **Four tools**: `calendar_list`, `calendar_update`, `calendar_mark` and `calendar_set`. The last two wait in Decisions when an AI host calls them; the web application acts at once.
 - **Worker**: the daily run (`triggers.crons` in `wrangler.toml`, `scheduled` in `app.js`), the Todoist client (`worker/src/todoist.js`) and the page Calendar (`worker/src/calendar_view.js`) in English and Chinese. `https://api.todoist.com` is on the egress allowlist and in the scope guard.
 - **Home page**: three matters more, for deadlines, payroll steps and open invoice questions (FU-62). The overview of the tool `worklist` carries the first and the last (`tfai_home_waits`).

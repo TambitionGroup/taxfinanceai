@@ -1,4 +1,4 @@
-"""WP-11, K3: the compliance calendar and the plan of the Todoist sync (FU-30, FU-60 to FU-63; TFAI-DEC-R1B-002; schema head 54).
+"""WP-11, K3: the compliance calendar and the plan of the Todoist sync (FU-30, FU-60 to FU-63; TFAI-DEC-R1B-002; schema head 55).
 The dates of the six company profiles are written here by hand from the CRA pages the rules cite. Synthetic data only."""
 import json
 import re
@@ -539,10 +539,10 @@ def test_reminders_come_once_for_each_day_set_and_end_with_the_deadline(cal):
 
 def test_the_migration_is_reversible_and_history_stops_it(pair, tmp_path_factory, bootstrapped):
     with pytest.raises(AssertionError, match="E-CALENDAR-HISTORY"):
-        pair["inst"].manage("migrate", "--database", "operator", "banking", "0039_gst")
+        pair["inst"].manage("migrate", "--database", "operator", "banking", "0040_gst")
     inst = world(tmp_path_factory, "calrev")
     now, functions = _head(inst), _functions(inst)
-    inst.manage("migrate", "--database", "operator", "banking", "0039_gst")
-    assert _head(inst) == 53
+    inst.manage("migrate", "--database", "operator", "banking", "0040_gst")
+    assert _head(inst) == 54
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 54 and _functions(inst) == functions
+    assert _head(inst) == now == 55 and _functions(inst) == functions

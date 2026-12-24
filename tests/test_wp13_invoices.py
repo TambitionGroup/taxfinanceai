@@ -1,4 +1,4 @@
-"""WP-13, K3: invoices (FU-47 to FU-50; TFAI-DEC-R1B-002; schema head 51). One synthetic company with a fiscal year of expense
+"""WP-13, K3: invoices (FU-47 to FU-50; TFAI-DEC-R1B-002; schema head 52). One synthetic company with a fiscal year of expense
 and income invoices, its ledger exports, statements and ageing. Every expected figure is written here by hand; the control total
 is added up a second time from the export itself. Synthetic data only."""
 import json
@@ -399,16 +399,16 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     inst = iw["inst"]
     here = _functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")
     with pytest.raises(Exception) as e:
-        inst.manage("migrate", "--database", "operator", "banking", "0036_payroll")
-    assert "E-INVOICE-HISTORY" in str(e.value) + str(getattr(e.value, "stderr", "")) + str(getattr(e.value, "output", "")) and _head(inst) == 51
+        inst.manage("migrate", "--database", "operator", "banking", "0037_payroll")
+    assert "E-INVOICE-HISTORY" in str(e.value) + str(getattr(e.value, "stderr", "")) + str(getattr(e.value, "output", "")) and _head(inst) == 52
     with psycopg.connect(inst.super_url(), autocommit=True) as c:  # test only: past the immutability triggers
         c.execute("SET session_replication_role = replica")
         for t in ("tfai_user_decision", "tfai_invoice_answer", "tfai_customer_invoice"):
             c.execute(f"DELETE FROM {t}")
-    inst.manage("migrate", "--database", "operator", "banking", "0036_payroll")
-    assert _head(inst) == 50 and inst.sql("SELECT count(*) FROM pg_class WHERE relname IN ('tfai_customer_invoice', 'tfai_invoice_setting', 'tfai_invoice_answer', 'tfai_invoice_run')") == [(0,)]
+    inst.manage("migrate", "--database", "operator", "banking", "0037_payroll")
+    assert _head(inst) == 51 and inst.sql("SELECT count(*) FROM pg_class WHERE relname IN ('tfai_customer_invoice', 'tfai_invoice_setting', 'tfai_invoice_answer', 'tfai_invoice_run')") == [(0,)]
     assert inst.sql("SELECT count(*) FROM tfai_tool WHERE name ~ '^invoice_'") == [(0,)]
     bk = iw["bk"]
     assert inst.ok(bk.owner, "output_list", company_id=bk.cid)["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 54 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 55 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

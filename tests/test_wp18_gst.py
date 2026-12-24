@@ -1,4 +1,4 @@
-"""WP-18, K3: GST/HST (FU-55 to FU-59; TFAI-DEC-R1B-002; schema head 53). Two synthetic companies: one files by the regular method,
+"""WP-18, K3: GST/HST (FU-55 to FU-59; TFAI-DEC-R1B-002; schema head 54). Two synthetic companies: one files by the regular method,
 the other by the Quick Method. Every expected figure is written here by hand; the figures of the Quick Method are the worked examples of
 the CRA guide RC4058 (Al and Bob's Lumber Yard; ABC Shoe Store and XYZ). Synthetic data only."""
 import json
@@ -354,10 +354,10 @@ def test_a_company_that_is_not_registered_gets_no_return(tmp_path_factory, boots
 
 def test_the_migration_is_reversible_and_history_stops_it(rw, tmp_path_factory, bootstrapped):
     with pytest.raises(AssertionError, match="E-GST-HISTORY"):
-        rw["inst"].manage("migrate", "--database", "operator", "banking", "0038_office")
+        rw["inst"].manage("migrate", "--database", "operator", "banking", "0039_office")
     inst = world(tmp_path_factory, "gstrev")
     now, functions = _head(inst), _functions(inst)
-    inst.manage("migrate", "--database", "operator", "banking", "0038_office")
-    assert _head(inst) == 52
+    inst.manage("migrate", "--database", "operator", "banking", "0039_office")
+    assert _head(inst) == 53
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 54 and _functions(inst) == functions
+    assert _head(inst) == now == 55 and _functions(inst) == functions

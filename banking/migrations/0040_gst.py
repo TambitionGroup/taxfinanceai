@@ -1,5 +1,5 @@
 """WP-18 (TFAI-DEC-R1B-002): GST/HST. The method with its start, the draft of each return by the regular method and the Quick Method,
-what became of it, the account with the CRA, and the instalments. Schema head 53. Reversible."""
+what became of it, the account with the CRA, and the instalments. Schema head 54. Reversible."""
 from pathlib import Path
 
 from django.db import migrations
@@ -11,5 +11,5 @@ REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "gst_reverse.sql").r
 
 
 class Migration(migrations.Migration):
-    dependencies = [("banking", "0038_office")]
+    dependencies = [("banking", "0039_office")]
     operations = [migrations.RunSQL(sql=[BASE, RUN, OUT], reverse_sql=[REVERSE])]

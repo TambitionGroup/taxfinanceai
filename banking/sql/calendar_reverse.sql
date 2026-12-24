@@ -1,4 +1,4 @@
--- Reverse of calendar_base.sql, calendar_run.sql and calendar_out.sql: the functions as they were at schema head 53.
+-- Reverse of calendar_base.sql, calendar_run.sql and calendar_out.sql: the functions as they were at schema head 54.
 -- What the user marked or set, and an association with a Todoist task, are history of the company: with one of them the migration is not
 -- reversed. Deadlines that were only worked out are worked out again.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
@@ -73,5 +73,5 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_deadline,tfai_deadline_change,tfai_calendar_setting,tfai_todo_section,tfai_todo_link,tfai_todo_odd,tfai_todo_state}'::text[]);
 DROP TABLE public.tfai_todo_state, public.tfai_todo_odd, public.tfai_todo_link, public.tfai_todo_section, public.tfai_calendar_setting, public.tfai_deadline_change, public.tfai_deadline;
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 53;
-UPDATE public.tfai_instance SET schema_head = 53;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 54;
+UPDATE public.tfai_instance SET schema_head = 54;

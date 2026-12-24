@@ -266,12 +266,12 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
                      "coalesce(p.proacl::text, '') || p.proowner, '|' ORDER BY p.oid::regprocedure::text COLLATE \"C\")) "
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
                      "(SELECT jsonb_object_agg(name, md5(t::text)) FROM tfai_tool t "
-                     "WHERE name NOT IN ('company_setup_request', 'settings_submit', 'extraction_submit')), "
+                     "WHERE name NOT IN ('company_setup_request', 'settings_submit', 'extraction_submit', 'extraction_verify')), "
                      "to_regprocedure('public.tfai_printed_total_read(text)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 54 and here[3] is True
+    assert here[0] == 55 and here[3] is True
     back = []
     for _ in range(2):
         res = i.manage("migrate", "--database", "operator", "banking", "0028_rel_r1_nck", check=False)

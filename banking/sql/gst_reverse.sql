@@ -1,4 +1,4 @@
--- Reverse of gst_base.sql, gst_run.sql and gst_out.sql: the functions as they were at schema head 52.
+-- Reverse of gst_base.sql, gst_run.sql and gst_out.sql: the functions as they were at schema head 53.
 -- A method, a draft of a return and a record of the user are history of the company: with one of them the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
@@ -70,5 +70,5 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_gst_method,tfai_gst_return,tfai_gst_event}'::text[]);
 DROP TABLE public.tfai_gst_event, public.tfai_gst_return, public.tfai_gst_method;
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 52;
-UPDATE public.tfai_instance SET schema_head = 52;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 53;
+UPDATE public.tfai_instance SET schema_head = 53;

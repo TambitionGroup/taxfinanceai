@@ -1,5 +1,5 @@
 """WP-17 (TFAI-DEC-R1B-002): the rented home, the vehicle, tolls and parking. The settings with their start, the mileage reports,
-the allowance of each month, one ledger instruction per month and three workpapers. Schema head 52. Reversible."""
+the allowance of each month, one ledger instruction per month and three workpapers. Schema head 53. Reversible."""
 from pathlib import Path
 
 from django.db import migrations
@@ -12,5 +12,5 @@ REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "office_reverse.sql"
 
 
 class Migration(migrations.Migration):
-    dependencies = [("banking", "0037_invoices")]
+    dependencies = [("banking", "0038_invoices")]
     operations = [migrations.RunSQL(sql=[BASE, MILEAGE, RUN, OUT], reverse_sql=[REVERSE])]

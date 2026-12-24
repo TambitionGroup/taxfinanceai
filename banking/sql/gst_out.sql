@@ -206,8 +206,8 @@ INSERT INTO public.tfai_tool (name, fn, deny_action, subject_prefix, subject_key
 INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by)
   SELECT x, 'tfai_decision_subject_gst', 'WP-18' FROM unnest('{gst_method_set,gst_record}'::text[]) x;
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 53;
-UPDATE public.tfai_instance SET schema_head = 53;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 54;
+UPDATE public.tfai_instance SET schema_head = 54;
 
 DO $cls$
 DECLARE v jsonb := tfai_bk.class_check();
