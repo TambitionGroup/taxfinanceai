@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-004, revision 0.3 (2026-12-24; status entries updated after the authorization) |
-| Status | AUTHORIZED by the Owner on 2026-12-24 04:39 UTC (gate V-6). Steps 1 to 5 EXECUTED by the Owner: `U2_OK 2026-12-24T04:46:48Z`. Steps 6 and 7 done by the Owner, 04:52 to 04:56 UTC. Steps 8 and 9 open |
+| Status | AUTHORIZED by the Owner on 2026-12-24 04:39 UTC (gate V-6). Steps 1 to 5 EXECUTED by the Owner: `U2_OK 2026-12-24T04:46:48Z`. Steps 6 and 7 done by the Owner, 04:52 to 04:56 UTC. Step 8 done by the builder on the Owner's instruction, 06:11 UTC. Step 9: first part read, second part open |
 | What it deploys | `506fdf0` on main (merge of PR #80): PR #77 (`63f58e1`, UL-023, already in production by TFAI-DEPLOY-R1-003), PR #78 (`975a4f9`, walkthrough corrections and the new look, schema head 45), PR #79 (`7282127`, Inbox folders by year and kind, schema head 46; company set-up in one step, schema head 47) and PR #80 (style button; payroll folders left alone, schema head 48). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, sections 19 to 24 |
 | From, to | Schema head 44 to **48**. The database is the one of `cf7cb65`, the Worker before the update the one of `63f58e1` (UL-023, live since 2026-12-24) |
 | Procedures used | `release/upgrade.md`; the plan of update 1 (`release/R1/TFAI_R1_Update1_Deployment_Plan.md`) for everything this plan does not change |
@@ -94,5 +94,6 @@ Reported by the Owner in the project thread (script output), 2026-12-24 04:47 UT
 | 6 | Reported by the Owner: `tfaiIntakeSetup` gives `SETUP`, web app `DEPLOYED`, URL registered. The log does not show which version of the script the web app serves; step 8 shows it |
 | 7 | Connector reconnected (Owner). The builder read `company_setup_request` in the list of allowed tools that the server returns; its own tool list, loaded before the update, does not show it |
 | 8 | Requested by the builder through the connector on the Owner's instruction (05:56 UTC), closed 06:11 UTC after three runs of the agent: 196 items, 187 registered, 6 registered before, 2 duplicates, 1 refused (`E-VERIFY-TYPE`: an e-mail in Outlook's `.msg` format, which is not supported). The files carry their year and folder kind, and the payroll folder is named as not read, so the web app serves the new version of the script |
+| 9, first part | Read by the builder, 2026-12-24 12:30 UTC: the set of 2026-12-24 07:46 UTC, the first at schema head 48, is COMPLETE; the set of 2026-12-23 is RELEASED. The release of the new set is read on 2026-12-25 |
 
 State: Deployed, not accepted. Never independently verified.

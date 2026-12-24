@@ -33,7 +33,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 | V-2 | The path 48 to 49 with records, and back to 48 with the code of `506fdf0`: `tests/test_rel_r1_previous_release.py`; the script itself: `tests/test_rel_r1_update3.py` (local PostgreSQL 17, synthetic records, stand-ins for Neon's CLI, npm, wrangler and curl) | See section 6 |
 | V-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The Owner's waiver of 2026-12-24 02:21 UTC covered update 2 only; the authorization V-6 must name this gate |
 | V-4 | Independent review of PR #81 and #84 | NOT_EXECUTED. None is claimed; the authorization V-6 must name it |
-| V-5 | The backup set of the night before is COMPLETE | OPEN: read in the morning of the update |
+| V-5 | The backup set of the night before is COMPLETE | PASS for an update on 2026-12-24: the set of 07:46 UTC, at schema head 48, is COMPLETE (read 12:30 UTC). Read again when the update runs on a later day |
 | V-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | OPEN |
 
 ## 3. Steps
