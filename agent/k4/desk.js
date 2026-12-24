@@ -440,7 +440,7 @@ function dkZip_(spec, name) {
     } catch (e) {
       bytes = null;
     }
-    if (!bytes || bytes.length !== m.size || hex_(sha256_(bytes)) !== m.sha256) throw err_('E-PACKAGE-MEMBER', 'a file differs from its record or is gone');
+    if (!bytes || bytes.length !== m.size || hex_(sha256_(bytes)) !== m.sha256) throw err_('E-PACKAGE-FILE', 'a file differs from its record or is gone');
     list.push([m.path, m.size, m.sha256]);
     return blob.setName(m.path);
   });

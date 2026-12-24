@@ -23,7 +23,7 @@ const PAPER = { WRITTEN: 'Written', SUPERSEDED: 'Written', REQUESTED: 'Being wri
 const BLOCKED = { 'E-OUTPUT-NO-AGENT': 'No automation agent is bound to this company, so nothing can be written to Google Drive.', 'E-OUTPUT-NO-FOLDERS': 'The folders of the company in Google Drive are not known yet. Run the Inbox once.',
   'E-OUTPUT-LAYOUT': 'The folders of the company in Google Drive have another layout.' };
 const CODES = { 'E-PACKAGE-YEAR': 'only a finished year goes to the archive', 'E-PACKAGE-EMPTY': 'there is nothing to archive for this year yet: prepare the CPA package first', 'E-PACKAGE-TYPE': 'this is not right', 'E-OUTPUT-YEAR': 'the settings have no such fiscal year',
-  'E-PACKAGE-MEMBER': 'a file of the package was changed or taken away in Google Drive; prepare the package again, its papers are then written anew; put a source document back first', 'E-OUTPUT-CHECKSUM': 'a file arrived in Google Drive with other content; order it again' };
+  'E-PACKAGE-FILE': 'a file of the package was changed or taken away in Google Drive; put a source document back, order a GST/HST return, payslip or timesheet again on its own page, then prepare the package again: its other papers are written anew', 'E-OUTPUT-CHECKSUM': 'a file arrived in Google Drive with other content; order it again' };
 export function cpaRefusal(r) {
   const c = CODES[r?.code];
   return c ? `${c} (${r.code})` : invoiceRefusal(r);

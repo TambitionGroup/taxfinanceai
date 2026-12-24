@@ -600,10 +600,10 @@ def test_a_changed_document_stops_the_zip_and_an_early_order_says_what_is_missin
     put(w, "TAX_YEAR", **{**ANSWERS, "donations_claimed": "1400.00"})
     web(w, "cpa_package", fiscal_year=Y)
     for _ in range(3):  # the agent compared a member with its checksum: they differ
-        drive(w, fail={"CPA_ZIP": "E-PACKAGE-MEMBER"})
+        drive(w, fail={"CPA_ZIP": "E-PACKAGE-FILE"})
         w["inst"].sql("UPDATE tfai_output SET tried_at = tried_at - interval '11 minutes' WHERE state = 'REQUESTED'")
     r = calc(w)["packages"][0]
-    assert (r["stage"], r["code"]) == ("FAILED", "E-PACKAGE-MEMBER") and "complete" not in r
+    assert (r["stage"], r["code"]) == ("FAILED", "E-PACKAGE-FILE") and "complete" not in r
     # the next order writes the papers of that package anew, once: one of them can be the changed file
     old = w["inst"].sql("SELECT count(*) FROM tfai_output WHERE report = 'CCA_SCHEDULE' AND fiscal_year = %s", [Y])[0][0]
     web(w, "cpa_package", fiscal_year=Y)
@@ -660,7 +660,7 @@ def test_the_tools_stay_inside_their_company_and_the_log_names_each_package(desk
     assert w["inst"].web_call(w["bk"].owner, "cpa_package", company_id=w["bk"].cid, fiscal_year=Y, type="FILE")["code"] in ("E-PACKAGE-TYPE", "E-INPUT")
     log = {c for c, in w["inst"].sql("SELECT DISTINCT code FROM tfai_event_log WHERE company_id = %s AND code LIKE 'CPA_%%'", [w["bk"].cid])}
     assert {"CPA_PACKAGE_DONE", "CPA_ARCHIVE_DONE"} <= log, log
-    fault = w["inst"].sql("SELECT kind, text FROM tfai_event_log WHERE company_id = %s AND text LIKE '%%E-PACKAGE-MEMBER%%' ORDER BY id", [w["bk"].cid])
+    fault = w["inst"].sql("SELECT kind, text FROM tfai_event_log WHERE company_id = %s AND text LIKE '%%E-PACKAGE-FILE%%' ORDER BY id", [w["bk"].cid])
     assert fault and {k for k, _ in fault} == {"FAULT"}, fault
 
 

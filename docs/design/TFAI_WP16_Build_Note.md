@@ -34,7 +34,7 @@
 4. Donations above 75 percent of net income and losses above the income of the year are not used, and the paper says so. The higher donation limit for gifts of capital property and the periods for carrying losses are not worked out. The CPA states what is used.
 5. The outcome of a GST/HST return in the register of returns is one per year. The page GST/HST has each period.
 6. The system does not know whether a supplier or a recipient of dividends lives outside Canada. It asks.
-7. When a file of a package is changed or taken away in Google Drive, the ZIP is refused with `E-PACKAGE-MEMBER`. The next order writes all papers of that package as new versions, because the refusal does not say which file differs. A source document must be put back by the user.
+7. When a file of a package is changed or taken away in Google Drive, the ZIP is refused with `E-PACKAGE-FILE`. The next order writes the papers of that package as new versions, because the refusal does not say which file differs. This does not reach a GST/HST return, payslip or timesheet, which has its own action and is ordered again there, nor a second order of the archive, which needs a new package first. A source document must be put back by the user.
 8. When a later package has fewer document ZIP files, the surplus files of the earlier one stay in the folder. The index names the files that count.
 9. The time and memory that Google Apps Script needs for a ZIP of 40 MB were not measured on a real Google Drive. This is a step of the Owner after deployment.
 10. A package is called complete although a paper that not every year needs failed to be written. The index names that paper with its reason, but the close checklist takes the package.
@@ -42,12 +42,14 @@
 12. A shareholder that is a corporation, entered with the relation SHAREHOLDER, gets a T5 draft with the recipient type of an individual. The relation RELATED_COMPANY gives the right one.
 13. The ceiling for a class 10.1 vehicle acquired from 2027-01-01 is not in the list, because no official figure was found. The paper asks for it.
 14. For instalments a short year before is compared with $3,000 as it stands, before it is counted up to 365 days. The higher threshold announced for tax years that begin after 2027 is not used.
+15. When the CPA gives only a total for the tax of the next year, the instalments use the whole total, also where the system leaves a part out.
+16. Without a trial balance the paper can say that a loss is above the income although the income is not known yet.
 
 ## 4. Builder evidence (2026-12-24, synthetic data, local PostgreSQL 17)
 
 Builder evidence only, not independent testing. The continuous integration run of the pull request is the run of the whole suite in one piece at the pull request's head.
 
-## 5. Corrections after the first review round
+## 5. Corrections after the review rounds
 
 A review inside Claude by another model (not independent, not ChatGPT) read the packet at `b654f79`. It found eight points that give a wrong figure or a wrong statement. All eight were confirmed in the code and corrected, each with a test unless the point is text only.
 
@@ -60,4 +62,6 @@ A review inside Claude by another model (not independent, not ChatGPT) read the 
 | The list held a class 10.1 ceiling for 2027 without a source | Removed; the paper asks |
 | Instalments tested the federal and the provincial tax against $3,000 only for the year before | Each part is tested in the year and in the year before; a part that is left out counts in none of the three bases |
 | A loss or donation above the income was shown as used in full | Used up to the income (donations up to 75 percent of it); the paper names the rest |
-| After `E-PACKAGE-MEMBER` a new order met the same changed file again | The papers of that package are written anew |
+| After `E-PACKAGE-FILE` a new order met the same changed file again | The papers of that package are written anew |
+
+The second round read only these corrections and found nothing that gives a wrong figure. It found the text on a changed file too broad; the page, the design and limit 7 now name the exceptions, and limits 15 and 16 were added.

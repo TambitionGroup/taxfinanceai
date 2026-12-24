@@ -353,8 +353,8 @@ test('WP-16: the CPA package: its papers, its index, then ZIP files with every m
   assert.ok(inside[0].name.startsWith('A Index/') && !inside.some((m) => /70-Employee|Employee list/.test(m.name)));
   // a member that was changed or removed since: nothing is written
   const spec = { members: [{ ...z.spec.members[0] }] };
-  assert.throws(() => k4.dkZip_({ members: [{ ...spec.members[0], sha256: '0'.repeat(64) }] }, 'x.zip'), (e) => e.code === 'E-PACKAGE-MEMBER');
-  assert.throws(() => k4.dkZip_({ members: [{ ...spec.members[0], file_id: 'synthGone00001' }] }, 'x.zip'), (e) => e.code === 'E-PACKAGE-MEMBER');
+  assert.throws(() => k4.dkZip_({ members: [{ ...spec.members[0], sha256: '0'.repeat(64) }] }, 'x.zip'), (e) => e.code === 'E-PACKAGE-FILE');
+  assert.throws(() => k4.dkZip_({ members: [{ ...spec.members[0], file_id: 'synthGone00001' }] }, 'x.zip'), (e) => e.code === 'E-PACKAGE-FILE');
 });
 
 test('nothing was trashed or removed, and no file name or line reached the script log', () => {

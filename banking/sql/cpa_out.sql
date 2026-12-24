@@ -476,7 +476,7 @@ $a$INVESTMENT,SLIP,CRA,PAYEE,TAX_YEAR,TAX_BALANCE,CCA_CLASS,TAX_LINE,ASSOCIATE,R
 $a$o.state IN ('REQUESTED', 'WRITTEN') THEN RETURN o; END IF;$a$,
 $a$o.state IN ('REQUESTED', 'WRITTEN')
      -- WP-16: a paper of a package that found a changed file is written anew, because its own file can be the changed one
-     AND NOT EXISTS (SELECT 1 FROM public.tfai_cpa_package q WHERE q.company_id = p_company AND q.code = 'E-PACKAGE-MEMBER' AND o.state = 'WRITTEN' AND (q.index_id = o.id OR q.papers @> jsonb_build_array(jsonb_build_object('output_id', o.id))))
+     AND NOT EXISTS (SELECT 1 FROM public.tfai_cpa_package q WHERE q.company_id = p_company AND q.code = 'E-PACKAGE-FILE' AND o.state = 'WRITTEN' AND (q.index_id = o.id OR q.papers @> jsonb_build_array(jsonb_build_object('output_id', o.id))))
   THEN RETURN o; END IF;$a$],
     ['public.tfai_agent_desk_next(uuid)',
 $a$  v_folders := public.tfai_desk_folders(v_ok, v_main);$a$,

@@ -1414,7 +1414,7 @@ export const ZH = {
   'The folders of the company in Google Drive are not known yet. Run the Inbox once.': '还不知道公司在 Google Drive 的文件夹。请先运行一次收件箱。',
   'The folders of the company in Google Drive have another layout.': '公司在 Google Drive 的文件夹结构不同。', 'only a finished year goes to the archive': '只有已完结的财年才能归档',
   'there is nothing to archive for this year yet: prepare the CPA package first': '这一年还没有可归档的内容：请先准备 CPA 资料包', 'this is not right': '这一项不对', 'the settings have no such fiscal year': '设置中没有这个财年',
-  'a file of the package was changed or taken away in Google Drive; prepare the package again, its papers are then written anew; put a source document back first': '资料包里的一个文件在 Google Drive 中被改动或移走；请重新准备资料包，其中的表格会重新写出；若是原始文件，请先放回原处',
+  'a file of the package was changed or taken away in Google Drive; put a source document back, order a GST/HST return, payslip or timesheet again on its own page, then prepare the package again: its other papers are written anew': '资料包里的一个文件在 Google Drive 中被改动或移走；请先放回原始文件，在各自页面重新生成 GST/HST 申报表、工资单或工时表，然后重新准备资料包：其余表格会重新写出',
   'a file arrived in Google Drive with other content; order it again': '写到 Google Drive 的文件内容不符；请重新生成', '10 2/3% of {n1}': '{n1} 的 10 2/3%', '{n1}% of {n2}': '{n2} 的 {n1}%',
   '{n1}% of {n2}, the rate weighted by days before and after {d1}': '{n2} 的 {n1}%，税率按 {d1} 前后的天数加权', '10% of taxable income': '应税收入的 10%', '11.5% of taxable income': '应税收入的 11.5%',
   '13% of income without small business deduction, refundable tax or personal services': '不享受小企业减免、不计可退税、不属个人服务业务的收入的 13%',
