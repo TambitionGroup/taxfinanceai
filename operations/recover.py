@@ -421,17 +421,21 @@ def check_target(cur, s, plain_bytes, storage_limit):
     return state
 
 
-def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), storage_limit=None, readable_copy=False):
+def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), storage_limit=None, readable_copy=False,
+            passed=lambda *steps: None):
     """Steps 2 to 11 into the fresh target. Returns the TFAI-RESTORE-VERIFICATION-1 record; with ``readable_copy``
-    (one company) the readable copy is written beside the set once the restore is verified, and the record names it."""
+    (one company) the readable copy is written beside the set once the restore is verified, and the record names it.
+    ``passed`` is called with the numbers of the runbook steps as they pass (WP-09b: the times of a drill)."""
     s = read_set(folder, set_ref)
     m, sid = s["manifest"], s["set_id"]
+    passed(3, 4)
     companies = [_company(c) for c in companies]
     if readable_copy and len(companies) != 1:
         raise RecoverError("E-BK-COMPANY: the readable copy is made for exactly one company")
     copy = None
     with workdir() as wd:
         plain, plain_bytes = decrypt_set(s, key_file, passphrase_file, wd)
+        passed(5, 6)
         missing = sorted(set(companies) - company_ids(plain))
         if missing:
             raise RecoverError(f"E-BK-COMPANY: {missing} not in set {sid}")
@@ -446,6 +450,7 @@ def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), stora
             except psycopg.Error as exc:
                 db.rollback()
                 raise RecoverError(_k3_error(exc)) from None
+            passed(7, 8)
             try:
                 cur.execute("SELECT tfai_bk.restore_prepare(%s::jsonb)", [json.dumps(m)])
                 prepared = cur.fetchone()[0]
@@ -492,6 +497,7 @@ def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), stora
            "result": "VERIFIED" if not bad else "FAILED"}
     if bad:
         raise RecoverError(f"E-RECOVER-VERIFY: {bad} after the restore of {sid}; the target is not a valid copy")
+    passed(9, 10, 11)
     if copy is not None:
         rec["readable_copy"] = write_copy(s, copy)
     return rec

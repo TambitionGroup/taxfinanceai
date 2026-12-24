@@ -734,3 +734,20 @@ In the menu, in English and Chinese: what waits for the user (a question, a step
 | Refusal codes `E-STALE-VERSION` and `E-VER-STALE` for an old record version | `E-VER-STALE` | The code R0 already uses |
 
 **Going back.** Once a company has a task or a package for the assistants, the migration is not reversed (`E-HANDOFF-HISTORY`).
+
+## 10. WP-09b: the complete recovery and its drill
+
+FSD 1.0 FU-7 and FU-8 and TFAI-BDR-S3-001 §11 and §12 stay as they are. WP-09a built the sets and steps 1 to 11; this packet adds steps 12 to 17, the measurement and one record. The commands are in the runbook, section 8.4.
+
+**What is new.**
+
+- `tfai_recovery_run` leads through the steps and keeps one drill file. Steps 13 to 17 read only the restored database, in read-only transactions, as the Operator. The answers hold ids, hashes and counts.
+- **Lineage (NFR-006).** One query gives, for 20 transactions of each company, the source file with its SHA-256, the statement, the transaction, the business event, the versions of the proposal and the approvals. Transactions with an approval come first; the rest is chosen by a hash, so the same ones are taken every time. The record made before the loss is compared field by field.
+- **Results.** The balance of every statement is added up again from its lines. An approval must carry the hash of the version it approved. The stored result of every report, return and invoice comparison must have its recorded hash, and the last reconciliation of each account and month its recorded input.
+- **Unknown outcomes.** Approved entries that may have been posted after the set was made, posted entries that were not verified yet, steps of a task that are waiting or unknown, open tasks, outputs and intakes.
+- **Intake.** A dry run by the SHA-256 of the files. Nothing is registered.
+- **Mark.** `<set>.RESTORE_VERIFIED.json` is written only when steps 1 to 17 passed. The retention rule keeps the newest marked set.
+
+**Correction: the user can sign in again after a restore.** A restore revokes every connection. Until now a revoked connection kept its Google identity for good, so the same account could not be bound again and nobody could enter the restored installation. Now the Operator binds the same identity to the same account again. The connection is new, so a token from before the loss stays without effect. An identity that is in use, or that belonged to another account, is refused as before.
+
+**Going back.** Once an identity was bound again, the migration is not reversed (`E-RECOVERY-HISTORY`).

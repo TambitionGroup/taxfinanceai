@@ -224,6 +224,29 @@ A new or restored instance starts in data class `SYNTHETIC`. While it is `SYNTHE
 
 **Web approval application (§13; D-06).** `<PUBLIC_ORIGIN>/app/`: sign in with Google in the same browser that opened the sign-in (a short-lived `__Host-tfai_l` cookie binds the sign-in to that browser; REV-022 H2I-B06) (after Google, a short *Signed in* page opens `/app/` by itself, so the `SameSite=Strict` session cookie is sent; D2-02) (the same bound identity as the assistant connection, §6). It lists the proposals waiting for approval in the companies where you are the Owner; a proposal page shows its lines (amounts in minor units) and its content SHA-256. *Approve this version* approves exactly that version and hash; if the proposal changed meanwhile, nothing is recorded. Sessions last 8 hours, end at sign-out, and end for everyone when the deployment epoch changes. Every page and decision re-checks the session in its own database transaction; a sign-out waits for a decision already in progress. Every write records its channel (`APP` or `MCP` with the OAuth client id) in the audit, written by the call itself. In maintenance mode the Worker refuses new registrations, sign-ins and web sessions as well as every write (REV-022 H2I-B08).
 
+### 8.4 Recovery after a loss, and its drill (WP-09b; TFAI-BDR-S3-001 §11 and §12; OPS-003, NFR-006)
+
+One procedure for a real loss and for a drill. A drill uses a synthetic installation, a test key and the QA project, never production data or the production key. The database in use, if it still exists, is never dropped or overwritten. Everything runs on the recovery workstation from the checkout of the release that made the set (the manifest names its schema head). `manage.py tfai_recovery_run` checks the steps and keeps one drill file with the state, the times and the result of each; a step that fails is corrected and run again, and both runs are counted.
+
+**While the installation works**, after an upgrade and about once a month, right after a nightly set: `manage.py tfai_recovery_run before --out before-<date>.json`. The file holds ids and hashes of the results and of 20 transactions of each company with their lineage, no names and no amounts. Keep it beside the offline key. Without it step 14 still computes everything again, but it cannot compare with the time before the loss.
+
+| Step | Command | Passes when |
+|---|---|---|
+| 1, 2 | `tfai_recovery_run choose --folder <local copy of TFAI-Backups> --drill drill.json --by "<who>"`; `--at <last good moment, with offset>` or `--set <id>` when needed; `--recovery` for a real loss | a complete set exists. The newest proven set is taken; the answer also names the newest complete one, so choose that with `--set` when it is much younger |
+| 3 to 11 | Create a new database in a separate Neon project, install the release (§2), set `TFAI_RECOVER_TARGET_URL` (as `tfai_migrator`, §2 for the pooler), then `tfai_recovery_run restore --folder … --key-file <offline key> --drill drill.json` | marker, manifest, every file, decryption, row counts, schema, sequences, constraints and row security are right. After a failure in step 9 to 11 drop the database and create it again |
+| 12 | In the restored database: `tfai_channel_key`, `tfai_identity_bind` with the same Google account as before, `tfai_bk key-register`, `tfai_bk agent-register`. In the Worker: all secrets of `worker/wrangler.toml`. The social insurance numbers need the **same** `SIN_KEY` as before: without that key they cannot be read and must be entered again. Then `tfai_recovery_run config --secret NAME` (once for each secret that is set) `--sin-key-file <file>` `--drill drill.json` | nothing is missing. The Worker cannot show its secrets, so this step trusts the names you give; `/healthz` of the new Worker proves the database part |
+| 13 | `tfai_source_sweep --company <id> --restore` for every company, then `tfai_recovery_run references --drill drill.json` | every company has a complete sweep. Missing or changed originals are listed |
+| 14 | `tfai_recovery_run compute --before before-<date>.json --drill drill.json` | statement balances, approvals, reports, reconciliations and the lineage of the sampled transactions are the same as before |
+| 15 | `tfai_recovery_run open --drill drill.json` | always; it is a list. Look up each entry in the ledger or bank: it may have been posted after the set was made |
+| 16 | `tfai_recovery_run intake --inbox <company id>=<local copy of its Inbox> --drill drill.json`, one `--inbox` for each company | every file is known or new, and no file is held twice |
+| 17 | `company_release` for each company without an open problem, then `tfai_recovery_run companies --drill drill.json`. After the release bind the agent to the company again on the page Settings | at least one company is released and each frozen one has a reason from step 13 to 16 |
+| End | `tfai_recovery_run finish --folder … --drill drill.json --lost-at <time of the loss>`; `--record` when the installation that made the set still works | steps 1 to 17 passed. It writes `<set>.RESTORE_VERIFIED.json` beside the set (put it into the Drive folder of the set) with the measured RPO (target 24 hours) and RTO (target 2 working days, Monday to Friday, holidays not counted out) |
+| 18 | Return to service: only with the Owner's written authorization. Freeze the old database if it still exists, compare what happened after the set was made, point the Worker to the new database, keep the old one until the Owner confirms | |
+
+The fallback without nightly sets (`tfai_backup`, `tfai_restore`, §8): the steps 12 to 17 are the same commands without `--drill`; there is no set to mark.
+
+The independent drill (OD-040) is not replaced by a drill of the builder.
+
 ## 9. Release procedure (builder; T12-05)
 
 1. On a clean tree at the commit to release, run `ops/evidence_run.sh`: a FULL builder run under `evidence/runs/<run_id>/`. Commit that evidence.
