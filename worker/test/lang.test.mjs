@@ -6,6 +6,7 @@ import { ZH, ZH_FORMS } from '../src/zh.js';
 import { KAI_CHARS } from '../src/kai_fonts.js';
 import { FIELD_RULES } from '../src/field_rules.js';
 import { LOOKS, frame } from '../src/look.js';
+import { costLabels, costRefusal } from '../src/costs_view.js';
 import { invoiceLabels, invoiceRefusal } from '../src/invoice_view.js';
 import { payrollLabels, payrollRefusal } from '../src/payroll_view.js';
 import { settingsCheck } from '../src/settings_check.js';
@@ -85,5 +86,14 @@ test('every label and every refusal of the Invoices page has its Chinese', () =>
   for (const r of [{ code: 'E-INVOICE-ACCOUNT', field: 'other_account' }, { code: 'E-INPUT-NUMBER', field: 'percent' }, { code: 'E-STATE-TRANSITION' }, { code: 'E-OUTPUT-YEAR' }]) {
     const zh = t(`Not done: ${invoiceRefusal(r)}.`);
     assert.ok(zh && !/[a-z]{3}/.test(zh), `${invoiceRefusal(r)} -> ${zh}`);
+  }
+});
+
+test('every label and every refusal of the page Office and vehicle has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(costLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-INPUT-NUMBER', field: 'areas', row: 2 }, { code: 'E-OFFICE-UNIT', field: 'areas', row: 1 }, { code: 'E-MILEAGE', field: 'source_id' }, { code: 'E-COST-NOTHING', field: 'months' }, { code: 'E-OUTPUT-YEAR' }]) {
+    const zh = t(`Not done: ${costRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh.replace(/Claude|ChatGPT/g, '')), `${costRefusal(r)} -> ${zh}`);
   }
 });

@@ -5,8 +5,8 @@
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, when, words } from './look.js';
 
-const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
-const data = (v) => `<span translate="no">${e(v)}</span>`;  // never put into the language of the page
+export const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
+export const data = (v) => `<span translate="no">${e(v)}</span>`;  // never put into the language of the page
 const digits = (cur) => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; } };
 // whole minor units as the page writes an amount
 export function minor(n, cur = 'CAD') {
@@ -28,17 +28,28 @@ const PROBLEM = {
   WRONG_OWN_NUMBER: 'Another GST/HST number than the one of the company', NO_TAX_CHARGED: 'No GST/HST charged', TAX_NOT_REGISTERED: 'GST/HST charged without a registration',
   NUMBER_GAP: 'A number is missing in the series', AGEING_PAID: 'Open in the ageing report, but settled', AGEING_MISSING: 'Open, but not in the ageing report', AGEING_NO_INVOICE: 'In the ageing report, but no such invoice',
   AGEING_AMOUNT: 'Another amount in the ageing report', NOT_REGISTERED: 'The reading cannot be used; correct it on the Confirmation page', CHECK_REGISTRY: 'Is this number in the GST/HST registry of the CRA?',
+  // WP-17: the rented home and the vehicle
+  OFFICE_NOT_SET: 'Costs of a home, but nothing is said about the home', OFFICE_SHARE_MISSING: 'No business share for the day of this home cost', INCLUDED_IN_RENT: 'This cost is included in the rent',
+  VEHICLE_NOT_SET: 'A mileage report, but nothing is said about the vehicle', IN_ALLOWANCE: 'A vehicle cost that the allowance already covers', NO_TRIP: 'No business trip on the days of this toll or parking',
+  MILEAGE_NOT_READ: 'A mileage report could not be read completely', MILEAGE_CHECK: 'Something to check in a mileage report', MILEAGE_MISSING: 'No mileage report for these months',
+  KM_BEFORE_UNKNOWN: 'The business kilometres before the first report of the year are not known', VEHICLE_RATE_MISSING: 'No kilometre rate for this year', TRIPS_UNRESOLVED: 'Were these trips for the business?',
+  TRIPS_NO_PURPOSE: 'Business trips without a purpose', PARKING_TAX_UNKNOWN: 'Parking without a word about GST/HST: no tax is claimed', COST_DOCUMENT_GAP: 'A bill seems to be missing in the series',
 };
+export const MILEAGE = { DATE_AMBIGUOUS: 'day or month first is not clear', UNIT_UNKNOWN: 'kilometres or miles is not said', NOT_WHOLE: 'the file is not complete', ROWS_UNREAD: 'some lines cannot be read',
+  TRIPS_TWICE: 'a trip twice, counted once', DISTANCE_ODD: 'a distance looks odd', TOTAL_DIFFERS: 'the total of the report differs', DAYS_FROM_TRIPS: 'the days it covers are taken from its trips', DAYS_UNKNOWN: 'the days it covers are not said' };
+const ON_COSTS = ['OFFICE_NOT_SET', 'OFFICE_SHARE_MISSING', 'VEHICLE_NOT_SET', 'MILEAGE_NOT_READ', 'MILEAGE_MISSING', 'KM_BEFORE_UNKNOWN', 'VEHICLE_RATE_MISSING'];
+const USE = [['USE|RENT', 'Home: rent'], ['USE|ELECTRICITY', 'Home: electricity'], ['USE|GAS', 'Home: gas or heating'], ['USE|WATER', 'Home: water'], ['USE|INTERNET', 'Home: internet'], ['USE|HOME_INSURANCE', 'Home: insurance'],
+  ['USE|OTHER_UTILITY', 'Home: another cost'], ['USE|TOLL', 'Vehicle: toll'], ['USE|PARKING', 'Vehicle: parking'], ['USE|VEHICLE_COST', 'Vehicle: fuel, repair or insurance'], ['USE|NONE', 'Neither home nor vehicle']];
 const DIFF = { AMOUNT: 'another amount', TAX: 'another GST/HST', DATE: 'another date', WRONG_YEAR: 'in the wrong fiscal year', PERSONAL: 'a private cost', ACCOUNT: 'the wrong kind of account' };
-const LEDGER = { MATCHED: 'Right', PROPOSED: 'To be confirmed', DIFFERENCE: 'Differs', MISSING: 'Missing', INSTRUCTED: 'Correction waits for the ledger', NOT_NEEDED: 'Not needed', NOT_CHECKED: 'No ledger export for that time' };
-const PAYMENT = { PAID: 'Paid', PARTLY_PAID: 'Paid in part', PROPOSED: 'To be confirmed', OWNER_PAID: 'Paid by the owner', NOT_NEEDED: 'Not needed', PAID_NO_LINE: 'No bank line', UNPAID: 'Not due yet', OVERDUE: 'Overdue',
+export const LEDGER = { MATCHED: 'Right', PROPOSED: 'To be confirmed', DIFFERENCE: 'Differs', MISSING: 'Missing', INSTRUCTED: 'Correction waits for the ledger', NOT_NEEDED: 'Not needed', NOT_CHECKED: 'No ledger export for that time' };
+export const PAYMENT = { PAID: 'Paid', PARTLY_PAID: 'Paid in part', PROPOSED: 'To be confirmed', OWNER_PAID: 'Paid by the owner', NOT_NEEDED: 'Not needed', PAID_NO_LINE: 'No bank line', UNPAID: 'Not due yet', OVERDUE: 'Overdue',
   NOT_CHECKED: 'No statement for that time' };
 const CLASS = { MATCHED: 'With an invoice', PROPOSED: 'Probably with an invoice', DIFFERENCE: 'With an invoice, but different', OTHER_YEAR: 'With an invoice of another year', NO_INVOICE_NEEDED: 'No invoice needed (fees, payroll, interest)',
   ANSWERED: 'No invoice, answered by you', REVERSED: 'Entered and reversed', LEDGER_ONLY: 'Without an invoice' };
 const KINDS = [['COST', 'Cost'], ['ASSET', 'Asset'], ['INCOME', 'Income'], ['NO_INVOICE', 'Cost without an invoice'], ['TAX', 'Sales tax (GST/HST)'], ['BANK', 'Bank or card'], ['RECEIVABLE', 'Receivable'], ['PAYABLE', 'Payable'],
   ['SHAREHOLDER', 'Shareholder'], ['OTHER', 'Other']];
 const SIDE = { EXPENSE: 'Invoices from suppliers', INCOME: 'Invoices to customers' };
-const COST = [['COST|COMPANY', 'A cost of the company'], ['COST|MIXED', 'Partly business: the percent below'], ['COST|PERSONAL', 'A private cost'], ['KIND|EXPENSE', 'An expense'], ['KIND|ASSET', 'An asset'], ['KIND|MEALS', 'Meals or entertainment']];
+export const COST = [['COST|COMPANY', 'A cost of the company'], ['COST|MIXED', 'Partly business: the percent below'], ['COST|PERSONAL', 'A private cost'], ['KIND|EXPENSE', 'An expense'], ['KIND|ASSET', 'An asset'], ['KIND|MEALS', 'Meals or entertainment']];
 const STATUS = [['STATUS|DISPUTED', 'Disputed'], ['STATUS|WRITTEN_OFF', 'Written off'], ['STATUS|NORMAL', 'Neither disputed nor written off']];
 
 const CODES = {
@@ -54,7 +65,7 @@ export function invoiceRefusal(r) {
   return `${CODES[code] ?? words(code)}${FIELD[r?.field] ? `: ${FIELD[r.field]}` : ''} (${code})`;
 }
 // every label a page can show by a code; a Node test checks that each one has its Chinese entry
-export const invoiceLabels = () => [PROBLEM, DIFF, LEDGER, PAYMENT, CLASS, SIDE, CODES, FIELD, ...[KINDS, COST, STATUS].map(Object.fromEntries)].flatMap((x) => Object.values(x));
+export const invoiceLabels = () => [PROBLEM, MILEAGE, DIFF, LEDGER, PAYMENT, CLASS, SIDE, CODES, FIELD, ...[KINDS, COST, STATUS, USE].map(Object.fromEntries)].flatMap((x) => Object.values(x));
 
 // ------------------------------------------------------------------------------------------------------ answers
 const PRIVATE = ['COST|PERSONAL', 'A private cost'];
@@ -68,19 +79,23 @@ function choices(p, side) {
   if (c === 'ASSET_OR_EXPENSE') return { all: [['KIND|EXPENSE', 'An expense'], ['KIND|ASSET', 'An asset']], own: [] };
   if (c === 'LEDGER_PROPOSED') return { all: [], own: [[`LEDGER|ACCEPT|${p.posting?.key ?? ''}`, 'Yes, it is'], [`LEDGER|REJECT|${p.posting?.key ?? ''}`, 'No, it is not']] };
   if (c === 'PAYMENT_PROPOSED') return { all: [], own: [[`BANK_LINE|ACCEPT|${p.line ?? ''}`, 'Yes, it is'], [`BANK_LINE|REJECT|${p.line ?? ''}`, 'No, it is not']] };
+  if (c === 'TRIPS_UNRESOLVED') return { all: [['TRIP|BUSINESS', 'Yes, all of them'], ['TRIP|PERSONAL', 'No, they were private']], own: [] };
+  if (c === 'INCLUDED_IN_RENT' || c === 'IN_ALLOWANCE') return { all: [['COST|PERSONAL', 'Leave it out'], accept(c, 'Count it as well')], own: [] };
+  if (c === 'OFFICE_NOT_SET') return { all: [accept(c, 'It is no home: all of it is a cost of the company')], own: [] };
+  if (c === 'NO_TRIP') return { all: [accept(c), PRIVATE], own: [] };
   if (c === 'OVERDUE' || c === 'PARTLY_PAID') return { all: [accept(c), STATUS[0], STATUS[1]], own: [] };
   if (side === 'EXPENSE' && ['LEDGER_MISSING', 'PAID_NO_LINE', 'OTHER_BUYER'].includes(c)) return { all: [accept(c), PRIVATE], own: [] };
   return { all: [accept(c)], own: [] };
 }
-const option = ([v, t]) => `<option value="${e(v)}">${e(t)}</option>`;
+export const option = ([v, t]) => `<option value="${e(v)}">${e(t)}</option>`;
 let serial = 0;
-const field = (label, box, hint = '', optional = false) => {
+export const field = (label, box, hint = '', optional = false) => {
   serial += 1;
   const id = `i${serial}`;
   return `<div class="field"><label for="${id}">${e(label)}${optional ? ' <small>(optional)</small>' : ''}</label>${box(id)}${hint ? `<span class="hint">${e(hint)}</span>` : ''}</div>`;
 };
-const text = (name, label, { hint = '', max = 400, optional = false, value = '', pattern = '' } = {}) => field(label, (id) => `<input type="text" id="${id}" name="${name}" value="${e(value)}" maxlength="${max}"${pattern ? ` pattern="${pattern}" inputmode="decimal"` : ''} autocomplete="off"${optional ? '' : ' required'}>`, hint, optional);
-const select = (name, label, options, hint = '', optional = false) => field(label, (id) => `<select id="${id}" name="${name}">${options}</select>`, hint, optional);
+export const text = (name, label, { hint = '', max = 400, optional = false, value = '', pattern = '' } = {}) => field(label, (id) => `<input type="text" id="${id}" name="${name}" value="${e(value)}" maxlength="${max}"${pattern ? ` pattern="${pattern}" inputmode="decimal"` : ''} autocomplete="off"${optional ? '' : ' required'}>`, hint, optional);
+export const select = (name, label, options, hint = '', optional = false) => field(label, (id) => `<select id="${id}" name="${name}">${options}</select>`, hint, optional);
 
 function about(ctx, p) {
   const out = [];
@@ -91,8 +106,18 @@ function about(ctx, p) {
     if (l) out.push(`<span>Bank</span>: ${data(`${l.date} ${l.text}`)} ${sum(l.amount, l.cur, ctx.cur)}`);
   }
   if (p.open !== undefined && p.open !== null) out.push(`<span>open by the invoices</span>: ${minor(p.open, ctx.cur)}`);
-  if (p.detail && p.code !== 'NOT_REGISTERED') out.push(data(p.detail));
+  if (p.detail && p.code !== 'NOT_REGISTERED') out.push(detail(p));
   return out.join('; ');
+}
+// the details of the home and vehicle questions, in the language of the page; everything else is data
+function detail(p) {
+  const d = String(p.detail);
+  if (p.code.startsWith('MILEAGE_') && p.code !== 'MILEAGE_MISSING') return d.split(', ').map((x) => { const [code, ...more] = x.split(' '); return `<span>${e(MILEAGE[code] ?? words(code))}</span>${more.length ? ` ${data(more.join(' '))}` : ''}`; }).join(', ');
+  const trips = d.match(/^(\d+) trips, ([\d.]+) km(?:, (\S+) to ([\d-]+))?(?:: (.*))?$/s);
+  if (trips) return `<span>${trips[1]} trip${trips[1] === '1' ? '' : 's'}, ${trips[2]} km</span>${trips[3] ? ` <span>(${e(trips[3])} to ${e(trips[4])})</span>` : ''}${trips[5] ? ` ${data(trips[5])}` : ''}`;
+  if (/^\d+ documents$/.test(d)) return `<span>${e(d)}</span>`;
+  const gap = p.code === 'COST_DOCUMENT_GAP' && d.match(/^after (\S+), (?:next (\S+)|none since)$/);
+  return gap ? `<span>after ${e(gap[1])}</span>, <span>${gap[2] ? `the next one ${e(gap[2])}` : 'none since'}</span>` : data(d);
 }
 
 function problemsHtml(ctx, r) {
@@ -107,7 +132,8 @@ function problemsHtml(ctx, r) {
     if (!rows.length) return '';
     const c = choices(rows[0], ctx.side);
     const every = c.all.length && rows.length > 1 ? `<p><label>All ${rows.length} of them: <select name="all:${e(code)}"><option value="">Answer one by one</option>${c.all.map(option).join('')}</select></label></p>` : '';
-    return `<h3>${e(PROBLEM[code] ?? words(code))} (${all.length})</h3>${every}<table><tr><th>Who</th><th>Number</th><th>Date</th><th class="num">Amount</th><th>Details</th><th>Your answer</th></tr>${rows.map((p) => {
+    const help = ON_COSTS.includes(code) ? `<p><a href="/app/c/${ctx.id}/costs?year=${ctx.fy}">Answer it on the page Office and vehicle</a></p>` : '';
+    return `<h3>${e(PROBLEM[code] ?? words(code))} (${all.length})</h3>${help}${every}<table><tr><th>Who</th><th>Number</th><th>Date</th><th class="num">Amount</th><th>Details</th><th>Your answer</th></tr>${rows.map((p) => {
       const doc = ctx.docs.get(p.doc);
       const own = choices(p, ctx.side);
       const to = doc?.record_id ?? p.record_id;
@@ -118,14 +144,17 @@ function problemsHtml(ctx, r) {
   return ctx.form('answer', `${body}${list.length > 200 ? '<p>The first 200 are shown; the next ones follow after these answers.</p>' : ''}<div class="fields">${text('reason', 'Reason', { hint: 'One reason for all answers, for example: checked with the documents' })}</div>`, 'Save all answers');
 }
 
-const accounts = (ctx, kinds) => ctx.accounts.filter((a) => kinds.includes(a.kind)).map((a) => option([a.account, `${a.account}${a.name ? ` ${a.name}` : ''}`])).join('');
-const chooser = (ctx, name, label, kinds, hint) => select(name, label, `<option value="">Choose it for me</option>${accounts(ctx, kinds).replace(/<option /g, '<option translate="no" ')}`, hint, true);
+export const accounts = (ctx, kinds) => ctx.accounts.filter((a) => kinds.includes(a.kind)).map((a) => option([a.account, `${a.account}${a.name ? ` ${a.name}` : ''}`])).join('');
+export const chooser = (ctx, name, label, kinds, hint) => select(name, label, `<option value="">Choose it for me</option>${accounts(ctx, kinds).replace(/<option /g, '<option translate="no" ')}`, hint, true);
+// an entry the user makes in the ledger
+export const entryCard = (ctx, c, title, more = '') => `<section class="card"><h3 translate="no">${e(title)}</h3><dl><dt>Date</dt><dd>${e(c.instructions.entry_date)}</dd><dt>Write in the memo</dt><dd translate="no">${e(c.token)}</dd></dl>`
+  + `<table><tr><th>Account</th><th class="num">Debit</th><th class="num">Credit</th></tr>${c.instructions.lines.map((l) => `<tr><td translate="no">${e(l.account)} ${e(ctx.accounts.find((a) => a.account === l.account)?.name ?? '')}</td><td class="num">${l.side === 'DEBIT' ? e(l.amount) : ''}</td><td class="num">${l.side === 'CREDIT' ? e(l.amount) : ''}</td></tr>`).join('')}</table>${more}</section>`;
 function correctionsHtml(ctx, r) {
-  const wait = (r.instructions ?? []).map((c) => {
+  const drafts = Map.groupBy(r.instructions ?? [], (c) => c.request_id);  // one entry may hold the costs of a whole month
+  const wait = [...drafts.values()].map((all) => {
+    const c = all[0];
     const d = ctx.docs.get(c.document_id) ?? {};
-    return `<section class="card"><h3 translate="no">${e(`${d.party ?? ''} ${d.number ?? ''}`)}</h3><dl><dt>Date</dt><dd>${e(c.instructions.entry_date)}</dd><dt>Write in the memo</dt><dd translate="no">${e(c.token)}</dd></dl>`
-      + `<table><tr><th>Account</th><th class="num">Debit</th><th class="num">Credit</th></tr>${c.instructions.lines.map((l) => `<tr><td translate="no">${e(l.account)} ${e(ctx.accounts.find((a) => a.account === l.account)?.name ?? '')}</td><td class="num">${l.side === 'DEBIT' ? e(l.amount) : ''}</td><td class="num">${l.side === 'CREDIT' ? e(l.amount) : ''}</td></tr>`).join('')}</table>`
-      + `${d.posting ? `<p>It replaces this entry, which you take out or reverse: ${data(`${d.posting.date} ${d.posting.descr}`)}</p>` : ''}</section>`;
+    return entryCard(ctx, c, all.map((x) => ctx.docs.get(x.document_id) ?? {}).map((x) => `${x.party ?? ''} ${x.number ?? ''}`.trim()).join('; '), d.posting ? `<p>It replaces this entry, which you take out or reverse: ${data(`${d.posting.date} ${d.posting.descr}`)}</p>` : '');
   }).join('');
   const open = [...ctx.docs.values()].filter((d) => d.ledger === 'MISSING' || d.ledger === 'DIFFERENCE');
   if (!wait && !open.length) return '';
@@ -144,7 +173,7 @@ export function invoicesHtml(st, csrf, cid, side) {
   const id = e(cid);
   const fy = Number(r.fiscal_year);
   const cur = r.currency ?? 'CAD';
-  const ctx = { id, side, cur, docs: new Map((r.documents ?? []).map((d) => [d.id, d])), accounts: st.accounts ?? [],
+  const ctx = { id, side, cur, fy, docs: new Map((r.documents ?? []).map((d) => [d.id, d])), accounts: st.accounts ?? [],
     form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/invoices/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('side', side)}${hidden('fiscal_year', fy)}`
       + `${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
   const at = (s, y) => `/app/c/${id}/invoices?side=${s}&amp;year=${y}`;
@@ -158,13 +187,13 @@ export function invoicesHtml(st, csrf, cid, side) {
   const income = side === 'INCOME';
   const docs = [...ctx.docs.values()];
   const classes = Object.entries(r.tie.classes).filter(([, n]) => Number(n)).map(([k, n]) => `<tr><td>${e(CLASS[k] ?? words(k))}</td><td class="num">${minor(n, cur)}</td></tr>`).join('');
-  const rows = docs.map((d) => `<tr><td>${e(d.issue)}</td><td><a href="/app/c/${id}/confirm/${e(d.record_id)}" translate="no">${e(d.party)}</a></td><td translate="no">${e(d.number ?? '')}</td><td class="num">${sum(d.total, d.cur, cur)}</td>`
+  const rows = docs.map((d) => `<tr><td>${e(d.issue)}</td><td>${d.record_id ? `<a href="/app/c/${id}/confirm/${e(d.record_id)}" translate="no">${e(d.party)}</a>` : d.kind === 'ALLOWANCE' ? '<span>Vehicle allowance</span>' : data(d.party)}</td><td translate="no">${e(d.number ?? '')}</td><td class="num">${sum(d.total, d.cur, cur)}</td>`
     + `<td class="num">${minor(income ? d.tax_value : d.itc, cur)}</td><td>${e(LEDGER[d.ledger] ?? words(d.ledger))}</td><td>${e(PAYMENT[d.payment] ?? words(d.payment))}</td></tr>`).join('');
   return { status: 200, body: `${top}<h2 id="problems">Open problems</h2>${problemsHtml(ctx, r)}${correctionsHtml(ctx, r)}`
     + `<h2 id="control">Control total</h2><p>${income ? 'The income of the ledger export' : 'The costs and assets of the ledger export'}: <strong>${minor(r.tie.ledger, cur)}</strong>. Each ledger entry is in one line.</p>${classes ? `<table><tr><th>Ledger entries</th><th class="num">Amount</th></tr>${classes}</table>` : ''}`
     + `<h2 id="invoices">All invoices of the year</h2>${rows ? `<table><tr><th>Date</th><th>${income ? 'Customer' : 'Supplier'}</th><th>Number</th><th class="num">Total</th><th class="num">${income ? 'GST/HST charged' : 'GST/HST the document supports'}</th><th>Ledger</th><th>Payment</th></tr>${rows}</table>` : '<p>None.</p>'}`
     + `${rows ? `<details><summary>Say something about one invoice</summary>${ctx.form('one', `<div class="fields">${select('document_id', 'Invoice', docs.slice(0, 500).map((d) => option([d.id, `${d.issue} ${d.party} ${d.number ?? ''} ${minor(d.total, d.cur)} ${d.cur}`]).replace('<option ', '<option translate="no" ')).join(''))}`
-      + `${select('answer', 'It is', [...(income ? [] : COST), ...STATUS].map(option).join(''))}${income ? '' : text('percent', 'Percent for the business', { optional: true, max: 5, pattern: '[0-9]{1,2}(\\.[0-9]{1,2})?', hint: 'Only for a cost that is partly business' })}${text('reason', 'Reason')}</div>`, 'Save this answer')}</details>` : ''}`
+      + `${select('answer', 'It is', [...(income ? [] : [...COST, ...USE]), ...STATUS].map(option).join(''))}${income ? '' : text('percent', 'Percent for the business', { optional: true, max: 5, pattern: '[0-9]{1,2}(\\.[0-9]{1,2})?', hint: 'Only for a cost that is partly business' })}${text('reason', 'Reason')}</div>`, 'Save this answer')}</details>` : ''}`
     + '<p>The register with every invoice, problem and ledger entry is written to the company folder in Google Drive with each check.</p>'
     + `<h2 id="settings">How the ledger accounts are read</h2><details><summary>Change it</summary>${ctx.form('settings', `<table><tr><th>Account</th><th>Kind</th></tr>${ctx.accounts.map((a) => `<tr><td translate="no">${hidden('account', a.account)}${e(a.account)} ${e(a.name)}</td>`
       + `<td><select name="kind" aria-label="Kind"><option value="AUTO"${a.basis === 'USER' ? '' : ' selected'}>${e(`By its name: ${KINDS.find(([k]) => k === a.kind)?.[1] ?? a.kind}`)}</option>${KINDS.map(([k, t]) => `<option value="${k}"${a.basis === 'USER' && a.kind === k ? ' selected' : ''}>${e(t)}</option>`).join('')}</select></td></tr>`).join('')}</table>`
@@ -172,7 +201,7 @@ export function invoicesHtml(st, csrf, cid, side) {
 }
 
 // ------------------------------------------------------------------------------------------------------ actions
-const get = (f, k) => String(f.get(k) ?? '').trim();
+export const get = (f, k) => String(f.get(k) ?? '').trim();
 const part = (subject, v, more = {}) => { const [question, answer, target] = v.split('|'); return { subject, question, answer, ...(target ? { target } : {}), ...more }; };
 const some = (f, keys) => Object.fromEntries(keys.map((k) => [k, get(f, k)]).filter(([, v]) => v));
 const ACTIONS = {

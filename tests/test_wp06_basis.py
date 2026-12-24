@@ -152,7 +152,7 @@ def test_the_basis_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "'EXECUTE')")[0]
 
     head = state()
-    assert head == ("51", True, True, True, True, True)
+    assert head == ("52", True, True, True, True, True)
     res = t.manage("migrate", "--database", "operator", "banking", "0018_wp06_cpa", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("32", False, False, False, True, True)

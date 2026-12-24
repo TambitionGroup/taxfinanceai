@@ -52,7 +52,9 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_pay_period", "tfai_timesheet", "tfai_timesheet_reading", "tfai_pay_amount", "tfai_pay_opening",
                         "tfai_pay_line", "tfai_payroll_payment", "tfai_payroll_proposal",
                         # WP-13 FU-47 to FU-50: the invoice check, K3 definer functions only
-                        "tfai_customer_invoice", "tfai_invoice_setting", "tfai_invoice_answer", "tfai_invoice_run"}
+                        "tfai_customer_invoice", "tfai_invoice_setting", "tfai_invoice_answer", "tfai_invoice_run",
+                        # WP-17 FU-51 to FU-54: home, vehicle and mileage, K3 definer functions only
+                        "tfai_cost_setting", "tfai_mileage_report"}
 
 
 @pytest.fixture(scope="module")
