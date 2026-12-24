@@ -560,6 +560,13 @@ SHAPES = {
     "tfai_pay_opening": {"year": 2031, "version_no": 1, "data": "{}"},
     "tfai_pay_line": {"version_no": 1, "state": "DRAFT", "pack": "T4127-124", "inputs": "{}", "result": "{}", "steps": "[]", "returned": None, "final_at": None},
     "tfai_payroll_payment": {"period_from": "2031-01-01", "period_to": "2031-01-31", "amount_minor": 1, "withdrawn_at": None},
+    # WP-13 (FU-47 to FU-50)
+    "tfai_customer_invoice": {"customer": "Synthetic Customer", "customer_key": "SYNTHETICCUSTOMER", "document_number": "S-1", "number_key": "S1", "issue_date": "2031-01-02",
+                              "due_date": None, "service_from": None, "service_to": None, "subtotal_minor": None, "tax_minor": None, "total_minor": 1, "lines": "[]",
+                              "source_sha256": "0" * 64, "values_sha256": "0" * 64, "value_refs": "{}"},
+    "tfai_invoice_setting": {"version_no": 1, "roles": "{}", "names": "[]", "reason": "Synthetic reason"},
+    "tfai_invoice_answer": {"side": "EXPENSE", "subject": "DOC:synthetic", "question": "KIND", "target": "", "answer": "EXPENSE", "value": "{}", "reason": "Synthetic reason"},
+    "tfai_invoice_run": {"side": "EXPENSE", "fiscal_year": 2031, "result": "{}", "result_sha256": "0" * 64},
 }
 
 

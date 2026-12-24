@@ -794,7 +794,7 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_a_final_pay_exist
     here = _functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")
     with pytest.raises(Exception) as e:
         inst.manage("migrate", "--database", "operator", "banking", "0036_drive_output")
-    assert "E-PAYROLL-HISTORY" in str(e.value) + str(getattr(e.value, "stderr", "")) + str(getattr(e.value, "output", "")) and _head(inst) == 51
+    assert "E-PAYROLL-HISTORY" in str(e.value) + str(getattr(e.value, "stderr", "")) + str(getattr(e.value, "output", "")) and _head(inst) == 51  # the newer migration is reversed, this one is not
     with psycopg.connect(inst.super_url(), autocommit=True) as c:  # test only: past the immutability triggers
         c.execute("SET session_replication_role = replica")
         c.execute("DELETE FROM tfai_user_decision")
@@ -806,4 +806,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_a_final_pay_exist
     a = pw["cos"]["A"]
     assert inst.ok(a["owner"], "output_list", company_id=a["cid"])["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 51 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 52 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

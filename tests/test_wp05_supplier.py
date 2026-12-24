@@ -20,14 +20,14 @@ def val(key, value, line):
     return {"key": key, "value": value, "locator": {"page": 1, "line": line}, "confidence": 0.97}
 
 
-def reading(bk, values, kind="RECEIPT", last4=None, confirm=True, data=None):
+def reading(bk, values, kind="RECEIPT", last4=None, confirm=True, data=None, currency=None):
     """A PDF bill or receipt and the host's reading of it, each present value confirmed by the user unless told not to."""
     i = bk.i
     data = data or f"%PDF-1.4 synthetic {kind.lower()} {uuid.uuid4().hex}".encode()
     sid = i.register(bk.usr, bk.cid, data, f"{kind.lower()}-{uuid.uuid4().hex[:6]}.pdf", media="application/pdf")
     cp = i.sql("SELECT copy_file_id FROM tfai_custody_binding WHERE source_id = %s ORDER BY binding_no DESC LIMIT 1",
                [sid])[0][0]
-    extra = {"account_last4": last4} if last4 else {}
+    extra = {k: v for k, v in (("account_last4", last4), ("currency", currency)) if v}
     rec = i.ok(bk.owner, "extraction_submit", company_id=bk.cid, source_id=sid, copy_file_id=cp, host="claude",
                model="synthetic-model-1", observed_sha256=hashlib.sha256(data).hexdigest(),
                classification={"kind": kind, "evidence": ["supplier header", "document total"]},
@@ -322,7 +322,7 @@ def test_the_supplier_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "(SELECT count(*) FROM pg_trigger WHERE tgname = 'tfai_line_class_remuneration')")[0]
 
     head = state()
-    assert head == ("51", True, 4, 1)
+    assert head == ("52", True, 4, 1)
     res = t.manage("migrate", "--database", "operator", "banking", "0012_wp05_report", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("26", False, 0, 0)
