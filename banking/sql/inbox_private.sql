@@ -1,5 +1,6 @@
 -- Payroll and timesheet folders of the Inbox are not read (OD-079; Operations Reference: payroll and SINs stay outside the
--- Inbox). K4 passes them over and names them; K3 registers no file listed in one. Two more folder names give a kind. No row
+-- Inbox). K4 passes them over and names them; K3 registers no file listed in one. More folder names give a kind, among them one new kind, the tax
+-- slips a company receives (T5 and others). No row
 -- changes. The name test is wider than the kind on purpose: a folder that may hold payroll is left alone.
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
@@ -36,7 +37,10 @@ $a$('cpa report', 'CPA_REPORT'),
 $a$('cpa report', 'CPA_REPORT'),
              ('cra report', 'CRA_REPORT'), ('cpa worksheet', 'CPA_REPORT'), ('cra notice', 'CRA_REPORT'),
              ('corporation document', 'CORPORATION'), ('corporate document', 'CORPORATION'),
-             ('company information', 'CORPORATION')) k(name, kind)$a$],
+             ('company information', 'CORPORATION'), ('form tax', 'TAX_SLIP'), ('slip tax', 'TAX_SLIP')) k(name, kind)$a$],
+    ['public.tfai_agent_setup(uuid, jsonb)',
+$a$'Corporation', 'CPA-report', 'CRA-report'));$a$,
+$a$'Corporation', 'CPA-report', 'CRA-report', 'Tax-Form'));$a$],
     ['public.tfai_intake_folders(uuid, uuid)',
 $a$'registered', q.registered, 'refused', q.refused, 'failed', q.failed)$a$,
 $a$'registered', q.registered, 'refused', q.refused, 'failed', q.failed,

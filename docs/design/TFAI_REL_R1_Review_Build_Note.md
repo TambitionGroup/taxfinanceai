@@ -573,9 +573,9 @@ UL-016, UL-020, UL-022 and UL-024 to UL-026 (folders by year and kind, one-step 
 
 **Later releases.** The names are in one function, `tfai_folder_private`, and one expression of the agent, `TFAI_IN.PRIVATE`. A payroll function opens the folder by changing these two; its files then need their own rule for social insurance numbers.
 
-**Folder names.** `CPA-Worksheets` is a CPA report, `CRA-Notices` a CRA report, and `Company-Information` and `Corporate-Documents` are corporation documents. The hint still decides nothing.
+**Folder names.** `CPA-Worksheets` is a CPA report, `CRA-Notices` a CRA report, and `Company-Information` and `Corporate-Documents` are corporation documents. A new tenth kind, *Tax slips received*, is a folder named `Tax-Form` or `Tax-Slips` (the Owner, 2026-12-24 02:58 UTC: slips such as T5 that the company receives); a set-up that makes folders makes it too. Its files are registered like any other; no function reads the values of a slip yet. The hint still decides nothing.
 
-**Database** (`banking/sql/inbox_private.sql`, migration `banking.0034_inbox_private`, with its reverse): two functions, five changed functions, one tool description. No table and no stored record changes.
+**Database** (`banking/sql/inbox_private.sql`, migration `banking.0034_inbox_private`, with its reverse): two functions, six changed functions, one tool description. No table and no stored record changes.
 
 **Tests.** `worker/test/k4_intake.test.mjs`, `tests/test_wui_folders.py`, `tests/test_wp02_intake.py`. NOT_EXECUTED: a run on real Google Drive, the Owner's QA run and a rollback rehearsal with this head.
 

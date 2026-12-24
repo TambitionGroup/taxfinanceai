@@ -11,6 +11,7 @@ KINDS = {
     "Expenses Invoices": "INVOICE_EXPENSE", "Ledger-Report": "LEDGER_REPORT", "ledger_reports": "LEDGER_REPORT",
     "Timesheet-payroll": "TIMESHEET_PAYROLL", "Corporation": "CORPORATION", "CPA-report": "CPA_REPORT", "CRA-report": "CRA_REPORT",
     "24-CPA-Worksheets": "CPA_REPORT", "29-CRA-Notices": "CRA_REPORT", "25-Corporation-Documents": "CORPORATION",
+    "25-Tax-Form": "TAX_SLIP", "Tax Slips": "TAX_SLIP",
     "CRA": None, "bank": None, "invoices": None, "bankings misc": None, "": None, "2026": None,
 }
 
