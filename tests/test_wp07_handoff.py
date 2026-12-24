@@ -76,8 +76,8 @@ def proposal(ev, memo="Synthetic chair"):
 
 
 @pytest.fixture(scope="module")
-def hw(tmp_path_factory, bootstrapped):
-    inst = world(tmp_path_factory, "handoff")
+def hw(request, tmp_path_factory, bootstrapped):
+    inst = world(tmp_path_factory, request.module.__name__.rsplit("_", 1)[-1])  # test_wp07_hosts.py uses the fixture too
     w = {"inst": inst, "A": Books(inst, "HA"), "B": Books(inst, "HB")}
     for co in ("A", "B"):
         w[co].approved("2026-04-30")  # brings the synthetic chart of accounts

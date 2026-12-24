@@ -119,6 +119,7 @@
   "proposal_create",
   "proposal_revise",
   "proposal_validate",
+  "proposal_submit",
   "proposal_get",
   "proposal_list",
   "calendar_list"
