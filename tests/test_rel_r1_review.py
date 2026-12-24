@@ -365,14 +365,14 @@ def test_the_correction_migration_is_reversible(inst):
     defs = ("SELECT md5(string_agg(pg_get_functiondef(p.oid), '' ORDER BY p.oid::regprocedure::text)) "
             "FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ "
             "'^tfai_(recon_|ledger_entry_change|ledger_compare_do)'")
-    assert state() == ("53", True, True, True, True, True, True)
+    assert state() == ("54", True, True, True, True, True, True)
     res = inst.manage("migrate", "--database", "operator", "banking", "0019_wp06_basis", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("33", False, False, False, False, False, False)
     before = inst.sql(defs)
     res = inst.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("53", True, True, True, True, True, True)
+    assert state() == ("54", True, True, True, True, True, True)
     res = inst.manage("migrate", "--database", "operator", "banking", "0019_wp06_basis", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert inst.sql(defs) == before
@@ -386,13 +386,13 @@ def test_the_verification_migration_is_reversible(inst):
                         "AND column_name = 'schema_head'), position('raised_by_kind' IN pg_get_functiondef("
                         "'public.tfai_recon_hold_attribution(uuid, uuid, uuid, date)'::regprocedure)) > 0")[0]
 
-    assert state() == ("53", True)
+    assert state() == ("54", True)
     res = inst.manage("migrate", "--database", "operator", "banking", "0020_rel_r1_review", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("34", False)
     res = inst.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("53", True)
+    assert state() == ("54", True)
 
 
 def test_the_delta_migration_is_reversible(inst):
@@ -410,7 +410,7 @@ def test_the_delta_migration_is_reversible(inst):
                         "position('tfai_today()' IN pg_get_functiondef("
                         "'public.tfai_intake_run_start_do(uuid, bigint, jsonb)'::regprocedure)) > 0")[0]
 
-    assert state() == ("53", True, True, True)
+    assert state() == ("54", True, True, True)
     at36 = inst.sql(fns)
     for _ in range(2):
         res = inst.manage("migrate", "--database", "operator", "banking", "0021_rel_r1_verify", check=False)
@@ -418,4 +418,4 @@ def test_the_delta_migration_is_reversible(inst):
         assert state() == ("35", False, False, False)
         res = inst.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
-        assert state() == ("53", True, True, True) and inst.sql(fns) == at36
+        assert state() == ("54", True, True, True) and inst.sql(fns) == at36

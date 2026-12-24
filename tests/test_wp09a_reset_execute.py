@@ -570,6 +570,10 @@ SHAPES = {
     # WP-17 (FU-51 to FU-54)
     "tfai_cost_setting": {"kind": "OFFICE", "effective_from": "2031-01-01", "content": "{}", "reason": "Synthetic reason"},
     "tfai_mileage_report": {"basis": "FILE", "state": "OPEN", "from_date": None, "to_date": None, "trips": "[]", "findings": "[]", "reason": "", "recorded_by_id": None},
+    # WP-18 (FU-55 to FU-59)
+    "tfai_gst_method": {"effective_from": "2031-01-01", "method": "REGULAR", "category": None, "source_id": None, "reason": "Synthetic reason"},
+    "tfai_gst_return": {"from_date": "2031-01-01", "to_date": "2031-03-31", "method": "REGULAR", "result": "{}", "result_sha256": "0" * 64},
+    "tfai_gst_event": {"kind": "BALANCE", "from_date": None, "to_date": None, "day": "2031-01-01", "detail": "{}", "return_id": None, "source_id": None, "line_id": None, "void_id": None, "reason": "Synthetic reason"},
 }
 
 
