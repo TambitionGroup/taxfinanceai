@@ -296,6 +296,18 @@ test('a one-sheet workbook converts to a parsed CSV; several sheets or a failed 
   assert.equal(drive.conversions, conv);
 });
 
+test('OD-114: what is made from a copy in a year folder of the Processed folder lies beside that copy', async () => {
+  const year = drive.mkdir(INBOX, '2024');
+  F.dated = drive.mkfile(drive.mkdir(year, 'Ledger'), 'dated.xlsx', book([{ body: 'date,amount\n2024-03-08,3.00\n' }]), { mimeType: XLSX });
+  const { res } = await processInbox();
+  assert.equal(res.work.failed, 0, JSON.stringify(res));
+  const [folder] = drive.children(PROC, 'folder');
+  assert.equal(folder.name, '2024');
+  assert.deepEqual(drive.list(folder.id), ['dated.csv', 'dated.xlsx', 'dated.xlsx (converted)']);
+  const [csv] = await derivedOf((await srcOf(F.dated)).id);
+  assert.deepEqual([csv.outcome, csv.processing_state, drive.items.get(csv.file_id).parent], ['REGISTERED', 'EXTRACTED', folder.id]);
+});
+
 test('a workbook with a formula, an external link, a hidden sheet or a macro is never converted: the host path (R1A2-REV-006)', async () => {
   const conv = drive.conversions;
   F.books = {
@@ -388,7 +400,7 @@ test('a custody copy changed after registration is not read; the item stays in t
 test('summary: the agent wrote only into the Processed root, deleted nothing; its records name no file', async () => {
   assert.deepEqual(drive.trashLog, []);
   assert.ok([...drive.items.values()].filter((i) => i.appProperties?.tfai_dsrc || i.appProperties?.tfai_conv)
-    .every((i) => i.parent === PROC));
+    .every((i) => i.parent === PROC || drive.items.get(i.parent).parent === PROC));
   const last = props.getProperty('TFAI_IN_LAST');
   for (const name of ['statement.eml', 'archive.zip', 'invoice', 'ledger']) assert.ok(!logs.join('\n').includes(name), name);
   assert.ok(!last.includes('archive.zip'));

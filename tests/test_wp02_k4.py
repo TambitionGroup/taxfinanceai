@@ -25,7 +25,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "intake.js"
-NODE_TESTS = 13
+NODE_TESTS = 14
 
 
 @pytest.fixture(scope="module")
@@ -91,10 +91,12 @@ def test_k4_intake_deletes_nothing_calls_two_endpoints_and_copies_only_what_k3_a
                       "removeFile", "removeFolder", ".remove(", "moveTo(", "setContent", "addFile", "addFolder"):
         assert forbidden not in src, forbidden
     # Drive writes: a server-side copy (step 2) and a new artifact (N3), and since WP-03 E a derived file and a
-    # workbook converted by Drive (tests/test_wp03_k4.py), all into the Processed root only
-    assert src.count("Drive.Files.copy(") == 2 and "parents: [job.processed]" in fns["inCopyOf_"]
-    assert src.count("Drive.Files.create(") == 3 and "parents: [job.processed]" in fns["inNative_"]
-    # the third makes a folder, only on K3's order in a set-up (OD-080), and has no content
+    # workbook converted by Drive (tests/test_wp03_k4.py), all into the Processed root or its folder of the year (OD-114)
+    assert src.count("Drive.Files.copy(") == 2 and "parents: [inYearFolder_(ctx, job, year)]" in fns["inCopyOf_"]
+    assert src.count("Drive.Files.create(") == 4 and "parents: [inYearFolder_(ctx, job, year)]" in fns["inNative_"]
+    year = fns["inYearFolder_"]
+    assert "if (!year) return job.processed;" in year and "mimeType: TFAI_IN.FOLDER, parents: [job.processed] }, null," in year
+    # one more makes a folder, only on K3's order in a set-up (OD-080), and has no content
     assert "mimeType: TFAI_IN.FOLDER, parents: [parent] }, null," in fns["inSetupMake_"]
     # two network call sites: the Worker's agent channel and Drive's export endpoint
     assert src.count("UrlFetchApp.fetch(") == 2

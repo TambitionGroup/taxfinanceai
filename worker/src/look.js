@@ -292,6 +292,7 @@ dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
 dl dl{margin:0}
 details{margin:8px 0}
 summary{cursor:pointer;color:var(--link);padding:4px 0}
+.group>summary span{margin-left:12px;color:var(--soft)}
 .review{display:grid;grid-template-columns:minmax(320px,5fr) minmax(0,7fr);gap:16px;align-items:start}
 .document{position:sticky;top:10px}
 .document iframe{width:100%;height:calc(100vh - 70px);border:1px solid var(--rule);background:#fff}

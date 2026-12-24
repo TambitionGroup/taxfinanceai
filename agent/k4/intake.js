@@ -605,7 +605,7 @@ function inFile_(ctx, job, f, step, res) {
   if (!m1) return inReject_(ctx, job, f, { head_revision: f.revision, name: String(f.name || '') }, 'E-VERIFY-UNREADABLE');
   if (Number(m1.size) > TFAI_IN.MAX_SIZE) return inReject_(ctx, job, f, m1, 'E-FMT-SIZE');
   if (TFAI_IN.MEDIA.indexOf(m1.mime_type) < 0) return inReject_(ctx, job, f, m1, 'E-VERIFY-TYPE');
-  var copyId = inCopyOf_(ctx, job, f.id, m1, res);
+  var copyId = inCopyOf_(ctx, job, f.id, m1, inYearOf_(f.folder), res);
   step.name = 'COPIED';
   inProgress_(ctx, job.req, [{ file_id: f.id, revision: f.revision, kind: 'FILE', step: 'COPIED', state: 'PENDING' }],
               null);
@@ -632,17 +632,68 @@ function inReject_(ctx, job, f, m1, reason) {
     inbox: { file_id: f.id, m1: m1 }, reject_reason: reason }, job.cid);
 }
 
+// ------------------------------------------------------------------------------------------ 30-Processed/YYYY (OD-114)
+// A copy lies in the folder of the Processed folder that has the name of the year folder its document lies in below the
+// Inbox ('2026/25-Banking' -> '2026', the first such name, as K3 reads it). A document below no year folder is copied
+// directly into the Processed folder: its content is not read yet, and a year is not guessed. A copy made before is
+// looked for directly in the Processed folder and in the year folder, used where it lies, and never moved.
+function inYearOf_(path) {
+  var parts = String(path || '').split('/');
+  for (var i = 0; i < parts.length; i++) {
+    if (/^(19|20)[0-9]{2}$/.test(parts[i].trim())) return parts[i].trim();
+  }
+  return null;
+}
+
+// the year folders directly in the Processed folder, oldest first, read once per run
+function inYears_(ctx, job) {
+  var all = ctx.years || (ctx.years = {});
+  if (!all[job.processed]) {
+    all[job.processed] = inList_(job.processed, null, true).filter(function (x) { return /^(19|20)[0-9]{2}$/.test(x.name); });
+  }
+  return all[job.processed];
+}
+
+// the files of these appProperties: those directly in the Processed folder first, then those in the year's folder (the
+// oldest folder first, when the Owner made a second one of that name), each list oldest first
+function inFound_(ctx, job, year, props) {
+  var out = inList_(job.processed, props);
+  inYears_(ctx, job).forEach(function (y) { if (y.name === year) out = out.concat(inList_(y.id, props)); });
+  return out;
+}
+
+// the folder a new copy of this year goes into, made when there is none
+function inYearFolder_(ctx, job, year) {
+  if (!year) return job.processed;
+  var years = inYears_(ctx, job);
+  for (var i = 0; i < years.length; i++) if (years[i].name === year) return years[i].id;
+  var made = Drive.Files.create({ name: year, mimeType: TFAI_IN.FOLDER, parents: [job.processed] }, null, { fields: 'id' });
+  years.push({ id: made.id, name: year });
+  return made.id;
+}
+
+// the year of a work item: that of the folder its custody copy lies in, so that what is made from a copy lies beside it
+function inWorkYear_(ctx, job, it) {
+  if (it.year === undefined) {
+    var m = inMeta_(ctx, it.copy_file_id);
+    if (!m) throw err_('E-VERIFY-UNREADABLE', 'the custody copy');
+    it.year = null;
+    inYears_(ctx, job).forEach(function (y) { if (y.id === m.chain[0]) it.year = y.name; });
+  }
+  return it.year;
+}
+
 // Step 2: the copy made for (file, revision), found by appProperties; else a server-side copy with them.
-function inCopyOf_(ctx, job, fileId, m1, res) {
-  var found = inList_(job.processed, [['tfai_src', fileId], ['tfai_rev', m1.head_revision]]);
+function inCopyOf_(ctx, job, fileId, m1, year, res) {
+  var found = inFound_(ctx, job, year, [['tfai_src', fileId], ['tfai_rev', m1.head_revision]]);
   if (found.length > 1) {
     inCall_(ctx, 'agent_report_exception', { company_id: job.cid, request_id: job.req.request_id,
       code: 'COPY_DUPLICATES', file_id: fileId, name: m1.name,
       detail: { used: found[0].id, others: found.slice(1).map(function (x) { return x.id; }) } }, job.cid);
     res.reports += 1;
   }
-  if (found.length) return found[0].id;  // the oldest (listed by createdTime)
-  var made = Drive.Files.copy({ name: m1.name, parents: [job.processed],
+  if (found.length) return found[0].id;  // the oldest of its folder (listed by createdTime)
+  var made = Drive.Files.copy({ name: m1.name, parents: [inYearFolder_(ctx, job, year)],
                                 appProperties: { tfai_src: fileId, tfai_rev: m1.head_revision } },
                               fileId, { fields: 'id' });
   return made.id;
@@ -691,7 +742,8 @@ function inNative_(ctx, job, f, step, res) {
   var got = {};
   inCall_(ctx, 'agent_native_export_record', base, job.cid).receipts.forEach(function (r) { got[r.kind] = r; });
   var anchored = Object.keys(got).map(function (k) { return got[k].artifact_file_id; });
-  inList_(job.processed, [['tfai_src', n.file_id], ['tfai_ver', String(n.version)]]).forEach(function (x) {
+  var year = inYearOf_(f.folder);
+  inFound_(ctx, job, year, [['tfai_src', n.file_id], ['tfai_ver', String(n.version)]]).forEach(function (x) {
     if (anchored.indexOf(x.id) >= 0) return;
     inCall_(ctx, 'agent_report_exception', { company_id: job.cid, request_id: job.req.request_id,
       code: 'EXPORT_UNANCHORED', file_id: x.id, name: String(x.name || ''),
@@ -704,7 +756,7 @@ function inNative_(ctx, job, f, step, res) {
     if (got[k.kind]) return;
     var bytes = inExport_(n.file_id, k.mime);
     if (bytes.length > TFAI_IN.EXPORT_LIMIT || bytes.length < 1) throw err_('E-EXPORT-LIMIT', k.kind);
-    var made = Drive.Files.create({ name: n.name + '.' + k.ext, parents: [job.processed], mimeType: k.mime,
+    var made = Drive.Files.create({ name: n.name + '.' + k.ext, parents: [inYearFolder_(ctx, job, year)], mimeType: k.mime,
                                     appProperties: { tfai_src: n.file_id, tfai_ver: String(n.version),
                                                      tfai_kind: k.kind } },
                                   Utilities.newBlob(bytes, k.mime, n.name + '.' + k.ext), { fields: 'id' });
@@ -880,12 +932,13 @@ function inDerived_(ctx, job, it, d, counts) {
   }
   var want = hex_(sha256_(d.bytes));
   var tag = hex_(sha256_(utf8_(d.method + '\n' + d.path))).slice(0, 40);
-  var found = inList_(job.processed, [['tfai_dsrc', it.source_id], ['tfai_dpath', tag]]);
+  var year = inWorkYear_(ctx, job, it);
+  var found = inFound_(ctx, job, year, [['tfai_dsrc', it.source_id], ['tfai_dpath', tag]]);
   var fid;
   if (found.length) {
     fid = found[0].id;
   } else {
-    fid = Drive.Files.create({ name: d.name, parents: [job.processed], mimeType: d.mime,
+    fid = Drive.Files.create({ name: d.name, parents: [inYearFolder_(ctx, job, year)], mimeType: d.mime,
                                appProperties: { tfai_dsrc: it.source_id, tfai_dpath: tag } },
                              Utilities.newBlob(d.bytes, d.mime, d.name), { fields: 'id' }).id;
   }
@@ -1624,13 +1677,14 @@ function inConvert_(ctx, job, it) {
   var why = inWorkbookCheck_(inU8_(inCopyBytes_(ctx, it)), it.media_type);
   if (why === 'MULTI_SHEET') return inClose_(ctx, job, it, 'HOST_PATH', 'MULTI_SHEET', null);
   if (why) return inClose_(ctx, job, it, 'HOST_PATH', 'CONVERSION_FAILED', why);
-  var conv = inList_(job.processed, [['tfai_conv', it.source_id]]);
+  var year = inWorkYear_(ctx, job, it);
+  var conv = inFound_(ctx, job, year, [['tfai_conv', it.source_id]]);
   var sheet;
   if (conv.length) {
     sheet = conv[0].id;
   } else {
     try {
-      sheet = Drive.Files.copy({ name: inBaseName_(it.name) + ' (converted)', parents: [job.processed],
+      sheet = Drive.Files.copy({ name: inBaseName_(it.name) + ' (converted)', parents: [inYearFolder_(ctx, job, year)],
                                  mimeType: TFAI_IN.SHEET, appProperties: { tfai_conv: it.source_id } },
                                it.copy_file_id, { fields: 'id' }).id;
     } catch (e) {
@@ -1959,14 +2013,16 @@ function inUnassigned_(ctx, roots, job, res) {
 }
 
 // ------------------------------------------------------------------------------------------ Drive listing
-// The direct children of a folder, not trashed, oldest first; with props, only those carrying every appProperty.
-function inList_(folderId, props) {
+// The direct children of a folder, not trashed, oldest first; with props, only those carrying every appProperty; with
+// folders, only the folders.
+function inList_(folderId, props, folders) {
   if (!TFAI_IN.ID_RE.test(String(folderId))) throw err_('E-VERIFY-CHAIN', 'not a Drive id');
   var q = "'" + folderId + "' in parents and trashed = false";
   (props || []).forEach(function (kv) {
     if (!TFAI_IN.REV_RE.test(kv[1])) throw err_('E-VERIFY-METADATA', 'appProperty value');
     q += " and appProperties has { key='" + kv[0] + "' and value='" + kv[1] + "' }";
   });
+  if (folders) q += " and mimeType = '" + TFAI_IN.FOLDER + "'";
   var out = [];
   var token = null;
   do {
