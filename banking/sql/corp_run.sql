@@ -178,12 +178,14 @@ DECLARE
   v_set date := (c ->> 'balance_day')::date;
   v_bal bigint := (c ->> 'principal')::bigint;
   v_done boolean := false;
+  v_bare boolean := c ->> 'type' = 'LEASE' AND NOT c ? 'rate';  -- a lease without a rate: its payments, and no split of them
 BEGIN
   IF v_first IS NULL OR v_pay IS NULL OR c ->> 'type' = 'CREDIT_LINE' THEN RETURN; END IF;
   FOR k IN 0 .. coalesce((c ->> 'payments')::int, 600) - 1 LOOP
     n := k + 1;
     day := (v_first + make_interval(months => k * v_step))::date;
     EXIT WHEN day > p_to;
+    IF v_bare THEN payment := v_pay; RETURN NEXT; CONTINUE; END IF;
     IF NOT v_done AND v_set < day THEN v_bal := (c ->> 'balance')::bigint; v_done := true; END IF;  -- the lender's own balance counts from its day on
     IF v_bal <= 0 THEN EXIT WHEN v_done OR v_set IS NULL; CONTINUE; END IF;
     interest := round(v_bal::numeric * coalesce((c ->> 'rate')::numeric, 0) / 100 * v_step / 12);
@@ -311,10 +313,21 @@ LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
   WITH d AS (SELECT x ->> 'party' AS party, public.tfai_supplier_key(x ->> 'party') AS k, (x ->> 'value')::bigint AS v, coalesce((x ->> 'tax_value')::bigint, 0) AS t, x ->> 'issue' AS day,
-                    CASE WHEN x ->> 'status' IS NOT NULL OR x ->> 'payment' IN ('PAID', 'OWNER_PAID', 'PAID_NO_LINE') THEN 0 WHEN x ->> 'payment' = 'PARTLY_PAID' THEN round((x ->> 'value')::numeric * (1 - (x ->> 'settled')::numeric / nullif((x ->> 'total')::numeric, 0))) ELSE (x ->> 'value')::bigint END AS o
+                    CASE WHEN x ->> 'status' = 'WRITTEN_OFF' OR x ->> 'payment' IN ('PAID', 'OWNER_PAID', 'PAID_NO_LINE') THEN 0 WHEN x ->> 'payment' = 'PARTLY_PAID' THEN round((x ->> 'value')::numeric * (1 - (x ->> 'settled')::numeric / nullif((x ->> 'total')::numeric, 0))) ELSE (x ->> 'value')::bigint END AS o
                FROM jsonb_array_elements((public.tfai_invoice_latest(p_company, p_side, p_period)).result -> 'documents') x WHERE x ->> 'payment' <> 'NOT_NEEDED' AND x ->> 'value' IS NOT NULL)
   SELECT (array_agg(d.party ORDER BY d.day DESC))[1], count(*)::int, sum(d.v - d.t)::bigint, sum(d.t)::bigint, sum(d.v)::bigint, sum(d.o)::bigint, round(100 * sum(d.v - d.t) / nullif(sum(sum(d.v - d.t)) OVER (), 0), 1)
     FROM d GROUP BY d.k ORDER BY sum(d.v - d.t) DESC, 1
+$fn$;
+
+-- what each payment of an invoice was worth in the company's currency; a payment in the currency of the invoice counts for its part of it
+CREATE FUNCTION public.tfai_register_paid(x jsonb, p_func text) RETURNS TABLE (day date, amount numeric)
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT (y ->> 'date')::date, CASE WHEN x ->> 'pay_how' = 'TOGETHER' OR y ->> 'cur' = p_func THEN (y ->> 'cad')::numeric
+           WHEN y ->> 'cur' = x ->> 'cur' THEN (x ->> 'value')::numeric * (y ->> 'amount')::numeric / nullif(greatest((x ->> 'total')::numeric, sum((y ->> 'amount')::numeric) FILTER (WHERE y ->> 'cur' = x ->> 'cur') OVER ()), 0)
+           ELSE (x ->> 'value')::numeric / count(*) OVER () END
+    FROM jsonb_array_elements(x -> 'paid') y
 $fn$;
 
 -- suppliers paid more than $500 in a calendar year, without tax (CRA, T4A box 048; pages modified 2026-04-14 and 2026-06-25, read 2026-12-24)
@@ -326,7 +339,7 @@ AS $fn$
               WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND f.end_date >= make_date(p_year - 1, 1, 1) AND f.start_date <= make_date(p_year, 12, 31) AND x ->> 'value' IS NOT NULL AND (x ->> 'total')::bigint > 0),
   p AS (SELECT x ->> 'party' AS party, public.tfai_supplier_key(x ->> 'party') AS k, x ->> 'id' AS id, CASE WHEN x #>> '{posting,asset}' = 'true' THEN 'ASSET' ELSE coalesce(x ->> 'cost_kind', '') END AS cost_kind,
                round(q.amount * (1 - coalesce((x ->> 'tax')::numeric, 0) / (x ->> 'total')::numeric)) AS net
-          FROM d CROSS JOIN LATERAL (SELECT (y ->> 'cad')::numeric AS amount FROM jsonb_array_elements(x -> 'paid') y WHERE x ->> 'payment' IN ('PAID', 'PARTLY_PAID') AND extract(year FROM (y ->> 'date')::date) = p_year
+          FROM d CROSS JOIN LATERAL (SELECT y.amount FROM public.tfai_register_paid(x, coalesce((public.tfai_profile_current(p_company)).fields ->> 'functional_currency', 'CAD')) y WHERE x ->> 'payment' IN ('PAID', 'PARTLY_PAID') AND extract(year FROM y.day) = p_year
                  UNION ALL SELECT (x ->> 'value')::numeric WHERE x ->> 'payment' = 'PAID_NO_LINE' AND extract(year FROM (x ->> 'issue')::date) = p_year) q)
   SELECT min(p.party), sum(p.net)::bigint, count(DISTINCT p.id)::int, (SELECT e.content ->> 't4a' FROM public.tfai_register_now(p_company, 'PAYEE') e WHERE public.tfai_supplier_key(e.content ->> 'name') = p.k LIMIT 1)
     FROM p GROUP BY p.k HAVING sum(p.net) > 50000 AND NOT bool_and(p.cost_kind IN ('ASSET', 'MEALS')) ORDER BY 2 DESC, 1
@@ -424,28 +437,41 @@ CREATE FUNCTION public.tfai_register_forecast(p_company uuid) RETURNS jsonb
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  WITH t AS (SELECT public.tfai_today() AS d, public.tfai_today() + 90 AS z, least(public.tfai_today() - 1, coalesce((  -- s: up to this day the statements hold every payment
-               SELECT min(q.day) FROM (SELECT (SELECT max(y.period_end) FROM public.tfai_recon_statements(p_company, x.id) y) AS day FROM public.tfai_account x WHERE x.company_id = p_company AND x.kind = 'BANK' AND x.currency = 'CAD' AND x.status = 'ACTIVE') q), public.tfai_today() - 1)) AS s),
-  a AS (SELECT x.display_name AS account, x.kind, x.currency, s.period_end AS day, s.closing_minor AS balance FROM public.tfai_account x
+  WITH a AS (SELECT x.id, x.display_name AS account, x.kind, x.currency, s.period_end AS day, s.closing_minor AS balance FROM public.tfai_account x
           LEFT JOIN LATERAL (SELECT y.period_end, y.closing_minor FROM public.tfai_recon_statements(p_company, x.id) y ORDER BY y.period_end DESC LIMIT 1) s ON true WHERE x.company_id = p_company AND x.kind IN ('BANK', 'CARD') AND x.status = 'ACTIVE'),
+  -- s: up to this day the statements hold every payment. An account whose statements stopped two months before the others does not count for it.
+  t AS (SELECT q.d, q.d + 90 AS z, least(q.d - 1, coalesce((SELECT min(b.day) FROM a b WHERE b.kind = 'BANK' AND b.currency = 'CAD' AND b.day >= (SELECT max(c.day) FROM a c WHERE c.kind = 'BANK' AND c.currency = 'CAD') - 62), q.d - 1)) AS s FROM (SELECT public.tfai_today() AS d) q),
+  -- the lines of the statements, to see which account a payment comes from and what was paid to a card since its last statement
+  l AS MATERIALIZED (SELECT q.side, (x ->> 'date')::date AS day, x ->> 'descr' AS descr, (x ->> 'val')::bigint AS val, a.kind, a.day AS upto FROM t CROSS JOIN unnest('{EXPENSE,INCOME}'::text[]) q (side) CROSS JOIN LATERAL public.tfai_invoice_lines(p_company, q.side, t.d - 400, t.d) x JOIN a ON a.id = (x ->> 'account_id')::uuid WHERE a.currency = 'CAD'),
+  card AS (SELECT a.account, a.balance, least(a.balance, coalesce((SELECT sum(l.val) FROM l WHERE l.side = 'EXPENSE' AND l.kind = 'BANK' AND l.day > a.day AND (l.val = a.balance
+                   OR (l.val < a.balance AND l.descr ~* '\m(visa|master ?card|amex|american express|credit card)\M' AND l.descr !~* '\m(debit|purchase)\M' AND (SELECT count(*) FROM a o WHERE o.kind = 'CARD' AND o.currency = 'CAD' AND o.balance > 0) = 1))), 0))::bigint AS paid
+             FROM a WHERE a.kind = 'CARD' AND a.currency = 'CAD' AND a.balance > 0),
   doc AS (SELECT DISTINCT ON (q.side, x ->> 'id') q.side, x, coalesce((x ->> 'due')::date, (x ->> 'issue')::date + 30) AS due,
                  round((x ->> 'value')::numeric * CASE WHEN x ->> 'payment' = 'PARTLY_PAID' THEN 1 - (x ->> 'settled')::numeric / nullif((x ->> 'total')::numeric, 0) ELSE 1 END)::bigint AS open
             FROM t CROSS JOIN public.tfai_fiscal_period f CROSS JOIN unnest('{EXPENSE,INCOME}'::text[]) q (side) CROSS JOIN LATERAL jsonb_array_elements((public.tfai_invoice_latest(p_company, q.side, f.id)).result -> 'documents') x
-           WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND f.end_date >= t.d - 400 AND x ->> 'status' IS NULL),
-  bill AS (SELECT * FROM doc WHERE x ->> 'payment' IN ('UNPAID', 'OVERDUE', 'PARTLY_PAID') AND open > 0),
-  rec AS (SELECT r.*, CASE r.every WHEN 'WEEK' THEN interval '7 days' WHEN 'TWO_WEEKS' THEN interval '14 days' WHEN 'MONTH' THEN interval '1 month' WHEN 'QUARTER' THEN interval '3 months' ELSE interval '12 months' END AS step
+           WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND f.end_date >= t.d - 400 AND coalesce(x ->> 'status', 'DISPUTED') = 'DISPUTED'),
+  bill AS (SELECT * FROM doc WHERE x ->> 'payment' IN ('UNPAID', 'OVERDUE', 'PARTLY_PAID') AND open > 0 AND x ->> 'status' IS NULL),
+  loan AS (SELECT l.content AS c, s.day, s.payment, coalesce((SELECT y.upto FROM l y WHERE y.side = CASE WHEN l.content ->> 'type' = 'LENT' THEN 'INCOME' ELSE 'EXPENSE' END AND y.kind = 'BANK' AND y.val = (l.content ->> 'payment')::bigint
+                   ORDER BY public.tfai_party_in(l.content ->> 'party', y.descr, true) DESC, y.day DESC LIMIT 1), t.s) AS upto
+             FROM t, public.tfai_register_now(p_company, 'LOAN') l CROSS JOIN LATERAL public.tfai_register_schedule(l.content, t.z) s WHERE l.content ->> 'currency' = 'CAD' AND s.day >= t.d - 400),
+  -- a loan with a payment of about that size stands for the recurring payment to its party
+  rec AS (SELECT r.*, row_number() OVER () AS no, coalesce((SELECT max(a.day) FROM a WHERE a.account = r.account AND a.kind = r.account_kind), t.s) AS upto,
+                 CASE r.every WHEN 'WEEK' THEN interval '7 days' WHEN 'TWO_WEEKS' THEN interval '14 days' WHEN 'MONTH' THEN interval '1 month' WHEN 'QUARTER' THEN interval '3 months' ELSE interval '12 months' END AS step
             FROM t CROSS JOIN public.tfai_register_recurring(p_company, t.d) r WHERE NOT r.stopped AND r.last_day >= t.d - 400
-             AND NOT EXISTS (SELECT 1 FROM bill WHERE bill.side = 'EXPENSE' AND public.tfai_party_in(bill.x ->> 'party', r.payee, true)) AND NOT EXISTS (SELECT 1 FROM public.tfai_register_now(p_company, 'LOAN') l WHERE public.tfai_party_in(l.content ->> 'party', r.payee, true))),
+             AND NOT EXISTS (SELECT 1 FROM loan WHERE loan.day >= r.last_day AND loan.c ->> 'type' <> 'LENT' AND public.tfai_party_in(loan.c ->> 'party', r.payee, true) AND r.last_minor BETWEEN loan.payment * 0.9 AND loan.payment * 1.1)),
+  -- an open bill stands for one payment: the next one of the series of that supplier nearest in amount
+  cover AS (SELECT q.no, count(*) AS n FROM bill CROSS JOIN LATERAL (SELECT rec.no FROM rec WHERE public.tfai_party_in(bill.x ->> 'party', rec.payee, true) AND bill.due > rec.last_day ORDER BY abs(rec.last_minor - (bill.x ->> 'value')::bigint), rec.no LIMIT 1) q WHERE bill.side = 'EXPENSE' GROUP BY q.no),
+  come AS (SELECT r.no, r.payee, r.last_minor, g.day::date AS day, row_number() OVER (PARTITION BY r.no ORDER BY g.day) AS k FROM t, rec r CROSS JOIN LATERAL generate_series(r.last_day + r.step, t.z::timestamp, r.step) g (day) WHERE g.day > r.upto),
   i (day, late, side, kind, party, amount, since) AS (
     SELECT CASE WHEN b.due < t.d THEN t.d + 14 ELSE b.due END, b.due < t.d, 'IN', 'INVOICE', b.x ->> 'party', b.open, false FROM t, bill b WHERE b.side = 'INCOME'
     UNION ALL SELECT CASE WHEN b.due < t.d THEN t.d + 7 ELSE b.due END, b.due < t.d, 'OUT', 'BILL', b.x ->> 'party', b.open, false FROM t, bill b WHERE b.side = 'EXPENSE'
-    UNION ALL SELECT t.d + 14, false, 'OUT', 'CARD', a.account, a.balance, false FROM t, a WHERE a.kind = 'CARD' AND a.currency = 'CAD' AND a.balance > 0
-    UNION ALL SELECT greatest(g.day::date, t.d), false, 'OUT', 'RECURRING', r.payee, r.last_minor, g.day < t.d FROM t, rec r CROSS JOIN LATERAL generate_series(r.last_day + r.step, t.z::timestamp, r.step) g (day) WHERE g.day > t.s
+    UNION ALL SELECT t.d + 14, false, 'OUT', 'CARD', card.account, card.balance - card.paid, false FROM t, card WHERE card.balance > card.paid
+    UNION ALL SELECT greatest(c.day, t.d), false, 'OUT', 'RECURRING', c.payee, c.last_minor, c.day < t.d FROM t, come c WHERE c.k > coalesce((SELECT cover.n FROM cover WHERE cover.no = c.no), 0)
     UNION ALL SELECT greatest(r.due, t.d), r.due < t.d, 'OUT', 'REMITTANCE', NULL, r.open_minor, false FROM t, public.tfai_calendar_remittances(p_company) r WHERE r.open_minor > 0
     UNION ALL SELECT CASE WHEN q.net < 0 THEN greatest(q.due, t.d) + 28 ELSE greatest(q.due, t.d) END, q.due < t.d, CASE WHEN q.net < 0 THEN 'IN' ELSE 'OUT' END, 'GST', q.to_date::text, abs(q.net), false
                 FROM t, (SELECT p.due, p.to_date, coalesce((j.v ->> 'open')::bigint, (j.v #>> '{lines,109}')::bigint) AS net FROM t, public.tfai_gst_periods(p_company) p CROSS JOIN LATERAL (SELECT public.tfai_gst_period_json(p_company, p.from_date, p.to_date, p.due, false) AS v) j WHERE p.to_date BETWEEN t.d - 400 AND t.z) q WHERE q.net <> 0
-    UNION ALL SELECT greatest(s.day, t.d), false, CASE WHEN l.content ->> 'type' = 'LENT' THEN 'IN' ELSE 'OUT' END, 'LOAN', l.content ->> 'party', s.payment, s.day < t.d FROM t, public.tfai_register_now(p_company, 'LOAN') l CROSS JOIN LATERAL public.tfai_register_schedule(l.content, t.z) s WHERE s.day > t.s AND l.content ->> 'currency' = 'CAD'
-    UNION ALL SELECT greatest((e.content ->> 'paid')::date, t.d), false, 'OUT', 'DIVIDEND', e.content ->> 'recipient', (e.content ->> 'amount')::bigint, (e.content ->> 'paid')::date < t.d FROM t, public.tfai_register_now(p_company, 'DIVIDEND') e WHERE (e.content ->> 'paid')::date > t.s
+    UNION ALL SELECT greatest(n.day, t.d), false, CASE WHEN n.c ->> 'type' = 'LENT' THEN 'IN' ELSE 'OUT' END, 'LOAN', n.c ->> 'party', n.payment, n.day < t.d FROM t, loan n WHERE n.day > n.upto
+    UNION ALL SELECT greatest((e.content ->> 'paid')::date, t.d), false, 'OUT', 'DIVIDEND', e.content ->> 'recipient', (e.content ->> 'amount')::bigint, (e.content ->> 'paid')::date < t.d FROM t, public.tfai_register_now(p_company, 'DIVIDEND') e WHERE (e.content ->> 'paid')::date > coalesce((SELECT y.upto FROM l y WHERE y.side = 'EXPENSE' AND y.kind = 'BANK' AND y.val = (e.content ->> 'amount')::bigint AND y.day BETWEEN (e.content ->> 'paid')::date - 5 AND (e.content ->> 'paid')::date + 10 ORDER BY y.day DESC LIMIT 1), t.s)
     UNION ALL SELECT t.d + 7, false, 'OUT', 'INCOME_TAX', NULL, c.balance, false FROM t, (SELECT c.balance FROM t CROSS JOIN public.tfai_register_cra(p_company, 'INCOME_TAX', t.d) WITH ORDINALITY c (day, what, period_end, amount, balance, stated, item_id, note, n) ORDER BY c.n DESC LIMIT 1) c WHERE c.balance > 0),
   j AS (SELECT i.*, (i.day - t.d) / 7 + 1 AS week FROM t, i WHERE i.day BETWEEN t.d AND t.z),
   o AS (SELECT CASE WHEN bool_and(a.balance IS NOT NULL) THEN sum(a.balance) END::bigint AS b FROM a WHERE a.kind = 'BANK' AND a.currency = 'CAD'),
@@ -457,7 +483,8 @@ AS $fn$
       'assumptions', (SELECT coalesce(jsonb_agg(jsonb_build_object('code', q.code, 'n', q.n) ORDER BY q.o), '[]'::jsonb) FROM (VALUES
         (1, 'NO_BALANCE', (SELECT count(*) FROM a WHERE a.kind = 'BANK' AND a.currency = 'CAD' AND a.balance IS NULL) + (SELECT (count(*) = 0)::int FROM a WHERE a.kind = 'BANK' AND a.currency = 'CAD')),
         (2, 'OLD_BALANCE', (SELECT count(*) FROM a WHERE a.kind = 'BANK' AND a.currency = 'CAD' AND a.day < t.d - 35)), (3, 'LATE', (SELECT count(*) FROM j WHERE j.late)),
-        (4, 'CARD_IN_TWO_WEEKS', (SELECT count(*) FROM j WHERE j.kind = 'CARD')), (5, 'NOT_CHECKED', (SELECT count(*) FROM doc WHERE x ->> 'payment' IN ('NOT_CHECKED', 'PROPOSED') OR (x ->> 'payment' IN ('UNPAID', 'OVERDUE', 'PARTLY_PAID') AND doc.open IS NULL))),
+        (4, 'CARD_IN_TWO_WEEKS', (SELECT count(*) FROM j WHERE j.kind = 'CARD')), (5, 'NOT_CHECKED', (SELECT count(*) FROM doc WHERE x ->> 'status' IS NULL AND (x ->> 'payment' IN ('NOT_CHECKED', 'PROPOSED') OR (x ->> 'payment' IN ('UNPAID', 'OVERDUE', 'PARTLY_PAID') AND doc.open IS NULL)))),
+        (11, 'DISPUTED', (SELECT count(*) FROM doc WHERE x ->> 'status' = 'DISPUTED' AND x ->> 'payment' NOT IN ('PAID', 'OWNER_PAID', 'NOT_NEEDED'))), (12, 'CARD_PAID', (SELECT count(*) FROM card WHERE card.paid > 0)),
         (6, 'FOREIGN_ACCOUNTS', (SELECT count(*) FROM a WHERE a.currency <> 'CAD')), (7, 'FOREIGN_LOANS', (SELECT count(*) FROM public.tfai_register_now(p_company, 'LOAN') l WHERE l.content ->> 'currency' <> 'CAD' AND l.content ? 'payment')),
         (8, 'MATURES', (SELECT count(*) FROM public.tfai_register_now(p_company, 'INVESTMENT') e WHERE (e.content ->> 'matures')::date BETWEEN t.d AND t.z AND NOT e.content ? 'sold')), (9, 'SINCE', (SELECT count(*) FROM j WHERE j.since)), (10, 'TAX_DAY', (SELECT count(*) FROM j WHERE j.kind = 'INCOME_TAX'))) q (o, code, n) WHERE q.n > 0))
     FROM t
