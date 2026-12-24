@@ -30,7 +30,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| V-1 | CI of the full suite at the release's tree | @CI@ |
+| V-1 | CI of the full suite at the release's tree | PASS: run 51501955415 at `c35a57b` (the head of PR #80), 1757 passed, 5 skipped; the tree of the merge is the same when nothing else is merged first |
 | V-2 | The path 44 to 48 with records, and back to 44 with the code of `cf7cb65`: `tests/test_rel_r1_previous_release.py`; the script itself: `tests/test_rel_r1_update2.py` (local PostgreSQL 17, synthetic records, stand-ins for Neon's CLI, npm, wrangler and curl) | See section 6 |
 | V-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. WAIVED by the Owner on the decision card of 2026-12-24 02:21 UTC: "no rehearsal, prepare to go live directly". Remaining risk: the first run of this script on a real Neon project is the production run; the rollback R-2 is tested only on local PostgreSQL |
 | V-4 | Independent review of PR #77 to #80 | NOT_EXECUTED. None is claimed. The authorization V-6 names it as accepted |
