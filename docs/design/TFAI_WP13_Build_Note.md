@@ -14,7 +14,7 @@
 - **Five tools**: `invoice_reconcile`, `invoice_list`, `invoice_answer`, `invoice_correct`, `invoice_settings_set`. Answers, corrections and kinds of the accounts of an AI host wait in Decisions; the web application acts at once.
 - **Worker**: the Invoices page of a company (`worker/src/invoice_view.js`), in English and Chinese.
 - **Reports**: 08 Income invoice register and 09 Expense invoice register, by fiscal year, XLSX and PDF.
-- **Agent** (K4): no change. An upgrade to head 51 needs the database and the Worker only.
+- **Agent** (K4): no change. An upgrade to head 52 needs the database and the Worker only.
 
 ## 2. Design choices
 
