@@ -311,6 +311,11 @@ export const ZH = {
   'Backups': '备份', 'Backup set': '备份编号', 'Verified in Drive': '云端核实时间', 'Restore verified': '恢复核实时间', 'Pruned': '清理时间', 'Drive location': '云端位置', 'No backup set.': '没有备份。',
   'authorized {d1}, not yet trashed': '{d1} 已授权，尚未移入回收站', 'Reset log': '重置日志', 'Time': '时间', 'Action': '操作', 'Step': '步骤', 'Manifest SHA-256': '清单 SHA-256', 'Verification SHA-256': '核实 SHA-256',
   'Rows cleared': '清除行数', 'No reset, archive or deletion request.': '没有重置、归档或删除请求。', 'Daily Log entries of the reset log': '重置日志在每日日志里的记录', '{n1} appended, {n2} waiting.': '已加入 {n1} 条，等待 {n2} 条。',
+  'the installation was restored from a backup set': '系统已从备份恢复', 'no backup set within 24 hours of the request': '请求后 24 小时内没有备份',
+  'no restore verification within 24 hours of the backup': '备份后 24 小时内没有做恢复核实', "the company's data differs from the backup snapshot": '公司的数据与备份时不同',
+  'cancelled by the user': '由你取消', 'the backup set does not list every recorded table': '备份没有列出全部应有的数据表',
+  'the restore was not verified': '恢复没有得到核实', 'a restore check failed': '恢复检查有一项没有通过', "the restored manifest is not the set's": '恢复出的清单不是这份备份的',
+  'the restored set is of another installation': '恢复的备份属于另一套系统', "the restored rows are not the set's": '恢复出的数据不是这份备份的', 'the restored company differs from the snapshot': '恢复出的公司与备份时不同',
   'Request {v1}: appended {d1}': '请求 {v1}：{d1} 已加入', 'Request {v1}: waits for the backup agent': '请求 {v1}：等待备份助手加入',
 
   // ---- the Settings page
