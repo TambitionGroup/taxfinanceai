@@ -111,6 +111,12 @@ $a$CASE WHEN v_kind IN ('MOVEMENT', 'PAYEE') THEN 'Answered by the user' ELSE ''
     ['public.tfai_register_list_do(uuid, bigint, jsonb)',
 $a$INVESTMENT,SLIP,CRA,PAYEE,TAX_YEAR,TAX_BALANCE,CCA_CLASS,TAX_LINE,ASSOCIATE,RETURN}'$a$,
 $a$INVESTMENT,SLIP,CRA,PAYEE}'$a$],
+    ['public.tfai_output_order(uuid, bigint, text, int, text, jsonb)',
+$a$o.state IN ('REQUESTED', 'WRITTEN')
+     -- WP-16: a paper of a package that found a changed file is written anew, because its own file can be the changed one
+     AND NOT EXISTS (SELECT 1 FROM public.tfai_cpa_package q WHERE q.company_id = p_company AND q.code = 'E-PACKAGE-MEMBER' AND o.state = 'WRITTEN' AND (q.index_id = o.id OR q.papers @> jsonb_build_array(jsonb_build_object('output_id', o.id))))
+  THEN RETURN o; END IF;$a$,
+$a$o.state IN ('REQUESTED', 'WRITTEN') THEN RETURN o; END IF;$a$],
     ['public.tfai_agent_desk_next(uuid)',
 $a$  PERFORM public.tfai_cpa_step(v_ok);  -- WP-16: papers, then the index, then the ZIP files
   v_folders := public.tfai_desk_folders(v_ok, v_main);$a$,
@@ -155,7 +161,7 @@ DROP FUNCTION
   public.tfai_cca(uuid, public.tfai_fiscal_period), public.tfai_tax_gains(uuid, public.tfai_fiscal_period), public.tfai_tax_dividends(uuid, date, date),
   public.tfai_tax_calc(uuid, public.tfai_fiscal_period), public.tfai_tax_applies(uuid, public.tfai_fiscal_period, jsonb), public.tfai_tax_figures(jsonb),
   public.tfai_tax_compare(uuid, public.tfai_fiscal_period, jsonb, text), public.tfai_tax_base(uuid, public.tfai_fiscal_period, jsonb),
-  public.tfai_tax_schedule(date, date, boolean, bigint, jsonb, jsonb, text), public.tfai_tax_instalments(uuid, public.tfai_fiscal_period, jsonb),
+  public.tfai_tax_schedule(date, date, boolean, jsonb, jsonb, jsonb, text), public.tfai_tax_instalments(uuid, public.tfai_fiscal_period, jsonb),
   public.tfai_tax_calendar_years(public.tfai_fiscal_period), public.tfai_tax_returns(uuid, public.tfai_fiscal_period),
   public.tfai_cpa_documents(uuid, public.tfai_fiscal_period), public.tfai_cpa_papers(), public.tfai_cpa_collect(uuid, bigint, public.tfai_fiscal_period),
   public.tfai_cpa_why(text), public.tfai_cpa_members(uuid, jsonb), public.tfai_cpa_kept(public.tfai_fiscal_period),

@@ -152,6 +152,7 @@ BEGIN
       v_ask := v_ask || public.tfai_tax_point('CCA_OPENING_SEVERAL', k.name); w := NULL;
     END IF;
     SELECT l INTO p FROM jsonb_array_elements(v_prev -> 'lines') l WHERE l ->> 'key' = k.key;
+    IF w ? 'claim' AND w ->> 'basis' = 'ESTIMATE' THEN v_ask := v_ask || public.tfai_tax_point('CCA_CLAIM_ESTIMATE', 'Class ' || k.class, (w ->> 'claim')::bigint); w := w - 'claim'; END IF;
     IF w ? 'opening' AND w ->> 'basis' = 'ESTIMATE' THEN v_ask := v_ask || public.tfai_tax_point('CCA_OPENING_ESTIMATE', 'Class ' || k.class, (w ->> 'opening')::bigint); END IF;
     IF w ? 'opening' AND coalesce(w ->> 'basis', '') <> 'ESTIMATE' THEN v_open := (w ->> 'opening')::bigint; v_basis := CASE w ->> 'basis' WHEN 'FILED_RETURN' THEN 'FILED_RETURN' ELSE 'CPA' END;
     ELSIF p IS NOT NULL AND p ->> 'state' = 'OK' THEN v_open := (p ->> 'close')::bigint; v_basis := CASE p ->> 'claim_basis' WHEN 'CPA' THEN 'YEAR_BEFORE' ELSE 'YEAR_BEFORE_PROPOSED' END;
@@ -238,7 +239,8 @@ DECLARE
   t jsonb := public.tfai_tax_totals(tb);
   cca jsonb := public.tfai_cca(p_company, per);
   dv jsonb := public.tfai_tax_dividends(p_company, per.start_date, per.end_date);
-  v_first boolean := NOT EXISTS (SELECT 1 FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND f.end_date < per.start_date);
+  -- the first tax year is the one of the incorporation, not the first one the system knows; without the day it is not the first
+  v_first boolean := coalesce(public.tfai_iso_date((public.tfai_settings_accepted(p_company)).content #>> '{profile,F-016}') >= per.start_date, false);
   v_days int := per.end_date - per.start_date + 1;
   v_ask jsonb := '[]'::jsonb;
   v_missing jsonb := '[]'::jsonb;
@@ -253,7 +255,7 @@ DECLARE
   v_psb boolean := (y ->> 'psb') = 'YES';
   v_net bigint; v_gain bigint; v_book bigint; v_meals bigint; v_gift bigint; v_amort bigint;
   v_div bigint; v_slip bigint; v_ded bigint; v_int bigint; v_aii bigint; v_active bigint;
-  v_loss bigint; v_caploss bigint; v_donation bigint; v_taxable bigint; v_worked boolean := false;
+  v_loss bigint; v_left bigint; v_caploss bigint; v_donation bigint; v_taxable bigint; v_worked boolean := false;
   v_limit bigint; v_l_fed bigint; v_l_on bigint; v_cap bigint; v_cut numeric;
   v_sbd_base bigint := 0; v_on_base bigint := 0; v_psb_income bigint := 0; v_ref_base bigint := 0;
   rt jsonb;      -- the rates of the year
@@ -313,14 +315,22 @@ BEGIN
   END LOOP;
   v_ask := v_ask || coalesce((SELECT jsonb_agg(public.tfai_tax_point('BALANCE_NOT_CONFIRMED', public.tfai_tax_word(e.content ->> 'type'), (e.content ->> 'amount')::bigint, (e.content ->> 'day')::date) ORDER BY e.id) FROM public.tfai_register_now(p_company, 'TAX_BALANCE') e
       WHERE e.content ->> 'status' = 'NOT_CONFIRMED' AND (e.content ->> 'day')::date <= per.end_date), '[]'::jsonb);
-  v_loss := least(coalesce((y ->> 'loss_applied')::bigint, 0), coalesce(public.tfai_tax_balance(p_company, 'NON_CAPITAL_LOSS', per), 0));
   v_caploss := least(coalesce((y ->> 'capital_loss_applied')::bigint, 0), coalesce(public.tfai_tax_balance(p_company, 'NET_CAPITAL_LOSS', per), 0), round(greatest(v_gain, 0) * 0.5)::bigint);
   v_donation := least(coalesce((y ->> 'donations_claimed')::bigint, 0), coalesce(public.tfai_tax_balance(p_company, 'DONATIONS', per), 0) + v_gift);
-  IF v_donation > v_net * 0.75 AND v_donation > 0 THEN v_ask := v_ask || public.tfai_tax_point('DONATION_LIMIT', NULL, v_donation); END IF;
+  IF v_donation > greatest(v_net, 0) * 0.75 THEN
+    v_ask := v_ask || public.tfai_tax_point('DONATION_LIMIT', NULL, v_donation); v_donation := floor(greatest(v_net, 0) * 0.75);
+  END IF;
+  -- a loss of another year is used up to the income that is left; the rest stays for the CPA to carry
+  v_left := greatest(v_net - v_donation - v_ded, 0);
+  IF v_caploss > v_left THEN v_ask := v_ask || public.tfai_tax_point('LOSS_ABOVE_INCOME', public.tfai_tax_word('NET_CAPITAL_LOSS'), v_caploss - v_left); v_caploss := v_left; END IF;
+  v_left := v_left - v_caploss;
+  v_loss := least(coalesce((y ->> 'loss_applied')::bigint, 0), coalesce(public.tfai_tax_balance(p_company, 'NON_CAPITAL_LOSS', per), 0));
+  IF v_loss > v_left THEN v_ask := v_ask || public.tfai_tax_point('LOSS_ABOVE_INCOME', public.tfai_tax_word('NON_CAPITAL_LOSS'), v_loss - v_left); v_loss := v_left; END IF;
   v_taxable := greatest(v_net - v_donation - v_ded - v_loss - v_caploss, 0);
-  v_aii := greatest(v_int + round(greatest(v_gain, 0) * 0.5)::bigint - v_caploss, 0);
+  -- a dividend that is not deducted stays investment income; a capital loss of another year lowers the investment income, never raises the active income
+  v_aii := greatest(v_int + greatest(v_div - v_ded, 0) + round(greatest(v_gain, 0) * 0.5)::bigint - v_caploss, 0);
   v_active := (y ->> 'active_income')::bigint;
-  IF v_active IS NULL THEN v_active := greatest(v_net - v_aii - v_ded, 0); v_worked := v_active > 0; END IF;
+  IF v_active IS NULL THEN v_active := greatest(v_net - v_int - greatest(v_div, 0) - round(greatest(v_gain, 0) * 0.5)::bigint, 0); v_worked := v_active > 0; END IF;
   v_active := greatest(v_active, 0);
 
   -- dividends paid
@@ -364,8 +374,8 @@ BEGIN
     v_total := v_part1 + v_part4 + v_on - v_on_sbd;
     SELECT coalesce(-sum(c.amount), 0)::bigint INTO v_paid FROM public.tfai_register_cra(p_company, 'INCOME_TAX', public.tfai_today()) c WHERE c.period_end = per.end_date AND c.what IN ('INSTALMENT', 'PAYMENT', 'REFUND');
     SELECT jsonb_agg(jsonb_build_object('form', q.form, 'code', q.code, 'label', q.label, 'amount', q.amount, 'rule', q.rule) ORDER BY q.n) INTO v_steps FROM (VALUES
-      (1, 'T2', '300', 'Net income or loss for income tax purposes', v_net, 'Schedule 1'), (2, 'T2', '311', 'Donations claimed', -v_donation, 'The answer for the year, at most the confirmed balance and the donations of the year'),
-      (3, 'T2', '320', 'Dividends deductible', -v_ded, 'Dividends in the ledger that a T5 slip confirms'), (4, 'T2', '331', 'Non-capital losses of other years', -v_loss, 'The answer for the year, at most the confirmed balance'),
+      (1, 'T2', '300', 'Net income or loss for income tax purposes', v_net, 'Schedule 1'), (2, 'T2', '311', 'Donations claimed', -v_donation, 'The answer for the year, at most the confirmed balance, the donations of the year and 75% of net income'),
+      (3, 'T2', '320', 'Dividends deductible', -v_ded, 'Dividends in the ledger that a T5 slip confirms'), (4, 'T2', '331', 'Non-capital losses of other years', -v_loss, 'The answer for the year, at most the confirmed balance and the income left'),
       (5, 'T2', '332', 'Net capital losses of other years', -v_caploss, 'The answer for the year, at most the confirmed balance and the taxable gain'), (6, 'T2', '360', 'Taxable income', v_taxable, 'Line 300 less the four lines, not below zero'),
       (10, 'T2', '400', 'Active business income', CASE WHEN v_ccpc THEN v_active ELSE 0 END, CASE WHEN y ? 'active_income' THEN 'Given by the CPA' ELSE 'Net income less investment income and dividends' END),
       (11, 'T2', '410', 'Business limit', CASE WHEN v_ccpc THEN v_limit ELSE 0 END, CASE WHEN y ? 'business_limit' THEN 'Given for the year' ELSE '500,000' END || CASE WHEN v_days < 357 THEN ', times ' || v_days || ' days over 365' ELSE '' END),
@@ -485,13 +495,14 @@ AS $fn$
   SELECT jsonb_build_object('basis', q.basis, 'federal', q.fed, 'provincial', q.prov, 'days', per.end_date - per.start_date + 1) FROM q ORDER BY q.n LIMIT 1
 $fn$;
 
--- the instalments of one tax year. t1, t2: the bases of the year before and of two years back; p_own: the tax expected for the year itself.
-CREATE FUNCTION public.tfai_tax_schedule(p_start date, p_end date, p_first boolean, p_own bigint, t1 jsonb, t2 jsonb, p_quarterly text) RETURNS jsonb
+-- the instalments of one tax year. t1, t2: the bases of the year before and of two years back; t0: the tax of the year itself, in its two parts, or only a total.
+CREATE FUNCTION public.tfai_tax_schedule(p_start date, p_end date, p_first boolean, t0 jsonb, t1 jsonb, t2 jsonb, p_quarterly text) RETURNS jsonb
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
   v_floor bigint := 300000;
+  p_own bigint := coalesce((t0 ->> 'total')::bigint, (t0 ->> 'federal')::bigint + (t0 ->> 'provincial')::bigint);
   v_fed boolean; v_prov boolean;
   v_one bigint; v_two bigint;
   v_rows jsonb := '[]'::jsonb;
@@ -505,9 +516,11 @@ BEGIN
   IF p_first THEN RETURN jsonb_build_object('start', p_start, 'end', p_end, 'required', 'NO', 'why', 'The first tax year has no instalments.'); END IF;
   IF t1 IS NULL AND p_own IS NULL THEN RETURN jsonb_build_object('start', p_start, 'end', p_end, 'required', 'UNKNOWN', 'why', 'The tax of the year before is not known.'); END IF;
   IF p_own <= v_floor THEN RETURN jsonb_build_object('start', p_start, 'end', p_end, 'required', 'NO', 'why', 'The tax expected for the year is $3,000 or less.'); END IF;
-  -- the federal and the provincial part are tested one by one
-  v_fed := coalesce((t1 ->> 'federal')::bigint > v_floor, true); v_prov := coalesce((t1 ->> 'provincial')::bigint > v_floor, true);
-  IF NOT v_fed AND NOT v_prov THEN RETURN jsonb_build_object('start', p_start, 'end', p_end, 'required', 'NO', 'why', 'Federal and provincial tax of the year before are each $3,000 or less.'); END IF;
+  -- the federal and the provincial part are tested one by one, each in this year and in the year before; a part that is not known counts as above
+  v_fed := coalesce((t0 ->> 'federal')::bigint > v_floor, true) AND coalesce((t1 ->> 'federal')::bigint > v_floor, true);
+  v_prov := coalesce((t0 ->> 'provincial')::bigint > v_floor, true) AND coalesce((t1 ->> 'provincial')::bigint > v_floor, true);
+  IF NOT v_fed AND NOT v_prov THEN RETURN jsonb_build_object('start', p_start, 'end', p_end, 'required', 'NO', 'why', 'Federal and provincial tax are each $3,000 or less, in this year or the year before.'); END IF;
+  IF t0 ? 'federal' THEN p_own := CASE WHEN v_fed THEN (t0 ->> 'federal')::bigint ELSE 0 END + CASE WHEN v_prov THEN (t0 ->> 'provincial')::bigint ELSE 0 END; END IF;
   v_one := CASE WHEN t1 IS NOT NULL THEN CASE WHEN v_fed THEN (t1 ->> 'federal')::bigint ELSE 0 END + CASE WHEN v_prov THEN (t1 ->> 'provincial')::bigint ELSE 0 END END;
   v_two := CASE WHEN t2 IS NOT NULL THEN CASE WHEN v_fed THEN (t2 ->> 'federal')::bigint ELSE 0 END + CASE WHEN v_prov THEN (t2 ->> 'provincial')::bigint ELSE 0 END END;
   -- a short year before counts for 365 days; under 183 days the year before it counts when it gives more
@@ -529,7 +542,7 @@ BEGIN
       v_rows := v_rows || jsonb_build_array(jsonb_build_object('every', s.every, 'no', i, 'day', v_day, 'one', a, 'two', b, 'three', CASE WHEN v_two IS NOT NULL THEN c END));
     END LOOP;
   END LOOP;
-  RETURN jsonb_build_object('start', p_start, 'end', p_end, 'required', 'YES', 'why', CASE WHEN t1 IS NULL THEN 'The tax expected for the year is above $3,000. The tax of the year before is not known.' WHEN v_fed AND v_prov THEN 'Federal and provincial tax of the year before are each above $3,000.' WHEN v_fed THEN 'Federal tax of the year before is above $3,000. The provincial tax is not and is left out.' ELSE 'Provincial tax of the year before is above $3,000. The federal tax is not and is left out.' END,
+  RETURN jsonb_build_object('start', p_start, 'end', p_end, 'required', 'YES', 'why', CASE WHEN NOT v_prov THEN 'The federal tax is above $3,000. The provincial tax is not, in this year or the year before, and is left out.' WHEN NOT v_fed THEN 'The provincial tax is above $3,000. The federal tax is not, in this year or the year before, and is left out.' WHEN t1 IS NULL THEN 'The tax expected for the year is above $3,000. The tax of the year before is not known.' ELSE 'Federal and provincial tax are each above $3,000.' END,
     'own', p_own, 'before', v_one, 'two_before', v_two, 'before_basis', t1 ->> 'basis', 'two_before_basis', t2 ->> 'basis', 'rows', v_rows);
 END
 $fn$;
@@ -562,8 +575,8 @@ BEGIN
     (4, 'Taxable income with associated corporations of $500,000 or less', CASE WHEN x ->> 'state' <> 'CALCULATED' THEN 'UNKNOWN' WHEN (x ->> 'taxable')::bigint > 50000000 THEN CASE WHEN (x1 ->> 'taxable')::bigint <= 50000000 AND y ->> 'associated' = 'NO' THEN 'YES' ELSE 'NO' END WHEN y ->> 'associated' = 'NO' THEN 'YES' ELSE 'UNKNOWN' END),
     (5, 'Taxable capital with associated corporations of $10 million or less', CASE WHEN y ? 'taxable_capital' THEN CASE WHEN (y ->> 'taxable_capital')::bigint <= 1000000000 THEN 'YES' ELSE 'NO' END WHEN y ->> 'associated' = 'NO' AND (x #>> '{totals,assets}')::bigint < 1000000000 THEN 'YES' ELSE 'UNKNOWN' END)) q (n, name, state);
   v_quarterly := CASE WHEN v_cond @> '[{"state": "NO"}]' THEN 'NO' WHEN v_cond @> '[{"state": "UNKNOWN"}]' THEN 'UNKNOWN' ELSE 'YES' END;
-  v_this := public.tfai_tax_schedule(per.start_date, per.end_date, v_first, (t0 ->> 'federal')::bigint + (t0 ->> 'provincial')::bigint, t1, t2, v_quarterly);
-  v_next := public.tfai_tax_schedule(per.end_date + 1, public.tfai_months_after(per.end_date, 12), false, (y ->> 'next_tax')::bigint, t0, t1, v_quarterly);
+  v_this := public.tfai_tax_schedule(per.start_date, per.end_date, v_first, t0, t1, t2, v_quarterly);
+  v_next := public.tfai_tax_schedule(per.end_date + 1, public.tfai_months_after(per.end_date, 12), false, CASE WHEN y ? 'next_tax' THEN jsonb_build_object('total', (y ->> 'next_tax')::bigint) END, t0, t1, v_quarterly);
   IF v_quarterly = 'UNKNOWN' AND 'YES' IN (v_this ->> 'required', v_next ->> 'required') THEN v_ask := v_ask || public.tfai_tax_point('QUARTERLY_UNKNOWN'); END IF;
   IF t0 IS NULL THEN v_ask := v_ask || public.tfai_tax_point('INSTALMENT_TAX_UNKNOWN', 'Tax year to ' || per.end_date); END IF;
   IF t1 IS NULL AND NOT v_first THEN v_ask := v_ask || public.tfai_tax_point('INSTALMENT_TAX_UNKNOWN', 'Tax year to ' || per.start_date - 1); END IF;

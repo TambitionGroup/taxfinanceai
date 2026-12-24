@@ -596,7 +596,7 @@ Requirements: CLS-002, CLS-003, YIN-011, AR-010 rest, FA-003, FA-006, FA-007, FA
 | ASSOCIATE | associated or related corporation, business number, allocated limit |
 | RETURN | a return or slip set per year: not needed, prepared, filed by the CPA, accepted, rejected, amended |
 
-A balance is final only when its source is the filed return, an assessment or the CPA. An estimate stands as an open question and is not used in the tax calculation.
+A balance is final only when its source is the filed return, an assessment or the CPA. An estimate, also of the cost of a class or of a claim, stands as an open question and is not used in the tax calculation.
 
 **Confirmation required.** Without an answer on CCPC, associated corporations, personal services business, establishments and the passive income of the year before, no figure of tax is shown. An associated corporation also needs the allocated business limit. The place says CPA_CONFIRMATION_REQUIRED and names what is missing. The worksheets up to net income for tax purposes do not depend on the status and are shown.
 
@@ -630,7 +630,7 @@ One line per class, and one line per vehicle of class 10.1. The columns follow t
 
 **Schedule 1** begins with the net result after tax. Added: income tax, book amortization, half of meals and entertainment, donations, book losses, taxable capital gain, recapture. Deducted: book gains, CCA, terminal loss. The tax-only adjustments of the CPA follow with their text. Which GIFI code gives which line is part of the paper.
 
-**Calculation.** Taxable income after the losses, donations and dividends to use; the federal tax with abatement, small business deduction, general reduction and the refundable tax on investment income; Part IV tax; the dividend refund; the Ontario tax with its small business deduction. The business limit is reduced for a short year, for taxable capital and for passive income; Ontario follows the first two only. Each step is a row with its rule. Instalments and payments come from the entries of the CRA account.
+**Calculation.** Taxable income after the losses, donations and dividends to use, a loss up to the income that is left and donations up to 75% of net income; the federal tax with abatement, small business deduction, general reduction and the refundable tax on investment income; Part IV tax; the dividend refund; the Ontario tax with its small business deduction. The business limit is reduced for a short year, for taxable capital and for passive income; Ontario follows the first two only. Each step is a row with its rule. Instalments and payments come from the entries of the CRA account.
 
 **Filed return.** Lines typed from the filed T2 or read by the AI host and confirmed are compared with the figure calculated here: form, line, filed, calculated, difference and state: EQUAL, ROUNDING (one dollar or less), DIFFERENT, NOT_CALCULATED or NOT_FILED. No difference is hidden and no filed line is changed. An assessment is compared the same way, by its own tax year, never by the day of the letter.
 
@@ -642,7 +642,7 @@ One line per class, and one line per vehicle of class 10.1. The columns follow t
 
 **Register of returns** per year: T2, GST/HST, T4, T4A, T5, T4A-NR and NR4: whether it applies and why, the due day, the draft, and the outcome that the user or the CPA states. Only that answer says "filed".
 
-**Instalments of the next year.** Whether they are required, the three bases with their amounts and due days, monthly, and quarterly when the conditions are met. The first two years of tax come from this calculation or the filed lines. The lowest base is not chosen; the CPA chooses.
+**Instalments of the next year.** Whether they are required (the federal and the provincial tax are each tested against $3,000, in the year and in the year before; the first tax year, the one of the incorporation, has none), the three bases with their amounts and due days, monthly, and quarterly when the conditions are met. The first two years of tax come from this calculation or the filed lines. The lowest base is not chosen; the CPA chooses.
 
 ### FU-78 CPA package
 
@@ -659,7 +659,7 @@ One line per class, and one line per vehicle of class 10.1. The columns follow t
 | G Next year | instalments and the days of the calendar |
 | H Evidence | index of source documents, and the documents themselves in ZIP files of their own |
 
-**Order and safety.** The step from papers to index to ZIP happens in the database when the agent asks for work. The agent reads each member by its file id, compares its SHA-256 with the record and stops the ZIP when one differs. Documents go in byte for byte, by category, up to 40 MB or 100 files in one ZIP; the next ones follow in another. The private employee list is never a member. The T4 drafts hold social insurance numbers, so the index says that the package is for the CPA only.
+**Order and safety.** The step from papers to index to ZIP happens in the database when the agent asks for work. The agent reads each member by its file id, compares its SHA-256 with the record and stops the ZIP when one differs; the next order then writes the papers of the package anew. Documents go in byte for byte, by category, up to 40 MB or 100 files in one ZIP; the next ones follow in another. The private employee list is never a member. The T4 drafts hold social insurance numbers, so the index says that the package is for the CPA only.
 
 **Close checklist.** A finished package satisfies the item CPA package of the year (CLS-001), so the year can become CPA_PACKAGE_READY.
 
@@ -675,6 +675,6 @@ One line per class, and one line per vehicle of class 10.1. The columns follow t
 
 **Kept until.** Six years after the end of the last tax year the records relate to. The index names the day for this year and says that share records and papers of long-term property are kept longer.
 
-**Page CPA** (/app/cpa): the fiscal year, what is missing, what applies, the figures of the T2 draft in one table, the state of the package with links to the files, and the two buttons. The answers of FU-73 are entered on the page Registers.
+**Page CPA**, one per company, in English and Chinese: the fiscal year, what is missing, what applies, the figures of the T2 draft in one table, the state of the package with links to the files, and the two buttons. The answers of FU-73 are entered on the page Registers. Fields: F-313 to F-354 of the companion field rule table.
 
 **Tools.** tax_worksheets gives the same to an AI host. cpa_package orders the package or the archive.

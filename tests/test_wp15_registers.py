@@ -78,16 +78,16 @@ def tb(w, rows, as_of):
     assert r["ok"], r
 
 
-def made(tmp_path_factory, label):
-    """A company with accepted settings, its chart of accounts and the account roles."""
+def made(tmp_path_factory, label, **settled):
+    """A company with accepted settings, its chart of accounts and the account roles; settled: answers of the profile that differ."""
     inst = world(tmp_path_factory, label)
     bk = Books(inst, "INV")
     w = {"inst": inst, "bk": bk, "card": new_account(bk, "5511", kind="CARD", name="Corporate card")}
     now = web(w, "settings_get")["accepted"]
-    p = profile(**{"F-010": "CO-INV Synthetic"})
+    p = profile(**{"F-010": "CO-INV Synthetic", **settled})
     w["gst"] = p["F-013"] + "RT0001"
     accounts = [{**account(a["account_id"], last4="4321" if a["account_id"] == bk.acct else "5511"), **a} for a in now["content"]["accounts"]]
-    v = inst.ok(bk.owner, "settings_submit", company_id=bk.cid, base_version_no=now["version_no"], content=dict(now["content"], profile=p, fiscal=fiscal(), tax=dict(TAX), accounts=accounts), unresolved=[])["settings"]
+    v = inst.ok(bk.owner, "settings_submit", company_id=bk.cid, base_version_no=now["version_no"], content=dict(now["content"], profile=p, fiscal=fiscal(), tax={**TAX, "F-038": max(TAX["F-038"], p["F-016"])}, accounts=accounts), unresolved=[])["settings"]
     inst.ok(bk.owner, "settings_confirm", company_id=bk.cid, version_no=v["version_no"], content_sha256=v["content_sha256"])
     export(w, "Chart of Accounts\nExported 2026-06-30\nAccount Number,Account Name,Type,Status\n" + "".join(f"{c},{n},{t},Active\n" for c, n, t in CHART), "CHART_OF_ACCOUNTS",
            {"code": "Account Number", "name": "Account Name", "type": "Type", "active": "Status"})

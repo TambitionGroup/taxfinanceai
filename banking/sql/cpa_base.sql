@@ -104,7 +104,7 @@ LANGUAGE sql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
   SELECT CASE WHEN p_day < '2001-01-01' THEN NULL WHEN p_day < '2022-01-01' THEN 3000000 WHEN p_day < '2023-01-01' THEN 3400000 WHEN p_day < '2024-01-01' THEN 3600000 WHEN p_day < '2025-01-01' THEN 3700000
-              WHEN p_day < '2026-01-01' THEN 3800000 WHEN p_day < '2027-01-01' THEN 3900000 WHEN p_day < '2028-01-01' THEN 4000000 END
+              WHEN p_day < '2026-01-01' THEN 3800000 WHEN p_day < '2027-01-01' THEN 3900000 END
 $fn$;
 
 -- The first-year rule of one asset. kind: AIIP (acquired 2018-11-21 to 2024), RIIP (from 2025), PLAIN (half-year rule). factor: the part of the cost that is added to the base.
@@ -138,14 +138,14 @@ AS $fn$
     -- CCA
     ('ASSET_NO_USE_DAY', 'The day of first use is missing. The asset is not counted.'), ('ASSET_NO_CLASS', 'The tax class is missing. The asset is not counted.'), ('CLASS_FOR_CPA', 'This class is left to the CPA. No claim is worked out.'), ('CLASS_UNKNOWN', 'The list of rates does not know this class.'),
     ('CCA_OPENING', 'The undepreciated capital cost at the start of the year is not known. No claim is worked out for the class.'), ('CCA_OPENING_ESTIMATE', 'The undepreciated capital cost at the start is only an estimate and is not used.'), ('CCA_OPENING_SEVERAL', 'One amount is given for several vehicles of class 10.1. It is not used.'),
-    ('CCA_PROCEEDS', 'The proceeds of the disposal are missing. No claim is worked out for the class.'), ('CCA_CLAIM_ABOVE', 'The claim given is above the largest amount. The largest amount is used.'), ('CCA_CEILING', 'The ceiling for class 10.1 on the day of acquisition is not known.'), ('CCA_NOT_101', 'The cost is not above the ceiling: the vehicle belongs to class 10, not 10.1.'),
+    ('CCA_PROCEEDS', 'The proceeds of the disposal are missing. No claim is worked out for the class.'), ('CCA_CLAIM_ESTIMATE', 'The claim given is only an estimate and is not used.'), ('CCA_CLAIM_ABOVE', 'The claim given is above the largest amount. The largest amount is used.'), ('CCA_CEILING', 'The ceiling for class 10.1 on the day of acquisition is not known.'), ('CCA_NOT_101', 'The cost is not above the ceiling: the vehicle belongs to class 10, not 10.1.'),
     ('CCA_101_SOLD', 'The year of disposal of a class 10.1 vehicle: the CPA decides on half of the claim. None is counted.'), ('CCA_RELATED', 'Acquired from a related person or put in by the owner: the half-year rule is used. The CPA confirms the cost and the rule.'),
     ('CCA_CLASS_1', 'The rate of 4% is used for class 1. A higher rate needs an election.'), ('CCA_PROPOSED', 'Acquired on or after 2026-09-15: a larger first-year deduction is announced, not enacted, and not used.'),
     -- income
     ('BOOK_GAIN', 'The ledger shows a gain or loss on a disposal, the registers show none.'), ('GAIN_NO_CAD', 'The cost or proceeds in Canadian dollars are missing. The gain is not counted.'), ('GAIN_NOTE', 'A linked note was sold: the CPA decides whether the result is interest or a capital gain. It is not counted.'), ('CAPITAL_LOSS', 'A net capital loss of the year is not deducted. It can be carried to other years.'),
     ('DIVIDENDS_NO_SLIP', 'The ledger shows dividends received, no T5 slip confirms them. They are not deducted.'), ('DIVIDENDS_DIFFER', 'Dividends in the ledger and on the T5 slips differ. The smaller amount is deducted.'),
     ('ACTIVE_WORKED_OUT', 'Active business income is worked out as net income less investment income. The CPA confirms it.'), ('PART_IV_PRIVATE', 'Part IV tax is worked out as if no payer was connected.'),
-    ('BALANCE_NOT_CONFIRMED', 'The balance is an estimate and is not used.'), ('LOSS_ABOVE', 'More is to be used than the confirmed balance allows. The smaller amount is used.'), ('DONATION_LIMIT', 'Donations above 75% of net income: the CPA confirms the limit.'), ('LOSS_THIS_YEAR', 'The year ends with a loss for tax purposes. The CPA decides where it is used.'),
+    ('BALANCE_NOT_CONFIRMED', 'The balance is an estimate and is not used.'), ('LOSS_ABOVE', 'More is to be used than the confirmed balance allows. The smaller amount is used.'), ('DONATION_LIMIT', 'Donations above 75% of net income are not counted. The CPA confirms the limit.'), ('LOSS_ABOVE_INCOME', 'The loss is used only up to the income of the year. The rest is not used. The CPA decides where it is used.'), ('LOSS_THIS_YEAR', 'The year ends with a loss for tax purposes. The CPA decides where it is used.'),
     ('EXCESS_DIVIDEND', 'Eligible dividends paid are above the confirmed GRIP. Part III.1 tax can apply.'), ('RDTOH_YEAR', 'The refundable tax of this year is not added to the RDTOH. The dividend refund rests on the confirmed balance at the start.'), ('REFUND_NO_BALANCE', 'Taxable dividends were paid, no confirmed RDTOH balance is on file. No dividend refund is counted.'),
     ('DIVIDEND_OPEN', 'A dividend is not final and is not counted.'),
     ('CLAIM_PROPOSED', 'The largest CCA is shown as a proposal. The CPA decides the claim.'), ('FILED_DIFFERS', 'The filed or assessed line differs from the figure worked out here.'),

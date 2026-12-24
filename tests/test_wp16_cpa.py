@@ -108,7 +108,7 @@ def cca(r):
 
 
 def full(tmp_path_factory, label):
-    w = made(tmp_path_factory, label)
+    w = made(tmp_path_factory, label, **{"F-016": "2023-06-15"})
     inst, bk = w["inst"], w["bk"]
     at(inst, TODAY)
     chart(w)
@@ -294,13 +294,68 @@ def test_a_year_outside_the_list_and_an_establishment_outside_ontario_have_no_ta
 def test_the_business_limit_of_a_short_year_is_counted_by_days(tw):
     tb(tw, "2023-12-31")
     put(tw, "TAX_YEAR", year_end="2023-12-31", ccpc="YES", associated="NO", psb="NO", establishments="ONTARIO")
-    assert [q["code"] for q in calc(tw, 2023)["missing"]] == ["NEED_AAII"]
-    status(tw, "2021-12-31", "WITHDRAWN")  # now 2023 is the first tax year: no passive income of a year before is asked
-    r = calc(tw, 2023)
-    status(tw, "2021-12-31", "OPEN")
+    r = calc(tw, 2023)  # the company was incorporated on the first day of this year: no passive income of a year before is asked
     assert r["state"] == "CALCULATED" and line(r, "410") == D("273972.60")  # 500,000.00 x 200 / 365
     assert "200 days" in next(x["rule"] for x in r["tax"] if x["code"] == "410")
     assert line(calc(tw), "410") == 500000
+    # the first year the system knows is not the first tax year: the question stays and no instalment is waved through
+    put(tw, "TAX_YEAR", year_end="2024-12-31", ccpc="YES", associated="NO", psb="NO", establishments="ONTARIO", aaii="")
+    tb(tw, "2024-12-31")
+    for end in ("2021-12-31", "2023-12-31"):
+        status(tw, end, "WITHDRAWN")
+    r = calc(tw, 2024)
+    for end in ("2021-12-31", "2023-12-31"):
+        status(tw, end, "OPEN")
+    assert [q["code"] for q in r["missing"]] == ["NEED_AAII"] and r["instalments"]["this"]["required"] != "NO"
+
+
+@pytest.fixture(scope="module")
+def plain(tmp_path_factory, bootstrapped):
+    """A company with nothing but the trial balance a test gives it."""
+    w = made(tmp_path_factory, "cpaplain", **{"F-016": "2020-01-15"})
+    at(w["inst"], TODAY)
+    chart(w)
+    return w
+
+
+EASY = {"ccpc": "YES", "associated": "NO", "psb": "NO", "establishments": "ONTARIO", "aaii": "0.00"}
+
+
+@pytest.mark.req("TAX-001")
+@pytest.mark.req("TAX-018")
+def test_investment_income_never_becomes_active_income(plain):
+    w = plain
+    # 70,000.00 of fees and 30,000.00 of dividends without a slip: the dividends are taxed as investment income
+    tb(w, "2026-12-31", D(0), {"4000": "-70000", "4210": "-30000"})
+    put(w, "TAX_YEAR", year_end="2026-12-31", **EASY)
+    r = calc(w)
+    assert {c: line(r, c) for c in ("300", "320", "360", "400", "430", "604", "638", "700")} == {"300": 100000, "320": 0, "360": 100000, "400": 70000, "430": 13300, "604": 3200, "638": 0, "700": 17900}
+    # 70,000.00 of fees, 10,000.00 of interest, a gain of 40,000.00 and a capital loss of 20,000.00 of another year against its taxable half
+    tb(w, "2025-12-31", D(0), {"4000": "-70000", "4200": "-10000", "4300": "-40000"})
+    put(w, "INVESTMENT", source=paper(w, "broker.pdf"), type="SHARES", institution="Summit Securities", name="Example Corp", currency="CAD", bought="2024-05-05", quantity="10", cost="10000.00", sold="2025-10-10", proceeds="50000.00")
+    put(w, "TAX_BALANCE", type="NET_CAPITAL_LOSS", day="2024-12-31", amount="20000.00", status="CONFIRMED_BY_CPA", origin="2023")
+    put(w, "TAX_YEAR", year_end="2025-12-31", capital_loss_applied="20000.00", **EASY)
+    r = calc(w, 2025)
+    assert {c: line(r, c) for c in ("300", "332", "360", "400", "430", "700")} == {"300": 100000, "332": -20000, "360": 80000, "400": 70000, "430": 13300, "700": D("10166.67")}
+    assert line(r, "604") == D("1066.67")  # 10 2/3% of the interest: the loss takes the gain away and leaves the active income as it is
+
+
+@pytest.mark.req("TAX-001")
+@pytest.mark.req("FA-006")
+def test_losses_stop_at_the_income_and_an_estimated_claim_is_not_used(plain):
+    w = plain
+    tb(w, "2026-12-31", D(0), {"4000": "-100000"})
+    for kind, amount in (("NON_CAPITAL_LOSS", "150000.00"), ("DONATIONS", "90000.00")):
+        put(w, "TAX_BALANCE", type=kind, day="2025-12-31", amount=amount, status="CONFIRMED_BY_CPA", origin="2024")
+    put(w, "TAX_YEAR", year_end="2026-12-31", loss_applied="150000.00", donations_claimed="90000.00", **EASY)
+    r = calc(w)
+    assert [line(r, c) for c in ("300", "311", "331", "360")] == [100000, -75000, -25000, 0]
+    assert {q["code"]: q["amount"] for q in r["questions"] if q["code"] in ("DONATION_LIMIT", "LOSS_ABOVE_INCOME")} == {"DONATION_LIMIT": m("90000"), "LOSS_ABOVE_INCOME": m("125000")}
+    for cls in ("8", "13"):
+        put(w, "CCA_CLASS", **{"class": cls, "year_end": "2026-12-31", "claim": "500.00", "basis": "ESTIMATE"})
+    r = calc(w)
+    assert line(r, "300") == 100000 and [x[0] for x in asks(r, "CCA_CLAIM_ESTIMATE")] == ["CCA_CLAIM_ESTIMATE"] * 2 and cca(r)["13"]["claim"] is None
+    assert w["inst"].sql("SELECT tfai_cca_ceiling('2026-12-31'), tfai_cca_ceiling('2027-01-01')") == [(3900000, None)]  # no ceiling is published for 2027
 
 
 @pytest.mark.req("AR-010")
@@ -362,27 +417,34 @@ def test_filed_and_assessed_lines_stand_beside_the_figure_and_are_never_changed(
 
 
 # ---------------------------------------------------------------- instalments
-def schedule(w, start, end, first=False, own=None, t1=None, t2=None, quarterly="NO"):
+def schedule(w, start, end, first=False, own=None, t1=None, t2=None, quarterly="NO", total=None):
     b = lambda t: None if t is None else json.dumps({"basis": "FILED", "federal": m(t[0]), "provincial": m(t[1]), "days": t[2]})
-    return w["inst"].sql("SELECT tfai_tax_schedule(%s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)", [start, end, first, own, b(t1), b(t2), quarterly])[0][0]
+    return w["inst"].sql("SELECT tfai_tax_schedule(%s, %s, %s, %s::jsonb, %s::jsonb, %s::jsonb, %s)", [start, end, first, json.dumps({"total": total}) if total else b(own), b(t1), b(t2), quarterly])[0][0]
 
 
 @pytest.mark.req("TAX-021")
 def test_the_three_bases_of_the_instalments_and_when_none_is_required(tw):
     s = sheets(tw, "INSTALMENTS")
     this, nxt_ = s["Required"]
-    assert this[:3] == ["2026-01-01", "2026-12-31", "Required"] and this[4:] == [m("146733.34"), m("5000"), m("4000")]  # the provincial tax of 2025, 2,000.00, is left out in both years
+    assert this[:3] == ["2026-01-01", "2026-12-31", "Required"] and this[4:] == [m("98791.26"), m("5000"), m("4000")]  # the provincial tax of 2025, 2,000.00, is left out in both years
     assert nxt_[:3] == ["2027-01-01", "2027-12-31", "Required"] and nxt_[4:] == [None, m("146733.34"), m("7000")]
     rows = s["This year"]
-    assert len(rows) == 12 and rows[0] == ["Monthly", 1, "2026-02-02", m("12227.78"), m("416.67"), m("333.33")]  # January 31, 2026 is a Saturday
-    assert rows[2][5] == m("433.33") and rows[11][3:] == [m("12227.76"), m("416.63"), m("433.37")]
-    assert [sum(r[i] for r in rows) for i in (3, 4, 5)] == [m("146733.34"), m("5000"), m("5000")]
+    assert len(rows) == 12 and rows[0] == ["Monthly", 1, "2026-02-02", m("8232.61"), m("416.67"), m("333.33")]  # January 31, 2026 is a Saturday
+    assert rows[2][5] == m("433.33") and rows[11][3:] == [m("8232.55"), m("416.63"), m("433.37")]
+    assert [sum(r[i] for r in rows) for i in (3, 4, 5)] == [m("98791.26"), m("5000"), m("5000")]
     assert ["Taxable income with associated corporations of $500,000 or less", "No"] in s["Quarterly conditions"]
     assert any(r[0] >= "2027-01-01" for r in s["Calendar of the next year"])
     # none required: the first tax year; tax of 3,000.00 or less; an expected tax of 3,000.00 or less
     assert schedule(tw, "2023-06-15", "2023-12-31", first=True)["required"] == "NO"
-    assert schedule(tw, "2026-01-01", "2026-12-31", t1=("3000", "3000", 365))["required"] == schedule(tw, "2026-01-01", "2026-12-31", own=m("3000"), t1=("9000", "9000", 365))["required"] == "NO"
+    assert schedule(tw, "2026-01-01", "2026-12-31", t1=("3000", "3000", 365))["required"] == schedule(tw, "2026-01-01", "2026-12-31", total=m("3000"), t1=("9000", "9000", 365))["required"] == "NO"
     assert schedule(tw, "2026-01-01", "2026-12-31")["required"] == "UNKNOWN"
+    # each part is tested by itself in this year and in the year before; a part that is left out counts in none of the three bases
+    q = schedule(tw, "2026-01-01", "2026-12-31", own=("5000", "2900", 365), t1=("9000", "8000", 365), t2=("4000", "3500", 365))
+    assert (q["required"], q["own"], q["before"], q["two_before"]) == ("YES", m("5000"), m("9000"), m("4000")) and "The provincial tax is not, in this year or the year before" in q["why"]
+    q = schedule(tw, "2026-01-01", "2026-12-31", own=("2900", "5000", 365), t1=("9000", "8000", 365))
+    assert (q["required"], q["own"], q["before"]) == ("YES", m("5000"), m("8000"))
+    assert schedule(tw, "2026-01-01", "2026-12-31", own=("2900", "2900", 365), t1=("9000", "8000", 365))["required"] == "NO"  # 5,800.00 together, each part below
+    assert schedule(tw, "2026-01-01", "2026-12-31", own=("2900", "9000", 365), t1=("9000", "2900", 365))["required"] == "NO"  # each part is below in one of the two years
     # a short year before counts for 365 days: 7,100.00 x 365 / 200; four parts when the conditions are met
     q = schedule(tw, "2024-01-01", "2024-12-31", t1=("4000", "3100", 200), quarterly="YES")
     assert q["before"] == m("12957.50") and [(r["no"], r["day"], r["two"]) for r in q["rows"] if r["every"] == "QUARTERLY"] == [
@@ -542,6 +604,14 @@ def test_a_changed_document_stops_the_zip_and_an_early_order_says_what_is_missin
         w["inst"].sql("UPDATE tfai_output SET tried_at = tried_at - interval '11 minutes' WHERE state = 'REQUESTED'")
     r = calc(w)["packages"][0]
     assert (r["stage"], r["code"]) == ("FAILED", "E-PACKAGE-MEMBER") and "complete" not in r
+    # the next order writes the papers of that package anew, once: one of them can be the changed file
+    old = w["inst"].sql("SELECT count(*) FROM tfai_output WHERE report = 'CCA_SCHEDULE' AND fiscal_year = %s", [Y])[0][0]
+    web(w, "cpa_package", fiscal_year=Y)
+    done = drive(w)
+    r = calc(w)["packages"][0]
+    assert r["stage"] == "DONE" and "CCA_SCHEDULE" in [o["report"] for o in done.values()]
+    web(w, "cpa_package", fiscal_year=Y)
+    assert drive(w) == {} and w["inst"].sql("SELECT count(*) FROM tfai_output WHERE report = 'CCA_SCHEDULE' AND fiscal_year = %s", [Y])[0][0] == old + 1
     web(w, "cpa_package", fiscal_year=2027)
     drive(w)
     r = calc(w, 2027)["packages"][0]
