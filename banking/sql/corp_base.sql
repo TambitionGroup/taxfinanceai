@@ -7,7 +7,7 @@ CREATE TABLE public.tfai_register_entry (
   item_id uuid NOT NULL,
   version_no integer NOT NULL CHECK (version_no > 0),
   state text NOT NULL CHECK (state IN ('ACTIVE', 'WITHDRAWN')),
-  content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),  -- money in minor units, rates and quantities as text
+  content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),  -- money in hundredths, whatever the currency (also yen); rates and quantities as text
   source_id uuid,
   reason text NOT NULL CHECK (length(reason) BETWEEN 3 AND 400),
   set_by_id bigint NOT NULL,

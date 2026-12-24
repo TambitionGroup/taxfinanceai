@@ -565,7 +565,7 @@ A schedule by the stated principal, yearly rate, payment and rhythm: interest of
 
 **Monthly results.** Income, cost and result by month from the ledger export, by the type of the account, beside the same month of the year before; the bank balance at each month end from the statements. A month outside the export is empty, not zero.
 
-**Forecast.** From today, 13 weeks. Start: the last closing balance of every bank account in CAD with its day and the lines after it. In: open income invoices on their due day, late ones two weeks from now. Out: open supplier bills, recurring payments that no bill covers, payroll remittances, GST/HST that is due, and loan payments. Each amount names its source. A late payment and an unknown amount are assumptions and are listed. Only the fiscal year that holds today has a forecast.
+**Forecast.** From today, 13 weeks. Start: the last closing balance of every bank account in CAD with its day; payments due between that day and today are taken as made and stand in the first week. In: open income invoices on their due day, late ones two weeks from now. Out: open supplier bills, recurring payments that no bill covers, payroll remittances, GST/HST that is due, loan payments, dividends with a day of payment, the balance of the corporate income tax with the CRA, and the balance of a card in two weeks. Each amount names its source. A late payment and an unknown amount are assumptions and are listed. Only the fiscal year that holds today has a forecast.
 
 Both reports are management estimates and are marked so.
 
@@ -573,7 +573,7 @@ Both reports are management estimates and are marked so.
 
 **Page Registers**, one per company, in English and Chinese. For the chosen fiscal year: the open questions first, then one part per kind with its entries and a form for a new one, files in 25-Tax-Form and 29-CRA-Notices that no entry names, and proposals from the invoices. Fields: F-219 onward of the companion field rule table.
 
-**Tools.** `register_set` takes a batch and waits for the confirmation of the user when an AI host proposes it. `register_list` reads. The reports are ordered with `report_request` like the others.
+**Tools.** `register_set` takes a batch and waits for the confirmation of the user when an AI host proposes it. `register_list` reads. The reports are ordered with `output_request` like the others.
 
 **Problems** are listed once, together: asset or slip or CRA letter without an entry, movement without an answer, amount owed that is due, possible series, dividend without a resolution or designation, income without a slip and the reverse, investment that matures in 30 days, old value, missing value in CAD, supplier without an answer for the T4A.
 
