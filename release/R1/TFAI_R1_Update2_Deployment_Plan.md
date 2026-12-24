@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-004, revision 0.2 (2026-12-24) |
+| Document | TFAI-DEPLOY-R1-004, revision 0.3 (2026-12-24) |
 | Status | PROPOSED. It authorizes nothing: production needs the Owner's written authorization of this plan (gate V-6) |
-| What it deploys | `@REL7@` on main (merge of PR #80): PR #77 (`63f58e1`, UL-023, already in production by TFAI-DEPLOY-R1-003), PR #78 (`975a4f9`, walkthrough corrections and the new look, schema head 45), PR #79 (`7282127`, Inbox folders by year and kind, schema head 46; company set-up in one step, schema head 47) and PR #80 (style button; payroll folders left alone, schema head 48). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, sections 19 to 24 |
+| What it deploys | `506fdf0` on main (merge of PR #80): PR #77 (`63f58e1`, UL-023, already in production by TFAI-DEPLOY-R1-003), PR #78 (`975a4f9`, walkthrough corrections and the new look, schema head 45), PR #79 (`7282127`, Inbox folders by year and kind, schema head 46; company set-up in one step, schema head 47) and PR #80 (style button; payroll folders left alone, schema head 48). Build note `docs/design/TFAI_REL_R1_Review_Build_Note.md`, sections 19 to 24 |
 | From, to | Schema head 44 to **48**. The database is the one of `cf7cb65`, the running Worker the one of `63f58e1` (UL-023, live since 2026-12-24) |
 | Procedures used | `release/upgrade.md`; the plan of update 1 (`release/R1/TFAI_R1_Update1_Deployment_Plan.md`) for everything this plan does not change |
 | Who | Every production step: the Owner. The builder never changes production |
@@ -30,11 +30,11 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| V-1 | CI of the full suite at the release's tree | PASS: run 51501955415 at `c35a57b` (the head of PR #80), 1757 passed, 5 skipped; the tree of the merge is the same when nothing else is merged first |
+| V-1 | CI of the full suite at the release's tree | PASS: run 51501955415 at `c35a57b` (the head of PR #80), 1757 passed, 5 skipped; the tree of the release commit is identical |
 | V-2 | The path 44 to 48 with records, and back to 44 with the code of `cf7cb65`: `tests/test_rel_r1_previous_release.py`; the script itself: `tests/test_rel_r1_update2.py` (local PostgreSQL 17, synthetic records, stand-ins for Neon's CLI, npm, wrangler and curl) | See section 6 |
 | V-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. WAIVED by the Owner on the decision card of 2026-12-24 02:21 UTC: "no rehearsal, prepare to go live directly". Remaining risk: the first run of this script on a real Neon project is the production run; the rollback R-2 is tested only on local PostgreSQL |
 | V-4 | Independent review of PR #77 to #80 | NOT_EXECUTED. None is claimed. The authorization V-6 names it as accepted |
-| V-5 | The backup set of the night before is COMPLETE | To be read with `backup_status` before step 4 |
+| V-5 | The backup set of the night before is COMPLETE | Read 2026-12-24 04:33 UTC: the set of 2026-12-23 is COMPLETE. It was made before the Owner's records were entered; those are in the archive and the retained branch that step 4 makes, and in the set of the next night when the update runs after it |
 | V-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | Open |
 
 NOT_EXECUTED anywhere: the new intake script against a real Google Drive; a real AI host with the new tool.
@@ -43,7 +43,7 @@ NOT_EXECUTED anywhere: the new intake script against a real Google Drive; a real
 
 `release/R1/update2.sh`, with `update2.py` and `update1.py` beside it, does steps 1 to 5. It asks for the two database passwords, stops at the first failed check and rolls nothing back by itself.
 
-1. **Checkout.** `~/tfai-r1u2` at `@REL7@`, beside `~/tfai-r1u1` (`cf7cb65`), which stays for the rollback.
+1. **Checkout.** `~/tfai-r1u2` at `506fdf0`, beside `~/tfai-r1u1` (`cf7cb65`), which stays for the rollback.
 2. **Worker configuration and build.** A copy of the serving configuration with the schema pins 48; build and `WORKER_CONFIG_OK`; the serving Worker version is noted in `~/.tfai-r1u2/version_before`.
 3. **Read-only checks.** Schema head 44, `REAL`, one active account, the inventory (counts only), the healthy Worker, the production project and branch, no branch `pre-r1-update-2`, two free branch places. `prepare` ends here with `U2_READY`; production is not changed.
 4. **Upgrade.** After the typed word `UPDATE`: `release/upgrade.sh` with the retained branch `pre-r1-update-2` made under the fence, as in update 1. Expected: `UPGRADE_OK schema_head=48`, then "the records are kept". Until step 5 ends, the old Worker refuses every database action.
@@ -71,12 +71,12 @@ The retained branches and the archives stay until the Owner accepts the release.
 
 ## 6. Builder evidence for the script and the path
 
-Builder evidence, local PostgreSQL 17, synthetic records, 2026-12-24, at the tree of PR #80 head `8d9d24a` (the release tree when nothing else is merged):
+Builder evidence, local PostgreSQL 17, synthetic records, 2026-12-24, at `8d9d24a`; the release commit differs from it only in test files:
 
 | Test | Result |
 |---|---|
 | `tests/test_rel_r1_previous_release.py`: 44 to 48 with records, each record as before, a night backup, and back to 44 with the code of `cf7cb65` | 1 passed |
-| `tests/test_rel_r1_update2.py`: the script with stand-ins for Neon's CLI, npm, wrangler and curl; a changed count and a branch that cannot be made stop it | 3 passed |
+| `tests/test_rel_r1_update2.py`: the script with stand-ins for Neon's CLI, npm, wrangler and curl; a changed count and a branch that cannot be made stop it; run again with the release commit entered | 3 passed |
 | `tests/test_rel_r1_update1.py`: the shared parts of the script of update 1 | 4 passed |
 
 It is no evidence of a run on Neon, Cloudflare or Google Drive.

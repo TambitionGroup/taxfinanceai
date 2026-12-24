@@ -20,7 +20,7 @@ import tomllib
 
 import update1 as u
 
-RELEASE, OLD = "c35a57b464d1fe56f12fa8130e340694c9ba5fc2", u.RELEASE  # RELEASE: the merge commit of pull request #80
+RELEASE, OLD = "506fdf016fa2a5e4bbfe6a3e44f4b8a03b61a8bd", u.RELEASE  # RELEASE: the merge commit of pull request #80
 HEAD, OLD_HEAD = 48, 44
 E = os.environ
 BASE, U2, STATE = u.U1, u.HOME / "tfai-r1u2", u.HOME / ".tfai-r1u2"  # BASE: the checkout of the running version
