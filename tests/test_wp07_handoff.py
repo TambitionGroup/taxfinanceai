@@ -118,6 +118,15 @@ def expire(w, t):
     w["inst"].sql("UPDATE tfai_work_task SET deadline_at = now() - interval '1 second' WHERE id = %s", [t["task_id"]])
 
 
+def output(w, t):
+    """What the Skill RECONCILE_MONTH_V1 gives at the end."""
+    out = {"months": [], "problems": []}
+    schema = t["skill_package"]["output_schema"]["properties"]["months"]
+    if schema.get("minItems"):
+        out["months"] = [{"account_id": w["A"].acct, "month": "2026-05", "state": schema["items"]["properties"]["state"]["enum"][0], "unexplained": "0.00"}]
+    return out
+
+
 # ---------------------------------------------------------------- Skills (SKL-001, SKL-002, SKL-005, SKL-008; AT-064)
 @pytest.mark.req("SKL-001")
 @pytest.mark.req("SKL-002")
@@ -216,11 +225,7 @@ def test_a_task_goes_from_claude_to_chatgpt_with_nothing_but_the_task(hw):
     v["task_version"] = k["task_version"]
     r = g.write(v, "proposal_validate", proposal_id=p["proposal_id"], lock_version=lock)
     assert r["status"] == "VALIDATED", r["problems"]
-    out = {"months": [], "problems": []}
-    schema = s["skill_package"]["output_schema"]["properties"]["months"]
-    if schema.get("minItems"):
-        out["months"] = [{"account_id": hw["A"].acct, "month": "2026-05", "state": schema["items"]["properties"]["state"]["enum"][0], "unexplained": "0.00"}]
-    d = g("task_checkpoint", **v, checkpoint=NOTES, state="DONE", outcome="May is reconciled", output=out)
+    d = g("task_checkpoint", **v, checkpoint=NOTES, state="DONE", outcome="May is reconciled", output=output(hw, s))
     assert d["state"] == "DONE" and hw["inst"].sql("SELECT status FROM tfai_proposal WHERE id = %s", [p["proposal_id"]]) == [("VALIDATED",)]
     h = g("task_get", task_id=t["task_id"])["history"]
     assert [(e["event"], e["host_label"]) for e in h] == [("CREATED", None), ("STARTED", "Claude"), ("CHECKPOINT", "Claude"), ("SWITCHED", "ChatGPT"), ("CHECKPOINT", "ChatGPT"), ("DONE", "ChatGPT")]
@@ -306,6 +311,8 @@ def test_a_record_of_a_running_task_is_written_only_through_it(hw):
     p = c.write(t, "proposal_create", **proposal(hw["events"][6]))
     rec = dict(proposal_id=p["proposal_id"], lock_version=p["lock_version"])
     assert g.no("proposal_validate", **rec) == ("E-TASK-CONTEXT-REQUIRED", "TASK")
+    for same in (p["proposal_id"].upper(), p["proposal_id"].replace("-", ""), "{%s}" % p["proposal_id"]):  # another way to write the same id
+        assert g.no("proposal_validate", **{**rec, "proposal_id": same}) == ("E-TASK-CONTEXT-REQUIRED", "TASK"), same
     u = running(hw, host="gpt")
     assert g.no("proposal_validate", task_id=u["task_id"], task_version=u["task_version"], idempotency_key="other-task-1", **rec) == ("E-TASK-CONTEXT-REQUIRED", "OTHER_TASK")
     # the user's own page needs no task: the user confirms what a running task has read
@@ -327,6 +334,36 @@ def test_a_record_of_a_running_task_is_written_only_through_it(hw):
     assert r["state"] == "OPEN" and r["checkpoint"]["answers"] == [{"question": "Which account holds the deposit?", "answer": "The savings account"}] and r["budget"]["retries_used"] == 0
     for x in (r, u):
         web(hw, "task_cancel", task_id=x["task_id"])
+
+
+@pytest.mark.req("AI-021")
+def test_a_reading_of_an_ended_task_needs_its_version_however_its_id_is_written(hw):
+    c, g = hw["claude"], hw["gpt"]
+    t = running(hw, skill="DOCUMENT_INTAKE_V1", purpose="Read a bill and stop")
+    _, reading = bill(hw)
+    r = c.write(t, "extraction_submit", **reading)
+    end = c("task_cancel", task_id=t["task_id"], task_version=t["task_version"])
+    was = end["records"][0]["object_version"]
+    for rid in (r["record_id"], r["record_id"].upper()):
+        assert g.no("extraction_verify", record_id=rid, values=[]) == ("E-VER-STALE", "OBJECT_VERSION")
+        assert g.no("extraction_verify", record_id=rid, values=[], object_version=was - 1) == ("E-VER-STALE", "OBJECT_VERSION")
+
+
+@pytest.mark.req("AI-022")
+def test_a_rejected_record_does_not_hold_up_the_end_of_a_task(hw):
+    c, g = hw["claude"], hw["gpt"]
+    t = running(hw)
+    p = c.write(t, "proposal_create", **proposal(hw["events"][11]))
+    for step in ("proposal_validate", "proposal_submit"):
+        p = c.write(t, step, proposal_id=p["proposal_id"], lock_version=p["lock_version"])
+    s = g("task_switch_provider", task_id=t["task_id"], task_version=t["task_version"], host_label="ChatGPT")
+    assert s["records"][0]["needs_check"]
+    w = web(hw, "proposal_decide", proposal_id=p["proposal_id"], lock_version=s["records"][0]["object_version"], version_no=p["version_no"], content_sha256=p["content_sha256"], decision="REJECT", reason="Not needed")
+    assert w["ok"], w
+    now = g("task_get", task_id=t["task_id"])
+    assert [(x["state"], x["needs_check"]) for x in now["records"]] == [("REJECTED", False)]
+    d = g("task_checkpoint", task_id=t["task_id"], task_version=now["task_version"], checkpoint=NOTES, state="DONE", outcome="Nothing to record", output=output(hw, now))
+    assert d["state"] == "DONE"
 
 
 @pytest.mark.req("AI-023")
@@ -381,6 +418,7 @@ def test_a_step_outside_the_system_is_done_once_and_an_unknown_end_blocks(hw):
     assert c("task_operation", task_id=t["task_id"], key=op["key"], state="UNKNOWN", result="No answer from the mail service")["operation"]["state"] == "UNKNOWN"
     lock = dict(proposal_id=p["proposal_id"], lock_version=p["lock_version"])
     assert c.no("proposal_validate", **v, idempotency_key="blocked-0001", **lock) == ("E-OPERATION-UNKNOWN", "RECORD")
+    assert c.no("proposal_validate", **v, idempotency_key="blocked-0002", **{**lock, "proposal_id": p["proposal_id"].upper()}) == ("E-OPERATION-UNKNOWN", "RECORD")
     assert web(hw, "proposal_decide", **lock, decision="APPROVE")["code"] == "E-OPERATION-UNKNOWN"  # from anyone
     assert c.no("task_operation", **v, key="mail-second-001", what="Tell the CPA", depends_on=[op["key"]]) == ("E-OPERATION-UNKNOWN", "DEPENDS_ON")
     assert c.no("task_checkpoint", **v, checkpoint=NOTES, state="DONE", outcome="x", output={})[0] == "E-OPERATION-UNKNOWN"
@@ -460,6 +498,8 @@ def test_every_tool_has_one_schema_and_the_digest_covers_it(hw):
         assert s["type"] == "object" and all(p.get("type") for p in s["properties"].values()), n
     w = schemas["proposal_create"]["properties"]
     assert {"task_id", "task_version", "idempotency_key"} <= set(w) and "idempotency_key" not in schemas["proposal_get"]["properties"]
+    v = schemas["vehicle_set"]["properties"]
+    assert [v[k]["type"] for k in ("ontario_90", "opening_km", "names", "accounts")] == ["boolean", "object", "array", "object"] and schemas["vehicle_rate_set"]["properties"]["year"]["type"] == "integer"
     was = i.sql("SELECT tfai_contract_digest()")[0][0]
     keep = i.sql("SELECT types FROM tfai_tool WHERE name = 'task_checkpoint'")[0][0]
     i.sql("UPDATE tfai_tool SET types = types - 'output' WHERE name = 'task_checkpoint'")

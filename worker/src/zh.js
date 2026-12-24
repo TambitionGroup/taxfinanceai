@@ -1543,7 +1543,7 @@ export const ZH = {
   'Every AI assistant gets these lines. They come from your temporary requirements; tell an assistant to add or end one. They give no permission.': '每个 AI 助手都会收到这些指令。它们来自你的临时需求；要增加或结束一条，告诉助手即可。指令不授予任何权限。',
   'Unconfirmed': '未确认', 'Most writing calls': '写入次数上限', 'Most minutes': '分钟上限', 'Most further attempts': '再次尝试次数上限', 'What you want': '你的要求', 'For': '适用于', 'All companies': '所有公司', 'This company': '本公司', 'No line is active.': '没有生效的指令。', 'AI task waits for you': '个 AI 任务等你处理', '{n1} AI task waits for you': '{n1} 个 AI 任务等你处理',
   '{n1} AI tasks wait for you': '{n1} 个 AI 任务等你处理', 'All tasks': '全部任务', 'Stop this task': '停止这个任务', 'Stop it': '停止', 'Your answers': '你的回答', 'period': '期间',
-  'A document, a rule or the package of this task has changed since it began. Open it again to go on with the new ones.': '任务开始后，它用的文件、规则或工作方法有变动。请重新打开，按新的继续。',
+  'A document, a rule or the package of this task has changed since it began, so nothing more can be recorded in it. Ask your AI assistant to go on with the new ones.': '任务开始后，它用的文件、规则或工作方法有变动，不能再往里记录。请让 AI 助手按新的继续。',
   'Tell your AI assistant: go on with task {n1}.': '告诉你的 AI 助手：继续任务 {n1}。', 'Did these steps happen?': '这些步骤发生了吗？',
   'Look at the other system first. What depends on a step waits until this is known.': '请先到那边的系统查看。依赖这一步的工作会等到弄清楚为止。', 'How did it end?': '结果如何？', 'It happened': '已经发生', 'It did not happen': '没有发生',
   'What you looked at': '你查看了什么', 'what you looked at': '你查看了什么', 'Not known whether it happened': '不知道是否发生', 'Announced, not reported yet': '已声明，还没有报告结果', 'How far it is': '进度', 'Still to do': '待做', 'Assumptions': '假设',

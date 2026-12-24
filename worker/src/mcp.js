@@ -19,10 +19,11 @@ const COMPANY = /^tfai:\/\/instructions\/current\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3
 const RESOURCE = { name: 'instructions', title: 'Current instructions of the user', mimeType: 'application/json',
   description: 'The active lines for all companies, with their version.' };
 
-async function instructions(db) {
+async function instructions(ctx) {
   let now;
   try {
-    now = await db.instructions();
+    now = await callTool('instructions_get', {}, ctx);  // with the user's connection, as every other reading
+    if (now.ok !== true) throw new Error(now.code);
   } catch (e) {
     console.error('mcp instructions not read', e && e.name);
     return `${INSTRUCTIONS}\n\nThe current instructions of the user could not be read now. Call instructions_get before any work.`;
@@ -71,7 +72,7 @@ async function dispatch(msg, ctx) {
     case 'initialize': {
       const v = VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0];
       return { protocolVersion: v, capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false } },
-        serverInfo: SERVER, instructions: await instructions(ctx.db) };
+        serverInfo: SERVER, instructions: await instructions(ctx) };
     }
     case 'ping':
       return {};

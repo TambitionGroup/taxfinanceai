@@ -3,10 +3,34 @@
   "note": "sha256 = SHA-256 of the template spec as stored (jsonb text, UTF-8). A change to a shipped template must change this file in the same commit; tests/test_b16_skill_v2.py (T08-06) compares it with the database.",
   "skill_templates": [
     {
+      "key": "DOCUMENT_INTAKE_V1",
+      "version": 1,
+      "sha256": "cdf0d01c271e79ab77b6c9312c8dff44109b190ebeba1c072a7738d23022f20f",
+      "enabled": true
+    },
+    {
       "key": "EVIDENCE_FIELDS_V1",
       "version": 1,
       "sha256": "475490354bc3c5d418c5b687319aa20b58db33bb6a9ead04d9d64eca3ea77819",
       "enabled": false
+    },
+    {
+      "key": "PAYROLL_RUN_V1",
+      "version": 1,
+      "sha256": "a48ae4d39a730833c86fb01af546cde77a27323969e48e9c962231490c4e0f63",
+      "enabled": true
+    },
+    {
+      "key": "RECONCILE_MONTH_V1",
+      "version": 1,
+      "sha256": "1d5f5db00271e546d78f554abff3ab1f410f17f6225036b78627954aafdbd343",
+      "enabled": true
+    },
+    {
+      "key": "STATEMENT_INTAKE_V1",
+      "version": 1,
+      "sha256": "92d2a54295129c28640341d56f11af2f31237dd8590e8e9f53f8fc2e7ffa3e1f",
+      "enabled": true
     },
     {
       "key": "TXN_CATEGORIZE_V1",
@@ -19,6 +43,12 @@
       "version": 1,
       "sha256": "adf5d5e863532d5ca1d8513893125a7a91334723b0146b6d037029c3d012fd75",
       "enabled": false
+    },
+    {
+      "key": "YEAR_END_CPA_V1",
+      "version": 1,
+      "sha256": "5f019fc4df5be2c2c7deee35a2f8a81eba95c473d8b671ebdb47297764d8560a",
+      "enabled": true
     }
   ],
   "product_templates": [
