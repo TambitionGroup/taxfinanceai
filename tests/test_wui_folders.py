@@ -56,8 +56,11 @@ def _head(inst):
 def test_the_release_goes_back_and_forward_with_the_functions_unchanged(fo):
     col = "SELECT count(*) FROM information_schema.columns WHERE table_name = 'tfai_intake_item' AND column_name = 'folder'"
     here = _functions(fo)
+    text = "SELECT description FROM tfai_tool WHERE name = 'settings_submit'"  # UL-045: one sentence more, taken off again
+    said, more = fo.sql(text)[0][0], " A new account needs an account_id made by the caller: a new random UUID in lower-case letters."
     fo.manage("migrate", "--database", "operator", "banking", "0031_wui_overview")
+    assert said.endswith(more) and fo.sql(text) == [(said.removesuffix(more),)]
     assert _head(fo) == 45 and fo.sql(col) == [(0,)]
     assert not [r for r in _functions(fo) if r[0].startswith(("tfai_intake_folder", "tfai_folder_hint", "tfai_source_folder"))]
     fo.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(fo) == 48 and _functions(fo) == here
+    assert _head(fo) == 48 and _functions(fo) == here and fo.sql(text) == [(said,)]
