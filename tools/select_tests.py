@@ -180,7 +180,7 @@ def main(argv=None):
     err += [f"  LEFT FOR THE FULL RUN  {t}  ({r})" for t, r in left]
     err += [f"  no test names {p}" for p in unnamed]
     print("\n".join(err), file=sys.stderr)
-    print("\n".join(t for t, _ in chosen))
+    print("\n".join(sorted(t for t, _ in chosen)))   # the order of the full suite
     return 0
 
 
