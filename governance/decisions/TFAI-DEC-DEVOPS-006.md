@@ -25,7 +25,8 @@ Tests that an AI runs in its own environment use the Owner's Claude allowance. T
 4. A reviewer starts existing tests with a `named` run. A test of its own goes on a branch of its own, which is not merged. The branch of the builder is not changed.
 5. The database image is taken from one of three registries, because each limits anonymous downloads at times (seen 2026-12-16 and 2026-12-25).
 6. The evidence record of a run on GitHub is written with `tools/release_evidence.py record-run`: commit, status and counts come from GitHub, the log of the job is the raw output. It takes only a night run or a run by hand, because a pull request run tests the merge with the target branch. `ops/evidence_run.sh` belongs to the releases of phase 1 and is not used any more.
-7. Builder's reading, not a word of the Owner: writing code, generating files (contracts, scope guard surfaces, fonts) and the search of the Git history for private data before a push are not tests and stay with the builder. The search must come before the push, because the repository is public.
+7. `quick` has a fifth guard file, `tests/test_wp00_id_consistency.py` (6 seconds): a new test with a requirement marker makes the trace file out of date, and only the full run found it.
+8. Builder's reading, not a word of the Owner: writing code, generating files (contracts, scope guard surfaces, fonts) and the search of the Git history for private data before a push are not tests and stay with the builder. The search must come before the push, because the repository is public.
 
 ## What `quick` does not cover (read from `ci.yml` and `tools/select_tests.py`, 2026-12-25)
 

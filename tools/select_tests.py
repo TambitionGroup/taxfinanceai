@@ -35,7 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DURATIONS = "tests/test_durations.csv"
 GUARDS = ("tests/test_static_inventory.py", "tests/test_wp00_scope_guard.py", "tests/test_b11_inventory.py",
-          "tests/test_select_tests.py")
+          "tests/test_select_tests.py", "tests/test_wp00_id_consistency.py")
 BUDGET_S = 240       # seconds of test time as recorded in DURATIONS
 UNKNOWN_S = 15       # a test file without a recorded duration
 FEW_LINES = 2        # a test file with at most this many changed lines is a small change (rule 2)
