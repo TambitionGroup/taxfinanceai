@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-009, revision 0.1 (2026-12-25) |
+| Document | TFAI-DEPLOY-R1-009, revision 0.2 (2026-12-25): the test results are entered |
 | Status | PROPOSED. Not authorized, not deployed |
 | What it deploys | `e3562a6` on main (2026-12-25 20:35 UTC): PR #98 (version for two kinds of users: the Owner, who is the CPA, and one client per company) and PR #99 (rules for tests; no product code). Authority for the build: `governance/decisions/TFAI-DEC-R1C-001.md`. The Owner's approval of 2026-12-25 20:35 UTC covers the merge only |
 | From, to | Schema head 61 to **62**, Worker `d27d071` to `e3562a6` |
@@ -34,8 +34,8 @@ As long as the table of clients is empty, only the Owner can sign in, as today.
 | Id | Gate | State |
 |---|---|---|
 | Y-0 | Update 5 ended with `U5_OK` and its data were checked | DONE: 2026-12-25 04:27 UTC. Left open there: the first report from Home into Google Drive and the ChatGPT connector; neither blocks this update |
-| Y-1 | The full suite passed on the exact release commit (TFAI-DEC-DEVOPS-004) | OPEN: run 51844804083 on `e3562a6`, started by hand 2026-12-25 20:38 UTC. The same files passed at the head of PR #98, `90b5bba`: 2,046 passed, 5 skipped |
-| Y-2 | The path 61 to 62 with records, and back to 61 with the code of `d27d071`; the script itself | OPEN (section 6) |
+| Y-1 | The full suite passed on the exact release commit (TFAI-DEC-DEVOPS-004) | PASS: run 51844804083 on `e3562a6`, 2026-12-25 21:34 UTC: 2,046 passed, 5 skipped |
+| Y-2 | The path 61 to 62 with records, and back to 61 with the code of `d27d071`; the script itself | PASS (section 6), with synthetic records |
 | Y-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The authorization Y-6 must name this gate |
 | Y-4 | Independent review | One round by Claude Sonnet 5.6 at effort high in separate sessions, on `96cc10e` (TFAI-DEC-DEVOPS-005; findings and dispositions in PR #98). The corrections after it were not reviewed again. The authorization Y-6 must name that |
 | Y-5 | No statement import or other work is being written during the update | The builder tells the operations thread before the commands are given |
@@ -88,9 +88,11 @@ Tests run on GitHub only (Owner, 2026-12-25), with synthetic records and stand-i
 
 | Test | Result |
 |---|---|
-| `tests/test_rel_r1_update6.py`: the script from start to end, the key and that the release signs with it, and the stops | OPEN |
-| `tests/test_rel_r1_previous_release.py`: 61 to 62 with records, each record as before, a night backup, and back to 61 with the code of `d27d071`; and `tests/test_rel_r1_update5.py`: the script of update 5 from its own release | OPEN |
-| The whole suite at the release commit `e3562a6` | OPEN (gate Y-1) |
+| `tests/test_rel_r1_update6.py`: the script from start to end, the key and that the release signs with it, and the stops | PASS |
+| `tests/test_rel_r1_previous_release.py`: 61 to 62 with records, each record as before, a night backup, and back to 61 with the code of `d27d071`; and `tests/test_rel_r1_update5.py`: the script of update 5 from its own release | PASS |
+| The whole suite at the release commit `e3562a6` | PASS (gate Y-1) |
+
+The first two rows: run 51845390625 at `938408a`, 115 passed; `update6.sh`, `update6.py` and `update1.py` have not changed since. All of it is builder evidence.
 
 NOT_EXECUTED: a run of `prepare` on the Owner's workstation; sending an e-mail, reading a mailbox, sharing a folder and sending a notification with the real services of Google, Apple and Samsung. That the script of update 5 keeps working between steps 6 and 7 was read in the code, not tested.
 
