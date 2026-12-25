@@ -116,6 +116,7 @@ The paragraphs above and the next one authorize nothing by themselves; the autho
 | 2026-12-25 04:24 | In Chinese (translated): "I authorize updating the production environment by TFAI-DEPLOY-R1-008 rev 0.2 (commit 88788e9): database 55 to 61, Worker to d27d071. I know that there is no QA, no rollback rehearsal and no independent review, and accept this risk." | Production authorization of update 5 (gate X-6 of its plan); it covers this plan and this release commit only. The Owner runs the script |
 | 2026-12-25 04:27 | Reported `U5_OK 2026-12-25T04:27:22Z` | Production is `d27d071`, schema head 61: Deployed, not accepted |
 | 2026-12-25 20:35 | Decision card: approved the merge of PR #98 at `90b5bba` (merge `e3562a6`), after PR #99 at 16:09 | Schema head 62: the content of update 6. A merge only; the card says that going live needs a separate approval |
+| 2026-12-25 22:26 | Decision card, option "Approve the go-live" (Chinese): update production by plan TFAI-DEPLOY-R1-009 rev 0.2 at `7f59b1b`, database 61 to 62, Worker to `e3562a6`. The option states that there was no QA run and no rollback rehearsal, and that the corrections after the review were not reviewed again | Update 6 is authorized; gates Y-3 and Y-4 of the plan are waived with that knowledge |
 
 Update 2 (Worker `63f58e1` and database head 44 to schema head 48) has the plan `release/R1/TFAI_R1_Update2_Deployment_Plan.md`. No independent review of PR #77 to #80 was made, and none is claimed. The Owner authorized it on 2026-12-24 04:39 UTC and ran steps 1 to 5: **DEPLOYED 2026-12-24 04:46 UTC, not accepted.** Production was then `506fdf0`, schema head 48. No machine-readable release record is made for it: its required QA evidence does not exist (waived)
 
@@ -125,4 +126,4 @@ Update 4 (`9438300`, schema head 49, to `a775f8d`, schema head 55) has the plan 
 
 Update 5 (`a775f8d`, schema head 55, to `d27d071`, schema head 61) has the plan `release/R1/TFAI_R1_Update5_Deployment_Plan.md`. No QA run, rollback rehearsal or independent review was made for it, and none is claimed; by the Owner's decision no nightly backup was awaited. The Owner authorized it on 2026-12-25 04:24 UTC, ran the script and reported `U5_OK 2026-12-25T04:27:22Z`: **DEPLOYED 2026-12-25, not accepted.** Production is `d27d071`, schema head 61. No machine-readable release record is made for it, for the same reason as for update 2.
 
-Update 6 (`d27d071`, schema head 61, to `e3562a6`, schema head 62) has the plan `release/R1/TFAI_R1_Update6_Deployment_Plan.md`. PROPOSED: not authorized, not deployed.
+Update 6 (`d27d071`, schema head 61, to `e3562a6`, schema head 62) has the plan `release/R1/TFAI_R1_Update6_Deployment_Plan.md`. Authorized 2026-12-25 22:26 UTC; not yet deployed.
