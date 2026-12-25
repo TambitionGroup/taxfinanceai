@@ -70,7 +70,7 @@ def test_the_pay_files_lie_in_the_folder_of_the_fiscal_year_that_holds_the_pay_d
     a = fy["cos"]["A"]
     got = fy["inst"].sql("SELECT report, fiscal_year, count(*), min(folder) FROM tfai_output WHERE company_id = %s AND report IN ('TIMESHEET', 'PAYSLIP', 'PAY_PERIOD_SUMMARY') "
                          "GROUP BY 1, 2", [a["cid"]])
-    assert sorted(got) == [(r, y, n, f"50-Corp-Reports/{y}/Payroll") for r, y, n in (
+    assert sorted(got) == [(r, y, n, f"{'30-Processed' if r == 'PAYSLIP' else '50-Corp-Reports'}/{y}/Payroll") for r, y, n in (
         ("PAYSLIP", 2027, 7), ("PAYSLIP", 2028, 3), ("PAY_PERIOD_SUMMARY", 2027, 3), ("PAY_PERIOD_SUMMARY", 2028, 1), ("TIMESHEET", 2027, 7), ("TIMESHEET", 2028, 3))]
 
 
@@ -198,4 +198,5 @@ def test_the_migration_goes_back_and_forward(fy):
     assert _head(inst) == 60 and inst.sql("SELECT basis FROM tfai_output_kinds() WHERE report LIKE 'PAYROLL_%%' ORDER BY no", []) == [("CALENDAR",)] * 2
     assert len(inst.sql("SELECT * FROM tfai_payroll_bank(%s, 2027)", [a["cid"]])) == 0
     inst.manage("migrate", "--database", "operator", "banking")
-    assert _head(inst) == 61 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    inst.accept_inbox()
+    assert _head(inst) == 62 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

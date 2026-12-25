@@ -7,7 +7,7 @@
 import { ZH, ZH_FORMS } from './zh.js';
 import { escapeHtml } from './util.js';
 
-export const LANGS = { en: ['English', 'en'], zh: ['简体中文', 'zh-Hans'] };
+export const LANGS = { en: ['English', 'en'], zh: ['中文', 'zh-Hans'] };
 // The user's choice; without one, the first language the browser asks for
 export function langOf(choice, accept) {
   if (Object.hasOwn(LANGS, String(choice ?? ''))) return String(choice);
@@ -58,6 +58,8 @@ export function makeTranslator(entries) {
 }
 
 const TRANSLATE = makeTranslator(ZH);
+// one text that is not part of a page (a reminder, a notification)
+export const textIn = (t, lang) => (lang === 'zh' ? TRANSLATE(t) ?? t : t);
 const ENTITY = { '&rsaquo;': '\u203a', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 const VOID = new Set(['area', 'base', 'br', 'col', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
 const RAW = new Set(['script', 'style', 'code', 'pre']);

@@ -52,7 +52,7 @@ const value = (t, name) => unescape(t.match(new RegExp(`name="${name}" value="([
 const SAVE = '/app/registers/save';
 
 test('a refusal is said in words with its code', () => {
-  assert.equal(cpaRefusal({ code: 'E-PACKAGE-YEAR' }), 'only a finished year goes to the archive (E-PACKAGE-YEAR)');
+  assert.equal(cpaRefusal({ code: 'E-PACKAGE-YEAR' }), 'only a finished year goes to the archive');
   assert.match(cpaRefusal(undefined), /E-UNAVAILABLE/);
   assert.match(registerRefusal({ code: 'E-REGISTER-RULE', rule: 'ABOVE_LIMIT', field: 'limit', kind: 'ASSOCIATE' }), /^the business limit is at most 500,000: Business limit allocated to it/);
 });

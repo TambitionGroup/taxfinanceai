@@ -23,7 +23,7 @@
 import { escapeHtml as e, UUID_RE } from './util.js';
 import { makeFieldCheck } from './field_check.js';
 import { FIELD_RULES } from './field_rules.js';
-import { SCRIPT_HEAD, icon, money, when, words } from './look.js';
+import { SCRIPT_HEAD, icon, money, unknown, when, words } from './look.js';
 
 const DRIVE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 const DRIVE = 'https://drive.google.com';
@@ -38,7 +38,7 @@ export function driveLink(fileId, mode = 'view') {
 }
 
 const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
-// What a refused tool of these views means for the user (the code is always shown as well)
+// What a refused tool of these views means for the user
 export function reviewRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
   const text = {
@@ -49,12 +49,12 @@ export function reviewRefusal(r) {
     'E-TRACE-MISSING': 'the figure has no trace; the workpaper cannot be exported until it has one',
     'E-TRACE-AMOUNT': 'the figure is not the amount of the record it cites; it cannot be attested',
     'E-USER-ACTION-REQUIRED': 'only you can do this, in this web application',
-    'E-FIELD-RULE': 'the reason is not valid (F-157)',
+    'E-FIELD-RULE': 'the reason is not valid',
     'E-NOT-FOUND': 'not found in this company',
     'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company',
     'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
   }[code];
-  return text ? `${text} (${code})` : code;
+  return text ?? unknown(code);
 }
 
 // ---------------------------------------------------------------------------------------------- locators and regions
@@ -339,15 +339,14 @@ export function confirmPageInput(form, valid) {
 // ------------------------------------------------------------------------------------- Worklist and exceptions
 const STATUS_TEXT = {
   OPEN: 'Open',
-  DISPOSITIONED: 'Dispositioned: recorded as a defect of the source document; it stays open and keeps blocking',
+  DISPOSITIONED: 'Recorded as a defect of the document. It stays open.',
 };
 const CHECK_CODES = new Set(['BALANCE_MISMATCH', 'CONTINUITY_GAP', 'BALANCE_FAILED']);
 
 const RISK_ROSE = new Set(['HIGH', 'CRITICAL']);
 
 function exceptionRows(list, disposed) {
-  return list.map((x) => `<tr><td>${e(words(x.code))}<br><small>${e(x.code)}${CHECK_CODES.has(x.code) ? '; statement check, confirming '
-    + 'values never clears it' : ''}</small></td><td${RISK_ROSE.has(x.risk) ? ' class="rose"' : ''}>${e(words(x.risk))}</td>`
+  return list.map((x) => `<tr><td>${e(words(x.code))}${CHECK_CODES.has(x.code) ? '<br><small>A check of the statement: it is cleared only by a statement that agrees</small>' : ''}</td><td${RISK_ROSE.has(x.risk) ? ' class="rose"' : ''}>${e(words(x.risk))}</td>`
     + `<td>${e(words(x.subject_type))}${x.subject_label ? `: ${e(x.subject_label)}` : ''}</td>`
     + `<td>${e(when(x.raised_at))}</td><td>${e(x.next_review_on ?? '')}${x.overdue ? ' <strong class="rose">(overdue)</strong>' : ''}</td>`
     + `${disposed ? `<td>${e(STATUS_TEXT[x.status] ?? x.status)}</td><td>${e(x.disposition ? `${words(x.disposition.disposition)}: ${x.disposition.note ?? ''}` : '')}</td>`
@@ -357,7 +356,7 @@ function exceptionRows(list, disposed) {
 const EXC_HEAD = '<th>What is wrong</th><th>Risk</th><th>About</th><th>Raised</th><th>Next review</th>';
 
 // counts: the readings, exceptions and decisions that wait; wl: the worklist (settings fields still missing)
-export function exceptionsHtml(open, disp, counts, wl, cid) {
+export function exceptionsHtml(open, disp, counts, wl, cid, owner = true) {
   const bad = [open, disp].find((r) => !r.ok);
   if (bad) return { status: 409, body: `<p>${e(reviewRefusal(bad))}</p>` };
   const todo = [];
@@ -370,13 +369,12 @@ export function exceptionsHtml(open, disp, counts, wl, cid) {
   item((wl?.work_tasks ?? []).filter(asks).length, 'AI task waits for you', 'AI tasks wait for you', 'tasks');
   return {
     status: 200,
-    body: `<h2>Waits for you</h2>${todo.length ? `<ul>${todo.join('')}</ul>` : '<p>Nothing waits for you.</p>'}`
+    body: (owner ? `<h2>Waits for you</h2>${todo.length ? `<ul>${todo.join('')}</ul>` : '<p>Nothing waits for you.</p>'}` : '')
       + `<h2>Open exceptions</h2>${open.exceptions.length ? `<table><tr>${EXC_HEAD}</tr>${exceptionRows(open.exceptions)}</table>`
         : '<p>No open exception.</p>'}`
       + (disp.exceptions.length ? '<h2>Recorded as a defect of the document</h2><table><tr>'
         + `${EXC_HEAD}<th>State</th><th>Your note</th></tr>${exceptionRows(disp.exceptions, true)}</table>` : '')
-      + '<p class="lead">A high or critical exception blocks only the results that depend on it. Ask your AI assistant to '
-      + 'resolve one.</p>',
+      + '<p class="lead">A high or critical exception blocks only the results that depend on it.</p>',
   };
 }
 
@@ -385,8 +383,8 @@ export function workpapersHtml(r, cid) {
   if (!r.ok) return { status: 409, body: `<p>${e(reviewRefusal(r))}</p>` };
   const rows = r.workpapers.map((w) => `<tr><td><a href="/app/c/${e(cid)}/wp/${e(w.workpaper_id)}" translate="no">${e(w.title)}</a></td>`
     + `<td>${e(w.period_start)} to ${e(w.period_end)}</td><td>${e(words(w.label))}${w.stale ? ', out of date' : ''}</td></tr>`).join('');
-  return { status: 200, body: rows ? `<table><tr><th>Workpaper</th><th>Period</th><th>State</th></tr>${rows}</table>`
-    : '<p>No workpaper yet. Your AI assistant creates them from the records.</p>' };
+  return { status: 200, body: rows ? `<table><tr><th>Working paper</th><th>Period</th><th>State</th></tr>${rows}</table>`
+    : '<p>No working paper yet.</p>' };
 }
 
 export function workpaperHtml(r, cid) {
@@ -448,7 +446,7 @@ function originHtml(t, o, csrf, cid) {
     + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('line_id', t.output_id)}${hidden('trace_id', t.trace_id)}`
     + `${hidden('value_minor', t.value_minor)}${hidden('currency', t.currency)}`
     + `<label for="attest-reason">Why this figure (${e(money(t.value_minor, t.currency))}) is right `
-    + '<small>F-157</small></label><br>'
+    + '</label><br>'
     + '<input type="text" name="reason" id="attest-reason" maxlength="500" size="80" data-rule="F-157" required> '
     + '<span class="msg" data-for="attest-reason"></span> <button>Attest this figure</button></form>'
     + '<script type="module" src="/app/assets/attest.js"></script>';

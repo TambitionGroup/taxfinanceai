@@ -58,7 +58,7 @@ def test_worker_intake_tools_wake_up_and_inbox_view(ww):
         "SELECT id::text, state, last_wake_result, run_count FROM tfai_intake_request"))
     assert rows == {ww["a"]["req"]: ("RUNNING", "SENT", 1), ww["b"]["req"]: ("RUNNING", "FAILED", 1)}, rows
     assert inst.sql("SELECT file_id, revision, step, state FROM tfai_intake_item WHERE request_id = %s",
-                    [ww["a"]["req"]]) == [("synthFile0001", "r1", "LISTED", "PENDING")]
+                    [ww["a"]["req"]]) == [("synthFile0001", "r1", "LISTED", "HELD")]
     # the refusals of the agent channel are audited (the web-app URL and the company header)
     audited = {r[0] for r in inst.sql("SELECT detail ->> 'code' FROM tfai_audit_event WHERE action = 'AGENT_REFUSED'")}
     assert "E-AGENT-WEBAPP-URL" in audited and len(audited) == 2, audited
@@ -66,12 +66,12 @@ def test_worker_intake_tools_wake_up_and_inbox_view(ww):
 
 @pytest.mark.req("OPS-001")
 def test_the_web_channel_reaches_the_inbox_tools_and_no_other_intake_tool(ww):
-    """The web channel's tool list (tfai_call_entry_app): the Inbox view's four tools pass to the session check; the AI
-    chat's root request and unbinding stay outside it (the page has buttons and hidden fields only)."""
+    """The web channel's tool list (tfai_call_entry_app): the Inbox view's tools pass to the session check, with the
+    root request for the folder a client shares (Owner order of 2026-12-25); unbinding stays outside it."""
     inst = ww["inst"]
     b = json.dumps(binding_of(inst))
     entry = lambda tool: inst.sql("SELECT tfai_call_entry_app(%s::jsonb, %s, %s) ->> 'code'", [b, "0" * 64, tool])[0][0]
-    for tool in ("intake_status", "intake_request", "intake_cancel", "agent_bind"):
+    for tool in ("intake_status", "intake_request", "intake_cancel", "agent_bind", "drive_root_request"):
         assert entry(tool) == "E-WEB-SESSION", tool
-    for tool in ("drive_root_request", "agent_unbind", "agent_roots", "agent_run_requests"):
+    for tool in ("agent_unbind", "agent_roots", "agent_run_requests"):
         assert entry(tool) == "E-UNKNOWN-TOOL", tool

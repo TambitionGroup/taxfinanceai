@@ -79,7 +79,10 @@ BUSINESS_TABLES = (
     "tfai_deadline", "tfai_deadline_change", "tfai_calendar_setting", "tfai_todo_link",
     "tfai_register_entry", "tfai_cpa_package",
     # R1b update 5: WP-07
-    "tfai_work_task", "tfai_work_checkpoint", "tfai_work_object", "tfai_work_operation", "tfai_work_call")
+    "tfai_work_task", "tfai_work_checkpoint", "tfai_work_object", "tfai_work_operation", "tfai_work_call",
+    # TFAI-DEC-R1C-001: the clients, their files, to-dos and marks; not the notifications of a device
+    "tfai_client", "tfai_client_use", "tfai_client_todo", "tfai_client_mail", "tfai_client_share", "tfai_client_delivery", "tfai_client_copy",
+    "tfai_inbox_file", "tfai_inbox_folder", "tfai_mail_message", "tfai_mail_box", "tfai_office_area", "tfai_year_lock", "tfai_invoice_mark", "tfai_ledger_mark", "tfai_year_check")
 SETUP_TABLES = ("tfai_membership", "tfai_account")
 # the P-3 check as tfai_svc needs these two tables whole: row security off, or a permissive policy for tfai_svc (or
 # PUBLIC) that reads every row, and no restrictive policy that applies to it
@@ -107,8 +110,9 @@ FINGERPRINT_PREFIXES = ("tfai_company", "tfai_skill_")
 DIGEST_SQL = ("SELECT t, (xpath('/row/c/text()', query_to_xml(format("
               "'SELECT md5(coalesce(string_agg(x::text, chr(10) ORDER BY x::text), chr(32))) AS c FROM public.%%I x', "
               "t), false, true, '')))[1]::text FROM unnest(%s::text[]) AS t")
-USERS_SQL = ("SELECT (SELECT count(*) FROM public.auth_user WHERE is_active), "
-             "(SELECT count(DISTINCT user_id) FROM public.tfai_membership WHERE status = 'ACTIVE')")
+USERS_SQL = ("SELECT (SELECT count(*) FROM public.auth_user WHERE is_active AND username NOT LIKE 'client:%'), "
+             "(SELECT count(DISTINCT m.user_id) FROM public.tfai_membership m JOIN public.auth_user u ON u.id = m.user_id "
+             "WHERE m.status = 'ACTIVE' AND u.username NOT LIKE 'client:%')")
 
 
 def _second_user(active, members):

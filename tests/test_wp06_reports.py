@@ -334,7 +334,7 @@ def test_the_report_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "md5(pg_get_functiondef('tfai_expected_slot_year(uuid,uuid,text,date)'::regprocedure))")[0]
 
     head = state()
-    assert head[:5] == ("61", True, 2, 1, 8)
+    assert head[:5] == ("62", True, 2, 1, 8)
     res = t.manage("migrate", "--database", "operator", "banking", "0013_wp05_supplier", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     back = state()

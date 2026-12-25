@@ -95,7 +95,7 @@ test('Confirmation POST: refused without the F-077 box, with a changed hash or c
   assert.ok((await res.text()).includes('F-077: Tick to confirm this value matches the document.'));
   res = await decide('closing_balance', 'CONFIRM', { confirm: 'true', value_sha256: 'a'.repeat(64) });
   assert.equal(res.status, 409);
-  assert.ok((await res.text()).includes('E-VALUE-CHANGED'));
+  assert.ok((await res.text()).includes('the value changed after the page was shown; open the record again'));
   res = await decide('closing_balance', 'CONFIRM', { confirm: 'true' },);
   const cross = await post('/app/extraction/confirm', { company_id: A, record_id: P.record_id,
     value_id: P.values.opening_balance.value_id, value_sha256: P.values.opening_balance.value_sha256, decision: 'CONFIRM',
@@ -105,7 +105,7 @@ test('Confirmation POST: refused without the F-077 box, with a changed hash or c
   assert.ok((await res.text()).includes('The value is confirmed and may be used.'));
   res = await decide('closing_balance', 'CONFIRM', { confirm: 'true' });
   assert.equal(res.status, 409);
-  assert.ok((await res.text()).includes('E-STATE-TRANSITION'));
+  assert.ok((await res.text()).includes('the value was already confirmed or rejected'));
   // a form without the session's CSRF token is refused before any tool
   res = await post('/app/extraction/confirm', { csrf: 'x', company_id: A });
   assert.equal(res.status, 403);
@@ -144,7 +144,7 @@ test('Confirmation of a value on page two: the outline is a locator only; confir
     // without the page box, or naming another page, K3 refuses; a malformed page is refused by the Worker
     let res = await decide('line.2.amount', 'CONFIRM', { confirm: 'true' });
     assert.equal(res.status, 409);
-    assert.ok((await res.text()).includes('E-PAGE-NOT-SEEN'));
+    assert.ok((await res.text()).includes('the value is on a later page of the document'));
     res = await decide('line.2.amount', 'CONFIRM', { confirm: 'true', page_seen: '1' });
     assert.equal(res.status, 409);
     res = await decide('line.2.amount', 'CONFIRM', { confirm: 'true', page_seen: 'two' });
@@ -160,10 +160,10 @@ test('Worklist and exceptions: open and dispositioned exceptions with their stat
   assert.equal(res.status, 200);
   const html = await res.text();
   const [open, disp] = html.split('<h2>Recorded as a defect of the document</h2>');
-  assert.ok(open.includes('BALANCE_MISMATCH') && open.includes('confirming values never clears it'));
+  assert.ok(open.includes('The balances do not add up') && open.includes('it is cleared only by a statement that agrees'));
   assert.ok(open.includes('<td class="rose">High</td>'), open);
-  assert.ok(!open.includes('DOCUMENT_TOTAL_MISMATCH'));
-  assert.ok(disp.includes('DOCUMENT_TOTAL_MISMATCH') && disp.includes('Dispositioned: recorded as a defect')
+  assert.ok(!open.includes('The total of the document does not add up'));
+  assert.ok(disp.includes('The total of the document does not add up') && disp.includes('Recorded as a defect of the document. It stays open.')
     && disp.includes('Source document defective: Synthetic: the supplier&#39;s total is wrong'));
   assert.ok(html.includes(`<li><a href="/app/c/${A}/confirm">1 reading waits for your confirmation</a></li>`), html);
 });
@@ -209,7 +209,7 @@ test('Trace: an entered figure is attested by the user in the view, with a reaso
   assert.equal(res.status, 400);
   res = await post('/app/trace/attest', { ...base, value_minor: '1251', reason: 'Synthetic: changed value' });
   assert.equal(res.status, 409);
-  assert.ok((await res.text()).includes('E-VALUE-CHANGED'));
+  assert.ok((await res.text()).includes('the value changed after the page was shown; open the record again'));
   res = await post('/app/trace/attest', { ...base, csrf: 'x'.repeat(64), reason: 'Synthetic: forged' });
   assert.equal(res.status, 403);
   res = await post('/app/trace/attest', { ...base, reason: 'Synthetic: the fee schedule of the bank' });

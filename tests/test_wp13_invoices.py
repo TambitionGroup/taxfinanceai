@@ -5,6 +5,7 @@ import json
 import uuid
 from decimal import Decimal as D
 
+import psycopg
 import pytest
 
 from .b19_world import Books
@@ -12,6 +13,7 @@ from .test_wp01_settings import TAX, account, profile
 from .test_wp05_chain import csv_import, new_account
 from .test_wp05_match import world
 from .test_wp05_supplier import doc, reading
+from .test_wp03_dependency import val
 
 Y = 2026
 GST = "123456782RT0001"  # numbers of the synthetic suppliers
@@ -411,4 +413,162 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     bk = iw["bk"]
     assert inst.ok(bk.owner, "output_list", company_id=bk.cid)["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 61 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 62 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+
+
+# ---------------------------------------------------------------- the check of a whole year (TFAI-DEC-R1C-001)
+def test_the_check_buttons_list_only_what_does_not_agree_in_the_invoices_and_in_the_reports_of_the_ledger(iw):
+    w = iw
+    r = web(w, "year_check", what="INVOICES", fiscal_year=Y)
+    both = [x for s in ("EXPENSE", "INCOME") for x in full(w, s)["problems"]]
+    assert sorted((x["code"], x.get("party") or "", x.get("number") or "") for x in r["items"]) == sorted((x["code"], x.get("party") or "", x.get("number") or "") for x in both)
+    assert r["compared"] == sum(full(w, s)["counts"]["documents"] for s in ("EXPENSE", "INCOME")) and r["open"] == len(both) > 0
+    r = web(w, "year_check", what="LEDGER", fiscal_year=Y)
+    # a line that stays open is in the run of every later month; it is listed once
+    lines = [(x["account"], x["code"], x["party"], x.get("statement"), x.get("ledger")) for x in r["items"] if "account" in x]
+    assert lines == [("Chequing", "BANK_ONLY", "ACME INDUSTRIAL INV 2001", 113000, None), ("Chequing", "BANK_ONLY", "BLUEWATER LLC", 80000, None)]
+    assert {x["code"] for x in r["items"] if "side" in x} <= {"LEDGER_MISSING", "LEDGER_DIFFERENCE", "LEDGER_ONLY"} and ("LEDGER_DIFFERENCE", "INV-77") in [(x["code"], x.get("number")) for x in r["items"]]
+    # the export of the ledger does not reach December: that is said, not left out
+    assert [(x["code"], x["account"], x["month"]) for x in r["gaps"] if x["code"] == "E-SNAPSHOT-NONE"] == [("E-SNAPSHOT-NONE", "Chequing", "2026-12"), ("E-SNAPSHOT-NONE", "Corporate card", "2026-12")]
+    seen = web(w, "check_list", what="LEDGER", fiscal_year=Y)
+    assert seen["check"]["items"] == r["items"] and [c["what"] for c in seen["checks"]] == ["LEDGER"]
+    assert len(web(w, "check_list")["checks"]) == 2
+
+
+def test_a_report_of_the_ledger_is_accepted_or_waits_for_its_correction_and_stops_the_reports_of_the_year(iw):
+    w = iw
+    full_list = web(w, "ledger_papers", fiscal_year=Y)
+    one = [r for r in full_list["reports"] if not r["newer"]][0]
+    assert "mark" not in one and one["fiscal_year"] == Y and one["name"]
+    got = web(w, "ledger_papers", report_id=one["report_id"])
+    assert len(got["lines"]) == one["rows"] and got["lines"][0]["no"] == 1 and got["report"]["name"] == one["name"]
+    assert web(w, "ledger_papers", report_id=one["report_id"], after_line=1)["lines"] == got["lines"][1:]
+    assert refused(w, "ledger_mark", report_id=one["report_id"], mark="CORRECT") == ("E-INPUT-TEXT", "note")
+    assert refused(w, "ledger_mark", report_id=one["report_id"], mark="REJECTED")[0] == "E-INPUT"
+    assert web(w, "ledger_mark", report_id=one["report_id"], mark="CORRECT", note="Invoice INV-77 is entered twice.")["mark"] == "CORRECT"
+    assert refused(w, "year_files", fiscal_year=Y, part="REPORTS")[0] == "E-LEDGER-CORRECTION"
+    assert web(w, "ledger_mark", report_id=one["report_id"], mark="ACCEPTED")["mark"] == "ACCEPTED"
+    assert web(w, "year_files", fiscal_year=Y, part="REPORTS")["reports"]
+
+
+def lock_year(w, on=True):
+    if not on:
+        return w["inst"].sql("DELETE FROM tfai_year_lock WHERE company_id = %s", [w["bk"].cid])
+    w["inst"].sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, proof, acted_by_id, acted_at) VALUES (%s, '2026-01-01', '2026-12-31', 'LOCK', '{}', %s, now())", [w["bk"].cid, w["bk"].owner["id"]])
+
+
+def stored(w):
+    """The numbers of the expense invoices in the stored check that the reports read."""
+    return [x for x, in w["inst"].sql("SELECT d ->> 'number' FROM tfai_fiscal_period f, jsonb_array_elements((tfai_invoice_latest(f.company_id, 'EXPENSE', f.id)).result -> 'documents') d "
+                                      "WHERE f.company_id = %s AND f.end_date = '2026-12-31' AND f.status <> 'WITHDRAWN'", [w["bk"].cid])]
+
+
+def source_of(w, number):
+    return w["inst"].sql("SELECT id::text, source_id::text, record_id::text FROM tfai_supplier_document WHERE company_id = %s AND document_number = %s ORDER BY issue_date LIMIT 1", [w["bk"].cid, number])[0]
+
+
+def test_a_rejected_invoice_leaves_the_reports_at_once_and_comes_back_when_it_is_accepted(iw):
+    w = iw
+    run(w, "EXPENSE")
+    assert "M-300" in stored(w)
+    web(w, "output_request", report="EXPENSE_INVOICES", fiscal_year=Y)
+    spec = "SELECT spec::text FROM tfai_output WHERE company_id = %s AND report = 'EXPENSE_INVOICES' ORDER BY version_no DESC LIMIT 1"
+    assert "M-300" in w["inst"].sql(spec, [w["bk"].cid])[0][0]
+    src = source_of(w, "M-300")[1]
+    assert web(w, "invoice_mark", source_id=src, mark="REJECTED", note="A private purchase")["mark"] == "REJECTED"
+    assert "M-300" not in stored(w)  # without another press of the button
+    web(w, "output_request", report="EXPENSE_INVOICES", fiscal_year=Y)
+    assert "M-300" not in w["inst"].sql(spec, [w["bk"].cid])[0][0]
+    web(w, "invoice_mark", source_id=src, mark="ACCEPTED")
+    assert "M-300" in stored(w)
+
+
+def test_the_files_of_the_year_are_made_from_the_invoices_as_they_are_now(iw):
+    w = iw
+    run(w, "EXPENSE")
+    buy(w, "Elmwood Stationers", "22.60", "2026-07-02", number="E-41", subtotal="20.00", tax="2.60")
+    assert "E-41" not in stored(w)
+    web(w, "year_files", fiscal_year=Y, part="REPORTS")
+    assert "E-41" in stored(w)
+
+
+def test_a_locked_year_keeps_its_invoices_its_answers_and_its_figures(iw):
+    w, inst, bk = iw, iw["inst"], iw["bk"]
+    run(w, "EXPENSE")
+    before = stored(w)
+    did, src, rec = source_of(w, "S-2")
+    lock_year(w)
+    try:
+        assert refused(w, "invoice_mark", source_id=src, mark="REJECTED", note="x")[0] == "E-YEAR-LOCKED"
+        assert refused(w, "invoice_answer", fiscal_year=Y, side="EXPENSE", answers=[{"subject": "DOC:" + did, "question": "COST", "answer": "PERSONAL", "reason": "For the house"}])[0] == "E-YEAR-LOCKED"
+        # a new reading of the same file that would carry the invoice into the next year
+        values = doc("Summit Courier", "28.25", "2027-04-22", number="S-2", subtotal="25.00", tax="3.25") + [("supplier_gst_hst_number", GST)]
+        copy = inst.sql("SELECT b.copy_file_id, s.blob_sha256 FROM tfai_custody_binding b JOIN tfai_source_record s ON s.id = b.source_id WHERE s.id = %s ORDER BY b.binding_no DESC LIMIT 1", [src])[0]
+        r = inst.call(bk.owner, "extraction_submit", company_id=bk.cid, source_id=src, copy_file_id=copy[0], host="claude", model="synthetic-model-1", observed_sha256=copy[1], supersedes_record_id=rec,
+                      classification={"kind": "BILL", "evidence": ["supplier header", "document total"]}, values=[val(k, x, 10 + n) for n, (k, x) in enumerate(values)])
+        assert (r["ok"], r["code"]) == (False, "E-YEAR-LOCKED")
+        assert inst.sql("SELECT state FROM tfai_extraction_record WHERE id = %s", [rec]) == [("ACTIVE",)]
+        # nothing that happens later changes the stored figures, and the list does not ask for a new check
+        web(w, "invoice_reconcile", fiscal_year=Y, side="EXPENSE")
+        assert stored(w) == before
+        assert web(w, "invoice_list", fiscal_year=Y, side="EXPENSE")["sides"][0]["state"] != "STALE"
+    finally:
+        lock_year(w, False)
+
+
+
+def test_a_later_report_never_replaces_the_days_of_a_locked_year(iw):
+    w, inst, bk = iw, iw["inst"], iw["bk"]
+    books = lambda: inst.sql("SELECT account, sum(debit), sum(credit), count(*) FROM tfai_invoice_gl(%s, '2026-01-01', '2026-12-31') GROUP BY 1 ORDER BY 1", [bk.cid])  # noqa: E731
+    before = books()
+    lock_year(w)
+    try:
+        inst.sql("INSERT INTO tfai_clock_override (id, at) VALUES (1, '2027-07-15T15:00:00Z') ON CONFLICT (id) DO UPDATE SET at = EXCLUDED.at")
+        def bring(start, name):
+            text = books_csv([("2027-01-15", "JANUARY", {"1010": "-10.00", "5200": "10.00"})], start=start, end="2027-06-30")
+            src = inst.register(bk.usr, bk.cid, text.encode(), name, "text/csv", kind="LEDGER_SNAPSHOT")
+            with psycopg.connect(inst.super_url(), autocommit=True) as c:  # received on the day of the test clock
+                c.execute("SET session_replication_role = replica")
+                c.execute("UPDATE tfai_source_record SET uploaded_at = '2027-07-15T14:00:00Z' WHERE id = %s", [src])
+            return inst.call(bk.owner, "ledger_report_import", company_id=bk.cid, source_id=src, kind="GL_DETAIL", columns={"account": "Account Number", "date": "Date", "description": "Description", "debit": "Debit", "credit": "Credit"})
+        r = bring("2026-07-01", "twelve-months.csv")  # its last day is in the open year
+        assert (r["ok"], r["code"]) == (False, "E-YEAR-LOCKED")
+        assert books() == before
+        assert bring("2027-01-01", "open-year.csv")["ok"]
+        with pytest.raises(psycopg.Error, match="E-YEAR-LOCKED"):  # a trip log over both years
+            inst.sql("INSERT INTO tfai_mileage_report (company_id, source_id, basis, state, from_date, to_date, trips, findings, recorded_at) SELECT %s, id, 'FILE', 'READY', '2026-07-01', '2027-06-30', '[]', '[]', now() FROM tfai_source_record WHERE company_id = %s LIMIT 1", [bk.cid, bk.cid])
+    finally:
+        lock_year(w, False)
+        inst.sql("DELETE FROM tfai_clock_override")
+
+
+def test_a_loan_goes_on_in_the_open_year_and_the_locked_year_keeps_its_balance(iw):
+    w, inst, bk = iw, iw["inst"], iw["bk"]
+    inst.sql("INSERT INTO tfai_clock_override (id, at) VALUES (1, '2027-07-15T15:00:00Z') ON CONFLICT (id) DO UPDATE SET at = EXCLUDED.at")
+    base = {"type": "LOAN", "party": "Synthetic Bank", "currency": "CAD", "principal": "10000.00", "start": "2026-03-01", "rate": "5", "balance": "9000.00", "balance_day": "2026-12-31"}
+    def entry(item=None, **v):
+        return {"entries": [{"kind": "LOAN", "values": {**base, **v}, **({"item_id": item, "reason": "Statement of 2027"} if item else {})}]}
+    def loans(day):  # the loans as the report of the year with this last day reads them
+        return inst.sql("SELECT e.content ->> 'rate', tfai_register_loan_balance(e.content, %s) FROM tfai_register_at(%s, 'LOAN', %s) e", [day, bk.cid, day])
+    try:
+        web(w, "register_set", **entry())
+        item = inst.sql("SELECT item_id::text FROM tfai_register_entry WHERE company_id = %s AND kind = 'LOAN'", [bk.cid])[0][0]
+        assert loans("2026-12-31") == [("5", 900000)]
+        inst.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, proof, acted_by_id, acted_at) VALUES (%s, '2026-01-01', '2026-12-31', 'LOCK', '{}', %s, '2027-07-15T15:00:00Z')", [bk.cid, bk.owner["id"]])
+        inst.sql("UPDATE tfai_clock_override SET at = '2027-07-16T15:00:00Z'")
+        assert refused(w, "register_set", **entry(item, balance="8000.00", balance_day="2026-11-30"))[0] == "E-YEAR-LOCKED"
+        assert refused(w, "register_set", **entry(item, start="2027-01-01"))[0] == "E-YEAR-LOCKED"
+        web(w, "register_set", **entry(item, note="Renewed in 2027"))
+        web(w, "register_set", **entry(item, balance="7000.00", balance_day="2027-06-30", rate="6"))
+        assert loans("2026-12-31") == [("5", 900000)]
+        assert loans("2027-12-31") == [("6", 700000)]
+    finally:
+        lock_year(w, False)
+        inst.sql("DELETE FROM tfai_clock_override")
+
+
+def test_an_account_without_any_statement_is_named_in_the_check_of_the_ledger(iw):
+    w = iw
+    new_account(w["bk"], "7788", kind="BANK", name="Second bank")
+    r = web(w, "year_check", what="LEDGER", fiscal_year=Y)
+    assert [g["account"] for g in r["gaps"] if g["code"] == "ACCOUNT_NO_STATEMENT"] == ["Second bank"]

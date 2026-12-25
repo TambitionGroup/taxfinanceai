@@ -28,7 +28,7 @@ const FIELD = { effective_from: 'valid from', method: 'method', category: 'kind 
   interest: 'interest', penalty: 'penalty', line: 'line of the return', line_id: 'bank line', event_id: 'entry', not_excluded: 'kind of business' };
 export function gstRefusal(r) {
   const c = CODES[r?.code];
-  return c ? `${c}${FIELD[r.field] ? `: ${FIELD[r.field]}` : ''}${r.row > 1 ? ` (line ${r.row})` : ''} (${r.code})` : invoiceRefusal(r);
+  return c ? `${c}${FIELD[r.field] ? `: ${FIELD[r.field]}` : ''}${r.row > 1 ? ` (line ${r.row})` : ''}` : invoiceRefusal(r);
 }
 // every fixed text of the page, for the test of the Chinese page
 export const gstLabels = () => [PROBLEM, STATE, LINE, HELD, CHANGE, METHOD, BASIS, CODES, FIELD, ...[CATEGORY, KIND].map(Object.fromEntries)].flatMap((x) => Object.values(x));

@@ -396,7 +396,7 @@ def test_the_worker_runtime_egress_allowlist_refuses_every_other_origin():
     res = subprocess.run(["node", "--import", "./test/register.mjs", "--test", "--test-reporter=spec",
                           "test/egress.test.mjs"], cwd=ROOT / "worker", capture_output=True, text=True, timeout=120)
     assert res.returncode == 0, res.stdout[-4000:] + res.stderr[-2000:]
-    assert "ℹ pass 8" in res.stdout and "ℹ fail 0" in res.stdout, res.stdout[-2000:]
+    assert "ℹ pass 9" in res.stdout and "ℹ fail 0" in res.stdout, res.stdout[-2000:]
 
 
 OPERATOR_PROBE = """

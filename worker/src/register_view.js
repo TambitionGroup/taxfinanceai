@@ -75,7 +75,7 @@ export const REPORT = [['SHAREHOLDER_ACCOUNTS', '05 Shareholder accounts'], ['DI
 
 export function registerRefusal(r) {
   const c = r?.code === 'E-REGISTER-RULE' ? RULE[r.rule] ?? 'this entry is not right' : CODES[r?.code];
-  return c ? `${c}${LABEL[r.field] ? `: ${labelOf(r.kind, r.field)}` : ''}${r.box ? ` (box ${r.box})` : ''}${r.row > 1 ? ` (line ${r.row})` : ''} (${r.code})` : invoiceRefusal(r);
+  return c ? `${c}${LABEL[r.field] ? `: ${labelOf(r.kind, r.field)}` : ''}${r.box ? ` (box ${r.box})` : ''}${r.row > 1 ? ` (line ${r.row})` : ''}` : invoiceRefusal(r);
 }
 // every fixed text the page chooses by a code, for the test of the Chinese page
 export const registerLabels = () => [KIND, ONE, PROBLEM, WORD, LABEL, LABEL_OF, HINT, RULE, CODES, GAP, BASIS, Object.fromEntries(REPORT)].flatMap((x) => Object.values(x));

@@ -11,7 +11,7 @@ import { after, test } from 'node:test';
 import pg from 'pg';
 import { createWorker } from '../src/app.js';
 import { untranslated } from './chinese.mjs';
-import { inboxHtml } from '../src/inbox_view.js';
+import { inboxPage } from '../src/files_view.js';
 import { INTAKE_TOOLS, deskWakeOf, WEBAPP_RE, sendWake, wakeRequestOf } from '../src/intake.js';
 import { callTool } from '../src/tools.js';
 import { FakeKV, guardNetwork } from './fakes.mjs';
@@ -53,7 +53,8 @@ async function appQuery(text, params) {
     }
     // the menu's counts, on every page of a company
     const quiet = { extraction_get: { ok: true, records: [] }, exception_list: { ok: true, exceptions: [] },
-      decision_list: { ok: true, decisions: [] } }[tool];
+      decision_list: { ok: true, decisions: [] }, todo_list: { ok: true, todos: [] } }[tool];
+    if (tool === 'inbox_list') return [{ r: LIST }];
     if (quiet) return [{ r: quiet }];
     return [{ r: toolAnswer(tool, input) }];
   }
@@ -97,6 +98,10 @@ async function agent(tool, body, o = {}) {
   return { status: res.status, body: await res.json() };
 }
 
+// the files of the Inbox as K3 lists them (inbox_list): none here, the page of the files is tested in clients.test.mjs
+const LIST = { ok: true, files: [], total: 0, years: [], folders: [], folder_id: null, counts: { WAITING: 0, ACCEPTED: 0, REJECTED: 0, TO_COPY: 0 } };
+const inboxHtml = (s, csrf, cid) => inboxPage(s, LIST, csrf, cid, {});
+
 const page = (path) => worker.fetch(new Request(`${ORIGIN}${path}`, { headers: { cookie: `__Host-tfai_s=${TOKEN}` } }),
   env, ctx);
 const post = (path, fields, headers = {}) => worker.fetch(new Request(`${ORIGIN}${path}`, { method: 'POST',
@@ -119,7 +124,7 @@ function status(cid, request, over = {}) {
 test('the agent channel: the intake tools reach K3 on the backup login; others are refused before it', async () => {
   assert.deepEqual(INTAKE_TOOLS, ['agent_roots', 'agent_run_requests', 'agent_intake_progress', 'agent_source_register',
     'agent_native_export_record', 'agent_native_source_register', 'agent_report_exception', 'agent_parse_source',
-    'agent_derived_register', 'agent_container_close', 'agent_setup', 'agent_desk_next', 'agent_desk_ack']);
+    'agent_derived_register', 'agent_container_close', 'agent_setup', 'agent_desk_next', 'agent_desk_ack', 'agent_mail']);
   for (const path of ['agent_intake', 'tfai_bk.agent_intake', 'agent_roots/x', 'intake_request']) {
     assert.deepEqual((await agent('agent_roots', {}, { path })).body, { ok: false, code: 'E-AGENT-TOOL' }, path);
   }
@@ -147,10 +152,10 @@ test('the Inbox view: status from intake_status, untrusted names escaped, button
   assert.equal(res.headers.get('cache-control'), 'no-store');
   const html = await res.text();
   assert.ok(html.includes('CO-A &lt;Synthetic&gt;') && html.includes('&lt;img src=x onerror=alert(1)&gt;.pdf'));
-  assert.ok(!html.includes('<img'));
-  assert.ok(html.includes('Not registered yet') && html.includes('drive_root_request'));
+  assert.ok(!html.includes('<img src=x'));
+  assert.ok(html.includes('Not connected yet') && html.includes('action="/app/inbox/folder"'));
   const inputs = [...html.slice(html.indexOf('<div class="body">')).matchAll(/<input ([^>]*)>/g)].map((x) => x[1]);
-  assert.ok(inputs.length > 0 && inputs.every((i) => /^type="hidden" /.test(i)), inputs.join('\n'));
+  assert.ok(inputs.length > 0 && inputs.filter((i) => !/^type="hidden" /.test(i)).join() === inputs.find((i) => i.includes('id="inbox-link"')), inputs.join('\n'));
   assert.ok(html.includes('action="/app/intake/cancel"') && !html.includes('action="/app/intake/request"'));
   assert.ok(!html.includes('/app/intake/bind'));  // already bound
   // another company's page or a page of a company the user does not own: not found, no intake call
@@ -199,7 +204,7 @@ test('Process Inbox: intake_request with entry PROCESS_INBOX, then a wake-up who
   assert.equal(appCalls.length, before);
   const res = await post('/app/intake/request', { company_id: FX.b.cid });
   assert.equal(res.status, 200);
-  assert.ok((await res.text()).includes('registers the Inbox files'));
+  assert.ok((await res.text()).includes('The Inbox is being processed.'));
   assert.deepEqual(await settled(), ['FAILED']);
   assert.equal(sent.length, 2);
   assert.equal(sent[1].url, URL_A);
@@ -208,7 +213,7 @@ test('Process Inbox: intake_request with entry PROCESS_INBOX, then a wake-up who
     : { ok: false, code: 'E-INTAKE-NO-AGENT' });
   const refused = await post('/app/intake/request', { company_id: FX.b.cid });
   assert.equal(refused.status, 409);
-  assert.ok((await refused.text()).includes('no automation agent is bound to this company yet (E-INTAKE-NO-AGENT)'));
+  assert.ok((await refused.text()).includes('no automation agent is connected to this company yet'));
   assert.deepEqual(await settled(), []);
 });
 
@@ -258,7 +263,7 @@ test('a run: a company-scope intake tool needs the company header equal to the b
   assert.deepEqual(new Set(runs.body.result.requests.map((r) => r.request_id)), new Set([FX.a.req, FX.b.req]));
   const res = await agent('agent_intake_progress', body, { company: FX.a.cid });
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.deepEqual(res.body.result.items, [{ file_id: 'synthFile0001', revision: 'r1', state: 'PENDING' }]);
+  assert.deepEqual(res.body.result.items, [{ file_id: 'synthFile0001', revision: 'r1', state: 'HELD' }]);
 });
 
 test('the Worker fetches only an Apps Script web-app URL, follows no redirect and never throws', async () => {
@@ -329,14 +334,14 @@ test('the Inbox view of an unbound company offers the set-up only; of a refusal,
     wake_due: false, setup: { request_id: FX.a.req, state: 'DONE', process_now: false, ...x } }, CSRF, FX.a.cid).body;
   const ask = setup({ result: { state: 'CHOOSE', folders: [], choices: [{ folder_id: 'synthFolder0001', name: 'Old <Books>' }] } });
   assert.ok(ask.includes('Use Old &lt;Books&gt;') && ask.includes('value="synthFolder0001"') && ask.includes('name="new_folders" value="true"'));
-  assert.ok(setup({ result: { state: 'REFUSED', code: 'E-ROOT-OVERLAP', folders: [] } }).includes('(E-ROOT-OVERLAP)'));
-  assert.ok(setup({ result: { state: 'CHOOSE', folders: [], choices: [] } }).includes('>Make new folders<'));
-  assert.ok(setup({ result: {} }).includes('its script is older than this step'));
+  assert.ok(setup({ result: { state: 'REFUSED', code: 'E-ROOT-OVERLAP', folders: [] } }).includes('The folders were found, but not accepted.'));
+  assert.ok(setup({ result: { state: 'CHOOSE', folders: [], choices: [] } }).includes('>Create new folders<'));
+  assert.ok(setup({ result: {} }).includes('its script is out of date'));
   assert.ok(!setup({ state: 'RUNNING', result: {} }).includes('/app/intake/setup'));
   assert.ok(unbound.body.includes('/app/intake/setup') && !unbound.body.includes('/app/intake/request'));
   const refused = inboxHtml({ ok: false, code: 'E-COMPANY-FROZEN' }, CSRF, FX.a.cid, 'CO-A');
   assert.equal(refused.status, 409);
-  assert.ok(refused.body.includes('(E-COMPANY-FROZEN)'));
+  assert.ok(refused.body.includes('a reset, archive or deletion request holds the company'));
   const done = inboxHtml(status(FX.a.cid, FX.a.req, { request: { ...status(FX.a.cid, FX.a.req).request,
     state: 'DONE' } }), CSRF, FX.a.cid, 'CO-A');
   assert.ok(done.body.includes('/app/intake/request') && !done.body.includes('/app/intake/cancel'));
@@ -356,8 +361,9 @@ test('OD-113: the documents of an intake stand under their year and folder, each
   const groups = [...html.matchAll(/<details class="group"( open)?>([^]*?)<\/details>/g)].map((m) => ({ open: !!m[1], html: m[2] }));
   assert.equal(groups.length, 6);
   // the newest year first, then the folders without a year in the name, the Inbox itself at the front of those
-  assert.deepEqual([...html.matchAll(/<h3[^>]*>([^<]*)<\/h3>|<b[^>]*>([^<]*)<\/b><span/g)].map((m) => m[1] ?? m[2]),
-    ['2026', '25-Banking', '28 &lt;Costs&gt;', '2025', '25-Banking', 'No year in the folder name', 'Directly in the Inbox', 'Misc', 'Misc/a/b/c/d/e']);
+  const run = html.slice(html.indexOf('<details class="run"'));
+  assert.deepEqual([...run.matchAll(/<h3[^>]*>([^<]*)<\/h3>|<b[^>]*>([^<]*)<\/b><span/g)].map((m) => m[1] ?? m[2]),
+    ['2026', '25-Banking', '28 &lt;Costs&gt;', '2025', '25-Banking', 'No year in the folder name', 'Directly in the Inbox', 'Misc', 'Misc/a/b/c/d/e', 'Folders in Google Drive']);
   for (const i of items) assert.equal(groups.filter((g) => g.html.includes(`>${i.name}<`)).length, 1, i.name);
   assert.ok(groups[0].html.includes('may.pdf') && groups[0].html.includes('june.pdf') && !groups[0].html.includes('old.pdf') && groups[2].html.includes('old.pdf'));
   assert.ok(groups[0].html.includes('Bank and card statements') && groups[0].html.includes('2 files, 2 registered, 0 refused or failed'));

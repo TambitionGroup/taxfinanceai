@@ -12,7 +12,7 @@ KINDS = {
     "Timesheet-payroll": "TIMESHEET_PAYROLL", "Corporation": "CORPORATION", "CPA-report": "CPA_REPORT", "CRA-report": "CRA_REPORT",
     "24-CPA-Worksheets": "CPA_REPORT", "29-CRA-Notices": "CRA_REPORT", "25-Corporation-Documents": "CORPORATION",
     "25-Tax-Form": "TAX_SLIP", "Tax Slips": "TAX_SLIP",
-    "CRA": None, "bank": None, "invoices": None, "bankings misc": None, "": None, "2026": None,
+    "CRA": "CRA_REPORT", "bank": None, "invoices": None, "bankings misc": None, "": None, "2026": None,
 }
 
 
@@ -66,4 +66,4 @@ def test_the_release_goes_back_and_forward_with_the_functions_unchanged(fo):
     assert _head(fo) == 45 and fo.sql(col) == [(0,)]
     assert not [r for r in _functions(fo) if r[0].startswith(("tfai_intake_folder", "tfai_folder_hint", "tfai_source_folder"))]
     fo.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(fo) == 61 and _functions(fo) == here and fo.sql(text) == [(said,)]
+    assert _head(fo) == 62 and _functions(fo) == here and fo.sql(text) == [(said,)]

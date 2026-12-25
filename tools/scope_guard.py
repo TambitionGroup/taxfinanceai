@@ -295,6 +295,7 @@ def js_surface(name: str, src: str) -> dict:
     outbound: list[str] = []
     imports: list[str] = []
     egress = None
+    suffixes = None
     forbidden_patterns = None
 
     # names bound to a request path: const|let|var NAME = <expression ending in .pathname>;
@@ -418,7 +419,7 @@ def js_surface(name: str, src: str) -> dict:
                 j += 1
             if at(j).kind == "str":
                 imports.append(f"{at(j).value}: re-export")
-        if v in ("EGRESS_ORIGINS", "FORBIDDEN_HOST_PATTERNS") and _isp(at(k + 1), "=") and name == EGRESS_JS:
+        if v in ("EGRESS_ORIGINS", "EGRESS_SUFFIXES", "FORBIDDEN_HOST_PATTERNS") and _isp(at(k + 1), "=") and name == EGRESS_JS:
             j, found = k + 2, []
             while j < n and not _isp(toks[j], ";"):
                 if toks[j].kind == "str":
@@ -428,6 +429,8 @@ def js_surface(name: str, src: str) -> dict:
                 j += 1
             if v == "EGRESS_ORIGINS":
                 egress = found
+            elif v == "EGRESS_SUFFIXES":
+                suffixes = found
             else:
                 forbidden_patterns = found
     for k, t in enumerate(toks):
@@ -439,7 +442,7 @@ def js_surface(name: str, src: str) -> dict:
     surface = {"literals": literals, "path_reads": sorted(path_reads), "outbound": sorted(outbound),
                "imports": sorted(imports), "names": dict(sorted(names.items()))}
     return {"routes": routes, "handlers": handlers, "hosts": hosts, "egress": egress, "unknown": unknown,
-            "surface": surface, "forbidden": forbidden_patterns}
+            "surface": surface, "forbidden": forbidden_patterns, "suffixes": suffixes}
 
 
 def _worker_files(root: Path) -> list[Path]:
@@ -455,6 +458,7 @@ def worker_analysis(root: Path) -> dict:
     unknown: list[str] = []
     surface: dict[str, dict] = {}
     egress = None
+    suffixes = None
     forbidden_patterns = None
     for f in _worker_files(root):
         rel = f.relative_to(root / WORKER_SRC).as_posix()
@@ -468,7 +472,7 @@ def worker_analysis(root: Path) -> dict:
         jobs |= {f"worker-{h}:{rel}" for h in a["handlers"]}
         surface[rel] = a["surface"]
         if rel == EGRESS_JS:
-            egress, forbidden_patterns = a["egress"], a["forbidden"]
+            egress, suffixes, forbidden_patterns = a["egress"], a["suffixes"], a["forbidden"]
     conf = root / "worker" / "wrangler.toml"
     if conf.exists():
         cfg = tomllib.loads(conf.read_text(encoding="utf-8"))
@@ -479,7 +483,7 @@ def worker_analysis(root: Path) -> dict:
     if pkg.exists():
         surface["package.json"] = {"dependencies": json.loads(pkg.read_text(encoding="utf-8")).get("dependencies", {})}
     return {"routes": routes, "jobs": jobs, "hosts": hosts, "unknown": unknown, "surface": surface,
-            "egress": egress, "forbidden": forbidden_patterns}
+            "egress": egress, "suffixes": suffixes, "forbidden": forbidden_patterns}
 
 
 # ---------------------------------------------------------------------------------------------- the Apps Script agent
@@ -764,6 +768,7 @@ def collect(root: Path, tools: list[tuple[str, bool]], harness: set[str]) -> dic
         "worker_unknown": w["unknown"],
         "worker_surface": w["surface"],
         "worker_egress": w["egress"],
+        "worker_suffixes": w["suffixes"],
         "agent_unknown": ag["unknown"],
         "agent_surface": ag["surface"],
         "product_network": product_network(root),
@@ -871,6 +876,15 @@ def _closed_surfaces(inv: dict, reg: dict, allow: set[str], deny: list) -> list[
     if inv["worker_egress"] != egress.get("worker_origins"):
         problems.append(f"worker egress allowlist {inv['worker_egress']} differs from the registry "
                         f"{egress.get('worker_origins')}")
+    # Owner order of 2026-12-25: the push services that give each region its own host under one domain
+    if (inv.get("worker_suffixes") or []) != egress.get("worker_suffixes", []):
+        problems.append(f"worker egress suffixes {inv['worker_suffixes']} differ from the registry "
+                        f"{egress.get('worker_suffixes')}")
+    for s in egress.get("worker_suffixes", []):
+        if not re.fullmatch(r"(\.[a-z0-9-]+){3,}", s) or f"*{s}" not in allow:
+            problems.append(f"worker egress suffix {s!r} is not a subdomain on the host allowlist (*{s})")
+        if any(d.search("x" + s) for d in deny):
+            problems.append(f"worker egress suffix {s} is of a filing, ledger or payment service")
     operator_hosts = sorted(set().union(*(set(e.get("hosts", [])) for e in reg["operator_commands"].values())))
     if inv["operator_egress"] != operator_hosts:
         problems.append(f"operator egress allowlist {inv['operator_egress']} differs from the hosts declared for the "

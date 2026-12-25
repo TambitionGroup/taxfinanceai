@@ -6,6 +6,7 @@ import { egressFetch, guardedFetch } from './egress.js';
 import { googleIdentity, googleRedirect } from './google.js';
 import { sendWake } from './intake.js';
 import { localize } from './lang.js';
+import { PUSH_SECRET, pushKey, sendPush } from './push.js';
 import { frame, icon } from './look.js';
 import { handleMcp } from './mcp.js';
 import { sealer } from './sin.js';
@@ -34,7 +35,7 @@ function pageIn(lang, title, body, headers = new Headers(), status = 200, formAc
   headers.set('cache-control', 'no-store');
   headers.set('x-frame-options', 'DENY');
   headers.set('content-security-policy', "default-src 'none'; style-src 'self'; font-src 'self'; "
-    + `img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action ${formAction}`);
+    + `img-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action ${formAction}`);
   // OD-078: the look of every page; OD-110: its language (no buttons here: a press would leave the sign-in)
   return new Response(localize(frame(title, body, { lang }), lang), { status, headers });
 }
@@ -47,6 +48,8 @@ function redirect(location, headers = new Headers()) {
 
 const jsonResponse = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
+// after these steps of the agent there may be new files of an Inbox
+const NEWS_OF_AGENT = new Set(['agent_intake_progress']);
 const HEALTH_TTL_MS = 60_000;  // H-03: readiness only may be cached
 
 // deps: { query(env) -> (text, params) => rows, backupQuery(env) -> (text, params, opts) => rows | null, fetch, now }
@@ -63,7 +66,14 @@ export function createWorker(deps = {}) {
   // the response (ctx.waitUntil). The handlers receive only this function, never the login's connection string; it is
   // kept per request, keyed by the handlers' environment object.
   const wakers = new WeakMap();
-  function waker(ownEnv, ctx) {
+  // Owner order of 2026-12-25: the notifications on the users' devices, after the response; the key goes to push.js only
+  const notify = (ownEnv, ctx, origin) => {
+    if (!ownEnv?.[PUSH_SECRET] || !origin) return undefined;
+    const done = sendPush({ query: makeBackupQuery(ownEnv), binding: bindingOf(ownEnv), key: ownEnv[PUSH_SECRET], subject: origin, fetchImpl, now });
+    if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(done);
+    return done;
+  };
+  function waker(ownEnv, ctx, origin) {
     let query;
     let woken = false;
     const wake = (requestId) => {
@@ -74,7 +84,12 @@ export function createWorker(deps = {}) {
       if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(done);
       return done;
     };
-    wake.desk = () => (woken ? undefined : wake(null));  // WP-12: log lines, requirements and reports; one wake-up is enough
+    // after a change: the agent's desk (WP-12: log lines, requirements, reports, shares, reminders), one wake-up is enough, and
+    // the notifications
+    wake.desk = () => {
+      notify(ownEnv, ctx, origin);
+      return woken ? undefined : wake(null);
+    };
     return wake;
   }
   let provider;
@@ -183,14 +198,14 @@ export function createWorker(deps = {}) {
         if (!s.ok && s.code === 'E-SIGNIN-UNBOUND') {
           // H-05: the person sees their own Google subject; the Owner binds it with tfai_identity_bind
           return page('Not linked yet', '<p>This Google account is not linked to a TaxFinanceAI account yet.</p>'
-            + '<p>Give this identifier and your e-mail address to the Owner of TaxFinanceAI, then sign in again:</p>'
+            + '<p>Send this number and your e-mail address to your CPA. Sign in again when your access is confirmed.</p>'
             + `<p><code>${escapeHtml(id.subject)}</code></p>`, resumed.headers, 403);
         }
         if (!s.ok && (s.code === 'E-BINDING-MISMATCH' || s.code === 'E-MAINTENANCE')) {
           return page('Unavailable', '<p>TaxFinanceAI is being updated. Try again later.</p>', resumed.headers, 503);
         }
         if (!s.ok) {
-          return page('Sign-in refused', `<p>This Google account is not linked to a TaxFinanceAI account (${escapeHtml(s.code)}).</p>`,
+          return page('Sign-in refused', s.code === 'E-CLIENT-NO-AI' ? '<p>AI assistants can be connected by the CPA only. Please use the web app.</p>' : '<p>This Google account has no access to TaxFinanceAI.</p>',
             resumed.headers, 403);
         }
         const done = await oauth.completeAuthorization({ request: resumed.request, userId: String(s.user_id),
@@ -223,16 +238,21 @@ export function createWorker(deps = {}) {
     async fetch(request, workerEnv, ctx) {
       const path = new URL(request.url).pathname;
       // WP-09a (BDR §2): the backup module alone receives the backup login's connection string
-      if (path.startsWith('/agent/v1/')) return handleAgent(request, workerEnv, { query: makeBackupQuery(workerEnv) });
+      const origin = workerEnv.PUBLIC_ORIGIN || new URL(request.url).origin;
+      if (path.startsWith('/agent/v1/')) {
+        const res = await handleAgent(request, workerEnv, { query: makeBackupQuery(workerEnv), origin });
+        if (res.status === 200 && NEWS_OF_AGENT.has(path.slice('/agent/v1/'.length))) notify(workerEnv, ctx, origin);
+        return res;
+      }
       const env = withoutBackupSecret(workerEnv);
-      wakers.set(env, waker(workerEnv, ctx));
-      const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
+      wakers.set(env, waker(workerEnv, ctx, origin));
       provider ??= build(origin);
       if (path === '/app' || path.startsWith('/app/')) {
         try {
           const res = await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env),
             seal: sealer(workerEnv),  // WP-14: the page can encrypt an employee's number, not open one
-            sync: () => calendar(workerEnv).sync('USER') });  // WP-11: "Sync now"
+            sync: () => calendar(workerEnv).sync('USER'),  // WP-11: "Sync now"
+            notifyKey: pushKey(workerEnv[PUSH_SECRET])?.publicKey ?? null });
           if (request.method === 'POST' && res.status < 400) wakers.get(env).desk();
           return res;
         } catch {
@@ -249,7 +269,7 @@ export function createWorker(deps = {}) {
       const job = calendar(workerEnv);
       await job.tick();
       await job.sync('DAILY');
-      await waker(workerEnv, ctx).desk();
+      await waker(workerEnv, ctx, workerEnv.PUBLIC_ORIGIN).desk();
     },
   };
 }

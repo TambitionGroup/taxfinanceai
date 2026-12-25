@@ -11,10 +11,12 @@ import { gstLabels, gstRefusal } from '../src/gst_view.js';
 import { registerLabels, registerRefusal } from '../src/register_view.js';
 import { cpaLabels, cpaRefusal } from '../src/cpa_view.js';
 import { taskLabels, taskRefusal } from '../src/task_view.js';
+import { logLabels } from '../src/log_view.js';
 import { calendarLabels, calendarRefusal } from '../src/calendar_view.js';
 import { invoiceLabels, invoiceRefusal } from '../src/invoice_view.js';
 import { payrollLabels, payrollRefusal } from '../src/payroll_view.js';
 import { settingsCheck } from '../src/settings_check.js';
+import { readFileSync, readdirSync } from 'node:fs';
 import { untranslated } from './chinese.mjs';
 
 test('the language is the button pressed, else the first language of the browser, else English', () => {
@@ -23,19 +25,19 @@ test('the language is the button pressed, else the first language of the browser
 });
 
 test('an entry keeps the data of its text, and a text without an entry stays whole', () => {
-  const t = makeTranslator({ 'Version {n1}: {w1}.': '第 {n1} 版：{w1}。', saved: '已保存', lost: '丢失', '{n1} of {n2} done': '{n2} 中 {n1}', 'Hello {v1}': '你好 {v1}' });
+  const t = makeTranslator({ 'Version {n1}: {w1}.': '第 {n1} 版：{w1}。', saved: '已保存', lost: '丢失', '{n1} of {n2} done': '{n2} 中 {n1}', 'Hello {v1}': '您好 {v1}' });
   assert.equal(t('Version 3: saved.'), '第 3 版：已保存。');
   assert.equal(t('Version 3: saved, lost.'), '第 3 版：已保存、丢失。');
   assert.equal(t('Version 3: unknown.'), null, 'never half of each language');
   assert.equal(t('2 of 1,150.00 done'), '1,150.00 中 2');
-  assert.equal(t('Hello $& {n1}'), '你好 $& {n1}', 'data is never read as a pattern');
+  assert.equal(t('Hello $& {n1}'), '您好 $& {n1}', 'data is never read as a pattern');
 });
 
 test('a page in Chinese keeps names, codes, hidden values and scripts, and gains no markup', () => {
   const html = '<title>Home</title><h1 translate="no">Home</h1><p>Home</p><code>Home</code><input type="hidden" name="Home" value="Home"><input placeholder="Your question">'
     + '<p translate="no">Home <b>Home</b></p><p>Accepted, &lt;img src=x&gt;.</p><a title="Home">Leave it for now</a><script>Home</script><p>F-010: &lt;b&gt;</p>';
   assert.equal(localize(html, 'en'), html);
-  assert.equal(localize(html, 'zh'), '<title>首页</title><h1 translate="no">Home</h1><p>首页</p><code>Home</code><input type="hidden" name="Home" value="Home"><input placeholder="你的问题">'
+  assert.equal(localize(html, 'zh'), '<title>首页</title><h1 translate="no">Home</h1><p>首页</p><code>Home</code><input type="hidden" name="Home" value="Home"><input placeholder="您的问题">'
     + '<p translate="no">Home <b>Home</b></p><p>Accepted, &lt;img src=x&gt;.</p><a title="首页">先放一放</a><script>Home</script><p>F-010：&lt;b&gt;</p>');
   const v = localize('<p>Activated: x</p><p>The set-up ended with &lt;script&gt;&amp;.</p>', 'zh');
   assert.ok(v.includes('&lt;script&gt;&amp;') && !v.includes('<script>'), v);
@@ -62,16 +64,36 @@ test('every message of the forms has its Chinese in the browser too', () => {
   new Function(`return () => { ${formsScript()} }`);  // it parses
 });
 
+test('every title of a report has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  const dir = new URL('../../banking/sql/', import.meta.url);
+  const titles = new Set(readdirSync(dir).filter((f) => !f.includes('reverse')).flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/\('[A-Z0-9_]+', '[0-9]*', '([^']+)', '(?:[0-9]{2}-|\/)/g)].map((x) => x[1])));
+  assert.ok(titles.size > 30, String(titles.size));
+  assert.deepEqual([...titles].filter((x) => t(x) === null), []);
+});
+
 test('the frame has both language buttons, each in its own language, and one language at a time', () => {
   for (const lang of ['en', 'zh']) {
     const html = localize(frame('Settings', '<p>Home</p>', { csrf: 'c', lang, view: 'settings', here: '/app/', look: '1' }), lang);
     assert.ok(html.includes(`<html lang="${LANGS[lang][1]}">`));
     assert.deepEqual([...html.matchAll(/name="lang" value="(\w+)" lang="[\w-]+" aria-pressed="(\w+)"/g)].map((m) => m.slice(1)), [['en', String(lang === 'en')], ['zh', String(lang === 'zh')]]);
-    assert.ok(html.includes('English') && html.includes('简体中文'));
+    assert.ok(html.includes('English') && html.includes('中文'));
     assert.equal(html.includes('>首页<') || html.includes('首页</p>'), lang === 'zh');
     assert.equal(html.includes('/app/assets/zh.js'), lang === 'zh');
     for (const l of Object.values(LOOKS)) assert.equal(html.includes(l.name), lang === 'en', l.name);
   }
+});
+
+test('every label of every view has its Chinese', async () => {
+  const t = makeTranslator(ZH);
+  let n = 0;
+  for (const f of readdirSync(new URL('../src/', import.meta.url)).filter((x) => /^(web|look|.*_view)\.js$/.test(x))) {
+    for (const [name, of] of Object.entries(await import(`../src/${f}`)).filter(([k]) => k.endsWith('Labels'))) {
+      assert.deepEqual(of().filter((x) => typeof x === 'string' && t(x) === null), [], `${f} ${name}`);
+      n += 1;
+    }
+  }
+  assert.ok(n >= 19, String(n));
 });
 
 test('every label and every refusal of the Payroll pages has its Chinese, with its details', () => {
@@ -144,6 +166,7 @@ test('every label and every refusal of the CPA page has its Chinese', () => {
 test('every label and every refusal of the page AI tasks has its Chinese', () => {
   const t = makeTranslator(ZH);
   assert.deepEqual(taskLabels().filter((x) => t(x) === null), []);
+  assert.deepEqual(logLabels().filter((x) => t(x) === null), []);
   for (const r of [{ code: 'E-TASK-STALE', reason: 'VERSION' }, { code: 'E-TASK-STALE', reason: 'TIMED_OUT' }, { code: 'E-BUDGET', reason: 'RETRIES' }, { code: 'E-INPUT-TEXT', field: 'evidence' }, { code: 'E-SKILL-TEST' }, { code: 'E-VER-STALE' }, { code: 'E-COMPANY-ARCHIVED' }]) {
     const zh = t(`Not done: ${taskRefusal(r)}.`);
     assert.ok(zh && !/[a-z]{3}/.test(zh), `${taskRefusal(r)} -> ${zh}`);

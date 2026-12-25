@@ -54,8 +54,9 @@ export function answer(key, text, { c, d, list, x }) {
   const go = (href, label, ic) => `<div class="row"><a class="button quiet" href="${href}">${icon(ic)}${label}</a></div>`;
   const k = key === 'free' ? ruleOf(text) : key;
   if (k === 'waiting') {
-    return list.length ? turn(`${list.length} ${plural(list.length, 'thing waits', 'things wait')} for you.`,
-      `<ol>${list.map((m) => `<li><a href="/app/?company=${cid}&amp;on=${e(m.key)}">${e(m.title)}</a></li>`).join('')}</ol>`) : turn('Nothing waits for you.');
+    const mine = list.filter((m) => m.mine !== false);
+    return mine.length ? turn(`${mine.length} ${plural(mine.length, 'thing waits', 'things wait')} for you.`,
+      `<ol>${mine.map((m) => `<li><a href="/app/?company=${cid}&amp;on=${e(m.key)}">${e(m.title)}</a></li>`).join('')}</ol>`) : turn('Nothing waits for you.');
   }
   if (k === 'month') {
     const n = String(monthOf(text)).padStart(2, '0');
@@ -70,7 +71,7 @@ export function answer(key, text, { c, d, list, x }) {
   }
   if (k === 'balances') {
     return d.accounts.length ? turn('The closing balances of the last statements:', `${accountsHtml(d.accounts)}<p>These are the balances printed on the statements, not the balances of today.</p>`)
-      : turn('No account yet. Your AI assistant registers them from the statements.');
+      : turn('No account yet. Accounts are registered from the statements.');
   }
   if (k === 'documents') return d.docs.latest.length ? turn('The latest documents:', documentsHtml(d.docs)) : turn('No document yet.');
   if (k === 'problems') {
@@ -89,14 +90,15 @@ export function answer(key, text, { c, d, list, x }) {
       : turn('No backup yet.', '<p>One is made every night once there is something to keep.</p>');
   }
   if (k === 'add') {
-    return turn('Put it into the Inbox folder of this company in Google Drive.', '<p>A PDF or a picture is fine. Then press Process Inbox; I register it and keep a verified copy.</p>'
+    return turn('Put it into the Inbox folder of this company in Google Drive.', '<p>A PDF or a picture is fine. The CPA reviews each file; an accepted file is copied to the folder Processed and read.</p>'
       + go(`${at}/inbox`, 'Open the Inbox page', 'inbox'));
   }
   if (k === 'company') {
-    return turn('Your AI assistant creates it; I then ask you for its settings here.', handover('Create a new company in TaxFinanceAI. Ask me for its legal name.'));
+    return d.client ? turn('The CPA adds a company.') : turn('Add it on the page Clients.', go('/app/clients', 'Open the page Clients', 'clients'));
   }
   if (k === 'safe') {
     return turn('Never.', '<p>I read, compare and propose. I never pay, never post to your ledger and never file a return. Nothing counts before you confirm it.</p>');
   }
-  return turn('I have no rule for that question.', `<p>Your AI assistant can look into your records and answer it. Give it these words:</p>${handover(`${c.legal_name} (TaxFinanceAI): ${text}`, true)}`);
+  if (d.client) return turn('This question cannot be answered from the records shown here.', '<p>Please ask your CPA.</p>');
+  return turn('This question cannot be answered from the records shown here.', `<p>Your AI assistant can look into your records and answer it. Give it these words:</p>${handover(`${c.legal_name} (TaxFinanceAI): ${text}`, true)}`);
 }

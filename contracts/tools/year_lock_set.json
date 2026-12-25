@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:year_lock_set",
+ "title": "year_lock_set",
+ "description": "Lock a fiscal year (act LOCK) after its return is filed and the notice of the CRA is reviewed: no record of that year is added or changed any more. act UNLOCK needs the reason in note.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "act": {
+   "type": "string"
+  },
+  "note": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

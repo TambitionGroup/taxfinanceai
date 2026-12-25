@@ -48,18 +48,15 @@ async function send(text, action, change = (f) => f, status = 200, name = 'costs
 const put = (values) => (f) => f.map(([k, v]) => [k, k in values ? values[k] : v]);
 const said = (t) => unescape(t.match(/<p class="notice[^>]*>([^<]*)/)?.[1] ?? '');
 
-// the inputs of a table have one name: `rows` fills them in their order
-const table = (names, rows) => (f) => { const n = {}; return f.map(([k, v]) => { if (!names.includes(k)) return [k, v]; n[k] = (n[k] ?? -1) + 1; return [k, rows[n[k]]?.[names.indexOf(k)] ?? v]; }); };
-
-test('a refusal is said in words, with the line of a table and its code', () => {
-  assert.equal(costRefusal({ code: 'E-INPUT-NUMBER', field: 'areas', row: 2 }), 'this number is not right: areas of the home (line 2) (E-INPUT-NUMBER)');
+test('a refusal is said in words, with the line of a table', () => {
+  assert.equal(costRefusal({ code: 'E-INPUT-NUMBER', field: 'areas', row: 2 }), 'this number is not right: areas of the home (line 2)');
   assert.match(costRefusal(undefined), /E-UNAVAILABLE/);
 });
 
 test('before anything is set the page asks for the home and the vehicle; the menu leads to it', async () => {
   let t = await page();
   assert.ok(t.includes(`href="/app/c/${FX.a}/costs" aria-current="page"`) && t.includes('Fiscal year 2026') && t.includes('were not checked yet'));
-  assert.ok(t.includes('Nothing is said about the home yet.') && t.includes('Nothing is said about the vehicle yet.') && t.includes('$0.73') && t.includes('kilometres or miles is not said'));
+  assert.ok(t.includes('No confirmed areas yet.') && t.includes('Nothing is said about the vehicle yet.') && t.includes('$0.73') && t.includes('kilometres or miles is not said'));
   t = await send(t, 'check');
   assert.match(said(t), /^Checked: 8 invoices, \d+ open problems\.$/);
   t = await page('?side=EXPENSE&year=2026', 200, 'invoices');
@@ -69,13 +66,13 @@ test('before anything is set the page asks for the home and the vehicle; the men
 
 test('the home is set with its areas, its rent and the kinds of cost', async () => {
   let t = await page();
-  const areas = table(['area_name', 'area_size', 'area_use', 'area_percent'], [['Office', '150', 'BUSINESS', ''], ['Den', 'wide', 'SHARED', '50'], ['Living rooms', '600', 'PERSONAL', '']]);
-  const rest = put({ landlord: 'Birchgrove Properties', amount: '2,000.00', day: '1', 'in:WATER': 'yes', 'kind:INTERNET': '50', 'account:RENT': '5600', 'account:ELECTRICITY': '5610', 'account:INTERNET': '5620', names: 'Sam Example', effective_from: '2026-01-01', reason: 'Areas as measured' });
-  t = await send(t, 'office', (f) => rest(areas(f)), 409);
-  assert.equal(said(t), 'Not done: this number is not right: areas of the home (line 2) (E-INPUT-NUMBER).');
-  t = await send(t, 'office', (f) => rest(table(['area_size'], [['150'], ['250'], ['600']])(areas(f))));
+  t = await send(t, 'area', put({ business_area: 'wide', total_area: '1,000' }), 409);
+  assert.equal(said(t), 'Not done: this number is not right: area of the office.');
+  t = await send(await page(), 'area', put({ business_area: '275', total_area: '1,000' }));
+  assert.equal(said(t), 'The areas are saved. The business share is 27.5%.');
+  t = await send(t, 'office', put({ landlord: 'Birchgrove Properties', amount: '2,000.00', day: '1', 'in:WATER': 'yes', 'kind:INTERNET': '50', 'account:RENT': '5600', 'account:ELECTRICITY': '5610', 'account:INTERNET': '5620', names: 'Sam Example', effective_from: '2026-01-01', reason: 'As the lease says' }));
   assert.equal(said(t), 'The home is saved: 27.5% is business. Check the costs again.');
-  assert.ok(t.includes('<dd>27.5%</dd>') && t.includes('value="Living rooms"') && t.includes('value="2000.00"') && t.includes('2,000.00'));
+  assert.ok(t.includes('<dd>27.5%</dd>') && t.includes('value="Rest of the home"') && t.includes('value="2000.00"') && t.includes('2,000.00'));
 });
 
 test('the form of a home that is set sends the same again', async () => {
@@ -87,7 +84,7 @@ test('the vehicle is set, and the report is read with the unit the user gives', 
   let t = await send(await page(), 'vehicle', put({ description: 'Own car', names: 'Sam Example', 'account:ALLOWANCE': '5700', 'account:TOLL': '5710', 'account:PARKING': '5710', effective_from: '2026-01-01', reason: 'The car is in the own name' }));
   assert.equal(said(t), 'The vehicle is saved. Check the costs again.');
   t = await send(t, 'mileage', put({ reason: 'Nothing given' }), 409);
-  assert.match(said(t), /still cannot be read.*E-MILEAGE/);
+  assert.match(said(t), /the report cannot be read; check the unit/);
   t = await send(t, 'mileage', put({ unit: 'KM', reason: 'The app is set to kilometres' }));
   assert.equal(said(t), 'The report is read: 9 trips. Check the costs again.');
   // 1,200 km at 73 cents in January; the step at 5,000 km lies in April; June waits for its trip
@@ -130,11 +127,11 @@ test('OD-115: Home shows the same sums as this page for one fiscal year, and eac
   assert.ok(shown('office') > 0 && shown('vehicle') > 0);
   // every button of the six areas, as the browser sends it
   const texts = {};
-  for (const [name, action] of [['costs', 'check'], ['invoices', 'check'], ['cpa', 'package'], ['registers', 'report']]) texts[name] = said(await send(await home('&end=2026-12-31'), action, undefined, 200, name));
+  for (const [name, action] of [['costs', 'check'], ['check', 'invoices'], ['cpa', 'package'], ['papers', 'generate']]) texts[name] = said(await send(await home('&end=2026-12-31'), action, undefined, name === 'papers' ? 409 : 200, name));
   assert.match(texts.costs, /^Checked: \d+ invoices/);
-  assert.match(texts.invoices, /^Checked: \d+ invoices/);
+  assert.match(texts.check, /^Check completed\. Records compared: \d+\. Differences: \d+\.$/);
   assert.equal(texts.cpa, 'The CPA package is ordered. Every paper is written again where something changed.');
-  assert.match(texts.registers, /^(Reports being written to Google Drive: \d+\.|Nothing changed since the last reports\.)/);
+  assert.equal(texts.papers, 'No automation agent is bound to this company, so nothing can be written to Google Drive.');
   t = await home('&end=2026-12-31');
   assert.ok(!t.includes('action="/app/cpa/package"') && /reports? (is|are) being written|No report of this fiscal year yet/.test(area(t, 'reports')));
   // an address with something else shows the year at the top of the page
