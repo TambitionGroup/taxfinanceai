@@ -44,7 +44,7 @@ if a[0] == "wrangler":
             print("  schedule: 0 10 * * *")
     elif a[1:3] == ["secret", "list"]:
         print(json.dumps([{{"name": "DATABASE_URL", "type": "secret_text"}}] + [{{"name": n, "type": "secret_text"}} for n in
-                         ["SIN_KEY"] if (d / n).exists()]))
+                         ["SIN_KEY", "PUSH_KEY"] if (d / n).exists()]))
     elif a[1:3] == ["secret", "put"]:
         value = sys.stdin.read()
         if (d / "secret_fails").exists():
