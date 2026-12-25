@@ -18,7 +18,7 @@ const FIELD_TEXT = { name: 'name', rate: 'pay rate', sin: 'social insurance numb
 const field = (k) => FIELD_TEXT[k] ?? String(k).replace(/_/g, ' ');
 
 const FINDING = { UNKNOWN_EMPLOYEE: 'the employee code is not the one of this timesheet', WRONG_PERIOD: 'a day outside the pay period', DOUBLE_DAY: 'a day twice',
-  BAD_HOURS: 'hours that are no number, or more than 24 in a day', NOT_EMPLOYED: 'hours before the start or after the end of the employment', MISSING_DAY: 'a day is missing',
+  BAD_HOURS: 'hours that are not a number or are above 24 in a day', NOT_EMPLOYED: 'hours before the start or after the end of the employment', MISSING_DAY: 'a day is missing',
   NO_HOURS: 'no hours at all', OVERTIME: 'the overtime of a week does not follow the 44 hours rule', DUPLICATE: 'an accepted timesheet with other hours exists' };
 const findings = (list) => `<ul>${[...new Map((list ?? []).map((f) => [f.code + (f.code === 'MISSING_DAY' ? '' : f.date ?? ''), f])).values()].map((f) => `<li><span>${e(FINDING[f.code] ?? words(f.code))}</span>`
   + `${f.date ? `, ${e(f.date)}` : ''}${f.detail ? ` <span>(${e(words(f.detail))})</span>` : ''}</li>`).join('')}</ul>`;
@@ -46,9 +46,13 @@ const CODES = {
 export function payrollRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
   const who = r?.employee ?? (Array.isArray(r?.employees) ? r.employees.map((x) => x?.code ?? x).join(', ') : '');
-  const more = [r?.field ? field(r.field) : '', who, r?.holiday, r?.final_until ? `final until ${r.final_until}` : '',
+  // each finding is said once, with all its days
+  const found = new Map();
+  for (const f of Array.isArray(r?.findings) ? r.findings : []) found.set(f.code, (found.get(f.code) ?? new Set()).add(f.date));
+  const by = [...found].map(([k, days]) => [k, [...days].filter(Boolean)]);
+  const more = [r?.field && !by.length ? field(r.field) : '', who, r?.holiday, r?.final_until ? `final until ${r.final_until}` : '',
     r?.min !== undefined && r?.max !== undefined ? `${r.min} to ${r.max}` : '',
-    ...(Array.isArray(r?.findings) ? new Set(r.findings.map((f) => `${FINDING[f.code] ?? f.code}${f.date ? ` ${f.date}` : ''}`)) : [])].filter(Boolean).slice(0, 8);
+    ...by.map(([k, days]) => [FINDING[k] ?? words(k), [...days].join(', ')].filter(Boolean).join(' '))].filter(Boolean).slice(0, 8);
   return `${CODES[code] ?? unknown(code)}${more.length ? `: ${more.join(', ')}` : ''}`;
 }
 

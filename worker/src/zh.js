@@ -437,7 +437,7 @@ export const ZH = {
   'The figure was entered, not copied from a record: no record recomputes it.': '这个数字是填写的，不是从记录复制的：没有记录能重新算出它。', 'The workpaper is exported only after you attest it. Check the figure against the cited records below first.': '您证明之后底稿才能导出。请先对照下面引用的记录核对。', 'Why this figure ({v1}) is right': '为什么这个数字（{v1}）是对的', 'Attest this figure': '证明这个数字', 'The entered figure is attested; the workpaper can be exported with it.': '这个数字已证明，底稿可以带着它导出。', 'The figure was not attested: {w1}.': '数字没有证明：{w1}。',
 
   // ---- reset, archive or delete
-  'Reset: the company keeps its name and Owner; every other record of it is cleared, from a verified backup.': '重置：公司保留名称和主人，其他记录全部清除，之前先有核实过的备份。', 'Archive: nothing is cleared; the company becomes read-only and is hidden from the company list unless shown.': '归档：不清除任何内容；公司变为只读，并从公司列表中隐藏。', "Delete: the company's records are cleared as for a reset, then the company itself is removed.": '删除：像重置一样清除公司的记录，然后移除公司本身。',
+  'Reset: the company keeps its name; every other record of it is cleared after a verified backup.': '重置：公司保留名称，先做好经核实的备份，再清除其他全部记录。', 'Archive: nothing is cleared; the company becomes read-only and is hidden from the company list unless shown.': '归档：不清除任何内容；公司变为只读，并从公司列表中隐藏。', "Delete: the company's records are cleared as for a reset, then the company itself is removed.": '删除：像重置一样清除公司的记录，然后移除公司本身。',
   'waiting for the nightly backup': '等待夜间备份', 'backed up; waiting for the restore verification by the Operator': '已备份，等待管理员做恢复核实', 'restore verified; waiting for your preview and second confirmation': '恢复已核实，等您预览并第二次确认', 'confirmed and carried out': '已确认并执行', 'stopped: the backup was not verified in time or did not verify': '已停止：备份没有及时核实或没有通过', "stopped: the company's data changed after the backup": '已停止：备份后公司的数据有变化',
   'This step needs a sign-in of the last five minutes.': '这一步需要在五分钟内登录过。', 'Daily Log: appended {d1}': '每日日志：{d1} 已加入', 'Daily Log: entry {n1} waits for the backup agent to append it': '每日日志：第 {n1} 条等待备份助手加入', 'Scope': '范围', '{v1} ({w1})': '{v1}（{w1}）', 'Backup due by': '备份期限', 'Snapshot SHA-256': '快照 SHA-256', 'Verification due by': '核实期限', 'Verification record SHA-256': '核实记录 SHA-256', 'Readable copy': '可读副本', '{v1} ({n1} bytes, SHA-256 {v2})': '{v1}（{n1} 字节，SHA-256 {v2}）', 'Preview SHA-256': '预览 SHA-256', 'Confirm by': '确认期限', 'Overdue': '过期', 'yes': '是', 'Code': '代码', 'Reason': '理由',
   'Archived:': '已归档：', 'the company is read-only. Only a deletion can be requested.': '公司只读，只能请求删除。', 'Open request': '进行中的请求', 'The company takes no changes until the request ends.': '请求结束之前，公司不接受任何改动。', 'Show what will be cleared': '看看会清除什么', 'New request': '新请求', 'Scope: this company only. A whole installation is never reset here.': '范围：只限这家公司。这里绝不会重置整个系统。',
@@ -741,7 +741,7 @@ export const ZH = {
   'the employee code is not the one of this timesheet': '员工代码不是这份工时表的',
   'a day outside the pay period': '有一天不在发薪期内',
   'a day twice': '有一天重复',
-  'hours that are no number, or more than 24 in a day': '工时不是数字，或一天超过 24 小时',
+  'hours that are not a number or are above 24 in a day': '工时不是数字，或一天超过 24 小时',
   'hours before the start or after the end of the employment': '工时在入职之前或离职之后',
   'a day is missing': '缺少一天',
   'no hours at all': '完全没有工时',
@@ -1612,6 +1612,7 @@ export const ZH = {
   'Reads the filed return of the CPA and the notices of the CRA, and compares them line by line with the figures here. Letters that were not read yet are given to the AI assistant of the CPA first; compare again after that.':
     '读取 CPA 已报的申报表和 CRA 的通知，逐行与这里的数字核对。还没有读取的来函先交给 CPA 的 AI 助手；读完后请再核对一次。',
   // clients
+  'Empty: no limit': '留空：不限', 'Use this month': '本月使用', 'Use the Inbox folder that the client shared': '使用客户共享的收件箱文件夹',
   'no limit': '不限', 'Last use': '最近使用', 'Folder Processed': '已处理文件夹', 'Ends every open session and stops sharing the folder Processed. All records stay.': '结束所有登录，并停止共享已处理文件夹。所有资料保留。',
   'Each client signs in with one Google address and sees one company. A client has no access to the AI assistants.': '每个客户用一个 Google 邮箱登录，只能看到一家公司。客户不能使用 AI 助手。', 'Google e-mail address': 'Google 邮箱',
   'Used this month / limit': '本月已用 / 上限', 'Used: the sign-ins of this calendar month. At the limit the client cannot sign in until you raise it or the next month begins.': '已用：本月的登录次数。达到上限后客户不能登录，直到您调高上限或进入下个月。',
