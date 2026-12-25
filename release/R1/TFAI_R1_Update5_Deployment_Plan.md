@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-008, revision 0.2 (2026-12-25). 0.2: gate X-0 done; by the Owner's decision of 2026-12-25 04:17 UTC no nightly backup is awaited or checked (gate X-5, step 10); what the update relies on (section 5). Script and release commit as in 0.1 |
-| Status | PREPARED. Not authorized, not executed. It waits for the gate X-6 |
+| Status | DEPLOYED on 2026-12-25 (UTC), not accepted. Authorized by the Owner at 04:24 UTC (revision 0.2, commit `88788e9`); the script ended with `U5_OK` at 04:27 UTC |
 | What it deploys | `d27d071` on main (2026-12-24 21:38 UTC): PR #90 (WP-15: registers and the reports of 50-Corp-Reports), #91 (WP-16: CPA working papers, T2 draft, CPA package, year archive), #92 (WP-07: tasks that one AI assistant hands to the other, work packages), #93 (WP-09b: recovery and its drill), #94 (WP-10: the whole release with one company; the false difference UL-047), #97 (payroll by fiscal year), #96 (Inbox page by subfolder, `30-Processed/<year>`, six areas on Home) and #95 (a requirements document only). Authority for the build: `governance/decisions/TFAI-DEC-R1B-002.md` and `TFAI-DEC-R1B-003.md` |
 | From, to | Schema head 55 to **61**, Worker `a775f8d` to `d27d071` |
 | Procedures used | `release/upgrade.md`; the plan of update 4 (`release/R1/TFAI_R1_Update4_Deployment_Plan.md`) for everything this plan does not change |
@@ -36,7 +36,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 | X-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The authorization X-6 must name this gate |
 | X-4 | Independent review of the pull requests | NOT_EXECUTED. Internal rounds by another Claude model are builder evidence. The authorization X-6 must name it |
 | X-5 | No statement import or other work is being written during the update | The builder tells the operations thread before the commands are given. The part "a nightly backup set made at schema head 55 is COMPLETE" was dropped by the Owner (2026-12-25 04:17 UTC, translated: "Do not test the backup again and again; run the backup after the system is formally live") |
-| X-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | OPEN |
+| X-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | DONE: 2026-12-25 04:24 UTC; it names the missing QA run, rollback rehearsal and independent review |
 
 ## 3. Steps
 
@@ -104,4 +104,12 @@ The full lists are section 3 of the build notes of WP-07, WP-09b, WP-10, WP-15 a
 
 ## 8. Execution
 
-NOT_EXECUTED.
+| When (UTC) | What | Source |
+|---|---|---|
+| 2026-12-25 04:24 | Production authorization (gate X-6) | The Owner, in the project thread |
+| 2026-12-25 04:27 | The Owner ran the script: "the daily run of the calendar is set", then `U5_OK 2026-12-25T04:27:22Z` | The last two lines of its output, reported by the Owner |
+| 2026-12-25, after 04:27 | Read-only check through the connector: both companies ACTIVE; all registered files present and verified, the one refused file still refused; the statements present and balanced; the settings version as before; the new tools for registers, CPA package and tasks in the list of actions | The builder. This is builder evidence, not an acceptance |
+
+Production is `d27d071`, schema head 61: **Deployed, not accepted.** The retained branch is `pre-r1-update-5`.
+
+Open: step 6 (Google Apps Script, for update 4 and update 5 together), step 7 (the connector), steps 8 and 9 (the pages, first use).
