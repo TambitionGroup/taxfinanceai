@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-009, revision 0.3 (2026-12-25): the execution is recorded in sections 2 and 8; the authorization names revision 0.2 at `7f59b1b` |
-| Status | DEPLOYED 2026-12-25 22:29 UTC, not accepted; step 7 and later are open (section 8) |
+| Status | DEPLOYED 2026-12-25 22:29 UTC, not accepted; steps 7 to 9 done except the ChatGPT connector, part B open (section 8) |
 | What it deploys | `e3562a6` on main (2026-12-25 20:35 UTC): PR #98 (version for two kinds of users: the Owner, who is the CPA, and one client per company) and PR #99 (rules for tests; no product code). Authority for the build: `governance/decisions/TFAI-DEC-R1C-001.md`. The Owner's approval of 2026-12-25 20:35 UTC covers the merge only |
 | From, to | Schema head 61 to **62**, Worker `d27d071` to `e3562a6` |
 | Procedures used | `release/upgrade.md`; the plans of update 4 (secret) and update 5 for everything this plan does not change |
@@ -114,7 +114,12 @@ The full list is section 9 of the design. The ones that matter most in use:
 | 2026-12-25 22:29 | The Owner ran the script: "the daily run of the calendar is set", then `U6_OK 2026-12-25T22:29:30Z` | The last two lines of its output, reported by the Owner |
 | 2026-12-25, after 22:30 | Read-only check through the connector, with the tools of update 5: both companies ACTIVE; the three accounts and all 199 registered files present, 198 of them verified and the one refused file still refused | The builder. This is builder evidence, not an acceptance |
 | 2026-12-25 22:36 | Step 7, in part: the Owner ran `tfaiIntakeSetup` in Google Apps Script: outcome `SETUP`, web app deployed and registered. The new version of the deployment is not confirmed yet. The log does not show which version of the files runs | The log, reported by the Owner |
+| 2026-12-25 22:47 to 22:55 | Step 9, first accepted file: accepted by the Owner on the page Inbox at 22:47; no order to process it was on record, so the builder started the intake at 22:54 through the connector. The file was copied and registered at 22:55; the 21 files not accepted stayed untouched | `intake_status`, `processed_list`, `log_list`: 199 verified files, none waits to be copied, no failure |
+| 2026-12-25 22:48 to 22:49 | Step 9, first reports: the Owner ordered the company reports and the tax forms of the open fiscal year. 9 reports, each as PDF and XLSX, were written to Drive and copied to the folder `99-From-CPA`, none failed; the last was written 71 seconds after the first order | `output_list` and `log_list`, read by the builder; three of the PDF files opened. This is the first proof that `desk.js` works in production |
+| 2026-12-25 22:52 | The Owner reported the rest of step 7, step 8 and step 9 as done | The message of the Owner. The new tools answer in Claude, so that connector is connected again. The ChatGPT connector is not checked |
 
 Production is `e3562a6`, schema head 62: **Deployed, not accepted.** The retained branch is `pre-r1-update-6`.
 
-Open: the rest of step 7, steps 8 and 9, and part B.
+The agent looked into the mailbox at 22:42 UTC and answered `E-MAIL-LABEL` (the label does not exist yet), so the new permission to read Gmail works.
+
+Open: the ChatGPT connector; the first real e-mail, invoice from the mailbox, folder share and notification; part B.
