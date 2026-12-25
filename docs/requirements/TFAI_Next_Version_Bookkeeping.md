@@ -3,19 +3,19 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-NVR-002 |
-| Revision | 0.3 (2026-12-25) |
+| Revision | 0.4 (2026-12-25) |
 | Maintained by | Claude (builder) |
 | Status | RECORD of the Owner's messages of 2026-12-25. It authorizes no building: the Owner allowed the preparation, and building starts only on the Owner's word |
-| Code read | `main` at `d27d071` and pull request #98 at `c467cc0` |
+| Code read | `main` at `d27d071` and pull request #98 at `c467cc0`. Pull request #98 was merged on 2026-12-25 (`main` at `e3562a6`); it is not deployed |
 | Related | TFAI-NVR-001 (OD-111 to OD-115), pull request #98 (OD-116), pull request #64 (Owner Directive Register) |
 
 ## 1. Origin and rules of this record
 
-The Owner gave the requirements in eleven messages on 2026-12-25 (12:34, 12:43, 13:35, 13:42, 14:44, 14:45, 15:16, 15:59, 16:23, 19:37 and 19:41 UTC). They are in Chinese and stay in the project thread; this record gives their content in English. Where the messages differ, the later one counts, and the ten decisions of 15:16 UTC win over everything before them; the answers of 15:59 UTC change OD-125 and OD-127, and the messages of 19:37 and 19:41 UTC change how files and mail reach the platform (OD-132 to OD-134). This record holds the result.
+The Owner gave the requirements in twelve messages on 2026-12-25 (12:34, 12:43, 13:35, 13:42, 14:44, 14:45, 15:16, 15:59, 16:23, 19:37, 19:41 and 22:23 UTC). They are in Chinese and stay in the project thread; this record gives their content in English. Where the messages differ, the later one counts, and the ten decisions of 15:16 UTC win over everything before them; the answers of 15:59 UTC change OD-125 and OD-127, the messages of 19:37 and 19:41 UTC change how files and mail reach the platform (OD-132 to OD-134), and the message of 22:23 UTC agrees to the proposals of section 5, points 9 to 14 (OD-136). This record holds the result.
 
-- **Numbers.** OD-117 to OD-135 are reserved here. They are entered in the Owner Directive Register (TFAI-ODR-001) after pull request #64 is merged. The next free number is OD-136.
+- **Numbers.** OD-117 to OD-136 are reserved here. They are entered in the Owner Directive Register (TFAI-ODR-001) after pull request #64 is merged. The next free number is OD-137.
 - **Earlier decisions keep their wording.** Section 3 gives their new state. It takes effect with the version that carries it. Until then every earlier decision stays in force for the product as it is.
-- **Pull request #98 is not affected.**
+- **Pull request #98 is not affected.** It is merged as it was approved.
 - **Order of work.** OD-135 says what comes before this version.
 - **Kept outside the repository:** the points on price, customers and sales, some administrative points, and the full functional design.
 
@@ -44,6 +44,7 @@ The Owner gave the requirements in eleven messages on 2026-12-25 (12:34, 12:43, 
 | OD-133 | Way of a file into the CPA's Drive, index and duplicates (platform) | The browser sends the file straight to the CPA's Drive, not through Cloudflare. The server only asks Google for a one-time address (resumable upload) and uses only the permission `drive.file`. Files put into the Drive by hand are not visible with that permission, so the CPA uploads on the website too. An index holds one entry per file: year, kind, original name, time of upload, state, and a fingerprint calculated from the content. The same file is recognized as a duplicate even under a new name, and the user is told. The duplicate check and the intake record that exist are used again where they fit. Reading: a business owner without a CPA uploads into their own Drive in the same way |
 | OD-134 | Mail (platform) | No Gmail is read; invoices are saved as PDF and uploaded. A client asks a question on the website, the AI drafts the answer, and the client sees it only after the CPA has approved it. A letter to a client is prepared by the program; one click opens the CPA's own Gmail with recipient, subject and text filled in, and the CPA adds attachments and sends it |
 | OD-135 | Order of work | 1. Pull request #98 is finished; merge and go-live stay with the Owner. 2. That version is checked with the company data of last year, whose return is already filed. All of it is read in and compared with the filed return; nothing is filed again. 3. The Owner goes through the whole system and lists the problems. They are added to the requirements recorded here, and only then does this version start. 4. The tax filing of 2027 uses the system only after the complete version is finished (16:23 UTC) |
+| OD-136 | Six points of the platform (22:23 UTC: the Owner agrees to points 9 to 14 of section 5) | a. A client gets the processed files as a download on the website, after the CPA has pressed the button. b. Files may pass through the platform's server when the AI reads them or a client downloads them, but they are never stored there. c. Year and kind of a file may be changed as long as it is in the Inbox; the change is recorded. d. The platform sends no automatic e-mail: there is a to-do on the page and a notice on the phone, and a letter is prepared that the CPA or business owner sends. e. The upload test may use a Google account and a free Google project that serve only for it, with invented files. f. The CPA no longer accepts every single file; only what the AI check does not pass waits for a person. The CPA still reviews each month before the books are closed (OD-131) |
 
 An own installation, by a business owner or a CPA, keeps reading the whole Drive and the mailbox as today (19:37 UTC).
 
@@ -60,7 +61,7 @@ In the Wave reports of the product, a click on an amount opens its invoice or st
 | AR-007, AR-013 | Apply only to companies that use Wave. Otherwise the product creates and numbers invoices (OD-125) |
 | OD-003, OD-013, OD-070, OD-116, SET-012; product rule 1 | Replaced by the four roles (OD-126). No staff accounts and no approval levels: stays |
 | TFAI-DEC-R1C-001, what a client may change | Bookkeeping and invoices are added (OD-117, OD-126); on the platform also upload and questions (OD-132, OD-134) |
-| OD-116 and TFAI-DEC-R1C-001, the CPA accepts each file before it is processed | Proposed for the platform: the AI checks each file, and only what does not agree waits for a person (OD-132; section 5, point 14) |
+| OD-116 and TFAI-DEC-R1C-001, the CPA accepts each file before it is processed | Replaced for the platform: the AI checks each file, and only what does not agree waits for a person (OD-132, OD-136 f) |
 | OD-024, OD-036 | Own installation: same mail functions for CPA and business owner (OD-129). Platform: no mailbox is read (OD-134) |
 | OD-030, OD-055, OD-056 | Stay for own installations. The platform backs up to the operator's Google Drive (OD-127) |
 | OD-037 | Extended by the two ways of running (OD-127) |
@@ -78,7 +79,7 @@ In the Wave reports of the product, a click on an amount opens its invoice or st
 | OD-111 | Still open, belongs to the next version. The part built with OD-116 stays |
 | OD-112 | Proposed: replaced by the Inbox on the website (OD-132) |
 | OD-115, one reconciliation with e-mail | Still open, belongs to the next version. On the platform there is no mailbox to compare (OD-134) |
-| Within this record: OD-121, OD-126, OD-128, OD-129, OD-131 | OD-121: phone photos and two functions left out. OD-126: the platform mails no invoice for anyone; owner and CPA send a prepared letter. OD-128 and OD-129: replaced for the platform. OD-131: on the platform a request for a missing document is a notice on the page and phone, not an e-mail (proposed; section 5, point 12) |
+| Within this record: OD-121, OD-126, OD-128, OD-129, OD-131 | OD-121: phone photos and two functions left out. OD-126: the platform mails no invoice for anyone; owner and CPA send a prepared letter. OD-128 and OD-129: replaced for the platform; the button of OD-128 releases the processed files as a download (OD-136 a). OD-131: on the platform a request for a missing document is a to-do on the page and a notice on the phone, not an e-mail (OD-136 d) |
 | Scope guard and the list of outside addresses the Worker may call | To be extended by Google's address for Drive when this version is built, not before |
 
 ## 4. Facts from official sources
@@ -94,11 +95,11 @@ Read on 2026-12-25.
 
 **Conclusions, not Google's words.** With `drive.file` alone, the 100-user limit and the security assessment do not apply to the platform, if it has a Google project of its own that is set to "In production". The way by a helper script per CPA, proposed in revision 0.2, and its trial with a second account are no longer needed for the platform; the script stays for own installations. In exchange, the platform's server holds one encrypted, long-lived permission per CPA for the files that came in through the website.
 
-**Not proven.** Google's pages for Drive do not say whether a browser on another website may send the file itself (CORS). It has not been tried with a real upload. A small test comes before anything is built on it; it needs a new Google account only for tests, a free Google project, one test page and invented files. If the browser may not send the file, the remaining way leads through the platform's server without storing the file, which changes OD-133 and needs the Owner's decision.
+**Not proven.** Google's pages for Drive do not say whether a browser on another website may send the file itself (CORS). It has not been tried with a real upload. One developer reports that Google allows the website only if its address was named when the upload was started ([report](https://github.com/High-Performance-Structures/compass/pull/929)); this is not Google's word. A small test comes before anything is built on it. It uses a second Google account that the Owner has named, a separate free Google project, one test page and invented files (OD-136 e). If the browser may not send the file, the remaining way leads through the platform's server without storing the file, which changes OD-133 and needs the Owner's decision.
 
 ## 5. Open for the Owner
 
-Points 1, 2 and 8 are answered; the others keep their numbers.
+Points 1, 2, 8 and 9 to 14 are answered; the others keep their numbers. Open are points 3, 4, 5 and 7, and in point 6 the first part.
 
 | No. | Point | Proposed |
 |---|---|---|
@@ -110,12 +111,12 @@ Points 1, 2 and 8 are answered; the others keep their numbers.
 | 6 | Start of building and its first part | The time is answered at 16:23 UTC (OD-135). First part: rights and the ledger |
 | 7 | New running costs of the platform | Decide with measured figures before the platform part |
 | 8 | Two Wave functions that move no money left out for now: a web link to an invoice, connections to other programs | Answered at 19:37 UTC: yes (OD-121) |
-| 9 | How a client gets the processed files without a Drive of their own | As a download on the website, after the CPA has pressed the button |
-| 10 | Files pass through the platform's server when the AI reads them or a client downloads them | Yes, but they are never stored there |
-| 11 | A file in the wrong kind may be moved to another kind (suggested to the Owner, not confirmed) | Yes, year and kind, as long as it is in the Inbox; the change is recorded |
-| 12 | What replaces automatic e-mails on the platform, for reminders and invoices | A notice on the page and phone; a letter is prepared, and the CPA or owner sends it |
-| 13 | A new Google account and a free Google project for the upload test | Yes, only for the test |
-| 14 | Whether the CPA still accepts every single file, as in pull request #98 | No; only what the AI check does not pass waits for a person. The CPA still reviews before the books are closed |
+| 9 | How a client gets the processed files without a Drive of their own | Answered at 22:23 UTC: as a download on the website, after the CPA has pressed the button (OD-136 a) |
+| 10 | Files pass through the platform's server when the AI reads them or a client downloads them | Answered at 22:23 UTC: yes, but they are never stored there (OD-136 b) |
+| 11 | A file in the wrong kind may be moved to another kind | Answered at 22:23 UTC: yes, year and kind, as long as it is in the Inbox; the change is recorded (OD-136 c) |
+| 12 | What replaces automatic e-mails on the platform, for reminders and invoices | Answered at 22:23 UTC: a notice on the page and phone; a letter is prepared, and the CPA or owner sends it (OD-136 d) |
+| 13 | A Google account and a free Google project for the upload test | Answered at 22:23 UTC: yes, only for the test (OD-136 e) |
+| 14 | Whether the CPA still accepts every single file, as in pull request #98 | Answered at 22:23 UTC: no; only what the AI check does not pass waits for a person. The CPA still reviews before the books are closed (OD-136 f) |
 
 ## 6. Change log
 
@@ -124,3 +125,4 @@ Points 1, 2 and 8 are answered; the others keep their numbers.
 | 0.1 | 2026-12-25 | First issue: OD-117 to OD-131, effect on earlier decisions, open points |
 | 0.2 | 2026-12-25 | Answers of 15:59 UTC: platform backup to Google Drive (OD-127), accrual as the basis (OD-125), automatic booking confirmed (OD-122), estimates later (OD-121) |
 | 0.3 | 2026-12-25 | Messages of 16:23, 19:37 and 19:41 UTC: Inbox on the website, way of a file, mail of the platform and order of work (OD-132 to OD-135); two functions left out (OD-121); points 2 and 8 answered, points 9 to 14 new; facts about Google's permission and upload |
+| 0.4 | 2026-12-25 | Message of 22:23 UTC: points 9 to 14 agreed (OD-136); pull request #98 merged; the upload test uses a second account of the Owner |
