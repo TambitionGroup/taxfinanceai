@@ -285,7 +285,8 @@ AS $fn$
   SELECT o.id, o.fiscal_year, f ->> 'file_id', f ->> 'name' FROM public.tfai_client_delivery d
     JOIN public.tfai_output o ON o.company_id = d.company_id AND o.fiscal_year = d.fiscal_year AND o.state = 'WRITTEN' AND o.report <> 'CPA_ZIP' AND (o.folder LIKE '40-CPA-Worksheets/%' OR o.folder LIKE '50-Corp-Reports/%')
     CROSS JOIN LATERAL jsonb_array_elements(o.files) f LEFT JOIN public.tfai_client_copy c ON c.company_id = d.company_id AND c.file_id = f ->> 'file_id'
-   WHERE d.company_id = p_company AND c.copied_at IS NULL AND coalesce(c.tries, 0) < 3 AND coalesce(c.tried_at, '-infinity') <= public.tfai_clock() - interval '10 minutes'
+   WHERE d.company_id = p_company AND NOT public.tfai_client_inbox_held(p_company) AND NOT EXISTS (SELECT 1 FROM public.tfai_client k WHERE k.company_id = p_company AND k.state = 'DISABLED')  -- a closed client gets no more reports
+     AND c.copied_at IS NULL AND coalesce(c.tries, 0) < 3 AND coalesce(c.tried_at, '-infinity') <= public.tfai_clock() - interval '10 minutes'
 $fn$;
 
 -- ---------------------------------------------------------------------------- 4. what the agent does for the client, one order at a time

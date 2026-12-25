@@ -414,6 +414,7 @@ function mbOne_(job, a, label, id) {
     var parts = { files: [], html: [], text: [] };
     mbParts_(m.payload, parts);
     var save = [];
+    var inline = 0;
     parts.files.forEach(function (p) {
       var name = mbName_(p.filename, 120);
       var mime = inMimeOf_(name) || (TFAI_IN.MEDIA.indexOf(p.mimeType) >= 0 ? p.mimeType : null);
@@ -422,11 +423,13 @@ function mbOne_(job, a, label, id) {
         out.skipped += 1;
         return;
       }
+      if (mbInText_(p, mime)) inline += 1;
       save.push({ name: first + ' - ' + name, mime: mime, bytes: function () {
         return mbBytes_(p.body.attachmentId ? Gmail.Users.Messages.Attachments.get('me', id, p.body.attachmentId).data : p.body.data);
       } });
     });
-    if (!save.length) {  // an invoice in the text itself: the message is printed, rebuilt first as every HTML of an e-mail
+    // an invoice in the text itself: the message is printed, rebuilt first as every HTML of an e-mail; pictures inside the text are no attachment
+    if (save.length === inline) {
       save.push({ name: first + ' - ' + mbName_(out.subject || 'E-mail', 100) + '.pdf', mime: 'application/pdf', bytes: function () {
         return mbPrint_(out, day, parts);
       } });
@@ -469,7 +472,12 @@ function mbParts_(p, out) {
 
 // a small picture that belongs to the text (a logo, the picture of a signature)
 function mbSmall_(p, mime) {
-  return /^image\//.test(mime || p.mimeType) && p.body.size < TFAI_DK.MAIL_SMALL
+  return p.body.size < TFAI_DK.MAIL_SMALL && mbInText_(p, mime);
+}
+
+// a picture inside the text, of any size
+function mbInText_(p, mime) {
+  return /^image\//.test(mime || p.mimeType)
     && (p.headers || []).some(function (h) { return /^(content-id|x-attachment-id)$/i.test(h.name) || (/^content-disposition$/i.test(h.name) && /^\s*inline/i.test(h.value)); });
 }
 

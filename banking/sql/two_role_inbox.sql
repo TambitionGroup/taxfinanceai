@@ -375,6 +375,7 @@ BEGIN
   IF v_all AND v_no THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "all"}'); END IF;  -- a refusal names its files
   IF NOT v_all AND (jsonb_typeof(p -> 'files') IS DISTINCT FROM 'array' OR jsonb_array_length(p -> 'files') NOT BETWEEN 1 AND 1000) THEN PERFORM public.tfai_refuse('E-INPUT-MISSING', '{"field": "files"}'); END IF;
   FOR f IN SELECT x.* FROM public.tfai_inbox_file x WHERE x.company_id = p_company AND x.gone_at IS NULL AND CASE WHEN v_all THEN x.state = 'WAITING' AND x.file_id IN (SELECT q.file_id FROM public.tfai_inbox_pick(p_company, p) q)
+        AND (jsonb_typeof(p -> 'files') IS DISTINCT FROM 'array' OR p -> 'files' @> jsonb_build_array(jsonb_build_object('file_id', x.file_id, 'revision', x.revision)))  -- those that the page showed
       ELSE x.file_id IN (SELECT e ->> 'file_id' FROM jsonb_array_elements(p -> 'files') e) END ORDER BY x.file_id FOR UPDATE LOOP
     IF NOT v_all AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p -> 'files') e WHERE e ->> 'file_id' = f.file_id AND e ->> 'revision' = f.revision) THEN
       PERFORM public.tfai_refuse('E-INBOX-CHANGED', jsonb_build_object('field', 'files', 'name', f.name));  -- not the file that was looked at

@@ -39,11 +39,12 @@ export function lockHtml(y, ctx) {
   const step = (label, x, when_) => `<dt>${label}</dt><dd>${x ? `<span class="state accepted">Yes</span> ${when_}` : '<span class="state waiting">Not yet</span>'}</dd>`;
   const day = (x) => (x?.day ? `<span translate="no">${e(x.day)}</span>` : x ? e(when(x.recorded_at)) : '');
   const open = Number(y.review?.open ?? 0);
+  const left = Number(y.review?.not_compared ?? 0);
   const form = (act, label, ic, need, hint) => `<form method="post" action="/app/papers/lock">${ctx}${hidden('act', act)}<div class="fields">${text('note', act === 'LOCK' ? 'Note' : 'Reason', { max: 400, optional: !need, hint })}</div><p><button${act === 'LOCK' ? '' : ' class="quiet"'}${act === 'LOCK' && !y.ready ? ' disabled' : ''}>${icon(ic)}${label}</button></p></form>`;
   const past = y.history.length ? `<details><summary>History of the lock (${y.history.length})</summary><ul>${y.history.map((h) => `<li><span>${LOCKED[h.act]}</span> ${e(when(h.at))}${h.note ? `: ${data(h.note)}` : ''}</li>`).join('')}</ul></details>` : '';
   return `<section class="panel"><h2 id="lock">Lock of the year</h2><p>A locked year takes no new or changed record. It is locked after the return is filed and the notice of the CRA is back and reviewed.</p>`
-    + `<dl>${step('Return filed', y.filed, day(y.filed))}${step('Notice of the CRA received', y.notice, day(y.notice))}${step('Notice reviewed', y.review, y.review ? `${e(when(y.review.run_at))}, <span>Differences: ${e(open)}.</span>` : '')}</dl>`
-    + (y.locked ? `<p class="notice ok">This fiscal year is locked.</p><details><summary>Unlock the year</summary>${form('UNLOCK', 'Unlock the year', 'edit', true, 'The reason is kept in the Daily Log')}</details>` : form('LOCK', 'Lock the year', 'lock', open > 0, open > 0 ? 'The review shows differences: write why the year can be locked' : ''))
+    + `<dl>${step('Return filed', y.filed, day(y.filed))}${step('Notice of the CRA received', y.notice, day(y.notice))}${step('Notice reviewed', y.review, y.review ? `${e(when(y.review.run_at))}, <span>Differences: ${e(open)}.</span> <span>Not compared: ${e(left)}.</span>` : '')}</dl>`
+    + (y.locked ? `<p class="notice ok">This fiscal year is locked.</p><details><summary>Unlock the year</summary>${form('UNLOCK', 'Unlock the year', 'edit', true, 'The reason is kept in the Daily Log')}</details>` : form('LOCK', 'Lock the year', 'lock', open + left > 0, open ? 'The review shows differences: write why the year can be locked' : left ? 'Some lines were not compared: write why the year can be locked' : ''))
     + `${past}</section>`;
 }
 

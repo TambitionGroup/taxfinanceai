@@ -35,7 +35,7 @@ export function words(code) {
 
 // a refusal that has no sentence of its own: the reference is what the user gives to the support
 const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
-  'E-YEAR-LOCKED': 'the fiscal year is locked; the CPA can unlock it on the page Working papers',
+  'E-YEAR-LOCKED': 'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year on the page Working papers',
   'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
 export const commonLabels = () => Object.values(COMMON);
 export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;

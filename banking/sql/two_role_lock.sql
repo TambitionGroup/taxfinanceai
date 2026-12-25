@@ -12,6 +12,17 @@ AS $fn$
    WHERE q.act = 'LOCK' LIMIT 1
 $fn$;
 
+-- the entries of a register as a day sees them: a locked year keeps the versions that stood when it was locked, whatever is recorded later
+CREATE FUNCTION public.tfai_register_at(p_company uuid, p_kind text, p_day date) RETURNS SETOF public.tfai_register_entry
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  WITH k AS MATERIALIZED (SELECT max(l.acted_at) AS at FROM public.tfai_year_lock l WHERE l.company_id = p_company AND l.act = 'LOCK' AND l.year_end = public.tfai_year_locked(p_company, p_day))
+  SELECT e.* FROM k CROSS JOIN public.tfai_register_entry e WHERE e.company_id = p_company AND e.kind = p_kind AND e.state = 'ACTIVE' AND (k.at IS NULL OR e.set_at <= k.at)
+     AND NOT EXISTS (SELECT 1 FROM public.tfai_register_entry n WHERE n.company_id = p_company AND n.item_id = e.item_id AND n.version_no > e.version_no AND (k.at IS NULL OR n.set_at <= k.at))
+   ORDER BY e.id
+$fn$;
+
 -- in front of every table whose rows are figures of a year. The argument is the column with the day; without one the day comes from the record above.
 CREATE FUNCTION public.tfai_year_lock_row() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
@@ -21,6 +32,9 @@ DECLARE
   n jsonb := to_jsonb(NEW);
   c uuid := NEW.company_id;
   v_old jsonb;
+  v_keys text[];
+  v_from date;
+  v_to date;
   v_days date[];
   v_end date;
 BEGIN
@@ -44,12 +58,20 @@ BEGIN
       v_days := ARRAY(SELECT t.pay_date FROM public.tfai_pay_period t WHERE t.company_id = c AND t.id = (n ->> 'period_id')::uuid);
     WHEN 'tfai_register_entry' THEN  -- what comes back from the CRA is recorded in a locked year too: it is the reason to open it again
       IF n ->> 'kind' IN ('CRA', 'RETURN') OR n #>> '{content,basis}' = 'ASSESSED' THEN RETURN NEW; END IF;
-      SELECT e.content INTO v_old FROM public.tfai_register_entry e WHERE e.company_id = c AND e.item_id = (n ->> 'item_id')::uuid ORDER BY e.version_no DESC LIMIT 1;
-      -- an item that is there already counts with the days that change (an asset of a locked year can be sold in an open one), else with the day it began
+      SELECT CASE WHEN e.state = 'ACTIVE' AND n ->> 'state' = 'ACTIVE' THEN e.content END INTO v_old FROM public.tfai_register_entry e WHERE e.company_id = c AND e.item_id = (n ->> 'item_id')::uuid ORDER BY e.version_no DESC LIMIT 1;
+      v_keys := ARRAY(SELECT k FROM (SELECT jsonb_object_keys(n -> 'content') UNION SELECT jsonb_object_keys(v_old)) q (k) WHERE v_old IS NOT NULL AND n #> ARRAY['content', k] IS DISTINCT FROM v_old -> k);
+      IF v_keys <> '{}' AND v_keys <@ '{note,location,serial,percent,shares,lead_days,window}'::text[] THEN RETURN NEW; END IF;  -- no figure of any year
+      IF v_keys <> '{}' AND n ->> 'kind' IN ('LOAN', 'INVESTMENT') THEN  -- they go on over the years, and a locked year keeps its own version (tfai_register_at)
+        v_days := ARRAY(SELECT (n #>> ARRAY['content', k])::date FROM unnest(v_keys) k WHERE k IN ('start', 'bought', 'sold', 'balance_day', 'value_day')
+          UNION SELECT (v_old ->> k)::date FROM unnest(v_keys) k WHERE k IN ('start', 'bought', 'sold'));
+        IF v_days = '{}' THEN RETURN NEW; END IF;
+      ELSE
+      -- another item that is there already counts with the days that change (an asset of a locked year can be sold in an open one), else with the day it began
       v_days := ARRAY(SELECT x.value::date FROM (SELECT * FROM jsonb_each_text(n -> 'content') UNION ALL SELECT * FROM jsonb_each_text(coalesce(v_old, '{}'))) x WHERE x.value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
         AND x.key NOT IN ('to', 'matures', 'first_payment', 'in_service') AND n -> 'content' -> x.key IS DISTINCT FROM v_old -> x.key);
       IF v_days = '{}' THEN
         v_days := ARRAY(SELECT x.value::date FROM jsonb_each_text(n -> 'content') x WHERE x.value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND x.key IN ('year_end', 'day', 'acquired', 'bought', 'from', 'start', 'opening_day', 'declared'));
+      END IF;
       END IF;
     WHEN 'tfai_gst_event' THEN
       IF n ->> 'kind' = 'VOID' THEN  -- it takes an entry back: the kind and the day of that entry count
@@ -59,6 +81,10 @@ BEGIN
       v_days := ARRAY[(n ->> 'to_date')::date];
     WHEN 'tfai_fiscal_period' THEN
       v_days := ARRAY[OLD.end_date];
+    WHEN 'tfai_ledger_report', 'tfai_mileage_report', 'tfai_statement' THEN  -- a report counts for every day it covers: the newest one wins
+      v_to := coalesce(n ->> 'coverage_to', n ->> TG_ARGV[0])::date;
+      v_from := coalesce(n ->> 'coverage_from', n ->> 'from_date', n ->> 'period_start', v_to::text)::date;
+      v_days := ARRAY[v_from, v_to, (n ->> TG_ARGV[0])::date] || ARRAY(SELECT l.year_end FROM public.tfai_year_lock l WHERE l.company_id = c AND l.year_end BETWEEN v_from AND v_to);
     ELSE v_days := ARRAY[(n ->> TG_ARGV[0])::date];
   END CASE;
   SELECT public.tfai_year_locked(c, d) INTO v_end FROM unnest(v_days) d WHERE d IS NOT NULL AND public.tfai_year_locked(c, d) IS NOT NULL LIMIT 1;
@@ -85,14 +111,14 @@ AS $fn$
        WHERE e.content ->> 'account' = 'INCOME_TAX' AND e.content ->> 'what' IN ('ASSESSMENT', 'REASSESSMENT') AND e.content ->> 'period_end' = per.end_date::text
       UNION ALL SELECT e.set_at, NULL FROM public.tfai_register_now(p_company, 'TAX_LINE') e WHERE e.content ->> 'year_end' = per.end_date::text AND e.content ->> 'basis' = 'ASSESSED') q),
   review AS (
-    SELECT k.run_at AS at, k.id, jsonb_array_length(k.items) AS open FROM public.tfai_year_check k, notice
+    SELECT k.run_at AS at, k.id, jsonb_array_length(k.items) AS open, jsonb_array_length(k.gaps) AS gaps FROM public.tfai_year_check k, notice
      WHERE k.company_id = p_company AND k.what = 'CRA' AND k.period_end = per.end_date AND k.run_at >= notice.at ORDER BY k.id DESC LIMIT 1),
   last AS (SELECT l.* FROM public.tfai_year_lock l WHERE l.company_id = p_company AND l.year_end = per.end_date ORDER BY l.id DESC LIMIT 1)
   SELECT jsonb_build_object('fiscal_year', extract(year FROM per.end_date)::int, 'period_start', per.start_date, 'period_end', per.end_date, 'locked', coalesce(last.act = 'LOCK', false),
       'ready', filed.at IS NOT NULL AND notice.at IS NOT NULL AND review.at IS NOT NULL,
       'filed', CASE WHEN filed.at IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object('recorded_at', filed.at, 'day', filed.day)) END,
       'notice', CASE WHEN notice.at IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object('recorded_at', notice.at, 'day', notice.day)) END,
-      'review', CASE WHEN review.at IS NOT NULL THEN jsonb_build_object('check_id', review.id, 'run_at', review.at, 'open', review.open) END,
+      'review', CASE WHEN review.at IS NOT NULL THEN jsonb_build_object('check_id', review.id, 'run_at', review.at, 'open', review.open, 'not_compared', review.gaps) END,
       'history', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('act', l.act, 'note', l.note, 'at', l.acted_at)) ORDER BY l.id DESC), '[]'::jsonb) FROM public.tfai_year_lock l WHERE l.company_id = p_company AND l.year_end = per.end_date))
     FROM filed CROSS JOIN notice LEFT JOIN review ON true LEFT JOIN last ON true
 $fn$;
@@ -131,8 +157,8 @@ BEGIN
     IF s -> 'notice' = 'null' THEN PERFORM public.tfai_refuse('E-LOCK-NO-NOTICE', '{"field": "fiscal_year"}'); END IF;
     IF s -> 'review' = 'null' THEN PERFORM public.tfai_refuse('E-LOCK-NOT-REVIEWED', '{"field": "fiscal_year"}'); END IF;
   END IF;
-  -- an unlock says why; so does a lock while the review still shows differences
-  v_note := public.tfai_note_text(p, 'note', 400, v_act = 'LOCK' AND s #>> '{review,open}' = '0');
+  -- an unlock says why; so does a lock while the review still shows differences or lines that were not compared
+  v_note := public.tfai_note_text(p, 'note', 400, v_act = 'LOCK' AND s #>> '{review,open}' = '0' AND s #>> '{review,not_compared}' = '0');
   INSERT INTO public.tfai_year_lock (company_id, year_start, year_end, act, note, proof, acted_by_id, acted_at)
   VALUES (p_company, per.start_date, per.end_date, v_act, v_note, s - 'history', p_user, public.tfai_clock());
   PERFORM public.tfai_audit(p_company, p_user, CASE v_act WHEN 'LOCK' THEN 'YEAR_LOCKED' ELSE 'YEAR_UNLOCKED' END, 'fiscal_period:' || per.id, jsonb_strip_nulls(jsonb_build_object('year', s -> 'fiscal_year', 'reason', v_note)));

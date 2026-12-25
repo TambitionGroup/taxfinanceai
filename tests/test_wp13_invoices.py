@@ -5,6 +5,7 @@ import json
 import uuid
 from decimal import Decimal as D
 
+import psycopg
 import pytest
 
 from .b19_world import Books
@@ -513,6 +514,57 @@ def test_a_locked_year_keeps_its_invoices_its_answers_and_its_figures(iw):
         assert web(w, "invoice_list", fiscal_year=Y, side="EXPENSE")["sides"][0]["state"] != "STALE"
     finally:
         lock_year(w, False)
+
+
+
+def test_a_later_report_never_replaces_the_days_of_a_locked_year(iw):
+    w, inst, bk = iw, iw["inst"], iw["bk"]
+    books = lambda: inst.sql("SELECT account, sum(debit), sum(credit), count(*) FROM tfai_invoice_gl(%s, '2026-01-01', '2026-12-31') GROUP BY 1 ORDER BY 1", [bk.cid])  # noqa: E731
+    before = books()
+    lock_year(w)
+    try:
+        inst.sql("INSERT INTO tfai_clock_override (id, at) VALUES (1, '2027-07-15T15:00:00Z') ON CONFLICT (id) DO UPDATE SET at = EXCLUDED.at")
+        def bring(start, name):
+            text = books_csv([("2027-01-15", "JANUARY", {"1010": "-10.00", "5200": "10.00"})], start=start, end="2027-06-30")
+            src = inst.register(bk.usr, bk.cid, text.encode(), name, "text/csv", kind="LEDGER_SNAPSHOT")
+            with psycopg.connect(inst.super_url(), autocommit=True) as c:  # received on the day of the test clock
+                c.execute("SET session_replication_role = replica")
+                c.execute("UPDATE tfai_source_record SET uploaded_at = '2027-07-15T14:00:00Z' WHERE id = %s", [src])
+            return inst.call(bk.owner, "ledger_report_import", company_id=bk.cid, source_id=src, kind="GL_DETAIL", columns={"account": "Account Number", "date": "Date", "description": "Description", "debit": "Debit", "credit": "Credit"})
+        r = bring("2026-07-01", "twelve-months.csv")  # its last day is in the open year
+        assert (r["ok"], r["code"]) == (False, "E-YEAR-LOCKED")
+        assert books() == before
+        assert bring("2027-01-01", "open-year.csv")["ok"]
+        with pytest.raises(psycopg.Error, match="E-YEAR-LOCKED"):  # a trip log over both years
+            inst.sql("INSERT INTO tfai_mileage_report (company_id, source_id, basis, state, from_date, to_date, trips, findings, recorded_at) SELECT %s, id, 'FILE', 'READY', '2026-07-01', '2027-06-30', '[]', '[]', now() FROM tfai_source_record WHERE company_id = %s LIMIT 1", [bk.cid, bk.cid])
+    finally:
+        lock_year(w, False)
+        inst.sql("DELETE FROM tfai_clock_override")
+
+
+def test_a_loan_goes_on_in_the_open_year_and_the_locked_year_keeps_its_balance(iw):
+    w, inst, bk = iw, iw["inst"], iw["bk"]
+    inst.sql("INSERT INTO tfai_clock_override (id, at) VALUES (1, '2027-07-15T15:00:00Z') ON CONFLICT (id) DO UPDATE SET at = EXCLUDED.at")
+    base = {"type": "LOAN", "party": "Synthetic Bank", "currency": "CAD", "principal": "10000.00", "start": "2026-03-01", "rate": "5", "balance": "9000.00", "balance_day": "2026-12-31"}
+    def entry(item=None, **v):
+        return {"entries": [{"kind": "LOAN", "values": {**base, **v}, **({"item_id": item, "reason": "Statement of 2027"} if item else {})}]}
+    def loans(day):  # the loans as the report of the year with this last day reads them
+        return inst.sql("SELECT e.content ->> 'rate', tfai_register_loan_balance(e.content, %s) FROM tfai_register_at(%s, 'LOAN', %s) e", [day, bk.cid, day])
+    try:
+        web(w, "register_set", **entry())
+        item = inst.sql("SELECT item_id::text FROM tfai_register_entry WHERE company_id = %s AND kind = 'LOAN'", [bk.cid])[0][0]
+        assert loans("2026-12-31") == [("5", 900000)]
+        inst.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, proof, acted_by_id, acted_at) VALUES (%s, '2026-01-01', '2026-12-31', 'LOCK', '{}', %s, '2027-07-15T15:00:00Z')", [bk.cid, bk.owner["id"]])
+        inst.sql("UPDATE tfai_clock_override SET at = '2027-07-16T15:00:00Z'")
+        assert refused(w, "register_set", **entry(item, balance="8000.00", balance_day="2026-11-30"))[0] == "E-YEAR-LOCKED"
+        assert refused(w, "register_set", **entry(item, start="2027-01-01"))[0] == "E-YEAR-LOCKED"
+        web(w, "register_set", **entry(item, note="Renewed in 2027"))
+        web(w, "register_set", **entry(item, balance="7000.00", balance_day="2027-06-30", rate="6"))
+        assert loans("2026-12-31") == [("5", 900000)]
+        assert loans("2027-12-31") == [("6", 700000)]
+    finally:
+        lock_year(w, False)
+        inst.sql("DELETE FROM tfai_clock_override")
 
 
 def test_an_account_without_any_statement_is_named_in_the_check_of_the_ledger(iw):

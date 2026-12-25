@@ -9,6 +9,7 @@ CREATE TABLE public.tfai_client (
   state text NOT NULL DEFAULT 'ACTIVE' CHECK (state IN ('ACTIVE', 'DISABLED')),
   month_limit integer CHECK (month_limit BETWEEN 0 AND 744),                        -- hours the client may use in a month; NULL: no limit
   user_id bigint UNIQUE,                                                            -- the account, from the first sign-in on
+  former_at timestamptz,                                                             -- when an earlier address was taken away: an Inbox shared before is that person's
   set_by_id bigint NOT NULL,
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
@@ -431,12 +432,21 @@ END
 $fn$;
 
 -- ---------------------------------------------------------------------------- 3. the client table (the Owner's)
+-- the Inbox lies in the Drive of a person who is not the client any more: nothing is put there. Its registration again ends it
+CREATE FUNCTION public.tfai_client_inbox_held(p_company uuid) RETURNS boolean
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT EXISTS (SELECT 1 FROM public.tfai_client c JOIN public.tfai_drive_root d ON d.company_id = c.company_id AND d.role = 'INBOX' AND d.valid_to IS NULL
+                  WHERE c.company_id = p_company AND d.chain ->> 0 = 'SHARED_WITH_ME' AND (c.state = 'DISABLED' OR d.valid_from <= c.former_at))
+$fn$;
+
 CREATE FUNCTION public.tfai_client_json(p_company uuid) RETURNS jsonb
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
   SELECT jsonb_build_object('company_id', c.id, 'legal_name', c.legal_name, 'archived', c.archived_at IS NOT NULL, 'code', public.tfai_company_code(c.id), 'code_set', EXISTS (SELECT 1 FROM public.tfai_settings_version v WHERE v.company_id = c.id), 'gmail', k.gmail, 'language', k.language,
-    'state', k.state, 'linked', k.user_id IS NOT NULL, 'limit', k.month_limit, 'month', to_char(public.tfai_client_month(), 'YYYY-MM'), 'used', trim_scale(coalesce(u.quarters, 0) / 4.0),
+    'state', k.state, 'inbox_held', public.tfai_client_inbox_held(c.id), 'linked', k.user_id IS NOT NULL, 'limit', k.month_limit, 'month', to_char(public.tfai_client_month(), 'YYYY-MM'), 'used', trim_scale(coalesce(u.quarters, 0) / 4.0),
     'signins', coalesce(u.signins, 0), 'refused', coalesce(u.refused, 0), 'calls', coalesce(u.calls, 0), 'last_at', u.last_at,
     'share', (SELECT jsonb_build_object('state', s.state, 'code', s.code) FROM public.tfai_client_share s WHERE s.company_id = c.id AND s.gmail = k.gmail ORDER BY s.id DESC LIMIT 1))
     FROM public.tfai_company c LEFT JOIN public.tfai_client k ON k.company_id = c.id
@@ -464,6 +474,7 @@ BEGIN
   IF p_code IS NOT DISTINCT FROM public.tfai_company_code(p_company) THEN RETURN; END IF;
   IF EXISTS (SELECT 1 FROM public.tfai_settings_version v WHERE v.company_id = p_company) THEN PERFORM public.tfai_refuse('E-CLIENT-CODE-SETTINGS', '{"field": "code"}'); END IF;
   IF p_code !~ '^[A-Z][A-Z0-9-]{1,11}$' THEN PERFORM public.tfai_refuse('E-CLIENT-CODE', '{"field": "code"}'); END IF;
+  IF EXISTS (SELECT 1 FROM public.tfai_company c WHERE c.id <> p_company AND public.tfai_company_code(c.id) = p_code) THEN PERFORM public.tfai_refuse('E-CLIENT-CODE-TAKEN', '{"field": "code"}'); END IF;  -- still in use until the new short name is accepted
   BEGIN
     INSERT INTO public.tfai_company_key (company_id, kind, value) VALUES (p_company, 'SHORT_CODE', p_code) ON CONFLICT (company_id, kind) DO UPDATE SET value = excluded.value;
   EXCEPTION WHEN unique_violation THEN
@@ -520,7 +531,8 @@ BEGIN
     ELSIF n.state = 'DISABLED' AND o.state = 'ACTIVE' THEN PERFORM public.tfai_client_close_account(o.user_id);
     ELSIF n.state = 'ACTIVE' AND o.state = 'DISABLED' THEN UPDATE public.auth_user SET is_active = true WHERE id = o.user_id AND NOT is_active;
     END IF;
-    UPDATE public.tfai_client SET gmail = n.gmail, gmail_key = n.gmail_key, language = n.language, state = n.state, month_limit = n.month_limit, user_id = n.user_id,
+    IF o.gmail_key IS NOT NULL AND n.gmail_key IS DISTINCT FROM o.gmail_key THEN n.former_at := clock_timestamp(); END IF;
+    UPDATE public.tfai_client SET gmail = n.gmail, gmail_key = n.gmail_key, language = n.language, state = n.state, month_limit = n.month_limit, user_id = n.user_id, former_at = n.former_at,
            set_by_id = p_user, updated_at = v_now WHERE company_id = p_company;
   END IF;
   IF o.company_id IS NULL OR n IS DISTINCT FROM o THEN  -- the address itself stays out of the log

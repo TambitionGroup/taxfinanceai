@@ -261,7 +261,9 @@ def test_only_an_accepted_file_is_copied_and_a_changed_one_waits_again(cw, clien
     assert use(cw, s, "inbox_decide", a, decision="ACCEPT", files=[ref(e1)])["code"] == "E-AUTH-ROLE"
     assert cpa_no(cw, a, "inbox_decide", decision="ACCEPT", files=[{**ref(e1), "revision": "another"}]) == "E-INBOX-CHANGED"
     assert cpa_no(cw, a, "inbox_decide", decision="REJECT", files=[ref(e2)]) == "E-INPUT-TEXT"
-    cpa(cw, a, "inbox_decide", decision="ACCEPT", files=[ref(e1)], reason="Complete")
+    # "every file waiting here" means those that the page showed, as they were
+    assert cpa_no(cw, a, "inbox_decide", decision="ACCEPT", all=True, files=[{**ref(e1), "revision": "another"}, {"file_id": "notthere", "revision": "1"}]) == "E-NOT-FOUND"
+    assert cpa(cw, a, "inbox_decide", decision="ACCEPT", all=True, files=[ref(e1)], reason="Complete")["files"] == 1  # e2 waits as well and stays
     assert cpa_no(cw, a, "inbox_decide", decision="CORRECT", files=[ref(e2)]) == "E-INPUT-TEXT"
     cpa(cw, a, "inbox_decide", decision="CORRECT", files=[ref(e2)], reason="Page 2 is missing")
     todo = did(use(cw, s, "todo_list", a))["open"]
@@ -484,7 +486,8 @@ def test_a_year_is_locked_only_after_the_return_is_filed_and_the_notice_is_revie
         assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-LOCK-NOT-REVIEWED"
         clock(cw, datetime(2028, 9, 1, 17, 0, tzinfo=timezone.utc))
         cpa(cw, a, "year_check", what="CRA", fiscal_year=2027)
-        got = cpa(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027)
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-INPUT-TEXT"  # no line of the return was compared: the CPA says why the year can be locked
+        got = cpa(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027, note="Compared on paper")
         assert (got["locked"], got["ready"], got["history"][0]["act"]) == (True, True, "LOCK")
         # nothing of the year is added or changed any more, whoever asks; what the CRA sends later is still recorded
         s = fresh(cw)
@@ -541,3 +544,71 @@ def test_a_device_is_told_once_of_each_piece_of_news_and_only_its_own_user(cw, c
     assert [d["endpoint"] for d in push(cw)] == [theirs]
     assert did(use(cw, s, "device_set", endpoint=theirs, on="false")) == {"ok": True, "on": False, "devices": 0}
     clock(cw, now)
+
+
+# ---------------------------------------------------------------- 9. a client who has left; the set-up of another company
+def test_nothing_is_put_into_the_inbox_of_a_person_who_is_not_the_client_any_more(cw, client):
+    a, inst = cw["cos"]["A"], cw["inst"]
+    clock(cw, T0)
+    rid, folder, _ = request_root(cw, a, "INBOX")
+    ok(report_root(cw, a, rid, ["SHARED_WITH_ME"], folder={"parent_count": "0"}))  # it lies in the client's own Drive
+    clock(cw, datetime(2029, 1, 9, 15, 0, tzinfo=timezone.utc))
+    inst.sql("INSERT INTO tfai_client_delivery (company_id, fiscal_year, ordered_at, ordered_by_id) VALUES (%s, 2027, now(), %s) ON CONFLICT DO NOTHING", [a["cid"], a["owner"]["id"]])
+    cpa(cw, a, "output_request", report="INFORMATION_RETURNS", fiscal_year=2027)
+    for _ in range(40):  # the agent works until one report is written
+        n = desk(cw)
+        for f in n["folders"]:
+            ok(ag(cw, "agent_desk_ack", {"folders": [{**{k: f[k] for k in ("company_id", "path", "parent_id") if k in f}, "folder_id": f.get("folder_id") or fid("made")}]}, when=cw["now"]))
+        for d in n.get("notes") or []:
+            ok(ag(cw, "agent_desk_ack", {"notes": {"path": d["path"], "parent_id": d["parent_id"], "folder_id": d["doc_id"] or fid("doc"), "keys": [x["key"] for x in d["entries"]]}}, when=cw["now"]))
+        o = n.get("output")
+        if o:
+            files = [{"format": f, "file_id": fid("out" + f.lower()), "name": f"{o['name']}.{f.lower()}", "size_bytes": 900, "sha256": hashlib.sha256(f.encode()).hexdigest(), "folder_id": o["folder_id"]} for f in o["formats"]]
+            ok(ag(cw, "agent_desk_ack", {"output": {"output_id": o["output_id"], "spec_sha256": o["spec_sha256"], "totals": o["totals"], "files": files, "archived": []}}, when=cw["now"]))
+        if inst.sql("SELECT count(*) FROM tfai_output WHERE company_id = %s AND state = 'WRITTEN' AND report = 'INFORMATION_RETURNS'", [a["cid"]])[0][0]:
+            break
+    due = lambda: inst.sql("SELECT count(*) FROM tfai_client_copies(%s)", [a["cid"]])[0][0]  # noqa: E731
+    held = lambda: next(x for x in did(inst.web_call(a["owner"], "client_list"))["clients"] if x["company_id"] == a["cid"])["inbox_held"]  # noqa: E731
+    inst.call(a["owner"], "intake_request", company_id=a["cid"])
+    req = str(inst.sql("SELECT id FROM tfai_intake_request WHERE company_id = %s AND state IN ('REQUESTED', 'RUNNING') AND scope <> 'SETUP'", [a["cid"]])[0][0])
+    label = lambda: ok(ag(cw, "agent_mail", {"company_id": a["cid"], "request_id": req, "step": "START"}, company=a["cid"], when=cw["now"]))["label"]  # noqa: E731
+    assert (due() > 0, held(), label()) == (True, False, "@Corp/Invoice/A123")
+    cpa(cw, a, "client_set", active="false")
+    assert (due(), held(), label()) == (0, True, None)
+    cpa(cw, a, "client_set", active="true")
+    assert (due() > 0, held()) == (True, False)
+    cpa(cw, a, "client_set", gmail="next.person@gmail.com")  # another person: the folder is still that of the one before
+    assert (due(), held(), label()) == (0, True, None)
+    assert cpa(cw, a, "drive_root_request", root="INBOX", folder_id=folder)["state"] == "ALREADY_REGISTERED"  # the CPA says that it is the right one
+    assert (due() > 0, held(), label()) == (True, False, "@Corp/Invoice/A123")
+    cpa(cw, a, "client_set", gmail=MAIL)
+
+
+def test_a_client_does_not_see_the_folders_that_the_set_up_offers(cw, client):
+    a, inst = cw["cos"]["A"], cw["inst"]
+    c = {"name": "C", "owner": a["owner"], "roots": {}, "cid": inst.ok(a["owner"], "company_create", legal_name="CO-C Synthetic")["company_id"]}
+    inst.ok(a["owner"], "agent_bind", company_id=c["cid"])
+    cpa(cw, c, "client_set", code="C777", gmail="cee.example@gmail.com")
+    cpa(cw, c, "company_setup_request")
+    inst.sql("""UPDATE tfai_intake_request SET setup = '{"ask": {}, "state": "CHOOSE", "choices": [{"name": "Other Client Holdings", "folder_id": "synthOther0001"}]}' WHERE company_id = %s AND scope = 'SETUP'""", [c["cid"]])
+    assert "Other Client Holdings" in json.dumps(did(inst.web_call(a["owner"], "intake_status", company_id=c["cid"])))
+    r, s = enter(cw, "google-client-c", "cee.example@gmail.com")
+    did(r)
+    seen = did(use(cw, s, "intake_status", c))
+    assert "setup" not in seen and "Other Client" not in json.dumps(seen)
+
+
+def test_two_companies_never_share_a_code_and_the_label_of_their_mail(cw, client):
+    from .test_wp12_k4 import settings
+    a, b, inst = cw["cos"]["A"], cw["cos"]["B"], cw["inst"]
+    settings(inst, a["owner"], a["cid"])
+    now = inst.ok(a["owner"], "settings_get", company_id=a["cid"])
+    code = now["accepted"]["content"]["profile"]["F-012"]
+    content = {**now["accepted"]["content"], "profile": {**now["accepted"]["content"]["profile"], "F-012": "NEWCODE"}}
+    did(inst.web_call(a["owner"], "settings_submit", company_id=a["cid"], base_version_no=now["current_version_no"], content=content, unresolved=[]))
+    # the new short name waits for its confirmation: the old one is still the code of company A
+    assert cpa_no(cw, b, "client_set", code=code) == "E-CLIENT-CODE-TAKEN"
+    label = lambda co: inst.sql("SELECT tfai_mail_label(%s)", [co["cid"]])[0][0]  # noqa: E731
+    assert label(a) == "@Corp/Invoice/" + code
+    inst.sql("INSERT INTO tfai_company_key (company_id, kind, value) VALUES (%s, 'SHORT_CODE', %s) ON CONFLICT (company_id, kind) DO UPDATE SET value = excluded.value", [b["cid"], code])
+    assert (label(a), label(b)) == (None, None)  # should it happen all the same, nobody's mail is read

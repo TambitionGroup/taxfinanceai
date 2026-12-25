@@ -194,11 +194,14 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.tfai_register_now(p_company, 'TAX_LINE') e WHERE e.content ->> 'year_end' = per.end_date::text) THEN
     x := public.tfai_tax_calc(p_company, per);
     FOREACH b IN ARRAY '{ASSESSED,FILED}'::text[] LOOP
-      n := n + (SELECT count(*) FROM public.tfai_tax_compare(p_company, per, x, b) q WHERE q.stated IS NOT NULL);
+      n := n + (SELECT count(*) FROM public.tfai_tax_compare(p_company, per, x, b) q WHERE q.state IN ('EQUAL', 'ROUNDING', 'DIFFERENT'));
       items := items || (SELECT coalesce(jsonb_agg(jsonb_build_object('code', 'TAX_' || b || '_DIFFERS', 'year', extract(year FROM per.end_date)::int, 'form', q.form, 'line', q.code, 'party', q.label, 'day', q.day,
           'stated', q.stated, 'calculated', q.calculated, 'amount', q.difference, 'cur', 'CAD')), '[]'::jsonb) FROM public.tfai_tax_compare(p_company, per, x, b) q WHERE q.state = 'DIFFERENT');
       gaps := gaps || (SELECT coalesce(jsonb_agg(jsonb_build_object('code', 'TAX_LINE_NOT_CALCULATED', 'form', q.form, 'line', q.code, 'stated', q.stated, 'cur', 'CAD')), '[]'::jsonb)
-        FROM public.tfai_tax_compare(p_company, per, x, b) q WHERE q.state = 'NOT_CALCULATED' AND b = 'ASSESSED');
+        FROM public.tfai_tax_compare(p_company, per, x, b) q WHERE q.state = 'NOT_CALCULATED'
+           AND NOT gaps @> jsonb_build_array(jsonb_build_object('code', 'TAX_LINE_NOT_CALCULATED', 'form', q.form, 'line', q.code)));
+      gaps := gaps || (SELECT coalesce(jsonb_agg(jsonb_build_object('code', 'TAX_LINE_NOT_STATED', 'form', q.form, 'line', q.code, 'calculated', q.calculated, 'cur', 'CAD')), '[]'::jsonb)
+        FROM public.tfai_tax_compare(p_company, per, x, b) q WHERE q.state = 'NOT_FILED');
     END LOOP;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.tfai_register_now(p_company, 'TAX_LINE') e WHERE e.content ->> 'year_end' = per.end_date::text AND e.content ->> 'basis' = 'FILED') THEN

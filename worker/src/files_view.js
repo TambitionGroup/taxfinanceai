@@ -110,7 +110,7 @@ export function inboxPage(s, r, csrf, cid, q, { client = false } = {}) {
   const news = n.WAITING ? `<p class="notice warn">${n.WAITING === 1 ? '1 file waits for your review.' : `${e(n.WAITING)} files wait for your review.`}</p>` : '';
   const top = `${ctx.client ? '' : news}<section class="panel"><h2>Files of the Inbox</h2><dl class="tally">${[['WAITING', 'Waiting for review'], ['ACCEPTED', 'Accepted'], ['CORRECTION', 'Correction requested'], ['REJECTED', 'Rejected'], ['TO_COPY', 'Accepted, not processed yet']].map(([k, t]) => `<dt>${t}</dt><dd>${e(n[k] ?? 0)}</dd>`).join('')}</dl><div class="row">`
     + `${s.binding && !running ? form('/app/intake/request', '', n.TO_COPY ? 'Process the accepted files' : 'Read the Inbox again', n.TO_COPY ? 'play' : 'refresh', !n.TO_COPY) : ''}`
-    + `${waits > 1 ? form('/app/inbox/decide', hidden('decision', 'ACCEPT') + hidden('all', 'true'), 'Accept every file waiting here', 'yes', true) : ''}`
+    + `${waits > 1 ? form('/app/inbox/decide', hidden('decision', 'ACCEPT') + hidden('all', 'true') + hidden('seen', r.files.filter((f) => f.state === 'WAITING').map((f) => `${f.file_id} ${f.revision}`).join(',')), 'Accept every file waiting here', 'yes', true) : ''}`
     + `${folderLink(r.folder_id, 'Open the Inbox in Google Drive')}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div>`
     + '<p>Only accepted files are processed: each is copied to the folder Processed under its standard name and read into the database. The files in the Inbox stay as they are. New files are looked for each time you open this page.</p></section>';
   const nav = `${yearsHtml(at, q, r.years)}<p class="row" role="group" aria-label="State">${FILTER.map(([k, t]) => pill(at({ ...q, state: k }), t, (q.state ?? '') === k)).join('')}</p>`
@@ -118,7 +118,7 @@ export function inboxPage(s, r, csrf, cid, q, { client = false } = {}) {
   const empty = q.state ? [] : (r.folders ?? []).filter((p) => !q.folder || p === q.folder || p.startsWith(`${q.folder}/`));
   const list = r.files.length || empty.length ? foldersHtml(r.files, q, at, ['File', 'State', 'Review'], (f) => inboxRow(ctx, f), { empty })
     : `<p>${n.WAITING + n.ACCEPTED + n.REJECTED + n.CORRECTION ? 'No file fits this selection.' : 'The Inbox has not been read yet, or it is empty.'}</p>`;
-  return { status: 200, body: `${setupHtml(s, csrf, cid)}${top}${mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${inboxProgress(s, csrf, cid)}`
+  return { status: 200, body: `${client ? '' : setupHtml(s, csrf, cid)}${top}${mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${inboxProgress(s, csrf, cid)}`
     + `<p><a class="button quiet" href="/app/c/${id}/processed">${icon('file')}Go to Processed</a></p>` };
 }
 
@@ -184,7 +184,7 @@ export async function inboxPost(action, form, cid, { call }) {
   if (action !== 'decide' || !UUID_RE.test(cid)) return null;
   const decision = get(form, 'decision');
   const all = get(form, 'all') === 'true';
-  const r = await call('inbox_decide', { company_id: cid, decision, ...(all ? { all: true, ...(q.year ? { year: q.year } : {}), ...(q.folder ? { folder: q.folder } : {}) } : { files: [{ file_id: get(form, 'file_id'), revision: get(form, 'revision') }] }),
+  const r = await call('inbox_decide', { company_id: cid, decision, ...(all ? { all: true, ...(q.year ? { year: q.year } : {}), ...(q.folder ? { folder: q.folder } : {}), files: get(form, 'seen').split(',').map((x) => x.split(' ')).map(([file_id, revision]) => ({ file_id, revision })) } : { files: [{ file_id: get(form, 'file_id'), revision: get(form, 'revision') }] }),
     ...(noteOf(form, 'reason') ? { reason: noteOf(form, 'reason') } : {}) });
   if (!r.ok) return no(r);
   return { view, page, ok: true, text: decision === 'REJECT' ? 'The file is rejected. The client has a to-do with your note.' : decision === 'CORRECT' ? 'The correction is requested. The client has a to-do with your note.' : r.files === 1 ? 'The file is accepted.' : `${r.files} files are accepted.` };

@@ -421,7 +421,11 @@ def test_the_check_of_the_letters_of_the_cra_says_which_year_and_which_form(tw):
     r = web(tw, "year_check", what="CRA", fiscal_year=Y)
     assert [(x["code"], x["year"], x["form"], x["line"], x["stated"], x["calculated"], x["amount"]) for x in r["items"]] == [
         ("TAX_ASSESSED_DIFFERS", 2026, "T2", "700", m("98000"), m("98791.26"), m("-791.26")), ("TAX_FILED_DIFFERS", 2026, "T2", "360", m("799725.04"), m("799675.04"), m("50"))]
-    assert r["gaps"] == []
+    # a line that is not calculated here, or that is calculated and not recorded from the return, is named and never counted as compared
+    gaps = {(x["code"], x["form"], x["line"]) for x in r["gaps"]}
+    assert ("TAX_LINE_NOT_CALCULATED", "S4", "100") in gaps and ("TAX_LINE_NOT_STATED", "T2", "760") in gaps and r["compared"] == 4 and len(gaps) == len(r["gaps"]), r["gaps"]
+    none = web(tw, "year_check", what="CRA", fiscal_year=2025)
+    assert (none["compared"], none["items"]) == (0, []) and [(x["code"], x.get("line")) for x in none["gaps"]] == [("TAX_LINE_NOT_CALCULATED", "700"), ("TAX_LINE_NOT_CALCULATED", "760"), ("NO_FILED_RETURN", None)], none["gaps"]
     # a letter nobody read is named and goes to the AI of the CPA as one task; a year without an assessment is said
     letter = tw["inst"].register(tw["bk"].usr, tw["bk"].cid, b"%PDF-1.4 synthetic notice", "Notice of Assessment 2024.pdf", "application/pdf")
     with psycopg.connect(tw["inst"].super_url()) as c:  # the file lay in the folder 29-CRA-Notices of the Inbox

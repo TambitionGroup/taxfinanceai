@@ -18,7 +18,7 @@ from .test_wp16_cpa import TODAY, drive, full
 from .test_worker import _uri, run_node
 from operations import bk_agent_client as sig
 
-NODE_TESTS = 14
+NODE_TESTS = 15
 
 
 @pytest.fixture(scope="module")

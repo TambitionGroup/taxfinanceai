@@ -522,6 +522,14 @@ test('a message is saved once, also after a lost answer or when the file was rem
   assert.deepEqual([invoices('2027'), gmail.read.filter((x) => x === 'm3').length], [[], 2]);
 });
 
+test('a receipt in the text of an e-mail is printed also when a large picture stands in the text', async () => {
+  gmail.message('m9', { label: LABEL, at: '2028-02-01T15:00:00Z', from: 'Shop <billing@shop.example>', subject: 'Your receipt', parts: [{ mimeType: 'text/html', data: '<p>Total 113.00</p>' },
+    { mimeType: 'image/png', filename: 'banner.png', data: 'x', size: 45000, headers: [{ name: 'Content-ID', value: '<banner>' }, { name: 'Content-Disposition', value: 'inline; filename="banner.png"' }] }] });
+  await read();
+  assert.deepEqual(invoices('2028'), ['2028-02-01 Shop - Your receipt.pdf', '2028-02-01 Shop - banner.png']);
+  assert.ok(printed.at(-1).includes('Total 113.00'));
+});
+
 test('a fault of the mailbox is shown and never keeps the Inbox from being read; a message that cannot be read is given up after three tries', async () => {
   const own = drive.account;
   drive.account = 'someone.else@synthetic.example';

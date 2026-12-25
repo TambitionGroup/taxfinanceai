@@ -7,6 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import pg from 'pg';
 import { createWorker } from '../src/app.js';
+import { clientsHtml } from '../src/client_view.js';
 import { FakeKV, guardNetwork } from './fakes.mjs';
 
 const FX = JSON.parse(process.env.TFAI_R1C_FIXTURE ?? '{}');
@@ -109,6 +110,10 @@ test('the CPA looks at the Inbox by year and folder, accepts one file and reject
   // what came by e-mail: where a file is from, and what of an e-mail is missing
   assert.ok(row(t, 'Synthetic receipt.pdf').includes('From an e-mail of ') && !row(t, 'Synthetic lease.pdf').includes('From an e-mail'));
   assert.ok(t.includes(`@Corp/Invoice/${FX.code}`) && t.includes('1 attachment was not saved.') && t.includes('The e-mail could not be read. Save its invoice in the Inbox by hand.') && !t.includes('<td>Synthetic Supplies <'));
+  // "every file waiting here" names the files of the page as they were shown; one that came or changed later stays
+  const seen = forms(t).find((f) => f.action === '/app/inbox/decide' && f.body.includes('name="all"')).body.match(/name="seen" value="([^"]*)"/)[1].split(',');
+  assert.ok(seen.length === 5 && seen.every((x) => /^\S+ \S+$/.test(x)), seen.join());
+  assert.match(said(await cpa.send(t, '/app/inbox/decide', { seen: 'notthere 1' }, 'name="all"', 409)), /^Not done: /);
   t = await cpa.send(row(t, 'Synthetic lease.pdf'), '/app/inbox/decide', { decision: 'ACCEPT' }, 'value="ACCEPT"');
   assert.equal(said(t), 'The file is accepted.');
   assert.ok(t.includes('Change the decision'));
@@ -193,6 +198,12 @@ test('the reports and the tax forms are two buttons; the checks of a year are ke
     keep(`zh-cpa-${name}`, await cpa.page(page, 200, 'zh'));
     assert.ok((await client.page(page)).includes('Checked 20'), `the client sees the result of ${name}`);
   }
+});
+
+test('the card of a client says while nothing is placed in the Inbox that a former client shares', () => {
+  const c = { company_id: FX.a, legal_name: 'CO-A Synthetic', code: 'A1', gmail: 'pat@example.com', state: 'ACTIVE', linked: true, used: 0, limit: null, share: { state: 'SHARED' } };
+  const html = (x) => JSON.stringify(clientsHtml({ ok: true, clients: [{ ...c, ...x }] }, 'c'));
+  assert.ok(!html({}).includes('notice warn') && html({ inbox_held: true }).includes('also when the folder is the same') && html({ inbox_held: true, state: 'DISABLED' }).includes('While the sign-in is disabled'));
 });
 
 test('the client table shows the use of the month and its limit; a wrong entry says what is wrong', async () => {

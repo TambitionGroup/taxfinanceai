@@ -45,11 +45,12 @@ $rls$;
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 
--- NULL: a company without a code, or one whose names are not kept (test data): its mail is not read
+-- NULL: a company without a code, one whose code another company has too (nobody can say whose mail it is), or one whose names are not kept (test data): its mail is not read
 CREATE FUNCTION public.tfai_mail_label(p_company uuid) RETURNS text
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
-AS $fn$ SELECT CASE WHEN NOT public.tfai_intake_gated(p_company) THEN '@Corp/Invoice/' || public.tfai_company_code(p_company) END $fn$;
+AS $fn$ SELECT CASE WHEN NOT public.tfai_intake_gated(p_company)
+  AND NOT EXISTS (SELECT 1 FROM public.tfai_company c WHERE c.id <> p_company AND public.tfai_company_code(c.id) = public.tfai_company_code(p_company)) THEN '@Corp/Invoice/' || public.tfai_company_code(p_company) END $fn$;
 
 -- where the files go: the folder for expense invoices the Inbox has already, by year; for another year a folder of the same name
 CREATE FUNCTION public.tfai_mail_folders(p_company uuid) RETURNS jsonb
@@ -111,7 +112,7 @@ BEGIN
   PERFORM public.tfai_intake_open_request(v_cid, b ->> 'request_id');
   v_label := public.tfai_mail_label(v_cid);
   IF v_step = 'START' THEN
-    RETURN jsonb_build_object('label', v_label, 'account', (SELECT u.username FROM public.auth_user u WHERE u.id = public.tfai_intake_owner(v_cid)), 'folders', public.tfai_mail_folders(v_cid));
+    RETURN jsonb_build_object('label', CASE WHEN NOT public.tfai_client_inbox_held(v_cid) THEN v_label END, 'account', (SELECT u.username FROM public.auth_user u WHERE u.id = public.tfai_intake_owner(v_cid)), 'folders', public.tfai_mail_folders(v_cid));
   END IF;
   IF v_label IS NULL THEN RAISE EXCEPTION 'E-MAIL-LABEL' USING ERRCODE = 'TFA01'; END IF;
   IF v_step = 'FOUND' THEN
@@ -119,7 +120,7 @@ BEGIN
     INSERT INTO public.tfai_mail_message AS t (company_id, message_id, found_at) SELECT DISTINCT v_cid, i, v_now FROM jsonb_array_elements_text(b -> 'ids') i
     ON CONFLICT (company_id, message_id) DO UPDATE SET state = 'NEW', tries = 0, tried_at = NULL, code = NULL WHERE t.state = 'MOVED';
   ELSIF v_step = 'NEXT' THEN
-    WITH q AS (SELECT t.message_id FROM public.tfai_mail_message t WHERE t.company_id = v_cid AND t.state = 'NEW' AND t.tries < 3 AND coalesce(t.tried_at, '-infinity') <= v_now - interval '10 minutes'
+    WITH q AS (SELECT t.message_id FROM public.tfai_mail_message t WHERE t.company_id = v_cid AND NOT public.tfai_client_inbox_held(v_cid) AND t.state = 'NEW' AND t.tries < 3 AND coalesce(t.tried_at, '-infinity') <= v_now - interval '10 minutes'
                 ORDER BY t.found_at, t.message_id LIMIT 5 FOR UPDATE),
     u AS (UPDATE public.tfai_mail_message t SET tries = t.tries + 1, tried_at = v_now FROM q WHERE t.company_id = v_cid AND t.message_id = q.message_id RETURNING t.message_id)
     SELECT coalesce(jsonb_agg(u.message_id ORDER BY u.message_id), '[]'::jsonb) INTO v FROM u;
