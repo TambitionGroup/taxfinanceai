@@ -126,7 +126,7 @@ A repeated run is safe: an unchanged paper is not written again, and a changed o
 
 1. Decided on 2026-12-24 at 18:08 UTC: the small parts (OD-113, OD-114 and the cards of OD-115) come as one small update after the open R1b packets. Merge and production update need a separate consent. The record is TFAI-DEC-R1B-003, in the pull request of that update.
 2. Open: when the next major version is planned: the scope, and the rule for shortcuts in section 3.
-3. Added on 2026-12-25: the Owner's requirements for the next version are recorded in [TFAI-NVR-002](TFAI_Next_Version_Bookkeeping.md) (OD-117 to OD-131). OD-111 and the reconciliation of OD-115 stay open and belong to that version. For OD-112 the shared Inbox of OD-128 is proposed as its replacement. The wording above is unchanged.
+3. Added on 2026-12-25: the Owner's requirements for the next version are recorded in [TFAI-NVR-002](TFAI_Next_Version_Bookkeeping.md) (OD-117 to OD-135). OD-111 and the reconciliation of OD-115 stay open and belong to that version. For OD-112 the Inbox on the website of OD-132 is proposed as its replacement. The wording above is unchanged.
 
 ## 8. Change log
 
