@@ -15,4 +15,4 @@
 - Defects / evidence links:
 
 ## Owner gate
-Do not merge before explicit Product Owner acceptance of the exact PR head. No scope expansion, deployment, paid actions or public release. Builder results, including the automatic CI run (TFAI-DEC-DEVOPS-003), are not independent acceptance.
+Do not merge before explicit Product Owner acceptance of the exact PR head. No scope expansion, deployment, paid actions or public release. The CI check `full` must be green on that head; `quick` runs only the related tests of a draft (TFAI-DEC-DEVOPS-004). Builder results, including CI, are not independent acceptance.

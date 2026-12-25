@@ -3,7 +3,7 @@
 // calculates; the page only forwards. The whole list is answered with one button. Nothing is entered in the ledger here:
 // the user enters a correction there, and the next ledger export shows whether it arrived.
 import { UUID_RE, escapeHtml as e } from './util.js';
-import { icon, when, words } from './look.js';
+import { icon, unknown, when, words } from './look.js';
 
 export const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
 export const data = (v) => `<span translate="no">${e(v)}</span>`;  // never put into the language of the page
@@ -18,7 +18,7 @@ export function minor(n, cur = 'CAD') {
 }
 const sum = (n, cur, home) => `${minor(n, cur)}${cur && cur !== home ? ` ${e(cur)}` : ''}`;
 
-const PROBLEM = {
+export const PROBLEM = {
   LEDGER_MISSING: 'Not in the ledger', LEDGER_DIFFERENCE: 'The ledger entry differs', LEDGER_PROPOSED: 'Is this its ledger entry?', LEDGER_ONLY: 'Ledger entry without an invoice',
   PAYMENT_PROPOSED: 'Is this its bank line?', PAID_NO_LINE: 'Marked paid, but no bank or card line fits', OVERDUE: 'Overdue', PARTLY_PAID: 'Paid in part, and overdue',
   DUPLICATE: 'The same document twice', ASSET_OR_EXPENSE: 'Asset or expense?', NO_SUPPLIER_NUMBER: 'No GST/HST number of the supplier', NO_BUYER: 'The buyer is not named',
@@ -48,7 +48,7 @@ const CLASS = { MATCHED: 'With an invoice', PROPOSED: 'Probably with an invoice'
   ANSWERED: 'No invoice, answered by you', REVERSED: 'Entered and reversed', LEDGER_ONLY: 'Without an invoice' };
 const KINDS = [['COST', 'Cost'], ['ASSET', 'Asset'], ['INCOME', 'Income'], ['NO_INVOICE', 'Cost without an invoice'], ['TAX', 'Sales tax (GST/HST)'], ['BANK', 'Bank or card'], ['RECEIVABLE', 'Receivable'], ['PAYABLE', 'Payable'],
   ['SHAREHOLDER', 'Shareholder'], ['OTHER', 'Other']];
-const SIDE = { EXPENSE: 'Invoices from suppliers', INCOME: 'Invoices to customers' };
+export const SIDE = { EXPENSE: 'Invoices from suppliers', INCOME: 'Invoices to customers' };
 export const COST = [['COST|COMPANY', 'A cost of the company'], ['COST|MIXED', 'Partly business: the percent below'], ['COST|PERSONAL', 'A private cost'], ['KIND|EXPENSE', 'An expense'], ['KIND|ASSET', 'An asset'], ['KIND|MEALS', 'Meals or entertainment']];
 const STATUS = [['STATUS|DISPUTED', 'Disputed'], ['STATUS|WRITTEN_OFF', 'Written off'], ['STATUS|NORMAL', 'Neither disputed nor written off']];
 
@@ -62,7 +62,7 @@ const CODES = {
 const FIELD = { account: 'cost or income account', other_account: 'account on the other side', tax_account: 'GST/HST account', shareholder_account: 'shareholder account', reason: 'reason', percent: 'percent', names: 'names', kinds: 'kinds of the accounts' };
 export function invoiceRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
-  return `${CODES[code] ?? words(code)}${FIELD[r?.field] ? `: ${FIELD[r.field]}` : ''} (${code})`;
+  return `${CODES[code] ?? unknown(code)}${FIELD[r?.field] ? `: ${FIELD[r.field]}` : ''}`;
 }
 // every label a page can show by a code; a Node test checks that each one has its Chinese entry
 export const invoiceLabels = () => [PROBLEM, MILEAGE, DIFF, LEDGER, PAYMENT, CLASS, SIDE, CODES, FIELD, ...[KINDS, COST, STATUS, USE].map(Object.fromEntries)].flatMap((x) => Object.values(x));
@@ -180,9 +180,9 @@ export function invoicesHtml(st, csrf, cid, side) {
   const years = [...new Set([...(st.years ?? []), fy])].sort();
   const nav = `<p class="row">${Object.entries(SIDE).map(([k, t]) => `<a class="button${k === side ? '' : ' quiet'}" href="${at(k, fy)}"${k === side ? ' aria-current="true"' : ''}>${e(t)}</a>`).join('')}</p>`
     + `<p class="row">${years.map((y) => (y === fy ? `<strong>Fiscal year ${y}</strong>` : `<a class="button quiet" href="${at(side, y)}">${y}</a>`)).join('')}</p>`;
-  const state = { NOTHING_YET: 'No confirmed invoice of this year yet.', NOT_RUN: 'There are confirmed invoices that were not checked yet.', STALE: 'Something changed since the last check. Check again.', CURRENT: 'This is the present state.' }[r.state];
-  const top = `${nav}<section class="panel"><h2>What to do now</h2><p>${e(state ?? '')}${r.run_at ? ` <span>Last check: ${e(when(r.run_at))}.</span>` : ''}</p>`
-    + `${r.counts?.unconfirmed ? `<p><a href="/app/c/${id}/confirm">${e(r.counts.unconfirmed)} readings wait for your confirmation first</a></p>` : ''}${ctx.form('check', '', 'Check the invoices of this year', 'play', r.state === 'CURRENT')}</section>`;
+  const state = { NOTHING_YET: 'No confirmed invoice of this year yet.', NOT_RUN: 'There are confirmed invoices that were not checked yet. Check the invoices above.', STALE: 'Something changed since the last check. Check the invoices again above.', CURRENT: 'The result below is up to date.' }[r.state];
+  const top = `${nav}<section class="panel"><h2>Details of the check</h2><p>${e(state ?? '')}${r.run_at ? ` <span>Last check: ${e(when(r.run_at))}.</span>` : ''}</p>`
+    + `${r.counts?.unconfirmed ? `<p><a href="/app/c/${id}/confirm">${e(r.counts.unconfirmed)} readings wait for your confirmation first</a></p>` : ''}</section>`;
   if (!r.run_id) return { status: 200, body: top };
   const income = side === 'INCOME';
   const docs = [...ctx.docs.values()];
@@ -205,7 +205,6 @@ export const get = (f, k) => String(f.get(k) ?? '').trim();
 const part = (subject, v, more = {}) => { const [question, answer, target] = v.split('|'); return { subject, question, answer, ...(target ? { target } : {}), ...more }; };
 const some = (f, keys) => Object.fromEntries(keys.map((k) => [k, get(f, k)]).filter(([, v]) => v));
 const ACTIONS = {
-  check: () => ({ tool: 'invoice_reconcile', input: {}, say: (r) => `Checked: ${r.sides[0].counts.documents} invoices, ${r.sides[0].counts.problems} open problems.` }),
   answer: (f) => {
     const [codes, subjects, own] = ['code', 'subject', 'answer'].map((k) => f.getAll(k).map(String));
     const answers = subjects.slice(0, 200).map((s, i) => [s, own[i] || get(f, `all:${codes[i]}`)]).filter(([, v]) => v).map(([s, v]) => part(s, v));

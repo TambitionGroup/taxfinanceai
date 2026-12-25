@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:processed_list",
+ "title": "processed_list",
+ "description": "The files in the Processed folder, by year and folder. Every report is made from these.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "year": {
+   "type": "string"
+  },
+  "folder": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

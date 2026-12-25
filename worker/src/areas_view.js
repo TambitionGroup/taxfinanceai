@@ -14,8 +14,8 @@ const says = (t) => `<p>${e(t)}</p>`;
 const NOT_NOW = says('This cannot be shown now.');
 const count = (n, one, many) => (n ? says(`${n} ${plural(n, one, many)}.`) : '');
 const facts = (rows) => (rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${e(k)}</dt><dd translate="no">${e(v)}</dd>`).join('')}</dl>` : '');
-// the words for an AI host, folded away: the page itself connects no AI model (OD-110)
-const helper = (id, text) => `<details><summary>Let your AI assistant do it</summary>${handover(text, false, id)}</details>`;
+// the words for an AI host, folded away: the page itself connects no AI model (OD-110); a client reaches none
+const helperOf = (client) => (id, text) => (client ? '' : `<details><summary>Let your AI assistant do it</summary>${handover(text, false, id)}</details>`);
 
 // The documents of one group of costs: the company part, as the column of the page Office and vehicle adds up to
 function costState(costs, group) {
@@ -32,6 +32,7 @@ function costState(costs, group) {
 export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
   const cid = c.company_id;
   const at = `/app/c/${e(cid)}`;
+  const helper = helperOf(d.client);
   const open = '<section class="areas" id="areas"><h2>The work of one fiscal year</h2>';
   if (!year) return `${open}<p>The settings have no fiscal year yet. <a href="${at}/settings">Look at the settings</a></p></section>`;
   const fy = Number(year.end.slice(0, 4));
@@ -64,7 +65,7 @@ export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
 
   const asked = (d.invoices ?? []).filter((x) => Number(x.fiscal_year) === fy).reduce((s, x) => s + x.problems, 0);
   const reconcile = (count(asked, 'question about invoices is open', 'questions about invoices are open') || says('No open question about invoices is known.'))
-    + says('The statements are compared with the ledger report. E-mail is not part of it yet.')
+    + says('The statements are compared with the ledger report. E-mail is not part of it.')
     + helper('hand-reconcile', `Reconcile the bank and card statements of ${c.legal_name} in TaxFinanceAI with the ledger reports for ${span}, then go through the differences with me.`);
 
   const steps = (d.payroll ?? []).length;
@@ -94,11 +95,10 @@ export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
   return `${open}${nav}<p>Every button here works for this fiscal year. You can press it again after a change.</p>${blocked ? says(BLOCKED[blocked] ?? words(blocked)) : ''}<div class="cards">${[
     card('office', 'company', 'Office rental expense', office, [check, link(`costs?year=${fy}#home`, 'Open the page Office and vehicle')]),
     card('vehicle', 'costs', 'Vehicle expense', vehicle, [check, link(`costs?year=${fy}#vehicle`, 'Open the page Office and vehicle')]),
-    card('reconcile', 'worklist', 'Reconciliation', reconcile, [form('invoices/check', { fiscal_year: fy, side: 'EXPENSE' }, 'Check the invoices from suppliers'),
-      form('invoices/check', { fiscal_year: fy, side: 'INCOME' }, 'Check the invoices to customers'), link(`invoices?side=EXPENSE&amp;year=${fy}#problems`, 'Open the page Invoices')]),
+    card('reconcile', 'worklist', 'Reconciliation', reconcile, [form('check/invoices', { fiscal_year: fy, period_end: year.end }, 'Check the invoices'), link(`invoices?side=EXPENSE&amp;year=${fy}#problems`, 'Open the page Invoices')]),
     card('payroll', 'payroll', 'Payroll', `${payroll}${says('T4, T4A and T5 slips follow the calendar year, as the CRA requires.')}`, [...(pay?.ok && paid ? [form('payroll/report', { report: 'PAYROLL_REGISTER', year: fy, period_end: year.end }, 'Prepare the payroll register')] : []),
       link(`payroll?year=${fy}`, 'Open the page Payroll')]),
     card('cpa', 'cpa', 'CPA worksheets', cpa, [...(running ? [] : [form('cpa/package', { period_end: year.end }, 'Prepare the CPA package')]), link(`cpa?end=${e(year.end)}`, 'Open the page CPA')]),
-    card('reports', 'registers', 'Corporate reports', reports, [form('registers/report', { fiscal_year: fy, report: 'ALL' }, 'Prepare all reports'), link(`registers?year=${fy}#reports`, 'Open the page Registers')]),
+    card('reports', 'registers', 'Corporate reports', reports, [form('papers/generate', { fiscal_year: fy, part: 'REPORTS', end: year.end }, 'Generate the company reports'), link(`workpapers?end=${e(year.end)}`, 'Open the page Working papers')]),
   ].join('')}</div></section>`;
 }

@@ -57,14 +57,14 @@ test('refused as a whole: no box, a changed value, a value decided after the pag
   const first = values.split(' ')[0];
   res = await post(whole, { values: values.replace(first, `${first.split(':')[0]}:${'a'.repeat(64)}`), confirm: 'true' });
   assert.equal(res.status, 409);
-  assert.ok((await res.text()).includes('E-VALUE-CHANGED'));
+  assert.ok((await res.text()).includes('the value changed after the page was shown; open the record again'));
   // one value does not match: it is rejected alone, and the form shown before is refused for all its values
   const bad = P[1].find((v) => v.key === 'opening_balance');
   res = await post('/app/extraction/confirm', { value_id: bad.value_id, value_sha256: bad.value_sha256, decision: 'REJECT' });
   assert.equal(res.status, 200);
   res = await post(whole, { values, confirm: 'true' });
   assert.equal(res.status, 409);
-  assert.ok((await res.text()).includes('E-STATE-TRANSITION'));
+  assert.ok((await res.text()).includes('the value was already confirmed or rejected'));
   assert.ok((await page()).includes('Page 1: 6 values, 5 to confirm'));
 });
 
@@ -78,7 +78,7 @@ test('a page is confirmed at once; page two only with its page box', async () =>
   const values = shown(form(html, 2));
   res = await post(whole, { values, confirm: 'true' });
   assert.equal(res.status, 409);
-  assert.ok((await res.text()).includes('E-PAGE-NOT-SEEN'));
+  assert.ok((await res.text()).includes('the value is on a later page of the document'));
   res = await post(whole, { values, confirm: 'true', page_seen: '2' });
   assert.equal(res.status, 200, await res.clone().text());
   assert.ok((await page()).includes('Page 2: 2 values, 0 to confirm'));

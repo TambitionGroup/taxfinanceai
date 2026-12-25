@@ -73,9 +73,9 @@ export function database(query, binding, channelKey) {
       const rows = await query('SELECT public.tfai_web_login_take($1::jsonb, $2, $3) AS r', [b, stateSha256, browserSha256]);
       return rows[0].r;
     },
-    async webSessionOpen(subjectSha256, tokenSha256, csrfSha256) {
-      const rows = await query('SELECT public.tfai_web_session_open($1::jsonb, $2, $3, $4) AS r',
-        [b, subjectSha256, tokenSha256, csrfSha256]);
+    async webSessionOpen(subjectSha256, tokenSha256, csrfSha256, email = '') {
+      const rows = await query('SELECT public.tfai_web_session_open($1::jsonb, $2, $3, $4, $5) AS r',
+        [b, subjectSha256, tokenSha256, csrfSha256, email]);
       return rows[0].r;
     },
     async webSessionGet(tokenSha256) {

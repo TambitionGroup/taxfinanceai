@@ -47,6 +47,6 @@ def test_the_page_from_the_empty_year_to_the_monthly_entry(web):
     assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and f"ℹ pass {NODE_TESTS}" in out, out[-6000:]
     inst, cid = web["inst"], web["bk"].cid
     kept = inst.sql("SELECT kind, content ->> 'share', content -> 'rent' ->> 'amount_minor', content -> 'opening_km' FROM tfai_cost_setting WHERE company_id = %s ORDER BY id", [cid])
-    assert kept == [("OFFICE", "27.5", "200000", None), ("VEHICLE", None, None, {})]
+    assert kept == [("OFFICE", "27.5", None, None), ("OFFICE", "27.5", "200000", None), ("VEHICLE", None, None, {})]
     assert inst.sql("SELECT basis, state FROM tfai_mileage_report WHERE company_id = %s ORDER BY id", [cid])[-1] == ("USER", "READY")
     assert inst.sql("SELECT count(*) FROM tfai_ledger_change_request WHERE company_id = %s", [cid])[0][0] >= 6

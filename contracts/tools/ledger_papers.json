@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ledger_papers",
+ "title": "ledger_papers",
+ "description": "The exports of the ledger as they were imported, of one fiscal year or all, with the CPA's word on each; with report_id the lines of one export, 500 at a time (after_line).",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "report_id": {
+   "type": "string"
+  },
+  "after_line": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

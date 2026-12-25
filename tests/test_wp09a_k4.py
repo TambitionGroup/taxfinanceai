@@ -130,13 +130,17 @@ def test_k4_moves_to_the_trash_only_an_open_sets_bad_copy_and_a_logged_pruned_se
     # the signed tools it calls are the eight of the backup module: six for the sets, two for the Daily Log
     called = set(re.findall(r"'(agent_(?:backup|daily_log)_\w+)'", src))
     assert called == set(sig.TOOLS)
-    # the scopes: the Daily Log document (increment D3), Drive, the Worker call, triggers; no mail, no other service
+    # the scopes: the Daily Log document (increment D3), Drive, the Worker call, triggers; the reminder and the reading of the
+    # mailbox (TFAI-DEC-R1C-001; read-only, desk.js alone uses it); no other service
     manifest = json.loads((K4.parent / "appsscript.json").read_text(encoding="utf-8"))
     assert manifest["oauthScopes"] == ["https://www.googleapis.com/auth/documents",
                                        "https://www.googleapis.com/auth/drive",
+                                       "https://www.googleapis.com/auth/gmail.readonly",
                                        "https://www.googleapis.com/auth/script.external_request",
-                                       "https://www.googleapis.com/auth/script.scriptapp"]
+                                       "https://www.googleapis.com/auth/script.scriptapp",
+                                       "https://www.googleapis.com/auth/script.send_mail"]
     assert manifest["dependencies"]["enabledAdvancedServices"] == [{"userSymbol": "Drive", "serviceId": "drive",
-                                                                    "version": "v3"}]
+                                                                    "version": "v3"},
+                                                                   {"userSymbol": "Gmail", "serviceId": "gmail", "version": "v1"}]
     # the registration code is read from Script Properties and never written to a log
     assert "console.log" not in "".join(b for n, b in fns.items() if n != "record_")

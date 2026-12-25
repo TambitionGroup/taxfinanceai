@@ -87,13 +87,13 @@ test('a form without the CSRF token or from another site is refused before K3', 
 test('Confirm: a changed hash is refused; the hash shown runs the decision once', async () => {
   const bad = await confirm({ ...FX.confirm, sha: '0'.repeat(64) });
   assert.equal(bad.status, 409);
-  assert.ok((await bad.text()).includes('E-DECISION-CHANGED'));
+  assert.ok((await bad.text()).includes('the decision shown is not the one recorded; open Decisions again'));
   const okRes = await confirm(FX.confirm);
   assert.equal(okRes.status, 200, await okRes.clone().text());
   assert.ok((await okRes.text()).includes('The decision is confirmed and done.'));
   const again = await confirm(FX.confirm);
   assert.equal(again.status, 409);
-  assert.ok((await again.text()).includes('E-STATE-TRANSITION'));
+  assert.ok((await again.text()).includes('the decision was already confirmed or declined'));
   const html = await (await get(`/app/c/${A}/decisions`)).text();
   assert.ok(!html.includes(FX.confirm.id));  // no longer pending
 });
@@ -101,7 +101,7 @@ test('Confirm: a changed hash is refused; the hash shown runs the decision once'
 test('a stale decision is refused; Decline does nothing but record the reason', async () => {
   const stale = await confirm(FX.stale);
   assert.equal(stale.status, 409);
-  assert.ok((await stale.text()).includes('E-DECISION-STALE'));
+  assert.ok((await stale.text()).includes('changed after it was proposed; ask your AI assistant to propose it again'));
   const d = await post('/app/decision/decline', { company_id: A, decision_id: FX.decline.id,
     reason: '  Synthetic: still open  ' });
   assert.equal(d.status, 200);
@@ -115,5 +115,5 @@ test('form reading and refusal texts', () => {
   assert.deepEqual(decisionInput(f), { id: FX.confirm.id, sha: 'ab', reason: 'x' });
   assert.deepEqual(decisionInput(new URLSearchParams({ decision_id: '1' })), { refused: 'E-INPUT' });
   assert.ok(decisionRefusal({ code: 'E-DECISION-STALE' }).includes('changed after it was proposed'));
-  assert.equal(decisionRefusal({ code: 'E-OTHER' }), 'E-OTHER');
+  assert.equal(decisionRefusal({ code: 'E-OTHER' }), 'the system could not complete this step (reference E-OTHER)');
 });

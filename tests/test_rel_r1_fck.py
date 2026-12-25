@@ -305,7 +305,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 61 and (here[3], here[4]) == (True, False)
+    assert here[0] == 62 and (here[3], here[4]) == (True, False)
     texts = dict(i.sql("SELECT name, description FROM tfai_tool WHERE name IN ('ledger_report_import', 'trial_balance_import')"))
     assert "of a page Page total, of a section Subtotal" in texts["ledger_report_import"]
     assert "every total row kept, named as printed" in texts["ledger_report_import"]
@@ -319,5 +319,6 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
         assert back[-1][1] != here[1] and back[-1][2] != here[2]
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
+        i.accept_inbox()  # the forward step delivered the two functions again
         assert state() == here
     assert back[0] == back[1]

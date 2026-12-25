@@ -16,7 +16,7 @@ export const INTAKE_TOOLS = ['agent_roots', 'agent_run_requests', 'agent_intake_
   // WP-03 E (FU-3): the text of an agent CSV or TXT file, derived sources and containers
   'agent_parse_source', 'agent_derived_register', 'agent_container_close',
   'agent_setup',  // the set-up of a company (OD-080)
-  'agent_desk_next', 'agent_desk_ack'];  // WP-12: folders, log lines and reports for the Owner's Drive
+  'agent_desk_next', 'agent_desk_ack', 'agent_mail'];  // WP-12: folders, log lines and reports for the Owner's Drive; TFAI-DEC-R1C-001: the invoices that arrive by e-mail
 export const INTAKE_STATEMENT = 'SELECT tfai_bk.agent_intake($1, $2::jsonb, $3::jsonb, $4) AS r';
 const WAKE_STATEMENT = 'SELECT tfai_bk.intake_wake($1::jsonb, $2::uuid, $3) AS r';
 const DESK_STATEMENT = 'SELECT tfai_bk.desk_wake($1::jsonb, $2) AS r';
@@ -29,14 +29,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // request intake_status shows as due (wake_due). Any other tool: none.
 export function wakeRequestOf(tool, r) {
   if (!r || r.ok !== true) return null;
-  const id = ['intake_request', 'parse_request', 'company_setup_request'].includes(tool) ? r.request_id
+  const id = ['intake_request', 'parse_request', 'company_setup_request', 'inbox_recheck'].includes(tool) ? r.request_id
     : tool === 'intake_status' && r.wake_due === true ? r.wake_request_id ?? r.request?.request_id : null;
   return typeof id === 'string' && UUID.test(id) ? id : null;
 }
 
 // WP-12: a tool that may have made a log line, a requirement or a report order; K3 decides whether the agent is woken
 // (tfai_desk_wake: at once for an order or a requirement, else at most once in ten minutes). Reading tools: no.
-const READS = /(^|_)(list|get|status|report|history|trace|preview|candidates|coverage|worklist|worksheets|instructions|delta|checklist|ontario)$/;
+const READS = /(^|_)(list|get|status|report|history|trace|preview|candidates|coverage|worklist|worksheets|instructions|delta|checklist|ontario|papers|documents)$/;
 export const deskWakeOf = (tool, r) => !!r && r.ok === true && !READS.test(tool);
 
 // One wake-up of one request. query: the tfai_backup login's (text, params) -> rows; fetchImpl: the egress-guarded

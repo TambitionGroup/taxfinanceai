@@ -31,9 +31,14 @@ class Instance(models.Model):
         ]
 
 
-# FSD 1.0 FU-35 (D-04): one user, one role. The role mechanism stays; every membership is OWNER. The former roles
-# USER and CPA remain only in history (invitation rows and audit events).
-ROLE_CHOICES = [("OWNER", "Owner")]
+# Two kinds of users (Owner order of 2026-12-25): the one Owner (the CPA) of every company, and one client per company, who
+# sees that company only. The former roles USER and CPA remain only in history (invitation rows and audit events).
+ROLE_CHOICES = [("OWNER", "Owner"), ("CLIENT", "Client")]
+ASSURANCES = [
+    ("COMPANY_CREATOR", "Company creator"),
+    ("INVITE_TOKEN_ONLY", "Invite token only"),
+    ("GMAIL_VERIFIED", "Gmail verified by Google"),
+]
 HISTORY_ROLE_CHOICES = [("OWNER", "Owner"), ("USER", "User"), ("CPA", "CPA")]  # invitation rows (read-only history)
 ROLES = tuple(code for code, _ in ROLE_CHOICES)
 WORKSPACE_STATES = [("OWNER_PENDING", "Owner pending"), ("ACTIVE", "Active")]
@@ -62,9 +67,7 @@ class Membership(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     role = models.CharField(max_length=8, choices=ROLE_CHOICES)
     status = models.CharField(max_length=8, choices=[("ACTIVE", "Active"), ("REVOKED", "Revoked")])
-    identity_assurance = models.CharField(
-        max_length=24, choices=[("COMPANY_CREATOR", "Company creator"), ("INVITE_TOKEN_ONLY", "Invite token only")]
-    )
+    identity_assurance = models.CharField(max_length=24, choices=ASSURANCES)
     granted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(db_default=models.functions.Now())
     revoked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
@@ -73,10 +76,10 @@ class Membership(models.Model):
     class Meta:
         db_table = "tfai_membership"
         constraints = [
-            models.CheckConstraint(condition=models.Q(role="OWNER"), name="tfai_membership_role"),
+            models.CheckConstraint(condition=models.Q(role__in=["OWNER", "CLIENT"]), name="tfai_membership_role"),
             models.CheckConstraint(condition=models.Q(status__in=["ACTIVE", "REVOKED"]), name="tfai_membership_status"),
             models.CheckConstraint(
-                condition=models.Q(identity_assurance__in=["COMPANY_CREATOR", "INVITE_TOKEN_ONLY"]),
+                condition=models.Q(identity_assurance__in=["COMPANY_CREATOR", "INVITE_TOKEN_ONLY", "GMAIL_VERIFIED"]),
                 name="tfai_membership_assurance",
             ),
             models.UniqueConstraint(

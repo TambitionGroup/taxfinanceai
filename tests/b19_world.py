@@ -81,6 +81,15 @@ class Inst:
             cur = c.execute(q, params)
             return cur.fetchall() if cur.description else None
 
+    def accept_inbox(self):
+        """The world of the tests that are about what follows: every file of the Inbox counts as accepted by the CPA. The
+        acceptance itself (TFAI-DEC-R1C-001) has its own tests in tests/test_r1c_clients.py, with the functions as delivered."""
+        self.sql("CREATE OR REPLACE FUNCTION public.tfai_inbox_see(p_company uuid, p_file text, p_revision text, p_name text, p_folder text, p_done boolean) "
+                 "RETURNS boolean LANGUAGE sql SET search_path = pg_catalog, pg_temp AS 'SELECT true'")
+        self.sql("CREATE OR REPLACE FUNCTION public.tfai_inbox_require(p_company uuid, p_file text, p_revision text) RETURNS void LANGUAGE sql STABLE "
+                 "SET search_path = pg_catalog, pg_temp AS 'SELECT'")
+        return self
+
     def migrator_dsn(self):
         return f"host={os.environ['TFAI_DB_HOST']} port={os.environ['TFAI_DB_PORT']} dbname={self.db} " \
                f"user=tfai_migrator password={os.environ['TFAI_OPERATOR_DB_PASSWORD']}"

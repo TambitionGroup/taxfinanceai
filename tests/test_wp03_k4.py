@@ -30,7 +30,7 @@ NODE_TESTS = 13
 @pytest.fixture(scope="module")
 def k4f(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("wp03-k4")
-    inst = Inst("k4f", tmp).install()
+    inst = Inst("k4f", tmp).install().accept_inbox()
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-k4f"), "--password-file", str(pw))
