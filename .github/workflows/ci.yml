@@ -1,23 +1,57 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-# Automatic CI (Owner decision 2026-12-16): the full test suite runs on every push and pull request, on standard
-# GitHub-hosted runners only (free for this public repository). Synthetic data only; disposable PostgreSQL 17 service;
-# no secrets, no cloud resources, no deployment. The Owner-authorized checkpoint runs stay in manual-ci.yml.
+# CI (TFAI-DEC-DEVOPS-004, Owner decision 2026-12-25; before it TFAI-DEC-DEVOPS-003): standard GitHub-hosted runners
+# only (free for this public repository). Synthetic data only; disposable PostgreSQL 17 service; no secrets, no cloud
+# resources, no deployment. The Owner-authorized checkpoint runs stay in manual-ci.yml.
+#   quick  a push to a draft pull request: only the tests related to that push (tools/select_tests.py), some minutes
+#   full   the whole suite: a pull request that is marked ready for review, and every push while it is ready; each
+#          night on main, when no full run of that commit has passed; by hand (workflow_dispatch) on any branch
+# A draft cannot be merged, so every merge has a full run of its last commit. A push without a pull request and the
+# merge itself start nothing. Back to draft stops a running full run.
 name: ci
 on:
-  push:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  schedule:
+    - cron: '17 7 * * *'    # 02:17 in Toronto (03:17 in summer)
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new full run of a pull request replaces the running one. Quick runs are not replaced: each tests its own push.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: >-
+    ${{ github.event.pull_request.draft && github.event.action != 'converted_to_draft'
+    && format('ci-quick-{0}', github.run_id) || format('ci-{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: true
 
 jobs:
+  nightly:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - name: Has this commit already passed a full run?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" \
+            --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")] | length')
+          echo "full runs of $GITHUB_SHA that passed: $passed"
+          if [ "$passed" = 0 ]; then echo needed=true; else echo needed=false; fi >> "$GITHUB_OUTPUT"
   tests:
+    needs: nightly
+    if: >-
+      ${{ !cancelled() && github.event.action != 'converted_to_draft'
+      && (github.event_name != 'schedule' || needs.nightly.outputs.needed == 'true') }}
+    name: ${{ github.event.pull_request.draft && 'quick' || 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150   # full runs of 2026-12-24: 64 minutes, one stopped at 75; the suite has grown again since
     services:
@@ -38,6 +72,7 @@ jobs:
       TFAI_PG_SUPER_URL: postgresql://postgres:tfai-ci-ephemeral-example@127.0.0.1:55432/postgres
       TFAI_DB_HOST: 127.0.0.1
       TFAI_DB_PORT: '55432'
+      QUICK: ${{ github.event.pull_request.draft && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -55,18 +90,35 @@ jobs:
           sudo apt-get install -y -q age   # age-keygen for the backup and release tests
           python -m venv .venv
           .venv/bin/pip install --require-hashes -r requirements.lock -r requirements-dev.lock
-      - name: Full test suite on disposable PostgreSQL 17
+      - name: Quick run, choose the tests related to this push
+        if: env.QUICK == 'true'
+        env:
+          BEFORE: ${{ github.event.before }}                        # the head before this push; empty for a new pull request
+          TARGET: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p ci-evidence
+          base="$TARGET"
+          if [ -n "$BEFORE" ] && git merge-base --is-ancestor "$BEFORE" "$HEAD_SHA" 2>/dev/null; then base="$BEFORE"; fi
+          python tools/select_tests.py --base "$base" --head "$HEAD_SHA" > ci-evidence/quick_tests.txt 2> ci-evidence/quick_choice.txt \
+            || { cat ci-evidence/quick_choice.txt; exit 1; }
+          cat ci-evidence/quick_choice.txt
+          { echo '### Quick run (not a full run)'; echo '```'; cat ci-evidence/quick_choice.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tests on disposable PostgreSQL 17
         run: |
           set -euo pipefail
           mkdir -p ci-evidence
           export TFAI_PYTHON="$PWD/.venv/bin/python" TFAI_BASE_PYTHON=python3.12   # absolute: some tests run scripts from a copied code root
+          files=()
+          if [ "$QUICK" = true ]; then mapfile -t files < ci-evidence/quick_tests.txt; [ "${#files[@]}" -gt 0 ]; fi
           ops/mark_disposable_cluster.sh   # the service container is new and dedicated to this job
-          ops/run_tests.sh -q --junitxml=ci-evidence/junit.xml
+          ops/run_tests.sh -q --junitxml=ci-evidence/junit.xml "${files[@]}"
       - name: Keep test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tfai-ci-${{ github.run_id }}-${{ github.run_attempt }}
+          name: tfai-ci-${{ env.QUICK == 'true' && 'quick' || 'full' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ci-evidence/
           if-no-files-found: warn
           retention-days: 14
