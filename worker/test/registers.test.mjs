@@ -53,8 +53,8 @@ const value = (t, name) => unescape(t.match(new RegExp(`name="${name}" value="([
 const chosen = (t, name) => unescape(t.match(new RegExp(`name="${name}"[^>]*>(.*?)</select>`, 's'))?.[1].match(/value="([^"]*)" selected/)?.[1] ?? '');
 
 test('a refusal is said in words with its code', () => {
-  assert.equal(registerRefusal({ code: 'E-REGISTER-RULE', rule: 'METHOD_NEEDS', field: 'life_months', row: 1 }), 'the depreciation method needs this value: Months of use (E-REGISTER-RULE)');
-  assert.equal(registerRefusal({ code: 'E-INPUT', field: 'boxes', box: '99', row: 2 }), 'this entry is not right: Boxes (box 99) (line 2) (E-INPUT)');
+  assert.equal(registerRefusal({ code: 'E-REGISTER-RULE', rule: 'METHOD_NEEDS', field: 'life_months', row: 1 }), 'the depreciation method needs this value: Months of use');
+  assert.equal(registerRefusal({ code: 'E-INPUT', field: 'boxes', box: '99', row: 2 }), 'this entry is not right: Boxes (box 99) (line 2)');
   assert.match(registerRefusal(undefined), /E-UNAVAILABLE/);
 });
 
@@ -81,7 +81,7 @@ test('a slip received is entered with its file; a wrong entry keeps what was typ
   assert.equal(chosen(t, 'source_id'), FX.slip);
   assert.ok(t.includes('Box 21: Capital gains'));
   t = await send(t, 'save', put({ v_issuer: 'Summit Fund', v_tax_year: '2027', b_21: '12.50', b_42: '-3.00' }), 409);
-  assert.match(said(t), /^Not done: this calendar year has not begun yet: Calendar year \(E-REGISTER-RULE\)/);
+  assert.match(said(t), /^Not done: this calendar year has not begun yet: Calendar year/);
   assert.deepEqual([value(t, 'v_issuer'), value(t, 'v_tax_year'), value(t, 'b_21'), value(t, 'b_42'), chosen(t, 'source_id')], ['Summit Fund', '2027', '12.50', '-3.00', FX.slip]);
   t = await send(t, 'save', put({ v_tax_year: '2025' }));
   assert.equal(said(t), 'Saved: 1.');

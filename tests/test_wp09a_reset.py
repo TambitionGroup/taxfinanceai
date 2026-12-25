@@ -365,7 +365,7 @@ def test_the_second_confirmation_is_bound_to_the_name_set_preview_and_a_recent_s
     # step 6 (increment D2): exactly the snapshot's rows are cleared; the company and its access stay, and it takes
     # writes again as a new, empty company
     assert r["cleared_rows"] == {k: t["rows"] for k, t in snap["tables"].items()
-                                 if k not in ("tfai_company", "tfai_membership")}
+                                 if k not in ("tfai_company", "tfai_membership", "tfai_client", "tfai_client_use", "tfai_client_share")}
     assert src.sql("SELECT count(*) FROM tfai_account WHERE company_id = %s", [a.cid]) == [(0,)]
     assert src.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND id <= %s",
                    [a.cid, q["audit_max_id"]]) == [(0,)]
@@ -592,7 +592,7 @@ def test_the_migration_is_reversible_only_while_the_reset_log_is_empty(rz):
                      "AND column_name = 'schema_head'")[0][0]
 
     head9 = defs()
-    assert head(t) == "61"  # WP-05 and WP-04 (banking 0030 to 0003), WP-03 and WP-02 (sources 0014 to 0008) are reversed first
+    assert head(t) == "62"  # WP-05 and WP-04 (banking 0030 to 0003), WP-03 and WP-02 (sources 0014 to 0008) are reversed first
     for app, name in (("api", "0012_wp01_api_call"), ("operations", "0014_wp09a_agent")):
         res = t.manage("migrate", "--database", "operator", app, name, check=False)
         assert res.returncode == 0, res.stdout + res.stderr
@@ -615,4 +615,4 @@ def test_the_migration_is_reversible_only_while_the_reset_log_is_empty(rz):
     assert all(head8[f] != head9[f] for f in fns)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert head(t) == "61" and defs() == head9
+    assert head(t) == "62" and defs() == head9

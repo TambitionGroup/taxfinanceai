@@ -36,7 +36,7 @@ NODE_TESTS = 8
 def fx(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("wp03-fixtures")
     manifest = qa_fixtures.write(tmp / "files")
-    inst = Inst("k4x", tmp).install()
+    inst = Inst("k4x", tmp).install().accept_inbox()
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-k4x"), "--password-file", str(pw))

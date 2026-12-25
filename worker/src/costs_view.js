@@ -10,26 +10,26 @@ export const HOME = { RENT: 'Rent', ELECTRICITY: 'Electricity', GAS: 'Gas or hea
 export const CAR = { ALLOWANCE: 'Vehicle allowance', TOLL: 'Tolls', PARKING: 'Parking', VEHICLE_COST: 'Fuel, repair or insurance' };
 const NAME = { ...HOME, ...CAR };
 const PAYER = [['OWNER', 'The owner, for the company'], ['COMPANY', 'The company']];
-const AREA = [['BUSINESS', 'Business only'], ['SHARED', 'Partly business'], ['PERSONAL', 'Private']];
 const OWNER = [['OWNER', 'The owner: allowance for each kilometre'], ['COMPANY', 'The company: its own costs'], ['NONE', 'No vehicle for the business']];
 const YES = [['yes', 'Yes'], ['no', 'No']];
 const UNIT = [['SQFT', 'Square feet'], ['SQM', 'Square metres']];
 const DISTANCE = [['KM', 'Kilometres'], ['MI', 'Miles']];
+const AREA_STATE = { WAITING: 'Waits for the CPA', CONFIRMED: 'Confirmed', REJECTED: 'Rejected' };
 const DATES = [['MDY', 'Month first'], ['DMY', 'Day first']];
 const MONTH = { READY: 'Calculated', MISSING: 'No mileage report', OPEN_TRIPS: 'Trips to be answered', HELD: 'Waits for an earlier month', NO_RATE: 'No kilometre rate' };
 const CODES = {
   'E-INPUT-NUMBER': 'this number is not right', 'E-INPUT-AMOUNT': 'this amount is not right', 'E-INPUT-MISSING': 'this is missing', 'E-INPUT': 'this entry is not right', 'E-INVOICE-ACCOUNT': 'choose the ledger account',
-  'E-OFFICE-UNIT': 'all areas have the same unit', 'E-MILEAGE': 'the report still cannot be read; ask Claude or ChatGPT in the chat to read it', 'E-COST-NOTHING': 'nothing is ready for an entry; answer the open questions first', 'E-NOT-FOUND': 'this document is not there',
+  'E-OFFICE-UNIT': 'all areas have the same unit', 'E-OFFICE-AREA': 'the area of the office cannot be larger than the total area', 'E-MILEAGE': 'the report cannot be read; check the unit, the dates and the period, or download it again', 'E-COST-NOTHING': 'nothing is ready for an entry; answer the open questions first', 'E-NOT-FOUND': 'this document is not there', 'E-INPUT-TEXT': 'write a note of at most 400 characters',
 };
-const FIELD = { effective_from: 'valid from', areas: 'areas of the home', unit: 'unit', stated_percent: 'your own percent', kinds: 'own percent of one kind of cost', payer: 'who pays', landlord: 'landlord', amount: 'rent for a month', day: 'day of the month', includes: 'included in the rent',
+const FIELD = { business_area: 'area of the office', total_area: 'total area of the home', effective_from: 'valid from', areas: 'areas of the home', unit: 'unit', stated_percent: 'your own percent', kinds: 'own percent of one kind of cost', payer: 'who pays', landlord: 'landlord', amount: 'rent for a month', day: 'day of the month', includes: 'included in the rent',
   names: 'names on the bills', accounts: 'ledger accounts', reason: 'reason', owner: 'whose vehicle', opening_km: 'business kilometres before the first report', year: 'calendar year', first_cents: 'cents up to 5,000 km', after_cents: 'cents after 5,000 km', source_url: 'official page',
   read_on: 'read on', source_id: 'document', from_date: 'first day', to_date: 'last day', date_format: 'order of day and month', months: 'months', tax_account: 'GST/HST account', other_account: 'account on the other side' };
 export function costRefusal(r) {
   const c = CODES[r?.code];
-  return c ? `${c}${FIELD[r.field] ? `: ${FIELD[r.field]}` : ''}${r.row ? ` (line ${r.row})` : ''} (${r.code})` : invoiceRefusal(r);
+  return c ? `${c}${FIELD[r.field] ? `: ${FIELD[r.field]}` : ''}${r.row ? ` (line ${r.row})` : ''}` : invoiceRefusal(r);
 }
 // every fixed text of the page, for the test of the Chinese page
-export const costLabels = () => [NAME, MONTH, CODES, FIELD, ...[PAYER, AREA, OWNER, YES, UNIT, DISTANCE, DATES].map(Object.fromEntries)].flatMap((x) => Object.values(x));
+export const costLabels = () => [NAME, MONTH, AREA_STATE, CODES, FIELD, ...[PAYER, OWNER, YES, UNIT, DISTANCE, DATES].map(Object.fromEntries)].flatMap((x) => Object.values(x));
 
 const pick = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${e(t)}</option>`).join('');
 const date = (name, label, value = '', hint = '', optional = false) => field(label, (id) => `<input type="date" id="${id}" name="${name}" value="${e(value)}"${optional ? '' : ' required'}>`, hint, optional);
@@ -59,23 +59,41 @@ function nowHtml(ctx, st) {
 }
 
 // ------------------------------------------------------------------------------------------------------ the rented home
+// The areas of the fiscal year (Owner, 2026-12-25): the client enters them, the CPA confirms, corrects or rejects them with a note.
+// The share is calculated; the confirmed figures are kept as a record in the folder Processed.
+function areaHtml(ctx, st, { part, whole, unit }) {
+  const list = ctx.areas;
+  const figures = (a) => `<div class="fields">${text('business_area', 'Area of the office', { max: 9, value: a.business_area })}${text('total_area', 'Total area of the home', { max: 9, value: a.total_area })}${select('unit', 'Unit', pick(UNIT, a.unit))}`
+    + `${text('note', 'Note', { optional: true, max: 400, hint: a.area_id ? 'Required when you reject them' : '' })}</div>`;
+  const shown = (a) => `${e(a.business_area)} / ${e(a.total_area)} <span>${Object.fromEntries(UNIT)[a.unit]}</span>`;
+  const rows = list.map((a) => `<tr><td>${e(a.fiscal_year)}</td><td class="num">${shown(a)}${a.entered ? `<br><small>Entered by the client: ${shown(a.entered)}</small>` : ''}</td><td class="num">${e(Number(a.share))}%</td><td><span class="state ${{ CONFIRMED: 'accepted', WAITING: 'waiting' }[a.state] ?? 'rejected'}">${AREA_STATE[a.state] ?? ''}</span></td>`
+    + `<td>${[a.note, a.cpa_note].filter(Boolean).map((n) => data(n)).join('<br>')}</td></tr>`);
+  const wait = list.find((a) => a.state === 'WAITING');
+  const last = list.find((a) => a.fiscal_year === ctx.fy) ?? { business_area: part || '', total_area: whole || '', unit };
+  const buttons = `<div class="row"><button name="decision" value="CONFIRM">${icon('yes')}Confirm</button><button class="quiet" name="decision" value="CORRECT">${icon('edit')}Save my correction</button><button class="quiet" name="decision" value="REJECT">${icon('no')}Reject</button></div>`;
+  const review = wait && !ctx.client ? `<section class="card"><h3>Review the areas the client entered</h3><p><span>Business share</span>: ${e(Number(wait.share))}%</p>${ctx.form('decide', `${hidden('area_id', wait.area_id)}${figures(wait)}`, buttons)}</section>` : '';
+  return `${rows.length ? table(['Fiscal year', '#Office / home', '#Business share', 'State', 'Note'], rows) : ''}${review}${review && wait.fiscal_year === ctx.fy ? '' : `<h3>Areas of the fiscal year ${e(ctx.fy)}</h3><p>Enter the two areas; the business share is calculated from them.${ctx.client ? ' The CPA confirms them before they are used.' : ''}</p>`
+    + ctx.form('area', figures({ ...last, area_id: undefined }), 'Save the areas')}`;
+}
+
 function officeHtml(ctx, st) {
   const [now, ...before] = st.office ?? [];
   const s = now ?? { areas: [], kinds: {}, accounts: {}, names: [] };
   const rent = s.rent ?? {};
-  const areas = [...(s.areas ?? []), {}, {}, {}].slice(0, 30);
-  const said = now ? `<dl><dt>Valid from</dt><dd>${e(now.effective_from)}</dd><dt>Business share</dt><dd>${e(now.share)}%</dd>${now.area_share ? `<dt>Share by the areas</dt><dd>${e(now.area_share)}%</dd>` : ''}`
-    + `${rent.amount_minor ? `<dt>Rent for a month</dt><dd>${minor(rent.amount_minor)}</dd>` : ''}</dl>${before.length ? `<p>Earlier: ${before.map((x) => `<span>${e(x.effective_from)}: ${e(x.share)}%</span>`).join(', ')}</p>` : ''}` : '<p>Nothing is said about the home yet.</p>';
-  const body = `<h3>Areas</h3><p>Measure each area once. A partly private area has a percent for the business.</p>${table(['Area', 'Size', 'Use', 'Percent'], areas.map((a) => `<tr><td>${cell('area_name', 'Area', a.name, ' maxlength="60"')}</td><td>${cell('area_size', 'Size', a.size, NUMBER)}</td>`
-    + `<td><select name="area_use" aria-label="Use">${pick(AREA, a.use ?? 'PERSONAL')}</select></td><td>${cell('area_percent', 'Percent', a.use === 'SHARED' ? a.percent : '', NUMBER)}</td></tr>`))}`
-    + `<div class="fields">${select('unit', 'Unit', pick(UNIT, s.unit ?? 'SQFT'))}${text('stated_percent', 'Your own percent', { optional: true, max: 6, value: s.stated ?? '', hint: 'It is used instead of the share by the areas; the difference is reported' })}</div>`
+  const sum = (list) => Number(list.reduce((n, a) => n + Number(a.size || 0), 0).toFixed(2));
+  const whole = sum(s.areas ?? []);
+  const part = Number((s.areas ?? []).reduce((n, a) => n + (Number(a.size || 0) * (a.use === 'BUSINESS' ? 100 : a.use === 'SHARED' ? Number(a.percent || 0) : 0)) / 100, 0).toFixed(2));
+  const area = areaHtml(ctx, st, { part, whole, unit: s.unit ?? 'SQFT' });  // the only figures a client enters (Owner order of 2026-12-25)
+  const said = now ? `<dl><dt>Valid from</dt><dd>${e(now.effective_from)}</dd><dt>Business share</dt><dd>${e(now.share)}%</dd>`
+    + `${rent.amount_minor ? `<dt>Rent for a month</dt><dd>${minor(rent.amount_minor)}</dd>` : ''}</dl>${before.length ? `<p>Earlier: ${before.map((x) => `<span>${e(x.effective_from)}: ${e(x.share)}%</span>`).join(', ')}</p>` : ''}` : '<p>No confirmed areas yet.</p>';
+  const body = `${(s.areas ?? []).map((a) => `${hidden('area_name', a.name)}${hidden('area_size', a.size)}${hidden('area_use', a.use)}${hidden('area_percent', a.percent)}`).join('')}${hidden('unit', s.unit ?? 'SQFT')}${hidden('stated_percent', s.stated ?? '')}`
     + `<h3>Rent</h3><div class="fields">${text('landlord', 'Landlord', { optional: true, max: 120, value: rent.landlord ?? '', hint: 'Leave the rent empty when each month has its own invoice' })}${text('amount', 'Rent for a month', { optional: true, max: 12, value: rent.amount_minor ? minor(rent.amount_minor).replaceAll(',', '') : '' })}`
     + `${text('day', 'Day of the month', { optional: true, max: 2, value: rent.day ?? '' })}${select('rent_payer', 'Who pays the rent', pick(PAYER, rent.payer ?? s.payer ?? 'OWNER'))}</div>${hidden('source_id', rent.source_id ?? '')}`
     + `<h3>Kinds of cost</h3>${table(['Cost', 'Own percent', 'Included in the rent', 'Ledger account'], Object.entries(HOME).map(([k, t]) => `<tr><td>${e(t)}</td><td>${cell(`kind:${k}`, 'Own percent', s.kinds?.[k], NUMBER)}</td>`
       + `<td>${k === 'RENT' ? '' : `<select name="in:${k}" aria-label="Included in the rent">${pick(YES, (rent.includes ?? []).includes(k) ? 'yes' : 'no')}</select>`}</td><td>${account(ctx, k, s.accounts?.[k])}</td></tr>`))}`
     + `<div class="fields">${select('payer', 'Who pays the bills', pick(PAYER, s.payer ?? 'OWNER'))}${text('names', 'Names on the bills', { optional: true, max: 1000, value: (s.names ?? []).join('; '), hint: 'Your own name when the bills are in it, with ; between names' })}`
-    + `${date('effective_from', 'Valid from', s.effective_from ?? st.from, 'A change of the areas or the rent gets a new date; the earlier days keep their share')}${reason()}</div>`;
-  return `<h2 id="home">The rented home</h2>${said}<details${now ? '' : ' open'}><summary>${now ? 'Change it' : 'Set it'}</summary>${ctx.form('office', body, 'Save the home')}</details>`;
+    + `${date('effective_from', 'Valid from', s.effective_from ?? st.from, 'A change of the rent gets a new date; the earlier days keep their amount')}${reason()}</div>`;
+  return `<h2 id="home">The rented home</h2>${said}${area}<details><summary>Rent, bills and ledger accounts</summary>${ctx.form('office', body, 'Save the home')}</details>`;
 }
 
 // ------------------------------------------------------------------------------------------------------ the vehicle
@@ -109,7 +127,7 @@ function mileageHtml(ctx, st) {
     + `${reports.length ? table(['Report', 'First day', 'Last day', '#Trips', 'State'], reports.map((r) => `<tr><td translate="no">${e(r.name)}</td><td>${e(r.from ?? '')}</td><td>${e(r.to ?? '')}</td><td class="num">${e(r.trips)}</td><td>${r.state === 'READY' ? 'Read' : 'Not read'}${(r.findings ?? []).length ? `: ${r.findings.map(finding).join(', ')}` : ''}</td></tr>`)) : '<p>No report yet.</p>'}`
     + `${open.length ? `<h3>Help to read a report</h3>${ctx.form('mileage', `<div class="fields">${select('source_id', 'Report', open.map((r) => option([r.source_id, r.name]).replace('<option ', '<option translate="no" ')).join(''))}${select('unit', 'Distances in', `<option value="">As the report says</option>${pick(DISTANCE)}`)}`
       + `${select('date_format', 'Dates', `<option value="">As the report says</option>${pick(DATES)}`)}${date('from_date', 'First day', '', '', true)}${date('to_date', 'Last day', '', '', true)}${reason()}</div>`, 'Read it again', 'play')}` : ''}`
-    + `${months.length ? `<h3>Allowance by month</h3>${table(['Month', '#Business km', '#Private km', '#Business km before it in the year', '#Allowance', 'State'], months.map((m) => `<tr><td translate="no">${e(m.month)}</td><td class="num">${e(m.km)}</td><td class="num">${e(m.private_km)}</td><td class="num">${e(m.before ?? '')}</td><td class="num">${minor(m.amount)}</td><td>${e(MONTH[m.state] ?? words(m.state))}</td></tr>`))}` : ''}`;
+    + `${[...Map.groupBy(months, (m) => String(m.month).slice(0, 4))].map(([y, months]) => `<h3>Allowance of the calendar year ${e(y)}</h3>${table(['Month', '#Business km', '#Private km', '#Business km before it in the year', '#Allowance', 'State'], months.map((m) => `<tr><td translate="no">${e(m.month)}</td><td class="num">${e(m.km)}</td><td class="num">${e(m.private_km)}</td><td class="num">${e(m.before ?? '')}</td><td class="num">${minor(m.amount)}</td><td>${e(MONTH[m.state] ?? words(m.state))}</td></tr>`))}<p><span>Business kilometres: ${e(Number(months.reduce((n, m) => n + Number(m.km || 0), 0).toFixed(1)))}</span>, <span>allowance: ${minor(months.reduce((n, m) => n + Number(m.amount || 0), 0))}</span></p>`).join('')}`;
 }
 
 function documentsHtml(ctx, st) {
@@ -118,14 +136,15 @@ function documentsHtml(ctx, st) {
   return `<h2 id="documents">Documents of the year</h2>${docs.length ? table(['Date', 'Cost', 'Supplier', 'Number', '#Total', '#Business share', '#Company part', '#GST/HST the document supports', 'Ledger'],
     docs.map((d) => `<tr><td>${e(d.issue)}</td><td>${e(NAME[d.use] ?? words(d.use))}</td><td>${d.record_id ? `<a href="/app/c/${ctx.id}/confirm/${e(d.record_id)}" translate="no">${e(d.party)}</a>` : d.kind === 'ALLOWANCE' ? '' : data(d.party)}</td><td translate="no">${e(d.number ?? '')}</td><td class="num">${minor(d.value)}</td>`
       + `<td class="num">${d.share === null || d.share === undefined ? '' : `${e(Number(d.share))}%`}</td><td class="num">${minor(part(d))}</td><td class="num">${minor(d.itc)}</td><td>${e(LEDGER[d.ledger] ?? words(d.ledger))}</td></tr>`)) : '<p>None.</p>'}`
-    + '<p>The workpapers of rent, utilities and vehicle are written to the company folder in Google Drive with each check.</p>';
+    + '<p>The working papers of rent, utilities and vehicle are written to the company folder in Google Drive with each check.</p>';
 }
 
-export function costsHtml(st, csrf, cid) {
+// areas: office_area_list; client: the page of a client
+export function costsHtml(st, csrf, cid, { areas = [], client = false } = {}) {
   if (!st.ok) return { status: 409, body: `<p>${e(costRefusal(st))}</p>` };
   const fy = Number(st.fiscal_year);
-  const ctx = { id: e(cid), fy, accounts: st.accounts ?? [],
-    form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/costs/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
+  const ctx = { id: e(cid), fy, areas, client, accounts: st.accounts ?? [],
+    form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/costs/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${body}${label.startsWith('<') ? label : `<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p>`}</form>` };
   return { status: 200, body: [nowHtml, officeHtml, vehicleHtml, mileageHtml, documentsHtml].map((f) => f(ctx, st)).join('') };
 }
 
@@ -133,8 +152,12 @@ export function costsHtml(st, csrf, cid) {
 const list = (s) => s.split(';').map((x) => x.trim()).filter(Boolean);
 const chosen = (f, prefix, uses) => Object.fromEntries(uses.map((k) => [k, get(f, `${prefix}:${k}`)]).filter(([, v]) => v));
 const given = (f, keys) => Object.fromEntries(keys.map((k) => [k, get(f, k)]).filter(([, v]) => v));
+const areaOf = (f) => ({ business_area: get(f, 'business_area').replaceAll(',', ''), total_area: get(f, 'total_area').replaceAll(',', ''), unit: get(f, 'unit'), ...given(f, ['note']) });
 const ACTIONS = {
   check: () => ({ tool: 'invoice_reconcile', year: true, input: { side: 'EXPENSE' }, say: (r) => `Checked: ${r.sides[0].counts.documents} invoices, ${r.sides[0].counts.problems} open problems.` }),
+  area: (f) => ({ tool: 'office_area_set', input: { ...areaOf(f), ...(/^2[01][0-9]{2}$/.test(get(f, 'fiscal_year')) ? { fiscal_year: Number(get(f, 'fiscal_year')) } : {}) }, say: (r) => `The areas are saved. The business share is ${Number(r.share)}%.${r.state === 'WAITING' ? ' The CPA confirms them before they are used.' : ''}` }),
+  decide: (f) => ({ tool: 'office_area_decide', input: { area_id: Number(get(f, 'area_id')), decision: get(f, 'decision'), ...(get(f, 'decision') === 'CORRECT' ? areaOf(f) : given(f, ['note'])) },
+    say: (r) => (r.state === 'REJECTED' ? 'The areas are rejected. The client has a to-do with your note.' : `The areas are confirmed. The business share is ${Number(r.share)}%.`) }),
   office: (f) => {
     const [names, sizes, uses, percents] = ['area_name', 'area_size', 'area_use', 'area_percent'].map((k) => f.getAll(k).map((v) => String(v).trim()));
     const areas = names.slice(0, 30).map((name, i) => ({ name, size: sizes[i] ?? '', use: uses[i] ?? '', ...(uses[i] === 'SHARED' ? { percent: percents[i] ?? '' } : {}) })).filter((a) => a.name || a.size);

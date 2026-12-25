@@ -16,14 +16,27 @@
  *   ZIP      (WP-16, FU-78) an output of the kind ZIP names files by their Drive id. Each one is read, compared with its
  *            recorded SHA-256 and put in unchanged; one that differs or is gone stops the whole ZIP.
  *
+ *   job      one step for a client (Owner order of 2026-12-25), one at a time:
+ *            SHARE    the Processed folder of the company, to read, with the client's Google account; Drive sends no e-mail;
+ *            UNSHARE  that share is taken back, by the id Drive gave it, or by the address when the id never arrived;
+ *            COPY     a report made for the client, into 99-From-CPA/YYYY of the client's Inbox;
+ *            MAIL     the reminder of open to-dos, sent from the account of this script. K3 names the account the Owner signs
+ *                     in with; any other account sends nothing (E-MAIL-SENDER). The text comes with the order.
+ *
+ *   mailbox  (Owner order of 2026-12-25) the invoices that arrive by e-mail. Before an Inbox is read (intake.js inRequest_),
+ *            the Gmail account of the Owner is read, with a read-only permission, and there only the messages with the
+ *            label K3 names for the company (@Corp/Invoice/<code>). Their attachments, or the message as a PDF when it has none,
+ *            are saved as new files in the folder for expense invoices of that Inbox. There they wait for the CPA like every
+ *            other file. A message is saved once; the mailbox itself is never changed.
+ *
  * The module calculates nothing but the control totals and decides nothing. It changes only what it made: a line is
- * added to its own documents, and a file is moved only when it is the one K3 has on record and its content is unchanged.
- * It deletes and trashes nothing. A fault is reported to K3 by its code and never stops an intake or a backup run.
+ * added to its own documents, a file is moved only when it is the one K3 has on record and its content is unchanged, and
+ * only a share it made is taken back. It deletes and trashes nothing. A fault is reported to K3 by its code and never stops an intake or a backup run.
  * Synthetic data only in tests.
  */
 
 var TFAI_DK = {
-  VERSION: 'k4-desk-2',
+  VERSION: 'k4-desk-4',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -33,7 +46,11 @@ var TFAI_DK = {
   PDF: 'application/pdf',
   CSV: 'text/csv',
   ZIP: 'application/zip',
+  FROM_CPA: '99-From-CPA',    // as TFAI_IN.FROM_CPA
+  MAILS: 30,                  // the last reminders sent are remembered, so that a lost answer sends none twice
   META: 'id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties',
+  MAIL_PAGES: 10,             // pages of 500 messages read of a label
+  MAIL_SMALL: 30000,          // a picture inside the text below this size is a logo or a signature
   // cell styles of the workbook (dkStyles_)
   S: { TEXT: 0, HEAD: 1, MONEY: 2, DATE: 3, INT: 4, SUM_MONEY: 5, SUM_INT: 6, TITLE: 7, DECIMAL: 8 },
 };
@@ -41,7 +58,7 @@ var TFAI_DK = {
 /** The open desk work of this run. run: a context with url, cred, budget and start. Never throws. */
 function dkStep_(run) {
   var ctx = { url: run.url, cred: run.cred, budget: run.budget, start: run.start };
-  var out = { outcome: 'IDLE', folders: 0, lines: 0, files: 0, codes: [] };
+  var out = { outcome: 'IDLE', folders: 0, lines: 0, files: 0, jobs: 0, codes: [] };
   try {
     for (var n = 0; n < TFAI_DK.ROUNDS; n++) {
       if (inLeft_(ctx) < TFAI_DK.MIN_MS) {
@@ -50,11 +67,13 @@ function dkStep_(run) {
       }
       var next = inCall_(ctx, 'agent_desk_next', {}, '-');
       if (next.blocked) out.blocked = next.blocked;
-      if (!next.folders.length && !next.notes.length && !next.output) return out;  // K3 asks for a failed one again later
+      out.later = next.later || 0;  // seconds until the next reminder is due
+      if (!next.folders.length && !next.notes.length && !next.output && !next.job) return out;  // K3 asks for a failed one again later
       out.outcome = 'DONE';
       if (next.folders.length) dkFolders_(ctx, next.folders, out);
       next.notes.forEach(function (d) { dkNotes_(ctx, d, out); });
       if (next.output) dkOutput_(ctx, next.output, out);
+      if (next.job) dkJob_(ctx, next.job, out);
     }
     out.outcome = 'LATER';
   } catch (e) {
@@ -238,6 +257,247 @@ function dkArchive_(a) {
     }
     return { file_id: f.file_id, state: state };
   });
+}
+
+// ------------------------------------------------------------------------------------------ for a client
+function dkJob_(ctx, j, out) {
+  var a = dkTry_(out, { kind: j.kind, id: j.id }, function () {
+    if (j.kind === 'SHARE') return { result_id: dkShare_(j) };
+    if (j.kind === 'UNSHARE') return dkUnshare_(j);
+    if (j.kind === 'COPY') return { result_id: dkCopy_(j) };
+    if (j.kind === 'MAIL') return dkMail_(j);
+    throw err_('E-DESK-JOB', 'a step this version does not know');
+  });
+  inCall_(ctx, 'agent_desk_ack', { job: a }, '-');
+  if (!a.code) out.jobs += 1;
+}
+
+// the id of the permission; Drive answers the one that is there when the same account is named again
+function dkShare_(j) {
+  var x = dkMeta_(j.folder_id);
+  if (!x || x.mimeType !== TFAI_DK.FOLDER) throw err_('E-DESK-GONE', 'the folder is not there');
+  return Drive.Permissions.create({ type: 'user', role: 'reader', emailAddress: j.email }, j.folder_id,
+                                  { sendNotificationEmail: false, fields: 'id' }).id;
+}
+
+function dkUnshare_(j) {
+  var there = function () {
+    return (Drive.Permissions.list(j.folder_id, { fields: 'permissions(id,type,role,emailAddress)', pageSize: 100 }).permissions || [])
+      .filter(function (p) {
+        return j.permission_id ? p.id === j.permission_id
+          : p.type === 'user' && p.role === 'reader' && !!j.email && dkGmail_(p.emailAddress) === dkGmail_(j.email);
+      });
+  };
+  if (dkMeta_(j.folder_id)) {
+    there().forEach(function (p) { Drive.Permissions.remove(j.folder_id, p.id); });
+    if (there().length) throw err_('E-DESK-SHARE', 'the share is still there');
+  }
+  return {};
+}
+
+// one account of Google however its address is written: Gmail ignores case, dots and what follows a plus sign
+function dkGmail_(a) {
+  var m = /^([^@]+)@(gmail|googlemail)\.com$/.exec(String(a || '').toLowerCase());
+  return m ? m[1].split('+')[0].replace(/\./g, '') + '@gmail.com' : String(a || '').toLowerCase();
+}
+
+// the folder at the end of a path of names; what is missing on the way is made
+function dkPath_(root, path) {
+  return path.reduce(function (parent, name) {
+    return dkFind_(parent, name, TFAI_DK.FOLDER)
+      || Drive.Files.create({ name: name, mimeType: TFAI_DK.FOLDER, parents: [parent] }, null, { fields: 'id' }).id;
+  }, root);
+}
+
+// the copy an earlier run made, else a new one; the folders on the way are made when they are missing
+function dkCopy_(j) {
+  if (!dkMeta_(j.id)) throw err_('E-DESK-GONE', 'the report is not there');
+  if (!dkMeta_(j.folder_id)) throw err_('E-DESK-PARENT', 'the Inbox is not there');
+  if (j.path[0] !== TFAI_DK.FROM_CPA) throw err_('E-DESK-JOB', 'not the folder for the reports of the CPA');
+  var to = dkPath_(j.folder_id, j.path);
+  var have = inList_(to, [['tfai_copy_of', j.id]]);
+  return have.length ? have[0].id
+    : Drive.Files.copy({ name: j.name, parents: [to], appProperties: { tfai_copy_of: j.id } }, j.id, { fields: 'id' }).id;
+}
+
+function dkMail_(j) {
+  var props = PropertiesService.getScriptProperties();
+  var sent = JSON.parse(props.getProperty('TFAI_DK_MAILS') || '[]');
+  if (sent.indexOf(j.id) >= 0) return {};
+  var me = Drive.About.get({ fields: 'user(emailAddress)' }).user.emailAddress;
+  if (!j.sender || String(me).toLowerCase() !== String(j.sender).toLowerCase()) throw err_('E-MAIL-SENDER', 'another account');
+  if (!j.email || !j.subject || !j.body) throw err_('E-DESK-JOB', 'a reminder without its text');
+  if (MailApp.getRemainingDailyQuota() < 1) throw err_('E-MAIL-QUOTA', 'no e-mail left today');
+  MailApp.sendEmail({ to: j.email, subject: j.subject, body: j.body, name: 'TaxFinanceAI' });
+  props.setProperty('TFAI_DK_MAILS', JSON.stringify(sent.concat([j.id]).slice(-TFAI_DK.MAILS)));
+  return {};
+}
+
+// ------------------------------------------------------------------------------------------ the mailbox (OD-024, AD-04)
+// The invoices of one company that arrived by e-mail. Returns { files, codes, more }; more: messages wait for the next run.
+// A fault of the mailbox is told to K3 and never keeps the Inbox from being read.
+function mbStep_(ctx, job) {
+  var out = { files: 0, codes: [], more: false };
+  var ask = function (step, more) {
+    var b = { company_id: job.cid, request_id: job.req.request_id, step: step };
+    Object.keys(more || {}).forEach(function (k) { b[k] = more[k]; });
+    return inCall_(ctx, 'agent_mail', b, job.cid);
+  };
+  var a = ask('START');
+  if (!a.label) return out;
+  var box;
+  try {
+    box = mbList_(a);
+  } catch (e) {
+    var code = /^E-MAIL-[A-Z-]{1,40}$/.test(e.code || '') ? e.code : 'E-MAIL-BOX';
+    ask('FOUND', { ids: [], code: code });
+    if (code !== 'E-MAIL-LABEL') out.codes.push(code);
+    return out;
+  }
+  var open = 0;
+  for (var i = 0; i === 0 || i < box.ids.length; i += 500) open = ask('FOUND', { ids: box.ids.slice(i, i + 500) }).open;
+  while (open) {
+    if (inLeft_(ctx) < TFAI_DK.MIN_MS) {
+      out.more = true;
+      return out;
+    }
+    var ids = ask('NEXT').messages;
+    if (!ids.length) return out;
+    ids.forEach(function (id) {
+      var m = mbOne_(job, a, box.label, id);
+      if (m.code) out.codes.push(m.code); else out.files += m.files.length;
+      ask('DONE', { message: m });
+    });
+  }
+  return out;
+}
+
+// the messages with the label of the company, in the account the Owner signs in with; spam and trash are not listed
+function mbList_(a) {
+  if (typeof Gmail === 'undefined') throw err_('E-MAIL-ACCESS', 'the Gmail service is not switched on');
+  var me = Drive.About.get({ fields: 'user(emailAddress)' }).user.emailAddress;
+  if (!a.account || String(me).toLowerCase() !== String(a.account).toLowerCase()) throw err_('E-MAIL-ACCOUNT', 'another account');
+  var label = (Gmail.Users.Labels.list('me').labels || []).filter(function (l) {
+    return String(l.name).toLowerCase() === a.label.toLowerCase();
+  })[0];
+  if (!label) throw err_('E-MAIL-LABEL', 'no such label');
+  var ids = [];
+  var token = null;
+  for (var n = 0; n < TFAI_DK.MAIL_PAGES; n++) {
+    var page = Gmail.Users.Messages.list('me', { labelIds: [label.id], maxResults: 500, pageToken: token || undefined });
+    (page.messages || []).forEach(function (m) { ids.push(m.id); });
+    token = page.nextPageToken || null;
+    if (!token) break;
+  }
+  return { label: label.id, ids: ids };
+}
+
+// one message: what of it was saved, or why nothing was
+function mbOne_(job, a, label, id) {
+  var out = { id: id };
+  try {
+    var m = Gmail.Users.Messages.get('me', id, { format: 'full' });
+    var on = m.labelIds || [];
+    // the label is asked of the message itself once more: a message without it is not opened further
+    if (on.indexOf(label) < 0 || on.indexOf('TRASH') >= 0 || on.indexOf('SPAM') >= 0) throw err_('E-MAIL-MOVED', 'the label is gone');
+    var head = function (name) {
+      return String(((m.payload.headers || []).filter(function (h) { return h.name.toLowerCase() === name; })[0] || {}).value || '').replace(/[\u0000-\u001f\u007f]+/g, ' ');
+    };
+    var at = new Date(Number(m.internalDate));
+    out.received_at = at.toISOString();
+    out.sender = head('from').slice(0, 500);
+    out.subject = head('subject').slice(0, 500);
+    out.skipped = 0;
+    var day = Utilities.formatDate(at, 'America/Toronto', 'yyyy-MM-dd');
+    var who = (/^\s*"?([^"<]*?)"?\s*</.exec(out.sender) || [])[1] || out.sender.replace(/^.*@|>.*$/g, '');
+    var first = day + ' ' + mbName_(who, 40);
+    var parts = { files: [], html: [], text: [] };
+    mbParts_(m.payload, parts);
+    var save = [];
+    var inline = 0;
+    parts.files.forEach(function (p) {
+      var name = mbName_(p.filename, 120);
+      var mime = inMimeOf_(name) || (TFAI_IN.MEDIA.indexOf(p.mimeType) >= 0 ? p.mimeType : null);
+      if (mbSmall_(p, mime)) return;
+      if (!mime || !(p.body.size > 0) || p.body.size > TFAI_IN.MAX_SIZE || save.length === 100) {
+        out.skipped += 1;
+        return;
+      }
+      if (mbInText_(p, mime)) inline += 1;
+      save.push({ name: first + ' - ' + name, mime: mime, bytes: function () {
+        return mbBytes_(p.body.attachmentId ? Gmail.Users.Messages.Attachments.get('me', id, p.body.attachmentId).data : p.body.data);
+      } });
+    });
+    // an invoice in the text itself: the message is printed, rebuilt first as every HTML of an e-mail; pictures inside the text are no attachment
+    if (save.length === inline) {
+      save.push({ name: first + ' - ' + mbName_(out.subject || 'E-mail', 100) + '.pdf', mime: 'application/pdf', bytes: function () {
+        return mbPrint_(out, day, parts);
+      } });
+    }
+    var folder;
+    try {
+      folder = dkPath_(job.inbox, (a.folders.years[day.slice(0, 4)] || day.slice(0, 4) + '/' + a.folders.name).split('/'));
+    } catch (e) {
+      throw err_('E-MAIL-FOLDER', 'the folder for the invoices');
+    }
+    out.files = save.map(function (f, n) {
+      var have = inList_(folder, [['tfai_mail', id], ['tfai_part', String(n)]]);  // from a run whose answer was lost
+      if (have.length) return have[0].id;
+      var blob = Utilities.newBlob(f.bytes(), f.mime, f.name);
+      try {
+        return Drive.Files.create({ name: f.name, mimeType: f.mime, parents: [folder], appProperties: { tfai_mail: id, tfai_part: String(n) } },
+                                  blob, { fields: 'id' }).id;
+      } catch (e) {
+        throw err_('E-MAIL-FOLDER', 'the folder takes no file');
+      }
+    });
+    return out;
+  } catch (e) {
+    delete out.files;
+    out.code = /^E-MAIL-[A-Z-]{1,40}$/.test(e.code || '') ? e.code : 'E-MAIL-READ';
+    return out;
+  }
+}
+
+// the leaves of a message as Gmail decoded it, also those of a message inside it: named ones are files, the others its text
+function mbParts_(p, out) {
+  if (p.parts && p.parts.length) {
+    p.parts.forEach(function (x) { mbParts_(x, out); });
+  } else if (p.filename) {
+    if (!/\.(ics|p7s|asc|vcf)$/i.test(p.filename)) out.files.push(p);  // an invitation, a signature or a card is no document
+  } else if (p.body && p.body.data && (p.mimeType === 'text/html' || p.mimeType === 'text/plain')) {
+    out[p.mimeType === 'text/html' ? 'html' : 'text'].push(p);
+  }
+}
+
+// a small picture that belongs to the text (a logo, the picture of a signature)
+function mbSmall_(p, mime) {
+  return p.body.size < TFAI_DK.MAIL_SMALL && mbInText_(p, mime);
+}
+
+// a picture inside the text, of any size
+function mbInText_(p, mime) {
+  return /^image\//.test(mime || p.mimeType)
+    && (p.headers || []).some(function (h) { return /^(content-id|x-attachment-id)$/i.test(h.name) || (/^content-disposition$/i.test(h.name) && /^\s*inline/i.test(h.value)); });
+}
+
+// a field of bytes: the advanced service gives bytes, the interface itself base64url text
+function mbBytes_(d) {
+  return typeof d === 'string' ? Utilities.base64DecodeWebSafe(d + '==='.slice(0, (4 - d.length % 4) % 4)) : d;
+}
+
+// a name from outside as a file name: the end stays, it says the type
+function mbName_(v, max) {
+  var s = String(v || '').replace(/[\u0000-\u001f\u007f\/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max - 13) + '... ' + s.slice(-9) : s;
+}
+
+function mbPrint_(msg, day, parts) {
+  var text = function (p) { return Utilities.newBlob(mbBytes_(p.body.data)).getDataAsString('UTF-8'); };
+  var body = parts.html.length ? parts.html.map(text).join('<br>')
+    : parts.text.map(function (p) { return inHtmlText_(text(p)).replace(/\r?\n/g, '<br>'); }).join('<br>');
+  var page = inSanitize_('<h3>' + inHtmlText_(msg.subject || 'E-mail') + '</h3><p>From: ' + inHtmlText_(msg.sender) + '<br>Received: ' + day + '</p>' + body);
+  return Utilities.newBlob(utf8_(page), 'text/html', 'message.html').getAs(TFAI_DK.PDF).getBytes();
 }
 
 function dkTotals_(spec) {

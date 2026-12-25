@@ -433,6 +433,13 @@ def test_the_unchanged_pay_slip_makes_the_line_final_and_another_document_is_com
     assert x["state"] == "FINAL" and (x["returned"]["by"], x["returned"]["result"], x["returned"]["source_id"]) == ("SAME_FILE", "MATCH", src)
     y = line(pw, a, a["p1"], "E002")
     assert y["state"] == "DRAFT" and one(pw, a, a["p1"])["state"] == "DRAFT"
+    # a line of a locked year does not become final any more
+    day = inst.sql("SELECT pay_date FROM tfai_pay_period WHERE id = %s", [a["p1"]])[0][0]
+    inst.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, proof, acted_by_id, acted_at) SELECT id, %s, %s, 'LOCK', '{}', (SELECT min(id) FROM auth_user), now() FROM tfai_company WHERE id = (SELECT company_id FROM tfai_pay_period WHERE id = %s)",
+             [day - timedelta(days=30), day + timedelta(days=30), a["p1"]])
+    with pytest.raises(psycopg.Error, match="E-YEAR-LOCKED"):
+        inst.sql("UPDATE tfai_pay_line SET state = 'FINAL' WHERE id = %s", [y["pay_line_id"]])
+    inst.sql("DELETE FROM tfai_year_lock")
     # the other one comes back signed and scanned: the AI host reads it, the user confirms what it read
     scan = drop(pw, a, b"%PDF-1.4 signed and scanned", "E002 signed.pdf", media=PDF)[0]
     fig = {k: y["figures"][k] for k in ("gross", "vacation", "cpp", "cpp2", "ei", "tax", "net")}
@@ -453,6 +460,24 @@ def test_the_unchanged_pay_slip_makes_the_line_final_and_another_document_is_com
     assert no(pw, a, "payroll_amount_set", period_id=a["p1"], employee_code="E001", kind="BONUS", amount="10.00", reason="x")["code"] == "E-PAYROLL-FINAL"
     assert no(pw, a, "employee_set", employee_code="E001", effective_from="2027-01-10", rate="26.00")["code"] == "E-PAYROLL-FINAL"
     assert do(pw, a, "employee_set", employee_code="E001", effective_from="2027-01-10", address="3 Example Road, Toronto ON")["record"]["rate"] == "25.00"
+
+
+def test_the_payroll_check_works_every_pay_out_again_from_the_timesheets(pw):
+    """TFAI-DEC-R1C-001: the check button of the Payroll page, one fiscal year, only what does not agree."""
+    a, inst = pw["cos"]["A"], pw["inst"]
+    r = do(pw, a, "year_check", what="PAYROLL", fiscal_year=2027)
+    assert (r["compared"], r["items"], r["gaps"]) == (2, [], []), r
+    # a stored pay that is not what the timesheet gives: hours and money are both named
+    with psycopg.connect(inst.super_url(), autocommit=False) as c:
+        c.execute("SET LOCAL session_replication_role = replica")
+        c.execute("UPDATE tfai_pay_line l SET inputs = jsonb_set(inputs, '{hours,regular}', '\"80\"'), result = jsonb_set(result, '{gross}', to_jsonb((result ->> 'gross')::bigint - 10000)) "
+                  "FROM tfai_employee e WHERE e.id = l.employee_id AND e.code = 'E001' AND l.period_id = %s", [a["p1"]])
+        got = c.execute("SELECT items FROM tfai_check_payroll(%s, (SELECT f FROM tfai_fiscal_period f WHERE f.company_id = %s AND f.end_date = '2027-05-31'))", [a["cid"], a["cid"]]).fetchone()[0]
+        c.rollback()
+    assert [(x["code"], x["employee"], x["kind"]) for x in got] == [("PAY_HOURS", "E001", "regular"), ("PAY_AMOUNT", "E001", "gross")], got
+    assert got[1]["amount"] == -10000 and (got[0]["timesheet"], got[0]["recorded"]) == ("84", "80")
+    assert do(pw, pw["cos"]["B"], "check_list", what="PAYROLL")["check"] is None
+    inst.sql("DELETE FROM tfai_year_check")
 
 
 # ---------------------------------------------------------------- 6. the next periods: hours by the user, order, holidays
@@ -823,4 +848,5 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_a_final_pay_exist
     a = pw["cos"]["A"]
     assert inst.ok(a["owner"], "output_list", company_id=a["cid"])["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 61 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    inst.accept_inbox()
+    assert _head(inst) == 62 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

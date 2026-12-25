@@ -33,6 +33,9 @@
  *            K4 reads each from its custody copy: a CSV or TXT goes to K3 as bytes (K3 checks their SHA-256 and stores
  *            the masked text), a ZIP or an e-mail is expanded into derived sources within the FU-25 (1) bounds, a
  *            spreadsheet is converted by Drive to CSV, a Word file is inspected for a macro project; see inWork_.
+ *   accepted (Owner order of 2026-12-25) K3 answers each listed file with its state. HELD: the CPA has not accepted it, so it
+ *            is not copied and not read. An accepted file is copied under the standard name K3 gives it. The Inbox may lie in
+ *            the client's own Drive and be shared with this account; the folder 99-From-CPA in it is not listed.
  *   desk     (WP-12) a run that finished its requests goes on with the folders, log lines and reports K3 has open (dkStep_
  *            in desk.js, when that file is in the project).
  *   scope    INSTALLATION_UNASSIGNED: the files directly in a common parent of the company's Inbox root that are not
@@ -52,6 +55,8 @@
 var TFAI_IN = {
   VERSION: 'k4-intake-1',
   RUN: 'tfaiIntakeRun',
+  SHARED: 'SHARED_WITH_ME',   // the chain of a folder that lies in another person's Drive (the Inbox of a client)
+  FROM_CPA: '99-From-CPA',    // the folder in a client's Inbox for the reports of the CPA (desk.js); its files are not intake
   BUDGET_MS: 270000,          // of the 6-minute execution limit (Annex B §2)
   AFTER_MS: 60000,            // the one-off trigger of a wake-up or a follow-up
   MAX_FOLLOW: 20,             // follow-ups in a row without a finished run
@@ -201,6 +206,11 @@ function inWake_(e) {
     props.setProperty('TFAI_IN_NONCES', JSON.stringify(seen));
     props.setProperty('TFAI_IN_FOLLOWS', '0');
     var pending = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === TFAI_IN.RUN; });
+    if (pending && props.getProperty('TFAI_IN_LATER')) {  // only a later run for a reminder waits: this wake-up goes first
+      deleteTriggers_(TFAI_IN.RUN);
+      pending = false;
+    }
+    props.deleteProperty('TFAI_IN_LATER');
     if (!pending) ScriptApp.newTrigger('tfaiIntakeRun').timeBased().after(TFAI_IN.AFTER_MS).create();  // literal: scope guard
   } finally {
     lock.releaseLock();
@@ -239,6 +249,7 @@ function inRun_(kind) {
       out.follow_up = inFollow_(props);
     } else {
       props.setProperty('TFAI_IN_FOLLOWS', '0');
+      if (out.desk && out.desk.later) inLater_(props, out.desk.later);
     }
     inRecord_(props, out);
     return out;
@@ -258,6 +269,14 @@ function inFollow_(props) {
   deleteTriggers_(TFAI_IN.RUN);
   ScriptApp.newTrigger('tfaiIntakeRun').timeBased().after(TFAI_IN.AFTER_MS).create();  // literal: scope guard
   return true;
+}
+
+// A reminder to a client waits a few minutes, so that one e-mail tells of several to-dos: one run at that time, unless a
+// wake-up has made an earlier one meanwhile
+function inLater_(props, seconds) {
+  if (ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === TFAI_IN.RUN; })) return;
+  props.setProperty('TFAI_IN_LATER', '1');
+  ScriptApp.newTrigger('tfaiIntakeRun').timeBased().after(seconds * 1000).create();  // literal: scope guard
 }
 
 function inCycle_(ctx) {
@@ -341,7 +360,7 @@ function inFolder_(ctx, folderId) {
   var parents = x.parents || [];
   return { mime_type: String(x.mimeType || ''), trashed: x.trashed ? 'true' : 'false',
            shared_drive: x.driveId ? 'true' : 'false', parent_count: String(parents.length),
-           chain: parents.length === 1 ? inChain_(ctx, parents[0]) : parents.slice() };
+           chain: parents.length === 1 ? inChain_(ctx, parents[0]) : parents.length ? parents.slice() : [TFAI_IN.SHARED] };
 }
 
 function inChains_(ctx, inventory) {
@@ -349,6 +368,10 @@ function inChains_(ctx, inventory) {
   inventory.forEach(function (id) {
     var x = Drive.Files.get(id, { fields: 'id,parents' });
     var parents = x.parents || [];
+    if (!parents.length) {  // the Inbox a client shares: Drive names no folder above it
+      out[id] = [TFAI_IN.SHARED];
+      return;
+    }
     if (parents.length !== 1) throw err_('E-VERIFY-CHAIN', 'a current root has ' + parents.length + ' parents');
     out[id] = inChain_(ctx, parents[0]);
   });
@@ -455,6 +478,7 @@ function inSetupMake_(topId, a, made) {
 // Every file below the Inbox root and the path of its folder ('2026/banking'; '' directly in the Inbox), level by level.
 // A shortcut to a folder is not followed (it is not a folder). A folder below the last level, or beyond the number read
 // per request, is returned as a failed item. Folder 26 (timesheets and payroll) is read as every other one (WP-14).
+// The paths of the folders read, also the empty ones, are returned too: the Inbox page shows every folder of the Drive.
 // null: no time left, the next run starts the listing again.
 function inWalk_(ctx, roots, top) {
   var out = { files: [], unread: [] };
@@ -469,6 +493,7 @@ function inWalk_(ctx, roots, top) {
         return;
       }
       if (roots.inventory.indexOf(x.id) >= 0) return;  // a registered folder has its own listing
+      if (at.depth === 0 && x.name === TFAI_IN.FROM_CPA) return;
       var name = String(x.name || '').replace(/\//g, '_');
       var deep = at.depth >= TFAI_IN.FOLDER_DEPTH;
       if (!deep && queue.length <= TFAI_IN.FOLDERS) {
@@ -481,6 +506,7 @@ function inWalk_(ctx, roots, top) {
       out.unread.push(it);
     });
   }
+  out.folders = queue.slice(1).map(function (q) { return q.path; });
   return out;
 }
 
@@ -501,6 +527,15 @@ function inRequest_(ctx, roots, req) {
     inUnassigned_(ctx, roots, job, res);
     res.state = inProgress_(ctx, req, [], 'DONE').request.state;
     return res;
+  }
+  if (req.scope === 'INBOX' && typeof mbStep_ === 'function') {  // the invoices that came by e-mail first (desk.js): they are listed below
+    var mail = mbStep_(ctx, job);
+    res.mail = mail.files;
+    res.codes = res.codes.concat(mail.codes);
+    if (mail.more) {
+      res.state = inProgress_(ctx, req, [], 'PARTIAL').request.state;
+      return res;
+    }
   }
   // INBOX, and YEARLY:<year> (its window is R1b, WP-04): every file below the Inbox root, with its folder
   var tree = inWalk_(ctx, roots, job.inbox);
@@ -538,10 +573,12 @@ function inRequest_(ctx, roots, req) {
       return it;
     }), 'RUNNING');
     var states = {};
-    p.items.forEach(function (it) { states[it.file_id + '\n' + it.revision] = it.state; });
+    p.items.forEach(function (it) { states[it.file_id + '\n' + it.revision] = it; });
     batch.forEach(function (f) {
-      var s = states[f.id + '\n' + f.revision];
-      if (s === 'PENDING' || s === 'FAILED') todo.push(f); else res.skipped += 1;  // registered at this revision
+      var it = states[f.id + '\n' + f.revision] || {};
+      f.copy_name = it.copy_name ? String(it.copy_name) : null;  // the standard name K3 gives the copy
+      // registered at this revision, or HELD: the CPA has not accepted the file, so it is neither copied nor read
+      if (it.state === 'PENDING' || it.state === 'FAILED') todo.push(f); else res.skipped += 1;
     });
   }
   for (var k = 0; k < todo.length; k++) {
@@ -555,7 +592,7 @@ function inRequest_(ctx, roots, req) {
       return res;
     }
   }
-  res.state = inProgress_(ctx, req, [], 'DONE').request.state;
+  res.state = inProgress_(ctx, req, [], 'DONE', tree.folders).request.state;
   return res;
 }
 
@@ -605,7 +642,7 @@ function inFile_(ctx, job, f, step, res) {
   if (!m1) return inReject_(ctx, job, f, { head_revision: f.revision, name: String(f.name || '') }, 'E-VERIFY-UNREADABLE');
   if (Number(m1.size) > TFAI_IN.MAX_SIZE) return inReject_(ctx, job, f, m1, 'E-FMT-SIZE');
   if (TFAI_IN.MEDIA.indexOf(m1.mime_type) < 0) return inReject_(ctx, job, f, m1, 'E-VERIFY-TYPE');
-  var copyId = inCopyOf_(ctx, job, f.id, m1, inYearOf_(f.folder), res);
+  var copyId = inCopyOf_(ctx, job, f, m1, inYearOf_(f.folder), res);
   step.name = 'COPIED';
   inProgress_(ctx, job.req, [{ file_id: f.id, revision: f.revision, kind: 'FILE', step: 'COPIED', state: 'PENDING' }],
               null);
@@ -684,7 +721,8 @@ function inWorkYear_(ctx, job, it) {
 }
 
 // Step 2: the copy made for (file, revision), found by appProperties; else a server-side copy with them.
-function inCopyOf_(ctx, job, fileId, m1, year, res) {
+function inCopyOf_(ctx, job, f, m1, year, res) {
+  var fileId = f.id;
   var found = inFound_(ctx, job, year, [['tfai_src', fileId], ['tfai_rev', m1.head_revision]]);
   if (found.length > 1) {
     inCall_(ctx, 'agent_report_exception', { company_id: job.cid, request_id: job.req.request_id,
@@ -693,7 +731,7 @@ function inCopyOf_(ctx, job, fileId, m1, year, res) {
     res.reports += 1;
   }
   if (found.length) return found[0].id;  // the oldest of its folder (listed by createdTime)
-  var made = Drive.Files.copy({ name: m1.name, parents: [inYearFolder_(ctx, job, year)],
+  var made = Drive.Files.copy({ name: f.copy_name || m1.name, parents: [inYearFolder_(ctx, job, year)],
                                 appProperties: { tfai_src: fileId, tfai_rev: m1.head_revision } },
                               fileId, { fields: 'id' });
   return made.id;
@@ -756,10 +794,11 @@ function inNative_(ctx, job, f, step, res) {
     if (got[k.kind]) return;
     var bytes = inExport_(n.file_id, k.mime);
     if (bytes.length > TFAI_IN.EXPORT_LIMIT || bytes.length < 1) throw err_('E-EXPORT-LIMIT', k.kind);
-    var made = Drive.Files.create({ name: n.name + '.' + k.ext, parents: [inYearFolder_(ctx, job, year)], mimeType: k.mime,
+    var name = (f.copy_name || n.name) + '.' + k.ext;
+    var made = Drive.Files.create({ name: name, parents: [inYearFolder_(ctx, job, year)], mimeType: k.mime,
                                     appProperties: { tfai_src: n.file_id, tfai_ver: String(n.version),
                                                      tfai_kind: k.kind } },
-                                  Utilities.newBlob(bytes, k.mime, n.name + '.' + k.ext), { fields: 'id' });
+                                  Utilities.newBlob(bytes, k.mime, name), { fields: 'id' });
     var meta = inMeta_(ctx, made.id);
     if (!meta) throw err_('E-VERIFY-UNREADABLE', 'the new artifact');
     var art = { file_id: made.id, size: bytes.length, sha256: hex_(sha256_(bytes)), md5: hex_(inMd5_(bytes)),
@@ -2067,8 +2106,9 @@ function inCall_(ctx, method, body, company) {
   return res.result;
 }
 
-function inProgress_(ctx, req, items, runState) {
+function inProgress_(ctx, req, items, runState, folders) {
   var body = { company_id: req.company_id, request_id: req.request_id, items: items };
+  if (folders) body.folders = folders;
   if (runState) body.run_state = runState;
   return inCall_(ctx, 'agent_intake_progress', body, req.company_id);
 }

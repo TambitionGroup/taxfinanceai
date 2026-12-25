@@ -3,14 +3,16 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-NVR-001 |
-| Revision | 0.2 (2026-12-24) |
+| Revision | 0.3 (2026-12-24) |
 | Maintained by | Claude (builder) |
 | Status | RECORD of the Owner's message of 2026-12-24 18:00 UTC, with the builder's sizing. It authorizes no work. The small parts are authorized separately by the Owner's choice of 18:08 UTC (section 7) |
 | Code read for the sizing | `main` at `58b343a` and the open packets up to `4daf997` (WP-07, WP-09b, WP-10) |
 
 ## 1. The Owner's order
 
-"If these items are big work, write them down and do them in the next major version", followed by five items. The Owner writes in Chinese; every quotation here is an English rendering, and the message itself stays in the project thread.
+"If these items are big work, write them down and do them in the next major version", followed by five items. Later order: TFAI-DEC-R1C-001 (OD-116) builds the choice of all years or one year on the pages Inbox, Processed and Invoices, a shared Inbox of the client registered by its folder address, and the checks of a whole year. The rest stays recorded here.
+
+The Owner writes in Chinese; every quotation here is an English rendering, and the message itself stays in the project thread.
 
 "Next major version" is read as the first version after all R1b packets are in production. Its place in the release roadmap is decided when the Owner authorizes its scope. Numbers OD-111 to OD-115 are reserved here and are entered in the Owner Directive Register (TFAI-ODR-001) after pull request #64 is merged.
 
@@ -133,3 +135,4 @@ A repeated run is safe: an unchanged paper is not written again, and a changed o
 |---|---|---|
 | 0.1 | 2026-12-24 | First issue: OD-111 to OD-115 |
 | 0.2 | 2026-12-24 | The Owner's choice of a small update; YYYY is the fiscal year for every one-click generation; OD-114: the oldest of two equal year folders is used |
+| 0.3 | 2026-12-24 | Reference to TFAI-DEC-R1C-001 (OD-116) |

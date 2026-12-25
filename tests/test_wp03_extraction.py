@@ -501,6 +501,7 @@ UNGUARDED = {
     "tfai_root_versions_current", "tfai_runtime_write_open", "tfai_validity_invalidate", "tfai_web_login_begin",
     "tfai_web_login_take", "tfai_web_session_close", "tfai_web_session_get", "tfai_web_session_open",
     "tfai_web_session_verify",
+    "tfai_is_client", "tfai_is_client_subject",  # TFAI-DEC-R1C-001: one boolean each, asked by tfai_api_call and by the sign-in, before a call is verified
     "tfai_user_decision_gate",  # R1B-REV-012: a boolean about this transaction's own dry run; reads no company's data
 }
 
@@ -554,6 +555,8 @@ def test_the_wp03_definer_helpers_refuse_a_runtime_call_outside_its_verified_cal
                 continue  # value_usable and value_exists: checked below
             if setup is verified_a and company == a["cid"] and "p_user" not in args:
                 continue  # a reader of A's own company in A's call is the call's own business
+            if setup is verified_a and user == ua and "p_company" not in args:
+                continue  # no company is named (client table, own device): the user of the call asks about the own ones
             q, v = call(name, args, company, user)
             with psycopg.connect(inst.app_dsn()) as c:
                 for s_, a_ in setup:
@@ -603,11 +606,11 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
                      "WHERE conname = 'tfai_workpaper_line_source_type_check')) > 0, "
                      "has_table_privilege('tfai_svc', 'public.tfai_currency', 'SELECT')")[0]
 
-    assert state() == ("61", 2, 4, 3, True, True, True, True)  # increments B to F (0010 to 0014) and WP-04 A-G on top
+    assert state() == ("62", 2, 4, 3, True, True, True, True)  # increments B to F (0010 to 0014) and WP-04 A-G on top
     res = t.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("10", 0, 0, 0, False, False, False, False)
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_extract%%'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("61", 2, 4, 3, True, True, True, True)
+    assert state() == ("62", 2, 4, 3, True, True, True, True)

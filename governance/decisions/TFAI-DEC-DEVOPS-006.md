@@ -4,7 +4,7 @@ Version: 1.0
 Status: APPROVED — Product Owner decision
 Date: 2026-12-25 (America/Toronto)
 Authority: The Product Owner's spoken decision of 2026-12-25 11:10 (Toronto), sent to the TaxFinanceAI project with the Owner's Allow at 16:13Z. This record transcribes it and states how it is carried out; it is not a new approval or a cryptographic signature. It takes effect on main when the Owner merges the pull request that carries it; the builder follows it from the time of the decision. On a decision card of the same day (16:21Z) the Owner chose to run the 5 skipped tests on GitHub, to make it possible to start tests by name, and to let the evidence tool take results from GitHub; browser tests are left for later.
-Related: [TFAI-DEC-DEVOPS-004](TFAI-DEC-DEVOPS-004.md) (what runs when) stays in force in full. This record replaces the sentence of `governance/DEVOPS.md` that preferred AI or local test environments. The independent reviewer (TFAI-DEC-DEVOPS-005, recorded with PR #98) reads code in its own copy but runs its tests on GitHub too.
+Related: [TFAI-DEC-DEVOPS-004](TFAI-DEC-DEVOPS-004.md) (what runs when) stays in force in full. This record replaces the sentence of `governance/DEVOPS.md` that preferred AI or local test environments. The independent reviewer ([TFAI-DEC-DEVOPS-005](TFAI-DEC-DEVOPS-005.md)) reads code in its own copy but runs its tests on GitHub too; this replaces "in an isolated copy" for tests in the implementation note of that record.
 
 ## Reason
 

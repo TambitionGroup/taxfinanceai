@@ -1,15 +1,14 @@
 """Authority matrix for tenant actions (BRS-MVP 0.2 D-01, D-02; frozen by FSD 1.0 FU-35, D-04).
 
-One user, one role: every action belongs to OWNER, the single user's role in every company. The mechanism stays
-(this matrix, its database mirror ``tfai_authority`` and ``tfai_require``); a test asserts that both are equal.
+Every action belongs to OWNER, the CPA's role in every company. A client (TFAI-DEC-R1C-001) holds no action: what a client may
+use is named tool by tool in ``tfai_tool.client_use``, and ``tfai_require`` lets a client pass only inside such a tool. The
+matrix has its database mirror ``tfai_authority``; a test asserts that both are equal.
 """
 from enum import Enum
 
 from .errors import DomainError
-from .models import ROLES
 
-ALL = frozenset(ROLES)
-OWNER = frozenset({"OWNER"})
+ALL = OWNER = frozenset({"OWNER"})
 
 
 class Action(str, Enum):
