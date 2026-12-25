@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:settings_confirm",
+ "title": "settings_confirm",
+ "description": "Confirm the exact pending settings version (number and content hash shown); it takes effect now.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "confirm_fields": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "content_sha256": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:source_get",
+ "title": "source_get",
+ "description": "One source with its integrity, custody and exceptions; optionally its text.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "include_text": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

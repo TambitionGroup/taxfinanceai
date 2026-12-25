@@ -209,7 +209,8 @@ describe('W-01 MCP protocol', () => {
   test('initialize, ping, notifications and errors', async () => {
     const init = await rpc(owner, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
     assert.equal(init.body.result.protocolVersion, '2025-06-18');
-    assert.deepEqual(init.body.result.capabilities, { tools: { listChanged: false } });
+    assert.deepEqual(init.body.result.capabilities, { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false } });
+    assert.match(init.body.result.instructions, /Instructions of the user for all companies, version \d+:/);
     assert.deepEqual((await rpc(owner, 'ping', {})).body.result, {});
     const note = await req('/mcp', { method: 'POST', headers: { authorization: `Bearer ${owner}`, 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) });
@@ -219,6 +220,18 @@ describe('W-01 MCP protocol', () => {
     assert.equal(get.status, 405);
     const parse = await req('/mcp', { method: 'POST', headers: { authorization: `Bearer ${owner}` }, body: '{' });
     assert.equal(parse.status, 400);
+  });
+  test('AI-033 the instructions are a resource, for all companies and for one', async () => {
+    const list = (await rpc(owner, 'resources/list', {})).body.result.resources;
+    assert.deepEqual(list.map((r) => r.uri), ['tfai://instructions/current']);
+    assert.equal((await rpc(owner, 'resources/templates/list', {})).body.result.resourceTemplates[0].uriTemplate, 'tfai://instructions/current/{company_id}');
+    const read = async (token, uri) => (await rpc(token, 'resources/read', { uri })).body;
+    const all = JSON.parse((await read(owner, list[0].uri)).result.contents[0].text);
+    assert.deepEqual([all.ok, Array.isArray(all.lines), all.version], [true, true, all.current_version]);
+    const own = `${list[0].uri}/${FX.company_id}`;
+    assert.equal(JSON.parse((await read(owner, own)).result.contents[0].text).ok, true);
+    assert.equal((await read(stranger, own)).error.code, -32002);
+    for (const bad of ['tfai://instructions/other', `${own}x`, undefined]) assert.equal((await read(owner, bad)).error.code, -32002, String(bad));
   });
 });
 
@@ -776,11 +789,13 @@ describe('WP-06 tools through the Worker', () => {
 describe('UL-023 arguments sent as JSON text', () => {
   const answer = async (name, args) => (await tool(owner, name, { company_id: FX.company_id, ...args })).structuredContent;
   test('the database gives the same answer to the real form and to its JSON text, for every typed argument', async () => {
-    const typed = (await rpc(owner, 'tools/list', {})).body.result.tools.filter((t) => t.inputSchema.properties);
-    assert.equal(typed.length, 53);
+    const typed = (await rpc(owner, 'tools/list', {})).body.result.tools
+      .map((t) => ({ ...t, kinds: Object.entries(t.inputSchema.properties).filter(([k, p]) => p.type !== 'string' && !['task_version', 'object_version'].includes(k)) }))
+      .filter((t) => t.kinds.length);
+    assert.equal(typed.length, 63);
     const sample = { array: [], object: {}, integer: 1, boolean: true };
     for (const t of typed) {
-      const args = Object.fromEntries(Object.entries(t.inputSchema.properties).map(([k, p]) => [k, sample[p.type]]));
+      const args = Object.fromEntries(t.kinds.map(([k, p]) => [k, sample[p.type]]));
       const text = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, JSON.stringify(v)]));
       const [a, b] = [await answer(t.name, args), await answer(t.name, text)];
       assert.deepEqual([b.ok, b.code, b.field], [a.ok, a.code, a.field], t.name);

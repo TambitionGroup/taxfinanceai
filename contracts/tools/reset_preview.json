@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reset_preview",
+ "title": "reset_preview",
+ "description": "After the restore verification: the row counts per table and class that the request concerns, from the verified backup snapshot. The confirmation names this preview within 15 minutes.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "request_id": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

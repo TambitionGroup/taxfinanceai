@@ -10,6 +10,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { after, test } from 'node:test';
 import pg from 'pg';
 import { createWorker } from '../src/app.js';
+import { untranslated } from './chinese.mjs';
 import { inboxHtml } from '../src/inbox_view.js';
 import { INTAKE_TOOLS, deskWakeOf, WEBAPP_RE, sendWake, wakeRequestOf } from '../src/intake.js';
 import { callTool } from '../src/tools.js';
@@ -339,4 +340,37 @@ test('the Inbox view of an unbound company offers the set-up only; of a refusal,
   const done = inboxHtml(status(FX.a.cid, FX.a.req, { request: { ...status(FX.a.cid, FX.a.req).request,
     state: 'DONE' } }), CSRF, FX.a.cid, 'CO-A');
   assert.ok(done.body.includes('/app/intake/request') && !done.body.includes('/app/intake/cancel'));
+});
+
+test('OD-113: the documents of an intake stand under their year and folder, each once, and a folder with a problem is open', () => {
+  const it = (name, folder, over = {}) => ({ file_id: `synth-${name}`, name, folder, kind: 'FILE', step: 'REGISTERED', state: 'DONE', outcome: 'REGISTERED', ...over });
+  const items = [it('top.pdf', ''), it('may.pdf', '2026/25-Banking'), it('june.pdf', '2026/25-Banking'), it('old.pdf', '2025/25-Banking'),
+    it('bill.pdf', '2026/28 <Costs>', { state: 'FAILED', outcome: null, error_code: 'E-K4-DRIVE' }), it('letter.pdf', 'Misc'),
+    { file_id: 'synthDeep0001', name: 'level 7', folder: 'Misc/a/b/c/d/e', revision: 'folder', step: 'LISTED', state: 'FAILED', error_code: 'E-INTAKE-FOLDER-DEPTH' }];
+  const f = (folder, year, kind, files, registered, refused = 0, failed = 0) => ({ folder, year, kind, files, registered, refused, failed });
+  const folders = [f('', null, null, 1, 1), f('2025/25-Banking', 2025, 'BANKING', 1, 1), f('2026/25-Banking', 2026, 'BANKING', 2, 2), f('2026/28 <Costs>', 2026, null, 1, 0, 0, 1),
+    f('Misc', null, null, 1, 1), f('Misc/a/b/c/d/e', null, null, 1, 0, 0, 1)];
+  const base = status(FX.a.cid, FX.a.req).request;
+  const view = (request) => inboxHtml(status(FX.a.cid, FX.a.req, { request: { ...base, state: 'DONE', ...request } }), CSRF, FX.a.cid).body;
+  const html = view({ items, folders });
+  const groups = [...html.matchAll(/<details class="group"( open)?>([^]*?)<\/details>/g)].map((m) => ({ open: !!m[1], html: m[2] }));
+  assert.equal(groups.length, 6);
+  // the newest year first, then the folders without a year in the name, the Inbox itself at the front of those
+  assert.deepEqual([...html.matchAll(/<h3[^>]*>([^<]*)<\/h3>|<b[^>]*>([^<]*)<\/b><span/g)].map((m) => m[1] ?? m[2]),
+    ['2026', '25-Banking', '28 &lt;Costs&gt;', '2025', '25-Banking', 'No year in the folder name', 'Directly in the Inbox', 'Misc', 'Misc/a/b/c/d/e']);
+  for (const i of items) assert.equal(groups.filter((g) => g.html.includes(`>${i.name}<`)).length, 1, i.name);
+  assert.ok(groups[0].html.includes('may.pdf') && groups[0].html.includes('june.pdf') && !groups[0].html.includes('old.pdf') && groups[2].html.includes('old.pdf'));
+  assert.ok(groups[0].html.includes('Bank and card statements') && groups[0].html.includes('2 files, 2 registered, 0 refused or failed'));
+  assert.deepEqual(groups.map((g) => g.open), [false, true, false, false, false, true]);
+  assert.ok(!html.includes('<Costs>') && html.includes('translate="no">28 &lt;Costs&gt;'));
+  assert.deepEqual(untranslated(html).filter((t) => !/^(level 7)$/.test(t)), []);
+  // an answer without the folder list (a database before OD-079) loses no document
+  const bare = view({ items: items.slice(0, 2), folders: undefined });
+  assert.ok(bare.includes('>top.pdf<') && bare.includes('>may.pdf<') && bare.includes('1 file, 1 registered'));
+  // one folder only: open, there is nothing to choose
+  assert.ok(view({ items: items.slice(0, 1), folders: folders.slice(0, 1) }).includes('<details class="group" open>'));
+  // a folder an earlier version left alone has no counts
+  const left = view({ items: [{ file_id: 'synthPay0001', name: '26-Payroll', folder: '', revision: 'folder', state: 'DONE', error_code: 'E-INTAKE-FOLDER-PAYROLL' }],
+    folders: [{ ...f('26-Payroll', null, 'TIMESHEET_PAYROLL', 0, 0), not_read: true }] });
+  assert.ok(left.includes('Not read') && left.includes('Left alone'));
 });

@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:gst_record",
+ "title": "gst_record",
+ "description": "Record what happened to GST/HST returns. entries: a list of {kind, period_end, day, amount, source_id, reason}. FILED: the return went to the CRA on day (amount = net tax, minus for a refund, from the draft when left out; lines {line: amount} when other figures were used; outside true when it was not prepared here). ASSESSED: net tax by the CRA, interest, penalty. PAID, REFUND, INSTALMENT: with line_id of the bank line, or day and amount. ADJUSTMENT: line 104 or 107 of a period that has no return yet. BALANCE: what the CRA says is owed on day. VOID with event_id takes a record back. Over MCP the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "entries": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

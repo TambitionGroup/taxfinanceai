@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:custody_status",
+ "title": "custody_status",
+ "description": "Current custody status (UNVERIFIED until the first event) with its full history.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

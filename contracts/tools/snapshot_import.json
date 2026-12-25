@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:snapshot_import",
+ "title": "snapshot_import",
+ "description": "Import a ledger snapshot (LEDGER_SNAPSHOT source, designated mapping, as_of and coverage period) and evaluate readback.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "as_of": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "period_start": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "coverage_basis": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "coverage_evidence_source_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

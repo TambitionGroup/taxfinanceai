@@ -1,0 +1,32 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:dependency_status",
+ "title": "dependency_status",
+ "description": "Whether a proposal, workpaper or workpaper line of the selected company is still current: each input it was made from with its version and whether that input changed (STALE) or can no longer be used (BLOCKED); or, for one input, every result that depends on it.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "string"
+  },
+  "consumer_id": {
+   "type": "string"
+  },
+  "producer_id": {
+   "type": "string"
+  },
+  "consumer_kind": {
+   "type": "string"
+  },
+  "producer_kind": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

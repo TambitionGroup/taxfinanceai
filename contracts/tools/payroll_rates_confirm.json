@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:payroll_rates_confirm",
+ "title": "payroll_rates_confirm",
+ "description": "Confirm a pack of CRA payroll rates (payroll_status lists them with their source) before its first use. Over MCP the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "pack": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

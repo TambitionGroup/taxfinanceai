@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:company_offboard",
+ "title": "company_offboard",
+ "description": "Owner: produce the full export and keep an offboarding record; no data is erased.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

@@ -1,0 +1,62 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:vehicle_set",
+ "title": "vehicle_set",
+ "description": "Set whose vehicle is used from a day on: owner OWNER (an allowance for each business kilometre; tolls and parking beside it), COMPANY or NONE; payer COMPANY or OWNER of tolls and parking; ontario_90 true when at least 90% of the business driving is in Ontario; opening_km {year: business km of that year before the first mileage report}; names on the bills; accounts: ALLOWANCE, TOLL, PARKING to ledger account. Over MCP the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "names": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "owner": {
+   "type": "string"
+  },
+  "payer": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "accounts": {
+   "type": "object"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "ontario_90": {
+   "type": "boolean"
+  },
+  "opening_km": {
+   "type": "object"
+  },
+  "description": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "effective_from": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

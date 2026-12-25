@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reconciliation_run",
+ "title": "reconciliation_run",
+ "description": "Reconcile one bank or card account for one month (YYYY-MM) against the rows of its ledger account in the newest journal export: exact, reference, one-to-many, transfer and tolerance matches, then timing differences, bank-only and ledger-only items, each with its pass, amounts and evidence. Confirmed items carry to later runs; the same inputs give the same run.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "month": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

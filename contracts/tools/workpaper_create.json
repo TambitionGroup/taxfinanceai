@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:workpaper_create",
+ "title": "workpaper_create",
+ "description": "Create a DRAFT workpaper from an activated template for a period.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "title": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "template_id": {
+   "type": "string"
+  },
+  "period_start": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

@@ -377,7 +377,7 @@ def test_the_source_version_migration_is_reversible(cw):
                      "position('WP-04 G' IN pg_get_functiondef('public.tfai_extraction_statement_check()'"
                      "::regprocedure)) > 0")[0]
 
-    assert state() == ("55", True, True)
+    assert state() == ("61", True, True)
     coa_seed.remove_seeded(t.super_url())  # test only: the harness's charts, so the reverse reaches WP-04
     res = t.manage("migrate", "--database", "operator", "banking", "0007_wp04_year_status", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -386,4 +386,4 @@ def test_the_source_version_migration_is_reversible(cw):
     assert t.sql("SELECT count(*) FROM tfai_extraction_record WHERE state = 'SUPERSEDED'")[0][0] >= 2
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("55", True, True)
+    assert state() == ("61", True, True)

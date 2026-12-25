@@ -39,6 +39,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "checklist_ontario",  # B-14
     "delivery_prepare", "delivery_attest", "delivery_get", "delivery_list",  # B-15
     "task_switch_provider",  # B-17
+    "task_checkpoint", "task_cancel", "task_restart", "task_operation", "instructions_get", "skill_test", "skill_release_activate",  # WP-07
     "settings_change_list",  # B-18 (read-only after WP-01)
     "settings_get", "settings_submit", "settings_confirm", "settings_value_confirm",  # WP-01 (FU-4, FU-28)
     "cpa_authorization_record", "cpa_authorization_list", "cpa_authorization_draft",  # WP-01 (FU-23)
@@ -61,6 +62,8 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "office_set", "vehicle_set", "vehicle_rate_set", "mileage_record", "cost_entry", "cost_list",  # WP-17 FU-51 to FU-54 home, vehicle, mileage
     "gst_method_set", "gst_prepare", "gst_record", "gst_list",  # WP-18 FU-55 to FU-59 GST/HST returns
     "calendar_list", "calendar_update", "calendar_mark", "calendar_set",  # WP-11 FU-60 to FU-63 tax calendar
+    "register_set", "register_list",  # WP-15 FU-64 to FU-72 registers and corporate reports
+    "cpa_package", "tax_worksheets",  # WP-16 FU-73 to FU-79 working papers and package for the CPA
     "extraction_submit", "extraction_confirm", "extraction_get",  # WP-03 FU-3 host-path extraction (INT-015)
     "extraction_verify",  # OD-109 the second reading of a bank or card statement
     "dependency_status",  # WP-03 FU-15 dependency state and impact list
@@ -105,7 +108,8 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
             "tfai_upgrade_migrate",  # R1a WP-00: release/upgrade.sh (FSD 1.0 FU-14 §17)
             "tfai_settings_render",  # R1a WP-01: the settings rendition Google Doc (OPS-014, FU-28)
             "tfai_bk",  # R1a WP-09a: backup layer administration (FU-7, TFAI-BDR-S3-001)
-            "tfai_recover"}  # R1a WP-09a: recovery of TFAI-BACKUP-3 sets into a fresh target (FU-8, FU-33 (b))
+            "tfai_recover",  # R1a WP-09a: recovery of TFAI-BACKUP-3 sets into a fresh target (FU-8, FU-33 (b))
+            "tfai_recovery_run"}  # R1b WP-09b: the steps of the recovery runbook, checked and recorded (OPS-003)
 # H-2 I-2: the one outbound network client of the product is the Owner-run Drive client (design rev 6 §4.2), used
 # only by Operator CLI commands on the Owner's computer, never by the runtime (the importer check below)
 OPERATOR_NETWORK = {"sources/drive.py": {"urllib.error", "urllib.parse", "urllib.request"},

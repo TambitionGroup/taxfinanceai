@@ -1,0 +1,104 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:extraction_submit",
+ "title": "extraction_submit",
+ "description": "Record what you read from a verified source document of the selected company (its Processed copy): the document kind with the content evidence, each value with its locator and your confidence. The values are recorded as read by you and need the user's confirmation before any use. Nothing is posted, paid or filed. A ledger report is read as a table: {pages: [{page, rows: [one CSV text per printed row, ...]}], page_count, confidence}, the first row the column names, with the values as_of, period_start and, for a one-account report without an account column, account_code beside it. Every page of the report is listed once, in order, with its page number in the document (rows [] when it prints none); page_count is how many pages the report has. A bank or card statement needs no confirmation once extraction_verify accepted it. A bill, receipt or invoice uses these keys, each only when the document shows it: supplier (kind INVOICE, the company's own invoice: customer), document_number, issue_date, due_date, terms, service_from, service_to, buyer, description, line.1.description, line.1.amount and so on, subtotal, tax_amount (GST or HST only), tax_rate, tax_included (YES when the document says the tax is included), other_tax_amount (QST or PST), tip_amount, total, supplier_gst_hst_number (of whoever issued the document), customer_place (two-letter province code, or the country). Subtotal, GST or HST, other tax and tip together are the total.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "host": {
+   "type": "string"
+  },
+  "model": {
+   "type": "string"
+  },
+  "state": {
+   "type": "string"
+  },
+  "table": {
+   "type": "object"
+  },
+  "method": {
+   "type": "string"
+  },
+  "reader": {
+   "type": "string"
+  },
+  "values": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "binding": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "processor": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "validation": {
+   "type": "string"
+  },
+  "limitations": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "copy_file_id": {
+   "type": "string"
+  },
+  "observed_md5": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "account_last4": {
+   "type": "string"
+  },
+  "values_sha256": {
+   "type": "string"
+  },
+  "classification": {
+   "type": "object"
+  },
+  "method_version": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "observed_sha256": {
+   "type": "string"
+  },
+  "observed_revision": {
+   "type": "string"
+  },
+  "supersedes_record_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

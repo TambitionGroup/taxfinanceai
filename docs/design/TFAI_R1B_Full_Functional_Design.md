@@ -1,13 +1,13 @@
 # TFAI-FD-R1B2-001 — Functional design of the remaining R1b functions (supplement to FSD 1.0)
 
-Revision 0.7, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
+Revision 0.9, 2026-12-24. Status: PROPOSED detail of the plan the Owner approved on 2026-12-24 ([TFAI-DEC-R1B-002](../../governance/decisions/TFAI-DEC-R1B-002.md)). FSD 1.0 keeps its wording; where this supplement says more, it applies to the packets named here. Requirements and criteria: [TFAI_R1B_Full_Acceptance_Criteria.csv](TFAI_R1B_Full_Acceptance_Criteria.csv). Sections are added packet by packet.
 
 ## 0. Rules for every packet
 
 - The database calculates and decides; the agent in the Owner's Google account (K4) writes what the database ordered and proves it; an AI host proposes and records.
 - Money is held in minor units; no floating point figure enters a calculation.
 - Every tax output carries the line "DRAFT - prepared for CPA review - not filed".
-- YYYY in a folder name is the year in which the fiscal year ends; payroll and T4 files use the calendar year.
+- YYYY in a folder name is the year in which the fiscal year ends. This holds for every report made at one click (Owner, 2026-12-24), payroll included: a pay file lies in the fiscal year that holds its pay date. Only the drafts of the slips T4, T4A and T5 use the calendar year, because the CRA does.
 - A list never hides what it cannot answer: a part without data is listed as missing or not applicable, with the reason.
 
 ## 1. WP-12: output into Drive, folders, temporary requirements, event log
@@ -52,7 +52,7 @@ The company folder is the parent of the registered Inbox root, the main folder i
 
 `requirement_change` corrects the understanding or the effect, withdraws a line, or marks it absorbed in a release; the earlier text stays in the history. `requirement_list` returns the lines; the server instructions tell every AI host to read the active lines before work. A line holds for all companies or for one; a line of another company is not shown. A line has no authority: no function of the database reads it, so a line that tries to switch off a rule has no effect whatever its text. A text with a social insurance number is refused (`E-INPUT-PRIVATE`). Every addition and change is logged at once and copied into the Google Doc "Temporary Requirements".
 
-FU-12 (AI instruction file) stays with WP-07 and will read the same lines.
+FU-12 (AI instruction file) is WP-07 and reads the same lines (section 9).
 
 ### FU-39 Event log
 
@@ -94,7 +94,7 @@ A pack holds the figures of CRA publication T4127 for one edition: brackets, bas
 
 **Period.** `payroll_period_open(start, end, pay_date)` opens a period for one pay frequency. Its length must fit the frequency, it must not overlap another period of the same frequency, and the pay date must not be before its last day (`E-PAYROLL-PERIOD`). For each active employee of that frequency it orders one timesheet.
 
-**Timesheet.** One XLSX, one sheet, in 50-Corp-Reports/YYYY/Payroll, with the employee code and name (no SIN), the period, one row per day and the columns date, regular, overtime, public holiday, vacation and other unpaid hours. A line holds the reference `TFAI-<timesheet id>-v1`. The sheet has no formula, so that the converted file reads as typed.
+**Timesheet.** One XLSX, one sheet, in 50-Corp-Reports/YYYY/Payroll of the fiscal year that holds the pay date, with the employee code and name (no SIN), the period, one row per day and the columns date, regular, overtime, public holiday, vacation and other unpaid hours. A line holds the reference `TFAI-<timesheet id>-v1`. The sheet has no formula, so that the converted file reads as typed.
 
 **Reading.** When the agent converted a completed workbook and the database stored its text, the reference names the timesheet and the database reads the rows itself; no AI takes part. A scanned or photographed timesheet is read by the AI host, which proposes the hours with `timesheet_record`; they count only after the user confirmed them in Decisions (PAY-006). The same tool corrects a wrong timesheet. The user can also enter the hours on the page of the pay period, with a reason that says where they come from.
 
@@ -129,7 +129,7 @@ A customer timesheet is not an employee timesheet: only a file of folder 26 with
 | EI | the smaller of (year maximum - year to date) and rate x insurable pay; the employer pays 1.4 times. A benefit that is not cash is not insurable |
 | Tax | T4127 Option 1, federal and Ontario separately; bonus and vacation payout with the bonus method |
 
-Pay from before the system started in a calendar year is entered once per employee as opening figures with the last pay date they include (`payroll_opening_set`), confirmed by the user; without them the first calculation in a year that is not the employee's first asks for them (`E-PAYROLL-OPENING`).
+Pay from before the system started in a calendar year is entered once per employee as opening figures with the last pay date they include (`payroll_opening_set`), confirmed by the user; without them the first calculation in a year that is not the employee's first asks for them (`E-PAYROLL-OPENING`). They are not asked for when the pay before this one was in the year before: the start of a year is not a gap for a person paid every month.
 
 Each pay line keeps its inputs, the pack, the year-to-date figures before it and every intermediate factor, so that the pay slip can say how each figure was reached (NFR-021).
 
@@ -147,7 +147,9 @@ A final line never changes. A draft period whose earlier period changed is marke
 
 **Ledger entry.** The period summary shows the entry: wages expense (gross), employer CPP and EI expense, payroll liabilities to the CRA (employee and employer parts), net pay. Employee deductions are never employer expense. The page of the pay period shows the entry; the AI host drafts it with `payroll_entry_propose` as a proposal with accounts of the company's chart; it goes through validation and the Owner's approval like every other proposal (PAY-014).
 
-**Reports.** 14 Payroll register and 15 Payroll remittances (calendar year, XLSX and PDF), Employee list (XLSX only, 70-Employee-Private, no year level, older versions stay in that folder).
+**Fiscal year.** The register, the remittances, the folder of timesheets, pay slips and period summaries, and the Payroll page go by the fiscal year that holds the pay date. Two fiscal years that end in one calendar year are told apart by the last day (`period_end`). A pay period cannot be opened while no fiscal year holds its pay date (`E-OUTPUT-YEAR`): the user completes the year end on Settings. The sums by employee add the pay dates of the fiscal year, over the turn of the calendar year. Opening figures are added only when the time they cover lies wholly in the fiscal year; otherwise a note names them. A remitting period stands once, in the fiscal year in which it ends, and a note names a period that also holds days of the year before or after. The calculation itself stays by calendar year, as the CRA prescribes it: year to date, maximum CPP and EI, rates, opening figures, the T4 drafts and the summary of the T4.
+
+**Reports.** 14 Payroll register and 15 Payroll remittances (fiscal year, XLSX and PDF), Employee list (XLSX only, 70-Employee-Private, no year level, older versions stay in that folder).
 
 **Net pay in the bank.** A bank line that equals the net pay of a final pay slip and lies within ten days from its pay date is offered as its payment; the register shows PAID with the line or NOT_SEEN. An empty ledger payroll report proves nothing (PAY-007).
 
@@ -479,3 +481,284 @@ FU-30 (4) of FSD 1.0 applies. The interface is the Todoist API v1: `/sync` for c
 **Faults.** `SYNC_FAILED` with NO_TOKEN, AUTH, RATE_LIMIT, NETWORK, UNKNOWN_OUTCOME or REFUSED goes into the Daily Log of the installation and closes itself with the next complete run. The deadlines here are never affected.
 
 **Going back.** With a calendar setting, a deadline marked as done, a Todoist task or a decision of the user the migration is not reversed (`E-CALENDAR-HISTORY`). Deadlines that were only worked out are no history.
+
+## 7. WP-15: registers and the reports of 50-Corp-Reports
+
+Requirements: SHL-001 to 005, 007 to 009 and 011, FA-001 to 006 and 008, INV-001 to 003, 005, 006, 008 and 010 to 012, TAX-004, TAX-012, TAX-020 and TAX-024 in part, PAY-008 rest. The ledger stays the book of record. A register keeps what a ledger cannot say: which asset, which person, which loan, until when, and by which document.
+
+### FU-64 Registers
+
+**One entry** is one fact of one kind with its evidence. An entry is never overwritten: a change is a new version with a reason, and an entry that was wrong is withdrawn, not removed. The same content said twice makes no second version.
+
+| Kind | What it holds |
+|---|---|
+| ASSET | name, category, day and way of acquisition, cost, supplier, in service since, place, serial number, way of book depreciation, tax class as the CPA stated it, ledger account, disposal |
+| DEFERRAL | prepaid cost, accrued cost, deferred or accrued income: party, amount, first and last day it belongs to |
+| INVESTMENT | GIC, term deposit, savings, shares, fund, bond, linked note: institution, account, currency, cost, tax cost, rate, maturity, last value with its day, sale |
+| LOAN | loan, lease, credit line, or money lent: party, principal, rate, payment, first payment, last stated balance |
+| SHAREHOLDER | person or related company, ledger account of that person only, percentage, opening balance, reminder days, days to look for a series |
+| MOVEMENT | what one posting on a shareholder account is |
+| DIVIDEND | declared, paid, recipient, class of shares, amount, designation, resolution |
+| PAYEE | whether a supplier needs a T4A |
+| CRA | assessment, instalment, payment, refund, interest, penalty or balance of the corporate tax or payroll account; GST/HST has its own page (FU-58) |
+| SLIP | a T5, T3, T5008 or other slip the company received: issuer, calendar year, boxes |
+
+**Who confirms.** An AI host reads documents and proposes a batch. The user confirms the batch once. On the page the user enters or corrects an entry directly.
+
+**Checks.** Type, range and length of every field, the fields a kind needs, and the rules between fields: nothing is disposed before it was acquired, a percentage total is at most 100, one ledger account belongs to one shareholder, and a currency other than CAD needs its value in CAD before the entry enters a total in CAD. Money is typed with a decimal point and kept in minor units.
+
+### FU-65 Fixed assets, prepaid and accrued amounts (reports 01 and 02)
+
+**Book depreciation** is a proposal for the CPA. Straight line: (cost less residual value) over the months of life, from the month the asset is in service, none in the month of the disposal. Declining balance: the yearly rate on the book value at the start of the fiscal year, by months in the first and in a short year, never below the residual value. NONE: no depreciation, for example land. Sums are rounded once per fiscal year on the cumulative amount, so the years add up to the total.
+
+What the ledger already booked can be stated with its day; the calculation then goes on from there. Tax depreciation (CCA) is a different figure and stands in the CPA worksheets (WP-16). The register shows only the class that the user or the CPA stated.
+
+**Checks.** A purchase that the invoice check (WP-13) put on an asset account and that no entry names is listed. An asset without an invoice is listed. The cost of the register is compared with the balance of each asset account.
+
+**Prepaid and accrued amounts** are split by days over the period they belong to. The report shows for each entry what belongs to the years before, this year and later, and the entry the CPA may post at year-end.
+
+### FU-66 Investments and slips received (report 03)
+
+**Holdings** at the year-end by currency and type, with cost, value, difference and the day of the value. A value older than the last statement month is marked as old, and never shown as a market price. Cost, book value, tax cost and value stay four figures. A change in value is not income.
+
+**Slips.** Files in 25-Tax-Form are read by the AI host, the user confirms the batch. Boxes follow the CRA pages for the T5 (modified 2025-12-05), T3 (2026-05-12) and T5008 (2026-05-19), read 2026-12-24.
+
+**Comparison** per calendar year of three sources: income boxes of the slips, income posted on the ledger accounts for interest, dividends and investment income, and the receipts on the bank statements that name the issuer. A difference is a question, not a correction. Income without a slip and a slip without income are listed. Banks need not issue a slip for small amounts, so income without a slip is never called an error.
+
+**Fiscal year.** A slip covers a calendar year. For a fiscal year that is not the calendar year its amount is split by days and marked as an estimate; the ledger holds the exact amounts.
+
+**Interest not yet received** on a GIC, term deposit, bond or note is estimated by days from the stated rate, as a question for the CPA. The CPA decides the tax treatment.
+
+### FU-67 Loans and leases (report 04)
+
+A schedule by the stated principal, yearly rate, payment and rhythm: interest of a period is balance times rate over periods per year, the rest is principal, the last payment closes the balance. A stated balance of the lender replaces the calculated one from its day on. The report shows the balance at the start and the end of the year, interest and principal of the year, payments of the next twelve months, and the difference to the ledger account. A credit line has no schedule. A lease without a rate lists its payments only: interest, principal and balance stay empty. It ends with its number of payments or with a stated balance of zero; without either it goes on, and the forecast says so. Any other loan without a rate counts as free of interest.
+
+### FU-68 Shareholders, owner-paid expenses and dividends (reports 05, 06 and 07)
+
+**Account per person.** The movements are the postings on the ledger account of the person, in the order of the days. The balance is what the company owes the person; below zero the person owes the company. Without an exported ledger there is no movement, and the report says so.
+
+**What a movement is.** The nine words of SHL-002. The description gives a proposal; only the user's answer counts, and an open one stays UNRESOLVED.
+
+**Repayment day.** Money that a person owes gets the day "one year after the end of the tax year in which it was advanced" (SHL-011; Income Tax Act 15(2.6)). Every day on which the balance falls below zero, or further below, makes an amount owed with that day. A credit repays the oldest amount first. The CPA confirms the order, the exceptions and any inclusion in income; the report concludes nothing.
+
+**Warnings.** Each open amount is a deadline of the calendar (FU-60) with the reminder days of the person, 90, 30 and 7 when nothing else was set. So it stands on the Home page, in the Daily Log and in Todoist. The task names neither the person nor the amount. A new advance soon after a repayment (30 days, can be changed) of at least half its size is listed as a possible series of loans and repayments. A person who owes the company also gives the question about a deemed interest benefit (SHL-004). A balance the company owes gives no warning.
+
+**Owner-paid expenses.** From the invoice check: receipts paid by the owner, and what was posted and paid back. The amount enters the account of a person through the ledger only.
+
+**Dividends.** Final only with a resolution on file, a declaration day, the recipient, the class, the amount and the designation. What is missing is listed. Each dividend is compared with the ledger and the bank. T5 drafts come with WP-16.
+
+### FU-69 Customers, suppliers and recurring payments (reports 10 and 11)
+
+**Totals per party** for the fiscal year: documents, amount without tax, tax, open, share of the total. A disputed invoice stays open; one that is written off does not. A party with more than a quarter of the total is marked.
+
+**T4A question.** Per calendar year, suppliers with more than $500 paid, without tax. A payment in part, or in the currency of the invoice, counts for its part of the invoice. The CRA asks for a slip (box 048) for services, not for goods, also when the payee is a corporation (pages read 2026-12-24). The system does not know what was a service: the user answers per supplier once. No answer keeps the question open. A payee outside Canada is a question for the CPA (T4A-NR).
+
+**Recurring payments.** Bank and card lines with the same payee at a steady interval: weekly, every two weeks, monthly, quarterly or yearly, three times or more (yearly: twice). Shown: last amount, change of the price, next expected day, and payments that stopped.
+
+### FU-70 CRA accounts, reconciliation, foreign currency (reports 13, 16 and 18)
+
+**CRA accounts.** Corporate income tax from the register, payroll from the pay runs and their payments, GST/HST from FU-58. For each: what was assessed or owed, what was paid, the balance, and the last balance the CRA stated with the difference.
+
+**Reconciliation summary.** Every bank and card account by month: state of the reconciliation, closing balance of the statement and of the ledger, what is unexplained, and months without a statement.
+
+**Foreign currency.** Every bank and card line and every invoice in another currency with its rate, the day and source of the rate, its value in CAD, and the exchange difference. A line without a rate is listed, not filled in.
+
+### FU-71 Monthly results and the 13-week cash forecast (reports 19 and 20)
+
+**Monthly results.** Income, cost and result by month from the ledger export, by the type of the account, beside the same month of the year before; the bank balance at each month end from the statements. A month outside the export is empty, not zero.
+
+**Forecast.** From today, 13 weeks. Start: the last closing balance of every bank account in CAD with its day; payments due between that day and today are taken as made and stand in the first week. The day is that of the account the payment comes from, when the statements show it; an account whose statements stopped two months before the others does not count otherwise. In: open income invoices on their due day, late ones two weeks from now. Out: open supplier bills, recurring payments that no bill or loan covers (one open bill covers one payment of about its amount, a difference of up to half; a loan covers a series of its own payment, with up to 20% on top for HST), payroll remittances, GST/HST that is due, loan payments, dividends with a day of payment, the balance of the corporate income tax with the CRA, and the balance of a card in two weeks, less what the bank shows as paid to it since its last statement. Disputed invoices are left out and counted. Each amount names its source. A late payment and an unknown amount are assumptions and are listed. Only the fiscal year that holds today has a forecast.
+
+Both reports are management estimates and are marked so.
+
+### FU-72 Page, tools and problems
+
+**Page Registers**, one per company, in English and Chinese. For the chosen fiscal year: the open questions first, then one part per kind with its entries and a form for a new one, files in 25-Tax-Form and 29-CRA-Notices that no entry names, and proposals from the invoices. A document is chosen from the files the company already has; files of the payroll folder are not offered. After a refusal the form opens again with what was typed. Fields: F-219 to F-312 of the companion field rule table.
+
+**Tools.** `register_set` takes a batch and waits for the confirmation of the user when an AI host proposes it. `register_list` reads. The reports are ordered with `output_request` like the others.
+
+**Problems** are listed once, together: asset or slip or CRA letter without an entry, movement without an answer, amount owed that is due, possible series, dividend without a resolution or designation, income without a slip and the reverse, investment that matures in 30 days, old value, missing value in CAD, supplier without an answer for the T4A.
+
+**Going back.** With an entry in a register or a decision of the user the migration is not reversed (`E-REGISTER-HISTORY`).
+
+## 8. WP-16: 40-CPA-Worksheets, the T2 draft, the CPA package and the archive
+
+Requirements: CLS-002, CLS-003, YIN-011, AR-010 rest, FA-003, FA-006, FA-007, FA-008 and FA-009 rest, SHL-006, SHL-007 rest, TAX-001, TAX-003 to 005, TAX-009 to 011, TAX-016 to 021, TAX-023 and TAX-025. Every paper of this section says "DRAFT - prepared for CPA review - not filed". The system calculates; it decides no status, election, designation or claim. The CPA files.
+
+### FU-73 What the CPA decides, and the rates
+
+**Answers for the tax year** are entries of the registers (FU-64), with the same form, versions, evidence and tools:
+
+| Kind | What it holds |
+|---|---|
+| TAX_YEAR | one per fiscal year: CCPC all year, associated corporations, personal services business, all establishments in Ontario, business limit after assignment, taxable capital, passive income of the group in the year before, active business income when the CPA sets it, losses and donations to use, whether the CPA wants the largest CCA, perfect compliance for instalments |
+| TAX_BALANCE | GRIP, LRIP, eligible and non-eligible RDTOH, CDA, non-capital loss, net capital loss, donations: amount, day, year of origin, and where it comes from |
+| CCA_CLASS | one per class and fiscal year: UCC at the start and the claim, each only if the CPA gives it |
+| TAX_LINE | one per fiscal year, form and line: the filed or assessed amount |
+| ASSOCIATE | associated or related corporation, business number, allocated limit |
+| RETURN | a return or slip set per year: not needed, prepared, filed by the CPA, accepted, rejected, amended |
+
+A balance is final only when its source is the filed return, an assessment or the CPA. An estimate, also of the cost of a class or of a claim, stands as an open question and is not used in the tax calculation.
+
+**Confirmation required.** Without an answer on CCPC, associated corporations, personal services business, establishments and the passive income of the year before, no figure of tax is shown. An associated corporation also needs the allocated business limit. The place says CPA_CONFIRMATION_REQUIRED and names what is missing. The worksheets up to net income for tax purposes do not depend on the status and are shown.
+
+**Rates** are a list with first day, last day, value, source address and the day it was read. A rate that changes inside a tax year is weighted by days. A tax year with a day outside the list is marked UNSUPPORTED: the worksheets are written, the tax is not calculated. The list covers tax years that begin on or after 2022-04-07 and end by 2027-12-31. An establishment outside Ontario is UNSUPPORTED as well.
+
+### FU-74 Trial balance, general ledger and adjusting entries
+
+**Trial balance** at the fiscal year-end from the ledger export of that day, with the GIFI code of each account and whether the code came from the export or from the user, as XLSX, CSV and PDF. Debits equal credits, or the paper says by how much they differ. An export of another day is named with its day and is an open question.
+
+**General ledger detail** by account, as XLSX and CSV: day, description, debit, credit. The rows are split over sheets of 20,000 rows. A year that does not fit in one file (more than 30,000 rows) is not cut: the paper names the export in the evidence part instead.
+
+**Adjusting entries** in two parts: the entries the CPA gave (WP-06), with their state in the ledger, and the proposals of the system: depreciation, prepaid and accrued amounts, office and vehicle costs, invoice corrections. An accrued income and its later settlement stay two facts. A closed year is not changed: a later finding stands as a proposed correction in the year in which it was found.
+
+### FU-75 Capital cost allowance (Schedule 8)
+
+One line per class, and one line per vehicle of class 10.1. The columns follow the schedule: UCC at the start, additions, disposals at no more than cost, the immediate or first-year factor, the half-year rule, the rate, recapture, terminal loss, the claim and the UCC at the end.
+
+**Start.** The UCC the CPA gives, else the end of the year before when it was calculated here, else zero only when no asset of the class is older than the year. Otherwise it is an open question and no claim is worked out for the class.
+
+**Additions** are assets of the register that are available for use in the year. An asset without the day of use is not counted and is listed. An asset without a tax class is listed; the system proposes no class. Classes 13 and 14 follow the life of the lease or right and are left to the CPA, and so are the classes for zero-emission vehicles, manufacturing and energy equipment.
+
+**Rates and factors** belong to the class and to the days of acquisition and first use. A class or a day that the list does not know is listed as unsupported. A measure that is announced but not enacted (2026-09-15, first-year deduction for most property) is named as a question and never applied.
+
+**Claim.** The largest amount, a stated amount up to it, or none, as the answer for the year says; without an answer the largest amount is shown as a proposal. A short tax year is counted by days.
+
+### FU-76 T2 draft, comparison with the filed return
+
+**What applies.** Each schedule is APPLICABLE, NOT_APPLICABLE or UNCERTAIN, with the reason, from the facts of the company: 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 23, 50, 53, 55, 100, 125 and 141, and Ontario 500 and 510. Schedules the system does not know are named as not checked.
+
+**Schedules 100 and 125** are the trial balance by GIFI code, with the entries of the CPA that are not in the ledger yet. Assets equal liabilities and equity with the result of the year, or the difference is shown. An account without a code stands in the list of questions, never in another code.
+
+**Schedule 1** begins with the net result after tax. Added: income tax, book amortization, half of meals and entertainment, donations, book losses, taxable capital gain, recapture. Deducted: book gains, CCA, terminal loss. The tax-only adjustments of the CPA follow with their text. Which GIFI code gives which line is part of the paper.
+
+**Calculation.** Taxable income after the losses, donations and dividends to use, a loss up to the income that is left and donations up to 75% of net income; the federal tax with abatement, small business deduction, general reduction and the refundable tax on investment income; Part IV tax; the dividend refund; the Ontario tax with its small business deduction. The business limit is reduced for a short year, for taxable capital and for passive income; Ontario follows the first two only. Each step is a row with its rule. Instalments and payments come from the entries of the CRA account.
+
+**Filed return.** Lines typed from the filed T2 or read by the AI host and confirmed are compared with the figure calculated here: form, line, filed, calculated, difference and state: EQUAL, ROUNDING (one dollar or less), DIFFERENT, NOT_CALCULATED or NOT_FILED. No difference is hidden and no filed line is changed. An assessment is compared the same way, by its own tax year, never by the day of the letter.
+
+### FU-77 Slips, returns and instalments
+
+**T5 drafts** per calendar year and recipient from dividends that are final (FU-68): boxes 10 to 12 or 24 to 26, type of recipient, summary. The taxable amount and credit are left empty for a corporation. A dividend that is not final gives a line in the open points and no slip. The social insurance number of the recipient is not known to the system and stays a marked empty field for the CPA.
+
+**T4A drafts** per calendar year for suppliers answered YES: box 048, summary. No answer gives an open point. A supplier outside Canada is a question (T4A-NR).
+
+**Register of returns** per year: T2, GST/HST, T4, T4A, T5, T4A-NR and NR4: whether it applies and why, the due day, the draft, and the outcome that the user or the CPA states. Only that answer says "filed".
+
+**Instalments of the next year.** Whether they are required (the federal and the provincial tax are each tested against $3,000, in the year and in the year before; the first tax year, the one of the incorporation, has none), the three bases with their amounts and due days, monthly, and quarterly when the conditions are met. The first two years of tax come from this calculation or the filed lines. The lowest base is not chosen; the CPA chooses.
+
+### FU-78 CPA package
+
+**One action.** "Prepare CPA package" for a company and fiscal year writes every paper of 40-CPA-Worksheets, brings the reports of 50-Corp-Reports that belong to it up to date, then writes the index, and last the ZIP. A paper that is up to date is not written again. The parts:
+
+| Part | Contents |
+|---|---|
+| A Index | contents with version, reason of every absent paper, open questions, coverage, SHA-256 of every file |
+| B Ledger | trial balance, general ledger detail, adjusting entries |
+| C Reconciliations | bank and card, customers and suppliers, shareholder accounts, investments |
+| D Schedules | fixed assets, prepaid and accrued amounts, loans, foreign currency |
+| E T2 draft | worksheets, CCA, comparison with the filed return |
+| F Other returns | register of returns, GST/HST, T4, T4A and T5 drafts |
+| G Next year | instalments and the days of the calendar |
+| H Evidence | index of source documents, and the documents themselves in ZIP files of their own |
+
+**Order and safety.** The step from papers to index to ZIP happens in the database when the agent asks for work. The agent reads each member by its file id, compares its SHA-256 with the record and stops the ZIP when one differs; the next order of the package then writes its own papers anew. Any other file (a timesheet, a payslip, a GST/HST return, a report that only the archive holds, a source document) is put back by the user from its versions in Google Drive. Documents go in byte for byte, by category, up to 40 MB or 100 files in one ZIP; the next ones follow in another. The private employee list is never a member. The T4 drafts hold social insurance numbers, so the index says that the package is for the CPA only.
+
+**Close checklist.** A finished package satisfies the item CPA package of the year (CLS-001), so the year can become CPA_PACKAGE_READY.
+
+**Private.** Files of the folder 26-Timesheet-Payroll are listed, not packed.
+
+**Absent.** A paper that does not apply, has no data or could not be written stands in the index with the reason. The package is never called complete while a paper is missing for want of data.
+
+### FU-79 Archive, page and tools
+
+**A closed year.** Its papers can be written again, but a paper that differs is a new version with its day; the package of the year and the archive keep the earlier one (CLS-002, FA-008).
+
+**Archive of a closed year** on request only, and only when the year has the state FINALIZED. The final papers of 40 and 50, the index and the checksums are copied into one ZIP in 90-Archive/YYYY. Nothing is moved or removed; the originals stay where they are, and the index names them. A later correction makes a new version beside the old one.
+
+**Kept until.** Six years after the end of the last tax year the records relate to. The index names the day for this year and says that share records and papers of long-term property are kept longer.
+
+**Page CPA**, one per company, in English and Chinese: the fiscal year, what is missing, what applies, the figures of the T2 draft in one table, the state of the package with links to the files, and the two buttons. The answers of FU-73 are entered on the page Registers. Fields: F-313 to F-354 of the companion field rule table.
+
+**Tools.** tax_worksheets gives the same to an AI host. cpa_package orders the package or the archive.
+
+## 9. WP-07: AI tasks, handover between assistants, packages, instructions and the contract of the tools
+
+Requirements: AI-001, AI-010, AI-012, AI-013, AI-014, AI-018, AI-021 to AI-024, AI-026, AI-029 to AI-033, SKL-001, SKL-002, SKL-005, SKL-008, NFR-018 and NFR-019. The units are FU-6, FU-12, FU-22 and FU-23 of FSD 1.0 with Annex B sections 7, 15, 25 and 26; their criteria in `TFAI_FSD_1.0_Acceptance_Criteria.csv` apply unchanged. This section says how they are built and where the build differs.
+
+### 9.1 The task (FU-6)
+
+A task holds everything the next assistant needs: company, period, purpose, the package and its version, the sources with their SHA-256, the rules and the version of the instructions at the start, the last checkpoint, the records it made, the steps outside the system, the open exceptions, the limits with what is used, and the history. `task_get` returns all of it. A chat history is never needed.
+
+| State | Meaning | Goes on with |
+|---|---|---|
+| OPEN | created, or opened again | `task_run_start` |
+| RUNNING | one assistant works, until the deadline | `task_checkpoint`, `task_switch_provider` |
+| WAITING_OPERATOR | only the user can answer the question | the answer (`task_restart`, or the page) |
+| TIMED_OUT, CANCELLED | stopped; what it made stays | `task_restart`, one attempt more |
+| DONE | finished with an outcome and a checked output | nothing |
+
+**Checkpoint.** Six lists that are always sent and may be empty: done, pending, assumptions, unconfirmed, open issues, evidence. Each checkpoint sets the deadline again.
+
+**Write control.** Every tool that writes for a company passes one gate in the database, before the tool runs and in the same transaction. A write that names a task carries the task version and a key. Under the lock of the task the gate checks in this order: state, deadline, version, pins, limits, records that wait for a check, steps of unknown outcome. A refusal is an answer, so its audit record `TASK_STALE_REJECTED` stays. After the write the task version is one higher and the answer is kept under the key; the same key with the same input gets the first answer again.
+
+**Records.** A proposal, reading, supplier document, workpaper, workpaper line or reconciliation made by a task belongs to it. While the task is open, running or waiting, a host writes to such a record only through the task (`E-TASK-CONTEXT-REQUIRED`). The user's own pages need no task. A switch, a stop, a time-out and the end raise the version of every record that is still open, so a result worked out before is refused with or without the task. After a switch or a restart the next assistant looks at each open record again and names it in `checked_records` before it uses it. A new version of the package marks the records the same way; the task itself goes on with the version it began with.
+
+**Steps outside the system.** The assistant announces a step with a key before it does it; `proceed` is true once. A lost answer is recorded as UNKNOWN and blocks the record it concerns, the steps that depend on it and the end of the task, for every caller. The user or an assistant looks at the other system and records what happened. Nothing is repeated on its own. Another task goes on.
+
+### 9.2 Packages (FU-22)
+
+Five packages come with the release: bills and receipts, statements, a month against the ledger, a payroll, the year for the CPA. A package names purpose, input and output schema, the checks of the database it rests on, its tools, dependencies, evidence, exceptions, sample outputs and limits; `SKILL.md` holds the text for both assistants. A task can use only the tools of its package (`E-SKILL-TOOL`), and it ends only with an output that fits the schema (`E-SKILL-OUTPUT`).
+
+An assistant can write a new version: another text, fewer tools, lower limits, more samples. The database tests the exact content: all fields present, every tool and check exists, not wider than the release, each sample passes or fails as it says. Only the user puts a version into use, on the page, after a passed test and with the changes shown. The version before stays in use until then. The five packages are put into use per company with one button.
+
+### 9.3 Instructions (FU-12)
+
+The instructions are the lines of the temporary requirements (FU-38). The version is the number of the last line the reader may see; every earlier version can be read again. They reach an assistant in three ways: in the text the server sends when it connects, as the resource `tfai://instructions/current` (with `/<company>` for one company), and with `instructions_get`. A task keeps the version it started with; `task_get` and `worklist` name the current one.
+
+A line for all companies holds no company name, no run of six digits, no amount of money and no e-mail address (`E-INSTRUCTIONS-COMPANY-DATA`). No line holds a credential (`E-INPUT-CREDENTIAL`). A line gives no permission: no function that decides reads it.
+
+### 9.4 One contract for every tool (NFR-019)
+
+The database holds the parameters of a tool and their types and gives the JSON Schema. `tools/build_contracts.py` writes one file per tool to `contracts/tools/` and the part the Worker needs; `--check` compares them. The schema goes into the digest that the Worker compares with the database at every call, so a changed parameter without a new Worker stops the service instead of failing silently.
+
+### 9.5 Page AI tasks
+
+In the menu, in English and Chinese: what waits for the user (a question, a step of unknown outcome, a time-out), all tasks, one task with everything the next assistant gets, the packages, the instructions. The user answers, records how a step ended, stops a task, opens it again and puts packages into use. The Worklist names the number of tasks that wait. Fields: F-355 to F-362.
+
+### 9.6 Differences from FSD 1.0
+
+| FSD 1.0 | Built | Reason |
+|---|---|---|
+| Annex B section 7 reuses `tfai_task`, `tfai_task_run`, `tfai_task_checkpoint` | Own tables `tfai_work_*`; the R0 tables and their rules stay | The R0 records belong to the frozen provider runtime, whose constraints do not fit a task without a run |
+| Annex B section 15: a file, later a Google Doc, imported by the agent | The lines of the temporary requirements, which the agent copies into the Google Doc "Temporary Requirements" | The Owner's order of 2026-12-24 made these lines the place for run-time instructions, written by the AI. Two sources would contradict each other |
+| Fields `issue_ref` and `absorb_by` of an entry | Not kept as fields; an absorbed line names the release | Follows from the line above |
+| Contract files as the source, the database compared with them | The database is the source, the files are generated and compared | One definition where the rule is enforced |
+| Refusal codes `E-STALE-VERSION` and `E-VER-STALE` for an old record version | `E-VER-STALE` | The code R0 already uses |
+
+**Going back.** Once a company has a task or a package for the assistants, the migration is not reversed (`E-HANDOFF-HISTORY`).
+
+## 10. WP-09b: the complete recovery and its drill
+
+FSD 1.0 FU-7 and FU-8 and TFAI-BDR-S3-001 §11 and §12 stay as they are. WP-09a built the sets and steps 1 to 11; this packet adds steps 12 to 17, the measurement and one record. The commands are in the runbook, section 8.4.
+
+**What is new.**
+
+- `tfai_recovery_run` leads through the steps and keeps one drill file. Steps 13 to 17 read only the restored database, in read-only transactions, as the Operator. The answers hold ids, hashes and counts.
+- **Lineage (NFR-006).** One query gives, for 20 transactions of each company, the source file with its SHA-256, the statement, the transaction, the business event, the versions of the proposal and the approvals. Transactions with an approval come first; the rest is chosen by a hash, so the same ones are taken every time. The record made before the loss is compared field by field.
+- **Results.** The balance of every statement is added up again from its lines. An approval must carry the hash of the version it approved. The stored result of every report, return and invoice comparison must have its recorded hash, and the last reconciliation of each account and month its recorded input.
+- **Unknown outcomes.** Approved entries that may have been posted after the set was made, posted entries that were not verified yet, steps of a task that are waiting or unknown, open tasks, outputs and intakes.
+- **Intake.** A dry run by the SHA-256 of the files. Nothing is registered.
+- **Mark.** `<set>.RESTORE_VERIFIED.json` is written only when steps 1 to 17 passed. The retention rule keeps the newest marked set.
+
+**Correction: the user can sign in again after a restore.** A restore revokes every connection. Until now a revoked connection kept its Google identity for good, so the same account could not be bound again and nobody could enter the restored installation. Now the Operator binds the same identity to the same account again. The connection is new, so a token from before the loss stays without effect. An identity that is in use, or that belonged to another account, is refused as before.
+
+**Going back.** Once an identity was bound again, the migration is not reversed (`E-RECOVERY-HISTORY`).
+
+## 11. WP-10: one company through the whole release
+
+WP-10 adds no function. `tests/test_wp10_end_to_end.py` takes one synthetic company through all packets of R1: registration, statements with a missing month, opening balances, reconciliation in CAD and USD, a correction in the ledger, the adjustments of the CPA, one bill twice, a task that goes from one AI host to another, a report, the separation of two companies, the loss of the database, its recovery from Google Drive, and a second intake that creates nothing.
+
+The run found two errors of earlier packets. Both are corrected here.
+
+- **The month after a correction (WP-05, WP-06).** A correction request that was verified in the ledger closes the bank line it corrects. The next run of the month took the closed line over, so the new ledger entry found no line and stood as an open entry with an unexplained difference of its whole amount. Now the line is not taken over when an entry of the same amount within 3 days waits for it. The two are proposed as an exact match, and the user confirms it like every other match. A line that the user closed in words is taken over as before.
+- **The end of a drill (WP-09b).** When the last company is released, the installation is a normal one again, and step 17 and the end of the drill refused it. An installation with one company could never finish its drill. Now the steps read every database that was restored from the set of the drill.

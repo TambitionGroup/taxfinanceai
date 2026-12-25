@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:requirement_change",
+ "title": "requirement_change",
+ "description": "Change a temporary requirement: change = CORRECT (with understanding, effect or words), WITHDRAW or ABSORBED (the software does it now). The earlier text stays in the history.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "note": {
+   "type": "string"
+  },
+  "words": {
+   "type": "string"
+  },
+  "change": {
+   "type": "string"
+  },
+  "effect": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "understanding": {
+   "type": "string"
+  },
+  "requirement_no": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

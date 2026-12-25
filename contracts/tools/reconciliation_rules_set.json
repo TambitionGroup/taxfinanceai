@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reconciliation_rules_set",
+ "title": "reconciliation_rules_set",
+ "description": "Record a new version of the company's reconciliation rules with a reason: tolerance per currency (default 0), the materiality threshold, the confirmed FX rate rules (currency, rate, rate date, source) and the ledger account code of each bank and card account. Earlier versions stay readable.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "rules": {
+   "type": "object"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -366,6 +366,8 @@ export function exceptionsHtml(open, disp, counts, wl, cid) {
   item(counts?.confirm, 'reading waits for your confirmation', 'readings wait for your confirmation', 'confirm');
   item(counts?.decisions, 'decision waits for you', 'decisions wait for you', 'decisions');
   item(wl?.settings?.unresolved?.length, 'settings field is missing', 'settings fields are missing', 'settings');
+  const asks = (t) => t.state === 'WAITING_OPERATOR' || t.state === 'TIMED_OUT' || t.unknown_operations > 0;
+  item((wl?.work_tasks ?? []).filter(asks).length, 'AI task waits for you', 'AI tasks wait for you', 'tasks');
   return {
     status: 200,
     body: `<h2>Waits for you</h2>${todo.length ? `<ul>${todo.join('')}</ul>` : '<p>Nothing waits for you.</p>'}`

@@ -1,0 +1,10 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:backup_status",
+ "title": "backup_status",
+ "description": "The installation's backup sets with their state and restore verification, and the log of your reset, archive and deletion requests with each one's Daily Log entry (waiting or appended).",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {},
+ "additionalProperties": false
+}

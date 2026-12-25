@@ -1,0 +1,56 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:skill_draft",
+ "title": "skill_draft",
+ "description": "Draft a company Skill version from an enabled template, optionally narrowed (providers, data categories, budget, items). For a Skill of the AI hosts: instructions, a smaller list of tools, more tests or a smaller budget; it stays a draft until skill_test passes and the user activates it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "tests": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "tools": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "budget": {
+   "type": "object"
+  },
+  "max_calls": {
+   "type": "string"
+  },
+  "max_items": {
+   "type": "string"
+  },
+  "providers": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "instructions": {
+   "type": "string"
+  },
+  "template_key": {
+   "type": "string"
+  },
+  "data_categories": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

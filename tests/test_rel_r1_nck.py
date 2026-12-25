@@ -268,14 +268,15 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
         return i.sql("SELECT (SELECT schema_head FROM tfai_instance), (SELECT md5(string_agg(pg_get_functiondef(p.oid) || "
                      "coalesce(p.proacl::text, '') || p.proowner, '|' ORDER BY p.oid::regprocedure::text COLLATE \"C\")) "
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
-                     "(SELECT jsonb_object_agg(name, md5(t::text)) FROM tfai_tool t "
-                     "WHERE name NOT IN ('company_setup_request', 'settings_submit', 'extraction_submit', 'extraction_verify')), "
+                     "(SELECT jsonb_object_agg(name, md5((to_jsonb(t) - 'types')::text)) FROM tfai_tool t "  # types: a column of WP-07
+                     "WHERE name NOT IN ('company_setup_request', 'settings_submit', 'extraction_submit', 'extraction_verify', 'settings_change_list') "
+                     "AND name NOT LIKE 'task%%' AND name <> 'skill_draft'), "  # texts that WP-07 and WP-10 changed
                      "to_regprocedure('public.tfai_printed_total_claim(jsonb, int, text, jsonb)') IS NOT NULL, "
                      "to_regprocedure('public.tfai_printed_total_kind(text, text, jsonb, boolean)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 55 and here[3:5] == (True, False)
+    assert here[0] == 61 and here[3:5] == (True, False)
     back = []
     for _ in range(2):
         res = i.manage("migrate", "--database", "operator", "banking", "0027_rel_r1_rck", check=False)

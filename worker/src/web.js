@@ -7,7 +7,8 @@
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
 import { LOOKS, frame, icon, lookAsset, money, notice, words } from './look.js';
-import { heroHtml, homeHtml, homeScript, matters } from './home_view.js';
+import { heroHtml, homeHtml, homeScript, matters, yearOf } from './home_view.js';
+import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
 import { LANGS, formsScript, langOf, localize } from './lang.js';
 import { recordsLocation, refusalText, settingsPage, settingsScript, submitSettings } from './settings_view.js';
@@ -19,6 +20,9 @@ import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmList
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost, costsQuery } from './costs_view.js';
 import { gstHtml, gstPost, gstQuery } from './gst_view.js';
+import { registerPost, registerQuery, registersHtml } from './register_view.js';
+import { cpaHtml, cpaPost, cpaQuery } from './cpa_view.js';
+import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
 import { calendarHtml, calendarPost } from './calendar_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
 import { payrollHtml, payrollPost, periodHtml } from './payroll_view.js';
@@ -36,7 +40,7 @@ const LOOK_COOKIE = '__Host-tfai_v';
 const LANG_COOKIE = '__Host-tfai_g';
 const choiceCookie = (name, v) => ({ 'set-cookie': `${name}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000` });
 // the page a change of look or language comes back to: a page of this application, else Home
-const BACK = /^\/app\/([a-z0-9/-]*(\?[a-z]+=[a-z0-9-]+)?|\?company=[0-9a-f-]{36}&on=[a-z]+)$/i;
+const BACK = /^\/app\/([a-z0-9/-]*(\?[a-z]+=[a-z0-9-]+)?|\?company=[0-9a-f-]{36}&(on=[a-z]+|end=[0-9-]{10}))$/i;
 const backOf = (url) => (BACK.test(url.searchParams.get('back') ?? '') ? url.searchParams.get('back') : '/app/');
 const HEADERS = {
   'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY',
@@ -107,7 +111,7 @@ async function firstCompany(call, live) {
 
 // The Home page of one company (UL-031, OD-110): what the tools answer, the matters in their order, the one asked for
 // (on) or the first, and the answer to a question ({ key, text })
-async function companyHome(call, c, csrf, { on, ask, foot }) {
+async function companyHome(call, c, csrf, { on, end, ask, foot }) {
   const company_id = c.company_id;
   const [n, st, ps, intake, wl, pay] = await Promise.all([waiting(call, company_id), call('settings_get', { company_id }),
     call('proposal_list', { company_id, status: 'PENDING_APPROVAL' }), call('intake_status', { company_id }), call('worklist', { company_id }),
@@ -123,6 +127,11 @@ async function companyHome(call, c, csrf, { on, ask, foot }) {
   const list = matters(d);
   const current = list.find((m) => m.key === on) ?? list[0];
   const x = { exceptions: n.exc, decision: n.dec };
+  // OD-115: the six areas show one fiscal year, the one asked for, else the year at the top of the page
+  const year = years.find((y) => y.end === end) ?? yearOf(d);
+  const [costs, tax, outputs] = year ? await Promise.all([call('cost_list', { company_id, fiscal_year: Number(year.end.slice(0, 4)), period_end: year.end }),
+    call('tax_worksheets', { company_id, fiscal_year: Number(year.end.slice(0, 4)), period_end: year.end }), call('output_list', { company_id, fiscal_year: Number(year.end.slice(0, 4)) })]) : [];
+  x.areas = areasHtml({ c, d, year, costs, tax, outputs, pay, csrf });
   if (current?.key === 'readings') x.record = await call('extraction_get', { company_id, record_id: n.conf.records[0].record_id });
   if (current?.key === 'proposals') {
     const [first, ...more] = d.proposals;
@@ -310,7 +319,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       const foot = `<section>${others ? `<h2>Other companies</h2><ul>${others}</ul>` : ''}<p>${archived
         ? '<a href="/app/">Hide archived companies</a>' : '<a href="/app/?archived=1">Show archived companies</a>'}</p></section>`;
       if (!c) return html('Home', `${top}<p>No company yet. Ask your AI assistant to create one; you then complete its settings here.</p>${foot}`, status);
-      const home = await companyHome(call, c, csrf, { on: url.searchParams.get('on'), ask: note.ask, foot });
+      const home = await companyHome(call, c, csrf, { on: url.searchParams.get('on'), end: url.searchParams.get('end'), ask: note.ask, foot });
       ctx = { ...ctx, company: { id: c.company_id, name: c.legal_name }, counts: home.n, hero: home.hero };
       return html('Home', top + home.body, status, home.headers);
     }
@@ -338,6 +347,9 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       costs: path.match(/^\/app\/c\/([^/]+)\/costs$/),
       gst: path.match(/^\/app\/c\/([^/]+)\/gst$/),
       calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
+      registers: path.match(/^\/app\/c\/([^/]+)\/registers$/),
+      cpa: path.match(/^\/app\/c\/([^/]+)\/cpa$/),
+      tasks: path.match(/^\/app\/c\/([^/]+)\/tasks$/),
       trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
     };
     const name = Object.keys(views).find((k) => views[k]);
@@ -368,7 +380,7 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
       return viewed('Worklist', exceptionsHtml(open, disp, ctx.counts, wl, cid));
     }
     if (name === 'decisions') return viewed('Decisions', decisionsHtml(await call('decision_list', { company_id: cid }), cid, csrf));
-    // WP-14 (FU-40 to FU-46): payroll, one calendar year or one pay period
+    // WP-14 (FU-40 to FU-46): payroll, one fiscal year or one pay period
     if (name === 'payroll') {
       const y = url.searchParams.get('year');
       return viewed('Payroll', payrollHtml(await call('payroll_status', { company_id: cid, ...(/^2[01][0-9]{2}$/.test(y ?? '') ? { year: Number(y) } : {}) }), csrf, cid));
@@ -381,6 +393,12 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
     if (name === 'costs') return viewed('Office and vehicle', costsHtml(await call('cost_list', { company_id: cid, ...costsQuery(url) }), csrf, cid));  // WP-17 (FU-51 to FU-54)
     if (name === 'gst') return viewed('GST/HST', gstHtml(await call('gst_list', { company_id: cid, ...gstQuery(url) }), csrf, cid));  // WP-18 (FU-55 to FU-59)
     if (name === 'calendar') return viewed('Calendar', calendarHtml(await call('calendar_list', { company_id: cid, details: true, all: true }), csrf, cid));  // WP-11 (FU-60 to FU-63)
+    if (name === 'registers') {  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
+      const { q, input } = registerQuery(url);
+      return viewed('Registers', registersHtml(await call('register_list', { company_id: cid, ...input }), csrf, cid, q, note.typed ?? null));
+    }
+    if (name === 'cpa') return viewed('CPA', cpaHtml(await call('tax_worksheets', { company_id: cid, ...cpaQuery(url) }), csrf, cid));  // WP-16 (FU-73 to FU-79)
+    if (name === 'tasks') return viewed('AI tasks', tasksHtml(await tasksRead(url, cid, call), csrf, cid));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
     if (name === 'workpapers') return viewed('Workpapers', workpapersHtml(await call('workpaper_list', { company_id: cid }), cid));
     if (name === 'wp') return viewed('Workpaper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
@@ -581,6 +599,24 @@ export async function handleWeb(request, { db, env, fetchImpl, origin, wake, sea
     if (gst) {
       const r = await gstPost(gst[1], form, cid, { call });
       if (r) return show(at('gst'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // WP-15: one form of the Registers page; each is one K3 tool of the web channel, which decides
+    const reg = path.match(/^\/app\/registers\/([a-z]+)$/);
+    if (reg) {
+      const r = await registerPost(reg[1], form, cid, { call });
+      if (r) return show(at('registers'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409, typed: r.typed }) }, new URL(r.view, origin));
+    }
+    // WP-16: the two orders of the CPA page; K3 decides
+    const cpa = path.match(/^\/app\/cpa\/([a-z]+)$/);
+    if (cpa) {
+      const r = await cpaPost(cpa[1], form, cid, { call });
+      if (r) return show(at('cpa'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // WP-07: one form of the page AI tasks; K3 decides
+    const work = path.match(/^\/app\/tasks\/([a-z]+)$/);
+    if (work) {
+      const r = await tasksPost(work[1], form, cid, { call });
+      if (r) return show(at('tasks'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // WP-11: one form of the Calendar page; "Sync now" runs the sync after K3 took the user's update
     const cal = path.match(/^\/app\/calendar\/([a-z]+)$/);

@@ -8,6 +8,9 @@ import { FIELD_RULES } from '../src/field_rules.js';
 import { LOOKS, frame } from '../src/look.js';
 import { costLabels, costRefusal } from '../src/costs_view.js';
 import { gstLabels, gstRefusal } from '../src/gst_view.js';
+import { registerLabels, registerRefusal } from '../src/register_view.js';
+import { cpaLabels, cpaRefusal } from '../src/cpa_view.js';
+import { taskLabels, taskRefusal } from '../src/task_view.js';
 import { calendarLabels, calendarRefusal } from '../src/calendar_view.js';
 import { invoiceLabels, invoiceRefusal } from '../src/invoice_view.js';
 import { payrollLabels, payrollRefusal } from '../src/payroll_view.js';
@@ -115,5 +118,34 @@ test('every label and every refusal of the Calendar page has its Chinese', () =>
   for (const r of [{ code: 'E-CALENDAR-STATE', field: 'deadline_id' }, { code: 'E-SETTINGS-NOT-ACCEPTED', field: 'settings' }, { code: 'E-INPUT', field: 'remind_days' }, { code: 'E-INPUT-TEXT', field: 'reason' }]) {
     const zh = t(`Not done: ${calendarRefusal(r)}.`);
     assert.ok(zh && !/[a-z]{3}/.test(zh.replace(/Claude|ChatGPT/g, '')), `${calendarRefusal(r)} -> ${zh}`);
+  }
+});
+
+test('every label and every refusal of the Registers page has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(registerLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-REGISTER-RULE', rule: 'PAIR', field: 'taken_day', row: 1 }, { code: 'E-REGISTER-RULE', rule: 'ACCOUNT_USED', field: 'account', row: 2 }, { code: 'E-REGISTER-FIELD', field: 'name', row: 1 }, { code: 'E-INPUT', field: 'boxes', box: '99', row: 1 }, { code: 'E-INPUT-AMOUNT', field: 'cost', row: 3 },
+    { code: 'E-INPUT-TEXT', field: 'reason', row: 1 }, { code: 'E-NOT-FOUND', field: 'source_id', row: 1 }, { code: 'NOTHING' }, { code: 'E-OUTPUT-YEAR' }]) {
+    const zh = t(`Not done: ${registerRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh), `${registerRefusal(r)} -> ${zh}`);
+  }
+});
+
+test('every label and every refusal of the CPA page has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(cpaLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-PACKAGE-YEAR' }, { code: 'E-PACKAGE-EMPTY' }, { code: 'E-OUTPUT-YEAR', field: 'fiscal_year' }, { code: 'E-COMPANY-ARCHIVED' }]) {
+    const zh = t(`Not done: ${cpaRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh), `${cpaRefusal(r)} -> ${zh}`);
+  }
+  for (const r of [{ code: 'E-REGISTER-RULE', rule: 'NOT_A_YEAR_END', field: 'year_end', row: 1 }, { code: 'E-REGISTER-RULE', rule: 'ABOVE_LIMIT', field: 'limit', row: 1 }, { code: 'E-REGISTER-RULE', rule: 'CODE_FORM', field: 'code', row: 1 }]) assert.ok(t(`Not done: ${registerRefusal(r)}.`), registerRefusal(r));
+});
+
+test('every label and every refusal of the page AI tasks has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(taskLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-TASK-STALE', reason: 'VERSION' }, { code: 'E-TASK-STALE', reason: 'TIMED_OUT' }, { code: 'E-BUDGET', reason: 'RETRIES' }, { code: 'E-INPUT-TEXT', field: 'evidence' }, { code: 'E-SKILL-TEST' }, { code: 'E-VER-STALE' }, { code: 'E-COMPANY-ARCHIVED' }]) {
+    const zh = t(`Not done: ${taskRefusal(r)}.`);
+    assert.ok(zh && !/[a-z]{3}/.test(zh), `${taskRefusal(r)} -> ${zh}`);
   }
 });

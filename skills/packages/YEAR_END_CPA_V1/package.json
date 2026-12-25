@@ -1,0 +1,185 @@
+{
+ "kind": "HOST",
+ "key": "YEAR_END_CPA_V1",
+ "version": 1,
+ "purpose": "Bring the registers, the reports and the CPA package of a fiscal year up to date and list what the CPA has to answer.",
+ "input_schema": {
+  "type": "object",
+  "required": [
+   "fiscal_year"
+  ],
+  "additionalProperties": false,
+  "properties": {
+   "fiscal_year": {
+    "type": "integer"
+   },
+   "period_end": {
+    "type": "string",
+    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+   }
+  }
+ },
+ "output_schema": {
+  "type": "object",
+  "required": [
+   "fiscal_year",
+   "package",
+   "questions_for_cpa",
+   "problems"
+  ],
+  "additionalProperties": false,
+  "properties": {
+   "fiscal_year": {
+    "type": "integer"
+   },
+   "package": {
+    "type": "string",
+    "enum": [
+     "NOT_ORDERED",
+     "ORDERED",
+     "WRITTEN"
+    ]
+   },
+   "questions_for_cpa": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1000
+    },
+    "maxItems": 200
+   },
+   "problems": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "what",
+      "evidence"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "what": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "evidence": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "record_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+     }
+    },
+    "maxItems": 500
+   }
+  }
+ },
+ "validators": [
+  "tfai_register_check",
+  "tfai_trial_balance_import_do",
+  "tfai_checklist_basis"
+ ],
+ "tools": [
+  "worklist",
+  "settings_get",
+  "source_list",
+  "source_get",
+  "exception_list",
+  "exception_raise",
+  "dependency_status",
+  "log_add",
+  "coverage_report",
+  "close_checklist",
+  "register_list",
+  "register_set",
+  "tax_worksheets",
+  "cpa_package",
+  "output_list",
+  "output_request",
+  "cost_list",
+  "gst_list",
+  "invoice_list",
+  "invoice_reconcile",
+  "cpa_adjustment_list",
+  "cpa_adjustment_record",
+  "reference_register",
+  "reference_list",
+  "trial_balance_import",
+  "ledger_report_import",
+  "workpaper_template_list",
+  "workpaper_create",
+  "workpaper_get",
+  "workpaper_list",
+  "workpaper_line_add",
+  "proposal_create",
+  "proposal_revise",
+  "proposal_validate",
+  "proposal_submit",
+  "proposal_get",
+  "proposal_list",
+  "calendar_list"
+ ],
+ "dependencies": [
+  "The months of the year are reconciled.",
+  "The trial balance at the year end is imported."
+ ],
+ "evidence": [
+  "The trial balance, the registers and the closing checklist of the year.",
+  "The rule and the source of each rate (tax_worksheets)."
+ ],
+ "exceptions": [
+  "The CPA has not answered a question that the tax depends on.",
+  "The ledger and a register differ.",
+  "A document of the year is missing."
+ ],
+ "budget": {
+  "calls": 500,
+  "retries": 5,
+  "minutes": 240
+ },
+ "data_categories": [
+  "SOURCE_TEXT",
+  "TRANSACTIONS",
+  "AMOUNTS",
+  "DESCRIPTIONS"
+ ],
+ "tests": [
+  {
+   "name": "ordered with one question",
+   "valid": true,
+   "output": {
+    "fiscal_year": 2026,
+    "package": "ORDERED",
+    "questions_for_cpa": [
+     "Is the company a CCPC?"
+    ],
+    "problems": []
+   }
+  },
+  {
+   "name": "a filed return",
+   "valid": false,
+   "output": {
+    "fiscal_year": 2026,
+    "package": "FILED",
+    "questions_for_cpa": [],
+    "problems": []
+   }
+  },
+  {
+   "name": "the year as a text",
+   "valid": false,
+   "output": {
+    "fiscal_year": "2026",
+    "package": "WRITTEN",
+    "questions_for_cpa": [],
+    "problems": []
+   }
+  }
+ ]
+}

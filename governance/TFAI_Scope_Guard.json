@@ -745,6 +745,48 @@
   "calendar_set": {
    "effect": "CONFIGURE",
    "note": "WP-11 (FU-60 to FU-63): the days of the reminders and whether the deadlines go to Todoist; from an AI host a proposal the user confirms"
+  },
+  "register_list": {
+   "effect": "READ"
+  },
+  "register_set": {
+   "effect": "RECORD",
+   "note": "WP-15 (FU-64): entries of the registers (assets, investments, loans, shareholders, dividends, slips, CRA letters); from an AI host a proposal the user confirms; nothing is posted, paid or filed"
+  },
+  "cpa_package": {
+   "effect": "RECORD",
+   "note": "WP-16 (FU-78, FU-79): orders the working papers, the index and the ZIP files of a year for the CPA, or the archive of a finished year; written by the bound agent to the Owner's Drive; an order acts at once, also from an AI host; nothing is sent, paid or filed"
+  },
+  "tax_worksheets": {
+   "effect": "READ"
+  },
+  "task_checkpoint": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): the last state of a work task, for the next host"
+  },
+  "task_cancel": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): stops a work task; what it made stays"
+  },
+  "task_restart": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): opens a work task again, with the answer of the user or as another attempt"
+  },
+  "task_operation": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): the record of a step the host or the user takes outside the system; the product takes no such step itself"
+  },
+  "instructions_get": {
+   "effect": "READ",
+   "note": "WP-07 (FU-12): the active temporary requirements with their version"
+  },
+  "skill_test": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-22): the result of a test of one Skill version"
+  },
+  "skill_release_activate": {
+   "effect": "DECISION",
+   "note": "WP-07 (FU-22): the user puts the packages of the release into use, web application only"
   }
  },
  "worker_routes": {
@@ -999,7 +1041,7 @@
   },
   "/app/c/{}/payroll": {
    "effect": "READ",
-   "note": "WP-14 (FU-40 to FU-46) Payroll page of one company: what waits, employees with the last three digits of the number, pay periods, remittances, rates and settings of one calendar year (payroll_status)"
+   "note": "WP-14 (FU-40 to FU-46) Payroll page of one company: what waits, employees with the last three digits of the number, pay periods, remittances, rates and settings of one fiscal year (payroll_status)"
   },
   "/app/c/{}/payroll/{}": {
    "effect": "READ",
@@ -1043,6 +1085,30 @@
     "api.todoist.com"
    ],
    "note": "WP-11 (FU-60 to FU-63): the forms of the Calendar page, one catalogue tool each through tfai_web_call, and the button that starts a Todoist run; nothing is paid, posted or filed"
+  },
+  "/app/c/{}/registers": {
+   "effect": "READ",
+   "note": "WP-15 (FU-72): the Registers page of one company (register_list)"
+  },
+  "/app/registers/{}": {
+   "effect": "RECORD",
+   "note": "WP-15 (FU-72): the forms of the Registers page, one catalogue tool each through tfai_web_call; nothing is posted, paid or filed"
+  },
+  "/app/c/{}/cpa": {
+   "effect": "READ",
+   "note": "WP-16 (FU-73 to FU-79): the CPA page of one company (tax_worksheets)"
+  },
+  "/app/cpa/{}": {
+   "effect": "RECORD",
+   "note": "WP-16 (FU-78, FU-79): the two buttons of the CPA page, cpa_package through tfai_web_call; nothing is sent, paid or filed"
+  },
+  "/app/c/{}/tasks": {
+   "effect": "RECORD",
+   "note": "WP-07 (FU-6): the page AI tasks of one company (task_list, task_get, skill_list, instructions_get); reading a task stops it when its time has run out"
+  },
+  "/app/tasks/{}": {
+   "effect": "DECISION",
+   "note": "WP-07 (FU-6, FU-22): the forms of the page AI tasks, one catalogue tool each through tfai_web_call: answer, open again, stop, outcome of a step, put packages into use; nothing is posted, paid or filed"
   }
  },
  "harness_routes": {
@@ -1241,6 +1307,10 @@
    "effect": "ADMINISTER",
    "note": "WP-09a recovery of TFAI-BACKUP-3 sets: list, verify and decrypt a local copy of the Drive set with the offline key; restore and verify-company into a fresh isolated target database (TFAI_RECOVER_TARGET_URL), never the database in use; verify-company --reset-request submits the record for a reset request (FU-33 (b) step 3)"
   },
+  "tfai_recovery_run": {
+   "effect": "ADMINISTER",
+   "note": "WP-09b the steps of the recovery runbook after a loss and of its drill: restore into a fresh isolated target (TFAI_RECOVER_TARGET_URL) through operations/recover.py, then read-only checks of that database (steps 12 to 17) and one drill file; before reads the database in use (ids and hashes only); finish --record marks a proven backup set there (tfai_bk.drill_record)"
+  },
   "tfai_restore": {
    "effect": "ADMINISTER"
   },
@@ -1359,14 +1429,12 @@
    }
   },
   "db.js": {
-   "literals": [],
-   "path_reads": [],
-   "outbound": [],
    "imports": [
     "./egress.js: admitDatabase, egressFetch",
     "./util.js: hex",
     "@neondatabase/serverless: neon, neonConfig"
    ],
+   "literals": [],
    "names": {
     "admitDatabase": 2,
     "egressFetch": 2,
@@ -1377,7 +1445,9 @@
     "neon": 2,
     "neonConfig": 2,
     "query": 13
-   }
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "decision_view.js": {
    "imports": [
@@ -1462,6 +1532,7 @@
     "'/app/intake/cancel'",
     "'/app/intake/request'",
     "'/app/intake/setup'",
+    "`/`",
     "`/inbox\">`",
     "`<a href=\"https://drive.google.com/drive/folders/`"
    ],
@@ -1507,16 +1578,20 @@
    }
   },
   "mcp.js": {
-   "literals": [],
-   "path_reads": [],
-   "outbound": [],
    "imports": [
     "./tools.js: callTool, listTools"
+   ],
+   "literals": [
+    "'tfai://instructions/current'",
+    "/^tfai:\\/\\/instructions\\/current\\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/",
+    "`/{company_id}`"
    ],
    "names": {
     "export": 1,
     "import": 1
-   }
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "package.json": {
    "dependencies": {
@@ -1612,16 +1687,17 @@
    "path_reads": []
   },
   "tools.js": {
-   "literals": [],
-   "path_reads": [],
-   "outbound": [],
    "imports": [
+    "./contracts.js: TYPES",
     "./intake.js: deskWakeOf, wakeRequestOf"
    ],
+   "literals": [],
    "names": {
     "export": 2,
-    "import": 1
-   }
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "util.js": {
    "literals": [
@@ -1637,23 +1713,27 @@
   },
   "web.js": {
    "imports": [
+    "./areas_view.js: areasHtml",
     "./ask.js: CHIPS, answer",
     "./calendar_view.js: calendarHtml, calendarPost",
     "./costs_view.js: costsHtml, costsPost, costsQuery",
+    "./cpa_view.js: cpaHtml, cpaPost, cpaQuery",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost, gstQuery",
-    "./home_view.js: heroHtml, homeHtml, homeScript, matters",
+    "./home_view.js: heroHtml, homeHtml, homeScript, matters, yearOf",
     "./inbox_view.js: inboxHtml, intakeRefusal",
     "./intake.js: wakeRequestOf",
     "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
     "./lang.js: LANGS, formsScript, langOf, localize",
     "./look.js: LOOKS, frame, icon, lookAsset, money, notice, words",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
+    "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
+    "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
    ],
    "literals": [
@@ -1667,7 +1747,7 @@
     "'/app/callback'",
     "'/app/callback'",
     "'https://docs.google.com'",
-    "/^\\/app\\/([a-z0-9/-]*(\\?[a-z]+=[a-z0-9-]+)?|\\?company=[0-9a-f-]{36}&on=[a-z]+)$/",
+    "/^\\/app\\/([a-z0-9/-]*(\\?[a-z]+=[a-z0-9-]+)?|\\?company=[0-9a-f-]{36}&(on=[a-z]+|end=[0-9-]{10}))$/",
     "/^\\/app\\/c\\/([0-9a-f-]{36})\\//",
     "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
     "`/`",
@@ -1682,9 +1762,9 @@
    "names": {
     "export": 4,
     "fetchImpl": 2,
-    "import": 18,
+    "import": 22,
     "pathname": 2,
-    "searchParams": 8,
+    "searchParams": 9,
     "trace": 2
    },
    "outbound": [],
@@ -1761,7 +1841,7 @@
    ],
    "names": {
     "addEventListener": 3,
-    "export": 19,
+    "export": 20,
     "import": 8
    },
    "outbound": [],
@@ -1901,7 +1981,8 @@
     "`/`",
     "`/`",
     "`/app/c/`",
-    "`/payroll`"
+    "`/payroll`",
+    "`/settings\">Open Settings</a></p>`"
    ],
    "names": {
     "export": 6,
@@ -1956,7 +2037,7 @@
     "`/invoices?side=EXPENSE&amp;year=`"
    ],
    "names": {
-    "export": 5,
+    "export": 7,
     "import": 3,
     "searchParams": 1
    },
@@ -2015,6 +2096,94 @@
     "fetchImpl(`` TODOIST `/api/v1/` path ``)"
    ],
    "path_reads": []
+  },
+  "register_view.js": {
+   "imports": [
+    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
+    "./look.js: icon, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/registers?year=`",
+    "`/registers?year=`",
+    "`/registers?year=`"
+   ],
+   "names": {
+    "export": 8,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "cpa_view.js": {
+   "imports": [
+    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, notice, when, words",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/cpa?end=`",
+    "`/registers?year=`",
+    "`/settings\">Look at the settings</a></p></section>`",
+    "`/view\" target=\"_blank\" rel=\"noopener noreferrer\">`",
+    "`<a translate=\"no\" href=\"https://drive.google.com/file/d/`"
+   ],
+   "names": {
+    "export": 8,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "contracts.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "task_view.js": {
+   "imports": [
+    "./invoice_view.js: data, get, hidden, invoiceRefusal, select, text",
+    "./look.js: icon, notice, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/tasks\">All tasks</a></p><section class=\"panel\"><h2>Task `",
+    "`/tasks?task=`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "areas_view.js": {
+   "imports": [
+    "./costs_view.js: CAR, HOME",
+    "./cpa_view.js: BLOCKED, STAGE, STATE",
+    "./home_view.js: handover, plural",
+    "./look.js: icon, money, when, words",
+    "./register_view.js: REPORT",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/`",
+    "`/app/c/`",
+    "`/settings\">Look at the settings</a></p></section>`"
+   ],
+   "names": {
+    "export": 1,
+    "import": 6
+   },
+   "outbound": [],
+   "path_reads": []
   }
  },
  "agent_surface": {
@@ -2067,6 +2236,7 @@
     "'/'",
     "'/'",
     "'/'",
+    "'/'",
     "'/agent/v1/'",
     "'/body.pdf'",
     "'/body.txt'",
@@ -2097,7 +2267,7 @@
    ],
    "names": {
     "ContentService": 2,
-    "Drive": 11,
+    "Drive": 12,
     "DriveApp": 2,
     "LockService": 2,
     "PropertiesService": 4,
@@ -2126,8 +2296,8 @@
    "names": {
     "DocumentApp": 1,
     "Drive": 5,
-    "DriveApp": 1,
-    "Utilities": 4
+    "DriveApp": 2,
+    "Utilities": 6
    },
    "outbound": []
   }

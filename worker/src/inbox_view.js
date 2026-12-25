@@ -71,23 +71,48 @@ const KIND_TEXT = {
   TAX_SLIP: 'Tax slips received',
 };
 
-// The folders of the Inbox (OD-079): how many documents each one holds and what its name says about them
-function foldersHtml(folders) {
-  if (!folders?.some((f) => f.folder)) return '';
-  const rows = folders.map((f) => `<tr><td${f.folder ? ' translate="no"' : ''}>${escapeHtml(f.folder || 'Directly in the Inbox')}</td><td>${escapeHtml(f.year ?? '')}</td>`
-    + `<td>${escapeHtml(KIND_TEXT[f.kind] ?? (f.folder ? 'Not told by the name' : ''))}</td>${f.not_read ? '<td colspan="3">Not read</td>'
-    : `<td class="num">${escapeHtml(f.files)}</td><td class="num">${escapeHtml(f.registered)}</td><td class="num">${escapeHtml(f.refused + f.failed)}</td>`}</tr>`).join('');
-  return '<h3>Folders</h3><table><tr><th>Folder</th><th>Year</th><th>Documents by the folder name</th><th class="num">Files</th>'
-    + `<th class="num">Registered</th><th class="num">Refused or failed</th></tr>${rows}</table>`
+// The documents of one intake under the year and the folder they lie in (OD-079, OD-113). The counts are K3's; every
+// document stands in exactly one folder. A folder is closed until the user opens it, except one with a document that
+// was refused or failed, and the only folder there is. A year is the first part of the path, as K3 reads it.
+const countText = (f) => {
+  const bad = Number(f.refused) + Number(f.failed);
+  return `${f.files} ${Number(f.files) === 1 ? 'file' : 'files'}, ${f.registered} registered, ${bad} refused or failed`;
+};
+function countsOf(items) {
+  const n = (fn) => items.filter(fn).length;
+  return { files: items.length, registered: n((i) => i.state === 'SKIPPED_REGISTERED' || ['REGISTERED', 'DUPLICATE'].includes(i.outcome)),
+    refused: n((i) => i.outcome === 'REJECTED'), failed: n((i) => i.state === 'FAILED') };
+}
+function itemRow(i) {
+  const alone = i.error_code === 'E-INTAKE-FOLDER-PAYROLL' && i.revision === 'folder';
+  return `<tr><td translate="no">${escapeHtml(i.name || i.file_id)}</td>`
+    + `${alone ? '<td>Folder</td><td>Left alone</td>' : `<td>${escapeHtml(words(i.step))}</td><td>${escapeHtml(words(i.state))}</td>`}`
+    + `<td>${escapeHtml(ITEM_TEXT[i.error_code] ?? words(i.outcome ?? i.error_code ?? ''))}</td></tr>`;
+}
+function documentsHtml(items, told) {
+  const by = new Map((told ?? []).map((f) => [f.folder, { ...f, items: [] }]));
+  for (const i of items) {
+    const folder = i.folder ?? '';
+    if (!by.has(folder)) by.set(folder, { folder, items: [], derived: true });
+    by.get(folder).items.push(i);
+  }
+  if (!by.size) return '<p>No document listed yet.</p>';
+  const all = [...by.values()].map((f) => (f.derived ? { ...f, ...countsOf(f.items) } : f));
+  const years = [...new Set(all.map((f) => f.year ?? null))].sort((a, b) => (b ?? 0) - (a ?? 0));
+  const group = (f) => {
+    const name = f.year && f.folder.startsWith(`${f.year}/`) ? f.folder.slice(5) : f.folder;
+    const open = all.length === 1 || Number(f.refused) + Number(f.failed) > 0;
+    return `<details class="group"${open ? ' open' : ''}><summary><b${name ? ' translate="no"' : ''}>${escapeHtml(name || 'Directly in the Inbox')}</b>`
+      + `<span>${escapeHtml(KIND_TEXT[f.kind] ?? '')}</span><span>${f.not_read ? 'Not read' : countText(f)}</span></summary>`
+      + `${f.items.length ? `<table><tr><th>Document</th><th>Step</th><th>State</th><th>Result</th></tr>${f.items.map(itemRow).join('')}</table>` : ''}</details>`;
+  };
+  return years.map((y) => `${y ? `<h3 translate="no">${escapeHtml(y)}</h3>` : years.length > 1 ? '<h3>No year in the folder name</h3>' : ''}`
+    + all.filter((f) => (f.year ?? null) === y).sort((a, b) => (a.folder < b.folder ? -1 : 1)).map(group).join('')).join('')
     + '<p>The year and the kind come from the folder names. Each document itself decides its period and its type. A timesheet or a pay slip in the payroll folder goes to the page Payroll.</p>';
 }
 
 function requestHtml(r, csrf, cid) {
   if (!r) return '<h2>Last intake</h2><p>No intake yet.</p>';
-  const items = (r.items ?? []).map((i) => `<tr><td translate="no">${escapeHtml(i.name || i.file_id)}</td><td${i.folder ? ' translate="no"' : ''}>${escapeHtml(i.folder || 'Inbox')}</td>`
-    + `${i.error_code === 'E-INTAKE-FOLDER-PAYROLL' && i.revision === 'folder' ? '<td>Folder</td><td>Left alone</td>'
-      : `<td>${escapeHtml(words(i.step))}</td><td>${escapeHtml(words(i.state))}</td>`}`
-    + `<td>${escapeHtml(ITEM_TEXT[i.error_code] ?? words(i.outcome ?? i.error_code ?? ''))}</td></tr>`).join('');
   const open = OPEN.has(r.state);
   return `<h2>${open ? 'Intake now' : 'Last intake'}</h2><p>Requested ${escapeHtml(when(r.requested_at))}: `
     + `${escapeHtml(STATE_TEXT[r.state] ?? r.state)}${r.last_error ? `, last error ${escapeHtml(r.last_error)}` : ''}. `
@@ -95,9 +120,7 @@ function requestHtml(r, csrf, cid) {
     + `${escapeHtml(r.files_failed)} failed.</p>`
     + (r.process_now ? '<p class="notice warn">Intake waiting: run <em>Process now</em> (<code>tfaiIntakeProcessNow</code>) in the automation agent\'s script editor.'
       + '</p>' : '')
-    + foldersHtml(r.folders)
-    + (items ? '<table><tr><th>Document</th><th>Folder</th><th>Step</th><th>State</th><th>Result</th></tr>'
-      + `${items}</table>` : '<p>No document listed yet.</p>')
+    + documentsHtml(r.items ?? [], r.folders)
     + (open ? button('/app/intake/cancel', csrf, cid, 'Cancel this request', hidden('request_id', r.request_id), 'no', true) : '');
 }
 

@@ -25,7 +25,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "desk.js"
-NODE_TESTS = 16
+NODE_TESTS = 18  # with the CSV and ZIP files of WP-16
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 

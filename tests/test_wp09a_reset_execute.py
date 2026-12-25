@@ -581,6 +581,17 @@ SHAPES = {
     "tfai_calendar_setting": {"remind_days": "{30,7,1}", "todoist": False},
     "tfai_todo_link": {"deadline_id": 1, "state": "UNKNOWN"},
     "tfai_todo_odd": {"task_id": "synthetic", "kind": "DUPLICATE", "deadline_id": 1},
+    # WP-15 (FU-64)
+    "tfai_register_entry": {"kind": "PAYEE", "version_no": 1, "state": "ACTIVE", "content": '{"name": "Synthetic", "t4a": "NO"}', "source_id": None, "reason": "Synthetic reason"},
+    # WP-16 (FU-78)
+    "tfai_cpa_package": {"type": "PACKAGE", "stage": "COLLECT", "papers": "[]", "zips": "[]", "gaps": "[]", "index_id": None, "code": None, "closed_at": None},
+    # WP-07 (FU-6, FU-22)
+    "tfai_work_task": {"state": "OPEN", "minutes": 60, "pins": "{}", "calls_max": 1, "retries_max": 0, "purpose": "Synthetic purpose"},
+    "tfai_work_checkpoint": {"no": 1, "event": "CREATED", "content": "{}"},
+    "tfai_work_object": {"object_type": "PROPOSAL"},
+    "tfai_work_operation": {"key": "synthetic-0001", "state": "DONE"},
+    "tfai_work_call": {"key": "synthetic-0001", "input_sha256": "0" * 64, "result": "{}"},
+    "tfai_skill_test": {"spec_sha256": "0" * 64, "passed": True, "cases": "[]"},
 }
 
 

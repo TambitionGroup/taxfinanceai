@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-007, revision 0.2 (2026-12-24). 0.2: gate W-0 done and the order with the work on the statements; steps and scripts as in 0.1 |
-| Status | AUTHORIZED by the Owner on 2026-12-24 21:32 UTC (revision 0.2, commit `9d2d9a7`). Not executed yet |
+| Status | DEPLOYED on 2026-12-24, not accepted. Authorized by the Owner at 21:32 UTC (revision 0.2, commit `9d2d9a7`); the script ended with `U4_OK` at 21:43 UTC |
 | What it deploys | `a775f8d` on main (2026-12-24 14:14 UTC): PR #82 (WP-12: files into Google Drive, temporary requirements, event log), #85 (WP-14: payroll up to the T4 draft), #86 (WP-13: invoices of both sides), #87 (WP-17: office at home, vehicle, tolls), #88 (WP-18: GST/HST return and refund), #89 (WP-11: tax calendar, reminders, Todoist). Authority for the build: `governance/decisions/TFAI-DEC-R1B-002.md`; design: `docs/design/TFAI_R1B_Full_Functional_Design.md`. The documents of the build call this content "update 3 of R1b"; in production it is the fourth update |
 | From, to | Schema head 49 to **55**, Worker `9438300` to `a775f8d` |
 | Procedures used | `release/upgrade.md`; the plan of update 3 (`release/R1/TFAI_R1_Update3_Deployment_Plan.md`) for everything this plan does not change |
@@ -99,4 +99,12 @@ Reported by the builder of the six packets, not corrected in this release; the O
 
 ## 8. Execution
 
-NOT_EXECUTED.
+| When (UTC) | What | Source |
+|---|---|---|
+| 2026-12-24 21:32 | Production authorization (gate W-6) | The Owner, in the project thread |
+| 2026-12-24 21:43 | The Owner ran the script: "the daily run of the calendar is set", then `U4_OK 2026-12-24T21:43:02Z` | The last two lines of its output, reported by the Owner at 21:44 |
+| 2026-12-24, after 21:44 | Read-only check through the connector: both companies ACTIVE; all registered files present and verified, the one refused file still refused; the statements present and balanced; the tools of the six packets in the list of actions; the backup sets unchanged | The builder. This is builder evidence, not an acceptance |
+
+Production is `a775f8d`, schema head 55: **Deployed, not accepted.** The retained branch is `pre-r1-update-4`.
+
+Open: the second copy of the file with `SIN_KEY`; step 7 (Google Apps Script), which may be done once together with update 5, since update 5 changes two of the files again; the reconnected connector; the Owner's look at the pages; the first night backup at schema head 55. Payroll waits for update 5 (its reports would go into the folder of the calendar year).

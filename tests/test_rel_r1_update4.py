@@ -10,7 +10,7 @@ import tomllib
 
 import pytest
 
-from .test_rel_r1_previous_release import (DEPLOYED, deployed_tree, first_tree, records, rows, second_tree,  # noqa: F401  (fixtures)
+from .test_rel_r1_previous_release import (FOURTH, first_tree, fourth_tree, records, rows, second_tree,  # noqa: F401  (fixtures)
                                            third_tree)
 from .test_rel_r1_update1 import CURL
 from .test_rel_r1_update3 import Desk3
@@ -24,7 +24,7 @@ class Desk4(Desk3):
 
     def __init__(self, tmp, inst, keys):  # noqa: F811
         super().__init__(tmp, inst, keys)
-        subprocess.run([shutil.which("git"), "worktree", "add", "-q", "--detach", str(self.home / "tfai-r1u3"), DEPLOYED],
+        subprocess.run([shutil.which("git"), "worktree", "add", "-q", "--detach", str(self.home / "tfai-r1u3"), FOURTH],
                        cwd=self.home / "taxfinanceai", check=True)
         toml = (self.home / "tfai-r1u2/worker/wrangler.production.toml").read_text()
         for k in ("MIN", "MAX"):
@@ -41,11 +41,11 @@ class Desk4(Desk3):
 
 
 @pytest.fixture
-def desk(r0_tree, first_tree, second_tree, third_tree, deployed_tree, keys, tmp_path):  # noqa: F811
+def desk(r0_tree, first_tree, second_tree, third_tree, fourth_tree, keys, tmp_path):  # noqa: F811
     inst = r0_world("u4" + secrets.token_hex(2), tmp_path, r0_tree)
-    for name, tree in (("first", first_tree), ("second", second_tree), ("third", third_tree), ("fourth", deployed_tree)):
+    for name, tree in (("first", first_tree), ("second", second_tree), ("third", third_tree), ("fourth", fourth_tree)):
         script("upgrade", inst, keys, tmp_path / name, check=True, cwd=tree)
-    inst.code_root = deployed_tree
+    inst.code_root = fourth_tree
     return Desk4(tmp_path, inst, keys)
 
 

@@ -142,6 +142,9 @@ def test_shipped_templates_match_the_release_manifest_and_hold_no_client_content
     for table, col in (("tfai_skill_template", "key"), ("tfai_product_template", "id")):
         for key, spec, sha in super_sql(f"SELECT {col}, spec::text, sha256 FROM {table}"):
             assert hashlib.sha256(spec.encode()).hexdigest() == sha, key
+            if table == "tfai_skill_template":  # WP-07: the made-up ids of the examples and the package's own rules
+                spec = re.sub(r"\b(\d)\1{7}-(?:\d{4}-){3}\1{12}\b", "", spec)
+                spec = spec.replace("a password or a key into a text field", "").replace("E-TASK-STALE", "")
             assert not CANARY.search(spec), (key, CANARY.search(spec))
     # no test fixture canary is shipped in any product file
     from .test_b11_inventory import PRODUCT_APPS

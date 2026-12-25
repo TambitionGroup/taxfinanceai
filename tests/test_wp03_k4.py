@@ -24,7 +24,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "intake.js"
-NODE_TESTS = 12
+NODE_TESTS = 13
 
 
 @pytest.fixture(scope="module")
@@ -86,11 +86,11 @@ def test_k4_writes_derived_files_only_into_the_processed_root_and_checks_bounds_
     src = K4.read_text(encoding="utf-8")
     fns = _functions(src)
     # Drive writes: the server-side copy (step 2), a native artifact (N3), a derived file and a converted workbook,
-    # (the third create makes a folder of a set-up, OD-080: tests/test_wp02_k4.py)
-    # every one into the Processed root
-    assert src.count("Drive.Files.copy(") == 2 and src.count("Drive.Files.create(") == 3
+    # (the two other creates make a folder: of a set-up, OD-080, and of a year, OD-114: tests/test_wp02_k4.py)
+    # every one into the Processed root or its folder of the year
+    assert src.count("Drive.Files.copy(") == 2 and src.count("Drive.Files.create(") == 4
     for fn in ("inCopyOf_", "inNative_", "inDerived_", "inConvert_"):
-        assert "parents: [job.processed]" in fns[fn], fn
+        assert fns[fn].count("parents: [") == 1 and "parents: [inYearFolder_(ctx, job, year)]" in fns[fn], fn
     # a derived file is looked up in K3 and by its appProperties before one is written
     d = fns["inDerived_"]
     assert d.index("'agent_derived_register', base") < d.index("tfai_dpath") < d.index("Drive.Files.create(")

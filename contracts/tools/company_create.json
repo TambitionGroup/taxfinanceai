@@ -1,0 +1,14 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:company_create",
+ "title": "company_create",
+ "description": "Create an own company (COMPANY_CREATE entitlement); the caller becomes its Owner.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "legal_name": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": true
+}

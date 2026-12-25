@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:task_checkpoint",
+ "title": "task_checkpoint",
+ "description": "Record where a work task stands, so that another host can go on from it alone. checkpoint has the lists done, pending, assumptions, unconfirmed, open_issues and evidence; each one is given, also when it is empty. state RUNNING goes on, WAITING_OPERATOR stops with one question for the user, DONE ends with outcome and output in the form of the output schema of the Skill. checked_records: records marked needs_check that you compared with their document again. cost only when your host reports it. Each checkpoint starts the time of the task again.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "cost": {
+   "type": "string"
+  },
+  "state": {
+   "type": "string"
+  },
+  "output": {
+   "type": "object"
+  },
+  "outcome": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "question": {
+   "type": "string"
+  },
+  "checkpoint": {
+   "type": "object"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "checked_records": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:skill_test",
+ "title": "skill_test",
+ "description": "Test a Skill version for the AI hosts: complete content, known tools and checks, nothing wider than the release, valid and invalid sample outputs. A version can be activated only after a passed test of exactly this content, by the user in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  },
+  "skill_version_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

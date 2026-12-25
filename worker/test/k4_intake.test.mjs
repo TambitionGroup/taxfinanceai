@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { ContentService, FakeClock, FakeDrive, K2Bridge, Utilities, loadScript, lockService, properties, scriptApp,
+import { ContentService, FakeClock, FakeDrive, K2Bridge, Utilities, loadScript, lockService, makeZip, properties, scriptApp,
   urlFetchApp } from './k4_stubs.mjs';
 
 const FX = JSON.parse(process.env.TFAI_K4I_FIXTURE ?? '{}');
@@ -293,6 +293,51 @@ test('folders below the Inbox: every level is read, the folder kept as a hint; a
   drive.items.get(year).trashed = true;  // the later tests count the files directly in this Inbox
   drive.items.get(odd).trashed = true;
   drive.items.get(files.top).trashed = true;
+});
+
+test('OD-114: the copy lies in the year folder of the Processed folder that the Inbox folder names; an earlier copy is used again', async () => {
+  const y = drive.mkdir(INBOX.b, '2025');
+  const bank = drive.mkdir(y, '25-Banking');
+  const loose = drive.mkdir(INBOX.b, 'No year');
+  const st = drive.mkfile(bank, 'y statement.pdf', pdf('y statement'), { mimeType: 'application/pdf' });
+  const doc = drive.mknative(y, 'y minutes', DOC, 'resolved: synthetic year');
+  const zip = drive.mkfile(y, 'y archive.zip', makeZip([['y member.csv', 'date,amount\n2025-11-01,1.00\n']]), { mimeType: 'application/zip' });
+  const none = drive.mkfile(loose, 'y letter.pdf', pdf('y letter'), { mimeType: 'application/pdf' });
+  // a copy from before the year folders, directly in the Processed folder: used where it is, never moved
+  const before = drive.mkfile(bank, 'y before.pdf', pdf('y before'), { mimeType: 'application/pdf' });
+  const old = drive.mkfile(PROC.b, 'y before.pdf', pdf('y before'), { mimeType: 'application/pdf',
+    appProperties: { tfai_src: before, tfai_rev: drive.items.get(before).rev } });
+  const years = () => drive.children(PROC.b, 'folder').filter((f) => f.name === '2025').map((f) => f.id);
+  assert.deepEqual(years(), []);
+  const copies = drive.copies;
+  let id = await request('b');
+  // the answer to the first copy is lost: the next run finds that copy in the year folder
+  hooks.fault = (tool, phase) => { if (tool === 'agent_source_register' && phase === 'before' && years().length) throw new Error('lost'); };
+  assert.equal(run().code, 'E-K4-K2-RESPONSE');
+  hooks.fault = null;
+  let { res } = run();
+  let r = res.requests.find((x) => x.request_id === id);
+  assert.deepEqual([r.registered, r.skipped, r.failed, r.state, res.work.failed], [4, 1, 0, 'DONE', 0], JSON.stringify(res));  // one was registered before the loss
+  assert.equal(drive.copies - copies, 3, 'statement, archive and letter; the earlier copy is not made again');
+  const [folder, ...more] = years();
+  assert.deepEqual(more, []);
+  assert.deepEqual(drive.list(folder), ['y archive.zip', 'y member.csv', 'y minutes.docx', 'y minutes.pdf', 'y statement.pdf']);
+  assert.ok(drive.list(PROC.b).includes('y letter.pdf') && drive.items.get(old).parent === PROC.b);
+  const held = Object.fromEntries((await sources('b')).filter((s) => s.integrity_state === 'VERIFIED').map((s) => [s.inbox_file_id, s.copy_file_id]));
+  assert.equal(held[before], old);
+  assert.equal(drive.items.get(held[st]).parent, folder);
+  assert.ok(held[doc] && held[zip] && drive.items.get(held[none]).parent === PROC.b);
+  // the next document of the year: the same folder. A second folder of that name, made by hand, is not written to
+  drive.mkdir(PROC.b, '2025');
+  drive.mkfile(bank, 'y second.pdf', pdf('y second'), { mimeType: 'application/pdf' });
+  id = await request('b');
+  ({ res } = run());
+  r = res.requests.find((x) => x.request_id === id);
+  assert.deepEqual([r.registered, r.failed, r.state], [1, 0, 'DONE'], JSON.stringify(r));
+  assert.equal(years().length, 2);
+  assert.ok(drive.list(folder).includes('y second.pdf') && !drive.list(years()[1]).length);
+  assert.deepEqual([drive.trashLog, drive.moves], [[], []]);
+  for (const x of [y, loose]) drive.items.get(x).trashed = true;  // the later tests count the files directly in this Inbox
 });
 
 test('a second request skips what is registered; an edited Inbox file is refused as changed, its source kept', async () => {

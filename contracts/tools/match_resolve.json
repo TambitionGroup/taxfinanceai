@@ -1,0 +1,56 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:match_resolve",
+ "title": "match_resolve",
+ "description": "Owner: resolve a match difference with reason and evidence (never MATCHED). Reconciliation items (item_id, or items for a batch of proposed exact, reference and transfer matches) are confirmed, rejected with a reason or given a disposition with a reason; decision PAIR with items and a reason pairs open bank-only and ledger-only items of one run whose totals agree. Over MCP a reconciliation item decision is proposed and the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "items": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "reason": {
+   "type": "string"
+  },
+  "item_id": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "decision": {
+   "type": "string"
+  },
+  "evidence": {
+   "type": "string"
+  },
+  "match_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "reason_class": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:invoice_settings_set",
+ "title": "invoice_settings_set",
+ "description": "Set how the invoice check reads the ledger accounts: kinds is an object from the ledger account to COST, INCOME, ASSET, TAX, RECEIVABLE, PAYABLE, BANK, SHAREHOLDER, NO_INVOICE, OTHER or AUTO (back to the rule); names lists the other names the company buys under; reason. Accounts left out stay as they are. Over MCP the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kinds": {
+   "type": "object"
+  },
+  "names": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:skill_activate",
+ "title": "skill_activate",
+ "description": "Owner: activate the version whose delta hash was shown; the previous version is superseded.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  },
+  "delta_sha256": {
+   "type": "string"
+  },
+  "skill_version_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

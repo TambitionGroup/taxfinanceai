@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:register_set",
+ "title": "register_set",
+ "description": "Record entries in the registers of the company, up to 100 in one call. entries: a list of {kind, values, source_id, reason}, or with item_id to change an entry (only the changed values, reason needed), or {item_id, withdraw true, reason} for an entry that was wrong. kind: ASSET (fixed asset), DEFERRAL (prepaid or accrued amount), INVESTMENT, LOAN (loan, lease, credit line, money lent), SHAREHOLDER (person with the ledger account of that person), MOVEMENT (key and class of a posting on such an account, from register_list), DIVIDEND, PAYEE (t4a YES or NO for a supplier), CRA (assessment, instalment, amount paid, refund, interest, penalty or balance of the INCOME_TAX or PAYROLL account), SLIP (T5, T3, T5008 or another slip received, from Inbox folder 25-Tax-Form; boxes {box: amount}). register_list gives the fields of each kind and the boxes. Money with a decimal point, days YYYY-MM-DD. Give source_id of the document; leave out what the document does not say, never fill it in. No full account numbers and no SIN. Over MCP the user confirms the batch on the page Decisions. kind also takes the answers for a tax year: TAX_YEAR, TAX_BALANCE, CCA_CLASS (tax cost of a class at the start and the claim), TAX_LINE (a line of the filed return or of the assessment), ASSOCIATE (associated or related corporation) and RETURN (what became of a return). They come from the user or a document of the CPA, never from a guess.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "entries": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -90,6 +90,7 @@ export function readZip(buf) {
   return out;
 }
 const NATIVE_PREFIX = 'application/vnd.google-apps.';
+const FOLDERS_ONLY = ` and mimeType = '${FOLDER_MIME}'`;
 
 // "a,b,files(c,d)" -> ['a', 'b', ['files', 'c,d']]
 function fieldList(spec) {
@@ -207,12 +208,14 @@ export class FakeDrive {
   // files.list for the queries K4 sends: "'<id>' in parents and trashed = false" and appProperties clauses
   query(q) {
     q = q.replace(/^'root' in/, `'${this.root}' in`);  // Drive's alias of My Drive
+    const folders = q.endsWith(FOLDERS_ONLY);  // the year folders of the Processed folder (OD-114)
+    if (folders) q = q.slice(0, -FOLDERS_ONLY.length);
     const m = /^'([A-Za-z0-9_-]+)' in parents and trashed = false((?: and appProperties has \{ key='[a-z_]+' and value='[A-Za-z0-9_:.-]+' \})*)$/.exec(q);
     if (!m) throw new Error(`unexpected query ${q}`);
     const props = [...m[2].matchAll(/key='([a-z_]+)' and value='([A-Za-z0-9_:.-]+)'/g)].map((x) => [x[1], x[2]]);
     return [...this.items.values()]
       .filter((i) => (i.parent === m[1] || (i.extraParents ?? []).includes(m[1])) && !this.trashedOrAncestor(i.id))
-      .filter((i) => props.every(([k, v]) => i.appProperties?.[k] === v))
+      .filter((i) => props.every(([k, v]) => i.appProperties?.[k] === v) && (!folders || i.kind === 'folder'))
       .sort((a, b) => a.created - b.created);
   }
 

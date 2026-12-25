@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:delivery_prepare",
+ "title": "delivery_prepare",
+ "description": "Compare an invoice artifact with the verified ledger invoice (number, date, total, tax); a match prepares the delivery once per ledger invoice. Nothing leaves the product.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "tax": {
+   "type": "string"
+  },
+  "total": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "proposal_id": {
+   "type": "string"
+  },
+  "invoice_date": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "invoice_number": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  },
+  "artifact_source_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cpa_authorization_draft",
+ "title": "cpa_authorization_draft",
+ "description": "A draft CPA authorization document from the product template, the accepted company settings and the CPA name and firm given; nothing is stored.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "cpa_firm": {
+   "type": "string"
+  },
+  "cpa_name": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

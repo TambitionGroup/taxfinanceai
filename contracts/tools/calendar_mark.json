@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:calendar_mark",
+ "title": "calendar_mark",
+ "description": "Mark a deadline of the tax calendar as done (done true, day YYYY-MM-DD, today when left out) or open it again (done false). A GST/HST return is done when it is recorded with gst_record. Over MCP the user confirms it on the page Decisions.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "day": {
+   "type": "string"
+  },
+  "done": {
+   "type": "boolean"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "deadline_id": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -123,7 +123,12 @@ test('an empty Payroll page offers the first employee; the menu leads to it', as
   const t = await page('payroll');
   assert.ok(t.includes(`href="/app/c/${FX.a}/payroll" aria-current="page"`));
   assert.ok(t.includes('No employee yet.') && t.includes('Nothing waits for you.') && t.includes('CRA, T4127'));
-  assert.equal((await page('payroll?year=2026')).includes('Calendar year 2026'), true);
+  // Owner, 2026-12-24: by fiscal year (here June to May); only the T4 goes by calendar year, the one whose last day the year holds
+  assert.ok(t.includes('Fiscal year 2026-06-01 to 2027-05-31') && t.includes('?year=2026"') && t.includes('?year=2028"'));
+  const forms = [...t.matchAll(/action="\/app\/payroll\/report">.*?<\/form>/gs)].map((m) => [m[0].match(/name="report" value="(\w+)"/)[1], m[0].match(/name="year" value="(\d+)"/)?.[1]]);
+  assert.deepEqual(forms, [['PAYROLL_REGISTER', '2027'], ['PAYROLL_REMITTANCES', '2027'], ['T4_DRAFTS', '2026'], ['EMPLOYEE_LIST', undefined]]);
+  const none = await page('payroll?year=2026');
+  assert.ok(none.includes('No fiscal year of the company ends in 2026') && none.includes(`href="/app/c/${FX.a}/settings">Open Settings`) && !none.includes('value="PAYROLL_REGISTER"'));
   await page('payroll/00000000-0000-4000-8000-000000000000', 404);
 });
 
@@ -195,10 +200,16 @@ test('remittance type, opening figures and reports', async () => {
   assert.equal(said(t), 'The remitter type is saved.');
   t = await send(t, 'opening', { until: '2026-12-31', gross: '1.00' }, { status: 409 });
   assert.match(said(t), /E-INPUT-AMOUNT/);
-  for (const report of ['PAYROLL_REGISTER', 'EMPLOYEE_LIST']) {
+  for (const report of ['PAYROLL_REGISTER', 'PAYROLL_REMITTANCES', 'EMPLOYEE_LIST']) {
     t = await send(t, 'report', {}, { has: `value="${report}"` });
     assert.match(said(t), /being written to Google Drive/);
   }
+  // OD-115: the button of the area Payroll on Home orders the register of the fiscal year shown there
+  const home = await answer(await worker.fetch(new Request(`${ORIGIN}/app/?company=${FX.a}&end=2027-05-31`, { headers: { cookie: `__Host-tfai_s=${FX.token}` } }), env, ctx), 200);
+  assert.ok(home.includes('<strong>Fiscal year to 2027-05-31</strong>'));
+  assert.deepEqual(fields(home, 'report', 'value="PAYROLL_REGISTER"').filter(([k]) => k !== 'csrf'), [['company_id', FX.a], ['report', 'PAYROLL_REGISTER'], ['year', '2027'], ['period_end', '2027-05-31']]);
+  t = await send(home, 'report', {}, { has: 'value="PAYROLL_REGISTER"' });
+  assert.match(said(t), /being written to Google Drive/);
 });
 
 test('an unknown form does nothing; the number and the key are in no page and in no database call', async () => {

@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:history",
+ "title": "history",
+ "description": "Company audit history, newest first, optionally for one subject (limit 500).",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "subject": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": true
+}

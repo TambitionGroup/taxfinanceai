@@ -14,7 +14,7 @@ import pytest
 from .test_worker import _uri, run_node
 from .test_wp17_costs import TRIPS, put_report, rented_home, triplog
 
-NODE_TESTS = 7
+NODE_TESTS = 8
 
 
 @pytest.fixture(scope="module")

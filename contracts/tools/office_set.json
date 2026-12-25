@@ -1,0 +1,68 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:office_set",
+ "title": "office_set",
+ "description": "Set the business part of the rented home from a day on. areas: a list of {name, size, use, percent} in one unit SQFT or SQM, use BUSINESS, PERSONAL or SHARED (percent = its business part); stated_percent when the user states another share; kinds: another share for one cost, such as INTERNET. payer COMPANY or OWNER of the home bills; rent {amount, day, landlord, payer, includes, source_id}; names on the bills; accounts: cost to ledger account. Over MCP the user confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "rent": {
+   "type": "object"
+  },
+  "unit": {
+   "type": "string"
+  },
+  "areas": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "kinds": {
+   "type": "object"
+  },
+  "names": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "payer": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "accounts": {
+   "type": "object"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "effective_from": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "stated_percent": {
+   "type": "string"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}
