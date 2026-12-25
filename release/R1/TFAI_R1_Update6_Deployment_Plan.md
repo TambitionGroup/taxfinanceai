@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-009, revision 0.2 (2026-12-25): the test results are entered |
-| Status | PROPOSED. Not authorized, not deployed |
+| Document | TFAI-DEPLOY-R1-009, revision 0.3 (2026-12-25): the execution is recorded in sections 2 and 8; the authorization names revision 0.2 at `7f59b1b` |
+| Status | DEPLOYED 2026-12-25 22:29 UTC, not accepted; step 7 and later are open (section 8) |
 | What it deploys | `e3562a6` on main (2026-12-25 20:35 UTC): PR #98 (version for two kinds of users: the Owner, who is the CPA, and one client per company) and PR #99 (rules for tests; no product code). Authority for the build: `governance/decisions/TFAI-DEC-R1C-001.md`. The Owner's approval of 2026-12-25 20:35 UTC covers the merge only |
 | From, to | Schema head 61 to **62**, Worker `d27d071` to `e3562a6` |
 | Procedures used | `release/upgrade.md`; the plans of update 4 (secret) and update 5 for everything this plan does not change |
@@ -39,7 +39,7 @@ As long as the table of clients is empty, only the Owner can sign in, as today.
 | Y-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The authorization Y-6 must name this gate |
 | Y-4 | Independent review | One round by Claude Sonnet 5.6 at effort high in separate sessions, on `96cc10e` (TFAI-DEC-DEVOPS-005; findings and dispositions in PR #98). The corrections after it were not reviewed again. The authorization Y-6 must name that |
 | Y-5 | No statement import or other work is being written during the update | The builder tells the operations thread before the commands are given |
-| Y-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | OPEN |
+| Y-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | DONE: decision card, 2026-12-25 22:26 UTC; its text names the plan commit, both versions and the open points of Y-3 and Y-4 |
 
 No nightly backup is awaited or checked, by the Owner's decision of 2026-12-25 04:17 UTC. The backup of the script itself (section 5) stays.
 
@@ -108,4 +108,12 @@ The full list is section 9 of the design. The ones that matter most in use:
 
 ## 8. Execution
 
-Nothing was executed.
+| When (UTC) | What | Source |
+|---|---|---|
+| 2026-12-25 22:26 | Production authorization (gate Y-6) | The Owner, on the decision card in the project thread |
+| 2026-12-25 22:29 | The Owner ran the script: "the daily run of the calendar is set", then `U6_OK 2026-12-25T22:29:30Z` | The last two lines of its output, reported by the Owner |
+| 2026-12-25, after 22:30 | Read-only check through the connector, with the tools of update 5: both companies ACTIVE; the three accounts and all 199 registered files present, 198 of them verified and the one refused file still refused | The builder. This is builder evidence, not an acceptance |
+
+Production is `e3562a6`, schema head 62: **Deployed, not accepted.** The retained branch is `pre-r1-update-6`.
+
+Open: steps 7 to 9 and part B.
