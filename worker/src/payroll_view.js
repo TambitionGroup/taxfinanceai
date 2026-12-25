@@ -91,9 +91,9 @@ function employeeForm(ctx, x) {
   const r = x?.record ?? {};
   const f = (n, l, o = {}) => input(n, l, { value: r[n], ...o });
   return ctx.form('employee', `${x ? hidden('employee_id', x.employee_id) : ''}<div class="fields">`
-    + f('name', 'Name', { max: 120 }) + f('address', 'Address', { optional: true }) + f('start_date', 'First day of work', { date: true }) + f('end_date', 'Last day of work', { date: true, optional: true })
+    + f('name', 'Name of the employee', { max: 120 }) + f('address', 'Address', { optional: true }) + f('start_date', 'First day of work', { date: true }) + f('end_date', 'Last day of work', { date: true, optional: true })
     + input('effective_from', x ? 'The change is valid from' : 'Valid from', { date: true, value: x ? '' : ctx.today, hint: x ? 'Pay periods that end before this day keep the earlier record' : 'The first day of work, or earlier than the first pay period' })
-    + f('pay_basis', 'Paid', { options: [['HOURLY', 'By the hour'], ['SALARY', 'A salary for each pay period']] }) + money('rate', 'Rate', { value: r.rate, hint: 'Dollars for one hour, or for one pay period' })
+    + f('pay_basis', 'Pay basis', { options: [['HOURLY', 'By the hour'], ['SALARY', 'A salary for each pay period']] }) + money('rate', 'Pay rate', { value: r.rate, hint: 'Dollars for one hour, or for one pay period' })
     + f('frequency', 'Pay period', { options: FREQUENCY }) + f('week_hours', 'Usual hours in a week', { pattern: NUMBER, max: 7, value: r.week_hours ?? '40', hint: '1 to 60' })
     + f('vacation_percent', 'Vacation pay, percent', { pattern: NUMBER, max: 5, value: r.vacation_percent ?? '4', hint: '4 and more; 6 after five years; 0 when the Employment Standards Act does not apply' })
     + f('vacation_method', 'Vacation pay is', { options: [['ACCRUED', 'Saved, and paid when taken'], ['EACH_PERIOD', 'Paid with each pay']], value: r.vacation_method ?? 'ACCRUED' })

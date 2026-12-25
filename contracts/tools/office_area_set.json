@@ -2,10 +2,13 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:office_area_set",
  "title": "office_area_set",
- "description": "The area of the home office and of the whole home; the business share is worked out.",
+ "description": "Enter the area of the home office and of the whole home for a fiscal year; the business share is worked out. An entry of the client counts after the CPA confirmed it.",
  "x-read-only": false,
  "type": "object",
  "properties": {
+  "note": {
+   "type": "string"
+  },
   "unit": {
    "type": "string"
   },

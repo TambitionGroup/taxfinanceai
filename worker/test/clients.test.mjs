@@ -44,8 +44,9 @@ function user(token) {
     const f = forms(text).find((x) => x.action === action && x.body.includes(has));
     assert.ok(f, `no form ${action} ${has}`);
     const list = [];
-    for (const m of f.body.matchAll(/<input ([^>]*)>|<select [^>]*name="([^"]*)"[^>]*>(.*?)<\/select>/gs)) {
-      if (m[2]) list.push([m[2], unescape((m[3].match(/<option [^>]*value="([^"]*)" selected/) ?? m[3].match(/<option [^>]*value="([^"]*)"/))[1])]);
+    for (const m of f.body.matchAll(/<input ([^>]*)>|<select [^>]*name="([^"]*)"[^>]*>(.*?)<\/select>|<textarea name="([^"]*)"/gs)) {
+      if (m[4]) list.push([m[4], '']);
+      else if (m[2]) list.push([m[2], unescape((m[3].match(/<option [^>]*value="([^"]*)" selected/) ?? m[3].match(/<option [^>]*value="([^"]*)"/))[1])]);
       else list.push([m[1].match(/name="([^"]*)"/)[1], unescape(m[1].match(/value="([^"]*)"/)?.[1] ?? '')]);
     }
     return post(action, { ...Object.fromEntries(list), ...put }, status);
@@ -62,7 +63,7 @@ test('every page opens for both users and in both languages; the menu is the sam
     keep(`${who}-home`, home);
     keep(`zh-${who}-home`, await u.get(`/app/?company=${FX.a}`, 200, 'zh'));
     const menu = (t) => [...t.slice(t.indexOf('<nav aria-label="Menu">'), t.indexOf('</header>')).matchAll(/<\/svg>([^<]*)(?:<span class="n">[^<]*<\/span>)?<\/(?:a|span)>/g)].map((m) => m[1]);
-    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Worklist', 'Decisions', 'Invoices', 'Ledger Reports', 'Office and vehicle', 'GST/HST', 'Calendar', 'Registers', 'CPA', 'Payroll', 'Working papers', 'AI tasks', 'Reset, archive or delete', 'Clients', 'Status', 'App and notifications']);
+    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Worklist', 'Decisions', 'Invoices', 'Ledger Reports', 'Office and vehicle', 'GST/HST', 'Calendar', 'Registers', 'CPA', 'Payroll', 'Working papers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
     assert.ok(home.includes('Tambition Technologies') && home.includes('Markham, Ontario, Canada') && home.includes('support@tambition.com'));
     for (const p of [...PAGES.map((x) => `/app/c/${FX.a}/${x}`), `/app/status?company=${FX.a}`, '/app/device']) {
       const t = await u.get(p);
@@ -97,17 +98,20 @@ test('what is for the CPA is refused to the client by the server as well', async
   }
 });
 
-test('the CPA looks at the Inbox by year and folder, accepts one file and rejects another one with a reason', async () => {
+test('the CPA looks at the Inbox by year and folder, accepts one file and rejects another one with a note', async () => {
   let t = await cpa.page('inbox');
+  for (const x of ['25-Tax-Form', '29-CRA-Report']) assert.ok(new RegExp(`<b translate="no">[^<]*${x}</b><span[^>]*>0 files`).test(t), `the empty folder ${x}`);
+  assert.ok(t.includes('5 files wait for your review.'));
   for (const x of ['30-Expense-Invoice', '10-Bank-Statement', '60-CRA', 'Synthetic lease.pdf', 'https://drive.google.com/open?id=']) assert.ok(t.includes(x), x);
   const older = (await cpa.page('inbox?year=2025')).split('Runs and folders')[0];
   assert.ok(older.includes('Synthetic notice.pdf') && !older.includes('Synthetic lease.pdf'));
   const row = (text, name) => text.match(new RegExp(`<tr><td><a [^>]*>${name}</a>.*?</tr>`, 's'))[0];
-  t = await cpa.send(row(t, 'Synthetic lease.pdf'), '/app/inbox/decide', {}, 'value="ACCEPT"');
-  assert.match(said(t), /accepted/i);
+  t = await cpa.send(row(t, 'Synthetic lease.pdf'), '/app/inbox/decide', { decision: 'ACCEPT' }, 'value="ACCEPT"');
+  assert.equal(said(t), 'The file is accepted.');
+  assert.ok(t.includes('Change the decision'));
   const bank = row(t, 'Synthetic bank June.pdf');
-  assert.match(said(await cpa.send(bank, '/app/inbox/decide', { reason: '' }, 'value="REJECT"', 409)), /^Not done: /);
-  t = await cpa.send(bank, '/app/inbox/decide', { reason: 'Page 2 is missing' }, 'value="REJECT"');
+  assert.match(said(await cpa.send(bank, '/app/inbox/decide', { decision: 'REJECT', reason: '' }, 'value="REJECT"', 409)), /^Not done: /);
+  t = await cpa.send(bank, '/app/inbox/decide', { decision: 'REJECT', reason: 'Page 2 is missing' }, 'value="REJECT"');
   assert.match(said(t), /rejected/i);
   assert.ok(t.includes('Page 2 is missing') && t.includes('Process the accepted files'));
   keep('cpa-inbox', t);
@@ -133,7 +137,7 @@ test('a to-do goes from the CPA to the client and back, and only the CPA closes 
   let t = await cpa.send(await cpa.page('exceptions'), '/app/todo/add', { title: 'Send the lease of the office', detail: 'All pages' });
   assert.equal(said(t), 'The client has the to-do.');
   t = await client.page('exceptions');
-  assert.match(said(await client.send(t, '/app/todo/answer', { answer: 'NOT_DONE' }, 'Not done', 409)), /^Not done: /);
+  assert.match(said(await client.send(t, '/app/todo/answer', { answer: 'DECLINED' }, 'value="DECLINED"', 409)), /^Not done: /);
   const card = t.match(/<section class="card todo"><h3>[^]*?<\/section>/g).find((x) => x.includes('Send the lease of the office'));
   t = await client.send(card, '/app/todo/answer', { answer: 'DONE', note: 'It is in the Inbox' });
   assert.equal(said(t), 'Your answer is recorded. The CPA reviews it.');
@@ -143,13 +147,32 @@ test('a to-do goes from the CPA to the client and back, and only the CPA closes 
   const mine = t.match(/<section class="card todo"><h3>[^]*?<\/section>/g).find((x) => x.includes('Send the lease of the office'));
   t = await cpa.send(mine, '/app/todo/close', {}, 'value="CLOSE"');
   assert.equal(said(t), 'The to-do is closed.');
+  // a to-do is postponed to a day; it stays open and says until when
+  await cpa.send(await cpa.page('exceptions'), '/app/todo/add', { title: 'Send the form of the year', detail: '' });
+  const two = (await client.page('exceptions')).match(/<section class="card todo"><h3>[^]*?<\/section>/g).find((x) => x.includes('Send the form of the year'));
+  assert.match(said(await client.send(two, '/app/todo/answer', { later_on: '2020-01-01' }, 'value="LATER"', 409)), /^Not done: choose a day after today/);
+  const day = new Date(Date.parse(FX.today) + 7 * 86400000).toISOString().slice(0, 10);
+  t = await client.send(two, '/app/todo/answer', { later_on: day, note: 'It comes next week' }, 'value="LATER"');
+  assert.equal(said(t), 'The to-do is postponed. You are reminded on that day.');
+  assert.ok(t.includes(`until ${day}`) && t.includes('It comes next week'));
+  keep('client-exceptions', t);
+  keep('zh-client-exceptions', await client.page('exceptions', 200, 'zh'));
 });
 
 test('the client enters the two areas of the home, and the share is worked out for the year of the page', async () => {
-  const t = await client.send(await client.page('costs?year=2026'), '/app/costs/area', { business_area: '150', total_area: '1,200' });
-  assert.equal(said(t), 'The areas are saved. The business share is 12.5%.');
-  assert.ok(t.includes('<dt>Valid from</dt><dd>2026-01-01</dd>') && t.includes('<dd>12.5%</dd>'));
+  let t = await client.send(await client.page('costs?year=2026'), '/app/costs/area', { business_area: '150', total_area: '1,200' });
+  assert.equal(said(t), 'The areas are saved. The business share is 12.5%. The CPA confirms them before they are used.');
+  assert.ok(t.includes('Waits for the CPA') && !t.includes('<dd>12.5%</dd>') && !t.includes('/app/costs/decide'));
   keep('client-costs', t);
+  keep('zh-client-costs', await client.page('costs?year=2026', 200, 'zh'));
+  assert.ok((await cpa.get(`/app/?company=${FX.a}&on=areas`)).includes('The office areas of the client wait for you'));
+  t = await cpa.page('costs?year=2026');
+  keep('cpa-costs', t);
+  keep('zh-cpa-costs', await cpa.page('costs?year=2026', 200, 'zh'));
+  assert.match(said(await cpa.send(t, '/app/costs/decide', { decision: 'REJECT' }, '', 409)), /^Not done: /);
+  t = await cpa.send(t, '/app/costs/decide', { decision: 'CORRECT', total_area: '1,000', note: 'As on the lease' });
+  assert.equal(said(t), 'The areas are confirmed. The business share is 15%.');
+  assert.ok(t.includes('<dt>Valid from</dt><dd>2026-01-01</dd>') && t.includes('<dd>15%</dd>') && t.includes('As on the lease') && t.includes('Entered by the client'));
 });
 
 test('the reports and the tax forms are two buttons; the checks of a year are kept with their day', async () => {
@@ -171,13 +194,61 @@ test('the reports and the tax forms are two buttons; the checks of a year are ke
 
 test('the client table shows the use of the month and its limit; a wrong entry says what is wrong', async () => {
   let t = await cpa.get(`/app/clients?company=${FX.a}`);
-  assert.ok(t.includes('A123') && t.includes(FX.mail) && t.includes('<td class="num">1 / 30</td>'), t.match(/<table class="wide">.*?<\/table>/s)?.[0]);
+  assert.ok(t.includes(FX.code) && t.includes(FX.mail) && /<td class="num">0\.[27]5 \/ 30<\/td>/.test(t), t.match(/<table class="wide">.*?<\/table>/s)?.[0]);
   keep('cpa-clients', t);
   keep('zh-cpa-clients', await cpa.get('/app/clients', 200, 'zh'));
   assert.match(said(await cpa.send(t, '/app/clients/save', { gmail: 'somebody@example.com' }, FX.mail, 409)), /Gmail|Google/);
   t = await cpa.send(t, '/app/clients/save', { month_limit: '12' }, FX.mail);
   assert.equal(said(t), 'The client is saved.');
-  assert.ok(t.includes('<td class="num">1 / 12</td>'));
+  assert.ok(/<td class="num">0\.[27]5 \/ 12<\/td>/.test(t));
+});
+
+test('invoices and timesheets are accepted, sent back or rejected on their own pages; only accepted ones are processed', async () => {
+  const row = (text, name) => text.match(new RegExp(`<tr><td><a [^>]*>${name}</a>.*?</tr>`, 's'))[0];
+  let t = await cpa.page('payroll?year=2026');
+  assert.ok(t.includes('Timesheets in the Inbox') && !t.includes('Synthetic receipt.pdf'));
+  t = await cpa.send(row(t, 'Synthetic hours June.pdf'), '/app/inbox/decide', { decision: 'ACCEPT' }, 'value="ACCEPT"');
+  assert.equal(said(t), 'The file is accepted.');
+  assert.ok(t.includes('Timesheets in the Inbox') && t.includes('The Inbox is being processed.'), t.slice(t.indexOf('id="files"'), t.indexOf('id="files"') + 1500));
+  keep('cpa-payroll', t);
+  t = await cpa.page('invoices?year=2026');
+  assert.ok(t.includes('New invoices in the Inbox') && !t.includes('Synthetic hours June.pdf'));
+  t = await cpa.send(row(t, 'Synthetic receipt.pdf'), '/app/inbox/decide', { decision: 'CORRECT', reason: 'The date is not readable' }, 'value="CORRECT"');
+  assert.equal(said(t), 'The correction is requested. The client has a to-do with your note.');
+  assert.ok(t.includes('New invoices in the Inbox') && t.includes('Correction requested'));
+  keep('cpa-invoices', t);
+  keep('zh-cpa-invoices', await cpa.page('invoices?year=2026', 200, 'zh'));
+  keep('zh-cpa-payroll', await cpa.page('payroll?year=2026', 200, 'zh'));
+  t = await cpa.page('confirm');
+  assert.ok(t.includes('Accepted and processed') && t.includes('accepted files wait to be processed.'));
+});
+
+test('a year is locked only after the filed return and the reviewed notice', async () => {
+  const t = await cpa.page('workpapers?end=2026-12-31');
+  assert.ok(t.includes('Lock of the year') && t.includes('Not yet'));
+  assert.match(said(await cpa.post('/app/papers/lock', { act: 'LOCK', end: '2026-12-31', fiscal_year: '2026' }, 409)), /^Not done: the return of this year is not recorded as filed yet/);
+  assert.match(said(await client.post('/app/papers/lock', { act: 'LOCK', end: '2026-12-31', fiscal_year: '2026' }, 403).catch(() => client.post('/app/papers/lock', { act: 'LOCK', end: '2026-12-31', fiscal_year: '2026' }, 409))), /CPA/);
+});
+
+test('the CPA chooses the AI assistant on the Home page; a client has none', async () => {
+  const home = await cpa.get(`/app/?company=${FX.a}`);
+  assert.ok(home.includes('Your AI assistant') && home.includes('action="/app/ai"'));
+  const csrf = createHash('sha256').update(`csrf:${FX.owner}`, 'utf8').digest('hex');
+  const res = await worker.fetch(new Request(`${ORIGIN}/app/ai`, { method: 'POST', body: new URLSearchParams({ csrf, ai: 'claude' }).toString(),
+    headers: { cookie: `__Host-tfai_s=${FX.owner}`, origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }), env, ctx);
+  assert.equal(res.status, 303);
+  assert.match(res.headers.get('set-cookie'), /^__Host-tfai_a=claude; .*HttpOnly/);
+  const mine = await (await worker.fetch(new Request(`${ORIGIN}/app/?company=${FX.a}`, { headers: { cookie: `__Host-tfai_s=${FX.owner}; __Host-tfai_a=claude` } }), env, ctx)).text();
+  assert.ok(/aria-pressed="true"[^>]*>.*?Claude/.test(mine));
+  const theirs = await (await worker.fetch(new Request(`${ORIGIN}/app/?company=${FX.a}`, { headers: { cookie: `__Host-tfai_s=${FX.client}; __Host-tfai_a=claude` } }), env, ctx)).text();
+  assert.ok(!theirs.includes('Your AI assistant') && !theirs.includes('claude.ai') && !theirs.includes('chatgpt.com'));
+});
+
+test('the CPA chooses the company at the top left or adds one; a client sees the own company only', async () => {
+  const t = await cpa.page('inbox');
+  assert.ok(t.includes('Synthetic Second Company') && t.includes('Add a company') && t.includes(`${FX.code} `));
+  const mine = await client.page('inbox');
+  assert.ok(!mine.includes('Synthetic Second Company') && !mine.includes('Add a company'));
 });
 
 test('the activity log of the company names each decision', async () => {

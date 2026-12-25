@@ -75,6 +75,7 @@ export const TYPES = {
   match_create: { object_version: 'integer', task_version: 'integer' },
   match_resolve: { items: 'array', object_version: 'integer', task_version: 'integer' },
   mileage_record: { columns: 'object', object_version: 'integer', rows: 'array', task_version: 'integer' },
+  office_area_decide: { object_version: 'integer', task_version: 'integer' },
   office_area_set: { object_version: 'integer', task_version: 'integer' },
   office_set: { accounts: 'object', areas: 'array', kinds: 'object', names: 'array', object_version: 'integer', rent: 'object', task_version: 'integer' },
   opening_baseline_evaluate: { object_version: 'integer', task_version: 'integer' },
@@ -150,5 +151,6 @@ export const TYPES = {
   workpaper_template_activate: { object_version: 'integer', task_version: 'integer' },
   year_check: { object_version: 'integer', task_version: 'integer' },
   year_files: { object_version: 'integer', task_version: 'integer' },
+  year_lock_set: { object_version: 'integer', task_version: 'integer' },
   year_status_transition: { object_version: 'integer', task_version: 'integer' },
 };

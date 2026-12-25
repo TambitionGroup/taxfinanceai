@@ -56,7 +56,7 @@ BEGIN
 END
 $fn$;
 
--- the last moment something new came up for a user: for a client a to-do, for the Owner an answer, a request to look again or a new file
+-- the last moment something new came up for a user: for a client a to-do, for the Owner an answer, a request to look again, a new file or office areas to confirm
 CREATE FUNCTION public.tfai_push_news(p_user bigint) RETURNS timestamptz
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -70,7 +70,9 @@ AS $fn$
     SELECT max(t.answered_at) FROM mine JOIN public.tfai_client_todo t ON t.company_id = mine.company_id AND t.state = 'ANSWERED' WHERE mine.role = 'OWNER'
     UNION ALL
     SELECT max(greatest(f.recheck_at, f.first_seen)) FROM mine JOIN public.tfai_inbox_file f ON f.company_id = mine.company_id AND f.gone_at IS NULL
-       AND (f.state = 'WAITING' OR f.recheck_at IS NOT NULL) WHERE mine.role = 'OWNER') x (at)
+       AND (f.state = 'WAITING' OR f.recheck_at IS NOT NULL) WHERE mine.role = 'OWNER'
+    UNION ALL
+    SELECT max(a.entered_at) FROM mine JOIN public.tfai_office_area a ON a.company_id = mine.company_id AND a.state = 'WAITING' WHERE mine.role = 'OWNER') x (at)
 $fn$;
 
 -- p_report NULL: the devices to tell now. Otherwise what became of them: [{"id", "result": SENT, GONE or FAILED}]

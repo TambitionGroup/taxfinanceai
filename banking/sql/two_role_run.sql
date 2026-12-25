@@ -1,4 +1,4 @@
--- Invoices accepted, rejected or sent back by the CPA; the two office areas; the reports for the client; and what the automation agent does
+-- Invoices accepted, rejected or sent back by the CPA; the two office areas, entered by the client and confirmed by the CPA; the reports for the client; and what the automation agent does
 -- for the client: share the Processed folder read-only, copy the reports into the client's Inbox, send the reminder by e-mail.
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
@@ -21,7 +21,8 @@ BEGIN
   v_side := public.tfai_invoice_side(p, true);
   IF p ? 'fiscal_year' THEN per := public.tfai_output_period(p_company, p - 'side'); END IF;
   RETURN jsonb_build_object('documents', (SELECT coalesce(jsonb_agg(to_jsonb(q) - 'seq' ORDER BY q.issue DESC, q.seq DESC), '[]'::jsonb) FROM (
-      SELECT z.*, s.original_filename AS name, s.copy_file_id, m.mark, m.note, m.marked_at FROM (
+      SELECT z.*, s.original_filename AS name, s.copy_file_id,
+             coalesce(m.mark, CASE WHEN f.state = 'ACCEPTED' THEN 'ACCEPTED' END) AS mark, coalesce(m.note, f.reason) AS note, coalesce(m.marked_at, f.decided_at) AS marked_at FROM (
         SELECT 'EXPENSE' AS side, d.source_id, d.seq, d.issue_date AS issue, d.supplier AS party, d.document_number AS number, d.currency, d.subtotal_minor, d.tax_minor, d.total_minor
           FROM public.tfai_supplier_document d JOIN public.tfai_extraction_record r ON r.company_id = p_company AND r.id = d.record_id AND r.state = 'ACTIVE' WHERE d.company_id = p_company AND coalesce(v_side, 'EXPENSE') = 'EXPENSE'
         UNION ALL
@@ -29,6 +30,7 @@ BEGIN
           FROM public.tfai_customer_invoice i JOIN public.tfai_extraction_record r ON r.company_id = p_company AND r.id = i.record_id AND r.state = 'ACTIVE' WHERE i.company_id = p_company AND coalesce(v_side, 'INCOME') = 'INCOME') z
         JOIN public.tfai_source_record s ON s.company_id = p_company AND s.id = z.source_id
         LEFT JOIN public.tfai_invoice_mark m ON m.company_id = p_company AND m.source_id = z.source_id
+        LEFT JOIN public.tfai_inbox_file f ON f.company_id = p_company AND f.file_id = s.inbox_file_id AND f.state = 'ACCEPTED' AND f.decided_at IS NOT NULL  -- accepted in the Inbox: not asked again
        WHERE per.id IS NULL OR z.issue BETWEEN per.start_date AND per.end_date ORDER BY z.issue DESC, z.seq DESC LIMIT 2000) q),
     'fiscal_year', extract(year FROM per.end_date)::int,
     'years', (SELECT coalesce(jsonb_agg(DISTINCT extract(year FROM f.end_date)::int), '[]'::jsonb) FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN'));
@@ -67,47 +69,158 @@ LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$ SELECT jsonb_build_object('mark', (SELECT to_jsonb(m) FROM public.tfai_invoice_mark m WHERE m.company_id = p_company AND m.source_id::text = p ->> 'source_id')) $fn$;
 
--- ---------------------------------------------------------------------------- 2. the office: two areas, the share is worked out
+-- ---------------------------------------------------------------------------- 2. the office: two areas, the share is worked out. The client
+-- enters them, the CPA confirms, changes or rejects them; only confirmed areas are used, and a record of them goes to the Processed folder.
+CREATE FUNCTION public.tfai_office_area_json(a public.tfai_office_area) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_strip_nulls(jsonb_build_object('area_id', a.id, 'fiscal_year', a.fiscal_year, 'from', a.valid_from, 'to', a.valid_to, 'business_area', trim_scale(a.business_area)::text,
+    'total_area', trim_scale(a.total_area)::text, 'unit', a.unit, 'share', trim_scale(round(a.business_area * 100 / a.total_area, 4))::text, 'state', a.state, 'note', a.note, 'cpa_note', a.cpa_note,
+    'entered', a.entered, 'entered_at', a.entered_at, 'decided_at', a.decided_at))
+$fn$;
+
+CREATE FUNCTION public.tfai_office_area_list_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  RETURN jsonb_build_object('areas', (SELECT coalesce(jsonb_agg(public.tfai_office_area_json(a) ORDER BY a.valid_from DESC, a.id DESC), '[]'::jsonb) FROM public.tfai_office_area a
+    WHERE a.company_id = p_company AND a.state <> 'REPLACED' AND (nullif(p ->> 'fiscal_year', '') IS NULL OR a.fiscal_year::text = p ->> 'fiscal_year')));
+END
+$fn$;
+
+-- the two figures and their unit out of a call
+CREATE FUNCTION public.tfai_office_area_figures(p jsonb, OUT own numeric, OUT whole numeric, OUT unit text)
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE k text;
+BEGIN
+  FOREACH k IN ARRAY '{business_area,total_area}'::text[] LOOP
+    IF coalesce(p ->> k, '') !~ '^[0-9]{1,6}(\.[0-9]{1,2})?$' OR (p ->> k)::numeric <= 0 THEN PERFORM public.tfai_refuse('E-INPUT-NUMBER', jsonb_build_object('field', k)); END IF;
+  END LOOP;
+  own := (p ->> 'business_area')::numeric;
+  whole := (p ->> 'total_area')::numeric;
+  unit := coalesce(p ->> 'unit', '');
+  IF own > whole THEN PERFORM public.tfai_refuse('E-OFFICE-AREA', '{"field": "business_area"}'); END IF;
+  IF unit NOT IN ('SQFT', 'SQM') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "unit", "allowed": ["SQFT", "SQM"]}'); END IF;
+END
+$fn$;
+
+-- the record of confirmed areas that is written to the Processed folder
+CREATE FUNCTION public.tfai_office_area_spec(a public.tfai_office_area) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT jsonb_build_object('layout', 'SLIP', 'title', 'Office areas',
+    'lines', jsonb_build_array((SELECT c.legal_name FROM public.tfai_company c WHERE c.id = a.company_id), 'Fiscal year ' || a.fiscal_year || ', ' || a.valid_from || ' to ' || a.valid_to,
+      'Confirmed by the CPA on ' || (a.decided_at AT TIME ZONE 'America/Toronto')::date),
+    'notes', to_jsonb(array_remove(ARRAY['Note of the client: ' || a.note, 'Note of the CPA: ' || a.cpa_note,
+      'Entered by the client: ' || (a.entered ->> 'business_area') || ' of ' || (a.entered ->> 'total_area') || CASE a.entered ->> 'unit' WHEN 'SQM' THEN ' square metres.' ELSE ' square feet.' END], NULL)),
+    'sheets', jsonb_build_array(jsonb_build_object('name', 'Areas', 'columns', '[{"title": "Figure", "type": "TEXT"}, {"title": "Value", "type": "DECIMAL"}, {"title": "Unit", "type": "TEXT"}]'::jsonb,
+      'rows', jsonb_build_array(jsonb_build_array('Area of the office', trim_scale(a.business_area)::text, u.t), jsonb_build_array('Total area of the home', trim_scale(a.total_area)::text, u.t),
+        jsonb_build_array('Business share', trim_scale(round(a.business_area * 100 / a.total_area, 4))::text, 'percent')))),
+    'trace', '[{"figure": "Areas", "sources": "Entered in the web app and confirmed by the CPA", "rule": "As entered"},
+               {"figure": "Business share", "sources": "The two areas above", "rule": "Area of the office divided by the total area, times 100, rounded to four decimals"}]'::jsonb)
+    FROM (SELECT CASE a.unit WHEN 'SQM' THEN 'square metres' ELSE 'square feet' END) u (t)
+$fn$;
+
+-- confirmed: the areas hold for the whole fiscal year, so each setting inside that year gets them
+CREATE FUNCTION public.tfai_office_area_use(a public.tfai_office_area, p_user bigint) RETURNS void
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  d date;
+  v_share text := trim_scale(round(a.business_area * 100 / a.total_area, 4))::text;
+  v_new jsonb;
+BEGIN
+  v_new := jsonb_build_object('areas', jsonb_build_array(jsonb_build_object('name', 'Office', 'size', trim_scale(a.business_area)::text, 'use', 'BUSINESS', 'percent', '100'))
+    || CASE WHEN a.total_area > a.business_area THEN jsonb_build_array(jsonb_build_object('name', 'Rest of the home', 'size', trim_scale(a.total_area - a.business_area)::text, 'use', 'PERSONAL', 'percent', '0')) ELSE '[]'::jsonb END,
+    'unit', a.unit, 'area_share', v_share, 'share', v_share);
+  FOR d IN SELECT a.valid_from UNION SELECT s.effective_from FROM public.tfai_cost_setting s WHERE s.company_id = a.company_id AND s.kind = 'OFFICE' AND s.effective_from BETWEEN a.valid_from AND a.valid_to ORDER BY 1 LOOP
+    PERFORM public.tfai_cost_setting_put(a.company_id, p_user, 'OFFICE', d, (coalesce(public.tfai_cost_setting_on(a.company_id, 'OFFICE', d), '{"kinds": {}, "payer": "OWNER", "names": [], "accounts": {}}'::jsonb) - 'stated') || v_new,
+      'Areas confirmed by the CPA.');
+  END LOOP;
+  PERFORM public.tfai_output_order(a.company_id, p_user, 'OFFICE_AREAS', a.fiscal_year, a.valid_from || ' to ' || a.valid_to, public.tfai_office_area_spec(a));
+  PERFORM public.tfai_client_todo_settle(a.company_id, p_user, 'OFFICE', a.valid_from::text);
+END
+$fn$;
+
 CREATE FUNCTION public.tfai_office_area_set_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
-  k text;
-  v_own numeric;
-  v_all numeric;
-  v_unit text := coalesce(p ->> 'unit', '');
+  g record;
+  a public.tfai_office_area;
   per public.tfai_fiscal_period;
-  v_from date;
-  d date;
-  v_share text;
-  v_new jsonb;
-  r jsonb;
+  v_now timestamptz := public.tfai_clock();
+  v_cpa boolean := NOT public.tfai_is_client(p_user);
+  v_note text;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-invoice-check:' || p_company, 0));
-  FOREACH k IN ARRAY '{business_area,total_area}'::text[] LOOP
-    IF coalesce(p ->> k, '') !~ '^[0-9]{1,6}(\.[0-9]{1,2})?$' OR (p ->> k)::numeric <= 0 THEN PERFORM public.tfai_refuse('E-INPUT-NUMBER', jsonb_build_object('field', k)); END IF;
-  END LOOP;
-  v_own := (p ->> 'business_area')::numeric;
-  v_all := (p ->> 'total_area')::numeric;
-  IF v_own > v_all THEN PERFORM public.tfai_refuse('E-OFFICE-AREA', '{"field": "business_area"}'); END IF;
-  IF v_unit NOT IN ('SQFT', 'SQM') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "unit", "allowed": ["SQFT", "SQM"]}'); END IF;
-  -- the areas hold for the whole fiscal year of the page, else for the present one: each setting inside that year gets them
+  SELECT * INTO g FROM public.tfai_office_area_figures(p);
+  v_note := public.tfai_note_text(p, 'note', 400, true);
+  -- the fiscal year of the page, else the present one
   IF p ? 'fiscal_year' THEN per := public.tfai_output_period(p_company, p);
   ELSE SELECT f.* INTO per FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND public.tfai_today() BETWEEN f.start_date AND f.end_date ORDER BY f.end_date DESC LIMIT 1;
   END IF;
-  v_from := coalesce(per.start_date, date_trunc('year', public.tfai_today())::date);
-  v_share := trim_scale(round(v_own * 100 / v_all, 4))::text;
-  v_new := jsonb_build_object('areas', jsonb_build_array(jsonb_build_object('name', 'Office', 'size', trim_scale(v_own)::text, 'use', 'BUSINESS', 'percent', '100'))
-    || CASE WHEN v_all > v_own THEN jsonb_build_array(jsonb_build_object('name', 'Rest of the home', 'size', trim_scale(v_all - v_own)::text, 'use', 'PERSONAL', 'percent', '0')) ELSE '[]'::jsonb END,
-    'unit', v_unit, 'area_share', v_share, 'share', v_share);
-  FOR d IN SELECT v_from UNION SELECT s.effective_from FROM public.tfai_cost_setting s WHERE s.company_id = p_company AND s.kind = 'OFFICE' AND s.effective_from BETWEEN v_from AND coalesce(per.end_date, public.tfai_today()) ORDER BY 1 LOOP
-    r := public.tfai_cost_setting_put(p_company, p_user, 'OFFICE', d, (coalesce(public.tfai_cost_setting_on(p_company, 'OFFICE', d), '{"kinds": {}, "payer": "OWNER", "names": [], "accounts": {}}'::jsonb) - 'stated') || v_new, 'Areas entered in the web app.');
-  END LOOP;
-  RETURN r;
+  a.valid_from := coalesce(per.start_date, date_trunc('year', public.tfai_today())::date);
+  a.valid_to := coalesce(per.end_date, (date_trunc('year', public.tfai_today()) + interval '1 year - 1 day')::date);
+  UPDATE public.tfai_office_area SET state = 'REPLACED' WHERE company_id = p_company AND valid_from = a.valid_from AND state = 'WAITING';
+  INSERT INTO public.tfai_office_area (company_id, fiscal_year, valid_from, valid_to, business_area, total_area, unit, note, state, cpa_note, entered_by_id, entered_at, decided_by_id, decided_at)
+  VALUES (p_company, extract(year FROM a.valid_to)::int, a.valid_from, a.valid_to, g.own, g.whole, g.unit, CASE WHEN NOT v_cpa THEN v_note END, CASE WHEN v_cpa THEN 'CONFIRMED' ELSE 'WAITING' END,
+          CASE WHEN v_cpa THEN v_note END, p_user, v_now, CASE WHEN v_cpa THEN p_user END, CASE WHEN v_cpa THEN v_now END) RETURNING * INTO a;
+  PERFORM public.tfai_audit(p_company, p_user, CASE WHEN v_cpa THEN 'OFFICE_AREAS_CONFIRMED' ELSE 'OFFICE_AREAS_ENTERED' END, 'office_area:' || a.id, jsonb_build_object('year', a.fiscal_year));
+  IF v_cpa THEN PERFORM public.tfai_office_area_use(a, p_user);  -- the CPA's own entry needs no second word
+  ELSE PERFORM public.tfai_client_todo_settle(p_company, p_user, 'OFFICE', a.valid_from::text); END IF;
+  RETURN public.tfai_office_area_json(a);
 END
 $fn$;
+
+CREATE FUNCTION public.tfai_office_area_decide_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  g record;
+  a public.tfai_office_area;
+  v_what text := coalesce(p ->> 'decision', '');
+  v_note text;
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  PERFORM pg_advisory_xact_lock(hashtextextended('tfai-invoice-check:' || p_company, 0));
+  IF v_what NOT IN ('CONFIRM', 'REJECT', 'CORRECT') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "decision", "allowed": ["CONFIRM", "REJECT", "CORRECT"]}'); END IF;
+  IF coalesce(p ->> 'area_id', '') ~ '^[1-9][0-9]{0,14}$' THEN
+    SELECT * INTO a FROM public.tfai_office_area x WHERE x.company_id = p_company AND x.id = (p ->> 'area_id')::bigint AND x.state = 'WAITING' FOR UPDATE;
+  END IF;
+  IF a.id IS NULL THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "area_id"}'); END IF;
+  v_note := public.tfai_note_text(p, 'note', 400, v_what <> 'REJECT');
+  IF v_what = 'CORRECT' THEN
+    SELECT * INTO g FROM public.tfai_office_area_figures(p);
+    a.entered := jsonb_build_object('business_area', trim_scale(a.business_area)::text, 'total_area', trim_scale(a.total_area)::text, 'unit', a.unit);
+    a.business_area := g.own;
+    a.total_area := g.whole;
+    a.unit := g.unit;
+  END IF;
+  UPDATE public.tfai_office_area SET state = CASE v_what WHEN 'REJECT' THEN 'REJECTED' ELSE 'CONFIRMED' END, business_area = a.business_area, total_area = a.total_area, unit = a.unit, entered = a.entered,
+         cpa_note = v_note, decided_by_id = p_user, decided_at = public.tfai_clock() WHERE id = a.id RETURNING * INTO a;
+  IF v_what = 'REJECT' THEN PERFORM public.tfai_client_todo_put(p_company, p_user, 'OFFICE', a.valid_from::text, 'Enter the office areas again: fiscal year ' || a.fiscal_year, v_note);
+  ELSE PERFORM public.tfai_office_area_use(a, p_user); END IF;
+  PERFORM public.tfai_audit(p_company, p_user, CASE v_what WHEN 'REJECT' THEN 'OFFICE_AREAS_REJECTED' WHEN 'CORRECT' THEN 'OFFICE_AREAS_CHANGED' ELSE 'OFFICE_AREAS_CONFIRMED' END, 'office_area:' || a.id,
+    jsonb_strip_nulls(jsonb_build_object('year', a.fiscal_year, 'reason', v_note)));
+  RETURN public.tfai_office_area_json(a);
+END
+$fn$;
+
+CREATE FUNCTION public.tfai_decision_subject_office_area(p_company uuid, p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$ SELECT jsonb_build_object('area', (SELECT to_jsonb(a) FROM public.tfai_office_area a WHERE a.company_id = p_company AND a.id::text = p ->> 'area_id')) $fn$;
 
 -- ---------------------------------------------------------------------------- 3. the reports of a fiscal year, two buttons: REPORTS the
 -- company's own reports (not for the tax return), TAX the T2 draft with its working papers. A new version leaves the old one in 90-Archive.
@@ -299,7 +412,7 @@ CREATE FUNCTION public.tfai_log_document(p_company uuid, p_at timestamptz) RETUR
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT 'Event Log ' || to_char(p_at AT TIME ZONE 'America/Toronto', 'YYYY') || coalesce((SELECT ' ' || coalesce((SELECT k.code FROM public.tfai_client k WHERE k.company_id = c.id),
+  SELECT 'Event Log ' || to_char(p_at AT TIME ZONE 'America/Toronto', 'YYYY') || coalesce((SELECT ' ' || coalesce(public.tfai_company_code(c.id),
       btrim(btrim(left(regexp_replace(c.legal_name, '[^A-Za-z0-9]+', ' ', 'g'), 50)) || ' ' || left(c.id::text, 4))) FROM public.tfai_company c WHERE c.id = p_company), '')
 $fn$;
 

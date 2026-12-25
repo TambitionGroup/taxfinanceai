@@ -1,4 +1,4 @@
--- The Inbox: the CPA accepts or rejects every file, and only an accepted file is copied to the Processed folder and read. The files of the
+-- The Inbox: the CPA accepts, rejects or sends back every file, and only an accepted file is copied to the Processed folder and read. The files of the
 -- client are never changed. A file that changes after a decision waits for a new one. This file: the gate, the two lists, the to-dos.
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
@@ -24,7 +24,7 @@ BEGIN
   INSERT INTO public.tfai_client_todo AS t (company_id, kind, ref, title, detail, created_at, created_by_id, asked_at)
   VALUES (p_company, p_kind, p_ref, left(p_title, 300), left(coalesce(p_detail, ''), 1000), public.tfai_clock(), p_user, public.tfai_clock())
   ON CONFLICT (company_id, kind, ref) WHERE state <> 'CLOSED' AND ref <> ''
-  DO UPDATE SET title = excluded.title, detail = excluded.detail, state = 'OPEN', answer = NULL, asked_at = excluded.asked_at RETURNING t.id INTO v_id;
+  DO UPDATE SET title = excluded.title, detail = excluded.detail, state = 'OPEN', answer = NULL, later_on = NULL, asked_at = excluded.asked_at RETURNING t.id INTO v_id;
   PERFORM public.tfai_audit(p_company, p_user, 'CLIENT_TODO_ADDED', 'client_todo:' || v_id, jsonb_build_object('title', left(p_title, 120)));
   PERFORM public.tfai_client_mail_queue(p_company);
   RETURN v_id;
@@ -36,15 +36,29 @@ CREATE FUNCTION public.tfai_client_todo_settle(p_company uuid, p_user bigint, p_
 LANGUAGE sql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  UPDATE public.tfai_client_todo SET state = 'CLOSED', closed_at = public.tfai_clock(), closed_by_id = p_user
+  UPDATE public.tfai_client_todo SET state = 'CLOSED', later_on = NULL, closed_at = public.tfai_clock(), closed_by_id = p_user
    WHERE company_id = p_company AND kind = p_kind AND ref = p_ref AND state <> 'CLOSED'
+$fn$;
+
+-- once a day: a postponed to-do is open again on its day, with a reminder
+CREATE FUNCTION public.tfai_client_todo_due() RETURNS void
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE t public.tfai_client_todo;
+BEGIN
+  FOR t IN SELECT * FROM public.tfai_client_todo x WHERE x.state = 'POSTPONED' AND x.later_on <= public.tfai_today() AND public.tfai_company_write_block(x.company_id) IS NULL ORDER BY x.id FOR UPDATE LOOP
+    UPDATE public.tfai_client_todo SET state = 'OPEN', answer = NULL, later_on = NULL, asked_at = public.tfai_clock() WHERE id = t.id;
+    PERFORM public.tfai_client_mail_queue(t.company_id);
+  END LOOP;
+END
 $fn$;
 
 CREATE FUNCTION public.tfai_client_todo_json(t public.tfai_client_todo) RETURNS jsonb
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT jsonb_strip_nulls(jsonb_build_object('todo_id', t.id, 'kind', t.kind, 'title', t.title, 'detail', nullif(t.detail, ''), 'state', t.state, 'answer', t.answer, 'note', t.note,
+  SELECT jsonb_strip_nulls(jsonb_build_object('todo_id', t.id, 'kind', t.kind, 'title', t.title, 'detail', nullif(t.detail, ''), 'state', t.state, 'answer', t.answer, 'note', t.note, 'later_on', t.later_on,
     'answered_at', t.answered_at, 'back_note', t.back_note, 'created_at', t.created_at, 'closed_at', t.closed_at, 'file_id', CASE WHEN t.kind = 'INBOX' THEN t.ref END,
     'copy_file_id', CASE WHEN t.kind = 'INVOICE' THEN (SELECT s.copy_file_id FROM public.tfai_source_record s WHERE s.company_id = t.company_id AND s.id::text = t.ref) END))
 $fn$;
@@ -56,11 +70,12 @@ AS $fn$
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   RETURN jsonb_build_object(
-    'open', (SELECT coalesce(jsonb_agg(public.tfai_client_todo_json(t) ORDER BY t.state DESC, t.id), '[]'::jsonb) FROM public.tfai_client_todo t WHERE t.company_id = p_company AND t.state <> 'CLOSED'),
+    'open', (SELECT coalesce(jsonb_agg(public.tfai_client_todo_json(t) ORDER BY array_position('{OPEN,POSTPONED,ANSWERED}', t.state), t.id), '[]'::jsonb) FROM public.tfai_client_todo t WHERE t.company_id = p_company AND t.state <> 'CLOSED'),
     'closed', (SELECT coalesce(jsonb_agg(public.tfai_client_todo_json(t) ORDER BY t.closed_at DESC, t.id DESC), '[]'::jsonb)
                  FROM (SELECT * FROM public.tfai_client_todo q WHERE q.company_id = p_company AND q.state = 'CLOSED' ORDER BY q.closed_at DESC, q.id DESC LIMIT 100) t),
     'client', EXISTS (SELECT 1 FROM public.tfai_client c WHERE c.company_id = p_company AND c.gmail IS NOT NULL AND c.state = 'ACTIVE'),
     'inbox', (SELECT count(*) FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.gone_at IS NULL AND f.state = 'WAITING'),
+    'areas', (SELECT count(*) FROM public.tfai_office_area a WHERE a.company_id = p_company AND a.state = 'WAITING'),
     'mail', (SELECT jsonb_strip_nulls(jsonb_build_object('state', m.state, 'at', coalesce(m.sent_at, m.not_before), 'code', m.code)) FROM public.tfai_client_mail m WHERE m.company_id = p_company ORDER BY m.id DESC LIMIT 1));
 END
 $fn$;
@@ -87,15 +102,20 @@ AS $fn$
 DECLARE
   t public.tfai_client_todo;
   v_note text;
+  v_on date;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   t := public.tfai_client_todo_get(p_company, p);
-  IF coalesce(p ->> 'answer', '') NOT IN ('DONE', 'NOT_DONE') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "answer", "allowed": ["DONE", "NOT_DONE"]}'); END IF;
+  IF coalesce(p ->> 'answer', '') NOT IN ('DONE', 'DECLINED', 'LATER') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "answer", "allowed": ["DONE", "DECLINED", "LATER"]}'); END IF;
   v_note := public.tfai_note_text(p, 'note', 1000, true);
-  IF p ->> 'answer' = 'NOT_DONE' AND v_note IS NULL THEN PERFORM public.tfai_refuse('E-INPUT-MISSING', '{"field": "note"}'); END IF;
-  UPDATE public.tfai_client_todo SET state = 'ANSWERED', answer = p ->> 'answer', note = v_note, answered_at = public.tfai_clock(), answered_by_id = p_user, back_note = NULL
+  IF p ->> 'answer' = 'DECLINED' AND v_note IS NULL THEN PERFORM public.tfai_refuse('E-INPUT-MISSING', '{"field": "note"}'); END IF;
+  IF p ->> 'answer' = 'LATER' THEN  -- it stays with the client and comes back on this day
+    v_on := public.tfai_intake_run_date(p, 'later_on');
+    IF v_on IS NULL OR v_on <= public.tfai_today() OR v_on > public.tfai_today() + 366 THEN PERFORM public.tfai_refuse('E-TODO-DATE', '{"field": "later_on"}'); END IF;
+  END IF;
+  UPDATE public.tfai_client_todo SET state = CASE WHEN v_on IS NULL THEN 'ANSWERED' ELSE 'POSTPONED' END, answer = p ->> 'answer', note = v_note, later_on = v_on, answered_at = public.tfai_clock(), answered_by_id = p_user, back_note = NULL
    WHERE id = t.id RETURNING * INTO t;
-  PERFORM public.tfai_audit(p_company, p_user, 'CLIENT_TODO_ANSWERED', 'client_todo:' || t.id, jsonb_build_object('title', left(t.title, 120), 'answer', t.answer));
+  PERFORM public.tfai_audit(p_company, p_user, 'CLIENT_TODO_ANSWERED', 'client_todo:' || t.id, jsonb_strip_nulls(jsonb_build_object('title', left(t.title, 120), 'answer', t.answer, 'later_on', t.later_on, 'reason', left(v_note, 300))));
   RETURN public.tfai_client_todo_json(t);
 END
 $fn$;
@@ -127,10 +147,10 @@ BEGIN
   IF coalesce(p ->> 'decision', '') NOT IN ('CLOSE', 'BACK') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "decision", "allowed": ["CLOSE", "BACK"]}'); END IF;
   v_note := public.tfai_note_text(p, 'note', 400, NOT v_back);
   IF v_back THEN
-    UPDATE public.tfai_client_todo SET state = 'OPEN', answer = NULL, back_note = v_note, asked_at = public.tfai_clock() WHERE id = t.id RETURNING * INTO t;
+    UPDATE public.tfai_client_todo SET state = 'OPEN', answer = NULL, later_on = NULL, back_note = v_note, asked_at = public.tfai_clock() WHERE id = t.id RETURNING * INTO t;
     PERFORM public.tfai_client_mail_queue(p_company);
   ELSE
-    UPDATE public.tfai_client_todo SET state = 'CLOSED', closed_at = public.tfai_clock(), closed_by_id = p_user, back_note = v_note WHERE id = t.id RETURNING * INTO t;
+    UPDATE public.tfai_client_todo SET state = 'CLOSED', later_on = NULL, closed_at = public.tfai_clock(), closed_by_id = p_user, back_note = v_note WHERE id = t.id RETURNING * INTO t;
   END IF;
   PERFORM public.tfai_audit(p_company, p_user, CASE WHEN v_back THEN 'CLIENT_TODO_SENT_BACK' ELSE 'CLIENT_TODO_CLOSED' END, 'client_todo:' || t.id, jsonb_build_object('title', left(t.title, 120)));
   RETURN public.tfai_client_todo_json(t);
@@ -191,6 +211,20 @@ BEGIN
 END
 $fn$;
 
+-- the folders of the Inbox after a complete reading, the empty ones too
+CREATE FUNCTION public.tfai_inbox_folders(p_company uuid, p_paths jsonb) RETURNS void
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE v_now timestamptz := public.tfai_clock();
+BEGIN
+  INSERT INTO public.tfai_inbox_folder AS f (company_id, path, last_seen)
+  SELECT DISTINCT p_company, public.tfai_intake_folder(x), v_now FROM jsonb_array_elements_text(p_paths) x WHERE coalesce(public.tfai_intake_folder(x), '') <> ''
+  ON CONFLICT (company_id, path) DO UPDATE SET last_seen = v_now, gone_at = NULL;
+  UPDATE public.tfai_inbox_folder SET gone_at = v_now WHERE company_id = p_company AND gone_at IS NULL AND last_seen < v_now;
+END
+$fn$;
+
 -- after a complete reading of the whole Inbox: what was not seen is not there any more
 CREATE FUNCTION public.tfai_inbox_end(p_request uuid) RETURNS void
 LANGUAGE sql
@@ -243,7 +277,7 @@ AS $fn$
   SELECT left(concat_ws('_', c.code, public.tfai_folder_hint(p_folder) ->> 'year',
            (SELECT nullif(btrim(regexp_replace(x.part, '[\s_:*?"<>|\\]+', '-', 'g'), '-'), '') FROM unnest(string_to_array(p_folder, '/')) WITH ORDINALITY x (part, n)
              WHERE btrim(x.part) !~ '^((19|20)[0-9]{2})?$' ORDER BY x.n LIMIT 1)), 80) || '_' || right(p_name, 170)
-    FROM public.tfai_client c WHERE c.company_id = p_company AND p_name NOT LIKE c.code || '\_%'
+    FROM (SELECT public.tfai_company_code(p_company) AS code) c WHERE c.code IS NOT NULL AND NOT starts_with(p_name, c.code || '_')
 $fn$;
 
 CREATE FUNCTION public.tfai_inbox_json(f public.tfai_inbox_file) RETURNS jsonb
@@ -264,6 +298,7 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
   SELECT f.* FROM public.tfai_inbox_file f WHERE f.company_id = p_company
      AND (nullif(p ->> 'year', '') IS NULL OR coalesce(public.tfai_folder_hint(f.folder) ->> 'year', 'none') = p ->> 'year')
+     AND (nullif(p ->> 'kind', '') IS NULL OR starts_with(public.tfai_folder_hint(f.folder) ->> 'kind', p ->> 'kind'))  -- INVOICE: both kinds of invoices
      AND (nullif(p ->> 'folder', '') IS NULL OR f.folder = p ->> 'folder' OR f.folder LIKE replace(replace(replace(p ->> 'folder', '\', '\\'), '%', '\%'), '_', '\_') || '/%')
 $fn$;
 
@@ -278,9 +313,12 @@ BEGIN
                 WHERE q.gone_at IS NULL AND (nullif(p ->> 'state', '') IS NULL OR q.state = p ->> 'state') ORDER BY q.folder, q.name, q.file_id LIMIT 1000) f),
     'total', (SELECT count(*) FROM public.tfai_inbox_pick(p_company, p) q WHERE q.gone_at IS NULL AND (nullif(p ->> 'state', '') IS NULL OR q.state = p ->> 'state')),
     'gone', (SELECT count(*) FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.gone_at IS NOT NULL),
-    'counts', (SELECT jsonb_build_object('WAITING', count(*) FILTER (WHERE f.state = 'WAITING'), 'REJECTED', count(*) FILTER (WHERE f.state = 'REJECTED'), 'ACCEPTED', count(*) FILTER (WHERE f.state = 'ACCEPTED'),
+    'counts', (SELECT jsonb_build_object('WAITING', count(*) FILTER (WHERE f.state = 'WAITING'), 'REJECTED', count(*) FILTER (WHERE f.state = 'REJECTED'), 'CORRECTION', count(*) FILTER (WHERE f.state = 'CORRECTION'), 'ACCEPTED', count(*) FILTER (WHERE f.state = 'ACCEPTED'),
                  'TO_COPY', count(*) FILTER (WHERE f.state = 'ACCEPTED' AND NOT public.tfai_inbox_receipt(p_company, f.file_id, f.revision))) FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.gone_at IS NULL),
-    'years', (SELECT coalesce(jsonb_agg(DISTINCT y ORDER BY y DESC), '[]'::jsonb) FROM (SELECT (public.tfai_folder_hint(f.folder) ->> 'year')::int AS y FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.gone_at IS NULL) q WHERE y IS NOT NULL),
+    'years', (SELECT coalesce(jsonb_agg(DISTINCT y ORDER BY y DESC), '[]'::jsonb) FROM (SELECT (public.tfai_folder_hint(f.folder) ->> 'year')::int AS y FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.gone_at IS NULL
+                UNION ALL SELECT (public.tfai_folder_hint(d.path) ->> 'year')::int FROM public.tfai_inbox_folder d WHERE d.company_id = p_company AND d.gone_at IS NULL) q WHERE y IS NOT NULL),
+    'folders', (SELECT coalesce(jsonb_agg(d.path ORDER BY d.path), '[]'::jsonb) FROM public.tfai_inbox_folder d WHERE d.company_id = p_company AND d.gone_at IS NULL
+                   AND (nullif(p ->> 'year', '') IS NULL OR coalesce(public.tfai_folder_hint(d.path) ->> 'year', 'none') = p ->> 'year')),
     'folder_id', (SELECT d.folder_id FROM public.tfai_drive_root d WHERE d.company_id = p_company AND d.role = 'INBOX' AND d.valid_to IS NULL));
 END
 $fn$;
@@ -295,7 +333,9 @@ BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.folder, q.name, q.source_id), '[]'::jsonb) INTO v FROM (
     SELECT s.id AS source_id, s.original_filename AS name, s.copy_file_id, s.inbox_file_id, s.integrity_state AS state, s.verified_at AS at, x.folder, public.tfai_folder_hint(x.folder) -> 'year' AS year,
-           (SELECT f.state <> 'ACCEPTED' FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.file_id = s.inbox_file_id) AS original_changed
+           (SELECT f.state <> 'ACCEPTED' FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.file_id = s.inbox_file_id) AS original_changed,
+           (SELECT f.reason FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.file_id = s.inbox_file_id AND f.state = 'ACCEPTED') AS note,
+           (SELECT f.decided_at FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.file_id = s.inbox_file_id AND f.state = 'ACCEPTED') AS accepted_at
       FROM public.tfai_source_record s CROSS JOIN LATERAL (SELECT coalesce((SELECT f.folder FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.file_id = s.inbox_file_id),
              (SELECT i.folder FROM public.tfai_intake_item i WHERE i.company_id = p_company AND i.file_id = s.inbox_file_id ORDER BY i.updated_at DESC LIMIT 1), '') AS folder) x
      WHERE s.company_id = p_company AND s.copy_file_id IS NOT NULL AND s.integrity_state <> 'REJECTED' LIMIT 5000) q;
@@ -303,27 +343,32 @@ BEGIN
         WHERE (nullif(p ->> 'year', '') IS NULL OR coalesce(f ->> 'year', 'none') = p ->> 'year')
           AND (nullif(p ->> 'folder', '') IS NULL OR f ->> 'folder' = p ->> 'folder' OR starts_with(f ->> 'folder', (p ->> 'folder') || '/'))),
     'years', (SELECT coalesce(jsonb_agg(DISTINCT (f ->> 'year')::int ORDER BY (f ->> 'year')::int DESC), '[]'::jsonb) FROM jsonb_array_elements(v) f WHERE f ->> 'year' IS NOT NULL),
+    -- what the system wrote there itself: the pay slips of accepted timesheets and the confirmed office areas
+    'made', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', o.name, 'copy_file_id', o.files -> 0 ->> 'file_id', 'folder', substr(o.folder, 14), 'year', o.fiscal_year, 'at', o.closed_at) ORDER BY o.folder, o.name), '[]'::jsonb)
+               FROM public.tfai_output o WHERE o.company_id = p_company AND o.state = 'WRITTEN' AND o.folder LIKE '30-Processed/%' AND (nullif(p ->> 'year', '') IS NULL OR o.fiscal_year::text = p ->> 'year')
+                AND (nullif(p ->> 'folder', '') IS NULL OR starts_with(substr(o.folder, 14) || '/', (p ->> 'folder') || '/'))),
     'to_copy', (SELECT count(*) FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.gone_at IS NULL AND f.state = 'ACCEPTED' AND NOT public.tfai_inbox_receipt(p_company, f.file_id, f.revision)),
     'folder_id', (SELECT d.folder_id FROM public.tfai_drive_root d WHERE d.company_id = p_company AND d.role = 'PROCESSED' AND d.valid_to IS NULL),
     'share', public.tfai_client_json(p_company) -> 'share');
 END
 $fn$;
 
--- accept or reject: named files at the revision that was looked at, or every waiting file of a year or folder
+-- accept, reject or send back for a correction: named files at the revision that was looked at, or every waiting file of a year or folder
 CREATE FUNCTION public.tfai_inbox_decide_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
   f public.tfai_inbox_file;
-  v_no boolean := p ->> 'decision' = 'REJECT';
+  v_what text := coalesce(p ->> 'decision', '');
+  v_no boolean := v_what <> 'ACCEPT';
   v_reason text;
   v_all boolean := coalesce(p ->> 'all' = 'true', false);
   v_n int := 0;
   v_names text[] := '{}';
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
-  IF coalesce(p ->> 'decision', '') NOT IN ('ACCEPT', 'REJECT') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "decision", "allowed": ["ACCEPT", "REJECT"]}'); END IF;
+  IF v_what NOT IN ('ACCEPT', 'REJECT', 'CORRECT') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "decision", "allowed": ["ACCEPT", "REJECT", "CORRECT"]}'); END IF;
   v_reason := public.tfai_note_text(p, 'reason', 400, NOT v_no);
   IF v_all AND v_no THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "all"}'); END IF;  -- a refusal names its files
   IF NOT v_all AND (jsonb_typeof(p -> 'files') IS DISTINCT FROM 'array' OR jsonb_array_length(p -> 'files') NOT BETWEEN 1 AND 1000) THEN PERFORM public.tfai_refuse('E-INPUT-MISSING', '{"field": "files"}'); END IF;
@@ -342,15 +387,15 @@ BEGIN
     END IF;
     v_n := v_n + 1;
     v_names := v_names || left(f.name, 80);
-    UPDATE public.tfai_inbox_file SET state = CASE WHEN v_no THEN 'REJECTED' ELSE 'ACCEPTED' END, reason = CASE WHEN v_no THEN v_reason END, changed = false, recheck_at = NULL, recheck_note = NULL,
+    UPDATE public.tfai_inbox_file SET state = CASE v_what WHEN 'REJECT' THEN 'REJECTED' WHEN 'CORRECT' THEN 'CORRECTION' ELSE 'ACCEPTED' END, reason = v_reason, changed = false, recheck_at = NULL, recheck_note = NULL,
            decided_at = public.tfai_clock(), decided_by_id = p_user WHERE company_id = p_company AND file_id = f.file_id;
-    IF v_no THEN PERFORM public.tfai_client_todo_put(p_company, p_user, 'INBOX', f.file_id, 'Correct the file in the Inbox: ' || f.name, v_reason);
+    IF v_no THEN PERFORM public.tfai_client_todo_put(p_company, p_user, 'INBOX', f.file_id, CASE v_what WHEN 'REJECT' THEN 'File rejected: ' ELSE 'Correct the file in the Inbox: ' END || f.name, v_reason);
     ELSE PERFORM public.tfai_client_todo_settle(p_company, p_user, 'INBOX', f.file_id); END IF;
   END LOOP;
   IF v_n = 0 THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "files"}'); END IF;
-  PERFORM public.tfai_audit(p_company, p_user, CASE WHEN v_no THEN 'INBOX_REJECTED' ELSE 'INBOX_ACCEPTED' END, 'inbox:' || v_n,
+  PERFORM public.tfai_audit(p_company, p_user, CASE v_what WHEN 'REJECT' THEN 'INBOX_REJECTED' WHEN 'CORRECT' THEN 'INBOX_SENT_BACK' ELSE 'INBOX_ACCEPTED' END, 'inbox:' || v_n,
     jsonb_strip_nulls(jsonb_build_object('files', v_n, 'names', array_to_string(v_names[1:5], ', ') || CASE WHEN v_n > 5 THEN ' ...' ELSE '' END, 'reason', v_reason)));
-  RETURN jsonb_build_object('decision', p ->> 'decision', 'files', v_n);
+  RETURN jsonb_build_object('decision', v_what, 'files', v_n);
 END
 $fn$;
 
@@ -374,7 +419,7 @@ DECLARE
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   IF p ? 'file_id' THEN
-    UPDATE public.tfai_inbox_file SET recheck_at = public.tfai_clock(), recheck_note = v_note WHERE company_id = p_company AND file_id = p ->> 'file_id' AND state = 'REJECTED' RETURNING * INTO f;
+    UPDATE public.tfai_inbox_file SET recheck_at = public.tfai_clock(), recheck_note = v_note WHERE company_id = p_company AND file_id = p ->> 'file_id' AND state IN ('REJECTED', 'CORRECTION') RETURNING * INTO f;
     IF f.file_id IS NULL THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "file_id"}'); END IF;
     PERFORM public.tfai_audit(p_company, p_user, 'INBOX_RECHECK', 'inbox_file:' || f.file_id, jsonb_build_object('name', left(f.name, 120)));
   END IF;

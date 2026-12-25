@@ -64,7 +64,7 @@ const HINTS = {
   'F-038': 'The day the registration took effect.', 'F-039': 'The reporting period on the letter of the CRA.', 'F-040': 'Only for an annual filer whose net tax was $3,000 or more.', 'F-041': 'Yes when the company has a payroll account with the CRA.', 'F-043': 'Yes when T5 slips are needed for the calendar year.',
   'F-050': 'The month in which the fiscal year ends.', 'F-051': 'The last day of the fiscal year, for example 31.', 'F-052': 'The first day of this fiscal year.', 'F-053': 'The last day of this fiscal year.', 'F-054': 'Regular, unless the year is the first one or the year end was changed.', 'F-056': 'Finished only after the return is filed. It cannot be opened again.',
   'F-061': 'It cannot be changed after it is accepted.', 'F-062': 'The bank or the card issuer.', 'F-063': 'The currency printed on the statements.', 'F-067': 'How often this account sends a statement.', 'F-090': 'The software that keeps the books, for example Wave.', 'F-097': 'How an entry made in the ledger is found again in its next export.',
-  'F-011': 'Only if it differs from the legal name.', 'F-012': 'Your own short name for the company, for example MAPLE.',
+  'F-011': 'Only if it differs from the legal name.', 'F-012': 'The company code, for example F012. File names and the choice of the company show it.',
   'F-013': 'The first 9 digits of every CRA account number.', 'F-014': 'For example RC0001. The whole number may be pasted.',
   'F-020': 'For example M5V 2T6.', 'F-022': '10 digits.', 'F-028': 'Only if a location above is outside Canada.',
   'F-034': 'At most 500000.00. Associated corporations share it: ask your CPA for the share.',
@@ -186,7 +186,8 @@ const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v
 
 // The Settings page of one company. `entry` is a refused submission: the same page with every entry kept, each
 // message at its field (OD-078): { values, errors: { path: text }, base, notice }
-export async function settingsPage(call, cid, csrf, entry = null) {
+// code: the company code entered with the company, before it has settings; it is the short name
+export async function settingsPage(call, cid, csrf, entry = null, code = '') {
   const st = await call('settings_get', { company_id: cid });
   if (!st.ok) return { status: 404, body: `<p>${escapeHtml(unknown(st.code))}</p>` };
   const cur = st.pending ?? st.accepted;
@@ -194,7 +195,7 @@ export async function settingsPage(call, cid, csrf, entry = null) {
   const prov = st.accepted?.provenance ?? {};
   const stored = valuesOf(content);
   const known = (st.accepted?.content?.accounts ?? []).map((a) => a.account_id);
-  const source = entry?.values ?? stored;
+  const source = entry?.values ?? (cur || !code ? stored : { ...stored, 'profile/F-012': code });
   const periods = keysOf(source, 'fiscal/periods/').sort((a, b) => a - b);
   const accounts = keysOf(source, 'accounts/');
   const checked = settingsCheck(withEmpty(source, periods, accounts), { known });

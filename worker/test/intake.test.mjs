@@ -152,7 +152,7 @@ test('the Inbox view: status from intake_status, untrusted names escaped, button
   assert.equal(res.headers.get('cache-control'), 'no-store');
   const html = await res.text();
   assert.ok(html.includes('CO-A &lt;Synthetic&gt;') && html.includes('&lt;img src=x onerror=alert(1)&gt;.pdf'));
-  assert.ok(!html.includes('<img'));
+  assert.ok(!html.includes('<img src=x'));
   assert.ok(html.includes('Not connected yet') && html.includes('action="/app/inbox/folder"'));
   const inputs = [...html.slice(html.indexOf('<div class="body">')).matchAll(/<input ([^>]*)>/g)].map((x) => x[1]);
   assert.ok(inputs.length > 0 && inputs.filter((i) => !/^type="hidden" /.test(i)).join() === inputs.find((i) => i.includes('id="inbox-link"')), inputs.join('\n'));

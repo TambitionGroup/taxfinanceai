@@ -6,7 +6,7 @@
 | Requirement | OD-116 |
 | Authority | [TFAI-DEC-R1C-001](../../governance/decisions/TFAI-DEC-R1C-001.md) (Owner order, 2026-12-25 UTC). Terms of D-13: synthetic data only; merge and deployment need a separate Owner authorization |
 | Branch | `feat/two-role-clients`, from main `d27d071` (schema head 61) |
-| Schema | tenancy 0015 and banking 0048, schema head 62; 12 new tables, 19 new tools |
+| Schema | tenancy 0015 and banking 0048, schema head 62; 15 new tables, 23 new tools |
 | Status | Implemented, Builder-tested. Not independently verified. Not deployed |
 
 ## 1. The two users
@@ -18,45 +18,38 @@
 | Companies | All, chosen at the top left | The own one |
 | AI connection | Yes | Refused |
 | Screens | All | The same; what is for the CPA is grey, with the reason |
-| Can change | Everything as before | Files in the own Drive Inbox (outside the product), the answer to a to-do, the two areas of the home office |
+| Can change | Everything as before | Files in the own Drive Inbox (outside the product), the answer to a to-do, the two areas of the home office (the CPA confirms them) |
 
 **Two locks.** The web page greys a control for the client, and the server refuses the request (`worker/src/role_view.js`). Independently, the database gives each tool one of three rights for clients (`tfai_tool.client_use`: NO, READ, WRITE); a tool that nobody opened by name is closed (`E-AUTH-ROLE`). The four tools with WRITE are `inbox_recheck`, `todo_answer`, `office_area_set` and `device_set`. The gate itself is one small file, `banking/sql/two_role_call.sql`, with its reverse beside it: it is the only SQL of this version that writes a call setting, its fingerprint is in `REVIEWED_SQL_BOUNDARY` (`tests/test_static_inventory.py`), and the independent review should read it first. The MCP entry and the sign-in of an AI host refuse every client (`E-CLIENT-NO-AI`). Row security keeps a client inside the one company, as for every user.
 
-**The client table** (page Clients, `client_set`): code of 2 to 10 capital letters and digits, name of the company, Gmail address, language of the reminders, use of the month and limit, open or closed. An address belongs to one company and cannot be the Owner's. Closing a client ends the sessions, takes back the shared folder and keeps every record.
+**The client table** (page Companies and clients, `client_set`): code, name of the company, Gmail address, language of the reminders, hours used this month and limit, open or closed. The code is the short name in the settings of the company (F-012). It is entered here only for a company without settings; the first settings take it over, and later changes are made there (`E-CLIENT-CODE-SETTINGS`). It names the company in the selector at the top left, in the standard file names and in the name of the log document. The selector lists every company and leads to "Add a company". An address belongs to one company and cannot be the Owner's. Closing a client ends the sessions, takes back the shared folder and keeps every record.
 
 ## 2. The use of a client and its limit
 
-This version counts **sign-ins**. At the limit the next sign-in is refused (`E-CLIENT-LIMIT`) until the Owner raises it or the month ends in Toronto. A session that is open stays open for at most 8 hours.
-
-One sign-in can therefore cause much or little use of the database. The choices:
-
-| | Measure | Shows real use | Effort |
-|---|---|---|---|
-| A | Sign-ins in a month (built) | Poorly: one sign-in can last 8 hours | None |
-| B | Active time in blocks of 15 minutes: a block counts when the client opened at least one page in it. **Recommended** | Well: the database is billed for the time it is awake, and a sleeping one costs nothing | Small: one more column, counted at the session check |
-| C | Number of requests | Fairly: a short request also wakes the database | Small |
+The measure is **time**: a quarter of an hour counts when the client did at least one thing in it. The limit is a number of hours from 0 to 744, or none. At the limit the quarter that has begun can be finished; after it every page and every sign-in is refused (`E-CLIENT-LIMIT`) until the Owner raises the limit or the month ends in Toronto. Sign-ins and requests are counted as well and shown beside the hours.
 
 ## 3. Files: Inbox, Processed, Ledger Reports
 
 ```
 client's Inbox (shared with the CPA)      Owner's Drive
 2026/21-Banking/file.pdf  --accept-->  one button "Process the accepted files"
-                          --reject-->  reason + to-do     |
+                          --correct-->  note + to-do      |
+                          --reject-->   note + to-do      |
                                                           v
                                        standard name, read into the database,
                                        copy in 30-Processed/2026 (client: read-only)
 ```
 
-1. **Inbox**: every file of the shared Inbox by year (or all) and folder, with its state: waiting, accepted, rejected, processed. The file opens in Google Drive. Accept or reject one file, chosen files or a whole folder; a rejection needs its reason and makes a to-do. The page holds no check of the content of a category.
+1. **Inbox**: every folder of the shared Inbox by year, also an empty one, and every file with its state: waiting, accepted, correction requested, rejected. The file opens in Google Drive. Each file has the three choices accept, request a correction and reject, with a note; the last two need the note and make a to-do. All waiting files of the view can be accepted at once. Opening the page asks the agent to look for new files, at most once in 15 minutes. The page holds no check of the content of a category. New invoices and timesheets have the same choices on the pages Invoices and Payroll.
 2. **Nothing is processed before it is accepted.** The agent lists new files and stops there. The one button processes what was accepted.
 3. **The system never changes a file of the client.** The client replaces a file and asks for a new review; the CPA looks at it again. A file that changes after it was accepted waits again.
-4. **30-Processed** mirrors the Inbox by year and folder and is the base of every report. The agent shares the Processed folder of a company with its client, read-only.
+4. **30-Processed** mirrors the Inbox by year and folder, is the reviewed material and the base of every report. The page Confirmation lists what was accepted, by year. Pay slips (`Payroll`) and the record of the confirmed office areas (`Office`) are written there too. The agent shares the Processed folder of a company with its client, read-only.
 5. **Ledger Reports** (new page): the exports of the ledger as imported, read-only, with "Accept" and "To be corrected". A report to be corrected is made again in the ledger and comes through the Inbox; until then the reports of its year are not made. The product never writes to the ledger.
 6. Reports for the client go to `99-From-CPA` in the client's Inbox. The intake does not read this folder.
 
 ## 4. To-dos and reminders
 
-A to-do comes from a rejected file, a rejected or replaced invoice, or the CPA. The client marks it done or not done and writes a note; the CPA closes it or sends it back, on the page Decisions.
+A to-do comes from a rejected file, a rejected or replaced invoice, or the CPA. The client answers done, rejected (with a note) or postponed to a day, with a note; the CPA closes it or sends it back, on the page Decisions. A postponed to-do stays open, and the reminder comes again on its day.
 
 - **E-mail**: the agent sends one message for all new to-dos of a company, about ten minutes after the first one, through Google Apps Script from the account it runs in, which is the Owner's sign-in account. It checks that account before each message and stops at the daily quota of Google. The message holds the name of the company, the number of to-dos and the address of the web app; no document, amount or reason.
 - **Notification**: the Worker sends a push message without content; the device shows one fixed sentence. Each user turns it on for each device. The key pair is the Worker secret `PUSH_KEY`; without it the page says that notifications are not set up.
@@ -82,15 +75,26 @@ The web app connects no AI model (OD-110). Letters and pictures are read by the 
 | Page | Change |
 |---|---|
 | Company settings | New layout, short titles with a line of explanation, an error at the field as it is typed; saving makes a new version |
-| Invoices | All or one fiscal year; accept, reject (does not count), replace (a corrected one is needed), with a note |
-| Office and vehicle | The client enters two areas, the share is worked out; the vehicle summary by calendar-year part comes from the trip log; 407 ETR and parking from invoices and e-mail files |
-| GST/HST, Payroll | Made from the records; read-only for the client |
+| Invoices | All or one fiscal year; accept, request a correction, reject (does not count), with a note; an invoice whose file was accepted counts as accepted; the new invoice files of the Inbox stand on the same page |
+| Office and vehicle | The client enters two areas for a fiscal year, the share is worked out; they count only after the CPA confirmed or corrected them; a rejection with a note gives a to-do; the vehicle summary by calendar-year part comes from the trip log; 407 ETR and parking from invoices and e-mail files |
+| GST/HST | Made from the records; read-only for the client |
+| Payroll | The CPA enters the employees; the timesheets of the Inbox are accepted, sent back or rejected here; the pay slip is made from an accepted one |
 | Calendar | Each entry done or not done, with a note |
 | Reset, archive, delete | As before; the Owner only; deletion needs the company code |
 | Status | No separate test company; it is a company in the selector |
-| Home | Greeting and pictures as before; the foot names Tambition Technologies, Markham, Ontario, Canada and the contact address |
+| Home | Greeting and pictures as before; the CPA chooses the AI host, Claude or ChatGPT, kept in this browser, and every text for the AI leads to it; the foot names Tambition Technologies, Markham, Ontario, Canada and the contact address |
 | Daily log | One log for each company; every decision with its user and time is written by the system |
 | Language | The Chinese button reads "中文" |
+
+### The lock of a year
+
+Page Working papers, under the check of the letters of the CRA (`year_lock_set`, `year_lock_list`; an AI host can only propose it).
+
+1. **When.** The T2 return of the year is recorded as filed, its notice of assessment is recorded, and the check of the CRA letters ran after that. If the check shows differences, a note says why the year can be locked.
+2. **What it does.** The database refuses a new or changed record whose day lies in the locked year (`E-YEAR-LOCKED`): invoices, statements, ledger reports and snapshots, manual records, trip logs, GST/HST returns, CPA adjustments, cost settings, office areas, pay periods, pay and timesheets, register entries, classifications of bank lines, invoice marks. Files can still be accepted in the Inbox; reading them into a locked year is refused.
+3. **What stays open.** What comes back from the CRA: an assessment or reassessment, and payments and refunds of GST/HST.
+4. **Unlock.** Only the Owner, with a reason. Lock, unlock and reason are kept in the history and in the daily log.
+5. **Limit.** A record that is being saved in the same moment as the lock can still get in. It is visible in the records of the year with its time.
 
 ## 7. Acceptance criteria
 
@@ -99,15 +103,21 @@ The web app connects no AI model (OD-110). Letters and pictures are read by the 
 | AC-01 | A client signs in with the address in the table | Only the own company | An unknown or closed address does not come in; records stay | `tests/test_r1c_clients.py` |
 | AC-02 | Every tool called by a client | Only tools opened by name answer | `E-AUTH-ROLE` for the rest, also when the first lock is open | same |
 | AC-03 | An AI host connected by a client | Refused | No token is made | same |
-| AC-04 | Limit reached | Sign-in refused; open again after a raise or at the new month | The count of one company does not touch another | same |
+| AC-04 | Limit of hours reached | Pages and sign-in refused; open again after a raise or at the new month | The count of one company does not touch another | same |
 | AC-05 | A new file in the Inbox | Listed, not copied; copied after acceptance | A file changed after acceptance waits again | same; `worker/test/intake.test.mjs`, `k4_desk.test.mjs` |
-| AC-06 | A rejection without a reason | Refused at the field | No to-do is made | same |
+| AC-06 | A rejection or a request for a correction without a note | Refused at the field | No to-do is made | same |
 | AC-07 | A to-do answered by the client | Stays open until the CPA closes it | The client cannot close it | same |
 | AC-08 | Several to-dos in ten minutes | One e-mail | A wrong sender account sends nothing | same; `k4_desk.test.mjs` |
 | AC-09 | Each check of a year | Only differences, kept with its date | A client cannot run it; no record changes | same |
 | AC-10 | Two generation buttons | Each writes its own part | Neither starts the other | same |
 | AC-11 | Every page for both users in both languages | Opens; no English sentence on a Chinese page | Controls of the CPA are disabled for the client | `tests/test_r1c_web.py`, `worker/test/clients.test.mjs` |
 | AC-12 | A device with notifications on | One message for each piece of news | An address outside the list of push services is refused | `tests/test_r1c_clients.py`, `worker/test/push.test.mjs` |
+| AC-13 | A year without a filed return, a notice or its review | The lock is refused and says what is missing | A record of a locked year is refused; an unlock without a reason is refused | `tests/test_r1c_clients.py` |
+| AC-14 | Areas entered by the client | Wait for the CPA; after confirmation the share and the record in 30-Processed | Rejected areas do not count and give a to-do | same; `clients.test.mjs` |
+| AC-15 | A to-do is postponed | Stays open with its day; reminded on it | A day in the past is refused | same |
+| AC-16 | A folder of the Inbox without a file | Shown with 0 files | — | `k4_desk.test.mjs`, `clients.test.mjs` |
+| AC-17 | The CPA chooses the AI on Home | Shown there; the links lead to it only | A client sees no AI | `clients.test.mjs` |
+| AC-18 | A text with a complete UUID or SHA-256 | Accepted, whatever digits stand in it | A social insurance number beside it is still refused | `tests/test_wp12_log.py` |
 
 ## 8. Go-live steps (only with the Owner's separate consent)
 
@@ -124,12 +134,12 @@ Rollback: migration 0048 reverses while no client, to-do or decision exists. Aft
 
 ## 9. Known limits
 
-1. A year is not locked after filing (P3).
+1. Invoices are not read from a mailbox directly (P14); an e-mail saved as a file in the Inbox is read with its attachments.
 2. A difference of a check does not become a to-do by itself (P9); the page offers the form beside it.
 3. The two versions of a tax form stay as files; no page shows them side by side (P10).
 4. A processed file that is changed in place is not read again; the client puts a new file. A native Google file can get a new version without a change of content and then waits again.
 5. When a company is deleted while its client is open, the read-only share of 30-Processed remains; close the client first.
-6. A company whose name changes starts a new log document.
+6. A company whose code changes starts a new log document.
 7. There is no page without a connection: the installed web app needs the network.
 8. Notifications leave at once when something happens in the product, otherwise with the daily run at 10:00 UTC.
 9. The CPA package (ZIP) is not copied to the client.

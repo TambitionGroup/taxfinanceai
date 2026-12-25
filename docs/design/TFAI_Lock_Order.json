@@ -32,6 +32,7 @@
     "invoice_check",
     "cpa_package",
     "output",
+    "year_lock",
     "clients",
     "signin",
     "signin_user",
@@ -164,6 +165,10 @@
     "output": {
       "key": "hashtextextended('tfai-output:' || company, 0)",
       "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company)"
+    },
+    "year_lock": {
+      "key": "hashtextextended('tfai-year-lock:' || company, 0)",
+      "exclusive_by": "tfai_year_lock_set_do (TFAI-DEC-R1C-001 year_lock_set: one lock or unlock of a company at a time); it takes no other advisory lock after it"
     },
     "clients": {
       "key": "hashtextextended('tfai-clients', 0)",

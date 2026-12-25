@@ -47,6 +47,7 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   if (docs.unread) add('unread', 'documents', `${docs.unread} ${plural(docs.unread, 'document is', 'documents are')} not read yet`);
   if (n.confirm) add('readings', 'figures', `${n.confirm} ${plural(n.confirm, 'reading waits', 'readings wait')} for your confirmation`);
   if (n.exceptions) add('problems', 'figures', `${n.exceptions} ${plural(n.exceptions, 'problem is', 'problems are')} open`);
+  if (n.areas && !client) add('areas', 'decisions', 'The office areas of the client wait for you');
   if (n.answered && !client) add('answers', 'decisions', `${n.answered} ${plural(n.answered, 'answer', 'answers')} of the client ${plural(n.answered, 'waits', 'wait')} for you`);
   if (n.decisions) add('decisions', 'decisions', `${n.decisions} ${plural(n.decisions, 'decision waits', 'decisions wait')} for you`);
   if (proposals.length) add('proposals', 'decisions', `${proposals.length} ${plural(proposals.length, 'proposal waits', 'proposals wait')} for your approval`);
@@ -99,11 +100,18 @@ export const turn = (say, body = '', id = '') => `<section class="turn"${id ? ` 
 
 // Work that an AI host does: the words to give it, ready to copy, and the way to Claude and ChatGPT. The text is never
 // put into the address of the other site: the user pastes it there.
+// The AI host of the CPA (Owner, 2026-12-25): chosen on the Home page, kept in this browser; every text for the AI then leads to it.
+// The hosts are signed in with the CPA's own Google account. A client has none.
+export const AI = { claude: 'Claude', chatgpt: 'ChatGPT' };
+export const aiHtml = (ai, csrf) => `<section class="ai"><h2>Your AI assistant</h2><p>${ai ? `<span>In use</span>: <strong translate="no">${AI[ai]}</strong>` : 'Choose the AI assistant that works with your records.'}</p><form method="post" action="/app/ai" class="row">${hidden('csrf', csrf)}`
+  + `${Object.entries(AI).map(([k, n]) => `<button name="ai" value="${k}" translate="no" aria-pressed="${k === ai}"${k === ai ? '' : ' class="quiet"'}>${k === ai ? icon('yes') : ''}${n}</button>`).join('')}</form><p class="hint">It works in its own application, connected to TaxFinanceAI with your Google account.</p></section>`;
+export const onlyAi = (html, ai) => (Object.hasOwn(AI, ai ?? '') ? html.replace(/<a class="button quiet" data-ai="([a-z]+)"[^>]*>[^<]*<\/a>/g, (a, k) => (k === ai ? a : '')) : html);
+
 export function handover(text, data = false, id = 'hand') {
   return `<div class="hand"><blockquote id="${id}"${data ? ' translate="no"' : ''}>${e(text)}</blockquote><div class="row">`
     + `<button type="button" class="quiet" data-copy="${id}" hidden>${icon('copy')}<span>Copy</span></button>`
-    + '<a class="button quiet" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer" translate="no">Claude</a>'
-    + '<a class="button quiet" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" translate="no">ChatGPT</a></div></div>';
+    + '<a class="button quiet" data-ai="claude" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer" translate="no">Claude</a>'
+    + '<a class="button quiet" data-ai="chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" translate="no">ChatGPT</a></div></div>';
 }
 
 const link = (href, text, ic) => `<a class="button quiet" href="${href}">${icon(ic)}${text}</a>`;
@@ -171,10 +179,12 @@ export function matterHtml(m, d, x, c, csrf) {
   const say = { say: `${e(m.title)}.`, body: '' };
   if (m.key === 'todos') {
     say.body = `<p>Say of each one whether it is done. The CPA then confirms it.</p>${x.todos ?? ''}<div class="row">${link(`${at}/exceptions#todos`, 'Open the Worklist', 'worklist')}</div>`;
+  } else if (m.key === 'areas') {
+    say.body = `<p>Confirm the areas, correct them or reject them. The business share follows from them.</p><div class="row">${link(`${at}/costs#home`, 'Open the page Office and vehicle', 'costs')}</div>`;
   } else if (m.key === 'answers') {
     say.body = `<p>A to-do is closed when you confirm the answer.</p><div class="row">${link(`${at}/decisions`, 'Open the page Decisions', 'decisions')}</div>`;
   } else if (m.key === 'inbox') {
-    say.body = `<p>Accept or reject each file. Only accepted files are processed.</p><div class="row">${link(`${at}/inbox?state=WAITING`, 'Open the Inbox page', 'inbox')}</div>`;
+    say.body = `<p>Accept each file, reject it or request a correction. Only accepted files are processed.</p><div class="row">${link(`${at}/inbox?state=WAITING`, 'Open the Inbox page', 'inbox')}</div>`;
   } else if (m.key === 'start') {
     say.body = `<p>I need them before I can work for this company. I ask for a few at a time; you can stop at any point and nothing is lost.</p>${fieldsHtml(st, cid, csrf)}`;
   } else if (m.key === 'fields') {
@@ -255,7 +265,7 @@ export function factsHtml(at, { docs, years, accounts }) {
 
 // --------------------------------------------------------------------------------------------------------- the page
 // q: { chips [[key, text]], asked, answer } from ask.js
-export function homeHtml({ c, d, list, current, x, csrf, q, foot }) {
+export function homeHtml({ c, d, list, current, x, csrf, q, foot, ai }) {
   const cid = c.company_id;
   let work;
   if (current) {
@@ -275,7 +285,7 @@ export function homeHtml({ c, d, list, current, x, csrf, q, foot }) {
     + `${form('bar')}<input type="text" name="q" maxlength="300" autocomplete="off" aria-label="Your question" placeholder="Ask about the books of this company">`
     + `<button name="ask" value="free" class="send" aria-label="Send">${icon('send')}</button></form>`
     + '<small>Answered by fixed rules from your records; no AI model reads this page.</small></div>';
-  return `<div class="desk${current?.key === 'readings' ? ' full' : ''}"><div class="flow">${work}${x.areas ?? ''}${said}${ask}</div><aside class="facts">${factsHtml(`/app/c/${e(cid)}`, d)}${foot}</aside></div>`
+  return `<div class="desk${current?.key === 'readings' ? ' full' : ''}"><div class="flow">${work}${x.areas ?? ''}${said}${ask}</div><aside class="facts">${d.client ? '' : aiHtml(ai, csrf)}${factsHtml(`/app/c/${e(cid)}`, d)}${foot}</aside></div>`
     + '<script type="module" src="/app/assets/home.js"></script>';
 }
 

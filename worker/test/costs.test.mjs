@@ -56,7 +56,7 @@ test('a refusal is said in words, with the line of a table', () => {
 test('before anything is set the page asks for the home and the vehicle; the menu leads to it', async () => {
   let t = await page();
   assert.ok(t.includes(`href="/app/c/${FX.a}/costs" aria-current="page"`) && t.includes('Fiscal year 2026') && t.includes('were not checked yet'));
-  assert.ok(t.includes('The areas are not entered yet.') && t.includes('Nothing is said about the vehicle yet.') && t.includes('$0.73') && t.includes('kilometres or miles is not said'));
+  assert.ok(t.includes('No confirmed areas yet.') && t.includes('Nothing is said about the vehicle yet.') && t.includes('$0.73') && t.includes('kilometres or miles is not said'));
   t = await send(t, 'check');
   assert.match(said(t), /^Checked: 8 invoices, \d+ open problems\.$/);
   t = await page('?side=EXPENSE&year=2026', 200, 'invoices');

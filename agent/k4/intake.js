@@ -478,6 +478,7 @@ function inSetupMake_(topId, a, made) {
 // Every file below the Inbox root and the path of its folder ('2026/banking'; '' directly in the Inbox), level by level.
 // A shortcut to a folder is not followed (it is not a folder). A folder below the last level, or beyond the number read
 // per request, is returned as a failed item. Folder 26 (timesheets and payroll) is read as every other one (WP-14).
+// The paths of the folders read, also the empty ones, are returned too: the Inbox page shows every folder of the Drive.
 // null: no time left, the next run starts the listing again.
 function inWalk_(ctx, roots, top) {
   var out = { files: [], unread: [] };
@@ -505,6 +506,7 @@ function inWalk_(ctx, roots, top) {
       out.unread.push(it);
     });
   }
+  out.folders = queue.slice(1).map(function (q) { return q.path; });
   return out;
 }
 
@@ -581,7 +583,7 @@ function inRequest_(ctx, roots, req) {
       return res;
     }
   }
-  res.state = inProgress_(ctx, req, [], 'DONE').request.state;
+  res.state = inProgress_(ctx, req, [], 'DONE', tree.folders).request.state;
   return res;
 }
 
@@ -2095,8 +2097,9 @@ function inCall_(ctx, method, body, company) {
   return res.result;
 }
 
-function inProgress_(ctx, req, items, runState) {
+function inProgress_(ctx, req, items, runState, folders) {
   var body = { company_id: req.company_id, request_id: req.request_id, items: items };
+  if (folders) body.folders = folders;
   if (runState) body.run_state = runState;
   return inCall_(ctx, 'agent_intake_progress', body, req.company_id);
 }

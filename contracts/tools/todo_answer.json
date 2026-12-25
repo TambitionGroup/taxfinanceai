@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:todo_answer",
  "title": "todo_answer",
- "description": "Answer a to-do: DONE or NOT_DONE, with a note. It is closed only when the CPA confirms it.",
+ "description": "Answer a to-do: DONE, DECLINED with the reason in note, or LATER with the day later_on (YYYY-MM-DD). It is closed only when the CPA confirms it.",
  "x-read-only": false,
  "type": "object",
  "properties": {
@@ -16,6 +16,9 @@
    "type": "string"
   },
   "todo_id": {
+   "type": "string"
+  },
+  "later_on": {
    "type": "string"
   },
   "company_id": {

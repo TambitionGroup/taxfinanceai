@@ -79,6 +79,8 @@ const LOG = `Event Log ${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/T
 // one document for each company: its name is the year and the company; the lines of all of them, by number
 const logNames = (part = '') => drive.list(at('60-Daily-Logs')).filter((n) => n.startsWith(LOG) && n.includes(part));
 const logDoc = () => logNames().flatMap((n) => docs.paragraphs(at('60-Daily-Logs', n))).filter((l) => l).sort((x, y) => Number(x.split(' ')[0].slice(2)) - Number(y.split(' ')[0].slice(2)));
+// the code of a company: the short name of its settings; it stands in the names of the log document and of the copies
+const code = async (co) => (await q('SELECT public.tfai_company_code($1) AS c', [FX[co].cid]))[0].c;
 const keys = (lines) => lines.map((l) => l.split(' | ')[0]);
 const files = () => [...drive.items.values()].filter((i) => i.kind === 'file' && !i.native);
 const report = async (co) => owner(co, 'output_request', { report: 'MISSING_DOCUMENTS', fiscal_year: 2026 });
@@ -135,8 +137,8 @@ test('every waiting line is in its document once, in order, also after a lost an
 });
 
 test('a document the Owner put into the trash is made again; the lines written before are not written again', async () => {
-  const [name, ...more] = logNames('CO A');
-  assert.deepEqual([more, logNames('CO B').length], [[], 1]);
+  const [name, ...more] = logNames(await code('a'));
+  assert.deepEqual([more, logNames(await code('b')).length, name], [[], 1, `${LOG} ${await code('a')}`]);
   const old = at('60-Daily-Logs', name), others = logDoc().length - docs.paragraphs(old).filter((l) => l).length;
   drive.items.get(old).trashed = true;
   await owner('a', 'log_add', { kind: 'EVENT', text: 'After the document was removed.' });
@@ -271,7 +273,7 @@ test('a Drive fault ends one order and no run', async () => {
   Drive.Files.create = () => { throw new Error('Service error: Drive (simulated)'); };
   const r = run();
   Drive.Files.create = create;
-  assert.deepEqual([r.outcome, r.desk.codes, r.desk.files], ['IDLE', ['E-DESK-DRIVE', 'E-DESK-DRIVE'], 0]);  // the report, and the log document of the new name
+  assert.deepEqual([r.outcome, r.desk.codes, r.desk.files], ['IDLE', ['E-DESK-DRIVE'], 0]);  // the report; the log document keeps its name
   assert.deepEqual((await outputs()).at(-1).state, 'REQUESTED');
   await later();
   await laterFolders();
@@ -377,8 +379,9 @@ const retry = async () => {
 };
 
 test('a file of the Inbox is copied only after the CPA accepted it, under its standard name, and the reports for the client are not read', async () => {
-  await web('client_set', { code: 'A123', gmail: CLIENT, language: 'zh' });
+  await web('client_set', { gmail: CLIENT, language: 'zh' });
   const year = drive.mkdir(ROOTS.a.INBOX, '2026'), bank = drive.mkdir(year, '25-Banking');
+  drive.mkdir(year, '29-CRA-Report');
   const one = drive.mkfile(bank, 'May statement.csv', 'Date,Amount\n2026-05-01,1.00\n', { mimeType: 'text/csv' });
   const two = drive.mkfile(bank, 'June statement.csv', 'Date,Amount\n2026-06-01,1.00\n', { mimeType: 'text/csv' });
   drive.mkfile(drive.mkdir(drive.mkdir(ROOTS.a.INBOX, '99-From-CPA'), '2026'), 'From the CPA.pdf', '%PDF-1.7 synthetic', { mimeType: 'application/pdf' });
@@ -386,13 +389,14 @@ test('a file of the Inbox is copied only after the CPA accepted it, under its st
   await web('intake_request', { entry: 'PROCESS_INBOX' });
   const [r] = run().requests;
   assert.deepEqual([r.listed, r.skipped, r.registered, r.state, copies()], [2, 2, 0, 'DONE', []]);
-  const files = (await web('inbox_list', {})).files;
+  const { files, folders } = await web('inbox_list', {});
+  assert.deepEqual(folders, ['2026', '2026/25-Banking', '2026/29-CRA-Report'], 'a folder without a file is there too');
   assert.deepEqual(files.map((f) => [f.file_id, f.state]).sort(), [[one, 'WAITING'], [two, 'WAITING']].sort());
   await web('inbox_decide', { decision: 'ACCEPT', files: files.filter((f) => f.file_id === one).map((f) => ({ file_id: f.file_id, revision: f.revision })) });
   await web('intake_request', { entry: 'PROCESS_INBOX' });
   const [s] = run().requests;
   assert.deepEqual([s.listed, s.skipped, s.registered, s.codes], [2, 1, 1, []]);
-  assert.deepEqual(copies(), ['A123_2026_25-Banking_May statement.csv']);
+  assert.deepEqual(copies(), [`${await code('a')}_2026_25-Banking_May statement.csv`]);
   assert.deepEqual(drive.list(bank), ['June statement.csv', 'May statement.csv'], 'the Inbox stays as it is');
 });
 

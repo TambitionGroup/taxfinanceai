@@ -798,7 +798,7 @@
   },
   "client_set": {
    "effect": "CONFIGURE",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the client table: code, Gmail address, language, sign-ins a month, open or closed; from an AI host a proposal the user confirms"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the client table: code, Gmail address, language, hours a month, open or closed; from an AI host a proposal the user confirms"
   },
   "device_set": {
    "effect": "CONFIGURE",
@@ -809,11 +809,11 @@
   },
   "inbox_decide": {
    "effect": "DECISION",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): accept or reject files of the Inbox; a rejection gives the client a to-do; from an AI host a proposal the user confirms"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): accept or reject files of the Inbox or ask for a correction; the last two give the client a to-do; from an AI host a proposal the user confirms"
   },
   "inbox_recheck": {
    "effect": "RECORD",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a client may use it: asks for a new look at the Inbox or at one rejected file"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a client may use it: asks for a new look at the Inbox or at one file that was sent back"
   },
   "processed_list": {
    "effect": "READ"
@@ -823,7 +823,7 @@
   },
   "todo_answer": {
    "effect": "RECORD",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a client may use it: done or not done, with a note"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a client may use it: done, rejected or postponed to a day, with a note"
   },
   "todo_add": {
    "effect": "RECORD",
@@ -842,7 +842,7 @@
   },
   "office_area_set": {
    "effect": "RECORD",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a client may use it: the two areas of the home office"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a client may use it: the two areas of the home office; those of a client wait for the Owner"
   },
   "year_files": {
    "effect": "EXPORT_TO_USER",
@@ -861,6 +861,20 @@
   "ledger_mark": {
    "effect": "DECISION",
    "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): an export of the ledger is accepted or waits for its correction; the ledger itself is not changed"
+  },
+  "office_area_list": {
+   "effect": "READ"
+  },
+  "office_area_decide": {
+   "effect": "DECISION",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): confirms, corrects or rejects the areas a client entered; confirmed areas are written to the Processed folder as a record"
+  },
+  "year_lock_list": {
+   "effect": "READ"
+  },
+  "year_lock_set": {
+   "effect": "CONFIGURE",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): locks a fiscal year after the filed return and the reviewed notice of the CRA, or unlocks it with a reason; from an AI host a proposal the user confirms"
   }
  },
  "worker_routes": {
@@ -1198,7 +1212,7 @@
   },
   "/app/clients": {
    "effect": "READ",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): Clients page of the Owner: company, code, Gmail address, sign-ins used and allowed (client_list)"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): Clients page of the Owner: company, code, Gmail address, hours used and allowed (client_list)"
   },
   "/app/clients/{}": {
    "effect": "CONFIGURE",
@@ -1219,7 +1233,7 @@
   },
   "/app/inbox/{}": {
    "effect": "DECISION",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the forms of the Inbox page: accept or reject files (inbox_decide), a new look at a rejected file (inbox_recheck), the folder a client shares (drive_root_request); no file is changed, moved or deleted"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the forms of the Inbox page: accept or reject files or ask for a correction (inbox_decide), a new look at a file that was sent back (inbox_recheck), the folder a client shares (drive_root_request); no file is changed, moved or deleted"
   },
   "/app/invoices/mark": {
    "effect": "DECISION",
@@ -1236,6 +1250,14 @@
   "/app/todo/{}": {
    "effect": "DECISION",
    "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the forms of the to-dos: the client's answer (todo_answer), the Owner's new to-do and closing (todo_add, todo_close)"
+  },
+  "/app/ai": {
+   "effect": "CONFIGURE",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the AI host the CPA works with, claude or chatgpt, in a cookie of this browser; no database call, no company data and no call to that host"
+  },
+  "/app/papers/lock": {
+   "effect": "CONFIGURE",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): year_lock_set: the lock of a fiscal year after the filed return and the reviewed notice of the CRA, or its unlock with a reason; the Owner only"
   }
  },
  "harness_routes": {
@@ -1665,7 +1687,9 @@
     "./look.js: icon, unknown, when, words",
     "./util.js: UUID_RE, escapeHtml, e"
    ],
-   "literals": [],
+   "literals": [
+    "`/settings\">Open the settings of this company</a></p>`"
+   ],
    "names": {
     "export": 4,
     "import": 4
@@ -1852,12 +1876,21 @@
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
+    "'/'",
+    "'/app/inbox/decide'",
     "'/app/inbox/decide'",
     "'/app/intake/request'",
     "/^(?:https:\\/\\/drive\\.google\\.com\\/drive\\/(?:u\\/[0-9]+\\/)?folders\\/)?([A-Za-z0-9_-]{10,200})(?:[/?#].*)?$/",
     "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/confirm`",
+    "`/inbox`",
     "`/inbox`",
     "`/processed\">`",
     "`/processed`",
@@ -1865,9 +1898,9 @@
     "`<a translate=\"no\" href=\"https://drive.google.com/open?id=`"
    ],
    "names": {
-    "export": 8,
+    "export": 13,
     "import": 4,
-    "query": 4,
+    "query": 7,
     "searchParams": 2
    },
    "outbound": [],
@@ -1940,8 +1973,9 @@
     "'/app/intake/request'",
     "'/app/intake/setup'",
     "'/app/settings/confirm'",
-    "'<a class=\"button quiet\" href=\"https://chatgpt.com/\" target=\"_blank\" rel=\"noopener noreferrer\" translate=\"no\">ChatGPT</a></div></div>'",
-    "'<a class=\"button quiet\" href=\"https://claude.ai/new\" target=\"_blank\" rel=\"noopener noreferrer\" translate=\"no\">Claude</a>'",
+    "'<a class=\"button quiet\" data-ai=\"chatgpt\" href=\"https://chatgpt.com/\" target=\"_blank\" rel=\"noopener noreferrer\" translate=\"no\">ChatGPT</a></div></div>'",
+    "'<a class=\"button quiet\" data-ai=\"claude\" href=\"https://claude.ai/new\" target=\"_blank\" rel=\"noopener noreferrer\" translate=\"no\">Claude</a>'",
+    "/<a class=\"button quiet\" data-ai=\"([a-z]+)\"[^>]*>[^<]*<\\/a>/",
     "`/F-060`",
     "`/`",
     "`/app/?company=`",
@@ -1950,6 +1984,7 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/calendar`",
+    "`/costs#home`",
     "`/decisions`",
     "`/exceptions#todos`",
     "`/exceptions`",
@@ -1966,7 +2001,7 @@
    ],
    "names": {
     "addEventListener": 3,
-    "export": 20,
+    "export": 23,
     "import": 8
    },
    "outbound": [],
@@ -2140,18 +2175,18 @@
   },
   "mark_view.js": {
    "imports": [
-    "./files_view.js: openLink",
+    "./files_view.js: choiceHtml, driveFile, noteOf",
     "./invoice_view.js: SIDE, data, get, hidden, invoiceRefusal, minor",
-    "./look.js: icon",
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
+    "'/app/invoices/mark'",
     "`/app/c/`",
     "`/invoices?side=`"
    ],
    "names": {
     "export": 4,
-    "import": 4,
+    "import": 3,
     "searchParams": 2
    },
    "outbound": [],
@@ -2185,6 +2220,7 @@
     "./cpa_view.js: BLOCKED, comparedHtml",
     "./files_view.js: openLink",
     "./invoice_view.js: data, get, hidden",
+    "./invoice_view.js: text",
     "./look.js: icon, when, words",
     "./util.js: escapeHtml, e"
    ],
@@ -2193,9 +2229,9 @@
     "`/workpapers?end=`"
    ],
    "names": {
-    "export": 4,
-    "import": 6,
-    "searchParams": 3
+    "export": 6,
+    "import": 7,
+    "searchParams": 4
    },
    "outbound": [],
    "path_reads": []
@@ -2432,7 +2468,7 @@
   "todo_view.js": {
    "imports": [
     "./files_view.js: openLink",
-    "./invoice_view.js: data, get, hidden, text",
+    "./invoice_view.js: data, field, get, hidden, text",
     "./look.js: icon, unknown, when, words",
     "./util.js: escapeHtml, e"
    ],
@@ -2507,11 +2543,11 @@
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./device_view.js: deviceAsset, deviceHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
-    "./files_view.js: filesQuery, inboxPage, inboxPost, processedPage",
+    "./files_view.js: acceptedHtml, backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage",
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost, gstQuery",
-    "./home_view.js: heroHtml, homeHtml, homeScript, matters, yearOf",
-    "./inbox_view.js: intakeRefusal",
+    "./home_view.js: AI, heroHtml, homeHtml, homeScript, matters, onlyAi, yearOf",
+    "./inbox_view.js: OPEN, RUNNING, intakeRefusal",
     "./intake.js: wakeRequestOf",
     "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
     "./lang.js: LANGS, formsScript, langOf, localize",
@@ -2519,7 +2555,7 @@
     "./log_view.js: logHtml",
     "./look.js: LOOKS, frame, icon, lookAsset, money, notice, unknown, words",
     "./mark_view.js: markPost, marksHtml, marksQuery",
-    "./papers_view.js: papersHtml, papersPost, papersQuery",
+    "./papers_view.js: lockPost, papersHtml, papersPost, papersQuery",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
@@ -2531,6 +2567,7 @@
     "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
    ],
    "literals": [
+    "'/app/'",
     "'/app/'",
     "'/app/'",
     "'/app/'",

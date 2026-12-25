@@ -1,29 +1,31 @@
-// The to-dos of a client (Owner order of 2026-12-25). On the page Worklist the client says of each one whether it is done and
-// writes a note; on the page Decisions the CPA closes it or sends it back. Only the CPA closes a to-do. K3 decides.
+// The to-dos of a client (Owner order of 2026-12-25). On the page Worklist the client says of each one whether it is done,
+// rejects it or postpones it to a day, with a note; on the page Decisions the CPA closes it or sends it back. Only the CPA closes a to-do. K3 decides.
 import { escapeHtml as e } from './util.js';
 import { icon, unknown, when, words } from './look.js';
-import { data, get, hidden, text } from './invoice_view.js';
+import { data, field, get, hidden, text } from './invoice_view.js';
 import { openLink } from './files_view.js';
 
 const CODES = { 'E-TODO-CLOSED': 'this to-do is closed already', 'E-NOT-FOUND': 'this to-do does not exist any more', 'E-INPUT-MISSING': 'write a note in a few words', 'E-INPUT-TEXT': 'the text is too long', 'E-AUTH-ROLE': 'only the CPA can do this',
-  'E-STATE-TRANSITION': 'the client has not answered it yet', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)' };
+  'E-TODO-DATE': 'choose a day after today, at most one year ahead', 'E-STATE-TRANSITION': 'the client has not answered it yet', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)' };
 export const todoRefusal = (r) => CODES[r?.code] ?? unknown(r?.code);
-const STATE = { OPEN: 'Open', DONE: 'Reported as done', NOT_DONE: 'Reported as not done', CLOSED: 'Closed' };
+const STATE = { OPEN: 'Open', DONE: 'Reported as done', DECLINED: 'Rejected by the client', LATER: 'Postponed', POSTPONED: 'Postponed', CLOSED: 'Closed' };
 const MAIL = { QUEUED: 'The reminder e-mail is about to be sent.', SENT: 'Last reminder e-mail', FAILED: 'The last reminder e-mail could not be sent.' };
 export const todoLabels = () => [CODES, STATE, MAIL, Object.fromEntries(TITLES)].flatMap((x) => Object.values(x));
 
 // the titles the system writes: our words, then the name of the file or the invoice
-const TITLES = [['Correct the file in the Inbox: ', 'Correct the file in the Inbox'], ['Send a corrected invoice: ', 'Send a corrected invoice'], ['Invoice rejected: ', 'Invoice rejected']];
+const TITLES = [['Correct the file in the Inbox: ', 'Correct the file in the Inbox'], ['Send a corrected invoice: ', 'Send a corrected invoice'], ['Invoice rejected: ', 'Invoice rejected'],
+  ['File rejected: ', 'File rejected'], ['Enter the office areas again: fiscal year ', 'Enter the office areas again, fiscal year']];
 export function titleHtml(t) {
   const own = t.kind === 'MANUAL' ? null : TITLES.find(([k]) => t.title.startsWith(k));
   return own ? `<span>${own[1]}</span>: ${data(t.title.slice(own[0].length))}` : data(t.title);
 }
 const about = (t) => `${t.detail ? `<p>${data(t.detail)}</p>` : ''}${t.file_id || t.copy_file_id ? `<p>${openLink(t.file_id ?? t.copy_file_id, 'Open the file')}</p>` : ''}`
   + `${t.back_note ? `<p class="notice warn"><span>Sent back by the CPA</span>: ${data(t.back_note)}</p>` : ''}`;
-const said = (t) => (t.answered_at ? `<p><strong>${STATE[t.answer] ?? ''}</strong>, <span>${e(when(t.answered_at))}</span>${t.note ? `: ${data(t.note)}` : ''}</p>` : '');
+const said = (t) => (t.answered_at ? `<p><strong>${STATE[t.answer] ?? ''}</strong>${t.later_on ? ` <span>until ${e(t.later_on)}</span>` : ''}, <span>${e(when(t.answered_at))}</span>${t.note ? `: ${data(t.note)}` : ''}</p>` : '');
 const post = (action, csrf, cid, t, body) => `<form method="post" action="/app/todo/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('todo_id', t.todo_id)}${body}</form>`;
-const answer = (csrf, cid, t) => post('answer', csrf, cid, t, `<div class="fields">${text('note', 'Note', { optional: true, max: 1000, hint: 'Required for "Not done": what is missing, or until when' })}</div>`
-  + `<div class="row"><button name="answer" value="DONE">${icon('yes')}Done</button><button class="quiet" name="answer" value="NOT_DONE">${icon('later')}Not done</button></div>`);
+const answer = (csrf, cid, t) => post('answer', csrf, cid, t, `<div class="fields">${text('note', 'Note', { optional: true, max: 1000, hint: 'Required when you reject it' })}</div>`
+  + `<div class="row"><button name="answer" value="DONE">${icon('yes')}Done</button><button class="quiet" name="answer" value="DECLINED">${icon('no')}Reject</button></div>`)
+  + `<details><summary>Postpone</summary>${post('answer', csrf, cid, t, `${hidden('answer', 'LATER')}<div class="fields">${field('Postpone to', (id) => `<input type="date" id="${id}" name="later_on" required>`, 'You are reminded again on this day')}${text('note', 'Note', { optional: true, max: 1000 })}</div><p><button class="quiet">${icon('later')}Postpone</button></p>`)}</details>`;
 
 // the section of the Worklist: what the client has to do, and what was closed
 export function todosHtml(r, csrf, cid, owner) {
@@ -31,7 +33,7 @@ export function todosHtml(r, csrf, cid, owner) {
   const mail = r.mail ? `<p class="hint">${r.mail.state === 'SENT' ? `<span>${MAIL.SENT}</span>: ${e(when(r.mail.at))}` : MAIL[r.mail.state] ?? ''}</p>` : '';
   const open = r.open.map((t) => `<section class="card todo"><h3>${titleHtml(t)}</h3><p><small>${e(when(t.created_at))}</small></p>${about(t)}${said(t)}${t.state === 'ANSWERED' ? '<p>The CPA reviews the answer.</p>' : ''}${answer(csrf, cid, t)}</section>`).join('');
   const add = owner ? `<details${r.open.length ? '' : ' open'}><summary>Give the client a to-do</summary>${addForm(csrf, cid)}${r.client ? '<p class="hint">The client is reminded by e-mail.</p>' : '<p class="hint">This company has no active client account, so no e-mail is sent.</p>'}</details>` : '';
-  const closed = r.closed.length ? `<details><summary>Closed (${r.closed.length})</summary><table><tr><th>To-do</th><th>Answer</th><th>Closed</th></tr>${r.closed.map((t) => `<tr><td>${titleHtml(t)}</td><td>${t.answer ? `<span>${STATE[t.answer]}</span>` : ''}${t.note ? `: ${data(t.note)}` : ''}</td><td>${e(when(t.closed_at))}</td></tr>`).join('')}</table></details>` : '';
+  const closed = r.closed.length ? `<details><summary>Closed (${r.closed.length})</summary><table><tr><th>To-do</th><th>Answer</th><th>Closed</th></tr>${r.closed.map((t) => `<tr><td>${titleHtml(t)}</td><td>${t.answer ? `<span>${STATE[t.answer] ?? ''}</span>` : ''}${t.note ? `: ${data(t.note)}` : ''}</td><td>${e(when(t.closed_at))}</td></tr>`).join('')}</table></details>` : '';
   return `<h2 id="todos">${owner ? 'To-dos of the client' : 'Your to-dos'}</h2>${open || '<p>No open to-do.</p>'}${mail}${add}${closed}`;
 }
 export const addForm = (csrf, cid, back = '') => `<form method="post" action="/app/todo/add">${hidden('csrf', csrf)}${hidden('company_id', cid)}${back ? hidden('back', back) : ''}<div class="fields">${text('title', 'What is needed', { max: 300 })}${text('detail', 'Details', { max: 1000, optional: true })}</div><p><button>${icon('send')}Give this to-do</button></p></form>`;
@@ -49,7 +51,7 @@ export async function todoPost(action, form, cid, { call }) {
   const input = (keys) => Object.fromEntries(keys.map((k) => [k, get(form, k)]).filter(([, v]) => v));
   const page = get(form, 'back');
   const [tool, keys, view, say] = {
-    answer: ['todo_answer', ['todo_id', 'answer', 'note'], 'exceptions', () => 'Your answer is recorded. The CPA reviews it.'],
+    answer: ['todo_answer', ['todo_id', 'answer', 'note', 'later_on'], 'exceptions', (r) => (r.state === 'POSTPONED' ? 'The to-do is postponed. You are reminded on that day.' : 'Your answer is recorded. The CPA reviews it.')],
     add: ['todo_add', ['title', 'detail'], /^(invoices|ledger|payroll|workpapers)$/.test(page) ? page : 'exceptions', () => 'The client has the to-do.'],
     close: ['todo_close', ['todo_id', 'decision', 'note'], 'decisions', () => (get(form, 'decision') === 'BACK' ? 'The to-do is open again; the client sees your note.' : 'The to-do is closed.')],
   }[action] ?? [];

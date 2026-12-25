@@ -1,26 +1,29 @@
 // The page Clients (Owner order of 2026-12-25): one line for each company with its code, its name, the Gmail address of its
-// client and the use of this month. Only the CPA opens it. A client signs in with that address, sees that one company and
-// reaches no AI. At the monthly limit the client is refused until the limit is raised or the next month begins. K3 decides.
+// client and the hours of use of this month. Only the CPA opens it. A client signs in with that address, sees that one company
+// and reaches no AI. At the monthly limit the client is refused until the limit is raised or the next month begins. The code is the
+// short name in the settings of the company; it is entered here only before the company has settings. K3 decides.
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { LANGS } from './lang.js';
 import { icon, unknown, when, words } from './look.js';
 import { data, field, get, hidden, option, select, text } from './invoice_view.js';
 
 const CODES = {
-  'E-CLIENT-CODE': 'the company code is a capital letter followed by 1 to 9 letters or digits, for example A123', 'E-CLIENT-CODE-TAKEN': 'another company has this code', 'E-CLIENT-GMAIL': 'this is not a Google e-mail address',
-  'E-CLIENT-GMAIL-OWNER': 'this is the address of the CPA; a client needs an address of their own', 'E-CLIENT-GMAIL-TAKEN': 'another company has this address; one address belongs to one company', 'E-INPUT-NUMBER': 'the limit is a whole number from 1 to 99999, or empty',
+  'E-CLIENT-CODE': 'the company code is a capital letter followed by 1 to 11 capital letters, digits or hyphens, for example F012', 'E-CLIENT-CODE-TAKEN': 'another company has this code', 'E-CLIENT-GMAIL': 'this is not a Google e-mail address',
+  'E-CLIENT-GMAIL-OWNER': 'this is the address of the CPA; a client needs an address of their own', 'E-CLIENT-GMAIL-TAKEN': 'another company has this address; one address belongs to one company', 'E-CLIENT-HOURS': 'the limit is a number of hours from 0 to 744, or empty',
+  'E-CLIENT-CODE-SETTINGS': 'this company has settings; change its short name there',
   'E-INPUT-NAME': 'enter the legal name of the company', 'E-INPUT-MISSING': 'an entry is missing', 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
 };
 export const clientRefusal = (r) => CODES[r?.code] ?? unknown(r?.code);
 const SHARE = { SHARED: 'Shared', ADDING: 'Being shared', REMOVED: 'Not shared' };
 const STATE = { ACTIVE: 'Active', DISABLED: 'Sign-in disabled', LINKED: 'Active, has signed in', NONE: 'No client account', FULL: 'Monthly limit reached' };
 export const clientLabels = () => [CODES, SHARE, STATE].flatMap((x) => Object.values(x));
-const stateOf = (c) => (!c.gmail ? 'NONE' : c.state === 'DISABLED' ? 'DISABLED' : c.limit !== null && c.limit !== undefined && c.used >= c.limit ? 'FULL' : c.linked ? 'LINKED' : 'ACTIVE');
+const stateOf = (c) => (!c.gmail ? 'NONE' : c.state === 'DISABLED' ? 'DISABLED' : c.limit !== null && c.limit !== undefined && Number(c.used) >= c.limit ? 'FULL' : c.linked ? 'LINKED' : 'ACTIVE');
 
-const CODE = '[A-Za-z][A-Za-z0-9]{1,9}';
-const fields = (c = {}) => field('Company code', (id) => `<input type="text" id="${id}" name="code" value="${e(c.code ?? '')}" maxlength="10" pattern="${CODE}" required autocomplete="off" autocapitalize="characters">`, 'For example A123')
+const CODE = '[A-Za-z][A-Za-z0-9\\-]{1,11}';
+const fields = (c = {}) => (c.code_set ? field('Company code', (id) => `<output id="${id}" translate="no">${e(c.code ?? '')}</output>`, 'The short name in the company settings')
+  : field('Company code', (id) => `<input type="text" id="${id}" name="code" value="${e(c.code ?? '')}" maxlength="12" pattern="${CODE}" required autocomplete="off" autocapitalize="characters">`, 'The short name of the company, for example F012'))
   + field('Google e-mail address of the client', (id) => `<input type="email" id="${id}" name="gmail" value="${e(c.gmail ?? '')}" maxlength="254" autocomplete="off">`, 'One address for one company; empty: no client account', true)
-  + field('Sign-ins allowed per month', (id) => `<input type="text" id="${id}" name="month_limit" value="${e(c.limit ?? '')}" maxlength="5" pattern="[1-9][0-9]{0,4}" inputmode="numeric" autocomplete="off">`, 'Empty: no limit', true)
+  + field('Hours allowed per month', (id) => `<input type="text" id="${id}" name="month_limit" value="${e(c.limit ?? '')}" maxlength="3" pattern="[0-9]{1,3}" inputmode="numeric" autocomplete="off">`, 'From 0 to 744; empty: no limit', true)
   + select('language', 'Language of the e-mails', Object.entries(LANGS).map(([k, [n]]) => option([k, n]).replace('<option', `<option translate="no"${k === (c.language ?? 'zh') ? ' selected' : ''}`)).join(''));
 
 export function clientsHtml(r, csrf) {
@@ -29,12 +32,12 @@ export function clientsHtml(r, csrf) {
   const list = r.clients.filter((c) => !c.archived);
   const use = (c) => (c.gmail ? `${e(c.used)} / ${c.limit === null || c.limit === undefined ? '<span>no limit</span>' : e(c.limit)}` : '');
   const row = (c) => `<tr><td translate="no">${e(c.code ?? '')}</td><td><a href="/app/?company=${e(c.company_id)}" translate="no">${e(c.legal_name)}</a></td><td translate="no">${e(c.gmail ?? '')}</td><td class="num">${use(c)}</td><td><span class="state ${{ FULL: 'rejected', DISABLED: 'rejected', LINKED: 'accepted' }[stateOf(c)] ?? ''}">${STATE[stateOf(c)]}</span></td></tr>`;
-  const card = (c) => `<details class="card client"${c.code ? '' : ' open'}><summary><b translate="no">${e(c.code ?? '')} ${e(c.legal_name)}</b></summary>${form('save', c.company_id, `<div class="fields">${fields(c)}</div>`, 'Save', 'save')}`
-    + `${c.gmail ? `<dl><dt>Last use</dt><dd>${c.last_at ? e(when(c.last_at)) : 'Never'}</dd><dt>Use this month</dt><dd><span>${e(c.used)} sign-ins, ${e(c.hours)} hours of active use, ${e(c.calls)} queries</span>${c.refused ? `, <span>${e(c.refused)} sign-ins refused at the limit</span>` : ''}</dd>`
+  const card = (c) => `<details class="card client"${c.code ? '' : ' open'}><summary><b translate="no">${e(c.code ?? '')} ${e(c.legal_name)}</b></summary>${form('save', c.company_id, `<div class="fields">${fields(c)}</div>`, 'Save', 'save')}${c.code_set ? `<p class="hint"><a href="/app/c/${e(c.company_id)}/settings">Open the settings of this company</a></p>` : ''}`
+    + `${c.gmail ? `<dl><dt>Last use</dt><dd>${c.last_at ? e(when(c.last_at)) : 'Never'}</dd><dt>Use this month</dt><dd><span>${e(c.used)} hours of use, ${e(c.signins)} sign-ins, ${e(c.calls)} queries</span>${c.refused ? `, <span>${e(c.refused)} sign-ins refused at the limit</span>` : ''}</dd>`
       + `<dt>Folder Processed</dt><dd>${SHARE[c.share?.state] ?? 'Not shared'}</dd></dl>${c.state === 'DISABLED' ? form('enable', c.company_id, '', 'Enable the sign-in again', 'yes', true) : `${form('disable', c.company_id, '', 'Disable the sign-in', 'no', true)}<p class="hint">Ends every open session and stops sharing the folder Processed. All records stay.</p>`}` : ''}</details>`;
   return { status: 200, body: `<p class="lead">Each client signs in with one Google address and sees one company. A client has no access to the AI assistants.</p>`
-    + `${list.length ? `<table class="wide"><tr><th>Code</th><th>Company</th><th>Google e-mail address</th><th class="num">Used this month / limit</th><th>State</th></tr>${list.map(row).join('')}</table><p class="hint">Used: the sign-ins of this calendar month. At the limit the client cannot sign in until you raise it or the next month begins.</p>` : '<p>No company yet.</p>'}`
-    + `<details${list.length ? '' : ' open'}><summary>Add a company</summary><form method="post" action="/app/clients/create">${hidden('csrf', csrf)}<div class="fields">${text('legal_name', 'Legal name of the company', { max: 200 })}${fields()}</div><p><button>${icon('company')}Add the company</button></p></form></details>`
+    + `${list.length ? `<table class="wide"><tr><th>Code</th><th>Company</th><th>Google e-mail address</th><th class="num">Hours used this month / limit</th><th>State</th></tr>${list.map(row).join('')}</table><p class="hint">Used: the hours in which the client worked here this calendar month, counted in quarter hours. At the limit the client cannot come in until you raise it or the next month begins.</p>` : '<p>No company yet.</p>'}`
+    + `<details id="add" open><summary>Add a company</summary><form method="post" action="/app/clients/create">${hidden('csrf', csrf)}<div class="fields">${text('legal_name', 'Legal name of the company', { max: 200 })}${fields()}</div><p><button>${icon('company')}Add the company</button></p></form></details>`
     + `<h2>Change a client</h2>${list.map(card).join('')}` };
 }
 
@@ -42,7 +45,7 @@ export function clientsHtml(r, csrf) {
 export async function clientsPost(action, form, { call }) {
   const cid = get(form, 'company_id');
   const no = (r) => ({ ok: false, text: `Not done: ${clientRefusal(r)}.` });
-  const entry = () => ({ code: get(form, 'code').toUpperCase(), gmail: get(form, 'gmail'), month_limit: get(form, 'month_limit'), language: get(form, 'language') });
+  const entry = () => ({ ...(get(form, 'code') ? { code: get(form, 'code').toUpperCase() } : {}), gmail: get(form, 'gmail'), month_limit: get(form, 'month_limit'), language: get(form, 'language') });
   if (action === 'create') {
     const name = get(form, 'legal_name');
     if (!name) return no({ code: 'E-INPUT-NAME' });

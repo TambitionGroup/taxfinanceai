@@ -35,6 +35,7 @@ export function words(code) {
 
 // a refusal that has no sentence of its own: the reference is what the user gives to the support
 const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
+  'E-YEAR-LOCKED': 'the fiscal year is locked; the CPA can unlock it on the page Working papers',
   'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
 export const commonLabels = () => Object.values(COMMON);
 export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;
@@ -62,6 +63,8 @@ export function when(ts) {
 // ---------------------------------------------------------------------------------------------------------- icons
 // Drawn for this product on a 24-unit grid, one stroke width; decorative (the word stands beside each)
 const ICONS = {
+  edit: '<path d="m4.5 19.5 1-4L16 5l3 3L8.5 18.5zM13.5 7.5l3 3"/>',
+  lock: '<path d="M5.5 10.5h13v10h-13zM8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
   home: '<path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6"/>',
   settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
   inbox: '<path d="M3.5 13.5 6.5 5h11l3 8.5V19h-17zM3.5 13.5h5l1.2 2.5h4.6l1.2-2.5h5"/>',
@@ -313,7 +316,7 @@ summary{cursor:pointer;color:var(--link);padding:4px 0}
 .pill{display:inline-flex;align-items:center;min-height:36px;padding:6px 15px;border:1px solid var(--gold);border-radius:4px;background:var(--raise);font-weight:600}
 .tally{display:flex;flex-wrap:wrap;gap:4px 22px;margin:8px 0 12px}.tally b{font-size:18px;margin-right:4px}
 .state{display:inline-block;padding:0 8px;border:1px solid var(--rule);border-radius:10px;font-size:13px;line-height:20px;white-space:nowrap}.state.waiting{border-color:var(--gold);color:var(--gold)}.state.accepted{border-color:var(--green);color:var(--green)}.state.rejected{border-color:var(--rose);color:var(--rose)}
-td.acts{min-width:190px}td.acts form{margin:0}td.acts details{margin:2px 0}td.acts button{min-height:32px;padding:4px 11px;font-size:14px}
+td.acts{min-width:250px}.choice textarea{min-height:36px;height:36px;padding:5px 10px;margin-bottom:6px}.choice .row{gap:6px}.group.none{display:flex;gap:12px;margin:8px 0;color:var(--soft)}.mark{width:34px;height:34px;border-radius:7px;flex:none}.plain .brand{padding:0;margin:0 0 14px}.ai form{margin:8px 0}details.co li.add a{display:flex;gap:8px;align-items:center;border-top:1px solid var(--rule);color:var(--link)}td.acts form{margin:0}td.acts details{margin:2px 0}td.acts button{min-height:32px;padding:4px 11px;font-size:14px}
 .hint.grey{margin:0 26px 14px}.todo{border-left:3px solid var(--gold)}.wait{color:var(--soft)}.check h2{display:flex;gap:9px}
 textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 .group>summary span{margin-left:12px;color:var(--soft)}
@@ -340,7 +343,7 @@ ${more}
 .full .turn:first-child{display:block}.full .turn:first-child>.mark{float:left;margin-right:12px}
 .ask{bottom:61px;margin:auto -16px 0;padding:18px 16px 10px}.chips{margin-inline:-16px;padding-inline:16px}.facts,.desk.full .facts{padding:16px 16px 30px}
 button,.button,input[type=text],input[type=date],select{min-height:44px}.review td{display:block;padding:4px 10px;border:0}.review tr{display:block;border-top:1px solid var(--line);padding:6px 0}.review tr:has(>th:not([colspan])){display:none}.review tr>th[colspan]{display:block;border:0}}
-@media (max-width:760px){table.wide{min-width:680px}}
+@media (max-width:760px){table.wide{min-width:680px}table:has(td.acts) tr:has(th){display:none}table:has(td.acts) tr{display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 12px;border-bottom:1px solid var(--rule)}table:has(td.acts) td{border:0;padding:0;text-align:left}table:has(td.acts) td.acts{flex:1 0 100%;min-width:0}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark{animation:none}@view-transition{navigation:none}}
 @media print{.side,.tabs,.ask,.save,button,.button{display:none}.shell{display:block}body,main{background:#fff;color:#000}}
 `;
@@ -390,19 +393,23 @@ const looksMenu = (ctx, look) => `<details class="looks"><summary class="nav">${
 // csrf the page of a user who is not signed in
 const FOOT = '<footer class="foot"><span translate="no">Tambition Technologies</span> <span>Markham, Ontario, Canada</span> <a href="mailto:support@tambition.com" translate="no">support@tambition.com</a></footer>';
 
-// The company shown and, for the CPA, the choice of another one: the same page of that company opens (Owner order of 2026-12-25)
-function companyMenu({ company: co, companies = [], view }) {
-  const name = co ? `<span translate="no">${e(co.name)}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}` : '<span>Choose a company</span>';
+// the sign of the product, the same picture as the icon of the installed application
+const BRAND = '<img class="mark" src="/app/assets/icon-192.png" width="34" height="34" alt="">';
+
+// The company shown and, for the CPA, the choice of another one or the way to add one: the same page of that company opens (Owner order of 2026-12-25)
+function companyMenu({ company: co, companies = [], view, client }) {
+  const label = (c) => (c.code ? `${c.code} ${c.name}` : c.name);
+  const name = co ? `<span translate="no">${e(label(co))}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}` : '<span>Choose a company</span>';
   const others = companies.filter((c) => c.id !== co?.id && !c.archived);
-  if (!others.length) return `<div class="co">${co ? name : ''}</div>`;
+  if (client) return `<div class="co">${co ? name : ''}</div>`;
   const page = (id) => (['home', 'status', 'clients', 'device', 'reset', undefined].includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
-  return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary><ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(c.name)}</a></li>`).join('')}</ul></details>`;
+  return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary><ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a></li>`).join('')}<li class="add"><a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a></li></ul></details>`;
 }
 
 export function frame(title, body, ctx = {}) {
   const look = lookOf(ctx.look);
   const lang = Object.hasOwn(LANGS, String(ctx.lang ?? '')) ? ctx.lang : 'en';
-  if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main>${FOOT}</body></html>`;
+  if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main><p class="brand" translate="no">${BRAND}TaxFinanceAI</p>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main>${FOOT}</body></html>`;
   const h = ctx.hero;
   const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${h ? ' big' : ''}"><h1>${h ? h.title : e(title)}</h1>`
     + `${h?.html ?? ''}</div><div class="body">${wrap(body)}</div>${FOOT}</main>`;
@@ -419,10 +426,10 @@ export function frame(title, body, ctx = {}) {
   const tabs = co ? `<nav class="tabs" aria-label="Main pages">${tab(homeHref, 'Home', 'home', ctx.view === 'home')}${TABS.map((k) => MENU.find((m) => m[0] === k))
     .map(([k, name, ic]) => tab(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')}</nav>` : '';
   return `${head(co ? `${title} · ${co.name}` : title, look, lang)}<body${h ? ' class="home-page"' : ''}><div class="shell"><header class="side"><div class="in"><div class="top">`
-    + `<a class="brand" href="${homeHref}" translate="no">${icon('company')}TaxFinanceAI</a>${langsMenu(ctx, lang)}<input type="checkbox" class="vh" id="menu" aria-label="Menu"><label for="menu" class="burger">${icon('menu')}</label></div>`
+    + `<a class="brand" href="${homeHref}" translate="no">${BRAND}TaxFinanceAI</a>${langsMenu(ctx, lang)}<input type="checkbox" class="vh" id="menu" aria-label="Menu"><label for="menu" class="burger">${icon('menu')}</label></div>`
     + companyMenu(ctx)
     + `<nav aria-label="Menu">${item(homeHref, 'Home', 'home', ctx.view === 'home')}`
-    + `${menu}${cpa(`/app/clients${co ? `?company=${co.id}` : ''}`, 'Clients', 'clients', ctx.view === 'clients')}${item(`/app/status${co ? `?company=${co.id}` : ''}`, 'Status', 'status', ctx.view === 'status')}${item('/app/device', 'App and notifications', 'device', ctx.view === 'device')}`
+    + `${menu}${cpa(`/app/clients${co ? `?company=${co.id}` : ''}`, 'Companies and clients', 'clients', ctx.view === 'clients')}${item(`/app/status${co ? `?company=${co.id}` : ''}`, 'Status', 'status', ctx.view === 'status')}${item('/app/device', 'App and notifications', 'device', ctx.view === 'device')}`
     + looksMenu(ctx, look)
     + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
     + `<button class="nav">${icon('signout')}Sign out</button></form></nav></div></header>${main}</div>${tabs}`

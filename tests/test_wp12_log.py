@@ -91,6 +91,11 @@ def test_a_text_with_a_personal_number_or_an_amount_is_refused_and_stored_nowher
     assert super_sql("SELECT (SELECT count(*) FROM tfai_event_log WHERE origin = 'AI'), (SELECT count(*) FROM tfai_requirement)") == before
     has = lambda t: super_sql("SELECT tfai_text_has_sin(%s)", [t])[0][0]  # noqa: E731
     assert has(f"a {FICTITIOUS}.") and not has("046 454 287") and not has("046454286 RT0001") and not has("10464542861")
+    # digits inside a complete id or digest are no number of a person; beside one, a number is still found
+    uid, digest = "3f046454-286a-4b1c-9d2e-5a6b7c8d9e0f", "ab046454286c" + "d" * 52
+    assert not has(uid) and not has(f"file {uid}, revision {digest}.") and not has(f"file:{uid}")
+    assert has(f"{uid} {FICTITIOUS}") and has(f"file {uid}: {FICTITIOUS.replace(' ', '')}") and has(f"{digest},{FICTITIOUS.replace(' ', '-')}")
+    assert has(f"x{uid}")  # not a complete id
 
 
 @pytest.mark.req("AI-033")

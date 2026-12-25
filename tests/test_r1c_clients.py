@@ -16,13 +16,17 @@ import pytest
 from .b19_world import Inst
 from .conftest import TEST_CHANNEL_KEY, synth_email
 from .h2 import MY_DRIVE, fid
-from .test_wp02_intake import CSV, ag, at, bind, company, files, ok, progress, refused, reg_body, register, request_root, report_root
+from .test_wp02_intake import CSV, ag, at, bind, company, files, ok, refused, reg_body, register, request_root, report_root
 from .test_wp09a_backup import binding_of, register_agent
 from .test_wp12_desk import bk_login, year
 from operations import bk_agent_client as sig
 
 T0 = datetime(2026, 12, 18, 15, 0, 0, tzinfo=timezone.utc)
 MAIL = "pat.example@gmail.com"  # of nobody in particular: every address here is made up
+
+
+def progress(w, co, request_id, items=(), **more):
+    return ag(w, "agent_intake_progress", {"company_id": co["cid"], "request_id": request_id, "items": list(items), **more}, company=co["cid"])
 
 
 def sha(text):
@@ -105,14 +109,15 @@ def client(cw):
 # ---------------------------------------------------------------- 1. the account of the client
 def test_the_client_table_refuses_a_wrong_code_an_address_of_somebody_else_and_no_gmail(cw, client):
     a, b = cw["cos"]["A"], cw["cos"]["B"]
-    for bad, code in (({"code": "1F"}, "E-CLIENT-CODE"), ({"code": "A-12"}, "E-CLIENT-CODE"), ({"code": "A123"}, "E-CLIENT-CODE-TAKEN"), ({"code": "F013", "gmail": "pat@example.com"}, "E-CLIENT-GMAIL"),
-                      ({"code": "F013", "gmail": "patexample@googlemail.com"}, "E-CLIENT-GMAIL-TAKEN"), ({"code": "F013", "month_limit": "-1"}, "E-INPUT-NUMBER")):
+    for bad, code in (({"code": "1F"}, "E-CLIENT-CODE"), ({"code": "A_12"}, "E-CLIENT-CODE"), ({"code": "A123"}, "E-CLIENT-CODE-TAKEN"), ({"code": "F013", "gmail": "pat@example.com"}, "E-CLIENT-GMAIL"),
+                      ({"code": "F013", "gmail": "patexample@googlemail.com"}, "E-CLIENT-GMAIL-TAKEN"), ({"code": "F013", "month_limit": "-1"}, "E-CLIENT-HOURS"), ({"month_limit": "745"}, "E-CLIENT-HOURS")):
         assert cpa_no(cw, b, "client_set", **bad) == code, bad
     # the address of the CPA is never the address of a client: they would lose their own access
     cw["inst"].sql("UPDATE auth_user SET email = 'the.cpa@gmail.com' WHERE id = %s", [a["owner"]["id"]])
     assert cpa_no(cw, b, "client_set", code="F013", gmail="thecpa@gmail.com") == "E-CLIENT-GMAIL-OWNER"
     rows = did(cw["inst"].web_call(a["owner"], "client_list"))["clients"]
-    assert [(x["legal_name"], x["code"], x["used"], x["limit"]) for x in rows] == [("CO-A Synthetic", "A123", 1, 5), ("CO-B Synthetic", None, 0, None)]
+    assert [(x["legal_name"], x["code"], x["used"], x["limit"]) for x in rows] == [("CO-A Synthetic", "A123", 0, 5), ("CO-B Synthetic", None, 0, None)]
+    assert [c.get("code") for c in did(cw["inst"].web_call(a["owner"], "company_list"))["companies"]] == ["A123", None]
 
 
 def test_the_client_sees_the_own_company_only(cw, client):
@@ -129,7 +134,7 @@ def test_every_tool_is_closed_to_the_client_unless_it_is_opened_by_name(cw, clie
     a, inst = cw["cos"]["A"], cw["inst"]
     use_of = dict(inst.sql("SELECT name, client_use FROM tfai_tool"))
     assert sorted(n for n, u in use_of.items() if u == "WRITE") == ["device_set", "inbox_recheck", "office_area_set", "todo_answer"]
-    assert not {"company_create", "client_list", "client_set", "decision_confirm", "requirement_list", "task_list", "reset_preview", "year_check", "year_files", "settings_submit"} & {n for n, u in use_of.items() if u != "NO"}
+    assert not {"company_create", "client_list", "client_set", "decision_confirm", "requirement_list", "task_list", "reset_preview", "year_check", "year_files", "settings_submit", "office_area_decide", "year_lock_set"} & {n for n, u in use_of.items() if u != "NO"}
     wrong = []
     for name in sorted(n for n, u in use_of.items() if u == "NO"):
         for p in ({}, {"company_id": a["cid"]}):
@@ -172,15 +177,26 @@ def test_a_client_has_no_ai_connection(cw, client):
 
 def test_the_limit_of_the_month_closes_the_door_until_the_owner_raises_it_or_the_month_ends(cw, client):
     a = cw["cos"]["A"]
-    cpa(cw, a, "client_set", month_limit="2")
-    did(enter(cw, "google-client-a", MAIL)[0])
+    s = enter(cw, "google-client-a", MAIL)[1]
+    cpa(cw, a, "client_set", month_limit="1")
+    for quarter in range(4):  # signing in costs nothing, each quarter hour with a step in it counts once
+        clock(cw, T0 + timedelta(minutes=15 * quarter + 1))
+        did(use(cw, s, "todo_list", a))
+        did(use(cw, s, "inbox_list", a))
+        did(enter(cw, "google-client-a", MAIL)[0])
+    r = cpa(cw, a, "client_set", month_limit="1")
+    assert (float(r["used"]), r["limit"], r["refused"]) == (1.0, 1, 0)
+    clock(cw, T0 + timedelta(minutes=61))
+    assert use(cw, s, "todo_list", a)["code"] == "E-CLIENT-LIMIT"
+    assert use(cw, s, "todo_list", a)["code"] == "E-WEB-SESSION"  # the open session has ended
     r, _ = enter(cw, "google-client-a", MAIL)
-    assert (r["code"], r["used"], r["limit"]) == ("E-CLIENT-LIMIT", 2, 2)
-    did(use(cw, client, "todo_list", a))  # a session that is open may finish its work
-    r = cpa(cw, a, "client_set", month_limit="3")
-    assert (r["used"], r["limit"], r["refused"]) == (2, 3, 1)
-    did(enter(cw, "google-client-a", MAIL)[0])
-    assert enter(cw, "google-client-a", MAIL)[0]["code"] == "E-CLIENT-LIMIT"
+    assert (r["code"], float(r["used"]), r["limit"]) == ("E-CLIENT-LIMIT", 1.0, 1)
+    assert cpa(cw, a, "client_set", month_limit="2")["refused"] == 2
+    r, s = enter(cw, "google-client-a", MAIL)
+    did(r)
+    for quarter in range(4):
+        clock(cw, T0 + timedelta(minutes=15 * quarter + 61))
+        did(use(cw, s, "todo_list", a))
     clock(cw, datetime(2027, 1, 1, 4, 59, tzinfo=timezone.utc))  # still December in Toronto
     assert enter(cw, "google-client-a", MAIL)[0]["code"] == "E-CLIENT-LIMIT"
     clock(cw, datetime(2027, 1, 1, 5, 1, tzinfo=timezone.utc))
@@ -234,18 +250,20 @@ def test_only_an_accepted_file_is_copied_and_a_changed_one_waits_again(cw, clien
     rid, seen = look(cw, a, e1, e2)
     assert {i["state"] for i in seen.values()} == {"HELD"}
     assert refused(register(cw, a, reg_body(cw, a, f1, c1, name="january.csv", request_id=rid))) == "E-INTAKE-NOT-ACCEPTED"
-    ok(progress(cw, a, rid, [e1, e2], run_state="DONE"))
+    ok(progress(cw, a, rid, [e1, e2], run_state="DONE", folders=["2026", "2026/10-Bank-Statement", "2026/25-Tax-Form", "2026/29-CRA-Report"]))
     s = fresh(cw)
     got = did(use(cw, s, "inbox_list", a, year="2026"))
-    assert got["counts"] == {"WAITING": 2, "REJECTED": 0, "ACCEPTED": 0, "TO_COPY": 0} and got["years"] == [2026]
+    assert got["counts"] == {"WAITING": 2, "REJECTED": 0, "CORRECTION": 0, "ACCEPTED": 0, "TO_COPY": 0} and got["years"] == [2026]
+    assert got["folders"] == ["2026", "2026/10-Bank-Statement", "2026/25-Tax-Form", "2026/29-CRA-Report"]  # the empty ones too
     assert [(f["name"], f["folder"], f["state"]) for f in got["files"]] == [("february.csv", "2026/10-Bank-Statement", "WAITING"), ("january.csv", "2026/10-Bank-Statement", "WAITING")]
     # the client cannot decide; the CPA decides on the state that was looked at; a refusal needs its reason
     ref = lambda e: {"file_id": e["file_id"], "revision": e["revision"]}  # noqa: E731
     assert use(cw, s, "inbox_decide", a, decision="ACCEPT", files=[ref(e1)])["code"] == "E-AUTH-ROLE"
     assert cpa_no(cw, a, "inbox_decide", decision="ACCEPT", files=[{**ref(e1), "revision": "another"}]) == "E-INBOX-CHANGED"
     assert cpa_no(cw, a, "inbox_decide", decision="REJECT", files=[ref(e2)]) == "E-INPUT-TEXT"
-    cpa(cw, a, "inbox_decide", decision="ACCEPT", files=[ref(e1)])
-    cpa(cw, a, "inbox_decide", decision="REJECT", files=[ref(e2)], reason="Page 2 is missing")
+    cpa(cw, a, "inbox_decide", decision="ACCEPT", files=[ref(e1)], reason="Complete")
+    assert cpa_no(cw, a, "inbox_decide", decision="CORRECT", files=[ref(e2)]) == "E-INPUT-TEXT"
+    cpa(cw, a, "inbox_decide", decision="CORRECT", files=[ref(e2)], reason="Page 2 is missing")
     todo = did(use(cw, s, "todo_list", a))["open"]
     assert [(t["kind"], t["title"], t["detail"], t["file_id"]) for t in todo] == [("INBOX", "Correct the file in the Inbox: february.csv", "Page 2 is missing", e2["file_id"])]
     # the next run copies the accepted file only, under its standard name
@@ -261,7 +279,8 @@ def test_only_an_accepted_file_is_copied_and_a_changed_one_waits_again(cw, clien
     assert orders() == [("Read the new files of the Processed folder into the database.", 1)]
     r = did(use(cw, s, "inbox_list", a, state="WAITING"))["files"]
     assert [(f["name"], f["changed"]) for f in r] == [("february.csv", True)]
-    assert did(use(cw, s, "processed_list", a, year="2026"))["files"][0]["name"] == "january.csv"
+    done = did(use(cw, s, "processed_list", a, year="2026"))["files"][0]
+    assert (done["name"], done["note"]) == ("january.csv", "Complete") and done["accepted_at"]
     rid, _ = look(cw, a, e1)
     ok(progress(cw, a, rid, [e1], run_state="DONE"))
     assert len(orders()) == 1
@@ -284,7 +303,10 @@ def test_a_to_do_is_answered_by_the_client_and_closed_by_the_cpa_only(cw, client
     t = cpa(cw, a, "todo_add", title="Send the lease", detail="All pages")
     other = cpa(cw, b, "todo_add", title="Of company B")
     assert use(cw, s, "todo_answer", a, todo_id=other["todo_id"], answer="DONE")["code"] == "E-NOT-FOUND"
-    assert use(cw, s, "todo_answer", a, todo_id=t["todo_id"], answer="NOT_DONE")["code"] == "E-INPUT-MISSING"
+    assert use(cw, s, "todo_answer", a, todo_id=t["todo_id"], answer="DECLINED")["code"] == "E-INPUT-MISSING"
+    assert use(cw, s, "todo_answer", a, todo_id=t["todo_id"], answer="LATER", later_on=str(cw["now"].date()))["code"] == "E-TODO-DATE"
+    later = did(use(cw, s, "todo_answer", a, todo_id=t["todo_id"], answer="LATER", later_on=str(cw["now"].date() + timedelta(days=3)), note="The landlord is away"))
+    assert (later["state"], later["later_on"]) == ("POSTPONED", str(cw["now"].date() + timedelta(days=3)))
     assert did(use(cw, s, "todo_answer", a, todo_id=t["todo_id"], answer="DONE", note="In the Inbox"))["state"] == "ANSWERED"
     for tool, p in (("todo_close", {"todo_id": t["todo_id"], "decision": "CLOSE"}), ("todo_add", {"title": "Mine"})):
         assert use(cw, s, tool, a, **p)["code"] == "E-AUTH-ROLE"
@@ -342,9 +364,31 @@ def test_the_client_enters_two_areas_and_the_share_is_worked_out(cw, client):
     a, s = cw["cos"]["A"], fresh(cw)
     assert use(cw, s, "office_area_set", a, business_area="300", total_area="200", unit="SQFT")["code"] == "E-OFFICE-AREA"
     assert use(cw, s, "office_area_set", a, business_area="12,5", total_area="200", unit="SQFT")["code"] == "E-INPUT-NUMBER"
-    did(use(cw, s, "office_area_set", a, business_area="150", total_area="1200", unit="SQFT"))
-    assert cw["inst"].sql("SELECT tfai_cost_setting_on(%s, 'OFFICE', tfai_today()) ->> 'share'", [a["cid"]]) == [("12.5",)]
+    share = lambda: cw["inst"].sql("SELECT tfai_cost_setting_on(%s, 'OFFICE', '2027-06-01') ->> 'share'", [a["cid"]])  # noqa: E731
+    r = did(use(cw, s, "office_area_set", a, business_area="150", total_area="1200", unit="SQFT", fiscal_year=2027, note="Measured again"))
+    assert (r["state"], share()) == ("WAITING", [(None,)])  # nothing is worked out before the CPA said yes
+    assert use(cw, s, "office_area_decide", a, area_id=r["area_id"], decision="CONFIRM")["code"] == "E-AUTH-ROLE"
+    assert cpa_no(cw, a, "office_area_decide", area_id=r["area_id"], decision="REJECT") == "E-INPUT-TEXT"
+    assert cpa(cw, a, "office_area_decide", area_id=r["area_id"], decision="REJECT", note="The plan says 1,250")["state"] == "REJECTED"
+    assert [t["detail"] for t in did(use(cw, s, "todo_list", a))["open"] if t["kind"] == "OFFICE"] == ["The plan says 1,250"]
+    r = did(use(cw, s, "office_area_set", a, business_area="150", total_area="1250", unit="SQFT", fiscal_year=2027))
+    assert [t for t in did(use(cw, s, "todo_list", a))["open"] if t["kind"] == "OFFICE"] == []
+    r = cpa(cw, a, "office_area_decide", area_id=r["area_id"], decision="CORRECT", business_area="156.25", total_area="1250", unit="SQFT", note="By the plan")
+    assert (r["state"], share()) == ("CONFIRMED", [("12.5",)])
+    assert cpa_no(cw, a, "office_area_decide", area_id=r["area_id"], decision="CONFIRM") == "E-NOT-FOUND"
+    assert cw["inst"].sql("SELECT folder, state FROM tfai_output WHERE company_id = %s AND report = 'OFFICE_AREAS'", [a["cid"]]) == [("30-Processed/2027/Office", "REQUESTED")]
     assert use(cw, s, "office_set", a)["code"] == "E-AUTH-ROLE"
+    # the folder is made inside the registered folder Processed, which itself is never made
+    for _ in range(12):
+        n = desk(cw)
+        assert "30-Processed" not in [f["path"] for f in n["folders"]]
+        for f in n["folders"]:
+            if f["path"] == "30-Processed/2027":
+                assert f["parent_id"] == a["roots"]["PROCESSED"]["folder_id"]
+            ok(ag(cw, "agent_desk_ack", {"folders": [{**{k: f[k] for k in ("company_id", "path", "parent_id") if k in f}, "folder_id": f.get("folder_id") or fid("made")}]}, when=cw["now"]))
+        if not n["folders"]:
+            break
+    assert (n["output"] or {}).get("path") == "30-Processed/2027/Office"
 
 
 def test_company_reports_and_tax_forms_are_ordered_by_two_separate_commands(cw, client):
@@ -368,6 +412,43 @@ def test_the_checks_of_a_year_are_kept_with_their_day_and_only_the_cpa_runs_them
     got = did(use(cw, s, "check_list", a, what="CRA", fiscal_year=2027))
     assert got["check"]["gaps"] == [{"code": "NO_FILED_RETURN", "year": 2027}, {"code": "NO_ASSESSMENT", "year": 2027}] and len(got["checks"]) == 1
     assert cpa(cw, cw["cos"]["B"], "check_list")["check"] is None
+
+
+def test_a_year_is_locked_only_after_the_return_is_filed_and_the_notice_is_reviewed(cw, client):
+    a, inst = cw["cos"]["A"], cw["inst"]
+    clock(cw, datetime(2028, 9, 1, 15, 0, tzinfo=timezone.utc))
+    s = fresh(cw)
+    try:
+        assert use(cw, s, "year_lock_set", a, act="LOCK", fiscal_year=2027)["code"] == "E-AUTH-ROLE"
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-LOCK-NOT-FILED"
+        row = lambda kind, **v: cpa(cw, a, "register_set", entries=[{"kind": kind, "values": v}])  # noqa: E731
+        row("RETURN", type="T2", year="2027", state="FILED_BY_CPA", filed="2028-05-01")
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-LOCK-NO-NOTICE"
+        end = str(inst.sql("SELECT end_date FROM tfai_fiscal_period WHERE company_id = %s AND extract(year FROM end_date) = 2027 AND status <> 'WITHDRAWN'", [a["cid"]])[0][0])
+        cpa(cw, a, "year_check", what="CRA", fiscal_year=2027)  # before the notice: no review of it
+        clock(cw, datetime(2028, 9, 1, 16, 0, tzinfo=timezone.utc))
+        row("CRA", account="INCOME_TAX", what="ASSESSMENT", day="2028-08-20", amount="0.00", period_end=end)
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-LOCK-NOT-REVIEWED"
+        clock(cw, datetime(2028, 9, 1, 17, 0, tzinfo=timezone.utc))
+        cpa(cw, a, "year_check", what="CRA", fiscal_year=2027)
+        got = cpa(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027)
+        assert (got["locked"], got["ready"], got["history"][0]["act"]) == (True, True, "LOCK")
+        # nothing of the year is added or changed any more, whoever asks; what the CRA sends later is still recorded
+        s = fresh(cw)
+        assert use(cw, s, "office_area_set", a, business_area="1", total_area="2", unit="SQM", fiscal_year=2027)["code"] == "E-YEAR-LOCKED"
+        assert cpa_no(cw, a, "office_area_set", business_area="1", total_area="2", unit="SQM", fiscal_year=2027) == "E-YEAR-LOCKED"
+        paid = lambda day: {"entries": [{"kind": "DIVIDEND", "values": {"declared": day, "recipient": "Pat Example", "amount": "10.00"}}]}  # noqa: E731
+        assert cpa_no(cw, a, "register_set", **paid("2027-05-31")) == "E-YEAR-LOCKED"
+        cpa(cw, a, "register_set", **paid("2027-06-01"))  # the first day of the next year
+        row("CRA", account="INCOME_TAX", what="REASSESSMENT", day="2028-08-30", amount="5.00", period_end=end)
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-YEAR-LOCKED"
+        assert cpa_no(cw, a, "year_lock_set", act="UNLOCK", fiscal_year=2027) == "E-INPUT-TEXT"
+        assert cpa(cw, a, "year_lock_set", act="UNLOCK", fiscal_year=2027, note="Reassessed by the CRA")["locked"] is False
+        cpa(cw, a, "office_area_set", business_area="1", total_area="2", unit="SQM", fiscal_year=2027)
+        assert "Reassessed by the CRA" in json.dumps(cpa(cw, a, "log_list"))
+        assert [x["act"] for x in did(use(cw, fresh(cw), "year_lock_list", a, fiscal_year=2027))["years"][0]["history"]] == ["UNLOCK", "LOCK"]
+    finally:
+        clock(cw, T0)
 
 
 # ---------------------------------------------------------------- 6. notifications on the user's own devices

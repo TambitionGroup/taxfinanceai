@@ -1,9 +1,9 @@
--- Reverse of two_role_base.sql, two_role_inbox.sql, two_role_run.sql, two_role_ledger.sql, two_role_check.sql, two_role_push.sql and two_role_out.sql: the other functions as they were at schema head 61.
+-- Reverse of two_role_base.sql, two_role_inbox.sql, two_role_run.sql, two_role_ledger.sql, two_role_check.sql, two_role_push.sql, two_role_lock.sql and two_role_out.sql: the other functions as they were at schema head 61.
 -- The client table, the decisions of the CPA and the to-dos are history of the companies: with one of them the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_client) OR EXISTS (SELECT 1 FROM public.tfai_client_todo) OR EXISTS (SELECT 1 FROM public.tfai_invoice_mark) OR EXISTS (SELECT 1 FROM public.tfai_client_delivery) OR EXISTS (SELECT 1 FROM public.tfai_year_check) OR EXISTS (SELECT 1 FROM public.tfai_ledger_mark)
+  IF EXISTS (SELECT 1 FROM public.tfai_client) OR EXISTS (SELECT 1 FROM public.tfai_client_todo) OR EXISTS (SELECT 1 FROM public.tfai_invoice_mark) OR EXISTS (SELECT 1 FROM public.tfai_client_delivery) OR EXISTS (SELECT 1 FROM public.tfai_year_check) OR EXISTS (SELECT 1 FROM public.tfai_ledger_mark) OR EXISTS (SELECT 1 FROM public.tfai_office_area) OR EXISTS (SELECT 1 FROM public.tfai_year_lock)
      OR EXISTS (SELECT 1 FROM public.tfai_inbox_file f WHERE f.decided_at IS NOT NULL) OR EXISTS (SELECT 1 FROM public.auth_user u WHERE u.username LIKE 'client:%')
      OR EXISTS (SELECT 1 FROM public.tfai_user_decision d JOIN public.tfai_user_decision_tool k ON k.tool = d.tool WHERE k.delivered_by = 'TWO-ROLE') THEN
     RAISE EXCEPTION 'E-CLIENT-HISTORY: clients, to-dos or decisions on files and invoices exist; the migration of the two kinds of users is not reversed';
@@ -13,8 +13,19 @@ $guard$;
 UPDATE public.tfai_intake_item SET state = 'FAILED', error_code = 'E-INTAKE-NOT-ACCEPTED' WHERE state = 'HELD';
 RESET ROLE;
 DELETE FROM public.tfai_user_decision_tool WHERE delivered_by = 'TWO-ROLE';
-DELETE FROM public.tfai_tool WHERE name = ANY ('{client_list,device_set,client_set,inbox_list,inbox_decide,inbox_recheck,processed_list,todo_list,todo_answer,todo_add,todo_close,invoice_documents,invoice_mark,office_area_set,year_files,year_check,check_list,ledger_papers,ledger_mark}'::text[]);
+DELETE FROM public.tfai_tool WHERE name = ANY ('{client_list,device_set,client_set,inbox_list,inbox_decide,inbox_recheck,processed_list,todo_list,todo_answer,todo_add,todo_close,invoice_documents,invoice_mark,office_area_set,office_area_list,office_area_decide,year_lock_list,year_lock_set,year_files,year_check,check_list,ledger_papers,ledger_mark}'::text[]);
 DROP TRIGGER tfai_client_gone ON public.tfai_client;
+DROP TRIGGER tfai_year_lock ON public.tfai_office_area;
+DROP TRIGGER tfai_year_lock ON public.tfai_invoice_mark;
+DROP TRIGGER tfai_year_lock_reopen ON public.tfai_pay_line;
+DO $trg$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['tfai_supplier_document', 'tfai_customer_invoice', 'tfai_statement', 'tfai_ledger_report', 'tfai_ledger_snapshot', 'tfai_manual_record', 'tfai_mileage_report', 'tfai_gst_return', 'tfai_cpa_adjustment', 'tfai_cost_setting', 'tfai_pay_period', 'tfai_gst_event', 'tfai_line_class', 'tfai_line_fx', 'tfai_pay_amount', 'tfai_timesheet', 'tfai_register_entry', 'tfai_pay_line', 'tfai_fiscal_period'] LOOP
+    EXECUTE format('DROP TRIGGER tfai_year_lock ON public.%I', t);
+  END LOOP;
+END
+$trg$;
 
 DROP FUNCTION tfai_bk.push_step(jsonb, jsonb);
 
@@ -37,25 +48,33 @@ $a$  IF NEW.actor_user_id IS NOT NULL AND NEW.action NOT LIKE 'CLIENT\_SIGNED%' 
   IF NEW.action LIKE 'RESET\_%' OR$a$,
 $a$  IF NEW.action LIKE 'RESET\_%' OR$a$],
     ['public.tfai_log_rule(text, jsonb)',
-$a$      ('CLIENT_SET', 'EVENT', false, 'Client table: code ' || coalesce(d ->> 'code', '') || coalesce(', address ' || (d ->> 'gmail'), '') || coalesce(', sign-in ' || CASE d ->> 'state' WHEN 'ACTIVE' THEN 'open' WHEN 'DISABLED' THEN 'closed' END, '') || ', limit ' || coalesce(d ->> 'limit', 'none') || '.'),
+$a$      ('CLIENT_SET', 'EVENT', false, 'Client table: company ' || coalesce(d ->> 'code', '') || coalesce(', address ' || (d ->> 'gmail'), '') || coalesce(', sign-in ' || CASE d ->> 'state' WHEN 'ACTIVE' THEN 'open' WHEN 'DISABLED' THEN 'closed' END, '') || ', hours per month ' || coalesce(d ->> 'limit', 'without a limit') || '.'),
+      ('COMPANY_CODE_SET', 'EVENT', false, 'Company code set: ' || coalesce(d ->> 'code', '') || '.'),
       ('CLIENT_LINKED', 'EVENT', false, 'The client signed in with this Google account for the first time.'),
-      ('CLIENT_SIGNED_IN', 'EVENT', false, 'The client signed in (' || coalesce(d ->> 'used', '') || coalesce(' of ' || (d ->> 'limit'), '') || ' this month).'),
-      ('CLIENT_LIMIT_REACHED', 'EVENT', false, 'The client reached the limit of the month (' || coalesce(d ->> 'limit', '') || ') and cannot sign in.'),
+      ('CLIENT_SIGNED_IN', 'EVENT', false, 'The client signed in (' || coalesce(d ->> 'used', '') || coalesce(' of ' || (d ->> 'limit'), '') || ' hours used this month).'),
+      ('CLIENT_LIMIT_REACHED', 'EVENT', false, 'The client used the hours of the month (' || coalesce(d ->> 'limit', '') || ') and is signed out until the limit is raised or the next month begins.'),
       ('CLIENT_TODO_ADDED', 'EVENT', false, 'New to-do for the client: ' || coalesce(d ->> 'title', '') || '.'),
-      ('CLIENT_TODO_ANSWERED', 'EVENT', false, 'To-do answered ' || CASE d ->> 'answer' WHEN 'DONE' THEN 'as done' ELSE 'as not done' END || ': ' || coalesce(d ->> 'title', '') || '.'),
+      ('CLIENT_TODO_ANSWERED', 'EVENT', false, 'To-do ' || CASE d ->> 'answer' WHEN 'DONE' THEN 'answered as done' WHEN 'DECLINED' THEN 'declined' ELSE 'postponed to ' || coalesce(d ->> 'later_on', '') END || ': ' || coalesce(d ->> 'title', '') || '.' || coalesce(' Note: ' || (d ->> 'reason'), '')),
       ('CLIENT_TODO_SENT_BACK', 'EVENT', false, 'The CPA sent a to-do back to the client: ' || coalesce(d ->> 'title', '') || '.'),
       ('CLIENT_TODO_CLOSED', 'EVENT', false, 'To-do closed: ' || coalesce(d ->> 'title', '') || '.'),
       ('CLIENT_MAIL_SENT', 'EVENT', false, 'A reminder was sent to the client by e-mail.'),
       ('CLIENT_SHARE_ADDED', 'EVENT', false, 'The Processed folder is shared with the client, read-only.'),
       ('CLIENT_SHARE_REMOVED', 'EVENT', false, 'The share of the Processed folder with the client was taken back.'),
       ('CLIENT_COPY_MADE', 'EVENT', false, 'Report copied into the Inbox of the client: ' || coalesce(d ->> 'name', '') || '.'),
-      ('INBOX_ACCEPTED', 'EVENT', false, 'The CPA accepted ' || coalesce(d ->> 'files', '0') || ' file(s) of the Inbox: ' || coalesce(d ->> 'names', '') || '.'),
+      ('INBOX_ACCEPTED', 'EVENT', false, 'The CPA accepted ' || coalesce(d ->> 'files', '0') || ' file(s) of the Inbox: ' || coalesce(d ->> 'names', '') || '.' || coalesce(' Note: ' || (d ->> 'reason'), '')),
+      ('INBOX_SENT_BACK', 'EVENT', false, 'The CPA asks for a correction of ' || coalesce(d ->> 'files', '0') || ' file(s) of the Inbox: ' || coalesce(d ->> 'names', '') || '. Reason: ' || coalesce(d ->> 'reason', '')),
       ('INBOX_REJECTED', 'EVENT', false, 'The CPA rejected ' || coalesce(d ->> 'files', '0') || ' file(s) of the Inbox: ' || coalesce(d ->> 'names', '') || '. Reason: ' || coalesce(d ->> 'reason', '')),
       ('INBOX_FILE_CHANGED', 'EVENT', false, 'A file of the Inbox changed after its decision and waits again: ' || coalesce(d ->> 'name', '') || '.'),
       ('INBOX_RECHECK', 'EVENT', false, 'A new look was asked for at a rejected file: ' || coalesce(d ->> 'name', '') || '.'),
       ('INVOICE_MARKED', 'EVENT', true, 'The CPA ' || CASE d ->> 'mark' WHEN 'ACCEPTED' THEN 'accepted' WHEN 'REJECTED' THEN 'rejected' ELSE 'asks for a corrected copy of' END || ' the invoice ' || coalesce(d ->> 'title', '') || '.' || coalesce(' Reason: ' || (d ->> 'reason'), '')),
       ('LEDGER_REPORT_MARKED', 'EVENT', true, 'The CPA ' || CASE d ->> 'mark' WHEN 'ACCEPTED' THEN 'accepted' ELSE 'asks for a correction of' END || ' the ledger report ' || coalesce(d ->> 'kind', '') || ' of ' || coalesce(d ->> 'as_of', '') || '.' || coalesce(' Reason: ' || (d ->> 'reason'), '')),
       ('YEAR_CHECKED', 'EVENT', true, 'Check of the fiscal year ' || coalesce(d ->> 'year', '') || ', ' || CASE d ->> 'what' WHEN 'INVOICES' THEN 'invoices' WHEN 'LEDGER' THEN 'ledger reports' WHEN 'PAYROLL' THEN 'payroll' ELSE 'letters of the CRA' END || ': ' || coalesce(d ->> 'compared', '0') || ' compared, ' || coalesce(d ->> 'open', '0') || ' do not agree, ' || coalesce(d ->> 'not_compared', '0') || ' could not be compared.'),
+      ('OFFICE_AREAS_ENTERED', 'EVENT', true, 'The office areas of the fiscal year ' || coalesce(d ->> 'year', '') || ' were entered and wait for the CPA.'),
+      ('OFFICE_AREAS_CONFIRMED', 'EVENT', true, 'The CPA confirmed the office areas of the fiscal year ' || coalesce(d ->> 'year', '') || '.' || coalesce(' Note: ' || (d ->> 'reason'), '')),
+      ('OFFICE_AREAS_CHANGED', 'EVENT', true, 'The CPA corrected and confirmed the office areas of the fiscal year ' || coalesce(d ->> 'year', '') || '.' || coalesce(' Note: ' || (d ->> 'reason'), '')),
+      ('OFFICE_AREAS_REJECTED', 'EVENT', true, 'The CPA rejected the office areas of the fiscal year ' || coalesce(d ->> 'year', '') || '. Reason: ' || coalesce(d ->> 'reason', '')),
+      ('YEAR_LOCKED', 'EVENT', true, 'The fiscal year ' || coalesce(d ->> 'year', '') || ' was locked: the return is filed and the notice of the CRA is reviewed.' || coalesce(' Note: ' || (d ->> 'reason'), '')),
+      ('YEAR_UNLOCKED', 'EVENT', true, 'The fiscal year ' || coalesce(d ->> 'year', '') || ' was unlocked. Reason: ' || coalesce(d ->> 'reason', '')),
       ('YEAR_FILES_ORDERED', 'EVENT', true, CASE d ->> 'part' WHEN 'TAX' THEN 'The tax forms' ELSE 'The company reports' END || ' of the fiscal year ' || coalesce(d ->> 'year', '') || ' were ordered; ' || coalesce(d ->> 'refused', '0') || ' could not be made.'),
       ('OUTPUT_REQUESTED', 'EVENT', false, 'Report ordered: ' || coalesce(d ->> 'name', '') || '.'),
       ('WORKPAPER_CREATED', 'EVENT', false, 'Working paper started.'),
@@ -78,8 +97,15 @@ $a$      ('INVOICES_ANSWERED', 'EVENT', true,$a$],
     ['public.tfai_home_waits(uuid)',
 $a$         WHERE i.company_id = p_company ORDER BY i.side, i.period_id, i.seq DESC) x WHERE x.n > 0),
     'inbox', (SELECT count(*) FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.gone_at IS NULL AND f.state = 'WAITING'),
+    'areas', (SELECT count(*) FROM public.tfai_office_area a WHERE a.company_id = p_company AND a.state = 'WAITING'),
     'todos', (SELECT jsonb_build_object('open', count(*) FILTER (WHERE t.state = 'OPEN'), 'answered', count(*) FILTER (WHERE t.state = 'ANSWERED')) FROM public.tfai_client_todo t WHERE t.company_id = p_company AND t.state <> 'CLOSED'))$a$,
 $a$         WHERE i.company_id = p_company ORDER BY i.side, i.period_id, i.seq DESC) x WHERE x.n > 0))$a$],
+    ['public.tfai_calendar_step(jsonb, text, jsonb)',
+$a$  IF p_step = 'TICK' THEN
+    PERFORM public.tfai_client_todo_due();
+$a$,
+$a$  IF p_step = 'TICK' THEN
+$a$],
     ['public.tfai_log_list_do(uuid, bigint, jsonb)',
 $a$WHERE x.state = 'OPEN' AND (x.company_id = p_company OR (x.company_id IS NULL AND NOT public.tfai_is_client(p_user))) GROUP$a$,
 $a$WHERE x.state = 'OPEN' AND (x.company_id = p_company OR x.company_id IS NULL) GROUP$a$],
@@ -106,8 +132,38 @@ $a$    WHEN p_table IN ('tfai_membership', 'tfai_client', 'tfai_client_use', 'tf
 $a$    WHEN p_table = 'tfai_membership' AND p_action = 'RESET' THEN 'KEPT'$a$],
     ['public.tfai_reset_confirm_do(jsonb)',
 $a$  -- a deletion is confirmed with the code of the company when it has one, everything else with its legal name
-  IF p ->> 'typed_name' IS DISTINCT FROM coalesce((SELECT c.code FROM public.tfai_client c WHERE r.action = 'DELETE' AND c.company_id = r.subject_company), r.legal_name) THEN$a$,
+  IF p ->> 'typed_name' IS DISTINCT FROM coalesce(CASE WHEN r.action = 'DELETE' THEN public.tfai_company_code(r.subject_company) END, r.legal_name) THEN$a$,
 $a$  IF p ->> 'typed_name' IS DISTINCT FROM r.legal_name THEN$a$],
+    ['public.tfai_text_has_sin(text)',
+$a$BEGIN
+  -- a complete id or digest is no number of a person, whatever digits stand in it
+  p := regexp_replace(p, '(?<![0-9A-Za-z-])([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{64})(?![0-9A-Za-z-])', '#', 'g');
+$a$,
+$a$BEGIN
+$a$],
+    ['public.tfai_tool_company_list(jsonb)',
+$a$'legal_name', c.legal_name, 'code', public.tfai_company_code(c.id),$a$,
+$a$'legal_name', c.legal_name,$a$],
+    ['public.tfai_agent_setup(uuid, jsonb)',
+$a$public.tfai_setup_name(public.tfai_company_code(v_cid))$a$,
+$a$public.tfai_setup_name((public.tfai_settings_accepted(v_cid)).content -> 'profile' ->> 'F-012')$a$],
+    ['public.tfai_desk_folders(uuid[], text)',
+$a$    ELSIF w.up = '30-Processed' THEN
+      v_parent := (SELECT d.folder_id FROM public.tfai_drive_root d WHERE d.company_id = w.cid AND d.role = 'PROCESSED' AND d.valid_to IS NULL);
+    ELSE
+      SELECT x.folder_id INTO v_parent$a$,
+$a$    ELSE
+      SELECT x.folder_id INTO v_parent$a$],
+    ['public.tfai_desk_folders(uuid[], text)',
+$a$    CONTINUE WHEN w.path = '30-Processed';  -- the registered folder: it is there already
+    IF w.up IS NULL THEN
+$a$,
+$a$    IF w.up IS NULL THEN
+$a$],
+    ['public.tfai_output_kinds()',
+$a$('PAYSLIP', '', 'Pay slip', '30-Processed/YYYY/Payroll', '{PDF}', 'EVENT', ''),
+    ('OFFICE_AREAS', '', 'Office areas', '30-Processed/YYYY/Office', '{PDF}', 'EVENT', ''),$a$,
+$a$('PAYSLIP', '', 'Pay slip', '50-Corp-Reports/YYYY/Payroll', '{PDF}', 'EVENT', ''),$a$],
     ['public.tfai_cpa_documents(uuid, public.tfai_fiscal_period)',
 $a$FROM public.tfai_customer_invoice x WHERE x.company_id = p_company AND x.issue_date BETWEEN v_from AND v_to AND NOT public.tfai_invoice_out(p_company, x.source_id)$a$,
 $a$FROM public.tfai_customer_invoice x WHERE x.company_id = p_company AND x.issue_date BETWEEN v_from AND v_to$a$],
@@ -143,8 +199,18 @@ $a$'Event Log ' || to_char(e.event_at AT TIME ZONE 'America/Toronto', 'YYYY')$a$
     ['public.tfai_intake_args_ok(text, text)',
 $a$ARRAY['folders', 'notes', 'output', 'job'] END;$a$,
 $a$ARRAY['folders', 'notes', 'output'] END;$a$],
+    ['public.tfai_intake_args_ok(text, text)',
+$a$jsonb_array_length(b -> 'items') <= 500))
+       AND (NOT b ? 'folders' OR (jsonb_typeof(b -> 'folders') = 'array' AND jsonb_array_length(b -> 'folders') <= 500
+            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b -> 'folders') x WHERE jsonb_typeof(x) <> 'string' OR length(x #>> '{}') > 2000)))
+$a$,
+$a$jsonb_array_length(b -> 'items') <= 500))
+$a$],
+    ['public.tfai_intake_args_ok(text, text)',
+$a$ARRAY['company_id', 'request_id', 'items', 'run_state', 'folders']$a$,
+$a$ARRAY['company_id', 'request_id', 'items', 'run_state']$a$],
     ['public.tfai_desk_ack_ok(jsonb)',
-$a$60-Daily-Logs/Event Log [0-9]{4}( [A-Za-z0-9 ]{1,60})?)$'$a$,
+$a$60-Daily-Logs/Event Log [0-9]{4}( [A-Za-z0-9 -]{1,60})?)$'$a$,
 $a$60-Daily-Logs/Event Log [0-9]{4})$'$a$],
     ['public.tfai_desk_ack_ok(jsonb)',
 $a$  IF b ? 'job' THEN RETURN public.tfai_client_job_ok(b -> 'job'); END IF;
@@ -195,6 +261,7 @@ $a$  PERFORM pg_advisory_xact_lock(hashtextextended('tfai-intake-file:' || v_cid
 $a$],
     ['public.tfai_agent_intake_progress(uuid, jsonb)',
 $a$  ELSIF b ->> 'run_state' = 'DONE' THEN
+    IF b ? 'folders' AND r.scope = 'INBOX' THEN PERFORM public.tfai_inbox_folders(v_cid, b -> 'folders'); END IF;
     PERFORM public.tfai_inbox_end(r.id);
     PERFORM public.tfai_inbox_order_reading(v_cid);
 $a$,
@@ -234,14 +301,14 @@ $a$('form tax', 'TAX_SLIP'), ('slip tax', 'TAX_SLIP'),
 $a$('form tax', 'TAX_SLIP'), ('slip tax', 'TAX_SLIP')) k(name, kind)$a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'code', 'E-WEB-SESSION'); END IF;
-  IF public.tfai_is_client(s.user_id) THEN PERFORM public.tfai_client_count(s.user_id); END IF;
+  IF public.tfai_is_client(s.user_id) AND NOT public.tfai_client_count(s.user_id) THEN RETURN jsonb_build_object('ok', false, 'code', 'E-CLIENT-LIMIT'); END IF;
 $a$,
 $a$  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'code', 'E-WEB-SESSION'); END IF;
 $a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$'skill_template_list', 'instructions_get',
                                   'client_list', 'device_set', 'client_set', 'inbox_list', 'inbox_decide', 'inbox_recheck', 'processed_list', 'todo_list', 'todo_answer', 'todo_add', 'todo_close',
-                                  'invoice_documents', 'invoice_mark', 'office_area_set', 'year_files', 'year_check', 'check_list', 'ledger_papers', 'ledger_mark', 'company_create', 'drive_root_request', 'log_list') THEN$a$,
+                                  'invoice_documents', 'invoice_mark', 'office_area_set', 'office_area_list', 'office_area_decide', 'year_lock_list', 'year_lock_set', 'year_files', 'year_check', 'check_list', 'ledger_papers', 'ledger_mark', 'company_create', 'drive_root_request', 'log_list') THEN$a$,
 $a$'skill_template_list', 'instructions_get') THEN$a$],
     ['public.tfai_api_signin_bound(jsonb, text, text, text)',
 $a$BEGIN
@@ -319,6 +386,10 @@ DROP FUNCTION
   public.tfai_tool_check_list(jsonb),
   public.tfai_tool_year_check(jsonb),
   public.tfai_tool_year_files(jsonb),
+  public.tfai_tool_year_lock_set(jsonb),
+  public.tfai_tool_year_lock_list(jsonb),
+  public.tfai_tool_office_area_decide(jsonb),
+  public.tfai_tool_office_area_list(jsonb),
   public.tfai_tool_office_area_set(jsonb),
   public.tfai_tool_invoice_mark(jsonb),
   public.tfai_tool_invoice_documents(jsonb),
@@ -334,6 +405,12 @@ DROP FUNCTION
   public.tfai_tool_device_set(jsonb),
   public.tfai_tool_client_list(jsonb),
   public.tfai_decision_subject_year_files(uuid, jsonb),
+  public.tfai_decision_subject_year_lock(uuid, jsonb),
+  public.tfai_year_lock_set_do(uuid, bigint, jsonb),
+  public.tfai_year_lock_list_do(uuid, bigint, jsonb),
+  public.tfai_year_lock_json(uuid, public.tfai_fiscal_period),
+  public.tfai_year_lock_row(),
+  public.tfai_year_locked(uuid, date),
   public.tfai_push_step(jsonb, jsonb),
   public.tfai_push_news(bigint),
   public.tfai_push_set_do(bigint, jsonb),
@@ -362,7 +439,14 @@ DROP FUNCTION
   public.tfai_client_unshare(),
   public.tfai_client_copies(uuid),
   public.tfai_year_files_do(uuid, bigint, jsonb),
+  public.tfai_decision_subject_office_area(uuid, jsonb),
+  public.tfai_office_area_decide_do(uuid, bigint, jsonb),
   public.tfai_office_area_set_do(uuid, bigint, jsonb),
+  public.tfai_office_area_use(public.tfai_office_area, bigint),
+  public.tfai_office_area_spec(public.tfai_office_area),
+  public.tfai_office_area_figures(jsonb),
+  public.tfai_office_area_list_do(uuid, bigint, jsonb),
+  public.tfai_office_area_json(public.tfai_office_area),
   public.tfai_decision_subject_invoice_mark(uuid, jsonb),
   public.tfai_invoice_mark_do(uuid, bigint, jsonb),
   public.tfai_invoice_documents_do(uuid, bigint, jsonb),
@@ -377,6 +461,7 @@ DROP FUNCTION
   public.tfai_inbox_copy_name(uuid, text, text),
   public.tfai_inbox_order_reading(uuid),
   public.tfai_inbox_end(uuid),
+  public.tfai_inbox_folders(uuid, jsonb),
   public.tfai_inbox_require(uuid, text, text),
   public.tfai_inbox_receipt(uuid, text, text),
   public.tfai_inbox_see(uuid, text, text, text, text, boolean),
@@ -387,32 +472,40 @@ DROP FUNCTION
   public.tfai_client_todo_get(uuid, jsonb),
   public.tfai_todo_list_do(uuid, bigint, jsonb),
   public.tfai_client_todo_json(public.tfai_client_todo),
+  public.tfai_client_todo_due(),
   public.tfai_client_todo_settle(uuid, bigint, text, text),
   public.tfai_client_todo_put(uuid, bigint, text, text, text, text),
   public.tfai_client_mail_queue(uuid),
   public.tfai_decision_subject_client(uuid, jsonb),
   public.tfai_client_set_do(uuid, bigint, jsonb),
+  public.tfai_company_code_set(uuid, bigint, text),
   public.tfai_client_list_do(bigint),
   public.tfai_client_json(uuid),
   public.tfai_client_count(bigint),
   public.tfai_client_admit(bigint),
+  public.tfai_client_refuse(public.tfai_client, public.tfai_client_use),
+  public.tfai_client_same_quarter(timestamptz),
   public.tfai_client_link(text, text),
   public.tfai_client_gone(),
   public.tfai_client_close_account(bigint),
   public.tfai_client_month(),
+  public.tfai_company_code(uuid),
   public.tfai_gmail_key(text),
   public.tfai_is_client_subject(text, text),
   public.tfai_is_client(bigint);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
-DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_push_device,tfai_year_check,tfai_ledger_mark,tfai_client_mail,tfai_client_share,tfai_client_delivery,tfai_client_copy,tfai_client_todo,tfai_invoice_mark,tfai_inbox_file,tfai_client_use,tfai_client}'::text[]);
-DROP TABLE public.tfai_push_device, public.tfai_year_check, public.tfai_ledger_mark, public.tfai_client_mail, public.tfai_client_share, public.tfai_client_delivery, public.tfai_client_copy, public.tfai_client_todo, public.tfai_invoice_mark, public.tfai_inbox_file, public.tfai_client_use, public.tfai_client;
+DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_push_device,tfai_year_check,tfai_ledger_mark,tfai_client_mail,tfai_client_share,tfai_client_delivery,tfai_client_copy,tfai_client_todo,tfai_invoice_mark,tfai_year_lock,tfai_office_area,tfai_inbox_folder,tfai_inbox_file,tfai_client_use,tfai_client}'::text[]);
+DROP TABLE public.tfai_push_device, public.tfai_year_check, public.tfai_ledger_mark, public.tfai_client_mail, public.tfai_client_share, public.tfai_client_delivery, public.tfai_client_copy, public.tfai_client_todo, public.tfai_invoice_mark, public.tfai_year_lock, public.tfai_office_area, public.tfai_inbox_folder, public.tfai_inbox_file, public.tfai_client_use, public.tfai_client;
 ALTER TABLE public.tfai_tool DROP COLUMN client_use;
 ALTER TABLE public.tfai_call_verified DROP COLUMN tool;
 ALTER TABLE public.tfai_intake_item DROP CONSTRAINT tfai_intake_item_state_check;
 ALTER TABLE public.tfai_intake_item ADD CONSTRAINT tfai_intake_item_state_check CHECK (state IN ('PENDING', 'DONE', 'FAILED', 'SKIPPED_REGISTERED'));
 REVOKE INSERT (username, email, password, first_name, last_name, is_active, is_staff, is_superuser, date_joined) ON public.auth_user FROM tfai_svc;
 REVOKE UPDATE (revoked_at) ON public.tfai_web_session FROM tfai_svc;
+DROP POLICY tfai_company_key_svc_code ON public.tfai_company_key;
+REVOKE ALL ON public.tfai_company_key FROM tfai_svc;
+REVOKE UPDATE (value) ON public.tfai_company_key FROM tfai_svc;
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 61;
 UPDATE public.tfai_instance SET schema_head = 61;
