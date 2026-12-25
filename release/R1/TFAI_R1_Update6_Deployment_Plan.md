@@ -113,7 +113,8 @@ The full list is section 9 of the design. The ones that matter most in use:
 | 2026-12-25 22:26 | Production authorization (gate Y-6) | The Owner, on the decision card in the project thread |
 | 2026-12-25 22:29 | The Owner ran the script: "the daily run of the calendar is set", then `U6_OK 2026-12-25T22:29:30Z` | The last two lines of its output, reported by the Owner |
 | 2026-12-25, after 22:30 | Read-only check through the connector, with the tools of update 5: both companies ACTIVE; the three accounts and all 199 registered files present, 198 of them verified and the one refused file still refused | The builder. This is builder evidence, not an acceptance |
+| 2026-12-25 22:36 | Step 7, in part: the Owner ran `tfaiIntakeSetup` in Google Apps Script: outcome `SETUP`, web app deployed and registered. The new version of the deployment is not confirmed yet. The log does not show which version of the files runs | The log, reported by the Owner |
 
 Production is `e3562a6`, schema head 62: **Deployed, not accepted.** The retained branch is `pre-r1-update-6`.
 
-Open: steps 7 to 9 and part B.
+Open: the rest of step 7, steps 8 and 9, and part B.
