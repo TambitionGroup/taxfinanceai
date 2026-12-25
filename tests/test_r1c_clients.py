@@ -1,0 +1,409 @@
+"""TFAI-DEC-R1C-001, K3: the two kinds of users (the Owner, who is the CPA, and one client per company), the acceptance of the files
+of the Inbox, the to-dos of the client, the word of the CPA on an invoice, the reports of a year in two parts, and the checks of a whole
+fiscal year (schema head 62). The client signs in as the Worker signs them in (tfai_web_session_open with the address Google proved)
+and calls as the web app calls (tfai_web_call). The agent is signed as K4 signs. Isolated synthetic instances; synthetic data only."""
+import hashlib
+import hmac
+import json
+import secrets
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import psycopg
+import pytest
+
+from .b19_world import Inst
+from .conftest import TEST_CHANNEL_KEY, synth_email
+from .h2 import MY_DRIVE, fid
+from .test_wp02_intake import CSV, ag, at, bind, company, files, ok, progress, refused, reg_body, register, request_root, report_root
+from .test_wp09a_backup import binding_of, register_agent
+from .test_wp12_desk import bk_login, year
+from operations import bk_agent_client as sig
+
+T0 = datetime(2026, 12, 18, 15, 0, 0, tzinfo=timezone.utc)
+MAIL = "pat.example@gmail.com"  # of nobody in particular: every address here is made up
+
+
+def sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def enter(w, sub, email):
+    """A sign-in with Google as the Worker reports it: (the answer, the session)."""
+    inst = w["inst"]
+    b = inst.sql("SELECT tfai_op_instance_binding()")[0][0]
+    binding = json.dumps({"instance_uid": b["instance_uid"], "contract_digest": b["contract_digest"], "schema_head_min": b["schema_head"],
+                          "schema_head_max": b["schema_head"], "deploy_epoch": b["deploy_epoch"], "data_class": b["data_class"]})
+    token = secrets.token_urlsafe(32)
+    with psycopg.connect(inst.app_dsn(), autocommit=True) as c:
+        r = c.execute("SELECT tfai_web_session_open(%s::jsonb, %s, %s, %s, %s)", [binding, sha(sub), sha(token), sha(sha(f"csrf:{token}")), email]).fetchone()[0]
+    return r, {"binding": binding, "token": sha(token), "raw": token}
+
+
+def use(w, s, tool, co=None, **p):
+    """One call of the web app in session ``s``."""
+    body = dict(p, **({"company_id": co["cid"]} if co else {}))
+    with psycopg.connect(w["inst"].app_dsn(), autocommit=True) as c:
+        return c.execute("SELECT tfai_web_call(%s::jsonb, %s, %s, %s::jsonb)", [s["binding"], s["token"], tool, json.dumps(body, default=str)]).fetchone()[0]
+
+
+def did(r):
+    assert r.get("ok") is True, r
+    return r
+
+
+def cpa(w, co, tool, **p):
+    return did(w["inst"].web_call(co["owner"], tool, company_id=co["cid"], **p))
+
+
+def cpa_no(w, co, tool, **p):
+    r = w["inst"].web_call(co["owner"], tool, company_id=co["cid"], **p)
+    assert r.get("ok") is False, (tool, r)
+    return r["code"]
+
+
+def clock(w, when):
+    w["now"] = when
+    at(w["inst"], when)
+
+
+@pytest.fixture(scope="module")
+def cw(tmp_path_factory, bootstrapped):
+    tmp = tmp_path_factory.mktemp("r1c")
+    inst = Inst("r1c", tmp).install()  # the functions as delivered: nothing of the Inbox is accepted beforehand
+    pw = tmp / "first.pw"
+    pw.write_text(uuid.uuid4().hex)
+    inst.manage("tfai_bootstrap", "--email", synth_email("first-r1c"), "--password-file", str(pw))
+    w = {"inst": inst, "cred": sig.parse_code(register_agent(inst, "k4-r1c", authority=False)), "binding": binding_of(inst), "main": fid("main"), "cos": {}, "now": T0}
+    clock(w, T0)
+    a = w["cos"]["A"] = company(inst, "A")
+    b = w["cos"]["B"] = {"name": "B", "owner": a["owner"], "roots": {}, "cid": inst.ok(a["owner"], "company_create", legal_name="CO-B Synthetic")["company_id"]}
+    for co in (a, b):
+        year(w, co, 2027)
+        bind(w, co)
+        co["home"] = fid("home")
+        for role in ("INBOX", "PROCESSED"):
+            rid, folder, _ = request_root(w, co, role)
+            chain = [co["home"], w["main"], MY_DRIVE]
+            res = ok(report_root(w, co, rid, chain))
+            co["roots"][role] = {"folder_id": folder, "chain": chain, "version": res["root_version"]}
+    yield w
+
+
+@pytest.fixture(scope="module")
+def client(cw):
+    """The client of company A, signed in once."""
+    a = cw["cos"]["A"]
+    r = cpa(cw, a, "client_set", code="a123", gmail=MAIL, month_limit="5")
+    assert (r["code"], r["gmail"], r["state"], r["linked"], r["used"], r["limit"]) == ("A123", MAIL, "ACTIVE", False, 0, 5)
+    r, s = enter(cw, "google-client-a", "Pat.Example+books@gmail.com")  # the same mailbox, written another way
+    did(r)
+    return s
+
+
+# ---------------------------------------------------------------- 1. the account of the client
+def test_the_client_table_refuses_a_wrong_code_an_address_of_somebody_else_and_no_gmail(cw, client):
+    a, b = cw["cos"]["A"], cw["cos"]["B"]
+    for bad, code in (({"code": "1F"}, "E-CLIENT-CODE"), ({"code": "A-12"}, "E-CLIENT-CODE"), ({"code": "A123"}, "E-CLIENT-CODE-TAKEN"), ({"code": "F013", "gmail": "pat@example.com"}, "E-CLIENT-GMAIL"),
+                      ({"code": "F013", "gmail": "patexample@googlemail.com"}, "E-CLIENT-GMAIL-TAKEN"), ({"code": "F013", "month_limit": "-1"}, "E-INPUT-NUMBER")):
+        assert cpa_no(cw, b, "client_set", **bad) == code, bad
+    # the address of the CPA is never the address of a client: they would lose their own access
+    cw["inst"].sql("UPDATE auth_user SET email = 'the.cpa@gmail.com' WHERE id = %s", [a["owner"]["id"]])
+    assert cpa_no(cw, b, "client_set", code="F013", gmail="thecpa@gmail.com") == "E-CLIENT-GMAIL-OWNER"
+    rows = did(cw["inst"].web_call(a["owner"], "client_list"))["clients"]
+    assert [(x["legal_name"], x["code"], x["used"], x["limit"]) for x in rows] == [("CO-A Synthetic", "A123", 1, 5), ("CO-B Synthetic", None, 0, None)]
+
+
+def test_the_client_sees_the_own_company_only(cw, client):
+    a, b = cw["cos"]["A"], cw["cos"]["B"]
+    seen = did(use(cw, client, "company_list"))["companies"]
+    assert [c["company_id"] for c in seen] == [a["cid"]]
+    for tool in ("inbox_list", "todo_list", "settings_get", "processed_list", "check_list", "invoice_documents", "output_list"):
+        assert use(cw, client, tool, a).get("ok") is True, tool
+        assert use(cw, client, tool, b)["code"] == "E-NOT-FOUND", tool
+
+
+def test_every_tool_is_closed_to_the_client_unless_it_is_opened_by_name(cw, client):
+    """The list itself: a new tool is closed until somebody opens it, and what a client changes is three things, and its own device."""
+    a, inst = cw["cos"]["A"], cw["inst"]
+    use_of = dict(inst.sql("SELECT name, client_use FROM tfai_tool"))
+    assert sorted(n for n, u in use_of.items() if u == "WRITE") == ["device_set", "inbox_recheck", "office_area_set", "todo_answer"]
+    assert not {"company_create", "client_list", "client_set", "decision_confirm", "requirement_list", "task_list", "reset_preview", "year_check", "year_files", "settings_submit"} & {n for n, u in use_of.items() if u != "NO"}
+    wrong = []
+    for name in sorted(n for n, u in use_of.items() if u == "NO"):
+        for p in ({}, {"company_id": a["cid"]}):
+            r = use(cw, client, name, **p)
+            if r.get("ok") is not False or r["code"] not in ("E-AUTH-ROLE", "E-UNKNOWN-TOOL"):  # the second: not a tool of the web app at all
+                wrong.append((name, r.get("code")))
+    assert not wrong, wrong
+
+
+def test_the_second_lock_holds_when_the_first_one_is_open(cw, client):
+    """The body of a closed function refuses the client by itself (tfai_call_guard), even inside a call of an open tool."""
+    a, inst = cw["cos"]["A"], cw["inst"]
+    inst.sql("CREATE OR REPLACE FUNCTION tfai_tool_check_list(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS "
+             "'BEGIN PERFORM public.tfai_require(''MANAGE_SETTINGS''); RETURN ''{}''; END'")
+    try:
+        inst.sql("UPDATE tfai_tool SET client_use = 'NO' WHERE name = 'check_list'")
+        assert use(cw, client, "check_list", a)["code"] == "E-AUTH-ROLE"
+    finally:
+        inst.sql("UPDATE tfai_tool SET client_use = 'READ' WHERE name = 'check_list'")
+        inst.sql("CREATE OR REPLACE FUNCTION tfai_tool_check_list(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS "
+                 "'BEGIN PERFORM public.tfai_require(''IMPORT_SOURCES''); RETURN public.tfai_check_list_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END'")
+
+
+def test_a_client_has_no_ai_connection(cw, client):
+    """The MCP entry and its sign-in refuse the account of a client, whatever the tool."""
+    inst = cw["inst"]
+    uid, con = inst.sql("SELECT c.user_id, n.id FROM tfai_client c JOIN tfai_connection n ON n.user_id = c.user_id AND n.revoked_at IS NULL WHERE c.company_id = %s", [cw["cos"]["A"]["cid"]])[0]
+    inst.sql("SELECT tfai_op_channel_key_set(%s::jsonb)", [json.dumps({"key_hex": TEST_CHANNEL_KEY})])
+    ts, nonce = int(time.time()), secrets.token_hex(16)
+    iuid = inst.sql("SELECT instance_uid::text FROM tfai_instance WHERE id = 1")[0][0]
+    text = "|".join(["TFAI-MCP-1", iuid, "claude-client", str(uid), str(con), "company_list", str(ts), nonce])
+    proof = {"client_id": "claude-client", "ts": ts, "nonce": nonce, "mac": hmac.new(bytes.fromhex(TEST_CHANNEL_KEY), text.encode(), hashlib.sha256).hexdigest()}
+    with psycopg.connect(inst.app_dsn(), autocommit=True) as c:
+        r = c.execute("SELECT tfai_api_call_bound(%s::jsonb, 'company_list', %s::jsonb, '{}'::jsonb, %s::jsonb)",
+                      [client["binding"], json.dumps({"user_id": str(uid), "connection_id": str(con)}), json.dumps(proof)]).fetchone()[0]
+        assert (r["ok"], r["code"]) == (False, "E-CLIENT-NO-AI")
+        r = c.execute("SELECT tfai_api_signin_bound(%s::jsonb, 'GOOGLE', %s, '')", [client["binding"], sha("google-client-a")]).fetchone()[0]
+        assert (r["ok"], r["code"]) == (False, "E-CLIENT-NO-AI")
+
+
+def test_the_limit_of_the_month_closes_the_door_until_the_owner_raises_it_or_the_month_ends(cw, client):
+    a = cw["cos"]["A"]
+    cpa(cw, a, "client_set", month_limit="2")
+    did(enter(cw, "google-client-a", MAIL)[0])
+    r, _ = enter(cw, "google-client-a", MAIL)
+    assert (r["code"], r["used"], r["limit"]) == ("E-CLIENT-LIMIT", 2, 2)
+    did(use(cw, client, "todo_list", a))  # a session that is open may finish its work
+    r = cpa(cw, a, "client_set", month_limit="3")
+    assert (r["used"], r["limit"], r["refused"]) == (2, 3, 1)
+    did(enter(cw, "google-client-a", MAIL)[0])
+    assert enter(cw, "google-client-a", MAIL)[0]["code"] == "E-CLIENT-LIMIT"
+    clock(cw, datetime(2027, 1, 1, 4, 59, tzinfo=timezone.utc))  # still December in Toronto
+    assert enter(cw, "google-client-a", MAIL)[0]["code"] == "E-CLIENT-LIMIT"
+    clock(cw, datetime(2027, 1, 1, 5, 1, tzinfo=timezone.utc))
+    did(enter(cw, "google-client-a", MAIL)[0])
+    clock(cw, T0)
+    assert cpa(cw, a, "client_set", month_limit="")["limit"] is None
+
+
+def test_a_stranger_and_a_client_switched_off_do_not_come_in_and_the_records_stay(cw, client):
+    a, inst = cw["cos"]["A"], cw["inst"]
+    assert enter(cw, "google-stranger", "nobody.here@gmail.com")[0]["code"] == "E-SIGNIN-UNBOUND"
+    assert enter(cw, "google-stranger", "")[0]["code"] == "E-SIGNIN-UNBOUND"
+    assert enter(cw, "google-stranger", MAIL)[0]["code"] == "E-CLIENT-BOUND"  # the address now belongs to another Google account
+    did(enter(cw, "google-client-a", MAIL)[0])
+    s = enter(cw, "google-client-a", MAIL)[1]
+    files_before = inst.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s", [a["cid"]])[0][0]
+    assert cpa(cw, a, "client_set", active="false")["state"] == "DISABLED"
+    assert use(cw, s, "todo_list", a)["code"] == "E-WEB-SESSION"  # at once, not at the end of the session
+    assert enter(cw, "google-client-a", MAIL)[0]["code"] == "E-CLIENT-DISABLED"
+    assert inst.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s", [a["cid"]])[0][0] > files_before
+    assert cpa(cw, a, "client_set", active="true")["state"] == "ACTIVE"
+    did(enter(cw, "google-client-a", MAIL)[0])
+
+
+# ---------------------------------------------------------------- 2. the Inbox
+def look(w, co, *items):
+    """A run of the agent over the Inbox: what it is told of each file."""
+    w["inst"].call(co["owner"], "intake_request", company_id=co["cid"])
+    rid = str(w["inst"].sql("SELECT id FROM tfai_intake_request WHERE company_id = %s AND state IN ('REQUESTED', 'RUNNING')", [co["cid"]])[0][0])
+    ok(ag(w, "agent_run_requests", {}, when=w["now"]))
+    r = ok(progress(w, co, rid, items))
+    return rid, {i["file_id"]: i for i in r["items"]}
+
+
+def entry(f, name, folder="2026/10-Bank-Statement"):
+    return {"file_id": f["file_id"], "revision": f["m1"]["head_revision"], "name": name, "folder": folder}
+
+
+def fresh(w):
+    """A session of the client of company A (the clock may have ended the one before)."""
+    r, s = enter(w, "google-client-a", MAIL)
+    did(r)
+    return s
+
+
+def test_only_an_accepted_file_is_copied_and_a_changed_one_waits_again(cw, client):
+    a, inst = cw["cos"]["A"], cw["inst"]
+    f1, c1 = files(cw, a, b"date,amount\n2026-01-02,10.00\n", media=CSV)
+    f2, c2 = files(cw, a, b"date,amount\n2026-02-02,20.00\n", media=CSV)
+    e1, e2 = entry(f1, "january.csv"), entry(f2, "february.csv")
+    rid, seen = look(cw, a, e1, e2)
+    assert {i["state"] for i in seen.values()} == {"HELD"}
+    assert refused(register(cw, a, reg_body(cw, a, f1, c1, name="january.csv", request_id=rid))) == "E-INTAKE-NOT-ACCEPTED"
+    ok(progress(cw, a, rid, [e1, e2], run_state="DONE"))
+    s = fresh(cw)
+    got = did(use(cw, s, "inbox_list", a, year="2026"))
+    assert got["counts"] == {"WAITING": 2, "REJECTED": 0, "ACCEPTED": 0, "TO_COPY": 0} and got["years"] == [2026]
+    assert [(f["name"], f["folder"], f["state"]) for f in got["files"]] == [("february.csv", "2026/10-Bank-Statement", "WAITING"), ("january.csv", "2026/10-Bank-Statement", "WAITING")]
+    # the client cannot decide; the CPA decides on the state that was looked at; a refusal needs its reason
+    ref = lambda e: {"file_id": e["file_id"], "revision": e["revision"]}  # noqa: E731
+    assert use(cw, s, "inbox_decide", a, decision="ACCEPT", files=[ref(e1)])["code"] == "E-AUTH-ROLE"
+    assert cpa_no(cw, a, "inbox_decide", decision="ACCEPT", files=[{**ref(e1), "revision": "another"}]) == "E-INBOX-CHANGED"
+    assert cpa_no(cw, a, "inbox_decide", decision="REJECT", files=[ref(e2)]) == "E-INPUT-TEXT"
+    cpa(cw, a, "inbox_decide", decision="ACCEPT", files=[ref(e1)])
+    cpa(cw, a, "inbox_decide", decision="REJECT", files=[ref(e2)], reason="Page 2 is missing")
+    todo = did(use(cw, s, "todo_list", a))["open"]
+    assert [(t["kind"], t["title"], t["detail"], t["file_id"]) for t in todo] == [("INBOX", "Correct the file in the Inbox: february.csv", "Page 2 is missing", e2["file_id"])]
+    # the next run copies the accepted file only, under its standard name
+    rid, seen = look(cw, a, e1, e2)
+    assert seen[e1["file_id"]]["state"] == "PENDING" and seen[e1["file_id"]]["copy_name"] == "A123_2026_10-Bank-Statement_january.csv" and seen[e2["file_id"]]["state"] == "HELD"
+    assert ok(register(cw, a, reg_body(cw, a, f1, c1, name="january.csv", request_id=rid)))["outcome"] == "REGISTERED"
+    # the client put a better file in the same place: it waits again, and the client asks for a new look
+    f3, c3 = files(cw, a, b"date,amount\n2026-02-02,21.00\n", media=CSV, inbox_id=f2["file_id"], revision="rev-2")
+    cpa(cw, a, "skill_release_activate")
+    ok(progress(cw, a, rid, [e1, entry(f3, "february.csv")], run_state="DONE"))
+    # the same button brings it into the database: what the system cannot read itself is one task of the CPA's AI, once
+    orders = lambda: inst.sql("SELECT purpose, jsonb_array_length(pins -> 'sources') FROM tfai_work_task WHERE company_id = %s", [a["cid"]])  # noqa: E731
+    assert orders() == [("Read the new files of the Processed folder into the database.", 1)]
+    r = did(use(cw, s, "inbox_list", a, state="WAITING"))["files"]
+    assert [(f["name"], f["changed"]) for f in r] == [("february.csv", True)]
+    assert did(use(cw, s, "processed_list", a, year="2026"))["files"][0]["name"] == "january.csv"
+    rid, _ = look(cw, a, e1)
+    ok(progress(cw, a, rid, [e1], run_state="DONE"))
+    assert len(orders()) == 1
+    # company B has none of it
+    assert cpa(cw, cw["cos"]["B"], "inbox_list")["files"] == []
+
+
+def test_every_decision_on_a_file_is_in_the_daily_log_of_the_company(cw, client):
+    a, b = cw["cos"]["A"], cw["cos"]["B"]
+    text = json.dumps(cpa(cw, a, "log_list"))
+    assert "january.csv" in text and "february.csv" in text and "Page 2 is missing" in text
+    assert MAIL not in text and "patexample" not in text  # the address stays out of the log
+    assert "january.csv" not in json.dumps(cpa(cw, b, "log_list"))
+
+
+# ---------------------------------------------------------------- 3. the to-dos
+def test_a_to_do_is_answered_by_the_client_and_closed_by_the_cpa_only(cw, client):
+    a, b = cw["cos"]["A"], cw["cos"]["B"]
+    s = fresh(cw)
+    t = cpa(cw, a, "todo_add", title="Send the lease", detail="All pages")
+    other = cpa(cw, b, "todo_add", title="Of company B")
+    assert use(cw, s, "todo_answer", a, todo_id=other["todo_id"], answer="DONE")["code"] == "E-NOT-FOUND"
+    assert use(cw, s, "todo_answer", a, todo_id=t["todo_id"], answer="NOT_DONE")["code"] == "E-INPUT-MISSING"
+    assert did(use(cw, s, "todo_answer", a, todo_id=t["todo_id"], answer="DONE", note="In the Inbox"))["state"] == "ANSWERED"
+    for tool, p in (("todo_close", {"todo_id": t["todo_id"], "decision": "CLOSE"}), ("todo_add", {"title": "Mine"})):
+        assert use(cw, s, tool, a, **p)["code"] == "E-AUTH-ROLE"
+    back = cpa(cw, a, "todo_close", todo_id=t["todo_id"], decision="BACK", note="Page 3 is missing")
+    assert (back["state"], back["back_note"]) == ("OPEN", "Page 3 is missing")
+    did(use(cw, s, "todo_answer", a, todo_id=t["todo_id"], answer="DONE"))
+    assert cpa(cw, a, "todo_close", todo_id=t["todo_id"], decision="CLOSE")["state"] == "CLOSED"
+    assert use(cw, s, "todo_answer", a, todo_id=t["todo_id"], answer="DONE")["code"] == "E-TODO-CLOSED"
+
+
+def desk(w, **answer):
+    if answer:
+        ok(ag(w, "agent_desk_ack", answer, when=w["now"]))
+    return ok(ag(w, "agent_desk_next", {}, when=w["now"]))
+
+
+def test_the_agent_shares_the_processed_folder_and_sends_one_reminder_for_all_new_to_dos(cw, client):
+    a, inst = cw["cos"]["A"], cw["inst"]
+    jobs = []
+    for _ in range(12):
+        n = desk(cw)
+        for f in n["folders"]:
+            ok(ag(cw, "agent_desk_ack", {"folders": [{**{k: f[k] for k in ("company_id", "path", "parent_id") if k in f}, "folder_id": f.get("folder_id") or fid("made")}]}, when=cw["now"]))
+        j = n.get("job")
+        if not j:
+            if not n["folders"]:
+                break
+            continue
+        jobs.append(j)
+        done = {"kind": j["kind"], "id": j["id"]} | ({"result_id": "perm-1"} if j["kind"] == "SHARE" else {})
+        assert ok(ag(cw, "agent_desk_ack", {"job": done}, when=cw["now"]))
+    assert [j["kind"] for j in jobs] == ["SHARE"], jobs
+    assert (jobs[0]["email"], jobs[0]["folder_id"]) == (MAIL, a["roots"]["PROCESSED"]["folder_id"])
+    cpa(cw, a, "todo_add", title="One more")
+    clock(cw, T0 + timedelta(minutes=30))
+    j = desk(cw)["job"]
+    assert (j["kind"], j["email"], j["todos"]) == ("MAIL", MAIL, 2) and "february" not in json.dumps(j) and "One more" not in json.dumps(j)
+    assert desk(cw, job={"kind": "MAIL", "id": j["id"]}).get("job") is None
+    # another address: the old share is taken back before the new one is made
+    cpa(cw, a, "client_set", gmail="kim.example@gmail.com")
+    j = desk(cw)["job"]
+    assert (j["kind"], j["permission_id"]) == ("UNSHARE", "perm-1")
+    j = desk(cw, job={"kind": "UNSHARE", "id": j["id"]})["job"]
+    assert (j["kind"], j["email"]) == ("SHARE", "kim.example@gmail.com")
+    desk(cw, job={"kind": "SHARE", "id": j["id"], "code": "E-DESK-DRIVE"})
+    assert enter(cw, "google-client-a", MAIL)[0]["ok"] is False  # the earlier person does not come in any more
+    cpa(cw, a, "client_set", gmail=MAIL)
+    did(enter(cw, "google-client-a", MAIL)[0])
+    clock(cw, T0)
+    assert inst.sql("SELECT count(*) FROM tfai_client_mail WHERE company_id = %s AND state = 'SENT'", [a["cid"]]) == [(1,)]
+
+
+# ---------------------------------------------------------------- 4. the office and the year files
+def test_the_client_enters_two_areas_and_the_share_is_worked_out(cw, client):
+    a, s = cw["cos"]["A"], fresh(cw)
+    assert use(cw, s, "office_area_set", a, business_area="300", total_area="200", unit="SQFT")["code"] == "E-OFFICE-AREA"
+    assert use(cw, s, "office_area_set", a, business_area="12,5", total_area="200", unit="SQFT")["code"] == "E-INPUT-NUMBER"
+    did(use(cw, s, "office_area_set", a, business_area="150", total_area="1200", unit="SQFT"))
+    assert cw["inst"].sql("SELECT tfai_cost_setting_on(%s, 'OFFICE', tfai_today()) ->> 'share'", [a["cid"]]) == [("12.5",)]
+    assert use(cw, s, "office_set", a)["code"] == "E-AUTH-ROLE"
+
+
+def test_company_reports_and_tax_forms_are_ordered_by_two_separate_commands(cw, client):
+    a = cw["cos"]["A"]
+    assert cpa_no(cw, a, "year_files", fiscal_year=2027) == "E-INPUT"
+    assert use(cw, fresh(cw), "year_files", a, fiscal_year=2027, part="TAX")["code"] == "E-AUTH-ROLE"
+    own = {r["report"] for r in cpa(cw, a, "year_files", fiscal_year=2027, part="REPORTS")["reports"]}
+    tax = {r["report"] for r in cpa(cw, a, "year_files", fiscal_year=2027, part="TAX")["reports"]}
+    assert "T2_DRAFT" in tax and "TRIAL_BALANCE" in tax and own and not own & tax
+
+
+# ---------------------------------------------------------------- 5. the checks of a year
+def test_the_checks_of_a_year_are_kept_with_their_day_and_only_the_cpa_runs_them(cw, client):
+    a, s = cw["cos"]["A"], fresh(cw)
+    assert use(cw, s, "year_check", a, what="PAYROLL", fiscal_year=2027)["code"] == "E-AUTH-ROLE"
+    assert cpa_no(cw, a, "year_check", what="BANK", fiscal_year=2027) == "E-INPUT"
+    assert cpa_no(cw, a, "year_check", what="PAYROLL", fiscal_year=2031) in ("E-OUTPUT-YEAR", "E-NOT-FOUND")
+    for what in ("INVOICES", "LEDGER", "PAYROLL", "CRA"):
+        r = cpa(cw, a, "year_check", what=what, fiscal_year=2027)
+        assert (r["what"], r["fiscal_year"], r["compared"], r["items"]) == (what, 2027, 0, []), r
+    got = did(use(cw, s, "check_list", a, what="CRA", fiscal_year=2027))
+    assert got["check"]["gaps"] == [{"code": "NO_FILED_RETURN", "year": 2027}, {"code": "NO_ASSESSMENT", "year": 2027}] and len(got["checks"]) == 1
+    assert cpa(cw, cw["cos"]["B"], "check_list")["check"] is None
+
+
+# ---------------------------------------------------------------- 6. notifications on the user's own devices
+def push(w, report=None):
+    """What the Worker asks for before it sends, on the login of the backup module."""
+    with psycopg.connect(bk_login(w["inst"]), autocommit=True) as c:
+        r = c.execute("SELECT tfai_bk.push_step(%s::jsonb, %s::jsonb)", [json.dumps(w["binding"]), None if report is None else json.dumps(report)]).fetchone()[0]
+    return did(r).get("due")
+
+
+def test_a_device_is_told_once_of_each_piece_of_news_and_only_its_own_user(cw, client):
+    a, s, now = cw["cos"]["A"], fresh(cw), cw["now"]
+    mine, theirs = "https://fcm.googleapis.com/fcm/send/synthetic-cpa", "https://web.push.apple.com/synthetic-client"
+    for bad in ("https://example.com/push", "http://fcm.googleapis.com/x", "https://fcm.googleapis.com.example.com/x", "https://10.0.0.1/x", ""):
+        assert use(cw, s, "device_set", endpoint=bad, on="true")["code"] == "E-PUSH-ADDRESS", bad
+    clock(cw, now + timedelta(hours=1))
+    assert did(cw["inst"].web_call(a["owner"], "device_set", endpoint=mine, on="true"))["devices"] == 1
+    assert did(use(cw, s, "device_set", endpoint=theirs, on="true"))["on"] is True
+    assert push(cw) == []  # what was there before is no news
+    clock(cw, now + timedelta(hours=2))
+    todo = cpa(cw, a, "todo_add", title="Send the bank statement of March")["todo_id"]
+    due = push(cw)
+    assert [d["endpoint"] for d in due] == [theirs] and push(cw) == []
+    push(cw, [{"id": due[0]["id"], "result": "FAILED"}])
+    clock(cw, now + timedelta(hours=2, minutes=2))
+    due = push(cw)
+    assert [d["endpoint"] for d in due] == [theirs]  # tried again after a failure
+    push(cw, [{"id": due[0]["id"], "result": "SENT"}])
+    clock(cw, now + timedelta(hours=3))
+    assert push(cw) == []
+    did(use(cw, s, "todo_answer", a, todo_id=todo, answer="DONE"))
+    due = push(cw)
+    assert [d["endpoint"] for d in due] == [mine]
+    push(cw, [{"id": due[0]["id"], "result": "GONE"}])
+    clock(cw, now + timedelta(hours=4))
+    cpa(cw, a, "todo_close", todo_id=todo, decision="BACK", note="April is there, March is not")
+    assert [d["endpoint"] for d in push(cw)] == [theirs]
+    assert did(use(cw, s, "device_set", endpoint=theirs, on="false")) == {"ok": True, "on": False, "devices": 0}
+    clock(cw, now)

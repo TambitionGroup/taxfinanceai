@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ledger_mark",
+ "title": "ledger_mark",
+ "description": "Accept an export of the ledger, or mark it to be corrected (CORRECT, with a note): it is made again in the ledger and comes through the Inbox. Until the new one is here the reports of its fiscal year are not made.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "mark": {
+   "type": "string"
+  },
+  "note": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "report_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

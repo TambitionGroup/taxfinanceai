@@ -19,7 +19,7 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75    # full runs of 2026-12-23: 32 and 38 minutes; on a slower runner 95 % after 43
+    timeout-minutes: 150   # full runs of 2026-12-24: 64 minutes, one stopped at 75; the suite has grown again since
     services:
       postgres:
         # Official postgres image via the AWS ECR Public mirror (Docker Hub refused anonymous pulls on runners, 2026-12-16)

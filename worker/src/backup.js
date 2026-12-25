@@ -25,6 +25,8 @@ import { bindingOf } from './db.js';
 import { admitDatabase } from './egress.js';
 import { INTAKE_STATEMENT, INTAKE_TOOLS } from './intake.js';
 import { SIN_SECRET, openSins } from './sin.js';
+import { PUSH_SECRET } from './push.js';
+import { reminder } from './reminder.js';
 import { TODOIST_SECRET } from './todoist.js';
 
 export const SECRET = 'BACKUP_DATABASE_URL';
@@ -68,12 +70,13 @@ export function neonBackupQuery(url, databaseUrl) {
 }
 
 // The environment every other handler receives: the same bindings without the backup login's connection string and
-// without the key of the employees' numbers (WP-14) and the token of Todoist (WP-11).
+// without the key of the employees' numbers (WP-14), the token of Todoist (WP-11) and the key of the notifications.
 export function withoutBackupSecret(env) {
   const out = { ...(env ?? {}) };
   delete out[SECRET];
   delete out[SIN_SECRET];
   delete out[TODOIST_SECRET];
+  delete out[PUSH_SECRET];
   return out;
 }
 
@@ -140,6 +143,9 @@ export async function handleAgent(request, env, deps) {
     // WP-14 (FU-40): a report that needs employees' numbers comes with their ciphertexts; they are opened here, for the agent
     const o = tool === 'agent_desk_next' ? r.result?.output : null;
     if (o?.secrets) o.secrets = await openSins(env, o.company_id, o.secrets);
+    // the reminder to a client: its words are written here, in the client's language
+    const job = tool === 'agent_desk_next' ? r.result?.job : null;
+    if (job?.kind === 'MAIL') Object.assign(job, reminder(job, `${deps.origin}/app/`));
     return reply(r, 200);
   }
   const code = String(r?.code ?? 'E-UNAVAILABLE');

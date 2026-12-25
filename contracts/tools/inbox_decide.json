@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:inbox_decide",
+ "title": "inbox_decide",
+ "description": "Accept or reject files of the Inbox: decision ACCEPT or REJECT, files [{file_id, revision}] or all true with a year and a folder. A rejection needs the reason and gives the client a to-do.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "all": {
+   "type": "string"
+  },
+  "year": {
+   "type": "string"
+  },
+  "files": {
+   "type": "string"
+  },
+  "folder": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "decision": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

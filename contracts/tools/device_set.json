@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:device_set",
+ "title": "device_set",
+ "description": "Switch the notifications of this device on or off: the address the browser gives for it, and on true or false.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "on": {
+   "type": "string"
+  },
+  "endpoint": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}

@@ -63,6 +63,8 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "gst_method_set", "gst_prepare", "gst_record", "gst_list",  # WP-18 FU-55 to FU-59 GST/HST returns
     "calendar_list", "calendar_update", "calendar_mark", "calendar_set",  # WP-11 FU-60 to FU-63 tax calendar
     "register_set", "register_list",  # WP-15 FU-64 to FU-72 registers and corporate reports
+    "check_list", "client_list", "client_set", "inbox_decide", "inbox_list", "inbox_recheck", "invoice_documents", "invoice_mark", "ledger_mark",
+    "ledger_papers", "office_area_set", "processed_list", "device_set", "todo_add", "todo_answer", "todo_close", "todo_list", "year_check", "year_files",  # TFAI-DEC-R1C-001
     "cpa_package", "tax_worksheets",  # WP-16 FU-73 to FU-79 working papers and package for the CPA
     "extraction_submit", "extraction_confirm", "extraction_get",  # WP-03 FU-3 host-path extraction (INT-015)
     "extraction_verify",  # OD-109 the second reading of a bank or card statement

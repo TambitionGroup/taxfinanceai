@@ -13,14 +13,14 @@ const DONE_BY = { USER: 'marked by you', RECORD: 'by the recorded return', TODOI
 const MOVE = { NEW: 'New', CHANGE: 'Another day', REPLACED: 'Not needed any more', REOPEN: 'Open again', DONE: 'Done' };
 const SETTING = { 'F-030': 'Canadian-controlled private corporation', 'F-031': 'Small business deduction claimed', 'F-033': 'Taxable income of the year before', 'F-034': 'Business limit of the year before', 'F-035': 'Corporate tax instalments', 'F-036': 'Registered for GST/HST',
   'F-038': 'GST/HST effective date', 'F-039': 'GST/HST reporting period', 'F-040': 'GST/HST instalments of an annual filer', 'F-041': 'Payroll account', 'F-043': 'Dividends or interest paid', 'F-050': 'Day of the year-end' };
-const SYNC = { AUTH: 'Todoist refused the token. Replace the secret TODOIST_TOKEN.', NO_TOKEN: 'The secret TODOIST_TOKEN is not set.', RATE_LIMIT: 'Too many requests. The next run goes on.', NETWORK: 'Todoist was not reached. The next run goes on.',
-  UNKNOWN_OUTCOME: 'The answer to a change was lost. The next run reads back what became of it.', REFUSED: 'Todoist refused a change.', BUSY: 'Another sync is running. Look again in a few minutes.', OFF: 'No company has the Todoist sync turned on.', UNAVAILABLE: 'The sync is not available now. The deadlines are not affected.' };
+const SYNC = { AUTH: 'Todoist refused the connection. The access token must be renewed.', NO_TOKEN: 'Todoist is not connected.', RATE_LIMIT: 'Too many requests. The next run goes on.', NETWORK: 'Todoist was not reached. The next run goes on.',
+  UNKNOWN_OUTCOME: 'The result of a change is not known yet. The next run checks it.', REFUSED: 'Todoist refused a change.', BUSY: 'A sync is running already. Please try again in a few minutes.', OFF: 'No company has the Todoist sync turned on.', UNAVAILABLE: 'The sync is not available now. The deadlines are not affected.' };
 const ODD = { DUPLICATE: 'A second task for the same deadline: it is not used', OTHER_COMPANY: 'A task of another company in the section of this one: it is not used' };
 const CODES = { 'E-CALENDAR-STATE': 'this deadline is not in a state that allows it', 'E-SETTINGS-NOT-ACCEPTED': 'accept the settings of the company first', 'E-INPUT': 'this entry is not right', 'E-NOT-FOUND': 'this is not there' };
 const FIELD = { day: 'day', deadline_id: 'deadline', remind_days: 'days before', settings: 'settings', reason: 'note' };
 export function calendarRefusal(r) {
   const c = CODES[r?.code];
-  return c ? `${c}${FIELD[r.field] ? `: ${FIELD[r.field]}` : ''} (${r.code})` : invoiceRefusal(r);
+  return c ? `${c}${FIELD[r.field] ? `: ${FIELD[r.field]}` : ''}` : invoiceRefusal(r);
 }
 // every fixed text of the page, for the test of the Chinese page
 export const calendarLabels = () => [RULE, WHY, DONE_BY, MOVE, SETTING, SYNC, ODD, CODES, FIELD].flatMap((x) => Object.values(x));
@@ -44,7 +44,7 @@ function nowHtml(ctx, st) {
   return `<section class="panel"><h2>What to do now</h2>${list.length ? `<ul>${list.join('')}</ul>` : '<p>Nothing is due in the next 30 days.</p>'}`
     + ((st.gaps ?? []).length ? `<p>Some deadlines cannot be worked out: these settings are empty.</p><ul>${st.gaps.map((g) => `<li><span>${e(SETTING[g.field] ?? g.field)}</span>: <span>${e(RULE[g.rule] ?? g.rule)}</span></li>`).join('')}</ul><p><a href="/app/c/${ctx.id}/settings">Look at the settings</a></p>` : '')
     + (pending.length ? `<h3>What the settings and records change</h3>${table(['What', 'Deadline', 'Day until now', 'New day'], pending.map((p) => `<tr><td>${e(MOVE[p.move] ?? p.move)}</td><td>${name(p)}</td><td>${e(p.old_due ?? '')}</td><td>${e(p.new_due ?? '')}</td></tr>`))}` : '')
-    + `<p>The calendar is worked out again each night. You or the CPA hand everything in; this system never does.</p>${ctx.form('update', '', 'Update the calendar now', 'refresh', !pending.length)}</section>`;
+    + `<p>The calendar is worked out again each night. Returns and payments are always handed in by the company or the CPA.</p>${ctx.form('update', '', 'Update the calendar now', 'refresh', !pending.length)}</section>`;
 }
 
 const more = (d) => `<p><span>${e(d.note)}</span>${d.received_by ? ` <span>That day is a weekend day or a holiday: the CRA takes it as on time on ${e(d.received_by)}.</span>` : ''}</p>`
@@ -52,16 +52,19 @@ const more = (d) => `<p><span>${e(d.note)}</span>${d.received_by ? ` <span>That 
 
 function openHtml(ctx, st) {
   const open = st.deadlines.filter((d) => d.state === 'OPEN');
-  return `<h2 id="open">Deadlines</h2>${open.length ? open.map((d) => `<section class="card" id="d${e(d.id)}"><h3>${name(d)}</h3><p><strong>${e(d.due)}</strong>, ${days(d.days)}${d.received_by ? `, <span>on time until ${e(d.received_by)}</span>` : ''}</p>`
+  return `<h2 id="open">Deadlines</h2>${open.length ? open.map((d) => `<section class="card" id="d${e(d.id)}"><h3>${name(d)}</h3><p><span class="state waiting">Not done</span> <strong>${e(d.due)}</strong>, ${days(d.days)}${d.received_by ? `, <span>on time until ${e(d.received_by)}</span>` : ''}</p>`
     + `<details><summary>Why this day, and what changed</summary>${more(d)}<p><a href="${e(st.rules.find((r) => r.rule === d.rule)?.source)}" rel="noreferrer">Page of the CRA</a></p></details>`
     + `<details><summary>Mark as done</summary>${ctx.form('mark', `${hidden('deadline_id', d.id)}${hidden('done', 'true')}<div class="fields">${field('Day', (id) => `<input type="date" id="${id}" name="day" value="${e(st.today)}" max="${e(st.today)}" required>`)}${text('reason', 'Note', { optional: true, max: 300 })}</div>`, 'Mark as done', 'yes', true)}</details></section>`).join('')
     : `<p>${st.settings_version ? 'No deadline is stored yet. Update the calendar.' : 'The deadlines come from the settings. Accept them first.'}</p>`}`;
 }
 
+// what was typed with the last mark; the reasons of the system itself are under the details
+const note = (d) => { const c = (d.changes ?? []).at(-1); return c && !OWN.test(c.reason) ? data(c.reason) : ''; };
+
 function restHtml(ctx, st) {
   const done = st.deadlines.filter((d) => d.state === 'DONE').reverse();
   const none = st.deadlines.filter((d) => d.state === 'NOT_APPLICABLE').reverse();
-  return (done.length ? `<h2 id="done">Done</h2>${table(['Deadline', 'Due', 'Done on', ''], done.map((d) => `<tr><td>${name(d)}</td><td>${e(d.due)}</td><td><span>${e(d.done_on)}</span>, <span>${e(DONE_BY[d.done_by])}</span></td><td>${d.done_by === 'RECORD' ? '' : ctx.form('mark', `${hidden('deadline_id', d.id)}${hidden('done', 'false')}`, 'Open it again', 'back', true)}</td></tr>`))}` : '')
+  return (done.length ? `<h2 id="done">Done</h2>${table(['Deadline', 'Due', 'Done on', 'Note', ''], done.map((d) => `<tr><td>${name(d)}</td><td>${e(d.due)}</td><td><span class="state accepted">Done</span> <span>${e(d.done_on)}</span>, <span>${e(DONE_BY[d.done_by])}</span></td><td>${note(d)}</td><td>${d.done_by === 'RECORD' ? '' : `<details><summary>Mark as not done</summary>${ctx.form('mark', `${hidden('deadline_id', d.id)}${hidden('done', 'false')}${text('reason', 'Note', { optional: true, max: 300 })}`, 'Mark as not done', 'back', true)}</details>`}</td></tr>`))}` : '')
     + (none.length ? `<h2 id="none">Does not apply</h2><details><summary>Show ${none.length}</summary>${table(['Deadline', 'Why'], none.map((d) => `<tr><td>${name(d)}</td><td>${e(WHY[d.why] ?? d.why)}</td></tr>`))}</details>` : '')
     + ((st.remittances ?? []).length ? `<h2 id="remittances">Payroll remittances</h2>${table(['Pay of', 'Due', '#Open'], st.remittances.map((r) => `<tr><td>${e(r.from)} to ${e(r.to)}</td><td>${e(r.due)}</td><td class="num">${minor(r.open)}</td></tr>`))}<p><a href="/app/c/${ctx.id}/payroll">Record a remittance on the page Payroll</a></p>` : '');
 }
@@ -70,8 +73,8 @@ function remindHtml(ctx, st) {
   const y = st.sync ?? {};
   const on = st.settings.todoist;
   const state = y.running ? 'A sync is running.' : y.state === 'SYNC_FAILED' ? SYNC[y.reason] ?? SYNC.UNAVAILABLE : y.ok_at ? `Last complete sync ${when(y.ok_at)}.` : 'Not synced yet.';
-  return `<h2 id="reminders">Reminders and Todoist</h2>${ctx.form('set', `<div class="fields">${text('remind_days', 'Days before a deadline', { value: st.settings.remind_days.join(', '), max: 40, hint: 'Up to six numbers from 0 to 120, for example 30, 7, 1. The reminders are in the daily log' })}`
-      + `${select('todoist', 'Todoist tasks', `<option value="false"${on ? '' : ' selected'}>Off</option><option value="true"${on ? ' selected' : ''}>On</option>`, 'One task for each deadline, in the project TaxFinanceAI, in a section of this company')}</div>`, 'Save', 'save')}`
+  return `<h2 id="reminders">Reminders and Todoist</h2>${ctx.form('set', `<div class="fields">${text('remind_days', 'Days before a deadline', { value: st.settings.remind_days.join(', '), max: 40, hint: 'Up to six numbers from 0 to 120, for example 30, 7, 1. The reminders are in the activity log' })}`
+      + `${select('todoist', 'Todoist tasks', `<option value="false"${on ? '' : ' selected'}>Off</option><option value="true"${on ? ' selected' : ''}>On</option>`, 'One task for each deadline of this company')}</div>`, 'Save', 'save')}`
     + (on ? `<p><span>${e(state)}</span></p>${(st.odd_tasks ?? []).length ? `<ul>${st.odd_tasks.map((o) => `<li><span>${e(ODD[o.kind])}</span>: ${data(o.key)}</li>`).join('')}</ul><p>Nothing in Todoist is taken away. Remove these tasks there yourself.</p>` : ''}${ctx.form('sync', '', 'Sync now', 'refresh', true)}` : '');
 }
 
@@ -89,7 +92,7 @@ const ACTIONS = {
   update: () => ({ tool: 'calendar_update', input: {}, say: updated }),
   mark: (f) => {
     const done = get(f, 'done') === 'true';
-    return { tool: 'calendar_mark', input: { deadline_id: Number(get(f, 'deadline_id')), done, ...(done ? { day: get(f, 'day') } : {}), ...(get(f, 'reason') ? { reason: get(f, 'reason') } : {}) }, say: () => (done ? 'The deadline is marked as done.' : 'The deadline is open again.') };
+    return { tool: 'calendar_mark', input: { deadline_id: Number(get(f, 'deadline_id')), done, ...(done ? { day: get(f, 'day') } : {}), ...(get(f, 'reason') ? { reason: get(f, 'reason') } : {}) }, say: () => (done ? 'The deadline is marked as done.' : 'The deadline is marked as not done.') };
   },
   set: (f) => ({ tool: 'calendar_set', input: { remind_days: get(f, 'remind_days').split(/[\s,;]+/).filter(Boolean).map((x) => (/^[0-9]{1,3}$/.test(x) ? Number(x) : x)), todoist: get(f, 'todoist') === 'true' }, say: () => 'The settings of the calendar are saved.' }),
   sync: () => ({ tool: 'calendar_update', input: {}, say: updated }),

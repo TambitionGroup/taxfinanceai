@@ -416,6 +416,27 @@ def test_filed_and_assessed_lines_stand_beside_the_figure_and_are_never_changed(
     assert bad(tw, "TAX_LINE", year_end="2026-06-30", form="T2", code="700", amount="1.00", basis="FILED") == ("E-REGISTER-RULE", "year_end", "NOT_A_YEAR_END")
 
 
+def test_the_check_of_the_letters_of_the_cra_says_which_year_and_which_form(tw):
+    """TFAI-DEC-R1C-001: what the CRA assessed against the figures here."""
+    r = web(tw, "year_check", what="CRA", fiscal_year=Y)
+    assert [(x["code"], x["year"], x["form"], x["line"], x["stated"], x["calculated"], x["amount"]) for x in r["items"]] == [
+        ("TAX_ASSESSED_DIFFERS", 2026, "T2", "700", m("98000"), m("98791.26"), m("-791.26")), ("TAX_FILED_DIFFERS", 2026, "T2", "360", m("799725.04"), m("799675.04"), m("50"))]
+    assert r["gaps"] == []
+    # a letter nobody read is named and goes to the AI of the CPA as one task; a year without an assessment is said
+    letter = tw["inst"].register(tw["bk"].usr, tw["bk"].cid, b"%PDF-1.4 synthetic notice", "Notice of Assessment 2024.pdf", "application/pdf")
+    with psycopg.connect(tw["inst"].super_url()) as c:  # the file lay in the folder 29-CRA-Notices of the Inbox
+        c.execute("SET LOCAL session_replication_role = replica")
+        c.execute("INSERT INTO tfai_intake_item (company_id, request_id, file_id, revision, name, kind, step, state, outcome, source_id, updated_at, folder)"
+                  " VALUES (%s, gen_random_uuid(), 'letter-1', 'r1', 'x.pdf', 'FILE', 'REGISTERED', 'DONE', 'REGISTERED', %s, now(), '2024/29-CRA-Notices')", [tw["bk"].cid, letter])
+    r = web(tw, "year_check", what="CRA", fiscal_year=2024)
+    assert ("LETTER_NOT_READ", str(letter)) in [(x["code"], x.get("source_id")) for x in r["gaps"]] and {"code": "NO_ASSESSMENT", "year": 2024} in r["gaps"], r["gaps"]
+    tasks = tw["inst"].sql("SELECT count(*) FROM tfai_work_task WHERE pins::text LIKE %s", [f"%{letter}%"])[0][0]
+    assert tasks == (0 if any(x["code"].startswith("E-") for x in r["gaps"]) else 1), r["gaps"]
+    web(tw, "year_check", what="CRA", fiscal_year=2024)
+    assert tw["inst"].sql("SELECT count(*) FROM tfai_work_task WHERE pins::text LIKE %s", [f"%{letter}%"])[0][0] == tasks
+    tw["inst"].sql("DELETE FROM tfai_year_check")  # the test of the reverse migration below is about the records of the CPA
+
+
 # ---------------------------------------------------------------- instalments
 def schedule(w, start, end, first=False, own=None, t1=None, t2=None, quarterly="NO", total=None):
     b = lambda t: None if t is None else json.dumps({"basis": "FILED", "federal": m(t[0]), "provincial": m(t[1]), "days": t[2]})
@@ -672,4 +693,4 @@ def test_the_migration_is_reversible_and_history_stops_it(tw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0042_corp_reports")
     assert _head(inst) == 56
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 61 and _functions(inst) == functions
+    assert _head(inst) == now == 62 and _functions(inst) == functions

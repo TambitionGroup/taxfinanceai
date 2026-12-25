@@ -16,14 +16,21 @@
  *   ZIP      (WP-16, FU-78) an output of the kind ZIP names files by their Drive id. Each one is read, compared with its
  *            recorded SHA-256 and put in unchanged; one that differs or is gone stops the whole ZIP.
  *
+ *   job      one step for a client (Owner order of 2026-12-25), one at a time:
+ *            SHARE    the Processed folder of the company, to read, with the client's Google account; Drive sends no e-mail;
+ *            UNSHARE  that share is taken back, by the id Drive gave it;
+ *            COPY     a report made for the client, into 99-From-CPA/YYYY of the client's Inbox;
+ *            MAIL     the reminder of open to-dos, sent from the account of this script. K3 names the account the Owner signs
+ *                     in with; any other account sends nothing (E-MAIL-SENDER). The text comes with the order.
+ *
  * The module calculates nothing but the control totals and decides nothing. It changes only what it made: a line is
- * added to its own documents, and a file is moved only when it is the one K3 has on record and its content is unchanged.
- * It deletes and trashes nothing. A fault is reported to K3 by its code and never stops an intake or a backup run.
+ * added to its own documents, a file is moved only when it is the one K3 has on record and its content is unchanged, and
+ * only a share it made is taken back. It deletes and trashes nothing. A fault is reported to K3 by its code and never stops an intake or a backup run.
  * Synthetic data only in tests.
  */
 
 var TFAI_DK = {
-  VERSION: 'k4-desk-2',
+  VERSION: 'k4-desk-3',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -33,6 +40,8 @@ var TFAI_DK = {
   PDF: 'application/pdf',
   CSV: 'text/csv',
   ZIP: 'application/zip',
+  FROM_CPA: '99-From-CPA',    // as TFAI_IN.FROM_CPA
+  MAILS: 30,                  // the last reminders sent are remembered, so that a lost answer sends none twice
   META: 'id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties',
   // cell styles of the workbook (dkStyles_)
   S: { TEXT: 0, HEAD: 1, MONEY: 2, DATE: 3, INT: 4, SUM_MONEY: 5, SUM_INT: 6, TITLE: 7, DECIMAL: 8 },
@@ -41,7 +50,7 @@ var TFAI_DK = {
 /** The open desk work of this run. run: a context with url, cred, budget and start. Never throws. */
 function dkStep_(run) {
   var ctx = { url: run.url, cred: run.cred, budget: run.budget, start: run.start };
-  var out = { outcome: 'IDLE', folders: 0, lines: 0, files: 0, codes: [] };
+  var out = { outcome: 'IDLE', folders: 0, lines: 0, files: 0, jobs: 0, codes: [] };
   try {
     for (var n = 0; n < TFAI_DK.ROUNDS; n++) {
       if (inLeft_(ctx) < TFAI_DK.MIN_MS) {
@@ -50,11 +59,13 @@ function dkStep_(run) {
       }
       var next = inCall_(ctx, 'agent_desk_next', {}, '-');
       if (next.blocked) out.blocked = next.blocked;
-      if (!next.folders.length && !next.notes.length && !next.output) return out;  // K3 asks for a failed one again later
+      out.later = next.later || 0;  // seconds until the next reminder is due
+      if (!next.folders.length && !next.notes.length && !next.output && !next.job) return out;  // K3 asks for a failed one again later
       out.outcome = 'DONE';
       if (next.folders.length) dkFolders_(ctx, next.folders, out);
       next.notes.forEach(function (d) { dkNotes_(ctx, d, out); });
       if (next.output) dkOutput_(ctx, next.output, out);
+      if (next.job) dkJob_(ctx, next.job, out);
     }
     out.outcome = 'LATER';
   } catch (e) {
@@ -238,6 +249,66 @@ function dkArchive_(a) {
     }
     return { file_id: f.file_id, state: state };
   });
+}
+
+// ------------------------------------------------------------------------------------------ for a client
+function dkJob_(ctx, j, out) {
+  var a = dkTry_(out, { kind: j.kind, id: j.id }, function () {
+    if (j.kind === 'SHARE') return { result_id: dkShare_(j) };
+    if (j.kind === 'UNSHARE') return dkUnshare_(j);
+    if (j.kind === 'COPY') return { result_id: dkCopy_(j) };
+    if (j.kind === 'MAIL') return dkMail_(j);
+    throw err_('E-DESK-JOB', 'a step this version does not know');
+  });
+  inCall_(ctx, 'agent_desk_ack', { job: a }, '-');
+  if (!a.code) out.jobs += 1;
+}
+
+// the id of the permission; Drive answers the one that is there when the same account is named again
+function dkShare_(j) {
+  var x = dkMeta_(j.folder_id);
+  if (!x || x.mimeType !== TFAI_DK.FOLDER) throw err_('E-DESK-GONE', 'the folder is not there');
+  return Drive.Permissions.create({ type: 'user', role: 'reader', emailAddress: j.email }, j.folder_id,
+                                  { sendNotificationEmail: false, fields: 'id' }).id;
+}
+
+function dkUnshare_(j) {
+  var there = function () {
+    return (Drive.Permissions.list(j.folder_id, { fields: 'permissions(id)', pageSize: 100 }).permissions || [])
+      .some(function (p) { return p.id === j.permission_id; });
+  };
+  if (dkMeta_(j.folder_id) && there()) {
+    Drive.Permissions.remove(j.folder_id, j.permission_id);
+    if (there()) throw err_('E-DESK-SHARE', 'the share is still there');
+  }
+  return {};
+}
+
+// the copy an earlier run made, else a new one; the folders on the way are made when they are missing
+function dkCopy_(j) {
+  if (!dkMeta_(j.id)) throw err_('E-DESK-GONE', 'the report is not there');
+  if (!dkMeta_(j.folder_id)) throw err_('E-DESK-PARENT', 'the Inbox is not there');
+  if (j.path[0] !== TFAI_DK.FROM_CPA) throw err_('E-DESK-JOB', 'not the folder for the reports of the CPA');
+  var to = j.path.reduce(function (parent, name) {
+    return dkFind_(parent, name, TFAI_DK.FOLDER)
+      || Drive.Files.create({ name: name, mimeType: TFAI_DK.FOLDER, parents: [parent] }, null, { fields: 'id' }).id;
+  }, j.folder_id);
+  var have = inList_(to, [['tfai_copy_of', j.id]]);
+  return have.length ? have[0].id
+    : Drive.Files.copy({ name: j.name, parents: [to], appProperties: { tfai_copy_of: j.id } }, j.id, { fields: 'id' }).id;
+}
+
+function dkMail_(j) {
+  var props = PropertiesService.getScriptProperties();
+  var sent = JSON.parse(props.getProperty('TFAI_DK_MAILS') || '[]');
+  if (sent.indexOf(j.id) >= 0) return {};
+  var me = Drive.About.get({ fields: 'user(emailAddress)' }).user.emailAddress;
+  if (!j.sender || String(me).toLowerCase() !== String(j.sender).toLowerCase()) throw err_('E-MAIL-SENDER', 'another account');
+  if (!j.email || !j.subject || !j.body) throw err_('E-DESK-JOB', 'a reminder without its text');
+  if (MailApp.getRemainingDailyQuota() < 1) throw err_('E-MAIL-QUOTA', 'no e-mail left today');
+  MailApp.sendEmail({ to: j.email, subject: j.subject, body: j.body, name: 'TaxFinanceAI' });
+  props.setProperty('TFAI_DK_MAILS', JSON.stringify(sent.concat([j.id]).slice(-TFAI_DK.MAILS)));
+  return {};
 }
 
 function dkTotals_(spec) {

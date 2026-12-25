@@ -4,7 +4,7 @@
 // confirms it with the hash shown (decision_confirm) or declines it (decision_decline); both are K3 tools of the web
 // channel, which decide. A decision whose subject changed since it was proposed is refused (E-DECISION-STALE).
 import { escapeHtml as e } from './util.js';
-import { facts, icon, when, words } from './look.js';
+import { facts, icon, unknown, when, words } from './look.js';
 
 export function decisionRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
@@ -16,7 +16,7 @@ export function decisionRefusal(r) {
     'E-USER-ACTION-REQUIRED': 'only you can do this, in this web application',
     'E-NOT-FOUND': 'not found in this company',
   }[code];
-  return text ? `${text} (${code})` : code;
+  return text ?? unknown(code);
 }
 
 const json = (v) => `<pre>${e(JSON.stringify(v ?? null, null, 2))}</pre>`;

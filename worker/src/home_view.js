@@ -24,10 +24,12 @@ export const GROUPS = { company: ['Company', 'company', 'settings'], documents: 
 export const goneOf = (y) => y.rows.map((r) => ({ name: r.name, data: r.data,
   months: r.months.filter((m) => m.state === 'MISSING').map((m) => m.month) })).filter((r) => r.months.length);
 
-export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [] }) {
+// client: the user is a client, who sees the to-dos given to them, the deadlines and the documents that are missing
+export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], client = false }) {
   const out = [];
   const add = (key, group, title) => out.push({ key, group, title });
   const cur = st.pending ?? st.accepted;
+  if (client && n.todo) add('todos', 'documents', `${n.todo} ${plural(n.todo, 'to-do waits', 'to-dos wait')} for you`);
   if (st.ok !== false) {
     if (!cur) add('start', 'company', 'This company has no settings yet');
     const missing = cur?.unresolved?.length ?? 0;
@@ -41,9 +43,11 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   const due = () => deadlines.length && add('due', 'company', late ? `${late} ${plural(late, 'deadline is', 'deadlines are')} late` : `${deadlines.length} ${plural(deadlines.length, 'deadline is', 'deadlines are')} in the next 30 days`);
   const urgent = deadlines.some((x) => x.days <= 7);
   if (urgent) due();
+  if (n.inbox) add('inbox', 'documents', `${n.inbox} ${plural(n.inbox, 'file waits', 'files wait')} for review in the Inbox`);
   if (docs.unread) add('unread', 'documents', `${docs.unread} ${plural(docs.unread, 'document is', 'documents are')} not read yet`);
   if (n.confirm) add('readings', 'figures', `${n.confirm} ${plural(n.confirm, 'reading waits', 'readings wait')} for your confirmation`);
   if (n.exceptions) add('problems', 'figures', `${n.exceptions} ${plural(n.exceptions, 'problem is', 'problems are')} open`);
+  if (n.answered && !client) add('answers', 'decisions', `${n.answered} ${plural(n.answered, 'answer', 'answers')} of the client ${plural(n.answered, 'waits', 'wait')} for you`);
   if (n.decisions) add('decisions', 'decisions', `${n.decisions} ${plural(n.decisions, 'decision waits', 'decisions wait')} for you`);
   if (proposals.length) add('proposals', 'decisions', `${proposals.length} ${plural(proposals.length, 'proposal waits', 'proposals wait')} for your approval`);
   if (payroll.length) add('payroll', 'figures', `${payroll.length} ${plural(payroll.length, 'step of the payroll waits', 'steps of the payroll wait')} for you`);
@@ -52,6 +56,8 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   if (!urgent) due();
   const gone = years.reduce((s, y) => s + goneOf(y).reduce((k, r) => k + r.months.length, 0), 0);
   if (gone) add('missing', 'documents', `${gone} ${plural(gone, 'document has', 'documents have')} not arrived`);
+  // what the CPA has to do stays in the list, so that the four windows show it, but it is not the client's matter
+  if (client) return out.map((m) => ({ ...m, mine: ['todos', 'due', 'missing'].includes(m.key) }));
   return st.accepted ? [...out.filter((m) => m.key !== 'fields'), ...out.filter((m) => m.key === 'fields')] : out;
 }
 
@@ -68,10 +74,11 @@ export function greeting(now = new Date()) {
 export function windowsHtml(cid, list, current) {
   return `<div class="wins">${Object.entries(GROUPS).map(([g, [name, ic, view]]) => {
     const mine = list.filter((m) => m.group === g);
+    const own1 = mine.filter((m) => m.mine !== false);
     const on = current?.group === g;
-    return `<a class="win${mine.length ? '' : ' lit'}" href="${mine.length ? homeAt(cid, mine[0].key) : `/app/c/${e(cid)}/${view}`}"${on ? ' aria-current="true"' : ''}>`
-      + `<span class="glass">${icon(mine.length ? ic : 'yes')}</span><span class="name"><b>${name}</b><span>${mine.length
-        ? `${mine.length} ${plural(mine.length, 'waits', 'wait')}` : 'All done'}</span></span></a>`;
+    return `<a class="win${mine.length ? '' : ' lit'}" href="${own1.length ? homeAt(cid, own1[0].key) : `/app/c/${e(cid)}/${view}`}"${on ? ' aria-current="true"' : ''}>`
+      + `<span class="glass">${icon(mine.length ? ic : 'yes')}</span><span class="name"><b>${name}</b><span>${own1.length
+        ? `${own1.length} ${plural(own1.length, 'waits', 'wait')}` : mine.length ? 'With the CPA' : 'All done'}</span></span></a>`;
   }).join('')}</div>`;
 }
 
@@ -80,7 +87,7 @@ export const yearOf = (d) => d.years.find((y) => y.status === 'OPEN') ?? d.years
 
 export function heroHtml(c, d, list, current, now) {
   const year = yearOf(d);
-  const n = list.length;
+  const n = list.filter((m) => m.mine !== false).length;
   return { title: `<span>${greeting(now)} </span><span>${n ? `${n} ${plural(n, 'thing waits', 'things wait')} for you.` : 'Nothing waits for you.'}</span>`,
     html: `<p class="sub">${own(c.legal_name, 'b')} <span>${year ? `Year to ${e(year.end)}, ${e(words(year.status).toLowerCase())}.` : 'No fiscal year is set yet.'}</span> `
       + `<span>${d.night_backup ? `Last backup ${e(when(d.night_backup.completed_at))}.` : 'No backup yet.'}</span></p>${windowsHtml(c.company_id, list, current)}` };
@@ -162,7 +169,13 @@ export function matterHtml(m, d, x, c, csrf) {
   const post = (action, extra, label, ic) => `<form method="post" action="${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${extra}<button>${icon(ic)}${label}</button></form>`;
   const free = intake.ok && intake.binding && !['REQUESTED', 'WAKE_SENT', 'RUNNING', 'PARTIAL'].includes(intake.request?.state);
   const say = { say: `${e(m.title)}.`, body: '' };
-  if (m.key === 'start') {
+  if (m.key === 'todos') {
+    say.body = `<p>Say of each one whether it is done. The CPA then confirms it.</p>${x.todos ?? ''}<div class="row">${link(`${at}/exceptions#todos`, 'Open the Worklist', 'worklist')}</div>`;
+  } else if (m.key === 'answers') {
+    say.body = `<p>A to-do is closed when you confirm the answer.</p><div class="row">${link(`${at}/decisions`, 'Open the page Decisions', 'decisions')}</div>`;
+  } else if (m.key === 'inbox') {
+    say.body = `<p>Accept or reject each file. Only accepted files are processed.</p><div class="row">${link(`${at}/inbox?state=WAITING`, 'Open the Inbox page', 'inbox')}</div>`;
+  } else if (m.key === 'start') {
     say.body = `<p>I need them before I can work for this company. I ask for a few at a time; you can stop at any point and nothing is lost.</p>${fieldsHtml(st, cid, csrf)}`;
   } else if (m.key === 'fields') {
     say.body = `<p>These come next. Leave a field empty if you do not know it yet.</p>${fieldsHtml(st, cid, csrf)}`;
@@ -189,15 +202,15 @@ export function matterHtml(m, d, x, c, csrf) {
     say.body = x.proposalBody ?? '';
   } else if (m.key === 'due') {
     say.body = `<ul class="gone">${d.deadlines.slice(0, 8).map((x) => `<li>${deadlineName(x)}, <span>due ${e(x.due)}</span>, ${days(x.days)}</li>`).join('')}</ul>`
-      + `<p>You or the CPA hand everything in; this system never does.</p><div class="row">${link(`${at}/calendar`, 'Open the Calendar', 'calendar')}</div>`;
+      + `<p>The returns are filed by you or the CPA, never by this system.</p><div class="row">${link(`${at}/calendar`, 'Open the Calendar', 'calendar')}</div>`;
   } else if (m.key === 'payroll') {
     say.body = `${payrollSteps({ at: `${at}/payroll` }, d.payroll)}<div class="row">${link(`${at}/payroll`, 'Open the page Payroll', 'payroll')}</div>`;
   } else if (m.key === 'invoices') {
     say.body = `<p>The last check found them. Each has one answer, on the page Invoices.</p><ul class="gone">${d.invoices.map((x) => `<li><a href="${at}/invoices?side=${e(x.side)}&amp;year=${e(x.fiscal_year)}#problems">`
       + `${x.side === 'INCOME' ? 'Invoices to customers' : 'Invoices from suppliers'}</a>, <span>Fiscal year ${e(x.fiscal_year)}</span>: <span>${e(x.problems)}</span></li>`).join('')}</ul>`;
   } else if (m.key === 'missing') {
-    say.body = `${missingHtml(years)}<p>Put them into the Inbox folder of this company in Google Drive. ${free ? 'Then press the button and I bring them in.' : ''}</p><div class="row">`
-      + `${free ? post('/app/intake/request', '', 'Process Inbox', 'play') : ''}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}</div>`;
+    say.body = `${missingHtml(years)}<p>Put them into the Inbox folder of this company in Google Drive. ${free && !d.client ? 'Then press the button to read the Inbox again.' : ''}</p><div class="row">`
+      + `${free && !d.client ? post('/app/intake/request', '', 'Read the Inbox again', 'refresh') : ''}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}</div>`;
   }
   return say;
 }
@@ -233,7 +246,7 @@ export const documentsHtml = (docs) => `<table><tr><th>Document</th><th>Kind</th
 
 export function factsHtml(at, { docs, years, accounts }) {
   return `<section><h2>${icon('company')}Accounts</h2>${accounts.length ? accountsHtml(accounts)
-    : '<p>No account yet. Your AI assistant registers them from the statements.</p>'}</section>`
+    : '<p>No account yet. Accounts are registered from the statements.</p>'}</section>`
     + `<section><h2>${icon('status')}What has arrived</h2>${years.map(yearHtml).join('') || '<p>No fiscal year is set yet.</p>'}</section>`
     + `<section><h2>${icon('file')}Latest documents</h2>${docs.latest.length ? `<p class="lead">${docs.received} ${plural(docs.received, 'document', 'documents')}, ${docs.unread} not read</p>`
       + `<ul class="accs">${docs.latest.slice(0, 5).map((x) => `<li>${own(x.name, 'b')}<span class="num">${e(when(x.received_at).slice(0, 10))}</span><small>${e(words(x.state))}</small></li>`).join('')}</ul>`
@@ -247,7 +260,8 @@ export function homeHtml({ c, d, list, current, x, csrf, q, foot }) {
   let work;
   if (current) {
     const m = matterHtml(current, d, x, c, csrf);
-    const next = list[(list.indexOf(current) + 1) % list.length];
+    const mine = list.filter((m) => m.mine !== false);
+    const next = mine[(mine.indexOf(current) + 1) % mine.length];
     // a step taken here comes back here, to the next matter
     work = turn(m.say, m.body.replace(/<form method="post"[^>]*>/g, (f) => `${f}${hidden('from', current.key)}`)
       + (next !== current ? `<p class="next"><a href="${homeAt(cid, next.key)}">${icon('later')}Leave it for now</a> <span>Next:</span> <span>${e(next.title)}</span></p>` : ''));

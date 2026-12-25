@@ -7,7 +7,7 @@
 import { FIELD_RULES } from './field_rules.js';
 import { makeFieldCheck, message } from './field_check.js';
 import { makeSettingsCheck, settingsCheck } from './settings_check.js';
-import { SCRIPT_HEAD, words } from './look.js';
+import { SCRIPT_HEAD, unknown, words } from './look.js';
 import { escapeHtml, UUID_RE } from './util.js';
 
 const R = (id) => FIELD_RULES.rules[id];
@@ -15,12 +15,13 @@ const R = (id) => FIELD_RULES.rules[id];
 // The settings content's sections and their fields, keyed by rule ID (K3 tfai_settings_rule)
 export const SECTIONS = [
   { key: 'profile', title: 'Company profile', fields: ['F-010', 'F-011', 'F-012', 'F-013', 'F-014', 'F-015',
-    'F-016', 'F-017', 'F-018', 'F-019', 'F-020', 'F-021', 'F-022', 'F-023', 'F-024', 'F-025', 'F-026', 'F-027', 'F-028'] },
+    'F-016', 'F-017', 'F-018', 'F-019', 'F-020', 'F-021', 'F-022', 'F-023'] },
+  { key: 'profile', title: 'Where the records are kept', fields: ['F-024', 'F-025', 'F-026', 'F-027', 'F-028'] },
   { key: 'tax', title: 'Tax registration', fields: ['F-030', 'F-031', 'F-032', 'F-033', 'F-034', 'F-035', 'F-036',
     'F-037', 'F-038', 'F-039', 'F-040', 'F-041', 'F-042', 'F-043'] },
   { key: 'fiscal', title: 'Fiscal year', fields: ['F-050', 'F-051', 'F-055'] },
   { key: 'ledger', title: 'Designated ledger', fields: ['F-090', 'F-096', 'F-097', 'F-098'] },
-  { key: 'notes', title: 'Note (not material)', fields: ['F-029'] },
+  { key: 'notes', title: 'Note', fields: ['F-029'] },
 ];
 export const PERIOD_FIELDS = ['F-052', 'F-053', 'F-054', 'F-056'];
 export const ACCOUNT_FIELDS = ['F-060', 'F-061', 'F-062', 'F-063', 'F-064', 'F-065', 'F-066', 'F-067'];
@@ -40,11 +41,29 @@ const PLACES = { AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New
   SK: 'Saskatchewan', YT: 'Yukon' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
   'November', 'December'];
+export const settingsLabels = () => [SHORT, HINTS, PLACES, PROVENANCE, CODES, ...Object.values(CHOICES)].flatMap((x) => Object.values(x));
 export const choiceText = (id, v) => CHOICES[id]?.[v] ?? (['F-015', 'F-019'].includes(id) ? PLACES[v] : undefined)
   ?? (/^[A-Z]{3}$/.test(v) ? v : words(v));
 
+// The short title of a field on the page, where the name in the rule file is long
+const SHORT = {
+  'F-013': 'Business number', 'F-014': 'Corporate tax account', 'F-015': 'Incorporated under', 'F-019': 'Province', 'F-023': 'Currency', 'F-024': 'Ledger data', 'F-025': 'Google Drive folder', 'F-026': 'Backups', 'F-027': 'Database and server',
+  'F-028': 'CRA permission', 'F-029': 'Note', 'F-030': 'CCPC all year', 'F-031': 'Small business deduction', 'F-032': 'Associated corporations', 'F-033': 'Taxable income last year', 'F-034': 'Business limit', 'F-035': 'Tax instalments',
+  'F-038': 'GST/HST since', 'F-039': 'GST/HST period', 'F-040': 'GST/HST instalments', 'F-041': 'Has a payroll account', 'F-043': 'Dividends or interest paid', 'F-050': 'Year-end month', 'F-051': 'Year-end day',
+  'F-052': 'First day', 'F-053': 'Last day', 'F-054': 'Kind of period', 'F-055': 'First year to process', 'F-056': 'State', 'F-060': 'Name of the account', 'F-061': 'Kind of account', 'F-064': 'Last 4 digits', 'F-065': 'Opening date', 'F-066': 'Opening balance', 'F-067': 'Statements arrive',
+  'F-090': 'Ledger', 'F-096': 'Name of the books', 'F-097': 'How entries are found again', 'F-098': 'Chart of accounts',
+};
+export const titleOf = (id) => SHORT[id] ?? R(id)?.field ?? id;
+
 // What to enter, with an example where the form is not obvious
 const HINTS = {
+  'F-010': 'Exactly as on the certificate of incorporation.', 'F-015': 'Federal, or the province of the incorporation.', 'F-016': 'The date on the certificate of incorporation.', 'F-017': 'The street address of the head office.', 'F-018': 'The city of the head office.',
+  'F-019': 'The province of the head office. It decides the GST/HST rate.', 'F-021': 'The CRA and the CPA reach the company here.', 'F-023': 'The currency of the books and of the tax return.', 'F-024': 'The country where Wave, or another ledger, keeps its data.', 'F-025': 'The country where Google Drive keeps the files.',
+  'F-026': 'The country where the backups are kept.', 'F-027': 'The country where this system runs.', 'F-029': 'For your own use. It changes nothing in the calculations.', 'F-030': 'A Canadian-controlled private corporation during the whole tax year.', 'F-031': 'Claimed for this year or the year before.',
+  'F-032': 'Corporations under common control share one business limit.', 'F-033': 'Line 360 of the T2 return of the year before; for associated corporations the total of the group.', 'F-035': 'How often the corporation pays its tax in advance.', 'F-036': 'Yes when the company has a GST/HST account.',
+  'F-038': 'The day the registration took effect.', 'F-039': 'The reporting period on the letter of the CRA.', 'F-040': 'Only for an annual filer whose net tax was $3,000 or more.', 'F-041': 'Yes when the company has a payroll account with the CRA.', 'F-043': 'Yes when T5 slips are needed for the calendar year.',
+  'F-050': 'The month in which the fiscal year ends.', 'F-051': 'The last day of the fiscal year, for example 31.', 'F-052': 'The first day of this fiscal year.', 'F-053': 'The last day of this fiscal year.', 'F-054': 'Regular, unless the year is the first one or the year end was changed.', 'F-056': 'Finished only after the return is filed. It cannot be opened again.',
+  'F-061': 'It cannot be changed after it is accepted.', 'F-062': 'The bank or the card issuer.', 'F-063': 'The currency printed on the statements.', 'F-067': 'How often this account sends a statement.', 'F-090': 'The software that keeps the books, for example Wave.', 'F-097': 'How an entry made in the ledger is found again in its next export.',
   'F-011': 'Only if it differs from the legal name.', 'F-012': 'Your own short name for the company, for example MAPLE.',
   'F-013': 'The first 9 digits of every CRA account number.', 'F-014': 'For example RC0001. The whole number may be pasted.',
   'F-020': 'For example M5V 2T6.', 'F-022': '10 digits.', 'F-028': 'Only if a location above is outside Canada.',
@@ -54,8 +73,8 @@ const HINTS = {
   'F-060': 'Your own name for the account, for example Chequing CAD.', 'F-064': 'Never the full number.',
   'F-065': 'The first day of the first statement you will import, not the day before it.',
   'F-066': 'The opening balance printed on that statement, for example 1000.00.',
-  'F-096': 'The short name of your books in the ledger, for example maple-synthetic.',
-  'F-098': 'Your assistant sets this up with the first ledger report.',
+  'F-096': 'The short name of your books in the ledger, for example maple-inc.',
+  'F-098': 'Set up with the first ledger report.',
 };
 
 // One input element for a field path; its name is the path, data-rule the rule ID. Hidden inputs carry no user value.
@@ -89,8 +108,8 @@ export function field(path, id, form, prov) {
   const p = kind === 'ok' && !form.touched ? PROVENANCE[prov?.[path]?.state] : null;
   const msg = text || (kind === 'ok' ? `Accepted${p ? `, ${p}` : ''}.` : kind === 'later' ? LATER : '');
   const saved = form.saved?.[path];
-  return `<div class="field ${kind}" data-field="${escapeHtml(path)}"><label for="${escapeHtml(path)}">${escapeHtml(R(id).field)}`
-    + ` <small>${id}</small></label>${input(path, id, form.values[path], kind, form.fixed.has(path))}`
+  return `<div class="field ${kind}" data-field="${escapeHtml(path)}"><label for="${escapeHtml(path)}">${escapeHtml(titleOf(id))}`
+    + `</label>${input(path, id, form.values[path], kind, form.fixed.has(path))}`
     + `${HINTS[id] ? `<span class="hint">${escapeHtml(HINTS[id])}</span>` : ''}`
     + `${saved === undefined ? '' : `<span class="hint saved">Saved meanwhile: ${escapeHtml(saved || '(empty)')}</span>`}`
     + `<span class="msg" id="m:${escapeHtml(path)}" data-for="${escapeHtml(path)}" role="status">${escapeHtml(msg)}</span></div>`;
@@ -138,7 +157,7 @@ export const keysOf = (values, prefix) => [...new Set(Object.keys(values).filter
 export function pathText(path, values = {}) {
   if (path === 'fiscal/periods') return 'Fiscal periods';
   const parts = String(path).split('/');
-  const f = R(parts[parts.length - 1])?.field ?? path;
+  const f = R(parts[parts.length - 1]) ? titleOf(parts[parts.length - 1]) : path;
   if (parts[0] === 'accounts') return `${values[`accounts/${parts[1]}/F-060`] || 'Account'}: ${f}`;
   if (parts[1] === 'periods') return `Period ${Number(parts[2]) + 1}: ${f}`;
   return f;
@@ -147,7 +166,7 @@ export function pathText(path, values = {}) {
 // NFR-017: where any books-and-records location is outside Canada, the arrangement must be recorded (F-028)
 export function recordsLocation(content) {
   const p = content?.profile ?? {};
-  const items = ['F-024', 'F-025', 'F-026', 'F-027'].map((id) => [R(id).field, p[id] ?? 'UNRESOLVED']);
+  const items = ['F-024', 'F-025', 'F-026', 'F-027'].map((id) => [titleOf(id), p[id] ?? 'UNRESOLVED']);
   const outside = items.some(([, v]) => v === 'OUTSIDE_CANADA');
   return { items, required: outside && !p['F-028'], arrangement: p['F-028'] ?? null };
 }
@@ -169,7 +188,7 @@ const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v
 // message at its field (OD-078): { values, errors: { path: text }, base, notice }
 export async function settingsPage(call, cid, csrf, entry = null) {
   const st = await call('settings_get', { company_id: cid });
-  if (!st.ok) return { status: 404, body: `<p>${escapeHtml(st.code)}</p>` };
+  if (!st.ok) return { status: 404, body: `<p>${escapeHtml(unknown(st.code))}</p>` };
   const cur = st.pending ?? st.accepted;
   const content = cur?.content ?? {};
   const prov = st.accepted?.provenance ?? {};
@@ -190,7 +209,7 @@ export async function settingsPage(call, cid, csrf, entry = null) {
   const bad = Object.values(form.state).filter((x) => x[0] === 'bad').length;
   let body = '';
   const loc = recordsLocation(st.accepted?.content);
-  if (loc.required) body += '<p class="notice warn">CRA records arrangement required: a books-and-records location is outside Canada (F-028).</p>';
+  if (loc.required) body += '<p class="notice warn">CRA records arrangement required: a books-and-records location is outside Canada. Enter it in the field CRA permission.</p>';
   if (st.pending && !entry) {
     const p = st.pending;
     const v = valuesOf(p.content);
@@ -228,10 +247,10 @@ export async function settingsPage(call, cid, csrf, entry = null) {
         + `${group(PERIOD_FIELDS.map((id) => [`fiscal/periods/new/${id}`, id]))}</details>`;
     }
     if (sec.key === 'ledger') {
-      body += '<h2>Bank and card accounts</h2><p>Your assistant reads a new account from its first statement and proposes it '
-        + 'here; you only confirm it.</p>';
+      body += '<h2>Bank and card accounts</h2><p>A new account is read from its first statement and proposed here; '
+        + 'it is confirmed with the settings.</p>';
       for (const k of accounts) {
-        body += `<h3>${escapeHtml(source[`accounts/${k}/F-060`] ?? 'Account')}</h3>`
+        body += source[`accounts/${k}/F-060`] ? `<h3 translate="no">${escapeHtml(source[`accounts/${k}/F-060`])}</h3>` : '<h3>Account</h3>'
           + group(ACCOUNT_FIELDS.map((id) => [`accounts/${k}/${id}`, id]));
       }
       const open = ACCOUNT_FIELDS.some((id) => source[`accounts/new/${id}`]);
@@ -268,7 +287,7 @@ export async function submitSettings(call, cid, form) {
   if (r.ok) return { settings: r.settings };
   if (r.code === 'E-SETTINGS-STALE') {
     return { entry: { values: kept, stale: true, notice: 'The settings were changed after you opened this page. Your entries '
-      + 'are kept; where a saved value differs it is shown under the field. Check them and save again (E-SETTINGS-STALE).' } };
+      + 'are kept; where a saved value differs it is shown under the field. Check them and save again.' } };
   }
   const errors = {};
   let path = r.field ?? '';
@@ -351,7 +370,7 @@ const CODES = {
 export function refusalText(r) {
   if (r.rule === 'F-012' || r.rule === 'F-013') return `${message(r.rule)} It must also be unique among your companies.`;
   if (r.rule) return `${message(r.rule)}${r.field ? ` (${pathText(r.field)})` : ''}`;
-  return CODES[r.code] ? `${CODES[r.code]} (${r.code})` : `${r.code}${r.field ? ` (${pathText(r.field)})` : ''}`;
+  return CODES[r.code] ?? `${unknown(r.code)}${r.field ? `: ${pathText(r.field)}` : ''}`;
 }
 
 // The browser part: the same check code and rule file over the whole form, after every change of any field

@@ -29,14 +29,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // request intake_status shows as due (wake_due). Any other tool: none.
 export function wakeRequestOf(tool, r) {
   if (!r || r.ok !== true) return null;
-  const id = ['intake_request', 'parse_request', 'company_setup_request'].includes(tool) ? r.request_id
+  const id = ['intake_request', 'parse_request', 'company_setup_request', 'inbox_recheck'].includes(tool) ? r.request_id
     : tool === 'intake_status' && r.wake_due === true ? r.wake_request_id ?? r.request?.request_id : null;
   return typeof id === 'string' && UUID.test(id) ? id : null;
 }
 
 // WP-12: a tool that may have made a log line, a requirement or a report order; K3 decides whether the agent is woken
 // (tfai_desk_wake: at once for an order or a requirement, else at most once in ten minutes). Reading tools: no.
-const READS = /(^|_)(list|get|status|report|history|trace|preview|candidates|coverage|worklist|worksheets|instructions|delta|checklist|ontario)$/;
+const READS = /(^|_)(list|get|status|report|history|trace|preview|candidates|coverage|worklist|worksheets|instructions|delta|checklist|ontario|papers|documents)$/;
 export const deskWakeOf = (tool, r) => !!r && r.ok === true && !READS.test(tool);
 
 // One wake-up of one request. query: the tfai_backup login's (text, params) -> rows; fetchImpl: the egress-guarded

@@ -9,7 +9,12 @@
 // WP-02 (FSD 1.0 FU-2 step 1): https://script.google.com, the wake-up POST to the agent's registered Apps Script web
 // app (intake.js; the URL is checked against WEBAPP_RE before the request).
 // WP-11 (FU-63): https://api.todoist.com, the tasks of the filing calendar (todoist.js, the only file that names it).
-export const EGRESS_ORIGINS = Object.freeze(['https://oauth2.googleapis.com', 'https://script.google.com', 'https://api.todoist.com']);
+export const EGRESS_ORIGINS = Object.freeze(['https://oauth2.googleapis.com', 'https://script.google.com', 'https://api.todoist.com',
+  'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com']);
+// Owner order of 2026-12-25: the push services of the browsers, whose address a device names itself (push.js): Chrome, Edge on Android,
+// Samsung Internet and Firefox above; Edge on Windows and Safari give each region its own host under one of these domains. A message to
+// them has no content. banking/sql/two_role_push.sql (tfai_push_address_ok) takes no other address from a device.
+export const EGRESS_SUFFIXES = Object.freeze(['.notify.windows.com', '.push.apple.com']);
 // R1A-REV-001: the filing, ledger and payment services that no allowlist may admit, equal to forbidden_host_patterns of
 // governance/TFAI_Scope_Guard.json (tools/scope_guard.py and test/egress.test.mjs check it). A database configuration
 // that names one of them admits no origin at all.
@@ -48,7 +53,8 @@ export function admitDatabase(databaseUrl) {
 }
 
 export function egressAllowed(origin) {
-  return EGRESS_ORIGINS.includes(origin) || databaseOrigins.includes(origin);
+  const push = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(origin) && EGRESS_SUFFIXES.some((s) => origin.endsWith(s));
+  return EGRESS_ORIGINS.includes(origin) || databaseOrigins.includes(origin) || push;
 }
 
 function originOf(input) {

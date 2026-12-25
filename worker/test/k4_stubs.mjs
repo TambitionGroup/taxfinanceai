@@ -131,6 +131,8 @@ export class FakeDrive {
     this.conversions = 0;
     this.exports = [];
     this.moves = [];
+    this.permissions = [];   // the shares made: { id, folder, email, role, notify }
+    this.account = 'agent@synthetic.example';
     this.docs = null;        // a FakeDocs: files.create then makes empty Google Docs in it
     this.root = this.#add({ kind: 'folder', name: 'My Drive', parent: null });
   }
@@ -371,6 +373,23 @@ export class FakeDrive {
           return pick(d.meta(fileId), opts.fields ?? 'id');
         },
       },
+      // a share with one Google account; naming the same account again answers the share that is there
+      Permissions: {
+        create: (resource, fileId, opts) => {
+          if (d.items.get(fileId)?.kind !== 'folder') throw notFound(fileId);
+          if (resource.type !== 'user' || opts?.sendNotificationEmail !== false) throw new Error('unexpected share');
+          let p = d.permissions.find((x) => x.folder === fileId && x.email === resource.emailAddress);
+          if (!p) d.permissions.push(p = { id: `perm${++d.seq}`, folder: fileId, email: resource.emailAddress, role: resource.role });
+          return { id: p.id };
+        },
+        list: (fileId) => ({ permissions: d.permissions.filter((p) => p.folder === fileId).map((p) => ({ id: p.id })) }),
+        remove: (fileId, id) => {
+          const n = d.permissions.findIndex((p) => p.folder === fileId && p.id === id);
+          if (n < 0) throw new Error('Permission not found');
+          d.permissions.splice(n, 1);
+        },
+      },
+      About: { get: (opts) => { if (opts?.fields !== 'user(emailAddress)') throw new Error('unexpected fields'); return { user: { emailAddress: d.account } }; } },
     };
     return { DriveApp, Drive };
   }

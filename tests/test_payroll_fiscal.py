@@ -198,4 +198,5 @@ def test_the_migration_goes_back_and_forward(fy):
     assert _head(inst) == 60 and inst.sql("SELECT basis FROM tfai_output_kinds() WHERE report LIKE 'PAYROLL_%%' ORDER BY no", []) == [("CALENDAR",)] * 2
     assert len(inst.sql("SELECT * FROM tfai_payroll_bank(%s, 2027)", [a["cid"]])) == 0
     inst.manage("migrate", "--database", "operator", "banking")
-    assert _head(inst) == 61 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    inst.accept_inbox()
+    assert _head(inst) == 62 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

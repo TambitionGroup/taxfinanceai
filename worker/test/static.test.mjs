@@ -14,8 +14,8 @@ test('fetch is used only for the Google token endpoint', () => {
     assert.doesNotMatch(src, /\beval\s*\(|new Function\s*\(/, f);
   }
   // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange and the WP-02 wake-up
-  // of the agent's Apps Script web app (intake.js, FU-2 step 1) and Todoist (todoist.js, WP-11) get the guarded fetch
-  assert.deepEqual(uses.sort(), ['egress.js:77', 'google.js:25', 'intake.js:61', 'todoist.js:32'].sort(), uses.join(', '));
+  // of the agent's Apps Script web app (intake.js, FU-2 step 1) Todoist (todoist.js, WP-11) and the push services (push.js) get the guarded fetch
+  assert.deepEqual(uses.sort(), ['egress.js:83', 'google.js:25', 'intake.js:61', 'push.js:64', 'todoist.js:32'].sort(), uses.join(', '));
 });
 test('WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded', () => {
   for (const f of readdirSync(dir)) {
@@ -30,7 +30,7 @@ test('WP00-REV-002: only egress.js refers to the global fetch; the entry point a
 });
 test('wrangler.toml holds no secret values', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL', 'SIN_KEY', 'TODOIST_TOKEN']) {
+  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL', 'SIN_KEY', 'TODOIST_TOKEN', 'PUSH_KEY']) {
     assert.doesNotMatch(t, new RegExp(`^\\s*${k}\\s*=`, 'm'), k);
   }
 });
@@ -60,6 +60,15 @@ test('WP-11 FU-63: the token of Todoist is read in app.js alone, taken from ever
   assert.deepEqual(of(/api\.todoist\.com/), ['egress.js', 'todoist.js']);
   assert.equal(src('todoist.js').match(/\$\{token\}/g).length, 1);
 });
+test('the key of the notifications is read in app.js alone, taken from every handler, and used in push.js alone; the pages get its public half', () => {
+  const src = (f) => readFileSync(new URL(f, dir), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '$1');
+  const of = (re) => readdirSync(dir).filter((f) => re.test(src(f)));
+  assert.deepEqual(of(/'PUSH_KEY'/), ['push.js']);
+  assert.deepEqual(of(/PUSH_SECRET/), ['app.js', 'backup.js', 'push.js']);
+  assert.match(src('backup.js'), /delete out\[PUSH_SECRET\];/);
+  assert.match(src('app.js'), /notifyKey: pushKey\(workerEnv\[PUSH_SECRET\]\)\?\.publicKey \?\? null/);
+  assert.equal(src('app.js').match(/PUSH_SECRET\]/g).length, 3);
+});
 test('WP-09a BDR §2: only the backup module names the backup login secret, and only app.js routes to it', () => {
   const named = [];
   const importers = [];
@@ -75,14 +84,14 @@ test('WP-09a BDR §2: only the backup module names the backup login secret, and 
   const route = app.indexOf("path.startsWith('/agent/v1/')");
   const strip = app.indexOf('const env = withoutBackupSecret(workerEnv);');
   assert.ok(route > 0 && strip > route, 'agent route first, then the stripped environment');
-  assert.equal(app.match(/workerEnv/g).length, 10, 'workerEnv is used only by the agent route, the strip, the waker, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11)');
+  assert.equal(app.match(/workerEnv/g).length, 14, 'workerEnv is used only by the origin, the agent route, the strip, the waker, the public half of the key of the notifications, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11)');
   assert.equal(app.match(/calendar\(workerEnv\)/g).length, 2);
   assert.equal(app.match(/seal: sealer\(workerEnv\)/g).length, 1);
   // WP-02 (FU-2 step 1): the handlers receive the waker, a function; the backup login stays inside it, where it reaches
   // only the wake-up statement (intake.js sendWake) with the build binding
-  assert.ok(app.indexOf('wakers.set(env, waker(workerEnv, ctx));') > strip);
-  const body = app.slice(app.indexOf('function waker(ownEnv, ctx) {'), app.indexOf('let provider;'));
-  assert.deepEqual(body.match(/ownEnv/g).length, 3);
+  assert.ok(app.indexOf('wakers.set(env, waker(workerEnv, ctx, origin));') > strip);
+  const body = app.slice(app.indexOf('function waker(ownEnv, ctx, origin) {'), app.indexOf('let provider;'));
+  assert.deepEqual(body.match(/ownEnv/g).length, 4);
   assert.match(body, /query \?\?= makeBackupQuery\(ownEnv\);/);
   assert.match(body, /sendWake\(query, bindingOf\(ownEnv\), requestId, fetchImpl\)/);
   assert.doesNotMatch(readFileSync(new URL('intake.js', dir), 'utf8'), /BACKUP_DATABASE_URL|env\b/);

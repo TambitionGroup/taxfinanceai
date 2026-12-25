@@ -50,7 +50,7 @@ def arrive(fw, co, text, name):
 
 def drive_world(tmp_path_factory, name):
     """An instance with one registered automation agent, as in production."""
-    inst = world(tmp_path_factory, name)
+    inst = world(tmp_path_factory, name).accept_inbox()
     code = register_agent(inst, "k4-use", authority=False)
     at(inst, T0)
     return {"inst": inst, "cred": sig.parse_code(code), "binding": binding_of(inst)}
@@ -259,7 +259,7 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
     w = first_use(fw, ledger=False)
     i, own = w["i"], w["own"]
     here = catalogue(i)
-    assert (here["parser"], head(i)) == ([("CSV@5",)], 61)
+    assert (here["parser"], head(i)) == ([("CSV@5",)], 62)
     args = dict(company_id=w["cid"], source_id=arrive(fw, w["co"], COA, "coa.csv"), kind="CHART_OF_ACCOUNTS",
                 columns=COA_COLS)
     i.ok(own, "ledger_report_import", **args)
@@ -274,6 +274,7 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
         assert i.code(own, "ledger_report_import", **args) == "E-INPUT-KIND"  # the defect of 0c11ea8
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
+        i.accept_inbox()  # the forward step delivered the two functions again
         assert catalogue(i) == here
     assert i.ok(own, "ledger_report_import", **args)["outcome"] == "UNCHANGED"
 
@@ -301,6 +302,7 @@ def test_a_report_whose_reading_of_the_export_head_36_cannot_hold_stops_the_reve
     def forward():
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
+        i.accept_inbox()  # the forward step delivered the two functions again
 
     chart = imported("ledger_report_import", COA, kind="CHART_OF_ACCOUNTS", columns=COA_COLS)
     cols = {"date": "Date", "account": "Account", "debit": "Debit", "credit": "Credit"}

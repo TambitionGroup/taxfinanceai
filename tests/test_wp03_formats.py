@@ -36,7 +36,7 @@ ACCT12 = "004587654321"  # a synthetic 12-digit account number (masking changes 
 @pytest.fixture(scope="module")
 def fw(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("wp03-formats")
-    inst = Inst("wp03f", tmp).install()
+    inst = Inst("wp03f", tmp).install().accept_inbox()
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-wp03f"), "--password-file", str(pw))
@@ -468,13 +468,13 @@ def test_the_migration_is_reversible_only_while_no_derivation_container_or_parse
                      "WHERE conname = 'tfai_source_evidence_class')) > 0, "
                      "(SELECT count(*) FROM tfai_evidence_ref_key WHERE key IN ('path', 'method'))")[0]
 
-    assert state() == ("61", 4, 1, "1RETIRED,2RETIRED,3RETIRED,4RETIRED,5ACTIVE", 9, True, 2)  # increment F (0014) and WP-04 A-G on top
+    assert state() == ("62", 4, 1, "1RETIRED,2RETIRED,3RETIRED,4RETIRED,5ACTIVE", 9, True, 2)  # increment F (0014) and WP-04 A-G on top
     patched = defs()
     res = t.manage("migrate", "--database", "operator", "sources", "0012_wp03_exceptions", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("14", 0, 0, "1ACTIVE,2RETIRED,3RETIRED,4RETIRED,5RETIRED", 0, False, 0) and defs() != patched
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("61", 4, 1, "1RETIRED,2RETIRED,3RETIRED,4RETIRED,5ACTIVE", 9, True, 2)
+    assert state() == ("62", 4, 1, "1RETIRED,2RETIRED,3RETIRED,4RETIRED,5ACTIVE", 9, True, 2)
     assert defs() == patched  # the reverse patches are the exact inverse of the forward ones
     assert t.sql("SELECT tfai_parser_current('CSV')") == [("CSV@5",)]

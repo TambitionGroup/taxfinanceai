@@ -470,7 +470,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     tok = app_session(rr, "RRE")
     home, form, script = pages(rr, {"path": "/app/", "token": tok}, {"path": f"/app/c/{e.cid}/reset", "token": tok},
                                {"path": "/app/assets/reset.js"})
-    assert re.search(rf'<a class="nav" href="/app/c/{e.cid}/reset">.*?Reset or archive</a>', home["body"])
+    assert re.search(rf'<a [^>]*href="/app/c/{e.cid}/reset"[^>]*>.*?Reset, archive or delete</a>', home["body"])
     assert form["status"] == 200 and "default-src 'self'" in form["csp"]
     assert '<script type="module" src="/app/assets/reset.js"></script>' in form["body"]
     assert script["status"] == 200 and script["type"].startswith("text/javascript")
@@ -500,7 +500,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     assert (r["status"], "Request started" in r["body"]) == (200, True), r["body"]
     rid = src.sql("SELECT request_id::text FROM tfai_reset_request WHERE subject_company = %s", [e.cid])[0][0]
     open_page = page(rr, tok, f"/app/c/{e.cid}/reset")["body"]
-    assert "Open request" in open_page and "REQUESTED (waiting for the nightly backup)" in open_page
+    assert "Open request" in open_page and "<dd>waiting for the nightly backup</dd>" in open_page
     assert 'id="reset-request"' not in open_page and 'action="/app/reset/cancel"' in open_page
     assert 'action="/app/reset/preview"' not in open_page
     # steps 2 and 3: the night and the Operator's restore verification
@@ -509,7 +509,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     ready = page(rr, tok, f"/app/c/{e.cid}/reset")["body"]
     q = row(rr, rid)
     assert 'action="/app/reset/preview"' in ready and q["verification"]["readable_copy"]["file"] in ready
-    assert "VERIFIED (restore verified; waiting for your preview and second confirmation)" in ready
+    assert "<dd>the backup is verified; waiting for your second confirmation</dd>" in ready
     # step 4: the preview and the confirmation form
     pv = page(rr, tok, "/app/reset/preview", company_id=e.cid, request_id=rid)
     assert pv["status"] == 200, pv["body"]
@@ -530,7 +530,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     bad = pages(rr, *[{"path": "/app/reset/confirm", "method": "POST", "token": t, "form": f}
                       for t, f in ((tok, {**good, "typed_name": name.upper()}), (tok, no_confirm), (old, good))])
     assert [b["status"] for b in bad] == [409, 409, 409]
-    assert msg("F-133") in bad[0]["body"]
+    assert "what you typed is not exactly the text asked for" in bad[0]["body"]
     assert msg("F-134") in bad[1]["body"] and '<a href="/app/signin">Sign in again</a>' in bad[1]["body"]
     assert "This step needs a sign-in of the last five minutes." in bad[2]["body"]
     assert row(rr, rid)["state"] == "VERIFIED"
@@ -539,7 +539,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     q = row(rr, rid)
     assert q["state"] == "CONFIRMED"
     assert f"The reset is done: {q['detail']['cleared_total']} rows cleared." in done["body"]
-    assert "Its Daily Log entry is appended by the backup agent." in done["body"]
+    assert "The reset log keeps every step of the request." in done["body"]
     # the status page: the sets, the reset log and the Daily Log entry, escaped
     status = page(rr, tok, "/app/status")["body"]
     assert "<h2>Backups</h2>" in status and f"<td>{sid}</td>" in status and "<h2>Reset log</h2>" in status
@@ -559,7 +559,7 @@ def test_an_archived_company_is_listed_on_request_and_offers_only_its_deletion(r
                               {"path": f"/app/c/{c.cid}/reset", "token": tok})
     name = esc(legal_name(rr, "RRC"))
     assert name not in home["body"] and '<a href="/app/?archived=1">Show archived companies</a>' in home["body"]
-    assert (f'<li><span translate="no">{name}</span> (archived, read-only) <a href="/app/c/{c.cid}/reset">Reset, archive or delete</a></li>'
+    assert (f'<li><span translate="no">{name}</span> <small>archived, read-only</small> <a href="/app/c/{c.cid}/reset">Reset, archive or delete</a></li>'
             in shown["body"]) and "Hide archived companies" in shown["body"]
     assert "<strong>Archived:</strong>" in form["body"]
     assert re.findall(r'<option value="([A-Z]+)">', form["body"]) == ["DELETE"]

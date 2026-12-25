@@ -411,4 +411,39 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     bk = iw["bk"]
     assert inst.ok(bk.owner, "output_list", company_id=bk.cid)["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 61 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 62 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+
+
+# ---------------------------------------------------------------- the check of a whole year (TFAI-DEC-R1C-001)
+def test_the_check_buttons_list_only_what_does_not_agree_in_the_invoices_and_in_the_reports_of_the_ledger(iw):
+    w = iw
+    r = web(w, "year_check", what="INVOICES", fiscal_year=Y)
+    both = [x for s in ("EXPENSE", "INCOME") for x in full(w, s)["problems"]]
+    assert sorted((x["code"], x.get("party") or "", x.get("number") or "") for x in r["items"]) == sorted((x["code"], x.get("party") or "", x.get("number") or "") for x in both)
+    assert r["compared"] == sum(full(w, s)["counts"]["documents"] for s in ("EXPENSE", "INCOME")) and r["open"] == len(both) > 0
+    r = web(w, "year_check", what="LEDGER", fiscal_year=Y)
+    # a line that stays open is in the run of every later month; it is listed once
+    lines = [(x["account"], x["code"], x["party"], x.get("statement"), x.get("ledger")) for x in r["items"] if "account" in x]
+    assert lines == [("Chequing", "BANK_ONLY", "ACME INDUSTRIAL INV 2001", 113000, None), ("Chequing", "BANK_ONLY", "BLUEWATER LLC", 80000, None)]
+    assert {x["code"] for x in r["items"] if "side" in x} <= {"LEDGER_MISSING", "LEDGER_DIFFERENCE", "LEDGER_ONLY"} and ("LEDGER_DIFFERENCE", "INV-77") in [(x["code"], x.get("number")) for x in r["items"]]
+    # the export of the ledger does not reach December: that is said, not left out
+    assert [(x["code"], x["account"], x["month"]) for x in r["gaps"] if x["code"] == "E-SNAPSHOT-NONE"] == [("E-SNAPSHOT-NONE", "Chequing", "2026-12"), ("E-SNAPSHOT-NONE", "Corporate card", "2026-12")]
+    seen = web(w, "check_list", what="LEDGER", fiscal_year=Y)
+    assert seen["check"]["items"] == r["items"] and [c["what"] for c in seen["checks"]] == ["LEDGER"]
+    assert len(web(w, "check_list")["checks"]) == 2
+
+
+def test_a_report_of_the_ledger_is_accepted_or_waits_for_its_correction_and_stops_the_reports_of_the_year(iw):
+    w = iw
+    full_list = web(w, "ledger_papers", fiscal_year=Y)
+    one = [r for r in full_list["reports"] if not r["newer"]][0]
+    assert "mark" not in one and one["fiscal_year"] == Y and one["name"]
+    got = web(w, "ledger_papers", report_id=one["report_id"])
+    assert len(got["lines"]) == one["rows"] and got["lines"][0]["no"] == 1 and got["report"]["name"] == one["name"]
+    assert web(w, "ledger_papers", report_id=one["report_id"], after_line=1)["lines"] == got["lines"][1:]
+    assert refused(w, "ledger_mark", report_id=one["report_id"], mark="CORRECT") == ("E-INPUT-TEXT", "note")
+    assert refused(w, "ledger_mark", report_id=one["report_id"], mark="REJECTED")[0] == "E-INPUT"
+    assert web(w, "ledger_mark", report_id=one["report_id"], mark="CORRECT", note="Invoice INV-77 is entered twice.")["mark"] == "CORRECT"
+    assert refused(w, "year_files", fiscal_year=Y, part="REPORTS")[0] == "E-LEDGER-CORRECTION"
+    assert web(w, "ledger_mark", report_id=one["report_id"], mark="ACCEPTED")["mark"] == "ACCEPTED"
+    assert web(w, "year_files", fiscal_year=Y, part="REPORTS")["reports"]

@@ -158,7 +158,7 @@ describe('D2-01 consent page in a browser', () => {
     assert.equal(a.consent.status, 200);
     // OD-078: the look of every page, without inline style and from this origin only
     const csp = a.consent.headers.get('content-security-policy');
-    assert.ok(csp.startsWith("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; frame-ancestors 'none'"), csp);
+    assert.ok(csp.startsWith("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; frame-ancestors 'none'"), csp);
     assert.match(await a.consent.clone().text(), /<link rel="stylesheet" href="\/app\/assets\/look\.css">/);
     const allowed = formActionOf(a.consent);
     assert.deepEqual(allowed, ["'self'", 'https://accounts.google.com', 'https://client.example']);
@@ -514,7 +514,7 @@ describe('H-2 §13 web approval application', () => {
       assert.ok((await (await req('/app/', { headers: { cookie: cookies } })).text()).includes('/app/assets/look-3.css'), 'signed in or not');
     }
     assert.ok((await (await req('/app/', { headers: { cookie: `${c}; __Host-tfai_v="><b>` } })).text()).includes('/app/assets/look.css"'));
-    for (const back of ['https://evil.example/', '//evil.example', '/app/../x', '/app/a?b=c&d=e', '/token']) {
+    for (const back of ['https://evil.example/', '//evil.example', '/app/../x', '/app/a?b=c&d=//e', '/token']) {
       assert.equal(new URL((await pick('2', back)).headers.get('location'), ORIGIN).href, `${ORIGIN}/app/`, back);
     }
     assert.deepEqual((await pick('9', '/app/')).headers.getSetCookie(), []);
@@ -595,7 +595,7 @@ describe('H-2 §13 web approval application', () => {
     assert.deepEqual(ch, [{ channel: 'APP', client: 'web-app' }]);
     assert.equal((await post({ ...f, decision: 'APPROVE' })).status, 409, 'a decided proposal is not decided again');
   });
-  test('OPS-013: the status view shows the Daily Log location by path; the link comes from the installation', async () => {
+  test('OPS-013: the link to the Daily Log comes from the installation, and only a link to a Google Doc is shown', async () => {
     const page = (c) => req('/app/status', { headers: c ? { cookie: c } : {} });
     assert.match(await (await page()).text(), /href="\/app\/signin"/, 'signed out: the sign-in page only');
     const id = 'S'.repeat(44);  // synthetic Doc identifier
@@ -607,24 +607,22 @@ describe('H-2 §13 web approval application', () => {
       assert.equal(r.status, 200);
       assert.equal(r.headers.get('cache-control'), 'no-store');
       let t = await r.text();
-      assert.ok(t.includes('Google Drive &rsaquo; TaxFinanceAI &rsaquo; 00-Operations &rsaquo; TaxFinanceAI Daily Log'), t);
-      assert.match(t, /not configured/);
+      assert.ok(!t.includes('Open the Daily Log'), t);
       assert.ok(!t.includes('docs.google.com'));
       for (const bad of [`http://docs.google.com/document/d/${id}`, `https://evil.example/document/d/${id}`,
         `https://docs.google.com/spreadsheets/d/${id}`, 'javascript:alert(1)', `https://u:p@docs.google.com/document/d/${id}`,
         `https://docs.google.com/document/d/${id}/"><script>`]) {
         env.DAILY_LOG_URL = bad;
         t = await (await page(cookie)).text();
-        assert.match(t, /not configured/, bad);
         assert.ok(!t.includes('Open the Daily Log') && !t.includes('<script>'), bad);
       }
       env.DAILY_LOG_URL = docLink;
       t = await (await page(cookie)).text();
-      assert.ok(t.includes(`<a href="${docLink}" rel="noopener noreferrer">Open the Daily Log</a>`), t);
+      assert.ok(t.includes(`<a class="button quiet" href="${docLink}" rel="noopener noreferrer" target="_blank">`) && t.includes('Open the Daily Log of the project</a>'), t);
     } finally {
       if (saved === undefined) delete env.DAILY_LOG_URL; else env.DAILY_LOG_URL = saved;
     }
-    assert.match(await (await req('/app/', { headers: { cookie } })).text(), /href="\/app\/status"/);
+    assert.match(await (await req('/app/', { headers: { cookie } })).text(), /href="\/app\/status[?"]/);
   });
   test('sign-out revokes the server-side session', async () => {
     const f = hidden(await (await req('/app/', { headers: { cookie } })).text());

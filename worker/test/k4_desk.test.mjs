@@ -54,7 +54,9 @@ const { UrlFetchApp, calls } = urlFetchApp(bridge, { onCall: (tool) => hooks.onC
 const { DriveApp, Drive } = drive.services();
 const { DocumentApp } = docs.services();
 const logs = [];
-const k4 = loadScript(FILES, { DriveApp, Drive, DocumentApp, Utilities, UrlFetchApp, ScriptApp, ContentService, LockService: lockService().LockService,
+const mails = [];
+const MailApp = { getRemainingDailyQuota: () => 100 - mails.length, sendEmail: (m) => { mails.push(plain(m)); } };
+const k4 = loadScript(FILES, { MailApp, DriveApp, Drive, DocumentApp, Utilities, UrlFetchApp, ScriptApp, ContentService, LockService: lockService().LockService,
   PropertiesService: { getScriptProperties: () => props }, console: { log: (s) => logs.push(String(s)) }, Date: clock.dateClass(), encodeURIComponent });
 
 const plain = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
@@ -74,7 +76,9 @@ const later = () => q("UPDATE tfai_output SET tried_at = tried_at - interval '11
 const laterFolders = () => q("UPDATE tfai_drive_folder SET tried_at = tried_at - interval '11 minutes'");
 const at = (...names) => drive.path('TaxFinanceAI', ...names);
 const LOG = `Event Log ${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric' }).format(new Date())}`;
-const logDoc = () => docs.paragraphs(at('60-Daily-Logs', LOG)).filter((l) => l);
+// one document for each company: its name is the year and the company; the lines of all of them, by number
+const logNames = (part = '') => drive.list(at('60-Daily-Logs')).filter((n) => n.startsWith(LOG) && n.includes(part));
+const logDoc = () => logNames().flatMap((n) => docs.paragraphs(at('60-Daily-Logs', n))).filter((l) => l).sort((x, y) => Number(x.split(' ')[0].slice(2)) - Number(y.split(' ')[0].slice(2)));
 const keys = (lines) => lines.map((l) => l.split(' | ')[0]);
 const files = () => [...drive.items.values()].filter((i) => i.kind === 'file' && !i.native);
 const report = async (co) => owner(co, 'output_request', { report: 'MISSING_DOCUMENTS', fiscal_year: 2026 });
@@ -131,13 +135,15 @@ test('every waiting line is in its document once, in order, also after a lost an
 });
 
 test('a document the Owner put into the trash is made again; the lines written before are not written again', async () => {
-  const old = at('60-Daily-Logs', LOG);
+  const [name, ...more] = logNames('CO A');
+  assert.deepEqual([more, logNames('CO B').length], [[], 1]);
+  const old = at('60-Daily-Logs', name), others = logDoc().length - docs.paragraphs(old).filter((l) => l).length;
   drive.items.get(old).trashed = true;
   await owner('a', 'log_add', { kind: 'EVENT', text: 'After the document was removed.' });
   const r = run();
   assert.deepEqual([r.desk.outcome, r.desk.codes], ['DONE', ['E-DESK-GONE']]);
-  assert.notEqual(at('60-Daily-Logs', LOG), old);
-  assert.equal(logDoc().length, 1);
+  assert.notEqual(at('60-Daily-Logs', name), old);
+  assert.equal(logDoc().length, others + 1);
 });
 
 // ------------------------------------------------------------------------------------------ reports
@@ -226,7 +232,8 @@ test('an order that is not the one K3 has on record is not written', async () =>
   // a line that differs from its hash is not written either
   const n = logDoc().length;
   const out = { lines: 0, codes: [] };
-  k4.dkNotes_(ctx, { path: `60-Daily-Logs/${LOG}`, name: LOG, parent_id: at('60-Daily-Logs'), doc_id: at('60-Daily-Logs', LOG),
+  const [name] = logNames();
+  k4.dkNotes_(ctx, { path: `60-Daily-Logs/${name}`, name, parent_id: at('60-Daily-Logs'), doc_id: at('60-Daily-Logs', name),
     entries: [{ key: 'L-1', line: 'L-1 | another text', sha256: '0'.repeat(64) }] }, out);
   assert.deepEqual([plain(out), logDoc().length], [{ lines: 0, codes: ['E-DESK-HASH'] }, n]);
   await laterFolders();
@@ -264,9 +271,10 @@ test('a Drive fault ends one order and no run', async () => {
   Drive.Files.create = () => { throw new Error('Service error: Drive (simulated)'); };
   const r = run();
   Drive.Files.create = create;
-  assert.deepEqual([r.outcome, r.desk.codes, r.desk.files], ['IDLE', ['E-DESK-DRIVE'], 0]);
+  assert.deepEqual([r.outcome, r.desk.codes, r.desk.files], ['IDLE', ['E-DESK-DRIVE', 'E-DESK-DRIVE'], 0]);  // the report, and the log document of the new name
   assert.deepEqual((await outputs()).at(-1).state, 'REQUESTED');
   await later();
+  await laterFolders();
   assert.equal(run().desk.files, 2);
 });
 
@@ -355,6 +363,91 @@ test('WP-16: the CPA package: its papers, its index, then ZIP files with every m
   const spec = { members: [{ ...z.spec.members[0] }] };
   assert.throws(() => k4.dkZip_({ members: [{ ...spec.members[0], sha256: '0'.repeat(64) }] }, 'x.zip'), (e) => e.code === 'E-PACKAGE-FILE');
   assert.throws(() => k4.dkZip_({ members: [{ ...spec.members[0], file_id: 'synthGone00001' }] }, 'x.zip'), (e) => e.code === 'E-PACKAGE-FILE');
+});
+
+// ------------------------------------------------------------------------------------------ a client (TFAI-DEC-R1C-001)
+const CLIENT = 'synthetic.client@gmail.com';
+const web = async (tool, input) => {
+  const { r } = (await app.query('SELECT tfai_web_call($1::jsonb, $2, $3, $4::jsonb) AS r', [FX.a.web.binding, FX.a.web.token, tool, JSON.stringify({ company_id: FX.a.cid, ...input })])).rows[0];
+  assert.equal(r.ok, true, `${tool} ${JSON.stringify(r)}`);
+  return r;
+};
+const retry = async () => {
+  for (const t of ['tfai_client_mail', 'tfai_client_share', 'tfai_client_copy']) await q(`UPDATE ${t} SET tried_at = tried_at - interval '11 minutes' WHERE tried_at IS NOT NULL`);
+};
+
+test('a file of the Inbox is copied only after the CPA accepted it, under its standard name, and the reports for the client are not read', async () => {
+  await web('client_set', { code: 'A123', gmail: CLIENT, language: 'zh' });
+  const year = drive.mkdir(ROOTS.a.INBOX, '2026'), bank = drive.mkdir(year, '25-Banking');
+  const one = drive.mkfile(bank, 'May statement.csv', 'Date,Amount\n2026-05-01,1.00\n', { mimeType: 'text/csv' });
+  const two = drive.mkfile(bank, 'June statement.csv', 'Date,Amount\n2026-06-01,1.00\n', { mimeType: 'text/csv' });
+  drive.mkfile(drive.mkdir(drive.mkdir(ROOTS.a.INBOX, '99-From-CPA'), '2026'), 'From the CPA.pdf', '%PDF-1.7 synthetic', { mimeType: 'application/pdf' });
+  const copies = () => drive.list(ROOTS.a.PROCESSED).flatMap((n) => drive.list(drive.path('TaxFinanceAI', 'CO-A Synthetic', '30-Processed', n)));
+  await web('intake_request', { entry: 'PROCESS_INBOX' });
+  const [r] = run().requests;
+  assert.deepEqual([r.listed, r.skipped, r.registered, r.state, copies()], [2, 2, 0, 'DONE', []]);
+  const files = (await web('inbox_list', {})).files;
+  assert.deepEqual(files.map((f) => [f.file_id, f.state]).sort(), [[one, 'WAITING'], [two, 'WAITING']].sort());
+  await web('inbox_decide', { decision: 'ACCEPT', files: files.filter((f) => f.file_id === one).map((f) => ({ file_id: f.file_id, revision: f.revision })) });
+  await web('intake_request', { entry: 'PROCESS_INBOX' });
+  const [s] = run().requests;
+  assert.deepEqual([s.listed, s.skipped, s.registered, s.codes], [2, 1, 1, []]);
+  assert.deepEqual(copies(), ['A123_2026_25-Banking_May statement.csv']);
+  assert.deepEqual(drive.list(bank), ['June statement.csv', 'May statement.csv'], 'the Inbox stays as it is');
+});
+
+test('the Processed folder is shared with the client to read, once, and without an e-mail of Drive', async () => {
+  const mine = () => drive.permissions.map((p) => [p.folder, p.email, p.role]);
+  assert.deepEqual(mine(), [[ROOTS.a.PROCESSED, CLIENT, 'reader']]);
+  assert.deepEqual((await q('SELECT state, code FROM tfai_client_share')), [{ state: 'SHARED', code: null }]);
+  assert.equal(run().desk.jobs, 0);
+  assert.equal((await web('processed_list', {})).share.state, 'SHARED');
+});
+
+test('a reminder goes out from the account of the Owner only, once, some minutes after the to-do, in the language of the client', async () => {
+  await web('todo_add', { title: 'Send the lease', detail: 'The signed one.' });
+  triggers.length = 0;
+  const wait = run();
+  assert.ok(wait.desk.later > 0 && wait.desk.later <= 600 && wait.desk.jobs === 0, JSON.stringify(wait.desk));
+  assert.deepEqual(triggers.map((t) => [t.handler, t.ms]), [['tfaiIntakeRun', wait.desk.later * 1000]]);
+  await q('UPDATE tfai_client_mail SET not_before = now()');
+  const other = run();  // another account than the one the Owner signs in with
+  assert.deepEqual([other.desk.codes, mails], [['E-MAIL-SENDER'], []]);
+  drive.account = FX.a.email.toUpperCase();
+  await retry();
+  lose('job', 'before');  // the e-mail went out, the answer did not arrive
+  assert.equal(run().desk.outcome, 'FAILED');
+  await retry();
+  assert.equal(run().desk.jobs, 1);
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].to, CLIENT);
+  assert.match(mails[0].subject, /^TaxFinanceAI：CO-A Synthetic.* 有 [0-9]+ 项待办$/);
+  assert.ok(mails[0].body.includes(`${ORIGIN}/app/`) && !/lease|Synthetic lease/.test(mails[0].body));
+  assert.deepEqual(await q('SELECT DISTINCT state FROM tfai_client_mail'), [{ state: 'SENT' }]);
+  // a wake-up goes before a later run that only waits for a reminder
+  triggers.length = 0;
+  k4.inLater_(props, 500);
+  assert.deepEqual(triggers.map((t) => t.ms), [500000]);
+  k4.inLater_(props, 60);
+  assert.equal(triggers.length, 1);
+  assert.equal(props.getProperty('TFAI_IN_LATER'), '1');
+  triggers.length = 0;
+});
+
+test('the reports for the client are copied into 99-From-CPA of the Inbox once; a closed access takes the share back', async () => {
+  const order = await web('year_files', { fiscal_year: 2026, part: 'REPORTS' });
+  assert.ok(order.reports.length);
+  const there = () => drive.list(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '99-From-CPA', '2026')).filter((n) => n !== 'From the CPA.pdf');
+  lose('job', 'before');
+  for (let n = 0; n < 6; n += 1) { run(); await later(); await retry(); }
+  const names = there();
+  assert.ok(names.length && new Set(names).size === names.length, names.join());
+  assert.deepEqual(await q('SELECT count(*)::int AS n FROM tfai_client_copy WHERE copied_at IS NULL'), [{ n: 0 }]);
+  assert.equal(names.length, (await q('SELECT count(*)::int AS n FROM tfai_client_copy'))[0].n);
+  await web('client_set', { active: false });
+  await retry();
+  run();
+  assert.deepEqual([drive.permissions, await q('SELECT state FROM tfai_client_share')], [[], [{ state: 'REMOVED' }]]);
 });
 
 test('nothing was trashed or removed, and no file name or line reached the script log', () => {

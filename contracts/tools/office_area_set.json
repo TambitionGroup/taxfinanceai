@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:office_area_set",
+ "title": "office_area_set",
+ "description": "The area of the home office and of the whole home; the business share is worked out.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "unit": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "total_area": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "business_area": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

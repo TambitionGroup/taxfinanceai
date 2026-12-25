@@ -100,7 +100,7 @@ test('a question is answered by a fixed rule, in both languages; without a rule 
   const ctx = { c: C, d: D, list: matters(D), x: {} };
   assert.match(answer('free', 'July statement?', ctx), /The documents of 2025-07:[^]*missing/);
   const no = answer('free', '<script>x</script> how much tax?', ctx);
-  assert.ok(no.includes('I have no rule for that question.') && no.includes('&lt;script&gt;x') && !no.includes('<script>x'), no);
+  assert.ok(no.includes('This question cannot be answered from the records shown here.') && no.includes('&lt;script&gt;x') && !no.includes('<script>x'), no);
   const html = page(D, 'unread', {}, { chips: CHIPS, asked: '<b>q</b>', free: true, answer: no });
   assert.ok(html.includes('<p class="me" translate="no">&lt;b&gt;q&lt;/b&gt;</p>'));
   // Enter in the box sends the question, not the first prepared one: the box has a form of its own
@@ -175,13 +175,13 @@ test('Home has six areas, and every figure and button is of the fiscal year show
   assert.match(plain(cardOf(html, 'cpa')), /Answers are missing\..*3 open points.*No CPA package yet/);
   assert.match(plain(cardOf(html, 'reports')), /1 report is written.*2026-06-03.*1 report is being written.*1 report failed/);
   const forms = [...html.matchAll(/<form method="post" action="([^"]+)">([^]*?)<\/form>/g)];
-  assert.deepEqual(forms.map((m) => m[1]), ['/app/costs/check', '/app/costs/check', '/app/invoices/check', '/app/invoices/check', '/app/payroll/report', '/app/cpa/package', '/app/registers/report']);
+  assert.deepEqual(forms.map((m) => m[1]), ['/app/costs/check', '/app/costs/check', '/app/check/invoices', '/app/payroll/report', '/app/cpa/package', '/app/papers/generate']);
   for (const [, action, body] of forms) {
     assert.ok(body.includes('name="csrf" value="k"') && body.includes(`name="company_id" value="${C.company_id}"`), action);
     assert.ok(body.includes({ '/app/cpa/package': 'name="period_end" value="2026-05-31"', '/app/payroll/report': 'name="year" value="2026"' }[action] ?? 'name="fiscal_year" value="2026"'), action);
   }
-  assert.ok(forms[4][2].includes('name="report" value="PAYROLL_REGISTER"') && forms[4][2].includes('name="period_end" value="2026-05-31"') && forms[6][2].includes('name="report" value="ALL"'));
-  for (const to of ['costs?year=2026#home', 'costs?year=2026#vehicle', 'invoices?side=EXPENSE&amp;year=2026#problems', 'cpa?end=2026-05-31', 'registers?year=2026#reports', 'payroll?year=2026']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
+  assert.ok(forms[3][2].includes('name="report" value="PAYROLL_REGISTER"') && forms[3][2].includes('name="period_end" value="2026-05-31"') && forms[5][2].includes('name="part" value="REPORTS"'));
+  for (const to of ['costs?year=2026#home', 'costs?year=2026#vehicle', 'invoices?side=EXPENSE&amp;year=2026#problems', 'cpa?end=2026-05-31', 'workpapers?end=2026-05-31', 'payroll?year=2026']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
   // the slips stay by calendar year
   assert.ok(/T4, T4A and T5 slips follow the calendar year/.test(html));
 });

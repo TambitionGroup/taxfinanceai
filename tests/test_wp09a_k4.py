@@ -135,7 +135,8 @@ def test_k4_moves_to_the_trash_only_an_open_sets_bad_copy_and_a_logged_pruned_se
     assert manifest["oauthScopes"] == ["https://www.googleapis.com/auth/documents",
                                        "https://www.googleapis.com/auth/drive",
                                        "https://www.googleapis.com/auth/script.external_request",
-                                       "https://www.googleapis.com/auth/script.scriptapp"]
+                                       "https://www.googleapis.com/auth/script.scriptapp",
+                                       "https://www.googleapis.com/auth/script.send_mail"]
     assert manifest["dependencies"]["enabledAdvancedServices"] == [{"userSymbol": "Drive", "serviceId": "drive",
                                                                     "version": "v3"}]
     # the registration code is read from Script Properties and never written to a log

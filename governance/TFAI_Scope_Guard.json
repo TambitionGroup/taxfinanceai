@@ -35,7 +35,12 @@
   "drive.google.com": "The Processed copy of a document in the signed-in user's own Google Drive: framed (Drive's preview) by the WP-03 Confirmation page and by the Home page for a reading that waits (OD-110), and linked by the Confirmation and Trace pages, loaded by the user's browser; the Worker never fetches it",
   "oauth2.googleapis.com": "Google token endpoint",
   "script.google.com": "The automation agent's own Google Apps Script web app (https://script.google.com/macros/s/<id>/exec), registered by the agent; the Worker POSTs only the signed wake-up of an intake request to it (WP-02, FU-2 step 1)",
-  "www.googleapis.com": "Google Drive API for the Owner's own Drive: the Owner-run Operator commands, and the K4 agent's Drive v3 export of a Google Doc or Sheet (files.export, with the script's own OAuth token; WP-02 FU-25 (3) N3). The Worker never calls it"
+  "www.googleapis.com": "Google Drive API for the Owner's own Drive: the Owner-run Operator commands, and the K4 agent's Drive v3 export of a Google Doc or Sheet (files.export, with the script's own OAuth token; WP-02 FU-25 (3) N3). The Worker never calls it",
+  "fcm.googleapis.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Chrome, Edge on Android, Samsung Internet)",
+  "jmt17.google.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Chrome, second address)",
+  "updates.push.services.mozilla.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Firefox)",
+  "*.notify.windows.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Edge on Windows; the name of the server changes)",
+  "*.push.apple.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Safari and web apps on iPhone, iPad and Mac)"
  },
  "forbidden_host_patterns": [
   "(^|\\.)gc\\.ca$",
@@ -787,6 +792,75 @@
   "skill_release_activate": {
    "effect": "DECISION",
    "note": "WP-07 (FU-22): the user puts the packages of the release into use, web application only"
+  },
+  "client_list": {
+   "effect": "READ"
+  },
+  "client_set": {
+   "effect": "CONFIGURE",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the client table: code, Gmail address, language, sign-ins a month, open or closed; from an AI host a proposal the user confirms"
+  },
+  "device_set": {
+   "effect": "CONFIGURE",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the user's own device: notifications on or off"
+  },
+  "inbox_list": {
+   "effect": "READ"
+  },
+  "inbox_decide": {
+   "effect": "DECISION",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): accept or reject files of the Inbox; a rejection gives the client a to-do; from an AI host a proposal the user confirms"
+  },
+  "inbox_recheck": {
+   "effect": "RECORD",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a client may use it: asks for a new look at the Inbox or at one rejected file"
+  },
+  "processed_list": {
+   "effect": "READ"
+  },
+  "todo_list": {
+   "effect": "READ"
+  },
+  "todo_answer": {
+   "effect": "RECORD",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a client may use it: done or not done, with a note"
+  },
+  "todo_add": {
+   "effect": "RECORD",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a to-do for the client; the client gets an e-mail and a notification"
+  },
+  "todo_close": {
+   "effect": "DECISION",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): closes a to-do or sends it back"
+  },
+  "invoice_documents": {
+   "effect": "READ"
+  },
+  "invoice_mark": {
+   "effect": "DECISION",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): accept, reject or ask for a corrected invoice; nothing is paid, posted or filed"
+  },
+  "office_area_set": {
+   "effect": "RECORD",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): a client may use it: the two areas of the home office"
+  },
+  "year_files": {
+   "effect": "EXPORT_TO_USER",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the reports or the tax drafts of a fiscal year, written to the Owner's Drive and copied into the client's Inbox; drafts, never filed"
+  },
+  "year_check": {
+   "effect": "RECORD",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): compares one kind of record for a year and keeps the result; changes nothing else"
+  },
+  "check_list": {
+   "effect": "READ"
+  },
+  "ledger_papers": {
+   "effect": "READ"
+  },
+  "ledger_mark": {
+   "effect": "DECISION",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): an export of the ledger is accepted or waits for its correction; the ledger itself is not changed"
   }
  },
  "worker_routes": {
@@ -1109,6 +1183,59 @@
   "/app/tasks/{}": {
    "effect": "DECISION",
    "note": "WP-07 (FU-6, FU-22): the forms of the page AI tasks, one catalogue tool each through tfai_web_call: answer, open again, stop, outcome of a step, put packages into use; nothing is posted, paid or filed"
+  },
+  "/app/c/{}/ledger": {
+   "effect": "READ",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): Ledger Reports page: the exports of the ledger as imported, and the check of a year (ledger_papers, check_list)"
+  },
+  "/app/c/{}/processed": {
+   "effect": "READ",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): Processed page: the files of record by year and folder (processed_list)"
+  },
+  "/app/check/{}": {
+   "effect": "RECORD",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the check buttons of the pages Invoices, Ledger Reports, Payroll and Working papers (year_check); a difference is listed, nothing is changed"
+  },
+  "/app/clients": {
+   "effect": "READ",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): Clients page of the Owner: company, code, Gmail address, sign-ins used and allowed (client_list)"
+  },
+  "/app/clients/{}": {
+   "effect": "CONFIGURE",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the form of the client table (client_set), the Owner only"
+  },
+  "/app/device": {
+   "effect": "READ",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the page App and notifications: how the web app is installed, and notifications on or off on this device"
+  },
+  "/app/device/notify": {
+   "effect": "CONFIGURE",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): device_set: the push address of the user's own device is stored or removed",
+   "hosts": [
+    "fcm.googleapis.com",
+    "jmt17.google.com",
+    "updates.push.services.mozilla.com"
+   ]
+  },
+  "/app/inbox/{}": {
+   "effect": "DECISION",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the forms of the Inbox page: accept or reject files (inbox_decide), a new look at a rejected file (inbox_recheck), the folder a client shares (drive_root_request); no file is changed, moved or deleted"
+  },
+  "/app/invoices/mark": {
+   "effect": "DECISION",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): invoice_mark: accept, reject or ask for a corrected invoice; the last two give the client a to-do; nothing is paid, posted or filed"
+  },
+  "/app/ledger/{}": {
+   "effect": "DECISION",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): ledger_mark: an export of the ledger is accepted or waits for its correction; the ledger itself is not changed"
+  },
+  "/app/papers/generate": {
+   "effect": "EXPORT_TO_USER",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): year_files: the company reports or the tax drafts of one fiscal year, written by the bound agent to the Owner's Drive and copied into the client's Inbox folder 99-From-CPA; nothing is sent to an authority, filed or paid"
+  },
+  "/app/todo/{}": {
+   "effect": "DECISION",
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the forms of the to-dos: the client's answer (todo_answer), the Owner's new to-do and closing (todo_add, todo_close)"
   }
  },
  "harness_routes": {
@@ -1166,15 +1293,15 @@
   },
   "agent-trigger:k4/intake.js:tfaiIntakeRun": {
    "effect": "RECORD",
-   "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing; WP-12 (desk.js, at the end of the run and of the nightly backup run): makes the ordered output folders, appends requirement and log lines to its own two kinds of Google Docs, writes the ordered reports as XLSX and PDF and moves the unchanged files of an earlier version of a report into 90-Archive"
+   "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing; WP-12 (desk.js, at the end of the run and of the nightly backup run): makes the ordered output folders, appends requirement and log lines to its own two kinds of Google Docs, writes the ordered reports as XLSX and PDF and moves the unchanged files of an earlier version of a report into 90-Archive; TFAI-DEC-R1C-001: copies a file only after the Owner accepted it; shares the Processed folder of a company with its client to read and takes that share back, copies the reports for the client into the folder 99-From-CPA of the client's Inbox, and sends the reminder of open to-dos by e-mail from the Owner's own account"
   },
   "cron:0 10 * * *": {
    "effect": "RECORD",
-   "note": "WP-11 (FU-61, FU-63; FSD FU-30 (4)): once a day at 10:00 UTC, the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid"
+   "note": "WP-11 (FU-61, FU-63; FSD FU-30 (4)): once a day at 10:00 UTC, the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait"
   },
   "worker-scheduled:app.js": {
    "effect": "RECORD",
-   "note": "WP-11 (FU-61, FU-63): the handler of the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid"
+   "note": "WP-11 (FU-61, FU-63): the handler of the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait"
   }
  },
  "operator_commands": {
@@ -1357,11 +1484,18 @@
   }
  },
  "egress": {
-  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data).",
+  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data). Owner order of 2026-12-25 (TFAI-DEC-R1C-001) adds the push services of the browser makers for notifications: three origins, and worker_suffixes (EGRESS_SUFFIXES) for the two makers whose server names change; only an address on this list is stored or contacted.",
   "worker_origins": [
    "https://oauth2.googleapis.com",
    "https://script.google.com",
-   "https://api.todoist.com"
+   "https://api.todoist.com",
+   "https://fcm.googleapis.com",
+   "https://jmt17.google.com",
+   "https://updates.push.services.mozilla.com"
+  ],
+  "worker_suffixes": [
+   ".notify.windows.com",
+   ".push.apple.com"
   ]
  },
  "worker_surface": {
@@ -1375,6 +1509,7 @@
     "./lang.js: localize",
     "./look.js: frame, icon",
     "./mcp.js: handleMcp",
+    "./push.js: PUSH_SECRET, pushKey, sendPush",
     "./sin.js: sealer",
     "./todoist.js: TODOIST_SECRET, calendarJob",
     "./util.js: escapeHtml",
@@ -1382,6 +1517,7 @@
     "@cloudflare/workers-oauth-provider: AuthorizationError, OAuthProvider"
    ],
    "literals": [
+    "'/agent/v1/'",
     "'https://accounts.google.com'",
     "`/mcp`"
    ],
@@ -1390,43 +1526,202 @@
     "email": 1,
     "export": 3,
     "fetch": 7,
-    "fetchImpl": 5,
+    "fetchImpl": 6,
     "guardedFetch": 2,
-    "import": 13,
+    "import": 14,
     "pathname": 5,
-    "query": 7,
+    "query": 8,
     "redirect": 5,
     "scheduled": 1,
     "searchParams": 2,
-    "waitUntil": 2
+    "waitUntil": 4
+   },
+   "outbound": [],
+   "path_reads": [
+    "&& NEWS_OF_AGENT . has ( path . slice ("
+   ]
+  },
+  "app_icons.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "areas_view.js": {
+   "imports": [
+    "./costs_view.js: CAR, HOME",
+    "./cpa_view.js: BLOCKED, STAGE, STATE",
+    "./home_view.js: handover, plural",
+    "./look.js: icon, money, when, words",
+    "./register_view.js: REPORT",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/`",
+    "`/app/c/`",
+    "`/settings\">Look at the settings</a></p></section>`"
+   ],
+   "names": {
+    "export": 1,
+    "import": 6
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "ask.js": {
+   "imports": [
+    "./home_view.js: accountsHtml, documentsHtml, goneOf, handover, missingHtml, plural, problemRows, turn",
+    "./look.js: icon, when",
+    "./settings_view.js: pathText, valuesOf",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "'/app/clients'",
+    "'/app/status'",
+    "`/app/c/`",
+    "`/exceptions`",
+    "`/inbox`",
+    "`/inbox`",
+    "`/settings`"
+   ],
+   "names": {
+    "export": 4,
+    "import": 4
    },
    "outbound": [],
    "path_reads": []
   },
   "backup.js": {
-   "literals": [
-    "'/agent/v1/'"
-   ],
-   "path_reads": [
-    "request . url ) . pathname . slice ("
-   ],
-   "outbound": [],
    "imports": [
     "./db.js: bindingOf",
     "./egress.js: admitDatabase",
     "./intake.js: INTAKE_STATEMENT, INTAKE_TOOLS",
+    "./push.js: PUSH_SECRET",
+    "./reminder.js: reminder",
     "./sin.js: SIN_SECRET, openSins",
     "./todoist.js: TODOIST_SECRET",
     "@neondatabase/serverless: neon"
    ],
+   "literals": [
+    "'/agent/v1/'",
+    "`/app/`"
+   ],
    "names": {
     "admitDatabase": 2,
     "export": 8,
-    "import": 6,
+    "import": 8,
     "neon": 2,
     "pathname": 1,
     "query": 5
-   }
+   },
+   "outbound": [],
+   "path_reads": [
+    "request . url ) . pathname . slice ("
+   ]
+  },
+  "calendar_view.js": {
+   "imports": [
+    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
+    "./look.js: icon, when",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/payroll\">Record a remittance on the page Payroll</a></p>`",
+    "`/settings\">Look at the settings</a></p>`"
+   ],
+   "names": {
+    "export": 6,
+    "import": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "check_view.js": {
+   "imports": [
+    "./invoice_view.js: PROBLEM, SIDE, data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, when, words",
+    "./todo_view.js: addForm",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/`",
+    "`/app/c/`"
+   ],
+   "names": {
+    "export": 6,
+    "import": 4,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "client_view.js": {
+   "imports": [
+    "./invoice_view.js: data, field, get, hidden, option, select, text",
+    "./lang.js: LANGS",
+    "./look.js: icon, unknown, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [],
+   "names": {
+    "export": 4,
+    "import": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "contracts.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "costs_view.js": {
+   "imports": [
+    "./invoice_view.js: LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text",
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "'https://'",
+    "`/confirm/`",
+    "`/costs?year=`",
+    "`/invoices?side=EXPENSE&amp;year=`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "cpa_view.js": {
+   "imports": [
+    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, notice, when, words",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/cpa?end=`",
+    "`/registers?year=`",
+    "`/settings\">Look at the settings</a></p></section>`",
+    "`/view\" target=\"_blank\" rel=\"noopener noreferrer\">`",
+    "`<a translate=\"no\" href=\"https://drive.google.com/file/d/`"
+   ],
+   "names": {
+    "export": 9,
+    "import": 3,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "db.js": {
    "imports": [
@@ -1438,7 +1733,7 @@
    "names": {
     "admitDatabase": 2,
     "egressFetch": 2,
-    "email": 2,
+    "email": 4,
     "export": 4,
     "fetchFunction": 1,
     "import": 3,
@@ -1451,7 +1746,7 @@
   },
   "decision_view.js": {
    "imports": [
-    "./look.js: facts, icon, when, words",
+    "./look.js: facts, icon, unknown, when, words",
     "./util.js: escapeHtml, e"
    ],
    "literals": [],
@@ -1462,50 +1757,135 @@
    "outbound": [],
    "path_reads": []
   },
+  "device_view.js": {
+   "imports": [
+    "./app_icons.js: ICONS_PNG",
+    "./lang.js: textIn",
+    "./look.js: icon"
+   ],
+   "literals": [
+    "'/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/assets/badge-96.png'",
+    "'/app/assets/device.js'",
+    "'/app/assets/icon-192.png'",
+    "'/app/assets/icon-192.png'",
+    "'/app/assets/icon-512.png'",
+    "'/app/assets/icon-maskable-512.png'",
+    "'/app/device/notify'",
+    "'/app/manifest.webmanifest'",
+    "'/app/sw.js'",
+    "/^\\/app\\/assets\\/(icon-192|icon-512|icon-maskable-512|apple-touch-icon|badge-96)\\.png$/",
+    "`/app/sw.js?lang=`"
+   ],
+   "names": {
+    "addEventListener": 8,
+    "export": 4,
+    "fetch": 1,
+    "import": 3,
+    "pathname": 1,
+    "waitUntil": 3
+   },
+   "outbound": [],
+   "path_reads": [
+    "c . url ) . pathname . startsWith ("
+   ]
+  },
   "egress.js": {
+   "imports": [],
    "literals": [
     "'https://api.todoist.com'",
+    "'https://fcm.googleapis.com'",
+    "'https://jmt17.google.com'",
     "'https://oauth2.googleapis.com'",
     "'https://script.google.com'",
+    "'https://updates.push.services.mozilla.com'",
+    "/^https:\\/\\/[a-z0-9-]+(\\.[a-z0-9-]+)+$/",
     "`https://`"
    ],
-   "path_reads": [],
-   "outbound": [
-    "fetch(input)"
-   ],
-   "imports": [],
    "names": {
     "admitDatabase": 1,
     "egressFetch": 1,
-    "export": 10,
+    "export": 11,
     "fetch": 6,
     "globalThis": 1,
     "guardedFetch": 3,
     "installGlobalEgress": 1
-   }
+   },
+   "outbound": [
+    "fetch(input)"
+   ],
+   "path_reads": []
   },
   "field_check.js": {
-   "literals": [],
-   "path_reads": [],
-   "outbound": [],
    "imports": [
     "./field_rules.js: FIELD_RULES"
    ],
+   "literals": [],
    "names": {
     "export": 2,
     "import": 1
-   }
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "field_rules.js": {
-   "literals": [],
-   "path_reads": [],
-   "outbound": [],
    "imports": [],
+   "literals": [],
    "names": {
     "export": 2
-   }
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "files_view.js": {
+   "imports": [
+    "./inbox_view.js: KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml",
+    "./invoice_view.js: data, get, hidden",
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "'/app/inbox/decide'",
+    "'/app/intake/request'",
+    "/^(?:https:\\/\\/drive\\.google\\.com\\/drive\\/(?:u\\/[0-9]+\\/)?folders\\/)?([A-Za-z0-9_-]{10,200})(?:[/?#].*)?$/",
+    "`/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/inbox`",
+    "`/processed\">`",
+    "`/processed`",
+    "`<a href=\"https://drive.google.com/open?id=`",
+    "`<a translate=\"no\" href=\"https://drive.google.com/open?id=`"
+   ],
+   "names": {
+    "export": 8,
+    "import": 4,
+    "query": 4,
+    "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "fonts.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "google.js": {
+   "imports": [
+    "./util.js: b64url, fromB64url, randomToken, sha256Hex"
+   ],
    "literals": [
     "'/callback'",
     "'/callback'",
@@ -1513,290 +1893,32 @@
     "'https://accounts.google.com/o/oauth2/v2/auth'",
     "'https://oauth2.googleapis.com/token'"
    ],
-   "path_reads": [],
-   "outbound": [
-    "fetchImpl(GOOGLE_TOKEN)"
-   ],
-   "imports": [
-    "./util.js: b64url, fromB64url, randomToken, sha256Hex"
-   ],
    "names": {
     "email": 3,
     "export": 4,
     "fetchImpl": 2,
     "import": 1
-   }
-  },
-  "inbox_view.js": {
-   "literals": [
-    "'/app/intake/cancel'",
-    "'/app/intake/request'",
-    "'/app/intake/setup'",
-    "`/`",
-    "`/inbox\">`",
-    "`<a href=\"https://drive.google.com/drive/folders/`"
-   ],
-   "path_reads": [],
-   "outbound": [],
-   "imports": [
-    "./look.js: icon, when, words",
-    "./util.js: escapeHtml"
-   ],
-   "names": {
-    "export": 2,
-    "import": 2
-   }
-  },
-  "index.js": {
-   "literals": [],
-   "path_reads": [],
-   "outbound": [],
-   "imports": [
-    "./app.js: createWorker",
-    "./egress.js: installGlobalEgress"
-   ],
-   "names": {
-    "export": 1,
-    "import": 2,
-    "installGlobalEgress": 2
-   }
-  },
-  "intake.js": {
-   "literals": [
-    "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/"
-   ],
-   "path_reads": [],
+   },
    "outbound": [
-    "fetchImpl(url)"
+    "fetchImpl(GOOGLE_TOKEN)"
    ],
-   "imports": [],
-   "names": {
-    "export": 7,
-    "fetchImpl": 2,
-    "query": 3,
-    "redirect": 1
-   }
-  },
-  "mcp.js": {
-   "imports": [
-    "./tools.js: callTool, listTools"
-   ],
-   "literals": [
-    "'tfai://instructions/current'",
-    "/^tfai:\\/\\/instructions\\/current\\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/",
-    "`/{company_id}`"
-   ],
-   "names": {
-    "export": 1,
-    "import": 1
-   },
-   "outbound": [],
    "path_reads": []
   },
-  "package.json": {
-   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "1.4.0",
-    "@neondatabase/serverless": "1.2.1"
-   }
-  },
-  "reset_view.js": {
-   "literals": [
-    "`/reset\">Back</a></p>`",
-    "`/reset\">Back</a></p>`"
-   ],
-   "path_reads": [],
-   "outbound": [],
+  "gst_view.js": {
    "imports": [
-    "./field_check.js: makeFieldCheck, message",
-    "./field_rules.js: FIELD_RULES",
-    "./look.js: SCRIPT_HEAD, icon, when, words",
-    "./util.js: escapeHtml"
-   ],
-   "names": {
-    "addEventListener": 2,
-    "export": 9,
-    "import": 4
-   }
-  },
-  "review_view.js": {
-   "imports": [
-    "./field_check.js: makeFieldCheck",
-    "./field_rules.js: FIELD_RULES",
-    "./look.js: SCRIPT_HEAD, icon, money, when, words",
-    "./util.js: escapeHtml, e, UUID_RE"
+    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
+    "./look.js: icon, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
-    "'https://drive.google.com'",
-    "`/`",
-    "`/`",
-    "`/confirm\">All readings</a></p>`",
-    "`/confirm/`",
-    "`/file/d/`",
-    "`/trace/`",
-    "`/workpapers\">All workpapers</a></p>`",
-    "`/wp/`",
-    "`/wp/`"
+    "`/gst?year=`",
+    "`/invoices?side=EXPENSE&amp;year=`",
+    "`/settings\">Look at the settings</a></p></section>`"
    ],
    "names": {
-    "addEventListener": 5,
-    "export": 21,
-    "import": 4,
-    "trace": 1
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "settings_view.js": {
-   "imports": [
-    "./field_check.js: makeFieldCheck, message",
-    "./field_rules.js: FIELD_RULES",
-    "./look.js: SCRIPT_HEAD, words",
-    "./settings_check.js: makeSettingsCheck, settingsCheck",
-    "./util.js: escapeHtml, UUID_RE"
-   ],
-   "literals": [
-    "'/'",
-    "'/'",
-    "'/'",
-    "/^(fiscal\\/periods\\/[0-9]+)\\/F-052$/",
-    "/^fiscal\\/periods\\/([0-9]+)\\//",
-    "`/F-053`",
-    "`/F-060`",
-    "`/F-060`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/settings\">`"
-   ],
-   "names": {
-    "addEventListener": 3,
-    "export": 17,
-    "import": 5
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "tools.js": {
-   "imports": [
-    "./contracts.js: TYPES",
-    "./intake.js: deskWakeOf, wakeRequestOf"
-   ],
-   "literals": [],
-   "names": {
-    "export": 2,
-    "import": 2
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "util.js": {
-   "literals": [
-    "'/'",
-    "/\\//"
-   ],
-   "path_reads": [],
-   "outbound": [],
-   "imports": [],
-   "names": {
-    "export": 7
-   }
-  },
-  "web.js": {
-   "imports": [
-    "./areas_view.js: areasHtml",
-    "./ask.js: CHIPS, answer",
-    "./calendar_view.js: calendarHtml, calendarPost",
-    "./costs_view.js: costsHtml, costsPost, costsQuery",
-    "./cpa_view.js: cpaHtml, cpaPost, cpaQuery",
-    "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
-    "./field_check.js: valid, fieldValid, message, fieldMessage",
-    "./google.js: googleIdentity, googleRedirect",
-    "./gst_view.js: gstHtml, gstPost, gstQuery",
-    "./home_view.js: heroHtml, homeHtml, homeScript, matters, yearOf",
-    "./inbox_view.js: inboxHtml, intakeRefusal",
-    "./intake.js: wakeRequestOf",
-    "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
-    "./lang.js: LANGS, formsScript, langOf, localize",
-    "./look.js: LOOKS, frame, icon, lookAsset, money, notice, words",
-    "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
-    "./register_view.js: registerPost, registerQuery, registersHtml",
-    "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
-    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
-    "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
-    "./task_view.js: tasksHtml, tasksPost, tasksRead",
-    "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
-   ],
-   "literals": [
-    "'/app/'",
-    "'/app/'",
-    "'/app/'",
-    "'/app/'",
-    "'/app/'",
-    "'/app/'",
-    "'/app/'",
-    "'/app/callback'",
-    "'/app/callback'",
-    "'https://docs.google.com'",
-    "/^\\/app\\/([a-z0-9/-]*(\\?[a-z]+=[a-z0-9-]+)?|\\?company=[0-9a-f-]{36}&(on=[a-z]+|end=[0-9-]{10}))$/",
-    "/^\\/app\\/c\\/([0-9a-f-]{36})\\//",
-    "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
-    "`/`",
-    "`/`",
-    "`/`",
-    "`/app/?company=`",
-    "`/app/?company=`",
-    "`/app/c/`",
-    "`/app/p/`",
-    "`/reset\">Reset, archive or delete</a>`"
-   ],
-   "names": {
-    "export": 4,
-    "fetchImpl": 2,
-    "import": 22,
-    "pathname": 2,
-    "searchParams": 9,
-    "trace": 2
-   },
-   "outbound": [],
-   "path_reads": [
-    "'GET' ) return show ( path , { }",
-    ") ) : show ( path , { text",
-    ". test ( u . pathname ) && !",
-    "409 ) => show ( path , { text",
-    "; const done = ( path , text )",
-    "; const refused = ( path , text ,",
-    "?? 200 ; here = path + url .",
-    "const asset = lookAsset ( path ) ; if",
-    "const show = async ( path , note =",
-    "{ text , next : path . match ("
-   ]
-  },
-  "wrangler.toml": {
-   "keys": [
-    "compatibility_date",
-    "compatibility_flags",
-    "kv_namespaces",
-    "main",
-    "name",
-    "triggers",
-    "vars"
-   ]
-  },
-  "fonts.js": {
-   "imports": [],
-   "literals": [],
-   "names": {
-    "export": 1
+    "export": 5,
+    "import": 3,
+    "searchParams": 1
    },
    "outbound": [],
    "path_reads": []
@@ -1828,8 +1950,11 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/calendar`",
+    "`/decisions`",
+    "`/exceptions#todos`",
     "`/exceptions`",
     "`/inbox\">Open the Inbox page</a></p></section>`",
+    "`/inbox?state=WAITING`",
     "`/inbox`",
     "`/inbox`",
     "`/inbox`",
@@ -1847,91 +1972,72 @@
    "outbound": [],
    "path_reads": []
   },
-  "look.js": {
+  "inbox_view.js": {
    "imports": [
-    "./fonts.js: FONTS",
-    "./kai_fonts.js: KAI, KAI_CHARS, KAI_RANGE",
-    "./lang.js: LANGS",
-    "./pictures.js: PICTURES",
-    "./town_pictures.js: TOWN",
-    "./util.js: escapeHtml, e"
+    "./look.js: icon, unknown, when, words",
+    "./util.js: escapeHtml"
    ],
    "literals": [
-    "'/app/'",
-    "'/app/'",
-    "'/app/status'",
-    "/<\\/table>/",
+    "'/app/intake/cancel'",
+    "'/app/intake/setup'",
+    "'<input type=\"text\" id=\"inbox-link\" name=\"link\" maxlength=\"300\" required autocomplete=\"off\" placeholder=\"https://drive.google.com/drive/folders/...\"><span class=\"hint\">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'",
     "`/`",
-    "`/`",
-    "`/app/?company=`",
-    "`/app/assets/look`",
-    "`/app/c/`",
-    "`/app/c/`",
-    "`/app/c/`",
-    "`/reset`",
-    "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"`"
+    "`<a class=\"button quiet\" href=\"https://drive.google.com/drive/folders/`"
    ],
    "names": {
-    "export": 13,
-    "import": 6
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "pictures.js": {
-   "imports": [],
-   "literals": [],
-   "names": {
-    "export": 1
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "settings_check.js": {
-   "imports": [
-    "./field_check.js: makeFieldCheck",
-    "./field_rules.js: FIELD_RULES"
-   ],
-   "literals": [
-    "'/'",
-    "'/'",
-    "`/`",
-    "`/`"
-   ],
-   "names": {
-    "export": 2,
+    "export": 6,
     "import": 2
    },
    "outbound": [],
    "path_reads": []
   },
-  "town_pictures.js": {
-   "imports": [],
+  "index.js": {
+   "imports": [
+    "./app.js: createWorker",
+    "./egress.js: installGlobalEgress"
+   ],
    "literals": [],
    "names": {
-    "export": 1
+    "export": 1,
+    "import": 2,
+    "installGlobalEgress": 2
    },
    "outbound": [],
    "path_reads": []
   },
-  "ask.js": {
-   "imports": [
-    "./home_view.js: accountsHtml, documentsHtml, goneOf, handover, missingHtml, plural, problemRows, turn",
-    "./look.js: icon, when",
-    "./settings_view.js: pathText, valuesOf",
-    "./util.js: escapeHtml, e"
-   ],
+  "intake.js": {
+   "imports": [],
    "literals": [
-    "'/app/status'",
-    "`/app/c/`",
-    "`/exceptions`",
-    "`/inbox`",
-    "`/inbox`",
-    "`/settings`"
+    "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/"
    ],
    "names": {
-    "export": 4,
-    "import": 4
+    "export": 7,
+    "fetchImpl": 2,
+    "query": 3,
+    "redirect": 1
+   },
+   "outbound": [
+    "fetchImpl(url)"
+   ],
+   "path_reads": []
+  },
+  "invoice_view.js": {
+   "imports": [
+    "./look.js: icon, unknown, when, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/confirm\">`",
+    "`/confirm/`",
+    "`/confirm/`",
+    "`/costs?year=`",
+    "`/invoices?side=`"
+   ],
+   "names": {
+    "export": 22,
+    "import": 2,
+    "searchParams": 2
    },
    "outbound": [],
    "path_reads": []
@@ -1956,24 +2062,147 @@
     "/^<(\\/?)([a-z][a-z0-9]*)/"
    ],
    "names": {
-    "export": 5,
+    "export": 6,
     "import": 2
    },
    "outbound": [],
    "path_reads": []
   },
-  "zh.js": {
-   "imports": [],
+  "ledger_view.js": {
+   "imports": [
+    "./check_view.js: checkHtml, checkRefusal",
+    "./files_view.js: driveFile",
+    "./invoice_view.js: data, get, hidden, minor, text",
+    "./look.js: icon, when",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/ledger`"
+   ],
+   "names": {
+    "export": 4,
+    "import": 5,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "log_view.js": {
+   "imports": [
+    "./look.js: when, words",
+    "./util.js: escapeHtml, e"
+   ],
    "literals": [],
    "names": {
-    "export": 2
+    "export": 2,
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "look.js": {
+   "imports": [
+    "./fonts.js: FONTS",
+    "./kai_fonts.js: KAI, KAI_CHARS, KAI_RANGE",
+    "./lang.js: LANGS",
+    "./pictures.js: PICTURES",
+    "./town_pictures.js: TOWN",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/device'",
+    "'/app/status'",
+    "/<\\/table>/",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/app/?company=`",
+    "`/app/assets/look`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/clients`",
+    "`/app/status`",
+    "`/reset`",
+    "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"`"
+   ],
+   "names": {
+    "export": 15,
+    "import": 6
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "mark_view.js": {
+   "imports": [
+    "./files_view.js: openLink",
+    "./invoice_view.js: SIDE, data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/invoices?side=`"
+   ],
+   "names": {
+    "export": 4,
+    "import": 4,
+    "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "mcp.js": {
+   "imports": [
+    "./tools.js: callTool, listTools"
+   ],
+   "literals": [
+    "'tfai://instructions/current'",
+    "/^tfai:\\/\\/instructions\\/current\\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/",
+    "`/{company_id}`"
+   ],
+   "names": {
+    "export": 1,
+    "import": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "package.json": {
+   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@neondatabase/serverless": "1.2.1"
+   }
+  },
+  "papers_view.js": {
+   "imports": [
+    "./check_view.js: checkHtml, checkRefusal",
+    "./cpa_view.js: BLOCKED, comparedHtml",
+    "./files_view.js: openLink",
+    "./invoice_view.js: data, get, hidden",
+    "./look.js: icon, when, words",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/settings\">Open the settings</a></p></section>`",
+    "`/workpapers?end=`"
+   ],
+   "names": {
+    "export": 4,
+    "import": 6,
+    "searchParams": 3
    },
    "outbound": [],
    "path_reads": []
   },
   "payroll_view.js": {
    "imports": [
-    "./look.js: icon, when, words",
+    "./look.js: icon, unknown, when, words",
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
@@ -1991,109 +2220,29 @@
    "outbound": [],
    "path_reads": []
   },
-  "sin.js": {
-   "imports": [
-    "./util.js: b64url, fromB64url, sha256Hex, UUID_RE"
-   ],
+  "pictures.js": {
+   "imports": [],
    "literals": [],
    "names": {
-    "export": 4,
-    "import": 1
+    "export": 1
    },
    "outbound": [],
    "path_reads": []
   },
-  "invoice_view.js": {
-   "imports": [
-    "./look.js: icon, when, words",
-    "./util.js: UUID_RE, escapeHtml, e"
-   ],
+  "push.js": {
+   "imports": [],
    "literals": [
-    "`/app/c/`",
-    "`/confirm\">`",
-    "`/confirm/`",
-    "`/confirm/`",
-    "`/costs?year=`",
-    "`/invoices?side=`"
-   ],
-   "names": {
-    "export": 20,
-    "import": 2,
-    "searchParams": 2
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "costs_view.js": {
-   "imports": [
-    "./invoice_view.js: LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text",
-    "./look.js: icon, when, words",
-    "./util.js: UUID_RE, escapeHtml, e"
-   ],
-   "literals": [
-    "'https://'",
-    "`/confirm/`",
-    "`/costs?year=`",
-    "`/invoices?side=EXPENSE&amp;year=`"
-   ],
-   "names": {
-    "export": 7,
-    "import": 3,
-    "searchParams": 1
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "gst_view.js": {
-   "imports": [
-    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
-    "./look.js: icon, when, words",
-    "./util.js: UUID_RE, escapeHtml, e"
-   ],
-   "literals": [
-    "`/gst?year=`",
-    "`/invoices?side=EXPENSE&amp;year=`",
-    "`/settings\">Look at the settings</a></p></section>`"
+    "'/'",
+    "/\\//"
    ],
    "names": {
     "export": 5,
-    "import": 3,
-    "searchParams": 1
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "calendar_view.js": {
-   "imports": [
-    "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
-    "./look.js: icon, when",
-    "./util.js: escapeHtml, e"
-   ],
-   "literals": [
-    "`/payroll\">Record a remittance on the page Payroll</a></p>`",
-    "`/settings\">Look at the settings</a></p>`"
-   ],
-   "names": {
-    "export": 6,
-    "import": 3
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "todoist.js": {
-   "imports": [],
-   "literals": [
-    "'https://api.todoist.com'",
-    "`/api/v1/`"
-   ],
-   "names": {
-    "export": 6,
-    "fetchImpl": 6,
-    "query": 5,
+    "fetchImpl": 2,
+    "query": 3,
     "redirect": 1
    },
    "outbound": [
-    "fetchImpl(`` TODOIST `/api/v1/` path ``)"
+    "fetchImpl(endpoint)"
    ],
    "path_reads": []
   },
@@ -2116,32 +2265,148 @@
    "outbound": [],
    "path_reads": []
   },
-  "cpa_view.js": {
-   "imports": [
-    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
-    "./look.js: icon, notice, when, words",
-    "./util.js: escapeHtml, e"
-   ],
-   "literals": [
-    "`/cpa?end=`",
-    "`/registers?year=`",
-    "`/settings\">Look at the settings</a></p></section>`",
-    "`/view\" target=\"_blank\" rel=\"noopener noreferrer\">`",
-    "`<a translate=\"no\" href=\"https://drive.google.com/file/d/`"
-   ],
-   "names": {
-    "export": 8,
-    "import": 3,
-    "searchParams": 1
-   },
-   "outbound": [],
-   "path_reads": []
-  },
-  "contracts.js": {
+  "reminder.js": {
    "imports": [],
    "literals": [],
    "names": {
     "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "reset_view.js": {
+   "imports": [
+    "./field_check.js: makeFieldCheck, message",
+    "./field_rules.js: FIELD_RULES",
+    "./look.js: SCRIPT_HEAD, icon, unknown, when, words",
+    "./util.js: escapeHtml"
+   ],
+   "literals": [
+    "`/reset\">Back</a></p>`",
+    "`/reset\">Back</a></p>`"
+   ],
+   "names": {
+    "addEventListener": 2,
+    "export": 10,
+    "import": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "review_view.js": {
+   "imports": [
+    "./field_check.js: makeFieldCheck",
+    "./field_rules.js: FIELD_RULES",
+    "./look.js: SCRIPT_HEAD, icon, money, unknown, when, words",
+    "./util.js: escapeHtml, e, UUID_RE"
+   ],
+   "literals": [
+    "'https://drive.google.com'",
+    "`/`",
+    "`/`",
+    "`/confirm\">All readings</a></p>`",
+    "`/confirm/`",
+    "`/file/d/`",
+    "`/trace/`",
+    "`/workpapers\">All workpapers</a></p>`",
+    "`/wp/`",
+    "`/wp/`"
+   ],
+   "names": {
+    "addEventListener": 5,
+    "export": 21,
+    "import": 4,
+    "trace": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "role_view.js": {
+   "imports": [],
+   "literals": [
+    "'/app/ask'",
+    "'/app/costs/area'",
+    "'/app/inbox/recheck'",
+    "'/app/language'",
+    "'/app/look'",
+    "'/app/signout'",
+    "'/app/todo/answer'",
+    "/<form\\b[^>]*>[^]*?<\\/form>/",
+    "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/"
+   ],
+   "names": {
+    "export": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "settings_check.js": {
+   "imports": [
+    "./field_check.js: makeFieldCheck",
+    "./field_rules.js: FIELD_RULES"
+   ],
+   "literals": [
+    "'/'",
+    "'/'",
+    "`/`",
+    "`/`"
+   ],
+   "names": {
+    "export": 2,
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "settings_view.js": {
+   "imports": [
+    "./field_check.js: makeFieldCheck, message",
+    "./field_rules.js: FIELD_RULES",
+    "./look.js: SCRIPT_HEAD, unknown, words",
+    "./settings_check.js: makeSettingsCheck, settingsCheck",
+    "./util.js: escapeHtml, UUID_RE"
+   ],
+   "literals": [
+    "'/'",
+    "'/'",
+    "'/'",
+    "/^(fiscal\\/periods\\/[0-9]+)\\/F-052$/",
+    "/^fiscal\\/periods\\/([0-9]+)\\//",
+    "`/F-053`",
+    "`/F-060`",
+    "`/F-060`",
+    "`/F-060`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/settings\">`"
+   ],
+   "names": {
+    "addEventListener": 3,
+    "export": 19,
+    "import": 5
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "sin.js": {
+   "imports": [
+    "./util.js: b64url, fromB64url, sha256Hex, UUID_RE"
+   ],
+   "literals": [],
+   "names": {
+    "export": 4,
+    "import": 1
    },
    "outbound": [],
    "path_reads": []
@@ -2164,23 +2429,171 @@
    "outbound": [],
    "path_reads": []
   },
-  "areas_view.js": {
+  "todo_view.js": {
    "imports": [
-    "./costs_view.js: CAR, HOME",
-    "./cpa_view.js: BLOCKED, STAGE, STATE",
-    "./home_view.js: handover, plural",
-    "./look.js: icon, money, when, words",
-    "./register_view.js: REPORT",
+    "./files_view.js: openLink",
+    "./invoice_view.js: data, get, hidden, text",
+    "./look.js: icon, unknown, when, words",
     "./util.js: escapeHtml, e"
    ],
+   "literals": [],
+   "names": {
+    "export": 7,
+    "import": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "todoist.js": {
+   "imports": [],
    "literals": [
-    "`/`",
-    "`/app/c/`",
-    "`/settings\">Look at the settings</a></p></section>`"
+    "'https://api.todoist.com'",
+    "`/api/v1/`"
    ],
    "names": {
-    "export": 1,
-    "import": 6
+    "export": 6,
+    "fetchImpl": 6,
+    "query": 5,
+    "redirect": 1
+   },
+   "outbound": [
+    "fetchImpl(`` TODOIST `/api/v1/` path ``)"
+   ],
+   "path_reads": []
+  },
+  "tools.js": {
+   "imports": [
+    "./contracts.js: TYPES",
+    "./intake.js: deskWakeOf, wakeRequestOf"
+   ],
+   "literals": [],
+   "names": {
+    "export": 2,
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "town_pictures.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "util.js": {
+   "imports": [],
+   "literals": [
+    "'/'",
+    "/\\//"
+   ],
+   "names": {
+    "export": 7
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "web.js": {
+   "imports": [
+    "./areas_view.js: areasHtml",
+    "./ask.js: CHIPS, answer",
+    "./calendar_view.js: calendarHtml, calendarPost",
+    "./check_view.js: checkHtml, checkPost, checkQuery",
+    "./client_view.js: clientsHtml, clientsPost",
+    "./costs_view.js: costsHtml, costsPost, costsQuery",
+    "./cpa_view.js: cpaHtml, cpaPost, cpaQuery",
+    "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
+    "./device_view.js: deviceAsset, deviceHtml",
+    "./field_check.js: valid, fieldValid, message, fieldMessage",
+    "./files_view.js: filesQuery, inboxPage, inboxPost, processedPage",
+    "./google.js: googleIdentity, googleRedirect",
+    "./gst_view.js: gstHtml, gstPost, gstQuery",
+    "./home_view.js: heroHtml, homeHtml, homeScript, matters, yearOf",
+    "./inbox_view.js: intakeRefusal",
+    "./intake.js: wakeRequestOf",
+    "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
+    "./lang.js: LANGS, formsScript, langOf, localize",
+    "./ledger_view.js: ledgerHtml, ledgerPost, ledgerQuery",
+    "./log_view.js: logHtml",
+    "./look.js: LOOKS, frame, icon, lookAsset, money, notice, unknown, words",
+    "./mark_view.js: markPost, marksHtml, marksQuery",
+    "./papers_view.js: papersHtml, papersPost, papersQuery",
+    "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
+    "./register_view.js: registerPost, registerQuery, registersHtml",
+    "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
+    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
+    "./role_view.js: forClient",
+    "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
+    "./task_view.js: tasksHtml, tasksPost, tasksRead",
+    "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
+    "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
+   ],
+   "literals": [
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/callback'",
+    "'/app/callback'",
+    "'/app/clients'",
+    "'https://docs.google.com'",
+    "/^\\/app\\/[a-z0-9/-]*(\\?[a-z_]+=[A-Za-z0-9%._~+-]*(&[a-z_]+=[A-Za-z0-9%._~+-]*)*)?$/",
+    "/^\\/app\\/c\\/([0-9a-f-]{36})\\//",
+    "/^\\/document\\/d\\/[A-Za-z0-9_-]{20,}(\\/[A-Za-z0-9_/-]*)?$/",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/app/?company=`",
+    "`/app/?company=`",
+    "`/app/c/`",
+    "`/app/p/`",
+    "`/reset\">Reset, archive or delete</a></li>`"
+   ],
+   "names": {
+    "email": 4,
+    "export": 6,
+    "fetchImpl": 2,
+    "import": 32,
+    "pathname": 2,
+    "searchParams": 12,
+    "trace": 2
+   },
+   "outbound": [],
+   "path_reads": [
+    "'GET' ) return show ( path , { }",
+    ") ) : show ( path , { text",
+    ". test ( u . pathname ) && !",
+    "409 ) => show ( path , { text",
+    "; const done = ( path , text )",
+    "; const refused = ( path , text ,",
+    "?? 200 ; here = path + url .",
+    "const asset = lookAsset ( path ) ; if",
+    "const own = deviceAsset ( path , /^zh/ .",
+    "const show = async ( path , note =",
+    "{ text , next : path . match ("
+   ]
+  },
+  "wrangler.toml": {
+   "keys": [
+    "compatibility_date",
+    "compatibility_flags",
+    "kv_namespaces",
+    "main",
+    "name",
+    "triggers",
+    "vars"
+   ]
+  },
+  "zh.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "export": 2
    },
    "outbound": [],
    "path_reads": []
@@ -2188,6 +2601,9 @@
  },
  "agent_surface": {
   "k4/appsscript.json": {
+   "advanced_services": [
+    "Drive:drive:v3"
+   ],
    "keys": [
     "dependencies",
     "exceptionLogging",
@@ -2200,10 +2616,8 @@
     "https://www.googleapis.com/auth/documents",
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/script.external_request",
-    "https://www.googleapis.com/auth/script.scriptapp"
-   ],
-   "advanced_services": [
-    "Drive:drive:v3"
+    "https://www.googleapis.com/auth/script.scriptapp",
+    "https://www.googleapis.com/auth/script.send_mail"
    ],
    "urlFetchWhitelist": []
   },
@@ -2213,9 +2627,6 @@
     "'TFAI_K2_URL must be https://<worker host> without a path'",
     "/\\/+$/",
     "/^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?$/"
-   ],
-   "outbound": [
-    "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
    ],
    "names": {
     "DocumentApp": 2,
@@ -2227,7 +2638,32 @@
     "UrlFetchApp": 1,
     "Utilities": 9,
     "console": 1
-   }
+   },
+   "outbound": [
+    "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
+   ]
+  },
+  "k4/desk.js": {
+   "literals": [
+    "'/>'",
+    "'/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>'",
+    "'/styles\" Target=\"styles.xml\"/></Relationships>'",
+    "'/worksheet\" Target=\"worksheets/sheet'",
+    "'<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
+    "'<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"'",
+    "'<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
+    "'http://schemas.openxmlformats.org/officeDocument/2006/relationships'",
+    "'http://schemas.openxmlformats.org/package/2006/'"
+   ],
+   "names": {
+    "DocumentApp": 1,
+    "Drive": 11,
+    "DriveApp": 2,
+    "MailApp": 2,
+    "PropertiesService": 1,
+    "Utilities": 6
+   },
+   "outbound": []
   },
   "k4/intake.js": {
    "literals": [
@@ -2271,7 +2707,7 @@
     "DriveApp": 2,
     "LockService": 2,
     "PropertiesService": 4,
-    "ScriptApp": 5,
+    "ScriptApp": 7,
     "UrlFetchApp": 2,
     "Utilities": 17,
     "console": 1
@@ -2280,26 +2716,6 @@
     "UrlFetchApp.fetch(TFAI_IN . EXPORT_URL + encodeURIComponent ( fileId ) + '/export?mimeType=' + encodeURIComponent ( mime ))",
     "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
    ]
-  },
-  "k4/desk.js": {
-   "literals": [
-    "'/>'",
-    "'/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>'",
-    "'/styles\" Target=\"styles.xml\"/></Relationships>'",
-    "'/worksheet\" Target=\"worksheets/sheet'",
-    "'<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
-    "'<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"'",
-    "'<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
-    "'http://schemas.openxmlformats.org/officeDocument/2006/relationships'",
-    "'http://schemas.openxmlformats.org/package/2006/'"
-   ],
-   "names": {
-    "DocumentApp": 1,
-    "Drive": 5,
-    "DriveApp": 2,
-    "Utilities": 6
-   },
-   "outbound": []
   }
  },
  "product_network": {

@@ -3,7 +3,7 @@
 // number is typed here and nowhere else: it is encrypted before it leaves this Worker (sin.js) and never shown again, except its
 // last three digits. The product pays nobody and sends nothing to the CRA: the user does both and puts the pay slip back.
 import { UUID_RE, escapeHtml as e } from './util.js';
-import { icon, when, words } from './look.js';
+import { icon, unknown, when, words } from './look.js';
 
 const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
 // what a person or the database wrote: never put into the language of the page
@@ -42,14 +42,14 @@ const CODES = {
   'E-OUTPUT-YEAR': 'the settings have no fiscal year for this; complete the fiscal year on the page Settings first',
   'E-NOT-FOUND': 'not found in this company', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
 };
-// What a refused payroll tool means for the user, in words; the code is always shown as well. No typed value is repeated.
+// What a refused payroll tool means for the user, in words. No typed value is repeated.
 export function payrollRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
   const who = r?.employee ?? (Array.isArray(r?.employees) ? r.employees.map((x) => x?.code ?? x).join(', ') : '');
   const more = [r?.field ? field(r.field) : '', who, r?.holiday, r?.final_until ? `final until ${r.final_until}` : '',
     r?.min !== undefined && r?.max !== undefined ? `${r.min} to ${r.max}` : '',
     ...(Array.isArray(r?.findings) ? new Set(r.findings.map((f) => `${FINDING[f.code] ?? f.code}${f.date ? ` ${f.date}` : ''}`)) : [])].filter(Boolean).slice(0, 8);
-  return `${CODES[code] ?? words(code)}${more.length ? `: ${more.join(', ')}` : ''} (${code})`;
+  return `${CODES[code] ?? unknown(code)}${more.length ? `: ${more.join(', ')}` : ''}`;
 }
 
 // ------------------------------------------------------------------------------------------------------ forms
@@ -164,7 +164,8 @@ const t4Years = (spans) => [...new Set(spans.flatMap((s) => {
 }))];
 
 // The Payroll page of one company; `st` is payroll_status's result for one fiscal year (the year in which it ends)
-export function payrollHtml(st, csrf, cid) {
+// check: the panel of the yearly check of the payroll against the timesheets (check_view.js)
+export function payrollHtml(st, csrf, cid, check = '') {
   if (!st.ok) return { status: 409, body: `<p>${e(payrollRefusal(st))}</p>` };
   const ctx = context(cid, csrf, st);
   const year = Number(st.year);
@@ -185,8 +186,8 @@ export function payrollHtml(st, csrf, cid) {
   }).join('');
   return { status: 200, body: `<section class="panel"><h2>What to do now</h2>${openHtml(ctx, st.open)}</section>`
     + `<p class="row"><a class="button quiet" href="${ctx.at}?year=${year - 1}">${icon('back')}${year - 1}</a><strong>${spans.length ? spans.map((s) => `<span>Fiscal year ${e(s.start_date)} to ${e(s.end_date)}</span>`).join('; ') : `No fiscal year of the company ends in ${year}`}</strong><a class="button quiet" href="${ctx.at}?year=${year + 1}">${year + 1}</a></p>${spans.length ? '' : `<p>The page Settings holds the fiscal year of the company. <a href="/app/c/${e(cid)}/settings">Open Settings</a></p>`}`
-    + `<h2 id="periods">Pay periods</h2>${periods ? `<table><tr><th>Period</th><th>Pay date</th><th>Paid</th><th>State</th><th class="num">Timesheets</th><th class="num">Final pay slips</th></tr>${periods}</table>` : '<p>No pay period in this year.</p>'}`
-    + `<details${st.employees.length && !last ? ' open' : ''}><summary>Open a pay period</summary><p>One timesheet for each employee is written to the folder 50-Corp-Reports. The employee fills it in; you put it into the Inbox folder 26.</p>`
+    + check + `<h2 id="periods">Pay periods</h2>${periods ? `<table><tr><th>Period</th><th>Pay date</th><th>Paid</th><th>State</th><th class="num">Timesheets</th><th class="num">Final pay slips</th></tr>${periods}</table>` : '<p>No pay period in this year.</p>'}`
+    + `<details${st.employees.length && !last ? ' open' : ''}><summary>Open a pay period</summary><p>One timesheet for each employee is written to the folder 50-Corp-Reports. The employee fills it in, and the file goes into the timesheet folder of the Inbox.</p>`
     + `${ctx.form('period', `<div class="fields">${input('frequency', 'Pay period', { options: FREQUENCY, value: last?.frequency ?? st.employees[0]?.record?.frequency })}${input('start_date', 'First day', { date: true })}${input('end_date', 'Last day', { date: true })}`
       + `${input('pay_date', 'Pay date', { date: true, hint: 'The rates of this day apply' })}</div>`, 'Open the pay period and write the timesheets')}</details>`
     + `<h2 id="remittances">Remittances to the CRA</h2>${st.remittances.length ? `<table><tr><th>Period</th><th>Due</th><th class="num">Pay slips</th><th class="num">To pay</th><th class="num">Paid</th><th class="num">Difference</th><th>Bank</th></tr>${st.remittances.map((r) => remittanceHtml(ctx, r)).join('')}</table>` : '<p>None in this year.</p>'}`
@@ -225,7 +226,7 @@ function hoursForm(ctx, t, s) {
 export function periodHtml(st, csrf, cid) {
   if (!st.ok) return { status: st.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(payrollRefusal(st))}</p>` };
   const t = st.periods[0];
-  if (!t) return { status: 404, body: '<p>This pay period is not in this company (E-NOT-FOUND).</p>' };
+  if (!t) return { status: 404, body: '<p>This pay period does not exist in this company.</p>' };
   const ctx = context(cid, csrf, st, t.period_id);
   const period = hidden('period_id', t.period_id);
   const sheets = (t.timesheets ?? []).map((s) => `<tr><td translate="no">${e(s.employee_code)} ${e(s.name)}</td><td>${e({ WAITING: 'Waits for the filled in file', ACCEPTED: 'Accepted', REFUSED: 'Not right', NOT_ORDERED: 'Not written' }[s.state] ?? words(s.state))}`
@@ -243,7 +244,7 @@ export function periodHtml(st, csrf, cid) {
       + `${back?.result === 'DIFFERENT' ? `<p class="notice bad">The pay slip put back differs. Correct the timesheet or the amounts and calculate again, or put the right pay slip back.</p><ul>${diff}</ul>` : ''}`
       + `${l.final_at ? `<p>Final since ${e(when(l.final_at))}.</p>` : ''}`
       + `<details><summary>How it was calculated</summary><table><tr><th>Item</th><th>Calculation</th><th class="num">Amount</th></tr>${(l.steps ?? []).map(([a, b, c]) => `<tr><td>${e(a)}</td><td translate="no">${e(b)}</td><td class="num">${e(amount(typeof c === 'number' ? c.toFixed(2) : c))}</td></tr>`).join('')}</table><p>Rates: ${e(l.pack)}</p></details>`
-      + `${l.state === 'DRAFT' ? `<details><summary>Enter the figures of the pay slip you paid</summary><p>The unchanged pay slip in the Inbox folder 26 is enough. For another one, such as a signed scan, put it in the same folder, have the Inbox processed, and enter its figures here.</p>${papers.length
+      + `${l.state === 'DRAFT' ? `<details><summary>Enter the figures of the pay slip you paid</summary><p>The unchanged pay slip in the timesheet folder of the Inbox is enough. For another one, such as a signed scan, put it in the same folder, process the Inbox, and enter its figures here.</p>${papers.length
         ? ctx.form('returned', `${hidden('pay_line_id', l.pay_line_id)}<div class="fields">${input('source_id', 'Document', { options: papers })}${FIGURES.map(([k, n]) => money(k, n, { hint: '' })).join('')}</div>`, 'Compare with the calculation')
         : '<p>No such document has been read yet.</p>'}</details>` : ''}</section>`;
   }).join('');
@@ -257,7 +258,7 @@ export function periodHtml(st, csrf, cid) {
       + `${money('amount', 'Amount', { optional: true, hint: 'Empty: take the amount out again' })}${input('reason', 'Reason', { max: 300 })}</div>`, 'Save the amount')}</details>`}`
     + `<h2>Pay slips</h2>${slips || '<p>Not calculated yet.</p>'}${t.state === 'FINAL' ? '' : ctx.form('calculate', period, t.lines.length ? 'Calculate again' : 'Calculate the pay', 'play')}`
     + '<p class="lead">You pay the employees yourself. A pay slip that comes back unchanged makes the pay final.</p>'
-    + `${entry ? `<h2>Entry for the ledger</h2><table><tr><th>Account</th><th class="num">Debit</th><th class="num">Credit</th></tr>${entry}</table><p>Ask your AI assistant to propose it with the account names of your ledger; you approve it and enter it yourself.</p>` : ''}`
+    + `${entry ? `<h2>Entry for the ledger</h2><table><tr><th>Account</th><th class="num">Debit</th><th class="num">Credit</th></tr>${entry}</table><p>The entry is proposed with the account names of your ledger, approved on the page Decisions, and made in the ledger by hand.</p>` : ''}`
     + `${(t.proposals ?? []).map((q) => `<p><a href="/app/p/${e(cid)}/${e(q.proposal_id)}">Proposal: ${e(words(q.status))}</a></p>`).join('')}`
     + `${finals ? `<h2>Correct a final pay period</h2><details><summary>Open it again</summary><p>Its pay slips become drafts. Do this only to correct a mistake.</p>${ctx.form('reopen', period + input('reason', 'Reason', { max: 300 }), 'Open the pay period again', 'refresh', true)}</details>` : ''}` };
 }

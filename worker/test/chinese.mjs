@@ -5,7 +5,7 @@ import { localize } from '../src/lang.js';
 
 const DATA = [/^[^A-Za-z]*$/, /^&?[a-z]+;?$/, /synthetic/i, /^[A-Z0-9][A-Z0-9_.:-]*$/, /^-?[0-9.,]+ [A-Z]{3}$/, /\.(pdf|csv|xlsx|docx|html|txt)$/i, /^rev-\w+$/,
   /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, /^[0-9a-f]{64}$/, /^TFAI-Backups\//, /^tfai_[a-z0-9_]+$/,
-  /^TaxFinanceAI$/, /^Google Drive (&rsaquo;|\u203a) TaxFinanceAI/];
+  /^TaxFinanceAI$/, /^https:\/\//, /^Google Drive (&rsaquo;|\u203a) TaxFinanceAI/];
 export function untranslated(html) {
   const left = new Set();
   localize(html, 'zh', (t) => { if (!DATA.some((re) => re.test(t))) left.add(t); });

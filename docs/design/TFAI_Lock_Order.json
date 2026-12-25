@@ -32,6 +32,7 @@
     "invoice_check",
     "cpa_package",
     "output",
+    "clients",
     "signin",
     "signin_user",
     "web_session"
@@ -60,6 +61,10 @@
       "key": "tfai_company row (FOR KEY SHARE / FOR UPDATE)",
       "shared_by": "tfai_lock_company_for_write, tfai_lock_company_for_membership",
       "exclusive_by": "company state changes"
+    },
+    "work_task": {
+      "key": "hashtextextended('tfai-work-task:' || company, 0)",
+      "exclusive_by": "tfai_work_create_do (WP-07 task_create: the task number of a company). The write control tfai_work_gate and the task tools lock the rows of the tasks concerned, in the order of their ids, after the company lock and before any lock the called tool takes; tfai_inbox_order_reading (TFAI-DEC-R1C-001: at the end of an Inbox run, one task for the assistant of the CPA to read the new files)"
     },
     "skill": {
       "key": "tfai_skill_lock_key(company)",
@@ -91,28 +96,6 @@
       "key": "hashtextextended('tfai-export:' || export, 0)",
       "exclusive_by": "every Operator export step of one export"
     },
-    "registry": {
-      "key": "tfai_root_lock_key()",
-      "shared_by": "tfai_chain_root_version, the export steps and the upload transaction (held across an upload), tfai_op_export_finalize, the runtime custody transfer (tfai_registry_read_lock), tfai_intake_roots_current (WP-02 agent registration, check order 8)",
-      "exclusive_by": "tfai_op_root_register, tfai_op_export_root_prepare"
-    },
-    "identity": {
-      "key": "hashtextextended('tfai-source-identity:' || company, 0)",
-      "exclusive_by": "verification and recovery commits of one company, and the export source check (held across the upload)"
-    },
-    "signin": {
-      "key": "hashtextextended('tfai-signin:' || subject, 0)",
-      "exclusive_by": "tfai_op_identity_bind"
-    },
-    "signin_user": {
-      "key": "hashtextextended('tfai-signin-user:' || user, 0)",
-      "exclusive_by": "tfai_op_identity_bind"
-    },
-    "web_session": {
-      "key": "hashtextextended('tfai-web-session:' || token, 0)",
-      "shared_by": "tfai_web_session_verify (APP call, at the linearization point, held to commit)",
-      "exclusive_by": "tfai_web_session_close (sign-out; holds no other lock)"
-    },
     "parse_request": {
       "key": "hashtextextended('tfai-parse-request:' || company || ':' || source, 0)",
       "exclusive_by": "tfai_parse_request_do (WP-03 E parse_request: one open full-bytes parse per source and mapping; a second request joins it), before tfai_intake_request_do takes the intake request lock"
@@ -133,30 +116,6 @@
       "key": "hashtextextended('tfai-root-request:' || company, 0)",
       "exclusive_by": "tfai_drive_root_request_do (WP-02 drive_root_request: one pending request per company and role); tfai_agent_setup (OD-080, the requests of a set-up), after tfai_intake_bound"
     },
-    "work_task": {
-      "key": "hashtextextended('tfai-work-task:' || company, 0)",
-      "exclusive_by": "tfai_work_create_do (WP-07 task_create: the task number of a company). The write control tfai_work_gate and the task tools lock the rows of the tasks concerned, in the order of their ids, after the company lock and before any lock the called tool takes"
-    },
-    "register": {
-      "key": "hashtextextended('tfai-register:' || company, 0)",
-      "exclusive_by": "tfai_register_set_do (one batch of register entries of one company after the other; WP-15, FU-64)"
-    },
-    "payroll": {
-      "key": "hashtextextended('tfai-payroll:' || company, 0)",
-      "exclusive_by": "every function that writes payroll of a company (WP-14: settings, employees, periods, timesheets, calculation, pay slips, remittances) and the trigger tfai_payslip_back when a registered file is one of its pay slips; before the output lock of the reports it orders"
-    },
-    "invoice_check": {
-      "key": "hashtextextended('tfai-invoice-check:' || company, 0)",
-      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month; WP-18: the GST/HST method, the draft of a return, records); before the output lock of the reports it orders"
-    },
-    "cpa_package": {
-      "key": "hashtextextended('tfai-cpa-package:' || company, 0)",
-      "exclusive_by": "tfai_cpa_package_do (WP-16 cpa_package: one open package per fiscal year and type) and tfai_cpa_step (the step from papers to index to ZIP, also when the agent asks for work, company after company in the order of their ids); before the row of the package and before the output lock of the reports it orders"
-    },
-    "output": {
-      "key": "hashtextextended('tfai-output:' || company, 0)",
-      "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company)"
-    },
     "todoist_sync": {
       "key": "hashtextextended('tfai-todoist-sync', 0)",
       "exclusive_by": "tfai_calendar_step (WP-11, FSD FU-30 (4): BEGIN, PLAN, RESULT and FAILED of a Todoist run; pg_try_advisory_xact_lock, a step that finds it taken answers BUSY and writes nothing; between the steps the lease in tfai_todo_state holds the run)"
@@ -176,6 +135,52 @@
     "derivation": {
       "key": "hashtextextended('tfai-derivation:' || company || ':' || parent_source, 0)",
       "exclusive_by": "the agent's registration of a derived source of one parent and the close of that parent as a container (tfai_agent_derived_register, tfai_agent_container_close; WP-03 E), after tfai_intake_bound and before the registry (tfai_intake_roots_current) and identity locks"
+    },
+    "registry": {
+      "key": "tfai_root_lock_key()",
+      "shared_by": "tfai_chain_root_version, the export steps and the upload transaction (held across an upload), tfai_op_export_finalize, the runtime custody transfer (tfai_registry_read_lock), tfai_intake_roots_current (WP-02 agent registration, check order 8)",
+      "exclusive_by": "tfai_op_root_register, tfai_op_export_root_prepare"
+    },
+    "identity": {
+      "key": "hashtextextended('tfai-source-identity:' || company, 0)",
+      "exclusive_by": "verification and recovery commits of one company, and the export source check (held across the upload)"
+    },
+    "register": {
+      "key": "hashtextextended('tfai-register:' || company, 0)",
+      "exclusive_by": "tfai_register_set_do (one batch of register entries of one company after the other; WP-15, FU-64)"
+    },
+    "payroll": {
+      "key": "hashtextextended('tfai-payroll:' || company, 0)",
+      "exclusive_by": "every function that writes payroll of a company (WP-14: settings, employees, periods, timesheets, calculation, pay slips, remittances) and the trigger tfai_payslip_back when a registered file is one of its pay slips; before the output lock of the reports it orders"
+    },
+    "invoice_check": {
+      "key": "hashtextextended('tfai-invoice-check:' || company, 0)",
+      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month; WP-18: the GST/HST method, the draft of a return, records); before the output lock of the reports it orders; TFAI-DEC-R1C-001: the mark of an invoice, the areas of the home office, the mark of a ledger export, the check of a year"
+    },
+    "cpa_package": {
+      "key": "hashtextextended('tfai-cpa-package:' || company, 0)",
+      "exclusive_by": "tfai_cpa_package_do (WP-16 cpa_package: one open package per fiscal year and type) and tfai_cpa_step (the step from papers to index to ZIP, also when the agent asks for work, company after company in the order of their ids); before the row of the package and before the output lock of the reports it orders"
+    },
+    "output": {
+      "key": "hashtextextended('tfai-output:' || company, 0)",
+      "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company)"
+    },
+    "clients": {
+      "key": "hashtextextended('tfai-clients', 0)",
+      "exclusive_by": "tfai_client_set_do (TFAI-DEC-R1C-001 client_set: one code and one Gmail address for one company), before the row of the client"
+    },
+    "signin": {
+      "key": "hashtextextended('tfai-signin:' || subject, 0)",
+      "exclusive_by": "tfai_op_identity_bind; tfai_client_enter (TFAI-DEC-R1C-001: the sign-in of a client: the account made at the first sign-in), before the rows of the client and of its use of the month"
+    },
+    "signin_user": {
+      "key": "hashtextextended('tfai-signin-user:' || user, 0)",
+      "exclusive_by": "tfai_op_identity_bind"
+    },
+    "web_session": {
+      "key": "hashtextextended('tfai-web-session:' || token, 0)",
+      "shared_by": "tfai_web_session_verify (APP call, at the linearization point, held to commit)",
+      "exclusive_by": "tfai_web_session_close (sign-out; holds no other lock)"
     }
   },
   "paths": {
@@ -473,6 +478,32 @@
       "company_row",
       "cpa_package",
       "output"
+    ],
+    "TFAI-DEC-R1C-001 client table (tfai_api_call: client_set)": [
+      "backup",
+      "company_row",
+      "clients"
+    ],
+    "TFAI-DEC-R1C-001 sign-in of a client (tfai_web_session_open; tfai_client_enter inside)": [
+      "backup",
+      "signin"
+    ],
+    "TFAI-DEC-R1C-001 marks, areas and checks (tfai_api_call: invoice_mark, office_area_set, ledger_mark, year_check)": [
+      "backup",
+      "company_row",
+      "invoice_check"
+    ],
+    "TFAI-DEC-R1C-001 reports or tax drafts of a year (tfai_api_call: year_files; tfai_output_order inside)": [
+      "backup",
+      "company_row",
+      "output"
+    ],
+    "TFAI-DEC-R1C-001 end of an Inbox run (tfai_agent_call: agent_intake_progress; tfai_inbox_order_reading inside)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "work_task"
     ]
   },
   "boundaries": {

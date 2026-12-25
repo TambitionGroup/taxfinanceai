@@ -23,6 +23,7 @@ const WORDS = {
   OUTSIDE_CANADA: 'Outside Canada', CANADA: 'In Canada', UNRESOLVED: 'Not answered yet', BALANCE_MISMATCH: 'The balances do not add up',
   BALANCE_FAILED: 'The balances do not add up', CONTINUITY_GAP: 'A period between two statements is missing',
   DOCUMENT_TOTAL_MISMATCH: 'The total of the document does not add up', SOURCE: 'Document', STATEMENT: 'Statement',
+  HST_RETURN_V1: 'GST/HST return', ONTARIO_CCPC_T2_V1: 'T2 return of an Ontario CCPC', HELD: 'Not accepted yet',
 };
 export function words(code) {
   const c = String(code ?? '');
@@ -31,6 +32,12 @@ export function words(code) {
   const t = c.toLowerCase().replace(/_/g, ' ').replace(/\b(cpa|cra|gst|hst|gifi|csv|pdf|ai|id|t2)\b/g, (x) => x.toUpperCase());
   return t[0].toUpperCase() + t.slice(1);
 }
+
+// a refusal that has no sentence of its own: the reference is what the user gives to the support
+const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
+  'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
+export const commonLabels = () => Object.values(COMMON);
+export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;
 
 // an amount in minor units as printed: 115000 CAD -> 1,150.00 CAD
 export function money(minor, currency) {
@@ -71,8 +78,11 @@ const ICONS = {
   costs: '<path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9M9.5 19v-4.5h5V19"/>',
   invoices: '<path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM9 7.5h6M9 11h6M9 14.5h3.5"/>',
   payroll: '<circle cx="8" cy="8" r="3.2"/><path d="M2.5 19.5v-2a4 4 0 0 1 4-4h3a4 4 0 0 1 4 4v2M15 6.5h6.5M15 10.5h6.5M17 14.5h4.5"/>',
+  ledger: '<path d="M4 4h16v16H4zM4 9h16M9.5 9v11M12.5 12.5H17M12.5 16H17"/>',
+  clients: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5v-1.8a4.2 4.2 0 0 1 4.2-4.2h3.6a4.2 4.2 0 0 1 4.2 4.2v1.8M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.8a4 4 0 0 1 3.5 4v1.7"/>',
   reset: '<path d="M4 4.5h16v4H4zM5.5 8.5V20h13V8.5M9.5 12.5h5"/>',
   status: '<path d="M3 12.5h4l2.5-7 4.5 13 2.5-6H21"/>',
+  device: '<path d="M7 2.5h10v19H7zM10.5 18.5h3M10 9.5a2 2 0 0 1 4 0v2l1 1.5H9l1-1.5z"/>',
   signout: '<path d="M10 4H4.5v16H10M9.5 12H20M16 8l4 4-4 4"/>',
   yes: '<path d="m5 12.5 4.5 4.5L19 7"/>', no: '<path d="m6 6 12 12M18 6 6 18"/>', back: '<path d="M20 12H5M10 6.5 4.5 12l5.5 5.5"/>',
   save: '<path d="M4.5 4.5h12l3 3v12h-15zM8 4.5v5h7v-5M8 19.5v-6h8v6"/>', play: '<path d="M7 4.5 19 12 7 19.5z"/>',
@@ -175,7 +185,12 @@ body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Sour
 .tabs{display:none}
 .brand{display:flex;gap:9px;align-items:center;padding:0 18px;font:500 23px/1.1 "EB Garamond","LXGW WenKai","Kaiti SC","KaiTi",Georgia,serif;color:var(--link);text-decoration:none}
 .co{padding:5px 18px 12px;color:var(--soft);overflow-wrap:anywhere}
-.side a.nav,.side button.nav,.side summary.nav{display:flex;gap:11px;align-items:center;width:100%;padding:7px 18px;border:0;border-left:3px solid transparent;border-radius:0;background:none;color:var(--text);font:inherit;text-align:left;text-decoration:none;cursor:pointer;min-height:36px}
+.co small{color:var(--soft)}details.co{margin:0}details.co summary{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;margin:0 -8px;border:1px solid var(--rule);border-radius:4px;color:var(--text);list-style:none}details.co summary::-webkit-details-marker{display:none}
+details.co summary::after{content:"";flex:none;width:7px;height:7px;margin:5px 2px 0 auto;border:solid var(--link);border-width:0 2px 2px 0;transform:rotate(45deg)}details.co summary:hover{background:var(--raise)}details.co[open] summary::after{transform:translateY(4px) rotate(225deg)}
+details.co ul{list-style:none;margin:4px -8px 0;padding:0;max-height:50vh;overflow:auto;background:var(--raise);border-radius:4px}details.co li{margin:0}details.co li a{display:block;padding:8px 10px;color:var(--text);text-decoration:none}details.co li a:hover{background:var(--ground)}
+.side span.nav.off{opacity:.55;cursor:not-allowed}
+.foot{display:flex;flex-wrap:wrap;gap:2px 18px;margin:0;padding:14px 26px 18px;border-top:1px solid var(--rule);background:rgb(var(--shade)/.86);color:var(--soft);font-size:13px}.plain .foot{max-width:640px;margin:18px auto;padding:14px 32px}
+.side a.nav,.side button.nav,.side summary.nav,.side span.nav{display:flex;gap:11px;align-items:center;width:100%;padding:7px 18px;border:0;border-left:3px solid transparent;border-radius:0;background:none;color:var(--text);font:inherit;text-align:left;text-decoration:none;cursor:pointer;min-height:36px}
 .side a.nav:hover,.side button.nav:hover,.side summary.nav:hover{background:var(--raise)}
 .side a.nav[aria-current]{border-left-color:var(--gold);background:var(--raise);color:#fff;font-weight:600}
 .side hr{border:0;border-top:1px solid var(--rule);margin:10px 18px}
@@ -252,8 +267,9 @@ button,.button{display:inline-flex;gap:8px;align-items:center;min-height:36px;pa
 button:hover,.button:hover{background:var(--act2);border-color:var(--link);color:#fff}
 button.quiet,.button.quiet{border-color:var(--link);background:var(--deep);color:var(--text)}
 button.quiet:hover,.button.quiet:hover{background:var(--raise);color:var(--text)}
-button:disabled{opacity:.5;cursor:not-allowed}
-input[type=text],input[type=date],input:not([type]),select{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
+button:disabled{border-color:var(--rule);background:var(--deep);color:var(--soft);opacity:.75;cursor:not-allowed}
+:is(input,select,textarea):disabled{border-color:var(--rule);color:var(--soft);opacity:.85;cursor:not-allowed}
+input[type=text],input[type=email],input[type=date],input:not([type]),select{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-align:-4px;margin:0 6px 0 0}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:9px 16px;align-items:start}
 .field label{display:block;font-weight:600;margin-bottom:3px}
@@ -294,6 +310,12 @@ dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
 dl dl{margin:0}
 details{margin:8px 0}
 summary{cursor:pointer;color:var(--link);padding:4px 0}
+.pill{display:inline-flex;align-items:center;min-height:36px;padding:6px 15px;border:1px solid var(--gold);border-radius:4px;background:var(--raise);font-weight:600}
+.tally{display:flex;flex-wrap:wrap;gap:4px 22px;margin:8px 0 12px}.tally b{font-size:18px;margin-right:4px}
+.state{display:inline-block;padding:0 8px;border:1px solid var(--rule);border-radius:10px;font-size:13px;line-height:20px;white-space:nowrap}.state.waiting{border-color:var(--gold);color:var(--gold)}.state.accepted{border-color:var(--green);color:var(--green)}.state.rejected{border-color:var(--rose);color:var(--rose)}
+td.acts{min-width:190px}td.acts form{margin:0}td.acts details{margin:2px 0}td.acts button{min-height:32px;padding:4px 11px;font-size:14px}
+.hint.grey{margin:0 26px 14px}.todo{border-left:3px solid var(--gold)}.wait{color:var(--soft)}.check h2{display:flex;gap:9px}
+textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 .group>summary span{margin-left:12px;color:var(--soft)}
 .review{display:grid;grid-template-columns:minmax(320px,5fr) minmax(0,7fr);gap:16px;align-items:start}
 .document{position:sticky;top:10px}
@@ -309,7 +331,7 @@ ${more}
 @media (max-width:760px){body{padding-bottom:62px}.shell{display:block}.side{position:sticky;top:0;z-index:5;display:block;border-right:0;border-bottom:1px solid var(--rule);padding:0}.side .in{position:static}
 .top{flex-direction:row;align-items:center;min-height:54px}.top .brand{flex:1;padding:0 14px;font-size:20px}.langs{padding:0}.langs>.i{display:none}.langs button{min-height:44px;padding:8px 7px;font-size:14px}
 .burger{position:static;width:auto;height:auto;clip-path:none;display:grid;place-items:center;min-width:48px;min-height:48px;cursor:pointer}.vh:focus-visible+.burger{outline:2px solid var(--text)}
-.co{padding:0 14px 8px}.side nav{display:none;max-height:calc(100dvh - 116px);overflow:auto;padding-bottom:10px}.in:has(.vh:checked) nav{display:block}.side a.nav,.side button.nav,.side summary.nav{min-height:46px}
+.co{padding:0 14px 8px}.side nav{display:none;max-height:calc(100dvh - 116px);overflow:auto;padding-bottom:10px}.in:has(.vh:checked) nav{display:block}.side a.nav,.side button.nav,.side summary.nav,.side span.nav{min-height:46px}.foot{padding:12px 14px 16px}
 .tabs{position:fixed;z-index:6;inset:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--deep);border-top:1px solid var(--rule)}
 .tabs a{position:relative;display:grid;justify-items:center;gap:1px;min-height:61px;padding:7px 2px 8px;border-top:3px solid transparent;color:var(--soft);font-size:13px;text-decoration:none}.tabs a[aria-current]{border-top-color:var(--gold);color:var(--text);font-weight:600}.tabs .n{position:absolute;top:4px;left:54%;margin:0;min-width:18px;font-size:12px;line-height:17px;padding:0 5px}
 .hero{padding:14px;min-height:120px}.hero.big{padding:22px 16px 0}.hero .sub{font-size:16px}.body{padding:14px 14px 50px}h1{font-size:30px}
@@ -341,15 +363,16 @@ export function lookAsset(path) {
 }
 
 // ----------------------------------------------------------------------------------------------------- page frame
-const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['confirm', 'Confirmation'], ['exceptions', 'Worklist', 'worklist'],
-  ['decisions', 'Decisions'], ['invoices', 'Invoices'], ['costs', 'Office and vehicle'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['cpa', 'CPA'], ['payroll', 'Payroll'], ['workpapers', 'Workpapers'], ['tasks', 'AI tasks']];
+const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['exceptions', 'Worklist', 'worklist'],
+  ['decisions', 'Decisions'], ['invoices', 'Invoices'], ['ledger', 'Ledger Reports'], ['costs', 'Office and vehicle'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['cpa', 'CPA'], ['payroll', 'Payroll'], ['workpapers', 'Working papers'], ['tasks', 'AI tasks']];
 const TABS = ['inbox', 'confirm', 'exceptions', 'decisions'];
 
 // the picture behind the title of each page
-const PICTURE_OF = { settings: 'tabernacle', inbox: 'plains', confirm: 'sermon', decisions: 'sermon', workpapers: 'cumorah' };
+const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', confirm: 'sermon', decisions: 'sermon', workpapers: 'cumorah' };
 
 const head = (title, look, lang) => `<!doctype html><html lang="${LANGS[lang][1]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
-  + `<title>${e(title)}</title><link rel="stylesheet" href="${sheetPath(look)}"></head>`;
+  + `<title>${e(title)}</title><link rel="stylesheet" href="${sheetPath(look)}"><link rel="manifest" href="/app/manifest.webmanifest"><link rel="icon" href="/app/assets/icon-192.png">`
+  + '<link rel="apple-touch-icon" href="/app/assets/apple-touch-icon.png"><meta name="theme-color" content="#062c44"></head>';
 const wrap = (body) => body.replace(/<table/g, '<div class="tw"><table').replace(/<\/table>/g, '</table></div>');
 
 // The two language buttons (OD-072, OD-110), each in its own language, on every page, signed in or not
@@ -362,30 +385,44 @@ const looksMenu = (ctx, look) => `<details class="looks"><summary class="nav">${
   + `${Object.entries(LOOKS).map(([k, t]) => `<button class="nav" name="look" value="${k}" aria-pressed="${k === look}">${icon(t.icon)}${e(t.name)}</button>`).join('')}</form></details>`;
 
 // The page in English; web.js puts the finished page into the user's language (lang.js).
-// ctx: { look, lang, here, csrf, view, company: { id, name, archived }, counts: { confirm, exceptions, decisions }, hero:
-// { title, html } of the Home page }; without csrf the page of a user who is not signed in
+// ctx: { look, lang, here, csrf, view, company: { id, name, archived }, companies: the ones to choose from, client: the
+// user is a client, counts: { inbox, confirm, exceptions, decisions }, hero: { title, html } of the Home page }; without
+// csrf the page of a user who is not signed in
+const FOOT = '<footer class="foot"><span translate="no">Tambition Technologies</span> <span>Markham, Ontario, Canada</span> <a href="mailto:support@tambition.com" translate="no">support@tambition.com</a></footer>';
+
+// The company shown and, for the CPA, the choice of another one: the same page of that company opens (Owner order of 2026-12-25)
+function companyMenu({ company: co, companies = [], view }) {
+  const name = co ? `<span translate="no">${e(co.name)}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}` : '<span>Choose a company</span>';
+  const others = companies.filter((c) => c.id !== co?.id && !c.archived);
+  if (!others.length) return `<div class="co">${co ? name : ''}</div>`;
+  const page = (id) => (['home', 'status', 'clients', 'device', 'reset', undefined].includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
+  return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary><ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(c.name)}</a></li>`).join('')}</ul></details>`;
+}
+
 export function frame(title, body, ctx = {}) {
   const look = lookOf(ctx.look);
   const lang = Object.hasOwn(LANGS, String(ctx.lang ?? '')) ? ctx.lang : 'en';
-  if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main></body></html>`;
+  if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main>${FOOT}</body></html>`;
   const h = ctx.hero;
   const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${h ? ' big' : ''}"><h1>${h ? h.title : e(title)}</h1>`
-    + `${h?.html ?? ''}</div><div class="body">${wrap(body)}</div></main>`;
+    + `${h?.html ?? ''}</div><div class="body">${wrap(body)}</div>${FOOT}</main>`;
   const count = (n) => (n ? `<span class="n">${e(n)}</span>` : '');
   const item = (href, name, ic, on, n) => `<a class="nav" href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}${name}${count(n)}</a>`;
+  // a page of the CPA alone: a client sees its name in grey (the database refuses it as well)
+  const cpa = (href, name, ic, on) => (ctx.client ? `<span class="nav off" aria-disabled="true">${icon(ic)}${name}</span>` : item(href, name, ic, on));
   const co = ctx.company;
   const homeHref = co && !co.archived ? `/app/?company=${co.id}` : '/app/';
-  const menu = co ? MENU.map(([k, name, ic]) => item(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')
-    + `<hr>${item(`/app/c/${co.id}/reset`, 'Reset or archive', 'reset', ctx.view === 'reset')}` : '';
+  const menu = co ? MENU.map(([k, name, ic]) => (k === 'tasks' ? cpa : item)(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')
+    + `<hr>${cpa(`/app/c/${co.id}/reset`, 'Reset, archive or delete', 'reset', ctx.view === 'reset')}` : '<hr>';
   // on a phone: the pages used most, at the thumb
   const tab = (href, name, ic, on, n) => `<a href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${count(n)}</a>`;
   const tabs = co ? `<nav class="tabs" aria-label="Main pages">${tab(homeHref, 'Home', 'home', ctx.view === 'home')}${TABS.map((k) => MENU.find((m) => m[0] === k))
     .map(([k, name, ic]) => tab(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')}</nav>` : '';
   return `${head(co ? `${title} · ${co.name}` : title, look, lang)}<body${h ? ' class="home-page"' : ''}><div class="shell"><header class="side"><div class="in"><div class="top">`
     + `<a class="brand" href="${homeHref}" translate="no">${icon('company')}TaxFinanceAI</a>${langsMenu(ctx, lang)}<input type="checkbox" class="vh" id="menu" aria-label="Menu"><label for="menu" class="burger">${icon('menu')}</label></div>`
-    + `<div class="co">${co ? `<span translate="no">${e(co.name)}</span>` : ''}${co?.archived ? ' (archived, read-only)' : ''}</div>`
+    + companyMenu(ctx)
     + `<nav aria-label="Menu">${item(homeHref, 'Home', 'home', ctx.view === 'home')}`
-    + `${menu}${item('/app/status', 'Status', 'status', ctx.view === 'status')}`
+    + `${menu}${cpa(`/app/clients${co ? `?company=${co.id}` : ''}`, 'Clients', 'clients', ctx.view === 'clients')}${item(`/app/status${co ? `?company=${co.id}` : ''}`, 'Status', 'status', ctx.view === 'status')}${item('/app/device', 'App and notifications', 'device', ctx.view === 'device')}`
     + looksMenu(ctx, look)
     + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
     + `<button class="nav">${icon('signout')}Sign out</button></form></nav></div></header>${main}</div>${tabs}`

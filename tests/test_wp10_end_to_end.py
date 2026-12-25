@@ -484,7 +484,7 @@ def test_12_the_correction_of_the_reconciliation_is_reversible(tmp_path, bootstr
     now = inst.sql(text)[0]
     inst.manage("migrate", "--database", "operator", "banking", "0045_recovery")
     was = inst.sql(text)[0]
-    assert (now[0], was[0]) == (61, 59) and was[1] != now[1]
+    assert (now[0], was[0]) == (62, 59) and was[1] != now[1]
     assert was[2] == "Earlier settings change proposals of the company, read only." and "settings_get" in now[2]  # UL-048
     inst.manage("migrate", "--database", "operator", "banking")
     assert inst.sql(text)[0] == now
