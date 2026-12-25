@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-008, revision 0.1 (2026-12-24) |
-| Status | PREPARED. Not authorized, not executed. It waits for the gates X-0, X-5 and X-6 |
+| Document | TFAI-DEPLOY-R1-008, revision 0.2 (2026-12-25). 0.2: gate X-0 done; by the Owner's decision of 2026-12-25 04:17 UTC no nightly backup is awaited or checked (gate X-5, step 10); what the update relies on (section 5). Script and release commit as in 0.1 |
+| Status | PREPARED. Not authorized, not executed. It waits for the gate X-6 |
 | What it deploys | `d27d071` on main (2026-12-24 21:38 UTC): PR #90 (WP-15: registers and the reports of 50-Corp-Reports), #91 (WP-16: CPA working papers, T2 draft, CPA package, year archive), #92 (WP-07: tasks that one AI assistant hands to the other, work packages), #93 (WP-09b: recovery and its drill), #94 (WP-10: the whole release with one company; the false difference UL-047), #97 (payroll by fiscal year), #96 (Inbox page by subfolder, `30-Processed/<year>`, six areas on Home) and #95 (a requirements document only). Authority for the build: `governance/decisions/TFAI-DEC-R1B-002.md` and `TFAI-DEC-R1B-003.md` |
 | From, to | Schema head 55 to **61**, Worker `a775f8d` to `d27d071` |
 | Procedures used | `release/upgrade.md`; the plan of update 4 (`release/R1/TFAI_R1_Update4_Deployment_Plan.md`) for everything this plan does not change |
@@ -30,12 +30,12 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| X-0 | Update 4 ended with `U4_OK`, its data were checked and the file with `SIN_KEY` is kept in a second place | PART DONE: `U4_OK` 2026-12-24 21:43 UTC, data checked through the connector. OPEN: the Owner confirms the second copy of the file |
+| X-0 | Update 4 ended with `U4_OK`, its data were checked and the file with `SIN_KEY` is kept in a second place | DONE: `U4_OK` 2026-12-24 21:43 UTC, data checked through the connector; the Owner confirmed the second copy of the file on 2026-12-25 02:33 UTC |
 | X-1 | CI of the full suite at the release commit | PASSED (section 6) |
 | X-2 | The path 55 to 61 with records, and back to 55 with the code of `a775f8d`; the script itself | PASSED, builder evidence (section 6) |
 | X-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The authorization X-6 must name this gate |
 | X-4 | Independent review of the pull requests | NOT_EXECUTED. Internal rounds by another Claude model are builder evidence. The authorization X-6 must name it |
-| X-5 | A backup set made at schema head 55 is COMPLETE, and no statement import or other work is being written | Read on the day of the update |
+| X-5 | No statement import or other work is being written during the update | The builder tells the operations thread before the commands are given. The part "a nightly backup set made at schema head 55 is COMPLETE" was dropped by the Owner (2026-12-25 04:17 UTC, translated: "Do not test the backup again and again; run the backup after the system is formally live") |
 | X-6 | Owner authorization of this plan in writing, naming its commit, the release commit and any waived gate | OPEN |
 
 ## 3. Steps
@@ -51,7 +51,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 7. **Connections.** In Claude and in ChatGPT, remove and add the TaxFinanceAI connector, and use a new conversation. An assistant connected before the upgrade does not know the new tools.
 8. **The pages.** The Owner opens Home (six areas of one fiscal year), Inbox (by subfolder), Registers, CPA and Tasks.
 9. **First use.** One report is ordered on Home and arrives in Google Drive; one Process Inbox puts a new copy into `30-Processed/<year>`.
-10. **Next morning.** The builder reads that the night's backup set, the first at schema head 61, is COMPLETE, and one night later that it is RELEASED.
+10. **Backup.** The nightly backup keeps running as installed. The builder does not check its sets again until the Owner declares the system formally live.
 
 ## 4. On a failure
 
@@ -60,6 +60,13 @@ Change nothing and do not start the script again; send its output. One exception
 ## 5. Rollback
 
 The Owner decides; the builder recommends.
+
+What the update relies on. The script makes both by itself in step 4, while no one can write and before the migration; neither depends on a nightly set:
+
+1. The retained Neon branch `pre-r1-update-5`: the whole database as it is at that moment. This is the way back in R-2.
+2. An encrypted archive of the same database on the Owner's computer, `~/.tfai-r1u5/upgrade/pre_upgrade.age`, which `release/upgrade.sh` reads back and verifies before it goes on. It is the second line when the Neon project itself is lost; it is opened with the age key of the first deployment. `upgrade.sh` does not run without this step on real data, so it stays although the nightly check was dropped.
+
+If either cannot be made, the script stops before the migration. No set of the nightly backup was checked at schema head 55; the newest one known to be COMPLETE is of 2026-12-24 07:46 UTC, before that day's statement imports. Neither way back was rehearsed with this release on Neon (gate X-3). The original files stay in Google Drive.
 
 | Id | Situation | Action |
 |---|---|---|
