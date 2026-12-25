@@ -1,0 +1,37 @@
+{
+ "actual": "QA_DEPLOYMENT PASS; w_checks 11 of 11 true; 36 tail events, all ok",
+ "command": "release/qa/qa_run.sh 0c11ea8 (builder-run in the Owner's WSL, run 20261222T010541Z, QA Neon project and QA Worker)",
+ "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+ "created_at": "2026-12-22T01:12:15Z",
+ "environment": {
+  "kind": "QA_WORKER",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.176.2"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), on the Owner's workstation by Remote Control, at the Owner's request",
+  "role": "BUILDER"
+ },
+ "expected": "QA Worker taxfinanceai-qa deployed from 0c11ea8: healthz ok at schema head 36 with bindings, SYNTHETIC; MCP 401 unauthenticated; sign-in only on /app; unsigned agent refused",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/release/qa_run_20261222T010541Z.log",
+  "sha256": "d7e800cca8b2ca6ca45ae416d77717fa4465249bf6c78ab1d9a628613499774c"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T011215Z-152126",
+ "requirement_ids": [
+  "OPS-006",
+  "OPS-002"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "QA_DEPLOYMENT",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

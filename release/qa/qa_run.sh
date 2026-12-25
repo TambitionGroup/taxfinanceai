@@ -64,7 +64,7 @@
 #
 # Usage, from your taxfinanceai checkout in WSL (README):
 #   bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke | --intake |
-#                                       --rollback-rehearsal]
+#                                       --rollback-rehearsal [--from <deployed commit>]]
 # --rollback-rehearsal (REL-R1-REV-006; release/R1/TFAI_R1_Deployment_Plan.md R-2): run it with the owner URL of a QA
 # CHILD branch made for it (never the QA root branch: the branch is restored). Phases 1 to 3, then: an R0 world of data
 # class SYNTHETIC; release/upgrade.sh with its archive, TFAI_UPGRADE_EXPECT_COMPANIES=1 and
@@ -77,6 +77,16 @@
 # the QA Worker with that binding): /healthz schema head 4 with bindings_ok; last, a pause while the Owner adds a
 # compute to the preserved branch rr-upgraded-<time> that the restore made, whose host is pasted: the upgraded database
 # must be there, preserved, at the release's schema head. Phases 5 to 9 are skipped.
+# With --from <deployed commit> the rehearsal starts where production is after its first upgrade: the R0 world is first
+# upgraded to that commit with that commit's own release/upgrade.sh, and that installation takes R0's place in all of
+# the above (its state, its schema head, its commands, its Worker). "The base release" below is R0 or that commit.
+# It then gets what production has (REL-R1-UPD-007), with the base release's own commands and synthetic values: a backup
+# key, a backup agent with one complete backup set, an intake agent and a compliance decision. Every row of that set-up
+# must be the same after the upgrade and after the restore, and a backup night must run with the release's code on the
+# upgraded database and with the base release's code on the restored one (qa_seed.py setup; tfai_bk local-cycle).
+# In both forms the QA Worker goes the way of the production Worker: the base release's Worker is deployed and healthy
+# before the upgrade, the release's Worker is deployed and healthy on the upgraded database; then, in the order of the
+# plan's R-2, `wrangler rollback` puts the noted base version back, the branch is restored and the fence turned off.
 # Requirements: git, psql 16 or 17, the Python 3.12 venv of this repository (.venv of this tree or of the main
 # checkout, or TFAI_PYTHON), curl, jq, gpg (the test keys of BACKUP and K4); age for the UPGRADE phase's archive
 # (sudo apt-get install -y age; without it that archive is NOT_EXECUTED); for the Worker phase Node 22 with npx and
@@ -101,11 +111,41 @@ REPO="$(git -C "$HERE" rev-parse --show-toplevel)"
 
 die() { echo "STOP: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
+wait_healthz() {  # ORIGIN HEAD -> the last /healthz answer. A new Worker version can be a while behind its deploy: the
+  # version before it still answers, with ok true. So wait (at most 120 s) for the schema head of the version just
+  # deployed; the checks judge whatever answer came last.
+  local h="" i
+  for i in $(seq 1 24); do
+    h="$(curl -s --max-time 20 "$1/healthz" || true)"
+    if echo "$h" | jq -e --arg w "$2" '.ok == true and (.schema_head|tostring) == $w' >/dev/null 2>&1; then break; fi
+    sleep 5
+  done
+  echo "$h"
+}
+agent_probe() {  # ORIGIN FILE -> the last HTTP status; the body goes to FILE. An unsigned backup agent request. The backup
+  # secret is set last, seconds before the checks, so a first answer can still be 503 E-UNAVAILABLE (run 20261223T130737Z).
+  # So wait (at most 60 s) while it is that one; the checks judge whatever answer came last.
+  local s="" i
+  for i in $(seq 1 12); do
+    [ "$i" -eq 1 ] || sleep 5
+    s="$(curl -s --max-time 20 -o "$2" -w '%{http_code}' -X POST "$1/agent/v1/agent_backup_manifest" \
+      -H 'content-type: application/json' -d '{"set_id":null}' || true)"
+    if [ "$s" != 503 ]; then break; fi
+    echo "backup agent probe $i: 503" >&2
+  done
+  echo "$s"
+}
 
 COMMIT="${1:-}"; MODE="${2:-}"
-[ -n "$COMMIT" ] || die "usage: bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke | --intake | --rollback-rehearsal]"
+[ -n "$COMMIT" ] || die "usage: bash release/qa/qa_run.sh <commit> [--database-only | --k4 | --k4-check | --k4-revoke | --intake | --rollback-rehearsal [--from <deployed commit>]]"
 case "$MODE" in ""|--database-only|--k4|--k4-check|--k4-revoke|--intake|--rollback-rehearsal) ;; *) die "unknown option $MODE";; esac
-[ -z "${3:-}" ] || die "one option at most (got $MODE and $3)"
+FROM=""
+if [ "$MODE" = "--rollback-rehearsal" ] && [ "${3:-}" = "--from" ]; then
+  FROM="${4:-}"; [ -n "$FROM" ] || die "--from needs the deployed commit"
+  [ -z "${5:-}" ] || die "nothing may follow --from <deployed commit> (got $5)"
+else
+  [ -z "${3:-}" ] || die "one option at most (got $MODE and $3)"
+fi
 if { [ "$MODE" = "--k4-check" ] || [ "$MODE" = "--k4-revoke" ]; } && [ ! -f "$STATE/k4/current.env" ]; then
   die "no K4 preparation in $STATE/k4/current.env: run qa_run.sh <commit> --k4 first"
 fi
@@ -220,6 +260,7 @@ cleanup() {
   [ -n "$TAIL_PID" ] && kill -TERM -- "-$TAIL_PID" 2>/dev/null || true
   git -C "$REPO" worktree remove --force "$TMP/r0" >/dev/null 2>&1 || true
   git -C "$REPO" worktree remove --force "$TMP/rel" >/dev/null 2>&1 || true
+  git -C "$REPO" worktree remove --force "$TMP/base" >/dev/null 2>&1 || true
   rm -rf "$TMP"
   if [ -n "$GH" ]; then GNUPGHOME="$GH" gpgconf --kill gpg-agent >/dev/null 2>&1 || true; rm -rf "$GH"; fi
 }
@@ -233,6 +274,18 @@ R0_SHA="$(git -C "$TMP/r0" rev-parse HEAD)"
 HEAD_WANT="$(sed -n 's/^SCHEMA_HEAD_MAX *= *"\{0,1\}\([0-9]*\)"\{0,1\}.*/\1/p' "$TMP/rel/worker/wrangler.toml" | head -1)"
 [ -x "$TMP/rel/release/upgrade.sh" ] || [ -f "$TMP/rel/release/upgrade.sh" ] || die "commit $SHORT has no release/upgrade.sh"
 echo "R0 $R0_TAG at ${R0_SHA:0:7}; release commit $SHORT (schema head $HEAD_WANT)"
+BASE_DIR="$TMP/r0"; BASE_NAME="R0 ($R0_TAG)"; BASE_HEAD=4   # the base release of the rollback rehearsal
+if [ -n "$FROM" ]; then
+  FROM_FULL="$(git -C "$REPO" rev-parse -q --verify "$FROM^{commit}")" || die "commit $FROM is not in this clone"
+  [ "$FROM_FULL" != "$FULL" ] && git -C "$REPO" merge-base --is-ancestor "$FROM_FULL" "$FULL" \
+    || die "$FROM is not an earlier commit of $SHORT"
+  git -C "$REPO" worktree add -q --detach "$TMP/base" "$FROM_FULL"
+  BASE_DIR="$TMP/base"; BASE_NAME="${FROM_FULL:0:7}"
+  BASE_HEAD="$(sed -n 's/^SCHEMA_HEAD_MAX *= *"\{0,1\}\([0-9]*\)"\{0,1\}.*/\1/p' "$BASE_DIR/worker/wrangler.toml" | head -1)"
+  [ -f "$BASE_DIR/release/upgrade.sh" ] && [ -n "$BASE_HEAD" ] && [ "$BASE_HEAD" -lt "$HEAD_WANT" ] \
+    || die "commit $FROM has no release/upgrade.sh or no schema head below $HEAD_WANT"
+  echo "base release $BASE_NAME (schema head $BASE_HEAD)"
+fi
 
 # ---------------------------------------------------------------- secrets of this run (WP00-REV-003)
 # No password, key or connection string is kept in a file. Every secret is generated for this run and held in this
@@ -419,17 +472,108 @@ fi
 
 # ---------------------------------------------------------------- rollback rehearsal (REL-R1-REV-006)
 if [ "$MODE" = "--rollback-rehearsal" ]; then
-  step "4/10 ROLLBACK REHEARSAL: R0 world, retained branch, upgrade, restore from the retained branch, R0 Worker"
+  step "4/10 ROLLBACK REHEARSAL: $BASE_NAME, retained branch, upgrade, restore from the retained branch, its Worker"
   pause() { echo; echo ">>> $1"; read -r -p ">>> Press Enter when done (Ctrl-C stops; nothing else is changed by this script) " _ </dev/tty; }
-  r0_op() { ( cd "$TMP/r0" && TFAI_DB_NAME="$DB_RR" TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator "$PY" manage.py "$@" ); }
+  rel_op() { ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_RR" TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator "$PY" manage.py "$@" ); }
+  setup_of() { TFAI_QA_DB_URL="$(urlpart url "$DB_RR")" PGPASSWORD="$OWNER_PW" "$PY" "$HERE/qa_seed.py" setup; }
+  night() {  # OP LABEL -> one night of the local K4 stand-in with the code of base_op or rel_op; its answer (one JSON line)
+    TFAI_BK_LOGIN_URL="host=$DB_HOST port=$DB_PORT dbname=$DB_RR user=tfai_backup password=$TFAI_BACKUP_DB_PASSWORD" \
+      "$1" tfai_bk local-cycle --code-file "$RR_BK/registration_code" --folder "$RR_BK/drive" > "$RUN/rr_night_$2.out" 2>&1 \
+      || { echo "night $2 failed: $(codes "$RUN/rr_night_$2.out")" >&2; echo '{}'; return 0; }
+    tail -1 "$RUN/rr_night_$2.out"
+  }
+  rr_worker() {  # DIR CONTRACT LABEL -> DIR's Worker deployed as the QA Worker with that database binding; ORIGIN set
+    CFG="$1/worker/wrangler.qa.toml"
+    cd "$1/worker"
+    npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+    KV_ID_FILE="$STATE/kv_id"
+    if [ ! -s "$KV_ID_FILE" ]; then
+      npx wrangler kv namespace create "OAUTH_KV_QA" 2>&1 | grep -oE '[0-9a-f]{32}' | head -1 > "$KV_ID_FILE"
+      [ -s "$KV_ID_FILE" ] || die "KV namespace not created"
+    fi
+    jq -r --arg name "$WORKER_NAME" --arg kv "$(cat "$KV_ID_FILE")" '
+      "name = \"" + $name + "\"\nmain = \"src/index.js\"\ncompatibility_date = \"2026-11-01\"\ncompatibility_flags = [\"nodejs_compat\"]\nworkers_dev = true\n\n[vars]\nPUBLIC_ORIGIN = \"\"\n" +
+      "INSTANCE_UID = \"" + .instance_uid + "\"\nCONTRACT_DIGEST = \"" + .contract_digest + "\"\n" +
+      "SCHEMA_HEAD_MIN = \"" + (.schema_head|tostring) + "\"\nSCHEMA_HEAD_MAX = \"" + (.schema_head|tostring) + "\"\n" +
+      "DEPLOY_EPOCH = \"" + (.deploy_epoch|tostring) + "\"\nDATA_CLASS = \"SYNTHETIC\"\n\n[[kv_namespaces]]\nbinding = \"OAUTH_KV\"\nid = \"" + $kv + "\"\n"' \
+      <<<"$2" > "$CFG"
+    cp "$CFG" "$RUN/wrangler.rr_$3.toml"
+    DEPLOY_OUT="$(npx wrangler deploy --config "$CFG" 2>&1)" || { echo "$DEPLOY_OUT" | tail -20; die "the Worker deploy ($3) failed"; }
+    ORIGIN="$(echo "$DEPLOY_OUT" | grep -oE "https://${WORKER_NAME}\.[a-z0-9-]+\.workers\.dev" | head -1)"
+    cd "$REPO"
+    [ -n "$ORIGIN" ] || die "deployed, but the workers.dev URL was not found in the output"
+  }
+  rr_version() {  # the id of the Worker version that serves all traffic now
+    npx wrangler deployments status --json --config "$CFG" 2>/dev/null </dev/null | sed -n '/^{/,$p' \
+      | jq -r '.versions | select(length == 1) | .[0].version_id'
+  }
+  base_op() { ( cd "$BASE_DIR" && TFAI_DB_NAME="$DB_RR" TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator "$PY" manage.py "$@" ); }
+  # REL-R1-FIX-004: an upgrade counts only with exit status 0 of upgrade.sh and of every program behind it (pipefail);
+  # what it printed and its step log are checked besides
+  rr_upgrade_base() {  # the base release's own upgrade.sh takes the R0 world to the base release
+    ( cd "$BASE_DIR" && TFAI_DB_NAME="$DB_RR" TFAI_BACKUP_DB_URL="$(urlpart url "$DB_RR")" TFAI_UPGRADE_DIR="$RUN/upgrade_base" \
+      TFAI_PG_ADMIN_URL="$OWNER_URL" PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_BACKUP=QA_NO_BACKUP TFAI_UPGRADE_EXPECT_COMPANIES=1 \
+      bash release/upgrade.sh ) > "$RUN/upgrade_base.out" 2>&1 </dev/null \
+      || { echo "the base release's upgrade.sh ended with exit status $?" >&2; return 1; }
+  }
+  rr_upgrade() {  # the release's upgrade.sh, its steps shown while it runs; it reads the branch name from the terminal
+    if ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_RR" TFAI_UPGRADE_DIR="$RUN/upgrade_rr" TFAI_PG_ADMIN_URL="$OWNER_URL" \
+         PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_RESTORE_POINT="$PRE" \
+         TFAI_BACKUP_DB_URL="host=$DB_HOST port=$DB_PORT dbname=$DB_RR user=tfai_migrator password=$TFAI_OPERATOR_DB_PASSWORD" \
+         TFAI_BACKUP_RECIPIENT="$ARCH_PUB" TFAI_BACKUP_IDENTITY="$ARCH_DIR/age.key" bash release/upgrade.sh ) \
+         </dev/tty 2>&1 | tee "$RUN/upgrade_rr.out" | grep --line-buffered -E "^== |^UPGRADE_|^E-"
+    then return 0
+    else echo "exit statuses of upgrade.sh, tee and grep: ${PIPESTATUS[*]}" >&2; return 1; fi
+  }
   DB_RR="tfai_qa_${SHORT}_rr${STAMP}"; PRE="rr-pre-${STAMP}"; KEEP="rr-upgraded-${STAMP}"
   NEON='npx neonctl --project-id <QA project id>'   # the Owner's Neon CLI (npx neonctl auth once); the id is typed, never kept
   r0_world rr "$DB_RR"; CID_RR="$(jget "$W_SEED" .company_id)"; UID_RR="$W_UID"; CONN_RR="$W_CONN"
+  if [ -n "$FROM" ]; then   # production's history: R0 upgraded by the deployed release's own upgrade.sh
+    rr_upgrade_base && grep -q "^UPGRADE_OK schema_head=$BASE_HEAD$" "$RUN/upgrade_base.out" \
+      || die "the upgrade of the R0 world to $BASE_NAME failed: $(codes "$RUN/upgrade_base.out") (see $RUN/upgrade_base.out)"
+    echo "R0 world upgraded to $BASE_NAME with its own release/upgrade.sh"
+    # REL-R1-UPD-007: what production has since its first upgrade, made with the base release's own commands
+    RR_BK="$STATE/backup/$RUN_ID"; mkdir -p "$STATE/backup" && chmod 700 "$STATE/backup"; mkdir -m 700 "$RR_BK"
+    test_key "$RR_BK" "TFAI QA backup test key" "qa-backup@synthetic.invalid" || die "gpg could not make the test key"
+    base_op tfai_bk key-register --public-key "$RR_BK/public.asc" > "$RUN/rr_key.out" 2>&1 \
+      || die "key-register failed: $(codes "$RUN/rr_key.out")"
+    ( umask 077; base_op tfai_bk agent-register --label "qa-rr-backup" --backup-authority 2>/dev/null | tail -1 \
+        | jq -j '.registration_code // empty' > "$RR_BK/registration_code" ) || die "agent-register (backup) failed"
+    [ -s "$RR_BK/registration_code" ] || die "agent-register (backup) failed"
+    base_op tfai_bk agent-register --label "qa-rr-intake" >/dev/null 2>&1 || die "agent-register (intake) failed"
+    jq -n --arg acct "qa-owner-rr@synthetic.invalid" --arg sha "$(printf 'TFAI QA synthetic compliance record' | sha256sum | cut -d' ' -f1)" '
+      {paths: {AI_DRIVE_CONNECTOR: "PERMITTED", OPERATOR_COPY: "NOT_USED", VERIFIER: "UNRESOLVED",
+               EXPORT_WRITER: "UNRESOLVED", DATABASE_RETENTION: "UNRESOLVED", INDEPENDENT_BACKUP: "UNRESOLVED",
+               DISCONNECTION_HANDLING: "UNRESOLVED", AGENT_INTAKE: "PERMITTED"},
+       google_account: $acct, cloud_project_ids: ["tfai-qa-synthetic"],
+       documents: [{url: "https://example.invalid/tfai-qa-synthetic-compliance", version: "QA", sha256: $sha}],
+       lifecycle: {accounting_retention: "QA only, synthetic", on_disconnection: "QA only, synthetic"},
+       note: "QA only, synthetic (rollback rehearsal). Not the decision for real data."}' > "$RUN/rr_compliance.json"
+    base_op tfai_compliance_decide --file "$RUN/rr_compliance.json" --as "qa-owner-rr@synthetic.invalid" \
+      > "$RUN/rr_compliance.out" 2>&1 || die "the compliance decision failed: $(codes "$RUN/rr_compliance.out")"
+    NIGHT0="$(night base_op before)"
+    RR_SET="$(jget "$NIGHT0" '.set_id // empty')"
+    [ -n "$RR_SET" ] || die "the first backup night on $BASE_NAME made no set"
+  fi
+  SETUP0='{}'; if [ -n "$FROM" ]; then SETUP0="$(setup_of)" || die "cannot read the set-up rows"; fi
+  echo "$SETUP0" > "$RUN/rr_setup_before.json"
   BEFORE="$(state_of "$DB_RR")"; echo "$BEFORE" > "$RUN/rr_before.json"
-  BIND0="$(r0_op tfai_contract)" || die "tfai_contract on the R0 world failed"; echo "$BIND0" > "$RUN/rr_binding_before.json"
-  r0_op tfai_channel_key >/dev/null 2>&1 || true
-  r0_op tfai_channel_key --verify | grep -q CHANNEL_KEY_MATCH || die "channel key not recorded on the R0 world"
-  echo "R0 world $DB_RR: schema head $(jget "$BEFORE" .schema_head), $(jget "$BEFORE" '.counts | to_entries | map("\(.key)=\(.value)") | join(" ")')"
+  BIND0="$(base_op tfai_contract)" || die "tfai_contract on the base installation failed"; echo "$BIND0" > "$RUN/rr_binding_before.json"
+  base_op tfai_channel_key >/dev/null 2>&1 || true
+  base_op tfai_channel_key --verify | grep -q CHANNEL_KEY_MATCH || die "channel key not recorded on the base installation"
+  echo "$BASE_NAME installation $DB_RR: schema head $(jget "$BEFORE" .schema_head), $(jget "$BEFORE" '.counts | to_entries | map("\(.key)=\(.value)") | join(" ")')"
+  # the base release's Worker on the base installation, as production runs now; its version is noted for the rollback
+  rr_worker "$BASE_DIR" "$BIND0" before
+  DB_URL="postgresql://tfai_app:${TFAI_DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_RR}?sslmode=require"
+  printf '%s' "$DB_URL" | npx wrangler secret put DATABASE_URL --config "$CFG" >/dev/null; unset DB_URL
+  printf '%s' "$TFAI_CHANNEL_KEY" | npx wrangler secret put TFAI_CHANNEL_KEY --config "$CFG" >/dev/null
+  printf '%s' "not-configured" | npx wrangler secret put GOOGLE_CLIENT_ID --config "$CFG" >/dev/null
+  printf '%s' "not-configured" | npx wrangler secret put GOOGLE_CLIENT_SECRET --config "$CFG" >/dev/null
+  BASE_CFG="$CFG"
+  HEALTH0="$(wait_healthz "$ORIGIN" "$BASE_HEAD")"; echo "$HEALTH0" > "$RUN/rr_healthz_before.json"
+  BASE_VERSION="$(rr_version)" || true
+  [[ "$BASE_VERSION" =~ ^[0-9a-f-]{36}$ ]] || die "the version of the base release's Worker was not found"
+  echo "the Worker of $BASE_NAME answers with schema head $(echo "$HEALTH0" | jq -r .schema_head 2>/dev/null); its version is noted"
   ARCH_DIR="$STATE/archive/$RUN_ID"; mkdir -p "$STATE/archive" && chmod 700 "$STATE/archive"; mkdir -m 700 "$ARCH_DIR"
   ( umask 077; age-keygen -o "$ARCH_DIR/age.key" 2>/dev/null ) || die "age-keygen failed"
   ARCH_PUB="$(age-keygen -y "$ARCH_DIR/age.key")"
@@ -440,58 +584,43 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   echo ">>>   $NEON branches create --name $PRE --parent <rehearsal branch> --no-compute"
   echo ">>>   $NEON branches list      (check that $PRE is listed)"
   echo ">>> then type $PRE in THIS window and press Enter."
-  RR_RC=0
-  ( cd "$TMP/rel" && TFAI_DB_NAME="$DB_RR" TFAI_UPGRADE_DIR="$RUN/upgrade_rr" TFAI_PG_ADMIN_URL="$OWNER_URL" \
-    PGPASSWORD="$OWNER_PW" TFAI_UPGRADE_RESTORE_POINT="$PRE" \
-    TFAI_BACKUP_DB_URL="host=$DB_HOST port=$DB_PORT dbname=$DB_RR user=tfai_migrator password=$TFAI_OPERATOR_DB_PASSWORD" \
-    TFAI_BACKUP_RECIPIENT="$ARCH_PUB" TFAI_BACKUP_IDENTITY="$ARCH_DIR/age.key" bash release/upgrade.sh ) \
-    </dev/tty 2>&1 | tee "$RUN/upgrade_rr.out" | grep --line-buffered -E "^== |^UPGRADE_|^E-" || true
-  grep -q "^UPGRADE_OK" "$RUN/upgrade_rr.out" || RR_RC=1
-  grep -q "STEP RESTORE_POINT OK" "$RUN/upgrade_rr/steps.log" || RR_RC=1
-  unset TFAI_UPGRADE_EXPECT_COMPANIES
-  [ "$RR_RC" = 0 ] && grep -q "UPGRADE_OK schema_head=$HEAD_WANT" "$RUN/upgrade_rr.out" \
+  rr_upgrade && grep -q "^UPGRADE_OK schema_head=$HEAD_WANT$" "$RUN/upgrade_rr.out" \
+    && grep -q "STEP RESTORE_POINT OK" "$RUN/upgrade_rr/steps.log" \
     || { tail -5 "$RUN/upgrade_rr.out" >&2; die "the rehearsal's upgrade failed (see $RUN/upgrade_rr.out)"; }
+  unset TFAI_UPGRADE_EXPECT_COMPANIES
+  # the release on the upgraded database: every set-up row as before, its Worker healthy, the next backup night
+  SETUP1='{}'; NIGHT1='{}'
+  if [ -n "$FROM" ]; then SETUP1="$(setup_of)" || die "cannot read the set-up rows"; NIGHT1="$(night rel_op upgraded)"; fi
+  echo "$SETUP1" > "$RUN/rr_setup_upgraded.json"
+  BIND_UP="$(rel_op tfai_contract)" || die "tfai_contract on the upgraded database failed"
+  rr_worker "$TMP/rel" "$BIND_UP" upgraded
+  HEALTH1="$(wait_healthz "$ORIGIN" "$HEAD_WANT")"; echo "$HEALTH1" > "$RUN/rr_healthz_upgraded.json"
+  echo "the Worker of $SHORT answers with schema head $(echo "$HEALTH1" | jq -r .schema_head 2>/dev/null)"
   UPGRADED="$(state_of "$DB_RR")"; echo "$UPGRADED" > "$RUN/rr_upgraded.json"
   echo "upgraded to schema head $(jget "$UPGRADED" .schema_head); this stands for a failure after the migration commit"
+  # REL-R1-FIX-004: in the order of plan R-2. Step 1, the Worker: the noted version of the base release again, by wrangler
+  # rollback; its health is checked after steps 2 and 3, until then the database is not at its schema head
+  RB_OK=false
+  if ( cd "$BASE_DIR/worker" && npx wrangler rollback "$BASE_VERSION" --config "$BASE_CFG" --message "rollback rehearsal" --yes ) \
+      </dev/null > "$RUN/rr_wrangler_rollback.out" 2>&1 && [ "$(rr_version)" = "$BASE_VERSION" ]; then RB_OK=true; fi
+  # step 2, the database
   pause "Restore the branch from $PRE at its head (latest data; the Console's Backup & Restore page restores only from a root branch, so the CLI): $NEON branches restore <rehearsal branch> $PRE --preserve-under-name $KEEP"
   RESTORED=""
   for _ in $(seq 1 24); do RESTORED="$(state_of "$DB_RR" 2>/dev/null)" && [ -n "$RESTORED" ] && break; sleep 5; done
   [ -n "$RESTORED" ] || die "the restored branch does not answer"
-  # REL-R1-VER-004: the retained branch was made under the fence, so the restored R0 is fenced; R0's own command
-  # turns the fence off (plan R-2 step 3)
+  # REL-R1-VER-004: the retained branch was made under the fence, so the restored database is fenced; the base
+  # release's own command turns the fence off (plan R-2 step 3)
   FENCED="$RESTORED"; echo "$FENCED" > "$RUN/rr_restored_fenced.json"
-  r0_op tfai_maintenance --off >/dev/null || die "tfai_maintenance --off on the restored database failed"
+  base_op tfai_maintenance --off >/dev/null || die "tfai_maintenance --off on the restored database failed"
   RESTORED="$(state_of "$DB_RR")" || die "the restored branch does not answer"
   echo "$RESTORED" > "$RUN/rr_restored.json"
-  BIND1="$(r0_op tfai_contract)" || die "tfai_contract on the restored database failed"; echo "$BIND1" > "$RUN/rr_binding_after.json"
+  SETUP2='{}'; NIGHT2='{}'
+  if [ -n "$FROM" ]; then SETUP2="$(setup_of)" || die "cannot read the set-up rows"; NIGHT2="$(night base_op restored)"; fi
+  echo "$SETUP2" > "$RUN/rr_setup_restored.json"
+  BIND1="$(base_op tfai_contract)" || die "tfai_contract on the restored database failed"; echo "$BIND1" > "$RUN/rr_binding_after.json"
   WRITE="$(TFAI_DB_NAME="$DB_RR" "$PY" "$HERE/qa_seed.py" write --user-id "$UID_RR" --connection-id "$CONN_RR" --company-id "$CID_RR")"
-  # the R0 Worker (tag v0.1.0-phase1) with the restored database's binding, deployed as the QA Worker
-  cd "$TMP/r0/worker"
-  npm ci --ignore-scripts --no-audit --no-fund >/dev/null
-  KV_ID_FILE="$STATE/kv_id"
-  if [ ! -s "$KV_ID_FILE" ]; then
-    npx wrangler kv namespace create "OAUTH_KV_QA" 2>&1 | grep -oE '[0-9a-f]{32}' | head -1 > "$KV_ID_FILE"
-    [ -s "$KV_ID_FILE" ] || die "KV namespace not created"
-  fi
-  CFG="$TMP/r0/worker/wrangler.qa.toml"
-  jq -r --arg name "$WORKER_NAME" --arg kv "$(cat "$KV_ID_FILE")" '
-    "name = \"" + $name + "\"\nmain = \"src/index.js\"\ncompatibility_date = \"2026-11-01\"\ncompatibility_flags = [\"nodejs_compat\"]\nworkers_dev = true\n\n[vars]\nPUBLIC_ORIGIN = \"\"\n" +
-    "INSTANCE_UID = \"" + .instance_uid + "\"\nCONTRACT_DIGEST = \"" + .contract_digest + "\"\n" +
-    "SCHEMA_HEAD_MIN = \"" + (.schema_head|tostring) + "\"\nSCHEMA_HEAD_MAX = \"" + (.schema_head|tostring) + "\"\n" +
-    "DEPLOY_EPOCH = \"" + (.deploy_epoch|tostring) + "\"\nDATA_CLASS = \"SYNTHETIC\"\n\n[[kv_namespaces]]\nbinding = \"OAUTH_KV\"\nid = \"" + $kv + "\"\n"' \
-    <<<"$BIND1" > "$CFG"
-  cp "$CFG" "$RUN/wrangler.rr.toml"
-  DEPLOY_OUT="$(npx wrangler deploy --config "$CFG" 2>&1)" || { echo "$DEPLOY_OUT" | tail -20; die "R0 Worker deploy failed"; }
-  DB_URL="postgresql://tfai_app:${TFAI_DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_RR}?sslmode=require"
-  printf '%s' "$DB_URL" | npx wrangler secret put DATABASE_URL --config "$CFG" >/dev/null; unset DB_URL
-  printf '%s' "$TFAI_CHANNEL_KEY" | npx wrangler secret put TFAI_CHANNEL_KEY --config "$CFG" >/dev/null
-  printf '%s' "not-configured" | npx wrangler secret put GOOGLE_CLIENT_ID --config "$CFG" >/dev/null
-  printf '%s' "not-configured" | npx wrangler secret put GOOGLE_CLIENT_SECRET --config "$CFG" >/dev/null
-  cd "$REPO"
-  ORIGIN="$(echo "$DEPLOY_OUT" | grep -oE "https://${WORKER_NAME}\.[a-z0-9-]+\.workers\.dev" | head -1)"
-  [ -n "$ORIGIN" ] || die "deployed, but the workers.dev URL was not found in the output"
-  HEALTH=""
-  for i in $(seq 1 12); do HEALTH="$(curl -s --max-time 20 "$ORIGIN/healthz" || true)"; echo "$HEALTH" | jq -e '.ok == true' >/dev/null 2>&1 && break; sleep 5; done
+  # the fence is off and the Worker is back: the base release answers as before (plan R-2 step 4)
+  HEALTH="$(wait_healthz "$ORIGIN" "$BASE_HEAD")"
   echo "$HEALTH" > "$RUN/rr_healthz.json"
   pause "A compute for the preserved upgraded branch: $NEON branches add-compute $KEEP --type read_write  (copy the Host it prints: ep-...neon.tech)"
   read -r -p ">>> Host of the backup branch's compute: " OLD_HOST </dev/tty
@@ -503,28 +632,39 @@ if [ "$MODE" = "--rollback-rehearsal" ]; then
   CHECKS="$(jq -n --argjson b "$BEFORE" --argjson r "$RESTORED" --argjson up "$UPGRADED" --argjson b0 "$BIND0" \
     --argjson f "$FENCED" --argjson rp "$RP_OK" \
     --argjson b1 "$BIND1" --argjson w "$WRITE" --arg h "$HEALTH" --arg oh "$OLD_HEAD" --argjson oc "$OLD_COUNTS" \
-    --arg want "$HEAD_WANT" '
-    ($h | try fromjson catch {}) as $hz |
+    --arg want "$HEAD_WANT" --argjson bh "$BASE_HEAD" --arg h0 "$HEALTH0" --arg h1 "$HEALTH1" --argjson rb "$RB_OK" \
+    --argjson from "$([ -n "$FROM" ] && echo true || echo false)" --arg set "${RR_SET:-}" \
+    --argjson s0 "$SETUP0" --argjson s1 "$SETUP1" --argjson s2 "$SETUP2" --argjson n1 "$NIGHT1" --argjson n2 "$NIGHT2" '
+    def health($t; $head): ($t | try fromjson catch {}) | .ok == true and (.schema_head|tostring) == ($head|tostring) and .bindings_ok == true;
+    def released($n): ([$n.log[]? | select(.[0] == "RELEASED" and .[1] == $set)] | length) == 1;
     {upgraded_to_release_head: ($up.schema_head|tostring == $want),
-     restore_point_made_under_the_fence: ($rp and $f.mode == "MAINTENANCE" and $f.schema_head == 4),
-     restored_equals_r0_world: ($r == $b), restored_schema_head_4: ($r.schema_head == 4), restored_mode_normal: ($r.mode == "NORMAL"),
+     restore_point_made_under_the_fence: ($rp and $f.mode == "MAINTENANCE" and $f.schema_head == $bh),
+     restored_equals_base: ($r == $b), restored_schema_head: ($r.schema_head == $bh), restored_mode_normal: ($r.mode == "NORMAL"),
      binding_kept: ([$b1.instance_uid, $b1.contract_digest, $b1.deploy_epoch, $b1.schema_head] ==
                     [$b0.instance_uid, $b0.contract_digest, $b0.deploy_epoch, $b0.schema_head]),
-     r0_tool_call_authorized: ($w.ok == true),
-     r0_worker_healthz: ($hz.ok == true and $hz.schema_head == 4 and $hz.bindings_ok == true),
-     upgraded_database_preserved: ($oh == $want and $oc == $up.counts)}')"
+     base_tool_call_authorized: ($w.ok == true),
+     base_worker_healthz_before: health($h0; $bh), release_worker_healthz_upgraded: health($h1; $want),
+     worker_version_rolled_back: $rb, base_worker_healthz: health($h; $bh),
+     upgraded_database_preserved: ($oh == $want and $oc == $up.counts)}
+    + (if $from then
+         {setup_present: ($s0["tfai_bk.backup_key"].rows == 1 and $s0["tfai_bk.backup_set"].rows == 1 and $s0.tfai_agent.rows == 2
+                          and $s0.tfai_compliance_event.rows >= 1),
+          setup_kept_by_the_upgrade: ($s1 == $s0), setup_kept_by_the_restore: ($s2 == $s0),
+          backup_night_on_the_upgraded_database: released($n1), backup_night_on_the_restored_database: released($n2)}
+       else {} end)')"
   echo "$CHECKS" > "$RUN/rr_checks.json"
   RESULT_RR="$([ "$(echo "$CHECKS" | jq 'all(.[]; . == true)')" = true ] && echo PASS || echo FAIL)"
-  RR_JSON="$(jq -nc --arg c "$SHORT" --arg run "$RUN_ID" --arg r "$RESULT_RR" --argjson k "$CHECKS" \
-    '{commit: $c, run: $run, rollback_rehearsal: $r, checks: $k, history_window_used: false}')"
+  RR_JSON="$(jq -nc --arg c "$SHORT" --arg run "$RUN_ID" --arg r "$RESULT_RR" --arg b "$BASE_NAME" --argjson bh "$BASE_HEAD" --argjson k "$CHECKS" \
+    '{commit: $c, base: $b, base_schema_head: $bh, run: $run, rollback_rehearsal: $r, checks: $k, history_window_used: false}')"
   echo "$RR_JSON" > "$RUN/rr_result.json"
   step "10/10 SUMMARY (paste everything between the lines into the project thread)"
   echo "-----8<-----"
-  echo "TFAI-QA-ROLLBACK-REHEARSAL v1"
+  echo "TFAI-QA-ROLLBACK-REHEARSAL v3"
   echo "$RR_JSON"
   echo "-----8<-----"
-  echo "Run files: $RUN (no secrets). The QA Worker now runs R0; the next full qa_run.sh deploys the release again."
-  echo "Clean-up when the evidence is recorded: $NEON branches delete $KEEP, then $PRE, then <rehearsal branch>."
+  [ -z "$FROM" ] || rm -f "$RR_BK/registration_code"
+  echo "Run files: $RUN (no secrets). The QA Worker now runs $BASE_NAME; the next full qa_run.sh deploys the release again."
+  echo "Clean-up when the evidence is recorded, children first: $NEON branches delete <rehearsal branch>, then $PRE, then $KEEP."
   [ "$RESULT_RR" = PASS ]; exit $?
 fi
 
@@ -847,7 +987,7 @@ else
     if [ "$(tail_events)" -gt 0 ]; then TAIL_READY_S=$((i * 3)); break; fi
   done
   EV_WARMUP="$(tail_events)"
-  HEALTH="$($C "$ORIGIN/healthz" || true)"
+  HEALTH="$(wait_healthz "$ORIGIN" "$HEAD_WANT")"
   REG="$($C -o /dev/null -w '%{http_code}' -X POST "$ORIGIN/register" -H 'content-type: application/json' \
     -d '{"client_name":"tfai-qa-probe","redirect_uris":["https://example.invalid/cb"],"token_endpoint_auth_method":"none"}' || true)"
   MCP="$($C -o /dev/null -w '%{http_code}' -X POST "$ORIGIN/mcp" -H 'content-type: application/json' \
@@ -860,9 +1000,8 @@ else
   APP_COOKIE="$(grep -ci '^set-cookie:' "$RUN/app_status.headers" 2>/dev/null || true)"
   META="$($C -o /dev/null -w '%{http_code}' "$ORIGIN/.well-known/oauth-authorization-server" || true)"
   # WP-09a: an unsigned backup agent request reaches K3 through the tfai_backup login and is refused there (FU-1
-  # E-AGENT-MALFORMED, audited); 503 E-UNAVAILABLE would mean the backup login or its secret does not work
-  AGENT="$($C -o "$RUN/agent_probe.json" -w '%{http_code}' -X POST "$ORIGIN/agent/v1/agent_backup_manifest" \
-    -H 'content-type: application/json' -d '{"set_id":null}' || true)"
+  # E-AGENT-MALFORMED, audited); 503 E-UNAVAILABLE that stays would mean the backup login or its secret does not work
+  AGENT="$(agent_probe "$ORIGIN" "$RUN/agent_probe.json")"
   AGENT_CODE="$(jq -r '.code // empty' "$RUN/agent_probe.json" 2>/dev/null || true)"
   for i in $(seq 1 10); do
     $C -o /dev/null "$ORIGIN/healthz?n=$i" || true; $C -o /dev/null -X POST "$ORIGIN/mcp" -d '{}' || true

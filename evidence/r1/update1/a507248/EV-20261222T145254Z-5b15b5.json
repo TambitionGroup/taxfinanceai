@@ -1,0 +1,37 @@
+{
+ "actual": "INTERRUPTION_RECOVERY PASS; k_checks 8 of 8 true",
+ "command": "release/qa/qa_run.sh a507248 (script from release/r1-first 507af96; builder-run in the Owner's WSL, run 20261222T144810Z, QA Neon project and QA Worker)",
+ "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60",
+ "created_at": "2026-12-22T14:52:54Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.177.0"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), on the Owner's workstation by Remote Control, with the Owner's agreement",
+  "role": "BUILDER"
+ },
+ "expected": "upgrade killed inside the migration leaves the database unchanged and fenced; rollback.sh gives ROLLBACK_NOT_NEEDED; a new upgrade succeeds",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/a507248/qa_run_20261222T144810Z.log",
+  "sha256": "30a95d5a25a5b6b1c941e631737c4a8a93252de9c2541d2a27bbb719694ce7e0"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T145254Z-5b15b5",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "INTERRUPTION_RECOVERY",
+ "work_packet": "WP-00"
+}

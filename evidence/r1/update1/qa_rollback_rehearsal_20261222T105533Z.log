@@ -1,0 +1,13 @@
+# Rollback rehearsal of update 1 at the release commit 00915ef, from the deployed commit 0c11ea8 (plan TFAI-DEPLOY-R1-002, gate U-3 (b),
+# rollback R-2), on the QA Neon project (child branch qa-rr) and the QA Worker, 2026-12-22 10:55:30 to 10:57:47 UTC. RESULT: PASS, exit 0.
+# Repeat of run 20261222T104939Z (FAIL, 8 of 9) after the correction of the script (wait_healthz). Executed by Claude (builder) on the
+# Owner's workstation (WSL) through a Remote Control session, with the Owner's agreement on the decision card (10:53:46 UTC), which also
+# covered the deletion of the three QA branches of the first run and a new qa-rr branch from main: release/qa/qa_run.sh 00915ef
+# --rollback-rehearsal --from 0c11ea8, script from release/r1-first fe78b86, one attempt.
+# UPGRADE_OK schema_head=36 (R0 to 0c11ea8), UPGRADE_OK schema_head=37 (0c11ea8 to 00915ef).
+# The answer of the restored Worker: {"ok":true,"schema_head":36,"schema_range":[36,36],"bindings_ok":true,"data_class":"SYNTHETIC"}
+# The QA Worker left by the first run was also at schema head 36. Before this run it answered HTTP 503 with "ok":false, because its database
+# branch was deleted, so the answer above is not from it. The script itself does not compare Worker versions.
+# The block is copied here unchanged. Builder evidence, not Owner-run and not independent verification.
+TFAI-QA-ROLLBACK-REHEARSAL v2
+{"commit":"00915ef","base":"0c11ea8","base_schema_head":36,"run":"20261222T105533Z","rollback_rehearsal":"PASS","checks":{"upgraded_to_release_head":true,"restore_point_made_under_the_fence":true,"restored_equals_base":true,"restored_schema_head":true,"restored_mode_normal":true,"binding_kept":true,"base_tool_call_authorized":true,"base_worker_healthz":true,"upgraded_database_preserved":true},"history_window_used":false}

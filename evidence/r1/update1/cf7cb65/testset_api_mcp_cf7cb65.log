@@ -1,0 +1,16 @@
+# Test set API_MCP at cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5
+# Scope: the MCP tool catalogue and contract, the Worker (K2) routing, authentication, tool pass-through and the Worker node tests.
+# Source: the full suite of CI run 51337708979 (evidence/r1/update1/cf7cb65/full_suite_cf7cb65.log: 1742 passed, 5 skipped, 0 failed).
+# Count per file: the tests pytest collects at this commit (--collect-only: 1747, equal to passed plus skipped of the run)
+# minus the skips the run names per file; the run reports no failure and no error. The JUnit report of the run was not read:
+# the builder's network does not allow the artifact host. Builder evidence, not independent testing.
+
+tests/test_h1_api.py: 6 passed, 0 failed, 0 skipped
+tests/test_w01_worker_db.py: 3 passed, 0 failed, 0 skipped
+tests/test_worker.py: 2 passed, 0 failed, 0 skipped
+tests/test_wp02_worker.py: 2 passed, 0 failed, 0 skipped
+tests/test_wp09a_worker_backup.py: 1 passed, 0 failed, 0 skipped
+tests/test_b11_inventory.py: 6 passed, 0 failed, 0 skipped
+tests/test_c03_runtime_config.py: 9 passed, 0 failed, 0 skipped
+
+TOTAL 29 passed, 0 failed, 0 skipped

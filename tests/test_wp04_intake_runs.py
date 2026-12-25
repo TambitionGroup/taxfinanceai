@@ -112,6 +112,30 @@ def test_a_historical_run_waits_until_the_year_has_ended_in_ontario(users):
         super_sql("DELETE FROM tfai_clock_override")
 
 
+@pytest.mark.req("YIN-001")
+@pytest.mark.req("YIN-009")
+def test_a_historical_run_of_a_june_year_end_waits_for_ontario_midnight_in_daylight_time(users):
+    """REL-R1-CHK-001: the same boundary in summer, when Ontario midnight is 04:00 UTC."""
+    u = users["u"]
+    a = new_company(users)
+    fy2025 = {"F-052": "2024-07-01", "F-053": "2025-06-30", "F-054": "REGULAR", "F-056": "FINALIZED"}
+    fy2026 = {"F-052": "2025-07-01", "F-053": "2026-06-30", "F-054": "REGULAR", "F-056": "OPEN"}
+    accept(u["OWNER-A"], a, full(users, a, fiscal=fiscal(periods=(fy2025, fy2026), fye=(6, 30))))
+    begin = "SELECT tfai_intake_run_start_do(%s, %s, '{\"mode\": \"HISTORICAL_FILED\", \"period_date\": \"2025-06-01\"}')"
+    try:
+        # 22:00 and 23:59:59 on June 30 in Ontario, already July 1 in UTC: FY2025 has not ended
+        for clock in ("2025-07-01T02:00:00Z", "2025-07-01T03:59:59Z"):
+            super_sql("INSERT INTO tfai_clock_override (id, at) VALUES (1, %s) ON CONFLICT (id) DO UPDATE "
+                      "SET at = EXCLUDED.at", [clock])
+            err = sql_error(begin, [a, u["OWNER-A"].pk])
+            assert "E-INTAKE-MODE" in str(err) and "PERIOD_NOT_ENDED" in str(err.diag.message_detail), clock
+        super_sql("UPDATE tfai_clock_override SET at = '2025-07-01T04:00:00Z'")
+        run = super_sql(begin, [a, u["OWNER-A"].pk])[0][0]
+        assert (run["period"], run["mode"], run["state"]) == ("FY2025-06-30", "HISTORICAL_FILED", "OPEN")
+    finally:
+        super_sql("DELETE FROM tfai_clock_override")
+
+
 # ---------------------------------------------------------------- YIN-010, YIN-001 counts
 @pytest.mark.req("YIN-010")
 @pytest.mark.req("YIN-001")

@@ -1,0 +1,365 @@
+{
+ "schema": "tfai-release-record/1",
+ "release": "R1 (R1a with R1b part 1)",
+ "authorization": "governance/decisions/TFAI-DEC-REL-R1-001.md (release); governance/decisions/TFAI-DEC-R1B-001.md point 5 (grouping and gates)",
+ "work_packets": [
+  "WP-00",
+  "WP-01",
+  "WP-09a",
+  "WP-02",
+  "WP-03",
+  "WP-04",
+  "WP-05",
+  "WP-06"
+ ],
+ "release_commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+ "rtm_diff_link": "https://github.com/TambitionGroup/taxfinanceai/compare/v0.1.0-phase1...0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+ "hosting": {
+  "database_region": "Neon, AWS US East 2 (Ohio), United States (docs/runbook/TFAI_Runbook.md section 0)",
+  "worker_deployment": "Cloudflare Workers Free, global network, no placement setting; the Worker keeps no business records",
+  "drive_location": "The Owner's Google account; Google chooses the storage location, no Canadian location can be selected",
+  "rpo_target": "24 hours (nightly encrypted backup set in Drive, WP-09a)",
+  "rto_target": "2 working days (restore of the Drive set into a fresh Neon database, TFAI-BDR-S3-001 section 11)"
+ },
+ "evidence_dir": "evidence/r1/release",
+ "evidence_index": [
+  {
+   "record": "EV-20261221T130526Z-2703f7",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130526Z-3ffd12",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130526Z-886c55",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130526Z-b33a20",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130526Z-dc9211",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130534Z-183b61",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T130534Z-c88aaa",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131855Z-ba1ef8",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-1dc092",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-686d9c",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-c5f710",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-e87f97",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T131856Z-ef3ef2",
+   "status": "PASS",
+   "commit": "a80a2cfee777d6191acbf2411866e3d93a62ba02"
+  },
+  {
+   "record": "EV-20261221T201722Z-31425d",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T201722Z-54d038",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T201722Z-7d72e3",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T201722Z-90bcea",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T201722Z-ba6c71",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T201741Z-2aabdb",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T201741Z-500ecb",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T201741Z-c178be",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T204328Z-2bde5b",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T204328Z-6a024e",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T204328Z-74809c",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T204328Z-79b157",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T204328Z-9087f5",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T204328Z-cdb13b",
+   "status": "PASS",
+   "commit": "1a101a537ccebb71976099bb9776cf8390e2193d"
+  },
+  {
+   "record": "EV-20261221T234009Z-11efe9",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261221T234009Z-1a8451",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261221T234009Z-52da08",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261221T234009Z-5b5ef0",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261221T234009Z-656b63",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261221T234009Z-7213d4",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261221T234009Z-d0a4fe",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261221T234009Z-d9cbcd",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-2403e7",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-26b020",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-66dd88",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-bd5dd8",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-bf59f5",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T000041Z-c6cb93",
+   "status": "PASS",
+   "commit": "c690260044f76581fbe3cb1443a6f9adaac88417"
+  },
+  {
+   "record": "EV-20261222T011215Z-152126",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T011215Z-2065d7",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T011215Z-44ff64",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T011215Z-a0e7b3",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T011215Z-e7e7c5",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T011215Z-f677a6",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T011216Z-1c241d",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T011216Z-79cb52",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T013552Z-3d3bbb",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T013552Z-8190c9",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T013552Z-8352c7",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T013552Z-848c2c",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T013552Z-968de7",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T013552Z-98c099",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  },
+  {
+   "record": "EV-20261222T023942Z-62fca5",
+   "status": "PASS",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7"
+  }
+ ],
+ "claimed_status": {},
+ "timeline": [
+  {
+   "kind": "PR",
+   "at": "2026-12-22T01:03:28Z",
+   "by": "Walter",
+   "role": "OWNER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/pull/68",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+   "note": "Merge of PR #68 (head 9eb81f2, the release re-check corrections REL-R1-DLT-001 and REL-R1-KI-001) created the release commit; schema head 36. PR #67 (REL-R1-VER-001 to -005), PR #66 (REL-R1-REV-001 to -008), R1a PRs #46-#60 and R1b PRs #61-#63 merged before it"
+  },
+  {
+   "kind": "BUILDER_EVIDENCE",
+   "at": "2026-12-22T01:35:53Z",
+   "by": "Claude (builder)",
+   "role": "BUILDER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/tree/release/r1-first/evidence/r1/release",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+   "note": "14 records at the release commit, all builder-run: QA run 20261222T010541Z (five QA_NEON/QA_WORKER records) and rollback rehearsal 20261222T010916Z (QA_NEON), both on the Owner's workstation at the Owner's request; ID consistency, Worker build, full suite (1232 passed, 3 skipped) and five test-set extracts"
+  },
+  {
+   "kind": "PRE_DEPLOYMENT_PASSED",
+   "at": "2026-12-22T01:36:07Z",
+   "by": "Claude (builder)",
+   "role": "BUILDER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/blob/release/r1-first/release/R1/TFAI_Release_Record.json",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+   "note": "tools/release_evidence.py check-release at 0c11ea8: 15 of 15 PASS, no gap, no violation; deployment blocked until INDEPENDENT_REVIEW and OWNER_AUTHORIZATION (REL-R1-VER-005, REL-R1-DLT-002: builder evidence, not independent execution)"
+  },
+  {
+   "kind": "INDEPENDENT_REVIEW",
+   "at": "2026-12-22T02:06:26Z",
+   "by": "ChatGPT",
+   "role": "INDEPENDENT",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/pull/65#issuecomment-7933907831",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+   "note": "TFAI-RR-REL-R1-004, delta c690260 to 0c11ea8, plan rev 0.7 and the release records: PASS_WITH_FINDINGS, no BLOCKING or MAJOR finding open. REL-R1-VER-001, REL-R1-DLT-001 and REL-R1-KI-001 closed on static review with builder test evidence. Open MINOR: REL-R1-CHK-001 (no summer test of the intake mode check) and REL-R1-CHK-002, formerly REL-R1-DLT-002 (check-release not run independently). The reviewer executed no SQL, test suite, build, QA run or rollback: independent execution NOT_EXECUTED"
+  },
+  {
+   "kind": "OWNER_AUTHORIZATION",
+   "at": "2026-12-22T02:08:50Z",
+   "by": "Walter",
+   "role": "OWNER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/blob/release/r1-first/governance/decisions/TFAI-DEC-REL-R1-001.md",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+   "note": "Owner confirmed deployment plan TFAI-DEPLOY-R1-001 rev 0.8 for 0c11ea8 on the decision card in the project thread (gate A-5), after the INDEPENDENT_REVIEW entry; recorded in TFAI-DEC-REL-R1-001, Plan confirmation"
+  },
+  {
+   "kind": "DEPLOYED",
+   "at": "2026-12-22T02:37:55Z",
+   "by": "Claude (builder), at the Owner's request",
+   "role": "BUILDER",
+   "link": "https://github.com/TambitionGroup/taxfinanceai/tree/release/r1-first/evidence/r1/release",
+   "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+   "note": "Plan rev 0.8 steps B to E. The Owner ran the preparation and the database upgrade (UPGRADE_OK schema_head=36, 02:33 UTC). The Worker deployment (step E) was run by the builder on the Owner's workstation after the Owner handed the step over in the project thread (02:35 UTC), a deviation from the plan, which had the Owner run every production step. /healthz: ok, schema head 36, bindings ok, data class REAL. Steps F to I open; not accepted"
+  }
+ ],
+ "notes": "1. Independent review: TFAI-RR-REL-R1-001 (ChatGPT, PR #65, 2026-12-21 17:22 UTC) reviewed a80a2cf: CHANGES_REQUIRED (REL-R1-REV-001 to -008), corrected on PR #66 (1a101a5). TFAI-RR-REL-R1-002 (ChatGPT, PR #65, 21:27 UTC) reviewed 1a101a5: CHANGES_REQUIRED (REL-R1-VER-001 to -005), corrected on PR #67 (c690260). TFAI-RR-REL-R1-003 (ChatGPT, PR #65, 2026-12-22 00:34 UTC) reviewed the delta to c690260: CHANGES_REQUIRED (REL-R1-DLT-001 BLOCKING, -002 MINOR), corrected with REL-R1-KI-001 on PR #68 (0c11ea8). By the Owner's choice of 00:39 UTC an independent check of this change only, TFAI-RR-REL-R1-004 (ChatGPT, PR #65, 02:06 UTC), was made at 0c11ea8: PASS_WITH_FINDINGS, only MINOR findings; recorded as INDEPENDENT_REVIEW under the Owner's rule. It rests on reading and on recomputed hashes, not on independent execution. REL-R1-CHK-001: the summer test is added on the release branch after the release commit and passes there; the product code is unchanged. 2. Test set PWA covers the web views and the field rules; the PWA itself is WP-08 (R1b part 2) and is not in this release. 3. Earlier records at a80a2cf (schema head 33), 1a101a5 (schema head 34) and c690260 (schema head 35) stay in evidence_dir and are stale for this record. K4 and intake phases were NOT_RUN. 4. Rollback R-2 was rehearsed on a QA child branch (run 20261222T010916Z, 9 of 9 checks, retained branch made under the fence); test set ROLLBACK also holds the local upgrade tests. 5. AT-057, AT-058 and AT-059 are builder and CI evidence (Owner choice of 2026-12-20): the QA Neon instance is synthetic. 6. Production: the database upgrade is recorded as a PRODUCTION evidence record (step MIGRATION, production_upgrade_20261222.log). The record schema has no step for a production Worker deployment, so its output is kept as production_worker_deploy_20261222.log and the DEPLOYED entry refers to it. The retained branch pre-r1-upgrade is kept until acceptance (R-2). Step F passed on 2026-12-22 at 02:58 UTC: read-only connector check by the builder (151 tools, equal to the release catalogue; one synthetic company, no other data), status page and Daily Log link confirmed by the Owner; the ChatGPT connection was not checked by the builder. The nightly backup (step G) is not set up yet and comes before the first real data."
+}

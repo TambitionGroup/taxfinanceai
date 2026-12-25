@@ -1,0 +1,14 @@
+# Rollback rehearsal of update 1 at the release commit da37cb6, from the deployed commit 0c11ea8 (plan TFAI-DEPLOY-R1-002, gate U-3 (b),
+# rollback R-2), on the QA Neon project (child branch qa-rr) and the QA Worker, 2026-12-22 12:48:11 to 12:50:57 UTC. RESULT: PASS, exit 0,
+# 17 of 17 checks. Executed by Claude (builder) on the Owner's workstation (WSL) through a Remote Control session, with the Owner's agreement
+# on the decision card of 12:38 UTC, which also covered the deletion of three older QA branches and a new qa-rr branch from main (12:46 UTC):
+# release/qa/qa_run.sh da37cb6 --rollback-rehearsal --from 0c11ea8, script from release/r1-first 42cafe8 (rehearsal v3, REL-R1-UPD-007).
+# The first start failed on a path conversion of the terminal before the script opened; nothing had run. This is the only execution.
+# The three pauses of the script (make the retained branch, restore from it, add a compute) were answered by a small helper of the builder,
+# not by hand: it ran the Neon command, checked its result with a branch list, and typed the answer only after that. The helper is not in the
+# repository.
+# UPGRADE_OK schema_head=36 (R0 to 0c11ea8), UPGRADE_OK schema_head=38 (0c11ea8 to da37cb6, 2 migrations).
+# Synthetic set-up values, data class SYNTHETIC. NOT_EXECUTED: an AI host connection, the Google Apps Script agents, production.
+# The block is copied here unchanged. Builder evidence, not Owner-run and not independent verification.
+TFAI-QA-ROLLBACK-REHEARSAL v3
+{"commit":"da37cb6","base":"0c11ea8","base_schema_head":36,"run":"20261222T124813Z","rollback_rehearsal":"PASS","checks":{"upgraded_to_release_head":true,"restore_point_made_under_the_fence":true,"restored_equals_base":true,"restored_schema_head":true,"restored_mode_normal":true,"binding_kept":true,"base_tool_call_authorized":true,"base_worker_healthz_before":true,"release_worker_healthz_upgraded":true,"worker_version_rolled_back":true,"base_worker_healthz":true,"upgraded_database_preserved":true,"setup_present":true,"setup_kept_by_the_upgrade":true,"setup_kept_by_the_restore":true,"backup_night_on_the_upgraded_database":true,"backup_night_on_the_restored_database":true},"history_window_used":false}

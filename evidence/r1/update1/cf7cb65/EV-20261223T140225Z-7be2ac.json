@@ -1,0 +1,32 @@
+{
+ "actual": "Every step OK; 1 company, 0 business rows; archive verified; retained branch 4 of 4 checks; 8 migrations, 36 to 44; Worker deployed; /healthz ok, schema head 44, bindings ok, REAL; U1_OK 14:01:20 UTC",
+ "command": "release/R1/update1.sh update, script of commit f65c558 (plan TFAI-DEPLOY-R1-002 steps 1 to 5, production)",
+ "commit": "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5",
+ "created_at": "2026-12-23T14:02:25Z",
+ "environment": {
+  "kind": "PRODUCTION",
+  "versions": {}
+ },
+ "executor": {
+  "name": "Walter (Owner) ran it; recorded by Claude (builder) from the pasted output",
+  "role": "BUILDER"
+ },
+ "expected": "Every step OK, one company and no business row, retained branch made in this attempt from the production branch, UPGRADE_OK schema_head=44, /healthz with schema head 44, bindings ok, REAL",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/cf7cb65/production_update_20261223.log",
+  "sha256": "1a0480438c3996af24c59f2ce346fb137686abfeb0b2e639bbff01678e86b131"
+ },
+ "reason": null,
+ "record_id": "EV-20261223T140225Z-7be2ac",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "MIGRATION",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

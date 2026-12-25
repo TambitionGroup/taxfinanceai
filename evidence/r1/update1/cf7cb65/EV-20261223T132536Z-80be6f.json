@@ -1,0 +1,37 @@
+{
+ "actual": "BACKUP_MATERIALIZATION PASS; b_checks 9 of 9 true; 30 parts, 600 rows",
+ "command": "release/qa/qa_run.sh cf7cb65 (script from release/r1-first e3e278b; builder-run in the Owner's WSL, run 20261223T132144Z, QA Neon project and QA Worker)",
+ "commit": "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5",
+ "created_at": "2026-12-23T13:25:36Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.177.0"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), on the Owner's workstation by Remote Control, with the Owner's agreement",
+  "role": "BUILDER"
+ },
+ "expected": "two-night backup set materialized, folder verified without the key, set released, staging empty, agent revoked",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/cf7cb65/qa_run_20261223T132144Z.log",
+  "sha256": "a376f43a4baebc0874d5a3d00c7b5016ac92f2f674a939a5711dfe498ba2fcca"
+ },
+ "reason": null,
+ "record_id": "EV-20261223T132536Z-80be6f",
+ "requirement_ids": [
+  "OPS-009",
+  "OPS-002"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "BACKUP_CHECK",
+ "test_set": "BACKUP_RESTORE",
+ "work_packet": "WP-09a"
+}

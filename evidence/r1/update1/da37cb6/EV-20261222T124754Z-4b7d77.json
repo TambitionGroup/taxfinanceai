@@ -1,0 +1,35 @@
+{
+ "actual": "ID_CONSISTENCY PASS in all five runs",
+ "command": "tools/id_consistency.py; --pre-deployment R1a; --pre-deployment R1b --work-packet WP-04, WP-05, WP-06 (worktree at da37cb6)",
+ "commit": "da37cb65c909645c18be3c310a5f2623ce6cc6a1",
+ "created_at": "2026-12-22T12:47:54Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "node": "22.23.5",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every check PASS: register, RTM, FD map and tests consistent; every R1a row and every WP-04/05/06 row has a Code_Ref and a Test_Ref",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/da37cb6/id_consistency_da37cb6.log",
+  "sha256": "819f4a651c69f9c2b79c660674fb5cfb483741a2f53c4c3046234f5f81901a21"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T124754Z-4b7d77",
+ "requirement_ids": [
+  "REL-005",
+  "OPS-002"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "ID_CONSISTENCY",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

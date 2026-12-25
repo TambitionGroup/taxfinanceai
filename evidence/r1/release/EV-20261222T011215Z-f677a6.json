@@ -1,0 +1,37 @@
+{
+ "actual": "UPGRADE_MIGRATION PASS; u_checks 10 of 10 true; archive VERIFIED (97 tables, 24.028 s)",
+ "command": "release/qa/qa_run.sh 0c11ea8 (builder-run in the Owner's WSL, run 20261222T010541Z, QA Neon project and QA Worker)",
+ "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+ "created_at": "2026-12-22T01:12:15Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.176.2"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), on the Owner's workstation by Remote Control, at the Owner's request",
+  "role": "BUILDER"
+ },
+ "expected": "R0 (tag v0.1.0-phase1) synthetic world upgraded by release/upgrade.sh to schema head 36; counts unchanged; one Owner; pre-upgrade archive taken through tfai_migrator and verified",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/release/qa_run_20261222T010541Z.log",
+  "sha256": "d7e800cca8b2ca6ca45ae416d77717fa4465249bf6c78ab1d9a628613499774c"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T011215Z-f677a6",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "MIGRATION",
+ "test_set": "UPGRADE_MIGRATION",
+ "work_packet": "WP-00"
+}
