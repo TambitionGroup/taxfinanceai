@@ -361,7 +361,7 @@ def _sample(col, typ, checks):
 EMPTY = hashlib.sha256(b"{}").hexdigest()
 SHAPES = {
     # TFAI-DEC-R1C-001
-    "tfai_client": {"code": "SYN1", "gmail": None, "gmail_key": None, "user_id": None},
+    "tfai_client": {"gmail": None, "gmail_key": None, "user_id": None},
     "tfai_client_use": {"month": datetime.date(2026, 1, 1)},
     "tfai_client_share": {"state": "ADDING", "folder_id": "synthFolder02"},
     "tfai_inbox_file": {"file_id": "synthFile3", "revision": "r1", "state": "WAITING"},
@@ -369,6 +369,8 @@ SHAPES = {
     "tfai_client_mail": {"state": "QUEUED"},
     "tfai_client_delivery": {"fiscal_year": 2026},
     "tfai_invoice_mark": {"mark": "ACCEPTED"},
+    "tfai_office_area": {"fiscal_year": 2026, "business_area": 1, "total_area": 2, "state": "WAITING"},
+    "tfai_year_lock": {"act": "LOCK", "proof": Jsonb({})},
     "tfai_ledger_mark": {"mark": "ACCEPTED"},
     "tfai_year_check": {"what": "LEDGER", "fiscal_year": 2026, "items": Jsonb([]), "gaps": Jsonb([])},
     "tfai_account": {"masked_identifier": "****1234"},
@@ -645,6 +647,8 @@ def test_executor_on_a_test_verified_request_clears_every_company_table(rx):
     sid = night(rx)["set_id"]
     assert row(rx, rid)["state"] == "BACKED_UP"
     filled = fill_every_table(rx, d.cid)
+    src.sql("INSERT INTO tfai_company_key (company_id, kind, value) VALUES (%s, 'SHORT_CODE', 'SYN1') "
+            "ON CONFLICT (company_id, kind) DO UPDATE SET value = excluded.value", [d.cid])
     before = counts(rx, d.cid)
     assert all(before.values()) and len(before) == len(tables(rx)) >= 64, before
     assert "tfai_export" in filled and "tfai_task" in filled and "tfai_drive_root" in filled

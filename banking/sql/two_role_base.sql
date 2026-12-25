@@ -245,6 +245,17 @@ AS $fn$
   SELECT coalesce(nullif((public.tfai_settings_accepted(p_company)).content #>> '{profile,F-012}', ''), (SELECT k.value FROM public.tfai_company_key k WHERE k.company_id = p_company AND k.kind = 'SHORT_CODE'))
 $fn$;
 
+-- the codes of the user's own companies, for the company list: only inside a verified call of this user
+CREATE FUNCTION public.tfai_company_codes(p_user bigint) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(NULL, p_user);
+  RETURN (SELECT coalesce(jsonb_object_agg(m.company_id, public.tfai_company_code(m.company_id)), '{}'::jsonb) FROM public.tfai_membership m WHERE m.user_id = p_user AND m.status = 'ACTIVE');
+END
+$fn$;
+
 CREATE FUNCTION public.tfai_client_month() RETURNS date
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp

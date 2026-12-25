@@ -203,7 +203,7 @@ $a$public.tfai_setup_name((public.tfai_settings_accepted(v_cid)).content -> 'pro
 $a$public.tfai_setup_name(public.tfai_company_code(v_cid))$a$],
     ['public.tfai_tool_company_list(jsonb)',
 $a$'legal_name', c.legal_name,$a$,
-$a$'legal_name', c.legal_name, 'code', public.tfai_company_code(c.id),$a$],
+$a$'legal_name', c.legal_name, 'code', (SELECT public.tfai_company_codes(public.tfai_ctx_user_id())) ->> c.id::text,$a$],
     ['public.tfai_text_has_sin(text)',
 $a$BEGIN
 $a$,
@@ -583,6 +583,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_is_client_subject(text, text),
   public.tfai_gmail_key(text),
   public.tfai_company_code(uuid),
+  public.tfai_company_codes(bigint),
   public.tfai_client_month(),
   public.tfai_client_close_account(bigint),
   public.tfai_client_gone(),
@@ -695,7 +696,7 @@ REVOKE ALL ON FUNCTION
 GRANT EXECUTE ON FUNCTION
   public.tfai_is_client(bigint),
   public.tfai_is_client_subject(text, text),
-  public.tfai_company_code(uuid),
+  public.tfai_company_codes(bigint),
   public.tfai_web_session_open(jsonb, text, text, text, text),
   public.tfai_client_list_do(bigint),
   public.tfai_client_set_do(uuid, bigint, jsonb),

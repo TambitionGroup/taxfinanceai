@@ -65,6 +65,7 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         # TFAI-DEC-R1C-001: the client and what is made for the client, K3 definer functions only
                         "tfai_client", "tfai_client_copy", "tfai_client_delivery", "tfai_client_mail", "tfai_client_share", "tfai_client_todo", "tfai_client_use",
                         "tfai_inbox_file", "tfai_invoice_mark", "tfai_ledger_mark", "tfai_push_device", "tfai_year_check",
+                        "tfai_inbox_folder", "tfai_office_area", "tfai_year_lock",
                         "tfai_todo_state"}  # the last run of the sync, one row of the installation
 
 
