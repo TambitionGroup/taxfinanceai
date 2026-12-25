@@ -26,7 +26,7 @@ from .test_wp09a_backup import Key, binding_of, bk_login, register_agent
 from .test_wp09a_recover import fresh, recover_cli
 from .test_wp09a_reset import Bg, Web, legal_name, night, request, row, steps, verify, wait_for_lock, write_ok
 
-KEPT_ON_RESET = ("tfai_company", "tfai_membership")
+KEPT_ON_RESET = ("tfai_company", "tfai_membership", "tfai_client", "tfai_client_use", "tfai_client_share")  # a reset empties the books; the client stays
 COMPANY_TABLES = ("SELECT c.relname::text FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace "
                   "AND c.relkind IN ('r', 'p') AND c.relrowsecurity AND EXISTS (SELECT 1 FROM pg_attribute a "
                   "WHERE a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped) ORDER BY 1")
@@ -100,10 +100,10 @@ def preview(w, n, rid):
     return p
 
 
-def confirm(w, n, rid, p, conn=None):
+def confirm(w, n, rid, p, conn=None, typed=None):
     return w["web"][n].call("reset_confirm", conn=conn, company_id=w["books"][n].cid, request_id=rid,
                             set_id=p["preview"]["set_id"], preview_sha256=p["preview_sha256"],
-                            typed_name=p["preview"]["legal_name"], confirm=True)
+                            typed_name=typed or p["preview"]["legal_name"], confirm=True)
 
 
 # ----------------------------------------------------------------------------------- FU-33 (b) step 6: the reset
@@ -360,6 +360,20 @@ def _sample(col, typ, checks):
 # the checks that tie columns together, per table: one consistent synthetic row
 EMPTY = hashlib.sha256(b"{}").hexdigest()
 SHAPES = {
+    # TFAI-DEC-R1C-001
+    "tfai_client": {"gmail": None, "gmail_key": None, "user_id": None},
+    "tfai_client_use": {"month": datetime.date(2026, 1, 1)},
+    "tfai_client_share": {"state": "ADDING", "folder_id": "synthFolder02"},
+    "tfai_inbox_file": {"file_id": "synthFile3", "revision": "r1", "state": "WAITING"},
+    "tfai_client_todo": {"state": "OPEN", "kind": "MANUAL"},
+    "tfai_client_mail": {"state": "QUEUED"},
+    "tfai_client_delivery": {"fiscal_year": 2026},
+    "tfai_invoice_mark": {"mark": "ACCEPTED"},
+    "tfai_office_area": {"fiscal_year": 2026, "business_area": 1, "total_area": 2, "state": "WAITING"},
+    "tfai_mail_message": {"message_id": "synthMail1", "state": "NEW"},
+    "tfai_year_lock": {"act": "LOCK", "proof": Jsonb({})},
+    "tfai_ledger_mark": {"mark": "ACCEPTED"},
+    "tfai_year_check": {"what": "LEDGER", "fiscal_year": 2026, "items": Jsonb([]), "gaps": Jsonb([])},
     "tfai_account": {"masked_identifier": "****1234"},
     "tfai_company_quarantine": {"state": "QUARANTINED"},
     "tfai_custody_binding": {"kind": "RECOVERED", "binding_no": 2},
@@ -634,6 +648,8 @@ def test_executor_on_a_test_verified_request_clears_every_company_table(rx):
     sid = night(rx)["set_id"]
     assert row(rx, rid)["state"] == "BACKED_UP"
     filled = fill_every_table(rx, d.cid)
+    src.sql("INSERT INTO tfai_company_key (company_id, kind, value) VALUES (%s, 'SHORT_CODE', 'SYN1') "
+            "ON CONFLICT (company_id, kind) DO UPDATE SET value = excluded.value", [d.cid])
     before = counts(rx, d.cid)
     assert all(before.values()) and len(before) == len(tables(rx)) >= 64, before
     assert "tfai_export" in filled and "tfai_task" in filled and "tfai_drive_root" in filled
@@ -661,7 +677,8 @@ def test_executor_on_a_test_verified_request_clears_every_company_table(rx):
         conn.rollback()
     assert counts(rx, d.cid) == held and row(rx, rid)["state"] == "VERIFIED"
     assert row(rx, rid)["executed_xid"] is None
-    r = confirm(rx, "RXD", rid, p)
+    assert confirm(rx, "RXD", rid, p)["code"] == "E-RESET-NAME-MISMATCH"  # the deletion of a company with a code is confirmed with the code
+    r = confirm(rx, "RXD", rid, p, typed="SYN1")
     assert r["ok"] is True and r["company_state"] == "DELETED", r
     want = {t: before[t] if t != "tfai_audit_event" else snap["tables"][t]["rows"] for t in tables(rx)}
     assert r["cleared_rows"] == want

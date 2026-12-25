@@ -44,7 +44,7 @@ def company(inst, name):
 @pytest.fixture(scope="module")
 def iw(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("wp02-intake")
-    inst = Inst("wp02", tmp).install()
+    inst = Inst("wp02", tmp).install().accept_inbox()
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-wp02"), "--password-file", str(pw))

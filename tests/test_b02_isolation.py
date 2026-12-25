@@ -62,6 +62,10 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_register_entry",  # WP-15 FU-64: the registers, K3 definer functions only
                         "tfai_cpa_package",  # WP-16 FU-78: the orders of a CPA package, K3 definer functions only
                         "tfai_work_task", "tfai_work_checkpoint", "tfai_work_object", "tfai_work_operation", "tfai_work_call", "tfai_skill_test",  # WP-07 FU-6, FU-22: work tasks, K3 definer functions only
+                        # TFAI-DEC-R1C-001: the client and what is made for the client, K3 definer functions only
+                        "tfai_client", "tfai_client_copy", "tfai_client_delivery", "tfai_client_mail", "tfai_client_share", "tfai_client_todo", "tfai_client_use",
+                        "tfai_inbox_file", "tfai_invoice_mark", "tfai_ledger_mark", "tfai_push_device", "tfai_year_check",
+                        "tfai_inbox_folder", "tfai_office_area", "tfai_year_lock", "tfai_mail_message", "tfai_mail_box",
                         "tfai_todo_state"}  # the last run of the sync, one row of the installation
 
 

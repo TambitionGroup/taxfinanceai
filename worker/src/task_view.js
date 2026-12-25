@@ -21,7 +21,7 @@ export function taskRefusal(r) {
   const c = CODES[r?.code];
   if (!c) return invoiceRefusal(r);
   const more = REASON[r.reason] ?? FIELD[r.field];
-  return `${c}${more ? `: ${more}` : ''} (${r.code})`;
+  return `${c}${more ? `: ${more}` : ''}`;
 }
 // every fixed text the page chooses by a code, for the test of the Chinese page
 export const taskLabels = () => [STATE, EVENT, PART, KIND, STEP, SKILL, VERSION, REASON, CODES, FIELD, BUDGET].flatMap((x) => Object.values(x));

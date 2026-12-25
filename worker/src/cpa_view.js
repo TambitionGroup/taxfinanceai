@@ -26,7 +26,7 @@ const CODES = { 'E-PACKAGE-YEAR': 'only a finished year goes to the archive', 'E
   'E-PACKAGE-FILE': 'a file of the package was changed or taken away in Google Drive; put its earlier content back in Google Drive, from the versions of the file or from the trash, then order again; the papers of the CPA package itself are also written anew when you prepare the package again', 'E-OUTPUT-CHECKSUM': 'a file arrived in Google Drive with other content; order it again' };
 export function cpaRefusal(r) {
   const c = CODES[r?.code];
-  return c ? `${c} (${r.code})` : invoiceRefusal(r);
+  return c ? `${c}` : invoiceRefusal(r);
 }
 // every fixed text the page chooses by a code, for the test of the Chinese page
 export const cpaLabels = () => [STATE, YEAR, TB, APPLIES, REQUIRED, RETURN, OUTCOME, COMPARE, BASIS, FORM, STAGE, TYPE, PAPER, BLOCKED, CODES].flatMap((x) => Object.values(x));
@@ -115,7 +115,7 @@ function schedulesHtml(st) {
 }
 
 const TOTALS = new Set(['2599', '3499', '3600', '3620', '3849', '8299', '9368', '9999']);  // the GIFI lines with a label of ours; the others have the name of the account
-function comparedHtml(ctx, st) {
+export function comparedHtml(ctx, st) {
   const list = st.compared ?? [];
   const same = list.filter((c) => c.state === 'EQUAL' || c.state === 'ROUNDING');
   const none = list.filter((c) => c.state === 'NOT_FILED');

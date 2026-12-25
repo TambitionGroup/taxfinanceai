@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:client_set",
+ "title": "client_set",
+ "description": "Client table: the Gmail address of the client of a company, the language of the reminders, the hours of use per month (empty: no limit) and active true or false. code: only for a company without settings; after that it is the short name in the settings. One client per company; the client sees this company only and has no AI.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "code": {
+   "type": "string"
+  },
+  "gmail": {
+   "type": "string"
+  },
+  "active": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "language": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "month_limit": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

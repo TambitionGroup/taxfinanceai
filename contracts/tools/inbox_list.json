@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:inbox_list",
+ "title": "inbox_list",
+ "description": "The files of the Inbox as the automation agent saw them last, by year and folder: WAITING, ACCEPTED, REJECTED or CORRECTION, with the note, and every folder, the empty ones too. Only accepted files are copied and read.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "year": {
+   "type": "string"
+  },
+  "state": {
+   "type": "string"
+  },
+  "folder": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

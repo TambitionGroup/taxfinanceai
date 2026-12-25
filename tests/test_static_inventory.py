@@ -104,7 +104,13 @@ REVIEWED_SQL_BOUNDARY = {"api/sql/h1_api_call.sql": "c2dc602f0a53919eb80f29387d1
                          # WP-09a part 2 increment D2 (FU-33 (c)): the D1 dispatcher with the company's write block
                          # (E-COMPANY-FROZEN, then E-COMPANY-ARCHIVED) in both checks; its reverse is
                          # api/sql/wp09a_api_call.sql (submitted for the WP-09a independent review)
-                         "api/sql/wp09a_archive_api_call.sql": "4f2eeefbc3fac14eca30b24b07a8caa3ba2e2c5d8a110f9170b1d8f30c388645"}
+                         "api/sql/wp09a_archive_api_call.sql": "4f2eeefbc3fac14eca30b24b07a8caa3ba2e2c5d8a110f9170b1d8f30c388645",
+                         # TFAI-DEC-R1C-001: the D2 dispatcher, tfai_require and tfai_call_guard with the gate of the client: a tool
+                         # that is not opened to clients is refused, and app.client_use says so for this one call; its reverse
+                         # restores head 61 (submitted for the independent review of the two kinds of users)
+                         "banking/sql/two_role_call.sql": "d13acb21021bfc80770fd3fb44c039bc1309bb677714287d75cf1b2b59fa128c",
+                         "banking/sql/two_role_call_reverse.sql":
+                             "09cdea007eb3122e979a830b5120fb95c69cd0f67afa7ce95a17ffb3e6d8b9e7"}
 REVIEWED_SQL_SOURCE_RE = re.compile(
     r"^\(Path\(__file__\)\.resolve\(\)\.parent\.parent / 'sql' / '([a-z0-9_]+\.sql)'\)\.read_text\(encoding='utf-8'\)$")
 

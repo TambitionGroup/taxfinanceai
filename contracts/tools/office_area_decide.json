@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:office_area_decide",
+ "title": "office_area_decide",
+ "description": "Decide on the office areas a client entered: CONFIRM, REJECT with a note, or CORRECT with the right figures. Confirmed areas are used in the reports and written to the Processed folder.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "note": {
+   "type": "string"
+  },
+  "unit": {
+   "type": "string"
+  },
+  "area_id": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "decision": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "total_area": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "business_area": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

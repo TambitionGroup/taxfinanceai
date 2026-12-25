@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:year_check",
+ "title": "year_check",
+ "description": "Check one kind of record for a whole fiscal year and keep the result with its day; it lists only what does not agree. what INVOICES: against bank and card lines and the ledger. LEDGER: the ledger export against the statements month by month and against the invoices. PAYROLL: each amount worked out again from the timesheets. CRA: assessed amounts against the figures here; letters that nobody read are ordered as a task for the AI.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "what": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

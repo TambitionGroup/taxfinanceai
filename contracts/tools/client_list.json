@@ -1,0 +1,10 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:client_list",
+ "title": "client_list",
+ "description": "The client table: code, company name, Gmail address and state of the client of every company, and what was used of the monthly limit.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {},
+ "additionalProperties": false
+}

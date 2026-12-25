@@ -281,7 +281,7 @@ def test_a_task_past_its_time_takes_no_write_and_keeps_what_it_made(hw):
     s = c.start(r)
     c("task_cancel", task_id=s["task_id"], task_version=s["task_version"], reason="Not needed any more")
     log = {x for x, in hw["inst"].sql("SELECT DISTINCT code FROM tfai_event_log WHERE company_id = %s AND code LIKE 'WORK_%%'", [hw["A"].cid])}
-    assert log == {"WORK_TASK_TIMED_OUT", "WORK_TASK_CANCELLED", "WORK_TASK_DONE"} or log == {"WORK_TASK_TIMED_OUT", "WORK_TASK_CANCELLED"}
+    assert log - {"WORK_TASK_DONE"} == {"WORK_TASK_CREATED", "WORK_TASK_TIMED_OUT", "WORK_TASK_CANCELLED"}
 
 
 @pytest.mark.req("AI-020")
@@ -531,4 +531,4 @@ def test_the_migration_is_reversible_and_history_stops_it(hw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0043_cpa_package")
     assert _head(inst) == 57
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 61 and _functions(inst) == functions and inst.sql(text) == said
+    assert _head(inst) == now == 62 and _functions(inst) == functions and inst.sql(text) == said

@@ -265,14 +265,14 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
         return i.sql("SELECT (SELECT schema_head FROM tfai_instance), (SELECT md5(string_agg(pg_get_functiondef(p.oid) || "
                      "coalesce(p.proacl::text, '') || p.proowner, '|' ORDER BY p.oid::regprocedure::text COLLATE \"C\")) "
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
-                     "(SELECT jsonb_object_agg(name, md5((to_jsonb(t) - 'types')::text)) FROM tfai_tool t "  # types: a column of WP-07
+                     "(SELECT jsonb_object_agg(name, md5((to_jsonb(t) - 'types' - 'client_use')::text)) FROM tfai_tool t "  # types: a column of WP-07; client_use: of TFAI-DEC-R1C-001
                      "WHERE name NOT IN ('company_setup_request', 'settings_submit', 'extraction_submit', 'extraction_verify', 'settings_change_list') "
                      "AND name NOT LIKE 'task%%' AND name <> 'skill_draft'), "  # texts that WP-07 and WP-10 changed
                      "to_regprocedure('public.tfai_printed_total_read(text)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 61 and here[3] is True
+    assert here[0] == 62 and here[3] is True
     back = []
     for _ in range(2):
         res = i.manage("migrate", "--database", "operator", "banking", "0028_rel_r1_nck", check=False)
@@ -282,5 +282,6 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
         assert back[-1][4] == here[4]
         res = i.manage("migrate", "--database", "operator", "--noinput", check=False)
         assert res.returncode == 0, res.stdout + res.stderr
+        i.accept_inbox()  # the forward step delivered the two functions again
         assert state() == here
     assert back[0] == back[1]

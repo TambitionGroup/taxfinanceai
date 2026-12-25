@@ -53,7 +53,7 @@ const Q1 = '2026-03-31';
 const only = (t, id) => t.slice(t.indexOf(`<section class="card" id="p${id}"`), t.indexOf('</section>', t.indexOf(`<section class="card" id="p${id}"`)));
 
 test('a refusal is said in words with its code', () => {
-  assert.equal(gstRefusal({ code: 'E-GST-LINE-USED', field: 'line_id', row: 2 }), 'this bank line is recorded already: bank line (line 2) (E-GST-LINE-USED)');
+  assert.equal(gstRefusal({ code: 'E-GST-LINE-USED', field: 'line_id', row: 2 }), 'this bank line is recorded already: bank line (line 2)');
   assert.match(gstRefusal(undefined), /E-UNAVAILABLE/);
 });
 
@@ -74,7 +74,7 @@ test('a return is drafted with its figures, the other method and the documents h
 
 test('the return is recorded as handed in with the net tax of the draft', async () => {
   let t = await send(await page(), 'record', put({ day: '2026-12-31' }), 409);
-  assert.match(said(t), /^Not done: .*: day \(E-/);
+  assert.match(said(t), /^Not done: .*: day/);
   t = await send(await page(), 'record', put({ day: '2026-04-29' }));
   assert.equal(said(t), 'Recorded: 1.');
   assert.ok(only(t, Q1).includes('<dd>2026-04-29</dd>') && only(t, Q1).includes('To be paid') && t.includes('The net tax is not paid'));
@@ -100,7 +100,7 @@ test('a record is taken back with a reason', async () => {
 test('the Quick Method needs its answer and starts with a period; the letter is asked for', async () => {
   const quick = { method: 'QUICK', effective_from: '2026-07-01', category: 'SERVICES', reason: 'The CRA confirmed it by letter' };
   let t = await send(await page(), 'method', put(quick), 409);
-  assert.match(said(t), /E-GST-EXCLUDED/);
+  assert.match(said(t), /say that the business is none of the kinds the CRA excludes/);
   t = await send(await page(), 'method', put({ ...quick, not_excluded: 'yes' }));
   assert.equal(said(t), 'The method is saved. Prepare the returns again.');
   assert.ok(t.includes('from 2026-07-01') && t.includes('Quick Method, but no letter of the CRA'));

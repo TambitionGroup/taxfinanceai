@@ -110,7 +110,7 @@ test('only a task with a key or an association is handed to the database, withou
   assert.deepEqual(taskOf(t, new Set(['7'])), { id: '7', section: null, key: null, due: '2026-02-01', done: null, added: null });
   assert.deepEqual(taskOf({ ...t, description: 'TFAI-DL-12\nmore', section_id: 's' }, new Set()), { id: '7', section: 's', key: '12', due: '2026-02-01', done: null, added: null });
   assert.equal(taskOf({ ...t, description: 'see TFAI-DL-12' }, new Set()), null);
-  assert.match(calendarRefusal({ code: 'E-CALENDAR-STATE', field: 'deadline_id' }), /^this deadline is not in a state that allows it: deadline \(E-CALENDAR-STATE\)$/);
+  assert.match(calendarRefusal({ code: 'E-CALENDAR-STATE', field: 'deadline_id' }), /^this deadline is not in a state that allows it: deadline$/);
 });
 
 test('an empty calendar is filled by the user and shows each day with its source', async () => {
@@ -127,12 +127,12 @@ test('an empty calendar is filled by the user and shows each day with its source
 test('a deadline is marked as done and opened again', async () => {
   let t = await page();
   const d = idOf(card(t, '2026-02-28'));
-  assert.match(said(await post('mark', { deadline_id: d, done: 'true', day: '2026-02-01' }, 409)), /^Not done: this entry is not right: day \(E-INPUT\)\.$/);
+  assert.match(said(await post('mark', { deadline_id: d, done: 'true', day: '2026-02-01' }, 409)), /^Not done: this entry is not right: day\.$/);
   t = await post('mark', { deadline_id: d, done: 'true', day: '2026-01-09', reason: 'Handed in by the CPA' });
   assert.equal(said(t), 'The deadline is marked as done.');
   assert.ok(t.includes('marked by you') && card(t, '2026-02-28') === '');
   t = await post('mark', { deadline_id: d, done: 'false' });
-  assert.equal(said(t), 'The deadline is open again.');
+  assert.equal(said(t), 'The deadline is marked as not done.');
   assert.ok(card(t, '2026-02-28').includes('<span translate="no">Handed in by the CPA</span>') && card(t, '2026-02-28').includes('<span>Opened again by the user.</span>'));
 });
 
@@ -144,16 +144,16 @@ test('the Home page names the deadlines of the next 30 days', async () => {
 
 test('the sync is off until the user turns it on; then every deadline has one task', async () => {
   assert.equal(said(await post('sync', {}, 409)), 'No company has the Todoist sync turned on.');
-  assert.match(said(await post('set', { remind_days: '30, x', todoist: 'true' }, 409)), /days before \(E-INPUT\)/);
+  assert.match(said(await post('set', { remind_days: '30, x', todoist: 'true' }, 409)), /days before/);
   let t = await post('set', { remind_days: '45 14, 1', todoist: 'true' });
   assert.equal(said(t), 'The settings of the calendar are saved.');
   assert.ok(t.includes('value="45, 14, 1"') && t.includes('Not synced yet.'));
   assert.equal(todo.requests.length, 0);
-  assert.equal(said(await post('sync', {}, 409, { TODOIST_TOKEN: '' })), 'The secret TODOIST_TOKEN is not set.');
+  assert.equal(said(await post('sync', {}, 409, { TODOIST_TOKEN: '' })), 'Todoist is not connected.');
   todo.page = 5;  // every list comes in several pages
   // the answer to the first request is lost although everything was carried out: the next run finds each task by its key
   todo.fail = { at: 'sync', lost: true, done: true };
-  assert.match(said(await post('sync', {}, 409)), /^The answer to a change was lost\./);
+  assert.match(said(await post('sync', {}, 409)), /^The result of a change is not known yet\./);
   assert.ok(todo.tasks.length > 5);
   t = await post('sync');
   assert.equal(said(t), 'Todoist and the calendar agree.');
@@ -180,7 +180,7 @@ test('the daily run brings a completion back; a changed day comes from the page 
 
 test('each failure says what it is and changes no deadline', async () => {
   const before = (await page()).split('<section class="card"').length;
-  for (const [fail, text] of [[{ at: 'projects', status: 401 }, 'Todoist refused the token.'], [{ at: 'tasks', status: 429 }, 'Too many requests.'], [{ at: 'sections', status: 503 }, 'Todoist was not reached.'], [{ at: 'projects', lost: true }, 'Todoist was not reached.']]) {
+  for (const [fail, text] of [[{ at: 'projects', status: 401 }, 'Todoist refused the connection.'], [{ at: 'tasks', status: 429 }, 'Too many requests.'], [{ at: 'sections', status: 503 }, 'Todoist was not reached.'], [{ at: 'projects', lost: true }, 'Todoist was not reached.']]) {
     todo.fail = fail;
     assert.ok(said(await post('sync', {}, 409)).startsWith(text), text);
     assert.ok(last.includes(text) && last.split('<section class="card"').length === before);

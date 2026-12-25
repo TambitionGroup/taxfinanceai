@@ -46,8 +46,8 @@ async function send(text, action, put = {}, status = 200, holds = '') {
 const said = (t) => unescape(t.match(/<p class="notice[^>]*>([^<]*)/)?.[1] ?? '');
 
 test('a refusal is said in words with its reason and its code', () => {
-  assert.equal(taskRefusal({ code: 'E-TASK-STALE', reason: 'VERSION' }), 'this is not possible with the task as it is now: it has changed meanwhile; look at it again (E-TASK-STALE)');
-  assert.equal(taskRefusal({ code: 'E-INPUT-TEXT', field: 'evidence' }), 'write it in a few words: what you looked at (E-INPUT-TEXT)');
+  assert.equal(taskRefusal({ code: 'E-TASK-STALE', reason: 'VERSION' }), 'this is not possible with the task as it is now: it has changed meanwhile; look at it again');
+  assert.equal(taskRefusal({ code: 'E-INPUT-TEXT', field: 'evidence' }), 'write it in a few words: what you looked at');
   assert.match(taskRefusal(undefined), /E-UNAVAILABLE/);
 });
 
@@ -77,17 +77,17 @@ test('the page of one task shows all that the next assistant gets', async () => 
 
 test('the answer opens the task again, once', async () => {
   const before = await open('tasks');
-  assert.match(said(await send(before, '/app/tasks/answer', {}, 409)), /write it in a few words: answer \(E-INPUT-TEXT\)/);
+  assert.match(said(await send(before, '/app/tasks/answer', {}, 409)), /write it in a few words: answer/);
   const t = await send(before, '/app/tasks/answer', { answer: 'April first' });
   assert.match(said(t), /^Your answer is recorded\. Tell your AI assistant: go on with task 1\.$/);
   assert.ok(t.includes('Ready to start') && t.includes('April first'));
-  assert.match(said(await send(before, '/app/tasks/answer', { answer: 'May first' }, 409)), /E-TASK-STALE/);
+  assert.match(said(await send(before, '/app/tasks/answer', { answer: 'May first' }, 409)), /not possible with the task as it is now/);
 });
 
 test('a step of unknown outcome needs an outcome and what was looked at', async () => {
   let t = await open(`tasks?task=${FX.lost}`);
-  assert.match(said(await send(t, '/app/tasks/step', { evidence: 'The file is in the folder' }, 409)), /choose how the step ended \(E-INPUT-STATE\)/);
-  assert.match(said(await send(t, '/app/tasks/step', { state: 'DONE' }, 409)), /what you looked at \(E-INPUT-TEXT\)/);
+  assert.match(said(await send(t, '/app/tasks/step', { evidence: 'The file is in the folder' }, 409)), /choose how the step ended/);
+  assert.match(said(await send(t, '/app/tasks/step', { state: 'DONE' }, 409)), /what you looked at/);
   t = await send(t, '/app/tasks/step', { state: 'DONE', evidence: 'The file is in the folder' });
   assert.equal(said(t), 'It is recorded how the step ended.');
   assert.ok(!t.includes('Did these steps happen?') && t.includes('The file is in the folder'));

@@ -64,8 +64,10 @@ test('only the agent gets a number, and only with the order that needs it; no ot
 });
 
 test('a refusal is said in words with its code and what it is about', () => {
-  assert.equal(payrollRefusal({ code: 'E-INPUT-NUMBER', field: 'week_hours', min: 1, max: 60 }), 'a number is not in its range: week hours, 1 to 60 (E-INPUT-NUMBER)');
-  assert.match(payrollRefusal({ code: 'E-TIMESHEET', field: 'rows', findings: [{ code: 'MISSING_DAY', date: '2027-01-04' }] }), /a day is missing 2027-01-04 \(E-TIMESHEET\)$/);
+  assert.equal(payrollRefusal({ code: 'E-INPUT-NUMBER', field: 'week_hours', min: 1, max: 60 }), 'a number is not in its range: week hours, 1 to 60');
+  assert.match(payrollRefusal({ code: 'E-TIMESHEET', field: 'rows', findings: [{ code: 'MISSING_DAY', date: '2027-01-04' }] }), /a day is missing 2027-01-04$/);
+  assert.match(payrollRefusal({ code: 'E-TIMESHEET', field: 'rows', findings: ['2027-01-04', '2027-01-05', '2027-01-04'].map((date) => ({ code: 'BAD_HOURS', date })) }),
+    /: hours that are not a number or are above 24 in a day 2027-01-04, 2027-01-05$/);
   assert.match(payrollRefusal(undefined), /E-UNAVAILABLE/);
 });
 
@@ -136,12 +138,12 @@ test('an employee and the number: stored encrypted, shown as three digits, a wro
   let t = await page('payroll');
   const who = { name: 'Synthetic <Worker>', address: '1 Example Road, Toronto ON', start_date: '2027-01-04', effective_from: '2027-01-04', rate: '25.00', frequency: 'BIWEEKLY', vacation_method: 'EACH_PERIOD', dental_code: '1' };
   t = await send(t, 'employee', { ...who, week_hours: '99' }, { status: 409 });
-  assert.match(said(t), /^Not done: a number is not in its range: week hours, 1 to 60 \(E-INPUT-NUMBER\)/);
+  assert.match(said(t), /^Not done: a number is not in its range: week hours, 1 to 60/);
   t = await send(t, 'employee', who);
   assert.equal(said(t), 'E001 is saved, version 1.');
   assert.ok(t.includes('E001 Synthetic &lt;Worker&gt;') && !t.includes('<Worker>') && t.includes('Enter the social insurance number'));
   t = await send(t, 'sin', { sin: '046 454 287' }, { status: 409 });
-  assert.match(said(t), /check digit \(E-SIN\)/);
+  assert.match(said(t), /check digit/);
   t = await send(t, 'sin', { sin: SIN }, { status: 409, environment: { ...env, SIN_KEY: '' } });
   assert.match(said(t), /Worker secret SIN_KEY/);
   t = await send(t, 'sin', { sin: SIN });
@@ -159,10 +161,10 @@ test('from the pay period over the hours to the calculated pay slip', async () =
   t = await page(`payroll/${period}`);
   assert.ok(t.includes('Waits for the filled in file'));
   t = await send(t, 'calculate', {}, { status: 409 });
-  assert.match(said(t), /E-PAYROLL-(RATES-UNCONFIRMED|TIMESHEET)/);
+  assert.match(said(t), /confirm the CRA rates first|a timesheet is not accepted yet/);
   const hours = (n) => Array.from({ length: 14 }, (_, i) => ([0, 6, 7, 13].includes(i) ? '' : n));
   t = await send(t, 'timesheet', { regular: hours('25'), reason: 'Synthetic paper timesheet' }, { status: 409 });
-  assert.match(said(t), /more than 24 in a day.* \(E-TIMESHEET\)/);
+  assert.match(said(t), /above 24 in a day 2027-01-04, 2027-01-05/);
   t = await send(t, 'timesheet', { regular: hours('8'), reason: 'Synthetic paper timesheet' });
   assert.equal(said(t), 'The hours are recorded: 80.');
   assert.ok(t.includes('Entered and confirmed') && t.includes(`name="period_id" value="${period}"`), 'the same period page comes back');
@@ -199,7 +201,7 @@ test('remittance type, opening figures and reports', async () => {
   t = await send(t, 'settings', { remitter: 'QUARTERLY', effective_from: '2027-04-01' });
   assert.equal(said(t), 'The remitter type is saved.');
   t = await send(t, 'opening', { until: '2026-12-31', gross: '1.00' }, { status: 409 });
-  assert.match(said(t), /E-INPUT-AMOUNT/);
+  assert.match(said(t), /an amount is not right; write it as 1250\.00/);
   for (const report of ['PAYROLL_REGISTER', 'PAYROLL_REMITTANCES', 'EMPLOYEE_LIST']) {
     t = await send(t, 'report', {}, { has: `value="${report}"` });
     assert.match(said(t), /being written to Google Drive/);

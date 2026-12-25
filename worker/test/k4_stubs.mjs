@@ -131,6 +131,8 @@ export class FakeDrive {
     this.conversions = 0;
     this.exports = [];
     this.moves = [];
+    this.permissions = [];   // the shares made: { id, folder, email, role, notify }
+    this.account = 'agent@synthetic.example';
     this.docs = null;        // a FakeDocs: files.create then makes empty Google Docs in it
     this.root = this.#add({ kind: 'folder', name: 'My Drive', parent: null });
   }
@@ -371,6 +373,23 @@ export class FakeDrive {
           return pick(d.meta(fileId), opts.fields ?? 'id');
         },
       },
+      // a share with one Google account; naming the same account again answers the share that is there
+      Permissions: {
+        create: (resource, fileId, opts) => {
+          if (d.items.get(fileId)?.kind !== 'folder') throw notFound(fileId);
+          if (resource.type !== 'user' || opts?.sendNotificationEmail !== false) throw new Error('unexpected share');
+          let p = d.permissions.find((x) => x.folder === fileId && x.email === resource.emailAddress);
+          if (!p) d.permissions.push(p = { id: `perm${++d.seq}`, folder: fileId, email: resource.emailAddress, role: resource.role });
+          return { id: p.id };
+        },
+        list: (fileId) => ({ permissions: d.permissions.filter((p) => p.folder === fileId).map((p) => ({ id: p.id, type: 'user', role: p.role, emailAddress: p.email })) }),
+        remove: (fileId, id) => {
+          const n = d.permissions.findIndex((p) => p.folder === fileId && p.id === id);
+          if (n < 0) throw new Error('Permission not found');
+          d.permissions.splice(n, 1);
+        },
+      },
+      About: { get: (opts) => { if (opts?.fields !== 'user(emailAddress)') throw new Error('unexpected fields'); return { user: { emailAddress: d.account } }; } },
     };
     return { DriveApp, Drive };
   }
@@ -404,6 +423,68 @@ FakeDrive.prototype.exportHandler = function exportHandler(token) {
 function iterator(list) {
   let i = 0;
   return { hasNext: () => i < list.length, next: () => { if (i >= list.length) throw new Error('no more'); return list[i++]; } };
+}
+
+// ------------------------------------------------------------------------------------------ Gmail
+// The four reading calls of the advanced Gmail service (v1) on one mailbox: labels, the messages of a label (newest first, ids
+// only, without spam and trash), one message in the format "full", one attachment. ``bytes`` chooses how the service hands over a
+// field of bytes: signed bytes, or the interface's own base64url text without padding. Every other call is missing on purpose.
+export class FakeGmail {
+  constructor() {
+    this.labels = [{ id: 'INBOX', name: 'INBOX' }];
+    this.messages = [];
+    this.bytes = 'array';
+    this.fault = null;   // (call, id) => may throw: a simulated service error
+    this.page = 500;
+    this.read = [];      // the ids opened
+  }
+
+  label(name) { const id = `Label_${this.labels.length}`; this.labels.push({ id, name }); return id; }
+
+  // parts: [{ filename, mimeType, data, headers }] or { parts: [...] }; a part under 100 bytes without a file name holds its data itself
+  message(id, { label, at, from, subject, parts }) {
+    let n = 0;
+    const files = {};
+    const part = (p) => {
+      if (p.parts) return { mimeType: p.mimeType ?? 'multipart/mixed', filename: '', headers: [], body: { size: 0 }, parts: p.parts.map(part) };
+      const data = Buffer.from(p.data ?? '');
+      const body = { size: p.size ?? data.length };
+      if (p.filename && !p.inside) files[body.attachmentId = `att-${id}-${++n}`] = data; else body.data = data;
+      return { mimeType: p.mimeType, filename: p.filename ?? '', headers: p.headers ?? [], body };
+    };
+    const payload = part({ parts });
+    payload.headers = [{ name: 'From', value: from }, { name: 'Subject', value: subject }];
+    this.messages.unshift({ id, labelIds: ['INBOX', label], internalDate: String(Date.parse(at)), payload, files });
+  }
+
+  service() {
+    const g = this;
+    const out = (d) => (d === undefined ? undefined : g.bytes === 'array' ? signed(d) : d.toString('base64url'));
+    const wire = (p) => ({ ...p, body: { ...p.body, data: out(p.body.data) }, ...(p.parts ? { parts: p.parts.map(wire) } : {}) });
+    const me = (u) => { if (u !== 'me') throw new Error('unexpected user'); };
+    const find = (id) => { const m = g.messages.find((x) => x.id === id); if (!m) throw new Error('GoogleJsonResponseException: Requested entity was not found.'); return m; };
+    return { Users: {
+      Labels: { list: (u) => { me(u); g.fault?.('labels'); return { labels: g.labels.map((l) => ({ ...l })) }; } },
+      Messages: {
+        list: (u, o) => {
+          me(u);
+          if (o.labelIds?.length !== 1 || !(o.maxResults <= 500)) throw new Error('unexpected list');
+          const all = g.messages.filter((m) => m.labelIds.includes(o.labelIds[0]) && !m.labelIds.some((l) => l === 'TRASH' || l === 'SPAM'));
+          const from = Number(o.pageToken ?? 0);
+          return { ...(all.length ? { messages: all.slice(from, from + g.page).map((m) => ({ id: m.id, threadId: m.id })) } : {}), ...(from + g.page < all.length ? { nextPageToken: String(from + g.page) } : {}) };
+        },
+        get: (u, id, o) => {
+          me(u);
+          if (o?.format !== 'full') throw new Error('unexpected format');
+          g.read.push(id);
+          g.fault?.('get', id);
+          const m = find(id);
+          return { id, labelIds: [...m.labelIds], internalDate: m.internalDate, payload: wire(m.payload) };
+        },
+        Attachments: { get: (u, id, a) => { me(u); g.fault?.('attachment', id); return { data: out(find(id).files[a]) }; } },
+      },
+    } };
+  }
 }
 
 // ------------------------------------------------------------------------------------------ Docs
@@ -526,6 +607,10 @@ export const Utilities = {
   },
   zip: (blobs, name) => makeBlob(signed(makeZip(blobs.map((b) => [b.getName(), unsigned(b.getBytes())]))), 'application/zip', name),
   getUuid: () => randomUUID(),
+  formatDate: (date, zone, format) => {
+    if (format !== 'yyyy-MM-dd') throw new Error(`format ${format}`);
+    return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  },
 };
 
 // ------------------------------------------------------------------------------------------ the rest
