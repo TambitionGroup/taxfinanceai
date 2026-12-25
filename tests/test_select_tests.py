@@ -93,5 +93,15 @@ def test_a_pushed_commit_is_read_from_git_not_from_the_working_tree(repo):
     assert [t for t, _ in chosen] == ["tests/test_static_inventory.py", "tests/test_chair.py"]
 
 
+def test_tests_named_by_hand_are_checked_before_a_run(repo):
+    """TFAI-DEC-DEVOPS-006: the field of the run by hand; its text never reaches a shell unchecked."""
+    assert st.named("tests/test_lamp.py::test_a,tests/test_chair.py  tests/test_chair.py", root=repo) == [
+        "tests/test_chair.py", "tests/test_lamp.py::test_a"]
+    for bad in ("", "tests/test_none.py", "tests/helper.py", "-k lamp", "tests/test_lamp.py;id", "tests/../x.py",
+                "tests/test_lamp.py::test_a[1]"):
+        with pytest.raises(ValueError, match="not a test of this commit"):
+            st.named(bad, root=repo)
+
+
 def test_the_guards_exist():
     assert all((ROOT / g).is_file() for g in st.GUARDS)

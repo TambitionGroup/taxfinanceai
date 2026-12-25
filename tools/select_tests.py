@@ -18,6 +18,10 @@ The choice:
    itself. A name used by few test files counts for more than a name used by many.
 4. The files are taken in that order until the time budget is used (tests/test_durations.csv, seconds per file).
    What does not fit is listed and waits for the full run.
+
+    python3 tools/select_tests.py --named "tests/test_x.py tests/test_y.py::test_z"
+
+checks the names that a person or a reviewer gave to a run by hand (TFAI-DEC-DEVOPS-006) and prints them, one per line.
 """
 import argparse
 import csv
@@ -36,6 +40,7 @@ BUDGET_S = 240       # seconds of test time as recorded in DURATIONS
 UNKNOWN_S = 15       # a test file without a recorded duration
 FEW_LINES = 2        # a test file with at most this many changed lines is a small change (rule 2)
 FUNCTION = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:\w+\.)?(\w+)", re.I)
+NAMED = re.compile(r"(tests/test_\w+\.py)(?:::\w+){0,2}", re.A)
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
@@ -149,6 +154,16 @@ def select(changes, head=None, root=ROOT, budget=BUDGET_S):
     return chosen, left, unnamed
 
 
+def named(text, root=ROOT):
+    """The tests named in a text, sorted; ValueError for a name that is no test file (or a test in one)."""
+    names = sorted(set(text.replace(",", " ").split()))
+    bad = [n for n in names if not (m := NAMED.fullmatch(n)) or not (root / m[1]).is_file()]
+    if bad or not names:
+        raise ValueError("not a test of this commit: " + (" ".join(bad) or "(no name)")
+                         + "; write tests/test_x.py or tests/test_x.py::test_name, without parameters")
+    return names
+
+
 def write_durations(reports, root=ROOT):
     """Refresh DURATIONS from the JUnit files of a full run."""
     total = Counter()
@@ -167,7 +182,15 @@ def main(argv=None):
     ap.add_argument("--head", help="commit that holds the change; without it, the working tree")
     ap.add_argument("--budget", type=float, default=BUDGET_S, help=f"seconds of recorded test time ({BUDGET_S})")
     ap.add_argument("--write-durations", nargs="+", metavar="JUNIT_XML", help=f"refresh {DURATIONS} and stop")
+    ap.add_argument("--named", metavar="TESTS", help="check these names, print them one per line and stop")
     a = ap.parse_args(argv)
+    if a.named is not None:
+        try:
+            print("\n".join(named(a.named)))
+        except ValueError as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        return 0
     if a.write_durations:
         write_durations(a.write_durations)
         return 0
