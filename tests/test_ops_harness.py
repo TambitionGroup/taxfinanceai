@@ -721,7 +721,7 @@ def test_coverage_declarations_match_the_collected_markers(request):
         for m in item.iter_markers("tid"):
             for tid in m.args:
                 tagged.setdefault(tid, set()).add(re.sub(r"\[.*\]$", "", item.nodeid))
-    if request.config.option.keyword or request.config.option.markexpr:
+    if request.config.option.keyword or request.config.option.markexpr or any(".py" in a for a in request.config.args):
         pytest.skip("targeted selection: the full marker population is not visible")
     assert tagged == declared, {t: (sorted(tagged.get(t, set()) ^ declared.get(t, set())))
                                 for t in set(tagged) | set(declared) if tagged.get(t) != declared.get(t)}

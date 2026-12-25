@@ -240,6 +240,7 @@ def test_the_schema_and_template_match_the_checker():
     assert schema["properties"]["step"]["enum"] == list(rev.STEPS) + [None]
     assert schema["properties"]["test_set"]["enum"] == list(rev.TEST_SETS) + [None]
     assert schema["properties"]["executor"]["properties"]["role"]["enum"] == list(rev.EXECUTOR_ROLES)
+    assert schema["properties"]["environment"]["properties"]["kind"]["enum"] == list(rev.ENVIRONMENTS)
     tmpl_path = ROOT / "governance/templates/TFAI_Release_Record_Template.json"
     tmpl = json.loads(tmpl_path.read_text())
     assert tmpl["schema"] == rev.RELEASE_SCHEMA and tmpl["release"] == "R1a" and tmpl["timeline"] == []
@@ -251,3 +252,51 @@ def test_the_schema_and_template_match_the_checker():
     assert out.returncode == 0, out.stderr
     total = len(rev.STEPS) + len(rev.TEST_SETS)
     assert f"passed 0 of {total}; deployment blocked" in out.stdout and "PASS" not in out.stdout.replace("PASSED", "")
+
+
+def github(monkeypatch, *, event="workflow_dispatch", job="full", conclusion="success",
+           log="2014 passed, 5 skipped in 3788.84s (1:03:08)"):
+    run = {"path": ".github/workflows/ci.yml", "event": event, "run_attempt": 1, "head_sha": C,
+           "display_title": "tests by name tests/test_x.py"}
+    answers = {"runs/7": json.dumps(run), "jobs/8/logs": f"2027-01-10T10:00:00Z start\n2027-01-10T11:00:00Z {log}\n",
+               "runs/7/jobs": json.dumps({"jobs": [{"id": 9, "name": "nightly", "conclusion": "skipped"},
+                                                   {"id": 8, "name": job, "conclusion": conclusion}]})}
+    monkeypatch.setattr(rev, "_github", lambda path: answers[path.removeprefix("repos/o/r/actions/")].encode())
+
+
+def from_run(root, **over):
+    return json.loads(rev.record_run(7, "o/r", root / EV_DIR, root=root, **{
+        "requirement_ids": ["OPS-002"], "work_packet": "WP-00", "executor": BUILDER, "step": "TESTS", **over}).read_text())
+
+
+@pytest.mark.req("OPS-002")
+@pytest.mark.parametrize("conclusion, log, status, actual", [
+    ("success", "2014 passed, 5 skipped in 3788.84s (1:03:08)", "PASS", "2014 passed, 5 skipped in 3788.84s (1:03:08)"),
+    ("failure", "1 failed, 2013 passed in 3700.10s (1:01:40)", "FAIL", "1 failed, 2013 passed in 3700.10s (1:01:40)"),
+    ("failure", "no registry served the PostgreSQL image", "BLOCKED", "job failure, no test counts"),
+])
+def test_a_run_on_github_gives_its_own_record(tmp_path, monkeypatch, conclusion, log, status, actual):
+    """TFAI-DEC-DEVOPS-006: commit, status and counts come from GitHub; the job's log is the raw output."""
+    github(monkeypatch, conclusion=conclusion, log=log)
+    rec = from_run(tmp_path)
+    assert (rec["status"], rec["actual"], rec["commit"]) == (status, actual, C)
+    assert rec["environment"] == {"kind": "GITHUB_RUNNER", "versions": {"run_url": "https://github.com/o/r/actions/runs/7"}}
+    assert log in (tmp_path / rec["output"]["path"]).read_text() and rev.validate_record(rec) == []
+    assert rev.derive({rec["record_id"]: rec}, C, tmp_path)["steps"]["TESTS"]["status"] == status
+    rec["environment"]["versions"] = {}
+    assert "run_url" in "; ".join(rev.validate_record(rec))
+
+
+@pytest.mark.req("OPS-002")
+@pytest.mark.parametrize("answer, message", [
+    ({"event": "pull_request"}, "did not test the commit itself"),
+    ({"conclusion": "cancelled"}, "no finished test job"),
+    ({"job": "quick"}, "no finished test job"),
+    ({"job": "named"}, "needs a full run"),
+    ({"log": "nothing"}, "no test counts"),
+])
+def test_a_run_that_is_no_evidence_is_refused(tmp_path, monkeypatch, answer, message):
+    github(monkeypatch, **answer)
+    with pytest.raises(rev.EvidenceError, match=message):
+        from_run(tmp_path)
+    assert not (tmp_path / EV_DIR).exists()

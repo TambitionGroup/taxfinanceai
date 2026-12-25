@@ -85,6 +85,7 @@
     "kind": {
      "enum": [
       "LOCAL_CLUSTER",
+      "GITHUB_RUNNER",
       "QA_NEON",
       "QA_WORKER",
       "REVIEW_ENVIRONMENT",
