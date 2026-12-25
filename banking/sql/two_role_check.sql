@@ -49,6 +49,9 @@ BEGIN
   n := 0;
   items := '[]'::jsonb;
   gaps := '[]'::jsonb;
+  -- an account without any statement cannot be compared: it is named, so that nobody takes the result for the whole year
+  gaps := (SELECT coalesce(jsonb_agg(jsonb_build_object('code', 'ACCOUNT_NO_STATEMENT', 'account', x.display_name) ORDER BY x.display_name, x.id), '[]'::jsonb)
+             FROM public.tfai_account x WHERE x.company_id = p_company AND x.kind IN ('BANK', 'CARD') AND NOT EXISTS (SELECT 1 FROM public.tfai_recon_statements(p_company, x.id)));
   FOR a IN SELECT x.id, x.display_name, m::date AS month,
                   EXISTS (SELECT 1 FROM public.tfai_recon_statements(p_company, x.id) q WHERE q.period_start < m + interval '1 month' AND q.period_end >= m) AS there
              FROM public.tfai_account x CROSS JOIN generate_series(date_trunc('month', per.start_date), date_trunc('month', least(per.end_date, public.tfai_today())), interval '1 month') m

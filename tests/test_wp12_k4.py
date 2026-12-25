@@ -108,7 +108,8 @@ def test_k4_desk_deletes_nothing_and_writes_only_where_k3_ordered():
     # the calls to K3, all through the signed call of the intake module
     assert set(re.findall(r"'(agent_[a-z_]+)'", src)) == {"agent_desk_next", "agent_desk_ack", "agent_mail"}
     # a client (Owner order of 2026-12-25): one share to read, one share taken back, one copy into 99-From-CPA, one e-mail
-    assert src.count(".remove(") == 1 and "Drive.Permissions.remove(j.folder_id, j.permission_id)" in fns["dkUnshare_"]
+    assert src.count(".remove(") == 1 and "Drive.Permissions.remove(j.folder_id, p.id)" in fns["dkUnshare_"]
+    assert "j.permission_id ? p.id === j.permission_id" in fns["dkUnshare_"] and "p.role === 'reader'" in fns["dkUnshare_"]  # no other share
     assert src.count("Drive.Permissions.create(") == 1 and "role: 'reader', emailAddress: j.email" in fns["dkShare_"]
     assert src.count("Drive.Files.copy(") == 1 and "j.path[0] !== TFAI_DK.FROM_CPA" in fns["dkCopy_"]
     assert src.count("MailApp.sendEmail(") == 1 and "E-MAIL-SENDER" in fns["dkMail_"] and "GmailApp" not in src

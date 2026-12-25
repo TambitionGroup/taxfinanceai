@@ -18,7 +18,7 @@
  *
  *   job      one step for a client (Owner order of 2026-12-25), one at a time:
  *            SHARE    the Processed folder of the company, to read, with the client's Google account; Drive sends no e-mail;
- *            UNSHARE  that share is taken back, by the id Drive gave it;
+ *            UNSHARE  that share is taken back, by the id Drive gave it, or by the address when the id never arrived;
  *            COPY     a report made for the client, into 99-From-CPA/YYYY of the client's Inbox;
  *            MAIL     the reminder of open to-dos, sent from the account of this script. K3 names the account the Owner signs
  *                     in with; any other account sends nothing (E-MAIL-SENDER). The text comes with the order.
@@ -282,14 +282,23 @@ function dkShare_(j) {
 
 function dkUnshare_(j) {
   var there = function () {
-    return (Drive.Permissions.list(j.folder_id, { fields: 'permissions(id)', pageSize: 100 }).permissions || [])
-      .some(function (p) { return p.id === j.permission_id; });
+    return (Drive.Permissions.list(j.folder_id, { fields: 'permissions(id,type,role,emailAddress)', pageSize: 100 }).permissions || [])
+      .filter(function (p) {
+        return j.permission_id ? p.id === j.permission_id
+          : p.type === 'user' && p.role === 'reader' && !!j.email && dkGmail_(p.emailAddress) === dkGmail_(j.email);
+      });
   };
-  if (dkMeta_(j.folder_id) && there()) {
-    Drive.Permissions.remove(j.folder_id, j.permission_id);
-    if (there()) throw err_('E-DESK-SHARE', 'the share is still there');
+  if (dkMeta_(j.folder_id)) {
+    there().forEach(function (p) { Drive.Permissions.remove(j.folder_id, p.id); });
+    if (there().length) throw err_('E-DESK-SHARE', 'the share is still there');
   }
   return {};
+}
+
+// one account of Google however its address is written: Gmail ignores case, dots and what follows a plus sign
+function dkGmail_(a) {
+  var m = /^([^@]+)@(gmail|googlemail)\.com$/.exec(String(a || '').toLowerCase());
+  return m ? m[1].split('+')[0].replace(/\./g, '') + '@gmail.com' : String(a || '').toLowerCase();
 }
 
 // the folder at the end of a path of names; what is missing on the way is made

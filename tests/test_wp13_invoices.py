@@ -12,6 +12,7 @@ from .test_wp01_settings import TAX, account, profile
 from .test_wp05_chain import csv_import, new_account
 from .test_wp05_match import world
 from .test_wp05_supplier import doc, reading
+from .test_wp03_dependency import val
 
 Y = 2026
 GST = "123456782RT0001"  # numbers of the synthetic suppliers
@@ -447,3 +448,75 @@ def test_a_report_of_the_ledger_is_accepted_or_waits_for_its_correction_and_stop
     assert refused(w, "year_files", fiscal_year=Y, part="REPORTS")[0] == "E-LEDGER-CORRECTION"
     assert web(w, "ledger_mark", report_id=one["report_id"], mark="ACCEPTED")["mark"] == "ACCEPTED"
     assert web(w, "year_files", fiscal_year=Y, part="REPORTS")["reports"]
+
+
+def lock_year(w, on=True):
+    if not on:
+        return w["inst"].sql("DELETE FROM tfai_year_lock WHERE company_id = %s", [w["bk"].cid])
+    w["inst"].sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, proof, acted_by_id, acted_at) VALUES (%s, '2026-01-01', '2026-12-31', 'LOCK', '{}', %s, now())", [w["bk"].cid, w["bk"].owner["id"]])
+
+
+def stored(w):
+    """The numbers of the expense invoices in the stored check that the reports read."""
+    return [x for x, in w["inst"].sql("SELECT d ->> 'number' FROM tfai_fiscal_period f, jsonb_array_elements((tfai_invoice_latest(f.company_id, 'EXPENSE', f.id)).result -> 'documents') d "
+                                      "WHERE f.company_id = %s AND f.end_date = '2026-12-31' AND f.status <> 'WITHDRAWN'", [w["bk"].cid])]
+
+
+def source_of(w, number):
+    return w["inst"].sql("SELECT id::text, source_id::text, record_id::text FROM tfai_supplier_document WHERE company_id = %s AND document_number = %s ORDER BY issue_date LIMIT 1", [w["bk"].cid, number])[0]
+
+
+def test_a_rejected_invoice_leaves_the_reports_at_once_and_comes_back_when_it_is_accepted(iw):
+    w = iw
+    run(w, "EXPENSE")
+    assert "M-300" in stored(w)
+    web(w, "output_request", report="EXPENSE_INVOICES", fiscal_year=Y)
+    spec = "SELECT spec::text FROM tfai_output WHERE company_id = %s AND report = 'EXPENSE_INVOICES' ORDER BY version_no DESC LIMIT 1"
+    assert "M-300" in w["inst"].sql(spec, [w["bk"].cid])[0][0]
+    src = source_of(w, "M-300")[1]
+    assert web(w, "invoice_mark", source_id=src, mark="REJECTED", note="A private purchase")["mark"] == "REJECTED"
+    assert "M-300" not in stored(w)  # without another press of the button
+    web(w, "output_request", report="EXPENSE_INVOICES", fiscal_year=Y)
+    assert "M-300" not in w["inst"].sql(spec, [w["bk"].cid])[0][0]
+    web(w, "invoice_mark", source_id=src, mark="ACCEPTED")
+    assert "M-300" in stored(w)
+
+
+def test_the_files_of_the_year_are_made_from_the_invoices_as_they_are_now(iw):
+    w = iw
+    run(w, "EXPENSE")
+    buy(w, "Elmwood Stationers", "22.60", "2026-07-02", number="E-41", subtotal="20.00", tax="2.60")
+    assert "E-41" not in stored(w)
+    web(w, "year_files", fiscal_year=Y, part="REPORTS")
+    assert "E-41" in stored(w)
+
+
+def test_a_locked_year_keeps_its_invoices_its_answers_and_its_figures(iw):
+    w, inst, bk = iw, iw["inst"], iw["bk"]
+    run(w, "EXPENSE")
+    before = stored(w)
+    did, src, rec = source_of(w, "S-2")
+    lock_year(w)
+    try:
+        assert refused(w, "invoice_mark", source_id=src, mark="REJECTED", note="x")[0] == "E-YEAR-LOCKED"
+        assert refused(w, "invoice_answer", fiscal_year=Y, side="EXPENSE", answers=[{"subject": "DOC:" + did, "question": "COST", "answer": "PERSONAL", "reason": "For the house"}])[0] == "E-YEAR-LOCKED"
+        # a new reading of the same file that would carry the invoice into the next year
+        values = doc("Summit Courier", "28.25", "2027-04-22", number="S-2", subtotal="25.00", tax="3.25") + [("supplier_gst_hst_number", GST)]
+        copy = inst.sql("SELECT b.copy_file_id, s.blob_sha256 FROM tfai_custody_binding b JOIN tfai_source_record s ON s.id = b.source_id WHERE s.id = %s ORDER BY b.binding_no DESC LIMIT 1", [src])[0]
+        r = inst.call(bk.owner, "extraction_submit", company_id=bk.cid, source_id=src, copy_file_id=copy[0], host="claude", model="synthetic-model-1", observed_sha256=copy[1], supersedes_record_id=rec,
+                      classification={"kind": "BILL", "evidence": ["supplier header", "document total"]}, values=[val(k, x, 10 + n) for n, (k, x) in enumerate(values)])
+        assert (r["ok"], r["code"]) == (False, "E-YEAR-LOCKED")
+        assert inst.sql("SELECT state FROM tfai_extraction_record WHERE id = %s", [rec]) == [("ACTIVE",)]
+        # nothing that happens later changes the stored figures, and the list does not ask for a new check
+        web(w, "invoice_reconcile", fiscal_year=Y, side="EXPENSE")
+        assert stored(w) == before
+        assert web(w, "invoice_list", fiscal_year=Y, side="EXPENSE")["sides"][0]["state"] != "STALE"
+    finally:
+        lock_year(w, False)
+
+
+def test_an_account_without_any_statement_is_named_in_the_check_of_the_ledger(iw):
+    w = iw
+    new_account(w["bk"], "7788", kind="BANK", name="Second bank")
+    r = web(w, "year_check", what="LEDGER", fiscal_year=Y)
+    assert [g["account"] for g in r["gaps"] if g["code"] == "ACCOUNT_NO_STATEMENT"] == ["Second bank"]

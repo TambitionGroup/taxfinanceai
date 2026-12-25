@@ -26,7 +26,7 @@ const TEXT = {
 };
 const INVOICE_ONLY = { LEDGER_ONLY: 'Ledger entry without an invoice' };
 const GAP = {
-  NO_STATEMENT: 'No statement for this month', LEDGER_FILE_NOT_IMPORTED: 'This ledger report is not read into the database yet', NO_TRIAL_BALANCE: 'No trial balance of the last day of the year', INVOICE_UNCONFIRMED: 'Invoices wait for confirmation of their reading',
+  NO_STATEMENT: 'No statement for this month', ACCOUNT_NO_STATEMENT: 'No statement of this account is read yet, so it is not compared', LEDGER_FILE_NOT_IMPORTED: 'This ledger report is not read into the database yet', NO_TRIAL_BALANCE: 'No trial balance of the last day of the year', INVOICE_UNCONFIRMED: 'Invoices wait for confirmation of their reading',
   TIMESHEET_NOT_ACCEPTED: 'The timesheet is not accepted yet', LETTER_NOT_READ: 'This letter of the CRA is not read yet', CPA_PAPER_NOT_READ: 'This paper of the CPA is not read yet', TAX_LINE_NOT_CALCULATED: 'This line is not calculated here',
   NO_FILED_RETURN: 'No filed return is recorded', NO_ASSESSMENT: 'No notice of assessment is recorded', 'E-SNAPSHOT-NONE': 'No ledger report covers this time', 'E-SNAPSHOT-PERIOD': 'No ledger report covers the whole time', 'E-SNAPSHOT-ASOF': 'The ledger report is of another day',
   'E-RECON-NONE': 'There is nothing to compare', 'E-RECON-STALE': 'The records changed during the comparison; check again', 'E-ACCOUNT-UNMAPPED': 'The account is not linked to a ledger account', 'E-ACCOUNT-AMBIGUOUS': 'More than one ledger account fits',
@@ -57,7 +57,7 @@ function resultHtml(k, c) {
     + `${c.what === 'INVOICES' ? '' : `<td class="num">${p.off}</td>`}</tr>`).join('')}</table>`;
   const items = [...Map.groupBy(c.items.slice(0, 1000), (x) => x.code)].map(([code, all]) => `<details class="group"${all.length <= 20 ? ' open' : ''}><summary><b>${e(label(c.what, code))}</b><span>${all.length}</span></summary>${table(all)}</details>`).join('');
   const gaps = c.gaps.map((g) => { const p = parts({ ...g, stated: undefined, amount: undefined }); return `<li><span>${e(GAP[g.code] ?? PROBLEM[g.code] ?? checkRefusal(g))}</span>${g.count ? ` (${e(g.count)})` : ''}${p.who ? `: ${p.who}` : ''}${p.day ? ` ${e(p.day)}` : ''}</li>`; });
-  return `<p><span>Checked ${e(when(c.run_at))}.</span> <span>Records compared: ${e(c.compared)}. Differences: ${e(c.open)}.</span></p>${c.open ? items : c.compared ? `<p class="notice ok">${k.none}</p>` : ''}`
+  return `<p><span>Checked ${e(when(c.run_at))}.</span> <span>Records compared: ${e(c.compared)}. Differences: ${e(c.open)}.</span></p>${c.open ? items : c.compared ? (gaps.length ? '<p class="notice warn">What could be compared agrees. The parts below were not compared.</p>' : `<p class="notice ok">${k.none}</p>`) : ''}`
     + `${c.items.length > 1000 ? '<p>The first 1000 differences are shown.</p>' : ''}${gaps.length ? `<details${c.open ? '' : ' open'}><summary>Not compared (${gaps.length})</summary><ul>${gaps.slice(0, 300).join('')}</ul></details>` : ''}`;
 }
 

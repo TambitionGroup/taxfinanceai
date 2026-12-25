@@ -82,7 +82,7 @@ BUSINESS_TABLES = (
     "tfai_work_task", "tfai_work_checkpoint", "tfai_work_object", "tfai_work_operation", "tfai_work_call",
     # TFAI-DEC-R1C-001: the clients, their files, to-dos and marks; not the notifications of a device
     "tfai_client", "tfai_client_use", "tfai_client_todo", "tfai_client_mail", "tfai_client_share", "tfai_client_delivery", "tfai_client_copy",
-    "tfai_inbox_file", "tfai_invoice_mark", "tfai_ledger_mark", "tfai_year_check")
+    "tfai_inbox_file", "tfai_inbox_folder", "tfai_mail_message", "tfai_mail_box", "tfai_office_area", "tfai_year_lock", "tfai_invoice_mark", "tfai_ledger_mark", "tfai_year_check")
 SETUP_TABLES = ("tfai_membership", "tfai_account")
 # the P-3 check as tfai_svc needs these two tables whole: row security off, or a permissive policy for tfai_svc (or
 # PUBLIC) that reads every row, and no restrictive policy that applies to it

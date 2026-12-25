@@ -29,6 +29,15 @@ BEGIN
     WHEN 'tfai_invoice_mark' THEN
       v_days := ARRAY(SELECT d.issue_date FROM public.tfai_supplier_document d WHERE d.company_id = c AND d.source_id = (n ->> 'source_id')::uuid
         UNION SELECT i.issue_date FROM public.tfai_customer_invoice i WHERE i.company_id = c AND i.source_id = (n ->> 'source_id')::uuid);
+    WHEN 'tfai_invoice_answer' THEN
+      v_days := ARRAY(SELECT d.issue_date FROM public.tfai_supplier_document d WHERE d.company_id = c AND n ->> 'subject' = 'DOC:' || d.id
+        UNION SELECT i.issue_date FROM public.tfai_customer_invoice i WHERE i.company_id = c AND n ->> 'subject' = 'DOC:' || i.id);
+    WHEN 'tfai_extraction_record' THEN  -- a new reading takes the place of this one: what was recorded from it leaves its year
+      v_days := ARRAY(SELECT d.issue_date FROM public.tfai_supplier_document d WHERE d.company_id = c AND d.record_id = NEW.id
+        UNION SELECT i.issue_date FROM public.tfai_customer_invoice i WHERE i.company_id = c AND i.record_id = NEW.id
+        UNION SELECT s.period_end FROM public.tfai_statement s WHERE s.company_id = c AND s.record_id = NEW.id
+        UNION SELECT r.as_of FROM public.tfai_ledger_report r WHERE r.company_id = c AND r.record_id = NEW.id
+        UNION SELECT a.entry_date FROM public.tfai_cpa_adjustment a WHERE a.company_id = c AND a.record_id = NEW.id);
     WHEN 'tfai_line_class', 'tfai_line_fx' THEN
       v_days := ARRAY(SELECT t.posted_on FROM public.tfai_txn_line t WHERE t.company_id = c AND t.id = (n ->> 'line_id')::uuid);
     WHEN 'tfai_pay_line', 'tfai_pay_amount', 'tfai_timesheet' THEN
@@ -43,6 +52,9 @@ BEGIN
         v_days := ARRAY(SELECT x.value::date FROM jsonb_each_text(n -> 'content') x WHERE x.value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND x.key IN ('year_end', 'day', 'acquired', 'bought', 'from', 'start', 'opening_day', 'declared'));
       END IF;
     WHEN 'tfai_gst_event' THEN
+      IF n ->> 'kind' = 'VOID' THEN  -- it takes an entry back: the kind and the day of that entry count
+        SELECT to_jsonb(e) INTO n FROM public.tfai_gst_event e WHERE e.company_id = c AND e.id = NEW.void_id;
+      END IF;
       IF n ->> 'kind' IN ('ASSESSED', 'PAID', 'REFUND', 'BALANCE') THEN RETURN NEW; END IF;
       v_days := ARRAY[(n ->> 'to_date')::date];
     WHEN 'tfai_fiscal_period' THEN
@@ -142,13 +154,14 @@ DECLARE x text[];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY ARRAY[['tfai_supplier_document', 'issue_date'], ['tfai_customer_invoice', 'issue_date'], ['tfai_statement', 'period_end'], ['tfai_ledger_report', 'as_of'], ['tfai_ledger_snapshot', 'period_end'],
       ['tfai_manual_record', 'record_date'], ['tfai_mileage_report', 'to_date'], ['tfai_gst_return', 'to_date'], ['tfai_cpa_adjustment', 'entry_date'], ['tfai_cost_setting', 'effective_from'],
-      ['tfai_office_area', 'valid_from'], ['tfai_pay_period', 'pay_date'], ['tfai_gst_event', ''], ['tfai_line_class', ''], ['tfai_line_fx', ''], ['tfai_pay_amount', ''], ['tfai_timesheet', ''], ['tfai_register_entry', '']] LOOP
+      ['tfai_office_area', 'valid_from'], ['tfai_pay_period', 'pay_date'], ['tfai_gst_event', ''], ['tfai_line_class', ''], ['tfai_line_fx', ''], ['tfai_pay_amount', ''], ['tfai_timesheet', ''], ['tfai_register_entry', ''], ['tfai_invoice_answer', '']] LOOP
     EXECUTE format('CREATE TRIGGER tfai_year_lock BEFORE INSERT ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_year_lock_row(%L)', x[1], x[2]);
   END LOOP;
 END
 $trg$;
 CREATE TRIGGER tfai_year_lock BEFORE INSERT OR UPDATE ON public.tfai_invoice_mark FOR EACH ROW EXECUTE FUNCTION public.tfai_year_lock_row('');
 CREATE TRIGGER tfai_year_lock BEFORE INSERT ON public.tfai_pay_line FOR EACH ROW EXECUTE FUNCTION public.tfai_year_lock_row('');
-CREATE TRIGGER tfai_year_lock_reopen BEFORE UPDATE OF state ON public.tfai_pay_line FOR EACH ROW WHEN (OLD.state = 'FINAL' AND NEW.state <> 'STALE') EXECUTE FUNCTION public.tfai_year_lock_row('');
+CREATE TRIGGER tfai_year_lock_reopen BEFORE UPDATE OF state ON public.tfai_pay_line FOR EACH ROW WHEN (NEW.state = 'FINAL' OR (OLD.state = 'FINAL' AND NEW.state <> 'STALE')) EXECUTE FUNCTION public.tfai_year_lock_row('');
+CREATE TRIGGER tfai_year_lock_superseded BEFORE UPDATE OF state ON public.tfai_extraction_record FOR EACH ROW WHEN (OLD.state = 'ACTIVE' AND NEW.state <> 'ACTIVE') EXECUTE FUNCTION public.tfai_year_lock_row('');
 CREATE TRIGGER tfai_year_lock BEFORE UPDATE ON public.tfai_fiscal_period FOR EACH ROW WHEN (NEW.end_date <> OLD.end_date OR NEW.status = 'WITHDRAWN') EXECUTE FUNCTION public.tfai_year_lock_row('');
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;

@@ -46,6 +46,7 @@ DECLARE
   v_note text;
   v_ref uuid := public.tfai_uuid(p ->> 'source_id');
   v_title text;
+  k record;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-invoice-check:' || p_company, 0));
@@ -59,6 +60,13 @@ BEGIN
   ON CONFLICT (company_id, source_id) DO UPDATE SET mark = excluded.mark, note = excluded.note, marked_by_id = excluded.marked_by_id, marked_at = excluded.marked_at;
   IF v_mark = 'ACCEPTED' THEN PERFORM public.tfai_client_todo_settle(p_company, p_user, 'INVOICE', v_ref::text);
   ELSE PERFORM public.tfai_client_todo_put(p_company, p_user, 'INVOICE', v_ref::text, CASE v_mark WHEN 'REPLACE' THEN 'Send a corrected invoice: ' ELSE 'Invoice rejected: ' END || v_title, v_note); END IF;
+  -- the reports read the last check of a year: every check that can hold this invoice, or the payment it leaves free, is made again
+  FOR k IN SELECT d.side, f AS per FROM (SELECT 'EXPENSE' AS side, issue_date FROM public.tfai_supplier_document WHERE company_id = p_company AND source_id = v_ref
+             UNION SELECT 'INCOME', issue_date FROM public.tfai_customer_invoice WHERE company_id = p_company AND source_id = v_ref) d
+      JOIN public.tfai_fiscal_period f ON f.company_id = p_company AND f.status <> 'WITHDRAWN' AND d.issue_date BETWEEN f.start_date - 180 AND f.end_date + 90
+     WHERE (public.tfai_invoice_latest(p_company, d.side, f.id)).id IS NOT NULL ORDER BY d.side, f.end_date LOOP
+    PERFORM public.tfai_invoice_store(p_company, p_user, k.side, k.per);
+  END LOOP;
   PERFORM public.tfai_audit(p_company, p_user, 'INVOICE_MARKED', 'source:' || v_ref, jsonb_strip_nulls(jsonb_build_object('mark', v_mark, 'title', left(v_title, 120), 'reason', v_note)));
   RETURN jsonb_build_object('source_id', v_ref, 'mark', v_mark, 'note', v_note);
 END
@@ -235,6 +243,7 @@ DECLARE
   k record;
   r jsonb;
   v_code text;
+  v_side text;
   v_out jsonb := '[]'::jsonb;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
@@ -242,6 +251,16 @@ BEGIN
   per := public.tfai_output_period(p_company, p - 'part');
   IF EXISTS (SELECT 1 FROM public.tfai_ledger_wrong(p_company, per.id)) THEN PERFORM public.tfai_refuse('E-LEDGER-CORRECTION', '{"field": "fiscal_year"}'); END IF;  -- a report of the ledger waits for its correction
   v_ask := jsonb_build_object('fiscal_year', extract(year FROM per.end_date)::int);
+  -- the invoices as they are now, not as they were at the last check
+  PERFORM pg_advisory_xact_lock(hashtextextended('tfai-invoice-check:' || p_company, 0));
+  FOREACH v_side IN ARRAY '{EXPENSE,INCOME}'::text[] LOOP
+    BEGIN
+      PERFORM public.tfai_invoice_store(p_company, p_user, v_side, per);
+    EXCEPTION WHEN SQLSTATE 'TFA01' THEN
+      GET STACKED DIAGNOSTICS v_code = MESSAGE_TEXT;
+      v_out := v_out || jsonb_build_object('report', 'INVOICE_CHECK', 'title', 'Check of the invoices', 'state', 'REFUSED', 'code', v_code);
+    END;
+  END LOOP;
   FOR k IN SELECT x.report, x.title FROM public.tfai_output_kinds() x WHERE x.basis = 'FISCAL' AND x.folder LIKE CASE v_part WHEN 'REPORTS' THEN '50-Corp-Reports%' ELSE '40-CPA-Worksheets%' END ORDER BY x.no LOOP
     BEGIN
       r := public.tfai_output_request_do(p_company, p_user, v_ask || CASE WHEN p ? 'period_end' THEN jsonb_build_object('period_end', p -> 'period_end') ELSE '{}'::jsonb END || jsonb_build_object('report', k.report));
@@ -275,7 +294,9 @@ CREATE FUNCTION public.tfai_client_unshare() RETURNS SETOF public.tfai_client_sh
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT s.* FROM public.tfai_client_share s WHERE s.state = 'SHARED' AND s.tries < 5 AND coalesce(s.tried_at, '-infinity') <= public.tfai_clock() - interval '10 minutes'
+  -- ADDING too: Drive may have made the share although its answer never came back; after five failed tries it goes on once a day
+  SELECT s.* FROM public.tfai_client_share s WHERE s.state IN ('ADDING', 'SHARED', 'REMOVING')
+     AND coalesce(s.tried_at, '-infinity') <= public.tfai_clock() - CASE WHEN s.state = 'REMOVING' AND s.tries >= 5 THEN interval '1 day' ELSE interval '10 minutes' END
      AND coalesce(public.tfai_company_write_block(s.company_id), 'E-COMPANY-ARCHIVED') = 'E-COMPANY-ARCHIVED'
      AND (public.tfai_company_write_block(s.company_id) IS NOT NULL
           OR NOT EXISTS (SELECT 1 FROM public.tfai_client c JOIN public.tfai_drive_root d ON d.company_id = c.company_id AND d.role = 'PROCESSED' AND d.valid_to IS NULL
@@ -325,8 +346,8 @@ DECLARE
 BEGIN
   SELECT * INTO s FROM public.tfai_client_unshare() ORDER BY id LIMIT 1;
   IF s.id IS NOT NULL THEN
-    UPDATE public.tfai_client_share SET tries = tries + 1, tried_at = v_now, updated_at = v_now WHERE id = s.id;
-    RETURN jsonb_build_object('kind', 'UNSHARE', 'id', s.id::text, 'company_id', s.company_id, 'folder_id', s.folder_id, 'permission_id', s.permission_id);
+    UPDATE public.tfai_client_share SET state = 'REMOVING', tries = CASE state WHEN 'REMOVING' THEN tries + 1 ELSE 1 END, tried_at = v_now, updated_at = v_now WHERE id = s.id;
+    RETURN jsonb_build_object('kind', 'UNSHARE', 'id', s.id::text, 'company_id', s.company_id, 'folder_id', s.folder_id, 'permission_id', s.permission_id, 'email', s.gmail);
   END IF;
   SELECT * INTO q FROM public.tfai_client_share_due(p_ok) ORDER BY company_id LIMIT 1;
   IF q.company_id IS NOT NULL THEN
@@ -374,7 +395,7 @@ BEGIN
   IF v_kind IN ('SHARE', 'UNSHARE') THEN
     UPDATE public.tfai_client_share SET code = v_code, updated_at = v_now, state = CASE WHEN v_code IS NOT NULL THEN state WHEN v_kind = 'SHARE' THEN 'SHARED' ELSE 'REMOVED' END,
            permission_id = CASE WHEN v_code IS NULL AND v_kind = 'SHARE' THEN x ->> 'result_id' ELSE permission_id END, tries = CASE WHEN v_code IS NULL THEN 0 ELSE tries END, tried_at = CASE WHEN v_code IS NULL THEN NULL ELSE tried_at END
-     WHERE id = v_id::bigint AND state = CASE v_kind WHEN 'SHARE' THEN 'ADDING' ELSE 'SHARED' END RETURNING company_id, tries INTO v_cid, v_tries;
+     WHERE id = v_id::bigint AND state = CASE v_kind WHEN 'SHARE' THEN 'ADDING' ELSE 'REMOVING' END RETURNING company_id, tries INTO v_cid, v_tries;
     v_what := CASE v_kind WHEN 'SHARE' THEN 'The Processed folder was not shared with the client' ELSE 'The share of the Processed folder was not taken back' END;
   ELSIF v_kind = 'COPY' THEN
     UPDATE public.tfai_client_copy SET code = v_code, copy_file_id = CASE WHEN v_code IS NULL THEN x ->> 'result_id' END, copied_at = CASE WHEN v_code IS NULL THEN v_now END

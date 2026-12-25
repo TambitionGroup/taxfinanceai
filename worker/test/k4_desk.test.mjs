@@ -455,6 +455,19 @@ test('the reports for the client are copied into 99-From-CPA of the Inbox once; 
   await retry();
   run();
   assert.deepEqual([drive.permissions, await q('SELECT state FROM tfai_client_share')], [[], [{ state: 'REMOVED' }]]);
+  // Drive made the share, its answer was lost and the access was closed: the share is found by the address and taken back
+  await web('client_set', { active: true });
+  drive.permissions.push({ id: 'another', folder: ROOTS.a.PROCESSED, email: 'colleague@synthetic.example', role: 'reader' });
+  lose('job', 'before');
+  run();
+  assert.deepEqual([drive.permissions.map((p) => p.email), await q('SELECT state, permission_id FROM tfai_client_share')],
+    [['colleague@synthetic.example', CLIENT], [{ state: 'ADDING', permission_id: null }]]);
+  drive.permissions[1].email = 'Synthetic.Client@gmail.com';  // Drive writes the address as the account does
+  await web('client_set', { active: false });
+  await retry();
+  run();
+  assert.deepEqual([drive.permissions.map((p) => p.id), await q('SELECT state FROM tfai_client_share')], [['another'], [{ state: 'REMOVED' }]]);
+  drive.permissions.length = 0;
 });
 
 // ------------------------------------------------------------------------------------------ the mailbox

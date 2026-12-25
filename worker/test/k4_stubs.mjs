@@ -382,7 +382,7 @@ export class FakeDrive {
           if (!p) d.permissions.push(p = { id: `perm${++d.seq}`, folder: fileId, email: resource.emailAddress, role: resource.role });
           return { id: p.id };
         },
-        list: (fileId) => ({ permissions: d.permissions.filter((p) => p.folder === fileId).map((p) => ({ id: p.id })) }),
+        list: (fileId) => ({ permissions: d.permissions.filter((p) => p.folder === fileId).map((p) => ({ id: p.id, type: 'user', role: p.role, emailAddress: p.email })) }),
         remove: (fileId, id) => {
           const n = d.permissions.findIndex((p) => p.folder === fileId && p.id === id);
           if (n < 0) throw new Error('Permission not found');

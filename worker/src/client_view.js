@@ -14,7 +14,7 @@ const CODES = {
   'E-INPUT-NAME': 'enter the legal name of the company', 'E-INPUT-MISSING': 'an entry is missing', 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
 };
 export const clientRefusal = (r) => CODES[r?.code] ?? unknown(r?.code);
-const SHARE = { SHARED: 'Shared', ADDING: 'Being shared', REMOVED: 'Not shared' };
+const SHARE = { SHARED: 'Shared', ADDING: 'Being shared', REMOVING: 'Access being withdrawn', REMOVED: 'Not shared' };
 const STATE = { ACTIVE: 'Active', DISABLED: 'Sign-in disabled', LINKED: 'Active, has signed in', NONE: 'No client account', FULL: 'Monthly limit reached' };
 export const clientLabels = () => [CODES, SHARE, STATE].flatMap((x) => Object.values(x));
 const stateOf = (c) => (!c.gmail ? 'NONE' : c.state === 'DISABLED' ? 'DISABLED' : c.limit !== null && c.limit !== undefined && Number(c.used) >= c.limit ? 'FULL' : c.linked ? 'LINKED' : 'ACTIVE');

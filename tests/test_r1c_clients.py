@@ -386,6 +386,25 @@ def test_the_agent_shares_the_processed_folder_and_sends_one_reminder_for_all_ne
     j = desk(cw, job={"kind": "UNSHARE", "id": j["id"]})["job"]
     assert (j["kind"], j["email"]) == ("SHARE", "kim.example@gmail.com")
     desk(cw, job={"kind": "SHARE", "id": j["id"], "code": "E-DESK-DRIVE"})
+    # Drive may have made this share although only an error came back: a change of the address takes it back all the same
+    cpa(cw, a, "client_set", gmail="lee.example@gmail.com")
+    clock(cw, T0 + timedelta(minutes=45))
+    j = desk(cw)["job"]
+    assert (j["kind"], j.get("permission_id"), j["email"]) == ("UNSHARE", None, "kim.example@gmail.com")
+    old = j["id"]
+    k = desk(cw, job={"kind": "UNSHARE", "id": old, "code": "E-DESK-SHARE"})["job"]
+    assert (k["kind"], k["email"]) == ("SHARE", "lee.example@gmail.com")
+    desk(cw, job={"kind": "SHARE", "id": k["id"], "result_id": "perm-3"})
+    for n in range(1, 5):  # a share that is not taken back yet is tried again, after the fifth time once a day
+        clock(cw, T0 + timedelta(minutes=45 + 11 * n))
+        assert desk(cw)["job"]["id"] == old
+    clock(cw, T0 + timedelta(minutes=120))
+    assert (desk(cw).get("job") or {}).get("id") != old
+    clock(cw, T0 + timedelta(days=1, minutes=100))
+    assert desk(cw)["job"]["id"] == old
+    desk(cw, job={"kind": "UNSHARE", "id": old})
+    clock(cw, T0 + timedelta(days=2, minutes=100))
+    assert (desk(cw).get("job") or {}).get("id") != old
     assert enter(cw, "google-client-a", MAIL)[0]["ok"] is False  # the earlier person does not come in any more
     cpa(cw, a, "client_set", gmail=MAIL)
     did(enter(cw, "google-client-a", MAIL)[0])

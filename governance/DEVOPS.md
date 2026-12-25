@@ -8,7 +8,7 @@ TFAI-DEC-DEVOPS-001 V1.0–V1.2 approves infrastructure migration only. [TFAI-DE
 
 - main: controlled integration branch for governance, approved design baselines and explicitly Owner-authorized product integration commits. Initial README history preserved. Integration before CP-06 is permitted only in the private synthetic-data development environment with explicit Owner authorization. Product code in main is not automatically accepted, released or deployable.
 - dev/sprint-NN (currently dev/sprint-01): Claude builder history, implementation and corrections.
-- qa/sprint-NN (currently qa/sprint-01): ChatGPT/Codex independent review/test evidence; no builder-code modifications.
+- qa/sprint-NN (currently qa/sprint-01): independent review/test evidence of the Sprint 01 period; no builder-code modifications.
 - PR: exact dev head under review. Issues carry defect ID, severity, requirement, evidence, reproduction and required correction; link retest evidence and closure.
 - Three-way commit mapping identifies original, sanitized and API-replayed revisions. The original and sanitized bundles remain in private custody outside GitHub. API replay changes author/committer metadata, signatures and SHA; corresponding product trees are identical.
 
@@ -19,17 +19,17 @@ Default CHECKPOINT mode. MANUAL is a procedural one-stage selection. AUTO is dis
 | ID | Stage | Executor |
 |---|---|---|
 | CP-01 | Development | Claude |
-| CP-02 | Independent code/design review | ChatGPT/Codex |
-| CP-03 | Independent testing | ChatGPT/Codex workspace or separately authorized manual CI |
+| CP-02 | Independent code/design review | Claude Sonnet 5.6 at effort high, in a fresh session ([TFAI-DEC-DEVOPS-005](decisions/TFAI-DEC-DEVOPS-005.md)) |
+| CP-03 | Independent testing | The same reviewer in an isolated copy, or separately authorized manual CI |
 | CP-04 | Correction | Claude |
-| CP-05 | Independent retest | ChatGPT/Codex workspace or separately authorized manual CI |
+| CP-05 | Independent retest | The same reviewer in an isolated copy, or separately authorized manual CI |
 | CP-06 | Acceptance | Product Owner |
 
 The authoritative active checkpoint is on the QA branch after migration; main contains the initialization record. Each update records sprint, authorized scope, source/target SHA, mode, executor, test scope, evidence references, status, open defects, authorization reference, and next eligible checkpoint. Read the latest record and verify current branch/PR head before resuming. A changed SHA invalidates prior approval/evidence for the changed revision; independently determine necessary regression. Never skip prerequisites merely by selecting a later checkpoint.
 
 ## Independent review by phase (Owner rule, 2026-12-18)
 
-The Owner's standing rule (project thread, 2026-12-18 05:01 UTC) sets when CP-02 happens. ChatGPT reviews by phase, normally once per phase; a further review of the same phase follows only a serious incident. Claude decides when a phase is ready for review and writes the review prompt. ChatGPT posts its review in the repository, as a comment on the pull request the prompt names; Claude reads it there and continues: it corrects the findings on a new branch and records each disposition in that branch's pull request body and the build note, not in GitHub comments. The Owner verifies the corrections against the review's own verification criteria; there is no second review round unless the Owner asks for one. Every merge needs an explicit instruction from Claude to the Owner that names the pull request, its head commit and the merge method (a merge commit, one pull request at a time); the Owner merges. This rule sets the timing of independent review only: builder evidence stays builder evidence, and the Owner still authorizes every merge and accepts.
+The Owner's standing rule (project thread, 2026-12-18 05:01 UTC) sets when CP-02 happens. Since 2026-12-25 the reviewer is Claude Sonnet 5.6 at effort high, in a fresh session that does not know the builder's conclusions, and no longer ChatGPT ([TFAI-DEC-DEVOPS-005](decisions/TFAI-DEC-DEVOPS-005.md)); the Owner copies nothing between hosts. The review is by phase, normally once per phase. Claude, the builder, decides when a phase is ready and writes the review prompt, which names the exact commit. The reviewer works on a copy, changes no builder code and reports its findings; the builder records each finding and its disposition in the pull request body and the build note, not in GitHub comments. At most three rounds. Only findings that lose data, give wrong amounts or results, or open a security hole are corrected; the rest is recorded for the next version, with its real impact. Every merge needs an explicit instruction from Claude to the Owner that names the pull request, its head commit and the merge method (a merge commit, one pull request at a time); the Owner merges. This rule sets the timing of independent review only: builder evidence stays builder evidence, and the Owner still authorizes every merge and accepts.
 
 ## Testing and cost
 

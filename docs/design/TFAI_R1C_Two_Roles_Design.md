@@ -97,8 +97,8 @@ The web app connects no AI model (OD-110). Letters and pictures are read by the 
 Page Working papers, under the check of the letters of the CRA (`year_lock_set`, `year_lock_list`; an AI host can only propose it).
 
 1. **When.** The T2 return of the year is recorded as filed, its notice of assessment is recorded, and the check of the CRA letters ran after that. If the check shows differences, a note says why the year can be locked.
-2. **What it does.** The database refuses a new or changed record whose day lies in the locked year (`E-YEAR-LOCKED`): invoices, statements, ledger reports and snapshots, manual records, trip logs, GST/HST returns, CPA adjustments, cost settings, office areas, pay periods, pay and timesheets, register entries, classifications of bank lines, invoice marks. Files can still be accepted in the Inbox; reading them into a locked year is refused.
-3. **What stays open.** What comes back from the CRA: an assessment or reassessment, and payments and refunds of GST/HST.
+2. **What it does.** The database refuses a new or changed record whose day lies in the locked year (`E-YEAR-LOCKED`): invoices, statements, ledger reports and snapshots, manual records, trip logs, GST/HST returns, CPA adjustments, cost settings, office areas, pay periods, pay and timesheets, register entries, classifications of bank lines, invoice marks, answers about an invoice, and final pay lines. A new reading cannot take the place of one whose record lies in the year. The stored check of the invoices, which the reports read, keeps its figures. Files can still be accepted in the Inbox; reading them into a locked year is refused.
+3. **What stays open.** What comes back from the CRA: an assessment or reassessment, and payments, refunds and balances of GST/HST, also their correction. An instalment is not among them: it is a line of the return. A filed return of the year cannot be taken back.
 4. **Unlock.** Only the Owner, with a reason. Lock, unlock and reason are kept in the history and in the daily log.
 5. **Limit.** A record that is being saved in the same moment as the lock can still get in. It is visible in the records of the year with its time.
 
@@ -126,6 +126,10 @@ Page Working papers, under the check of the letters of the CRA (`year_lock_set`,
 | AC-18 | A text with a complete UUID or SHA-256 | Accepted, whatever digits stand in it | A social insurance number beside it is still refused | `tests/test_wp12_log.py` |
 | AC-19 | An e-mail with the label of a company | Each attachment is one waiting file of that company's Inbox; without an attachment a PDF; once, also after a lost answer | A message without the label, or with the label of another company, is not opened; another Google account reads nothing | `k4_desk.test.mjs`, `tests/test_r1c_clients.py` |
 | AC-20 | An e-mail that cannot be read, or an attachment that is not accepted | Listed on the page Inbox with what is missing | The rest of the mailbox and the Inbox are read all the same | same; `clients.test.mjs` |
+| AC-21 | An invoice is rejected after the check of its year | The stored check is made again at once; the next report does not hold it | Accepted again, it comes back | `tests/test_wp13_invoices.py` |
+| AC-22 | A locked year | Marks, answers, a new reading that moves an invoice, and the withdrawal of a filed GST/HST return are refused | A payment recorded twice can be corrected | same; `tests/test_wp18_gst.py`, `test_wp14_payroll.py` |
+| AC-23 | A bank or card account without any statement | Named under "Not compared" in the check of the ledger | The result does not say that all agrees | `tests/test_wp13_invoices.py` |
+| AC-24 | A client is closed or gets another address while the answer of Drive was lost | The share of 30-Processed is found by the address and taken back, tried again until done | The share of another person stays | `tests/test_r1c_clients.py`, `k4_desk.test.mjs` |
 
 ## 8. Go-live steps (only with the Owner's separate consent)
 
@@ -152,3 +156,5 @@ Rollback: migration 0048 reverses while no client, to-do, decision or saved e-ma
 7. There is no page without a connection: the installed web app needs the network.
 8. Notifications leave at once when something happens in the product, otherwise with the daily run at 10:00 UTC.
 9. The CPA package (ZIP) is not copied to the client.
+10. An e-mail that carries the labels of two companies is saved in both Inboxes, and the reply of the Owner in a labelled conversation is read as a message too. Put the label of one company only.
+11. The answer behind the client's list of open work also carries the texts of the AI tasks of the client's own company; the page does not show them.

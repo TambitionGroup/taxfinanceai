@@ -204,6 +204,20 @@ $a$FROM public.tfai_supplier_document x WHERE x.company_id = p_company AND x.iss
     ['public.tfai_cpa_documents(uuid, public.tfai_fiscal_period)',
 $a$FROM public.tfai_customer_invoice x WHERE x.company_id = p_company AND x.issue_date BETWEEN v_from AND v_to$a$,
 $a$FROM public.tfai_customer_invoice x WHERE x.company_id = p_company AND x.issue_date BETWEEN v_from AND v_to AND NOT public.tfai_invoice_out(p_company, x.source_id)$a$],
+    ['public.tfai_invoice_store(uuid, bigint, text, public.tfai_fiscal_period)',
+$a$  IF r.result_sha256 IS DISTINCT FROM v_sha THEN
+$a$,
+$a$  IF r.result_sha256 IS DISTINCT FROM v_sha AND (r.id IS NULL OR public.tfai_year_locked(p_company, per.end_date) IS NULL) THEN  -- a locked year keeps its figures
+$a$],
+    ['public.tfai_invoice_list_do(uuid, bigint, jsonb)',
+$a$      OR (r.id IS NOT NULL AND encode($a$,
+$a$      OR (r.id IS NOT NULL AND public.tfai_year_locked(p_company, per.end_date) IS NULL AND encode($a$],
+    ['public.tfai_invoice_answer_do(uuid, bigint, jsonb)',
+$a$  r := public.tfai_invoice_latest(p_company, v_side, per.id);
+$a$,
+$a$  IF public.tfai_year_locked(p_company, per.end_date) IS NOT NULL THEN PERFORM public.tfai_refuse('E-YEAR-LOCKED', jsonb_build_object('field', 'fiscal_year', 'fiscal_year', extract(year FROM per.end_date)::int, 'period_end', per.end_date)); END IF;
+  r := public.tfai_invoice_latest(p_company, v_side, per.id);
+$a$],
     ['public.tfai_output_kinds()',
 $a$('PAYSLIP', '', 'Pay slip', '50-Corp-Reports/YYYY/Payroll', '{PDF}', 'EVENT', ''),$a$,
 $a$('PAYSLIP', '', 'Pay slip', '30-Processed/YYYY/Payroll', '{PDF}', 'EVENT', ''),

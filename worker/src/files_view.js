@@ -122,7 +122,7 @@ export function inboxPage(s, r, csrf, cid, q, { client = false } = {}) {
     + `<p><a class="button quiet" href="/app/c/${id}/processed">${icon('file')}Go to Processed</a></p>` };
 }
 
-const SHARE = { SHARED: 'The client can open this folder in Google Drive, read-only.', ADDING: 'The folder is being shared with the client, read-only.', REMOVED: 'The folder is not shared with the client.' };
+const SHARE = { SHARED: 'The client can open this folder in Google Drive, read-only.', ADDING: 'The folder is being shared with the client, read-only.', REMOVING: 'The access of the client to this folder is being withdrawn.', REMOVED: 'The folder is not shared with the client.' };
 const SHARE_FAILED = 'The folder could not be shared with the client yet. The automation agent tries again.';
 export function processedPage(r, csrf, cid, q) {
   if (!r.ok) return { status: 409, body: `<p>${e(filesRefusal(r))}</p>` };

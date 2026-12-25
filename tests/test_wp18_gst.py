@@ -344,6 +344,19 @@ def test_instalments_are_planned_for_annual_filers_above_the_threshold_only(qw):
     assert sum(d["amount"] for d in p["dates"]) == p["yearly"] == p["net_tax"] >= 300000
 
 
+def test_a_filed_return_of_a_locked_year_cannot_be_taken_back(tmp_path_factory, bootstrapped):
+    w = two_quarters(tmp_path_factory, "gstlock")
+    inst, bk = w["inst"], w["bk"]
+    at(inst, datetime(2026, 4, 29, 15, tzinfo=UTC))
+    web(w, "gst_prepare", period_end="2026-03-31")
+    filed = web(w, "gst_record", entries=[{"kind": "FILED", "period_end": "2026-03-31", "day": "2026-04-28"}])["entries"][0]["event_id"]
+    paid = web(w, "gst_record", entries=[{"kind": "PAID", "period_end": "2026-03-31", "day": "2026-04-28", "amount": "10.00"}])["entries"][0]["event_id"]
+    inst.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, proof, acted_by_id, acted_at) VALUES (%s, '2026-01-01', '2026-12-31', 'LOCK', '{}', %s, now())", [bk.cid, bk.owner["id"]])
+    assert refused(w, "gst_record", entries=[{"kind": "VOID", "event_id": filed, "reason": "Taken back after the lock"}])[0] == "E-YEAR-LOCKED"
+    assert "filed" in period(web(w, "gst_list", fiscal_year=Y), "2026-03-31")
+    web(w, "gst_record", entries=[{"kind": "VOID", "event_id": paid, "reason": "Entered twice"}])  # a payment may come, and be corrected, after the lock
+
+
 @pytest.mark.req("TAX-006")
 def test_a_company_that_is_not_registered_gets_no_return(tmp_path_factory, bootstrapped):
     w = registered(tmp_path_factory, "gstnone")
