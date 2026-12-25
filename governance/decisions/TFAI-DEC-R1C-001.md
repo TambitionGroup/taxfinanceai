@@ -1,9 +1,9 @@
 # TFAI-DEC-R1C-001 — Version for two kinds of users: the Owner (CPA) and one client per company
 
-Version: 1.1
+Version: 1.2
 Status: APPROVED for building — Product Owner order. Merge and deployment are not approved
 Date: 2026-12-24 (America/Toronto)
-Authority: the Product Owner's order in the TaxFinanceAI project, 2026-12-25 02:25 UTC, and the additions of 02:40, 03:01, 03:14, 03:17, 03:20, 03:28, 03:41, 04:17, 05:10, 05:16 and 05:17 UTC. The messages are in Chinese and stay in the project thread; this record gives their content in English. It transcribes the order; it is not a new approval or a cryptographic signature. It takes effect on main when the pull request that carries it is merged by the Owner.
+Authority: the Product Owner's order in the TaxFinanceAI project, 2026-12-25 02:25 UTC, and the additions of 02:40, 03:01, 03:14, 03:17, 03:20, 03:28, 03:41, 04:17, 05:10, 05:16, 05:17, 10:32, 10:51 and 10:53 UTC. The messages are in Chinese and stay in the project thread; this record gives their content in English. It transcribes the order; it is not a new approval or a cryptographic signature. It takes effect on main when the pull request that carries it is merged by the Owner.
 Related: TFAI-DEC-R1B-002, TFAI-DEC-R1B-003, `docs/design/TFAI_R1C_Two_Roles_Design.md`. Requirement number: OD-116.
 
 ## Order
@@ -27,6 +27,10 @@ Related: TFAI-DEC-R1B-002, TFAI-DEC-R1B-003, `docs/design/TFAI_R1C_Two_Roles_Des
 15. **Lock of a year** (05:16 and 05:17 UTC): a fiscal year is locked only after the return is filed and the notice of the CRA is back and reviewed. Built in this version.
 16. **Backup**: no repeated tests of the backup for this version before the formal go-live.
 
+17. **Invoices from the mailbox** (10:32 UTC): the Owner chose to have the invoices that arrive by e-mail read directly in this version (P14). The test of this version runs once for a finished batch of functions, not after each change.
+
+18. **Use of a client and sign-out** (10:51 and 10:53 UTC): the counting stays as built, the simplest way (a quarter hour with at least one action counts). A sign-out after a time without activity is not added for now; a session ends after eight hours.
+
 ## Not decided by the Owner yet
 
 These points are proposals in the order or readings of the builder. The design lists them with the state of the code; the Owner decides each one.
@@ -46,7 +50,7 @@ These points are proposals in the order or readings of the builder. The design l
 | P11 | The result of each check is kept with its date | Built |
 | P12 | Notices of the CRA are on the page Working papers | Built so; reading of the order |
 | P13 | How the use of a client is measured | Decided: time. Built, in quarter hours |
-| P14 | Invoices are read from a mailbox directly | Not built: it needs a new permission of the Owner's Google account. E-mail files in the Inbox are read |
+| P14 | Invoices are read from a mailbox directly | Decided, see order 17. Built: the Owner's Gmail account, read-only, only the messages with the label `@Corp/Invoice/<company code>`; the label is a proposal of the builder after OD-024 |
 
 ## Terms
 

@@ -289,7 +289,8 @@ AS $fn$
     'decided_at', f.decided_at, 'last_seen', f.last_seen, 'gone', CASE WHEN f.gone_at IS NOT NULL THEN true END,
     'processed', nullif(public.tfai_inbox_receipt(f.company_id, f.file_id, f.revision), false),
     'processed_before', CASE WHEN f.changed AND public.tfai_inbox_receipt(f.company_id, f.file_id, NULL) THEN true END,
-    'copy_name', public.tfai_inbox_copy_name(f.company_id, f.name, f.folder)))
+    'copy_name', public.tfai_inbox_copy_name(f.company_id, f.name, f.folder),
+    'mail', (SELECT jsonb_build_object('sender', m.sender, 'subject', m.subject, 'at', m.received_at) FROM public.tfai_mail_message m WHERE m.company_id = f.company_id AND m.file_ids @> ARRAY[f.file_id] LIMIT 1)))
 $fn$;
 
 CREATE FUNCTION public.tfai_inbox_pick(p_company uuid, p jsonb) RETURNS SETOF public.tfai_inbox_file
@@ -319,6 +320,7 @@ BEGIN
                 UNION ALL SELECT (public.tfai_folder_hint(d.path) ->> 'year')::int FROM public.tfai_inbox_folder d WHERE d.company_id = p_company AND d.gone_at IS NULL) q WHERE y IS NOT NULL),
     'folders', (SELECT coalesce(jsonb_agg(d.path ORDER BY d.path), '[]'::jsonb) FROM public.tfai_inbox_folder d WHERE d.company_id = p_company AND d.gone_at IS NULL
                    AND (nullif(p ->> 'year', '') IS NULL OR coalesce(public.tfai_folder_hint(d.path) ->> 'year', 'none') = p ->> 'year')),
+    'mail', public.tfai_mail_json(p_company),
     'folder_id', (SELECT d.folder_id FROM public.tfai_drive_root d WHERE d.company_id = p_company AND d.role = 'INBOX' AND d.valid_to IS NULL));
 END
 $fn$;

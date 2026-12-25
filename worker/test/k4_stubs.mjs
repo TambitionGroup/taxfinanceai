@@ -425,6 +425,68 @@ function iterator(list) {
   return { hasNext: () => i < list.length, next: () => { if (i >= list.length) throw new Error('no more'); return list[i++]; } };
 }
 
+// ------------------------------------------------------------------------------------------ Gmail
+// The four reading calls of the advanced Gmail service (v1) on one mailbox: labels, the messages of a label (newest first, ids
+// only, without spam and trash), one message in the format "full", one attachment. ``bytes`` chooses how the service hands over a
+// field of bytes: signed bytes, or the interface's own base64url text without padding. Every other call is missing on purpose.
+export class FakeGmail {
+  constructor() {
+    this.labels = [{ id: 'INBOX', name: 'INBOX' }];
+    this.messages = [];
+    this.bytes = 'array';
+    this.fault = null;   // (call, id) => may throw: a simulated service error
+    this.page = 500;
+    this.read = [];      // the ids opened
+  }
+
+  label(name) { const id = `Label_${this.labels.length}`; this.labels.push({ id, name }); return id; }
+
+  // parts: [{ filename, mimeType, data, headers }] or { parts: [...] }; a part under 100 bytes without a file name holds its data itself
+  message(id, { label, at, from, subject, parts }) {
+    let n = 0;
+    const files = {};
+    const part = (p) => {
+      if (p.parts) return { mimeType: p.mimeType ?? 'multipart/mixed', filename: '', headers: [], body: { size: 0 }, parts: p.parts.map(part) };
+      const data = Buffer.from(p.data ?? '');
+      const body = { size: p.size ?? data.length };
+      if (p.filename && !p.inside) files[body.attachmentId = `att-${id}-${++n}`] = data; else body.data = data;
+      return { mimeType: p.mimeType, filename: p.filename ?? '', headers: p.headers ?? [], body };
+    };
+    const payload = part({ parts });
+    payload.headers = [{ name: 'From', value: from }, { name: 'Subject', value: subject }];
+    this.messages.unshift({ id, labelIds: ['INBOX', label], internalDate: String(Date.parse(at)), payload, files });
+  }
+
+  service() {
+    const g = this;
+    const out = (d) => (d === undefined ? undefined : g.bytes === 'array' ? signed(d) : d.toString('base64url'));
+    const wire = (p) => ({ ...p, body: { ...p.body, data: out(p.body.data) }, ...(p.parts ? { parts: p.parts.map(wire) } : {}) });
+    const me = (u) => { if (u !== 'me') throw new Error('unexpected user'); };
+    const find = (id) => { const m = g.messages.find((x) => x.id === id); if (!m) throw new Error('GoogleJsonResponseException: Requested entity was not found.'); return m; };
+    return { Users: {
+      Labels: { list: (u) => { me(u); g.fault?.('labels'); return { labels: g.labels.map((l) => ({ ...l })) }; } },
+      Messages: {
+        list: (u, o) => {
+          me(u);
+          if (o.labelIds?.length !== 1 || !(o.maxResults <= 500)) throw new Error('unexpected list');
+          const all = g.messages.filter((m) => m.labelIds.includes(o.labelIds[0]) && !m.labelIds.some((l) => l === 'TRASH' || l === 'SPAM'));
+          const from = Number(o.pageToken ?? 0);
+          return { ...(all.length ? { messages: all.slice(from, from + g.page).map((m) => ({ id: m.id, threadId: m.id })) } : {}), ...(from + g.page < all.length ? { nextPageToken: String(from + g.page) } : {}) };
+        },
+        get: (u, id, o) => {
+          me(u);
+          if (o?.format !== 'full') throw new Error('unexpected format');
+          g.read.push(id);
+          g.fault?.('get', id);
+          const m = find(id);
+          return { id, labelIds: [...m.labelIds], internalDate: m.internalDate, payload: wire(m.payload) };
+        },
+        Attachments: { get: (u, id, a) => { me(u); g.fault?.('attachment', id); return { data: out(find(id).files[a]) }; } },
+      },
+    } };
+  }
+}
+
 // ------------------------------------------------------------------------------------------ Docs
 // DocumentApp for the Daily Log (WP-09a increment D3): one document per id, its body a list of paragraphs. As in Apps
 // Script, Body.getText() joins the paragraphs with "\n", appendParagraph adds one at the end, and saveAndClose()
@@ -545,6 +607,10 @@ export const Utilities = {
   },
   zip: (blobs, name) => makeBlob(signed(makeZip(blobs.map((b) => [b.getName(), unsigned(b.getBytes())]))), 'application/zip', name),
   getUuid: () => randomUUID(),
+  formatDate: (date, zone, format) => {
+    if (format !== 'yyyy-MM-dd') throw new Error(`format ${format}`);
+    return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  },
 };
 
 // ------------------------------------------------------------------------------------------ the rest

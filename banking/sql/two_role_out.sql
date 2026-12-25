@@ -148,7 +148,30 @@ $a$jsonb_array_length(b -> 'items') <= 500))
 $a$],
     ['public.tfai_intake_args_ok(text, text)',
 $a$ARRAY['folders', 'notes', 'output'] END;$a$,
-$a$ARRAY['folders', 'notes', 'output', 'job'] END;$a$],
+$a$ARRAY['folders', 'notes', 'output', 'job']
+    WHEN 'agent_mail' THEN ARRAY['company_id', 'request_id', 'step', 'ids', 'code', 'message'] END;$a$],
+    ['public.tfai_intake_args_ok(text, text)',
+$a$    WHEN 'agent_setup' THEN ARRAY['company_id', 'request_id', 'tops', 'found']
+    ELSE ARRAY[]::text[] END;$a$,
+$a$    WHEN 'agent_setup' THEN ARRAY['company_id', 'request_id', 'tops', 'found']
+    WHEN 'agent_mail' THEN ARRAY['company_id', 'request_id', 'step']
+    ELSE ARRAY[]::text[] END;$a$],
+    ['public.tfai_intake_args_ok(text, text)',
+$a$  ELSIF p_method = 'agent_desk_ack' THEN
+$a$,
+$a$  ELSIF p_method = 'agent_mail' THEN
+    RETURN public.tfai_mail_args_ok(b);
+  ELSIF p_method = 'agent_desk_ack' THEN
+$a$],
+    ['public.tfai_agent_call(text, jsonb, jsonb, text)',
+$a$'agent_setup', 'agent_desk_next', 'agent_desk_ack')
+$a$,
+$a$'agent_setup', 'agent_desk_next', 'agent_desk_ack', 'agent_mail')
+$a$],
+    ['public.tfai_agent_call(text, jsonb, jsonb, text)',
+$a$public.tfai_agent_desk_ack(v_agent, b) END;$a$,
+$a$public.tfai_agent_desk_ack(v_agent, b)
+      WHEN 'agent_mail' THEN public.tfai_agent_mail(v_agent, b) END;$a$],
     ['public.tfai_desk_notes()',
 $a$'Event Log ' || to_char(e.event_at AT TIME ZONE 'America/Toronto', 'YYYY')$a$,
 $a$public.tfai_log_document(e.company_id, e.event_at)$a$],
@@ -255,6 +278,7 @@ $a$         WHERE i.company_id = p_company ORDER BY i.side, i.period_id, i.seq D
 $a$      ('INVOICES_ANSWERED', 'EVENT', true,$a$,
 $a$      ('CLIENT_SET', 'EVENT', false, 'Client table: company ' || coalesce(d ->> 'code', '') || coalesce(', address ' || (d ->> 'gmail'), '') || coalesce(', sign-in ' || CASE d ->> 'state' WHEN 'ACTIVE' THEN 'open' WHEN 'DISABLED' THEN 'closed' END, '') || ', hours per month ' || coalesce(d ->> 'limit', 'without a limit') || '.'),
       ('COMPANY_CODE_SET', 'EVENT', false, 'Company code set: ' || coalesce(d ->> 'code', '') || '.'),
+      ('MAIL_SAVED', 'EVENT', false, 'An e-mail with the label of the company was saved in the Inbox: ' || coalesce(d ->> 'files', '0') || ' file(s)' || CASE WHEN coalesce(d ->> 'skipped', '0') <> '0' THEN ', ' || (d ->> 'skipped') || ' attachment(s) not accepted' ELSE '' END || '.'),
       ('CLIENT_LINKED', 'EVENT', false, 'The client signed in with this Google account for the first time.'),
       ('CLIENT_SIGNED_IN', 'EVENT', false, 'The client signed in (' || coalesce(d ->> 'used', '') || coalesce(' of ' || (d ->> 'limit'), '') || ' hours used this month).'),
       ('CLIENT_LIMIT_REACHED', 'EVENT', false, 'The client used the hours of the month (' || coalesce(d ->> 'limit', '') || ') and is signed out until the limit is raised or the next month begins.'),
@@ -669,6 +693,13 @@ REVOKE ALL ON FUNCTION
   public.tfai_year_lock_list_do(uuid, bigint, jsonb),
   public.tfai_year_lock_set_do(uuid, bigint, jsonb),
   public.tfai_decision_subject_year_lock(uuid, jsonb),
+  public.tfai_mail_label(uuid),
+  public.tfai_mail_folders(uuid),
+  public.tfai_mail_args_ok(jsonb),
+  public.tfai_mail_box_put(uuid, text),
+  public.tfai_agent_mail(uuid, jsonb),
+  public.tfai_clean_line(text),
+  public.tfai_mail_json(uuid),
   public.tfai_decision_subject_year_files(uuid, jsonb),
   public.tfai_tool_client_list(jsonb),
   public.tfai_tool_device_set(jsonb),

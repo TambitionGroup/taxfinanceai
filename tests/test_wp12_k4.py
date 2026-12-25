@@ -25,7 +25,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "desk.js"
-NODE_TESTS = 22  # with the CSV and ZIP files of WP-16, and the steps for a client (TFAI-DEC-R1C-001)
+NODE_TESTS = 26  # with the CSV and ZIP files of WP-16, and the steps for a client (TFAI-DEC-R1C-001)
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 
@@ -105,17 +105,22 @@ def test_k4_desk_deletes_nothing_and_writes_only_where_k3_ordered():
                       "moveTo(", "setContent", "addFile", "addFolder", "setText", "replaceText", ".clear(", "UrlFetchApp", "newTrigger",
                       "createFile", "createFolder", "console.log"):
         assert forbidden not in src, forbidden
-    # two calls to K3, both through the signed call of the intake module
-    assert set(re.findall(r"'(agent_[a-z_]+)'", src)) == {"agent_desk_next", "agent_desk_ack"}
+    # the calls to K3, all through the signed call of the intake module
+    assert set(re.findall(r"'(agent_[a-z_]+)'", src)) == {"agent_desk_next", "agent_desk_ack", "agent_mail"}
     # a client (Owner order of 2026-12-25): one share to read, one share taken back, one copy into 99-From-CPA, one e-mail
     assert src.count(".remove(") == 1 and "Drive.Permissions.remove(j.folder_id, j.permission_id)" in fns["dkUnshare_"]
     assert src.count("Drive.Permissions.create(") == 1 and "role: 'reader', emailAddress: j.email" in fns["dkShare_"]
     assert src.count("Drive.Files.copy(") == 1 and "j.path[0] !== TFAI_DK.FROM_CPA" in fns["dkCopy_"]
     assert src.count("MailApp.sendEmail(") == 1 and "E-MAIL-SENDER" in fns["dkMail_"] and "GmailApp" not in src
+    # the mailbox is read only: four reading calls of the Gmail service and nothing else of it, in the account K3 names, by the label K3 names
+    assert sorted(re.findall(r"Gmail\.([A-Za-z.]+)\(", src)) == ["Users.Labels.list", "Users.Messages.Attachments.get", "Users.Messages.get", "Users.Messages.list"]
+    assert "E-MAIL-ACCOUNT" in fns["mbList_"] and "labelIds: [label.id]" in fns["mbList_"] and "on.indexOf(label) < 0" in fns["mbOne_"]
+    for other in ("backup.js", "intake.js"):
+        assert "Gmail" not in (K4.parent / other).read_text(encoding="utf-8")
     # folders, documents and files are created only in the folder of the order; one move, from the recorded folder to the archive
-    assert src.count("Drive.Files.create(") == 4 and src.count("Drive.Files.update(") == 1
+    assert src.count("Drive.Files.create(") == 5 and src.count("Drive.Files.update(") == 1
     assert "parents: [f.parent_id] }, null," in fns["dkFolder_"] and "parents: [d.parent_id] }, null," in fns["dkNotes_"]
-    assert "parents: [o.folder_id]," in fns["dkFile_"]
+    assert "parents: [o.folder_id]," in fns["dkFile_"] and "dkPath_(job.inbox, " in fns["mbOne_"] and "parents: [folder], appProperties: { tfai_mail: id" in fns["mbOne_"]
     assert "{ addParents: a.folder_id, removeParents: a.from_id" in fns["dkArchive_"]
     assert src.count("appendParagraph(") == 1 and src.count("saveAndClose(") == 1
     # both runs call it only when the file is in the project: a project without desk.js works as before

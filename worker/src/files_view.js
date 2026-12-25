@@ -21,7 +21,7 @@ export function filesRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
   return CODES[code] ? `${CODES[code]}${r.name ? `: ${r.name}` : ''}` : intakeRefusal(r);
 }
-export const filesLabels = () => [STATE, COPY, SHARE, { SHARE_FAILED }, CODES, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
+export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED }, CODES, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
 
 const DRIVE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 export const driveFile = (id, name) => (DRIVE_ID.test(id ?? '') ? `<a translate="no" href="https://drive.google.com/open?id=${e(id)}" target="_blank" rel="noopener noreferrer">${e(name)}</a>` : data(name));
@@ -72,11 +72,28 @@ function inboxRow(ctx, f) {
   const state = `<span class="state ${CLASS[f.state] ?? 'rejected'}">${STATE[f.state] ?? words(f.state)}</span>`
     + (f.changed && f.state === 'WAITING' ? '<br><small>Changed since the last review</small>' : '') + (f.reason && f.state !== 'WAITING' ? `<br>${data(f.reason)}` : '')
     + (f.recheck_at ? `<br><small>New review requested ${e(when(f.recheck_at))}</small>${f.recheck_note ? ` ${data(f.recheck_note)}` : ''}` : '')
+    + (f.mail ? `<br><small>From an e-mail of ${e(when(f.mail.at))}</small> ${data(f.mail.sender)}` : '')
     + (f.processed ? `<br><small>Processed as</small> ${data(f.copy_name ?? '')}` : '');
   const choice = f.processed ? '' : choiceHtml('/app/inbox/decide', keep, 'decision', ['ACCEPT', 'CORRECT', 'REJECT'], 'reason', { ACCEPTED: ['ACCEPT'], REJECTED: ['REJECT'], CORRECTION: ['CORRECT'] }[f.state]);
   const acts = (choice && f.state !== 'WAITING' ? `<details><summary>Change the decision</summary>${choice}</details>` : choice)
     + (f.state === 'REJECTED' || f.state === 'CORRECTION' ? `<details><summary>Request a new review</summary><form method="post" action="/app/inbox/recheck">${keep}<input type="text" name="note" aria-label="What was corrected" placeholder="What was corrected" maxlength="400" autocomplete="off"><button class="quiet">${icon('refresh')}Request the review</button></form></details>` : '');
   return `<tr><td>${driveFile(f.file_id, f.name)}</td><td>${state}</td><td class="acts">${acts}</td></tr>`;
+}
+
+// the invoices that arrive by e-mail: the label to put on them in Gmail, the last look, and what is missing in the Inbox
+const MAIL = {
+  'E-MAIL-LABEL': 'This label does not exist in the mailbox yet. The CPA creates it in Gmail and puts it on the invoices of this company.',
+  'E-MAIL-ACCOUNT': 'The mailbox was not read: the automation agent runs in another Google account than the one the CPA signs in with.',
+  'E-MAIL-ACCESS': 'The mailbox was not read: the automation agent has no permission for Gmail yet. The CPA gives it in Google Apps Script.',
+  'E-MAIL-FOLDER': 'The invoices could not be saved: the account of the CPA cannot add files to the Inbox folder. Give it the right to edit.',
+  'E-MAIL-BOX': 'The mailbox could not be read. The automation agent tries again each time the Inbox is read.',
+};
+function mailHtml(m) {
+  if (!m?.label) return '';
+  const lost = (x) => (x.saved ? `${Number(x.skipped) === 1 ? '1 attachment was not saved.' : `${e(x.skipped)} attachments were not saved.`} The type or the size is not accepted.` : 'The e-mail could not be read. Save its invoice in the Inbox by hand.');
+  return `<section class="panel"><h2>Invoices from e-mail</h2><dl class="tally"><dt>Label in Gmail</dt><dd translate="no">${e(m.label)}</dd><dt>Last read</dt><dd>${m.looked_at ? e(when(m.looked_at)) : 'Not read yet'}</dd><dt>E-mails saved</dt><dd>${e(m.saved)}</dd></dl>`
+    + `${m.code ? `<p${m.code === 'E-MAIL-LABEL' ? '' : ' class="notice warn"'}>${MAIL[m.code] ?? MAIL['E-MAIL-BOX']}</p>` : ''}<p>The attachments of the e-mails with this label in the mailbox of the CPA are saved in the Inbox as expense invoices. The mailbox is only read, never changed.</p>`
+    + `${m.open.length ? `<h3>Not completely saved</h3><table><tr><th>From</th><th>Subject</th><th>Received</th><th>What is missing</th></tr>${m.open.map((x) => `<tr><td>${data(x.sender ?? '')}</td><td>${data(x.subject ?? '')}</td><td>${e(when(x.received_at ?? x.found_at))}</td><td>${lost(x)}</td></tr>`).join('')}</table>` : ''}</section>`;
 }
 
 // s: intake_status, r: inbox_list, q: what the address asks for
@@ -101,7 +118,7 @@ export function inboxPage(s, r, csrf, cid, q, { client = false } = {}) {
   const empty = q.state ? [] : (r.folders ?? []).filter((p) => !q.folder || p === q.folder || p.startsWith(`${q.folder}/`));
   const list = r.files.length || empty.length ? foldersHtml(r.files, q, at, ['File', 'State', 'Review'], (f) => inboxRow(ctx, f), { empty })
     : `<p>${n.WAITING + n.ACCEPTED + n.REJECTED + n.CORRECTION ? 'No file fits this selection.' : 'The Inbox has not been read yet, or it is empty.'}</p>`;
-  return { status: 200, body: `${setupHtml(s, csrf, cid)}${top}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${inboxProgress(s, csrf, cid)}`
+  return { status: 200, body: `${setupHtml(s, csrf, cid)}${top}${mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${inboxProgress(s, csrf, cid)}`
     + `<p><a class="button quiet" href="/app/c/${id}/processed">${icon('file')}Go to Processed</a></p>` };
 }
 

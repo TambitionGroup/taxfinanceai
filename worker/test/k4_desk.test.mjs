@@ -10,7 +10,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { sealer } from '../src/sin.js';
-import { ContentService, FakeClock, FakeDocs, FakeDrive, K2Bridge, Utilities, loadScript, lockService, printed, properties,
+import { ContentService, FakeClock, FakeDocs, FakeDrive, FakeGmail, K2Bridge, Utilities, loadScript, lockService, printed, properties,
   readZip, scriptApp, urlFetchApp } from './k4_stubs.mjs';
 
 const FX = JSON.parse(process.env.TFAI_K4D_FIXTURE ?? '{}');
@@ -56,7 +56,8 @@ const { DocumentApp } = docs.services();
 const logs = [];
 const mails = [];
 const MailApp = { getRemainingDailyQuota: () => 100 - mails.length, sendEmail: (m) => { mails.push(plain(m)); } };
-const k4 = loadScript(FILES, { MailApp, DriveApp, Drive, DocumentApp, Utilities, UrlFetchApp, ScriptApp, ContentService, LockService: lockService().LockService,
+const gmail = new FakeGmail();
+const k4 = loadScript(FILES, { Gmail: gmail.service(), MailApp, DriveApp, Drive, DocumentApp, Utilities, UrlFetchApp, ScriptApp, ContentService, LockService: lockService().LockService,
   PropertiesService: { getScriptProperties: () => props }, console: { log: (s) => logs.push(String(s)) }, Date: clock.dateClass(), encodeURIComponent });
 
 const plain = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
@@ -379,6 +380,7 @@ const retry = async () => {
 };
 
 test('a file of the Inbox is copied only after the CPA accepted it, under its standard name, and the reports for the client are not read', async () => {
+  drive.account = FX.a.email;
   await web('client_set', { gmail: CLIENT, language: 'zh' });
   const year = drive.mkdir(ROOTS.a.INBOX, '2026'), bank = drive.mkdir(year, '25-Banking');
   drive.mkdir(year, '29-CRA-Report');
@@ -415,6 +417,7 @@ test('a reminder goes out from the account of the Owner only, once, some minutes
   assert.ok(wait.desk.later > 0 && wait.desk.later <= 600 && wait.desk.jobs === 0, JSON.stringify(wait.desk));
   assert.deepEqual(triggers.map((t) => [t.handler, t.ms]), [['tfaiIntakeRun', wait.desk.later * 1000]]);
   await q('UPDATE tfai_client_mail SET not_before = now()');
+  drive.account = 'agent@synthetic.example';
   const other = run();  // another account than the one the Owner signs in with
   assert.deepEqual([other.desk.codes, mails], [['E-MAIL-SENDER'], []]);
   drive.account = FX.a.email.toUpperCase();
@@ -454,8 +457,103 @@ test('the reports for the client are copied into 99-From-CPA of the Inbox once; 
   assert.deepEqual([drive.permissions, await q('SELECT state FROM tfai_client_share')], [[], [{ state: 'REMOVED' }]]);
 });
 
+// ------------------------------------------------------------------------------------------ the mailbox
+const read = async () => { await web('intake_request', { entry: 'PROCESS_INBOX' }); return run().requests[0]; };
+const box = async () => (await web('inbox_list', {})).mail;
+const laterMail = () => q("UPDATE tfai_mail_message SET tried_at = tried_at - interval '11 minutes' WHERE tried_at IS NOT NULL");
+const invoices = (year = '2026') => drive.list(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', year, '30-Expense-Invoice'));
+const PDF = { mimeType: 'application/pdf', data: '%PDF-1.7 synthetic invoice' };
+let LABEL;
+
+test('only the messages with the label of the company are read; each attachment is one file of the Inbox that waits for the CPA', async () => {
+  const label = `@Corp/Invoice/${await code('a')}`;
+  let r = await read();
+  assert.deepEqual([r.mail, r.codes, r.state], [0, [], 'DONE'], 'no label: nothing is read and nothing is wrong');
+  assert.deepEqual([(await box()).label, (await box()).code], [label, 'E-MAIL-LABEL']);
+  drive.mkdir(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '2026'), '30-Expense-Invoice');
+  await read();  // the folder is known now
+  LABEL = gmail.label(label);
+  const other = gmail.label(`${label}9`);
+  gmail.message('m1', { label: LABEL, at: '2026-03-01T03:30:00Z', from: '"Acme, Supplies/Ltd" <billing@acme.example>', subject: 'Invoice 17', parts: [
+    { parts: [{ mimeType: 'text/plain', data: 'See attached' }, { mimeType: 'image/png', filename: 'logo.png', data: 'png', headers: [{ name: 'Content-ID', value: '<x>' }] }] },
+    { ...PDF, filename: 'Invoice 17.pdf' }, { mimeType: 'application/octet-stream', filename: 'Copy.PDF', data: '%PDF-1.7 synthetic copy' },
+    { mimeType: 'text/calendar', filename: 'invite.ics', data: 'x' }, { mimeType: 'application/x-msdownload', filename: 'setup.exe', data: 'MZ' }] });
+  gmail.message('m2', { label: other, at: '2026-03-02T12:00:00Z', from: 'x@y.example', subject: 'Of another company', parts: [{ ...PDF, filename: 'other.pdf' }] });
+  r = await read();
+  assert.deepEqual([r.mail, r.codes, r.state], [2, [], 'DONE']);
+  assert.deepEqual(gmail.read, ['m1'], 'nothing else in the mailbox is opened');
+  assert.deepEqual(invoices(), ['2026-02-28 Acme, Supplies Ltd - Copy.PDF', '2026-02-28 Acme, Supplies Ltd - Invoice 17.pdf'], 'the day is the day in Toronto');
+  const { files: listed, mail } = await web('inbox_list', { folder: '2026/30-Expense-Invoice' });
+  assert.deepEqual(listed.map((f) => [f.state, f.mail.subject, f.mail.sender]), Array(2).fill(['WAITING', 'Invoice 17', '"Acme, Supplies/Ltd" <billing@acme.example>']));
+  assert.deepEqual([mail.saved, mail.code, mail.open.map((m) => [m.saved, m.skipped])], [1, undefined, [[true, 1]]]);
+  assert.equal(drive.read(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '2026', '30-Expense-Invoice'), '2026-02-28 Acme, Supplies Ltd - Invoice 17.pdf').toString(), PDF.data);
+});
+
+test('a message is saved once, also after a lost answer or when the file was removed; one without an attachment becomes a PDF', async () => {
+  gmail.bytes = 'text';
+  gmail.message('m3', { label: LABEL, at: '2027-01-05T15:00:00Z', from: 'shop@store.example', subject: 'Receipt <42>', parts: [{ parts: [{ mimeType: 'text/plain', data: 'plain' }, { mimeType: 'text/html', data: '<p>Total 12.00</p><script>x()</script><img src="https://track.example/x.png">' }] }] });
+  hooks.fault = (tool, at) => { if (tool === 'agent_mail' && at === 'before' && JSON.parse(calls.at(-1).body).step === 'DONE') { hooks.fault = null; throw new Error('connection reset (simulated)'); } };
+  await web('intake_request', { entry: 'PROCESS_INBOX' });
+  assert.throws(() => run(), /agent_mail not answered/);
+  assert.equal(hooks.fault, null);
+  assert.deepEqual(invoices('2027'), ['2027-01-05 store.example - Receipt 42.pdf'], 'a year without the folder gets one of the same name');
+  await laterMail();
+  run();
+  assert.equal(invoices('2027').length, 1);
+  assert.deepEqual((await q("SELECT state, cardinality(file_ids) AS n FROM tfai_mail_message WHERE message_id = 'm3'")), [{ state: 'SAVED', n: 1 }]);
+  const page = printed.at(-1);
+  assert.ok(page.includes('Total 12.00') && page.includes('Receipt &lt;42&gt;') && !/<script|track\.example/.test(page), page);
+  const [copy] = drive.children(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '2027', '30-Expense-Invoice'), 'file');
+  drive.items.delete(copy.id);
+  await read();
+  assert.deepEqual([invoices('2027'), gmail.read.filter((x) => x === 'm3').length], [[], 2]);
+});
+
+test('a fault of the mailbox is shown and never keeps the Inbox from being read; a message that cannot be read is given up after three tries', async () => {
+  const own = drive.account;
+  drive.account = 'someone.else@synthetic.example';
+  let r = await read();
+  assert.deepEqual([r.codes, r.state, (await box()).code], [['E-MAIL-ACCOUNT'], 'DONE', 'E-MAIL-ACCOUNT']);
+  assert.deepEqual(await q("SELECT code, state FROM tfai_event_log WHERE source_ref = 'mail:box'"), [{ code: 'E-MAIL-ACCOUNT', state: 'OPEN' }]);
+  drive.account = own;
+  gmail.fault = (call) => { if (call === 'labels') throw new Error('Service error (simulated)'); };
+  r = await read();
+  assert.deepEqual([r.codes, r.state], [['E-MAIL-BOX'], 'DONE']);
+  gmail.message('m4', { label: LABEL, at: '2026-04-01T15:00:00Z', from: 'a@b.example', subject: 'Damaged', parts: [{ ...PDF, filename: 'a.pdf' }] });
+  gmail.message('m5', { label: LABEL, at: '2026-04-02T15:00:00Z', from: 'a@b.example', subject: 'Good', parts: [{ ...PDF, filename: 'b.pdf' }] });
+  gmail.fault = (call, id) => { if (call === 'attachment' && id === 'm4') throw new Error('Service error (simulated)'); };
+  for (let n = 0; n < 3; n += 1) { r = await read(); assert.deepEqual([r.codes, r.mail, r.state], [['E-MAIL-READ'], n ? 0 : 1, 'DONE']); await laterMail(); }
+  assert.deepEqual([(await read()).codes, (await box()).code], [[], undefined]);
+  const [m] = (await box()).open;
+  assert.deepEqual([m.saved, m.subject, m.sender], [false, 'Damaged', 'a@b.example']);
+  assert.deepEqual(await q("SELECT code, state FROM tfai_event_log WHERE source_ref IN ('mail:box', 'mail:m4') ORDER BY code"), [{ code: 'E-MAIL-ACCOUNT', state: 'CLOSED' }, { code: 'E-MAIL-BOX', state: 'CLOSED' }, { code: 'E-MAIL-READ', state: 'OPEN' }]);
+  gmail.fault = null;
+  // the label was taken off between the list and the reading: the message is not opened further, and comes when the label is back
+  gmail.message('m6', { label: LABEL, at: '2026-04-03T15:00:00Z', from: 'a@b.example', subject: 'Moved', parts: [{ ...PDF, filename: 'c.pdf' }] });
+  const m6 = gmail.messages[0];
+  gmail.fault = (call, id) => { if (id === 'm6') m6.labelIds = ['INBOX']; };
+  await read();
+  gmail.fault = null;
+  assert.deepEqual(await q("SELECT state FROM tfai_mail_message WHERE message_id = 'm6'"), [{ state: 'MOVED' }]);
+  m6.labelIds.push(LABEL);
+  assert.equal((await read()).mail, 1);
+  assert.deepEqual(invoices().filter((n) => /^2026-04/.test(n)), ['2026-04-02 b.example - b.pdf', '2026-04-03 b.example - c.pdf']);
+});
+
+test('many messages are taken over in more than one run; the request ends when the last one is there', async () => {
+  gmail.page = 4;
+  for (let n = 10; n < 17; n += 1) gmail.message(`m${n}`, { label: LABEL, at: '2026-05-01T15:00:00Z', from: 'a@b.example', subject: `No ${n}`, parts: [{ ...PDF, filename: `n${n}.pdf` }] });
+  hooks.onCall = (tool) => { if (tool === 'agent_mail' && JSON.parse(calls.at(-1).body).message?.id === 'm14') clock.offset = 200000; };
+  let r = await read();
+  hooks.onCall = null;
+  assert.deepEqual([r.mail, r.state], [5, 'PARTIAL']);
+  [r] = run().requests;
+  assert.deepEqual([r.mail, r.state], [2, 'DONE']);
+  assert.equal(invoices().filter((n) => /^2026-05/.test(n)).length, 7);
+});
+
 test('nothing was trashed or removed, and no file name or line reached the script log', () => {
   assert.deepEqual(drive.trashLog.filter((t) => t.trashed && !/^TFAI|^[0-9a-f-]{36}$/.test(t.name)), []);
-  assert.ok(logs.length && !logs.some((l) => /Missing documents|Synthetic|the lease/.test(l)));
+  assert.ok(logs.length && !logs.some((l) => /Missing documents|Synthetic|the lease|acme|Invoice 17/.test(l)));
   writeFileSync(FX.out, JSON.stringify({ lines: logDoc().length, moves: drive.moves.length }));
 });

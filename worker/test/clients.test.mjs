@@ -106,6 +106,9 @@ test('the CPA looks at the Inbox by year and folder, accepts one file and reject
   const older = (await cpa.page('inbox?year=2025')).split('Runs and folders')[0];
   assert.ok(older.includes('Synthetic notice.pdf') && !older.includes('Synthetic lease.pdf'));
   const row = (text, name) => text.match(new RegExp(`<tr><td><a [^>]*>${name}</a>.*?</tr>`, 's'))[0];
+  // what came by e-mail: where a file is from, and what of an e-mail is missing
+  assert.ok(row(t, 'Synthetic receipt.pdf').includes('From an e-mail of ') && !row(t, 'Synthetic lease.pdf').includes('From an e-mail'));
+  assert.ok(t.includes(`@Corp/Invoice/${FX.code}`) && t.includes('1 attachment was not saved.') && t.includes('The e-mail could not be read. Save its invoice in the Inbox by hand.') && !t.includes('<td>Synthetic Supplies <'));
   t = await cpa.send(row(t, 'Synthetic lease.pdf'), '/app/inbox/decide', { decision: 'ACCEPT' }, 'value="ACCEPT"');
   assert.equal(said(t), 'The file is accepted.');
   assert.ok(t.includes('Change the decision'));

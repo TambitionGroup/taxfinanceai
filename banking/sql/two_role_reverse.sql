@@ -1,9 +1,9 @@
--- Reverse of two_role_base.sql, two_role_inbox.sql, two_role_run.sql, two_role_ledger.sql, two_role_check.sql, two_role_push.sql, two_role_lock.sql and two_role_out.sql: the other functions as they were at schema head 61.
+-- Reverse of two_role_base.sql, two_role_inbox.sql, two_role_run.sql, two_role_ledger.sql, two_role_check.sql, two_role_push.sql, two_role_lock.sql, two_role_mail.sql and two_role_out.sql: the other functions as they were at schema head 61.
 -- The client table, the decisions of the CPA and the to-dos are history of the companies: with one of them the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_client) OR EXISTS (SELECT 1 FROM public.tfai_client_todo) OR EXISTS (SELECT 1 FROM public.tfai_invoice_mark) OR EXISTS (SELECT 1 FROM public.tfai_client_delivery) OR EXISTS (SELECT 1 FROM public.tfai_year_check) OR EXISTS (SELECT 1 FROM public.tfai_ledger_mark) OR EXISTS (SELECT 1 FROM public.tfai_office_area) OR EXISTS (SELECT 1 FROM public.tfai_year_lock)
+  IF EXISTS (SELECT 1 FROM public.tfai_client) OR EXISTS (SELECT 1 FROM public.tfai_mail_message) OR EXISTS (SELECT 1 FROM public.tfai_client_todo) OR EXISTS (SELECT 1 FROM public.tfai_invoice_mark) OR EXISTS (SELECT 1 FROM public.tfai_client_delivery) OR EXISTS (SELECT 1 FROM public.tfai_year_check) OR EXISTS (SELECT 1 FROM public.tfai_ledger_mark) OR EXISTS (SELECT 1 FROM public.tfai_office_area) OR EXISTS (SELECT 1 FROM public.tfai_year_lock)
      OR EXISTS (SELECT 1 FROM public.tfai_inbox_file f WHERE f.decided_at IS NOT NULL) OR EXISTS (SELECT 1 FROM public.auth_user u WHERE u.username LIKE 'client:%')
      OR EXISTS (SELECT 1 FROM public.tfai_user_decision d JOIN public.tfai_user_decision_tool k ON k.tool = d.tool WHERE k.delivered_by = 'TWO-ROLE') THEN
     RAISE EXCEPTION 'E-CLIENT-HISTORY: clients, to-dos or decisions on files and invoices exist; the migration of the two kinds of users is not reversed';
@@ -50,6 +50,7 @@ $a$  IF NEW.action LIKE 'RESET\_%' OR$a$],
     ['public.tfai_log_rule(text, jsonb)',
 $a$      ('CLIENT_SET', 'EVENT', false, 'Client table: company ' || coalesce(d ->> 'code', '') || coalesce(', address ' || (d ->> 'gmail'), '') || coalesce(', sign-in ' || CASE d ->> 'state' WHEN 'ACTIVE' THEN 'open' WHEN 'DISABLED' THEN 'closed' END, '') || ', hours per month ' || coalesce(d ->> 'limit', 'without a limit') || '.'),
       ('COMPANY_CODE_SET', 'EVENT', false, 'Company code set: ' || coalesce(d ->> 'code', '') || '.'),
+      ('MAIL_SAVED', 'EVENT', false, 'An e-mail with the label of the company was saved in the Inbox: ' || coalesce(d ->> 'files', '0') || ' file(s)' || CASE WHEN coalesce(d ->> 'skipped', '0') <> '0' THEN ', ' || (d ->> 'skipped') || ' attachment(s) not accepted' ELSE '' END || '.'),
       ('CLIENT_LINKED', 'EVENT', false, 'The client signed in with this Google account for the first time.'),
       ('CLIENT_SIGNED_IN', 'EVENT', false, 'The client signed in (' || coalesce(d ->> 'used', '') || coalesce(' of ' || (d ->> 'limit'), '') || ' hours used this month).'),
       ('CLIENT_LIMIT_REACHED', 'EVENT', false, 'The client used the hours of the month (' || coalesce(d ->> 'limit', '') || ') and is signed out until the limit is raised or the next month begins.'),
@@ -196,8 +197,31 @@ $a$                OR EXISTS (SELECT 1 FROM public.tfai_output o WHERE o.state =
     ['public.tfai_desk_notes()',
 $a$public.tfai_log_document(e.company_id, e.event_at)$a$,
 $a$'Event Log ' || to_char(e.event_at AT TIME ZONE 'America/Toronto', 'YYYY')$a$],
+    ['public.tfai_agent_call(text, jsonb, jsonb, text)',
+$a$public.tfai_agent_desk_ack(v_agent, b)
+      WHEN 'agent_mail' THEN public.tfai_agent_mail(v_agent, b) END;$a$,
+$a$public.tfai_agent_desk_ack(v_agent, b) END;$a$],
+    ['public.tfai_agent_call(text, jsonb, jsonb, text)',
+$a$'agent_setup', 'agent_desk_next', 'agent_desk_ack', 'agent_mail')
+$a$,
+$a$'agent_setup', 'agent_desk_next', 'agent_desk_ack')
+$a$],
     ['public.tfai_intake_args_ok(text, text)',
-$a$ARRAY['folders', 'notes', 'output', 'job'] END;$a$,
+$a$  ELSIF p_method = 'agent_mail' THEN
+    RETURN public.tfai_mail_args_ok(b);
+  ELSIF p_method = 'agent_desk_ack' THEN
+$a$,
+$a$  ELSIF p_method = 'agent_desk_ack' THEN
+$a$],
+    ['public.tfai_intake_args_ok(text, text)',
+$a$    WHEN 'agent_setup' THEN ARRAY['company_id', 'request_id', 'tops', 'found']
+    WHEN 'agent_mail' THEN ARRAY['company_id', 'request_id', 'step']
+    ELSE ARRAY[]::text[] END;$a$,
+$a$    WHEN 'agent_setup' THEN ARRAY['company_id', 'request_id', 'tops', 'found']
+    ELSE ARRAY[]::text[] END;$a$],
+    ['public.tfai_intake_args_ok(text, text)',
+$a$ARRAY['folders', 'notes', 'output', 'job']
+    WHEN 'agent_mail' THEN ARRAY['company_id', 'request_id', 'step', 'ids', 'code', 'message'] END;$a$,
 $a$ARRAY['folders', 'notes', 'output'] END;$a$],
     ['public.tfai_intake_args_ok(text, text)',
 $a$jsonb_array_length(b -> 'items') <= 500))
@@ -405,6 +429,13 @@ DROP FUNCTION
   public.tfai_tool_device_set(jsonb),
   public.tfai_tool_client_list(jsonb),
   public.tfai_decision_subject_year_files(uuid, jsonb),
+  public.tfai_mail_json(uuid),
+  public.tfai_clean_line(text),
+  public.tfai_agent_mail(uuid, jsonb),
+  public.tfai_mail_box_put(uuid, text),
+  public.tfai_mail_args_ok(jsonb),
+  public.tfai_mail_folders(uuid),
+  public.tfai_mail_label(uuid),
   public.tfai_decision_subject_year_lock(uuid, jsonb),
   public.tfai_year_lock_set_do(uuid, bigint, jsonb),
   public.tfai_year_lock_list_do(uuid, bigint, jsonb),
@@ -497,8 +528,8 @@ DROP FUNCTION
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
-DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_push_device,tfai_year_check,tfai_ledger_mark,tfai_client_mail,tfai_client_share,tfai_client_delivery,tfai_client_copy,tfai_client_todo,tfai_invoice_mark,tfai_year_lock,tfai_office_area,tfai_inbox_folder,tfai_inbox_file,tfai_client_use,tfai_client}'::text[]);
-DROP TABLE public.tfai_push_device, public.tfai_year_check, public.tfai_ledger_mark, public.tfai_client_mail, public.tfai_client_share, public.tfai_client_delivery, public.tfai_client_copy, public.tfai_client_todo, public.tfai_invoice_mark, public.tfai_year_lock, public.tfai_office_area, public.tfai_inbox_folder, public.tfai_inbox_file, public.tfai_client_use, public.tfai_client;
+DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_mail_message,tfai_mail_box,tfai_push_device,tfai_year_check,tfai_ledger_mark,tfai_client_mail,tfai_client_share,tfai_client_delivery,tfai_client_copy,tfai_client_todo,tfai_invoice_mark,tfai_year_lock,tfai_office_area,tfai_inbox_folder,tfai_inbox_file,tfai_client_use,tfai_client}'::text[]);
+DROP TABLE public.tfai_mail_message, public.tfai_mail_box, public.tfai_push_device, public.tfai_year_check, public.tfai_ledger_mark, public.tfai_client_mail, public.tfai_client_share, public.tfai_client_delivery, public.tfai_client_copy, public.tfai_client_todo, public.tfai_invoice_mark, public.tfai_year_lock, public.tfai_office_area, public.tfai_inbox_folder, public.tfai_inbox_file, public.tfai_client_use, public.tfai_client;
 ALTER TABLE public.tfai_tool DROP COLUMN client_use;
 ALTER TABLE public.tfai_call_verified DROP COLUMN tool;
 ALTER TABLE public.tfai_intake_item DROP CONSTRAINT tfai_intake_item_state_check;

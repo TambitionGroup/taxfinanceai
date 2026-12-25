@@ -528,6 +528,15 @@ function inRequest_(ctx, roots, req) {
     res.state = inProgress_(ctx, req, [], 'DONE').request.state;
     return res;
   }
+  if (req.scope === 'INBOX' && typeof mbStep_ === 'function') {  // the invoices that came by e-mail first (desk.js): they are listed below
+    var mail = mbStep_(ctx, job);
+    res.mail = mail.files;
+    res.codes = res.codes.concat(mail.codes);
+    if (mail.more) {
+      res.state = inProgress_(ctx, req, [], 'PARTIAL').request.state;
+      return res;
+    }
+  }
   // INBOX, and YEARLY:<year> (its window is R1b, WP-04): every file below the Inbox root, with its folder
   var tree = inWalk_(ctx, roots, job.inbox);
   if (!tree) {

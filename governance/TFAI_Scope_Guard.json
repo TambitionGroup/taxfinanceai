@@ -1315,7 +1315,7 @@
   },
   "agent-trigger:k4/intake.js:tfaiIntakeRun": {
    "effect": "RECORD",
-   "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing; WP-12 (desk.js, at the end of the run and of the nightly backup run): makes the ordered output folders, appends requirement and log lines to its own two kinds of Google Docs, writes the ordered reports as XLSX and PDF and moves the unchanged files of an earlier version of a report into 90-Archive; TFAI-DEC-R1C-001: copies a file only after the Owner accepted it; shares the Processed folder of a company with its client to read and takes that share back, copies the reports for the client into the folder 99-From-CPA of the client's Inbox, and sends the reminder of open to-dos by e-mail from the Owner's own account"
+   "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing; WP-12 (desk.js, at the end of the run and of the nightly backup run): makes the ordered output folders, appends requirement and log lines to its own two kinds of Google Docs, writes the ordered reports as XLSX and PDF and moves the unchanged files of an earlier version of a report into 90-Archive; TFAI-DEC-R1C-001: copies a file only after the Owner accepted it; shares the Processed folder of a company with its client to read and takes that share back, copies the reports for the client into the folder 99-From-CPA of the client's Inbox, and sends the reminder of open to-dos by e-mail from the Owner's own account; reads the invoices in the Gmail account of the Owner, read-only and only the messages with the label @Corp/Invoice/<company code>, and saves them as new files in the Inbox of that company"
   },
   "cron:0 10 * * *": {
    "effect": "RECORD",
@@ -2639,7 +2639,8 @@
  "agent_surface": {
   "k4/appsscript.json": {
    "advanced_services": [
-    "Drive:drive:v3"
+    "Drive:drive:v3",
+    "Gmail:gmail:v1"
    ],
    "keys": [
     "dependencies",
@@ -2652,6 +2653,7 @@
    "oauthScopes": [
     "https://www.googleapis.com/auth/documents",
     "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/script.external_request",
     "https://www.googleapis.com/auth/script.scriptapp",
     "https://www.googleapis.com/auth/script.send_mail"
@@ -2682,6 +2684,8 @@
   },
   "k4/desk.js": {
    "literals": [
+    "'/'",
+    "'/'",
     "'/>'",
     "'/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>'",
     "'/styles\" Target=\"styles.xml\"/></Relationships>'",
@@ -2690,15 +2694,18 @@
     "'<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"'",
     "'<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
     "'http://schemas.openxmlformats.org/officeDocument/2006/relationships'",
-    "'http://schemas.openxmlformats.org/package/2006/'"
+    "'http://schemas.openxmlformats.org/package/2006/'",
+    "/[\\u0000-\\u001f\\u007f\\/\\\\:*?\"<>|]+/",
+    "/^image\\//"
    ],
    "names": {
     "DocumentApp": 1,
-    "Drive": 11,
+    "Drive": 13,
     "DriveApp": 2,
+    "Gmail": 5,
     "MailApp": 2,
     "PropertiesService": 1,
-    "Utilities": 6
+    "Utilities": 11
    },
    "outbound": []
   },

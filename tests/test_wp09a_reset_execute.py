@@ -370,6 +370,7 @@ SHAPES = {
     "tfai_client_delivery": {"fiscal_year": 2026},
     "tfai_invoice_mark": {"mark": "ACCEPTED"},
     "tfai_office_area": {"fiscal_year": 2026, "business_area": 1, "total_area": 2, "state": "WAITING"},
+    "tfai_mail_message": {"message_id": "synthMail1", "state": "NEW"},
     "tfai_year_lock": {"act": "LOCK", "proof": Jsonb({})},
     "tfai_ledger_mark": {"mark": "ACCEPTED"},
     "tfai_year_check": {"what": "LEDGER", "fiscal_year": 2026, "items": Jsonb([]), "gaps": Jsonb([])},

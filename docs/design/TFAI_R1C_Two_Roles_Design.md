@@ -6,7 +6,7 @@
 | Requirement | OD-116 |
 | Authority | [TFAI-DEC-R1C-001](../../governance/decisions/TFAI-DEC-R1C-001.md) (Owner order, 2026-12-25 UTC). Terms of D-13: synthetic data only; merge and deployment need a separate Owner authorization |
 | Branch | `feat/two-role-clients`, from main `d27d071` (schema head 61) |
-| Schema | tenancy 0015 and banking 0048, schema head 62; 15 new tables, 23 new tools |
+| Schema | tenancy 0015 and banking 0048, schema head 62; 17 new tables, 23 new tools |
 | Status | Implemented, Builder-tested. Not independently verified. Not deployed |
 
 ## 1. The two users
@@ -46,6 +46,12 @@ client's Inbox (shared with the CPA)      Owner's Drive
 4. **30-Processed** mirrors the Inbox by year and folder, is the reviewed material and the base of every report. The page Confirmation lists what was accepted, by year. Pay slips (`Payroll`) and the record of the confirmed office areas (`Office`) are written there too. The agent shares the Processed folder of a company with its client, read-only.
 5. **Ledger Reports** (new page): the exports of the ledger as imported, read-only, with "Accept" and "To be corrected". A report to be corrected is made again in the ledger and comes through the Inbox; until then the reports of its year are not made. The product never writes to the ledger.
 6. Reports for the client go to `99-From-CPA` in the client's Inbox. The intake does not read this folder.
+7. **Invoices that arrive by e-mail** (Owner, 10:32 UTC; brings the invoice part of FU-10 forward, OD-024, AD-04). Before the agent reads the Inbox of a company it reads the Gmail account of the Owner, and there only the messages with the label `@Corp/Invoice/<company code>`, for example `@Corp/Invoice/F012`. The Owner puts the label on by hand or with a filter of Gmail. Rules:
+   - The permission is read-only (`gmail.readonly`); nothing in the mailbox is changed, and no message without the label is opened. Gmail has no narrower permission that gives attachments ([Google](https://developers.google.com/workspace/gmail/api/auth/scopes)), so the limit to the label is a rule of the agent, checked when it lists and again when it opens a message.
+   - Each attachment of an accepted type up to 20 MB is saved unchanged as a file in the folder for expense invoices of the Inbox, in the year in which the message was received, with the day and the sender in front of its name. A message without an attachment is saved as a PDF. Small pictures inside the text, invitations and signatures are left out.
+   - The files wait for the CPA like every other file; nothing is accepted by itself. The Inbox shows the message each file is from.
+   - A message is saved once, also when its file is removed later. A message that cannot be read is tried three times and then listed on the page, like an attachment whose type or size is not accepted.
+   - A fault of the mailbox is shown on the page and in the daily log. It does not keep the Inbox from being read.
 
 ## 4. To-dos and reminders
 
@@ -118,23 +124,26 @@ Page Working papers, under the check of the letters of the CRA (`year_lock_set`,
 | AC-16 | A folder of the Inbox without a file | Shown with 0 files | — | `k4_desk.test.mjs`, `clients.test.mjs` |
 | AC-17 | The CPA chooses the AI on Home | Shown there; the links lead to it only | A client sees no AI | `clients.test.mjs` |
 | AC-18 | A text with a complete UUID or SHA-256 | Accepted, whatever digits stand in it | A social insurance number beside it is still refused | `tests/test_wp12_log.py` |
+| AC-19 | An e-mail with the label of a company | Each attachment is one waiting file of that company's Inbox; without an attachment a PDF; once, also after a lost answer | A message without the label, or with the label of another company, is not opened; another Google account reads nothing | `k4_desk.test.mjs`, `tests/test_r1c_clients.py` |
+| AC-20 | An e-mail that cannot be read, or an attachment that is not accepted | Listed on the page Inbox with what is missing | The rest of the mailbox and the Inbox are read all the same | same; `clients.test.mjs` |
 
 ## 8. Go-live steps (only with the Owner's separate consent)
 
 1. Production runs `d27d071`, schema head 61 (deployed 2026-12-25 UTC). The upgrade is tenancy 0015 and banking 0048, then the Worker.
 2. Make the key pair for notifications and store it as the Worker secret `PUSH_KEY`.
-3. Paste the changed agent files `agent/k4/intake.js`, `agent/k4/desk.js` and `agent/k4/appsscript.json` in Apps Script, set the new release digest, and authorize the added permission to send e-mail (`script.send_mail`).
+3. Paste the changed agent files `agent/k4/intake.js`, `agent/k4/desk.js` and `agent/k4/appsscript.json` in Apps Script, set the new release digest, and authorize the two added permissions: to send e-mail (`script.send_mail`) and to read the mailbox (`gmail.readonly`, with the Gmail service of the manifest). Google shows a warning that the app is not verified, because the script is the Owner's own.
 4. Publishing status of the Google sign-in (P7). In the status Testing only listed test users can sign in, at most 100 ([Google](https://support.google.com/cloud/answer/15549945)). Either list each client as a test user or change the status to In production.
-5. Open the contact mailbox named in the foot of the page before the web app is shown to clients.
-6. Try installation and notification on one real iPhone and one real Samsung phone.
-7. Each client shares the Inbox folder with the Owner's account with the right to edit, so that reports can be placed in `99-From-CPA`.
-8. No test of the backup before the formal go-live (Owner, 2026-12-25).
+5. In Gmail, make the label `@Corp/Invoice/<company code>` for each company whose invoices arrive by e-mail, and if wanted a filter that puts it on.
+6. Open the contact mailbox named in the foot of the page before the web app is shown to clients.
+7. Try installation and notification on one real iPhone and one real Samsung phone.
+8. Each client shares the Inbox folder with the Owner's account with the right to edit, so that reports can be placed in `99-From-CPA`.
+9. No test of the backup before the formal go-live (Owner, 2026-12-25).
 
-Rollback: migration 0048 reverses while no client, to-do or decision exists. Afterwards the way back is the retained database branch, as for every update.
+Rollback: migration 0048 reverses while no client, to-do, decision or saved e-mail exists. Afterwards the way back is the retained database branch, as for every update.
 
 ## 9. Known limits
 
-1. Invoices are not read from a mailbox directly (P14); an e-mail saved as a file in the Inbox is read with its attachments.
+1. Only the mailbox of the Owner is read, not the mailbox of a client. The reading was tested against a stand-in of the Gmail service, not against Google. A link to an invoice inside an e-mail is not followed.
 2. A difference of a check does not become a to-do by itself (P9); the page offers the form beside it.
 3. The two versions of a tax form stay as files; no page shows them side by side (P10).
 4. A processed file that is changed in place is not read again; the client puts a new file. A native Google file can get a new version without a change of content and then waits again.

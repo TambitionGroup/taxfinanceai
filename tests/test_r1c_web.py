@@ -44,6 +44,15 @@ def page(tmp_path_factory, bootstrapped):
     found = [{"file_id": fid("in"), "revision": f"rev-{n}", "name": name, "folder": folder} for n, (name, folder) in enumerate(
         (("Synthetic lease.pdf", "2026/30-Expense-Invoice"), ("Synthetic bank June.pdf", "2026/10-Bank-Statement"), ("Synthetic notice.pdf", "2025/60-CRA"),
         ("Synthetic hours June.pdf", "2026/40-Payroll-Timesheets"), ("Synthetic receipt.pdf", "2026/30-Expense-Invoice")))]
+    # three of its e-mails: one was saved, of one an attachment was not accepted, one could not be read
+    mail = lambda step, **p: ok(ag(w, "agent_mail", {"company_id": bk.cid, "request_id": rid, "step": step, **p}, company=bk.cid, when=TODAY))  # noqa: E731
+    mail("FOUND", ids=["m1", "m2", "m3"])
+    mail("NEXT")
+    seen = {"received_at": "2026-06-03T15:00:00.000Z", "sender": "Synthetic Supplies <billing@synthetic.example>"}
+    mail("DONE", message={"id": "m1", **seen, "subject": "Synthetic receipt", "skipped": 0, "files": [found[4]["file_id"]]})
+    mail("DONE", message={"id": "m2", **seen, "subject": "Synthetic order", "skipped": 1, "files": [fid("in")]})
+    inst.sql("UPDATE tfai_mail_message SET tries = 3 WHERE message_id = 'm3'")
+    mail("DONE", message={"id": "m3", **seen, "subject": "Synthetic invoice 9", "code": "E-MAIL-READ"})
     ok(ag(w, "agent_intake_progress", {"company_id": bk.cid, "request_id": rid, "items": found, "run_state": "DONE",
                                            "folders": sorted({f["folder"] for f in found} | {"2026", "2025", "2026/25-Tax-Form", "2026/29-CRA-Report"})}, company=bk.cid, when=TODAY))
     r, owner = enter(w, inst.web_subject(bk.owner), "")

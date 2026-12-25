@@ -296,6 +296,40 @@ def test_every_decision_on_a_file_is_in_the_daily_log_of_the_company(cw, client)
     assert "january.csv" not in json.dumps(cpa(cw, b, "log_list"))
 
 
+# ---------------------------------------------------------------- 2b. the invoices that arrive by e-mail
+def test_the_agent_registers_each_labelled_message_once_and_never_for_another_company(cw, client):
+    a, b, inst = cw["cos"]["A"], cw["cos"]["B"], cw["inst"]
+    inst.call(a["owner"], "intake_request", company_id=a["cid"])
+    rid = str(inst.sql("SELECT id FROM tfai_intake_request WHERE company_id = %s AND state IN ('REQUESTED', 'RUNNING')", [a["cid"]])[0][0])
+    ok(ag(cw, "agent_run_requests", {}, when=cw["now"]))
+    step = lambda s, co=a, **p: ag(cw, "agent_mail", {"company_id": co["cid"], "request_id": rid, "step": s, **p}, company=co["cid"], when=cw["now"])  # noqa: E731
+    r = ok(step("START"))
+    assert (r["label"], r["folders"]["years"]) == ("@Corp/Invoice/A123", {}) and r["folders"]["name"] == "invoice-expense"
+    assert r["account"] == inst.sql("SELECT username FROM auth_user WHERE id = %s", [a["owner"]["id"]])[0][0]
+    assert ok(step("FOUND", ids=["m-1", "m-2", "m-1"]))["open"] == 2
+    assert ok(step("FOUND", ids=["m-1"]))["open"] == 2
+    assert ok(step("NEXT"))["messages"] == ["m-1", "m-2"] and ok(step("NEXT"))["messages"] == []  # not again within ten minutes
+    done = {"id": "m-1", "received_at": "2026-03-01T15:00:00.000Z", "sender": "A\n Shop <a@shop.example>", "subject": "x" * 400, "files": ["synthMailFile01"], "skipped": 0}
+    for bad in ({**done, "files": []}, {**done, "received_at": "yesterday"}, {**done, "id": "m 1"}, {**done, "skipped": -1}, {"id": "m-1"}, {"id": "m-1", "code": "no"}):
+        assert refused(step("DONE", message=bad)) == "E-AGENT-MALFORMED", bad
+    for bad in ({"step": "ELSE"}, {"step": "START", "ids": []}, {"step": "FOUND", "ids": ["x y"]}, {"step": "FOUND"}):
+        assert refused(step(**{"s": bad.pop("step"), **bad})) == "E-AGENT-MALFORMED", bad
+    assert refused(step("DONE", message={**done, "id": "m-9"})) == "E-MAIL-UNKNOWN"
+    assert ok(step("DONE", message=done))["state"] == "SAVED" and ok(step("DONE", message={**done, "files": ["another"]}))["state"] == "SAVED"
+    assert inst.sql("SELECT sender, length(subject), file_ids FROM tfai_mail_message WHERE message_id = 'm-1'") == [("A Shop <a@shop.example>", 200, ["synthMailFile01"])]
+    assert ok(step("DONE", message={"id": "m-2", "code": "E-MAIL-FOLDER"}))["state"] == "NEW"  # the Inbox is at fault, not the message
+    assert inst.sql("SELECT tries FROM tfai_mail_message WHERE message_id = 'm-2'") == [(0,)]
+    s = fresh(cw)
+    mail = did(use(cw, s, "inbox_list", a))["mail"]
+    assert (mail["code"], mail["saved"], mail["open"]) == ("E-MAIL-FOLDER", 1, [])
+    log = json.dumps(cpa(cw, a, "log_list"))
+    assert "An e-mail with the label of the company was saved in the Inbox: 1 file(s)." in log and "shop.example" not in log
+    # another company has its own label and none of this; its request is needed as well
+    assert refused(step("START", co=b)) in ("E-NOT-FOUND", "E-INTAKE-REQUEST", "E-INTAKE-REQUEST-STATE")
+    assert cpa(cw, b, "inbox_list")["mail"]["saved"] == 0
+    ok(progress(cw, a, rid, run_state="DONE"))
+
+
 # ---------------------------------------------------------------- 3. the to-dos
 def test_a_to_do_is_answered_by_the_client_and_closed_by_the_cpa_only(cw, client):
     a, b = cw["cos"]["A"], cw["cos"]["B"]

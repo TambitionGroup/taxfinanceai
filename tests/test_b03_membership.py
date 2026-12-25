@@ -164,7 +164,7 @@ def test_clean_install_security_catalog(fx):
                      "tfai_cpa_adjustment", "tfai_cpa_adjustment_state",
                      "tfai_client", "tfai_client_copy", "tfai_client_delivery", "tfai_client_mail", "tfai_client_share", "tfai_client_todo", "tfai_client_use",
                      "tfai_inbox_file", "tfai_invoice_mark", "tfai_ledger_mark", "tfai_push_device", "tfai_year_check",
-                     "tfai_inbox_folder", "tfai_office_area", "tfai_year_lock"}  # TFAI-DEC-R1C-001
+                     "tfai_inbox_folder", "tfai_office_area", "tfai_year_lock", "tfai_mail_message", "tfai_mail_box"}  # TFAI-DEC-R1C-001
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(

@@ -16,7 +16,8 @@ export const INTAKE_TOOLS = ['agent_roots', 'agent_run_requests', 'agent_intake_
   // WP-03 E (FU-3): the text of an agent CSV or TXT file, derived sources and containers
   'agent_parse_source', 'agent_derived_register', 'agent_container_close',
   'agent_setup',  // the set-up of a company (OD-080)
-  'agent_desk_next', 'agent_desk_ack'];  // WP-12: folders, log lines and reports for the Owner's Drive
+  'agent_desk_next', 'agent_desk_ack',  // WP-12: folders, log lines and reports for the Owner's Drive
+  'agent_mail'];  // the invoices that arrive by e-mail (TFAI-DEC-R1C-001)
 export const INTAKE_STATEMENT = 'SELECT tfai_bk.agent_intake($1, $2::jsonb, $3::jsonb, $4) AS r';
 const WAKE_STATEMENT = 'SELECT tfai_bk.intake_wake($1::jsonb, $2::uuid, $3) AS r';
 const DESK_STATEMENT = 'SELECT tfai_bk.desk_wake($1::jsonb, $2) AS r';
