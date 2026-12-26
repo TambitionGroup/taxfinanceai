@@ -567,7 +567,7 @@ def test_one_year_gives_the_same_reports_and_papers_from_the_outside_ledger_and_
     account = dict(inst.sql("SELECT DISTINCT ON (source_key) source_name, account_id::text FROM tfai_account_match WHERE company_id = %s ORDER BY source_key, version_no DESC", [cid]))
     with psycopg.connect(inst.super_url(), autocommit=False) as db:
         db.execute("SET LOCAL session_replication_role = replica")
-        db.execute("UPDATE tfai_book SET source = 'OWN' WHERE company_id = %s AND period_id = %s", [cid, w["year"]])
+        db.execute("UPDATE tfai_book SET source = 'OWN', reason = 'The books are kept here', set_by_id = %s WHERE company_id = %s AND period_id = %s", [bk.owner["id"], cid, w["year"]])
         db.commit()
     inst.sql("SELECT tfai_chart_open(%s, %s)", [cid, bk.owner["id"]])
     assert inst.sql("SELECT tfai_tax_tb(f.company_id, f) ->> 'state', tfai_report_gl_detail(f.company_id, 2026, f) FROM tfai_fiscal_period f WHERE f.id = %s", [w["year"]]) == [("NO_TRIAL_BALANCE", None)]

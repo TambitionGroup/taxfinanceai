@@ -29,6 +29,14 @@ BEGIN
   END LOOP;
 END
 $policy$;
+-- the server writes a list of values another way when its own text is read again; the text of b08_exceptions.sql gives the policy as it was
+ALTER POLICY exception_app_update ON public.tfai_exception
+  USING (company_id = (SELECT public.tfai_ctx_company_id()))
+  WITH CHECK (
+    company_id = (SELECT public.tfai_ctx_company_id())
+    AND (risk NOT IN ('HIGH', 'CRITICAL') OR (SELECT public.tfai_ctx_role()) = 'OWNER')
+    AND (resolved_by_id IS NULL OR resolved_by_id = (SELECT public.tfai_ctx_user_id()))
+  );
 DROP TRIGGER tfai_company_kind_guard ON public.tfai_company;
 DROP TRIGGER tfai_company_first_holder ON public.tfai_company;
 DROP TRIGGER tfai_membership_kind_guard ON public.tfai_membership;
