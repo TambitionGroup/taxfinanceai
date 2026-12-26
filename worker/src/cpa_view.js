@@ -77,7 +77,7 @@ function packageHtml(ctx, st) {
   const older = list.filter((k) => !last.includes(k));
   return `<section class="panel"><h2 id="package">Package for the CPA</h2>${st.blocked ? notice(BLOCKED[st.blocked] ?? words(st.blocked), 'warn') : ''}<p>All papers of the year with an index and ZIP files, written to 40-CPA-Worksheets in the company folder in Google Drive. You give it to the CPA; this system never sends anything.</p>`
     + `${last.map(one).join('')}${older.length ? `<details><summary>Earlier ones (${older.length})</summary>${older.map((k) => one(k, 1)).join('')}</details>` : ''}`
-    + (running ? '<p>The files appear within about half an hour. Load the page again to see them.</p>' : `<div class="row">${ctx.form('package', 'Prepare the CPA package', 'play')}${st.year_state === 'FINALIZED' ? ctx.form('archive', 'Archive this year', 'save', true) : ''}</div>`)
+    + (running ? `<p>The files appear within about half an hour. This page updates by itself.</p>${poll(`/app/c/${ctx.id}/cpa?end=${st.period_end ?? ''}`)}` : `<div class="row">${ctx.form('package', 'Prepare the CPA package', 'play')}${st.year_state === 'FINALIZED' ? ctx.form('archive', 'Archive this year', 'save', true) : ''}</div>`)
     + (st.year_state === 'FINALIZED' ? '' : '<p>The archive of the year opens when the year is finished on the page Settings.</p>') + '</section>';
 }
 

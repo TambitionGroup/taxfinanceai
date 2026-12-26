@@ -3,7 +3,7 @@
 // Below: the files, the comparison with the CPA's return and the letters of the CRA, and the working papers with their lines.
 // Under the letters of the CRA stands the lock of the year. K3 decides and calculates; the page only forwards. Nothing is filed.
 import { escapeHtml as e } from './util.js';
-import { icon, when, words } from './look.js';
+import { icon, poll, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
 import { checkHtml, checkRefusal } from './check_view.js';
 import { BLOCKED, comparedHtml } from './cpa_view.js';
@@ -61,7 +61,8 @@ export function papersHtml(r, papers, csrf, cid, { owner }) {
   const part = (k) => `<section class="panel"><h2 id="${k.toLowerCase()}">${PART[k].title}</h2><p>${PART[k].says}</p><form method="post" action="/app/papers/generate">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('part', k)}${hidden('fiscal_year', fy)}${hidden('end', end)}${twice ? hidden('period_end', end) : ''}`
     + `<p><button>${icon('play')}${PART[k].button}</button></p></form>${out?.ok ? filesHtml(out, k, twice ? `to ${end}` : '') : ''}</section>`;
   const stop = out?.blocked ? `<p class="notice warn">${e(BLOCKED[out.blocked] ?? checkRefusal({ code: out.blocked }))}</p>` : '';
-  return { status: 200, body: `${nav}${stop}${part('REPORTS')}${part('TAX')}<p class="hint">Both are also copied to the Inbox of the client, into the folder ${data('99-From-CPA')}. That folder is never read as an Inbox.</p>`
+  const wait = out?.ok && out.versions.some((v) => v.state === 'REQUESTED') ? poll(`/app/c/${cid}/workpapers?end=${end}`) : '';
+  return { status: 200, body: `${wait}${nav}${stop}${part('REPORTS')}${part('TAX')}<p class="hint">Both are also copied to the Inbox of the client, into the folder ${data('99-From-CPA')}. That folder is never read as an Inbox.</p>`
     + `${checkHtml('cra', check, csrf, cid, { fy, end, owner })}${lockHtml(lock?.ok ? lock.years.find((y) => y.period_end === end) : null, `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${hidden('end', end)}`)}${comparedHtml({ id, fy }, tax)}<h2 id="papers">Working papers with their lines</h2>${papers}` };
 }
 

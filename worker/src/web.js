@@ -6,7 +6,7 @@
 // checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
-import { LOOKS, frame, icon, lookAsset, money, notice, unknown, words } from './look.js';
+import { LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, unknown, words } from './look.js';
 import { AI, heroHtml, homeHtml, homeScript, matters, onlyAi, yearOf } from './home_view.js';
 import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
@@ -15,7 +15,7 @@ import { recordsLocation, refusalText, settingsPage, settingsScript, submitSetti
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { OPEN as RUNNING, intakeRefusal } from './inbox_view.js';
-import { acceptedHtml, backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage } from './files_view.js';
+import { backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage } from './files_view.js';
 import { answeredHtml, titleHtml, todoPost, todosHtml } from './todo_view.js';
 import { checkHtml, checkPost, checkQuery } from './check_view.js';
 import { ledgerHtml, ledgerPost, ledgerQuery } from './ledger_view.js';
@@ -138,7 +138,7 @@ async function firstCompany(call, live) {
 
 // The Home page of one company (UL-031, OD-110): what the tools answer, the matters in their order, the one asked for
 // (on) or the first, and the answer to a question ({ key, text })
-async function companyHome(call, c, csrf, { on, end, ask, foot, client, ai }) {
+async function companyHome(call, c, csrf, { on, end, ask, foot, client, ai, look }) {
   const company_id = c.company_id;
   const [n, st, ps, intake, wl, pay] = await Promise.all([waiting(call, company_id), call('settings_get', { company_id }),
     call('proposal_list', { company_id, status: 'PENDING_APPROVAL' }), call('intake_status', { company_id }), call('worklist', { company_id }),
@@ -170,7 +170,7 @@ async function companyHome(call, c, csrf, { on, end, ask, foot, client, ai }) {
   }
   const free = ask?.key === 'free';
   const q = { chips: CHIPS, ...(ask ? { free, asked: free ? ask.text : CHIPS.find(([k]) => k === ask.key)[1], answer: answer(ask.key, ask.text, { c, d, list, x }) } : {}) };
-  return { n, hero: heroHtml(c, d, list, current), body: homeHtml({ c, d, list, current, x, csrf, q, foot, ai }),
+  return { n, hero: heroHtml(c, d, list, current, undefined, look), body: homeHtml({ c, d, list, current, x, csrf, q, foot, ai }),
     headers: x.record?.ok ? { 'content-security-policy': CONFIRM_CSP } : {} };
 }
 
@@ -250,6 +250,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     // the installed application: manifest, icons, the device's worker and the page script (no company data)
     const own = deviceAsset(path, /^zh/i.test(url.searchParams.get('lang') ?? '') ? 'zh' : 'en');
     if (own) return own;
+  }
+  if (request.method === 'GET' && path === '/app/assets/page.js') {
+    // R-029: the reaction to a press, on every page (no company data)
+    return new Response(pageScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
   if (request.method === 'GET' && path === '/app/assets/settings.js') {
     // FU-11 item 0: the field rule check of the Settings view (the rule file and check code; no company data)
@@ -379,7 +384,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const foot = ctx.client ? '' : `<section>${archived ? `<h2>Archived companies</h2>${gone ? `<ul>${gone}</ul>` : '<p>No archived company.</p>'}` : ''}<p>${archived
         ? '<a href="/app/">Hide archived companies</a>' : '<a href="/app/?archived=1">Show archived companies</a>'}</p></section>`;
       if (!c) return html('Home', `${top}${ctx.client ? '<p>No company is open to this account. Please contact your CPA.</p>' : `<p>No company yet.</p><p><a class="button" href="/app/clients">${icon('company')}Add a company</a></p>`}${foot}`, status);
-      const home = await companyHome(call, c, csrf, { on: url.searchParams.get('on'), end: url.searchParams.get('end'), ask: note.ask, foot, client: ctx.client, ai });
+      const home = await companyHome(call, c, csrf, { on: url.searchParams.get('on'), end: url.searchParams.get('end'), ask: note.ask, foot, client: ctx.client, ai, look: lookOf(look) });
       ctx = { ...ctx, company: shown(c), counts: badges(home.n, ctx.client), hero: home.hero };
       return html('Home', top + home.body, status, home.headers);
     }
@@ -453,10 +458,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     // WP-03 (FU-11 item 0): Confirmation, Worklist and exceptions, Trace
     if (name === 'confirm') {
-      const q = filesQuery(url);
-      const [waits, done] = await Promise.all([call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }), call('processed_list', { company_id: cid, ...q })]);
-      const r = confirmListHtml(waits, cid);
-      return viewed('Confirmation', { ...r, body: r.body + acceptedHtml(done, cid, q) });
+      return viewed('Confirmation', confirmListHtml(await call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }), cid));
     }
     if (name === 'record') {
       const r = confirmRecordHtml(await call('extraction_get', { company_id: cid, record_id: id }), csrf, cid);

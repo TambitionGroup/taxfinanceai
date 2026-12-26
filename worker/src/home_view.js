@@ -66,7 +66,9 @@ const homeAt = (cid, key) => `/app/?company=${e(cid)}${key ? `&amp;on=${e(key)}`
 
 // ------------------------------------------------------------------------------------------------------ hero, windows
 const hourOf = (now) => Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: '2-digit', hourCycle: 'h23' }).format(now));
-export function greeting(now = new Date()) {
+export function greeting(now = new Date(), look = '3') {
+  if (look === '1') return 'Amen.';
+  if (look === '2') return 'Dear Sir or Madam,';
   const h = hourOf(now);
   return h < 5 || h >= 18 ? 'Good evening.' : h < 12 ? 'Good morning.' : 'Good afternoon.';
 }
@@ -86,10 +88,10 @@ export function windowsHtml(cid, list, current) {
 // the fiscal year the page is about: the open one, else the first of the list
 export const yearOf = (d) => d.years.find((y) => y.status === 'OPEN') ?? d.years[0];
 
-export function heroHtml(c, d, list, current, now) {
+export function heroHtml(c, d, list, current, now, look) {
   const year = yearOf(d);
   const n = list.filter((m) => m.mine !== false).length;
-  return { title: `<span>${greeting(now)} </span><span>${n ? `${n} ${plural(n, 'thing waits', 'things wait')} for you.` : 'Nothing waits for you.'}</span>`,
+  return { title: `<span>${greeting(now, look)} </span><span>${n ? `${n} ${plural(n, 'thing waits', 'things wait')} for you.` : 'Nothing waits for you.'}</span>`,
     html: `<p class="sub">${own(c.legal_name, 'b')} <span>${year ? `Year to ${e(year.end)}, ${e(words(year.status).toLowerCase())}.` : 'No fiscal year is set yet.'}</span> `
       + `<span>${d.night_backup ? `Last backup ${e(when(d.night_backup.completed_at))}.` : 'No backup yet.'}</span></p>${windowsHtml(c.company_id, list, current)}` };
 }
@@ -303,8 +305,6 @@ function bindHome() {
       }
     });
   }
-  document.addEventListener('submit', (ev) => { if (!ev.defaultPrevented) document.body.classList.add('busy'); });
-  document.defaultView.addEventListener('pageshow', () => document.body.classList.remove('busy'));
 }
 export function homeScript() {
   return `const __name = (f) => f;\n(${bindHome.toString()})();\n`;

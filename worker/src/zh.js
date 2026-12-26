@@ -209,7 +209,7 @@ export const ZH = {
   '{w1} It must also be unique among your companies.': '{w1}它在您的各家公司之间也不能重复。',
 
   // ---- the frame
-  'Home': '首页', 'Settings': '公司设置', 'Inbox': '收件箱', 'Confirmation': '核对确认', 'Worklist': '待办清单', 'Decisions': '决定', 'Workpapers': '工作底稿',
+  'Home': '首页', 'Loading': '正在打开', 'Search companies': '搜索公司', 'All': '全部', 'Settings': '公司设置', 'Inbox': '收件箱', 'Confirmation': '核对确认', 'Worklist': '待办清单', 'Decisions': '决定', 'Workpapers': '工作底稿',
   'Reset or archive': '重置或归档', 'Status': '状态', 'Style': '风格', 'Sign out': '退出', 'Menu': '菜单', 'Main pages': '常用页面', 'Language': '语言',
   'Temples, deep blue': '圣殿深蓝', 'Classical, walnut and gold': '古典胡桃金', 'Autumn town': '秋日小镇', '(archived, read-only)': '（已归档，只读）',
   'What waits next': '接下来做什么', 'Back': '返回', 'Cancel': '取消', 'Refresh': '刷新', 'Technical details': '技术细节',
@@ -236,7 +236,7 @@ export const ZH = {
   'Unknown decision.': '无法识别的决定。',
 
   // ---- Home: hero and windows
-  'Good morning.': '早上好。', 'Good afternoon.': '下午好。', 'Good evening.': '晚上好。', '{n1} thing waits for you.': '有 {n1} 件事等您。',
+  'Amen.': '阿门！', 'Dear Sir or Madam,': '敬启者：', 'Good morning.': '早上好。', 'Good afternoon.': '下午好。', 'Good evening.': '晚上好。', '{n1} thing waits for you.': '有 {n1} 件事等您。',
   '{n1} things wait for you.': '有 {n1} 件事等您。', 'Nothing waits for you.': '没有事等您处理。', 'Year to {d1}, {w1}.': '财年截至 {d1}，{w1}。',
   'No fiscal year is set yet.': '还没有设定财年。', 'Last backup {d1}.': '上次备份 {d1}。', 'No backup yet.': '还没有备份。',
   'Documents': '文件', 'Figures': '数字', '{n1} waits': '{n1} 件待办', '{n1} wait': '{n1} 件待办', 'All done': '都做好了',
@@ -1529,7 +1529,7 @@ export const ZH = {
   'No line of a filed or assessed return is entered.': '还没有输入已报或已评税申报表的数字。', 'Enter a line of the return': '输入申报表的一行', 'No trial balance': '没有试算表', 'Class {v1}': '第 {v1} 类', 'Class {n1}, {w1}': '第 {n1} 类，{w1}',
   'Open question': '待回答', 'Answers': '回答', 'Taxable income and tax': '应税收入和税额', 'On the return': '申报表上', 'Worked out here': '这里的计算', 'Ordered {d1}': '{d1} 下单', 'Not complete. Missing:': '不完整。缺少：', 'Part': '部分',
   'Paper': '底稿', 'Archive this year': '归档这一年', 'The CPA package is ordered. Every paper is written again where something changed.': 'CPA 资料包已下单。有变动的底稿都会重写。', 'The archive of the year is ordered.': '年度归档已下单。',
-  'The files appear within about half an hour. Load the page again to see them.': '文件大约半小时内出现。请重新打开此页查看。', 'It is being written already.': '已经在写了。', 'Line {n1}': '第 {n1} 行', 'Donations': '捐款',
+  'The files appear within about half an hour. This page updates by itself.': '文件大约半小时内出现。本页会自动更新。', 'It is being written already.': '已经在写了。', 'Line {n1}': '第 {n1} 行', 'Donations': '捐款',
   'Every paper that the year needs is in it.': '这一年需要的底稿都在里面。', 'No open point.': '没有待处理的事项。', 'Open points ({n1})': '待处理事项（{n1}）', 'Earlier ones ({n1})': '以前的（{n1}）', 'Papers ({n1})': '底稿（{n1}）',
   'Schedules that do not apply ({n1})': '不适用的附表（{n1}）', 'No line differs.': '没有不同的行。', 'Lines that agree ({n1})': '相符的行（{n1}）', 'Left to the CPA': '留给 CPA', 'debits': '借方', 'credits': '贷方', 'day {d1}': '日期 {d1}',
   'CPA': 'CPA', 'The settings have no fiscal year yet.': '设置中还没有财年。', 'Balance: owed, or refund with a minus': '余额：应付为正，退税为负', 'Grip': 'GRIP', 'Net result': '损益', 'Differs by': '差额', 'Written files': '已写文件',

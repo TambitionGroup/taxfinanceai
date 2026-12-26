@@ -4,7 +4,7 @@
 // Processed page lists the copies that carry the standard names; every report is made from these. A file of the client is
 // never changed, moved or deleted. K3 decides; the page only forwards.
 import { UUID_RE, escapeHtml as e } from './util.js';
-import { icon, when, words } from './look.js';
+import { icon, poll, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
 import { KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml } from './inbox_view.js';
 
@@ -31,13 +31,13 @@ export const openLink = (id, label) => (DRIVE_ID.test(id ?? '') ? `<a href="http
 const FOLDER = /^[^\u0000-\u001f\\]{1,400}$/;
 export function filesQuery(url) {
   const [year, folder, state] = ['year', 'folder', 'state'].map((k) => url.searchParams.get(k) ?? '');
-  return { ...(/^(none|2[01][0-9]{2})$/.test(year) ? { year } : {}), ...(FOLDER.test(folder) ? { folder } : {}), ...(Object.hasOwn(STATE, state) ? { state } : {}) };
+  return { ...(/^2[01][0-9]{2}$/.test(year) ? { year } : {}), ...(FOLDER.test(folder) ? { folder } : {}), ...(Object.hasOwn(STATE, state) ? { state } : {}) };
 }
 const query = (q) => { const s = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString(); return s ? `?${s}` : ''; };
 const pill = (href, label, on, plain = false) => (on ? `<strong class="pill"${plain ? ' translate="no"' : ''}>${label}</strong>` : `<a class="button quiet"${plain ? ' translate="no"' : ''} href="${href}">${label}</a>`);
 function yearsHtml(at, q, years) {
-  return `<p class="row" role="group" aria-label="Year">${pill(at({ ...q, year: '', folder: '' }), 'All years', !q.year)}${years.map((y) => pill(at({ ...q, year: String(y), folder: '' }), e(y), q.year === String(y), true)).join('')}`
-    + `${pill(at({ ...q, year: 'none', folder: '' }), 'No year', q.year === 'none')}</p>`;
+  return `<p class="row" role="group" aria-label="Year">${pill(at({ ...q, year: '', folder: '' }), 'All', !q.year)}${years.map((y) => pill(at({ ...q, year: String(y), folder: '' }), e(y), q.year === String(y), true)).join('')}`
+    + '</p>';
 }
 const count = (n) => `<span>${e(n)} ${Number(n) === 1 ? 'file' : 'files'}</span>`;
 const yearOf = (folder) => Number(folder.split('/').find((x) => /^(19|20)[0-9]{2}$/.test(x.trim())) ?? 0);
@@ -112,7 +112,7 @@ export function inboxPage(s, r, csrf, cid, q, { client = false } = {}) {
     + `${s.binding && !running ? form('/app/intake/request', '', n.TO_COPY ? 'Process the accepted files' : 'Read the Inbox again', n.TO_COPY ? 'play' : 'refresh', !n.TO_COPY) : ''}`
     + `${waits > 1 ? form('/app/inbox/decide', hidden('decision', 'ACCEPT') + hidden('all', 'true') + hidden('seen', r.files.filter((f) => f.state === 'WAITING').map((f) => `${f.file_id} ${f.revision}`).join(',')), 'Accept every file waiting here', 'yes', true) : ''}`
     + `${folderLink(r.folder_id, 'Open the Inbox in Google Drive')}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div>`
-    + '<p>Only accepted files are processed: each is copied to the folder Processed under its standard name and read into the database. The files in the Inbox stay as they are. New files are looked for each time you open this page.</p></section>';
+    + `${running ? poll(`/app/c/${cid}/inbox${query(q)}`) : ''}` + '<p>Only accepted files are processed: each is copied to the folder Processed under its standard name and read into the database. The files in the Inbox stay as they are. New files are looked for each time you open this page.</p></section>';
   const nav = `${yearsHtml(at, q, r.years)}<p class="row" role="group" aria-label="State">${FILTER.map(([k, t]) => pill(at({ ...q, state: k }), t, (q.state ?? '') === k)).join('')}</p>`
     + `${q.folder ? `<p class="row"><strong class="pill" translate="no">${e(q.folder)}</strong><a href="${at({ ...q, folder: '' })}">Show all folders</a></p>` : ''}`;
   const empty = q.state ? [] : (r.folders ?? []).filter((p) => !q.folder || p === q.folder || p.startsWith(`${q.folder}/`));
@@ -140,14 +140,6 @@ function recordsHtml(r, q, at) {
   const files = [...r.files, ...(r.made ?? []).map((f) => ({ ...f, made: true }))];
   return files.length ? foldersHtml(files, q, at, ['File', 'Original', 'Accepted', 'Processed'], row) : '<p>No processed file fits this selection.</p>';
 }
-// The section of the page Confirmation: everything that was accepted and copied, by year
-export function acceptedHtml(r, cid, q) {
-  if (!r.ok) return `<p>${e(filesRefusal(r))}</p>`;
-  const at = (x) => e(`/app/c/${cid}/confirm${query({ year: x.year, folder: x.folder })}#accepted`);
-  return `<h2 id="accepted">Accepted and processed</h2><p>These files were accepted by the CPA and copied to the folder Processed under their standard names. Only they are used for the tax return and the financial records.</p>`
-    + `${r.to_copy ? `<p>${e(r.to_copy)} accepted ${Number(r.to_copy) === 1 ? 'file waits' : 'files wait'} to be processed.</p>` : ''}${yearsHtml(at, q, r.years)}${recordsHtml(r, q, at)}`;
-}
-
 // The files of one kind on the page of that kind (Owner, 2026-12-25): the invoices or the timesheets in the Inbox, by year, with the
 // same choice as on the Inbox page. s: intake_status, r: inbox_list of that kind; done: also those that are processed already
 export function kindFilesHtml(s, r, csrf, cid, { back, title, says, none, done = false, keep = {} }) {

@@ -234,7 +234,7 @@ test('invoices and timesheets are accepted, sent back or rejected on their own p
   keep('zh-cpa-invoices', await cpa.page('invoices?year=2026', 200, 'zh'));
   keep('zh-cpa-payroll', await cpa.page('payroll?year=2026', 200, 'zh'));
   t = await cpa.page('confirm');
-  assert.ok(t.includes('Accepted and processed') && t.includes('accepted files wait to be processed.'));
+  assert.ok(!t.includes('Accepted and processed'), 'Confirmation lists only what needs an answer');
 });
 
 test('a year is locked only after the filed return and the reviewed notice', async () => {

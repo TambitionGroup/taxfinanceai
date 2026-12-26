@@ -1020,7 +1020,11 @@
   },
   "/app/assets/home.js": {
    "effect": "READ",
-   "note": "Static browser script of the Home page: copies the words for the AI assistant when the user presses Copy, and dims the page while a form is sent (no company data)"
+   "note": "Static browser script of the Home page: copies the words for the AI assistant when the user presses Copy (no company data)"
+  },
+  "/app/assets/page.js": {
+   "effect": "READ",
+   "note": "Next version step 2 (TFAI-DEC-NEXT-001): static browser script of every page: shows that a press is working, offers Refresh after 5 seconds, narrows a long company list and loads a waiting page again (no company data)"
   },
   "/app/assets/zh.js": {
    "effect": "READ",
@@ -1733,6 +1737,8 @@
     "./util.js: escapeHtml, e"
    ],
    "literals": [
+    "`/app/c/`",
+    "`/cpa?end=`",
     "`/cpa?end=`",
     "`/registers?year=`",
     "`/settings\">Look at the settings</a></p></section>`",
@@ -1872,7 +1878,7 @@
    "imports": [
     "./inbox_view.js: KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml",
     "./invoice_view.js: data, get, hidden",
-    "./look.js: icon, when, words",
+    "./look.js: icon, poll, when, words",
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
@@ -1889,7 +1895,7 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
-    "`/confirm`",
+    "`/inbox`",
     "`/inbox`",
     "`/inbox`",
     "`/processed\">`",
@@ -1898,7 +1904,7 @@
     "`<a translate=\"no\" href=\"https://drive.google.com/open?id=`"
    ],
    "names": {
-    "export": 13,
+    "export": 12,
     "import": 4,
     "query": 7,
     "searchParams": 2
@@ -2000,7 +2006,7 @@
     "`/settings`"
    ],
    "names": {
-    "addEventListener": 3,
+    "addEventListener": 1,
     "export": 23,
     "import": 8
    },
@@ -2149,6 +2155,7 @@
     "'/app/'",
     "'/app/'",
     "'/app/'",
+    "'/app/'",
     "'/app/device'",
     "'/app/status'",
     "/<\\/table>/",
@@ -2167,11 +2174,16 @@
     "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"`"
    ],
    "names": {
-    "export": 15,
-    "import": 6
+    "export": 17,
+    "import": 6,
+    "addEventListener": 4,
+    "pathname": 2
    },
    "outbound": [],
-   "path_reads": []
+   "path_reads": [
+    "=== win . location . pathname && to .",
+    "origin || ( to . pathname === win ."
+   ]
   },
   "mark_view.js": {
    "imports": [
@@ -2221,11 +2233,13 @@
     "./files_view.js: openLink",
     "./invoice_view.js: data, get, hidden",
     "./invoice_view.js: text",
-    "./look.js: icon, when, words",
+    "./look.js: icon, poll, when, words",
     "./util.js: escapeHtml, e"
    ],
    "literals": [
+    "`/app/c/`",
     "`/settings\">Open the settings</a></p></section>`",
+    "`/workpapers?end=`",
     "`/workpapers?end=`"
    ],
    "names": {
@@ -2543,7 +2557,7 @@
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
     "./device_view.js: deviceAsset, deviceHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
-    "./files_view.js: acceptedHtml, backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage",
+    "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage",
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost, gstQuery",
     "./home_view.js: AI, heroHtml, homeHtml, homeScript, matters, onlyAi, yearOf",
@@ -2553,7 +2567,7 @@
     "./lang.js: LANGS, formsScript, langOf, localize",
     "./ledger_view.js: ledgerHtml, ledgerPost, ledgerQuery",
     "./log_view.js: logHtml",
-    "./look.js: LOOKS, frame, icon, lookAsset, money, notice, unknown, words",
+    "./look.js: LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, unknown, words",
     "./mark_view.js: markPost, marksHtml, marksQuery",
     "./papers_view.js: lockPost, papersHtml, papersPost, papersQuery",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
