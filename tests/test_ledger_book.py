@@ -517,9 +517,9 @@ def told(w):
 
 
 def same(a, b):
-    assert a.keys() == b.keys(), a.keys() ^ b.keys()
-    for k in a:
-        assert a[k] == b[k], k
+    less = lambda x, y: [v for v in x if v not in y] if isinstance(x, list) and isinstance(y, list) else {k: v for k, v in x.items() if k not in y or y[k] != v} if isinstance(x, dict) and isinstance(y, dict) else x  # noqa: E731
+    other = {str(k): (less(a.get(k), b.get(k)), less(b.get(k), a.get(k))) for k in a.keys() | b.keys() if k not in a or k not in b or a[k] != b[k]}
+    assert not other, json.dumps(other, default=str)  # every difference at once: what only the first says, what only the second says
 
 
 # R-104, R-001 (14.5, 14.8)

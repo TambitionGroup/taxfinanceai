@@ -430,11 +430,13 @@ CREATE FUNCTION public.tfai_book_tb(p_company uuid, per public.tfai_fiscal_perio
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  WITH q AS MATERIALIZED (
+  WITH b AS MATERIALIZED (SELECT x.* FROM public.tfai_book_balance(p_company, per.id) x WHERE x.opening IS DISTINCT FROM 0 OR x.moved <> 0 OR x.adjusted <> 0),
+  -- entries of the CPA alone are no trial balance: they correct one, here as for a year of the outside ledger
+  q AS MATERIALIZED (
     SELECT coalesce(a.account, b.account) AS account, coalesce(a.name, b.account) AS name, coalesce(a.type, '') AS type, b.gifi_code AS gifi, b.opening IS NULL AS open, coalesce(b.opening, 0) + b.moved AS amount, b.adjusted,
            array_position('{ASSET,LIABILITY,EQUITY,INCOME,EXPENSE}'::text[], b.grp) AS n
-      FROM public.tfai_book_balance(p_company, per.id) b LEFT JOIN public.tfai_book_accounts(p_company) a ON a.account_id = b.account_id
-     WHERE b.opening IS DISTINCT FROM 0 OR b.moved <> 0 OR b.adjusted <> 0)
+      FROM b LEFT JOIN public.tfai_book_accounts(p_company) a ON a.account_id = b.account_id
+     WHERE EXISTS (SELECT 1 FROM b x WHERE x.opening IS DISTINCT FROM 0 OR x.moved <> 0))
   SELECT jsonb_build_object('state', CASE WHEN NOT EXISTS (SELECT 1 FROM q) THEN 'NO_TRIAL_BALANCE' WHEN per.end_date >= public.tfai_today() THEN 'YEAR_RUNNING' WHEN EXISTS (SELECT 1 FROM q WHERE q.open) THEN 'OPENING_OPEN' ELSE 'OK' END,
     'day', per.end_date, 'source_id', NULL, 'report_id', NULL, 'book', 'OWN',
     'rows', (SELECT coalesce(jsonb_agg(jsonb_build_object('account', q.account, 'name', q.name, 'type', q.type, 'gifi', q.gifi, 'basis', CASE WHEN q.gifi IS NOT NULL THEN 'CHART' END, 'debit', greatest(q.amount, 0), 'credit', greatest(-q.amount, 0),

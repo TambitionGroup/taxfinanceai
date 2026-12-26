@@ -68,7 +68,7 @@ Nothing of one relation counts in the other. In an own company that has a CPA, w
 
 **A ledger report over a closed and an open year** is taken for its open days; what was left out is listed with the reason.
 
-**Both sources give the same figures.** The trial balance, the general ledger, the monthly results, the schedules and calculation of the T2 draft, the registers and the comparison with the invoices read a year of either source. A test makes one invented year from both and compares every sheet to the cent.
+**Both sources give the same figures.** The trial balance, the general ledger, the monthly results, the schedules and calculation of the T2 draft, the registers and the comparison with the invoices read a year of either source. A test makes one invented year from both and compares every sheet to the cent. Entries of the CPA alone are no trial balance: a year without an entry of its own has none, from either source, and no tax is worked out from it.
 
 ## 4. Chart of accounts and the CRA codes (GIFI)
 
