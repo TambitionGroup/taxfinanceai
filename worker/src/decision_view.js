@@ -23,21 +23,46 @@ const json = (v) => `<pre>${e(JSON.stringify(v ?? null, null, 2))}</pre>`;
 
 const toolText = (t) => words(String(t).toUpperCase());
 
+// R-044: the decisions stand in four groups, each with the way to the page it comes from. The first name that fits counts.
+const GROUPS = [
+  [/^(invoice_)/, 'Figures', 'invoices', 'Invoices'],
+  [/^(payroll_|timesheet_|payslip_|employee_)/, 'Figures', 'payroll', 'Payroll'],
+  [/^(line_|match_|transfer_|classification_|reconciliation_|ledger_|statement_)/, 'Figures', 'ledger', 'Ledger Reports'],
+  [/^(coa_|cpa_|gst_|workpaper_|tax_)/, 'Tax', 'cpa', 'CPA'],
+  [/^(expected_|source_|extraction_|reference_|manual_)/, 'Documents', 'processed', 'Processed'],
+  [/./, 'Company data', 'settings', 'Settings'],
+];
+const groupOf = (tool) => GROUPS.find(([re]) => re.test(tool));
+const ORDER = ['Company data', 'Documents', 'Figures', 'Tax'];
+// R-046: several decisions of one kind are confirmed together; an invoice never is
+export const together = (tool) => !String(tool).startsWith('invoice_');
+
 export function decisionsHtml(r, cid, csrf) {
   if (!r.ok) return { status: 409, body: `<p>${e(decisionRefusal(r))}</p>` };
   const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
-  const rows = r.decisions.map((d) => `<section class="card"><h2>${e(toolText(d.tool))}</h2>`
+  const open = (d) => together(d.tool) && d.subject_current !== 'CHANGED';
+  const many = new Set(r.decisions.filter((d, i, all) => open(d) && all.some((x, j) => j !== i && open(x) && x.tool === d.tool)).map((d) => d.tool));
+  const card = (d) => `<section class="card"><h2>${e(toolText(d.tool))}</h2>`
     + `<p>Proposed ${e(when(d.proposed_at))} through ${e(words(d.proposed_via))}.`
     + `${d.subject_current === 'CHANGED' ? ' <strong class="rose">Its subject changed since: it can only be declined.</strong>' : ''}</p>`
-    + `<h3>What it will do</h3>${facts(d.preview) || '<p>See the technical details.</p>'}<h3>What was asked</h3>${facts(d.input)}`
+    + `<h3>What it will do</h3>${facts(d.preview) || '<p>See the technical details.</p>'}`
+    + `<p><a href="/app/c/${e(cid)}/${groupOf(d.tool)[2]}">Open the page ${groupOf(d.tool)[3]}</a></p>`
+    + (open(d) && many.has(d.tool) ? `<p><label><input type="checkbox" name="pick" value="${e(d.decision_id)}:${e(d.decision_sha256)}" form="together-${e(d.tool)}"> Mark to confirm together</label></p>` : '')
     + `<div class="row"><form method="post" action="/app/decision/confirm">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
     + `${hidden('decision_id', d.decision_id)}${hidden('decision_sha256', d.decision_sha256)}`
     + `<button${d.subject_current === 'CHANGED' ? ' disabled' : ''}>${icon('yes')}Confirm</button></form>`
     + `<form method="post" action="/app/decision/decline" class="row">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
     + `${hidden('decision_id', d.decision_id)}<label>Reason (optional) <input name="reason" maxlength="400"></label> `
     + `<button class="quiet">${icon('no')}Decline</button></form></div>`
-    + `<details><summary>Technical details</summary><h4>Tool</h4><p><code>${e(d.tool)}</code></p><h4>Request</h4>${json(d.input)}<h4>Bound to</h4>${json(d.subject)}`
-    + `<h4>Dry run</h4>${json(d.preview)}<p>Decision SHA-256 <code>${e(d.decision_sha256)}</code></p></details></section>`).join('');
+    + `<details><summary>Technical details</summary><h3>What was asked</h3>${facts(d.input)}<h4>Tool</h4><p><code>${e(d.tool)}</code></p><h4>Request</h4>${json(d.input)}<h4>Bound to</h4>${json(d.subject)}`
+    + `<h4>Dry run</h4>${json(d.preview)}<p>Decision SHA-256 <code>${e(d.decision_sha256)}</code></p></details></section>`;
+  const rows = ORDER.map((group) => {
+    const mine = r.decisions.filter((d) => groupOf(d.tool)[1] === group);
+    if (!mine.length) return '';
+    const bars = [...new Set(mine.map((d) => d.tool))].filter((t) => many.has(t)).map((t) => `<form method="post" action="/app/decision/together" id="together-${e(t)}" class="row">`
+      + `${hidden('csrf', csrf)}${hidden('company_id', cid)}<button>${icon('yes')}Confirm the marked ones</button> <span>${e(toolText(t))}</span></form>`).join('');
+    return `<p class="lead">${group}</p>${bars}${mine.map(card).join('')}`;
+  }).join('');
   return {
     status: 200,
     body: (rows || '<p>No decision waits for you.</p>')

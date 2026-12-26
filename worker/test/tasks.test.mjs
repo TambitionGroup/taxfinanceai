@@ -112,12 +112,12 @@ test('a package that an assistant wrote shows its changes and is taken over by t
   assert.match(said(await answer(await post('skill', { skill_version_id: FX.draft, delta_sha256: '0'.repeat(64) }), 409)), /it has changed meanwhile/);
   assert.equal((await post('send', {})).status, 404);
   t = await send(t, '/app/tasks/skill');
-  assert.equal(said(t), 'The package is tested and in use.');
+  assert.equal(said(t), 'The package is checked and in use.');
   assert.ok(!t.includes('An AI assistant wrote this version'));
   t = await open('tasks', 200, FX.b);
   assert.ok(t.includes('Not in use yet') && t.includes('No task is open.'));
   t = await send(t, '/app/tasks/packages');
-  assert.equal(said(t), 'The packages of this release are tested and in use.');
+  assert.equal(said(t), 'The packages of this release are checked and in use.');
   assert.ok(!t.includes('Not in use yet'));
 });
 

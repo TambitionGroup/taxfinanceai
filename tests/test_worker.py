@@ -140,3 +140,9 @@ def test_the_two_languages_of_the_web_views(node_env):
     """OD-072, OD-077, OD-110: English or Chinese, never mixed; every form message and every character has its Chinese"""
     out = run_node(node_env, "test/lang.test.mjs")
     assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 17" in out, out[-2000:]
+
+
+def test_no_text_of_the_pages_is_a_word_of_trial_or_construction(node_env):
+    """R-036: the register of the texts holds none of the forbidden words, in either language"""
+    out = run_node(node_env, "test/wording.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 1" in out, out[-2000:]

@@ -423,6 +423,7 @@ export const ZH = {
   '{n1} settings field is missing': '公司设置还缺 {n1} 栏', '{n1} settings fields are missing': '公司设置还缺 {n1} 栏', 'A high or critical exception blocks only the results that depend on it. Ask your AI assistant to resolve one.': '高风险或严重的问题只会阻止与它有关的结果。请让您的 AI 助手来解决。',
 
   // ---- the Decisions page
+  'Company data': '公司资料', 'Mark to confirm together': '勾选后一起确认', 'Confirm the marked ones': '确认所勾选的', 'Mark at least one decision.': '请至少勾选一项决定。', 'Open the page Ledger Reports': '打开账本报表页面', 'Open the page Payroll': '打开工资页面', 'Open the page Processed': '打开已处理页面', 'Open the page Settings': '打开设置页面', 'Confirmed: {n1}.': '已确认 {n1} 项。', 'Confirmed: {n1}. The next one was not confirmed: {w1}.': '已确认 {n1} 项。下一项没有确认：{w1}。',
   'Proposed {d1} through {w1}.': '{d1} 由{w1}提出。', 'Its subject changed since: it can only be declined.': '它所涉及的内容后来变了，只能谢绝。', 'What it will do': '会做什么', 'What was asked': '要求的内容', 'See the technical details.': '见技术细节。', 'Reason (optional)': '理由（可不填）', 'Decline': '谢绝', 'Tool': '工具', 'Request': '请求内容', 'Bound to': '绑定对象', 'Dry run': '试运行', 'Decision SHA-256': '决定 SHA-256',
   'No decision waits for you.': '没有决定等您。', 'Your AI assistant proposes these; only you decide them, here. Each one runs exactly as previewed.': '这些由您的 AI 助手提出，只有您能在这里决定。每一个都会完全按预览执行。', 'what this decision is about changed after it was proposed; ask your AI assistant to propose it again': '提出之后内容已改变；请让您的 AI 助手重新提出',
   'the decision shown is not the one recorded; open Decisions again': '显示的决定与记录的不同，请重新打开“决定”页', 'the decision was already confirmed or declined': '这个决定已确认或谢绝过', 'The decision is confirmed and done.': '决定已确认并执行。', 'The decision was not confirmed: {w1}.': '决定没有确认：{w1}。', 'The decision is declined; nothing was done.': '决定已谢绝，什么都没有做。', 'Not declined: {w1}.': '没有谢绝：{w1}。',
@@ -1542,10 +1543,10 @@ export const ZH = {
   'No task is open. Ask your AI assistant to begin one, for example to reconcile a month.': '没有进行中的任务。请让 AI 助手开始一个，例如对账某个月。', 'Reconcile a month': '月度对账', 'Take in bills and receipts': '录入账单和收据',
   'Take in bank and card statements': '录入银行和信用卡对账单', 'Work out a payroll': '计算工资', 'Prepare the year for the CPA': '为 CPA 准备年度资料', 'How the assistants work': '助手的工作方法', 'In use': '使用中', 'In use: version {n1}': '使用中：第 {n1} 版',
   'Not in use yet': '还没有使用', 'Replaced': '已被取代', 'What the assistant is told': '给助手的说明', 'version {n1}': '第 {n1} 版', 'Version {n1}': '第 {n1} 版',
-  'An AI assistant wrote this version. It is used only after you put it into use.': '这一版由 AI 助手编写。您启用后才会使用。', 'Tools added': '增加的工具', 'Tools taken away': '减少的工具', 'Limits': '限额', 'Test it and put it into use': '测试并启用',
-  'Test them and put them into use': '测试并全部启用', '{n1} packages of this release are not in use. An AI assistant can begin a task only with a package in use.': '本版本有 {n1} 个工作方法还没有启用。AI 助手只能用已启用的方法开始任务。',
-  'The package is tested and in use.': '工作方法已测试并启用。', 'The packages of this release are tested and in use.': '本版本的工作方法已测试并启用。', 'Your instructions': '您的指令',
-  'Every AI assistant gets these lines. They come from your temporary requirements; tell an assistant to add or end one. They give no permission.': '每个 AI 助手都会收到这些指令。它们来自您的临时需求；要增加或结束一条，告诉助手即可。指令不授予任何权限。',
+  'An AI assistant wrote this version. It is used only after you put it into use.': '这一版由 AI 助手编写。您启用后才会使用。', 'Tools added': '增加的工具', 'Tools taken away': '减少的工具', 'Limits': '限额', 'Check it and put it into use': '检查并启用',
+  'Check them and put them into use': '检查并全部启用', '{n1} packages of this release are not in use. An AI assistant can begin a task only with a package in use.': '本版本有 {n1} 个工作方法还没有启用。AI 助手只能用已启用的方法开始任务。',
+  'The package is checked and in use.': '工作方法已检查并启用。', 'The packages of this release are checked and in use.': '本版本的工作方法已检查并启用。', 'Your instructions': '您的指令',
+  'Every AI assistant gets these lines. They come from the requirements you gave; tell an assistant to add or end one. They give no permission.': '每个 AI 助手都会收到这些指令。它们来自您提出的要求；要增加或结束一条，告诉助手即可。指令不授予任何权限。',
   'Unconfirmed': '未确认', 'Most writing calls': '写入次数上限', 'Most minutes': '分钟上限', 'Most further attempts': '再次尝试次数上限', 'What you want': '您的要求', 'For': '适用于', 'All companies': '所有公司', 'This company': '本公司', 'No line is active.': '没有生效的指令。', 'AI task waits for you': '个 AI 任务等您处理', '{n1} AI task waits for you': '{n1} 个 AI 任务等您处理',
   '{n1} AI tasks wait for you': '{n1} 个 AI 任务等您处理', 'All tasks': '全部任务', 'Stop this task': '停止这个任务', 'Stop it': '停止', 'Your answers': '您的回答', 'period': '期间',
   'A document, a rule or the package of this task has changed since it began, so nothing more can be recorded in it. Ask your AI assistant to go on with the new ones.': '任务开始后，它用的文件、规则或工作方法有变动，不能再往里记录。请让 AI 助手按新的继续。',
@@ -1559,7 +1560,7 @@ export const ZH = {
   'It is recorded how the step ended.': '步骤的结果已记录。', 'The task is stopped. What it made stays, and nothing more is written for it.': '任务已停止。它建立的内容保留，不会再为它写入。', 'its time ran out': '时间用完',
   'it has changed meanwhile; look at it again': '期间有变动，请重新查看', 'it is stopped': '它已停止', 'it is finished': '它已完成', 'it has not started': '它还没有开始', 'it is in work': '它正在进行', 'every further attempt is used up': '再次尝试的次数已用完',
   'its number of calls is used up': '调用次数已用完', 'this is not possible with the task as it is now': '任务目前的状态不允许这样做', 'the task waits for your answer': '任务在等您回答', 'the limit of the task is reached': '任务已到限额',
-  'the test of this package failed': '这个工作方法的测试没有通过', 'this is done already': '已经做过了', 'how this step ended is recorded already': '这一步的结果已经记录过', 'choose how the step ended': '请选择这一步的结果', 'write it in a few words': '请简短写明',
+  'the check of this package failed': '这个工作方法的检查没有通过', 'this is done already': '已经做过了', 'how this step ended is recorded already': '这一步的结果已经记录过', 'choose how the step ended': '请选择这一步的结果', 'write it in a few words': '请简短写明',
   'answer': '回答', 'result': '结果',
   // OD-115: the six areas of one fiscal year on Home (areas_view.js)
   'The work of one fiscal year': '一个财年的工作', 'Every button here works for this fiscal year. You can press it again after a change.': '这里每个按钮都只处理这个财年。资料有变动后可以再按。',
@@ -1807,7 +1808,7 @@ export const ZH = {
   'The unchanged pay slip in the timesheet folder of the Inbox is enough. For another one, such as a signed scan, put it in the same folder, process the Inbox, and enter its figures here.': '把原样的工资单放回收件箱的工时表文件夹即可。如果是另一份（例如签名扫描件），请放进同一文件夹，处理收件箱，再在这里填写数字。',
   'The entry is proposed with the account names of your ledger, approved on the page Decisions, and made in the ledger by hand.': '分录按您账本里的科目名称提出，在决定页面批准，再由人手记入账本。', 'For example 1250.00': '例如 1250.00',
   // reset, readings
-  'This applies to this company only.': '只影响这家公司。', 'The backup is verified by a test restore.': '备份会通过试恢复来核验。', 'The reset log keeps every step of the request.': '重置记录会保留请求的每一步。', 'The state of the backups is not available now.': '现在无法显示备份状态。',
+  'This applies to this company only.': '只影响这家公司。', 'The backup is verified by a trial restore.': '备份会通过试恢复来核验。', 'The reset log keeps every step of the request.': '重置记录会保留请求的每一步。', 'The state of the backups is not available now.': '现在无法显示备份状态。',
   'Type the code of the company to confirm the deletion:': '请输入公司代码以确认删除：', 'Type the legal name of the company exactly:': '请准确输入公司的法定名称：', 'A check of the statement: it is cleared only by a statement that agrees': '对账单的检查项：只有对账单核对一致才能解除',
   'A high or critical exception blocks only the results that depend on it.': '高风险或严重的问题只影响依赖它的结果。', 'No page named': '没有注明页码', 'Recorded as a defect of the document. It stays open.': '已记为文件缺陷，仍未解决。',
   // settings
@@ -1849,7 +1850,7 @@ export const ZH = {
   'the file changed after this page was opened; look at it again': '打开本页后文件有变动，请重新查看', 'the file is processed already; its copy is on the page Processed': '文件已处理，副本在已处理页面', 'a processed file was changed in place; ask for a new file under another name': '已处理的文件被直接改动；请让客户用新文件名重新提交',
   'write it in at most 400 characters': '最多填写 400 个字符', 'the file is no longer in the Inbox': '文件已不在收件箱', 'the file is not in a state that allows it': '文件目前的状态不允许这样做', 'this is not the link of a folder in Google Drive': '这不是 Google Drive 文件夹的链接',
   'the system is being updated; try again in a few minutes': '系统正在更新，请过几分钟再试', 'Rejected, does not count': '已拒绝，不计入', 
-  'backed up; waiting for the test restore of the backup': '已备份，等待试恢复', 'the backup is verified; waiting for your second confirmation': '备份已核验，等待您第二次确认', 'what you typed is not exactly the text asked for': '输入的内容与要求的不完全一致', 'the backup is not verified yet': '备份还没有核验',
+  'backed up; waiting for the trial restore of the backup': '已备份，等待试恢复', 'the backup is verified; waiting for your second confirmation': '备份已核验，等待您第二次确认', 'what you typed is not exactly the text asked for': '输入的内容与要求的不完全一致', 'the backup is not verified yet': '备份还没有核验',
   'the 15 minutes for the confirmation are over; look at the preview again': '15 分钟的确认时间已过，请重新查看预览', 'the preview has changed; look at it again': '预览有变动，请重新查看', 'the data of the company changed after the backup': '备份后公司资料有变动', 'this request has already ended': '这个请求已经结束', 'a request is open already': '已有一个请求在进行',
   'Province': '省份', 'CCPC all year': '全年为 CCPC', 'GST/HST since': 'GST/HST 登记日期', 'GST/HST period': 'GST/HST 申报期', 'GST/HST instalments': 'GST/HST 分期预缴', 'Year-end month': '年结月份', 'The province of the head office. It decides the GST/HST rate.': '总部所在省份，决定 GST/HST 税率。',
   'A Canadian-controlled private corporation during the whole tax year.': '在整个税务年度内都是加拿大控股私人公司。', 'Line 360 of the T2 return of the year before; for associated corporations the total of the group.': '上年 T2 报税表第 360 行；有关联公司的填集团合计。',
@@ -1883,7 +1884,7 @@ export const ZH = {
   '{n1} files': '{n1} 份文件',
   '{n1} waiting': '{n1} 份待审核',
   'A new account is read from its first statement and proposed here; it is confirmed with the settings.': '新账户从它的第一份对账单读出，在这里列为建议，随公司设置一起确认。',
-  'The request needs a sign-in of the last five minutes. The company takes no changes from the request until it ends. The next nightly backup is verified by a test restore; then you see what will be cleared and confirm a second time by typing the code or the legal name of the company.': '提出请求需要五分钟内登录过。从提出请求到结束，这家公司不接受任何改动。下一次夜间备份经试恢复核验后，您会看到将要清除的内容，并输入公司代码或公司法定名称作第二次确认。',
+  'The request needs a sign-in of the last five minutes. The company takes no changes from the request until it ends. The next nightly backup is verified by a trial restore; then you see what will be cleared and confirm a second time by typing the code or the legal name of the company.': '提出请求需要五分钟内登录过。从提出请求到结束，这家公司不接受任何改动。下一次夜间备份经试恢复核验后，您会看到将要清除的内容，并输入公司代码或公司法定名称作第二次确认。',
   'One address for one company; empty: no client account': '一家公司一个地址；留空表示没有客户账号',
   'This connects the automation agent, finds the Inbox and Processed folders of the company in Google Drive and creates the ones that are missing. No folder is renamed, moved or deleted.': '这一步会连接自动代理程序，在 Google Drive 中找到公司的 Inbox 和 Processed 文件夹，并建立缺少的文件夹。不会改名、移动或删除任何文件夹。',
 };

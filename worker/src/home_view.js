@@ -105,7 +105,8 @@ export const turn = (say, body = '', id = '') => `<section class="turn"${id ? ` 
 // The AI host of the CPA (Owner, 2026-12-25): chosen on the Home page, kept in this browser; every text for the AI then leads to it.
 // The hosts are signed in with the CPA's own Google account. A client has none.
 export const AI = { claude: 'Claude', chatgpt: 'ChatGPT' };
-export const aiHtml = (ai, csrf) => `<section class="ai"><h2>Your AI assistant</h2><p>${ai ? `<span>In use</span>: <strong translate="no">${AI[ai]}</strong>` : 'Choose the AI assistant that works with your records.'}</p><form method="post" action="/app/ai" class="row">${hidden('csrf', csrf)}`
+const AI_SITE = { claude: 'https://claude.ai/new', chatgpt: 'https://chatgpt.com/' };  // R-040: the site alone, no company data in the address
+export const aiHtml = (ai, csrf) => `<section class="ai"><h2>Your AI assistant</h2><p>${ai ? `<span>In use</span>: <a href="${AI_SITE[ai]}" target="_blank" rel="noopener noreferrer" translate="no"><strong>${AI[ai]}</strong></a>` : 'Choose the AI assistant that works with your records.'}</p><form method="post" action="/app/ai" class="row">${hidden('csrf', csrf)}`
   + `${Object.entries(AI).map(([k, n]) => `<button name="ai" value="${k}" translate="no" aria-pressed="${k === ai}"${k === ai ? '' : ' class="quiet"'}>${k === ai ? icon('yes') : ''}${n}</button>`).join('')}</form><p class="hint">It works in its own application, connected to TaxFinanceAI with your Google account.</p></section>`;
 export const onlyAi = (html, ai) => (Object.hasOwn(AI, ai ?? '') ? html.replace(/<a class="button quiet" data-ai="([a-z]+)"[^>]*>[^<]*<\/a>/g, (a, k) => (k === ai ? a : '')) : html);
 

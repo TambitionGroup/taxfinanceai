@@ -13,7 +13,7 @@ const STEP = { PENDING: 'Announced, not reported yet', DONE: 'Done', FAILED: 'Fa
 const SKILL = { STATEMENT_INTAKE_V1: 'Take in bank and card statements', DOCUMENT_INTAKE_V1: 'Take in bills and receipts', RECONCILE_MONTH_V1: 'Reconcile a month', PAYROLL_RUN_V1: 'Work out a payroll', YEAR_END_CPA_V1: 'Prepare the year for the CPA' };
 const VERSION = { DRAFT: 'Draft', ACTIVE: 'In use', RETIRED: 'Replaced' };
 const REASON = { TIMED_OUT: 'its time ran out', VERSION: 'it has changed meanwhile; look at it again', CANCELLED: 'it is stopped', DONE: 'it is finished', OPEN: 'it has not started', RUNNING: 'it is in work', RETRIES: 'every further attempt is used up', CALLS: 'its number of calls is used up' };
-const CODES = { 'E-TASK-STALE': 'this is not possible with the task as it is now', 'E-TASK-WAITING': 'the task waits for your answer', 'E-BUDGET': 'the limit of the task is reached', 'E-SKILL-TEST': 'the test of this package failed',
+const CODES = { 'E-TASK-STALE': 'this is not possible with the task as it is now', 'E-TASK-WAITING': 'the task waits for your answer', 'E-BUDGET': 'the limit of the task is reached', 'E-SKILL-TEST': 'the check of this package failed',
   'E-VER-STALE': 'it has changed meanwhile; look at it again', 'E-STATE-TRANSITION': 'this is done already', 'E-OPERATION-STATE': 'how this step ended is recorded already', 'E-INPUT-STATE': 'choose how the step ended', 'E-NOT-FOUND': 'this is not there',
   'E-INPUT-TEXT': 'write it in a few words' };
 const FIELD = { answer: 'answer', evidence: 'what you looked at', reason: 'reason', result: 'result' };
@@ -95,16 +95,16 @@ function skillsHtml(ctx, skills, templates, deltas) {
     return `<section class="card"><h3>${skillName(s.skill_key)}, <span>version ${e(s.version_no)}</span></h3><p>An AI assistant wrote this version. It is used only after you put it into use.</p><ul>`
       + `${part('Tools added', gone(a?.tools, s.spec.tools))}${part('Tools taken away', gone(s.spec.tools, a?.tools))}${limits(s.spec.budget ?? {})}</ul>`
       + `<details${a?.instructions === s.spec.instructions ? '' : ' open'}><summary>What the assistant is told</summary><p translate="no">${e(s.spec.instructions)}</p></details>`
-      + `${ctx.form('skill', `${hidden('skill_version_id', s.skill_version_id)}${hidden('delta_sha256', deltas[s.skill_version_id])}`, 'Test it and put it into use', 'yes', true)}</section>`;
+      + `${ctx.form('skill', `${hidden('skill_version_id', s.skill_version_id)}${hidden('delta_sha256', deltas[s.skill_version_id])}`, 'Check it and put it into use', 'yes', true)}</section>`;
   };
   return `<h2 id="packages">How the assistants work</h2>${table(['Kind of work', 'State', ''], packs.map(row))}`
-    + (missing.length ? `<p>${missing.length} packages of this release are not in use. An AI assistant can begin a task only with a package in use.</p>${ctx.form('packages', '', 'Test them and put them into use', 'yes')}` : '')
+    + (missing.length ? `<p>${missing.length} packages of this release are not in use. An AI assistant can begin a task only with a package in use.</p>${ctx.form('packages', '', 'Check them and put them into use', 'yes')}` : '')
     + drafts.map(draft).join('');
 }
 
 function linesHtml(st) {
   const lines = st.lines ?? [];
-  return `<h2 id="instructions">Your instructions</h2><p>Every AI assistant gets these lines. They come from your temporary requirements; tell an assistant to add or end one. They give no permission.</p><p><span>Version ${e(st.version)}</span></p>`
+  return `<h2 id="instructions">Your instructions</h2><p>Every AI assistant gets these lines. They come from the requirements you gave; tell an assistant to add or end one. They give no permission.</p><p><span>Version ${e(st.version)}</span></p>`
     + (lines.length ? table(['Number', 'What you want', 'For'], lines.map((l) => `<tr>${td(e(l.requirement_no))}${td(data(l.text))}${td(says(l.scope === 'ALL_COMPANIES' ? 'All companies' : 'This company'))}</tr>`)) : '<p>No line is active.</p>');
 }
 
@@ -139,7 +139,7 @@ const ACTIONS = {
   restart: (f) => ({ tool: 'task_restart', input: task(f), say: (r) => `The task is open again. Tell your AI assistant: go on with task ${r.task_no}.` }),
   stop: (f) => ({ tool: 'task_cancel', input: { ...task(f), ...some(f, 'reason') }, say: () => 'The task is stopped. What it made stays, and nothing more is written for it.' }),
   step: (f) => ({ tool: 'task_operation', input: { task_id: get(f, 'task_id'), key: get(f, 'key'), state: get(f, 'state') || 'NONE', evidence: get(f, 'evidence') }, say: () => 'It is recorded how the step ended.' }),
-  packages: () => ({ tool: 'skill_release_activate', input: {}, say: () => 'The packages of this release are tested and in use.' }),
+  packages: () => ({ tool: 'skill_release_activate', input: {}, say: () => 'The packages of this release are checked and in use.' }),
 };
 
 // One form of the page. deps: { call(tool, input) } -> { view, text, ok }
@@ -150,7 +150,7 @@ export async function tasksPost(action, form, cid, { call }) {
     const skill = { company_id: cid, skill_version_id: get(form, 'skill_version_id') };
     const t = await call('skill_test', skill);
     const r = t.ok && t.passed ? await call('skill_activate', { ...skill, delta_sha256: get(form, 'delta_sha256') }) : t.ok ? { code: 'E-SKILL-TEST' } : t;
-    return { view, ok: r.ok === true, text: r.ok ? 'The package is tested and in use.' : `Not done: ${taskRefusal(r)}.` };
+    return { view, ok: r.ok === true, text: r.ok ? 'The package is checked and in use.' : `Not done: ${taskRefusal(r)}.` };
   }
   if (!Object.hasOwn(ACTIONS, action)) return null;
   const a = ACTIONS[action](form);

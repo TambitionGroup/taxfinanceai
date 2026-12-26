@@ -986,6 +986,10 @@
    "effect": "DECISION",
    "note": "decision_confirm (R1B-REV-012): the user confirms one pending decision with the hash shown; K3 re-checks its subject (E-DECISION-STALE) and runs the tool in the user's channel"
   },
+  "/app/decision/together": {
+   "effect": "DECISION",
+   "note": "decision_confirm (R-046): each decision the user marked is confirmed on its own with the hash that was shown; invoice decisions are refused"
+  },
   "/app/decision/decline": {
    "effect": "DECISION",
    "note": "decision_decline (R1B-REV-012): the user declines one pending decision; nothing is done"
@@ -1779,9 +1783,11 @@
     "./look.js: facts, icon, unknown, when, words",
     "./util.js: escapeHtml, e"
    ],
-   "literals": [],
+   "literals": [
+     "`/`"
+    ],
    "names": {
-    "export": 3,
+    "export": 4,
     "import": 2
    },
    "outbound": [],
@@ -1981,6 +1987,8 @@
     "'/app/settings/confirm'",
     "'<a class=\"button quiet\" data-ai=\"chatgpt\" href=\"https://chatgpt.com/\" target=\"_blank\" rel=\"noopener noreferrer\" translate=\"no\">ChatGPT</a></div></div>'",
     "'<a class=\"button quiet\" data-ai=\"claude\" href=\"https://claude.ai/new\" target=\"_blank\" rel=\"noopener noreferrer\" translate=\"no\">Claude</a>'",
+    "'https://chatgpt.com/'",
+    "'https://claude.ai/new'",
     "/<a class=\"button quiet\" data-ai=\"([a-z]+)\"[^>]*>[^<]*<\\/a>/",
     "`/F-060`",
     "`/`",
@@ -2554,7 +2562,7 @@
     "./client_view.js: clientsHtml, clientsPost",
     "./costs_view.js: costsHtml, costsPost, costsQuery",
     "./cpa_view.js: cpaHtml, cpaPost, cpaQuery",
-    "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml",
+    "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml, together",
     "./device_view.js: deviceAsset, deviceHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage",

@@ -36,7 +36,7 @@ import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
 import { calendarHtml, calendarPost } from './calendar_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
 import { payrollHtml, payrollPost, periodHtml } from './payroll_view.js';
-import { decisionInput, decisionRefusal, decisionsHtml } from './decision_view.js';
+import { decisionInput, decisionRefusal, decisionsHtml, together } from './decision_view.js';
 import { wakeRequestOf } from './intake.js';
 
 const COOKIE = '__Host-tfai_s';
@@ -716,6 +716,21 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
           : 'The value is rejected. The document must be read again.');
     }
     // R1B-REV-012: the Decisions view's buttons; each is the K3 tool of the web channel, which decides
+    // R-046: the marked decisions, each confirmed on its own with the hash that was shown; invoices are never among them
+    if (path === '/app/decision/together') {
+      const picked = form.getAll('pick').map((x) => String(x).split(':'));
+      const list = await call('decision_list', { company_id: cid });
+      if (!list.ok) return refused(at('decisions'), `The decision was not confirmed: ${decisionRefusal(list)}.`);
+      const allowed = new Set(list.decisions.filter((d) => together(d.tool)).map((d) => d.decision_id));
+      if (!picked.length || picked.some(([id]) => !allowed.has(id))) return refused(at('decisions'), 'Mark at least one decision.');
+      let n = 0;
+      for (const [id, sha] of picked) {
+        const r = await call('decision_confirm', { company_id: cid, decision_id: id, decision_sha256: String(sha ?? '') });
+        if (!r.ok) return refused(at('decisions'), `Confirmed: ${n}. The next one was not confirmed: ${decisionRefusal(r)}.`);
+        n += 1;
+      }
+      return done(at('decisions'), `Confirmed: ${n}.`);
+    }
     if (path === '/app/decision/confirm' || path === '/app/decision/decline') {
       const d = decisionInput(form);
       if (d.refused) return refused(at('decisions'), unknown(d.refused), 400);
