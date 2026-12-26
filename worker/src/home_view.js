@@ -9,6 +9,7 @@ import { confirmRecordHtml } from './review_view.js';
 import { days, deadlineName } from './calendar_view.js';
 import { openHtml as payrollSteps } from './payroll_view.js';
 import { icon, money, when, words } from './look.js';
+import { yearName } from './years.js';
 import { escapeHtml as e } from './util.js';
 
 export const plural = (n, one, many) => (n === 1 ? one : many);
@@ -74,7 +75,7 @@ export function greeting(now = new Date(), look = '3') {
 }
 
 // R-038: where the items of a matter are. A matter that is answered on the Home page itself stays there.
-const PLACE = { start: 'settings', fields: 'settings', settings: 'settings', agent: 'inbox', due: 'calendar', inbox: 'inbox?state=WAITING', unread: 'inbox',
+const PLACE = { start: 'settings', fields: 'settings', settings: 'settings', agent: 'inbox', due: 'calendar', inbox: 'inbox?state=WAITING&amp;year=all', unread: 'inbox',
   readings: 'confirm', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos' };
 const placeOf = (cid, key) => (PLACE[key] ? `/app/c/${e(cid)}/${PLACE[key]}` : homeAt(cid, key));
 
@@ -96,14 +97,13 @@ export function windowsHtml(cid, list, current) {
   }).join('')}</div>`;
 }
 
-// the fiscal year the page is about: the open one, else the first of the list
-export const yearOf = (d) => d.years.find((y) => y.status === 'OPEN') ?? d.years[0];
+// how far a fiscal year is
+const STAGE_OF = (y) => (y.closed ? 'The fiscal year is closed.' : y.filed ? 'The return of the fiscal year is filed.' : y.status === 'FINALIZED' ? 'The fiscal year is finalized.' : 'The fiscal year is open.');
 
 export function heroHtml(c, d, list, current, now, look) {
-  const year = yearOf(d);
   const n = list.filter((m) => m.mine !== false).length;
   return { title: `<span>${greeting(now, look)} </span><span>${n ? `${n} ${plural(n, 'thing waits', 'things wait')} for you.` : 'Nothing waits for you.'}</span>`,
-    html: `<p class="sub">${own(c.legal_name, 'b')} <span>${year ? `Year to ${e(year.end)}, ${e(words(year.status).toLowerCase())}.` : 'No fiscal year is set yet.'}</span> `
+    html: `<p class="sub">${own(c.legal_name, 'b')} ${!d.year ? '<span>No fiscal year is set yet.</span> ' : d.all ? '' : `<span>${STAGE_OF(d.year)}</span> `}`
       + `<span>${d.night_backup ? `Last backup ${e(when(d.night_backup.completed_at))}.` : 'No backup yet.'}</span></p>${windowsHtml(c.company_id, list, current)}` };
 }
 
@@ -177,7 +177,7 @@ function fieldsHtml(st, cid, csrf) {
 }
 
 const goneList = (y) => `<ul class="gone">${goneOf(y).map((r) => `<li><b${r.data ? ' translate="no"' : ''}>${e(r.name)}</b> <span translate="no">${r.months.map(e).join(', ')}</span></li>`).join('')}</ul>`;
-export const missingHtml = (years) => years.filter((y) => goneOf(y).length).map((y) => `<h3>Year to ${e(y.end)}</h3>${goneList(y)}`).join('');
+export const missingHtml = (years) => years.filter((y) => goneOf(y).length).map((y) => `<h3>${yearName(y)}</h3>${goneList(y)}`).join('');
 
 export const problemRows = (list) => `<ul class="gone">${list.slice(0, 6).map((x) => `<li><b${['HIGH', 'CRITICAL'].includes(x.risk) ? ' class="rose"' : ''}>${e(words(x.code))}</b> `
   + `${x.subject_label ? own(x.subject_label) : `<span>${e(words(x.subject_type))}</span>`}</li>`).join('')}</ul>`;
@@ -198,7 +198,7 @@ export function matterHtml(m, d, x, c, csrf) {
   } else if (m.key === 'answers') {
     say.body = `<p>A to-do is closed when you confirm the answer.</p><div class="row">${link(`${at}/decisions`, 'Open the page Decisions', 'decisions')}</div>`;
   } else if (m.key === 'inbox') {
-    say.body = `<p>Accept each file, reject it or request a correction. Only accepted files are processed.</p><div class="row">${link(`${at}/inbox?state=WAITING`, 'Open the Inbox page', 'inbox')}</div>`;
+    say.body = `<p>Accept each file, reject it or request a correction. Only accepted files are processed.</p><div class="row">${link(`${at}/inbox?state=WAITING&amp;year=all`, 'Open the Inbox page', 'inbox')}</div>`;
   } else if (m.key === 'start') {
     say.body = `<p>I need them before I can work for this company. I ask for a few at a time; you can stop at any point and nothing is lost.</p>${fieldsHtml(st, cid, csrf)}`;
   } else if (m.key === 'fields') {
@@ -221,7 +221,7 @@ export function matterHtml(m, d, x, c, csrf) {
       + `<p>Your AI assistant explains and settles ${n.exceptions === 1 ? 'it' : 'them'} with you:</p>${handover(`Go through the open exceptions of ${c.legal_name} in TaxFinanceAI with me, one by one.`)}`
       + `<div class="row">${link(`${at}/confirm`, 'Open the page Confirmation', 'confirm')}</div>`;
   } else if (m.key === 'decisions') {
-    say.body = x.decision?.decisions?.length ? decisionsHtml({ ...x.decision, decisions: x.decision.decisions.slice(0, 1) }, cid, csrf).body : '';
+    say.body = x.decision?.decisions?.length ? decisionsHtml({ ...x.decision, decisions: x.decision.decisions.slice(0, 1) }, cid, csrf, x.years).body : '';
   } else if (m.key === 'proposals') {
     say.body = x.proposalBody ?? '';
   } else if (m.key === 'due') {
@@ -230,8 +230,8 @@ export function matterHtml(m, d, x, c, csrf) {
   } else if (m.key === 'payroll') {
     say.body = `${payrollSteps({ at: `${at}/payroll` }, d.payroll)}<div class="row">${link(`${at}/payroll`, 'Open the page Payroll', 'payroll')}</div>`;
   } else if (m.key === 'invoices') {
-    say.body = `<p>The last check found them. Each has one answer, on the page Invoices.</p><ul class="gone">${d.invoices.map((x) => `<li><a href="${at}/invoices?side=${e(x.side)}&amp;year=${e(x.fiscal_year)}#problems">`
-      + `${x.side === 'INCOME' ? 'Invoices to customers' : 'Invoices from suppliers'}</a>, <span>Fiscal year ${e(x.fiscal_year)}</span>: <span>${e(x.problems)}</span></li>`).join('')}</ul>`;
+    say.body = `<p>The last check found them. Each has one answer, on the page Invoices.</p><ul class="gone">${d.invoices.map((x) => `<li><a href="${at}/invoices?side=${e(x.side)}&amp;year=${e(x.year_name)}#problems">`
+      + `${x.side === 'INCOME' ? 'Invoices to customers' : 'Invoices from suppliers'}</a>, ${yearName(x.year_name)}: <span>${e(x.problems)}</span></li>`).join('')}</ul>`;
   } else if (m.key === 'missing') {
     say.body = `${missingHtml(years)}<p>Put them into the Inbox folder of this company in Google Drive. ${free && !d.client ? 'Then press the button to read the Inbox again.' : ''}</p><div class="row">`
       + `${free && !d.client ? post('/app/intake/request', '', 'Read the Inbox again', 'refresh') : ''}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}</div>`;
@@ -257,7 +257,7 @@ export function yearHtml(y) {
       return `<td class="m">${cls ? `<i class="${cls}" role="img" title="${e(`${c} ${text}`)}" aria-label="${e(`${c} ${text}`)}"></i>` : ''}</td>`;
     }).join('')}</tr>`;
   }).join('');
-  return `<h3>Year ${e(y.start)} to ${e(y.end)}, ${e(words(y.status).toLowerCase())}</h3>${rows
+  return `<h3>${yearName(y)}</h3>${rows
     ? `<table class="year"><tr><th>Month</th>${cols.map((c) => `<th class="m">${Number(c.slice(5, 7))}</th>`).join('')}</tr>${rows}</table>`
       + '<p class="key"><i class="got"></i> received <i class="gone"></i> missing <i class="later"></i> not due yet</p>' : '<p>No document is expected yet.</p>'}`;
 }

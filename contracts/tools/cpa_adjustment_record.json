@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:cpa_adjustment_record",
  "title": "cpa_adjustment_record",
- "description": "Record one adjustment of a CPA report from the confirmed reading of the report (record_id), named by its locator (the prefix of its values: <locator>.date, <locator>.line.N.account_code, .debit, .credit, or for a tax-only one <locator>.amount and .description). BOOK: a ledger correction request with the adjustment's lines, IDENTIFIED until the next ledger export shows it exactly (VERIFIED_IN_LEDGER). TAX_ONLY: a line of the tax workpaper workpaper_id (a book-tax difference), never booked. action WITHDRAW (adjustment_id, reason, evidence): the CPA withdrew the adjustment or it does not apply; its live correction request is cancelled. action DECLARE_NONE (period_id or period_date, reason, evidence): the period has no CPA adjustment. Every action is the user's decision, confirmed in the web app (over MCP it awaits that confirmation). The user makes ledger entries; TaxFinanceAI does not.",
+ "description": "Record one adjustment of a CPA report from the confirmed reading of the report (record_id), named by its locator (the prefix of its values: <locator>.date, <locator>.line.N.account_code, .debit, .credit, or for a tax-only one <locator>.amount and .description). BOOK: a ledger correction request with the adjustment's lines, IDENTIFIED until the next ledger export shows it exactly (VERIFIED_IN_LEDGER). TAX_ONLY: a line of the tax workpaper workpaper_id (a book-tax difference), never booked. action WITHDRAW (adjustment_id, reason, evidence): the CPA withdrew the adjustment or it does not apply; its live correction request is cancelled. action DECLARE_NONE (period_id or period_date, reason, evidence): the period has no CPA adjustment. Every action is the user's decision, confirmed in the web app (over MCP it awaits that confirmation). The user makes ledger entries; TaxFinanceAI does not. reason_code: one of WRONG_ACCOUNT, WRONG_AMOUNT, WRONG_DATE, WRONG_TEXT, RECORDED_TWICE, LATE_DOCUMENT, WRONG_DOCUMENT, CPA_ENTRY, CRA_NOTICE, OTHER; a year whose return is recorded with the CRA needs a reason, and the answer lists the lines of the return that differ from today's figures (filed).",
  "x-read-only": false,
  "type": "object",
  "properties": {
@@ -37,6 +37,9 @@
    "type": "string"
   },
   "period_date": {
+   "type": "string"
+  },
+  "reason_code": {
    "type": "string"
   },
   "task_version": {

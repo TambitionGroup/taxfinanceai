@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:line_confirm",
+ "title": "line_confirm",
+ "description": "Confirm exactly the lines that were shown, in the web app only: statements [{statement_id, lines}], lines being the marks of line_confirm_list. If one of them changed meanwhile nothing is confirmed and the line is named. An AI cannot confirm.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "statements": {
+   "type": "array"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

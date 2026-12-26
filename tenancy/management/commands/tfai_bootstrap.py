@@ -1,8 +1,10 @@
-"""FC-01.01 Operator bootstrap: instance row and the installation's one web user (never staff; FSD 1.0 FU-35)."""
+"""FC-01.01 Operator bootstrap: instance row, the installation's first web user (never staff; FSD 1.0 FU-35) and this
+user's right to administer the installation (OD-165, OD-167). Which kind of installation it is follows with
+``tfai_installation --edition``; without it the installation is an owner edition."""
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connections, transaction
 from django.utils import timezone
 
 from tenancy.models import Instance
@@ -35,4 +37,6 @@ class Command(BaseCommand):
             user.set_password(password)
             user.save(using=alias)
             operator_audit(alias, "INSTANCE_BOOTSTRAPPED", f"user:{user.pk}")
+            with connections[alias].cursor() as cur:
+                cur.execute("SELECT tfai_op_administrator_set(%s, 'tfai_bootstrap')", [email])
         self.stdout.write(f"BOOTSTRAPPED first_user_id={user.pk}")

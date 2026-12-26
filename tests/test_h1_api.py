@@ -50,7 +50,8 @@ def test_company_context_requires_active_membership_with_identical_refusal_and_d
     foreign = call(u["OWNER-B"], "exception_list", company_id=a)
     absent = call(u["OWNER-B"], "exception_list", company_id=uuid.uuid4())
     malformed = call(u["OWNER-B"], "exception_list", company_id="not-a-uuid")
-    assert foreign == absent == malformed == {"ok": False, "code": "E-NOT-FOUND"}
+    assert foreign == absent == malformed and (foreign["ok"], foreign["code"]) == (False, "E-NOT-FOUND")
+    assert set(foreign) == {"ok", "code", "companies"} and [c["company_id"] for c in foreign["companies"]] == [str(b)]  # R-023: the companies this person has
     denies = super_sql("SELECT company_id, subject_ref FROM tfai_audit_event WHERE actor_user_id = %s "
                        "AND action = 'DENY_COMPANY_ACCESS' AND subject_ref = %s", [u["OWNER-B"].pk, f"company:{a}"])
     assert denies == [(None, f"company:{a}")]

@@ -57,14 +57,14 @@ test('amounts are written in the currency of their document, and a refusal is sa
 
 test('before the first check the page says so; the menu leads to it; one button checks the year', async () => {
   let t = await page();
-  assert.ok(t.includes(`href="/app/c/${FX.a}/invoices" aria-current="page"`) && t.includes('Fiscal year 2026') && t.includes('were not checked yet'));
+  assert.ok(t.includes(`href="/app/c/${FX.a}/invoices" aria-current="page"`) && t.includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>') && t.includes('were not checked yet'));
   assert.ok(!t.includes('id="problems"'));
   t = await send(t, 'check/invoices');  // both sides of the year at once
   assert.match(said(t), /^Check completed\. Records compared: \d+\. Differences: \d+\.$/);
   for (const x of ['The result below is up to date.', '1 readings wait', '2,066.10', 'Not in the ledger (2)', 'Asset or expense? (1)', 'Is this number in the GST/HST registry of the CRA? (1)', 'another amount', '100.00 USD', 'With an invoice, but different']) assert.ok(t.includes(x), x);
   t = await page('?side=INCOME&year=2026');
   assert.ok(t.includes('A number is missing in the series (1)') && t.includes('2003') && t.includes('3,300.00') && !t.includes('A private cost'));
-  await page('?year=2031', 409);
+  assert.ok((await page('?year=2031')).includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>'), 'a year the company does not have: the present one');
 });
 
 test('the whole list is answered with one button, one by one or for all of a kind', async () => {

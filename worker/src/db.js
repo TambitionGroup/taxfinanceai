@@ -89,6 +89,12 @@ export function database(query, binding, channelKey) {
         [b, tokenSha256, tool, JSON.stringify(input ?? {})]);
       return rows[0].r;
     },
+    // everything one page needs, in one request: the companies of the user, the fiscal years and the reads of the page, each
+    // with the checks of a single call
+    async webPage(tokenSha256, request) {
+      const rows = await query('SELECT public.tfai_web_page($1::jsonb, $2, $3::jsonb) AS r', [b, tokenSha256, JSON.stringify(request)]);
+      return rows[0].r;
+    },
     async webSessionClose(tokenSha256) {
       const rows = await query('SELECT public.tfai_web_session_close($1::jsonb, $2) AS r', [b, tokenSha256]);
       return rows[0].r;

@@ -114,7 +114,7 @@ def test_full_export_is_owner_only(users):
     fx = company(users)
     assert code(fx["u"]["USER-B"], "full_export", company_id=fx["A"]) == "E-NOT-FOUND"
     assert super_sql("SELECT DISTINCT role FROM tfai_membership WHERE company_id = %s", [fx["A"]]) == [("OWNER",)]
-    assert super_sql("SELECT roles FROM tfai_authority WHERE action = 'FULL_EXPORT'") == [(["OWNER"],)]
+    assert super_sql("SELECT roles FROM tfai_authority WHERE action = 'FULL_EXPORT'") == [(["OWNER", "CPA"],)]  # TFAI-DEC-NEXT-002: the CPA of the company as well
     assert ok(fx["u"]["USER-A"], "workpaper_list", company_id=fx["A"])  # ordinary reads unaffected
 
 
@@ -127,7 +127,8 @@ def test_forged_company_export_requests_are_indistinguishable_from_absent(users)
                      ("draft_preview", {"proposal_id": fx["proposal"]})):
         forged = call(ub, tool, company_id=fx["A"], **kw)
         absent = call(ub, tool, company_id=str(uuid.uuid4()), **kw)
-        assert forged == absent == {"ok": False, "code": "E-NOT-FOUND"}, tool
+        assert forged == absent and (forged["ok"], forged["code"]) == (False, "E-NOT-FOUND"), tool
+        assert set(forged) == {"ok", "code", "companies"} and str(fx["A"]) not in {c["company_id"] for c in forged["companies"]}, tool  # R-023: the companies this person has
     denies = super_sql("SELECT count(*) FROM tfai_audit_event WHERE actor_user_id = %s AND action = 'DENY_COMPANY_ACCESS' "
                        "AND subject_ref = %s", [ub.pk, f"company:{fx['A']}"])[0][0]
     assert denies == 3

@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:inbox_decide",
  "title": "inbox_decide",
- "description": "Accept, reject or ask for a correction of files of the Inbox: decision ACCEPT, REJECT or CORRECT, files [{file_id, revision}], or with ACCEPT all true with a year and a folder; reason is the note. The last two need the note and give the client a to-do.",
+ "description": "Accept, reject or ask for a correction of files of the Inbox: decision ACCEPT, REJECT or CORRECT, files [{file_id, revision}], or with ACCEPT all true with a year and a folder; reason is the note. The last two need the note and give the client a to-do. reason_code: one of WRONG_ACCOUNT, WRONG_AMOUNT, WRONG_DATE, WRONG_TEXT, RECORDED_TWICE, LATE_DOCUMENT, WRONG_DOCUMENT, CPA_ENTRY, CRA_NOTICE, OTHER; a year whose return is recorded with the CRA needs a reason, and the answer lists the lines of the return that differ from today's figures (filed).",
  "x-read-only": false,
  "type": "object",
  "properties": {
@@ -31,6 +31,9 @@
    "type": "string"
   },
   "host_label": {
+   "type": "string"
+  },
+  "reason_code": {
    "type": "string"
   },
   "task_version": {

@@ -75,7 +75,8 @@ def _error(request, err):
 @login_required
 @require_http_methods(["GET", "POST"])
 def company_new(request):
-    kinds = set(Entitlement.objects.filter(user_id=request.user.pk).values_list("kind", flat=True))
+    kinds = set(Entitlement.objects.filter(user_id=request.user.pk, valid_until__isnull=True).values_list(
+        "kind", flat=True))
     form = CreateCompanyForm(request.POST or None)
     if request.method == "POST":
         if not form.is_valid():

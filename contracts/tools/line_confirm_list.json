@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:line_confirm_list",
+ "title": "line_confirm_list",
+ "description": "The bank and card lines that wait for the one confirmation, statement by statement, with the number of statements and lines and the sums of each account; the statements that do not add up and the days no statement covers, with their reason. state ALL: the confirmed ones too. line_id: one line with every version and who confirmed it.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "to": {
+   "type": "string"
+  },
+  "from": {
+   "type": "string"
+  },
+  "state": {
+   "type": "string"
+  },
+  "line_id": {
+   "type": "string"
+  },
+  "period_id": {
+   "type": "string"
+  },
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "statement_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

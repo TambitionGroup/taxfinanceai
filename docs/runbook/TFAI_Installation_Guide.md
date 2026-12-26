@@ -9,6 +9,8 @@
 
 An installation has **one user**. That user is the Owner of every company in it and manages all of them through one company selector. There are no other accounts, roles, invitations or approval levels: no tool, web view or command creates a second user (`tfai_provision_user` refuses one; `member_invite` is an unknown tool).
 
+From schema head 66 (step 3 of the next version, not in production) this changes: an installation is of one of three kinds and can have a CPA and clients beside its first account; see §1a.
+
 Choose one profile before you start. The profile is an installation choice written in your instance notes; the product behaves the same in every profile.
 
 | Profile | Who | Persistent databases | Extra resources |
@@ -28,6 +30,23 @@ A temporary recovery environment (§5) can be created in any profile for a resto
 4. Worker and Google sign-in: runbook §3 to §5.
 5. Connect Claude or ChatGPT: runbook §6. Then run the end-to-end check, runbook §7.
 6. Backups: the encrypted backup goes to your Google Drive (runbook §8; from WP-09a the nightly set). Keep the private key offline.
+
+## 1a. The kind of the installation (from schema head 66)
+
+The first account of §1 step 3 is the administrator. The kind is one value in the database, set by the operator and never in the web app:
+
+```sh
+.venv/bin/python manage.py tfai_installation --show
+.venv/bin/python manage.py tfai_installation --edition OWNER --by "<your name>"
+```
+
+| Kind | For | Companies |
+|---|---|---|
+| `OWNER` | A business owner, with or without a CPA. Also the state without a value | Own companies |
+| `CPA` | One CPA, who is the administrator | Companies of this CPA |
+| `PLATFORM` | The installation that other CPAs join | Both |
+
+A value that does not fit the companies or people that are there is refused; the refusal names them by number. The address, accounts, folders and keys of an installation come from its own settings (`wrangler.toml`, Worker secrets, the instance row); the program holds none of them. The steps for an independent owner or CPA installation, with its updates and its backup, are written and tried in step 6 of the next version; until then neither is offered. Design: `docs/design/TFAI_NEXT3_Rights_Ledger_Build_Note.md` §2.
 
 ## 2. ORDINARY
 
@@ -57,5 +76,6 @@ For a restore or a recovery drill: create a fresh, empty database (a new Neon pr
 |---|---|
 | Single-user installation with three companies, no second user (SET-001) | Builder-tested on the local PostgreSQL 17 cluster (`tests/test_wp00_single_user.py`) |
 | Ordinary installation with one database; temporary recovery environment created, used and removed with the production database unchanged (OPS-010) | Builder-tested on the local cluster (`tests/test_wp01_profiles.py`) |
+| An empty database installed as each of the three kinds, with a first and a second company (from schema head 66) | `tests/test_editions.py`; result of the run in the pull request of the step |
 | Maintainer QA environment (OPS-006) | Owner-run QA script on the QA Neon project and QA Worker (`release/qa/README.md`); the independent tester's run is open |
 | Steps on Neon, Cloudflare and Google | Executed by the Owner for R0; not re-executed for R1a by the builder |

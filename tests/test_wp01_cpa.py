@@ -141,10 +141,10 @@ def test_no_k3_function_tool_view_or_web_code_reads_the_record():
     assert super_sql("SELECT count(*) FROM pg_views WHERE definition ~ 'cpa_authorization'")[0][0] == 0
     assert super_sql("SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid "
                      "WHERE p.prosrc ~ 'cpa_authorization'")[0][0] == 0
-    # the CPA adjustments of WP-06 E (cpa_adjustment_*) read the CPA's report and the CPA package of WP-16 (cpa_package)
-    # the company's papers, not this record: the readers above
+    # the CPA adjustments of WP-06 E (cpa_adjustment_*) read the CPA's report, the CPA package of WP-16 (cpa_package) the
+    # company's papers and the tools for the CPAs of an installation (TFAI-DEC-NEXT-002) their accounts, not this record: the readers above
     tools = {r[0]: r[1] for r in super_sql("SELECT name, fn FROM tfai_tool WHERE name LIKE 'cpa%%' "
-                                           "AND name NOT LIKE 'cpa\\_adjustment\\_%%' AND name <> 'cpa_package'")}
+                                           "AND name NOT LIKE 'cpa\\_adjustment\\_%%' AND name NOT IN ('cpa_package', 'cpa_add', 'cpa_admit', 'cpa_list')")}
     assert tools == {"cpa_authorization_record": "tfai_tool_cpa_authorization_record",
                      "cpa_authorization_list": "tfai_tool_cpa_authorization_list",
                      "cpa_authorization_draft": "tfai_tool_cpa_authorization_draft"}

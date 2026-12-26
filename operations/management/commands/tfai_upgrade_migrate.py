@@ -110,9 +110,9 @@ FINGERPRINT_PREFIXES = ("tfai_company", "tfai_skill_")
 DIGEST_SQL = ("SELECT t, (xpath('/row/c/text()', query_to_xml(format("
               "'SELECT md5(coalesce(string_agg(x::text, chr(10) ORDER BY x::text), chr(32))) AS c FROM public.%%I x', "
               "t), false, true, '')))[1]::text FROM unnest(%s::text[]) AS t")
-USERS_SQL = ("SELECT (SELECT count(*) FROM public.auth_user WHERE is_active AND username NOT LIKE 'client:%'), "
+USERS_SQL = ("SELECT (SELECT count(*) FROM public.auth_user WHERE is_active AND username NOT LIKE ALL ('{client:%,cpa:%}')), "
              "(SELECT count(DISTINCT m.user_id) FROM public.tfai_membership m JOIN public.auth_user u ON u.id = m.user_id "
-             "WHERE m.status = 'ACTIVE' AND u.username NOT LIKE 'client:%')")
+             "WHERE m.status = 'ACTIVE' AND u.username NOT LIKE ALL ('{client:%,cpa:%}'))")
 
 
 def _second_user(active, members):
