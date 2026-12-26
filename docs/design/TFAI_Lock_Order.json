@@ -42,8 +42,8 @@
   "locks": {
     "backup": {
       "key": "tfai_backup_lock_key()",
-      "shared_by": "every runtime writer (tfai_api_call, tfai_bound_write_open, tfai_runtime_write_open), the MCP entry step tfai_call_entry_mcp before any proof check (REV-026/027), the agent check tfai_agent_check before any signature check (WP-09a, FSD FU-1) and every Operator transaction (OperatorDB)",
-      "exclusive_by": "maintenance on/off, backup, tfai_op_epoch_bump, tfai_op_admit, the REV-023 migration, channel-key set and rotation (tfai_op_channel_key_set, REV-026 H2M-B01; REV-027 advice H2N-N01)"
+      "shared_by": "every runtime writer (tfai_api_call, tfai_bound_write_open, tfai_runtime_write_open), the MCP entry step tfai_call_entry_mcp before any proof check (REV-026/027), the agent check tfai_agent_check before any signature check (WP-09a, FSD FU-1) and every Operator transaction (OperatorDB), tfai_op_administrator_set (TFAI-DEC-NEXT-002)",
+      "exclusive_by": "maintenance on/off, backup, tfai_op_epoch_bump, tfai_op_admit, the REV-023 migration, channel-key set and rotation (tfai_op_channel_key_set, REV-026 H2M-B01; REV-027 advice H2N-N01), tfai_op_edition_set (TFAI-DEC-NEXT-002: no company is opened while the kind of the installation changes)"
     },
     "bk_agent": {
       "key": "hashtextextended('tfai-agent:' || agent, 0)",
@@ -177,7 +177,7 @@
     },
     "clients": {
       "key": "hashtextextended('tfai-clients', 0)",
-      "exclusive_by": "tfai_client_set_do (TFAI-DEC-R1C-001 client_set: one code and one Gmail address for one company), before the row of the client"
+      "exclusive_by": "tfai_client_set_do (TFAI-DEC-R1C-001 client_set: one code and one Gmail address for one company), before the row of the client; tfai_cpa_account_put (TFAI-DEC-NEXT-002: the addresses of clients and CPAs are compared with each other)"
     },
     "signin": {
       "key": "hashtextextended('tfai-signin:' || subject, 0)",
@@ -529,6 +529,30 @@
       "backup",
       "company_row",
       "year_lock"
+    ],
+    "TFAI-DEC-NEXT-002 kind of the installation (tfai_op_edition_set, Operator)": [
+      "backup"
+    ],
+    "TFAI-DEC-NEXT-002 people of a company (tfai_api_call: cpa_add, person_end, company_mark_set)": [
+      "backup",
+      "company_row",
+      "clients"
+    ],
+    "TFAI-DEC-NEXT-002 CPAs of the platform (tfai_api_call: cpa_admit, account_suspend; the row of the account is held)": [
+      "backup",
+      "clients"
+    ],
+    "TFAI-DEC-NEXT-002 hand-over of a company (tfai_api_call: holder_offer, holder_accept, holder_offer_end; the row of the company, then the row of the offer)": [
+      "backup",
+      "company_row"
+    ],
+    "TFAI-DEC-NEXT-002 authorization of the administrator (tfai_api_call: platform_access_set, platform_access_end)": [
+      "backup",
+      "company_row"
+    ],
+    "TFAI-DEC-NEXT-002 sign-in of a CPA (tfai_web_session_open; tfai_cpa_link inside)": [
+      "backup",
+      "signin"
     ]
   },
   "boundaries": {

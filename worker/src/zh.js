@@ -1679,6 +1679,7 @@ export const ZH = {
   'the notice of assessment of the CRA is not recorded yet': '还没有记录 CRA 的评税通知',
   'the notice of the CRA is not reviewed yet; press "Read the letters and compare" first': '还没有审核 CRA 的通知；请先点“读取来函并核对”',
   'this year is not locked': '这一年没有锁定',
+  'only the person who locked this year, or the owner of the company, unlocks it': '只有锁定这一年的人或公司的所有者可以解锁',
   'this year is locked already': '这一年已经锁定',
   'Locked': '已锁定',
   'Unlocked': '已解锁',
@@ -1809,7 +1810,7 @@ export const ZH = {
   'The entry is proposed with the account names of your ledger, approved on the page Decisions, and made in the ledger by hand.': '分录按您账本里的科目名称提出，在决定页面批准，再由人手记入账本。', 'For example 1250.00': '例如 1250.00',
   // reset, readings
   'This applies to this company only.': '只影响这家公司。', 'The backup is verified by a trial restore.': '备份会通过试恢复来核验。', 'The reset log keeps every step of the request.': '重置记录会保留请求的每一步。', 'The state of the backups is not available now.': '现在无法显示备份状态。',
-  'Type the code of the company to confirm the deletion:': '请输入公司代码以确认删除：', 'Type the legal name of the company exactly:': '请准确输入公司的法定名称：', 'A check of the statement: it is cleared only by a statement that agrees': '对账单的检查项：只有对账单核对一致才能解除',
+  'Type the legal name of the company exactly:': '请准确输入公司的法定名称：', 'A check of the statement: it is cleared only by a statement that agrees': '对账单的检查项：只有对账单核对一致才能解除',
   'A high or critical exception blocks only the results that depend on it.': '高风险或严重的问题只影响依赖它的结果。', 'No page named': '没有注明页码', 'Recorded as a defect of the document. It stays open.': '已记为文件缺陷，仍未解决。',
   // settings
   'CRA records arrangement required: a books-and-records location is outside Canada. Enter it in the field CRA permission.': '有账册存放地在加拿大境外，需要 CRA 的许可。请在“CRA 许可”一栏填写。', 'Where the records are kept': '资料存放地', 'CRA permission': 'CRA 许可',
@@ -1884,7 +1885,7 @@ export const ZH = {
   '{n1} files': '{n1} 份文件',
   '{n1} waiting': '{n1} 份待审核',
   'A new account is read from its first statement and proposed here; it is confirmed with the settings.': '新账户从它的第一份对账单读出，在这里列为建议，随公司设置一起确认。',
-  'The request needs a sign-in of the last five minutes. The company takes no changes from the request until it ends. The next nightly backup is verified by a trial restore; then you see what will be cleared and confirm a second time by typing the code or the legal name of the company.': '提出请求需要五分钟内登录过。从提出请求到结束，这家公司不接受任何改动。下一次夜间备份经试恢复核验后，您会看到将要清除的内容，并输入公司代码或公司法定名称作第二次确认。',
+  'The request needs a sign-in of the last five minutes. The company takes no changes from the request until it ends. The next nightly backup is verified by a trial restore; then you see what will be cleared and confirm a second time by typing the full legal name of the company. The preview and the confirmation need such a sign-in again.': '提出请求需要五分钟内登录过。从提出请求到结束，这家公司不接受任何改动。下一次夜间备份经试恢复核验后，您会看到将要清除的内容，并输入公司完整的法定名称作第二次确认。查看预览和确认时，同样需要五分钟内登录过。',
   'One address for one company; empty: no client account': '一家公司一个地址；留空表示没有客户账号',
   'This connects the automation agent, finds the Inbox and Processed folders of the company in Google Drive and creates the ones that are missing. No folder is renamed, moved or deleted.': '这一步会连接自动代理程序，在 Google Drive 中找到公司的 Inbox 和 Processed 文件夹，并建立缺少的文件夹。不会改名、移动或删除任何文件夹。',
   // the one year switch of every page (years.js), a page that asks again by itself (look.js), and the state of the year on Home
@@ -1908,4 +1909,13 @@ export const ZH = {
   // what a decision acts on (decision_view.js)
   'What it acts on': '涉及的内容', 'Bank amount': '银行金额', 'Amount in the ledger': '账本金额', 'Kilometres in all': '公里合计', 'Left empty: a value recorded before is removed': '留空：之前记录的值会被删除',
   'Open the page GST/HST': '打开 GST/HST 页面', 'Open the page Calendar': '打开日历页面', 'Open the page Companies and clients': '打开公司和客户页面', 'Open the page Inbox': '打开收件箱页面', 'Year review set': '标记财年已审核',
+  // who may do what (role_view.js, look.js, client_view.js, reset_view.js)
+  'Development and test company': '开发测试公司',
+  'Grey buttons and fields are for the person who holds this company.': '灰色的按钮和输入框由持有这家公司的人使用。', 'Grey buttons and fields are for the CPA of this company.': '灰色的按钮和输入框由这家公司的 CPA 使用。',
+  'This account is suspended: it can read and export. Please contact the administrator.': '此账号已停用：只能查看和导出。请联系平台管理员。',
+  'only the person who holds this company can do this': '只有持有这家公司的人可以这样做', 'this company has a CPA, who does this step': '这家公司有 CPA，这一步由 CPA 来做', 'only the administrator can do this': '只有平台管理员可以这样做',
+  'this account is suspended: it can read and export, nothing else': '此账号已停用：只能查看和导出，不能做其他事情', 'the permission of the CPA is for reading only': 'CPA 给的授权只能查看', 'this account cannot open a company': '此账号不能新建公司',
+  'this name is the name of a folder of the system; enter the full legal name of the company': '这是系统文件夹的名称；请输入公司完整的法定名称',
+  'This account works in the companies it was added to and opens none of its own.': '此账号只在被加入的公司里工作，不能新建自己的公司。', 'Only the person who holds this company changes its client.': '只有持有这家公司的人可以更改它的客户。',
+  'another person took over the company, so the request ended': '这家公司已由另一人接手，所以请求已结束', 'Only the person who holds the company can do this, and the right is checked again at every step.': '只有持有这家公司的人可以这样做，每一步都会重新检查这项权限。',
 };

@@ -66,7 +66,12 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_client", "tfai_client_copy", "tfai_client_delivery", "tfai_client_mail", "tfai_client_share", "tfai_client_todo", "tfai_client_use",
                         "tfai_inbox_file", "tfai_invoice_mark", "tfai_ledger_mark", "tfai_push_device", "tfai_year_check",
                         "tfai_inbox_folder", "tfai_office_area", "tfai_year_lock", "tfai_mail_message", "tfai_mail_box",
-                        "tfai_todo_state"}  # the last run of the sync, one row of the installation
+                        "tfai_todo_state",  # the last run of the sync, one row of the installation
+                        # step 3 of the next version (banking 0049, 0050, 0052): K3 definer functions only
+                        "tfai_book", "tfai_chart_account", "tfai_chart_account_version", "tfai_account_match", "tfai_entry", "tfai_entry_line", "tfai_entry_source",
+                        "tfai_payment_link", "tfai_txn_line_version", "tfai_line_confirmation", "tfai_line_confirmation_item", "tfai_adjustment_place", "tfai_year_review",
+                        "tfai_installation", "tfai_administrator", "tfai_company_holder", "tfai_holder_offer", "tfai_cpa_account", "tfai_account_suspension",
+                        "tfai_platform_access", "tfai_platform_view"}
 
 
 @pytest.fixture(scope="module")

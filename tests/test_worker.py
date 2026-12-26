@@ -146,3 +146,9 @@ def test_no_text_of_the_pages_is_a_word_of_trial_or_construction(node_env):
     """R-036: the register of the texts holds none of the forbidden words, in either language"""
     out = run_node(node_env, "test/wording.test.mjs")
     assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 1" in out, out[-2000:]
+
+
+def test_what_a_person_may_not_do_is_grey_and_a_further_company_is_added(node_env):
+    """R-010, R-011, R-016, R-044, R-201, R-202: the buttons of an owner, an added CPA, a client and a suspended account; the mark of the company for tests"""
+    out = run_node(node_env, "test/rights.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 7" in out, out[-2000:]

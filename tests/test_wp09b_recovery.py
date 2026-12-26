@@ -113,7 +113,7 @@ def test_the_record_before_the_loss_holds_the_lineage_of_twenty_transactions_and
 @pytest.mark.req("OPS-003")
 def test_the_recovery_point_is_the_newest_proven_set_at_or_before_the_time(tmp_path, monkeypatch):
     def entry(sid, at, proven, state="COMPLETE"):
-        return {"name": sid, "state": state, "set_id": sid, "created_at": at, "restore_verified": proven, "schema_head": 65, "part_count": 1,
+        return {"name": sid, "state": state, "set_id": sid, "created_at": at, "restore_verified": proven, "schema_head": 66, "part_count": 1,
                 "cipher_bytes": 1, "rows": 1}
 
     s = [str(uuid.UUID(int=n)) for n in range(1, 5)]
@@ -324,7 +324,7 @@ def test_the_migration_is_reversible_until_an_identity_was_bound_again(w, tmp_pa
                        WHERE proname IN ('tfai_api_signin', 'tfai_op_identity_bind')),
                      (SELECT count(*) FROM pg_constraint WHERE conname = 'tfai_connection_provider_subject_sha256_key')"""
     now = inst.sql(text)[0]
-    assert now[:2] == (65, 8) and now[3] == 0
+    assert now[:2] == (66, 8) and now[3] == 0
     inst.manage("migrate", "--database", "operator", "banking", "0044_handoff")
     was = inst.sql(text)[0]
     assert was[:2] == (58, 0) and was[2] != now[2] and was[3] == 1

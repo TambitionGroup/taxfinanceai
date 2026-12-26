@@ -502,6 +502,8 @@ UNGUARDED = {
     "tfai_web_login_take", "tfai_web_session_close", "tfai_web_session_get", "tfai_web_session_open",
     "tfai_web_session_verify",
     "tfai_is_client", "tfai_is_client_subject",  # TFAI-DEC-R1C-001: one boolean each, asked by tfai_api_call and by the sign-in, before a call is verified
+    "tfai_account_suspended",  # step 3 (banking 0052): one boolean, asked by tfai_api_call
+    "tfai_page_auto",  # step 3 (banking 0051): works from the web session it is given, which it verifies itself
     "tfai_user_decision_gate",  # R1B-REV-012: a boolean about this transaction's own dry run; reads no company's data
 }
 
@@ -606,11 +608,11 @@ def test_the_migration_is_reversible_only_while_no_extraction_record_exists(xw, 
                      "WHERE conname = 'tfai_workpaper_line_source_type_check')) > 0, "
                      "has_table_privilege('tfai_svc', 'public.tfai_currency', 'SELECT')")[0]
 
-    assert state() == ("65", 2, 4, 3, True, True, True, True)  # increments B to F (0010 to 0014) and WP-04 A-G on top
+    assert state() == ("66", 2, 4, 3, True, True, True, True)  # increments B to F (0010 to 0014) and WP-04 A-G on top
     res = t.manage("migrate", "--database", "operator", "sources", "0008_wp02_intake", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("10", 0, 0, 0, False, False, False, False)
     assert t.sql("SELECT count(*) FROM tfai_bk.table_class WHERE tbl::text LIKE '%%tfai_extract%%'") == [(0,)]
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("65", 2, 4, 3, True, True, True, True)
+    assert state() == ("66", 2, 4, 3, True, True, True, True)

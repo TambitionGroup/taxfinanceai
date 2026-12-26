@@ -41,6 +41,8 @@ const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 
   'E-YEAR-LOCKED': 'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year in the CPA area',
   'E-REASON-MISSING': 'the return of this year is filed: choose the reason of the change', 'E-REVIEW-OPEN': 'points of this year are still open, so it cannot be marked as reviewed',
   'E-REVIEW-DONE': 'this year is marked as reviewed already', 'E-REVIEW-NONE': 'this year is not marked as reviewed',
+  'E-HOLDER-ONLY': 'only the person who holds this company can do this', 'E-CPA-DOES': 'this company has a CPA, who does this step', 'E-ADMIN-ONLY': 'only the administrator can do this',
+  'E-ACCOUNT-SUSPENDED': 'this account is suspended: it can read and export, nothing else', 'E-ACCESS-READ-ONLY': 'the permission of the CPA is for reading only', 'E-AUTH-ENTITLEMENT': 'this account cannot open a company',
   'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
 export const commonLabels = () => Object.values(COMMON);
 export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;
@@ -208,7 +210,7 @@ details.co ul{list-style:none;margin:4px -8px 0;padding:0;max-height:50vh;overfl
 .n{margin-left:auto;min-width:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;text-align:center;font-size:13px;line-height:20px}
 main{min-width:0}
 .hero{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:172px;padding:20px 26px 16px;background:var(--deep) center/cover no-repeat;border-bottom:2px solid var(--gold);text-shadow:0 1px 10px rgb(var(--shade)),0 0 3px rgb(var(--shade))}
-.hero h1{margin:0}
+.hero h1{margin:0}.hero .mark-co{margin:4px 0 0;font-size:.9rem}.co li .mark-co{padding:0 8px}.co .add .off{opacity:.55;cursor:not-allowed}
 .hero p{margin:3px 0 0;color:var(--text);max-width:70ch}
 .yearbar{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;margin-top:8px}.yearbar p{margin:0}.yearbar .others a{margin-left:10px;white-space:nowrap}
 .years{position:relative;margin:0}.years summary{display:flex;gap:8px;align-items:center;min-height:36px;padding:5px 12px;border:1px solid var(--gold);border-radius:4px;background:rgb(var(--shade)/.86);color:var(--text);list-style:none}.years summary::-webkit-details-marker{display:none}.years summary b{font-weight:600}
@@ -401,19 +403,26 @@ const looksMenu = (ctx, look) => `<details class="looks"><summary class="nav">${
 // ctx: { look, lang, here, csrf, view, company: { id, name, archived }, companies: the ones to choose from, client: the
 // user is a client, counts: { inbox, confirm, exceptions, decisions }, hero: { title, html } of the Home page }; without
 // csrf the page of a user who is not signed in
-const FOOT = '<footer class="foot"><span translate="no">Tambition Technologies Group Inc.</span> <span>Markham, Ontario, Canada</span> <a href="mailto:support@tambition.com" translate="no">support@tambition.com</a></footer>';
+// R-207: who makes this program, the same in every installation. Nothing else in the program names a person, a company or an address; what belongs to one installation comes from its settings
+const MAKER = { name: 'Tambition Technologies Group Inc.', place: 'Markham, Ontario, Canada', support: 'support@tambition.com' };
+export const supportLink = `<a href="mailto:${MAKER.support}" translate="no">${MAKER.support}</a>`;
+const FOOT = `<footer class="foot"><span translate="no">${MAKER.name}</span> <span>${MAKER.place}</span> ${supportLink}</footer>`;
 
 // the sign of the product, the same picture as the icon of the installed application
 const BRAND = '<img class="mark" src="/app/assets/icon-192.png" width="34" height="34" alt="">';
 
+// R-201: the company for development and tests is named as such, to the administrator alone (K3 tells nobody else)
+export const MARK = 'Development and test company';
+const marked = (c) => (c?.marked ? ` <small class="mark-co">${MARK}</small>` : '');
+
 // The company shown and, for the CPA, the choice of another one or the way to add one: the same page of that company opens (Owner order of 2026-12-25)
-function companyMenu({ company: co, companies = [], view, client }) {
+function companyMenu({ company: co, companies = [], view, client, mayOpen = true }) {
   const label = (c) => (c.code ? `${c.code} ${c.name}` : c.name);
-  const name = co ? `<span translate="no">${e(label(co))}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}` : '<span>Choose a company</span>';
+  const name = co ? `<span translate="no">${e(label(co))}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}${marked(co)}` : '<span>Choose a company</span>';
   const others = companies.filter((c) => c.id !== co?.id && !c.archived);
   if (client) return `<div class="co">${co ? name : ''}</div>`;
   const page = (id) => (['home', 'status', 'clients', 'device', 'reset', undefined].includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
-  return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary>${others.length > 8 ? '<input type="search" data-filter aria-label="Search companies" placeholder="Search companies">' : ''}<ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a></li>`).join('')}<li class="add"><a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a></li></ul></details>`;
+  return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary>${others.length > 8 ? '<input type="search" data-filter aria-label="Search companies" placeholder="Search companies">' : ''}<ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a>${marked(c)}</li>`).join('')}<li class="add">${mayOpen ? `<a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a>` : `<span class="off" aria-disabled="true">${icon('company')}Add a company</span>`}</li></ul></details>`;
 }
 
 // R-029: every press shows at once that the page is working; after 5 seconds without an answer, a Refresh button
@@ -491,16 +500,16 @@ export function frame(title, body, ctx = {}) {
   const h = ctx.hero;
   // the one year switch, on every page that shows a company (R-033)
   const years = ctx.company && ctx.years ? yearsHtml(ctx.years, ctx.here ?? '/app/', lang) : '';
-  const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${h ? ' big' : ''}"><h1>${h ? h.title : e(title)}</h1>`
+  const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${h ? ' big' : ''}"><h1>${h ? h.title : e(title)}</h1>${ctx.company?.marked ? `<p class="mark-co">${MARK}</p>` : ''}`
     + `${years}${h?.html ?? ''}</div><div class="body">${wrap(body)}</div>${FOOT}</main>`;
   const count = (n) => (n ? `<span class="n">${e(n)}</span>` : '');
   const item = (href, name, ic, on, n) => `<a class="nav" href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}${name}${count(n)}</a>`;
-  // a page of the CPA alone: a client sees its name in grey (the database refuses it as well)
-  const cpa = (href, name, ic, on) => (ctx.client ? `<span class="nav off" aria-disabled="true">${icon(ic)}${name}</span>` : item(href, name, ic, on));
+  // a page of the CPA alone, or of the person who holds the company: the others see its name in grey (the database refuses it as well)
+  const cpa = (href, name, ic, on, off = false) => (ctx.client || off ? `<span class="nav off" aria-disabled="true">${icon(ic)}${name}</span>` : item(href, name, ic, on));
   const co = ctx.company;
   const homeHref = co && !co.archived ? `/app/?company=${co.id}` : '/app/';
   const menu = co ? MENU.map(([k, name, ic]) => (k === 'tasks' ? cpa : item)(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')
-    + `<hr>${cpa(`/app/c/${co.id}/reset`, 'Reset, archive or delete', 'reset', ctx.view === 'reset')}` : '<hr>';
+    + `<hr>${cpa(`/app/c/${co.id}/reset`, 'Reset, archive or delete', 'reset', ctx.view === 'reset', ctx.rights?.holder === false)}` : '<hr>';
   // on a phone: the pages used most, at the thumb
   const tab = (href, name, ic, on, n) => `<a href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${count(n)}</a>`;
   const tabs = co ? `<nav class="tabs" aria-label="Main pages">${tab(homeHref, 'Home', 'home', ctx.view === 'home')}${TABS.map((k) => MENU.find((m) => m[0] === k))

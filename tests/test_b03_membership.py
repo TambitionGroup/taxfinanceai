@@ -164,7 +164,12 @@ def test_clean_install_security_catalog(fx):
                      "tfai_cpa_adjustment", "tfai_cpa_adjustment_state",
                      "tfai_client", "tfai_client_copy", "tfai_client_delivery", "tfai_client_mail", "tfai_client_share", "tfai_client_todo", "tfai_client_use",
                      "tfai_inbox_file", "tfai_invoice_mark", "tfai_ledger_mark", "tfai_push_device", "tfai_year_check",
-                     "tfai_inbox_folder", "tfai_office_area", "tfai_year_lock", "tfai_mail_message", "tfai_mail_box"}  # TFAI-DEC-R1C-001
+                     "tfai_inbox_folder", "tfai_office_area", "tfai_year_lock", "tfai_mail_message", "tfai_mail_box",  # TFAI-DEC-R1C-001
+                     # step 3 of the next version (banking 0049, 0050, 0052); the installation, its administrator and the CPA accounts belong to no company and are closed in the same way
+                     "tfai_book", "tfai_chart_account", "tfai_chart_account_version", "tfai_account_match", "tfai_entry", "tfai_entry_line", "tfai_entry_source",
+                     "tfai_payment_link", "tfai_txn_line_version", "tfai_line_confirmation", "tfai_line_confirmation_item", "tfai_adjustment_place", "tfai_year_review",
+                     "tfai_installation", "tfai_administrator", "tfai_company_holder", "tfai_holder_offer", "tfai_cpa_account", "tfai_account_suspension",
+                     "tfai_platform_access", "tfai_platform_view"}
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
@@ -267,9 +272,9 @@ def test_entitlement_cannot_be_self_granted(fx):
         assert conn.execute("SELECT kind FROM tfai_entitlement").fetchall() == [("COMPANY_CREATE",)]
 
 
-# ---------------------------------------------------------------- T01-13 roles (FU-35: OWNER only)
+# ---------------------------------------------------------------- T01-13 roles (FU-35; TFAI-DEC-R1C-001: CLIENT; TFAI-DEC-NEXT-002: CPA)
 @pytest.mark.tid("T01-13")
-@pytest.mark.parametrize("bad_role", ["USER", "CPA", "STAFF", "REVIEWER", "AUDITOR", "owner", ""])
+@pytest.mark.parametrize("bad_role", ["USER", "STAFF", "REVIEWER", "AUDITOR", "owner", "cpa", ""])
 def test_role_check_constraint_accepts_only_owner_even_for_superuser(fx, bad_role):
     with pytest.raises(psycopg.errors.CheckViolation):
         super_sql("UPDATE tfai_membership SET role = %s WHERE company_id = %s", [bad_role, fx["A"]])
@@ -335,8 +340,9 @@ def test_pending_workspace_is_draft_preparation_only():
         assert not authority.allowed(t, action), action
     for action in (A.IMPORT_SOURCES, A.EDIT_DRAFT, A.DRAFT_EXPORT):
         assert authority.allowed(t, action), action
-    for role in ("USER", "CPA"):  # a former role is never allowed anything
+    for role in ("USER", "CLIENT"):  # a former role is never allowed anything; what a client may do is a property of each tool
         assert not any(authority.allowed(tenant(role), a) for a in A)
+    assert all(authority.allowed(tenant("CPA"), a) for a in A)  # TFAI-DEC-NEXT-002: what is beyond the role is asked per tool
 
 
 @pytest.mark.tid("T01-12")

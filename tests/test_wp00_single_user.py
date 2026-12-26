@@ -40,29 +40,28 @@ def fx(tmp_path_factory, bootstrapped):
     return {"u": u, "A": a, "tmp": tmp}
 
 
-# ---------------------------------------------------------------- SET-002: roles frozen at OWNER
+# ---------------------------------------------------------------- SET-002, later TFAI-DEC-R1C-001 and TFAI-DEC-NEXT-002: owner, CPA, client
 @pytest.mark.req("SET-002")
-def test_every_membership_is_owner_and_the_constraint_refuses_any_other_role(fx):
+def test_the_creator_is_the_owner_and_the_constraint_refuses_any_other_role(fx):
     assert super_sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'tfai_membership_role'") == \
-        [("CHECK (((role)::text = ANY ((ARRAY['OWNER'::character varying, 'CLIENT'::character varying])::text[])))",)]  # CLIENT: TFAI-DEC-R1C-001
+        [("CHECK (((role)::text = ANY ((ARRAY['OWNER'::character varying, 'CPA'::character varying, 'CLIENT'::character varying])::text[])))",)]  # CLIENT: TFAI-DEC-R1C-001; CPA: TFAI-DEC-NEXT-002
     assert super_sql("SELECT DISTINCT role FROM tfai_membership") == [("OWNER",)]
-    for role in ("CPA", "USER"):
-        with pytest.raises(psycopg.errors.CheckViolation):
-            super_sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
-                      "VALUES (%s, %s, %s, 'ACTIVE', 'INVITE_TOKEN_ONLY')", [fx["A"], fx["u"]["OTHER"].pk, role])
+    with pytest.raises(psycopg.errors.CheckViolation):
+        super_sql("INSERT INTO tfai_membership (company_id, user_id, role, status, identity_assurance) "
+                  "VALUES (%s, %s, 'USER', 'ACTIVE', 'INVITE_TOKEN_ONLY')", [fx["A"], fx["u"]["OTHER"].pk])
     created = ok(fx["u"]["OWNER"], "company_create", legal_name="CO-WP00 Second Synthetic")
     assert (created["role"], created["workspace_state"]) == ("OWNER", "ACTIVE")
 
 
 @pytest.mark.req("SET-002")
-def test_every_action_belongs_to_the_one_role(fx):
-    assert super_sql("SELECT DISTINCT roles FROM tfai_authority") == [(["OWNER"],)]
-    assert super_sql("SELECT roles FROM tfai_authority WHERE action = 'RECORD_CPA_CONCLUSION'") == [(["OWNER"],)]
-    assert all(roles == frozenset({"OWNER"}) for roles in authority.MATRIX.values())
+def test_every_action_belongs_to_the_owner_and_the_cpa(fx):
+    assert super_sql("SELECT DISTINCT roles FROM tfai_authority") == [(["OWNER", "CPA"],)]
+    assert super_sql("SELECT roles FROM tfai_authority WHERE action = 'RECORD_CPA_CONCLUSION'") == [(["OWNER", "CPA"],)]
+    assert all(roles == frozenset({"OWNER", "CPA"}) for roles in authority.MATRIX.values())
     with pytest.raises(psycopg.errors.CheckViolation):
-        super_sql("UPDATE tfai_authority SET roles = '{OWNER,CPA}' WHERE action = 'EDIT_DRAFT'")
+        super_sql("UPDATE tfai_authority SET roles = '{OWNER,CPA,CLIENT}' WHERE action = 'EDIT_DRAFT'")
     policy = super_sql("SELECT with_check FROM pg_policies WHERE policyname = 'tfai_cpa_conclusion_app_insert'")[0][0]
-    assert "'OWNER'" in policy and "'CPA'" not in policy
+    assert "'OWNER'" in policy and "'CPA'" in policy and "'CLIENT'" not in policy
 
 
 # ---------------------------------------------------------------- D-04: removed tools and dormant functions
@@ -189,7 +188,7 @@ def test_a_fresh_installation_has_exactly_one_user(inst):
                       check=False)
     assert res.returncode != 0 and "E-SECOND-USER" in res.stderr
     assert inst.sql("SELECT username FROM auth_user") == [(inst.first,)]
-    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(65,)]  # release check (5 WP-00, 6 WP-01, 7-9 WP-09a, 10 WP-02, 11-16 WP-03 A-F, 17-22 WP-04 A-G, 23-27 WP-05 A-F, 28-33 WP-06 A-F, 34 REL-R1 corrections, 35 REL-R1 verification)
+    assert inst.sql("SELECT schema_head FROM tfai_instance") == [(66,)]  # release check (5 WP-00, 6 WP-01, 7-9 WP-09a, 10 WP-02, 11-16 WP-03 A-F, 17-22 WP-04 A-G, 23-27 WP-05 A-F, 28-33 WP-06 A-F, 34 REL-R1 corrections, 35 REL-R1 verification)
 
 
 def undo_0013(i):

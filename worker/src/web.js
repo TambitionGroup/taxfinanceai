@@ -6,7 +6,7 @@
 // checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
-import { LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, unknown, words } from './look.js';
+import { LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, supportLink, unknown, words } from './look.js';
 import { AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi } from './home_view.js';
 import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
@@ -20,7 +20,7 @@ import { answeredHtml, titleHtml, todoPost, todosHtml } from './todo_view.js';
 import { checkHtml, checkPost } from './check_view.js';
 import { ledgerHtml, ledgerPost } from './ledger_view.js';
 import { clientsHtml, clientsPost } from './client_view.js';
-import { forClient } from './role_view.js';
+import { forClient, forRights } from './role_view.js';
 import { markPost, marksHtml, marksQuery } from './mark_view.js';
 import { lockPost, papersHtml, papersPost } from './papers_view.js';
 import { logHtml } from './log_view.js';
@@ -112,9 +112,9 @@ const ONE_YEAR = new Set(['ledger', 'payroll', 'invoices', 'costs', 'gst', 'regi
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
 const withYear = (body, y) => (y ? body.replace(/<input type="hidden" name="csrf" value="[^"]*">/g, (x) => `${x}<input type="hidden" name="page_year" value="${escapeHtml(y)}">`) : body);
-// a client gets the same page; what only the CPA can do is grey (role_view.js), and K3 refuses it as well
+// everybody gets the same page; what a person cannot do in this company is grey (role_view.js), and K3 refuses it as well
 function page(title, text, status, extra, ctx) {
-  const own = ctx.client ? forClient : (x) => x;
+  const own = ctx.client ? forClient : (x) => forRights(x, ctx.rights);
   const body = withYear(text, ctx.years?.all ? 'all' : ctx.years?.year?.name);
   const seen = ctx.hero ? { ...ctx, hero: { ...ctx.hero, html: own(ctx.hero.html ?? '') } } : ctx;
   return new Response(localize(frame(title, own(onlyAi(body, ctx.ai)), seen), ctx.lang), { status, headers: { ...HEADERS, ...extra } });
@@ -162,7 +162,7 @@ const SIGNIN = { 'E-CLIENT-LIMIT': 'The hours of use of this month are used up. 
   'E-COMPANY-ARCHIVED': 'This company is archived. Please contact your CPA.', 'E-COMPANY-FROZEN': 'This company is being changed by the CPA. Please try again later.' };
 export const signinRefusal = (code) => SIGNIN[code] ?? 'This Google account cannot sign in. Please contact your CPA.';
 export const signinLabels = () => Object.values(SIGNIN);
-const SUPPORT = '<p>Questions: <a href="mailto:support@tambition.com" translate="no">support@tambition.com</a></p>';
+const SUPPORT = `<p>Questions: ${supportLink}</p>`;
 
 const YEAR_NAMES = { AR_AGING: 'Accounts receivable aging', AP_AGING: 'Accounts payable aging',
   TRIAL_BALANCE: 'Trial balance', GL_DETAIL: 'General ledger detail', CHART_OF_ACCOUNTS: 'Chart of accounts' };
@@ -351,7 +351,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     here = path + url.search;
     if (denied && note.kind === 'bad') note = { ...note, text: 'Only the CPA can do this.' };
     const top = notice(note.text, note.kind ?? 'ok') + (note.next ? `<p><a class="button quiet" href="/app/?company=${note.next}">${icon('home')}What waits next</a></p>` : '') + (note.more ?? '');
-    const shown = (co) => ({ id: co.company_id, name: co.legal_name, code: co.code, archived: !!co.archived });
+    const shown = (co) => ({ id: co.company_id, name: co.legal_name, code: co.code, archived: !!co.archived, marked: co.test_company === true });
     const cpaOnly = (title) => html(title, `<p>This page is for the CPA.</p><p><a class="button" href="/app/">${icon('home')}Home</a></p>`, 403);
     const missing = () => html('Not found', '<p>This page or record does not exist, or it belongs to another company.</p>'
       + `<p><a class="button" href="/app/">${icon('home')}Home</a></p>`, 404);
@@ -372,7 +372,8 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const { name, cid, id } = v;
     const mine = a.companies.filter((x) => ['OWNER', 'CPA', 'CLIENT'].includes(x.role));  // all companies of the CPA, one of a client
     const n = waitingOf(got);
-    ctx = { csrf, view: MENU_OF[name] ?? name, client: mine.length > 0 && mine.every((x) => x.role === 'CLIENT'), companies: mine.map(shown) };
+    ctx = { csrf, view: MENU_OF[name] ?? name, client: a.client ?? (mine.length > 0 && mine.every((x) => x.role === 'CLIENT')), companies: mine.map(shown),
+      mayOpen: !a.account || !!a.account.may_open, rights: { holder: co?.holder !== false, cpaDoes: co?.cpa_does === true, suspended: a.account?.suspended === true } };
     if (co) {
       ctx = { ...ctx, company: shown(co), counts: badges(n, ctx.client), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name), one: a.all && ONE_YEAR.has(name) } };
       // a year that the user named in the address stays for this company
@@ -393,7 +394,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     if (name === 'clients') {  // Owner order of 2026-12-25: one line for each company and its client
       if (!owner) return cpaOnly('Companies and clients');
-      return viewed('Companies and clients', clientsHtml(got('clients'), csrf));
+      return viewed('Companies and clients', clientsHtml(got('clients'), csrf, { mayOpen: ctx.mayOpen, companies: mine }));
     }
     // Owner order of 2026-12-25: installation and notifications, for both kinds of users
     if (name === 'device') return html('App and notifications', top + deviceHtml(notifyKey, csrf), status);
@@ -403,7 +404,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const gone = mine.filter((x) => x.archived).map((x) => `<li><span translate="no">${escapeHtml(x.legal_name)}</span> <small>archived, read-only</small> <a href="/app/c/${escapeHtml(x.company_id)}/reset">Reset, archive or delete</a></li>`).join('');
       const foot = !owner ? '' : `<section>${archived ? `<h2>Archived companies</h2>${gone ? `<ul>${gone}</ul>` : '<p>No archived company.</p>'}` : ''}<p>${archived
         ? '<a href="/app/">Hide archived companies</a>' : '<a href="/app/?archived=1">Show archived companies</a>'}</p></section>`;
-      if (!co) return html('Home', `${top}${owner ? `<p>No company yet.</p><p><a class="button" href="/app/clients">${icon('company')}Add a company</a></p>` : '<p>No company is open to this account. Please contact your CPA.</p>'}${foot}`, status);
+      if (!co) return html('Home', `${top}${owner && ctx.mayOpen ? `<p>No company yet.</p><p><a class="button" href="/app/clients">${icon('company')}Add a company</a></p>` : '<p>No company is open to this account. Please contact your CPA.</p>'}${foot}`, status);
       const home = await companyHome(a, co, n, csrf, { on: url.searchParams.get('on'), ask: note.ask, foot, client: ctx.client, ai, look: lookOf(look) });
       const group = url.searchParams.get('window');
       if (home.list && Object.hasOwn(GROUPS, group)) return html(GROUPS[group][0], top + groupHtml(co.company_id, home.list, group), status);
@@ -422,7 +423,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       let st = got('intake');
       // Owner, 2026-12-25: a client may put or replace a file at any time, so each visit looks for new files, at most once in 15
       // minutes; a page that only asks again by itself is not a visit
-      if (st.ok && st.binding && request.headers.get('x-tfai-poll') !== '1' && !RUNNING.has(st.request?.state) && !(Date.now() - Date.parse(st.request?.requested_at ?? 0) < 900000)) {
+      if (st.ok && st.binding && !ctx.rights.suspended && request.headers.get('x-tfai-poll') !== '1' && !RUNNING.has(st.request?.state) && !(Date.now() - Date.parse(st.request?.requested_at ?? 0) < 900000)) {
         const r = await call('inbox_recheck', { company_id: cid });
         denied = false;
         if (r.ok) {
@@ -595,8 +596,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (path === '/app/reset/preview') {
       const r = await call('reset_preview', { company_id: cid, request_id: rid });
       if (!r.ok) return html('No preview', `<p>${escapeHtml(resetRefusal(r))}</p>${signinAgain(r)}${rback}`, 409);
-      const own = (await call('company_list', {})).companies?.find((x) => x.company_id === cid);
-      return html('What will be cleared', previewHtml(cid, csrf, rid, r, own?.code)
+      return html('What will be cleared', previewHtml(cid, csrf, rid, r)
         + '<script type="module" src="/app/assets/reset.js"></script>');
     }
     if (path === '/app/reset/confirm') {

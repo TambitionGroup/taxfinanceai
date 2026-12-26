@@ -31,9 +31,10 @@ class Instance(models.Model):
         ]
 
 
-# Two kinds of users (Owner order of 2026-12-25): the one Owner (the CPA) of every company, and one client per company, who
-# sees that company only. The former roles USER and CPA remain only in history (invitation rows and audit events).
-ROLE_CHOICES = [("OWNER", "Owner"), ("CLIENT", "Client")]
+# The relation of a person to one company (Owner decision of 2026-12-26, TFAI-DEC-NEXT-002): its owner, a CPA (added to an own
+# company, or the CPA who keeps it), or the client of the CPA, who sees that company only. The platform operator is no member of a
+# company by that right (tfai_administrator). The former role USER remains only in history (invitation rows and audit events).
+ROLE_CHOICES = [("OWNER", "Owner"), ("CPA", "CPA"), ("CLIENT", "Client")]
 ASSURANCES = [
     ("COMPANY_CREATOR", "Company creator"),
     ("INVITE_TOKEN_ONLY", "Invite token only"),
@@ -76,7 +77,7 @@ class Membership(models.Model):
     class Meta:
         db_table = "tfai_membership"
         constraints = [
-            models.CheckConstraint(condition=models.Q(role__in=["OWNER", "CLIENT"]), name="tfai_membership_role"),
+            models.CheckConstraint(condition=models.Q(role__in=["OWNER", "CPA", "CLIENT"]), name="tfai_membership_role"),
             models.CheckConstraint(condition=models.Q(status__in=["ACTIVE", "REVOKED"]), name="tfai_membership_status"),
             models.CheckConstraint(
                 condition=models.Q(identity_assurance__in=["COMPANY_CREATOR", "INVITE_TOKEN_ONLY", "GMAIL_VERIFIED"]),
@@ -139,18 +140,22 @@ class Invitation(models.Model):
 
 
 class Entitlement(models.Model):
-    """Installation-level creation entitlement (F-02). Not a tenant role; grants
-    no company access; written only by the Operator CLI."""
+    """The right of an account to open companies (F-02; TFAI-DEC-NEXT-002). Not a tenant role; it gives access to no company.
+    The Operator CLI gives it, or the platform operator when a CPA is admitted; it ends by valid_until, the row stays."""
 
     KINDS = [("COMPANY_CREATE", "Create own company as Owner"), ("CPA_CLIENT_CREATE", "Create OWNER_PENDING client")]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     kind = models.CharField(max_length=20, choices=KINDS)
     granted_at = models.DateTimeField(db_default=models.functions.Now())
+    granted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
+    valid_until = models.DateTimeField(null=True)
 
     class Meta:
         db_table = "tfai_entitlement"
         constraints = [
-            models.UniqueConstraint(fields=["user", "kind"], name="tfai_entitlement_unique"),
+            models.UniqueConstraint(
+                fields=["user", "kind"], condition=models.Q(valid_until__isnull=True), name="tfai_entitlement_one_open"
+            ),
             models.CheckConstraint(
                 condition=models.Q(kind__in=["COMPANY_CREATE", "CPA_CLIENT_CREATE"]), name="tfai_entitlement_kind"
             ),

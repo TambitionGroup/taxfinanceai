@@ -466,7 +466,10 @@ def test_the_instructions_have_versions_and_a_running_task_keeps_its_own(hw):
     assert "Work the bank account before the cards." not in {x["text"] for x in b("instructions_get")["lines"]}
     allc = c("requirement_add", words="short", understanding="Answer in three lines.", effect="AT_ONCE", for_all_companies=True)
     v2 = c("instructions_get")
-    assert v2["version"] > v1["version"] and "Answer in three lines." in {x["text"] for x in b("instructions_get")["lines"]}
+    # a line for all companies counts in every company of the person who gave it, and in no company of another person
+    second = hw["inst"].ok(hw["A"].owner, "company_create", legal_name="CO-HA Second Synthetic")["company_id"]
+    assert v2["version"] > v1["version"] and "Answer in three lines." in {x["text"] for x in c("instructions_get", company_id=second)["lines"]}
+    assert "Answer in three lines." not in {x["text"] for x in b("instructions_get")["lines"]}
     assert c("instructions_get", version=v1["version"])["lines"] == v1["lines"]  # every earlier version can be read
     got = c("task_get", task_id=t["task_id"])
     assert got["pins"]["instructions_version"] == v1["version"] and got["instructions_current_version"] == v2["version"]
@@ -531,4 +534,4 @@ def test_the_migration_is_reversible_and_history_stops_it(hw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0043_cpa_package")
     assert _head(inst) == 57
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 65 and _functions(inst) == functions and inst.sql(text) == said
+    assert _head(inst) == now == 66 and _functions(inst) == functions and inst.sql(text) == said

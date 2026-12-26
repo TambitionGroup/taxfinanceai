@@ -1,0 +1,14 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:holder_accept",
+ "title": "holder_accept",
+ "description": "Take over a company that its holder offered to you, in the web app only: offer_id of holder_offer_list. The right of the former holder to reset, archive or erase the company ends at once.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "offer_id": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}

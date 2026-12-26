@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:platform_access_set",
+ "title": "platform_access_set",
+ "description": "Let the administrator of the platform read one of your companies for a limited time, in the web app only: hours 1, 24 or 168, and the reason. Read, never change; every page the administrator opens is listed for you.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "hours": {
+   "type": "integer"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

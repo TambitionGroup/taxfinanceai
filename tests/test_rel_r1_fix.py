@@ -319,7 +319,7 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 65 and (here[3], here[4]) == (True, False)
+    assert here[0] == 66 and (here[3], here[4]) == (True, False)
     texts = dict(i.sql("SELECT name, description FROM tfai_tool WHERE name IN ('ledger_report_import', 'extraction_submit')"))
     assert "a line above the rows that names its period" in texts["ledger_report_import"]
     back = []

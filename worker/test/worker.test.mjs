@@ -577,7 +577,7 @@ describe('H-2 §13 web approval application', () => {
     assert.ok(page.includes('&lt;b&gt;Synthetic&lt;/b&gt; chair &amp; &quot;desk&quot;'), page);
     assert.ok(!page.includes('<b>Synthetic'));
     const f = hidden(page);
-    assert.deepEqual(Object.keys(f).sort(), ['company_id', 'content_sha256', 'csrf', 'lock_version', 'proposal_id', 'version_no']);
+    assert.deepEqual(Object.keys(f).sort(), ['company_id', 'content_sha256', 'csrf', 'lock_version', 'page_year', 'proposal_id', 'version_no']);
     const post = (fields, headers = sameSite, c = cookie) => req('/app/decide', { method: 'POST',
       headers: { cookie: c, ...headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields) });
     assert.equal((await post({ ...f, decision: 'APPROVE' }, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status, 403);

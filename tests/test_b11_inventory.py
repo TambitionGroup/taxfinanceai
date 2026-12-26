@@ -92,6 +92,8 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "cpa_adjustment_record", "cpa_adjustment_list",  # WP-06 FU-18 E
     "chart_account_list", "chart_account_set", "line_confirm_list", "line_confirm", "line_correct", "adjustment_place_set",  # TFAI-DEC-NEXT-002 the ledger
     "year_review", "year_review_set",  # TFAI-DEC-NEXT-002 the review of a year
+    "cpa_add", "person_list", "person_end", "holder_offer", "holder_accept", "holder_offer_end", "holder_offer_list",  # TFAI-DEC-NEXT-002 the people of a company and its holder
+    "cpa_admit", "cpa_list", "account_suspend", "company_mark_set", "platform_access_set", "platform_access_end", "platform_access_list",  # TFAI-DEC-NEXT-002 the administrator
     "decision_list", "decision_confirm", "decision_decline",  # R1B-REV-012 user-reserved decisions (web confirmation)
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
@@ -110,6 +112,7 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
             "tfai_drill", "tfai_compliance_decide", "tfai_compliance_reopen", "tfai_deployment_record", "tfai_channel_key",
             "tfai_real_data_admit",  # H-2 I-5
             "tfai_phase1_waiver", "tfai_processed_root_init", "tfai_drive_copy",  # DEV-06H P1
+            "tfai_installation",  # TFAI-DEC-NEXT-002: the edition of an installation and its administrator
             "tfai_upgrade_migrate",  # R1a WP-00: release/upgrade.sh (FSD 1.0 FU-14 §17)
             "tfai_settings_render",  # R1a WP-01: the settings rendition Google Doc (OPS-014, FU-28)
             "tfai_bk",  # R1a WP-09a: backup layer administration (FU-7, TFAI-BDR-S3-001)

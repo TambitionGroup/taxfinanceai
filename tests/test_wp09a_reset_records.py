@@ -60,6 +60,7 @@ def rr(tmp_path_factory, bootstrapped):
     pw.write_text(uuid.uuid4().hex)
     src.manage("tfai_bootstrap", "--email", synth_email("first-rr"), "--password-file", str(pw))
     books = {n: Books(src, n) for n in ("RRA", "RRB", "RRC", "RRD", "RRE")}
+    src.manage("tfai_installation", "--administrator", books["RRA"].owner["email"])  # the backups are those of the installation: its administrator sees them
     web = {n: Web(src, b.owner) for n, b in books.items()}
     key = Key(tmp / "gnupg")
     src.manage("tfai_bk", "key-register", "--public-key", str(key.public))
@@ -442,15 +443,13 @@ def test_the_status_shows_the_backup_sets_and_the_users_own_reset_log(rr):
     assert [(e["request_id"], bool(e.get("appended_at"))) for e in st["daily_log"]["entries"]] == [(rr["A"], True)]
     assert st["daily_log"]["entries"][0]["entry"] == entry_of(rr, rr["A"])[0][2]
     assert (st["daily_log"]["pending"], st["daily_log"]["appended"]) == (0, 1)
-    # the deleted company's log stays with its user; with no company left that user sees no backup set
+    # the deleted company's log stays with its user; a user who does not administer the installation sees no backup set
     st = rr["web"]["RRD"].signin().call("backup_status")
     assert st["ok"], st
     assert {x["company_id"] for x in st["reset_log"]} == {d.cid} and st["reset_log"][0]["step"] == "CONFIRMED"
     assert st["reset_log"][0]["detail"]["company_state"] == "DELETED"
     assert [e["request_id"] for e in st["daily_log"]["entries"]] == [rr["D"]]
-    owner = src.sql("SELECT count(*) FROM tfai_membership WHERE user_id = %s AND status = 'ACTIVE' AND role = 'OWNER'",
-                    [d.owner["id"]])[0][0]
-    assert (owner, st["sets"]) == (0, [])
+    assert st["sets"] == [] and rr["web"]["RRB"].signin().call("backup_status")["sets"] == []
     # the tool takes no parameter of its own; the view is the user's whatever company is selected
     assert rr["web"]["RRA"].call("backup_status", since="2026-12-01") == {"ok": False, "code": "E-PARAM-UNKNOWN",
                                                                           "param": "since"}
@@ -540,7 +539,9 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     assert q["state"] == "CONFIRMED"
     assert f"The reset is done: {q['detail']['cleared_total']} rows cleared." in done["body"]
     assert "The reset log keeps every step of the request." in done["body"]
-    # the status page: the sets, the reset log and the Daily Log entry, escaped
+    # the status page: the sets, for the administrator, the reset log and the Daily Log entry, escaped
+    assert f"<td>{sid}</td>" not in page(rr, tok, "/app/status")["body"]
+    src.manage("tfai_installation", "--administrator", e.owner["email"])
     status = page(rr, tok, "/app/status")["body"]
     assert "<h2>Backups</h2>" in status and f"<td>{sid}</td>" in status and "<h2>Reset log</h2>" in status
     assert f"<pre>{esc(entry_of(rr, rid)[0][2])}</pre>" in status and "0 appended, 1 waiting." in status

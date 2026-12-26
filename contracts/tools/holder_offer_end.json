@@ -1,0 +1,14 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:holder_offer_end",
+ "title": "holder_offer_end",
+ "description": "Withdraw an offer to hand over a company, or decline one, in the web app only: offer_id of holder_offer_list.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "offer_id": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}

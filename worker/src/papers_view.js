@@ -17,7 +17,7 @@ const PART = {
 };
 const STATE = { WRITTEN: 'Written', SUPERSEDED: 'Earlier version', REQUESTED: 'Being written', FAILED: 'Not written' };
 const LOCK_CODES = { 'E-LOCK-NOT-FILED': 'the return of this year is not recorded as filed yet', 'E-LOCK-NO-NOTICE': 'the notice of assessment of the CRA is not recorded yet', 'E-LOCK-NOT-REVIEWED': 'the notice of the CRA is not reviewed yet; press "Read the letters and compare" first',
-  'E-LOCK-OPEN': 'this year is not locked', 'E-YEAR-LOCKED': 'this year is locked already', 'E-INPUT-TEXT': 'write the reason in a few words', 'E-INPUT-MISSING': 'write the reason in a few words' };
+  'E-LOCK-OPEN': 'this year is not locked', 'E-LOCK-OTHER': 'only the person who locked this year, or the owner of the company, unlocks it', 'E-YEAR-LOCKED': 'this year is locked already', 'E-INPUT-TEXT': 'write the reason in a few words', 'E-INPUT-MISSING': 'write the reason in a few words' };
 const lockRefusal = (r) => LOCK_CODES[r?.code] ?? checkRefusal(r);
 const LOCKED = { LOCK: 'Locked', UNLOCK: 'Unlocked' };
 export const paperLabels = () => [STATE, LOCK_CODES, LOCKED, ...Object.values(PART).map(({ title, button, says, done }) => ({ title, button, says, done }))].flatMap((x) => Object.values(x));

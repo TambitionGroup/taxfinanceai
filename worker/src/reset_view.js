@@ -35,6 +35,7 @@ const OPEN = ['REQUESTED', 'BACKED_UP', 'VERIFIED'];
 const CODES = {
   'E-RESET-NAME-MISMATCH': 'what you typed is not exactly the text asked for', 'E-RESET-NOT-VERIFIED': 'the backup is not verified yet', 'E-RESET-CONFIRM-EXPIRED': 'the 15 minutes for the confirmation are over; look at the preview again',
   'E-RESET-PREVIEW-CHANGED': 'the preview has changed; look at it again', 'E-RESET-STALE-BACKUP': 'the data of the company changed after the backup', 'E-RESET-CLOSED': 'this request has already ended', 'E-RESET-OPEN': 'a request is open already',
+  'E-RESET-HOLDER-CHANGED': 'another person took over the company, so the request ended',
 };
 export const resetLabels = () => [ACTIONS, STATES, CODES].flatMap((x) => Object.values(x));
 
@@ -107,7 +108,8 @@ export async function resetPage(call, cid, csrf, company) {
       + `<ul>${actions.map((a) => `<li>${e(ACTIONS[a])}</li>`).join('')}</ul>`
       + '<p>The request needs a sign-in of the last five minutes. The company takes no changes from the request until '
       + 'it ends. The next nightly backup is verified by a trial restore; '
-      + 'then you see what will be cleared and confirm a second time by typing the code or the legal name of the company.</p>'
+      + 'then you see what will be cleared and confirm a second time by typing the full legal name of the company. The preview and the confirmation need such a sign-in again.</p>'
+      + '<p>Only the person who holds the company can do this, and the right is checked again at every step.</p>'
       + '<p><button>Start the request</button></p></form>';
   }
   const done = st.requests.filter((q) => !OPEN.includes(q.state));
@@ -118,10 +120,9 @@ export async function resetPage(call, cid, csrf, company) {
 
 // Step 4: the preview, then the second confirmation form (F-133 typed name, F-134 recent sign-in) bound to the
 // request, the backup set and the preview hash
-// code: the code of the company in the list of clients; a deletion is confirmed with it
-export function previewHtml(cid, csrf, rid, p, code = null) {
+// OD-164: the full legal name confirms every one of the three; the short code of the company does not
+export function previewHtml(cid, csrf, rid, p) {
   const v = p.preview;
-  const typed = v.action === 'DELETE' && code ? code : v.legal_name;
   const effect = (t) => `<tr><td>${e(t.table)}</td><td>${e(t.class)}</td><td>${e(t.rows)}</td><td>${e(t.effect)}</td></tr>`;
   const clears = Object.entries(v.clears ?? {}).map(([k, n]) => `<li>${e(k)}: ${e(n)} rows</li>`).join('');
   return `<h2 translate="no">${e(v.legal_name)}</h2><p>Action: <strong>${e(words(v.action))}</strong></p><p>The backup is verified by a trial restore.</p>`
@@ -137,7 +138,7 @@ export function previewHtml(cid, csrf, rid, p, code = null) {
     + '<form method="post" action="/app/reset/confirm" id="reset-confirm" novalidate>'
     + `${hidden('csrf', csrf)}${hidden('company_id', cid, 'F-132')}${hidden('request_id', rid)}${hidden('set_id', v.set_id)}`
     + `${hidden('preview_sha256', p.preview_sha256)}`
-    + `<p><label for="typed_name">${typed === code ? 'Type the code of the company to confirm the deletion:' : 'Type the legal name of the company exactly:'}</label> <strong translate="no">${e(typed)}</strong> `
+    + `<p><label for="typed_name">Type the legal name of the company exactly:</label> <strong translate="no">${e(v.legal_name)}</strong> `
     + '<input type="text" name="typed_name" id="typed_name" data-rule="F-133" autocomplete="off" value=""> '
     + '<span class="msg" data-for="typed_name"></span></p>'
     + '<p>The confirmation needs a sign-in of the last five minutes.</p>'

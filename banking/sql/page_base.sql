@@ -263,6 +263,7 @@ AS $fn$
 DECLARE
   v jsonb;
   v_companies jsonb;
+  v_account jsonb;
   v_company jsonb;
   v_home text;
   v_years jsonb := '[]'::jsonb;
@@ -287,9 +288,10 @@ BEGIN
   v := public.tfai_web_call(p_binding, p_token_sha256, 'company_list', CASE WHEN p -> 'archived' = 'true'::jsonb THEN '{"include_archived": "true"}' ELSE '{}' END::jsonb);
   IF v -> 'ok' IS DISTINCT FROM 'true'::jsonb THEN RETURN v; END IF;
   v_companies := v -> 'companies';
+  v_account := v - '{ok,companies}'::text[];  -- what this account may do in this installation
   v_client := public.tfai_is_client(public.tfai_ctx_user_id());
   SELECT c INTO v_company FROM jsonb_array_elements(v_companies) c WHERE c ->> 'company_id' = p ->> 'company'
-     AND NOT (p -> 'or_first' = 'true'::jsonb AND c -> 'archived' = 'true'::jsonb);  -- Home shows a company at work
+     AND NOT (p -> 'or_first' IS NOT DISTINCT FROM 'true'::jsonb AND c -> 'archived' IS NOT DISTINCT FROM 'true'::jsonb);  -- Home shows a company at work
   IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN
     v_home := public.tfai_page_company(public.tfai_ctx_user_id());  -- on its own: inside the condition it could run before this call is seen as verified
     SELECT c INTO v_company FROM jsonb_array_elements(v_companies) c WHERE c ->> 'company_id' = v_home;
@@ -328,7 +330,7 @@ BEGIN
     v_done := v_done || jsonb_build_object(r ->> 'name', v);
     v_out := v_out || jsonb_build_array(jsonb_build_object('name', r ->> 'name', 'tool', t.name, 'input', v_in, 'result', v));
   END LOOP;
-  RETURN jsonb_strip_nulls(jsonb_build_object('ok', true, 'company', v_company, 'year', v_year)) || jsonb_build_object('companies', v_companies, 'client', v_client, 'years', v_years, 'all', v_all, 'results', v_out);
+  RETURN jsonb_strip_nulls(jsonb_build_object('ok', true, 'company', v_company, 'year', v_year)) || jsonb_build_object('companies', v_companies, 'account', v_account, 'client', v_client, 'years', v_years, 'all', v_all, 'results', v_out);
 END
 $fn$;
 

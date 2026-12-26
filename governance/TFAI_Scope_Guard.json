@@ -905,6 +905,62 @@
   "year_review_set": {
    "effect": "DECISION",
    "note": "TFAI-DEC-NEXT-002 (R-099): marks a fiscal year as reviewed, once a year, or takes the mark back with a reason; from an AI host a proposal the user confirms; it files nothing and locks nothing"
+  },
+  "cpa_add": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: the holder gives a CPA access to one own company (web app only); no e-mail is sent"
+  },
+  "person_list": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-002: the people of one company, also those whose access has ended"
+  },
+  "person_end": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: ends the access of a person to one company, or an added CPA leaves (web app only); no record is deleted"
+  },
+  "holder_offer": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: the holder names the next holder of one company (web app only)"
+  },
+  "holder_accept": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: the person named takes over the right to reset, archive and delete one company (web app only)"
+  },
+  "holder_offer_end": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: withdraws or declines an open hand-over (web app only)"
+  },
+  "holder_offer_list": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-002: the open hand-overs offered to the caller"
+  },
+  "cpa_admit": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: the administrator of the platform lets a CPA open companies for own users, or takes that right back (web app only)"
+  },
+  "cpa_list": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-002: the CPA accounts of the installation, for its administrator: counts only, no name of a company"
+  },
+  "account_suspend": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: the administrator suspends a CPA account or opens it again (web app only); a suspended account can read and export"
+  },
+  "company_mark_set": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: the administrator marks an own company as development and test company; changes no right"
+  },
+  "platform_access_set": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: a CPA lets the administrator read one company for a limited time (web app only)"
+  },
+  "platform_access_end": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-002: ends that authorization at once (web app only)"
+  },
+  "platform_access_list": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-002: the authorizations given for the companies of a CPA, with each page that was viewed"
   }
  },
  "worker_routes": {
@@ -1541,6 +1597,10 @@
   },
   "tfai_upgrade_migrate": {
    "effect": "ADMINISTER"
+  },
+  "tfai_installation": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-002: shows or sets the kind of the installation and names its administrator"
   }
  },
  "egress": {
@@ -1725,6 +1785,7 @@
     "./invoice_view.js: data, field, get, hidden, option, select, text",
     "./lang.js: LANGS",
     "./look.js: icon, unknown, when, words",
+    "./role_view.js: greyFields",
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
@@ -1732,7 +1793,7 @@
    ],
    "names": {
     "export": 4,
-    "import": 4
+    "import": 5
    },
    "outbound": [],
    "path_reads": []
@@ -2224,7 +2285,7 @@
    ],
    "names": {
     "addEventListener": 4,
-    "export": 18,
+    "export": 20,
     "fetch": 1,
     "import": 7,
     "pathname": 2
@@ -2457,18 +2518,40 @@
   "role_view.js": {
    "imports": [],
    "literals": [
+    "'/app/ai'",
+    "'/app/ask'",
     "'/app/ask'",
     "'/app/costs/area'",
+    "'/app/costs/decide'",
+    "'/app/cpa/archive'",
+    "'/app/cpa/package'",
+    "'/app/extraction/confirm'",
+    "'/app/extraction/confirm-page'",
+    "'/app/inbox/decide'",
+    "'/app/inbox/folder'",
     "'/app/inbox/recheck'",
+    "'/app/intake/bind'",
+    "'/app/intake/setup'",
     "'/app/language'",
+    "'/app/language'",
+    "'/app/ledger/mark'",
     "'/app/look'",
+    "'/app/look'",
+    "'/app/papers/lock'",
+    "'/app/registers/report'",
+    "'/app/reset/cancel'",
+    "'/app/reset/confirm'",
+    "'/app/reset/preview'",
+    "'/app/reset/request'",
+    "'/app/signout'",
     "'/app/signout'",
     "'/app/todo/answer'",
+    "'/app/trace/attest'",
     "/<form\\b[^>]*>[^]*?<\\/form>/",
     "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/"
    ],
    "names": {
-    "export": 2
+    "export": 5
    },
    "outbound": [],
    "path_reads": []
@@ -2650,7 +2733,7 @@
     "./lang.js: LANGS, formsScript, langOf, localize",
     "./ledger_view.js: ledgerHtml, ledgerPost",
     "./log_view.js: logHtml",
-    "./look.js: LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, unknown, words",
+    "./look.js: LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, supportLink, unknown, words",
     "./mark_view.js: markPost, marksHtml, marksQuery",
     "./page_reads.js: pageAnswer, pageRequest, waitingOf",
     "./papers_view.js: lockPost, papersHtml, papersPost",
@@ -2658,7 +2741,7 @@
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
-    "./role_view.js: forClient",
+    "./role_view.js: forClient, forRights",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
     "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
