@@ -55,13 +55,13 @@ test('a refusal is said in words, with the line of a table', () => {
 
 test('before anything is set the page asks for the home and the vehicle; the menu leads to it', async () => {
   let t = await page();
-  assert.ok(t.includes(`href="/app/c/${FX.a}/costs" aria-current="page"`) && t.includes('Fiscal year 2026') && t.includes('were not checked yet'));
+  assert.ok(t.includes(`href="/app/c/${FX.a}/costs" aria-current="page"`) && t.includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>') && t.includes('were not checked yet'));
   assert.ok(t.includes('No confirmed areas yet.') && t.includes('Nothing is said about the vehicle yet.') && t.includes('$0.73') && t.includes('kilometres or miles is not said'));
   t = await send(t, 'check');
   assert.match(said(t), /^Checked: 8 invoices, \d+ open problems\.$/);
   t = await page('?side=EXPENSE&year=2026', 200, 'invoices');
-  assert.ok(t.includes('Costs of a home, but nothing is said about the home') && t.includes('A mileage report, but nothing is said about the vehicle') && t.includes(`/app/c/${FX.a}/costs?year=2026`));
-  await page('?year=2031', 409);
+  assert.ok(t.includes('Costs of a home, but nothing is said about the home') && t.includes('A mileage report, but nothing is said about the vehicle') && t.includes(`href="/app/c/${FX.a}/costs">Answer it on the page Office and vehicle`));
+  assert.ok((await page('?year=2031')).includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>'), 'a year the company does not have: the present one');
 });
 
 test('the home is set with its areas, its rent and the kinds of cost', async () => {
@@ -119,21 +119,21 @@ test('OD-115: Home shows the same sums as this page for one fiscal year, and eac
   const cents = (x) => Number(x.replaceAll(',', '').replace('.', ''));
   const sum = (names) => rows.filter((r) => names.includes(r[1]) && r[6]).reduce((n, r) => n + cents(r[6]), 0);
   const area = (t, name) => t.match(new RegExp(`<article class="card" id="area-${name}">[^]*?</article>`))[0];
-  let t = await home('&end=2026-12-31');
-  assert.ok(t.includes('<strong>Fiscal year to 2026-12-31</strong>'), 'the fixture has this fiscal year');
+  let t = await home('&year=2026');
+  assert.ok(t.includes('<strong><span>Fiscal year</span> <span translate="no">2026</span></strong>'), 'the fixture has this fiscal year');
   const shown = (name) => cents(area(t, name).match(/<dt>Company part<\/dt><dd translate="no">([0-9.,]+) CAD/)[1]);
   assert.equal(shown('office'), sum(['Rent', 'Electricity', 'Gas or heating', 'Water', 'Internet', 'Home insurance', 'Another cost of the home']));
   assert.equal(shown('vehicle'), sum(['Vehicle allowance', 'Tolls', 'Parking', 'Fuel, repair or insurance']));
   assert.ok(shown('office') > 0 && shown('vehicle') > 0);
   // every button of the six areas, as the browser sends it
   const texts = {};
-  for (const [name, action] of [['costs', 'check'], ['check', 'invoices'], ['cpa', 'package'], ['papers', 'generate']]) texts[name] = said(await send(await home('&end=2026-12-31'), action, undefined, name === 'papers' ? 409 : 200, name));
+  for (const [name, action] of [['costs', 'check'], ['check', 'invoices'], ['cpa', 'package'], ['papers', 'generate']]) texts[name] = said(await send(await home('&year=2026'), action, undefined, name === 'papers' ? 409 : 200, name));
   assert.match(texts.costs, /^Checked: \d+ invoices/);
   assert.match(texts.check, /^Check completed\. Records compared: \d+\. Differences: \d+\.$/);
   assert.equal(texts.cpa, 'The CPA package is ordered. Every paper is written again where something changed.');
   assert.equal(texts.papers, 'No automation agent is bound to this company, so nothing can be written to Google Drive.');
-  t = await home('&end=2026-12-31');
+  t = await home('&year=2026');
   assert.ok(!t.includes('action="/app/cpa/package"') && /reports? (is|are) being written|No report of this fiscal year yet/.test(area(t, 'reports')));
-  // an address with something else shows the year at the top of the page
-  assert.ok((await home('&end=x')).includes('<strong>Fiscal year to '));
+  // an address with something else shows the present year
+  assert.ok((await home('&year=x')).includes('<strong><span>Fiscal year</span> <span translate="no">2026</span></strong>'));
 });

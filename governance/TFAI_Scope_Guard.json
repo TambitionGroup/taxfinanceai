@@ -1617,7 +1617,8 @@
     "./home_view.js: handover, plural",
     "./look.js: icon, money, when, words",
     "./register_view.js: REPORT",
-    "./util.js: escapeHtml, e"
+    "./util.js: escapeHtml, e",
+    "./years.js: yearName"
    ],
    "literals": [
     "`/`",
@@ -1626,7 +1627,7 @@
    ],
    "names": {
     "export": 1,
-    "import": 6
+    "import": 7
    },
    "outbound": [],
    "path_reads": []
@@ -1704,15 +1705,16 @@
     "./invoice_view.js: PROBLEM, SIDE, data, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, when, words",
     "./todo_view.js: addForm",
-    "./util.js: escapeHtml, e"
+    "./util.js: escapeHtml, e",
+    "./years.js: yearName"
    ],
    "literals": [
     "`/`",
     "`/app/c/`"
    ],
    "names": {
-    "export": 6,
-    "import": 4,
+    "export": 7,
+    "import": 5,
     "searchParams": 1
    },
    "outbound": [],
@@ -1746,20 +1748,19 @@
   },
   "costs_view.js": {
    "imports": [
-    "./invoice_view.js: LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text",
+    "./invoice_view.js: LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, original, select, text",
     "./look.js: icon, when, words",
-    "./util.js: UUID_RE, escapeHtml, e"
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields, yearName, yearOf"
    ],
    "literals": [
     "'https://'",
     "`/confirm/`",
-    "`/costs?year=`",
-    "`/invoices?side=EXPENSE&amp;year=`"
+    "`/invoices?side=EXPENSE#problems\">Open questions are answered on the page Invoices</a></p>`"
    ],
    "names": {
-    "export": 7,
-    "import": 3,
-    "searchParams": 1
+    "export": 6,
+    "import": 4
    },
    "outbound": [],
    "path_reads": []
@@ -1768,21 +1769,20 @@
    "imports": [
     "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, notice, poll, when, words",
-    "./util.js: escapeHtml, e"
+    "./util.js: escapeHtml, e",
+    "./years.js: yearFields, yearName, yearOf"
    ],
    "literals": [
     "`/app/c/`",
-    "`/cpa?end=`",
-    "`/cpa?end=`",
-    "`/registers?year=`",
+    "`/cpa`",
+    "`/registers`",
     "`/settings\">Look at the settings</a></p></section>`",
     "`/view\" target=\"_blank\" rel=\"noopener noreferrer\">`",
     "`<a translate=\"no\" href=\"https://drive.google.com/file/d/`"
    ],
    "names": {
-    "export": 9,
-    "import": 3,
-    "searchParams": 1
+    "export": 8,
+    "import": 4
    },
    "outbound": [],
    "path_reads": []
@@ -1803,23 +1803,27 @@
     "import": 3,
     "neon": 2,
     "neonConfig": 2,
-    "query": 13
+    "query": 14
    },
    "outbound": [],
    "path_reads": []
   },
   "decision_view.js": {
    "imports": [
-    "./look.js: facts, icon, unknown, when, words",
+    "./invoice_view.js: original",
+    "./look.js: facts, icon, unknown, when, wordOf, words",
     "./register_view.js: labelOf",
-    "./util.js: escapeHtml, e"
+    "./util.js: escapeHtml, e",
+    "./years.js: findYear"
    ],
    "literals": [
-     "`/`"
-    ],
+    "'/app/clients'",
+    "`/`",
+    "`/app/c/`"
+   ],
    "names": {
     "export": 6,
-    "import": 3
+    "import": 5
    },
    "outbound": [],
    "path_reads": []
@@ -1916,6 +1920,7 @@
     "./inbox_view.js: KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml",
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
+    "./reason_view.js: filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml",
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
@@ -1942,7 +1947,7 @@
    ],
    "names": {
     "export": 12,
-    "import": 4,
+    "import": 5,
     "query": 7,
     "searchParams": 2
    },
@@ -1987,14 +1992,12 @@
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
-    "`/gst?year=`",
-    "`/invoices?side=EXPENSE&amp;year=`",
+    "`/invoices?side=EXPENSE#problems\">Answer them on the page Invoices</a></p></details>`",
     "`/settings\">Look at the settings</a></p></section>`"
    ],
    "names": {
-    "export": 5,
-    "import": 3,
-    "searchParams": 1
+    "export": 4,
+    "import": 3
    },
    "outbound": [],
    "path_reads": []
@@ -2008,7 +2011,8 @@
     "./review_view.js: confirmRecordHtml",
     "./settings_check.js: settingsCheck",
     "./settings_view.js: fixedPaths, field, impactHtml, keysOf, pathText, valuesOf, withEmpty",
-    "./util.js: escapeHtml, e"
+    "./util.js: escapeHtml, e",
+    "./years.js: yearName"
    ],
    "literals": [
     "'/'",
@@ -2036,7 +2040,7 @@
     "`/costs#home`",
     "`/decisions`",
     "`/inbox\">Open the Inbox page</a></p></section>`",
-    "`/inbox?state=WAITING`",
+    "`/inbox?state=WAITING&amp;year=all`",
     "`/inbox`",
     "`/inbox`",
     "`/inbox`",
@@ -2048,8 +2052,8 @@
    ],
    "names": {
     "addEventListener": 1,
-    "export": 24,
-    "import": 8
+    "export": 23,
+    "import": 9
    },
    "outbound": [],
    "path_reads": []
@@ -2106,20 +2110,21 @@
   "invoice_view.js": {
    "imports": [
     "./look.js: icon, unknown, when, words",
-    "./util.js: UUID_RE, escapeHtml, e"
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields, yearOf"
    ],
    "literals": [
-    "`/app/c/`",
     "`/confirm\">`",
     "`/confirm/`",
     "`/confirm/`",
-    "`/costs?year=`",
-    "`/invoices?side=`"
+    "`/costs\">Answer it on the page Office and vehicle</a></p>`",
+    "`/invoices?side=`",
+    "`<a href=\"https://drive.google.com/open?id=`"
    ],
    "names": {
-    "export": 22,
-    "import": 2,
-    "searchParams": 2
+    "export": 23,
+    "import": 3,
+    "searchParams": 1
    },
    "outbound": [],
    "path_reads": []
@@ -2156,7 +2161,8 @@
     "./files_view.js: driveFile",
     "./invoice_view.js: data, get, hidden, minor, text",
     "./look.js: icon, when",
-    "./util.js: UUID_RE, escapeHtml, e"
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearName"
    ],
    "literals": [
     "`/app/c/`",
@@ -2164,7 +2170,7 @@
    ],
    "names": {
     "export": 4,
-    "import": 5,
+    "import": 6,
     "searchParams": 1
    },
    "outbound": [],
@@ -2190,9 +2196,11 @@
     "./lang.js: LANGS",
     "./pictures.js: PICTURES",
     "./town_pictures.js: TOWN",
-    "./util.js: escapeHtml, e"
+    "./util.js: escapeHtml, e",
+    "./years.js: yearsHtml"
    ],
    "literals": [
+    "'/app/'",
     "'/app/'",
     "'/app/'",
     "'/app/'",
@@ -2215,9 +2223,10 @@
     "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"`"
    ],
    "names": {
-    "export": 17,
-    "import": 6,
     "addEventListener": 4,
+    "export": 18,
+    "fetch": 1,
+    "import": 7,
     "pathname": 2
    },
    "outbound": [],
@@ -2230,7 +2239,8 @@
    "imports": [
     "./files_view.js: choiceHtml, driveFile, noteOf",
     "./invoice_view.js: SIDE, data, get, hidden, invoiceRefusal, minor",
-    "./util.js: UUID_RE, escapeHtml, e"
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields"
    ],
    "literals": [
     "'/app/invoices/mark'",
@@ -2239,8 +2249,8 @@
    ],
    "names": {
     "export": 4,
-    "import": 3,
-    "searchParams": 2
+    "import": 4,
+    "searchParams": 1
    },
    "outbound": [],
    "path_reads": []
@@ -2267,6 +2277,24 @@
     "@neondatabase/serverless": "1.2.1"
    }
   },
+  "page_reads.js": {
+   "imports": [
+    "./check_view.js: checkQuery",
+    "./files_view.js: filesQuery",
+    "./invoice_view.js: invoiceQuery",
+    "./ledger_view.js: ledgerQuery",
+    "./register_view.js: registerQuery",
+    "./task_view.js: tasksReads"
+   ],
+   "literals": [],
+   "names": {
+    "export": 3,
+    "import": 6,
+    "searchParams": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "papers_view.js": {
    "imports": [
     "./check_view.js: checkHtml, checkRefusal",
@@ -2275,16 +2303,16 @@
     "./invoice_view.js: data, get, hidden",
     "./invoice_view.js: text",
     "./look.js: icon, poll, when, words",
-    "./util.js: escapeHtml, e"
+    "./util.js: escapeHtml, e",
+    "./years.js: yearFields, yearName, yearOf"
    ],
    "literals": [
     "`/app/c/`",
-    "`/cpa?end=`"
+    "`/cpa`"
    ],
    "names": {
-    "export": 6,
-    "import": 7,
-    "searchParams": 4
+    "export": 5,
+    "import": 8
    },
    "outbound": [],
    "path_reads": []
@@ -2292,7 +2320,8 @@
   "payroll_view.js": {
    "imports": [
     "./look.js: icon, unknown, when, words",
-    "./util.js: UUID_RE, escapeHtml, e"
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearName"
    ],
    "literals": [
     "`/`",
@@ -2304,7 +2333,7 @@
    ],
    "names": {
     "export": 6,
-    "import": 2
+    "import": 3
    },
    "outbound": [],
    "path_reads": []
@@ -2335,20 +2364,35 @@
    ],
    "path_reads": []
   },
+  "reason_view.js": {
+   "imports": [
+    "./check_view.js: FORM",
+    "./invoice_view.js: minor",
+    "./util.js: escapeHtml, e",
+    "./years.js: yearName"
+   ],
+   "literals": [],
+   "names": {
+    "export": 7,
+    "import": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "register_view.js": {
    "imports": [
     "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
     "./look.js: icon, words",
-    "./util.js: UUID_RE, escapeHtml, e"
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields, yearOf"
    ],
    "literals": [
-    "`/registers?year=`",
-    "`/registers?year=`",
-    "`/registers?year=`"
+    "`/registers#`",
+    "`/registers`"
    ],
    "names": {
     "export": 9,
-    "import": 3,
+    "import": 4,
     "searchParams": 1
    },
    "outbound": [],
@@ -2511,9 +2555,9 @@
     "`/tasks?task=`"
    ],
    "names": {
-    "export": 5,
+    "export": 6,
     "import": 3,
-    "searchParams": 1
+    "searchParams": 2
    },
    "outbound": [],
    "path_reads": []
@@ -2589,26 +2633,27 @@
     "./areas_view.js: areasHtml",
     "./ask.js: CHIPS, answer",
     "./calendar_view.js: calendarHtml, calendarPost",
-    "./check_view.js: checkHtml, checkPost, checkQuery",
+    "./check_view.js: checkHtml, checkPost",
     "./client_view.js: clientsHtml, clientsPost",
-    "./costs_view.js: costsHtml, costsPost, costsQuery",
+    "./costs_view.js: costsHtml, costsPost",
     "./cpa_view.js: cpaPost",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml, together",
     "./device_view.js: deviceAsset, deviceHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage",
     "./google.js: googleIdentity, googleRedirect",
-    "./gst_view.js: gstHtml, gstPost, gstQuery",
-    "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi, yearOf",
+    "./gst_view.js: gstHtml, gstPost",
+    "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi",
     "./inbox_view.js: OPEN, RUNNING, intakeRefusal",
     "./intake.js: wakeRequestOf",
     "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
     "./lang.js: LANGS, formsScript, langOf, localize",
-    "./ledger_view.js: ledgerHtml, ledgerPost, ledgerQuery",
+    "./ledger_view.js: ledgerHtml, ledgerPost",
     "./log_view.js: logHtml",
     "./look.js: LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, unknown, words",
     "./mark_view.js: markPost, marksHtml, marksQuery",
-    "./papers_view.js: lockPost, papersHtml, papersPost, papersQuery",
+    "./page_reads.js: pageAnswer, pageRequest, waitingOf",
+    "./papers_view.js: lockPost, papersHtml, papersPost",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
@@ -2617,7 +2662,8 @@
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
     "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
-    "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE"
+    "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE",
+    "./years.js: YEAR_NAME, keepYear, keptYears, yearOfUrl"
    ],
    "literals": [
     "'/app/'",
@@ -2648,14 +2694,14 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 32,
+    "import": 34,
     "pathname": 2,
-    "searchParams": 13,
+    "searchParams": 8,
     "trace": 2
    },
    "outbound": [],
    "path_reads": [
-    "'GET' ) return show ( path , { }",
+    "'base-uri 'none'' ; function viewOf ( path ) { if",
     ") ) : show ( path , { text",
     ". test ( u . pathname ) && !",
     "409 ) => show ( path , { text",
@@ -2665,6 +2711,8 @@
     "const asset = lookAsset ( path ) ; if",
     "const own = deviceAsset ( path , /^zh/ .",
     "const show = async ( path , note =",
+    "const v = viewOf ( path ) ; if",
+    "withCookies ( await show ( path , { }",
     "{ text , next : path . match ("
    ]
   },
@@ -2678,6 +2726,29 @@
     "triggers",
     "vars"
    ]
+  },
+  "years.js": {
+   "imports": [
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "'/app/'",
+    "'/confirm'",
+    "'/cpa'",
+    "'/payroll'",
+    "/\\/(?:wp|trace)\\/[^/]+$/",
+    "/\\/confirm\\/[^/]+$/",
+    "/\\/payroll\\/[^/]+$/",
+    "/^\\/app\\/p\\/([0-9a-f-]{36})\\//"
+   ],
+   "names": {
+    "export": 12,
+    "import": 1,
+    "query": 2,
+    "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
   },
   "zh.js": {
    "imports": [],

@@ -59,10 +59,10 @@ test('a refusal is said in words with its code', () => {
 
 test('the page names the overdue returns and the waiting bank lines; the menu leads to it', async () => {
   const t = await page();
-  assert.ok(t.includes(`href="/app/c/${FX.a}/gst" aria-current="page"`) && t.includes('Fiscal year 2026'));
+  assert.ok(t.includes(`href="/app/c/${FX.a}/gst" aria-current="page"`) && t.includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>'));
   assert.ok(t.includes('The return is overdue') && t.includes('period to 2026-03-31') && t.includes('Bank lines with the CRA wait to be recorded') && t.includes('RECEIVER GENERAL GST34 NETFILE') && !t.includes('RECEIVER GENERAL PAYROLL'));
   assert.ok(only(t, Q1).includes('Prepare it') && t.includes('Quarterly') && t.includes('Nothing is recorded yet.'));
-  await page('?year=2031', 409);
+  assert.ok((await page('?year=2031')).includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>'), 'a year the company does not have: the present one');
 });
 
 test('a return is drafted with its figures, the other method and the documents held back', async () => {

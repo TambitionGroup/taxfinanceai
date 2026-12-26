@@ -1887,4 +1887,25 @@ export const ZH = {
   'The request needs a sign-in of the last five minutes. The company takes no changes from the request until it ends. The next nightly backup is verified by a trial restore; then you see what will be cleared and confirm a second time by typing the code or the legal name of the company.': '提出请求需要五分钟内登录过。从提出请求到结束，这家公司不接受任何改动。下一次夜间备份经试恢复核验后，您会看到将要清除的内容，并输入公司代码或公司法定名称作第二次确认。',
   'One address for one company; empty: no client account': '一家公司一个地址；留空表示没有客户账号',
   'This connects the automation agent, finds the Inbox and Processed folders of the company in Google Drive and creates the ones that are missing. No folder is renamed, moved or deleted.': '这一步会连接自动代理程序，在 Google Drive 中找到公司的 Inbox 和 Processed 文件夹，并建立缺少的文件夹。不会改名、移动或删除任何文件夹。',
+  // the one year switch of every page (years.js), a page that asks again by itself (look.js), and the state of the year on Home
+  'Open in other years:': '其他财年的待处理事项：', 'The list on this page holds all years.': '本页的清单包含全部财年。',
+  'The figures and buttons on this page are for one fiscal year:': '本页的数字和按钮只用于一个财年：',
+  'This page no longer updates by itself. Load it again to see the present state.': '本页已停止自动更新。请重新打开，查看现在的状态。',
+  'The fiscal year is open.': '财年进行中。', 'The return of the fiscal year is filed.': '这个财年已报税。', 'The fiscal year is closed.': '这个财年已关闭。', 'The fiscal year is finalized.': '这个财年已完结。',
+  'Areas of the fiscal year': '本财年的面积', 'Outside the year folders': '不在年度文件夹内', 'Show every waiting file': '显示全部待审核文件', 'Show the files of all years': '显示全部财年的文件',
+  '1 more file waits outside this selection.': '在当前选择之外，还有 1 份文件待审核。', '{n1} more files wait outside this selection.': '在当前选择之外，还有 {n1} 份文件待审核。',
+  'only a closed year goes to the archive': '只有已关闭的财年才能归档', 'The archive of the year opens when the year is closed.': '财年关闭后才能归档。',
+  'the fiscal year is closed and takes no change': '财年已关闭，不能更改', 'the fiscal year of this file is closed and takes no further file': '这份文件所属的财年已关闭，不再接受文件',
+  'For the T2 and the GST/HST return the year in which the fiscal year starts, for slips the calendar year': 'T2 和 GST/HST 申报填财年开始的年份，税单填日历年', 'Only for the T2 and the GST/HST return': '只用于 T2 和 GST/HST 申报',
+  // the reason of a change, and a year whose return is filed (reason_view.js)
+  'Reason of the change': '更改原因', 'Wrong account': '科目错误', 'Wrong amount': '金额错误', 'Wrong date or year': '日期或年份错误', 'Wrong name or description': '名称或说明错误', 'Recorded twice': '重复记录',
+  'A document arrived later': '文件后来才收到', 'Wrong or unreadable document': '文件有误或看不清', 'Entry of the CPA': 'CPA 的分录', 'Notice of the CRA': 'CRA 的通知', 'Another reason': '其他原因',
+  'On the filed return': '已报税表上', 'Today': '现在', 'The return of this year is filed': '这个财年已报税',
+  'The lines of the filed return are not recorded yet, so nothing can be compared.': '已报税表的各行还没有记录，无法比较。', 'These lines of the filed return differ from the figures of today:': '已报税表的以下各行与现在的数字不同：',
+  'No line of the filed return differs from the figures of today.': '已报税表的各行与现在的数字一致。',
+  'the return of this year is filed: choose the reason of the change': '这个财年已报税：请选择更改原因', 'the return of this year is filed; choose the reason of the change': '这个财年已报税：请选择更改原因',
+  'points of this year are still open, so it cannot be marked as reviewed': '这个财年还有未处理的事项，不能标记为已审核', 'this year is marked as reviewed already': '这个财年已标记为已审核', 'this year is not marked as reviewed': '这个财年没有标记为已审核',
+  // what a decision acts on (decision_view.js)
+  'What it acts on': '涉及的内容', 'Bank amount': '银行金额', 'Amount in the ledger': '账本金额', 'Kilometres in all': '公里合计', 'Left empty: a value recorded before is removed': '留空：之前记录的值会被删除',
+  'Open the page GST/HST': '打开 GST/HST 页面', 'Open the page Calendar': '打开日历页面', 'Open the page Companies and clients': '打开公司和客户页面', 'Open the page Inbox': '打开收件箱页面', 'Year review set': '标记财年已审核',
 };

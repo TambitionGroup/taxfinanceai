@@ -4,6 +4,7 @@
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, words } from './look.js';
 import { data, field, get, hidden, invoiceRefusal, minor, select, text } from './invoice_view.js';
+import { yearFields, yearOf } from './years.js';
 
 const KIND = { SHAREHOLDER: 'Shareholders and related persons', DIVIDEND: 'Dividends', LOAN: 'Loans and leases', ASSET: 'Fixed assets', DEFERRAL: 'Prepaid and accrued amounts', INVESTMENT: 'Investments', SLIP: 'Slips received', CRA: 'Accounts with the CRA', PAYEE: 'Suppliers and the T4A',
   TAX_YEAR: 'Tax year: answers of the CPA', TAX_BALANCE: 'Tax balances', CCA_CLASS: 'Capital cost allowance by class', ASSOCIATE: 'Associated and related corporations', TAX_LINE: 'Lines of the filed or assessed return', RETURN: 'Returns and what became of them' };  // the last six: WP-16 (FU-73)
@@ -56,7 +57,7 @@ const HINT = {
   'TAX_YEAR.establishments': 'Other: one of them is in another province or country', 'TAX_YEAR.business_limit': 'Needed with an associated corporation. Empty: 500,000', 'TAX_YEAR.taxable_capital': 'Of the company and its associated corporations. Empty: below 10 million',
   'TAX_YEAR.aaii': 'Of the company and its associated corporations; 0 when there was none', 'TAX_YEAR.active_income': 'Only when the CPA gives it. Empty: worked out', 'TAX_YEAR.compliance': 'Of the last twelve months, all accounts. For quarterly instalments', 'TAX_YEAR.cca': 'Empty: the largest amount, shown as a proposal',
   'TAX_YEAR.next_tax': 'For the instalments of the next year', 'TAX_BALANCE.status': 'An estimate is shown and never used', 'TAX_BALANCE.origin': 'For a loss or a donation', 'CCA_CLASS.opening': 'From Schedule 8 of the year before', 'CCA_CLASS.claim': 'Only when the CPA gives it',
-  'CCA_CLASS.basis': 'An estimate is shown and never used', 'TAX_LINE.code': 'Three digits; a GIFI code has four', 'TAX_LINE.amount': 'With its sign on the return', 'ASSOCIATE.number': 'Nine digits, then RC and four digits', 'RETURN.year': 'The year in which the period ends',
+  'CCA_CLASS.basis': 'An estimate is shown and never used', 'TAX_LINE.code': 'Three digits; a GIFI code has four', 'TAX_LINE.amount': 'With its sign on the return', 'ASSOCIATE.number': 'Nine digits, then RC and four digits', 'RETURN.year': 'For the T2 and the GST/HST return the year in which the fiscal year starts, for slips the calendar year', 'RETURN.year_end': 'Only for the T2 and the GST/HST return',
 };
 const RULE = {
   BEFORE_ACQUIRED: 'this day is before the asset was acquired', DISPOSAL_PAIR: 'the day and what became of it belong together', METHOD_NEEDS: 'the depreciation method needs this value', ABOVE_COST: 'this is more than the cost', PAIR: 'the amount and its day belong together',
@@ -66,7 +67,7 @@ const RULE = {
   NOT_A_YEAR_END: 'the settings have no fiscal year that ends on this day', CCA_NEEDS: 'give the amount at the start or the amount claimed', ABOVE_LIMIT: 'the business limit is at most 500,000', CODE_FORM: 'a line has three digits, a GIFI code four', ALREADY_THERE: 'there is an entry for this already: change that one',
 };
 const CODES = { 'E-REGISTER-FIELD': 'this value is needed', 'E-INPUT': 'this entry is not right', 'E-INPUT-AMOUNT': 'this amount is not right', 'E-INPUT-TEXT': 'this text is missing or too long', 'E-NOT-FOUND': 'this is not there', NOTHING: 'choose at least one answer',
-  'E-OUTPUT-REPORT': 'there is no such report', 'E-OUTPUT-YEAR': 'the settings have no fiscal period, or more than one, that ends in this year' };
+  'E-OUTPUT-REPORT': 'there is no such report', 'E-OUTPUT-YEAR': 'the settings have no such fiscal year' };
 const GAP = { RESOLUTION: 'Resolution missing', CLASS: 'Class of shares missing', DESIGNATION: 'Eligible or not is open' };
 const BASIS = { STATED: 'as entered', LEDGER: 'from the ledger', UNKNOWN: 'not known' };
 export const REPORT = [['SHAREHOLDER_ACCOUNTS', '05 Shareholder accounts'], ['DIVIDENDS', '07 Dividends declared and paid'], ['OWNER_PAID', '06 Expenses paid by the owner'], ['LOANS', '04 Loans and leases'], ['FIXED_ASSETS', '01 Fixed asset register'], ['DEFERRALS', '02 Prepaid and accrued amounts'],
@@ -87,7 +88,7 @@ const money = (n, cur = 'CAD') => `${minor(n)}${cur === 'CAD' ? '' : ` ${data(cu
 const table = (heads, rows) => `<table><tr>${heads.map((h) => (h.startsWith('#') ? `<th class="num">${e(h.slice(1))}</th>` : `<th>${e(h)}</th>`)).join('')}</tr>${rows.join('')}</table>`;
 const td = (x) => `<td>${x}</td>`;
 const num = (n, cur) => `<td class="num">${n === undefined || n === null ? '' : money(n, cur)}</td>`;
-const link = (ctx, more, label, ic = 'link') => `<a class="button quiet" href="/app/c/${ctx.id}/registers?year=${ctx.fy}${more}#form">${icon(ic)}${e(label)}</a>`;
+const link = (ctx, more, label, ic = 'link') => `<a class="button quiet" href="/app/c/${ctx.id}/registers${more.replace(/^&/, '?')}#form">${icon(ic)}${e(label)}</a>`;
 
 // ------------------------------------------------------------------------------------------------------ questions
 // where a question is answered: a new entry, the entry it is about, or a part of the page
@@ -112,7 +113,6 @@ function about(p) {
   return out.join(', ');
 }
 function questions(ctx, st) {
-  const nav = `<p class="row">${[...new Set([...(st.years ?? []), ctx.fy])].sort().map((y) => (y === ctx.fy ? `<strong>Fiscal year ${y}</strong>` : `<a class="button quiet" href="/app/c/${ctx.id}/registers?year=${y}">${y}</a>`)).join('')}</p>`;
   const list = st.problems ?? [];
   const groups = new Map();
   for (const p of list) groups.set(p.code, [...(groups.get(p.code) ?? []), p]);
@@ -120,7 +120,7 @@ function questions(ctx, st) {
   const text1 = (code) => `<span>${e(PROBLEM[code] ?? words(code))}</span>`;
   const [few, many] = [[], []];
   for (const g of groups) (g[1].length > 6 ? many : few).push(g);  // a long group is one line that opens
-  return `${nav}<section class="panel"><h2>Open questions</h2>${list.length ? '' : '<p>No open question.</p>'}`
+  return `<section class="panel"><h2>Open questions</h2>${list.length ? '' : '<p>No open question.</p>'}`
     + (few.length ? table(['Question', 'What', 'Details', ''], few.flatMap(([code, all]) => all.map((p) => `<tr>${td(text1(code))}${td(what(p))}${td(about(p))}${td(answer(ctx, p))}</tr>`))) : '')
     + many.map(([code, all]) => `<details><summary>${text1(code)} (${all.length})</summary>${table(['What', 'Details', ''], all.slice(0, 200).map((p) => `<tr>${td(what(p))}${td(about(p))}${td(answer(ctx, p))}</tr>`))}</details>`).join('')
     + '<p>The registers change nothing in the ledger. They feed the reports and the working papers for the CPA.</p></section>';
@@ -217,7 +217,7 @@ function formHtml(ctx, st, q, typed) {
   const kind = old?.kind ?? q.new;
   if (!Object.hasOwn(KIND, kind ?? '') || !st.fields?.[kind]) return '';
   const from = kind === 'ASSET' ? (st.problems ?? []).find((p) => p.code === 'ASSET_NOT_REGISTERED' && p.source_id === q.file) : null;
-  const start = old?.values ?? (from ? { supplier: from.name, acquired: from.day, cost: from.amount, how: 'PURCHASE' } : ['TAX_YEAR', 'CCA_CLASS', 'TAX_LINE'].includes(kind) ? { year_end: st.to } : kind === 'RETURN' ? { type: q.type ?? undefined, year: q.of } : {});
+  const start = old?.values ?? (from ? { supplier: from.name, acquired: from.day, cost: from.amount, how: 'PURCHASE' } : ['TAX_YEAR', 'CCA_CLASS', 'TAX_LINE'].includes(kind) ? { year_end: st.to } : kind === 'RETURN' ? { type: q.type ?? undefined, year: q.of, ...(['T2', 'GST_HST'].includes(q.type) ? { year_end: st.to } : {}) } : {});
   const type = kind === 'SLIP' ? (['T5', 'T3', 'T5008', 'OTHER'].includes(q.type) ? q.type : old?.values.type ?? 'T5') : null;
   const source = typed?.get('source_id') ?? q.file ?? old?.source_id ?? '';
   const files = [...(st.documents ?? [])].sort((a, b) => Number(b.folder === (kind === 'SLIP' ? 'TAX_SLIP' : 'CRA_REPORT')) - Number(a.folder === (kind === 'SLIP' ? 'TAX_SLIP' : 'CRA_REPORT')));
@@ -227,17 +227,17 @@ function formHtml(ctx, st, q, typed) {
     return input(ctx, st, kind, f, typed?.get(`v_${f.field}`) ?? shown(f.spec, start[f.field]));
   });
   const document = select('source_id', 'Document', `<option value="">None yet</option>${files.map((f) => `<option translate="no" value="${e(f.source_id)}"${f.source_id === source ? ' selected' : ''}>${e(`${f.name} (${f.day})`)}</option>`).join('')}`, 'A file that is already in the system', true);
-  const back = `<a class="button quiet" href="/app/c/${ctx.id}/registers?year=${ctx.fy}#${kind.toLowerCase()}">${icon('back')}Back</a>`;
+  const back = `<a class="button quiet" href="/app/c/${ctx.id}/registers#${kind.toLowerCase()}">${icon('back')}Back</a>`;
   return `<section class="panel" id="form"><h2>${e(old ? KIND[kind] : ONE[kind])}</h2>${old ? `<p translate="no">${e(old.name)}</p>` : ''}`
     + ctx.form('save', `${hidden('kind', kind)}${old ? hidden('item_id', old.item_id) : ''}<div class="fields">${list.join('')}${document}${old ? text('reason', 'Reason', { value: typed?.get('reason') ?? '', hint: 'Why it changes. The earlier version is kept' }) : ''}</div>`, old ? 'Save the change' : 'Save the entry')
     + (old ? `<details><summary>This entry is wrong</summary><p>It is taken out of the registers and stays in their history. An asset that was sold, or a deposit that ended, is not wrong: change it and give the day.</p>${ctx.form('withdraw', `${hidden('item_id', old.item_id)}<div class="fields">${text('reason', 'Reason')}</div>`, 'Take it out', 'no', true)}</details>` : '')
     + `<p>${back}</p></section>`;
 }
 
-export function registersHtml(st, csrf, cid, q = {}, typed = null) {
+// y: the fiscal year of the page
+export function registersHtml(st, csrf, cid, q = {}, typed = null, y = undefined) {
   if (!st.ok) return { status: 409, body: `<p>${e(registerRefusal(st))}</p>` };
-  const fy = Number(st.fiscal_year);
-  const ctx = { id: e(cid), fy, form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/registers/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
+  const ctx = { id: e(cid), form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/registers/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${yearFields(y)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
   const form = q.new || q.item ? formHtml(ctx, st, q, typed) : '';
   return { status: 200, body: form + (form ? '' : questions(ctx, st) + parts(ctx, st) + reportsHtml(ctx)) };
 }
@@ -271,15 +271,14 @@ const ACTIONS = {
 
 // One form of the page. deps: { call(tool, input) } -> { view, text, ok, typed }. After a refusal the form opens again with what was typed.
 export async function registerPost(action, form, cid, { call }) {
-  const year = get(form, 'fiscal_year');
-  const view = YEAR_RE.test(year) ? `?year=${year}` : '?year=';
+  const view = '';
   if (action === 'report') {
     const one = get(form, 'report');
     const list = REPORT.map(([k]) => k).filter((k) => one === 'ALL' || k === one);
     if (!list.length) return { view, ok: false, text: `Not done: ${registerRefusal({ code: 'E-OUTPUT-REPORT' })}.` };
     let ordered = 0;
     for (const report of list) {
-      const r = await call('output_request', { company_id: cid, report, fiscal_year: Number(year) });
+      const r = await call('output_request', { company_id: cid, report, ...yearOf(form) });
       if (!r.ok) return { view, ok: false, text: `Not done: ${registerRefusal(r)}.` };
       if (r.state !== 'NOT_APPLICABLE' && !r.unchanged) ordered += 1;
     }
@@ -291,14 +290,13 @@ export async function registerPost(action, form, cid, { call }) {
     : a.entries.some((x) => x.item_id !== undefined && !UUID_RE.test(x.item_id)) ? { code: 'E-NOT-FOUND', field: 'item_id' } : null;
   const r = bad ?? await call('register_set', { company_id: cid, entries: a.entries.slice(0, 100) });
   if (r.ok) return { view, ok: true, text: done(r) };
-  return { view: view + (a.again && /^[&=\w-]*$/.test(a.again) ? a.again : ''), ok: false, text: `Not done: ${registerRefusal({ ...r, kind: a.entries[0]?.kind })}.`, typed: action === 'save' ? form : null };
+  return { view: a.again && /^[&=\w-]*$/.test(a.again) ? a.again.replace(/^&/, '?') : '', ok: false, text: `Not done: ${registerRefusal({ ...r, kind: a.entries[0]?.kind })}.`, typed: action === 'save' ? form : null };
 }
 
-// what the page asks for, from its address: the fiscal year, and the entry whose form is open
+// what the page asks for, besides the fiscal year: the entry whose form is open
 export function registerQuery(url) {
   const p = url.searchParams;
-  const y = p.get('year') ?? '';
   const uuid = (k) => (UUID_RE.test(p.get(k) ?? '') ? p.get(k) : null);
   const q = { new: Object.hasOwn(KIND, p.get('new') ?? '') ? p.get('new') : null, item: uuid('item'), file: uuid('file'), type: p.get('type'), of: YEAR_RE.test(p.get('of') ?? '') ? Number(p.get('of')) : undefined };
-  return { q, input: { ...(YEAR_RE.test(y) ? { fiscal_year: Number(y) } : {}), ...(q.new || q.item ? { documents: true } : {}) } };
+  return { q, input: q.new || q.item ? { documents: true } : {} };
 }

@@ -8,6 +8,7 @@ import { KAI, KAI_CHARS, KAI_RANGE } from './kai_fonts.js';
 import { PICTURES } from './pictures.js';
 import { TOWN } from './town_pictures.js';
 import { LANGS } from './lang.js';
+import { yearsHtml } from './years.js';
 import { escapeHtml as e } from './util.js';
 
 // UL-018: the deployed build keeps function names through a helper that exists only in the Worker; a page script made
@@ -36,6 +37,8 @@ export function words(code) {
 // a refusal that has no sentence of its own: the reference is what the user gives to the support
 const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
   'E-YEAR-LOCKED': 'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year in the CPA area',
+  'E-REASON-MISSING': 'the return of this year is filed: choose the reason of the change', 'E-REVIEW-OPEN': 'points of this year are still open, so it cannot be marked as reviewed',
+  'E-REVIEW-DONE': 'this year is marked as reviewed already', 'E-REVIEW-NONE': 'this year is not marked as reviewed',
   'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
 export const commonLabels = () => Object.values(COMMON);
 export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;
@@ -205,6 +208,11 @@ main{min-width:0}
 .hero{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:172px;padding:20px 26px 16px;background:var(--deep) center/cover no-repeat;border-bottom:2px solid var(--gold);text-shadow:0 1px 10px rgb(var(--shade)),0 0 3px rgb(var(--shade))}
 .hero h1{margin:0}
 .hero p{margin:3px 0 0;color:var(--text);max-width:70ch}
+.yearbar{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;margin-top:8px}.yearbar p{margin:0}.yearbar .others a{margin-left:10px;white-space:nowrap}
+.years{position:relative;margin:0}.years summary{display:flex;gap:8px;align-items:center;min-height:36px;padding:5px 12px;border:1px solid var(--gold);border-radius:4px;background:rgb(var(--shade)/.86);color:var(--text);list-style:none}.years summary::-webkit-details-marker{display:none}.years summary b{font-weight:600}
+.years summary::after{content:"";flex:none;width:7px;height:7px;margin:-4px 2px 0 4px;border:solid var(--link);border-width:0 2px 2px 0;transform:rotate(45deg)}.years[open] summary::after{transform:translateY(4px) rotate(225deg)}.years summary:hover{background:var(--raise)}
+.years ul{position:absolute;z-index:4;left:0;min-width:100%;width:max-content;max-width:calc(100vw - 28px);max-height:50vh;overflow:auto;list-style:none;margin:4px 0 0;padding:0;background:var(--raise);border:1px solid var(--rule);border-radius:4px;text-shadow:none}.years li{margin:0}
+.years li a{display:flex;gap:12px;align-items:center;min-height:36px;padding:7px 12px;color:var(--text);text-decoration:none}.years li a:hover{background:var(--ground)}.years li a[aria-current]{box-shadow:inset 3px 0 var(--gold);font-weight:600}
 .body{padding:16px 26px 60px}
 .hero.big{min-height:0;padding:34px 32px 0}.hero.big h1{font-size:clamp(30px,3.6vw,46px);line-height:1.14;max-width:18em}
 .hero .sub{margin-top:10px;font-size:17px;text-shadow:0 0 8px rgb(var(--shade)),0 0 2px rgb(var(--shade))}.hero .sub b{font-weight:600;margin-right:6px}.hero .sub span{display:inline-block}
@@ -342,7 +350,7 @@ ${more}
 .flow{padding:20px 16px 0}.turn{grid-template-columns:20px minmax(0,1fr);gap:12px}.turn>.mark{width:20px;height:28px;border-radius:10px 10px 2px 2px}.say{font-size:21px}.home-page .body>.notice{margin:14px 16px 0}
 .full .turn:first-child{display:block}.full .turn:first-child>.mark{float:left;margin-right:12px}
 .ask{bottom:61px;margin:auto -16px 0;padding:18px 16px 10px}.chips{margin-inline:-16px;padding-inline:16px}.facts,.desk.full .facts{padding:16px 16px 30px}
-button,.button,input[type=text],input[type=date],select{min-height:44px}.review td{display:block;padding:4px 10px;border:0}.review tr{display:block;border-top:1px solid var(--line);padding:6px 0}.review tr:has(>th:not([colspan])){display:none}.review tr>th[colspan]{display:block;border:0}}
+button,.button,.years summary,.years li a,input[type=text],input[type=date],select{min-height:44px}.review td{display:block;padding:4px 10px;border:0}.review tr{display:block;border-top:1px solid var(--line);padding:6px 0}.review tr:has(>th:not([colspan])){display:none}.review tr>th[colspan]{display:block;border:0}}
 @media (max-width:760px){table.wide{min-width:680px}table:has(td.acts) tr:has(th){display:none}table:has(td.acts) tr{display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 12px;border-bottom:1px solid var(--rule)}table:has(td.acts) td{border:0;padding:0;text-align:left}table:has(td.acts) td.acts{flex:1 0 100%;min-width:0}}
 .working{position:fixed;z-index:20;inset:0 0 auto;display:flex;justify-content:center;gap:12px;align-items:center;padding:8px;background:var(--deep);border-bottom:2px solid var(--gold)}.working[hidden]{display:none}.working .button{display:none}body.late .working .button{display:inline-flex}body.busy{cursor:progress}[aria-busy]{opacity:.6}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark{animation:none}@view-transition{navigation:none}}
@@ -409,8 +417,10 @@ function companyMenu({ company: co, companies = [], view, client }) {
 // R-029: every press shows at once that the page is working; after 5 seconds without an answer, a Refresh button
 const working = (here) => `<div class="working" role="status" hidden><span>Loading</span> <a class="button" href="${e(here ?? '/app/')}">Refresh</a></div>`
   + '<script type="module" src="/app/assets/page.js"></script>';
-// the mark of a page that waits for something: page.js loads the address again every 20 seconds
-export const poll = (to) => `<span hidden data-poll="${e(to)}"></span>`;
+// The mark of a page that waits for something. page.js asks for the address in the background every 20 seconds, for 15 minutes at
+// most, and opens it when it no longer waits; the page and its notice stay as they are meanwhile. Such a request says so in its
+// head, so that it does not count as use of a client (K3: tfai_page_auto).
+export const poll = (to) => `<span hidden data-poll="${e(to)}"></span><p class="hint" data-still hidden>This page no longer updates by itself. Load it again to see the present state.</p>`;
 function bindPage(doc, win) {
   let timer = 0;
   const box = () => doc.querySelector('.working');
@@ -444,10 +454,27 @@ function bindPage(doc, win) {
     const typed = box2.value.trim().toLowerCase();
     for (const li of box2.parentElement.querySelectorAll('li:not(.add)')) li.hidden = !li.textContent.toLowerCase().includes(typed);
   });
-  // R-048: a page that waits for a report loads itself again until the report is ready, unless the user is typing
-  if (doc.querySelector('[data-poll]')) {
-    const again = () => (doc.activeElement?.matches?.('input, textarea, select') || doc.body.classList.contains('busy')
-      ? win.setTimeout(again, 20000) : win.location.assign(doc.querySelector('[data-poll]').dataset.poll));
+  // R-048: a page that waits for a report asks for itself again in the background and opens anew when the report is ready, unless
+  // the user is typing. It asks for 15 minutes at most, and stops at once when the server no longer answers with a page.
+  const mark = doc.querySelector('[data-poll]');
+  if (mark) {
+    let left = 45;
+    const stop = () => { for (const x of doc.querySelectorAll('[data-still]')) x.hidden = false; };
+    const open = () => (doc.activeElement?.matches?.('input, textarea, select') || doc.body.classList.contains('busy')
+      ? win.setTimeout(open, 5000) : win.location.assign(mark.dataset.poll));
+    const again = async () => {
+      if (!left) return stop();
+      left -= 1;
+      let page = null;
+      try {
+        const r = await win.fetch(mark.dataset.poll, { headers: { 'x-tfai-poll': '1' }, cache: 'no-store' });
+        if (r.status >= 400 && r.status < 500) return stop();
+        if (r.ok) page = await r.text();
+      } catch {
+        page = null;  // no connection: the next try
+      }
+      return page !== null && !page.includes('data-poll=') ? open() : win.setTimeout(again, 20000);
+    };
     win.setTimeout(again, 20000);
   }
 }
@@ -460,8 +487,10 @@ export function frame(title, body, ctx = {}) {
   const lang = Object.hasOwn(LANGS, String(ctx.lang ?? '')) ? ctx.lang : 'en';
   if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main><p class="brand" translate="no">${BRAND}TaxFinanceAI</p>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main>${FOOT}${working(ctx.here)}</body></html>`;
   const h = ctx.hero;
+  // the one year switch, on every page that shows a company (R-033)
+  const years = ctx.company && ctx.years ? yearsHtml(ctx.years, ctx.here ?? '/app/', lang) : '';
   const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${h ? ' big' : ''}"><h1>${h ? h.title : e(title)}</h1>`
-    + `${h?.html ?? ''}</div><div class="body">${wrap(body)}</div>${FOOT}</main>`;
+    + `${years}${h?.html ?? ''}</div><div class="body">${wrap(body)}</div>${FOOT}</main>`;
   const count = (n) => (n ? `<span class="n">${e(n)}</span>` : '');
   const item = (href, name, ic, on, n) => `<a class="nav" href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}${name}${count(n)}</a>`;
   // a page of the CPA alone: a client sees its name in grey (the database refuses it as well)
@@ -489,17 +518,17 @@ export const notice = (text, kind) => (text ? `<p class="notice ${kind}" role="$
 
 const HEX = /^[0-9a-f]{40,64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const label = (k) => {
+export const wordOf = (k) => {
   const t = k.replace(/_minor$/, '').replace(/_/g, ' ');
   return t ? t[0].toUpperCase() + t.slice(1) : k;
 };
 // A record in words for the user: names and amounts, without identifiers and hashes (those stay in the technical details)
-// `name` also gets the kind of the record a value stands in
-export function facts(v, name = label, kind = undefined) {
-  if (v === null || v === undefined || v === '') return '';
+// `name` also gets the kind of the record a value stands in; `empty` is what stands for a value that was given without content
+export function facts(v, name = wordOf, kind = undefined, empty = '') {
+  if (v === null || v === undefined || v === '') return empty;
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (Array.isArray(v)) {
-    const xs = v.map((x) => facts(x, name, kind)).filter(Boolean);
+    const xs = v.map((x) => facts(x, name, kind, empty)).filter(Boolean);
     return xs.length ? `<ul>${xs.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
   }
   if (typeof v !== 'object') {
@@ -509,8 +538,8 @@ export function facts(v, name = label, kind = undefined) {
     return /^[A-Z][A-Z0-9_]+$/.test(t) ? e(words(t)) : `<span translate="no">${e(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T/.test(t) ? when(t) : t)}</span>`;
   }
   const of = v.kind ?? kind;
-  const rows = Object.entries(v).map(([k, x]) => [e(name(k, of)), k.endsWith('_minor') ? e(money(x, v.currency))
-    : /(^|_)currency$/.test(k) && typeof x === 'string' ? `<span translate="no">${e(x)}</span>` : facts(x, name, of)])
+  const rows = Object.entries(v).map(([k, x]) => [e(name(k, of)), k.endsWith('_minor') ? (x === null ? '' : e(money(x, v.currency)))
+    : /(^|_)currency$/.test(k) && typeof x === 'string' ? `<span translate="no">${e(x)}</span>` : facts(x, name, of, empty)])
     .filter(([, x]) => x);
   return rows.length ? `<dl>${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>` : '';
 }

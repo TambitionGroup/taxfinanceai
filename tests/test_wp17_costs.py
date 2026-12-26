@@ -337,6 +337,8 @@ def test_the_workpapers_show_each_document_its_basis_and_the_totals(cw):
     assert len(sheet(car, "Trips")["rows"]) == 9 and sheet(car, "Mileage reports")["rows"][0][3] == 9
     r = web(w, "cost_list", fiscal_year=Y, trips=True)
     assert len(r["office"]) == 2 and r["vehicle"][0]["owner"] == "OWNER" and r["rates"][0]["source"].startswith("https://www.canada.ca/") and len(r["trips"]) == 9
+    papers = dict(w["inst"].sql("SELECT id::text, jsonb_build_object('file_id', copy_file_id, 'name', original_filename) FROM tfai_source_record WHERE company_id = %s", [w["bk"].cid]))
+    assert r["originals"] and all(papers[k] == v and v["file_id"] for k, v in r["originals"].items())  # R-043: the bills and the mileage reports open from the page
     assert {x["month"] for x in r["waiting"]} >= {"2026-01", "2026-02", "2026-04"} and all(x["month"] != "2026-03" for x in r["waiting"])
 
 
@@ -461,4 +463,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_history_exists(cw
     assert i.sql("SELECT proname FROM pg_proc WHERE proname ~ '^tfai_(cost|office|vehicle|mileage|trip)_'") == []
     assert run(cw, "EXPENSE")["counts"]["documents"] > 0  # the checks of WP-13 still run
     i.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(i) == 64 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(i) == 65 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

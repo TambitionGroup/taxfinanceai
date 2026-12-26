@@ -153,3 +153,26 @@ test('every field of a decision has its name, and a field that several tools sha
   assert.ok(body.includes('<dt>CCA class</dt>'), 'the register word of this kind');
   assert.deepEqual(untranslated(decisionLabels().map((x) => `<p>${x}</p>`).join('')), []);
 });
+
+test('a card names what the decision acts on, links its original paper, and leads to the page of its subject (R-043; notes N1, N5 on step 2)', () => {
+  const src = '00000000-0000-4000-8000-000000000002';
+  const one = (tool, input, about = [], preview = {}) => ({ decision_id: FX.confirm.id, decision_sha256: 'ab', tool, input, preview, about, originals: { [src]: { file_id: 'synthOriginal01', name: 'x' } },
+    subject: {}, subject_current: 'UNCHANGED', proposed_at: '2026-12-26T00:00:00Z', proposed_via: 'MCP' });
+  const card = (...x) => decisionsHtml({ ok: true, decisions: [one(...x)] }, A, 'csrf', [{ year: 2025, name: '2025-2', end: '2026-05-31' }]).body.replace(/<details>[\s\S]*?<\/details>/g, '');
+  // the files by name and folder, not by the identifier of Google Drive
+  const files = card('inbox_decide', { decision: 'ACCEPT', files: [{ file_id: 'synthFile0001', revision: 'r1' }] }, [{ file: 'Synthetic <b>lease</b>.pdf', folder: '2025/30-Expense-Invoice' }], { decision: 'ACCEPT', files: 1 });
+  assert.ok(files.includes('What it acts on') && files.includes('Synthetic &lt;b&gt;lease&lt;/b&gt;.pdf') && files.includes('2025/30-Expense-Invoice') && !files.includes('synthFile0001'), files);
+  // the paper opens from the card; an identifier that is no Drive file opens nothing
+  const paper = card('invoice_answer', { fiscal_year: 2025, period_end: '2026-05-31', side: 'EXPENSE' }, [{ document: 'Synthetic invoice.pdf', source_id: src }]);
+  assert.ok(paper.includes('<a href="https://drive.google.com/open?id=synthOriginal01" target="_blank" rel="noopener noreferrer">Original</a>') && !paper.includes(src));
+  // a value that is taken away is said, not left out
+  assert.ok(card('register_set', { entries: [{ kind: 'LOAN', item_id: '7', values: { name: '' } }] }).includes('Left empty: a value recorded before is removed'));
+  // the shares of the employer that the system works out stand on the card
+  const opening = card('payroll_opening_set', { employee_code: 'E01', cpp: '10.00' }, [], { employer_cpp_minor: 1000, employer_ei_minor: 1400 });
+  assert.ok(opening.includes('10.00') && opening.includes('14.00'), opening);
+  // each kind leads to its own page, of the fiscal year it is about
+  for (const [tool, input, to] of [['invoice_answer', { side: 'INCOME', fiscal_year: 2025, period_end: '2026-05-31' }, 'invoices?side=INCOME&amp;year=2025-2'], ['inbox_decide', {}, 'inbox'], ['register_set', { entries: [] }, 'registers'],
+    ['gst_record', { entries: [] }, 'gst'], ['timesheet_record', {}, 'payroll'], ['mileage_record', {}, 'costs'], ['office_area_decide', {}, 'costs'], ['calendar_set', {}, 'calendar'], ['line_classify', {}, 'ledger'], ['cpa_adjustment_record', {}, 'cpa']])
+    assert.ok(card(tool, input).includes(`href="/app/c/${A}/${to}`), `${tool}: ${card(tool, input).match(/<a href="[^"]*">Open the page[^<]*/)?.[0]}`);
+  assert.deepEqual([files, paper, opening].flatMap(untranslated).filter((x) => !/^(E01|LOAN|KM)$/.test(x)), []);
+});

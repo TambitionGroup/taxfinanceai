@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:line_classify",
  "title": "line_classify",
- "description": "Classify statement lines: apply the classification rules to a statement (statement_id), to an account's lines of a month (account_id, month) or to one line (line_id); or confirm one line's class with a reason (line_id, class, reason). Each change is a new version; a line no rule or pairing classes stays UNRESOLVED.",
+ "description": "Classify statement lines: apply the classification rules to a statement (statement_id), to an account's lines of a month (account_id, month) or to one line (line_id); or confirm one line's class with a reason (line_id, class, reason). Each change is a new version; a line no rule or pairing classes stays UNRESOLVED. reason_code: one of WRONG_ACCOUNT, WRONG_AMOUNT, WRONG_DATE, WRONG_TEXT, RECORDED_TWICE, LATE_DOCUMENT, WRONG_DOCUMENT, CPA_ENTRY, CRA_NOTICE, OTHER; a year whose return is recorded with the CRA needs a reason, and the answer lists the lines of the return that differ from today's figures (filed).",
  "x-read-only": false,
  "type": "object",
  "properties": {
@@ -28,6 +28,9 @@
    "type": "string"
   },
   "host_label": {
+   "type": "string"
+  },
+  "reason_code": {
    "type": "string"
   },
   "statement_id": {

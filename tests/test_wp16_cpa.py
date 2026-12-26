@@ -400,6 +400,10 @@ def test_filed_and_assessed_lines_stand_beside_the_figure_and_are_never_changed(
     assert c[("FILED", "GIFI", "8000")] == (m("900000"), m("900000"), 0, "EQUAL") and c[("FILED", "GIFI", "8810")] == (m("100000.60"), m("100000"), 60, "ROUNDING")
     assert c[("FILED", "T2", "360")] == (m("799725.04"), m("799675.04"), m("50"), "DIFFERENT") and c[("FILED", "S4", "100")] == (100, None, None, "NOT_CALCULATED")
     assert c[("FILED", "T2", "700")] == (None, m("98791.26"), None, "NOT_FILED")
+    # what a change in a filed year puts beside its answer: the filed lines that differ from today's figures (13.7)
+    d = tw["inst"].sql("SELECT tfai_filed_differs(f.company_id, f) FROM tfai_fiscal_period f WHERE f.company_id = %s AND f.end_date = '2026-12-31'", [tw["bk"].cid])[0][0]
+    assert (d["fiscal_year"], d["period_end"], d["lines_recorded"]) == (2026, "2026-12-31", True)
+    assert {(x["form"], x["line"]): (x["stated"], x["calculated"], x["difference"]) for x in d["lines"]} == {("T2", "360"): (m("799725.04"), m("799675.04"), m("50"))}
     filed("T2", "700", "98000.00", basis="ASSESSED")
     r = calc(tw)
     c = {(x["basis"], x["form"], x["code"]): (x["stated"], x["difference"], x["state"]) for x in r["compared"]}
@@ -697,4 +701,4 @@ def test_the_migration_is_reversible_and_history_stops_it(tw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0042_corp_reports")
     assert _head(inst) == 56
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 64 and _functions(inst) == functions
+    assert _head(inst) == now == 65 and _functions(inst) == functions

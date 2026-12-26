@@ -23,6 +23,7 @@ from .test_wui_folders import _functions, _head
 
 ROOTS = ("40-CPA-Worksheets", "50-Corp-Reports", "90-Archive")
 Y31, Y32 = ("2031-06-01", "2032-05-31", "REGULAR"), ("2032-06-01", "2033-05-31", "REGULAR")
+LOCK = "INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, note, proof, acted_by_id, acted_at) VALUES (%s, %s, %s, 'LOCK', 'Synthetic', '{}', %s, now())"
 LATE = ("2032-01-10", "2032-05-31", "SHORT")  # the same first year, when the company turns out to be younger
 
 
@@ -56,7 +57,8 @@ def moved(w):
     """The agent gives every folder the name it should have; the orders it got."""
     out = []
     for _ in range(5):
-        m = nxt(w)["moves"]
+        n = nxt(w)
+        w["order"], m = n["output"], n["moves"]  # the answer without a folder may already hand out the next report
         if not m:
             return out
         out += m
@@ -131,13 +133,13 @@ def test_a_corrected_first_day_changes_names_and_folders_and_nothing_that_belong
     assert [(x[0], x[1], x[2], x[5]) for x in reports(w, co)] == [(1, "17 Missing documents 2031 v1", "50-Corp-Reports/2031", "SUPERSEDED"), (2, "17 Missing documents 2032 v2", "50-Corp-Reports/2031", "WRITTEN"),
                                                                   (1, "17 Missing documents 2032 v1", "50-Corp-Reports/2032", "REQUESTED")]
     moved(w)
-    ack(w, output=written(nxt_output(w)))
+    ack(w, output=written(w["order"] or nxt_output(w)))
 
 
 # R-103
 def test_the_first_day_of_a_closed_year_stays(nw):
     w, co = nw, nw["co"]
-    w["inst"].sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, note, proof, acted_by_id, acted_at) VALUES (%s, '2031-06-01', '2032-05-31', 'LOCK', 'Synthetic', '{}', %s, now())", [co["cid"], co["owner"]["id"]])
+    w["inst"].sql(LOCK, [co["cid"], "2031-06-01", "2032-05-31", co["owner"]["id"]])
     periods = json.dumps({"fiscal": {"periods": [{"F-052": a, "F-053": b, "F-054": k, "F-056": "OPEN"} for a, b, k in (LATE, Y32)]}})
     assert no(w, "SELECT tfai_fiscal_period_sync(%s, %s::jsonb, 1)", co["cid"], periods) == "E-YEAR-LOCKED"
     assert [x[1] for x in years(w, co)] == ["2031", "2032"]
@@ -169,8 +171,10 @@ def test_the_update_renames_once_and_goes_back_with_the_old_names(nw):
     inst, cid = w["inst"], co["cid"]
     state = lambda: (years(w, co), tree(w, co), reports(w, co), _functions(inst))  # noqa: E731
     here = state()
-    asked = inst.call(co["owner"], "year_lock_set", company_id=cid, fiscal_year=2031, act="LOCK")
-    assert asked["outcome"] == "AWAITING_USER_CONFIRMATION", asked
+    inst.sql(LOCK, [cid, "2031-06-01", "2032-05-31", co["owner"]["id"]])
+    asked = inst.call(co["owner"], "year_lock_set", company_id=cid, fiscal_year=2031, act="UNLOCK", note="Synthetic reason")
+    assert asked.get("outcome") == "AWAITING_USER_CONFIRMATION", asked
+    inst.sql("DELETE FROM tfai_year_lock WHERE company_id = %s", [cid])
     decision = "SELECT state FROM tfai_user_decision WHERE id = %s"
     inst.manage("migrate", "--database", "operator", "banking", "0049_ledger_book")
     # before the update a year is called by the year in which it ends, and so are its folders, reports and returns
@@ -332,7 +336,7 @@ def test_a_review_holds_until_something_changes_and_is_taken_back_with_a_reason(
     assert (s["stage"], s["review"]["out_of_date"], s["history"][0]["act"], s["history"][0]["old_rates"]) == ("REVIEWED", False, "REVIEWED", 1)
     assert pressed_no(w)["code"] == "E-REVIEW-DONE"
     # other work leaves it as it is; a figure of the year does not
-    web(w, "log_add", kind="EVENT", text="Synthetic")
+    inst.ok(bk.owner, "log_add", company_id=bk.cid, kind="EVENT", text="Synthetic")
     assert state(w)["stage"] == "REVIEWED"
     trial(w, fee="28.00")
     s = state(w)
@@ -356,8 +360,10 @@ def test_a_filed_year_takes_an_entry_a_closed_one_nothing_and_a_reopened_one_mar
     assert state(w)["stage"] == "FILED"
     w["src"], w["rec"] = pdf_reading(bk, [("aje_1.date", END), ("aje_1.description", "Accrued fee"), ("aje_1.line.1.account_code", "5900"), ("aje_1.line.1.debit", "3.00"), ("aje_1.line.2.account_code", "3500"), ("aje_1.line.2.credit", "3.00"),
                                           ("aje_2.date", END), ("aje_2.description", "Late fee"), ("aje_2.line.1.account_code", "5900"), ("aje_2.line.1.debit", "4.00"), ("aje_2.line.2.account_code", "3500"), ("aje_2.line.2.credit", "4.00")], kind="OTHER", label="cpa-entries")
-    r = record(w, locator="aje_1", kind="BOOK")
-    assert r["ok"], r
+    r = record(w, locator="aje_1", kind="BOOK")  # the return is filed: work goes on, but not without a reason
+    assert (r["code"], r["field"], r["year"], r["period_end"], r["allowed"][-2:], r["items"]) == ("E-REASON-MISSING", "reason_code", 2025, END, ["CRA_NOTICE", "OTHER"], []), r
+    r = record(w, locator="aje_1", kind="BOOK", reason_code="CPA_ENTRY")
+    assert r["ok"] and r["filed"] == [{"fiscal_year": 2025, "year_name": "2025", "period_end": END, "lines_recorded": False, "lines": []}], r
     lock = lambda act: inst.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, note, proof, acted_by_id, acted_at) VALUES (%s, %s, %s, %s, 'Synthetic', '{}', %s, now())", [bk.cid, START, END, act, bk.owner["id"]])  # noqa: E731
     lock("LOCK")
     assert state(w)["stage"] == "CLOSED"

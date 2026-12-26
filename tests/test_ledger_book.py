@@ -250,6 +250,8 @@ def lines(tmp_path_factory, bootstrapped):
 def shown(w, **p):
     """The list as the page gets it, and the marks the page sends back."""
     r = web(w, "line_confirm_list", period_id=w["year"], **p)
+    papers = dict(w["inst"].sql("SELECT id::text, jsonb_build_object('file_id', copy_file_id, 'name', original_filename) FROM tfai_source_record WHERE company_id = %s", [w["bk"].cid]))
+    assert {x["source_id"] for x in r["lines"]} <= set(r["originals"]) and all(papers[k] == v and v["file_id"] for k, v in r["originals"].items())  # R-043: the statement opens from its line
     marks = {}
     for x in r["lines"]:
         marks.setdefault(x["statement_id"], []).append(x["mark"])
@@ -492,10 +494,10 @@ def test_the_ledger_goes_back_while_no_person_entered_anything_and_what_was_acce
     w["year"] = year_id(w)
     r, _ = shown(w, state="ALL")
     assert not r["waiting"] and {x["confirmation"]["basis"] for x in r["lines"]} == {"BEFORE"}
-    # with something a person entered the migration stops and changes nothing
+    # with something a person entered the migration stops and changes nothing; the later ones went back before it
     web(w, "chart_account_set", name="Parking", group="EXPENSE", reason="Own line in the reports")
     res = inst.manage("migrate", "--database", "operator", "banking", "0048_two_roles", check=False)
-    assert res.returncode != 0 and "E-BOOK-HISTORY" in res.stdout + res.stderr and _head(inst) == now
+    assert res.returncode != 0 and "E-BOOK-HISTORY" in res.stdout + res.stderr and _head(inst) == 63
     assert inst.sql("SELECT count(*) FROM tfai_chart_account WHERE company_id = %s AND name = 'Parking'", [bk.cid]) == [(1,)]
 
 

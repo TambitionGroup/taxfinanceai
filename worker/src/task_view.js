@@ -119,6 +119,12 @@ export function tasksHtml(st, csrf, cid) {
   return { status: 200, body: `<p>Your AI assistants work in tasks. One assistant can hand a task to another; this page shows how far it is and what you have to say.</p>${needsHtml(ctx, list)}${listHtml(ctx, list)}${skillsHtml(ctx, st.skills.skills ?? [], st.templates.templates ?? [], st.deltas ?? {})}${linesHtml(st.lines)}` };
 }
 
+// what the page asks for, as part of its one request: one task, or the list
+export function tasksReads(url) {
+  const id = url.searchParams.get('task');
+  if (id !== null) return UUID_RE.test(id) ? [['task', 'task_get', { task_id: id }]] : [];
+  return [['list', 'task_list'], ['skills', 'skill_list'], ['templates', 'skill_template_list'], ['lines', 'instructions_get']];
+}
 export async function tasksRead(url, cid, call) {
   const id = url.searchParams.get('task');
   if (id !== null) return { task: UUID_RE.test(id) ? await call('task_get', { company_id: cid, task_id: id }) : { ok: false, code: 'E-NOT-FOUND' } };

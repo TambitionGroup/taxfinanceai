@@ -68,12 +68,13 @@ test('every value that K3 allows in a list has its words, and every field its la
 
 test('the page asks the open questions first and shows what is worked out; the menu leads to it', async () => {
   const t = await page();
-  assert.ok(t.includes(`href="/app/c/${FX.a}/registers" aria-current="page"`) && t.includes('Fiscal year 2026'));
+  assert.ok(t.includes(`href="/app/c/${FX.a}/registers" aria-current="page"`) && t.includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>'));
   assert.ok(t.indexOf('Open questions') < t.indexOf('id="shareholder"'));
   for (const x of ['Owed to the company; to be repaid by the day shown', 'to be repaid by 2027-12-31', 'Dividend without a resolution', 'T3 unread.pdf', 'Letter unread.pdf', 'An asset on an invoice that is not in the register', 'Pat Example', '-1,000.00', 'computer invoice.pdf'])
     assert.ok(t.includes(x), x);
   assert.ok(!t.includes('undefined') && !t.includes('[object') && !t.includes('NaN'));
-  await answer(await worker.fetch(new Request(`${ORIGIN}/app/c/${FX.a}/registers?year=2031`, { headers: { cookie } }), env, ctx), 409);
+  await answer(await worker.fetch(new Request(`${ORIGIN}/app/c/${FX.a}/registers?year=2031`, { headers: { cookie } }), env, ctx), 200);
+  assert.ok(last.includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>'), 'a year the company does not have: the present one');
 });
 
 test('a slip received is entered with its file; a wrong entry keeps what was typed', async () => {
@@ -89,8 +90,8 @@ test('a slip received is entered with its file; a wrong entry keeps what was typ
 });
 
 test('an asset on an invoice is proposed with its supplier, day, cost and document', async () => {
-  const link = unescape(await page()).match(/href="\/app\/c\/[^"?]*\/registers\?year=2026(&new=ASSET&file=[^"#]*)#form"/);
-  let t = await page(link[1]);
+  const link = unescape(await page()).match(/href="\/app\/c\/[^"?]*\/registers\?(new=ASSET&file=[^"#]*)#form"/);
+  let t = await page(`&${link[1]}`);
   assert.deepEqual([value(t, 'v_supplier'), value(t, 'v_acquired'), value(t, 'v_cost'), chosen(t, 'source_id'), chosen(t, 'v_how')], ['Maple Computers', '2026-05-02', '1000.00', FX.bill, 'PURCHASE']);
   t = await send(t, 'save', put({ v_name: 'Maple laptop', v_category: 'COMPUTER', v_method: 'STRAIGHT_LINE' }), 409);
   assert.match(said(t), /Months of use/);
