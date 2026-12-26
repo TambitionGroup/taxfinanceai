@@ -676,6 +676,83 @@ def test_an_entry_verified_by_the_comparison_is_added_to_the_trial_balance_that_
     assert supplies(w)[1] == {"In the ledger"}
 
 
+# R-178 (12.20, 12.22), review round 3, B3
+def test_a_transaction_that_is_deleted_may_be_the_entry_and_is_a_question(tmp_path_factory, bootstrapped):
+    w = outside_books(tmp_path_factory, "deleted")
+    last = "2026-12-31"
+    rest, shelves = pair("2026-03-04", "Lakeside Cafe", "5400", "1010", "10.00"), pair("2026-06-30", "Shelves", "5200", "1200", "5000.00")
+    ledger(w, rest + shelves + shelves, "2026-01-01", last)
+    tb(w, last)
+    later(w)
+    adj = given(w, "aje_1", "Shelves are in the ledger twice", "1200", "5200", "5000.00")
+    before = ((m("100000.00"), m("-5000.00"), m("95000.00")), {"Not in the ledger yet"})
+    assert lies(w, adj) == in_rows(w, adj) == ("NOT_IN_LEDGER", "UNCHANGED") and supplies(w) == before
+    # the accountant applies the entry by deleting one of the two: 95,000.00, and 90,000.00 without a word would be wrong
+    later(w)
+    ledger(w, rest + shelves, "2026-01-01", last)
+    tb(w, last, extra={"5200": "-5000", "1200": "5000"})
+    assert supplies(w) == ((m("95000.00"), 0, m("95000.00")), {"To be clarified"})
+    assert lies(w, adj) == ("UNCLEAR", "BALANCE_CHANGED") and in_rows(w, adj) == ("UNCLEAR", "ROWS_CHANGED") and calc(w)["state"] == "CPA_CONFIRMATION_REQUIRED"
+    says(w, adj, "IN_LEDGER")
+    assert supplies(w) == ((m("95000.00"), 0, m("95000.00")), {"In the ledger"})
+    # it comes back: what the person found in the ledger is not there any more
+    later(w)
+    ledger(w, rest + shelves + shelves + pair("2026-11-21", "Lakeside Cafe", "5400", "1010", "2.00"), "2026-01-01", last)
+    tb(w, last, extra={"5400": "2"})
+    assert lies(w, adj)[0] == "UNCLEAR", (lies(w, adj), supplies(w))
+    says(w, adj, "NOT_IN_LEDGER")
+    assert supplies(w) == before
+    # and the same after the answer of a person that it is not in the ledger
+    later(w)
+    ledger(w, rest + shelves + pair("2026-11-21", "Lakeside Cafe", "5400", "1010", "3.00"), "2026-01-01", last)
+    tb(w, last, extra={"5200": "-5000", "1200": "5000", "5400": "3"})
+    assert lies(w, adj)[0] == "UNCLEAR", (lies(w, adj), supplies(w))
+    # deleted, and booked with the reference as well: the entry is there twice, and the reference does not settle that
+    later(w)
+    ledger(w, rest + shelves + pair(last, f"Shelves {w['token']}", "1200", "5200", "5000.00"), "2026-01-01", last)
+    tb(w, last, extra={"5200": "-10000", "1200": "10000"})
+    assert lies(w, adj)[0] == in_rows(w, adj)[0] == "UNCLEAR", (lies(w, adj), in_rows(w, adj))
+
+
+# R-178 (12.20, 12.22), review round 3, B4
+def test_a_booking_that_is_reversed_in_the_year_is_not_in_the_ledger_without_a_question(tmp_path_factory, bootstrapped):
+    w = outside_books(tmp_path_factory, "reversed")
+    last = "2026-12-31"
+    cafe = lambda amount: pair("2026-03-04", "Lakeside Cafe", "5400", "1010", amount)  # noqa: E731
+    ledger(w, cafe("10.00"), "2026-01-01", last)
+    tb(w, last)
+    later(w)
+    adj = given(w, "aje_1", "Prepaid supplies", "1200", "5200", "5000.00")
+    lies(w, adj)
+    later(w)
+    rows = pair(last, f"Prepaid supplies {w['token']}", "1200", "5200", "5000.00")
+    ledger(w, cafe("10.00") + rows, "2026-01-01", last)
+    tb(w, last, extra={"5200": "-5000", "1200": "5000"})
+    assert lies(w, adj) == in_rows(w, adj) == ("IN_LEDGER", "REFERENCE")
+    # the accountant takes it back with an entry the other way round: 95,000.00, and 100,000.00 without a word would be wrong
+    later(w)
+    rows += pair(last, "Prepaid supplies taken back", "5200", "1200", "5000.00")
+    ledger(w, cafe("12.00") + rows, "2026-01-01", last)
+    tb(w, last, extra={"5400": "2"})
+    assert lies(w, adj) == in_rows(w, adj) == ("UNCLEAR", "REFERENCE_DIFFERS"), (lies(w, adj), in_rows(w, adj), supplies(w))
+    assert calc(w)["state"] == "CPA_CONFIRMATION_REQUIRED"
+    says(w, adj, "NOT_IN_LEDGER")
+    assert supplies(w) == ((m("100000.00"), m("-5000.00"), m("95000.00")), {"Not in the ledger yet"})
+    # the same after the answer of a person, who found it with another amount
+    later(w)
+    rows += pair("2026-12-30", "Prepaid supplies", "1200", "5200", "4500.00")
+    ledger(w, cafe("13.00") + rows, "2026-01-01", last)
+    tb(w, last, extra={"5200": "-4500", "1200": "4500", "5400": "3"})
+    assert lies(w, adj)[0] == "UNCLEAR"
+    says(w, adj, "IN_LEDGER")
+    assert supplies(w)[1] == {"In the ledger"}
+    later(w)
+    rows += pair(last, "Prepaid supplies taken back", "5200", "1200", "4500.00")
+    ledger(w, cafe("14.00") + rows, "2026-01-01", last)
+    tb(w, last, extra={"5400": "4"})
+    assert lies(w, adj)[0] == "UNCLEAR", (lies(w, adj), supplies(w))
+
+
 # ---- every order. The ledger of the test is known, so each answer of the function can be held against the truth
 BOOKED = {  # what the accountant books: its rows (day, amount, with the reference), and whether that is the entry of the CPA of 31 December over 5,000.00
     "reference": ([("2026-12-31", 5000, True)], True),
@@ -686,14 +763,17 @@ BOOKED = {  # what the accountant books: its rows (day, amount, with the referen
     "other amount": ([("2026-12-31", 4500, False)], True),
     "other day": ([("2026-12-30", 5000, False)], True),
     "other amount and day": ([("2026-12-30", 4500, False)], True),
+    "a transaction deleted": ([], True),  # the entry corrects a purchase that was booked twice, and the accountant deletes one of the two
     "another booking, equal": ([("2026-12-31", 5000, False)], False),
     "another booking": ([("2026-06-30", 300, False)], False)}
+TWICE = ("2026-06-30", -5000, False)
+BACK = ("reference", "equal", "other amount and day", "a transaction deleted")  # looked at with B taken back as well
 SEEN = ("equal", "other amount", "other day")  # what a general ledger shows of an entry that was booked before it was recorded here
 
 
 class Orders:
     """Walks through the orders of some events and asks after each of them about the newest trial balance and the newest general ledger. E: the entry is recorded. B: the accountant books `name`.
-    O: another booking on both accounts. G, T: a general ledger, a trial balance is read. A: a person looks at the newest trial balance and answers the truth."""
+    R: what B did is taken back. O: another booking on both accounts. G, T: a general ledger, a trial balance is read. A: a person looks at the newest trial balance and answers the truth."""
 
     def __init__(self, db, cid, adj, user):
         self.db, self.cid, self.adj, self.user = db, cid, adj, user
@@ -702,7 +782,13 @@ class Orders:
         self.first, self.day = db.execute("SELECT coalesce(max(seq), 0) + 1, now() FROM tfai_ledger_report").fetchone()
 
     def rows(self, held):
-        return ([("2026-12-31", 5000, False)] if self.older else []) + [r for e in sorted(held) for r in (self.booked if e == "B" else [("2026-07-01", 300, False)])]
+        deleted = self.name == "a transaction deleted"
+        rows = {"B": self.booked, "O": [("2026-07-01", 300, False)], "R": [("2026-12-31", -v, False) for _, v, _ in self.booked]}
+        return ([("2026-12-31", 5000, False)] if self.older else []) + [TWICE] * (deleted * (1 if self.there(held) else 2)) + [r for e in sorted(held) for r in rows[e]]
+
+    def there(self, held):
+        """The truth: whether the entry of the CPA is in a ledger where these events happened."""
+        return self.is_entry and "B" in held and "R" not in held
 
     def report(self, kind, held, n):
         at_ = self.day + timedelta(minutes=n)
@@ -710,13 +796,13 @@ class Orders:
                               "FROM model m WHERE m.kind = %s RETURNING id", [self.first + n, at_, "GL_DETAIL" if kind == "G" else "TRIAL_BALANCE"]).fetchone()[0]
         rows = self.rows(held)
         if kind == "G":
-            x = [(a, d, v if a == "1200" else 0, v if a == "5200" else 0, f"Supplies {self.token}" if ref else "Supplies") for d, v, ref in rows for a in ("1200", "5200")]
+            x = [(a, d, max(v, 0), max(-v, 0), f"Supplies {self.token}" if ref else "Supplies") for d, amount, ref in rows for a, v in (("1200", amount), ("5200", -amount))]
             self.db.execute("INSERT INTO tfai_ledger_detail_line (company_id, report_id, line_no, source_row, entry_date, account_code, description, debit_minor, credit_minor) SELECT %s::uuid, %s::uuid, n, n + 5, d::date, a, t, x * 100, y * 100 "
                             "FROM unnest(%s::text[], %s::text[], %s::bigint[], %s::bigint[], %s::text[]) WITH ORDINALITY z (a, d, x, y, t, n)", [self.cid, rid, *([list(c) for c in zip(*x)] or [[]] * 5)])
         else:
             total = sum(v for _, v, _ in rows)
-            self.db.execute("INSERT INTO tfai_ledger_report_line (company_id, report_id, line_no, source_row, account_code, debit_minor, credit_minor) VALUES (%s::uuid, %s::uuid, 1, 2, '1200', %s, 0), (%s::uuid, %s::uuid, 2, 3, '5200', %s, 0)",
-                            [self.cid, rid, total * 100, self.cid, rid, (100000 - total) * 100])
+            self.db.execute("INSERT INTO tfai_ledger_report_line (company_id, report_id, line_no, source_row, account_code, debit_minor, credit_minor) VALUES (%s::uuid, %s::uuid, 1, 2, '1200', %s, %s), (%s::uuid, %s::uuid, 2, 3, '5200', %s, 0)",
+                            [self.cid, rid, max(total, 0) * 100, max(-total, 0) * 100, self.cid, rid, (100000 - total) * 100])
         return rid
 
     def walk(self, start, events, name, older):
@@ -732,13 +818,13 @@ class Orders:
 
     def go(self, s, left):
         for e in sorted(set(left)):
-            if (e == "A" and not (s["E"] and s["T"])) or (e == "B" and not s["E"] and "reference" in self.name):
-                continue  # nothing to answer yet; and no reference exists before the entry is recorded
+            if (e == "A" and not (s["E"] and s["T"])) or (e == "B" and not s["E"] and "reference" in self.name) or (e == "R" and "B" not in s["held"]):
+                continue  # nothing to answer yet, no reference exists before the entry is recorded, and nothing to take back
             self.depth += 1
             self.db.execute(f"SAVEPOINT s{self.depth}")
             n = self.step(s, e)
             key = n["told"]
-            if e not in "BO" and n["E"] and key not in self.done:
+            if e not in "BOR" and n["E"] and key not in self.done:
                 self.done.add(key)
                 self.check(n)
             self.go(n, left.replace(e, "", 1))
@@ -748,7 +834,7 @@ class Orders:
 
     def step(self, s, e):
         n = {**s, "story": s["story"] + e, "told": s.get("told", ())}
-        if e in "BO":
+        if e in "BOR":
             n["held"] += e
             return n
         i = len(n["story"])
@@ -759,7 +845,7 @@ class Orders:
             self.db.execute("UPDATE tfai_cpa_adjustment SET created_at = %s WHERE id = %s", [self.day + timedelta(minutes=i), self.adj])
             n["E"] = {"T": n["T"], "G": n["G"]}
         else:
-            n["A"] = {"T": n["T"], "G": n["G"], "place": "IN_LEDGER" if self.is_entry and "B" in n["T"][1] else "NOT_IN_LEDGER"}
+            n["A"] = {"T": n["T"], "G": n["G"], "place": "IN_LEDGER" if self.there(n["T"][1]) else "NOT_IN_LEDGER"}
             self.db.execute("INSERT INTO tfai_adjustment_place (company_id, adjustment_id, version_no, report_id, last_report_id, place, reason, set_by_id, set_at) VALUES (%s, %s, 1, %s, %s, %s, 'Looked at both', %s, now())",
                             [self.cid, self.adj, n["T"][0], n["last"], n["A"]["place"], self.user])
         n["told"] += ((e, frozenset(n["held"]) if e in "GT" else None),)
@@ -770,7 +856,7 @@ class Orders:
             if not s[k]:
                 continue
             x = self.db.execute("SELECT tfai_adjustment_place(a.company_id, a, %s) FROM tfai_cpa_adjustment a WHERE a.id = %s", [s[k][0], self.adj]).fetchone()[0]
-            place, holds, person = x["place"], self.is_entry and "B" in s[k][1], s["A"] if k == "T" else None
+            place, holds, person = x["place"], self.there(s[k][1]), s["A"] if k == "T" else None
             since = person or s["E"]
             self.asked += place == "UNCLEAR"
             bad = ""
@@ -778,7 +864,7 @@ class Orders:
                 bad = "left out, and the report does not hold it"
             if place == "NOT_IN_LEDGER" and holds:
                 # what nothing on file can show: it was booked before it was recorded here, and no general ledger shows a row like it
-                was = not person and s["E"][k] and "B" in s["E"][k][1]
+                was = not person and s["E"][k] and self.there(s["E"][k][1])
                 shown = self.name in SEEN and s["G"] and "B" in s["G"][1]
                 bad = "" if was and not shown else "added, and the report holds it"
             if person and since["T"][1] == s["T"][1] and (place, x["basis"]) != (person["place"], "PERSON"):
@@ -786,7 +872,7 @@ class Orders:
             told = [r for r in (since["T"], since["G"], s["T"], s["G"]) if r]
             if k == "T" and since["T"] and len({r[1] for r in told}) == 1 and "B" not in s["T"][1] and (person or not self.older) and place != "NOT_IN_LEDGER":
                 bad = "a question although nothing changed"
-            both = since["T"] and s["G"] and "B" in s["T"][1] and s["G"][1] == s["T"][1] and "B" not in since["T"][1]
+            both = since["T"] and s["G"] and self.there(s["T"][1]) and s["G"][1] == s["T"][1] and "B" not in since["T"][1]
             if self.name == "reference" and k == "T" and both and (since["G"][1] == since["T"][1] if since["G"] else not self.older and "O" not in s["T"][1] - since["T"][1]) and (place, x["basis"]) != ("IN_LEDGER", "REFERENCE"):
                 bad = "the reference does not settle it"
             if bad:
@@ -805,8 +891,9 @@ def places(tmp_path_factory, bootstrapped):
 # R-178 (12.20 to 12.22)
 @pytest.mark.parametrize("start, events, names, older", [
     ("T", "EBGTA", tuple(BOOKED), (False, True)), ("GT", "EBGTA", tuple(BOOKED), (False, True)), ("G", "EBGTTA", ("equal", "reference", "another booking, equal"), (False,)),
-    ("GT", "EBGTTA", ("equal", "other amount", "another booking, equal"), (True,)), ("GT", "EBOGTTA", ("reference", "other amount and day"), (False,))],
-    ids=["balance on file", "both on file", "rows on file", "older row on file", "other work"])
+    ("GT", "EBGTTA", ("equal", "other amount", "another booking, equal"), (True,)), ("GT", "EBOGTTA", ("reference", "other amount and day", "a transaction deleted"), (False,)),
+    ("GT", "EBRGTTA", BACK, (False,)), ("GTEBGT", "AROGTT", BACK, (False,))],
+    ids=["balance on file", "both on file", "rows on file", "older row on file", "other work", "taken back", "taken back after both were read"])
 def test_in_every_order_an_entry_is_counted_once_or_a_person_is_asked(places, start, events, names, older):
     with psycopg.connect(places["url"], autocommit=False) as db:
         db.execute("SET LOCAL session_replication_role = replica")  # the reports of the walk are written directly
