@@ -67,8 +67,8 @@ def period(w, start, end, kind="REGULAR", status="OPEN"):
     """A fiscal year that Settings of this fixture do not hold."""
     with psycopg.connect(w["inst"].super_url(), autocommit=False) as c:
         c.execute("SET LOCAL session_replication_role = replica")
-        c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no) VALUES (%s, %s, %s, %s, %s, %s, 'REGULAR', 1)",
-                  [w["bk"].cid, f"FY{end}", start, end, kind, status])
+        c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no, year_name) VALUES (%s, %s, %s, %s, %s, %s, 'REGULAR', 1, %s)",
+                  [w["bk"].cid, f"FY{end}", start, end, kind, status, start[:4]])
 
 
 def status(w, end, to):
@@ -697,4 +697,4 @@ def test_the_migration_is_reversible_and_history_stops_it(tw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0042_corp_reports")
     assert _head(inst) == 56
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 63 and _functions(inst) == functions
+    assert _head(inst) == now == 64 and _functions(inst) == functions

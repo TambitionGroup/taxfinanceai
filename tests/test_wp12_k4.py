@@ -25,7 +25,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "desk.js"
-NODE_TESTS = 27  # with the CSV and ZIP files of WP-16, and the steps for a client (TFAI-DEC-R1C-001)
+NODE_TESTS = 28  # with the CSV and ZIP files of WP-16, the steps for a client (TFAI-DEC-R1C-001) and the folders that follow the name of a year (TFAI-DEC-NEXT-002)
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 
@@ -118,8 +118,10 @@ def test_k4_desk_deletes_nothing_and_writes_only_where_k3_ordered():
     assert "E-MAIL-ACCOUNT" in fns["mbList_"] and "labelIds: [label.id]" in fns["mbList_"] and "on.indexOf(label) < 0" in fns["mbOne_"]
     for other in ("backup.js", "intake.js"):
         assert "Gmail" not in (K4.parent / other).read_text(encoding="utf-8")
-    # folders, documents and files are created only in the folder of the order; one move, from the recorded folder to the archive
-    assert src.count("Drive.Files.create(") == 5 and src.count("Drive.Files.update(") == 1
+    # folders, documents and files are created only in the folder of the order; one move, from the recorded folder to the archive,
+    # and one new name for a folder K3 has on record (TFAI-DEC-NEXT-002: the folders follow the name of the fiscal year)
+    assert "Drive.Files.update({ name: f.name }, x.id, null, where)" in fns["dkMove_"] and "dkMeta_(f.folder_id)" in fns["dkMove_"] and "Drive.Files.create(" not in fns["dkMove_"]
+    assert src.count("Drive.Files.create(") == 5 and src.count("Drive.Files.update(") == 2
     assert "parents: [f.parent_id] }, null," in fns["dkFolder_"] and "parents: [d.parent_id] }, null," in fns["dkNotes_"]
     assert "parents: [o.folder_id]," in fns["dkFile_"] and "dkPath_(job.inbox, " in fns["mbOne_"] and "parents: [folder], appProperties: { tfai_mail: id" in fns["mbOne_"]
     assert "{ addParents: a.folder_id, removeParents: a.from_id" in fns["dkArchive_"]

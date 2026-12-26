@@ -15,6 +15,9 @@
   "company_id": {
    "type": "string"
   },
+  "period_end": {
+   "type": "string"
+  },
   "fiscal_year": {
    "type": "string"
   }

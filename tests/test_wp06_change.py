@@ -313,7 +313,7 @@ def test_the_change_migration_is_reversible_until_a_request_exists(dw, tmp_path_
                         "'tfai_recon_report_of(uuid, uuid, boolean)'::regprocedure)) > 0")[0]
 
     head = state(t)
-    assert head == ("63", True, 2, 1, True, False)
+    assert head == ("64", True, 2, 1, True, False)
     res = t.manage("migrate", "--database", "operator", "banking", "0016_wp06_compare", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("30", False, 0, 0, False, True)

@@ -313,7 +313,7 @@ def test_the_limit_of_the_quick_method_is_the_guides_two_windows(tmp_path_factor
     def sales(*quarters):  # (year, first month, dollars)
         with psycopg.connect(inst.super_url()) as c:
             c.execute("SET LOCAL session_replication_role = replica")
-            c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no) SELECT %s, 'FY2025-12-31', '2025-01-01', '2025-12-31', 'REGULAR', 'OPEN', 'REGULAR', 1 "
+            c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no, year_name) SELECT %s, 'FY2025-12-31', '2025-01-01', '2025-12-31', 'REGULAR', 'OPEN', 'REGULAR', 1, '2025' "
                       "WHERE NOT EXISTS (SELECT 1 FROM tfai_fiscal_period WHERE company_id = %s AND end_date = '2025-12-31')", [bk.cid, bk.cid])
             for y in (2025, 2026):
                 docs = [{"id": f"{a}-{m}", "issue": f"{a}-{m:02d}-15", "value": v * 100, "tax_value": 0, "payment": "PAID"} for a, m, v in quarters if a == y]
@@ -373,4 +373,4 @@ def test_the_migration_is_reversible_and_history_stops_it(rw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0039_office")
     assert _head(inst) == 53
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 63 and _functions(inst) == functions
+    assert _head(inst) == now == 64 and _functions(inst) == functions

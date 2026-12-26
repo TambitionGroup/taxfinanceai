@@ -352,7 +352,7 @@ def test_08_a_month_begun_with_claude_is_ended_with_chatgpt(e):
 def test_09_the_report_shows_the_months_and_twenty_figures_are_computed_again(e):
     after(e, "adjustments", "handoff", "fx")
     bk = e["A"]
-    r = e.web("output_request", report="RECONCILIATION_SUMMARY", fiscal_year=2026)
+    r = e.web("output_request", report="RECONCILIATION_SUMMARY", fiscal_year=2025)  # June 1, 2025 to May 31, 2026 (OD-150)
     assert r.get("state") != "NOT_APPLICABLE", r
     e["report"] = summary(e)
     assert {x[0] for x in e["report"]["By account"]} == {"Chequing", "USD account"}
@@ -484,7 +484,7 @@ def test_12_the_correction_of_the_reconciliation_is_reversible(tmp_path, bootstr
     now = inst.sql(text)[0]
     inst.manage("migrate", "--database", "operator", "banking", "0045_recovery")
     was = inst.sql(text)[0]
-    assert (now[0], was[0]) == (63, 59) and was[1] != now[1]
+    assert (now[0], was[0]) == (64, 59) and was[1] != now[1]
     assert was[2] == "Earlier settings change proposals of the company, read only." and "settings_get" in now[2]  # UL-048
     inst.manage("migrate", "--database", "operator", "banking")
     assert inst.sql(text)[0] == now

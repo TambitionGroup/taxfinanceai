@@ -207,7 +207,10 @@ def test_an_adjustment_needs_confirmed_complete_balanced_values_in_an_open_perio
                               ("aje_8.description", "Synthetic tax-only")], kind="OTHER", label="cpa-more")
     res = record(cw, rec, locator="aje_4", kind="BOOK")
     assert (res["code"], res["field"], res["rule"]) == ("E-INPUT", "locator", "BALANCED"), res
-    assert record(cw, rec, locator="aje_5", kind="BOOK")["code"] == "E-PERIOD-FINALIZED"
+    # R-104: a closed year takes no entry of anybody (a filed one does, tests/test_year_identity.py)
+    i.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, proof, acted_by_id, acted_at) VALUES (%s, '2025-01-01', '2025-12-31', 'LOCK', '{}', (SELECT min(id) FROM auth_user), now())", [bk.cid])
+    assert record(cw, rec, locator="aje_5", kind="BOOK")["code"] == "E-YEAR-LOCKED"
+    i.sql("DELETE FROM tfai_year_lock WHERE company_id = %s", [bk.cid])
     assert record(cw, rec, locator="aje_6", kind="BOOK")["code"] == "E-PERIOD-NONE"
     res = record(cw, rec, locator="aje_7", kind="BOOK")
     assert (res["code"], res["field"]) == ("E-INPUT", "aje_7.line.1"), res
@@ -352,7 +355,7 @@ def test_the_cpa_migration_is_reversible_until_an_adjustment_exists(cw, tmp_path
                         "IS NOT NULL, (SELECT count(*) FROM tfai_ledger_change_request)")[0]
 
     head = state(t)
-    assert head == ("63", True, 2, True, 0)
+    assert head == ("64", True, 2, True, 0)
     res = t.manage("migrate", "--database", "operator", "banking", "0017_wp06_change", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("31", False, 0, False, 0)

@@ -897,6 +897,14 @@
   "adjustment_place_set": {
    "effect": "DECISION",
    "note": "TFAI-DEC-NEXT-002: says whether an adjusting entry of the CPA is already in the ledger report; the ledger itself is not changed"
+  },
+  "year_review": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-002 (R-099): the state of the fiscal years and what is still open in one of them"
+  },
+  "year_review_set": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-002 (R-099): marks a fiscal year as reviewed, once a year, or takes the mark back with a reason; from an AI host a proposal the user confirms; it files nothing and locks nothing"
   }
  },
  "worker_routes": {
@@ -2745,7 +2753,7 @@
    ],
    "names": {
     "DocumentApp": 1,
-    "Drive": 13,
+    "Drive": 14,
     "DriveApp": 2,
     "Gmail": 5,
     "MailApp": 2,

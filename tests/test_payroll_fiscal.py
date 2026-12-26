@@ -15,7 +15,7 @@ from .test_wp12_desk import _functions, _head, make, year
 from .test_wp14_payroll import OPENING, OWNER, bank, clock, do, home, host, no, one, status
 
 STAFF = {**OWNER, "frequency": "MONTHLY", "rate": "4000.00", "relation": "NONE", "ei": "INSURABLE", "ei_reason": "", "vacation_method": "EACH_PERIOD"}
-# a period belongs to the year of its pay date: April is paid on May 7 (fiscal 2027), May on June 4 (fiscal 2028)
+# a period belongs to the year of its pay date: April is paid on May 7 (fiscal 2026), May on June 4 (fiscal 2027)
 DEC = dict(frequency="MONTHLY", start_date="2026-12-01", end_date="2026-12-31", pay_date="2026-12-31")
 JAN = dict(frequency="MONTHLY", start_date="2027-01-01", end_date="2027-01-31", pay_date="2027-01-31")
 APR = dict(frequency="MONTHLY", start_date="2027-04-01", end_date="2027-04-30", pay_date="2027-05-07")
@@ -71,53 +71,53 @@ def test_the_pay_files_lie_in_the_folder_of_the_fiscal_year_that_holds_the_pay_d
     got = fy["inst"].sql("SELECT report, fiscal_year, count(*), min(folder) FROM tfai_output WHERE company_id = %s AND report IN ('TIMESHEET', 'PAYSLIP', 'PAY_PERIOD_SUMMARY') "
                          "GROUP BY 1, 2", [a["cid"]])
     assert sorted(got) == [(r, y, n, f"{'30-Processed' if r == 'PAYSLIP' else '50-Corp-Reports'}/{y}/Payroll") for r, y, n in (
-        ("PAYSLIP", 2027, 7), ("PAYSLIP", 2028, 3), ("PAY_PERIOD_SUMMARY", 2027, 3), ("PAY_PERIOD_SUMMARY", 2028, 1), ("TIMESHEET", 2027, 7), ("TIMESHEET", 2028, 3))]
+        ("PAYSLIP", 2026, 7), ("PAYSLIP", 2027, 3), ("PAY_PERIOD_SUMMARY", 2026, 3), ("PAY_PERIOD_SUMMARY", 2027, 1), ("TIMESHEET", 2026, 7), ("TIMESHEET", 2027, 3))]
 
 
 @pytest.mark.req("PAY-008")
 def test_the_register_holds_the_pay_dates_of_the_fiscal_year_and_each_once(fy):
     a = fy["cos"]["A"]
-    year(fy, a, 2028)  # the next fiscal year is recorded
-    s27, r = spec(fy, a, "PAYROLL_REGISTER", 2027)
-    s28, _ = spec(fy, a, "PAYROLL_REGISTER", 2028)
-    assert "Fiscal year 2026-06-01 to 2027-05-31, by pay date" in s27["lines"] and r["fiscal_year"] == 2027
-    assert [x[0] for x in s27["sheets"][0]["rows"]] == ["2026-12-31"] * 2 + ["2027-01-31"] * 2 + ["2027-05-07"] * 3
-    assert [x[0] for x in s28["sheets"][0]["rows"]] == ["2027-06-04"] * 3
+    year(fy, a, 2027)  # the next fiscal year is recorded
+    s26, r = spec(fy, a, "PAYROLL_REGISTER", 2026)
+    s27, _ = spec(fy, a, "PAYROLL_REGISTER", 2027)
+    assert "Fiscal year 2026-06-01 to 2027-05-31, by pay date" in s26["lines"] and r["fiscal_year"] == 2026
+    assert [x[0] for x in s26["sheets"][0]["rows"]] == ["2026-12-31"] * 2 + ["2027-01-31"] * 2 + ["2027-05-07"] * 3
+    assert [x[0] for x in s27["sheets"][0]["rows"]] == ["2027-06-04"] * 3
     # by employee: two calendar years in one sum; opening figures from before June 1 are named and not added
-    gross = {x[0]: x[3] for x in s27["sheets"][1]["rows"]}
+    gross = {x[0]: x[3] for x in s26["sheets"][1]["rows"]}
     slips = [ln for k in ("DEC", "JAN", "APR") for ln in one(fy, a, a["p"][k])["lines"]]
     assert gross == {c: sum(int(D(ln["figures"]["gross"]) * 100) for ln in slips if ln["employee_code"] == c) for c in ("E001", "E002", "E003")}
-    assert [n for n in s27["notes"] if n.startswith("Opening figures")] == ["Opening figures for pay dates in and outside this fiscal year are not in here: E001 from 2026-01-01 to 2026-11-30."]
-    assert not [n for n in s28["notes"] if n.startswith("Opening figures")]
+    assert [n for n in s26["notes"] if n.startswith("Opening figures")] == ["Opening figures for pay dates in and outside this fiscal year are not in here: E001 from 2026-01-01 to 2026-11-30."]
+    assert not [n for n in s27["notes"] if n.startswith("Opening figures")]
 
 
 @pytest.mark.req("PAY-008")
 @pytest.mark.req("PAY-015")
 def test_a_remitting_period_stands_once_in_the_fiscal_year_in_which_it_ends(fy):
     a = fy["cos"]["A"]
-    s27, s28 = (spec(fy, a, "PAYROLL_REMITTANCES", y)[0] for y in (2027, 2028))
-    assert [(x[0], x[1], x[5]) for x in s27["sheets"][0]["rows"]][6:] == [("2026-12-01", "2026-12-31", 2), ("2027-01-01", "2027-01-31", 2), ("2027-02-01", "2027-02-28", 0), ("2027-03-01", "2027-03-31", 0)]
-    assert [x[0] for x in s27["sheets"][0]["rows"]][:6] == [f"2026-{m:02}-01" for m in range(6, 12)]  # June to November: pay from before this system
-    assert any(n.startswith("The opening figures of the year are not divided") for n in s27["notes"]) and not any(n.startswith("The opening figures") for n in s28["notes"])
-    assert [(x[0], x[1], x[5]) for x in s28["sheets"][0]["rows"]] == [("2027-04-01", "2027-06-30", 6)]
-    assert "The period 2027-04-01 to 2027-06-30 ends after this fiscal year and is not in here." in s27["notes"]
-    assert "The period 2027-04-01 to 2027-06-30 also holds pay dates of the fiscal year before." in s28["notes"]
-    assert [n for n in s28["notes"] if "ends after this fiscal year" in n] == ["The period 2028-04-01 to 2028-06-30 ends after this fiscal year and is not in here."]
+    s26, s27 = (spec(fy, a, "PAYROLL_REMITTANCES", y)[0] for y in (2026, 2027))
+    assert [(x[0], x[1], x[5]) for x in s26["sheets"][0]["rows"]][6:] == [("2026-12-01", "2026-12-31", 2), ("2027-01-01", "2027-01-31", 2), ("2027-02-01", "2027-02-28", 0), ("2027-03-01", "2027-03-31", 0)]
+    assert [x[0] for x in s26["sheets"][0]["rows"]][:6] == [f"2026-{m:02}-01" for m in range(6, 12)]  # June to November: pay from before this system
+    assert any(n.startswith("The opening figures of the year are not divided") for n in s26["notes"]) and not any(n.startswith("The opening figures") for n in s27["notes"])
+    assert [(x[0], x[1], x[5]) for x in s27["sheets"][0]["rows"]] == [("2027-04-01", "2027-06-30", 6)]
+    assert "The period 2027-04-01 to 2027-06-30 ends after this fiscal year and is not in here." in s26["notes"]
+    assert "The period 2027-04-01 to 2027-06-30 also holds pay dates of the fiscal year before." in s27["notes"]
+    assert [n for n in s27["notes"] if "ends after this fiscal year" in n] == ["The period 2028-04-01 to 2028-06-30 ends after this fiscal year and is not in here."]
 
 
 @pytest.mark.req("PAY-008")
 @pytest.mark.req("PAY-009")
 def test_the_page_shows_one_fiscal_year_the_present_one_first(fy):
     a = fy["cos"]["A"]
-    now, before = status(fy, a), status(fy, a, year=2027)
-    assert (now["year"], [x["pay_date"] for x in now["periods"]], [x["period_from"] for x in now["remittances"]]) == (2028, ["2027-06-04"], ["2027-04-01"])
+    now, before = status(fy, a), status(fy, a, year=2026)
+    assert (now["year"], [x["pay_date"] for x in now["periods"]], [x["period_from"] for x in now["remittances"]]) == (2027, ["2027-06-04"], ["2027-04-01"])
     assert now["fiscal_years"] == [{"start_date": "2027-06-01", "end_date": "2028-05-31", "recorded": True}]
     assert [x["pay_date"] for x in before["periods"]] == ["2027-05-07", "2027-01-31", "2026-12-31"]
     assert [x["period_from"] for x in before["remittances"]] == [f"2026-{m:02}-01" for m in range(6, 13)] + ["2027-01-01", "2027-02-01", "2027-03-01"]
     assert next(e for e in before["employees"] if e["code"] == "E001")["opening"]["until"] == "2026-11-30"
-    assert status(fy, a, period_id=a["p"]["APR"])["year"] == 2027 and status(fy, a, period_id=a["p"]["MAY"])["year"] == 2028
+    assert status(fy, a, period_id=a["p"]["APR"])["year"] == 2026 and status(fy, a, period_id=a["p"]["MAY"])["year"] == 2027
     # a year that is not recorded yet follows from the year end on Settings; what waits does not depend on the year shown
-    later = status(fy, a, year=2029)
+    later = status(fy, a, year=2028)
     assert later["fiscal_years"] == [{"start_date": "2028-06-01", "end_date": "2029-05-31", "recorded": False}] and later["periods"] == [] and later["open"] == now["open"]
     assert no(fy, a, "payroll_status", year="x")["code"] == "E-OUTPUT-YEAR"
 
@@ -159,21 +159,21 @@ def test_one_bank_line_proves_one_pay_also_at_the_edge_of_a_year(fy):
 
 
 @pytest.mark.req("PAY-008")
-def test_two_fiscal_years_that_end_in_one_calendar_year_are_told_apart_by_their_last_day(fy):
+def test_two_fiscal_years_that_begin_in_one_calendar_year_are_told_apart_by_their_last_day(fy):
     a, inst = fy["cos"]["A"], fy["inst"]
-    with psycopg.connect(inst.super_url()) as c:  # June 2027 to May 2028 becomes June to December 2027
+    with psycopg.connect(inst.super_url()) as c:  # June 2026 to May 2027 becomes January to May 2027
         c.execute("SET LOCAL session_replication_role = replica")
-        assert c.execute("UPDATE tfai_fiscal_period SET end_date = '2027-12-31', label = 'FY2027-12-31' WHERE company_id = %s AND start_date = '2027-06-01'", [a["cid"]]).rowcount == 1, inst.sql("SELECT start_date, end_date, status FROM tfai_fiscal_period WHERE company_id = %s", [a["cid"]])
+        assert c.execute("UPDATE tfai_fiscal_period SET start_date = '2027-01-01' WHERE company_id = %s AND start_date = '2026-06-01'", [a["cid"]]).rowcount == 1, inst.sql("SELECT start_date, end_date, status FROM tfai_fiscal_period WHERE company_id = %s", [a["cid"]])
     try:
         st = status(fy, a, year=2027)
-        assert [x["end_date"] for x in st["fiscal_years"]] == ["2027-05-31", "2027-12-31"] and len(st["periods"]) == 4
+        assert [x["end_date"] for x in st["fiscal_years"]] == ["2027-05-31", "2028-05-31"] and [x["pay_date"] for x in st["periods"]] == ["2027-06-04", "2027-05-07", "2027-01-31"]
         assert host(fy, a, "output_request", report="PAYROLL_REGISTER", fiscal_year=2027)["code"] == "E-OUTPUT-YEAR"
-        assert [x[0] for x in spec(fy, a, "PAYROLL_REGISTER", 2027, period_end="2027-12-31")[0]["sheets"][0]["rows"]] == ["2027-06-04"] * 3
-        assert [x[0] for x in spec(fy, a, "PAYROLL_REMITTANCES", 2027, period_end="2027-12-31")[0]["sheets"][0]["rows"]] == ["2027-04-01"]
+        assert [x[0] for x in spec(fy, a, "PAYROLL_REGISTER", 2027, period_end="2028-05-31")[0]["sheets"][0]["rows"]] == ["2027-06-04"] * 3
+        assert [x[0] for x in spec(fy, a, "PAYROLL_REMITTANCES", 2027, period_end="2028-05-31")[0]["sheets"][0]["rows"]] == ["2027-04-01"]
     finally:
         with psycopg.connect(inst.super_url()) as c:
             c.execute("SET LOCAL session_replication_role = replica")
-            c.execute("UPDATE tfai_fiscal_period SET end_date = '2028-05-31', label = 'FY2028-05-31' WHERE company_id = %s AND start_date = '2027-06-01'", [a["cid"]])
+            c.execute("UPDATE tfai_fiscal_period SET start_date = '2026-06-01' WHERE company_id = %s AND start_date = '2027-01-01'", [a["cid"]])
 
 
 @pytest.mark.req("PAY-009")
@@ -199,4 +199,4 @@ def test_the_migration_goes_back_and_forward(fy):
     assert len(inst.sql("SELECT * FROM tfai_payroll_bank(%s, 2027)", [a["cid"]])) == 0
     inst.manage("migrate", "--database", "operator", "banking")
     inst.accept_inbox()
-    assert _head(inst) == 63 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 64 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

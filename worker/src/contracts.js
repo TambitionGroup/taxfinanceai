@@ -156,5 +156,6 @@ export const TYPES = {
   year_check: { object_version: 'integer', task_version: 'integer' },
   year_files: { object_version: 'integer', task_version: 'integer' },
   year_lock_set: { object_version: 'integer', task_version: 'integer' },
+  year_review_set: { object_version: 'integer', task_version: 'integer' },
   year_status_transition: { object_version: 'integer', task_version: 'integer' },
 };

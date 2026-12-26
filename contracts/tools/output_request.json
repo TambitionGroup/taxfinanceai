@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:output_request",
  "title": "output_request",
- "description": "Make a report of the selected company as XLSX and PDF in its Google Drive folder. report: a name from output_list, which also says what the year is: FISCAL = fiscal_year is the year in which the fiscal year ends; CALENDAR = the calendar year; NONE = leave it out. period_end (YYYY-MM-DD) only when two fiscal years end in one calendar year. state NOT_APPLICABLE: the company has nothing for this report. The automation agent writes both a minute or two later; output_list shows them. unchanged true: nothing changed since that version, so no new version is made. blocked names what is missing in the Drive set-up.",
+ "description": "Make a report of the selected company as XLSX and PDF in its Google Drive folder. report: a name from output_list, which also says what the year is: FISCAL = fiscal_year is the year in which the fiscal year begins; CALENDAR = the calendar year; NONE = leave it out. period_end (YYYY-MM-DD) when two fiscal years begin in one calendar year. state NOT_APPLICABLE: the company has nothing for this report. The automation agent writes both a minute or two later; output_list shows them. unchanged true: nothing changed since that version, so no new version is made. blocked names what is missing in the Drive set-up.",
  "x-read-only": false,
  "type": "object",
  "properties": {

@@ -165,7 +165,7 @@
     },
     "output": {
       "key": "hashtextextended('tfai-output:' || company, 0)",
-      "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company)"
+      "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company) and tfai_year_relabel (TFAI-DEC-NEXT-002: the names of the fiscal years of one company, inside tfai_fiscal_period_sync when settings are confirmed)"
     },
     "book": {
       "key": "hashtextextended('tfai-book:' || company, 0)",
@@ -173,7 +173,7 @@
     },
     "year_lock": {
       "key": "hashtextextended('tfai-year-lock:' || company, 0)",
-      "exclusive_by": "tfai_year_lock_set_do (TFAI-DEC-R1C-001 year_lock_set: one lock or unlock of a company at a time); it takes no other advisory lock after it"
+      "exclusive_by": "tfai_year_lock_set_do (TFAI-DEC-R1C-001 year_lock_set: one lock or unlock of a company at a time) and tfai_year_review_set_do (TFAI-DEC-NEXT-002 year_review_set: one review at a time); it takes no other advisory lock after it"
     },
     "clients": {
       "key": "hashtextextended('tfai-clients', 0)",
@@ -519,6 +519,16 @@
       "backup",
       "company_row",
       "book"
+    ],
+    "TFAI-DEC-NEXT-002 names of the fiscal years (tfai_api_call: settings_confirm; tfai_fiscal_period_sync with tfai_year_relabel inside)": [
+      "backup",
+      "company_row",
+      "output"
+    ],
+    "TFAI-DEC-NEXT-002 review of a fiscal year (tfai_api_call: year_review_set)": [
+      "backup",
+      "company_row",
+      "year_lock"
     ]
   },
   "boundaries": {

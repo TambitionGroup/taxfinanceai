@@ -54,11 +54,12 @@ def place(w, co, main=None, done_home=None):
                                                      "current_chains": current_chains(w["inst"])}}))["state"] == "REGISTERED"
 
 
-def year(w, co, y, start=None):
+def year(w, co, y):
+    """The fiscal year June to May that begins in y; it is called y (R-162)."""
     with psycopg.connect(w["inst"].super_url(), autocommit=False) as c:
         c.execute("SET LOCAL session_replication_role = replica")
-        c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no) "
-                  "VALUES (%s, %s, %s, %s, 'REGULAR', 'OPEN', 'REGULAR', 1)", [co["cid"], f"FY{y}-05-31", start or f"{y - 1}-06-01", f"{y}-05-31"])
+        c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no, year_name) "
+                  "VALUES (%s, %s, %s, %s, 'REGULAR', 'OPEN', 'REGULAR', 1, %s)", [co["cid"], f"FY{y + 1}-05-31", f"{y}-06-01", f"{y + 1}-05-31", str(y)])
 
 
 def call(w, method, body):
@@ -315,13 +316,13 @@ def test_a_report_needs_its_name_and_a_year_with_one_fiscal_period(dw):
     assert ask(report="NOTHING", fiscal_year=2031)["code"] == "E-OUTPUT-REPORT"
     for y in (2030, "x", 1):
         assert ask(report=REPORT, fiscal_year=y)["code"] == "E-OUTPUT-YEAR"
-    with psycopg.connect(dw["inst"].super_url()) as c:  # two fiscal years that end in one calendar year
+    with psycopg.connect(dw["inst"].super_url()) as c:  # two fiscal years that begin in one calendar year
         c.execute("SET LOCAL session_replication_role = replica")
-        c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no) "
-                  "VALUES (%s, 'FY2031-12-31', '2031-06-01', '2031-12-31', 'SHORT', 'OPEN', 'YEAR_END_CHANGE', 1)", [b["cid"]])
+        c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no, year_name) "
+                  "VALUES (%s, 'FY2031-05-31', '2031-01-01', '2031-05-31', 'SHORT', 'OPEN', 'YEAR_END_CHANGE', 1, '2031-2')", [b["cid"]])
     assert ask(report=REPORT, fiscal_year=2031)["code"] == "E-OUTPUT-YEAR"
-    r = ask(report=REPORT, fiscal_year=2031, period_end="2031-12-31")
-    assert r["ok"] and r["name"] == "17 Missing documents 2031 to 2031-12-31 v1"
+    r = ask(report=REPORT, fiscal_year=2031, period_end="2031-05-31")
+    assert r["ok"] and (r["name"], r["folder"], r["year_name"], r["period_end"]) == ("17 Missing documents 2031-2 v1", "50-Corp-Reports/2031-2", "2031-2", "2031-05-31")
     assert ask(report=REPORT, fiscal_year=2031, period_end="2031-11-30")["code"] == "E-OUTPUT-YEAR"
 
 
@@ -381,7 +382,7 @@ def test_a_kind_says_its_formats_its_folder_and_what_its_year_is(dw):
         with psycopg.connect(inst.super_url()) as c:
             c.execute("SET LOCAL ROLE tfai_svc")
             c.execute("SELECT tfai_output_order(%s, 1, 'T_SLIP', 2030, 'E001 2030-01-15', "
-                      "tfai_test_spec(%s, 2030, NULL) || '{\"layout\": \"SLIP\"}')", [a["cid"], a["cid"]])
+                      "tfai_test_spec(%s, 2030, NULL) || '{\"layout\": \"SLIP\"}', NULL)", [a["cid"], a["cid"]])
         _, asked = folders(dw)
         paths = [f["path"] for f in asked if f.get("company_id") == a["cid"]]
         assert paths.index("50-Corp-Reports/2030") < paths.index("50-Corp-Reports/2030/Payroll") and "90-Archive/2030" in paths
@@ -480,7 +481,7 @@ def test_company_folders_in_two_main_folders_stop_every_writing_with_one_fault(t
     assert inst.ok(a["owner"], "company_create", legal_name="60-Daily-Logs")["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
     inst.accept_inbox()
-    assert _head(inst) == 63 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 64 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
     # a requirement is in the user's own words: with one of them the tables stay
     inst.ok(a["owner"], "requirement_add", company_id=a["cid"], words="short answers", understanding="Answer in three lines.", effect="AT_ONCE")
     res = inst.manage("migrate", "--database", "operator", "banking", "0035_statement_accept", check=False)

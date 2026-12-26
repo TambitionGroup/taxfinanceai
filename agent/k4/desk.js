@@ -9,6 +9,8 @@
  *   folders  find the named folder in its parent, or make it: 10-Governance and 60-Daily-Logs in the main folder,
  *            40-CPA-Worksheets, 50-Corp-Reports, 70-Employee-Private and 90-Archive in a company folder, and the years.
  *            Two folders of one name are reported, neither is used.
+ *   moves    a folder K3 has on record gets the name of its fiscal year, and its place under the folder above when that is
+ *            another one: the same folder with the same files. Nothing in it is touched.
  *   notes    append lines to a Google Doc: the temporary requirements, and the event log of a year. Every line starts with
  *            its number; a line whose number the document already holds is not appended again (a lost answer).
  *   output   build one report from K3's specification as XLSX, PDF or CSV, add up the control totals again, write the files,
@@ -30,13 +32,13 @@
  *            other file. A message is saved once; the mailbox itself is never changed.
  *
  * The module calculates nothing but the control totals and decides nothing. It changes only what it made: a line is
- * added to its own documents, a file is moved only when it is the one K3 has on record and its content is unchanged, and
- * only a share it made is taken back. It deletes and trashes nothing. A fault is reported to K3 by its code and never stops an intake or a backup run.
+ * added to its own documents, a file is moved only when it is the one K3 has on record and its content is unchanged, a folder
+ * gets another name only when K3 has it on record, and only a share it made is taken back. It deletes and trashes nothing. A fault is reported to K3 by its code and never stops an intake or a backup run.
  * Synthetic data only in tests.
  */
 
 var TFAI_DK = {
-  VERSION: 'k4-desk-4',
+  VERSION: 'k4-desk-5',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -68,9 +70,11 @@ function dkStep_(run) {
       var next = inCall_(ctx, 'agent_desk_next', {}, '-');
       if (next.blocked) out.blocked = next.blocked;
       out.later = next.later || 0;  // seconds until the next reminder is due
-      if (!next.folders.length && !next.notes.length && !next.output && !next.job) return out;  // K3 asks for a failed one again later
+      var moves = next.moves || [];
+      if (!moves.length && !next.folders.length && !next.notes.length && !next.output && !next.job) return out;  // K3 asks for a failed one again later
       out.outcome = 'DONE';
-      if (next.folders.length) dkFolders_(ctx, next.folders, out);
+      if (moves.length) dkFolders_(ctx, moves, out, dkMove_);
+      if (next.folders.length) dkFolders_(ctx, next.folders, out, dkFolder_);
       next.notes.forEach(function (d) { dkNotes_(ctx, d, out); });
       if (next.output) dkOutput_(ctx, next.output, out);
       if (next.job) dkJob_(ctx, next.job, out);
@@ -123,11 +127,11 @@ function dkFind_(parentId, name, mime) {
 }
 
 // ------------------------------------------------------------------------------------------ folders
-function dkFolders_(ctx, orders, out) {
+function dkFolders_(ctx, orders, out, work) {
   var acks = orders.map(function (f) {
     var a = { path: f.path, parent_id: f.parent_id };
     if (f.company_id) a.company_id = f.company_id;
-    return dkTry_(out, a, function () { return { folder_id: dkFolder_(f) }; });
+    return dkTry_(out, a, function () { return { folder_id: work(f) }; });
   });
   inCall_(ctx, 'agent_desk_ack', { folders: acks }, '-');
   out.folders += acks.filter(function (a) { return a.folder_id; }).length;
@@ -143,6 +147,21 @@ function dkFolder_(f) {
   if (!up || up.mimeType !== TFAI_DK.FOLDER) throw err_('E-DESK-PARENT', 'the folder above is gone');
   return dkFind_(f.parent_id, f.name, TFAI_DK.FOLDER)
     || Drive.Files.create({ name: f.name, mimeType: TFAI_DK.FOLDER, parents: [f.parent_id] }, null, { fields: 'id' }).id;
+}
+
+// the folder keeps its id and its files; a run whose answer was lost finds the name and the place done
+function dkMove_(f) {
+  var x = dkMeta_(f.folder_id);
+  if (!x || x.mimeType !== TFAI_DK.FOLDER) throw err_('E-DESK-GONE', 'the folder is not there');
+  var up = dkMeta_(f.parent_id);
+  if (!up || up.mimeType !== TFAI_DK.FOLDER) throw err_('E-DESK-PARENT', 'the folder above is gone');
+  var where = { fields: 'id' };
+  if (!dkIn_(x, f.parent_id)) {
+    where.addParents = f.parent_id;
+    where.removeParents = (x.parents || []).join(',');
+  }
+  if (x.name !== f.name || where.addParents) Drive.Files.update({ name: f.name }, x.id, null, where);
+  return x.id;
 }
 
 // ------------------------------------------------------------------------------------------ documents
@@ -436,7 +455,8 @@ function mbOne_(job, a, label, id) {
     }
     var folder;
     try {
-      folder = dkPath_(job.inbox, (a.folders.years[day.slice(0, 4)] || day.slice(0, 4) + '/' + a.folders.name).split('/'));
+      var year = (a.folders.periods || []).filter(function (y) { return y.from <= day && day <= y.to; })[0];  // the fiscal year of the day
+      folder = dkPath_(job.inbox, (year ? year.path : a.folders.years[day.slice(0, 4)] || day.slice(0, 4) + '/' + a.folders.name).split('/'));
     } catch (e) {
       throw err_('E-MAIL-FOLDER', 'the folder for the invoices');
     }
