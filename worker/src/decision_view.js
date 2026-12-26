@@ -39,7 +39,7 @@ const ORDER = ['Company data', 'Documents', 'Figures', 'Tax'];
 // The names of the values a decision records, as they stand on its card. A person confirms by them, so every field has its name
 // here: the register words are only for the registers, and a field that means something else in one tool is named for that tool.
 const NAMES = { account: 'Ledger account', account_code: 'Ledger account', account_id: 'Account', account_kind: 'Account kind', accounts: 'Ledger accounts', act: 'Action', action: 'Action', active: 'Active',
-  activity: 'Activity', address: 'Address', adjustment_id: 'Adjustment', after_cents: 'Cents a kilometre after 5,000 km', all: 'All files', amount: 'Amount', answer: 'Answer', answers: 'Answers', areas: 'Rooms',
+  activity: 'Activity', address: 'Address', adjustment_id: 'Adjustment', area_id: 'Office area', cipher: 'Encrypted number', match_id: 'Matched item', after_cents: 'Cents a kilometre after 5,000 km', all: 'All files', amount: 'Amount', answer: 'Answer', answers: 'Answers', areas: 'Rooms',
   associated_sales: 'Sales of associated companies', benefit: 'Taxable benefit', bonus: 'Bonus', bonus_f5: 'Deduction on the bonus', business_area: 'Business area', category: 'Category', checklist_sha256: 'Checklist',
   class: 'Class', code: 'Code', columns: 'Columns of the file', contains: 'Description contains', cpp: 'CPP', cpp2: 'CPP2', cpp_months: 'CPP months', cpp_reason: 'Reason for CPP', currency: 'Currency',
   date: 'Date', date_format: 'Date format', day: 'Day', deadline_id: 'Deadline', decision: 'Decision', dental_code: 'Dental benefit code', description: 'Description', detail: 'Details', direction: 'Direction',
