@@ -64,7 +64,7 @@ Nothing of one relation counts in the other. In an own company that has a CPA, w
 
 **Lines of bank and card statements** (OD-161). A reading that adds up waits; it counts after a person with the right confirmed exactly the lines that were shown, in one press. If one of them changed meanwhile, nothing is confirmed and the line is named. A corrected reading keeps the first one beside it, the statement is checked again, and only the corrected line waits again. Statements accepted before this version stay accepted and carry that basis.
 
-**An entry of the CPA counts once.** The database searches the newest ledger report by accounts, amounts and day. Found: it is marked as in the ledger and not added. Not found: it is added beside it. Unclear (another amount, or twice): a person decides, and the papers wait.
+**An entry of the CPA counts once.** The database searches the newest ledger report by accounts, amounts and day. Found in a row that came after the entry was recorded: it is marked as in the ledger and not added. Not found: it is added beside it. Unclear: a person decides, and until then the T2 calculation waits and names the entry. Unclear is another amount or day, a part, twice, and an equal row or an equal change of the balances that was there before the entry was recorded, because it may be another booking. So an entry of the CPA that was in the ledger before it was recorded here is confirmed once by a person. "Not in the ledger" stands for later reports until a new equal row or an equal change comes; "in the ledger" stands until a person says otherwise.
 
 **A ledger report over a closed and an open year** is taken for its open days; what was left out is listed with the reason.
 
@@ -155,7 +155,7 @@ Each row: what is given and done, what has to come out, what must not happen, an
 | 11.20 | R-197 | A statement that does not add up, and a missing month | Both are named with the reason; the others can be confirmed | The gap is not mentioned | ledger: only a statement that adds up |
 | 11.21, 11.23 | R-197 | One line of a confirmed statement is corrected | Only this line waits again; both versions are kept | All lines wait, or the new amount counts at once | ledger: a reading is corrected |
 | 11.22 | R-197 | Statements accepted before the update | They stay accepted, are marked so, and every balance is the same | A balance changes | ledger: goes back |
-| 12.20 to 12.22 | R-178 | An entry of the CPA before and after a ledger report that holds it; one for tax only; one with another amount or twice | Counted once; the tax entry in Schedule 1 only; a person is asked and the papers wait | Counted twice, or the system chooses | ledger: an entry of the CPA |
+| 12.20 to 12.22 | R-178 | An entry of the CPA before and after a ledger report that holds it; one for tax only; one with another amount or twice; an equal row or change that was there before the entry | Counted once; the tax entry in Schedule 1 only; a person is asked and the papers wait | Counted twice or left out, or the system chooses | ledger: an entry of the CPA; a row that was in the ledger; a balance that moved |
 | 8.12 | R-073 | Adjusting entries for a year that was filed before | Accepted; the lines of the filed return stay | Refused because the year is filed | ledger: an entry of the CPA; year: a filed year takes |
 | 8.13 | R-074 | A report over a closed and an open year | The open days are taken, the rest is listed | The whole report is refused | ledger: a report over |
 | 15.6 (data) | R-103 | The class of a line or the account of an entry is changed | Old and new value, person, time and reason | The old value is lost | `tests/test_wp05_classify.py`; ledger: an entry balances |
@@ -193,7 +193,7 @@ Rollback: each migration goes back while nothing of its kind was recorded: 0052 
 
 **For later steps**
 
-1. The confirmation of statement lines is enforced for own books (`tfai_line_counts`). These readers still use statements as before and change with the pages of steps 4 and 5: the bank reconciliation (`tfai_recon_inputs_wp05`), the invoice comparison (`tfai_invoice_lines`), the payroll check (`tfai_payroll_bank`, `tfai_bank_settled`, `tfai_report_payroll_remittances`), GST/HST (`tfai_gst_record_do`), foreign amounts (`tfai_report_foreign`), costs and papers of suppliers (`tfai_item_check`, `tfai_supdoc_payment_line`).
+1. **To close before go-live 1, in step 4 with the confirmation page.** The confirmation of statement lines is enforced for own books (`tfai_line_counts`). These readers still use lines that no person confirmed: the bank reconciliation (`tfai_recon_inputs_wp05`), the invoice comparison (`tfai_invoice_lines`), the payroll check (`tfai_payroll_bank`, `tfai_bank_settled`, `tfai_report_payroll_remittances`), GST/HST (`tfai_gst_record_do`), foreign amounts (`tfai_report_foreign`), costs and papers of suppliers (`tfai_item_check`, `tfai_supdoc_payment_line`).
 2. Not yet reading own books: the bank reconciliation against the ledger (step 5), the comparison of open customer and supplier balances and the pages of the outside ledger (step 7). Some source notes of reports still say "ledger export".
 3. A new company starts without any invoice; the numbering itself comes with invoicing (step 7).
 4. Output files of a company of a CPA are written only when an agent is bound to it; the upload to the CPA's Drive is step 6. The same goes for naming the next CPA by a client and for changing the CPA of a CPA edition.
@@ -237,3 +237,12 @@ Rollback: each migration goes back while nothing of its kind was recorded: 0052 
 30. An instruction for all companies is checked against the names of the person's own companies only.
 31. Reversing tenancy 0016 removes withdrawn rights to open companies. The sets of backups on the status page are for the administrator.
 32. CPA accounts have a `gmail.com` or `googlemail.com` address, like clients.
+
+**From the independent review, round 1 (2026-12-26), with the step that takes them**
+
+33. **To close before go-live 1, in step 4.** Papers and reports of a calendar year (drafts of T4, T4A and T5, payroll register, remittances) are not copied to the client's `99-From-CPA` any more, because `tfai_client_copies` compares the fiscal year and they have none. They stay in the folder of the CPA; nothing is deleted and no amount changes. The live version copies them.
+34. Step 5: a change of a match, an exception, a reconciliation run, a vehicle trip or a cost entry does not take back "Reviewed" (`tfai_year_facts`). The list of open points shows it; no amount changes.
+35. Step 5: a change in a year that is reviewed but not filed asks for no reason. The change itself is logged with person and time.
+36. Step 6: after a hand-over the former holder, who stays an owner, can still end the access of a person they had added (`person_end`). No data are deleted, and the present holder can add the person again.
+37. Step 4: the setting for the name of a year (F-055) still speaks of the year in which it ends. Where two years end in one calendar year, a report without a year may be attached to the year that begins in that number; it keeps its file and its amounts.
+38. Where no general ledger is on file, a change of the trial balance counts as the entry of the CPA when it is exactly these amounts on all its accounts and comes with the first report after the entry. That a different booking did this between the two reports cannot be seen there. The entry list shows it as "In the ledger", and a person can change it.

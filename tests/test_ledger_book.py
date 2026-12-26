@@ -21,7 +21,7 @@ from .test_wp06_cpa import pdf_reading, record
 from .test_wp13_invoices import buy, export, refused, run, sell, web
 from .test_wp13_invoices import full as invoices
 from .test_wp15_registers import made, paper, put
-from .test_wp16_cpa import calc, chart, sheets, tb
+from .test_wp16_cpa import asks, calc, chart, sheets, tb
 from .test_wui_folders import _functions, _head
 
 NOW = datetime(2026, 5, 10, 15, tzinfo=timezone.utc)
@@ -428,6 +428,115 @@ def ledger(w, rows, start, end):
 
 def pair(day, text, debit, credit, amount):
     return [(debit, day, text, amount, ""), (credit, day, text, "", amount)]
+
+
+def outside_books(tmp_path_factory, label):
+    """A company with the chart of its outside ledger, the clock after the end of its year."""
+    w = made(tmp_path_factory, label, **{"F-016": "2023-06-15"})
+    w["day"] = datetime(2027, 3, 10, 15, tzinfo=timezone.utc)
+    at(w["inst"], w["day"])
+    chart(w)
+    return w
+
+
+def given(w, key, text, debit, credit, amount):
+    """An entry of the CPA for the last day of the year, recorded now; its id."""
+    w["src"], w["rec"] = pdf_reading(w["bk"], [(f"{key}.date", "2026-12-31"), (f"{key}.description", text), (f"{key}.line.1.account_code", debit), (f"{key}.line.1.debit", amount), (f"{key}.line.2.account_code", credit), (f"{key}.line.2.credit", amount)],
+                                     kind="OTHER", label="cpa-entry")
+    r = record(w, locator=key, kind="BOOK")
+    assert r["ok"], r
+    return w["inst"].sql("SELECT id::text FROM tfai_cpa_adjustment WHERE company_id = %s AND locator = %s", [w["bk"].cid, key])[0][0]
+
+
+def lies(w, adj):
+    """Whether the ledger holds an entry of the CPA: (place, why or basis)."""
+    x = {a["adjustment_id"]: a for a in w["inst"].call(w["bk"].owner, "cpa_adjustment_list", company_id=w["bk"].cid)["adjustments"]}[adj]
+    w["report"], w["token"] = x["ledger"]["report_id"], x["correction"]["token"]
+    return x["ledger"]["place"], x["ledger"].get("why", x["ledger"]["basis"])
+
+
+def says(w, adj, place):
+    lies(w, adj)
+    r = web(w, "adjustment_place_set", adjustment_id=adj, report_id=w["report"], place=place, reason="Looked at both")
+    assert (r["place"], r["basis"], r["outcome"]) == (place, "PERSON", "RECORDED"), r
+
+
+# R-178 (12.20, 12.22)
+def test_a_row_that_was_in_the_ledger_before_the_entry_is_a_question_and_no_answer(tmp_path_factory, bootstrapped):
+    w = outside_books(tmp_path_factory, "older")
+    last = "2026-12-31"
+    rows = pair(last, "Count of the stock", "1200", "5200", "5000.00") + pair(last, "Interest of the bank", "1200", "4200", "300.00")
+    ledger(w, rows, "2026-01-01", last)
+    tb(w, last)
+    # the CPA gives an entry with the same day, accounts and amount: it may be that row or another booking. A person is asked, the calculation waits, and the entry is in no figure as if it were clear
+    later(w)
+    first = given(w, "aje_1", "Prepaid supplies", "1200", "5200", "5000.00")
+    assert lies(w, first) == ("UNCLEAR", "ROW_OLDER")
+    c = calc(w)
+    assert (c["trial_balance"]["state"], c["state"], asks(c, "ADJUSTMENT_UNCLEAR")) == ("ADJUSTMENT_UNCLEAR", "CPA_CONFIRMATION_REQUIRED", [("ADJUSTMENT_UNCLEAR", "Prepaid supplies")]), c["trial_balance"]
+    assert supplies(w) == ((m("100000.00"), 0, m("100000.00")), {"To be clarified"})
+    says(w, first, "NOT_IN_LEDGER")
+    beside = ((m("100000.00"), m("-5000.00"), m("95000.00")), {"Not in the ledger yet"})
+    assert supplies(w) == beside
+    # newer reports with that row and other work: the answer stands, for the general ledger as for the trial balance
+    later(w)
+    rows += pair("2026-11-05", "Lakeside Cafe", "5400", "1010", "10.00")
+    ledger(w, rows, "2026-01-01", last)
+    tb(w, last, extra={"5400": "10"})
+    assert supplies(w) == beside and not asks(calc(w), "ADJUSTMENT_UNCLEAR")
+    assert w["inst"].sql("SELECT tfai_adjustment_place(a.company_id, a, r.id) ->> 'place' FROM tfai_cpa_adjustment a JOIN tfai_ledger_report r ON r.company_id = a.company_id AND r.kind = 'GL_DETAIL' WHERE a.id = %s ORDER BY r.seq DESC LIMIT 1", [first]) == [("NOT_IN_LEDGER",)]
+    # two more entries: one with an equal row on file, one without
+    later(w)
+    second, third = given(w, "aje_2", "Accrued interest", "1200", "4200", "300.00"), given(w, "aje_3", "Late donation", "5500", "1200", "70.00")
+    assert (lies(w, third), lies(w, second)) == (("NOT_IN_LEDGER", "GENERAL_LEDGER"), ("UNCLEAR", "ROW_OLDER"))
+    mark = f"Accrued interest {w['token']}"
+    # the accountant enters the first, and the second with its reference but a wrong amount: two equal rows, and a reference that does not fit, are questions
+    later(w)
+    rows += pair(last, "Prepaid supplies", "1200", "5200", "5000.00")
+    ledger(w, rows + pair(last, mark, "1200", "4200", "250.00"), "2026-01-01", last)
+    tb(w, last, extra={"5400": "10", "5200": "-5000", "1200": "5250", "4200": "-250"})
+    assert (lies(w, first), lies(w, second)) == (("UNCLEAR", "TWICE"), ("UNCLEAR", "AMOUNT_DIFFERS"))
+    says(w, first, "IN_LEDGER")
+    # corrected, and the third entered: the reference fits, and a row that came after the entry is the entry
+    later(w)
+    ledger(w, rows + pair(last, mark, "1200", "4200", "300.00") + pair(last, "Late donation", "5500", "1200", "70.00"), "2026-01-01", last)
+    tb(w, last, extra={"5400": "10", "5200": "-5000", "1200": "5230", "4200": "-300", "5500": "70"})
+    assert [lies(w, x) for x in (first, second, third)] == [("IN_LEDGER", "PERSON"), ("IN_LEDGER", "GENERAL_LEDGER"), ("IN_LEDGER", "GENERAL_LEDGER")]
+    assert supplies(w) == ((m("95000.00"), 0, m("95000.00")), {"In the ledger"})
+
+
+# R-178 (12.20, 12.22)
+def test_a_balance_that_moved_before_the_entry_is_a_question_and_the_newest_answer_of_a_person_stands(tmp_path_factory, bootstrapped):
+    w = outside_books(tmp_path_factory, "moved")
+    last = "2026-12-31"
+    tb(w, last)
+    later(w)
+    tb(w, last, extra={"5200": "-100", "1200": "100"})  # something was booked, and only then the CPA gives an entry of the same amounts
+    later(w)
+    adj = given(w, "aje_1", "Prepaid supplies", "1200", "5200", "100.00")
+    assert lies(w, adj) == ("UNCLEAR", "BALANCE_OLDER")
+    says(w, adj, "IN_LEDGER")
+    inside, beside = ((m("99900.00"), 0, m("99900.00")), {"In the ledger"}), ((m("99900.00"), m("-100.00"), m("99800.00")), {"Not in the ledger yet"})
+    assert supplies(w) == inside
+    later(w)
+    tb(w, last, extra={"5200": "-100", "1200": "100", "5400": "10"})
+    assert supplies(w) == inside
+    # the person finds that it was another booking: the first answer does not come back with the next report
+    says(w, adj, "NOT_IN_LEDGER")
+    assert supplies(w) == beside
+    later(w)
+    tb(w, last, extra={"5200": "-100", "1200": "100", "5400": "20"})
+    assert supplies(w) == beside
+    # the first general ledger comes after the entry: nothing shows how old its equal row is
+    later(w)
+    ledger(w, pair(last, "Count of the stock", "1200", "5200", "100.00"), "2026-01-01", last)
+    assert lies(w, adj) == ("UNCLEAR", "ROW_AGE_UNKNOWN")
+    says(w, adj, "NOT_IN_LEDGER")
+    assert supplies(w) == beside
+    # the balances move by exactly the entry after it was given: now it is in the ledger
+    later(w)
+    tb(w, last, extra={"5200": "-200", "1200": "200", "5400": "20"})
+    assert lies(w, adj) == ("IN_LEDGER", "TRIAL_BALANCE") and supplies(w) == ((m("99800.00"), 0, m("99800.00")), {"In the ledger"})
 
 
 # R-074 (8.13)

@@ -136,7 +136,8 @@ $fn$;
 -- Does this report of the ledger already hold this entry of the CPA? The answer decides whether the entry is added to the balances, so that it counts once, before and after
 -- somebody entered it in the ledger (100,000 less 5,000 is 95,000 both times). In the order of their weight: the reference of the correction found by the comparison of the ledger;
 -- the decision of a person; the rows of the general ledger by account, day and amount; the change of the trial balance from one report of that day to the next. What fits only in part, twice, or
--- with nothing to compare it to is UNCLEAR: a person decides, and the papers of the year wait.
+-- with nothing to compare it to is UNCLEAR: a person decides, and the papers of the year wait. An equal row or an equal change counts as the entry by itself only when it came after the entry was
+-- recorded: what the ledger held before may be another booking, so it is a proposal that a person confirms.
 CREATE FUNCTION public.tfai_adjustment_place(p_company uuid, a public.tfai_cpa_adjustment, p_report uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -146,6 +147,9 @@ DECLARE
   r public.tfai_ledger_report;
   per public.tfai_fiscal_period;
   v_place text;
+  v_own boolean;  -- the decision is about this report
+  v_known timestamptz := a.created_at;  -- the rows of the reports up to here are not the booking of this entry by themselves
+  v_no boolean := false;  -- the newest decision says that the ledger did not hold the entry
   v_token text;
   v_keys text[];
   v_gl bigint;  -- the oldest of the newest reports that cover the day of the entry, one per account of the entry; none: NULL
@@ -154,18 +158,26 @@ DECLARE
   t record;
   v_rows text;  -- what the general ledger says: IN, NONE, or why it is not clear
   v_sums text;  -- what the trial balances of that day say: IN, OUT, or why it is not clear; nothing to compare: NULL
+  v_early boolean := false;  -- the balances moved by exactly these amounts before the entry was recorded
 BEGIN
   IF a.kind = 'TAX_ONLY' THEN RETURN '{"place": "TAX_ONLY", "basis": "KIND"}'; END IF;
   IF v_state = 'VERIFIED_IN_LEDGER' THEN RETURN '{"place": "IN_LEDGER", "basis": "REFERENCE"}'; END IF;
   IF v_state <> 'IDENTIFIED' THEN RETURN jsonb_build_object('place', 'NONE', 'basis', v_state); END IF;
   SELECT * INTO r FROM public.tfai_ledger_report x WHERE x.company_id = p_company AND x.id = p_report;
   IF NOT FOUND THEN RETURN '{"place": "NOT_IN_LEDGER", "basis": "NO_REPORT"}'; END IF;
-  -- a decision holds for its report; what was found in the ledger once stays there in the reports after it
-  SELECT d.place INTO v_place FROM public.tfai_adjustment_place d JOIN public.tfai_ledger_report x ON x.company_id = d.company_id AND x.id = d.report_id
-   WHERE d.company_id = p_company AND d.adjustment_id = a.id AND (d.report_id = r.id OR (d.place = 'IN_LEDGER' AND x.seq < r.seq))
+  -- a decision holds for its report; what was found in the ledger once stays there in the reports after it, until a person says otherwise about a newer one
+  SELECT d.place, d.report_id = r.id INTO v_place, v_own FROM public.tfai_adjustment_place d JOIN public.tfai_ledger_report x ON x.company_id = d.company_id AND x.id = d.report_id
+   WHERE d.company_id = p_company AND d.adjustment_id = a.id AND x.seq <= r.seq
      AND NOT EXISTS (SELECT 1 FROM public.tfai_adjustment_place n WHERE n.company_id = d.company_id AND n.adjustment_id = d.adjustment_id AND n.report_id = d.report_id AND n.version_no > d.version_no)
-   ORDER BY d.report_id = r.id DESC, x.seq DESC LIMIT 1;
-  IF v_place IS NOT NULL THEN RETURN jsonb_build_object('place', v_place, 'basis', 'PERSON'); END IF;
+   ORDER BY x.seq DESC LIMIT 1;
+  IF v_own OR v_place = 'IN_LEDGER' THEN RETURN jsonb_build_object('place', v_place, 'basis', 'PERSON'); END IF;
+  -- "not in the ledger" also answers what the equal rows up to that report are: another booking. Only a row that comes after them raises the question again
+  SELECT d.place = 'NOT_IN_LEDGER', CASE WHEN d.place = 'NOT_IN_LEDGER' THEN greatest(a.created_at, x.imported_at) ELSE a.created_at END INTO v_no, v_known
+    FROM public.tfai_adjustment_place d JOIN public.tfai_ledger_report x ON x.company_id = d.company_id AND x.id = d.report_id WHERE d.company_id = p_company AND d.adjustment_id = a.id
+     AND NOT EXISTS (SELECT 1 FROM public.tfai_adjustment_place n WHERE n.company_id = d.company_id AND n.adjustment_id = d.adjustment_id AND n.report_id = d.report_id AND n.version_no > d.version_no)
+   ORDER BY x.seq DESC LIMIT 1;
+  v_no := coalesce(v_no, false);
+  v_known := coalesce(v_known, a.created_at);
   SELECT * INTO per FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.id = a.period_id;
   SELECT c.token INTO v_token FROM public.tfai_ledger_change_request c WHERE c.company_id = p_company AND c.id = a.change_request_id;
   SELECT array_agg(DISTINCT public.tfai_book_account_key(p_company, l ->> 'account')) INTO v_keys FROM jsonb_array_elements(a.lines) l;
@@ -178,10 +190,17 @@ BEGIN
     l AS (SELECT public.tfai_book_account_key(p_company, x ->> 'account') AS k, (x ->> 'debit_minor')::bigint AS debit, (x ->> 'credit_minor')::bigint AS credit, count(*) AS n FROM jsonb_array_elements(a.lines) x GROUP BY 1, 2, 3),
     h AS (SELECT l.k, l.debit, (SELECT count(*) FROM g WHERE g.k = l.k AND g.entry_date = a.entry_date AND (g.debit, g.credit) = (l.debit, l.credit)) / l.n AS same,
                  (SELECT count(*) FROM g WHERE g.k = l.k AND (g.debit, g.credit) = (l.debit, l.credit)) / l.n AS any_day,
-                 (SELECT count(*) FROM g WHERE g.k = l.k AND g.entry_date = a.entry_date AND (g.debit > 0) = (l.debit > 0)) / l.n AS side FROM l)
-    SELECT min(h.same) AS same, max(h.same) AS some, min(h.any_day) AS any_day, min(h.side) AS side, (SELECT count(*) FROM g WHERE g.marked) AS marked INTO q FROM h;
-    v_rows := CASE WHEN q.marked > 0 AND q.same >= 1 THEN 'IN' WHEN q.marked > 0 THEN 'AMOUNT_DIFFERS' WHEN q.same = 1 THEN 'IN' WHEN q.same > 1 THEN 'TWICE' WHEN q.some >= 1 THEN 'PART'
-                   WHEN q.any_day >= 1 THEN 'OTHER_DAY' WHEN q.side >= 1 THEN 'AMOUNT_DIFFERS' ELSE 'NONE' END;
+                 (SELECT count(*) FROM g WHERE g.k = l.k AND g.entry_date = a.entry_date AND (g.debit > 0) = (l.debit > 0)) / l.n AS side,
+                 -- how many of the equal rows the report before did not have; no report of that day before: NULL
+                 (SELECT ((SELECT count(*) FROM g WHERE g.k = l.k AND g.entry_date = a.entry_date AND (g.debit, g.credit) = (l.debit, l.credit)) - (SELECT count(*) FROM public.tfai_ledger_detail_line b
+                            WHERE b.company_id = p_company AND b.report_id = o.id AND b.entry_date = a.entry_date AND lower(btrim(b.account_code)) = l.k AND (b.debit_minor, b.credit_minor) = (l.debit, l.credit))) / l.n
+                    FROM public.tfai_ledger_report o WHERE o.company_id = p_company AND o.kind = 'GL_DETAIL' AND a.entry_date BETWEEN coalesce(o.coverage_from, o.coverage_to, o.as_of) AND coalesce(o.coverage_to, o.as_of)
+                     AND (o.account_code IS NULL OR lower(btrim(o.account_code)) = l.k) AND o.imported_at <= v_known ORDER BY o.seq DESC LIMIT 1) AS added FROM l)
+    SELECT min(h.same) AS same, max(h.same) AS some, min(h.any_day) AS any_day, min(h.side) AS side, min(h.added) AS added, bool_and(h.added IS NOT NULL) AS known, (SELECT count(*) FROM g WHERE g.marked) AS marked,
+           (SELECT count(*) FROM g WHERE g.marked AND g.entry_date = a.entry_date AND EXISTS (SELECT 1 FROM l WHERE (l.k, l.debit, l.credit) = (g.k, g.debit, g.credit))) AS fits INTO q FROM h;
+    v_rows := CASE WHEN q.marked > 0 AND q.fits = q.marked AND q.same >= 1 THEN 'IN' WHEN q.marked > 0 THEN 'AMOUNT_DIFFERS' WHEN q.same >= 1 AND q.known AND q.added < 1 AND v_no THEN 'NONE'
+                   WHEN q.same > 1 THEN 'TWICE' WHEN q.same = 1 AND q.known AND q.added >= 1 THEN 'IN' WHEN q.same = 1 AND q.added < 1 THEN 'ROW_OLDER' WHEN q.same = 1 THEN 'ROW_AGE_UNKNOWN'
+                   WHEN q.some >= 1 THEN 'PART' WHEN q.any_day >= 1 THEN 'OTHER_DAY' WHEN q.side >= 1 THEN 'AMOUNT_DIFFERS' ELSE 'NONE' END;
   END IF;
   IF r.kind = 'TRIAL_BALANCE' THEN  -- the reports of that day one after the other: what the accounts of the entry moved from each to the next
     FOR t IN SELECT z.seq, z.imported_at, z.place, bool_or(z.moved IS NULL) AS first, bool_and(z.moved = 0) AS none_moved, bool_and(z.moved = z.want) AS all_in, bool_and(z.moved = -z.want) AS all_out FROM (
@@ -194,15 +213,17 @@ BEGIN
       v_sums := CASE WHEN t.place IS NOT NULL THEN CASE t.place WHEN 'IN_LEDGER' THEN 'IN' ELSE 'OUT' END
                      WHEN t.first THEN CASE WHEN t.imported_at <= a.created_at THEN 'OUT' END
                      WHEN t.none_moved THEN v_sums
-                     WHEN t.all_in THEN CASE WHEN v_sums IN ('IN', 'TWICE') THEN 'TWICE' ELSE 'IN' END
-                     WHEN t.all_out THEN CASE v_sums WHEN 'TWICE' THEN 'IN' ELSE 'OUT' END
+                     WHEN t.all_in THEN CASE WHEN v_sums IN ('IN', 'TWICE', 'BALANCE_OLDER') THEN 'TWICE' WHEN t.imported_at <= a.created_at THEN 'BALANCE_OLDER' ELSE 'IN' END
+                     WHEN t.all_out THEN CASE WHEN v_sums = 'TWICE' AND v_early THEN 'BALANCE_OLDER' WHEN v_sums = 'TWICE' THEN 'IN' ELSE 'OUT' END
                      WHEN t.imported_at <= a.created_at THEN v_sums  -- the work on the books before the CPA gave the entry
                      ELSE 'BALANCE_CHANGED' END;
+      v_early := coalesce(v_sums = 'BALANCE_OLDER' OR (v_early AND v_sums = 'TWICE'), false);
     END LOOP;
   END IF;
   RETURN CASE
-    WHEN v_rows NOT IN ('IN', 'NONE') THEN jsonb_build_object('place', 'UNCLEAR', 'basis', 'GENERAL_LEDGER', 'why', v_rows)
+    WHEN v_rows NOT IN ('IN', 'NONE', 'ROW_AGE_UNKNOWN') THEN jsonb_build_object('place', 'UNCLEAR', 'basis', 'GENERAL_LEDGER', 'why', v_rows)
     WHEN v_sums = 'IN' THEN '{"place": "IN_LEDGER", "basis": "TRIAL_BALANCE"}'
+    WHEN v_rows = 'ROW_AGE_UNKNOWN' THEN '{"place": "UNCLEAR", "basis": "GENERAL_LEDGER", "why": "ROW_AGE_UNKNOWN"}'
     WHEN v_rows = 'IN' AND (r.kind <> 'TRIAL_BALANCE' OR r.seq > v_gl OR r.imported_at > v_gl_at - interval '1 day') THEN '{"place": "IN_LEDGER", "basis": "GENERAL_LEDGER"}'  -- reports of one day are one batch
     WHEN v_rows = 'IN' THEN '{"place": "UNCLEAR", "basis": "TRIAL_BALANCE", "why": "REPORT_OLDER"}'
     WHEN v_rows = 'NONE' AND (r.kind <> 'TRIAL_BALANCE' OR v_gl > r.seq OR v_gl_at > r.imported_at - interval '1 day') THEN '{"place": "NOT_IN_LEDGER", "basis": "GENERAL_LEDGER"}'
