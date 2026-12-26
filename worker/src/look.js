@@ -494,11 +494,11 @@ const label = (k) => {
   return t ? t[0].toUpperCase() + t.slice(1) : k;
 };
 // A record in words for the user: names and amounts, without identifiers and hashes (those stay in the technical details)
-export function facts(v) {
+export function facts(v, name = label) {
   if (v === null || v === undefined || v === '') return '';
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (Array.isArray(v)) {
-    const xs = v.map(facts).filter(Boolean);
+    const xs = v.map((x) => facts(x, name)).filter(Boolean);
     return xs.length ? `<ul>${xs.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
   }
   if (typeof v !== 'object') {
@@ -507,8 +507,8 @@ export function facts(v) {
     // a code is a word of the page; anything else is data and is never put into another language
     return /^[A-Z][A-Z0-9_]+$/.test(t) ? e(words(t)) : `<span translate="no">${e(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T/.test(t) ? when(t) : t)}</span>`;
   }
-  const rows = Object.entries(v).map(([k, x]) => [e(label(k)), k.endsWith('_minor') ? e(money(x, v.currency))
-    : /(^|_)currency$/.test(k) && typeof x === 'string' ? `<span translate="no">${e(x)}</span>` : facts(x)])
+  const rows = Object.entries(v).map(([k, x]) => [e(name(k)), k.endsWith('_minor') ? e(money(x, v.currency))
+    : /(^|_)currency$/.test(k) && typeof x === 'string' ? `<span translate="no">${e(x)}</span>` : facts(x, name)])
     .filter(([, x]) => x);
   return rows.length ? `<dl>${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>` : '';
 }

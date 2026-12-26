@@ -33,7 +33,7 @@ const WORD = {
   GIFI: 'GIFI code', T2: 'T2', S1: 'Schedule 1', S2: 'Schedule 2', S3: 'Schedule 3', S4: 'Schedule 4', S5: 'Schedule 5', S6: 'Schedule 6', S7: 'Schedule 7', S8: 'Schedule 8', S50: 'Schedule 50', S53: 'Schedule 53', S55: 'Schedule 55', S500: 'Schedule 500', FILED: 'Filed', ASSESSED: 'Assessed',
   ASSOCIATED: 'Associated', RELATED: 'Related only', T4: 'T4', T4A: 'T4A', T4A_NR: 'T4A-NR', NR4: 'NR4', GST_HST: 'GST/HST', NOT_NEEDED: 'Not needed', PREPARED: 'Prepared', FILED_BY_CPA: 'Filed by the CPA', ACCEPTED: 'Accepted', REJECTED: 'Rejected', AMENDED: 'Amended',
 };
-const LABEL = {
+export const LABEL = {
   name: 'Name', category: 'Category', how: 'How it came to the company', acquired: 'Acquired on', cost: 'Cost', supplier: 'Supplier', currency: 'Currency', original: 'Amount in that currency', in_service: 'In use since', location: 'Location', serial: 'Serial number', account: 'Ledger account',
   tax_class: 'CCA class', method: 'Depreciation in the books', life_months: 'Months of use', rate: 'Rate, percent', residual: 'Value at the end', taken: 'Depreciation already taken', taken_day: 'Taken up to', disposed: 'Given away on', disposal: 'What became of it', proceeds: 'Proceeds', note: 'Note',
   type: 'Type', party: 'Other side', amount: 'Amount', from: 'First day', to: 'Last day', booked: 'Booked on', institution: 'Institution', holding: 'Account or certificate, last digits only', bought: 'Bought on', quantity: 'Quantity', cost_cad: 'Cost in Canadian dollars', tax_cost: 'Tax cost',

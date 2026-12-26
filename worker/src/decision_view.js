@@ -5,6 +5,7 @@
 // channel, which decide. A decision whose subject changed since it was proposed is refused (E-DECISION-STALE).
 import { escapeHtml as e } from './util.js';
 import { facts, icon, unknown, when, words } from './look.js';
+import { LABEL } from './register_view.js';
 
 export function decisionRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
@@ -34,6 +35,14 @@ const GROUPS = [
 ];
 const groupOf = (tool) => GROUPS.find(([re]) => re.test(tool));
 const ORDER = ['Company data', 'Documents', 'Figures', 'Tax'];
+// The names of the values a decision records, as they stand on its card: those of the registers, and those of the other tools
+// where the register word would be wrong or there is none
+const NAMES = { entries: 'Entries', item_id: 'Entry', kind: 'Kind', values: 'Values', withdraw: 'Withdrawn',
+  employee_code: 'Employee', until: 'Figures up to', gross: 'Gross pay', benefit: 'Taxable benefit', vacation: 'Vacation pay', cpp: 'CPP', cpp2: 'CPP2', ei: 'EI', tax: 'Income tax', net: 'Net pay',
+  pensionable: 'Pensionable earnings', insurable: 'Insurable earnings', bonus: 'Bonus', bonus_f5: 'Deduction on the bonus', employer_cpp: 'CPP of the employer', employer_cpp2: 'CPP2 of the employer', employer_ei: 'EI of the employer', vacation_balance: 'Vacation pay owed',
+  from_date: 'First day', to_date: 'Last day', unit: 'Unit', date_format: 'Date format', columns: 'Columns of the file', rows: 'Trips', date: 'Date', distance: 'Distance', activity: 'Activity', purpose: 'Purpose', vehicle: 'Vehicle' };
+const nameOf = (k) => NAMES[k] ?? LABEL[k] ?? (k.replace(/_minor$/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()));
+export const decisionLabels = () => Object.values(NAMES);
 // R-046: several decisions of one kind are confirmed together; an invoice never is
 export const together = (tool) => !String(tool).startsWith('invoice_');
 
@@ -45,6 +54,8 @@ export function decisionsHtml(r, cid, csrf) {
   const card = (d) => `<section class="card"><h2>${e(toolText(d.tool))}</h2>`
     + `<p>Proposed ${e(when(d.proposed_at))} through ${e(words(d.proposed_via))}.`
     + `${d.subject_current === 'CHANGED' ? ' <strong class="rose">Its subject changed since: it can only be declined.</strong>' : ''}</p>`
+    // the values themselves stand on the card: nobody confirms an amount that was not shown (review of step 2, B1)
+    + `<h3>What will be recorded</h3>${facts(d.input, nameOf) || '<p>No value is entered.</p>'}`
     + `<h3>What it will do</h3>${facts(d.preview) || '<p>See the technical details.</p>'}`
     + `<p><a href="/app/c/${e(cid)}/${groupOf(d.tool)[2]}">Open the page ${groupOf(d.tool)[3]}</a></p>`
     + (open(d) && many.has(d.tool) ? `<p><label><input type="checkbox" name="pick" value="${e(d.decision_id)}:${e(d.decision_sha256)}" form="together-${e(d.tool)}"> Mark to confirm together</label></p>` : '')
@@ -54,7 +65,7 @@ export function decisionsHtml(r, cid, csrf) {
     + `<form method="post" action="/app/decision/decline" class="row">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
     + `${hidden('decision_id', d.decision_id)}<label>Reason (optional) <input name="reason" maxlength="400"></label> `
     + `<button class="quiet">${icon('no')}Decline</button></form></div>`
-    + `<details><summary>Technical details</summary><h3>What was asked</h3>${facts(d.input)}<h4>Tool</h4><p><code>${e(d.tool)}</code></p><h4>Request</h4>${json(d.input)}<h4>Bound to</h4>${json(d.subject)}`
+    + `<details><summary>Technical details</summary><h4>Tool</h4><p><code>${e(d.tool)}</code></p><h4>Request</h4>${json(d.input)}<h4>Bound to</h4>${json(d.subject)}`
     + `<h4>Dry run</h4>${json(d.preview)}<p>Decision SHA-256 <code>${e(d.decision_sha256)}</code></p></details></section>`;
   const rows = ORDER.map((group) => {
     const mine = r.decisions.filter((d) => groupOf(d.tool)[1] === group);

@@ -1781,14 +1781,15 @@
   "decision_view.js": {
    "imports": [
     "./look.js: facts, icon, unknown, when, words",
+    "./register_view.js: LABEL",
     "./util.js: escapeHtml, e"
    ],
    "literals": [
      "`/`"
     ],
    "names": {
-    "export": 4,
-    "import": 2
+    "export": 5,
+    "import": 3
    },
    "outbound": [],
    "path_reads": []
@@ -2316,7 +2317,7 @@
     "`/registers?year=`"
    ],
    "names": {
-    "export": 8,
+    "export": 9,
     "import": 3,
     "searchParams": 1
    },

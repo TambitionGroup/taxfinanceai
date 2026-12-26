@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import { after, test } from 'node:test';
 import pg from 'pg';
 import { createWorker } from '../src/app.js';
-import { decisionInput, decisionRefusal } from '../src/decision_view.js';
+import { decisionInput, decisionRefusal, decisionsHtml } from '../src/decision_view.js';
+import { untranslated } from './chinese.mjs';
 import { FakeKV, guardNetwork } from './fakes.mjs';
 
 const FX = JSON.parse(process.env.TFAI_WP04_DECISIONS_FIXTURE ?? '{}');
@@ -116,4 +117,16 @@ test('form reading and refusal texts', () => {
   assert.deepEqual(decisionInput(new URLSearchParams({ decision_id: '1' })), { refused: 'E-INPUT' });
   assert.ok(decisionRefusal({ code: 'E-DECISION-STALE' }).includes('changed after it was proposed'));
   assert.equal(decisionRefusal({ code: 'E-OTHER' }), 'the system could not complete this step (reference E-OTHER)');
+});
+
+test('the values a decision records stand on its card, outside the technical details (review of step 2, B1)', () => {
+  const one = (tool, input, preview) => ({ decision_id: FX.confirm.id, decision_sha256: 'ab', tool, input, preview, subject: {}, subject_current: 'UNCHANGED', proposed_at: '2026-12-26T00:00:00Z', proposed_via: 'MCP' });
+  const { body } = decisionsHtml({ ok: true, decisions: [
+    one('payroll_opening_set', { employee_code: 'E01', until: '2026-06-30', gross: '41234.56', cpp: '2222.22', ei: '666.66', tax: '7777.77', net: '30567.91' }, { employee_code: 'E01' }),
+    one('register_set', { entries: [{ kind: 'LOAN', values: { name: 'Synthetic loan', principal: '98765.43' } }] }, { entries: [] }),
+    one('mileage_record', { from_date: '2026-01-01', to_date: '2026-01-31', unit: 'KM', rows: [{ date: '2026-01-05', distance: '123.4', purpose: 'Synthetic visit' }] }, { trips: 1 }),
+  ] }, A, 'csrf');
+  const shown = body.replace(/<details>[\s\S]*?<\/details>/g, '');
+  for (const v of ['41234.56', '2222.22', '666.66', '7777.77', '30567.91', '98765.43', '123.4', 'Gross pay', 'CPP', 'Net pay', 'Trips', 'Distance']) assert.ok(shown.includes(v), v);
+  assert.deepEqual(untranslated(shown).filter((x) => !/^(E01|LOAN|KM)$/.test(x)), []);
 });
