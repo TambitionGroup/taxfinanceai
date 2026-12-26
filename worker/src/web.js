@@ -31,7 +31,7 @@ import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost, costsQuery } from './costs_view.js';
 import { gstHtml, gstPost, gstQuery } from './gst_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
-import { cpaHtml, cpaPost, cpaQuery } from './cpa_view.js';
+import { cpaPost } from './cpa_view.js';
 import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
 import { calendarHtml, calendarPost } from './calendar_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
@@ -428,7 +428,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!name) return missing();
     const [, cid, id] = views[name];
     if (!UUID_RE.test(cid) || (id !== undefined && !UUID_RE.test(id))) return missing();
-    const MENU_OF = { record: 'confirm', exceptions: 'confirm', wp: 'workpapers', trace: 'workpapers', period: 'payroll' };
+    const MENU_OF = { record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll' };
     const co = await owned(cid, MENU_OF[name] ?? name, name === 'reset');
     if (!co) return missing();
     const owner = !ctx.client;
@@ -509,13 +509,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const { q, input } = registerQuery(url);
       return viewed('Registers', registersHtml(await call('register_list', { company_id: cid, ...input }), csrf, cid, q, note.typed ?? null));
     }
-    if (name === 'cpa') return viewed('CPA', cpaHtml(await call('tax_worksheets', { company_id: cid, ...cpaQuery(url) }), csrf, cid));  // WP-16 (FU-73 to FU-79)
     if (name === 'tasks') return viewed('AI tasks', tasksHtml(await tasksRead(url, cid, call), csrf, cid));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
-    if (name === 'workpapers') {
+    if (name === 'cpa' || name === 'workpapers') {  // the CPA area; its old second address still works
       const [list, tax] = await Promise.all([call('workpaper_list', { company_id: cid }), call('tax_worksheets', { company_id: cid, ...papersQuery(url) })]);
       const fy = Number(tax.fiscal_year);
       const [out, check, lock] = fy ? await Promise.all([call('output_list', { company_id: cid, fiscal_year: fy }), call('check_list', { company_id: cid, ...checkQuery('cra', url, fy) }), call('year_lock_list', { company_id: cid, fiscal_year: fy, period_end: tax.period_end })]) : [];
-      return viewed('Working papers', papersHtml({ tax, out, check, lock }, workpapersHtml(list, cid).body, csrf, cid, { owner }));
+      return viewed('CPA area', papersHtml({ tax, out, check, lock }, workpapersHtml(list, cid).body, csrf, cid, { owner }));
     }
     if (name === 'wp') return viewed('Working paper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
@@ -703,8 +702,8 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = await ledgerPost(book[1], form, cid, { call });
       if (r) return land('ledger', r);
     }
-    if (path === '/app/papers/generate') return land('workpapers', await papersPost(form, cid, { call }));
-    if (path === '/app/papers/lock') return land('workpapers', await lockPost(form, cid, { call }));
+    if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
+    if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));
     if (path === '/app/invoices/mark') return land('invoices', await markPost(form, cid, { call }));
     // WP-03 (FU-3 item 2, INT-015, F-077): the Confirmation view's decision on one value, bound to the value hash shown
     // or, REL-R1-USE-005, on all the values one document page showed
@@ -799,7 +798,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     // FU-32, R1A2-REV-007: the user's attestation of an entered figure, bound to the trace, value and currency shown
     if (path === '/app/trace/attest') {
       const line = String(form.get('line_id') ?? '');
-      const here = UUID_RE.test(line) ? at(`trace/${line}`) : at('workpapers');
+      const here = UUID_RE.test(line) ? at(`trace/${line}`) : at('cpa');
       const a = attestInput(form, fieldValid);
       if (a.refused) return refused(here, a.refused === 'F-157' ? fieldMessage('F-157') : a.refused, 400);
       const r = await call('figure_attest', { company_id: cid, ...a.input });

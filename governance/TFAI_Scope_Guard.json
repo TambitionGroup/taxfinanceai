@@ -2239,7 +2239,7 @@
   "papers_view.js": {
    "imports": [
     "./check_view.js: checkHtml, checkRefusal",
-    "./cpa_view.js: BLOCKED, comparedHtml",
+    "./cpa_view.js: BLOCKED, cpaHtml",
     "./files_view.js: openLink",
     "./invoice_view.js: data, get, hidden",
     "./invoice_view.js: text",
@@ -2248,9 +2248,7 @@
    ],
    "literals": [
     "`/app/c/`",
-    "`/settings\">Open the settings</a></p></section>`",
-    "`/workpapers?end=`",
-    "`/workpapers?end=`"
+    "`/cpa?end=`"
    ],
    "names": {
     "export": 6,
@@ -2366,9 +2364,9 @@
     "`/`",
     "`/confirm\">All readings</a></p>`",
     "`/confirm/`",
+    "`/cpa#papers\">All workpapers</a></p>`",
     "`/file/d/`",
     "`/trace/`",
-    "`/workpapers\">All workpapers</a></p>`",
     "`/wp/`",
     "`/wp/`"
    ],
@@ -2563,7 +2561,7 @@
     "./check_view.js: checkHtml, checkPost, checkQuery",
     "./client_view.js: clientsHtml, clientsPost",
     "./costs_view.js: costsHtml, costsPost, costsQuery",
-    "./cpa_view.js: cpaHtml, cpaPost, cpaQuery",
+    "./cpa_view.js: cpaPost",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml, together",
     "./device_view.js: deviceAsset, deviceHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",

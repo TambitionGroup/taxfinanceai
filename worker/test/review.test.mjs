@@ -46,7 +46,7 @@ test('the home page links each company to the three views', async () => {
   const res = await get('/app/');
   assert.equal(res.status, 200);
   const html = await res.text();
-  for (const v of ['confirm', 'workpapers']) assert.ok(html.includes(`href="/app/c/${A}/${v}"`), v);
+  for (const v of ['confirm', 'cpa']) assert.ok(html.includes(`href="/app/c/${A}/${v}"`), v);
 });
 
 test('Confirmation: the readings of the company that wait, and nothing of another company', async () => {

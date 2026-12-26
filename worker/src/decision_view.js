@@ -28,7 +28,7 @@ const GROUPS = [
   [/^(invoice_)/, 'Figures', 'invoices', 'Invoices'],
   [/^(payroll_|timesheet_|payslip_|employee_)/, 'Figures', 'payroll', 'Payroll'],
   [/^(line_|match_|transfer_|classification_|reconciliation_|ledger_|statement_)/, 'Figures', 'ledger', 'Ledger Reports'],
-  [/^(coa_|cpa_|gst_|workpaper_|tax_)/, 'Tax', 'cpa', 'CPA'],
+  [/^(coa_|cpa_|gst_|workpaper_|tax_)/, 'Tax', 'cpa', 'CPA area'],
   [/^(expected_|source_|extraction_|reference_|manual_)/, 'Documents', 'processed', 'Processed'],
   [/./, 'Company data', 'settings', 'Settings'],
 ];

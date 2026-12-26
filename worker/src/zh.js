@@ -1388,7 +1388,7 @@ export const ZH = {
   'Eligible dividends, taxable amount': '合资格股息，应税金额', 'Eligible dividends, tax credit': '合资格股息，税收抵免', 'Equity linked notes interest': '股票挂钩票据利息', 'Capital gains': '资本利得', 'Lump-sum pension income': '一次性养老金收入',
   'Foreign business income': '外国营业收入', 'Foreign non-business income': '外国非营业收入', 'Other income': '其他收入', 'Capital gains eligible for deduction': '可扣除的资本利得', 'Foreign business tax paid': '已付外国营业税',
   'Foreign non-business tax paid': '已付外国非营业税', 'Change of the cost base': '成本基数的变动', 'Face amount': '面值', 'Cost or book value': '成本或账面价值', 'Proceeds of disposition or settlement': '处置或结算所得',
-  // WP-16: the page CPA and the six tax kinds of the page Registers
+  // WP-16: the CPA area and the six tax kinds of the page Registers
   'Tax balances': '税务结余', 'Tax year: answers of the CPA': '税务年度：CPA 的回答', 'Capital cost allowance by class': '按类别的资本成本免税额（CCA）', 'Associated and related corporations': '关联和相关公司',
   'Lines of the filed or assessed return': '已报或已评税申报表的各行', 'Returns and what became of them': '各项申报及其结果', 'Answer for a tax year': '税务年度的回答', 'New tax balance': '新增税务结余', 'New amounts of a class': '新增类别金额',
   'New corporation': '新增公司', 'New line of a return': '新增申报表的一行', 'New outcome of a return': '新增申报结果', 'All in Ontario': '全部在安大略省', 'The largest amount': '最高金额', 'GRIP, general rate income pool': 'GRIP（一般税率收入池）',
@@ -1575,7 +1575,7 @@ export const ZH = {
   '{n1} open point.': '有 {n1} 个待处理事项。', '{n1} open points.': '有 {n1} 个待处理事项。', 'CPA package:': 'CPA 资料包：', 'No CPA package yet.': '还没有 CPA 资料包。',
   'No report of this fiscal year yet.': '这个财年还没有报表。', '{n1} report is written.': '已生成 {n1} 份报表。', '{n1} reports are written.': '已生成 {n1} 份报表。', 'Last one: {d1}.': '最近一份：{d1}。',
   '{n1} report is being written.': '正在生成 {n1} 份报表。', '{n1} reports are being written.': '正在生成 {n1} 份报表。', '{n1} report failed.': '有 {n1} 份报表没能生成。', '{n1} reports failed.': '有 {n1} 份报表没能生成。',
-  'Prepare all reports': '生成全部报表', 'Open the page Office and vehicle': '打开办公室和车辆页面', 'Open the page Invoices': '打开发票页面', 'Open the page CPA': '打开 CPA 页面', 'Open the page Registers': '打开登记表页面',
+  'Prepare all reports': '生成全部报表', 'Open the page Office and vehicle': '打开办公室和车辆页面', 'Open the page Invoices': '打开发票页面', 'Open the CPA area': '打开 CPA 专区', 'Open the page CPA area': '打开 CPA 专区页面', 'CPA area': 'CPA 专区', 'Open the page Registers': '打开登记表页面',
   'Reconcile the bank and card statements of {v1} in TaxFinanceAI with the ledger reports for the fiscal year {d1} to {d2}, then go through the differences with me.': '请在 TaxFinanceAI 里把 {v1} 财年 {d1} 至 {d2} 的银行和信用卡对账单与账本报表核对，然后和我一起处理差异。',
   'Go through the open payroll steps of {v1} in TaxFinanceAI with me, one by one.': '请和我一起逐个处理 TaxFinanceAI 里 {v1} 等待处理的工资步骤。',
   'Prepare all corporate reports of {v1} in TaxFinanceAI for the fiscal year {d1} to {d2} and tell me what is missing.': '请在 TaxFinanceAI 里生成 {v1} 财年 {d1} 至 {d2} 的全部公司报表，并告诉我还缺什么。',
@@ -1584,7 +1584,7 @@ export const ZH = {
   // ---- the two kinds of users (Owner order of 2026-12-25)
   'Send this number and your e-mail address to your CPA. Sign in again when your access is confirmed.': '请把这个号码和您的电邮地址发给您的 CPA。确认开通后再登录。',
   'AI assistants can be connected by the CPA only. Please use the web app.': '只有 CPA 可以连接 AI 助手。请使用网页版。', 'This Google account has no access to TaxFinanceAI.': '这个 Google 账号没有 TaxFinanceAI 的使用权限。',
-  'Check the invoices': '核对发票', 'Generate the company reports': '生成公司报表', 'Open the page Working papers': '打开工作底稿页面',
+  'Check the invoices': '核对发票', 'Generate the company reports': '生成公司报表',
   'A PDF or a picture is fine. The CPA reviews each file; an accepted file is copied to the folder Processed and read.': 'PDF 或图片都可以。CPA 审核每份文件；接受的文件会复制到已处理文件夹并读取。',
   'Please ask your CPA.': '请向您的 CPA 查询。', 'No account yet. Accounts are registered from the statements.': '还没有账户。账户会从对账单登记。', 'The CPA adds a company.': '公司由 CPA 添加。', 'Add it on the page Clients.': '请在客户页面添加。',
   'Open the page Clients': '打开客户页面', 'This question cannot be answered from the records shown here.': '这里的资料无法回答这个问题。',
@@ -1674,7 +1674,7 @@ export const ZH = {
   'It works in its own application, connected to TaxFinanceAI with your Google account.': '它在自己的应用里工作，用您的 Google 账号连接 TaxFinanceAI。',
   'The company code, for example F012. File names and the choice of the company show it.': '公司代码，例如 F012。文件名和公司选择里会显示它。',
   // lock, 2026-12-25
-  'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year on the page Working papers': '内容全部或部分属于已锁定的财年：请改用从该财年之后开始的报表，或由 CPA 在工作底稿页解锁',
+  'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year in the CPA area': '内容全部或部分属于已锁定的财年：请改用从该财年之后开始的报表，或由 CPA 在 CPA 专区解锁',
   'the return of this year is not recorded as filed yet': '还没有记录这一年的申报已提交',
   'the notice of assessment of the CRA is not recorded yet': '还没有记录 CRA 的评税通知',
   'the notice of the CRA is not reviewed yet; press "Read the letters and compare" first': '还没有审核 CRA 的通知；请先点“读取来函并核对”',
@@ -1795,7 +1795,7 @@ export const ZH = {
   'The report is marked for correction. Correct it in Wave, export it again and put it into the Inbox.': '报表已标为需要修正。请在 Wave 改好，重新导出并放进收件箱。', '{n1} reports wait for their correction': '有 {n1} 份报表等待修正', 'Earlier versions ({n1})': '较早的版本（{n1}）',
   // the activity log, the frame
   'Activity log': '操作记录', 'Everything that happened in this company, the newest first.': '这家公司的全部操作，最新的在前。', 'No entry yet.': '还没有记录。', 'Markham, Ontario, Canada': '加拿大安大略省万锦市', 'archived, read-only': '已归档，只读',
-  'Choose a company': '选择公司', 'Working papers': '工作底稿', 'Grey buttons and fields are for the CPA.': '灰色的按钮和栏位由 CPA 使用。',
+  'Choose a company': '选择公司', 'Grey buttons and fields are for the CPA.': '灰色的按钮和栏位由 CPA 使用。',
   // working papers
   'Earlier versions': '较早的版本', 'Not generated yet for this year.': '这一年还没有生成。', 'Open the settings': '打开公司设置', 'Working papers with their lines': '工作底稿明细', 'Company reports': '公司报表',
   'For the management of the company. They are not used for the tax return.': '供公司内部管理使用，不用来报税。', 'The company reports are ordered. They appear below as soon as they are written.': '公司报表已开始生成，完成后会显示在下面。', 'Tax forms': '报税表', 'Generate the tax forms': '生成报税表',

@@ -395,7 +395,7 @@ export function workpaperHtml(r, cid) {
   return {
     status: 200,
     body: `<h2 translate="no">${e(r.title)}</h2><p>${e(r.period_start)} to ${e(r.period_end)}, ${e(words(r.label))}${r.stale ? ', out of date' : ''}. `
-      + `<a href="/app/c/${e(cid)}/workpapers">All workpapers</a></p>`
+      + `<a href="/app/c/${e(cid)}/cpa#papers">All workpapers</a></p>`
       + (rows ? '<table><tr><th>Line</th><th>Category</th><th>Description</th><th class="num">Amount</th>'
         + `<th>Comes from</th></tr>${rows}</table>` : '<p>No line.</p>')
       + '<p class="lead">Each amount opens its trace.</p>',

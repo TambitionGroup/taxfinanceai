@@ -181,7 +181,7 @@ test('Home has six areas, and every figure and button is of the fiscal year show
     assert.ok(body.includes({ '/app/cpa/package': 'name="period_end" value="2026-05-31"', '/app/payroll/report': 'name="year" value="2026"' }[action] ?? 'name="fiscal_year" value="2026"'), action);
   }
   assert.ok(forms[3][2].includes('name="report" value="PAYROLL_REGISTER"') && forms[3][2].includes('name="period_end" value="2026-05-31"') && forms[5][2].includes('name="part" value="REPORTS"'));
-  for (const to of ['costs?year=2026#home', 'costs?year=2026#vehicle', 'invoices?side=EXPENSE&amp;year=2026#problems', 'cpa?end=2026-05-31', 'workpapers?end=2026-05-31', 'payroll?year=2026']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
+  for (const to of ['costs?year=2026#home', 'costs?year=2026#vehicle', 'invoices?side=EXPENSE&amp;year=2026#problems', 'cpa?end=2026-05-31', 'payroll?year=2026']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
   // the slips stay by calendar year
   assert.ok(/T4, T4A and T5 slips follow the calendar year/.test(html));
 });
