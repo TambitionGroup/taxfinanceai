@@ -26,7 +26,12 @@ CLI::
 
   tools/release_evidence.py record --out-dir DIR --step TESTS --req OPS-002 --wp WP-00 --env LOCAL_CLUSTER \\
       --command "..." --expected "..." --actual "..." --status PASS --output DIR/test_run.log
+  tools/release_evidence.py record-run RUN_ID --repo OWNER/NAME --out-dir DIR --step TESTS --req OPS-002 --wp WP-00
   tools/release_evidence.py check-release release/R1a/TFAI_Release_Record.json [--previous OLD.json]
+
+``record-run`` (TFAI-DEC-DEVOPS-006) makes the record of a test run on GitHub: it saves the log of the test job beside
+the record and takes commit, status and counts from GitHub, not from the caller. Only a night run or a run by hand is
+taken: a pull request run tests the merge with the target branch, not the commit itself.
 """
 from __future__ import annotations
 
@@ -47,7 +52,7 @@ STATUSES = ("PASS", "FAIL", "BLOCKED", "NOT_EXECUTED")
 REASON_REQUIRED = ("BLOCKED", "NOT_EXECUTED")
 OUTPUT_REQUIRED = ("PASS", "FAIL")
 EXECUTOR_ROLES = ("BUILDER", "INDEPENDENT")
-ENVIRONMENTS = ("LOCAL_CLUSTER", "QA_NEON", "QA_WORKER", "REVIEW_ENVIRONMENT", "PRODUCTION")
+ENVIRONMENTS = ("LOCAL_CLUSTER", "GITHUB_RUNNER", "QA_NEON", "QA_WORKER", "REVIEW_ENVIRONMENT", "PRODUCTION")
 # OPS-002: each of these leaves an evidence file naming the exact commit
 STEPS = ("BUILD", "TESTS", "MIGRATION", "QA_DEPLOYMENT", "BACKUP_CHECK", "RESTORE_DRILL", "ID_CONSISTENCY")
 RELEASE_STEPS = ("BUILD", "TESTS", "MIGRATION", "QA_DEPLOYMENT", "BACKUP_CHECK", "RESTORE_DRILL")
@@ -67,6 +72,8 @@ REQ_ID = re.compile(r"^[A-Z]{2,5}-[0-9]{3}(\.[A-Z])?$")  # SET-001.D, SET-012.D 
 WORK_PACKET = re.compile(r"^WP-[0-9]{2}[a-z]?$")
 RECORD_ID = re.compile(r"^EV-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$")
 LINK = re.compile(r"^https://\S+$")
+RUN_URL = re.compile(r"^https://github\.com/[\w.-]+/[\w.-]+/actions/runs/[0-9]+$", re.A)
+RUN_COUNTS = re.compile(r"\b[0-9]+ (?:passed|failed|skipped|errors?)\b.* in [0-9.]+s(?: \([0-9:]+\))?")  # pytest's last line
 TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 REQUIRED = ("schema", "record_id", "created_at", "commit", "requirement_ids", "work_packet", "executor",
             "environment", "command", "expected", "actual", "status", "reason", "output", "issue_links",
@@ -121,6 +128,8 @@ def validate_record(rec: dict) -> list[str]:
             or not isinstance(env.get("versions"), dict) \
             or not all(isinstance(k, str) and isinstance(v, str) for k, v in env.get("versions", {}).items()):
         errs.append(f"environment must be {{kind: {'|'.join(ENVIRONMENTS)}, versions: {{name: version}}}}")
+    elif env["kind"] == "GITHUB_RUNNER" and not RUN_URL.match(env["versions"].get("run_url", "")):
+        errs.append("a GITHUB_RUNNER record must give its run in environment.versions.run_url")
     for k in ("command", "expected", "actual"):
         if not isinstance(rec[k], str) or not rec[k].strip():
             errs.append(f"{k} must be a non-empty text")
@@ -211,6 +220,48 @@ def write_record(out_dir: Path, *, root: Path = ROOT, commit: str | None = None,
         json.dump(rec, f, indent=1, sort_keys=True)
         f.write("\n")
     return path
+
+
+def _github(path: str) -> bytes:
+    r = subprocess.run(["gh", "api", path], capture_output=True)
+    if r.returncode != 0:
+        raise EvidenceError(f"GitHub did not answer {path}: {r.stderr.decode('utf-8', 'replace').strip()[-300:]}")
+    return r.stdout
+
+
+def record_run(run_id: int, repo: str, out_dir: Path, *, root: Path = ROOT, versions: dict | None = None,
+               **fields) -> Path:
+    """Write the evidence record of a finished ``ci.yml`` run on GitHub, with the job's log as its raw output."""
+    base = f"repos/{repo}/actions"
+    run = json.loads(_github(f"{base}/runs/{run_id}"))
+    if run["path"].split("@")[0] != ".github/workflows/ci.yml" or run["event"] not in ("schedule", "workflow_dispatch"):
+        raise EvidenceError(f"run {run_id} is no night run and no run by hand of ci.yml, so it did not test the commit itself")
+    jobs = [j for j in json.loads(_github(f"{base}/runs/{run_id}/jobs"))["jobs"] if j["name"] in ("full", "named")]
+    if len(jobs) != 1 or jobs[0]["conclusion"] not in ("success", "failure", "timed_out"):
+        raise EvidenceError(f"run {run_id} has no finished test job")
+    job = jobs[0]
+    if job["name"] != "full" and fields.get("step") == "TESTS":
+        raise EvidenceError(f"run {run_id} ran only the tests named by hand; the step TESTS needs a full run")
+    data = _github(f"{base}/jobs/{job['id']}/logs")
+    counts = RUN_COUNTS.findall(data.decode("utf-8", "replace"))
+    if job["conclusion"] == "success" and not counts:
+        raise EvidenceError(f"the log of run {run_id} holds no test counts")
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    log = out_dir / f"github_run_{run_id}_{run['run_attempt']}.log"
+    if log.exists() and log.read_bytes() != data:
+        raise EvidenceError(f"{log} exists with another content")
+    log.write_bytes(data)
+    if not counts:
+        status, reason, actual = "BLOCKED", "the job ended before the tests", f"job {job['conclusion']}, no test counts"
+    else:
+        status, reason, actual = "PASS" if job["conclusion"] == "success" else "FAIL", None, counts[-1]
+    what = "the full suite" if job["name"] == "full" else run["display_title"]
+    return write_record(out_dir, root=root, commit=run["head_sha"], output=log.resolve(), status=status, reason=reason,
+                        actual=actual, expected="every test passes",
+                        command=f"ci.yml, {run['event']}, attempt {run['run_attempt']}: {what}",
+                        environment={"kind": "GITHUB_RUNNER", "versions": {
+                            **(versions or {}), "run_url": f"https://github.com/{repo}/actions/runs/{run_id}"}}, **fields)
 
 
 def derive(records: dict[str, dict], commit: str, root: Path = ROOT) -> dict:
@@ -390,37 +441,45 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     w = sub.add_parser("record", help="write one evidence record")
-    w.add_argument("--out-dir", required=True)
+    g = sub.add_parser("record-run", help="write the evidence record of a test run on GitHub")
+    g.add_argument("run_id", type=int)
+    g.add_argument("--repo", required=True, metavar="OWNER/NAME")
+    for p in (w, g):
+        p.add_argument("--out-dir", required=True)
+        p.add_argument("--req", action="append", required=True, dest="requirement_ids")
+        p.add_argument("--wp", required=True, dest="work_packet")
+        p.add_argument("--executor-role", default="BUILDER", choices=EXECUTOR_ROLES)
+        p.add_argument("--executor-name", default="Claude (builder)")
+        p.add_argument("--version", action="append", default=[], help="name=version")
+        p.add_argument("--issue", action="append", default=[], dest="issue_links")
+        p.add_argument("--retest-of")
+        p.add_argument("--step", choices=STEPS)
+        p.add_argument("--test-set", choices=TEST_SETS)
     w.add_argument("--commit")
-    w.add_argument("--req", action="append", required=True, dest="requirement_ids")
-    w.add_argument("--wp", required=True, dest="work_packet")
-    w.add_argument("--executor-role", default="BUILDER", choices=EXECUTOR_ROLES)
-    w.add_argument("--executor-name", default="Claude (builder)")
     w.add_argument("--env", required=True, choices=ENVIRONMENTS)
-    w.add_argument("--version", action="append", default=[], help="name=version")
     w.add_argument("--command", required=True)
     w.add_argument("--expected", required=True)
     w.add_argument("--actual", required=True)
     w.add_argument("--status", required=True, choices=STATUSES)
     w.add_argument("--reason")
     w.add_argument("--output")
-    w.add_argument("--issue", action="append", default=[], dest="issue_links")
-    w.add_argument("--retest-of")
-    w.add_argument("--step", choices=STEPS)
-    w.add_argument("--test-set", choices=TEST_SETS)
     c = sub.add_parser("check-release", help="check a release record")
     c.add_argument("record")
     c.add_argument("--previous")
     c.add_argument("--final", action="store_true", help="the accepted release: all five steps required")
     a = ap.parse_args(argv)
     try:
-        if a.cmd == "record":
-            p = write_record(Path(a.out_dir), commit=a.commit, requirement_ids=a.requirement_ids,
-                             work_packet=a.work_packet, executor={"role": a.executor_role, "name": a.executor_name},
-                             environment={"kind": a.env, "versions": dict(v.split("=", 1) for v in a.version)},
-                             command=a.command, expected=a.expected, actual=a.actual, status=a.status,
-                             reason=a.reason, output=a.output, issue_links=a.issue_links, retest_of=a.retest_of,
-                             step=a.step, test_set=a.test_set)
+        if a.cmd in ("record", "record-run"):
+            fields = {"requirement_ids": a.requirement_ids, "work_packet": a.work_packet, "issue_links": a.issue_links,
+                      "executor": {"role": a.executor_role, "name": a.executor_name}, "retest_of": a.retest_of,
+                      "step": a.step, "test_set": a.test_set}
+            versions = dict(v.split("=", 1) for v in a.version)
+            if a.cmd == "record-run":
+                p = record_run(a.run_id, a.repo, Path(a.out_dir), versions=versions, **fields)
+            else:
+                p = write_record(Path(a.out_dir), commit=a.commit, environment={"kind": a.env, "versions": versions},
+                                 command=a.command, expected=a.expected, actual=a.actual, status=a.status,
+                                 reason=a.reason, output=a.output, **fields)
             print(p)
             return 0
         rel = json.loads(Path(a.record).read_text(encoding="utf-8"))
