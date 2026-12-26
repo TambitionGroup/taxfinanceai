@@ -35,7 +35,7 @@ export function words(code) {
 
 // a refusal that has no sentence of its own: the reference is what the user gives to the support
 const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
-  'E-YEAR-LOCKED': 'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year on the page Working papers',
+  'E-YEAR-LOCKED': 'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year in the CPA area',
   'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
 export const commonLabels = () => Object.values(COMMON);
 export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;
@@ -180,7 +180,7 @@ html{scroll-behavior:smooth}
 body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Source Sans 3","LXGW WenKai","Kaiti SC","KaiTi",system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums}
 .shell{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:100vh}
 .side{background:var(--deep);border-right:1px solid var(--rule);padding:18px 0;display:flex;flex-direction:column}
-.side .in{position:sticky;top:18px}
+.side .in{position:static}
 .top{display:flex;flex-direction:column}.top .brand{order:0}.burger,.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .langs{display:flex;gap:2px;align-items:center;padding:0 18px 12px}.langs button{min-height:34px;padding:4px 9px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--soft);font-weight:400}
 .langs button:hover{color:var(--text);background:var(--raise)}.langs button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--gold)}.langs .i{color:var(--link);margin-right:4px}
@@ -344,6 +344,7 @@ ${more}
 .ask{bottom:61px;margin:auto -16px 0;padding:18px 16px 10px}.chips{margin-inline:-16px;padding-inline:16px}.facts,.desk.full .facts{padding:16px 16px 30px}
 button,.button,input[type=text],input[type=date],select{min-height:44px}.review td{display:block;padding:4px 10px;border:0}.review tr{display:block;border-top:1px solid var(--line);padding:6px 0}.review tr:has(>th:not([colspan])){display:none}.review tr>th[colspan]{display:block;border:0}}
 @media (max-width:760px){table.wide{min-width:680px}table:has(td.acts) tr:has(th){display:none}table:has(td.acts) tr{display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 12px;border-bottom:1px solid var(--rule)}table:has(td.acts) td{border:0;padding:0;text-align:left}table:has(td.acts) td.acts{flex:1 0 100%;min-width:0}}
+.working{position:fixed;z-index:20;inset:0 0 auto;display:flex;justify-content:center;gap:12px;align-items:center;padding:8px;background:var(--deep);border-bottom:2px solid var(--gold)}.working[hidden]{display:none}.working .button{display:none}body.late .working .button{display:inline-flex}body.busy{cursor:progress}[aria-busy]{opacity:.6}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark{animation:none}@view-transition{navigation:none}}
 @media print{.side,.tabs,.ask,.save,button,.button{display:none}.shell{display:block}body,main{background:#fff;color:#000}}
 `;
@@ -366,12 +367,11 @@ export function lookAsset(path) {
 }
 
 // ----------------------------------------------------------------------------------------------------- page frame
-const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['exceptions', 'Worklist', 'worklist'],
-  ['decisions', 'Decisions'], ['invoices', 'Invoices'], ['ledger', 'Ledger Reports'], ['costs', 'Office and vehicle'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['cpa', 'CPA'], ['payroll', 'Payroll'], ['workpapers', 'Working papers'], ['tasks', 'AI tasks']];
-const TABS = ['inbox', 'confirm', 'exceptions', 'decisions'];
+const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['invoices', 'Invoices'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['decisions', 'Decisions'], ['ledger', 'Ledger Reports'], ['cpa', 'CPA area'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['tasks', 'AI tasks']];
+const TABS = ['inbox', 'confirm', 'decisions'];
 
 // the picture behind the title of each page
-const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', confirm: 'sermon', decisions: 'sermon', workpapers: 'cumorah' };
+const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', confirm: 'sermon', decisions: 'sermon', cpa: 'cumorah' };
 
 const head = (title, look, lang) => `<!doctype html><html lang="${LANGS[lang][1]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
   + `<title>${e(title)}</title><link rel="stylesheet" href="${sheetPath(look)}"><link rel="manifest" href="/app/manifest.webmanifest"><link rel="icon" href="/app/assets/icon-192.png">`
@@ -391,7 +391,7 @@ const looksMenu = (ctx, look) => `<details class="looks"><summary class="nav">${
 // ctx: { look, lang, here, csrf, view, company: { id, name, archived }, companies: the ones to choose from, client: the
 // user is a client, counts: { inbox, confirm, exceptions, decisions }, hero: { title, html } of the Home page }; without
 // csrf the page of a user who is not signed in
-const FOOT = '<footer class="foot"><span translate="no">Tambition Technologies</span> <span>Markham, Ontario, Canada</span> <a href="mailto:support@tambition.com" translate="no">support@tambition.com</a></footer>';
+const FOOT = '<footer class="foot"><span translate="no">Tambition Technologies Group Inc.</span> <span>Markham, Ontario, Canada</span> <a href="mailto:support@tambition.com" translate="no">support@tambition.com</a></footer>';
 
 // the sign of the product, the same picture as the icon of the installed application
 const BRAND = '<img class="mark" src="/app/assets/icon-192.png" width="34" height="34" alt="">';
@@ -403,13 +403,62 @@ function companyMenu({ company: co, companies = [], view, client }) {
   const others = companies.filter((c) => c.id !== co?.id && !c.archived);
   if (client) return `<div class="co">${co ? name : ''}</div>`;
   const page = (id) => (['home', 'status', 'clients', 'device', 'reset', undefined].includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
-  return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary><ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a></li>`).join('')}<li class="add"><a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a></li></ul></details>`;
+  return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary>${others.length > 8 ? '<input type="search" data-filter aria-label="Search companies" placeholder="Search companies">' : ''}<ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a></li>`).join('')}<li class="add"><a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a></li></ul></details>`;
+}
+
+// R-029: every press shows at once that the page is working; after 5 seconds without an answer, a Refresh button
+const working = (here) => `<div class="working" role="status" hidden><span>Loading</span> <a class="button" href="${e(here ?? '/app/')}">Refresh</a></div>`
+  + '<script type="module" src="/app/assets/page.js"></script>';
+// the mark of a page that waits for something: page.js loads the address again every 20 seconds
+export const poll = (to) => `<span hidden data-poll="${e(to)}"></span>`;
+function bindPage(doc, win) {
+  let timer = 0;
+  const box = () => doc.querySelector('.working');
+  const rest = () => {
+    win.clearTimeout(timer);
+    doc.body.classList.remove('busy', 'late');
+    if (box()) box().hidden = true;
+    for (const x of doc.querySelectorAll('[aria-busy]')) x.removeAttribute('aria-busy');
+  };
+  const press = (control) => {
+    doc.body.classList.add('busy');
+    if (control) control.setAttribute('aria-busy', 'true');
+    if (box()) box().hidden = false;
+    win.clearTimeout(timer);
+    timer = win.setTimeout(() => doc.body.classList.add('late'), 5000);
+  };
+  doc.addEventListener('submit', (ev) => { if (!ev.defaultPrevented) press(ev.submitter); });
+  doc.addEventListener('click', (ev) => {
+    const a = ev.target.closest?.('a[href]');
+    if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    if ((a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+    const to = new URL(a.href, win.location.href);
+    if (to.origin !== win.location.origin || (to.pathname === win.location.pathname && to.search === win.location.search && to.hash)) return;
+    press(a);
+  });
+  win.addEventListener('pageshow', rest);
+  // R-047: typing narrows a long list to the matching lines; the line that adds a company stays
+  doc.addEventListener('input', (ev) => {
+    const box2 = ev.target;
+    if (!box2.matches?.('[data-filter]')) return;
+    const typed = box2.value.trim().toLowerCase();
+    for (const li of box2.parentElement.querySelectorAll('li:not(.add)')) li.hidden = !li.textContent.toLowerCase().includes(typed);
+  });
+  // R-048: a page that waits for a report loads itself again until the report is ready, unless the user is typing
+  if (doc.querySelector('[data-poll]')) {
+    const again = () => (doc.activeElement?.matches?.('input, textarea, select') || doc.body.classList.contains('busy')
+      ? win.setTimeout(again, 20000) : win.location.assign(doc.querySelector('[data-poll]').dataset.poll));
+    win.setTimeout(again, 20000);
+  }
+}
+export function pageScript() {
+  return `const __name = (f) => f;\n(${bindPage.toString()})(document, window);\n`;
 }
 
 export function frame(title, body, ctx = {}) {
   const look = lookOf(ctx.look);
   const lang = Object.hasOwn(LANGS, String(ctx.lang ?? '')) ? ctx.lang : 'en';
-  if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main><p class="brand" translate="no">${BRAND}TaxFinanceAI</p>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main>${FOOT}</body></html>`;
+  if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main><p class="brand" translate="no">${BRAND}TaxFinanceAI</p>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main>${FOOT}${working(ctx.here)}</body></html>`;
   const h = ctx.hero;
   const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${h ? ' big' : ''}"><h1>${h ? h.title : e(title)}</h1>`
     + `${h?.html ?? ''}</div><div class="body">${wrap(body)}</div>${FOOT}</main>`;
@@ -433,7 +482,7 @@ export function frame(title, body, ctx = {}) {
     + looksMenu(ctx, look)
     + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
     + `<button class="nav">${icon('signout')}Sign out</button></form></nav></div></header>${main}</div>${tabs}`
-    + `${lang === 'en' ? '' : `<script type="module" src="/app/assets/${lang}.js"></script>`}</body></html>`;
+    + `${lang === 'en' ? '' : `<script type="module" src="/app/assets/${lang}.js"></script>`}${working(ctx.here)}</body></html>`;
 }
 
 export const notice = (text, kind) => (text ? `<p class="notice ${kind}" role="${kind === 'bad' ? 'alert' : 'status'}">${e(text)}</p>` : '');
@@ -445,11 +494,12 @@ const label = (k) => {
   return t ? t[0].toUpperCase() + t.slice(1) : k;
 };
 // A record in words for the user: names and amounts, without identifiers and hashes (those stay in the technical details)
-export function facts(v) {
+// `name` also gets the kind of the record a value stands in
+export function facts(v, name = label, kind = undefined) {
   if (v === null || v === undefined || v === '') return '';
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (Array.isArray(v)) {
-    const xs = v.map(facts).filter(Boolean);
+    const xs = v.map((x) => facts(x, name, kind)).filter(Boolean);
     return xs.length ? `<ul>${xs.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
   }
   if (typeof v !== 'object') {
@@ -458,8 +508,9 @@ export function facts(v) {
     // a code is a word of the page; anything else is data and is never put into another language
     return /^[A-Z][A-Z0-9_]+$/.test(t) ? e(words(t)) : `<span translate="no">${e(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T/.test(t) ? when(t) : t)}</span>`;
   }
-  const rows = Object.entries(v).map(([k, x]) => [e(label(k)), k.endsWith('_minor') ? e(money(x, v.currency))
-    : /(^|_)currency$/.test(k) && typeof x === 'string' ? `<span translate="no">${e(x)}</span>` : facts(x)])
+  const of = v.kind ?? kind;
+  const rows = Object.entries(v).map(([k, x]) => [e(name(k, of)), k.endsWith('_minor') ? e(money(x, v.currency))
+    : /(^|_)currency$/.test(k) && typeof x === 'string' ? `<span translate="no">${e(x)}</span>` : facts(x, name, of)])
     .filter(([, x]) => x);
   return rows.length ? `<dl>${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>` : '';
 }

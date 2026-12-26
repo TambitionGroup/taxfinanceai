@@ -1,8 +1,8 @@
-// WP-16 (FU-73 to FU-79): the CPA page of the web application. It shows tax_worksheets of one company and one fiscal year: what is
+// WP-16 (FU-73 to FU-79): the part of the CPA area (one page with papers_view.js) that shows tax_worksheets of one company and one fiscal year: what is
 // missing, the figures of the T2 draft, what applies, the returns, and the CPA package with its files. The answers are entered on
 // the page Registers. K3 decides and calculates; the page only forwards. Nothing is sent to the CRA or to the CPA from here.
 import { escapeHtml as e } from './util.js';
-import { icon, notice, when, words } from './look.js';
+import { icon, notice, poll, when, words } from './look.js';
 import { data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
 
 const DATE_RE = /^2[01][0-9]{2}-[01][0-9]-[0-3][0-9]$/;
@@ -77,7 +77,7 @@ function packageHtml(ctx, st) {
   const older = list.filter((k) => !last.includes(k));
   return `<section class="panel"><h2 id="package">Package for the CPA</h2>${st.blocked ? notice(BLOCKED[st.blocked] ?? words(st.blocked), 'warn') : ''}<p>All papers of the year with an index and ZIP files, written to 40-CPA-Worksheets in the company folder in Google Drive. You give it to the CPA; this system never sends anything.</p>`
     + `${last.map(one).join('')}${older.length ? `<details><summary>Earlier ones (${older.length})</summary>${older.map((k) => one(k, 1)).join('')}</details>` : ''}`
-    + (running ? '<p>The files appear within about half an hour. Load the page again to see them.</p>' : `<div class="row">${ctx.form('package', 'Prepare the CPA package', 'play')}${st.year_state === 'FINALIZED' ? ctx.form('archive', 'Archive this year', 'save', true) : ''}</div>`)
+    + (running ? `<p>The files appear within about half an hour. This page updates by itself.</p>${poll(`/app/c/${ctx.id}/cpa?end=${st.period_end ?? ''}`)}` : `<div class="row">${ctx.form('package', 'Prepare the CPA package', 'play')}${st.year_state === 'FINALIZED' ? ctx.form('archive', 'Archive this year', 'save', true) : ''}</div>`)
     + (st.year_state === 'FINALIZED' ? '' : '<p>The archive of the year opens when the year is finished on the page Settings.</p>') + '</section>';
 }
 
@@ -127,14 +127,20 @@ export function comparedHtml(ctx, st) {
     + `<p>${register(ctx, '&new=TAX_LINE#form', 'Enter a line of the return')}</p>`;
 }
 
+// The CPA area (next version, design section 5) is one page; this gives its parts for one year, and papers_view.js puts them
+// together with the reports, the review of the CRA letters, the lock of the year and the working papers.
 export function cpaHtml(st, csrf, cid) {
   if (!st.ok) return { status: 409, body: `<p>${e(cpaRefusal(st))}</p>` };
   const id = e(cid);
   if (!(st.years ?? []).length) return { status: 200, body: `<section class="panel"><p>The settings have no fiscal year yet. <a href="/app/c/${id}/settings">Look at the settings</a></p></section>` };
   const end = String(st.period_end);
   const ctx = { id, fy: Number(st.fiscal_year), form: (action, label, ic = 'save', quiet = false) => `<form method="post" action="/app/cpa/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('period_end', end)}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
-  const nav = `<p class="row">${[...st.years].reverse().map((y) => (y.period_end === end ? `<strong>Fiscal year to ${e(end)}</strong>` : `<a class="button quiet" translate="no" href="/app/c/${id}/cpa?end=${e(y.period_end)}">${e(y.period_end)}</a>`)).join('')}</p>`;
-  return { status: 200, body: `${nav}<p><strong>Draft for the CPA. Nothing is filed.</strong> <span>Year status</span>: ${says(YEAR[st.year_state] ?? words(st.year_state))}</p>${missingHtml(ctx, st)}${packageHtml(ctx, st)}${figuresHtml(st)}${returnsHtml(ctx, st)}${instalmentsHtml(ctx, st)}${schedulesHtml(st)}${comparedHtml(ctx, st)}` };
+  const nav = `<p class="row" role="group" aria-label="Year">${[...st.years].reverse().map((y) => (y.period_end === end ? `<strong class="pill">Fiscal year to ${e(end)}</strong>` : `<a class="button quiet" translate="no" href="/app/c/${id}/cpa?end=${e(y.period_end)}">${e(y.period_end)}</a>`)).join('')}</p>`;
+  return {
+    status: 200,
+    top: `${nav}<p><strong>Draft for the CPA. Nothing is filed.</strong> <span>Year status</span>: ${says(YEAR[st.year_state] ?? words(st.year_state))}</p>${missingHtml(ctx, st)}${packageHtml(ctx, st)}`,
+    figures: `${figuresHtml(st)}${returnsHtml(ctx, st)}${instalmentsHtml(ctx, st)}${schedulesHtml(st)}${comparedHtml(ctx, st)}`,
+  };
 }
 
 // what the page asks for, from its address: the last day of the fiscal year

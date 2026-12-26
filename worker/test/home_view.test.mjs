@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { accountsHtml, documentsHtml, factsHtml, greeting, heroHtml, homeHtml, matters, nextFields, yearHtml } from '../src/home_view.js';
+import { accountsHtml, documentsHtml, factsHtml, greeting, groupHtml, heroHtml, homeHtml, matters, nextFields, yearHtml } from '../src/home_view.js';
 import { CHIPS, answer, monthOf, ruleOf } from '../src/ask.js';
 import { acceptanceHtml, confirmListHtml, confirmRecordHtml } from '../src/review_view.js';
 import { areasHtml } from '../src/areas_view.js';
@@ -181,7 +181,7 @@ test('Home has six areas, and every figure and button is of the fiscal year show
     assert.ok(body.includes({ '/app/cpa/package': 'name="period_end" value="2026-05-31"', '/app/payroll/report': 'name="year" value="2026"' }[action] ?? 'name="fiscal_year" value="2026"'), action);
   }
   assert.ok(forms[3][2].includes('name="report" value="PAYROLL_REGISTER"') && forms[3][2].includes('name="period_end" value="2026-05-31"') && forms[5][2].includes('name="part" value="REPORTS"'));
-  for (const to of ['costs?year=2026#home', 'costs?year=2026#vehicle', 'invoices?side=EXPENSE&amp;year=2026#problems', 'cpa?end=2026-05-31', 'workpapers?end=2026-05-31', 'payroll?year=2026']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
+  for (const to of ['costs?year=2026#home', 'costs?year=2026#vehicle', 'invoices?side=EXPENSE&amp;year=2026#problems', 'cpa?end=2026-05-31', 'payroll?year=2026']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
   // the slips stay by calendar year
   assert.ok(/T4, T4A and T5 slips follow the calendar year/.test(html));
 });
@@ -230,4 +230,15 @@ test('the six areas have their Chinese in every state', () => {
     areas({ tax: { ...TAX, state: 'UNSUPPORTED', packages: [{ type: 'PACKAGE', stage: 'FAILED', requested_at: '2026-06-03T15:00:00Z' }] } }),
     ...['E-OUTPUT-NO-AGENT', 'E-OUTPUT-NO-FOLDERS', 'E-OUTPUT-LAYOUT'].map((blocked) => areas({ tax: { ...TAX, blocked } })), areasHtml({ c: C, d: QUIET, csrf: 'k' }), areas({ c: { ...C, legal_name: 'Nord 12 Inc.' } })];
   assert.deepEqual([...new Set(pages.flatMap(untranslated))], []);
+});
+
+test('R-038: each of the four buttons leads off Home to exactly the items its number counts', () => {
+  const list = matters(D);
+  const { html } = heroHtml(C, D, list, list[0]);
+  // two matters of documents: the page that lists these two; one of figures: its own page
+  assert.ok(html.includes(`href="/app/?company=${C.company_id}&amp;window=documents"`) && html.includes(`href="/app/c/${C.company_id}/confirm"`), html);
+  const page = groupHtml(C.company_id, list, 'documents');
+  assert.equal(page.match(/<li>/g).length, 2);
+  assert.ok(page.includes(`href="/app/c/${C.company_id}/inbox"`) && !page.includes('reading waits'), page);
+  assert.deepEqual(untranslated(`<!doctype html><html lang="en"><body>${page}</body></html>`), []);
 });

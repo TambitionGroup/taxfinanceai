@@ -23,7 +23,7 @@ export const ACTIONS = {
 };
 const STATES = {
   REQUESTED: 'waiting for the nightly backup',
-  BACKED_UP: 'backed up; waiting for the test restore of the backup',
+  BACKED_UP: 'backed up; waiting for the trial restore of the backup',
   VERIFIED: 'the backup is verified; waiting for your second confirmation',
   CONFIRMED: 'confirmed and carried out',
   CANCELLED: 'cancelled',
@@ -106,7 +106,7 @@ export async function resetPage(call, cid, csrf, company) {
       + '<p>This applies to this company only.</p>'
       + `<ul>${actions.map((a) => `<li>${e(ACTIONS[a])}</li>`).join('')}</ul>`
       + '<p>The request needs a sign-in of the last five minutes. The company takes no changes from the request until '
-      + 'it ends. The next nightly backup is verified by a test restore; '
+      + 'it ends. The next nightly backup is verified by a trial restore; '
       + 'then you see what will be cleared and confirm a second time by typing the code or the legal name of the company.</p>'
       + '<p><button>Start the request</button></p></form>';
   }
@@ -124,7 +124,7 @@ export function previewHtml(cid, csrf, rid, p, code = null) {
   const typed = v.action === 'DELETE' && code ? code : v.legal_name;
   const effect = (t) => `<tr><td>${e(t.table)}</td><td>${e(t.class)}</td><td>${e(t.rows)}</td><td>${e(t.effect)}</td></tr>`;
   const clears = Object.entries(v.clears ?? {}).map(([k, n]) => `<li>${e(k)}: ${e(n)} rows</li>`).join('');
-  return `<h2 translate="no">${e(v.legal_name)}</h2><p>Action: <strong>${e(words(v.action))}</strong></p><p>The backup is verified by a test restore.</p>`
+  return `<h2 translate="no">${e(v.legal_name)}</h2><p>Action: <strong>${e(words(v.action))}</strong></p><p>The backup is verified by a trial restore.</p>`
     + (v.clears_records ? `<p>Rows that will be cleared: <strong>${e(v.clears_total)}</strong></p><ul>${clears}</ul>`
       : '<p>Nothing is cleared.</p>')
     + (v.removes_company ? '<p>The company is then removed; its backup and the reset log remain.</p>' : '')

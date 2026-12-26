@@ -64,7 +64,7 @@ test('every page opens for both users and in both languages; the menu is the sam
     keep(`${who}-home`, home);
     keep(`zh-${who}-home`, await u.get(`/app/?company=${FX.a}`, 200, 'zh'));
     const menu = (t) => [...t.slice(t.indexOf('<nav aria-label="Menu">'), t.indexOf('</header>')).matchAll(/<\/svg>([^<]*)(?:<span class="n">[^<]*<\/span>)?<\/(?:a|span)>/g)].map((m) => m[1]);
-    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Worklist', 'Decisions', 'Invoices', 'Ledger Reports', 'Office and vehicle', 'GST/HST', 'Calendar', 'Registers', 'CPA', 'Payroll', 'Working papers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
+    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Invoices', 'Office and vehicle', 'Payroll', 'Decisions', 'Ledger Reports', 'CPA area', 'GST/HST', 'Calendar', 'Registers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
     assert.ok(home.includes('Tambition Technologies') && home.includes('Markham, Ontario, Canada') && home.includes('support@tambition.com'));
     for (const p of [...PAGES.map((x) => `/app/c/${FX.a}/${x}`), `/app/status?company=${FX.a}`, '/app/device']) {
       const t = await u.get(p);
@@ -234,7 +234,7 @@ test('invoices and timesheets are accepted, sent back or rejected on their own p
   keep('zh-cpa-invoices', await cpa.page('invoices?year=2026', 200, 'zh'));
   keep('zh-cpa-payroll', await cpa.page('payroll?year=2026', 200, 'zh'));
   t = await cpa.page('confirm');
-  assert.ok(t.includes('Accepted and processed') && t.includes('accepted files wait to be processed.'));
+  assert.ok(!t.includes('Accepted and processed'), 'Confirmation lists only what needs an answer');
 });
 
 test('a year is locked only after the filed return and the reviewed notice', async () => {

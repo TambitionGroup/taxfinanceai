@@ -76,7 +76,7 @@ export function answer(key, text, { c, d, list, x }) {
   if (k === 'documents') return d.docs.latest.length ? turn('The latest documents:', documentsHtml(d.docs)) : turn('No document yet.');
   if (k === 'problems') {
     const xs = x.exceptions?.exceptions ?? [];
-    return xs.length ? turn(`${xs.length} ${plural(xs.length, 'problem is', 'problems are')} open.`, `${problemRows(xs)}${go(`${at}/exceptions`, 'Open the Worklist', 'worklist')}`)
+    return xs.length ? turn(`${xs.length} ${plural(xs.length, 'problem is', 'problems are')} open.`, `${problemRows(xs)}${go(`${at}/confirm`, 'Open the page Confirmation', 'confirm')}`)
       : turn('No problem is open.');
   }
   if (k === 'fields') {

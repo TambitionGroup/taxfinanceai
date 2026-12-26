@@ -66,9 +66,22 @@ const homeAt = (cid, key) => `/app/?company=${e(cid)}${key ? `&amp;on=${e(key)}`
 
 // ------------------------------------------------------------------------------------------------------ hero, windows
 const hourOf = (now) => Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: '2-digit', hourCycle: 'h23' }).format(now));
-export function greeting(now = new Date()) {
+export function greeting(now = new Date(), look = '3') {
+  if (look === '1') return 'Amen.';
+  if (look === '2') return 'Dear Sir or Madam,';
   const h = hourOf(now);
   return h < 5 || h >= 18 ? 'Good evening.' : h < 12 ? 'Good morning.' : 'Good afternoon.';
+}
+
+// R-038: where the items of a matter are. A matter that is answered on the Home page itself stays there.
+const PLACE = { start: 'settings', fields: 'settings', settings: 'settings', agent: 'inbox', due: 'calendar', inbox: 'inbox?state=WAITING', unread: 'inbox',
+  readings: 'confirm', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos' };
+const placeOf = (cid, key) => (PLACE[key] ? `/app/c/${e(cid)}/${PLACE[key]}` : homeAt(cid, key));
+
+// the page of one window: exactly the matters that its number counts, each with the way to its items
+export function groupHtml(cid, list, group) {
+  return `<ul>${list.filter((m) => m.group === group && m.mine !== false).map((m) => `<li><a href="${placeOf(cid, m.key)}">${e(m.title)}</a></li>`).join('')}</ul>`
+    + `<p><a class="button quiet" href="${homeAt(cid)}">${icon('back')}Home</a></p>`;
 }
 
 // The four windows: each is dark while something waits in it and lights up when nothing does
@@ -77,7 +90,7 @@ export function windowsHtml(cid, list, current) {
     const mine = list.filter((m) => m.group === g);
     const own1 = mine.filter((m) => m.mine !== false);
     const on = current?.group === g;
-    return `<a class="win${mine.length ? '' : ' lit'}" href="${own1.length ? homeAt(cid, own1[0].key) : `/app/c/${e(cid)}/${view}`}"${on ? ' aria-current="true"' : ''}>`
+    return `<a class="win${mine.length ? '' : ' lit'}" href="${own1.length === 1 ? placeOf(cid, own1[0].key) : own1.length ? `${homeAt(cid)}&amp;window=${g}` : `/app/c/${e(cid)}/${view}`}"${on ? ' aria-current="true"' : ''}>`
       + `<span class="glass">${icon(mine.length ? ic : 'yes')}</span><span class="name"><b>${name}</b><span>${own1.length
         ? `${own1.length} ${plural(own1.length, 'waits', 'wait')}` : mine.length ? 'With the CPA' : 'All done'}</span></span></a>`;
   }).join('')}</div>`;
@@ -86,10 +99,10 @@ export function windowsHtml(cid, list, current) {
 // the fiscal year the page is about: the open one, else the first of the list
 export const yearOf = (d) => d.years.find((y) => y.status === 'OPEN') ?? d.years[0];
 
-export function heroHtml(c, d, list, current, now) {
+export function heroHtml(c, d, list, current, now, look) {
   const year = yearOf(d);
   const n = list.filter((m) => m.mine !== false).length;
-  return { title: `<span>${greeting(now)} </span><span>${n ? `${n} ${plural(n, 'thing waits', 'things wait')} for you.` : 'Nothing waits for you.'}</span>`,
+  return { title: `<span>${greeting(now, look)} </span><span>${n ? `${n} ${plural(n, 'thing waits', 'things wait')} for you.` : 'Nothing waits for you.'}</span>`,
     html: `<p class="sub">${own(c.legal_name, 'b')} <span>${year ? `Year to ${e(year.end)}, ${e(words(year.status).toLowerCase())}.` : 'No fiscal year is set yet.'}</span> `
       + `<span>${d.night_backup ? `Last backup ${e(when(d.night_backup.completed_at))}.` : 'No backup yet.'}</span></p>${windowsHtml(c.company_id, list, current)}` };
 }
@@ -103,7 +116,8 @@ export const turn = (say, body = '', id = '') => `<section class="turn"${id ? ` 
 // The AI host of the CPA (Owner, 2026-12-25): chosen on the Home page, kept in this browser; every text for the AI then leads to it.
 // The hosts are signed in with the CPA's own Google account. A client has none.
 export const AI = { claude: 'Claude', chatgpt: 'ChatGPT' };
-export const aiHtml = (ai, csrf) => `<section class="ai"><h2>Your AI assistant</h2><p>${ai ? `<span>In use</span>: <strong translate="no">${AI[ai]}</strong>` : 'Choose the AI assistant that works with your records.'}</p><form method="post" action="/app/ai" class="row">${hidden('csrf', csrf)}`
+const AI_SITE = { claude: 'https://claude.ai/new', chatgpt: 'https://chatgpt.com/' };  // R-040: the site alone, no company data in the address
+export const aiHtml = (ai, csrf) => `<section class="ai"><h2>Your AI assistant</h2><p>${ai ? `<span>In use</span>: <a href="${AI_SITE[ai]}" target="_blank" rel="noopener noreferrer" translate="no"><strong>${AI[ai]}</strong></a>` : 'Choose the AI assistant that works with your records.'}</p><form method="post" action="/app/ai" class="row">${hidden('csrf', csrf)}`
   + `${Object.entries(AI).map(([k, n]) => `<button name="ai" value="${k}" translate="no" aria-pressed="${k === ai}"${k === ai ? '' : ' class="quiet"'}>${k === ai ? icon('yes') : ''}${n}</button>`).join('')}</form><p class="hint">It works in its own application, connected to TaxFinanceAI with your Google account.</p></section>`;
 export const onlyAi = (html, ai) => (Object.hasOwn(AI, ai ?? '') ? html.replace(/<a class="button quiet" data-ai="([a-z]+)"[^>]*>[^<]*<\/a>/g, (a, k) => (k === ai ? a : '')) : html);
 
@@ -178,7 +192,7 @@ export function matterHtml(m, d, x, c, csrf) {
   const free = intake.ok && intake.binding && !['REQUESTED', 'WAKE_SENT', 'RUNNING', 'PARTIAL'].includes(intake.request?.state);
   const say = { say: `${e(m.title)}.`, body: '' };
   if (m.key === 'todos') {
-    say.body = `<p>Say of each one whether it is done. The CPA then confirms it.</p>${x.todos ?? ''}<div class="row">${link(`${at}/exceptions#todos`, 'Open the Worklist', 'worklist')}</div>`;
+    say.body = `<p>Say of each one whether it is done. The CPA then confirms it.</p>${x.todos ?? ''}<div class="row">${link(`${at}/confirm#todos`, 'Open the page Confirmation', 'confirm')}</div>`;
   } else if (m.key === 'areas') {
     say.body = `<p>Confirm the areas, correct them or reject them. The business share follows from them.</p><div class="row">${link(`${at}/costs#home`, 'Open the page Office and vehicle', 'costs')}</div>`;
   } else if (m.key === 'answers') {
@@ -205,7 +219,7 @@ export function matterHtml(m, d, x, c, csrf) {
   } else if (m.key === 'problems') {
     say.body = `<p>What depends on ${n.exceptions === 1 ? 'it' : 'them'} waits until ${n.exceptions === 1 ? 'it is' : 'they are'} settled.</p>${problemRows(x.exceptions?.exceptions ?? [])}`
       + `<p>Your AI assistant explains and settles ${n.exceptions === 1 ? 'it' : 'them'} with you:</p>${handover(`Go through the open exceptions of ${c.legal_name} in TaxFinanceAI with me, one by one.`)}`
-      + `<div class="row">${link(`${at}/exceptions`, 'Open the Worklist', 'worklist')}</div>`;
+      + `<div class="row">${link(`${at}/confirm`, 'Open the page Confirmation', 'confirm')}</div>`;
   } else if (m.key === 'decisions') {
     say.body = x.decision?.decisions?.length ? decisionsHtml({ ...x.decision, decisions: x.decision.decisions.slice(0, 1) }, cid, csrf).body : '';
   } else if (m.key === 'proposals') {
@@ -303,8 +317,6 @@ function bindHome() {
       }
     });
   }
-  document.addEventListener('submit', (ev) => { if (!ev.defaultPrevented) document.body.classList.add('busy'); });
-  document.defaultView.addEventListener('pageshow', () => document.body.classList.remove('busy'));
 }
 export function homeScript() {
   return `const __name = (f) => f;\n(${bindHome.toString()})();\n`;
