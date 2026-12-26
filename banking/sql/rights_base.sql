@@ -131,7 +131,6 @@ GRANT UPDATE (tools) ON public.tfai_platform_view TO tfai_svc;
 CREATE POLICY entitlement_svc_insert ON public.tfai_entitlement FOR INSERT TO tfai_svc WITH CHECK (true);
 CREATE POLICY entitlement_svc_update ON public.tfai_entitlement FOR UPDATE TO tfai_svc USING (true) WITH CHECK (true);
 GRANT INSERT, UPDATE (valid_until) ON public.tfai_entitlement TO tfai_svc;
-GRANT USAGE ON SEQUENCE public.tfai_entitlement_id_seq TO tfai_svc;
 
 -- in what capacity somebody acted: administrator, owner, CPA or client (R-010, R-200)
 ALTER TABLE public.tfai_audit_event ADD COLUMN acted_as text CONSTRAINT tfai_audit_acted_as CHECK (acted_as IN ('ADMINISTRATOR', 'OWNER', 'CPA', 'CLIENT'));

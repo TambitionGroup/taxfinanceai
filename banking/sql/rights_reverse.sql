@@ -601,7 +601,6 @@ RESET ROLE;
 DROP POLICY entitlement_svc_insert ON public.tfai_entitlement;
 DROP POLICY entitlement_svc_update ON public.tfai_entitlement;
 REVOKE INSERT, UPDATE (valid_until) ON public.tfai_entitlement FROM tfai_svc;
-REVOKE USAGE ON SEQUENCE public.tfai_entitlement_id_seq FROM tfai_svc;
 DROP TABLE public.tfai_platform_view, public.tfai_platform_access, public.tfai_account_suspension, public.tfai_cpa_account, public.tfai_holder_offer, public.tfai_company_holder,
   public.tfai_administrator, public.tfai_installation;
 DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_installation,tfai_administrator,tfai_company_holder,tfai_holder_offer,tfai_cpa_account,tfai_account_suspension,tfai_platform_access,tfai_platform_view}');
