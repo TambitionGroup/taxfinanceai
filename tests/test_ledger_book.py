@@ -391,7 +391,7 @@ def test_an_entry_of_the_cpa_counts_once_before_and_after_it_is_in_the_ledger(cp
     later(w)
     tb(w, "2026-12-31", extra={"5200": "-5000", "1200": "5000"})  # the accountant entered it, and the report is read again
     assert supplies(w) == ((m("95000.00"), 0, m("95000.00")), {"In the ledger"})
-    got = web(w, "cpa_adjustment_list")["adjustments"][0]
+    got = w["inst"].call(w["bk"].owner, "cpa_adjustment_list", company_id=w["bk"].cid)["adjustments"][0]
     assert (got["ledger"]["place"], got["ledger"]["basis"]) == ("IN_LEDGER", "TRIAL_BALANCE")
     later(w)
     tb(w, "2026-12-31", extra={"5200": "-5000", "1200": "5000", "5400": "10"})  # other work on the books: the entry is still there, and is not added a second time
@@ -402,7 +402,7 @@ def test_an_entry_of_the_cpa_counts_once_before_and_after_it_is_in_the_ledger(cp
     r = calc(w)
     assert (r["trial_balance"]["state"], r["state"]) == ("ADJUSTMENT_UNCLEAR", "CPA_CONFIRMATION_REQUIRED"), r["trial_balance"]
     assert [(q["code"], q["name"]) for q in r["questions"] if q["code"] == "ADJUSTMENT_UNCLEAR"] == [("ADJUSTMENT_UNCLEAR", "Prepaid supplies")]
-    now = web(w, "cpa_adjustment_list")["adjustments"][0]["ledger"]
+    now = w["inst"].call(w["bk"].owner, "cpa_adjustment_list", company_id=w["bk"].cid)["adjustments"][0]["ledger"]
     assert (now["place"], now["why"]) == ("UNCLEAR", "BALANCE_CHANGED")
     p = w["inst"].call(w["bk"].owner, "adjustment_place_set", company_id=w["bk"].cid, adjustment_id=w["adj"], report_id=now["report_id"], place="IN_LEDGER", reason="Entered as 4,000.00")
     assert p["outcome"] == "AWAITING_USER_CONFIRMATION", p

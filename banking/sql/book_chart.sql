@@ -207,7 +207,7 @@ BEGIN
 END
 $fn$;
 CREATE FUNCTION public.tfai_tool_chart_account_list(p jsonb) RETURNS jsonb
-LANGUAGE plpgsql
+LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 BEGIN
@@ -267,7 +267,7 @@ BEGIN
       END IF;
     END IF;
   END IF;
-  IF a.state = 'ACTIVE' AND EXISTS (SELECT 1 FROM public.tfai_chart_account x WHERE x.company_id = p_company AND x.state = 'ACTIVE' AND lower(x.name) = lower(a.name) AND x.id IS DISTINCT FROM o.id) THEN
+  IF coalesce(a.state, 'ACTIVE') = 'ACTIVE' AND EXISTS (SELECT 1 FROM public.tfai_chart_account x WHERE x.company_id = p_company AND x.state = 'ACTIVE' AND lower(x.name) = lower(a.name) AND x.id IS DISTINCT FROM o.id) THEN
     PERFORM public.tfai_refuse('E-ACCOUNT-NAME', '{"field": "name"}');
   END IF;
   IF v_new THEN

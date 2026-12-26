@@ -113,7 +113,7 @@ AS $fn$
    WHERE i.company_id = p_company AND i.line_id = p_line AND i.line_version = p_version
 $fn$;
 CREATE FUNCTION public.tfai_tool_line_confirm_list(p jsonb) RETURNS jsonb
-LANGUAGE plpgsql
+LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 BEGIN
@@ -159,7 +159,8 @@ DECLARE
   v_id uuid;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
-  IF NOT public.tfai_line_confirm_right(p_company, p_user) THEN RAISE EXCEPTION 'E-CONFIRM-PERSON' USING ERRCODE = 'TFA01'; END IF;
+  -- an AI not even as a proposal: a confirmation that an AI prepared would be one press for lines nobody looked at
+  IF NOT public.tfai_line_confirm_right(p_company, p_user) OR (session_user = 'tfai_app' AND public.tfai_call_kind() IS DISTINCT FROM 'APP') THEN RAISE EXCEPTION 'E-CONFIRM-PERSON' USING ERRCODE = 'TFA01'; END IF;
   IF jsonb_typeof(v_statements) IS DISTINCT FROM 'array' OR jsonb_array_length(v_statements) NOT BETWEEN 1 AND 1000 OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_statements) s
       WHERE jsonb_typeof(s) <> 'object' OR public.tfai_uuid(s ->> 'statement_id') IS NULL OR coalesce(s ->> 'lines', '') !~ '^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})*$') THEN
     PERFORM public.tfai_refuse('E-INPUT', '{"field": "statements"}');
@@ -194,8 +195,6 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
 BEGIN
   PERFORM public.tfai_require('EDIT_DRAFT');
-  -- not even as a proposal: a confirmation that an AI prepared would be one press for lines nobody looked at
-  IF session_user = 'tfai_app' AND public.tfai_call_kind() IS DISTINCT FROM 'APP' THEN RAISE EXCEPTION 'E-CONFIRM-PERSON' USING ERRCODE = 'TFA01'; END IF;
   RETURN public.tfai_line_confirm_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
