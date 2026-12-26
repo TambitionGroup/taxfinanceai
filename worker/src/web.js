@@ -111,7 +111,7 @@ const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'cale
 const ONE_YEAR = new Set(['ledger', 'payroll', 'invoices', 'costs', 'gst', 'registers', 'cpa', 'workpapers']);
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
-const withYear = (body, y) => (y ? body.replace(/<input type="hidden" name="csrf" value="[^"]*">/g, (x) => `${x}<input type="hidden" name="page_year" value="${escapeHtml(y)}">`) : body);
+const withYear = (body, y) => (y ? body.replace(/<input type="hidden" name="csrf" value="[^\x22]*">/g, (x) => `${x}<input type="hidden" name="page_year" value="${escapeHtml(y)}">`) : body);
 // everybody gets the same page; what a person cannot do in this company is grey (role_view.js), and K3 refuses it as well
 function page(title, text, status, extra, ctx) {
   const own = ctx.client ? forClient : (x) => forRights(x, ctx.rights);

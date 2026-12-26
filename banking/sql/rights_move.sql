@@ -72,7 +72,7 @@ INSERT INTO public.tfai_tool (name, fn, needs_company, deny_action, subject_pref
 VALUES ('cpa_add', 'tfai_tool_cpa_add', true, 'DENY_CPA_ADD', NULL, NULL, false, 'MANAGE_MEMBERSHIP', false, false, '{gmail,name}', '{}', 'NO', 'HOLDER',
         'Add a CPA to an own company, in the web app only: gmail (the Google address) and name. The CPA works in this company at once, opens no company with it and never becomes its holder by it.'),
        ('person_list', 'tfai_tool_person_list', true, 'DENY_PERSON_LIST', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{}', '{}', 'NO', 'ANY',
-        'Who has access to the company and who had it, with the role, the days and who added or ended it, and who held the company when.'),
+        'Who has access to the company and who had it, as owner, CPA or client, the days and who added or ended it, and who held the company when.'),
        ('person_end', 'tfai_tool_person_end', true, 'DENY_PERSON_END', NULL, NULL, false, 'MANAGE_MEMBERSHIP', false, false, '{member_id}', '{"member_id": {"type": "integer"}}', 'NO', 'ANY',
         'End the access of a person to the company, or leave it as an added CPA, in the web app only: member_id of person_list. The records of the company stay, with the name of the person. The holder cannot leave before another person took over.'),
        ('holder_offer', 'tfai_tool_holder_offer', true, 'DENY_HOLDER_OFFER', NULL, NULL, false, 'MANAGE_MEMBERSHIP', false, false, '{gmail}', '{}', 'NO', 'HOLDER',
