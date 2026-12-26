@@ -13,18 +13,18 @@ CORE-011,R1b,ENHANCED,KEPT,,,
 CORE-012,R4,RETAINED,KEPT,,,
 CORE-013,R0,RETAINED,KEPT,,,
 CORE-014,R0,RETAINED,KEPT,,,
-CORE-015,R1a,NEW,AMENDED,"OD-126, OD-127, OD-165, OD-166","3, 6","Four roles in three editions; administrator and owner may be one account. Own companies and companies of CPAs in one installation. No staff accounts, no approval levels, local exceptions only: stay. An owner may open further companies"
+CORE-015,R1a,NEW,AMENDED,"OD-126, OD-127, OD-165, OD-166, OD-167","3, 6","Four roles in three editions; administrator and owner may be one account. Own companies and companies of CPAs in one installation. No staff accounts, no approval levels, local exceptions only: stay. An owner may open further companies. Two of the editions are independent installations"
 CORE-016,R1a,NEW,AMENDED,OD-117,7,"Posting to the own ledger is allowed. Filing, paying and posting to an outside ledger stay excluded"
-SET-001,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-127, OD-165, OD-166","3, 6","Four roles in three editions; own companies and companies of CPAs, also in one installation. An owner and a CPA may have any number of companies"
-SET-001.D,DEFERRED,DEFERRED,DEFERRED,OD-126,After 7,Practices with staff accounts stay out. A single CPA with clients is served by the platform (steps 3 and 6)
-SET-002,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-165",3,"Platform operator, business owner, CPA, client; one account may be operator and owner"
+SET-001,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-127, OD-165, OD-166, OD-167","3, 6","Four roles in three editions; own companies and companies of CPAs, also in one installation. An owner and a CPA may have any number of companies. An independent installation has one administrator, who is its owner or its CPA"
+SET-001.D,DEFERRED,DEFERRED,DEFERRED,"OD-126, OD-167",After 7,Practices with staff accounts stay out. A single CPA with clients is served by the platform or by a CPA edition of the own (steps 3 and 6)
+SET-002,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-165, OD-167",3,"Platform operator, business owner, CPA, client; one account may be operator and owner, or operator and CPA"
 SET-003,R3,RETAINED,KEPT,,,
 SET-004,R1a,ENHANCED,AMENDED,"OD-117, OD-150, OD-153, OD-154","4, 6","Also collected: who keeps the books, the CPA, the beginnings of the two number series, the limits"
 SET-005,R1a,RETAINED,KEPT,,,
 SET-006,R1a,RETAINED,KEPT,,,
 SET-007,ONGOING,SUPERSEDED,AMENDED,OD-123,6,Stays for own installations. The platform has settings pages only
 SET-008,R1a,ENHANCED,AMENDED,"OD-134, OD-150",6,"The operator sets the AI cost limit of a CPA, the CPA the hours of a client. Mail folders only in own installations"
-SET-009,R4,RETAINED,AMENDED,"OD-142, OD-154, OD-159",6,Leaving is final after a second confirmation. A change of CPA hands over the files with fingerprints before the access ends
+SET-009,R4,RETAINED,AMENDED,"OD-142, OD-154, OD-159, OD-167",6,Leaving is final after a second confirmation. A change of CPA hands over the files with fingerprints before the access ends. Between two installations the way is the complete export
 SET-010,R0,RETAINED,KEPT,,,
 SET-011,R1b,RETAINED,KEPT,,,
 SET-012,R1a,NEW,SUPERSEDED,"OD-126, OD-166",3,"One company selector, full separation, no staff accounts and no approval levels stay. Owners and CPAs open further companies in the web app"
@@ -367,7 +367,7 @@ NFR-002,R0,RETAINED,KEPT,,,
 NFR-003,R0,RETAINED,KEPT,,,
 NFR-004,R0,RETAINED,KEPT,,,
 NFR-005,R0,RETAINED,KEPT,,,
-NFR-006,R1b,ENHANCED,AMENDED,OD-127,6,Platform: encrypted backup in a Drive of the operator; a restore also checks the originals in the Drives of the CPAs
+NFR-006,R1b,ENHANCED,AMENDED,"OD-127, OD-167",6,Platform: encrypted backup in a Drive of the operator; a restore also checks the originals in the Drives of the CPAs. Each independent installation keeps its own encrypted backup
 NFR-007,R1a,RETAINED,KEPT,,,
 NFR-008,R0,ENHANCED,AMENDED,"OD-123, OD-150",6,"Platform: the system pays for the AI calls, with a limit per CPA and a total limit"
 NFR-009,R0,RETAINED,KEPT,,,
@@ -406,14 +406,14 @@ YIN-010,R1b,NEW,KEPT,,,
 YIN-011,R2,NEW,AMENDED,OD-143,5,Every line of the filed return ends in a fixed result with its reason; findings on a filed year stand in a list of their own
 OPS-001,R1a,NEW,KEPT,,,
 OPS-002,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006",1,Tests run on GitHub; the independent reviewer is a separate Claude session
-OPS-003,R1b,NEW,AMENDED,"OD-127, OD-165",6,Stays until companies of CPAs lie in the installation; from then on the backup and restore of the platform apply to all of it
+OPS-003,R1b,NEW,AMENDED,"OD-127, OD-165, OD-167",6,Stays until companies of CPAs lie in the installation; from then on the backup and restore of the platform apply to all of it. Each independent installation keeps its own backup and restore
 OPS-004,R1a,NEW,AMENDED,"OD-147, TFAI-DEC-DEVOPS-005",1,"One complete test run and one independent review before each go-live, at most three rounds"
 OPS-005,R1b,NEW,KEPT,,,
 OPS-006,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006",1,Tests run on GitHub; the independent reviewer is a separate Claude session
 OPS-007,R1a,NEW,KEPT,,,
 OPS-008,R1a,NEW,KEPT,,,
-OPS-009,R1a,NEW,AMENDED,"OD-127, OD-165",6,Stays until companies of CPAs lie in the installation; from then on the backup and restore of the platform apply to all of it
-OPS-010,R1a,NEW,AMENDED,"OD-127, OD-165",6,"One database for each installation, separated by company; it can hold own companies and companies of CPAs"
+OPS-009,R1a,NEW,AMENDED,"OD-127, OD-165, OD-167",6,Stays until companies of CPAs lie in the installation; from then on the backup and restore of the platform apply to all of it. Each independent installation keeps its own backup and restore
+OPS-010,R1a,NEW,AMENDED,"OD-127, OD-165, OD-167",6,"One database for each installation, separated by company; it can hold own companies and companies of CPAs. The profiles become the editions platform, owner and CPA; the last two are independent installations, set up in the browser"
 OPS-011,R1a,NEW,KEPT,,,
 OPS-012,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006, OD-162",1,Tests run on GitHub; the independent reviewer is a separate Claude session that reviews the end of every step; the Owner may add a last review by ChatGPT. Recovery drills stay
 OPS-013,R1a,NEW,KEPT,,,
