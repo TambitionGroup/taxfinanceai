@@ -2,7 +2,7 @@
 // missing, the figures of the T2 draft, what applies, the returns, and the CPA package with its files. The answers are entered on
 // the page Registers. K3 decides and calculates; the page only forwards. Nothing is sent to the CRA or to the CPA from here.
 import { escapeHtml as e } from './util.js';
-import { icon, notice, when, words } from './look.js';
+import { icon, notice, poll, when, words } from './look.js';
 import { data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
 
 const DATE_RE = /^2[01][0-9]{2}-[01][0-9]-[0-3][0-9]$/;

@@ -1733,7 +1733,7 @@
   "cpa_view.js": {
    "imports": [
     "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
-    "./look.js: icon, notice, when, words",
+    "./look.js: icon, notice, poll, when, words",
     "./util.js: escapeHtml, e"
    ],
    "literals": [
