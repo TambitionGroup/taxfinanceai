@@ -181,7 +181,7 @@ export function matterHtml(m, d, x, c, csrf) {
   const free = intake.ok && intake.binding && !['REQUESTED', 'WAKE_SENT', 'RUNNING', 'PARTIAL'].includes(intake.request?.state);
   const say = { say: `${e(m.title)}.`, body: '' };
   if (m.key === 'todos') {
-    say.body = `<p>Say of each one whether it is done. The CPA then confirms it.</p>${x.todos ?? ''}<div class="row">${link(`${at}/exceptions#todos`, 'Open the Worklist', 'worklist')}</div>`;
+    say.body = `<p>Say of each one whether it is done. The CPA then confirms it.</p>${x.todos ?? ''}<div class="row">${link(`${at}/confirm#todos`, 'Open the page Confirmation', 'confirm')}</div>`;
   } else if (m.key === 'areas') {
     say.body = `<p>Confirm the areas, correct them or reject them. The business share follows from them.</p><div class="row">${link(`${at}/costs#home`, 'Open the page Office and vehicle', 'costs')}</div>`;
   } else if (m.key === 'answers') {
@@ -208,7 +208,7 @@ export function matterHtml(m, d, x, c, csrf) {
   } else if (m.key === 'problems') {
     say.body = `<p>What depends on ${n.exceptions === 1 ? 'it' : 'them'} waits until ${n.exceptions === 1 ? 'it is' : 'they are'} settled.</p>${problemRows(x.exceptions?.exceptions ?? [])}`
       + `<p>Your AI assistant explains and settles ${n.exceptions === 1 ? 'it' : 'them'} with you:</p>${handover(`Go through the open exceptions of ${c.legal_name} in TaxFinanceAI with me, one by one.`)}`
-      + `<div class="row">${link(`${at}/exceptions`, 'Open the Worklist', 'worklist')}</div>`;
+      + `<div class="row">${link(`${at}/confirm`, 'Open the page Confirmation', 'confirm')}</div>`;
   } else if (m.key === 'decisions') {
     say.body = x.decision?.decisions?.length ? decisionsHtml({ ...x.decision, decisions: x.decision.decisions.slice(0, 1) }, cid, csrf).body : '';
   } else if (m.key === 'proposals') {

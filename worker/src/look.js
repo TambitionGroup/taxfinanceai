@@ -367,8 +367,8 @@ export function lookAsset(path) {
 }
 
 // ----------------------------------------------------------------------------------------------------- page frame
-const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['exceptions', 'Worklist', 'worklist'], ['invoices', 'Invoices'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['decisions', 'Decisions'], ['ledger', 'Ledger Reports'], ['workpapers', 'Working papers'], ['cpa', 'CPA'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['tasks', 'AI tasks']];
-const TABS = ['inbox', 'confirm', 'exceptions', 'decisions'];
+const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['invoices', 'Invoices'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['decisions', 'Decisions'], ['ledger', 'Ledger Reports'], ['workpapers', 'Working papers'], ['cpa', 'CPA'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['tasks', 'AI tasks']];
+const TABS = ['inbox', 'confirm', 'decisions'];
 
 // the picture behind the title of each page
 const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', confirm: 'sermon', decisions: 'sermon', workpapers: 'cumorah' };

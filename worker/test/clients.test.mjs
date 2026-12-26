@@ -64,7 +64,7 @@ test('every page opens for both users and in both languages; the menu is the sam
     keep(`${who}-home`, home);
     keep(`zh-${who}-home`, await u.get(`/app/?company=${FX.a}`, 200, 'zh'));
     const menu = (t) => [...t.slice(t.indexOf('<nav aria-label="Menu">'), t.indexOf('</header>')).matchAll(/<\/svg>([^<]*)(?:<span class="n">[^<]*<\/span>)?<\/(?:a|span)>/g)].map((m) => m[1]);
-    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Worklist', 'Invoices', 'Office and vehicle', 'Payroll', 'Decisions', 'Ledger Reports', 'Working papers', 'CPA', 'GST/HST', 'Calendar', 'Registers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
+    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Invoices', 'Office and vehicle', 'Payroll', 'Decisions', 'Ledger Reports', 'Working papers', 'CPA', 'GST/HST', 'Calendar', 'Registers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
     assert.ok(home.includes('Tambition Technologies') && home.includes('Markham, Ontario, Canada') && home.includes('support@tambition.com'));
     for (const p of [...PAGES.map((x) => `/app/c/${FX.a}/${x}`), `/app/status?company=${FX.a}`, '/app/device']) {
       const t = await u.get(p);

@@ -116,7 +116,7 @@ async function waiting(call, cid) {
   return { confirm: conf.records?.length ?? 0, exceptions: exc.exceptions?.length ?? 0, decisions: dec.decisions?.length ?? 0, inbox: todo.inbox ?? 0, areas: todo.areas ?? 0, todo: open.filter((t) => t.state === 'OPEN').length, answered, conf, exc, dec, todos: todo };
 }
 // the numbers beside the names of the menu: for the CPA what waits for the CPA, for a client the to-dos
-const badges = (n, client) => (client ? { exceptions: n.todo } : { inbox: n.inbox, costs: n.areas, confirm: n.confirm, exceptions: n.exceptions, decisions: n.decisions + n.answered });
+const badges = (n, client) => (client ? { confirm: n.todo } : { inbox: n.inbox, costs: n.areas, confirm: n.confirm + n.exceptions, decisions: n.decisions + n.answered });
 
 // a refused sign-in in words; E-SIGNIN-UNBOUND of a person who is no client shows the identifier that the Owner needs
 const SIGNIN = { 'E-CLIENT-LIMIT': 'The hours of use of this month are used up. You can come in again next month, or as soon as your CPA raises the limit.',
@@ -423,7 +423,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!name) return missing();
     const [, cid, id] = views[name];
     if (!UUID_RE.test(cid) || (id !== undefined && !UUID_RE.test(id))) return missing();
-    const MENU_OF = { record: 'confirm', wp: 'workpapers', trace: 'workpapers', period: 'payroll' };
+    const MENU_OF = { record: 'confirm', exceptions: 'confirm', wp: 'workpapers', trace: 'workpapers', period: 'payroll' };
     const co = await owned(cid, MENU_OF[name] ?? name, name === 'reset');
     if (!co) return missing();
     const owner = !ctx.client;
@@ -457,18 +457,18 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return viewed('Ledger Reports', ledgerHtml(papers, check, csrf, cid, { fy, owner }));
     }
     // WP-03 (FU-11 item 0): Confirmation, Worklist and exceptions, Trace
-    if (name === 'confirm') {
-      return viewed('Confirmation', confirmListHtml(await call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }), cid));
+    // R-031: one page for what needs an answer: the readings, the to-dos and the open exceptions. The former address of the
+    // Worklist shows the same page, so that links, notifications and the return after a to-do stay where they are.
+    if (name === 'confirm' || name === 'exceptions') {
+      const [reads, open, disp, wl] = await Promise.all([call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }),
+        call('exception_list', { company_id: cid, status: 'OPEN' }), call('exception_list', { company_id: cid, status: 'DISPOSITIONED' }), call('worklist', { company_id: cid })]);
+      const list = confirmListHtml(reads, cid);
+      const rest = exceptionsHtml(open, disp, ctx.n, wl, cid, owner);
+      return viewed('Confirmation', { status: Math.max(list.status ?? 200, rest.status), body: list.body + todosHtml(ctx.n.todos, csrf, cid, owner) + rest.body });
     }
     if (name === 'record') {
       const r = confirmRecordHtml(await call('extraction_get', { company_id: cid, record_id: id }), csrf, cid);
       return viewed('Confirmation', { ...r, headers: r.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {} });
-    }
-    if (name === 'exceptions') {
-      const [open, disp, wl] = await Promise.all([call('exception_list', { company_id: cid, status: 'OPEN' }),
-        call('exception_list', { company_id: cid, status: 'DISPOSITIONED' }), call('worklist', { company_id: cid })]);
-      const r = exceptionsHtml(open, disp, ctx.n, wl, cid, owner);
-      return viewed('Worklist', { ...r, body: todosHtml(ctx.n.todos, csrf, cid, owner) + r.body });
     }
     if (name === 'decisions') {
       const r = decisionsHtml(ctx.n.dec, cid, csrf);
