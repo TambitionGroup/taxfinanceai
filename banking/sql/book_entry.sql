@@ -137,12 +137,14 @@ $fn$;
 -- Does this report of the ledger already hold this entry of the CPA? The answer decides whether the entry is added to the balances, so that it counts once, before and after somebody entered it in
 -- the ledger (100,000 less 5,000 is 95,000 both times). For a kind of report (trial balance, general ledger) an entry is in one of three states:
 --   NOT_IN_LEDGER  it is added. So it is when it is recorded, unless something on file then already looks like it, and when a person says so.
---   IN_LEDGER      it is not added. Only two things lead here: the reference of its correction on new rows with exactly its accounts, day and amounts, in a report that holds these rows; or a person.
+--   IN_LEDGER      it is not added. Only two things lead here: the reference of its correction on new rows with exactly its accounts, day and amounts, in a report that holds these rows and shows no
+--                  change of a row with its amounts on the other side; or a person.
 --   UNCLEAR        a question to a person. It is not added, and the papers of the year wait.
 -- NOT_IN_LEDGER and IN_LEDGER hold from the recording of the entry or the answer of the person until something on the accounts of the entry changes that can change them, and then it is UNCLEAR:
 --   a balance moved, and no general ledger shows the rows it moved by;
---   while it is not in the ledger: any new row, whatever its amount and day, for it may be the entry;
---   while it is in the ledger: any row that is gone, for it may have been the entry, and new rows that look like the entry or carry its reference, for it may be there twice.
+--   while it is not in the ledger: any row that is new, whatever its amount and day, for it may be the entry, and any that is gone, for an entry can be applied by deleting a transaction;
+--   while it is in the ledger: any row that is gone, for it may have been the entry; new rows that look like the entry or carry its reference, for it may be there twice; and new rows that take
+--   something back, for that may be the entry: its amounts on the other side, or on each of its accounts a row with the sides of an earlier one exchanged.
 -- Nothing is guessed from a likeness. An answer covers all reports on file when it was given, and only the kind of report it was given about: what a person said about a trial balance stays while
 -- the balances on these accounts stay, whatever a general ledger shows that was read later.
 CREATE FUNCTION public.tfai_adjustment_place(p_company uuid, a public.tfai_cpa_adjustment, p_report uuid) RETURNS jsonb
@@ -192,18 +194,24 @@ BEGIN
   w AS MATERIALIZED (
     SELECT z.now, z.now <> v_had AS seen, lower(x.account) AS k, x.entry_date AS day, x.debit, x.credit, coalesce(x.description ~ v_mark, false) AS marked, regexp_count(x.description, 'TFAI-[A-Z]{8}') = 1 AS alone
       FROM (VALUES (true, NULL::bigint), (false, v_seq)) z (now, seq) CROSS JOIN LATERAL public.tfai_book_wave(p_company, per.start_date, v_to, z.seq, v_keys) x WHERE CASE WHEN z.now THEN v_has ELSE v_had END),
-  h AS (SELECT l.n, q.* FROM l CROSS JOIN LATERAL (
+  h AS (SELECT l.k, l.n, q.* FROM l CROSS JOIN LATERAL (
           SELECT count(*) FILTER (WHERE w.now AND e.same) AS is_now, count(*) FILTER (WHERE NOT w.now AND e.same) AS was, count(*) FILTER (WHERE w.now AND e.same AND w.marked AND w.alone) AS marked,
                  count(*) FILTER (WHERE w.seen AND e.same) AS same, count(*) FILTER (WHERE w.seen AND e.amount) AS any_day, count(*) FILTER (WHERE w.seen AND w.day = a.entry_date AND (w.debit > 0) = (l.debit > 0)) AS side
             FROM w CROSS JOIN LATERAL (SELECT (w.debit, w.credit) = (l.debit, l.credit) AS amount, w.day = a.entry_date AND (w.debit, w.credit) = (l.debit, l.credit) AS same) e WHERE w.k = l.k) q),
-  c AS (SELECT w.k, w.day, w.debit, w.credit, count(*) FILTER (WHERE w.now) - count(*) FILTER (WHERE NOT w.now) AS more, count(*) FILTER (WHERE w.now AND w.marked) - count(*) FILTER (WHERE NOT w.now AND w.marked) AS marks FROM w GROUP BY 1, 2, 3, 4)
+  c AS (SELECT w.k, w.day, w.debit, w.credit, count(*) FILTER (WHERE NOT w.now) AS was, count(*) FILTER (WHERE w.now) - count(*) FILTER (WHERE NOT w.now) AS more,
+               count(*) FILTER (WHERE w.now AND w.marked) - count(*) FILTER (WHERE NOT w.now AND w.marked) AS marks,
+               EXISTS (SELECT 1 FROM l WHERE (l.k, l.debit, l.credit) = (w.k, w.credit, w.debit)) AS other_side FROM w GROUP BY 1, 2, 3, 4)
   SELECT CASE WHEN bool_and(h.same >= h.n) THEN 'ROW_OLDER' WHEN bool_or(h.same > 0) THEN 'PART' WHEN bool_and(h.any_day >= h.n) THEN 'OTHER_DAY' WHEN bool_and(h.side > 0) THEN 'AMOUNT_DIFFERS' END AS looks,
          bool_and(h.any_day = h.n) AS one,
          -- the reference: new, on no row but its own, and exactly one new set of rows
          (SELECT count(*) FROM w WHERE w.now AND w.marked) AS marks, NOT EXISTS (SELECT 1 FROM w WHERE NOT w.now AND w.marked) AND (SELECT count(*) FROM w WHERE w.now AND w.marked) BETWEEN 1 AND sum(h.marked)
-           AND bool_and(h.marked <= h.n AND h.is_now - h.was = h.n) AS fits,
+           AND bool_and(h.marked <= h.n AND h.is_now - h.was = h.n)
+           -- and not taken back, and not applied a second time by deleting. With no rows of then, a trial balance that moved by exactly the entry shows that itself
+           AND NOT ((v_had OR NOT v_tb) AND EXISTS (SELECT 1 FROM c WHERE c.other_side AND c.more <> 0)) AS fits,
          EXISTS (SELECT 1 FROM c WHERE c.marks > greatest(c.more, 0)) AS marked_old, EXISTS (SELECT 1 FROM c WHERE c.more <> 0) AS changed,
-         CASE v_place WHEN 'IN_LEDGER' THEN EXISTS (SELECT 1 FROM c WHERE c.more < 0 OR (c.more > 0 AND c.marks > 0)) OR bool_and(h.is_now > h.was) ELSE EXISTS (SELECT 1 FROM c WHERE c.more > 0) END AS concerns,
+         CASE v_place WHEN 'IN_LEDGER' THEN EXISTS (SELECT 1 FROM c WHERE c.more < 0 OR (c.more > 0 AND (c.marks > 0 OR c.other_side))) OR bool_and(h.is_now > h.was)
+             OR bool_and(EXISTS (SELECT 1 FROM c JOIN c o ON (o.k, o.debit, o.credit) = (c.k, c.credit, c.debit) WHERE c.k = h.k AND c.more > 0 AND o.was > 0))
+           ELSE EXISTS (SELECT 1 FROM c WHERE c.more <> 0) END AS concerns,
          (SELECT jsonb_object_agg(z.k, z.moved) FROM (SELECT w.k, sum(CASE WHEN w.now THEN w.debit - w.credit ELSE w.credit - w.debit END) AS moved FROM w GROUP BY 1) z) AS booked INTO g FROM h;
   SELECT false AS known, false AS moved, false AS by_entry, false AS by_rows INTO b;
   IF v_tb THEN
