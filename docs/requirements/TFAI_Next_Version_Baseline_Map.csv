@@ -6,7 +6,7 @@ CORE-004,R0,ENHANCED,AMENDED,OD-117,3,The profile also records that the company 
 CORE-005,R0,RETAINED,KEPT,,,
 CORE-006,R1a,RETAINED,KEPT,,,
 CORE-007,R1a,ENHANCED,AMENDED,OD-117,7,For own books the chain ends at the entry; posting instruction and readback apply only to an outside ledger
-CORE-008,R0,RETAINED,AMENDED,"OD-122, OD-138, OD-156","4, 7",A statement that agrees with its own balances may be booked without a confirmation; an invoice only after the review of the AI and of a person
+CORE-008,R0,RETAINED,AMENDED,"OD-138, OD-156, OD-161","3, 4, 7",Lines of a statement count after one confirmation of the whole list by a person; an invoice only after the review of the AI and of a person
 CORE-009,R1a,RETAINED,KEPT,,,
 CORE-010,R3,RETAINED,AMENDED,"OD-133, OD-159",6,"On the platform the Drive connection belongs to the CPA, not to the company"
 CORE-011,R1b,ENHANCED,KEPT,,,
@@ -54,8 +54,8 @@ INT-010,R0,RETAINED,KEPT,,,
 INT-011,R0,RETAINED,KEPT,,,
 INT-012,R0,RETAINED,KEPT,,,
 INT-013,R0,RETAINED,KEPT,,,
-INT-014,R1a,NEW,AMENDED,"OD-109, OD-122",Built,"Lines of a statement that agrees are used without a confirmation (in the product since OD-109, confirmed)"
-INT-015,R1a,NEW,AMENDED,"OD-122, OD-149, OD-156",4,"Statements and ledger reports that pass their checks need no confirmation. An invoice is reviewed by the AI, then by a person"
+INT-014,R1a,NEW,AMENDED,OD-161,"3, 4",All statements are read and checked as one batch; the CPA or the owner confirms their lines together in one list before they are used
+INT-015,R1a,NEW,AMENDED,"OD-149, OD-156, OD-161","3, 4","A ledger report with text that passes all checks needs no confirmation; one read from a picture is confirmed once as a whole. Statement lines are confirmed in one list, invoices one by one after the AI"
 INT-016,R1a,NEW,AMENDED,"OD-136, OD-149","4, 6",The reports of a year come in with one press; on the platform reading starts after the upload
 INT-017,R1a,NEW,KEPT,,,
 INT-018,R1a,NEW,KEPT,,,
@@ -84,7 +84,7 @@ BNK-009,R1b,RETAINED,KEPT,,,
 BNK-010,R1b,RETAINED,KEPT,,,
 BNK-011,R1b,RETAINED,KEPT,,,
 BNK-012,R0,RETAINED,KEPT,,,
-BNK-013,R1b,RETAINED,KEPT,,,
+BNK-013,R1b,RETAINED,AMENDED,OD-160,"4, 5, 7","The published rate is the Bank of Canada's and comes in by itself. An own rate of the owner or the CPA, with its reason, comes before the settlement on the statement, which stays visible"
 BNK-014,R1b,NEW,AMENDED,OD-149,5,"Part of one difference report for the year, with links to both sides; an interim view is marked ""Not complete"""
 LED-001,R0,RETAINED,AMENDED,OD-117,3,The ledger is an outside one or the own one
 LED-002,R1b,ENHANCED,AMENDED,"OD-141, OD-149",4,"All reports of a year with one press, repeated as needed; no monthly duty"
@@ -242,7 +242,7 @@ PAY-010,R1b,RETAINED,KEPT,,,
 PAY-011,R5,NEW,KEPT,,,
 PAY-012,R5,NEW,AMENDED,OD-157,4,The product supplies the form as an Excel file per employee and pay period; a hand-written form is read by AI and confirmed
 PAY-013,R5,NEW,AMENDED,OD-157,4,"Pay slips are made when the pay run is approved, offered for download and kept in the Inbox"
-PAY-014,R5,NEW,AMENDED,"OD-117, OD-158",7,Own books take the pay run directly. Reports of wages and taxes and of benefits and deductions are added
+PAY-014,R5,NEW,AMENDED,"OD-117, OD-158, OD-163",7,Own books take the pay run directly. Reports of wages and taxes and of benefits and deductions are added
 PAY-015,R5,NEW,KEPT,,,
 SHL-001,R2,RETAINED,KEPT,,,
 SHL-002,R2,RETAINED,KEPT,,,
@@ -318,10 +318,10 @@ SKL-008,R1b,RETAINED,KEPT,,,
 SKL-009,R1a,RETAINED,KEPT,,,
 SKL-010,R6,RETAINED,AMENDED,"OD-144, OD-150",6,"On the platform the highest possible cost is reserved before each call; at most two repeats, each with its own reservation"
 SKL-011,R0,RETAINED,KEPT,,,
-GATE-001,R3,RETAINED,AMENDED,"OD-117, OD-122, OD-138","4, 7",Statements that agree are booked in own books without a confirmation; invoices are never approved in bulk
+GATE-001,R3,RETAINED,AMENDED,"OD-117, OD-138, OD-161","4, 7",Statement lines are booked in own books by the one confirmation of a person; invoices are never approved in bulk
 GATE-002,R0,RETAINED,KEPT,,,
 GATE-003,R0,RETAINED,KEPT,,,
-GATE-004,R1b,RETAINED,AMENDED,"OD-117, OD-122, OD-138","4, 7",Statements that agree are booked in own books without a confirmation; invoices are never approved in bulk
+GATE-004,R1b,RETAINED,AMENDED,"OD-117, OD-138, OD-161","4, 7",Statement lines are booked in own books by the one confirmation of a person; invoices are never approved in bulk
 GATE-005,R0,RETAINED,KEPT,,,
 GATE-006,R1a,ENHANCED,AMENDED,OD-126,3,The person and the role are recorded. No approval levels: stays
 GATE-007,R0,RETAINED,KEPT,,,
@@ -415,8 +415,8 @@ OPS-008,R1a,NEW,KEPT,,,
 OPS-009,R1a,NEW,AMENDED,OD-127,6,Stays for own installations. The platform has its own backup and restore
 OPS-010,R1a,NEW,AMENDED,OD-127,6,"Own installation: one database per owner. Platform: one shared database, separated by company"
 OPS-011,R1a,NEW,KEPT,,,
-OPS-012,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006",1,Tests run on GitHub; the independent reviewer is a separate Claude session
+OPS-012,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006, OD-162",1,Tests run on GitHub; the independent reviewer is a separate Claude session that reviews the end of every step; the Owner may add a last review by ChatGPT. Recovery drills stay
 OPS-013,R1a,NEW,KEPT,,,
 OPS-014,R1a,NEW,KEPT,,,
-OPS-015,R1a,NEW,AMENDED,OD-126,3,"Only the owner, or the CPA who opened the company; an added CPA never"
-OPS-016,R1a,NEW,AMENDED,OD-126,3,"Only the owner, or the CPA who opened the company; an added CPA never"
+OPS-015,R1a,NEW,AMENDED,"OD-126, OD-164",3,"Only the present holder of the company with valid access, checked again at the execution; an added CPA never"
+OPS-016,R1a,NEW,AMENDED,"OD-126, OD-164",3,"Only the present holder of the company with valid access, checked again at the execution; an added CPA never"
