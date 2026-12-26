@@ -867,7 +867,9 @@ class Orders:
                 was = not person and s["E"][k] and self.there(s["E"][k][1])
                 shown = self.name in SEEN and s["G"] and "B" in s["G"][1]
                 bad = "" if was and not shown else "added, and the report holds it"
-            if person and since["T"][1] == s["T"][1] and (place, x["basis"]) != (person["place"], "PERSON"):
+            # a trial balance read after the answer shows the same balances with a booking and its reversal as without both. A general ledger that shows the two may therefore ask
+            cancel = person and s["T"][0] != since["T"][0] and s["G"] and {"B", "R"} <= s["G"][1] and place == "UNCLEAR"
+            if person and since["T"][1] == s["T"][1] and not cancel and (place, x["basis"]) != (person["place"], "PERSON"):
                 bad = "the answer of the person does not stand"
             told = [r for r in (since["T"], since["G"], s["T"], s["G"]) if r]
             if k == "T" and since["T"] and len({r[1] for r in told}) == 1 and "B" not in s["T"][1] and (person or not self.older) and place != "NOT_IN_LEDGER":
