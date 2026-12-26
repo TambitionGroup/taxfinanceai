@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | TFAI-NVR-001 |
-| Revision | 0.3 (2026-12-24) |
+| Revision | 0.4 (2026-12-25) |
 | Maintained by | Claude (builder) |
 | Status | RECORD of the Owner's message of 2026-12-24 18:00 UTC, with the builder's sizing. It authorizes no work. The small parts are authorized separately by the Owner's choice of 18:08 UTC (section 7) |
 | Code read for the sizing | `main` at `58b343a` and the open packets up to `4daf997` (WP-07, WP-09b, WP-10) |
@@ -128,6 +128,7 @@ A repeated run is safe: an unchanged paper is not written again, and a changed o
 
 1. Decided on 2026-12-24 at 18:08 UTC: the small parts (OD-113, OD-114 and the cards of OD-115) come as one small update after the open R1b packets. Merge and production update need a separate consent. The record is TFAI-DEC-R1B-003, in the pull request of that update.
 2. Open: when the next major version is planned: the scope, and the rule for shortcuts in section 3.
+3. Added on 2026-12-25: the Owner's requirements for the next version are recorded in [TFAI-NVR-002](TFAI_Next_Version_Bookkeeping.md) (OD-117 to OD-136). OD-111 and the reconciliation of OD-115 stay open and belong to that version. For OD-112 the Inbox on the website of OD-132 is proposed as its replacement. The wording above is unchanged.
 
 ## 8. Change log
 
@@ -136,3 +137,4 @@ A repeated run is safe: an unchanged paper is not written again, and a changed o
 | 0.1 | 2026-12-24 | First issue: OD-111 to OD-115 |
 | 0.2 | 2026-12-24 | The Owner's choice of a small update; YYYY is the fiscal year for every one-click generation; OD-114: the oldest of two equal year folders is used |
 | 0.3 | 2026-12-24 | Reference to TFAI-DEC-R1C-001 (OD-116) |
+| 0.4 | 2026-12-25 | Section 7, point 3: reference to TFAI-NVR-002 (OD-117 to OD-136) |
