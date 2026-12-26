@@ -13,9 +13,9 @@ CORE-011,R1b,ENHANCED,KEPT,,,
 CORE-012,R4,RETAINED,KEPT,,,
 CORE-013,R0,RETAINED,KEPT,,,
 CORE-014,R0,RETAINED,KEPT,,,
-CORE-015,R1a,NEW,AMENDED,"OD-126, OD-127, OD-165","3, 6","Four roles in three editions; administrator and owner may be one account. Own companies and companies of CPAs in one installation. No staff accounts, no approval levels, local exceptions only: stay"
+CORE-015,R1a,NEW,AMENDED,"OD-126, OD-127, OD-165, OD-166","3, 6","Four roles in three editions; administrator and owner may be one account. Own companies and companies of CPAs in one installation. No staff accounts, no approval levels, local exceptions only: stay. An owner may open further companies"
 CORE-016,R1a,NEW,AMENDED,OD-117,7,"Posting to the own ledger is allowed. Filing, paying and posting to an outside ledger stay excluded"
-SET-001,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-127, OD-165","3, 6","Four roles in three editions; own companies and companies of CPAs, also in one installation"
+SET-001,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-127, OD-165, OD-166","3, 6","Four roles in three editions; own companies and companies of CPAs, also in one installation. An owner and a CPA may have any number of companies"
 SET-001.D,DEFERRED,DEFERRED,DEFERRED,OD-126,After 7,Practices with staff accounts stay out. A single CPA with clients is served by the platform (steps 3 and 6)
 SET-002,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-165",3,"Platform operator, business owner, CPA, client; one account may be operator and owner"
 SET-003,R3,RETAINED,KEPT,,,
@@ -27,8 +27,8 @@ SET-008,R1a,ENHANCED,AMENDED,"OD-134, OD-150",6,"The operator sets the AI cost l
 SET-009,R4,RETAINED,AMENDED,"OD-142, OD-154, OD-159",6,Leaving is final after a second confirmation. A change of CPA hands over the files with fingerprints before the access ends
 SET-010,R0,RETAINED,KEPT,,,
 SET-011,R1b,RETAINED,KEPT,,,
-SET-012,R1a,NEW,SUPERSEDED,OD-126,3,"One company selector, full separation, no staff accounts and no approval levels stay"
-SET-012.D,REMOVED,REMOVED,SUPERSEDED,OD-126,"3, 6",A second user for a company exists again: the client of a CPA
+SET-012,R1a,NEW,SUPERSEDED,"OD-126, OD-166",3,"One company selector, full separation, no staff accounts and no approval levels stay. Owners and CPAs open further companies in the web app"
+SET-012.D,REMOVED,REMOVED,SUPERSEDED,"OD-126, OD-166","3, 6","A second user for a company exists again: the client of a CPA, who has one company and opens none"
 SET-013,R1a,NEW,KEPT,,,
 SET-014,R1a,NEW,KEPT,,,
 SET-015,R1b,NEW,KEPT,,,
