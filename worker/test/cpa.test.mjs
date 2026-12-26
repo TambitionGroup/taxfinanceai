@@ -147,6 +147,7 @@ test('names, files and addresses of others cannot become part of the page', () =
   const st = { ok: true, years: [{ period_end: '2026-12-31' }], fiscal_year: 2026, period_end: '2026-12-31', year_state: x, state: x, questions: [{ code: x, says: x, name: x, day: x }], missing: [], trial_balance: { state: x, day: x }, applies: [{ schedule: x, title: x, state: x, why: x }], returns: [{ type: x, period: x, applies: x, why: x, year: x }],
     compared: [{ basis: 'FILED', form: x, code: x, label: x, state: x }], cca: { lines: [{ class: x, title: x, vehicle: x }] }, tax: [{ form: 'T2', code: x, label: x, amount: 1, rule: x }], blocked: x,
     packages: [{ type: x, stage: 'FAILED', code: x, missing: [{ title: x }], papers: [{ part: x, title: x, state: x, why: x, files: [{ file_id: x, name: x }, { file_id: 'abc', name: x }] }], files: [{ files: [{ file_id: `a/../${x}`, name: x }] }] }] };
-  const { body } = cpaHtml(st, x, x);
+  const { top, figures } = cpaHtml(st, x, x);
+  const body = top + figures;
   assert.ok(!body.includes('<script') && !body.includes('/a/..') && body.includes('/file/d/abc/view'));
 });

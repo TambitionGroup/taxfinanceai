@@ -334,11 +334,9 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return { cos, mine };
     };
     const owned = async (cid, view, archived = false) => {
-      // read together, to save one round trip on every page; the database checks the company in each call, and nothing of the
-      // second read is shown unless the company is the user's
-      const [{ mine }, n] = await Promise.all([seat(view, archived), waiting(call, cid)]);
-      const co = mine.find((x) => x.company_id === cid);
+      const co = (await seat(view, archived)).mine.find((x) => x.company_id === cid);
       if (!co) return null;
+      const n = await waiting(call, cid);
       ctx = { ...ctx, company: shown(co), n, counts: badges(n, ctx.client) };
       return co;
     };
