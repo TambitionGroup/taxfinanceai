@@ -104,7 +104,8 @@ DECLARE
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-output:' || p_company, 0));
   PERFORM 1 FROM public.tfai_drive_folder f WHERE f.company_id = p_company ORDER BY f.id FOR UPDATE;
-  SELECT coalesce(jsonb_object_agg(f.id, f.year_name), '{}'::jsonb) INTO v_was FROM public.tfai_fiscal_period f WHERE f.company_id = p_company;
+  -- a year without a name is one from before this migration: it was named by the year in which it ends
+  SELECT coalesce(jsonb_object_agg(f.id, coalesce(f.year_name, extract(year FROM f.end_date)::int::text)), '{}'::jsonb) INTO v_was FROM public.tfai_fiscal_period f WHERE f.company_id = p_company;
   UPDATE public.tfai_fiscal_period f SET year_name = q.name
     FROM (SELECT x.id, public.tfai_fiscal_year_no(x) || CASE WHEN x.status <> 'WITHDRAWN' AND row_number() OVER w > 1 THEN '-' || row_number() OVER w ELSE '' END AS name
             FROM public.tfai_fiscal_period x WHERE x.company_id = p_company WINDOW w AS (PARTITION BY x.status = 'WITHDRAWN', public.tfai_fiscal_year_no(x) ORDER BY x.start_date, x.created_at)) q

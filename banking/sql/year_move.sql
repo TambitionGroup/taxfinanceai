@@ -3,10 +3,7 @@
 GRANT UPDATE (content) ON public.tfai_register_entry TO tfai_svc;  -- for the last day of the recorded returns; taken back below
 SET LOCAL ROLE tfai_svc;
 
--- 1. the names as they were
-UPDATE public.tfai_fiscal_period SET year_name = extract(year FROM end_date)::int::text;
-
--- 2. a report belongs to the year that ended in its number. Two years that end in one calendar year are told apart by the day in the name of the report; where that does not help, the report keeps its number alone
+-- 1. a report belongs to the year that ended in its number. Two years that end in one calendar year are told apart by the day in the name of the report; where that does not help, the report keeps its number alone
 UPDATE public.tfai_output o SET year_name = CASE WHEN o.fiscal_year > 0 THEN o.fiscal_year::text ELSE '' END;
 UPDATE public.tfai_output o SET period_id = (
     SELECT f.id FROM public.tfai_fiscal_period f WHERE f.company_id = o.company_id AND extract(year FROM f.end_date)::int = o.fiscal_year AND (q.live + q.gone = 1 OR (q.live = 1 AND f.status <> 'WITHDRAWN') OR q.day BETWEEN f.start_date AND f.end_date)
@@ -23,17 +20,17 @@ UPDATE public.tfai_output o SET variant = '' FROM public.tfai_output_kinds() k
 UPDATE public.tfai_client_delivery d SET period_id = (
   SELECT f.id FROM public.tfai_fiscal_period f WHERE f.company_id = d.company_id ORDER BY extract(year FROM f.end_date)::int <> d.fiscal_year, f.status = 'WITHDRAWN', abs(extract(year FROM f.end_date)::int - d.fiscal_year), f.end_date DESC LIMIT 1);
 
--- 3. a recorded T2 or GST/HST return names its year by the last day
+-- 2. a recorded T2 or GST/HST return names its year by the last day
 UPDATE public.tfai_register_entry e SET content = e.content || jsonb_build_object('year', public.tfai_fiscal_year_no(f), 'year_end', f.end_date)
   FROM public.tfai_fiscal_period f
  WHERE e.kind = 'RETURN' AND e.content ->> 'type' IN ('T2', 'GST_HST') AND f.company_id = e.company_id AND f.status <> 'WITHDRAWN' AND extract(year FROM f.end_date)::int::text = e.content ->> 'year'
    AND NOT EXISTS (SELECT 1 FROM public.tfai_fiscal_period z WHERE z.company_id = f.company_id AND z.id <> f.id AND z.status <> 'WITHDRAWN' AND extract(year FROM z.end_date) = extract(year FROM f.end_date));
 
--- 4. an open decision that names a year by its old number would now mean another year: it has to be proposed again
+-- 3. an open decision that names a year by its old number would now mean another year: it has to be proposed again
 UPDATE public.tfai_user_decision d SET state = 'DECLINED', decided_by_id = d.proposed_by_id, decided_at = now(), reason = 'The fiscal year is now named by the year in which it begins. Please propose this again.'
- WHERE d.state = 'PENDING' AND d.input ? 'fiscal_year' AND EXISTS (SELECT 1 FROM public.tfai_fiscal_period f WHERE f.company_id = d.company_id AND f.status <> 'WITHDRAWN' AND public.tfai_fiscal_year_no(f)::text <> f.year_name);
+ WHERE d.state = 'PENDING' AND d.input ? 'fiscal_year' AND EXISTS (SELECT 1 FROM public.tfai_fiscal_period f WHERE f.company_id = d.company_id AND f.status <> 'WITHDRAWN' AND public.tfai_fiscal_year_no(f) <> extract(year FROM f.end_date));
 
--- 5. the new names, with the folders and the numbers that go with them; years that are worked out from the settings and not recorded yet carry theirs too
+-- 4. the new names, with the folders and the numbers that go with them; years that are worked out from the settings and not recorded yet carry theirs too
 DO $names$
 DECLARE c record;
 BEGIN

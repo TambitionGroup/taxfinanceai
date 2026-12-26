@@ -81,6 +81,10 @@ def nw(tmp_path_factory, bootstrapped):
     co = w["co"] = w["cos"]["A"] = company(w["inst"], "A")
     co["home"] = fid("homeA")
     place(w, co)
+    with psycopg.connect(w["inst"].super_url(), autocommit=False) as c:  # the version of the settings that the years come from
+        c.execute("SET LOCAL session_replication_role = replica")
+        c.execute("INSERT INTO tfai_settings_version (company_id, version_no, state, content, content_sha256, material_sha256, origin, superseded_at) "
+                  "VALUES (%s, 1, 'SUPERSEDED', '{}', encode(sha256('{}'), 'hex'), repeat('0', 64), 'SYNTHETIC', now())", [co["cid"]])
     sync(w, co, Y31, Y32)
     folders(w)
     assert order(w, co, fiscal_year=2031)["name"] == "17 Missing documents 2031 v1"
@@ -280,7 +284,7 @@ def test_the_points_go_one_after_the_other_and_an_old_rate_is_listed_and_accepte
     assert [(x["code"], x["text"]) for x in state(w)["missing"] if x["code"].startswith("LINE")] == [("LINE_NEEDS_ANSWER", "MONTHLY FEE"), ("LINE_NEEDS_ANSWER", "USD FEE")]
     assert "LINE_NEEDS_ANSWER" in [x["code"] for x in pressed_no(w)["items"]]
     for (line,) in inst.sql("SELECT id::text FROM tfai_txn_line WHERE company_id = %s", [bk.cid]):
-        web(w, "line_classify", line_id=line, reason="Fee of the bank", **{"class": "OPERATING_EXPENSE"})
+        inst.dok(bk.owner, "line_classify", company_id=bk.cid, line_id=line, reason="Fee of the bank", **{"class": "OPERATING_EXPENSE"})
     assert "LINE_NEEDS_ANSWER" not in codes(w)
     # a rate 26 days older than the line: used, and listed
     rules(w, [{"currency": "USD", "rate": "1.4000", "rate_date": "2025-11-20", "source": "Synthetic rate"}])
@@ -321,7 +325,7 @@ def test_a_review_holds_until_something_changes_and_is_taken_back_with_a_reason(
     w, bk, inst = rev, rev["bk"], rev["inst"]
     # an AI can only propose it; the person confirms the card
     r = inst.call(bk.owner, "year_review_set", company_id=bk.cid, fiscal_year=2025, act="REVIEWED")
-    assert r["outcome"] == "AWAITING_USER_CONFIRMATION" and state(w)["stage"] == "OPEN", r
+    assert r.get("outcome") == "AWAITING_USER_CONFIRMATION" and state(w)["stage"] == "OPEN", r
     done = inst.web_call(bk.owner, "decision_confirm", company_id=bk.cid, decision_id=r["decision_id"], decision_sha256=r["decision_sha256"])
     assert done["ok"] and done["stage"] == "REVIEWED", done
     s = state(w)
@@ -352,7 +356,8 @@ def test_a_filed_year_takes_an_entry_a_closed_one_nothing_and_a_reopened_one_mar
     assert state(w)["stage"] == "FILED"
     w["src"], w["rec"] = pdf_reading(bk, [("aje_1.date", END), ("aje_1.description", "Accrued fee"), ("aje_1.line.1.account_code", "5900"), ("aje_1.line.1.debit", "3.00"), ("aje_1.line.2.account_code", "3500"), ("aje_1.line.2.credit", "3.00"),
                                           ("aje_2.date", END), ("aje_2.description", "Late fee"), ("aje_2.line.1.account_code", "5900"), ("aje_2.line.1.debit", "4.00"), ("aje_2.line.2.account_code", "3500"), ("aje_2.line.2.credit", "4.00")], kind="OTHER", label="cpa-entries")
-    assert record(w, locator="aje_1", kind="BOOK")["ok"]
+    r = record(w, locator="aje_1", kind="BOOK")
+    assert r["ok"], r
     lock = lambda act: inst.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, note, proof, acted_by_id, acted_at) VALUES (%s, %s, %s, %s, 'Synthetic', '{}', %s, now())", [bk.cid, START, END, act, bk.owner["id"]])  # noqa: E731
     lock("LOCK")
     assert state(w)["stage"] == "CLOSED"

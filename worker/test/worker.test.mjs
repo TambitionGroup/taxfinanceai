@@ -669,8 +669,8 @@ describe('WP-04 tools through the Worker', () => {
   test('the close checklist and a year status step pass through unchanged, a refusal with the items it names', async () => {
     const cid = FX.company_id;
     await superQuery(`BEGIN; SET LOCAL session_replication_role = replica;
-      INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no)
-      VALUES ('${cid}', 'FY2031-12-31', '2031-01-01', '2031-12-31', 'REGULAR', 'OPEN', 'REGULAR', 1); COMMIT`);
+      INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no, year_name)
+      VALUES ('${cid}', 'FY2031-12-31', '2031-01-01', '2031-12-31', 'REGULAR', 'OPEN', 'REGULAR', 1, '2031'); COMMIT`);
     const at = { company_id: cid, period_date: '2031-06-15' };
     const chk = (await tool(owner, 'close_checklist', at)).structuredContent;
     assert.equal(chk.ok, true, JSON.stringify(chk));
