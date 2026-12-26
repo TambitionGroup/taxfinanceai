@@ -40,14 +40,28 @@ ${tower(108, 50, 268, 196, 372)}${tower(404, 50, 268, 196, 372)}${tower(178, 56,
 <rect x="66" y="368" width="380" height="9" rx="1.5" fill="#fbe9ba"/><rect x="50" y="380" width="412" height="7" rx="1.5" fill="#dfb35a"/>
 <text x="256" y="454" text-anchor="middle" textLength="424" lengthAdjust="spacingAndGlyphs" font-family="G" font-size="80" fill="#fdf3d7">TaxFinanceAI</text></g></svg>`;
 
+// The arched top (next version, R-042; picture approved by the Owner on 2026-12-26): a half circle over straight sides, framed in
+// gold. Where a system cuts the icon to its own shape (maskable, apple-touch) the arch stands on a full ground instead of on nothing.
+const ARCH = 'M0 512V256A256 256 0 0 1 512 256V512Z';
+const RIM = 'M10 502V256A246 246 0 0 1 502 256V502Z';
+const arched = (fill) => {
+  const whole = svg(0.9);
+  const defs = whole.slice(0, whole.indexOf('</defs>'));
+  const ground = whole.slice(whole.indexOf('<rect width="512"'), whole.indexOf('<g transform'));
+  const drawing = whole.slice(whole.indexOf('<g transform'), whole.lastIndexOf('</svg>'));
+  return `${defs}<clipPath id="a"><path d="${ARCH}"/></clipPath></defs>${fill ? ground : ''}<g transform="translate(256 256) scale(${fill || 1}) translate(-256 -256)">`
+    + `<g clip-path="url(#a)">${ground}<g transform="translate(0 22)">${drawing}</g></g><path d="${RIM}" fill="none" stroke="#e9c46f" stroke-width="9"/></g></svg>`;
+};
+
 const out = process.argv[2];
 if (out) mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const icons = {};
-for (const [name, size, scale] of [['icon-192', 192, 1], ['icon-512', 512, 1], ['icon-maskable-512', 512, 0.78], ['apple-touch-icon', 180, 0.96], ['badge-96', 96, 0]]) {
+// fill: the size of the arch on a full ground; 0 = the arch alone; null = the badge
+for (const [name, size, fill] of [['icon-192', 192, 0], ['icon-512', 512, 0], ['icon-maskable-512', 512, 0.68], ['apple-touch-icon', 180, 0.9], ['badge-96', 96, null]]) {
   const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
   // the badge is the small one-colour sign Android shows in the status bar: white on nothing
-  const body = scale ? svg(scale) : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><path fill="#fff" d="M6 84V54l9-16 9 16v30zM72 84V54l9-16 9 16v30zM27 84V40l8-18 8 18v44zM53 84V40l8-18 8 18v44zM40 84V28l8-24 8 24v56zM4 86h88v6H4z"/></svg>';
+  const body = fill !== null ? arched(fill) : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><path fill="#fff" d="M6 84V54l9-16 9 16v30zM72 84V54l9-16 9 16v30zM27 84V40l8-18 8 18v44zM53 84V40l8-18 8 18v44zM40 84V28l8-24 8 24v56zM4 86h88v6H4z"/></svg>';
   await page.setContent(`<style>@font-face{font-family:G;src:url(data:font/woff2;base64,${FONTS['garamond-500']})}body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${body}`);
   await page.evaluate(() => document.fonts.load('80px G').then(() => document.fonts.ready));
   const png = await page.screenshot({ omitBackground: true, type: 'png' });
