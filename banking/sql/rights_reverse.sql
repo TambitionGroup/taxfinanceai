@@ -510,9 +510,12 @@ $a$fiscal_period_list',
                                   'account_suspend', 'company_mark_set', 'platform_access_set', 'platform_access_end', 'platform_access_list') THEN$a$,
 $a$fiscal_period_list') THEN$a$],
     ['public.tfai_backup_status_json()',
-$a$public.tfai_is_administrator(v_uid);  -- the backups are those of the whole installation$a$,
+$a$public.tfai_is_administrator(v_uid);  -- the backups are those of the whole installation
+  RETURN jsonb_build_object(
+    'sets_shown', v_owner,$a$,
 $a$EXISTS (SELECT 1 FROM public.tfai_membership m
-                      WHERE m.user_id = v_uid AND m.status = 'ACTIVE' AND m.role = 'OWNER');$a$],
+                      WHERE m.user_id = v_uid AND m.status = 'ACTIVE' AND m.role = 'OWNER');
+  RETURN jsonb_build_object($a$],
     ['public.tfai_audit_to_log()',
 $a$NULL);
   IF NEW.acted_as IS NOT NULL THEN UPDATE public.tfai_event_log SET acted_as = NEW.acted_as WHERE id = v_entry AND acted_as IS DISTINCT FROM NEW.acted_as; END IF;

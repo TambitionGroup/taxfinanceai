@@ -535,13 +535,13 @@ def test_the_migration_backfills_existing_consumers_and_is_reversible_only_witho
 
     assert state() == ("66", 2, 1, 14, True, True, 2)
     patched = defs()
+    pw = tmp / "first.pw"  # the command writes the administrator too, whose table comes with head 66: it runs before the way back
+    pw.write_text(uuid.uuid4().hex)
+    t.manage("tfai_bootstrap", "--email", synth_email("first-wp03dr"), "--password-file", str(pw))
     res = t.manage("migrate", "--database", "operator", "sources", "0010_wp03_parser", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("12", 0, 0, 0, False, False, 0) and defs() != patched
     # a consumer written while the graph did not exist is given its edges by the forward migration (backfill)
-    pw = tmp / "first.pw"
-    pw.write_text(uuid.uuid4().hex)
-    t.manage("tfai_bootstrap", "--email", synth_email("first-wp03dr"), "--password-file", str(pw))
     bk = Books(t, "RV")
     p = bk.approved()
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)

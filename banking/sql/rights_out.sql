@@ -68,8 +68,11 @@ $a$NULL);
   RETURN$a$],
     ['public.tfai_backup_status_json()',
 $a$EXISTS (SELECT 1 FROM public.tfai_membership m
-                      WHERE m.user_id = v_uid AND m.status = 'ACTIVE' AND m.role = 'OWNER');$a$,
-$a$public.tfai_is_administrator(v_uid);  -- the backups are those of the whole installation$a$],
+                      WHERE m.user_id = v_uid AND m.status = 'ACTIVE' AND m.role = 'OWNER');
+  RETURN jsonb_build_object($a$,
+$a$public.tfai_is_administrator(v_uid);  -- the backups are those of the whole installation
+  RETURN jsonb_build_object(
+    'sets_shown', v_owner,$a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$fiscal_period_list') THEN$a$,
 $a$fiscal_period_list',

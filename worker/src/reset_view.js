@@ -165,7 +165,7 @@ export function backupStatusHtml(b) {
     + `<td>${e(s.pruned_at ? '' : s.drive_location)}</td></tr>`;
   const sets = b.sets.length ? '<table><tr><th>Backup set</th><th>State</th><th>Created</th><th>Verified in Drive</th>'
     + `<th>Restore verified</th><th>Pruned</th><th>Drive location</th></tr>${b.sets.map(set).join('')}</table>`
-    : '<p>No backup set.</p>';
+    : `<p>${b.sets_shown === false ? 'The backups cover the whole installation. The administrator can view them.' : 'No backup set.'}</p>`;
   // a hash by its first characters; the whole one is its title
   const hash = (h) => (h ? `<code title="${e(h)}">${e(String(h).slice(0, 12))}</code>` : '');
   const log = (l) => `<tr><td>${e(when(l.at))}</td><td translate="no">${e(l.legal_name)}</td><td>${e(words(l.action))}</td><td>${e(words(l.step))}</td>`

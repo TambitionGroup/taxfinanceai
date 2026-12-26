@@ -318,7 +318,7 @@ export const ZH = {
   'Each work session reads the Daily Log at its start and appends a dated entry at its end.': '每次工作开始时先读每日日志，结束时加一条带日期的记录。', 'Books and records location': '账簿与记录的存放地', 'No company.': '没有公司。',
   'designated ledger': '指定账本', 'Drive folder': '云端文件夹', 'backup location': '备份位置', 'hosting regions': '系统所在地区',
   'CRA records arrangement required.': '需要 CRA 的记录存放安排。', 'CRA records arrangement: {v1}': 'CRA 的记录存放安排：{v1}',
-  'Backups': '备份', 'Backup set': '备份编号', 'Verified in Drive': '云端核实时间', 'Restore verified': '恢复核实时间', 'Pruned': '清理时间', 'Drive location': '云端位置', 'No backup set.': '没有备份。',
+  'Backups': '备份', 'Backup set': '备份编号', 'Verified in Drive': '云端核实时间', 'Restore verified': '恢复核实时间', 'Pruned': '清理时间', 'Drive location': '云端位置', 'No backup set.': '没有备份。', 'The backups cover the whole installation. The administrator can view them.': '备份包含整个系统，由管理员查看。',
   'authorized {d1}, not yet trashed': '{d1} 已授权，尚未移入回收站', 'Reset log': '重置日志', 'Time': '时间', 'Action': '操作', 'Step': '步骤', 'Manifest SHA-256': '清单 SHA-256', 'Verification SHA-256': '核实 SHA-256',
   'Rows cleared': '清除行数', 'No reset, archive or deletion request.': '没有重置、归档或删除请求。', 'Daily Log entries of the reset log': '重置日志在每日日志里的记录', '{n1} appended, {n2} waiting.': '已加入 {n1} 条，等待 {n2} 条。',
   'the installation was restored from a backup set': '系统已从备份恢复', 'no backup set within 24 hours of the request': '请求后 24 小时内没有备份',

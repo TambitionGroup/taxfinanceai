@@ -137,7 +137,7 @@ def codes(r, *names):
 def sheets(w, report, year=Y):
     r = web(w, "output_request", report=report, fiscal_year=year)
     assert r.get("state") != "NOT_APPLICABLE", r
-    return newest(w, report)[3]
+    return newest(w, report, output=r["output_id"])[3]
 
 
 def half_year(tmp_path_factory, label):

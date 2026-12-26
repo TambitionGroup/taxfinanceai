@@ -449,7 +449,7 @@ def test_the_status_shows_the_backup_sets_and_the_users_own_reset_log(rr):
     assert {x["company_id"] for x in st["reset_log"]} == {d.cid} and st["reset_log"][0]["step"] == "CONFIRMED"
     assert st["reset_log"][0]["detail"]["company_state"] == "DELETED"
     assert [e["request_id"] for e in st["daily_log"]["entries"]] == [rr["D"]]
-    assert st["sets"] == [] and rr["web"]["RRB"].signin().call("backup_status")["sets"] == []
+    assert (st["sets"], st["sets_shown"]) == ([], False) and rr["web"]["RRB"].signin().call("backup_status")["sets"] == []
     # the tool takes no parameter of its own; the view is the user's whatever company is selected
     assert rr["web"]["RRA"].call("backup_status", since="2026-12-01") == {"ok": False, "code": "E-PARAM-UNKNOWN",
                                                                           "param": "since"}
@@ -540,10 +540,11 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     assert f"The reset is done: {q['detail']['cleared_total']} rows cleared." in done["body"]
     assert "The reset log keeps every step of the request." in done["body"]
     # the status page: the sets, for the administrator, the reset log and the Daily Log entry, escaped
-    assert f"<td>{sid}</td>" not in page(rr, tok, "/app/status")["body"]
+    sets = lambda body: body.split("<h2>Backups</h2>")[1].split("<h2>Reset log</h2>")[0]  # noqa: E731
+    assert sets(page(rr, tok, "/app/status")["body"]) == "<p>The backups cover the whole installation. The administrator can view them.</p>"
     src.manage("tfai_installation", "--administrator", e.owner["email"])
     status = page(rr, tok, "/app/status")["body"]
-    assert "<h2>Backups</h2>" in status and f"<td>{sid}</td>" in status and "<h2>Reset log</h2>" in status
+    assert f"<td>{sid}</td>" in sets(status)
     assert f"<pre>{esc(entry_of(rr, rid)[0][2])}</pre>" in status and "0 appended, 1 waiting." in status
 
 

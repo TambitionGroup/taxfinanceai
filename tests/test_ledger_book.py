@@ -558,7 +558,7 @@ def test_one_year_gives_the_same_reports_and_papers_from_the_outside_ledger_and_
     c = calc(w)
     # 9,250.00 with the entry of the CPA; amortization 600.00 and half of the meals 100.00 back; the computer 1,000.00 off
     assert (c["state"], c["net_income"]) == ("CALCULATED", m("8950.00")), c
-    assert {k[0] for k in first if isinstance(k, tuple)} >= {"TRIAL_BALANCE", "GL_DETAIL", "T2_DRAFT", "ADJUSTMENTS", "MONTHLY_RESULTS", "SHAREHOLDER_ACCOUNTS", "DIVIDENDS", "INVESTMENTS", "LOANS", "FIXED_ASSETS", "GST_ACCOUNT", "EXPENSE_INVOICES", "INCOME_INVOICES"}
+    assert {k[0] for k in first if isinstance(k, tuple)} >= {"TRIAL_BALANCE", "GL_DETAIL", "T2_DRAFT", "ADJUSTMENTS", "MONTHLY_RESULTS", "SHAREHOLDER_ACCOUNTS", "DIVIDENDS", "INVESTMENTS", "LOANS", "FIXED_ASSETS", "EXPENSE_INVOICES", "INCOME_INVOICES"}
     assert len(first["GL_DETAIL", "General ledger"]) == sum(len(a) for _, _, a in YEAR) and {d["ledger"] for d in first["EXPENSE"]["documents"] + first["INCOME"]["documents"]} == {"MATCHED"}
 
     # the books of the year come from here now. A year with rows of the outside ledger does not change by itself

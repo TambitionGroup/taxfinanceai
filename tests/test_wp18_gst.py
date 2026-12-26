@@ -82,8 +82,9 @@ def spec(w, report):
     return w["inst"].sql("SELECT spec FROM tfai_output WHERE company_id = %s AND report = %s ORDER BY id DESC, version_no DESC LIMIT 1", [w["bk"].cid, report])
 
 
-def newest(w, report, variant=""):
-    r = w["inst"].sql("SELECT name, folder, spec FROM tfai_output WHERE company_id = %s AND report = %s AND variant = %s ORDER BY version_no DESC LIMIT 1", [w["bk"].cid, report, variant])
+def newest(w, report, variant="", output=None):
+    """The newest version; the versions are counted for each fiscal year, so a report made for two years needs the output."""
+    r = w["inst"].sql("SELECT name, folder, spec FROM tfai_output WHERE company_id = %s AND report = %s AND variant = %s AND id = coalesce(%s, id) ORDER BY version_no DESC LIMIT 1", [w["bk"].cid, report, variant, output])
     for s in r[0][2]["sheets"]:
         assert all(len(x) == len(s["columns"]) for x in s["rows"]), s["name"]
     return r[0][0], r[0][1], r[0][2], {s["name"]: s["rows"] for s in r[0][2]["sheets"]}
