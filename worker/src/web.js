@@ -334,9 +334,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return { cos, mine };
     };
     const owned = async (cid, view, archived = false) => {
-      const co = (await seat(view, archived)).mine.find((x) => x.company_id === cid);
+      // read together, to save one round trip on every page; the database checks the company in each call, and nothing of the
+      // second read is shown unless the company is the user's
+      const [{ mine }, n] = await Promise.all([seat(view, archived), waiting(call, cid)]);
+      const co = mine.find((x) => x.company_id === cid);
       if (!co) return null;
-      const n = await waiting(call, cid);
       ctx = { ...ctx, company: shown(co), n, counts: badges(n, ctx.client) };
       return co;
     };
@@ -502,7 +504,10 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
         says: 'Only an accepted invoice is copied to the folder Processed under its standard name and counts in the reports.' });
       return viewed('Invoices', { ...r, body: marksHtml(docs, m, csrf, cid, q.side) + news + check + r.body });
     }
-    if (name === 'costs') return viewed('Office and vehicle', costsHtml(await call('cost_list', { company_id: cid, ...costsQuery(url) }), csrf, cid, { areas: (await call('office_area_list', { company_id: cid })).areas ?? [], client: ctx.client }));  // WP-17 (FU-51 to FU-54)
+    if (name === 'costs') {  // WP-17 (FU-51 to FU-54)
+      const [costs, offices] = await Promise.all([call('cost_list', { company_id: cid, ...costsQuery(url) }), call('office_area_list', { company_id: cid })]);
+      return viewed('Office and vehicle', costsHtml(costs, csrf, cid, { areas: offices.areas ?? [], client: ctx.client }));
+    }
     if (name === 'gst') return viewed('GST/HST', gstHtml(await call('gst_list', { company_id: cid, ...gstQuery(url) }), csrf, cid));  // WP-18 (FU-55 to FU-59)
     if (name === 'calendar') return viewed('Calendar', calendarHtml(await call('calendar_list', { company_id: cid, details: true, all: true }), csrf, cid));  // WP-11 (FU-60 to FU-63)
     if (name === 'registers') {  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
