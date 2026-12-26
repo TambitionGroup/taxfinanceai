@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:adjustment_place_set",
  "title": "adjustment_place_set",
- "description": "Decide whether a ledger report already holds an entry of the CPA: place IN_LEDGER or NOT_IN_LEDGER, with the reason. Needed only where the search by account, amount and day does not settle it.",
+ "description": "Decide whether a ledger report already holds an entry of the CPA: place IN_LEDGER or NOT_IN_LEDGER, with the reason. Needed only where the reference of its correction does not settle it.",
  "x-read-only": false,
  "type": "object",
  "properties": {

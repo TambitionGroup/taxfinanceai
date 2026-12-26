@@ -285,9 +285,10 @@ REVOKE ALL ON FUNCTION
   public.tfai_book_source_set_do(uuid, bigint, uuid, text, text),
   public.tfai_entry_json(public.tfai_entry),
   public.tfai_entry_post_do(uuid, bigint, jsonb),
-  public.tfai_book_wave(uuid, date, date),
+  public.tfai_book_wave(uuid, date, date, bigint, text[]),
   public.tfai_book_account_key(uuid, text),
   public.tfai_adjustment_place(uuid, public.tfai_cpa_adjustment, uuid),
+  public.tfai_adjustment_report(uuid, public.tfai_cpa_adjustment, text),
   public.tfai_adjustment_place_set_do(uuid, bigint, jsonb),
   public.tfai_decision_subject_adjustment_place(uuid, jsonb),
   public.tfai_tool_adjustment_place_set(jsonb),
@@ -346,7 +347,7 @@ VALUES ('chart_account_list', 'tfai_tool_chart_account_list', true, 'DENY_CHART_
        ('line_correct', 'tfai_tool_line_correct', true, 'DENY_LINE_CORRECT', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{statement_id,reason,lines}', '{"lines": {"type": "array"}}', 'NO',
         'Correct the reading of statement lines beside the original: lines [{line_no, version_no, date, amount, direction IN or OUT, description}] with the reason. The first reading is kept, the statement is checked again, and only these lines wait for their confirmation again.'),
        ('adjustment_place_set', 'tfai_tool_adjustment_place_set', true, 'DENY_ADJUSTMENT_PLACE_SET', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{adjustment_id,report_id,place,reason}', '{}', 'NO',
-        'Decide whether a ledger report already holds an entry of the CPA: place IN_LEDGER or NOT_IN_LEDGER, with the reason. Needed only where the search by account, amount and day does not settle it.');
+        'Decide whether a ledger report already holds an entry of the CPA: place IN_LEDGER or NOT_IN_LEDGER, with the reason. Needed only where the reference of its correction does not settle it.');
 
 INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by)
 VALUES ('chart_account_set', 'tfai_decision_subject_chart_account', 'NEXT-3'),

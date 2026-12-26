@@ -194,15 +194,17 @@ CREATE INDEX tfai_line_confirmation_item_head ON public.tfai_line_confirmation_i
 CREATE TABLE public.tfai_adjustment_place (
   company_id uuid NOT NULL,
   adjustment_id uuid NOT NULL,
+  version_no integer NOT NULL CHECK (version_no > 0),  -- the newest answer about a kind of report counts
   report_id uuid NOT NULL,
-  version_no integer NOT NULL CHECK (version_no > 0),
+  last_report_id uuid NOT NULL,  -- the newest report on file when the person answered: the answer covers everything up to it
   place text NOT NULL CHECK (place IN ('IN_LEDGER', 'NOT_IN_LEDGER')),
   reason text NOT NULL CHECK (length(reason) BETWEEN 3 AND 400),
   set_by_id bigint NOT NULL REFERENCES public.auth_user (id),
   set_at timestamptz NOT NULL,
-  PRIMARY KEY (company_id, adjustment_id, report_id, version_no),
+  PRIMARY KEY (company_id, adjustment_id, version_no),
   FOREIGN KEY (company_id, adjustment_id) REFERENCES public.tfai_cpa_adjustment (company_id, id),
-  FOREIGN KEY (company_id, report_id) REFERENCES public.tfai_ledger_report (company_id, id)
+  FOREIGN KEY (company_id, report_id) REFERENCES public.tfai_ledger_report (company_id, id),
+  FOREIGN KEY (company_id, last_report_id) REFERENCES public.tfai_ledger_report (company_id, id)
 );
 
 DO $rls$

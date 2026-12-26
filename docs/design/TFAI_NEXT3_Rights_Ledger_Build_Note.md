@@ -64,7 +64,17 @@ Nothing of one relation counts in the other. In an own company that has a CPA, w
 
 **Lines of bank and card statements** (OD-161). A reading that adds up waits; it counts after a person with the right confirmed exactly the lines that were shown, in one press. If one of them changed meanwhile, nothing is confirmed and the line is named. A corrected reading keeps the first one beside it, the statement is checked again, and only the corrected line waits again. Statements accepted before this version stay accepted and carry that basis.
 
-**An entry of the CPA counts once.** The database searches the newest ledger report by accounts, amounts and day. Found in a row that came after the entry was recorded: it is marked as in the ledger and not added. Not found: it is added beside it. Unclear: a person decides, and until then the T2 calculation waits and names the entry. Unclear is another amount or day, a part, twice, and an equal row or an equal change of the balances that was there before the entry was recorded, because it may be another booking. So an entry of the CPA that was in the ledger before it was recorded here is confirmed once by a person. "Not in the ledger" stands for later reports until a new equal row or an equal change comes; "in the ledger" stands until a person says otherwise.
+**An entry of the CPA counts once.** For each kind of report (trial balance, general ledger) an entry is in one of three states. The database works the state out from the reports and the answers on file (`tfai_adjustment_place`); nothing is guessed from a likeness.
+
+| State | The papers | What leads to it |
+|---|---|---|
+| Not in the ledger yet | The entry is added beside the ledger | It is recorded, and nothing on file looks like it; or a person says so |
+| In the ledger | It is not added | Only two things: the reference of its correction stands on new rows with exactly its accounts, day and amounts, and the report holds these rows (its balances moved as the rows did); or a person says so |
+| To be clarified | It is not added, and the T2 calculation waits and names it | Something looks like it when it is recorded: an equal row, a part of it, another day, another amount, or balances that had already moved by exactly its amounts. Later: the change named below |
+
+"Not in the ledger yet" and "In the ledger" hold from the recording, or from the answer of a person, until something on the accounts of the entry changes that can change them. That is: a balance that moved while no general ledger shows by which rows; for an entry that is not in the ledger, any new row, whatever its amount and day; for one that is in it, a row that is gone, or new rows that look like the entry or carry its reference. Other new rows that explain the balances change nothing. An answer covers all reports on file when it was given. It counts for its kind of report: what a person said about a trial balance stays while the balances on these accounts stay, whatever a general ledger shows that is read later. An answer about a report that is no longer the newest one is refused.
+
+So an entry of the CPA that was in the ledger before it was recorded here is confirmed once by a person, and so is one that the accountant enters without its reference.
 
 **A ledger report over a closed and an open year** is taken for its open days; what was left out is listed with the reason.
 
@@ -155,7 +165,7 @@ Each row: what is given and done, what has to come out, what must not happen, an
 | 11.20 | R-197 | A statement that does not add up, and a missing month | Both are named with the reason; the others can be confirmed | The gap is not mentioned | ledger: only a statement that adds up |
 | 11.21, 11.23 | R-197 | One line of a confirmed statement is corrected | Only this line waits again; both versions are kept | All lines wait, or the new amount counts at once | ledger: a reading is corrected |
 | 11.22 | R-197 | Statements accepted before the update | They stay accepted, are marked so, and every balance is the same | A balance changes | ledger: goes back |
-| 12.20 to 12.22 | R-178 | An entry of the CPA before and after a ledger report that holds it; one for tax only; one with another amount or twice; an equal row or change that was there before the entry | Counted once; the tax entry in Schedule 1 only; a person is asked and the papers wait | Counted twice or left out, or the system chooses | ledger: an entry of the CPA; a row that was in the ledger; a balance that moved |
+| 12.20 to 12.22 | R-178 | An entry of the CPA before and after a ledger report that holds it; one for tax only; one with another amount or twice; an equal row or change that was there before the entry; the entry, the booking, both reports and the answer of a person in every order | Counted once: 95,000 before, while a person is asked, and after; the tax entry in Schedule 1 only; a person is asked and the papers wait | Counted twice or left out, or the system chooses | ledger: an entry of the CPA; a row that was in the ledger; a balance that moved; after "not in the ledger"; the row a person rejected; the reference settles; verified by the comparison; in every order |
 | 8.12 | R-073 | Adjusting entries for a year that was filed before | Accepted; the lines of the filed return stay | Refused because the year is filed | ledger: an entry of the CPA; year: a filed year takes |
 | 8.13 | R-074 | A report over a closed and an open year | The open days are taken, the rest is listed | The whole report is refused | ledger: a report over |
 | 15.6 (data) | R-103 | The class of a line or the account of an entry is changed | Old and new value, person, time and reason | The old value is lost | `tests/test_wp05_classify.py`; ledger: an entry balances |
@@ -186,6 +196,7 @@ These changes go live with steps 2, 4 and 5 (go-live 1), not alone.
 4. The administrator sets the mark "Development and test company".
 5. Paste `agent/k4/desk.js` (version `k4-desk-5`) in Apps Script. Until then the output folders in Drive keep their old names.
 6. Compare the number of records and the sums of each company before and after.
+7. For last year's entries of the CPA: import the general ledger of the whole year together with the trial balance, before the entries are recorded, and answer the question for each entry (limits 38 and 39).
 
 Rollback: each migration goes back while nothing of its kind was recorded: 0052 until a kind of installation, a CPA, a change of the holder, a suspension, a permission or a mark is recorded; 0050 until a review is recorded or two sent years end in one calendar year; 0049 until a person confirmed a line, changed an account or wrote an entry. Afterwards the way back is the retained database branch.
 
@@ -213,7 +224,7 @@ Rollback: each migration goes back while nothing of its kind was recorded: 0052 
 12. Slips of a calendar year that lie in a renamed folder go with it; files already written keep their names, and copies in the client's `99-From-CPA` stay. The Inbox keeps its folder names, one for each calendar year in which a fiscal year begins.
 13. A recorded T2 or GST/HST return for days that are no recorded year keeps its number. Home-office settings keep their own days.
 14. Open decision cards that name a year by its old number are declined by the update, and by its reverse.
-15. Gaps in the coverage, the opening baseline and differences of the ledger check do not block "Reviewed".
+15. Three things do not block "Reviewed", they are only listed: an expected document that is missing and is no statement (a list of open invoices, the CPA's papers of the year before), an opening baseline that was never compared, and differences of the ledger check. A missing bank or card statement does block it, because the reconciliation of its account is not complete; so do an unfinished reconciliation, a difference in the opening balances that was found, a problem with an invoice and a missing trial balance. The reconciliation is asked for the accounts in the accepted settings of the company; an account that is not there is not missed.
 16. In a closed year the register page shows the entries as at the closing; what came back from the CRA is shown in its newest state.
 17. The filed lines are those of the register (tax lines with the basis "filed"); without them the answer says that none is recorded.
 18. An archive is made of a year that is closed.
@@ -245,4 +256,9 @@ Rollback: each migration goes back while nothing of its kind was recorded: 0052 
 35. Step 5: a change in a year that is reviewed but not filed asks for no reason. The change itself is logged with person and time.
 36. Step 6: after a hand-over the former holder, who stays an owner, can still end the access of a person they had added (`person_end`). No data are deleted, and the present holder can add the person again.
 37. Step 4: the setting for the name of a year (F-055) still speaks of the year in which it ends. Where two years end in one calendar year, a report without a year may be attached to the year that begins in that number; it keeps its file and its amounts.
-38. Where no general ledger is on file, a change of the trial balance counts as the entry of the CPA when it is exactly these amounts on all its accounts and comes with the first report after the entry. That a different booking did this between the two reports cannot be seen there. The entry list shows it as "In the ledger", and a person can change it.
+38. (Rule changed after round 2.) A trial balance shows no entries. That its balances moved by exactly the amounts of the entry is therefore a question and no longer an answer; the figure is the same before, during and after it (12.20). The price is more questions: each entry that the accountant enters without its reference is asked once, and again when the balances of its accounts move and no general ledger shows by which rows. Between the reading of a general ledger and of its trial balance an entry can be "To be clarified" for that time.
+
+**From the independent review, round 2 (2026-12-26)**
+
+39. An entry that was in the ledger before it was recorded here is found only if something on file shows it: a general ledger with a like row (the same amounts on any day, or the same day on both accounts), or two trial balances that differ by exactly its amounts. With one trial balance and no general ledger, or when it was booked with another amount and on another day, nothing shows it, and it is added a second time. Section 8 therefore asks for the general ledger of the year before the entries are recorded, and the list of the entries of last year is compared once by a person.
+40. Step 7: in a year that is carried from an outside year into own books, an entry that is still "To be clarified" for the general ledger is not in the opening balances, and no message says so (`tfai_book_row`). An answer about the trial balance does not cover the general ledger. No year is kept here before step 7.

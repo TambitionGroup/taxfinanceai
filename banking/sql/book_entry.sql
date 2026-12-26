@@ -110,17 +110,18 @@ END
 $fn$;
 
 -- ---------------------------------------------------------------------------- 3. the one place that reads the books
--- the rows of the outside ledger that count: for a day and an account the newest report that covers both
-CREATE FUNCTION public.tfai_book_wave(p_company uuid, p_from date, p_to date)
+-- the rows of the outside ledger that count: for a day and an account the newest report that covers both. With p_seq: as they stood when that report was the newest; with p_keys: of these accounts
+CREATE FUNCTION public.tfai_book_wave(p_company uuid, p_from date, p_to date, p_seq bigint, p_keys text[])
   RETURNS TABLE (report_id uuid, seq bigint, source_id uuid, source_row integer, entry_date date, account text, description text, debit bigint, credit bigint, ord bigint)
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
   WITH r AS MATERIALIZED (SELECT x.id, x.seq, x.source_id, upper(btrim(x.account_code)) AS account, coalesce(x.coverage_from, x.coverage_to, x.as_of) AS d1, coalesce(x.coverage_to, x.as_of) AS d2, x.imported_at
-                            FROM public.tfai_ledger_report x WHERE x.company_id = p_company AND x.kind = 'GL_DETAIL' AND coalesce(x.coverage_from, x.coverage_to, x.as_of) <= p_to AND coalesce(x.coverage_to, x.as_of) >= p_from)
+                            FROM public.tfai_ledger_report x WHERE x.company_id = p_company AND x.kind = 'GL_DETAIL' AND coalesce(x.coverage_from, x.coverage_to, x.as_of) <= p_to AND coalesce(x.coverage_to, x.as_of) >= p_from
+                             AND (p_seq IS NULL OR x.seq <= p_seq))
   SELECT r.id, r.seq::bigint, r.source_id, l.source_row, l.entry_date, btrim(l.account_code), btrim(l.description), l.debit_minor, l.credit_minor, row_number() OVER (ORDER BY r.seq, l.line_no)
     FROM r JOIN public.tfai_ledger_detail_line l ON l.company_id = p_company AND l.report_id = r.id
-   WHERE l.entry_date BETWEEN p_from AND p_to
+   WHERE l.entry_date BETWEEN p_from AND p_to AND (p_keys IS NULL OR lower(btrim(l.account_code)) = ANY (p_keys))
      AND NOT EXISTS (SELECT 1 FROM r n WHERE n.seq > r.seq AND l.entry_date BETWEEN n.d1 AND n.d2 AND (n.account IS NULL OR n.account = upper(btrim(l.account_code))))
 $fn$;
 
@@ -133,11 +134,17 @@ AS $fn$
                           ORDER BY lower(btrim(m.account_code)) = lower(btrim(p_account)) DESC, m.line_no LIMIT 1), btrim(p_account)))
 $fn$;
 
--- Does this report of the ledger already hold this entry of the CPA? The answer decides whether the entry is added to the balances, so that it counts once, before and after
--- somebody entered it in the ledger (100,000 less 5,000 is 95,000 both times). In the order of their weight: the reference of the correction found by the comparison of the ledger;
--- the decision of a person; the rows of the general ledger by account, day and amount; the change of the trial balance from one report of that day to the next. What fits only in part, twice, or
--- with nothing to compare it to is UNCLEAR: a person decides, and the papers of the year wait. An equal row or an equal change counts as the entry by itself only when it came after the entry was
--- recorded: what the ledger held before may be another booking, so it is a proposal that a person confirms.
+-- Does this report of the ledger already hold this entry of the CPA? The answer decides whether the entry is added to the balances, so that it counts once, before and after somebody entered it in
+-- the ledger (100,000 less 5,000 is 95,000 both times). For a kind of report (trial balance, general ledger) an entry is in one of three states:
+--   NOT_IN_LEDGER  it is added. So it is when it is recorded, unless something on file then already looks like it, and when a person says so.
+--   IN_LEDGER      it is not added. Only two things lead here: the reference of its correction on new rows with exactly its accounts, day and amounts, in a report that holds these rows; or a person.
+--   UNCLEAR        a question to a person. It is not added, and the papers of the year wait.
+-- NOT_IN_LEDGER and IN_LEDGER hold from the recording of the entry or the answer of the person until something on the accounts of the entry changes that can change them, and then it is UNCLEAR:
+--   a balance moved, and no general ledger shows the rows it moved by;
+--   while it is not in the ledger: any new row, whatever its amount and day, for it may be the entry;
+--   while it is in the ledger: any row that is gone, for it may have been the entry, and new rows that look like the entry or carry its reference, for it may be there twice.
+-- Nothing is guessed from a likeness. An answer covers all reports on file when it was given, and only the kind of report it was given about: what a person said about a trial balance stays while
+-- the balances on these accounts stay, whatever a general ledger shows that was read later.
 CREATE FUNCTION public.tfai_adjustment_place(p_company uuid, a public.tfai_cpa_adjustment, p_report uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -146,94 +153,115 @@ DECLARE
   v_state text := public.tfai_cpa_adjustment_state_of(a);
   r public.tfai_ledger_report;
   per public.tfai_fiscal_period;
+  v_tb boolean;
+  v_to date;  -- the last day the report can hold
   v_place text;
-  v_own boolean;  -- the decision is about this report
-  v_known timestamptz := a.created_at;  -- the rows of the reports up to here are not the booking of this entry by themselves
-  v_no boolean := false;  -- the newest decision says that the ledger did not hold the entry
-  v_token text;
+  v_person boolean;
+  v_seq bigint;  -- the newest report on file when the state was set: what came later is new
+  v_mark text;
   v_keys text[];
-  v_gl bigint;  -- the oldest of the newest reports that cover the day of the entry, one per account of the entry; none: NULL
-  v_gl_at timestamptz;
-  q record;
-  t record;
-  v_rows text;  -- what the general ledger says: IN, NONE, or why it is not clear
-  v_sums text;  -- what the trial balances of that day say: IN, OUT, or why it is not clear; nothing to compare: NULL
-  v_early boolean := false;  -- the balances moved by exactly these amounts before the entry was recorded
+  v_had boolean;  -- a general ledger with the day of the entry was on file then, for each of its accounts
+  v_has boolean;  -- and is on file now
+  g record;
+  b record;
+  v_old boolean := false;
+  v_why text;
 BEGIN
   IF a.kind = 'TAX_ONLY' THEN RETURN '{"place": "TAX_ONLY", "basis": "KIND"}'; END IF;
-  IF v_state = 'VERIFIED_IN_LEDGER' THEN RETURN '{"place": "IN_LEDGER", "basis": "REFERENCE"}'; END IF;
-  IF v_state <> 'IDENTIFIED' THEN RETURN jsonb_build_object('place', 'NONE', 'basis', v_state); END IF;
+  IF v_state NOT IN ('IDENTIFIED', 'VERIFIED_IN_LEDGER') THEN RETURN jsonb_build_object('place', 'NONE', 'basis', v_state); END IF;
   SELECT * INTO r FROM public.tfai_ledger_report x WHERE x.company_id = p_company AND x.id = p_report;
   IF NOT FOUND THEN RETURN '{"place": "NOT_IN_LEDGER", "basis": "NO_REPORT"}'; END IF;
-  -- a decision holds for its report; what was found in the ledger once stays there in the reports after it, until a person says otherwise about a newer one
-  SELECT d.place, d.report_id = r.id INTO v_place, v_own FROM public.tfai_adjustment_place d JOIN public.tfai_ledger_report x ON x.company_id = d.company_id AND x.id = d.report_id
-   WHERE d.company_id = p_company AND d.adjustment_id = a.id AND x.seq <= r.seq
-     AND NOT EXISTS (SELECT 1 FROM public.tfai_adjustment_place n WHERE n.company_id = d.company_id AND n.adjustment_id = d.adjustment_id AND n.report_id = d.report_id AND n.version_no > d.version_no)
-   ORDER BY x.seq DESC LIMIT 1;
-  IF v_own OR v_place = 'IN_LEDGER' THEN RETURN jsonb_build_object('place', v_place, 'basis', 'PERSON'); END IF;
-  -- "not in the ledger" also answers what the equal rows up to that report are: another booking. Only a row that comes after them raises the question again
-  SELECT d.place = 'NOT_IN_LEDGER', CASE WHEN d.place = 'NOT_IN_LEDGER' THEN greatest(a.created_at, x.imported_at) ELSE a.created_at END INTO v_no, v_known
-    FROM public.tfai_adjustment_place d JOIN public.tfai_ledger_report x ON x.company_id = d.company_id AND x.id = d.report_id WHERE d.company_id = p_company AND d.adjustment_id = a.id
-     AND NOT EXISTS (SELECT 1 FROM public.tfai_adjustment_place n WHERE n.company_id = d.company_id AND n.adjustment_id = d.adjustment_id AND n.report_id = d.report_id AND n.version_no > d.version_no)
-   ORDER BY x.seq DESC LIMIT 1;
-  v_no := coalesce(v_no, false);
-  v_known := coalesce(v_known, a.created_at);
+  v_tb := r.kind = 'TRIAL_BALANCE';
   SELECT * INTO per FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.id = a.period_id;
-  SELECT c.token INTO v_token FROM public.tfai_ledger_change_request c WHERE c.company_id = p_company AND c.id = a.change_request_id;
+  v_to := CASE WHEN v_tb THEN r.as_of ELSE per.end_date END;
+  -- the state and since when: the newest answer of a person about this kind of report, or the recording of the entry
+  SELECT d.place, true, n.seq INTO v_place, v_person, v_seq FROM public.tfai_adjustment_place d
+    JOIN public.tfai_ledger_report x ON x.company_id = d.company_id AND x.id = d.report_id JOIN public.tfai_ledger_report n ON n.company_id = d.company_id AND n.id = d.last_report_id
+   WHERE d.company_id = p_company AND d.adjustment_id = a.id AND x.kind = r.kind ORDER BY d.version_no DESC LIMIT 1;
+  IF NOT FOUND THEN
+    v_place := 'NOT_IN_LEDGER';
+    v_person := false;
+    SELECT coalesce(max(x.seq), 0) INTO v_seq FROM public.tfai_ledger_report x WHERE x.company_id = p_company AND x.imported_at <= a.created_at;
+  END IF;
+  SELECT '(^|[^A-Za-z0-9_-])' || c.token || '($|[^A-Za-z0-9_-])' INTO v_mark FROM public.tfai_ledger_change_request c WHERE c.company_id = p_company AND c.id = a.change_request_id;
   SELECT array_agg(DISTINCT public.tfai_book_account_key(p_company, l ->> 'account')) INTO v_keys FROM jsonb_array_elements(a.lines) l;
-  SELECT CASE WHEN bool_and(z.seq IS NOT NULL) THEN min(z.seq) END, min(z.at) INTO v_gl, v_gl_at FROM unnest(v_keys) k LEFT JOIN LATERAL (
-    SELECT x.seq, x.imported_at AS at FROM public.tfai_ledger_report x WHERE x.company_id = p_company AND x.kind = 'GL_DETAIL' AND a.entry_date BETWEEN coalesce(x.coverage_from, x.coverage_to, x.as_of) AND coalesce(x.coverage_to, x.as_of)
-       AND (x.account_code IS NULL OR lower(btrim(x.account_code)) = k) ORDER BY x.seq DESC LIMIT 1) z ON true;
-  IF v_gl IS NOT NULL THEN
-    WITH g AS MATERIALIZED (SELECT lower(w.account) AS k, w.entry_date, w.debit, w.credit, v_token IS NOT NULL AND position(v_token IN w.description) > 0 AS marked
-                              FROM public.tfai_book_wave(p_company, per.start_date, per.end_date) w WHERE lower(w.account) = ANY (v_keys)),
-    l AS (SELECT public.tfai_book_account_key(p_company, x ->> 'account') AS k, (x ->> 'debit_minor')::bigint AS debit, (x ->> 'credit_minor')::bigint AS credit, count(*) AS n FROM jsonb_array_elements(a.lines) x GROUP BY 1, 2, 3),
-    h AS (SELECT l.k, l.debit, (SELECT count(*) FROM g WHERE g.k = l.k AND g.entry_date = a.entry_date AND (g.debit, g.credit) = (l.debit, l.credit)) / l.n AS same,
-                 (SELECT count(*) FROM g WHERE g.k = l.k AND (g.debit, g.credit) = (l.debit, l.credit)) / l.n AS any_day,
-                 (SELECT count(*) FROM g WHERE g.k = l.k AND g.entry_date = a.entry_date AND (g.debit > 0) = (l.debit > 0)) / l.n AS side,
-                 -- how many of the equal rows the report before did not have; no report of that day before: NULL
-                 (SELECT ((SELECT count(*) FROM g WHERE g.k = l.k AND g.entry_date = a.entry_date AND (g.debit, g.credit) = (l.debit, l.credit)) - (SELECT count(*) FROM public.tfai_ledger_detail_line b
-                            WHERE b.company_id = p_company AND b.report_id = o.id AND b.entry_date = a.entry_date AND lower(btrim(b.account_code)) = l.k AND (b.debit_minor, b.credit_minor) = (l.debit, l.credit))) / l.n
-                    FROM public.tfai_ledger_report o WHERE o.company_id = p_company AND o.kind = 'GL_DETAIL' AND a.entry_date BETWEEN coalesce(o.coverage_from, o.coverage_to, o.as_of) AND coalesce(o.coverage_to, o.as_of)
-                     AND (o.account_code IS NULL OR lower(btrim(o.account_code)) = l.k) AND o.imported_at <= v_known ORDER BY o.seq DESC LIMIT 1) AS added FROM l)
-    SELECT min(h.same) AS same, max(h.same) AS some, min(h.any_day) AS any_day, min(h.side) AS side, min(h.added) AS added, bool_and(h.added IS NOT NULL) AS known, (SELECT count(*) FROM g WHERE g.marked) AS marked,
-           (SELECT count(*) FROM g WHERE g.marked AND g.entry_date = a.entry_date AND EXISTS (SELECT 1 FROM l WHERE (l.k, l.debit, l.credit) = (g.k, g.debit, g.credit))) AS fits INTO q FROM h;
-    v_rows := CASE WHEN q.marked > 0 AND q.fits = q.marked AND q.same >= 1 THEN 'IN' WHEN q.marked > 0 THEN 'AMOUNT_DIFFERS' WHEN q.same >= 1 AND q.known AND q.added < 1 AND v_no THEN 'NONE'
-                   WHEN q.same > 1 THEN 'TWICE' WHEN q.same = 1 AND q.known AND q.added >= 1 THEN 'IN' WHEN q.same = 1 AND q.added < 1 THEN 'ROW_OLDER' WHEN q.same = 1 THEN 'ROW_AGE_UNKNOWN'
-                   WHEN q.some >= 1 THEN 'PART' WHEN q.any_day >= 1 THEN 'OTHER_DAY' WHEN q.side >= 1 THEN 'AMOUNT_DIFFERS' ELSE 'NONE' END;
+  SELECT bool_and(z.had), bool_and(z.has) INTO v_had, v_has FROM unnest(v_keys) k CROSS JOIN LATERAL (SELECT coalesce(bool_or(x.seq <= v_seq), false) AS had, count(*) > 0 AS has FROM public.tfai_ledger_report x
+    WHERE x.company_id = p_company AND x.kind = 'GL_DETAIL' AND a.entry_date BETWEEN coalesce(x.coverage_from, x.coverage_to, x.as_of) AND coalesce(x.coverage_to, x.as_of) AND (x.account_code IS NULL OR lower(btrim(x.account_code)) = k)) z;
+  -- the rows on the accounts of the entry, then and now, against its lines. What looks like it is sought among the rows of then; with none of then on file, among those of now
+  WITH l AS MATERIALIZED (SELECT public.tfai_book_account_key(p_company, x ->> 'account') AS k, (x ->> 'debit_minor')::bigint AS debit, (x ->> 'credit_minor')::bigint AS credit, count(*) AS n FROM jsonb_array_elements(a.lines) x GROUP BY 1, 2, 3),
+  w AS MATERIALIZED (
+    SELECT z.now, z.now <> v_had AS seen, lower(x.account) AS k, x.entry_date AS day, x.debit, x.credit, coalesce(x.description ~ v_mark, false) AS marked, regexp_count(x.description, 'TFAI-[A-Z]{8}') = 1 AS alone
+      FROM (VALUES (true, NULL::bigint), (false, v_seq)) z (now, seq) CROSS JOIN LATERAL public.tfai_book_wave(p_company, per.start_date, v_to, z.seq, v_keys) x WHERE CASE WHEN z.now THEN v_has ELSE v_had END),
+  h AS (SELECT l.n, q.* FROM l CROSS JOIN LATERAL (
+          SELECT count(*) FILTER (WHERE w.now AND e.same) AS is_now, count(*) FILTER (WHERE NOT w.now AND e.same) AS was, count(*) FILTER (WHERE w.now AND e.same AND w.marked AND w.alone) AS marked,
+                 count(*) FILTER (WHERE w.seen AND e.same) AS same, count(*) FILTER (WHERE w.seen AND e.amount) AS any_day, count(*) FILTER (WHERE w.seen AND w.day = a.entry_date AND (w.debit > 0) = (l.debit > 0)) AS side
+            FROM w CROSS JOIN LATERAL (SELECT (w.debit, w.credit) = (l.debit, l.credit) AS amount, w.day = a.entry_date AND (w.debit, w.credit) = (l.debit, l.credit) AS same) e WHERE w.k = l.k) q),
+  c AS (SELECT w.k, w.day, w.debit, w.credit, count(*) FILTER (WHERE w.now) - count(*) FILTER (WHERE NOT w.now) AS more, count(*) FILTER (WHERE w.now AND w.marked) - count(*) FILTER (WHERE NOT w.now AND w.marked) AS marks FROM w GROUP BY 1, 2, 3, 4)
+  SELECT CASE WHEN bool_and(h.same >= h.n) THEN 'ROW_OLDER' WHEN bool_or(h.same > 0) THEN 'PART' WHEN bool_and(h.any_day >= h.n) THEN 'OTHER_DAY' WHEN bool_and(h.side > 0) THEN 'AMOUNT_DIFFERS' END AS looks,
+         bool_and(h.any_day = h.n) AS one,
+         -- the reference: new, on no row but its own, and exactly one new set of rows
+         (SELECT count(*) FROM w WHERE w.now AND w.marked) AS marks, NOT EXISTS (SELECT 1 FROM w WHERE NOT w.now AND w.marked) AND (SELECT count(*) FROM w WHERE w.now AND w.marked) BETWEEN 1 AND sum(h.marked)
+           AND bool_and(h.marked <= h.n AND h.is_now - h.was = h.n) AS fits,
+         EXISTS (SELECT 1 FROM c WHERE c.marks > greatest(c.more, 0)) AS marked_old, EXISTS (SELECT 1 FROM c WHERE c.more <> 0) AS changed,
+         CASE v_place WHEN 'IN_LEDGER' THEN EXISTS (SELECT 1 FROM c WHERE c.more < 0 OR (c.more > 0 AND c.marks > 0)) OR bool_and(h.is_now > h.was) ELSE EXISTS (SELECT 1 FROM c WHERE c.more > 0) END AS concerns,
+         (SELECT jsonb_object_agg(z.k, z.moved) FROM (SELECT w.k, sum(CASE WHEN w.now THEN w.debit - w.credit ELSE w.credit - w.debit END) AS moved FROM w GROUP BY 1) z) AS booked INTO g FROM h;
+  SELECT false AS known, false AS moved, false AS by_entry, false AS by_rows INTO b;
+  IF v_tb THEN
+    -- what the accounts of the entry moved since the trial balance of the same day that was the newest then; and what the rows of the general ledger moved
+    WITH l AS MATERIALIZED (SELECT public.tfai_book_account_key(p_company, x ->> 'account') AS k, sum((x ->> 'debit_minor')::bigint - (x ->> 'credit_minor')::bigint) AS want FROM jsonb_array_elements(a.lines) x GROUP BY 1),
+    t AS MATERIALIZED (SELECT x.id, x.seq FROM public.tfai_ledger_report x WHERE x.company_id = p_company AND x.kind = 'TRIAL_BALANCE' AND x.as_of = r.as_of AND x.seq <= greatest(v_seq, r.seq)),
+    s AS MATERIALIZED (SELECT t.seq, l.k, l.want, count(y.k) AS lines, coalesce(sum(y.amount), 0) AS amount FROM t CROSS JOIN l
+                         LEFT JOIN LATERAL (SELECT l.k, z.debit_minor - z.credit_minor AS amount FROM public.tfai_ledger_report_line z WHERE z.company_id = p_company AND z.report_id = t.id AND lower(btrim(z.account_code)) = l.k) y ON true GROUP BY 1, 2, 3),
+    q AS (SELECT l.want, n.amount - o.amount AS moved, n.lines + o.lines AS lines, coalesce((g.booked ->> l.k)::bigint, 0) AS booked
+            FROM l LEFT JOIN s n ON n.k = l.k AND n.seq = r.seq LEFT JOIN s o ON o.k = l.k AND o.seq = (SELECT max(t.seq) FROM t WHERE t.seq <= v_seq))
+    SELECT coalesce(bool_and(q.moved IS NOT NULL) AND bool_or(q.lines > 0), false) AS known, coalesce(bool_or(q.moved <> 0), false) AS moved, coalesce(bool_and(q.moved = q.want), false) AS by_entry, v_had AND v_has AND coalesce(bool_and(q.moved = q.booked), false) AS by_rows
+      INTO b FROM q;
+    IF NOT v_person THEN  -- before the entry was recorded the balances already moved by exactly its amounts, and not back
+      SELECT count(*) FILTER (WHERE z.there) > count(*) FILTER (WHERE z.back) INTO v_old FROM (
+        SELECT y.seq, bool_and(y.moved = y.want) AS there, bool_and(y.moved = -y.want) AS back FROM (
+          SELECT x.seq, k.want, m.amount - lag(m.amount) OVER (PARTITION BY k.k ORDER BY x.seq) AS moved FROM public.tfai_ledger_report x
+           CROSS JOIN (SELECT public.tfai_book_account_key(p_company, l ->> 'account') AS k, sum((l ->> 'debit_minor')::bigint - (l ->> 'credit_minor')::bigint) AS want FROM jsonb_array_elements(a.lines) l GROUP BY 1) k
+           CROSS JOIN LATERAL (SELECT coalesce(sum(z.debit_minor - z.credit_minor), 0) AS amount FROM public.tfai_ledger_report_line z WHERE z.company_id = p_company AND z.report_id = x.id AND lower(btrim(z.account_code)) = k.k) m
+           WHERE x.company_id = p_company AND x.kind = 'TRIAL_BALANCE' AND x.as_of = r.as_of AND x.seq <= v_seq) y GROUP BY y.seq) z;
+    END IF;
   END IF;
-  IF r.kind = 'TRIAL_BALANCE' THEN  -- the reports of that day one after the other: what the accounts of the entry moved from each to the next
-    FOR t IN SELECT z.seq, z.imported_at, z.place, bool_or(z.moved IS NULL) AS first, bool_and(z.moved = 0) AS none_moved, bool_and(z.moved = z.want) AS all_in, bool_and(z.moved = -z.want) AS all_out FROM (
-        SELECT x.seq, x.imported_at, d.place, k.want, y.amount - lag(y.amount) OVER (PARTITION BY k.k ORDER BY x.seq) AS moved
-          FROM public.tfai_ledger_report x
-         CROSS JOIN (SELECT public.tfai_book_account_key(p_company, l ->> 'account') AS k, sum((l ->> 'debit_minor')::bigint - (l ->> 'credit_minor')::bigint) AS want FROM jsonb_array_elements(a.lines) l GROUP BY 1) k
-         CROSS JOIN LATERAL (SELECT coalesce(sum(b.debit_minor - b.credit_minor), 0) AS amount FROM public.tfai_ledger_report_line b WHERE b.company_id = p_company AND b.report_id = x.id AND lower(btrim(b.account_code)) = k.k) y
-          LEFT JOIN LATERAL (SELECT n.place FROM public.tfai_adjustment_place n WHERE n.company_id = p_company AND n.adjustment_id = a.id AND n.report_id = x.id ORDER BY n.version_no DESC LIMIT 1) d ON true
-         WHERE x.company_id = p_company AND x.kind = 'TRIAL_BALANCE' AND x.as_of = r.as_of AND x.seq <= r.seq) z GROUP BY z.seq, z.imported_at, z.place ORDER BY z.seq LOOP
-      v_sums := CASE WHEN t.place IS NOT NULL THEN CASE t.place WHEN 'IN_LEDGER' THEN 'IN' ELSE 'OUT' END
-                     WHEN t.first THEN CASE WHEN t.imported_at <= a.created_at THEN 'OUT' END
-                     WHEN t.none_moved THEN v_sums
-                     WHEN t.all_in THEN CASE WHEN v_sums IN ('IN', 'TWICE', 'BALANCE_OLDER') THEN 'TWICE' WHEN t.imported_at <= a.created_at THEN 'BALANCE_OLDER' ELSE 'IN' END
-                     WHEN t.all_out THEN CASE WHEN v_sums = 'TWICE' AND v_early THEN 'BALANCE_OLDER' WHEN v_sums = 'TWICE' THEN 'IN' ELSE 'OUT' END
-                     WHEN t.imported_at <= a.created_at THEN v_sums  -- the work on the books before the CPA gave the entry
-                     ELSE 'BALANCE_CHANGED' END;
-      v_early := coalesce(v_sums = 'BALANCE_OLDER' OR (v_early AND v_sums = 'TWICE'), false);
-    END LOOP;
+  -- the reference settles it by itself. For a trial balance its balances must show that it holds these rows: they moved as the rows did, or by exactly the entry where no rows of before can be compared
+  IF v_place = 'NOT_IN_LEDGER' AND (
+       (NOT v_tb AND g.fits)
+    OR (v_tb AND b.known AND CASE WHEN g.fits THEN CASE WHEN v_had THEN b.by_rows ELSE b.by_entry AND g.one END
+                                  WHEN v_state = 'VERIFIED_IN_LEDGER' AND g.marks = 0 AND NOT (v_had AND g.changed) THEN b.by_entry END)) THEN  -- found by the comparison of two exports of the ledger
+    RETURN '{"place": "IN_LEDGER", "basis": "REFERENCE"}';
   END IF;
-  RETURN CASE
-    WHEN v_rows NOT IN ('IN', 'NONE', 'ROW_AGE_UNKNOWN') THEN jsonb_build_object('place', 'UNCLEAR', 'basis', 'GENERAL_LEDGER', 'why', v_rows)
-    WHEN v_sums = 'IN' THEN '{"place": "IN_LEDGER", "basis": "TRIAL_BALANCE"}'
-    WHEN v_rows = 'ROW_AGE_UNKNOWN' THEN '{"place": "UNCLEAR", "basis": "GENERAL_LEDGER", "why": "ROW_AGE_UNKNOWN"}'
-    WHEN v_rows = 'IN' AND (r.kind <> 'TRIAL_BALANCE' OR r.seq > v_gl OR r.imported_at > v_gl_at - interval '1 day') THEN '{"place": "IN_LEDGER", "basis": "GENERAL_LEDGER"}'  -- reports of one day are one batch
-    WHEN v_rows = 'IN' THEN '{"place": "UNCLEAR", "basis": "TRIAL_BALANCE", "why": "REPORT_OLDER"}'
-    WHEN v_rows = 'NONE' AND (r.kind <> 'TRIAL_BALANCE' OR v_gl > r.seq OR v_gl_at > r.imported_at - interval '1 day') THEN '{"place": "NOT_IN_LEDGER", "basis": "GENERAL_LEDGER"}'
-    WHEN v_sums = 'OUT' OR (v_sums IS NULL AND v_rows = 'NONE') THEN '{"place": "NOT_IN_LEDGER", "basis": "TRIAL_BALANCE"}'
-    WHEN v_sums IS NOT NULL THEN jsonb_build_object('place', 'UNCLEAR', 'basis', 'TRIAL_BALANCE', 'why', v_sums)
-    ELSE '{"place": "UNCLEAR", "basis": "TRIAL_BALANCE", "why": "NOTHING_TO_COMPARE"}' END::jsonb;
+  v_why := CASE
+    WHEN NOT v_person AND g.looks IS NOT NULL THEN CASE WHEN v_had THEN g.looks ELSE 'ROW_AGE_UNKNOWN' END
+    WHEN v_old THEN 'BALANCE_OLDER'
+    WHEN v_place = 'NOT_IN_LEDGER' AND v_had AND g.marked_old THEN 'REFERENCE_DIFFERS'  -- the reference now stands on a row that was there before
+    WHEN NOT v_tb THEN CASE WHEN v_had AND v_has THEN CASE WHEN NOT g.concerns THEN NULL WHEN g.marks > 0 THEN 'REFERENCE_DIFFERS' ELSE 'ROWS_CHANGED' END
+                            WHEN v_person AND r.seq <= v_seq THEN NULL ELSE 'NOTHING_TO_COMPARE' END
+    WHEN r.seq > v_seq AND NOT b.known THEN 'NOTHING_TO_COMPARE'
+    WHEN r.seq > v_seq AND b.moved THEN CASE WHEN b.by_rows AND NOT g.concerns THEN NULL WHEN g.marks > 0 THEN 'REFERENCE_DIFFERS' ELSE 'BALANCE_CHANGED' END
+    -- the balances are the same, but the general ledger shows new rows. Rows with the reference are younger than the trial balance the entry was recorded beside; of others nobody knows. After the answer of
+    -- a person only rows that cancel each other can be in a trial balance that did not move
+    WHEN v_had AND g.concerns AND CASE WHEN v_person THEN r.seq > v_seq AND b.by_rows ELSE NOT g.fits END THEN CASE WHEN g.marks > 0 THEN 'REFERENCE_DIFFERS' ELSE 'ROWS_CHANGED' END END;
+  IF v_why IS NOT NULL THEN
+    RETURN jsonb_build_object('place', 'UNCLEAR', 'basis', CASE WHEN v_why IN ('BALANCE_OLDER', 'BALANCE_CHANGED') OR (v_tb AND v_why = 'NOTHING_TO_COMPARE') THEN 'TRIAL_BALANCE' ELSE 'GENERAL_LEDGER' END, 'why', v_why);
+  END IF;
+  RETURN jsonb_build_object('place', v_place, 'basis', CASE WHEN v_person THEN 'PERSON' ELSE 'UNCHANGED' END);
+END
+$fn$;
+-- the report a question about an entry of the CPA is asked about: the newest of its kind that can hold the entry
+CREATE FUNCTION public.tfai_adjustment_report(p_company uuid, a public.tfai_cpa_adjustment, p_kind text) RETURNS uuid
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+BEGIN
+  RETURN CASE p_kind WHEN 'TRIAL_BALANCE' THEN (SELECT public.tfai_year_tb(p_company, f) FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.id = a.period_id)
+    WHEN 'GL_DETAIL' THEN (SELECT r.id FROM public.tfai_ledger_report r WHERE r.company_id = p_company AND r.kind = 'GL_DETAIL' AND a.entry_date BETWEEN coalesce(r.coverage_from, r.coverage_to, r.as_of) AND coalesce(r.coverage_to, r.as_of)
+                            ORDER BY r.seq DESC LIMIT 1) END;
 END
 $fn$;
 
--- a person says whether the report holds the entry
+-- a person says whether the report holds the entry. The answer is kept with the newest report on file: it covers what was there, and what comes later is looked at again
 CREATE FUNCTION public.tfai_adjustment_place_set_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -242,9 +270,9 @@ DECLARE
   a public.tfai_cpa_adjustment;
   per public.tfai_fiscal_period;
   v_report uuid := public.tfai_uuid(p ->> 'report_id');
+  v_kind text;
   v_reason text;
   v_was jsonb;
-  v_no int;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   v_reason := public.tfai_note_text(p, 'reason', 400);
@@ -252,19 +280,21 @@ BEGIN
   IF coalesce(p ->> 'place', '') NOT IN ('IN_LEDGER', 'NOT_IN_LEDGER') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "place"}'); END IF;
   SELECT * INTO a FROM public.tfai_cpa_adjustment x WHERE x.company_id = p_company AND x.id = public.tfai_uuid(p ->> 'adjustment_id');
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01', DETAIL = '{"field": "adjustment_id"}'; END IF;
-  PERFORM 1 FROM public.tfai_ledger_report r WHERE r.company_id = p_company AND r.id = v_report AND r.kind IN ('TRIAL_BALANCE', 'GL_DETAIL');
+  SELECT r.kind INTO v_kind FROM public.tfai_ledger_report r WHERE r.company_id = p_company AND r.id = v_report AND r.kind IN ('TRIAL_BALANCE', 'GL_DETAIL');
   IF NOT FOUND THEN RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01', DETAIL = '{"field": "report_id"}'; END IF;
-  IF a.kind <> 'BOOK' OR public.tfai_cpa_adjustment_state_of(a) <> 'IDENTIFIED' THEN RAISE EXCEPTION 'E-STATE-TRANSITION' USING ERRCODE = 'TFA01'; END IF;
+  IF a.kind <> 'BOOK' OR public.tfai_cpa_adjustment_state_of(a) NOT IN ('IDENTIFIED', 'VERIFIED_IN_LEDGER') THEN RAISE EXCEPTION 'E-STATE-TRANSITION' USING ERRCODE = 'TFA01'; END IF;
   SELECT * INTO per FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.id = a.period_id;
   IF public.tfai_year_locked(p_company, per.end_date) IS NOT NULL THEN
     RAISE EXCEPTION 'E-YEAR-LOCKED' USING ERRCODE = 'TFA01', DETAIL = jsonb_build_object('period_end', per.end_date)::text;
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-book:' || p_company, 0));
+  -- a newer report came in between: what the person looked at is no longer what is on file
+  IF v_report IS DISTINCT FROM public.tfai_adjustment_report(p_company, a, v_kind) THEN RAISE EXCEPTION 'E-VER-STALE' USING ERRCODE = 'TFA01', DETAIL = '{"field": "report_id"}'; END IF;
   v_was := public.tfai_adjustment_place(p_company, a, v_report);
   IF v_was ->> 'place' = p ->> 'place' AND v_was ->> 'basis' = 'PERSON' THEN RETURN v_was || jsonb_build_object('adjustment_id', a.id, 'report_id', v_report, 'outcome', 'UNCHANGED'); END IF;
-  SELECT coalesce(max(d.version_no), 0) + 1 INTO v_no FROM public.tfai_adjustment_place d WHERE d.company_id = p_company AND d.adjustment_id = a.id AND d.report_id = v_report;
-  INSERT INTO public.tfai_adjustment_place (company_id, adjustment_id, report_id, version_no, place, reason, set_by_id, set_at)
-  VALUES (p_company, a.id, v_report, v_no, p ->> 'place', v_reason, p_user, public.tfai_clock());
+  INSERT INTO public.tfai_adjustment_place (company_id, adjustment_id, version_no, report_id, last_report_id, place, reason, set_by_id, set_at)
+  SELECT p_company, a.id, (SELECT coalesce(max(d.version_no), 0) + 1 FROM public.tfai_adjustment_place d WHERE d.company_id = p_company AND d.adjustment_id = a.id), v_report,
+         (SELECT x.id FROM public.tfai_ledger_report x WHERE x.company_id = p_company ORDER BY x.seq DESC LIMIT 1), p ->> 'place', v_reason, p_user, public.tfai_clock();
   PERFORM public.tfai_audit(p_company, p_user, 'ADJUSTMENT_PLACE_SET', 'cpa_adjustment:' || a.id, jsonb_build_object('place', p ->> 'place', 'previous', v_was ->> 'place', 'report_id', v_report));
   RETURN jsonb_build_object('adjustment_id', a.id, 'report_id', v_report, 'place', p ->> 'place', 'basis', 'PERSON', 'outcome', 'RECORDED');
 END
@@ -273,7 +303,7 @@ CREATE FUNCTION public.tfai_decision_subject_adjustment_place(p_company uuid, p 
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT jsonb_build_object('adjustment_id', p ->> 'adjustment_id', 'report_id', p ->> 'report_id',
+  SELECT jsonb_build_object('adjustment_id', p ->> 'adjustment_id', 'report_id', p ->> 'report_id', 'last_report_id', (SELECT x.id FROM public.tfai_ledger_report x WHERE x.company_id = p_company ORDER BY x.seq DESC LIMIT 1),
     'now', (SELECT public.tfai_adjustment_place(p_company, a, public.tfai_uuid(p ->> 'report_id')) FROM public.tfai_cpa_adjustment a WHERE a.company_id = p_company AND a.id = public.tfai_uuid(p ->> 'adjustment_id')))
 $fn$;
 CREATE FUNCTION public.tfai_tool_adjustment_place_set(p jsonb) RETURNS jsonb
@@ -344,15 +374,13 @@ AS $fn$
   f AS MATERIALIZED (SELECT y.id, y.start_date, y.end_date, b.source FROM public.tfai_fiscal_period y JOIN public.tfai_book b ON b.company_id = y.company_id AND b.period_id = y.id
                       WHERE y.company_id = p_company AND y.status <> 'WITHDRAWN' AND y.start_date <= p_to AND y.end_date >= p_from),
   a AS MATERIALIZED (
-    SELECT x.id, x.period_id, x.entry_date, x.description, x.lines, x.source_id, public.tfai_adjustment_place(p_company, x, CASE WHEN f.source = 'WAVE' THEN
-             (SELECT r.id FROM public.tfai_ledger_report r WHERE r.company_id = p_company AND r.kind = 'GL_DETAIL' AND x.entry_date BETWEEN coalesce(r.coverage_from, r.coverage_to, r.as_of) AND coalesce(r.coverage_to, r.as_of)
-               ORDER BY r.seq DESC LIMIT 1) END) ->> 'place' AS place
+    SELECT x.id, x.period_id, x.entry_date, x.description, x.lines, x.source_id, public.tfai_adjustment_place(p_company, x, CASE WHEN f.source = 'WAVE' THEN public.tfai_adjustment_report(p_company, x, 'GL_DETAIL') END) ->> 'place' AS place
       FROM f JOIN public.tfai_cpa_adjustment x ON x.company_id = p_company AND x.period_id = f.id AND x.kind = 'BOOK' AND x.entry_date BETWEEN p_from AND p_to)
   SELECT b.period_id, b.entry_date, b.account_id, c.name, b.description, b.debit, b.credit, b.party, 'OWN', b.entry_no, jsonb_build_object('entry_no', b.entry_no, 'version_no', b.version_no, 'line_no', b.line_no, 'kind', b.kind)
     FROM public.tfai_book_own(p_company, p_from, p_to) b JOIN public.tfai_chart_account c ON c.company_id = p_company AND c.id = b.account_id
   UNION ALL
   SELECT f.id, w.entry_date, m.account_id, w.account, w.description, w.debit, w.credit, NULL, 'WAVE', NULL, jsonb_build_object('report_id', w.report_id, 'source_id', w.source_id, 'row', w.source_row)
-    FROM public.tfai_book_wave(p_company, p_from, p_to) w LEFT JOIN f ON w.entry_date BETWEEN f.start_date AND f.end_date LEFT JOIN m ON m.source_key = lower(w.account)
+    FROM public.tfai_book_wave(p_company, p_from, p_to, NULL, NULL) w LEFT JOIN f ON w.entry_date BETWEEN f.start_date AND f.end_date LEFT JOIN m ON m.source_key = lower(w.account)
    WHERE f.source IS DISTINCT FROM 'OWN'
   UNION ALL
   SELECT a.period_id, a.entry_date, coalesce(m.account_id, c.id), l ->> 'account', a.description, coalesce((l ->> 'debit_minor')::bigint, 0), coalesce((l ->> 'credit_minor')::bigint, 0), NULL, 'CPA', NULL,
