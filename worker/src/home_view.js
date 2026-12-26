@@ -73,13 +73,24 @@ export function greeting(now = new Date(), look = '3') {
   return h < 5 || h >= 18 ? 'Good evening.' : h < 12 ? 'Good morning.' : 'Good afternoon.';
 }
 
+// R-038: where the items of a matter are. A matter that is answered on the Home page itself stays there.
+const PLACE = { start: 'settings', fields: 'settings', settings: 'settings', agent: 'inbox', due: 'calendar', inbox: 'inbox?state=WAITING', unread: 'inbox',
+  readings: 'confirm', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos' };
+const placeOf = (cid, key) => (PLACE[key] ? `/app/c/${e(cid)}/${PLACE[key]}` : homeAt(cid, key));
+
+// the page of one window: exactly the matters that its number counts, each with the way to its items
+export function groupHtml(cid, list, group) {
+  return `<ul>${list.filter((m) => m.group === group && m.mine !== false).map((m) => `<li><a href="${placeOf(cid, m.key)}">${e(m.title)}</a></li>`).join('')}</ul>`
+    + `<p><a class="button quiet" href="${homeAt(cid)}">${icon('back')}Home</a></p>`;
+}
+
 // The four windows: each is dark while something waits in it and lights up when nothing does
 export function windowsHtml(cid, list, current) {
   return `<div class="wins">${Object.entries(GROUPS).map(([g, [name, ic, view]]) => {
     const mine = list.filter((m) => m.group === g);
     const own1 = mine.filter((m) => m.mine !== false);
     const on = current?.group === g;
-    return `<a class="win${mine.length ? '' : ' lit'}" href="${own1.length ? homeAt(cid, own1[0].key) : `/app/c/${e(cid)}/${view}`}"${on ? ' aria-current="true"' : ''}>`
+    return `<a class="win${mine.length ? '' : ' lit'}" href="${own1.length === 1 ? placeOf(cid, own1[0].key) : own1.length ? `${homeAt(cid)}&amp;window=${g}` : `/app/c/${e(cid)}/${view}`}"${on ? ' aria-current="true"' : ''}>`
       + `<span class="glass">${icon(mine.length ? ic : 'yes')}</span><span class="name"><b>${name}</b><span>${own1.length
         ? `${own1.length} ${plural(own1.length, 'waits', 'wait')}` : mine.length ? 'With the CPA' : 'All done'}</span></span></a>`;
   }).join('')}</div>`;

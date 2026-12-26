@@ -1992,7 +1992,9 @@
     "/<a class=\"button quiet\" data-ai=\"([a-z]+)\"[^>]*>[^<]*<\\/a>/",
     "`/F-060`",
     "`/`",
+    "`/`",
     "`/app/?company=`",
+    "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
@@ -2015,7 +2017,7 @@
    ],
    "names": {
     "addEventListener": 1,
-    "export": 23,
+    "export": 24,
     "import": 8
    },
    "outbound": [],
@@ -2568,7 +2570,7 @@
     "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage",
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost, gstQuery",
-    "./home_view.js: AI, heroHtml, homeHtml, homeScript, matters, onlyAi, yearOf",
+    "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi, yearOf",
     "./inbox_view.js: OPEN, RUNNING, intakeRefusal",
     "./intake.js: wakeRequestOf",
     "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
@@ -2619,7 +2621,7 @@
     "fetchImpl": 2,
     "import": 32,
     "pathname": 2,
-    "searchParams": 12,
+    "searchParams": 13,
     "trace": 2
    },
    "outbound": [],
