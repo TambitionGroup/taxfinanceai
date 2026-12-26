@@ -1,4 +1,4 @@
--- The chart of accounts (R-098, R-099, R-196, R-197): five groups, each account with the code of the CRA guide RC4088 (GIFI); a list that is ready when a company keeps its books
+-- The chart of accounts (R-098, R-107): five groups, each account with the code of the CRA guide RC4088 (GIFI); a list that is ready when a company keeps its books
 -- here, and the accounts of the outside ledger taken over from its chart. A name of the ledger belongs to one account, so the rows of both kinds of books come together in one table.
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
@@ -226,11 +226,12 @@ DECLARE
   u public.tfai_chart_account;
   o public.tfai_chart_account;
   v_action text := coalesce(p ->> 'action', 'SAVE');
-  v_reason text := public.tfai_note_text(p, 'reason', 400);
+  v_reason text;
   v_ledger text := public.tfai_note_text(p, 'ledger_account', 120, true);
   v_new boolean := NOT p ? 'account_id';
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_reason := public.tfai_note_text(p, 'reason', 400);
   IF NOT public.tfai_line_confirm_right(p_company, p_user) THEN RAISE EXCEPTION 'E-AUTH-ROLE' USING ERRCODE = 'TFA01'; END IF;
   IF length(v_reason) < 3 THEN PERFORM public.tfai_refuse('E-INPUT-TEXT', '{"field": "reason", "min": 3}'); END IF;
   IF v_action NOT IN ('SAVE', 'ARCHIVE', 'RESTORE') OR (v_new AND v_action <> 'SAVE') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "action"}'); END IF;

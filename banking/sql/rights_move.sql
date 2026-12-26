@@ -102,9 +102,9 @@ VALUES ('cpa_add', 'tfai_tool_cpa_add', true, 'DENY_CPA_ADD', NULL, NULL, false,
 UPDATE public.tfai_tool SET allowed_to = 'HOLDER' WHERE name = ANY ('{client_set,agent_bind,agent_unbind,drive_root_request,company_setup_request,company_offboard,company_release}');
 UPDATE public.tfai_tool SET allowed_to = 'CPA_FIRST' WHERE name = ANY ('{inbox_decide,extraction_confirm,figure_attest,reconciliation_run,reconciliation_rules_set,match_resolve,ledger_mark,cpa_package,cpa_adjustment_record,adjustment_place_set,coa_gifi_set,workpaper_create,workpaper_line_add,workpaper_conclude,year_review_set,year_status_transition,office_area_decide}');
 UPDATE public.tfai_tool SET while_suspended = true WHERE name = ANY ('{full_export,export_open,output_request,task_get}');
--- a tool takes the parameters it names and no other: a call with another one is refused and told which (R-024)
+-- a tool takes the parameters it names and no other: a call with another one is refused and told which (R-026)
 UPDATE public.tfai_tool t SET params = CASE WHEN t.name = 'company_create' THEN '{legal_name,code}' ELSE ARRAY(SELECT k FROM jsonb_object_keys(t.types) k ORDER BY k) END WHERE t.params IS NULL;
-UPDATE public.tfai_tool SET description = description || ' code: a short code of the company, a capital letter and up to 11 capital letters, digits or hyphens.' WHERE name = 'company_create';
+UPDATE public.tfai_tool SET description = 'Open a company: the administrator one of the owner, a CPA one for a client of that CPA. Whoever opens it is its holder. code: a short code of the company, a capital letter and up to 11 capital letters, digits or hyphens.' WHERE name = 'company_create';
 ALTER TABLE public.tfai_tool ALTER COLUMN params SET NOT NULL;
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 66;

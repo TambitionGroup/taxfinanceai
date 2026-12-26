@@ -1,4 +1,4 @@
-"""TFAI-DEC-NEXT-002, step 3 of the next version, K3: one request for a page, and the one switch for the fiscal year (banking 0051; TFAI-NVR-002 R-030,
+"""TFAI-DEC-NEXT-002, step 3 of the next version, K3: one request for a page, and the one switch for the fiscal year (banking 0051; TFAI-NVR-002 R-017, R-030,
 R-033, R-034, R-035, R-043, R-103). A page names its reads; the database answers them in one call, each with the checks of a call of its own, for the
 year of the switch and with what waits in every year. A client gets the years too, is counted once for a page, and a page that asks again by itself is
 not counted at all. A decision card names the files it acts on. A year whose return is filed takes a file with a reason, a closed one takes none.
@@ -107,7 +107,7 @@ def test_a_page_only_reads_and_a_read_may_take_a_value_of_an_earlier_one(cw):  #
     assert (r["results"][0]["result"]["code"], r["results"][0]["result"]["field"], r["results"][1]["result"]["ok"]) == ("E-INPUT", "date", True)
 
 
-# R-030, R-023
+# R-030, R-017
 def test_a_company_that_is_not_the_users_is_not_asked_about(cw):  # noqa: F811
     w, a = cw, cw["cos"]["A"]
     c = company(w["inst"], "C")

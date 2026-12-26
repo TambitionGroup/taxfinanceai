@@ -358,7 +358,7 @@ def test_a_rejected_record_does_not_hold_up_the_end_of_a_task(hw):
         p = c.write(t, step, proposal_id=p["proposal_id"], lock_version=p["lock_version"])
     s = g("task_switch_provider", task_id=t["task_id"], task_version=t["task_version"], host_label="ChatGPT")
     assert s["records"][0]["needs_check"]
-    w = web(hw, "proposal_decide", proposal_id=p["proposal_id"], lock_version=s["records"][0]["object_version"], version_no=p["version_no"], content_sha256=p["content_sha256"], decision="REJECT", reason="Not needed")
+    w = web(hw, "proposal_decide", proposal_id=p["proposal_id"], lock_version=s["records"][0]["object_version"], version_no=p["version_no"], content_sha256=p["content_sha256"], decision="REJECT")
     assert w["ok"], w
     now = g("task_get", task_id=t["task_id"])
     assert [(x["state"], x["needs_check"]) for x in now["records"]] == [("REJECTED", False)]
@@ -484,8 +484,10 @@ def test_the_instructions_have_versions_and_a_running_task_keeps_its_own(hw):
 @pytest.mark.req("AI-033")
 def test_a_shared_line_holds_no_data_of_a_company_and_no_line_a_credential(hw):
     c = hw["claude"]
-    for text in ("The rent is 1,250.00 a month", "Ask books@example.test", "The account is 004512345", "Only for CO-HB Synthetic", "Take CAD 45 off"):
+    for text in ("The rent is 1,250.00 a month", "Ask books@example.test", "The account is 004512345", "Only for CO-HA Synthetic", "Take CAD 45 off"):
         assert c.no("requirement_add", words="x", understanding=text, effect="AT_ONCE", for_all_companies=True)[0] == "E-INSTRUCTIONS-COMPANY-DATA", text
+    r = c("requirement_add", words="x", understanding="Only for CO-HB Synthetic", effect="AT_ONCE", for_all_companies=True)  # a company of somebody else: a refusal would tell that it exists
+    c("requirement_change", requirement_no=r["requirement_no"], change="WITHDRAW", note="done")
     r = c("requirement_add", words="x", understanding="The rent is 1,250.00 a month", effect="AT_ONCE")  # its own company: allowed
     c("requirement_change", requirement_no=r["requirement_no"], change="WITHDRAW", note="done")
     for scope in ({}, {"for_all_companies": True}):

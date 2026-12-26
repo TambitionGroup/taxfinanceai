@@ -1,4 +1,4 @@
-"""TFAI-DEC-NEXT-002, step 3 of the next version (TFAI-NVR-002: OD-120, OD-164 to OD-167; R-010 to R-018, R-024, R-164, R-194, R-200 to R-207).
+"""TFAI-DEC-NEXT-002, step 3 of the next version (TFAI-NVR-002: OD-120, OD-164 to OD-167; the requirements stand in rights_base.sql).
 Three kinds of installation with one program; own companies and companies of CPAs; who opens a company; the one holder who may reset, archive or
 delete it, asked again at every step; a CPA beside the owner; the administrator, who reads a company of a CPA only with an open permission of that
 CPA; a tool takes only the parameters it names. Every company that exists becomes an own company without a mark, and its owner its holder. The

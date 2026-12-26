@@ -1,14 +1,14 @@
 -- Step 3 of the next version (TFAI-DEC-NEXT-002): the people of a company, the change of its holder, what the administrator does.
 --
---   cpa_add             the holder of an own company adds a CPA by name and Google address; the CPA works there at once and never holds it (R-011, R-203)
+--   cpa_add             the holder of an own company adds a CPA by name and Google address; the CPA works there at once and never holds it (R-016, R-164, R-204)
 --   person_list         who has and had access to a company, since when, until when, who added and who ended it (R-014)
 --   person_end          the holder ends the access of a CPA or of the user; an added CPA leaves; no data is touched (R-014)
---   holder_offer        the holder names the next one; holder_accept: the other person takes over (R-018, R-200)
+--   holder_offer        the holder names the next one; holder_accept: the other person takes over (R-194)
 --   holder_offer_end    the holder withdraws the offer, the other person declines it; holder_offer_list: the open offers of a person
---   cpa_admit           the administrator of the platform lets a CPA open companies of their own users, or ends that right (R-204)
+--   cpa_admit           the administrator of the platform lets a CPA open companies of their own users, or ends that right (R-201, R-206)
 --   cpa_list            the CPAs of this installation, for its administrator
 --   account_suspend     a CPA account that only reads and exports, for the administrator (R-020)
---   platform_access_*   a CPA lets the administrator look at one company, read-only, for an hour, a day or a week (R-013, R-019)
+--   platform_access_*   a CPA lets the administrator look at one company, read-only, for an hour, a day or a week (R-019, R-200)
 --   company_mark_set    the mark "Development and test company", for the administrator of the platform (R-202)
 --
 -- All of them are done by a person in the web app, never by an AI. Executed by tfai_migrator; functions owned by tfai_svc.
@@ -141,10 +141,11 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
   m public.tfai_membership;
-  v_no bigint := public.tfai_int_field(p, 'member_id', 1, 2147483647);
+  v_no bigint;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   PERFORM public.tfai_web_only();
+  v_no := public.tfai_int_field(p, 'member_id', 1, 2147483647);
   PERFORM 1 FROM public.tfai_company c WHERE c.id = p_company FOR UPDATE;
   SELECT * INTO m FROM public.tfai_membership x WHERE x.company_id = p_company AND x.id = v_no AND x.status = 'ACTIVE' FOR UPDATE;
   IF NOT FOUND THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "member_id"}'); END IF;
@@ -322,13 +323,15 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
-  v_id integer := public.tfai_int_field(p, 'user_id', 1, 2147483647);
-  v_reason text := public.tfai_note_text(p, 'reason', 400);
+  v_id integer;
+  v_reason text;
   v_now timestamptz := public.tfai_clock();
 BEGIN
   PERFORM public.tfai_call_guard(NULL, p_user);
   PERFORM public.tfai_web_only();
   PERFORM public.tfai_administrator_only(p_user, false);
+  v_id := public.tfai_int_field(p, 'user_id', 1, 2147483647);
+  v_reason := public.tfai_note_text(p, 'reason', 400);
   IF jsonb_typeof(p -> 'suspended') IS DISTINCT FROM 'boolean' THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "suspended"}'); END IF;
   IF length(v_reason) < 3 THEN PERFORM public.tfai_refuse('E-INPUT-TEXT', '{"field": "reason", "min": 3}'); END IF;
   PERFORM 1 FROM public.tfai_cpa_account a WHERE a.user_id = v_id FOR UPDATE;
@@ -368,8 +371,8 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
-  v_hours integer := CASE WHEN p ? 'hours' THEN public.tfai_int_field(p, 'hours', 1, 168) ELSE 24 END;
-  v_reason text := public.tfai_note_text(p, 'reason', 400);
+  v_hours integer;
+  v_reason text;
   v_now timestamptz := public.tfai_clock();
   v_id uuid;
 BEGIN
@@ -379,6 +382,8 @@ BEGIN
   PERFORM 1 FROM public.tfai_company c WHERE c.id = p_company FOR UPDATE;
   PERFORM public.tfai_holder_only(p_company, p_user);
   IF (SELECT c.kind FROM public.tfai_company c WHERE c.id = p_company) <> 'CPA' THEN PERFORM public.tfai_refuse('E-COMPANY-KIND', '{"allowed": ["CPA"]}'); END IF;
+  v_hours := CASE WHEN p ? 'hours' THEN public.tfai_int_field(p, 'hours', 1, 168) ELSE 24 END;
+  v_reason := public.tfai_note_text(p, 'reason', 400);
   IF v_hours NOT IN (1, 24, 168) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "hours", "allowed": [1, 24, 168]}'); END IF;
   IF length(v_reason) < 3 THEN PERFORM public.tfai_refuse('E-INPUT-TEXT', '{"field": "reason", "min": 3}'); END IF;
   IF EXISTS (SELECT 1 FROM public.tfai_platform_access a WHERE a.company_id = p_company AND a.ended_at IS NULL AND a.ends_at > v_now) THEN PERFORM public.tfai_refuse('E-ACCESS-OPEN', '{"field": "hours"}'); END IF;

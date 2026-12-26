@@ -1,5 +1,5 @@
 -- The entries of books that are kept here, the one place that reads both kinds of books, and the question whether a report of the outside ledger already holds an entry of
--- the CPA (R-073, R-074, R-100, R-102, R-104, R-107, R-178). No tool writes an entry yet: the page for keeping books comes with step 7 and calls tfai_entry_post_do.
+-- the CPA (R-073, R-074, R-100, R-104, R-107, R-178, R-180). No tool writes an entry yet: the page for keeping books comes with step 7 and calls tfai_entry_post_do.
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 
@@ -221,11 +221,12 @@ DECLARE
   a public.tfai_cpa_adjustment;
   per public.tfai_fiscal_period;
   v_report uuid := public.tfai_uuid(p ->> 'report_id');
-  v_reason text := public.tfai_note_text(p, 'reason', 400);
+  v_reason text;
   v_was jsonb;
   v_no int;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_reason := public.tfai_note_text(p, 'reason', 400);
   IF NOT public.tfai_line_confirm_right(p_company, p_user) THEN RAISE EXCEPTION 'E-AUTH-ROLE' USING ERRCODE = 'TFA01'; END IF;
   IF coalesce(p ->> 'place', '') NOT IN ('IN_LEDGER', 'NOT_IN_LEDGER') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "place"}'); END IF;
   SELECT * INTO a FROM public.tfai_cpa_adjustment x WHERE x.company_id = p_company AND x.id = public.tfai_uuid(p ->> 'adjustment_id');
@@ -267,6 +268,51 @@ BEGIN
 END
 $fn$;
 
+-- the fiscal years whose books are kept here
+CREATE FUNCTION public.tfai_book_years(p_company uuid) RETURNS TABLE (period_id uuid, start_date date, end_date date)
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT f.id, f.start_date, f.end_date FROM public.tfai_book b JOIN public.tfai_fiscal_period f ON f.company_id = b.company_id AND f.id = b.period_id
+   WHERE b.company_id = p_company AND b.source = 'OWN' AND f.status <> 'WITHDRAWN'
+$fn$;
+-- the accounts of the chart as the reports call them. An account that stands for one of the outside ledger keeps the name it has there: a year kept there and a year kept here go on in one report
+CREATE FUNCTION public.tfai_book_accounts(p_company uuid) RETURNS TABLE (account_id uuid, account text, name text, type text, gifi_code text, role text)
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  WITH m AS MATERIALIZED (SELECT DISTINCT ON (x.source_key) x.source_key, x.source_name, x.account_id FROM public.tfai_account_match x WHERE x.company_id = p_company ORDER BY x.source_key, x.version_no DESC)
+  SELECT c.id, coalesce((SELECT btrim(m.source_name) FROM m WHERE m.account_id = c.id AND NOT EXISTS (SELECT 1 FROM public.tfai_chart_account o WHERE o.company_id = p_company AND o.id <> c.id AND lower(o.name) = m.source_key)
+                          ORDER BY m.source_key = lower(c.name) DESC, m.source_key LIMIT 1), c.name),
+         c.name, initcap(c.grp), c.gifi_code,
+         CASE WHEN c.special IN ('BANK', 'CARD', 'CASH') THEN 'BANK' WHEN c.special IN ('RECEIVABLE', 'PAYABLE', 'TAX') THEN c.special WHEN c.special = 'PERSON' THEN 'SHAREHOLDER' WHEN c.special IN ('CLARIFY', 'RETAINED') THEN 'OTHER' END
+    FROM public.tfai_chart_account c WHERE c.company_id = p_company
+$fn$;
+-- the chart of accounts the reports look an account up in: the one of the outside ledger, and for a company that keeps books here its own accounts too
+CREATE FUNCTION public.tfai_account_map(p_company uuid)
+  RETURNS TABLE (account_code text, account_name text, account_type text, active boolean, gifi_code text, gifi_basis text, line_no integer, report_id uuid)
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  WITH w AS MATERIALIZED (SELECT * FROM public.tfai_coa_map(p_company))
+  SELECT w.* FROM w
+  UNION ALL
+  SELECT a.account, a.name, a.type, true, a.gifi_code, CASE WHEN a.gifi_code IS NOT NULL THEN 'CHART' END, (1000000 + row_number() OVER (ORDER BY a.account, a.account_id))::int, NULL::uuid
+    FROM public.tfai_book_accounts(p_company) a
+   WHERE EXISTS (SELECT 1 FROM public.tfai_book_years(p_company)) AND NOT EXISTS (SELECT 1 FROM w WHERE lower(btrim(w.account_code)) = lower(a.account))
+$fn$;
+-- the lines of the entries that count: the newest version of each, not cancelled, in the years whose books are kept here
+CREATE FUNCTION public.tfai_book_own(p_company uuid, p_from date, p_to date)
+  RETURNS TABLE (period_id uuid, entry_date date, account_id uuid, description text, debit bigint, credit bigint, party text, entry_no bigint, version_no integer, line_no integer, kind text)
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT e.period_id, e.entry_date, l.account_id, coalesce(l.note, e.description), l.debit_minor, l.credit_minor, l.party, e.entry_no, e.version_no, l.line_no, e.kind
+    FROM public.tfai_book_years(p_company) y JOIN public.tfai_entry e ON e.company_id = p_company AND e.period_id = y.period_id AND e.state = 'POSTED' AND e.entry_date BETWEEN p_from AND p_to
+    JOIN public.tfai_entry_line l ON l.company_id = p_company AND l.entry_id = e.id
+   WHERE NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = p_company AND n.entry_no = e.entry_no AND n.version_no > e.version_no)
+$fn$;
+
 -- every row of the books between two days, whatever the year is kept in: own entries (OWN), the rows of the outside ledger (WAVE), and the entries of the CPA that they do not hold yet (CPA)
 CREATE FUNCTION public.tfai_book_row(p_company uuid, p_from date, p_to date)
   RETURNS TABLE (period_id uuid, entry_date date, account_id uuid, account text, description text, debit bigint, credit bigint, party text, origin text, entry_no bigint, evidence jsonb)
@@ -281,11 +327,8 @@ AS $fn$
              (SELECT r.id FROM public.tfai_ledger_report r WHERE r.company_id = p_company AND r.kind = 'GL_DETAIL' AND x.entry_date BETWEEN coalesce(r.coverage_from, r.coverage_to, r.as_of) AND coalesce(r.coverage_to, r.as_of)
                ORDER BY r.seq DESC LIMIT 1) END) ->> 'place' AS place
       FROM f JOIN public.tfai_cpa_adjustment x ON x.company_id = p_company AND x.period_id = f.id AND x.kind = 'BOOK' AND x.entry_date BETWEEN p_from AND p_to)
-  SELECT e.period_id, e.entry_date, l.account_id, c.name, coalesce(l.note, e.description), l.debit_minor, l.credit_minor, l.party, 'OWN', e.entry_no, jsonb_build_object('entry_no', e.entry_no, 'version_no', e.version_no, 'line_no', l.line_no, 'kind', e.kind)
-    FROM f JOIN public.tfai_entry e ON e.company_id = p_company AND e.period_id = f.id AND e.state = 'POSTED' AND e.entry_date BETWEEN p_from AND p_to
-    JOIN public.tfai_entry_line l ON l.company_id = p_company AND l.entry_id = e.id
-    JOIN public.tfai_chart_account c ON c.company_id = p_company AND c.id = l.account_id
-   WHERE f.source = 'OWN' AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = p_company AND n.entry_no = e.entry_no AND n.version_no > e.version_no)
+  SELECT b.period_id, b.entry_date, b.account_id, c.name, b.description, b.debit, b.credit, b.party, 'OWN', b.entry_no, jsonb_build_object('entry_no', b.entry_no, 'version_no', b.version_no, 'line_no', b.line_no, 'kind', b.kind)
+    FROM public.tfai_book_own(p_company, p_from, p_to) b JOIN public.tfai_chart_account c ON c.company_id = p_company AND c.id = b.account_id
   UNION ALL
   SELECT f.id, w.entry_date, m.account_id, w.account, w.description, w.debit, w.credit, NULL, 'WAVE', NULL, jsonb_build_object('report_id', w.report_id, 'source_id', w.source_id, 'row', w.source_row)
     FROM public.tfai_book_wave(p_company, p_from, p_to) w LEFT JOIN f ON w.entry_date BETWEEN f.start_date AND f.end_date LEFT JOIN m ON m.source_key = lower(w.account)
@@ -299,21 +342,19 @@ AS $fn$
    WHERE a.place = 'NOT_IN_LEDGER'
 $fn$;
 
--- the balances of a year, account by account: what it opened with, what moved, what the CPA adds, what it closes with (debit less credit). A year opens with the balances the year before
--- closed with, the entries of the CPA included, and the result of that year in retained earnings; where no year before has rows, with the opening entry or the opening balances the ledger
--- prints. An account that belongs to no group cannot be carried into the next year: its opening and closing are NULL, not known, until a person says what it is.
-CREATE FUNCTION public.tfai_book_balance(p_company uuid, p_period uuid)
-  RETURNS TABLE (account_id uuid, account text, grp text, gifi_code text, opening bigint, moved bigint, adjusted bigint, closing bigint)
+-- what a year opens with, account by account: [account_id, account, amount], debit less credit. A year opens with the balances the year before closed with, the entries of the CPA included, and
+-- the result of that year in retained earnings; where no year before has rows, with the opening balances the ledger prints. The opening entry of a year comes on top of it. An account that
+-- belongs to no group cannot be carried into the next year: its amount is NULL, not known, until a person says what it is.
+CREATE FUNCTION public.tfai_book_carried(p_company uuid, per public.tfai_fiscal_period) RETURNS jsonb
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
-  per public.tfai_fiscal_period;
   b public.tfai_fiscal_period;
-  v_open jsonb;  -- [account_id, account, amount]
+  v_open jsonb;
 BEGIN
-  SELECT * INTO per FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.id = p_period AND f.status <> 'WITHDRAWN';
-  IF NOT FOUND THEN RETURN; END IF;
+  -- what a person recorded as the opening of the year stands in place of what the year before closed with, never beside it
+  IF EXISTS (SELECT 1 FROM public.tfai_book_own(p_company, per.start_date, per.end_date) o WHERE o.kind = 'OPENING' AND o.period_id = per.id) THEN RETURN '[]'::jsonb; END IF;
   b := public.tfai_fiscal_period_prior(p_company, per);
   IF b.id IS NOT NULL AND EXISTS (SELECT 1 FROM public.tfai_book_row(p_company, b.start_date, b.end_date)) THEN
     WITH x AS MATERIALIZED (SELECT * FROM public.tfai_book_balance(p_company, b.id))
@@ -329,6 +370,22 @@ BEGIN
          AND EXISTS (SELECT 1 FROM public.tfai_book k WHERE k.company_id = p_company AND k.period_id = per.id AND k.source = 'WAVE') ORDER BY lower(btrim(o.key)), r.seq DESC) q
       LEFT JOIN LATERAL (SELECT x.account_id FROM public.tfai_account_match x WHERE x.company_id = p_company AND x.source_key = lower(q.name) ORDER BY x.version_no DESC LIMIT 1) m ON true;
   END IF;
+  RETURN v_open;
+END
+$fn$;
+-- the balances of a year, account by account: what it opened with, what moved, what the CPA adds, what it closes with (debit less credit). Opening and closing are NULL where they are not known.
+CREATE FUNCTION public.tfai_book_balance(p_company uuid, p_period uuid)
+  RETURNS TABLE (account_id uuid, account text, grp text, gifi_code text, opening bigint, moved bigint, adjusted bigint, closing bigint)
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  per public.tfai_fiscal_period;
+  v_open jsonb;
+BEGIN
+  SELECT * INTO per FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.id = p_period AND f.status <> 'WITHDRAWN';
+  IF NOT FOUND THEN RETURN; END IF;
+  v_open := public.tfai_book_carried(p_company, per);
   RETURN QUERY
   WITH z AS (
     SELECT public.tfai_uuid(o ->> 0) AS id, o ->> 1 AS name, (o ->> 2)::bigint AS opens, 0::bigint AS moves, 0::bigint AS adds FROM jsonb_array_elements(v_open) o
@@ -340,6 +397,49 @@ BEGIN
          CASE WHEN bool_and(z.opens IS NOT NULL) THEN sum(z.opens + z.moves + z.adds)::bigint END
     FROM z LEFT JOIN public.tfai_chart_account c ON c.company_id = p_company AND c.id = z.id GROUP BY z.id, CASE WHEN z.id IS NULL THEN lower(z.name) END;
 END
+$fn$;
+
+-- what an account opens a year with whose books are kept here; NULL: the chart has no such account, or its balance is not known
+CREATE FUNCTION public.tfai_book_opening(p_company uuid, p_period uuid, p_account text) RETURNS bigint
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  per public.tfai_fiscal_period;
+  v_ids uuid[] := ARRAY(SELECT a.account_id FROM public.tfai_book_accounts(p_company) a WHERE lower(btrim(p_account)) IN (lower(a.account), lower(a.name)));
+  v bigint;
+BEGIN
+  SELECT * INTO per FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.id = p_period;
+  IF NOT FOUND OR v_ids = '{}' THEN RETURN NULL; END IF;
+  SELECT CASE WHEN count(*) FILTER (WHERE o ->> 2 IS NULL) = 0 THEN coalesce(sum((o ->> 2)::bigint), 0) END INTO v FROM jsonb_array_elements(public.tfai_book_carried(p_company, per)) o WHERE public.tfai_uuid(o ->> 0) = ANY (v_ids);
+  RETURN v + coalesce((SELECT sum(b.debit - b.credit) FROM public.tfai_book_own(p_company, per.start_date, per.end_date) b WHERE b.kind = 'OPENING' AND b.account_id = ANY (v_ids)), 0);
+END
+$fn$;
+-- the balance of an account on a day of the last year begun by then whose books are kept here, without the entries of the CPA; no row: not known
+CREATE FUNCTION public.tfai_book_at(p_company uuid, p_account text, p_day date) RETURNS TABLE (day date, balance bigint)
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT q.day, (q.opens + coalesce((SELECT sum(b.debit - b.credit) FROM public.tfai_book_own(p_company, q.start_date, q.day) b JOIN public.tfai_book_accounts(p_company) a ON a.account_id = b.account_id
+                                      WHERE b.kind <> 'OPENING' AND lower(btrim(p_account)) IN (lower(a.account), lower(a.name))), 0))::bigint
+    FROM (SELECT y.start_date, least(p_day, y.end_date) AS day, public.tfai_book_opening(p_company, y.period_id, p_account) AS opens
+            FROM (SELECT * FROM public.tfai_book_years(p_company) x WHERE x.start_date <= p_day ORDER BY x.start_date DESC LIMIT 1) y) q WHERE q.opens IS NOT NULL
+$fn$;
+-- the trial balance of a year whose books are kept here, in the form the papers read (tfai_tax_tb): the entries of the year, and beside them the entries of the CPA
+CREATE FUNCTION public.tfai_book_tb(p_company uuid, per public.tfai_fiscal_period) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  WITH q AS MATERIALIZED (
+    SELECT coalesce(a.account, b.account) AS account, coalesce(a.name, b.account) AS name, coalesce(a.type, '') AS type, b.gifi_code AS gifi, b.opening IS NULL AS open, coalesce(b.opening, 0) + b.moved AS amount, b.adjusted,
+           array_position('{ASSET,LIABILITY,EQUITY,INCOME,EXPENSE}'::text[], b.grp) AS n
+      FROM public.tfai_book_balance(p_company, per.id) b LEFT JOIN public.tfai_book_accounts(p_company) a ON a.account_id = b.account_id
+     WHERE b.opening IS DISTINCT FROM 0 OR b.moved <> 0 OR b.adjusted <> 0)
+  SELECT jsonb_build_object('state', CASE WHEN NOT EXISTS (SELECT 1 FROM q) THEN 'NO_TRIAL_BALANCE' WHEN per.end_date >= public.tfai_today() THEN 'YEAR_RUNNING' WHEN EXISTS (SELECT 1 FROM q WHERE q.open) THEN 'OPENING_OPEN' ELSE 'OK' END,
+    'day', per.end_date, 'source_id', NULL, 'report_id', NULL, 'book', 'OWN',
+    'rows', (SELECT coalesce(jsonb_agg(jsonb_build_object('account', q.account, 'name', q.name, 'type', q.type, 'gifi', q.gifi, 'basis', CASE WHEN q.gifi IS NOT NULL THEN 'CHART' END, 'debit', greatest(q.amount, 0), 'credit', greatest(-q.amount, 0),
+               'adjusted', q.adjusted, 'balance', q.amount + q.adjusted, 'side', public.tfai_tax_side(q.gifi, q.type)) ORDER BY q.n NULLS LAST, q.gifi NULLS LAST, q.account), '[]'::jsonb) FROM q),
+    'unclear', '[]'::jsonb, 'debit', (SELECT coalesce(sum(greatest(q.amount, 0)), 0)::bigint FROM q), 'credit', (SELECT coalesce(sum(greatest(-q.amount, 0)), 0)::bigint FROM q))
 $fn$;
 
 -- ---------------------------------------------------------------------------- 4. a report over closed and open years

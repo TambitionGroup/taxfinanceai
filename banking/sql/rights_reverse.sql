@@ -14,7 +14,7 @@ RESET ROLE;
 DELETE FROM public.tfai_tool WHERE name = ANY ('{cpa_add,person_list,person_end,holder_offer,holder_accept,holder_offer_end,holder_offer_list,cpa_admit,cpa_list,account_suspend,company_mark_set,platform_access_set,platform_access_end,platform_access_list}');
 ALTER TABLE public.tfai_tool ALTER COLUMN params DROP NOT NULL;
 UPDATE public.tfai_tool SET params = NULL WHERE name = ANY ('{account_list,account_register,checklist_ontario,company_create,company_list,company_offboard,company_release,custody_record,custody_status,delivery_attest,delivery_get,delivery_list,delivery_prepare,draft_preview,event_candidates,event_confirm,exception_list,exception_raise,exception_resolve,export_open,export_status,full_export,history,ledger_designate,manual_record_create,mapping_create,match_create,match_resolve,posting_attest,posting_instructions,profile_get,profile_set,proposal_create,proposal_decide,proposal_get,proposal_history,proposal_list,proposal_not_actionable,proposal_reconcile,proposal_revise,proposal_submit,proposal_validate,proposal_withdraw,quarantine_status,readback_evaluate,readback_list,release_disposition_record,settings_change_list,skill_activate,skill_delta,skill_draft,skill_list,skill_template_list,snapshot_get,snapshot_import,source_batch_open,source_candidate,source_get,source_list,source_transition,statement_coverage,statement_get,statement_import,task_create,task_get,task_list,task_run_result,task_run_result_manual,task_run_start,task_switch_provider,transaction_list,transfer_pair,workpaper_conclude,workpaper_create,workpaper_export,workpaper_get,workpaper_line_add,workpaper_list,workpaper_template_activate,workpaper_template_list}');
-UPDATE public.tfai_tool SET description = replace(description, ' code: a short code of the company, a capital letter and up to 11 capital letters, digits or hyphens.', '') WHERE name = 'company_create';
+UPDATE public.tfai_tool SET description = 'Create an own company (COMPANY_CREATE entitlement); the caller becomes its Owner.' WHERE name = 'company_create';
 
 DO $policy$
 DECLARE
@@ -341,22 +341,23 @@ $a$| '.'),
       ('PLATFORM_ACCESS_ENDED', 'EVENT', true, 'The administrator may no longer read this company.'),
       ('EDITION_SET', 'EVENT', false, 'The kind of this installation was set to ' || coalesce(d ->> 'to', '') || ' on the command line.'),
       ('ADMINISTRATOR_SET', 'EVENT', false, 'The right to administer this installation was given on the command line.'),
-      ('DENY_RESET', 'EVENT', false, 'A reset, an archive or a deletion of this company was refused: ' || CASE d ->> 'code' WHEN 'E-HOLDER-ONLY' THEN 'only its present holder may do it' WHEN 'E-ACCOUNT-SUSPENDED' THEN 'the account is suspended'
-        ELSE 'no access to the company' END || '.')
+      ('DENY_RESET', 'EVENT', false, 'A reset, an archive or a deletion of ' || CASE WHEN d ->> 'code' IN ('E-HOLDER-ONLY', 'E-ACCOUNT-SUSPENDED') THEN 'this company' ELSE 'a company' END || ' was refused: ' || CASE d ->> 'code' WHEN 'E-HOLDER-ONLY' THEN 'only its present holder may do it' WHEN 'E-ACCOUNT-SUSPENDED' THEN 'the account is suspended'
+        ELSE 'the person has no access to it' END || '.')
     )$a$,
 $a$| '.')
     )$a$],
     ['public.tfai_log_list_do(uuid, bigint, jsonb)',
-$a$AND v_admin)) AND NOT (v_client AND x.code ~ '^(WORK_TASK|SKILL)_') $a$,
+$a$AND public.tfai_log_shared(x, p_company, p_user, v_admin, v_holds))) AND NOT (v_client AND x.code ~ '^(WORK_TASK|SKILL)_') $a$,
 $a$AND NOT public.tfai_is_client(p_user))) $a$],
     ['public.tfai_log_list_do(uuid, bigint, jsonb)',
-$a$AND v_admin)) AND NOT (v_client AND x.code ~ '^(WORK_TASK|SKILL)_')
+$a$AND public.tfai_log_shared(x, p_company, p_user, v_admin, v_holds))) AND NOT (v_client AND x.code ~ '^(WORK_TASK|SKILL)_')
 $a$,
 $a$AND NOT public.tfai_is_client(p_user)))
 $a$],
     ['public.tfai_log_list_do(uuid, bigint, jsonb)',
 $a$jsonb;
   v_admin boolean := public.tfai_is_administrator(p_user);  -- entries of the whole installation
+  v_holds boolean := public.tfai_holder(p_company) IS NOT DISTINCT FROM p_user::integer;
   v_client boolean := public.tfai_is_client(p_user);        -- a client sees nothing of the work of the AI
 BEGIN$a$,
 $a$jsonb;
@@ -365,7 +366,8 @@ BEGIN$a$],
 $a$origin, 'acted_as', e.acted_as, 'event_at$a$,
 $a$origin, 'event_at$a$],
     ['public.tfai_log_entry(uuid, jsonb)',
-$a$= p_company OR (x.company_id IS NULL AND public.tfai_is_administrator(public.tfai_ctx_user_id()))$a$,
+$a$= p_company OR (x.company_id IS NULL AND public.tfai_log_shared(x, p_company, public.tfai_ctx_user_id(),
+      public.tfai_is_administrator(public.tfai_ctx_user_id()), public.tfai_holder(p_company) IS NOT DISTINCT FROM public.tfai_ctx_user_id()::integer))$a$,
 $a$IS NULL OR x.company_id = p_company$a$],
     ['public.tfai_intake_owner(uuid)',
 $a$IN ('OWNER', 'CPA')
@@ -518,6 +520,10 @@ $a$NULL);
 $a$NULL);
   RETURN$a$],
     ['public.tfai_audit_to_log()',
+$a$, '') WHEN NEW.action = 'DENY_RESET' AND NEW.company_id IS NULL THEN ''  -- a company that the person does not have: the audit row holds what was named
+         ELSE NEW$a$,
+$a$, '') ELSE NEW$a$],
+    ['public.tfai_audit_to_log()',
 $a$
     -- the reset log has the details; on the platform the general log says nothing about a company of a CPA
     IF public.tfai_edition() <> 'CPA' AND EXISTS (SELECT 1 FROM public.tfai_company c WHERE c.id = v_company AND c.kind = 'CPA') THEN RETURN NULL; END IF;
@@ -640,6 +646,7 @@ DROP FUNCTION
   public.tfai_company_kind_guard(),
   public.tfai_edition_guard(),
   public.tfai_desk_covers(uuid, bigint),
+  public.tfai_log_shared(public.tfai_event_log, uuid, bigint, boolean, boolean),
   public.tfai_requirement_applies(public.tfai_requirement, uuid),
   public.tfai_acted_as(uuid, bigint),
   public.tfai_platform_seen(text, bigint, text),

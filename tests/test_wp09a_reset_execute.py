@@ -272,7 +272,7 @@ def test_a_confirmed_deletion_clears_the_company_and_leaves_its_tombstone(rx):
         wait_for_lock(rx)
         conn.commit()
     bg.join(30)
-    assert bg.exc is None and bg.res["code"] == "E-NOT-FOUND" and b.cid not in {c["company_id"] for c in bg.res["companies"]}, (bg.exc, bg.res)
+    assert bg.exc is None and bg.res["code"] == "E-NOT-FOUND" and b.cid not in {c["company_id"] for c in bg.res.get("companies", [])}, (bg.exc, bg.res)
     assert (r["outcome"], r["action"], r["cleared"], r["company_state"]) == ("CONFIRMED", "DELETE", True, "DELETED")
     assert r["cleared_rows"] == {k: t["rows"] for k, t in snap["tables"].items() if k != "tfai_company"}
     # the tombstone: the company row, DELETED, its archive time kept; no member, no record but the audit events after
@@ -362,6 +362,8 @@ def _sample(col, typ, checks):
 # the checks that tie columns together, per table: one consistent synthetic row
 EMPTY = hashlib.sha256(b"{}").hexdigest()
 SHAPES = {
+    # TFAI-DEC-NEXT-002: the ledger
+    "tfai_entry": {"line_count": 2}, "tfai_entry_line": {"debit_minor": 1, "credit_minor": 0}, "tfai_line_confirmation": {"basis": "BEFORE", "confirmed_by_id": None},
     # TFAI-DEC-NEXT-002: the holder and the authorization of the administrator
     "tfai_holder_offer": {"user_id": 1, "offered_by_id": 2, "state": "OPEN", "closed_at": None},
     "tfai_platform_access": {"given_at": datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc), "hours": 24, "ends_at": datetime.datetime(2026, 1, 3, tzinfo=datetime.timezone.utc),

@@ -2,7 +2,7 @@
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 
--- R-104: nothing changes in a closed year, for anyone; a filed one still takes entries with a reason
+-- R-100: nothing changes in a closed year, for anyone; a filed one still takes entries with a reason
 CREATE FUNCTION public.tfai_year_closed(p_company uuid, per public.tfai_fiscal_period) RETURNS void
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -33,7 +33,7 @@ AS $fn$
   WITH s AS MATERIALIZED (SELECT x.id, x.account_id, x.period_start, x.period_end, public.tfai_statement_wait(p_company, x.id) AS wait FROM public.tfai_statement x WHERE x.company_id = p_company AND x.period_start <= per.end_date AND x.period_end >= per.start_date),
   l AS MATERIALIZED (SELECT r.*, s.wait FROM public.tfai_line_confirm_rows(p_company, per.start_date, per.end_date, NULL, NULL) r LEFT JOIN s ON s.id = r.statement_id),
   own AS (SELECT EXISTS (SELECT 1 FROM public.tfai_book b WHERE b.company_id = p_company AND b.period_id = per.id AND b.source = 'OWN') AS yes),
-  tb AS MATERIALIZED (SELECT public.tfai_tax_tb(p_company, per) AS j FROM own WHERE NOT own.yes),
+  tb AS MATERIALIZED (SELECT public.tfai_tax_tb(p_company, per) AS j, own.yes AS own FROM own),
   run AS MATERIALIZED (SELECT s.side, public.tfai_invoice_latest(p_company, s.side, per.id) AS r FROM (VALUES ('EXPENSE'), ('INCOME')) s (side)),
   q (o, point) AS (
     SELECT 1, jsonb_build_object('code', 'STATEMENT_OPEN', 'statement_id', s.id, 'account_id', s.account_id, 'from', s.period_start, 'to', s.period_end, 'reason', s.wait) FROM s WHERE s.wait IS NOT NULL
@@ -49,10 +49,10 @@ AS $fn$
       FROM jsonb_array_elements(public.tfai_close_high_critical(p_company, per.start_date, per.end_date) #> '{evidence,exceptions}') e
     UNION ALL SELECT 7, jsonb_build_object('code', 'OFFICE_AREAS_WAITING', 'count', count(*)) FROM public.tfai_office_area a
      WHERE a.company_id = p_company AND a.state = 'WAITING' AND a.valid_from <= per.end_date AND a.valid_to >= per.start_date HAVING count(*) > 0
-    UNION ALL SELECT 8, jsonb_strip_nulls(jsonb_build_object('code', tb.j ->> 'state', 'day', tb.j -> 'day')) FROM tb WHERE tb.j ->> 'state' <> 'OK'
-    UNION ALL SELECT 9, jsonb_build_object('code', 'ACCOUNT_WITHOUT_CODE', 'account', concat_ws(' ', x ->> 'account', nullif(x ->> 'name', x ->> 'account'))) FROM tb CROSS JOIN LATERAL jsonb_array_elements(tb.j -> 'rows') x WHERE x ->> 'gifi' IS NULL
-    UNION ALL SELECT 9, jsonb_build_object('code', 'ACCOUNT_WITHOUT_CODE', 'account', c.name, 'chart_account_id', c.id) FROM own JOIN public.tfai_chart_account c ON own.yes AND c.company_id = p_company AND c.gifi_code IS NULL
-     WHERE EXISTS (SELECT 1 FROM public.tfai_entry e JOIN public.tfai_entry_line z ON z.company_id = e.company_id AND z.entry_id = e.id WHERE e.company_id = p_company AND e.period_id = per.id AND z.account_id = c.id)
+    UNION ALL SELECT 8, jsonb_strip_nulls(jsonb_build_object('code', tb.j ->> 'state', 'day', tb.j -> 'day')) FROM tb WHERE tb.j ->> 'state' <> 'OK' AND NOT (tb.own AND tb.j ->> 'state' = 'NO_TRIAL_BALANCE')  -- books kept here without an entry: nothing is missing
+    UNION ALL SELECT 9, jsonb_strip_nulls(jsonb_build_object('code', 'ACCOUNT_WITHOUT_CODE', 'account', concat_ws(' ', x ->> 'account', nullif(x ->> 'name', x ->> 'account')),
+        'chart_account_id', (SELECT a.account_id FROM public.tfai_book_accounts(p_company) a WHERE tb.own AND a.account = x ->> 'account' ORDER BY a.account_id LIMIT 1)))
+      FROM tb CROSS JOIN LATERAL jsonb_array_elements(tb.j -> 'rows') x WHERE x ->> 'gifi' IS NULL
     UNION ALL SELECT 10, jsonb_build_object('code', 'RATE_MISSING', 'line_id', x.line_id, 'account_id', x.account_id, 'day', x.day, 'currency', x.currency, 'amount_minor', x.amount_minor) FROM public.tfai_year_rates(p_company, per) x WHERE x.value_minor IS NULL)
   SELECT coalesce(jsonb_agg(q.point ORDER BY q.o, q.point ->> 'day', q.point ->> 'from', q.point::text), '[]'::jsonb) FROM q
 $fn$;

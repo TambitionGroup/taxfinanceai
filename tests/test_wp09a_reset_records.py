@@ -476,7 +476,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     assert "reset-confirm" in script["body"] and '"F-133"' in script["body"]
     # UI-017: every input of S12 that takes a value names its R1a rule; the scope is fixed to COMPANY (OPS-016)
     req_fields = fields(form["body"], "reset-request")
-    named = {f[1]: f for f in req_fields if f[1] and f[1] != "csrf"}
+    named = {f[1]: f for f in req_fields if f[1] and f[1] not in ("csrf", "page_year")}  # page_year: the switch of the page, no value of the request
     assert {n: f[3] for n, f in named.items()} == {"company_id": "F-132", "scope": "F-131", "action": "F-130"}
     assert (named["scope"][2], named["scope"][4]) == ("hidden", "COMPANY")
     assert re.findall(r'<option value="([A-Z]+)">', form["body"]) == ["RESET", "ARCHIVE", "DELETE"]
@@ -514,7 +514,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     assert pv["status"] == 200, pv["body"]
     q = row(rr, rid)
     conf = fields(pv["body"], "reset-confirm")
-    named = {f[1]: f for f in conf if f[1] and f[1] != "csrf"}
+    named = {f[1]: f for f in conf if f[1] and f[1] not in ("csrf", "page_year")}
     assert {n: (f[2], f[3], f[4]) for n, f in named.items()} == {
         "company_id": ("hidden", "F-132", e.cid), "request_id": ("hidden", None, rid), "set_id": ("hidden", None, sid),
         "preview_sha256": ("hidden", None, q["preview_sha256"]), "typed_name": ("text", "F-133", ""),

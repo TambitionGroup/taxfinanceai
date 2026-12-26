@@ -24,6 +24,98 @@ DECLARE
   f text;
   d text;
   pairs text[] := ARRAY[
+    ['public.tfai_expected_slot_year(uuid, uuid, text, date)',
+$a$  IF p_kind IN ('GL_DETAIL', 'TRIAL_BALANCE', 'AR_AGING', 'AP_AGING', 'CHART_OF_ACCOUNTS') AND EXISTS (SELECT 1 FROM public.tfai_book_years(p_company) y WHERE y.period_id = p_period) THEN
+    state := 'NOT_APPLICABLE';  -- the books of this year are kept here: no report of an outside ledger is expected
+    documents := '[]'::jsonb;
+    RETURN NEXT;
+    RETURN;
+  ELSIF p_kind = 'GL_DETAIL' THEN  -- R1B-REV-011: by coverage of the required accounts and days
+$a$,
+$a$  IF p_kind = 'GL_DETAIL' THEN  -- R1B-REV-011: by coverage of the required accounts and days
+$a$],
+    ['public.tfai_check_ledger(uuid, bigint, public.tfai_fiscal_period)',
+$a$WHERE x.company_id = p_company AND x.kind = 'TRIAL_BALANCE' AND x.as_of = per.end_date)
+     AND NOT EXISTS (SELECT 1 FROM public.tfai_book_years(p_company) y WHERE y.period_id = per.id) THEN
+$a$,
+$a$WHERE x.company_id = p_company AND x.kind = 'TRIAL_BALANCE' AND x.as_of = per.end_date) THEN
+$a$],
+    ['public.tfai_report_gl_detail(uuid, integer, public.tfai_fiscal_period)',
+$a$"sources": "The general ledger exports named on the sheet Ledger exports, or the entries of the books kept in TaxFinanceAI"$a$,
+$a$"sources": "The general ledger exports named on the sheet Ledger exports"$a$],
+    ['public.tfai_report_gl_detail(uuid, integer, public.tfai_fiscal_period)',
+$a$FROM public.tfai_account_map(p_company) m GROUP BY 1$a$,
+$a$FROM public.tfai_coa_map(p_company) m GROUP BY 1$a$],
+    ['public.tfai_report_gl_detail(uuid, integer, public.tfai_fiscal_period)',
+$a$ARRAY[CASE WHEN EXISTS (SELECT 1 FROM public.tfai_book_years(p_company) y WHERE y.period_id = per.id) THEN 'Every entry of the fiscal year, by account and day, from the books kept in TaxFinanceAI. The newest version of an entry counts. What the year opened with is not listed here.'
+      ELSE 'Every entry of the fiscal year, by account and day, as the ledger exports give it. Where two exports cover the same days, the later export counts.' END],$a$,
+$a$ARRAY['Every entry of the fiscal year, by account and day, as the ledger exports give it. Where two exports cover the same days, the later export counts.'],$a$],
+    ['public.tfai_register_problems(uuid, public.tfai_fiscal_period)',
+$a$WHERE r.company_id = p_company AND r.kind = 'GL_DETAIL') OR EXISTS (SELECT 1 FROM public.tfai_book_years(p_company)) THEN 'OPENING_UNKNOWN'$a$,
+$a$WHERE r.company_id = p_company AND r.kind = 'GL_DETAIL') THEN 'OPENING_UNKNOWN'$a$],
+    ['public.tfai_register_ledger(uuid, text, date)',
+$a$      UNION ALL SELECT t.day, t.balance, 0, t.seq, 'TRIAL_BALANCE' FROM t) q WHERE NOT EXISTS (SELECT 1 FROM public.tfai_book_years(p_company) y WHERE q.day BETWEEN y.start_date AND y.end_date)
+    UNION ALL SELECT k.day, k.balance, 1, 0, 'GENERAL_LEDGER' FROM public.tfai_book_at(p_company, p_account, p_day) k)
+$a$,
+$a$      UNION ALL SELECT t.day, t.balance, 0, t.seq, 'TRIAL_BALANCE' FROM t) q)
+$a$],
+    ['public.tfai_register_opening(uuid, jsonb)',
+$a$    UNION ALL SELECT -y.amount, y.day, 'LEDGER', 1 FROM (SELECT public.tfai_book_opening(p_company, x.period_id, c ->> 'account') AS amount, x.start_date - 1 AS day FROM public.tfai_book_years(p_company) x ORDER BY x.start_date LIMIT 1) y WHERE y.amount IS NOT NULL
+    UNION ALL SELECT 0, NULL, 'UNKNOWN', 2) q ORDER BY q.o, q.d LIMIT 1
+$a$,
+$a$    UNION ALL SELECT 0, NULL, 'UNKNOWN', 2) q ORDER BY q.o LIMIT 1
+$a$],
+    ['public.tfai_register_opening(uuid, jsonb)',
+$a$AND r.coverage_from IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.tfai_book_years(p_company) y WHERE r.coverage_from BETWEEN y.start_date AND y.end_date) AND (r.openings ->> k.key IS NOT NULL$a$,
+$a$AND r.coverage_from IS NOT NULL AND (r.openings ->> k.key IS NOT NULL$a$],
+    ['public.tfai_register_month_known(uuid, date)',
+$a$  SELECT coalesce(range_agg(q.days) @> daterange(p_month, (p_month + interval '1 month')::date), false) FROM (
+    SELECT daterange(r.coverage_from, r.coverage_to, '[]') AS days FROM public.tfai_ledger_report r WHERE r.company_id = p_company AND r.kind = 'GL_DETAIL' AND r.account_code IS NULL AND r.coverage_from IS NOT NULL AND r.coverage_to IS NOT NULL
+    UNION ALL  -- books that are kept here know every month that has begun
+    SELECT daterange(y.start_date, least(y.end_date, (date_trunc('month', public.tfai_today()) + interval '1 month')::date - 1), '[]') FROM public.tfai_book_years(p_company) y WHERE y.start_date <= public.tfai_today()) q
+$a$,
+$a$  SELECT coalesce(range_agg(daterange(r.coverage_from, r.coverage_to, '[]')) @> daterange(p_month, (p_month + interval '1 month')::date), false)
+    FROM public.tfai_ledger_report r WHERE r.company_id = p_company AND r.kind = 'GL_DETAIL' AND r.account_code IS NULL AND r.coverage_from IS NOT NULL AND r.coverage_to IS NOT NULL
+$a$],
+    ['public.tfai_register_income_accounts(uuid)',
+$a$FROM public.tfai_account_map(p_company) m$a$,
+$a$FROM public.tfai_coa_map(p_company) m$a$],
+    ['public.tfai_register_results(uuid, date, date)',
+$a$FROM public.tfai_account_map(p_company) m$a$,
+$a$FROM public.tfai_coa_map(p_company) m$a$],
+    ['public.tfai_invoice_ledger_covers(uuid, text, date)',
+$a$  SELECT EXISTS (SELECT 1 FROM public.tfai_book_years(p_company) y WHERE p_day BETWEEN y.start_date AND y.end_date) OR EXISTS (SELECT 1 FROM public.tfai_ledger_report r
+$a$,
+$a$  SELECT EXISTS (SELECT 1 FROM public.tfai_ledger_report r
+$a$],
+    ['public.tfai_invoice_gl(uuid, date, date)',
+$a$AND (n.account IS NULL OR n.account = upper(btrim(l.account_code))))
+     AND NOT EXISTS (SELECT 1 FROM own y WHERE l.entry_date BETWEEN y.start_date AND y.end_date)
+  UNION ALL  -- the years whose books are kept here (R-104); what a year opened with is a balance and no entry of the year
+  SELECT b.entry_date, CASE WHEN b.party IS NULL OR position(lower(b.party) IN lower(b.description)) > 0 THEN b.description ELSE b.party || ' - ' || b.description END, a.account, coalesce(o.role, 'OTHER'), b.debit, b.credit,
+         1000000000 + row_number() OVER (ORDER BY b.entry_date, b.entry_no, b.line_no)
+    FROM public.tfai_book_own(p_company, p_from, p_to) b JOIN public.tfai_book_accounts(p_company) a ON a.account_id = b.account_id LEFT JOIN roles o ON o.account = a.account
+   WHERE b.kind <> 'OPENING'
+$a$,
+$a$AND (n.account IS NULL OR n.account = upper(btrim(l.account_code))))
+$a$],
+    ['public.tfai_invoice_gl(uuid, date, date)',
+$a$  roles AS MATERIALIZED (SELECT * FROM public.tfai_invoice_roles(p_company)),
+  own AS MATERIALIZED (SELECT * FROM public.tfai_book_years(p_company))
+$a$,
+$a$  roles AS MATERIALIZED (SELECT * FROM public.tfai_invoice_roles(p_company))
+$a$],
+    ['public.tfai_invoice_roles(uuid)',
+$a$  SELECT n.account, n.name, coalesce(s.roles ->> n.account, (SELECT own.role FROM own WHERE own.account = lower(n.account)), CASE
+$a$,
+$a$  SELECT n.account, n.name, coalesce(s.roles ->> n.account, CASE
+$a$],
+    ['public.tfai_invoice_roles(uuid)',
+$a$  WITH chart AS (SELECT * FROM public.tfai_account_map(p_company)),
+  own AS (SELECT DISTINCT ON (lower(x.account)) lower(x.account) AS account, x.role FROM public.tfai_book_accounts(p_company) x WHERE x.role IS NOT NULL AND EXISTS (SELECT 1 FROM public.tfai_book_years(p_company)) ORDER BY lower(x.account), x.account_id),
+$a$,
+$a$  WITH chart AS (SELECT * FROM public.tfai_coa_map(p_company)),
+$a$],
     ['public.tfai_log_rule(text, jsonb)',
 $a$      ('LINES_CONFIRMED', 'EVENT', true, 'Bank and card lines confirmed: ' || coalesce(d ->> 'lines', '0') || ' of ' || coalesce(d ->> 'statements', '0') || ' statement(s).'),
       ('STATEMENT_LINES_CORRECTED', 'EVENT', true, coalesce(d ->> 'lines', '0') || ' line(s) of a statement were corrected beside the original and wait for their confirmation again.'),
@@ -96,8 +188,20 @@ $a$ WHEN 'REQUEST_CANCELLED' THEN 'Request cancelled' ELSE 'Withdrawn' END,$a$],
 $a$CASE public.tfai_adjustment_place(p_company, a, public.tfai_year_tb(p_company, per)) ->> 'place' WHEN 'NOT_IN_LEDGER' THEN 'Not in the ledger yet' WHEN 'IN_LEDGER' THEN 'In the ledger' WHEN 'UNCLEAR' THEN 'To be clarified' ELSE CASE public.tfai_cpa_adjustment_state_of(a)$a$,
 $a$CASE public.tfai_cpa_adjustment_state_of(a) WHEN 'IDENTIFIED' THEN 'Not in the ledger yet' WHEN 'VERIFIED_IN_LEDGER' THEN 'In the ledger'$a$],
     ['public.tfai_report_trial_balance(uuid, integer, public.tfai_fiscal_period)',
+$a$"sources": "The trial balance exported from the ledger, line by line, or the entries of the books kept in TaxFinanceAI"$a$,
+$a$"sources": "The trial balance exported from the ledger, line by line"$a$],
+    ['public.tfai_report_trial_balance(uuid, integer, public.tfai_fiscal_period)',
+$a$ARRAY['Trial balance of ' || (tb ->> 'day') || CASE WHEN tb ->> 'book' = 'OWN' THEN ', from the books kept in TaxFinanceAI.' ELSE ', from the file ' || public.tfai_register_file(p_company, (tb ->> 'source_id')::uuid) || '.' END,$a$,
+$a$ARRAY['Trial balance of ' || (tb ->> 'day') || ', from the file ' || public.tfai_register_file(p_company, (tb ->> 'source_id')::uuid) || '.',$a$],
+    ['public.tfai_report_trial_balance(uuid, integer, public.tfai_fiscal_period)',
+$a$WHERE q ->> 'code' IN ('YEAR_RUNNING', 'OPENING_OPEN', 'TB_OTHER_DAY',$a$,
+$a$WHERE q ->> 'code' IN ('TB_OTHER_DAY',$a$],
+    ['public.tfai_report_trial_balance(uuid, integer, public.tfai_fiscal_period)',
 $a$'SHEET_UNEQUAL', 'ADJUSTMENT_CANCELLED', 'ADJUSTMENT_UNCLEAR');$a$,
 $a$'SHEET_UNEQUAL', 'ADJUSTMENT_CANCELLED');$a$],
+    ['public.tfai_tax_says()',
+$a$    ('NO_TRIAL_BALANCE', 'No trial balance of the last day of the fiscal year is on file.'), ('YEAR_RUNNING', 'The fiscal year has not ended. Its books still change.'), ('OPENING_OPEN', 'The balance of an account at the start of the year is not known.'),$a$,
+$a$    ('NO_TRIAL_BALANCE', 'No trial balance of the last day of the fiscal year is on file.'),$a$],
     ['public.tfai_tax_says()',
 $a$    ('ADJUSTMENT_CANCELLED', 'The ledger request of this CPA entry was cancelled. The entry is not counted.'), ('ADJUSTMENT_UNCLEAR', 'It is not certain whether the ledger already holds this CPA entry. Until a person decides, the papers wait.'),$a$,
 $a$    ('ADJUSTMENT_CANCELLED', 'The ledger request of this CPA entry was cancelled. The entry is not counted.'),$a$],
@@ -112,6 +216,15 @@ $a$,
 $a$  IF NOT v_ok THEN v_ask := v_ask || public.tfai_tax_point(tb ->> 'state', NULL, NULL, (tb ->> 'day')::date); END IF;
 $a$],
     ['public.tfai_tax_tb(uuid, public.tfai_fiscal_period)',
+$a$'credit', (SELECT coalesce(sum(q.credit), 0)::bigint FROM q)) END
+    FROM (SELECT 1) one$a$,
+$a$'credit', (SELECT coalesce(sum(q.credit), 0)::bigint FROM q))
+    FROM (SELECT 1) one$a$],
+    ['public.tfai_tax_tb(uuid, public.tfai_fiscal_period)',
+$a$  -- a year whose books are kept here has its own trial balance (R-104)
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM public.tfai_book_years(p_company) y WHERE y.period_id = per.id) THEN public.tfai_book_tb(p_company, per) ELSE jsonb_build_object('state', CASE WHEN r.id IS NULL THEN$a$,
+$a$  SELECT jsonb_build_object('state', CASE WHEN r.id IS NULL THEN$a$],
+    ['public.tfai_tax_tb(uuid, public.tfai_fiscal_period)',
 $a$    'unclear', (SELECT coalesce(jsonb_agg(jsonb_build_object('adjustment_id', pl.id, 'name', pl.name, 'day', pl.entry_date, 'why', pl.place ->> 'why') ORDER BY pl.entry_date, pl.id), '[]'::jsonb) FROM pl WHERE pl.place ->> 'place' = 'UNCLEAR'),
     'debit', (SELECT coalesce(sum(q.debit), 0)::bigint FROM q),$a$,
 $a$    'debit', (SELECT coalesce(sum(q.debit), 0)::bigint FROM q),$a$],
@@ -123,7 +236,7 @@ $a$      FROM pl a CROSS JOIN LATERAL jsonb_array_elements(a.lines) l WHERE a.pl
 $a$      FROM public.tfai_cpa_adjustment a CROSS JOIN LATERAL jsonb_array_elements(a.lines) l
      WHERE a.company_id = p_company AND a.period_id = per.id AND a.kind = 'BOOK' AND public.tfai_cpa_adjustment_state_of(a) = 'IDENTIFIED' GROUP BY 1),$a$],
     ['public.tfai_tax_tb(uuid, public.tfai_fiscal_period)',
-$a$  -- an entry of the CPA is added once: only while the ledger does not hold it yet (R-074, R-100)
+$a$  -- an entry of the CPA is added once: only while the ledger does not hold it yet (R-178)
   pl AS MATERIALIZED (SELECT a.id, a.lines, coalesce(nullif(a.description, ''), a.locator) AS name, a.entry_date, public.tfai_adjustment_place(p_company, a, (SELECT r.id FROM r)) AS place
                         FROM public.tfai_cpa_adjustment a WHERE a.company_id = p_company AND a.period_id = per.id AND a.kind = 'BOOK'),
   adj AS (
@@ -178,6 +291,14 @@ DROP FUNCTION
   public.tfai_line_confirm_rows(uuid, date, date, uuid, uuid, uuid[]),
   public.tfai_statement_wait(uuid, uuid),
   public.tfai_ledger_open_days(uuid, date, date, jsonb, jsonb, jsonb),
+  public.tfai_book_tb(uuid, public.tfai_fiscal_period),
+  public.tfai_book_at(uuid, text, date),
+  public.tfai_book_opening(uuid, uuid, text),
+  public.tfai_book_carried(uuid, public.tfai_fiscal_period),
+  public.tfai_book_own(uuid, date, date),
+  public.tfai_account_map(uuid),
+  public.tfai_book_accounts(uuid),
+  public.tfai_book_years(uuid),
   public.tfai_book_balance(uuid, uuid),
   public.tfai_book_row(uuid, date, date),
   public.tfai_tool_adjustment_place_set(jsonb),

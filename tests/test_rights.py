@@ -1,5 +1,6 @@
-"""TFAI-DEC-NEXT-002, step 3 of the next version, K3: the rights of the four roles (schema head 66; TFAI-NVR-002 OD-120, OD-164 to OD-167; R-002, R-010, R-011,
-R-014 to R-016, R-023 to R-027, R-164, R-167, R-181, R-194, R-200 to R-205; criteria 4.1 to 4.5, 4.7, 4.11 to 4.15, 4.18, 4.26 to 4.32, 4.34). One platform
+"""TFAI-DEC-NEXT-002, step 3 of the next version, K3: the rights of the four roles (schema head 66; TFAI-NVR-002 OD-120, OD-164 to OD-167; R-002, R-010,
+R-011, R-013, R-014, R-016 to R-020, R-023, R-025 to R-027, R-149, R-164, R-194, R-200, R-202, R-204, R-206; criteria 4.1 to 4.5, 4.7, 4.11 to
+4.15, 4.18, 4.26 to 4.29, 4.31, 4.32, 4.34). One platform
 with two own companies of its administrator (one of them the development and test company), a CPA who joined it and holds two companies of their users, the
 same CPA and another one added to an own company, and a user in each company of the CPA. A person signs in as the Worker signs them in and calls as the web
 app calls; an AI calls over its connection; the tables are asked with the login of the web app. Every address, name and amount is made up."""
@@ -125,7 +126,7 @@ def rw(tmp_path_factory, bootstrapped):
     return w
 
 
-# 4.1, 4.18 (R-011, R-203)
+# 4.1, 4.18 (R-016, R-164, R-204)
 def test_an_added_cpa_works_at_once_and_the_owner_stays_the_holder(rw):
     w, o1 = rw, rw["O1"]
     seen = {c["company_id"]: c for c in did(by(w, "ada", "company_list"))["companies"]}
@@ -148,7 +149,7 @@ def test_an_added_cpa_works_at_once_and_the_owner_stays_the_holder(rw):
     assert by(w, "ada", "cpa_add", "K1", gmail=GMAIL["ben"], name=NAME["ben"])["code"] == "E-PERSON-ROLE"  # a company of a CPA has one CPA
 
 
-# 4.1, 4.26 (R-016, R-164, R-200)
+# 4.1, 4.26 (R-016, R-194)
 def test_nobody_but_the_holder_resets_archives_or_deletes(rw):
     w, inst = rw, rw["inst"]
     before, state = rows_of(w, w["O1"]), "SELECT workspace_state, archived_at, legal_name FROM tfai_company WHERE id = ANY (%s::uuid[]) ORDER BY id"
@@ -177,7 +178,7 @@ def test_nobody_but_the_holder_resets_archives_or_deletes(rw):
     assert rows_of(w, w["O1"]) == before
 
 
-# 4.2, 4.14 (R-023, R-167)
+# 4.2, 4.14 (R-017, R-027, R-149)
 def test_a_company_of_somebody_else_is_not_found_and_the_answer_names_the_own_companies(rw):
     w, inst = rw, rw["inst"]
     own = lambda r: {c["company_id"]: c.get("test_company", False) for c in r["companies"]}  # noqa: E731
@@ -195,7 +196,7 @@ def test_a_company_of_somebody_else_is_not_found_and_the_answer_names_the_own_co
     assert r["code"] == "E-NOT-FOUND" and "companies" not in r
 
 
-# 4.3, 4.27, 4.28 (R-002, R-015)
+# 4.3, 4.27, 4.28 (R-010, R-018, R-200)
 def test_the_administrator_sees_the_own_companies_and_no_row_of_a_company_of_a_cpa(rw):
     w, inst = rw, rw["inst"]
     r = did(by(w, "admin", "company_list"))
@@ -220,7 +221,7 @@ def test_the_administrator_sees_the_own_companies_and_no_row_of_a_company_of_a_c
     assert found["admin"] == set() and {"tfai_membership", "tfai_settings_version"} <= found["ada"]
 
 
-# 4.4, 4.13 (R-024, R-194)
+# 4.4, 4.13 (R-002, R-010, R-011, R-025)
 def test_a_user_reaches_no_step_of_the_people_and_reads_nothing_of_the_work_of_an_ai(rw):
     w, inst = rw, rw["inst"]
     text = "Compare the synthetic HARBOUR-SPARROW invoices"
@@ -243,7 +244,7 @@ def test_a_user_reaches_no_step_of_the_people_and_reads_nothing_of_the_work_of_a
     did(inst.call(ai, "task_cancel", company_id=w["K1"], task_id=t["task_id"], task_version=did(inst.call(ai, "task_get", company_id=w["K1"], task_id=t["task_id"]))["task_version"]))
 
 
-# 4.5, 4.7 (R-014)
+# 4.5, 4.7 (R-013, R-014)
 def test_an_access_that_ended_is_refused_on_the_open_page_and_the_records_keep_the_name(rw):
     w, inst = rw, rw["inst"]
     did(by(w, "admin", "cpa_add", "O2", gmail=GMAIL["cy"], name=NAME["cy"]))
@@ -279,7 +280,7 @@ def test_an_access_that_ended_is_refused_on_the_open_page_and_the_records_keep_t
     assert [a for (a,) in inst.sql("SELECT action FROM tfai_audit_event WHERE company_id = %s AND action IN ('CPA_ADDED', 'PERSON_ENDED') ORDER BY id", [w["O2"]])] == ["CPA_ADDED", "PERSON_ENDED"] * 2
 
 
-# 4.12 (R-010, R-011)
+# 4.12 (R-010, R-023, R-204)
 def test_what_a_cpa_answers_for_is_done_by_the_cpa_where_there_is_one(rw):
     w = rw
     names = tools(w, "allowed_to = 'CPA_FIRST'")
@@ -296,7 +297,7 @@ def test_what_a_cpa_answers_for_is_done_by_the_cpa_where_there_is_one(rw):
         assert r["ok"] is True or r["code"] == "E-REVIEW-OPEN", (k, r)
 
 
-# 4.15 (R-027)
+# 4.15 (R-026)
 def test_every_tool_refuses_a_parameter_it_does_not_name(rw):
     w, inst = rw, rw["inst"]
     names = tools(w, "true")
@@ -337,7 +338,7 @@ def test_a_suspended_account_reads_and_exports_and_changes_nothing(rw):
         ("ACCOUNT_SUSPENDED", "ADMINISTRATOR", "Synthetic reason"), ("ACCOUNT_REOPENED", "ADMINISTRATOR", "Synthetic reason ended")]
 
 
-# 4.27 (R-025)
+# 4.27 (R-010, R-200)
 def test_the_log_says_in_what_capacity_a_person_acted(rw):
     w, inst = rw, rw["inst"]
     did(by(w, "admin", "cpa_admit", gmail=GMAIL["dot"], name=NAME["dot"]))
@@ -351,7 +352,7 @@ def test_the_log_says_in_what_capacity_a_person_acted(rw):
     assert inst.sql("SELECT acted_as, company_id FROM tfai_audit_event WHERE action = 'CPA_ADMITTED' ORDER BY id DESC LIMIT 1") == [("ADMINISTRATOR", None)]
 
 
-# 4.29 (R-013, R-019, R-205)
+# 4.29 (R-019, R-200)
 def test_the_administrator_reads_a_company_of_a_cpa_only_while_the_cpa_allows_it(rw):
     w, inst = rw, rw["inst"]
     t0 = datetime.now(timezone.utc) + timedelta(minutes=1)
@@ -395,7 +396,7 @@ def test_the_administrator_reads_a_company_of_a_cpa_only_while_the_cpa_allows_it
     assert denied(w, "DENY_COMPANY_ACCESS", w["admin"]["id"]).count("E-ACCESS-READ-ONLY") > 50
 
 
-# 4.32, 4.34 (R-026, R-181, R-202, R-205)
+# 4.32, 4.34 (R-202, R-206)
 def test_nothing_of_one_company_shows_in_another_whoever_looks(rw):
     w, inst = rw, rw["inst"]
     # a standing instruction for "all companies" means the companies held by the person who gave it

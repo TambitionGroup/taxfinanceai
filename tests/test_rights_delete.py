@@ -1,5 +1,5 @@
 """TFAI-DEC-NEXT-002, step 3 of the next version, K3: who may delete a company, asked again when the deletion runs (schema head 66; TFAI-NVR-002 OD-164,
-OD-167; R-016, R-017, R-018, R-164, R-200, R-201; criteria 4.22 to 4.25). The right belongs to the present holder. An owner names the next holder, asks for
+OD-167; R-194; criteria 4.22 to 4.25). The right belongs to the present holder. An owner names the next holder, asks for
 the deletion of the company and sees the preview; while they confirm, the other person takes the company over: nothing is deleted, the old request is void,
 and the former holder is refused by the page, with the old preview and by the function itself. A CPA then deletes a company of theirs: refused with an
 old sign-in, a suspended account and another name, carried out within the fifteen minutes, with a record that stays. The backup, the trial restore and
@@ -79,7 +79,7 @@ def dw(tmp_path_factory, bootstrapped):
     w["key"].close()
 
 
-# 4.22, 4.23 (R-016, R-017, R-164)
+# 4.22, 4.23 (R-194)
 def test_a_deletion_that_is_being_confirmed_does_not_run_after_somebody_else_took_the_company_over(dw):
     w, src, a, web = dw, dw["src"], dw["books"]["RDA"], dw["web"]["RDA"]
     offer = did(web.signin().call("holder_offer", company_id=a.cid, gmail=NEXT))
@@ -87,7 +87,7 @@ def test_a_deletion_that_is_being_confirmed_does_not_run_after_somebody_else_too
     assert web.call("holder_offer", company_id=a.cid, gmail=NEXT)["code"] == "E-HOLDER-OFFER-OPEN"
     rid, sid = verified(w, "RDA", "DELETE", "rgdt1")
     p = preview(w, "RDA", rid)
-    held = {t: n for t, n in counts(w, a.cid).items() if t not in ("tfai_audit_event", "tfai_membership", "tfai_company_holder")}
+    held = {t: n for t, n in counts(w, a.cid).items() if t not in ("tfai_audit_event", "tfai_event_log", "tfai_membership", "tfai_company_holder")}
     listed = did(w["web"]["next"].signin().call("holder_offer_list"))["offers"]
     assert [(o["offer_id"], o["legal_name"], o["to_you"]) for o in listed] == [(offer["offer_id"], "CO-RDA Synthetic", True)]
     # the other person has taken over, but the step is not finished yet; the confirmation of the deletion comes in and waits for it
@@ -124,7 +124,7 @@ def test_a_deletion_that_is_being_confirmed_does_not_run_after_somebody_else_too
     w["set"] = sid
 
 
-# 4.24, 4.25 (R-018, R-200, R-201)
+# 4.24, 4.25 (R-194)
 def test_a_cpa_deletes_a_company_of_theirs_once_every_condition_holds(dw):
     w, src, k, web = dw, dw["src"], dw["books"]["RDK"], dw["web"]["RDK"]
     m0 = audit_max(w)

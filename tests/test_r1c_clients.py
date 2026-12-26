@@ -73,9 +73,9 @@ def clock(w, when):
 
 
 @pytest.fixture(scope="module")
-def cw(tmp_path_factory, bootstrapped):
+def cw(tmp_path_factory, bootstrapped, request):
     tmp = tmp_path_factory.mktemp("r1c")
-    inst = Inst("r1c", tmp).install()  # the functions as delivered: nothing of the Inbox is accepted beforehand
+    inst = Inst("r1c" + ("" if request.module.__name__.endswith("test_r1c_clients") else uuid.uuid4().hex[:4]), tmp).install()  # the functions as delivered: nothing of the Inbox is accepted beforehand
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-r1c"), "--password-file", str(pw))

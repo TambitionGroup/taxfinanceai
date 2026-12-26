@@ -1,4 +1,4 @@
--- Step 3 of the next version (TFAI-DEC-NEXT-002; TFAI-NVR-002 OD-120, OD-164 to OD-167; requirements R-010 to R-018, R-164, R-194, R-200 to R-207): who may do what.
+-- Step 3 of the next version (TFAI-DEC-NEXT-002; TFAI-NVR-002 OD-120, OD-164 to OD-167; requirements R-010, R-011, R-013, R-014, R-016 to R-020, R-023, R-025 to R-027, R-149, R-164, R-194, R-200 to R-207): who may do what.
 -- Schema head 66.
 --
 --   tfai_installation          the edition of this installation: PLATFORM, OWNER or CPA, set on the command line only; without a value it is OWNER, the most restricted
@@ -133,7 +133,7 @@ CREATE POLICY entitlement_svc_update ON public.tfai_entitlement FOR UPDATE TO tf
 GRANT INSERT, UPDATE (valid_until) ON public.tfai_entitlement TO tfai_svc;
 GRANT USAGE ON SEQUENCE public.tfai_entitlement_id_seq TO tfai_svc;
 
--- in what capacity somebody acted: administrator, owner, CPA or client (R-016)
+-- in what capacity somebody acted: administrator, owner, CPA or client (R-010, R-200)
 ALTER TABLE public.tfai_audit_event ADD COLUMN acted_as text CONSTRAINT tfai_audit_acted_as CHECK (acted_as IN ('ADMINISTRATOR', 'OWNER', 'CPA', 'CLIENT'));
 ALTER TABLE public.tfai_event_log ADD COLUMN acted_as text CONSTRAINT tfai_event_log_acted_as CHECK (acted_as IN ('ADMINISTRATOR', 'OWNER', 'CPA', 'CLIENT'));
 GRANT UPDATE (acted_as) ON public.tfai_event_log TO tfai_svc;
@@ -338,6 +338,16 @@ AS $fn$
   SELECT coalesce(CASE WHEN r.company_id IS NOT NULL THEN r.company_id = p_company
     ELSE (SELECT o.recorded_by_id FROM public.tfai_requirement o WHERE o.requirement_no = r.requirement_no ORDER BY o.revision LIMIT 1)
          = CASE WHEN p_company IS NULL THEN public.tfai_ctx_user_id() ELSE public.tfai_holder(p_company) END END, false)
+$fn$;
+
+-- a line of the log that belongs to no company: what a person wrote for all companies is read by this person in the companies they hold, the rest by the
+-- administrator; a line about one company stands with this company only
+CREATE FUNCTION public.tfai_log_shared(e public.tfai_event_log, p_company uuid, p_user bigint, p_admin boolean, p_holds boolean) RETURNS boolean
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT coalesce(CASE WHEN e.recorded_by_id IS NULL THEN p_admin ELSE e.recorded_by_id = p_user AND p_holds END
+                  AND (coalesce(e.source_ref, '') !~ '^company:' OR e.source_ref = 'company:' || p_company), false)
 $fn$;
 
 -- what the Apps Script writes into the Drive of this installation: on the platform nothing about the companies of the CPAs

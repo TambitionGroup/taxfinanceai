@@ -1,5 +1,5 @@
 """TFAI-DEC-NEXT-002, step 3 of the next version, K3 and the command line: one program, three editions (schema head 66; TFAI-NVR-002 OD-165 to OD-167;
-R-010, R-149, R-203 to R-207; criteria 4.30, 4.33, 4.35 to 4.38). Three empty databases are installed as the platform, as an owner edition and as a
+R-149, R-201, R-203 to R-205, R-207; criteria 4.30, 4.33, 4.35 to 4.38). Three empty databases are installed as the platform, as an owner edition and as a
 CPA edition, each with an administrator of its own and nothing taken over from another installation. What an edition does not hold is refused on the
 page (what the page is told an account may open), by a direct call, and by the tables themselves. The edition is set on the command line and nowhere
 else; without it an installation is an owner edition. Isolated synthetic instances; synthetic data only."""
@@ -126,7 +126,7 @@ def test_another_company_opens_the_same_way_and_starts_empty(three):
         assert inst.sql("SELECT count(*) FROM tfai_company") == there  # the refused ones left nothing behind
 
 
-# 4.33, 4.35 (R-201, R-203 to R-205)
+# 4.33, 4.35 (R-201, R-203, R-204, R-149)
 def test_what_an_edition_does_not_hold_is_refused_on_the_page_by_a_call_and_by_the_tables(three):
     p, o, c = three["PLATFORM"], three["OWNER"], three["CPA"]
     # the platform: a CPA who joined opens companies of this CPA; one who was only added to an own company opens none; a user opens none
@@ -171,7 +171,7 @@ def test_what_an_edition_does_not_hold_is_refused_on_the_page_by_a_call_and_by_t
         assert "E-COMPANY-KIND" in table(w, "UPDATE tfai_company SET kind = %s WHERE id = %s", kind, w["first"])
 
 
-# 4.36 (R-206)
+# 4.36 (R-205)
 def test_a_cpa_edition_has_one_cpa_who_is_its_administrator(three):
     w = three["CPA"]
     users = {}
@@ -226,7 +226,7 @@ def test_the_edition_is_changed_on_the_command_line_only_and_never_against_the_c
     assert edition(o["inst"], "OWNER")["edition_set"] is True  # the value said outright
 
 
-# 4.38 (R-207)
+# 4.38 (R-203, R-207)
 FIXED = {"OAuth client": r"\d{6,}-[a-z0-9]{20,}\.apps\.googleusercontent\.com", "database endpoint": r"\bep-[a-z]+-[a-z]+-[a-z0-9]{6,}|[\w-]+\.neon\.tech", "web address": r"[\w-]+\.workers\.dev",
          "e-mail address": r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "Google Drive file or folder": r"(?<![\w+/=.-])(?:1[\w-]{32}|1[\w-]{43}|0[AB][\w-]{17,26})(?![\w+/=.-])",
          "identifier": r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", "key": r"sk-ant-\w|AIza[\w-]{20}|GOCSPX-|BEGIN [A-Z ]*PRIVATE KEY|npg_\w{8}"}

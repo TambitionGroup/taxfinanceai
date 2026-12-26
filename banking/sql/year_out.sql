@@ -157,12 +157,12 @@ $a$ public.tfai_fiscal_year_no(f))$a$],
 $a$IF per.status = 'FINALIZED' OR public.tfai_year_state(p_company, per) = 'FINALIZED' THEN
     RAISE EXCEPTION 'E-PERIOD-FINALIZED' USING ERRCODE = 'TFA01', DETAIL = jsonb_build_object('period', per.label)::text;
   END IF;$a$,
-$a$PERFORM public.tfai_year_closed(p_company, per);  -- R-104: a filed year still takes entries of the CPA, a closed one does not$a$],
+$a$PERFORM public.tfai_year_closed(p_company, per);  -- R-073: a filed year still takes entries of the CPA, a closed one does not$a$],
     ['public.tfai_cpa_adjustment_withdraw_do(uuid, bigint, jsonb)',
 $a$IF per.status = 'FINALIZED' OR public.tfai_year_state(p_company, per) = 'FINALIZED' THEN
     RAISE EXCEPTION 'E-PERIOD-FINALIZED' USING ERRCODE = 'TFA01', DETAIL = jsonb_build_object('period', per.label)::text;
   END IF;$a$,
-$a$PERFORM public.tfai_year_closed(p_company, per);  -- R-104: a filed year still takes entries of the CPA, a closed one does not$a$],
+$a$PERFORM public.tfai_year_closed(p_company, per);  -- R-073: a filed year still takes entries of the CPA, a closed one does not$a$],
     ['public.tfai_cpa_collect(uuid, bigint, tfai_fiscal_period)',
 $a$extract(year FROM per.end_date)::int;
   v_several boolean := (SELECT count(*) > 1 FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND extract(year FROM f.end_date) = extract(year FROM per.end_date)$a$,
@@ -183,7 +183,7 @@ $a$ ' || CASE WHEN k.basis = 'CALENDAR' THEN y::text ELSE per.year_name END)) ||
 $a$IF per.status = 'FINALIZED' OR public.tfai_year_state(p_company, per) = 'FINALIZED' THEN
     RAISE EXCEPTION 'E-PERIOD-FINALIZED' USING ERRCODE = 'TFA01', DETAIL = jsonb_build_object('period', per.label)::text;
   END IF;$a$,
-$a$PERFORM public.tfai_year_closed(p_company, per);  -- R-104: a filed year still takes entries of the CPA, a closed one does not$a$],
+$a$PERFORM public.tfai_year_closed(p_company, per);  -- R-073: a filed year still takes entries of the CPA, a closed one does not$a$],
     ['public.tfai_cpa_package_do(uuid, bigint, jsonb)',
 $a$extract(year FROM per.end_date)::int$a$,
 $a$public.tfai_fiscal_year_no(per)$a$],
@@ -259,7 +259,7 @@ $a$created_at) $a$],
 $a$start_date, OLD.created_at)
      OR OLD.status IN ('FINALIZED', 'WITHDRAWN$a$,
 $a$created_at)
-     OR (NEW.start_date <> OLD.start_date AND OLD.status <> 'OPEN')  -- the first day of an open year can be corrected; the year stays the same one (R-103)
+     OR (NEW.start_date <> OLD.start_date AND OLD.status <> 'OPEN')  -- the first day of an open year can be corrected; the year stays the same one (R-181)
      OR (OLD.status IN ('FINALIZED', 'WITHDRAWN') AND to_jsonb(NEW) - 'year_name' IS DISTINCT FROM to_jsonb(OLD) - 'year_name$a$],
     ['public.tfai_fiscal_period_json(tfai_fiscal_period)',
 $a$.label, 'start$a$,
@@ -275,7 +275,7 @@ $a$= '{}';
 $a$start_date LOOP
     UPDATE$a$,
 $a$start_date LOOP
-    -- R-103: a listed year with the same last day is this year with a corrected first day; everything recorded for it stays with it
+    -- R-181: a listed year with the same last day is this year with a corrected first day; everything recorded for it stays with it
     SELECT min((x->>'F-052')::date) INTO v_start FROM jsonb_array_elements(p_content->'fiscal'->'periods') x WHERE x->>'F-053' = r.end_date::text AND x->>'F-052' IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM public.tfai_fiscal_period q WHERE q.company_id = p_company AND q.status <> 'WITHDRAWN' AND q.start_date = (x->>'F-052')::date);
     IF v_start IS NOT NULL THEN
@@ -545,6 +545,12 @@ $a$RETURN', 6, 'year_end', 'DATE', false), ('RETURN', 30, 'note$a$],
     ['public.tfai_register_key(text, jsonb)',
 $a$) || '|' || (c ->> 'year'$a$,
 $a$) || '|' || coalesce(c ->> 'year_end', c ->> 'year'$a$],
+    ['public.tfai_register_list_do(uuid, bigint, jsonb)',
+$a$jsonb_agg(public.tfai_register_json(p_company, e, per) ORDER BY k.n, e.id)$a$,
+$a$jsonb_agg(public.tfai_register_json(p_company, e, per) || CASE WHEN EXISTS (SELECT 1 FROM public.tfai_register_entry n WHERE n.company_id = p_company AND n.item_id = e.item_id AND n.version_no > e.version_no) THEN '{"later": true}'::jsonb ELSE '{}'::jsonb END ORDER BY k.n, e.id)$a$],
+    ['public.tfai_register_list_do(uuid, bigint, jsonb)',
+$a$CROSS JOIN LATERAL public.tfai_register_now(p_company, k.kind) e)$a$,
+$a$CROSS JOIN LATERAL public.tfai_register_at(p_company, k.kind, CASE WHEN k.kind NOT IN ('CRA', 'RETURN', 'TAX_LINE') THEN per.end_date END) e)$a$],
     ['public.tfai_register_list_do(uuid, bigint, jsonb)',
 $a$ extract(year FROM f.end_date)::int,$a$,
 $a$ public.tfai_fiscal_year_no(f),$a$],

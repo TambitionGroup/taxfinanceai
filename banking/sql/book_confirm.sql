@@ -1,4 +1,4 @@
--- The confirmation of bank and card lines (R-107, R-178, R-180; TFAI-NVR-002 OD-161): what waits, one press for exactly the lines that were shown, and a correction beside the original.
+-- The confirmation of bank and card lines (R-196, R-197; TFAI-NVR-002 OD-161): what waits, one press for exactly the lines that were shown, and a correction beside the original.
 -- The owner or the CPA of the company confirms, in the web app; an AI, a client and a person without that right are refused, and the refusal is on record.
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
@@ -240,7 +240,7 @@ DECLARE
   o public.tfai_txn_line;
   n public.tfai_txn_line;
   v_kind text;
-  v_reason text := public.tfai_note_text(p, 'reason', 400);
+  v_reason text;
   q jsonb;
   v_used text;
   v_delta bigint := 0;
@@ -250,6 +250,7 @@ DECLARE
   v_chk jsonb;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_reason := public.tfai_note_text(p, 'reason', 400);
   IF NOT public.tfai_line_confirm_right(p_company, p_user) THEN RAISE EXCEPTION 'E-CONFIRM-PERSON' USING ERRCODE = 'TFA01'; END IF;
   IF length(v_reason) < 3 THEN PERFORM public.tfai_refuse('E-INPUT-TEXT', '{"field": "reason", "min": 3}'); END IF;
   IF jsonb_typeof(p -> 'lines') IS DISTINCT FROM 'array' OR jsonb_array_length(p -> 'lines') NOT BETWEEN 1 AND 500 THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "lines"}'); END IF;

@@ -128,7 +128,8 @@ function questions(ctx, st) {
 
 // ------------------------------------------------------------------------------------------------------ entries
 const file = (x) => (x.file ? data(x.file) : '<span>No document</span>');
-const change = (ctx, x) => td(link(ctx, `&item=${e(x.item_id)}`, 'Change', 'save'));
+// a closed year shows its entries as they stood when it was closed; one that was changed since is changed in the present year only
+const change = (ctx, x) => td(x.later ? '<span>Changed after the year was closed</span>' : link(ctx, `&item=${e(x.item_id)}`, 'Change', 'save'));
 const v = (x) => x.values;
 const VIEW = {
   SHAREHOLDER: [['Name', 'Relation', 'Ledger account', '#Share, percent', '#Balance', ''], (ctx, x) => `${td(data(v(x).name))}${td(`<span>${e(word(v(x).relation))}</span>`)}${td(data(v(x).account))}<td class="num">${e(v(x).percent ?? '')}</td>${num(x.worked?.basis === 'UNKNOWN' ? null : x.worked?.balance)}`],
@@ -214,6 +215,7 @@ function formHtml(ctx, st, q, typed) {
   // one entry of answers per fiscal year: the page CPA asks for a new one, and gets the one that is there
   const old = q.item ? st.entries.find((x) => x.item_id === q.item) : q.new === 'TAX_YEAR' ? st.entries.find((x) => x.kind === 'TAX_YEAR' && x.values.year_end === st.to) : null;
   if (q.item && !old) return '<section class="panel" id="form"><p>This entry is not there any more.</p></section>';
+  if (old?.later) return '<section class="panel" id="form"><p>The entry is shown as it stood when the year was closed. It was changed after that. Choose a later fiscal year to change it.</p></section>';
   const kind = old?.kind ?? q.new;
   if (!Object.hasOwn(KIND, kind ?? '') || !st.fields?.[kind]) return '';
   const from = kind === 'ASSET' ? (st.problems ?? []).find((p) => p.code === 'ASSET_NOT_REGISTERED' && p.source_id === q.file) : null;

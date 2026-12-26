@@ -18,8 +18,9 @@ from .test_wp02_intake import at
 from .test_wp05_chain import csv_import, new_account
 from .test_wp05_match import world
 from .test_wp06_cpa import pdf_reading, record
-from .test_wp13_invoices import export, refused, web
-from .test_wp15_registers import made
+from .test_wp13_invoices import buy, export, refused, run, sell, web
+from .test_wp13_invoices import full as invoices
+from .test_wp15_registers import made, paper, put
 from .test_wp16_cpa import calc, chart, sheets, tb
 from .test_wui_folders import _functions, _head
 
@@ -96,7 +97,7 @@ def invoice(w, total="113.00", net="100.00", tax="13.00", day="2026-02-01", **mo
     return post(w, kind="INVOICE", date=day, description="Invoice", lines=[dr(a["Customers owe us"], total), cr(a["Sales and services"], net), cr(a["HST and payroll deductions owed"], tax)], **more)
 
 
-# R-098, R-100
+# R-104, R-015 (14.1, 14.4)
 def test_an_entry_balances_in_whole_cents_and_keeps_every_version(own):
     a, inst, cid = own["a"], own["inst"], own["bk"].cid
     e = invoice(own)
@@ -133,7 +134,7 @@ def test_an_entry_balances_in_whole_cents_and_keeps_every_version(own):
     assert log == [("ENTRY_POSTED", "1"), ("ENTRY_CHANGED", "2"), ("ENTRY_VOIDED", "3")]
 
 
-# R-099
+# R-180 (14.10, 14.12)
 def test_a_payment_belongs_to_its_invoice_and_never_closes_more_than_is_open(own):
     a, inst, cid = own["a"], own["inst"], own["bk"].cid
     inv = invoice(own, day="2026-02-03")["entry_no"]
@@ -155,7 +156,7 @@ def test_a_payment_belongs_to_its_invoice_and_never_closes_more_than_is_open(own
     assert left("2026-12-31") == 5000
 
 
-# R-099, R-107
+# R-180, R-196 (14.11, 14.13)
 def test_one_paper_gives_one_entry_and_a_statement_line_counts_only_when_a_person_confirmed_it(own):
     a, inst, bk = own["a"], own["inst"], own["bk"]
     st = bank(own, "2026-01-01", "2026-01-31", [("2026-01-05", "SYNTHETIC SHOP", "-30.00"), ("2026-01-06", "SYNTHETIC FUEL", "-20.00")], "500.00")
@@ -175,7 +176,7 @@ def test_one_paper_gives_one_entry_and_a_statement_line_counts_only_when_a_perso
     assert inst.sql("SELECT count(*) FROM tfai_entry_source WHERE source_id = %s", [ids[0]]) == [(1,)]
 
 
-# R-102
+# R-104, R-100 (14.3, 13.3)
 def test_a_year_has_one_source_and_a_closed_year_takes_no_entry_even_from_inside(own):
     a, inst, cid = own["a"], own["inst"], own["bk"].cid
     if not inst.sql("SELECT 1 FROM tfai_entry WHERE company_id = %s LIMIT 1", [cid]):
@@ -197,7 +198,7 @@ def test_a_year_has_one_source_and_a_closed_year_takes_no_entry_even_from_inside
         lock(own, "2026-01-01", "2026-12-31", "UNLOCK")
 
 
-# R-196, R-197
+# R-107, R-098 (14.6, 12.13)
 def test_the_chart_keeps_every_state_of_an_account_and_a_used_one_is_archived_not_deleted(own):
     inst, cid, a = own["inst"], own["bk"].cid, own["a"]
     got = web(own, "chart_account_list")
@@ -268,7 +269,7 @@ def counted(w, statement):
     return w["inst"].sql("SELECT count(*) FILTER (WHERE tfai_line_counts(company_id, id)), count(*) FROM tfai_txn_line WHERE statement_id = %s", [statement])[0]
 
 
-# R-107, R-178
+# R-196, R-043 (11.17 to 11.19, 5.15)
 def test_the_lines_shown_are_confirmed_once_and_nothing_else(lines):
     w, inst, bk = lines, lines["inst"], lines["bk"]
     r, _ = shown(w)
@@ -312,7 +313,7 @@ def test_the_lines_shown_are_confirmed_once_and_nothing_else(lines):
     assert sorted(x["description"] for x in clear) == ["MISC 0", "MISC 2"] and {(x["confirmation"]["basis"], x["confirmation"]["by_id"]) for x in clear} == {("PERSON", bk.owner["id"])}
 
 
-# R-107
+# R-197 (11.20)
 def test_only_a_statement_that_adds_up_is_confirmed_and_a_mark_is_checked(lines):
     w = lines
     assert refused(w, "line_confirm", statements=[{"statement_id": w["mar"], "lines": "1.1.1 2.1.1"}])[0] == "E-STATEMENT-CHECK"
@@ -326,7 +327,7 @@ def test_only_a_statement_that_adds_up_is_confirmed_and_a_mark_is_checked(lines)
     assert no(w, "INSERT INTO tfai_line_confirmation (company_id, basis, statements, lines, shown, confirmed_at) VALUES (%s, 'BEFORE', 1, 1, '[]', now())", w["bk"].cid)[0] == "E-CONFIRM-PERSON"
 
 
-# R-107, R-180
+# R-197 (11.21, 11.23)
 def test_a_reading_is_corrected_beside_the_original_and_only_that_line_waits_again(lines):
     w, inst, bk = lines, lines["inst"], lines["bk"]
     # nothing is typed over an amount
@@ -387,7 +388,7 @@ def later(w):
     at(w["inst"], w["day"])
 
 
-# R-074, R-100
+# R-178, R-073 (12.20 to 12.22, 8.12)
 def test_an_entry_of_the_cpa_counts_once_before_and_after_it_is_in_the_ledger(cpa):
     w = cpa
     assert supplies(w) == ((m("100000.00"), m("-5000.00"), m("95000.00")), {"Not in the ledger yet"})
@@ -429,7 +430,7 @@ def pair(day, text, debit, credit, amount):
     return [(debit, day, text, amount, ""), (credit, day, text, "", amount)]
 
 
-# R-073, R-074
+# R-074 (8.13)
 def test_a_report_over_a_closed_and_an_open_year_is_taken_for_the_open_days(tmp_path_factory, bootstrapped):
     w = made(tmp_path_factory, "span")
     at(w["inst"], datetime(2026, 7, 10, 15, tzinfo=timezone.utc))
@@ -453,8 +454,144 @@ def test_a_report_over_a_closed_and_an_open_year_is_taken_for_the_open_days(tmp_
     assert inst.call(w["bk"].owner, "ledger_report_import", company_id=cid, source_id=src, kind="GL_DETAIL", columns=GL)["code"] == "E-YEAR-LOCKED"
 
 
-# ---------------------------------------------------------------- 4. size, and the way back
-# R-104
+# ---------------------------------------------------------------- 4. one year from both sources
+# code, name, type, CRA code, balance on the first day (debit positive)
+SAME = [("1010", "Chequing", "Asset", "1002", "20000.00"), ("1200", "Accounts receivable", "Asset", "1060", None), ("1400", "Term deposits", "Asset", "1180", "5000.00"), ("1500", "Equipment", "Asset", "1774", "3000.00"),
+        ("1510", "Accumulated amortization", "Asset", "1775", "-1000.00"), ("2100", "Corporate card", "Liability", "2707", None), ("2210", "GST/HST", "Liability", "2680", None),
+        ("2400", "Due to shareholder Pat", "Liability", "2780", "-500.00"), ("2600", "Equipment loan", "Liability", "3140", "-2000.00"), ("3100", "Common shares", "Equity", "3500", "-100.00"),
+        ("3200", "Retained earnings", "Equity", "3600", "-24400.00"), ("3500", "Dividends declared", "Equity", "3700", None), ("4000", "Consulting revenue", "Income", "8000", None), ("4200", "Interest income", "Income", "8094", None),
+        ("5200", "Office supplies", "Expense", "8810", None), ("5400", "Meals", "Expense", "8523", None), ("5600", "Amortization", "Expense", "8670", None)]
+YEAR = [("2026-02-15", "Loan to Pat", {"2400": "600.00", "1010": "-600.00"}), ("2026-03-09", "Aspen Design A-1", {"5200": "1000.00", "2210": "130.00", "1010": "-1130.00"}),
+        ("2026-03-20", "Repayment by Pat", {"1010": "800.00", "2400": "-800.00"}), ("2026-04-10", "Maple Computers M-300", {"1500": "1000.00", "2210": "130.00", "1010": "-1130.00"}),
+        ("2026-05-02", "Invoice 3001 Acme Industrial", {"1200": "11300.00", "4000": "-10000.00", "2210": "-1300.00"}), ("2026-05-20", "Dividend Pat", {"3500": "900.00", "1010": "-900.00"}),
+        ("2026-06-10", "Acme Industrial paid invoice 3001", {"1010": "11300.00", "1200": "-11300.00"}), ("2026-08-31", "Interest on the deposit", {"1010": "50.00", "4200": "-50.00"}),
+        ("2026-11-05", "Lakeside Cafe", {"5400": "200.00", "1010": "-200.00"}), ("2026-12-31", "Amortization of the year", {"5600": "600.00", "1510": "-600.00"})]
+# these do not read the books: the reconciliation comes in step 5, the other two list files
+APART = {"RECONCILIATION_SUMMARY", "MISSING_DOCUMENTS", "EVIDENCE_INDEX"}
+
+
+def sides(v):
+    return (v, "") if D(v) > 0 else ("", f"{-D(v)}")
+
+
+def outside(w, more="0.00"):
+    """The year as the outside ledger exports it: the general ledger with what each account opened with, and the trial balance of its last day; more: office supplies on top."""
+    at_start = [(c, "", "Starting Balance", *sides(v)) for c, _, _, _, v in SAME if v]
+    year = YEAR + ([("2026-07-01", "Something else", {"5200": more, "1010": f"-{more}"})] if D(more) else [])
+    ledger(w, at_start + [(c, day, text, *sides(v)) for day, text, amounts in year for c, v in amounts.items()], "2026-01-01", "2026-12-31")
+    names, total = {c: n for c, n, *_ in SAME}, {c: D(v) for c, _, _, _, v in SAME if v}
+    for _, _, amounts in year:
+        for c, v in amounts.items():
+            total[c] = total.get(c, D(0)) + D(v)
+    text = "Account Code,Account,Debit,Credit\n" + "".join(f"{c},{names[c]},{','.join(sides(str(v)))}\n" for c, v in sorted(total.items()) if v) + ",Total,,\n"
+    src = w["inst"].register(w["bk"].usr, w["bk"].cid, text.encode(), f"trial balance {more}.csv", "text/csv", kind="LEDGER_SNAPSHOT")
+    r = w["inst"].call(w["bk"].owner, "trial_balance_import", company_id=w["bk"].cid, source_id=src, as_of="2026-12-31", columns={"account": "Account Code", "name": "Account", "debit": "Debit", "credit": "Credit"})
+    assert r["ok"], r
+
+
+def plain(x):
+    """A result without the marks that say where the rows come from, and without the order of its lists."""
+    if isinstance(x, dict):
+        return {k: plain(v) for k, v in x.items() if k not in ("source_id", "report_id", "book", "basis")}
+    return sorted((plain(v) for v in x), key=lambda v: json.dumps(v, sort_keys=True)) if isinstance(x, list) else x
+
+
+def told(w):
+    """What every report and paper of 2026, the calculation of the T2 draft, the registers and both comparisons of the invoices say."""
+    ask = lambda call: w["inst"].sql(f"SELECT {call} FROM tfai_fiscal_period f WHERE f.id = %s", [w["year"]])[0][0]  # noqa: E731
+    out = {}
+    for report, fn in w["inst"].sql("SELECT report, fn FROM tfai_output_kinds() WHERE basis = 'FISCAL' AND fn <> '' ORDER BY 1"):
+        spec = None if report in APART else ask(f"{fn}(f.company_id, 2026, f)")
+        for s in (spec or {"sheets": []})["sheets"]:
+            if s["name"] != "Ledger exports":  # the list of the files
+                rows = [r[:4] + r[5:] for r in s["rows"]] if (report, s["name"]) == ("TRIAL_BALANCE", "Trial balance") else s["rows"]  # without the column that says where a code comes from
+                out[report, s["name"]] = sorted(rows, key=json.dumps)
+    out["T2"] = plain(ask("tfai_tax_calc(f.company_id, f)"))
+    out["balances"] = sorted(w["inst"].sql("SELECT account_id::text, account, grp, gifi_code, opening, moved, adjusted, closing FROM tfai_book_balance(%s, %s)", [w["bk"].cid, w["year"]]))
+    reg = web(w, "register_list", fiscal_year=2026)
+    out["registers"] = plain({k: reg[k] for k in ("problems", "movements")})
+    for side in ("EXPENSE", "INCOME"):
+        got = invoices(w, side)
+        out[side] = plain({k: got[k] for k in ("documents", "postings", "problems", "tie")})
+    return out
+
+
+def same(a, b):
+    assert a.keys() == b.keys(), a.keys() ^ b.keys()
+    for k in a:
+        assert a[k] == b[k], k
+
+
+# R-104, R-001 (14.5, 14.8)
+def test_one_year_gives_the_same_reports_and_papers_from_the_outside_ledger_and_from_the_books_kept_here(tmp_path_factory, bootstrapped):
+    w = made(tmp_path_factory, "both", ledger=False, **{"F-016": "2023-06-15"})
+    inst, bk, cid = w["inst"], w["bk"], w["bk"].cid
+    at(inst, datetime(2027, 3, 10, 15, tzinfo=timezone.utc))
+    w["year"] = year_id(w)
+    export(w, "Chart of Accounts\nExported 2026-12-31\nAccount Number,Account Name,Type,Status,GIFI\n" + "".join(f"{c},{n},{t},Active,{g}\n" for c, n, t, g, _ in SAME), "CHART_OF_ACCOUNTS",
+           {"code": "Account Number", "name": "Account Name", "type": "Type", "active": "Status", "gifi": "GIFI"})
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=cid, reason="Synthetic reconciliation rules", rules={"tolerances": {}, "ledger_accounts": {bk.acct: "1010", w["card"]: "2100"}, "fx_rates": []})
+    outside(w)
+    # what the outside ledger sent stays a row with its account, day and amount; nothing is joined to an entry on a guess
+    kept = inst.sql("SELECT entry_date::text, account, description, debit - credit FROM tfai_book_row(%s, '2026-01-01', '2026-12-31') WHERE origin = 'WAVE'", [cid])
+    assert sorted(kept) == sorted((day, a, text, m(v)) for day, text, amounts in YEAR for a, v in amounts.items()) and inst.sql("SELECT count(*) FROM tfai_entry WHERE company_id = %s", [cid]) == [(0,)]
+    # what both have in common: an entry of the CPA, three invoices, the registers and the answers for the T2
+    w["src"], w["rec"] = pdf_reading(bk, [("aje_1.date", "2026-12-31"), ("aje_1.description", "Accrued interest"), ("aje_1.line.1.account_code", "1200"), ("aje_1.line.1.debit", "1000.00"),
+                                          ("aje_1.line.2.account_code", "4200"), ("aje_1.line.2.credit", "1000.00")], kind="OTHER", label="cpa-entry")
+    assert record(w, locator="aje_1", kind="BOOK")["ok"]
+    buy(w, "Aspen Design", "1130.00", "2026-03-09", number="A-1", subtotal="1000.00", tax="130.00")
+    buy(w, "Maple Computers", "1130.00", "2026-04-10", number="M-300", subtotal="1000.00", tax="130.00")
+    sell(w, "Acme Industrial", "11300.00", "2026-05-02", "3001", tax="1300.00", subtotal="10000.00")
+    put(w, "SHAREHOLDER", name="Pat Example", relation="SHAREHOLDER", account="2400", percent="100", shares="100 Common")
+    put(w, "DIVIDEND", source=paper(w, "resolution.pdf"), declared="2026-05-20", paid="2026-05-20", recipient="Pat Example", amount="900.00", shares="100 Common", designation="NOT_ELIGIBLE")
+    put(w, "INVESTMENT", source=paper(w, "deposit.pdf"), type="TERM_DEPOSIT", institution="Harbour Bank", name="Deposit", currency="CAD", bought="2025-09-01", cost="5000.00", account="1400")
+    put(w, "LOAN", source=paper(w, "loan.pdf"), type="LOAN", party="Harbour Bank", currency="CAD", principal="2400.00", start="2025-12-01", rate="6", payment="200.00", every="MONTH", first_payment="2026-01-01", account="2600")
+    put(w, "ASSET", source=paper(w, "invoice M-300.pdf"), name="Computer", category="COMPUTER", how="PURCHASE", acquired="2026-04-10", in_service="2026-04-10", cost="1000.00", tax_class="50", method="NONE", account="1500")
+    put(w, "TAX_YEAR", **{"year_end": "2026-12-31", "ccpc": "YES", "associated": "NO", "psb": "NO", "establishments": "ONTARIO", "aaii": "0.00"})
+    run(w, "EXPENSE"), run(w, "INCOME")
+    first = told(w)
+    # by hand, and that the comparison is about something
+    tb_rows = {r[0]: r for r in first["TRIAL_BALANCE", "Trial balance"]}
+    assert {c: r[-1] for c, r in tb_rows.items()} == {c: m(v) for c, v in {
+        "1010": "28190.00", "1200": "1000.00", "1400": "5000.00", "1500": "4000.00", "1510": "-1600.00", "2210": "-1040.00", "2400": "-700.00", "2600": "-2000.00", "3100": "-100.00", "3200": "-24400.00", "3500": "900.00",
+        "4000": "-10000.00", "4200": "-1050.00", "5200": "1000.00", "5400": "200.00", "5600": "600.00"}.items()}
+    c = calc(w)
+    # 9,250.00 with the entry of the CPA; amortization 600.00 and half of the meals 100.00 back; the computer 1,000.00 off
+    assert (c["state"], c["net_income"]) == ("CALCULATED", m("8950.00")), c
+    assert {k[0] for k in first if isinstance(k, tuple)} >= {"TRIAL_BALANCE", "GL_DETAIL", "T2_DRAFT", "ADJUSTMENTS", "MONTHLY_RESULTS", "SHAREHOLDER_ACCOUNTS", "DIVIDENDS", "INVESTMENTS", "LOANS", "FIXED_ASSETS", "GST_ACCOUNT", "EXPENSE_INVOICES", "INCOME_INVOICES"}
+    assert len(first["GL_DETAIL", "General ledger"]) == sum(len(a) for _, _, a in YEAR) and {d["ledger"] for d in first["EXPENSE"]["documents"] + first["INCOME"]["documents"]} == {"MATCHED"}
+
+    # the books of the year come from here now. A year with rows of the outside ledger does not change by itself
+    assert no(w, "SELECT tfai_book_source_set_do(%s, %s, %s, 'OWN', 'The books are kept here')", cid, bk.owner["id"], w["year"]) == ("E-BOOK-SOURCE", {"reason": "YEAR_HAS_ROWS"})
+    outside(w, more="77.00")  # and if an outside report ever reaches into such a year, as after a corrected first day, none of its figures counts
+    account = dict(inst.sql("SELECT DISTINCT ON (source_key) source_name, account_id::text FROM tfai_account_match WHERE company_id = %s ORDER BY source_key, version_no DESC", [cid]))
+    with psycopg.connect(inst.super_url(), autocommit=False) as db:
+        db.execute("SET LOCAL session_replication_role = replica")
+        db.execute("UPDATE tfai_book SET source = 'OWN' WHERE company_id = %s AND period_id = %s", [cid, w["year"]])
+        db.commit()
+    inst.sql("SELECT tfai_chart_open(%s, %s)", [cid, bk.owner["id"]])
+    assert inst.sql("SELECT tfai_tax_tb(f.company_id, f) ->> 'state', tfai_report_gl_detail(f.company_id, 2026, f) FROM tfai_fiscal_period f WHERE f.id = %s", [w["year"]]) == [("NO_TRIAL_BALANCE", None)]
+    enter = lambda kind, day, text, amounts: post(w, kind=kind, date=day, description=text, lines=[(dr if D(v) > 0 else cr)(account[a], f"{abs(D(v))}") for a, v in amounts.items()])  # noqa: E731
+    enter("OPENING", "2026-01-01", "Opening balances", {c: v for c, _, _, _, v in SAME if v})
+    for entry in YEAR:
+        enter("JOURNAL", *entry)
+    run(w, "EXPENSE"), run(w, "INCOME")
+    same(first, told(w))
+    # and with nothing of the outside ledger on file at all, not even its chart of accounts
+    with psycopg.connect(inst.super_url(), autocommit=False) as db:
+        db.execute("SET LOCAL session_replication_role = replica")
+        for table in ("tfai_ledger_detail_line", "tfai_ledger_report_line", "tfai_coa_line", "tfai_ledger_report"):
+            db.execute(f"DELETE FROM {table} WHERE company_id = %s", [cid])
+        db.commit()
+    same(first, told(w))
+    # while the year runs its trial balance says so, and no tax is worked out from it
+    at(inst, datetime(2026, 12, 31, 15, tzinfo=timezone.utc))
+    c = calc(w)
+    assert (c["trial_balance"]["state"], c["state"], c["tax"]) == ("YEAR_RUNNING", "NO_TRIAL_BALANCE", []), c
+
+
+# ---------------------------------------------------------------- 5. size, and the way back
+# R-104, R-167 (14.7)
 def test_twenty_thousand_lines_are_read_within_a_second(tmp_path_factory, bootstrapped):
     inst = world(tmp_path_factory, "size")
     bk = Books(inst, "SIZ")
@@ -474,7 +611,7 @@ def test_twenty_thousand_lines_are_read_within_a_second(tmp_path_factory, bootst
     assert got == {"Office": 1000000, "Cash": -1000000} and spent < 1, spent
 
 
-# R-107
+# R-197 (11.22)
 def test_the_ledger_goes_back_while_no_person_entered_anything_and_what_was_accepted_stays_accepted(tmp_path_factory, bootstrapped):
     inst = world(tmp_path_factory, "back")
     bk = Books(inst, "BCK")

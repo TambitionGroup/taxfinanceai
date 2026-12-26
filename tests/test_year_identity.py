@@ -1,5 +1,5 @@
 """TFAI-DEC-NEXT-002, step 3 of the next version, K3: the identity, the name and the state of a fiscal year (banking 0050; TFAI-NVR-002 R-099, R-100,
-R-103, R-162). A year is called by the calendar year in which it begins, "2025-2" when a second one begins in it; reports, folders and returns belong
+R-102, R-103, R-162, R-181, R-196). A year is called by the calendar year in which it begins, "2025-2" when a second one begins in it; reports, folders and returns belong
 to the year itself, so that a corrected first day changes names only. Nobody marks a year as reviewed while something of it is open; a later change
 makes the review out of date; a filed year still takes work with a reason, a closed one takes none; a reopened one makes the reports before it out of
 date. Isolated synthetic instances; every expected amount is worked out here by hand. Synthetic data only."""
@@ -67,7 +67,7 @@ def moved(w):
 
 
 # ---------------------------------------------------------------- 1. names
-# R-162
+# R-162 (5.22)
 def test_a_year_is_called_by_the_calendar_year_in_which_it_begins(users):  # noqa: F811
     who = users["u"]["OWNER-A"]
     a = new_company(users)
@@ -95,7 +95,7 @@ def nw(tmp_path_factory, bootstrapped):
     return w
 
 
-# R-162, R-103 (14.9)
+# R-181 (14.9)
 def test_a_corrected_first_day_changes_names_and_folders_and_nothing_that_belongs_to_the_year(nw):
     w, co = nw, nw["co"]
     inst = w["inst"]
@@ -136,7 +136,7 @@ def test_a_corrected_first_day_changes_names_and_folders_and_nothing_that_belong
     ack(w, output=written(w["order"] or nxt_output(w)))
 
 
-# R-103
+# R-181
 def test_the_first_day_of_a_closed_year_stays(nw):
     w, co = nw, nw["co"]
     w["inst"].sql(LOCK, [co["cid"], "2031-06-01", "2032-05-31", co["owner"]["id"]])
@@ -146,7 +146,7 @@ def test_the_first_day_of_a_closed_year_stays(nw):
     w["inst"].sql("DELETE FROM tfai_year_lock WHERE company_id = %s", [co["cid"]])
 
 
-# R-162
+# R-162 (5.22)
 def test_a_recorded_return_names_its_year_by_the_last_day(nw):
     w, co = nw, nw["co"]
     inst = w["inst"]
@@ -280,7 +280,7 @@ def confirm_lines(w):
     return web(w, "line_confirm", statements=[{"statement_id": s, "lines": " ".join(v)} for s, v in marks.items()])
 
 
-# R-099 (13.1, 13.9, 13.10)
+# R-196 (13.10), R-099
 def test_the_points_go_one_after_the_other_and_an_old_rate_is_listed_and_accepted(rev):
     w, bk, inst = rev, rev["bk"], rev["inst"]
     # confirmed, and still nobody has said what the lines are for
@@ -324,7 +324,7 @@ def trial(w, fee):
     w["inst"].ok(w["bk"].owner, "trial_balance_import", company_id=w["bk"].cid, source_id=src, as_of=END, columns={"account": "Account Code", "name": "Account", "debit": "Debit", "credit": "Credit"})
 
 
-# R-099, R-100 (13.4)
+# R-100 (13.4), R-099
 def test_a_review_holds_until_something_changes_and_is_taken_back_with_a_reason(rev):
     w, bk, inst = rev, rev["bk"], rev["inst"]
     # an AI can only propose it; the person confirms the card
@@ -377,3 +377,23 @@ def test_a_filed_year_takes_an_entry_a_closed_one_nothing_and_a_reopened_one_mar
     assert record(w, locator="aje_2", kind="BOOK", reason_code="CPA_ENTRY")["ok"]  # the return is still filed
     new = web(w, "output_request", report="TRIAL_BALANCE", fiscal_year=2025)
     assert mine()[new["output_id"]] is False
+
+
+# R-102 (13.8)
+def test_a_closed_year_shows_its_registers_as_they_were(rev):
+    w, bk, inst = rev, rev["bk"], rev["inst"]
+    act = lambda x: inst.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, note, proof, acted_by_id, acted_at) VALUES (%s, %s, %s, %s, 'Synthetic', '{}', %s, now())", [bk.cid, START, END, x, bk.owner["id"]])  # noqa: E731
+    shown = lambda year: {e["item_id"]: (e["version_no"], e["values"].get("disposed"), e.get("later", False)) for e in web(w, "register_list", fiscal_year=year)["entries"] if e["kind"] == "ASSET"}  # noqa: E731
+    desk = put(w, "ASSET", name="Desk", category="FURNITURE", how="PURCHASE", acquired="2025-12-05", cost="1000.00", method="NONE")
+    assert shown(2025) == shown(2026) == {desk: (1, None, False)}
+    act("LOCK")
+    # the desk is sold in the year after, and a lamp is bought there: the closed year shows neither
+    put(w, "ASSET", item=desk, reason="Sold to a neighbour", disposed="2026-02-01", disposal="SOLD", proceeds="300.00")
+    lamp = put(w, "ASSET", name="Lamp", category="FURNITURE", how="PURCHASE", acquired="2026-03-01", cost="80.00", method="NONE")
+    assert shown(2025) == {desk: (1, None, True)} and shown(2026) == {desk: (2, "2026-02-01", False), lamp: (1, None, False)}
+    # what counts in the closed year stays, whoever asks
+    r = inst.web_call(bk.owner, "register_set", company_id=bk.cid, entries=[{"item_id": desk, "values": {"cost": "900.00"}, "reason": "Another cost"}])
+    assert (r["ok"], r["code"], r["period_end"]) == (False, "E-YEAR-LOCKED", END), r
+    # opened again, the year follows the register
+    act("UNLOCK")
+    assert shown(2025) == {desk: (2, "2026-02-01", False), lamp: (1, None, False)}

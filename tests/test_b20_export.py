@@ -114,7 +114,7 @@ def test_full_export_is_owner_only(users):
     fx = company(users)
     assert code(fx["u"]["USER-B"], "full_export", company_id=fx["A"]) == "E-NOT-FOUND"
     assert super_sql("SELECT DISTINCT role FROM tfai_membership WHERE company_id = %s", [fx["A"]]) == [("OWNER",)]
-    assert super_sql("SELECT roles FROM tfai_authority WHERE action = 'FULL_EXPORT'") == [(["OWNER"],)]
+    assert super_sql("SELECT roles FROM tfai_authority WHERE action = 'FULL_EXPORT'") == [(["OWNER", "CPA"],)]  # TFAI-DEC-NEXT-002: the CPA of the company as well
     assert ok(fx["u"]["USER-A"], "workpaper_list", company_id=fx["A"])  # ordinary reads unaffected
 
 

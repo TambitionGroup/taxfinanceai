@@ -57,6 +57,10 @@ $a$
   END IF;
   v_entry :=$a$],
     ['public.tfai_audit_to_log()',
+$a$, '') ELSE NEW$a$,
+$a$, '') WHEN NEW.action = 'DENY_RESET' AND NEW.company_id IS NULL THEN ''  -- a company that the person does not have: the audit row holds what was named
+         ELSE NEW$a$],
+    ['public.tfai_audit_to_log()',
 $a$NULL);
   RETURN$a$,
 $a$NULL);
@@ -208,7 +212,8 @@ $a$IN ('OWNER', 'CPA')
    ORDER BY m.user_id IS NOT DISTINCT FROM public.tfai_holder(p_company) DESC,$a$],
     ['public.tfai_log_entry(uuid, jsonb)',
 $a$IS NULL OR x.company_id = p_company$a$,
-$a$= p_company OR (x.company_id IS NULL AND public.tfai_is_administrator(public.tfai_ctx_user_id()))$a$],
+$a$= p_company OR (x.company_id IS NULL AND public.tfai_log_shared(x, p_company, public.tfai_ctx_user_id(),
+      public.tfai_is_administrator(public.tfai_ctx_user_id()), public.tfai_holder(p_company) IS NOT DISTINCT FROM public.tfai_ctx_user_id()::integer))$a$],
     ['public.tfai_log_json(tfai_event_log)',
 $a$origin, 'event_at$a$,
 $a$origin, 'acted_as', e.acted_as, 'event_at$a$],
@@ -217,16 +222,17 @@ $a$jsonb;
 BEGIN$a$,
 $a$jsonb;
   v_admin boolean := public.tfai_is_administrator(p_user);  -- entries of the whole installation
+  v_holds boolean := public.tfai_holder(p_company) IS NOT DISTINCT FROM p_user::integer;
   v_client boolean := public.tfai_is_client(p_user);        -- a client sees nothing of the work of the AI
 BEGIN$a$],
     ['public.tfai_log_list_do(uuid, bigint, jsonb)',
 $a$AND NOT public.tfai_is_client(p_user)))
 $a$,
-$a$AND v_admin)) AND NOT (v_client AND x.code ~ '^(WORK_TASK|SKILL)_')
+$a$AND public.tfai_log_shared(x, p_company, p_user, v_admin, v_holds))) AND NOT (v_client AND x.code ~ '^(WORK_TASK|SKILL)_')
 $a$],
     ['public.tfai_log_list_do(uuid, bigint, jsonb)',
 $a$AND NOT public.tfai_is_client(p_user))) $a$,
-$a$AND v_admin)) AND NOT (v_client AND x.code ~ '^(WORK_TASK|SKILL)_') $a$],
+$a$AND public.tfai_log_shared(x, p_company, p_user, v_admin, v_holds))) AND NOT (v_client AND x.code ~ '^(WORK_TASK|SKILL)_') $a$],
     ['public.tfai_log_rule(text, jsonb)',
 $a$| '.')
     )$a$,
@@ -246,8 +252,8 @@ $a$| '.'),
       ('PLATFORM_ACCESS_ENDED', 'EVENT', true, 'The administrator may no longer read this company.'),
       ('EDITION_SET', 'EVENT', false, 'The kind of this installation was set to ' || coalesce(d ->> 'to', '') || ' on the command line.'),
       ('ADMINISTRATOR_SET', 'EVENT', false, 'The right to administer this installation was given on the command line.'),
-      ('DENY_RESET', 'EVENT', false, 'A reset, an archive or a deletion of this company was refused: ' || CASE d ->> 'code' WHEN 'E-HOLDER-ONLY' THEN 'only its present holder may do it' WHEN 'E-ACCOUNT-SUSPENDED' THEN 'the account is suspended'
-        ELSE 'no access to the company' END || '.')
+      ('DENY_RESET', 'EVENT', false, 'A reset, an archive or a deletion of ' || CASE WHEN d ->> 'code' IN ('E-HOLDER-ONLY', 'E-ACCOUNT-SUSPENDED') THEN 'this company' ELSE 'a company' END || ' was refused: ' || CASE d ->> 'code' WHEN 'E-HOLDER-ONLY' THEN 'only its present holder may do it' WHEN 'E-ACCOUNT-SUSPENDED' THEN 'the account is suspended'
+        ELSE 'the person has no access to it' END || '.')
     )$a$],
     ['public.tfai_log_write_do(uuid, bigint, text, jsonb)',
 $a$';
@@ -530,6 +536,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_platform_seen(text, bigint, text),
   public.tfai_acted_as(uuid, bigint),
   public.tfai_requirement_applies(public.tfai_requirement, uuid),
+  public.tfai_log_shared(public.tfai_event_log, uuid, bigint, boolean, boolean),
   public.tfai_desk_covers(uuid, bigint),
   public.tfai_edition_guard(),
   public.tfai_company_kind_guard(),

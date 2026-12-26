@@ -1,4 +1,4 @@
--- TFAI-DEC-NEXT-002, step 3 of the next version (TFAI-NVR-002, OD-150 and R-162, R-099, R-100, R-102, R-103): the identity of a fiscal year.
+-- TFAI-DEC-NEXT-002, step 3 of the next version (TFAI-NVR-002, OD-150 and R-162, R-181, R-099, R-100, R-102, R-103): the identity of a fiscal year.
 --   name                   a fiscal year is named by the year in which it begins; the second one that begins in the same calendar year is "2025-2". The name is a label: every record points to the
 --                          identity of the year (tfai_fiscal_period.id). When the first day of an open year is corrected, only labels and folder names change, and numbers given stay.
 --   outputs and folders    a report belongs to the identity of its year; folders that carry the name of a year are renamed (the same Drive folder, the same files) and the list before and after is kept.
@@ -201,7 +201,7 @@ BEGIN
   IF o.id IS NOT NULL AND o.spec_sha256 = v_sha AND o.state IN ('REQUESTED', 'WRITTEN')
      -- WP-16: a paper of a package that found a changed file is written anew, because its own file can be the changed one
      AND NOT EXISTS (SELECT 1 FROM public.tfai_cpa_package q WHERE q.company_id = p_company AND q.code = 'E-PACKAGE-FILE' AND o.state = 'WRITTEN' AND (q.index_id = o.id OR q.papers @> jsonb_build_array(jsonb_build_object('output_id', o.id))))
-     -- R-107: a report made before its year was opened again is made anew
+     -- R-100: a report made before its year was opened again is made anew
      AND NOT public.tfai_output_outdated(o)
   THEN RETURN o; END IF;
   IF o.state = 'REQUESTED' AND o.tries = 0 THEN
@@ -219,7 +219,7 @@ BEGIN
 END
 $fn$;
 
--- R-107: a report of a year that was opened again after the report was made (13.4)
+-- R-100: a report of a year that was opened again after the report was made (13.4)
 CREATE FUNCTION public.tfai_output_outdated(o public.tfai_output) RETURNS boolean
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
