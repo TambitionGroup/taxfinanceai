@@ -22,7 +22,8 @@ export function decisionRefusal(r) {
 
 const json = (v) => `<pre>${e(JSON.stringify(v ?? null, null, 2))}</pre>`;
 
-const toolText = (t) => words(String(t).toUpperCase());
+const TITLES = { todo_add: 'New to-do', todo_close: 'Closing a to-do' };  // where the name of the tool is no heading
+const toolText = (t) => TITLES[t] ?? words(String(t).toUpperCase());
 
 // R-044: the decisions stand in four groups, each with the way to the page it comes from. The first name that fits counts.
 const GROUPS = [
@@ -42,7 +43,7 @@ const NAMES = { entries: 'Entries', item_id: 'Entry', kind: 'Kind', values: 'Val
   pensionable: 'Pensionable earnings', insurable: 'Insurable earnings', bonus: 'Bonus', bonus_f5: 'Deduction on the bonus', employer_cpp: 'CPP of the employer', employer_cpp2: 'CPP2 of the employer', employer_ei: 'EI of the employer', vacation_balance: 'Vacation pay owed',
   from_date: 'First day', to_date: 'Last day', unit: 'Unit', date_format: 'Date format', columns: 'Columns of the file', rows: 'Trips', date: 'Date', distance: 'Distance', activity: 'Activity', purpose: 'Purpose', vehicle: 'Vehicle' };
 const nameOf = (k) => NAMES[k] ?? LABEL[k] ?? (k.replace(/_minor$/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()));
-export const decisionLabels = () => Object.values(NAMES);
+export const decisionLabels = () => [...Object.values(NAMES), ...Object.values(TITLES)];
 // R-046: several decisions of one kind are confirmed together; an invoice never is
 export const together = (tool) => !String(tool).startsWith('invoice_');
 
