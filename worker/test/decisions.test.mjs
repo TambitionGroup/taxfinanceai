@@ -136,7 +136,7 @@ test('every field of a decision has its name, and a field that several tools sha
   const tools = ('calendar_mark calendar_set register_set gst_method_set gst_record invoice_settings_set invoice_answer invoice_correct office_set vehicle_set vehicle_rate_set mileage_record cost_entry '
     + 'payroll_settings_set employee_set employee_sin_set payroll_rates_confirm timesheet_record payroll_amount_set payroll_opening_set classification_rule_set client_set coa_gifi_set cpa_adjustment_record '
     + 'expected_document_mark inbox_decide invoice_mark ledger_change_request ledger_mark line_classify line_fx_record match_resolve office_area_decide reconciliation_rules_set supplier_document_classify '
-    + 'todo_add todo_close year_files year_lock_set year_status_transition').split(' ');
+    + 'todo_add todo_close year_files year_lock_set year_status_transition chart_account_set line_correct adjustment_place_set').split(' ');
   const internal = ['company_id', 'idempotency_key', 'object_version', 'task_id', 'task_version', 'run_id', 'fence', 'dry_run', 'expected_version', 'operation_id'];
   for (const tool of tools) {
     const { properties } = JSON.parse(readFileSync(new URL(`../../contracts/tools/${tool}.json`, import.meta.url), 'utf8'));

@@ -2,12 +2,14 @@
 // not text (NFR-019, UL-023).
 export const TYPES = {
   account_register: { object_version: 'integer', task_version: 'integer' },
+  adjustment_place_set: { object_version: 'integer', task_version: 'integer' },
   agent_bind: { object_version: 'integer', task_version: 'integer' },
   agent_unbind: { object_version: 'integer', task_version: 'integer' },
   calendar_list: { all: 'boolean', details: 'boolean' },
   calendar_mark: { deadline_id: 'integer', done: 'boolean', object_version: 'integer', task_version: 'integer' },
   calendar_set: { object_version: 'integer', remind_days: 'array', task_version: 'integer', todoist: 'boolean' },
   calendar_update: { object_version: 'integer', task_version: 'integer' },
+  chart_account_set: { names: 'object', object_version: 'integer', task_version: 'integer', version_no: 'integer' },
   checklist_ontario: { facts: 'object', invoices: 'array', payees: 'array' },
   classification_rule_set: { object_version: 'integer', rules: 'array', task_version: 'integer' },
   client_set: { object_version: 'integer', task_version: 'integer' },
@@ -65,6 +67,8 @@ export const TYPES = {
   ledger_report_import: { columns: 'object', object_version: 'integer', task_version: 'integer' },
   ledger_snapshot_status: { max_age_days: 'integer' },
   line_classify: { object_version: 'integer', task_version: 'integer' },
+  line_confirm: { object_version: 'integer', statements: 'array', task_version: 'integer' },
+  line_correct: { lines: 'array', object_version: 'integer', task_version: 'integer' },
   line_fx_record: { object_version: 'integer', task_version: 'integer' },
   log_add: { for_all_companies: 'boolean' },
   log_close: { entry_no: 'integer' },

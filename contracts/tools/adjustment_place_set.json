@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:adjustment_place_set",
+ "title": "adjustment_place_set",
+ "description": "Decide whether a ledger report already holds an entry of the CPA: place IN_LEDGER or NOT_IN_LEDGER, with the reason. Needed only where the search by account, amount and day does not settle it.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "place": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "report_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "adjustment_id": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

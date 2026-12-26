@@ -32,6 +32,7 @@
     "invoice_check",
     "cpa_package",
     "output",
+    "book",
     "year_lock",
     "clients",
     "signin",
@@ -165,6 +166,10 @@
     "output": {
       "key": "hashtextextended('tfai-output:' || company, 0)",
       "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company)"
+    },
+    "book": {
+      "key": "hashtextextended('tfai-book:' || company, 0)",
+      "exclusive_by": "tfai_chart_open, tfai_chart_take, tfai_chart_account_set_do, tfai_entry_post_do and tfai_adjustment_place_set_do (TFAI-DEC-NEXT-002, the ledger of one company: accounts, entry numbers and the decisions about the entries of the CPA); no other advisory lock is taken after it"
     },
     "year_lock": {
       "key": "hashtextextended('tfai-year-lock:' || company, 0)",
@@ -509,6 +514,11 @@
       "compliance",
       "company_row",
       "work_task"
+    ],
+    "TFAI-DEC-NEXT-002 ledger (tfai_api_call: chart_account_set, adjustment_place_set; ledger_report_import and coa_gifi_set with the trigger tfai_chart_follow inside)": [
+      "backup",
+      "company_row",
+      "book"
     ]
   },
   "boundaries": {

@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:chart_account_list",
+ "title": "chart_account_list",
+ "description": "The chart of accounts of the company with the CRA code (GIFI) of each account, the names in the languages of the web app, the accounts of the outside ledger that stand for it, and what is open: accounts without a code. account_id: one account with every version.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

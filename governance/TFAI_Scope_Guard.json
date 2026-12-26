@@ -875,6 +875,28 @@
   "year_lock_set": {
    "effect": "CONFIGURE",
    "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): locks a fiscal year after the filed return and the reviewed notice of the CRA, or unlocks it with a reason; from an AI host a proposal the user confirms"
+  },
+  "chart_account_list": {
+   "effect": "READ"
+  },
+  "chart_account_set": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-002: opens, changes or archives one account of the company's own chart with a reason; an account that was used is archived, not deleted"
+  },
+  "line_confirm_list": {
+   "effect": "READ"
+  },
+  "line_confirm": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-002 (OD-161): the CPA or the owner confirms the lines of bank and card statements; an AI host and a client are refused; nothing is paid"
+  },
+  "line_correct": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-002 (OD-161): a corrected version of one statement line beside the original; the line waits for its confirmation again"
+  },
+  "adjustment_place_set": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-002: says whether an adjusting entry of the CPA is already in the ledger report; the ledger itself is not changed"
   }
  },
  "worker_routes": {

@@ -90,6 +90,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "ledger_compare",  # WP-06 FU-18 C
     "ledger_change_request", "ledger_change_list",  # WP-06 FU-18 D
     "cpa_adjustment_record", "cpa_adjustment_list",  # WP-06 FU-18 E
+    "chart_account_list", "chart_account_set", "line_confirm_list", "line_confirm", "line_correct", "adjustment_place_set",  # TFAI-DEC-NEXT-002 the ledger
     "decision_list", "decision_confirm", "decision_decline",  # R1B-REV-012 user-reserved decisions (web confirmation)
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).

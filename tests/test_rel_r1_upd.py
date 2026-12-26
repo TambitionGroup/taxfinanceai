@@ -568,6 +568,6 @@ def test_the_corrections_are_reversible_and_come_back_the_same(tmp_path_factory,
         assert res.returncode == 0, res.stdout + res.stderr
         i.accept_inbox()  # the forward step delivered the two functions again
         assert state() == here
-    assert here[0] == 62
+    assert here[0] == 63
     assert w["i"].ok(w["own"], "ledger_report_import", company_id=w["cid"], record_id=rep["record_id"], kind="GL_DETAIL")[
         "outcome"] == "UNCHANGED"

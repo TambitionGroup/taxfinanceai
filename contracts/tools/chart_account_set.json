@@ -1,0 +1,62 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:chart_account_set",
+ "title": "chart_account_set",
+ "description": "Add an account of the chart or change one (action SAVE), take it out of use (ARCHIVE) or back into use (RESTORE). An account that was used is never deleted. reason says why; account_id and version_no name the account and the version you saw.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "name": {
+   "type": "string"
+  },
+  "group": {
+   "type": "string"
+  },
+  "names": {
+   "type": "object"
+  },
+  "action": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "gifi_code": {
+   "type": "string"
+  },
+  "parent_id": {
+   "type": "string"
+  },
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "ledger_account": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

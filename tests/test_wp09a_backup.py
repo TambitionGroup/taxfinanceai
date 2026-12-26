@@ -185,7 +185,7 @@ def w(tmp_path_factory, bootstrapped):
 @pytest.mark.req("OPS-009")
 def test_install_registers_a_class_for_every_table_and_one_public_key(w):
     inst = w["inst"]
-    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(62,)]  # release check (10 after WP-02, 11-16 after WP-03 A-F, 17-22 after WP-04, 23-27 after WP-05, 28-33 WP-06 A-F, 34 REL-R1, 35 REL-R1 verification)
+    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(63,)]  # release check (10 after WP-02, 11-16 after WP-03 A-F, 17-22 after WP-04, 23-27 after WP-05, 28-33 WP-06 A-F, 34 REL-R1, 35 REL-R1 verification)
     assert inst.sql("SELECT tfai_bk.class_check()")[0][0] == {"missing": [], "stale": []}
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
     assert classes["tfai_channel_key"] == classes["tfai_agent_secret"] == "CREDENTIAL"
@@ -379,7 +379,7 @@ def test_night_5_third_rotation_and_drive_keeps_every_set(w):
 def test_the_set_is_tfai_backup_3_encrypted_to_the_key_and_reproduces_the_database(w):
     inst, sid = w["inst"], w["sets"][-1]
     manifest, rows = plaintexts(w, sid)
-    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 62
+    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 63
     assert manifest["key_fingerprint"] == w["key"].fpr and manifest["batch_rows"] == 5
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
     assert set(manifest["tables"]) == {t for t, c in classes.items() if c in EXPORTED}
