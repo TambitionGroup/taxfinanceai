@@ -539,6 +539,49 @@ def test_a_balance_that_moved_before_the_entry_is_a_question_and_the_newest_answ
     assert lies(w, adj) == ("IN_LEDGER", "TRIAL_BALANCE") and supplies(w) == ((m("99800.00"), 0, m("99800.00")), {"In the ledger"})
 
 
+# R-178 (12.22), round 2 of the review, B1
+def test_after_not_in_the_ledger_a_booking_with_another_amount_is_a_question(tmp_path_factory, bootstrapped):
+    w = outside_books(tmp_path_factory, "short")
+    last = "2026-12-31"
+    rows = pair(last, "Count of the stock", "1200", "5200", "5000.00")
+    ledger(w, rows, "2026-01-01", last)
+    tb(w, last)
+    later(w)
+    adj = given(w, "aje_1", "Prepaid supplies", "1200", "5200", "5000.00")
+    says(w, adj, "NOT_IN_LEDGER")
+    assert supplies(w) == ((m("100000.00"), m("-5000.00"), m("95000.00")), {"Not in the ledger yet"})
+    # the accountant enters it without the reference and with 4,500.00: 5,000.00 on top of it would be 90,500.00
+    later(w)
+    ledger(w, rows + pair(last, "Supplies on hand", "1200", "5200", "4500.00"), "2026-01-01", last)
+    tb(w, last, extra={"5200": "-4500", "1200": "4500"})
+    assert lies(w, adj)[0] == "UNCLEAR", (lies(w, adj), supplies(w))
+    assert calc(w)["state"] == "CPA_CONFIRMATION_REQUIRED" and supplies(w) == ((m("95500.00"), 0, m("95500.00")), {"To be clarified"})
+    says(w, adj, "IN_LEDGER")
+    assert supplies(w) == ((m("95500.00"), 0, m("95500.00")), {"In the ledger"})
+
+
+# R-178 (12.22), round 2 of the review, B2
+def test_the_row_a_person_rejected_does_not_overturn_the_answer(tmp_path_factory, bootstrapped):
+    w = outside_books(tmp_path_factory, "reject")
+    last = "2026-12-31"
+    ledger(w, pair("2026-03-04", "Lakeside Cafe", "5400", "1010", "10.00"), "2026-01-01", last)
+    later(w)
+    adj = given(w, "aje_1", "Prepaid supplies", "1200", "5200", "5000.00")
+    # another booking with the same day, accounts and amount; the trial balance is read first, the general ledger after it
+    later(w)
+    tb(w, last, extra={"5200": "-5000", "1200": "5000"})
+    w["day"] += timedelta(hours=1)
+    at(w["inst"], w["day"])
+    ledger(w, pair("2026-03-04", "Lakeside Cafe", "5400", "1010", "10.00") + pair(last, "Count of the stock", "1200", "5200", "5000.00"), "2026-01-01", last)
+    says(w, adj, "NOT_IN_LEDGER")
+    beside = ((m("95000.00"), m("-5000.00"), m("90000.00")), {"Not in the ledger yet"})
+    assert supplies(w) == beside
+    later(w)
+    tb(w, last, extra={"5200": "-5000", "1200": "5000", "5400": "10"})
+    assert lies(w, adj)[0] == "NOT_IN_LEDGER", (lies(w, adj), supplies(w))
+    assert supplies(w) == beside
+
+
 # R-074 (8.13)
 def test_a_report_over_a_closed_and_an_open_year_is_taken_for_the_open_days(tmp_path_factory, bootstrapped):
     w = made(tmp_path_factory, "span")
