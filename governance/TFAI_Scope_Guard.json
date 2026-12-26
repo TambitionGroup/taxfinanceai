@@ -1781,14 +1781,14 @@
   "decision_view.js": {
    "imports": [
     "./look.js: facts, icon, unknown, when, words",
-    "./register_view.js: LABEL",
+    "./register_view.js: labelOf",
     "./util.js: escapeHtml, e"
    ],
    "literals": [
      "`/`"
     ],
    "names": {
-    "export": 5,
+    "export": 6,
     "import": 3
    },
    "outbound": [],

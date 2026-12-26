@@ -33,7 +33,7 @@ const WORD = {
   GIFI: 'GIFI code', T2: 'T2', S1: 'Schedule 1', S2: 'Schedule 2', S3: 'Schedule 3', S4: 'Schedule 4', S5: 'Schedule 5', S6: 'Schedule 6', S7: 'Schedule 7', S8: 'Schedule 8', S50: 'Schedule 50', S53: 'Schedule 53', S55: 'Schedule 55', S500: 'Schedule 500', FILED: 'Filed', ASSESSED: 'Assessed',
   ASSOCIATED: 'Associated', RELATED: 'Related only', T4: 'T4', T4A: 'T4A', T4A_NR: 'T4A-NR', NR4: 'NR4', GST_HST: 'GST/HST', NOT_NEEDED: 'Not needed', PREPARED: 'Prepared', FILED_BY_CPA: 'Filed by the CPA', ACCEPTED: 'Accepted', REJECTED: 'Rejected', AMENDED: 'Amended',
 };
-export const LABEL = {
+const LABEL = {
   name: 'Name', category: 'Category', how: 'How it came to the company', acquired: 'Acquired on', cost: 'Cost', supplier: 'Supplier', currency: 'Currency', original: 'Amount in that currency', in_service: 'In use since', location: 'Location', serial: 'Serial number', account: 'Ledger account',
   tax_class: 'CCA class', method: 'Depreciation in the books', life_months: 'Months of use', rate: 'Rate, percent', residual: 'Value at the end', taken: 'Depreciation already taken', taken_day: 'Taken up to', disposed: 'Given away on', disposal: 'What became of it', proceeds: 'Proceeds', note: 'Note',
   type: 'Type', party: 'Other side', amount: 'Amount', from: 'First day', to: 'Last day', booked: 'Booked on', institution: 'Institution', holding: 'Account or certificate, last digits only', bought: 'Bought on', quantity: 'Quantity', cost_cad: 'Cost in Canadian dollars', tax_cost: 'Tax cost',
@@ -48,7 +48,7 @@ export const LABEL = {
 };
 // where a field of one kind is called something else
 const LABEL_OF = { 'CCA_CLASS.class': 'CCA class', 'CCA_CLASS.opening': 'Undepreciated capital cost at the start', 'TAX_LINE.basis': 'Which return', 'TAX_LINE.amount': 'Amount on the return' };
-const labelOf = (kind, f) => LABEL_OF[`${kind}.${f}`] ?? LABEL[f];
+export const labelOf = (kind, f) => LABEL_OF[`${kind}.${f}`] ?? LABEL[f];
 const HINT = {
   'ASSET.cost': 'In Canadian dollars, without the GST/HST that is claimed back', 'ASSET.tax_class': 'For the CPA, for example 50 for computers', 'ASSET.life_months': 'For the straight line', 'ASSET.rate': 'For the declining balance', 'INVESTMENT.rate': 'Of the interest', 'LOAN.payment': 'Principal and interest together',
   'INVESTMENT.holding': 'Never the full number', 'SHAREHOLDER.account': 'Each person has an account of their own', 'SHAREHOLDER.opening': 'A plus is owed to the person, a minus to the company', 'SHAREHOLDER.lead_days': 'Empty: 90, 30, 7', 'SHAREHOLDER.window': 'Empty: 30. A loan this soon after a repayment is asked about',

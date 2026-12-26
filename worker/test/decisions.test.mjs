@@ -5,10 +5,11 @@
 // tfai_web_call, and K3 decides. No outbound request is made. Synthetic data only.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import pg from 'pg';
 import { createWorker } from '../src/app.js';
-import { decisionInput, decisionRefusal, decisionsHtml } from '../src/decision_view.js';
+import { cardName, decisionInput, decisionLabels, decisionRefusal, decisionsHtml } from '../src/decision_view.js';
 import { untranslated } from './chinese.mjs';
 import { FakeKV, guardNetwork } from './fakes.mjs';
 
@@ -129,4 +130,26 @@ test('the values a decision records stand on its card, outside the technical det
   const shown = body.replace(/<details>[\s\S]*?<\/details>/g, '');
   for (const v of ['41234.56', '2222.22', '666.66', '7777.77', '30567.91', '98765.43', '123.4', 'Gross pay', 'CPP', 'Net pay', 'Trips', 'Distance']) assert.ok(shown.includes(v), v);
   assert.deepEqual(untranslated(shown).filter((x) => !/^(E01|LOAN|KM)$/.test(x)), []);
+});
+
+test('every field of a decision has its name, and a field that several tools share has the right one (review of step 2, N4)', () => {
+  const tools = ('calendar_mark calendar_set register_set gst_method_set gst_record invoice_settings_set invoice_answer invoice_correct office_set vehicle_set vehicle_rate_set mileage_record cost_entry '
+    + 'payroll_settings_set employee_set employee_sin_set payroll_rates_confirm timesheet_record payroll_amount_set payroll_opening_set classification_rule_set client_set coa_gifi_set cpa_adjustment_record '
+    + 'expected_document_mark inbox_decide invoice_mark ledger_change_request ledger_mark line_classify line_fx_record match_resolve office_area_decide reconciliation_rules_set supplier_document_classify '
+    + 'todo_add todo_close year_files year_lock_set year_status_transition').split(' ');
+  const internal = ['company_id', 'idempotency_key', 'object_version', 'task_id', 'task_version', 'run_id', 'fence', 'dry_run', 'expected_version', 'operation_id'];
+  for (const tool of tools) {
+    const { properties } = JSON.parse(readFileSync(new URL(`../../contracts/tools/${tool}.json`, import.meta.url), 'utf8'));
+    for (const k of Object.keys(properties).filter((x) => !internal.includes(x))) assert.ok(cardName(tool, k), `${tool}.${k}`);
+  }
+  for (const [tool, k, name, kind] of [['employee_set', 'rate', 'Pay rate'], ['reconciliation_rules_set', 'rate', 'Exchange rate'], ['register_set', 'rate', 'Rate, percent', 'INVESTMENT'],
+    ['gst_method_set', 'method', 'Method'], ['register_set', 'method', 'Depreciation in the books', 'ASSET'], ['register_set', 'class', 'CCA class', 'CCA_CLASS'],
+    ['client_set', 'code', 'Company code'], ['invoice_answer', 'code', 'Question code'], ['invoice_answer', 'percent', 'Business share, percent'], ['timesheet_record', 'rows', 'Days'],
+    ['mileage_record', 'rows', 'Trips'], ['timesheet_record', 'vacation', 'Vacation hours'], ['payroll_opening_set', 'vacation', 'Vacation pay'], ['mileage_record', 'from', 'From'], ['mileage_record', 'to', 'To'],
+    ['calendar_mark', 'day', 'Day'], ['vehicle_set', 'payer', 'Tolls and parking paid by'], ['office_set', 'payer', 'Paid by']]) assert.equal(cardName(tool, k, kind), name, `${tool}.${k}`);
+  // on the card itself: the kind of a register entry reaches its values
+  const { body } = decisionsHtml({ ok: true, decisions: [{ decision_id: FX.confirm.id, decision_sha256: 'ab', tool: 'register_set', preview: {}, subject: {}, subject_current: 'UNCHANGED', proposed_at: '2026-12-26T00:00:00Z', proposed_via: 'MCP',
+    input: { entries: [{ kind: 'CCA_CLASS', values: { class: '50', claim: '10.00' } }] } }] }, A, 'csrf');
+  assert.ok(body.includes('<dt>CCA class</dt>'), 'the register word of this kind');
+  assert.deepEqual(untranslated(decisionLabels().map((x) => `<p>${x}</p>`).join('')), []);
 });
