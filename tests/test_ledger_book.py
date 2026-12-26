@@ -251,7 +251,8 @@ def shown(w, **p):
     """The list as the page gets it, and the marks the page sends back."""
     r = web(w, "line_confirm_list", period_id=w["year"], **p)
     papers = dict(w["inst"].sql("SELECT id::text, jsonb_build_object('file_id', copy_file_id, 'name', original_filename) FROM tfai_source_record WHERE company_id = %s", [w["bk"].cid]))
-    assert {x["source_id"] for x in r["lines"]} <= set(r["originals"]) and all(papers[k] == v and v["file_id"] for k, v in r["originals"].items())  # R-043: the statement opens from its line
+    paper = {x["statement_id"]: x["source_id"] for x in r["statements"]}
+    assert {paper[x["statement_id"]] for x in r["lines"]} <= set(r["originals"]) and all(papers[k] == v and v["file_id"] for k, v in r["originals"].items())  # R-043: the statement opens from its line
     marks = {}
     for x in r["lines"]:
         marks.setdefault(x["statement_id"], []).append(x["mark"])

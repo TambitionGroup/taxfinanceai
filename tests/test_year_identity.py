@@ -55,10 +55,10 @@ def reports(w, co):
 
 def moved(w):
     """The agent gives every folder the name it should have; the orders it got."""
-    out = []
+    out, w["order"] = [], None
     for _ in range(5):
         n = nxt(w)
-        w["order"], m = n["output"], n["moves"]  # the answer without a folder may already hand out the next report
+        w["order"], m = n["output"] or w["order"], n["moves"]  # an answer without a new folder may already hand out the next report
         if not m:
             return out
         out += m
@@ -374,6 +374,6 @@ def test_a_filed_year_takes_an_entry_a_closed_one_nothing_and_a_reopened_one_mar
     assert mine()[old["output_id"]] is False
     lock("UNLOCK")
     assert state(w)["stage"] == "FILED" and mine()[old["output_id"]] is True
-    assert record(w, locator="aje_2", kind="BOOK")["ok"]
+    assert record(w, locator="aje_2", kind="BOOK", reason_code="CPA_ENTRY")["ok"]  # the return is still filed
     new = web(w, "output_request", report="TRIAL_BALANCE", fiscal_year=2025)
     assert mine()[new["output_id"]] is False

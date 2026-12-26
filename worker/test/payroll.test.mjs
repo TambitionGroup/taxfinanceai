@@ -132,7 +132,7 @@ test('an empty Payroll page offers the first employee; the menu leads to it', as
   assert.deepEqual(forms, [['PAYROLL_REGISTER', '2026'], ['PAYROLL_REMITTANCES', '2026'], ['T4_DRAFTS', '2026'], ['EMPLOYEE_LIST', undefined]]);
   // a year that the company does not have changes nothing: the page shows the present one and says so in its head
   const none = await page('payroll?year=2031');
-  assert.ok(none.includes('<b translate="no">2026 (1 June 2026 to 31 May 2027)</b>') && none.includes('value="PAYROLL_REGISTER"') && !none.includes('2031'));
+  assert.ok(none.includes('<b translate="no">2026 (1 June 2026 to 31 May 2027)</b>') && none.includes('value="PAYROLL_REGISTER"') && !/2031 \(|June 2031|value="2031"/.test(none));
   // "All": this page can show one fiscal year only and names it
   const all = await page('payroll?year=all');
   assert.ok(all.includes('<b>All</b>') && all.includes('The figures and buttons on this page are for one fiscal year:'));

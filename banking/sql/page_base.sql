@@ -264,6 +264,7 @@ DECLARE
   v jsonb;
   v_companies jsonb;
   v_company jsonb;
+  v_home text;
   v_years jsonb := '[]'::jsonb;
   v_year jsonb;
   v_pick text := p ->> 'year';
@@ -290,7 +291,8 @@ BEGIN
   SELECT c INTO v_company FROM jsonb_array_elements(v_companies) c WHERE c ->> 'company_id' = p ->> 'company'
      AND NOT (p -> 'or_first' = 'true'::jsonb AND c -> 'archived' = 'true'::jsonb);  -- Home shows a company at work
   IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN
-    SELECT c INTO v_company FROM jsonb_array_elements(v_companies) c WHERE c ->> 'company_id' = public.tfai_page_company(public.tfai_ctx_user_id())::text;
+    v_home := public.tfai_page_company(public.tfai_ctx_user_id());  -- on its own: inside the condition it could run before this call is seen as verified
+    SELECT c INTO v_company FROM jsonb_array_elements(v_companies) c WHERE c ->> 'company_id' = v_home;
   END IF;
   IF v_company IS NOT NULL THEN
     v := public.tfai_web_call(p_binding, p_token_sha256, 'fiscal_period_list', jsonb_build_object('company_id', v_company -> 'company_id', 'waiting', true));
@@ -304,7 +306,8 @@ BEGIN
   -- a page of a company that is not the user's: nothing of it is asked below, and the page offers the user's own companies
   FOR r IN SELECT z FROM jsonb_array_elements(p -> 'reads') WITH ORDINALITY q (z, i) ORDER BY i LOOP
     SELECT * INTO t FROM public.tfai_tool x WHERE x.name = r ->> 'tool';
-    IF t.name IS NULL OR NOT t.read_only THEN RETURN jsonb_build_object('ok', false, 'code', 'E-INPUT', 'field', 'reads'); END IF;  -- a page only reads
+    -- a page only reads; to read a task may also stop one whose time has run out (WP-07)
+    IF t.name IS NULL OR NOT (t.read_only OR t.name = 'task_get') THEN RETURN jsonb_build_object('ok', false, 'code', 'E-INPUT', 'field', 'reads'); END IF;
     v_in := coalesce(r -> 'input', '{}'::jsonb);
     CONTINUE WHEN t.needs_company AND v_company IS NULL;
     IF t.needs_company THEN v_in := v_in || jsonb_build_object('company_id', v_company -> 'company_id'); END IF;

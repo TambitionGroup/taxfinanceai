@@ -25,6 +25,8 @@ const WORDS = {
   BALANCE_FAILED: 'The balances do not add up', CONTINUITY_GAP: 'A period between two statements is missing',
   DOCUMENT_TOTAL_MISMATCH: 'The total of the document does not add up', SOURCE: 'Document', STATEMENT: 'Statement',
   HST_RETURN_V1: 'GST/HST return', ONTARIO_CCPC_T2_V1: 'T2 return of an Ontario CCPC', HELD: 'Not accepted yet',
+  // the reasons of a change whose word is not the code itself (reason_view.js)
+  WRONG_DATE: 'Wrong date or year', WRONG_TEXT: 'Wrong name or description', LATE_DOCUMENT: 'A document arrived later', WRONG_DOCUMENT: 'Wrong or unreadable document', CPA_ENTRY: 'Entry of the CPA', CRA_NOTICE: 'Notice of the CRA',
 };
 export function words(code) {
   const c = String(code ?? '');

@@ -41,7 +41,7 @@ const OF = {
   period: (url, id) => [R('payroll', 'payroll_status', { period_id: id })],
   invoices: (url) => [R('documents', 'invoice_documents', {}, 'LIST'), R('invoices', 'invoice_list', { side: invoiceQuery(url).side, details: true }, 'FY'), INTAKE, R('files', 'inbox_list', { kind: 'INVOICE' }, 'FOLDER'),
     R('check', 'check_list', checkQuery('invoices', url), 'FY')],
-  costs: () => [R('costs', 'cost_list', { details: true }, 'FY'), R('areas', 'office_area_list')],
+  costs: () => [R('costs', 'cost_list', {}, 'FY'), R('areas', 'office_area_list')],
   gst: () => [R('gst', 'gst_list', { details: true }, 'FY')],
   calendar: () => [R('calendar', 'calendar_list', { details: true, all: true })],
   registers: (url) => [R('registers', 'register_list', registerQuery(url).input, 'FY')],
