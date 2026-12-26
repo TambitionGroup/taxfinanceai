@@ -1,0 +1,422 @@
+Requirement_ID,Baseline_Release,Baseline_Disposition,Next_Version,Decision,Step,Change
+CORE-001,R0,RETAINED,KEPT,,,
+CORE-002,R0,RETAINED,KEPT,,,
+CORE-003,R1a,ENHANCED,AMENDED,OD-117,"3, 7","Each company chooses: Wave keeps the books, or TaxFinanceAI does and posts to its own ledger. Never writes to an outside ledger, never pays, never files: stays"
+CORE-004,R0,ENHANCED,AMENDED,OD-117,3,The profile also records that the company keeps its books in TaxFinanceAI
+CORE-005,R0,RETAINED,KEPT,,,
+CORE-006,R1a,RETAINED,KEPT,,,
+CORE-007,R1a,ENHANCED,AMENDED,OD-117,7,For own books the chain ends at the entry; posting instruction and readback apply only to an outside ledger
+CORE-008,R0,RETAINED,AMENDED,"OD-122, OD-138, OD-156","4, 7",A statement that agrees with its own balances may be booked without a confirmation; an invoice only after the review of the AI and of a person
+CORE-009,R1a,RETAINED,KEPT,,,
+CORE-010,R3,RETAINED,AMENDED,"OD-133, OD-159",6,"On the platform the Drive connection belongs to the CPA, not to the company"
+CORE-011,R1b,ENHANCED,KEPT,,,
+CORE-012,R4,RETAINED,KEPT,,,
+CORE-013,R0,RETAINED,KEPT,,,
+CORE-014,R0,RETAINED,KEPT,,,
+CORE-015,R1a,NEW,AMENDED,"OD-126, OD-127","3, 6","Four roles and a shared platform. No staff accounts, no approval levels, local exceptions only: stay"
+CORE-016,R1a,NEW,AMENDED,OD-117,7,"Posting to the own ledger is allowed. Filing, paying and posting to an outside ledger stay excluded"
+SET-001,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-127","3, 6",Four roles; own installation or shared platform
+SET-001.D,DEFERRED,DEFERRED,DEFERRED,OD-126,After 7,Practices with staff accounts stay out. A single CPA with clients is served by the platform (steps 3 and 6)
+SET-002,R1a,ENHANCED,SUPERSEDED,OD-126,3,"Platform operator, business owner, CPA, client"
+SET-003,R3,RETAINED,KEPT,,,
+SET-004,R1a,ENHANCED,AMENDED,"OD-117, OD-150, OD-153, OD-154","4, 6","Also collected: who keeps the books, the CPA, the beginnings of the two number series, the limits"
+SET-005,R1a,RETAINED,KEPT,,,
+SET-006,R1a,RETAINED,KEPT,,,
+SET-007,ONGOING,SUPERSEDED,AMENDED,OD-123,6,Stays for own installations. The platform has settings pages only
+SET-008,R1a,ENHANCED,AMENDED,"OD-134, OD-150",6,"The operator sets the AI cost limit of a CPA, the CPA the hours of a client. Mail folders only in own installations"
+SET-009,R4,RETAINED,AMENDED,"OD-142, OD-154, OD-159",6,Leaving is final after a second confirmation. A change of CPA hands over the files with fingerprints before the access ends
+SET-010,R0,RETAINED,KEPT,,,
+SET-011,R1b,RETAINED,KEPT,,,
+SET-012,R1a,NEW,SUPERSEDED,OD-126,3,"One company selector, full separation, no staff accounts and no approval levels stay"
+SET-012.D,REMOVED,REMOVED,SUPERSEDED,OD-126,"3, 6",A second user for a company exists again: the client of a CPA
+SET-013,R1a,NEW,KEPT,,,
+SET-014,R1a,NEW,KEPT,,,
+SET-015,R1b,NEW,KEPT,,,
+SRC-001,R3,ENHANCED,AMENDED,"OD-132, OD-134",6,"Platform: upload on the website, no Drive of a client, no mailbox"
+SRC-002,R3,ENHANCED,AMENDED,"OD-133, OD-159",6,Platform: one connection per CPA with the permission drive.file
+SRC-003,R3,RETAINED,KEPT,,,
+SRC-004,R3,RETAINED,KEPT,,,
+SRC-005,R0,RETAINED,KEPT,,,
+SRC-006,R3,RETAINED,KEPT,,,
+SRC-007,R1a,ENHANCED,AMENDED,"OD-132, OD-133",6,Upload in the browser is added
+SRC-008,R0,RETAINED,KEPT,,,
+SRC-009,R1a,NEW,AMENDED,"OD-133, OD-159",6,On the platform the program creates the folders in the CPA's Drive; the registered root applies to own installations
+INT-001,R1a,ENHANCED,KEPT,,,
+INT-002,R1a,ENHANCED,AMENDED,OD-123,6,On the platform the system calls the AI service itself
+INT-003,R1a,RETAINED,KEPT,,,
+INT-004,R1a,RETAINED,KEPT,,,
+INT-005,R1a,RETAINED,KEPT,,,
+INT-006,R1a,RETAINED,KEPT,,,
+INT-007,R1a,RETAINED,KEPT,,,
+INT-008,R0,RETAINED,KEPT,,,
+INT-009,R0,RETAINED,KEPT,,,
+INT-010,R0,RETAINED,KEPT,,,
+INT-011,R0,RETAINED,KEPT,,,
+INT-012,R0,RETAINED,KEPT,,,
+INT-013,R0,RETAINED,KEPT,,,
+INT-014,R1a,NEW,AMENDED,"OD-109, OD-122",Built,"Lines of a statement that agrees are used without a confirmation (in the product since OD-109, confirmed)"
+INT-015,R1a,NEW,AMENDED,"OD-122, OD-149, OD-156",4,"Statements and ledger reports that pass their checks need no confirmation. An invoice is reviewed by the AI, then by a person"
+INT-016,R1a,NEW,AMENDED,"OD-136, OD-149","4, 6",The reports of a year come in with one press; on the platform reading starts after the upload
+INT-017,R1a,NEW,KEPT,,,
+INT-018,R1a,NEW,KEPT,,,
+DOC-001,R0,RETAINED,AMENDED,"OD-139, OD-157, OD-159","4, 6",Year and kind of a file can change until the year is closed. The system adds its own pay slips to the Inbox. A change of CPA copies the originals. The content of an original is never changed: stays
+DOC-002,R0,RETAINED,KEPT,,,
+DOC-003,R0,RETAINED,KEPT,,,
+DOC-004,R3,RETAINED,KEPT,,,
+DOC-005,R1a,ENHANCED,KEPT,,,
+DOC-006,R1a,RETAINED,KEPT,,,
+DOC-007,R0,RETAINED,KEPT,,,
+DOC-008,R0,RETAINED,KEPT,,,
+DOC-009,R0,RETAINED,KEPT,,,
+DOC-010,R0,RETAINED,KEPT,,,
+DOC-011,R0,RETAINED,KEPT,,,
+DOC-012,R0,RETAINED,KEPT,,,
+DOC-013,R1a,NEW,KEPT,,,
+BNK-001,R0,RETAINED,AMENDED,OD-146,"4, 7","An account can be created from a statement, by hand or from a ledger report; it can have several numbers over time"
+BNK-002,R1b,RETAINED,KEPT,,,
+BNK-003,R1a,ENHANCED,KEPT,,,
+BNK-004,R1b,RETAINED,KEPT,,,
+BNK-005,R1b,RETAINED,KEPT,,,
+BNK-006,R1b,RETAINED,KEPT,,,
+BNK-007,R0,RETAINED,KEPT,,,
+BNK-008,R1b,RETAINED,KEPT,,,
+BNK-009,R1b,RETAINED,KEPT,,,
+BNK-010,R1b,RETAINED,KEPT,,,
+BNK-011,R1b,RETAINED,KEPT,,,
+BNK-012,R0,RETAINED,KEPT,,,
+BNK-013,R1b,RETAINED,KEPT,,,
+BNK-014,R1b,NEW,AMENDED,OD-149,5,"Part of one difference report for the year, with links to both sides; an interim view is marked ""Not complete"""
+LED-001,R0,RETAINED,AMENDED,OD-117,3,The ledger is an outside one or the own one
+LED-002,R1b,ENHANCED,AMENDED,"OD-141, OD-149",4,"All reports of a year with one press, repeated as needed; no monthly duty"
+LED-003,R1b,RETAINED,KEPT,,,
+LED-004,R1b,ENHANCED,AMENDED,"OD-117, OD-141","3, 5","The state of an adjusting entry is kept for each version of the ledger report, so it counts once. Entries are possible until the year is closed. Own books take the entry directly"
+LED-005,R1b,RETAINED,KEPT,,,
+LED-006,R1b,RETAINED,KEPT,,,
+LED-007,R0,RETAINED,AMENDED,OD-117,7,Applies only to companies that use Wave
+LED-008,R1b,NEW,AMENDED,OD-117,7,Applies only to companies that use Wave
+LED-009,R1b,NEW,AMENDED,OD-120,3,Every account needs a CRA code before a paper is made; the CPA confirms the list
+LED-010,R1b,NEW,AMENDED,OD-149,4,"All accounts, with six checks; a passed report is used without a confirmation"
+CLS-001,R1b,RETAINED,AMENDED,OD-141,5,"One closing per year, no closing by month"
+CLS-002,R4,RETAINED,AMENDED,OD-141,3,"States open, reviewed, filed, closed; only a closed year refuses changes"
+CLS-003,R2,ENHANCED,AMENDED,"OD-143, OD-155",5,The papers of the CPA with one button each; which papers a company needs is worked out by the AI and can be changed by the CPA
+AR-001,R3,RETAINED,AMENDED,OD-125,7,"Customers, products and invoices. Contracts are kept as files; fee schedules are not calculated"
+AR-002,R5,RETAINED,AMENDED,"OD-128, OD-157",4,Timesheets are read; contracts are one of the kinds of the Inbox
+AR-003,R5,RETAINED,DEFERRED,OD-137,After 7,No calculation of charges from contract rates in this version
+AR-004,R3,RETAINED,KEPT,,,
+AR-005,R3,RETAINED,AMENDED,OD-125,7,The product writes the invoice itself when it keeps the books
+AR-006,R3,RETAINED,AMENDED,OD-126,7,Issuing is the act of one person; no approval workflow
+AR-007,R0,ENHANCED,AMENDED,"OD-117, OD-125, OD-153","4, 7",Applies only to companies that use Wave. Otherwise the product creates and numbers the invoice
+AR-008,R3,RETAINED,KEPT,,,
+AR-009,R3,RETAINED,KEPT,,,
+AR-010,R3,RETAINED,KEPT,,,
+AR-011,R3,RETAINED,KEPT,,,
+AR-012,R5,RETAINED,AMENDED,"OD-121, OD-125",7,A recurring invoice is prepared on its day and waits for a person
+AR-013,R0,RETAINED,AMENDED,"OD-140, OD-153","4, 7",The product gives its own number in every case. A number already printed stays
+AR-014,R0,RETAINED,KEPT,,,
+AR-015,R3,ENHANCED,AMENDED,"OD-129, OD-134","6, 7",Own installation only. On the platform the CPA or owner sends a prepared letter from the own Gmail; for a client nothing is sent
+AR-016,R3,RETAINED,AMENDED,OD-134,6,Own installation only; the platform sends no mail
+AR-017,R0,ENHANCED,KEPT,,,
+AR-018,R0,RETAINED,KEPT,,,
+AR-019,R0,RETAINED,AMENDED,OD-134,6,Own installation only; the platform sends no mail
+AR-020,R0,RETAINED,AMENDED,OD-134,6,Own installation only; the platform sends no mail
+EML-001,R3,ENHANCED,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-002,R3,RETAINED,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-003,R3,RETAINED,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-004,R3,RETAINED,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-005,R0,RETAINED,KEPT,,,
+EML-006,R0,RETAINED,KEPT,,,
+EML-007,R3,RETAINED,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-008,R3,NEW,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-009,R3,NEW,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-010,R3,NEW,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-011,R3,NEW,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-012,R3,NEW,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-013,R3,NEW,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+EML-014,R3,NEW,AMENDED,"OD-129, OD-134",6,Own installation only; the platform reads no mailbox and sends no mail
+AP-001,R1b,RETAINED,KEPT,,,
+AP-002,R1b,RETAINED,KEPT,,,
+AP-003,R1b,RETAINED,KEPT,,,
+AP-004,R0,RETAINED,KEPT,,,
+AP-005,R3,RETAINED,KEPT,,,
+AP-006,R1b,RETAINED,AMENDED,"OD-117, OD-122",7,A proposal only for companies that use Wave; own books take the reviewed document directly
+AP-007,R0,RETAINED,AMENDED,"OD-138, OD-156",4,The gate for an invoice is the review by a person after the review by the AI
+AP-008,R0,RETAINED,AMENDED,OD-117,7,Applies only to companies that use Wave
+AP-009,R0,RETAINED,KEPT,,,
+AP-010,R3,RETAINED,KEPT,,,
+AP-011,R3,RETAINED,KEPT,,,
+AP-012,R3,RETAINED,AMENDED,OD-138,4,No review of several invoices at once
+AP-013,R4,RETAINED,KEPT,,,
+AP-014,R4,RETAINED,KEPT,,,
+OFC-001,R3,RETAINED,KEPT,,,
+OFC-002,R3,ENHANCED,KEPT,,,
+OFC-003,R3,RETAINED,KEPT,,,
+OFC-004,R3,RETAINED,KEPT,,,
+OFC-005,R3,ENHANCED,AMENDED,OD-137,4,"Entry and review are two stages, with totals of both"
+OFC-006,R3,RETAINED,KEPT,,,
+OFC-007,R0,RETAINED,KEPT,,,
+OFC-008,R3,RETAINED,KEPT,,,
+OFC-009,R3,RETAINED,AMENDED,"OD-117, OD-137","4, 7",Reviewed amounts go into the papers. Posting instructions only for companies that use Wave
+OFC-010,R3,RETAINED,KEPT,,,
+OFC-011,R3,RETAINED,KEPT,,,
+OFC-012,R3,NEW,AMENDED,OD-137,4,"Entry and review are two stages, with totals of both"
+OFC-013,R3,NEW,KEPT,,,
+OFC-014,R3,NEW,KEPT,,,
+OFC-015,R3,NEW,AMENDED,"OD-117, OD-137","4, 7",Reviewed amounts go into the papers. Posting instructions only for companies that use Wave
+VEH-001,R3,RETAINED,KEPT,,,
+VEH-002,R3,RETAINED,KEPT,,,
+VEH-003,R3,RETAINED,KEPT,,,
+VEH-004,R3,RETAINED,KEPT,,,
+VEH-005,R3,RETAINED,KEPT,,,
+VEH-006,R3,RETAINED,KEPT,,,
+VEH-007,R3,RETAINED,KEPT,,,
+VEH-008,R3,RETAINED,KEPT,,,
+VEH-009,R3,RETAINED,KEPT,,,
+VEH-010,R3,RETAINED,KEPT,,,
+VEH-011,R3,RETAINED,KEPT,,,
+VEH-012,R3,RETAINED,KEPT,,,
+VEH-013,R3,RETAINED,KEPT,,,
+VEH-014,R0,RETAINED,KEPT,,,
+VEH-015,R3,RETAINED,KEPT,,,
+VEH-016,R3,RETAINED,AMENDED,"OD-117, OD-137","4, 7",Reviewed amounts go into the papers. Posting instructions only for companies that use Wave
+VEH-017,R5,RETAINED,KEPT,,,
+VEH-018,R3,NEW,AMENDED,"OD-117, OD-134","4, 6",Mail only in own installations; posting instructions only for companies that use Wave
+FA-001,R3,ENHANCED,KEPT,,,
+FA-002,R3,RETAINED,KEPT,,,
+FA-003,R3,RETAINED,KEPT,,,
+FA-004,R3,RETAINED,KEPT,,,
+FA-005,R3,RETAINED,KEPT,,,
+FA-006,R3,RETAINED,AMENDED,OD-117,7,Posting instructions only for companies that use Wave; own books take the entry directly
+FA-007,R3,RETAINED,KEPT,,,
+FA-008,R0,RETAINED,KEPT,,,
+FA-009,R3,NEW,AMENDED,OD-117,7,Posting instructions only for companies that use Wave; own books take the entry directly
+INV-001,R3,RETAINED,KEPT,,,
+INV-002,R3,RETAINED,KEPT,,,
+INV-003,R3,RETAINED,KEPT,,,
+INV-004,R4,RETAINED,DEFERRED,OD-137,After 7,No analysis of structured notes in this version
+INV-005,R3,RETAINED,KEPT,,,
+INV-006,R3,RETAINED,KEPT,,,
+INV-007,R4,RETAINED,KEPT,,,
+INV-008,R3,RETAINED,KEPT,,,
+INV-009,R0,RETAINED,KEPT,,,
+INV-010,R3,RETAINED,KEPT,,,
+INV-011,R3,RETAINED,KEPT,,,
+INV-012,R3,RETAINED,KEPT,,,
+TAX-001,R4,ENHANCED,AMENDED,OD-143,5,"The T2 draft follows the set of the filed return, with T183 and the instalment schedule; tested with invented companies worked out apart from the program"
+TAX-002,R1b,RETAINED,AMENDED,OD-151,3,A year is named by the year in which it starts; its identity does not depend on the name
+TAX-003,R1b,RETAINED,KEPT,,,
+TAX-004,R4,RETAINED,KEPT,,,
+TAX-005,R4,RETAINED,AMENDED,OD-141,5,The notice of the CRA is compared with the filed return before the year is closed
+TAX-006,R3,RETAINED,KEPT,,,
+TAX-007,R0,RETAINED,KEPT,,,
+TAX-008,R4,RETAINED,KEPT,,,
+TAX-009,R4,RETAINED,AMENDED,OD-143,5,"The T2 draft follows the set of the filed return, with T183 and the instalment schedule; tested with invented companies worked out apart from the program"
+TAX-010,R0,RETAINED,KEPT,,,
+TAX-011,R0,RETAINED,KEPT,,,
+TAX-012,R4,REDUCED,KEPT,,,
+TAX-013,R0,ENHANCED,KEPT,,,
+TAX-014,R4,RETAINED,KEPT,,,
+TAX-015,R0,RETAINED,KEPT,,,
+TAX-016,R4,RETAINED,KEPT,,,
+TAX-017,R0,RETAINED,KEPT,,,
+TAX-018,R4,RETAINED,KEPT,,,
+TAX-019,R4,RETAINED,KEPT,,,
+TAX-020,R4,RETAINED,KEPT,,,
+TAX-021,R4,NEW,KEPT,,,
+TAX-022,R4,NEW,KEPT,,,
+TAX-023,R4,NEW,AMENDED,OD-155,5,The AI works out the list of papers and schedules with reasons; the CPA can change it; fixed papers cannot be left out
+TAX-024,R4,NEW,KEPT,,,
+TAX-025,R1b,NEW,KEPT,,,
+TAX-026,R1b,NEW,KEPT,,,
+TAX-027,R1b,NEW,KEPT,,,
+TAX-028,R1b,NEW,AMENDED,OD-136,6,Todoist only in own installations. Platform: a to-do on the page and a notice on the phone
+PAY-001,R5,ENHANCED,KEPT,,,
+PAY-002,R5,RETAINED,KEPT,,,
+PAY-003,R5,ENHANCED,KEPT,,,
+PAY-004,R5,RETAINED,KEPT,,,
+PAY-005,R3,RETAINED,KEPT,,,
+PAY-006,R5,RETAINED,KEPT,,,
+PAY-007,R0,RETAINED,KEPT,,,
+PAY-008,R5,RETAINED,KEPT,,,
+PAY-009,R5,RETAINED,KEPT,,,
+PAY-010,R1b,RETAINED,KEPT,,,
+PAY-011,R5,NEW,KEPT,,,
+PAY-012,R5,NEW,AMENDED,OD-157,4,The product supplies the form as an Excel file per employee and pay period; a hand-written form is read by AI and confirmed
+PAY-013,R5,NEW,AMENDED,OD-157,4,"Pay slips are made when the pay run is approved, offered for download and kept in the Inbox"
+PAY-014,R5,NEW,AMENDED,"OD-117, OD-158",7,Own books take the pay run directly. Reports of wages and taxes and of benefits and deductions are added
+PAY-015,R5,NEW,KEPT,,,
+SHL-001,R2,RETAINED,KEPT,,,
+SHL-002,R2,RETAINED,KEPT,,,
+SHL-003,R2,RETAINED,KEPT,,,
+SHL-004,R2,RETAINED,KEPT,,,
+SHL-005,R4,RETAINED,AMENDED,"OD-131, OD-137",7,"A dividend passes five states: proposed, declared, payable, paid, verified. The T5 draft follows the payment"
+SHL-006,R4,RETAINED,AMENDED,"OD-131, OD-137",7,"A dividend passes five states: proposed, declared, payable, paid, verified. The T5 draft follows the payment"
+SHL-007,R4,RETAINED,KEPT,,,
+SHL-008,R3,RETAINED,AMENDED,OD-120,4,A cost paid privately is recorded with the person who paid; the company owes the amount
+SHL-009,R4,RETAINED,AMENDED,"OD-131, OD-137",7,"A dividend passes five states: proposed, declared, payable, paid, verified. The T5 draft follows the payment"
+SHL-010,R0,RETAINED,KEPT,,,
+SHL-011,R2,NEW,AMENDED,OD-136,6,Todoist and Daily Log only in own installations; on the platform a to-do and a notice
+LEG-001,R6,RETAINED,DEFERRED,OD-137,After 7,Corporate records are not part of this version
+LEG-002,R6,RETAINED,DEFERRED,OD-137,After 7,Corporate records are not part of this version
+LEG-003,R6,RETAINED,DEFERRED,OD-137,After 7,Corporate records are not part of this version
+LEG-004,R6,RETAINED,DEFERRED,OD-137,After 7,"Not part of this version, except the draft resolution for a dividend and its link to the register (step 7)"
+LEG-005,R6,RETAINED,DEFERRED,OD-137,After 7,Corporate records are not part of this version
+LEG-006,R6,RETAINED,DEFERRED,OD-137,After 7,Corporate records are not part of this version
+LEG-007,R6,RETAINED,DEFERRED,OD-137,After 7,Corporate records are not part of this version
+LEG-008,R0,RETAINED,KEPT,,,
+LEG-009,R6,RETAINED,DEFERRED,OD-137,After 7,"Not part of this version, except the draft resolution for a dividend and its link to the register (step 7)"
+LEG-010,R6,RETAINED,DEFERRED,OD-137,After 7,Corporate records are not part of this version
+PLN-001,R6,RETAINED,DEFERRED,"OD-131, OD-137",After 7,Planning comes after this version; only the dividend plan is in step 7
+PLN-002,R6,RETAINED,DEFERRED,"OD-131, OD-137",After 7,Planning comes after this version; only the dividend plan is in step 7
+PLN-003,R6,REDUCED,DEFERRED,"OD-131, OD-137",After 7,Planning comes after this version; only the dividend plan is in step 7
+PLN-004,R6,RETAINED,DEFERRED,"OD-131, OD-137",After 7,Planning comes after this version; only the dividend plan is in step 7
+PLN-005,R6,RETAINED,DEFERRED,"OD-131, OD-137",After 7,Planning comes after this version; only the dividend plan is in step 7
+PLN-006,R6,RETAINED,DEFERRED,"OD-131, OD-137",After 7,Planning comes after this version; only the dividend plan is in step 7
+PLN-007,R0,RETAINED,KEPT,,,
+PLN-008,R2,NEW,DEFERRED,"OD-131, OD-137",After 7,The comparison of salary and dividend comes after this version
+PLN-009,R2,NEW,KEPT,,,
+AI-001,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-002,R6,RETAINED,DEFERRED,OD-137,After 7,No second AI model for reviews in the product in this version
+AI-003,R0,RETAINED,KEPT,,,
+AI-004,R6,RETAINED,DEFERRED,OD-137,After 7,No second AI model for reviews in the product in this version
+AI-005,R6,RETAINED,DEFERRED,OD-137,After 7,No second AI model for reviews in the product in this version
+AI-006,R0,RETAINED,KEPT,,,
+AI-007,R0,ENHANCED,AMENDED,OD-123,6,Own project instructions only in own installations. Nothing derived from one company reaches another: stays
+AI-008,R0,ENHANCED,KEPT,,,
+AI-009,R0,RETAINED,KEPT,,,
+AI-010,R1b,RETAINED,KEPT,,,
+AI-011,R6,RETAINED,DEFERRED,OD-137,After 7,No second AI model for reviews in the product in this version
+AI-012,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-013,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-014,R1b,RETAINED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-015,R0,RETAINED,KEPT,,,
+AI-016,R0,RETAINED,KEPT,,,
+AI-017,R0,RETAINED,KEPT,,,
+AI-018,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-019,R1b,RETAINED,KEPT,,,
+AI-020,R0,RETAINED,AMENDED,"OD-123, OD-150",6,A CPA may enter an own key; it is stored encrypted and never shown again
+AI-021,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-022,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-023,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-024,R1b,ENHANCED,AMENDED,"OD-144, OD-150",6,"On the platform the highest possible cost is reserved before each call; at most two repeats, each with its own reservation"
+AI-025,R6,RETAINED,DEFERRED,OD-137,After 7,No second AI model for reviews in the product in this version
+AI-026,R1b,RETAINED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-027,R0,RETAINED,KEPT,,,
+AI-028,R6,RETAINED,DEFERRED,OD-137,After 7,No second AI model for reviews in the product in this version
+AI-029,R1b,NEW,KEPT,,,
+AI-030,R1b,NEW,KEPT,,,
+AI-031,R1b,NEW,KEPT,,,
+AI-032,R1b,NEW,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
+AI-033,R1b,NEW,KEPT,,,
+SKL-001,R1b,ENHANCED,KEPT,,,
+SKL-002,R1b,RETAINED,KEPT,,,
+SKL-003,R6,RETAINED,AMENDED,OD-123,6,On the platform the system starts the reading steps itself
+SKL-004,R0,RETAINED,KEPT,,,
+SKL-005,R1b,RETAINED,KEPT,,,
+SKL-006,R6,RETAINED,KEPT,,,
+SKL-007,R6,RETAINED,KEPT,,,
+SKL-008,R1b,RETAINED,KEPT,,,
+SKL-009,R1a,RETAINED,KEPT,,,
+SKL-010,R6,RETAINED,AMENDED,"OD-144, OD-150",6,"On the platform the highest possible cost is reserved before each call; at most two repeats, each with its own reservation"
+SKL-011,R0,RETAINED,KEPT,,,
+GATE-001,R3,RETAINED,AMENDED,"OD-117, OD-122, OD-138","4, 7",Statements that agree are booked in own books without a confirmation; invoices are never approved in bulk
+GATE-002,R0,RETAINED,KEPT,,,
+GATE-003,R0,RETAINED,KEPT,,,
+GATE-004,R1b,RETAINED,AMENDED,"OD-117, OD-122, OD-138","4, 7",Statements that agree are booked in own books without a confirmation; invoices are never approved in bulk
+GATE-005,R0,RETAINED,KEPT,,,
+GATE-006,R1a,ENHANCED,AMENDED,OD-126,3,The person and the role are recorded. No approval levels: stays
+GATE-007,R0,RETAINED,KEPT,,,
+GATE-008,R0,RETAINED,KEPT,,,
+PST-001,R0,RETAINED,AMENDED,OD-117,7,Applies only to companies that use Wave
+PST-002,R6,RETAINED,AMENDED,OD-117,7,Applies only to companies that use Wave
+PST-003,R0,RETAINED,AMENDED,OD-117,7,Applies only to companies that use Wave
+PST-004,R0,RETAINED,KEPT,,,
+PST-005,R0,RETAINED,KEPT,,,
+PST-006,R0,RETAINED,KEPT,,,
+PST-007,R0,RETAINED,KEPT,,,
+PST-008,R0,ENHANCED,KEPT,,,
+PST-009,R0,RETAINED,KEPT,,,
+EXC-001,R1a,RETAINED,KEPT,,,
+EXC-002,R1a,RETAINED,KEPT,,,
+EXC-003,R1a,RETAINED,KEPT,,,
+EXC-004,R1a,RETAINED,KEPT,,,
+EXC-005,R1a,RETAINED,KEPT,,,
+EXC-006,R0,RETAINED,KEPT,,,
+EXC-007,R0,RETAINED,KEPT,,,
+EXC-008,R1a,RETAINED,KEPT,,,
+EXC-009,R0,RETAINED,KEPT,,,
+UI-001,R1b,ENHANCED,AMENDED,OD-148,2,The website is the main place of work; the AI chat is one tool of it
+UI-002,R1b,RETAINED,KEPT,,,
+UI-003,R6,RETAINED,AMENDED,"OD-121, OD-148, OD-158","2, 7",Home shows what is due and what waits; 15 reports in the style of Wave and the internal reports
+UI-004,R0,RETAINED,AMENDED,OD-134,6,A client sees an answer of the AI only after the CPA has approved it
+UI-005,R1b,RETAINED,KEPT,,,
+UI-006,R3,RETAINED,KEPT,,,
+UI-007,R1b,RETAINED,KEPT,,,
+UI-008,R1b,RETAINED,KEPT,,,
+UI-009,R6,RETAINED,AMENDED,"OD-134, OD-136",6,"Platform: notices on the page and the phone, no mail"
+UI-010,R1b,RETAINED,KEPT,,,
+UI-011,R1b,NEW,AMENDED,"OD-117, OD-126, OD-148","2, 7","One set of pages for all roles, controls without a right are grey; the bookkeeping page accepts entries for own books"
+UI-012,R1b,NEW,AMENDED,"OD-138, OD-148","2, 4",Every control answers at once and leads back; invoices are not approved in groups
+UI-013,R1b,NEW,KEPT,,,
+UI-014,R1b,NEW,KEPT,,,
+UI-015,R1b,NEW,KEPT,,,
+UI-016,R1b,NEW,KEPT,,,
+UI-017,R1b,NEW,KEPT,,,
+UI-018,R1b,NEW,KEPT,,,
+NFR-001,R0,RETAINED,AMENDED,"OD-126, OD-142","3, 6","The operator sees a client's company only with a CPA's authorization, read-only and logged"
+NFR-002,R0,RETAINED,KEPT,,,
+NFR-003,R0,RETAINED,KEPT,,,
+NFR-004,R0,RETAINED,KEPT,,,
+NFR-005,R0,RETAINED,KEPT,,,
+NFR-006,R1b,ENHANCED,AMENDED,OD-127,6,Platform: encrypted backup in a Drive of the operator; a restore also checks the originals in the Drives of the CPAs
+NFR-007,R1a,RETAINED,KEPT,,,
+NFR-008,R0,ENHANCED,AMENDED,"OD-123, OD-150",6,"Platform: the system pays for the AI calls, with a limit per CPA and a total limit"
+NFR-009,R0,RETAINED,KEPT,,,
+NFR-010,R0,RETAINED,KEPT,,,
+NFR-011,R0,RETAINED,KEPT,,,
+NFR-012,R0,RETAINED,KEPT,,,
+NFR-013,R1a,ENHANCED,KEPT,,,
+NFR-014,R0,RETAINED,KEPT,,,
+NFR-015,R1a,ENHANCED,AMENDED,OD-127,6,Platform: encrypted backup in a Drive of the operator; a restore also checks the originals in the Drives of the CPAs
+NFR-016,R0,RETAINED,KEPT,,,
+NFR-017,R1a,RETAINED,KEPT,,,
+NFR-018,R1b,REDUCED,AMENDED,OD-123,6,AI only for business owners and CPAs; an own key is possible
+NFR-019,R1b,NEW,KEPT,,,
+NFR-020,R1a,NEW,KEPT,,,
+NFR-021,R1a,NEW,KEPT,,,
+REL-001,ONGOING,SUPERSEDED,KEPT,,,
+REL-002,ONGOING,RETAINED,KEPT,,,
+REL-003,ONGOING,RETAINED,KEPT,,,
+REL-004,ONGOING,RETAINED,KEPT,,,
+REL-005,R1a,ENHANCED,KEPT,,,
+REL-006,ONGOING,ENHANCED,AMENDED,OD-137,1,Seven steps with three go-lives take the place of the releases R2 to R6 for this version; the Owner accepts each go-live
+REL-007,ONGOING,RETAINED,KEPT,,,
+REL-008,ONGOING,ENHANCED,AMENDED,TFAI-DEC-DEVOPS-005,1,The independent reviewer is a separate Claude session
+REL-009,ONGOING,RETAINED,KEPT,,,
+REL-010,ONGOING,RETAINED,KEPT,,,
+YIN-001,R1b,NEW,AMENDED,OD-149,4,One press brings in all reports of the year; six checks for the ledger report
+YIN-002,R1b,NEW,KEPT,,,
+YIN-003,R1b,NEW,KEPT,,,
+YIN-004,R1b,NEW,KEPT,,,
+YIN-005,R1b,NEW,AMENDED,OD-141,3,"Follows the states open, reviewed, filed, closed"
+YIN-006,R1a,NEW,KEPT,,,
+YIN-007,R1b,NEW,AMENDED,OD-149,4,One press brings in all reports of the year; six checks for the ledger report
+YIN-008,R3,NEW,SUPERSEDED,OD-137,1,The seven steps replace the milestones by release
+YIN-009,R1b,NEW,AMENDED,OD-151,3,Named by the first year; the dates stand beside the name
+YIN-010,R1b,NEW,KEPT,,,
+YIN-011,R2,NEW,AMENDED,OD-143,5,Every line of the filed return ends in a fixed result with its reason; findings on a filed year stand in a list of their own
+OPS-001,R1a,NEW,KEPT,,,
+OPS-002,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006",1,Tests run on GitHub; the independent reviewer is a separate Claude session
+OPS-003,R1b,NEW,AMENDED,OD-127,6,Stays for own installations. The platform has its own backup and restore
+OPS-004,R1a,NEW,AMENDED,"OD-147, TFAI-DEC-DEVOPS-005",1,"One complete test run and one independent review before each go-live, at most three rounds"
+OPS-005,R1b,NEW,KEPT,,,
+OPS-006,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006",1,Tests run on GitHub; the independent reviewer is a separate Claude session
+OPS-007,R1a,NEW,KEPT,,,
+OPS-008,R1a,NEW,KEPT,,,
+OPS-009,R1a,NEW,AMENDED,OD-127,6,Stays for own installations. The platform has its own backup and restore
+OPS-010,R1a,NEW,AMENDED,OD-127,6,"Own installation: one database per owner. Platform: one shared database, separated by company"
+OPS-011,R1a,NEW,KEPT,,,
+OPS-012,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006",1,Tests run on GitHub; the independent reviewer is a separate Claude session
+OPS-013,R1a,NEW,KEPT,,,
+OPS-014,R1a,NEW,KEPT,,,
+OPS-015,R1a,NEW,AMENDED,OD-126,3,"Only the owner, or the CPA who opened the company; an added CPA never"
+OPS-016,R1a,NEW,AMENDED,OD-126,3,"Only the owner, or the CPA who opened the company; an added CPA never"
