@@ -7,7 +7,7 @@
 | Authority | [TFAI-DEC-NEXT-003](../../governance/decisions/TFAI-DEC-NEXT-003.md) (Owner order of 2026-12-27). Invented data only; merge and go-live need a separate Owner authorization |
 | Branch | `feat/next-step4-import-review`, on `feat/next-step3-roles-ledger` (step 3, `bc8d6c6`) |
 | Schema | banking 0053 to 0060, schema head 74 (production: 62); 21 new tables, 22 new tools (273 in all) |
-| Status | Implemented. Which tests ran, on which commit and with which result stands in the pull request. Not independently verified. Not deployed |
+| Status | Implemented. Which tests ran, on which commit and with which result stands in the pull request. The result of the independent review stands there too. Not deployed |
 
 ## 1. What this step builds
 
@@ -174,13 +174,24 @@ Builder tests, written from the criteria; the result of each run is in the pull 
 
 This step goes live with steps 2, 3 and 5 (go-live 1), not alone.
 
-1. After the steps of the note of step 3: banking 0053 to 0060, then the Worker.
-2. In Apps Script: add `agent/k4/reader.js`, paste `agent/k4/desk.js` (version `k4-desk-6`), `intake.js` and `backup.js`. The database is updated first.
-3. Check that the timer fetches the rates of the Bank of Canada, and read the list of amounts of open years that they changed.
-4. Open the review of the invoices for each open year: the invoices that wait were taken in by the system without the acceptance of a person. Review them, look at the accepted ones with the remark that the file was read more than once (only the first reading counts after the update), then check the invoices of each open year once on the page Invoices, income and expense; until then a stored run shows the figures of the older version and is marked as out of date.
-5. Compare one report of Wave of each kind with its original: the layouts in the tests are invented (limit 9).
-6. Read one real mailbox with the labels of two own companies.
-7. Compare the number of records and the sums of each company before and after.
+1. Before the update, list the files that were registered more than once (limit 37), with the read-only query below. After the update only one reading of a file counts, for an accepted file the one that was registered first, and the amount of the other one leaves the lists and totals without a notice. For each file decide with its original: one invoice read twice needs nothing if the first reading is right; a file with several invoices is split and each part is uploaded by itself. The query reads production data, so it needs the Owner's consent. It runs as the owner of the database: the rights by row hide the data of a company from another user, and the list would then be empty without an error.
+2. After the steps of the note of step 3: banking 0053 to 0060, then the Worker.
+3. In Apps Script: add `agent/k4/reader.js`, paste `agent/k4/desk.js` (version `k4-desk-6`), `intake.js` and `backup.js`. The database is updated first.
+4. Check that the timer fetches the rates of the Bank of Canada, and read the list of amounts of open years that they changed.
+5. Open the review of the invoices for each open year: the invoices that wait were taken in by the system without the acceptance of a person. Review them, look at the accepted ones with the remark that the file was read more than once (only the first reading counts after the update), then check the invoices of each open year once on the page Invoices, income and expense; until then a stored run shows the figures of the older version and is marked as out of date.
+6. Compare one report of Wave of each kind with its original: the layouts in the tests are invented (limit 9).
+7. Read one real mailbox with the labels of two own companies.
+8. Compare the number of records and the sums of each company before and after.
+
+The query of step 1:
+
+```sql
+SELECT x.company_id, x.source_id, count(*) AS readings
+  FROM (SELECT company_id, source_id, record_id FROM public.tfai_supplier_document
+        UNION ALL SELECT company_id, source_id, record_id FROM public.tfai_customer_invoice) x
+  JOIN public.tfai_extraction_record r ON r.company_id = x.company_id AND r.id = x.record_id AND r.state = 'ACTIVE'
+ GROUP BY 1, 2 HAVING count(*) > 1 ORDER BY 1, 2;
+```
 
 Rollback: each migration goes back while no person has decided anything of its kind; after that it refuses with an `E-…-HISTORY` code and the retained database branch is used. 0060 always goes back.
 
@@ -242,5 +253,12 @@ Rollback: each migration goes back while no person has decided anything of its k
 34. Where two fiscal years end in one calendar year, a report made before step 3 without a year may stand at the year that begins in that number. It keeps its file and its amounts.
 35. A reviewed cost of office or vehicle goes on counting when its receipt is taken out of the Inbox. A person corrects the entry on the page Office and vehicle, which takes it out of the figures, and rejects it.
 36. A mileage log goes on counting when the kind of its file is changed in the Inbox. Only a new reading or entry of that log replaces it; to end it, its file is taken out in the Inbox.
-37. One file holds one invoice. A file with several invoices is split before it is uploaded; otherwise only one of them counts, and the review shows that the file was read more than once.
+37. One file holds one invoice. A file with several invoices is split before it is uploaded; otherwise only one of them counts. The review shows the remark that the file was read more than once, but only when that invoice is opened and its newest reading was already reviewed by the AI; no list shows these files. For data from before the update see go-live step 1.
 38. A cost that was accepted before its document became an accepted invoice stays in the list of the costs as accepted, and is left out of every total. A stored check of a closed year is not made again for it.
+39. A cost of the home or a vehicle that is accepted as an invoice later does not hand on what it is for or who paid it. If the words of the supplier do not show the use, the invoice counts with its full value instead of the business share, and nobody is told. A person corrects it on the page Invoices, income and expense, with what the invoice is for. **To be closed in step 5, before go-live 1** (section 12). There are no such costs before go-live 1.
+
+## 12. Hand-over to step 5
+
+1. Close limit 39: when the document of an accepted cost is accepted as an invoice, the invoice takes over the use and the payer of the cost, or the review shows a finding that needs a reason. Test: a bill that was accepted as a cost of the home and whose supplier does not show the use keeps its share after it is accepted as an invoice.
+2. The difference report marks a ledger row on another account than the reviewed one (limit 6).
+3. The steps of the AI for reconciliation, papers and close (limit 31).
