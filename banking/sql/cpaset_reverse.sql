@@ -111,7 +111,7 @@ $a$AND i ->> 'state' = 'OPEN' AND NOT i ? 'with' AND NOT i ? 'back'
     UNION ALL SELECT k.step, k.what, k.id, k.name FROM public.tfai_paper_steps(p_company, per) k),$a$,
 $a$AND i ->> 'state' = 'OPEN' AND NOT i ? 'with' AND NOT i ? 'back'),$a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
-$a$'difference_propose', 'ledger_account_link', 'paper_list', 'paper_propose', 'paper_choose', 'paper_make', 'cpa_firm_set', 'letter_text_set', 'tax_compare', 'tax_difference_explain', $a$,
+$a$'difference_propose', 'ledger_account_link', 'paper_list', 'paper_propose', 'paper_choose', 'paper_make', 'cpa_firm_set', 'letter_text_set', 'tax_compare', 'tax_difference_explain', 'coa_gifi_set', 'cpa_adjustment_record', $a$,
 $a$'difference_propose', 'ledger_account_link', $a$],
     ['public.tfai_log_rule(text, jsonb)',
 $a$      ('PAPER_LIST_PROPOSED', 'EVENT', true, 'The list of the CPA papers of fiscal year ' || coalesce(d ->> 'year', '') || ' was worked out: ' || coalesce(d ->> 'items', '0') || ' entries.'),
@@ -148,6 +148,16 @@ $a$  IF v_action NOT IN ('RECORD', 'ENTER', 'WITHDRAW', 'DECLARE_NONE') THEN
 $a$,
 $a$  IF v_action NOT IN ('RECORD', 'WITHDRAW', 'DECLARE_NONE') THEN
 $a$],
+    ['public.tfai_calendar_deadline_json(public.tfai_deadline,boolean)',
+$a$    || CASE WHEN d.state = 'OPEN' THEN public.tfai_instalment_due(d.company_id, d.rule_id, d.to_date) ELSE '{}'::jsonb END
+    || CASE WHEN p_full THEN jsonb_build_object('changes',$a$,
+$a$    || CASE WHEN p_full THEN jsonb_build_object('changes',$a$],
+    ['public.tfai_home_waits(uuid)',
+$a$'due', r.due, 'days', r.due - public.tfai_today(), 'amount', r.open_minor)$a$,
+$a$'due', r.due, 'days', r.due - public.tfai_today())$a$],
+    ['public.tfai_home_waits(uuid)',
+$a$'due', d.due, 'days', d.due - public.tfai_today()) || public.tfai_instalment_due(p_company, d.rule_id, d.to_date) AS j$a$,
+$a$'due', d.due, 'days', d.due - public.tfai_today()) AS j$a$],
     ['public.tfai_tax_rates()',
 $a$('T5_OTHER_CREDIT', '2022-01-01', '2027-12-31', 0.090301, 'S'), ('RDTOH_PART', '2022-04-07', '2027-12-31', 92.0 / 300, 'L')) v (code, f, t, value, k)$a$,
 $a$('T5_OTHER_CREDIT', '2022-01-01', '2027-12-31', 0.090301, 'S')) v (code, f, t, value, k)$a$],
@@ -299,6 +309,7 @@ DROP FUNCTION public.tfai_tool_paper_make(jsonb);
 DROP FUNCTION public.tfai_tool_paper_choose(jsonb);
 DROP FUNCTION public.tfai_tool_paper_propose(jsonb);
 DROP FUNCTION public.tfai_tool_paper_list(jsonb);
+DROP FUNCTION public.tfai_instalment_due(uuid, text, date);
 DROP FUNCTION public.tfai_cpa_adjustment_enter_do(uuid, bigint, jsonb);
 DROP FUNCTION public.tfai_tax_difference_explain_do(uuid, bigint, jsonb);
 DROP FUNCTION public.tfai_tax_compare_do(uuid, bigint, jsonb);

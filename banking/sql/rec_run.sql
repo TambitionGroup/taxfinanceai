@@ -342,6 +342,7 @@ DECLARE
   v_all bigint;
   v_late bigint;
   v_left bigint;
+  v_fx jsonb;
   v_rate text;
   v_to date;
   l record;
@@ -407,7 +408,8 @@ BEGIN
       CONTINUE;
     END IF;
     v_said := CASE l.kind WHEN 'CARD' THEN -1 ELSE 1 END * (s.opening_minor + (SELECT coalesce(sum(CASE t.effect WHEN 'INCREASE' THEN t.amount_minor ELSE -t.amount_minor END), 0) FROM public.tfai_txn_line t WHERE t.company_id = p_company AND t.statement_id = s.id AND t.posted_on <= per.end_date));
-    v_rate := CASE WHEN s.currency <> v_func THEN public.tfai_fx_lookup(p_company, s.currency, per.end_date, 'LINE') ->> 'rate' END;
+    v_fx := CASE WHEN s.currency <> v_func THEN public.tfai_fx_lookup(p_company, s.currency, per.end_date, 'LINE') END;  -- a balance has the rate of its own day (16.12)
+    v_rate := v_fx ->> 'rate';
     IF s.currency <> v_func AND v_rate IS NULL AND v_said <> 0 THEN
       v_gaps := v_gaps || jsonb_build_array(jsonb_build_object('code', 'BALANCE_NOT_COMPARED', 'account_id', l.account_id, 'name', l.name, 'to', per.end_date, 'why', 'RATE_MISSING'));
       CONTINUE;
@@ -427,7 +429,7 @@ BEGIN
     SELECT coalesce(sum((x ->> 'effect')::bigint) FILTER (WHERE x ->> 'code' <> 'ADJUSTING_ENTRY'), 0), coalesce(sum((x ->> 'effect')::bigint) FILTER (WHERE x ->> 'code' = 'AFTER_YEAR_END'), 0) INTO v_all, v_late FROM jsonb_array_elements(v_new) x;
     v_left := v_book + v_adj - v_bank;  -- what stays after the entries of the CPA
     v_items := v_items || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('key', 'BALANCE:' || l.account_id, 'source', 'BALANCE', 'day', per.end_date, 'text', l.name, 'account_id', l.account_id, 'amount', v_bank, 'ledger', v_book, 'difference', v_book - v_bank,
-        'cur', CASE WHEN s.currency <> v_func THEN s.currency END, 'famt', CASE WHEN s.currency <> v_func THEN v_said END,
+        'cur', CASE WHEN s.currency <> v_func THEN s.currency END, 'famt', CASE WHEN s.currency <> v_func THEN v_said END, 'rate', v_rate, 'rate_day', v_fx ->> 'rate_date',
         'docs', jsonb_build_array(jsonb_build_object('type', 'STATEMENT', 'id', s.id, 'account_id', l.account_id, 'day', per.end_date, 'text', l.name, 'amount', v_bank)), 'rows', jsonb_build_array(jsonb_build_object('account', coalesce(l.ledger, l.name), 'day', per.end_date, 'text', '', 'amount', v_book)),
         'entries', CASE WHEN v_adj <> 0 THEN (SELECT jsonb_agg(DISTINCT x -> 'adj') FROM jsonb_array_elements(v_cpa) x WHERE x ->> 'bank' = l.account_id::text) END)) || CASE
           WHEN v_adj = 0 AND v_left = 0 THEN '{"group": "AGREES", "code": "AGREES"}'::jsonb

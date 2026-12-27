@@ -507,6 +507,28 @@ def test_a_second_run_ends_and_a_refused_token_leaves_the_deadlines(pair):
         assert c.execute("SELECT tfai_bk.calendar_step('{}', 'TICK', '{}')").fetchone()[0] == {"ok": False, "code": "E-BINDING-MISMATCH"}
 
 
+# R-133 (18.3; next version, step 5): net tax of 2025 of 4,000.10; three quarters of 1,000.03 and the last one of 1,000.01
+@pytest.mark.req("TAX-022")
+def test_an_instalment_of_the_hst_shows_its_amount_and_what_it_rests_on(cal):
+    w = made(cal, "HSTPAY", [year("2025-01-01", "2025-12-31"), year("2026-01-01", "2026-12-31")], tax={"F-039": "ANNUAL", "F-040": True, "F-035": "NONE", **NO_PAY})
+    web(w, "gst_record", entries=[{"kind": "FILED", "period_end": "2025-12-31", "day": "2026-01-08", "amount": "4000.10", "outside": True}])
+    web(w, "calendar_update")
+
+    def shown(rows):
+        return {d["to"]: tuple(d.get(k) for k in ("due", "amount", "paid", "basis", "basis_to", "no_amount")) for d in rows if d["rule"] == "GST-INSTALMENT"}
+
+    parts = {"2025-12-31": ("2026-01-31", None, None, None, None, "FIRST_YEAR"), **{q: (due, amount, 0, "FILED", "2025-12-31", None) for q, due, amount in (
+        ("2026-03-31", "2026-04-30", 100003), ("2026-06-30", "2026-07-31", 100003), ("2026-09-30", "2026-10-31", 100003), ("2026-12-31", "2027-01-31", 100001))}}
+    assert shown(web(w, "calendar_list")["deadlines"]) == parts
+    # on the Home page with what was paid; the amount goes to no other service
+    at(cal, datetime(2026, 4, 10, 15, tzinfo=UTC))
+    web(w, "gst_record", entries=[{"kind": "INSTALMENT", "period_end": "2026-12-31", "day": "2026-04-09", "amount": "600.00"}])
+    assert shown(web(w, "worklist")["overview"]["deadlines"]) == {"2025-12-31": parts["2025-12-31"], "2026-03-31": ("2026-04-30", 100003, 60000, "FILED", "2025-12-31", None)}
+    said = cal.sql("SELECT tfai_todo_text(d)::text FROM tfai_deadline d WHERE d.company_id = %s AND d.rule_id = 'GST-INSTALMENT' AND d.to_date = '2026-03-31'", [w["cid"]])[0][0]
+    assert "1000.03" not in said and "100003" not in said and "4000" not in said
+    at(cal, NOW)
+
+
 @pytest.mark.req("TAX-026")
 def test_reminders_come_once_for_each_day_set_and_end_with_the_deadline(cal):
     w = made(cal, "REMIND", [year("2025-01-01", "2025-12-31"), year("2026-01-01", "2026-12-31")], tax={**NO_PAY, "F-035": "NONE"})

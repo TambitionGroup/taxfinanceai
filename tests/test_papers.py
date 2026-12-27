@@ -6,6 +6,8 @@ what holds a paper back; versions; the firm and the texts of the letters. Three 
 stock and people on the payroll, one that consults without HST. Synthetic data only."""
 import json
 import os
+import re
+from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
@@ -13,6 +15,7 @@ import pytest
 from .step5_world import Y, chart, company, later, trial_balance
 from .test_wp01_settings import TAX, TAX_NONE
 from .test_wp06_cpa import pdf_reading, record
+from .test_wp09a_backup import binding_of
 from .test_wp12_desk import _functions, _head
 from .test_wp13_invoices import buy, refused, run, sell, web
 from .test_wp15_registers import put
@@ -90,6 +93,10 @@ def form(w, name, report="T2_RETURN"):
     return out
 
 
+def owed(w):
+    return next(x[3] for x in sheet(w, "T2_RETURN", "Return pages 4 to 9") if x[1] == "Balance: owed, or refund with a minus sign")
+
+
 # ---------------------------------------------------------------- the company that consults
 # (day, text, {account: amount, debit positive}); 10,000.00 stood in the bank at the start of the year, paid in for the shares
 ROWS = [("2026-01-14", "Northwind Software N-1", {"5300": "1000.00", "2210": "130.00", "1010": "-1130.00"}), ("2026-02-10", "Maple Client S-1", {"1200": "45200.00", "4000": "-40000.00", "2210": "-5200.00"}),
@@ -148,7 +155,7 @@ def test_the_papers_wait_until_the_year_is_reconciled(cw):
     assert [x["id"] for x in steps["PAPER_MAKE"]["items"]] == ["ENGAGEMENT_LETTERS", "COURTESY_LETTER"]
     # the two that need nothing of the books are made
     assert made(w, *FREE_OF_THE_BOOKS) == dict.fromkeys(FREE_OF_THE_BOOKS, "ORDERED")
-    assert w["inst"].sql("SELECT count(*) FROM tfai_output WHERE company_id = %s", [w["bk"].cid]) == [(2,)]
+    assert w["inst"].sql("SELECT report FROM tfai_output WHERE company_id = %s AND spec ->> 'layout' IN ('PAPER', 'LETTER') ORDER BY 1", [w["bk"].cid]) == [(k,) for k in sorted(FREE_OF_THE_BOOKS)]
 
 
 # R-093 (12.1, 12.7), R-095 (12.10), R-176 (12.19)
@@ -161,7 +168,7 @@ def test_twelve_papers_are_made_and_a_missing_answer_leaves_its_lines_empty(cw):
     assert made(w) == {**dict.fromkeys(GATED, "ORDERED"), "LETTER_T2": "WAITS", "LETTER_TAX_INSTALMENTS": "WAITS", **dict.fromkeys(FREE_OF_THE_BOOKS, "UNCHANGED")}
     # nothing is assumed: no small business deduction, no tax; what the ledger says is there
     p = form(w, "Return pages 4 to 9")
-    assert {k: p[k] for k in ("400", "410", "430", "700", "760", "770", "B")} == dict.fromkeys(("400", "410", "430", "700", "760", "770", "B"))
+    assert {k: p[k] for k in ("400", "410", "430", "700", "760", "770")} == dict.fromkeys(("400", "410", "430", "700", "760", "770")) and owed(w) is None
     assert form(w, "Return pages 1 to 3")["300"] == form(w, "Schedule 1")["300"] == form(w, "Schedule 125")["9999"] == c("58990.00")
     asked = " ".join(str(v) for row in sheet(w, "T2_RETURN", "Open points") for v in row).lower()
     assert "associated" in asked and "canadian-controlled" in asked
@@ -239,8 +246,9 @@ def test_the_financial_statements_hold_the_same_net_income_and_balance(cw):
 def test_the_tax_of_the_return_and_the_letter_that_says_what_to_pay(cw):
     w = cw
     p = form(w, "Return pages 4 to 9")
-    assert {k: p[k] for k in ("400", "410", "426", "430", "550", "608", "638", "700", "712", "760", "770", "784", "840", "B")} == {
-        "400": c("58740.00"), "410": c("500000.00"), "426": c("500000.00"), "430": c("11160.60"), "550": c("22321.20"), "608": c("5874.00"), "638": 0, "700": c("5286.60"), "712": 0, "760": c("1583.57"), "770": c("6870.17"), "784": 0, "840": 0, "B": c("6870.17")}
+    assert {k: p[k] for k in ("400", "410", "426", "430", "550", "608", "638", "700", "712", "760", "770", "784", "840")} == {
+        "400": c("58740.00"), "410": c("500000.00"), "426": c("500000.00"), "430": c("11160.60"), "550": c("22321.20"), "608": c("5874.00"), "638": 0, "700": c("5286.60"), "712": 0, "760": c("1583.57"), "770": c("6870.17"), "784": 0, "840": 0}
+    assert owed(w) == c("6870.17")
     s5 = form(w, "Schedule 5")
     assert (s5["270"], s5["402"]) == (c("6755.10"), c("5171.53"))  # 11.5 %; the deduction holds two rates: 3.2 % to 30 June, 2.2 % from 1 July, by days
     text = words(w, "LETTER_T2")
@@ -499,6 +507,14 @@ def test_an_entry_typed_in_after_a_notice_of_the_cra(nw):
     put(w, "RETURN", type="T2", year=str(Y), state="FILED_BY_CPA", filed="2027-03-01")
     assert listed(w)["stage"] == "FILED" and no(enter())[:2] == ("E-REASON-MISSING", "reason_code")
     assert enter(reason_code="CPA_ENTRY", reason="Interest of the notice")["outcome"] == "RECORDED"
+
+
+# what a page sends has to pass the list of the web channel (tfai_call_entry_app), or the button does nothing
+def test_the_web_channel_takes_every_act_of_the_pages(nw):
+    i = nw["inst"]
+    sent = {t for f in (Path(__file__).parents[1] / "worker" / "src").glob("*.js") for t in re.findall(r"\bcall\('([a-z_0-9]+)'", f.read_text())}
+    said = {t: i.sql("SELECT tfai_call_entry_app(%s::jsonb, %s, %s) ->> 'code'", [json.dumps(binding_of(i)), "0" * 64, t])[0][0] for t in sorted(sent)}
+    assert {"cpa_adjustment_record", "coa_gifi_set", "paper_make", "year_review_set"} <= sent and {t: x for t, x in said.items() if x != "E-WEB-SESSION"} == {}
 
 
 # ---------------------------------------------------------------- the files

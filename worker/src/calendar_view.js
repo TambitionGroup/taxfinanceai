@@ -32,13 +32,18 @@ const OWN = /^(Settings version [0-9]+[.:]|Rule |Marked as done by the user\.$|O
 const said = (t) => (OWN.test(t) ? `<span>${e(t)}</span>` : data(t));
 const period = (d) => (d.rule === 'T4' || d.rule === 'T5' ? `calendar year ${d.to.slice(0, 4)}` : d.rule === 'GST-RETURN' ? `${d.from} to ${d.to}` : d.rule === 'GST-INSTALMENT' && d.state !== 'NOT_APPLICABLE' ? `quarter to ${d.to}` : d.rule === 'SHAREHOLDER-LOAN' ? `taken on ${d.from}` : `year to ${d.to}`);
 export const deadlineName = (d) => (d.rule === 'REMITTANCE' ? `<span>Payroll remittance to the CRA</span>: <span>${e(d.from)} to ${e(d.to)}</span>` : name(d));
+// R-133 (18.3): what an instalment comes to, and the reporting period it rests on; the amount of a payroll remittance
+export const sumHtml = (d) => (d.amount === undefined ? '' : `, <strong>${minor(d.amount)}</strong>${d.paid > 0 ? ` <span>(${minor(d.paid)} paid)</span>` : ''}`);
+export const basisHtml = (d) => (d.no_amount ? '<br><small><span>The records give no amount. It stands in the letter of the CRA.</span></small>' : d.basis_to
+  ? `<br><small>${d.basis === 'DRAFT' ? `<span>A quarter of the net tax of the reporting period to ${e(d.basis_to)}, as worked out here. The return is not recorded as filed.</span>`
+    : d.basis === 'ASSESSED' ? `<span>A quarter of the net tax of the reporting period to ${e(d.basis_to)}, as assessed by the CRA.</span>` : `<span>A quarter of the net tax of the reporting period to ${e(d.basis_to)}, as filed.</span>`}</small>` : '');
 const name = (d) => `<span>${e(RULE[d.rule] ?? d.title)}</span>: <span>${e(period(d))}</span>`;
 
 function nowHtml(ctx, st) {
   const open = st.deadlines.filter((d) => d.state === 'OPEN');
   const soon = open.filter((d) => d.days <= Math.max(30, ...st.settings.remind_days));
   const pay = (st.remittances ?? []).filter((r) => r.days <= 30);
-  const list = [...soon.map((d) => `<li>${name(d)}, <span>due ${e(d.due)}</span>, ${days(d.days)}</li>`),
+  const list = [...soon.map((d) => `<li>${name(d)}${sumHtml(d)}, <span>due ${e(d.due)}</span>, ${days(d.days)}${basisHtml(d)}</li>`),
     ...pay.map((r) => `<li><span>Payroll remittance to the CRA</span>: ${minor(r.open)}, <span>due ${e(r.due)}</span>, ${days(r.days)}</li>`)];
   const pending = st.pending ?? [];
   return `<section class="panel"><h2>What to do now</h2>${list.length ? `<ul>${list.join('')}</ul>` : '<p>Nothing is due in the next 30 days.</p>'}`
@@ -52,7 +57,7 @@ const more = (d) => `<p><span>${e(d.note)}</span>${d.received_by ? ` <span>That 
 
 function openHtml(ctx, st) {
   const open = st.deadlines.filter((d) => d.state === 'OPEN');
-  return `<h2 id="open">Deadlines</h2>${open.length ? open.map((d) => `<section class="card" id="d${e(d.id)}"><h3>${name(d)}</h3><p><span class="state waiting">Not done</span> <strong>${e(d.due)}</strong>, ${days(d.days)}${d.received_by ? `, <span>on time until ${e(d.received_by)}</span>` : ''}</p>`
+  return `<h2 id="open">Deadlines</h2>${open.length ? open.map((d) => `<section class="card" id="d${e(d.id)}"><h3>${name(d)}</h3><p><span class="state waiting">Not done</span> <strong>${e(d.due)}</strong>, ${days(d.days)}${sumHtml(d)}${d.received_by ? `, <span>on time until ${e(d.received_by)}</span>` : ''}${basisHtml(d)}</p>`
     + `<details><summary>Why this day, and what changed</summary>${more(d)}<p><a href="${e(st.rules.find((r) => r.rule === d.rule)?.source)}" rel="noreferrer">Page of the CRA</a></p></details>`
     + `<details><summary>Mark as done</summary>${ctx.form('mark', `${hidden('deadline_id', d.id)}${hidden('done', 'true')}<div class="fields">${field('Day', (id) => `<input type="date" id="${id}" name="day" value="${e(st.today)}" max="${e(st.today)}" required>`)}${text('reason', 'Note', { optional: true, max: 300 })}</div>`, 'Mark as done', 'yes', true)}</details></section>`).join('')
     : `<p>${st.settings_version ? 'No deadline is stored yet. Update the calendar.' : 'The deadlines come from the settings. Accept them first.'}</p>`}`;

@@ -5,7 +5,8 @@ ledger, the report of the differences, the reasons a person gives and an AI prop
 of three companies are invented; every expected figure is worked out here by hand. Synthetic data only."""
 import pytest
 
-from .step5_world import Y, company, later, ledger, statement, trial_balance
+from .step5_world import COA, Y, company, later, ledger, statement, trial_balance
+from .test_wp05_chain import new_account
 from .test_wp06_cpa import pdf_reading, record
 from .test_wp12_desk import _functions, _head
 from .test_wp13_invoices import buy, refused, run, sell, web
@@ -291,6 +292,27 @@ def test_a_bank_account_is_linked_with_its_account_in_the_ledger_by_a_person(tmp
     assert web(w, "ledger_account_link", account_id=bk.acct, ledger_account="1010")["ledger_account"] == "1010"
     assert refused(w, "ledger_account_link", account_id=w["card"], ledger_account="1010") == ("E-LEDGER-ACCOUNT-USED", "ledger_account")
     assert shown(w)["open"] == [] and web(w, "reconcile_year", fiscal_year=Y)["counts"]["BANK"]["groups"] == {"AGREES": 1}
+
+
+# R-193 (16.12): money in another currency has the rate of the last day of the year; the Bank gave none for it, so the one of the day before counts, with its day.
+# 5,000.00 at 1.3700 came in, 6,850.00; at the end they are worth 6,900.00
+def test_a_bank_account_in_us_dollars_is_compared_at_the_rate_of_the_last_day(tmp_path_factory, bootstrapped):
+    coa, rows = COA + [("1020", "US dollar account", "Cash and Bank")], [CLEAN[0], ("2026-06-30", "Deposit in US dollars", {"1020": "6850.00", "3500": "-6850.00"})]
+    w = company(tmp_path_factory, "recusd", rows, CLEAN_BANK[:1], None, coa=coa, rates=(("USD", "2026-06-30", "1.3700"), ("USD", "2026-12-30", "1.3800"), ("USD", "2027-01-04", "1.4500")), balance=True)
+    usd = new_account(w["bk"], "7788", currency="USD", name="US dollar account")
+    statement(w, usd, [("2026-06-30", "DEPOSIT", "5000.00")])
+    web(w, "ledger_account_link", account_id=usd, ledger_account="1020")
+    both_sides(w)
+    web(w, "reconcile_year", fiscal_year=Y)
+    x = one(shown(w), "BALANCE", "OTHER_RATE")
+    assert (x["account_id"], x["day"], x["cur"], x["famt"], float(x["rate"]), x["rate_day"], x["amount"], x["ledger"], x["difference"]) == (usd, "2026-12-31", "USD", 500000, 1.38, "2026-12-30", c("6900"), c("6850"), c("-50"))
+    # the deposit keeps the rate of its own day
+    assert [i["amount"] for i in shown(w, group="AGREES", source="BANK")["items"] if i["amount"] > 0] == [c("6850")]
+    # the ledger takes the balance to the rate of the last day
+    later(w)
+    trial_balance(w, rows, coa=coa, extra={"1020": "50.00", "4000": "-50.00"})
+    web(w, "reconcile_year", fiscal_year=Y)
+    assert sorted(i["amount"] for i in shown(w, group="AGREES", source="BALANCE")["items"]) == [c("6900"), c("9700")]
 
 
 # ---------------------------------------------------------------- one company, and the way back

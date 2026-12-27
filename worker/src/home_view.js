@@ -6,7 +6,7 @@ import { fixedPaths, field, impactHtml, keysOf, pathText, valuesOf, withEmpty } 
 import { settingsCheck } from './settings_check.js';
 import { decisionsHtml } from './decision_view.js';
 import { confirmRecordHtml } from './review_view.js';
-import { days, deadlineName } from './calendar_view.js';
+import { basisHtml, days, deadlineName, sumHtml } from './calendar_view.js';
 import { openHtml as payrollSteps } from './payroll_view.js';
 import { icon, money, when, words } from './look.js';
 import { dueHtml } from './notice_view.js';
@@ -235,7 +235,7 @@ export function matterHtml(m, d, x, c, csrf) {
   } else if (m.key === 'proposals') {
     say.body = x.proposalBody ?? '';
   } else if (m.key === 'due') {
-    say.body = `<ul class="gone">${d.deadlines.slice(0, 8).map((x) => `<li>${deadlineName(x)}, <span>due ${e(x.due)}</span>, ${days(x.days)}</li>`).join('')}</ul>`
+    say.body = `<ul class="gone">${d.deadlines.slice(0, 8).map((x) => `<li>${deadlineName(x)}${sumHtml(x)}, <span>due ${e(x.due)}</span>, ${days(x.days)}${basisHtml(x)}</li>`).join('')}</ul>`
       + `<p>The returns are filed by you or the CPA, never by this system.</p><div class="row">${link(`${at}/calendar`, 'Open the Calendar', 'calendar')}</div>`;
   } else if (m.key === 'notices') {
     say.body = `${dueHtml(d.notices, days)}<p>The company settles it itself or through the CPA. Mark the notice as settled afterwards.</p><div class="row">${link('#notices', 'Go to the notices', 'file')}</div>`;

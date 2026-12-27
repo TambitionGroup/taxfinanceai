@@ -74,6 +74,9 @@ test('an explained difference shows the entry that explains it; what the system 
   const own = item({ key: `BALANCE:${ACC}`, source: 'BALANCE', group: 'EXPLAINED', state: 'EXPLAINED', code: 'ADJUSTING_ENTRY', text: 'Synthetic Bank', number: undefined, diffs: undefined, docs: [{ type: 'STATEMENT', id: OLD, account_id: ACC, day: '2026-12-31', text: 'Synthetic Bank', amount: 11300 }], entries: [{ id: ADJ, no: 'A-1' }] });
   let t = show(ran({ total: 1, items: [own], groups: { EXPLAINED: 1 } }));
   assert.ok(plain(t).includes('Entry A-1') && t.includes(`bookkeeping?statement=${OLD}`) && !t.includes('Take the reason back'));
+  // 16.12: a balance in another currency shows its amount there, the rate and the day of the rate
+  t = show(ran({ total: 1, items: [{ ...own, cur: 'USD', famt: 500000, rate: '1.3800', rate_day: '2026-12-30' }], groups: { EXPLAINED: 1 } }));
+  assert.ok(plain(t).includes('USD 5,000.00 at 1.3800 of 2026-12-30'));
   t = show(ran({ total: 1, items: [{ ...own, said: { kind: 'EXPLAIN', reason_code: 'OTHER', reason: 'Synthetic words', by: 'Synthetic Person', at: '2027-03-10T16:00:00Z' } }], groups: { EXPLAINED: 1 } }));
   assert.ok(t.includes('Take the reason back') && t.includes('Synthetic words'));
 });

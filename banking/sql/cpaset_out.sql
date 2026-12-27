@@ -517,6 +517,30 @@ BEGIN
 END
 $fn$;
 
+-- R-133 (18.3): one instalment of the GST/HST for the to-do on the Home page and in the calendar: its amount, what is already paid of it, and the reporting period it
+-- rests on. Where the records give no amount, the reason stands there instead: an amount is never guessed
+CREATE FUNCTION public.tfai_instalment_due(p_company uuid, p_rule text, p_to date) RETURNS jsonb
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  v_from date;
+  v_end date;
+  v jsonb;
+  d jsonb;
+BEGIN
+  IF p_rule IS DISTINCT FROM 'GST-INSTALMENT' OR p_to IS NULL THEN RETURN '{}'; END IF;
+  SELECT f.start_date, f.end_date INTO v_from, v_end FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND p_to BETWEEN f.start_date AND f.end_date ORDER BY f.start_date DESC LIMIT 1;
+  IF v_from IS NULL THEN  -- the year after the last one on record
+    SELECT max(f.end_date) + 1, public.tfai_months_after(max(f.end_date), 12) INTO v_from, v_end FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN';
+  END IF;
+  v := public.tfai_gst_instalments(p_company, v_from, v_end);
+  SELECT x INTO d FROM jsonb_array_elements(coalesce(v -> 'dates', '[]'::jsonb)) x WHERE (x ->> 'quarter_end')::date = p_to;
+  IF d IS NULL THEN RETURN jsonb_build_object('no_amount', coalesce(v ->> 'why', CASE WHEN v ->> 'state' <> 'REQUIRED' THEN v ->> 'state' END, 'NO_YEAR')); END IF;
+  RETURN jsonb_build_object('amount', d -> 'amount', 'paid', d -> 'paid', 'basis', v -> 'basis', 'basis_to', v -> 'before');
+END
+$fn$;
+
 DO $do$
 DECLARE
   x text[];
@@ -613,7 +637,7 @@ $a$(7, 'DIFFERENCES', '{2,3,5}')),$a$,
 $a$(7, 'DIFFERENCES', '{2,3,5}'), (8, 'PAPER_LIST', '{5}'), (9, 'PAPER_MAKE', '{7,8}')),$a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$'difference_propose', 'ledger_account_link', $a$,
-$a$'difference_propose', 'ledger_account_link', 'paper_list', 'paper_propose', 'paper_choose', 'paper_make', 'cpa_firm_set', 'letter_text_set', 'tax_compare', 'tax_difference_explain', $a$],
+$a$'difference_propose', 'ledger_account_link', 'paper_list', 'paper_propose', 'paper_choose', 'paper_make', 'cpa_firm_set', 'letter_text_set', 'tax_compare', 'tax_difference_explain', 'coa_gifi_set', 'cpa_adjustment_record', $a$],
     ['public.tfai_log_rule(text, jsonb)',
 $a$      ('LINES_CONFIRMED', 'EVENT', true, $a$,
 $a$      ('PAPER_LIST_PROPOSED', 'EVENT', true, 'The list of the CPA papers of fiscal year ' || coalesce(d ->> 'year', '') || ' was worked out: ' || coalesce(d ->> 'items', '0') || ' entries.'),
@@ -649,6 +673,16 @@ $a$,
 $a$  IF v_action = 'ENTER' THEN RETURN public.tfai_cpa_adjustment_enter_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END IF;
   IF v_action = 'WITHDRAW' THEN  -- R1B-REV-009
 $a$],
+    ['public.tfai_calendar_deadline_json(public.tfai_deadline,boolean)',
+$a$    || CASE WHEN p_full THEN jsonb_build_object('changes',$a$,
+$a$    || CASE WHEN d.state = 'OPEN' THEN public.tfai_instalment_due(d.company_id, d.rule_id, d.to_date) ELSE '{}'::jsonb END
+    || CASE WHEN p_full THEN jsonb_build_object('changes',$a$],
+    ['public.tfai_home_waits(uuid)',
+$a$'due', d.due, 'days', d.due - public.tfai_today()) AS j$a$,
+$a$'due', d.due, 'days', d.due - public.tfai_today()) || public.tfai_instalment_due(p_company, d.rule_id, d.to_date) AS j$a$],
+    ['public.tfai_home_waits(uuid)',
+$a$'due', r.due, 'days', r.due - public.tfai_today())$a$,
+$a$'due', r.due, 'days', r.due - public.tfai_today(), 'amount', r.open_minor)$a$],
     ['public.tfai_tax_rates()',
 $a$completing-t5-slip.html'))$a$,
 $a$completing-t5-slip.html'),
@@ -943,6 +977,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_tax_compare_do(uuid, bigint, jsonb),
   public.tfai_tax_difference_explain_do(uuid, bigint, jsonb),
   public.tfai_cpa_adjustment_enter_do(uuid, bigint, jsonb),
+  public.tfai_instalment_due(uuid, text, date),
   public.tfai_tool_paper_list(jsonb),
   public.tfai_tool_paper_propose(jsonb),
   public.tfai_tool_paper_choose(jsonb),

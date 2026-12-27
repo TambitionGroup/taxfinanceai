@@ -2370,4 +2370,9 @@ export const ZH = {
   'Retained earnings at the start of the year': '年初留存收益', 'Retained earnings at the end of the year': '年末留存收益', 'Net income or loss': '净收入或净亏损', 'Total sales of goods and services': '商品和服务销售合计',
   'Gross profit or loss': '毛利或毛损', 'Total operating expenses': '营业费用合计', 'Net non-farming income': '非农业净收入', 'Net income or loss before taxes': '税前净收入或净亏损',
   'Net income or loss after taxes': '税后净收入或净亏损',
+  // R-133, R-193: the amount of an instalment with its basis; the rate of a balance
+  '({v1} paid)': '（已付 {v1}）', 'of {d1}': '（{d1} 的汇率）', 'The records give no amount. It stands in the letter of the CRA.': '记录中没有金额，请以 CRA 的信函为准。',
+  'A quarter of the net tax of the reporting period to {d1}, as worked out here. The return is not recorded as filed.': '按截至 {d1} 申报期净税额的四分之一计算。该净税额由本系统算出，申报表尚无申报记录。',
+  'A quarter of the net tax of the reporting period to {d1}, as assessed by the CRA.': '按截至 {d1} 申报期净税额的四分之一计算，净税额为 CRA 核定的数额。',
+  'A quarter of the net tax of the reporting period to {d1}, as filed.': '按截至 {d1} 申报期净税额的四分之一计算，净税额为已申报的数额。',
 };

@@ -1968,7 +1968,7 @@
     "`/settings\">Look at the settings</a></p>`"
    ],
    "names": {
-    "export": 6,
+    "export": 8,
     "import": 3
    },
    "outbound": [],
@@ -2336,7 +2336,7 @@
   },
   "home_view.js": {
    "imports": [
-    "./calendar_view.js: days, deadlineName",
+    "./calendar_view.js: basisHtml, days, deadlineName, sumHtml",
     "./decision_view.js: decisionsHtml",
     "./look.js: icon, money, when, words",
     "./notice_view.js: dueHtml",
