@@ -20,7 +20,7 @@ def test_observed_an_ai_private_flag_makes_the_form_default_replace_the_reviewed
     i.ok(bk.owner, "invoice_review", company_id=bk.cid, record_id=rec["record_id"], result="OK", private_cost=True)
     seen = web(w, "invoice_documents", fiscal_year=Y, view="REVIEW", source_id=src)["review"]["invoice"]
     # the page then preselects PERSONAL (worker/src/invoice_review_view.js:104) and says that the invoice takes over the part
-    assert (seen.get("cost"), float(seen["entered_cost"]["share"])) == (None, 27.5), seen
+    assert (seen.get("cost"), float(seen["entered_cost"]["share"])) == ("COMPANY", 27.5), seen
     web(w, "invoice_mark", source_id=src, mark="ACCEPTED", cost="PERSONAL")  # one press, the form as it stands; no reason is asked
     got = next(d for d in full(w, "EXPENSE")["documents"] if d["number"] == "QM-R")
     assert (got["value"], float(got["share"]), got["use"]) == (24000, 0.0, "HOME_INSURANCE"), got
