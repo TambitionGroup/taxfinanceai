@@ -755,7 +755,7 @@ def test_a_booking_that_is_reversed_in_the_year_is_not_in_the_ledger_without_a_q
 
 # R-178 (12.20, 12.22), limit 41 of step 3
 def test_a_booking_that_is_taken_back_in_part_is_a_question(tmp_path_factory, bootstrapped):
-    w = outside_books(tmp_path_factory, "part-back")
+    w = outside_books(tmp_path_factory, "partback")
     last = "2026-12-31"
     rows = pair("2026-03-04", "Lakeside Cafe", "5400", "1010", "10.00")
     ledger(w, rows, "2026-01-01", last)

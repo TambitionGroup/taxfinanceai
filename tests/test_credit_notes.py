@@ -34,7 +34,7 @@ CARD = [("2026-06-11", "HARBOUR HARDWARE 12", "-113.00"), ("2026-06-28", "HARBOU
 @pytest.fixture(scope="module")
 def nw(tmp_path_factory, bootstrapped):
     w = company(tmp_path_factory, "credit", BOOKS, BANK, CARD)
-    buy(w, "Granite Legal LLP", "565.00", "2026-03-08", kind="BILL", number="G-1", subtotal="500.00", tax="65.00", terms="Net 30")
+    buy(w, "Granite Legal LLP", "565.00", "2026-03-08", kind="BILL", number="G-1", subtotal="500.00", tax="65.00", terms="Net 30", lines=[("Advice on two contracts", "500.00")])
     buy(w, "Northwind Office Supply", "113.00", "2026-03-05", kind="BILL", number="N-10", subtotal="100.00", tax="13.00")
     buy(w, "Northwind Office Supply", "-22.60", "2026-03-20", kind="BILL", number="N-11", subtotal="-20.00", tax="-2.60", lines=[("Returned toner", "-20.00")])
     buy(w, "Summit Courier", "113.00", "2026-05-01", kind="BILL", number="S-1", subtotal="100.00", tax="13.00")

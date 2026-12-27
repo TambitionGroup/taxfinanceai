@@ -37,6 +37,9 @@
     "fx_own",
     "book",
     "year_lock",
+    "cpa_adjustment",
+    "cpa_firm",
+    "letter_text",
     "clients",
     "signin",
     "signin_user",
@@ -180,7 +183,19 @@
     },
     "year_lock": {
       "key": "hashtextextended('tfai-year-lock:' || company, 0)",
-      "exclusive_by": "tfai_year_lock_set_do (TFAI-DEC-R1C-001 year_lock_set: one lock or unlock of a company at a time) and tfai_year_review_set_do (TFAI-DEC-NEXT-002 year_review_set: one review at a time); it takes no other advisory lock after it"
+      "exclusive_by": "tfai_year_lock_set_do (TFAI-DEC-R1C-001 year_lock_set: one lock or unlock of a company at a time) and tfai_year_review_set_do (TFAI-DEC-NEXT-002 year_review_set: one review at a time); it takes no other advisory lock after it; TFAI-DEC-NEXT-004: tfai_paper_unlocked (the list of the papers) and tfai_tax_difference_explain_do, so that a year is not reviewed or closed while they write"
+    },
+    "cpa_adjustment": {
+      "key": "hashtext('tfai_cpa_adjustment:' || company)",
+      "exclusive_by": "tfai_cpa_adjustment_withdraw_do and tfai_cpa_none_declare_do (WP-06 E) and tfai_cpa_adjustment_enter_do (TFAI-DEC-NEXT-004, an entry typed in): one decision about the entries of the CPA of a company at a time; no other advisory lock is taken after it"
+    },
+    "cpa_firm": {
+      "key": "hashtextextended('tfai-cpa-firm:' || company, 0)",
+      "exclusive_by": "tfai_cpa_firm_set_do (TFAI-DEC-NEXT-004 cpa_firm_set: the version number of the firm of a company); no other advisory lock is taken after it"
+    },
+    "letter_text": {
+      "key": "hashtextextended('tfai-letter-text:' || company, 0)",
+      "exclusive_by": "tfai_letter_text_set_do (TFAI-DEC-NEXT-004 letter_text_set: the version number of the text of a letter); no other advisory lock is taken after it"
     },
     "clients": {
       "key": "hashtextextended('tfai-clients', 0)",
@@ -601,7 +616,13 @@
       "invoice_check"
     ],
     "TFAI-DEC-NEXT-003 change of a file of the Inbox (tfai_api_call: inbox_change; the row of the file is held after the lock; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
-    "TFAI-DEC-NEXT-003 number of an account (tfai_api_call: account_number_set; the row of the account is held after the lock)": ["backup", "company_row", "validity"]
+    "TFAI-DEC-NEXT-003 number of an account (tfai_api_call: account_number_set; the row of the account is held after the lock)": ["backup", "company_row", "validity"],
+    "TFAI-DEC-NEXT-004 reconciliation of a year (tfai_api_call: reconcile_year, difference_explain, difference_propose, ledger_account_link; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
+    "TFAI-DEC-NEXT-004 list of the papers and reasons beside the filed return (tfai_api_call: paper_propose, paper_choose, tax_difference_explain)": ["backup", "company_row", "year_lock"],
+    "TFAI-DEC-NEXT-004 papers of the CPA (tfai_api_call: paper_make; tfai_output_order inside)": ["backup", "company_row", "output"],
+    "TFAI-DEC-NEXT-004 an entry of the CPA typed in (tfai_api_call: cpa_adjustment_record)": ["backup", "company_row", "cpa_adjustment"],
+    "TFAI-DEC-NEXT-004 firm of the CPA (tfai_api_call: cpa_firm_set)": ["backup", "company_row", "cpa_firm"],
+    "TFAI-DEC-NEXT-004 text of a letter (tfai_api_call: letter_text_set)": ["backup", "company_row", "letter_text"]
   },
   "boundaries": {
     "external_read": "every Google request of an Operator operation runs in its own bound transaction (backup, compliance) unless inside an upload transaction",
