@@ -89,7 +89,8 @@ def form(w, name, report="T2_RETURN"):
     out = {}
     for line, _, entry, amount, _ in sheet(w, report, name):
         if line:
-            assert out.setdefault(line, amount if amount is not None else entry) == (amount if amount is not None else entry), (name, line)
+            v = amount if amount is not None else entry or None  # nothing is there: neither an amount nor a word
+            assert out.setdefault(line, v) == v, (name, line)
     return out
 
 
