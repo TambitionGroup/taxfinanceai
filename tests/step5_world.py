@@ -52,20 +52,28 @@ def trial_balance(w, rows, opening="10000.00", coa=COA, end="2026-12-31", extra=
     assert r["ok"], r
 
 
+def chart(w, coa=COA, codes=None):
+    head = {"code": "Account Number", "name": "Account Name", "type": "Type", "active": "Status", **({"gifi": "GIFI"} if codes else {})}
+    export(w, "Chart of Accounts\nExported 2026-12-31\n" + ",".join(head.values()) + "\n" + "".join(f"{c},{n},{t},Active{',' + codes.get(c, '') if codes else ''}\n" for c, n, t in coa), "CHART_OF_ACCOUNTS", head)
+
+
 def later(w, days=2):
     w["now"] = w.get("now", AFTER) + timedelta(days=days)
     at(w["inst"], w["now"])
 
 
-def no_reconciliation(inst, on=True):
-    """The world of the tests that are about what comes after the reconciliation of a year: no point of it is open. The points themselves have
-    their own tests in tests/test_reconcile_year.py, without this. on=False brings the function back as delivered."""
-    name = "public.tfai_rec_points(uuid, public.tfai_fiscal_period)"
-    kept = inst.__dict__.setdefault("_rec_points", inst.sql("SELECT pg_get_functiondef(%s::regprocedure)", [name])[0][0])
-    if on:
-        inst.sql("CREATE OR REPLACE FUNCTION public.tfai_rec_points(p_company uuid, per public.tfai_fiscal_period) RETURNS SETOF jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS 'SELECT NULL::jsonb WHERE false'")
-    else:
-        inst.sql(kept)
+PAPERS = {"tfai_paper_points": ("p_company uuid, per public.tfai_fiscal_period", "SETOF jsonb", "SELECT NULL::jsonb WHERE false"),
+          "tfai_paper_package": ("p_company uuid, p_user bigint, per public.tfai_fiscal_period", "jsonb", "SELECT ''[]''::jsonb")}
+
+
+def no_papers(inst, on=True):
+    """The world of the tests that are about something else than the CPA papers of step 5: no account waits for a paper, and the package holds what it
+    held before. The papers have their own tests in tests/test_papers.py, without this. on=False brings the functions back as delivered."""
+    for name, (args, gives, body) in PAPERS.items():
+        kept = inst.__dict__.setdefault("_papers", {})
+        if name not in kept:
+            kept[name] = inst.sql("SELECT pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = %s", [name])[0][0]
+        inst.sql(f"CREATE OR REPLACE FUNCTION public.{name}({args}) RETURNS {gives} LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS '{body}'" if on else kept[name])
     return inst
 
 
@@ -78,20 +86,21 @@ def statement(w, acct, lines, opening="0.00", start="2026-01-01", end="2026-12-3
     return st
 
 
-def company(tmp_path_factory, label, rows=(), bank=(), card=(), opening="10000.00", coa=COA, link=True, rates=(), lines=True, balance=False):
-    """lines=False: a person confirms the lines of the statements. balance=True: the year is over, and its trial balance is there."""
-    inst = world(tmp_path_factory, label, lines=lines)
-    bk = Books(inst, "INV")
+def company(tmp_path_factory, label, rows=(), bank=(), card=(), opening="10000.00", coa=COA, link=True, rates=(), lines=True, balance=False, codes=None, tax=None, inst=None, name="INV", **settled):
+    """lines=False: a person confirms the lines of the statements. balance=True: the year is over, and its trial balance is there. codes: the CRA code
+    of each account that has one; tax: the tax settings that differ; settled: the answers of the profile that differ.
+    inst and name: a further company, in an installation that is there."""
+    inst = inst or world(tmp_path_factory, label, lines=lines)
+    bk = Books(inst, name)
     w = {"inst": inst, "bk": bk}
     w["card"] = new_account(bk, "5511", kind="CARD", name="Corporate card")
     now = web(w, "settings_get")["accepted"]
-    p = profile(**{"F-010": "CO-INV Synthetic"})
+    p = profile(**{"F-010": f"CO-{name} Synthetic", **settled})
     w["gst"] = p["F-013"] + "RT0001"
     accounts = [{**account(a["account_id"], last4="4321" if a["account_id"] == bk.acct else "5511"), **a, "F-066": opening if a["account_id"] == bk.acct else "0.00"} for a in now["content"]["accounts"]]
-    v = inst.ok(bk.owner, "settings_submit", company_id=bk.cid, base_version_no=now["version_no"], content=dict(now["content"], profile=p, tax=dict(TAX), accounts=accounts), unresolved=[])["settings"]
+    v = inst.ok(bk.owner, "settings_submit", company_id=bk.cid, base_version_no=now["version_no"], content=dict(now["content"], profile=p, tax={k: x for k, x in {**TAX, "F-038": max(TAX["F-038"], p["F-016"]), **(tax or {})}.items() if x is not None}, accounts=accounts), unresolved=[])["settings"]
     inst.ok(bk.owner, "settings_confirm", company_id=bk.cid, version_no=v["version_no"], content_sha256=v["content_sha256"])
-    export(w, "Chart of Accounts\nExported 2026-12-31\nAccount Number,Account Name,Type,Status\n" + "".join(f"{c},{n},{t},Active\n" for c, n, t in coa), "CHART_OF_ACCOUNTS",
-           {"code": "Account Number", "name": "Account Name", "type": "Type", "active": "Status"})
+    chart(w, coa, codes)
     if link:
         inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules", rules={
             "tolerances": {}, "ledger_accounts": {bk.acct: "1010", w["card"]: "2100"}, "fx_rates": []})

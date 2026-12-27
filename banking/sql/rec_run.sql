@@ -41,13 +41,19 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
   WITH ru AS (SELECT (public.tfai_recon_rules_current(p_company)).ledger_accounts AS j),
   m AS MATERIALIZED (SELECT DISTINCT ON (x.source_key) x.source_key, x.source_name, x.account_id FROM public.tfai_account_match x WHERE x.company_id = p_company ORDER BY x.source_key, x.version_no DESC),
+  o AS MATERIALIZED (SELECT x.account, x.key, x.name FROM public.tfai_rec_accounts(p_company) x UNION SELECT c.account_code, lower(btrim(c.account_code)), c.account_name FROM public.tfai_account_map(p_company) c),
   a AS (SELECT a.id, a.display_name, a.kind, a.currency, c.id AS chart_id, coalesce(nullif(btrim(ru.j ->> a.id::text), ''), s.text) AS ledger
           FROM public.tfai_account a CROSS JOIN (SELECT (SELECT ru.j FROM ru) AS j) ru
           LEFT JOIN LATERAL (SELECT x.id FROM public.tfai_chart_account x WHERE x.company_id = p_company AND x.bank_account_id = a.id ORDER BY x.state = 'ACTIVE' DESC, x.id LIMIT 1) c ON true
           LEFT JOIN LATERAL (SELECT m.source_name AS text FROM m WHERE m.account_id = c.id ORDER BY m.source_key LIMIT 1) s ON true
          WHERE a.company_id = p_company AND a.kind IN ('BANK', 'CARD'))
-  SELECT a.id, a.display_name, a.kind, a.currency, a.ledger, CASE WHEN a.ledger IS NOT NULL THEN public.tfai_book_account_key(p_company, a.ledger) END, a.chart_id,
-         a.ledger IS NOT NULL OR (a.chart_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.tfai_book_years(p_company))) FROM a
+  -- the setting may hold the number, the name, or both ("1010 Chequing"); a text that no account of the ledger has leads to no account: the link is open
+  SELECT a.id, a.display_name, a.kind, a.currency, a.ledger, k.key, a.chart_id,
+         (a.ledger IS NOT NULL AND (EXISTS (SELECT 1 FROM o WHERE k.key IN (o.key, lower(btrim(o.account)), lower(btrim(o.name)))) OR NOT EXISTS (SELECT 1 FROM o)))
+           OR (a.chart_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.tfai_book_years(p_company)))
+    FROM a LEFT JOIN LATERAL (
+      SELECT coalesce((SELECT lower(btrim(x.account_code)) FROM public.tfai_account_map(p_company) x WHERE lower(btrim(x.account_code)) || ' ' || lower(btrim(x.account_name)) = lower(btrim(a.ledger)) ORDER BY x.line_no LIMIT 1), public.tfai_book_account_key(p_company, a.ledger)) AS key
+       WHERE a.ledger IS NOT NULL) k ON true
 $fn$;
 
 -- the rows of the ledger, with what the reconciliation needs of each. The key of a row stays the same when a newer report holds the same row
@@ -575,7 +581,7 @@ AS $fn$
     UNION ALL SELECT 6, jsonb_build_object('code', 'OFFICE_AREAS_WAITING', 'count', count(*)) FROM public.tfai_office_area a WHERE a.company_id = p_company AND a.state = 'WAITING' AND a.valid_from <= per.end_date AND a.valid_to >= per.start_date HAVING count(*) > 0
     UNION ALL SELECT 7, jsonb_build_object('code', 'COST_ITEMS_WAITING', 'count', count(*)) FROM public.tfai_cost_item_now(p_company) i WHERE i.state = 'ENTERED' AND i.from_date <= per.end_date AND i.to_date >= per.start_date HAVING count(*) > 0
     UNION ALL SELECT 8, jsonb_build_object('code', 'TIMESHEET_WAITING', 'count', count(*)) FROM public.tfai_timesheet_paper t WHERE t.company_id = p_company AND t.state = 'WAITING' AND t.from_date <= per.end_date AND t.to_date >= per.start_date HAVING count(*) > 0
-    UNION ALL SELECT 9, jsonb_build_object('code', 'DECISION_WAITING', 'count', count(*)) FROM public.tfai_user_decision d CROSS JOIN y WHERE d.company_id = p_company AND d.state = 'PENDING' AND d.tool !~ '^(year_|paper_|output_|todo_)'
+    UNION ALL SELECT 9, jsonb_build_object('code', 'DECISION_WAITING', 'count', count(*)) FROM public.tfai_user_decision d CROSS JOIN y WHERE d.company_id = p_company AND d.state = 'PENDING' AND d.tool !~ '^(year_|paper_|letter_|output_|todo_)'
        AND CASE WHEN d.input ? 'period_end' THEN public.tfai_iso_date(d.input ->> 'period_end') = per.end_date ELSE d.input ->> 'fiscal_year' = y.no::text END HAVING count(*) > 0
     UNION ALL SELECT 10, jsonb_build_object('code', 'REPORT_STOPPED', 'count', count(*)) FROM public.tfai_wave_report w CROSS JOIN y WHERE w.company_id = p_company AND w.state = 'STOPPED' AND (public.tfai_source_folder(p_company, w.source_id) ->> 'year')::int = y.no HAVING count(*) > 0
     UNION ALL SELECT 11, jsonb_build_object('code', 'EARLY_ROWS', 'count', count(*)) FROM public.tfai_early_rows(p_company) e WHERE e.answer IS NULL AND per.start_date = (SELECT min(f.start_date) FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN') HAVING count(*) > 0

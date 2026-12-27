@@ -1070,6 +1070,38 @@
   "ledger_account_link": {
    "effect": "DECISION",
    "note": "Next version, step 5 (TFAI-NVR-002; R-088): a person with the right says which account of the ledger a bank account or card is, on the page only."
+  },
+  "paper_list": {
+   "effect": "READ",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-093, R-176, R-177): the CPA papers and T2 schedules of a fiscal year with the reason of each entry, what each waits for and its newest version, and the texts of the letters. A client sees no words of an AI and no letter texts."
+  },
+  "paper_propose": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-176): the list of papers and schedules that a company needs, each entry with a reason in words and a fact of the year; amounts are refused, a choice of a person stays, nothing changes after the review."
+  },
+  "paper_choose": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-176, R-177): the CPA or the owner adds or takes off a paper or schedule with a reason, or says that an account needs none. Only a person in the web app."
+  },
+  "paper_make": {
+   "effect": "EXPORT_TO_USER",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-093 to R-095, R-097): orders the drafts of the CPA papers of a fiscal year; the agent writes them into the folder of the company. Refused while they wait and for a closed year."
+  },
+  "cpa_firm_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-095, criterion 12.12): the details of the CPA firm as they stand on papers and letters; versions are kept. Only a person in the web app."
+  },
+  "letter_text_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-097): the text of a letter without typed amounts or days; versions are kept. From an AI it is a proposal that a person confirms."
+  },
+  "tax_compare": {
+   "effect": "READ",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-096, R-179, R-101): the T2 draft beside the filed return line by line, the notice of assessment beside the filed return, and the findings on the filed year. Filed amounts are never changed."
+  },
+  "tax_difference_explain": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-179): one reason of a fixed list with the paper that proves it, for lines that differ from the filed return. Only a person in the web app."
   }
  },
  "worker_routes": {

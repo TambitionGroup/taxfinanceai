@@ -99,6 +99,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "inbox_check", "inbox_change",  # TFAI-DEC-NEXT-003 changes of the Inbox until the year is closed
     "settings_fill", "account_number_set", "cra_notice_list", "cra_notice_set", "ai_steps",  # TFAI-DEC-NEXT-003 settings from papers, notices of the CRA, work of the AI
     "reconcile_year", "reconcile_list", "difference_explain", "difference_propose", "ledger_account_link",  # TFAI-DEC-NEXT-004 the reconciliation of a year
+    "paper_list", "paper_propose", "paper_choose", "paper_make", "cpa_firm_set", "letter_text_set", "tax_compare", "tax_difference_explain",  # TFAI-DEC-NEXT-004 the papers of the CPA and the T2 draft
     "invoice_review", "invoice_series_set",  # TFAI-DEC-NEXT-003 the review of the invoices and their numbers
     "cpa_add", "person_list", "person_end", "holder_offer", "holder_accept", "holder_offer_end", "holder_offer_list",  # TFAI-DEC-NEXT-002 the people of a company and its holder
     "cpa_admit", "cpa_list", "account_suspend", "company_mark_set", "platform_access_set", "platform_access_end", "platform_access_list",  # TFAI-DEC-NEXT-002 the administrator

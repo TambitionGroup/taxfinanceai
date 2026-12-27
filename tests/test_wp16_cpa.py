@@ -18,6 +18,7 @@ from operations import bk_agent_client as sig
 
 from .b19_world import Books
 from .h2 import fid
+from .step5_world import no_papers
 from .test_wp06_cpa import activate_template, pdf_reading, record, workpaper
 from .test_wp09a_backup import binding_of, register_agent
 from .test_wp12_desk import _functions, _head, nxt_output, place
@@ -259,8 +260,8 @@ def test_the_tax_of_a_year_with_two_ontario_rates_by_hand(tw):
             "700": "98791.26", "712": "1533.33", "270": "91962.63",
             "402": "-44020.55",  # 500,000.00 x (11.5% - (181 x 3.2% + 184 x 2.2%) / 365)
             "760": "47942.08", "770": "148266.67",
-            "784": "-200",  # the confirmed non-eligible RDTOH; the estimate of the eligible one gives nothing
-            "840": "-10000", "B": "138066.67"}
+            "784": "-1725",  # 38 1/3% of the 4,500.00 paid: the RDTOH at the end of the year holds the refundable tax of this year (ITA 129(1), 129(4))
+            "840": "-10000", "B": "136541.67"}
     assert {c: line(r, c) for c in want} == {c: D(v) for c, v in want.items()}
     assert all(x["rule"] for x in r["tax"] + r["schedule_1"])
     assert {("BALANCE_NOT_CONFIRMED", "Eligible RDTOH"), ("EXCESS_DIVIDEND", None), ("DIVIDEND_OPEN", None)} <= set(asks(r))
@@ -522,7 +523,7 @@ def test_the_t4a_drafts_and_the_register_of_returns(tw):
 @pytest.mark.req("TAX-023")
 def test_every_schedule_has_a_state_with_its_reason(tw):
     a = {x["schedule"]: (x["state"], x["why"]) for x in calc(tw, 2025)["applies"]}
-    assert list(a) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "23", "50", "53", "55", "100", "125", "141", "500", "510"] and all(why for _, why in a.values())
+    assert list(a) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "23", "24", "50", "53", "55", "100", "101", "125", "141", "500", "510", "524"] and all(why for _, why in a.values())
     assert (a["50"][0], a["55"][0], a["9"][0], a["23"][0]) == ("APPLICABLE", "NOT_APPLICABLE", "UNCERTAIN", "UNCERTAIN")
     b = {x["schedule"]: x["state"] for x in calc(tw)["applies"]}
     assert (b["9"], b["23"], b["53"], b["55"], b["510"]) == ("NOT_APPLICABLE", "NOT_APPLICABLE", "APPLICABLE", "APPLICABLE", "NOT_APPLICABLE")
@@ -538,7 +539,7 @@ def test_expense_payable_instalment_and_carryforward_are_four_figures(tw):
 
 @pytest.mark.req("TAX-009")
 def test_every_paper_says_draft_and_none_says_filed(tw):
-    kinds = tw["inst"].sql("SELECT report, basis FROM tfai_output_kinds() WHERE folder LIKE '40-CPA-Worksheets%%' AND basis <> 'EVENT' AND report <> 'T4_DRAFTS' ORDER BY no")
+    kinds = tw["inst"].sql("SELECT report, basis FROM tfai_output_kinds() WHERE folder LIKE '40-CPA-Worksheets%%' AND basis NOT IN ('EVENT', 'PAPER') AND report <> 'T4_DRAFTS' ORDER BY no")
     assert len(kinds) == 11
     for report, _ in kinds:
         x = spec(tw, report)
@@ -569,7 +570,9 @@ def desk(tw, monkeypatch):
     if "cred" not in tw:
         tw.update(cred=sig.parse_code(register_agent(tw["inst"], "k4-wp16", authority=False)), binding=binding_of(tw["inst"]), main=fid("main"), drive={})
         place(tw, {"cid": tw["bk"].cid, "owner": tw["bk"].owner, "home": fid("home"), "roots": {}})
-    return tw
+    no_papers(tw["inst"])
+    yield tw
+    no_papers(tw["inst"], False)
 
 
 def drive(w, fail=None):
@@ -710,4 +713,4 @@ def test_the_migration_is_reversible_and_history_stops_it(tw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0042_corp_reports")
     assert _head(inst) == 56
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 77 and _functions(inst) == functions
+    assert _head(inst) == now == 78 and _functions(inst) == functions

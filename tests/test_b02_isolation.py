@@ -78,7 +78,8 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                      "tfai_system_file", "tfai_timesheet_paper", "tfai_wage_outside", "tfai_cost_item",  # banking 0057: timesheets, pay slips, entered costs
                      "tfai_source_out", "tfai_inbox_check", "tfai_inbox_change", "tfai_copy_move",  # banking 0058: changes of the Inbox
                      "tfai_account_number", "tfai_cra_notice",  # banking 0059: numbers of an account, notices of the CRA
-                     "tfai_rec_run", "tfai_rec_answer"}  # banking 0063: the reconciliation of a year
+                     "tfai_rec_run", "tfai_rec_answer",  # banking 0063: the reconciliation of a year
+                     "tfai_paper_event", "tfai_cpa_firm", "tfai_letter_text", "tfai_tax_reason"}  # banking 0064: the CPA papers and the T2 draft
 
 
 @pytest.fixture(scope="module")

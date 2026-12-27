@@ -10,6 +10,7 @@ import pytest
 
 from .b19_world import Books
 from .h2 import fid
+from .step5_world import no_papers
 from .test_wp02_intake import company
 from .test_wp04_periods import accept, june_may, listed
 from .test_wp01_settings import new_company, users  # noqa: F401
@@ -229,6 +230,7 @@ def rev(tmp_path_factory, bootstrapped):
         rows += [(f"E-{n}", f"J-{n}", day, account, a, b, "Fee"), (f"E-{n}", f"J-{n}", day, other, b, a, "Contra")]
     bk.snapshot(src=bk.snapshot_source(rows, start="2025-11-01")[0])
     rules(w)
+    no_papers(inst)
     return w
 
 
@@ -260,7 +262,7 @@ def test_a_year_with_something_open_is_not_reviewed_and_every_point_is_named(rev
     w, bk = rev, rev["bk"]
     s = state(w)
     assert (s["stage"], s["review"], s["year_name"], s["period_start"], s["period_end"]) == ("OPEN", None, "2025", START, END)
-    assert [(x["code"], x["count"]) for x in s["missing_counts"]] == [("LINES_UNCONFIRMED", 2), ("NOT_RECONCILED", 1), ("NO_LEDGER", 1), ("INVOICES_NOT_CHECKED", 2), ("NO_TRIAL_BALANCE", 1), ("RATE_FETCHING", 1)], s["missing"]
+    assert [(x["code"], x["count"]) for x in s["missing_counts"]] == [("LINES_UNCONFIRMED", 2), ("NO_LEDGER", 1), ("NOT_RECONCILED", 1), ("INVOICES_NOT_CHECKED", 2), ("NO_TRIAL_BALANCE", 1), ("RATE_FETCHING", 1)], s["missing"]
     points = {x["code"]: x for x in s["missing"]}
     # each point leads to what is missing: the statement, the amount without a rate
     assert {x["statement_id"] for x in s["missing"] if x["code"] == "LINES_UNCONFIRMED"} == set(w["st"].values())

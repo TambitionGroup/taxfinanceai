@@ -384,6 +384,11 @@ SHAPES = {
     # TFAI-DEC-NEXT-004: the reconciliation of a year
     "tfai_rec_run": {"fiscal_year": 2026, "result": Jsonb({})},
     "tfai_rec_answer": {"item_key": "BALANCE:synthetic", "item_sha": "0" * 24, "kind": "EXPLAIN", "reason_code": "NO_DOCUMENT", "reason": "synthetic", "adjustment_id": None},
+    # TFAI-DEC-NEXT-004: the CPA papers and the T2 draft
+    "tfai_paper_event": {"actor": "PERSON", "kind": "PAPER", "code": "PAPER_LOANS", "state": "NEEDED", "title": None, "accounts": None, "question": None, "reason": "synthetic", "fact": None, "facts_sha256": None},
+    "tfai_cpa_firm": {"version_no": 1, "firm": "Synthetic CPA", "cpa_name": None, "address": None, "phone": None, "email": None},
+    "tfai_letter_text": {"code": "T2_FILING", "version_no": 1, "body": None},
+    "tfai_tax_reason": {"form": "T2", "code": "360", "reason": None, "output_id": None, "stated_minor": 1, "calculated_minor": 2},
     "tfai_wave_report": {"record_id": None, "medium": "PDF", "kind": "GL_DETAIL", "basis": "ACCRUAL", "state": "STOPPED", "checks": Jsonb([]), "data": Jsonb({}), "content_sha256": None, "report_id": None, "changes": Jsonb({}), "confirmed_by_id": None, "confirmed_at": None},
     "tfai_early_row": {"answer": "YEAR"},
     "tfai_line_note": {"version_no": 1, "note": "synthetic", "source_id": None},

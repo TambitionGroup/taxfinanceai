@@ -94,10 +94,10 @@ def test_each_difference_stands_in_its_group_with_both_sides(dw):
     balance = one(r, "BALANCE", "BALANCE_ITEMS")
     assert balance["difference"] == -(1800 + 5650 + 6000) and "rest" not in balance
     assert (r["left"], done["open_differences"], r["groups"]) == (7, 7, {"DIFFERS": 2, "DOCUMENTS_ONLY": 1, "LEDGER_ONLY": 2, "OTHER_RATE": 1, "TWICE": 1, "AGREES": sum(x["agrees"] for x in r["counts"].values())})
-    assert [(x["n"], x["agrees"], x["open"], x["with"]) for x in (r["counts"][k] for k in ("BANK", "BALANCE", "INVOICES"))] == [(5, 2, 0, 3), (1, 0, 1, 0), (7, 1, 6, 0)]
+    assert [(x["n"], x["agrees"], x["open"], x["with"]) for x in (r["counts"][k] for k in ("BANK", "BALANCE", "INVOICES"))] == [(6, 3, 0, 3), (1, 0, 1, 0), (8, 2, 6, 0)]  # what was booked twice counts once as agreeing and once as the second entry
     # one group and one source at a time; what agrees is listed too
     assert [x["text"] for x in shown(w, group="LEDGER_ONLY")["items"]] == ["Paper Lantern Cafe", "Quarry Tools"]
-    assert [(x["source"], x["text"]) for x in shown(w, group="AGREES", source="INVOICES")["items"]] == [("INVOICES", "Northwind Office Supply")]
+    assert [(x["source"], x["text"]) for x in shown(w, group="AGREES", source="INVOICES")["items"]] == [("INVOICES", "Northwind Office Supply"), ("INVOICES", "Cedar Print")]
     assert refused(w, "reconcile_list", fiscal_year=Y, group="ALL") == ("E-INPUT", "group")
 
 
@@ -160,7 +160,7 @@ def test_after_the_correction_the_new_report_says_what_changed_and_the_earlier_o
     r = shown(w)
     # the reason given before stands in the check of the invoices too: the new report takes it over
     assert short(r) == [("INVOICES", "EXPLAINED", "ACCEPTED", "Aurora Cloud", c("1400.00"), c("1420.00")), ("INVOICES", "LEDGER_ONLY", "NO_DOCUMENT", "Paper Lantern Cafe", None, c("45.20"))]
-    assert (done["open_differences"], r["left"], r["since"]["new"], r["since"]["changed"]) == (1, 1, 0, 0)
+    assert (done["open_differences"], r["left"], r["since"]["new"], r["since"]["changed"]) == (1, 1, 0, 1) and one(r, "INVOICES", "ACCEPTED")["mark"] == "CHANGED"
     assert sorted((x["source"], x["text"]) for x in r["since"]["settled"]) == sorted((x["source"], x["text"]) for x in first["items"] if x["text"] not in ("Aurora Cloud", "Paper Lantern Cafe"))
     assert (r["since"]["run_at"], [x["run_id"] for x in r["runs"]], [x["found"] for x in r["runs"]]) == (first["run"]["run_at"], [done["run_id"], first["run"]["run_id"]], [2, 7])
     # the earlier report is still there as it was
@@ -269,9 +269,9 @@ def test_a_year_with_open_confirmations_is_not_reconciled_and_the_interim_view_s
     assert i.sql("SELECT count(*) FROM tfai_rec_run WHERE company_id = %s", [bk.cid]) == [(0,)]
     # other work goes on
     buy(w, "Meadow Paper", "20.00", "2026-06-01", number="MP-1", gst=None)
-    i.sql("UPDATE tfai_invoice_mark SET mark = 'WAITING' WHERE company_id = %s", [bk.cid])  # nobody has reviewed it yet
     # confirmed, the year is reconciled
     assert web(w, "line_confirm", statements=[{"statement_id": w["st"][0]["statement_id"], "lines": big[-1]}, {"statement_id": w["st"][1]["statement_id"], "lines": small[0]}])["lines"] == 2
+    i.sql("UPDATE tfai_invoice_mark SET mark = 'WAITING' WHERE company_id = %s", [bk.cid])  # nobody has reviewed the invoice yet
     assert [(x["code"], x["count"]) for x in shown(w)["open"]] == [("INVOICES_WAITING", 1)]
     i.sql("UPDATE tfai_invoice_mark SET mark = 'ACCEPTED' WHERE company_id = %s", [bk.cid])
     both_sides(w)
