@@ -87,7 +87,13 @@ END
 $rls$;
 GRANT UPDATE (state, reason, changed, finished_at) ON public.tfai_fx_request TO tfai_svc;
 GRANT UPDATE (new_minor, new_rate, changed_at) ON public.tfai_fx_change TO tfai_svc;
+SET LOCAL ROLE tfai_svc;
+GRANT EXECUTE ON FUNCTION public.tfai_year_lock_row() TO tfai_migrator;
+RESET ROLE;
 CREATE TRIGGER tfai_year_lock BEFORE INSERT ON public.tfai_fx_own FOR EACH ROW EXECUTE FUNCTION public.tfai_year_lock_row('day');
+SET LOCAL ROLE tfai_svc;
+REVOKE EXECUTE ON FUNCTION public.tfai_year_lock_row() FROM tfai_migrator;
+RESET ROLE;
 
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
