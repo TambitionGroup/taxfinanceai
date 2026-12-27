@@ -62,8 +62,14 @@ def test_the_papers_say_each_field_with_their_name_and_nothing_is_stored(pw):
     assert [([c["values"][p] for p in ADDRESS], c["papers"][0]["name"], c["papers"][0]["date"]) for c in got] == [
         (["1 New Street", "Markham", "ON", "L3R 0A1"], "change of address.pdf", "2024-02-01"), (["2 Old Road", "Toronto", "ON", "M5V 2T7"], "certificate.pdf", "2020-01-05")]
     # what breaks the rule of its field is left out, the rest of the paper stays
-    says(pw, "COMPANY_PAPER", "odd.pdf", operating_name="Maple Trading", business_number="12345", fiscal_year_end="13-45", postal_code="99999", issue_date="2025-01-01")
-    assert fill(pw, "profile/F-011") == [({"profile/F-011": "Maple Trading"}, ["odd.pdf"])] and len(fill(pw, "profile/F-013")) == len(fill(pw, "fiscal/F-050", "fiscal/F-051")) == 1
+    says(pw, "COMPANY_PAPER", "odd.pdf", operating_name="Maple Trading", rc_account="RC1", fiscal_year_end="13-45", postal_code="99999", issue_date="2025-01-01")
+    assert fill(pw, "profile/F-011") == [({"profile/F-011": "Maple Trading"}, ["odd.pdf"])] and len(fill(pw, "fiscal/F-050", "fiscal/F-051")) == 1 and fill(pw, "profile/F-014") == []
+    assert len([x for x in web(pw, "settings_fill")["groups"] if x["paths"] == list(ADDRESS)][0]["choices"]) == 2
+    src = paper(pw, "wrong number.pdf")  # a business number that cannot be one is refused already when the AI hands it over
+    copy, sha = inst.sql("SELECT b.copy_file_id, s.blob_sha256 FROM tfai_custody_binding b JOIN tfai_source_record s ON s.id = b.source_id WHERE b.source_id = %s ORDER BY b.binding_no DESC LIMIT 1", [src])[0]
+    r = inst.call(bk.owner, "extraction_submit", company_id=bk.cid, source_id=src, copy_file_id=copy, host="claude", model="synthetic-model-1", observed_sha256=sha,
+                  classification={"kind": "COMPANY_PAPER", "evidence": ["header of the paper"]}, values=[val("business_number", "12345", 10)])
+    assert (r["ok"], r["code"], r["rule"]) == (False, "E-FIELD-RULE", "F-013"), r
     assert inst.sql("SELECT count(*), max(version_no) FROM tfai_settings_version WHERE company_id = %s", [bk.cid]) == was
     # another company hears nothing of these papers
     other = Books(inst, "PAO")

@@ -575,6 +575,7 @@ def test_the_tools_stay_inside_their_company_and_the_user_confirms_a_batch_of_th
 
 
 def test_the_migration_is_reversible_and_history_stops_it(rw, tmp_path_factory, bootstrapped):
+    rw["inst"].forget_marks()
     with pytest.raises(AssertionError, match="E-REGISTER-HISTORY"):
         rw["inst"].manage("migrate", "--database", "operator", "banking", "0041_calendar")
     inst = world(tmp_path_factory, "regrev")

@@ -367,6 +367,7 @@ def test_a_company_that_is_not_registered_gets_no_return(tmp_path_factory, boots
 
 
 def test_the_migration_is_reversible_and_history_stops_it(rw, tmp_path_factory, bootstrapped):
+    rw["inst"].forget_marks()
     with pytest.raises(AssertionError, match="E-GST-HISTORY"):
         rw["inst"].manage("migrate", "--database", "operator", "banking", "0039_office")
     inst = world(tmp_path_factory, "gstrev")
