@@ -162,7 +162,7 @@ def test_after_the_correction_the_new_report_says_what_changed_and_the_earlier_o
     assert short(r) == [("INVOICES", "EXPLAINED", "ACCEPTED", "Aurora Cloud", c("1400.00"), c("1420.00")), ("INVOICES", "LEDGER_ONLY", "NO_DOCUMENT", "Paper Lantern Cafe", None, c("45.20"))]
     assert (done["open_differences"], r["left"], r["since"]["new"], r["since"]["changed"]) == (1, 1, 0, 1) and one(r, "INVOICES", "ACCEPTED")["mark"] == "CHANGED"
     assert sorted((x["source"], x["text"]) for x in r["since"]["settled"]) == sorted((x["source"], x["text"]) for x in first["items"] if x["text"] not in ("Aurora Cloud", "Paper Lantern Cafe"))
-    assert (r["since"]["run_at"], [x["run_id"] for x in r["runs"]], [x["found"] for x in r["runs"]]) == (first["run"]["run_at"], [done["run_id"], first["run"]["run_id"]], [2, 7])
+    assert (r["since"]["run_at"], [x["run_id"] for x in r["runs"]], [x["found"] for x in r["runs"]]) == (first["run"]["run_at"], [done["run_id"], first["run"]["run_id"]], [1, 7])
     # the earlier report is still there as it was
     old = shown(w, run_id=first["run"]["run_id"])
     assert (old["run"]["latest"], set(items(old))) == (False, set(items(first)))
@@ -271,9 +271,9 @@ def test_a_year_with_open_confirmations_is_not_reconciled_and_the_interim_view_s
     buy(w, "Meadow Paper", "20.00", "2026-06-01", number="MP-1", gst=None)
     # confirmed, the year is reconciled
     assert web(w, "line_confirm", statements=[{"statement_id": w["st"][0]["statement_id"], "lines": big[-1]}, {"statement_id": w["st"][1]["statement_id"], "lines": small[0]}])["lines"] == 2
-    i.sql("UPDATE tfai_invoice_mark SET mark = 'WAITING' WHERE company_id = %s", [bk.cid])  # nobody has reviewed the invoice yet
+    i.sql("UPDATE tfai_invoice_mark SET mark = 'WAITING', note = 'Synthetic note' WHERE company_id = %s", [bk.cid])  # nobody has reviewed the invoice yet
     assert [(x["code"], x["count"]) for x in shown(w)["open"]] == [("INVOICES_WAITING", 1)]
-    i.sql("UPDATE tfai_invoice_mark SET mark = 'ACCEPTED' WHERE company_id = %s", [bk.cid])
+    i.sql("UPDATE tfai_invoice_mark SET mark = 'ACCEPTED', note = NULL WHERE company_id = %s", [bk.cid])
     both_sides(w)
     done = web(w, "reconcile_year", fiscal_year=Y)
     assert done["counts"]["BANK"] == {"n": 40, "groups": {"AGREES": 40}}

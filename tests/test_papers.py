@@ -4,6 +4,10 @@
 Which papers a company gets, by the rule, by the AI and by a person; the papers and letters themselves with every figure worked out here by hand;
 what holds a paper back; versions; the firm and the texts of the letters. Three invented companies: one that consults and owes HST, one shop with
 stock and people on the payroll, one that consults without HST. Synthetic data only."""
+import json
+import os
+from xml.etree import ElementTree
+
 import pytest
 
 from .step5_world import Y, chart, company, later, trial_balance
@@ -14,6 +18,7 @@ from .test_wp13_invoices import buy, refused, run, sell, web
 from .test_wp15_registers import put
 from .test_wp16_cpa import period
 from .test_wp18_gst import newest
+from .test_worker import run_node
 
 CODES = {"1010": "1001", "2100": "2707", "1200": "1060", "2000": "2620", "2400": "2780", "2210": "2680", "2300": "2627", "2310": "2680", "5000": "9060", "5010": "8622", "5200": "8810", "5300": "8810",
          "5400": "8523", "5900": "8715", "1500": "1774", "3500": "3500", "4000": "8000"}
@@ -98,7 +103,7 @@ FEE = [("aje_1.date", "2026-12-31"), ("aje_1.description", "Accounting fee of th
 
 @pytest.fixture(scope="module")
 def cw(tmp_path_factory, bootstrapped):
-    w = company(tmp_path_factory, "papers", ROWS, BANK, None, codes=CODES, tax={"F-039": "ANNUAL"}, balance=True)
+    w = company(tmp_path_factory, "papers", ROWS, BANK, None, codes=CODES, tax={"F-039": "ANNUAL", "F-040": False}, balance=True)
     buy(w, "Northwind Software", "1130.00", "2026-01-12", number="N-1", subtotal="1000.00", tax="130.00", terms="Net 30")
     sell(w, "Maple Client", "45200.00", "2026-02-10", "S-1", tax="5200.00", subtotal="40000.00")
     sell(w, "Cedar Client", "22600.00", "2026-06-10", "S-2", tax="2600.00", subtotal="20000.00")
@@ -456,6 +461,19 @@ def test_a_consultant_without_hst_and_people_gets_neither_and_an_account_without
     if listed(w)["gate"]:
         reconcile(w)
     assert listed(w)["gate"] == [] and made(w, "FINANCIAL_STATEMENTS") == {"FINANCIAL_STATEMENTS": "ORDERED"}
+
+
+# ---------------------------------------------------------------- the files
+# R-094, R-097 (12.2, 12.12, 12.15): the script of the desk prints every paper of the three companies; each page says that it is a draft, no row is lost, and each workbook opens
+def test_every_paper_is_printed_with_its_draft_words_on_each_page(cw, sw, nw, tmp_path):
+    specs = [{"report": r[0], "name": r[1], "spec": r[2], "totals": r[3]} for w in (cw, sw, nw) for r in w["inst"].sql("SELECT report, name, spec, totals FROM tfai_output WHERE spec ->> 'layout' IN ('PAPER', 'LETTER') ORDER BY requested_at, id")]
+    assert {x["report"] for x in specs} >= {*TWELVE, "PAPER_GST", "PAPER_INVENTORY", "FREE_PAPER"}
+    given, parts = tmp_path / "specs.json", tmp_path / "parts.json"
+    given.write_text(json.dumps(specs))
+    out = run_node({**os.environ, "TFAI_PAPER_SPECS": str(given), "TFAI_PAPER_PARTS": str(parts)}, "test/papers_print.test.mjs")
+    assert "\u2139 fail 0" in out and "\u2139 skipped 0" in out and "\u2139 pass 6" in out, out[-3000:]
+    made_of = json.loads(parts.read_text())
+    assert made_of and all(ElementTree.fromstring(x.encode()) is not None for x in made_of.values())
 
 
 # ---------------------------------------------------------------- one company, and the way back

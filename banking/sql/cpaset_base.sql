@@ -1,5 +1,3 @@
--- temporary, for one run: every function of this migration is created, and tests/test_sql_functions.py lists all errors at once
-SET LOCAL check_function_bodies = off;
 -- R-093, R-097, R-176, R-177 (design section 12), TFAI-DEC-NEXT-004: which papers a company gets for a fiscal year, and what the letters say.
 -- tfai_paper_event: a run of the AI names the papers and schedules of a year with a reason and a fact of the year (one batch); a person adds or takes away
 -- one paper, answers that an account needs none, or leaves a paper to the list again. Nothing is changed or deleted here; the newest word counts, and the

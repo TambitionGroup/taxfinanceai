@@ -92,7 +92,7 @@ def draft(w, end):
     assert w["inst"].sql("SELECT tfai_output_totals(%s::jsonb) IS NOT NULL", [psycopg.types.json.Jsonb(s)]) == [(True,)]
     out = {}
     for x in s["sheets"]:
-        out[x["name"]] = {r[0]: r[3] if r[3] is not None else r[2] for r in x["rows"] if r[0]} if [q["name"] for q in x["columns"]] == ["Line", "Description", "Entry", "Amount", "Source"] else x["rows"]
+        out[x["name"]] = {r[0]: r[3] if r[3] is not None else r[2] for r in x["rows"] if r[0]} if [q["title"] for q in x["columns"]] == ["Line", "Description", "Entry", "Amount", "Source"] else x["rows"]
     return out
 
 
