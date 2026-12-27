@@ -9,7 +9,7 @@ END
 $guard$;
 RESET ROLE;
 DELETE FROM public.tfai_tool WHERE name = ANY ('{reconcile_year,reconcile_list,difference_explain,difference_propose,ledger_account_link}');
-UPDATE public.tfai_tool SET params = array_remove(params, 'content'), types = types - 'content', description = replace(description, ' content true adds the first 40 lines of each export in force.', '') WHERE name = 'ledger_papers';
+UPDATE public.tfai_tool SET params = array_remove(array_remove(params, 'content'), 'day'), types = types - 'content', description = replace(description, ' content true adds the first 40 lines of each export in force; day gives the entries that count in the ledger on one day.', '') WHERE name = 'ledger_papers';
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 DO $do$
@@ -21,6 +21,17 @@ DECLARE
     ['public.tfai_ledger_paper_list_do(uuid,bigint,jsonb)',
 $a$jsonb_agg(jsonb_strip_nulls(to_jsonb(x)) || CASE WHEN p -> 'content' = 'true'::jsonb AND NOT x.newer THEN jsonb_build_object('lines', public.tfai_ledger_paper_lines(p_company, x.report_id, 0, 40)) ELSE '{}'::jsonb END ORDER BY x.fiscal_year DESC NULLS LAST, x.kind$a$,
 $a$jsonb_agg(jsonb_strip_nulls(to_jsonb(x)) ORDER BY x.fiscal_year DESC NULLS LAST, x.kind$a$],
+    ['public.tfai_ledger_paper_list_do(uuid,bigint,jsonb)',
+$a$  IF p ? 'day' THEN
+    IF public.tfai_iso_date(p ->> 'day') IS NULL THEN PERFORM public.tfai_refuse('E-INPUT-DATE', '{"field": "day"}'); END IF;
+    RETURN jsonb_build_object('fiscal_year', v_year, 'day', p -> 'day', 'entries', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(to_jsonb(z)) ORDER BY z.no), '[]'::jsonb) FROM (
+      SELECT row_number() OVER (ORDER BY b.origin, b.entry_no, b.description, b.debit = 0, b.account, b.debit, b.credit) AS no, b.entry_date AS day, b.account, b.description AS name, nullif(b.debit, 0) AS debit, nullif(b.credit, 0) AS credit, b.entry_no AS entry, nullif(b.origin, 'WAVE') AS origin
+        FROM public.tfai_book_row(p_company, public.tfai_iso_date(p ->> 'day'), public.tfai_iso_date(p ->> 'day')) b ORDER BY 1 LIMIT 500) z));
+  END IF;
+  IF p ? 'report_id' THEN
+$a$,
+$a$  IF p ? 'report_id' THEN
+$a$],
     ['public.tfai_ledger_paper_list_do(uuid,bigint,jsonb)',
 $a$    v_lines := public.tfai_ledger_paper_lines(p_company, q.report_id, v_at, 500);
 $a$,

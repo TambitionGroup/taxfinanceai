@@ -10,7 +10,7 @@ const NAMES = ['home', 'status', 'clients', 'device', 'proposal', 'settings', 'r
 const ID = '11111111-1111-4111-8111-111111111111';
 const YEAR = { FY: ['fiscal_year', 'period_end'], LIST: ['fiscal_year', 'period_end'], END: ['period_end'], PAY: ['year', 'period_end'], FOLDER: ['year'] };
 const contract = (tool) => JSON.parse(readFileSync(new URL(`../../contracts/tools/${tool}.json`, import.meta.url), 'utf8'));
-const ASKED = ['', '?on=readings', '?on=proposals', '?on=due', '?side=INCOME&year=2025', '?check_id=9&what=ledger', `?task=${ID}`, '?folder=2025/10-Bank-Statement&kind=INVOICE', `?report=${ID}&after=20`];
+const ASKED = ['', '?on=readings', '?on=proposals', '?on=due', '?side=INCOME&year=2025', '?check_id=9&what=ledger', `?task=${ID}`, '?folder=2025/10-Bank-Statement&kind=INVOICE', `?report=${ID}&after=20`, '?day=2026-05-20', '?interim=1', `?run=${ID}&group=AGREES&from=100`];
 
 test('every read of every page names a reading tool and only parameters that the tool declares (R-030, R-026)', () => {
   const seen = new Set();

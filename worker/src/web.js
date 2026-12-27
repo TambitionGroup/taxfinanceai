@@ -20,6 +20,7 @@ import { backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPag
 import { answeredHtml, titleHtml, todoPost, todosHtml } from './todo_view.js';
 import { checkHtml, checkPost } from './check_view.js';
 import { ledgerHtml, ledgerPost } from './ledger_view.js';
+import { recQuery } from './rec_view.js';
 import { clientsHtml, clientsPost } from './client_view.js';
 import { forClient, forRights } from './role_view.js';
 import { marksHtml, marksQuery } from './mark_view.js';
@@ -446,7 +447,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return viewed('Inbox', inboxPage(st, got('files'), csrf, cid, filesQuery(url), { client: ctx.client, y, all: a.all, years: a.years }));
     }
     if (name === 'processed') return viewed('Processed', processedPage(got('files'), csrf, cid, filesQuery(url), { y, all: a.all }));
-    if (name === 'ledger') return viewed('Ledger Reports', ledgerHtml(got('papers'), got('check'), csrf, cid, { y, owner }));
+    if (name === 'ledger') return viewed('Ledger and reports', ledgerHtml(got('papers'), got('rec'), csrf, cid, { y, client: ctx.client, asked: recQuery(url) }));
     // WP-03 (FU-11 item 0): Confirmation, Worklist and exceptions, Trace
     // R-031: one page for what needs an answer: the readings, the to-dos and the open exceptions. The former address of the
     // Worklist shows the same page, so that links, notifications and the return after a to-do stay where they are.
@@ -684,7 +685,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return r.ok ? done(at('inbox'), 'The automation agent is connected to this company.')
         : refused(at('inbox'), `Not connected: ${intakeRefusal(r)}.`);
     }
-    // Owner order of 2026-12-25: the forms of the pages Inbox, Worklist, Ledger Reports and Working papers, and the four checks
+    // Owner order of 2026-12-25: the forms of the pages Inbox, Worklist, Ledger and reports and Working papers, and the four checks
     const file = path.match(/^\/app\/inbox\/([a-z]+)$/);
     if (file) {
       const r = await inboxPost(file[1], form, cid, { call });

@@ -5,7 +5,7 @@ export const clientMay = (path) => ALLOWED.has(path);
 // what only the person who holds the company does
 const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/bind', '/app/intake/setup', '/app/inbox/folder']);
 // what the CPA of an own company does, once the company has one: the owner sees it
-const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extraction/confirm-page', '/app/trace/attest', '/app/ledger/mark', '/app/cpa/package', '/app/cpa/archive', '/app/costs/decide']);
+const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extraction/confirm-page', '/app/trace/attest', '/app/ledger/mark', '/app/ledger/reconcile', '/app/ledger/explain', '/app/ledger/account', '/app/cpa/package', '/app/cpa/archive', '/app/costs/decide']);
 // a suspended account reads and exports
 const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report']);
 

@@ -1,5 +1,5 @@
-// The check of one kind of record over a whole fiscal year (Owner order of 2026-12-25): invoices, the reports of the ledger,
-// payroll, and the results of the CPA and the CRA. One button on the page of that kind; the result lists only what does not
+// The check of one kind of record over a whole fiscal year (Owner order of 2026-12-25): invoices, payroll, and the results of the CPA
+// and the CRA; the ledger has its reconciliation (rec_view.js). One button on the page of that kind; the result lists only what does not
 // agree. Every result is kept with its day. K3 compares; the page only forwards and shows.
 import { escapeHtml as e } from './util.js';
 import { icon, when, words } from './look.js';
@@ -10,16 +10,12 @@ import { addForm } from './todo_view.js';
 export const KINDS = {
   invoices: { what: 'INVOICES', view: 'invoices', title: 'Check of the invoices', button: 'Check the invoices', none: 'Every invoice agrees with the statements and the ledger.',
     says: 'Compares every invoice of the fiscal year with the bank and card statements and with the ledger reports from Wave.' },
-  ledger: { what: 'LEDGER', view: 'ledger', title: 'Check of the ledger reports', button: 'Check the reports', none: 'The ledger agrees with the statements and the invoices.',
-    says: 'Compares the ledger reports of the fiscal year with the bank and card statements, the invoices and the other records. An error is corrected in Wave: export the report again and put it into the Inbox.' },
   payroll: { what: 'PAYROLL', view: 'payroll', title: 'Check of the payroll', button: 'Check the payroll', none: 'Every pay agrees with its timesheet.',
     says: 'Compares every pay of the fiscal year with the original timesheets.' },
   cra: { what: 'CRA', view: 'cpa', title: 'Review of the CPA and CRA results', button: 'Read the letters and compare', none: 'The results of the CPA and the CRA agree with the figures here.',
     says: 'Reads the filed return of the CPA and the notices of the CRA, and compares them line by line with the figures here. Letters that were not read yet are given to the AI assistant of the CPA first; compare again after that.' },
 };
 const TEXT = {
-  // the ledger against the statements
-  BANK_ONLY: 'On the statement, but not in the ledger', LEDGER_ONLY: 'In the ledger, but not on the statement', MATCH_DIFFERENCE: 'Another amount in the ledger', TIMING_DIFFERENCE: 'Booked in another period',
   // payroll against the timesheets
   PAY_NO_TIMESHEET: 'Pay without an accepted timesheet', PAY_HOURS: 'Other hours than on the timesheet', PAY_AMOUNT: 'Another amount than the timesheet gives', TIMESHEET_NO_PAY: 'Accepted timesheet without a pay',
   // the results of the CPA and the CRA
@@ -49,7 +45,7 @@ function parts(x) {
     x.party ? data(x.party) : '', x.number ? data(x.number) : '', x.name ? data(x.name) : ''].filter(Boolean).join(', ');
   return { who, day: x.day ?? x.month ?? x.year ?? '', pair, off: 'statement' in x || 'ledger' in x || 'stated' in x || ('calculated' in x && !hours) ? amount(x.amount, x.cur) : '' };
 }
-const HEADS = { INVOICES: ['', 'Amount'], LEDGER: ['Statement', 'Ledger'], PAYROLL: ['Timesheet', 'Recorded'], CRA: ['Calculated here', 'On the return or notice'] };
+const HEADS = { INVOICES: ['', 'Amount'], PAYROLL: ['Timesheet', 'Recorded'], CRA: ['Calculated here', 'On the return or notice'] };
 const label = (what, code) => (what === 'INVOICES' ? INVOICE_ONLY[code] ?? PROBLEM[code] : TEXT[code] ?? PROBLEM[code]) ?? words(code);
 
 function resultHtml(k, c) {

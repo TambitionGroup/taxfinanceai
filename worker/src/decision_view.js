@@ -33,7 +33,7 @@ const GROUPS = [
   [/^(payroll_|timesheet_|payslip_|employee_)/, 'Figures', 'payroll', 'Payroll'],
   [/^(office_|vehicle_|mileage_|cost_)/, 'Figures', 'costs', 'Office and vehicle'],
   [/^line_answer$/, 'Figures', 'bookkeeping', 'Bookkeeping'],
-  [/^(line_|match_|transfer_|classification_|reconciliation_|ledger_|statement_|adjustment_)/, 'Figures', 'ledger', 'Ledger Reports'],
+  [/^(line_|match_|transfer_|classification_|reconciliation_|ledger_|statement_|adjustment_)/, 'Figures', 'ledger', 'Ledger and reports'],
   [/^register_/, 'Figures', 'registers', 'Registers'],
   [/^fx_/, 'Figures', 'rates', 'Exchange rates'],
   [/^gst_/, 'Tax', 'gst', 'GST/HST'],

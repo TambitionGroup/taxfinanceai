@@ -110,6 +110,11 @@ def test_the_list_of_the_reports_of_the_ledger_brings_their_first_lines(dw):
         assert r["newer"] or r["lines"] == web(w, "ledger_papers", report_id=r["report_id"])["lines"][:40], r["kind"]
     book = next(r for r in full["reports"] if r["kind"] == "GL_DETAIL")
     assert (len(book["lines"]), book["rows"]) == (18, 18)
+    # the side of the ledger of a difference: the entries of one day, as they count
+    day = web(w, "ledger_papers", fiscal_year=Y, day="2026-05-20")
+    assert (day["fiscal_year"], day["day"], "reports" in day) == (Y, "2026-05-20", False)
+    assert sorted((e["account"], e["debit"], e["credit"]) for e in day["entries"]) == [("1010", 0, 5650), ("2210", 650, 0), ("5200", 5000, 0)], day["entries"]
+    assert web(w, "ledger_papers", day="2026-05-22")["entries"] == [] and refused(w, "ledger_papers", day="May 20") == ("E-INPUT-DATE", "day")
 
 
 # R-089 (11.9), R-087
@@ -291,7 +296,7 @@ def test_the_report_of_one_company_is_never_that_of_another_and_the_way_back_kee
     stranger = i.user("rec-stranger")
     for tool, p in (("reconcile_list", {}), ("reconcile_year", {}), ("difference_explain", {"keys": ["DOC:x"], "reason_code": "NO_DOCUMENT"})):
         r = i.web_call(stranger, tool, company_id=w["bk"].cid, fiscal_year=Y, **p)
-        assert r["ok"] is False and r["code"] == "E-AUTH-SCOPE", (tool, r)
+        assert (r["ok"], r["code"]) == (False, "E-NOT-FOUND"), (tool, r)
     here = (_functions(i), _head(i))
     res = i.manage("migrate", "--database", "operator", "banking", "0062_credit_note", check=False)
     assert res.returncode != 0 and "E-REC-HISTORY" in res.stdout + res.stderr

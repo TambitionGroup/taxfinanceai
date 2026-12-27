@@ -280,6 +280,17 @@ $a$,
 $a$    v_lines := public.tfai_ledger_paper_lines(p_company, q.report_id, v_at, 500);
 $a$],
     ['public.tfai_ledger_paper_list_do(uuid,bigint,jsonb)',
+$a$  IF p ? 'report_id' THEN
+$a$,
+$a$  IF p ? 'day' THEN
+    IF public.tfai_iso_date(p ->> 'day') IS NULL THEN PERFORM public.tfai_refuse('E-INPUT-DATE', '{"field": "day"}'); END IF;
+    RETURN jsonb_build_object('fiscal_year', v_year, 'day', p -> 'day', 'entries', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(to_jsonb(z)) ORDER BY z.no), '[]'::jsonb) FROM (
+      SELECT row_number() OVER (ORDER BY b.origin, b.entry_no, b.description, b.debit = 0, b.account, b.debit, b.credit) AS no, b.entry_date AS day, b.account, b.description AS name, nullif(b.debit, 0) AS debit, nullif(b.credit, 0) AS credit, b.entry_no AS entry, nullif(b.origin, 'WAVE') AS origin
+        FROM public.tfai_book_row(p_company, public.tfai_iso_date(p ->> 'day'), public.tfai_iso_date(p ->> 'day')) b ORDER BY 1 LIMIT 500) z));
+  END IF;
+  IF p ? 'report_id' THEN
+$a$],
+    ['public.tfai_ledger_paper_list_do(uuid,bigint,jsonb)',
 $a$jsonb_agg(jsonb_strip_nulls(to_jsonb(x)) ORDER BY x.fiscal_year DESC NULLS LAST, x.kind$a$,
 $a$jsonb_agg(jsonb_strip_nulls(to_jsonb(x)) || CASE WHEN p -> 'content' = 'true'::jsonb AND NOT x.newer THEN jsonb_build_object('lines', public.tfai_ledger_paper_lines(p_company, x.report_id, 0, 40)) ELSE '{}'::jsonb END ORDER BY x.fiscal_year DESC NULLS LAST, x.kind$a$],
     ['public.tfai_year_open(uuid,public.tfai_fiscal_period)',
@@ -363,7 +374,7 @@ RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 INSERT INTO public.tfai_tool (name, fn, needs_company, deny_action, subject_prefix, subject_key, read_only, action, locks_company, quarantine_allowed, params, types, client_use, allowed_to, description)
 VALUES ('reconcile_year', 'tfai_tool_reconcile_year', true, 'DENY_RECONCILE_YEAR', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{fiscal_year,period_end}', '{"fiscal_year": {"type": "integer"}}', 'NO', 'CPA_FIRST',
-        'Reconcile a fiscal year with its ledger: confirmed bank and card lines and the balances at the end of the year, reviewed invoices, costs of home and vehicle, pay runs, payments to the CRA, the files of the year and the mailbox. Refused with E-REC-OPEN while a confirmation or a review of the year is open (items names them). Each run is kept; reconcile_list shows its report.'),
+        'Reconcile a fiscal year with its ledger: confirmed bank and card lines and the balances at the end of the year, reviewed invoices, costs of home and vehicle, payroll runs, amounts settled with the CRA, the files of the year and the mailbox. Refused with E-REC-OPEN while a confirmation or a review of the year is open (items names them). Each run is kept; reconcile_list shows its report.'),
        ('reconcile_list', 'tfai_tool_reconcile_list', true, 'DENY_RECONCILE_LIST', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{fiscal_year,period_end,interim,run_id,group,source,start}', '{"fiscal_year": {"type": "integer"}, "interim": {"type": "boolean"}, "start": {"type": "integer"}}', 'READ', 'ANY',
         'The report of the last reconciliation of a fiscal year, or of an earlier one (run_id), 100 items at a time (start): counts of each source, items by group (DOCUMENTS_ONLY, LEDGER_ONLY, DIFFERS, TWICE, OTHER_RATE, MAILBOX_ONLY, EXPLAINED, and AGREES when it is asked for), what changed since the report before, what is still open before the year can be reconciled, and the account of the ledger of each bank account. Amounts are in cents. interim true shows the state of now with what waits for a confirmation: it is not complete and serves nothing else.'),
        ('difference_explain', 'tfai_tool_difference_explain', true, 'DENY_DIFFERENCE_EXPLAIN', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{fiscal_year,period_end,keys,reason_code,reason,adjustment_id,accept,withdraw}', '{"fiscal_year": {"type": "integer"}, "keys": {"items": {"type": "string"}, "type": "array"}, "accept": {"type": "boolean"}, "withdraw": {"type": "boolean"}}', 'NO', 'CPA_FIRST',
@@ -372,8 +383,8 @@ VALUES ('reconcile_year', 'tfai_tool_reconcile_year', true, 'DENY_RECONCILE_YEAR
         'Propose the reason of differences of the last reconciliation, with the same fields as difference_explain. Say in reason what shows it. The difference stays open and is marked with the proposal until a person accepts it or writes another reason.'),
        ('ledger_account_link', 'tfai_tool_ledger_account_link', true, 'DENY_LEDGER_ACCOUNT_LINK', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{account_id,ledger_account}', '{}', 'NO', 'CPA_FIRST',
         'Say which account of the ledger a bank account or card is (account_id from account_list, ledger_account as the ledger names it); without ledger_account it has none any more. Only the entry of the CPA or the owner in the web app counts.');
-UPDATE public.tfai_tool SET params = params || '{content}'::text[], types = types || '{"content": {"type": "boolean"}}'::jsonb,
-       description = description || ' content true adds the first 40 lines of each export in force.' WHERE name = 'ledger_papers';
+UPDATE public.tfai_tool SET params = params || '{content,day}'::text[], types = types || '{"content": {"type": "boolean"}}'::jsonb,
+       description = description || ' content true adds the first 40 lines of each export in force; day gives the entries that count in the ledger on one day.' WHERE name = 'ledger_papers';
 
 SET LOCAL ROLE tfai_svc;  -- the functions belong to it: only the owner takes rights away
 REVOKE ALL ON FUNCTION

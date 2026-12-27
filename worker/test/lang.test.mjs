@@ -16,6 +16,8 @@ import { calendarLabels, calendarRefusal } from '../src/calendar_view.js';
 import { invoiceLabels, invoiceRefusal } from '../src/invoice_view.js';
 import { ratesLabels, ratesRefusal } from '../src/rates_view.js';
 import { payrollLabels, payrollRefusal } from '../src/payroll_view.js';
+import { ledgerLabels } from '../src/ledger_view.js';
+import { recLabels } from '../src/rec_view.js';
 import { settingsCheck } from '../src/settings_check.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { untranslated } from './chinese.mjs';
@@ -121,6 +123,11 @@ test('every label and every refusal of the Invoices page has its Chinese', () =>
     const zh = t(`Not done: ${invoiceRefusal(r)}.`);
     assert.ok(zh && !/[a-z]{3}/.test(zh), `${invoiceRefusal(r)} -> ${zh}`);
   }
+});
+
+test('every label of the page Ledger and reports has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual([...ledgerLabels(), ...recLabels()].filter((x) => t(x) === null), []);
 });
 
 test('every label and every refusal of the page Office and vehicle has its Chinese', () => {

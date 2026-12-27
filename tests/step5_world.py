@@ -87,7 +87,7 @@ def company(tmp_path_factory, label, rows=(), bank=(), card=(), opening="10000.0
     now = web(w, "settings_get")["accepted"]
     p = profile(**{"F-010": "CO-INV Synthetic"})
     w["gst"] = p["F-013"] + "RT0001"
-    accounts = [{**account(a["account_id"], last4="4321" if a["account_id"] == bk.acct else "5511"), **a} for a in now["content"]["accounts"]]
+    accounts = [{**account(a["account_id"], last4="4321" if a["account_id"] == bk.acct else "5511"), **a, "F-066": opening if a["account_id"] == bk.acct else "0.00"} for a in now["content"]["accounts"]]
     v = inst.ok(bk.owner, "settings_submit", company_id=bk.cid, base_version_no=now["version_no"], content=dict(now["content"], profile=p, tax=dict(TAX), accounts=accounts), unresolved=[])["settings"]
     inst.ok(bk.owner, "settings_confirm", company_id=bk.cid, version_no=v["version_no"], content_sha256=v["content_sha256"])
     export(w, "Chart of Accounts\nExported 2026-12-31\nAccount Number,Account Name,Type,Status\n" + "".join(f"{c},{n},{t},Active\n" for c, n, t in coa), "CHART_OF_ACCOUNTS",

@@ -10,6 +10,7 @@ import { importQuery } from './import_view.js';
 import { bookkeepingRead } from './bookkeeping_view.js';
 import { filesQuery } from './files_view.js';
 import { ledgerQuery } from './ledger_view.js';
+import { recQuery } from './rec_view.js';
 import { registerQuery } from './register_view.js';
 import { checkQuery } from './check_view.js';
 import { tasksReads } from './task_view.js';
@@ -35,7 +36,7 @@ const OF = {
   reset: () => [R('reset', 'reset_status')],
   inbox: (url) => [INTAKE, R('files', 'inbox_list', filesQuery(url), 'FOLDER')],
   processed: (url) => [R('files', 'processed_list', filesQuery(url), 'FOLDER')],
-  ledger: (url) => [R('papers', 'ledger_papers', ledgerQuery(url), 'FY'), R('check', 'check_list', checkQuery('ledger', url), 'FY')],
+  ledger: (url) => { const q = ledgerQuery(url); return [R('papers', 'ledger_papers', q, 'FY'), ...(q.content ? [R('rec', 'reconcile_list', recQuery(url), 'FY')] : [])]; },
   confirm: exceptions,
   exceptions,
   record: (url, id) => [R('record', 'extraction_get', { record_id: id })],

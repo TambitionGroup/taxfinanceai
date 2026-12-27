@@ -1404,7 +1404,7 @@
   },
   "/app/c/{}/ledger": {
    "effect": "READ",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): Ledger Reports page: the exports of the ledger as imported, and the check of a year (ledger_papers, check_list)"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001), next version step 5 (TFAI-DEC-NEXT-004): page Ledger and reports: the exports of the ledger as imported, and the reconciliation of a year (ledger_papers, reconcile_list)"
   },
   "/app/c/{}/processed": {
    "effect": "READ",
@@ -1412,7 +1412,7 @@
   },
   "/app/check/{}": {
    "effect": "RECORD",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the check buttons of the pages Invoices, Ledger Reports, Payroll and Working papers (year_check); a difference is listed, nothing is changed"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the check buttons of the pages Invoices, Payroll and Working papers (year_check); a difference is listed, nothing is changed"
   },
   "/app/clients": {
    "effect": "READ",
@@ -1441,7 +1441,7 @@
   },
   "/app/ledger/{}": {
    "effect": "DECISION",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): ledger_mark: an export of the ledger is accepted or waits for its correction; the ledger itself is not changed"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): ledger_mark: an export of the ledger is accepted or waits for its correction; next version step 5 (TFAI-DEC-NEXT-004): reconcile_year, difference_explain, ledger_account_link; the ledger itself is not changed"
   },
   "/app/papers/generate": {
    "effect": "EXPORT_TO_USER",
@@ -1915,7 +1915,7 @@
     "`/app/c/`",
     "`/bookkeeping`",
     "`/confirm/`",
-    "`/ledger\">Ledger Reports</a></p>`"
+    "`/ledger\">Ledger and reports</a></p>`"
    ],
    "names": {
     "export": 7,
@@ -2432,7 +2432,7 @@
     "`<a href=\"https://drive.google.com/open?id=`"
    ],
    "names": {
-    "export": 23,
+    "export": 24,
     "import": 3,
     "searchParams": 1
    },
@@ -2467,10 +2467,11 @@
   },
   "ledger_view.js": {
    "imports": [
-    "./check_view.js: checkHtml, checkRefusal",
+    "./check_view.js: checkRefusal",
     "./files_view.js: driveFile",
     "./invoice_view.js: data, get, hidden, minor, text",
     "./look.js: icon, when",
+    "./rec_view.js: recHtml, recPost",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearName"
    ],
@@ -2480,7 +2481,7 @@
    ],
    "names": {
     "export": 4,
-    "import": 6,
+    "import": 7,
     "searchParams": 1
    },
    "outbound": [],
@@ -2613,13 +2614,14 @@
     "./invoice_review_view.js: reviewQuery",
     "./invoice_view.js: invoiceQuery",
     "./ledger_view.js: ledgerQuery",
+    "./rec_view.js: recQuery",
     "./register_view.js: registerQuery",
     "./task_view.js: tasksReads"
    ],
    "literals": [],
    "names": {
     "export": 3,
-    "import": 9,
+    "import": 10,
     "searchParams": 4
    },
    "outbound": [],
@@ -2745,6 +2747,35 @@
    "outbound": [],
    "path_reads": []
   },
+  "rec_view.js": {
+   "imports": [
+    "./files_view.js: driveFile",
+    "./invoice_view.js: DIFF, data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, when",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields, yearName, yearOf"
+   ],
+   "literals": [
+    "`/`",
+    "`/`",
+    "`/app/c/`",
+    "`/ledger#reconcile`",
+    "`/ledger#reconcile`",
+    "`/ledger?`",
+    "`/ledger?`",
+    "`/ledger?day=`",
+    "`/ledger?interim=1#reconcile`",
+    "`/ledger?run=`",
+    "`/ledger`"
+   ],
+   "names": {
+    "export": 5,
+    "import": 5,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "register_view.js": {
    "imports": [
     "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
@@ -2839,7 +2870,10 @@
     "'/app/intake/setup'",
     "'/app/language'",
     "'/app/language'",
+    "'/app/ledger/account'",
+    "'/app/ledger/explain'",
     "'/app/ledger/mark'",
+    "'/app/ledger/reconcile'",
     "'/app/lines/answer'",
     "'/app/look'",
     "'/app/look'",
@@ -3081,6 +3115,7 @@
     "./papers_view.js: lockPost, papersHtml, papersPost",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
     "./rates_view.js: ratesHtml, ratesPost",
+    "./rec_view.js: recQuery",
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
@@ -3123,7 +3158,7 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 40,
+    "import": 41,
     "pathname": 2,
     "searchParams": 9,
     "trace": 2
