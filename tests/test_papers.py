@@ -62,7 +62,9 @@ def needed(r):
 
 
 def made(w, *codes):
+    """Orders the papers, and the script writes them into the Drive. An order it has not taken yet would only be replaced, without a new version."""
     r = web(w, "paper_make", fiscal_year=Y, **({"codes": list(codes)} if codes else {}))
+    w["inst"].sql("UPDATE tfai_output SET state = 'WRITTEN', closed_at = requested_at WHERE company_id = %s AND state = 'REQUESTED'", [w["bk"].cid])
     return {x["code"]: x["state"] for x in r["papers"]}
 
 
@@ -81,7 +83,8 @@ def marked(w, report, name):
 
 
 def words(w, report, name="Letter"):
-    return "\n".join(str(x[0] or "") for x in sheet(w, report, name))
+    """The text of a sheet; of a letter also what stands below its table."""
+    return "\n".join(str(x[0] or "") for k, rows in newest(w, report)[3].items() if k == name or (name == "Letter" and k.startswith("Letter ")) for x in rows)
 
 
 def form(w, name, report="T2_RETURN"):
