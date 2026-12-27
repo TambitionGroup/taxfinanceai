@@ -113,3 +113,24 @@ test('every label, refusal and page of the review has its Chinese', () => {
   const pages = [invoice(), invoice({ side: 'INCOME', kind: 'INVOICE' }), invoice({ state: 'ACCEPTED', locked: true }), invoice({ state: 'REJECTED', note: 'x', reviews: [] }), null].flatMap((d) => [{}, { filter: 'QUESTION' }].map((q) => reviewHtml(answer(d), 't', CID, q, Y, { refusal: { code: 'E-NUMBER-TAKEN' } }).body));
   assert.deepEqual([...new Set(pages.flatMap(untranslated))], []);
 });
+
+// Step 5 (limit 39 of step 4): a document that was entered before as a cost of the home or a vehicle
+test('the invoice shows what it takes over from the cost entered before, and what no person has reviewed', () => {
+  const item = { use: 'INTERNET', party: 'Synthetic <i>Net</i>', total: 11300, share: '27.5', payer: 'OWNER' };
+  const at = (state, over = {}) => reviewHtml(answer(invoice({ entered_cost: { state, items: [item] }, ...over })), 't', CID, {}, Y).body;
+  const kept = at('ACCEPTED'), open = at('ENTERED');
+  assert.ok(kept.includes('With your acceptance the invoice takes over its kind, the part of the company and who paid.') && kept.includes('27.5 %') && kept.includes('113.00 CAD') && kept.includes('the owner'));
+  assert.ok(!kept.includes('<i>Net</i>') && kept.includes('Synthetic &lt;i&gt;Net&lt;/i&gt;'));
+  assert.ok(open.includes('No person has reviewed this cost, so the invoice takes nothing over from it.') && open.includes('class="notice warn"'));
+  assert.ok(!at('ACCEPTED', { state: 'ACCEPTED' }).includes('This document was entered as a cost.'), 'after the acceptance the invoice counts');
+  assert.deepEqual([kept, open].flatMap(untranslated), []);
+});
+
+test('a press that is refused for the entered cost names it beside its reason', () => {
+  const page = (code) => reviewHtml(answer(invoice({ findings: [] })), 't', CID, {}, Y, { typed: new URLSearchParams({}), refusal: { code: 'E-INVOICE-REASON', field: 'reason', items: [{ code }] } }).body;
+  for (const [code, text] of [['COST_ENTERED', 'It was entered as a cost that no person has reviewed'], ['COST_DIFFERS', 'It was entered as a cost with another amount, another part of the company or two payers']]) {
+    const body = page(code);
+    assert.ok(body.includes(text) && formOf(body, 0).includes('name="reason"'), code);
+    assert.deepEqual(untranslated(body), []);
+  }
+});

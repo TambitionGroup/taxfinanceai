@@ -45,7 +45,7 @@ const USE = [['USE|RENT', 'Home: rent'], ['USE|ELECTRICITY', 'Home: electricity'
   ['USE|OTHER_UTILITY', 'Home: another cost'], ['USE|TOLL', 'Vehicle: toll'], ['USE|PARKING', 'Vehicle: parking'], ['USE|VEHICLE_COST', 'Vehicle: fuel, repair or insurance'], ['USE|NONE', 'Neither home nor vehicle']];
 const DIFF = { AMOUNT: 'another amount', TAX: 'another GST/HST', DATE: 'another date', WRONG_YEAR: 'in the wrong fiscal year', PERSONAL: 'a private cost', ACCOUNT: 'the wrong kind of account' };
 export const LEDGER = { MATCHED: 'Right', PROPOSED: 'To be confirmed', DIFFERENCE: 'Differs', MISSING: 'Missing', INSTRUCTED: 'Correction waits for the ledger', NOT_NEEDED: 'Not needed', NOT_CHECKED: 'No ledger export for that time' };
-export const PAYMENT = { PAID: 'Paid', PARTLY_PAID: 'Paid in part', PROPOSED: 'To be confirmed', OWNER_PAID: 'Paid by the owner', NOT_NEEDED: 'Not needed', PAID_NO_LINE: 'No bank line', UNPAID: 'Not due yet', OVERDUE: 'Overdue',
+export const PAYMENT = { PAID: 'Paid', PARTLY_PAID: 'Paid in part', PROPOSED: 'To be confirmed', OWNER_PAID: 'Paid by the owner', NOT_NEEDED: 'Not needed', PAID_NO_LINE: 'No bank line', CREDIT: 'Credit, not settled yet', UNPAID: 'Not due yet', OVERDUE: 'Overdue',
   NOT_CHECKED: 'No statement for that time' };
 const CLASS = { MATCHED: 'With an invoice', PROPOSED: 'Probably with an invoice', DIFFERENCE: 'With an invoice, but different', OTHER_YEAR: 'With an invoice of another year', NO_INVOICE_NEEDED: 'No invoice needed (fees, payroll, interest)',
   ANSWERED: 'No invoice, answered by you', REVERSED: 'Entered and reversed', LEDGER_ONLY: 'Without an invoice' };

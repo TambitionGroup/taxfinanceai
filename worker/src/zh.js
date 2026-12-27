@@ -2179,4 +2179,9 @@ export const ZH = {
   // step 4, review round 1: what an AI proposes for bank lines, and invoices accepted before the review was introduced
   'What bank lines are for': '银行交易的用途', 'Bank lines': '银行交易', 'Accepted before the review was introduced': '在启用审核之前已接受', 'Accepted in the Inbox before the review was introduced': '在启用审核之前已在收件箱中接受',
   'Accepted with the closing of the fiscal year, before the review was introduced': '在启用审核之前，随财政年度关闭一并接受',
+  // step 5: a document that was entered as a cost before, and credit notes
+  'It was entered as a cost that no person has reviewed': '它曾录为费用，但还没有人审核', 'It was entered as a cost with another amount, another part of the company or two payers': '它曾录为费用，但金额、公司承担的比例或付款人不一致',
+  'This document was entered as a cost.': '这份文件曾录为费用。', 'With your acceptance the invoice takes over its kind, the part of the company and who paid.': '您接受后，发票沿用其种类、公司承担的比例和付款人。',
+  'No person has reviewed this cost, so the invoice takes nothing over from it.': '还没有人审核这笔费用，因此发票不沿用其任何内容。', 'part of the company': '公司承担', 'paid by': '付款人', 'the owner': '股东', 'the company': '公司',
+  'Credit, not settled yet': '贷记，尚未结清',
 };

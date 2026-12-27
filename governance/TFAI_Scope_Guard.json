@@ -2368,8 +2368,9 @@
   },
   "invoice_review_view.js": {
    "imports": [
+    "./costs_view.js: CAR, HOME",
     "./inbox_view.js: KIND_TEXT",
-    "./invoice_view.js: PROBLEM, SIDE, data, field, get, hidden, invoiceRefusal, select, text",
+    "./invoice_view.js: PROBLEM, SIDE, data, field, get, hidden, invoiceRefusal, minor, select, text",
     "./look.js: icon, when, words",
     "./rates_view.js: rateText",
     "./reason_view.js: REASONS, reasonOf, reasonSelect",
@@ -2390,7 +2391,7 @@
    ],
    "names": {
     "export": 8,
-    "import": 8,
+    "import": 9,
     "searchParams": 2
    },
    "outbound": [],

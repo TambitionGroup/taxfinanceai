@@ -35,6 +35,8 @@ Decision D-12 renumbered the releases. "R1" stays the umbrella name for R1a and 
 
 **Owner decision [TFAI-DEC-NEXT-003](governance/decisions/TFAI-DEC-NEXT-003.md) (2026-12-26):** step 3 is approved with its known limits; step 4 (exchange rates, whole-year import, bank statements with one confirmation, review of invoices, timesheets and pay slips, office and vehicles) is authorized for building, with invented data only; merge and go-live need the Owner's separate consent.
 
+**Owner decision [TFAI-DEC-NEXT-004](governance/decisions/TFAI-DEC-NEXT-004.md) (2026-12-27):** step 4 is approved with its known limits; step 5 (reconciliation of a fiscal year, papers of the CPA, T2 draft) is authorized for building, with invented data only; merge and go-live need the Owner's separate consent.
+
 Requirement counts per release are generated from the register; see the [Release Roadmap §3](docs/rereview/stage1/TFAI_Release_Roadmap.md).
 
 **Owner decision OD-109 (2026-12-24), a deviation from FSD 1.0 FU-3 item 4 (INT-015) and OD-043:** a bank or card statement read by an AI host is used without the user's confirmation when two readings agree and its balances, period and continuity hold. Every other value read by OCR or AI still needs the confirmation. The approved documents keep their wording; the rule and its limits are in the [build note, section 25](docs/design/TFAI_REL_R1_Review_Build_Note.md).
