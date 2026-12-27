@@ -139,6 +139,15 @@ $a$],
     ['public.tfai_cost_list_do(uuid,bigint,jsonb)',
 $a$'documents', v_docs, 'items', v_items, 'totals', public.tfai_cost_totals(p_company, per, r.result), 'receipts', public.tfai_cost_sources(p_company), 'originals', public.tfai_originals(p_company, v_docs || v_items) ||$a$,
 $a$'documents', v_docs, 'originals', public.tfai_originals(p_company, v_docs) ||$a$],
+    ['public.tfai_invoice_decide_do(uuid,bigint,jsonb)',
+$a$    PERFORM public.tfai_invoice_store(p_company, p_user, k.side, z) FROM public.tfai_fiscal_period z WHERE z.company_id = p_company AND z.id = k.id;
+  END LOOP;
+  -- a cost that was entered with the same document counts with the invoice or by itself, never twice: its years are checked again as well
+  PERFORM public.tfai_cost_recheck(p_company, p_user, ARRAY(SELECT i.issued_on FROM public.tfai_cost_item_now(p_company) i WHERE i.source_id = v_source AND i.state = 'ACCEPTED'));
+$a$,
+$a$    PERFORM public.tfai_invoice_store(p_company, p_user, k.side, z) FROM public.tfai_fiscal_period z WHERE z.company_id = p_company AND z.id = k.id;
+  END LOOP;
+$a$],
     ['public.tfai_report_t4_drafts(uuid,integer,public.tfai_fiscal_period)',
 $a$  v_open := v_open || coalesce((SELECT jsonb_agg(jsonb_build_array('Pay', g.code, CASE g.answer WHEN 'SOME' THEN 'Wages of the year were paid outside this system and are not in this draft: enter the opening figures'
     ELSE 'Was a wage of the year paid outside this system before ' || g.first_pay || '? The question is not answered, and such a wage is not in this draft' END) ORDER BY g.code) FROM public.tfai_wage_outside_gaps(p_company, p_year) g), '[]'::jsonb);
@@ -193,6 +202,7 @@ DROP FUNCTION
   public.tfai_cost_items(uuid, public.tfai_fiscal_period),
   public.tfai_cost_item_json(public.tfai_cost_item),
   public.tfai_cost_double(public.tfai_cost_item),
+  public.tfai_cost_in_invoices(uuid, uuid),
   public.tfai_cost_item_now(uuid),
   public.tfai_payroll_more(uuid, uuid, date, date, date, jsonb),
   public.tfai_pay_runs(uuid, jsonb, uuid),

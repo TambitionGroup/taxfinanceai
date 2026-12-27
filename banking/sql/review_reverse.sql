@@ -31,7 +31,7 @@ DECLARE
 $a$    RETURN NEXT jsonb_build_object('id', d.id, 'review', v_state, 'record_id', d.record_id, 'source_id', d.source_id,$a$,
 $a$    RETURN NEXT jsonb_build_object('id', d.id, 'record_id', d.record_id, 'source_id', d.source_id,$a$],
     ['public.tfai_invoice_documents(uuid, text, date, date)',
-$a$AND o.source_id <> d.source_id AND NOT public.tfai_invoice_out(p_company, o.source_id) AND (o.number_key = d.number_key OR o.source_sha256 = d.source_sha256)
+$a$AND o.source_id <> d.source_id AND NOT public.tfai_invoice_out(p_company, o.source_id) AND o.record_id = (public.tfai_invoice_reading(p_company, o.source_id)).id AND (o.number_key = d.number_key OR o.source_sha256 = d.source_sha256)
          AND CASE WHEN o.seq < d.seq THEN v_state <> 'ACCEPTED' OR public.tfai_invoice_state(p_company, o.source_id) = 'ACCEPTED' ELSE v_state <> 'ACCEPTED' AND public.tfai_invoice_state(p_company, o.source_id) = 'ACCEPTED' END ORDER BY o.seq LIMIT 1;$a$,
 $a$AND o.source_id <> d.source_id AND o.seq < d.seq AND NOT public.tfai_invoice_out(p_company, o.source_id) AND (o.number_key = d.number_key OR o.source_sha256 = d.source_sha256) ORDER BY o.seq LIMIT 1;$a$],
     ['public.tfai_invoice_documents(uuid, text, date, date)',
@@ -41,7 +41,7 @@ $a$,
 $a$AND d.issue_date - o.issue_date <= 3 AND (o.number_key IS NULL OR d.number_key IS NULL)))))
 $a$],
     ['public.tfai_invoice_documents(uuid, text, date, date)',
-$a$AND o.source_id <> d.source_id AND NOT public.tfai_invoice_out(p_company, o.source_id)
+$a$AND o.source_id <> d.source_id AND NOT public.tfai_invoice_out(p_company, o.source_id) AND o.record_id = (public.tfai_invoice_reading(p_company, o.source_id)).id
 $a$,
 $a$AND o.source_id <> d.source_id AND (o.issue_date, o.seq) < (d.issue_date, d.seq) AND NOT public.tfai_invoice_out(p_company, o.source_id)
 $a$],
@@ -58,6 +58,12 @@ $a$  v_no boolean;
   v_state text;  -- what a person said about it, WAITING before that
 $a$,
 $a$  v_no boolean;
+$a$],
+    ['public.tfai_invoice_documents(uuid, text, date, date)',
+$a$     WHERE NOT public.tfai_invoice_out(p_company, x.source_id)  -- rejected by the CPA, or to be sent again
+       AND x.record_id = (public.tfai_invoice_reading(p_company, x.source_id)).id  -- one file, one reading: a second one beside it never counts
+$a$,
+$a$     WHERE NOT public.tfai_invoice_out(p_company, x.source_id)  -- rejected by the CPA, or to be sent again
 $a$],
     ['public.tfai_invoice_out(uuid, uuid)',
 $a$m.mark IN ('REJECTED', 'REPLACE', 'NOT_INVOICE'))$a$,
@@ -97,6 +103,12 @@ $a$per := public.tfai_output_period(p_company, p - ARRAY['side', 'view', 'source
 $a$,
 $a$per := public.tfai_output_period(p_company, p - 'side'); END IF;
 $a$],
+    ['public.tfai_invoice_documents_do(uuid, bigint, jsonb)',
+$a$WHERE d.company_id = p_company AND r.id = (public.tfai_invoice_reading(p_company, d.source_id)).id AND coalesce(v_side, 'EXPENSE') = 'EXPENSE'$a$,
+$a$WHERE d.company_id = p_company AND coalesce(v_side, 'EXPENSE') = 'EXPENSE'$a$],
+    ['public.tfai_invoice_documents_do(uuid, bigint, jsonb)',
+$a$WHERE i.company_id = p_company AND r.id = (public.tfai_invoice_reading(p_company, i.source_id)).id AND coalesce(v_side, 'INCOME') = 'INCOME'$a$,
+$a$WHERE i.company_id = p_company AND coalesce(v_side, 'INCOME') = 'INCOME'$a$],
     ['public.tfai_tool_invoice_mark(jsonb)',
 $a$  RETURN public.tfai_invoice_decide_do($a$,
 $a$  v := public.tfai_user_act('invoice_mark', p);  -- the user's decision, confirmed in the web app
@@ -114,14 +126,20 @@ $a$],
     ['public.tfai_extraction_submit_do(uuid, bigint, jsonb)',
 $a$    IF old.state <> 'ACTIVE' THEN RAISE EXCEPTION 'E-EXTRACT-SUPERSEDED' USING ERRCODE = 'TFA01'; END IF;
     IF old.kind IN ('INVOICE', 'BILL', 'RECEIPT') THEN  -- an AI never replaces what a person accepted
-      IF (SELECT w.result FROM public.tfai_invoice_review w WHERE w.company_id = p_company AND w.source_id = old.source_id AND w.actor = 'PERSON' ORDER BY w.seq DESC LIMIT 1) = 'ACCEPTED'
-         OR EXISTS (SELECT 1 FROM public.tfai_invoice_mark m WHERE m.company_id = p_company AND m.source_id = old.source_id AND m.mark = 'ACCEPTED' AND m.carried IS NOT NULL) THEN
-        PERFORM public.tfai_refuse('E-INVOICE-REVIEWED', '{"field": "supersedes_id"}');
-      END IF;
+      IF public.tfai_invoice_kept(p_company, old.source_id) THEN PERFORM public.tfai_refuse('E-INVOICE-REVIEWED', '{"field": "supersedes_id"}'); END IF;
       UPDATE public.tfai_invoice_mark SET mark = 'WAITING', note = 'Read again', marked_at = public.tfai_clock() WHERE company_id = p_company AND source_id = old.source_id AND mark = 'ACCEPTED';
     END IF;
 $a$,
 $a$    IF old.state <> 'ACTIVE' THEN RAISE EXCEPTION 'E-EXTRACT-SUPERSEDED' USING ERRCODE = 'TFA01'; END IF;
+$a$],
+    ['public.tfai_extraction_submit_do(uuid, bigint, jsonb)',
+$a$  IF v_old IS NULL AND v_kind IN ('INVOICE', 'BILL', 'RECEIPT') AND public.tfai_invoice_kept(p_company, src.id)  -- nor puts a second reading beside it; a bound one beside a bound one is answered as before: unchanged, or a conflict
+     AND NOT (v_bind ->> 'binding' = 'BOUND' AND EXISTS (SELECT 1 FROM public.tfai_extraction_record x WHERE x.company_id = p_company AND x.source_id = src.id AND x.state = 'ACTIVE' AND x.method <> 'PARSER' AND x.binding = 'BOUND')) THEN
+    PERFORM public.tfai_refuse('E-INVOICE-REVIEWED', '{"field": "source_id"}');
+  END IF;
+  -- the correction: the old record and its open and confirmed values end SUPERSEDED (REJECTED values stay REJECTED)
+$a$,
+$a$  -- the correction: the old record and its open and confirmed values end SUPERSEDED (REJECTED values stay REJECTED)
 $a$],
     ['public.tfai_customer_invoice_register(uuid, bigint, uuid)',
 $a$  IF v_bad IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.tfai_invoice_review w WHERE w.company_id = p_company AND w.record_id = r.id) THEN PERFORM public.tfai_refuse('E-VALUE-UNCONFIRMED'$a$,
@@ -133,7 +151,7 @@ $a$x.issue_date, concat_ws(' ', x.customer, x.document_number) FROM public.tfai_
 $a$x.issue_date, concat_ws(' ', x.supplier, x.document_number) FROM public.tfai_supplier_document x WHERE x.company_id = p_company AND x.issue_date BETWEEN v_from AND v_to AND public.tfai_invoice_state(p_company, x.source_id) = 'ACCEPTED'$a$,
 $a$x.issue_date, concat_ws(' ', x.supplier, x.document_number) FROM public.tfai_supplier_document x WHERE x.company_id = p_company AND x.issue_date BETWEEN v_from AND v_to AND NOT public.tfai_invoice_out(p_company, x.source_id)$a$],
     ['public.tfai_supdoc_propose_plan_do(uuid,bigint,jsonb)',
-$a$  IF public.tfai_invoice_state(p_company, d.source_id) <> 'ACCEPTED' THEN PERFORM public.tfai_refuse('E-INVOICE-NOT-REVIEWED', jsonb_build_object('field', 'document_id')); END IF;
+$a$  IF public.tfai_invoice_state(p_company, d.source_id) <> 'ACCEPTED' OR d.record_id IS DISTINCT FROM (public.tfai_invoice_reading(p_company, d.source_id)).id THEN PERFORM public.tfai_refuse('E-INVOICE-NOT-REVIEWED', jsonb_build_object('field', 'document_id')); END IF;
   IF d.totals_state = 'MISMATCH' THEN  -- AP-001$a$,
 $a$  IF d.totals_state = 'MISMATCH' THEN  -- AP-001$a$],
     ['public.tfai_invoice_correct_do(uuid,bigint,jsonb)',
@@ -274,6 +292,7 @@ DROP FUNCTION
   public.tfai_invoice_checks(uuid, uuid),
   public.tfai_invoice_take_in(uuid, bigint, public.tfai_extraction_record),
   public.tfai_invoice_taken(uuid, uuid),
+  public.tfai_invoice_kept(uuid, uuid),
   public.tfai_invoice_reading(uuid, uuid),
   public.tfai_invoice_state(uuid, uuid);
 

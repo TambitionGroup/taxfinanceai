@@ -5,7 +5,9 @@ invoices is entered with its document and who paid it, and counts only after its
 tests/test_wp17_costs.py. Synthetic data only."""
 import pytest
 
-from .test_wp13_invoices import refused, run, web
+from .test_wp03_dependency import val
+from .test_wp05_supplier import doc
+from .test_wp13_invoices import full, refused, run, web
 from .test_wp17_costs import CAR, HOME, Y, rented_home, uses
 
 GAS = dict(use="GAS", party="Example Gas", from_date="2026-03-01", to_date="2026-03-31", date="2026-04-02", total="339.00", tax="39.00", payer="OWNER", paid_by="Sam Example")
@@ -91,3 +93,30 @@ def test_a_change_after_the_review_needs_a_new_review_and_a_double_a_reason(cw):
 @pytest.mark.parametrize("over, field", [({"total": "0"}, "total"), ({"tax": "339.00"}, "tax"), ({"to_date": "2026-02-01"}, "to_date"), ({"paid_by": ""}, "paid_by"), ({"use": "FOOD"}, "use"), ({"party": ""}, "party")])
 def test_a_wrong_field_is_refused_by_its_name(cw, over, field):
     assert refused(cw, "cost_item_enter", **{**GAS, **over})[1] == field
+
+
+@pytest.mark.req("OFC-002")
+def test_one_document_counts_once_among_the_costs_and_with_the_invoices(cw):  # finding N1 of the review of step 4, on the side of the costs
+    w, i, bk = cw, cw["inst"], cw["bk"]
+    src = i.register(bk.usr, bk.cid, b"%PDF-1.4 a synthetic bill of two services", "broker april.pdf", "application/pdf")
+    bill = dict(party="Example Broker", from_date="2026-04-01", to_date="2026-04-30", date="2026-04-05", tax="0", payer="COMPANY", source_id=src)
+    a = web(w, "cost_item_enter", use="HOME_INSURANCE", total="120.00", **bill)["item"]
+    assert web(w, "cost_item_review", item_id=a["item_id"], version_no=1, decision="ACCEPT")["state"] == "ACCEPTED"
+    # another amount from the same document: it may be the second service on it or the same cost again, so it needs a reason
+    b, c = (web(w, "cost_item_enter", use=use, total=total_, **bill)["item"] for use, total_ in (("OTHER_UTILITY", "70.00"), ("VEHICLE_COST", "9.00")))
+    assert b["double"] and refused(w, "cost_item_review", item_id=b["item_id"], version_no=1, decision="ACCEPT") == ("E-INPUT-TEXT", "reason")
+    assert web(w, "cost_item_review", item_id=b["item_id"], version_no=1, decision="ACCEPT", reason="The second service on the bill")["state"] == "ACCEPTED"
+    held = {f"COST-{x['item_id'][:8].upper()}" for x in (a, b)}
+    run(w, "EXPENSE")
+    assert held <= {d["number"] for d in full(w, "EXPENSE")["documents"]}
+    assert [total(w, use)["reviewed_total"] for use in ("HOME_INSURANCE", "OTHER_UTILITY")] == [12000, 7000]
+    # the same file is read as an invoice and accepted: from then on it counts there, and only there
+    copy, sha = i.sql("SELECT b.copy_file_id, s.blob_sha256 FROM tfai_custody_binding b JOIN tfai_source_record s ON s.id = b.source_id WHERE s.id = %s ORDER BY b.binding_no DESC LIMIT 1", [src])[0]
+    rec = i.ok(bk.owner, "extraction_submit", company_id=bk.cid, source_id=src, copy_file_id=copy, host="claude", model="synthetic-model-1", observed_sha256=sha, classification={"kind": "BILL", "evidence": ["supplier header"]},
+               values=[val(k, v, 10 + n) for n, (k, v) in enumerate(doc("Example Broker", "190.00", "2026-04-05", "EB-1", buyer="CO-INV Synthetic"))])
+    i.ok(bk.owner, "invoice_review", company_id=bk.cid, record_id=rec["record_id"], result="OK")
+    web(w, "invoice_mark", source_id=src, mark="ACCEPTED", reason="Compared with the paper")
+    got = {d["number"]: d["value"] for d in full(w, "EXPENSE")["documents"]}  # the press made the check of the year again
+    assert got["EB-1"] == 19000 and not held & set(got), got
+    assert not [use for use in ("HOME_INSURANCE", "OTHER_UTILITY") if (total(w, use) or {}).get("reviewed_total")]
+    assert refused(w, "cost_item_review", item_id=c["item_id"], version_no=1, decision="ACCEPT", reason="The third service") == ("E-INPUT", "source_id")

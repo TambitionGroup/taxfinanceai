@@ -16,7 +16,7 @@ export const REVIEW_CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted', REJECTED
 // an acceptance that was given before the review of the invoices was introduced: where it came from
 export const CARRIED = { MARK: 'Accepted before the review was introduced', INBOX: 'Accepted in the Inbox before the review was introduced', YEAR: 'Accepted with the closing of the fiscal year, before the review was introduced' };
 const AI = { OK: 'In order', QUESTION: 'Question', NOT_INVOICE: 'Not an invoice', REJECT: 'Reject' };
-const FINDING = { NO_YEAR: 'No fiscal year of the company holds its date', WRONG_YEAR: 'It lies in the folder of another fiscal year', INCOMPLETE: 'A value is missing or not right', NO_AI_REVIEW: 'The AI has not reviewed it', AI_REJECTED: 'The AI would not accept it' };
+const FINDING = { NO_YEAR: 'No fiscal year of the company holds its date', WRONG_YEAR: 'It lies in the folder of another fiscal year', INCOMPLETE: 'A value is missing or not right', OTHER_READING: 'This file was read more than once; compare the values with the original, only this reading will count', NO_AI_REVIEW: 'The AI has not reviewed it', AI_REJECTED: 'The AI would not accept it' };
 const FIELD = { party: 'Supplier or customer', document_number: 'Number', issue_date: 'Date', due_date: 'Due date', currency: 'Currency', subtotal: 'Amount before tax', tax_amount: 'GST/HST', other_tax_amount: 'Other tax', tip_amount: 'Tip', total: 'Total',
   supplier_gst_hst_number: 'GST/HST number of the supplier', buyer: 'Made out to', description: 'Description', account: 'Account', side: 'Kind', cost: 'Whose cost', result: 'Result' };
 const COST = { COMPANY: 'A cost of the company', PERSONAL: 'A private cost', MIXED: 'Partly a cost of the company' };

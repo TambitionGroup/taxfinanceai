@@ -1941,7 +1941,7 @@ export const ZH = {
   // next version, step 4: the review of the invoices (OD-160)
   '{n1} of {n2} invoices wait for your review.': '{n2} 张发票中有 {n1} 张等待您审核。', '{n1} with a question.': '其中 {n1} 张有疑问。', 'Filter': '筛选', 'With a question': '有疑问', 'The original': '原件',
   'Open the original in Google Drive': '在 Google Drive 中打开原件', 'Waits for your review': '等待您审核', 'Year, month and day, for example 2026-03-01': '年、月、日，例如 2026-03-01',
-  'It lies in the folder of another fiscal year': '它放在另一个财年的文件夹中', 'No fiscal year of the company holds its date': '公司没有包含该日期的财年', 'A value is missing or not right': '有一项内容缺失或不正确',
+  'It lies in the folder of another fiscal year': '它放在另一个财年的文件夹中', 'This file was read more than once; compare the values with the original, only this reading will count': '该文件被读取了不止一次；请与原件核对各项内容，只有本次读取的结果会计入', 'No fiscal year of the company holds its date': '公司没有包含该日期的财年', 'A value is missing or not right': '有一项内容缺失或不正确',
   'Amount before tax': '税前金额', 'Other tax': '其他税', 'Page {n1}': '第 {n1} 页', 'Total by the parts': '按各部分相加的总额', 'difference of the lines': '各行合计的差额',
   'GST/HST number of the supplier': '供应商的 GST/HST 号码', 'Nine digits, RT and four digits': '九位数字、RT 和四位数字', 'Made out to': '抬头', 'Whose cost': '费用归属',
   'A private cost does not count as a cost of the company': '私人费用不计入公司费用', 'Description of line {n1}': '第 {n1} 行的说明', 'Amount of line {n1}': '第 {n1} 行的金额',
@@ -2090,7 +2090,7 @@ export const ZH = {
   'Totals of the costs': '费用合计', 'Only the reviewed costs reach the working papers.': '只有已审核的费用进入工作底稿。', 'Entered, not reviewed': '已录入，未审核', 'Reviewed': '已审核',
   'Costs that are not among the invoices': '不在发票中的费用', 'A receipt or a bill that a person or the company paid. Every one is reviewed before it counts.': '由个人或公司支付的收据或账单。每一笔都要先审核才计入。',
   'Days it covers': '涵盖日期', 'Total, tax included': '含税总额', 'GST/HST in it': '其中 GST/HST', 'The AI assistant': 'AI 助手', 'A person': '人工',
-  'A cost of the same amount and nearly the same day is there already. Accept this one only with a reason.': '已有一笔金额相同、日期相近的费用。如要接受本笔，请填写原因。', 'Accept the cost': '接受该费用', 'Correct it': '更正',
+  'A cost of the same document, or of the same amount and nearly the same day, is there already. Accept this one only with a reason.': '已有一笔使用同一单据，或金额相同、日期相近的费用。如要接受本笔，请填写原因。', 'Accept the cost': '接受该费用', 'Correct it': '更正',
   'Date of the document': '单据日期', 'First day it covers': '涵盖的首日', 'Last day it covers': '涵盖的末日', 'For example {n1}': '例如 {n1}', 'As printed; 0 if none is shown': '按单据所示；未显示则填 0', 'Who paid': '付款人',
   'A person, for the company': '个人代公司支付', 'Name of the person who paid': '付款人姓名', 'Needed when a person paid; the company then owes this person the amount': '由个人支付时必填；公司随后欠该人这笔款项',
   'Needed to change a cost that was reviewed': '更改已审核的费用时必填', 'Needed when you reject it': '拒绝时必填', 'Enter a cost': '录入费用', 'Enter the cost': '录入该费用', 'Files made by the system': '系统生成的文件',

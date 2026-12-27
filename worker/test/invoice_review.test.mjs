@@ -13,7 +13,7 @@ const CID = '11111111-1111-4111-8111-111111111111', S1 = '22222222-2222-4222-822
 const Y = { name: '2025', year: 2025, start: '2025-06-10', end: '2026-05-31' };
 const invoice = (over = {}) => ({ source_id: S1, record_id: S2, side: 'EXPENSE', kind: 'BILL', state: 'WAITING', currency: 'USD', name: 'synthetic <b>one</b>.pdf', copy_file_id: 'Synthetic-Copy-1', fiscal_year: 2025, period_end: '2026-05-31',
   values: { supplier: { value: 'Synthetic Supply & Co', page: 1, confidence: 0.9 }, document_number: { value: 'S-1' }, issue_date: { value: '2025-07-01' }, subtotal: { value: '100.00' }, tax_amount: { value: '13.00' }, total: { value: '114.00', page: 2 }, 'line.1.amount': { value: '100.00' }, 'line.1.description': { value: 'Paper' } },
-  findings: [{ code: 'BAD_ARITHMETIC', weight: 'HARD' }, { code: 'DUPLICATE', weight: 'REASON', other: 'x', twin: { source_id: S2, party: 'Synthetic Supply', number: 'S-1', issue: '2025-07-02', total: '114.00', currency: 'USD', state: 'ACCEPTED' } }, { code: 'NO_TERMS', weight: 'NOTE' }, { code: 'WRONG_YEAR', weight: 'REASON' },
+  findings: [{ code: 'BAD_ARITHMETIC', weight: 'HARD' }, { code: 'DUPLICATE', weight: 'REASON', other: 'x', twin: { source_id: S2, party: 'Synthetic Supply', number: 'S-1', issue: '2025-07-02', total: '114.00', currency: 'USD', state: 'ACCEPTED' } }, { code: 'NO_TERMS', weight: 'NOTE' }, { code: 'OTHER_READING', weight: 'NOTE' }, { code: 'WRONG_YEAR', weight: 'REASON' },
     { code: 'NO_YEAR', weight: 'HARD' }, { code: 'INCOMPLETE', weight: 'HARD', field: 'issue_date', detail: 'E-INPUT-DATE' }],
   difference: { total: '1.00', lines: '0.50' }, cost: 'COMPANY', rate: { state: 'MISSING' }, numbers: [{ number: 'T-Y25-0002', state: 'VOID', reason: 'Moved to the next year' }],
   reviews: [{ actor: 'AI', result: 'QUESTION', current: true, points: [{ field: 'buyer', reason: 'Another <i>name</i>' }, { field: 'other', reason: 'Looks like a hobby' }], account: '5000', private_cost: true, at: '2026-12-27T01:00:00Z' }], ...over });
@@ -37,6 +37,7 @@ test('the original stands on the left, the values on the right, each doubt besid
   assert.match(f, /<option value="PERSONAL" selected>/, 'the AI took it for a private cost');
   assert.match(f, /<option translate="no" value="5000" selected>/);
   assert.match(f, /name="reason"/, 'a doubt needs a reason');
+  assert.ok(body.includes('This file was read more than once; compare the values with the original, only this reading will count'));
   assert.ok(body.includes('The exchange rate is missing') && body.includes(`/app/c/${CID}/rates`));
   assert.ok(!body.includes('<b>one</b>') && !/accept (all|every)/i.test(body.replace(/<[^>]*>/g, ' ')), 'nothing accepts several invoices');
   assert.ok(body.includes('1 of 2 invoices wait for your review.') && body.includes('Tam-Y25-0001') && body.includes('T-Y25-0002'));

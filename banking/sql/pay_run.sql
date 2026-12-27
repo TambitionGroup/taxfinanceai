@@ -480,12 +480,18 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT DISTINCT ON (i.item_id) i.* FROM public.tfai_cost_item i WHERE i.company_id = p_company ORDER BY i.item_id, i.version_no DESC
 $fn$;
 
--- another cost of the same amount within three days: a document of the last check, or an accepted item
+-- the document of a cost is an accepted invoice: it counts there and not a second time here
+CREATE FUNCTION public.tfai_cost_in_invoices(p_company uuid, p_source uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT p_source IS NOT NULL AND public.tfai_invoice_state(p_company, p_source) = 'ACCEPTED' AND (public.tfai_invoice_reading(p_company, p_source)).id IS NOT NULL
+$fn$;
+
+-- another cost of the same amount within three days: a document of the last check, or an accepted item; an accepted item of the same document whatever its amount and day
 CREATE FUNCTION public.tfai_cost_double(i public.tfai_cost_item) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT jsonb_agg(q.x) FROM (
     SELECT jsonb_build_object('party', o.party, 'issue', o.issued_on, 'item_id', o.item_id) AS x FROM public.tfai_cost_item_now(i.company_id) o
-     WHERE o.item_id <> i.item_id AND o.state = 'ACCEPTED' AND o.total_minor = i.total_minor AND abs(o.issued_on - i.issued_on) <= 3
+     WHERE o.item_id <> i.item_id AND o.state = 'ACCEPTED' AND (o.source_id = i.source_id OR (o.total_minor = i.total_minor AND abs(o.issued_on - i.issued_on) <= 3))
     UNION
     SELECT jsonb_build_object('party', d -> 'party', 'issue', d -> 'issue', 'source_id', d -> 'source_id') FROM public.tfai_fiscal_period f, LATERAL public.tfai_invoice_latest(i.company_id, 'EXPENSE', f.id) r, LATERAL jsonb_array_elements(r.result -> 'documents') d
      WHERE f.company_id = i.company_id AND f.status <> 'WITHDRAWN' AND i.issued_on BETWEEN f.start_date - 3 AND f.end_date + 3 AND d ->> 'kind' <> 'COST_ITEM' AND d ->> 'cur' = 'CAD' AND NOT (d ->> 'dup')::boolean
@@ -508,7 +514,7 @@ $fn$;
 CREATE FUNCTION public.tfai_cost_totals(p_company uuid, per public.tfai_fiscal_period, p_result jsonb) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH x AS (
-    SELECT i.use, i.state = 'ACCEPTED' AS ok, i.total_minor AS v FROM public.tfai_cost_item_now(p_company) i WHERE i.state <> 'REJECTED' AND i.issued_on BETWEEN per.start_date AND per.end_date
+    SELECT i.use, i.state = 'ACCEPTED' AS ok, i.total_minor AS v FROM public.tfai_cost_item_now(p_company) i WHERE i.state <> 'REJECTED' AND i.issued_on BETWEEN per.start_date AND per.end_date AND NOT public.tfai_cost_in_invoices(p_company, i.source_id)
     UNION ALL SELECT d ->> 'use', true, (d ->> 'total')::bigint FROM jsonb_array_elements(p_result -> 'documents') d
                WHERE d ->> 'use' IS NOT NULL AND d ->> 'kind' <> 'COST_ITEM' AND d ->> 'cur' = 'CAD' AND NOT (d ->> 'dup')::boolean AND (d ->> 'issue')::date BETWEEN per.start_date AND per.end_date
     UNION ALL SELECT public.tfai_cost_use(w.party), false, round(w.total::numeric * 100)::bigint FROM public.tfai_invoice_review_rows(p_company, 'EXPENSE', per) w
@@ -543,7 +549,7 @@ DECLARE
 BEGIN
   g := public.tfai_gst_registration(p_company);
   FOR i IN SELECT * FROM public.tfai_cost_item_now(p_company) x WHERE x.state = 'ACCEPTED' AND x.issued_on BETWEEN p_from AND p_to AND x.issued_on <= public.tfai_today()
-              AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_docs) o WHERE o ->> 'source_id' = x.source_id::text) ORDER BY x.issued_on, x.item_id LOOP
+              AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_docs) o WHERE o ->> 'source_id' = x.source_id::text) AND NOT public.tfai_cost_in_invoices(p_company, x.source_id) ORDER BY x.issued_on, x.item_id LOOP
     SELECT * INTO c FROM public.tfai_cost_check(p_company, i.party, i.use, NULL, i.issued_on, i.from_date, i.to_date);
     SELECT coalesce(jsonb_object_agg(a.question || ':' || a.target, jsonb_build_object('answer', a.answer, 'value', a.value)), '{}'::jsonb) INTO v_ans FROM public.tfai_invoice_answers(p_company, 'EXPENSE') a WHERE a.subject = 'DOC:' || i.item_id;
     v_reg := coalesce(g.registered AND (g.since IS NULL OR i.issued_on >= g.since), true);
@@ -659,7 +665,8 @@ BEGIN
   IF p ->> 'version_no' IS DISTINCT FROM o.version_no::text THEN RAISE EXCEPTION 'E-VALUE-CHANGED' USING ERRCODE = 'TFA01'; END IF;
   v_filed := public.tfai_cost_item_open(p_company, 'item_id', ARRAY[o.issued_on]);
   IF v_filed <> '{}'::jsonb AND (v_do = 'ACCEPT' OR o.state = 'ACCEPTED') AND NOT p ?| ARRAY['reason', 'reason_code'] THEN PERFORM public.tfai_reason_needed(v_filed); END IF;
-  v_reason := public.tfai_change_reason(p, v_do = 'ACCEPT' AND (o.state <> 'ENTERED' OR public.tfai_cost_double(o) IS NULL));  -- a second cost of the same amount is accepted only with a reason
+  IF v_do = 'ACCEPT' AND public.tfai_cost_in_invoices(p_company, o.source_id) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "source_id", "rule": "IN_INVOICES"}'); END IF;  -- read and accepted as an invoice since
+  v_reason := public.tfai_change_reason(p, v_do = 'ACCEPT' AND (o.state <> 'ENTERED' OR public.tfai_cost_double(o) IS NULL));  -- a second cost of the same amount or of the same document is accepted only with a reason
   INSERT INTO public.tfai_cost_item (company_id, item_id, version_no, state, use, from_date, to_date, issued_on, total_minor, tax_minor, payer, paid_by, party, source_id, note, origin, reason, set_by_id, set_at)
   VALUES (p_company, o.item_id, o.version_no + 1, v_to, o.use, o.from_date, o.to_date, o.issued_on, o.total_minor, o.tax_minor, o.payer, o.paid_by, o.party, o.source_id, o.note, o.origin, v_reason, p_user, public.tfai_clock());
   PERFORM public.tfai_audit(p_company, p_user, 'COST_ITEM_' || v_to, 'cost_item:' || o.item_id, jsonb_strip_nulls(jsonb_build_object('use', o.use, 'date', o.issued_on, 'version', o.version_no + 1, 'reason', v_reason)));

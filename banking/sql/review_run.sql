@@ -7,15 +7,25 @@ CREATE FUNCTION public.tfai_invoice_state(p_company uuid, p_source uuid) RETURNS
   SELECT coalesce((SELECT m.mark FROM public.tfai_invoice_mark m WHERE m.company_id = p_company AND m.source_id = p_source), 'WAITING')
 $fn$;
 
--- the reading of an invoice that is in force
-CREATE FUNCTION public.tfai_invoice_reading(p_company uuid, p_source uuid) RETURNS public.tfai_extraction_record LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT * FROM public.tfai_extraction_record r WHERE r.company_id = p_company AND r.source_id = p_source AND r.state = 'ACTIVE' AND r.kind IN ('INVOICE', 'BILL', 'RECEIPT') ORDER BY r.seq DESC LIMIT 1
-$fn$;
-
 -- the invoice as it was taken in from a reading
 CREATE FUNCTION public.tfai_invoice_taken(p_company uuid, p_record uuid) RETURNS TABLE (side text, id uuid, party text, number text, issue date, currency text, total bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT 'EXPENSE', d.id, d.supplier, d.document_number, d.issue_date, d.currency, d.total_minor FROM public.tfai_supplier_document d WHERE d.company_id = p_company AND d.record_id = p_record
   UNION ALL SELECT 'INCOME', i.id, i.customer, i.document_number, i.issue_date, i.currency, i.total_minor FROM public.tfai_customer_invoice i WHERE i.company_id = p_company AND i.record_id = p_record
+$fn$;
+
+-- the one reading of a file that is in force; no other counts, is shown or is decided. Of an accepted invoice it is the reading that the person accepted (accepted before the review was
+-- introduced: the one that was registered first), before that the newest. A state belongs to the file, so without this rule a second reading would count beside the first.
+CREATE FUNCTION public.tfai_invoice_reading(p_company uuid, p_source uuid) RETURNS public.tfai_extraction_record LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  WITH s AS (SELECT public.tfai_invoice_state(p_company, p_source) = 'ACCEPTED' AS taken,
+                    (SELECT w.record_id FROM public.tfai_invoice_review w WHERE w.company_id = p_company AND w.source_id = p_source AND w.actor = 'PERSON' AND w.result = 'ACCEPTED' ORDER BY w.seq DESC LIMIT 1) AS record_id)
+  SELECT r.* FROM public.tfai_extraction_record r CROSS JOIN s WHERE r.company_id = p_company AND r.source_id = p_source AND r.state = 'ACTIVE' AND r.kind IN ('INVOICE', 'BILL', 'RECEIPT')
+   ORDER BY s.taken AND r.id IS NOT DISTINCT FROM s.record_id DESC, s.taken AND EXISTS (SELECT 1 FROM public.tfai_invoice_taken(p_company, r.id)) DESC, CASE WHEN s.taken THEN r.seq END, r.seq DESC LIMIT 1
+$fn$;
+
+-- a person accepted the invoice, now or before the review was introduced: an AI does not replace it and does not put a reading beside it
+CREATE FUNCTION public.tfai_invoice_kept(p_company uuid, p_source uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT coalesce((SELECT w.result FROM public.tfai_invoice_review w WHERE w.company_id = p_company AND w.source_id = p_source AND w.actor = 'PERSON' ORDER BY w.seq DESC LIMIT 1) = 'ACCEPTED', false)
+      OR EXISTS (SELECT 1 FROM public.tfai_invoice_mark m WHERE m.company_id = p_company AND m.source_id = p_source AND m.mark = 'ACCEPTED' AND m.carried IS NOT NULL)
 $fn$;
 
 -- a reading that was looked at is taken in; it still waits and counts nowhere until a person accepts it. What is missing comes back as code and field.
@@ -50,6 +60,8 @@ BEGIN
     v_year := public.tfai_source_folder(p_company, (SELECT r.source_id FROM public.tfai_extraction_record r WHERE r.company_id = p_company AND r.id = p_record)) ->> 'year';
     IF v_year <> public.tfai_fiscal_year_no(per)::text THEN f := f || jsonb_build_object('code', 'WRONG_YEAR', 'detail', v_year); END IF;
   END IF;
+  IF EXISTS (SELECT 1 FROM public.tfai_extraction_record a JOIN public.tfai_extraction_record o ON o.company_id = a.company_id AND o.source_id = a.source_id AND o.id <> a.id AND o.state = 'ACTIVE' AND o.kind IN ('INVOICE', 'BILL', 'RECEIPT')
+              WHERE a.company_id = p_company AND a.id = p_record) THEN f := f || '{"code": "OTHER_READING"}'; END IF;  -- the person sees it before the press ends the other reading
   RETURN jsonb_build_object('document', x - ARRAY['findings', 'nkey', 'pkey'], 'findings', f, 'fiscal_year', public.tfai_fiscal_year_no(per), 'period_end', per.end_date);
 END
 $fn$;
@@ -209,7 +221,7 @@ BEGIN
   IF v_result NOT IN ('OK', 'QUESTION', 'NOT_INVOICE', 'REJECT') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "result", "allowed": ["OK", "QUESTION", "NOT_INVOICE", "REJECT"]}'); END IF;
   SELECT * INTO r FROM public.tfai_extraction_record z WHERE z.company_id = p_company AND z.id = public.tfai_uuid(p ->> 'record_id') AND z.kind IN ('INVOICE', 'BILL', 'RECEIPT');
   IF NOT FOUND THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "record_id"}'); END IF;
-  IF r.state <> 'ACTIVE' THEN PERFORM public.tfai_refuse('E-EXTRACT-SUPERSEDED', '{"field": "record_id"}'); END IF;
+  IF r.state <> 'ACTIVE' OR r.id <> (public.tfai_invoice_reading(p_company, r.source_id)).id THEN PERFORM public.tfai_refuse('E-EXTRACT-SUPERSEDED', '{"field": "record_id"}'); END IF;
   IF p ? 'points' THEN
     IF jsonb_typeof(p -> 'points') <> 'array' OR jsonb_array_length(p -> 'points') > 30 THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "points"}'); END IF;
     FOR x IN SELECT z FROM jsonb_array_elements(p -> 'points') z LOOP
@@ -377,6 +389,10 @@ BEGIN
     IF w.id IS NOT NULL AND v_change <> '{}' AND v_reason IS NULL THEN PERFORM public.tfai_reason_needed('{}'); END IF;
     n := r;
     IF v_new <> '{}' OR v_side <> v_side0 OR v_cur <> r.currency THEN n := public.tfai_invoice_reread(p_company, p_user, r, v_side, v_cur, v_new); END IF;
+    -- what is accepted is this reading: every other one of the same file ends here, so that the file counts once
+    WITH o AS (UPDATE public.tfai_extraction_record x SET state = 'SUPERSEDED', superseded_at = public.tfai_clock()
+                WHERE x.company_id = p_company AND x.source_id = v_source AND x.id <> n.id AND x.state = 'ACTIVE' AND x.kind IN ('INVOICE', 'BILL', 'RECEIPT') RETURNING x.id)
+    UPDATE public.tfai_extracted_value e SET state = 'SUPERSEDED' FROM o WHERE e.company_id = p_company AND e.record_id = o.id AND e.state IN ('EXTRACTED', 'VALIDATED', 'CONFIRMED');
     IF EXISTS (SELECT 1 FROM public.tfai_extracted_value x WHERE x.company_id = p_company AND x.record_id = n.id AND x.state = 'REJECTED') THEN
       PERFORM public.tfai_refuse('E-VALUE-UNCONFIRMED', jsonb_build_object('field', (SELECT x.key FROM public.tfai_extracted_value x WHERE x.company_id = p_company AND x.record_id = n.id AND x.state = 'REJECTED' ORDER BY x.ord LIMIT 1)));
     END IF;
@@ -481,7 +497,7 @@ $fn$;
 
 -- the invoices and readings of a year in the order of their dates, with the state of their review: the list beside the page
 CREATE FUNCTION public.tfai_invoice_review_rows(p_company uuid, p_side text, per public.tfai_fiscal_period) RETURNS TABLE (source_id uuid, record_id uuid, seq bigint, side text, party text, number text, issue date, currency text, total text, state text, ai text, question boolean) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  WITH r AS MATERIALIZED (SELECT DISTINCT ON (x.source_id) x.* FROM public.tfai_extraction_record x WHERE x.company_id = p_company AND x.state = 'ACTIVE' AND x.kind IN ('INVOICE', 'BILL', 'RECEIPT') AND (p_side IS NULL OR (x.kind = 'INVOICE') = (p_side = 'INCOME')) ORDER BY x.source_id, x.seq DESC),
+  WITH r AS MATERIALIZED (SELECT x.* FROM public.tfai_extraction_record x WHERE x.company_id = p_company AND x.state = 'ACTIVE' AND x.kind IN ('INVOICE', 'BILL', 'RECEIPT') AND (p_side IS NULL OR (x.kind = 'INVOICE') = (p_side = 'INCOME')) AND x.id = (public.tfai_invoice_reading(p_company, x.source_id)).id),
   v AS (SELECT r.source_id, coalesce(jsonb_object_agg(e.key, btrim(e.value)) FILTER (WHERE e.present), '{}'::jsonb) AS x FROM r JOIN public.tfai_extracted_value e ON e.company_id = p_company AND e.record_id = r.id AND e.key IN ('supplier', 'customer', 'document_number', 'issue_date', 'total') GROUP BY 1)
   SELECT r.source_id, r.id, r.seq, CASE r.kind WHEN 'INVOICE' THEN 'INCOME' ELSE 'EXPENSE' END, coalesce(CASE r.kind WHEN 'INVOICE' THEN v.x ->> 'customer' ELSE v.x ->> 'supplier' END, v.x ->> 'supplier', v.x ->> 'customer'), v.x ->> 'document_number',
          public.tfai_iso_date(v.x ->> 'issue_date'), r.currency, v.x ->> 'total', coalesce(m.mark, 'WAITING'), a.result, a.result IS DISTINCT FROM 'OK'

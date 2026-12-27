@@ -48,6 +48,10 @@ An acceptance that a person gave before this version goes on under that person a
 
 The stored data tell a person from the system: a decision of the Inbox has its person, a file that the system had only registered has none. An invoice without such an acceptance waits for its review, and so does an accepted file that was read but not yet taken into the list of the invoices. It is listed there, it is counted as "not reviewed yet", and it stands in no figure before that. An AI does not replace a carried acceptance by a new reading. The next decision of a person takes its place.
 
+One file counts once, however often it was read. Of the readings of a file exactly one is in force: for an accepted invoice the reading that was accepted, or, for an acceptance from before this version, the one that was taken in first; for an invoice that waits, the newest. The list, the figures, the search for doubles and the review use this one only. While an invoice is accepted, no second reading is stored beside it. If one waits with several readings, the review says so, and the press of the person ends the other readings.
+
+The same holds for a cost of office or vehicle. A second entry with the same document is accepted only with a reason, whatever its amount. When the document of a cost is accepted as an invoice, it counts there and no longer among the costs.
+
 ## 4. Import of a whole year
 
 One press takes every paper of a year folder. For every kind, found = processed + waiting + refused, and every file is named.
@@ -141,6 +145,7 @@ Builder tests, written from the criteria; the result of each run is in the pull 
 |---|---|---|---|---|
 | 9.1 to 9.3 | R-076, R-077 | Nothing counts before a person pressed; the next one follows within a second | Several accepted at once | `test_invoice_review`: nothing counts; thirty invoices |
 | 9.1 | R-076 | After the update an earlier acceptance of a person counts, with its person, time and basis | An invoice that only the system took in counts, or is missing without being listed | `test_invoice_review`: an acceptance of a person before the review |
+| 9.1 | R-076, R-078 | A file that was read twice counts once, also after the update and beside the costs | The same document in two amounts | `test_invoice_review`: a file counts once; an acceptance of a person before the review; `test_cost_items`: one document counts once |
 | 9.4 to 9.6, 9.14, 9.22 | R-079, R-171, R-181 | Numbers by the fiscal year, each series by itself, a void one never again, a second year with the same beginning goes on | A number twice | `test_invoice_review`: the number carries; a second year |
 | 9.7, 9.8, 9.18 | R-078 | A wrong sum is not accepted; a double waits beside the first; none of ten faults is "in order" where a fixed check fails | The AI overrules a check | `test_invoice_review`: what a fixed check refuses; ten prepared faults |
 | 9.9, 9.10, 9.15 to 9.17 | R-080, R-172 | The printed number is kept and found; beginnings from the name; used or equal beginnings are refused | A changed number on an issued invoice | `test_invoice_review`: the income series; a company that set nothing |
@@ -172,7 +177,7 @@ This step goes live with steps 2, 3 and 5 (go-live 1), not alone.
 1. After the steps of the note of step 3: banking 0053 to 0060, then the Worker.
 2. In Apps Script: add `agent/k4/reader.js`, paste `agent/k4/desk.js` (version `k4-desk-6`), `intake.js` and `backup.js`. The database is updated first.
 3. Check that the timer fetches the rates of the Bank of Canada, and read the list of amounts of open years that they changed.
-4. Open the review of the invoices for each open year: the invoices that wait were taken in by the system without the acceptance of a person. Review them, then check the invoices of each open year once on the page Invoices, income and expense; until then a stored run shows the figures of the older version and is marked as out of date.
+4. Open the review of the invoices for each open year: the invoices that wait were taken in by the system without the acceptance of a person. Review them, look at the accepted ones with the remark that the file was read more than once (only the first reading counts after the update), then check the invoices of each open year once on the page Invoices, income and expense; until then a stored run shows the figures of the older version and is marked as out of date.
 5. Compare one report of Wave of each kind with its original: the layouts in the tests are invented (limit 9).
 6. Read one real mailbox with the labels of two own companies.
 7. Compare the number of records and the sums of each company before and after.
@@ -236,4 +241,6 @@ Rollback: each migration goes back while no person has decided anything of its k
 33. The response within one second (9.2, 11.17) is measured in the database, not in a browser with a real connection.
 34. Where two fiscal years end in one calendar year, a report made before step 3 without a year may stand at the year that begins in that number. It keeps its file and its amounts.
 35. A reviewed cost of office or vehicle goes on counting when its receipt is taken out of the Inbox. A person corrects the entry on the page Office and vehicle, which takes it out of the figures, and rejects it.
-36. A mileage log goes on counting when the kind of its file is changed in the Inbox. Only a new reading or entry of that log replaces it.
+36. A mileage log goes on counting when the kind of its file is changed in the Inbox. Only a new reading or entry of that log replaces it; to end it, its file is taken out in the Inbox.
+37. One file holds one invoice. A file with several invoices is split before it is uploaded; otherwise only one of them counts, and the review shows that the file was read more than once.
+38. A cost that was accepted before its document became an accepted invoice stays in the list of the costs as accepted, and is left out of every total. A stored check of a closed year is not made again for it.

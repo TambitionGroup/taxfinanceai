@@ -80,6 +80,17 @@ def again(w, src, rid, v):
                           classification={"kind": "RECEIPT", "evidence": ["supplier header"]}, values=[val(k, x, 10 + i) for i, (k, x) in enumerate(v)])
 
 
+def beside(w, src, v, sha=None, kind="RECEIPT"):
+    """An AI reads a file a second time and names no earlier reading; the reading is bound to the file only with its right checksum."""
+    copy = w["inst"].sql("SELECT copy_file_id FROM tfai_custody_binding WHERE source_id = %s ORDER BY binding_no DESC LIMIT 1", [src])[0][0]
+    return w["inst"].call(w["bk"].owner, "extraction_submit", company_id=w["bk"].cid, source_id=src, copy_file_id=copy, host="claude", model="synthetic-model-1", **({"observed_sha256": sha} if sha else {}),
+                          classification={"kind": kind, "evidence": ["supplier header"]}, values=[val(k, x, 10 + i) for i, (k, x) in enumerate(v)])
+
+
+def readings(w, src):
+    return [str(x) for x, in w["inst"].sql("SELECT id FROM tfai_extraction_record WHERE source_id = %s AND state = 'ACTIVE' ORDER BY seq", [src])]
+
+
 def page(w, side="EXPENSE", year=2025, who=None, **p):
     r = w["inst"].web_call(who or w["bk"].owner, "invoice_documents", company_id=w["bk"].cid, side=side, fiscal_year=year, view="REVIEW", **p)
     assert r.get("ok") is True, r
@@ -236,6 +247,43 @@ def test_a_second_year_that_begins_in_the_same_calendar_year_goes_on_counting(rw
     assert w["inst"].sql("SELECT f.year_name FROM tfai_invoice_number n JOIN tfai_fiscal_period f ON f.id = n.period_id WHERE n.company_id = %s ORDER BY n.no", [w["bk"].cid]) == [("2025",), ("2025",), ("2025-2",)]
 
 
+# R-076, R-078 (finding N1 of the review of step 4)
+def test_a_file_counts_once_however_often_it_was_read(rw):
+    w = another(rw, "TWI", "Twin Test Inc.")
+    v = lambda total, number, day="2025-07-01": doc("Harbour Hardware", total, day, number, buyer="Twin Test Inc.")  # noqa: E731
+    src, rid, _ = bought(w, "Harbour Hardware", "30.00", "2025-07-01", number="K-1", gst=None, buyer="Twin Test Inc.")
+    press(w, src)
+    # accepted: an AI puts no second reading beside it, whether it names no checksum or a wrong one, the same values or others, and as an income invoice neither
+    for sha in (None, "0" * 64):
+        for values, kind in ((v("30.00", "K-1"), "RECEIPT"), (v("99.00", "K-9"), "BILL"), ([("customer", "Harbour Hardware"), ("document_number", "K-9"), ("issue_date", "2025-07-01"), ("total", "99.00")], "INVOICE")):
+            r = beside(w, src, values, sha, kind)
+            assert (r["ok"], r["code"], r["field"]) == (False, "E-INVOICE-REVIEWED", "source_id"), r
+    right = w["inst"].sql("SELECT blob_sha256 FROM tfai_source_record WHERE id = %s", [src])[0][0]
+    assert beside(w, src, v("99.00", "K-9"), right)["outcome"] == "CONFLICT"  # as before
+    assert readings(w, src) == [rid] and {k: x["total"] for k, x in counted(w)[0].items()} == {"K-1": 3000}
+    # it waits and is read twice: one invoice in the list, the newer reading, with a remark; the older one is no longer reviewed
+    two, old, _ = bought(w, "Harbour Hardware", "40.00", "2025-07-20", number="K-2", gst=None, buyer="Twin Test Inc.")
+    r = beside(w, two, v("44.00", "K-3", "2025-07-20"))
+    assert r.get("ok") is True, r
+    new = r["record_id"]
+    assert readings(w, two) == [old, new]
+    r = w["inst"].call(w["bk"].owner, "invoice_review", company_id=w["bk"].cid, record_id=old, result="OK")
+    assert (r["ok"], r["code"]) == (False, "E-EXTRACT-SUPERSEDED"), r
+    r = ai(w, new)
+    assert (r["result"], [x["code"] for x in r["findings"]]) == ("QUESTION", ["OTHER_READING"]), r
+    assert [(x["record_id"], x["total"]) for x in page(w)["rows"] if x["source_id"] == two] == [(new, "44.00")]
+    assert [x["number"] for x in web(w, "invoice_documents", side="EXPENSE", fiscal_year=2025)["documents"]] == ["K-3", "K-1"]
+    assert counted(w)[1] == 1
+    # the press ends the other reading, and the file counts once
+    press(w, two)
+    got, waits = counted(w)
+    assert ({k: x["total"] for k, x in got.items()}, waits, readings(w, two)) == ({"K-1": 3000, "K-3": 4400}, 0, [new])
+    assert [n for n, _ in numbers(w)] == ["T-Y25-0001", "T-Y25-0002"]
+    # a file that is no longer accepted may be read again
+    press(w, src, "REPLACE", note="Send the corrected one")
+    assert beside(w, src, v("31.00", "K-1"))["ok"] is True
+
+
 # R-059, R-081 (9.11, 9.12)
 def test_a_receipt_without_the_number_of_the_supplier_costs_and_claims_nothing_and_a_paper_that_is_no_invoice_uses_no_number(rw):
     w = rw
@@ -353,10 +401,13 @@ def test_an_acceptance_of_a_person_before_the_review_goes_on_and_what_only_the_s
     back()
     # the older version: read, confirmed and registered; no review
     src, rid = {}, {}
-    for n, k in enumerate(("mark", "inbox", "system", "later", "rejected", "closed")):
+    for n, k in enumerate(("mark", "inbox", "system", "later", "rejected", "closed", "twice")):
         src[k], rid[k] = buy(w, f"Synthetic Supplier {k}", f"{30 + n}.00", "2025-03-01" if k == "closed" else f"2025-07-{10 + n}", number=f"{k}-1", gst=None, buyer=NAME)
+    # one file was read a second time beside the first reading, and both were confirmed: the older version counts it twice
+    other = beside(w, src["twice"], doc("Synthetic Supplier twice", "99.00", "2025-07-16", "twice-2", buyer=NAME))
+    web(w, "extraction_confirm", record_id=other["record_id"], decisions=[{"value_id": x["value_id"], "value_sha256": x["value_sha256"], "decision": "CONFIRM"} for x in other["values"] if x["present"]])
     web(w, "invoice_reconcile", fiscal_year=2025, side="EXPENSE")  # the check of the older version took them into its list
-    assert inst.sql("SELECT count(*) FROM tfai_supplier_document WHERE company_id = %s", [bk.cid]) == [(6,)]
+    assert inst.sql("SELECT count(*) FROM tfai_supplier_document WHERE company_id = %s", [bk.cid]) == [(8,)]
     T = "2025-12-01T10:00:00+00:00"
     with psycopg.connect(inst.super_url(), autocommit=False) as c:
         c.execute("SET LOCAL session_replication_role = replica")
@@ -365,7 +416,7 @@ def test_an_acceptance_of_a_person_before_the_review_goes_on_and_what_only_the_s
             c.execute("UPDATE tfai_source_record SET inbox_file_id = %s WHERE id = %s", [f"SyntheticCarried-{k}", src[k]])
             c.execute("INSERT INTO tfai_inbox_file (company_id, file_id, revision, name, folder, state, reason, decided_at, decided_by_id, first_seen, last_seen) "
                       "VALUES (%s, %s, 'r1', %s, '30-Expense-Invoice', 'ACCEPTED', %s, %s, %s, now(), now())", [bk.cid, f"SyntheticCarried-{k}", f"{k}.pdf", "Paid by card" if by else None, at, by])
-        for k, m, note in (("mark", "ACCEPTED", None), ("rejected", "REJECTED", "Not ours")):
+        for k, m, note in (("mark", "ACCEPTED", None), ("twice", "ACCEPTED", None), ("rejected", "REJECTED", "Not ours")):
             c.execute("INSERT INTO tfai_invoice_mark (company_id, source_id, mark, note, marked_by_id, marked_at) VALUES (%s, %s, %s, %s, %s, %s)", [bk.cid, src[k], m, note, bk.owner["id"], T])
         c.execute("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, proof, acted_by_id, acted_at) VALUES (%s, '2024-06-10', '2025-06-09', 'LOCK', '{}', %s, %s)", [bk.cid, bk.cpa["id"], T])
     old = inst.sql("SELECT source_id, mark, note, marked_by_id, marked_at FROM tfai_invoice_mark ORDER BY source_id")
@@ -373,7 +424,7 @@ def test_an_acceptance_of_a_person_before_the_review_goes_on_and_what_only_the_s
     name = {v: k for k, v in src.items()}
     held = lambda: {name[str(s)]: x for s, *x in inst.sql("SELECT source_id, mark, carried, note, marked_by_id, marked_at = %s FROM tfai_invoice_mark WHERE company_id = %s", [T, bk.cid])}  # noqa: E731
     want = {"mark": ["ACCEPTED", "MARK", None, bk.owner["id"], True], "inbox": ["ACCEPTED", "INBOX", "Paid by card", bk.cpa["id"], True], "closed": ["ACCEPTED", "YEAR", None, bk.cpa["id"], True],
-            "rejected": ["REJECTED", None, "Not ours", bk.owner["id"], True]}
+            "twice": ["ACCEPTED", "MARK", None, bk.owner["id"], True], "rejected": ["REJECTED", None, "Not ours", bk.owner["id"], True]}
     assert held() == want, "each with its own person and time; what only the system accepted has none"
     # back: the older version finds what it had; forward again: the same
     back()
@@ -382,9 +433,9 @@ def test_an_acceptance_of_a_person_before_the_review_goes_on_and_what_only_the_s
     assert held() == want
     # what was accepted counts, what waits is said and listed, first in the review
     got, waits = counted(w)
-    assert (sorted(got), waits) == (["inbox-1", "mark-1"], 2)
+    assert (sorted(got), waits) == (["inbox-1", "mark-1", "twice-1"], 2), "the file that was read twice counts once, with the reading that was registered first"
     assert {name[x["source_id"]]: (x["mark"], x.get("carried")) for x in web(w, "invoice_documents", side="EXPENSE", fiscal_year=2025)["documents"]} == {
-        "mark": ("ACCEPTED", "MARK"), "inbox": ("ACCEPTED", "INBOX"), "system": ("WAITING", None), "later": ("WAITING", None), "rejected": ("REJECTED", None)}
+        "mark": ("ACCEPTED", "MARK"), "inbox": ("ACCEPTED", "INBOX"), "system": ("WAITING", None), "later": ("WAITING", None), "rejected": ("REJECTED", None), "twice": ("ACCEPTED", "MARK")}
     assert page(w)["invoice"]["source_id"] == src["system"] and numbers(w) == []
     said = page(w, source_id=src["inbox"])["invoice"]
     assert (said["state"], said["carried"]["from"], said.get("reviews") or []) == ("ACCEPTED", "INBOX", []) and said["carried"]["by"] and said["carried"]["at"].startswith("2025-12-01"), "no review is made up"
@@ -396,6 +447,12 @@ def test_an_acceptance_of_a_person_before_the_review_goes_on_and_what_only_the_s
     r = press(w, src["inbox"], reason="Compared with the paper")
     assert r["number"] == "C-Y25-0001", r
     assert held()["inbox"][:2] == ["ACCEPTED", None]
+    # the file that had been read twice: nothing is put beside it, the person sees the remark, and the press ends the second reading
+    assert beside(w, src["twice"], v("twice", "36.00"))["code"] == "E-INVOICE-REVIEWED"
+    now = page(w, source_id=src["twice"])["invoice"]
+    assert (now["record_id"], [x["code"] for x in now["findings"]]) == (rid["twice"], ["OTHER_READING"]) and readings(w, src["twice"]) == [rid["twice"], other["record_id"]]
+    assert press(w, src["twice"], reason="Compared with the paper")["number"] == "C-Y25-0002"
+    assert readings(w, src["twice"]) == [rid["twice"]] and counted(w)[0]["twice-1"]["total"] == 3600
 
 
 def test_the_review_goes_back_and_forward_and_stays_once_a_person_has_decided(tmp_path_factory, bootstrapped):

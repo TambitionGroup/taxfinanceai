@@ -115,6 +115,15 @@ $a$,
 $a$  v_docs jsonb;
   v_items jsonb;
 $a$],
+    ['public.tfai_invoice_decide_do(uuid,bigint,jsonb)',
+$a$    PERFORM public.tfai_invoice_store(p_company, p_user, k.side, z) FROM public.tfai_fiscal_period z WHERE z.company_id = p_company AND z.id = k.id;
+  END LOOP;
+$a$,
+$a$    PERFORM public.tfai_invoice_store(p_company, p_user, k.side, z) FROM public.tfai_fiscal_period z WHERE z.company_id = p_company AND z.id = k.id;
+  END LOOP;
+  -- a cost that was entered with the same document counts with the invoice or by itself, never twice: its years are checked again as well
+  PERFORM public.tfai_cost_recheck(p_company, p_user, ARRAY(SELECT i.issued_on FROM public.tfai_cost_item_now(p_company) i WHERE i.source_id = v_source AND i.state = 'ACCEPTED'));
+$a$],
     ['public.tfai_report_t4_drafts(uuid,integer,public.tfai_fiscal_period)',
 $a$  SELECT coalesce(sum(r.paid), 0) INTO v_paid FROM public.tfai_payroll_remit(p_company, p_year) r;
 $a$,
@@ -227,6 +236,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_pay_runs(uuid, jsonb, uuid),
   public.tfai_payroll_more(uuid, uuid, date, date, date, jsonb),
   public.tfai_cost_item_now(uuid),
+  public.tfai_cost_in_invoices(uuid, uuid),
   public.tfai_cost_double(public.tfai_cost_item),
   public.tfai_cost_item_json(public.tfai_cost_item),
   public.tfai_cost_items(uuid, public.tfai_fiscal_period),
