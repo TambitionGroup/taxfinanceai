@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:fx_rate_list",
+ "title": "fx_rate_list",
+ "description": "The exchange rates used in a fiscal year, or between two days (from, to): currency, day, rate, source and the time it was retrieved, with the marks old (more than seven days older) and provisional (the Bank of Canada has not published the day yet); the own rates with reason and person; the amounts that a new rate changed; when the last download worked. Dates as YYYY-MM-DD.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "to": {
+   "type": "string"
+  },
+  "from": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

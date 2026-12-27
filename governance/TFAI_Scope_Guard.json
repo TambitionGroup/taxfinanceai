@@ -40,7 +40,8 @@
   "jmt17.google.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Chrome, second address)",
   "updates.push.services.mozilla.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Firefox)",
   "*.notify.windows.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Edge on Windows; the name of the server changes)",
-  "*.push.apple.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Safari and web apps on iPhone, iPad and Mac)"
+  "*.push.apple.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Safari and web apps on iPhone, iPad and Mac)",
+  "www.bankofcanada.ca": "Bank of Canada Valet API (TFAI-NVR-002 OD-160): the Worker reads the published daily exchange rates, GET without credentials; the request names currencies and days only, never a company or an amount"
  },
  "forbidden_host_patterns": [
   "(^|\\.)gc\\.ca$",
@@ -961,6 +962,14 @@
   "platform_access_list": {
    "effect": "READ",
    "note": "TFAI-DEC-NEXT-002: the authorizations given for the companies of a CPA, with each page that was viewed"
+  },
+  "fx_rate_list": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): the exchange rates used in a fiscal year with day, source and retrieval time, the own rates and the amounts a new rate changed"
+  },
+  "fx_rate_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): an own exchange rate of the owner or the CPA for one currency and one day, with its reason; nothing is paid, posted or filed"
   }
  },
  "worker_routes": {
@@ -1210,7 +1219,8 @@
    "effect": "TOOL_DISPATCH",
    "note": "Dispatches to the catalogue tools only; their effects are declared under tools. WP-02: after intake_request, or an intake_status that finds the open request due, the signed wake-up POST to the agent's web app (worker/src/intake.js)",
    "hosts": [
-    "script.google.com"
+    "script.google.com",
+    "www.bankofcanada.ca"
    ]
   },
   "/oauth/token": {
@@ -1352,6 +1362,17 @@
   "/app/papers/lock": {
    "effect": "CONFIGURE",
    "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): year_lock_set: the lock of a fiscal year after the filed return and the reviewed notice of the CRA, or its unlock with a reason; the Owner only"
+  },
+  "/app/c/{}/rates": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): the exchange rates of one company and fiscal year (fx_rate_list)"
+  },
+  "/app/rates/{}": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): the form of an own exchange rate (fx_rate_set through tfai_web_call)",
+   "hosts": [
+    "www.bankofcanada.ca"
+   ]
   }
  },
  "harness_routes": {
@@ -1411,13 +1432,16 @@
    "effect": "RECORD",
    "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing; WP-12 (desk.js, at the end of the run and of the nightly backup run): makes the ordered output folders, appends requirement and log lines to its own two kinds of Google Docs, writes the ordered reports as XLSX and PDF and moves the unchanged files of an earlier version of a report into 90-Archive; TFAI-DEC-R1C-001: copies a file only after the Owner accepted it; shares the Processed folder of a company with its client to read and takes that share back, copies the reports for the client into the folder 99-From-CPA of the client's Inbox, and sends the reminder of open to-dos by e-mail from the Owner's own account; reads the invoices in the Gmail account of the Owner, read-only and only the messages with the label @Corp/Invoice/<company code>, and saves them as new files in the Inbox of that company"
   },
-  "cron:0 10 * * *": {
-   "effect": "RECORD",
-   "note": "WP-11 (FU-61, FU-63; FSD FU-30 (4)): once a day at 10:00 UTC, the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait"
-  },
   "worker-scheduled:app.js": {
    "effect": "RECORD",
-   "note": "WP-11 (FU-61, FU-63): the handler of the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait"
+   "note": "WP-11 (FU-61, FU-63): the handler of the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait; Next version, step 4 (TFAI-NVR-002 OD-160; R-187): the exchange rates of the Bank of Canada that are missing"
+  },
+  "cron:0 1,4,10,22 * * *": {
+   "effect": "RECORD",
+   "hosts": [
+    "www.bankofcanada.ca"
+   ],
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): in the evening of Toronto the daily exchange rates of the Bank of Canada, tried again after three hours, only when a rate is needed; at 10:00 UTC the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait"
   }
  },
  "operator_commands": {
@@ -1604,14 +1628,15 @@
   }
  },
  "egress": {
-  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data). Owner order of 2026-12-25 (TFAI-DEC-R1C-001) adds the push services of the browser makers for notifications: three origins, and worker_suffixes (EGRESS_SUFFIXES) for the two makers whose server names change; only an address on this list is stored or contacted.",
+  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data). Owner order of 2026-12-25 (TFAI-DEC-R1C-001) adds the push services of the browser makers for notifications: three origins, and worker_suffixes (EGRESS_SUFFIXES) for the two makers whose server names change; only an address on this list is stored or contacted. Next version, step 4 (TFAI-NVR-002 OD-160) adds https://www.bankofcanada.ca: published daily exchange rates, read only; currencies and days are the only content of the request.",
   "worker_origins": [
    "https://oauth2.googleapis.com",
    "https://script.google.com",
    "https://api.todoist.com",
    "https://fcm.googleapis.com",
    "https://jmt17.google.com",
-   "https://updates.push.services.mozilla.com"
+   "https://updates.push.services.mozilla.com",
+   "https://www.bankofcanada.ca"
   ],
   "worker_suffixes": [
    ".notify.windows.com",
@@ -1630,6 +1655,7 @@
     "./look.js: frame, icon",
     "./mcp.js: handleMcp",
     "./push.js: PUSH_SECRET, pushKey, sendPush",
+    "./rates.js: fetchRates",
     "./sin.js: sealer",
     "./todoist.js: TODOIST_SECRET, calendarJob",
     "./util.js: escapeHtml",
@@ -1646,15 +1672,15 @@
     "email": 1,
     "export": 3,
     "fetch": 7,
-    "fetchImpl": 6,
+    "fetchImpl": 7,
     "guardedFetch": 2,
-    "import": 14,
+    "import": 15,
     "pathname": 5,
-    "query": 8,
+    "query": 9,
     "redirect": 5,
     "scheduled": 1,
     "searchParams": 2,
-    "waitUntil": 4
+    "waitUntil": 6
    },
    "outbound": [],
    "path_reads": [
@@ -1938,6 +1964,7 @@
     "'https://oauth2.googleapis.com'",
     "'https://script.google.com'",
     "'https://updates.push.services.mozilla.com'",
+    "'https://www.bankofcanada.ca'",
     "/^https:\\/\\/[a-z0-9-]+(\\.[a-z0-9-]+)+$/",
     "`https://`"
    ],
@@ -2425,6 +2452,40 @@
    ],
    "path_reads": []
   },
+  "rates.js": {
+   "imports": [],
+   "literals": [
+    "'https://www.bankofcanada.ca'",
+    "`/json?start_date=`",
+    "`/valet/observations/`"
+   ],
+   "names": {
+    "export": 5,
+    "fetchImpl": 4,
+    "query": 3,
+    "redirect": 1
+   },
+   "outbound": [
+    "fetchImpl(ratesUrl ( q ))"
+   ],
+   "path_reads": []
+  },
+  "rates_view.js": {
+   "imports": [
+    "./invoice_view.js: data, get, hidden, select, text, field",
+    "./look.js: icon, unknown, when, words",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/invoices\">Invoices</a></p></section>`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "reason_view.js": {
    "imports": [
     "./check_view.js: FORM",
@@ -2738,6 +2799,7 @@
     "./page_reads.js: pageAnswer, pageRequest, waitingOf",
     "./papers_view.js: lockPost, papersHtml, papersPost",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
+    "./rates_view.js: ratesHtml, ratesPost",
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
@@ -2777,7 +2839,7 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 34,
+    "import": 35,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2

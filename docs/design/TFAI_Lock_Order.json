@@ -32,6 +32,8 @@
     "invoice_check",
     "cpa_package",
     "output",
+    "fx_rates",
+    "fx_own",
     "book",
     "year_lock",
     "clients",
@@ -191,6 +193,14 @@
       "key": "hashtextextended('tfai-web-session:' || token, 0)",
       "shared_by": "tfai_web_session_verify (APP call, at the linearization point, held to commit)",
       "exclusive_by": "tfai_web_session_close (sign-out; holds no other lock)"
+    },
+    "fx_rates": {
+      "key": "hashtext('tfai-fx-rates')",
+      "exclusive_by": "tfai_fx_step (next version, step 4: one download of the published exchange rates at a time in the installation, and the new values of the open items after it)"
+    },
+    "fx_own": {
+      "key": "hashtext('tfai_fx_own:' || company)",
+      "exclusive_by": "tfai_fx_rate_set_do (next version, step 4: the own exchange rates of a company, one version after the other)"
     }
   },
   "paths": {
@@ -553,6 +563,15 @@
     "TFAI-DEC-NEXT-002 sign-in of a CPA (tfai_web_session_open; tfai_cpa_link inside)": [
       "backup",
       "signin"
+    ],
+    "TFAI-DEC-NEXT-003 exchange rates of the Bank of Canada (tfai_bk.fx_step, the Worker on the backup login)": [
+      "backup",
+      "fx_rates"
+    ],
+    "TFAI-DEC-NEXT-003 own exchange rate (tfai_api_call: fx_rate_set)": [
+      "backup",
+      "company_row",
+      "fx_own"
     ]
   },
   "boundaries": {

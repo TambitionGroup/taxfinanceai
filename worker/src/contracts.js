@@ -45,6 +45,8 @@ export const TYPES = {
   figure_attest: { object_version: 'integer', task_version: 'integer', value_minor: 'integer' },
   fiscal_period_list: { include_withdrawn: 'boolean', waiting: 'boolean' },
   full_export: { object_version: 'integer', task_version: 'integer' },
+  fx_rate_list: { fiscal_year: 'integer' },
+  fx_rate_set: { object_version: 'integer', task_version: 'integer', withdraw: 'boolean' },
   gst_list: { details: 'boolean', fiscal_year: 'integer' },
   gst_method_set: { not_excluded: 'boolean', object_version: 'integer', task_version: 'integer' },
   gst_prepare: { amend: 'boolean', object_version: 'integer', task_version: 'integer' },

@@ -24,7 +24,7 @@ export function decisionRefusal(r) {
 
 const json = (v) => `<pre>${e(JSON.stringify(v ?? null, null, 2))}</pre>`;
 
-const TITLES = { todo_add: 'New to-do', todo_close: 'Closing a to-do' };  // where the name of the tool is no heading
+const TITLES = { todo_add: 'New to-do', todo_close: 'Closing a to-do', fx_rate_set: 'Own exchange rate' };  // where the name of the tool is no heading
 const toolText = (t) => TITLES[t] ?? words(String(t).toUpperCase());
 
 // R-044: the decisions stand in four groups, each with the way to the page it comes from. The first name that fits counts.
@@ -34,6 +34,7 @@ const GROUPS = [
   [/^(office_|vehicle_|mileage_|cost_)/, 'Figures', 'costs', 'Office and vehicle'],
   [/^(line_|match_|transfer_|classification_|reconciliation_|ledger_|statement_|adjustment_)/, 'Figures', 'ledger', 'Ledger Reports'],
   [/^register_/, 'Figures', 'registers', 'Registers'],
+  [/^fx_/, 'Figures', 'rates', 'Exchange rates'],
   [/^gst_/, 'Tax', 'gst', 'GST/HST'],
   [/^(coa_|chart_|cpa_|workpaper_|tax_|year_)/, 'Tax', 'cpa', 'CPA area'],
   [/^inbox_/, 'Documents', 'inbox', 'Inbox'],

@@ -81,6 +81,18 @@ class Inst:
             cur = c.execute(q, params)
             return cur.fetchall() if cur.description else None
 
+    def bank_rates(self, *rates):
+        """Exchange rates of the Bank of Canada as the download leaves them: (currency, day, rate). One finished request covers
+        the days from the first to the last; the download itself has its own tests in tests/test_exchange_rates.py."""
+        for cur in sorted({r[0] for r in rates}):
+            mine = sorted((d, v) for c, d, v in rates if c == cur)
+            q = self.sql("INSERT INTO tfai_fx_request (kind, currencies, from_day, to_day, asked_at, state, changed, finished_at) "
+                         "VALUES ('BACKFILL', ARRAY[%s], %s, %s, public.tfai_clock(), 'RECORDED', %s, public.tfai_clock()) RETURNING id",
+                         [cur, mine[0][0], mine[-1][0], len(mine)])[0][0]
+            for d, v in mine:
+                self.sql("INSERT INTO tfai_fx_rate (currency, day, version_no, rate, request_id, retrieved_at) SELECT %s, %s, 1 + count(*), %s, %s, public.tfai_clock() "
+                         "FROM tfai_fx_rate WHERE currency = %s AND day = %s", [cur, d, v, q, cur, d])
+
     def accept_inbox(self):
         """The world of the tests that are about what follows: every file of the Inbox counts as accepted by the CPA. The
         acceptance itself (TFAI-DEC-R1C-001) has its own tests in tests/test_r1c_clients.py, with the functions as delivered."""

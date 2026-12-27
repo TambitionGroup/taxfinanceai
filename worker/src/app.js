@@ -11,6 +11,7 @@ import { frame, icon } from './look.js';
 import { handleMcp } from './mcp.js';
 import { sealer } from './sin.js';
 import { TODOIST_SECRET, calendarJob } from './todoist.js';
+import { fetchRates } from './rates.js';
 import { handleWeb, pageLang } from './web.js';
 import { escapeHtml } from './util.js';
 
@@ -49,6 +50,7 @@ function redirect(location, headers = new Headers()) {
 const jsonResponse = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
 // after these steps of the agent there may be new files of an Inbox
+const DAILY_HOUR = 10;  // UTC, one of the hours of the timer in wrangler.toml
 const NEWS_OF_AGENT = new Set(['agent_intake_progress']);
 const HEALTH_TTL_MS = 60_000;  // H-03: readiness only may be cached
 
@@ -73,6 +75,12 @@ export function createWorker(deps = {}) {
     if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(done);
     return done;
   };
+  // R-187: the exchange rates that a new statement or invoice needs, after the response; K3 says at once when none is missing
+  const rates = (ownEnv, ctx) => {
+    const done = fetchRates({ query: makeBackupQuery(ownEnv), binding: bindingOf(ownEnv), fetchImpl });
+    if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(done);
+    return done;
+  };
   function waker(ownEnv, ctx, origin) {
     let query;
     let woken = false;
@@ -88,6 +96,7 @@ export function createWorker(deps = {}) {
     // the notifications
     wake.desk = () => {
       notify(ownEnv, ctx, origin);
+      rates(ownEnv, ctx);
       return woken ? undefined : wake(null);
     };
     return wake;
@@ -241,7 +250,10 @@ export function createWorker(deps = {}) {
       const origin = workerEnv.PUBLIC_ORIGIN || new URL(request.url).origin;
       if (path.startsWith('/agent/v1/')) {
         const res = await handleAgent(request, workerEnv, { query: makeBackupQuery(workerEnv), origin });
-        if (res.status === 200 && NEWS_OF_AGENT.has(path.slice('/agent/v1/'.length))) notify(workerEnv, ctx, origin);
+        if (res.status === 200 && NEWS_OF_AGENT.has(path.slice('/agent/v1/'.length))) {
+          notify(workerEnv, ctx, origin);
+          rates(workerEnv, ctx);
+        }
         return res;
       }
       const env = withoutBackupSecret(workerEnv);
@@ -263,9 +275,11 @@ export function createWorker(deps = {}) {
       if (path === '/register' && request.method === 'POST') return register(request, env, ctx);
       return provider.fetch(request, env, ctx);
     },
-    // WP-11 (FU-61): once a day (wrangler.toml): the deadlines and reminders of every company, then the Todoist sync. The log
-    // lines go to the Owner's Drive as after any other change.
-    async scheduled(_event, workerEnv, ctx) {
+    // R-187: the timer (wrangler.toml) runs four times a day for the exchange rates. WP-11 (FU-61): its run at 10:00 UTC is the daily one: the
+    // deadlines and reminders of every company, then the Todoist sync. The log lines go to the Owner's Drive as after any other change.
+    async scheduled(event, workerEnv, ctx) {
+      await rates(workerEnv, ctx);
+      if (new Date(event.scheduledTime ?? now()).getUTCHours() !== DAILY_HOUR) return;
       const job = calendar(workerEnv);
       await job.tick();
       await job.sync('DAILY');

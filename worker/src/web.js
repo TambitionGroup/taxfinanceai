@@ -30,6 +30,7 @@ import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmList
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost } from './costs_view.js';
 import { gstHtml, gstPost } from './gst_view.js';
+import { ratesHtml, ratesPost } from './rates_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
 import { cpaPost } from './cpa_view.js';
 import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
@@ -95,6 +96,7 @@ function viewOf(path) {
     invoices: path.match(/^\/app\/c\/([^/]+)\/invoices$/),
     costs: path.match(/^\/app\/c\/([^/]+)\/costs$/),
     gst: path.match(/^\/app\/c\/([^/]+)\/gst$/),
+    rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
     registers: path.match(/^\/app\/c\/([^/]+)\/registers$/),
     cpa: path.match(/^\/app\/c\/([^/]+)\/cpa$/),
@@ -106,9 +108,9 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll' };
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices' };
 const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar']);
-const ONE_YEAR = new Set(['ledger', 'payroll', 'invoices', 'costs', 'gst', 'registers', 'cpa', 'workpapers']);
+const ONE_YEAR = new Set(['ledger', 'payroll', 'invoices', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
 const withYear = (body, y) => (y ? body.replace(/<input type="hidden" name="csrf" value="[^\x22]*">/g, (x) => `${x}<input type="hidden" name="page_year" value="${escapeHtml(y)}">`) : body);
@@ -468,6 +470,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     if (name === 'costs') return viewed('Office and vehicle', costsHtml(got('costs'), csrf, cid, { areas: got('areas')?.areas ?? [], client: ctx.client, y, years: a.years }));  // WP-17 (FU-51 to FU-54)
     if (name === 'gst') return viewed('GST/HST', gstHtml(got('gst'), csrf, cid));  // WP-18 (FU-55 to FU-59)
+    if (name === 'rates') return viewed('Exchange rates', ratesHtml(got('rates'), csrf, cid));  // next version, step 4 (OD-160)
     if (name === 'calendar') return viewed('Calendar', calendarHtml(got('calendar'), csrf, cid));  // WP-11 (FU-60 to FU-63)
     if (name === 'registers') return viewed('Registers', registersHtml(got('registers'), csrf, cid, registerQuery(url).q, note.typed ?? null, y));  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
     if (name === 'tasks') return viewed('AI tasks', tasksHtml(await tasksRead(url, cid, a.call), csrf, cid));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
@@ -734,6 +737,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (gst) {
       const r = await gstPost(gst[1], form, cid, { call });
       if (r) return show(at('gst'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 4: an own exchange rate; K3 decides which rate counts
+    const rate = path.match(/^\/app\/rates\/([a-z]+)$/);
+    if (rate) {
+      const r = await ratesPost(rate[1], form, cid, { call });
+      if (r) return show(at('rates'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // WP-15: one form of the Registers page; each is one K3 tool of the web channel, which decides
     const reg = path.match(/^\/app\/registers\/([a-z]+)$/);

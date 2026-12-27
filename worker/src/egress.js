@@ -9,8 +9,9 @@
 // WP-02 (FSD 1.0 FU-2 step 1): https://script.google.com, the wake-up POST to the agent's registered Apps Script web
 // app (intake.js; the URL is checked against WEBAPP_RE before the request).
 // WP-11 (FU-63): https://api.todoist.com, the tasks of the filing calendar (todoist.js, the only file that names it).
+// TFAI-DEC-NEXT-003 (R-187): https://www.bankofcanada.ca, the published exchange rates (rates.js): currencies and dates are asked, nothing else.
 export const EGRESS_ORIGINS = Object.freeze(['https://oauth2.googleapis.com', 'https://script.google.com', 'https://api.todoist.com',
-  'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com']);
+  'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com', 'https://www.bankofcanada.ca']);
 // Owner order of 2026-12-25: the push services of the browsers, whose address a device names itself (push.js): Chrome, Edge on Android,
 // Samsung Internet and Firefox above; Edge on Windows and Safari give each region its own host under one of these domains. A message to
 // them has no content. banking/sql/two_role_push.sql (tfai_push_address_ok) takes no other address from a device.
