@@ -355,6 +355,8 @@ def test_an_acceptance_of_a_person_before_the_review_goes_on_and_what_only_the_s
     src, rid = {}, {}
     for n, k in enumerate(("mark", "inbox", "system", "later", "rejected", "closed")):
         src[k], rid[k] = buy(w, f"Synthetic Supplier {k}", f"{30 + n}.00", "2025-03-01" if k == "closed" else f"2025-07-{10 + n}", number=f"{k}-1", gst=None, buyer=NAME)
+    web(w, "invoice_reconcile", fiscal_year=2025, side="EXPENSE")  # the check of the older version took them into its list
+    assert inst.sql("SELECT count(*) FROM tfai_supplier_document WHERE company_id = %s", [bk.cid]) == [(6,)]
     T = "2025-12-01T10:00:00+00:00"
     with psycopg.connect(inst.super_url(), autocommit=False) as c:
         c.execute("SET LOCAL session_replication_role = replica")

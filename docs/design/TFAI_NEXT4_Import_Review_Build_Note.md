@@ -46,7 +46,7 @@ An acceptance that a person gave before this version goes on under that person a
 - accepted in the Inbox, by a person, before the file was registered;
 - accepted with the closing of the fiscal year, for an invoice that stood in the figures of a year that is closed. Such a year takes no review and keeps its amounts.
 
-The stored data tell a person from the system: a decision of the Inbox has its person, a file that the system had only registered has none. An invoice without such an acceptance waits for its review. It is listed there, it is counted as "not reviewed yet", and it stands in no figure before that. An AI does not replace a carried acceptance by a new reading. The next decision of a person takes its place.
+The stored data tell a person from the system: a decision of the Inbox has its person, a file that the system had only registered has none. An invoice without such an acceptance waits for its review, and so does an accepted file that was read but not yet taken into the list of the invoices. It is listed there, it is counted as "not reviewed yet", and it stands in no figure before that. An AI does not replace a carried acceptance by a new reading. The next decision of a person takes its place.
 
 ## 4. Import of a whole year
 
