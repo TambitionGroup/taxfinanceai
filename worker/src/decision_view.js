@@ -24,7 +24,7 @@ export function decisionRefusal(r) {
 
 const json = (v) => `<pre>${e(JSON.stringify(v ?? null, null, 2))}</pre>`;
 
-const TITLES = { todo_add: 'New to-do', todo_close: 'Closing a to-do', fx_rate_set: 'Own exchange rate', line_answer: 'What bank lines are for' };  // where the name of the tool is no heading
+const TITLES = { todo_add: 'New to-do', todo_close: 'Closing a to-do', fx_rate_set: 'Own exchange rate', line_answer: 'What bank lines are for', letter_text_set: 'Text of a letter' };  // where the name of the tool is no heading
 const toolText = (t) => TITLES[t] ?? words(String(t).toUpperCase());
 
 // R-044: the decisions stand in four groups, each with the way to the page it comes from. The first name that fits counts.
@@ -37,7 +37,7 @@ const GROUPS = [
   [/^register_/, 'Figures', 'registers', 'Registers'],
   [/^fx_/, 'Figures', 'rates', 'Exchange rates'],
   [/^gst_/, 'Tax', 'gst', 'GST/HST'],
-  [/^(coa_|chart_|cpa_|workpaper_|tax_|year_)/, 'Tax', 'cpa', 'CPA area'],
+  [/^(coa_|chart_|cpa_|workpaper_|tax_|year_|paper_|letter_)/, 'Tax', 'cpa', 'CPA area'],
   [/^inbox_/, 'Documents', 'inbox', 'Inbox'],
   [/^(expected_|source_|extraction_|reference_|manual_)/, 'Documents', 'processed', 'Processed'],
   [/^todo_/, 'Company data', 'confirm#todos', 'Confirmation'],
@@ -61,7 +61,7 @@ function pageOf(d, cid, years) {
 // here: the register words are only for the registers, and a field that means something else in one tool is named for that tool.
 const NAMES = { account: 'Ledger account', account_code: 'Ledger account', account_id: 'Account', account_kind: 'Account kind', accounts: 'Ledger accounts', act: 'Action', action: 'Action', active: 'Active',
   activity: 'Activity', address: 'Address', adjustment_id: 'Adjustment', area_id: 'Office area', cipher: 'Encrypted number', match_id: 'Matched item', after_cents: 'Cents a kilometre after 5,000 km', all: 'All files', amount: 'Amount', answer: 'Answer', answers: 'Answers', areas: 'Rooms',
-  associated_sales: 'Sales of associated companies', benefit: 'Taxable benefit', bonus: 'Bonus', bonus_f5: 'Deduction on the bonus', business_area: 'Business area', category: 'Category', checklist_sha256: 'Checklist',
+  associated_sales: 'Sales of associated companies', benefit: 'Taxable benefit', body: 'Text', bonus: 'Bonus', bonus_f5: 'Deduction on the bonus', business_area: 'Business area', category: 'Category', checklist_sha256: 'Checklist',
   class: 'Class', code: 'Code', columns: 'Columns of the file', contains: 'Description contains', cost: 'Whose cost', cpp: 'CPP', cpp2: 'CPP2', cpp_months: 'CPP months', cpp_reason: 'Reason for CPP', currency: 'Currency',
   date: 'Date', date_format: 'Date format', day: 'Day', deadline_id: 'Deadline', decision: 'Decision', dental_code: 'Dental benefit code', description: 'Description', detail: 'Details', direction: 'Direction',
   distance: 'Distance', document_id: 'Document', document_kind: 'Kind of document', done: 'Done', effective_from: 'From', ei: 'EI', ei_reason: 'Reason for EI', employee_code: 'Employee', employee_id: 'Employee', employer_cpp: 'CPP of the employer',
@@ -73,7 +73,7 @@ const NAMES = { account: 'Ledger account', account_code: 'Ledger account', accou
   method: 'Method', month: 'Month', month_limit: 'Hours of use a month', months: 'Months', name: 'Name', names: 'Names on the bills', net: 'Net pay', next_number: 'Next number of the series', not_excluded: 'Not an excluded business', note: 'Note',
   ontario_90: 'At least 90% of the driving in Ontario', opening_km: 'Business kilometres before the first report', origin_item_id: 'Open item', other_account: 'Other account', outside: 'Prepared elsewhere', overtime: 'Overtime hours',
   overtime_rule: 'Overtime rule', owner: 'Owner of the vehicle', pack: 'Rate pack', parent_id: 'Account above', part: 'Reports', pay_basis: 'Pay basis', payer: 'Paid by', pensionable: 'Pensionable earnings', percent: 'Business share, percent', period_date: 'A day of the period',
-  period_end: 'Year or period to', period_id: 'Period', place: 'Place of the CPA entry', purpose: 'Purpose', question: 'Question', rate: 'Rate', rate_date: 'Day of the rate', read_on: 'Read on', reason: 'Reason', reason_class: 'Kind of reason', reason_code: 'Reason of the change', record_id: 'Reading of the report',
+  period_end: 'Year or period to', period_id: 'Period', place: 'Place of the CPA entry', purpose: 'Purpose', question: 'Question', rate: 'Rate', rate_date: 'Day of the rate', read_on: 'Read on', reason: 'Reason', reason_class: 'Kind of reason', reason_code: 'Reason of the change', record_id: 'Reading of the report', reference: 'What it rests on',
   regular: 'Regular hours', relation: 'Relation', remind_days: 'Days of notice', remitter: 'CRA remitter type', rent: 'Rent', report_id: 'Export', request_id: 'Request', revision: 'Revision', rows: 'Rows', rules: 'Rules',
   shareholder_account: 'Shareholder account', side: 'Side', size: 'Area', slot_start: 'Expected from', source: 'Source', source_id: 'Document', source_url: 'Source page', start_date: 'Started on', stated_percent: 'Business share as stated, percent',
   statement_id: 'Statement', subject: 'About', target: 'Matched with', target_entry_key: 'Ledger entry', tax: 'Income tax', tax_account: 'GST/HST account', td1_federal: 'TD1 federal amount', td1_ontario: 'TD1 Ontario amount',
@@ -90,6 +90,7 @@ const TOOL_NAMES = {
   inbox_decide: { reason: 'Note' },
   invoice_answer: { code: 'Question code', period_end: 'Year to' },
   invoice_settings_set: { kinds: 'Account kinds', names: 'Other names of the company' },
+  letter_text_set: { code: 'Letter' },
   mileage_record: { rows: 'Trips', from: 'From', to: 'To', act: 'Activity' },
   office_set: { kinds: 'Own share for one cost' },
   reconciliation_rules_set: { rate: 'Exchange rate' },

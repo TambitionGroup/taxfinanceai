@@ -112,8 +112,11 @@ BEGIN
       'uncovered', (SELECT coalesce(jsonb_agg(u), '[]'::jsonb) FROM public.tfai_paper_uncovered(p_company, per, x, v_list) u),
       'answered', (SELECT coalesce(jsonb_agg(jsonb_build_object('account', w.code, 'reason', w.reason, 'by', public.tfai_person_name(w.by_id), 'at', w.at) ORDER BY w.code), '[]'::jsonb)
         FROM (SELECT DISTINCT ON (lower(e.code)) e.* FROM public.tfai_paper_event e WHERE e.company_id = p_company AND e.period_id = per.id AND e.kind = 'ACCOUNT' ORDER BY lower(e.code), e.seq DESC) w WHERE w.state = 'NOT_NEEDED'),
-      'ai', CASE WHEN v_ai.at IS NOT NULL THEN jsonb_build_object('at', v_ai.at, 'current', v_ai.facts_sha256 = public.tfai_paper_facts_sha(v_facts)) END, 'firm', x -> 'firm', 'blocked', (public.tfai_desk_home(p_company)).code))
-    || CASE WHEN v_client THEN '{}'::jsonb ELSE jsonb_build_object('facts', v_facts, 'letters', (SELECT jsonb_agg(jsonb_build_object('code', c.code, 'title', c.title, 'paper', c.paper, 'places', to_jsonb(c.places), 'body', coalesce(t.body, public.tfai_letter_standard(c.code)), 'standard', t.body IS NULL,
+      'ai', CASE WHEN v_ai.at IS NOT NULL THEN jsonb_build_object('at', v_ai.at, 'current', v_ai.facts_sha256 = public.tfai_paper_facts_sha(v_facts)) END, 'firm', x -> 'firm', 'blocked', (public.tfai_desk_home(p_company)).code,
+      'entries', (SELECT coalesce(jsonb_agg(public.tfai_cpa_adjustment_json(a) - '{period,value_ids,workpaper}'::text[] || jsonb_build_object('no', n.no) ORDER BY n.no), '[]'::jsonb)
+        FROM public.tfai_cpa_adjustment a JOIN public.tfai_adjustment_numbers(p_company, per.id) n ON n.id = a.id WHERE a.company_id = p_company AND a.period_id = per.id)))
+    || CASE WHEN v_client THEN '{}'::jsonb ELSE jsonb_build_object('chart', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('account', m.account_code, 'name', nullif(m.account_name, m.account_code), 'type', m.account_type, 'gifi', m.gifi_code, 'basis', m.gifi_basis)) ORDER BY m.line_no), '[]'::jsonb)
+         FROM public.tfai_coa_map(p_company) m WHERE m.active), 'facts', v_facts, 'letters', (SELECT jsonb_agg(jsonb_build_object('code', c.code, 'title', c.title, 'paper', c.paper, 'places', to_jsonb(c.places), 'body', coalesce(t.body, public.tfai_letter_standard(c.code)), 'standard', t.body IS NULL,
          'version', coalesce(t.version_no, 0)) ORDER BY c.n) FROM public.tfai_letter_codes() c LEFT JOIN LATERAL (SELECT q.body, q.version_no FROM public.tfai_letter_text q WHERE q.company_id = p_company AND q.code = c.code ORDER BY q.version_no DESC LIMIT 1) t ON true)) END;
 END
 $fn$;
@@ -436,6 +439,84 @@ BEGIN
 END
 $fn$;
 
+-- R-101: an entry of the CPA that a person types in, with a reference to what it rests on. The same entry again changes nothing
+CREATE FUNCTION public.tfai_cpa_adjustment_enter_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+  a public.tfai_cpa_adjustment;
+  per public.tfai_fiscal_period;
+  c public.tfai_ledger_change_request;
+  v_kind text := p ->> 'kind';
+  v_date date := public.tfai_iso_date(p ->> 'entry_date');
+  v_ref text;
+  v_desc text;
+  v_why text;
+  v_src uuid;
+  v_filed jsonb;
+  v_lines jsonb := '[]';
+  v_amt bigint;
+  v_dr bigint;
+  v_cr bigint;
+  v_sum bigint := 0;
+  l jsonb;
+  n int := 0;
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  IF v_kind IS NULL OR v_kind NOT IN ('BOOK', 'TAX_ONLY') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "kind", "allowed": ["BOOK", "TAX_ONLY"]}'); END IF;
+  IF v_date IS NULL THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "entry_date"}'); END IF;
+  v_ref := public.tfai_note_text(p, 'reference', 120);
+  IF length(v_ref) < 2 THEN PERFORM public.tfai_refuse('E-INPUT-TEXT', '{"field": "reference", "min": 2, "max": 120}'); END IF;
+  v_desc := public.tfai_note_text(p, 'description', 400);
+  v_why := public.tfai_change_reason(p, true);
+  IF nullif(p -> 'evidence_source_id', 'null'::jsonb) IS NOT NULL THEN
+    SELECT x.id INTO v_src FROM public.tfai_source_record x WHERE x.company_id = p_company AND x.id = public.tfai_uuid(p ->> 'evidence_source_id');
+    IF v_src IS NULL THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "evidence_source_id"}'); END IF;
+  END IF;
+  per := public.tfai_fiscal_period_at(p_company, v_date);
+  IF per.id IS NULL THEN RAISE EXCEPTION 'E-PERIOD-NONE' USING ERRCODE = 'TFA01', DETAIL = jsonb_build_object('field', 'entry_date', 'date', v_date)::text; END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('tfai_cpa_adjustment:' || p_company));  -- one entry of the CPA at a time
+  PERFORM public.tfai_year_closed(p_company, per);
+  v_filed := public.tfai_filed_of(p_company, ARRAY[v_date]);
+  IF v_filed ? 'filed' AND v_why IS NULL THEN PERFORM public.tfai_reason_needed(v_filed); END IF;
+  IF v_kind = 'BOOK' THEN
+    IF jsonb_typeof(p -> 'lines') IS DISTINCT FROM 'array' OR jsonb_array_length(p -> 'lines') NOT BETWEEN 2 AND 50 THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "lines", "min": 2, "max": 50}'); END IF;
+    FOR l IN SELECT x FROM jsonb_array_elements(p -> 'lines') x LOOP
+      n := n + 1;
+      IF jsonb_typeof(l) <> 'object' OR length(btrim(coalesce(l ->> 'account', ''))) NOT BETWEEN 1 AND 120 THEN PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'account', 'row', n)); END IF;
+      BEGIN
+        v_dr := CASE WHEN btrim(coalesce(l ->> 'debit', '')) = '' THEN 0 ELSE public.tfai_parse_minor(l ->> 'debit', 'CAD') END;
+        v_cr := CASE WHEN btrim(coalesce(l ->> 'credit', '')) = '' THEN 0 ELSE public.tfai_parse_minor(l ->> 'credit', 'CAD') END;
+      EXCEPTION WHEN sqlstate 'TFA01' THEN
+        v_dr := NULL;
+      END;
+      IF v_dr IS NULL OR v_dr < 0 OR v_cr < 0 OR (v_dr > 0) = (v_cr > 0) THEN PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'lines', 'row', n)); END IF;
+      v_lines := v_lines || jsonb_build_array(jsonb_build_object('account', btrim(l ->> 'account'), 'debit_minor', v_dr, 'credit_minor', v_cr));
+      v_sum := v_sum + v_dr - v_cr;
+    END LOOP;
+    IF v_sum <> 0 THEN PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', 'lines', 'rule', 'BALANCED', 'difference', v_sum)); END IF;
+  ELSE
+    BEGIN
+      v_amt := public.tfai_parse_minor(p ->> 'amount', 'CAD');
+    EXCEPTION WHEN sqlstate 'TFA01' THEN
+      v_amt := NULL;
+    END;
+    IF v_amt IS NULL OR v_amt = 0 THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "amount"}'); END IF;
+  END IF;
+  SELECT x.* INTO a FROM public.tfai_cpa_adjustment x WHERE x.company_id = p_company AND x.record_id IS NULL AND x.kind = v_kind AND x.entry_date = v_date AND x.reference = v_ref AND x.description = v_desc
+     AND x.lines IS NOT DISTINCT FROM CASE WHEN v_kind = 'BOOK' THEN v_lines END AND x.amount_minor IS NOT DISTINCT FROM v_amt AND public.tfai_cpa_adjustment_state_of(x) <> 'WITHDRAWN' ORDER BY x.created_at LIMIT 1;
+  IF a.id IS NOT NULL THEN RETURN public.tfai_cpa_adjustment_json(a) || jsonb_build_object('outcome', 'UNCHANGED') || v_filed; END IF;
+  IF v_kind = 'BOOK' THEN c := public.tfai_ledger_change_create(p_company, p_user, 'CPA_ADJUSTMENT', NULL, NULL, v_date, 'CAD', v_lines, left('CPA adjustment ' || v_ref || ': ' || v_desc, 400)); END IF;
+  INSERT INTO public.tfai_cpa_adjustment (company_id, id, period_id, record_id, source_id, locator, kind, entry_date, currency, lines, amount_minor, description, value_ids, change_request_id, workpaper_id, reference, created_by_id, created_at)
+  VALUES (p_company, gen_random_uuid(), per.id, NULL, v_src, 'hand_' || (SELECT count(*) + 1 FROM public.tfai_cpa_adjustment x WHERE x.company_id = p_company AND x.record_id IS NULL), v_kind, v_date, 'CAD',
+          CASE WHEN v_kind = 'BOOK' THEN v_lines END, v_amt, v_desc, '{}', c.id, NULL, v_ref, p_user, public.tfai_clock()) RETURNING * INTO a;
+  INSERT INTO public.tfai_cpa_adjustment_state (company_id, adjustment_id, version_no, state, set_by_id, set_at) VALUES (p_company, a.id, 1, 'IDENTIFIED', p_user, public.tfai_clock());
+  PERFORM public.tfai_audit(p_company, p_user, 'CPA_ADJUSTMENT_RECORDED', 'cpa_adjustment:' || a.id, jsonb_strip_nulls(jsonb_build_object('kind', v_kind, 'locator', a.locator, 'period', per.label, 'request_id', c.id, 'reason', v_why)));
+  RETURN public.tfai_cpa_adjustment_json(a) || jsonb_build_object('outcome', 'RECORDED') || v_filed;
+END
+$fn$;
+
 DO $do$
 DECLARE
   x text[];
@@ -541,6 +622,33 @@ $a$      ('PAPER_LIST_PROPOSED', 'EVENT', true, 'The list of the CPA papers of f
       ('LETTER_TEXT_SET', 'EVENT', true, 'The text of the letter ' || coalesce(d ->> 'name', '') || CASE WHEN d ->> 'standard' = 'true' THEN ' is the standard text again.' ELSE ' was changed, version ' || coalesce(d ->> 'version', '') || '.' END),
       ('TAX_DIFFERENCES_EXPLAINED', 'EVENT', true, 'Comparison with the filed return, fiscal year ' || coalesce(d ->> 'year', '') || ': the reason of ' || coalesce(d ->> 'items', '0') || CASE WHEN d ? 'reason_code' THEN ' lines was recorded.' ELSE ' lines was taken back.' END),
       ('LINES_CONFIRMED', 'EVENT', true, $a$],
+    ['public.tfai_cpa_adjustment_json(public.tfai_cpa_adjustment)',
+$a$    'description', nullif(a.description, ''),
+$a$,
+$a$    'description', nullif(a.description, ''), 'reference', a.reference,
+$a$],
+    ['public.tfai_cpa_adjustment_state_of(public.tfai_cpa_adjustment)',
+$a$              ELSE w.state END
+$a$,
+$a$              WHEN a.record_id IS NULL THEN 'IN_TAX_WORKPAPER'  -- typed in: it stands in Schedule 1
+              ELSE w.state END
+$a$],
+    ['public.tfai_cpa_adjustment_withdraw_do(uuid,bigint,jsonb)',
+$a$  IF v_state NOT IN ('IDENTIFIED', 'REQUEST_CANCELLED') THEN
+$a$,
+$a$  IF v_state NOT IN ('IDENTIFIED', 'REQUEST_CANCELLED') AND NOT (v_state = 'IN_TAX_WORKPAPER' AND a.record_id IS NULL) THEN
+$a$],
+    ['public.tfai_tool_cpa_adjustment_record(jsonb)',
+$a$  IF v_action NOT IN ('RECORD', 'WITHDRAW', 'DECLARE_NONE') THEN
+$a$,
+$a$  IF v_action NOT IN ('RECORD', 'ENTER', 'WITHDRAW', 'DECLARE_NONE') THEN
+$a$],
+    ['public.tfai_tool_cpa_adjustment_record(jsonb)',
+$a$  IF v_action = 'WITHDRAW' THEN  -- R1B-REV-009
+$a$,
+$a$  IF v_action = 'ENTER' THEN RETURN public.tfai_cpa_adjustment_enter_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END IF;
+  IF v_action = 'WITHDRAW' THEN  -- R1B-REV-009
+$a$],
     ['public.tfai_tax_rates()',
 $a$completing-t5-slip.html'))$a$,
 $a$completing-t5-slip.html'),
@@ -643,6 +751,9 @@ $a$('RDTOH_YEAR', 'The dividend refund rests on the confirmed RDTOH at the start
 $a$    ('DIVIDEND_OPEN', 'A dividend is not final and is not counted.'),$a$,
 $a$    ('LOSS_BACK_ABOVE', 'More is carried back to earlier years than the loss of this year. The amount above it is not used.'), ('OPENING_SHEET', 'The opening balance sheet of the first year is not known from the ledger. The CPA enters Schedule 101.'),
     ('DIVIDEND_OPEN', 'A dividend is not final and is not counted.'),$a$],
+    ['public.tfai_report_t2_draft(uuid, integer, public.tfai_fiscal_period)',
+$a$WHEN 'next_tax' THEN 'Tax expected for the next year' ELSE 'Note'$a$,
+$a$WHEN 'next_tax' THEN 'Tax expected for the next year' WHEN 'loss_back_1' THEN 'Loss carried back to the first year before' WHEN 'loss_back_2' THEN 'Loss carried back to the second year before' WHEN 'loss_back_3' THEN 'Loss carried back to the third year before' ELSE 'Note'$a$],
     ['public.tfai_register_fields()',
 $a$('TAX_YEAR', 15, 'next_tax', 'MONEY', false), $a$,
 $a$('TAX_YEAR', 15, 'next_tax', 'MONEY', false), ('TAX_YEAR', 16, 'loss_back_1', 'MONEY', false), ('TAX_YEAR', 17, 'loss_back_2', 'MONEY', false), ('TAX_YEAR', 18, 'loss_back_3', 'MONEY', false), $a$],
@@ -752,6 +863,7 @@ VALUES ('paper_list', 'tfai_tool_paper_list', true, 'DENY_PAPER_LIST', NULL, NUL
        ('tax_difference_explain', 'tfai_tool_tax_difference_explain', true, 'DENY_TAX_DIFFERENCE_EXPLAIN', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{fiscal_year,period_end,lines,reason,output_id}', '{"fiscal_year": {"type": "integer"}, "lines": {"items": {"type": "string"}, "type": "array"}}', 'NO', 'CPA_FIRST',
         'Give the reason of lines that differ from the filed return (lines as form and code, for example T2 360): ADJUSTMENT_MISSING, OTHER_ANSWER, ERROR_FILED or ERROR_SYSTEM, with output_id of the paper of that year that proves it; an empty reason takes it back. Only the entry of the CPA or the owner in the web app counts.');
 INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES ('letter_text_set', 'tfai_decision_subject_letter_text', 'NEXT-5-PAPERS');
+UPDATE public.tfai_tool SET params = params || '{entry_date,description,reference,lines,amount}'::text[], types = types || '{"lines": {"items": {"type": "object"}, "type": "array"}}', description = description || ' action ENTER: an entry typed in by hand, with kind, entry_date, reference (what it rests on, for example a notice of the CRA) and description; BOOK with lines (account, debit or credit), TAX_ONLY with amount; evidence_source_id names the document.' WHERE name = 'cpa_adjustment_record';
 
 SET LOCAL ROLE tfai_svc;  -- the functions belong to it: only the owner takes rights away
 REVOKE ALL ON FUNCTION
@@ -830,6 +942,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_paper_make_do(uuid, bigint, jsonb),
   public.tfai_tax_compare_do(uuid, bigint, jsonb),
   public.tfai_tax_difference_explain_do(uuid, bigint, jsonb),
+  public.tfai_cpa_adjustment_enter_do(uuid, bigint, jsonb),
   public.tfai_tool_paper_list(jsonb),
   public.tfai_tool_paper_propose(jsonb),
   public.tfai_tool_paper_choose(jsonb),
@@ -847,6 +960,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_paper_make_do(uuid, bigint, jsonb),
   public.tfai_tax_compare_do(uuid, bigint, jsonb),
   public.tfai_tax_difference_explain_do(uuid, bigint, jsonb),
+  public.tfai_cpa_adjustment_enter_do(uuid, bigint, jsonb),
   public.tfai_tool_paper_list(jsonb),
   public.tfai_tool_paper_propose(jsonb),
   public.tfai_tool_paper_choose(jsonb),

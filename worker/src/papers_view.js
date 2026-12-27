@@ -1,4 +1,5 @@
-// The CPA area (one page; next version). The working papers part (Owner order of 2026-12-25): two buttons, one for the reports of the company, which are not for the tax
+// The CPA area, one page (next version, design section 5): the papers of the year, its review and its return (cpa_papers_view.js,
+// cpa_year_view.js, cpa_view.js) are put together here. The working papers part (Owner order of 2026-12-25): two buttons, one for the reports of the company, which are not for the tax
 // return, and one for the tax forms. Each writes its files for one fiscal year to Google Drive; an earlier version stays.
 // Below: the files, the comparison with the CPA's return and the letters of the CRA, and the working papers with their lines.
 // Under the letters of the CRA stands the lock of the year. K3 decides and calculates; the page only forwards. Nothing is filed.
@@ -6,7 +7,9 @@ import { escapeHtml as e } from './util.js';
 import { icon, poll, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
 import { checkHtml, checkRefusal } from './check_view.js';
+import { codesHtml, entriesHtml, setHtml, setRefusal } from './cpa_papers_view.js';
 import { BLOCKED, cpaHtml } from './cpa_view.js';
+import { comparedHtml, findingsHtml, noticeHtml, reviewHtml, YEAR_STAGE } from './cpa_year_view.js';
 import { openLink } from './files_view.js';
 import { text } from './invoice_view.js';
 import { yearFields, yearName, yearOf } from './years.js';
@@ -48,18 +51,37 @@ export function lockHtml(y, ctx, of) {
     + `${past}</section>`;
 }
 
-// r: { list: workpaper_list, tax: tax_worksheets, out: output_list of the year, check: check_list of the year, lock: year_lock_list of the year }; y: the fiscal year of the page
-export function papersHtml(r, papers, csrf, cid, { owner, y }) {
-  const { tax, out, check, lock } = r;
+// the parts of the page, in their order, as links at its top
+const JUMP = [['set', 'Papers for the CPA'], ['uncovered', 'Accounts without a paper'], ['schedules', 'Schedules of the T2'], ['codes', 'CRA codes of the accounts'], ['entries', 'Adjusting entries of the CPA'], ['review', 'Review of the year'], ['package', 'Package for the CPA'], ['figures', 'Figures of the T2 draft'],
+  ['compared', 'Compare with the filed return'], ['notice', 'Adjust after a CRA notice'], ['lock', 'Lock of the year']];
+// r: { tax: tax_worksheets, out: output_list of the year, check: check_list of the year, lock: year_lock_list of the year, set: paper_list, compare: tax_compare, review: year_review };
+// y: the fiscal year of the page; typed, refusal: what a refused form of this page held, and its answer
+export function papersHtml(r, papers, csrf, cid, { owner, y, typed, refusal }) {
+  const { tax, out, check, lock, set, compare, review } = r;
   const cpa = cpaHtml(tax, csrf, cid, y);
   if (cpa.body !== undefined) return cpa;  // refused, or no fiscal year yet
   const ctx = `${hidden('csrf', csrf)}${hidden('company_id', cid)}${yearFields(y)}`;
+  const stage = set?.ok ? set.stage : review?.stage;
+  const at = { at: `/app/c/${e(cid)}`, head: ctx, y, client: !owner, open: stage === 'OPEN', closed: stage === 'CLOSED', typed, refusal };
+  const refused = (x) => (x && !x.ok ? `<section class="panel"><p>${e(setRefusal(x))}</p></section>` : '');
+  const kept = new Set([...(set?.ok ? set.papers : []).map((p) => p.code), 'FREE_PAPER']);  // these stand in the list of papers above
+  const reports = out?.ok ? { ...out, reports: out.reports.filter((k) => !kept.has(k.report)) } : null;
   const part = (k) => `<section class="panel"><h2 id="${k.toLowerCase()}">${PART[k].title}</h2><p>${PART[k].says}</p><form method="post" action="/app/papers/generate">${ctx}${hidden('part', k)}`
-    + `<p><button>${icon('play')}${PART[k].button}</button></p></form>${out?.ok ? filesHtml(out, k) : ''}</section>`;
-  const stop = out?.blocked ? `<p class="notice warn">${e(BLOCKED[out.blocked] ?? checkRefusal({ code: out.blocked }))}</p>` : '';
-  const wait = out?.ok && out.versions.some((v) => v.state === 'REQUESTED') ? poll(`/app/c/${cid}/cpa`) : '';
-  return { status: 200, body: `${wait}${cpa.top}${stop}${part('REPORTS')}${part('TAX')}<p class="hint">Both are also copied to the Inbox of the client, into the folder ${data('99-From-CPA')}. That folder is never read as an Inbox.</p>`
-    + `${checkHtml('cra', check, csrf, cid, { y, owner })}${lockHtml(lock?.ok ? lock.years.find((x) => x.period_end === y.end) : null, ctx, y)}${cpa.figures}<h2 id="papers">Working papers with their lines</h2>${papers}` };
+    + `<p><button>${icon('play')}${PART[k].button}</button></p></form>${reports ? filesHtml(reports, k) : ''}</section>`;
+  const stop = out?.blocked && !set?.ok ? `<p class="notice warn">${e(BLOCKED[out.blocked] ?? checkRefusal({ code: out.blocked }))}</p>` : '';
+  const writes = (out?.ok && out.versions.some((v) => v.state === 'REQUESTED')) || (set?.ok && set.papers.some((p) => p.output?.state === 'REQUESTED'));
+  const wait = writes ? poll(`/app/c/${cid}/cpa`) : '';
+  const filed = !!review?.filed || ['FILED', 'CLOSED'].includes(stage);
+  const sources = [...new Set((compare?.notice?.lines ?? []).map((x) => x.source_id).filter(Boolean))];
+  const parts = {
+    set: set?.ok ? setHtml(at, set) : refused(set), codes: set?.ok ? codesHtml(at, set) : '', entries: set?.ok ? entriesHtml(at, set, { filed: stage === 'FILED', sources }) : '', review: review?.ok ? reviewHtml(at, review) : refused(review),
+    compared: compare?.ok ? comparedHtml(at, compare) : refused(compare), notice: compare?.ok ? noticeHtml(at, compare.notice) : '', findings: compare?.ok && filed ? findingsHtml(at, compare.findings) : '',
+  };
+  const lockPart = lockHtml(lock?.ok ? lock.years.find((x) => x.period_end === y.end) : null, ctx, y);
+  const body = `${cpa.missing}${parts.set}${parts.codes}${parts.entries}${parts.review}${cpa.pack}${stop}${part('REPORTS')}${part('TAX')}<p class="hint">Both are also copied to the Inbox of the client, into the folder ${data('99-From-CPA')}. That folder is never read as an Inbox.</p>`
+    + `${cpa.figures}${parts.compared}${parts.notice}${parts.findings}${checkHtml('cra', check, csrf, cid, { y, owner })}${lockPart}<h2 id="papers">Working papers with their lines</h2>${papers}`;
+  const jump = `<nav class="row" aria-label="Parts of this page">${JUMP.filter(([id]) => body.includes(`id="${id}"`)).map(([id, says]) => `<a href="#${id}">${says}</a>`).join(' ')}</nav>`;
+  return { status: 200, body: `${wait}<p><strong>${yearName(y)}</strong> <span class="state">${YEAR_STAGE[stage] ?? cpa.state}</span></p><p><strong>Draft for the CPA. Nothing is filed.</strong></p>${jump}${body}` };
 }
 
 // deps: { call(tool, input) } -> { view, text, ok }

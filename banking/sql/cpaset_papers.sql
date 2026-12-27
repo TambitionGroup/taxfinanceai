@@ -631,7 +631,7 @@ LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
   WITH a AS MATERIALIZED (SELECT r ->> 'account' AS account, r ->> 'name' AS name FROM jsonb_array_elements(x -> 'accounts') r),
-  e AS MATERIALIZED (SELECT j.id, j.locator, j.description, j.entry_date, j.lines, n.no, public.tfai_adjustment_place(p_company, j, public.tfai_year_tb(p_company, per)) ->> 'place' AS place
+  e AS MATERIALIZED (SELECT j.id, coalesce(j.reference, j.locator) AS locator, j.description, j.entry_date, j.lines, n.no, public.tfai_adjustment_place(p_company, j, public.tfai_year_tb(p_company, per)) ->> 'place' AS place
                        FROM public.tfai_cpa_adjustment j JOIN public.tfai_adjustment_numbers(p_company, per.id) n ON n.id = j.id WHERE j.company_id = p_company AND j.period_id = per.id AND j.kind = 'BOOK')
   SELECT coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'no', e.no, 'day', e.entry_date, 'locator', coalesce(e.locator, ''), 'description', coalesce(e.description, ''), 'place', e.place, 'reclass', concat_ws(' ', e.locator, e.description) ~* '\m(rje|reclass)',
            'lines', (SELECT jsonb_agg(jsonb_build_object('account', coalesce((SELECT a.account FROM a WHERE lower(a.account) = lower(btrim(l ->> 'account')) LIMIT 1), (SELECT a.account FROM a WHERE lower(a.name) = lower(btrim(l ->> 'account')) LIMIT 1), btrim(l ->> 'account')),

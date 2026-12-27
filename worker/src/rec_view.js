@@ -17,7 +17,7 @@ const CODE = { NOT_IN_LEDGER: 'No entry in the ledger', NO_DOCUMENT: 'No documen
   PAYROLL_TOTAL: 'Another total for the year', NOT_READ: 'The file is not read yet', NOT_ENTERED: 'Read, but not entered', MAIL_NEW: 'Not taken over yet', MAIL_FAILED: 'It could not be taken over', MAIL_ASKED: 'Waits for a new attempt', NOT_REVIEWED: 'Not reviewed yet', AGREES: 'Agrees' };
 const REASON = { ADJUSTING_ENTRY: 'Adjusting entry of the CPA', AFTER_YEAR_END: 'Paid or booked after the end of the year', RATE_ACCEPTED: 'The other exchange rate is accepted', NO_DOCUMENT: 'There is no document', BOOKED_ELSEWHERE: 'Booked in another entry', OTHER: 'Another reason' };
 // what keeps the year from being reconciled: the text, the page on which it is done, and the word of the link
-const OPEN = { INBOX_WAITING: ['Files wait in the Inbox', 'inbox'], READING_WAITING: ['Readings wait for a confirmation', 'confirm'], INVOICES_WAITING: ['Invoices wait for the review', 'review'], STATEMENT_OPEN: ['A statement is not in order', 'bookkeeping'],
+export const OPEN = { INBOX_WAITING: ['Files wait in the Inbox', 'inbox'], READING_WAITING: ['Readings wait for a confirmation', 'confirm'], INVOICES_WAITING: ['Invoices wait for the review', 'review'], STATEMENT_OPEN: ['A statement is not in order', 'bookkeeping'],
   LINES_UNCONFIRMED: ['Bank and card lines wait for the confirmation', 'bookkeeping'], OFFICE_AREAS_WAITING: ['The area of the office waits for a confirmation', 'costs'], COST_ITEMS_WAITING: ['Costs of home and vehicle wait for the review', 'costs'], TIMESHEET_WAITING: ['Timesheets wait for the review', 'payroll'],
   DECISION_WAITING: ['Decisions wait for an answer', 'decisions'], REPORT_STOPPED: ['A check stopped a report of the ledger', 'import'], EARLY_ROWS: ['Entries of the ledger lie before the first fiscal year', 'import'], NO_LEDGER: ['No general ledger of this year has been read', 'import'],
   BANK_ACCOUNT_NOT_LINKED: ['A bank account has no account in the ledger', '#accounts'], RATE_MISSING: ['An exchange rate is missing', 'rates'] };
@@ -75,7 +75,7 @@ const kindHtml = (ctx, x) => {
 };
 
 // one difference: a line of the table, and under it the other places in which the same thing shows
-function itemHtml(ctx, x, pick) {
+export function itemHtml(ctx, x, pick) {
   const mark = x.mark ? ` <span class="state">${MARK[x.mark] ?? ''}</span>` : '';
   const parts = (x.parts ?? []).map((p) => `<li><span>${SOURCE[p.source] ?? ''}</span>: <span>${CODE[p.code] ?? ''}</span> ${data(p.text ?? '')} ${amt(p.difference, ctx.currency)}</li>`).join('');
   const text = [x.text, x.number].filter(Boolean).join(' ');

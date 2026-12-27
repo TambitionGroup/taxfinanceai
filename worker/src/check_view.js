@@ -30,7 +30,7 @@ const GAP = {
   'E-LEDGER-UNDESIGNATED': 'The ledger of the company is not chosen yet', 'E-LEDGER-PENDING': 'The choice of the ledger waits for confirmation', 'E-LEDGER-BALANCE': 'The balances of the ledger report do not add up', 'E-CURRENCY': 'The currency differs', 'E-CURRENCY-MIX': 'Several currencies in one account',
 };
 const HOURS = { regular: 'Regular hours', overtime: 'Overtime', holiday: 'Public holiday', vacation: 'Vacation', unpaid: 'Unpaid', gross: 'Gross pay', cpp: 'CPP', cpp2: 'CPP2', ei: 'EI', tax: 'Income tax', net: 'Net pay' };
-export const FORM = { GIFI: 'GIFI code', T2: 'T2', S1: 'Schedule 1', S5: 'Schedule 5', S8: 'Schedule 8', GST34: 'GST/HST return' };
+export const FORM = { GIFI: 'GIFI code', T2: 'T2', S1: 'Schedule 1', S2: 'Schedule 2', S3: 'Schedule 3', S4: 'Schedule 4', S5: 'Schedule 5', S6: 'Schedule 6', S7: 'Schedule 7', S8: 'Schedule 8', S50: 'Schedule 50', S53: 'Schedule 53', S55: 'Schedule 55', S500: 'Schedule 500', GST34: 'GST/HST return' };
 const CODES = { 'E-LEDGER-CORRECTION': 'a ledger report of this year waits for its correction', 'E-NOT-FOUND': 'this result does not exist', 'E-AUTH-ROLE': 'only the CPA can do this' };
 export const checkRefusal = (r) => CODES[r?.code] ?? invoiceRefusal(r);
 export const checkLabels = () => [TEXT, INVOICE_ONLY, GAP, HOURS, FORM, CODES, ...Object.values(KINDS).map(({ title, button, none, says }) => ({ title, button, none, says }))].flatMap((x) => Object.values(x));

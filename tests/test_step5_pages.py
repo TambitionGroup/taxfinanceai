@@ -1,14 +1,14 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-"""Next version, step 5: the Node tests that need no database: the reconciliation on the page Ledger and reports. The rules behind
-them have their tests in tests/test_reconcile_year.py. Synthetic data only."""
+"""Next version, step 5: the Node tests that need no database: the reconciliation on the page Ledger and reports, and the CPA area.
+The rules behind them have their tests in tests/test_reconcile_year.py, tests/test_papers.py and tests/test_t2_draft.py. Synthetic data only."""
 import os
 
 import pytest
 
 from .test_worker import run_node
 
-FILES = {"test/reconcile.test.mjs": 8}
+FILES = {"test/reconcile.test.mjs": 8, "test/cpa_papers.test.mjs": 11}
 
 
 @pytest.mark.parametrize("name", FILES)

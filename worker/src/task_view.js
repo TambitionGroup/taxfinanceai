@@ -47,8 +47,9 @@ function needsHtml(ctx, list) {
 // stand ready for the assistant. The work happens in the application of the assistant.
 const ORDER = { INBOX: ['Check the files of the Inbox', 'Year, kind and company of each file, and whether it can be read.'], STATEMENTS: ['Read the bank and card statements', 'Each statement is read, read a second time and entered.'],
   INVOICES: ['Read and review the invoices', 'Each invoice is read and then looked at a second time. A person decides afterwards.'], TIMESHEETS: ['Read the timesheets', 'The hours of each sheet are read. A person confirms them.'],
-  LEDGER: ['Read the reports of the ledger', 'The reports are read and compared with each other.'], PAPERS: ['Read the letters of the CRA and the other papers', 'What a letter says waits for a confirmation.'], DIFFERENCES: ['Explain the differences', 'Each open problem of the year is looked at with its papers.'] };
-const WORK = { CHECK: 'to check', READ: 'to read', COMPARE: 'to read a second time', ENTER: 'to enter', REVIEW: 'to review', EXPLAIN: 'to explain' };
+  LEDGER: ['Read the reports of the ledger', 'The reports are read and compared with each other.'], PAPERS: ['Read the letters of the CRA and the other papers', 'What a letter says waits for a confirmation.'], DIFFERENCES: ['Explain the differences', 'Each open problem of the year is looked at with its papers.'],
+  PAPER_LIST: ['Decide which CPA papers the year needs', 'The accounts and the facts of the year decide it. The CPA can change the list.'], PAPER_MAKE: ['Make the CPA papers', 'Each paper that waits for nothing is written as PDF and Excel.'] };
+const WORK = { CHECK: 'to check', READ: 'to read', COMPARE: 'to read a second time', ENTER: 'to enter', REVIEW: 'to review', EXPLAIN: 'to explain', RECONCILE: 'to reconcile', EXPLAIN_DIFFERENCE: 'differences to explain', PAPER_LIST: 'to decide', PAPER_MAKE: 'to make' };
 const ORDER_STATE = { OPEN: 'Can be done now', WAITS: 'Waits', DONE: 'Done' };
 const SAY = {
   INBOX: (c, y) => `Check the waiting files of ${c} in the TaxFinanceAI Inbox for the fiscal year ${y}: year, kind, company and whether each can be read.`,
@@ -57,7 +58,9 @@ const SAY = {
   TIMESHEETS: (c, y) => `Read the timesheets of ${c} for the fiscal year ${y} in TaxFinanceAI and submit the hours of each person.`,
   LEDGER: (c, y) => `Read the ledger reports of ${c} for the fiscal year ${y} in TaxFinanceAI.`,
   PAPERS: (c, y) => `Read the letters of the CRA and the other papers of ${c} for the fiscal year ${y} in TaxFinanceAI and submit what they say.`,
-  DIFFERENCES: (c, y) => `Go through the open problems of ${c} for the fiscal year ${y} in TaxFinanceAI and explain each with its papers.`,
+  DIFFERENCES: (c, y) => `Reconcile the fiscal year ${y} of ${c} in TaxFinanceAI, then go through its differences and open problems and explain each with its papers.`,
+  PAPER_LIST: (c, y) => `Read the list of the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI and propose which papers and schedules this year needs, each with its reason.`,
+  PAPER_MAKE: (c, y) => `Make the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI that are needed and wait for nothing.`,
 };
 function stepsHtml(st, company) {
   if (!st?.ok) return '';
@@ -66,7 +69,7 @@ function stepsHtml(st, company) {
     const work = Object.entries(s.work ?? {}).map(([k, n]) => `<span>${e(WORK[k] ?? words(k))}</span>: ${e(n)}`).join(', ');
     return `<li class="card" value="${e(s.step)}"><h3>${says(title)}</h3><p>${says(about)}</p><p><strong>${says(ORDER_STATE[s.state])}</strong>${work ? `. ${work}` : ''}</p>`
       + (s.state === 'WAITS' ? `<p><span>First</span>: ${(s.waits_for ?? []).map((n) => says(ORDER[st.steps.find((x) => x.step === n)?.code]?.[0] ?? String(n))).join(', ')}</p>` : '')
-      + (s.items?.length ? `<details><summary>Papers (${s.open})</summary><ul>${s.items.map((x) => `<li>${s.code === 'DIFFERENCES' ? says(words(x.name)) : data(x.name)}</li>`).join('')}</ul></details>` : '')
+      + (s.items?.length ? `<details><summary>Papers (${s.open})</summary><ul>${s.items.map((x) => `<li>${s.code === 'DIFFERENCES' && x.what === 'EXPLAIN' ? says(words(x.name)) : data(x.name)}</li>`).join('')}</ul></details>` : '')
       + (s.state === 'OPEN' && SAY[s.code] ? handover(SAY[s.code](company, st.fiscal_year), false, `step-${s.step}`) : '') + '</li>';
   };
   const left = st.steps.filter((s) => s.state !== 'DONE').length;

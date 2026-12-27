@@ -104,7 +104,7 @@ FEE = [("aje_1.date", "2026-12-31"), ("aje_1.description", "Accounting fee of th
 @pytest.fixture(scope="module")
 def cw(tmp_path_factory, bootstrapped):
     w = company(tmp_path_factory, "papers", ROWS, BANK, None, codes=CODES, tax={"F-039": "ANNUAL", "F-040": False}, balance=True)
-    buy(w, "Northwind Software", "1130.00", "2026-01-12", number="N-1", subtotal="1000.00", tax="130.00", terms="Net 30")
+    buy(w, "Northwind Software", "1130.00", "2026-01-12", number="N-1", subtotal="1000.00", tax="130.00", terms="Net 30", lines=[("Licence of the year", "1000.00")])
     sell(w, "Maple Client", "45200.00", "2026-02-10", "S-1", tax="5200.00", subtotal="40000.00")
     sell(w, "Cedar Client", "22600.00", "2026-06-10", "S-2", tax="2600.00", subtotal="20000.00")
     run(w, "EXPENSE")
@@ -143,7 +143,7 @@ def test_the_papers_wait_until_the_year_is_reconciled(cw):
     assert no(press(w, "paper_make", codes=["FINANCIAL_STATEMENTS", "PAPER_INVENTORY"])) == ("E-PAPER-NOT-LISTED", "codes", 2)
     # the work of the AI: the list can be made, the papers follow the reconciliation
     steps = {s["code"]: s for s in ai(w, "ai_steps")["steps"]}
-    assert [x["what"] for x in steps["DIFFERENCES"]["items"]] == ["RECONCILE"] and [x["what"] for x in steps["PAPER_LIST"]["items"]] == ["PAPER_LIST"]
+    assert [x["what"] for x in steps["DIFFERENCES"]["items"] if x["what"] != "EXPLAIN"] == ["RECONCILE"] and [x["what"] for x in steps["PAPER_LIST"]["items"]] == ["PAPER_LIST"]
     assert (steps["PAPER_LIST"]["state"], steps["PAPER_MAKE"]["state"], steps["PAPER_MAKE"]["waits_for"]) == ("OPEN", "WAITS", [7, 8])
     assert [x["id"] for x in steps["PAPER_MAKE"]["items"]] == ["ENGAGEMENT_LETTERS", "COURTESY_LETTER"]
     # the two that need nothing of the books are made
@@ -157,7 +157,7 @@ def test_twelve_papers_are_made_and_a_missing_answer_leaves_its_lines_empty(cw):
     reconcile(w)
     r = listed(w)
     assert r["gate"] == [] and {k for k in TWELVE if r["by"][k]["waits"]} == {"LETTER_T2", "LETTER_TAX_INSTALMENTS"} and r["by"]["LETTER_T2"]["waits"][0]["code"] == "TAX_NOT_CALCULATED"
-    assert (r["tax"]["state"], {q["code"] for q in r["tax"]["missing"]} >= {"NEED_CCPC", "NEED_ASSOCIATED"}) == ("OPEN", True), r["tax"]
+    assert (r["tax"]["state"], {q["code"] for q in r["tax"]["missing"]} >= {"NEED_CCPC", "NEED_ASSOCIATED"}) == ("CPA_CONFIRMATION_REQUIRED", True), r["tax"]
     assert made(w) == {**dict.fromkeys(GATED, "ORDERED"), "LETTER_T2": "WAITS", "LETTER_TAX_INSTALMENTS": "WAITS", **dict.fromkeys(FREE_OF_THE_BOOKS, "UNCHANGED")}
     # nothing is assumed: no small business deduction, no tax; what the ledger says is there
     p = form(w, "Return pages 4 to 9")
@@ -173,7 +173,7 @@ def test_twelve_papers_are_made_and_a_missing_answer_leaves_its_lines_empty(cw):
     assert made(w) == {**dict.fromkeys(TWELVE, "UNCHANGED"), "T2_RETURN": "ORDERED", "LETTER_T2": "ORDERED", "LETTER_TAX_INSTALMENTS": "ORDERED"}
     assert made(w) == dict.fromkeys(TWELVE, "UNCHANGED")
     r = listed(w)
-    assert {k: r["by"][k]["output"]["version_no"] for k in TWELVE} == {**dict.fromkeys(TWELVE, 1), "T2_RETURN": 2}
+    assert {k: r["by"][k]["output"]["version"] for k in TWELVE} == {**dict.fromkeys(TWELVE, 1), "T2_RETURN": 2}
     assert newest(w, "T2_RETURN")[1] == "40-CPA-Worksheets/2026" and newest(w, "FINANCIAL_STATEMENTS")[0].startswith("P01 Financial statements 2026")
     # 12.15: the notice stands in every paper, and none is signed
     for k in TWELVE:
@@ -340,7 +340,7 @@ def test_a_further_paper_and_a_free_paper_hold_their_accounts_and_entries(cw):
     assert [(m, x[0], x[1], x[3], x[4], x[5]) for m, x in marked(w, "PAPER_PAYABLES", "Accounts")] == [("", "2000", "Accounts payable", 0, c("-250"), c("-250")), ("T", "", "Total", 0, c("-250"), c("-250"))]
     assert [(x[0], x[1], x[2], x[4], x[5], x[6]) for x in sheet(w, "PAPER_PAYABLES", "Entries")] == [("2000", "2026-12-31", "Accounting fee of the year", None, c("250"), "Entry of the CPA, not in the ledger")]
     name, folder, spec, sheets = newest(w, "FREE_PAPER", "Advance to the shareholder")
-    assert (name.startswith("P40 Advance to the shareholder"), folder, spec["head"]["title"]) == (True, "40-CPA-Worksheets/2026", "Advance to the shareholder")
+    assert (name, folder, spec["head"]["title"]) == ("P40 Paper 2026 Advance to the shareholder v1", "40-CPA-Worksheets/2026", "Advance to the shareholder")
     assert "Is the advance repaid within a year?" in str(sheets["Question"]) and [(x[1], x[4], x[5]) for x in sheets["Entries"]] == [("2026-08-03", None, c("500")), ("2026-09-01", c("3000"), None)]
     gst = newest(w, "PAPER_GST")[3]
     assert [(x[0], x[5]) for x in gst["Accounts"]] == [("2210", c("-7670")), ("", c("-7670"))] and "Reconciliation" in gst
@@ -379,7 +379,7 @@ def test_a_reviewed_year_keeps_its_list_and_a_closed_one_its_papers(cw):
     assert set(made(w).values()) == {"UNCHANGED"}  # a paper can still be made
     i.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, note, proof, acted_by_id, acted_at) VALUES (%s, '2026-01-01', '2026-12-31', 'LOCK', 'Synthetic', '{}', %s, now())", [bk.cid, bk.owner["id"]])
     r = listed(w)
-    assert (r["stage"], r["by"]["T2_RETURN"]["output"]["version_no"] > 2) == ("CLOSED", True) and no(press(w, "paper_make"))[0] == "E-YEAR-LOCKED"
+    assert (r["stage"], r["by"]["T2_RETURN"]["output"]["version"] > 2) == ("CLOSED", True) and no(press(w, "paper_make"))[0] == "E-YEAR-LOCKED"
     assert [(x["report"], x["output_id"]) for x in pack()] == [(x["report"], x["output_id"]) for x in before]
 
 
@@ -461,6 +461,44 @@ def test_a_consultant_without_hst_and_people_gets_neither_and_an_account_without
     if listed(w)["gate"]:
         reconcile(w)
     assert listed(w)["gate"] == [] and made(w, "FINANCIAL_STATEMENTS") == {"FINANCIAL_STATEMENTS": "ORDERED"}
+
+
+# R-101 (13.6), R-095 (12.3): after a notice of the CRA the CPA types the entry in, with what it rests on; the system changes no figure by itself
+def test_an_entry_typed_in_after_a_notice_of_the_cra(nw):
+    w, i, bk, n = nw, nw["inst"], nw["bk"], None
+    fee = {"kind": "BOOK", "entry_date": "2026-12-31", "reference": "Notice of assessment 2026", "description": "Interest charged by the CRA", "lines": [{"account": "5900", "debit": "40.00"}, {"account": "2000", "credit": "40.00"}]}
+    act = lambda **p: i.web_call(bk.owner, "cpa_adjustment_record", company_id=bk.cid, **p)  # noqa: E731
+    enter = lambda **p: act(action="ENTER", **{k: v for k, v in {**fee, **p}.items() if v is not None})  # noqa: E731
+    two = lambda debit, credit: [{"account": "5900", "debit": debit}, {"account": "2000", "credit": credit}]  # noqa: E731
+    assert [no(enter(**p)) for p in ({"reference": "N"}, {"kind": "OTHER"}, {"entry_date": "soon"}, {"lines": two("40.00", "30.00")}, {"lines": two("40.00", "")}, {"lines": two("40.00", "40.00")[:1]}, {"kind": "TAX_ONLY", "amount": "0.00"})] == [
+        ("E-INPUT-TEXT", "reference", None), ("E-INPUT", "kind", None), ("E-INPUT", "entry_date", None), ("E-INPUT", "lines", None), ("E-INPUT", "lines", 2), ("E-INPUT", "lines", None), ("E-INPUT", "amount", None)]
+    assert (enter(entry_date="2041-01-01")["code"], enter(lines=[{"account": "9999", "debit": "40.00"}, fee["lines"][1]])["code"]) == ("E-PERIOD-NONE", "E-ACCOUNT-UNMAPPED")
+    # an AI only proposes it
+    r = i.call(bk.owner, "cpa_adjustment_record", company_id=bk.cid, action="ENTER", **fee)
+    assert (r["ok"], r["outcome"], listed(w)["entries"]) == (True, "AWAITING_USER_CONFIRMATION", [])
+    r = enter()
+    assert (r["ok"], r["outcome"], r["reference"], r["state"], enter()["outcome"]) == (True, "RECORDED", "Notice of assessment 2026", "IDENTIFIED", "UNCHANGED")
+    later(w, 1)
+    x = enter(kind="TAX_ONLY", lines=None, amount="25.00", reference="Letter of the CRA", description="Penalty of the CRA")
+    assert (x["outcome"], x["state"], enter(kind="TAX_ONLY", lines=None, amount="25.00", reference="Letter of the CRA", description="Penalty of the CRA")["outcome"]) == ("RECORDED", "IN_TAX_WORKPAPER", "UNCHANGED")
+    r = listed(w)
+    assert [(e["no"], e["kind"], e["reference"], e.get("ledger", {}).get("place")) for e in r["entries"]] == [(1, "BOOK", "Notice of assessment 2026", "NOT_IN_LEDGER"), (2, "TAX_ONLY", "Letter of the CRA", None)], r["entries"]
+    assert next(a for a in r["chart"] if a["account"] == "5900")["gifi"] == "8715" and r["gate"][0]["code"] == "NOT_RECONCILED"
+    reconcile(w)
+    assert [(u["account"], u["amount_minor"]) for u in listed(w)["uncovered"]] == [("2000", c("-40.00"))]
+    assert made(w, "ADJUSTED_TRIAL_BALANCE", "T2_RETURN") == {"ADJUSTED_TRIAL_BALANCE": "ORDERED", "T2_RETURN": "ORDERED"}
+    assert sheet(w, "ADJUSTED_TRIAL_BALANCE", "Adjusting entries") == [["AJE 1", "2026-12-31", "5900", "Notice of assessment 2026", "Not in the ledger, added here", c("40"), n, "Interest charged by the CRA"],
+                                                                      ["AJE 1", "2026-12-31", "2000", "Notice of assessment 2026", "Not in the ledger, added here", n, c("40"), ""]]
+    s1 = [(v[0], v[1], v[3]) for v in sheet(w, "T2_RETURN", "Schedule 1")]
+    assert ("296", "Penalty of the CRA", c("25")) in s1 and ("300", c("19970.00")) in [(v[0], v[2]) for v in s1]  # 20,000.00 less 15.00 and 40.00, plus 25.00
+    # taken back with a reason and what it rests on: the books are as before
+    for e in listed(w)["entries"]:
+        assert act(action="WITHDRAW", adjustment_id=e["adjustment_id"], reason="The CRA cancelled it", evidence="Letter of the CRA")["outcome"] == "WITHDRAWN"
+    assert {e["state"] for e in listed(w)["entries"]} == {"WITHDRAWN"} and act(action="WITHDRAW", adjustment_id=x["adjustment_id"], reason="Once more", evidence="Letter")["code"] == "E-STATE-TRANSITION"
+    # a year that is filed takes an entry only with a reason
+    put(w, "RETURN", type="T2", year=str(Y), state="FILED_BY_CPA", filed="2027-03-01")
+    assert listed(w)["stage"] == "FILED" and no(enter())[:2] == ("E-REASON-MISSING", "reason_code")
+    assert enter(reason_code="CPA_ENTRY", reason="Interest of the notice")["outcome"] == "RECORDED"
 
 
 # ---------------------------------------------------------------- the files

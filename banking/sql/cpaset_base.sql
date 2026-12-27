@@ -84,3 +84,15 @@ DO $rls$ DECLARE t text; BEGIN
     INSERT INTO tfai_bk.table_class (tbl, class, reason) VALUES (t, 'BUSINESS_HISTORY', NULL);
   END LOOP;
 END $rls$;
+
+-- R-101 (13.6): an adjusting entry that a person types in, for example after a notice of the CRA. It has no reading behind it but a reference in words, and the
+-- document when there is one; a tax-only one stands in Schedule 1 of the draft and needs no working paper of its own.
+DO $hand$ DECLARE c text; BEGIN
+  FOR c IN SELECT k.conname FROM pg_catalog.pg_constraint k WHERE k.conrelid = 'public.tfai_cpa_adjustment'::regclass AND k.contype = 'c' AND pg_catalog.pg_get_constraintdef(k.oid) ~ 'cardinality\(value_ids\)|workpaper_id' LOOP
+    EXECUTE format('ALTER TABLE public.tfai_cpa_adjustment DROP CONSTRAINT %I', c);
+  END LOOP;
+END $hand$;
+ALTER TABLE public.tfai_cpa_adjustment ALTER COLUMN record_id DROP NOT NULL, ALTER COLUMN source_id DROP NOT NULL, ADD COLUMN reference text CHECK (length(btrim(reference)) BETWEEN 2 AND 120),
+  ADD CONSTRAINT tfai_cpa_adjustment_basis CHECK (CASE WHEN record_id IS NULL THEN reference IS NOT NULL AND cardinality(value_ids) = 0 ELSE reference IS NULL AND source_id IS NOT NULL AND cardinality(value_ids) BETWEEN 1 AND 200 END),
+  ADD CONSTRAINT tfai_cpa_adjustment_tax CHECK ((kind = 'TAX_ONLY') = (amount_minor IS NOT NULL) AND (kind = 'TAX_ONLY' AND record_id IS NOT NULL) = (workpaper_id IS NOT NULL));
+CREATE UNIQUE INDEX tfai_cpa_adjustment_hand ON public.tfai_cpa_adjustment (company_id, locator) WHERE record_id IS NULL;

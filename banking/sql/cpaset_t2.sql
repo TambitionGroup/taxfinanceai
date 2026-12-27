@@ -167,7 +167,7 @@ DECLARE
   v_cpa text := 'The CPA answers';
   v_enter text := 'Not calculated here. The CPA enters it when it applies';
   v_rate text := '30 2/3%';
-  v_general text := CASE WHEN (x #>> '{answers,ccpc}') = 'YES' THEN '638' ELSE '639' END;
+  v_general text := CASE WHEN (x #>> '{answers,ccpc}') = 'NO' THEN '639' ELSE '638' END;
   v_350 numeric := (w #>> '{rates,RDTOH_PART}')::numeric;
   v_tax bigint := (x ->> 'taxable')::bigint;
   v_base bigint := CASE WHEN x ->> 'state' = 'CALCULATED' THEN (x ->> 'sbd_base')::bigint END;

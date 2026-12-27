@@ -25,7 +25,7 @@ export const TYPES = {
   cost_item_review: { object_version: 'integer', task_version: 'integer', version_no: 'integer' },
   cost_list: { fiscal_year: 'integer', trips: 'boolean' },
   cpa_add: { object_version: 'integer', task_version: 'integer' },
-  cpa_adjustment_record: { object_version: 'integer', task_version: 'integer' },
+  cpa_adjustment_record: { lines: 'array', object_version: 'integer', task_version: 'integer' },
   cpa_admit: { active: 'boolean' },
   cpa_authorization_record: { object_version: 'integer', task_version: 'integer' },
   cpa_firm_set: { object_version: 'integer', task_version: 'integer' },

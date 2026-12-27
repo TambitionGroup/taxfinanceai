@@ -1,17 +1,19 @@
 -- Reverse of cpaset_base.sql, cpaset_papers.sql, cpaset_t2.sql and cpaset_out.sql. Refused once a list was changed, a text or the firm was entered, a reason was given or
--- a paper was made: these are part of the history of the company.
+-- a paper was made, or an entry of the CPA was typed in: these are part of the history of the company.
 SET LOCAL ROLE tfai_svc;
 DO $guard$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.tfai_paper_event) OR EXISTS (SELECT 1 FROM public.tfai_cpa_firm) OR EXISTS (SELECT 1 FROM public.tfai_letter_text) OR EXISTS (SELECT 1 FROM public.tfai_tax_reason)
+     OR EXISTS (SELECT 1 FROM public.tfai_cpa_adjustment a WHERE a.record_id IS NULL)
      OR EXISTS (SELECT 1 FROM public.tfai_output o JOIN public.tfai_output_kinds() k ON k.report = o.report WHERE k.basis = 'PAPER') THEN
-    RAISE EXCEPTION 'E-PAPER-HISTORY: papers of a fiscal year were chosen or made here; this migration is not taken back';
+    RAISE EXCEPTION 'E-PAPER-HISTORY: papers of a fiscal year were chosen or made here, or an entry was typed in; this migration is not taken back';
   END IF;
 END
 $guard$;
 RESET ROLE;
 DELETE FROM public.tfai_user_decision_tool WHERE delivered_by = 'NEXT-5-PAPERS';
 DELETE FROM public.tfai_tool WHERE name = ANY ('{paper_list,paper_propose,paper_choose,paper_make,cpa_firm_set,letter_text_set,tax_compare,tax_difference_explain}');
+UPDATE public.tfai_tool SET params = ARRAY(SELECT x FROM unnest(params) WITH ORDINALITY u (x, n) WHERE x <> ALL ('{entry_date,description,reference,lines,amount}') ORDER BY n), types = types - 'lines', description = replace(description, ' action ENTER: an entry typed in by hand, with kind, entry_date, reference (what it rests on, for example a notice of the CRA) and description; BOOK with lines (account, debit or credit), TAX_ONLY with amount; evidence_source_id names the document.', '') WHERE name = 'cpa_adjustment_record';
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 DO $do$
@@ -119,6 +121,33 @@ $a$      ('PAPER_LIST_PROPOSED', 'EVENT', true, 'The list of the CPA papers of f
       ('TAX_DIFFERENCES_EXPLAINED', 'EVENT', true, 'Comparison with the filed return, fiscal year ' || coalesce(d ->> 'year', '') || ': the reason of ' || coalesce(d ->> 'items', '0') || CASE WHEN d ? 'reason_code' THEN ' lines was recorded.' ELSE ' lines was taken back.' END),
       ('LINES_CONFIRMED', 'EVENT', true, $a$,
 $a$      ('LINES_CONFIRMED', 'EVENT', true, $a$],
+    ['public.tfai_cpa_adjustment_json(public.tfai_cpa_adjustment)',
+$a$    'description', nullif(a.description, ''), 'reference', a.reference,
+$a$,
+$a$    'description', nullif(a.description, ''),
+$a$],
+    ['public.tfai_cpa_adjustment_state_of(public.tfai_cpa_adjustment)',
+$a$              WHEN a.record_id IS NULL THEN 'IN_TAX_WORKPAPER'  -- typed in: it stands in Schedule 1
+              ELSE w.state END
+$a$,
+$a$              ELSE w.state END
+$a$],
+    ['public.tfai_cpa_adjustment_withdraw_do(uuid,bigint,jsonb)',
+$a$  IF v_state NOT IN ('IDENTIFIED', 'REQUEST_CANCELLED') AND NOT (v_state = 'IN_TAX_WORKPAPER' AND a.record_id IS NULL) THEN
+$a$,
+$a$  IF v_state NOT IN ('IDENTIFIED', 'REQUEST_CANCELLED') THEN
+$a$],
+    ['public.tfai_tool_cpa_adjustment_record(jsonb)',
+$a$  IF v_action = 'ENTER' THEN RETURN public.tfai_cpa_adjustment_enter_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END IF;
+  IF v_action = 'WITHDRAW' THEN  -- R1B-REV-009
+$a$,
+$a$  IF v_action = 'WITHDRAW' THEN  -- R1B-REV-009
+$a$],
+    ['public.tfai_tool_cpa_adjustment_record(jsonb)',
+$a$  IF v_action NOT IN ('RECORD', 'ENTER', 'WITHDRAW', 'DECLARE_NONE') THEN
+$a$,
+$a$  IF v_action NOT IN ('RECORD', 'WITHDRAW', 'DECLARE_NONE') THEN
+$a$],
     ['public.tfai_tax_rates()',
 $a$('T5_OTHER_CREDIT', '2022-01-01', '2027-12-31', 0.090301, 'S'), ('RDTOH_PART', '2022-04-07', '2027-12-31', 92.0 / 300, 'L')) v (code, f, t, value, k)$a$,
 $a$('T5_OTHER_CREDIT', '2022-01-01', '2027-12-31', 0.090301, 'S')) v (code, f, t, value, k)$a$],
@@ -221,6 +250,9 @@ $a$    ('DIVIDEND_OPEN', 'A dividend is not final and is not counted.'),$a$],
     ['public.tfai_tax_says()',
 $a$('RDTOH_YEAR', 'The dividend refund rests on the confirmed RDTOH at the start of the year, after the refund of the year before, with the refundable tax of this year. The CPA confirms the balance.')$a$,
 $a$('RDTOH_YEAR', 'The refundable tax of this year is not added to the RDTOH. The dividend refund rests on the confirmed balance at the start.')$a$],
+    ['public.tfai_report_t2_draft(uuid, integer, public.tfai_fiscal_period)',
+$a$WHEN 'next_tax' THEN 'Tax expected for the next year' WHEN 'loss_back_1' THEN 'Loss carried back to the first year before' WHEN 'loss_back_2' THEN 'Loss carried back to the second year before' WHEN 'loss_back_3' THEN 'Loss carried back to the third year before' ELSE 'Note'$a$,
+$a$WHEN 'next_tax' THEN 'Tax expected for the next year' ELSE 'Note'$a$],
     ['public.tfai_register_fields()',
 $a$('TAX_YEAR', 15, 'next_tax', 'MONEY', false), ('TAX_YEAR', 16, 'loss_back_1', 'MONEY', false), ('TAX_YEAR', 17, 'loss_back_2', 'MONEY', false), ('TAX_YEAR', 18, 'loss_back_3', 'MONEY', false), $a$,
 $a$('TAX_YEAR', 15, 'next_tax', 'MONEY', false), $a$],
@@ -267,6 +299,7 @@ DROP FUNCTION public.tfai_tool_paper_make(jsonb);
 DROP FUNCTION public.tfai_tool_paper_choose(jsonb);
 DROP FUNCTION public.tfai_tool_paper_propose(jsonb);
 DROP FUNCTION public.tfai_tool_paper_list(jsonb);
+DROP FUNCTION public.tfai_cpa_adjustment_enter_do(uuid, bigint, jsonb);
 DROP FUNCTION public.tfai_tax_difference_explain_do(uuid, bigint, jsonb);
 DROP FUNCTION public.tfai_tax_compare_do(uuid, bigint, jsonb);
 DROP FUNCTION public.tfai_paper_make_do(uuid, bigint, jsonb);
@@ -349,6 +382,10 @@ DROP TABLE public.tfai_tax_reason;
 DROP TABLE public.tfai_letter_text;
 DROP TABLE public.tfai_cpa_firm;
 DROP TABLE public.tfai_paper_event;
+DROP INDEX public.tfai_cpa_adjustment_hand;
+ALTER TABLE public.tfai_cpa_adjustment DROP CONSTRAINT tfai_cpa_adjustment_basis, DROP CONSTRAINT tfai_cpa_adjustment_tax, DROP COLUMN reference;
+ALTER TABLE public.tfai_cpa_adjustment ALTER COLUMN record_id SET NOT NULL, ALTER COLUMN source_id SET NOT NULL, ADD CONSTRAINT tfai_cpa_adjustment_value_ids_check CHECK (cardinality(value_ids) BETWEEN 1 AND 200),
+  ADD CONSTRAINT tfai_cpa_adjustment_check1 CHECK ((kind = 'TAX_ONLY') = (workpaper_id IS NOT NULL AND amount_minor IS NOT NULL));
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 77;
 UPDATE public.tfai_instance SET schema_head = 77;
 DO $cls$ DECLARE v jsonb := tfai_bk.class_check(); BEGIN IF jsonb_array_length(v -> 'missing') > 0 OR jsonb_array_length(v -> 'stale') > 0 THEN RAISE EXCEPTION 'E-BK-CLASS-MISSING: %', v; END IF; END $cls$;

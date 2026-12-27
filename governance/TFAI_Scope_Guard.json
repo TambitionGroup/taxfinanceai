@@ -2044,9 +2044,34 @@
    "outbound": [],
    "path_reads": []
   },
+  "cpa_papers_view.js": {
+   "imports": [
+    "./check_view.js: checkRefusal",
+    "./cpa_view.js: BLOCKED, TB",
+    "./files_view.js: openLink",
+    "./invoice_view.js: data, field, get, hidden, minor, option, select, text",
+    "./look.js: icon, notice, when",
+    "./reason_view.js: reasonOf, reasonSelect, refusedHtml",
+    "./rec_view.js: OPEN",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearOf"
+   ],
+   "literals": [
+    "`/`",
+    "`/`",
+    "`/import\">`"
+   ],
+   "names": {
+    "email": 1,
+    "export": 8,
+    "import": 9
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "cpa_view.js": {
    "imports": [
-    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./invoice_view.js: data, hidden, invoiceRefusal, minor",
     "./look.js: icon, notice, poll, when, words",
     "./util.js: escapeHtml, e",
     "./years.js: yearFields, yearName, yearOf"
@@ -2062,6 +2087,30 @@
    "names": {
     "export": 8,
     "import": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "cpa_year_view.js": {
+   "imports": [
+    "./check_view.js: FORM",
+    "./cpa_papers_view.js: pointHtml, setRefusal",
+    "./invoice_view.js: data, get, hidden, minor, text",
+    "./look.js: icon, when",
+    "./rec_view.js: itemHtml",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearOf"
+   ],
+   "literals": [
+    "`/bookkeeping?line=`",
+    "`/ledger#reconcile\"><span>Ledger and reports</span></a></p>`",
+    "`/rates\">`",
+    "`/registers\"><span>Registers</span></a></li>`",
+    "`/registers?new=TAX_LINE#form\">`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 7
    },
    "outbound": [],
    "path_reads": []
@@ -2662,7 +2711,9 @@
   "papers_view.js": {
    "imports": [
     "./check_view.js: checkHtml, checkRefusal",
+    "./cpa_papers_view.js: codesHtml, entriesHtml, setHtml, setRefusal",
     "./cpa_view.js: BLOCKED, cpaHtml",
+    "./cpa_year_view.js: comparedHtml, findingsHtml, noticeHtml, reviewHtml, YEAR_STAGE",
     "./files_view.js: openLink",
     "./invoice_view.js: data, get, hidden",
     "./invoice_view.js: text",
@@ -2672,11 +2723,12 @@
    ],
    "literals": [
     "`/app/c/`",
+    "`/app/c/`",
     "`/cpa`"
    ],
    "names": {
     "export": 5,
-    "import": 8
+    "import": 10
    },
    "outbound": [],
    "path_reads": []
@@ -2801,7 +2853,7 @@
     "`/ledger`"
    ],
    "names": {
-    "export": 5,
+    "export": 7,
     "import": 5,
     "searchParams": 1
    },
@@ -2920,7 +2972,8 @@
     "'/app/todo/answer'",
     "'/app/trace/attest'",
     "/<form\\b[^>]*>[^]*?<\\/form>/",
-    "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/"
+    "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/",
+    "`/app/cpa/`"
    ],
    "names": {
     "export": 5
@@ -3124,7 +3177,9 @@
     "./check_view.js: checkHtml, checkPost",
     "./client_view.js: clientsHtml, clientsPost",
     "./costs_view.js: costsHtml, costsPost",
+    "./cpa_papers_view.js: setPost",
     "./cpa_view.js: cpaPost",
+    "./cpa_year_view.js: yearPost",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml, together",
     "./device_view.js: deviceAsset, deviceHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
@@ -3190,7 +3245,7 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 41,
+    "import": 43,
     "pathname": 2,
     "searchParams": 9,
     "trace": 2
