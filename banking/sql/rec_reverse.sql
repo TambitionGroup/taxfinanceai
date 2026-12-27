@@ -45,7 +45,7 @@ $a$],
     ['public.tfai_year_facts(uuid,public.tfai_fiscal_period)',
 $a$    (SELECT string_agg(e.id::text, ';' ORDER BY e.id) FROM public.tfai_entry e WHERE e.company_id = p_company AND e.period_id = per.id),
     (public.tfai_rec_latest(p_company, per.id)).result_sha256, (SELECT max(a.seq) FROM public.tfai_rec_answer a WHERE a.company_id = p_company AND a.period_id = per.id AND a.kind <> 'PROPOSE'),
-    (SELECT string_agg(concat_ws('|', e.id, e.status, (SELECT max(d.id::text) FROM public.tfai_exception_disposition d WHERE d.company_id = p_company AND d.exception_id = e.id)), ';' ORDER BY e.id) FROM public.tfai_exception e
+    (SELECT string_agg(concat_ws('|', e.id, e.status, (SELECT extract(epoch FROM max(d.disposed_at)) FROM public.tfai_exception_disposition d WHERE d.company_id = p_company AND d.exception_id = e.id)), ';' ORDER BY e.id) FROM public.tfai_exception e
       WHERE e.company_id = p_company AND public.tfai_iso_date(public.tfai_exception_span(p_company, e) ->> 'to') BETWEEN per.start_date AND per.end_date),
     (SELECT string_agg(concat_ws('|', t.subject, t.class), ';' ORDER BY t.subject) FROM public.tfai_mileage_trips(p_company, per.start_date, per.end_date) t),
     (SELECT string_agg(concat_ws('|', i.item_id, i.version_no), ';' ORDER BY i.item_id) FROM public.tfai_cost_item_now(p_company) i WHERE i.from_date <= per.end_date AND i.to_date >= per.start_date)), 'UTF8')), 'hex')$a$,
