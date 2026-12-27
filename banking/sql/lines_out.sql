@@ -47,7 +47,8 @@ $a$    IF NOT public.tfai_line_counts(p_company, b.id) THEN PERFORM public.tfai_
     ['public.tfai_bank_settled(uuid)',
 $a$    SELECT t.match_state FROM public.tfai_proposal p
 $a$,
-$a$    SELECT CASE WHEN public.tfai_line_counts(t.company_id, t.id) THEN t.match_state ELSE 'UNCONFIRMED' END AS match_state FROM public.tfai_proposal p
+$a$    SELECT CASE WHEN EXISTS (SELECT 1 FROM public.tfai_statement s JOIN public.tfai_line_confirmation_item i ON i.company_id = s.company_id AND i.line_id = t.id AND i.line_version = t.version_no  -- as tfai_line_counts, readable in the caller's own rights
+                              WHERE s.company_id = t.company_id AND s.id = t.statement_id AND s.balance_state = 'BALANCED') THEN t.match_state ELSE 'UNCONFIRMED' END AS match_state FROM public.tfai_proposal p
 $a$],
     ['public.tfai_report_foreign(uuid,integer,public.tfai_fiscal_period)',
 $a$AND t.duplicate_of_id IS NULL AND v IS NOT NULL;$a$,
@@ -167,6 +168,9 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_line_answer_do(uuid, bigint, jsonb),
   public.tfai_tool_line_answer(jsonb) TO tfai_app;
 RESET ROLE;
+-- tfai_bank_settled runs in the rights of its caller (the tool proposal_reconcile and the guard of a proposal)
+GRANT SELECT (company_id, line_id, line_version) ON public.tfai_line_confirmation_item TO tfai_app;
+CREATE POLICY tfai_line_confirmation_item_app_select ON public.tfai_line_confirmation_item FOR SELECT TO tfai_app USING (company_id = (SELECT public.tfai_ctx_company_id()));
 UPDATE public.tfai_tool SET client_use = 'READ', params = params || '{fiscal_year,period_end}'::text[], types = types || '{"fiscal_year": {"type": "integer"}}', description = description || ' With fiscal_year or period_end: the lines of that fiscal year.' WHERE name = 'line_confirm_list';
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 70;
 UPDATE public.tfai_instance SET schema_head = 70;

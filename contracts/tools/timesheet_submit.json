@@ -24,9 +24,6 @@
   "approval": {
    "type": "string"
   },
-  "approved_by": {
-   "type": "string"
-  },
   "from_date": {
    "type": "string"
   },
@@ -37,6 +34,9 @@
    "type": "string"
   },
   "host_label": {
+   "type": "string"
+  },
+  "approved_by": {
    "type": "string"
   },
   "employee_id": {

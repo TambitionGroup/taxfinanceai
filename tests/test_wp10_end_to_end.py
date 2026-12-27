@@ -411,6 +411,7 @@ def test_11_after_the_loss_the_same_company_stands_again_and_a_second_intake_cre
     src.manage("tfai_channel_key", TFAI_CHANNEL_KEY=CHANNEL)
     key = e["key"] = Key(tmp / "gnupg")
     src.manage("tfai_bk", "key-register", "--public-key", str(key.public))
+    src.as_delivered()
     root, before, drill = tmp / "drive", tmp / "before.json", tmp / "drill.json"
     made = Agent(bk_login(src), register_agent(src, "k4-before"), root, binding_of(src), batch=50).run_cycle()
     assert made["outcome"] == "MATERIALIZED"
@@ -458,6 +459,7 @@ def test_11_after_the_loss_the_same_company_stands_again_and_a_second_intake_cre
     assert r["ok"] and quarantine(b) == "RELEASED", r
     step("companies")
     assert step("finish", "--folder", root)["result"] == "PASSED"
+    t.accept_invoices().accept_lines()
 
     # the same results, and no second record from the same files
     assert e.ok("fiscal_period_list")["periods"] == periods["periods"]

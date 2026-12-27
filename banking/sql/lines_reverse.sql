@@ -61,7 +61,8 @@ $a$    IF NOT public.tfai_line_counts(p_company, b.id) THEN PERFORM public.tfai_
     IF EXISTS (SELECT 1 FROM public.tfai_payroll_payment x WHERE$a$,
 $a$    IF EXISTS (SELECT 1 FROM public.tfai_payroll_payment x WHERE$a$],
     ['public.tfai_bank_settled(uuid)',
-$a$    SELECT CASE WHEN public.tfai_line_counts(t.company_id, t.id) THEN t.match_state ELSE 'UNCONFIRMED' END AS match_state FROM public.tfai_proposal p
+$a$    SELECT CASE WHEN EXISTS (SELECT 1 FROM public.tfai_statement s JOIN public.tfai_line_confirmation_item i ON i.company_id = s.company_id AND i.line_id = t.id AND i.line_version = t.version_no  -- as tfai_line_counts, readable in the caller's own rights
+                              WHERE s.company_id = t.company_id AND s.id = t.statement_id AND s.balance_state = 'BALANCED') THEN t.match_state ELSE 'UNCONFIRMED' END AS match_state FROM public.tfai_proposal p
 $a$,
 $a$    SELECT t.match_state FROM public.tfai_proposal p
 $a$],
@@ -171,6 +172,8 @@ DROP FUNCTION
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
+DROP POLICY tfai_line_confirmation_item_app_select ON public.tfai_line_confirmation_item;
+REVOKE SELECT (company_id, line_id, line_version) ON public.tfai_line_confirmation_item FROM tfai_app;
 DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_line_note}');
 DROP TABLE public.tfai_line_note;
 

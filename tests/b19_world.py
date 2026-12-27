@@ -139,6 +139,12 @@ class Inst:
         """Before a test takes the migrations back: the marks that only accept_invoices() made are no history of a company."""
         self.sql("DELETE FROM tfai_invoice_mark")
 
+    def as_delivered(self):
+        """Before a backup is compared with a fresh installation: the triggers of accept_invoices() and accept_lines() go, what they wrote stays."""
+        for t in ("tfai_supplier_document", "tfai_customer_invoice"):
+            self.sql(f"DROP TRIGGER IF EXISTS tfai_test_accept ON public.{t}")
+        self.sql("DROP TRIGGER IF EXISTS tfai_test_accept_line ON public.tfai_txn_line")
+
     def accept_all(self):
         """After a way back and forward: the triggers again, and every invoice that is there counts as accepted."""
         self.accept_invoices()
