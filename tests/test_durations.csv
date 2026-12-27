@@ -44,6 +44,7 @@ tests/test_h2_r25_corrections.py,8.3
 tests/test_h2_r26_corrections.py,9.3
 tests/test_h2_r27_corrections.py,9.7
 tests/test_h2_r28_corrections.py,16.0
+tests/test_inbox_change.py,160.0
 tests/test_install_cloud.py,8.9
 tests/test_invoice_review.py,90.0
 tests/test_lock_order.py,0.1

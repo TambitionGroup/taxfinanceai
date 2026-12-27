@@ -1,0 +1,53 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:inbox_check",
+ "title": "inbox_check",
+ "description": "Say what a waiting document of the Inbox is, after looking at it: year (the fiscal year it belongs to, by the year in which that year starts), kind (BANKING, INVESTMENT, INVOICE_INCOME, INVOICE_EXPENSE, TAX_SLIP, TIMESHEET_PAYROLL, CORPORATION, LEDGER_REPORT, CRA_REPORT or CPA_REPORT), company_ok (it names this company), legible, and a note with what was seen. Leave out what the document does not show. It changes nothing: what does not agree waits for a person.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "note": {
+   "type": "string"
+  },
+  "year": {
+   "type": "integer"
+  },
+  "file_id": {
+   "type": "string"
+  },
+  "legible": {
+   "type": "boolean"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "revision": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "company_ok": {
+   "type": "boolean"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

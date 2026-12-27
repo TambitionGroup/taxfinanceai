@@ -127,7 +127,7 @@ BEGIN
               AND NOT EXISTS (SELECT 1 FROM public.tfai_pay_line l WHERE l.company_id = x.company_id AND l.period_id = x.id AND l.state IN ('DRAFT', 'STALE'))
               ORDER BY x.company_id, x.pay_date, x.id LOOP
     v_variant := lower(replace(t.frequency, '_', ' ')) || ' ' || t.start_date || ' to ' || t.end_date;
-    SELECT count(*) AS n, count(o.id) AS written, max(o.closed_at) AS last, min(o.requested_by_id) AS who,
+    SELECT count(*) AS n, count(o.id) AS written, min(o.requested_by_id) AS who,
            jsonb_agg(jsonb_build_object('path', f.f ->> 'name', 'file_id', f.f ->> 'file_id', 'sha256', f.f ->> 'sha256', 'size', f.f -> 'size_bytes') ORDER BY e.code) FILTER (WHERE o.id IS NOT NULL) AS members INTO m
       FROM public.tfai_pay_line l JOIN public.tfai_employee e ON e.company_id = l.company_id AND e.id = l.employee_id
       LEFT JOIN LATERAL (SELECT x.* FROM public.tfai_output x WHERE x.company_id = l.company_id AND x.report = 'PAYSLIP' AND x.state = 'WRITTEN' AND x.folder LIKE 'Inbox/%'
@@ -135,7 +135,7 @@ BEGIN
       LEFT JOIN LATERAL (SELECT o.files -> 0 AS f) f ON true
      WHERE l.company_id = t.company_id AND l.period_id = t.id AND l.state = 'FINAL';
     CONTINUE WHEN m.n <> m.written OR EXISTS (SELECT 1 FROM public.tfai_output z WHERE z.company_id = t.company_id AND z.report = 'PAYSLIP_ZIP' AND z.variant = v_variant
-                                                 AND z.requested_at >= m.last AND (z.state <> 'FAILED' OR z.requested_at > public.tfai_clock() - interval '1 day'));
+                                                 AND z.spec -> 'members' = m.members AND (z.state <> 'FAILED' OR z.requested_at > public.tfai_clock() - interval '1 day'));
     PERFORM public.tfai_output_order(t.company_id, m.who, 'PAYSLIP_ZIP', public.tfai_payroll_fiscal_year(t.company_id, t.pay_date), v_variant,
       jsonb_build_object('title', 'Pay slips', 'lines', jsonb_build_array((SELECT c.legal_name FROM public.tfai_company c WHERE c.id = t.company_id), 'Period ' || t.start_date || ' to ' || t.end_date || ', pay date ' || t.pay_date),
         'notes', '[]'::jsonb, 'sheets', jsonb_build_array(public.tfai_cost_sheet('Manifest', 'File:TEXT|Bytes:INT+|SHA-256:TEXT',

@@ -251,4 +251,4 @@ def test_the_batch_goes_back_and_forward_and_stays_once_a_person_has_written_a_n
     line = web(w, "line_confirm_list", statement_id=st)["lines"][0]["line_id"]
     web(w, "line_answer", line_ids=[line], note="Chairs")
     r = inst.manage("migrate", "--database", "operator", "banking", "0055_year_import", check=False)
-    assert r.returncode != 0 and "-HISTORY" in r.stdout + r.stderr and _head(inst) == 71
+    assert r.returncode != 0 and "-HISTORY" in r.stdout + r.stderr and _head(inst) == 70

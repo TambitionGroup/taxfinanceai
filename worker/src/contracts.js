@@ -55,6 +55,8 @@ export const TYPES = {
   gst_prepare: { amend: 'boolean', object_version: 'integer', task_version: 'integer' },
   gst_record: { entries: 'array', object_version: 'integer', task_version: 'integer' },
   holder_offer: { object_version: 'integer', task_version: 'integer' },
+  inbox_change: { confirm: 'boolean', object_version: 'integer', task_version: 'integer', year: 'integer' },
+  inbox_check: { company_ok: 'boolean', legible: 'boolean', object_version: 'integer', task_version: 'integer', year: 'integer' },
   inbox_decide: { object_version: 'integer', task_version: 'integer' },
   inbox_recheck: { object_version: 'integer', task_version: 'integer' },
   instructions_get: { version: 'integer' },

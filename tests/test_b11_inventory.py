@@ -96,6 +96,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "year_review", "year_review_set",  # TFAI-DEC-NEXT-002 the review of a year
     "fx_rate_list", "fx_rate_set",  # TFAI-DEC-NEXT-003 the exchange rates
     "year_import", "year_import_list", "ledger_reading_confirm", "early_row_answer",  # TFAI-DEC-NEXT-003 the import of a year
+    "inbox_check", "inbox_change",  # TFAI-DEC-NEXT-003 changes of the Inbox until the year is closed
     "invoice_review", "invoice_series_set",  # TFAI-DEC-NEXT-003 the review of the invoices and their numbers
     "cpa_add", "person_list", "person_end", "holder_offer", "holder_accept", "holder_offer_end", "holder_offer_list",  # TFAI-DEC-NEXT-002 the people of a company and its holder
     "cpa_admit", "cpa_list", "account_suspend", "company_mark_set", "platform_access_set", "platform_access_end", "platform_access_list",  # TFAI-DEC-NEXT-002 the administrator

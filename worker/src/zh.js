@@ -2095,4 +2095,23 @@ export const ZH = {
   'Needed to change a cost that was reviewed': '更改已审核的费用时必填', 'Needed when you reject it': '拒绝时必填', 'Enter a cost': '录入费用', 'Enter the cost': '录入该费用', 'Files made by the system': '系统生成的文件',
   'The pay slips lie here for the year of the payday. They are not read again and not copied to Processed.': '工资单按发薪日所属年度保存在这里。系统不再读取，也不复制到 Processed。', 'Made by the system': '由系统生成',
   'replaced by a newer version': '已由新版本取代', 'This file is already there; this copy does not count': '此文件已存在，本副本不计入',
+  // the pay run waits for its approval
+  'The pay is calculated. Look at it and approve the pay run.': '工资已计算。请核对后批准本次发薪。',
+  // step 4: Inbox changes
+  'Taken out': '已移出', 'Process one kind': '按类型处理',
+  'The files of this kind that wait here are accepted and processed. A file that something speaks against stays and is named.': '这里等待的该类文件会被接受并处理。有疑问的文件会留下，并列出名称。', 'Process this kind': '处理这一类',
+  'This e-mail carries the labels of two companies. Leave only the label of the company it belongs to; it is read again with the next look.': '这封邮件带有两家公司的标签。请只保留它所属公司的标签；下次检查时会重新读取。',
+  'The same content is already there': '相同内容已经存在', 'The year does not agree': '年度不符', 'The document belongs to the fiscal year {n1}.': '该文件属于 {n1} 财年。', 'The kind does not agree': '类型不符',
+  'Proposed kind:': '建议类型：', 'The document names another company': '文件上是另一家公司的名称', 'The document cannot be read': '文件无法读取', 'Correct or take out': '更正或移出', 'Take out': '移出',
+  'Corrected by a person; in Google Drive it lies in': '已由人更正；在 Google Drive 中的位置是', 'The fiscal year is closed': '该财年已关闭', 'Take back': '恢复', 'These figures change': '以下数字会改变',
+  'The year was reviewed or its return is filed. With this change the lines read as follows:': '该年度已审核或已申报。更改后，各行数字如下：', 'Until now': '目前', 'After the change': '更改后',
+  'Change it with these figures': '按这些数字更改', 'figures of a reviewed or filed year change; look at them and confirm.': '已审核或已申报年度的数字会改变；请查看后确认。',
+  'The file is corrected. Its copy follows.': '文件已更正，副本随后更新。', 'These invoice numbers are void:': '以下发票编号已作废：',
+  '{n1} reports of the year are out of date and are written again.': '该年度有 {n1} 份报表已过期，正在重新生成。', '1 report of the year is out of date and is written again.': '该年度有 1 份报表已过期，正在重新生成。',
+  'The file is taken out. The original stays in Google Drive; what was read from it no longer counts.': '文件已移出。原件仍保留在 Google Drive 中；从中读取的内容不再计入。', 'The file is taken back.': '文件已恢复。',
+  '{n1} files are accepted and being processed.': '已接受 {n1} 份文件，正在处理。', 'These files wait for you': '以下文件等待您处理', '1 file is accepted and being processed.': '已接受 1 份文件，正在处理。',
+  'No file was accepted.': '没有文件被接受。', 'the same content is already there under this name': '相同内容已以此名称存在', 'the file was taken out; take it back first': '文件已移出；请先恢复',
+  'the file was changed in the meantime; look at it again': '文件在此期间已被更改；请重新查看', 'the file already has this year and this kind': '文件已经是这个年度和类型',
+  'other entries rest on this file: a confirmed timesheet is corrected on the page Payroll, and lines that a second statement repeats count by this one': '其他记录依据这份文件：已确认的工时表请在“工资”页更正；另一份对账单重复的明细以这份为准',
+  'figures of a reviewed or filed year change; look at them and confirm': '已审核或已申报年度的数字会改变；请查看后确认', 'only the CPA or the owner can do this': '只有 CPA 或业主可以执行此操作',
 };

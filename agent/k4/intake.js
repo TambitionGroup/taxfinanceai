@@ -578,6 +578,7 @@ function inRequest_(ctx, roots, req) {
     p.items.forEach(function (it) { states[it.file_id + '\n' + it.revision] = it; });
     batch.forEach(function (f) {
       var it = states[f.id + '\n' + f.revision] || {};
+      if (it.folder !== undefined && it.folder !== null) f.folder = String(it.folder);  // the year and the kind a person corrected
       f.copy_name = it.copy_name ? String(it.copy_name) : null;  // the standard name K3 gives the copy
       // registered at this revision, or HELD: the CPA has not accepted the file, so it is neither copied nor read
       if (it.state === 'PENDING' || it.state === 'FAILED') todo.push(f); else res.skipped += 1;

@@ -6,24 +6,28 @@
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, poll, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
-import { filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml } from './reason_view.js';
+import { changedLines, filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml } from './reason_view.js';
 import { KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml } from './inbox_view.js';
 
-const STATE = { WAITING: 'Waiting for review', ACCEPTED: 'Accepted', REJECTED: 'Rejected', CORRECTION: 'Correction requested' };
+const STATE = { WAITING: 'Waiting for review', ACCEPTED: 'Accepted', REJECTED: 'Rejected', CORRECTION: 'Correction requested', REMOVED: 'Taken out' };
 const CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted' };
-const FILTER = [['', 'All files'], ['WAITING', 'Waiting for review'], ['ACCEPTED', 'Accepted'], ['CORRECTION', 'Correction requested'], ['REJECTED', 'Rejected']];
+const FILTER = [['', 'All files'], ['WAITING', 'Waiting for review'], ['ACCEPTED', 'Accepted'], ['CORRECTION', 'Correction requested'], ['REJECTED', 'Rejected'], ['REMOVED', 'Taken out']];
 const COPY = { VERIFIED: 'Copied and verified', PENDING: 'Being verified' };
 const CODES = {
   'E-INBOX-CHANGED': 'the file changed after this page was opened; look at it again', 'E-INBOX-PROCESSED': 'the file is processed already; its copy is on the page Processed',
   'E-INBOX-FILE-CHANGED': 'a processed file was changed in place; ask for a new file under another name', 'E-INPUT-MISSING': 'write a note in a few words', 'E-INPUT-TEXT': 'write it in at most 400 characters',
   'E-NOT-FOUND': 'the file is no longer in the Inbox', 'E-AUTH-ROLE': 'only the CPA can do this', 'E-STATE-TRANSITION': 'the file is not in a state that allows it', 'E-INPUT-FOLDER': 'this is not the link of a folder in Google Drive',
   'E-YEAR-LOCKED': 'the fiscal year of this file is closed and takes no further file', 'E-REASON-MISSING': 'the return of this year is filed; choose the reason of the change',
+  'E-INBOX-DUPLICATE': 'the same content is already there under this name', 'E-INBOX-REMOVED': 'the file was taken out; take it back first', 'E-INBOX-STATE': 'the file was changed in the meantime; look at it again', 'E-INBOX-SAME': 'the file already has this year and this kind',
+  'E-INBOX-USED': 'other entries rest on this file: a confirmed timesheet is corrected on the page Payroll, and lines that a second statement repeats count by this one', 'E-FIGURES-CHANGE': 'figures of a reviewed or filed year change; look at them and confirm', 'E-CONFIRM-PERSON': 'only the CPA or the owner can do this',
 };
+// why a file is not taken in without a look
+const FINDING = { DUPLICATE: 'The same content is already there', YEAR: 'The year does not agree', KIND: 'The kind does not agree', COMPANY: 'The document names another company', LEGIBLE: 'The document cannot be read' };
 export function filesRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
   return CODES[code] ? `${CODES[code]}${r.name ? `: ${r.name}` : ''}` : intakeRefusal(r);
 }
-export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED }, CODES, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
+export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED }, CODES, FINDING, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
 
 const DRIVE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 export const driveFile = (id, name) => (DRIVE_ID.test(id ?? '') ? `<a translate="no" href="https://drive.google.com/open?id=${e(id)}" target="_blank" rel="noopener noreferrer">${e(name)}</a>` : data(name));
@@ -64,6 +68,25 @@ function foldersHtml(files, q, at, heads, row, { all = false, empty = [] } = {})
   }).join('')}`).join('');
 }
 
+// what speaks against a new file, each with what the document says instead
+const findingHtml = (x) => `<li><strong>${FINDING[x.code] ?? words(x.code)}</strong>${x.code === 'DUPLICATE' ? `: ${data(x.name)}${KIND_TEXT[x.kind] ? `, <span>${KIND_TEXT[x.kind]}</span>` : ''}${x.at ? `, <span>${e(when(x.at))}</span>` : ''}`
+  : x.code === 'YEAR' ? `. <span>The document belongs to the fiscal year ${e(x.proposed)}.</span>` : x.code === 'KIND' ? `. <span>Proposed kind:</span> <span>${KIND_TEXT[x.proposed] ?? ''}</span>` : ''}${x.note ? `<br>${data(x.note)}` : ''}</li>`;
+// the year and the kind of a file, until its year is closed (R-066); a file that was read needs a reason, and it can be taken out and taken back
+function changeHtml(ctx, f, keep) {
+  if (f.locked) return `<button class="quiet" disabled>${icon('lock')}The fiscal year is closed</button>`;
+  const found = Object.fromEntries((f.findings ?? []).map((x) => [x.code, x.proposed]));
+  const option = (v, t, on) => `<option value="${e(v)}"${on ? ' selected' : ''}>${t}</option>`;
+  const why = f.processed ? `${reasonSelect()}<input type="text" name="reason" aria-label="Note" placeholder="Note" maxlength="400" autocomplete="off">` : '';
+  const button = (v, label, ic, quiet) => `<button name="action" value="${v}"${quiet ? ' class="quiet"' : ''}>${icon(ic)}${label}</button>`;
+  if (f.state === 'REMOVED') return `<form method="post" action="/app/inbox/change" class="choice">${keep}${why}<div class="row">${button('TAKE_BACK', 'Take back', 'refresh')}</div></form>`;
+  const year = Number(found.YEAR ?? f.year ?? 0);
+  const years = [...new Set([...ctx.years, year].filter(Boolean))].sort((a, b) => b - a);
+  const kind = found.KIND ?? f.kind;
+  return `<details${found.YEAR || found.KIND ? ' open' : ''}><summary>Correct or take out</summary><form method="post" action="/app/inbox/change" class="choice">${keep}`
+    + `<select name="to_year" aria-label="Fiscal year">${f.year ? '' : option('', 'Fiscal year', !year)}${years.map((x) => option(x, e(x), x === year)).join('')}</select>`
+    + `<select name="to_kind" aria-label="Kind">${f.kind ? '' : option('', 'Kind', !kind)}${Object.entries(KIND_TEXT).map(([k, t]) => option(k, t, k === kind)).join('')}</select>${why}`
+    + `<div class="row">${button('CHANGE', 'Save the correction', 'yes')}${button('REMOVE', 'Take out', 'no', true)}</div></form></details>`;
+}
 // one file of the Inbox: its state and what can be done with it
 function inboxRow(ctx, f) {
   const keep = `${ctx.head}${hidden('file_id', f.file_id)}${hidden('revision', f.revision)}`;
@@ -71,10 +94,12 @@ function inboxRow(ctx, f) {
     + (f.changed && f.state === 'WAITING' ? '<br><small>Changed since the last review</small>' : '') + (f.reason && f.state !== 'WAITING' ? `<br>${data(f.reason)}` : '')
     + (f.recheck_at ? `<br><small>New review requested ${e(when(f.recheck_at))}</small>${f.recheck_note ? ` ${data(f.recheck_note)}` : ''}` : '')
     + (f.mail ? `<br><small>From an e-mail of ${e(when(f.mail.at))}</small> ${data(f.mail.sender)}` : '')
-    + (f.processed ? `<br><small>Processed as</small> ${data(f.copy_name ?? '')}` : '');
-  const choice = f.processed ? '' : choiceHtml('/app/inbox/decide', keep, 'decision', ['ACCEPT', 'CORRECT', 'REJECT'], 'reason', { ACCEPTED: ['ACCEPT'], REJECTED: ['REJECT'], CORRECTION: ['CORRECT'] }[f.state], ctx.filed?.has(Number(f.year)) ? reasonSelect() : '');
+    + (f.processed ? `<br><small>Processed as</small> ${data(f.copy_name ?? '')}` : '')
+    + (f.drive_folder !== undefined ? `<br><small>Corrected by a person; in Google Drive it lies in</small> ${data(f.drive_folder || 'Inbox')}` : '') + (f.findings?.length ? `<ul class="findings">${f.findings.map(findingHtml).join('')}</ul>` : '');
+  const choice = f.processed || f.state === 'REMOVED' ? '' : choiceHtml('/app/inbox/decide', keep, 'decision', ['ACCEPT', 'CORRECT', 'REJECT'], 'reason', { ACCEPTED: ['ACCEPT'], REJECTED: ['REJECT'], CORRECTION: ['CORRECT'] }[f.state], ctx.filed?.has(Number(f.year)) ? reasonSelect() : '');
   const acts = (choice && f.state !== 'WAITING' ? `<details><summary>Change the decision</summary>${choice}</details>` : choice)
-    + (f.state === 'REJECTED' || f.state === 'CORRECTION' ? `<details><summary>Request a new review</summary><form method="post" action="/app/inbox/recheck">${keep}<input type="text" name="note" aria-label="What was corrected" placeholder="What was corrected" maxlength="400" autocomplete="off"><button class="quiet">${icon('refresh')}Request the review</button></form></details>` : '');
+    + (f.state === 'REJECTED' || f.state === 'CORRECTION' ? `<details><summary>Request a new review</summary><form method="post" action="/app/inbox/recheck">${keep}<input type="text" name="note" aria-label="What was corrected" placeholder="What was corrected" maxlength="400" autocomplete="off"><button class="quiet">${icon('refresh')}Request the review</button></form></details>` : '')
+    + changeHtml(ctx, f, keep);
   return `<tr><td>${driveFile(f.file_id, f.name)}</td><td>${state}</td><td class="acts">${acts}</td></tr>`;
 }
 
@@ -88,7 +113,7 @@ const MAIL = {
 };
 function mailHtml(m) {
   if (!m?.label) return '';
-  const lost = (x) => (x.saved ? `${Number(x.skipped) === 1 ? '1 attachment was not saved.' : `${e(x.skipped)} attachments were not saved.`} The type or the size is not accepted.` : 'The e-mail could not be read. Save its invoice in the Inbox by hand.');
+  const lost = (x) => (x.asked ? 'This e-mail carries the labels of two companies. Leave only the label of the company it belongs to; it is read again with the next look.' : x.saved ? `${Number(x.skipped) === 1 ? '1 attachment was not saved.' : `${e(x.skipped)} attachments were not saved.`} The type or the size is not accepted.` : 'The e-mail could not be read. Save its invoice in the Inbox by hand.');
   return `<section class="panel"><h2>Invoices from e-mail</h2><dl class="tally"><dt>Label in Gmail</dt><dd translate="no">${e(m.label)}</dd><dt>Last read</dt><dd>${m.looked_at ? e(when(m.looked_at)) : 'Not read yet'}</dd><dt>E-mails saved</dt><dd>${e(m.saved)}</dd></dl>`
     + `${m.code ? `<p${m.code === 'E-MAIL-LABEL' ? '' : ' class="notice warn"'}>${MAIL[m.code] ?? MAIL['E-MAIL-BOX']}</p>` : ''}<p>The attachments of the e-mails with this label in the mailbox of the CPA are saved in the Inbox as expense invoices. The mailbox is only read, never changed.</p>`
     + `${m.open.length ? `<h3>Not completely saved</h3><table><tr><th>From</th><th>Subject</th><th>Received</th><th>What is missing</th></tr>${m.open.map((x) => `<tr><td>${data(x.sender ?? '')}</td><td>${data(x.subject ?? '')}</td><td>${e(when(x.received_at ?? x.found_at))}</td><td>${lost(x)}</td></tr>`).join('')}</table>` : ''}</section>`;
@@ -104,7 +129,7 @@ export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, y
   const id = e(cid);
   const at = (x) => e(`/app/c/${cid}/inbox${query(x)}`);
   const filed = filedYears(years);
-  const ctx = { client, filed, head: `${hidden('csrf', csrf)}${hidden('company_id', cid)}${Object.entries({ ...q, ...(y && !all ? { year: y.year } : {}) }).map(([k, v]) => hidden(`q_${k}`, v)).join('')}` };
+  const ctx = { client, filed, years: [...(r.years ?? []), ...years.map((x) => Number(x.year))], head: `${hidden('csrf', csrf)}${hidden('company_id', cid)}${Object.entries({ ...q, ...(y && !all ? { year: y.year } : {}) }).map(([k, v]) => hidden(`q_${k}`, v)).join('')}` };
   const n = r.counts;
   const running = s.request && OPEN.has(s.request.state);
   const form = (action, extra, label, ic, quiet = false) => `<form method="post" action="${action}">${ctx.head}${extra}<button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${label}</button></form>`;
@@ -112,17 +137,20 @@ export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, y
   const waits = waiting.length;
   const more = Number(n.WAITING ?? 0) - waits;
   const news = n.WAITING ? `<p class="notice warn">${n.WAITING === 1 ? '1 file waits for your review.' : `${e(n.WAITING)} files wait for your review.`}</p>` : '';
-  const top = `${ctx.client ? '' : news}<section class="panel"><h2>Files of the Inbox</h2><dl class="tally">${[['WAITING', 'Waiting for review'], ['ACCEPTED', 'Accepted'], ['CORRECTION', 'Correction requested'], ['REJECTED', 'Rejected'], ['TO_COPY', 'Accepted, not processed yet']].map(([k, t]) => `<dt>${t}</dt><dd>${e(n[k] ?? 0)}</dd>`).join('')}</dl><div class="row">`
+  const top = `${ctx.client ? '' : news}<section class="panel"><h2>Files of the Inbox</h2><dl class="tally">${[['WAITING', 'Waiting for review'], ['ACCEPTED', 'Accepted'], ['CORRECTION', 'Correction requested'], ['REJECTED', 'Rejected'], ['REMOVED', 'Taken out'], ['TO_COPY', 'Accepted, not processed yet']].map(([k, t]) => `<dt>${t}</dt><dd>${e(n[k] ?? 0)}</dd>`).join('')}</dl><div class="row">`
     + `${s.binding && !running ? form('/app/intake/request', '', n.TO_COPY ? 'Process the accepted files' : 'Read the Inbox again', n.TO_COPY ? 'play' : 'refresh', !n.TO_COPY) : ''}`
     + `${waits > 1 ? form('/app/inbox/decide', hidden('decision', 'ACCEPT') + hidden('all', 'true') + hidden('seen', waiting.map((f) => `${f.file_id} ${f.revision}`).join(',')) + (waiting.some((f) => filed.has(Number(f.year))) ? reasonSelect() : ''), 'Accept every file waiting here', 'yes', true) : ''}`
     + `${client ? '' : `<a class="button quiet" href="/app/c/${id}/import">${icon('play')}Import the year</a>`}${folderLink(r.folder_id, 'Open the Inbox in Google Drive')}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div>`
     + `${running ? poll(`/app/c/${cid}/inbox${query(q)}`) : ''}` + '<p>Only accepted files are processed: each is copied to the folder Processed under its standard name and read into the database. The files in the Inbox stay as they are. New files are looked for each time you open this page.</p></section>';
+  const kinds = Object.entries(KIND_TEXT).map(([k, t]) => [k, t, waiting.filter((f) => f.kind === k)]).filter(([, , l]) => l.length);
+  const process = kinds.length && s.binding && !running ? `<section class="panel"><h2>Process one kind</h2><p>The files of this kind that wait here are accepted and processed. A file that something speaks against stays and is named.</p><table><tr><th>Kind</th><th class="num">Waiting</th><th></th></tr>${
+    kinds.map(([k, t, l]) => `<tr><td>${t}</td><td class="num">${l.length}</td><td class="acts">${form('/app/inbox/process', hidden('kind', k) + hidden('seen', l.map((f) => `${f.file_id} ${f.revision}`).join(',')) + (l.some((f) => filed.has(Number(f.year))) ? reasonSelect() : ''), 'Process this kind', 'play', true)}</td></tr>`).join('')}</table></section>` : '';
   const nav = `${more > 0 && !client ? `<p><span>${more === 1 ? '1 more file waits outside this selection.' : `${e(more)} more files wait outside this selection.`}</span> <a href="${at({ year: 'all', state: 'WAITING' })}">Show every waiting file</a></p>` : ''}<p class="row" role="group" aria-label="State">${FILTER.map(([k, t]) => pill(at({ ...q, state: k }), t, (q.state ?? '') === k)).join('')}</p>`
     + `${q.folder ? `<p class="row"><strong class="pill" translate="no">${e(q.folder)}</strong><a href="${at({ ...q, folder: '' })}">Show all folders</a></p>` : ''}`;
   const empty = q.state ? [] : (r.folders ?? []).filter((p) => !q.folder || p === q.folder || p.startsWith(`${q.folder}/`));
   const list = r.files.length || empty.length ? foldersHtml(r.files, q, at, ['File', 'State', 'Review'], (f) => inboxRow(ctx, f), { empty })
-    : `<p>${n.WAITING + n.ACCEPTED + n.REJECTED + n.CORRECTION ? 'No file fits this selection.' : 'The Inbox has not been read yet, or it is empty.'}</p>`;
-  return { status: 200, body: `${client ? '' : setupHtml(s, csrf, cid)}${top}${mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${systemHtml(r.system)}${inboxProgress(s, csrf, cid)}`
+    : `<p>${n.WAITING + n.ACCEPTED + n.REJECTED + n.CORRECTION + (n.REMOVED ?? 0) ? 'No file fits this selection.' : 'The Inbox has not been read yet, or it is empty.'}</p>`;
+  return { status: 200, body: `${client ? '' : setupHtml(s, csrf, cid)}${top}${process}${mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${systemHtml(r.system)}${inboxProgress(s, csrf, cid)}`
     + `<p><a class="button quiet" href="/app/c/${id}/processed">${icon('file')}Go to Processed</a></p>` };
 }
 
@@ -154,12 +182,18 @@ export function kindFilesHtml(s, r, csrf, cid, { back, title, says, none, done =
   const running = s.request && OPEN.has(s.request.state);
   const at = (q) => e(`/app/c/${cid}/inbox${query(q)}`);
   return `<h2 id="files">${title}</h2><p>${says}</p>${copy && s.binding && !running ? `<form method="post" action="/app/intake/request">${head}<p><button>${icon('play')}Process the accepted files</button></p></form>` : ''}`
-    + `${running ? '<p>The Inbox is being processed. The files appear here within a few minutes.</p>' : ''}${files.length ? foldersHtml(files, {}, at, ['File', 'State', 'Review'], (f) => inboxRow({ head, filed: filedYears(years) }, f)) : `<p>${none}</p>`}`;
+    + `${running ? '<p>The Inbox is being processed. The files appear here within a few minutes.</p>' : ''}${files.length ? foldersHtml(files, {}, at, ['File', 'State', 'Review'], (f) => inboxRow({ head, filed: filedYears(years), years: [...(r.years ?? []), ...years.map((x) => Number(x.year))] }, f)) : `<p>${none}</p>`}`;
 }
 
 const BACK = ['invoices', 'payroll'];
 // the address of the page a form of kindFilesHtml stands on
 export const backView = (form) => query({ side: /^(EXPENSE|INCOME)$/.test(get(form, 'k_side')) ? get(form, 'k_side') : '' }) + (BACK.includes(get(form, 'back')) ? '#files' : '');
+const seenOf = (form) => get(form, 'seen').split(',').map((x) => x.split(' ')).map(([file_id, revision]) => ({ file_id, revision }));
+// the files that a batch left, each with what speaks against it
+const waitingHtml = (list) => (list?.length ? `<section class="panel"><h2>These files wait for you</h2><table><tr><th>File</th><th>Reason</th></tr>${list.map((f) => `<tr><td>${driveFile(f.file_id, f.name)}</td><td><ul class="findings">${f.findings.map(findingHtml).join('')}</ul></td></tr>`).join('')}</table></section>` : '');
+// a change that moves figures of a reviewed or filed year: the lines first, then the same form with the confirmation
+const figuresHtml = (r, form, w) => `<section class="panel"><h2>These figures change</h2><p>The year was reviewed or its return is filed. With this change the lines read as follows:</p>${changedLines(r.items ?? [])}<form method="post" action="/app/inbox/change">${['csrf', 'company_id', 'back', 'q_year', 'q_folder', 'q_state', 'k_side'].filter((k) => get(form, k)).map((k) => hidden(k, get(form, k))).join('')}`
+  + `${Object.entries({ file_id: w.file_id, revision: w.revision, action: w.action, to_year: w.year ?? '', to_kind: w.kind ?? '', reason: w.reason ?? '', reason_code: w.reason_code ?? '', confirm: 'yes' }).map(([k, v]) => hidden(k, v)).join('')}<button>${icon('yes')}Change it with these figures</button></form></section>`;
 // The buttons of the Inbox page. deps: { call(tool, input) } -> { page, view, text, ok, woke: { tool, r } }
 export async function inboxPost(action, form, cid, { call }) {
   const q = Object.fromEntries(['year', 'folder', 'state'].map((k) => [k, get(form, `q_${k}`)]).filter(([, v]) => v));
@@ -177,11 +211,29 @@ export async function inboxPost(action, form, cid, { call }) {
     const w = await call('intake_request', { company_id: cid, entry: 'PROCESS_INBOX' });
     return { view, ok: true, text: r.state === 'ALREADY_REGISTERED' ? 'This folder is connected already.' : 'The folder is being checked. It is the Inbox of this company as soon as the automation agent has accepted it.', ...(w.ok ? { woke: { tool: 'intake_request', r: w } } : {}) };
   }
+  if (action === 'change' && UUID_RE.test(cid)) {
+    const num = get(form, 'to_year');
+    const act = get(form, 'action');
+    const what = { file_id: get(form, 'file_id'), revision: get(form, 'revision'), action: act, ...(act === 'CHANGE' && /^[0-9]{4}$/.test(num) ? { year: Number(num) } : {}), ...(act === 'CHANGE' && Object.hasOwn(KIND_TEXT, get(form, 'to_kind')) ? { kind: get(form, 'to_kind') } : {}),
+      ...(noteOf(form, 'reason') ? { reason: noteOf(form, 'reason') } : {}), ...reasonOf(form) };
+    const r = await call('inbox_change', { company_id: cid, ...what, ...(get(form, 'confirm') === 'yes' ? { confirm: true } : {}) });
+    if (r.code === 'E-FIGURES-CHANGE') return { ...no(r), more: figuresHtml(r, form, what) };
+    if (!r.ok) return no(r);
+    const says = [r.action === 'REMOVE' ? 'The file is taken out. The original stays in Google Drive; what was read from it no longer counts.' : r.action === 'TAKE_BACK' ? 'The file is taken back.' : 'The file is corrected. Its copy follows.',
+      r.numbers?.length ? `<span>These invoice numbers are void:</span> <strong translate="no">${e(r.numbers.join(', '))}</strong>` : '', r.out_of_date ? (r.out_of_date === 1 ? '1 report of the year is out of date and is written again.' : `${e(r.out_of_date)} reports of the year are out of date and are written again.`) : ''];
+    return { view, page, ok: true, text: says[0], more: says.slice(1).filter(Boolean).map((x) => `<p>${x}</p>`).join('') };
+  }
+  if (action === 'process' && UUID_RE.test(cid) && Object.hasOwn(KIND_TEXT, get(form, 'kind'))) {
+    const r = await call('inbox_decide', { company_id: cid, decision: 'ACCEPT', all: true, kind: get(form, 'kind'), ...(q.year ? { year: q.year } : {}), ...(q.folder ? { folder: q.folder } : {}), files: seenOf(form), ...reasonOf(form) });
+    if (!r.ok) return no(r);
+    const w = r.files ? await call('intake_request', { company_id: cid, entry: 'PROCESS_INBOX' }) : {};
+    return { view, page, ok: true, more: waitingHtml(r.waiting) + filedHtml(r.filed), text: !r.files ? 'No file was accepted.' : r.files === 1 ? '1 file is accepted and being processed.' : `${r.files} files are accepted and being processed.`, ...(w.ok ? { woke: { tool: 'intake_request', r: w } } : {}) };
+  }
   if (action !== 'decide' || !UUID_RE.test(cid)) return null;
   const decision = get(form, 'decision');
   const all = get(form, 'all') === 'true';
-  const r = await call('inbox_decide', { company_id: cid, decision, ...(all ? { all: true, ...(q.year ? { year: q.year } : {}), ...(q.folder ? { folder: q.folder } : {}), files: get(form, 'seen').split(',').map((x) => x.split(' ')).map(([file_id, revision]) => ({ file_id, revision })) } : { files: [{ file_id: get(form, 'file_id'), revision: get(form, 'revision') }] }),
+  const r = await call('inbox_decide', { company_id: cid, decision, ...(all ? { all: true, ...(q.year ? { year: q.year } : {}), ...(q.folder ? { folder: q.folder } : {}), files: seenOf(form) } : { files: [{ file_id: get(form, 'file_id'), revision: get(form, 'revision') }] }),
     ...(noteOf(form, 'reason') ? { reason: noteOf(form, 'reason') } : {}), ...reasonOf(form) });
   if (!r.ok) return no(r);
-  return { view, page, ok: true, more: filedHtml(r.filed), text: decision === 'REJECT' ? 'The file is rejected. The client has a to-do with your note.' : decision === 'CORRECT' ? 'The correction is requested. The client has a to-do with your note.' : r.files === 1 ? 'The file is accepted.' : `${r.files} files are accepted.` };
+  return { view, page, ok: true, more: waitingHtml(r.waiting) + filedHtml(r.filed), text: !r.files ? 'No file was accepted.' : decision === 'REJECT' ? 'The file is rejected. The client has a to-do with your note.' : decision === 'CORRECT' ? 'The correction is requested. The client has a to-do with your note.' : r.files === 1 ? 'The file is accepted.' : `${r.files} files are accepted.` };
 }

@@ -1022,6 +1022,14 @@
   "cost_item_review": {
    "effect": "DECISION",
    "note": "Next version, step 4 (TFAI-NVR-002; R-084): a person with the right accepts or rejects such a cost, on the page only."
+  },
+  "inbox_check": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-060, R-061): what the AI sees in a waiting file: its year, its kind, its company, whether it can be read. It decides nothing and changes nothing; a file that something speaks against waits for a person."
+  },
+  "inbox_change": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-057, R-062, R-063, OD-113): a person with the right corrects the year or the kind of a file, takes it out or takes it back, on the page only and only until the year is closed. The original in Google Drive stays where it is; the copy of the system follows."
   }
  },
  "worker_routes": {
@@ -2108,13 +2116,14 @@
     "./inbox_view.js: KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml",
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
-    "./reason_view.js: filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml",
+    "./reason_view.js: changedLines, filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml",
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
     "'/'",
     "'/app/inbox/decide'",
     "'/app/inbox/decide'",
+    "'/app/inbox/process'",
     "'/app/intake/request'",
     "/^(?:https:\\/\\/drive\\.google\\.com\\/drive\\/(?:u\\/[0-9]+\\/)?folders\\/)?([A-Za-z0-9_-]{10,200})(?:[/?#].*)?$/",
     "`/`",
@@ -2137,6 +2146,7 @@
    "names": {
     "export": 12,
     "import": 5,
+    "process": 2,
     "query": 7,
     "searchParams": 2
    },
@@ -2660,7 +2670,7 @@
    ],
    "literals": [],
    "names": {
-    "export": 7,
+    "export": 8,
     "import": 4
    },
    "outbound": [],
@@ -3138,7 +3148,7 @@
    ],
    "names": {
     "DocumentApp": 1,
-    "Drive": 15,
+    "Drive": 16,
     "DriveApp": 2,
     "Gmail": 5,
     "MailApp": 2,

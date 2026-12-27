@@ -1,0 +1,56 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:inbox_change",
+ "title": "inbox_change",
+ "description": "Correct the year or the kind of a document of the Inbox (action CHANGE), take it out (REMOVE) or take it back (TAKE_BACK), until its fiscal year is closed. A document that was read already needs a reason; when figures of a reviewed or filed year change they are listed first and confirm is asked. The original stays in Google Drive. Only the choice of the CPA or the owner in the web app counts.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "year": {
+   "type": "integer"
+  },
+  "action": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "confirm": {
+   "type": "boolean"
+  },
+  "file_id": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "revision": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "reason_code": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

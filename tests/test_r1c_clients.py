@@ -253,7 +253,7 @@ def test_only_an_accepted_file_is_copied_and_a_changed_one_waits_again(cw, clien
     ok(progress(cw, a, rid, [e1, e2], run_state="DONE", folders=["2026", "2026/10-Bank-Statement", "2026/25-Tax-Form", "2026/29-CRA-Report"]))
     s = fresh(cw)
     got = did(use(cw, s, "inbox_list", a, year="2026"))
-    assert got["counts"] == {"WAITING": 2, "REJECTED": 0, "CORRECTION": 0, "ACCEPTED": 0, "TO_COPY": 0} and got["years"] == [2026]
+    assert got["counts"] == {"WAITING": 2, "REJECTED": 0, "CORRECTION": 0, "ACCEPTED": 0, "REMOVED": 0, "TO_COPY": 0} and got["years"] == [2026]
     assert got["folders"] == ["2026", "2026/10-Bank-Statement", "2026/25-Tax-Form", "2026/29-CRA-Report"]  # the empty ones too
     assert [(f["name"], f["folder"], f["state"]) for f in got["files"]] == [("february.csv", "2026/10-Bank-Statement", "WAITING"), ("january.csv", "2026/10-Bank-Statement", "WAITING")]
     # the client cannot decide; the CPA decides on the state that was looked at; a refusal needs its reason
