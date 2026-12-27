@@ -41,6 +41,17 @@ $a$    RAISE EXCEPTION 'E-PARSER-SOURCE' USING ERRCODE = 'TFA01';
     ['public.tfai_intake_args_ok(text,text)',
 $a$'parse_request_id', 'parser_version']$a$,
 $a$'parse_request_id', 'parser_version', 'sha256', 'pages', 'text', 'no_text']$a$],
+    ['public.tfai_intake_args_ok(text,text)',
+$a$'copy_revision', 'bytes_base64']$a$,
+$a$'copy_revision']$a$],
+    ['public.tfai_intake_args_ok(text,text)',
+$a$       AND jsonb_typeof(b -> 'bytes_base64') = 'string'
+$a$,
+$a$       -- the bytes of a CSV or TXT file, or what the agent read in a PDF with the hash of its bytes, never both
+       AND CASE WHEN b ? 'sha256' THEN NOT b ? 'bytes_base64' AND NOT b ? 'parse_request_id' AND coalesce((b ->> 'sha256') ~ '^[0-9a-f]{64}$', false)
+                 AND (jsonb_typeof(b -> 'text') = 'string') IS DISTINCT FROM (jsonb_typeof(b -> 'no_text') = 'string') AND (NOT b ? 'pages' OR public.tfai_intake_int(b -> 'pages', 0, 99999))
+                ELSE coalesce(jsonb_typeof(b -> 'bytes_base64') = 'string', false) AND NOT b ?| ARRAY['text', 'no_text', 'pages'] END
+$a$],
     ['public.tfai_ledger_files_open(uuid,date,date)',
 $a$     AND NOT EXISTS (SELECT 1 FROM public.tfai_derivation d WHERE d.company_id = p_company AND d.source_id = x.id)
 $a$,
@@ -181,9 +192,9 @@ VALUES ('early_row_answer', 'tfai_tool_early_row_answer', true, 'DENY_EARLY_ROW_
        ('ledger_reading_confirm', 'tfai_tool_ledger_reading_confirm', true, 'DENY_LEDGER_READING_CONFIRM', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{report_id,content_sha256}', '{}', 'NO',
         'Confirm once, as a whole, a Wave report that an AI read from a picture. content_sha256 names the content that was shown. Only the CPA or the owner in the web app does this.'),
        ('year_import', 'tfai_tool_year_import', true, 'DENY_YEAR_IMPORT', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{fiscal_year,period_end,reason,reason_code}', '{"fiscal_year": {"type": "integer"}}', 'NO',
-        'Import a whole fiscal year with one press: accepts every file that waits in the Inbox folder of the year, tries again the reports that a check stopped, and orders the reading of pictures. What is processed is not touched. Only the CPA or the owner in the web app does this.'),
+        'Import a whole fiscal year with one press: accepts every document that waits in the Inbox folder of the year, tries again the reports that a check stopped, and orders the reading of pictures. What is processed is not touched. Only the CPA or the owner in the web app does this.'),
        ('year_import_list', 'tfai_tool_year_import_list', true, 'DENY_YEAR_IMPORT_LIST', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{fiscal_year,period_end,report_id,after_line}', '{"fiscal_year": {"type": "integer"}, "after_line": {"type": "integer"}}', 'NO',
-        'State of the import of a fiscal year: for each kind of paper found, processed, waiting and refused with every file name; the Wave reports that were recognised with their checks, what stopped them (page, account, row), what a new version changed and the comparison with a second report; rows dated before the first fiscal year. With report_id one report with its lines, 500 at a time from after_line.');
+        'State of the import of a fiscal year: for each kind of paper found, processed, waiting and refused with every document name; the Wave reports that were recognised with their checks, what stopped them (page, account, row), what a new version changed and the comparison with a second report; rows dated before the first fiscal year. With report_id one report with its lines, 500 at a time from after_line.');
 
 SET LOCAL ROLE tfai_svc;  -- the functions belong to it: only the owner takes rights away
 REVOKE ALL ON FUNCTION

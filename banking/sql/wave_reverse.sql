@@ -55,6 +55,17 @@ $a$    RAISE EXCEPTION 'E-PARSER-SOURCE' USING ERRCODE = 'TFA01';
 $a$(s.media_type NOT IN ('text/csv', 'text/plain') AND (b ? 'parse_request_id' OR NOT public.tfai_wave_due(v_cid, v_sid, s.media_type))) THEN$a$,
 $a$s.media_type NOT IN ('text/csv', 'text/plain') THEN$a$],
     ['public.tfai_intake_args_ok(text,text)',
+$a$       -- the bytes of a CSV or TXT file, or what the agent read in a PDF with the hash of its bytes, never both
+       AND CASE WHEN b ? 'sha256' THEN NOT b ? 'bytes_base64' AND NOT b ? 'parse_request_id' AND coalesce((b ->> 'sha256') ~ '^[0-9a-f]{64}$', false)
+                 AND (jsonb_typeof(b -> 'text') = 'string') IS DISTINCT FROM (jsonb_typeof(b -> 'no_text') = 'string') AND (NOT b ? 'pages' OR public.tfai_intake_int(b -> 'pages', 0, 99999))
+                ELSE coalesce(jsonb_typeof(b -> 'bytes_base64') = 'string', false) AND NOT b ?| ARRAY['text', 'no_text', 'pages'] END
+$a$,
+$a$       AND jsonb_typeof(b -> 'bytes_base64') = 'string'
+$a$],
+    ['public.tfai_intake_args_ok(text,text)',
+$a$'copy_revision']$a$,
+$a$'copy_revision', 'bytes_base64']$a$],
+    ['public.tfai_intake_args_ok(text,text)',
 $a$'parse_request_id', 'parser_version', 'sha256', 'pages', 'text', 'no_text']$a$,
 $a$'parse_request_id', 'parser_version']$a$],
     ['public.tfai_ledger_files_open(uuid,date,date)',
