@@ -3,7 +3,7 @@
 // invoices, where the original stands beside the values.
 import { escapeHtml as e } from './util.js';
 import { SIDE, data, invoiceRefusal, minor } from './invoice_view.js';
-import { REVIEW_CLASS as CLASS, REVIEW_STATE as MARK } from './invoice_review_view.js';
+import { CARRIED, REVIEW_CLASS as CLASS, REVIEW_STATE as MARK } from './invoice_review_view.js';
 import { driveFile } from './files_view.js';
 import { icon, words } from './look.js';
 
@@ -17,7 +17,7 @@ export function marksHtml(r, q, cid, side, client = false) {
   const id = e(cid);
   const at = (from = 0) => `/app/c/${id}/invoices?side=${side}${from ? `&amp;from=${from}` : ''}`;
   const row = (d) => `<tr><td>${e(d.issue ?? '')}</td><td><span>${SIDE[d.side]}</span><br>${data(d.party ?? '')}</td><td translate="no">${d.given ? `<strong>${e(d.given)}</strong><br>` : ''}${e(d.number ?? '')}</td><td class="num">${minor(d.total_minor, d.currency)}${d.currency && d.currency !== 'CAD' ? ` ${e(d.currency)}` : ''}</td>`
-    + `<td>${driveFile(d.copy_file_id, d.name)}</td><td><span class="state ${CLASS[d.mark] ?? ''}">${MARK[d.mark] ?? e(words(d.mark ?? ''))}</span>${d.note ? `<br>${data(d.note)}` : ''}${d.changed ? '<br><small>Another person changed your decision</small>' : ''}</td>`
+    + `<td>${driveFile(d.copy_file_id, d.name)}</td><td><span class="state ${CLASS[d.mark] ?? ''}">${MARK[d.mark] ?? e(words(d.mark ?? ''))}</span>${d.note ? `<br>${data(d.note)}` : ''}${CARRIED[d.carried] ? `<br><small>${CARRIED[d.carried]}</small>` : ''}${d.changed ? '<br><small>Another person changed your decision</small>' : ''}</td>`
     + `${client ? '' : `<td><a href="/app/c/${id}/review?id=${e(d.source_id)}">Review</a></td>`}</tr>`;
   const show = r.documents.slice(q.from, q.from + LIMIT);
   const waits = r.documents.filter((d) => d.mark === 'WAITING').length;

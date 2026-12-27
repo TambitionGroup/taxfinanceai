@@ -2176,4 +2176,7 @@ export const ZH = {
   'The new number is saved. Its statements belong to this account.': '新号码已保存，其对账单属于这个账户。',
   'The new number is saved. Statements that waited for it and are accepted now: {n1}.': '新号码已保存。因它而等待、现已接受的对账单数：{n1}。',
   'No account has these last four digits on these days. On the page Settings you say whether it is a new number of an account or another account.': '这段日期内没有账户的末四位是这个号码。请在“设置”页说明它是某个账户的新号码，还是另一个账户。',
+  // step 4, review round 1: what an AI proposes for bank lines, and invoices accepted before the review was introduced
+  'What bank lines are for': '银行交易的用途', 'Bank lines': '银行交易', 'Accepted before the review was introduced': '在启用审核之前已接受', 'Accepted in the Inbox before the review was introduced': '在启用审核之前已在收件箱中接受',
+  'Accepted with the closing of the fiscal year, before the review was introduced': '在启用审核之前，随财政年度关闭一并接受',
 };

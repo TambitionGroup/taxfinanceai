@@ -1,10 +1,10 @@
 -- Reverse of lines_base.sql, lines_run.sql and lines_out.sql: the other direction of the same pairs, then the functions and the table.
--- What a person wrote beside a line is history: with one row of it the migration is not reversed.
+-- What a person wrote beside a line, and what an AI proposed for it, is history: with one row of it the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_line_note) THEN
-    RAISE EXCEPTION 'E-LINES-HISTORY: a person wrote beside a bank line; the migration of the statement batch is not reversed';
+  IF EXISTS (SELECT 1 FROM public.tfai_line_note) OR EXISTS (SELECT 1 FROM public.tfai_user_decision d WHERE d.tool = 'line_answer') THEN
+    RAISE EXCEPTION 'E-LINES-HISTORY: something was said about a bank line; the migration of the statement batch is not reversed';
   END IF;
 END
 $guard$;
@@ -163,6 +163,7 @@ $do$;
 
 DROP FUNCTION
   public.tfai_tool_line_answer(jsonb),
+  public.tfai_decision_subject_line_answer(uuid, jsonb),
   public.tfai_line_answer_do(uuid, bigint, jsonb),
   public.tfai_line_history(uuid, uuid),
   public.tfai_line_extras(uuid, date, date, uuid, jsonb),

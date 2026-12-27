@@ -79,6 +79,31 @@ CREATE TABLE public.tfai_copy_name (
 ALTER TABLE public.tfai_invoice_mark DROP CONSTRAINT tfai_invoice_mark_mark_check;
 ALTER TABLE public.tfai_invoice_mark ADD CONSTRAINT tfai_invoice_mark_mark_check CHECK (mark IN ('ACCEPTED', 'REJECTED', 'REPLACE', 'NOT_INVOICE', 'WAITING'));
 
+-- An acceptance that a person gave before this version goes on, under that person and that time, and says where it came from. MARK: said on the page Invoices.
+-- INBOX: the file was accepted in the Inbox, before it was registered as a document. YEAR: the invoice stood in the figures of a fiscal year that a person closed.
+-- An invoice that no person accepted (decided_by_id is empty: the system had registered the file) gets no mark: it waits for its review and is listed there.
+ALTER TABLE public.tfai_invoice_mark ADD COLUMN carried text CHECK (carried IN ('MARK', 'INBOX', 'YEAR'));
+ALTER TABLE public.tfai_invoice_mark DISABLE TRIGGER tfai_year_lock;  -- written down for a closed year as well: it changes no figure of that year
+SET LOCAL ROLE tfai_svc;
+UPDATE public.tfai_invoice_mark SET carried = 'MARK' WHERE mark = 'ACCEPTED';
+INSERT INTO public.tfai_invoice_mark (company_id, source_id, mark, note, marked_by_id, marked_at, carried)
+SELECT DISTINCT ON (d.company_id, d.source_id) d.company_id, d.source_id, 'ACCEPTED', f.reason, f.decided_by_id, f.decided_at, 'INBOX'
+  FROM (SELECT x.company_id, x.source_id, x.record_id FROM public.tfai_supplier_document x UNION ALL SELECT i.company_id, i.source_id, i.record_id FROM public.tfai_customer_invoice i) d
+  JOIN public.tfai_extraction_record r ON r.company_id = d.company_id AND r.id = d.record_id AND r.state = 'ACTIVE'
+  JOIN public.tfai_source_record s ON s.company_id = d.company_id AND s.id = d.source_id
+  JOIN public.tfai_inbox_file f ON f.company_id = d.company_id AND f.file_id = s.inbox_file_id AND f.state = 'ACCEPTED' AND f.decided_by_id IS NOT NULL AND f.decided_at <= s.uploaded_at
+ ORDER BY d.company_id, d.source_id
+ON CONFLICT (company_id, source_id) DO NOTHING;
+INSERT INTO public.tfai_invoice_mark (company_id, source_id, mark, marked_by_id, marked_at, carried)
+SELECT DISTINCT ON (d.company_id, d.source_id) d.company_id, d.source_id, 'ACCEPTED', l.acted_by_id, l.acted_at, 'YEAR'
+  FROM (SELECT x.company_id, x.source_id, x.record_id, x.issue_date FROM public.tfai_supplier_document x UNION ALL SELECT i.company_id, i.source_id, i.record_id, i.issue_date FROM public.tfai_customer_invoice i) d
+  JOIN public.tfai_extraction_record r ON r.company_id = d.company_id AND r.id = d.record_id AND r.state = 'ACTIVE'
+  JOIN LATERAL (SELECT z.acted_by_id, z.acted_at FROM public.tfai_year_lock z WHERE z.company_id = d.company_id AND z.year_end = public.tfai_year_locked(d.company_id, d.issue_date) ORDER BY z.id DESC LIMIT 1) l ON true
+ ORDER BY d.company_id, d.source_id
+ON CONFLICT (company_id, source_id) DO NOTHING;
+RESET ROLE;
+ALTER TABLE public.tfai_invoice_mark ENABLE TRIGGER tfai_year_lock;
+
 DO $rls$
 DECLARE t text;
 BEGIN

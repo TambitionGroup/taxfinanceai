@@ -997,7 +997,7 @@
   },
   "line_answer": {
    "effect": "RECORD",
-   "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): what one or many bank lines are for, with a note and the paper; a client may say it, and only the press of the CPA or the owner in the web app confirms the lines with it"
+   "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): what one or many bank lines are for, with a note and the paper; a client may say it, and only the press of the CPA or the owner in the web app confirms the lines with it; from an AI it is a proposal that a person confirms on the page Decisions"
   },
   "payroll_approve": {
    "effect": "DECISION",
@@ -2389,7 +2389,7 @@
     "`/review`"
    ],
    "names": {
-    "export": 7,
+    "export": 8,
     "import": 8,
     "searchParams": 2
    },
@@ -2527,7 +2527,7 @@
   "mark_view.js": {
    "imports": [
     "./files_view.js: driveFile",
-    "./invoice_review_view.js: REVIEW_CLASS, CLASS, REVIEW_STATE, MARK",
+    "./invoice_review_view.js: CARRIED, REVIEW_CLASS, CLASS, REVIEW_STATE, MARK",
     "./invoice_view.js: SIDE, data, invoiceRefusal, minor",
     "./look.js: icon, words",
     "./util.js: escapeHtml, e"

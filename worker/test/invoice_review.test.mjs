@@ -92,6 +92,13 @@ test('the list on the page Invoices shows the state and the number and leads to 
   const t = marksHtml(r, { from: 0 }, CID, 'EXPENSE');
   assert.ok(t.includes(`/app/c/${CID}/review?id=${S1}`) && t.includes('Tam-Y25-0001') && t.includes('Waits for your review') && !t.includes('<form'));
   assert.ok(!marksHtml(r, { from: 0 }, CID, 'EXPENSE', true).includes('/review'));
+  // an acceptance given before the review was introduced says where it came from, in the list and on the invoice
+  for (const [from, text] of [['MARK', 'Accepted before the review was introduced'], ['INBOX', 'Accepted in the Inbox before the review was introduced'], ['YEAR', 'Accepted with the closing of the fiscal year, before the review was introduced']]) {
+    const list = marksHtml({ ...r, documents: [{ ...r.documents[1], given: undefined, carried: from }] }, { from: 0 }, CID, 'INCOME');
+    const { body } = reviewHtml(answer(invoice({ state: 'ACCEPTED', reviews: [], carried: { from, by: 'Synthetic CPA', at: '2025-12-01T10:00:00Z' } })), 't', CID, {}, Y);
+    assert.ok(list.includes(text) && body.includes(`<span>${text}</span>: <span translate="no">Synthetic CPA</span>`), from);
+    assert.deepEqual(untranslated(list), []);
+  }
   assert.deepEqual(untranslated(t), []);
 });
 

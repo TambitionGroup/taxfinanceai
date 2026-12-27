@@ -40,7 +40,13 @@ An invoice counts, and gets its number, when a person accepted it. Before that i
 
 Numbers have the form `T-Y25-0001`, and `T-Y25-0003-USD` for another currency; `Y25` is the year in which the fiscal year begins. Income and expense count by themselves. The beginnings come from the name of the company and can be changed until the first number is given. A number is never given twice: when an invoice moves or is taken out, its number stays in the list as void. A printed number of the own series is taken over when it is free.
 
-Invoices accepted before this version stay accepted and carry that basis.
+An acceptance that a person gave before this version goes on under that person and that time, and the list and the review say where it came from:
+
+- accepted on the page Invoices;
+- accepted in the Inbox, by a person, before the file was registered;
+- accepted with the closing of the fiscal year, for an invoice that stood in the figures of a year that is closed. Such a year takes no review and keeps its amounts.
+
+The stored data tell a person from the system: a decision of the Inbox has its person, a file that the system had only registered has none. An invoice without such an acceptance waits for its review. It is listed there, it is counted as "not reviewed yet", and it stands in no figure before that. An AI does not replace a carried acceptance by a new reading. The next decision of a person takes its place.
 
 ## 4. Import of a whole year
 
@@ -56,13 +62,15 @@ Rows after the year are kept for the next one. Rows before the first year are as
 
 All statements of a year are read and checked together. Their lines stand in one list, one line for one transaction. No line counts anywhere before a person confirmed it: not in the reconciliation, the comparison with the invoices, the payroll check, a report or a balance. This closes limit 1 of step 3. One press confirms exactly the lines shown; if one changed meanwhile, nothing is confirmed and the line is marked. A statement that does not add up, a missing month and a second reading that differs are named above the list, and the others can be confirmed.
 
+What a line is for, its note and its paper are stored when a person says it on the page. From an AI they are a proposal on the page Decisions; it is bound to the lines as they were and is refused when one of them changed.
+
 ## 6. Timesheets, pay slips, costs
 
 - The system makes one Excel form for each employee and period, and an empty one. A completed form is read by a fixed program and counts once. Any other form is read by an AI and waits for a person.
 - Days that do not add up to the printed total, a missing approval, and one week on two papers wait or count once.
 - An approved pay run gives a PDF for each person, all of them together, and a payment notice with the net pay, the amount for the CRA and the due dates. The pay slips also lie in `26-Timesheet-Payroll/Pay-Slips` of the Inbox. They are recognised as made by the system and never read as a wage. Nothing is paid.
 - Before the first pay run of a calendar year the system asks for wages paid outside of it.
-- A cost of the home or the vehicle that is not among the invoices is entered with its receipt and who paid it. Entered and reviewed amounts have separate totals; only reviewed ones count. What a person paid is owed to that person; no bank account moves.
+- A cost of the home or the vehicle that is not among the invoices is entered with its receipt and who paid it. Entered and reviewed amounts have separate totals; only reviewed ones count. An AI neither reviews a cost nor replaces one that a person accepted. What a person paid is owed to that person; no bank account moves.
 
 ## 7. Inbox, settings, notices, work of the AI
 
@@ -132,6 +140,7 @@ Builder tests, written from the criteria; the result of each run is in the pull 
 | No. | Requirement | Expected | Must not happen | Evidence |
 |---|---|---|---|---|
 | 9.1 to 9.3 | R-076, R-077 | Nothing counts before a person pressed; the next one follows within a second | Several accepted at once | `test_invoice_review`: nothing counts; thirty invoices |
+| 9.1 | R-076 | After the update an earlier acceptance of a person counts, with its person, time and basis | An invoice that only the system took in counts, or is missing without being listed | `test_invoice_review`: an acceptance of a person before the review |
 | 9.4 to 9.6, 9.14, 9.22 | R-079, R-171, R-181 | Numbers by the fiscal year, each series by itself, a void one never again, a second year with the same beginning goes on | A number twice | `test_invoice_review`: the number carries; a second year |
 | 9.7, 9.8, 9.18 | R-078 | A wrong sum is not accepted; a double waits beside the first; none of ten faults is "in order" where a fixed check fails | The AI overrules a check | `test_invoice_review`: what a fixed check refuses; ten prepared faults |
 | 9.9, 9.10, 9.15 to 9.17 | R-080, R-172 | The printed number is kept and found; beginnings from the name; used or equal beginnings are refused | A changed number on an issued invoice | `test_invoice_review`: the income series; a company that set nothing |
@@ -147,7 +156,7 @@ Builder tests, written from the criteria; the result of each run is in the pull 
 | 11.14, 11.20 | R-195 | All statements in one list; the repeated and the one that does not add up are named | A line counts before the press | `test_statement_batch`: a year of statements; a statement that does not add up |
 | 11.15 | R-195 | One transaction, one line | An amount outside the window | `bookkeeping.test.mjs`: one row (structure; the widths were not measured) |
 | 11.16 | R-195 | Two exchanged amounts wait with a question | Used because it adds up | `test_statement_batch`: a reading with two exchanged |
-| 11.17 to 11.19 | R-196 | Each line confirmed once; a changed line stops the press; a client says what a line is for and confirms nothing | A line that was not shown | `test_statement_batch`; `test_ledger_book` |
+| 11.17 to 11.19 | R-196 | Each line confirmed once; a changed line stops the press; a client says what a line is for and confirms nothing; an AI only proposes it | A line that was not shown; a class in the name of a person who did not give it | `test_statement_batch`; `test_ledger_book` |
 | 11.21 to 11.23 | R-197 | Only the corrected line waits; earlier statements stay accepted | All lines wait | `test_statement_batch`: a correction; `test_ledger_book` |
 | 10.1 to 10.5 | R-082 | Three forms, one week; both totals shown; days go to their periods | Hours doubled | `test_pay_runs` |
 | 10.6, 15.8 | R-084, R-085 | Separate totals; a cost a person paid is owed to that person | An unreviewed amount counts; a bank account moves | `test_cost_items` |
@@ -163,9 +172,10 @@ This step goes live with steps 2, 3 and 5 (go-live 1), not alone.
 1. After the steps of the note of step 3: banking 0053 to 0060, then the Worker.
 2. In Apps Script: add `agent/k4/reader.js`, paste `agent/k4/desk.js` (version `k4-desk-6`), `intake.js` and `backup.js`. The database is updated first.
 3. Check that the timer fetches the rates of the Bank of Canada, and read the list of amounts of open years that they changed.
-4. Compare one report of Wave of each kind with its original: the layouts in the tests are invented (limit 9).
-5. Read one real mailbox with the labels of two own companies.
-6. Compare the number of records and the sums of each company before and after.
+4. Open the review of the invoices for each open year: the invoices that wait were taken in by the system without the acceptance of a person. Review them, then check the invoices of each open year once on the page Invoices, income and expense; until then a stored run shows the figures of the older version and is marked as out of date.
+5. Compare one report of Wave of each kind with its original: the layouts in the tests are invented (limit 9).
+6. Read one real mailbox with the labels of two own companies.
+7. Compare the number of records and the sums of each company before and after.
 
 Rollback: each migration goes back while no person has decided anything of its kind; after that it refuses with an `E-…-HISTORY` code and the retained database branch is used. 0060 always goes back.
 
@@ -179,7 +189,7 @@ Rollback: each migration goes back while no person has decided anything of its k
 4. Answers given on the page Invoices are not part of the history shown in the review.
 5. Each acceptance calculates the stored runs of the year again.
 6. A ledger row on another account than the reviewed one is not marked; the difference report of step 5 does it.
-7. An invoice accepted before this version has no number until it is accepted again.
+7. An invoice accepted before this version has no number until it is accepted again. Where the acceptance came from the Inbox it was given to the file, not to each value read from it; the review shows this basis, and such an invoice can be reviewed again.
 8. Criterion 9.22 is tested with the numbers 1 to 3, not 14 and 15; criterion 9.18 with typed readings, so it shows what the fixed checks find, not how well a model reads.
 
 **Import**
@@ -225,3 +235,5 @@ Rollback: each migration goes back while no person has decided anything of its k
 32. The logo and the note on own invoices come with step 7.
 33. The response within one second (9.2, 11.17) is measured in the database, not in a browser with a real connection.
 34. Where two fiscal years end in one calendar year, a report made before step 3 without a year may stand at the year that begins in that number. It keeps its file and its amounts.
+35. A reviewed cost of office or vehicle goes on counting when its receipt is taken out of the Inbox. A person corrects the entry on the page Office and vehicle, which takes it out of the figures, and rejects it.
+36. A mileage log goes on counting when the kind of its file is changed in the Inbox. Only a new reading or entry of that log replaces it.

@@ -13,6 +13,8 @@ import { yearFields } from './years.js';
 
 export const REVIEW_STATE = { WAITING: 'Waits for your review', ACCEPTED: 'Accepted', REJECTED: 'Rejected, does not count', REPLACE: 'Correction requested', NOT_INVOICE: 'Not an invoice' };
 export const REVIEW_CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted', REJECTED: 'rejected', REPLACE: 'rejected', NOT_INVOICE: 'rejected' };
+// an acceptance that was given before the review of the invoices was introduced: where it came from
+export const CARRIED = { MARK: 'Accepted before the review was introduced', INBOX: 'Accepted in the Inbox before the review was introduced', YEAR: 'Accepted with the closing of the fiscal year, before the review was introduced' };
 const AI = { OK: 'In order', QUESTION: 'Question', NOT_INVOICE: 'Not an invoice', REJECT: 'Reject' };
 const FINDING = { NO_YEAR: 'No fiscal year of the company holds its date', WRONG_YEAR: 'It lies in the folder of another fiscal year', INCOMPLETE: 'A value is missing or not right', NO_AI_REVIEW: 'The AI has not reviewed it', AI_REJECTED: 'The AI would not accept it' };
 const FIELD = { party: 'Supplier or customer', document_number: 'Number', issue_date: 'Date', due_date: 'Due date', currency: 'Currency', subtotal: 'Amount before tax', tax_amount: 'GST/HST', other_tax_amount: 'Other tax', tip_amount: 'Tip', total: 'Total',
@@ -26,7 +28,7 @@ const AT = { BAD_ARITHMETIC: 'total', WRONG_RATE: 'tax_amount', NO_TAX_STATEMENT
 const CODES = { 'E-INVOICE-CHECK': 'a check does not pass; correct the marked fields', 'E-INVOICE-REASON': 'write the reason why it is accepted as it is', 'E-REASON-MISSING': 'choose the reason of the change', 'E-NUMBER-TAKEN': 'the number printed on it belongs to the series and is given already; decide whether it gets the next number',
   'E-SERIES-USED': 'numbers with this beginning were given already, so it stays', 'E-SERIES-SAME': 'the two beginnings must differ, also when capital and small letters are not told apart', 'E-CONFIRM-PERSON': 'only the owner or the CPA decides on an invoice, in the web application',
   'E-VALUE-UNCONFIRMED': 'a value was rejected on the page Confirmation; enter the right one', 'E-CURRENCY': 'this currency is not known', 'E-INPUT-DATE': 'this day is not right', 'E-INPUT-AMOUNT': 'this amount is not right', 'E-FIELD-RULE': 'this entry has not the right form', 'E-NOT-FOUND': 'this invoice was read again or is no longer there' };
-export const reviewLabels = () => [REVIEW_STATE, AI, FINDING, FIELD, COST, OTHER, CODES].flatMap((x) => Object.values(x));
+export const reviewLabels = () => [REVIEW_STATE, CARRIED, AI, FINDING, FIELD, COST, OTHER, CODES].flatMap((x) => Object.values(x));
 const lineLabel = (key) => { const m = key.match(/^line\.(\d+)\.(amount|description)$/); return m ? (m[2] === 'amount' ? `Amount of line ${Number(m[1])}` : `Description of line ${Number(m[1])}`) : null; };
 const labelOf = (key) => FIELD[key === 'supplier' || key === 'customer' ? 'party' : key] ?? lineLabel(key) ?? words(key);
 
@@ -113,7 +115,7 @@ function invoiceHtml(d, ctx, typed, refusal) {
   // the control Correct leads to the first field that needs a look
   const body = accept.replace(new RegExp(`for="(i\\d+)"([^]*?)id="\\1" name="v_${first}"`), 'for="correct"$2id="correct" name="v_' + first + '"');
   return `<div class="review"><div class="document">${original}</div><div><p><span class="state ${REVIEW_CLASS[d.state]}">${REVIEW_STATE[d.state] ?? e(words(d.state))}</span> ${given ? `<strong translate="no">${e(given)}</strong> ` : ''}${said}</p><p>${data(d.name ?? '')}</p>`
-    + `${d.changed ? `<p class="notice warn"><span>Another person changed your decision</span>: ${data(d.changed.by ?? '')}, ${e(when(d.changed.at))}</p>` : ''}${d.note && decided ? `<p>${data(d.note)}</p>` : ''}${general ? `<p>${general}</p>` : ''}`
+    + `${d.changed ? `<p class="notice warn"><span>Another person changed your decision</span>: ${data(d.changed.by ?? '')}, ${e(when(d.changed.at))}</p>` : ''}${CARRIED[d.carried?.from] ? `<p><span>${CARRIED[d.carried.from]}</span>: ${data(d.carried.by ?? '')}, ${e(when(d.carried.at))}</p>` : ''}${d.note && decided ? `<p>${data(d.note)}</p>` : ''}${general ? `<p>${general}</p>` : ''}`
     + `${d.locked ? '<p class="notice warn">The fiscal year is closed and takes no change.</p>' : `${body}${reject}`}${historyHtml(d)}</div></div>`;
 }
 

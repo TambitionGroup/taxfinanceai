@@ -144,9 +144,19 @@ BEGIN
   END LOOP;
 END
 $do$;
+-- what a proposal of an AI is bound to: the present answer of each of its lines
+CREATE FUNCTION public.tfai_decision_subject_line_answer(p_company uuid, p jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT jsonb_build_object('lines', (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id', t.id, 'version_no', t.version_no,
+      'class', (SELECT c.version_no FROM public.tfai_line_class c WHERE c.company_id = p_company AND c.line_id = t.id ORDER BY c.version_no DESC LIMIT 1),
+      'note', (SELECT n.version_no FROM public.tfai_line_note n WHERE n.company_id = p_company AND n.line_id = t.id ORDER BY n.version_no DESC LIMIT 1)) ORDER BY t.id), '[]'::jsonb)
+    FROM public.tfai_txn_line t WHERE t.company_id = p_company AND t.id IN (SELECT public.tfai_uuid(x #>> '{}') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p -> 'line_ids') = 'array' THEN p -> 'line_ids' ELSE '[]'::jsonb END) x)))
+$fn$;
 CREATE FUNCTION public.tfai_tool_line_answer(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE v jsonb;
 BEGIN
   PERFORM public.tfai_require('EDIT_DRAFT');
+  v := public.tfai_user_act('line_answer', p);  -- class, note and paper stand under the name of a person: an AI only proposes them
+  IF v IS NOT NULL THEN RETURN v; END IF;
   RETURN public.tfai_line_answer_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
@@ -154,7 +164,8 @@ RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 INSERT INTO public.tfai_tool (name, fn, needs_company, deny_action, subject_prefix, subject_key, read_only, action, locks_company, quarantine_allowed, params, types, client_use, description)
 VALUES ('line_answer', 'tfai_tool_line_answer', true, 'DENY_LINE_ANSWER', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{line_ids,class,note,source_id,reason,reason_code}', '{"line_ids": {"type": "array"}}', 'WRITE',
-        'Say what one or many bank lines are for (class, as in line_classify), with a note and the document (source_id) that belongs to them. The amount, day and text of a line do not change. A client can say it; only the CPA or the owner confirms a line, and their choice in the web app is that confirmation.');
+        'Say what one or many bank lines are for (class, as in line_classify), with a note and the document (source_id) that belongs to them. The amount, day and text of a line do not change. A client can say it; only the CPA or the owner confirms a line, and their choice in the web app is that confirmation. From an AI it is a proposal: nothing is stored before a person confirms it in the web app.');
+INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES ('line_answer', 'tfai_decision_subject_line_answer', 'NEXT-4');
 
 SET LOCAL ROLE tfai_svc;  -- the functions belong to it: only the owner takes rights away
 REVOKE ALL ON FUNCTION
@@ -163,6 +174,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_line_extras(uuid, date, date, uuid, jsonb),
   public.tfai_line_history(uuid, uuid),
   public.tfai_line_answer_do(uuid, bigint, jsonb),
+  public.tfai_decision_subject_line_answer(uuid, jsonb),
   public.tfai_tool_line_answer(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
   public.tfai_line_answer_do(uuid, bigint, jsonb),

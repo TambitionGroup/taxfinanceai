@@ -377,7 +377,7 @@ SHAPES = {
     "tfai_client_todo": {"state": "OPEN", "kind": "MANUAL"},
     "tfai_client_mail": {"state": "QUEUED"},
     "tfai_client_delivery": {"fiscal_year": 2026},
-    "tfai_invoice_mark": {"mark": "ACCEPTED"},
+    "tfai_invoice_mark": {"mark": "ACCEPTED", "carried": "INBOX"},
     # TFAI-DEC-NEXT-003: the review of the invoices
     "tfai_invoice_review": {"actor": "AI", "result": "OK", "points": Jsonb([]), "findings": Jsonb([]), "change": Jsonb({}), "number": None},
     "tfai_invoice_series": {"prefix": "Syn"},

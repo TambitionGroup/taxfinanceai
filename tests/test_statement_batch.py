@@ -187,10 +187,22 @@ def test_a_person_says_what_many_lines_are_for_and_the_press_confirms_them(batch
     r = web(w, "line_confirm_list", statement_id=st["statement_id"], state="ALL")
     assert {(x["line_id"], x["note"], x["source_id"]) for x in r["notes"]} == {(i, "Chairs", w["bill"]) for i in ids[:2]} and w["bill"] in r["originals"]
     assert [bool(x.get("confirmation")) for x in r["lines"]] == [True, True, False]
-    # an AI proposes it; nothing changes before a person agrees
-    p = inst.call(bk.owner, "line_answer", company_id=bk.cid, line_ids=[ids[2]], **{"class": "REVENUE_RECEIPT"})
-    assert p.get("outcome") == "AWAITING_USER_CONFIRMATION" or p.get("ok") is True, p
-    assert counted(w, st["statement_id"]) == (2, 3)
+    # an AI only proposes it, the class as much as the note: nothing is stored under the name of a person before that person agrees (finding B1)
+    stored = lambda: inst.sql("SELECT (SELECT count(*) FROM tfai_line_class WHERE company_id = %s), (SELECT count(*) FROM tfai_line_note WHERE company_id = %s)", [bk.cid, bk.cid])[0]  # noqa: E731
+    was = stored()
+    said = {"line_ids": [ids[2]], "note": "A client paid", "class": "REVENUE_RECEIPT"}
+    for x in ({k: v for k, v in said.items() if k != "note"}, {k: v for k, v in said.items() if k != "class"}, said):
+        p = inst.call(bk.owner, "line_answer", company_id=bk.cid, **x)
+        assert (p["ok"], p["outcome"]) == (True, "AWAITING_USER_CONFIRMATION"), p
+    assert stored() == was and counted(w, st["statement_id"]) == (2, 3)
+    d = next(x for x in web(w, "decision_list", state="PENDING")["decisions"] if x["tool"] == "line_answer" and x["input"].get("note") and x["input"].get("class"))
+    assert d["subject_current"] == "UNCHANGED" and [(x["date"], x["description"], x["amount_minor"]) for x in d["about"]] == [("2026-01-06", "SYNTHETIC C", -300)], d
+    # the person agrees: now it stands, and the line is confirmed by that person; a proposal made for the line as it was is out of date
+    assert web(w, "decision_confirm", decision_id=d["decision_id"], decision_sha256=d["decision_sha256"])["ok"] and counted(w, st["statement_id"]) == (3, 3)
+    assert inst.sql("SELECT note FROM tfai_line_note WHERE line_id = %s", [ids[2]]) == [("A client paid",)]
+    late = [x for x in web(w, "decision_list", state="PENDING")["decisions"] if x["tool"] == "line_answer"]
+    assert len(late) == 2
+    assert {refused(w, "decision_confirm", decision_id=x["decision_id"], decision_sha256=x["decision_sha256"])[0] for x in late} == {"E-DECISION-STALE"}
     h = web(w, "line_confirm_list", line_id=ids[0])
     assert h["notes"][0]["note"] == "Chairs" and h["classes"][0]["class"] == "CAPITAL_EXPENDITURE"
 

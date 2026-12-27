@@ -599,6 +599,7 @@ BEGIN
   IF p ? 'item_id' THEN
     SELECT * INTO o FROM public.tfai_cost_item_now(p_company) x WHERE x.item_id = public.tfai_uuid(p ->> 'item_id');
     IF o.item_id IS NULL THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "item_id"}'); END IF;
+    IF v_ai AND o.state = 'ACCEPTED' THEN RAISE EXCEPTION 'E-CONFIRM-PERSON' USING ERRCODE = 'TFA01'; END IF;  -- an AI never takes back what a person accepted
   END IF;
   n.use := public.tfai_pay_choice(p, 'use', '{ELECTRICITY,GAS,WATER,INTERNET,HOME_INSURANCE,OTHER_UTILITY,TOLL,PARKING,VEHICLE_COST}');
   n.from_date := public.tfai_pay_date(p, 'from_date');

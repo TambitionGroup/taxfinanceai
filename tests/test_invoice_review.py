@@ -73,6 +73,13 @@ def sold(w, party, total, day, number, **kw):
     return src, rid, ai(w, rid)
 
 
+def again(w, src, rid, v):
+    """An AI reads an invoice a second time: what the server says to the new reading."""
+    copy = w["inst"].sql("SELECT b.copy_file_id, s.blob_sha256 FROM tfai_custody_binding b JOIN tfai_source_record s ON s.id = b.source_id WHERE s.id = %s ORDER BY b.binding_no DESC LIMIT 1", [src])[0]
+    return w["inst"].call(w["bk"].owner, "extraction_submit", company_id=w["bk"].cid, source_id=src, copy_file_id=copy[0], host="claude", model="synthetic-model-1", observed_sha256=copy[1], supersedes_record_id=rid,
+                          classification={"kind": "RECEIPT", "evidence": ["supplier header"]}, values=[val(k, x, 10 + i) for i, (k, x) in enumerate(v)])
+
+
 def page(w, side="EXPENSE", year=2025, who=None, **p):
     r = w["inst"].web_call(who or w["bk"].owner, "invoice_documents", company_id=w["bk"].cid, side=side, fiscal_year=year, view="REVIEW", **p)
     assert r.get("ok") is True, r
@@ -301,10 +308,7 @@ def test_the_decision_of_a_person_survives_the_ai_and_a_later_change_shows_who_a
     # the AI runs again: a new reading is refused, a new review changes nothing
     now = page(w, source_id=src)["invoice"]
     assert now["record_id"] != rid and (now["values"]["supplier"]["value"], now["values"]["supplier"]["corrected"]) == ("Summit Courier", True)
-    copy = inst.sql("SELECT b.copy_file_id, s.blob_sha256 FROM tfai_custody_binding b JOIN tfai_source_record s ON s.id = b.source_id WHERE s.id = %s ORDER BY b.binding_no DESC LIMIT 1", [src])[0]
-    v = doc("Summit Couriers", "56.50", "2026-01-08", "S-1")
-    r = inst.call(bk.owner, "extraction_submit", company_id=bk.cid, source_id=src, copy_file_id=copy[0], host="claude", model="synthetic-model-1", observed_sha256=copy[1], supersedes_record_id=now["record_id"],
-                  classification={"kind": "RECEIPT", "evidence": ["supplier header"]}, values=[val(k, x, 10 + i) for i, (k, x) in enumerate(v)])
+    r = again(w, src, now["record_id"], doc("Summit Couriers", "56.50", "2026-01-08", "S-1"))
     assert (r["ok"], r["code"]) == (False, "E-INVOICE-REVIEWED"), r
     r = ai(w, now["record_id"], "REJECT", points=[{"field": "supplier", "reason": "Still not readable"}])
     assert (r["result"], r["state"]) == ("REJECT", "ACCEPTED")
@@ -338,6 +342,58 @@ def test_thirty_invoices_go_one_after_the_other_within_a_second_each(rw):
         at_hand = nxt["source_id"]
         assert nxt["copy_file_id"] and nxt["values"]["total"]["value"] == "30.00"
     assert slowest < 1, slowest
+
+
+# R-076 (finding B2 of the review of step 4)
+def test_an_acceptance_of_a_person_before_the_review_goes_on_and_what_only_the_system_took_in_waits(tmp_path_factory, bootstrapped):
+    w = made(tmp_path_factory, "rvu", ledger=False, accept=False)
+    inst, bk = w["inst"], w["bk"]
+    years(w, ("2024", "2024-06-10", "2025-06-09"), *JUNE)
+    back = lambda: inst.manage("migrate", "--database", "operator", "banking", "0053_exchange_rates")  # noqa: E731
+    back()
+    # the older version: read, confirmed and registered; no review
+    src, rid = {}, {}
+    for n, k in enumerate(("mark", "inbox", "system", "later", "rejected", "closed")):
+        src[k], rid[k] = buy(w, f"Synthetic Supplier {k}", f"{30 + n}.00", "2025-03-01" if k == "closed" else f"2025-07-{10 + n}", number=f"{k}-1", gst=None, buyer=NAME)
+    T = "2025-12-01T10:00:00+00:00"
+    with psycopg.connect(inst.super_url(), autocommit=False) as c:
+        c.execute("SET LOCAL session_replication_role = replica")
+        # system: the file was registered before the Inbox asked for a decision; later: a person decided only after the file had been read
+        for k, by, at in (("inbox", bk.cpa["id"], T), ("system", None, None), ("later", bk.cpa["id"], "2099-01-01T00:00:00+00:00")):
+            c.execute("UPDATE tfai_source_record SET inbox_file_id = %s WHERE id = %s", [f"SyntheticCarried-{k}", src[k]])
+            c.execute("INSERT INTO tfai_inbox_file (company_id, file_id, revision, name, folder, state, reason, decided_at, decided_by_id, first_seen, last_seen) "
+                      "VALUES (%s, %s, 'r1', %s, '30-Expense-Invoice', 'ACCEPTED', %s, %s, %s, now(), now())", [bk.cid, f"SyntheticCarried-{k}", f"{k}.pdf", "Paid by card" if by else None, at, by])
+        for k, m, note in (("mark", "ACCEPTED", None), ("rejected", "REJECTED", "Not ours")):
+            c.execute("INSERT INTO tfai_invoice_mark (company_id, source_id, mark, note, marked_by_id, marked_at) VALUES (%s, %s, %s, %s, %s, %s)", [bk.cid, src[k], m, note, bk.owner["id"], T])
+        c.execute("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, proof, acted_by_id, acted_at) VALUES (%s, '2024-06-10', '2025-06-09', 'LOCK', '{}', %s, %s)", [bk.cid, bk.cpa["id"], T])
+    old = inst.sql("SELECT source_id, mark, note, marked_by_id, marked_at FROM tfai_invoice_mark ORDER BY source_id")
+    inst.manage("migrate", "--database", "operator", "--noinput")
+    name = {v: k for k, v in src.items()}
+    held = lambda: {name[str(s)]: x for s, *x in inst.sql("SELECT source_id, mark, carried, note, marked_by_id, marked_at = %s FROM tfai_invoice_mark WHERE company_id = %s", [T, bk.cid])}  # noqa: E731
+    want = {"mark": ["ACCEPTED", "MARK", None, bk.owner["id"], True], "inbox": ["ACCEPTED", "INBOX", "Paid by card", bk.cpa["id"], True], "closed": ["ACCEPTED", "YEAR", None, bk.cpa["id"], True],
+            "rejected": ["REJECTED", None, "Not ours", bk.owner["id"], True]}
+    assert held() == want, "each with its own person and time; what only the system accepted has none"
+    # back: the older version finds what it had; forward again: the same
+    back()
+    assert inst.sql("SELECT source_id, mark, note, marked_by_id, marked_at FROM tfai_invoice_mark ORDER BY source_id") == old
+    inst.manage("migrate", "--database", "operator", "--noinput")
+    assert held() == want
+    # what was accepted counts, what waits is said and listed, first in the review
+    got, waits = counted(w)
+    assert (sorted(got), waits) == (["inbox-1", "mark-1"], 2)
+    assert {name[x["source_id"]]: (x["mark"], x.get("carried")) for x in web(w, "invoice_documents", side="EXPENSE", fiscal_year=2025)["documents"]} == {
+        "mark": ("ACCEPTED", "MARK"), "inbox": ("ACCEPTED", "INBOX"), "system": ("WAITING", None), "later": ("WAITING", None), "rejected": ("REJECTED", None)}
+    assert page(w)["invoice"]["source_id"] == src["system"] and numbers(w) == []
+    said = page(w, source_id=src["inbox"])["invoice"]
+    assert (said["state"], said["carried"]["from"], said.get("reviews") or []) == ("ACCEPTED", "INBOX", []) and said["carried"]["by"] and said["carried"]["at"].startswith("2025-12-01"), "no review is made up"
+    # an AI does not replace it by a new reading; one that waits may be read again
+    v = lambda k, total: doc(f"Synthetic Supplier {k}", total, "2025-07-11", f"{k}-1")  # noqa: E731
+    assert again(w, src["inbox"], rid["inbox"], v("inbox", "99.00"))["code"] == "E-INVOICE-REVIEWED"
+    assert again(w, src["system"], rid["system"], v("system", "32.00"))["ok"] is True
+    # the review of a person takes its place, and gives the number
+    r = press(w, src["inbox"], reason="Compared with the paper")
+    assert r["number"] == "C-Y25-0001", r
+    assert held()["inbox"][:2] == ["ACCEPTED", None]
 
 
 def test_the_review_goes_back_and_forward_and_stays_once_a_person_has_decided(tmp_path_factory, bootstrapped):

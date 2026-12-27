@@ -47,6 +47,9 @@ def test_entered_and_reviewed_costs_have_their_own_totals_and_only_reviewed_ones
     assert refused(w, "cost_item_review", decision="ACCEPT", **{**ref, "version_no": 9})[0] == "E-VALUE-CHANGED"
     assert web(w, "cost_item_review", decision="ACCEPT", **ref)["state"] == "ACCEPTED"
     assert total(w, "GAS") == {"entered": 0, "entered_total": 0, "reviewed": 1, "reviewed_total": 33900}
+    # nor does it take back what a person accepted, by entering it anew
+    assert ai("cost_item_enter", source_id=w["src"], item_id=ref["item_id"], **{**GAS, "total": "99.00"})["code"] == "E-CONFIRM-PERSON"
+    assert total(w, "GAS") == {"entered": 0, "entered_total": 0, "reviewed": 1, "reviewed_total": 33900}
     # R-043: the document behind the cost can be opened from the list
     assert costs(w)["originals"][w["src"]]["name"] == "gas march.pdf"
 

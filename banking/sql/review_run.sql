@@ -419,7 +419,7 @@ BEGIN
     v_title := concat_ws(' ', t.party, t.number, t.issue);
   END IF;
   INSERT INTO public.tfai_invoice_mark (company_id, source_id, mark, note, marked_by_id, marked_at) VALUES (p_company, v_source, v_mark, CASE WHEN v_mark = 'NOT_INVOICE' THEN coalesce(v_reason, 'Not an invoice') ELSE v_reason END, p_user, public.tfai_clock())
-  ON CONFLICT (company_id, source_id) DO UPDATE SET mark = excluded.mark, note = excluded.note, marked_by_id = excluded.marked_by_id, marked_at = excluded.marked_at;
+  ON CONFLICT (company_id, source_id) DO UPDATE SET mark = excluded.mark, note = excluded.note, marked_by_id = excluded.marked_by_id, marked_at = excluded.marked_at, carried = NULL;
   IF v_mark = 'ACCEPTED' THEN
     SELECT * INTO per FROM public.tfai_fiscal_period z WHERE z.company_id = p_company AND z.status <> 'WITHDRAWN' AND t.issue BETWEEN z.start_date AND z.end_date;
     v_number := public.tfai_invoice_number_give(p_company, p_user, v_source, v_side, per, t.currency, t.number, coalesce((p -> 'next_number') = 'true'::jsonb, false));
@@ -464,7 +464,9 @@ BEGIN
     f := coalesce((SELECT w -> 'findings' FROM jsonb_array_elements(v_reviews) WITH ORDINALITY q (w, n) ORDER BY n LIMIT 1), '[]'::jsonb);
   END IF;
   RETURN jsonb_strip_nulls(jsonb_build_object('source_id', p_source, 'record_id', r.id, 'side', CASE r.kind WHEN 'INVOICE' THEN 'INCOME' ELSE 'EXPENSE' END, 'kind', r.kind, 'state', public.tfai_invoice_state(p_company, p_source), 'currency', r.currency,
-    'note', (SELECT m.note FROM public.tfai_invoice_mark m WHERE m.company_id = p_company AND m.source_id = p_source), 'name', (SELECT s.original_filename FROM public.tfai_source_record s WHERE s.company_id = p_company AND s.id = p_source), 'copy_file_id', r.copy_file_id,
+    'note', (SELECT m.note FROM public.tfai_invoice_mark m WHERE m.company_id = p_company AND m.source_id = p_source),
+    'carried', (SELECT jsonb_build_object('from', m.carried, 'by', (SELECT coalesce(nullif(btrim(concat_ws(' ', u.first_name, u.last_name)), ''), u.username) FROM public.auth_user u WHERE u.id = m.marked_by_id), 'at', m.marked_at)
+                  FROM public.tfai_invoice_mark m WHERE m.company_id = p_company AND m.source_id = p_source AND m.mark = 'ACCEPTED' AND m.carried IS NOT NULL), 'name', (SELECT s.original_filename FROM public.tfai_source_record s WHERE s.company_id = p_company AND s.id = p_source), 'copy_file_id', r.copy_file_id,
     'values', (SELECT jsonb_object_agg(e.key, jsonb_strip_nulls(jsonb_build_object('value', e.value, 'page', e.locator -> 'page', 'confidence', e.confidence, 'corrected', CASE WHEN e.confidence_reason = 'Corrected by a person' THEN true END))) FROM public.tfai_extracted_value e WHERE e.company_id = p_company AND e.record_id = r.id AND e.present),
     'findings', (SELECT coalesce(jsonb_agg(z || jsonb_strip_nulls(jsonb_build_object('weight', public.tfai_invoice_finding_weight(z ->> 'code'), 'twin', CASE WHEN z ? 'other' THEN (
                     SELECT jsonb_build_object('source_id', q.source_id, 'party', q.party, 'number', q.number, 'issue', q.issue, 'total', public.tfai_minor_decimal(q.total, q.cur), 'currency', q.cur, 'state', public.tfai_invoice_state(p_company, q.source_id)) FROM (

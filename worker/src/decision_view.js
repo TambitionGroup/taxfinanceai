@@ -24,7 +24,7 @@ export function decisionRefusal(r) {
 
 const json = (v) => `<pre>${e(JSON.stringify(v ?? null, null, 2))}</pre>`;
 
-const TITLES = { todo_add: 'New to-do', todo_close: 'Closing a to-do', fx_rate_set: 'Own exchange rate' };  // where the name of the tool is no heading
+const TITLES = { todo_add: 'New to-do', todo_close: 'Closing a to-do', fx_rate_set: 'Own exchange rate', line_answer: 'What bank lines are for' };  // where the name of the tool is no heading
 const toolText = (t) => TITLES[t] ?? words(String(t).toUpperCase());
 
 // R-044: the decisions stand in four groups, each with the way to the page it comes from. The first name that fits counts.
@@ -32,6 +32,7 @@ const GROUPS = [
   [/^(invoice_|supplier_document_)/, 'Figures', 'invoices', 'Invoices'],
   [/^(payroll_|timesheet_|payslip_|employee_)/, 'Figures', 'payroll', 'Payroll'],
   [/^(office_|vehicle_|mileage_|cost_)/, 'Figures', 'costs', 'Office and vehicle'],
+  [/^line_answer$/, 'Figures', 'bookkeeping', 'Bookkeeping'],
   [/^(line_|match_|transfer_|classification_|reconciliation_|ledger_|statement_|adjustment_)/, 'Figures', 'ledger', 'Ledger Reports'],
   [/^register_/, 'Figures', 'registers', 'Registers'],
   [/^fx_/, 'Figures', 'rates', 'Exchange rates'],
@@ -68,7 +69,7 @@ const NAMES = { account: 'Ledger account', account_code: 'Ledger account', accou
   extra_tax: 'Extra tax each pay', file_id: 'File', files: 'Files', first_cents: 'Cents a kilometre up to 5,000 km', fiscal_year: 'Fiscal year', folder: 'Folder', frequency: 'Pay frequency', from: 'From', from_date: 'First day',
   functional_amount: 'Amount in the currency of the company', functional_currency: 'Currency of the company', fx_rates: 'Exchange rates', gifi_code: 'GIFI code', gmail: 'Gmail address', gross: 'Gross pay', group: 'Group', holiday: 'Holiday hours',
   holiday_rule: 'Holiday pay rule', host_label: 'Assistant', includes: 'Included in the rent', insurable: 'Insurable earnings', item_id: 'Entry', items: 'Items', key: 'Key', kind: 'Kind', kinds: 'Kinds', landlord: 'Landlord',
-  language: 'Language of the reminders', last3: 'Last three digits', ledger_account: 'Account of the outside ledger', ledger_accounts: 'Ledger accounts', line_id: 'Bank line', lines: 'Lines', locator: 'Adjustment in the report', mark: 'Mark', materiality: 'Materiality threshold',
+  language: 'Language of the reminders', last3: 'Last three digits', ledger_account: 'Account of the outside ledger', ledger_accounts: 'Ledger accounts', line_id: 'Bank line', line_ids: 'Bank lines', lines: 'Lines', locator: 'Adjustment in the report', mark: 'Mark', materiality: 'Materiality threshold',
   method: 'Method', month: 'Month', month_limit: 'Hours of use a month', months: 'Months', name: 'Name', names: 'Names on the bills', net: 'Net pay', next_number: 'Next number of the series', not_excluded: 'Not an excluded business', note: 'Note',
   ontario_90: 'At least 90% of the driving in Ontario', opening_km: 'Business kilometres before the first report', origin_item_id: 'Open item', other_account: 'Other account', outside: 'Prepared elsewhere', overtime: 'Overtime hours',
   overtime_rule: 'Overtime rule', owner: 'Owner of the vehicle', pack: 'Rate pack', parent_id: 'Account above', part: 'Reports', pay_basis: 'Pay basis', payer: 'Paid by', pensionable: 'Pensionable earnings', percent: 'Business share, percent', period_date: 'A day of the period',

@@ -85,7 +85,7 @@ $a$
         LEFT JOIN public.tfai_inbox_file f ON f.company_id = p_company AND f.file_id = s.inbox_file_id AND f.state = 'ACCEPTED' AND f.decided_at IS NOT NULL  -- accepted in the Inbox: not asked again
        WHERE per.id IS NULL OR z.issue$a$],
     ['public.tfai_invoice_documents_do(uuid, bigint, jsonb)',
-$a$             coalesce(m.mark, 'WAITING') AS mark, CASE WHEN m.mark <> 'WAITING' THEN m.note END AS note, m.marked_at, (SELECT n.number FROM public.tfai_invoice_number n WHERE n.company_id = p_company AND n.source_id = z.source_id AND n.state = 'GIVEN') AS given,
+$a$             coalesce(m.mark, 'WAITING') AS mark, CASE WHEN m.mark <> 'WAITING' THEN m.note END AS note, m.marked_at, CASE WHEN m.mark = 'ACCEPTED' THEN m.carried END AS carried, (SELECT n.number FROM public.tfai_invoice_number n WHERE n.company_id = p_company AND n.source_id = z.source_id AND n.state = 'GIVEN') AS given,
              CASE WHEN NOT public.tfai_is_client(p_user) THEN public.tfai_invoice_changed(p_company, p_user, z.source_id) END AS changed FROM ($a$,
 $a$             coalesce(m.mark, CASE WHEN f.state = 'ACCEPTED' THEN 'ACCEPTED' END) AS mark, coalesce(m.note, f.reason) AS note, coalesce(m.marked_at, f.decided_at) AS marked_at FROM ($a$],
     ['public.tfai_invoice_documents_do(uuid, bigint, jsonb)',
@@ -114,7 +114,8 @@ $a$],
     ['public.tfai_extraction_submit_do(uuid, bigint, jsonb)',
 $a$    IF old.state <> 'ACTIVE' THEN RAISE EXCEPTION 'E-EXTRACT-SUPERSEDED' USING ERRCODE = 'TFA01'; END IF;
     IF old.kind IN ('INVOICE', 'BILL', 'RECEIPT') THEN  -- an AI never replaces what a person accepted
-      IF (SELECT w.result FROM public.tfai_invoice_review w WHERE w.company_id = p_company AND w.source_id = old.source_id AND w.actor = 'PERSON' ORDER BY w.seq DESC LIMIT 1) = 'ACCEPTED' THEN
+      IF (SELECT w.result FROM public.tfai_invoice_review w WHERE w.company_id = p_company AND w.source_id = old.source_id AND w.actor = 'PERSON' ORDER BY w.seq DESC LIMIT 1) = 'ACCEPTED'
+         OR EXISTS (SELECT 1 FROM public.tfai_invoice_mark m WHERE m.company_id = p_company AND m.source_id = old.source_id AND m.mark = 'ACCEPTED' AND m.carried IS NOT NULL) THEN
         PERFORM public.tfai_refuse('E-INVOICE-REVIEWED', '{"field": "supersedes_id"}');
       END IF;
       UPDATE public.tfai_invoice_mark SET mark = 'WAITING', note = 'Read again', marked_at = public.tfai_clock() WHERE company_id = p_company AND source_id = old.source_id AND mark = 'ACCEPTED';
@@ -281,11 +282,15 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
 DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_invoice_review,tfai_invoice_series,tfai_invoice_number,tfai_copy_name}');
 DROP TABLE public.tfai_copy_name, public.tfai_invoice_number, public.tfai_invoice_series, public.tfai_invoice_review;
+GRANT DELETE ON public.tfai_invoice_mark TO tfai_svc;  -- for the next step only
 
 SET LOCAL ROLE tfai_svc;
 GRANT EXECUTE ON FUNCTION public.tfai_invoice_mark_do(uuid, bigint, jsonb) TO tfai_app;
+DELETE FROM public.tfai_invoice_mark WHERE carried IN ('INBOX', 'YEAR');  -- the older version reads them where they came from
 UPDATE public.tfai_invoice_mark SET mark = 'ACCEPTED', note = NULL WHERE mark = 'WAITING';  -- it had been accepted and was read again since
 RESET ROLE;
+REVOKE DELETE ON public.tfai_invoice_mark FROM tfai_svc;
+ALTER TABLE public.tfai_invoice_mark DROP COLUMN carried;
 ALTER TABLE public.tfai_invoice_mark DROP CONSTRAINT tfai_invoice_mark_mark_check;
 ALTER TABLE public.tfai_invoice_mark ADD CONSTRAINT tfai_invoice_mark_mark_check CHECK (mark IN ('ACCEPTED', 'REJECTED', 'REPLACE'));
 
