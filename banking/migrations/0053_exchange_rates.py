@@ -6,11 +6,10 @@ from pathlib import Path
 
 from django.db import migrations
 
-SQL = Path(__file__).resolve().parent.parent / "sql"
-BASE = (SQL / "fx_base.sql").read_text(encoding="utf-8")
-RUN = (SQL / "fx_run.sql").read_text(encoding="utf-8")
-OUT = (SQL / "fx_out.sql").read_text(encoding="utf-8")
-REVERSE = (SQL / "fx_reverse.sql").read_text(encoding="utf-8")
+BASE = (Path(__file__).resolve().parent.parent / "sql" / "fx_base.sql").read_text(encoding="utf-8")
+RUN = (Path(__file__).resolve().parent.parent / "sql" / "fx_run.sql").read_text(encoding="utf-8")
+OUT = (Path(__file__).resolve().parent.parent / "sql" / "fx_out.sql").read_text(encoding="utf-8")
+REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "fx_reverse.sql").read_text(encoding="utf-8")
 
 
 class Migration(migrations.Migration):

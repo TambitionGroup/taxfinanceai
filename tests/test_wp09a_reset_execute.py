@@ -378,6 +378,10 @@ SHAPES = {
     "tfai_client_mail": {"state": "QUEUED"},
     "tfai_client_delivery": {"fiscal_year": 2026},
     "tfai_invoice_mark": {"mark": "ACCEPTED"},
+    # TFAI-DEC-NEXT-003: the review of the invoices
+    "tfai_invoice_review": {"actor": "AI", "result": "OK", "points": Jsonb([]), "findings": Jsonb([]), "change": Jsonb({}), "number": None},
+    "tfai_invoice_series": {"prefix": "Syn"},
+    "tfai_invoice_number": {"side": "EXPENSE", "label": 2025, "no": 1, "number": "S-Y25-0001", "state": "GIVEN", "void_reason": None, "voided_by_id": None, "voided_at": None},
     "tfai_office_area": {"fiscal_year": 2026, "business_area": 1, "total_area": 2, "state": "WAITING"},
     "tfai_mail_message": {"message_id": "synthMail1", "state": "NEW"},
     "tfai_year_lock": {"act": "LOCK", "proof": Jsonb({})},

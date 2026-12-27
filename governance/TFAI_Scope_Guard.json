@@ -839,7 +839,7 @@
   },
   "invoice_mark": {
    "effect": "DECISION",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): accept, reject or ask for a corrected invoice; nothing is paid, posted or filed"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001), changed by the next version, step 4 (R-076 to R-081): the decision of a person on one invoice in the web application: accept with the corrected fields, reject, ask for a corrected invoice, or move the file to another kind; an accepted invoice gets its number; nothing is paid, posted or filed"
   },
   "office_area_set": {
    "effect": "RECORD",
@@ -970,6 +970,14 @@
   "fx_rate_set": {
    "effect": "RECORD",
    "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): an own exchange rate of the owner or the CPA for one currency and one day, with its reason; nothing is paid, posted or filed"
+  },
+  "invoice_review": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the AI's review of one invoice: what it sees of kind, account and questions; it changes no value and accepts nothing"
+  },
+  "invoice_series_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the beginnings of the numbers of the invoices of a company, before the first number is given"
   }
  },
  "worker_routes": {
@@ -1339,10 +1347,6 @@
    "effect": "DECISION",
    "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the forms of the Inbox page: accept or reject files or ask for a correction (inbox_decide), a new look at a file that was sent back (inbox_recheck), the folder a client shares (drive_root_request); no file is changed, moved or deleted"
   },
-  "/app/invoices/mark": {
-   "effect": "DECISION",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): invoice_mark: accept, reject or ask for a corrected invoice; the last two give the client a to-do; nothing is paid, posted or filed"
-  },
   "/app/ledger/{}": {
    "effect": "DECISION",
    "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): ledger_mark: an export of the ledger is accepted or waits for its correction; the ledger itself is not changed"
@@ -1373,6 +1377,14 @@
    "hosts": [
     "www.bankofcanada.ca"
    ]
+  },
+  "/app/c/{}/review": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the page Review of invoices of one company and fiscal year (invoice_documents with view REVIEW)"
+  },
+  "/app/review/{}": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the forms of the page Review of invoices: the decision on one invoice (invoice_mark) and the beginnings of the numbers (invoice_series_set)"
   }
  },
  "harness_routes": {
@@ -2195,6 +2207,36 @@
    ],
    "path_reads": []
   },
+  "invoice_review_view.js": {
+   "imports": [
+    "./inbox_view.js: KIND_TEXT",
+    "./invoice_view.js: PROBLEM, SIDE, data, field, get, hidden, invoiceRefusal, select, text",
+    "./look.js: icon, when, words",
+    "./rates_view.js: rateText",
+    "./reason_view.js: REASONS, reasonOf, reasonSelect",
+    "./review_view.js: driveLink",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields"
+   ],
+   "literals": [
+    "/<\\/div>$/",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/invoices\">Invoices</a></p>`",
+    "`/rates\">Exchange rates</a></p>`",
+    "`/review?filter=question`",
+    "`/review`",
+    "`/review`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 8,
+    "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "invoice_view.js": {
    "imports": [
     "./look.js: icon, unknown, when, words",
@@ -2311,7 +2353,7 @@
     "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"`"
    ],
    "names": {
-    "addEventListener": 4,
+    "addEventListener": 5,
     "export": 20,
     "fetch": 1,
     "import": 7,
@@ -2325,19 +2367,21 @@
   },
   "mark_view.js": {
    "imports": [
-    "./files_view.js: choiceHtml, driveFile, noteOf",
-    "./invoice_view.js: SIDE, data, get, hidden, invoiceRefusal, minor",
-    "./util.js: UUID_RE, escapeHtml, e",
-    "./years.js: yearFields"
+    "./files_view.js: driveFile",
+    "./invoice_review_view.js: REVIEW_CLASS, CLASS, REVIEW_STATE, MARK",
+    "./invoice_view.js: SIDE, data, invoiceRefusal, minor",
+    "./look.js: icon, words",
+    "./util.js: escapeHtml, e"
    ],
    "literals": [
-    "'/app/invoices/mark'",
     "`/app/c/`",
-    "`/invoices?side=`"
+    "`/invoices?side=`",
+    "`/review\">`",
+    "`/review?id=`"
    ],
    "names": {
-    "export": 4,
-    "import": 4,
+    "export": 2,
+    "import": 5,
     "searchParams": 1
    },
    "outbound": [],
@@ -2369,6 +2413,7 @@
    "imports": [
     "./check_view.js: checkQuery",
     "./files_view.js: filesQuery",
+    "./invoice_review_view.js: reviewQuery",
     "./invoice_view.js: invoiceQuery",
     "./ledger_view.js: ledgerQuery",
     "./register_view.js: registerQuery",
@@ -2377,7 +2422,7 @@
    "literals": [],
    "names": {
     "export": 3,
-    "import": 6,
+    "import": 7,
     "searchParams": 4
    },
    "outbound": [],
@@ -2790,12 +2835,13 @@
     "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi",
     "./inbox_view.js: OPEN, RUNNING, intakeRefusal",
     "./intake.js: wakeRequestOf",
+    "./invoice_review_view.js: reviewHtml, reviewPost, reviewQuery",
     "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
     "./lang.js: LANGS, formsScript, langOf, localize",
     "./ledger_view.js: ledgerHtml, ledgerPost",
     "./log_view.js: logHtml",
     "./look.js: LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, supportLink, unknown, words",
-    "./mark_view.js: markPost, marksHtml, marksQuery",
+    "./mark_view.js: marksHtml, marksQuery",
     "./page_reads.js: pageAnswer, pageRequest, waitingOf",
     "./papers_view.js: lockPost, papersHtml, papersPost",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
@@ -2839,7 +2885,7 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 35,
+    "import": 36,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2
@@ -2969,7 +3015,7 @@
    ],
    "names": {
     "DocumentApp": 1,
-    "Drive": 14,
+    "Drive": 15,
     "DriveApp": 2,
     "Gmail": 5,
     "MailApp": 2,

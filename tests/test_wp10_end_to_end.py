@@ -128,6 +128,7 @@ def e(tmp_path_factory, bootstrapped):
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-e2e"), "--password-file", str(pw))
+    inst.accept_invoices()
     w = World(tmp=tmp, A=Books(inst, "E2A"), B=Books(inst, "E2B"), inst=inst, done=[])
     yield w
     if "key" in w:
@@ -484,7 +485,7 @@ def test_12_the_correction_of_the_reconciliation_is_reversible(tmp_path, bootstr
     now = inst.sql(text)[0]
     inst.manage("migrate", "--database", "operator", "banking", "0045_recovery")
     was = inst.sql(text)[0]
-    assert (now[0], was[0]) == (67, 59) and was[1] != now[1]
+    assert (now[0], was[0]) == (68, 59) and was[1] != now[1]
     assert was[2] == "Earlier settings change proposals of the company, read only." and "settings_get" in now[2]  # UL-048
     inst.manage("migrate", "--database", "operator", "banking")
     assert inst.sql(text)[0] == now

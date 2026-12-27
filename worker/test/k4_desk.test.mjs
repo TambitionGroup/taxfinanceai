@@ -590,6 +590,18 @@ test('many messages are taken over in more than one run; the request ends when t
   assert.equal(invoices().filter((n) => /^2026-05/.test(n)).length, 7);
 });
 
+test('the copy of an accepted invoice gets the name of its number; its content and its place stay, and a second time changes nothing', () => {
+  const place = at('CO-A Synthetic', '30-Processed');
+  const id = drive.mkfile(place, 'Synthetic bill.pdf', '%PDF-1.7 synthetic bill', { mimeType: 'application/pdf' });
+  const [was, before] = [drive.items.get(id).bytes.toString(), drive.renames.length];
+  assert.deepEqual(plain(k4.dkName_({ id, name: 'T-Y25-0001.pdf' })), {});
+  const now = drive.items.get(id);
+  assert.deepEqual([now.name, now.parent, now.bytes.toString(), drive.renames.slice(before)], ['T-Y25-0001.pdf', place, was, [{ id, from: 'Synthetic bill.pdf', to: 'T-Y25-0001.pdf' }]]);
+  k4.dkName_({ id, name: 'T-Y25-0001.pdf' });
+  assert.equal(drive.renames.length, before + 1);
+  assert.throws(() => k4.dkName_({ id: 'fake-that-is-not-there', name: 'T-Y25-0002.pdf' }), (e) => e.code === 'E-DESK-GONE' || /E-DESK-GONE/.test(String(e.message ?? e)));
+});
+
 test('nothing was trashed or removed, and no file name or line reached the script log', () => {
   assert.deepEqual(drive.trashLog.filter((t) => t.trashed && !/^TFAI|^[0-9a-f-]{36}$/.test(t.name)), []);
   assert.ok(logs.length && !logs.some((l) => /Missing documents|Synthetic|the lease|acme|Invoice 17/.test(l)));

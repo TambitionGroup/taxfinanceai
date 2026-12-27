@@ -159,7 +159,7 @@
     },
     "invoice_check": {
       "key": "hashtextextended('tfai-invoice-check:' || company, 0)",
-      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month; WP-18: the GST/HST method, the draft of a return, records); before the output lock of the reports it orders; TFAI-DEC-R1C-001: the mark of an invoice, the areas of the home office, the mark of a ledger export, the check of a year"
+      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month; WP-18: the GST/HST method, the draft of a return, records); before the output lock of the reports it orders; TFAI-DEC-R1C-001: the mark of an invoice, the areas of the home office, the mark of a ledger export, the check of a year; TFAI-DEC-NEXT-003: the review of an invoice and the numbers of the two series"
     },
     "cpa_package": {
       "key": "hashtextextended('tfai-cpa-package:' || company, 0)",
@@ -572,6 +572,11 @@
       "backup",
       "company_row",
       "fx_own"
+    ],
+    "TFAI-DEC-NEXT-003 review of the invoices (tfai_api_call: invoice_review, invoice_mark, invoice_series_set)": [
+      "backup",
+      "company_row",
+      "invoice_check"
     ]
   },
   "boundaries": {

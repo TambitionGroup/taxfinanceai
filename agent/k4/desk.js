@@ -22,6 +22,7 @@
  *            SHARE    the Processed folder of the company, to read, with the client's Google account; Drive sends no e-mail;
  *            UNSHARE  that share is taken back, by the id Drive gave it, or by the address when the id never arrived;
  *            COPY     a report made for the client, into 99-From-CPA/YYYY of the client's Inbox;
+ *            NAME     the copy of an accepted invoice in the Processed folder gets the name of its number (2026-12-27);
  *            MAIL     the reminder of open to-dos, sent from the account of this script. K3 names the account the Owner signs
  *                     in with; any other account sends nothing (E-MAIL-SENDER). The text comes with the order.
  *
@@ -38,7 +39,7 @@
  */
 
 var TFAI_DK = {
-  VERSION: 'k4-desk-5',
+  VERSION: 'k4-desk-6',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -284,6 +285,7 @@ function dkJob_(ctx, j, out) {
     if (j.kind === 'SHARE') return { result_id: dkShare_(j) };
     if (j.kind === 'UNSHARE') return dkUnshare_(j);
     if (j.kind === 'COPY') return { result_id: dkCopy_(j) };
+    if (j.kind === 'NAME') return dkName_(j);
     if (j.kind === 'MAIL') return dkMail_(j);
     throw err_('E-DESK-JOB', 'a step this version does not know');
   });
@@ -337,6 +339,14 @@ function dkCopy_(j) {
   var have = inList_(to, [['tfai_copy_of', j.id]]);
   return have.length ? have[0].id
     : Drive.Files.copy({ name: j.name, parents: [to], appProperties: { tfai_copy_of: j.id } }, j.id, { fields: 'id' }).id;
+}
+
+// the copy of an accepted invoice in the Processed folder gets the name of its number; its content and place stay
+function dkName_(j) {
+  var x = dkMeta_(j.id);
+  if (!x) throw err_('E-DESK-GONE', 'the copy is not there');
+  if (x.name !== j.name) Drive.Files.update({ name: j.name }, j.id, null, { fields: 'id,name' });
+  return {};
 }
 
 function dkMail_(j) {

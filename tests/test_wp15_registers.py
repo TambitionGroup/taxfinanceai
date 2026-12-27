@@ -78,10 +78,10 @@ def tb(w, rows, as_of):
     assert r["ok"], r
 
 
-def made(tmp_path_factory, label, ledger=True, **settled):
+def made(tmp_path_factory, label, ledger=True, accept=True, **settled):
     """A company with accepted settings, its chart of accounts and the account roles; settled: answers of the profile that differ;
-    ledger=False: nothing of an outside ledger is on file yet."""
-    inst = world(tmp_path_factory, label)
+    ledger=False: nothing of an outside ledger is on file yet; accept=False: an invoice waits for the person who reviews it."""
+    inst = world(tmp_path_factory, label, accept)
     bk = Books(inst, "INV")
     w = {"inst": inst, "bk": bk, "card": new_account(bk, "5511", kind="CARD", name="Corporate card")}
     now = web(w, "settings_get")["accepted"]
@@ -582,4 +582,4 @@ def test_the_migration_is_reversible_and_history_stops_it(rw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0041_calendar")
     assert _head(inst) == 55
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 67 and _functions(inst) == functions
+    assert _head(inst) == now == 68 and _functions(inst) == functions

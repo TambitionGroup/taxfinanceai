@@ -228,7 +228,8 @@ BEGIN
   INSERT INTO public.tfai_fx_change (company_id, kind, item_id, day, currency, amount_minor, old_minor, old_rate, new_minor, new_rate, cause, changed_at)
   SELECT p_company, i.kind, i.item_id, i.day, i.currency, i.amount_minor, (b.x ->> 'v')::bigint, b.x ->> 'r', i.value_minor, i.rate, p_cause, v_now
     FROM public.tfai_fx_items(p_company, p_from, p_to, p_all) i CROSS JOIN LATERAL (SELECT p_before -> (i.kind || ':' || i.item_id) AS x) b
-   WHERE i.value_minor IS NOT NULL AND (b.x ->> 'v')::bigint <> i.value_minor;
+   WHERE i.value_minor IS NOT NULL AND (b.x ->> 'v')::bigint <> i.value_minor
+     AND NOT EXISTS (SELECT 1 FROM public.tfai_fx_change c WHERE c.company_id = p_company AND c.kind = i.kind AND c.item_id = i.item_id AND c.cause = 'VERSION' AND c.changed_at = v_now);  -- completed just above
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n;
 END

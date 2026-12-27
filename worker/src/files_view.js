@@ -136,7 +136,7 @@ export function processedPage(r, csrf, cid, q, { y, all = true } = {}) {
 }
 // the files of record under their year and folder: the copies of the accepted files and what the system wrote there itself
 function recordsHtml(r, q, at) {
-  const row = (f) => `<tr><td>${driveFile(f.copy_file_id, f.name)}</td><td>${f.made ? 'Made by TaxFinanceAI' : openLink(f.inbox_file_id, 'Open the original')}${f.original_changed ? '<br><small>The original changed after it was processed</small>' : ''}</td>`
+  const row = (f) => `<tr><td>${f.number ? `<strong translate="no">${e(f.number)}</strong><br>` : ''}${driveFile(f.copy_file_id, f.name)}</td><td>${f.made ? 'Made by TaxFinanceAI' : openLink(f.inbox_file_id, 'Open the original')}${f.original_changed ? '<br><small>The original changed after it was processed</small>' : ''}</td>`
     + `<td>${f.accepted_at ? e(when(f.accepted_at)) : ''}${f.note ? `<br>${data(f.note)}` : ''}</td><td>${f.made ? COPY.VERIFIED : COPY[f.state] ?? e(words(f.state))}<br><small>${e(when(f.at))}</small></td></tr>`;
   const files = [...r.files, ...(r.made ?? []).map((f) => ({ ...f, made: true }))];
   return files.length ? foldersHtml(files, q, at, ['File', 'Original', 'Accepted', 'Processed'], row) : '<p>No processed file fits this selection.</p>';

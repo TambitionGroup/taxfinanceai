@@ -337,6 +337,7 @@ textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge
 .document iframe{width:100%;height:calc(100vh - 70px);border:1px solid var(--rule);background:#fff}
 .review form{margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .review td form label{flex:1 1 100%}
+.review form.decide{display:block;margin:0 0 12px}.review form.decide .row{margin-top:10px}kbd{margin-left:4px;padding:0 5px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:12px;opacity:.8}.field .msg.note{color:var(--soft);font-weight:400}tr[aria-current]{background:var(--raise)}input:invalid{border-color:var(--rose)}
 td select{min-width:8.5em}
 .review td button{min-height:30px;padding:3px 10px;font-size:14px}
 .region{display:block;margin:0 0 4px}.region+br{display:none}
@@ -458,6 +459,12 @@ function bindPage(doc, win) {
     press(a);
   });
   win.addEventListener('pageshow', rest);
+  // R-076: one key for each control of the review, unless the person is typing; a key held down counts once
+  doc.addEventListener('keydown', (ev) => {
+    if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.matches?.('input, textarea, select') || doc.body.classList.contains('busy')) return;
+    const control = /^[a-z]$/i.test(ev.key) && doc.querySelector(`[data-key="${ev.key.toLowerCase()}"]:not([disabled])`);
+    if (control) { ev.preventDefault(); control.click(); }
+  });
   // R-047: typing narrows a long list to the matching lines; the line that adds a company stays
   doc.addEventListener('input', (ev) => {
     const box2 = ev.target;

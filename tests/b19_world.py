@@ -102,6 +102,19 @@ class Inst:
                  "SET search_path = pg_catalog, pg_temp AS 'SELECT'")
         return self
 
+    def accept_invoices(self):
+        """The world of the tests that are about what follows: an invoice counts as accepted by a person as soon as it is taken
+        in. The review itself (TFAI-DEC-NEXT-003, step 4) has its own tests in tests/test_invoice_review.py, without this."""
+        self.sql("CREATE SCHEMA IF NOT EXISTS tfai_test")
+        self.sql("CREATE OR REPLACE FUNCTION tfai_test.accept_invoice() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$ BEGIN "
+                 "IF to_regclass('public.tfai_invoice_mark') IS NOT NULL THEN "
+                 "INSERT INTO public.tfai_invoice_mark (company_id, source_id, mark, marked_by_id, marked_at) VALUES (NEW.company_id, NEW.source_id, 'ACCEPTED', NEW.registered_by_id, NEW.registered_at) "
+                 "ON CONFLICT (company_id, source_id) DO UPDATE SET mark = 'ACCEPTED', note = NULL WHERE public.tfai_invoice_mark.mark = 'WAITING'; END IF; RETURN NULL; END $f$")
+        for t in ("tfai_supplier_document", "tfai_customer_invoice"):
+            self.sql(f"CREATE OR REPLACE TRIGGER tfai_test_accept AFTER INSERT ON public.{t} FOR EACH ROW EXECUTE FUNCTION tfai_test.accept_invoice()")
+        self.sql("GRANT USAGE ON SCHEMA tfai_test TO PUBLIC")
+        return self
+
     def migrator_dsn(self):
         return f"host={os.environ['TFAI_DB_HOST']} port={os.environ['TFAI_DB_PORT']} dbname={self.db} " \
                f"user=tfai_migrator password={os.environ['TFAI_OPERATOR_DB_PASSWORD']}"

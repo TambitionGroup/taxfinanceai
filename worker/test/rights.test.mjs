@@ -10,7 +10,7 @@ import { clientsHtml, clientsPost } from '../src/client_view.js';
 
 const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222';
 const form = (action, body = '<input name="x"><button>Send</button>') => `<form method="post" action="${action}"><input type="hidden" name="csrf" value="t">${body}</form>`;
-const STEPS = ['/app/ask', '/app/reset/request', '/app/reset/confirm', '/app/inbox/decide', '/app/cpa/package', '/app/invoices/mark', '/app/todo/add', '/app/registers/report'];
+const STEPS = ['/app/ask', '/app/reset/request', '/app/reset/confirm', '/app/inbox/decide', '/app/cpa/package', '/app/review/decide', '/app/todo/add', '/app/registers/report'];
 const page = STEPS.map((a) => form(a)).join('') + form('/app/papers/lock', '<input type="hidden" name="act" value="LOCK"><button>Lock</button>') + form('/app/papers/lock', '<input type="hidden" name="act" value="UNLOCK"><button>Unlock</button>');
 // the steps whose button is still open
 const open = (html) => [...html.matchAll(/<form\b[^>]*action="([^"]*)">([^]*?)<\/form>/g)].filter((m) => /<button>/.test(m[2])).map((m) => m[1] + (/value="LOCK"/.test(m[2]) ? ' LOCK' : /value="UNLOCK"/.test(m[2]) ? ' UNLOCK' : ''));

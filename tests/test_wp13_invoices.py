@@ -417,7 +417,7 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     bk = iw["bk"]
     assert inst.ok(bk.owner, "output_list", company_id=bk.cid)["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 67 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 68 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
 
 
 # ---------------------------------------------------------------- the check of a whole year (TFAI-DEC-R1C-001)
@@ -483,7 +483,8 @@ def test_a_rejected_invoice_leaves_the_reports_at_once_and_comes_back_when_it_is
     assert "M-300" not in stored(w)  # without another press of the button
     web(w, "output_request", report="EXPENSE_INVOICES", fiscal_year=Y)
     assert "M-300" not in w["inst"].sql(spec, [w["bk"].cid])[0][0]
-    web(w, "invoice_mark", source_id=src, mark="ACCEPTED")
+    assert refused(w, "invoice_mark", source_id=src, mark="ACCEPTED")[0] == "E-REASON-MISSING"  # a decision changed needs its reason
+    web(w, "invoice_mark", source_id=src, mark="ACCEPTED", reason="It was for the office")
     assert "M-300" in stored(w)
 
 

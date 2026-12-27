@@ -364,11 +364,11 @@ export class FakeDrive {
             { mimeType: resource.mimeType, appProperties: resource.appProperties ? { ...resource.appProperties } : undefined });
           return pick(d.meta(id), opts?.fields ?? 'id');
         },
-        update: (resource, fileId, blob, opts) => {  // only a move between two folders, and a new name for a folder
+        update: (resource, fileId, blob, opts) => {  // only a move between two folders, and a new name for a folder or a copy
           const x = d.items.get(fileId);
           if (!x) throw notFound(fileId);
           const keys = Object.keys(resource).join();
-          if (blob !== null || (keys !== '' && !(keys === 'name' && x.kind === 'folder'))) throw new Error('unexpected update');
+          if (blob !== null || (keys !== '' && keys !== 'name')) throw new Error('unexpected update');
           if (keys) {
             d.renames.push({ id: fileId, from: x.name, to: resource.name });
             x.name = resource.name;

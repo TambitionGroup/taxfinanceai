@@ -14,8 +14,8 @@ test('fetch is used only for the Google token endpoint', () => {
     assert.doesNotMatch(src, /\beval\s*\(|new Function\s*\(/, f);
   }
   // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange and the WP-02 wake-up
-  // of the agent's Apps Script web app (intake.js, FU-2 step 1) Todoist (todoist.js, WP-11) and the push services (push.js) get the guarded fetch
-  assert.deepEqual(uses.sort(), ['egress.js:83', 'google.js:25', 'intake.js:61', 'push.js:64', 'todoist.js:32'].sort(), uses.join(', '));
+  // of the agent's Apps Script web app (intake.js, FU-2 step 1) Todoist (todoist.js, WP-11), the push services (push.js) and the rates of the Bank of Canada (rates.js) get the guarded fetch
+  assert.deepEqual(uses.sort(), ['egress.js:84', 'google.js:25', 'intake.js:61', 'push.js:64', 'rates.js:20', 'todoist.js:32'].sort(), uses.join(', '));
 });
 test('WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded', () => {
   for (const f of readdirSync(dir)) {
@@ -84,7 +84,7 @@ test('WP-09a BDR §2: only the backup module names the backup login secret, and 
   const route = app.indexOf("path.startsWith('/agent/v1/')");
   const strip = app.indexOf('const env = withoutBackupSecret(workerEnv);');
   assert.ok(route > 0 && strip > route, 'agent route first, then the stripped environment');
-  assert.equal(app.match(/workerEnv/g).length, 14, 'workerEnv is used only by the origin, the agent route, the strip, the waker, the public half of the key of the notifications, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11)');
+  assert.equal(app.match(/workerEnv/g).length, 16, 'workerEnv is used only by the origin, the agent route, the strip, the rates of the Bank of Canada, the waker, the public half of the key of the notifications, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11)');
   assert.equal(app.match(/calendar\(workerEnv\)/g).length, 2);
   assert.equal(app.match(/seal: sealer\(workerEnv\)/g).length, 1);
   // WP-02 (FU-2 step 1): the handlers receive the waker, a function; the backup login stays inside it, where it reaches

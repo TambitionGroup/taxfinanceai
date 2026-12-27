@@ -71,7 +71,9 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_book", "tfai_chart_account", "tfai_chart_account_version", "tfai_account_match", "tfai_entry", "tfai_entry_line", "tfai_entry_source",
                         "tfai_payment_link", "tfai_txn_line_version", "tfai_line_confirmation", "tfai_line_confirmation_item", "tfai_adjustment_place", "tfai_year_review",
                         "tfai_installation", "tfai_administrator", "tfai_company_holder", "tfai_holder_offer", "tfai_cpa_account", "tfai_account_suspension",
-                        "tfai_platform_access", "tfai_platform_view"}
+                        "tfai_platform_access", "tfai_platform_view",
+                        # step 4 (banking 0053, 0054): the exchange rates, the review and the numbers of the invoices, K3 definer functions only
+                        "tfai_fx_request", "tfai_fx_rate", "tfai_fx_own", "tfai_fx_change", "tfai_invoice_review", "tfai_invoice_series", "tfai_invoice_number", "tfai_copy_name"}
 
 
 @pytest.fixture(scope="module")

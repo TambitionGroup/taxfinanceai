@@ -154,3 +154,4 @@ tests/test_wui_folders.py,6.2
 tests/test_wui_overview.py,4.8
 tests/test_wui_setup.py,6.2
 tests/test_exchange_rates.py,75.0
+tests/test_invoice_review.py,90.0

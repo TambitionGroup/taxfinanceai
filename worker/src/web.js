@@ -21,7 +21,7 @@ import { checkHtml, checkPost } from './check_view.js';
 import { ledgerHtml, ledgerPost } from './ledger_view.js';
 import { clientsHtml, clientsPost } from './client_view.js';
 import { forClient, forRights } from './role_view.js';
-import { markPost, marksHtml, marksQuery } from './mark_view.js';
+import { marksHtml, marksQuery } from './mark_view.js';
 import { lockPost, papersHtml, papersPost } from './papers_view.js';
 import { logHtml } from './log_view.js';
 import { deviceAsset, deviceHtml } from './device_view.js';
@@ -31,6 +31,7 @@ import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost } from './costs_view.js';
 import { gstHtml, gstPost } from './gst_view.js';
 import { ratesHtml, ratesPost } from './rates_view.js';
+import { reviewHtml, reviewPost, reviewQuery } from './invoice_review_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
 import { cpaPost } from './cpa_view.js';
 import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
@@ -97,6 +98,7 @@ function viewOf(path) {
     costs: path.match(/^\/app\/c\/([^/]+)\/costs$/),
     gst: path.match(/^\/app\/c\/([^/]+)\/gst$/),
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
+    review: path.match(/^\/app\/c\/([^/]+)\/review$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
     registers: path.match(/^\/app\/c\/([^/]+)\/registers$/),
     cpa: path.match(/^\/app\/c\/([^/]+)\/cpa$/),
@@ -108,9 +110,9 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices' };
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices' };
 const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar']);
-const ONE_YEAR = new Set(['ledger', 'payroll', 'invoices', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
+const ONE_YEAR = new Set(['ledger', 'payroll', 'invoices', 'review', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
 const withYear = (body, y) => (y ? body.replace(/<input type="hidden" name="csrf" value="[^\x22]*">/g, (x) => `${x}<input type="hidden" name="page_year" value="${escapeHtml(y)}">`) : body);
@@ -466,10 +468,15 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = invoicesHtml(got('invoices'), csrf, cid, side, y);
       const news = kindFilesHtml(got('intake'), got('files'), csrf, cid, { back: 'invoices', title: 'New invoices in the Inbox', none: 'No new invoice.', keep: { side }, years: a.years,
         says: 'Only an accepted invoice is copied to the folder Processed under its standard name and counts in the reports.' });
-      return viewed('Invoices', { ...r, body: marksHtml(got('documents'), { ...marksQuery(url), all: a.all, y }, csrf, cid, side) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
+      return viewed('Invoices', { ...r, body: marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
     }
     if (name === 'costs') return viewed('Office and vehicle', costsHtml(got('costs'), csrf, cid, { areas: got('areas')?.areas ?? [], client: ctx.client, y, years: a.years }));  // WP-17 (FU-51 to FU-54)
     if (name === 'gst') return viewed('GST/HST', gstHtml(got('gst'), csrf, cid));  // WP-18 (FU-55 to FU-59)
+    if (name === 'review') {  // next version, step 4: the review of the invoices, one after the other
+      if (ctx.client) return cpaOnly('Review of the invoices');
+      const r = reviewHtml(got('review'), csrf, cid, reviewQuery(url), y, note);
+      return viewed('Review of the invoices', { ...r, headers: r.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {} });
+    }
     if (name === 'rates') return viewed('Exchange rates', ratesHtml(got('rates'), csrf, cid));  // next version, step 4 (OD-160)
     if (name === 'calendar') return viewed('Calendar', calendarHtml(got('calendar'), csrf, cid));  // WP-11 (FU-60 to FU-63)
     if (name === 'registers') return viewed('Registers', registersHtml(got('registers'), csrf, cid, registerQuery(url).q, note.typed ?? null, y));  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
@@ -671,7 +678,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
     if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));
-    if (path === '/app/invoices/mark') return land('invoices', await markPost(form, cid, { call }));
+    // next version, step 4: the decision on one invoice; the page that follows shows the next one
+    const seen = path.match(/^\/app\/review\/([a-z]+)$/);
+    if (seen) {
+      const r = await reviewPost(seen[1], form, cid, { call });
+      if (r) return show(at('review'), { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409, typed: r.typed, refusal: r.refusal }) }, new URL(r.view, origin));
+    }
     // WP-03 (FU-3 item 2, INT-015, F-077): the Confirmation view's decision on one value, bound to the value hash shown
     // or, REL-R1-USE-005, on all the values one document page showed
     if (path === '/app/extraction/confirm' || path === '/app/extraction/confirm-page') {

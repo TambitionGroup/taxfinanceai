@@ -241,6 +241,7 @@ def test_a_corrected_rate_is_a_new_version_and_a_closed_year_keeps_its_amount(tm
     at(inst, datetime(2026, 1, 5, 23, tzinfo=UTC))
     buy(w, "Synthetic Supplier Z-1", "1000.00", "2025-12-30", number="Z-1", gst=None, currency="USD")
     buy(w, "Synthetic Supplier Z-2", "1000.00", "2026-01-05", number="Z-2", gst=None, currency="USD")
+    check(w, 2025), check(w, 2026)  # the check registers the invoices; until then no rate is needed
     download(inst, bank)
     check(w, 2025), check(w, 2026)
     assert (docs(w, 2025)["Z-1"]["value"], docs(w)["Z-2"]["value"]) == (137000, 138000)
