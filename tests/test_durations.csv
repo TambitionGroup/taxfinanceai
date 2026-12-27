@@ -50,6 +50,7 @@ tests/test_invoice_review.py,90.0
 tests/test_lock_order.py,0.1
 tests/test_ops_harness.py,17.3
 tests/test_p1_operator_copy.py,1.0
+tests/test_papers.py,74.3
 tests/test_pay_runs.py,150.0
 tests/test_payroll_fiscal.py,10.6
 tests/test_rel_r1_fck.py,108.8
