@@ -2114,4 +2114,6 @@ export const ZH = {
   'the file was changed in the meantime; look at it again': '文件在此期间已被更改；请重新查看', 'the file already has this year and this kind': '文件已经是这个年度和类型',
   'other entries rest on this file: a confirmed timesheet is corrected on the page Payroll, and lines that a second statement repeats count by this one': '其他记录依据这份文件：已确认的工时表请在“工资”页更正；另一份对账单重复的明细以这份为准',
   'figures of a reviewed or filed year change; look at them and confirm': '已审核或已申报年度的数字会改变；请查看后确认', 'only the CPA or the owner can do this': '只有 CPA 或业主可以执行此操作',
+  // step 4: words of the fields
+  'Timesheet form': '工时表', 'supplier': '供应商', 'cost': '费用', 'approval': '审批方式', 'employee': '员工',
 };

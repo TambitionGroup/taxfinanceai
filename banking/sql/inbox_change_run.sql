@@ -2,6 +2,24 @@
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 
+-- this transaction also reads what was taken out, until it says so again; no other one sees anything of it
+CREATE FUNCTION public.tfai_source_out_open(p_company uuid, p_open boolean) RETURNS void
+LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $function$
+  UPDATE public.tfai_source_out SET open_in = CASE WHEN p_open THEN pg_current_xact_id() END WHERE company_id = p_company
+$function$;
+
+-- the same for the full export, which runs with the rights of the web login: only the company of the call
+CREATE FUNCTION public.tfai_export_rows(p_open boolean) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $function$
+  SELECT public.tfai_source_out_open(public.tfai_ctx_company_id(), p_open)
+$function$;
+
+-- the folder of a file as it counts: the corrected one, otherwise the one the reading of the Inbox recorded
+CREATE FUNCTION public.tfai_item_folder(p_company uuid, p_file text, p_folder text) RETURNS text
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $function$
+  SELECT coalesce((SELECT f.folder FROM public.tfai_inbox_file f WHERE f.company_id = p_company AND f.file_id = p_file AND f.drive_folder IS NOT NULL), p_folder)
+$function$;
+
 -- the kinds of a file with the folder of each when the company has none
 CREATE FUNCTION public.tfai_inbox_kinds() RETURNS TABLE (n int, kind text, folder text, families text[])
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $function$
@@ -153,7 +171,7 @@ DECLARE
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   IF NOT public.tfai_line_confirm_right(p_company, p_user) OR (session_user = 'tfai_app' AND public.tfai_call_kind() IS DISTINCT FROM 'APP') THEN RAISE EXCEPTION 'E-CONFIRM-PERSON' USING ERRCODE = 'TFA01'; END IF;
-  IF v_act NOT IN ('CHANGE', 'REMOVE', 'TAKE_BACK') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "action", "allowed": ["CHANGE", "REMOVE", "TAKE_BACK"]}'); END IF;
+  IF v_act NOT IN ('CHANGE', 'TAKE_OUT', 'TAKE_BACK') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "action", "allowed": ["CHANGE", "TAKE_OUT", "TAKE_BACK"]}'); END IF;
   IF p ? 'year' THEN
     IF NOT public.tfai_intake_int(p -> 'year', 1990, 2200) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "year", "min": 1990, "max": 2200}'); END IF;
     v_year := (p ->> 'year')::int;
@@ -176,10 +194,10 @@ BEGIN
     IF v_new = f.folder THEN PERFORM public.tfai_refuse('E-INBOX-SAME', jsonb_build_object('field', 'kind', 'name', f.name)); END IF;
   END IF;
 
-  PERFORM set_config('tfai.all_rows', 'on', true);  -- also what is out at the moment
+  PERFORM public.tfai_source_out_open(p_company, true);  -- also what is out at the moment
   v_src := public.tfai_source_family(p_company, f.file_id);
   SELECT coalesce(array_agg(DISTINCT d.day), '{}'), min(d.day) FILTER (WHERE d.money), max(d.day) FILTER (WHERE d.money) INTO v_days, v_from, v_to FROM public.tfai_source_days(p_company, v_src) d;
-  PERFORM set_config('tfai.all_rows', '', true);
+  PERFORM public.tfai_source_out_open(p_company, false);
   v_reason := public.tfai_change_reason(p, cardinality(v_src) = 0);
   SELECT coalesce(array_agg(x.id ORDER BY x.start_date), '{}'), min(x.end_date) FILTER (WHERE public.tfai_year_locked(p_company, x.end_date) IS NOT NULL) INTO v_periods, v_lock FROM public.tfai_fiscal_period x
    WHERE x.company_id = p_company AND x.status <> 'WITHDRAWN' AND (EXISTS (SELECT 1 FROM unnest(v_days) d WHERE d BETWEEN x.start_date AND x.end_date)
@@ -188,7 +206,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.tfai_timesheet_paper t WHERE t.company_id = p_company AND t.source_id = ANY (v_src) AND t.state = 'CONFIRMED') OR EXISTS (SELECT 1 FROM public.tfai_timesheet_reading t WHERE t.company_id = p_company AND t.source_id = ANY (v_src) AND t.state = 'ACCEPTED') THEN
     PERFORM public.tfai_refuse('E-INBOX-USED', jsonb_build_object('field', 'file_id', 'name', f.name, 'rule', 'PAYROLL'));  -- corrected on the page Payroll
   END IF;
-  IF v_act <> 'TAKE_BACK' AND (v_act = 'REMOVE' OR (v_kind IS NOT NULL AND v_old ->> 'kind' IS DISTINCT FROM v_kind))
+  IF v_act <> 'TAKE_BACK' AND (v_act = 'TAKE_OUT' OR (v_kind IS NOT NULL AND v_old ->> 'kind' IS DISTINCT FROM v_kind))
      AND EXISTS (SELECT 1 FROM public.tfai_txn_line t JOIN public.tfai_txn_line a ON a.company_id = t.company_id AND a.id = t.duplicate_of_id WHERE t.company_id = p_company AND a.source_id = ANY (v_src) AND t.source_id <> ALL (v_src)) THEN
     PERFORM public.tfai_refuse('E-INBOX-USED', jsonb_build_object('field', 'file_id', 'name', f.name, 'rule', 'OVERLAP'));  -- the lines of another statement count only once, by this one
   END IF;
@@ -199,24 +217,23 @@ BEGIN
 
   -- the file: the folder that Google Drive shows is kept beside the corrected one
   v_drive := CASE WHEN v_new <> f.folder AND v_new <> coalesce(f.drive_folder, f.folder) THEN coalesce(f.drive_folder, f.folder) WHEN v_new = f.folder THEN f.drive_folder END;
-  UPDATE public.tfai_inbox_file SET folder = v_new, drive_folder = v_drive, recheck_at = NULL, recheck_note = NULL, changed = false, reason = CASE v_act WHEN 'CHANGE' THEN CASE WHEN state = 'ACCEPTED' THEN reason END WHEN 'REMOVE' THEN v_reason END,
-         state = CASE v_act WHEN 'REMOVE' THEN 'REMOVED' WHEN 'TAKE_BACK' THEN CASE WHEN public.tfai_inbox_receipt(p_company, f.file_id, f.revision) THEN 'ACCEPTED' ELSE 'WAITING' END ELSE CASE WHEN state = 'ACCEPTED' THEN state ELSE 'WAITING' END END,
-         decided_at = CASE WHEN v_act = 'REMOVE' OR state = 'ACCEPTED' THEN public.tfai_clock() END, decided_by_id = CASE WHEN v_act = 'REMOVE' OR state = 'ACCEPTED' THEN p_user END
+  UPDATE public.tfai_inbox_file SET folder = v_new, drive_folder = v_drive, recheck_at = NULL, recheck_note = NULL, changed = false, reason = CASE v_act WHEN 'CHANGE' THEN CASE WHEN state = 'ACCEPTED' THEN reason END WHEN 'TAKE_OUT' THEN v_reason END,
+         state = CASE v_act WHEN 'TAKE_OUT' THEN 'REMOVED' WHEN 'TAKE_BACK' THEN CASE WHEN public.tfai_inbox_receipt(p_company, f.file_id, f.revision) THEN 'ACCEPTED' ELSE 'WAITING' END ELSE CASE WHEN state = 'ACCEPTED' THEN state ELSE 'WAITING' END END,
+         decided_at = CASE WHEN v_act = 'TAKE_OUT' OR state = 'ACCEPTED' THEN public.tfai_clock() END, decided_by_id = CASE WHEN v_act = 'TAKE_OUT' OR state = 'ACCEPTED' THEN p_user END
    WHERE company_id = p_company AND file_id = f.file_id;
-  UPDATE public.tfai_intake_item SET folder = v_new WHERE company_id = p_company AND file_id = f.file_id AND folder <> v_new;
   PERFORM public.tfai_client_todo_settle(p_company, p_user, 'INBOX', f.file_id);
 
   FOREACH v_sid IN ARRAY v_src LOOP
-    PERFORM set_config('tfai.all_rows', 'on', true);
+    PERFORM public.tfai_source_out_open(p_company, true);
     SELECT r.copy_file_id, r.original_filename INTO s FROM public.tfai_source_record r WHERE r.company_id = p_company AND r.id = v_sid;
     v_hide := coalesce((SELECT o.hidden FROM public.tfai_source_out o WHERE o.company_id = p_company AND o.source_id = v_sid), '{}');
     IF v_act = 'CHANGE' AND v_kind IS NOT NULL AND v_old ->> 'kind' IS DISTINCT FROM v_kind THEN
-      v_hide := ARRAY(SELECT x FROM unnest('{STATEMENT,INCOME,EXPENSE,LEDGER,REFERENCE,PAYROLL}'::text[]) x WHERE x <> ALL ((SELECT q.families FROM public.tfai_inbox_kinds() q WHERE q.kind = v_kind)));
+      v_hide := ARRAY(SELECT x FROM unnest('{STATEMENT,INCOME,EXPENSE,LEDGER,REFERENCE,PAYROLL}'::text[]) x WHERE x <> ALL ((SELECT q.families FROM public.tfai_inbox_kinds() q WHERE q.kind = v_kind)::text[]));
     END IF;
     INSERT INTO public.tfai_source_out AS o (company_id, source_id, removed, hidden, records, set_by_id, set_at)
-    SELECT p_company, v_sid, v_act = 'REMOVE', v_hide, ARRAY(SELECT e.id FROM public.tfai_extraction_record e WHERE e.company_id = p_company AND e.source_id = v_sid AND (v_act = 'REMOVE' OR public.tfai_reading_family(e.kind) = ANY (v_hide)) ORDER BY e.seq), p_user, public.tfai_clock()
+    SELECT p_company, v_sid, v_act = 'TAKE_OUT', v_hide, ARRAY(SELECT e.id FROM public.tfai_extraction_record e WHERE e.company_id = p_company AND e.source_id = v_sid AND (v_act = 'TAKE_OUT' OR public.tfai_reading_family(e.kind) = ANY (v_hide)) ORDER BY e.seq), p_user, public.tfai_clock()
     ON CONFLICT (company_id, source_id) DO UPDATE SET removed = excluded.removed, hidden = excluded.hidden, records = excluded.records, set_by_id = excluded.set_by_id, set_at = excluded.set_at;
-    PERFORM set_config('tfai.all_rows', '', true);
+    PERFORM public.tfai_source_out_open(p_company, false);
     -- an invoice is looked at again, and its number is not used a second time
     UPDATE public.tfai_invoice_mark SET mark = 'WAITING', note = v_reason, marked_by_id = p_user, marked_at = public.tfai_clock() WHERE company_id = p_company AND source_id = v_sid;
     PERFORM public.tfai_client_todo_settle(p_company, p_user, 'INVOICE', v_sid::text);
@@ -224,10 +241,10 @@ BEGIN
     IF v_no IS NOT NULL THEN v_numbers := v_numbers || v_no; END IF;
     IF s.copy_file_id IS NOT NULL THEN  -- the copy follows: its folder, and its name without the number
       INSERT INTO public.tfai_copy_move AS m (company_id, copy_file_id, archive, year_name, asked_at)
-      VALUES (p_company, s.copy_file_id, v_act = 'REMOVE', CASE WHEN v_act = 'REMOVE' THEN coalesce((public.tfai_folder_period(p_company, v_new)).year_name, v_old ->> 'year', extract(year FROM public.tfai_today())::text) ELSE public.tfai_folder_hint(v_new) ->> 'year' END, public.tfai_clock())
+      VALUES (p_company, s.copy_file_id, v_act = 'TAKE_OUT', CASE WHEN v_act = 'TAKE_OUT' THEN coalesce((public.tfai_folder_period(p_company, v_new)).year_name, v_old ->> 'year', extract(year FROM public.tfai_today())::text) ELSE public.tfai_folder_hint(v_new) ->> 'year' END, public.tfai_clock())
       ON CONFLICT (company_id, copy_file_id) DO UPDATE SET archive = excluded.archive, year_name = excluded.year_name, asked_at = excluded.asked_at, tries = 0, tried_at = NULL, code = NULL, moved_at = NULL;
       v_name := coalesce(public.tfai_inbox_copy_name(p_company, s.original_filename, v_new), s.original_filename);
-      IF v_act <> 'REMOVE' AND v_name <> '' AND (SELECT count(*) FROM public.tfai_source_record r WHERE r.company_id = p_company AND r.copy_file_id = s.copy_file_id) = 1 THEN
+      IF v_act <> 'TAKE_OUT' AND v_name <> '' AND (SELECT count(*) FROM public.tfai_source_record r WHERE r.company_id = p_company AND r.copy_file_id = s.copy_file_id) = 1 THEN
         INSERT INTO public.tfai_copy_name AS t (company_id, source_id, name, asked_at) VALUES (p_company, v_sid, left(v_name, 300), public.tfai_clock())
         ON CONFLICT (company_id, source_id) DO UPDATE SET name = excluded.name, asked_at = excluded.asked_at, tries = 0, tried_at = NULL, code = NULL, named_at = NULL;
       END IF;
@@ -243,15 +260,15 @@ BEGIN
 
   IF v_before <> '{}'::jsonb THEN  -- a year that was reviewed or filed: the lines that change are shown first
     SELECT jsonb_agg(jsonb_build_object('form', coalesce(a.v, b.v) -> 'form', 'line', coalesce(a.v, b.v) -> 'line', 'label', coalesce(a.v, b.v) -> 'label', 'year', coalesce(a.v, b.v) -> 'year',
-             'stated', public.tfai_minor_decimal(coalesce((b.v ->> 'amount')::bigint, 0), 'CAD'), 'calculated', public.tfai_minor_decimal(coalesce((a.v ->> 'amount')::bigint, 0), 'CAD'),
-             'difference', public.tfai_minor_decimal(coalesce((a.v ->> 'amount')::bigint, 0) - coalesce((b.v ->> 'amount')::bigint, 0), 'CAD')) ORDER BY key) INTO v_items
+             'stated', coalesce((b.v ->> 'amount')::bigint, 0), 'calculated', coalesce((a.v ->> 'amount')::bigint, 0),
+             'difference', coalesce((a.v ->> 'amount')::bigint, 0) - coalesce((b.v ->> 'amount')::bigint, 0)) ORDER BY key) INTO v_items
       FROM jsonb_each(v_before) b (key, v) FULL JOIN jsonb_each(public.tfai_figures_of(p_company, v_watch)) a (key, v) USING (key) WHERE coalesce((a.v ->> 'amount')::bigint, 0) <> coalesce((b.v ->> 'amount')::bigint, 0);
     IF v_items IS NOT NULL AND (p -> 'confirm') IS DISTINCT FROM 'true'::jsonb THEN PERFORM public.tfai_refuse('E-FIGURES-CHANGE', jsonb_build_object('field', 'confirm', 'name', f.name, 'year', v_items #> '{0,year}', 'items', v_items)); END IF;
   END IF;
 
   INSERT INTO public.tfai_inbox_change (company_id, file_id, name, action, old_folder, new_folder, sources, periods, numbers, reason, changed_by_id, changed_at)
   VALUES (p_company, f.file_id, f.name, v_act, f.folder, v_new, v_src, CASE WHEN cardinality(v_src) > 0 THEN v_periods ELSE '{}' END, v_numbers, v_reason, p_user, public.tfai_clock());
-  PERFORM public.tfai_audit(p_company, p_user, CASE v_act WHEN 'CHANGE' THEN 'INBOX_CHANGED' WHEN 'REMOVE' THEN 'INBOX_REMOVED' ELSE 'INBOX_TAKEN_BACK' END, left('inbox_file:' || f.file_id, 200),
+  PERFORM public.tfai_audit(p_company, p_user, CASE v_act WHEN 'CHANGE' THEN 'INBOX_CHANGED' WHEN 'TAKE_OUT' THEN 'INBOX_REMOVED' ELSE 'INBOX_TAKEN_BACK' END, left('inbox_file:' || f.file_id, 200),
     jsonb_strip_nulls(jsonb_build_object('name', left(f.name, 120), 'from', CASE WHEN v_act = 'CHANGE' THEN f.folder END, 'to', CASE WHEN v_act = 'CHANGE' THEN v_new END, 'reason', v_reason, 'numbers', nullif(array_to_string(v_numbers, ', '), ''))));
   RETURN jsonb_strip_nulls(jsonb_build_object('outcome', 'RECORDED', 'action', v_act, 'file_id', f.file_id, 'name', f.name, 'folder', v_new, 'sources', cardinality(v_src), 'numbers', nullif(to_jsonb(v_numbers), '[]'::jsonb), 'figures', v_items,
     'out_of_date', (SELECT count(*) FROM public.tfai_output o WHERE o.company_id = p_company AND o.period_id = ANY (v_periods) AND o.state = 'WRITTEN' AND cardinality(v_src) > 0

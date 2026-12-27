@@ -489,6 +489,7 @@ def test_extraction_needs_a_verified_source_of_the_company(xw):
 # tfai_payroll_input (WP-14) reads no table: it refuses a call text that holds a social insurance number
 UNGUARDED = {
     "tfai_payroll_input",
+    "tfai_export_rows",  # the full export: takes the company from the session, not from the caller
     "tfai_api_authn", "tfai_api_signin", "tfai_api_tools_bound", "tfai_backup_status_json", "tfai_binding_ok",
     "tfai_bound_write_open", "tfai_call_entry_app", "tfai_call_entry_check", "tfai_call_entry_mcp",
     "tfai_call_entry_take", "tfai_call_signin_at", "tfai_company_frozen", "tfai_company_is_drill",

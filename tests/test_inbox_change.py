@@ -166,7 +166,7 @@ def test_the_copy_follows_the_correction_and_the_original_is_never_touched(cw): 
     assert "_2025_" in inst.sql("SELECT name FROM tfai_copy_name WHERE company_id = %s AND source_id = %s", [a["cid"], src])[0][0]
     # taken out: marked, its copy goes to the archive, and nothing reads it any more; the record itself stays
     done = lambda: [x["name"] for x in cpa(cw, a, "processed_list")["files"]]  # noqa: E731
-    r = cpa(cw, a, "inbox_change", **ref(e), action="REMOVE", reason="Not of this company")
+    r = cpa(cw, a, "inbox_change", **ref(e), action="TAKE_OUT", reason="Not of this company")
     now = shown(cw, a, "august.csv")
     assert (now["state"], now["reason"]) == ("REMOVED", "Not of this company") and cpa(cw, a, "inbox_list")["counts"]["REMOVED"] == 1
     assert "august.csv" not in done() and inst.sql("SELECT integrity_state FROM tfai_source_record WHERE id = %s", [src]) == [("VERIFIED",)]
@@ -195,17 +195,17 @@ def test_a_client_changes_nothing_and_a_closed_year_refuses_everyone(cw):  # noq
     e = entry(f, "closed.csv")
     rid, _ = look(cw, a, e)
     end(cw, a, rid, [e])
-    assert use(cw, s, "inbox_change", a, **ref(e), action="REMOVE")["code"] == "E-AUTH-ROLE"
+    assert use(cw, s, "inbox_change", a, **ref(e), action="TAKE_OUT")["code"] == "E-AUTH-ROLE"
     inst.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, note, proof, acted_by_id, acted_at) VALUES (%s, '2026-06-01', '2027-05-31', 'LOCK', 'Synthetic', '{}', %s, now())", [a["cid"], a["owner"]["id"]])
     try:
         assert shown(cw, a, "closed.csv")["locked"] is True
-        for p in ({"action": "REMOVE"}, {"action": "CHANGE", "year": 2025}, {"action": "CHANGE", "kind": "TAX_SLIP"}):
+        for p in ({"action": "TAKE_OUT"}, {"action": "CHANGE", "year": 2025}, {"action": "CHANGE", "kind": "TAX_SLIP"}):
             r = inst.web_call(a["owner"], "inbox_change", company_id=a["cid"], **ref(e), **p, reason="Synthetic")
             assert (r["ok"], r["code"], r["year"], r["period_end"]) == (False, "E-YEAR-LOCKED", 2026, "2027-05-31"), r
         assert shown(cw, a, "closed.csv")["folder"] == BANK
     finally:
         inst.sql("DELETE FROM tfai_year_lock WHERE company_id = %s", [a["cid"]])
-    assert cpa(cw, a, "inbox_change", **ref(e), action="REMOVE")["sources"] == 0  # nothing was read from it: no reason is asked
+    assert cpa(cw, a, "inbox_change", **ref(e), action="TAKE_OUT")["sources"] == 0  # nothing was read from it: no reason is asked
 
 
 # R-024 (7.20), the part of the database: the agent says which labels it saw
@@ -306,7 +306,7 @@ def test_another_kind_and_a_removal_take_the_figures_away_and_taking_back_brings
     web(w, "inbox_change", **e, action="CHANGE", kind="INVOICE_EXPENSE", reason="It was an invoice after all")
     press(w, src)
     assert "C-1" in counted(w)[0]
-    web(w, "inbox_change", **e, action="REMOVE", reason="Paid by somebody else")
+    web(w, "inbox_change", **e, action="TAKE_OUT", reason="Paid by somebody else")
     assert "C-1" not in counted(w)[0] and inst.call(w["bk"].owner, "extraction_get", company_id=w["bk"].cid, record_id=rid)["ok"] is False
     web(w, "inbox_change", **e, action="TAKE_BACK", reason="Ours")
     assert state(w, src) == "WAITING" and "C-1" not in counted(w)[0]
@@ -319,8 +319,8 @@ def test_the_same_change_does_not_reach_another_company(vw):
     o = another(vw, "IBO", "CO-IBO Synthetic")
     src, _, _ = bought(o, "Elm Works", "10.00", "2025-07-02", number="E-1", gst=None, buyer="CO-IBO Synthetic")
     e = in_inbox(o, src, "2025/24-Invoice-Expense")
-    assert no(vw, "inbox_change", **e, action="REMOVE", reason="Synthetic")[0] == "E-NOT-FOUND"
-    web(o, "inbox_change", **e, action="REMOVE", reason="Synthetic")
+    assert no(vw, "inbox_change", **e, action="TAKE_OUT", reason="Synthetic")[0] == "E-NOT-FOUND"
+    web(o, "inbox_change", **e, action="TAKE_OUT", reason="Synthetic")
     assert vw["inst"].sql("SELECT count(*) FROM tfai_source_out o JOIN tfai_source_record s ON s.id = o.source_id WHERE s.company_id <> o.company_id") == [(0,)]
 
 
@@ -334,11 +334,11 @@ def test_a_reviewed_year_shows_the_lines_that_change_and_asks(tmp_path_factory, 
     src = inst.sql("SELECT s.id::text FROM tfai_source_record s WHERE s.company_id = %s AND s.original_filename = 'trial balance 2026-12-31.csv'", [bk.cid])[0][0]
     e = in_inbox(w, src, "2026/28-Ledger-Report", "trial balance.csv")
     inst.sql("INSERT INTO tfai_year_review (company_id, period_id, act, facts_sha256, shown, acted_by_id, acted_at) SELECT company_id, id, 'REVIEWED', repeat('0', 64), '{}', %s, now() FROM tfai_fiscal_period WHERE company_id = %s AND end_date = '2026-12-31' AND status <> 'WITHDRAWN'", [bk.owner["id"], bk.cid])
-    r = inst.web_call(bk.owner, "inbox_change", company_id=bk.cid, **e, action="REMOVE", reason="An older export")
+    r = inst.web_call(bk.owner, "inbox_change", company_id=bk.cid, **e, action="TAKE_OUT", reason="An older export")
     assert (r["ok"], r["code"], r["field"]) == (False, "E-FIGURES-CHANGE", "confirm") and r["items"], r
     assert all(x["stated"] != x["calculated"] for x in r["items"]) and inst.sql("SELECT count(*) FROM tfai_inbox_change") == [(0,)]
     assert inst.sql("SELECT state FROM tfai_inbox_file WHERE file_id = %s", [e["file_id"]]) == [("ACCEPTED",)]
-    r = web(w, "inbox_change", **e, action="REMOVE", reason="An older export", confirm=True)
+    r = web(w, "inbox_change", **e, action="TAKE_OUT", reason="An older export", confirm=True)
     assert r["figures"] and inst.sql("SELECT state FROM tfai_inbox_file WHERE file_id = %s", [e["file_id"]]) == [("REMOVED",)]
 
 
@@ -357,6 +357,6 @@ def test_the_changes_go_back_and_forward_and_stay_once_a_person_made_one(tmp_pat
     assert _head(inst) == 71 and inst.sql("SELECT to_regclass('public.tfai_source_out') IS NULL AND to_regprocedure('public.tfai_inbox_change_do(uuid,bigint,jsonb)') IS NULL") == [(True,)]
     inst.manage("migrate", "--database", "operator")
     assert _head(inst) == head and seen() == was
-    web(w, "inbox_change", **e, action="REMOVE", reason="Synthetic")
+    web(w, "inbox_change", **e, action="TAKE_OUT", reason="Synthetic")
     r = inst.manage("migrate", "--database", "operator", "banking", "0057_pay_runs", check=False)
     assert r.returncode != 0 and "E-INBOX-HISTORY" in r.stderr and _head(inst) == 72

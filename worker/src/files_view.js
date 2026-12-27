@@ -85,7 +85,7 @@ function changeHtml(ctx, f, keep) {
   return `<details${found.YEAR || found.KIND ? ' open' : ''}><summary>Correct or take out</summary><form method="post" action="/app/inbox/change" class="choice">${keep}`
     + `<select name="to_year" aria-label="Fiscal year">${f.year ? '' : option('', 'Fiscal year', !year)}${years.map((x) => option(x, e(x), x === year)).join('')}</select>`
     + `<select name="to_kind" aria-label="Kind">${f.kind ? '' : option('', 'Kind', !kind)}${Object.entries(KIND_TEXT).map(([k, t]) => option(k, t, k === kind)).join('')}</select>${why}`
-    + `<div class="row">${button('CHANGE', 'Save the correction', 'yes')}${button('REMOVE', 'Take out', 'no', true)}</div></form></details>`;
+    + `<div class="row">${button('CHANGE', 'Save the correction', 'yes')}${button('TAKE_OUT', 'Take out', 'no', true)}</div></form></details>`;
 }
 // one file of the Inbox: its state and what can be done with it
 function inboxRow(ctx, f) {
@@ -219,7 +219,7 @@ export async function inboxPost(action, form, cid, { call }) {
     const r = await call('inbox_change', { company_id: cid, ...what, ...(get(form, 'confirm') === 'yes' ? { confirm: true } : {}) });
     if (r.code === 'E-FIGURES-CHANGE') return { ...no(r), more: figuresHtml(r, form, what) };
     if (!r.ok) return no(r);
-    const says = [r.action === 'REMOVE' ? 'The file is taken out. The original stays in Google Drive; what was read from it no longer counts.' : r.action === 'TAKE_BACK' ? 'The file is taken back.' : 'The file is corrected. Its copy follows.',
+    const says = [r.action === 'TAKE_OUT' ? 'The file is taken out. The original stays in Google Drive; what was read from it no longer counts.' : r.action === 'TAKE_BACK' ? 'The file is taken back.' : 'The file is corrected. Its copy follows.',
       r.numbers?.length ? `<span>These invoice numbers are void:</span> <strong translate="no">${e(r.numbers.join(', '))}</strong>` : '', r.out_of_date ? (r.out_of_date === 1 ? '1 report of the year is out of date and is written again.' : `${e(r.out_of_date)} reports of the year are out of date and are written again.`) : ''];
     return { view, page, ok: true, text: says[0], more: says.slice(1).filter(Boolean).map((x) => `<p>${x}</p>`).join('') };
   }

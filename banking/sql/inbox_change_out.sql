@@ -132,12 +132,21 @@ $a$  PERFORM public.tfai_outdated_remake(v_ok);  -- papers of a year in which a 
 $a$BEGIN
   FOR t IN SELECT c.relname$a$,
 $a$BEGIN
-  PERFORM set_config('tfai.all_rows', 'on', true);  -- also what a person took out: the export holds every row
+  PERFORM public.tfai_export_rows(true);  -- also what a person took out: the export holds every row
   FOR t IN SELECT c.relname$a$],
     ['public.tfai_full_export_body()',
 $a$  RETURN jsonb_build_object('label', v_label,$a$,
-$a$  PERFORM set_config('tfai.all_rows', '', true);
+$a$  PERFORM public.tfai_export_rows(false);
   RETURN jsonb_build_object('label', v_label,$a$],
+    ['public.tfai_source_folder_kind(uuid,uuid)',
+$a$public.tfai_folder_hint(i.folder)$a$,
+$a$public.tfai_folder_hint(public.tfai_item_folder(p_company, i.file_id, i.folder))$a$],
+    ['public.tfai_source_folder(uuid,uuid)',
+$a$jsonb_build_object('path', i.folder) || public.tfai_folder_hint(i.folder)$a$,
+$a$(SELECT jsonb_build_object('path', w.at) || public.tfai_folder_hint(w.at) FROM (SELECT public.tfai_item_folder(p_company, i.file_id, i.folder) AS at) w)$a$],
+    ['public.tfai_ledger_files_open(uuid,date,date)',
+$a$public.tfai_folder_hint(i.folder)$a$,
+$a$public.tfai_folder_hint(public.tfai_item_folder(p_company, i.file_id, i.folder))$a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$'cost_item_enter', 'cost_item_review', $a$,
 $a$'cost_item_enter', 'cost_item_review', 'inbox_check', 'inbox_change', $a$],
@@ -178,12 +187,15 @@ RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 INSERT INTO public.tfai_tool (name, fn, needs_company, deny_action, subject_prefix, subject_key, read_only, action, locks_company, quarantine_allowed, params, types, client_use, description)
 VALUES ('inbox_change', 'tfai_tool_inbox_change', true, 'DENY_INBOX_CHANGE', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{file_id,revision,action,year,kind,reason,reason_code,confirm}', '{"year": {"type": "integer"}, "confirm": {"type": "boolean"}}', 'NO',
-        'Correct the year or the kind of a document of the Inbox (action CHANGE), take it out (REMOVE) or take it back (TAKE_BACK), until its fiscal year is closed. A document that was read already needs a reason; when figures of a reviewed or filed year change they are listed first and confirm is asked. The original stays in Google Drive. Only the choice of the CPA or the owner in the web app counts.'),
+        'Correct the year or the kind of a document of the Inbox (action CHANGE), take it out (TAKE_OUT) or take it back (TAKE_BACK), until its fiscal year is closed. A document that was read already needs a reason; when figures of a reviewed or filed year change they are listed first and confirm is asked. The original stays in Google Drive. Only the choice of the CPA or the owner in the web app counts.'),
        ('inbox_check', 'tfai_tool_inbox_check', true, 'DENY_INBOX_CHECK', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{file_id,revision,year,kind,company_ok,legible,note}', '{"year": {"type": "integer"}, "company_ok": {"type": "boolean"}, "legible": {"type": "boolean"}}', 'NO',
         'Say what a waiting document of the Inbox is, after looking at it: year (the fiscal year it belongs to, by the year in which that year starts), kind (BANKING, INVESTMENT, INVOICE_INCOME, INVOICE_EXPENSE, TAX_SLIP, TIMESHEET_PAYROLL, CORPORATION, LEDGER_REPORT, CRA_REPORT or CPA_REPORT), company_ok (it names this company), legible, and a note with what was seen. Leave out what the document does not show. It changes nothing: what does not agree waits for a person.');
 
 SET LOCAL ROLE tfai_svc;  -- the functions belong to it: only the owner takes rights away
 REVOKE ALL ON FUNCTION
+  public.tfai_source_out_open(uuid, boolean),
+  public.tfai_export_rows(boolean),
+  public.tfai_item_folder(uuid, text, text),
   public.tfai_inbox_kinds(),
   public.tfai_reading_family(text),
   public.tfai_inbox_place(uuid, text, integer, text),
@@ -202,7 +214,8 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_inbox_check_do(uuid, bigint, jsonb),
   public.tfai_inbox_change_do(uuid, bigint, jsonb),
   public.tfai_tool_inbox_check(jsonb),
-  public.tfai_tool_inbox_change(jsonb) TO tfai_app;
+  public.tfai_tool_inbox_change(jsonb),
+  public.tfai_export_rows(boolean) TO tfai_app;
 RESET ROLE;
 SET LOCAL ROLE tfai_svc;
 REVOKE EXECUTE ON FUNCTION public.tfai_source_out_guard() FROM PUBLIC;

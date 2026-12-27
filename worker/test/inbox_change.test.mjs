@@ -28,9 +28,9 @@ test('what speaks against a new file stands beside it, with the earlier file by 
 test('year and kind can be changed, a file taken out and taken back; a closed year and a client offer none of it', () => {
   const t = show([file()]);
   assert.match(t, /action="\/app\/inbox\/change"/);
-  assert.ok(t.includes('name="to_year"') && t.includes('name="to_kind"') && t.includes('value="REMOVE"') && !t.includes('value="TAKE_BACK"'));
+  assert.ok(t.includes('name="to_year"') && t.includes('name="to_kind"') && t.includes('value="TAKE_OUT"') && !t.includes('value="TAKE_BACK"'));
   const out = show([file({ state: 'REMOVED', reason: 'Not of <b>ours</b>' })]);
-  assert.ok(out.includes('value="TAKE_BACK"') && !out.includes('value="REMOVE"') && out.includes('Not of &lt;b&gt;ours&lt;/b&gt;'));
+  assert.ok(out.includes('value="TAKE_BACK"') && !out.includes('value="TAKE_OUT"') && out.includes('Not of &lt;b&gt;ours&lt;/b&gt;'));
   assert.ok(!show([file({ locked: true })]).includes('/app/inbox/change'));
 });
 
@@ -50,18 +50,18 @@ test('a change sends what the person chose and says what followed', async () => 
   const { r, sent } = await press('change', { action: 'CHANGE', to_year: '2024', to_kind: 'BANKING', reason: 'Wrong folder' }, { inbox_change: { ok: true, action: 'CHANGE', numbers: ['T-Y25-0001'], out_of_date: 2 } });
   assert.deepEqual(sent, [['inbox_change', { company_id: CID, file_id: 'synthfile00001', revision: 'r1', action: 'CHANGE', year: 2024, kind: 'BANKING', reason: 'Wrong folder' }]]);
   assert.ok(r.ok && r.more.includes('T-Y25-0001') && r.more.includes('2 reports of the year are out of date'));
-  assert.deepEqual((await press('change', { action: 'REMOVE', to_year: '2024', to_kind: 'BANKING' }, { inbox_change: { ok: true, action: 'REMOVE' } })).sent[0][1], { company_id: CID, file_id: 'synthfile00001', revision: 'r1', action: 'REMOVE' });
+  assert.deepEqual((await press('change', { action: 'TAKE_OUT', to_year: '2024', to_kind: 'BANKING' }, { inbox_change: { ok: true, action: 'TAKE_OUT' } })).sent[0][1], { company_id: CID, file_id: 'synthfile00001', revision: 'r1', action: 'TAKE_OUT' });
   const no = await press('change', { action: 'CHANGE', to_kind: 'constructor' }, { inbox_change: { ok: false, code: 'E-INPUT-MISSING', field: 'kind' } });
   assert.ok(!no.r.ok && !('kind' in no.sent[0][1]) && no.r.text.startsWith('Not done: '));
 });
 
 test('a change that moves the figures of a reviewed year shows the lines first and is sent again only with the confirmation', async () => {
-  const items = [{ form: 'T2', line: '700', label: 'Tax', year: 2025, stated: '1000.00', calculated: '900.00', difference: '-100.00' }];
-  const { r } = await press('change', { action: 'REMOVE', reason: 'Double' }, { inbox_change: { ok: false, code: 'E-FIGURES-CHANGE', field: 'confirm', items } });
+  const items = [{ form: 'T2', line: '700', label: 'Tax', year: 2025, stated: 100000, calculated: 90000, difference: -10000 }];
+  const { r } = await press('change', { action: 'TAKE_OUT', reason: 'Double' }, { inbox_change: { ok: false, code: 'E-FIGURES-CHANGE', field: 'confirm', items } });
   assert.ok(!r.ok && r.more.includes('700') && /1,?000\.00/.test(r.more) && /900\.00/.test(r.more));
   const again = Object.fromEntries([...r.more.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map((m) => [m[1], m[2]]));
-  assert.deepEqual([again.action, again.reason, again.confirm], ['REMOVE', 'Double', 'yes']);
-  const { sent } = await press('change', again, { inbox_change: { ok: true, action: 'REMOVE' } });
+  assert.deepEqual([again.action, again.reason, again.confirm], ['TAKE_OUT', 'Double', 'yes']);
+  const { sent } = await press('change', again, { inbox_change: { ok: true, action: 'TAKE_OUT' } });
   assert.equal(sent[0][1].confirm, true);
   assert.equal(untranslated(r.more).length, 0);
 });

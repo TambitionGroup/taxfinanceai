@@ -66,8 +66,17 @@ class Inst:
         assert res.returncode == 0, res.stdout + res.stderr
         return self
 
+    inbox_kept = None  # the functions of the Inbox as delivered, while accept_inbox() stands in their place
+
     def manage(self, *args, check=True, **env):
+        stands_in = self.inbox_kept if args and args[0] == "migrate" else None
+        if stands_in:  # a migration changes the functions as delivered
+            for q in stands_in:
+                self.sql(q)
+            self.inbox_kept = None
         res = subprocess.run([PY, "manage.py", *args], cwd=ROOT, env=self.env(**env), capture_output=True, text=True)
+        if stands_in:
+            self.accept_inbox()
         if check:
             assert res.returncode == 0, (args, res.stdout, res.stderr)
         if args and args[0] in ("tfai_bootstrap", "tfai_restore") and res.returncode == 0:
@@ -96,6 +105,11 @@ class Inst:
     def accept_inbox(self):
         """The world of the tests that are about what follows: every file of the Inbox counts as accepted by the CPA. The
         acceptance itself (TFAI-DEC-R1C-001) has its own tests in tests/test_r1c_clients.py, with the functions as delivered."""
+        kept = self.sql("SELECT pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('tfai_inbox_see', 'tfai_inbox_require')")
+        if len(kept) != 2:
+            return self  # a head from before the Inbox review
+        if self.inbox_kept is None:
+            self.inbox_kept = [q for (q,) in kept]
         self.sql("CREATE OR REPLACE FUNCTION public.tfai_inbox_see(p_company uuid, p_file text, p_revision text, p_name text, p_folder text, p_done boolean) "
                  "RETURNS boolean LANGUAGE sql SET search_path = pg_catalog, pg_temp AS 'SELECT true'")
         self.sql("CREATE OR REPLACE FUNCTION public.tfai_inbox_require(p_company uuid, p_file text, p_revision text) RETURNS void LANGUAGE sql STABLE "

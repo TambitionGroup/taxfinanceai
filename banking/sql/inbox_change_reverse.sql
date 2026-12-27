@@ -150,15 +150,24 @@ $a$  PERFORM public.tfai_outdated_remake(v_ok);  -- papers of a year in which a 
   PERFORM public.tfai_payslip_zips(v_ok);$a$,
 $a$  PERFORM public.tfai_payslip_zips(v_ok);$a$],
     ['public.tfai_full_export_body()',
-$a$  PERFORM set_config('tfai.all_rows', '', true);
+$a$  PERFORM public.tfai_export_rows(false);
   RETURN jsonb_build_object('label', v_label,$a$,
 $a$  RETURN jsonb_build_object('label', v_label,$a$],
     ['public.tfai_full_export_body()',
 $a$BEGIN
-  PERFORM set_config('tfai.all_rows', 'on', true);  -- also what a person took out: the export holds every row
+  PERFORM public.tfai_export_rows(true);  -- also what a person took out: the export holds every row
   FOR t IN SELECT c.relname$a$,
 $a$BEGIN
   FOR t IN SELECT c.relname$a$],
+    ['public.tfai_source_folder_kind(uuid,uuid)',
+$a$public.tfai_folder_hint(public.tfai_item_folder(p_company, i.file_id, i.folder))$a$,
+$a$public.tfai_folder_hint(i.folder)$a$],
+    ['public.tfai_source_folder(uuid,uuid)',
+$a$(SELECT jsonb_build_object('path', w.at) || public.tfai_folder_hint(w.at) FROM (SELECT public.tfai_item_folder(p_company, i.file_id, i.folder) AS at) w)$a$,
+$a$jsonb_build_object('path', i.folder) || public.tfai_folder_hint(i.folder)$a$],
+    ['public.tfai_ledger_files_open(uuid,date,date)',
+$a$public.tfai_folder_hint(public.tfai_item_folder(p_company, i.file_id, i.folder))$a$,
+$a$public.tfai_folder_hint(i.folder)$a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$'cost_item_enter', 'cost_item_review', 'inbox_check', 'inbox_change', $a$,
 $a$'cost_item_enter', 'cost_item_review', $a$],
@@ -184,6 +193,7 @@ BEGIN
 END
 $do$;
 
+RESET ROLE;
 DROP TRIGGER tfai_source_out ON public.tfai_statement;
 DROP TRIGGER tfai_source_out ON public.tfai_txn_line;
 DROP TRIGGER tfai_source_out ON public.tfai_customer_invoice;
@@ -208,6 +218,7 @@ DROP POLICY tfai_mileage_report_out ON public.tfai_mileage_report;
 DROP POLICY tfai_source_record_out ON public.tfai_source_record;
 DROP POLICY tfai_extraction_record_out ON public.tfai_extraction_record;
 DROP POLICY tfai_extracted_value_out ON public.tfai_extracted_value;
+SET LOCAL ROLE tfai_svc;
 
 DROP FUNCTION
   public.tfai_tool_inbox_change(jsonb),
@@ -222,7 +233,10 @@ DROP FUNCTION
   public.tfai_inbox_findings(public.tfai_inbox_file),
   public.tfai_inbox_place(uuid, text, integer, text),
   public.tfai_reading_family(text),
-  public.tfai_inbox_kinds();
+  public.tfai_inbox_kinds(),
+  public.tfai_item_folder(uuid, text, text),
+  public.tfai_export_rows(boolean),
+  public.tfai_source_out_open(uuid, boolean);
 
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;

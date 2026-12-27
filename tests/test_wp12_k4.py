@@ -115,16 +115,18 @@ def test_k4_desk_deletes_nothing_and_writes_only_where_k3_ordered():
     assert src.count("MailApp.sendEmail(") == 1 and "E-MAIL-SENDER" in fns["dkMail_"] and "GmailApp" not in src
     # the mailbox is read only: four reading calls of the Gmail service and nothing else of it, in the account K3 names, by the label K3 names
     assert sorted(re.findall(r"Gmail\.([A-Za-z.]+)\(", src)) == ["Users.Labels.list", "Users.Messages.Attachments.get", "Users.Messages.get", "Users.Messages.list"]
-    assert "E-MAIL-ACCOUNT" in fns["mbList_"] and "labelIds: [label.id]" in fns["mbList_"] and "on.indexOf(label) < 0" in fns["mbOne_"]
+    assert "E-MAIL-ACCOUNT" in fns["mbList_"] and "labelIds: [label.id]" in fns["mbList_"] and "on.indexOf(box.label) < 0" in fns["mbOne_"]
     for other in ("backup.js", "intake.js"):
         assert "Gmail" not in (K4.parent / other).read_text(encoding="utf-8")
     # folders, documents and files are created only in the folder of the order; one move, from the recorded folder to the archive,
     # and one new name for a folder K3 has on record (TFAI-DEC-NEXT-002: the folders follow the name of the fiscal year)
     assert "Drive.Files.update({ name: f.name }, x.id, null, where)" in fns["dkMove_"] and "dkMeta_(f.folder_id)" in fns["dkMove_"] and "Drive.Files.create(" not in fns["dkMove_"]
-    assert src.count("Drive.Files.create(") == 5 and src.count("Drive.Files.update(") == 3 and "Drive.Files.update({ name: j.name }, j.id, null, { fields: 'id,name' })" in fns["dkName_"]
+    assert src.count("Drive.Files.create(") == 5 and src.count("Drive.Files.update(") == 4 and "Drive.Files.update({ name: j.name }, j.id, null, { fields: 'id,name' })" in fns["dkName_"]
     assert "parents: [f.parent_id] }, null," in fns["dkFolder_"] and "parents: [d.parent_id] }, null," in fns["dkNotes_"]
     assert "parents: [o.folder_id]," in fns["dkFile_"] and "dkPath_(job.inbox, " in fns["mbOne_"] and "parents: [folder], appProperties: { tfai_mail: id" in fns["mbOne_"]
     assert "{ addParents: a.folder_id, removeParents: a.from_id" in fns["dkArchive_"]
+    # step 4: the copy of a file that a person corrected or took out goes to the folder K3 names, below the folder of the order; no new name, no new content
+    assert "Drive.Files.update({}, x.id, null, { addParents: to, removeParents:" in fns["dkPlace_"] and "dkPath_(j.folder_id, p)" in fns["dkPlace_"]
     assert src.count("appendParagraph(") == 1 and src.count("saveAndClose(") == 1
     # both runs call it only when the file is in the project: a project without desk.js works as before
     for other in ("backup.js", "intake.js"):
