@@ -115,6 +115,16 @@ class Inst:
         self.sql("GRANT USAGE ON SCHEMA tfai_test TO PUBLIC")
         return self
 
+    def forget_marks(self):
+        """Before a test takes the migrations back: the marks that only accept_invoices() made are no history of a company."""
+        self.sql("DELETE FROM tfai_invoice_mark")
+
+    def accept_all(self):
+        """After a way back and forward: the triggers again, and every invoice that is there counts as accepted."""
+        self.accept_invoices()
+        self.sql("INSERT INTO tfai_invoice_mark (company_id, source_id, mark, marked_by_id, marked_at) SELECT DISTINCT ON (company_id, source_id) company_id, source_id, 'ACCEPTED', registered_by_id, registered_at FROM ("
+                 "SELECT company_id, source_id, registered_by_id, registered_at FROM tfai_supplier_document UNION ALL SELECT company_id, source_id, registered_by_id, registered_at FROM tfai_customer_invoice) x ON CONFLICT (company_id, source_id) DO NOTHING")
+
     def migrator_dsn(self):
         return f"host={os.environ['TFAI_DB_HOST']} port={os.environ['TFAI_DB_PORT']} dbname={self.db} " \
                f"user=tfai_migrator password={os.environ['TFAI_OPERATOR_DB_PASSWORD']}"

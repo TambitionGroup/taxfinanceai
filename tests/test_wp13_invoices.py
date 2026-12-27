@@ -403,6 +403,7 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     from .test_wp12_desk import _functions, _head
     inst = iw["inst"]
     here = _functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")
+    inst.forget_marks()
     inst.sql("DELETE FROM tfai_fx_rate")  # test only: the published rates have their own guard (tests/test_exchange_rates.py)
     with pytest.raises(Exception) as e:
         inst.manage("migrate", "--database", "operator", "banking", "0037_payroll")
@@ -418,6 +419,8 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     assert inst.ok(bk.owner, "output_list", company_id=bk.cid)["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
     assert _head(inst) == 68 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    inst.accept_all()
+    inst.bank_rates(("USD", "2026-04-10", "1.3600"))
 
 
 # ---------------------------------------------------------------- the check of a whole year (TFAI-DEC-R1C-001)

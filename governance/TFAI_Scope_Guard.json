@@ -3075,6 +3075,14 @@
     "UrlFetchApp.fetch(TFAI_IN . EXPORT_URL + encodeURIComponent ( fileId ) + '/export?mimeType=' + encodeURIComponent ( mime ))",
     "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
    ]
+  },
+  "k4/reader.js": {
+   "literals": [
+    "'/'",
+    "/trailer[\\x00\\t\\n\\f\\r ]*<<(?:(?!startxref)[\\s\\S]){0,4000}?\\/Encrypt[\\x00\\t\\n\\f\\r ]/"
+   ],
+   "names": {},
+   "outbound": []
   }
  },
  "product_network": {

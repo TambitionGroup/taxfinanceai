@@ -152,12 +152,15 @@ $a$],
     ['public.tfai_processed_list_do(uuid, bigint, jsonb)',
 $a$s.integrity_state AS state, (SELECT n.number FROM public.tfai_invoice_number n WHERE n.company_id = p_company AND n.source_id = s.id AND n.state = 'GIVEN') AS number,$a$,
 $a$s.integrity_state AS state,$a$],
+    ['public.tfai_refusal_detail(text)',
+$a$'allowed', 'min', 'max', 'number', 'next', 'use', 'difference']) k$a$,
+$a$'allowed', 'min', 'max']) k$a$],
     ['public.tfai_client_job_due()',
 $a$unnest(ok.ids) c (id), public.tfai_client_copies(c.id))
       OR EXISTS (SELECT 1 FROM ok, public.tfai_copy_name_due(ok.ids))$a$,
 $a$unnest(ok.ids) c (id), public.tfai_client_copies(c.id))$a$],
     ['public.tfai_client_job_next(uuid[])',
-$a$  SELECT z.*, s.copy_file_id INTO q FROM public.tfai_copy_name_due(p_ok) z JOIN public.tfai_source_record s ON s.company_id = z.company_id AND s.id = z.source_id ORDER BY z.asked_at, z.source_id LIMIT 1;
+$a$  SELECT z.*, sr.copy_file_id INTO q FROM public.tfai_copy_name_due(p_ok) z JOIN public.tfai_source_record sr ON sr.company_id = z.company_id AND sr.id = z.source_id ORDER BY z.asked_at, z.source_id LIMIT 1;
   IF q.source_id IS NOT NULL THEN  -- the copy of an invoice gets the name of its number
     UPDATE public.tfai_copy_name SET tries = tries + 1, tried_at = v_now WHERE company_id = q.company_id AND source_id = q.source_id;
     RETURN jsonb_build_object('kind', 'NAME', 'id', q.copy_file_id, 'company_id', q.company_id, 'name', q.name);

@@ -207,8 +207,9 @@ def test_the_only_scheduled_jobs_are_the_k4_backup_triggers_the_one_off_intake_r
     assert set(guard["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue",
                                             "agent-trigger:k4/intake.js:tfaiIntakeRun", "cron:0 1,4,10,22 * * *", "worker-scheduled:app.js"}
     agent = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "agent").rglob("*.js"))
-    assert agent == ["agent/k4/backup.js", "agent/k4/desk.js", "agent/k4/intake.js"]
+    assert agent == ["agent/k4/backup.js", "agent/k4/desk.js", "agent/k4/intake.js", "agent/k4/reader.js"]
     assert "newTrigger" not in (ROOT / agent[1]).read_text(encoding="utf-8")  # WP-12: the desk runs inside the other two
+    assert not re.search(r"newTrigger|Drive|UrlFetch|PropertiesService", (ROOT / agent[3]).read_text(encoding="utf-8"))  # step 4: the reader of text in a PDF only calculates
     assert re.findall(r"newTrigger\(\s*([^)]*)\)", (ROOT / agent[0]).read_text(encoding="utf-8")) == [
         "'tfaiBackupNight'", "'tfaiBackupContinue'"]
     intake = (ROOT / agent[2]).read_text(encoding="utf-8")

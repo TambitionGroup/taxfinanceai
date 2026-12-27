@@ -132,13 +132,16 @@ $a$],
     ['public.tfai_processed_list_do(uuid, bigint, jsonb)',
 $a$s.integrity_state AS state,$a$,
 $a$s.integrity_state AS state, (SELECT n.number FROM public.tfai_invoice_number n WHERE n.company_id = p_company AND n.source_id = s.id AND n.state = 'GIVEN') AS number,$a$],
+    ['public.tfai_refusal_detail(text)',
+$a$'allowed', 'min', 'max']) k$a$,
+$a$'allowed', 'min', 'max', 'number', 'next', 'use', 'difference']) k$a$],
     ['public.tfai_client_job_due()',
 $a$unnest(ok.ids) c (id), public.tfai_client_copies(c.id))$a$,
 $a$unnest(ok.ids) c (id), public.tfai_client_copies(c.id))
       OR EXISTS (SELECT 1 FROM ok, public.tfai_copy_name_due(ok.ids))$a$],
     ['public.tfai_client_job_next(uuid[])',
 $a$  FOR m IN SELECT * FROM public.tfai_client_mail_due(p_ok)$a$,
-$a$  SELECT z.*, s.copy_file_id INTO q FROM public.tfai_copy_name_due(p_ok) z JOIN public.tfai_source_record s ON s.company_id = z.company_id AND s.id = z.source_id ORDER BY z.asked_at, z.source_id LIMIT 1;
+$a$  SELECT z.*, sr.copy_file_id INTO q FROM public.tfai_copy_name_due(p_ok) z JOIN public.tfai_source_record sr ON sr.company_id = z.company_id AND sr.id = z.source_id ORDER BY z.asked_at, z.source_id LIMIT 1;
   IF q.source_id IS NOT NULL THEN  -- the copy of an invoice gets the name of its number
     UPDATE public.tfai_copy_name SET tries = tries + 1, tried_at = v_now WHERE company_id = q.company_id AND source_id = q.source_id;
     RETURN jsonb_build_object('kind', 'NAME', 'id', q.copy_file_id, 'company_id', q.company_id, 'name', q.name);
@@ -209,6 +212,7 @@ VALUES ('invoice_review', 'tfai_tool_invoice_review', true, 'DENY_INVOICE_REVIEW
        ('invoice_series_set', 'tfai_tool_invoice_series_set', true, 'DENY_INVOICE_SERIES_SET', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{expense,income}', '{}', 'NO',
         'The beginnings of the two series of invoice numbers, for expense and for income; they must differ. A beginning that was used stays. Only a person in the web app sets them.');
 
+SET LOCAL ROLE tfai_svc;  -- the functions belong to it: only the owner takes rights away
 REVOKE ALL ON FUNCTION
   public.tfai_invoice_state(uuid, uuid),
   public.tfai_invoice_reading(uuid, uuid),
@@ -239,6 +243,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_invoice_review_do(uuid, bigint, jsonb),
   public.tfai_tool_invoice_review(jsonb),
   public.tfai_tool_invoice_series_set(jsonb) TO tfai_app;
+RESET ROLE;
 UPDATE public.tfai_tool SET params = '{side,fiscal_year,period_end,view,source_id,after,filter}',
   description = 'The invoices of one fiscal year, or all of them, with the state of the review: waiting, accepted, rejected, to be replaced or not an invoice, and the number each one got. view REVIEW gives the invoices to review with one of them in full: the one of source_id, else the first that waits; after names the one before it, filter QUESTION leaves only those with a question.' WHERE name = 'invoice_documents';
 UPDATE public.tfai_tool SET params = '{source_id,mark,note,side,values,account,cost,document_kind,reason,reason_code,next_number}', types = '{"values": {"type": "object"}, "next_number": {"type": "boolean"}}',

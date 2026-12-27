@@ -107,6 +107,7 @@ VALUES ('fx_rate_list', 'tfai_tool_fx_rate_list', true, 'DENY_FX_RATE_LIST', NUL
         'Record an own exchange rate of the owner or the CPA for one currency and one day of this company, with its reason and its source; it wins over the amount on the statement and the rate of the Bank of Canada. rate: value of one unit in the currency of the company, as text. withdraw true: take the own rate of the day back. Needed only where the Bank of Canada publishes no rate, or where the settlement had another rate.');
 INSERT INTO public.tfai_user_decision_tool (tool, subject_fn, delivered_by) VALUES ('fx_rate_set', 'tfai_decision_subject_fx_rate', 'NEXT-4');
 
+SET LOCAL ROLE tfai_svc;  -- the functions belong to it: only the owner takes rights away
 REVOKE ALL ON FUNCTION
   public.tfai_fx_published(),
   public.tfai_fx_cover(text),
@@ -137,6 +138,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_tool_fx_rate_set(jsonb),
   public.tfai_tool_fx_rate_list(jsonb) TO tfai_app;
 GRANT EXECUTE ON FUNCTION public.tfai_fx_step(jsonb, text, jsonb) TO tfai_bk_owner;
+RESET ROLE;
 
 -- the download has no user: it comes on the login of the Worker's own module (tfai_backup), as the daily run does
 GRANT CREATE ON SCHEMA tfai_bk TO tfai_bk_owner;

@@ -91,7 +91,8 @@ test('WP-09a BDR §2: only the backup module names the backup login secret, and 
   // only the wake-up statement (intake.js sendWake) with the build binding
   assert.ok(app.indexOf('wakers.set(env, waker(workerEnv, ctx, origin));') > strip);
   const body = app.slice(app.indexOf('function waker(ownEnv, ctx, origin) {'), app.indexOf('let provider;'));
-  assert.deepEqual(body.match(/ownEnv/g).length, 4);
+  assert.deepEqual(body.match(/ownEnv/g).length, 5);
+  assert.match(body, /rates\(ownEnv, ctx\);/);  // R-187: the missing exchange rates, on the backup login too
   assert.match(body, /query \?\?= makeBackupQuery\(ownEnv\);/);
   assert.match(body, /sendWake\(query, bindingOf\(ownEnv\), requestId, fetchImpl\)/);
   assert.doesNotMatch(readFileSync(new URL('intake.js', dir), 'utf8'), /BACKUP_DATABASE_URL|env\b/);

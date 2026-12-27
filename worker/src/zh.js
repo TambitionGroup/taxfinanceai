@@ -1963,4 +1963,6 @@ export const ZH = {
   'a value was rejected on the page Confirmation; enter the right one': '有一项内容在“确认”页面被拒绝；请输入正确的内容', 'this currency is not known': '系统没有这种货币', 'this entry has not the right form': '该内容的格式不正确',
   'this invoice was read again or is no longer there': '该发票已重新读取或已不存在', 'The file is no longer an invoice. It waits to be read as what it is.': '该文件不再作为发票处理，等待按实际类别读取。',
   'The beginnings of the invoice numbers are saved.': '发票编号的开头已保存。', 'Review of the invoices': '发票审核', 'Accepted. Number: {c1}.': '已接受。编号：{c1}。',
+  // next version, step 4: names of fields on a decision card
+  'Kind of document': '文件类别', 'Next number of the series': '使用该系列的下一个编号',
 };
