@@ -832,7 +832,7 @@ BEGIN
   IF p_code = 'LETTER_T2' THEN
     IF x ->> 'state' <> 'CALCULATED' THEN RETURN NULL; END IF;
     SELECT jsonb_agg(jsonb_build_object('m', CASE WHEN q.code = 'B' THEN 'T' ELSE '' END, 'r', jsonb_build_array(q.label, q.amount)) ORDER BY q.n) INTO t FROM (
-      SELECT n, s ->> 'code' AS code, CASE s ->> 'code' WHEN '770' THEN 'Total tax of the year, federal and Ontario' WHEN '784' THEN 'Less dividend refund' WHEN '840' THEN 'Less instalments and payments on record'
+      SELECT z.n, s ->> 'code' AS code, CASE s ->> 'code' WHEN '770' THEN 'Total tax of the year, federal and Ontario' WHEN '784' THEN 'Less dividend refund' WHEN '840' THEN 'Less instalments and payments on record'
                ELSE CASE WHEN (s ->> 'amount')::bigint < 0 THEN 'Refund' ELSE 'Balance to pay' END END AS label, CASE WHEN s ->> 'code' = 'B' THEN abs((s ->> 'amount')::bigint) ELSE (s ->> 'amount')::bigint END AS amount
         FROM jsonb_array_elements(x -> 'steps') WITH ORDINALITY z (s, n) WHERE s ->> 'code' IN ('770', '784', '840', 'B')) q;
     v := v || jsonb_build_object('balance', (SELECT public.tfai_letter_money((s ->> 'amount')::bigint) FROM jsonb_array_elements(x -> 'steps') s WHERE s ->> 'code' = 'B'));
