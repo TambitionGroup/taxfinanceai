@@ -688,8 +688,8 @@ $a$WHERE (l.k, l.debit, l.credit) = (w.k, w.credit, w.debit)) AS other_side FROM
 $a$,
 $a$WHERE (l.k, l.debit, l.credit) = (w.k, w.credit, w.debit)) AS other_side,
                (SELECT CASE WHEN w.debit > 0 THEN sum(l.n * (l.debit - l.credit)) < 0 ELSE sum(l.n * (l.debit - l.credit)) > 0 END FROM l WHERE l.k = w.k) AS back FROM w GROUP BY 1, 2, 3, 4),
-  -- new rows of one day the other way round on both sides of the entry, whatever their amounts: it may be taken back in part. With no rows of then, only from the day of the entry on
-  part AS (SELECT EXISTS (SELECT 1 FROM c WHERE c.more > 0 AND c.back AND (v_had OR c.day >= a.entry_date) GROUP BY c.day HAVING bool_or(c.debit > 0) AND bool_or(c.credit > 0)) AS back)
+  -- new rows of one day the other way round on both sides of the entry, whatever their amounts, from the day of the entry on: it may be taken back in part. Earlier ones are other work
+  part AS (SELECT EXISTS (SELECT 1 FROM c WHERE c.more > 0 AND c.back AND c.day >= a.entry_date GROUP BY c.day HAVING bool_or(c.debit > 0) AND bool_or(c.credit > 0)) AS back)
 $a$],
     ['public.tfai_adjustment_place(uuid,public.tfai_cpa_adjustment,uuid)',
 $a$AND EXISTS (SELECT 1 FROM c WHERE c.other_side AND c.more <> 0)) AS fits,$a$,

@@ -78,7 +78,7 @@ The draft holds the pages of the return, the schedules 1, 4, 5, 7, 8, 24, 50, 10
 
 ## 7. Entries of the CPA
 
-An entry can now be typed in, with its day, accounts, amounts and what it rests on, for example a notice of the CRA. Debit and credit must be equal, and every account must be in the chart. A year that is filed takes an entry only with a reason. An AI only proposes it. The rules of step 3 decide whether an entry is already in the ledger, so it counts once; where the records do not show it, a person is asked and the calculation waits. New since step 3: when a booked entry is taken back in part, or in several rows, the system asks too (limit 41 of step 3). It asks as soon as new rows of one day stand the other way round on both sides of the entry. An entry marked "tax only" stands in Schedule 1 and changes no balance.
+An entry can now be typed in, with its day, accounts, amounts and what it rests on, for example a notice of the CRA. Debit and credit must be equal, and every account must be in the chart. A year that is filed takes an entry only with a reason. An AI only proposes it. The rules of step 3 decide whether an entry is already in the ledger, so it counts once; where the records do not show it, a person is asked and the calculation waits. New since step 3: when a booked entry is taken back in part, or in several rows, the system asks too (limit 41 of step 3). It asks as soon as new rows of one day stand the other way round on both sides of the entry, on its day or later. An entry marked "tax only" stands in Schedule 1 and changes no balance.
 
 After a notice of the CRA the page lists the lines that differ and the steps to take. The system changes no figure by itself.
 
@@ -221,7 +221,7 @@ Rollback: 0061 always goes back. 0062, 0063 and 0064 go back while no person has
 **Entries of the CPA and the state of the year**
 
 25. A change in a year that is reviewed and not yet filed takes the review back and is logged with person and time. It asks for no reason; the design wants one. No amount depends on it.
-26. An entry that is taken back in part and moved to an account outside the entry changes only one side of it. That looks like any other booking and is not asked about. After an answer "in the ledger" to an entry that is there only in part, the rest is corrected in the ledger or given as an entry of its own. The CPA compares the list of entries with the ledger once before the year is reviewed.
+26. An entry that is taken back in part and moved to an account outside the entry changes only one side of it, and one that is taken back in part with a day before its own looks like other work on the same accounts. Neither is asked about. After an answer "in the ledger" to an entry that is there only in part, the rest is corrected in the ledger or given as an entry of its own. The CPA compares the list of entries with the ledger once before the year is reviewed.
 
 **Tests**
 

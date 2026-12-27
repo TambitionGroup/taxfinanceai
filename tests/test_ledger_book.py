@@ -779,16 +779,16 @@ def test_a_booking_that_is_taken_back_in_part_is_a_question(tmp_path_factory, bo
     assert supplies(w) == ((m("97000.00"), 0, m("97000.00")), {"In the ledger"}) and lies(w, adj) == ("IN_LEDGER", "PERSON")
     # after the answer of the person another part goes back, in two entries of one day: it is asked again
     later(w)
-    rows += pair("2026-12-30", "Correction of the count", "5200", "1200", "700.00") + pair("2026-12-30", "Second correction", "5200", "1200", "300.00")
+    rows += pair(last, "Correction of the count", "5200", "1200", "700.00") + pair(last, "Second correction", "5200", "1200", "300.00")
     ledger(w, rows, "2026-01-01", last)
     tb(w, last, extra={"5200": "-2000", "1200": "2000"})
     assert lies(w, adj)[0] == "UNCLEAR", (lies(w, adj), supplies(w))
     says(w, adj, "IN_LEDGER")
-    # an ordinary purchase touches one account of the entry only, and is no question
+    # an ordinary purchase touches one account of the entry only, and a use of supplies before its day is other work: no question
     later(w)
-    rows += pair("2026-12-29", "Paper and toner", "5200", "1010", "40.00")
+    rows += pair(last, "Paper and toner", "5200", "1010", "40.00") + pair("2026-12-29", "Paper from the shelf", "5200", "1200", "15.00")
     ledger(w, rows, "2026-01-01", last)
-    tb(w, last, extra={"5200": "-1960", "1200": "2000"})
+    tb(w, last, extra={"5200": "-1945", "1200": "1985"})
     assert lies(w, adj) == ("IN_LEDGER", "PERSON"), lies(w, adj)
 
 
