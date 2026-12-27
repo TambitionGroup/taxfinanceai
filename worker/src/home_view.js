@@ -47,6 +47,7 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   if (n.inbox) add('inbox', 'documents', `${n.inbox} ${plural(n.inbox, 'file waits', 'files wait')} for review in the Inbox`);
   if (docs.unread) add('unread', 'documents', `${docs.unread} ${plural(docs.unread, 'document is', 'documents are')} not read yet`);
   if (n.confirm) add('readings', 'figures', `${n.confirm} ${plural(n.confirm, 'reading waits', 'readings wait')} for your confirmation`);
+  if (n.lines && !client) add('lines', 'figures', `${n.lines} ${plural(n.lines, 'line of the bank and card statements waits', 'lines of the bank and card statements wait')} for the confirmation`);
   if (n.exceptions) add('problems', 'figures', `${n.exceptions} ${plural(n.exceptions, 'problem is', 'problems are')} open`);
   if (n.areas && !client) add('areas', 'decisions', 'The office areas of the client wait for you');
   if (n.answered && !client) add('answers', 'decisions', `${n.answered} ${plural(n.answered, 'answer', 'answers')} of the client ${plural(n.answered, 'waits', 'wait')} for you`);
@@ -76,7 +77,7 @@ export function greeting(now = new Date(), look = '3') {
 
 // R-038: where the items of a matter are. A matter that is answered on the Home page itself stays there.
 const PLACE = { start: 'settings', fields: 'settings', settings: 'settings', agent: 'inbox', due: 'calendar', inbox: 'inbox?state=WAITING&amp;year=all', unread: 'inbox',
-  readings: 'confirm', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos' };
+  readings: 'confirm', lines: 'bookkeeping', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos' };
 const placeOf = (cid, key) => (PLACE[key] ? `/app/c/${e(cid)}/${PLACE[key]}` : homeAt(cid, key));
 
 // the page of one window: exactly the matters that its number counts, each with the way to its items
@@ -216,6 +217,8 @@ export function matterHtml(m, d, x, c, csrf) {
       + `${handover(`Read the documents of ${c.legal_name} in TaxFinanceAI that are not read yet.`)}<div class="row">${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}</div>`;
   } else if (m.key === 'readings') {
     say.body = x.record ? confirmRecordHtml(x.record, csrf, cid).body : '';
+  } else if (m.key === 'lines') {
+    say.body = `<p>The system read and checked the statements. Look through the lines and confirm them once; before that they count nowhere.</p><div class="row">${link(`${at}/bookkeeping`, 'Open the page Bookkeeping', 'workpapers')}</div>`;
   } else if (m.key === 'problems') {
     say.body = `<p>What depends on ${n.exceptions === 1 ? 'it' : 'them'} waits until ${n.exceptions === 1 ? 'it is' : 'they are'} settled.</p>${problemRows(x.exceptions?.exceptions ?? [])}`
       + `<p>Your AI assistant explains and settles ${n.exceptions === 1 ? 'it' : 'them'} with you:</p>${handover(`Go through the open exceptions of ${c.legal_name} in TaxFinanceAI with me, one by one.`)}`

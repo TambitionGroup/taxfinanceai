@@ -340,6 +340,8 @@ textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge
 .review form.decide{display:block;margin:0 0 12px}.review form.decide .row{margin-top:10px}kbd{margin-left:4px;padding:0 5px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:12px;opacity:.8}.field .msg.note{color:var(--soft);font-weight:400}tr[aria-current]{background:var(--raise)}input:invalid{border-color:var(--rose)}
 td select{min-width:8.5em}
 .review td button{min-height:30px;padding:3px 10px;font-size:14px}
+.statement h3{margin:18px 0 4px}details.cut{margin:0}details.cut>summary{padding:0;color:inherit;list-style:none}details.cut>summary::-webkit-details-marker{display:none}tr.bad{background:var(--raise)}.answer{position:sticky;bottom:0;z-index:2}.answer h2{margin:0}table.correct input[type=text]{width:100%}.review form.correct{display:block}
+@media (min-width:1200px){table.lines{table-layout:fixed}table.lines td,table.lines th{padding:4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}table.lines details.cut:not([open])>summary{overflow:hidden;text-overflow:ellipsis}table.lines details[open]>summary{white-space:normal}table.lines th:nth-child(1){width:36px}table.lines tr>:first-child{text-overflow:clip}table.lines th:nth-child(2){width:120px}table.lines th:nth-child(4),table.lines th:nth-child(5){width:106px}table.lines th:nth-child(6){width:164px}table.lines th:nth-child(7){width:12%}table.lines th:nth-child(8){width:176px}}.filter select{width:auto}
 .region{display:block;margin:0 0 4px}.region+br{display:none}
 .rose{color:var(--rose)}
 ${more}
@@ -380,11 +382,11 @@ export function lookAsset(path) {
 }
 
 // ----------------------------------------------------------------------------------------------------- page frame
-const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['invoices', 'Invoices'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['decisions', 'Decisions'], ['ledger', 'Ledger Reports'], ['cpa', 'CPA area'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['tasks', 'AI tasks']];
+const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['invoices', 'Invoices'], ['bookkeeping', 'Bookkeeping', 'workpapers'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['decisions', 'Decisions'], ['ledger', 'Ledger Reports'], ['cpa', 'CPA area'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['tasks', 'AI tasks']];
 const TABS = ['inbox', 'confirm', 'decisions'];
 
 // the picture behind the title of each page
-const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', confirm: 'sermon', decisions: 'sermon', cpa: 'cumorah' };
+const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', bookkeeping: 'cumorah', confirm: 'sermon', decisions: 'sermon', cpa: 'cumorah' };
 
 const head = (title, look, lang) => `<!doctype html><html lang="${LANGS[lang][1]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
   + `<title>${e(title)}</title><link rel="stylesheet" href="${sheetPath(look)}"><link rel="manifest" href="/app/manifest.webmanifest"><link rel="icon" href="/app/assets/icon-192.png">`

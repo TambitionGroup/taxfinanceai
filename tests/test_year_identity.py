@@ -211,7 +211,7 @@ JOURNAL = [("2025-11-01", CHQ, "1000.00"), ("2025-11-01", USD, "7.00"), ("2025-1
 @pytest.fixture(scope="module")
 def rev(tmp_path_factory, bootstrapped):
     """A year of one month, December 2025, with a line in Canadian and one in US dollars and nothing done yet."""
-    inst = world(tmp_path_factory, "rev")
+    inst = world(tmp_path_factory, "rev", lines=False)
     bk = Books(inst, "REV")
     w = {"inst": inst, "bk": bk, "usd": new_account(bk, "6622", currency="USD", name="USD account")}
     with psycopg.connect(inst.super_url(), autocommit=False) as c:  # a year that Settings of this fixture do not hold

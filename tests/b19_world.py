@@ -21,7 +21,7 @@ import pytest
 from django.contrib.auth.hashers import make_password
 
 from . import h2
-from .conftest import RUN, record_test_compliance, set_data_class, synth_email
+from .conftest import ACCEPT_LINES, RUN, record_test_compliance, set_data_class, synth_email
 from .test_b05_banking import BANK_MAP
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -113,6 +113,12 @@ class Inst:
         for t in ("tfai_supplier_document", "tfai_customer_invoice"):
             self.sql(f"CREATE OR REPLACE TRIGGER tfai_test_accept AFTER INSERT ON public.{t} FOR EACH ROW EXECUTE FUNCTION tfai_test.accept_invoice()")
         self.sql("GRANT USAGE ON SCHEMA tfai_test TO PUBLIC")
+        return self
+
+    def accept_lines(self):
+        """The world of the tests that are about what follows: every line of a bank or card statement counts as confirmed."""
+        for q in ACCEPT_LINES:
+            self.sql(q)
         return self
 
     def forget_marks(self):

@@ -77,7 +77,7 @@ def bank(w, start, end, lines, opening, closing=None):
 # ---------------------------------------------------------------- 1. books that are kept here
 @pytest.fixture(scope="module")
 def own(tmp_path_factory, bootstrapped):
-    inst = world(tmp_path_factory, "own")
+    inst = world(tmp_path_factory, "own", lines=False)
     bk = Books(inst, "OWN")
     at(inst, NOW)
     w = {"inst": inst, "bk": bk}
@@ -234,7 +234,7 @@ def test_the_chart_keeps_every_state_of_an_account_and_a_used_one_is_archived_no
 @pytest.fixture(scope="module")
 def lines(tmp_path_factory, bootstrapped):
     """January: 40 lines, three of them without a purpose. February: two lines. March does not add up. April is missing."""
-    inst = world(tmp_path_factory, "lines")
+    inst = world(tmp_path_factory, "lines", lines=False)
     bk = Books(inst, "LIN")
     w = {"inst": inst, "bk": bk, "year": year_id({"inst": inst, "bk": bk})}
     inst.dok(bk.owner, "classification_rule_set", company_id=bk.cid, reason="Synthetic rules", rules=[{"contains": "OFFICE DEPOT", "direction": "OUT", "class": "OPERATING_EXPENSE"}])
@@ -1076,7 +1076,7 @@ def test_one_year_gives_the_same_reports_and_papers_from_the_outside_ledger_and_
 # ---------------------------------------------------------------- 5. size, and the way back
 # R-104, R-167 (14.7)
 def test_twenty_thousand_lines_are_read_within_a_second(tmp_path_factory, bootstrapped):
-    inst = world(tmp_path_factory, "size")
+    inst = world(tmp_path_factory, "size", lines=False)
     bk = Books(inst, "SIZ")
     w = {"inst": inst, "bk": bk}
     inst.sql("SELECT tfai_book_source_set_do(%s, %s, %s, 'OWN', 'The books are kept here')", [bk.cid, bk.owner["id"], year_id(w)])
@@ -1096,7 +1096,7 @@ def test_twenty_thousand_lines_are_read_within_a_second(tmp_path_factory, bootst
 
 # R-197 (11.22)
 def test_the_ledger_goes_back_while_no_person_entered_anything_and_what_was_accepted_stays_accepted(tmp_path_factory, bootstrapped):
-    inst = world(tmp_path_factory, "back")
+    inst = world(tmp_path_factory, "back", lines=False)
     bk = Books(inst, "BCK")
     w = {"inst": inst, "bk": bk}
     st = bank(w, "2026-01-01", "2026-01-31", [("2026-01-05", "SYNTHETIC SHOP", "-30.00"), ("2026-01-06", "SYNTHETIC FUEL", "-20.00")], "500.00")["statement_id"]

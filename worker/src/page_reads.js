@@ -7,6 +7,7 @@
 import { invoiceQuery } from './invoice_view.js';
 import { reviewQuery } from './invoice_review_view.js';
 import { importQuery } from './import_view.js';
+import { bookkeepingRead } from './bookkeeping_view.js';
 import { filesQuery } from './files_view.js';
 import { ledgerQuery } from './ledger_view.js';
 import { registerQuery } from './register_view.js';
@@ -46,6 +47,7 @@ const OF = {
   costs: () => [R('costs', 'cost_list', {}, 'FY'), R('areas', 'office_area_list')],
   rates: () => [R('rates', 'fx_rate_list', {}, 'FY')],
   wave: (url) => [R('wave', 'year_import_list', importQuery(url), 'FY')],
+  book: (url) => { const b = bookkeepingRead(url); return [R('book', 'line_confirm_list', b.input, b.year), ...(b.year ? [R('docs', 'invoice_documents', {}, 'FY')] : [])]; },
   review: (url) => [R('review', 'invoice_documents', reviewQuery(url), 'FY')],
   gst: () => [R('gst', 'gst_list', { details: true }, 'FY')],
   calendar: () => [R('calendar', 'calendar_list', { details: true, all: true })],
@@ -77,6 +79,6 @@ export function pageAnswer(a, call) {
 export function waitingOf(got) {
   const [conf, exc, dec, todo] = ['conf', 'exc', 'dec', 'todo'].map((k) => got(k) ?? {});
   const open = todo.open ?? [];
-  return { confirm: conf.records?.length ?? 0, exceptions: exc.exceptions?.length ?? 0, decisions: dec.decisions?.length ?? 0, inbox: todo.inbox ?? 0, areas: todo.areas ?? 0,
+  return { confirm: conf.records?.length ?? 0, exceptions: exc.exceptions?.length ?? 0, decisions: dec.decisions?.length ?? 0, inbox: todo.inbox ?? 0, areas: todo.areas ?? 0, lines: todo.lines ?? 0,
     todo: open.filter((t) => t.state === 'OPEN').length, answered: open.filter((t) => t.state === 'ANSWERED').length, conf, exc, dec, todos: todo };
 }

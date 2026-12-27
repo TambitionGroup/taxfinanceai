@@ -33,6 +33,7 @@ import { gstHtml, gstPost } from './gst_view.js';
 import { ratesHtml, ratesPost } from './rates_view.js';
 import { reviewHtml, reviewPost, reviewQuery } from './invoice_review_view.js';
 import { importHtml, importPost } from './import_view.js';
+import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
 import { cpaPost } from './cpa_view.js';
 import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
@@ -101,6 +102,7 @@ function viewOf(path) {
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     review: path.match(/^\/app\/c\/([^/]+)\/review$/),
     wave: path.match(/^\/app\/c\/([^/]+)\/import$/),
+    book: path.match(/^\/app\/c\/([^/]+)\/bookkeeping$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
     registers: path.match(/^\/app\/c\/([^/]+)\/registers$/),
     cpa: path.match(/^\/app\/c\/([^/]+)\/cpa$/),
@@ -112,9 +114,9 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', wave: 'inbox' };
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', wave: 'inbox', book: 'bookkeeping' };
 const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar']);
-const ONE_YEAR = new Set(['ledger', 'wave', 'payroll', 'invoices', 'review', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
+const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
 const withYear = (body, y) => (y ? body.replace(/<input type="hidden" name="csrf" value="[^\x22]*">/g, (x) => `${x}<input type="hidden" name="page_year" value="${escapeHtml(y)}">`) : body);
@@ -160,7 +162,7 @@ export function dailyLogLink(value) {
 }
 
 // the numbers beside the names of the menu: for the CPA what waits for the CPA, for a client the to-dos
-const badges = (n, client) => (client ? { confirm: n.todo } : { inbox: n.inbox, costs: n.areas, confirm: n.confirm + n.exceptions, decisions: n.decisions + n.answered });
+const badges = (n, client) => (client ? { confirm: n.todo } : { inbox: n.inbox, bookkeeping: n.lines, costs: n.areas, confirm: n.confirm + n.exceptions, decisions: n.decisions + n.answered });
 
 // a refused sign-in in words; E-SIGNIN-UNBOUND of a person who is no client shows the identifier that the Owner needs
 const SIGNIN = { 'E-CLIENT-LIMIT': 'The hours of use of this month are used up. You can come in again next month, or as soon as your CPA raises the limit.',
@@ -484,6 +486,10 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = importHtml(got('wave'), csrf, cid, { y, years: a.years });
       return viewed('Import the year', { ...r, headers: r.frame ? { 'content-security-policy': CONFIRM_CSP } : {} });
     }
+    if (name === 'book') {  // next version, step 4: the lines of the statements and their one confirmation (OD-161)
+      const r = bookkeepingHtml(got('book'), csrf, cid, bookkeepingQuery(url), { y, years: a.years, docs: got('docs')?.documents ?? [], bad: note.bad ?? [] });
+      return viewed('Bookkeeping', { ...r, headers: r.frame ? { 'content-security-policy': CONFIRM_CSP } : {} });
+    }
     if (name === 'rates') return viewed('Exchange rates', ratesHtml(got('rates'), csrf, cid));  // next version, step 4 (OD-160)
     if (name === 'calendar') return viewed('Calendar', calendarHtml(got('calendar'), csrf, cid));  // WP-11 (FU-60 to FU-63)
     if (name === 'registers') return viewed('Registers', registersHtml(got('registers'), csrf, cid, registerQuery(url).q, note.typed ?? null, y));  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
@@ -687,6 +693,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (whole) {
       const r = await importPost(whole[1], form, cid, { call });
       if (r) return land('import', r);
+    }
+    const lines = path.match(/^\/app\/lines\/([a-z]+)$/);
+    if (lines) {
+      const r = await linesPost(lines[1], form, cid, { call });
+      if (r) return show(at('bookkeeping'), { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409, bad: r.bad }) }, new URL(`${at('bookkeeping')}${r.view}`, origin));
     }
     if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
     if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));

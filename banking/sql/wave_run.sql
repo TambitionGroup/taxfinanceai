@@ -380,7 +380,7 @@ BEGIN
   b AS MATERIALIZED (SELECT lower(btrim(x.account_code)) AS k, lower(coalesce(nullif(btrim(x.account_name), ''), btrim(x.account_code))) AS name, min(btrim(x.account_code)) AS account, sum(x.debit_minor - x.credit_minor)::bigint AS amount
           FROM public.tfai_ledger_report_line x WHERE x.company_id = p_company AND x.report_id = t.id GROUP BY 1, 2),
   j AS MATERIALIZED (SELECT coalesce(l.account, b.account) AS account, l.k IS NULL AS only_trial, coalesce(l.unknown, false) AS unknown, coalesce(l.amount, 0) AS ledger, coalesce(l.year, 0) AS year, coalesce(b.amount, 0) AS trial
-          FROM l FULL JOIN b ON b.k = l.k OR (b.name = l.name AND NOT EXISTS (SELECT 1 FROM l y WHERE y.k = b.k))),
+          FROM l FULL JOIN (SELECT x.*, coalesce((SELECT y.k FROM l y WHERE y.k = x.k LIMIT 1), (SELECT min(y.k) FROM l y WHERE y.name = x.name), x.k) AS at FROM b x) b ON b.at = l.k),  -- by its code, else by its name
   -- an account of income or cost begins each year at zero in a trial balance; what it held before stands there as the profit of earlier years
   p AS (SELECT coalesce(sum(j.ledger - j.year) FILTER (WHERE NOT j.unknown AND j.trial <> j.ledger AND j.trial = j.year), 0)::bigint AS earlier FROM j),
   d AS (SELECT j.* FROM j WHERE NOT j.only_trial AND NOT j.unknown AND j.trial NOT IN (j.ledger, j.year)),
@@ -455,7 +455,7 @@ AS $fn$
   o AS (SELECT k.*, row_number() OVER (PARTITION BY k.new, k.day, lower(k.account), k.text ORDER BY k.n) AS place FROM k  -- a row that the other version does not have
          WHERE NOT EXISTS (SELECT 1 FROM k q WHERE q.new <> k.new AND q.day IS NOT DISTINCT FROM k.day AND lower(q.account) = lower(k.account) AND q.text = k.text AND q.dr = k.dr AND q.cr = k.cr AND q.nth = k.nth)),
   p AS (SELECT CASE WHEN b.n IS NULL THEN 'ADDED' WHEN a.n IS NULL THEN 'MISSING' ELSE 'CHANGED' END AS what, coalesce(a.day, b.day) AS day, coalesce(a.account, b.account) AS account, coalesce(a.text, b.text) AS text, a.row, b.dr - b.cr AS before, a.dr - a.cr AS after, coalesce(a.n, b.n) AS n
-          FROM (SELECT * FROM o WHERE o.new) a FULL JOIN (SELECT * FROM o WHERE NOT o.new) b ON b.day IS NOT DISTINCT FROM a.day AND lower(b.account) = lower(a.account) AND b.text = a.text AND b.place = a.place)
+          FROM (SELECT * FROM o WHERE o.new) a FULL JOIN (SELECT * FROM o WHERE NOT o.new) b ON coalesce(b.day, '-infinity') = coalesce(a.day, '-infinity') AND lower(b.account) = lower(a.account) AND b.text = a.text AND b.place = a.place)
   SELECT jsonb_build_object('before', p_before, 'added', count(*) FILTER (WHERE p.what = 'ADDED'), 'missing', count(*) FILTER (WHERE p.what = 'MISSING'), 'changed', count(*) FILTER (WHERE p.what = 'CHANGED'),
     'rows', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(to_jsonb(q) - 'n') ORDER BY q.day, q.account, q.n), '[]'::jsonb) FROM (SELECT * FROM p ORDER BY p.day, p.account, p.n LIMIT 200) q)) FROM p
 $fn$;

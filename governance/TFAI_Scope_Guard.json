@@ -994,6 +994,10 @@
   "early_row_answer": {
    "effect": "RECORD",
    "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the answer of a person on ledger rows dated before the first fiscal year"
+  },
+  "line_answer": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): what one or many bank lines are for, with a note and the paper; a client may say it, and only the press of the CPA or the owner in the web app confirms the lines with it"
   }
  },
  "worker_routes": {
@@ -1409,6 +1413,14 @@
   "/app/import/{}": {
    "effect": "DECISION",
    "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the forms of the page Import the year: year_import, ledger_reading_confirm, early_row_answer"
+  },
+  "/app/c/{}/bookkeeping": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): the lines of all statements of a fiscal year, what waits for the one confirmation, one line with its history, one statement beside its original"
+  },
+  "/app/lines/{}": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): the one confirmation of the lines shown, what marked lines are for, and the correction of a reading beside the original; K3 decides who may"
   }
  },
  "harness_routes": {
@@ -1805,6 +1817,30 @@
     "request . url ) . pathname . slice ("
    ]
   },
+  "bookkeeping_view.js": {
+   "imports": [
+    "./files_view.js: driveFile",
+    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, unknown, when",
+    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./review_view.js: WAITS, driveLink",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearName"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/bookkeeping`",
+    "`/confirm/`",
+    "`/ledger\">Ledger Reports</a></p>`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 7,
+    "searchParams": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "calendar_view.js": {
    "imports": [
     "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
@@ -2159,6 +2195,7 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/bookkeeping`",
     "`/calendar`",
     "`/confirm#todos`",
     "`/confirm`",
@@ -2462,6 +2499,7 @@
   },
   "page_reads.js": {
    "imports": [
+    "./bookkeeping_view.js: bookkeepingRead",
     "./check_view.js: checkQuery",
     "./files_view.js: filesQuery",
     "./import_view.js: importQuery",
@@ -2474,7 +2512,7 @@
    "literals": [],
    "names": {
     "export": 3,
-    "import": 8,
+    "import": 9,
     "searchParams": 4
    },
    "outbound": [],
@@ -2666,7 +2704,7 @@
    ],
    "names": {
     "addEventListener": 5,
-    "export": 21,
+    "export": 22,
     "import": 4,
     "trace": 1
    },
@@ -2693,6 +2731,7 @@
     "'/app/language'",
     "'/app/language'",
     "'/app/ledger/mark'",
+    "'/app/lines/answer'",
     "'/app/look'",
     "'/app/look'",
     "'/app/papers/lock'",
@@ -2873,6 +2912,7 @@
    "imports": [
     "./areas_view.js: areasHtml",
     "./ask.js: CHIPS, answer",
+    "./bookkeeping_view.js: bookkeepingHtml, bookkeepingQuery, linesPost",
     "./calendar_view.js: calendarHtml, calendarPost",
     "./check_view.js: checkHtml, checkPost",
     "./client_view.js: clientsHtml, clientsPost",
@@ -2938,7 +2978,7 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 37,
+    "import": 38,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2
