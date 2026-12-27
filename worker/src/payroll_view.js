@@ -184,7 +184,7 @@ function paperHtml(ctx, x) {
   const says = (x.findings ?? []).map((f) => `<li><span>${e(PAPER_FINDING[f.code] ?? words(f.code))}</span>${f.date ? `: ${e(f.date)}` : ''}${f.code === 'TOTAL_DIFFERS' ? `: <span>days ${e(f.days_total)}, total ${e(f.printed_total)}</span>` : ''}`
     + `${f.here !== undefined ? `: <span>here ${e(f.here)}, there ${e(f.there)}</span>` : ''}</li>`).join('');
   const table = `<table><tr><th>Day</th>${DAY.map((k) => `<th class="num">${HOUR[k]}</th>`).join('')}</tr>${x.days.map((d) => `<tr><td>${WEEKDAY[new Date(`${d.date}T00:00:00Z`).getUTCDay()]} ${e(d.date)}</td>${DAY.map((k) => `<td class="num">${Number(d[k]) ? e(d[k]) : ''}</td>`).join('')}</tr>`).join('')}</table>`;
-  const facts = `<dl><dt>Hours, without the unpaid ones</dt><dd>${e(x.days_total)}</dd>${x.printed_total ? `<dt>Total on the timesheet</dt><dd>${e(x.printed_total)}</dd>` : ''}<dt>Approval</dt><dd><span>${e(nameOf(APPROVAL, x.approval))}</span>${x.approver ? ` ${data(x.approver)}` : ''}</dd>`
+  const facts = `<dl><dt>Hours, without the unpaid ones</dt><dd>${e(x.days_total)}</dd>${x.printed_total ? `<dt>Total on the timesheet</dt><dd>${e(x.printed_total)}</dd>` : ''}<dt>Approval</dt><dd><span>${e(nameOf(APPROVAL, x.approval))}</span>${x.approved_by ? ` ${data(x.approved_by)}` : ''}</dd>`
     + `${x.note ? `<dt>Note</dt><dd>${data(x.note)}</dd>` : ''}${x.reason ? `<dt>Reason</dt><dd>${data(x.reason)}</dd>` : ''}</dl>`;
   const need = (x.findings ?? []).some((f) => NEEDS_REASON.includes(f.code));
   const act = x.state === 'WAITING' ? ctx.form('decide', hidden('paper_id', x.paper_id) + hidden('content_sha256', x.content_sha256) + input('reason', 'Reason', { max: 400, optional: true, hint: need ? 'Needed because of the points above' : 'Needed when you refuse it' }),
@@ -199,7 +199,7 @@ function papersHtml(ctx, st, staff) {
   const row = () => `<tr><td><input type="date" name="date" aria-label="Day" min="2000-01-01" max="2200-12-31"></td>${DAY.map((k) => `<td><input type="text" name="${k}" aria-label="${HOUR[k]}" pattern="[0-9]{1,2}(\\.[0-9]{1,2})?" maxlength="5" inputmode="decimal" autocomplete="off"></td>`).join('')}</tr>`;
   const enter = staff.length ? `<details><summary>Enter a timesheet by hand</summary><p>For a timesheet that is not the workbook of this system. Enter the days and the total exactly as they stand on it. The days reach the pay periods they belong to.</p>${ctx.form('paper', `<div class="fields">`
     + input('employee_code', 'Employee', { options: staff }) + input('source_id', 'Document', { options: [['', 'No document'], ...unread.map((x) => [x.source_id, x.name])] }) + input('approval', 'Approval on the timesheet', { options: APPROVAL })
-    + input('approver', 'Approved by', { optional: true, max: 120 }) + input('printed_total', 'Total on the timesheet', { optional: true, pattern: NUMBER, max: 7 }) + input('note', 'Note', { optional: true, max: 400 })
+    + input('approved_by', 'Approved by', { optional: true, max: 120 }) + input('printed_total', 'Total on the timesheet', { optional: true, pattern: NUMBER, max: 7 }) + input('note', 'Note', { optional: true, max: 400 })
     + `</div><table><tr><th>Day</th>${DAY.map((k) => `<th>${HOUR[k]}</th>`).join('')}</tr>${Array.from({ length: 14 }, row).join('')}</table>`, 'Record the timesheet')}</details>` : '';
   return `<h2 id="papers">Timesheets in other forms</h2><p>A weekly list, the form of a client or a scan is read by the AI assistant. Its hours count after you confirmed them.</p>`
     + `${unread.length ? `<p>${unread.length === 1 ? '1 document of the timesheet folder is not read yet:' : `${unread.length} documents of the timesheet folder are not read yet:`} ${unread.map((x) => driveFile(x.file_id, x.name)).join(', ')}</p>` : ''}${list.map((x) => paperHtml(ctx, x)).join('') || '<p>None.</p>'}${enter}`;
@@ -384,7 +384,7 @@ const ACTIONS = {
     say: (r) => (r.state === 'APPROVED' ? `The pay run is approved. ${r.pay_slips} pay slips and the payment notice are being written to Google Drive.` : 'The files are being written to Google Drive again.') }),
   paper: (f) => {
     const cols = Object.fromEntries(['date', ...DAY].map((k) => [k, f.getAll(k).map((x) => String(x).trim())]));
-    return { tool: 'timesheet_submit', input: { ...pick(f, ['employee_code', 'source_id', 'approval', 'approver', 'printed_total', 'note']),
+    return { tool: 'timesheet_submit', input: { ...pick(f, ['employee_code', 'source_id', 'approval', 'approved_by', 'printed_total', 'note']),
       days: cols.date.slice(0, 40).map((d, i) => Object.fromEntries(['date', ...DAY].map((k) => [k, cols[k][i] ?? '']))).filter((x) => Object.values(x).some(Boolean)) },
     say: (r) => (r.state === 'DUPLICATE' ? 'The same hours are there already from another timesheet. They count once.' : r.state === 'UNCHANGED' ? 'This timesheet is recorded already.' : 'The timesheet is recorded. Confirm its hours below.') };
   },

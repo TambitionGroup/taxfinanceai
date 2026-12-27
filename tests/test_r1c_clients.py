@@ -569,6 +569,14 @@ def test_nothing_is_put_into_the_inbox_of_a_person_who_is_not_the_client_any_mor
         if inst.sql("SELECT count(*) FROM tfai_output WHERE company_id = %s AND state = 'WRITTEN' AND report = 'INFORMATION_RETURNS'", [a["cid"]])[0][0]:
             break
     due = lambda: inst.sql("SELECT count(*) FROM tfai_client_copies(%s)", [a["cid"]])[0][0]  # noqa: E731
+    # the slips of a calendar year (limit 33 of step 3): the year that ends inside the delivered fiscal year goes with it, another year and an event of no recorded year do not
+    slip = """INSERT INTO tfai_output SELECT q.* FROM tfai_output o, LATERAL jsonb_populate_record(o, jsonb_build_object('id', gen_random_uuid(), 'report', %s::text, 'fiscal_year', %s::int, 'year_name', %s::text,
+                'period_id', NULL, 'folder', '40-CPA-Worksheets/' || %s::text, 'name', %s::text, 'files', jsonb_build_array(jsonb_build_object('format', 'PDF', 'file_id', %s::text, 'name', %s::text)))) q
+              WHERE o.company_id = %s AND o.report = 'INFORMATION_RETURNS' AND o.state = 'WRITTEN'"""
+    for report, year, file in (("T4_DRAFTS", 2026, "synthSlip2026"), ("T4_DRAFTS", 2027, "synthSlip2027"), ("GST_RETURN", 2026, "synthEvent2026")):
+        inst.sql(slip, [report, year, str(year), str(year), f"{report} {year} v1", file, f"{report} {year}.pdf", a["cid"]])
+    ready = inst.sql("SELECT file_id, name FROM tfai_client_copies(%s)", [a["cid"]])
+    assert ("synthSlip2026", "T4_DRAFTS 2026.pdf") in ready and not {"synthSlip2027", "synthEvent2026"} & {f for f, _ in ready} and len(ready) > 1
     held = lambda: next(x for x in did(inst.web_call(a["owner"], "client_list"))["clients"] if x["company_id"] == a["cid"])["inbox_held"]  # noqa: E731
     inst.call(a["owner"], "intake_request", company_id=a["cid"])
     req = str(inst.sql("SELECT id FROM tfai_intake_request WHERE company_id = %s AND state IN ('REQUESTED', 'RUNNING') AND scope <> 'SETUP'", [a["cid"]])[0][0])

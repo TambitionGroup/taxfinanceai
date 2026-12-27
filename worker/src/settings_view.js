@@ -76,7 +76,7 @@ const HINTS = {
   'F-020': 'For example M5V 2T6.', 'F-022': '10 digits.', 'F-028': 'Only if a location above is outside Canada.',
   'F-034': 'At most 500000.00. Associated corporations share it: ask your CPA for the share.',
   'F-037': 'For example RT0001. The whole number may be pasted.', 'F-042': 'For example RP0001. The whole number may be pasted.',
-  'F-055': 'The year in which the first period you will process ends, for example 2026.',
+  'F-055': 'The year in which the first fiscal year you will process begins, for example 2026.',
   'F-060': 'Your own name for the account, for example Chequing CAD.', 'F-064': 'Never the full number.',
   'F-065': 'The first day of the first statement you will import, not the day before it.',
   'F-066': 'The opening balance printed on that statement, for example 1000.00.',

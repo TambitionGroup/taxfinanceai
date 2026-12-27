@@ -75,6 +75,7 @@ export function makeSettingsCheck(FC) {
       return 'This date is in the future.';
     }
     if (id === 'F-034') return 'More than zero and at most 500000.00.';
+    if (id === 'F-055') return 'The year in which a fiscal year of the list below begins, for example 2026.';
     return s.message;
   }
 
@@ -188,10 +189,11 @@ export function makeSettingsCheck(FC) {
     const first = rows.find((r) => r.start);
     if (inc && first && inc > first.start) bad('profile/F-016', `After the start of the first fiscal period (${first.start}).`);
     if (!rows.length) state['fiscal/periods'] = ['later', ''];
-    if (good('fiscal/F-055') && !rows.some((r) => r.end && r.end.slice(0, 4) === clean['fiscal/F-055'])) {
-      const years = rows.filter((r) => r.end).map((r) => r.end.slice(0, 4));
-      bad('fiscal/F-055', years.length ? `No period below ends in this year. Periods end in ${years.join(', ')}.`
-        : 'No period below ends in this year.');
+    // the year in which a fiscal year begins; the year of its end, as earlier versions stored it, stays valid
+    if (good('fiscal/F-055') && !rows.some((r) => [r.start, r.end].some((d) => d && d.slice(0, 4) === clean['fiscal/F-055']))) {
+      const years = rows.filter((r) => r.start).map((r) => r.start.slice(0, 4));
+      bad('fiscal/F-055', years.length ? `No fiscal year below begins in this year. They begin in ${years.join(', ')}.`
+        : 'No fiscal year below begins in this year.');
     }
     // S05
     const names = {};

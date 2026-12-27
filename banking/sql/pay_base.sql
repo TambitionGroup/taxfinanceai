@@ -27,7 +27,7 @@ CREATE TABLE public.tfai_timesheet_paper (
   days_total numeric NOT NULL,
   printed_total numeric,
   approval text NOT NULL CHECK (approval IN ('APPROVED', 'NOT_APPROVED', 'NOT_STATED')),
-  approver text CHECK (length(approver) BETWEEN 1 AND 120),
+  approved_by text CHECK (length(approved_by) BETWEEN 1 AND 120),
   note text CHECK (length(note) BETWEEN 1 AND 400),
   state text NOT NULL CHECK (state IN ('WAITING', 'CONFIRMED', 'REFUSED', 'REPLACED', 'DUPLICATE')),
   same_as_id uuid,

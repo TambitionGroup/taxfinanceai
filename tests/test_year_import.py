@@ -501,7 +501,7 @@ def test_the_release_goes_back_and_forward_and_keeps_the_answers_of_a_person(tmp
     inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review")
     assert _head(inst) == 68 and not [f for f in _functions(inst) if "tfai_wave" in f[0] or "early" in f[0]]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 73 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    assert _head(inst) == 74 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
     # the answer of a person does
     inst.sql("INSERT INTO tfai_early_row (company_id, entry_date, account, description, debit_minor, credit_minor, nth, answer, answered_by_id, answered_at) VALUES (%s, '2025-05-20', 'Synthetic', 'Synthetic', 100, 0, 1, 'YEAR', %s, now())", [co["cid"], co["owner"]["id"]])
     p = inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review", check=False)

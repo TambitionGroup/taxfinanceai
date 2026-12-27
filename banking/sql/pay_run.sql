@@ -268,7 +268,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT jsonb_strip_nulls(jsonb_build_object('paper_id', x.id, 'employee_code', e.code, 'name', public.tfai_employee_at(x.company_id, x.employee_id, x.to_date) ->> 'name', 'source_id', x.source_id,
     'file_name', (SELECT s.original_filename FROM public.tfai_source_record s WHERE s.company_id = x.company_id AND s.id = x.source_id),
     'file_id', (SELECT s.copy_file_id FROM public.tfai_source_record s WHERE s.company_id = x.company_id AND s.id = x.source_id), 'origin', x.origin, 'medium', x.medium, 'from_date', x.from_date, 'to_date', x.to_date,
-    'days', x.days, 'days_total', trim_scale(x.days_total)::text, 'printed_total', trim_scale(x.printed_total)::text, 'approval', x.approval, 'approver', x.approver, 'note', x.note, 'state', x.state, 'same_as_id', x.same_as_id,
+    'days', x.days, 'days_total', trim_scale(x.days_total)::text, 'printed_total', trim_scale(x.printed_total)::text, 'approval', x.approval, 'approved_by', x.approved_by, 'note', x.note, 'state', x.state, 'same_as_id', x.same_as_id,
     'content_sha256', x.content_sha256, 'created_at', x.created_at, 'decided_at', x.decided_at, 'reason', x.reason, 'findings', public.tfai_timesheet_paper_findings(x)))
     FROM public.tfai_employee e WHERE e.company_id = x.company_id AND e.id = x.employee_id
 $fn$;
@@ -296,7 +296,7 @@ BEGIN
   IF p ? 'source_id' THEN n.source_id := public.tfai_payroll_source(p_company, p);
   ELSIF v_ai THEN PERFORM public.tfai_refuse('E-INPUT-MISSING', '{"field": "source_id"}'); END IF;
   n.approval := public.tfai_pay_choice(p, 'approval', '{APPROVED,NOT_APPROVED,NOT_STATED}');
-  n.approver := public.tfai_note_text(p, 'approver', 120, true);
+  n.approved_by := public.tfai_note_text(p, 'approved_by', 120, true);
   n.medium := public.tfai_note_text(p, 'medium', 60, true);
   n.note := public.tfai_note_text(p, 'note', 400, true);
   IF jsonb_typeof(p -> 'days') IS DISTINCT FROM 'array' OR jsonb_array_length(p -> 'days') NOT BETWEEN 1 AND 400 THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "days"}'); END IF;
@@ -326,7 +326,7 @@ BEGIN
   END IF;
   -- the form of the system was read without an AI: its hours are there already
   IF EXISTS (SELECT 1 FROM public.tfai_timesheet_reading g WHERE g.company_id = p_company AND g.source_id = n.source_id AND g.basis = 'FILE' AND g.state = 'ACCEPTED') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "source_id", "rule": "READ_ALREADY"}'); END IF;
-  n.content_sha256 := encode(sha256(convert_to(jsonb_build_array(e.id, n.from_date, n.to_date, n.days, trim_scale(n.printed_total), n.approval, n.approver, n.note)::text, 'UTF8')), 'hex');
+  n.content_sha256 := encode(sha256(convert_to(jsonb_build_array(e.id, n.from_date, n.to_date, n.days, trim_scale(n.printed_total), n.approval, n.approved_by, n.note)::text, 'UTF8')), 'hex');
   SELECT * INTO x FROM public.tfai_timesheet_paper q WHERE q.company_id = p_company AND q.employee_id = e.id AND q.source_id IS NOT DISTINCT FROM n.source_id AND q.content_sha256 = n.content_sha256
      AND q.state IN ('WAITING', 'CONFIRMED', 'DUPLICATE') ORDER BY q.created_at DESC LIMIT 1;
   IF x.id IS NOT NULL THEN RETURN jsonb_build_object('state', 'UNCHANGED', 'paper', public.tfai_timesheet_paper_json(x)); END IF;
@@ -337,8 +337,8 @@ BEGIN
   ELSIF n.source_id IS NOT NULL THEN  -- the same paper read again
     UPDATE public.tfai_timesheet_paper SET state = 'REPLACED' WHERE company_id = p_company AND employee_id = e.id AND source_id = n.source_id AND state = 'WAITING' AND from_date <= n.to_date AND to_date >= n.from_date;
   END IF;
-  INSERT INTO public.tfai_timesheet_paper (company_id, employee_id, source_id, origin, medium, from_date, to_date, days, days_total, printed_total, approval, approver, note, state, same_as_id, content_sha256, created_by_id, created_at)
-  VALUES (p_company, e.id, n.source_id, n.origin, n.medium, n.from_date, n.to_date, n.days, n.days_total, n.printed_total, n.approval, n.approver, n.note, n.state, n.same_as_id, n.content_sha256, p_user, public.tfai_clock()) RETURNING * INTO x;
+  INSERT INTO public.tfai_timesheet_paper (company_id, employee_id, source_id, origin, medium, from_date, to_date, days, days_total, printed_total, approval, approved_by, note, state, same_as_id, content_sha256, created_by_id, created_at)
+  VALUES (p_company, e.id, n.source_id, n.origin, n.medium, n.from_date, n.to_date, n.days, n.days_total, n.printed_total, n.approval, n.approved_by, n.note, n.state, n.same_as_id, n.content_sha256, p_user, public.tfai_clock()) RETURNING * INTO x;
   PERFORM public.tfai_audit(p_company, p_user, 'TIMESHEET_SUBMITTED', 'timesheet_paper:' || x.id, jsonb_build_object('code', e.code, 'from', x.from_date, 'to', x.to_date, 'state', x.state));
   RETURN jsonb_build_object('state', x.state, 'paper', public.tfai_timesheet_paper_json(x));
 END

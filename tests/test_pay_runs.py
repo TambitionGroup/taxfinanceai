@@ -66,7 +66,7 @@ def desk_clock(w, monkeypatch):
 def paper(w, name, code="E001", **p):
     """The AI assistant reads one paper of the timesheet folder."""
     src = drop(w, w["co"], f"%PDF-1.4 {name}".encode(), f"{name}.pdf", FOLDER, PDF)[0]
-    r = host(w, w["co"], "timesheet_submit", employee_code=code, source_id=src, **{"approval": "APPROVED", "approver": "Synthetic Manager", **p})
+    r = host(w, w["co"], "timesheet_submit", employee_code=code, source_id=src, **{"approval": "APPROVED", "approved_by": "Synthetic Manager", **p})
     assert r["ok"], r
     return r
 

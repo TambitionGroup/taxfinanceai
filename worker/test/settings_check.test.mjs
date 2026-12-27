@@ -29,7 +29,8 @@ test('a whole program account of this company is accepted and shortened; one of 
 test('the message says what is wrong', () => {
   assert.deepEqual(at({ 'profile/F-013': '12345678' }, 'profile/F-013'), ['bad', '8 of 9 digits. One digit is missing.']);
   assert.match(at({ 'fiscal/periods/0/F-053': '2026-02-30' }, 'fiscal/periods/0/F-053')[1], /year-month-day/);
-  assert.match(at({ 'fiscal/F-055': '2024' }, 'fiscal/F-055')[1], /Periods end in 2026/);
+  assert.match(at({ 'fiscal/F-055': '2024' }, 'fiscal/F-055')[1], /They begin in 2025/);
+  assert.deepEqual(['2025', '2026'].map((y) => at({ 'fiscal/F-055': y }, 'fiscal/F-055')[0]), ['ok', 'ok']);  // named by its beginning; a value stored by its end stays valid
   assert.match(at({ 'fiscal/F-050': '4' }, 'fiscal/F-051')[1], /30 days at most/);
 });
 

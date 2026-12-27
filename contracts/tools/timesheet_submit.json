@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:timesheet_submit",
  "title": "timesheet_submit",
- "description": "Record what a timesheet says that is not the workbook of this system: a weekly list, an own weekly form, a scan. days: one entry for each day with date (YYYY-MM-DD), regular, overtime, holiday, vacation, unpaid as text with at most two decimals, exactly as printed; printed_total as printed; approval APPROVED, NOT_APPROVED or NOT_STATED; approver and medium as shown. Never calculate or complete a figure. It counts only after a person confirmed it in the web app.",
+ "description": "Record what a timesheet says that is not the workbook of this system: a weekly list, an own weekly form, a scan. days: one entry for each day with date (YYYY-MM-DD), regular, overtime, holiday, vacation, unpaid as text with at most two decimals, exactly as printed; printed_total as printed; approval APPROVED, NOT_APPROVED or NOT_STATED; approved_by and medium as shown. Never calculate or complete a figure. It counts only after a person confirmed it in the web app.",
  "x-read-only": false,
  "type": "object",
  "properties": {
@@ -24,7 +24,7 @@
   "approval": {
    "type": "string"
   },
-  "approver": {
+  "approved_by": {
    "type": "string"
   },
   "from_date": {

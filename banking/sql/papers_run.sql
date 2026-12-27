@@ -42,7 +42,7 @@ BEGIN
   IF NOT public.tfai_line_confirm_right(p_company, p_user) OR (session_user = 'tfai_app' AND public.tfai_call_kind() IS DISTINCT FROM 'APP') THEN RAISE EXCEPTION 'E-CONFIRM-PERSON' USING ERRCODE = 'TFA01'; END IF;
   IF v_act NOT IN ('ADD', 'TAKE_BACK') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "action", "allowed": ["ADD", "TAKE_BACK"]}'); END IF;
   PERFORM pg_advisory_xact_lock(public.tfai_validity_lock_key(p_company));
-  SELECT * INTO a FROM public.tfai_account x WHERE x.company_id = p_company AND x.id = public.tfai_uuid(p ->> 'account_id') FOR UPDATE;
+  SELECT * INTO a FROM public.tfai_account x WHERE x.company_id = p_company AND x.id = public.tfai_uuid(p ->> 'account_id');
   IF a.id IS NULL THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "account_id"}'); END IF;
   SELECT max(x.first_day) INTO v_last FROM public.tfai_account_number x WHERE x.company_id = p_company AND x.account_id = a.id AND x.gone_at IS NULL;
   IF v_act = 'TAKE_BACK' THEN  -- only the latest one, and not once a statement was entered with it
@@ -104,7 +104,9 @@ BEGIN
      WHERE e.company_id = p_company AND e.state = 'ACTIVE' AND e.validation -> 'failed' = '[]'::jsonb
        AND e.kind IN ('COMPANY_PAPER', 'CRA_LETTER', 'ASSESSMENT_NOTICE', 'TAX_RETURN', 'CPA_FINAL_STATEMENTS', 'BANK_STATEMENT', 'CARD_STATEMENT', 'INVESTMENT_STATEMENT')),
   one (n, path, rule, id, value) AS (  -- each field by itself, in the form the settings keep
-    SELECT m.n, m.path, split_part(m.path, '/', 2), r.id, m.value FROM r CROSS JOIN LATERAL (VALUES
+    SELECT m.n, m.path, split_part(m.path, '/', 2), r.id, m.value FROM r
+     CROSS JOIN LATERAL (SELECT coalesce(r.x ->> 'fiscal_year_end', CASE WHEN r.kind IN ('TAX_RETURN', 'CPA_FINAL_STATEMENTS') THEN right(public.tfai_iso_date(r.x ->> 'period_end')::text, 5) END) AS d) y
+     CROSS JOIN LATERAL (VALUES
       (1, 'profile/F-010', to_jsonb(r.x ->> 'legal_name')), (2, 'profile/F-011', to_jsonb(r.x ->> 'operating_name')), (3, 'profile/F-013', to_jsonb(r.x ->> 'business_number')),
       (4, 'profile/F-014', to_jsonb(right(upper(replace(r.x ->> 'rc_account', ' ', '')), 6))),
       (5, 'profile/F-015', to_jsonb(CASE WHEN upper(r.x ->> 'jurisdiction') IN ('CANADA', 'CA', 'FEDERAL') THEN 'FEDERAL' ELSE upper(r.x ->> 'jurisdiction') END)),
@@ -114,8 +116,7 @@ BEGIN
       (14, 'tax/F-038', to_jsonb(r.x ->> 'gst_effective_date')), (15, 'tax/F-039', to_jsonb(upper(r.x ->> 'gst_frequency'))), (16, 'tax/F-041', CASE WHEN r.x ? 'payroll_account' THEN 'true'::jsonb END),
       (17, 'tax/F-042', to_jsonb(r.x ->> 'payroll_account')),
       (18, 'fiscal/F-050', CASE WHEN public.tfai_iso_date('2000-' || y.d) IS NOT NULL THEN to_jsonb(left(y.d, 2)::int) END),
-      (19, 'fiscal/F-051', CASE WHEN public.tfai_iso_date('2000-' || y.d) IS NOT NULL THEN to_jsonb(right(y.d, 2)::int) END)) m (n, path, value),
-      LATERAL (SELECT coalesce(r.x ->> 'fiscal_year_end', CASE WHEN r.kind IN ('TAX_RETURN', 'CPA_FINAL_STATEMENTS') THEN right(public.tfai_iso_date(r.x ->> 'period_end')::text, 5) END) AS d) y
+      (19, 'fiscal/F-051', CASE WHEN public.tfai_iso_date('2000-' || y.d) IS NOT NULL THEN to_jsonb(right(y.d, 2)::int) END)) m (n, path, value)
      WHERE m.value IS NOT NULL AND m.value <> 'null'::jsonb),
   ok AS (SELECT one.* FROM one WHERE public.tfai_field_valid(one.rule, one.value)),
   part (g, lead, paths) AS (VALUES  -- fields that belong together are filled together, from one paper
