@@ -32,6 +32,7 @@ import { costsHtml, costsPost } from './costs_view.js';
 import { gstHtml, gstPost } from './gst_view.js';
 import { ratesHtml, ratesPost } from './rates_view.js';
 import { reviewHtml, reviewPost, reviewQuery } from './invoice_review_view.js';
+import { importHtml, importPost } from './import_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
 import { cpaPost } from './cpa_view.js';
 import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
@@ -99,6 +100,7 @@ function viewOf(path) {
     gst: path.match(/^\/app\/c\/([^/]+)\/gst$/),
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     review: path.match(/^\/app\/c\/([^/]+)\/review$/),
+    wave: path.match(/^\/app\/c\/([^/]+)\/import$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
     registers: path.match(/^\/app\/c\/([^/]+)\/registers$/),
     cpa: path.match(/^\/app\/c\/([^/]+)\/cpa$/),
@@ -110,9 +112,9 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices' };
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', wave: 'inbox' };
 const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar']);
-const ONE_YEAR = new Set(['ledger', 'payroll', 'invoices', 'review', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
+const ONE_YEAR = new Set(['ledger', 'wave', 'payroll', 'invoices', 'review', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
 const withYear = (body, y) => (y ? body.replace(/<input type="hidden" name="csrf" value="[^\x22]*">/g, (x) => `${x}<input type="hidden" name="page_year" value="${escapeHtml(y)}">`) : body);
@@ -477,6 +479,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = reviewHtml(got('review'), csrf, cid, reviewQuery(url), y, note);
       return viewed('Review of the invoices', { ...r, headers: r.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {} });
     }
+    if (name === 'wave') {  // next version, step 4: the import of a whole year
+      if (ctx.client) return cpaOnly('Import the year');
+      const r = importHtml(got('wave'), csrf, cid, { y, years: a.years });
+      return viewed('Import the year', { ...r, headers: r.frame ? { 'content-security-policy': CONFIRM_CSP } : {} });
+    }
     if (name === 'rates') return viewed('Exchange rates', ratesHtml(got('rates'), csrf, cid));  // next version, step 4 (OD-160)
     if (name === 'calendar') return viewed('Calendar', calendarHtml(got('calendar'), csrf, cid));  // WP-11 (FU-60 to FU-63)
     if (name === 'registers') return viewed('Registers', registersHtml(got('registers'), csrf, cid, registerQuery(url).q, note.typed ?? null, y));  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
@@ -675,6 +682,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (book) {
       const r = await ledgerPost(book[1], form, cid, { call });
       if (r) return land('ledger', r);
+    }
+    const whole = path.match(/^\/app\/import\/([a-z]+)$/);
+    if (whole) {
+      const r = await importPost(whole[1], form, cid, { call });
+      if (r) return land('import', r);
     }
     if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
     if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));

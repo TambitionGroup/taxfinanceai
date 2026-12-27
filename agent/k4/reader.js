@@ -2,7 +2,7 @@
  * TaxFinanceAI K4, reader of the text of a PDF (Google Apps Script, V8 runtime). Next version, step 4 (R-070).
  *
  * A ledger report with text is read by a fixed program: the same file always gives the same lines, and no AI takes part.
- * The program runs here, beside the file in the owner's Drive, because the server's computing time is short and a report of a
+ * The program runs here, beside the file in the owner's storage, because the server's computing time is short and a report of a
  * year has some hundred pages. It shares the Apps Script project with intake.js and uses its inflate (inInflate_) and
  * inBinary_.
  *
@@ -663,7 +663,6 @@ function rdRows_(lines, state) {
   var dated = 0;
   var headed = false;
   lines.forEach(function (l) {
-    if (TFAI_RD.DAY.test(l.parts[0].t)) dated += 1;
     var names = l.parts.map(function (p) { return p.t.toLowerCase(); });
     var has = function (w) { return names.some(function (t) { return t.indexOf(w) === 0; }); };
     if (l.parts.length >= 3 && has('debit') && has('credit') && !names.some(function (t) { return TFAI_RD.AMOUNT.test(t); })) {
@@ -678,6 +677,8 @@ function rdRows_(lines, state) {
     // the rest of a heading printed on two lines, such as "(In Business Currency)"
     if (headed && l.parts.every(function (p) { return /^[(]?((in|business|currency)\b[)\s]*)+$/i.test(p.t); })) return;
     headed = false;
+    // a day that a description prints at the beginning of its own line is no row
+    if (TFAI_RD.DAY.test(l.parts[0].t) && !(state.columns && state.columns[rdColumn_(state.columns, l.parts[0], -1)].text)) dated += 1;
     if (!state.columns) {
       rows.push({ y: l.y, size: l.size, cells: l.parts.map(function (p) { return p.t; }) });
       return;

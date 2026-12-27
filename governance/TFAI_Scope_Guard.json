@@ -978,6 +978,22 @@
   "invoice_series_set": {
    "effect": "RECORD",
    "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the beginnings of the numbers of the invoices of a company, before the first number is given"
+  },
+  "year_import": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the import of a whole fiscal year: accepts the files that wait in its Inbox folder, checks stopped reports again and orders the reading of pictures; nothing is paid, posted or filed"
+  },
+  "year_import_list": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the state of that import: files by kind, the reports of Wave with their checks, rows before the first year"
+  },
+  "ledger_reading_confirm": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the one confirmation of a report that an AI read from a picture, by a person"
+  },
+  "early_row_answer": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the answer of a person on ledger rows dated before the first fiscal year"
   }
  },
  "worker_routes": {
@@ -1385,6 +1401,14 @@
   "/app/review/{}": {
    "effect": "DECISION",
    "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the forms of the page Review of invoices: the decision on one invoice (invoice_mark) and the beginnings of the numbers (invoice_series_set)"
+  },
+  "/app/c/{}/import": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the page Import the year of one company and fiscal year (year_import_list)"
+  },
+  "/app/import/{}": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the forms of the page Import the year: year_import, ledger_reading_confirm, early_row_answer"
   }
  },
  "harness_routes": {
@@ -2037,6 +2061,7 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/import\">`",
     "`/inbox`",
     "`/inbox`",
     "`/inbox`",
@@ -2154,6 +2179,32 @@
     "addEventListener": 1,
     "export": 23,
     "import": 9
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "import_view.js": {
+   "imports": [
+    "./files_view.js: driveFile, filesRefusal",
+    "./inbox_view.js: KIND_TEXT",
+    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, when",
+    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./review_view.js: driveLink",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields, yearName, yearOf"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/import`",
+    "`/ledger\">`",
+    "`/ledger?report=`",
+    "`/tasks\">AI tasks</a></p>`"
+   ],
+   "names": {
+    "export": 6,
+    "import": 8,
+    "searchParams": 1
    },
    "outbound": [],
    "path_reads": []
@@ -2413,6 +2464,7 @@
    "imports": [
     "./check_view.js: checkQuery",
     "./files_view.js: filesQuery",
+    "./import_view.js: importQuery",
     "./invoice_review_view.js: reviewQuery",
     "./invoice_view.js: invoiceQuery",
     "./ledger_view.js: ledgerQuery",
@@ -2422,7 +2474,7 @@
    "literals": [],
    "names": {
     "export": 3,
-    "import": 7,
+    "import": 8,
     "searchParams": 4
    },
    "outbound": [],
@@ -2833,6 +2885,7 @@
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost",
     "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi",
+    "./import_view.js: importHtml, importPost",
     "./inbox_view.js: OPEN, RUNNING, intakeRefusal",
     "./intake.js: wakeRequestOf",
     "./invoice_review_view.js: reviewHtml, reviewPost, reviewQuery",
@@ -2885,7 +2938,7 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 36,
+    "import": 37,
     "pathname": 2,
     "searchParams": 8,
     "trace": 2

@@ -56,7 +56,7 @@ export function ledgerHtml(r, check, csrf, cid, { y, owner }) {
   const now = r.reports.filter((q) => stateOf(q) !== 'REPLACED');
   const old = r.reports.filter((q) => stateOf(q) === 'REPLACED');
   const open = r.not_imported.length ? `<section class="panel"><h2>Not read into the database yet</h2><ul>${r.not_imported.map((f) => `<li>${driveFile(f.copy_file_id, f.name)}</li>`).join('')}</ul><p>The AI assistant of the CPA reads them. They appear in the list below afterwards.</p></section>` : '';
-  return { status: 200, body: `<p class="lead">The reports exported from Wave, as they were read. This page changes nothing in them. A report marked for correction is corrected in Wave, exported again and put into the Inbox; it then takes the place of the earlier one.</p>`
+  return { status: 200, body: `<p class="lead">The reports exported from Wave, as they were read. This page changes nothing in them. A report marked for correction is corrected in Wave, exported again and put into the Inbox; it then takes the place of the earlier one. <a href="${ctx.at.replace(/ledger$/, 'import')}">Import the year</a></p>`
     + `${wrong ? `<p class="notice warn">${wrong === 1 ? '1 report waits for its correction' : `${wrong} reports wait for their correction`}. Company reports and tax forms of this year are generated again after that.</p>` : ''}${open}`
     + `<h2>Reports of the fiscal year</h2>${y ? `<p>${yearName(y)}</p>` : ''}${now.length ? table(now) : '<p>No ledger report of this year has been read yet. Put the exports from Wave into the Inbox, in the folder of the year.</p>'}`
     + `${old.length ? `<details><summary>Earlier versions (${old.length})</summary>${table(old)}</details>` : ''}${checkHtml('ledger', check, csrf, cid, { y, owner })}` };

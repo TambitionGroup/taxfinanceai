@@ -10,6 +10,7 @@
     "work_task",
     "skill",
     "validity",
+    "wave",
     "source_use",
     "account_lines",
     "invoice",
@@ -79,6 +80,10 @@
       "key": "tfai_validity_lock_key(company)",
       "shared_by": "validity readers",
       "exclusive_by": "validity changes"
+    },
+    "wave": {
+      "key": "hashtextextended('tfai-wave:' || company, 0)",
+      "exclusive_by": "tfai_wave_put and tfai_ledger_reading_confirm_do (TFAI-DEC-NEXT-003, step 4: one report of Wave of a company at a time is checked and imported), before the use of the source; the import of a year orders the reading of the pictures (work_task) before it"
     },
     "source_use": {
       "key": "hashtextextended('tfai-source-use:' || company || ':' || source, 0)",
@@ -572,6 +577,21 @@
       "backup",
       "company_row",
       "fx_own"
+    ],
+    "TFAI-DEC-NEXT-003 report of Wave read by the agent (tfai_agent_call: agent_parse_source, agent_format_text; tfai_wave_take inside)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "wave",
+      "source_use"
+    ],
+    "TFAI-DEC-NEXT-003 import of a year, confirmation of a reading (tfai_api_call: year_import, ledger_reading_confirm)": [
+      "backup",
+      "company_row",
+      "work_task",
+      "wave",
+      "source_use"
     ],
     "TFAI-DEC-NEXT-003 review of the invoices (tfai_api_call: invoice_review, invoice_mark, invoice_series_set)": [
       "backup",

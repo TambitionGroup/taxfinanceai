@@ -6,6 +6,7 @@
 //   ref: a parameter taken from an earlier answer; without that value the read is left out
 import { invoiceQuery } from './invoice_view.js';
 import { reviewQuery } from './invoice_review_view.js';
+import { importQuery } from './import_view.js';
 import { filesQuery } from './files_view.js';
 import { ledgerQuery } from './ledger_view.js';
 import { registerQuery } from './register_view.js';
@@ -44,6 +45,7 @@ const OF = {
     R('check', 'check_list', checkQuery('invoices', url), 'FY')],
   costs: () => [R('costs', 'cost_list', {}, 'FY'), R('areas', 'office_area_list')],
   rates: () => [R('rates', 'fx_rate_list', {}, 'FY')],
+  wave: (url) => [R('wave', 'year_import_list', importQuery(url), 'FY')],
   review: (url) => [R('review', 'invoice_documents', reviewQuery(url), 'FY')],
   gst: () => [R('gst', 'gst_list', { details: true }, 'FY')],
   calendar: () => [R('calendar', 'calendar_list', { details: true, all: true })],

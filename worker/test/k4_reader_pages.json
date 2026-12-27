@@ -1,0 +1,243 @@
+{
+ "pages": [
+  [
+   [
+    "Account Transactions"
+   ],
+   [
+    "CO-W1 Synthetic"
+   ],
+   [
+    "Date Range: Jun 10, 2025 to May 31, 2026"
+   ],
+   [
+    "Report Type: Accrual"
+   ],
+   [
+    "Date",
+    "Description",
+    "Debit",
+    "Credit",
+    "Balance"
+   ],
+   [
+    "Operating Account"
+   ],
+   [
+    "",
+    "Starting Balance",
+    "",
+    "",
+    "0.00"
+   ],
+   [
+    "2025-06-12",
+    "Shares issued",
+    "5,000.00",
+    "",
+    "5,000.00"
+   ],
+   [
+    "2025-07-15",
+    "Acme Industrial INV-7",
+    "1,130.00",
+    "",
+    "6,130.00"
+   ],
+   [
+    "2025-08-20",
+    "Maple Computers",
+    "",
+    "226.00",
+    "5,904.00"
+   ],
+   [
+    "2026-03-02",
+    "Monthly fee",
+    "",
+    "12.50",
+    "5,891.50"
+   ],
+   [
+    "",
+    "Totals and Ending Balance",
+    "6,130.00",
+    "238.50",
+    "5,891.50"
+   ],
+   [
+    "",
+    "Balance Change",
+    "",
+    "",
+    "5,891.50"
+   ],
+   [
+    "HST Payable"
+   ],
+   [
+    "",
+    "Starting Balance",
+    "",
+    "",
+    "0.00"
+   ],
+   [
+    "2025-07-15",
+    "Acme Industrial INV-7",
+    "",
+    "130.00",
+    "130.00"
+   ],
+   [
+    "2025-08-20",
+    "Maple Computers",
+    "26.00",
+    "",
+    "104.00"
+   ],
+   [
+    "Page 1 of 3"
+   ]
+  ],
+  [
+   [
+    "Date",
+    "Description",
+    "Debit",
+    "Credit",
+    "Balance"
+   ],
+   [
+    "",
+    "Totals and Ending Balance",
+    "26.00",
+    "130.00",
+    "104.00"
+   ],
+   [
+    "",
+    "Balance Change",
+    "",
+    "",
+    "104.00"
+   ],
+   [
+    "Common Shares"
+   ],
+   [
+    "",
+    "Starting Balance",
+    "",
+    "",
+    "0.00"
+   ],
+   [
+    "2025-06-12",
+    "Shares issued",
+    "",
+    "5,000.00",
+    "5,000.00"
+   ],
+   [
+    "",
+    "Totals and Ending Balance",
+    "0.00",
+    "5,000.00",
+    "5,000.00"
+   ],
+   [
+    "",
+    "Balance Change",
+    "",
+    "",
+    "5,000.00"
+   ],
+   [
+    "Consulting Income"
+   ],
+   [
+    "",
+    "Starting Balance",
+    "",
+    "",
+    "0.00"
+   ],
+   [
+    "2025-07-15",
+    "Acme Industrial INV-7",
+    "",
+    "1,000.00",
+    "1,000.00"
+   ],
+   [
+    "",
+    "Totals and Ending Balance",
+    "0.00",
+    "1,000.00",
+    "1,000.00"
+   ],
+   [
+    "",
+    "Balance Change",
+    "",
+    "",
+    "1,000.00"
+   ],
+   [
+    "Page 2 of 3"
+   ]
+  ],
+  [
+   [
+    "Date",
+    "Description",
+    "Debit",
+    "Credit",
+    "Balance"
+   ],
+   [
+    "Office Supplies"
+   ],
+   [
+    "",
+    "Starting Balance",
+    "",
+    "",
+    "0.00"
+   ],
+   [
+    "2025-08-20",
+    "Maple Computers",
+    "200.00",
+    "",
+    "200.00"
+   ],
+   [
+    "2026-03-02",
+    "Monthly fee",
+    "12.50",
+    "",
+    "212.50"
+   ],
+   [
+    "",
+    "Totals and Ending Balance",
+    "212.50",
+    "0.00",
+    "212.50"
+   ],
+   [
+    "",
+    "Balance Change",
+    "",
+    "",
+    "212.50"
+   ],
+   [
+    "Page 3 of 3"
+   ]
+  ]
+ ],
+ "text": "#TFAI-PDF@1,3\n#PAGE,1,18,6\n1,Account Transactions\n1,CO-W1 Synthetic\n1,\"Date Range: Jun 10, 2025 to May 31, 2026\"\n1,Report Type: Accrual\n1,Date,Description,Debit,Credit,Balance\n1,Operating Account,,,,\n1,,Starting Balance,,,0.00\n1,2025-06-12,Shares issued,\"5,000.00\",,\"5,000.00\"\n1,2025-07-15,Acme Industrial INV-7,\"1,130.00\",,\"6,130.00\"\n1,2025-08-20,Maple Computers,,226.00,\"5,904.00\"\n1,2026-03-02,Monthly fee,,12.50,\"5,891.50\"\n1,,Totals and Ending Balance,\"6,130.00\",238.50,\"5,891.50\"\n1,,Balance Change,,,\"5,891.50\"\n1,HST Payable,,,,\n1,,Starting Balance,,,0.00\n1,2025-07-15,Acme Industrial INV-7,,130.00,130.00\n1,2025-08-20,Maple Computers,26.00,,104.00\n1,Page 1 of 3,,,,\n#PAGE,2,14,2\n2,Date,Description,Debit,Credit,Balance\n2,,Totals and Ending Balance,26.00,130.00,104.00\n2,,Balance Change,,,104.00\n2,Common Shares,,,,\n2,,Starting Balance,,,0.00\n2,2025-06-12,Shares issued,,\"5,000.00\",\"5,000.00\"\n2,,Totals and Ending Balance,0.00,\"5,000.00\",\"5,000.00\"\n2,,Balance Change,,,\"5,000.00\"\n2,Consulting Income,,,,\n2,,Starting Balance,,,0.00\n2,2025-07-15,Acme Industrial INV-7,,\"1,000.00\",\"1,000.00\"\n2,,Totals and Ending Balance,0.00,\"1,000.00\",\"1,000.00\"\n2,,Balance Change,,,\"1,000.00\"\n2,Page 2 of 3,,,,\n#PAGE,3,8,2\n3,Date,Description,Debit,Credit,Balance\n3,Office Supplies,,,,\n3,,Starting Balance,,,0.00\n3,2025-08-20,Maple Computers,200.00,,200.00\n3,2026-03-02,Monthly fee,12.50,,212.50\n3,,Totals and Ending Balance,212.50,0.00,212.50\n3,,Balance Change,,,212.50\n3,Page 3 of 3,,,,\n"
+}

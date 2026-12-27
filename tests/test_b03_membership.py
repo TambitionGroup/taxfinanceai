@@ -171,7 +171,8 @@ def test_clean_install_security_catalog(fx):
                      "tfai_installation", "tfai_administrator", "tfai_company_holder", "tfai_holder_offer", "tfai_cpa_account", "tfai_account_suspension",
                      "tfai_platform_access", "tfai_platform_view",
                      # step 4 (banking 0053, 0054): the exchange rates, the review and the numbers of the invoices, K3 definer functions only
-                     "tfai_fx_request", "tfai_fx_rate", "tfai_fx_own", "tfai_fx_change", "tfai_invoice_review", "tfai_invoice_series", "tfai_invoice_number", "tfai_copy_name"}
+                     "tfai_fx_request", "tfai_fx_rate", "tfai_fx_own", "tfai_fx_change", "tfai_invoice_review", "tfai_invoice_series", "tfai_invoice_number", "tfai_copy_name",
+                     "tfai_wave_report", "tfai_early_row"}  # banking 0055: the reports of Wave
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(
