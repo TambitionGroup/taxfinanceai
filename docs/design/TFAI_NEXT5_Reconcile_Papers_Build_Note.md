@@ -234,6 +234,10 @@ Rollback: 0061 always goes back. 0062, 0063 and 0064 go back while no person has
 | `test_wp16_cpa`: the tax of a year with two Ontario rates by hand | Dividend refund (line 784) 200, balance 138,066.67 | Dividend refund 1,725, balance 136,541.67 | Section 129 of the Act: the balance at the end of the year |
 | The list of schedules | Without 24, 101, 524 | With them | First year and class of shares are now part of the draft |
 | `cpa.test.mjs` | "No line of a filed or assessed return is entered." | "No line of the filed return is entered yet." | Wording of the new page |
+| `test_rights`: number of tools | 273 | 286 | The 13 new tools of this step |
+| `test_wp09a_reset_execute`: an entry of the CPA in the deletion of a company | Source implied by the table | Source given, or a reference for an entry that is typed in | The table now takes both kinds |
+
+The inventory of the locks (`TFAI_Lock_Order.json`) names the three locks that this step uses for the entries of the CPA, the firm and the texts of the letters.
 
 ## 14. Hand-over
 
