@@ -23,7 +23,7 @@ const cpa = (url) => [R('papers', 'workpaper_list'), R('tax', 'tax_worksheets', 
 
 const OF = {
   home: (url) => [R('settings', 'settings_get'), R('proposals', 'proposal_list', { status: 'PENDING_APPROVAL' }), INTAKE, R('worklist', 'worklist', {}, 'FY'), R('payroll', 'payroll_status', {}, 'PAY'),
-    R('costs', 'cost_list', {}, 'FY'), R('tax', 'tax_worksheets', {}, 'FY'), R('outputs', 'output_list', {}, 'FY'),
+    R('costs', 'cost_list', {}, 'FY'), R('tax', 'tax_worksheets', {}, 'FY'), R('outputs', 'output_list', {}, 'FY'), R('notices', 'cra_notice_list'),
     // the first reading and the first proposal, unless the user looks at another matter
     ...(['readings', null].includes(url.searchParams.get('on')) ? [R('record', 'extraction_get', {}, '', { record_id: ['conf', 'records', '0', 'record_id'] })] : []),
     ...(['proposals', null].includes(url.searchParams.get('on')) ? [R('proposal', 'proposal_get', {}, '', { proposal_id: ['proposals', 'proposals', '0', 'proposal_id'] })] : [])],
@@ -31,7 +31,7 @@ const OF = {
   clients: () => [R('clients', 'client_list')],
   device: () => [],
   proposal: (url, id) => [R('proposal', 'proposal_get', { proposal_id: id })],
-  settings: () => [R('settings', 'settings_get'), R('skills', 'skill_list'), R('templates', 'workpaper_template_list')],
+  settings: () => [R('settings', 'settings_get'), R('fill', 'settings_fill'), R('skills', 'skill_list'), R('templates', 'workpaper_template_list')],
   reset: () => [R('reset', 'reset_status')],
   inbox: (url) => [INTAKE, R('files', 'inbox_list', filesQuery(url), 'FOLDER')],
   processed: (url) => [R('files', 'processed_list', filesQuery(url), 'FOLDER')],

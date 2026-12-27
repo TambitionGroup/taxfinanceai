@@ -600,7 +600,8 @@
       "company_row",
       "invoice_check"
     ],
-    "TFAI-DEC-NEXT-003 change of a file of the Inbox (tfai_api_call: inbox_change; the row of the file is held after the lock; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"]
+    "TFAI-DEC-NEXT-003 change of a file of the Inbox (tfai_api_call: inbox_change; the row of the file is held after the lock; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
+    "TFAI-DEC-NEXT-003 number of an account (tfai_api_call: account_number_set; the row of the account is held after the lock)": ["backup", "company_row", "validity"]
   },
   "boundaries": {
     "external_read": "every Google request of an Operator operation runs in its own bound transaction (backup, compliance) unless inside an upload transaction",

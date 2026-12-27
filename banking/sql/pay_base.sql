@@ -105,3 +105,6 @@ END
 $rls$;
 GRANT UPDATE (name, folder, output_id, again, last_seen) ON public.tfai_system_file TO tfai_svc;
 GRANT UPDATE (state, same_as_id, decided_by_id, decided_at, reason) ON public.tfai_timesheet_paper TO tfai_svc;
+-- the checks of a proposal run with the rights of the call: they see which proposals of its company are made of a pay run
+GRANT SELECT (company_id, proposal_id) ON public.tfai_payroll_proposal TO tfai_app;
+CREATE POLICY tfai_payroll_proposal_app_select ON public.tfai_payroll_proposal FOR SELECT TO tfai_app USING (company_id = (SELECT public.tfai_ctx_company_id()));

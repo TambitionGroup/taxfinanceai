@@ -11,6 +11,7 @@ import { AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi 
 import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
 import { LANGS, formsScript, langOf, localize } from './lang.js';
+import { fillPost, numberPost } from './settings_papers_view.js';
 import { recordsLocation, refusalText, settingsPage, settingsScript, submitSettings } from './settings_view.js';
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
@@ -33,6 +34,7 @@ import { gstHtml, gstPost } from './gst_view.js';
 import { ratesHtml, ratesPost } from './rates_view.js';
 import { reviewHtml, reviewPost, reviewQuery } from './invoice_review_view.js';
 import { importHtml, importPost } from './import_view.js';
+import { noticePost, noticesHtml } from './notice_view.js';
 import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
 import { cpaPost } from './cpa_view.js';
@@ -187,11 +189,12 @@ async function companyHome(a, c, n, csrf, { on, ask, foot, client, ai, look }) {
     months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
   const d = { client, st, n, docs: o.documents, years, year: a.year, all: a.all, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
     // the remittances to the CRA are among the deadlines already
-    deadlines: o.deadlines ?? [], invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
+    deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
   const list = matters(d);
   const mine = list.filter((m) => m.mine !== false);
   const current = mine.find((m) => m.key === on) ?? mine[0];
   const x = { exceptions: n.exc, decision: n.dec, years: a.years, todos: client && n.todos.ok ? `<ul>${n.todos.open.filter((t) => t.state === 'OPEN').slice(0, 5).map((t) => `<li>${titleHtml(t)}</li>`).join('')}</ul>` : '' };
+  x.notices = noticesHtml(a.got('notices'), csrf, company_id, client);
   // OD-115: the six areas show one fiscal year, the one chosen, else the present one
   x.areas = areasHtml({ c, d, year: a.year, costs: a.got('costs'), tax: a.got('tax'), outputs: a.got('outputs'), pay, csrf });
   if (current?.key === 'readings') x.record = await a.call('extraction_get', { company_id, record_id: n.conf.records[0].record_id });
@@ -425,7 +428,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return p.ok ? viewed(`${words(p.kind)} proposal`, proposalHtml(p, csrf, cid, id)) : missing();
     }
     if (!owner && (name === 'reset' || name === 'tasks')) return cpaOnly(name === 'reset' ? 'Reset, archive or delete' : 'AI tasks');
-    if (name === 'settings') return viewed('Settings', await settingsPage(a.call, cid, csrf, note.entry, co.code));
+    if (name === 'settings') return viewed('Settings', await settingsPage(a.call, cid, csrf, note.entry, co.code, { client: ctx.client, url }));
     if (name === 'reset') return viewed('Reset, archive or delete', await resetPage(a.call, cid, csrf, co));
     if (name === 'inbox') {
       let st = got('intake');
@@ -496,7 +499,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'rates') return viewed('Exchange rates', ratesHtml(got('rates'), csrf, cid));  // next version, step 4 (OD-160)
     if (name === 'calendar') return viewed('Calendar', calendarHtml(got('calendar'), csrf, cid));  // WP-11 (FU-60 to FU-63)
     if (name === 'registers') return viewed('Registers', registersHtml(got('registers'), csrf, cid, registerQuery(url).q, note.typed ?? null, y));  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
-    if (name === 'tasks') return viewed('AI tasks', tasksHtml(await tasksRead(url, cid, a.call), csrf, cid));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
+    if (name === 'tasks') return viewed('AI tasks', tasksHtml({ ...await tasksRead(url, cid, a.call), steps: got('steps') }, csrf, cid, co.legal_name));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
     if (name === 'cpa' || name === 'workpapers') {  // the CPA area; its old second address still works
       return viewed('CPA area', papersHtml({ tax: got('tax'), out: got('outputs'), check: got('check'), lock: got('lock') }, workpapersHtml(got('papers'), cid).body, csrf, cid, { owner, y }));
     }
@@ -577,6 +580,10 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const known = CHIPS.some(([k]) => k === key) || (key === 'free' && text);
       return show('/app/', known ? { ask: { key, text } } : {}, new URL(`/app/?company=${cid}`, origin));
     }
+    if (path === '/app/notices/set') {  // R-135: a letter of the CRA confirmed, corrected, settled or opened again; the Home page comes back
+      const r = await noticePost(form, cid, { call });
+      return show('/app/', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`/app/?company=${cid}`, origin));
+    }
     if (path === '/app/settings/submit') {
       // FU-4: the whole content as a new version from the version the page showed (E-SETTINGS-STALE otherwise)
       const r = await submitSettings(call, cid, form);
@@ -585,6 +592,13 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const v = r.settings;
       return done(at('settings'), `Version ${v.version_no}: ${v.unchanged ? 'nothing changed'
         : v.state === 'ACCEPTED' ? 'saved; it is not material and applies now' : 'saved; it waits for your confirmation below'}.`);
+    }
+    if (path === '/app/settings/fill') {  // R-051: the open form filled from the papers; nothing is stored
+      const r = await fillPost(form, cid, { call });
+      if (r) return show(at('settings'), { text: r.text, entry: r.entry, ...(r.ok ? {} : { kind: 'bad', status: 409 }) });
+    }
+    if (path === '/app/settings/number') {  // R-052: another number of an account from a day on
+      return land('settings', await numberPost(form, cid, { call }));
     }
     if (path === '/app/settings/confirm') {
       const r = await call('settings_confirm', { company_id: cid, version_no: Number(form.get('version_no')),

@@ -286,6 +286,7 @@ button:disabled{border-color:var(--rule);background:var(--deep);color:var(--soft
 :is(input,select,textarea):disabled{border-color:var(--rule);color:var(--soft);opacity:.85;cursor:not-allowed}
 input[type=text],input[type=email],input[type=date],input:not([type]),select{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-align:-4px;margin:0 6px 0 0}
+.steps{list-style:none;padding:0}.steps h3{margin-top:0}.grouphead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:18px}.grouphead h2{margin:0;flex:1}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:9px 16px;align-items:start}
 .field label{display:block;font-weight:600;margin-bottom:3px}
 .field label small{font-weight:400}

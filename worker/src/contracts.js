@@ -1,11 +1,13 @@
 // Written by tools/build_contracts.py from the tool catalogue of the database; do not edit. For each tool, the arguments that are
 // not text (NFR-019, UL-023).
 export const TYPES = {
+  account_number_set: { object_version: 'integer', task_version: 'integer' },
   account_register: { object_version: 'integer', task_version: 'integer' },
   account_suspend: { suspended: 'boolean', user_id: 'integer' },
   adjustment_place_set: { object_version: 'integer', task_version: 'integer' },
   agent_bind: { object_version: 'integer', task_version: 'integer' },
   agent_unbind: { object_version: 'integer', task_version: 'integer' },
+  ai_steps: { fiscal_year: 'integer' },
   calendar_list: { all: 'boolean', details: 'boolean' },
   calendar_mark: { deadline_id: 'integer', done: 'boolean', object_version: 'integer', task_version: 'integer' },
   calendar_set: { object_version: 'integer', remind_days: 'array', task_version: 'integer', todoist: 'boolean' },
@@ -27,6 +29,7 @@ export const TYPES = {
   cpa_admit: { active: 'boolean' },
   cpa_authorization_record: { object_version: 'integer', task_version: 'integer' },
   cpa_package: { fiscal_year: 'integer', object_version: 'integer', task_version: 'integer' },
+  cra_notice_set: { object_version: 'integer', task_version: 'integer', version_no: 'integer' },
   custody_record: { object_version: 'integer', task_version: 'integer' },
   decision_confirm: { object_version: 'integer', task_version: 'integer' },
   decision_decline: { object_version: 'integer', task_version: 'integer' },
@@ -141,6 +144,7 @@ export const TYPES = {
   reset_cancel: { object_version: 'integer', task_version: 'integer' },
   reset_preview: { object_version: 'integer', task_version: 'integer' },
   settings_confirm: { confirm_fields: 'array', object_version: 'integer', task_version: 'integer' },
+  settings_get: { version_no: 'integer' },
   settings_submit: { content: 'object', object_version: 'integer', task_version: 'integer', unresolved: 'array' },
   settings_value_confirm: { object_version: 'integer', task_version: 'integer' },
   skill_draft: { budget: 'object', data_categories: 'array', providers: 'array', tests: 'array', tools: 'array' },

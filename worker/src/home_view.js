@@ -9,6 +9,7 @@ import { confirmRecordHtml } from './review_view.js';
 import { days, deadlineName } from './calendar_view.js';
 import { openHtml as payrollSteps } from './payroll_view.js';
 import { icon, money, when, words } from './look.js';
+import { dueHtml } from './notice_view.js';
 import { yearName } from './years.js';
 import { escapeHtml as e } from './util.js';
 
@@ -26,7 +27,7 @@ export const goneOf = (y) => y.rows.map((r) => ({ name: r.name, data: r.data,
   months: r.months.filter((m) => m.state === 'MISSING').map((m) => m.month) })).filter((r) => r.months.length);
 
 // client: the user is a client, who sees the to-dos given to them, the deadlines and the documents that are missing
-export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], client = false }) {
+export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], notices = [], letters = 0, client = false }) {
   const out = [];
   const add = (key, group, title) => out.push({ key, group, title });
   const cur = st.pending ?? st.accepted;
@@ -44,6 +45,11 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   const due = () => deadlines.length && add('due', 'company', late ? `${late} ${plural(late, 'deadline is', 'deadlines are')} late` : `${deadlines.length} ${plural(deadlines.length, 'deadline is', 'deadlines are')} in the next 30 days`);
   const urgent = deadlines.some((x) => x.days <= 7);
   if (urgent) due();
+  // R-135: what a notice of the CRA asks for, with its letter; and the letters nobody has confirmed yet
+  const asks = () => notices.length && add('notices', 'company', `${notices.length} ${plural(notices.length, 'notice of the CRA is', 'notices of the CRA are')} not settled`);
+  const pressing = notices.some((x) => x.days !== null && x.days !== undefined && x.days <= 7);
+  if (pressing) asks();
+  if (letters && !client) add('letters', 'documents', `${letters} ${plural(letters, 'letter of the CRA waits', 'letters of the CRA wait')} for your confirmation`);
   if (n.inbox) add('inbox', 'documents', `${n.inbox} ${plural(n.inbox, 'file waits', 'files wait')} for review in the Inbox`);
   if (docs.unread) add('unread', 'documents', `${docs.unread} ${plural(docs.unread, 'document is', 'documents are')} not read yet`);
   if (n.confirm) add('readings', 'figures', `${n.confirm} ${plural(n.confirm, 'reading waits', 'readings wait')} for your confirmation`);
@@ -57,6 +63,7 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   const open = invoices.reduce((s, x) => s + x.problems, 0);
   if (open) add('invoices', 'figures', `${open} ${plural(open, 'question about invoices is', 'questions about invoices are')} open`);
   if (!urgent) due();
+  if (!pressing) asks();
   const gone = years.reduce((s, y) => s + goneOf(y).reduce((k, r) => k + r.months.length, 0), 0);
   if (gone) add('missing', 'documents', `${gone} ${plural(gone, 'document has', 'documents have')} not arrived`);
   // what the CPA has to do stays in the list, so that the four windows show it, but it is not the client's matter
@@ -230,6 +237,10 @@ export function matterHtml(m, d, x, c, csrf) {
   } else if (m.key === 'due') {
     say.body = `<ul class="gone">${d.deadlines.slice(0, 8).map((x) => `<li>${deadlineName(x)}, <span>due ${e(x.due)}</span>, ${days(x.days)}</li>`).join('')}</ul>`
       + `<p>The returns are filed by you or the CPA, never by this system.</p><div class="row">${link(`${at}/calendar`, 'Open the Calendar', 'calendar')}</div>`;
+  } else if (m.key === 'notices') {
+    say.body = `${dueHtml(d.notices, days)}<p>The company settles it itself or through the CPA. Mark the notice as settled afterwards.</p><div class="row">${link('#notices', 'Go to the notices', 'file')}</div>`;
+  } else if (m.key === 'letters') {
+    say.body = `<p>Compare what was read with the letter. After your confirmation the notice stands under its year, and what it asks for is listed here.</p>${handover(`Read the letters of the CRA of ${c.legal_name} in TaxFinanceAI that are not read yet.`)}<div class="row">${link('#notices', 'Go to the notices', 'file')}</div>`;
   } else if (m.key === 'payroll') {
     say.body = `${payrollSteps({ at: `${at}/payroll` }, d.payroll)}<div class="row">${link(`${at}/payroll`, 'Open the page Payroll', 'payroll')}</div>`;
   } else if (m.key === 'invoices') {
@@ -302,7 +313,7 @@ export function homeHtml({ c, d, list, current, x, csrf, q, foot, ai }) {
     + `${form('bar')}<input type="text" name="q" maxlength="300" autocomplete="off" aria-label="Your question" placeholder="Ask about the books of this company">`
     + `<button name="ask" value="free" class="send" aria-label="Send">${icon('send')}</button></form>`
     + '<small>Answered by fixed rules from your records; no AI model reads this page.</small></div>';
-  return `<div class="desk${current?.key === 'readings' ? ' full' : ''}"><div class="flow">${work}${x.areas ?? ''}${said}${ask}</div><aside class="facts">${d.client ? '' : aiHtml(ai, csrf)}${factsHtml(`/app/c/${e(cid)}`, d)}${foot}</aside></div>`
+  return `<div class="desk${current?.key === 'readings' ? ' full' : ''}"><div class="flow">${x.notices ?? ''}${work}${x.areas ?? ''}${said}${ask}</div><aside class="facts">${d.client ? '' : aiHtml(ai, csrf)}${factsHtml(`/app/c/${e(cid)}`, d)}${foot}</aside></div>`
     + '<script type="module" src="/app/assets/home.js"></script>';
 }
 

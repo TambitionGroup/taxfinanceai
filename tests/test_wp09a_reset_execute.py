@@ -395,6 +395,8 @@ SHAPES = {
     "tfai_inbox_change": {"file_id": "synthFile1", "name": "Bill.pdf", "action": "CHANGE", "old_folder": "2026/24-Invoice-Expense", "new_folder": "2027/24-Invoice-Expense", "sources": [], "periods": [], "numbers": [], "reason": None},
     "tfai_copy_move": {"copy_file_id": "synthCopy1", "archive": False, "year_name": "2026", "tried_at": None, "code": None, "moved_at": None},
     "tfai_invoice_number": {"side": "EXPENSE", "label": 2025, "no": 1, "number": "S-Y25-0001", "state": "GIVEN", "void_reason": None, "voided_by_id": None, "voided_at": None},
+    "tfai_account_number": {"last4": "4321", "gone_by_id": None, "gone_at": None, "gone_reason": None},
+    "tfai_cra_notice": {"version_no": 1, "record_id": None, "kind": "OTHER", "tax_account": "OTHER", "effect": "NONE", "amount_minor": None, "state": "ACTIVE", "done_on": None, "done_by_id": None, "done_at": None},
     "tfai_office_area": {"fiscal_year": 2026, "business_area": 1, "total_area": 2, "state": "WAITING"},
     "tfai_mail_message": {"message_id": "synthMail1", "state": "NEW"},
     "tfai_year_lock": {"act": "LOCK", "proof": Jsonb({})},

@@ -222,5 +222,7 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_system_file,tfai_timesheet_paper,tfai_wage_outside,tfai_cost_item}');
 DROP TABLE public.tfai_cost_item, public.tfai_wage_outside, public.tfai_timesheet_paper, public.tfai_system_file;
 
+DROP POLICY tfai_payroll_proposal_app_select ON public.tfai_payroll_proposal;
+REVOKE SELECT (company_id, proposal_id) ON public.tfai_payroll_proposal FROM tfai_app;
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 70;
 UPDATE public.tfai_instance SET schema_head = 70;

@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cra_notice_list",
+ "title": "cra_notice_list",
+ "description": "List the notices of the CRA by the year of their date, newest first: kind, tax account, date, amount, due date and the original. letters are those that no person confirmed yet, with what was read and what failed a check.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1030,6 +1030,26 @@
   "inbox_change": {
    "effect": "DECISION",
    "note": "Next version, step 4 (TFAI-NVR-002; R-057, R-062, R-063, OD-113): a person with the right corrects the year or the kind of a file, takes it out or takes it back, on the page only and only until the year is closed. The original in Google Drive stays where it is; the copy of the system follows."
+  },
+  "settings_fill": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-051): what the papers of the company say about the fields of the settings, each value with its document; nothing is stored."
+  },
+  "account_number_set": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-052): a person with the right records another number of an account from a day on, or withdraws the latest one, on the page only."
+  },
+  "cra_notice_list": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-037, R-135): the confirmed notices of the CRA by year, and for the CPA and the owner the letters that wait."
+  },
+  "cra_notice_set": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-037, R-135): a person with the right confirms what a letter of the CRA says, corrects it or marks it as done, on the page only. Nothing is paid or answered."
+  },
+  "ai_steps": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-138): the open work of the AI for a fiscal year in its order; it starts nothing."
   }
  },
  "worker_routes": {
@@ -1453,6 +1473,18 @@
   "/app/lines/{}": {
    "effect": "DECISION",
    "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): the one confirmation of the lines shown, what marked lines are for, and the correction of a reading beside the original; K3 decides who may"
+  },
+  "/app/settings/fill": {
+   "effect": "READ",
+   "note": "settings_fill: puts what the accepted readings of the company papers say into the open form; nothing is stored"
+  },
+  "/app/settings/number": {
+   "effect": "DECISION",
+   "note": "account_number_set: a person says that an account has another number from a day on, or takes that back"
+  },
+  "/app/notices/set": {
+   "effect": "DECISION",
+   "note": "cra_notice_set: a person confirms or corrects what a letter of the CRA says, or marks it as settled"
   }
  },
  "harness_routes": {
@@ -2206,6 +2238,7 @@
     "./calendar_view.js: days, deadlineName",
     "./decision_view.js: decisionsHtml",
     "./look.js: icon, money, when, words",
+    "./notice_view.js: dueHtml",
     "./payroll_view.js: openHtml, payrollSteps",
     "./review_view.js: confirmRecordHtml",
     "./settings_check.js: settingsCheck",
@@ -2253,7 +2286,7 @@
    "names": {
     "addEventListener": 1,
     "export": 23,
-    "import": 9
+    "import": 10
    },
    "outbound": [],
    "path_reads": []
@@ -2525,6 +2558,21 @@
    "names": {
     "export": 1,
     "import": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "notice_view.js": {
+   "imports": [
+    "./files_view.js: openLink",
+    "./invoice_view.js: data, field, get, hidden, text",
+    "./look.js: icon, unknown, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [],
+   "names": {
+    "export": 7,
+    "import": 4
    },
    "outbound": [],
    "path_reads": []
@@ -2811,15 +2859,40 @@
    "outbound": [],
    "path_reads": []
   },
+  "settings_papers_view.js": {
+   "imports": [
+    "./files_view.js: openLink",
+    "./home_view.js: handover",
+    "./invoice_view.js: data, field, get, hidden, select, text",
+    "./look.js: icon, unknown, words",
+    "./settings_view.js: choiceText, groupOf, titleOf",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "'/'",
+    "'/'",
+    "`/settings?change=accounts&amp;new=`"
+   ],
+   "names": {
+    "export": 10,
+    "import": 6
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "settings_view.js": {
    "imports": [
     "./field_check.js: makeFieldCheck, message",
     "./field_rules.js: FIELD_RULES",
-    "./look.js: SCRIPT_HEAD, unknown, words",
+    "./look.js: SCRIPT_HEAD, icon, unknown, when, words",
     "./settings_check.js: makeSettingsCheck, settingsCheck",
+    "./settings_papers_view.js: FILLED, choicesOf, fillButton, foundAccount, numbersHtml, sourcesOf",
     "./util.js: escapeHtml, UUID_RE"
    ],
    "literals": [
+    "'/'",
+    "'/'",
+    "'/'",
     "'/'",
     "'/'",
     "'/'",
@@ -2829,6 +2902,7 @@
     "`/F-060`",
     "`/F-060`",
     "`/F-060`",
+    "`/F-060`",
     "`/`",
     "`/`",
     "`/`",
@@ -2842,12 +2916,17 @@
     "`/`",
     "`/`",
     "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/settings\">Cancel</a></div></form>`",
     "`/settings\">`"
    ],
    "names": {
     "addEventListener": 3,
-    "export": 19,
-    "import": 5
+    "export": 20,
+    "import": 6,
+    "searchParams": 1
    },
    "outbound": [],
    "path_reads": []
@@ -2866,6 +2945,7 @@
   },
   "task_view.js": {
    "imports": [
+    "./home_view.js: handover",
     "./invoice_view.js: data, get, hidden, invoiceRefusal, select, text",
     "./look.js: icon, notice, when, words",
     "./util.js: UUID_RE, escapeHtml, e"
@@ -2876,7 +2956,7 @@
    ],
    "names": {
     "export": 6,
-    "import": 3,
+    "import": 4,
     "searchParams": 2
    },
    "outbound": [],
@@ -2975,6 +3055,7 @@
     "./log_view.js: logHtml",
     "./look.js: LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, supportLink, unknown, words",
     "./mark_view.js: marksHtml, marksQuery",
+    "./notice_view.js: noticePost, noticesHtml",
     "./page_reads.js: pageAnswer, pageRequest, waitingOf",
     "./papers_view.js: lockPost, papersHtml, papersPost",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
@@ -2983,6 +3064,7 @@
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./role_view.js: forClient, forRights",
+    "./settings_papers_view.js: fillPost, numberPost",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
     "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
@@ -2990,6 +3072,7 @@
     "./years.js: YEAR_NAME, keepYear, keptYears, yearOfUrl"
    ],
    "literals": [
+    "'/app/'",
     "'/app/'",
     "'/app/'",
     "'/app/'",
@@ -3010,6 +3093,7 @@
     "`/`",
     "`/app/?company=`",
     "`/app/?company=`",
+    "`/app/?company=`",
     "`/app/c/`",
     "`/app/p/`",
     "`/reset\">Reset, archive or delete</a></li>`"
@@ -3018,7 +3102,7 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 38,
+    "import": 40,
     "pathname": 2,
     "searchParams": 9,
     "trace": 2

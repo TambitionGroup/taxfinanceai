@@ -1,0 +1,74 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cra_notice_set",
+ "title": "cra_notice_set",
+ "description": "Confirm what a letter of the CRA says (action SET), correct it with a reason, mark that the company did what it asks (DONE with done_on) or open it again (OPEN). effect is DUE, REFUND or NONE. Only the confirmation of the CPA or the owner in the web app counts.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "note": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "amount": {
+   "type": "string"
+  },
+  "due_on": {
+   "type": "string"
+  },
+  "effect": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "done_on": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "issued_on": {
+   "type": "string"
+  },
+  "period_to": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "period_from": {
+   "type": "string"
+  },
+  "tax_account": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

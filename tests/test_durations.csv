@@ -69,6 +69,7 @@ tests/test_s02r_b08.py,1.4
 tests/test_s02r_integrity.py,1.3
 tests/test_s03r_corrections.py,39.8
 tests/test_select_tests.py,3.0
+tests/test_settings_papers.py,140.0
 tests/test_statement_accept.py,21.0
 tests/test_statement_batch.py,120.0
 tests/test_static_inventory.py,17.0

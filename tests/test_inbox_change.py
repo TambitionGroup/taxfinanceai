@@ -125,7 +125,7 @@ def test_the_year_and_the_kind_the_ai_sees_change_nothing_until_a_person_does(cw
     end(cw, a, rid, [e1, e2])
     assert shown(cw, a, "old bill.csv")["folder"] == "2025/24-Invoice-Expense"
     take_in(cw, a, f1, c1, e1)
-    assert inst.sql("SELECT DISTINCT folder FROM tfai_intake_item WHERE company_id = %s AND file_id = %s", [a["cid"], e1["file_id"]]) == [("2025/24-Invoice-Expense",)]
+    assert inst.sql("SELECT folder FROM tfai_intake_item WHERE company_id = %s AND file_id = %s AND source_id IS NOT NULL", [a["cid"], e1["file_id"]]) == [("2025/24-Invoice-Expense",)]
     # moved in Google Drive afterwards: the new place counts
     rid, _ = look(cw, a, entry(f2, "statement.csv", "2026/25-Tax-Form"))
     end(cw, a, rid, [e1, entry(f2, "statement.csv", "2026/25-Tax-Form")])
@@ -157,13 +157,14 @@ def test_the_copy_follows_the_correction_and_the_original_is_never_touched(cw): 
     end(cw, a, rid, [e])
     src = take_in(cw, a, f, c, e)
     jobs(cw)
+    cpa(cw, a, "client_set", code="a123", gmail="pat.example@gmail.com")  # the code of the company is the first part of the name of a copy
     assert cpa_no(cw, a, "inbox_change", **ref(e), action="CHANGE", year=2025) == "E-INPUT-TEXT"  # it was read already: the reason is asked
     r = cpa(cw, a, "inbox_change", **ref(e), action="CHANGE", year=2025, reason="It belongs to the year before")
     assert (r["folder"], r["sources"]) == ("2025/21-Banking", 1)
     [j] = jobs(cw, "MOVE")
     assert (j["id"], j["folder_id"], j["path"]) == (c["file_id"], a["roots"]["PROCESSED"]["folder_id"], ["2025"]) and jobs(cw, "MOVE") == []
     assert inst.sql("SELECT moved_at IS NOT NULL, code FROM tfai_copy_move WHERE copy_file_id = %s", [c["file_id"]]) == [(True, None)]
-    assert "_2025_" in inst.sql("SELECT name FROM tfai_copy_name WHERE company_id = %s AND source_id = %s", [a["cid"], src])[0][0]
+    assert inst.sql("SELECT name FROM tfai_copy_name WHERE company_id = %s AND source_id = %s", [a["cid"], src]) == [("A123_2025_21-Banking_august.csv",)]
     # taken out: marked, its copy goes to the archive, and nothing reads it any more; the record itself stays
     done = lambda: [x["name"] for x in cpa(cw, a, "processed_list")["files"]]  # noqa: E731
     r = cpa(cw, a, "inbox_change", **ref(e), action="TAKE_OUT", reason="Not of this company")
