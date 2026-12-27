@@ -381,6 +381,9 @@ SHAPES = {
     # TFAI-DEC-NEXT-003: the review of the invoices
     "tfai_invoice_review": {"actor": "AI", "result": "OK", "points": Jsonb([]), "findings": Jsonb([]), "change": Jsonb({}), "number": None},
     "tfai_invoice_series": {"prefix": "Syn"},
+    # TFAI-DEC-NEXT-004: the reconciliation of a year
+    "tfai_rec_run": {"fiscal_year": 2026, "result": Jsonb({})},
+    "tfai_rec_answer": {"item_key": "BALANCE:synthetic", "item_sha": "0" * 24, "kind": "EXPLAIN", "reason_code": "NO_DOCUMENT", "reason": "synthetic", "adjustment_id": None},
     "tfai_wave_report": {"record_id": None, "medium": "PDF", "kind": "GL_DETAIL", "basis": "ACCRUAL", "state": "STOPPED", "checks": Jsonb([]), "data": Jsonb({}), "content_sha256": None, "report_id": None, "changes": Jsonb({}), "confirmed_by_id": None, "confirmed_at": None},
     "tfai_early_row": {"answer": "YEAR"},
     "tfai_line_note": {"version_no": 1, "note": "synthetic", "source_id": None},

@@ -301,7 +301,7 @@ def test_what_a_cpa_answers_for_is_done_by_the_cpa_where_there_is_one(rw):
 def test_every_tool_refuses_a_parameter_it_does_not_name(rw):
     w, inst = rw, rw["inst"]
     names = tools(w, "true")
-    assert len(names) == 273 and tools(w, "params IS NULL") == []
+    assert len(names) == 278 and tools(w, "params IS NULL") == []
     wrong = {}
     for n in names:
         r = inst.call(w["admin"], n, company_id=w["O2"], no_such_parameter="synthetic")

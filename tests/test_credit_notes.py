@@ -1,6 +1,6 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-"""Next version, step 5 (TFAI-DEC-NEXT-004; TFAI-NVR-002 R-091; schema head 76): an invoice that is paid and booked in parts, and one with a credit
+"""Next version, step 5 (TFAI-DEC-NEXT-004; TFAI-NVR-002 R-091; schema head 77): an invoice that is paid and booked in parts, and one with a credit
 note, agree by their sums (acceptance criterion 11.10). A credit note is a document of its side with minus amounts. Synthetic data only."""
 import psycopg.types.json
 import pytest
@@ -34,7 +34,7 @@ CARD = [("2026-06-11", "HARBOUR HARDWARE 12", "-113.00"), ("2026-06-28", "HARBOU
 @pytest.fixture(scope="module")
 def nw(tmp_path_factory, bootstrapped):
     w = company(tmp_path_factory, "credit", BOOKS, BANK, CARD)
-    buy(w, "Granite Legal LLP", "565.00", "2026-03-08", kind="BILL", number="G-1", subtotal="500.00", tax="65.00")
+    buy(w, "Granite Legal LLP", "565.00", "2026-03-08", kind="BILL", number="G-1", subtotal="500.00", tax="65.00", terms="Net 30")
     buy(w, "Northwind Office Supply", "113.00", "2026-03-05", kind="BILL", number="N-10", subtotal="100.00", tax="13.00")
     buy(w, "Northwind Office Supply", "-22.60", "2026-03-20", kind="BILL", number="N-11", subtotal="-20.00", tax="-2.60", lines=[("Returned toner", "-20.00")])
     buy(w, "Summit Courier", "113.00", "2026-05-01", kind="BILL", number="S-1", subtotal="100.00", tax="13.00")
@@ -75,9 +75,11 @@ def test_a_credit_note_to_a_customer_takes_back_the_income_and_its_tax(nw):
         "2001": (113000, 13000, "MATCHED", "PAID"), "2002": (-22600, -2600, "MATCHED", "PAID")}
     assert problems(r) == [] and r["tie"] == {"ledger": 80000, "classes": {"MATCHED": 80000}}
     run(w, "EXPENSE")
-    lines = w["inst"].sql("SELECT tfai_gst_compute(%s, '2026-01-01', '2026-12-31', 'REGULAR') -> 'lines'", [w["bk"].cid])[0][0]
-    # sales 1,000.00 - 200.00; tax 130.00 - 26.00; credits 65.00 + (13.00 - 2.60) x 2 + (13.00 - 13.00) - 6.50
-    assert (lines["101"], lines["103"], lines["106"], lines["109"]) == (80000, 10400, 7930, 2470)
+    quarter = lambda a, b: w["inst"].sql("SELECT tfai_gst_compute(%s, %s, %s, 'REGULAR') -> 'lines'", [w["bk"].cid, a, b])[0][0]  # noqa: E731
+    # the invoice stands in the first quarter, its credit note in the second; credits 65.00 + 13.00 - 2.60, then 13.00 - 2.60 + 13.00 - 13.00 - 6.50
+    for days, want in ((("2026-01-01", "2026-03-31"), (100000, 13000, 7540, 5460)), (("2026-04-01", "2026-06-30"), (-20000, -2600, 390, -2990))):
+        lines = quarter(*days)
+        assert (lines["101"], lines["103"], lines["106"], lines["109"]) == want, days
 
 
 @pytest.mark.req("AP-010")
@@ -107,16 +109,16 @@ def test_an_amount_with_the_other_sign_is_no_part_of_a_credit_note(nw):
 def test_the_way_back_is_refused_while_a_credit_note_is_registered(tmp_path_factory, bootstrapped, nw):
     i = nw["inst"]
     here = (_functions(i), _head(i))
-    res = i.manage("migrate", "banking", "0061", check=False)
+    res = i.manage("migrate", "--database", "operator", "banking", "0061_cost_invoice", check=False)
     assert res.returncode != 0 and "E-CREDIT-NOTE-HISTORY" in res.stdout + res.stderr
-    i.manage("migrate")
+    i.manage("migrate", "--database", "operator", "--noinput")
     assert (_functions(i), _head(i)) == here
     j = company(tmp_path_factory, "creditback")["inst"]
     there = (_functions(j), _head(j))
-    j.manage("migrate", "banking", "0061")
+    j.manage("migrate", "--database", "operator", "banking", "0061_cost_invoice")
     assert _head(j) == 75
     rule = "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'tfai_customer_invoice_total_minor_check'"
     assert "total_minor >= 1" in j.sql(rule)[0][0]
-    j.manage("migrate")
+    j.manage("migrate", "--database", "operator", "--noinput")
     assert (_functions(j), _head(j)) == there
     assert "total_minor <> 0" in j.sql(rule)[0][0]

@@ -1,0 +1,59 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:difference_explain",
+ "title": "difference_explain",
+ "description": "Give the reason of differences of the last reconciliation (keys from reconcile_list): ADJUSTING_ENTRY with adjustment_id, AFTER_YEAR_END, RATE_ACCEPTED, NO_DOCUMENT, BOOKED_ELSEWHERE or OTHER with reason. accept true takes the proposed reasons as they stand, withdraw true takes the reason back or does not accept a proposal. Only the entry of the CPA or the owner in the web app counts; an AI uses difference_propose.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "keys": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "accept": {
+   "type": "boolean"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "withdraw": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "reason_code": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "adjustment_id": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

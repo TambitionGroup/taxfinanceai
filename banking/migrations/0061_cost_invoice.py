@@ -7,9 +7,8 @@ from pathlib import Path
 
 from django.db import migrations
 
-SQL = Path(__file__).resolve().parent.parent / "sql"
-OUT = (SQL / "cost_invoice_out.sql").read_text(encoding="utf-8")
-REVERSE = (SQL / "cost_invoice_reverse.sql").read_text(encoding="utf-8")
+OUT = (Path(__file__).resolve().parent.parent / "sql" / "cost_invoice_out.sql").read_text(encoding="utf-8")
+REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "cost_invoice_reverse.sql").read_text(encoding="utf-8")
 
 
 class Migration(migrations.Migration):

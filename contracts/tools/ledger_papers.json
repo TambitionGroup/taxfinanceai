@@ -2,10 +2,13 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:ledger_papers",
  "title": "ledger_papers",
- "description": "The exports of the ledger as they were imported, of one fiscal year or all, with the CPA's word on each; with report_id the lines of one export, 500 at a time (after_line).",
+ "description": "The exports of the ledger as they were imported, of one fiscal year or all, with the CPA's word on each; with report_id the lines of one export, 500 at a time (after_line). content true adds the first 40 lines of each export in force.",
  "x-read-only": true,
  "type": "object",
  "properties": {
+  "content": {
+   "type": "boolean"
+  },
   "report_id": {
    "type": "string"
   },

@@ -1050,6 +1050,26 @@
   "ai_steps": {
    "effect": "READ",
    "note": "Next version, step 4 (TFAI-NVR-002; R-138): the open work of the AI for a fiscal year in its order; it starts nothing."
+  },
+  "reconcile_year": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-086 to R-088, R-091): compares what is confirmed and reviewed in a fiscal year with its ledger and keeps the report; refused while something of the year waits. The ledger is only read."
+  },
+  "reconcile_list": {
+   "effect": "READ",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-086 to R-092, R-175): a report of the reconciliation with its groups, what changed since the one before, and the interim view, which is kept nowhere."
+  },
+  "difference_explain": {
+   "effect": "DECISION",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-089, R-090): a person with the right gives the reason of a difference or takes it back, on the page only."
+  },
+  "difference_propose": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-089): an AI proposes the reason of a difference; it stays open until a person accepts it."
+  },
+  "ledger_account_link": {
+   "effect": "DECISION",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-088): a person with the right says which account of the ledger a bank account or card is, on the page only."
   }
  },
  "worker_routes": {
