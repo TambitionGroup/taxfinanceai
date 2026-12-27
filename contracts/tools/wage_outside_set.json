@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:wage_outside_set",
+ "title": "wage_outside_set",
+ "description": "Answer whether wages of a calendar year were given to employees outside this system: NONE or SOME. With SOME the opening figures of the employees are entered as well. Only the choice of the CPA or the owner in the web app counts.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "note": {
+   "type": "string"
+  },
+  "year": {
+   "type": "integer"
+  },
+  "answer": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

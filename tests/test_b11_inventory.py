@@ -92,6 +92,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "cpa_adjustment_record", "cpa_adjustment_list",  # WP-06 FU-18 E
     "chart_account_list", "chart_account_set", "line_confirm_list", "line_confirm", "line_correct", "adjustment_place_set",  # TFAI-DEC-NEXT-002 the ledger
     "line_answer",  # TFAI-DEC-NEXT-003 what a person says about bank lines
+    "payroll_approve", "timesheet_submit", "timesheet_decide", "wage_outside_set", "cost_item_enter", "cost_item_review",  # TFAI-DEC-NEXT-003 timesheets, pay runs, office and vehicle costs
     "year_review", "year_review_set",  # TFAI-DEC-NEXT-002 the review of a year
     "fx_rate_list", "fx_rate_set",  # TFAI-DEC-NEXT-003 the exchange rates
     "year_import", "year_import_list", "ledger_reading_confirm", "early_row_answer",  # TFAI-DEC-NEXT-003 the import of a year

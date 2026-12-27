@@ -137,3 +137,25 @@ test('OD-115: Home shows the same sums as this page for one fiscal year, and eac
   // an address with something else shows the present year
   assert.ok((await home('&year=x')).includes('<strong><span>Fiscal year</span> <span translate="no">2026</span></strong>'));
 });
+
+test('a cost that is not among the invoices is entered with its receipt, reviewed, and only then counts', async () => {
+  const press = (values, ...more) => (f) => [...put(values)(f), ...more];
+  const gas = { use: 'GAS', party: 'Example Gas', date: '2026-04-02', from_date: '2026-03-01', to_date: '2026-03-31', total: '339.00', tax: '39.00', payer: 'OWNER', paid_by: 'Sam Example', source_id: FX.receipt };
+  let t = await page('?year=2026');
+  assert.ok(t.includes('Costs that are not among the invoices') && t.includes('<summary>Enter a cost</summary>'));
+  assert.match(said(await send(t, 'item', put({ ...gas, paid_by: '' }), 409)), /^Not done: .*: who paid\.$/);
+  t = await send(await page('?year=2026'), 'item', put(gas));
+  assert.equal(said(t), 'The cost is entered. It counts after its review.');
+  const row = () => t.slice(t.indexOf('id="items"')).match(/<tr><td>Gas or heating<\/td>.*?<\/tr>/s)[0].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  assert.equal(row(), 'Gas or heating 1 339.00 0 0.00');
+  assert.ok(!t.slice(t.indexOf('id="documents"')).includes('Example Gas'), 'not in the documents before the review');
+  // R-043: the receipt opens on this page and Back leads to the list
+  const paper = await page(`?original=${FX.receipt}`);
+  assert.ok(paper.includes('<section class="panel" id="original">') && paper.includes('title="The original"') && paper.includes(`/app/c/${FX.a}/costs#items">`));
+  assert.equal(said(await send(t, 'review', press({}, ['decision', 'REJECT']), 409)).startsWith('Not done: '), true);
+  t = await send(await page('?year=2026'), 'review', press({}, ['decision', 'ACCEPT']));
+  assert.equal(said(t), 'The cost is accepted and counts in the reports.');
+  assert.equal(row(), 'Gas or heating 0 0.00 1 339.00');
+  t = await send(t, 'check');
+  assert.ok(t.slice(t.indexOf('id="documents"')).includes('Example Gas'));
+});

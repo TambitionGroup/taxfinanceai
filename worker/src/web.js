@@ -474,7 +474,10 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
         says: 'Only an accepted invoice is copied to the folder Processed under its standard name and counts in the reports.' });
       return viewed('Invoices', { ...r, body: marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
     }
-    if (name === 'costs') return viewed('Office and vehicle', costsHtml(got('costs'), csrf, cid, { areas: got('areas')?.areas ?? [], client: ctx.client, y, years: a.years }));  // WP-17 (FU-51 to FU-54)
+    if (name === 'costs') {  // WP-17 (FU-51 to FU-54)
+      const r = costsHtml(got('costs'), csrf, cid, { areas: got('areas')?.areas ?? [], client: ctx.client, y, years: a.years, original: url.searchParams.get('original') ?? '' });
+      return viewed('Office and vehicle', { ...r, headers: r.frame ? { 'content-security-policy': CONFIRM_CSP } : {} });
+    }
     if (name === 'gst') return viewed('GST/HST', gstHtml(got('gst'), csrf, cid));  // WP-18 (FU-55 to FU-59)
     if (name === 'review') {  // next version, step 4: the review of the invoices, one after the other
       if (ctx.client) return cpaOnly('Review of the invoices');

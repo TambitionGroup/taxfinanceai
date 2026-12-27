@@ -95,6 +95,9 @@ function mailHtml(m) {
 }
 
 // s: intake_status, r: inbox_list, q: what the address asks for; y, all: the year of the switch; years: all fiscal years
+// what the system itself put into the Inbox (pay slips, empty timesheets): never read, never copied (TFAI-NVR-002: R-174, R-067)
+const systemHtml = (list) => (list?.length ? `<h2 id="system">Files made by the system</h2><p>The pay slips lie here for the year of the payday. They are not read again and not copied to Processed.</p><table><tr><th>File</th><th>Folder</th><th>State</th></tr>${
+  list.map((f) => `<tr><td>${driveFile(f.file_id, f.name)}</td><td translate="no">${e(f.folder)}</td><td>${f.again ? 'This file is already there; this copy does not count' : `<span>Made by the system</span>${f.replaced ? '; <strong>replaced by a newer version</strong>' : ''}`}</td></tr>`).join('')}</table>` : '');
 export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, years = [] } = {}) {
   if (!s.ok) return { status: 409, body: `<p>${e(intakeRefusal(s))}</p>` };
   if (!r.ok) return { status: 409, body: `<p>${e(filesRefusal(r))}</p>` };
@@ -119,7 +122,7 @@ export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, y
   const empty = q.state ? [] : (r.folders ?? []).filter((p) => !q.folder || p === q.folder || p.startsWith(`${q.folder}/`));
   const list = r.files.length || empty.length ? foldersHtml(r.files, q, at, ['File', 'State', 'Review'], (f) => inboxRow(ctx, f), { empty })
     : `<p>${n.WAITING + n.ACCEPTED + n.REJECTED + n.CORRECTION ? 'No file fits this selection.' : 'The Inbox has not been read yet, or it is empty.'}</p>`;
-  return { status: 200, body: `${client ? '' : setupHtml(s, csrf, cid)}${top}${mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${inboxProgress(s, csrf, cid)}`
+  return { status: 200, body: `${client ? '' : setupHtml(s, csrf, cid)}${top}${mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${systemHtml(r.system)}${inboxProgress(s, csrf, cid)}`
     + `<p><a class="button quiet" href="/app/c/${id}/processed">${icon('file')}Go to Processed</a></p>` };
 }
 

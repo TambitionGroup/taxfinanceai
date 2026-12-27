@@ -108,7 +108,7 @@ var TFAI_IN = {
   EXPORT_URL: 'https://www.googleapis.com/drive/v3/files/',
   META: 'id,name,mimeType,size,headRevisionId,md5Checksum,trashed,parents,driveId',
   NATIVE_META: 'id,name,mimeType,version,modifiedTime,trashed,parents,driveId',
-  LIST: 'nextPageToken,files(id,name,mimeType,size,headRevisionId,version)',
+  LIST: 'nextPageToken,files(id,name,mimeType,size,headRevisionId,version,sha256Checksum)',
   WEBAPP_RE: /^https:\/\/script\.google\.com\/(a\/[A-Za-z0-9.-]{1,100}\/)?macros\/s\/[A-Za-z0-9_-]{10,200}\/exec$/,
   ID_RE: /^[A-Za-z0-9_-]{1,200}$/,
   REV_RE: /^[A-Za-z0-9_:.-]{1,200}$/,
@@ -571,6 +571,7 @@ function inRequest_(ctx, roots, req) {
       var it = { file_id: f.id, revision: f.revision, kind: f.native ? 'NATIVE' : 'FILE', name: String(f.name || ''),
                  step: 'LISTED', state: 'PENDING' };
       if (f.folder) it.folder = f.folder;
+      if (f.sha256Checksum) it.sha256 = String(f.sha256Checksum);  // K3 knows by it a pay slip of its own that is put in again
       return it;
     }), 'RUNNING');
     var states = {};

@@ -1,5 +1,5 @@
 """WP-14, K3: payroll (FU-40 to FU-46; TFAI-DEC-R1B-002; schema head 51). From the employee record over the timesheet, the
-calculation and the pay slip that comes back to the remittance, the ledger entry, the reports and the T4 draft. The agent is signed
+calculation and the approval of the pay run to the remittance, the ledger entry, the reports and the T4 draft. The agent is signed
 as K4 signs (operations/bk_agent_client.py); encryption and decryption are the Worker's (worker/test/payroll.test.mjs).
 Figures are checked against the worked example and the tables the CRA publishes, and against a second calculation written here.
 Isolated synthetic instance; synthetic people, hours and amounts only. The one social insurance number is a fictitious one."""
@@ -170,9 +170,21 @@ def desk_clock(pw, monkeypatch):
     monkeypatch.setattr(desk, "call", lambda w, method, body: ag(w, method, body, when=w["now"]))
 
 
-def back(w, co, written, name="slip.pdf"):
-    """A pay slip of the system goes back into folder 26, unchanged."""
-    return drop(w, co, written["bytes"]["PDF"], name, media=PDF)[0]
+def approval(w, co, period_id):
+    """What the approval of a pay run refers to."""
+    return {"period_id": period_id, "content_sha256": one(w, co, period_id)["approval"]["content_sha256"]}
+
+
+def approve(w, co, period_id, **p):
+    """A person approves the calculated pay run on the page: its pay slips become final and are written (TFAI-NVR-002, R-174)."""
+    r = do(w, co, "payroll_approve", **approval(w, co, period_id), **p)
+    assert r["state"] == "APPROVED", r
+    return r
+
+
+def pay_slips(done):
+    """The pay slips among the written files (not the ZIP file of all)."""
+    return {n: o for n, o in done.items() if n.startswith("Pay slip ")}
 
 
 # ---------------------------------------------------------------- 1. the formulas, against what the CRA publishes
@@ -405,32 +417,16 @@ def test_a_period_is_calculated_only_with_confirmed_rates_and_known_opening_figu
     assert do(pw, a, "payroll_calculate", period_id=a["p1"])["calculated"] == 0  # the same inputs: the same version
 
 
-@pytest.mark.req("PAY-003")
-def test_the_pay_slip_shows_what_the_law_asks_and_how_each_figure_was_reached(pw):
-    a = pw["cos"]["A"]
-    done = write_all(pw)
-    a["slips"] = {n: o for n, o in done.items() if n.startswith("Pay slip")}
-    assert len(a["slips"]) == 2 and sum(n.startswith("Pay period summary") for n in done) == 1
-    s = json.loads(next(o["spec"] for n, o in a["slips"].items() if "E001" in n))
-    text = json.dumps(s)
-    assert s["layout"] == "SLIP" and "Period 2027-01-03 to 2027-01-16, pay date 2027-01-22" in s["lines"] and "Wage rate 25.00 per hour" in s["lines"]
-    assert "SIN *** *** 286" in text and "46 454" not in text
-    assert [r[0] for r in s["sheets"][0]["rows"]] == ["Regular pay", "Overtime", "Vacation pay"] and s["sheets"][0]["rows"][0][1] == "84 h x 25.00"
-    assert [r[0] for r in s["sheets"][1]["rows"]] == ["CPP", "CPP2", "EI", "Income tax"]
-    assert s["sheets"][2]["rows"][-1][0] == "Net pay" and {t["figure"] for t in s["trace"]} >= {"CPP", "Income tax", "Net pay", "Year to date"}
-    assert any("T4127" in t["sources"] and "canada.ca" in t["sources"] for t in s["trace"])
-    two = json.loads(next(o["spec"] for n, o in a["slips"].items() if "E002" in n))
-    assert next(r for r in two["sheets"][2]["rows"] if r[0] == "Gross pay") == ["Gross pay", 300000, 600000]  # with the opening figures
-
-
-# ---------------------------------------------------------------- 5. the pay slip that comes back
+# ---------------------------------------------------------------- 5. a pay slip from elsewhere, and the pay slip of the system
 @pytest.mark.req("PAY-013")
-def test_the_unchanged_pay_slip_makes_the_line_final_and_another_document_is_compared(pw):
+def test_a_pay_slip_from_elsewhere_is_compared_and_makes_its_line_final_when_it_agrees(pw):
     a, inst = pw["cos"]["A"], pw["inst"]
-    s1, s2 = (next(o for n, o in a["slips"].items() if c in n) for c in ("E001", "E002"))
-    src = back(pw, a, s1)
+    done = write_all(pw)
+    assert pay_slips(done) == {} and sum(n.startswith("Pay period summary") for n in done) == 1  # a draft has no pay slip
     x = line(pw, a, a["p1"])
-    assert x["state"] == "FINAL" and (x["returned"]["by"], x["returned"]["result"], x["returned"]["source_id"]) == ("SAME_FILE", "MATCH", src)
+    src = drop(pw, a, b"%PDF-1.4 a pay slip of an earlier program", "E001 paid.pdf", media=PDF)[0]
+    r = do(pw, a, "payslip_return", pay_line_id=x["pay_line_id"], source_id=src, figures={k: x["figures"][k] for k in ("gross", "vacation", "cpp", "cpp2", "ei", "tax", "net")})
+    assert r["state"] == "FINAL" and (r["returned"]["result"], r["returned"]["source_id"]) == ("MATCH", src)
     y = line(pw, a, a["p1"], "E002")
     assert y["state"] == "DRAFT" and one(pw, a, a["p1"])["state"] == "DRAFT"
     # a line of a locked year does not become final any more
@@ -460,6 +456,24 @@ def test_the_unchanged_pay_slip_makes_the_line_final_and_another_document_is_com
     assert no(pw, a, "payroll_amount_set", period_id=a["p1"], employee_code="E001", kind="BONUS", amount="10.00", reason="x")["code"] == "E-PAYROLL-FINAL"
     assert no(pw, a, "employee_set", employee_code="E001", effective_from="2027-01-10", rate="26.00")["code"] == "E-PAYROLL-FINAL"
     assert do(pw, a, "employee_set", employee_code="E001", effective_from="2027-01-10", address="3 Example Road, Toronto ON")["record"]["rate"] == "25.00"
+
+
+@pytest.mark.req("PAY-003")
+def test_the_pay_slip_shows_what_the_law_asks_and_how_each_figure_was_reached(pw):
+    a = pw["cos"]["A"]
+    a["slips"] = pay_slips(write_all(pw))
+    assert len(a["slips"]) == 2 and {o["path"] for o in a["slips"].values()} == {"Inbox/2026/26-Timesheet-Payroll/Pay-Slips"}  # the payday lies in fiscal year 2026
+    s = json.loads(next(o["spec"] for n, o in a["slips"].items() if "E001" in n))
+    text = json.dumps(s)
+    assert s["layout"] == "SLIP" and "Period 2027-01-03 to 2027-01-16, pay date 2027-01-22" in s["lines"] and "Wage rate 25.00 per hour" in s["lines"]
+    assert "Final since the approval of the pay run." in text
+    assert "SIN *** *** 286" in text and "46 454" not in text
+    assert [r[0] for r in s["sheets"][0]["rows"]] == ["Regular pay", "Overtime", "Vacation pay"] and s["sheets"][0]["rows"][0][1] == "84 h x 25.00"
+    assert [r[0] for r in s["sheets"][1]["rows"]] == ["CPP", "CPP2", "EI", "Income tax"]
+    assert s["sheets"][2]["rows"][-1][0] == "Net pay" and {t["figure"] for t in s["trace"]} >= {"CPP", "Income tax", "Net pay", "Year to date"}
+    assert any("T4127" in t["sources"] and "canada.ca" in t["sources"] for t in s["trace"])
+    two = json.loads(next(o["spec"] for n, o in a["slips"].items() if "E002" in n))
+    assert next(r for r in two["sheets"][2]["rows"] if r[0] == "Gross pay") == ["Gross pay", 300000, 600000]  # with the opening figures
 
 
 def test_the_payroll_check_works_every_pay_out_again_from_the_timesheets(pw):
@@ -585,17 +599,16 @@ def test_public_holiday_pay_comes_from_the_four_weeks_before_and_is_never_guesse
 
 
 @pytest.mark.req("PAY-013")
-def test_pay_slips_may_come_back_in_any_order_and_the_latest_final_period_can_be_opened_again(pw):
+def test_pay_runs_are_approved_in_their_order_and_the_latest_final_period_can_be_opened_again(pw):
     a = pw["cos"]["A"]
-    slips = write_all(pw)
-    pick = lambda code, start: next(o for n, o in sorted(slips.items(), reverse=True) if n.startswith("Pay slip") and code in n and start in n)  # noqa: E731
-    back(pw, a, pick("E001", P3["start_date"]), "e1p3.pdf")
-    assert line(pw, a, a["p3"])["state"] == "DRAFT" and line(pw, a, a["p3"])["returned"]["result"] == "MATCH"  # the period before it is open
-    back(pw, a, pick("E001", P2["start_date"]), "e1p2.pdf")
-    assert [line(pw, a, a[p])["state"] for p in ("p2", "p3")] == ["FINAL", "FINAL"]
-    for p, x in (("p2", P2), ("p3", P3)):
-        back(pw, a, pick("E002", x["start_date"]), f"e2{p}.pdf")
-    assert one(pw, a, a["p3"])["state"] == "FINAL"
+    r = no(pw, a, "payroll_approve", **approval(pw, a, a["p3"]))  # the year to date of its pay slips needs the run before it
+    assert (r["code"], r["rule"], {x["start_date"] for x in r["periods"]}) == ("E-PAYROLL-PERIOD", "EARLIER", {P2["start_date"]}), r
+    assert [line(pw, a, a[p])["state"] for p in ("p2", "p3")] == ["DRAFT", "DRAFT"] and line(pw, a, a["p3"])["returned"] is None
+    for p in ("p2", "p3"):
+        approve(pw, a, a[p])
+        assert one(pw, a, a[p])["state"] == "FINAL"
+    slips = pay_slips(write_all(pw))
+    pick = lambda code, start: next(o for n, o in sorted(slips.items(), reverse=True) if code in n and start in n)  # noqa: E731
     assert no(pw, a, "payroll_reopen", period_id=a["p2"], reason="Wrong hours")["rule"] == "LATER_FINAL"
     assert no(pw, a, "payroll_reopen", period_id=a["p4"], reason="Wrong hours")["code"] == "E-STATE-TRANSITION"
     assert host(pw, a, "payroll_reopen", period_id=a["p3"], reason="Wrong hours")["outcome"] == "AWAITING_USER_CONFIRMATION"
@@ -606,14 +619,13 @@ def test_pay_slips_may_come_back_in_any_order_and_the_latest_final_period_can_be
     x = line(pw, a, a["p3"])
     assert x["version"] == 2 and x["figures"]["gross"] == "1976.00"  # 76 h
     # the pay slip of before is an old version: it makes nothing final
-    old = dict(pick("E001", P3["start_date"]))
-    old["bytes"] = {"PDF": old["bytes"]["PDF"]}
-    slips = write_all(pw)
-    drop(pw, a, old["bytes"]["PDF"] + b"\n", "changed.pdf", media=PDF)
-    assert line(pw, a, a["p3"])["state"] == "DRAFT"
-    for c in ("E001", "E002"):
-        back(pw, a, pick(c, P3["start_date"]), f"{c} again.pdf")
-    assert one(pw, a, a["p3"])["state"] == "FINAL"
+    old = pick("E001", P3["start_date"])["bytes"]["PDF"]
+    assert pay_slips(write_all(pw)) == {}
+    for n, data in enumerate((old, old + b"\n")):
+        drop(pw, a, data, f"old {n}.pdf", media=PDF)
+        assert line(pw, a, a["p3"])["state"] == "DRAFT"
+    approve(pw, a, a["p3"])
+    assert one(pw, a, a["p3"])["state"] == "FINAL" and len(pay_slips(write_all(pw))) == 2
     do(pw, a, "payroll_calculate", period_id=a["p4"])
     assert pw["inst"].sql("SELECT count(*) FROM tfai_pay_line WHERE company_id = %s AND state = 'REOPENED'", [a["cid"]]) == [(2,)]
 
@@ -849,4 +861,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_a_final_pay_exist
     assert inst.ok(a["owner"], "output_list", company_id=a["cid"])["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
     inst.accept_inbox()
-    assert _head(inst) == 70 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 71 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

@@ -87,7 +87,8 @@ def test_a_year_of_statements_stands_in_one_list_and_counts_nowhere_before_the_o
     assert {v for v in report(w).values()} <= {(None, "Statement not confirmed"), (None, "No statement")} and report(w)[("Chequing", "2026-03")] == (None, "Statement not confirmed")
     run = inst.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=bk.acct, month="2026-01")
     assert [x for x in run["items"] if x["lines"]] == [] and inst.sql("SELECT statement_closing_minor FROM tfai_recon_run WHERE id = %s", [run["run_id"]]) == [(None,)]
-    doc = next(d for d in web(w, "invoice_reconcile", fiscal_year=2026, side="EXPENSE")["sides"][0]["documents"] if d["source_id"] == w["bill"])
+    web(w, "invoice_reconcile", fiscal_year=2026, side="EXPENSE")
+    doc = next(d for d in web(w, "invoice_list", fiscal_year=2026, side="EXPENSE", details=True)["sides"][0]["documents"] if d["source_id"] == w["bill"])
     assert not doc.get("paid"), "a payment that nobody confirmed settles no invoice"
     assert "LINES_UNCONFIRMED" in json.dumps(web(w, "year_review", fiscal_year=2026, period_end="2026-12-31")), "the year cannot be reviewed yet (13.10)"
     # one press for the whole list, twice quickly
@@ -250,4 +251,4 @@ def test_the_batch_goes_back_and_forward_and_stays_once_a_person_has_written_a_n
     line = web(w, "line_confirm_list", statement_id=st)["lines"][0]["line_id"]
     web(w, "line_answer", line_ids=[line], note="Chairs")
     r = inst.manage("migrate", "--database", "operator", "banking", "0055_year_import", check=False)
-    assert r.returncode != 0 and "-HISTORY" in r.stdout + r.stderr and _head(inst) == 70
+    assert r.returncode != 0 and "-HISTORY" in r.stdout + r.stderr and _head(inst) == 71

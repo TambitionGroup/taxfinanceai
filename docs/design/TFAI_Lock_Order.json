@@ -428,7 +428,7 @@
     "WP-12 wake-up of the agent desk (tfai_bk.desk_wake)": [
       "backup"
     ],
-    "WP-14 payroll (tfai_api_call: the payroll tools; tfai_output_order inside)": [
+    "WP-14 payroll (tfai_api_call: the payroll tools, with payroll_approve, timesheet_submit, timesheet_decide and wage_outside_set; tfai_output_order inside)": [
       "backup",
       "company_row",
       "payroll",
@@ -496,7 +496,7 @@
       "cpa_package",
       "output"
     ],
-    "WP-16 next step of a CPA package (tfai_agent_call: agent_desk_next; tfai_cpa_step inside, after tfai_intake_bound of every company)": [
+    "WP-16 next step of a CPA package (tfai_agent_call: agent_desk_next; tfai_cpa_step and tfai_payslip_zips inside, after tfai_intake_bound of every company)": [
       "backup",
       "bk_agent",
       "compliance",
@@ -594,6 +594,7 @@
       "source_use"
     ],
     "TFAI-DEC-NEXT-003 confirmation, answer and correction of bank lines (tfai_api_call: line_confirm, line_answer, line_correct; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
+    "TFAI-NVR-002 costs entered by hand and their review (tfai_api_call: cost_item_enter, cost_item_review; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
     "TFAI-DEC-NEXT-003 review of the invoices (tfai_api_call: invoice_review, invoice_mark, invoice_series_set)": [
       "backup",
       "company_row",

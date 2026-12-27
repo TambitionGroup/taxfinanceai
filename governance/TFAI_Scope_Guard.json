@@ -998,6 +998,30 @@
   "line_answer": {
    "effect": "RECORD",
    "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): what one or many bank lines are for, with a note and the paper; a client may say it, and only the press of the CPA or the owner in the web app confirms the lines with it"
+  },
+  "payroll_approve": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-174, R-131): a person with the right approves a calculated pay run, on the page only; the pay slips and the payment notice are written. No money moves."
+  },
+  "timesheet_submit": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-082, R-083): the hours of a timesheet that is not our own form, as read; they count nowhere before a person confirms them."
+  },
+  "timesheet_decide": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-082): a person with the right confirms or refuses such a timesheet, on the page only."
+  },
+  "wage_outside_set": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-134): the answer to the question whether a wage of the year was paid outside the system."
+  },
+  "cost_item_enter": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-084, R-085): a cost that is not among the invoices, with who paid it; it counts nowhere before its review."
+  },
+  "cost_item_review": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-084): a person with the right accepts or rejects such a cost, on the page only."
   }
  },
  "worker_routes": {
@@ -1907,19 +1931,23 @@
   },
   "costs_view.js": {
    "imports": [
-    "./invoice_view.js: LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, original, select, text",
+    "./invoice_view.js: LEDGER, MILEAGE, PROBLEM, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text",
     "./look.js: icon, when, words",
+    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./review_view.js: driveLink",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearFields, yearName, yearOf"
    ],
    "literals": [
     "'https://'",
     "`/confirm/`",
+    "`/costs#items\">`",
+    "`/costs?original=`",
     "`/invoices?side=EXPENSE#problems\">Open questions are answered on the page Invoices</a></p>`"
    ],
    "names": {
     "export": 6,
-    "import": 4
+    "import": 6
    },
    "outbound": [],
    "path_reads": []
@@ -2542,11 +2570,13 @@
   },
   "payroll_view.js": {
    "imports": [
+    "./files_view.js: driveFile, openLink",
     "./look.js: icon, unknown, when, words",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearName"
    ],
    "literals": [
+    "`/`",
     "`/`",
     "`/`",
     "`/`",
@@ -2556,7 +2586,7 @@
    ],
    "names": {
     "export": 6,
-    "import": 3
+    "import": 4
    },
    "outbound": [],
    "path_reads": []
@@ -2980,7 +3010,7 @@
     "fetchImpl": 2,
     "import": 38,
     "pathname": 2,
-    "searchParams": 8,
+    "searchParams": 9,
     "trace": 2
    },
    "outbound": [],
