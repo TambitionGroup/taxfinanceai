@@ -175,13 +175,13 @@ export async function recPost(action, form, cid, { call }) {
     const r = await call('ledger_account_link', { company_id: cid, account_id: get(form, 'account_id'), ...(ledger ? { ledger_account: ledger } : {}) });
     return r.ok ? { view, ok: true, text: ledger ? 'The account of the ledger is saved.' : 'The bank account has no account in the ledger any more.' } : no(r);
   }
+  if (action !== 'reconcile' && action !== 'explain') return null;
   const year = yearOf(form);
   if (!year.fiscal_year) return no({ code: 'E-OUTPUT-YEAR' });
   if (action === 'reconcile') {
     const r = await call('reconcile_year', { company_id: cid, ...year });
     return r.ok ? { view, ok: true, text: r.open_differences === 1 ? 'The year is reconciled: 1 difference.' : `The year is reconciled: ${r.open_differences} differences.` } : no(r);
   }
-  if (action !== 'explain') return null;
   const keys = form.getAll('key').map(String).filter((k) => k && k.length <= 120).slice(0, 200);
   if (!keys.length) return no({ code: 'E-INPUT', field: 'keys' });
   const how = get(form, 'do');

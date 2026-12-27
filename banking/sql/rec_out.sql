@@ -115,7 +115,7 @@ BEGIN
                  FROM (SELECT * FROM public.tfai_rec_run x WHERE x.company_id = p_company AND x.period_id = per.id ORDER BY x.seq DESC LIMIT 24) q),
       'accounts', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('account_id', k.account_id, 'name', k.name, 'kind', k.kind, 'currency', k.currency, 'ledger', k.ledger, 'linked', k.linked, 'own', CASE WHEN k.chart_id IS NOT NULL THEN true END)) ORDER BY k.kind, k.name, k.account_id), '[]'::jsonb) FROM public.tfai_rec_link(p_company) k),
       'choices', CASE WHEN NOT v_client THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('account', q.account, 'name', q.name) ORDER BY q.role <> 'BANK', q.account), '[]'::jsonb) FROM (SELECT * FROM public.tfai_rec_accounts(p_company) o ORDER BY o.role <> 'BANK', o.account LIMIT 400) q) END,
-      'entries', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'no', n.no, 'day', a.entry_date, 'text', a.description, 'amount', a.amount_minor) ORDER BY n.no), '[]'::jsonb) FROM public.tfai_adjustment_numbers(p_company, per.id) n JOIN public.tfai_cpa_adjustment a ON a.company_id = p_company AND a.id = n.id
+      'entries', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'no', n.no, 'day', a.entry_date, 'text', a.description, 'amount', coalesce(a.amount_minor, (SELECT sum((l ->> 'debit_minor')::bigint) FROM jsonb_array_elements(a.lines) l))) ORDER BY n.no), '[]'::jsonb) FROM public.tfai_adjustment_numbers(p_company, per.id) n JOIN public.tfai_cpa_adjustment a ON a.company_id = p_company AND a.id = n.id
                    WHERE a.kind = 'BOOK' AND public.tfai_cpa_adjustment_state_of(a) NOT IN ('WITHDRAWN', 'REQUEST_CANCELLED'))));
 END
 $fn$;
