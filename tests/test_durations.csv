@@ -155,5 +155,6 @@ tests/test_wui_overview.py,4.8
 tests/test_wui_setup.py,6.2
 tests/test_exchange_rates.py,75.0
 tests/test_invoice_review.py,90.0
+tests/test_statement_batch.py,120.0
 tests/test_year_import.py,120.0
 tests/test_step4_pages.py,8.0

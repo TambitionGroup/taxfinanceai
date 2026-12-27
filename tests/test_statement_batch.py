@@ -64,7 +64,7 @@ def batch(tmp_path_factory, bootstrapped):
     w["first"] = str(inst.sql("SELECT source_id FROM tfai_statement WHERE id = %s", [w["chq"][0]])[0][0])
     inst.sql("INSERT INTO tfai_inbox_file (company_id, file_id, revision, name, folder, state, first_seen, last_seen) VALUES (%s, 'SyntheticFile2', 'r1', 'january (1).csv', '20-Bank-Statement', 'ACCEPTED', now(), now())", [bk.cid])
     inst.sql("INSERT INTO tfai_intake_receipt (id, company_id, inbox_file_id, inbox_revision, kind, outcome, related_source_id, sha256, verifier_kind, verifier_version, agent_id, recorded_at) "
-             "SELECT %s, %s, 'SyntheticFile2', 'r1', 'FILE', 'DUPLICATE', s.id, s.sha256, 'APPS_SCRIPT', 'synthetic', %s, now() FROM tfai_source_record s WHERE s.id = %s", [str(uuid.uuid4()), bk.cid, str(uuid.uuid4()), w["first"]])
+             "SELECT %s, %s, 'SyntheticFile2', 'r1', 'FILE', 'DUPLICATE', s.id, s.blob_sha256, 'APPS_SCRIPT', 'synthetic', %s, now() FROM tfai_source_record s WHERE s.id = %s", [str(uuid.uuid4()), bk.cid, str(uuid.uuid4()), w["first"]])
     # the ledger has the first two payments; an invoice of 10.00 is there for the second one
     w["snap"] = bk.snapshot(ledger_rows([("2026-01-05", "-20.00", "Paper"), ("2026-01-20", "-10.00", "Shop")]))
     inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic rules", rules={"tolerances": {}, "ledger_accounts": {bk.acct: CHQ}, "fx_rates": []})
@@ -197,6 +197,7 @@ def test_a_person_says_what_many_lines_are_for_and_the_press_confirms_them(batch
 # R-197 (11.19)
 def test_a_client_says_what_a_line_is_for_and_confirms_nothing(cw, client):  # noqa: F811
     a, inst = cw["cos"]["A"], cw["inst"]
+    inst.settle(a["owner"], "profile_set", company_id=a["cid"], fiscal_year_end="05-31", fiscal_period_start="2026-06-01", functional_currency="CAD")
     bk = SimpleNamespace(i=inst, cid=a["cid"], owner=a["owner"], usr=a["owner"], smap=inst.ok(a["owner"], "mapping_create", company_id=a["cid"], kind="STATEMENT", spec=BANK_MAP)["mapping_id"])
     acct = new_account(bk, "6677", name="Client account")
     _, st = csv_import(bk, acct, "2026-08-01", "2026-08-31", [("2026-08-04", "SYNTHETIC A", "-1.00"), ("2026-08-05", "SYNTHETIC B", "-2.00")], "10.00", "7.00")

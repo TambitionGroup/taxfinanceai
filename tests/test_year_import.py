@@ -505,4 +505,4 @@ def test_the_release_goes_back_and_forward_and_keeps_the_answers_of_a_person(tmp
     # the answer of a person does
     inst.sql("INSERT INTO tfai_early_row (company_id, entry_date, account, description, debit_minor, credit_minor, nth, answer, answered_by_id, answered_at) VALUES (%s, '2025-05-20', 'Synthetic', 'Synthetic', 100, 0, 1, 'YEAR', %s, now())", [co["cid"], co["owner"]["id"]])
     p = inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review", check=False)
-    assert p.returncode != 0 and "E-WAVE-HISTORY" in p.stdout + p.stderr and _head(inst) == 70
+    assert p.returncode != 0 and "E-WAVE-HISTORY" in p.stdout + p.stderr and _head(inst) == 69, "the migration after it went back, this one stays"
