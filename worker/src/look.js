@@ -4,7 +4,7 @@
 // user picks one in the menu. Also the words, amounts and times a user reads instead of codes, minor units and UTC. No
 // company data is in the assets. Every text and ground pair of every look is at least 4.5 to 1 (worker/test/look.test.mjs).
 import { FONTS } from './fonts.js';
-import { KAI, KAI_CHARS, KAI_RANGE } from './kai_fonts.js';
+import { KAI, KAIT_CHARS, KAI_CHARS, KAI_RANGE } from './kai_fonts.js';
 import { PICTURES } from './pictures.js';
 import { TOWN } from './town_pictures.js';
 import { LANGS } from './lang.js';
@@ -189,11 +189,13 @@ const sheet = (root, more) => `
 @font-face{font-family:"Source Sans 3";font-weight:600;font-display:swap;src:url(/app/assets/sans-600.woff2) format("woff2")}
 @font-face{font-family:"LXGW WenKai";font-weight:400;font-display:swap;src:url(/app/assets/kai-400.woff2?v=${KAI_CHARS.length}) format("woff2");unicode-range:${KAI_RANGE}}
 @font-face{font-family:"LXGW WenKai";font-weight:500 700;font-display:swap;src:url(/app/assets/kai-500.woff2?v=${KAI_CHARS.length}) format("woff2");unicode-range:${KAI_RANGE}}
+@font-face{font-family:"LXGW WenKai T";font-weight:400;font-display:swap;src:url(/app/assets/kait-400.woff2?v=${KAIT_CHARS.length}) format("woff2");unicode-range:${KAI_RANGE}}
+@font-face{font-family:"LXGW WenKai T";font-weight:500 700;font-display:swap;src:url(/app/assets/kait-500.woff2?v=${KAIT_CHARS.length}) format("woff2");unicode-range:${KAI_RANGE}}
 @view-transition{navigation:auto}
 ${root}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Source Sans 3","LXGW WenKai","Kaiti SC","KaiTi",system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums}
+body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Source Sans 3","LXGW WenKai","LXGW WenKai T","Kaiti SC","KaiTi",system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums}
 .shell{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:100vh}
 .side{background:var(--deep);border-right:1px solid var(--rule);padding:18px 0;display:flex;flex-direction:column}
 .side .in{position:static}
@@ -202,7 +204,7 @@ body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Sour
 .langs button:hover{color:var(--text);background:var(--raise)}.langs button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--gold)}.langs .i{color:var(--link);margin-right:4px}
 .plain .langs{padding:0 0 22px;margin-left:-4px}
 .tabs{display:none}
-.brand{display:flex;gap:9px;align-items:center;padding:0 18px;font:500 23px/1.1 "EB Garamond","LXGW WenKai","Kaiti SC","KaiTi",Georgia,serif;color:var(--link);text-decoration:none}
+.brand{display:flex;gap:9px;align-items:center;padding:0 18px;font:500 23px/1.1 "EB Garamond","LXGW WenKai","LXGW WenKai T","Kaiti SC","KaiTi",Georgia,serif;color:var(--link);text-decoration:none}
 .co{padding:5px 18px 12px;color:var(--soft);overflow-wrap:anywhere}
 .co small{color:var(--soft)}details.co{margin:0}details.co summary{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;margin:0 -8px;border:1px solid var(--rule);border-radius:4px;color:var(--text);list-style:none}details.co summary::-webkit-details-marker{display:none}
 details.co summary::after{content:"";flex:none;width:7px;height:7px;margin:5px 2px 0 auto;border:solid var(--link);border-width:0 2px 2px 0;transform:rotate(45deg)}details.co summary:hover{background:var(--raise)}details.co[open] summary::after{transform:translateY(4px) rotate(225deg)}
@@ -279,9 +281,9 @@ ul.gone{list-style:none;padding:0;margin:4px 0 12px}ul.gone li{display:flex;flex
 .uploads{list-style:none;margin:8px 0 0;padding:0}.uploads li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.uploads li.ok{color:var(--text)}.uploads li.bad{color:var(--rose)}.uploads progress{flex:1 1 120px;max-width:220px;height:8px;accent-color:var(--gold)}
 i.got,i.gone,i.later,i.twice{display:inline-block;width:14px;height:14px;border-radius:2px;vertical-align:-3px;border:1px solid var(--act);background:var(--act)}
 i.twice{border-color:var(--gold);background:var(--gold)}i.gone{border:2px solid var(--rose);background:none}i.later{border:1px dashed var(--edge);background:none}
-.key{color:var(--soft);font-size:13px}.key i:not(:first-child){margin-left:12px}:lang(zh-Hans) .key i{margin-right:5px}
+.key{color:var(--soft);font-size:13px}.key i:not(:first-child){margin-left:12px}:lang(zh) .key i{margin-right:5px}
 .plain main{max-width:640px;margin:8vh auto 0;padding:32px;background:none}
-h1,h2,h3{font-family:"EB Garamond","LXGW WenKai","Kaiti SC","KaiTi",Georgia,serif;font-weight:500;line-height:1.15;text-wrap:balance}
+h1,h2,h3{font-family:"EB Garamond","LXGW WenKai","LXGW WenKai T","Kaiti SC","KaiTi",Georgia,serif;font-weight:500;line-height:1.15;text-wrap:balance}
 h1{font-size:36px;margin:0 0 10px}
 h2{font-size:24px;margin:24px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--rule)}
 h3{font-size:19px;margin:16px 0 6px;color:var(--text)}
@@ -292,10 +294,10 @@ a:hover{color:var(--text)}
 ul{margin:6px 0;padding-left:20px}
 code,pre{font-family:ui-monospace,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
 pre{white-space:pre-wrap;background:var(--deep);border:1px solid var(--rule);border-radius:3px;padding:8px 10px;max-height:320px;overflow:auto}
-small,.hint{color:var(--soft);font-size:13px}label small{white-space:nowrap}:lang(zh-Hans) :is(label,.year td) small{margin-left:4px}
+small,.hint{color:var(--soft);font-size:13px}label small{white-space:nowrap}:lang(zh) :is(label,.year td) small{margin-left:4px}
 .i{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px}
 :focus-visible{outline:2px solid var(--text);outline-offset:2px}
-button,.button{display:inline-flex;gap:8px;align-items:center;min-height:36px;padding:6px 15px;border:1px solid var(--act);border-radius:4px;background:var(--act);color:#fff;font:600 15px/1.2 "Source Sans 3","LXGW WenKai","Kaiti SC","KaiTi",system-ui,sans-serif;text-decoration:none;cursor:pointer}
+button,.button{display:inline-flex;gap:8px;align-items:center;min-height:36px;padding:6px 15px;border:1px solid var(--act);border-radius:4px;background:var(--act);color:#fff;font:600 15px/1.2 "Source Sans 3","LXGW WenKai","LXGW WenKai T","Kaiti SC","KaiTi",system-ui,sans-serif;text-decoration:none;cursor:pointer}
 button:hover,.button:hover{background:var(--act2);border-color:var(--link);color:#fff}
 button.quiet,.button.quiet{border-color:var(--link);background:var(--deep);color:var(--text)}
 button.quiet:hover,.button.quiet:hover{background:var(--raise);color:var(--text)}
@@ -335,7 +337,7 @@ ol{margin:6px 0;padding-left:22px}li{margin:2px 0}
 table{border-collapse:collapse;width:100%}
 th,td{padding:5px 11px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
 tr:first-child>th{border-top:0;word-break:keep-all;color:var(--soft);font-weight:600;border-bottom:1px solid var(--rule)}
-tr>th[colspan]{color:var(--text);font:500 18px "EB Garamond","LXGW WenKai","Kaiti SC","KaiTi",Georgia,serif}
+tr>th[colspan]{color:var(--text);font:500 18px "EB Garamond","LXGW WenKai","LXGW WenKai T","Kaiti SC","KaiTi",Georgia,serif}
 td.num,th.num{text-align:right;white-space:nowrap}
 .total td{border-top:1px solid var(--text);border-bottom:3px double var(--text);font-weight:600}
 dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 16px;margin:6px 0}
@@ -389,7 +391,7 @@ const SHEETS = Object.fromEntries(Object.entries(LOOKS).map(([k, t]) => [k, shee
 const sheetPath = (look) => `/app/assets/look${look === '1' ? '' : `-${look}`}.css`;
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-export const LOOK_ASSET = new RegExp('^/app/assets/(?:look(?:-([23]))?\\.css|engraving(-2)?\\.svg|(garamond-500|sans-400|sans-600|kai-400|kai-500)\\.woff2|'
+export const LOOK_ASSET = new RegExp('^/app/assets/(?:look(?:-([23]))?\\.css|engraving(-2)?\\.svg|(garamond-500|sans-400|sans-600|kai-400|kai-500|kait-400|kait-500)\\.woff2|'
   + '(temple|tabernacle|sermon|plains|cumorah|town|street|lake|harvest|bridge)\\.webp)$');
 export function lookAsset(path) {
   const m = path.match(LOOK_ASSET);
@@ -426,7 +428,7 @@ const head = (title, look, lang) => `<!doctype html><html lang="${LANGS[lang][1]
   + '<link rel="apple-touch-icon" href="/app/assets/apple-touch-icon.png"><meta name="theme-color" content="#062c44"></head>';
 const wrap = (body) => body.replace(/<table/g, '<div class="tw"><table').replace(/<\/table>/g, '</table></div>');
 
-// The two language buttons (OD-072, OD-110), each in its own language, on every page, signed in or not
+// The three language buttons (OD-072, OD-110), each in its own language, on every page, signed in or not
 const langsMenu = (ctx, lang) => (!ctx.here ? '' : `<form method="post" class="langs" action="/app/language?back=${e(encodeURIComponent(ctx.here))}" aria-label="Language">${icon('lang')}`
   + `${Object.entries(LANGS).map(([k, [name, code]]) => `<button name="lang" value="${k}" lang="${code}" aria-pressed="${k === lang}" translate="no">${name}</button>`).join('')}</form>`);
 

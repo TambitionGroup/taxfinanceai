@@ -1,17 +1,19 @@
-// The language of the web views (OD-072, OD-077): English or Simplified Chinese, one at a time. Every page is built in
+// The language of the web views (OD-072, OD-077): English, Simplified or Traditional Chinese, one at a time. Every page is built in
 // English; when the user chose Chinese, the finished page is translated once, here, on its way out, from the dictionary
-// zh.js. Only whole texts of the dictionary change: a text node, or a title, aria-label or placeholder attribute. Data
+// zh.js; zht.js holds the Traditional text of each Simplified one. Only whole texts of the dictionary change: a text node, or a title, aria-label or placeholder attribute. Data
 // (names, documents, amounts, codes) has no entry and stays as it is; an element marked translate="no" is never read.
 // A translated text is escaped again, so a dictionary entry can never add markup. Data in the database, tool names and
 // logs stay English (OD-072).
 import { ZH, ZH_FORMS } from './zh.js';
+import { ZHT } from './zht.js';
 import { escapeHtml } from './util.js';
 
-export const LANGS = { en: ['English', 'en'], zh: ['中文', 'zh-Hans'] };
+export const LANGS = { en: ['English', 'en'], zh: ['简体', 'zh-Hans'], zht: ['繁體', 'zh-Hant'] };
 // The user's choice; without one, the first language the browser asks for
 export function langOf(choice, accept) {
   if (Object.hasOwn(LANGS, String(choice ?? ''))) return String(choice);
-  return /^\s*zh\b/i.test(String(accept ?? '')) ? 'zh' : 'en';
+  const first = String(accept ?? '').match(/^\s*zh\b(?:-([a-z]+))?/i);
+  return !first ? 'en' : /^(?:hant|tw|hk|mo)$/i.test(first[1] ?? '') ? 'zht' : 'zh';
 }
 
 // One text through a dictionary. A key is a whole text with holes: {v1} any data, {n1} a number, {d1} a date or time and
@@ -57,9 +59,13 @@ export function makeTranslator(entries) {
   return (t) => text(t, 0);
 }
 
-const TRANSLATE = makeTranslator(ZH);
+// the same dictionary in Traditional Chinese; a text that reads the same in both stands only once
+const traditional = (entries) => Object.fromEntries(Object.entries(entries).map(([en, zh]) => [en, ZHT[zh] ?? zh]));
+const made = {};
+const TRANSLATE = (t, lang) => (made[lang] ??= makeTranslator(lang === 'zht' ? traditional(ZH) : ZH))(t);
+const CHINESE = new Set(['zh', 'zht']);
 // one text that is not part of a page (a reminder, a notification)
-export const textIn = (t, lang) => (lang === 'zh' ? TRANSLATE(t) ?? t : t);
+export const textIn = (t, lang) => (CHINESE.has(lang) ? TRANSLATE(t, lang) ?? t : t);
 const ENTITY = { '&rsaquo;': '\u203a', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 const VOID = new Set(['area', 'base', 'br', 'col', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
 const RAW = new Set(['script', 'style', 'code', 'pre']);
@@ -69,7 +75,7 @@ const RAW = new Set(['script', 'style', 'code', 'pre']);
 const INSTEAD = { 'Put them into the Inbox folder of this company in Google Drive. Then press the button to read the Inbox again.': 'Upload them on the page Inbox.', 'Put them into the Inbox folder of this company in Google Drive.': 'Upload them on the page Inbox.', 'Put it into the Inbox folder of this company in Google Drive.': 'Upload it on the page Inbox.',
   'open it in Google Drive': 'open it', 'in Google Drive': 'in a window of its own', 'Open the original in Google Drive': 'Open the original', 'Open the Processed copy in Google Drive': 'Open the Processed copy' };
 export const storeLabels = () => Object.values(INSTEAD);
-const STORAGE = { en: [/Google Drive/g, "the platform's storage"], zh: [/ ?Google Drive ?/g, '平台存储'] };
+const STORAGE = { en: [/Google Drive/g, "the platform's storage"], zh: [/ ?Google Drive ?/g, '平台存储'], zht: [/ ?Google Drive ?/g, '平台儲存空間'] };
 const swapped = (text, lang) => text.replace(...STORAGE[lang]);
 
 // One escaped text of the page in Chinese, escaped; unchanged without an entry
@@ -78,18 +84,18 @@ function one(raw, lang, stored) {
   if (!m[2]) return raw;
   if (stored) {
     const t = INSTEAD[m[2]] ?? m[2];
-    if (lang !== 'zh') return m[1] + swapped(t, 'en') + m[3];
-    return swapped(one(t), 'zh');
+    if (!CHINESE.has(lang)) return m[1] + swapped(t, 'en') + m[3];
+    return swapped(one(t, lang), lang);
   }
   const plain = m[2].replace(/&(?:amp|lt|gt|quot|#39|rsaquo);/g, (x) => ENTITY[x]).replace(/\s+/g, ' ');
-  const zh = TRANSLATE(plain);
+  const zh = TRANSLATE(plain, lang);
   // Chinese sentences stand without a space between them
   return zh === null ? raw : escapeHtml(zh);
 }
 
 // The whole page in the user's language. seen(text) is told each text that has no entry (the tests list them).
 export function localize(html, lang, seen, stored = false) {
-  if (lang !== 'zh' && !stored) return html;
+  if (!CHINESE.has(lang) && !stored) return html;
   let skip = null;  // { name, depth } inside an element whose text is not read
   return html.split(/(<[^>]*>)/).map((part) => {
     if (!part) return part;
@@ -132,6 +138,6 @@ function bindFormTexts(translate) {
   });
   watch.observe(document.body, { subtree: true, childList: true, characterData: true });
 }
-export function formsScript() {
-  return `const __name = (f) => f;\n(${bindFormTexts.toString()})((${makeTranslator.toString()})(${JSON.stringify(ZH_FORMS)}));\n`;
+export function formsScript(lang = 'zh') {
+  return `const __name = (f) => f;\n(${bindFormTexts.toString()})((${makeTranslator.toString()})(${JSON.stringify(lang === 'zht' ? traditional(ZH_FORMS) : ZH_FORMS)}));\n`;
 }

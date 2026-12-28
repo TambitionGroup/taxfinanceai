@@ -71,7 +71,7 @@ const REGISTER_COOKIE = '__Host-tfai_r';
 const SESSION_SECONDS = 8 * 3600;
 // OD-083: the look the user picked, 1, 2 or 3, kept in this browser for a year; no company data and no identity
 const LOOK_COOKIE = '__Host-tfai_v';
-// OD-072, OD-110: the language the user picked, en or zh, kept the same way
+// OD-072, OD-110: the language the user picked, en, zh or zht, kept the same way
 const LANG_COOKIE = '__Host-tfai_g';
 // Owner, 2026-12-25: the AI host the CPA works with, claude or chatgpt, kept the same way
 const AI_COOKIE = '__Host-tfai_a';
@@ -340,7 +340,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const asset = lookAsset(path);
     if (asset) return asset;
     // the installed application: manifest, icons, the device's worker and the page script (no company data)
-    const own = deviceAsset(path, /^zh/i.test(url.searchParams.get('lang') ?? '') ? 'zh' : 'en');
+    const own = deviceAsset(path, langOf('', url.searchParams.get('lang')));
     if (own) return own;
   }
   if (request.method === 'GET' && path === '/app/assets/page.js') {
@@ -377,9 +377,9 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
-  if (request.method === 'GET' && (path === '/app/assets/home.js' || path === '/app/assets/zh.js')) {
+  if (request.method === 'GET' && (path === '/app/assets/home.js' || path === '/app/assets/zh.js' || path === '/app/assets/zht.js')) {
     // OD-110: the Home page's copy button, and the Chinese texts of the form messages (no company data)
-    return new Response(path === '/app/assets/home.js' ? homeScript() : formsScript(), { status: 200, headers: {
+    return new Response(path === '/app/assets/home.js' ? homeScript() : formsScript(path === '/app/assets/zht.js' ? 'zht' : 'zh'), { status: 200, headers: {
       'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
