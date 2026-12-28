@@ -29,10 +29,10 @@ BEGIN
   RETURN public.tfai_upload_finish_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
-CREATE FUNCTION public.tfai_tool_file_open(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_tool_document_open(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
   PERFORM public.tfai_require('IMPORT_SOURCES');
-  RETURN public.tfai_file_open_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
+  RETURN public.tfai_document_open_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);
 END
 $fn$;
 CREATE FUNCTION public.tfai_tool_result_release(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
@@ -76,7 +76,7 @@ $a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$'platform_access_end', 'platform_access_list') THEN$a$,
 $a$'platform_access_end', 'platform_access_list',
-                                  'platform_settings', 'platform_settings_set', 'account_limit_set', 'platform_drive_set', 'platform_drive_end', 'upload_begin', 'upload_finish', 'file_open', 'result_release') THEN$a$],
+                                  'platform_settings', 'platform_settings_set', 'account_limit_set', 'platform_drive_set', 'platform_drive_end', 'upload_begin', 'upload_finish', 'document_open', 'result_release') THEN$a$],
     ['public.tfai_client_copies(uuid)',
 $a$WHERE d.company_id = p_company AND NOT public.tfai_client_inbox_held(p_company)$a$,
 $a$WHERE d.company_id = p_company AND NOT public.tfai_is_store(p_company) AND NOT public.tfai_client_inbox_held(p_company)$a$],
@@ -189,7 +189,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_upload_type(text),
   public.tfai_upload_begin_do(uuid, bigint, jsonb),
   public.tfai_upload_finish_do(uuid, bigint, jsonb),
-  public.tfai_file_open_do(uuid, bigint, jsonb),
+  public.tfai_document_open_do(uuid, bigint, jsonb),
   public.tfai_result_release_do(uuid, bigint, jsonb),
   public.tfai_output_held(public.tfai_output),
   public.tfai_store_place(uuid),
@@ -206,7 +206,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_tool_platform_drive_end(jsonb),
   public.tfai_tool_upload_begin(jsonb),
   public.tfai_tool_upload_finish(jsonb),
-  public.tfai_tool_file_open(jsonb),
+  public.tfai_tool_document_open(jsonb),
   public.tfai_tool_result_release(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
   public.tfai_platform_settings_get_do(bigint),
@@ -216,7 +216,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_platform_drive_end_do(bigint, jsonb),
   public.tfai_upload_begin_do(uuid, bigint, jsonb),
   public.tfai_upload_finish_do(uuid, bigint, jsonb),
-  public.tfai_file_open_do(uuid, bigint, jsonb),
+  public.tfai_document_open_do(uuid, bigint, jsonb),
   public.tfai_result_release_do(uuid, bigint, jsonb),
   public.tfai_tool_platform_settings(jsonb),
   public.tfai_tool_platform_settings_set(jsonb),
@@ -225,7 +225,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_tool_platform_drive_end(jsonb),
   public.tfai_tool_upload_begin(jsonb),
   public.tfai_tool_upload_finish(jsonb),
-  public.tfai_tool_file_open(jsonb),
+  public.tfai_tool_document_open(jsonb),
   public.tfai_tool_result_release(jsonb) TO tfai_app;
 GRANT EXECUTE ON FUNCTION public.tfai_store_step(jsonb, text, jsonb) TO tfai_bk_owner;
 RESET ROLE;
@@ -255,14 +255,14 @@ VALUES ('platform_settings', 'tfai_tool_platform_settings', false, 'DENY_PLATFOR
        ('platform_drive_end', 'tfai_tool_platform_drive_end', false, 'DENY_PLATFORM_DRIVE_END', NULL, NULL, false, NULL, false, false, '{purpose}', '{}', 'NO', 'ADMINISTRATOR',
         'End the connection to the Drive of the platform or to the account of the copies, by the administrator in the web app only. Files stay; uploading and opening them stop.'),
        ('upload_begin', 'tfai_tool_upload_begin', true, 'DENY_UPLOAD', NULL, NULL, false, 'IMPORT_SOURCES', false, false, '{year,kind,name,size,sha256}', '{"year": {"type": "integer"}, "size": {"type": "integer"}}', 'WRITE', 'ANY',
-        'Announce a file that a person uploads in the web app: fiscal year, kind of document, name, size and SHA-256. Type, size, storage and a file that is there already are checked before anything is sent.'),
+        'Announce a document that a person uploads in the web app: fiscal year, kind of document, name, size and SHA-256. Type, size, storage and a document that is there already are checked before any of its content is taken.'),
        ('upload_finish', 'tfai_tool_upload_finish', true, 'DENY_UPLOAD', NULL, NULL, false, 'IMPORT_SOURCES', false, false, '{upload_id}', '{}', 'WRITE', 'ANY',
         'What became of an upload of the web app: received, refused with its reason, or still open.'),
-       ('file_open', 'tfai_tool_file_open', true, 'DENY_FILE_OPEN', NULL, NULL, false, 'IMPORT_SOURCES', false, false, '{file_id}', '{}', 'WRITE', 'ANY',
-        'Open one file of the company in the web app. A file of another company and a number that does not exist get the same answer.'),
+       ('document_open', 'tfai_tool_document_open', true, 'DENY_FILE_OPEN', NULL, NULL, false, 'IMPORT_SOURCES', false, false, '{file_id}', '{}', 'WRITE', 'ANY',
+        'Open one document of the company in the web app. A document of another company and a number that does not exist get the same answer.'),
        ('result_release', 'tfai_tool_result_release', true, 'DENY_RESULT_RELEASE', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{output_ids}', '{"output_ids": {"type": "array"}}', 'NO', 'HOLDER',
         'Release papers, letters and drafts for the client of the company, in the web app only: output_ids. The client sees and downloads exactly these versions; a later version is released again.');
-UPDATE public.tfai_tool SET while_suspended = true WHERE name IN ('file_open');
+UPDATE public.tfai_tool SET while_suspended = true WHERE name IN ('document_open');
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 80;
 UPDATE public.tfai_instance SET schema_head = 80;

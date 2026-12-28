@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "urn:taxfinanceai:tool:file_open",
- "title": "file_open",
+ "$id": "urn:taxfinanceai:tool:document_open",
+ "title": "document_open",
  "description": "Open one file of the company in the web app. A file of another company and a number that does not exist get the same answer.",
  "x-read-only": false,
  "type": "object",

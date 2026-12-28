@@ -1131,13 +1131,17 @@
    "effect": "RECORD",
    "note": "TFAI-DEC-NEXT-006: what became of an upload of the same person (web app only)"
   },
-  "file_open": {
+  "document_open": {
    "effect": "EXPORT_TO_USER",
    "note": "TFAI-DEC-NEXT-006: a ticket for one minute with which the Worker hands one file of the company to the person who asked (web app only)"
   },
   "result_release": {
    "effect": "DECISION",
    "note": "TFAI-DEC-NEXT-006: the CPA releases versions of papers, letters and drafts for the client of the company (web app only)"
+  },
+  "file_open": {
+   "effect": "EXPORT_TO_USER",
+   "note": "TFAI-DEC-NEXT-006: a ticket for one minute with which the Worker hands one file of the company to the person who asked (web app only)"
   }
  },
  "worker_routes": {

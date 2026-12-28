@@ -88,7 +88,7 @@ export function createWorker(deps = {}) {
   let storeAt = 0;
   const storeOf = (ownEnv, ctx) => {
     const store = platformStore({ query: makeBackupQuery(ownEnv), binding: bindingOf(ownEnv), env: ownEnv, fetchImpl, wait: deps.wait });
-    const later = (p) => { if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(p); return p; };
+    const later = (run) => { const p = run.then((r) => r ?? 'NOTHING'); if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(p); return p; };
     return { ...store, soon: () => later(store.run()), wanted: () => {
       if (now() - storeAt < STORE_EVERY_MS) return undefined;
       storeAt = now();

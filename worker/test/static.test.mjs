@@ -1,6 +1,6 @@
 // W-11: the Worker sources make no outbound request other than the Google token exchange; the database
 // driver is the Neon client. No secret is committed in wrangler.toml. H-2 §1, §12: no object store, no
-// Google Drive API and no Drive credential in the Worker.
+// Google Drive API and no Drive credential outside drive.js, store.js and seal.js (the Drive of the platform, step 6).
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -34,21 +34,23 @@ test('wrangler.toml holds no secret values', () => {
     assert.doesNotMatch(t, new RegExp(`^\\s*${k}\\s*=`, 'm'), k);
   }
 });
-test('H-2 §12: no R2 binding, R2 secret, presigning library or Drive API anywhere in the Worker', () => {
+test('H-2 §12: no R2 binding, R2 secret or presigning library anywhere in the Worker; the Drive of the platform (OD-168) is reached by drive.js alone, with the narrow permission', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
   assert.doesNotMatch(t, /r2_buckets|R2_|BLOBS|TICKET_SECRET/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(!('aws4fetch' in (pkg.dependencies ?? {})));
   for (const f of readdirSync(dir)) {
     const src = readFileSync(new URL(f, dir), 'utf8');
-    assert.doesNotMatch(src, /aws4fetch|BLOBS|R2_|googleapis\.com\/drive|drive\.readonly|drive\.file/, f);
+    assert.doesNotMatch(src, /aws4fetch|BLOBS|R2_|drive\.readonly|auth\/drive(?!\.file')/, f);
+    if (f !== 'drive.js') assert.doesNotMatch(src, /googleapis\.com\/(auth\/)?drive|drive\.file/, f);
   }
 });
 test('WP-14 FU-40: the key of the employee numbers is named in sin.js alone; app.js gets the encrypting half, backup.js the other', () => {
   const of = (re) => readdirSync(dir).filter((f) => re.test(readFileSync(new URL(f, dir), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '$1')));
   assert.deepEqual(of(/'SIN_KEY'/), ['sin.js']);
   assert.deepEqual(of(/\bsealer\b/), ['app.js', 'sin.js']);
-  assert.deepEqual(of(/\bopenSins\b/), ['backup.js', 'sin.js']);
+  assert.deepEqual(of(/\bopenSins\b/), ['backup.js', 'sin.js', 'store.js']);  // store.js writes the pay slips of a company whose files lie in the Drive of the platform
+  assert.doesNotMatch(readFileSync(new URL('web.js', dir), 'utf8'), /openSins|STORE_KEY|platformStore/);
 });
 test('WP-11 FU-63: the token of Todoist is read in app.js alone, taken from every handler, and used in todoist.js alone', () => {
   const src = (f) => readFileSync(new URL(f, dir), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '$1');
@@ -84,7 +86,7 @@ test('WP-09a BDR §2: only the backup module names the backup login secret, and 
   const route = app.indexOf("path.startsWith('/agent/v1/')");
   const strip = app.indexOf('const env = withoutBackupSecret(workerEnv);');
   assert.ok(route > 0 && strip > route, 'agent route first, then the stripped environment');
-  assert.equal(app.match(/workerEnv/g).length, 16, 'workerEnv is used only by the origin, the agent route, the strip, the rates of the Bank of Canada, the waker, the public half of the key of the notifications, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11)');
+  assert.equal(app.match(/workerEnv/g).length, 19, 'workerEnv is used only by the origin, the agent route, the strip, the rates of the Bank of Canada, the waker, the public half of the key of the notifications, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11), the storage of the platform (step 6: for the pages, for sealing a permission, for the timer)');
   assert.equal(app.match(/calendar\(workerEnv\)/g).length, 2);
   assert.equal(app.match(/seal: sealer\(workerEnv\)/g).length, 1);
   // WP-02 (FU-2 step 1): the handlers receive the waker, a function; the backup login stays inside it, where it reaches

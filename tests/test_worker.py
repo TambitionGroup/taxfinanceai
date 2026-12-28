@@ -96,7 +96,8 @@ def binding():
 def run_node(env, *files):
     res = subprocess.run(["node", "--import", "./test/register.mjs", "--test", "--test-reporter=spec", *files],
                          cwd=WORKER, env=env, capture_output=True, text=True, timeout=240)
-    assert res.returncode == 0, res.stdout[-6000:] + res.stderr[-3000:]
+    # what failed and why stands under "failing tests"; the page texts in it can be long
+    assert res.returncode == 0, res.stdout[res.stdout.rfind("failing tests:"):][:16000] + res.stderr[-3000:]
     return res.stdout
 
 

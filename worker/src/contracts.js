@@ -54,7 +54,7 @@ export const TYPES = {
   extraction_submit: { classification: 'object', limitations: 'array', object_version: 'integer', table: 'object', task_version: 'integer', values: 'array' },
   extraction_verify: { object_version: 'integer', task_version: 'integer', values: 'array' },
   figure_attest: { object_version: 'integer', task_version: 'integer', value_minor: 'integer' },
-  file_open: { object_version: 'integer', task_version: 'integer' },
+  document_open: { object_version: 'integer', task_version: 'integer' },
   fiscal_period_list: { include_withdrawn: 'boolean', waiting: 'boolean' },
   full_export: { object_version: 'integer', task_version: 'integer' },
   fx_rate_list: { fiscal_year: 'integer' },

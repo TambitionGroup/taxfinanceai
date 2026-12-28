@@ -219,12 +219,12 @@ def test_the_only_scheduled_jobs_are_the_k4_backup_triggers_the_one_off_intake_r
         ".timeBased().after(TFAI_IN.AFTER_MS)", ".timeBased().after(TFAI_IN.AFTER_MS)",
         ".timeBased().after(seconds * 1000)"]  # TFAI-DEC-R1C-001: one run a few minutes later, for the reminder to a client
     toml = (ROOT / "worker" / "wrangler.toml").read_text(encoding="utf-8")
-    # WP-11 (FU-61): one timer of the Worker: the exchange rates (next version, step 4), and once a day these three calls and no other; none of them removes anything
+    # WP-11 (FU-61): one timer of the Worker: the exchange rates (next version, step 4), and the jobs of the platform's storage (step 6; what it moves to the trash was put there by a person's own command), and once a day these three calls and no other; none of them removes anything
     assert re.findall(r"^crons\s*=.*$", toml, re.M) == ['crons = ["0 1,4,10,22 * * *"]']
     handlers = {f.name: re.findall(r"\bscheduled\s*[(:]", f.read_text(encoding="utf-8")) for f in (ROOT / "worker" / "src").glob("*.js")}
     assert {k: len(v) for k, v in handlers.items() if v} == {"app.js": 1}
     body = re.search(r"async scheduled\(event, workerEnv, ctx\) \{(.*?)\n    \},", (ROOT / "worker" / "src" / "app.js").read_text(encoding="utf-8"), re.S)[1]
-    assert re.findall(r"await ([^;]+);", body) == ["rates(workerEnv, ctx)", "job.tick()", "job.sync('DAILY')", "waker(workerEnv, ctx, workerEnv.PUBLIC_ORIGIN).desk()"]
+    assert re.findall(r"await ([^;]+);", body) == ["rates(workerEnv, ctx)", "storeOf(workerEnv, ctx).run({ check: daily })", "job.tick()", "job.sync('DAILY')", "waker(workerEnv, ctx, workerEnv.PUBLIC_ORIGIN).desk()"]
     sent = re.findall(r"jsonb_build_object\('type', '([a-z_]+)'", (ROOT / "banking" / "sql" / "calendar_run.sql").read_text(encoding="utf-8"))
     assert set(sent) == {"project_add", "section_add", "item_add", "item_update", "item_close", "item_uncomplete", "note_add"}
     assert "plan.commands" in (worker := (ROOT / "worker" / "src" / "todoist.js").read_text(encoding="utf-8")) and "type:" not in worker  # it sends the plan only

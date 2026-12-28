@@ -597,7 +597,7 @@ describe('H-2 §13 web approval application', () => {
   });
   test('OPS-013: the link to the Daily Log comes from the installation, and only a link to a Google Doc is shown', async () => {
     const page = (c) => req('/app/status', { headers: c ? { cookie: c } : {} });
-    assert.match(await (await page()).text(), /href="\/app\/signin"/, 'signed out: the sign-in page only');
+    assert.match(await (await page()).text(), /href="\/app\/signin\?to=%2Fapp%2Fstatus"/, 'signed out: the sign-in page only; it leads back to this address (R-224)');
     const id = 'S'.repeat(44);  // synthetic Doc identifier
     const docLink = `https://docs.google.com/document/d/${id}/edit`;
     const saved = env.DAILY_LOG_URL;
@@ -790,7 +790,7 @@ describe('UL-023 arguments sent as JSON text', () => {
     const typed = (await rpc(owner, 'tools/list', {})).body.result.tools
       .map((t) => ({ ...t, kinds: Object.entries(t.inputSchema.properties).filter(([k, p]) => p.type !== 'string' && !['task_version', 'object_version'].includes(k)) }))
       .filter((t) => t.kinds.length);
-    assert.equal(typed.length, 112);
+    assert.equal(typed.length, 116);
     const sample = { array: [], object: {}, integer: 1, boolean: true };
     for (const t of typed) {
       const args = Object.fromEntries(t.kinds.map(([k, p]) => [k, sample[p.type]]));

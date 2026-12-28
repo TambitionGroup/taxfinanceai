@@ -278,7 +278,8 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!r.ok) return html('Unavailable', '<p>TaxFinanceAI is being updated. Try again later.</p>', 503);
     const out = to(g.url, { 'set-cookie': `${LOGIN_COOKIE}=${browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` });
     const next = url.searchParams.get('to') ?? '';
-    out.headers.append('set-cookie', BACK.test(next) && next !== '/app/' ? `${NEXT_COOKIE}=${encodeURIComponent(next)}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` : clearNext);
+    if (BACK.test(next) && next !== '/app/') out.headers.append('set-cookie', `${NEXT_COOKIE}=${encodeURIComponent(next)}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600`);
+    else if (cookieOf(request, NEXT_COOKIE)) out.headers.append('set-cookie', clearNext);
     return out;
   }
   if (request.method === 'GET' && path === '/app/callback') {
@@ -563,7 +564,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const none = (code) => (['E-FILE-MISSING', 'E-STORE-ENDED', 'E-STORE-BUSY'].includes(code) ? html('File not available', `<p>${FILE_AWAY[code]}</p>`, 409, inFrame)
       : html('Not found', '<p>This page or record does not exist, or it belongs to another company.</p>', 404, inFrame));
     if (!UUID_RE.test(file[1]) || !/^pf_[0-9a-f]{32}$/.test(file[2]) || !store) return none();
-    const t = await call('file_open', { company_id: file[1], file_id: file[2] });
+    const t = await call('document_open', { company_id: file[1], file_id: file[2] });
     if (['E-WEB-SESSION', 'E-BINDING-MISMATCH'].includes(t.code)) return signIn();
     if (!t.ok) return none(t.code);
     let f;

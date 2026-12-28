@@ -159,7 +159,7 @@ BEGIN
   PERFORM public.tfai_web_only();
   PERFORM public.tfai_administrator_only(p_user, true);
   IF v_purpose NOT IN ('FILES', 'BACKUP') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "purpose", "allowed": ["FILES", "BACKUP"]}'); END IF;
-  IF coalesce(p ->> 'sealed', '') !~ '^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{20,3900}$' OR coalesce(p ->> 'key_mark', '') !~ '^[0-9a-f]{16}$' OR coalesce(p ->> 'account', '') !~ '^[0-9a-f]{64}$'
+  IF coalesce(p ->> 'sealed', '') !~ '^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$' OR length(p ->> 'sealed') NOT BETWEEN 40 AND 4000 OR coalesce(p ->> 'key_mark', '') !~ '^[0-9a-f]{16}$' OR coalesce(p ->> 'account', '') !~ '^[0-9a-f]{64}$'
      OR coalesce(p ->> 'root_id', '') !~ '^[A-Za-z0-9_-]{10,200}$' THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "sealed"}'); END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-platform-drive', 0));
   -- the copy must not lie in the account that it protects
@@ -266,7 +266,7 @@ BEGIN
 END
 $fn$;
 -- one opening of one file: who may see it is asked here, the bytes go through the server with a ticket for one minute
-CREATE FUNCTION public.tfai_file_open_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_document_open_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   f public.tfai_store_file;
   v_ticket text;

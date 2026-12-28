@@ -9,7 +9,7 @@ BEGIN
 END
 $guard$;
 RESET ROLE;
-DELETE FROM public.tfai_tool WHERE name = ANY ('{platform_settings,platform_settings_set,account_limit_set,platform_drive_set,platform_drive_end,upload_begin,upload_finish,file_open,result_release}');
+DELETE FROM public.tfai_tool WHERE name = ANY ('{platform_settings,platform_settings_set,account_limit_set,platform_drive_set,platform_drive_end,upload_begin,upload_finish,document_open,result_release}');
 GRANT CREATE ON SCHEMA tfai_bk TO tfai_bk_owner;
 SET LOCAL ROLE tfai_bk_owner;
 DROP FUNCTION tfai_bk.store_step(jsonb, text, jsonb);
@@ -51,7 +51,7 @@ $a$  PERFORM public.tfai_call_guard(p_company, p_user);
 $a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$'platform_access_end', 'platform_access_list',
-                                  'platform_settings', 'platform_settings_set', 'account_limit_set', 'platform_drive_set', 'platform_drive_end', 'upload_begin', 'upload_finish', 'file_open', 'result_release') THEN$a$,
+                                  'platform_settings', 'platform_settings_set', 'account_limit_set', 'platform_drive_set', 'platform_drive_end', 'upload_begin', 'upload_finish', 'document_open', 'result_release') THEN$a$,
 $a$'platform_access_end', 'platform_access_list') THEN$a$],
     ['public.tfai_client_copies(uuid)',
 $a$WHERE d.company_id = p_company AND NOT public.tfai_is_store(p_company) AND NOT public.tfai_client_inbox_held(p_company)$a$,
@@ -149,7 +149,7 @@ DROP TRIGGER tfai_store_file_gone ON public.tfai_store_file;
 SET LOCAL ROLE tfai_svc;
 DROP FUNCTION
   public.tfai_tool_result_release(jsonb),
-  public.tfai_tool_file_open(jsonb),
+  public.tfai_tool_document_open(jsonb),
   public.tfai_tool_upload_finish(jsonb),
   public.tfai_tool_upload_begin(jsonb),
   public.tfai_tool_platform_drive_end(jsonb),
@@ -166,7 +166,7 @@ DROP FUNCTION
   public.tfai_store_place(uuid),
   public.tfai_output_held(public.tfai_output),
   public.tfai_result_release_do(uuid, bigint, jsonb),
-  public.tfai_file_open_do(uuid, bigint, jsonb),
+  public.tfai_document_open_do(uuid, bigint, jsonb),
   public.tfai_upload_finish_do(uuid, bigint, jsonb),
   public.tfai_upload_begin_do(uuid, bigint, jsonb),
   public.tfai_upload_type(text),
