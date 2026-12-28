@@ -34,7 +34,8 @@ $fn$;
 -- one notice of a kind in a month; it stands on the pages of the account and of the administrator
 CREATE FUNCTION public.tfai_ai_tell(p_user bigint, p_kind text) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
-  INSERT INTO public.tfai_ai_notice (user_id, month, kind, made_at) VALUES (p_user, public.tfai_ai_month(), p_kind, public.tfai_clock()) ON CONFLICT DO NOTHING;
+  INSERT INTO public.tfai_ai_notice AS n (user_id, month, kind, made_at) VALUES (p_user, public.tfai_ai_month(), p_kind, public.tfai_clock())
+  ON CONFLICT (user_id, month, kind) DO UPDATE SET made_at = excluded.made_at, closed_at = NULL WHERE n.closed_at IS NOT NULL;
   IF FOUND THEN
     INSERT INTO public.tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail)
     VALUES (NULL, NULL, 'SYSTEM', CASE p_kind WHEN 'NEAR' THEN 'AI_LIMIT_NEAR' ELSE 'AI_LIMIT_REACHED' END, 'user:' || p_user, jsonb_build_object('month', public.tfai_ai_month()));
@@ -293,7 +294,7 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-ai-cost', 0));
   INSERT INTO public.tfai_ai_allowance (user_id, month_cents, set_by_id, set_at) VALUES (v_id, v_cents, p_user, public.tfai_clock())
   ON CONFLICT (user_id) DO UPDATE SET month_cents = excluded.month_cents, set_by_id = excluded.set_by_id, set_at = excluded.set_at;
-  UPDATE public.tfai_ai_notice SET closed_at = public.tfai_clock() WHERE user_id = v_id AND closed_at IS NULL AND kind = 'ASKED';
+  UPDATE public.tfai_ai_notice SET closed_at = public.tfai_clock() WHERE user_id = v_id AND closed_at IS NULL;  -- they spoke of the amount before
   PERFORM public.tfai_ai_again(v_id);
   PERFORM public.tfai_audit(NULL::uuid, p_user, 'AI_ALLOWANCE_SET', 'user:' || v_id, jsonb_build_object('month_cents', v_cents));
   RETURN jsonb_build_object('user_id', v_id, 'month_cents', v_cents);
@@ -378,6 +379,7 @@ BEGIN
     IF k.id IS NULL THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "key"}'); END IF;
     UPDATE public.tfai_ai_key SET month_cents = v_cents WHERE id = k.id;
   END IF;
+  UPDATE public.tfai_ai_notice SET closed_at = public.tfai_clock() WHERE user_id = p_user AND closed_at IS NULL;  -- they spoke of the amount before
   PERFORM public.tfai_ai_again(p_user);
   PERFORM public.tfai_audit(NULL::uuid, p_user, 'AI_KEY_SET', 'user:' || p_user, jsonb_build_object('new_key', p ? 'sealed', 'month_cents', v_cents));
   RETURN jsonb_build_object('month_cents', v_cents);

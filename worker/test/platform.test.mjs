@@ -2,100 +2,9 @@
 // their CPA upload files, open them again, and nobody reaches a file of somebody else. The Worker runs unchanged in Node against an
 // isolated synthetic instance set up by tests/test_platform_store.py; Google is fake_google.mjs. Synthetic names, addresses and files only.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { after, test } from 'node:test';
-import pg from 'pg';
-import { createWorker } from '../src/app.js';
+import { test } from 'node:test';
 import { openBytes } from '../src/seal.js';
-import { FakeKV, guardNetwork } from './fakes.mjs';
-import { FakeGoogle } from './fake_google.mjs';
-
-const FX = JSON.parse(process.env.TFAI_PLATFORM_FIXTURE ?? '{}');
-const ORIGIN = 'https://tfai.test';
-const CLIENT = 'tfai-test.apps.example';
-guardNetwork();
-
-const app = new pg.Pool({ connectionString: FX.dsn, max: 4 });
-const jobs = new pg.Pool({ connectionString: FX.backup, max: 2 });
-after(() => Promise.all([app.end(), jobs.end()]));
-const B = FX.binding ?? {};
-const google = new FakeGoogle(CLIENT);
-let clock = Date.now();
-// what the database refused or could not do stands beside a finding: the pages say it in general words only
-const trouble = [];
-const asked = (pool) => () => async (t, p) => {
-  try {
-    const { rows } = await pool.query(t, p);
-    if (rows[0]?.r?.ok === false) trouble.push(`${p[1]}: ${JSON.stringify(rows[0].r).slice(0, 200)}`);
-    return rows;
-  } catch (x) {
-    trouble.push(`${p?.[1]}: ${x.message} ${String(x.where ?? '').slice(0, 300)}`);
-    throw x;
-  }
-};
-const lately = () => ` [${trouble.slice(-6).join(' | ')}]`;
-const worker = createWorker({ query: asked(app), backupQuery: asked(jobs),
-  fetch: google.fetch, wait: async () => {}, now: () => clock });
-const env = { OAUTH_KV: new FakeKV(), PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: CLIENT, GOOGLE_CLIENT_SECRET: 'google-secret', STORE_KEY: 'ab'.repeat(32),
-  INSTANCE_UID: B.instance_uid, CONTRACT_DIGEST: B.contract_digest, SCHEMA_HEAD_MIN: String(B.schema_head), SCHEMA_HEAD_MAX: String(B.schema_head),
-  DEPLOY_EPOCH: String(B.deploy_epoch), DATA_CLASS: B.data_class };
-const later = [];
-const ctx = { waitUntil(p) { later.push(p); }, passThroughOnException() {} };
-const settled = async () => { while (later.length) await later.shift(); };
-// the waiting jobs of the storage, as the schedule of the Worker runs them
-const work = async (at = '2026-07-01T14:00:00Z') => {
-  for (let n = 0; n < 4; n += 1) await worker.scheduled({ scheduledTime: Date.parse(at), cron: '0 * * * *' }, env, ctx);
-  await settled();
-};
-
-const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-const plain = (t) => unescape(t.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-const sha = (b) => createHash('sha256').update(b).digest('hex');
-const jar = (res) => Object.fromEntries((res.headers.getSetCookie?.() ?? []).map((x) => x.split(';')[0].split(/=(.*)/s).slice(0, 2)));
-function user(token) {
-  const csrf = createHash('sha256').update(`csrf:${token}`, 'utf8').digest('hex');
-  const cookies = { '__Host-tfai_s': token, '__Host-tfai_g': 'en' };
-  const cookie = (more) => Object.entries({ ...cookies, ...more }).map(([k, v]) => `${k}=${v}`).join('; ');
-  const raw = async (path, { body, more = {}, method = body ? 'POST' : 'GET' } = {}) => {
-    const data = body instanceof FormData ? body : body && new URLSearchParams({ csrf, ...body });
-    if (data instanceof FormData) data.append('csrf', csrf);
-    return worker.fetch(new Request(`${ORIGIN}${path}`, { method, ...(data ? { body: data } : {}),
-      headers: { cookie: cookie(more), 'accept-language': 'en', ...(data ? { origin: ORIGIN, 'sec-fetch-site': 'same-origin' } : {}) } }), env, ctx);
-  };
-  const text = async (res, status) => {
-    const t = await res.text();
-    await settled();
-    assert.equal(res.status, status, plain(t).slice(0, 700) + lately());
-    assert.ok(!t.includes('undefined') && !t.includes('[object') && !t.includes('NaN') && !t.includes('>null<'), 'a value that is not there is shown');
-    return t;
-  };
-  return { raw, get: async (path, status = 200) => text(await raw(path), status), post: async (path, body, status = 200) => text(await raw(path, { body }), status),
-    json: async (path, body) => { const r = JSON.parse(await text(await raw(path, { body }), 200)); await settled(); return r; } };
-}
-const admin = user(FX.admin);
-const cpa = user(FX.ada);
-const uma = user(FX.uma);
-const uri = user(FX.uri);
-const pdf = (t) => new TextEncoder().encode(`%PDF-1.4 synthetic ${t}`);
-const announce = (company, bytes, name, more = {}) => ({ company_id: company, year: '2026', kind: 'INVOICE_EXPENSE', name, size: String(bytes.length), sha256: sha(bytes), ...more });
-// a file on the way that the script of the page takes
-async function upload(u, company, bytes, name, more = {}) {
-  const r = await u.json('/app/upload/begin', announce(company, bytes, name, more));
-  assert.ok(r.ok && r.state === 'OPEN' && r.url, JSON.stringify({ ...r, url: undefined }));
-  assert.equal((await google.fetch(r.url, { method: 'PUT', body: bytes })).status, 200);
-  const f = await u.json('/app/upload/finish', { company_id: company, upload_id: r.upload_id });
-  assert.deepEqual([f.ok, f.state], [true, 'RECEIVED'], f.text);
-}
-const listed = (t, name) => t.match(new RegExp(`href="(/app/c/[^"]*/file/pf_[0-9a-f]{32})"[^>]*>${name}</a>`))?.[1];
-const inbox = (company, more = '') => `/app/c/${company}/inbox?year=all${more}`;
-async function connect(purpose, sub, more) {
-  const res = await admin.raw('/app/drive/connect', { body: { purpose } });
-  assert.equal(res.status, 303);
-  const to = res.headers.get('location');
-  const back = google.agree(to, sub, more);
-  const browser = jar(res);
-  return { to, back, browser, finish: async () => admin.raw(`${back}&go=1`, { more: browser }) };
-}
+import { FX, ORIGIN, admin, announce, connect, cpa, ctx, env, google, inbox, jar, lately, listed, pdf, plain, settled, sha, uma, unescape, upload, uri, work, worker } from './platform_tools.mjs';
 
 test('before an account is connected the page says so, and only the administrator finds the page Administration', async () => {
   const t = await admin.get('/app/admin');
@@ -290,5 +199,4 @@ test('the sign-in leads straight to the page that was asked for and to no foreig
     assert.equal(unescape(text.match(/http-equiv="refresh" content="0;url=([^"]*)"/)[1]), next);
     assert.ok(jar(res)['__Host-tfai_s'] && !plain(text).includes('Signed in'));
   }
-  clock += 1;
 });
