@@ -62,7 +62,9 @@ P33 is an addition of the builder: without it no paper would cover the account o
 
 **Coverage.** Every balance-sheet account with a balance needs a paper on the list or an answer of a person with a reason. Until then the year is not "Reviewed".
 
-**What holds a paper back.** No reconciliation, or one that is out of date; an open difference; an account without a CRA code; an open question about an adjusting entry; for the letters about corporate tax, a tax that is not calculated. The engagement letters and the courtesy letter need nothing of the books.
+**What holds a paper back.** A confirmation or a reading of the year that is still open; no reconciliation, or one that is out of date; no usable trial balance of the year-end; an account without a CRA code; an open question about an adjusting entry; for the letters about corporate tax, a tax that is not calculated. The engagement letters and the courtesy letter need nothing of the books.
+
+**What does not.** A difference without a reason holds "Reviewed", not a paper. The papers show the figures of the ledger with the entries of the CPA, and the difference stays in the report. So the papers of a filed year can be made while a cost that was booked twice stands as a finding (12.6). P22, P28, P29 and P33 list the differences of their records, each marked "Open" or "Explained"; the other papers, among them the financial statements and the T2 draft, do not mention them. The steps of the AI offer the making of papers only when each difference has a proposal or a reason.
 
 **Versions.** One press makes one paper or all that are needed. The same content makes no new version; a changed figure makes version 2 beside version 1. In a closed year the papers can be read and not made.
 
