@@ -190,4 +190,4 @@ The full lists are in the three build notes. The most important ones:
 | 2026-12-28 03:32 | Authorization of the Owner (gate Z-8), with the retained branch | `update7.sh update-with-branch` |
 | 2026-12-28 03:34 | Step 2, list of the files registered more than once, read-only | Empty. Nothing to decide |
 | 2026-12-28 04:24 | Step 1, merges with merge commits, each after its own full run had passed: #102 `23b4f81`, #103 `c1758bd`, #104 `3f33b14`, #105 `772dd66`, #106 `ecb9e21` | main is `ecb9e21`; its files equal those of `1fd29df` (`git diff --quiet`). Marking #103 to #105 ready for the merge started a second full run of each, by the rule of the workflow; they are repeats of runs that had passed |
-| 2026-12-28 04:27 | Step 3 and 4 handed to the Owner: the commands with the scripts of `808e602` | Open |
+| 2026-12-28 04:24 | Steps 3 and 4 handed to the Owner: the commands with the scripts of `808e602` | Open |
