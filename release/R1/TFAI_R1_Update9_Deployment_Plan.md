@@ -79,7 +79,7 @@ PROD="$("$TFAI_PYTHON" -c 'import json,sys;print(json.load(open(sys.argv[1]))["i
 # with the retained branch:
 npx neonctl branches restore "$PROD" pre-r1-update-9 --preserve-under-name "r1u9-upgraded-$(date +%Y%m%d)" --project-id "$PROJECT"
 # or, without it and within 6 hours:
-npx neonctl branches restore "$PROD" "^selfr1u8$(cat ~/.tfai-r1u9/restore_to)" --preserve-under-name "r1u9-upgraded-$(date +%Y%m%d)" --project-id "$PROJECT"
+npx neonctl branches restore "$PROD" "^self@$(cat ~/.tfai-r1u9/restore_to)" --preserve-under-name "r1u9-upgraded-$(date +%Y%m%d)" --project-id "$PROJECT"
 cd ~/tfai-r1u8 && "$TFAI_PYTHON" manage.py tfai_maintenance --off && "$TFAI_PYTHON" manage.py tfai_contract
 ```
 
