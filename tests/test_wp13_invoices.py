@@ -128,8 +128,8 @@ def year_of_invoices(tmp_path_factory, label):
     export(w, "Chart of Accounts\nExported 2026-06-30\nAccount Number,Account Name,Type,Status\n" + "".join(f"{c},{n},{t},Active\n" for c, n, t in COA), "CHART_OF_ACCOUNTS",
            {"code": "Account Number", "name": "Account Name", "type": "Type", "active": "Status"})
     inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules", rules={
-        "tolerances": {}, "ledger_accounts": {bk.acct: "1010", w["card"]: "2100"},
-        "fx_rates": [{"currency": "USD", "rate": "1.3600", "rate_date": "2026-04-10", "source": "Synthetic rate"}]})
+        "tolerances": {}, "ledger_accounts": {bk.acct: "1010", w["card"]: "2100"}, "fx_rates": []})
+    inst.bank_rates(("USD", "2026-04-10", "1.3600"))
     gl(w, BOOKS)
     # the statements of the year: chequing and card
     out = [("2026-04-02", "MAPLE COMPUTERS 0091", "-1130.00"), ("2026-04-10", "GRANITE LEGAL LLP", "-565.00"), ("2026-04-20", "ACME INDUSTRIAL INV 2001", "1130.00"),
@@ -403,6 +403,8 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     from .test_wp12_desk import _functions, _head
     inst = iw["inst"]
     here = _functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")
+    inst.forget_marks()
+    inst.sql("DELETE FROM tfai_fx_rate")  # test only: the published rates have their own guard (tests/test_exchange_rates.py)
     with pytest.raises(Exception) as e:
         inst.manage("migrate", "--database", "operator", "banking", "0037_payroll")
     assert "E-INVOICE-HISTORY" in str(e.value) + str(getattr(e.value, "stderr", "")) + str(getattr(e.value, "output", "")) and _head(inst) == 52
@@ -416,7 +418,9 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     bk = iw["bk"]
     assert inst.ok(bk.owner, "output_list", company_id=bk.cid)["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 66 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 74 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    inst.accept_all()
+    inst.bank_rates(("USD", "2026-04-10", "1.3600"))
 
 
 # ---------------------------------------------------------------- the check of a whole year (TFAI-DEC-R1C-001)
@@ -482,7 +486,8 @@ def test_a_rejected_invoice_leaves_the_reports_at_once_and_comes_back_when_it_is
     assert "M-300" not in stored(w)  # without another press of the button
     web(w, "output_request", report="EXPENSE_INVOICES", fiscal_year=Y)
     assert "M-300" not in w["inst"].sql(spec, [w["bk"].cid])[0][0]
-    web(w, "invoice_mark", source_id=src, mark="ACCEPTED")
+    assert refused(w, "invoice_mark", source_id=src, mark="ACCEPTED")[0] == "E-REASON-MISSING"  # a decision changed needs its reason
+    web(w, "invoice_mark", source_id=src, mark="ACCEPTED", reason="It was for the office")
     assert "M-300" in stored(w)
 
 

@@ -5,6 +5,9 @@
 //   PAY: the same two under the names of the payroll; FOLDER: the year folder of the Inbox, every folder when "All" is chosen
 //   ref: a parameter taken from an earlier answer; without that value the read is left out
 import { invoiceQuery } from './invoice_view.js';
+import { reviewQuery } from './invoice_review_view.js';
+import { importQuery } from './import_view.js';
+import { bookkeepingRead } from './bookkeeping_view.js';
 import { filesQuery } from './files_view.js';
 import { ledgerQuery } from './ledger_view.js';
 import { registerQuery } from './register_view.js';
@@ -20,7 +23,7 @@ const cpa = (url) => [R('papers', 'workpaper_list'), R('tax', 'tax_worksheets', 
 
 const OF = {
   home: (url) => [R('settings', 'settings_get'), R('proposals', 'proposal_list', { status: 'PENDING_APPROVAL' }), INTAKE, R('worklist', 'worklist', {}, 'FY'), R('payroll', 'payroll_status', {}, 'PAY'),
-    R('costs', 'cost_list', {}, 'FY'), R('tax', 'tax_worksheets', {}, 'FY'), R('outputs', 'output_list', {}, 'FY'),
+    R('costs', 'cost_list', {}, 'FY'), R('tax', 'tax_worksheets', {}, 'FY'), R('outputs', 'output_list', {}, 'FY'), R('notices', 'cra_notice_list'),
     // the first reading and the first proposal, unless the user looks at another matter
     ...(['readings', null].includes(url.searchParams.get('on')) ? [R('record', 'extraction_get', {}, '', { record_id: ['conf', 'records', '0', 'record_id'] })] : []),
     ...(['proposals', null].includes(url.searchParams.get('on')) ? [R('proposal', 'proposal_get', {}, '', { proposal_id: ['proposals', 'proposals', '0', 'proposal_id'] })] : [])],
@@ -28,7 +31,7 @@ const OF = {
   clients: () => [R('clients', 'client_list')],
   device: () => [],
   proposal: (url, id) => [R('proposal', 'proposal_get', { proposal_id: id })],
-  settings: () => [R('settings', 'settings_get'), R('skills', 'skill_list'), R('templates', 'workpaper_template_list')],
+  settings: () => [R('settings', 'settings_get'), R('fill', 'settings_fill'), R('skills', 'skill_list'), R('templates', 'workpaper_template_list')],
   reset: () => [R('reset', 'reset_status')],
   inbox: (url) => [INTAKE, R('files', 'inbox_list', filesQuery(url), 'FOLDER')],
   processed: (url) => [R('files', 'processed_list', filesQuery(url), 'FOLDER')],
@@ -42,6 +45,10 @@ const OF = {
   invoices: (url) => [R('documents', 'invoice_documents', {}, 'LIST'), R('invoices', 'invoice_list', { side: invoiceQuery(url).side, details: true }, 'FY'), INTAKE, R('files', 'inbox_list', { kind: 'INVOICE' }, 'FOLDER'),
     R('check', 'check_list', checkQuery('invoices', url), 'FY')],
   costs: () => [R('costs', 'cost_list', {}, 'FY'), R('areas', 'office_area_list')],
+  rates: () => [R('rates', 'fx_rate_list', {}, 'FY')],
+  wave: (url) => [R('wave', 'year_import_list', importQuery(url), 'FY')],
+  book: (url) => { const b = bookkeepingRead(url); return [R('book', 'line_confirm_list', b.input, b.year), ...(b.year ? [R('docs', 'invoice_documents', {}, 'FY')] : [])]; },
+  review: (url) => [R('review', 'invoice_documents', reviewQuery(url), 'FY')],
   gst: () => [R('gst', 'gst_list', { details: true }, 'FY')],
   calendar: () => [R('calendar', 'calendar_list', { details: true, all: true })],
   registers: (url) => [R('registers', 'register_list', registerQuery(url).input, 'FY')],
@@ -72,6 +79,6 @@ export function pageAnswer(a, call) {
 export function waitingOf(got) {
   const [conf, exc, dec, todo] = ['conf', 'exc', 'dec', 'todo'].map((k) => got(k) ?? {});
   const open = todo.open ?? [];
-  return { confirm: conf.records?.length ?? 0, exceptions: exc.exceptions?.length ?? 0, decisions: dec.decisions?.length ?? 0, inbox: todo.inbox ?? 0, areas: todo.areas ?? 0,
+  return { confirm: conf.records?.length ?? 0, exceptions: exc.exceptions?.length ?? 0, decisions: dec.decisions?.length ?? 0, inbox: todo.inbox ?? 0, areas: todo.areas ?? 0, lines: todo.lines ?? 0,
     todo: open.filter((t) => t.state === 'OPEN').length, answered: open.filter((t) => t.state === 'ANSWERED').length, conf, exc, dec, todos: todo };
 }

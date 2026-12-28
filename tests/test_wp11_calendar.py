@@ -538,6 +538,7 @@ def test_reminders_come_once_for_each_day_set_and_end_with_the_deadline(cal):
 
 
 def test_the_migration_is_reversible_and_history_stops_it(pair, tmp_path_factory, bootstrapped):
+    pair["inst"].forget_marks()
     with pytest.raises(AssertionError, match="E-CALENDAR-HISTORY"):
         pair["inst"].manage("migrate", "--database", "operator", "banking", "0040_gst")
     inst = world(tmp_path_factory, "calrev")
@@ -545,4 +546,4 @@ def test_the_migration_is_reversible_and_history_stops_it(pair, tmp_path_factory
     inst.manage("migrate", "--database", "operator", "banking", "0040_gst")
     assert _head(inst) == 54
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 66 and _functions(inst) == functions
+    assert _head(inst) == now == 74 and _functions(inst) == functions

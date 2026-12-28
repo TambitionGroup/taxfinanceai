@@ -172,7 +172,7 @@ test('the daily run brings a completion back; a changed day comes from the page 
   const [a, b] = todo.tasks.filter((x) => x.project_id !== 'p0');
   a.completed_at = '2026-01-10T14:00:00.000000Z';
   b.due = { date: '2026-06-06' };
-  await worker.scheduled({ cron: '0 10 * * *' }, env, ctx);
+  await worker.scheduled({ scheduledTime: Date.parse('2026-01-11T10:00:00Z') }, env, ctx);
   const t = await page();
   assert.ok(t.includes('completed in Todoist'));
   assert.ok(b.due.date !== '2026-06-06' && todo.notes.some(([i, c]) => i === b.id && /kept by TaxFinanceAI/.test(c)));

@@ -40,7 +40,8 @@
   "jmt17.google.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Chrome, second address)",
   "updates.push.services.mozilla.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Firefox)",
   "*.notify.windows.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Edge on Windows; the name of the server changes)",
-  "*.push.apple.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Safari and web apps on iPhone, iPad and Mac)"
+  "*.push.apple.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Safari and web apps on iPhone, iPad and Mac)",
+  "www.bankofcanada.ca": "Bank of Canada Valet API (TFAI-NVR-002 OD-160): the Worker reads the published daily exchange rates, GET without credentials; the request names currencies and days only, never a company or an amount"
  },
  "forbidden_host_patterns": [
   "(^|\\.)gc\\.ca$",
@@ -838,7 +839,7 @@
   },
   "invoice_mark": {
    "effect": "DECISION",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): accept, reject or ask for a corrected invoice; nothing is paid, posted or filed"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001), changed by the next version, step 4 (R-076 to R-081): the decision of a person on one invoice in the web application: accept with the corrected fields, reject, ask for a corrected invoice, or move the file to another kind; an accepted invoice gets its number; nothing is paid, posted or filed"
   },
   "office_area_set": {
    "effect": "RECORD",
@@ -961,6 +962,94 @@
   "platform_access_list": {
    "effect": "READ",
    "note": "TFAI-DEC-NEXT-002: the authorizations given for the companies of a CPA, with each page that was viewed"
+  },
+  "fx_rate_list": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): the exchange rates used in a fiscal year with day, source and retrieval time, the own rates and the amounts a new rate changed"
+  },
+  "fx_rate_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): an own exchange rate of the owner or the CPA for one currency and one day, with its reason; nothing is paid, posted or filed"
+  },
+  "invoice_review": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the AI's review of one invoice: what it sees of kind, account and questions; it changes no value and accepts nothing"
+  },
+  "invoice_series_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the beginnings of the numbers of the invoices of a company, before the first number is given"
+  },
+  "year_import": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the import of a whole fiscal year: accepts the files that wait in its Inbox folder, checks stopped reports again and orders the reading of pictures; nothing is paid, posted or filed"
+  },
+  "year_import_list": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the state of that import: files by kind, the reports of Wave with their checks, rows before the first year"
+  },
+  "ledger_reading_confirm": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the one confirmation of a report that an AI read from a picture, by a person"
+  },
+  "early_row_answer": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the answer of a person on ledger rows dated before the first fiscal year"
+  },
+  "line_answer": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): what one or many bank lines are for, with a note and the paper; a client may say it, and only the press of the CPA or the owner in the web app confirms the lines with it; from an AI it is a proposal that a person confirms on the page Decisions"
+  },
+  "payroll_approve": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-174, R-131): a person with the right approves a calculated pay run, on the page only; the pay slips and the payment notice are written. No money moves."
+  },
+  "timesheet_submit": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-082, R-083): the hours of a timesheet that is not our own form, as read; they count nowhere before a person confirms them."
+  },
+  "timesheet_decide": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-082): a person with the right confirms or refuses such a timesheet, on the page only."
+  },
+  "wage_outside_set": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-134): the answer to the question whether a wage of the year was paid outside the system."
+  },
+  "cost_item_enter": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-084, R-085): a cost that is not among the invoices, with who paid it; it counts nowhere before its review."
+  },
+  "cost_item_review": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-084): a person with the right accepts or rejects such a cost, on the page only."
+  },
+  "inbox_check": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-060, R-061): what the AI sees in a waiting file: its year, its kind, its company, whether it can be read. It decides nothing and changes nothing; a file that something speaks against waits for a person."
+  },
+  "inbox_change": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-057, R-062, R-063, OD-113): a person with the right corrects the year or the kind of a file, takes it out or takes it back, on the page only and only until the year is closed. The original in Google Drive stays where it is; the copy of the system follows."
+  },
+  "settings_fill": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-051): what the papers of the company say about the fields of the settings, each value with its document; nothing is stored."
+  },
+  "account_number_set": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-052): a person with the right records another number of an account from a day on, or withdraws the latest one, on the page only."
+  },
+  "cra_notice_list": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-037, R-135): the confirmed notices of the CRA by year, and for the CPA and the owner the letters that wait."
+  },
+  "cra_notice_set": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-037, R-135): a person with the right confirms what a letter of the CRA says, corrects it or marks it as done, on the page only. Nothing is paid or answered."
+  },
+  "ai_steps": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-138): the open work of the AI for a fiscal year in its order; it starts nothing."
   }
  },
  "worker_routes": {
@@ -1210,7 +1299,8 @@
    "effect": "TOOL_DISPATCH",
    "note": "Dispatches to the catalogue tools only; their effects are declared under tools. WP-02: after intake_request, or an intake_status that finds the open request due, the signed wake-up POST to the agent's web app (worker/src/intake.js)",
    "hosts": [
-    "script.google.com"
+    "script.google.com",
+    "www.bankofcanada.ca"
    ]
   },
   "/oauth/token": {
@@ -1329,10 +1419,6 @@
    "effect": "DECISION",
    "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the forms of the Inbox page: accept or reject files or ask for a correction (inbox_decide), a new look at a file that was sent back (inbox_recheck), the folder a client shares (drive_root_request); no file is changed, moved or deleted"
   },
-  "/app/invoices/mark": {
-   "effect": "DECISION",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): invoice_mark: accept, reject or ask for a corrected invoice; the last two give the client a to-do; nothing is paid, posted or filed"
-  },
   "/app/ledger/{}": {
    "effect": "DECISION",
    "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): ledger_mark: an export of the ledger is accepted or waits for its correction; the ledger itself is not changed"
@@ -1352,6 +1438,53 @@
   "/app/papers/lock": {
    "effect": "CONFIGURE",
    "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): year_lock_set: the lock of a fiscal year after the filed return and the reviewed notice of the CRA, or its unlock with a reason; the Owner only"
+  },
+  "/app/c/{}/rates": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): the exchange rates of one company and fiscal year (fx_rate_list)"
+  },
+  "/app/rates/{}": {
+   "effect": "RECORD",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): the form of an own exchange rate (fx_rate_set through tfai_web_call)",
+   "hosts": [
+    "www.bankofcanada.ca"
+   ]
+  },
+  "/app/c/{}/review": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the page Review of invoices of one company and fiscal year (invoice_documents with view REVIEW)"
+  },
+  "/app/review/{}": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the forms of the page Review of invoices: the decision on one invoice (invoice_mark) and the beginnings of the numbers (invoice_series_set)"
+  },
+  "/app/c/{}/import": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the page Import the year of one company and fiscal year (year_import_list)"
+  },
+  "/app/import/{}": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; R-069 to R-072, R-075, R-169, R-170): the forms of the page Import the year: year_import, ledger_reading_confirm, early_row_answer"
+  },
+  "/app/c/{}/bookkeeping": {
+   "effect": "READ",
+   "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): the lines of all statements of a fiscal year, what waits for the one confirmation, one line with its history, one statement beside its original"
+  },
+  "/app/lines/{}": {
+   "effect": "DECISION",
+   "note": "Next version, step 4 (TFAI-NVR-002; OD-161, R-195 to R-197): the one confirmation of the lines shown, what marked lines are for, and the correction of a reading beside the original; K3 decides who may"
+  },
+  "/app/settings/fill": {
+   "effect": "READ",
+   "note": "settings_fill: puts what the accepted readings of the company papers say into the open form; nothing is stored"
+  },
+  "/app/settings/number": {
+   "effect": "DECISION",
+   "note": "account_number_set: a person says that an account has another number from a day on, or takes that back"
+  },
+  "/app/notices/set": {
+   "effect": "DECISION",
+   "note": "cra_notice_set: a person confirms or corrects what a letter of the CRA says, or marks it as settled"
   }
  },
  "harness_routes": {
@@ -1411,13 +1544,16 @@
    "effect": "RECORD",
    "note": "WP-02 K4 one-off run of on-demand intake (FSD FU-2, Annex B §2): made by a verified wake-up (doPost: HMAC under the agent key, five-minute window, single-use nonce) or as the one follow-up of a run that used its 4.5-minute budget or found the script lock held (at most 20 in a row). Runs only the intake requests K3 hands it (agent_run_requests): reads the Inbox roots, makes server-side copies and Google Docs/Sheets exports into the company's Processed root, registers through the signed intake tools; deletes, trashes, moves or changes no file; files, posts and pays nothing; WP-12 (desk.js, at the end of the run and of the nightly backup run): makes the ordered output folders, appends requirement and log lines to its own two kinds of Google Docs, writes the ordered reports as XLSX and PDF and moves the unchanged files of an earlier version of a report into 90-Archive; TFAI-DEC-R1C-001: copies a file only after the Owner accepted it; shares the Processed folder of a company with its client to read and takes that share back, copies the reports for the client into the folder 99-From-CPA of the client's Inbox, and sends the reminder of open to-dos by e-mail from the Owner's own account; reads the invoices in the Gmail account of the Owner, read-only and only the messages with the label @Corp/Invoice/<company code>, and saves them as new files in the Inbox of that company"
   },
-  "cron:0 10 * * *": {
-   "effect": "RECORD",
-   "note": "WP-11 (FU-61, FU-63; FSD FU-30 (4)): once a day at 10:00 UTC, the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait"
-  },
   "worker-scheduled:app.js": {
    "effect": "RECORD",
-   "note": "WP-11 (FU-61, FU-63): the handler of the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait"
+   "note": "WP-11 (FU-61, FU-63): the handler of the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait; Next version, step 4 (TFAI-NVR-002 OD-160; R-187): the exchange rates of the Bank of Canada that are missing"
+  },
+  "cron:0 1,4,10,22 * * *": {
+   "effect": "RECORD",
+   "hosts": [
+    "www.bankofcanada.ca"
+   ],
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-187): in the evening of Toronto the daily exchange rates of the Bank of Canada, tried again after three hours, only when a rate is needed; at 10:00 UTC the daily run: the tax calendar of every company worked out again, its reminders written into the Daily Log, the Todoist tasks of the companies that turned them on, and the wake-up of the automation agent for waiting log lines; nothing is filed, posted or paid; TFAI-DEC-R1C-001: the notifications that wait"
   }
  },
  "operator_commands": {
@@ -1604,14 +1740,15 @@
   }
  },
  "egress": {
-  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data). Owner order of 2026-12-25 (TFAI-DEC-R1C-001) adds the push services of the browser makers for notifications: three origins, and worker_suffixes (EGRESS_SUFFIXES) for the two makers whose server names change; only an address on this list is stored or contacted.",
+  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data). Owner order of 2026-12-25 (TFAI-DEC-R1C-001) adds the push services of the browser makers for notifications: three origins, and worker_suffixes (EGRESS_SUFFIXES) for the two makers whose server names change; only an address on this list is stored or contacted. Next version, step 4 (TFAI-NVR-002 OD-160) adds https://www.bankofcanada.ca: published daily exchange rates, read only; currencies and days are the only content of the request.",
   "worker_origins": [
    "https://oauth2.googleapis.com",
    "https://script.google.com",
    "https://api.todoist.com",
    "https://fcm.googleapis.com",
    "https://jmt17.google.com",
-   "https://updates.push.services.mozilla.com"
+   "https://updates.push.services.mozilla.com",
+   "https://www.bankofcanada.ca"
   ],
   "worker_suffixes": [
    ".notify.windows.com",
@@ -1630,6 +1767,7 @@
     "./look.js: frame, icon",
     "./mcp.js: handleMcp",
     "./push.js: PUSH_SECRET, pushKey, sendPush",
+    "./rates.js: fetchRates",
     "./sin.js: sealer",
     "./todoist.js: TODOIST_SECRET, calendarJob",
     "./util.js: escapeHtml",
@@ -1646,15 +1784,15 @@
     "email": 1,
     "export": 3,
     "fetch": 7,
-    "fetchImpl": 6,
+    "fetchImpl": 7,
     "guardedFetch": 2,
-    "import": 14,
+    "import": 15,
     "pathname": 5,
-    "query": 8,
+    "query": 9,
     "redirect": 5,
     "scheduled": 1,
     "searchParams": 2,
-    "waitUntil": 4
+    "waitUntil": 6
    },
    "outbound": [],
    "path_reads": [
@@ -1743,6 +1881,30 @@
     "request . url ) . pathname . slice ("
    ]
   },
+  "bookkeeping_view.js": {
+   "imports": [
+    "./files_view.js: driveFile",
+    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, unknown, when",
+    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./review_view.js: WAITS, driveLink",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearName"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/bookkeeping`",
+    "`/confirm/`",
+    "`/ledger\">Ledger Reports</a></p>`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 7,
+    "searchParams": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "calendar_view.js": {
    "imports": [
     "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
@@ -1809,19 +1971,23 @@
   },
   "costs_view.js": {
    "imports": [
-    "./invoice_view.js: LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, original, select, text",
+    "./invoice_view.js: LEDGER, MILEAGE, PROBLEM, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text",
     "./look.js: icon, when, words",
+    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./review_view.js: driveLink",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearFields, yearName, yearOf"
    ],
    "literals": [
     "'https://'",
     "`/confirm/`",
+    "`/costs#items\">`",
+    "`/costs?original=`",
     "`/invoices?side=EXPENSE#problems\">Open questions are answered on the page Invoices</a></p>`"
    ],
    "names": {
     "export": 6,
-    "import": 4
+    "import": 6
    },
    "outbound": [],
    "path_reads": []
@@ -1938,6 +2104,7 @@
     "'https://oauth2.googleapis.com'",
     "'https://script.google.com'",
     "'https://updates.push.services.mozilla.com'",
+    "'https://www.bankofcanada.ca'",
     "/^https:\\/\\/[a-z0-9-]+(\\.[a-z0-9-]+)+$/",
     "`https://`"
    ],
@@ -1981,13 +2148,14 @@
     "./inbox_view.js: KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml",
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
-    "./reason_view.js: filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml",
+    "./reason_view.js: changedLines, filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml",
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
     "'/'",
     "'/app/inbox/decide'",
     "'/app/inbox/decide'",
+    "'/app/inbox/process'",
     "'/app/intake/request'",
     "/^(?:https:\\/\\/drive\\.google\\.com\\/drive\\/(?:u\\/[0-9]+\\/)?folders\\/)?([A-Za-z0-9_-]{10,200})(?:[/?#].*)?$/",
     "`/`",
@@ -1998,6 +2166,7 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/import\">`",
     "`/inbox`",
     "`/inbox`",
     "`/inbox`",
@@ -2009,6 +2178,7 @@
    "names": {
     "export": 12,
     "import": 5,
+    "process": 2,
     "query": 7,
     "searchParams": 2
    },
@@ -2068,6 +2238,7 @@
     "./calendar_view.js: days, deadlineName",
     "./decision_view.js: decisionsHtml",
     "./look.js: icon, money, when, words",
+    "./notice_view.js: dueHtml",
     "./payroll_view.js: openHtml, payrollSteps",
     "./review_view.js: confirmRecordHtml",
     "./settings_check.js: settingsCheck",
@@ -2095,6 +2266,7 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/bookkeeping`",
     "`/calendar`",
     "`/confirm#todos`",
     "`/confirm`",
@@ -2114,7 +2286,33 @@
    "names": {
     "addEventListener": 1,
     "export": 23,
-    "import": 9
+    "import": 10
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "import_view.js": {
+   "imports": [
+    "./files_view.js: driveFile, filesRefusal",
+    "./inbox_view.js: KIND_TEXT",
+    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, when",
+    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./review_view.js: driveLink",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields, yearName, yearOf"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/import`",
+    "`/ledger\">`",
+    "`/ledger?report=`",
+    "`/tasks\">AI tasks</a></p>`"
+   ],
+   "names": {
+    "export": 6,
+    "import": 8,
+    "searchParams": 1
    },
    "outbound": [],
    "path_reads": []
@@ -2166,6 +2364,36 @@
    "outbound": [
     "fetchImpl(url)"
    ],
+   "path_reads": []
+  },
+  "invoice_review_view.js": {
+   "imports": [
+    "./inbox_view.js: KIND_TEXT",
+    "./invoice_view.js: PROBLEM, SIDE, data, field, get, hidden, invoiceRefusal, select, text",
+    "./look.js: icon, when, words",
+    "./rates_view.js: rateText",
+    "./reason_view.js: REASONS, reasonOf, reasonSelect",
+    "./review_view.js: driveLink",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields"
+   ],
+   "literals": [
+    "/<\\/div>$/",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/invoices\">Invoices</a></p>`",
+    "`/rates\">Exchange rates</a></p>`",
+    "`/review?filter=question`",
+    "`/review`",
+    "`/review`"
+   ],
+   "names": {
+    "export": 8,
+    "import": 8,
+    "searchParams": 2
+   },
+   "outbound": [],
    "path_reads": []
   },
   "invoice_view.js": {
@@ -2284,7 +2512,7 @@
     "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"`"
    ],
    "names": {
-    "addEventListener": 4,
+    "addEventListener": 5,
     "export": 20,
     "fetch": 1,
     "import": 7,
@@ -2298,19 +2526,21 @@
   },
   "mark_view.js": {
    "imports": [
-    "./files_view.js: choiceHtml, driveFile, noteOf",
-    "./invoice_view.js: SIDE, data, get, hidden, invoiceRefusal, minor",
-    "./util.js: UUID_RE, escapeHtml, e",
-    "./years.js: yearFields"
+    "./files_view.js: driveFile",
+    "./invoice_review_view.js: CARRIED, REVIEW_CLASS, CLASS, REVIEW_STATE, MARK",
+    "./invoice_view.js: SIDE, data, invoiceRefusal, minor",
+    "./look.js: icon, words",
+    "./util.js: escapeHtml, e"
    ],
    "literals": [
-    "'/app/invoices/mark'",
     "`/app/c/`",
-    "`/invoices?side=`"
+    "`/invoices?side=`",
+    "`/review\">`",
+    "`/review?id=`"
    ],
    "names": {
-    "export": 4,
-    "import": 4,
+    "export": 2,
+    "import": 5,
     "searchParams": 1
    },
    "outbound": [],
@@ -2332,6 +2562,21 @@
    "outbound": [],
    "path_reads": []
   },
+  "notice_view.js": {
+   "imports": [
+    "./files_view.js: openLink",
+    "./invoice_view.js: data, field, get, hidden, text",
+    "./look.js: icon, unknown, words",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [],
+   "names": {
+    "export": 7,
+    "import": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "package.json": {
    "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.4.0",
@@ -2340,8 +2585,11 @@
   },
   "page_reads.js": {
    "imports": [
+    "./bookkeeping_view.js: bookkeepingRead",
     "./check_view.js: checkQuery",
     "./files_view.js: filesQuery",
+    "./import_view.js: importQuery",
+    "./invoice_review_view.js: reviewQuery",
     "./invoice_view.js: invoiceQuery",
     "./ledger_view.js: ledgerQuery",
     "./register_view.js: registerQuery",
@@ -2350,7 +2598,7 @@
    "literals": [],
    "names": {
     "export": 3,
-    "import": 6,
+    "import": 9,
     "searchParams": 4
    },
    "outbound": [],
@@ -2380,11 +2628,13 @@
   },
   "payroll_view.js": {
    "imports": [
+    "./files_view.js: driveFile, openLink",
     "./look.js: icon, unknown, when, words",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearName"
    ],
    "literals": [
+    "`/`",
     "`/`",
     "`/`",
     "`/`",
@@ -2394,7 +2644,7 @@
    ],
    "names": {
     "export": 6,
-    "import": 3
+    "import": 4
    },
    "outbound": [],
    "path_reads": []
@@ -2425,6 +2675,40 @@
    ],
    "path_reads": []
   },
+  "rates.js": {
+   "imports": [],
+   "literals": [
+    "'https://www.bankofcanada.ca'",
+    "`/json?start_date=`",
+    "`/valet/observations/`"
+   ],
+   "names": {
+    "export": 5,
+    "fetchImpl": 4,
+    "query": 3,
+    "redirect": 1
+   },
+   "outbound": [
+    "fetchImpl(ratesUrl ( q ))"
+   ],
+   "path_reads": []
+  },
+  "rates_view.js": {
+   "imports": [
+    "./invoice_view.js: data, get, hidden, select, text, field",
+    "./look.js: icon, unknown, when, words",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/invoices\">Invoices</a></p></section>`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "reason_view.js": {
    "imports": [
     "./check_view.js: FORM",
@@ -2434,7 +2718,7 @@
    ],
    "literals": [],
    "names": {
-    "export": 7,
+    "export": 8,
     "import": 4
    },
    "outbound": [],
@@ -2508,7 +2792,7 @@
    ],
    "names": {
     "addEventListener": 5,
-    "export": 21,
+    "export": 22,
     "import": 4,
     "trace": 1
    },
@@ -2535,6 +2819,7 @@
     "'/app/language'",
     "'/app/language'",
     "'/app/ledger/mark'",
+    "'/app/lines/answer'",
     "'/app/look'",
     "'/app/look'",
     "'/app/papers/lock'",
@@ -2574,15 +2859,40 @@
    "outbound": [],
    "path_reads": []
   },
+  "settings_papers_view.js": {
+   "imports": [
+    "./files_view.js: openLink",
+    "./home_view.js: handover",
+    "./invoice_view.js: data, field, get, hidden, select, text",
+    "./look.js: icon, unknown, words",
+    "./settings_view.js: choiceText, groupOf, titleOf",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "'/'",
+    "'/'",
+    "`/settings?change=accounts&amp;new=`"
+   ],
+   "names": {
+    "export": 10,
+    "import": 6
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "settings_view.js": {
    "imports": [
     "./field_check.js: makeFieldCheck, message",
     "./field_rules.js: FIELD_RULES",
-    "./look.js: SCRIPT_HEAD, unknown, words",
+    "./look.js: SCRIPT_HEAD, icon, unknown, when, words",
     "./settings_check.js: makeSettingsCheck, settingsCheck",
+    "./settings_papers_view.js: FILLED, choicesOf, fillButton, foundAccount, numbersHtml, sourcesOf",
     "./util.js: escapeHtml, UUID_RE"
    ],
    "literals": [
+    "'/'",
+    "'/'",
+    "'/'",
     "'/'",
     "'/'",
     "'/'",
@@ -2592,6 +2902,7 @@
     "`/F-060`",
     "`/F-060`",
     "`/F-060`",
+    "`/F-060`",
     "`/`",
     "`/`",
     "`/`",
@@ -2605,12 +2916,17 @@
     "`/`",
     "`/`",
     "`/`",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/settings\">Cancel</a></div></form>`",
     "`/settings\">`"
    ],
    "names": {
     "addEventListener": 3,
-    "export": 19,
-    "import": 5
+    "export": 20,
+    "import": 6,
+    "searchParams": 1
    },
    "outbound": [],
    "path_reads": []
@@ -2629,6 +2945,7 @@
   },
   "task_view.js": {
    "imports": [
+    "./home_view.js: handover",
     "./invoice_view.js: data, get, hidden, invoiceRefusal, select, text",
     "./look.js: icon, notice, when, words",
     "./util.js: UUID_RE, escapeHtml, e"
@@ -2639,7 +2956,7 @@
    ],
    "names": {
     "export": 6,
-    "import": 3,
+    "import": 4,
     "searchParams": 2
    },
    "outbound": [],
@@ -2715,6 +3032,7 @@
    "imports": [
     "./areas_view.js: areasHtml",
     "./ask.js: CHIPS, answer",
+    "./bookkeeping_view.js: bookkeepingHtml, bookkeepingQuery, linesPost",
     "./calendar_view.js: calendarHtml, calendarPost",
     "./check_view.js: checkHtml, checkPost",
     "./client_view.js: clientsHtml, clientsPost",
@@ -2727,21 +3045,26 @@
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost",
     "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi",
+    "./import_view.js: importHtml, importPost",
     "./inbox_view.js: OPEN, RUNNING, intakeRefusal",
     "./intake.js: wakeRequestOf",
+    "./invoice_review_view.js: reviewHtml, reviewPost, reviewQuery",
     "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
     "./lang.js: LANGS, formsScript, langOf, localize",
     "./ledger_view.js: ledgerHtml, ledgerPost",
     "./log_view.js: logHtml",
     "./look.js: LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, supportLink, unknown, words",
-    "./mark_view.js: markPost, marksHtml, marksQuery",
+    "./mark_view.js: marksHtml, marksQuery",
+    "./notice_view.js: noticePost, noticesHtml",
     "./page_reads.js: pageAnswer, pageRequest, waitingOf",
     "./papers_view.js: lockPost, papersHtml, papersPost",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
+    "./rates_view.js: ratesHtml, ratesPost",
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./role_view.js: forClient, forRights",
+    "./settings_papers_view.js: fillPost, numberPost",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
     "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
@@ -2749,6 +3072,7 @@
     "./years.js: YEAR_NAME, keepYear, keptYears, yearOfUrl"
    ],
    "literals": [
+    "'/app/'",
     "'/app/'",
     "'/app/'",
     "'/app/'",
@@ -2769,6 +3093,7 @@
     "`/`",
     "`/app/?company=`",
     "`/app/?company=`",
+    "`/app/?company=`",
     "`/app/c/`",
     "`/app/p/`",
     "`/reset\">Reset, archive or delete</a></li>`"
@@ -2777,9 +3102,9 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 34,
+    "import": 40,
     "pathname": 2,
-    "searchParams": 8,
+    "searchParams": 9,
     "trace": 2
    },
    "outbound": [],
@@ -2907,7 +3232,7 @@
    ],
    "names": {
     "DocumentApp": 1,
-    "Drive": 14,
+    "Drive": 16,
     "DriveApp": 2,
     "Gmail": 5,
     "MailApp": 2,
@@ -2967,6 +3292,14 @@
     "UrlFetchApp.fetch(TFAI_IN . EXPORT_URL + encodeURIComponent ( fileId ) + '/export?mimeType=' + encodeURIComponent ( mime ))",
     "UrlFetchApp.fetch(ctx . url + '/agent/v1/' + method)"
    ]
+  },
+  "k4/reader.js": {
+   "literals": [
+    "'/'",
+    "/trailer[\\x00\\t\\n\\f\\r ]*<<(?:(?!startxref)[\\s\\S]){0,4000}?\\/Encrypt[\\x00\\t\\n\\f\\r ]/"
+   ],
+   "names": {},
+   "outbound": []
   }
  },
  "product_network": {

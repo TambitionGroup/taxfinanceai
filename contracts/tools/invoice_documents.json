@@ -2,11 +2,23 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:invoice_documents",
  "title": "invoice_documents",
- "description": "The invoices of one fiscal year, or all of them, with the CPA's word on each: accepted, rejected or to be replaced.",
+ "description": "The invoices of one fiscal year, or all of them, with the state of the review: waiting, accepted, rejected, to be replaced or not an invoice, and the number each one got. view REVIEW gives the invoices to review with one of them in full: the one of source_id, else the first that waits; after names the one before it, filter QUESTION leaves only those with a question.",
  "x-read-only": true,
  "type": "object",
  "properties": {
   "side": {
+   "type": "string"
+  },
+  "view": {
+   "type": "string"
+  },
+  "after": {
+   "type": "string"
+  },
+  "filter": {
+   "type": "string"
+  },
+  "source_id": {
    "type": "string"
   },
   "company_id": {

@@ -217,6 +217,21 @@ def test_content_shape_credentials_and_stale_base_are_refused(users):
     assert again["unchanged"] is True and again["version_no"] == 2
 
 
+@pytest.mark.req("SET-004")
+def test_the_first_year_to_process_is_named_by_the_year_in_which_it_begins(users):
+    """R-162 (limit 37 of step 3): 2025 names the year from June 2025 to May 2026; the year of its end, as earlier versions stored it, stays valid."""
+    u = users["u"]
+    a = new_company(users)
+    c = full(users, a, fiscal=fiscal(({"F-052": "2025-06-01", "F-053": "2026-05-31", "F-054": "REGULAR", "F-056": "OPEN"},), fye=(5, 31), first=2025))
+    for wrong in (2024, 2027):
+        res = submit(u["OWNER-A"], a, dict(c, fiscal=dict(c["fiscal"], **{"F-055": wrong})))
+        assert (res["ok"], res["code"], res["field"]) == (False, "E-FIELD-RULE", "fiscal/F-055")
+    v = submitted(u["OWNER-A"], a, c)
+    assert stored(a, v["version_no"])["fiscal"]["F-055"] == 2025
+    v = submitted(u["OWNER-A"], a, dict(c, fiscal=dict(c["fiscal"], **{"F-055": 2026})))
+    assert stored(a, v["version_no"])["fiscal"]["F-055"] == 2026
+
+
 # ---------------------------------------------------------------- SET-005
 @pytest.mark.req("SET-005")
 def test_value_provenance_entered_confirmed_source_and_cpa(users):

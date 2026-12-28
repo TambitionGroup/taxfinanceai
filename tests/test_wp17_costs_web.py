@@ -14,7 +14,7 @@ import pytest
 from .test_worker import _uri, run_node
 from .test_wp17_costs import TRIPS, put_report, rented_home, triplog
 
-NODE_TESTS = 8
+NODE_TESTS = 9
 
 
 @pytest.fixture(scope="module")
@@ -22,6 +22,7 @@ def web(tmp_path_factory, bootstrapped):
     w = rented_home(tmp_path_factory, "costw")
     inst, bk = w["inst"], w["bk"]
     put_report(w, triplog(TRIPS).replace("Mileage (km)", "Mileage"), "trips.csv")  # the unit is not said
+    receipt = inst.register(bk.usr, bk.cid, b"%PDF-1.4 a synthetic gas bill", "gas march.pdf", "application/pdf")
     binding = json.loads(inst.web_session(bk.owner)["binding"])
     token = secrets.token_urlsafe(32)
 
@@ -32,7 +33,7 @@ def web(tmp_path_factory, bootstrapped):
         r = c.execute("SELECT tfai_web_session_open(%s::jsonb, %s, %s, %s)",
                       [json.dumps(binding), sha(inst.web_subject(bk.owner)), sha(token), sha(sha(f"csrf:{token}"))]).fetchone()[0]
     assert r["ok"], r
-    fixture = {"dsn": _uri(inst.app_dsn()), "token": token, "a": bk.cid, "out": str(tmp_path_factory.mktemp("wp17-web") / "page.html"),
+    fixture = {"dsn": _uri(inst.app_dsn()), "token": token, "a": bk.cid, "receipt": receipt, "out": str(tmp_path_factory.mktemp("wp17-web") / "page.html"),
                "binding": {**binding, "schema_head": binding["schema_head_min"]}}
     return {**w, "env": dict(os.environ, TFAI_WP17_FIXTURE=json.dumps(fixture))}
 

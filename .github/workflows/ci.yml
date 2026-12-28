@@ -132,7 +132,8 @@ jobs:
           [ -n "$image" ] || { echo 'no registry served the PostgreSQL image; no test ran' >&2; exit 1; }
           log="$RUNNER_TEMP/tfai-pg-log"          # the server log, read by the NFR-020 log scan
           mkdir -m 0777 "$log"; chmod 0777 "$log"
-          docker run -d --name tfai-postgres -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=tfai-ci-ephemeral-example \
+          # --shm-size: the 64 MB that Docker gives are too small for the statistics of the many test databases (2026-12-27)
+          docker run -d --name tfai-postgres --shm-size=1g -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=tfai-ci-ephemeral-example \
             -v "$log:/var/log/tfai" "$image" -c logging_collector=on -c log_directory=/var/log/tfai \
             -c log_filename=postgresql.log -c log_file_mode=0644 -c log_rotation_age=0 -c log_rotation_size=0
           for _ in $(seq 60); do pg_isready -q -h 127.0.0.1 -p 55432 && break; sleep 1; done

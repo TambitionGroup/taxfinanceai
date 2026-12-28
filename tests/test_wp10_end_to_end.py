@@ -128,6 +128,7 @@ def e(tmp_path_factory, bootstrapped):
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-e2e"), "--password-file", str(pw))
+    inst.accept_invoices().accept_lines()
     w = World(tmp=tmp, A=Books(inst, "E2A"), B=Books(inst, "E2B"), inst=inst, done=[])
     yield w
     if "key" in w:
@@ -410,6 +411,7 @@ def test_11_after_the_loss_the_same_company_stands_again_and_a_second_intake_cre
     src.manage("tfai_channel_key", TFAI_CHANNEL_KEY=CHANNEL)
     key = e["key"] = Key(tmp / "gnupg")
     src.manage("tfai_bk", "key-register", "--public-key", str(key.public))
+    src.as_delivered()
     root, before, drill = tmp / "drive", tmp / "before.json", tmp / "drill.json"
     made = Agent(bk_login(src), register_agent(src, "k4-before"), root, binding_of(src), batch=50).run_cycle()
     assert made["outcome"] == "MATERIALIZED"
@@ -457,6 +459,7 @@ def test_11_after_the_loss_the_same_company_stands_again_and_a_second_intake_cre
     assert r["ok"] and quarantine(b) == "RELEASED", r
     step("companies")
     assert step("finish", "--folder", root)["result"] == "PASSED"
+    t.accept_invoices().accept_lines()
 
     # the same results, and no second record from the same files
     assert e.ok("fiscal_period_list")["periods"] == periods["periods"]
@@ -484,7 +487,7 @@ def test_12_the_correction_of_the_reconciliation_is_reversible(tmp_path, bootstr
     now = inst.sql(text)[0]
     inst.manage("migrate", "--database", "operator", "banking", "0045_recovery")
     was = inst.sql(text)[0]
-    assert (now[0], was[0]) == (66, 59) and was[1] != now[1]
+    assert (now[0], was[0]) == (74, 59) and was[1] != now[1]
     assert was[2] == "Earlier settings change proposals of the company, read only." and "settings_get" in now[2]  # UL-048
     inst.manage("migrate", "--database", "operator", "banking")
     assert inst.sql(text)[0] == now

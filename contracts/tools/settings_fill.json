@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:settings_fill",
+ "title": "settings_fill",
+ "description": "Show what the registration papers, the letters of the CRA and the statements say about the fields of the company settings, each value with its documents and their dates, the accounts that statements name and the company does not have, and the numbers of each account. Nothing is stored: a person chooses and saves on the page Settings.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

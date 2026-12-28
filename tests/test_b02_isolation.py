@@ -71,7 +71,13 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                         "tfai_book", "tfai_chart_account", "tfai_chart_account_version", "tfai_account_match", "tfai_entry", "tfai_entry_line", "tfai_entry_source",
                         "tfai_payment_link", "tfai_txn_line_version", "tfai_line_confirmation", "tfai_line_confirmation_item", "tfai_adjustment_place", "tfai_year_review",
                         "tfai_installation", "tfai_administrator", "tfai_company_holder", "tfai_holder_offer", "tfai_cpa_account", "tfai_account_suspension",
-                        "tfai_platform_access", "tfai_platform_view"}
+                        "tfai_platform_access", "tfai_platform_view",
+                        # step 4 (banking 0053, 0054): the exchange rates, the review and the numbers of the invoices, K3 definer functions only
+                        "tfai_fx_request", "tfai_fx_rate", "tfai_fx_own", "tfai_fx_change", "tfai_invoice_review", "tfai_invoice_series", "tfai_invoice_number", "tfai_copy_name",
+                     "tfai_wave_report", "tfai_early_row", "tfai_line_note",  # banking 0055, 0056: the reports of Wave, the notes on bank lines
+                     "tfai_system_file", "tfai_timesheet_paper", "tfai_wage_outside", "tfai_cost_item",  # banking 0057: timesheets, pay slips, entered costs
+                     "tfai_source_out", "tfai_inbox_check", "tfai_inbox_change", "tfai_copy_move",  # banking 0058: changes of the Inbox
+                     "tfai_account_number", "tfai_cra_notice"}  # banking 0059: numbers of an account, notices of the CRA
 
 
 @pytest.fixture(scope="module")

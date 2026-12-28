@@ -590,6 +590,62 @@ test('many messages are taken over in more than one run; the request ends when t
   assert.equal(invoices().filter((n) => /^2026-05/.test(n)).length, 7);
 });
 
+test('the copy of an accepted invoice gets the name of its number; its content and its place stay, and a second time changes nothing', () => {
+  const place = at('CO-A Synthetic', '30-Processed');
+  const id = drive.mkfile(place, 'Synthetic bill.pdf', '%PDF-1.7 synthetic bill', { mimeType: 'application/pdf' });
+  const [was, before] = [drive.items.get(id).bytes.toString(), drive.renames.length];
+  assert.deepEqual(plain(k4.dkName_({ id, name: 'T-Y25-0001.pdf' })), {});
+  const now = drive.items.get(id);
+  assert.deepEqual([now.name, now.parent, now.bytes.toString(), drive.renames.slice(before)], ['T-Y25-0001.pdf', place, was, [{ id, from: 'Synthetic bill.pdf', to: 'T-Y25-0001.pdf' }]]);
+  k4.dkName_({ id, name: 'T-Y25-0001.pdf' });
+  assert.equal(drive.renames.length, before + 1);
+  assert.throws(() => k4.dkName_({ id: 'fake-that-is-not-there', name: 'T-Y25-0002.pdf' }), (e) => e.code === 'E-DESK-GONE' || /E-DESK-GONE/.test(String(e.message ?? e)));
+});
+
+test('the copy of a file that a person corrected goes to the folder of its year, one taken out to the archive; nothing else is a place for it', () => {
+  const place = at('CO-A Synthetic', '30-Processed');
+  const id = drive.mkfile(drive.mkdir(place, '2031'), 'Synthetic slip.pdf', '%PDF-1.7 synthetic slip', { mimeType: 'application/pdf' });
+  const before = drive.moves.length;
+  assert.deepEqual(plain(k4.dkPlace_({ kind: 'MOVE', id, folder_id: place, path: ['2032'] })), {});
+  assert.equal(drive.items.get(id).parent, drive.path('TaxFinanceAI', 'CO-A Synthetic', '30-Processed', '2032'));
+  k4.dkPlace_({ kind: 'MOVE', id, folder_id: place, path: ['2032'] });
+  assert.equal(drive.moves.length, before + 1, 'it is there already');
+  k4.dkPlace_({ kind: 'MOVE', id, folder_id: HOME.a, path: ['90-Archive', '2032'] });
+  const now = drive.items.get(id);
+  assert.deepEqual([now.parent, now.name, now.bytes.toString()], [drive.path('TaxFinanceAI', 'CO-A Synthetic', '90-Archive', '2032'), 'Synthetic slip.pdf', '%PDF-1.7 synthetic slip']);
+  const code = (fn) => { try { fn(); return ''; } catch (e) { return String(e.code ?? e.message); } };
+  assert.match(code(() => k4.dkPlace_({ id, folder_id: place, path: ['20-Inbox'] })), /E-DESK-JOB/);
+  assert.match(code(() => k4.dkPlace_({ id, folder_id: place, path: ['90-Archive', '..'] })), /E-DESK-JOB/);
+  assert.match(code(() => k4.dkPlace_({ id: 'fake-that-is-not-there', folder_id: place, path: ['2032'] })), /E-DESK-GONE/);
+  assert.match(code(() => k4.dkPlace_({ id, folder_id: 'fake-that-is-not-there', path: ['2032'] })), /E-DESK-PARENT/);
+  assert.equal(drive.moves.length, before + 2);
+});
+
+test('a message with the labels of two companies is read for neither and waits for a person; an answer of the own account is not a paper', async () => {
+  const other = gmail.label(`@Corp/Invoice/${await code('b')}`);
+  gmail.message('t1', { label: LABEL, at: '2026-05-20T15:00:00Z', from: 'a@two.example', subject: 'For which one', parts: [{ ...PDF, filename: 'two.pdf' }] });
+  gmail.messages[0].labelIds.push(other);
+  const answer = (id, to) => {
+    gmail.message(id, { label: LABEL, at: '2026-05-21T15:00:00Z', from: drive.account, subject: 'Answer', parts: [{ ...PDF, filename: `${id}.pdf` }] });
+    gmail.messages[0].labelIds.push('SENT');
+    gmail.messages[0].payload.headers.push({ name: 'To', value: to });
+  };
+  answer('o1', 'Shop <billing@shop.example>');
+  answer('o2', `Me <${drive.account.toUpperCase()}>`);
+  let r = await read();
+  assert.deepEqual([r.codes, r.mail, r.state], [[], 1, 'DONE'], 'neither is a fault');
+  assert.deepEqual(await q("SELECT message_id, state FROM tfai_mail_message WHERE message_id IN ('t1', 'o1', 'o2') ORDER BY 1"), [{ message_id: 'o1', state: 'OWN' }, { message_id: 'o2', state: 'SAVED' }, { message_id: 't1', state: 'ASKED' }]);
+  assert.deepEqual((await box()).open.filter((m) => m.asked).map((m) => m.subject), ['For which one']);
+  const named = () => invoices().filter((n) => /two\.pdf|o1\.pdf|o2\.pdf/.test(n));
+  assert.deepEqual(named(), ['2026-05-21 ' + named()[0].slice(11)]);
+  // the person takes one label off: the message is read with the next look
+  const m = gmail.messages.find((x) => x.id === 't1');
+  m.labelIds = m.labelIds.filter((l) => l !== other);
+  r = await read();
+  assert.deepEqual([r.codes, r.mail], [[], 1]);
+  assert.ok(named().some((n) => n.endsWith('two.pdf')) && !named().some((n) => n.endsWith('o1.pdf')) && !(await box()).open.some((x) => x.asked));
+});
+
 test('nothing was trashed or removed, and no file name or line reached the script log', () => {
   assert.deepEqual(drive.trashLog.filter((t) => t.trashed && !/^TFAI|^[0-9a-f-]{36}$/.test(t.name)), []);
   assert.ok(logs.length && !logs.some((l) => /Missing documents|Synthetic|the lease|acme|Invoice 17/.test(l)));

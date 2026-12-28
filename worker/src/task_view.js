@@ -4,6 +4,7 @@
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, notice, when, words } from './look.js';
 import { data, get, hidden, invoiceRefusal, select, text } from './invoice_view.js';
+import { handover } from './home_view.js';
 
 const STATE = { OPEN: 'Ready to start', RUNNING: 'In work', WAITING_OPERATOR: 'Waits for your answer', TIMED_OUT: 'Stopped: its time ran out', CANCELLED: 'Stopped by you', DONE: 'Finished' };
 const EVENT = { CREATED: 'Created', STARTED: 'Started', SWITCHED: 'Taken over by another assistant', CHECKPOINT: 'Interim state', WAITING: 'Question to you', DONE: 'Finished', CANCELLED: 'Stopped', TIMED_OUT: 'Time ran out', RESTARTED: 'Opened again' };
@@ -24,7 +25,7 @@ export function taskRefusal(r) {
   return `${c}${more ? `: ${more}` : ''}`;
 }
 // every fixed text the page chooses by a code, for the test of the Chinese page
-export const taskLabels = () => [STATE, EVENT, PART, KIND, STEP, SKILL, VERSION, REASON, CODES, FIELD, BUDGET].flatMap((x) => Object.values(x));
+export const taskLabels = () => [STATE, EVENT, PART, KIND, STEP, SKILL, VERSION, REASON, CODES, FIELD, BUDGET, ORDER, WORK, ORDER_STATE].flatMap((x) => Object.values(x)).flat().filter((x) => typeof x === 'string');
 
 const says = (x) => `<span>${e(x)}</span>`;
 const td = (x) => `<td>${x}</td>`;
@@ -40,6 +41,37 @@ function needsHtml(ctx, list) {
     else if (t.state === 'TIMED_OUT') rows.push(`<section class="card"><h3>${go(ctx, t)}: ${data(t.purpose)}</h3><p>${says(STATE.TIMED_OUT)}</p></section>`);
   }
   return `<section class="panel"><h2>What waits for you</h2>${rows.length ? rows.join('') : '<p>Nothing waits for you.</p>'}</section>`;
+}
+
+// R-138: the work of the AI for one fiscal year in its order. A step begins only when the steps it depends on are done; then its words
+// stand ready for the assistant. The work happens in the application of the assistant.
+const ORDER = { INBOX: ['Check the files of the Inbox', 'Year, kind and company of each file, and whether it can be read.'], STATEMENTS: ['Read the bank and card statements', 'Each statement is read, read a second time and entered.'],
+  INVOICES: ['Read and review the invoices', 'Each invoice is read and then looked at a second time. A person decides afterwards.'], TIMESHEETS: ['Read the timesheets', 'The hours of each sheet are read. A person confirms them.'],
+  LEDGER: ['Read the reports of the ledger', 'The reports are read and compared with each other.'], PAPERS: ['Read the letters of the CRA and the other papers', 'What a letter says waits for a confirmation.'], DIFFERENCES: ['Explain the differences', 'Each open problem of the year is looked at with its papers.'] };
+const WORK = { CHECK: 'to check', READ: 'to read', COMPARE: 'to read a second time', ENTER: 'to enter', REVIEW: 'to review', EXPLAIN: 'to explain' };
+const ORDER_STATE = { OPEN: 'Can be done now', WAITS: 'Waits', DONE: 'Done' };
+const SAY = {
+  INBOX: (c, y) => `Check the waiting files of ${c} in the TaxFinanceAI Inbox for the fiscal year ${y}: year, kind, company and whether each can be read.`,
+  STATEMENTS: (c, y) => `Read the bank and card statements of ${c} for the fiscal year ${y} in TaxFinanceAI, read each a second time and enter those that pass.`,
+  INVOICES: (c, y) => `Read the invoices of ${c} for the fiscal year ${y} in TaxFinanceAI and then review each one that is read.`,
+  TIMESHEETS: (c, y) => `Read the timesheets of ${c} for the fiscal year ${y} in TaxFinanceAI and submit the hours of each person.`,
+  LEDGER: (c, y) => `Read the ledger reports of ${c} for the fiscal year ${y} in TaxFinanceAI.`,
+  PAPERS: (c, y) => `Read the letters of the CRA and the other papers of ${c} for the fiscal year ${y} in TaxFinanceAI and submit what they say.`,
+  DIFFERENCES: (c, y) => `Go through the open problems of ${c} for the fiscal year ${y} in TaxFinanceAI and explain each with its papers.`,
+};
+function stepsHtml(st, company) {
+  if (!st?.ok) return '';
+  const one = (s) => {
+    const [title, about] = ORDER[s.code] ?? [words(s.code), ''];
+    const work = Object.entries(s.work ?? {}).map(([k, n]) => `<span>${e(WORK[k] ?? words(k))}</span>: ${e(n)}`).join(', ');
+    return `<li class="card" value="${e(s.step)}"><h3>${says(title)}</h3><p>${says(about)}</p><p><strong>${says(ORDER_STATE[s.state])}</strong>${work ? `. ${work}` : ''}</p>`
+      + (s.state === 'WAITS' ? `<p><span>First</span>: ${(s.waits_for ?? []).map((n) => says(ORDER[st.steps.find((x) => x.step === n)?.code]?.[0] ?? String(n))).join(', ')}</p>` : '')
+      + (s.items?.length ? `<details><summary>Papers (${s.open})</summary><ul>${s.items.map((x) => `<li>${s.code === 'DIFFERENCES' ? says(words(x.name)) : data(x.name)}</li>`).join('')}</ul></details>` : '')
+      + (s.state === 'OPEN' && SAY[s.code] ? handover(SAY[s.code](company, st.fiscal_year), false, `step-${s.step}`) : '') + '</li>';
+  };
+  const left = st.steps.filter((s) => s.state !== 'DONE').length;
+  return `<h2 id="order">Work for the fiscal year ${e(st.fiscal_year)}</h2><p>${left ? 'The steps stand in the order of the work. Give the words of a step to your AI assistant; it reads and proposes, and a person confirms.' : 'Every step of this year is done.'}</p><ol class="steps">${st.steps.map(one).join('')}</ol>`
+    + '<script type="module" src="/app/assets/home.js"></script>';
 }
 
 function listHtml(ctx, list) {
@@ -109,21 +141,21 @@ function linesHtml(st) {
 }
 
 // The page. st: the answers of task_list or task_get, skill_list, skill_template_list, skill_delta of each draft, instructions_get
-export function tasksHtml(st, csrf, cid) {
-  const bad = Object.values(st).find((r) => r && r.ok === false);
+export function tasksHtml(st, csrf, cid, company = '') {
+  const bad = Object.entries(st).find(([k, r]) => k !== 'steps' && r && r.ok === false)?.[1];  // a company without a fiscal year has no steps
   if (bad) return { status: bad.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(taskRefusal(bad))}</p>` };
   const ctx = { id: e(cid), of: (t) => `${hidden('task_id', t.task_id)}${hidden('task_version', t.task_version)}`,
     form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/tasks/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
   if (st.task) return { status: 200, body: taskHtml(ctx, st.task) };
   const list = st.list.work_tasks ?? [];
-  return { status: 200, body: `<p>Your AI assistants work in tasks. One assistant can hand a task to another; this page shows how far it is and what you have to say.</p>${needsHtml(ctx, list)}${listHtml(ctx, list)}${skillsHtml(ctx, st.skills.skills ?? [], st.templates.templates ?? [], st.deltas ?? {})}${linesHtml(st.lines)}` };
+  return { status: 200, body: `<p>Your AI assistants work in tasks. One assistant can hand a task to another; this page shows how far it is and what you have to say.</p>${needsHtml(ctx, list)}${stepsHtml(st.steps, company)}${listHtml(ctx, list)}${skillsHtml(ctx, st.skills.skills ?? [], st.templates.templates ?? [], st.deltas ?? {})}${linesHtml(st.lines)}` };
 }
 
 // what the page asks for, as part of its one request: one task, or the list
 export function tasksReads(url) {
   const id = url.searchParams.get('task');
   if (id !== null) return UUID_RE.test(id) ? [['task', 'task_get', { task_id: id }]] : [];
-  return [['list', 'task_list'], ['skills', 'skill_list'], ['templates', 'skill_template_list'], ['lines', 'instructions_get']];
+  return [['list', 'task_list'], ['skills', 'skill_list'], ['templates', 'skill_template_list'], ['lines', 'instructions_get'], ['steps', 'ai_steps', {}, 'FY']];
 }
 export async function tasksRead(url, cid, call) {
   const id = url.searchParams.get('task');

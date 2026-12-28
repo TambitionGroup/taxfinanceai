@@ -136,7 +136,7 @@ test('every field of a decision has its name, and a field that several tools sha
   const tools = ('calendar_mark calendar_set register_set gst_method_set gst_record invoice_settings_set invoice_answer invoice_correct office_set vehicle_set vehicle_rate_set mileage_record cost_entry '
     + 'payroll_settings_set employee_set employee_sin_set payroll_rates_confirm timesheet_record payroll_amount_set payroll_opening_set classification_rule_set client_set coa_gifi_set cpa_adjustment_record '
     + 'expected_document_mark inbox_decide invoice_mark ledger_change_request ledger_mark line_classify line_fx_record match_resolve office_area_decide reconciliation_rules_set supplier_document_classify '
-    + 'todo_add todo_close year_files year_lock_set year_status_transition chart_account_set line_correct adjustment_place_set year_review_set').split(' ');
+    + 'todo_add todo_close year_files year_lock_set year_status_transition chart_account_set line_correct line_answer adjustment_place_set year_review_set').split(' ');
   const internal = ['company_id', 'idempotency_key', 'object_version', 'task_id', 'task_version', 'run_id', 'fence', 'dry_run', 'expected_version', 'operation_id'];
   for (const tool of tools) {
     const { properties } = JSON.parse(readFileSync(new URL(`../../contracts/tools/${tool}.json`, import.meta.url), 'utf8'));
@@ -172,7 +172,7 @@ test('a card names what the decision acts on, links its original paper, and lead
   assert.ok(opening.includes('10.00') && opening.includes('14.00'), opening);
   // each kind leads to its own page, of the fiscal year it is about
   for (const [tool, input, to] of [['invoice_answer', { side: 'INCOME', fiscal_year: 2025, period_end: '2026-05-31' }, 'invoices?side=INCOME&amp;year=2025-2'], ['inbox_decide', {}, 'inbox'], ['register_set', { entries: [] }, 'registers'],
-    ['gst_record', { entries: [] }, 'gst'], ['timesheet_record', {}, 'payroll'], ['mileage_record', {}, 'costs'], ['office_area_decide', {}, 'costs'], ['calendar_set', {}, 'calendar'], ['line_classify', {}, 'ledger'], ['cpa_adjustment_record', {}, 'cpa']])
+    ['gst_record', { entries: [] }, 'gst'], ['timesheet_record', {}, 'payroll'], ['mileage_record', {}, 'costs'], ['office_area_decide', {}, 'costs'], ['calendar_set', {}, 'calendar'], ['line_classify', {}, 'ledger'], ['line_answer', { line_ids: [src] }, 'bookkeeping'], ['cpa_adjustment_record', {}, 'cpa']])
     assert.ok(card(tool, input).includes(`href="/app/c/${A}/${to}`), `${tool}: ${card(tool, input).match(/<a href="[^"]*">Open the page[^<]*/)?.[0]}`);
   assert.deepEqual([files, paper, opening].flatMap(untranslated).filter((x) => !/^(E01|LOAN|KM)$/.test(x)), []);
 });

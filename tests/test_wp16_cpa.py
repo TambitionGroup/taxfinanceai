@@ -702,6 +702,7 @@ def test_the_tools_stay_inside_their_company_and_the_log_names_each_package(desk
 
 
 def test_the_migration_is_reversible_and_history_stops_it(tw, tmp_path_factory, bootstrapped):
+    tw["inst"].forget_marks()
     with pytest.raises(AssertionError, match="E-CPA-HISTORY|E-REGISTER-HISTORY"):
         tw["inst"].manage("migrate", "--database", "operator", "banking", "0042_corp_reports")
     inst = world(tmp_path_factory, "cparev")
@@ -709,4 +710,4 @@ def test_the_migration_is_reversible_and_history_stops_it(tw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0042_corp_reports")
     assert _head(inst) == 56
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 66 and _functions(inst) == functions
+    assert _head(inst) == now == 74 and _functions(inst) == functions

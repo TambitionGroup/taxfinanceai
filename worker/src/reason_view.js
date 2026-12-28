@@ -17,7 +17,9 @@ export const reasonOf = (form) => { const v = String(form.get('reason_code') ?? 
 export const filedYears = (years) => new Set((years ?? []).filter((y) => y.filed && !y.closed).map((y) => Number(y.year)));
 
 const amount = (v) => `<td class="num">${v === null || v === undefined ? '' : minor(v)}</td>`;
-const linesHtml = (lines) => `<table><tr><th>Line</th><th class="num">On the filed return</th><th class="num">Today</th><th class="num">Difference</th></tr>${lines.map((x) => `<tr><td><span>${e(FORM[x.form] ?? x.form)}</span> <span translate="no">${e(x.line)}</span></td>${amount(x.stated)}${amount(x.calculated)}${amount(x.difference)}</tr>`).join('')}</table>`;
+const linesHtml = (lines, [was, now] = ['On the filed return', 'Today']) => `<table><tr><th>Line</th><th class="num">${was}</th><th class="num">${now}</th><th class="num">Difference</th></tr>${lines.map((x) => `<tr><td><span>${e(FORM[x.form] ?? x.form)}</span> <span translate="no">${e(x.line)}</span></td>${amount(x.stated)}${amount(x.calculated)}${amount(x.difference)}</tr>`).join('')}</table>`;
+// the lines of a return before and after a change
+export const changedLines = (lines) => linesHtml(lines, ['Until now', 'After the change']);
 // filed: the answer of a change in a filed year, one entry for each such year
 export function filedHtml(filed) {
   return (filed ?? []).map((y) => `<section class="panel"><h2>The return of this year is filed</h2><p><strong>${yearName(y.year_name)}</strong></p>${!y.lines_recorded ? '<p>The lines of the filed return are not recorded yet, so nothing can be compared.</p>'

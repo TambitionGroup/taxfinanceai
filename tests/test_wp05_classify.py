@@ -26,7 +26,7 @@ RULES = [
 @pytest.fixture(scope="module")
 def cw(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("wp05-classify")
-    inst = Inst("wp05b", tmp).install()
+    inst = Inst("wp05b", tmp).install().accept_lines()
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-wp05b"), "--password-file", str(pw))
@@ -188,10 +188,10 @@ def test_the_classification_migration_is_reversible(tmp_path_factory, bootstrapp
                      "(SELECT count(*) FROM tfai_tool WHERE name IN ('classification_rule_set', "
                      "'classification_rules_get', 'line_classify', 'line_class_history'))")[0]
 
-    assert state() == ("66", True, True, 4)
+    assert state() == ("74", True, True, 4)
     res = t.manage("migrate", "--database", "operator", "banking", "0009_wp05_chain", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("23", False, False, 0)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("66", True, True, 4)
+    assert state() == ("74", True, True, 4)

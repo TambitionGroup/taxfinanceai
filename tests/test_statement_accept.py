@@ -25,7 +25,7 @@ APRIL = [("period_start", "2026-04-01"), ("period_end", "2026-04-30"), ("opening
 @pytest.fixture(scope="module")
 def aw(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("accept")
-    inst = Inst("accept", tmp).install()
+    inst = Inst("accept", tmp).install().accept_lines()  # a line counts as confirmed; the confirmation has its own tests
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-accept"), "--password-file", str(pw))
@@ -336,4 +336,4 @@ def test_the_reverse_gives_every_function_and_tool_back(aw):
     assert not [r for r in _functions(i) if "second_reading" in str(r)] and "extraction_verify" not in str(old)
     assert take(bk, x)["code"] == "E-VALUE-UNCONFIRMED"  # the acceptance went with the table: the user confirms
     i.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(i) == 66 and (_functions(i), i.sql(tools)) == here
+    assert _head(i) == 74 and (_functions(i), i.sql(tools)) == here

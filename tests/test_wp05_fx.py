@@ -2,8 +2,8 @@
 TFAI-DEC-R1B-001).
 
 A card statement in the functional currency with a USD purchase settled in CAD uses the CAD amount from the
-statement; a line of a USD account has no value until settlement evidence or a confirmed rate rule gives one: the rate
-rule marks it FX_RATE_APPLIED with its rate, date and source, and its exchange difference is a tolerance item of class
+statement; a line of a USD account has no value until settlement evidence or a rate of the Bank of Canada gives one: the
+rate marks it FX_RATE_APPLIED with its rate, date and source, and its exchange difference is a tolerance item of class
 FX_ROUNDING, never netted into a match; without either it stays FX_UNSUPPORTED and bank-only in its own currency.
 Synthetic data only."""
 import pytest
@@ -13,7 +13,7 @@ from .test_wp05_chain import csv_import, new_account
 from .test_wp05_match import OTHER, cents, confirm_all, world
 
 CARD, USD_BANK = "2100 Card", "1030 USD Bank"
-RATE = {"currency": "USD", "rate": "1.3712", "rate_date": "2026-03-01", "source": "Synthetic central bank daily rate"}
+BANK = "Bank of Canada"
 
 
 def rows(code, prefix, items):
@@ -77,14 +77,14 @@ def test_a_card_purchase_in_usd_uses_the_cad_settlement_on_the_statement(fw):
 
 
 @pytest.mark.req("BNK-013")
-def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
+def test_a_usd_line_needs_settlement_evidence_or_a_published_rate(fw):
     i, bk, ids, usd = fw["inst"], fw["bk"], fw["ids"], fw["usd"]
-    # negative: no rate rule -> no value; bank-only in USD, FX_UNSUPPORTED open, the ledger row left over
+    # negative: no rate -> no value; bank-only in USD, FX_UNSUPPORTED open, the ledger row left over
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=usd, month="2026-03")
     it = item_of(run, ids["usd"])
     assert (it["class"], it["currency"], it["bank"], it["ledger"]) == ("BANK_ONLY", "USD", "-100.00", "0.00")
     assert it["evidence"]["fx"] == [{"basis": "NONE", "value_minor": None, "txn_currency": "USD", "txn_minor": 10000,
-                                     "line_id": ids["usd"]}]
+                                     "state": "FETCHING", "line_id": ids["usd"]}]
     assert [x["class"] for x in run["items"] if not x["lines"]] == ["LEDGER_ONLY"]
     assert [(r, s) for r, s, _ in exceptions(i, ids["usd"], "FX_UNSUPPORTED")] == [("MEDIUM", "OPEN")]
     # BNK-013 negative, BNK-010: the reconciliation cannot be COMPLETE while a line has no value
@@ -92,16 +92,13 @@ def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
     assert (rep["state"], rep["fx"]["unvalued"][0]["amount"], rep["fx"]["unvalued"][0]["currency"]) == \
         ("INCOMPLETE", "-100.00", "USD")
     assert "FX_UNVALUED_LINES" in rep["reasons"] and rep["exportable_as_final"] is False
-    # a rule dated after the line is not used
-    later = dict(RATE, rate_date="2026-03-10")
-    i.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(fw["rules"], fx_rates=[later]),
-         reason="Synthetic later rate")
+    # a rate of a day after the line is not used
+    i.bank_rates(("USD", "2026-03-10", "1.3712"))
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=usd, month="2026-03")
     assert item_of(run, ids["usd"])["evidence"]["fx"][0]["basis"] == "NONE"
-    # the confirmed rule on or before the line's date: valued at 137.12 CAD, FX_RATE_APPLIED with rate, date and source;
+    # the rate of the latest business day on or before the line's date: valued at 137.12 CAD, FX_RATE_APPLIED with rate, date and source;
     # the 0.12 exchange difference is a tolerance item (FX_ROUNDING), never netted into a match
-    i.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(fw["rules"], fx_rates=[RATE, later]),
-         reason="Synthetic confirmed rate")
+    i.bank_rates(("USD", "2026-03-05", "1.3712"))
     run = i.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=usd, month="2026-03")
     it = item_of(run, ids["usd"])
     assert (it["class"], it["currency"], it["bank"], it["ledger"], it["difference_minor"], it["reason_class"]) == \
@@ -111,12 +108,12 @@ def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
     assert (rep["state"], rep["unexplained"]) == ("INCOMPLETE", "-0.12")  # an unconfirmed tolerance difference
     fx = it["evidence"]["fx"][0]
     assert (fx["basis"], fx["value_minor"], fx["rate"], fx["rate_date"], fx["source"]) == \
-        ("RATE_RULE", 13712, "1.3712", "2026-03-01", RATE["source"])
+        ("RATE_RULE", 13712, "1.3712", "2026-03-05", BANK)
     assert [(r, s, e) for r, s, e in exceptions(i, ids["usd"], "FX_RATE_APPLIED")] == \
-        [("INFO", "OPEN", {"currency": "USD", "rate": "1.3712", "rate_date": "2026-03-01",
-                           "rate_source": RATE["source"]})]
+        [("INFO", "OPEN", {"currency": "USD", "rate": "1.3712", "rate_date": "2026-03-05",
+                           "rate_source": BANK})]
     assert all(x["class"] != "LEDGER_ONLY" for x in run["items"])
-    # settlement evidence wins over the rule: the bank's CAD debit of 137.00
+    # settlement evidence wins over the rate: the bank's CAD debit of 137.00
     rec = i.dok(bk.usr, "line_fx_record", company_id=bk.cid, line_id=ids["usd"], functional_amount="137.00",
                reason="CAD settlement of the USD payment", evidence="Chequing statement March, CAD debit 137.00")
     assert (rec["version_no"], rec["line_currency"], rec["fx"]["basis"]) == (1, "USD", "SETTLEMENT_EVIDENCE")
@@ -129,13 +126,13 @@ def test_a_usd_line_needs_settlement_evidence_or_a_confirmed_rate_rule(fw):
     assert again["unchanged"] is True and again["run_id"] == run["run_id"]
     confirm_all(bk, run)  # R1B-REV-001: the match is confirmed before the report can be COMPLETE
     # the report: compared item by item (the statement balance is in USD), every line valued; the FX section lists
-    # the line's basis and translates the closing at the month-end rule
+    # the line's basis and translates the closing at the month-end rate
     rep = i.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=usd, month="2026-03")
     assert (rep["state"], rep["unexplained"], rep["statement"]["closing"], rep["statement"]["currency"]) == \
         ("COMPLETE", "0.00", "900.00", "USD")
     assert [(f["basis"], f["line_id"]) for f in rep["fx"]["lines"]] == [("SETTLEMENT_EVIDENCE", ids["usd"])]
-    assert rep["fx"]["statement_translation"] == {"rate": "1.3712", "rate_date": "2026-03-10",  # the latest rule
-                                                  "source": RATE["source"], "closing": "1234.08"}
+    assert rep["fx"]["statement_translation"] == {"rate": "1.3712", "rate_date": "2026-03-10",  # the latest rate
+                                                  "source": BANK, "closing": "1234.08"}
 
 
 @pytest.mark.req("BNK-013")

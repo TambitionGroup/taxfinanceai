@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:invoice_review",
+ "title": "invoice_review",
+ "description": "The first review of an invoice, by the AI, after it was read (extraction_submit): for record_id say OK, QUESTION, REJECT or NOT_INVOICE. Check that it is an invoice, that it is made out to this company, seller, number, date, amounts, sales tax and its number, currency, the account to use and whether it is a private cost. points names each doubtful field with the reason: [{\"field\": \"total\", \"reason\": \"...\"}]; it is needed for every result except OK. NOT_INVOICE needs document_kind. The fixed checks run beside it; a person decides in the web app, and nothing counts before that.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "points": {
+   "type": "array"
+  },
+  "result": {
+   "type": "string"
+  },
+  "account": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "record_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "private_cost": {
+   "type": "boolean"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "document_kind": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:timesheet_decide",
+ "title": "timesheet_decide",
+ "description": "Confirm or refuse a recorded timesheet (decision CONFIRM or REFUSE, content_sha256 as shown). A difference of the total, a missing approval or other hours on the same day need a reason. The days then reach the periods they belong to. Only the choice of the CPA or the owner in the web app counts.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "decision": {
+   "type": "string"
+  },
+  "paper_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "content_sha256": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

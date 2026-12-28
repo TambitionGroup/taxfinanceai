@@ -22,6 +22,7 @@
  *            SHARE    the Processed folder of the company, to read, with the client's Google account; Drive sends no e-mail;
  *            UNSHARE  that share is taken back, by the id Drive gave it, or by the address when the id never arrived;
  *            COPY     a report made for the client, into 99-From-CPA/YYYY of the client's Inbox;
+ *            NAME     the copy of an accepted invoice in the Processed folder gets the name of its number (2026-12-27);
  *            MAIL     the reminder of open to-dos, sent from the account of this script. K3 names the account the Owner signs
  *                     in with; any other account sends nothing (E-MAIL-SENDER). The text comes with the order.
  *
@@ -38,7 +39,7 @@
  */
 
 var TFAI_DK = {
-  VERSION: 'k4-desk-5',
+  VERSION: 'k4-desk-6',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -284,6 +285,8 @@ function dkJob_(ctx, j, out) {
     if (j.kind === 'SHARE') return { result_id: dkShare_(j) };
     if (j.kind === 'UNSHARE') return dkUnshare_(j);
     if (j.kind === 'COPY') return { result_id: dkCopy_(j) };
+    if (j.kind === 'NAME') return dkName_(j);
+    if (j.kind === 'MOVE') return dkPlace_(j);
     if (j.kind === 'MAIL') return dkMail_(j);
     throw err_('E-DESK-JOB', 'a step this version does not know');
   });
@@ -339,6 +342,28 @@ function dkCopy_(j) {
     : Drive.Files.copy({ name: j.name, parents: [to], appProperties: { tfai_copy_of: j.id } }, j.id, { fields: 'id' }).id;
 }
 
+// the copy of an accepted invoice in the Processed folder gets the name of its number; its content and place stay
+function dkName_(j) {
+  var x = dkMeta_(j.id);
+  if (!x) throw err_('E-DESK-GONE', 'the copy is not there');
+  if (x.name !== j.name) Drive.Files.update({ name: j.name }, j.id, null, { fields: 'id,name' });
+  return {};
+}
+
+// the copy of a file that a person corrected or took out goes to the folder of its year, or to the archive; its content stays
+function dkPlace_(j) {
+  var x = dkMeta_(j.id);
+  if (!x) throw err_('E-DESK-GONE', 'the copy is not there');
+  if (!dkMeta_(j.folder_id)) throw err_('E-DESK-PARENT', 'the folder is not there');
+  var p = j.path || [];
+  var year = /^[0-9]{4}(-[0-9]{1,2})?$/;
+  if (!(p.length === 0 || (p.length === 1 && year.test(p[0])) || (p.length === 2 && p[0] === '90-Archive' && year.test(p[1])))) throw err_('E-DESK-JOB', 'not a folder for a copy');
+  var to = dkPath_(j.folder_id, p);
+  if (dkIn_(x, to)) return {};
+  Drive.Files.update({}, x.id, null, { addParents: to, removeParents: (x.parents || []).join(','), fields: 'id,parents' });
+  return {};
+}
+
 function dkMail_(j) {
   var props = PropertiesService.getScriptProperties();
   var sent = JSON.parse(props.getProperty('TFAI_DK_MAILS') || '[]');
@@ -383,8 +408,8 @@ function mbStep_(ctx, job) {
     var ids = ask('NEXT').messages;
     if (!ids.length) return out;
     ids.forEach(function (id) {
-      var m = mbOne_(job, a, box.label, id);
-      if (m.code) out.codes.push(m.code); else out.files += m.files.length;
+      var m = mbOne_(job, a, box, id);
+      if (!m.code) out.files += m.files.length; else if (m.code !== 'E-MAIL-TWO' && m.code !== 'E-MAIL-OWN') out.codes.push(m.code);
       ask('DONE', { message: m });
     });
   }
@@ -396,7 +421,8 @@ function mbList_(a) {
   if (typeof Gmail === 'undefined') throw err_('E-MAIL-ACCESS', 'the Gmail service is not switched on');
   var me = Drive.About.get({ fields: 'user(emailAddress)' }).user.emailAddress;
   if (!a.account || String(me).toLowerCase() !== String(a.account).toLowerCase()) throw err_('E-MAIL-ACCOUNT', 'another account');
-  var label = (Gmail.Users.Labels.list('me').labels || []).filter(function (l) {
+  var labels = Gmail.Users.Labels.list('me').labels || [];
+  var label = labels.filter(function (l) {
     return String(l.name).toLowerCase() === a.label.toLowerCase();
   })[0];
   if (!label) throw err_('E-MAIL-LABEL', 'no such label');
@@ -408,17 +434,20 @@ function mbList_(a) {
     token = page.nextPageToken || null;
     if (!token) break;
   }
-  return { label: label.id, ids: ids };
+  // the labels of the other companies of this account: a message with two of them waits for a person
+  var others = (a.others || []).map(function (n) { return String(n).toLowerCase(); });
+  return { label: label.id, ids: ids, me: String(me).toLowerCase(),
+           others: labels.filter(function (l) { return others.indexOf(String(l.name).toLowerCase()) >= 0; }).map(function (l) { return l.id; }) };
 }
 
 // one message: what of it was saved, or why nothing was
-function mbOne_(job, a, label, id) {
+function mbOne_(job, a, box, id) {
   var out = { id: id };
   try {
     var m = Gmail.Users.Messages.get('me', id, { format: 'full' });
     var on = m.labelIds || [];
     // the label is asked of the message itself once more: a message without it is not opened further
-    if (on.indexOf(label) < 0 || on.indexOf('TRASH') >= 0 || on.indexOf('SPAM') >= 0) throw err_('E-MAIL-MOVED', 'the label is gone');
+    if (on.indexOf(box.label) < 0 || on.indexOf('TRASH') >= 0 || on.indexOf('SPAM') >= 0) throw err_('E-MAIL-MOVED', 'the label is gone');
     var head = function (name) {
       return String(((m.payload.headers || []).filter(function (h) { return h.name.toLowerCase() === name; })[0] || {}).value || '').replace(/[\u0000-\u001f\u007f]+/g, ' ');
     };
@@ -427,6 +456,9 @@ function mbOne_(job, a, label, id) {
     out.sender = head('from').slice(0, 500);
     out.subject = head('subject').slice(0, 500);
     out.skipped = 0;
+    if (box.others.some(function (l) { return on.indexOf(l) >= 0; })) throw err_('E-MAIL-TWO', 'the labels of two companies');
+    // an answer that this account wrote to someone else; one it sent to itself is read
+    if (on.indexOf('SENT') >= 0 && (head('to') + ' ' + head('cc')).toLowerCase().indexOf(box.me) < 0) throw err_('E-MAIL-OWN', 'written by this account');
     var day = Utilities.formatDate(at, 'America/Toronto', 'yyyy-MM-dd');
     var who = (/^\s*"?([^"<]*?)"?\s*</.exec(out.sender) || [])[1] || out.sender.replace(/^.*@|>.*$/g, '');
     var first = day + ' ' + mbName_(who, 40);

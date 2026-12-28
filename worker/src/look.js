@@ -286,6 +286,7 @@ button:disabled{border-color:var(--rule);background:var(--deep);color:var(--soft
 :is(input,select,textarea):disabled{border-color:var(--rule);color:var(--soft);opacity:.85;cursor:not-allowed}
 input[type=text],input[type=email],input[type=date],input:not([type]),select{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-align:-4px;margin:0 6px 0 0}
+.steps{list-style:none;padding:0}.steps h3{margin-top:0}.grouphead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:18px}.grouphead h2{margin:0;flex:1}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:9px 16px;align-items:start}
 .field label{display:block;font-weight:600;margin-bottom:3px}
 .field label small{font-weight:400}
@@ -328,7 +329,7 @@ summary{cursor:pointer;color:var(--link);padding:4px 0}
 .pill{display:inline-flex;align-items:center;min-height:36px;padding:6px 15px;border:1px solid var(--gold);border-radius:4px;background:var(--raise);font-weight:600}
 .tally{display:flex;flex-wrap:wrap;gap:4px 22px;margin:8px 0 12px}.tally b{font-size:18px;margin-right:4px}
 .state{display:inline-block;padding:0 8px;border:1px solid var(--rule);border-radius:10px;font-size:13px;line-height:20px;white-space:nowrap}.state.waiting{border-color:var(--gold);color:var(--gold)}.state.accepted{border-color:var(--green);color:var(--green)}.state.rejected{border-color:var(--rose);color:var(--rose)}
-td.acts{min-width:250px}.choice textarea{min-height:36px;height:36px;padding:5px 10px;margin-bottom:6px}.choice .row{gap:6px}.group.none{display:flex;gap:12px;margin:8px 0;color:var(--soft)}.mark{width:34px;height:34px;border-radius:7px;flex:none}.plain .brand{padding:0;margin:0 0 14px}.ai form{margin:8px 0}details.co li.add a{display:flex;gap:8px;align-items:center;border-top:1px solid var(--rule);color:var(--link)}td.acts form{margin:0}td.acts details{margin:2px 0}td.acts button{min-height:32px;padding:4px 11px;font-size:14px}
+td.acts{min-width:250px}.choice textarea{min-height:36px;height:36px;padding:5px 10px;margin-bottom:6px}.choice .row{gap:6px}ul.findings{margin:6px 0 0;padding-left:18px}.group.none{display:flex;gap:12px;margin:8px 0;color:var(--soft)}.mark{width:34px;height:34px;border-radius:7px;flex:none}.plain .brand{padding:0;margin:0 0 14px}.ai form{margin:8px 0}details.co li.add a{display:flex;gap:8px;align-items:center;border-top:1px solid var(--rule);color:var(--link)}td.acts form{margin:0}td.acts details{margin:2px 0}td.acts button{min-height:32px;padding:4px 11px;font-size:14px}
 .hint.grey{margin:0 26px 14px}.todo{border-left:3px solid var(--gold)}.wait{color:var(--soft)}.check h2{display:flex;gap:9px}
 textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 .group>summary span{margin-left:12px;color:var(--soft)}
@@ -337,8 +338,11 @@ textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge
 .document iframe{width:100%;height:calc(100vh - 70px);border:1px solid var(--rule);background:#fff}
 .review form{margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .review td form label{flex:1 1 100%}
+.review form.decide{display:block;margin:0 0 12px}.review form.decide .row{margin-top:10px}kbd{margin-left:4px;padding:0 5px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:12px;opacity:.8}.field .msg.note{color:var(--soft);font-weight:400}tr[aria-current]{background:var(--raise)}input:invalid{border-color:var(--rose)}
 td select{min-width:8.5em}
 .review td button{min-height:30px;padding:3px 10px;font-size:14px}
+.statement h3{margin:18px 0 4px}details.cut{margin:0}details.cut>summary{padding:0;color:inherit;list-style:none}details.cut>summary::-webkit-details-marker{display:none}tr.bad{background:var(--raise)}.answer{position:sticky;bottom:0;z-index:2}.answer h2{margin:0}table.correct input[type=text]{width:100%}.review form.correct{display:block}
+@media (min-width:1200px){table.lines{table-layout:fixed}table.lines td,table.lines th{padding:4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}table.lines details.cut:not([open])>summary{overflow:hidden;text-overflow:ellipsis}table.lines details[open]>summary{white-space:normal}table.lines th:nth-child(1){width:36px}table.lines tr>:first-child{text-overflow:clip}table.lines th:nth-child(2){width:120px}table.lines th:nth-child(4),table.lines th:nth-child(5){width:106px}table.lines th:nth-child(6){width:164px}table.lines th:nth-child(7){width:12%}table.lines th:nth-child(8){width:176px}}.filter select{width:auto}
 .region{display:block;margin:0 0 4px}.region+br{display:none}
 .rose{color:var(--rose)}
 ${more}
@@ -379,11 +383,11 @@ export function lookAsset(path) {
 }
 
 // ----------------------------------------------------------------------------------------------------- page frame
-const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['invoices', 'Invoices'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['decisions', 'Decisions'], ['ledger', 'Ledger Reports'], ['cpa', 'CPA area'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['tasks', 'AI tasks']];
+const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['invoices', 'Invoices'], ['bookkeeping', 'Bookkeeping', 'workpapers'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['decisions', 'Decisions'], ['ledger', 'Ledger Reports'], ['cpa', 'CPA area'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['tasks', 'AI tasks']];
 const TABS = ['inbox', 'confirm', 'decisions'];
 
 // the picture behind the title of each page
-const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', confirm: 'sermon', decisions: 'sermon', cpa: 'cumorah' };
+const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', bookkeeping: 'cumorah', confirm: 'sermon', decisions: 'sermon', cpa: 'cumorah' };
 
 const head = (title, look, lang) => `<!doctype html><html lang="${LANGS[lang][1]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
   + `<title>${e(title)}</title><link rel="stylesheet" href="${sheetPath(look)}"><link rel="manifest" href="/app/manifest.webmanifest"><link rel="icon" href="/app/assets/icon-192.png">`
@@ -458,6 +462,12 @@ function bindPage(doc, win) {
     press(a);
   });
   win.addEventListener('pageshow', rest);
+  // R-076: one key for each control of the review, unless the person is typing; a key held down counts once
+  doc.addEventListener('keydown', (ev) => {
+    if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.matches?.('input, textarea, select') || doc.body.classList.contains('busy')) return;
+    const control = /^[a-z]$/i.test(ev.key) && doc.querySelector(`[data-key="${ev.key.toLowerCase()}"]:not([disabled])`);
+    if (control) { ev.preventDefault(); control.click(); }
+  });
   // R-047: typing narrows a long list to the matching lines; the line that adds a company stays
   doc.addEventListener('input', (ev) => {
     const box2 = ev.target;

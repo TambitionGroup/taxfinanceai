@@ -24,7 +24,7 @@ export function decisionRefusal(r) {
 
 const json = (v) => `<pre>${e(JSON.stringify(v ?? null, null, 2))}</pre>`;
 
-const TITLES = { todo_add: 'New to-do', todo_close: 'Closing a to-do' };  // where the name of the tool is no heading
+const TITLES = { todo_add: 'New to-do', todo_close: 'Closing a to-do', fx_rate_set: 'Own exchange rate', line_answer: 'What bank lines are for' };  // where the name of the tool is no heading
 const toolText = (t) => TITLES[t] ?? words(String(t).toUpperCase());
 
 // R-044: the decisions stand in four groups, each with the way to the page it comes from. The first name that fits counts.
@@ -32,8 +32,10 @@ const GROUPS = [
   [/^(invoice_|supplier_document_)/, 'Figures', 'invoices', 'Invoices'],
   [/^(payroll_|timesheet_|payslip_|employee_)/, 'Figures', 'payroll', 'Payroll'],
   [/^(office_|vehicle_|mileage_|cost_)/, 'Figures', 'costs', 'Office and vehicle'],
+  [/^line_answer$/, 'Figures', 'bookkeeping', 'Bookkeeping'],
   [/^(line_|match_|transfer_|classification_|reconciliation_|ledger_|statement_|adjustment_)/, 'Figures', 'ledger', 'Ledger Reports'],
   [/^register_/, 'Figures', 'registers', 'Registers'],
+  [/^fx_/, 'Figures', 'rates', 'Exchange rates'],
   [/^gst_/, 'Tax', 'gst', 'GST/HST'],
   [/^(coa_|chart_|cpa_|workpaper_|tax_|year_)/, 'Tax', 'cpa', 'CPA area'],
   [/^inbox_/, 'Documents', 'inbox', 'Inbox'],
@@ -60,15 +62,15 @@ function pageOf(d, cid, years) {
 const NAMES = { account: 'Ledger account', account_code: 'Ledger account', account_id: 'Account', account_kind: 'Account kind', accounts: 'Ledger accounts', act: 'Action', action: 'Action', active: 'Active',
   activity: 'Activity', address: 'Address', adjustment_id: 'Adjustment', area_id: 'Office area', cipher: 'Encrypted number', match_id: 'Matched item', after_cents: 'Cents a kilometre after 5,000 km', all: 'All files', amount: 'Amount', answer: 'Answer', answers: 'Answers', areas: 'Rooms',
   associated_sales: 'Sales of associated companies', benefit: 'Taxable benefit', bonus: 'Bonus', bonus_f5: 'Deduction on the bonus', business_area: 'Business area', category: 'Category', checklist_sha256: 'Checklist',
-  class: 'Class', code: 'Code', columns: 'Columns of the file', contains: 'Description contains', cpp: 'CPP', cpp2: 'CPP2', cpp_months: 'CPP months', cpp_reason: 'Reason for CPP', currency: 'Currency',
+  class: 'Class', code: 'Code', columns: 'Columns of the file', contains: 'Description contains', cost: 'Whose cost', cpp: 'CPP', cpp2: 'CPP2', cpp_months: 'CPP months', cpp_reason: 'Reason for CPP', currency: 'Currency',
   date: 'Date', date_format: 'Date format', day: 'Day', deadline_id: 'Deadline', decision: 'Decision', dental_code: 'Dental benefit code', description: 'Description', detail: 'Details', direction: 'Direction',
-  distance: 'Distance', document_id: 'Document', done: 'Done', effective_from: 'From', ei: 'EI', ei_reason: 'Reason for EI', employee_code: 'Employee', employee_id: 'Employee', employer_cpp: 'CPP of the employer',
+  distance: 'Distance', document_id: 'Document', document_kind: 'Kind of document', done: 'Done', effective_from: 'From', ei: 'EI', ei_reason: 'Reason for EI', employee_code: 'Employee', employee_id: 'Employee', employer_cpp: 'CPP of the employer',
   employer_cpp2: 'CPP2 of the employer', employer_ei: 'EI of the employer', end_date: 'Ended on', entries: 'Entries', entry_date: 'Entry date', event_id: 'Record', evidence: 'Evidence', evidence_source_id: 'Document of the evidence',
   extra_tax: 'Extra tax each pay', file_id: 'File', files: 'Files', first_cents: 'Cents a kilometre up to 5,000 km', fiscal_year: 'Fiscal year', folder: 'Folder', frequency: 'Pay frequency', from: 'From', from_date: 'First day',
   functional_amount: 'Amount in the currency of the company', functional_currency: 'Currency of the company', fx_rates: 'Exchange rates', gifi_code: 'GIFI code', gmail: 'Gmail address', gross: 'Gross pay', group: 'Group', holiday: 'Holiday hours',
   holiday_rule: 'Holiday pay rule', host_label: 'Assistant', includes: 'Included in the rent', insurable: 'Insurable earnings', item_id: 'Entry', items: 'Items', key: 'Key', kind: 'Kind', kinds: 'Kinds', landlord: 'Landlord',
-  language: 'Language of the reminders', last3: 'Last three digits', ledger_account: 'Account of the outside ledger', ledger_accounts: 'Ledger accounts', line_id: 'Bank line', lines: 'Lines', locator: 'Adjustment in the report', mark: 'Mark', materiality: 'Materiality threshold',
-  method: 'Method', month: 'Month', month_limit: 'Hours of use a month', months: 'Months', name: 'Name', names: 'Names on the bills', net: 'Net pay', not_excluded: 'Not an excluded business', note: 'Note',
+  language: 'Language of the reminders', last3: 'Last three digits', ledger_account: 'Account of the outside ledger', ledger_accounts: 'Ledger accounts', line_id: 'Bank line', line_ids: 'Bank lines', lines: 'Lines', locator: 'Adjustment in the report', mark: 'Mark', materiality: 'Materiality threshold',
+  method: 'Method', month: 'Month', month_limit: 'Hours of use a month', months: 'Months', name: 'Name', names: 'Names on the bills', net: 'Net pay', next_number: 'Next number of the series', not_excluded: 'Not an excluded business', note: 'Note',
   ontario_90: 'At least 90% of the driving in Ontario', opening_km: 'Business kilometres before the first report', origin_item_id: 'Open item', other_account: 'Other account', outside: 'Prepared elsewhere', overtime: 'Overtime hours',
   overtime_rule: 'Overtime rule', owner: 'Owner of the vehicle', pack: 'Rate pack', parent_id: 'Account above', part: 'Reports', pay_basis: 'Pay basis', payer: 'Paid by', pensionable: 'Pensionable earnings', percent: 'Business share, percent', period_date: 'A day of the period',
   period_end: 'Year or period to', period_id: 'Period', place: 'Place of the CPA entry', purpose: 'Purpose', question: 'Question', rate: 'Rate', rate_date: 'Day of the rate', read_on: 'Read on', reason: 'Reason', reason_class: 'Kind of reason', reason_code: 'Reason of the change', record_id: 'Reading of the report',

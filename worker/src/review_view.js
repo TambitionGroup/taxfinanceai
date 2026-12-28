@@ -106,7 +106,7 @@ export function laterPage(loc) {
 
 // OD-109: a bank or card statement read twice alike, in balance and continuing the account is used without the user's
 // confirmation; else each reason why it waits, in the words of the page
-const WAITS = {
+export const WAITS = {
   READINGS_DIFFER: 'Two readings of this statement differ.',
   COPY_NOT_PROVEN: 'It is not proven that the reading came from the verified copy.',
   CHECK_FAILED: 'The balances, lines or dates of the statement do not agree.',
@@ -114,7 +114,7 @@ const WAITS = {
   SOURCE_EXCEPTION_OPEN: 'A check of this document is still open on the page Confirmation.',
   LINE_INCOMPLETE: 'A line has no date or no amount.',
   AMOUNT_FORMAT: 'An amount has more decimals than its currency.',
-  ACCOUNT_UNKNOWN: 'No active account has these last four digits.',
+  ACCOUNT_UNKNOWN: 'No account has these last four digits on these days. On the page Settings you say whether it is a new number of an account or another account.',
   ACCOUNT_AMBIGUOUS: 'Several accounts have these last four digits.',
   ACCOUNT_KIND_DIFFERS: 'A card statement was read for a bank account, or a bank statement for a card.',
   ACCOUNT_CURRENCY_DIFFERS: 'The statement and the account have different currencies.',

@@ -32,7 +32,8 @@
  *   formats  (WP-03 E) beside its requests K3 hands each run its work: the verified agent sources still to be read.
  *            K4 reads each from its custody copy: a CSV or TXT goes to K3 as bytes (K3 checks their SHA-256 and stores
  *            the masked text), a ZIP or an e-mail is expanded into derived sources within the FU-25 (1) bounds, a
- *            spreadsheet is converted by Drive to CSV, a Word file is inspected for a macro project; see inWork_.
+ *            spreadsheet is converted by Drive to CSV, a Word file is inspected for a macro project; see inWork_. The
+ *            text of a ledger report as PDF is written down by the fixed reader in reader.js (inReadPdf_).
  *   accepted (Owner order of 2026-12-25) K3 answers each listed file with its state. HELD: the CPA has not accepted it, so it
  *            is not copied and not read. An accepted file is copied under the standard name K3 gives it. The Inbox may lie in
  *            the client's own Drive and be shared with this account; the folder 99-From-CPA in it is not listed.
@@ -107,7 +108,7 @@ var TFAI_IN = {
   EXPORT_URL: 'https://www.googleapis.com/drive/v3/files/',
   META: 'id,name,mimeType,size,headRevisionId,md5Checksum,trashed,parents,driveId',
   NATIVE_META: 'id,name,mimeType,version,modifiedTime,trashed,parents,driveId',
-  LIST: 'nextPageToken,files(id,name,mimeType,size,headRevisionId,version)',
+  LIST: 'nextPageToken,files(id,name,mimeType,size,headRevisionId,version,sha256Checksum)',
   WEBAPP_RE: /^https:\/\/script\.google\.com\/(a\/[A-Za-z0-9.-]{1,100}\/)?macros\/s\/[A-Za-z0-9_-]{10,200}\/exec$/,
   ID_RE: /^[A-Za-z0-9_-]{1,200}$/,
   REV_RE: /^[A-Za-z0-9_:.-]{1,200}$/,
@@ -570,12 +571,14 @@ function inRequest_(ctx, roots, req) {
       var it = { file_id: f.id, revision: f.revision, kind: f.native ? 'NATIVE' : 'FILE', name: String(f.name || ''),
                  step: 'LISTED', state: 'PENDING' };
       if (f.folder) it.folder = f.folder;
+      if (f.sha256Checksum) it.sha256 = String(f.sha256Checksum);  // K3 knows by it a pay slip of its own that is put in again
       return it;
     }), 'RUNNING');
     var states = {};
     p.items.forEach(function (it) { states[it.file_id + '\n' + it.revision] = it; });
     batch.forEach(function (f) {
       var it = states[f.id + '\n' + f.revision] || {};
+      if (it.folder !== undefined && it.folder !== null) f.folder = String(it.folder);  // the year and the kind a person corrected
       f.copy_name = it.copy_name ? String(it.copy_name) : null;  // the standard name K3 gives the copy
       // registered at this revision, or HELD: the CPA has not accepted the file, so it is neither copied nor read
       if (it.state === 'PENDING' || it.state === 'FAILED') todo.push(f); else res.skipped += 1;
@@ -920,6 +923,7 @@ function inWorkOne_(ctx, job, it) {
   if (it.action === 'EXPAND') return inZip_(ctx, job, it);
   if (it.action === 'CONVERT') return inConvert_(ctx, job, it);
   if (it.action === 'INSPECT') return inInspect_(ctx, job, it);
+  if (it.action === 'READ') return inReadPdf_(ctx, job, it);
   throw err_('E-K4-WORK', 'unknown action');
 }
 
@@ -948,6 +952,20 @@ function inParse_(ctx, job, it) {
                copy_revision: it.copy_revision, bytes_base64: Utilities.base64Encode(bytes),
                parser_version: TFAI_IN.TEXT_PARSER };
   if (it.parse_request_id) body.parse_request_id = it.parse_request_id;
+  return inCall_(ctx, 'agent_parse_source', body, job.cid);
+}
+
+// A ledger report as PDF: the fixed reader (reader.js) writes its text down page by page and K3 checks it (step 4 of the
+// next version). No AI takes part. A report that is only a picture is said to be one; a person's AI reads it.
+function inReadPdf_(ctx, job, it) {
+  if (typeof rdRead_ !== 'function') throw err_('E-K4-READER', 'reader.js is not in the project');
+  var bytes = inCopyBytes_(ctx, it);
+  var r = rdRead_(inU8_(bytes));
+  var body = { company_id: job.cid, source_id: it.source_id, copy_file_id: it.copy_file_id,
+               copy_revision: it.copy_revision, sha256: hex_(sha256_(bytes)), parser_version: TFAI_RD.VERSION,
+               pages: r.pages || 0 };
+  if (r.why) body.no_text = r.why;
+  else body.text = r.text;
   return inCall_(ctx, 'agent_parse_source', body, job.cid);
 }
 
@@ -1233,9 +1251,10 @@ function inCrc32_(u) {
 
 // A raw DEFLATE stream (RFC 1951) in src[from, to) inflated into exactly cap bytes: {data}, or {why: 'SIZE'} as soon as
 // it would produce more than cap bytes (nothing beyond cap is ever written), {why: 'FORMAT'} when it is not valid, ends
-// short of cap or does not end exactly at to.
-function inInflate_(src, from, to, cap) {
-  var out = new Uint8Array(cap);
+// short of cap or does not end exactly at to. With grow the length is not known (reader.js): up to cap bytes, and what
+// follows the stream is left alone.
+function inInflate_(src, from, to, cap, grow) {
+  var out = new Uint8Array(grow ? Math.min(cap, 65536) : cap);
   var op = 0;
   var pos = from;
   var buf = 0;
@@ -1252,6 +1271,13 @@ function inInflate_(src, from, to, cap) {
     buf >>>= need;
     cnt -= need;
     return v;
+  }
+  function room(more) {  // grow: the room for more bytes, doubled up to cap
+    if (op + more <= out.length) return;
+    if (!grow || op + more > cap) throw BIG;
+    var wide = new Uint8Array(Math.min(cap, Math.max(out.length * 2, op + more)));
+    wide.set(out);
+    out = wide;
   }
   function decode(h) {
     var code = 0;
@@ -1280,7 +1306,7 @@ function inInflate_(src, from, to, cap) {
         if ((src[pos + 2] | (src[pos + 3] << 8)) !== (~len & 0xffff)) throw BAD;
         pos += 4;
         if (pos + len > to) throw BAD;
-        if (op + len > cap) throw BIG;
+        room(len);
         out.set(src.subarray(pos, pos + len), op);
         op += len;
         pos += len;
@@ -1327,7 +1353,7 @@ function inInflate_(src, from, to, cap) {
         for (;;) {
           var s = decode(lit);
           if (s < 256) {
-            if (op >= cap) throw BIG;
+            if (op >= out.length) room(1);
             out[op++] = s;
           } else if (s === 256) {
             break;
@@ -1339,7 +1365,7 @@ function inInflate_(src, from, to, cap) {
             if (ds >= 30) throw BAD;
             var back = TFAI_INF.DBASE[ds] + bits(TFAI_INF.DEXT[ds]);
             if (back > op) throw BAD;
-            if (op + length > cap) throw BIG;
+            room(length);
             for (var q = 0; q < length; q++, op++) out[op] = out[op - back];
           }
         }
@@ -1351,6 +1377,7 @@ function inInflate_(src, from, to, cap) {
     if (x === BAD || x === BIG) return x;
     throw x;
   }
+  if (grow) return { data: out.subarray(0, op) };
   if (op !== cap || pos !== to) return BAD;
   return { data: out };
 }

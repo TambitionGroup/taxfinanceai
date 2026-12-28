@@ -84,7 +84,7 @@ const pending = [];
 const ctx = { waitUntil(p) { pending.push(p); }, passThroughOnException() {} };
 async function settled() {
   const out = await Promise.all(pending.splice(0));
-  return out;
+  return out.filter((x) => x !== 'NOTHING');  // the exchange rates (R-187): none is missing here; they have their own tests
 }
 
 const m = /^TFAI-AGENT-1\.([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/.exec(FX.code ?? '');

@@ -171,6 +171,23 @@ def psql_spy(directory):
     return str(d), log
 
 
+# The world of the tests that are about what follows: a bank or card line counts as confirmed as soon as its statement is taken
+# in, with the mark "accepted before the confirmation was introduced". The confirmation itself (OD-161) has its own tests in
+# tests/test_ledger_book.py and tests/test_statement_batch.py, without this. The trigger names no column, so the way back to an
+# older schema stays free; the guards against this mark are passed over in this one test function only.
+ACCEPT_LINES = (
+    "CREATE SCHEMA IF NOT EXISTS tfai_test",
+    "CREATE OR REPLACE FUNCTION tfai_test.accept_line() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp "
+    "SET session_replication_role = replica AS $f$ DECLARE v integer := (to_jsonb(NEW) ->> 'version_no')::integer; h uuid; BEGIN "
+    "IF v IS NULL OR to_regclass('public.tfai_line_confirmation') IS NULL OR NEW.duplicate_of_id IS NOT NULL THEN RETURN NULL; END IF; "
+    "IF EXISTS (SELECT 1 FROM public.tfai_line_confirmation_item i WHERE i.company_id = NEW.company_id AND i.line_id = NEW.id AND i.line_version = v) THEN RETURN NULL; END IF; "
+    "INSERT INTO public.tfai_line_confirmation (company_id, basis, statements, lines, shown, confirmed_at) VALUES (NEW.company_id, 'BEFORE', 1, 1, '[]', public.tfai_clock()) RETURNING id INTO h; "
+    "INSERT INTO public.tfai_line_confirmation_item (company_id, line_id, line_version, confirmation_id, class, class_version) VALUES (NEW.company_id, NEW.id, v, h, 'UNRESOLVED', 0); "
+    "RETURN NULL; END $f$",
+    "CREATE OR REPLACE TRIGGER tfai_test_accept_line AFTER INSERT OR UPDATE ON public.tfai_txn_line FOR EACH ROW EXECUTE FUNCTION tfai_test.accept_line()",
+    "GRANT USAGE ON SCHEMA tfai_test TO PUBLIC")
+
+
 @pytest.fixture(scope="session")
 def bootstrapped(tmp_path_factory):
     """FC-01.01 bootstrap once per test session (the database is fresh)."""
@@ -185,6 +202,9 @@ def bootstrapped(tmp_path_factory):
     os.environ.setdefault("TFAI_CHANNEL_KEY", TEST_CHANNEL_KEY)
     with psycopg.connect(migrator_dsn(), autocommit=True) as conn:
         conn.execute("SELECT tfai_op_channel_key_set(%s::jsonb)", [json.dumps({"key_hex": TEST_CHANNEL_KEY})])
+    with psycopg.connect(super_dsn(), autocommit=True) as conn:
+        for q in ACCEPT_LINES:
+            conn.execute(q)
     return {"email": email, "password_file": str(pw)}
 
 

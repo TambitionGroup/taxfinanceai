@@ -211,7 +211,7 @@ JOURNAL = [("2025-11-01", CHQ, "1000.00"), ("2025-11-01", USD, "7.00"), ("2025-1
 @pytest.fixture(scope="module")
 def rev(tmp_path_factory, bootstrapped):
     """A year of one month, December 2025, with a line in Canadian and one in US dollars and nothing done yet."""
-    inst = world(tmp_path_factory, "rev")
+    inst = world(tmp_path_factory, "rev", lines=False)
     bk = Books(inst, "REV")
     w = {"inst": inst, "bk": bk, "usd": new_account(bk, "6622", currency="USD", name="USD account")}
     with psycopg.connect(inst.super_url(), autocommit=False) as c:  # a year that Settings of this fixture do not hold
@@ -228,13 +228,13 @@ def rev(tmp_path_factory, bootstrapped):
         a, b = (f"{v:.2f}", "") if v > 0 else ("", f"{-v:.2f}")
         rows += [(f"E-{n}", f"J-{n}", day, account, a, b, "Fee"), (f"E-{n}", f"J-{n}", day, other, b, a, "Contra")]
     bk.snapshot(src=bk.snapshot_source(rows, start="2025-11-01")[0])
-    rules(w, [])
+    rules(w)
     return w
 
 
-def rules(w, rates):
+def rules(w):
     w["inst"].dok(w["bk"].owner, "reconciliation_rules_set", company_id=w["bk"].cid, reason="Synthetic reconciliation rules",
-                  rules={"tolerances": {"CAD": "0.01"}, "materiality": "100.00", "ledger_accounts": {w["bk"].acct: CHQ, w["usd"]: USD}, "fx_rates": rates})
+                  rules={"tolerances": {"CAD": "0.01"}, "materiality": "100.00", "ledger_accounts": {w["bk"].acct: CHQ, w["usd"]: USD}, "fx_rates": []})
 
 
 def state(w):
@@ -260,11 +260,11 @@ def test_a_year_with_something_open_is_not_reviewed_and_every_point_is_named(rev
     w, bk = rev, rev["bk"]
     s = state(w)
     assert (s["stage"], s["review"], s["year_name"], s["period_start"], s["period_end"]) == ("OPEN", None, "2025", START, END)
-    assert [(x["code"], x["count"]) for x in s["missing_counts"]] == [("LINES_UNCONFIRMED", 2), ("NOT_RECONCILED", 2), ("INVOICES_NOT_CHECKED", 2), ("NO_TRIAL_BALANCE", 1), ("RATE_MISSING", 1)], s["missing"]
+    assert [(x["code"], x["count"]) for x in s["missing_counts"]] == [("LINES_UNCONFIRMED", 2), ("NOT_RECONCILED", 2), ("INVOICES_NOT_CHECKED", 2), ("NO_TRIAL_BALANCE", 1), ("RATE_FETCHING", 1)], s["missing"]
     points = {x["code"]: x for x in s["missing"]}
     # each point leads to what is missing: the statement, the amount without a rate
     assert {x["statement_id"] for x in s["missing"] if x["code"] == "LINES_UNCONFIRMED"} == set(w["st"].values())
-    assert (points["RATE_MISSING"]["day"], points["RATE_MISSING"]["currency"], points["RATE_MISSING"]["amount_minor"]) == ("2025-12-16", "USD", 500)
+    assert (points["RATE_FETCHING"]["day"], points["RATE_FETCHING"]["currency"], points["RATE_FETCHING"]["amount_minor"]) == ("2025-12-16", "USD", 500)
     r = pressed_no(w)
     assert (r["code"], r["items"]) == ("E-REVIEW-OPEN", s["missing_counts"]), r
     assert state(w)["stage"] == "OPEN" and not w["inst"].sql("SELECT 1 FROM tfai_year_review WHERE company_id = %s", [bk.cid])
@@ -291,9 +291,9 @@ def test_the_points_go_one_after_the_other_and_an_old_rate_is_listed_and_accepte
         inst.dok(bk.owner, "line_classify", company_id=bk.cid, line_id=line, reason="Fee of the bank", **{"class": "OPERATING_EXPENSE"})
     assert "LINE_NEEDS_ANSWER" not in codes(w)
     # a rate 26 days older than the line: used, and listed
-    rules(w, [{"currency": "USD", "rate": "1.4000", "rate_date": "2025-11-20", "source": "Synthetic rate"}])
+    inst.bank_rates(("USD", "2025-11-20", "1.4000"), ("USD", "2025-12-17", "1.4100"))
     s = state(w)
-    assert "RATE_MISSING" not in [x["code"] for x in s["missing"]]
+    assert not {"RATE_MISSING", "RATE_FETCHING"} & {x["code"] for x in s["missing"]}
     assert [(x["day"], x["currency"], x["amount_minor"], x["value_minor"], x["rate_date"]) for x in s["old_rates"]] == [("2025-12-16", "USD", 500, 700, "2025-11-20")]
     # both accounts are reconciled
     for acct in (bk.acct, w["usd"]):

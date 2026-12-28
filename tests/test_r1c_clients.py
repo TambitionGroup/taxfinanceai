@@ -130,10 +130,10 @@ def test_the_client_sees_the_own_company_only(cw, client):
 
 
 def test_every_tool_is_closed_to_the_client_unless_it_is_opened_by_name(cw, client):
-    """The list itself: a new tool is closed until somebody opens it, and what a client changes is three things, and its own device."""
+    """The list itself: a new tool is closed until somebody opens it, and what a client changes is four things, and its own device."""
     a, inst = cw["cos"]["A"], cw["inst"]
     use_of = dict(inst.sql("SELECT name, client_use FROM tfai_tool"))
-    assert sorted(n for n, u in use_of.items() if u == "WRITE") == ["device_set", "inbox_recheck", "office_area_set", "todo_answer"]
+    assert sorted(n for n, u in use_of.items() if u == "WRITE") == ["device_set", "inbox_recheck", "line_answer", "office_area_set", "todo_answer"]
     assert not {"company_create", "client_list", "client_set", "decision_confirm", "requirement_list", "task_list", "reset_preview", "year_check", "year_files", "settings_submit", "office_area_decide", "year_lock_set"} & {n for n, u in use_of.items() if u != "NO"}
     wrong = []
     for name in sorted(n for n, u in use_of.items() if u == "NO"):
@@ -253,7 +253,7 @@ def test_only_an_accepted_file_is_copied_and_a_changed_one_waits_again(cw, clien
     ok(progress(cw, a, rid, [e1, e2], run_state="DONE", folders=["2026", "2026/10-Bank-Statement", "2026/25-Tax-Form", "2026/29-CRA-Report"]))
     s = fresh(cw)
     got = did(use(cw, s, "inbox_list", a, year="2026"))
-    assert got["counts"] == {"WAITING": 2, "REJECTED": 0, "CORRECTION": 0, "ACCEPTED": 0, "TO_COPY": 0} and got["years"] == [2026]
+    assert got["counts"] == {"WAITING": 2, "REJECTED": 0, "CORRECTION": 0, "ACCEPTED": 0, "REMOVED": 0, "TO_COPY": 0} and got["years"] == [2026]
     assert got["folders"] == ["2026", "2026/10-Bank-Statement", "2026/25-Tax-Form", "2026/29-CRA-Report"]  # the empty ones too
     assert [(f["name"], f["folder"], f["state"]) for f in got["files"]] == [("february.csv", "2026/10-Bank-Statement", "WAITING"), ("january.csv", "2026/10-Bank-Statement", "WAITING")]
     # the client cannot decide; the CPA decides on the state that was looked at; a refusal needs its reason
@@ -569,6 +569,14 @@ def test_nothing_is_put_into_the_inbox_of_a_person_who_is_not_the_client_any_mor
         if inst.sql("SELECT count(*) FROM tfai_output WHERE company_id = %s AND state = 'WRITTEN' AND report = 'INFORMATION_RETURNS'", [a["cid"]])[0][0]:
             break
     due = lambda: inst.sql("SELECT count(*) FROM tfai_client_copies(%s)", [a["cid"]])[0][0]  # noqa: E731
+    # the slips of a calendar year (limit 33 of step 3): the year that ends inside the delivered fiscal year goes with it, another year and an event of no recorded year do not
+    slip = """INSERT INTO tfai_output SELECT q.* FROM tfai_output o, LATERAL jsonb_populate_record(o, jsonb_build_object('id', gen_random_uuid(), 'report', %s::text, 'fiscal_year', %s::int, 'year_name', %s::text,
+                'period_id', NULL, 'folder', '40-CPA-Worksheets/' || %s::text, 'name', %s::text, 'files', jsonb_build_array(jsonb_build_object('format', 'PDF', 'file_id', %s::text, 'name', %s::text)))) q
+              WHERE o.company_id = %s AND o.report = 'INFORMATION_RETURNS' AND o.state = 'WRITTEN'"""
+    for report, year, file in (("T4_DRAFTS", 2026, "synthSlip2026"), ("T4_DRAFTS", 2027, "synthSlip2027"), ("GST_RETURN", 2026, "synthEvent2026")):
+        inst.sql(slip, [report, year, str(year), str(year), f"{report} {year} v1", file, f"{report} {year}.pdf", a["cid"]])
+    ready = inst.sql("SELECT file_id, name FROM tfai_client_copies(%s)", [a["cid"]])
+    assert ("synthSlip2026", "T4_DRAFTS 2026.pdf") in ready and not {"synthSlip2027", "synthEvent2026"} & {f for f, _ in ready} and len(ready) > 1
     held = lambda: next(x for x in did(inst.web_call(a["owner"], "client_list"))["clients"] if x["company_id"] == a["cid"])["inbox_held"]  # noqa: E731
     inst.call(a["owner"], "intake_request", company_id=a["cid"])
     req = str(inst.sql("SELECT id FROM tfai_intake_request WHERE company_id = %s AND state IN ('REQUESTED', 'RUNNING') AND scope <> 'SETUP'", [a["cid"]])[0][0])

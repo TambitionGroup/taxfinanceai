@@ -330,7 +330,7 @@ def gw(tmp_path_factory, bootstrapped):
     inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic rules",
              rules={"tolerances": {}, "materiality": "100.00", "fx_rates": [],
                     "ledger_accounts": {a[k]: codes[k] for k in a}})
-    yield {"inst": inst, "bk": bk, "a": a, "decl": decl, "c2": c2}
+    yield {"inst": inst, "bk": bk, "a": a, "decl": decl, "part": part, "c2": c2}
 
 
 # ----------------------------------------------------------------------------------------------- R1B-REV-012
@@ -344,7 +344,7 @@ def test_an_ai_host_only_proposes_the_users_reconciliation_decisions(gw):
     running the reconciliation stay available to the AI host."""
     i, bk, a = gw["inst"], gw["bk"], gw["a"]
     cid = bk.cid
-    line = str(i.sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [gw["decl"]["statement_id"]])[0][0])
+    line = str(i.sql("SELECT id FROM tfai_txn_line WHERE statement_id = %s", [gw["part"]["statement_id"]])[0][0])
 
     def pending(res, tool):
         assert (res.get("ok"), res.get("outcome"), res.get("tool"), res.get("state")) == \
@@ -372,17 +372,17 @@ def test_an_ai_host_only_proposes_the_users_reconciliation_decisions(gw):
     assert i.ok(bk.owner, "line_classify", company_id=cid, line_id=line).get("outcome") is None
     class0 = count("tfai_line_class")  # the rules' version of the line's class, if any
     assert count("tfai_line_class", "company_id = %s AND basis = 'CONFIRMATION'", [cid]) == 0
-    r = run(bk, a["declared"], "2026-05")
+    r = run(bk, a["partial"], "2026-05")
     prop = next(x for x in r["items"] if x["state"] == "PROPOSED")
     mr = pending(i.call(bk.owner, "match_resolve", company_id=cid, item_id=prop["item_id"], decision="CONFIRM"),
                  "match_resolve")
-    assert item(i.ok(bk.usr, "reconciliation_run", company_id=cid, account_id=a["declared"], month="2026-05"),
+    assert item(i.ok(bk.usr, "reconciliation_run", company_id=cid, account_id=a["partial"], month="2026-05"),
                 line)["state"] == "PROPOSED"
     # MCP cannot decide; the web app confirms or declines
     assert i.code(bk.owner, "decision_confirm", company_id=cid, decision_id=mr["decision_id"],
                   decision_sha256=mr["decision_sha256"]) == "E-USER-ACTION-REQUIRED"
     assert web("decision_confirm", mr)["ok"] is True
-    assert item(run(bk, a["declared"], "2026-05"), line)["state"] == "CONFIRMED"
+    assert item(run(bk, a["partial"], "2026-05"), line)["state"] == "CONFIRMED"
     for res in (rs, lc, fx):
         assert web("decision_decline", res)["ok"] is True
     assert (count("tfai_recon_rules"), count("tfai_line_class"), count("tfai_line_fx")) == (rules0, class0, fx0)
@@ -393,9 +393,10 @@ def test_an_ai_host_only_proposes_the_users_reconciliation_decisions(gw):
 def test_a_declared_closing_mismatch_is_never_complete_even_dispositioned(gw):
     i, bk, a = gw["inst"], gw["bk"], gw["a"]
     r = run(bk, a["declared"], "2026-05")
-    confirm_all(bk, r)
+    # since OD-161 a statement that does not add up counts nowhere: none of its lines, and no closing balance of it
+    assert not [x for x in r["items"] if x["lines"]], r["items"]
     rep = report(bk, a["declared"], "2026-05")
-    assert rep["unexplained"] == "0.00"  # the ledger agrees with the computed closing
+    assert rep["unexplained"] is None
     assert rep["state"] == "INCOMPLETE"
     assert {"STATEMENT_BALANCE_MISMATCH", "STATEMENT_EXCEPTIONS"} <= set(rep["reasons"])
     exc = rep["gates"]["statement_exceptions"]

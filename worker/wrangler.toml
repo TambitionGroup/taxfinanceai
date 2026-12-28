@@ -19,14 +19,15 @@ PUBLIC_ORIGIN = ""        # e.g. https://taxfinanceai.<account>.workers.dev (set
 # H-2 §9 H-01: this build's binding, from `manage.py tfai_contract` at release time (not secrets)
 INSTANCE_UID = ""
 CONTRACT_DIGEST = ""
-SCHEMA_HEAD_MIN = "66"
-SCHEMA_HEAD_MAX = "66"
+SCHEMA_HEAD_MIN = "74"
+SCHEMA_HEAD_MAX = "74"
 DEPLOY_EPOCH = "1"
 DATA_CLASS = "SYNTHETIC"   # REAL only after tfai_real_data_admit (then build and deploy again)
 
-# WP-11 (FU-61): the daily run of the filing calendar, 10:00 UTC (05:00 or 06:00 in Toronto)
+# R-187: 22:00, 01:00 and 04:00 UTC ask the Bank of Canada for the rates of the day (it publishes by 16:30 in Toronto), at most every three hours.
+# WP-11 (FU-61): the run at 10:00 UTC (05:00 or 06:00 in Toronto) does the daily work of the filing calendar as well
 [triggers]
-crons = ["0 10 * * *"]
+crons = ["0 1,4,10,22 * * *"]
 
 [[kv_namespaces]]
 binding = "OAUTH_KV"

@@ -11,6 +11,7 @@ import { createWorker } from '../src/app.js';
 import { handleAgent, withoutBackupSecret } from '../src/backup.js';
 import { payrollRefusal } from '../src/payroll_view.js';
 import { openSins, sealer, sinDigits } from '../src/sin.js';
+import { untranslated } from './chinese.mjs';
 import { FakeKV, guardNetwork } from './fakes.mjs';
 
 const FX = JSON.parse(process.env.TFAI_WP14_FIXTURE ?? '{}');
@@ -105,7 +106,7 @@ function fields(text, action, has = '') {
   }
   return out;
 }
-async function send(text, action, values = {}, { has = '', status = 200, environment = env } = {}) {
+async function send(text, action, values = {}, { has = '', status = 200, environment = env, press } = {}) {
   const f = fields(text, action, has);
   const names = new Set(f.map(([k]) => k));
   for (const k of Object.keys(values)) assert.ok(names.has(k), `the form ${action} has no field ${k}`);
@@ -115,6 +116,7 @@ async function send(text, action, values = {}, { has = '', status = 200, environ
     body.delete(k);
     for (const v of list) body.append(k, v);
   }
+  if (press) body.append(...press);
   return answer(await worker.fetch(new Request(`${ORIGIN}/app/payroll/${action}`, { method: 'POST', body: body.toString(),
     headers: { cookie: `__Host-tfai_s=${FX.token}`, origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }), environment, ctx), status);
 }
@@ -196,8 +198,41 @@ test('the figures of the pay slip that was paid: a difference is shown, the righ
   t = await send(t, 'reopen', { reason: 'Synthetic correction' });
   assert.equal(said(t), 'The pay period is open again.');
   t = await send(t, 'calculate');
-  t = await send(t, 'returned', figures);
-  assert.ok(t.includes('<dt>State</dt><dd>Final</dd>'));
+  assert.ok(t.includes('Calculated, waits for the approval') && t.includes('No payment is started.'));
+});
+
+test('a person approves the pay run: the pay slips and the payment notice follow, and a changed run is refused', async () => {
+  let t = await page(`payroll/${period}`);
+  t = await send(t, 'approve', { content_sha256: '0'.repeat(64) }, { status: 409 });
+  assert.equal(said(t), 'Not done: the figures changed after this page was opened; look at them again.');
+  t = await send(t, 'approve');
+  assert.equal(said(t), 'The pay run is approved. 1 pay slips and the payment notice are being written to Google Drive.');
+  assert.ok(t.includes('<dt>State</dt><dd>Final</dd>') && !t.includes('action="/app/payroll/calculate"'));
+  // R-131: the net pay of each person and the amount for the CRA, each with its due date
+  const notice = t.slice(t.indexOf('id="notice"'), t.indexOf('id="files"'));
+  assert.match(notice, /E001 Synthetic &lt;Worker&gt;<\/span><\/td><td class="num">[0-9,]+\.[0-9]{2}<\/td><td>2027-01-22<\/td>/);
+  assert.match(notice, /Canada Revenue Agency<\/td><td class="num">[0-9,]+\.[0-9]{2}<\/td><td>2027-02-15<\/td>/);
+  assert.ok(notice.includes('This notice starts no payment.') && t.slice(t.indexOf('id="files"')).includes('Being written'));
+  assert.deepEqual(untranslated(t), []);
+});
+
+test('a timesheet of another form: entered as it stands, confirmed with a reason, and the days that differ from the approved run are named', async () => {
+  let t = await page('payroll');
+  const row = (list, n = 14) => Array.from({ length: n }, (_, i) => list[i] ?? '');
+  const five = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08'];
+  t = await send(t, 'paper', { date: row(five), regular: row(['8', '8', '8', '8', '30']), printed_total: '37.5' }, { status: 409 });
+  assert.equal(said(t), 'Not done: a day has more than 24 hours: day 5.');
+  t = await send(t, 'paper', { date: row(five), regular: row(['8', '8', '8', '8', '7']), printed_total: '37.5', approval: 'NOT_APPROVED' });
+  assert.equal(said(t), 'The timesheet is recorded. Confirm its hours below.');
+  assert.match(t, /The days do not add up to the total on the timesheet<\/span>: <span>days 39(\.00?)?, total 37\.50?<\/span>/);
+  assert.ok(t.includes('The timesheet says that it is not approved') && t.includes('A timesheet waits for your confirmation'));
+  assert.deepEqual(untranslated(t), []);
+  t = await send(t, 'decide', {}, { status: 409, press: ['decision', 'CONFIRM'] });
+  assert.match(said(t), /^Not done: a text is missing or too long: reason/);
+  t = await send(t, 'decide', { reason: 'Synthetic reason' }, { press: ['decision', 'CONFIRM'] });
+  assert.equal(said(t), 'The hours are confirmed. An approved pay run is not changed; the differences are listed on this page.');
+  assert.match(t.slice(t.indexOf('id="differences"')), /2027-01-08<\/td><td>Regular<\/td><td class="num">8(\.00)?<\/td><td class="num">7(\.00)?<\/td>/);
+  assert.deepEqual(untranslated(t), []);
 });
 
 test('remittance type, opening figures and reports', async () => {

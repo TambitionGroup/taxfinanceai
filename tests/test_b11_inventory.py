@@ -91,7 +91,14 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "ledger_change_request", "ledger_change_list",  # WP-06 FU-18 D
     "cpa_adjustment_record", "cpa_adjustment_list",  # WP-06 FU-18 E
     "chart_account_list", "chart_account_set", "line_confirm_list", "line_confirm", "line_correct", "adjustment_place_set",  # TFAI-DEC-NEXT-002 the ledger
+    "line_answer",  # TFAI-DEC-NEXT-003 what a person says about bank lines
+    "payroll_approve", "timesheet_submit", "timesheet_decide", "wage_outside_set", "cost_item_enter", "cost_item_review",  # TFAI-DEC-NEXT-003 timesheets, pay runs, office and vehicle costs
     "year_review", "year_review_set",  # TFAI-DEC-NEXT-002 the review of a year
+    "fx_rate_list", "fx_rate_set",  # TFAI-DEC-NEXT-003 the exchange rates
+    "year_import", "year_import_list", "ledger_reading_confirm", "early_row_answer",  # TFAI-DEC-NEXT-003 the import of a year
+    "inbox_check", "inbox_change",  # TFAI-DEC-NEXT-003 changes of the Inbox until the year is closed
+    "settings_fill", "account_number_set", "cra_notice_list", "cra_notice_set", "ai_steps",  # TFAI-DEC-NEXT-003 settings from papers, notices of the CRA, work of the AI
+    "invoice_review", "invoice_series_set",  # TFAI-DEC-NEXT-003 the review of the invoices and their numbers
     "cpa_add", "person_list", "person_end", "holder_offer", "holder_accept", "holder_offer_end", "holder_offer_list",  # TFAI-DEC-NEXT-002 the people of a company and its holder
     "cpa_admit", "cpa_list", "account_suspend", "company_mark_set", "platform_access_set", "platform_access_end", "platform_access_list",  # TFAI-DEC-NEXT-002 the administrator
     "decision_list", "decision_confirm", "decision_decline",  # R1B-REV-012 user-reserved decisions (web confirmation)

@@ -12,7 +12,7 @@ from .h2 import fid
 from .test_b05_banking import BANK_MAP
 from .test_wp02_intake import T0, company
 from .test_wp12_desk import _functions, _head, make, year
-from .test_wp14_payroll import OPENING, OWNER, bank, clock, do, home, host, no, one, status
+from .test_wp14_payroll import OPENING, OWNER, approve, bank, clock, do, home, host, no, one, status
 
 STAFF = {**OWNER, "frequency": "MONTHLY", "rate": "4000.00", "relation": "NONE", "ei": "INSURABLE", "ei_reason": "", "vacation_method": "EACH_PERIOD"}
 # a period belongs to the year of its pay date: April is paid on May 7 (fiscal 2026), May on June 4 (fiscal 2027)
@@ -23,7 +23,7 @@ MAY = dict(frequency="MONTHLY", start_date="2027-05-01", end_date="2027-05-31", 
 
 
 def pay(w, co, p):
-    """Open the period, enter eight hours for every working day, calculate."""
+    """Open the period, enter eight hours for every working day, calculate and approve."""
     r = do(w, co, "payroll_period_open", **p)
     a, b = (date.fromisoformat(p[k]) for k in ("start_date", "end_date"))
     every = [a + timedelta(days=i) for i in range((b - a).days + 1)]
@@ -31,6 +31,7 @@ def pay(w, co, p):
     for t in one(w, co, r["period_id"])["timesheets"]:
         do(w, co, "timesheet_record", timesheet_id=t["timesheet_id"], rows=rows, reason="Read from the signed paper")
     do(w, co, "payroll_calculate", period_id=r["period_id"])
+    approve(w, co, r["period_id"])
     return r["period_id"]
 
 
@@ -70,7 +71,7 @@ def test_the_pay_files_lie_in_the_folder_of_the_fiscal_year_that_holds_the_pay_d
     a = fy["cos"]["A"]
     got = fy["inst"].sql("SELECT report, fiscal_year, count(*), min(folder) FROM tfai_output WHERE company_id = %s AND report IN ('TIMESHEET', 'PAYSLIP', 'PAY_PERIOD_SUMMARY') "
                          "GROUP BY 1, 2", [a["cid"]])
-    assert sorted(got) == [(r, y, n, f"{'30-Processed' if r == 'PAYSLIP' else '50-Corp-Reports'}/{y}/Payroll") for r, y, n in (
+    assert sorted(got) == [(r, y, n, f"Inbox/{y}/26-Timesheet-Payroll/Pay-Slips" if r == "PAYSLIP" else f"50-Corp-Reports/{y}/Payroll") for r, y, n in (
         ("PAYSLIP", 2026, 7), ("PAYSLIP", 2027, 3), ("PAY_PERIOD_SUMMARY", 2026, 3), ("PAY_PERIOD_SUMMARY", 2027, 1), ("TIMESHEET", 2026, 7), ("TIMESHEET", 2027, 3))]
 
 
@@ -148,7 +149,7 @@ def test_one_bank_line_proves_one_pay_also_at_the_edge_of_a_year(fy):
     with psycopg.connect(inst.super_url()) as c:  # rolled back: the same net pay on December 31 and January 5
         c.execute("SET LOCAL session_replication_role = replica")
         c.execute("UPDATE tfai_pay_period SET end_date = '2027-01-05', pay_date = '2027-01-05' WHERE id = %s", [a["p"]["JAN"]])
-        n = c.execute("""UPDATE tfai_pay_line SET state = 'FINAL', final_at = now(), returned = '{}', result = result || '{"net": 123456}' WHERE state = 'DRAFT' AND period_id IN (%s, %s) AND employee_id = """
+        n = c.execute("""UPDATE tfai_pay_line SET state = 'FINAL', final_at = now(), returned = '{}', result = result || '{"net": 123456}' WHERE state = 'FINAL' AND period_id IN (%s, %s) AND employee_id = """
                       "(SELECT id FROM tfai_employee WHERE company_id = %s AND code = 'E001')", [a["p"]["DEC"], a["p"]["JAN"], a["cid"]]).rowcount
         got = [c.execute("SELECT t.pay_date::text, b.bank_line::text FROM tfai_payroll_bank(%s, %s, %s) b JOIN tfai_pay_line l ON l.id = b.pay_line "
                          "JOIN tfai_pay_period t ON t.id = l.period_id", [a["cid"], *days]).fetchall()
@@ -199,4 +200,4 @@ def test_the_migration_goes_back_and_forward(fy):
     assert len(inst.sql("SELECT * FROM tfai_payroll_bank(%s, 2027)", [a["cid"]])) == 0
     inst.manage("migrate", "--database", "operator", "banking")
     inst.accept_inbox()
-    assert _head(inst) == 66 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 74 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

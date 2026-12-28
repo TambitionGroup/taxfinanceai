@@ -1,9 +1,12 @@
 // WP-14 (FU-40 to FU-46): the Payroll pages of the web application. They show payroll_status of one company and offer one form
 // for each payroll tool of the web channel; K3 decides and calculates, the page only forwards. An employee's social insurance
 // number is typed here and nowhere else: it is encrypted before it leaves this Worker (sin.js) and never shown again, except its
-// last three digits. The product pays nobody and sends nothing to the CRA: the user does both and puts the pay slip back.
+// last three digits. The product pays nobody and sends nothing to the CRA: a person approves the pay run, the pay slips and the
+// payment notice are then written, and the user makes the payments. A timesheet that is not the workbook of the system waits here
+// for the confirmation of a person (TFAI-NVR-002: R-082, R-083, R-131, R-134, R-173, R-174).
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, unknown, when, words } from './look.js';
+import { driveFile, openLink } from './files_view.js';
 import { yearName } from './years.js';
 
 const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
@@ -15,7 +18,7 @@ const NUMBER = '[0-9]{1,4}(\\.[0-9]{1,2})?';
 
 const FIELD_TEXT = { name: 'name', rate: 'pay rate', sin: 'social insurance number', until: 'last pay date included', net: 'net pay', end_date: 'end date',
   start_date: 'start date', pay_date: 'pay date', effective_from: 'valid from', ei_reason: 'reason for the employment insurance answer',
-  cpp_reason: 'reason for the CPP answer', vacation_percent: 'vacation pay percent', td1_federal: 'federal TD1 total', td1_ontario: 'Ontario TD1 total' };
+  days: 'days of the timesheet', printed_total: 'total on the timesheet', approval: 'approval', employee_id: 'employee', cpp_reason: 'reason for the CPP answer', vacation_percent: 'vacation pay percent', td1_federal: 'federal TD1 total', td1_ontario: 'Ontario TD1 total' };
 const field = (k) => FIELD_TEXT[k] ?? String(k).replace(/_/g, ' ');
 
 const FINDING = { UNKNOWN_EMPLOYEE: 'the employee code is not the one of this timesheet', WRONG_PERIOD: 'a day outside the pay period', DOUBLE_DAY: 'a day twice',
@@ -41,7 +44,13 @@ const CODES = {
   'E-PAYROLL-SOURCE': 'the document is not in the folder for timesheets and payroll', 'E-TIMESHEET': 'the timesheet is not right',
   'E-STATE-TRANSITION': 'this step is not possible in the present state', 'E-CONFLICT': 'this was already done with other figures',
   'E-OUTPUT-YEAR': 'the settings have no fiscal year for this; complete the fiscal year on the page Settings first',
+  'E-CONFIRM-PERSON': 'only the CPA or the owner can do this, on this page', 'E-VALUE-CHANGED': 'the figures changed after this page was opened; look at them again', 'E-YEAR-LOCKED': 'the fiscal year is closed and takes no change',
   'E-NOT-FOUND': 'not found in this company', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
+};
+const RULES = {
+  EARLIER: 'an earlier pay run of the same calendar year is not approved yet; approve it first', CALCULATE: 'calculate the pay first', NO_EMPLOYEE: 'nobody is paid in this pay period',
+  DATE: 'a date is not right', DOUBLE_DAY: 'a day stands there twice', HOURS: 'hours are not a number', MORE_THAN_24: 'a day has more than 24 hours', RANGE: 'the first and the last day do not fit the days',
+  READ_ALREADY: 'this timesheet was read already; its hours are there',
 };
 // What a refused payroll tool means for the user, in words. No typed value is repeated.
 export function payrollRefusal(r) {
@@ -51,10 +60,12 @@ export function payrollRefusal(r) {
   const found = new Map();
   for (const f of Array.isArray(r?.findings) ? r.findings : []) found.set(f.code, (found.get(f.code) ?? new Set()).add(f.date));
   const by = [...found].map(([k, days]) => [k, [...days].filter(Boolean)]);
-  const more = [r?.field && !by.length ? field(r.field) : '', who, r?.holiday, r?.final_until ? `final until ${r.final_until}` : '',
+  const rule = /^E-(PAYROLL-PERIOD|INPUT)$/.test(code) && Object.hasOwn(RULES, r?.rule) ? RULES[r.rule] : '';
+  const earlier = (Array.isArray(r?.periods) ? r.periods : []).map((x) => `${x?.employee} ${x?.start_date}`);
+  const more = [r?.field && !by.length && !rule ? field(r.field) : '', r?.row !== undefined ? `day ${r.row}` : '', who, ...earlier, r?.holiday, r?.final_until ? `final until ${r.final_until}` : '',
     r?.min !== undefined && r?.max !== undefined ? `${r.min} to ${r.max}` : '',
     ...by.map(([k, days]) => [FINDING[k] ?? words(k), [...days].join(', ')].filter(Boolean).join(' '))].filter(Boolean).slice(0, 8);
-  return `${CODES[code] ?? unknown(code)}${more.length ? `: ${more.join(', ')}` : ''}`;
+  return `${rule || (CODES[code] ?? unknown(code))}${more.length ? `: ${more.join(', ')}` : ''}`;
 }
 
 // ------------------------------------------------------------------------------------------------------ forms
@@ -121,19 +132,21 @@ const OPEN_TEXT = {
   CPA_EI: 'Ask the CPA whether this employee is insurable under employment insurance, then change the employee', SIN_MISSING: 'Enter the social insurance number', NO_RATES: 'This version has no CRA rates for the year of a pay date',
   RATES_UNCONFIRMED: 'Confirm the CRA rates before their first use', TIMESHEET_REFUSED: 'A timesheet is not right', TIMESHEET_WAITING: 'A filled in timesheet is missing in the Inbox folder 26',
   CALCULATE: 'Calculate the pay', CALCULATE_AGAIN: 'Something changed: calculate the pay again', PAYSLIP_DIFFERENT: 'The pay slip put back differs from the calculation',
-  PAYSLIP_WAITING: 'Pay the employee, then put the pay slip back into the Inbox folder 26', REMITTANCE_LATE: 'A remittance to the CRA is late, or its bank line is not matched yet', REMITTANCE_DUE: 'A remittance to the CRA is due soon',
+  PAYSLIP_WAITING: 'Look at the calculated pay and approve the pay run', OUTSIDE_WAGES: 'Answer whether a wage of the year was paid outside this system', OUTSIDE_WAGES_AMOUNT: 'Enter the wages paid outside this system: open the employee, then Pay from before this system',
+  TIMESHEET_PAPER: 'A timesheet waits for your confirmation', HOURS_DIFFER: 'The timesheets show other hours than the approved pay run', REMITTANCE_LATE: 'A remittance to the CRA is late, or its bank line is not matched yet', REMITTANCE_DUE: 'A remittance to the CRA is due soon',
 };
+const ANCHOR = { OUTSIDE_WAGES: 'outside', TIMESHEET_PAPER: 'papers', HOURS_DIFFER: 'differences' };
 export function openHtml(ctx, open) {
   if (!open.length) return '<p>Nothing waits for you.</p>';
   return `<ol class="steps">${open.map((x) => {
-    const to = x.period_id ? `${ctx.at}/${x.period_id}` : `${ctx.at}#${x.code.startsWith('REMITTANCE') ? 'remittances' : x.code.includes('RATES') ? 'rates' : 'employees'}`;
-    const about = [x.employee ? data(x.employee) : '', x.employees?.length ? data(x.employees.join(', ')) : '', x.period_id ? `<span>pay date ${e(x.pay_date)}</span>` : '',
+    const to = x.period_id ? `${ctx.at}/${x.period_id}` : `${ctx.at}#${x.code.startsWith('REMITTANCE') ? 'remittances' : x.code.includes('RATES') ? 'rates' : ANCHOR[x.code] ?? 'employees'}`;
+    const about = [x.employee ? data(x.employee) : '', x.employees?.length ? data(x.employees.join(', ')) : '', x.period_id ? `<span>pay date ${e(x.pay_date)}</span>` : '', x.pay_year ? `<span>calendar year ${e(x.pay_year)}</span>` : '',
       x.period_from ? `<span>${e(x.period_from)} to ${e(x.period_to)}</span>; <span>due ${e(x.due)}</span>` : '', x.pack ? data(x.pack) : ''].filter(Boolean).join('; ');
     return `<li><a href="${e(to)}">${e(OPEN_TEXT[x.code] ?? words(x.code))}</a>${about ? `: ${about}` : ''}</li>`;
   }).join('')}</ol>`;
 }
 
-const PERIOD_STATE = { OPEN: 'Waits for timesheets', READY: 'Ready to calculate', DRAFT: 'Calculated, waits for the pay slips', CALCULATE_AGAIN: 'Calculate again', FINAL: 'Final' };
+const PERIOD_STATE = { OPEN: 'Waits for timesheets', READY: 'Ready to calculate', DRAFT: 'Calculated, waits for the approval', CALCULATE_AGAIN: 'Calculate again', FINAL: 'Final' };
 function ratesHtml(ctx, rates, years) {
   const pct = (n) => `${Number((n * 100).toFixed(4))}%`;
   const steps = (rows) => rows.map(([from, rate]) => `<span>${e(`${pct(rate)} from ${amount(from)}`)}</span>`).join('; ');
@@ -157,8 +170,76 @@ function remittanceHtml(ctx, r) {
 const context = (cid, csrf, st, back) => {
   const id = e(cid);
   return { at: `/app/c/${id}/payroll`, today: st.today, form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/payroll/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
-    + `${back ? hidden('back', back) : ''}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
+    + `${back ? hidden('back', back) : ''}${body}${label.startsWith('<') ? label : `<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p>`}</form>` };
 };
+
+// ------------------------------------------------------------------------------------------------------ timesheets of every form
+const APPROVAL = [['APPROVED', 'Approved'], ['NOT_APPROVED', 'Not approved'], ['NOT_STATED', 'Not stated']];
+const PAPER_STATE = { WAITING: 'Waits for your confirmation', CONFIRMED: 'Confirmed', REFUSED: 'Refused', DUPLICATE: 'The same hours as another timesheet; counted once' };
+const HOUR = { regular: 'Regular', overtime: 'Overtime', holiday: 'Public holiday', vacation: 'Vacation', unpaid: 'Unpaid' };
+const PAPER_FINDING = { TOTAL_DIFFERS: 'The days do not add up to the total on the timesheet', NOT_APPROVED: 'The timesheet says that it is not approved', DAY_DIFFERS: 'Another timesheet has other hours on this day',
+  NOT_EMPLOYED: 'The day is outside the employment', APPROVAL_NOT_STATED: 'The timesheet does not say whether it is approved', SAME_HOURS: 'All its hours are there already from another timesheet' };
+const NEEDS_REASON = ['TOTAL_DIFFERS', 'NOT_APPROVED', 'DAY_DIFFERS', 'NOT_EMPLOYED'];
+function paperHtml(ctx, x) {
+  const says = (x.findings ?? []).map((f) => `<li><span>${e(PAPER_FINDING[f.code] ?? words(f.code))}</span>${f.date ? `: ${e(f.date)}` : ''}${f.code === 'TOTAL_DIFFERS' ? `: <span>days ${e(f.days_total)}, total ${e(f.printed_total)}</span>` : ''}`
+    + `${f.here !== undefined ? `: <span>here ${e(f.here)}, there ${e(f.there)}</span>` : ''}</li>`).join('');
+  const table = `<table><tr><th>Day</th>${DAY.map((k) => `<th class="num">${HOUR[k]}</th>`).join('')}</tr>${x.days.map((d) => `<tr><td>${WEEKDAY[new Date(`${d.date}T00:00:00Z`).getUTCDay()]} ${e(d.date)}</td>${DAY.map((k) => `<td class="num">${Number(d[k]) ? e(d[k]) : ''}</td>`).join('')}</tr>`).join('')}</table>`;
+  const facts = `<dl><dt>Hours, without the unpaid ones</dt><dd>${e(x.days_total)}</dd>${x.printed_total ? `<dt>Total on the timesheet</dt><dd>${e(x.printed_total)}</dd>` : ''}<dt>Approval</dt><dd><span>${e(nameOf(APPROVAL, x.approval))}</span>${x.approved_by ? ` ${data(x.approved_by)}` : ''}</dd>`
+    + `${x.note ? `<dt>Note</dt><dd>${data(x.note)}</dd>` : ''}${x.reason ? `<dt>Reason</dt><dd>${data(x.reason)}</dd>` : ''}</dl>`;
+  const need = (x.findings ?? []).some((f) => NEEDS_REASON.includes(f.code));
+  const act = x.state === 'WAITING' ? ctx.form('decide', hidden('paper_id', x.paper_id) + hidden('content_sha256', x.content_sha256) + input('reason', 'Reason', { max: 400, optional: true, hint: need ? 'Needed because of the points above' : 'Needed when you refuse it' }),
+    `<div class="row"><button name="decision" value="CONFIRM">${icon('yes')}Confirm the hours</button><button class="quiet" name="decision" value="REFUSE">${icon('no')}Refuse</button></div>`) : '';
+  const head = `${data(`${x.employee_code} ${x.name ?? ''}`)}, <span>${e(x.from_date)} to ${e(x.to_date)}</span>: <span>${e(PAPER_STATE[x.state] ?? words(x.state))}</span>`;
+  const body = `<p>${x.file_name ? `${data(x.file_name)} ${openLink(x.file_id, 'Original')}` : 'Entered by hand'}</p>${says ? `<ul>${says}</ul>` : ''}${facts}`;
+  return x.state === 'WAITING' ? `<section class="card"><h3>${head}</h3>${body}${table}${act}</section>` : `<details><summary>${head}</summary>${body}${table}</details>`;
+}
+function papersHtml(ctx, st, staff) {
+  const list = st.papers ?? [];
+  const unread = st.unread ?? [];
+  const row = () => `<tr><td><input type="date" name="date" aria-label="Day" min="2000-01-01" max="2200-12-31"></td>${DAY.map((k) => `<td><input type="text" name="${k}" aria-label="${HOUR[k]}" pattern="[0-9]{1,2}(\\.[0-9]{1,2})?" maxlength="5" inputmode="decimal" autocomplete="off"></td>`).join('')}</tr>`;
+  const enter = staff.length ? `<details><summary>Enter a timesheet by hand</summary><p>For a timesheet that is not the workbook of this system. Enter the days and the total exactly as they stand on it. The days reach the pay periods they belong to.</p>${ctx.form('paper', `<div class="fields">`
+    + input('employee_code', 'Employee', { options: staff }) + input('source_id', 'Document', { options: [['', 'No document'], ...unread.map((x) => [x.source_id, x.name])] }) + input('approval', 'Approval on the timesheet', { options: APPROVAL })
+    + input('approved_by', 'Approved by', { optional: true, max: 120 }) + input('printed_total', 'Total on the timesheet', { optional: true, pattern: NUMBER, max: 7 }) + input('note', 'Note', { optional: true, max: 400 })
+    + `</div><table><tr><th>Day</th>${DAY.map((k) => `<th>${HOUR[k]}</th>`).join('')}</tr>${Array.from({ length: 14 }, row).join('')}</table>`, 'Record the timesheet')}</details>` : '';
+  return `<h2 id="papers">Timesheets in other forms</h2><p>A weekly list, the form of a client or a scan is read by the AI assistant. Its hours count after you confirmed them.</p>`
+    + `${unread.length ? `<p>${unread.length === 1 ? '1 document of the timesheet folder is not read yet:' : `${unread.length} documents of the timesheet folder are not read yet:`} ${unread.map((x) => driveFile(x.file_id, x.name)).join(', ')}</p>` : ''}${list.map((x) => paperHtml(ctx, x)).join('') || '<p>None.</p>'}${enter}`;
+}
+// R-083: only the days on which the approved run and the timesheets differ; nothing is changed by it
+function differencesHtml(ctx, st) {
+  const list = st.differences ?? [];
+  return list.length ? `<h2 id="differences">Hours that differ from the timesheets</h2><p>The approved pay run used other hours than the timesheets show. The check changes nothing; open the pay period again to correct it.</p><table><tr><th>Employee</th><th>Pay period</th><th>Day</th><th>Hours</th><th class="num">Pay run</th><th class="num">Timesheet</th></tr>${list
+    .map((d) => `<tr><td>${data(`${d.employee_code} ${d.name ?? ''}`)}</td><td><a href="${ctx.at}/${e(d.period_id)}">${e(d.start_date)} to ${e(d.end_date)}</a></td><td>${e(d.date)}</td><td>${e(HOUR[d.kind] ?? words(d.kind))}</td><td class="num">${e(d.run)}</td><td class="num">${e(d.sheet)}</td></tr>`).join('')}</table>` : '';
+}
+// R-134: a wage of the calendar year that another payroll paid before the first pay run here
+function outsideHtml(ctx, st) {
+  return (st.open ?? []).filter((x) => x.code === 'OUTSIDE_WAGES').map((x, i) => `<section class="panel"${i ? '' : ' id="outside"'}><h2>Wages paid outside this system</h2><p>Was a wage with a pay date in the calendar year ${e(x.pay_year)} paid before the first pay run here? It belongs in the T4 of that year.</p><p translate="no">${e((x.employees ?? []).join(', '))}</p>`
+    + ctx.form('outside', hidden('year', x.pay_year) + input('note', 'Note', { optional: true, max: 400 }), `<div class="row"><button name="answer" value="NONE">${icon('no')}No, none was paid</button><button class="quiet" name="answer" value="SOME">${icon('yes')}Yes, I enter the figures</button></div>`) + '</section>').join('');
+}
+
+// ------------------------------------------------------------------------------------------------------ the approval of a pay run and its files
+const FILE_STATE = { REQUESTED: 'Being written', WRITTEN: 'Written', FAILED: 'Not written; order it again', SUPERSEDED: 'Replaced by a newer version' };
+const REMIT = { REGULAR: 'Regular', QUARTERLY: 'Quarterly', ACCELERATED_1: 'Accelerated, threshold 1' };
+const link = (o) => (o.files ?? []).map((f) => driveFile(f.file_id, f.name)).join(' ') || data(o.name ?? '');
+const written = (list) => `<table><tr><th>File</th><th class="num">Version</th><th>State</th></tr>${list.map((o) => `<tr><td>${link(o)}</td><td class="num">${e(o.version)}</td><td>${e(FILE_STATE[o.state] ?? words(o.state))}</td></tr>`).join('')}</table>`;
+function approvalHtml(ctx, t) {
+  const a = t.approval ?? {};
+  if (a.state !== 'READY') return '';
+  const other = a.different ?? [];
+  return `<section class="panel"><h3>Approve the pay run</h3><p>Look at the figures of every employee. With your approval the pay slips become final and are written, together with a payment notice. No payment is started.</p>${other.length ? `<p class="notice warn">The figures of another pay slip differ for: <span translate="no">${e(other.join(', '))}</span></p>` : ''}`
+    + ctx.form('approve', hidden('period_id', t.period_id) + hidden('content_sha256', a.content_sha256) + (other.length ? input('reason', 'Reason', { max: 400 }) : ''), 'Approve the pay run', 'yes') + '</section>';
+}
+function noticeHtml(ctx, t) {
+  const n = t.notice;
+  if (!n) return '';
+  const of = (k) => (t.files ?? []).filter((o) => o.report === k);
+  const slips = of('PAYSLIP');
+  const again = slips.some((o) => o.state === 'FAILED') || of('PAYMENT_NOTICE').some((o) => o.state === 'FAILED');
+  return `<h2 id="notice">Payment notice</h2><p>This notice starts no payment. You pay the employees and the CRA yourself.</p><table><tr><th>To be paid to</th><th class="num">Amount</th><th>Due</th></tr>${n.employees.map((x) => `<tr><td>${data(`${x.employee_code} ${x.name ?? ''}`)}</td><td class="num">${e(amount(x.net))}</td><td>${e(n.pay_date)}</td></tr>`).join('')}`
+    + `<tr><td><strong>All employees</strong></td><td class="num"><strong>${e(amount(n.net_total))}</strong></td><td>${e(n.pay_date)}</td></tr>${n.cra ? `<tr><td>Canada Revenue Agency</td><td class="num">${e(amount(n.cra.amount))}</td><td>${e(n.cra.due)}</td></tr>` : ''}</table>`
+    + `${n.cra ? `<p><span>Remitter type: ${e(REMIT[n.cra.remitter] ?? n.cra.remitter)}.</span> <span>All pay dates from ${e(n.cra.period_from)} to ${e(n.cra.period_to)} so far: ${e(amount(n.cra.period_amount))}.</span></p>` : ''}`
+    + `${of('PAYMENT_NOTICE').length ? written(of('PAYMENT_NOTICE')) : ''}<h2 id="files">Pay slips as files</h2><p>They lie in the Inbox in the folder Pay-Slips, one PDF for each employee.</p>${slips.length ? written(slips) : ''}${of('PAYSLIP_ZIP').length ? `<h3>All pay slips in one file</h3>${written(of('PAYSLIP_ZIP'))}` : ''}`
+    + (again ? ctx.form('approve', hidden('period_id', t.period_id) + hidden('content_sha256', t.approval.content_sha256), 'Write the missing files again', 'refresh', true) : '');
+}
 
 // The calendar years a T4 draft can be made for while a fiscal year is shown: those whose last day it holds; for a short fiscal year
 // without a December 31, the one it ends in. The CRA wants the T4 by calendar year; everything else here goes by fiscal year.
@@ -189,12 +270,12 @@ export function payrollHtml(st, csrf, cid, check = '', y = undefined) {
       + `<details><summary>Change the employee</summary>${employeeForm(ctx, x)}</details><details><summary>Pay from before this system${x.opening ? '' : ' (none entered)'}</summary>`
       + `<p>Only when this employee was paid in the same calendar year before the first pay period here.</p>${openingForm(ctx, x)}</details></section>`;
   }).join('');
-  return { status: 200, body: `<section class="panel"><h2>What to do now</h2>${openHtml(ctx, st.open)}</section>`
+  return { status: 200, body: `<section class="panel"><h2>What to do now</h2>${openHtml(ctx, st.open)}</section>${outsideHtml(ctx, st)}`
     + `${y && spans.length ? '' : `<p>The page Settings holds the fiscal year of the company. <a href="/app/c/${e(cid)}/settings">Open Settings</a></p>`}`
     + check + `<h2 id="periods">Pay periods</h2>${periods ? `<table><tr><th>Period</th><th>Pay date</th><th>Paid</th><th>State</th><th class="num">Timesheets</th><th class="num">Final pay slips</th></tr>${periods}</table>` : '<p>No pay period in this year.</p>'}`
-    + `<details${st.employees.length && !last ? ' open' : ''}><summary>Open a pay period</summary><p>One timesheet for each employee is written to the folder 50-Corp-Reports. The employee fills it in, and the file goes into the timesheet folder of the Inbox.</p>`
+    + `<details${st.employees.length && !last ? ' open' : ''}><summary>Open a pay period</summary><p>One timesheet for each employee is written to the folder 50-Corp-Reports. The employee fills it in, and the file goes into the timesheet folder of the Inbox. An empty form without names is written as well.</p>`
     + `${ctx.form('period', `<div class="fields">${input('frequency', 'Pay period', { options: FREQUENCY, value: last?.frequency ?? st.employees[0]?.record?.frequency })}${input('start_date', 'First day', { date: true })}${input('end_date', 'Last day', { date: true })}`
-      + `${input('pay_date', 'Pay date', { date: true, hint: 'The rates of this day apply' })}</div>`, 'Open the pay period and write the timesheets')}</details>`
+      + `${input('pay_date', 'Pay date', { date: true, hint: 'The rates of this day apply' })}</div>`, 'Open the pay period and write the timesheets')}</details>${papersHtml(ctx, st, st.employees.map((x) => [x.code, `${x.code} ${x.record?.name ?? ''}`]))}${differencesHtml(ctx, st)}`
     + `<h2 id="remittances">Remittances to the CRA</h2>${st.remittances.length ? `<table><tr><th>Period</th><th>Due</th><th class="num">Pay slips</th><th class="num">To pay</th><th class="num">Paid</th><th class="num">Difference</th><th>Bank</th></tr>${st.remittances.map((r) => remittanceHtml(ctx, r)).join('')}</table>` : '<p>None in this year.</p>'}`
     + '<p class="lead">You pay the CRA yourself. The bank statement proves the payment.</p>'
     + `<h2 id="employees">Employees</h2>${people || '<p>No employee yet.</p>'}<details${people ? '' : ' open'}><summary>Add an employee</summary>${employeeForm(ctx)}</details>`
@@ -210,7 +291,7 @@ export function payrollHtml(st, csrf, cid, check = '', y = undefined) {
 }
 
 // every label a page can show by a code; a Node test checks that each one has its Chinese entry
-export const payrollLabels = () => [FIELD_TEXT, FINDING, CODES, OPEN_TEXT, PERIOD_STATE, LINE_STATE, ...[FREQUENCY, REMITTER, KIND, OPENING, REPORT, FIGURES].map((x) => Object.fromEntries(x.map(([k, t]) => [k, t])))]
+export const payrollLabels = () => [FIELD_TEXT, FINDING, CODES, RULES, OPEN_TEXT, PERIOD_STATE, LINE_STATE, PAPER_STATE, HOUR, PAPER_FINDING, FILE_STATE, REMIT, ...[APPROVAL, FREQUENCY, REMITTER, KIND, OPENING, REPORT, FIGURES].map((x) => Object.fromEntries(x.map(([k, t]) => [k, t])))]
   .flatMap((x) => Object.values(x));
 
 const LINE_STATE = { DRAFT: 'Draft', STALE: 'Calculate again', FINAL: 'Final' };
@@ -240,16 +321,18 @@ export function periodHtml(st, csrf, cid) {
   const enter = (t.timesheets ?? []).filter((s) => s.timesheet_id && !t.lines.some((l) => l.state === 'FINAL' && l.employee_code === s.employee_code))
     .map((s) => `<details><summary>Enter the hours of ${e(s.employee_code)} here${s.state === 'ACCEPTED' ? ' again' : ''}</summary>${hoursForm(ctx, t, s)}</details>`).join('');
   const papers = (st.documents ?? []).map((d) => [d.source_id, d.name]);
+  const sheetFiles = (t.files ?? []).filter((o) => /^TIMESHEET(_EMPTY)?$/.test(o.report) && !o.replaced);
+  const forms = sheetFiles.length ? `<details><summary>The timesheets to fill in</summary>${written(sheetFiles)}</details>` : '';
   const slips = t.lines.map((l) => {
     const f = l.figures;
     const back = l.returned;
     const diff = (back?.differences ?? []).map((d) => `<li>${e(nameOf(FIGURES, d.figure))}: calculated ${e(amount(d.calculated))}, on the pay slip ${e(amount(d.pay_slip))}</li>`).join('');
     return `<section class="card"><h3>${data(`${l.employee_code} ${l.name}`)}: <span>${e(LINE_STATE[l.state] ?? words(l.state))}</span></h3><table><tr>${FIGURES.map(([, n]) => `<th class="num">${e(n)}</th>`).join('')}</tr><tr>${FIGURES.map(([k]) => `<td class="num">${e(amount(f[k]))}</td>`).join('')}</tr></table>`
       + `<p>The employer pays CPP ${e(amount(f.employer_cpp))}, CPP2 ${e(amount(f.employer_cpp2))} and EI ${e(amount(f.employer_ei))}. Vacation pay still owed: ${e(amount(f.vacation_balance))}.</p>`
-      + `${back?.result === 'DIFFERENT' ? `<p class="notice bad">The pay slip put back differs. Correct the timesheet or the amounts and calculate again, or put the right pay slip back.</p><ul>${diff}</ul>` : ''}`
+      + `${back?.result === 'DIFFERENT' ? `<p class="notice bad">The pay slip put back differs. Correct the timesheet or the amounts and calculate again, or approve the pay run with a reason.</p><ul>${diff}</ul>` : ''}`
       + `${l.final_at ? `<p>Final since ${e(when(l.final_at))}.</p>` : ''}`
       + `<details><summary>How it was calculated</summary><table><tr><th>Item</th><th>Calculation</th><th class="num">Amount</th></tr>${(l.steps ?? []).map(([a, b, c]) => `<tr><td>${e(a)}</td><td translate="no">${e(b)}</td><td class="num">${e(amount(typeof c === 'number' ? c.toFixed(2) : c))}</td></tr>`).join('')}</table><p>Rates: ${e(l.pack)}</p></details>`
-      + `${l.state === 'DRAFT' ? `<details><summary>Enter the figures of the pay slip you paid</summary><p>The unchanged pay slip in the timesheet folder of the Inbox is enough. For another one, such as a signed scan, put it in the same folder, process the Inbox, and enter its figures here.</p>${papers.length
+      + `${l.state === 'DRAFT' ? `<details><summary>Compare with a pay slip from elsewhere</summary><p>Only when this pay was already paid with another pay slip: put it in the timesheet folder of the Inbox, process the Inbox, and enter its figures here. When they agree with the calculation, this pay slip is final.</p>${papers.length
         ? ctx.form('returned', `${hidden('pay_line_id', l.pay_line_id)}<div class="fields">${input('source_id', 'Document', { options: papers })}${FIGURES.map(([k, n]) => money(k, n, { hint: '' })).join('')}</div>`, 'Compare with the calculation')
         : '<p>No such document has been read yet.</p>'}</details>` : ''}</section>`;
   }).join('');
@@ -257,19 +340,26 @@ export function periodHtml(st, csrf, cid) {
   const staff = (t.timesheets ?? []).map((s) => [s.employee_code, `${s.employee_code} ${s.name ?? ''}`]);
   const entry = (t.entry ?? []).map((x) => `<tr><td>${e(x.title)}</td><td class="num">${e(Number(x.debit) ? amount(x.debit) : '')}</td><td class="num">${e(Number(x.credit) ? amount(x.credit) : '')}</td></tr>`).join('');
   return { status: 200, body: `<p><a class="button quiet" href="${ctx.at}">${icon('back')}Payroll</a></p><dl><dt>Period</dt><dd>${e(t.start_date)} to ${e(t.end_date)}</dd><dt>Pay date</dt><dd>${e(t.pay_date)}</dd>`
-    + `<dt>State</dt><dd>${e(PERIOD_STATE[t.state] ?? words(t.state))}</dd></dl><h2>Timesheets</h2><table><tr><th>Employee</th><th>State</th><th class="num">Hours</th><th>How</th></tr>${sheets}</table>${enter}`
+    + `<dt>State</dt><dd>${e(PERIOD_STATE[t.state] ?? words(t.state))}</dd></dl><h2>Timesheets</h2><table><tr><th>Employee</th><th>State</th><th class="num">Hours</th><th>How</th></tr>${sheets}</table>${forms}${enter}${(st.papers ?? []).length ? papersHtml(ctx, st, []) : ''}${differencesHtml(ctx, st)}`
     + `<h2>Amounts besides the hours</h2>${amounts ? `<table><tr><th>Employee</th><th>What</th><th class="num">Amount</th><th>Reason</th></tr>${amounts}</table>` : '<p>None.</p>'}`
     + `${finals === t.lines.length && finals ? '' : `<details><summary>Add or change an amount</summary>${ctx.form('amount', `${period}<div class="fields">${input('employee_code', 'Employee', { options: staff })}${input('kind', 'What', { options: KIND })}`
       + `${money('amount', 'Amount', { optional: true, hint: 'Empty: take the amount out again' })}${input('reason', 'Reason', { max: 300 })}</div>`, 'Save the amount')}</details>`}`
-    + `<h2>Pay slips</h2>${slips || '<p>Not calculated yet.</p>'}${t.state === 'FINAL' ? '' : ctx.form('calculate', period, t.lines.length ? 'Calculate again' : 'Calculate the pay', 'play')}`
-    + '<p class="lead">You pay the employees yourself. A pay slip that comes back unchanged makes the pay final.</p>'
+    + `<h2>Pay slips</h2>${slips || '<p>Not calculated yet.</p>'}${t.state === 'FINAL' ? '' : ctx.form('calculate', period, t.lines.length ? 'Calculate again' : 'Calculate the pay', 'play', t.approval?.state === 'READY')}${approvalHtml(ctx, t)}${noticeHtml(ctx, t)}`
     + `${entry ? `<h2>Entry for the ledger</h2><table><tr><th>Account</th><th class="num">Debit</th><th class="num">Credit</th></tr>${entry}</table><p>The entry is proposed with the account names of your ledger, approved on the page Decisions, and made in the ledger by hand.</p>` : ''}`
     + `${(t.proposals ?? []).map((q) => `<p><a href="/app/p/${e(cid)}/${e(q.proposal_id)}">Proposal: ${e(words(q.status))}</a></p>`).join('')}`
-    + `${finals ? `<h2>Correct a final pay period</h2><details><summary>Open it again</summary><p>Its pay slips become drafts. Do this only to correct a mistake.</p>${ctx.form('reopen', period + input('reason', 'Reason', { max: 300 }), 'Open the pay period again', 'refresh', true)}</details>` : ''}` };
+    + `${finals ? `<h2>Correct a final pay period</h2><details><summary>Open it again</summary><p>Its pay slips become drafts. After the correction you approve the pay run again; the new pay slips then replace the earlier ones, which are kept.</p>${ctx.form('reopen', period + input('reason', 'Reason', { max: 300 }), 'Open the pay period again', 'refresh', true)}</details>` : ''}` };
 }
 
 // ------------------------------------------------------------------------------------------------------ actions
 const pick = (form, keys, blank = false) => Object.fromEntries(keys.map((k) => [k, String(form.get(k) ?? '').trim()]).filter(([, v]) => blank || v !== ''));
+
+// what a confirmed timesheet did to the pay periods of its days
+function decided(r) {
+  if (r.paper?.state === 'REFUSED') return 'The timesheet is refused. Its hours do not count.';
+  const n = (states) => (r.periods ?? []).filter((x) => states.includes(x.state)).length;
+  return ['The hours are confirmed.', n(['ACCEPTED']) ? `Pay periods with all hours: ${n(['ACCEPTED'])}.` : '', n(['DAYS_MISSING']) ? `Pay periods with days still missing: ${n(['DAYS_MISSING'])}.` : '',
+    n(['FINAL', 'LOCKED']) ? 'An approved pay run is not changed; the differences are listed on this page.' : ''].filter(Boolean).join(' ');
+}
 
 // The tool call of one form: { tool, input, say(result) }; null when the action is not known
 const ACTIONS = {
@@ -289,7 +379,17 @@ const ACTIONS = {
   },
   amount: (f) => ({ tool: 'payroll_amount_set', input: { amount: 'NONE', ...pick(f, ['period_id', 'employee_code', 'kind', 'amount', 'reason']) }, say: (r) => (r.amount ? 'The amount is saved.' : 'The amount is taken out.') }),
   opening: (f) => ({ tool: 'payroll_opening_set', input: pick(f, ['employee_id', 'until', ...OPENING.map(([k]) => k)]), say: (r) => `The figures of ${r.year} until ${r.until} are saved.` }),
-  calculate: (f) => ({ tool: 'payroll_calculate', input: pick(f, ['period_id']), say: () => 'The pay is calculated; the draft pay slips are being written to Google Drive.' }),
+  calculate: (f) => ({ tool: 'payroll_calculate', input: pick(f, ['period_id']), say: () => 'The pay is calculated. Look at it and approve the pay run.' }),
+  approve: (f) => ({ tool: 'payroll_approve', input: pick(f, ['period_id', 'content_sha256', 'reason']),
+    say: (r) => (r.state === 'APPROVED' ? `The pay run is approved. ${r.pay_slips} pay slips and the payment notice are being written to Google Drive.` : 'The files are being written to Google Drive again.') }),
+  paper: (f) => {
+    const cols = Object.fromEntries(['date', ...DAY].map((k) => [k, f.getAll(k).map((x) => String(x).trim())]));
+    return { tool: 'timesheet_submit', input: { ...pick(f, ['employee_code', 'source_id', 'approval', 'approved_by', 'printed_total', 'note']),
+      days: cols.date.slice(0, 40).map((d, i) => Object.fromEntries(['date', ...DAY].map((k) => [k, cols[k][i] ?? '']))).filter((x) => Object.values(x).some(Boolean)) },
+    say: (r) => (r.state === 'DUPLICATE' ? 'The same hours are there already from another timesheet. They count once.' : r.state === 'UNCHANGED' ? 'This timesheet is recorded already.' : 'The timesheet is recorded. Confirm its hours below.') };
+  },
+  decide: (f) => ({ tool: 'timesheet_decide', input: pick(f, ['paper_id', 'content_sha256', 'decision', 'reason']), say: (r) => decided(r) }),
+  outside: (f) => ({ tool: 'wage_outside_set', input: { year: Number(f.get('year')), ...pick(f, ['answer', 'note']) }, say: (r) => (r.answer === 'NONE' ? 'Your answer is saved.' : 'Your answer is saved. Enter the figures with each employee, under Pay from before this system.') }),
   returned: (f) => ({ tool: 'payslip_return', input: { ...pick(f, ['pay_line_id', 'source_id']), figures: pick(f, FIGURES.map(([k]) => k)) },
     say: (r) => (r.returned?.result === 'DIFFERENT' ? 'The figures differ from the calculation; see below.' : 'The figures agree with the calculation.') }),
   reopen: (f) => ({ tool: 'payroll_reopen', input: pick(f, ['period_id', 'reason']), say: () => 'The pay period is open again.' }),

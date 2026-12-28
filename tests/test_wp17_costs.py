@@ -451,6 +451,7 @@ def test_the_report_comes_through_the_inbox_as_a_file_or_in_a_zip(aw):
 def test_the_migration_goes_back_and_forward_and_refuses_while_history_exists(cw):
     i = cw["inst"]
     here = _functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")
+    i.forget_marks()
     res = i.manage("migrate", "--database", "operator", "banking", "0038_invoices", check=False)
     assert res.returncode != 0 and "E-COST-HISTORY" in res.stdout + res.stderr and _head(i) == 53
     with psycopg.connect(i.super_url(), autocommit=True) as c:  # test only: past the immutability triggers
@@ -463,4 +464,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_history_exists(cw
     assert i.sql("SELECT proname FROM pg_proc WHERE proname ~ '^tfai_(cost|office|vehicle|mileage|trip)_'") == []
     assert run(cw, "EXPENSE")["counts"]["documents"] > 0  # the checks of WP-13 still run
     i.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(i) == 66 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(i) == 74 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

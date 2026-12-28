@@ -78,10 +78,10 @@ def tb(w, rows, as_of):
     assert r["ok"], r
 
 
-def made(tmp_path_factory, label, ledger=True, **settled):
+def made(tmp_path_factory, label, ledger=True, accept=True, **settled):
     """A company with accepted settings, its chart of accounts and the account roles; settled: answers of the profile that differ;
-    ledger=False: nothing of an outside ledger is on file yet."""
-    inst = world(tmp_path_factory, label)
+    ledger=False: nothing of an outside ledger is on file yet; accept=False: an invoice waits for the person who reviews it."""
+    inst = world(tmp_path_factory, label, accept)
     bk = Books(inst, "INV")
     w = {"inst": inst, "bk": bk, "card": new_account(bk, "5511", kind="CARD", name="Corporate card")}
     now = web(w, "settings_get")["accepted"]
@@ -535,8 +535,8 @@ def test_foreign_amounts_have_a_rate_with_its_day_and_a_missing_rate_is_listed(t
     w = made(tmp_path_factory, "regfx")
     inst, bk = w["inst"], w["bk"]
     at(inst, TODAY)
-    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="A rate", rules={"tolerances": {}, "ledger_accounts": {bk.acct: "1010", w["card"]: "2100"},
-             "fx_rates": [{"currency": "USD", "rate": "1.3600", "rate_date": "2026-04-10", "source": "Synthetic rate"}]})
+    inst.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Accounts", rules={"tolerances": {}, "ledger_accounts": {bk.acct: "1010", w["card"]: "2100"}, "fx_rates": []})
+    inst.bank_rates(("USD", "2026-04-10", "1.3600"))
     usd = new_account(bk, "7788", kind="BANK", name="US account", currency="USD")
     csv_import(bk, usd, "2026-01-01", "2026-06-30", [("2026-04-11", "SATURDAY FEE", "-10.00"), ("2026-05-12", "WIRE FEE", "-15.00"),
                                                                  ("2026-04-12", "TIDEWATER STUDIO", "-500.00"), ("2026-04-13", "TIDEWATER STUDIO", "-500.00"), ("2026-04-13", "FJORD FJ-2001", "-100.00")], "2000.00", "875.00")
@@ -549,8 +549,8 @@ def test_foreign_amounts_have_a_rate_with_its_day_and_a_missing_rate_is_listed(t
     s = sheets(w, "FOREIGN_CURRENCY")
     # Saturday takes the rate of Friday 2026-04-10: 10.00 x 1.36 = 13.60; the card settled 137.50 for 136.00
     lines = {x[2]: x for x in s["Statement lines"]}
-    assert lines["SATURDAY FEE"] == ["2026-04-11", "US account", "SATURDAY FEE", "Out", "USD", "10.00", "1.36", "2026-04-10", "Synthetic rate", 1360]
-    assert lines["WIRE FEE"] == ["2026-05-12", "US account", "WIRE FEE", "Out", "USD", "15.00", "1.36", "2026-04-10", "Synthetic rate. Too old for this day: record the rate of the day", 2040] and len(s["Statement lines"]) == 5
+    assert lines["SATURDAY FEE"] == ["2026-04-11", "US account", "SATURDAY FEE", "Out", "USD", "10.00", "1.36", "2026-04-10", "Bank of Canada", 1360]
+    assert lines["WIRE FEE"] == ["2026-05-12", "US account", "WIRE FEE", "Out", "USD", "15.00", "1.36", "2026-04-10", "Bank of Canada. Old rate: more than seven days before this day", 2040] and len(s["Statement lines"]) == 5
     # two payments of 500.00 settle 1,000.00 once: 1,360.00, no difference; an invoice paid in part has no difference yet
     assert {x[3]: x[4:10] for x in s["Invoices"]} == {"CL-9": ["USD", "100.00", "1.36", 13600, 13750, 150], "TS-4400": ["USD", "1000.00", "1.36", 136000, 136000, 0], "FJ-2001": ["USD", "1000.00", "1.36", 136000, None, None],
                                                       "RH-1": ["EUR", "80.00", None, None, None, None]}
@@ -575,6 +575,7 @@ def test_the_tools_stay_inside_their_company_and_the_user_confirms_a_batch_of_th
 
 
 def test_the_migration_is_reversible_and_history_stops_it(rw, tmp_path_factory, bootstrapped):
+    rw["inst"].forget_marks()
     with pytest.raises(AssertionError, match="E-REGISTER-HISTORY"):
         rw["inst"].manage("migrate", "--database", "operator", "banking", "0041_calendar")
     inst = world(tmp_path_factory, "regrev")
@@ -582,4 +583,4 @@ def test_the_migration_is_reversible_and_history_stops_it(rw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0041_calendar")
     assert _head(inst) == 55
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 66 and _functions(inst) == functions
+    assert _head(inst) == now == 74 and _functions(inst) == functions
