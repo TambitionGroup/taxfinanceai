@@ -272,7 +272,9 @@ export function createWorker(deps = {}) {
 
   return {
     async fetch(request, workerEnv, ctx) {
-      const { pathname: path, origin: here, search } = new URL(request.url);
+      const url = new URL(request.url);
+      const path = url.pathname;
+      const here = url.origin;
       // WP-09a (BDR §2): the backup module alone receives the backup login's connection string
       const origin = workerEnv.PUBLIC_ORIGIN || here;
       if (path.startsWith('/agent/v1/')) {
@@ -289,8 +291,8 @@ export function createWorker(deps = {}) {
       const moved = !!workerEnv.FORMER_ORIGIN && here === workerEnv.FORMER_ORIGIN && here !== origin;
       if (path === '/' && ['GET', 'HEAD'].includes(request.method)) return redirect(`${origin}/app/`);
       if (moved && (path === '/app' || path.startsWith('/app/')) && !path.startsWith('/app/assets/')) {  // the consent page there needs its own look
-        const begun = path.endsWith('/callback') || path === '/app/login' || !['GET', 'HEAD'].includes(request.method);
-        return new Response(null, { status: 303, headers: { location: `${origin}${begun ? '/app/' : `${path}${search}`}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+        const begun = path.endsWith('/callback') || path === '/app/signin' || !['GET', 'HEAD'].includes(request.method);
+        return new Response(null, { status: 303, headers: { location: `${origin}${begun ? '/app/' : `${path}${url.search}`}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
       }
       const env = withoutBackupSecret(workerEnv);
       wakers.set(env, waker(workerEnv, ctx, origin));

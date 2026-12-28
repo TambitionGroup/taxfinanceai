@@ -25,7 +25,7 @@ const refused = (origin) => (e) => e.code === 'E-EGRESS-REFUSED' && e.origin ===
 test('the allowlist is the Google token origin, the Apps Script web apps and the Drive of the platform (step 6); the database origin is admitted from the configuration', () => {
   // WP-02 (FU-2 step 1): the wake-up of the automation agent's own web app (worker/src/intake.js checks the path)
   assert.deepEqual([...EGRESS_ORIGINS], ['https://oauth2.googleapis.com', 'https://script.google.com', 'https://api.todoist.com',
-    'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com', 'https://www.bankofcanada.ca', 'https://www.googleapis.com']);
+    'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com', 'https://www.bankofcanada.ca', 'https://www.googleapis.com', 'https://api.anthropic.com']);
   assert.deepEqual([...EGRESS_SUFFIXES], ['.notify.windows.com', '.push.apple.com']);
   assert.ok(Object.isFrozen(EGRESS_ORIGINS));
   assert.deepEqual(originsOfDatabase('postgresql://synthetic:pw@ep-synthetic-0001.region.example.test/tfai?sslmode=require'),

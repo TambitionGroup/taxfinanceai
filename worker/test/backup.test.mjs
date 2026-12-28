@@ -114,7 +114,7 @@ test('BDR §2: the backup login secret reaches the backup module and no other ha
   }
   assert.equal(env.BACKUP_DATABASE_URL, SENTINEL, "the Worker's own environment is not changed");
   assert.ok(seenBackup.every((u) => u === SENTINEL || u === undefined));
-  assert.deepEqual(Object.keys(withoutBackupSecret({ BACKUP_DATABASE_URL: 'x', DATABASE_URL: 'y' })), ['DATABASE_URL']);
+  assert.deepEqual(Object.keys(withoutBackupSecret({ BACKUP_DATABASE_URL: 'x', DATABASE_URL: 'y', STORE_KEY: 'z', AI_KEY: 'z' })), ['DATABASE_URL']);
 });
 
 test('a whole set through the Worker: signed body passed unparsed, begin in REPEATABLE READ, parts, complete, release', async () => {

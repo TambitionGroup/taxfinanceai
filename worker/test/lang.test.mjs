@@ -95,10 +95,10 @@ test('the frame has the three language buttons, each in its own language, and on
   for (const lang of ['en', 'zh', 'zht']) {
     const html = localize(frame('Settings', '<p>Home</p>', { csrf: 'c', lang, view: 'settings', here: '/app/', look: '1' }), lang);
     assert.ok(html.includes(`<html lang="${LANGS[lang][1]}">`));
-    assert.deepEqual([...html.matchAll(/name="lang" value="(\w+)" lang="[\w-]+" aria-pressed="(\w+)"/g)].map((m) => m.slice(1)), [['en', String(lang === 'en')], ['zh', String(lang === 'zh')]]);
+    assert.deepEqual([...html.matchAll(/name="lang" value="(\w+)" lang="[\w-]+" aria-pressed="(\w+)"/g)].map((m) => m.slice(1)), [['en', String(lang === 'en')], ['zh', String(lang === 'zh')], ['zht', String(lang === 'zht')]]);
     assert.ok(html.includes('English') && html.includes('简体') && html.includes('繁體'));
-    assert.equal(html.includes('>首页<') || html.includes('首页</p>'), lang === 'zh');
-    assert.equal(html.includes('/app/assets/zh.js'), lang === 'zh');
+    assert.deepEqual([html.includes('首页</p>'), html.includes('首頁</p>')], [lang === 'zh', lang === 'zht']);
+    assert.deepEqual([html.includes('/app/assets/zh.js'), html.includes('/app/assets/zht.js')], [lang === 'zh', lang === 'zht']);
     for (const l of Object.values(LOOKS)) assert.equal(html.includes(l.name), lang === 'en', l.name);
   }
 });

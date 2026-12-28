@@ -14,8 +14,9 @@ test('fetch is used only for the Google token endpoint', () => {
     assert.doesNotMatch(src, /\beval\s*\(|new Function\s*\(/, f);
   }
   // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange and the WP-02 wake-up
-  // of the agent's Apps Script web app (intake.js, FU-2 step 1) Todoist (todoist.js, WP-11), the push services (push.js) and the rates of the Bank of Canada (rates.js) get the guarded fetch
-  assert.deepEqual(uses.sort(), ['egress.js:84', 'google.js:25', 'intake.js:61', 'push.js:64', 'rates.js:20', 'todoist.js:32'].sort(), uses.join(', '));
+  // of the agent's Apps Script web app (intake.js, FU-2 step 1) Todoist (todoist.js, WP-11), the push services (push.js) the rates of the Bank of Canada (rates.js) and the Drive of the platform
+  // (drive.js, store.js; step 6) get the guarded fetch. system_ai.js gives it to the SDK of the AI service and calls no fetch itself
+  assert.deepEqual(uses.sort(), ['drive.js:35', 'drive.js:63', 'egress.js:87', 'google.js:25', 'intake.js:61', 'push.js:64', 'rates.js:20', 'store.js:48', 'todoist.js:32'].sort(), uses.join(', '));
 });
 test('WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded', () => {
   for (const f of readdirSync(dir)) {
@@ -30,7 +31,7 @@ test('WP00-REV-002: only egress.js refers to the global fetch; the entry point a
 });
 test('wrangler.toml holds no secret values', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL', 'SIN_KEY', 'TODOIST_TOKEN', 'PUSH_KEY']) {
+  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL', 'SIN_KEY', 'TODOIST_TOKEN', 'PUSH_KEY', 'STORE_KEY', 'AI_KEY']) {
     assert.doesNotMatch(t, new RegExp(`^\\s*${k}\\s*=`, 'm'), k);
   }
 });
@@ -71,6 +72,18 @@ test('the key of the notifications is read in app.js alone, taken from every han
   assert.match(src('app.js'), /notifyKey: pushKey\(workerEnv\[PUSH_SECRET\]\)\?\.publicKey \?\? null/);
   assert.equal(src('app.js').match(/PUSH_SECRET\]/g).length, 3);
 });
+test('step 6: the key of the AI service is taken from every handler and read in system_ai.js alone; the pages learn only whether there is one', () => {
+  const src = (f) => readFileSync(new URL(f, dir), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '$1');
+  const of = (re) => readdirSync(dir).filter((f) => re.test(src(f)));
+  assert.deepEqual(of(/\bAI_KEY\b/), ['backup.js', 'system_ai.js']);
+  assert.deepEqual(of(/\bAI_SECRET\b/), ['app.js', 'system_ai.js']);
+  assert.match(src('backup.js'), /delete out\.AI_KEY;/);
+  assert.match(src('app.js'), /aiReady: Boolean\(String\(workerEnv\[AI_SECRET\] \?\? ''\)\.trim\(\)\)/);
+  assert.deepEqual(of(/api\.anthropic\.com/), ['egress.js']);
+  assert.deepEqual(of(/from '@anthropic-ai\/sdk'/), ['system_ai.js']);
+  assert.match(src('system_ai.js'), /fetch: fetchImpl/);
+  for (const f of readdirSync(dir)) assert.doesNotMatch(src(f), /\bclaude-(opus|sonnet|haiku|fable)/, `${f}: a model is a setting of the administrator`);
+});
 test('WP-09a BDR §2: only the backup module names the backup login secret, and only app.js routes to it', () => {
   const named = [];
   const importers = [];
@@ -86,13 +99,13 @@ test('WP-09a BDR §2: only the backup module names the backup login secret, and 
   const route = app.indexOf("path.startsWith('/agent/v1/')");
   const strip = app.indexOf('const env = withoutBackupSecret(workerEnv);');
   assert.ok(route > 0 && strip > route, 'agent route first, then the stripped environment');
-  assert.equal(app.match(/workerEnv/g).length, 19, 'workerEnv is used only by the origin, the agent route, the strip, the rates of the Bank of Canada, the waker, the public half of the key of the notifications, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11), the storage of the platform (step 6: for the pages, for sealing a permission, for the timer)');
+  assert.equal(app.match(/workerEnv/g).length, 26, 'the former address (step 6), the AI that the server calls (step 6), workerEnv is used only by the origin, the agent route, the strip, the rates of the Bank of Canada, the waker, the public half of the key of the notifications, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11), the storage of the platform (step 6: for the pages, for sealing a permission, for the timer)');
   assert.equal(app.match(/calendar\(workerEnv\)/g).length, 2);
   assert.equal(app.match(/seal: sealer\(workerEnv\)/g).length, 1);
   // WP-02 (FU-2 step 1): the handlers receive the waker, a function; the backup login stays inside it, where it reaches
   // only the wake-up statement (intake.js sendWake) with the build binding
   assert.ok(app.indexOf('wakers.set(env, waker(workerEnv, ctx, origin));') > strip);
-  const body = app.slice(app.indexOf('function waker(ownEnv, ctx, origin) {'), app.indexOf('let provider;'));
+  const body = app.slice(app.indexOf('function waker(ownEnv, ctx, origin) {'), app.indexOf('const providers = new Map();'));
   assert.deepEqual(body.match(/ownEnv/g).length, 6);  // the sixth: the work on the storage of the platform (step 6)
   assert.match(body, /rates\(ownEnv, ctx\);/);  // R-187: the missing exchange rates, on the backup login too
   assert.match(body, /query \?\?= makeBackupQuery\(ownEnv\);/);
