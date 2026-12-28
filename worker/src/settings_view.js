@@ -7,22 +7,29 @@
 import { FIELD_RULES } from './field_rules.js';
 import { makeFieldCheck, message } from './field_check.js';
 import { makeSettingsCheck, settingsCheck } from './settings_check.js';
-import { SCRIPT_HEAD, unknown, words } from './look.js';
+import { SCRIPT_HEAD, icon, unknown, when, words } from './look.js';
+import { FILLED, choicesOf, fillButton, foundAccount, numbersHtml, sourcesOf } from './settings_papers_view.js';
 import { escapeHtml, UUID_RE } from './util.js';
 
 const R = (id) => FIELD_RULES.rules[id];
 
-// The settings content's sections and their fields, keyed by rule ID (K3 tfai_settings_rule)
+// The settings content's sections and their fields, keyed by rule ID (K3 tfai_settings_rule). group: what is opened by one press of
+// "Change" (R-051); the bank accounts are the group "accounts"
 export const SECTIONS = [
-  { key: 'profile', title: 'Company profile', fields: ['F-010', 'F-011', 'F-012', 'F-013', 'F-014', 'F-015',
+  { key: 'profile', group: 'company', title: 'Company profile', fields: ['F-010', 'F-011', 'F-012', 'F-013', 'F-014', 'F-015',
     'F-016', 'F-017', 'F-018', 'F-019', 'F-020', 'F-021', 'F-022', 'F-023'] },
-  { key: 'profile', title: 'Where the records are kept', fields: ['F-024', 'F-025', 'F-026', 'F-027', 'F-028'] },
-  { key: 'tax', title: 'Tax registration', fields: ['F-030', 'F-031', 'F-032', 'F-033', 'F-034', 'F-035', 'F-036',
+  { key: 'profile', group: 'records', title: 'Where the records are kept', fields: ['F-024', 'F-025', 'F-026', 'F-027', 'F-028'] },
+  { key: 'tax', group: 'tax', title: 'Tax registration', fields: ['F-030', 'F-031', 'F-032', 'F-033', 'F-034', 'F-035', 'F-036',
     'F-037', 'F-038', 'F-039', 'F-040', 'F-041', 'F-042', 'F-043'] },
-  { key: 'fiscal', title: 'Fiscal year', fields: ['F-050', 'F-051', 'F-055'] },
-  { key: 'ledger', title: 'Designated ledger', fields: ['F-090', 'F-096', 'F-097', 'F-098'] },
-  { key: 'notes', title: 'Note', fields: ['F-029'] },
+  { key: 'fiscal', group: 'fiscal', title: 'Fiscal year', fields: ['F-050', 'F-051', 'F-055'] },
+  { key: 'ledger', group: 'ledger', title: 'Designated ledger', fields: ['F-090', 'F-096', 'F-097', 'F-098'] },
+  { key: 'notes', group: 'note', title: 'Note', fields: ['F-029'] },
 ];
+const GROUPS = [...SECTIONS.map((s) => s.group), 'accounts'];
+export const groupOf = (path) => {
+  const [key, id] = [path.slice(0, path.indexOf('/')), path.slice(path.lastIndexOf('/') + 1)];
+  return key === 'accounts' ? 'accounts' : (SECTIONS.find((s) => s.key === key && s.fields.includes(id)) ?? SECTIONS.find((s) => s.key === key))?.group;
+};
 export const PERIOD_FIELDS = ['F-052', 'F-053', 'F-054', 'F-056'];
 export const ACCOUNT_FIELDS = ['F-060', 'F-061', 'F-062', 'F-063', 'F-064', 'F-065', 'F-066', 'F-067'];
 const PROVENANCE = { ENTERED: 'entered', USER_CONFIRMED: 'confirmed by you', CPA_CONFIRMED: 'matches a CPA document',
@@ -41,7 +48,7 @@ const PLACES = { AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New
   SK: 'Saskatchewan', YT: 'Yukon' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
   'November', 'December'];
-export const settingsLabels = () => [SHORT, HINTS, PLACES, PROVENANCE, CODES, ...Object.values(CHOICES)].flatMap((x) => Object.values(x));
+export const settingsLabels = () => [SHORT, HINTS, PLACES, PROVENANCE, CODES, STATE, Object.fromEntries(ELSEWHERE), ...Object.values(CHOICES)].flatMap((x) => Object.values(x));
 export const choiceText = (id, v) => CHOICES[id]?.[v] ?? (['F-015', 'F-019'].includes(id) ? PLACES[v] : undefined)
   ?? (/^[A-Z]{3}$/.test(v) ? v : words(v));
 
@@ -69,7 +76,7 @@ const HINTS = {
   'F-020': 'For example M5V 2T6.', 'F-022': '10 digits.', 'F-028': 'Only if a location above is outside Canada.',
   'F-034': 'At most 500000.00. Associated corporations share it: ask your CPA for the share.',
   'F-037': 'For example RT0001. The whole number may be pasted.', 'F-042': 'For example RP0001. The whole number may be pasted.',
-  'F-055': 'The year in which the first period you will process ends, for example 2026.',
+  'F-055': 'The year in which the first fiscal year you will process begins, for example 2026.',
   'F-060': 'Your own name for the account, for example Chequing CAD.', 'F-064': 'Never the full number.',
   'F-065': 'The first day of the first statement you will import, not the day before it.',
   'F-066': 'The opening balance printed on that statement, for example 1000.00.',
@@ -83,10 +90,11 @@ function input(path, id, value, state, fixed) {
   const attrs = `name="v:${escapeHtml(path)}" data-rule="${id}" id="${escapeHtml(path)}" aria-describedby="m:${escapeHtml(path)}"`
     + `${state === 'bad' ? ' aria-invalid="true"' : ''}`;
   const v = value === undefined || value === null ? '' : String(value);
-  if (fixed) {  // K3 never changes this value (S05, SET-006): shown, and submitted unchanged
-    const text = s.type === 'enum' ? choiceText(id, v) : v;
+  if (fixed) {  // K3 never changes this value (S05, SET-006), or its group is not open: shown, and submitted unchanged
+    const text = s.type === 'enum' ? choiceText(id, v) : s.type === 'bool' && v ? (v === 'true' ? 'Yes' : 'No') : id === 'F-050' ? MONTHS[v - 1] ?? v : v;
+    const own = text === v ? ' translate="no"' : '';
     return `<input type="hidden" name="v:${escapeHtml(path)}" data-rule="${id}" id="${escapeHtml(path)}" value="${escapeHtml(v)}">`
-      + `<span class="fixed">${escapeHtml(text)}</span>`;
+      + `<span class="fixed"${own}>${escapeHtml(text)}</span>`;
   }
   const options = (xs, text) => `<option value=""></option>${xs.map((x) => `<option value="${escapeHtml(x)}"`
     + `${v === String(x) ? ' selected' : ''}>${escapeHtml(text(x))}</option>`).join('')}`;
@@ -110,7 +118,7 @@ export function field(path, id, form, prov) {
   const saved = form.saved?.[path];
   return `<div class="field ${kind}" data-field="${escapeHtml(path)}"><label for="${escapeHtml(path)}">${escapeHtml(titleOf(id))}`
     + `</label>${input(path, id, form.values[path], kind, form.fixed.has(path))}`
-    + `${HINTS[id] ? `<span class="hint">${escapeHtml(HINTS[id])}</span>` : ''}`
+    + `${form.below?.[path] ?? ''}${HINTS[id] && !form.shut?.has(path) ? `<span class="hint">${escapeHtml(HINTS[id])}</span>` : ''}`
     + `${saved === undefined ? '' : `<span class="hint saved">Saved meanwhile: ${escapeHtml(saved || '(empty)')}</span>`}`
     + `<span class="msg" id="m:${escapeHtml(path)}" data-for="${escapeHtml(path)}" role="status">${escapeHtml(msg)}</span></div>`;
 }
@@ -187,15 +195,23 @@ const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v
 // The Settings page of one company. `entry` is a refused submission: the same page with every entry kept, each
 // message at its field (OD-078): { values, errors: { path: text }, base, notice }
 // code: the company code entered with the company, before it has settings; it is the short name
-export async function settingsPage(call, cid, csrf, entry = null, code = '') {
+// at: { client, url }: what a client sees is locked; ?change=<group> opens a group, ?new=<last 4 digits> begins an account that a
+// statement named, ?version=<n> shows an earlier version, to read
+export async function settingsPage(call, cid, csrf, entry = null, code = '', at = {}) {
   const st = await call('settings_get', { company_id: cid });
   if (!st.ok) return { status: 404, body: `<p>${escapeHtml(unknown(st.code))}</p>` };
+  const asked = (k) => at.url?.searchParams.get(k) ?? '';
+  const old = asked('version').match(/^[1-9][0-9]{0,8}$/)?.[0];
+  if (old) return versionPage(call, cid, Number(old));
+  const papers = await call('settings_fill', { company_id: cid });
+  const fill = papers.ok ? papers : null;
   const cur = st.pending ?? st.accepted;
   const content = cur?.content ?? {};
   const prov = st.accepted?.provenance ?? {};
   const stored = valuesOf(content);
   const known = (st.accepted?.content?.accounts ?? []).map((a) => a.account_id);
-  const source = entry?.values ?? (cur || !code ? stored : { ...stored, 'profile/F-012': code });
+  const found = foundAccount(fill, asked('new'));
+  const source = entry?.values ?? { ...(cur || !code ? stored : { ...stored, 'profile/F-012': code }), ...found };
   const periods = keysOf(source, 'fiscal/periods/').sort((a, b) => a - b);
   const accounts = keysOf(source, 'accounts/');
   const checked = settingsCheck(withEmpty(source, periods, accounts), { known });
@@ -207,7 +223,14 @@ export async function settingsPage(call, cid, csrf, entry = null, code = '') {
       if ((stored[p] ?? '') !== (source[p] ?? '')) form.saved[p] = stored[p] ?? '';
     }
   }
-  const bad = Object.values(form.state).filter((x) => x[0] === 'bad').length;
+  // the groups that are open: every one before the first settings, else the one the person asked for and those that need a correction
+  const wanted = entry ? entry.open ?? GROUPS : cur ? asked('change').split(',') : GROUPS;
+  const open = new Set(at.client ? [] : GROUPS.filter((g) => wanted.includes(g)));
+  if (open.size) for (const [p, x] of Object.entries(form.state)) if (x[0] === 'bad' || form.saved?.[p] !== undefined) open.add(groupOf(p));
+  form.shut = new Set(Object.keys(form.state).filter((p) => !open.has(groupOf(p))));
+  form.fixed = new Set([...form.fixed, ...form.shut]);
+  form.below = sourcesOf(fill, source);
+  const bad = open.size ? Object.values(form.state).filter((x) => x[0] === 'bad').length : 0;
   let body = '';
   const loc = recordsLocation(st.accepted?.content);
   if (loc.required) body += '<p class="notice warn">CRA records arrangement required: a books-and-records location is outside Canada. Enter it in the field CRA permission.</p>';
@@ -227,43 +250,74 @@ export async function settingsPage(call, cid, csrf, entry = null, code = '') {
   if (!st.pending && !entry && st.accepted?.unresolved?.length) {
     const n = st.accepted.unresolved.length;
     body += `<section class="panel"><h2>${n === 1 ? '1 field is' : `${n} fields are`} still missing</h2><ul>${st.accepted.unresolved
-      .map((x) => `<li><a href="#${escapeHtml(x)}">${escapeHtml(pathText(x, stored))}</a></li>`).join('')}</ul></section>`;
+      .map((x) => `<li>${at.client ? escapeHtml(pathText(x, stored)) : `<a href="?change=${groupOf(x)}#${escapeHtml(x)}">${escapeHtml(pathText(x, stored))}</a>`}</li>`).join('')}</ul></section>`;
   }
   const group = (paths) => `<div class="fields">${paths.map(([p, id]) => field(p, id, form, prov)).join('')}</div>`;
-  body += '<p class="lead">Each field is checked while you type. Nothing you entered is lost when a field is refused.</p>'
+  // the heading of a group with its buttons; a button of the form keeps every entry (settings_papers_view.js, fillPost)
+  const head = (group, title) => `<div class="grouphead"><h2 id="group-${group}">${escapeHtml(title)}</h2>${at.client ? '<button type="button" class="quiet" disabled>Change</button>'
+    : `${FILLED.includes(group) && fill ? fillButton(group) : ''}${open.size ? '' : `<a class="button quiet" href="?change=${group}#group-${group}">${icon('edit')}Change</a>`}`}</div>${entry?.fill === group ? `<div class="panel" id="fill">${choicesOf(fill, group, source)
+      || '<p>Every field that the papers name is filled as they say.</p>'}</div>` : ''}`;
+  body += `<p class="lead">${open.size ? 'Each field is checked while you type. Nothing you entered is lost when a field is refused.' : 'A saved group is locked. Press Change to open it; every saving makes a new version.'}</p>`
     + `<form method="post" action="/app/settings/submit" id="settings" novalidate data-known="${escapeHtml(known.join(' '))}">`
     + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('base_version_no', st.current_version_no ?? 0)}`
+    + `${hidden('open', [...open].join(','))}${open.size ? '<button hidden tabindex="-1" aria-hidden="true">Save as a new version</button>' : ''}`  // the Enter key saves
     + `<p class="notice bad" id="settings-count" role="alert"${bad ? '' : ' hidden'}>${escapeHtml(countText(bad))}</p>`;
   const isBad = (prefix) => Object.entries(form.state).some(([p, x]) => p.startsWith(prefix) && x[0] === 'bad');
   for (const sec of SECTIONS) {
-    body += `<h2>${escapeHtml(sec.title)}</h2>${group(sec.fields.map((id) => [`${sec.key}/${id}`, id]))}`;
+    body += `${head(sec.group, sec.title)}${group(sec.fields.map((id) => [`${sec.key}/${id}`, id]))}`;
     if (sec.key === 'fiscal') {
       const ends = (k) => source[`fiscal/periods/${k}/F-053`];
       periods.forEach((k) => {
         body += `<h3>Period${ends(k) ? ` ending ${escapeHtml(ends(k))}` : ''}</h3>`
           + group(PERIOD_FIELDS.map((id) => [`fiscal/periods/${k}/${id}`, id]));
       });
-      const open = !periods.length || PERIOD_FIELDS.some((id) => source[`fiscal/periods/new/${id}`]) || isBad('fiscal/periods/new/');
-      body += `<details${open ? ' open' : ''}><summary>Add a period</summary>`
+      const add = !periods.length || PERIOD_FIELDS.some((id) => source[`fiscal/periods/new/${id}`]) || isBad('fiscal/periods/new/');
+      if (open.has('fiscal')) body += `<details${add ? ' open' : ''}><summary>Add a period</summary>`
         + `${group(PERIOD_FIELDS.map((id) => [`fiscal/periods/new/${id}`, id]))}</details>`;
     }
     if (sec.key === 'ledger') {
-      body += '<h2>Bank and card accounts</h2><p>A new account is read from its first statement and proposed here; '
+      body += `${head('accounts', 'Bank and card accounts')}` + '<p>A new account is read from its first statement and proposed here; '
         + 'it is confirmed with the settings.</p>';
       for (const k of accounts) {
-        body += source[`accounts/${k}/F-060`] ? `<h3 translate="no">${escapeHtml(source[`accounts/${k}/F-060`])}</h3>` : '<h3>Account</h3>'
+        body += (source[`accounts/${k}/F-060`] ? `<h3 translate="no">${escapeHtml(source[`accounts/${k}/F-060`])}</h3>` : '<h3>Account</h3>')
           + group(ACCOUNT_FIELDS.map((id) => [`accounts/${k}/${id}`, id]));
       }
-      const open = ACCOUNT_FIELDS.some((id) => source[`accounts/new/${id}`]);
-      body += `<details${open ? ' open' : ''}><summary>Add an account yourself</summary>`
+      const add = ACCOUNT_FIELDS.some((id) => source[`accounts/new/${id}`]);
+      if (open.has('accounts')) body += `<details${add ? ' open' : ''}><summary>Add an account yourself</summary>`
         + `${group(ACCOUNT_FIELDS.map((id) => [`accounts/new/${id}`, id]))}</details>`;
     }
   }
-  body += `<div class="save"><button>Save as a new version</button> <a class="button quiet" href="/app/c/${escapeHtml(cid)}/settings">`
-    + 'Cancel</a></div></form>';
+  body += open.size ? `<div class="save"><button>Save as a new version</button> <a class="button quiet" href="/app/c/${escapeHtml(cid)}/settings">Cancel</a></div></form>` : '</form>';
+  body += numbersHtml(fill, st.accepted?.content?.accounts ?? [], csrf, cid, at.client);
+  body += `<h2>Settings on other pages</h2><ul>${ELSEWHERE.map(([page, t]) => `<li><a href="/app/c/${escapeHtml(cid)}/${page}">${t}</a></li>`).join('')}</ul>`;
   body += await choicesHtml(call, cid, csrf, content);
-  body += '<script type="module" src="/app/assets/settings.js"></script>';
-  return { status: entry ? 409 : 200, body };
+  body += versionsHtml(st);
+  body += `<script type="module" src="/app/assets/settings.js"></script>${entry?.fill ? '<script type="module" src="/app/assets/home.js"></script>' : ''}`;
+  return { status: entry && !entry.fill ? 409 : 200, body };
+}
+
+const ELSEWHERE = [['registers', 'Owners, shareholders and directors'], ['payroll', 'Employees and payroll'], ['costs', 'Office at home and vehicles'], ['review', 'Invoice numbers'], ['cpa', 'Papers for the CPA']];
+const STATE = { ACCEPTED: 'In force', PENDING_CONFIRMATION: 'Waits for your confirmation', SUPERSEDED: 'Replaced' };
+
+// every version, to read; the present one is the page itself
+function versionsHtml(st) {
+  const list = st.history ?? [];
+  return list.length ? `<details id="versions"><summary>Versions of the settings (${list.length})</summary><table><tr><th>Version</th><th>Saved</th><th>State</th></tr>${list.map((v) => `<tr><td><a href="?version=${escapeHtml(v.version_no)}">${escapeHtml(v.version_no)}</a></td>`
+    + `<td>${escapeHtml(when(v.created_at))}</td><td><span>${escapeHtml(STATE[v.state] ?? words(v.state))}</span></td></tr>`).join('')}</table></details>` : '';
+}
+
+async function versionPage(call, cid, no) {
+  const r = await call('settings_get', { company_id: cid, version_no: no });
+  const back = `<p><a class="button quiet" href="/app/c/${escapeHtml(cid)}/settings">${icon('back')}Back to the settings</a></p>`;
+  if (!r.ok || !r.version) return { status: 404, body: `<p>This version does not exist.</p>${back}` };
+  const values = valuesOf(r.version.content);
+  const form = { values, state: {}, touched: true, fixed: new Set(Object.keys(values)), shut: new Set(Object.keys(values)) };
+  const part = (title, paths) => (paths.length ? `<h2${title.own ? ' translate="no"' : ''}>${escapeHtml(title.text)}</h2><div class="fields">${paths.map((p) => field(p, p.slice(p.lastIndexOf('/') + 1), form)).join('')}</div>` : '');
+  const all = Object.keys(values);
+  return { status: 200, body: `<p class="lead"><span>Version ${escapeHtml(no)}</span>, <span>${escapeHtml(when(r.version.created_at))}</span></p><p>This version is shown to read; it cannot be changed.</p>${back}`
+    + SECTIONS.map((s) => part({ text: s.title }, all.filter((p) => !p.startsWith('accounts/') && !p.startsWith('fiscal/periods/') && groupOf(p) === s.group))).join('')
+    + keysOf(values, 'fiscal/periods/').map((k) => part({ text: `Period ${Number(k) + 1}` }, all.filter((p) => p.startsWith(`fiscal/periods/${k}/`)))).join('')
+    + keysOf(values, 'accounts/').map((k) => part({ text: values[`accounts/${k}/F-060`] || 'Account', own: true }, all.filter((p) => p.startsWith(`accounts/${k}/`)))).join('') };
 }
 
 const countText = (n) => (n === 1 ? '1 field needs a correction before you can save.' : `${n} fields need a correction before you can save.`);
@@ -274,12 +328,13 @@ export async function submitSettings(call, cid, form) {
   for (const [name, raw] of form.entries()) if (name.startsWith('v:')) values[name.slice(2)] = String(raw);
   const st = await call('settings_get', { company_id: cid });
   if (!st.ok) return { missing: st.code };
+  const opened = form.has('open') ? { open: String(form.get('open')).split(',') } : {};
   const known = (st.accepted?.content?.accounts ?? []).map((a) => a.account_id);
   const periods = keysOf(values, 'fiscal/periods/');
   const accounts = keysOf(values, 'accounts/');
   const c = settingsCheck(withEmpty(values, periods, accounts), { known });
   const kept = Object.fromEntries(Object.keys(values).map((p) => [p, c.clean[p] ?? values[p]]));
-  if (c.bad.length) return { entry: { values: kept, notice: null } };
+  if (c.bad.length) return { entry: { ...opened, values: kept, notice: null } };
   const { content, order, fresh } = contentFromValues(c.clean, (st.pending ?? st.accepted)?.content);
   // an empty field that is needed is saved as missing, by its name: nothing is left out silently (UL-036)
   const unresolved = c.later.filter((p) => fresh || !p.startsWith('accounts/new/'))
@@ -287,14 +342,14 @@ export async function submitSettings(call, cid, form) {
   const r = await call('settings_submit', { company_id: cid, base_version_no: Number(form.get('base_version_no')), content, unresolved });
   if (r.ok) return { settings: r.settings };
   if (r.code === 'E-SETTINGS-STALE') {
-    return { entry: { values: kept, stale: true, notice: 'The settings were changed after you opened this page. Your entries '
+    return { entry: { ...opened, values: kept, stale: true, notice: 'The settings were changed after you opened this page. Your entries '
       + 'are kept; where a saved value differs it is shown under the field. Check them and save again.' } };
   }
   const errors = {};
   let path = r.field ?? '';
   path = path.replace(`accounts/${fresh}/`, 'accounts/new/').replace(/^fiscal\/periods\/([0-9]+)\//, (_, i) => `fiscal/periods/${order[i] ?? i}/`);
   if (path in c.state) errors[path] = refusalText({ ...r, field: null });
-  return { entry: { values: kept, errors, notice: Object.keys(errors).length ? null
+  return { entry: { ...opened, values: kept, errors, notice: Object.keys(errors).length ? null
     : `The settings were not saved: ${refusalText(r)}` } };
 }
 
@@ -360,6 +415,7 @@ export function contentFromValues(values, current) {
 const CODES = {
   'E-SETTINGS-CREDENTIAL': 'this looks like a password or a key; never enter one here',
   'E-ACCOUNT-IMMUTABLE': 'the kind, currency and last 4 digits of an accepted account never change',
+  'E-ACCOUNT-NUMBER-USED': 'these last 4 digits are a later number of an account you have already',
   'E-ACCOUNT-REMOVED': 'an accepted account cannot be removed',
   'E-PERIOD-FINALIZED': 'a finished period cannot change',
   'E-LEDGER-PENDING': 'a proposal waits for posting; finish it before the ledger changes',
@@ -418,8 +474,9 @@ function bindSettingsForm(FC, makeCheck) {
     el.scrollIntoView({ block: 'center' });
   };
   form.addEventListener('submit', (e) => {
+    if (e.submitter?.hasAttribute('formaction')) return;  // it stores nothing
     const r = show();
-    if (!r.bad.length) return;
+    if (!r.bad.some((p) => inputs.find((x) => x.id === p)?.type !== 'hidden')) return;  // the page that follows opens the group
     e.preventDefault();
     first(r.bad);
   });

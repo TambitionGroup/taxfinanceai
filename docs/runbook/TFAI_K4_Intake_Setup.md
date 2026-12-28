@@ -47,7 +47,7 @@ The main folder must be named `TaxFinanceAI`, every company folder must lie dire
 In operation, use the Apps Script project of the backup agent (`docs/runbook/TFAI_K4_Backup_Setup.md`): both modules share its registration code and its settings. For the QA test (§4) use a project of its own, as `qa_run.sh --intake` prints: the same three files, its own registration code, and no backup trigger.
 
 1. **Editor**: replace `appsscript.json` with `agent/k4/appsscript.json` from the commit. It adds the `webapp` section (execute as you, anyone may call it: the signature is the check). The four permissions are unchanged.
-2. Replace `Code.gs` with `agent/k4/backup.js` from the commit. Add a script file (**+**, **Script**) named `intake` and paste `agent/k4/intake.js` into it. From schema head 50 on add a third script file named `desk` with `agent/k4/desk.js`. Save.
+2. Replace `Code.gs` with `agent/k4/backup.js` from the commit. Add a script file (**+**, **Script**) named `intake` and paste `agent/k4/intake.js` into it. From schema head 50 on add a third script file named `desk` with `agent/k4/desk.js`, and from schema head 69 on a fourth named `reader` with `agent/k4/reader.js`: it reads the text of the ledger reports that come as PDF. Save.
 3. Compute the release digest of the intake file on your computer, from the checkout of the commit:
 
    ```bash

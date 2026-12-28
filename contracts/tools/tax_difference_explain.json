@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:tax_difference_explain",
+ "title": "tax_difference_explain",
+ "description": "Give the reason of lines that differ from the filed return (lines as form and code, for example T2 360): ADJUSTMENT_MISSING, OTHER_ANSWER, ERROR_FILED or ERROR_SYSTEM, with output_id of the paper of that year that proves it; an empty reason takes it back. Only the entry of the CPA or the owner in the web app counts.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "lines": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "output_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:payroll_calculate",
  "title": "payroll_calculate",
- "description": "Calculate a payroll period from the accepted timesheets with the CRA formulas: gross, vacation, CPP, CPP2, EI, income tax, net and the employer part, as drafts, with a payslip for each employee and a summary in Google Drive. Again after a change. Nothing leaves the company.",
+ "description": "Calculate a payroll period from the accepted timesheets with the CRA formulas: gross, vacation, CPP, CPP2, EI, income tax, net and the employer part, as drafts, with a summary in Google Drive. The payslips follow the approval of the run. Again after a change. Nothing leaves the company.",
  "x-read-only": false,
  "type": "object",
  "properties": {

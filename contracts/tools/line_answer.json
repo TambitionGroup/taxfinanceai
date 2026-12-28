@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:line_answer",
+ "title": "line_answer",
+ "description": "Say what one or many bank lines are for (class, as in line_classify), with a note and the document (source_id) that belongs to them. The amount, day and text of a line do not change. A client can say it; only the CPA or the owner confirms a line, and their choice in the web app is that confirmation. From an AI it is a proposal: nothing is stored before a person confirms it in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "note": {
+   "type": "string"
+  },
+  "class": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "line_ids": {
+   "type": "array"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "reason_code": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

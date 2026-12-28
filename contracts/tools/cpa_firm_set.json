@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cpa_firm_set",
+ "title": "cpa_firm_set",
+ "description": "Name of the CPA firm and of the CPA, address, phone and e-mail address as they stand on papers and letters. A field that is left out keeps its value, an empty one is cleared. Only the entry of the CPA or the owner in the web app counts.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "firm": {
+   "type": "string"
+  },
+  "email": {
+   "type": "string"
+  },
+  "phone": {
+   "type": "string"
+  },
+  "address": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "cpa_name": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

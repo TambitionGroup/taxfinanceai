@@ -8,6 +8,7 @@ import { KAI, KAI_CHARS, KAI_RANGE } from './kai_fonts.js';
 import { PICTURES } from './pictures.js';
 import { TOWN } from './town_pictures.js';
 import { LANGS } from './lang.js';
+import { yearsHtml } from './years.js';
 import { escapeHtml as e } from './util.js';
 
 // UL-018: the deployed build keeps function names through a helper that exists only in the Worker; a page script made
@@ -24,6 +25,8 @@ const WORDS = {
   BALANCE_FAILED: 'The balances do not add up', CONTINUITY_GAP: 'A period between two statements is missing',
   DOCUMENT_TOTAL_MISMATCH: 'The total of the document does not add up', SOURCE: 'Document', STATEMENT: 'Statement',
   HST_RETURN_V1: 'GST/HST return', ONTARIO_CCPC_T2_V1: 'T2 return of an Ontario CCPC', HELD: 'Not accepted yet',
+  // the reasons of a change whose word is not the code itself (reason_view.js)
+  WRONG_DATE: 'Wrong date or year', WRONG_TEXT: 'Wrong name or description', LATE_DOCUMENT: 'A document arrived later', WRONG_DOCUMENT: 'Wrong or unreadable document', CPA_ENTRY: 'Entry of the CPA', CRA_NOTICE: 'Notice of the CRA',
 };
 export function words(code) {
   const c = String(code ?? '');
@@ -35,7 +38,11 @@ export function words(code) {
 
 // a refusal that has no sentence of its own: the reference is what the user gives to the support
 const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
-  'E-YEAR-LOCKED': 'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year on the page Working papers',
+  'E-YEAR-LOCKED': 'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year in the CPA area',
+  'E-REASON-MISSING': 'the return of this year is filed: choose the reason of the change', 'E-REVIEW-OPEN': 'points of this year are still open, so it cannot be marked as reviewed',
+  'E-REVIEW-DONE': 'this year is marked as reviewed already', 'E-REVIEW-NONE': 'this year is not marked as reviewed',
+  'E-HOLDER-ONLY': 'only the person who holds this company can do this', 'E-CPA-DOES': 'this company has a CPA, who does this step', 'E-ADMIN-ONLY': 'only the administrator can do this',
+  'E-ACCOUNT-SUSPENDED': 'this account is suspended: it can read and export, nothing else', 'E-ACCESS-READ-ONLY': 'the permission of the CPA is for reading only', 'E-AUTH-ENTITLEMENT': 'this account cannot open a company',
   'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
 export const commonLabels = () => Object.values(COMMON);
 export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;
@@ -180,7 +187,7 @@ html{scroll-behavior:smooth}
 body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Source Sans 3","LXGW WenKai","Kaiti SC","KaiTi",system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums}
 .shell{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:100vh}
 .side{background:var(--deep);border-right:1px solid var(--rule);padding:18px 0;display:flex;flex-direction:column}
-.side .in{position:sticky;top:18px}
+.side .in{position:static}
 .top{display:flex;flex-direction:column}.top .brand{order:0}.burger,.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .langs{display:flex;gap:2px;align-items:center;padding:0 18px 12px}.langs button{min-height:34px;padding:4px 9px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--soft);font-weight:400}
 .langs button:hover{color:var(--text);background:var(--raise)}.langs button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--gold)}.langs .i{color:var(--link);margin-right:4px}
@@ -203,8 +210,13 @@ details.co ul{list-style:none;margin:4px -8px 0;padding:0;max-height:50vh;overfl
 .n{margin-left:auto;min-width:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;text-align:center;font-size:13px;line-height:20px}
 main{min-width:0}
 .hero{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:172px;padding:20px 26px 16px;background:var(--deep) center/cover no-repeat;border-bottom:2px solid var(--gold);text-shadow:0 1px 10px rgb(var(--shade)),0 0 3px rgb(var(--shade))}
-.hero h1{margin:0}
+.hero h1{margin:0}.hero .mark-co{margin:4px 0 0;font-size:.9rem}.co li .mark-co{padding:0 8px}.co .add .off{opacity:.55;cursor:not-allowed}
 .hero p{margin:3px 0 0;color:var(--text);max-width:70ch}
+.yearbar{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;margin-top:8px}.yearbar p{margin:0}.yearbar .others a{margin-left:10px;white-space:nowrap}
+.years{position:relative;margin:0}.years summary{display:flex;gap:8px;align-items:center;min-height:36px;padding:5px 12px;border:1px solid var(--gold);border-radius:4px;background:rgb(var(--shade)/.86);color:var(--text);list-style:none}.years summary::-webkit-details-marker{display:none}.years summary b{font-weight:600}
+.years summary::after{content:"";flex:none;width:7px;height:7px;margin:-4px 2px 0 4px;border:solid var(--link);border-width:0 2px 2px 0;transform:rotate(45deg)}.years[open] summary::after{transform:translateY(4px) rotate(225deg)}.years summary:hover{background:var(--raise)}
+.years ul{position:absolute;z-index:4;left:0;min-width:100%;width:max-content;max-width:calc(100vw - 28px);max-height:50vh;overflow:auto;list-style:none;margin:4px 0 0;padding:0;background:var(--raise);border:1px solid var(--rule);border-radius:4px;text-shadow:none}.years li{margin:0}
+.years li a{display:flex;gap:12px;align-items:center;min-height:36px;padding:7px 12px;color:var(--text);text-decoration:none}.years li a:hover{background:var(--ground)}.years li a[aria-current]{box-shadow:inset 3px 0 var(--gold);font-weight:600}
 .body{padding:16px 26px 60px}
 .hero.big{min-height:0;padding:34px 32px 0}.hero.big h1{font-size:clamp(30px,3.6vw,46px);line-height:1.14;max-width:18em}
 .hero .sub{margin-top:10px;font-size:17px;text-shadow:0 0 8px rgb(var(--shade)),0 0 2px rgb(var(--shade))}.hero .sub b{font-weight:600;margin-right:6px}.hero .sub span{display:inline-block}
@@ -274,6 +286,7 @@ button:disabled{border-color:var(--rule);background:var(--deep);color:var(--soft
 :is(input,select,textarea):disabled{border-color:var(--rule);color:var(--soft);opacity:.85;cursor:not-allowed}
 input[type=text],input[type=email],input[type=date],input:not([type]),select{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-align:-4px;margin:0 6px 0 0}
+.steps{list-style:none;padding:0}.steps h3{margin-top:0}.grouphead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:18px}.grouphead h2{margin:0;flex:1}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:9px 16px;align-items:start}
 .field label{display:block;font-weight:600;margin-bottom:3px}
 .field label small{font-weight:400}
@@ -316,7 +329,7 @@ summary{cursor:pointer;color:var(--link);padding:4px 0}
 .pill{display:inline-flex;align-items:center;min-height:36px;padding:6px 15px;border:1px solid var(--gold);border-radius:4px;background:var(--raise);font-weight:600}
 .tally{display:flex;flex-wrap:wrap;gap:4px 22px;margin:8px 0 12px}.tally b{font-size:18px;margin-right:4px}
 .state{display:inline-block;padding:0 8px;border:1px solid var(--rule);border-radius:10px;font-size:13px;line-height:20px;white-space:nowrap}.state.waiting{border-color:var(--gold);color:var(--gold)}.state.accepted{border-color:var(--green);color:var(--green)}.state.rejected{border-color:var(--rose);color:var(--rose)}
-td.acts{min-width:250px}.choice textarea{min-height:36px;height:36px;padding:5px 10px;margin-bottom:6px}.choice .row{gap:6px}.group.none{display:flex;gap:12px;margin:8px 0;color:var(--soft)}.mark{width:34px;height:34px;border-radius:7px;flex:none}.plain .brand{padding:0;margin:0 0 14px}.ai form{margin:8px 0}details.co li.add a{display:flex;gap:8px;align-items:center;border-top:1px solid var(--rule);color:var(--link)}td.acts form{margin:0}td.acts details{margin:2px 0}td.acts button{min-height:32px;padding:4px 11px;font-size:14px}
+td.acts{min-width:250px}.choice textarea{min-height:36px;height:36px;padding:5px 10px;margin-bottom:6px}.choice .row{gap:6px}ul.findings{margin:6px 0 0;padding-left:18px}.group.none{display:flex;gap:12px;margin:8px 0;color:var(--soft)}.mark{width:34px;height:34px;border-radius:7px;flex:none}.plain .brand{padding:0;margin:0 0 14px}.ai form{margin:8px 0}details.co li.add a{display:flex;gap:8px;align-items:center;border-top:1px solid var(--rule);color:var(--link)}td.acts form{margin:0}td.acts details{margin:2px 0}td.acts button{min-height:32px;padding:4px 11px;font-size:14px}
 .hint.grey{margin:0 26px 14px}.todo{border-left:3px solid var(--gold)}.wait{color:var(--soft)}.check h2{display:flex;gap:9px}
 textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 .group>summary span{margin-left:12px;color:var(--soft)}
@@ -325,8 +338,11 @@ textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge
 .document iframe{width:100%;height:calc(100vh - 70px);border:1px solid var(--rule);background:#fff}
 .review form{margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .review td form label{flex:1 1 100%}
+.review form.decide{display:block;margin:0 0 12px}.review form.decide .row{margin-top:10px}kbd{margin-left:4px;padding:0 5px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:12px;opacity:.8}.field .msg.note{color:var(--soft);font-weight:400}tr[aria-current]{background:var(--raise)}input:invalid{border-color:var(--rose)}
 td select{min-width:8.5em}
 .review td button{min-height:30px;padding:3px 10px;font-size:14px}
+.statement h3{margin:18px 0 4px}details.cut{margin:0}details.cut>summary{padding:0;color:inherit;list-style:none}details.cut>summary::-webkit-details-marker{display:none}tr.bad{background:var(--raise)}.answer{position:sticky;bottom:0;z-index:2}.answer h2{margin:0}table.correct input[type=text]{width:100%}.review form.correct{display:block}
+@media (min-width:1200px){table.lines{table-layout:fixed}table.lines td,table.lines th{padding:4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}table.lines details.cut:not([open])>summary{overflow:hidden;text-overflow:ellipsis}table.lines details[open]>summary{white-space:normal}table.lines th:nth-child(1){width:36px}table.lines tr>:first-child{text-overflow:clip}table.lines th:nth-child(2){width:120px}table.lines th:nth-child(4),table.lines th:nth-child(5){width:106px}table.lines th:nth-child(6){width:164px}table.lines th:nth-child(7){width:12%}table.lines th:nth-child(8){width:176px}}.filter select{width:auto}
 .region{display:block;margin:0 0 4px}.region+br{display:none}
 .rose{color:var(--rose)}
 ${more}
@@ -342,8 +358,9 @@ ${more}
 .flow{padding:20px 16px 0}.turn{grid-template-columns:20px minmax(0,1fr);gap:12px}.turn>.mark{width:20px;height:28px;border-radius:10px 10px 2px 2px}.say{font-size:21px}.home-page .body>.notice{margin:14px 16px 0}
 .full .turn:first-child{display:block}.full .turn:first-child>.mark{float:left;margin-right:12px}
 .ask{bottom:61px;margin:auto -16px 0;padding:18px 16px 10px}.chips{margin-inline:-16px;padding-inline:16px}.facts,.desk.full .facts{padding:16px 16px 30px}
-button,.button,input[type=text],input[type=date],select{min-height:44px}.review td{display:block;padding:4px 10px;border:0}.review tr{display:block;border-top:1px solid var(--line);padding:6px 0}.review tr:has(>th:not([colspan])){display:none}.review tr>th[colspan]{display:block;border:0}}
+button,.button,.years summary,.years li a,input[type=text],input[type=date],select{min-height:44px}.review td{display:block;padding:4px 10px;border:0}.review tr{display:block;border-top:1px solid var(--line);padding:6px 0}.review tr:has(>th:not([colspan])){display:none}.review tr>th[colspan]{display:block;border:0}}
 @media (max-width:760px){table.wide{min-width:680px}table:has(td.acts) tr:has(th){display:none}table:has(td.acts) tr{display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 12px;border-bottom:1px solid var(--rule)}table:has(td.acts) td{border:0;padding:0;text-align:left}table:has(td.acts) td.acts{flex:1 0 100%;min-width:0}}
+.working{position:fixed;z-index:20;inset:0 0 auto;display:flex;justify-content:center;gap:12px;align-items:center;padding:8px;background:var(--deep);border-bottom:2px solid var(--gold)}.working[hidden]{display:none}.working .button{display:none}body.late .working .button{display:inline-flex}body.busy{cursor:progress}[aria-busy]{opacity:.6}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark{animation:none}@view-transition{navigation:none}}
 @media print{.side,.tabs,.ask,.save,button,.button{display:none}.shell{display:block}body,main{background:#fff;color:#000}}
 `;
@@ -366,12 +383,11 @@ export function lookAsset(path) {
 }
 
 // ----------------------------------------------------------------------------------------------------- page frame
-const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['exceptions', 'Worklist', 'worklist'],
-  ['decisions', 'Decisions'], ['invoices', 'Invoices'], ['ledger', 'Ledger Reports'], ['costs', 'Office and vehicle'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['cpa', 'CPA'], ['payroll', 'Payroll'], ['workpapers', 'Working papers'], ['tasks', 'AI tasks']];
-const TABS = ['inbox', 'confirm', 'exceptions', 'decisions'];
+const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['invoices', 'Invoices'], ['bookkeeping', 'Bookkeeping', 'workpapers'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['decisions', 'Decisions'], ['ledger', 'Ledger and reports'], ['cpa', 'CPA area'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['tasks', 'AI tasks']];
+const TABS = ['inbox', 'confirm', 'decisions'];
 
 // the picture behind the title of each page
-const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', confirm: 'sermon', decisions: 'sermon', workpapers: 'cumorah' };
+const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', bookkeeping: 'cumorah', confirm: 'sermon', decisions: 'sermon', cpa: 'cumorah' };
 
 const head = (title, look, lang) => `<!doctype html><html lang="${LANGS[lang][1]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
   + `<title>${e(title)}</title><link rel="stylesheet" href="${sheetPath(look)}"><link rel="manifest" href="/app/manifest.webmanifest"><link rel="icon" href="/app/assets/icon-192.png">`
@@ -391,36 +407,119 @@ const looksMenu = (ctx, look) => `<details class="looks"><summary class="nav">${
 // ctx: { look, lang, here, csrf, view, company: { id, name, archived }, companies: the ones to choose from, client: the
 // user is a client, counts: { inbox, confirm, exceptions, decisions }, hero: { title, html } of the Home page }; without
 // csrf the page of a user who is not signed in
-const FOOT = '<footer class="foot"><span translate="no">Tambition Technologies</span> <span>Markham, Ontario, Canada</span> <a href="mailto:support@tambition.com" translate="no">support@tambition.com</a></footer>';
+// R-207: who makes this program, the same in every installation. Nothing else in the program names a person, a company or an address; what belongs to one installation comes from its settings
+const MAKER = { name: 'Tambition Technologies Group Inc.', place: 'Markham, Ontario, Canada', support: 'support@tambition.com' };
+export const supportLink = `<a href="mailto:${MAKER.support}" translate="no">${MAKER.support}</a>`;
+const FOOT = `<footer class="foot"><span translate="no">${MAKER.name}</span> <span>${MAKER.place}</span> ${supportLink}</footer>`;
 
 // the sign of the product, the same picture as the icon of the installed application
 const BRAND = '<img class="mark" src="/app/assets/icon-192.png" width="34" height="34" alt="">';
 
+// R-201: the company for development and tests is named as such, to the administrator alone (K3 tells nobody else)
+export const MARK = 'Development and test company';
+const marked = (c) => (c?.marked ? ` <small class="mark-co">${MARK}</small>` : '');
+
 // The company shown and, for the CPA, the choice of another one or the way to add one: the same page of that company opens (Owner order of 2026-12-25)
-function companyMenu({ company: co, companies = [], view, client }) {
+function companyMenu({ company: co, companies = [], view, client, mayOpen = true }) {
   const label = (c) => (c.code ? `${c.code} ${c.name}` : c.name);
-  const name = co ? `<span translate="no">${e(label(co))}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}` : '<span>Choose a company</span>';
+  const name = co ? `<span translate="no">${e(label(co))}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}${marked(co)}` : '<span>Choose a company</span>';
   const others = companies.filter((c) => c.id !== co?.id && !c.archived);
   if (client) return `<div class="co">${co ? name : ''}</div>`;
   const page = (id) => (['home', 'status', 'clients', 'device', 'reset', undefined].includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
-  return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary><ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a></li>`).join('')}<li class="add"><a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a></li></ul></details>`;
+  return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary>${others.length > 8 ? '<input type="search" data-filter aria-label="Search companies" placeholder="Search companies">' : ''}<ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a>${marked(c)}</li>`).join('')}<li class="add">${mayOpen ? `<a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a>` : `<span class="off" aria-disabled="true">${icon('company')}Add a company</span>`}</li></ul></details>`;
+}
+
+// R-029: every press shows at once that the page is working; after 5 seconds without an answer, a Refresh button
+const working = (here) => `<div class="working" role="status" hidden><span>Loading</span> <a class="button" href="${e(here ?? '/app/')}">Refresh</a></div>`
+  + '<script type="module" src="/app/assets/page.js"></script>';
+// The mark of a page that waits for something. page.js asks for the address in the background every 20 seconds, for 15 minutes at
+// most, and opens it when it no longer waits; the page and its notice stay as they are meanwhile. Such a request says so in its
+// head, so that it does not count as use of a client (K3: tfai_page_auto).
+export const poll = (to) => `<span hidden data-poll="${e(to)}"></span><p class="hint" data-still hidden>This page no longer updates by itself. Load it again to see the present state.</p>`;
+function bindPage(doc, win) {
+  let timer = 0;
+  const box = () => doc.querySelector('.working');
+  const rest = () => {
+    win.clearTimeout(timer);
+    doc.body.classList.remove('busy', 'late');
+    if (box()) box().hidden = true;
+    for (const x of doc.querySelectorAll('[aria-busy]')) x.removeAttribute('aria-busy');
+  };
+  const press = (control) => {
+    doc.body.classList.add('busy');
+    if (control) control.setAttribute('aria-busy', 'true');
+    if (box()) box().hidden = false;
+    win.clearTimeout(timer);
+    timer = win.setTimeout(() => doc.body.classList.add('late'), 5000);
+  };
+  doc.addEventListener('submit', (ev) => { if (!ev.defaultPrevented) press(ev.submitter); });
+  doc.addEventListener('click', (ev) => {
+    const a = ev.target.closest?.('a[href]');
+    if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    if ((a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+    const to = new URL(a.href, win.location.href);
+    if (to.origin !== win.location.origin || (to.pathname === win.location.pathname && to.search === win.location.search && to.hash)) return;
+    press(a);
+  });
+  win.addEventListener('pageshow', rest);
+  // R-076: one key for each control of the review, unless the person is typing; a key held down counts once
+  doc.addEventListener('keydown', (ev) => {
+    if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.matches?.('input, textarea, select') || doc.body.classList.contains('busy')) return;
+    const control = /^[a-z]$/i.test(ev.key) && doc.querySelector(`[data-key="${ev.key.toLowerCase()}"]:not([disabled])`);
+    if (control) { ev.preventDefault(); control.click(); }
+  });
+  // R-047: typing narrows a long list to the matching lines; the line that adds a company stays
+  doc.addEventListener('input', (ev) => {
+    const box2 = ev.target;
+    if (!box2.matches?.('[data-filter]')) return;
+    const typed = box2.value.trim().toLowerCase();
+    for (const li of box2.parentElement.querySelectorAll('li:not(.add)')) li.hidden = !li.textContent.toLowerCase().includes(typed);
+  });
+  // R-048: a page that waits for a report asks for itself again in the background and opens anew when the report is ready, unless
+  // the user is typing. It asks for 15 minutes at most, and stops at once when the server no longer answers with a page.
+  const mark = doc.querySelector('[data-poll]');
+  if (mark) {
+    let left = 45;
+    const stop = () => { for (const x of doc.querySelectorAll('[data-still]')) x.hidden = false; };
+    const open = () => (doc.activeElement?.matches?.('input, textarea, select') || doc.body.classList.contains('busy')
+      ? win.setTimeout(open, 5000) : win.location.assign(mark.dataset.poll));
+    const again = async () => {
+      if (!left) return stop();
+      left -= 1;
+      let page = null;
+      try {
+        const r = await win.fetch(mark.dataset.poll, { headers: { 'x-tfai-poll': '1' }, cache: 'no-store' });
+        if (r.status >= 400 && r.status < 500) return stop();
+        if (r.ok) page = await r.text();
+      } catch {
+        page = null;  // no connection: the next try
+      }
+      return page !== null && !page.includes('data-poll=') ? open() : win.setTimeout(again, 20000);
+    };
+    win.setTimeout(again, 20000);
+  }
+}
+export function pageScript() {
+  return `const __name = (f) => f;\n(${bindPage.toString()})(document, window);\n`;
 }
 
 export function frame(title, body, ctx = {}) {
   const look = lookOf(ctx.look);
   const lang = Object.hasOwn(LANGS, String(ctx.lang ?? '')) ? ctx.lang : 'en';
-  if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main><p class="brand" translate="no">${BRAND}TaxFinanceAI</p>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main>${FOOT}</body></html>`;
+  if (!ctx.csrf) return `${head(title, look, lang)}<body class="plain"><main><p class="brand" translate="no">${BRAND}TaxFinanceAI</p>${langsMenu(ctx, lang)}<h1>${e(title)}</h1>${wrap(body)}</main>${FOOT}${working(ctx.here)}</body></html>`;
   const h = ctx.hero;
-  const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${h ? ' big' : ''}"><h1>${h ? h.title : e(title)}</h1>`
-    + `${h?.html ?? ''}</div><div class="body">${wrap(body)}</div>${FOOT}</main>`;
+  // the one year switch, on every page that shows a company (R-033)
+  const years = ctx.company && ctx.years ? yearsHtml(ctx.years, ctx.here ?? '/app/', lang) : '';
+  const main = `<main><div class="hero ${PICTURE_OF[ctx.view] ?? 'temple'}${h ? ' big' : ''}"><h1>${h ? h.title : e(title)}</h1>${ctx.company?.marked ? `<p class="mark-co">${MARK}</p>` : ''}`
+    + `${years}${h?.html ?? ''}</div><div class="body">${wrap(body)}</div>${FOOT}</main>`;
   const count = (n) => (n ? `<span class="n">${e(n)}</span>` : '');
   const item = (href, name, ic, on, n) => `<a class="nav" href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}${name}${count(n)}</a>`;
-  // a page of the CPA alone: a client sees its name in grey (the database refuses it as well)
-  const cpa = (href, name, ic, on) => (ctx.client ? `<span class="nav off" aria-disabled="true">${icon(ic)}${name}</span>` : item(href, name, ic, on));
+  // a page of the CPA alone, or of the person who holds the company: the others see its name in grey (the database refuses it as well)
+  const cpa = (href, name, ic, on, off = false) => (ctx.client || off ? `<span class="nav off" aria-disabled="true">${icon(ic)}${name}</span>` : item(href, name, ic, on));
   const co = ctx.company;
   const homeHref = co && !co.archived ? `/app/?company=${co.id}` : '/app/';
   const menu = co ? MENU.map(([k, name, ic]) => (k === 'tasks' ? cpa : item)(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')
-    + `<hr>${cpa(`/app/c/${co.id}/reset`, 'Reset, archive or delete', 'reset', ctx.view === 'reset')}` : '<hr>';
+    + `<hr>${cpa(`/app/c/${co.id}/reset`, 'Reset, archive or delete', 'reset', ctx.view === 'reset', ctx.rights?.holder === false)}` : '<hr>';
   // on a phone: the pages used most, at the thumb
   const tab = (href, name, ic, on, n) => `<a href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${count(n)}</a>`;
   const tabs = co ? `<nav class="tabs" aria-label="Main pages">${tab(homeHref, 'Home', 'home', ctx.view === 'home')}${TABS.map((k) => MENU.find((m) => m[0] === k))
@@ -433,23 +532,24 @@ export function frame(title, body, ctx = {}) {
     + looksMenu(ctx, look)
     + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
     + `<button class="nav">${icon('signout')}Sign out</button></form></nav></div></header>${main}</div>${tabs}`
-    + `${lang === 'en' ? '' : `<script type="module" src="/app/assets/${lang}.js"></script>`}</body></html>`;
+    + `${lang === 'en' ? '' : `<script type="module" src="/app/assets/${lang}.js"></script>`}${working(ctx.here)}</body></html>`;
 }
 
 export const notice = (text, kind) => (text ? `<p class="notice ${kind}" role="${kind === 'bad' ? 'alert' : 'status'}">${e(text)}</p>` : '');
 
 const HEX = /^[0-9a-f]{40,64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const label = (k) => {
+export const wordOf = (k) => {
   const t = k.replace(/_minor$/, '').replace(/_/g, ' ');
   return t ? t[0].toUpperCase() + t.slice(1) : k;
 };
 // A record in words for the user: names and amounts, without identifiers and hashes (those stay in the technical details)
-export function facts(v) {
-  if (v === null || v === undefined || v === '') return '';
+// `name` also gets the kind of the record a value stands in; `empty` is what stands for a value that was given without content
+export function facts(v, name = wordOf, kind = undefined, empty = '') {
+  if (v === null || v === undefined || v === '') return empty;
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (Array.isArray(v)) {
-    const xs = v.map(facts).filter(Boolean);
+    const xs = v.map((x) => facts(x, name, kind, empty)).filter(Boolean);
     return xs.length ? `<ul>${xs.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
   }
   if (typeof v !== 'object') {
@@ -458,8 +558,9 @@ export function facts(v) {
     // a code is a word of the page; anything else is data and is never put into another language
     return /^[A-Z][A-Z0-9_]+$/.test(t) ? e(words(t)) : `<span translate="no">${e(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T/.test(t) ? when(t) : t)}</span>`;
   }
-  const rows = Object.entries(v).map(([k, x]) => [e(label(k)), k.endsWith('_minor') ? e(money(x, v.currency))
-    : /(^|_)currency$/.test(k) && typeof x === 'string' ? `<span translate="no">${e(x)}</span>` : facts(x)])
+  const of = v.kind ?? kind;
+  const rows = Object.entries(v).map(([k, x]) => [e(name(k, of)), k.endsWith('_minor') ? (x === null ? '' : e(money(x, v.currency)))
+    : /(^|_)currency$/.test(k) && typeof x === 'string' ? `<span translate="no">${e(x)}</span>` : facts(x, name, of, empty)])
     .filter(([, x]) => x);
   return rows.length ? `<dl>${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>` : '';
 }

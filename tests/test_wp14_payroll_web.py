@@ -19,7 +19,7 @@ from .test_wp12_desk import make, year
 from .test_wp14_payroll import clock, drop, home
 from .test_worker import _uri, run_node
 
-NODE_TESTS = 10
+NODE_TESTS = 12
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +31,7 @@ def web(tmp_path_factory, bootstrapped):
     co = w["cos"]["A"] = company(inst, "A")
     co["home"] = fid("homeA")
     home(w, co)
-    year(w, co, 2027)
+    year(w, co, 2026)  # June 2026 to May 2027
     clock(w, datetime(2027, 1, 18, 15, 0, tzinfo=timezone.utc))
     drop(w, co, b"%PDF-1.4 signed and scanned", "signed scan.pdf", media=PDF)
     binding = json.loads(inst.web_session(co["owner"])["binding"])
@@ -63,7 +63,7 @@ def test_the_payroll_pages_from_the_employee_to_the_final_pay_slip(web):
     assert inst.sql("SELECT count(*) FROM tfai_pay_line WHERE company_id = %s AND state = 'FINAL'", [cid]) == [(1,)]
     actions = {a for a, in inst.sql("SELECT DISTINCT action FROM tfai_audit_event WHERE company_id = %s AND actor_user_id IS NOT NULL", [cid])}
     assert {"EMPLOYEE_RECORDED", "EMPLOYEE_SIN_SET", "PAY_PERIOD_OPENED", "TIMESHEET_ACCEPTED", "PAYROLL_RATES_CONFIRMED", "PAYROLL_CALCULATED",
-            "PAYSLIP_RETURNED", "PAY_PERIOD_REOPENED", "PAYROLL_SETTING_CHANGED"} <= actions, actions
+            "PAYSLIP_RETURNED", "PAY_PERIOD_REOPENED", "PAY_RUN_APPROVED", "TIMESHEET_SUBMITTED", "TIMESHEET_PAPER_CONFIRMED", "PAYROLL_SETTING_CHANGED"} <= actions, actions
     # the number is nowhere in the database: every table, every row
     for table, in inst.sql("SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE schemaname IN ('public', 'tfai_bk')"):
         assert inst.sql(f"SELECT count(*) FROM {table} t WHERE t::text ~ '046.?454.?286'") == [(0,)], table

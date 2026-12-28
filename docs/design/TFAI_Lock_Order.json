@@ -10,6 +10,7 @@
     "work_task",
     "skill",
     "validity",
+    "wave",
     "source_use",
     "account_lines",
     "invoice",
@@ -32,7 +33,13 @@
     "invoice_check",
     "cpa_package",
     "output",
+    "fx_rates",
+    "fx_own",
+    "book",
     "year_lock",
+    "cpa_adjustment",
+    "cpa_firm",
+    "letter_text",
     "clients",
     "signin",
     "signin_user",
@@ -41,8 +48,8 @@
   "locks": {
     "backup": {
       "key": "tfai_backup_lock_key()",
-      "shared_by": "every runtime writer (tfai_api_call, tfai_bound_write_open, tfai_runtime_write_open), the MCP entry step tfai_call_entry_mcp before any proof check (REV-026/027), the agent check tfai_agent_check before any signature check (WP-09a, FSD FU-1) and every Operator transaction (OperatorDB)",
-      "exclusive_by": "maintenance on/off, backup, tfai_op_epoch_bump, tfai_op_admit, the REV-023 migration, channel-key set and rotation (tfai_op_channel_key_set, REV-026 H2M-B01; REV-027 advice H2N-N01)"
+      "shared_by": "every runtime writer (tfai_api_call, tfai_bound_write_open, tfai_runtime_write_open), the MCP entry step tfai_call_entry_mcp before any proof check (REV-026/027), the agent check tfai_agent_check before any signature check (WP-09a, FSD FU-1) and every Operator transaction (OperatorDB), tfai_op_administrator_set (TFAI-DEC-NEXT-002)",
+      "exclusive_by": "maintenance on/off, backup, tfai_op_epoch_bump, tfai_op_admit, the REV-023 migration, channel-key set and rotation (tfai_op_channel_key_set, REV-026 H2M-B01; REV-027 advice H2N-N01), tfai_op_edition_set (TFAI-DEC-NEXT-002: no company is opened while the kind of the installation changes)"
     },
     "bk_agent": {
       "key": "hashtextextended('tfai-agent:' || agent, 0)",
@@ -76,6 +83,10 @@
       "key": "tfai_validity_lock_key(company)",
       "shared_by": "validity readers",
       "exclusive_by": "validity changes"
+    },
+    "wave": {
+      "key": "hashtextextended('tfai-wave:' || company, 0)",
+      "exclusive_by": "tfai_wave_put and tfai_ledger_reading_confirm_do (TFAI-DEC-NEXT-003, step 4: one report of Wave of a company at a time is checked and imported), before the use of the source; the import of a year orders the reading of the pictures (work_task) before it"
     },
     "source_use": {
       "key": "hashtextextended('tfai-source-use:' || company || ':' || source, 0)",
@@ -156,7 +167,7 @@
     },
     "invoice_check": {
       "key": "hashtextextended('tfai-invoice-check:' || company, 0)",
-      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month; WP-18: the GST/HST method, the draft of a return, records); before the output lock of the reports it orders; TFAI-DEC-R1C-001: the mark of an invoice, the areas of the home office, the mark of a ledger export, the check of a year"
+      "exclusive_by": "every function that writes the invoice check of a company (WP-13: settings, the check, answers, corrections; WP-17: settings of home and vehicle, mileage, the entry of a month; WP-18: the GST/HST method, the draft of a return, records); before the output lock of the reports it orders; TFAI-DEC-R1C-001: the mark of an invoice, the areas of the home office, the mark of a ledger export, the check of a year; TFAI-DEC-NEXT-003: the review of an invoice and the numbers of the two series, the change of a file of the Inbox (inbox_change)"
     },
     "cpa_package": {
       "key": "hashtextextended('tfai-cpa-package:' || company, 0)",
@@ -164,15 +175,31 @@
     },
     "output": {
       "key": "hashtextextended('tfai-output:' || company, 0)",
-      "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company)"
+      "exclusive_by": "tfai_output_order (WP-12 output_request: the version number of a report of one company) and tfai_year_relabel (TFAI-DEC-NEXT-002: the names of the fiscal years of one company, inside tfai_fiscal_period_sync when settings are confirmed)"
+    },
+    "book": {
+      "key": "hashtextextended('tfai-book:' || company, 0)",
+      "exclusive_by": "tfai_chart_open, tfai_chart_take, tfai_chart_account_set_do, tfai_entry_post_do and tfai_adjustment_place_set_do (TFAI-DEC-NEXT-002, the ledger of one company: accounts, entry numbers and the decisions about the entries of the CPA); no other advisory lock is taken after it"
     },
     "year_lock": {
       "key": "hashtextextended('tfai-year-lock:' || company, 0)",
-      "exclusive_by": "tfai_year_lock_set_do (TFAI-DEC-R1C-001 year_lock_set: one lock or unlock of a company at a time); it takes no other advisory lock after it"
+      "exclusive_by": "tfai_year_lock_set_do (TFAI-DEC-R1C-001 year_lock_set: one lock or unlock of a company at a time) and tfai_year_review_set_do (TFAI-DEC-NEXT-002 year_review_set: one review at a time); it takes no other advisory lock after it; TFAI-DEC-NEXT-004: tfai_paper_unlocked (the list of the papers) and tfai_tax_difference_explain_do, so that a year is not reviewed or closed while they write"
+    },
+    "cpa_adjustment": {
+      "key": "hashtext('tfai_cpa_adjustment:' || company)",
+      "exclusive_by": "tfai_cpa_adjustment_withdraw_do and tfai_cpa_none_declare_do (WP-06 E) and tfai_cpa_adjustment_enter_do (TFAI-DEC-NEXT-004, an entry typed in): one decision about the entries of the CPA of a company at a time; no other advisory lock is taken after it"
+    },
+    "cpa_firm": {
+      "key": "hashtextextended('tfai-cpa-firm:' || company, 0)",
+      "exclusive_by": "tfai_cpa_firm_set_do (TFAI-DEC-NEXT-004 cpa_firm_set: the version number of the firm of a company); no other advisory lock is taken after it"
+    },
+    "letter_text": {
+      "key": "hashtextextended('tfai-letter-text:' || company, 0)",
+      "exclusive_by": "tfai_letter_text_set_do (TFAI-DEC-NEXT-004 letter_text_set: the version number of the text of a letter); no other advisory lock is taken after it"
     },
     "clients": {
       "key": "hashtextextended('tfai-clients', 0)",
-      "exclusive_by": "tfai_client_set_do (TFAI-DEC-R1C-001 client_set: one code and one Gmail address for one company), before the row of the client"
+      "exclusive_by": "tfai_client_set_do (TFAI-DEC-R1C-001 client_set: one code and one Gmail address for one company), before the row of the client; tfai_cpa_account_put (TFAI-DEC-NEXT-002: the addresses of clients and CPAs are compared with each other)"
     },
     "signin": {
       "key": "hashtextextended('tfai-signin:' || subject, 0)",
@@ -186,6 +213,14 @@
       "key": "hashtextextended('tfai-web-session:' || token, 0)",
       "shared_by": "tfai_web_session_verify (APP call, at the linearization point, held to commit)",
       "exclusive_by": "tfai_web_session_close (sign-out; holds no other lock)"
+    },
+    "fx_rates": {
+      "key": "hashtext('tfai-fx-rates')",
+      "exclusive_by": "tfai_fx_step (next version, step 4: one download of the published exchange rates at a time in the installation, and the new values of the open items after it)"
+    },
+    "fx_own": {
+      "key": "hashtext('tfai_fx_own:' || company)",
+      "exclusive_by": "tfai_fx_rate_set_do (next version, step 4: the own exchange rates of a company, one version after the other)"
     }
   },
   "paths": {
@@ -408,7 +443,7 @@
     "WP-12 wake-up of the agent desk (tfai_bk.desk_wake)": [
       "backup"
     ],
-    "WP-14 payroll (tfai_api_call: the payroll tools; tfai_output_order inside)": [
+    "WP-14 payroll (tfai_api_call: the payroll tools, with payroll_approve, timesheet_submit, timesheet_decide and wage_outside_set; tfai_output_order inside)": [
       "backup",
       "company_row",
       "payroll",
@@ -476,7 +511,7 @@
       "cpa_package",
       "output"
     ],
-    "WP-16 next step of a CPA package (tfai_agent_call: agent_desk_next; tfai_cpa_step inside, after tfai_intake_bound of every company)": [
+    "WP-16 next step of a CPA package (tfai_agent_call: agent_desk_next; tfai_cpa_step and tfai_payslip_zips inside, after tfai_intake_bound of every company)": [
       "backup",
       "bk_agent",
       "compliance",
@@ -509,7 +544,85 @@
       "compliance",
       "company_row",
       "work_task"
-    ]
+    ],
+    "TFAI-DEC-NEXT-002 ledger (tfai_api_call: chart_account_set, adjustment_place_set; ledger_report_import and coa_gifi_set with the trigger tfai_chart_follow inside)": [
+      "backup",
+      "company_row",
+      "book"
+    ],
+    "TFAI-DEC-NEXT-002 names of the fiscal years (tfai_api_call: settings_confirm; tfai_fiscal_period_sync with tfai_year_relabel inside)": [
+      "backup",
+      "company_row",
+      "output"
+    ],
+    "TFAI-DEC-NEXT-002 review of a fiscal year (tfai_api_call: year_review_set)": [
+      "backup",
+      "company_row",
+      "year_lock"
+    ],
+    "TFAI-DEC-NEXT-002 kind of the installation (tfai_op_edition_set, Operator)": [
+      "backup"
+    ],
+    "TFAI-DEC-NEXT-002 people of a company (tfai_api_call: cpa_add, person_end, company_mark_set)": [
+      "backup",
+      "company_row",
+      "clients"
+    ],
+    "TFAI-DEC-NEXT-002 CPAs of the platform (tfai_api_call: cpa_admit, account_suspend; the row of the account is held)": [
+      "backup",
+      "clients"
+    ],
+    "TFAI-DEC-NEXT-002 hand-over of a company (tfai_api_call: holder_offer, holder_accept, holder_offer_end; the row of the company, then the row of the offer)": [
+      "backup",
+      "company_row"
+    ],
+    "TFAI-DEC-NEXT-002 authorization of the administrator (tfai_api_call: platform_access_set, platform_access_end)": [
+      "backup",
+      "company_row"
+    ],
+    "TFAI-DEC-NEXT-002 sign-in of a CPA (tfai_web_session_open; tfai_cpa_link inside)": [
+      "backup",
+      "signin"
+    ],
+    "TFAI-DEC-NEXT-003 exchange rates of the Bank of Canada (tfai_bk.fx_step, the Worker on the backup login)": [
+      "backup",
+      "fx_rates"
+    ],
+    "TFAI-DEC-NEXT-003 own exchange rate (tfai_api_call: fx_rate_set)": [
+      "backup",
+      "company_row",
+      "fx_own"
+    ],
+    "TFAI-DEC-NEXT-003 report of Wave read by the agent (tfai_agent_call: agent_parse_source, agent_format_text; tfai_wave_take inside)": [
+      "backup",
+      "bk_agent",
+      "compliance",
+      "company_row",
+      "wave",
+      "source_use"
+    ],
+    "TFAI-DEC-NEXT-003 import of a year, confirmation of a reading (tfai_api_call: year_import, ledger_reading_confirm)": [
+      "backup",
+      "company_row",
+      "work_task",
+      "wave",
+      "source_use"
+    ],
+    "TFAI-DEC-NEXT-003 confirmation, answer and correction of bank lines (tfai_api_call: line_confirm, line_answer, line_correct; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
+    "TFAI-NVR-002 costs entered by hand and their review (tfai_api_call: cost_item_enter, cost_item_review; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
+    "TFAI-DEC-NEXT-003 review of the invoices (tfai_api_call: invoice_review, invoice_mark, invoice_series_set)": [
+      "backup",
+      "company_row",
+      "invoice_check"
+    ],
+    "TFAI-DEC-NEXT-003 change of a file of the Inbox (tfai_api_call: inbox_change; the row of the file is held after the lock; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
+    "TFAI-DEC-NEXT-003 number of an account (tfai_api_call: account_number_set; the row of the account is held after the lock)": ["backup", "company_row", "validity"],
+    "TFAI-DEC-NEXT-004 reconciliation of a year (tfai_api_call: reconcile_year, difference_explain, difference_propose, ledger_account_link; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
+    "TFAI-DEC-NEXT-004 list of the papers and reasons beside the filed return (tfai_api_call: paper_propose, paper_choose, tax_difference_explain)": ["backup", "company_row", "year_lock"],
+    "TFAI-DEC-NEXT-004 papers of the CPA (tfai_api_call: paper_make; tfai_output_order inside)": ["backup", "company_row", "output"],
+    "TFAI-DEC-NEXT-004 an entry of the CPA typed in (tfai_api_call: cpa_adjustment_record)": ["backup", "company_row", "cpa_adjustment"],
+    "TFAI-DEC-NEXT-004 firm of the CPA (tfai_api_call: cpa_firm_set)": ["backup", "company_row", "cpa_firm"],
+    "TFAI-DEC-NEXT-004 text of a letter (tfai_api_call: letter_text_set)": ["backup", "company_row", "letter_text"]
   },
   "boundaries": {
     "external_read": "every Google request of an Operator operation runs in its own bound transaction (backup, compliance) unless inside an upload transaction",

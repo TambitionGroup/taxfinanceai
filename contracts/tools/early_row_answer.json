@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:early_row_answer",
+ "title": "early_row_answer",
+ "description": "The answer on ledger rows dated before the first fiscal year: YEAR counts them to that year, OPENING to its opening balance. rows holds the keys of year_import_list, or all for those without an answer. Only the CPA or the owner in the web app does this.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "all": {
+   "type": "boolean"
+  },
+  "rows": {
+   "type": "array"
+  },
+  "answer": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "reason_code": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

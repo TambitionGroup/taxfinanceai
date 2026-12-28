@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:year_review",
+ "title": "year_review",
+ "description": "The state of the fiscal years: OPEN, REVIEWED, FILED or CLOSED. With fiscal_year or period_end one year: everything that is still open before it can be marked as reviewed, each point with what leads to it, the amounts at an old exchange rate, the last review and whether something changed after it.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

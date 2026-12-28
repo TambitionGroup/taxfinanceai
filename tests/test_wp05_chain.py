@@ -23,7 +23,7 @@ from .test_wp04_coverage import card, report, slots, world
 @pytest.fixture(scope="module")
 def rw(tmp_path_factory, bootstrapped):
     tmp = tmp_path_factory.mktemp("wp05-chain")
-    inst = Inst("wp05a", tmp).install()
+    inst = Inst("wp05a", tmp).install().accept_lines()
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-wp05a"), "--password-file", str(pw))
@@ -97,15 +97,13 @@ def test_reconciliation_rules_are_versioned_validated_and_set_with_a_reason(rw):
     bk, i = rw["bk"], rw["inst"]
     usd = new_account(bk, "9911", currency="USD", name="USD account")
     assert i.ok(bk.owner, "reconciliation_rules_get", company_id=bk.cid)["version_no"] in (0, 1, 2, 3)
-    rules = {"tolerances": {"CAD": "0.00", "USD": "0.05"}, "materiality": "100.00",
-             "fx_rates": [{"currency": "USD", "rate": "1.3650", "rate_date": "2026-03-31",
-                           "source": "Synthetic central bank daily rate"}],
+    rules = {"tolerances": {"CAD": "0.00", "USD": "0.05"}, "materiality": "100.00", "fx_rates": [],
              "ledger_accounts": {bk.acct: "1010", usd: "1020"}}
     before = i.ok(bk.owner, "reconciliation_rules_get", company_id=bk.cid)["version_no"]
     assert i.code(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=rules) == "E-INPUT-REASON"
     for bad in ({"tolerances": {"CAD": "-1.00"}}, {"tolerances": {"XXX": "1.00"}}, {"materiality": "abc"},
-                {"fx_rates": [{"currency": "CAD", "rate": "1", "rate_date": "2026-03-31", "source": "Own currency"}]},
-                {"fx_rates": [{"currency": "USD", "rate": "0", "rate_date": "2026-03-31", "source": "Zero rate"}]},
+                # no rate is typed into the rules any more: the Bank of Canada's come in, an own one has its own tool (OD-160)
+                {"fx_rates": [{"currency": "USD", "rate": "1.3650", "rate_date": "2026-03-31", "source": "Typed rate"}]},
                 {"ledger_accounts": {str(uuid.uuid4()): "1010"}}, {"unknown": 1}):
         assert i.code(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=bad,
                       reason="Synthetic rules") == "E-INPUT", bad
@@ -113,8 +111,7 @@ def test_reconciliation_rules_are_versioned_validated_and_set_with_a_reason(rw):
     assert v1["version_no"] == before + 1
     assert (v1["tolerances"], v1["materiality"], v1["ledger_accounts"]) == (
         {"CAD": "0.00", "USD": "0.05"}, "100.00", {bk.acct: "1010", usd: "1020"})
-    assert v1["fx_rates"] == [{"currency": "USD", "rate": "1.3650", "rate_date": "2026-03-31",
-                               "source": "Synthetic central bank daily rate"}]
+    assert v1["fx_rates"] == []
     v2 = i.dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, rules=dict(rules, materiality="50.00"),
               reason="Lower materiality")
     assert (v2["version_no"], v2["materiality"]) == (before + 2, "50.00")
@@ -244,10 +241,10 @@ def test_the_chain_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "position('WP-05 A' IN pg_get_functiondef('public.tfai_tool_statement_import(jsonb)'::regprocedure))"
                      " > 0, (SELECT count(*) FROM tfai_tool WHERE name LIKE 'reconciliation_rules_%')")[0]
 
-    assert state() == ("62", True, True, 2)  # increment B (0010) on top
+    assert state() == ("78", True, True, 2)  # increment B (0010) on top
     res = t.manage("migrate", "--database", "operator", "banking", "0008_wp04_source_version", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("22", False, False, 0)
     res = t.manage("migrate", "--database", "operator", "--noinput", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert state() == ("62", True, True, 2)
+    assert state() == ("78", True, True, 2)

@@ -21,7 +21,7 @@ import pytest
 from django.contrib.auth.hashers import make_password
 
 from . import h2
-from .conftest import RUN, record_test_compliance, set_data_class, synth_email
+from .conftest import ACCEPT_LINES, RUN, record_test_compliance, set_data_class, synth_email
 from .test_b05_banking import BANK_MAP
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,8 +66,17 @@ class Inst:
         assert res.returncode == 0, res.stdout + res.stderr
         return self
 
+    inbox_kept = None  # the functions of the Inbox as delivered, while accept_inbox() stands in their place
+
     def manage(self, *args, check=True, **env):
+        stands_in = self.inbox_kept if args and args[0] == "migrate" else None
+        if stands_in:  # a migration changes the functions as delivered
+            for q in stands_in:
+                self.sql(q)
+            self.inbox_kept = None
         res = subprocess.run([PY, "manage.py", *args], cwd=ROOT, env=self.env(**env), capture_output=True, text=True)
+        if stands_in:
+            self.accept_inbox()
         if check:
             assert res.returncode == 0, (args, res.stdout, res.stderr)
         if args and args[0] in ("tfai_bootstrap", "tfai_restore") and res.returncode == 0:
@@ -81,14 +90,66 @@ class Inst:
             cur = c.execute(q, params)
             return cur.fetchall() if cur.description else None
 
+    def bank_rates(self, *rates):
+        """Exchange rates of the Bank of Canada as the download leaves them: (currency, day, rate). One finished request covers
+        the days from the first to the last; the download itself has its own tests in tests/test_exchange_rates.py."""
+        for cur in sorted({r[0] for r in rates}):
+            mine = sorted((d, v) for c, d, v in rates if c == cur)
+            q = self.sql("INSERT INTO tfai_fx_request (kind, currencies, from_day, to_day, asked_at, state, changed, finished_at) "
+                         "VALUES ('BACKFILL', ARRAY[%s], %s, %s, public.tfai_clock(), 'RECORDED', %s, public.tfai_clock()) RETURNING id",
+                         [cur, mine[0][0], mine[-1][0], len(mine)])[0][0]
+            for d, v in mine:
+                self.sql("INSERT INTO tfai_fx_rate (currency, day, version_no, rate, request_id, retrieved_at) SELECT %s, %s, 1 + count(*), %s, %s, public.tfai_clock() "
+                         "FROM tfai_fx_rate WHERE currency = %s AND day = %s", [cur, d, v, q, cur, d])
+
     def accept_inbox(self):
         """The world of the tests that are about what follows: every file of the Inbox counts as accepted by the CPA. The
         acceptance itself (TFAI-DEC-R1C-001) has its own tests in tests/test_r1c_clients.py, with the functions as delivered."""
+        kept = self.sql("SELECT pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('tfai_inbox_see', 'tfai_inbox_require')")
+        if len(kept) != 2:
+            return self  # a head from before the Inbox review
+        if self.inbox_kept is None:
+            self.inbox_kept = [q for (q,) in kept]
         self.sql("CREATE OR REPLACE FUNCTION public.tfai_inbox_see(p_company uuid, p_file text, p_revision text, p_name text, p_folder text, p_done boolean) "
                  "RETURNS boolean LANGUAGE sql SET search_path = pg_catalog, pg_temp AS 'SELECT true'")
         self.sql("CREATE OR REPLACE FUNCTION public.tfai_inbox_require(p_company uuid, p_file text, p_revision text) RETURNS void LANGUAGE sql STABLE "
                  "SET search_path = pg_catalog, pg_temp AS 'SELECT'")
         return self
+
+    def accept_invoices(self):
+        """The world of the tests that are about what follows: an invoice counts as accepted by a person as soon as it is taken
+        in. The review itself (TFAI-DEC-NEXT-003, step 4) has its own tests in tests/test_invoice_review.py, without this."""
+        self.sql("CREATE SCHEMA IF NOT EXISTS tfai_test")
+        self.sql("CREATE OR REPLACE FUNCTION tfai_test.accept_invoice() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$ BEGIN "
+                 "IF to_regclass('public.tfai_invoice_mark') IS NOT NULL THEN "
+                 "INSERT INTO public.tfai_invoice_mark (company_id, source_id, mark, marked_by_id, marked_at) VALUES (NEW.company_id, NEW.source_id, 'ACCEPTED', NEW.registered_by_id, NEW.registered_at) "
+                 "ON CONFLICT (company_id, source_id) DO UPDATE SET mark = 'ACCEPTED', note = NULL WHERE public.tfai_invoice_mark.mark = 'WAITING'; END IF; RETURN NULL; END $f$")
+        for t in ("tfai_supplier_document", "tfai_customer_invoice"):
+            self.sql(f"CREATE OR REPLACE TRIGGER tfai_test_accept AFTER INSERT ON public.{t} FOR EACH ROW EXECUTE FUNCTION tfai_test.accept_invoice()")
+        self.sql("GRANT USAGE ON SCHEMA tfai_test TO PUBLIC")
+        return self
+
+    def accept_lines(self):
+        """The world of the tests that are about what follows: every line of a bank or card statement counts as confirmed."""
+        for q in ACCEPT_LINES:
+            self.sql(q)
+        return self
+
+    def forget_marks(self):
+        """Before a test takes the migrations back: the marks that only accept_invoices() made are no history of a company."""
+        self.sql("DELETE FROM tfai_invoice_mark")
+
+    def as_delivered(self):
+        """Before a backup is compared with a fresh installation: the triggers of accept_invoices() and accept_lines() go, what they wrote stays."""
+        for t in ("tfai_supplier_document", "tfai_customer_invoice"):
+            self.sql(f"DROP TRIGGER IF EXISTS tfai_test_accept ON public.{t}")
+        self.sql("DROP TRIGGER IF EXISTS tfai_test_accept_line ON public.tfai_txn_line")
+
+    def accept_all(self):
+        """After a way back and forward: the triggers again, and every invoice that is there counts as accepted."""
+        self.accept_invoices()
+        self.sql("INSERT INTO tfai_invoice_mark (company_id, source_id, mark, marked_by_id, marked_at) SELECT DISTINCT ON (company_id, source_id) company_id, source_id, 'ACCEPTED', registered_by_id, registered_at FROM ("
+                 "SELECT company_id, source_id, registered_by_id, registered_at FROM tfai_supplier_document UNION ALL SELECT company_id, source_id, registered_by_id, registered_at FROM tfai_customer_invoice) x ON CONFLICT (company_id, source_id) DO NOTHING")
 
     def migrator_dsn(self):
         return f"host={os.environ['TFAI_DB_HOST']} port={os.environ['TFAI_DB_PORT']} dbname={self.db} " \

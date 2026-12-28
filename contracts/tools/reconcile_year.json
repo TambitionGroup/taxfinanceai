@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reconcile_year",
+ "title": "reconcile_year",
+ "description": "Reconcile a fiscal year with its ledger: confirmed bank and card lines and the balances at the end of the year, reviewed invoices, costs of home and vehicle, payroll runs, amounts settled with the CRA, the files of the year and the mailbox. Refused with E-REC-OPEN while a confirmation or a review of the year is open (items names them). Each run is kept; reconcile_list shows its report.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

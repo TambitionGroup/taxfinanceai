@@ -4,10 +4,13 @@
 // the user enters a correction there, and the next ledger export shows whether it arrived.
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, unknown, when, words } from './look.js';
+import { yearFields, yearOf } from './years.js';
 
 export const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
 export const data = (v) => `<span translate="no">${e(v)}</span>`;  // never put into the language of the page
 const digits = (cur) => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; } };
+// R-043: the original paper of a record, in Google Drive. files: the files of the answer, by the document of the system
+export const original = (files, id) => { const x = files?.[id]?.file_id; return /^[A-Za-z0-9_-]{1,200}$/.test(x ?? '') ? `<a href="https://drive.google.com/open?id=${e(x)}" target="_blank" rel="noopener noreferrer">Original</a>` : ''; };
 // whole minor units as the page writes an amount
 export function minor(n, cur = 'CAD') {
   if (n === null || n === undefined || n === '') return '';
@@ -24,7 +27,7 @@ export const PROBLEM = {
   DUPLICATE: 'The same document twice', ASSET_OR_EXPENSE: 'Asset or expense?', NO_SUPPLIER_NUMBER: 'No GST/HST number of the supplier', NO_BUYER: 'The buyer is not named',
   NO_TAX_STATEMENT: 'Neither the GST/HST nor that it is included is shown', NO_DESCRIPTION: 'What was bought is not described', NO_TERMS: 'No terms of payment', OTHER_BUYER: 'Made out to another name',
   BAD_ARITHMETIC: 'The parts do not add up to the total', WRONG_RATE: 'GST/HST at a rate that was not in force', SUPPLIER_NOT_REGISTERED: 'The supplier is not registered for GST/HST',
-  RATE_MISSING: 'No exchange rate for its day', WRONG_FOLDER: 'It lies in the folder of the other side', NO_OWN_NUMBER: 'The GST/HST number of the company is missing',
+  RATE_MISSING: 'The exchange rate is missing', RATE_FETCHING: 'The exchange rate is being fetched', WRONG_FOLDER: 'It lies in the folder of the other side', NO_OWN_NUMBER: 'The GST/HST number of the company is missing',
   WRONG_OWN_NUMBER: 'Another GST/HST number than the one of the company', NO_TAX_CHARGED: 'No GST/HST charged', TAX_NOT_REGISTERED: 'GST/HST charged without a registration',
   NUMBER_GAP: 'A number is missing in the series', AGEING_PAID: 'Open in the ageing report, but settled', AGEING_MISSING: 'Open, but not in the ageing report', AGEING_NO_INVOICE: 'In the ageing report, but no such invoice',
   AGEING_AMOUNT: 'Another amount in the ageing report', NOT_REGISTERED: 'The reading cannot be used; correct it on the Confirmation page', CHECK_REGISTRY: 'Is this number in the GST/HST registry of the CRA?',
@@ -40,9 +43,9 @@ export const MILEAGE = { DATE_AMBIGUOUS: 'day or month first is not clear', UNIT
 const ON_COSTS = ['OFFICE_NOT_SET', 'OFFICE_SHARE_MISSING', 'VEHICLE_NOT_SET', 'MILEAGE_NOT_READ', 'MILEAGE_MISSING', 'KM_BEFORE_UNKNOWN', 'VEHICLE_RATE_MISSING'];
 const USE = [['USE|RENT', 'Home: rent'], ['USE|ELECTRICITY', 'Home: electricity'], ['USE|GAS', 'Home: gas or heating'], ['USE|WATER', 'Home: water'], ['USE|INTERNET', 'Home: internet'], ['USE|HOME_INSURANCE', 'Home: insurance'],
   ['USE|OTHER_UTILITY', 'Home: another cost'], ['USE|TOLL', 'Vehicle: toll'], ['USE|PARKING', 'Vehicle: parking'], ['USE|VEHICLE_COST', 'Vehicle: fuel, repair or insurance'], ['USE|NONE', 'Neither home nor vehicle']];
-const DIFF = { AMOUNT: 'another amount', TAX: 'another GST/HST', DATE: 'another date', WRONG_YEAR: 'in the wrong fiscal year', PERSONAL: 'a private cost', ACCOUNT: 'the wrong kind of account' };
+export const DIFF = { AMOUNT: 'another amount', TAX: 'another GST/HST', DATE: 'another date', WRONG_YEAR: 'in the wrong fiscal year', PERSONAL: 'a private cost', ACCOUNT: 'the wrong kind of account' };
 export const LEDGER = { MATCHED: 'Right', PROPOSED: 'To be confirmed', DIFFERENCE: 'Differs', MISSING: 'Missing', INSTRUCTED: 'Correction waits for the ledger', NOT_NEEDED: 'Not needed', NOT_CHECKED: 'No ledger export for that time' };
-export const PAYMENT = { PAID: 'Paid', PARTLY_PAID: 'Paid in part', PROPOSED: 'To be confirmed', OWNER_PAID: 'Paid by the owner', NOT_NEEDED: 'Not needed', PAID_NO_LINE: 'No bank line', UNPAID: 'Not due yet', OVERDUE: 'Overdue',
+export const PAYMENT = { PAID: 'Paid', PARTLY_PAID: 'Paid in part', PROPOSED: 'To be confirmed', OWNER_PAID: 'Paid by the owner', NOT_NEEDED: 'Not needed', PAID_NO_LINE: 'No bank line', CREDIT: 'Credit, not settled yet', UNPAID: 'Not due yet', OVERDUE: 'Overdue',
   NOT_CHECKED: 'No statement for that time' };
 const CLASS = { MATCHED: 'With an invoice', PROPOSED: 'Probably with an invoice', DIFFERENCE: 'With an invoice, but different', OTHER_YEAR: 'With an invoice of another year', NO_INVOICE_NEEDED: 'No invoice needed (fees, payroll, interest)',
   ANSWERED: 'No invoice, answered by you', REVERSED: 'Entered and reversed', LEDGER_ONLY: 'Without an invoice' };
@@ -56,7 +59,7 @@ const CODES = {
   'E-INVOICE-SUBJECT': 'this is not in the result any more; check the invoices again', 'E-INVOICE-RATE': 'its exchange rate is missing', 'E-INVOICE-TIE': 'the control total does not agree; nothing was stored',
   'E-INVOICE-ACCOUNT': 'choose the ledger account', 'E-ACCOUNT-UNMAPPED': 'the ledger has no such account', 'E-INPUT-TEXT': 'write the reason in a few words', 'E-INPUT-NUMBER': 'the percent is a number above 0 and below 100',
   'E-INPUT-PRIVATE': 'a social insurance number does not belong here', 'E-INPUT': 'an entry is not right', 'E-STATE-TRANSITION': 'its entry in the ledger is right, or its correction is already on the way',
-  'E-NOT-FOUND': 'check the invoices of this year first', 'E-OUTPUT-YEAR': 'the settings have no fiscal period, or more than one, that ends in this year', 'E-LEDGER-UNDESIGNATED': 'choose the ledger of the company first',
+  'E-NOT-FOUND': 'check the invoices of this year first', 'E-YEAR-LOCKED': 'the fiscal year is closed and takes no change', 'E-OUTPUT-YEAR': 'the settings have no such fiscal year', 'E-LEDGER-UNDESIGNATED': 'choose the ledger of the company first',
   'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)', NOTHING: 'choose at least one answer',
 };
 const FIELD = { account: 'cost or income account', other_account: 'account on the other side', tax_account: 'GST/HST account', shareholder_account: 'shareholder account', reason: 'reason', percent: 'percent', names: 'names', kinds: 'kinds of the accounts' };
@@ -132,12 +135,12 @@ function problemsHtml(ctx, r) {
     if (!rows.length) return '';
     const c = choices(rows[0], ctx.side);
     const every = c.all.length && rows.length > 1 ? `<p><label>All ${rows.length} of them: <select name="all:${e(code)}"><option value="">Answer one by one</option>${c.all.map(option).join('')}</select></label></p>` : '';
-    const help = ON_COSTS.includes(code) ? `<p><a href="/app/c/${ctx.id}/costs?year=${ctx.fy}">Answer it on the page Office and vehicle</a></p>` : '';
+    const help = ON_COSTS.includes(code) ? `<p><a href="/app/c/${ctx.id}/costs">Answer it on the page Office and vehicle</a></p>` : '';
     return `<h3>${e(PROBLEM[code] ?? words(code))} (${all.length})</h3>${help}${every}<table><tr><th>Who</th><th>Number</th><th>Date</th><th class="num">Amount</th><th>Details</th><th>Your answer</th></tr>${rows.map((p) => {
       const doc = ctx.docs.get(p.doc);
       const own = choices(p, ctx.side);
       const to = doc?.record_id ?? p.record_id;
-      return `<tr><td>${to ? `<a href="/app/c/${ctx.id}/confirm/${e(to)}" translate="no">${e(p.party ?? p.number ?? '…')}</a>` : data(p.party ?? '')}</td><td translate="no">${e(p.number ?? '')}</td><td>${e(p.date ?? '')}</td><td class="num">${sum(p.amount, p.cur, ctx.cur)}</td><td>${about(ctx, p)}</td>`
+      return `<tr><td>${to ? `<a href="/app/c/${ctx.id}/confirm/${e(to)}" translate="no">${e(p.party ?? p.number ?? '…')}</a>` : data(p.party ?? '')} ${original(ctx.originals, doc?.source_id ?? p.source_id)}</td><td translate="no">${e(p.number ?? '')}</td><td>${e(p.date ?? '')}</td><td class="num">${sum(p.amount, p.cur, ctx.cur)}</td><td>${about(ctx, p)}</td>`
         + `<td>${p.subject && (own.all.length || own.own.length) ? `${hidden('code', p.code)}${hidden('subject', p.subject)}<select name="answer" aria-label="${e(PROBLEM[code] ?? words(code))}"><option value="">Later</option>${[...own.own, ...own.all].map(option).join('')}</select>` : ''}</td></tr>`;
     }).join('')}</table>`;
   }).join('');
@@ -165,21 +168,16 @@ function correctionsHtml(ctx, r) {
       + `${chooser(ctx, 'tax_account', 'GST/HST account', ['TAX'])}${ctx.side === 'EXPENSE' ? chooser(ctx, 'shareholder_account', 'Shareholder account', ['SHAREHOLDER'], 'For the private part') : ''}</div>`, 'Draft the entry')}</details>` : ''}`;
 }
 
-const YEAR_RE = /^2[01][0-9]{2}$/;
-// The Invoices page; `st` is the result of invoice_list with the details of one side
-export function invoicesHtml(st, csrf, cid, side) {
+// The Invoices page; `st` is the result of invoice_list with the details of one side; y: the fiscal year of the page
+export function invoicesHtml(st, csrf, cid, side, y) {
   if (!st.ok) return { status: 409, body: `<p>${e(invoiceRefusal(st))}</p>` };
   const r = st.sides[0];
   const id = e(cid);
-  const fy = Number(r.fiscal_year);
   const cur = r.currency ?? 'CAD';
-  const ctx = { id, side, cur, fy, docs: new Map((r.documents ?? []).map((d) => [d.id, d])), accounts: st.accounts ?? [],
-    form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/invoices/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('side', side)}${hidden('fiscal_year', fy)}`
+  const ctx = { id, side, cur, originals: st.originals ?? {}, docs: new Map((r.documents ?? []).map((d) => [d.id, d])), accounts: st.accounts ?? [],
+    form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/invoices/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('side', side)}${yearFields(y)}`
       + `${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
-  const at = (s, y) => `/app/c/${id}/invoices?side=${s}&amp;year=${y}`;
-  const years = [...new Set([...(st.years ?? []), fy])].sort();
-  const nav = `<p class="row">${Object.entries(SIDE).map(([k, t]) => `<a class="button${k === side ? '' : ' quiet'}" href="${at(k, fy)}"${k === side ? ' aria-current="true"' : ''}>${e(t)}</a>`).join('')}</p>`
-    + `<p class="row">${years.map((y) => (y === fy ? `<strong>Fiscal year ${y}</strong>` : `<a class="button quiet" href="${at(side, y)}">${y}</a>`)).join('')}</p>`;
+  const nav = `<p class="row">${Object.entries(SIDE).map(([k, t]) => `<a class="button${k === side ? '' : ' quiet'}" href="/app/c/${id}/invoices?side=${k}"${k === side ? ' aria-current="true"' : ''}>${e(t)}</a>`).join('')}</p>`;
   const state = { NOTHING_YET: 'No confirmed invoice of this year yet.', NOT_RUN: 'There are confirmed invoices that were not checked yet. Check the invoices above.', STALE: 'Something changed since the last check. Check the invoices again above.', CURRENT: 'The result below is up to date.' }[r.state];
   const top = `${nav}<section class="panel"><h2>Details of the check</h2><p>${e(state ?? '')}${r.run_at ? ` <span>Last check: ${e(when(r.run_at))}.</span>` : ''}</p>`
     + `${r.counts?.unconfirmed ? `<p><a href="/app/c/${id}/confirm">${e(r.counts.unconfirmed)} readings wait for your confirmation first</a></p>` : ''}</section>`;
@@ -187,7 +185,7 @@ export function invoicesHtml(st, csrf, cid, side) {
   const income = side === 'INCOME';
   const docs = [...ctx.docs.values()];
   const classes = Object.entries(r.tie.classes).filter(([, n]) => Number(n)).map(([k, n]) => `<tr><td>${e(CLASS[k] ?? words(k))}</td><td class="num">${minor(n, cur)}</td></tr>`).join('');
-  const rows = docs.map((d) => `<tr><td>${e(d.issue)}</td><td>${d.record_id ? `<a href="/app/c/${id}/confirm/${e(d.record_id)}" translate="no">${e(d.party)}</a>` : d.kind === 'ALLOWANCE' ? '<span>Vehicle allowance</span>' : data(d.party)}</td><td translate="no">${e(d.number ?? '')}</td><td class="num">${sum(d.total, d.cur, cur)}</td>`
+  const rows = docs.map((d) => `<tr><td>${e(d.issue)}</td><td>${d.record_id ? `<a href="/app/c/${id}/confirm/${e(d.record_id)}" translate="no">${e(d.party)}</a>` : d.kind === 'ALLOWANCE' ? '<span>Vehicle allowance</span>' : data(d.party)} ${original(ctx.originals, d.source_id)}</td><td translate="no">${e(d.number ?? '')}</td><td class="num">${sum(d.total, d.cur, cur)}</td>`
     + `<td class="num">${minor(income ? d.tax_value : d.itc, cur)}</td><td>${e(LEDGER[d.ledger] ?? words(d.ledger))}</td><td>${e(PAYMENT[d.payment] ?? words(d.payment))}</td></tr>`).join('');
   return { status: 200, body: `${top}<h2 id="problems">Open problems</h2>${problemsHtml(ctx, r)}${correctionsHtml(ctx, r)}`
     + `<h2 id="control">Control total</h2><p>${income ? 'The income of the ledger export' : 'The costs and assets of the ledger export'}: <strong>${minor(r.tie.ledger, cur)}</strong>. Each ledger entry is in one line.</p>${classes ? `<table><tr><th>Ledger entries</th><th class="num">Amount</th></tr>${classes}</table>` : ''}`
@@ -223,18 +221,13 @@ const ACTIONS = {
 // One form of the page. deps: { call(tool, input) } -> { view, text, ok }
 export async function invoicePost(action, form, cid, { call }) {
   const side = get(form, 'side') === 'INCOME' ? 'INCOME' : 'EXPENSE';
-  const year = get(form, 'fiscal_year');
-  const view = `?side=${side}${YEAR_RE.test(year) ? `&year=${year}` : ''}`;
+  const view = `?side=${side}`;
   const a = Object.hasOwn(ACTIONS, action) ? ACTIONS[action](form) : null;
   if (!a) return null;
   if (a.refused || (a.input.document_id !== undefined && !UUID_RE.test(a.input.document_id))) return { view, ok: false, text: `Not done: ${CODES[a.refused ?? 'E-INPUT']}.` };
-  const r = await call(a.tool, { company_id: cid, ...(a.year === false ? {} : { side, ...(YEAR_RE.test(year) ? { fiscal_year: Number(year) } : {}) }), ...a.input });
+  const r = await call(a.tool, { company_id: cid, ...(a.year === false ? {} : { side, ...yearOf(form) }), ...a.input });
   return r.ok ? { view, ok: true, text: a.say(r) } : { view, ok: false, text: `Not done: ${invoiceRefusal(r)}.` };
 }
 
-// what the page asks for: the side and the fiscal year of its address
-export function invoiceQuery(url) {
-  const side = url.searchParams.get('side') === 'INCOME' ? 'INCOME' : 'EXPENSE';
-  const year = url.searchParams.get('year') ?? '';
-  return { side, details: true, ...(YEAR_RE.test(year) ? { fiscal_year: Number(year) } : {}) };
-}
+// what the page asks for, besides the fiscal year: the side of its address
+export const invoiceQuery = (url) => ({ side: url.searchParams.get('side') === 'INCOME' ? 'INCOME' : 'EXPENSE' });

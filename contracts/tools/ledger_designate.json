@@ -40,5 +40,5 @@
  "required": [
   "company_id"
  ],
- "additionalProperties": true
+ "additionalProperties": false
 }

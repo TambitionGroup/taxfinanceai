@@ -2,14 +2,29 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:invoice_mark",
  "title": "invoice_mark",
- "description": "Accept an invoice, reject it (it does not count), or ask for a corrected one (REPLACE; the old one does not count). The last two need a note and give the client a to-do.",
+ "description": "The decision of a person on one invoice, in the web app only: ACCEPTED (it counts and gets its number; values holds the fields that were corrected), REPLACE (a corrected one is requested), REJECTED or NOT_INVOICE with document_kind. A change after a decision needs a reason.",
  "x-read-only": false,
  "type": "object",
  "properties": {
+  "cost": {
+   "type": "string"
+  },
   "mark": {
    "type": "string"
   },
   "note": {
+   "type": "string"
+  },
+  "side": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "account": {
    "type": "string"
   },
   "task_id": {
@@ -24,8 +39,17 @@
   "host_label": {
    "type": "string"
   },
+  "next_number": {
+   "type": "boolean"
+  },
+  "reason_code": {
+   "type": "string"
+  },
   "task_version": {
    "type": "integer"
+  },
+  "document_kind": {
+   "type": "string"
   },
   "object_version": {
    "type": "integer"

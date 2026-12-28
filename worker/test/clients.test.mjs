@@ -64,7 +64,7 @@ test('every page opens for both users and in both languages; the menu is the sam
     keep(`${who}-home`, home);
     keep(`zh-${who}-home`, await u.get(`/app/?company=${FX.a}`, 200, 'zh'));
     const menu = (t) => [...t.slice(t.indexOf('<nav aria-label="Menu">'), t.indexOf('</header>')).matchAll(/<\/svg>([^<]*)(?:<span class="n">[^<]*<\/span>)?<\/(?:a|span)>/g)].map((m) => m[1]);
-    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Worklist', 'Decisions', 'Invoices', 'Ledger Reports', 'Office and vehicle', 'GST/HST', 'Calendar', 'Registers', 'CPA', 'Payroll', 'Working papers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
+    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Invoices', 'Bookkeeping', 'Office and vehicle', 'Payroll', 'Decisions', 'Ledger and reports', 'CPA area', 'GST/HST', 'Calendar', 'Registers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
     assert.ok(home.includes('Tambition Technologies') && home.includes('Markham, Ontario, Canada') && home.includes('support@tambition.com'));
     for (const p of [...PAGES.map((x) => `/app/c/${FX.a}/${x}`), `/app/status?company=${FX.a}`, '/app/device']) {
       const t = await u.get(p);
@@ -92,7 +92,7 @@ test('on every page the controls that are not the client\'s are disabled, and th
 test('what is for the CPA is refused to the client by the server as well', async () => {
   for (const p of [`/app/c/${FX.a}/tasks`, `/app/c/${FX.a}/reset`, '/app/clients']) assert.ok((await client.get(p, 403)).includes('This page is for the CPA.'), p);
   for (const p of [`/app/c/${FX.a}/tasks`, `/app/c/${FX.a}/reset`, '/app/clients']) await cpa.get(p);
-  for (const [path, body] of [['/app/papers/generate', { part: 'TAX', fiscal_year: '2026' }], ['/app/check/invoices', { fiscal_year: '2026' }], ['/app/todo/add', { title: 'Synthetic' }], ['/app/clients/save', { code: 'F013' }], ['/app/calendar/update', {}]]) {
+  for (const [path, body] of [['/app/papers/generate', { part: 'TAX', fiscal_year: '2026', period_end: '2026-12-31' }], ['/app/check/invoices', { fiscal_year: '2026', period_end: '2026-12-31' }], ['/app/todo/add', { title: 'Synthetic' }], ['/app/clients/save', { code: 'F013' }], ['/app/calendar/update', {}]]) {
     const res = await client.post(path, body, 409).catch((e) => e);
     if (res instanceof Error) await client.post(path, body, 403);
     else assert.match(said(res), /only the CPA|for the CPA/i, path);
@@ -100,7 +100,7 @@ test('what is for the CPA is refused to the client by the server as well', async
 });
 
 test('the CPA looks at the Inbox by year and folder, accepts one file and rejects another one with a note', async () => {
-  let t = await cpa.page('inbox');
+  let t = await cpa.page('inbox?year=all');
   for (const x of ['25-Tax-Form', '29-CRA-Report']) assert.ok(new RegExp(`<b translate="no">[^<]*${x}</b><span[^>]*>0 files`).test(t), `the empty folder ${x}`);
   assert.ok(t.includes('5 files wait for your review.'));
   for (const x of ['30-Expense-Invoice', '10-Bank-Statement', '60-CRA', 'Synthetic lease.pdf', 'https://drive.google.com/open?id=']) assert.ok(t.includes(x), x);
@@ -132,12 +132,12 @@ test('the client sees the reason and the to-do, and asks for a new review', asyn
   assert.ok(t.includes('Page 2 is missing'));
   keep('client-exceptions', t);
   keep('zh-client-exceptions', await client.page('exceptions', 200, 'zh'));
-  keep('zh-cpa-inbox', await cpa.page('inbox', 200, 'zh'));
-  t = await client.page('inbox');
+  keep('zh-cpa-inbox', await cpa.page('inbox?year=2026', 200, 'zh'));
+  t = await client.page('inbox?year=2026');
   assert.ok(t.includes('Page 2 is missing'));
   t = await client.send(t, '/app/inbox/recheck', { note: 'The whole statement is there now' });
   assert.match(said(t), /review/i);
-  assert.ok((await cpa.page('inbox')).includes('The whole statement is there now'));
+  assert.ok((await cpa.page('inbox?year=2026')).includes('The whole statement is there now'));
   keep('client-inbox', t);
 });
 
@@ -184,13 +184,13 @@ test('the client enters the two areas of the home, and the share is worked out f
 });
 
 test('the reports and the tax forms are two buttons; the checks of a year are kept with their day', async () => {
-  let t = await cpa.page('workpapers?end=2026-12-31');
+  let t = await cpa.page('workpapers?year=2026');
   const parts = forms(t).filter((f) => f.action === '/app/papers/generate').map((f) => f.body.match(/name="part" value="([A-Z]+)"/)[1]);
   assert.deepEqual(parts, ['REPORTS', 'TAX']);
   t = await cpa.send(t, '/app/papers/generate', {}, 'value="REPORTS"');
   assert.ok(!said(t).startsWith('Not done'), said(t));
   keep('cpa-workpapers', t);
-  for (const [name, page] of [['invoices', 'invoices?year=2026'], ['ledger', 'ledger?year=2026'], ['payroll', 'payroll?year=2026'], ['cra', 'workpapers?end=2026-12-31']]) {
+  for (const [name, page] of [['invoices', 'invoices?year=2026'], ['payroll', 'payroll?year=2026'], ['cra', 'workpapers?year=2026']]) {
     t = await cpa.send(await cpa.page(page), `/app/check/${name}`);
     assert.match(said(t), /^Check completed\. Records compared: \d+\. Differences: \d+\.$/, name);
     assert.ok(t.includes('id="check"') && /Checked 20[0-9]{2}-/.test(t), name);
@@ -198,6 +198,14 @@ test('the reports and the tax forms are two buttons; the checks of a year are ke
     keep(`zh-cpa-${name}`, await cpa.page(page, 200, 'zh'));
     assert.ok((await client.page(page)).includes('Checked 20'), `the client sees the result of ${name}`);
   }
+  // the ledger has the reconciliation instead: what is open is named, and until then there is only the interim view
+  t = await cpa.page('ledger?year=2026');
+  assert.ok(t.includes('id="reconcile"') && t.includes('/ledger?interim=1#reconcile'), 'nothing is open in this company');
+  t = await cpa.page('ledger?year=2026&interim=1');
+  assert.match(t, /Not complete, [1-9][0-9]* open/);
+  keep('cpa-ledger', t);
+  keep('zh-cpa-ledger', await cpa.page('ledger?year=2026&interim=1', 200, 'zh'));
+  assert.ok((await client.page('ledger?year=2026')).includes('id="reconcile"'));
 });
 
 test('the card of a client says while nothing is placed in the Inbox that a former client shares', () => {
@@ -234,14 +242,14 @@ test('invoices and timesheets are accepted, sent back or rejected on their own p
   keep('zh-cpa-invoices', await cpa.page('invoices?year=2026', 200, 'zh'));
   keep('zh-cpa-payroll', await cpa.page('payroll?year=2026', 200, 'zh'));
   t = await cpa.page('confirm');
-  assert.ok(t.includes('Accepted and processed') && t.includes('accepted files wait to be processed.'));
+  assert.ok(!t.includes('Accepted and processed'), 'Confirmation lists only what needs an answer');
 });
 
 test('a year is locked only after the filed return and the reviewed notice', async () => {
-  const t = await cpa.page('workpapers?end=2026-12-31');
+  const t = await cpa.page('workpapers?year=2026');
   assert.ok(t.includes('Lock of the year') && t.includes('Not yet'));
-  assert.match(said(await cpa.post('/app/papers/lock', { act: 'LOCK', end: '2026-12-31', fiscal_year: '2026' }, 409)), /^Not done: the return of this year is not recorded as filed yet/);
-  assert.match(said(await client.post('/app/papers/lock', { act: 'LOCK', end: '2026-12-31', fiscal_year: '2026' }, 403).catch(() => client.post('/app/papers/lock', { act: 'LOCK', end: '2026-12-31', fiscal_year: '2026' }, 409))), /CPA/);
+  assert.match(said(await cpa.post('/app/papers/lock', { act: 'LOCK', fiscal_year: '2026', period_end: '2026-12-31' }, 409)), /^Not done: the return of this year is not recorded as filed yet/);
+  assert.match(said(await client.post('/app/papers/lock', { act: 'LOCK', fiscal_year: '2026', period_end: '2026-12-31' }, 403).catch(() => client.post('/app/papers/lock', { act: 'LOCK', fiscal_year: '2026', period_end: '2026-12-31' }, 409))), /CPA/);
 });
 
 test('the CPA chooses the AI assistant on the Home page; a client has none', async () => {

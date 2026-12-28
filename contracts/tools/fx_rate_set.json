@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:fx_rate_set",
+ "title": "fx_rate_set",
+ "description": "Record an own exchange rate of the owner or the CPA for one currency and one day of this company, with its reason and its source; it wins over the amount on the statement and the rate of the Bank of Canada. rate: value of one unit in the currency of the company, as text. withdraw true: take the own rate of the day back. Needed only where the Bank of Canada publishes no rate, or where the settlement had another rate.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "day": {
+   "type": "string"
+  },
+  "rate": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "source": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "withdraw": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -118,7 +118,8 @@ def test_list_and_verify_read_the_set_without_the_key(rw):
     assert res.returncode == 0, res.stderr
     sets = out_json(res)
     assert [(s["set_id"], s["state"], s["restore_verified"]) for s in sets] == [(sid, "COMPLETE", False)]
-    assert sets[0]["part_count"] == m["part_count"] > len(m["tables"])  # batch 5: some tables span several parts
+    assert sets[0]["part_count"] == m["part_count"] == sum(len(t["parts"]) for t in m["tables"].values())
+    assert any(len(t["parts"]) > 1 for t in m["tables"].values())  # batch 5: some tables span several parts
     res = recover_cli(src, "verify", "--folder", rw["root"], "--set", sid)
     assert res.returncode == 0 and res.stdout.splitlines()[0] == "SET_VERIFIED", res.stderr
     got = out_json(res)

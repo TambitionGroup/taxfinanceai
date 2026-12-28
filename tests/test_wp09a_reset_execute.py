@@ -26,7 +26,8 @@ from .test_wp09a_backup import Key, binding_of, bk_login, register_agent
 from .test_wp09a_recover import fresh, recover_cli
 from .test_wp09a_reset import Bg, Web, legal_name, night, request, row, steps, verify, wait_for_lock, write_ok
 
-KEPT_ON_RESET = ("tfai_company", "tfai_membership", "tfai_client", "tfai_client_use", "tfai_client_share")  # a reset empties the books; the client stays
+KEPT_ON_RESET = ("tfai_company", "tfai_membership", "tfai_client", "tfai_client_use", "tfai_client_share",  # a reset empties the books; the client stays
+                 "tfai_company_holder", "tfai_holder_offer", "tfai_platform_access", "tfai_platform_view")  # and so do its holder and who was let in
 COMPANY_TABLES = ("SELECT c.relname::text FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace "
                   "AND c.relkind IN ('r', 'p') AND c.relrowsecurity AND EXISTS (SELECT 1 FROM pg_attribute a "
                   "WHERE a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped) ORDER BY 1")
@@ -141,6 +142,7 @@ def test_a_confirmed_reset_clears_every_record_of_the_company_and_nothing_of_ano
     q = row(rx, rid)
     left = {k: n for k, n in counts(rx, a.cid).items() if n}
     assert left == {"tfai_membership": snap["tables"]["tfai_membership"]["rows"],
+                    "tfai_company_holder": snap["tables"]["tfai_company_holder"]["rows"],
                     "tfai_audit_event": left.get("tfai_audit_event")}, left
     assert src.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s AND id <= %s",
                    [a.cid, q["audit_max_id"]]) == [(0,)]
@@ -270,7 +272,7 @@ def test_a_confirmed_deletion_clears_the_company_and_leaves_its_tombstone(rx):
         wait_for_lock(rx)
         conn.commit()
     bg.join(30)
-    assert bg.exc is None and bg.res == {"ok": False, "code": "E-NOT-FOUND"}, (bg.exc, bg.res)
+    assert bg.exc is None and bg.res["code"] == "E-NOT-FOUND" and b.cid not in {c["company_id"] for c in bg.res.get("companies", [])}, (bg.exc, bg.res)
     assert (r["outcome"], r["action"], r["cleared"], r["company_state"]) == ("CONFIRMED", "DELETE", True, "DELETED")
     assert r["cleared_rows"] == {k: t["rows"] for k, t in snap["tables"].items() if k != "tfai_company"}
     # the tombstone: the company row, DELETED, its archive time kept; no member, no record but the audit events after
@@ -360,6 +362,13 @@ def _sample(col, typ, checks):
 # the checks that tie columns together, per table: one consistent synthetic row
 EMPTY = hashlib.sha256(b"{}").hexdigest()
 SHAPES = {
+    # TFAI-DEC-NEXT-002: the ledger
+    "tfai_entry": {"line_count": 2}, "tfai_entry_line": {"debit_minor": 1, "credit_minor": 0}, "tfai_line_confirmation": {"basis": "BEFORE", "confirmed_by_id": None},
+    # TFAI-DEC-NEXT-002: the holder and the authorization of the administrator
+    "tfai_holder_offer": {"user_id": 1, "offered_by_id": 2, "state": "OPEN", "closed_at": None},
+    "tfai_platform_access": {"given_at": datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc), "hours": 24, "ends_at": datetime.datetime(2026, 1, 3, tzinfo=datetime.timezone.utc),
+                             "reason": "Synthetic reason", "ended_at": None, "ended_by_id": None},
+    "tfai_platform_view": {"call_no": 1, "tools": ["company_list"]},
     # TFAI-DEC-R1C-001
     "tfai_client": {"gmail": None, "gmail_key": None, "user_id": None},
     "tfai_client_use": {"month": datetime.date(2026, 1, 1)},
@@ -368,7 +377,34 @@ SHAPES = {
     "tfai_client_todo": {"state": "OPEN", "kind": "MANUAL"},
     "tfai_client_mail": {"state": "QUEUED"},
     "tfai_client_delivery": {"fiscal_year": 2026},
-    "tfai_invoice_mark": {"mark": "ACCEPTED"},
+    "tfai_invoice_mark": {"mark": "ACCEPTED", "carried": "INBOX"},
+    # TFAI-DEC-NEXT-003: the review of the invoices
+    "tfai_invoice_review": {"actor": "AI", "result": "OK", "points": Jsonb([]), "findings": Jsonb([]), "change": Jsonb({}), "number": None},
+    "tfai_invoice_series": {"prefix": "Syn"},
+    # TFAI-DEC-NEXT-004: the reconciliation of a year
+    "tfai_rec_run": {"fiscal_year": 2026, "result": Jsonb({})},
+    "tfai_rec_answer": {"item_key": "BALANCE:synthetic", "item_sha": "0" * 24, "kind": "EXPLAIN", "reason_code": "NO_DOCUMENT", "reason": "synthetic", "adjustment_id": None},
+    # TFAI-DEC-NEXT-004: the CPA papers and the T2 draft
+    "tfai_paper_event": {"actor": "PERSON", "kind": "PAPER", "code": "PAPER_LOANS", "state": "NEEDED", "title": None, "accounts": None, "question": None, "reason": "synthetic", "fact": None, "facts_sha256": None},
+    "tfai_cpa_firm": {"version_no": 1, "firm": "Synthetic CPA", "cpa_name": None, "address": None, "phone": None, "email": None},
+    "tfai_letter_text": {"code": "T2_FILING", "version_no": 1, "body": None},
+    "tfai_tax_reason": {"form": "T2", "code": "360", "reason": None, "output_id": None, "stated_minor": 1, "calculated_minor": 2},
+    "tfai_wave_report": {"record_id": None, "medium": "PDF", "kind": "GL_DETAIL", "basis": "ACCRUAL", "state": "STOPPED", "checks": Jsonb([]), "data": Jsonb({}), "content_sha256": None, "report_id": None, "changes": Jsonb({}), "confirmed_by_id": None, "confirmed_at": None},
+    "tfai_early_row": {"answer": "YEAR"},
+    "tfai_line_note": {"version_no": 1, "note": "synthetic", "source_id": None},
+    "tfai_system_file": {"file_id": "synthFile1", "again": False},
+    "tfai_timesheet_paper": {"source_id": None, "origin": "USER", "from_date": "2026-01-05", "to_date": "2026-01-05", "days": Jsonb([{"date": "2026-01-05", "regular": "8"}]), "days_total": 8, "printed_total": None,
+                             "approval": "APPROVED", "state": "WAITING", "same_as_id": None, "content_sha256": "0" * 64, "decided_by_id": None, "decided_at": None},
+    "tfai_wage_outside": {"year": 2026, "version_no": 1, "answer": "NONE"},
+    "tfai_cost_item": {"version_no": 1, "state": "ENTERED", "use": "INTERNET", "from_date": "2026-01-01", "to_date": "2026-01-31", "issued_on": "2026-01-31", "total_minor": 11300, "tax_minor": 1300,
+                       "payer": "COMPANY", "paid_by": None, "source_id": None, "origin": "USER"},
+    "tfai_source_out": {"removed": False, "hidden": [], "records": [], "set_by_id": 1},
+    "tfai_inbox_check": {"file_id": "synthFile1", "revision": "r1", "year": 2026, "kind": "INVOICE_EXPENSE", "company_ok": True, "legible": True, "note": None},
+    "tfai_inbox_change": {"file_id": "synthFile1", "name": "Bill.pdf", "action": "CHANGE", "old_folder": "2026/24-Invoice-Expense", "new_folder": "2027/24-Invoice-Expense", "sources": [], "periods": [], "numbers": [], "reason": None},
+    "tfai_copy_move": {"copy_file_id": "synthCopy1", "archive": False, "year_name": "2026", "tried_at": None, "code": None, "moved_at": None},
+    "tfai_invoice_number": {"side": "EXPENSE", "label": 2025, "no": 1, "number": "S-Y25-0001", "state": "GIVEN", "void_reason": None, "voided_by_id": None, "voided_at": None},
+    "tfai_account_number": {"last4": "4321", "gone_by_id": None, "gone_at": None, "gone_reason": None},
+    "tfai_cra_notice": {"version_no": 1, "record_id": None, "kind": "OTHER", "tax_account": "OTHER", "effect": "NONE", "amount_minor": None, "state": "ACTIVE", "done_on": None, "done_by_id": None, "done_at": None},
     "tfai_office_area": {"fiscal_year": 2026, "business_area": 1, "total_area": 2, "state": "WAITING"},
     "tfai_mail_message": {"message_id": "synthMail1", "state": "NEW"},
     "tfai_year_lock": {"act": "LOCK", "proof": Jsonb({})},
@@ -541,7 +577,8 @@ SHAPES = {
                                  "note": "", "set_at": "2031-01-02T00:00:00Z"},
     # WP-06 E (FU-18)
     "tfai_cpa_adjustment": {"locator": "aje_1", "kind": "TAX_ONLY", "entry_date": "2031-01-02", "currency": "CAD",
-                            "lines": None, "amount_minor": 1, "description": "Synthetic adjustment",
+                            "lines": None, "amount_minor": 1, "description": "Synthetic adjustment", "reference": None,
+                            "record_id": "00000000-0000-4000-8000-000000000003", "source_id": "00000000-0000-4000-8000-000000000004",
                             "value_ids": ["00000000-0000-4000-8000-000000000001"], "change_request_id": None,
                             "workpaper_id": "00000000-0000-4000-8000-000000000002", "created_by_id": 1,
                             "created_at": "2031-01-02T00:00:00Z"},
@@ -677,8 +714,8 @@ def test_executor_on_a_test_verified_request_clears_every_company_table(rx):
         conn.rollback()
     assert counts(rx, d.cid) == held and row(rx, rid)["state"] == "VERIFIED"
     assert row(rx, rid)["executed_xid"] is None
-    assert confirm(rx, "RXD", rid, p)["code"] == "E-RESET-NAME-MISMATCH"  # the deletion of a company with a code is confirmed with the code
-    r = confirm(rx, "RXD", rid, p, typed="SYN1")
+    assert confirm(rx, "RXD", rid, p, typed="SYN1")["code"] == "E-RESET-NAME-MISMATCH"  # every deletion is confirmed with the full name of the company (R-017), never with its code
+    r = confirm(rx, "RXD", rid, p)
     assert r["ok"] is True and r["company_state"] == "DELETED", r
     want = {t: before[t] if t != "tfai_audit_event" else snap["tables"][t]["rows"] for t in tables(rx)}
     assert r["cleared_rows"] == want

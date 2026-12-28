@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:company_mark_set",
+ "title": "company_mark_set",
+ "description": "Mark an own company of the platform as the one for development and tests, or take the mark off, in the web app only. The mark changes no right; only the administrator sees it.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "marked": {
+   "type": "boolean"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

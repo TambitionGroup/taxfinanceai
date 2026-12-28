@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:invoice_series_set",
+ "title": "invoice_series_set",
+ "description": "The beginnings of the two series of invoice numbers, for expense and for income; they must differ. A beginning that was used stays. Only a person in the web app sets them.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "income": {
+   "type": "string"
+  },
+  "expense": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

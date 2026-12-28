@@ -59,13 +59,15 @@ def ledger_rows(rows, code=CHQ):
     return out
 
 
-def world(tmp_path_factory, label):
+def world(tmp_path_factory, label, accept=True, lines=True):
     tmp = tmp_path_factory.mktemp(f"wp05-{label}")
     inst = Inst(f"wp05{label}", tmp).install()
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email(f"first-wp05{label}"), "--password-file", str(pw))
-    return inst
+    if lines:
+        inst.accept_lines()
+    return inst.accept_invoices() if accept else inst
 
 
 @pytest.fixture(scope="module")
@@ -252,7 +254,7 @@ def test_the_matching_migration_is_reversible(tmp_path_factory, bootstrapped):
                      "(SELECT description FROM tfai_tool WHERE name = 'match_resolve')")[0]
 
     head = state()
-    assert head[:4] == ("62", True, True, 1) and "Reconciliation items" in head[4]
+    assert head[:4] == ("78", True, True, 1) and "Reconciliation items" in head[4]
     res = t.manage("migrate", "--database", "operator", "banking", "0010_wp05_classify", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state() == ("24", False, False, 0, "Owner: resolve a match difference with reason and evidence (never MATCHED).")

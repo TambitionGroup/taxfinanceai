@@ -2,16 +2,22 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:worklist",
  "title": "worklist",
- "description": "Company home: what needs attention, snapshot age, statement balances with as_of, and the caller's allowed tools.",
+ "description": "Company home: what needs attention, snapshot age, statement balances with as_of, and the caller's allowed tools. With fiscal_year or period_end also the papers of that fiscal year.",
  "x-read-only": true,
  "type": "object",
  "properties": {
   "company_id": {
    "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
   }
  },
  "required": [
   "company_id"
  ],
- "additionalProperties": true
+ "additionalProperties": false
 }

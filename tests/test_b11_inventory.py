@@ -90,6 +90,19 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "ledger_compare",  # WP-06 FU-18 C
     "ledger_change_request", "ledger_change_list",  # WP-06 FU-18 D
     "cpa_adjustment_record", "cpa_adjustment_list",  # WP-06 FU-18 E
+    "chart_account_list", "chart_account_set", "line_confirm_list", "line_confirm", "line_correct", "adjustment_place_set",  # TFAI-DEC-NEXT-002 the ledger
+    "line_answer",  # TFAI-DEC-NEXT-003 what a person says about bank lines
+    "payroll_approve", "timesheet_submit", "timesheet_decide", "wage_outside_set", "cost_item_enter", "cost_item_review",  # TFAI-DEC-NEXT-003 timesheets, pay runs, office and vehicle costs
+    "year_review", "year_review_set",  # TFAI-DEC-NEXT-002 the review of a year
+    "fx_rate_list", "fx_rate_set",  # TFAI-DEC-NEXT-003 the exchange rates
+    "year_import", "year_import_list", "ledger_reading_confirm", "early_row_answer",  # TFAI-DEC-NEXT-003 the import of a year
+    "inbox_check", "inbox_change",  # TFAI-DEC-NEXT-003 changes of the Inbox until the year is closed
+    "settings_fill", "account_number_set", "cra_notice_list", "cra_notice_set", "ai_steps",  # TFAI-DEC-NEXT-003 settings from papers, notices of the CRA, work of the AI
+    "reconcile_year", "reconcile_list", "difference_explain", "difference_propose", "ledger_account_link",  # TFAI-DEC-NEXT-004 the reconciliation of a year
+    "paper_list", "paper_propose", "paper_choose", "paper_make", "cpa_firm_set", "letter_text_set", "tax_compare", "tax_difference_explain",  # TFAI-DEC-NEXT-004 the papers of the CPA and the T2 draft
+    "invoice_review", "invoice_series_set",  # TFAI-DEC-NEXT-003 the review of the invoices and their numbers
+    "cpa_add", "person_list", "person_end", "holder_offer", "holder_accept", "holder_offer_end", "holder_offer_list",  # TFAI-DEC-NEXT-002 the people of a company and its holder
+    "cpa_admit", "cpa_list", "account_suspend", "company_mark_set", "platform_access_set", "platform_access_end", "platform_access_list",  # TFAI-DEC-NEXT-002 the administrator
     "decision_list", "decision_confirm", "decision_decline",  # R1B-REV-012 user-reserved decisions (web confirmation)
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).
@@ -108,6 +121,7 @@ COMMANDS = {"tfai_bootstrap", "tfai_provision_user", "tfai_entitlement", "tfai_a
             "tfai_drill", "tfai_compliance_decide", "tfai_compliance_reopen", "tfai_deployment_record", "tfai_channel_key",
             "tfai_real_data_admit",  # H-2 I-5
             "tfai_phase1_waiver", "tfai_processed_root_init", "tfai_drive_copy",  # DEV-06H P1
+            "tfai_installation",  # TFAI-DEC-NEXT-002: the edition of an installation and its administrator
             "tfai_upgrade_migrate",  # R1a WP-00: release/upgrade.sh (FSD 1.0 FU-14 §17)
             "tfai_settings_render",  # R1a WP-01: the settings rendition Google Doc (OPS-014, FU-28)
             "tfai_bk",  # R1a WP-09a: backup layer administration (FU-7, TFAI-BDR-S3-001)

@@ -1,41 +1,38 @@
-// WP-16 (FU-73 to FU-79): the CPA page of the web application. It shows tax_worksheets of one company and one fiscal year: what is
-// missing, the figures of the T2 draft, what applies, the returns, and the CPA package with its files. The answers are entered on
+// WP-16 (FU-73 to FU-79): the part of the CPA area (one page with papers_view.js) that shows tax_worksheets of one company and one fiscal year: what is
+// missing, the figures of the T2 draft, the returns and instalments, and the CPA package with its files. The answers are entered on
 // the page Registers. K3 decides and calculates; the page only forwards. Nothing is sent to the CRA or to the CPA from here.
 import { escapeHtml as e } from './util.js';
-import { icon, notice, when, words } from './look.js';
-import { data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
+import { icon, notice, poll, when, words } from './look.js';
+import { data, hidden, invoiceRefusal, minor } from './invoice_view.js';
+import { yearFields, yearName, yearOf } from './years.js';
 
-const DATE_RE = /^2[01][0-9]{2}-[01][0-9]-[0-3][0-9]$/;
 const FILE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 export const STATE = { CALCULATED: 'Every answer is there. The draft is worked out.', CPA_CONFIRMATION_REQUIRED: 'Answers are missing. The tax is worked out once they are there.', UNSUPPORTED: 'The tax of this year is not worked out here. The CPA does it.' };
 const YEAR = { OPEN: 'Open', INTAKE_COMPLETE: 'Documents complete', RECONCILED: 'Reconciled', CPA_PACKAGE_READY: 'Ready for the CPA', FINALIZED: 'Finished: the return is filed' };
-const TB = { OK: 'Debits and credits agree', NO_TRIAL_BALANCE: 'No trial balance of the last day of the fiscal year', TB_OTHER_DAY: 'The trial balance is of another day', TB_UNEQUAL: 'Debits and credits differ' };
+export const TB = { OK: 'Debits and credits agree', NO_TRIAL_BALANCE: 'No trial balance of the last day of the fiscal year', TB_OTHER_DAY: 'The trial balance is of another day', YEAR_RUNNING: 'The fiscal year has not ended, its books still change', OPENING_OPEN: 'The balance of an account at the start of the year is not known', TB_UNEQUAL: 'Debits and credits differ', ADJUSTMENT_UNCLEAR: 'It is not certain whether the ledger already holds an entry of the CPA' };
 const APPLIES = { APPLICABLE: 'Applies', NOT_APPLICABLE: 'Does not apply', UNCERTAIN: 'Not certain yet', YES: 'Applies', NO: 'Does not apply' };
 const REQUIRED = { YES: 'Instalments are required', NO: 'No instalments', UNKNOWN: 'Not known yet' };
 const RETURN = { T2: 'T2, corporate income tax', GST_HST: 'GST/HST return', T4: 'T4, salaries', T4A: 'T4A, fees for services', T4A_NR: 'T4A-NR, fees to non-residents', T5: 'T5, dividends', NR4: 'NR4, dividends to non-residents' };
 const OUTCOME = { NOT_NEEDED: 'Not needed', PREPARED: 'Prepared', FILED_BY_CPA: 'Filed by the CPA', ACCEPTED: 'Accepted', REJECTED: 'Rejected', AMENDED: 'Amended', RECORDED_AS_FILED: 'Recorded as filed on the page GST/HST' };
-const COMPARE = { EQUAL: 'Equal', ROUNDING: 'Equal, rounded', DIFFERENT: 'Different', NOT_FILED: 'Not on the return', NOT_CALCULATED: 'Not worked out here' };
-const BASIS = { FILED: 'Filed', ASSESSED: 'Assessed' };
-const FORM = { GIFI: 'GIFI code', T2: 'T2', S1: 'Schedule 1', S5: 'Schedule 5', S8: 'Schedule 8' };
 export const STAGE = { COLLECT: 'The papers are being written', INDEX: 'The index is being written', ZIP: 'The ZIP files are being written', DONE: 'Finished', FAILED: 'Not finished' };
 const TYPE = { PACKAGE: 'CPA package', ARCHIVE: 'Archive of the year' };
 const PAPER = { WRITTEN: 'Written', SUPERSEDED: 'Written', REQUESTED: 'Being written', FAILED: 'Failed', LEFT_OUT: 'Left out' };
 export const BLOCKED = { 'E-OUTPUT-NO-AGENT': 'No automation agent is bound to this company, so nothing can be written to Google Drive.', 'E-OUTPUT-NO-FOLDERS': 'The folders of the company in Google Drive are not known yet. Run the Inbox once.',
   'E-OUTPUT-LAYOUT': 'The folders of the company in Google Drive have another layout.' };
-const CODES = { 'E-PACKAGE-YEAR': 'only a finished year goes to the archive', 'E-PACKAGE-EMPTY': 'there is nothing to archive for this year yet: prepare the CPA package first', 'E-PACKAGE-TYPE': 'this is not right', 'E-OUTPUT-YEAR': 'the settings have no such fiscal year',
+const CODES = { 'E-PACKAGE-YEAR': 'only a closed year goes to the archive', 'E-PACKAGE-EMPTY': 'there is nothing to archive for this year yet: prepare the CPA package first', 'E-PACKAGE-TYPE': 'this is not right', 'E-OUTPUT-YEAR': 'the settings have no such fiscal year',
   'E-PACKAGE-FILE': 'a file of the package was changed or taken away in Google Drive; put its earlier content back in Google Drive, from the versions of the file or from the trash, then order again; the papers of the CPA package itself are also written anew when you prepare the package again', 'E-OUTPUT-CHECKSUM': 'a file arrived in Google Drive with other content; order it again' };
 export function cpaRefusal(r) {
   const c = CODES[r?.code];
   return c ? `${c}` : invoiceRefusal(r);
 }
 // every fixed text the page chooses by a code, for the test of the Chinese page
-export const cpaLabels = () => [STATE, YEAR, TB, APPLIES, REQUIRED, RETURN, OUTCOME, COMPARE, BASIS, FORM, STAGE, TYPE, PAPER, BLOCKED, CODES].flatMap((x) => Object.values(x));
+export const cpaLabels = () => [STATE, YEAR, TB, APPLIES, REQUIRED, RETURN, OUTCOME, STAGE, TYPE, PAPER, BLOCKED, CODES].flatMap((x) => Object.values(x));
 
 const table = (heads, rows) => `<table${heads.length > 4 ? ' class="wide"' : ''}><tr>${heads.map((h) => (h.startsWith('#') ? `<th class="num">${e(h.slice(1))}</th>` : `<th>${e(h)}</th>`)).join('')}</tr>${rows.join('')}</table>`;
 const td = (x) => `<td>${x}</td>`;
 const num = (n) => `<td class="num">${minor(n)}</td>`;
 const says = (x) => `<span>${e(x)}</span>`;
-const register = (ctx, more, label) => `<a class="button quiet" href="/app/c/${ctx.id}/registers?year=${ctx.fy}${more}">${icon('link')}${e(label)}</a>`;
+const register = (ctx, more, label) => `<a class="button quiet" href="/app/c/${ctx.id}/registers${more.replace(/^&/, '?')}">${icon('link')}${e(label)}</a>`;
 
 // the name of an open point is data (an account, an asset, a person), but for these codes it is a text of ours
 const OURS = /^(BALANCE_|LOSS_ABOVE|CCA_OPENING$|CCA_OPENING_ESTIMATE|CCA_CLAIM|CLASS_FOR_CPA|DAYS_OUTSIDE|INSTALMENT_TAX)/;
@@ -56,7 +53,7 @@ function missingHtml(ctx, st) {
   const need = [...(st.missing ?? []), ...(st.unsupported ?? [])];
   const list = st.questions ?? [];
   const row = (p) => `<tr>${td(says(p.says ?? words(p.code)))}${td([p.name ? (OURS.test(p.code) ? says : data)(p.name) : '', p.amount === undefined ? '' : minor(p.amount), p.day ? e(p.day) : ''].filter(Boolean).join(', '))}${td(where(ctx, p))}</tr>`;
-  return `<section class="panel"><h2>What is missing</h2><p>${says(STATE[st.state] ?? words(st.state))}</p>${need.length ? table(['Question', 'Details', ''], need.map(row)) : ''}`
+  return `<section class="panel"><h2 id="missing">What is missing</h2><p>${says(STATE[st.state] ?? words(st.state))}</p>${need.length ? table(['Question', 'Details', ''], need.map(row)) : ''}`
     + (list.length ? `<details${list.length <= 8 ? ' open' : ''}><summary>Open points (${list.length})</summary>${table(['What', 'Details', ''], list.map(row))}</details>` : '<p>No open point.</p>') + '</section>';
 }
 
@@ -77,8 +74,8 @@ function packageHtml(ctx, st) {
   const older = list.filter((k) => !last.includes(k));
   return `<section class="panel"><h2 id="package">Package for the CPA</h2>${st.blocked ? notice(BLOCKED[st.blocked] ?? words(st.blocked), 'warn') : ''}<p>All papers of the year with an index and ZIP files, written to 40-CPA-Worksheets in the company folder in Google Drive. You give it to the CPA; this system never sends anything.</p>`
     + `${last.map(one).join('')}${older.length ? `<details><summary>Earlier ones (${older.length})</summary>${older.map((k) => one(k, 1)).join('')}</details>` : ''}`
-    + (running ? '<p>The files appear within about half an hour. Load the page again to see them.</p>' : `<div class="row">${ctx.form('package', 'Prepare the CPA package', 'play')}${st.year_state === 'FINALIZED' ? ctx.form('archive', 'Archive this year', 'save', true) : ''}</div>`)
-    + (st.year_state === 'FINALIZED' ? '' : '<p>The archive of the year opens when the year is finished on the page Settings.</p>') + '</section>';
+    + (running ? `<p>The files appear within about half an hour. This page updates by itself.</p>${poll(`/app/c/${ctx.id}/cpa`)}` : `<div class="row">${ctx.form('package', 'Prepare the CPA package', 'play')}${st.year_state === 'FINALIZED' ? ctx.form('archive', 'Archive this year', 'save', true) : ''}</div>`)
+    + (st.year_state === 'FINALIZED' ? '' : '<p>The archive of the year opens when the year is closed.</p>') + '</section>';
 }
 
 const line = (x) => `<tr><td translate="no">${e(x.code)}</td>${td(x.form === 'S1' && ['296', '396'].includes(x.code) ? data(x.label) : says(x.label))}${num(x.amount)}${td(says(x.rule))}</tr>`;
@@ -106,47 +103,25 @@ function returnsHtml(ctx, st) {
   return `<h2 id="returns">Returns of the year</h2>${table(['Return', 'Period', 'State', 'Due', 'Outcome', ''], rows)}<p>The CPA or you hand the returns in; this system never does.</p>`;
 }
 
-function schedulesHtml(st) {
-  const all = st.applies ?? [];
-  const row = (s) => `<tr><td translate="no">${e(s.schedule)}</td>${td(says(s.title))}${td(says(APPLIES[s.state] ?? words(s.state)))}${td(says(s.why))}</tr>`;
-  const heads = ['Schedule', 'What it is', 'State', 'Why'];
-  const not = all.filter((s) => s.state === 'NOT_APPLICABLE');
-  return `<h2 id="schedules">Schedules of the T2</h2>${table(heads, all.filter((s) => s.state !== 'NOT_APPLICABLE').map(row))}${not.length ? `<details><summary>Schedules that do not apply (${not.length})</summary>${table(heads, not.map(row))}</details>` : ''}`;
-}
-
-const TOTALS = new Set(['2599', '3499', '3600', '3620', '3849', '8299', '9368', '9999']);  // the GIFI lines with a label of ours; the others have the name of the account
-export function comparedHtml(ctx, st) {
-  const list = st.compared ?? [];
-  const same = list.filter((c) => c.state === 'EQUAL' || c.state === 'ROUNDING');
-  const none = list.filter((c) => c.state === 'NOT_FILED');
-  const off = list.filter((c) => !same.includes(c) && !none.includes(c));
-  const more = (label, x) => (x.length ? `<details><summary>${label} (${x.length})</summary>${table(heads, x.map(row))}</details>` : '');
-  const row = (c) => `<tr>${td(says(BASIS[c.basis]))}${td(`${says(FORM[c.form] ?? words(c.form))} <span translate="no">${e(c.code)}</span>`)}${td((c.form === 'GIFI' && !TOTALS.has(c.code)) || (c.form === 'S1' && ['296', '396'].includes(c.code)) ? data(c.label) : says(c.label))}${num(c.stated)}${num(c.calculated)}${num(c.difference)}${td(says(COMPARE[c.state] ?? words(c.state)))}</tr>`;
-  const heads = ['Which return', 'Line', 'What it is', '#On the return', '#Worked out here', '#Differs by', 'State'];
-  return `<h2 id="compared">Comparison with the return</h2>${list.length ? (off.length ? table(heads, off.map(row)) : '<p>No line differs.</p>') + more('Lines that agree', same) + more('Lines worked out here that are not entered from the return', none) : '<p>No line of a filed or assessed return is entered.</p>'}`
-    + `<p>${register(ctx, '&new=TAX_LINE#form', 'Enter a line of the return')}</p>`;
-}
-
-export function cpaHtml(st, csrf, cid) {
+// The CPA area (next version, design section 5) is one page; this gives its parts for one year that come from tax_worksheets, and
+// papers_view.js puts them together with the others. y: the fiscal year of the page
+export function cpaHtml(st, csrf, cid, y) {
   if (!st.ok) return { status: 409, body: `<p>${e(cpaRefusal(st))}</p>` };
   const id = e(cid);
-  if (!(st.years ?? []).length) return { status: 200, body: `<section class="panel"><p>The settings have no fiscal year yet. <a href="/app/c/${id}/settings">Look at the settings</a></p></section>` };
-  const end = String(st.period_end);
-  const ctx = { id, fy: Number(st.fiscal_year), form: (action, label, ic = 'save', quiet = false) => `<form method="post" action="/app/cpa/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('period_end', end)}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
-  const nav = `<p class="row">${[...st.years].reverse().map((y) => (y.period_end === end ? `<strong>Fiscal year to ${e(end)}</strong>` : `<a class="button quiet" translate="no" href="/app/c/${id}/cpa?end=${e(y.period_end)}">${e(y.period_end)}</a>`)).join('')}</p>`;
-  return { status: 200, body: `${nav}<p><strong>Draft for the CPA. Nothing is filed.</strong> <span>Year status</span>: ${says(YEAR[st.year_state] ?? words(st.year_state))}</p>${missingHtml(ctx, st)}${packageHtml(ctx, st)}${figuresHtml(st)}${returnsHtml(ctx, st)}${instalmentsHtml(ctx, st)}${schedulesHtml(st)}${comparedHtml(ctx, st)}` };
+  if (!(st.years ?? []).length || !y) return { status: 200, body: `<section class="panel"><p>The settings have no fiscal year yet. <a href="/app/c/${id}/settings">Look at the settings</a></p></section>` };
+  const ctx = { id, form: (action, label, ic = 'save', quiet = false) => `<form method="post" action="/app/cpa/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${yearFields(y)}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
+  return {
+    status: 200,
+    state: says(YEAR[st.year_state] ?? words(st.year_state)), missing: missingHtml(ctx, st), pack: packageHtml(ctx, st), figures: `${figuresHtml(st)}${returnsHtml(ctx, st)}${instalmentsHtml(ctx, st)}`,
+  };
 }
-
-// what the page asks for, from its address: the last day of the fiscal year
-const yearOf = (end) => (DATE_RE.test(end ?? '') ? { fiscal_year: Number(end.slice(0, 4)), period_end: end } : {});
-export const cpaQuery = (url) => yearOf(url.searchParams.get('end'));
 
 // One form of the page. deps: { call(tool, input) } -> { view, text, ok }
 const ACTIONS = { package: 'PACKAGE', archive: 'ARCHIVE' };
 export async function cpaPost(action, form, cid, { call }) {
   if (!Object.hasOwn(ACTIONS, action)) return null;
-  const year = yearOf(get(form, 'period_end'));
-  const view = year.period_end ? `?end=${year.period_end}#package` : '?end=';
+  const year = yearOf(form);
+  const view = '#package';
   const r = year.period_end ? await call('cpa_package', { company_id: cid, ...year, type: ACTIONS[action] }) : { code: 'E-OUTPUT-YEAR' };
   if (!r.ok) return { view, ok: false, text: `Not done: ${cpaRefusal(r)}.` };
   if (r.running) return { view, ok: true, text: 'It is being written already.' };

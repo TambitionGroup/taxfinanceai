@@ -14,7 +14,10 @@ import { taskLabels, taskRefusal } from '../src/task_view.js';
 import { logLabels } from '../src/log_view.js';
 import { calendarLabels, calendarRefusal } from '../src/calendar_view.js';
 import { invoiceLabels, invoiceRefusal } from '../src/invoice_view.js';
+import { ratesLabels, ratesRefusal } from '../src/rates_view.js';
 import { payrollLabels, payrollRefusal } from '../src/payroll_view.js';
+import { ledgerLabels } from '../src/ledger_view.js';
+import { recLabels } from '../src/rec_view.js';
 import { settingsCheck } from '../src/settings_check.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { untranslated } from './chinese.mjs';
@@ -107,6 +110,12 @@ test('every label and every refusal of the Payroll pages has its Chinese, with i
   assert.equal(t('124th edition, effective January 1, 2027: not confirmed'), '第 124 版，2027 年 1 月 1 日生效：未确认');
 });
 
+test('every label and every refusal of the page of the exchange rates has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual(ratesLabels().filter((x) => t(x) === null), []);
+  for (const r of [{ code: 'E-INPUT', field: 'rate' }, { code: 'E-INPUT-TEXT', field: 'source' }, { code: 'E-NOT-FOUND', field: 'day' }, { code: 'E-YEAR-LOCKED' }]) assert.ok(t(`Not done: ${ratesRefusal(r)}.`), r.code);
+});
+
 test('every label and every refusal of the Invoices page has its Chinese', () => {
   const t = makeTranslator(ZH);
   assert.deepEqual(invoiceLabels().filter((x) => t(x) === null), []);
@@ -114,6 +123,11 @@ test('every label and every refusal of the Invoices page has its Chinese', () =>
     const zh = t(`Not done: ${invoiceRefusal(r)}.`);
     assert.ok(zh && !/[a-z]{3}/.test(zh), `${invoiceRefusal(r)} -> ${zh}`);
   }
+});
+
+test('every label of the page Ledger and reports has its Chinese', () => {
+  const t = makeTranslator(ZH);
+  assert.deepEqual([...ledgerLabels(), ...recLabels()].filter((x) => t(x) === null), []);
 });
 
 test('every label and every refusal of the page Office and vehicle has its Chinese', () => {
