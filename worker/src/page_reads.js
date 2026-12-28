@@ -32,6 +32,7 @@ const OF = {
   status: () => [R('settings', 'settings_get'), R('log', 'log_list', { limit: 100 }), R('backups', 'backup_status')],
   clients: () => [R('clients', 'client_list')],
   device: () => [],
+  admin: () => [R('platform', 'platform_settings'), R('cpas', 'cpa_list'), R('access', 'platform_access_list')],
   proposal: (url, id) => [R('proposal', 'proposal_get', { proposal_id: id })],
   settings: () => [R('settings', 'settings_get'), R('fill', 'settings_fill'), R('skills', 'skill_list'), R('templates', 'workpaper_template_list')],
   reset: () => [R('reset', 'reset_status')],

@@ -90,7 +90,7 @@ test('the frame has both language buttons, each in its own language, and one lan
 test('every label of every view has its Chinese', async () => {
   const t = makeTranslator(ZH);
   let n = 0;
-  for (const f of readdirSync(new URL('../src/', import.meta.url)).filter((x) => /^(web|look|.*_view)\.js$/.test(x))) {
+  for (const f of readdirSync(new URL('../src/', import.meta.url)).filter((x) => /^(web|look|lang|.*_view)\.js$/.test(x))) {
     for (const [name, of] of Object.entries(await import(`../src/${f}`)).filter(([k]) => k.endsWith('Labels'))) {
       assert.deepEqual(of().filter((x) => typeof x === 'string' && t(x) === null), [], `${f} ${name}`);
       n += 1;

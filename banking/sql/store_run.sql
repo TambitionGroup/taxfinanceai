@@ -82,7 +82,7 @@ CREATE FUNCTION public.tfai_storage_limit_mb(p_user bigint) RETURNS integer LANG
 $fn$;
 
 -- the administrator --------------------------------------------------------------------------------------------------------------------------------
-CREATE FUNCTION public.tfai_platform_settings_get_do(p_user bigint) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_platform_settings_get_do(p_user bigint) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE s public.tfai_platform_setting;
 BEGIN
   PERFORM public.tfai_call_guard(NULL, p_user);
@@ -281,7 +281,7 @@ BEGIN
   IF (public.tfai_store_drive('FILES')).id IS NULL THEN PERFORM public.tfai_refuse('E-STORE-ENDED', '{"field": "file_id"}'); END IF;
   DELETE FROM public.tfai_store_ticket t WHERE t.made_at < public.tfai_clock() - interval '1 hour';
   v_ticket := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
-  INSERT INTO public.tfai_store_ticket (ticket_sha256, company_id, file_id, made_at) VALUES (encode(sha256(convert_to(v_ticket, 'UTF8')), 'hex'), p_company, f.id, public.tfai_clock());
+  INSERT INTO public.tfai_store_ticket (ticket_sha256, of_company, file_id, made_at) VALUES (encode(sha256(convert_to(v_ticket, 'UTF8')), 'hex'), p_company, f.id, public.tfai_clock());
   -- the opening of a paper of a client by the CPA is part of the record, once an hour for each file
   IF public.tfai_lead_role(p_company) = 'CPA' AND NOT public.tfai_is_client(p_user) AND f.role <> 'RESULT'
      AND NOT EXISTS (SELECT 1 FROM public.tfai_audit_event e WHERE e.company_id = p_company AND e.actor_user_id = p_user AND e.action = 'FILE_OPENED' AND e.subject_ref = 'file:' || f.id AND e.at > clock_timestamp() - interval '1 hour') THEN
@@ -458,7 +458,7 @@ END
 $fn$;
 -- the same file as the server sees it in Google Drive: size, fingerprints, version, in the right folder, not in the trash
 CREATE FUNCTION public.tfai_store_meta_fault(f public.tfai_store_file, m jsonb) RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT CASE WHEN jsonb_typeof(m) IS DISTINCT FROM 'object' OR m ->> 'drive_id' IS DISTINCT FROM f.drive_id THEN 'E-STORE-NOT-THERE'
+  SELECT CASE WHEN jsonb_typeof(m) IS DISTINCT FROM 'object' OR f.drive_id IS NULL OR m ->> 'drive_id' IS DISTINCT FROM f.drive_id THEN 'E-STORE-NOT-THERE'
               WHEN m -> 'trashed' IS DISTINCT FROM 'false'::jsonb THEN 'E-STORE-TRASHED'
               WHEN coalesce(m ->> 'size', '') !~ '^[1-9][0-9]{0,8}$' OR coalesce(m ->> 'sha256', '') !~ '^[0-9a-f]{64}$' OR coalesce(m ->> 'md5', '') !~ '^[0-9a-f]{32}$' OR coalesce(m ->> 'revision', '') !~ '^[A-Za-z0-9_:.-]{1,200}$' THEN 'E-STORE-META'
               WHEN m ->> 'parent' IS DISTINCT FROM (SELECT d.drive_id FROM public.tfai_store_folder d WHERE d.company_id = f.company_id AND d.path = f.path) THEN 'E-STORE-PLACE' END
@@ -559,7 +559,7 @@ BEGIN
   ELSIF p_step = 'TICKET' THEN
     UPDATE public.tfai_store_ticket SET used_at = v_now WHERE ticket_sha256 = p ->> 'ticket_sha256' AND used_at IS NULL AND made_at > v_now - interval '1 minute' RETURNING * INTO t;
     IF NOT FOUND THEN RETURN '{"ok": true, "result": null}'; END IF;
-    SELECT * INTO f FROM public.tfai_store_file s WHERE s.company_id = t.company_id AND s.id = t.file_id AND s.state = 'READY' AND s.missing_at IS NULL;
+    SELECT * INTO f FROM public.tfai_store_file s WHERE s.company_id = t.of_company AND s.id = t.file_id AND s.state = 'READY' AND s.missing_at IS NULL;
     RETURN jsonb_build_object('ok', true, 'result', CASE WHEN f.id IS NOT NULL THEN public.tfai_store_file_json(f) END);
   ELSIF p_step = 'FILES' THEN  -- the files that a paper is put together from
     RETURN jsonb_build_object('ok', true, 'result', (SELECT coalesce(jsonb_agg(public.tfai_store_file_json(s)), '[]'::jsonb) FROM public.tfai_store_file s WHERE s.company_id = v_cid AND s.state = 'READY' AND s.missing_at IS NULL AND p -> 'file_ids' ? s.id));

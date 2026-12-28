@@ -35,7 +35,7 @@
   "drive.google.com": "The Processed copy of a document in the signed-in user's own Google Drive: framed (Drive's preview) by the WP-03 Confirmation page and by the Home page for a reading that waits (OD-110), and linked by the Confirmation and Trace pages, loaded by the user's browser; the Worker never fetches it",
   "oauth2.googleapis.com": "Google token endpoint",
   "script.google.com": "The automation agent's own Google Apps Script web app (https://script.google.com/macros/s/<id>/exec), registered by the agent; the Worker POSTs only the signed wake-up of an intake request to it (WP-02, FU-2 step 1)",
-  "www.googleapis.com": "Google Drive API for the Owner's own Drive: the Owner-run Operator commands, and the K4 agent's Drive v3 export of a Google Doc or Sheet (files.export, with the script's own OAuth token; WP-02 FU-25 (3) N3). The Worker never calls it",
+  "www.googleapis.com": "Google Drive API: for the Owner's own Drive the Owner-run Operator commands and the K4 agent's Drive v3 export of a Google Doc or Sheet (files.export, with the script's own OAuth token; WP-02 FU-25 (3) N3); for the platform's own Drive the Worker (TFAI-DEC-NEXT-006, worker/src/drive.js), with the scope drive.file, so that only files made by this program are reached",
   "fcm.googleapis.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Chrome, Edge on Android, Samsung Internet)",
   "jmt17.google.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Chrome, second address)",
   "updates.push.services.mozilla.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Firefox)",
@@ -1573,6 +1573,49 @@
   "/app/notices/set": {
    "effect": "DECISION",
    "note": "cra_notice_set: a person confirms or corrects what a letter of the CRA says, or marks it as settled"
+  },
+  "/app/assets/upload.js": {
+   "effect": "READ",
+   "note": "Step 6 (TFAI-DEC-NEXT-006): static browser script of the box that takes files: checks type and size, computes the fingerprint, sends each file and shows its state (no company data)"
+  },
+  "/app/c/{}/file/{}": {
+   "effect": "EXPORT_TO_USER",
+   "hosts": [
+    "www.googleapis.com",
+    "oauth2.googleapis.com"
+   ],
+   "note": "Step 6 (R-213): one file of a company in the platform's Drive for the person who may see it: file_open gives a ticket for one minute, the Worker uses it at once, compares the fingerprint and passes the bytes on without keeping them; no address of the Drive reaches the browser"
+  },
+  "/app/upload/{}": {
+   "effect": "RECORD",
+   "hosts": [
+    "www.googleapis.com",
+    "oauth2.googleapis.com"
+   ],
+   "note": "Step 6 (R-212, R-222): the three steps of the box that takes files: begin (upload_begin, then an upload address for exactly this file), send (the second way, through the Worker, nothing is kept) and finish (upload_finish, then size and fingerprint as Google reports them)"
+  },
+  "/app/admin": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-006: the page Administration, for the administrator of the platform only (others: not found); accounts, limits and the state of the storage, no figure of a company"
+  },
+  "/app/admin/{}": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: its forms (settings, limit, admission and suspension of a CPA, end of a connection); one Origin and CSRF check; K3 checks the administrator again"
+  },
+  "/app/drive/connect": {
+   "effect": "AUTHENTICATION",
+   "hosts": [
+    "accounts.google.com"
+   ],
+   "note": "TFAI-DEC-NEXT-006: the administrator goes to Google to give the permission drive.file for the platform's storage or for the encrypted copies"
+  },
+  "/app/drive/callback": {
+   "effect": "AUTHENTICATION",
+   "hosts": [
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+   ],
+   "note": "TFAI-DEC-NEXT-006: Google comes back; state, nonce, PKCE and the same browser are checked once; the permission is kept encrypted only"
   }
  },
  "harness_routes": {
@@ -1828,7 +1871,7 @@
   }
  },
  "egress": {
-  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data). Owner order of 2026-12-25 (TFAI-DEC-R1C-001) adds the push services of the browser makers for notifications: three origins, and worker_suffixes (EGRESS_SUFFIXES) for the two makers whose server names change; only an address on this list is stored or contacted. Next version, step 4 (TFAI-NVR-002 OD-160) adds https://www.bankofcanada.ca: published daily exchange rates, read only; currencies and days are the only content of the request.",
+  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data). Owner order of 2026-12-25 (TFAI-DEC-R1C-001) adds the push services of the browser makers for notifications: three origins, and worker_suffixes (EGRESS_SUFFIXES) for the two makers whose server names change; only an address on this list is stored or contacted. Next version, step 4 (TFAI-NVR-002 OD-160) adds https://www.bankofcanada.ca: published daily exchange rates, read only; currencies and days are the only content of the request. Next version, step 6 (TFAI-DEC-NEXT-006, OD-168) adds https://www.googleapis.com: the platform's own Google Drive, with a permission that reaches only files this program made (worker/src/drive.js, worker/src/store.js); without a connected Drive nothing is sent.",
   "worker_origins": [
    "https://oauth2.googleapis.com",
    "https://script.google.com",
@@ -1836,7 +1879,8 @@
    "https://fcm.googleapis.com",
    "https://jmt17.google.com",
    "https://updates.push.services.mozilla.com",
-   "https://www.bankofcanada.ca"
+   "https://www.bankofcanada.ca",
+   "https://www.googleapis.com"
   ],
   "worker_suffixes": [
    ".notify.windows.com",
@@ -1857,6 +1901,7 @@
     "./push.js: PUSH_SECRET, pushKey, sendPush",
     "./rates.js: fetchRates",
     "./sin.js: sealer",
+    "./store.js: platformStore, sealPermission",
     "./todoist.js: TODOIST_SECRET, calendarJob",
     "./util.js: escapeHtml",
     "./web.js: handleWeb, pageLang",
@@ -1872,15 +1917,15 @@
     "email": 1,
     "export": 3,
     "fetch": 7,
-    "fetchImpl": 7,
+    "fetchImpl": 8,
     "guardedFetch": 2,
-    "import": 15,
+    "import": 16,
     "pathname": 5,
-    "query": 9,
+    "query": 10,
     "redirect": 5,
     "scheduled": 1,
     "searchParams": 2,
-    "waitUntil": 6
+    "waitUntil": 8
    },
    "outbound": [],
    "path_reads": [
@@ -1948,6 +1993,7 @@
     "./intake.js: INTAKE_STATEMENT, INTAKE_TOOLS",
     "./push.js: PUSH_SECRET",
     "./reminder.js: reminder",
+    "./seal.js: STORE_SECRET",
     "./sin.js: SIN_SECRET, openSins",
     "./todoist.js: TODOIST_SECRET",
     "@neondatabase/serverless: neon"
@@ -1959,7 +2005,7 @@
    "names": {
     "admitDatabase": 2,
     "export": 8,
-    "import": 8,
+    "import": 9,
     "neon": 2,
     "pathname": 1,
     "query": 5
@@ -2109,16 +2155,14 @@
    "imports": [
     "./invoice_view.js: data, hidden, invoiceRefusal, minor",
     "./look.js: icon, notice, poll, when, words",
-    "./util.js: escapeHtml, e",
+    "./util.js: escapeHtml, e, fileUrl",
     "./years.js: yearFields, yearName, yearOf"
    ],
    "literals": [
     "`/app/c/`",
     "`/cpa`",
     "`/registers`",
-    "`/settings\">Look at the settings</a></p></section>`",
-    "`/view\" target=\"_blank\" rel=\"noopener noreferrer\">`",
-    "`<a translate=\"no\" href=\"https://drive.google.com/file/d/`"
+    "`/settings\">Look at the settings</a></p></section>`"
    ],
    "names": {
     "export": 8,
@@ -2242,6 +2286,7 @@
     "'https://script.google.com'",
     "'https://updates.push.services.mozilla.com'",
     "'https://www.bankofcanada.ca'",
+    "'https://www.googleapis.com'",
     "/^https:\\/\\/[a-z0-9-]+(\\.[a-z0-9-]+)+$/",
     "`https://`"
    ],
@@ -2286,7 +2331,8 @@
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
     "./reason_view.js: changedLines, filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml",
-    "./util.js: UUID_RE, escapeHtml, e"
+    "./upload_view.js: UPLOAD_CSP, storeNotice, uploadHtml",
+    "./util.js: UUID_RE, escapeHtml, e, fileUrl"
    ],
    "literals": [
     "'/'",
@@ -2308,13 +2354,11 @@
     "`/inbox`",
     "`/inbox`",
     "`/processed\">`",
-    "`/processed`",
-    "`<a href=\"https://drive.google.com/open?id=`",
-    "`<a translate=\"no\" href=\"https://drive.google.com/open?id=`"
+    "`/processed`"
    ],
    "names": {
     "export": 12,
-    "import": 5,
+    "import": 6,
     "process": 2,
     "query": 7,
     "searchParams": 2
@@ -2537,7 +2581,7 @@
   "invoice_view.js": {
    "imports": [
     "./look.js: icon, unknown, when, words",
-    "./util.js: UUID_RE, escapeHtml, e",
+    "./util.js: UUID_RE, escapeHtml, e, fileUrl",
     "./years.js: yearFields, yearOf"
    ],
    "literals": [
@@ -2545,8 +2589,7 @@
     "`/confirm/`",
     "`/confirm/`",
     "`/costs\">Answer it on the page Office and vehicle</a></p>`",
-    "`/invoices?side=`",
-    "`<a href=\"https://drive.google.com/open?id=`"
+    "`/invoices?side=`"
    ],
    "names": {
     "export": 24,
@@ -2576,7 +2619,7 @@
     "/^<(\\/?)([a-z][a-z0-9]*)/"
    ],
    "names": {
-    "export": 6,
+    "export": 7,
     "import": 2
    },
    "outbound": [],
@@ -2633,6 +2676,7 @@
     "'/app/'",
     "'/app/'",
     "'/app/'",
+    "'/app/admin'",
     "'/app/device'",
     "'/app/status'",
     "/<\\/table>/",
@@ -2652,7 +2696,7 @@
    ],
    "names": {
     "addEventListener": 5,
-    "export": 20,
+    "export": 21,
     "fetch": 1,
     "import": 7,
     "pathname": 2
@@ -2948,16 +2992,14 @@
     "./field_check.js: makeFieldCheck",
     "./field_rules.js: FIELD_RULES",
     "./look.js: SCRIPT_HEAD, icon, money, unknown, when, words",
-    "./util.js: escapeHtml, e, UUID_RE"
+    "./util.js: escapeHtml, e, UUID_RE, fileUrl"
    ],
    "literals": [
-    "'https://drive.google.com'",
-    "`/`",
+    "''self' https://drive.google.com'",
     "`/`",
     "`/confirm\">All readings</a></p>`",
     "`/confirm/`",
     "`/cpa#papers\">All workpapers</a></p>`",
-    "`/file/d/`",
     "`/trace/`",
     "`/wp/`",
     "`/wp/`"
@@ -3007,6 +3049,7 @@
     "'/app/signout'",
     "'/app/todo/answer'",
     "'/app/trace/attest'",
+    "'/app/upload/begin'",
     "/<form\\b[^>]*>[^]*?<\\/form>/",
     "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/",
     "`/app/cpa/`"
@@ -3196,16 +3239,23 @@
    "imports": [],
    "literals": [
     "'/'",
-    "/\\//"
+    "/<iframe src=\"\\/app\\/c\\/-\\/file\\/[^>]*>/",
+    "/\\//",
+    "`/`",
+    "`/app/c/-/file/`",
+    "`/file/`",
+    "`https://drive.google.com/file/d/`",
+    "`https://drive.google.com/open?id=`"
    ],
    "names": {
-    "export": 7
+    "export": 9
    },
    "outbound": [],
    "path_reads": []
   },
   "web.js": {
    "imports": [
+    "./admin_view.js: adminHtml, adminPost, driveBegin, driveFinish, driveReturn",
     "./areas_view.js: areasHtml",
     "./ask.js: CHIPS, answer",
     "./bookkeeping_view.js: bookkeepingHtml, bookkeepingQuery, linesPost",
@@ -3228,10 +3278,10 @@
     "./intake.js: wakeRequestOf",
     "./invoice_review_view.js: reviewHtml, reviewPost, reviewQuery",
     "./invoice_view.js: invoicePost, invoiceQuery, invoicesHtml",
-    "./lang.js: LANGS, formsScript, langOf, localize",
+    "./lang.js: LANGS, formsScript, langOf, localize, textIn",
     "./ledger_view.js: ledgerHtml, ledgerPost",
     "./log_view.js: logHtml",
-    "./look.js: LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, supportLink, unknown, words",
+    "./look.js: LOOKS, frame, icon, lookAsset, lookOf, onward, pageScript, money, notice, supportLink, unknown, words",
     "./mark_view.js: marksHtml, marksQuery",
     "./notice_view.js: noticePost, noticesHtml",
     "./page_reads.js: pageAnswer, pageRequest, waitingOf",
@@ -3247,7 +3297,8 @@
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
     "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
-    "./util.js: escapeHtml, randomToken, sha256Hex, UUID_RE",
+    "./upload_view.js: storeNotice, uploadPost, uploadScript",
+    "./util.js: escapeHtml, randomToken, sha256Hex, storedFiles, UUID_RE",
     "./years.js: YEAR_NAME, keepYear, keptYears, yearOfUrl"
    ],
    "literals": [
@@ -3260,9 +3311,16 @@
     "'/app/'",
     "'/app/'",
     "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/'",
+    "'/app/admin'",
+    "'/app/admin'",
+    "'/app/admin'",
     "'/app/callback'",
     "'/app/callback'",
     "'/app/clients'",
+    "'/app/drive/callback'",
     "'https://docs.google.com'",
     "/^\\/app\\/[a-z0-9/-]*(\\?[a-z_]+=[A-Za-z0-9%._~+-]*(&[a-z_]+=[A-Za-z0-9%._~+-]*)*)?$/",
     "/^\\/app\\/c\\/([0-9a-f-]{36})\\//",
@@ -3279,17 +3337,19 @@
    ],
    "names": {
     "email": 4,
-    "export": 6,
-    "fetchImpl": 2,
-    "import": 43,
+    "export": 7,
+    "fetchImpl": 3,
+    "import": 45,
     "pathname": 2,
-    "searchParams": 9,
+    "searchParams": 10,
     "trace": 2
    },
    "outbound": [],
    "path_reads": [
     "'base-uri 'none'' ; function viewOf ( path ) { if",
+    ") && ( viewOf ( path ) || path",
     ") ) : show ( path , { text",
+    ") ; const wanted = path + url .",
     ". test ( u . pathname ) && !",
     "409 ) => show ( path , { text",
     "; const done = ( path , text )",
@@ -3299,8 +3359,10 @@
     "const own = deviceAsset ( path , /^zh/ .",
     "const show = async ( path , note =",
     "const v = viewOf ( path ) ; if",
+    "r ) return show ( path ) ; return",
     "withCookies ( await show ( path , { }",
-    "{ text , next : path . match ("
+    "{ text , next : path . match (",
+    "} ) : show ( path ) ; }"
    ]
   },
   "wrangler.toml": {
@@ -3345,6 +3407,167 @@
    },
    "outbound": [],
    "path_reads": []
+  },
+  "drive.js": {
+   "imports": [
+    "./google.js: GOOGLE_AUTH, GOOGLE_TOKEN",
+    "./util.js: b64url, randomToken, sha256Hex"
+   ],
+   "literals": [
+    "'/'",
+    "'/copy?fields=id'",
+    "'/export?mimeType=application%2Fpdf'",
+    "'https://www.googleapis.com'",
+    "'https://www.googleapis.com/auth/drive.file'",
+    "`/`",
+    "`/`",
+    "`/`",
+    "`/app/drive/callback`",
+    "`/app/drive/callback`",
+    "`/drive/v3/files`",
+    "`/generateIds?count=`",
+    "`/upload/drive/v3/files`"
+   ],
+   "names": {
+    "export": 8,
+    "fetchImpl": 4,
+    "import": 2,
+    "redirect": 1
+   },
+   "outbound": [
+    "fetchImpl(GOOGLE_TOKEN)",
+    "fetchImpl(url)"
+   ],
+   "path_reads": []
+  },
+  "k4_port.js": {
+   "imports": [],
+   "literals": [
+    "'/'",
+    "'/>'",
+    "'/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>'",
+    "'/styles\" Target=\"styles.xml\"/></Relationships>'",
+    "'/worksheet\" Target=\"worksheets/sheet'",
+    "'<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
+    "'<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"'",
+    "'<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">'",
+    "'http://schemas.openxmlformats.org/officeDocument/2006/relationships'",
+    "'http://schemas.openxmlformats.org/package/2006/'",
+    "/trailer[\\x00\\t\\n\\f\\r ]*<<(?:(?!startxref)[\\s\\S]){0,4000}?\\/Encrypt[\\x00\\t\\n\\f\\r ]/"
+   ],
+   "names": {
+    "email": 1,
+    "export": 1,
+    "trace": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "seal.js": {
+   "imports": [
+    "./util.js: b64url, fromB64url, sha256Hex"
+   ],
+   "literals": [],
+   "names": {
+    "export": 7,
+    "import": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "store.js": {
+   "imports": [
+    "./drive.js: driveClient, driveError",
+    "./google.js: GOOGLE_TOKEN",
+    "./seal.js: hasStoreKey, openBytes, openText, sealBytes, sealText, storeKeyMark",
+    "./sin.js: openSins",
+    "./store_write.js: NEEDS_PRINT, digest, fileOf, orderOf, readPdf",
+    "./util.js: sha256Hex",
+    "node:buffer: Buffer"
+   ],
+   "literals": [
+    "'/'",
+    "'/'",
+    "'/'"
+   ],
+   "names": {
+    "export": 5,
+    "fetchImpl": 3,
+    "import": 7,
+    "query": 4
+   },
+   "outbound": [
+    "fetchImpl(GOOGLE_TOKEN)"
+   ],
+   "path_reads": []
+  },
+  "store_write.js": {
+   "imports": [
+    "./k4_port.js: k4Port",
+    "node:crypto: createHash",
+    "node:zlib: deflateRawSync"
+   ],
+   "literals": [],
+   "names": {
+    "export": 7,
+    "import": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "upload_view.js": {
+   "imports": [
+    "./drive.js: DRIVE_ORIGIN",
+    "./inbox_view.js: KIND_TEXT",
+    "./lang.js: textIn",
+    "./look.js: SCRIPT_HEAD, icon, unknown",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "'/app/upload/begin'",
+    "'/app/upload/finish'",
+    "'/app/upload/send'",
+    "/^application\\/json/",
+    "`/inbox\" data-again hidden>`"
+   ],
+   "names": {
+    "addEventListener": 2,
+    "export": 10,
+    "fetch": 2,
+    "import": 5
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "admin_view.js": {
+   "imports": [
+    "./drive.js: driveClient, driveConsent, driveGrant",
+    "./google.js: GOOGLE_AUTH",
+    "./invoice_view.js: data, get, hidden, option, select, text",
+    "./look.js: icon, unknown, when",
+    "./util.js: escapeHtml, e, randomToken, sha256Hex"
+   ],
+   "literals": [
+    "'/app/admin/admit'",
+    "'/app/admin/admit'",
+    "'/app/admin/disconnect'",
+    "'/app/admin/leave'",
+    "'/app/admin/reopen'",
+    "'/app/admin/settings'",
+    "'/app/admin/suspend'",
+    "'/app/drive/connect'"
+   ],
+   "names": {
+    "export": 8,
+    "fetchImpl": 3,
+    "import": 5,
+    "pathname": 1,
+    "searchParams": 4
+   },
+   "outbound": [],
+   "path_reads": [
+    "null : `` url . pathname `?` new URLSearchParams"
+   ]
   }
  },
  "agent_surface": {

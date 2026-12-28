@@ -395,7 +395,6 @@ SHAPES = {
     "tfai_store_file": {"id": "pf_" + "0" * 32, "role": "INBOX", "path": "Inbox/2026/24-Invoice-Expense", "media_type": "application/pdf", "drive_id": None, "state": "PLANNED", "revision": None, "size_bytes": None,
                         "sha256": None, "md5": None, "code": None},
     "tfai_upload": {"year": 2026, "kind": "INVOICE_EXPENSE", "media_type": "application/pdf", "state": "OPEN", "closed_at": None},
-    "tfai_store_ticket": {"file_id": "pf_" + "0" * 32},
     "tfai_store_copy": {"file_id": "pf_" + "0" * 32, "drive_id": None, "cipher_sha256": None, "key_mark": None},
     "tfai_wave_report": {"record_id": None, "medium": "PDF", "kind": "GL_DETAIL", "basis": "ACCRUAL", "state": "STOPPED", "checks": Jsonb([]), "data": Jsonb({}), "content_sha256": None, "report_id": None, "changes": Jsonb({}), "confirmed_by_id": None, "confirmed_at": None},
     "tfai_early_row": {"answer": "YEAR"},

@@ -64,10 +64,23 @@ const ENTITY = { '&rsaquo;': '\u203a', '&amp;': '&', '&lt;': '<', '&gt;': '>', '
 const VOID = new Set(['area', 'base', 'br', 'col', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
 const RAW = new Set(['script', 'style', 'code', 'pre']);
 
+// Step 6 (OD-168): the pages of a company whose files lie in the platform's Drive. The person has no Google Drive there, so the texts of the
+// program name the storage of the platform and the page Inbox instead. Data of the company are not touched (translate="no").
+const INSTEAD = { 'Put them into the Inbox folder of this company in Google Drive. Then press the button to read the Inbox again.': 'Upload them on the page Inbox.', 'Put them into the Inbox folder of this company in Google Drive.': 'Upload them on the page Inbox.', 'Put it into the Inbox folder of this company in Google Drive.': 'Upload it on the page Inbox.',
+  'open it in Google Drive': 'open it', 'in Google Drive': 'in a window of its own', 'Open the original in Google Drive': 'Open the original', 'Open the Processed copy in Google Drive': 'Open the Processed copy' };
+export const storeLabels = () => Object.values(INSTEAD);
+const STORAGE = { en: [/Google Drive/g, "the platform's storage"], zh: [/ ?Google Drive ?/g, '平台存储'] };
+const swapped = (text, lang) => text.replace(...STORAGE[lang]);
+
 // One escaped text of the page in Chinese, escaped; unchanged without an entry
-function one(raw) {
+function one(raw, lang, stored) {
   const m = raw.match(/^(\s*)([^]*?)(\s*)$/);
   if (!m[2]) return raw;
+  if (stored) {
+    const t = INSTEAD[m[2]] ?? m[2];
+    if (lang !== 'zh') return m[1] + swapped(t, 'en') + m[3];
+    return swapped(one(t), 'zh');
+  }
   const plain = m[2].replace(/&(?:amp|lt|gt|quot|#39|rsaquo);/g, (x) => ENTITY[x]).replace(/\s+/g, ' ');
   const zh = TRANSLATE(plain);
   // Chinese sentences stand without a space between them
@@ -75,14 +88,14 @@ function one(raw) {
 }
 
 // The whole page in the user's language. seen(text) is told each text that has no entry (the tests list them).
-export function localize(html, lang, seen) {
-  if (lang !== 'zh') return html;
+export function localize(html, lang, seen, stored = false) {
+  if (lang !== 'zh' && !stored) return html;
   let skip = null;  // { name, depth } inside an element whose text is not read
   return html.split(/(<[^>]*>)/).map((part) => {
     if (!part) return part;
     if (part[0] !== '<') {
       if (skip) return part;
-      const out = one(part);
+      const out = one(part, lang, stored);
       if (seen && out === part && /\S/.test(part)) seen(part.trim());
       return out;
     }
@@ -98,7 +111,7 @@ export function localize(html, lang, seen) {
     if ((RAW.has(name) || / translate="no"/.test(part)) && !VOID.has(name) && !part.endsWith('/>')) skip = { name, depth: 1 };
     if (/ translate="no"/.test(part)) return part;
     return part.replace(/ (title|aria-label|placeholder)="([^"]*)"/g, (_, a, v) => {
-      const out = one(v);
+      const out = one(v, lang, stored);
       if (seen && out === v && v) seen(v);
       return ` ${a}="${out}"`;
     });

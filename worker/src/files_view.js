@@ -3,11 +3,12 @@
 // note; one button then processes the accepted files. The same choice stands on the pages Invoices and Payroll for their files. The
 // Processed page lists the copies that carry the standard names; every report is made from these. A file of the client is
 // never changed, moved or deleted. K3 decides; the page only forwards.
-import { UUID_RE, escapeHtml as e } from './util.js';
+import { UUID_RE, escapeHtml as e, fileUrl } from './util.js';
 import { icon, poll, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
 import { changedLines, filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml } from './reason_view.js';
 import { KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml } from './inbox_view.js';
+import { UPLOAD_CSP, storeNotice, uploadHtml } from './upload_view.js';
 
 const STATE = { WAITING: 'Waiting for review', ACCEPTED: 'Accepted', REJECTED: 'Rejected', CORRECTION: 'Correction requested', REMOVED: 'Taken out' };
 const CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted' };
@@ -29,9 +30,8 @@ export function filesRefusal(r) {
 }
 export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED }, CODES, FINDING, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
 
-const DRIVE_ID = /^[A-Za-z0-9_-]{1,200}$/;
-export const driveFile = (id, name) => (DRIVE_ID.test(id ?? '') ? `<a translate="no" href="https://drive.google.com/open?id=${e(id)}" target="_blank" rel="noopener noreferrer">${e(name)}</a>` : data(name));
-export const openLink = (id, label) => (DRIVE_ID.test(id ?? '') ? `<a href="https://drive.google.com/open?id=${e(id)}" target="_blank" rel="noopener noreferrer">${label}</a>` : '');
+export const driveFile = (id, name) => (fileUrl(id) ? `<a translate="no" href="${e(fileUrl(id))}" target="_blank" rel="noopener noreferrer">${e(name)}</a>` : data(name));
+export const openLink = (id, label) => (fileUrl(id) ? `<a href="${e(fileUrl(id))}" target="_blank" rel="noopener noreferrer">${label}</a>` : '');
 
 // the address of a file page: the folder and the state it shows; the year is the one of the switch at the top (years.js)
 const FOLDER = /^[^\u0000-\u001f\\]{1,400}$/;
@@ -95,7 +95,7 @@ function inboxRow(ctx, f) {
     + (f.recheck_at ? `<br><small>New review requested ${e(when(f.recheck_at))}</small>${f.recheck_note ? ` ${data(f.recheck_note)}` : ''}` : '')
     + (f.mail ? `<br><small>From an e-mail of ${e(when(f.mail.at))}</small> ${data(f.mail.sender)}` : '')
     + (f.processed ? `<br><small>Processed as</small> ${data(f.copy_name ?? '')}` : '')
-    + (f.drive_folder !== undefined ? `<br><small>Corrected by a person; in Google Drive it lies in</small> ${data(f.drive_folder || 'Inbox')}` : '') + (f.findings?.length ? `<ul class="findings">${f.findings.map(findingHtml).join('')}</ul>` : '');
+    + (f.drive_folder !== undefined && !/^pf_/.test(f.file_id) ? `<br><small>Corrected by a person; in Google Drive it lies in</small> ${data(f.drive_folder || 'Inbox')}` : '') + (f.findings?.length ? `<ul class="findings">${f.findings.map(findingHtml).join('')}</ul>` : '');
   const choice = f.processed || f.state === 'REMOVED' ? '' : choiceHtml('/app/inbox/decide', keep, 'decision', ['ACCEPT', 'CORRECT', 'REJECT'], 'reason', { ACCEPTED: ['ACCEPT'], REJECTED: ['REJECT'], CORRECTION: ['CORRECT'] }[f.state], ctx.filed?.has(Number(f.year)) ? reasonSelect() : '');
   const acts = (choice && f.state !== 'WAITING' ? `<details><summary>Change the decision</summary>${choice}</details>` : choice)
     + (f.state === 'REJECTED' || f.state === 'CORRECTION' ? `<details><summary>Request a new review</summary><form method="post" action="/app/inbox/recheck">${keep}<input type="text" name="note" aria-label="What was corrected" placeholder="What was corrected" maxlength="400" autocomplete="off"><button class="quiet">${icon('refresh')}Request the review</button></form></details>` : '')
@@ -123,7 +123,7 @@ function mailHtml(m) {
 // what the system itself put into the Inbox (pay slips, empty timesheets): never read, never copied (TFAI-NVR-002: R-174, R-067)
 const systemHtml = (list) => (list?.length ? `<h2 id="system">Files made by the system</h2><p>The pay slips lie here for the year of the payday. They are not read again and not copied to Processed.</p><table><tr><th>File</th><th>Folder</th><th>State</th></tr>${
   list.map((f) => `<tr><td>${driveFile(f.file_id, f.name)}</td><td translate="no">${e(f.folder)}</td><td>${f.again ? 'This file is already there; this copy does not count' : `<span>Made by the system</span>${f.replaced ? '; <strong>replaced by a newer version</strong>' : ''}`}</td></tr>`).join('')}</table>` : '');
-export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, years = [] } = {}) {
+export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, years = [], store = '', own = true } = {}) {
   if (!s.ok) return { status: 409, body: `<p>${e(intakeRefusal(s))}</p>` };
   if (!r.ok) return { status: 409, body: `<p>${e(filesRefusal(r))}</p>` };
   const id = e(cid);
@@ -140,7 +140,7 @@ export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, y
   const top = `${ctx.client ? '' : news}<section class="panel"><h2>Files of the Inbox</h2><dl class="tally">${[['WAITING', 'Waiting for review'], ['ACCEPTED', 'Accepted'], ['CORRECTION', 'Correction requested'], ['REJECTED', 'Rejected'], ['REMOVED', 'Taken out'], ['TO_COPY', 'Accepted, not processed yet']].map(([k, t]) => `<dt>${t}</dt><dd>${e(n[k] ?? 0)}</dd>`).join('')}</dl><div class="row">`
     + `${s.binding && !running ? form('/app/intake/request', '', n.TO_COPY ? 'Process the accepted files' : 'Read the Inbox again', n.TO_COPY ? 'play' : 'refresh', !n.TO_COPY) : ''}`
     + `${waits > 1 ? form('/app/inbox/decide', hidden('decision', 'ACCEPT') + hidden('all', 'true') + hidden('seen', waiting.map((f) => `${f.file_id} ${f.revision}`).join(',')) + (waiting.some((f) => filed.has(Number(f.year))) ? reasonSelect() : ''), 'Accept every file waiting here', 'yes', true) : ''}`
-    + `${client ? '' : `<a class="button quiet" href="/app/c/${id}/import">${icon('play')}Import the year</a>`}${folderLink(r.folder_id, 'Open the Inbox in Google Drive')}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div>`
+    + `${client ? '' : `<a class="button quiet" href="/app/c/${id}/import">${icon('play')}Import the year</a>`}${own || client ? folderLink(r.folder_id, 'Open the Inbox in Google Drive') : ''}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div>`
     + `${running ? poll(`/app/c/${cid}/inbox${query(q)}`) : ''}` + '<p>Only accepted files are processed: each is copied to the folder Processed under its standard name and read into the database. The files in the Inbox stay as they are. New files are looked for each time you open this page.</p></section>';
   const kinds = Object.entries(KIND_TEXT).map(([k, t]) => [k, t, waiting.filter((f) => f.kind === k)]).filter(([, , l]) => l.length);
   const process = kinds.length && s.binding && !running ? `<section class="panel"><h2>Process one kind</h2><p>The files of this kind that wait here are accepted and processed. A file that something speaks against stays and is named.</p><table><tr><th>Kind</th><th class="num">Waiting</th><th></th></tr>${
@@ -150,19 +150,21 @@ export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, y
   const empty = q.state ? [] : (r.folders ?? []).filter((p) => !q.folder || p === q.folder || p.startsWith(`${q.folder}/`));
   const list = r.files.length || empty.length ? foldersHtml(r.files, q, at, ['File', 'State', 'Review'], (f) => inboxRow(ctx, f), { empty })
     : `<p>${n.WAITING + n.ACCEPTED + n.REJECTED + n.CORRECTION + (n.REMOVED ?? 0) ? 'No file fits this selection.' : 'The Inbox has not been read yet, or it is empty.'}</p>`;
-  return { status: 200, body: `${client ? '' : setupHtml(s, csrf, cid)}${top}${process}${mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${systemHtml(r.system)}${inboxProgress(s, csrf, cid)}`
+  // step 6: where the files lie in the platform's Drive they come in here; nobody sets up folders or a mailbox, and no address of a folder exists
+  const first = store === 'READY' ? uploadHtml(csrf, cid, { years, y: all ? undefined : y }) : store ? (store === 'ENDED' ? '' : storeNotice(store)) : client ? '' : setupHtml(s, csrf, cid);
+  return { status: 200, ...(store === 'READY' ? { headers: { 'content-security-policy': UPLOAD_CSP } } : {}), body: `${first}${top}${process}${store ? '' : mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${systemHtml(r.system)}${inboxProgress(s, csrf, cid, !!store)}`
     + `<p><a class="button quiet" href="/app/c/${id}/processed">${icon('file')}Go to Processed</a></p>` };
 }
 
 const SHARE = { SHARED: 'The client can open this folder in Google Drive, read-only.', ADDING: 'The folder is being shared with the client, read-only.', REMOVING: 'The access of the client to this folder is being withdrawn.', REMOVED: 'The folder is not shared with the client.' };
 const SHARE_FAILED = 'The folder could not be shared with the client yet. The automation agent tries again.';
-export function processedPage(r, csrf, cid, q, { y, all = true } = {}) {
+export function processedPage(r, csrf, cid, q, { y, all = true, own = true } = {}) {
   if (!r.ok) return { status: 409, body: `<p>${e(filesRefusal(r))}</p>` };
   const at = (x) => e(`/app/c/${cid}/processed${query(x)}`);
   const head = `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('back', 'processed')}`;
   const top = `<section class="panel"><h2>Files of record</h2><p>Every report and every tax figure is based on these copies. Each has a standard name; the original stays in the Inbox.</p>${SHARE[r.share?.state] ? `<p>${r.share.code && r.share.state === 'ADDING' ? SHARE_FAILED : SHARE[r.share.state]}</p>` : ''}`
     + `<p>${r.to_copy ? `${e(r.to_copy)} accepted ${Number(r.to_copy) === 1 ? 'file waits' : 'files wait'} to be processed.` : 'Every accepted file is processed.'}</p><div class="row">${r.to_copy ? `<form method="post" action="/app/intake/request">${head}<button>${icon('play')}Process the accepted files</button></form>` : ''}`
-    + `${folderLink(r.folder_id, 'Open the folder Processed in Google Drive')}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div></section>`;
+    + `${own ? folderLink(r.folder_id, 'Open the folder Processed in Google Drive') : ''}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div></section>`;
   return { status: 200, body: `${top}${y && !all ? `<p><a href="${at({ year: 'all' })}">Show the files of all years</a></p>` : ''}${q.folder ? `<p class="row"><strong class="pill" translate="no">${e(q.folder)}</strong><a href="${at({ ...q, folder: '' })}">Show all folders</a></p>` : ''}${recordsHtml(r, q, at)}` };
 }
 // the files of record under their year and folder: the copies of the accepted files and what the system wrote there itself

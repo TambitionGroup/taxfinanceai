@@ -67,7 +67,7 @@ test('Confirmation of one record: each value next to its image region; Drive pre
   const res = await get(`/app/c/${A}/confirm/${P.record_id}`);
   assert.equal(res.status, 200);
   const csp = res.headers.get('content-security-policy');
-  assert.equal(csp, "default-src 'self'; frame-src https://drive.google.com; frame-ancestors 'none'; form-action 'self'; "
+  assert.equal(csp, "default-src 'self'; frame-src 'self' https://drive.google.com; frame-ancestors 'none'; form-action 'self'; "
     + "base-uri 'none'");
   assert.equal(res.headers.get('x-frame-options'), 'DENY');
   const html = await res.text();

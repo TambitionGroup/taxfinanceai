@@ -4,11 +4,10 @@ from pathlib import Path
 
 from django.db import migrations
 
-SQL = Path(__file__).resolve().parent.parent / "sql"
-BASE = (SQL / "store_base.sql").read_text(encoding="utf-8")
-RUN = (SQL / "store_run.sql").read_text(encoding="utf-8")
-OUT = (SQL / "store_out.sql").read_text(encoding="utf-8")
-REVERSE = (SQL / "store_reverse.sql").read_text(encoding="utf-8")
+BASE = (Path(__file__).resolve().parent.parent / "sql" / "store_base.sql").read_text(encoding="utf-8")
+RUN = (Path(__file__).resolve().parent.parent / "sql" / "store_run.sql").read_text(encoding="utf-8")
+OUT = (Path(__file__).resolve().parent.parent / "sql" / "store_out.sql").read_text(encoding="utf-8")
+REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "store_reverse.sql").read_text(encoding="utf-8")
 
 
 class Migration(migrations.Migration):

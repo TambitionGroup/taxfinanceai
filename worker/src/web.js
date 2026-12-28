@@ -5,12 +5,12 @@
 // no-store. Approval calls the same database tool (proposal_decide) with the exact version, lock and content hash,
 // checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
 import { googleIdentity, googleRedirect } from './google.js';
-import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
-import { LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, supportLink, unknown, words } from './look.js';
+import { escapeHtml, randomToken, sha256Hex, storedFiles, UUID_RE } from './util.js';
+import { LOOKS, frame, icon, lookAsset, lookOf, onward, pageScript, money, notice, supportLink, unknown, words } from './look.js';
 import { AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi } from './home_view.js';
 import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
-import { LANGS, formsScript, langOf, localize } from './lang.js';
+import { LANGS, formsScript, langOf, localize, textIn } from './lang.js';
 import { fillPost, numberPost } from './settings_papers_view.js';
 import { recordsLocation, refusalText, settingsPage, settingsScript, submitSettings } from './settings_view.js';
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
@@ -22,11 +22,13 @@ import { checkHtml, checkPost } from './check_view.js';
 import { ledgerHtml, ledgerPost } from './ledger_view.js';
 import { recQuery } from './rec_view.js';
 import { clientsHtml, clientsPost } from './client_view.js';
+import { adminHtml, adminPost, driveBegin, driveFinish, driveReturn } from './admin_view.js';
 import { forClient, forRights } from './role_view.js';
 import { marksHtml, marksQuery } from './mark_view.js';
 import { lockPost, papersHtml, papersPost } from './papers_view.js';
 import { logHtml } from './log_view.js';
 import { deviceAsset, deviceHtml } from './device_view.js';
+import { storeNotice, uploadPost, uploadScript } from './upload_view.js';
 import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput,
   confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
@@ -54,6 +56,8 @@ const COOKIE = '__Host-tfai_s';
 // REV-022 H2I-B06: the login state is bound to the browser that started sign-in. The value lives 10 minutes and
 // is SameSite=Lax because Google's redirect back to /app/callback is a cross-site top-level navigation.
 const LOGIN_COOKIE = '__Host-tfai_l';
+// R-224: the page asked for before the sign-in, 10 minutes; Lax for the same reason. It holds the address of a page and nothing else
+const NEXT_COOKIE = '__Host-tfai_n';
 const SESSION_SECONDS = 8 * 3600;
 // OD-083: the look the user picked, 1, 2 or 3, kept in this browser for a year; no company data and no identity
 const LOOK_COOKIE = '__Host-tfai_v';
@@ -86,6 +90,7 @@ function viewOf(path) {
   if (path === '/app/status') return { name: 'status' };
   if (path === '/app/clients') return { name: 'clients' };
   if (path === '/app/device') return { name: 'device' };
+  if (path === '/app/admin') return { name: 'admin' };
   const views = {
     proposal: path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/),
     settings: path.match(/^\/app\/c\/([^/]+)\/settings$/),
@@ -130,8 +135,24 @@ function page(title, text, status, extra, ctx) {
   const own = ctx.client ? forClient : (x) => forRights(x, ctx.rights);
   const body = withYear(text, ctx.years?.all ? 'all' : ctx.years?.year?.name);
   const seen = ctx.hero ? { ...ctx, hero: { ...ctx.hero, html: own(ctx.hero.html ?? '') } } : ctx;
-  return new Response(localize(frame(title, own(onlyAi(body, ctx.ai)), seen), ctx.lang), { status, headers: { ...HEADERS, ...extra } });
+  return new Response(localize(storedFiles(frame(title, own(onlyAi(body, ctx.ai)), seen), ctx.company?.id), ctx.lang, undefined, !!ctx.store), { status, headers: { ...HEADERS, ...extra } });
 }
+
+// A file as the browser shows it: a PDF or a picture on the page, everything else as a download. It may run nothing and stands in no
+// page but this application's
+const SHOWN = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+function fileAnswer(f) {
+  const shown = SHOWN.has(f.media_type);
+  const plain = String(f.name).replace(/[^\x20-\x7e]|["\\%;]/g, '_');
+  return new Response(f.bytes, { status: 200, headers: { 'content-type': shown ? f.media_type : 'application/octet-stream', 'content-length': String(f.bytes.length),
+    'content-disposition': `${shown ? 'inline' : 'attachment'}; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'", 'x-frame-options': 'SAMEORIGIN',
+    'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' } });
+}
+const FILE_AWAY = { 'E-FILE-MISSING': 'The original is not available at present. The administrator has been notified. The record and its figures are unchanged.',
+  'E-STORE-ENDED': 'The storage of the platform is not available at present: files cannot be uploaded or opened. The administrator has been notified. Nothing is lost.',
+  'E-STORE-BUSY': 'The storage does not answer at present. Please try again in a few minutes.' };
+export const fileLabels = () => Object.values(FILE_AWAY);
 
 function to(location, extra = {}) {
   return new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store', ...extra } });
@@ -146,6 +167,7 @@ function cookieOf(request, name = COOKIE) {
 }
 // the language of the pages of this request (also for the sign-in pages of app.js)
 export const pageLang = (request) => langOf(cookieOf(request, LANG_COOKIE), request.headers.get('accept-language'));
+const clearNext = `${NEXT_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`;
 const clearLogin = `${LOGIN_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`;
 
 const csrfOf = (token) => sha256Hex(`csrf:${token}`);  // bound to the session token; only its hash is stored
@@ -238,13 +260,14 @@ export async function handleWeb(request, deps) {
     return page('Monthly limit reached', `<p>${signinRefusal('E-CLIENT-LIMIT')}</p>${SUPPORT}`, 403, {}, { look: cookieOf(request, LOOK_COOKIE), lang: pageLang(request), here: '/app/' });
   }
 }
-async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync, notifyKey }) {
+async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync, notifyKey, store, permit }) {
   let ctx = {};  // the signed-in user's page frame: the menu, the company shown and what waits in it
   const look = cookieOf(request, LOOK_COOKIE);
   const lang = pageLang(request);
   const ai = Object.hasOwn(AI, cookieOf(request, AI_COOKIE)) ? cookieOf(request, AI_COOKIE) : '';
   let here = '/app/';  // the page a change of the look comes back to
   const html = (title, body, status = 200, extra = {}) => page(title, body, status, extra, { ...ctx, look, lang, here, ai });
+  const lead = (next, set = []) => onward(next, { lang, look: lookOf(look), link: textIn('Continue', lang), cookies: set });
   const url = new URL(request.url);
   const path = url.pathname;
   if (request.method === 'GET' && path === '/app/signin') {
@@ -253,7 +276,10 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const g = await googleRedirect(env, origin, state, '/app/callback');
     const r = await db.webLoginBegin(await sha256Hex(state), await sha256Hex(browser), g.nonce, g.verifier);
     if (!r.ok) return html('Unavailable', '<p>TaxFinanceAI is being updated. Try again later.</p>', 503);
-    return to(g.url, { 'set-cookie': `${LOGIN_COOKIE}=${browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` });
+    const out = to(g.url, { 'set-cookie': `${LOGIN_COOKIE}=${browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` });
+    const next = url.searchParams.get('to') ?? '';
+    out.headers.append('set-cookie', BACK.test(next) && next !== '/app/' ? `${NEXT_COOKIE}=${encodeURIComponent(next)}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` : clearNext);
+    return out;
   }
   if (request.method === 'GET' && path === '/app/callback') {
     const state = url.searchParams.get('state') ?? '';
@@ -276,11 +302,14 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     // cookie on a redirect in that chain, so a 303 to /app/ arrived without the new session and showed the sign-in page
     // again. A same-origin page that opens /app/ itself starts a new, same-site navigation that carries the cookie; the
     // session cookie stays SameSite=Strict.
-    const h = new Headers(HEADERS);
-    h.append('set-cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}`);
-    h.append('set-cookie', clearLogin);
-    return new Response(localize(frame('Signed in', '<p><a href="/app/">Continue to TaxFinanceAI</a></p>', { look, lang }), lang)
-      .replace('</title>', '</title><meta http-equiv="refresh" content="0;url=/app/">'), { status: 200, headers: h });
+    // R-224: that page shows nothing and leads straight to the page that was asked for
+    let next = '';
+    try {
+      next = decodeURIComponent(cookieOf(request, NEXT_COOKIE));
+    } catch {
+      next = '';
+    }
+    return lead(BACK.test(next) ? next : '/app/', [`${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}`, clearLogin, clearNext]);
   }
 
   if (request.method === 'GET') {
@@ -305,6 +334,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
   if (request.method === 'GET' && path === '/app/assets/reset.js') {
     // FU-11 item 0, S12: the field rule check of the reset, archive and deletion forms (no company data)
     return new Response(resetScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+
+  if (request.method === 'GET' && path === '/app/assets/upload.js') {
+    // step 6: the script of the box that takes files (no company data)
+    return new Response(uploadScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
@@ -336,8 +371,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
   }
 
   const token = cookieOf(request);
+  // R-224: after the sign-in the browser goes on to the page of this address
+  const wanted = path + url.search;
+  const asked = request.method === 'GET' && wanted !== '/app/' && BACK.test(wanted) && (viewOf(path) || path === '/app/') ? `?to=${escapeHtml(encodeURIComponent(wanted))}` : '';
   const signIn = () => html('TaxFinanceAI', '<p>Your companies, their documents and what waits for you.</p>'
-    + `<p><a class="button" href="/app/signin">${icon('signout')}Sign in with Google</a></p>`);
+    + `<p><a class="button" href="/app/signin${asked}">${icon('signout')}Sign in with Google</a></p>`);
   if (!token && request.method === 'GET') return signIn();
   const tokenSha = await sha256Hex(token);
   const cookies = [];
@@ -387,13 +425,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const mine = a.companies.filter((x) => ['OWNER', 'CPA', 'CLIENT'].includes(x.role));  // all companies of the CPA, one of a client
     const n = waitingOf(got);
     ctx = { csrf, view: MENU_OF[name] ?? name, client: a.client ?? (mine.length > 0 && mine.every((x) => x.role === 'CLIENT')), companies: mine.map(shown),
-      mayOpen: !a.account || !!a.account.may_open, rights: { holder: co?.holder !== false, cpaDoes: co?.cpa_does === true, suspended: a.account?.suspended === true } };
+      mayOpen: !a.account || !!a.account.may_open, rights: { holder: co?.holder !== false, cpaDoes: co?.cpa_does === true, suspended: a.account?.suspended === true }, admin: a.account?.administrator === true && a.account.edition === 'PLATFORM' };
     if (co) {
-      ctx = { ...ctx, company: shown(co), counts: badges(n, ctx.client), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name), one: a.all && ONE_YEAR.has(name) } };
+      ctx = { ...ctx, store: co.store ?? '', company: shown(co), counts: badges(n, ctx.client), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name), one: a.all && ONE_YEAR.has(name) } };
       // a year that the user named in the address stays for this company
       if (request.method === 'GET' && yearOfUrl(url) && (a.all || y?.name === chosen)) cookies.push(choiceCookie(YEAR_COOKIE, keepYear(kept, co.company_id, chosen))['set-cookie']);
     }
-    const viewed = (title, r) => html(title, top + r.body, note.status ?? r.status, r.headers ?? {});
+    // step 6: the files of this company lie in the platform's Drive; its waiting jobs go on while somebody works, and an ended storage is said on every page
+    if (co?.store) store?.wanted();
+    const stored = co?.store === 'ENDED' ? storeNotice('ENDED') : '';
+    const viewed = (title, r) => html(title, stored + top + r.body, note.status ?? r.status, r.headers ?? {});
     const owner = !ctx.client;
     if (name === 'status') {
       const link = owner ? dailyLogLink(env.DAILY_LOG_URL) : null;
@@ -410,6 +451,10 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       if (!owner) return cpaOnly('Companies and clients');
       return viewed('Companies and clients', clientsHtml(got('clients'), csrf, { mayOpen: ctx.mayOpen, companies: mine }));
     }
+    if (name === 'admin') {  // step 6 (R-221): only the administrator of the platform; nobody else learns that the page exists
+      const platform = got('platform');
+      return platform?.ok ? viewed('Administration', adminHtml({ platform, cpas: got('cpas'), access: got('access') }, csrf)) : missing();
+    }
     // Owner order of 2026-12-25: installation and notifications, for both kinds of users
     if (name === 'device') return html('App and notifications', top + deviceHtml(notifyKey, csrf), status);
     if (name === 'home') {
@@ -423,7 +468,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const group = url.searchParams.get('window');
       if (home.list && Object.hasOwn(GROUPS, group)) return html(GROUPS[group][0], top + groupHtml(co.company_id, home.list, group), status);
       ctx = { ...ctx, hero: home.hero };
-      return html('Home', top + home.body, status, home.headers);
+      return html('Home', stored + top + home.body, status, home.headers);
     }
     if (!co) return missing();
     if (name === 'proposal') {
@@ -446,9 +491,9 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
         }
       }
       wakeAfter('intake_status', st);
-      return viewed('Inbox', inboxPage(st, got('files'), csrf, cid, filesQuery(url), { client: ctx.client, y, all: a.all, years: a.years }));
+      return viewed('Inbox', inboxPage(st, got('files'), csrf, cid, filesQuery(url), { client: ctx.client, y, all: a.all, years: a.years, store: co.store ?? '', own: ctx.rights.holder }));
     }
-    if (name === 'processed') return viewed('Processed', processedPage(got('files'), csrf, cid, filesQuery(url), { y, all: a.all }));
+    if (name === 'processed') return viewed('Processed', processedPage(got('files'), csrf, cid, filesQuery(url), { y, all: a.all, own: ctx.client || ctx.rights.holder }));
     if (name === 'ledger') return viewed('Ledger and reports', ledgerHtml(got('papers'), got('rec'), csrf, cid, { y, client: ctx.client, asked: recQuery(url) }));
     // WP-03 (FU-11 item 0): Confirmation, Worklist and exceptions, Trace
     // R-031: one page for what needs an answer: the readings, the to-dos and the open exceptions. The former address of the
@@ -509,6 +554,37 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'wp') return viewed('Working paper', workpaperHtml(got('paper'), cid));
     return viewed('Trace', traceHtml(got('trace'), cid, csrf));
   };
+  // Step 6 (R-213): one file of the platform's Drive. The database gives a ticket for exactly this file and this person; it is used at once here and
+  // never leaves the server. The bytes pass through and are not kept. What does not exist, belongs to another company or is not released
+  // gives one and the same answer.
+  const file = path.match(/^\/app\/c\/([^/]+)\/file\/([^/]+)$/);
+  if (request.method === 'GET' && file) {
+    const inFrame = { 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': HEADERS['content-security-policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'") };
+    const none = (code) => (['E-FILE-MISSING', 'E-STORE-ENDED', 'E-STORE-BUSY'].includes(code) ? html('File not available', `<p>${FILE_AWAY[code]}</p>`, 409, inFrame)
+      : html('Not found', '<p>This page or record does not exist, or it belongs to another company.</p>', 404, inFrame));
+    if (!UUID_RE.test(file[1]) || !/^pf_[0-9a-f]{32}$/.test(file[2]) || !store) return none();
+    const t = await call('file_open', { company_id: file[1], file_id: file[2] });
+    if (['E-WEB-SESSION', 'E-BINDING-MISMATCH'].includes(t.code)) return signIn();
+    if (!t.ok) return none(t.code);
+    let f;
+    try {
+      f = await store.redeem(t.ticket);
+    } catch (x) {
+      return none(x?.code === 'E-STORE-ENDED' ? x.code : 'E-STORE-BUSY');
+    }
+    return f ? fileAnswer(f) : none('E-FILE-MISSING');
+  }
+  // Step 6 (OD-168): Google comes back with the permission of the account that the administrator chose for the storage of the platform
+  if (request.method === 'GET' && path === '/app/drive/callback') {
+    const again = driveReturn(url);
+    if (again) return lead(again);
+    const r = await driveFinish(url, cookieOf(request, LOGIN_COOKIE), { call, db, env, origin, fetchImpl, permit });
+    if (r?.ok) store?.soon();
+    cookies.push(clearLogin);
+    const res = r ? await show('/app/admin', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }) : await show('/app/drive/callback');
+    for (const x of cookies) res.headers.append('set-cookie', x);
+    return res;
+  }
   // the page with the choices of this request that the browser keeps
   const withCookies = (r) => { for (const x of cookies) r.headers.append('set-cookie', x); return r; };
   if (request.method === 'GET') return withCookies(await show(path, {}, url));
@@ -567,6 +643,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = await clientsPost(people[1], form, { call });
       if (r) return show('/app/clients', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) });
     }
+    if (path === '/app/drive/connect') {  // step 6: the administrator goes to the sign-in at Google with the account of the storage
+      const r = await driveBegin(String(form.get('purpose') ?? ''), { call, db, env, origin });
+      if (!r) return show(path);
+      return r.url ? to(r.url, { 'set-cookie': `${LOGIN_COOKIE}=${r.browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` }) : refused('/app/admin', 'TaxFinanceAI is being updated. Try again later.', 503);
+    }
+    const platform = path.match(/^\/app\/admin\/([a-z]+)$/);
+    if (platform) {
+      const r = await adminPost(platform[1], form, { call });
+      return r ? show('/app/admin', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }) : show(path);
+    }
     if (path === '/app/device/notify') {
       // the page's own script asks; the answer is read by it, not shown
       const r = await call('device_set', { endpoint: String(form.get('endpoint') ?? ''), on: String(form.get('on') ?? '') });
@@ -576,6 +662,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!UUID_RE.test(cid)) return html('Refused', '<p>Malformed request.</p>', 400);
     const at = (view) => `/app/c/${cid}/${view}`;
     const land = (view, r) => show(at(view), { text: r.text, more: r.more, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, new URL(at(view), origin)));
+    // step 6 (R-212, R-222): the three steps of the box that takes files; the page's script reads the answer
+    const up = path.match(/^\/app\/upload\/([a-z]+)$/);
+    if (up && store) {
+      const r = await uploadPost(up[1], form, cid, { call, store, origin, lang });
+      if (r) return new Response(JSON.stringify(r), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    }
     if (path === '/app/ask') {
       // OD-110: a question to the Home page, answered by fixed rules (ask.js); it is neither stored nor logged
       const key = String(form.get('ask') ?? '');

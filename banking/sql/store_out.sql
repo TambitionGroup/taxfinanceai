@@ -2,7 +2,7 @@
 -- platform is never handed to that agent, and its files are never shared.
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
-CREATE FUNCTION public.tfai_tool_platform_settings(p jsonb) RETURNS jsonb LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_tool_platform_settings(p jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT public.tfai_platform_settings_get_do(public.tfai_ctx_user_id())
 $fn$;
 CREATE FUNCTION public.tfai_tool_platform_settings_set(p jsonb) RETURNS jsonb LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$

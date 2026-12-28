@@ -8,7 +8,10 @@
 # TODOIST_TOKEN (WP-11, FU-63: the token of the Owner's Todoist account; read by worker/src/todoist.js only, never in the
 # database, the Drive or a log; without it the calendar works and only the sync reports NO_TOKEN),
 # PUSH_KEY (notifications: one P-256 key as a JSON Web Key with kty, crv, x, y and d; read by worker/src/push.js only; without it the
-# page "App and notifications" says that notifications are not set up). H-2 §1, §12: no object store (R2 removed, no card: D-01) and no Google Drive access.
+# page "App and notifications" says that notifications are not set up), STORE_KEY (step 6, OD-168: 64 hexadecimal digits, the key of the permission of
+# the platform's Drive and of the encrypted copies of its files; read by worker/src/seal.js only, never in the database; keep a copy with the offline
+# backup key, without it the copies cannot be read). H-2 §1, §12: no object store (R2 removed, no card: D-01). The Worker reaches one Google Drive, the platform's
+# own, and there only files that it made (scope drive.file); it reaches no Drive of an owner.
 name = "taxfinanceai"
 main = "src/index.js"
 compatibility_date = "2026-11-01"

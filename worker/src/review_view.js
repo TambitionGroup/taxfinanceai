@@ -20,21 +20,18 @@
 // Every figure, value and name is untrusted input and HTML-escaped; region numbers are re-checked as numbers. Nothing
 // here posts, pays or files; the only writes are the user's confirmation or rejection of a value and the user's
 // attestation of an entered figure.
-import { escapeHtml as e, UUID_RE } from './util.js';
+import { escapeHtml as e, UUID_RE, fileUrl } from './util.js';
 import { makeFieldCheck } from './field_check.js';
 import { FIELD_RULES } from './field_rules.js';
 import { SCRIPT_HEAD, icon, money, unknown, when, words } from './look.js';
 
-const DRIVE_ID = /^[A-Za-z0-9_-]{1,200}$/;
-const DRIVE = 'https://drive.google.com';
-// the Confirmation page frames the Drive preview of the record's copy; every other page keeps the application's CSP
-export const CONFIRM_FRAME_SRC = DRIVE;
+// the Confirmation page frames the Drive preview of the record's copy, or the copy as this application opens it; every other page keeps the application's CSP
+export const CONFIRM_FRAME_SRC = "'self' https://drive.google.com";
 export const REJECT_REASON = 'The user found in the web view that the value does not match the document.';
 
 // a Drive link to a Processed copy, or null when the identifier is not a Drive file identifier
 export function driveLink(fileId, mode = 'view') {
-  const id = String(fileId ?? '');
-  return DRIVE_ID.test(id) && (mode === 'view' || mode === 'preview') ? `${DRIVE}/file/d/${id}/${mode}` : null;
+  return mode === 'view' || mode === 'preview' ? fileUrl(String(fileId ?? ''), mode) : null;
 }
 
 const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;

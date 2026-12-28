@@ -104,7 +104,7 @@ CREATE TABLE public.tfai_upload (
 CREATE INDEX tfai_upload_open ON public.tfai_upload (company_id, created_at) WHERE state = 'OPEN';
 CREATE TABLE public.tfai_store_ticket (
   ticket_sha256 text PRIMARY KEY CHECK (ticket_sha256 ~ '^[0-9a-f]{64}$'),
-  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  of_company uuid NOT NULL REFERENCES public.tfai_company (id),  -- not a record of the company: not in its backup, not in the count of a reset
   file_id text NOT NULL,
   made_at timestamptz NOT NULL,
   used_at timestamptz
@@ -146,7 +146,7 @@ DO $rls$ DECLARE t text; BEGIN
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
     EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC', t);
     EXECUTE format('GRANT SELECT, INSERT ON public.%I TO tfai_svc', t);
-    IF t NOT IN ('tfai_platform_setting', 'tfai_account_limit', 'tfai_platform_drive', 'tfai_store_trash') THEN EXECUTE format('GRANT DELETE ON public.%I TO tfai_bk_owner', t); END IF;
+    IF t NOT IN ('tfai_platform_setting', 'tfai_account_limit', 'tfai_platform_drive', 'tfai_store_ticket', 'tfai_store_trash') THEN EXECUTE format('GRANT DELETE ON public.%I TO tfai_bk_owner', t); END IF;
     INSERT INTO tfai_bk.table_class (tbl, class, reason) VALUES (t, CASE t WHEN 'tfai_platform_drive' THEN 'CREDENTIAL' WHEN 'tfai_store_ticket' THEN 'EPHEMERAL_SESSION' ELSE 'BUSINESS_HISTORY' END,
       CASE t WHEN 'tfai_platform_drive' THEN 'the permission of the Drive of the platform, encrypted; never exported; the administrator connects the Drive again after a restore'
              WHEN 'tfai_store_ticket' THEN 'one opening of one file, valid for a minute' END);

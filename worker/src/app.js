@@ -12,6 +12,7 @@ import { handleMcp } from './mcp.js';
 import { sealer } from './sin.js';
 import { TODOIST_SECRET, calendarJob } from './todoist.js';
 import { fetchRates } from './rates.js';
+import { platformStore, sealPermission } from './store.js';
 import { handleWeb, pageLang } from './web.js';
 import { escapeHtml } from './util.js';
 
@@ -53,6 +54,7 @@ const jsonResponse = (body, status = 200, extra = {}) => new Response(JSON.strin
 const DAILY_HOUR = 10;  // UTC, one of the hours of the timer in wrangler.toml
 const NEWS_OF_AGENT = new Set(['agent_intake_progress']);
 const HEALTH_TTL_MS = 60_000;  // H-03: readiness only may be cached
+const STORE_EVERY_MS = 60_000;  // a page of a company in the platform's Drive starts its waiting jobs, at most once a minute
 
 // deps: { query(env) -> (text, params) => rows, backupQuery(env) -> (text, params, opts) => rows | null, fetch, now }
 // (tests inject a local PostgreSQL and a fake Google).
@@ -81,6 +83,18 @@ export function createWorker(deps = {}) {
     if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(done);
     return done;
   };
+  // Step 6 (OD-168): the files in the Drive of the platform, on the backup module's login. The key of the store, the key of the employees'
+  // numbers (for a pay slip) and the permission of the Drive stay with store.js; the pages receive only these functions
+  let storeAt = 0;
+  const storeOf = (ownEnv, ctx) => {
+    const store = platformStore({ query: makeBackupQuery(ownEnv), binding: bindingOf(ownEnv), env: ownEnv, fetchImpl, wait: deps.wait });
+    const later = (p) => { if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(p); return p; };
+    return { ...store, soon: () => later(store.run()), wanted: () => {
+      if (now() - storeAt < STORE_EVERY_MS) return undefined;
+      storeAt = now();
+      return later(store.run());
+    } };
+  };
   function waker(ownEnv, ctx, origin) {
     let query;
     let woken = false;
@@ -97,6 +111,7 @@ export function createWorker(deps = {}) {
     wake.desk = () => {
       notify(ownEnv, ctx, origin);
       rates(ownEnv, ctx);
+      storeOf(ownEnv, ctx).soon();
       return woken ? undefined : wake(null);
     };
     return wake;
@@ -264,6 +279,7 @@ export function createWorker(deps = {}) {
           const res = await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env),
             seal: sealer(workerEnv),  // WP-14: the page can encrypt an employee's number, not open one
             sync: () => calendar(workerEnv).sync('USER'),  // WP-11: "Sync now"
+            store: storeOf(workerEnv, ctx), permit: (purpose, account, refresh) => sealPermission(workerEnv, purpose, account, refresh),
             notifyKey: pushKey(workerEnv[PUSH_SECRET])?.publicKey ?? null });
           if (request.method === 'POST' && res.status < 400) wakers.get(env).desk();
           return res;
@@ -279,7 +295,10 @@ export function createWorker(deps = {}) {
     // deadlines and reminders of every company, then the Todoist sync. The log lines go to the Owner's Drive as after any other change.
     async scheduled(event, workerEnv, ctx) {
       await rates(workerEnv, ctx);
-      if (new Date(event.scheduledTime ?? now()).getUTCHours() !== DAILY_HOUR) return;
+      const daily = new Date(event.scheduledTime ?? now()).getUTCHours() === DAILY_HOUR;
+      // the jobs that wait for the platform's Drive; once a day the copies, and the originals whose monthly check is due
+      await storeOf(workerEnv, ctx).run({ check: daily });
+      if (!daily) return;
       const job = calendar(workerEnv);
       await job.tick();
       await job.sync('DAILY');

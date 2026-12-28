@@ -43,7 +43,8 @@ const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 
   'E-REVIEW-DONE': 'this year is marked as reviewed already', 'E-REVIEW-NONE': 'this year is not marked as reviewed',
   'E-HOLDER-ONLY': 'only the person who holds this company can do this', 'E-CPA-DOES': 'this company has a CPA, who does this step', 'E-ADMIN-ONLY': 'only the administrator can do this',
   'E-ACCOUNT-SUSPENDED': 'this account is suspended: it can read and export, nothing else', 'E-ACCESS-READ-ONLY': 'the permission of the CPA is for reading only', 'E-AUTH-ENTITLEMENT': 'this account cannot open a company',
-  'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
+  'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-STORE-PLATFORM': 'the files of this company lie in the storage of the platform, which needs no set-up',
+  'E-STORE-OWN-DRIVE': 'the files of this company lie in the Google Drive of its owner', 'E-RELEASE-STATE': 'this version cannot be released; look at the list again', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
 export const commonLabels = () => Object.values(COMMON);
 export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;
 
@@ -93,6 +94,7 @@ const ICONS = {
   reset: '<path d="M4 4.5h16v4H4zM5.5 8.5V20h13V8.5M9.5 12.5h5"/>',
   status: '<path d="M3 12.5h4l2.5-7 4.5 13 2.5-6H21"/>',
   device: '<path d="M7 2.5h10v19H7zM10.5 18.5h3M10 9.5a2 2 0 0 1 4 0v2l1 1.5H9l1-1.5z"/>',
+  admin: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 7.8 7.5 9.5 4.3-1.7 7.5-4.9 7.5-9.5V6zM8.8 12l2.3 2.3 4.2-4.4"/>',
   signout: '<path d="M10 4H4.5v16H10M9.5 12H20M16 8l4 4-4 4"/>',
   yes: '<path d="m5 12.5 4.5 4.5L19 7"/>', no: '<path d="m6 6 12 12M18 6 6 18"/>', back: '<path d="M20 12H5M10 6.5 4.5 12l5.5 5.5"/>',
   save: '<path d="M4.5 4.5h12l3 3v12h-15zM8 4.5v5h7v-5M8 19.5v-6h8v6"/>', play: '<path d="M7 4.5 19 12 7 19.5z"/>',
@@ -260,6 +262,8 @@ ul.gone{list-style:none;padding:0;margin:4px 0 12px}ul.gone li{display:flex;flex
 .desk.full{grid-template-columns:minmax(0,1fr)}.desk.full .facts{grid-template-columns:repeat(auto-fit,minmax(290px,1fr));padding:10px 32px 30px}
 .lists ul{columns:230px;column-gap:22px}
 .year td.m,.year th.m{padding:4px 1px;text-align:center;font-size:12px}
+.slow{visibility:hidden;animation:slow 0s 3s forwards}@keyframes slow{to{visibility:visible}}
+.uploads{list-style:none;margin:8px 0 0;padding:0}.uploads li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.uploads li.ok{color:var(--text)}.uploads li.bad{color:var(--rose)}.uploads progress{flex:1 1 120px;max-width:220px;height:8px;accent-color:var(--gold)}
 i.got,i.gone,i.later,i.twice{display:inline-block;width:14px;height:14px;border-radius:2px;vertical-align:-3px;border:1px solid var(--act);background:var(--act)}
 i.twice{border-color:var(--gold);background:var(--gold)}i.gone{border:2px solid var(--rose);background:none}i.later{border:1px dashed var(--edge);background:none}
 .key{color:var(--soft);font-size:13px}.key i:not(:first-child){margin-left:12px}:lang(zh-Hans) .key i{margin-right:5px}
@@ -425,7 +429,7 @@ function companyMenu({ company: co, companies = [], view, client, mayOpen = true
   const name = co ? `<span translate="no">${e(label(co))}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}${marked(co)}` : '<span>Choose a company</span>';
   const others = companies.filter((c) => c.id !== co?.id && !c.archived);
   if (client) return `<div class="co">${co ? name : ''}</div>`;
-  const page = (id) => (['home', 'status', 'clients', 'device', 'reset', undefined].includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
+  const page = (id) => (['home', 'status', 'clients', 'device', 'admin', 'reset', undefined].includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
   return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary>${others.length > 8 ? '<input type="search" data-filter aria-label="Search companies" placeholder="Search companies">' : ''}<ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a>${marked(c)}</li>`).join('')}<li class="add">${mayOpen ? `<a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a>` : `<span class="off" aria-disabled="true">${icon('company')}Add a company</span>`}</li></ul></details>`;
 }
 
@@ -528,11 +532,20 @@ export function frame(title, body, ctx = {}) {
     + `<a class="brand" href="${homeHref}" translate="no">${BRAND}TaxFinanceAI</a>${langsMenu(ctx, lang)}<input type="checkbox" class="vh" id="menu" aria-label="Menu"><label for="menu" class="burger">${icon('menu')}</label></div>`
     + companyMenu(ctx)
     + `<nav aria-label="Menu">${item(homeHref, 'Home', 'home', ctx.view === 'home')}`
-    + `${menu}${cpa(`/app/clients${co ? `?company=${co.id}` : ''}`, 'Companies and clients', 'clients', ctx.view === 'clients')}${item(`/app/status${co ? `?company=${co.id}` : ''}`, 'Status', 'status', ctx.view === 'status')}${item('/app/device', 'App and notifications', 'device', ctx.view === 'device')}`
+    + `${menu}${cpa(`/app/clients${co ? `?company=${co.id}` : ''}`, 'Companies and clients', 'clients', ctx.view === 'clients')}${ctx.admin ? item('/app/admin', 'Administration', 'admin', ctx.view === 'admin') : ''}${item(`/app/status${co ? `?company=${co.id}` : ''}`, 'Status', 'status', ctx.view === 'status')}${item('/app/device', 'App and notifications', 'device', ctx.view === 'device')}`
     + looksMenu(ctx, look)
     + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
     + `<button class="nav">${icon('signout')}Sign out</button></form></nav></div></header>${main}</div>${tabs}`
     + `${lang === 'en' ? '' : `<script type="module" src="/app/assets/${lang}.js"></script>`}${working(ctx.here)}</body></html>`;
+}
+
+// A page that only leads on: Google starts the navigation back to this site, and a browser sends the session cookie (SameSite=Strict) only with a
+// navigation that this site starts itself. Nothing is to be read or pressed (R-224); a link appears after three seconds, in case the browser does not go on
+export function onward(to, { lang = 'en', look, link = 'Continue', cookies = [] } = {}) {
+  const h = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'" });
+  for (const x of cookies) h.append('set-cookie', x);
+  return new Response(`${head('TaxFinanceAI', lookOf(look), lang).replace('</head>', `<meta http-equiv="refresh" content="0;url=${e(to)}"></head>`)}<body class="plain"><p class="slow"><a href="${e(to)}">${e(link)}</a></p></body></html>`, { status: 200, headers: h });
 }
 
 export const notice = (text, kind) => (text ? `<p class="notice ${kind}" role="${kind === 'bad' ? 'alert' : 'status'}">${e(text)}</p>` : '');
