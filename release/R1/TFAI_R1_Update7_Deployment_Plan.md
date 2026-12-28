@@ -29,7 +29,7 @@ One commit holds all steps of the go-live (OD-162). The full run, the review of 
 
 **Method.** One pull request at a time, in this order, each with a merge commit. Before its merge the base of #103, #104, #105 and #106 is set to main. After #106 the files of main must equal those of `1fd29df` (`git diff --quiet 1fd29df origin/main`). If one differs, the full run and the review of the difference are repeated before the update. PR #100 is then contained in main and is closed by GitHub or by the builder.
 
-**Full runs on the exact heads** (a merge needs one for each): #103 run [52026232352](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52026232352), #104 run [52116973794](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52116973794), #105 run [52196645605](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52196645605), all passed. #102 had only its related tests; its full run [52217285178](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52217285178) was started on 2026-12-28 03:30 UTC and is going, as is the one of #106 (gate Z-1). No pull request is merged before its own run has passed.
+**Full runs on the exact heads** (a merge needs one for each): #103 run [52026232352](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52026232352), #104 run [52116973794](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52116973794), #105 run [52196645605](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52196645605), all passed. #102 had only its related tests before; its full run [52217285178](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52217285178) was started on 2026-12-28 03:30 UTC and passed at 04:22 UTC, 2,061 passed.
 
 **Changed since the last reviewed commit `22e3d7d`:** the paragraph on what holds a paper back in section 5 of the build note of step 5 (text only); the requirements record (three documents and one index); `TFAI-DEC-NEXT-005`; `release/upgrade.sh` and `release/upgrade.md` (P-9) with one test; the trace file. No file of the Worker, the database or the Google scripts changed.
 
@@ -37,13 +37,13 @@ One commit holds all steps of the go-live (OD-162). The full run, the review of 
 
 | Id | Gate | State |
 |---|---|---|
-| Z-1 | The full suite passed on the exact release candidate (TFAI-DEC-DEVOPS-004, -006) | Open: run [52208601467](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52208601467) on `1fd29df` is going. **Nothing is merged and production is not changed before it has passed on exactly this commit, also after the Owner's yes** |
+| Z-1 | The full suite passed on the exact release candidate (TFAI-DEC-DEVOPS-004, -006) | PASS: run [52208601467](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52208601467) on `1fd29df`, 2,277 passed, none failed or skipped (2026-12-28, 02:19 to 04:02 UTC) |
 | Z-2 | The path 62 to 78 with records and with the option `NIGHTLY`, and back to 62; the script itself (section 7) | PASS: run [52208926182](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52208926182) at `e369e67`, 23 passed |
 | Z-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED, waived by the Owner in Z-8 |
 | Z-4 | Independent review of what changed since `22e3d7d`, and of the script and this plan | [PASSED in round 1](https://github.com/TambitionGroup/taxfinanceai/pull/106#issuecomment-8137055773) on `1fd29df` and `e369e67`, by Claude Sonnet 5.6 at effort high in a separate session; no test run of its own. Seven findings, none blocking. N1, N2, N3, N4 and N7 are answered in this revision, which was **not reviewed again**; N5 (verify the files of the nightly set, rehearse its restore) is for the next release; N6 is the comparison in section 1 |
 | Z-5 | The files registered more than once are listed and decided (step 2) | CLOSED: consent in Z-8; the query ran on 2026-12-28 03:34 UTC as the owner of the database and found no file |
 | Z-6 | The newest nightly backup is complete and not older than 48 hours | The script checks it (47 hours) and stops otherwise |
-| Z-7 | No import or other work is being written during the update | The builder tells the operations thread before the commands are given |
+| Z-7 | No import or other work is being written during the update | MET: the operations thread confirmed on 2026-12-28 03:33 UTC that it writes nothing until it is told |
 | Z-8 | Owner authorization that names the pull requests, their heads, the merge method, this plan by its commit, the way back and the waived gate | GIVEN: decision card of 2026-12-28 03:32 UTC, option "Agree, keep a restore point automatically" (Chinese). It names #102 to #106 with their heads, the merge commits, the read-only query, the update by this plan at `808e602`, no QA run and no rollback rehearsal, the limits and what was not tested, and that the text of the way back was not reviewed again. Condition: both open full runs pass first |
 
 ## 3. What changes in production and what does not
@@ -162,7 +162,7 @@ Tests run on GitHub only, with synthetic records and stand-ins for Neon's CLI, n
 |---|---|
 | The whole suite at `f6bcae7` (step 5) | PASS: run 52196645605, 2,276 passed, none skipped |
 | The related tests at `1fd29df` | PASS: run 52208376211, 122 passed |
-| The whole suite at `1fd29df` (gate Z-1) | Run 52208601467, to follow |
+| The whole suite at `1fd29df` (gate Z-1) | PASS: run 52208601467, 2,277 passed |
 | `tests/test_rel_r1_update7.py`: the script from start to end in both ways, the second start, and the stops | PASS: run 52208926182 at `e369e67`, 23 passed with the next line and the scripts of updates 1 to 5 |
 | `tests/test_rel_r1_previous_release.py`: 62 to 78 with records and `NIGHTLY`, a night backup, and back to 62 with the code of `e3562a6`; `tests/test_rel_r1_update6.py`: the script of update 6 from its own release | PASS: the same run |
 | The related tests at `e369e67` | PASS: run 52208923019, 272 passed |
@@ -189,3 +189,5 @@ The full lists are in the three build notes. The most important ones:
 |---|---|---|
 | 2026-12-28 03:32 | Authorization of the Owner (gate Z-8), with the retained branch | `update7.sh update-with-branch` |
 | 2026-12-28 03:34 | Step 2, list of the files registered more than once, read-only | Empty. Nothing to decide |
+| 2026-12-28 04:24 | Step 1, merges with merge commits, each after its own full run had passed: #102 `23b4f81`, #103 `c1758bd`, #104 `3f33b14`, #105 `772dd66`, #106 `ecb9e21` | main is `ecb9e21`; its files equal those of `1fd29df` (`git diff --quiet`). Marking #103 to #105 ready for the merge started a second full run of each, by the rule of the workflow; they are repeats of runs that had passed |
+| 2026-12-28 04:27 | Step 3 and 4 handed to the Owner: the commands with the scripts of `808e602` | Open |
