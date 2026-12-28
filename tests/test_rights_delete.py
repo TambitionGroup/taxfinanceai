@@ -62,7 +62,7 @@ def dw(tmp_path_factory, bootstrapped):
     did(admin(w, "cpa_admit", gmail=CPA, name="Ada Example"))
     ada = CpaWeb(w, "google-delete-ada", CPA).signin()
     k1 = did(ada.call("company_create", legal_name="CO-RDK Synthetic", code="RDK"))["company_id"]
-    did(ada.call("client_set", company_id=k1, gmail=USER))
+    did(ada.call("client_set", company_id=k1, gmail=USER, month_limit="744"))
     w["ada"] = {"id": src.sql("SELECT user_id FROM tfai_cpa_account")[0][0]}
     src.settle(w["ada"], "profile_set", company_id=k1, fiscal_year_end="12-31", fiscal_period_start="2026-01-01", functional_currency="CAD")
     src.ok(w["ada"], "mapping_create", company_id=k1, kind="STATEMENT", spec=BANK_MAP)

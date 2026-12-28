@@ -398,7 +398,7 @@ const retry = async () => {
 
 test('a file of the Inbox is copied only after the CPA accepted it, under its standard name, and the reports for the client are not read', async () => {
   drive.account = FX.a.email;
-  await web('client_set', { gmail: CLIENT, language: 'zh' });
+  await web('client_set', { gmail: CLIENT, language: 'zh', month_limit: '744' });
   const year = drive.mkdir(ROOTS.a.INBOX, '2026'), bank = drive.mkdir(year, '25-Banking');
   drive.mkdir(year, '29-CRA-Report');
   const one = drive.mkfile(bank, 'May statement.csv', 'Date,Amount\n2026-05-01,1.00\n', { mimeType: 'text/csv' });

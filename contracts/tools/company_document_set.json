@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:company_document_set",
+ "title": "company_document_set",
+ "description": "Say what a company document is, in the web app only: source_id, kind, title, day and until when it is valid. The document itself stays as it is.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "day": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "title": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "valid_to": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

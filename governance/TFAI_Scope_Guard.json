@@ -1139,9 +1139,97 @@
    "effect": "DECISION",
    "note": "TFAI-DEC-NEXT-006: the CPA releases versions of papers, letters and drafts for the client of the company (web app only)"
   },
-  "file_open": {
-   "effect": "EXPORT_TO_USER",
-   "note": "TFAI-DEC-NEXT-006: a ticket for one minute with which the Worker hands one file of the company to the person who asked (web app only)"
+  "terms_set": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: the administrator publishes a version of the terms and the privacy notice (web app only)"
+  },
+  "message_list": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-006: the messages of a company"
+  },
+  "message_add": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-006: a person writes a message inside the program (web app only); nothing leaves the platform"
+  },
+  "message_draft": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-006: the draft of an answer; the client sees it only after the CPA approved it"
+  },
+  "message_approve": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-006: the CPA approves the answer to a question (web app only)"
+  },
+  "message_seen": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-006: until when a person has read the messages (web app only)"
+  },
+  "leave_get": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-006: what a client takes along when leaving"
+  },
+  "leave_begin": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-006: the list of the archives with every document (web app only)"
+  },
+  "leave_confirm": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-006: a client ends the own access after every archive was downloaded (web app only)"
+  },
+  "cpa_change_get": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-006: the CPA of a company and an open request for another one"
+  },
+  "cpa_change": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-006: a client asks for another CPA, who has to accept (web app only)"
+  },
+  "cpa_change_end": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-006: a client takes the request back (web app only)"
+  },
+  "ai_costs": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-006: the AI cost of an account in a month"
+  },
+  "ai_key_set": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-006: the own key of an account for the AI service, encrypted by the server, never shown again (web app only)"
+  },
+  "ai_key_end": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-006: the own key is no longer used (web app only)"
+  },
+  "ai_ask": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-006: an account asks the administrator for a higher allowance (web app only)"
+  },
+  "ai_allowance_set": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: the monthly AI allowance of one account (web app only)"
+  },
+  "ai_price_set": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: the price of an AI model from a day on, with its source (web app only)"
+  },
+  "ai_bill_set": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: the billed amount of a month, for the comparison (web app only)"
+  },
+  "ai_call_settle": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: the cost of a call without a clear answer (web app only)"
+  },
+  "area_banking": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-006: the accounts of a company with their statements"
+  },
+  "area_files": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-006: the documents of one area with their state"
+  },
+  "company_document_set": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-006: a person describes a company document (web app only)"
   }
  },
  "worker_routes": {
@@ -1588,7 +1676,7 @@
     "www.googleapis.com",
     "oauth2.googleapis.com"
    ],
-   "note": "Step 6 (R-213): one file of a company in the platform's Drive for the person who may see it: file_open gives a ticket for one minute, the Worker uses it at once, compares the fingerprint and passes the bytes on without keeping them; no address of the Drive reaches the browser"
+   "note": "Step 6 (R-213): one file of a company in the platform's Drive for the person who may see it: document_open gives a ticket for one minute, the Worker uses it at once, compares the fingerprint and passes the bytes on without keeping them; no address of the Drive reaches the browser"
   },
   "/app/upload/{}": {
    "effect": "RECORD",

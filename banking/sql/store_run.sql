@@ -89,7 +89,7 @@ BEGIN
   PERFORM public.tfai_administrator_only(p_user, true);
   SELECT * INTO s FROM public.tfai_platform_setting WHERE id = 1;
   RETURN jsonb_build_object('settings', jsonb_build_object('self_registration', coalesce(s.self_registration, false), 'registrations_per_day', coalesce(s.registrations_per_day, 5), 'platform_ai', coalesce(s.platform_ai, false),
-      'ai_month_cents', coalesce(s.ai_month_cents, 0), 'storage_mb', coalesce(s.storage_mb, 1000), 'upload_way', coalesce(s.upload_way, 'DIRECT'), 'set_at', s.set_at),
+      'ai_month_cents', coalesce(s.ai_month_cents, 0), 'ai_model', s.ai_model, 'storage_mb', coalesce(s.storage_mb, 1000), 'upload_way', coalesce(s.upload_way, 'DIRECT'), 'set_at', s.set_at),
     'drives', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', q.id, 'purpose', q.purpose, 'connected_at', q.connected_at, 'ended_at', q.ended_at, 'code', q.end_code)) ORDER BY q.purpose DESC), '[]'::jsonb)
                  FROM (SELECT DISTINCT ON (d.purpose) d.* FROM public.tfai_platform_drive d ORDER BY d.purpose, d.id DESC) q),
     'files', (SELECT jsonb_build_object('count', count(*), 'bytes', coalesce(sum(f.size_bytes), 0), 'missing', count(*) FILTER (WHERE f.missing_at IS NOT NULL),
@@ -97,7 +97,16 @@ BEGIN
                 FROM public.tfai_store_file f LEFT JOIN public.tfai_store_copy c ON c.company_id = f.company_id AND c.file_id = f.id WHERE f.state = 'READY'),
     'accounts', (SELECT coalesce(jsonb_agg(jsonb_build_object('user_id', q.user_id, 'name', public.tfai_person_name(q.user_id), 'cpa', public.tfai_is_cpa_account(q.user_id), 'companies', q.n, 'used_bytes', public.tfai_storage_used(q.user_id),
                           'limit_mb', public.tfai_storage_limit_mb(q.user_id), 'own_limit', EXISTS (SELECT 1 FROM public.tfai_account_limit l WHERE l.user_id = q.user_id), 'suspended', public.tfai_account_suspended(q.user_id)) ORDER BY q.user_id), '[]'::jsonb)
-                   FROM (SELECT h.user_id, count(*) AS n FROM public.tfai_company_holder h JOIN public.tfai_company c ON c.id = h.company_id AND c.workspace_state <> 'DELETED' WHERE h.valid_until IS NULL AND NOT public.tfai_is_administrator(h.user_id) GROUP BY h.user_id) q));
+                   FROM (SELECT z.user_id, sum(z.n) AS n FROM (SELECT h.user_id, 1 AS n FROM public.tfai_company_holder h JOIN public.tfai_company c ON c.id = h.company_id AND c.workspace_state <> 'DELETED' WHERE h.valid_until IS NULL
+                           UNION ALL SELECT a.user_id, 0 FROM public.tfai_account_self a UNION ALL SELECT a.user_id, 0 FROM public.tfai_cpa_account a) z WHERE NOT public.tfai_is_administrator(z.user_id) GROUP BY z.user_id) q),
+    'registration', jsonb_build_object('today', public.tfai_registered_today(), 'terms_version', (public.tfai_terms_now()).version, 'terms_at', (public.tfai_terms_now()).published_at),
+    'self', (SELECT coalesce(jsonb_agg(jsonb_build_object('user_id', a.user_id, 'gmail', a.gmail, 'registered_at', a.registered_at) ORDER BY a.registered_at DESC, a.user_id), '[]'::jsonb) FROM public.tfai_account_self a),
+    'wanted', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', w.name, 'gmail', w.gmail, 'asked_at', w.asked_at) ORDER BY w.asked_at, w.gmail), '[]'::jsonb) FROM public.tfai_cpa_wanted w WHERE w.state = 'WAITING'),
+    'companies', (SELECT coalesce(jsonb_agg(jsonb_build_object('code', coalesce(public.tfai_company_code(c.id), left(c.id::text, 8)), 'account', public.tfai_person_name(h.user_id), 'records',
+                      (SELECT count(*) FROM public.tfai_source_record x WHERE x.company_id = c.id) + (SELECT count(*) FROM public.tfai_txn_line x WHERE x.company_id = c.id)
+                      + (SELECT count(*) FROM public.tfai_supplier_document x WHERE x.company_id = c.id) + (SELECT count(*) FROM public.tfai_customer_invoice x WHERE x.company_id = c.id)) ORDER BY h.user_id, c.created_at, c.id), '[]'::jsonb)
+                    FROM public.tfai_company c JOIN public.tfai_company_holder h ON h.company_id = c.id AND h.valid_until IS NULL WHERE c.workspace_state <> 'DELETED' AND NOT public.tfai_is_administrator(h.user_id)),
+    'ai', public.tfai_ai_overview());
 END
 $fn$;
 CREATE FUNCTION public.tfai_platform_settings_set_do(p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
@@ -119,14 +128,20 @@ BEGIN
   IF p ? 'registrations_per_day' THEN n.registrations_per_day := public.tfai_int_field(p, 'registrations_per_day', 0, 1000); END IF;
   IF p ? 'ai_month_cents' THEN n.ai_month_cents := public.tfai_int_field(p, 'ai_month_cents', 0, 10000000); END IF;
   IF p ? 'storage_mb' THEN n.storage_mb := public.tfai_int_field(p, 'storage_mb', 0, 1000000); END IF;
+  IF n.self_registration AND NOT s.self_registration AND (public.tfai_terms_now()).version IS NULL THEN PERFORM public.tfai_refuse('E-TERMS-MISSING', '{"field": "self_registration"}'); END IF;
+  IF p ? 'ai_model' THEN
+    n.ai_model := nullif(btrim(coalesce(p ->> 'ai_model', '')), '');
+    IF n.ai_model IS NOT NULL AND (public.tfai_ai_price_now(n.ai_model)).model IS NULL THEN PERFORM public.tfai_refuse('E-AI-PRICE', '{"field": "ai_model"}'); END IF;  -- a model without a price is never called
+  END IF;
   IF p ? 'upload_way' THEN
     IF coalesce(p ->> 'upload_way', '') NOT IN ('DIRECT', 'SERVER') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "upload_way", "allowed": ["DIRECT", "SERVER"]}'); END IF;
     n.upload_way := p ->> 'upload_way';
   END IF;
-  IF ROW(n.self_registration, n.registrations_per_day, n.platform_ai, n.ai_month_cents, n.storage_mb, n.upload_way) IS DISTINCT FROM ROW(s.self_registration, s.registrations_per_day, s.platform_ai, s.ai_month_cents, s.storage_mb, s.upload_way) THEN
-    UPDATE public.tfai_platform_setting SET self_registration = n.self_registration, registrations_per_day = n.registrations_per_day, platform_ai = n.platform_ai, ai_month_cents = n.ai_month_cents, storage_mb = n.storage_mb,
+  IF ROW(n.self_registration, n.registrations_per_day, n.platform_ai, n.ai_month_cents, n.ai_model, n.storage_mb, n.upload_way) IS DISTINCT FROM ROW(s.self_registration, s.registrations_per_day, s.platform_ai, s.ai_month_cents, s.ai_model, s.storage_mb, s.upload_way) THEN
+    UPDATE public.tfai_platform_setting SET self_registration = n.self_registration, registrations_per_day = n.registrations_per_day, platform_ai = n.platform_ai, ai_month_cents = n.ai_month_cents, ai_model = n.ai_model, storage_mb = n.storage_mb,
            upload_way = n.upload_way, set_by_id = p_user, set_at = public.tfai_clock() WHERE id = 1;
     PERFORM public.tfai_audit(NULL::uuid, p_user, 'PLATFORM_SETTINGS_SET', 'platform', jsonb_build_object('self_registration', n.self_registration, 'platform_ai', n.platform_ai, 'storage_mb', n.storage_mb, 'ai_month_cents', n.ai_month_cents, 'upload_way', n.upload_way));
+    PERFORM public.tfai_ai_again(NULL);
   END IF;
   RETURN public.tfai_platform_settings_get_do(p_user);
 END
@@ -270,10 +285,12 @@ CREATE FUNCTION public.tfai_document_open_do(p_company uuid, p_user bigint, p js
 DECLARE
   f public.tfai_store_file;
   v_ticket text;
+  v_id text := p ->> 'file_id';
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
-  PERFORM public.tfai_web_only();
-  SELECT * INTO f FROM public.tfai_store_file x WHERE x.company_id = p_company AND x.id = p ->> 'file_id' AND x.state = 'READY';
+  -- a paper of the records is opened as the copy that its figures refer to
+  IF v_id IS NULL AND p ? 'source_id' THEN SELECT q.copy_file_id INTO v_id FROM public.tfai_source_record q WHERE q.company_id = p_company AND q.id = public.tfai_uuid(p ->> 'source_id'); END IF;
+  SELECT * INTO f FROM public.tfai_store_file x WHERE x.company_id = p_company AND x.id = v_id AND x.state = 'READY';
   IF f.id IS NULL OR (f.role = 'RESULT' AND public.tfai_is_client(p_user) AND NOT EXISTS (SELECT 1 FROM public.tfai_release_result r WHERE r.company_id = p_company AND r.output_id::text = f.origin)) THEN
     PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "file_id"}');
   END IF;
@@ -287,7 +304,7 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM public.tfai_audit_event e WHERE e.company_id = p_company AND e.actor_user_id = p_user AND e.action = 'FILE_OPENED' AND e.subject_ref = 'file:' || f.id AND e.at > clock_timestamp() - interval '1 hour') THEN
     PERFORM public.tfai_audit(p_company, p_user, 'FILE_OPENED', 'file:' || f.id, jsonb_build_object('name', left(f.name, 120)));
   END IF;
-  RETURN jsonb_build_object('ticket', v_ticket, 'name', f.name, 'media_type', f.media_type);
+  RETURN jsonb_build_object('ticket', v_ticket, 'file_id', f.id, 'name', f.name, 'media_type', f.media_type, 'size', f.size_bytes, 'revision', f.revision, 'sha256', f.sha256, 'md5', f.md5);
 END
 $fn$;
 -- what the CPA gives free: from then on the client of this company sees the figures and may download the files
@@ -313,9 +330,13 @@ BEGIN
   RETURN jsonb_build_object('released', v_n, 'state', 'RELEASED');
 END
 $fn$;
+-- what is kept from the client of a CPA until the CPA releases it
+CREATE FUNCTION public.tfai_held(p_company uuid, p_user bigint) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT coalesce(public.tfai_is_client(p_user), false) AND (public.tfai_is_store(p_company) OR public.tfai_store_wanted(p_company))
+$fn$;
 -- a paper that the client may not see yet: it shows that it is there, without a figure and without a file
 CREATE FUNCTION public.tfai_output_held(o public.tfai_output) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT public.tfai_is_store(o.company_id) AND coalesce(public.tfai_is_client(public.tfai_ctx_user_id()), false) AND NOT EXISTS (SELECT 1 FROM public.tfai_release_result r WHERE r.company_id = o.company_id AND r.output_id = o.id)
+  SELECT public.tfai_held(o.company_id, public.tfai_ctx_user_id()) AND NOT EXISTS (SELECT 1 FROM public.tfai_release_result r WHERE r.company_id = o.company_id AND r.output_id = o.id)
 $fn$;
 
 -- the work of the server on the platform's Drive ---------------------------------------------------------------------------------------------------
@@ -561,6 +582,8 @@ BEGIN
     IF NOT FOUND THEN RETURN '{"ok": true, "result": null}'; END IF;
     SELECT * INTO f FROM public.tfai_store_file s WHERE s.company_id = t.of_company AND s.id = t.file_id AND s.state = 'READY' AND s.missing_at IS NULL;
     RETURN jsonb_build_object('ok', true, 'result', CASE WHEN f.id IS NOT NULL THEN public.tfai_store_file_json(f) END);
+  ELSIF p_step IN ('LEAVE', 'LEAVE_DONE') THEN
+    RETURN public.tfai_leave_step(p_step, p);
   ELSIF p_step = 'FILES' THEN  -- the files that a paper is put together from
     RETURN jsonb_build_object('ok', true, 'result', (SELECT coalesce(jsonb_agg(public.tfai_store_file_json(s)), '[]'::jsonb) FROM public.tfai_store_file s WHERE s.company_id = v_cid AND s.state = 'READY' AND s.missing_at IS NULL AND p -> 'file_ids' ? s.id));
   ELSIF p_step = 'CHECKED' THEN  -- found and the same, or missing

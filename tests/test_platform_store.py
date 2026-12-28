@@ -39,7 +39,7 @@ def sw(tmp_path_factory, bootstrapped):
     ada = sign_in(w, "ada")
     for k, n, u in (("K1", "RGK", "uma"), ("K2", "RGL", "uri")):
         w[k] = did(use(w, ada, "company_create", legal_name=f"CO-{n} Synthetic", code=n))["company_id"]
-        did(by(w, "ada", "client_set", k, gmail=GMAIL[u]))
+        did(by(w, "ada", "client_set", k, gmail=GMAIL[u], month_limit="744"))
         sign_in(w, u)
         inst.settle(me(w, "ada"), "profile_set", company_id=w[k], fiscal_year_end="12-31", fiscal_period_start="2026-01-01", functional_currency="CAD")
     r, first = enter(w, inst.web_subject(w["admin"]), "")

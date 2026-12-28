@@ -202,7 +202,9 @@ def test_the_limit_of_the_month_closes_the_door_until_the_owner_raises_it_or_the
     clock(cw, datetime(2027, 1, 1, 5, 1, tzinfo=timezone.utc))
     did(enter(cw, "google-client-a", MAIL)[0])
     clock(cw, T0)
-    assert cpa(cw, a, "client_set", month_limit="")["limit"] is None
+    assert cpa_no(cw, a, "client_set", month_limit="") == "E-CLIENT-HOURS"  # an empty field is refused (TFAI-DEC-NEXT-006); 0 means none
+    assert cpa(cw, a, "client_set", month_limit="0")["limit"] == 0
+    assert cpa(cw, a, "client_set", month_limit="744")["limit"] == 744
 
 
 def test_a_stranger_and_a_client_switched_off_do_not_come_in_and_the_records_stay(cw, client):
@@ -597,7 +599,7 @@ def test_a_client_does_not_see_the_folders_that_the_set_up_offers(cw, client):
     a, inst = cw["cos"]["A"], cw["inst"]
     c = {"name": "C", "owner": a["owner"], "roots": {}, "cid": inst.ok(a["owner"], "company_create", legal_name="CO-C Synthetic")["company_id"]}
     inst.ok(a["owner"], "agent_bind", company_id=c["cid"])
-    cpa(cw, c, "client_set", code="C777", gmail="cee.example@gmail.com")
+    cpa(cw, c, "client_set", code="C777", gmail="cee.example@gmail.com", month_limit="744")
     cpa(cw, c, "company_setup_request")
     inst.sql("""UPDATE tfai_intake_request SET setup = '{"ask": {}, "state": "CHOOSE", "choices": [{"name": "Other Client Holdings", "folder_id": "synthOther0001"}]}' WHERE company_id = %s AND scope = 'SETUP'""", [c["cid"]])
     assert "Other Client Holdings" in json.dumps(did(inst.web_call(a["owner"], "intake_status", company_id=c["cid"])))

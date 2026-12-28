@@ -26,7 +26,7 @@ from operations.bk_local_agent import Agent, AgentError, LocalDrive, verify_fold
 from .b19_world import Books, Inst, age_keys
 from .conftest import synth_email
 
-ENTRY_POINTS = set(sig.TOOLS) | {"agent_intake", "intake_wake", "desk_wake", "calendar_step", "push_step", "fx_step", "store_step"}  # the signed tools (WP-09a, WP-02, WP-12), the daily run (WP-11) the notifications (TFAI-DEC-R1C-001) the exchange rates (TFAI-DEC-NEXT-003) and the Drive of the platform (TFAI-DEC-NEXT-006), each with the binding check; not the internals
+ENTRY_POINTS = set(sig.TOOLS) | {"agent_intake", "intake_wake", "desk_wake", "calendar_step", "push_step", "fx_step", "store_step", "ai_step"}  # the signed tools (WP-09a, WP-02, WP-12), the daily run (WP-11) the notifications (TFAI-DEC-R1C-001) the exchange rates (TFAI-DEC-NEXT-003) and the Drive of the platform (TFAI-DEC-NEXT-006), each with the binding check; not the internals
 EXPORTED = ("BUSINESS_HISTORY", "REINIT")
 STAGED = ("MATERIALIZED", "UPLOADING", "COMPLETE")
 

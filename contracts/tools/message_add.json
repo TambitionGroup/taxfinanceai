@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:message_add",
+ "title": "message_add",
+ "description": "Write a message to the other people of the company, in the web app only. With question the CPA is asked for an answer.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "body": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "question": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

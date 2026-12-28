@@ -140,7 +140,7 @@ def test_what_an_edition_does_not_hold_is_refused_on_the_page_by_a_call_and_by_t
     r = did(use(p, p["ada"], "company_create", legal_name="CO-ADA Synthetic"))
     assert (r["kind"], r["role"], r["holder"]) == ("CPA", "CPA", True)
     p["of_ada"] = r["company_id"]
-    did(use(p, p["ada"], "client_set", company_id=p["of_ada"], code="ADA1", gmail="uma.example@gmail.com"))
+    did(use(p, p["ada"], "client_set", company_id=p["of_ada"], code="ADA1", gmail="uma.example@gmail.com", month_limit="744"))
     uma = enter(p, "google-ed-uma", "uma.example@gmail.com")
     did(uma[0])
     assert use(p, p["ben"], "company_create", legal_name="CO-NO Synthetic")["code"] == "E-AUTH-ENTITLEMENT"
@@ -176,7 +176,7 @@ def test_a_cpa_edition_has_one_cpa_who_is_its_administrator(three):
     w = three["CPA"]
     users = {}
     for co, n in ((w["first"], "vic"), (w["second"], "wyn")):
-        did(admin(w, "client_set", company_id=co, gmail=f"{n}.example@gmail.com"))
+        did(admin(w, "client_set", company_id=co, gmail=f"{n}.example@gmail.com", month_limit="744"))
         r, users[co] = enter(w, f"google-ed-{n}", f"{n}.example@gmail.com")
         did(r)
         did(admin(w, "todo_add", company_id=co, title=f"A synthetic question to {n}"))

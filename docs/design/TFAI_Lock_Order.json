@@ -25,6 +25,9 @@
     "store_storage",
     "store_upload",
     "store_next",
+    "leave",
+    "ai_next",
+    "ai_cost",
     "root_request",
     "todoist_sync",
     "calendar",
@@ -36,6 +39,7 @@
     "register",
     "payroll",
     "invoice_check",
+    "company_document",
     "cpa_package",
     "output",
     "fx_rates",
@@ -204,11 +208,11 @@
     },
     "clients": {
       "key": "hashtextextended('tfai-clients', 0)",
-      "exclusive_by": "tfai_client_set_do (TFAI-DEC-R1C-001 client_set: one code and one Gmail address for one company), before the row of the client; tfai_cpa_account_put (TFAI-DEC-NEXT-002: the addresses of clients and CPAs are compared with each other)"
+      "exclusive_by": "tfai_client_set_do (TFAI-DEC-R1C-001 client_set: one code and one Gmail address for one company), before the row of the client; tfai_cpa_account_put (TFAI-DEC-NEXT-002: the addresses of clients and CPAs are compared with each other); tfai_web_register, tfai_terms_set_do, tfai_leave_confirm_do, tfai_cpa_change_do and tfai_cpa_change_end_do (TFAI-DEC-NEXT-006: the addresses of all accounts are compared with each other)"
     },
     "signin": {
       "key": "hashtextextended('tfai-signin:' || subject, 0)",
-      "exclusive_by": "tfai_op_identity_bind; tfai_client_enter (TFAI-DEC-R1C-001: the sign-in of a client: the account made at the first sign-in), before the rows of the client and of its use of the month"
+      "exclusive_by": "tfai_op_identity_bind; tfai_client_enter (TFAI-DEC-R1C-001: the sign-in of a client: the account made at the first sign-in), before the rows of the client and of its use of the month; tfai_self_link (TFAI-DEC-NEXT-006: the sign-in of an account that a person opened alone)"
     },
     "signin_user": {
       "key": "hashtextextended('tfai-signin-user:' || user, 0)",
@@ -246,6 +250,22 @@
     "store_next": {
       "key": "hashtextextended('tfai-store-next', 0)",
       "exclusive_by": "tfai_store_next (TFAI-DEC-NEXT-006: each job of the platform's store is handed out once)"
+    },
+    "leave": {
+      "key": "hashtextextended('tfai-leave:' || company, 0)",
+      "exclusive_by": "tfai_leave_begin_do (TFAI-DEC-NEXT-006: the archives of a company are prepared by one call at a time)"
+    },
+    "ai_next": {
+      "key": "hashtextextended('tfai-ai-next', 0)",
+      "exclusive_by": "tfai_ai_step NEXT (TFAI-DEC-NEXT-006: each company is worked on by one run of the AI)"
+    },
+    "ai_cost": {
+      "key": "hashtextextended('tfai-ai-cost', 0)",
+      "exclusive_by": "tfai_ai_step RESERVE, SPENT and the settings of the costs (TFAI-DEC-NEXT-006: the limit of an account and the total of the platform are counted in one step)"
+    },
+    "company_document": {
+      "key": "hashtextextended('tfai-company-document:' || company, 0)",
+      "exclusive_by": "tfai_company_document_set_do (TFAI-DEC-NEXT-006: the descriptions of a company document, one version after the other)"
     }
   },
   "paths": {
@@ -664,7 +684,14 @@
     "TFAI-DEC-NEXT-006 jobs of the platform's store (tfai_bk.store_step, the Worker on the backup login)": [
       "backup",
       "store_next"
-    ]
+    ],
+    "TFAI-DEC-NEXT-006 registration and terms (tfai_web_register; tfai_api_call: terms_set)": ["backup", "clients"],
+    "TFAI-DEC-NEXT-006 sign-in of an account that a person opened alone (tfai_web_session_open)": ["backup", "signin"],
+    "TFAI-DEC-NEXT-006 leaving (tfai_api_call: leave_begin)": ["backup", "company_row", "leave"],
+    "TFAI-DEC-NEXT-006 end of the access of a client, another CPA (tfai_api_call: leave_confirm, cpa_change, cpa_change_end)": ["backup", "company_row", "clients"],
+    "TFAI-DEC-NEXT-006 company documents (tfai_api_call: company_document_set)": ["backup", "company_row", "company_document"],
+    "TFAI-DEC-NEXT-006 next work of the AI (tfai_bk.ai_step NEXT, the Worker on the backup login)": ["backup", "ai_next"],
+    "TFAI-DEC-NEXT-006 cost of the AI (tfai_bk.ai_step RESERVE and SPENT; tfai_api_call: ai_allowance_set, ai_price_set, ai_key_set, ai_call_settle)": ["backup", "ai_cost"]
   },
   "boundaries": {
     "external_read": "every Google request of an Operator operation runs in its own bound transaction (backup, compliance) unless inside an upload transaction",

@@ -6,6 +6,9 @@
  "x-read-only": false,
  "type": "object",
  "properties": {
+  "ai_model": {
+   "type": "string"
+  },
   "storage_mb": {
    "type": "integer"
   },

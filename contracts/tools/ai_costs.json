@@ -1,0 +1,10 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ai_costs",
+ "title": "ai_costs",
+ "description": "The cost of the AI that the platform calls for this account in the current month: allowance, own key, use, and the share of each company, in millionths of a US dollar.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {},
+ "additionalProperties": false
+}

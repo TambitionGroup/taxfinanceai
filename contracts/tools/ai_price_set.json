@@ -1,0 +1,32 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ai_price_set",
+ "title": "ai_price_set",
+ "description": "Enter the price of an AI model from a day on, in US dollars for a million tokens, with its source, by the administrator of the platform in the web app only.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "model": {
+   "type": "string"
+  },
+  "source": {
+   "type": "string"
+  },
+  "first_day": {
+   "type": "string"
+  },
+  "input_usd": {
+   "type": "string"
+  },
+  "output_usd": {
+   "type": "string"
+  },
+  "cache_read_usd": {
+   "type": "string"
+  },
+  "cache_write_usd": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}

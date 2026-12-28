@@ -1,0 +1,10 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ai_ask",
+ "title": "ai_ask",
+ "description": "Ask the administrator of the platform for a higher AI allowance, in the web app only.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {},
+ "additionalProperties": false
+}

@@ -36,6 +36,7 @@ TECHNICAL = {
     "tfai_op_operation_txn": "Operator operation binding of one transaction (R23), kept one day",
     "tfai_agent_nonce": "agent request replay window (WP-09a, FSD FU-1), kept ten minutes",
     "tfai_store_ticket": "single-use ticket that opens a file of the platform's Drive (TFAI-DEC-NEXT-006), good for one minute, kept one hour",
+    "tfai_registration": "a person who signed in and has not registered yet (TFAI-DEC-NEXT-006), good for fifteen minutes",
 }
 FUNCTIONS = {
     "tfai_op_truncate": "B-19 restore into a fresh install: operations/backup.py restore first checks that the instance "

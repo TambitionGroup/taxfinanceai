@@ -157,7 +157,7 @@ def test_the_copy_follows_the_correction_and_the_original_is_never_touched(cw): 
     end(cw, a, rid, [e])
     src = take_in(cw, a, f, c, e)
     jobs(cw)
-    cpa(cw, a, "client_set", code="a123", gmail="pat.example@gmail.com")  # the code of the company is the first part of the name of a copy
+    cpa(cw, a, "client_set", code="a123", gmail="pat.example@gmail.com", month_limit="744")  # the code of the company is the first part of the name of a copy
     assert cpa_no(cw, a, "inbox_change", **ref(e), action="CHANGE", year=2025) == "E-INPUT-TEXT"  # it was read already: the reason is asked
     r = cpa(cw, a, "inbox_change", **ref(e), action="CHANGE", year=2025, reason="It belongs to the year before")
     assert (r["folder"], r["sources"]) == ("2025/21-Banking", 1)
@@ -189,7 +189,7 @@ def test_the_copy_follows_the_correction_and_the_original_is_never_touched(cw): 
 
 def test_a_client_changes_nothing_and_a_closed_year_refuses_everyone(cw):  # noqa: F811
     a, inst = cw["cos"]["A"], cw["inst"]
-    cpa(cw, a, "client_set", code="a123", gmail="pat.example@gmail.com")
+    cpa(cw, a, "client_set", code="a123", gmail="pat.example@gmail.com", month_limit="744")
     r, s = enter(cw, "google-client-inbox", "pat.example@gmail.com")
     did(r)
     f, _ = files(cw, a, b"a closed year", media=CSV)
@@ -213,7 +213,7 @@ def test_a_client_changes_nothing_and_a_closed_year_refuses_everyone(cw):  # noq
 def test_a_mail_with_the_labels_of_two_companies_waits_and_an_own_answer_is_skipped(cw):  # noqa: F811
     a, b, inst = cw["cos"]["A"], cw["cos"]["B"], cw["inst"]
     for co, code in ((a, "a123"), (b, "b123")):
-        cpa(cw, co, "client_set", code=code, gmail=f"{code}.example@gmail.com")
+        cpa(cw, co, "client_set", code=code, gmail=f"{code}.example@gmail.com", month_limit="744")
     inst.call(a["owner"], "intake_request", company_id=a["cid"])
     rid = str(inst.sql("SELECT id FROM tfai_intake_request WHERE company_id = %s AND state IN ('REQUESTED', 'RUNNING')", [a["cid"]])[0][0])
     ok(ag(cw, "agent_run_requests", {}, when=cw["now"]))

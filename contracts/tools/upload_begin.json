@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:upload_begin",
  "title": "upload_begin",
- "description": "Announce a file that a person uploads in the web app: fiscal year, kind of document, name, size and SHA-256. Type, size, storage and a file that is there already are checked before anything is sent.",
+ "description": "Announce a document that a person uploads in the web app: fiscal year, kind of document, name, size and SHA-256. Type, size, storage and a document that is there already are checked before any of its content is taken.",
  "x-read-only": false,
  "type": "object",
  "properties": {

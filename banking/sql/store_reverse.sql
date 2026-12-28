@@ -1,18 +1,39 @@
--- Reverse of store_base.sql, store_run.sql and store_out.sql. A connected Drive, a file or a setting is history: with one row of it the migration is not reversed.
+-- Reverse of store_base.sql, people_base.sql, ai_base.sql, store_run.sql, people_run.sql, ai_run.sql, area_run.sql and store_out.sql. A connected Drive, a file, a setting, a message, a
+-- cost of the AI, a registration or the third language of a client is history: with one row of it the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_platform_drive) OR EXISTS (SELECT 1 FROM public.tfai_store) OR EXISTS (SELECT 1 FROM public.tfai_account_limit) OR EXISTS (SELECT 1 FROM public.tfai_platform_setting s WHERE s.set_at IS NOT NULL)
-     OR EXISTS (SELECT 1 FROM public.tfai_store_trash) THEN
-    RAISE EXCEPTION 'E-STORE-HISTORY: the Drive of the platform, a file, a limit or a setting is recorded; the migration of the store is not reversed';
+  IF EXISTS (SELECT 1 FROM public.tfai_platform_drive)
+     OR EXISTS (SELECT 1 FROM public.tfai_store)
+     OR EXISTS (SELECT 1 FROM public.tfai_account_limit)
+     OR EXISTS (SELECT 1 FROM public.tfai_platform_setting s WHERE s.set_at IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM public.tfai_store_trash)
+     OR EXISTS (SELECT 1 FROM public.tfai_terms)
+     OR EXISTS (SELECT 1 FROM public.tfai_terms_acceptance)
+     OR EXISTS (SELECT 1 FROM public.tfai_account_self)
+     OR EXISTS (SELECT 1 FROM public.tfai_message)
+     OR EXISTS (SELECT 1 FROM public.tfai_message_seen)
+     OR EXISTS (SELECT 1 FROM public.tfai_leave)
+     OR EXISTS (SELECT 1 FROM public.tfai_cpa_wanted)
+     OR EXISTS (SELECT 1 FROM public.tfai_company_document)
+     OR EXISTS (SELECT 1 FROM public.tfai_ai_price)
+     OR EXISTS (SELECT 1 FROM public.tfai_ai_allowance)
+     OR EXISTS (SELECT 1 FROM public.tfai_ai_key)
+     OR EXISTS (SELECT 1 FROM public.tfai_ai_run)
+     OR EXISTS (SELECT 1 FROM public.tfai_ai_call)
+     OR EXISTS (SELECT 1 FROM public.tfai_ai_notice)
+     OR EXISTS (SELECT 1 FROM public.tfai_ai_bill)
+     OR EXISTS (SELECT 1 FROM public.tfai_holder_offer o WHERE o.asked_by_id IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM public.tfai_client k WHERE k.language = 'zht') THEN
+    RAISE EXCEPTION 'E-STORE-HISTORY: the Drive of the platform, a file, a limit, a setting, a person, a message or a cost of the AI is recorded; the migration of the platform is not reversed';
   END IF;
 END
 $guard$;
 RESET ROLE;
-DELETE FROM public.tfai_tool WHERE name = ANY ('{platform_settings,platform_settings_set,account_limit_set,platform_drive_set,platform_drive_end,upload_begin,upload_finish,document_open,result_release}');
+DELETE FROM public.tfai_tool WHERE name = ANY ('{platform_settings,platform_settings_set,account_limit_set,platform_drive_set,platform_drive_end,upload_begin,upload_finish,document_open,result_release,terms_set,message_list,message_add,message_draft,message_approve,message_seen,leave_get,leave_begin,leave_confirm,cpa_change_get,cpa_change,cpa_change_end,ai_costs,ai_key_set,ai_key_end,ai_ask,ai_allowance_set,ai_price_set,ai_bill_set,ai_call_settle,area_banking,area_files,company_document_set}');
 GRANT CREATE ON SCHEMA tfai_bk TO tfai_bk_owner;
 SET LOCAL ROLE tfai_bk_owner;
-DROP FUNCTION tfai_bk.store_step(jsonb, text, jsonb);
+DROP FUNCTION tfai_bk.store_step(jsonb, text, jsonb), tfai_bk.ai_step(jsonb, text, jsonb);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA tfai_bk FROM tfai_bk_owner;
 
@@ -51,7 +72,8 @@ $a$  PERFORM public.tfai_call_guard(p_company, p_user);
 $a$],
     ['public.tfai_call_entry_app(jsonb, text, text)',
 $a$'platform_access_end', 'platform_access_list',
-                                  'platform_settings', 'platform_settings_set', 'account_limit_set', 'platform_drive_set', 'platform_drive_end', 'upload_begin', 'upload_finish', 'document_open', 'result_release') THEN$a$,
+                                  'platform_settings', 'platform_settings_set', 'account_limit_set', 'platform_drive_set', 'platform_drive_end', 'upload_begin', 'upload_finish', 'document_open', 'result_release',
+                                  'terms_set', 'message_list', 'message_add', 'message_draft', 'message_approve', 'message_seen', 'leave_get', 'leave_begin', 'leave_confirm', 'cpa_change_get', 'cpa_change', 'cpa_change_end', 'ai_costs', 'ai_key_set', 'ai_key_end', 'ai_ask', 'ai_allowance_set', 'ai_price_set', 'ai_bill_set', 'ai_call_settle', 'area_banking', 'area_files', 'company_document_set') THEN$a$,
 $a$'platform_access_end', 'platform_access_list') THEN$a$],
     ['public.tfai_client_copies(uuid)',
 $a$WHERE d.company_id = p_company AND NOT public.tfai_is_store(p_company) AND NOT public.tfai_client_inbox_held(p_company)$a$,
@@ -66,7 +88,7 @@ $a$m.company_id = ANY (p_ok) AND$a$],
 $a$WHERE c.company_id = ANY (p_ok) AND NOT public.tfai_is_store(c.company_id) AND$a$,
 $a$WHERE c.company_id = ANY (p_ok) AND$a$],
     ['public.tfai_company_facts(bigint)',
-$a$THEN true END, 'store', public.tfai_store_state(c.id), 'test_company',$a$,
+$a$THEN true END, 'store', public.tfai_store_state(c.id), 'unread', nullif(public.tfai_message_unread(c.id, p_user), 0), 'test_company',$a$,
 $a$THEN true END, 'test_company',$a$],
     ['public.tfai_company_opened(uuid, text)',
 $a$  IF public.tfai_store_wanted(p_company) AND (public.tfai_store_drive('FILES')).id IS NOT NULL THEN PERFORM public.tfai_store_open(p_company); END IF;
@@ -95,6 +117,16 @@ $a$  PERFORM public.tfai_call_guard(p_company, p_user);
 $a$,
 $a$  PERFORM public.tfai_call_guard(p_company, p_user);
 $a$],
+    ['public.tfai_gate_compliance()',
+$a$  IF TG_TABLE_NAME = 'tfai_drive_root' AND EXISTS (SELECT 1 FROM public.tfai_store s WHERE s.company_id = v_cid
+       AND to_jsonb(NEW)->>'folder_id' = CASE to_jsonb(NEW)->>'role' WHEN 'INBOX' THEN 'pi_' WHEN 'PROCESSED' THEN 'pp_' END || s.key) THEN
+    PERFORM public.tfai_compliance_require('AGENT_INTAKE', v_cid);  -- a folder of the platform's own storage: it is opened with the company, not by an agent
+    RETURN NEW;
+  END IF;
+  IF TG_TABLE_NAME IN ('tfai_verification_receipt', 'tfai_custody_observation', 'tfai_custody_binding', 'tfai_drive_root')
+     AND session_user = 'tfai_backup' THEN$a$,
+$a$  IF TG_TABLE_NAME IN ('tfai_verification_receipt', 'tfai_custody_observation', 'tfai_custody_binding', 'tfai_drive_root')
+     AND session_user = 'tfai_backup' THEN$a$],
     ['public.tfai_intake_request_do(uuid, bigint, jsonb)',
 $a$  IF public.tfai_is_store(p_company) THEN RETURN jsonb_build_object('state', 'DONE', 'scope', v_scope, 'coalesced', true); END IF;  -- an uploaded file is taken in at once: there is no folder to look through
   IF NOT EXISTS (SELECT 1 FROM public.tfai_agent_binding WHERE company_id = p_company AND status = 'ACTIVE') THEN$a$,
@@ -109,6 +141,26 @@ $a$      ('PLATFORM_SETTINGS_SET', 'EVENT', false, 'The settings of the platform
       ('FILE_OPENED', 'EVENT', true, 'File opened: ' || coalesce(d ->> 'name', '') || '.'),
       ('FILE_BACK', 'EVENT', true, 'The original is available again: ' || coalesce(d ->> 'name', '') || '.'),
       ('RESULT_RELEASED', 'EVENT', true, 'Released for the client: ' || coalesce(d ->> 'name', '') || '.'),
+      ('ACCOUNT_REGISTERED', 'EVENT', false, 'A person registered: ' || coalesce(d ->> 'name', '') || '.'),
+      ('TERMS_PUBLISHED', 'EVENT', false, 'Version ' || coalesce(d ->> 'version', '') || ' of the terms was published.'),
+      ('MESSAGE_WRITTEN', 'EVENT', false, CASE d ->> 'kind' WHEN 'QUESTION' THEN 'A question was asked.' ELSE 'A message was written.' END),
+      ('ANSWER_DRAFTED', 'EVENT', false, 'The answer to a question was drafted.'),
+      ('ANSWER_APPROVED', 'EVENT', false, 'The answer to a question was approved.'),
+      ('LEAVE_STARTED', 'EVENT', false, 'The archives with all documents were prepared: ' || coalesce(d ->> 'files', '0') || ' files in ' || coalesce(d ->> 'parts', '0') || CASE d ->> 'parts' WHEN '1' THEN ' part.' ELSE ' parts.' END),
+      ('CLIENT_LEFT', 'EVENT', false, 'The client left with ' || coalesce(d ->> 'files', '0') || ' files; the access has ended.'),
+      ('CPA_CHANGE_ASKED', 'EVENT', false, 'Another CPA was asked for: ' || coalesce(d ->> 'name', '') || '.'),
+      ('CPA_CHANGE_ENDED', 'EVENT', false, 'The request for another CPA was taken back.'),
+      ('AI_LIMIT_NEAR', 'EVENT', false, '80 percent of the AI allowance of ' || coalesce(d ->> 'month', 'the month') || ' are used.'),
+      ('AI_LIMIT_REACHED', 'EVENT', false, 'The AI allowance of ' || coalesce(d ->> 'month', 'the month') || ' is used up.'),
+      ('AI_WORK_ENDED', 'EVENT', false, 'The AI worked on ' || coalesce(lower(replace(d ->> 'step', '_', ' ')), 'the company') || CASE d ->> 'state' WHEN 'DONE' THEN ': finished.' WHEN 'WAITING' THEN ': it goes on later.' ELSE ': not finished' || coalesce(', ' || (d ->> 'code'), '') || '.' END),
+      ('AI_ALLOWANCE_SET', 'EVENT', false, 'An AI allowance was changed.'),
+      ('AI_PRICE_SET', 'EVENT', false, 'The price of an AI model was entered: ' || coalesce(d ->> 'model', '') || ', from ' || coalesce(d ->> 'first_day', '') || '.'),
+      ('AI_BILL_SET', 'EVENT', false, 'The bill of the AI service was entered.'),
+      ('AI_CALL_SETTLED', 'EVENT', false, 'An AI call without an answer was settled.'),
+      ('AI_KEY_SET', 'EVENT', false, CASE d ->> 'new_key' WHEN 'true' THEN 'An own AI key was entered.' ELSE 'The monthly amount of the own AI key was changed.' END),
+      ('AI_KEY_ENDED', 'EVENT', false, 'The own AI key is no longer used.'),
+      ('AI_MORE_ASKED', 'EVENT', false, 'A higher AI allowance was asked for.'),
+      ('COMPANY_DOCUMENT_SET', 'EVENT', false, 'Company document described: ' || coalesce(d ->> 'name', '') || '.'),
       ('DENY_RESET', 'EVENT', false, $a$,
 $a$      ('DENY_RESET', 'EVENT', false, $a$],
     ['public.tfai_op_root_register(jsonb)',
@@ -128,7 +180,93 @@ $a$'allowed', 'min', 'max', 'number', 'next', 'use', 'difference', 'name']) k$a$
 $a$'allowed', 'min', 'max', 'number', 'next', 'use', 'difference']) k$a$],
     ['public.tfai_reset_effect(text, text)',
 $a$'tfai_platform_access', 'tfai_platform_view', 'tfai_store') AND p_action = 'RESET'$a$,
-$a$'tfai_platform_access', 'tfai_platform_view') AND p_action = 'RESET'$a$]];
+$a$'tfai_platform_access', 'tfai_platform_view') AND p_action = 'RESET'$a$],
+    ['public.tfai_administrator_only(bigint, boolean)',
+$a$RAISE EXCEPTION 'E-NOT-FOUND' USING ERRCODE = 'TFA01'; END IF;  -- nobody else learns that there is such a thing$a$,
+$a$RAISE EXCEPTION 'E-ADMIN-ONLY' USING ERRCODE = 'TFA01'; END IF;$a$],
+    ['public.tfai_call_entry_check(jsonb)',
+$a$    RETURN 'E-WEB-SESSION';
+  END IF;
+  -- a call of the platform's AI holds as long as its run is open and the account that pays is still the holder
+  IF e->>'client_id' LIKE 'platform-ai:%' AND NOT EXISTS (SELECT 1 FROM public.tfai_ai_run r WHERE 'platform-ai:' || r.id = e->>'client_id' AND r.state = 'OPEN' AND r.ends_at > public.tfai_clock()
+                                                             AND public.tfai_holder(r.of_company) = r.payer_id) THEN
+    RETURN 'E-AI-ENDED';
+  END IF;
+$a$,
+$a$    RETURN 'E-WEB-SESSION';
+  END IF;
+$a$],
+    ['public.tfai_client_set_do(uuid, bigint, jsonb)',
+$a$  IF o.gmail_key IS NULL AND n.gmail_key IS NOT NULL AND n.month_limit IS NULL THEN PERFORM public.tfai_refuse('E-CLIENT-HOURS', '{"field": "month_limit"}'); END IF;  -- a new client never comes without hours; 0 means none
+  IF p ? 'active' THEN$a$,
+$a$  IF p ? 'active' THEN$a$],
+    ['public.tfai_client_set_do(uuid, bigint, jsonb)',
+$a$    IF coalesce(p ->> 'month_limit', '') !~$a$,
+$a$    IF nullif(btrim(coalesce(p ->> 'month_limit', '')), '') IS NULL THEN n.month_limit := NULL;
+    ELSIF (p ->> 'month_limit') !~$a$],
+    ['public.tfai_client_set_do(uuid, bigint, jsonb)',
+$a$NOT IN ('en', 'zh', 'zht') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "language", "allowed": ["en", "zh", "zht"]}'); END IF;$a$,
+$a$NOT IN ('en', 'zh') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "language", "allowed": ["en", "zh"]}'); END IF;$a$],
+    ['public.tfai_cpa_admit_do(bigint, jsonb)',
+$a$  IF v_on THEN PERFORM public.tfai_cpa_wanted_joined(v_id); END IF;
+  RETURN jsonb_build_object('cpa', public.tfai_cpa_json(v_id));$a$,
+$a$  RETURN jsonb_build_object('cpa', public.tfai_cpa_json(v_id));$a$],
+    ['public.tfai_holder_offer_end_do(bigint, jsonb)',
+$a$  IF o.offered_by_id = p_user AND o.asked_by_id IS NOT NULL THEN PERFORM public.tfai_refuse('E-HOLDER-ASKED', '{"field": "offer_id"}'); END IF;  -- the client asked for it: the present CPA does not end it
+  v_state := CASE WHEN o.offered_by_id = p_user THEN 'WITHDRAWN' ELSE 'DECLINED' END;$a$,
+$a$  v_state := CASE WHEN o.offered_by_id = p_user THEN 'WITHDRAWN' ELSE 'DECLINED' END;$a$],
+    ['public.tfai_holder_offer_list_do(bigint)',
+$a$'from', public.tfai_person_name(o.offered_by_id), 'to', public.tfai_person_name(o.user_id), 'asked', o.asked_by_id IS NOT NULL,
+        'years', (SELECT coalesce(jsonb_agg(f.year_name ORDER BY f.start_date), '[]'::jsonb) FROM public.tfai_fiscal_period f WHERE f.company_id = o.company_id AND f.status <> 'WITHDRAWN'))$a$,
+$a$'from', public.tfai_person_name(o.offered_by_id), 'to', public.tfai_person_name(o.user_id))$a$],
+    ['public.tfai_push_news(bigint)',
+$a$AND a.state = 'WAITING' WHERE mine.role <> 'CLIENT'
+    UNION ALL
+    SELECT max(m.made_at) FROM mine JOIN public.tfai_message m ON m.company_id = mine.company_id AND m.state = 'SENT' AND m.from_id <> p_user
+    UNION ALL
+    SELECT max(n.made_at) FROM public.tfai_ai_notice n WHERE n.closed_at IS NULL AND CASE n.kind WHEN 'ASKED' THEN public.tfai_is_administrator(p_user) ELSE n.user_id = p_user OR public.tfai_is_administrator(p_user) END) x (at)$a$,
+$a$AND a.state = 'WAITING' WHERE mine.role <> 'CLIENT') x (at)$a$],
+    ['public.tfai_reconcile_list_do(uuid, bigint, jsonb)',
+$a$WHERE a.kind = 'BOOK' AND NOT public.tfai_held(p_company, p_user) AND public.tfai_cpa_adjustment_state_of(a) NOT IN$a$,
+$a$WHERE a.kind = 'BOOK' AND public.tfai_cpa_adjustment_state_of(a) NOT IN$a$],
+    ['public.tfai_tool_figure_trace(jsonb)',
+$a$  IF public.tfai_held(v_cid, public.tfai_ctx_user_id()) THEN RETURN public.tfai_held_year(v_cid, '{}'::jsonb); END IF;  -- the working papers of the CPA
+  RETURN public.tfai_figure_trace_do(v_cid, p);$a$,
+$a$  RETURN public.tfai_figure_trace_do(v_cid, p);$a$],
+    ['public.tfai_tool_paper_list(jsonb)',
+$a$  IF public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()) THEN
+    RETURN public.tfai_held_papers(public.tfai_ctx_company_id(), p, public.tfai_paper_list_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p));  -- by name, with what was released
+  END IF;
+  RETURN public.tfai_paper_list_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);$a$,
+$a$  RETURN public.tfai_paper_list_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);$a$],
+    ['public.tfai_tool_right(text, uuid, bigint)',
+$a$THEN 'E-NOT-FOUND' END$a$,
+$a$THEN 'E-ADMIN-ONLY' END$a$],
+    ['public.tfai_tool_tax_compare(jsonb)',
+$a$public.tfai_require('IMPORT_SOURCES');
+  IF public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()) THEN RETURN public.tfai_held_year(public.tfai_ctx_company_id(), p); END IF;$a$,
+$a$public.tfai_require('IMPORT_SOURCES');$a$],
+    ['public.tfai_tool_tax_worksheets(jsonb)',
+$a$public.tfai_require('IMPORT_SOURCES');
+  IF public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()) THEN RETURN public.tfai_held_year(public.tfai_ctx_company_id(), p); END IF;$a$,
+$a$public.tfai_require('IMPORT_SOURCES');$a$],
+    ['public.tfai_tool_workpaper_get(jsonb)',
+$a$  IF public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()) THEN RETURN '{"held": true}'::jsonb; END IF;
+  RETURN v;
+END$a$,
+$a$  RETURN v;
+END$a$],
+    ['public.tfai_web_session_open(jsonb, text, text, text, text)',
+$a$  IF s ->> 'code' = 'E-SIGNIN-UNBOUND' THEN  -- nobody the platform knows: a person may register alone while the administrator allows it
+    v_code := public.tfai_registration_begin(p_subject_sha256, p_token_sha256, p_email);
+    IF v_code IS NOT NULL THEN RETURN jsonb_build_object('ok', false, 'code', v_code); END IF;
+  END IF;
+  IF NOT (s->>'ok')::boolean THEN RETURN s; END IF;$a$,
+$a$  IF NOT (s->>'ok')::boolean THEN RETURN s; END IF;$a$],
+    ['public.tfai_web_session_open(jsonb, text, text, text, text)',
+$a$    IF v_code IS NULL THEN v_code := public.tfai_cpa_link(p_subject_sha256, p_email); END IF;
+    IF v_code IS NULL THEN v_code := public.tfai_self_link(p_subject_sha256, p_email); END IF;$a$,
+$a$    IF v_code IS NULL THEN v_code := public.tfai_cpa_link(p_subject_sha256, p_email); END IF;$a$]];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP
     IF x[1] IS DISTINCT FROM f THEN
@@ -148,6 +286,29 @@ RESET ROLE;
 DROP TRIGGER tfai_store_file_gone ON public.tfai_store_file;
 SET LOCAL ROLE tfai_svc;
 DROP FUNCTION
+  public.tfai_tool_company_document_set(jsonb),
+  public.tfai_tool_area_files(jsonb),
+  public.tfai_tool_area_banking(jsonb),
+  public.tfai_tool_ai_call_settle(jsonb),
+  public.tfai_tool_ai_bill_set(jsonb),
+  public.tfai_tool_ai_price_set(jsonb),
+  public.tfai_tool_ai_allowance_set(jsonb),
+  public.tfai_tool_ai_ask(jsonb),
+  public.tfai_tool_ai_key_end(jsonb),
+  public.tfai_tool_ai_key_set(jsonb),
+  public.tfai_tool_ai_costs(jsonb),
+  public.tfai_tool_cpa_change_end(jsonb),
+  public.tfai_tool_cpa_change(jsonb),
+  public.tfai_tool_cpa_change_get(jsonb),
+  public.tfai_tool_leave_confirm(jsonb),
+  public.tfai_tool_leave_begin(jsonb),
+  public.tfai_tool_leave_get(jsonb),
+  public.tfai_tool_message_seen(jsonb),
+  public.tfai_tool_message_approve(jsonb),
+  public.tfai_tool_message_draft(jsonb),
+  public.tfai_tool_message_add(jsonb),
+  public.tfai_tool_message_list(jsonb),
+  public.tfai_tool_terms_set(jsonb),
   public.tfai_tool_result_release(jsonb),
   public.tfai_tool_document_open(jsonb),
   public.tfai_tool_upload_finish(jsonb),
@@ -157,6 +318,66 @@ DROP FUNCTION
   public.tfai_tool_account_limit_set(jsonb),
   public.tfai_tool_platform_settings_set(jsonb),
   public.tfai_tool_platform_settings(jsonb),
+  public.tfai_company_document_set_do(uuid, bigint, jsonb),
+  public.tfai_area_files_do(uuid, bigint, jsonb),
+  public.tfai_area_rows(uuid, text[], public.tfai_fiscal_period),
+  public.tfai_area_banking_do(uuid, bigint, jsonb),
+  public.tfai_held_papers(uuid, jsonb, jsonb),
+  public.tfai_held_year(uuid, jsonb),
+  public.tfai_ai_ask_do(bigint),
+  public.tfai_ai_key_end_do(bigint),
+  public.tfai_ai_key_set_do(bigint, jsonb),
+  public.tfai_ai_call_settle_do(bigint, jsonb),
+  public.tfai_ai_bill_set_do(bigint, jsonb),
+  public.tfai_ai_price_set_do(bigint, jsonb),
+  public.tfai_ai_usd(jsonb, text, boolean),
+  public.tfai_ai_allowance_set_do(bigint, jsonb),
+  public.tfai_ai_overview(),
+  public.tfai_ai_costs_do(bigint),
+  public.tfai_ai_step(jsonb, text, jsonb),
+  public.tfai_ai_call_tool(jsonb, jsonb, text, jsonb),
+  public.tfai_call_entry_ai(jsonb, jsonb, text),
+  public.tfai_ai_run_open(jsonb),
+  public.tfai_ai_left(uuid, text, text, text),
+  public.tfai_ai_tools(text),
+  public.tfai_ai_tell(bigint, text),
+  public.tfai_ai_again(bigint),
+  public.tfai_ai_limit(bigint, text),
+  public.tfai_ai_source(bigint),
+  public.tfai_ai_key_now(bigint),
+  public.tfai_ai_used(bigint, text, text),
+  public.tfai_ai_price_now(text),
+  public.tfai_ai_next_month(),
+  public.tfai_ai_month(),
+  public.tfai_cpa_wanted_joined(integer),
+  public.tfai_cpa_change_end_do(uuid, bigint),
+  public.tfai_cpa_change_do(uuid, bigint, jsonb),
+  public.tfai_cpa_change_get_do(uuid, bigint),
+  public.tfai_cpa_change_offer(uuid, integer, integer),
+  public.tfai_leave_step(text, jsonb),
+  public.tfai_leave_records(uuid),
+  public.tfai_leave_confirm_do(uuid, bigint, jsonb),
+  public.tfai_leave_begin_do(uuid, bigint),
+  public.tfai_leave_get_do(uuid, bigint),
+  public.tfai_leave_may(uuid, bigint),
+  public.tfai_leave_files(uuid, bigint),
+  public.tfai_message_seen_do(uuid, bigint),
+  public.tfai_message_approve_do(uuid, bigint, jsonb),
+  public.tfai_message_draft_do(uuid, bigint, jsonb),
+  public.tfai_message_question(uuid, jsonb),
+  public.tfai_message_add_do(uuid, bigint, jsonb),
+  public.tfai_message_list_do(uuid, bigint),
+  public.tfai_message_unread(uuid, bigint),
+  public.tfai_message_side(uuid, bigint),
+  public.tfai_terms_set_do(bigint, jsonb),
+  public.tfai_web_register(jsonb, text, text, text, jsonb),
+  public.tfai_web_terms(jsonb),
+  public.tfai_web_register_form(jsonb, text),
+  public.tfai_registration_begin(text, text, text),
+  public.tfai_self_link(text, text),
+  public.tfai_gmail_known(text),
+  public.tfai_registered_today(),
+  public.tfai_terms_now(),
   public.tfai_store_step(jsonb, text, jsonb),
   public.tfai_store_received(public.tfai_upload, jsonb),
   public.tfai_store_meta_fault(public.tfai_store_file, jsonb),
@@ -165,6 +386,7 @@ DROP FUNCTION
   public.tfai_store_desk_folders(uuid[]),
   public.tfai_store_place(uuid),
   public.tfai_output_held(public.tfai_output),
+  public.tfai_held(uuid, bigint),
   public.tfai_result_release_do(uuid, bigint, jsonb),
   public.tfai_document_open_do(uuid, bigint, jsonb),
   public.tfai_upload_finish_do(uuid, bigint, jsonb),
@@ -189,8 +411,11 @@ DROP FUNCTION
   public.tfai_store_file_gone();
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
-DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_release_result,tfai_store_copy,tfai_store_trash,tfai_store_ticket,tfai_upload,tfai_store_file,tfai_store_folder,tfai_store,tfai_platform_drive,tfai_account_limit,tfai_platform_setting}');
-DROP TABLE public.tfai_release_result, public.tfai_store_copy, public.tfai_store_trash, public.tfai_store_ticket, public.tfai_upload, public.tfai_store_file, public.tfai_store_folder, public.tfai_store, public.tfai_platform_drive, public.tfai_account_limit, public.tfai_platform_setting;
+DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_ai_look,tfai_ai_bill,tfai_ai_notice,tfai_ai_call,tfai_ai_run,tfai_ai_key,tfai_ai_allowance,tfai_ai_price,tfai_company_document,tfai_cpa_wanted,tfai_leave,tfai_message_seen,tfai_message,tfai_registration,tfai_account_self,tfai_terms_acceptance,tfai_terms,tfai_release_result,tfai_store_copy,tfai_store_trash,tfai_store_ticket,tfai_upload,tfai_store_file,tfai_store_folder,tfai_store,tfai_platform_drive,tfai_account_limit,tfai_platform_setting}');
+ALTER TABLE public.tfai_holder_offer DROP COLUMN asked_by_id;
+ALTER TABLE public.tfai_client DROP CONSTRAINT tfai_client_language_check;
+ALTER TABLE public.tfai_client ADD CONSTRAINT tfai_client_language_check CHECK (language IN ('en', 'zh'));
+DROP TABLE public.tfai_ai_look, public.tfai_ai_bill, public.tfai_ai_notice, public.tfai_ai_call, public.tfai_ai_run, public.tfai_ai_key, public.tfai_ai_allowance, public.tfai_ai_price, public.tfai_company_document, public.tfai_cpa_wanted, public.tfai_leave, public.tfai_message_seen, public.tfai_message, public.tfai_registration, public.tfai_account_self, public.tfai_terms_acceptance, public.tfai_terms, public.tfai_release_result, public.tfai_store_copy, public.tfai_store_trash, public.tfai_store_ticket, public.tfai_upload, public.tfai_store_file, public.tfai_store_folder, public.tfai_store, public.tfai_platform_drive, public.tfai_account_limit, public.tfai_platform_setting;
 REVOKE INSERT (label, backup_authority) ON public.tfai_agent FROM tfai_svc;
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 79;
 UPDATE public.tfai_instance SET schema_head = 79;

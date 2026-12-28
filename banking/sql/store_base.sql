@@ -20,6 +20,7 @@ CREATE TABLE public.tfai_platform_setting (
   registrations_per_day integer NOT NULL DEFAULT 5 CHECK (registrations_per_day BETWEEN 0 AND 1000),
   platform_ai boolean NOT NULL DEFAULT false,
   ai_month_cents integer NOT NULL DEFAULT 0 CHECK (ai_month_cents BETWEEN 0 AND 10000000),
+  ai_model text CHECK (ai_model ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,79}$'),  -- typed in by the administrator; the program names no model
   storage_mb integer NOT NULL DEFAULT 1000 CHECK (storage_mb BETWEEN 0 AND 1000000),
   upload_way text NOT NULL DEFAULT 'DIRECT' CHECK (upload_way IN ('DIRECT', 'SERVER')),
   set_by_id integer REFERENCES public.auth_user (id),
@@ -152,7 +153,7 @@ DO $rls$ DECLARE t text; BEGIN
              WHEN 'tfai_store_ticket' THEN 'one opening of one file, valid for a minute' END);
   END LOOP;
 END $rls$;
-GRANT UPDATE (self_registration, registrations_per_day, platform_ai, ai_month_cents, storage_mb, upload_way, set_by_id, set_at) ON public.tfai_platform_setting TO tfai_svc;
+GRANT UPDATE (self_registration, registrations_per_day, platform_ai, ai_month_cents, ai_model, storage_mb, upload_way, set_by_id, set_at) ON public.tfai_platform_setting TO tfai_svc;
 GRANT UPDATE (storage_mb, set_by_id, set_at) ON public.tfai_account_limit TO tfai_svc;
 GRANT UPDATE (ended_at, end_code) ON public.tfai_platform_drive TO tfai_svc;
 GRANT UPDATE (root_id, drive_id, made) ON public.tfai_store_folder TO tfai_svc;

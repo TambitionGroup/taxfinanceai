@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ai_key_set",
+ "title": "ai_key_set",
+ "description": "Record the own key of an account for the AI service, handed over encrypted by the server, and its monthly amount. In the web app only; the key is never shown again.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "sealed": {
+   "type": "string"
+  },
+  "key_mark": {
+   "type": "string"
+  },
+  "month_cents": {
+   "type": "integer"
+  }
+ },
+ "additionalProperties": false
+}

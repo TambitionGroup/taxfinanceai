@@ -80,7 +80,9 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                      "tfai_account_number", "tfai_cra_notice",  # banking 0059: numbers of an account, notices of the CRA
                      "tfai_rec_run", "tfai_rec_answer",  # banking 0063: the reconciliation of a year
                      "tfai_paper_event", "tfai_cpa_firm", "tfai_letter_text", "tfai_tax_reason",  # banking 0064: the CPA papers and the T2 draft
-                     "tfai_platform_setting", "tfai_account_limit", "tfai_platform_drive", "tfai_store", "tfai_store_folder", "tfai_store_file", "tfai_upload", "tfai_store_ticket", "tfai_store_trash", "tfai_store_copy", "tfai_release_result"}  # banking 0066: the Drive of the platform
+                     "tfai_platform_setting", "tfai_account_limit", "tfai_platform_drive", "tfai_store", "tfai_store_folder", "tfai_store_file", "tfai_upload", "tfai_store_ticket", "tfai_store_trash", "tfai_store_copy", "tfai_release_result",
+                     "tfai_terms", "tfai_terms_acceptance", "tfai_account_self", "tfai_registration", "tfai_message", "tfai_message_seen", "tfai_leave", "tfai_cpa_wanted", "tfai_company_document",
+                     "tfai_ai_price", "tfai_ai_allowance", "tfai_ai_key", "tfai_ai_run", "tfai_ai_call", "tfai_ai_notice", "tfai_ai_bill", "tfai_ai_look"}  # banking 0066: the Drive of the platform
 
 
 @pytest.fixture(scope="module")
