@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-010, revision 0.2 (2026-12-28). Rev 0.2: the results of the tests and of the review; the way back has its environment, its complete commands, the second source of the moment and the way to a new attempt (review findings N1 to N4 and N7). The script and its tests are unchanged since `e369e67` |
-| Status | PROPOSED. Nothing is merged and production is not changed. The Owner is asked once for the merges, the reading of production data (step 2) and the update |
+| Document | TFAI-DEPLOY-R1-010, revision 0.3 (2026-12-28). Rev 0.3: the Owner's authorization and the execution. Rev 0.2: the results of the tests and of the review; the way back has its environment, its complete commands, the second source of the moment and the way to a new attempt (review findings N1 to N4 and N7). The script and its tests are unchanged since `e369e67` |
+| Status | APPROVED by the Owner on 2026-12-28 03:32 UTC at rev 0.2 (`808e602`), section 2, gate Z-8. What was done stands in section 9 |
 | What it deploys | The release candidate `1fd29df278de24429a3651bfb9c83eedc8408561` (PR #106): steps 2 to 5 of the next version |
 | From, to | Schema head 62 to **78**, Worker `e3562a6` to `1fd29df` |
-| Authority so far | The Owner, 2026-12-28 02:01 UTC, in Chinese (translated): "I agree that this version goes live." Written before the Owner was given the exact commits, the limits and what was not tested; section 2, gate Z-8, therefore stays open. The same message: the nightly backup stays, none is made for a release ([TFAI-DEC-NEXT-005](../../governance/decisions/TFAI-DEC-NEXT-005.md)) |
+| Authority so far | The Owner, 2026-12-28 02:01 UTC, in Chinese (translated): "I agree that this version goes live." Written before the Owner was given the exact commits, the limits and what was not tested; the authorization is therefore the later one of gate Z-8. The same message: the nightly backup stays, none is made for a release ([TFAI-DEC-NEXT-005](../../governance/decisions/TFAI-DEC-NEXT-005.md)) |
 | Procedures used | `release/upgrade.md` (P-8, P-9); the plan of update 6 for everything this plan does not change |
 | Design | The build notes `docs/design/TFAI_NEXT3_Rights_Ledger_Build_Note.md`, `TFAI_NEXT4_Import_Review_Build_Note.md` and `TFAI_NEXT5_Reconcile_Papers_Build_Note.md` (go-live steps in their sections 8, 10 and 11, known limits in 9, 11 and 12) |
 | Who | Merges: after the Owner's word. Every production step: the Owner. The builder reads production only where the Owner has agreed, and never changes it |
@@ -39,12 +39,12 @@ One commit holds all steps of the go-live (OD-162). The full run, the review of 
 |---|---|---|
 | Z-1 | The full suite passed on the exact release candidate (TFAI-DEC-DEVOPS-004, -006) | Open: run [52208601467](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52208601467) on `1fd29df` is going. **Nothing is merged and production is not changed before it has passed on exactly this commit, also after the Owner's yes** |
 | Z-2 | The path 62 to 78 with records and with the option `NIGHTLY`, and back to 62; the script itself (section 7) | PASS: run [52208926182](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52208926182) at `e369e67`, 23 passed |
-| Z-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The authorization Z-8 must name this gate |
+| Z-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED, waived by the Owner in Z-8 |
 | Z-4 | Independent review of what changed since `22e3d7d`, and of the script and this plan | [PASSED in round 1](https://github.com/TambitionGroup/taxfinanceai/pull/106#issuecomment-8137055773) on `1fd29df` and `e369e67`, by Claude Sonnet 5.6 at effort high in a separate session; no test run of its own. Seven findings, none blocking. N1, N2, N3, N4 and N7 are answered in this revision, which was **not reviewed again**; N5 (verify the files of the nightly set, rehearse its restore) is for the next release; N6 is the comparison in section 1 |
-| Z-5 | The files registered more than once are listed and decided (step 2) | Open; needs the Owner's consent to read production data |
+| Z-5 | The files registered more than once are listed and decided (step 2) | CLOSED: consent in Z-8; the query ran on 2026-12-28 03:34 UTC as the owner of the database and found no file |
 | Z-6 | The newest nightly backup is complete and not older than 48 hours | The script checks it (47 hours) and stops otherwise |
 | Z-7 | No import or other work is being written during the update | The builder tells the operations thread before the commands are given |
-| Z-8 | Owner authorization that names the pull requests, their heads, the merge method, this plan by its commit, the way back and the waived gate | Open |
+| Z-8 | Owner authorization that names the pull requests, their heads, the merge method, this plan by its commit, the way back and the waived gate | GIVEN: decision card of 2026-12-28 03:32 UTC, option "Agree, keep a restore point automatically" (Chinese). It names #102 to #106 with their heads, the merge commits, the read-only query, the update by this plan at `808e602`, no QA run and no rollback rehearsal, the limits and what was not tested, and that the text of the way back was not reviewed again. Condition: both open full runs pass first |
 
 ## 3. What changes in production and what does not
 
@@ -185,4 +185,7 @@ The full lists are in the three build notes. The most important ones:
 
 ## 9. Execution
 
-Nothing was executed yet.
+| When (UTC) | What | Result |
+|---|---|---|
+| 2026-12-28 03:32 | Authorization of the Owner (gate Z-8), with the retained branch | `update7.sh update-with-branch` |
+| 2026-12-28 03:34 | Step 2, list of the files registered more than once, read-only | Empty. Nothing to decide |
