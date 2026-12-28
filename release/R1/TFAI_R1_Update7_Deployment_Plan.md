@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-010, revision 0.1 (2026-12-28) |
+| Document | TFAI-DEPLOY-R1-010, revision 0.2 (2026-12-28). Rev 0.2: the results of the tests and of the review; the way back has its environment, its complete commands, the second source of the moment and the way to a new attempt (review findings N1 to N4 and N7). The script and its tests are unchanged since `e369e67` |
 | Status | PROPOSED. Nothing is merged and production is not changed. The Owner is asked once for the merges, the reading of production data (step 2) and the update |
 | What it deploys | The release candidate `1fd29df278de24429a3651bfb9c83eedc8408561` (PR #106): steps 2 to 5 of the next version |
 | From, to | Schema head 62 to **78**, Worker `e3562a6` to `1fd29df` |
@@ -11,7 +11,7 @@
 | Design | The build notes `docs/design/TFAI_NEXT3_Rights_Ledger_Build_Note.md`, `TFAI_NEXT4_Import_Review_Build_Note.md` and `TFAI_NEXT5_Reconcile_Papers_Build_Note.md` (go-live steps in their sections 8, 10 and 11, known limits in 9, 11 and 12) |
 | Who | Merges: after the Owner's word. Every production step: the Owner. The builder reads production only where the Owner has agreed, and never changes it |
 | Cost | None |
-| Time | About 20 minutes for the script and 20 minutes for steps 5 to 7, on one day, not between 01:30 and 04:00 Toronto time |
+| Time | About 20 minutes for the script and 20 minutes for steps 5 to 7, on one day, not between 01:30 and 04:00 Toronto time. The script checks the hour before its checks and before the typed word, so it is started before 00:45 or after 04:00 |
 
 Connection strings, passwords, keys, Neon project or branch ids, the Worker host name, the web-app URL, e-mail addresses and Drive ids stay in the Owner's environment: not in the repository, the thread or the record.
 
@@ -25,20 +25,22 @@ One commit holds all steps of the go-live (OD-162). The full run, the review of 
 | 2 | #103, step 3 | `bc8d6c6` | Four roles, kinds of installation and company, data structure of the ledger | Three rounds. The two findings of the third round were corrected and checked by the related tests only, with the Owner's approval |
 | 3 | #104, step 4 | `1d8630c` | Exchange rates, whole-year import, review of invoices, timesheets and pay slips | Three rounds, passed at `181b105` |
 | 4 | #105, step 5 | `f6bcae7` | Reconciliation, papers of the CPA, T2 draft | Two rounds, passed at `22e3d7d` |
-| 5 | #106, release candidate | `1fd29df` | The requirements record (PR #100 at `96683a5`, documents only), and the option of `release/upgrade.sh` that needs no archive | Section 2, gate Z-4 |
+| 5 | #106, release candidate | `1fd29df` | The requirements record (PR #100 at `96683a5`, documents only), and the option of `release/upgrade.sh` that needs no archive | One round on the difference `22e3d7d..1fd29df`: [passed](https://github.com/TambitionGroup/taxfinanceai/pull/106#issuecomment-8137055773), no blocking finding |
 
 **Method.** One pull request at a time, in this order, each with a merge commit. Before its merge the base of #103, #104, #105 and #106 is set to main. After #106 the files of main must equal those of `1fd29df` (`git diff --quiet 1fd29df origin/main`). If one differs, the full run and the review of the difference are repeated before the update. PR #100 is then contained in main and is closed by GitHub or by the builder.
 
-**Changed since the last reviewed commit `22e3d7d`:** the paragraph on what holds a paper back in section 5 of the build note of step 5 (text only, not reviewed again); the requirements record (three documents and one index); `TFAI-DEC-NEXT-005`; `release/upgrade.sh` and `release/upgrade.md` (P-9) with one test; the trace file. No file of the Worker, the database or the Google scripts changed.
+**Full runs on the exact heads** (a merge needs one for each): #103 run [52026232352](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52026232352), #104 run [52116973794](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52116973794), #105 run [52196645605](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52196645605), all passed. #102 had only its related tests; its full run [52217285178](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52217285178) was started on 2026-12-28 03:30 UTC and is going, as is the one of #106 (gate Z-1). No pull request is merged before its own run has passed.
+
+**Changed since the last reviewed commit `22e3d7d`:** the paragraph on what holds a paper back in section 5 of the build note of step 5 (text only); the requirements record (three documents and one index); `TFAI-DEC-NEXT-005`; `release/upgrade.sh` and `release/upgrade.md` (P-9) with one test; the trace file. No file of the Worker, the database or the Google scripts changed.
 
 ## 2. Gates before the update
 
 | Id | Gate | State |
 |---|---|---|
-| Z-1 | The full suite passed on the exact release candidate (TFAI-DEC-DEVOPS-004, -006) | Run 52208601467 on `1fd29df` is going |
-| Z-2 | The path 62 to 78 with records and with the option `NIGHTLY`, and back to 62; the script itself (section 7) | To follow |
+| Z-1 | The full suite passed on the exact release candidate (TFAI-DEC-DEVOPS-004, -006) | Open: run [52208601467](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52208601467) on `1fd29df` is going. **Nothing is merged and production is not changed before it has passed on exactly this commit, also after the Owner's yes** |
+| Z-2 | The path 62 to 78 with records and with the option `NIGHTLY`, and back to 62; the script itself (section 7) | PASS: run [52208926182](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52208926182) at `e369e67`, 23 passed |
 | Z-3 | QA run and rollback rehearsal on the QA Neon project and QA Worker | NOT_EXECUTED. The authorization Z-8 must name this gate |
-| Z-4 | Independent review of what changed since `22e3d7d`, and of the script and this plan | To follow |
+| Z-4 | Independent review of what changed since `22e3d7d`, and of the script and this plan | [PASSED in round 1](https://github.com/TambitionGroup/taxfinanceai/pull/106#issuecomment-8137055773) on `1fd29df` and `e369e67`, by Claude Sonnet 5.6 at effort high in a separate session; no test run of its own. Seven findings, none blocking. N1, N2, N3, N4 and N7 are answered in this revision, which was **not reviewed again**; N5 (verify the files of the nightly set, rehearse its restore) is for the next release; N6 is the comparison in section 1 |
 | Z-5 | The files registered more than once are listed and decided (step 2) | Open; needs the Owner's consent to read production data |
 | Z-6 | The newest nightly backup is complete and not older than 48 hours | The script checks it (47 hours) and stops otherwise |
 | Z-7 | No import or other work is being written during the update | The builder tells the operations thread before the commands are given |
@@ -91,15 +93,52 @@ On a failure: change nothing and do not start the script again; send its output.
 |---|---|---|
 | The retained branch `pre-r1-update-7`, made while nobody can write (only with `update-with-branch`) | Until it is deleted | Only what was entered after the update |
 | The history that Neon keeps of the production branch, at the moment in `~/.tfai-r1u7/restore_to` | **6 hours** on the plan in use (21,600 seconds, read on 2026-12-28) | Only what was entered after the update |
-| The nightly backup in Google Drive | By its rotation | Everything entered since that night, up to a day, and longer if a night did not run. Its restore into Neon was not rehearsed with this release |
+| The nightly backup in Google Drive | By its rotation | Everything entered since that night: normally up to a day, up to two days when a night did not run. The script reads the record of the set in the database and does not read its files in Google Drive again. A restore of such a set into Neon was never rehearsed |
 
 The Owner decides on a rollback; the builder recommends. No way back was rehearsed with this release on Neon (gate Z-3).
 
 | Id | Situation | Action |
 |---|---|---|
-| R-1 | Failure before the migration commits | `release/rollback.sh` in `~/tfai-r1u7` with `TFAI_UPGRADE_DIR=~/.tfai-r1u7/upgrade`: `ROLLBACK_NOT_NEEDED`, writing is open again, the Worker before serves as before. Delete the branch `pre-r1-update-7` if it was made |
-| R-2 | Failure after the commit, a changed count, or an unhealthy Worker | 1. In `~/tfai-r1u6/worker`: `npx wrangler rollback <version in ~/.tfai-r1u7/version_before> --config wrangler.production.toml`. 2. The runs of the Worker do not belong to a version, so in the same directory `npx wrangler triggers deploy --config wrangler.production.toml` puts back the one daily run. 3. With the branch: `npx neonctl branches restore <production branch> pre-r1-update-7 --preserve-under-name r1u7-upgraded-<date>`; without it, within 6 hours: `npx neonctl branches restore <production branch> '^self@<moment in ~/.tfai-r1u7/restore_to>' --preserve-under-name r1u7-upgraded-<date>`. 4. `manage.py tfai_maintenance --off` in `~/tfai-r1u6`. 5. `tfai_contract` and `/healthz` show schema head 62 with bindings ok; the connector is connected again. 6. If step 5 of section 4 was done: in Apps Script put back `intake`, `desk`, the digest and the deployment of update 6; the file `reader` may stay |
+| R-1 | Failure before the migration commits | Block A, then block B: `ROLLBACK_NOT_NEEDED`. Writing is open again and the Worker before serves as before. Delete the branch `pre-r1-update-7` if it was made |
+| R-2 | Failure after the commit, a changed count, or an unhealthy Worker | Block A, then block C. After it `tfai_contract` and `/healthz` show schema head 62 with bindings ok, and the connector is connected again. If step 5 of section 4 was done: in Apps Script put back `intake`, `desk`, the digest and the deployment of update 6; the file `reader` may stay |
 | R-3 | A defect found after new work was entered | No restore without a separate decision: it loses that work. A correction forward is examined first. The reverse migrations are no way back: each refuses with an `E-…-HISTORY` code once a person has recorded something of its kind |
+
+**Block A, the environment.** `update7.sh` sets it for its own process only, so it is set again in the terminal. The first line asks for the two database passwords.
+
+```bash
+source ~/tfai-neon-env.sh
+export TFAI_OPERATOR_DB_PASSWORD TFAI_DB_PASSWORD TFAI_DB_HOST TFAI_DB_NAME TFAI_DB_PORT="${TFAI_DB_PORT:-5432}"
+export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator TFAI_PYTHON=~/taxfinanceai/.venv/bin/python
+export TFAI_SECRET_KEY="$("$TFAI_PYTHON" -c 'import secrets;print(secrets.token_urlsafe(48))')"
+export TFAI_BACKUP_IDENTITY=~/.tfai-r1/age.key TFAI_UPGRADE_DIR=~/.tfai-r1u7/upgrade
+```
+
+**Block B, for R-1.**
+
+```bash
+bash ~/tfai-r1u7/release/rollback.sh
+```
+
+**Block C, for R-2.** The Worker first, then the database. The lines are run one by one; each must succeed before the next.
+
+```bash
+cd ~/tfai-r1u6/worker
+npx wrangler rollback "$(cat ~/.tfai-r1u7/version_before)" --config wrangler.production.toml
+npx wrangler triggers deploy --config wrangler.production.toml   # the runs of the Worker do not belong to a version: back to one a day
+PROJECT="$(cat ~/.tfai-r1/neon_project)"
+PROD="$("$TFAI_PYTHON" -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' ~/.tfai-r1u7/prod_branch.json)"
+# with the retained branch:
+npx neonctl branches restore "$PROD" pre-r1-update-7 --preserve-under-name "r1u7-upgraded-$(date +%Y%m%d)" --project-id "$PROJECT"
+# or, without it and within 6 hours:
+npx neonctl branches restore "$PROD" "^self@$(cat ~/.tfai-r1u7/restore_to)" --preserve-under-name "r1u7-upgraded-$(date +%Y%m%d)" --project-id "$PROJECT"
+cd ~/tfai-r1u6 && "$TFAI_PYTHON" manage.py tfai_maintenance --off && "$TFAI_PYTHON" manage.py tfai_contract
+```
+
+If `restore_to` does not exist, the moment is the time in the line `STEP MIGRATE START` of `~/.tfai-r1u7/upgrade/steps.log`: nobody could write then, and the migration had not begun.
+
+**A new attempt after R-1 or R-2.** Any started update blocks a second start. The whole directory `~/.tfai-r1u7` is moved aside, not only its part `upgrade`; the branches `pre-r1-update-7` and `r1u7-upgraded-<date>` are deleted or renamed, because the project has places for ten. The builder names the exact lines then.
+
+These blocks were read in the code and in the manuals; they were not run.
 
 Sources: [Neon, restore of a branch](https://neon.com/docs/postgres/backup-restore/branch-restore) and [Cloudflare, cron triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) and [`triggers deploy`](https://developers.cloudflare.com/workers/wrangler/commands/workers/#triggers-deploy), read on 2026-12-28. Cloudflare marks that command as experimental; if it fails, the daily job of the old Worker runs four times a day until its next deployment.
 
@@ -122,10 +161,11 @@ Tests run on GitHub only, with synthetic records and stand-ins for Neon's CLI, n
 | Test | Result |
 |---|---|
 | The whole suite at `f6bcae7` (step 5) | PASS: run 52196645605, 2,276 passed, none skipped |
-| The related tests at `1fd29df` | PASS: run 52208376211 |
+| The related tests at `1fd29df` | PASS: run 52208376211, 122 passed |
 | The whole suite at `1fd29df` (gate Z-1) | Run 52208601467, to follow |
-| `tests/test_rel_r1_update7.py`: the script from start to end in both ways, the second start, and the stops | To follow |
-| `tests/test_rel_r1_previous_release.py`: 62 to 78 with records and `NIGHTLY`, a night backup, and back to 62 with the code of `e3562a6`; `tests/test_rel_r1_update6.py`: the script of update 6 from its own release | To follow |
+| `tests/test_rel_r1_update7.py`: the script from start to end in both ways, the second start, and the stops | PASS: run 52208926182 at `e369e67`, 23 passed with the next line and the scripts of updates 1 to 5 |
+| `tests/test_rel_r1_previous_release.py`: 62 to 78 with records and `NIGHTLY`, a night backup, and back to 62 with the code of `e3562a6`; `tests/test_rel_r1_update6.py`: the script of update 6 from its own release | PASS: the same run |
+| The related tests at `e369e67` | PASS: run 52208923019, 272 passed |
 
 **NOT_EXECUTED:** a run of `prepare` on the Owner's workstation; a restore on Neon; printing and page breaks in Google Docs; a real mailbox; the widths of the pages in a real browser; real reports of Wave (the layouts in the tests are invented); the line numbers of the T2 draft against the forms of the CRA, which could not be opened in the build environment.
 
