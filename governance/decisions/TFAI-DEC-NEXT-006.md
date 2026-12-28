@@ -1,10 +1,10 @@
 # TFAI-DEC-NEXT-006 — Next version, step 6: the platform edition; new order of the work and standard from step 7 on
 
-Version: 1.0
+Version: 1.1
 Status: APPROVED for building (step 6 only). Merge, go-live, registration by others and the platform's own AI are not approved
 Date: 2026-12-28 (America/Toronto)
-Authority: the Product Owner's messages in the TaxFinanceAI project of 2026-12-28, 14:27 UTC and 14:34 UTC. The messages are in Chinese and stay in the project; this record gives their content in English. It transcribes the order; it is not a new approval or a cryptographic signature. It takes effect on main when the pull request that carries it is merged by the Owner's word.
-Related: TFAI-NVR-002 revision 0.13 (OD-168 to OD-180), TFAI-DEC-NEXT-001 to TFAI-DEC-NEXT-005, TFAI-DEC-R1C-001, TFAI-DEC-DEVOPS-004 to TFAI-DEC-DEVOPS-006.
+Authority: the Product Owner's messages in the TaxFinanceAI project of 2026-12-28, 14:27 UTC, 14:34 UTC and 14:50 UTC. The messages are in Chinese and stay in the project; this record gives their content in English. It transcribes the order; it is not a new approval or a cryptographic signature. It takes effect on main when the pull request that carries it is merged by the Owner's word.
+Related: TFAI-NVR-002 revision 0.14 (OD-168 to OD-182), TFAI-DEC-NEXT-001 to TFAI-DEC-NEXT-005, TFAI-DEC-R1C-001, TFAI-DEC-DEVOPS-004 to TFAI-DEC-DEVOPS-006.
 
 ## What the Owner decided
 
@@ -13,6 +13,7 @@ Related: TFAI-NVR-002 revision 0.13 (OD-168 to OD-180), TFAI-DEC-NEXT-001 to TFA
 3. **Platform (OD-169 to OD-173).** One Drive of the platform for the files of all its users, closed to CPAs and users; a CPA joins by invitation, a user is added by a CPA or registers alone; the use of the AI is set by the Owner and is 0 until then, and an own AI can be connected; functions without a right are grey and can be read.
 4. **Step 7 and the standard (OD-174, OD-175), the full pass (OD-176), installing (OD-177), conditions before the opening (OD-178).** Recorded now, built later.
 5. **Nine findings on the pages (OD-180).** Designed as one, built in step 6 as far as they belong to it.
+6. **Two additions to step 6 (OD-181, OD-182; 14:50 UTC).** The entry of the application gets a new web address (kept outside this repository), and a search leads straight to the wanted area.
 
 ## Authorized
 
@@ -21,7 +22,8 @@ Step 6 of the next version, by the private design at revision 10 of 2026-12-28:
 1. The Drive of the platform: upload in the browser, files opened through the website, separation of the companies, the encrypted copy in another account, storage limits.
 2. People: invitation of a CPA, users of a CPA, registration of a user alone, the area for the administration, authorization to look at a company, change of CPA, leaving with a complete download.
 3. AI on the platform: allowance, own AI, the calls of the system with their reservation.
-4. Pages: readable without a right, release of the results of a CPA, the nine findings, Traditional Chinese.
+4. Pages: readable without a right, release of the results of a CPA, the nine findings, Traditional Chinese, the search.
+5. The change of the web address, as a setting. The change in production is part of a go-live and needs the Owner's own word.
 
 ## Terms
 

@@ -139,12 +139,12 @@ AP-003,R1b,RETAINED,KEPT,,,
 AP-004,R0,RETAINED,KEPT,,,
 AP-005,R3,RETAINED,KEPT,,,
 AP-006,R1b,RETAINED,AMENDED,"OD-117, OD-122",7,A proposal only for companies that use Wave; own books take the reviewed document directly
-AP-007,R0,RETAINED,AMENDED,"OD-138, OD-156",4,The gate for an invoice is the review by a person after the review by the AI
+AP-007,R0,RETAINED,AMENDED,"OD-138, OD-156, OD-183",4,The gate for an invoice is the review by a person after the review by the AI; those without a question also from one list
 AP-008,R0,RETAINED,AMENDED,OD-117,7,Applies only to companies that use Wave
 AP-009,R0,RETAINED,KEPT,,,
 AP-010,R3,RETAINED,KEPT,,,
 AP-011,R3,RETAINED,KEPT,,,
-AP-012,R3,RETAINED,AMENDED,OD-138,4,No review of several invoices at once
+AP-012,R3,RETAINED,AMENDED,"OD-138, OD-183",4,Only invoices without a question can be accepted together, from one list in which each can be taken off
 AP-013,R4,RETAINED,KEPT,,,
 AP-014,R4,RETAINED,KEPT,,,
 OFC-001,R3,RETAINED,KEPT,,,
@@ -318,10 +318,10 @@ SKL-008,R1b,RETAINED,KEPT,,,
 SKL-009,R1a,RETAINED,KEPT,,,
 SKL-010,R6,RETAINED,AMENDED,"OD-144, OD-150, OD-172",6,"On the platform the highest possible cost is reserved before each call; at most two repeats, each with its own reservation. Without an allowance no call is made"
 SKL-011,R0,RETAINED,KEPT,,,
-GATE-001,R3,RETAINED,AMENDED,"OD-117, OD-138, OD-161","4, 7",Statement lines are booked in own books by the one confirmation of a person; invoices are never approved in bulk
+GATE-001,R3,RETAINED,AMENDED,"OD-117, OD-138, OD-161, OD-183","4, 7",Statement lines are booked in own books by the one confirmation of a person; only invoices without a question are accepted together
 GATE-002,R0,RETAINED,KEPT,,,
 GATE-003,R0,RETAINED,KEPT,,,
-GATE-004,R1b,RETAINED,AMENDED,"OD-117, OD-138, OD-161","4, 7",Statement lines are booked in own books by the one confirmation of a person; invoices are never approved in bulk
+GATE-004,R1b,RETAINED,AMENDED,"OD-117, OD-138, OD-161, OD-183","4, 7",Statement lines are booked in own books by the one confirmation of a person; only invoices without a question are accepted together
 GATE-005,R0,RETAINED,KEPT,,,
 GATE-006,R1a,ENHANCED,AMENDED,OD-126,3,The person and the role are recorded. No approval levels: stays
 GATE-007,R0,RETAINED,KEPT,,,
@@ -355,7 +355,7 @@ UI-008,R1b,RETAINED,KEPT,,,
 UI-009,R6,RETAINED,AMENDED,"OD-134, OD-136",6,"Platform: notices on the page and the phone, no mail"
 UI-010,R1b,RETAINED,KEPT,,,
 UI-011,R1b,NEW,AMENDED,"OD-117, OD-126, OD-148","2, 7","One set of pages for all roles, controls without a right are grey; the bookkeeping page accepts entries for own books"
-UI-012,R1b,NEW,AMENDED,"OD-138, OD-148","2, 4",Every control answers at once and leads back; invoices are not approved in groups
+UI-012,R1b,NEW,AMENDED,"OD-138, OD-148, OD-182, OD-183","2, 4, 6",Every control answers at once and leads back; only invoices without a question are accepted together; a search leads to every area
 UI-013,R1b,NEW,KEPT,,,
 UI-014,R1b,NEW,KEPT,,,
 UI-015,R1b,NEW,KEPT,,,
