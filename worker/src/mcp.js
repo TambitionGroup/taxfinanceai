@@ -1,6 +1,7 @@
 // W-01: stateless MCP over Streamable HTTP (JSON responses only). Methods: initialize, ping,
 // tools/list, tools/call; notifications are accepted with 202.
 import { callTool, listTools } from './tools.js';
+import { documentPart } from './document_part.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26'];
 const SERVER = { name: 'taxfinanceai', version: '0.1.0' };
@@ -66,6 +67,9 @@ export async function handleMcp(request, ctx) {
   }
 }
 
+const partOf = (c, r) => (c.kind === 'text' ? { type: 'text', text: c.data } : c.kind === 'picture' ? { type: 'image', data: c.data, mimeType: c.type }
+  : { type: 'resource', resource: { uri: `tfai://document/${r.file_id}`, mimeType: c.type, blob: c.data } });
+
 async function dispatch(msg, ctx) {
   const p = msg.params ?? {};
   switch (msg.method) {
@@ -92,7 +96,13 @@ async function dispatch(msg, ctx) {
     }
     case 'tools/call': {
       if (typeof p.name !== 'string') throw Object.assign(new Error('Invalid params'), { rpc: -32602 });
-      const r = await callTool(p.name, p.arguments, ctx);
+      let r = await callTool(p.name, p.arguments, ctx);
+      // step 6 (OD-168): a file of the platform's Drive is given with the answer; the ticket that opens it never leaves the server
+      if (p.name === 'document_open' && r.ok === true) {
+        const d = await documentPart(r, ctx.store);
+        r = d.r;
+        if (d.content) return { content: [{ type: 'text', text: JSON.stringify(r) }, partOf(d.content, r)], structuredContent: r, isError: false };
+      }
       return { content: [{ type: 'text', text: JSON.stringify(r) }], structuredContent: r, isError: r.ok !== true };
     }
     default:

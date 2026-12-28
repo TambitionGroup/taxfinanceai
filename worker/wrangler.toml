@@ -10,7 +10,8 @@
 # PUSH_KEY (notifications: one P-256 key as a JSON Web Key with kty, crv, x, y and d; read by worker/src/push.js only; without it the
 # page "App and notifications" says that notifications are not set up), STORE_KEY (step 6, OD-168: 64 hexadecimal digits, the key of the permission of
 # the platform's Drive and of the encrypted copies of its files; read by worker/src/seal.js only, never in the database; keep a copy with the offline
-# backup key, without it the copies cannot be read). H-2 §1, §12: no object store (R2 removed, no card: D-01). The Worker reaches one Google Drive, the platform's
+# backup key, without it the copies cannot be read), AI_KEY (step 6, OD-171: the key of the platform at the AI service; read by worker/src/system_ai.js
+# only; without it only accounts with a key of their own are served). H-2 §1, §12: no object store (R2 removed, no card: D-01). The Worker reaches one Google Drive, the platform's
 # own, and there only files that it made (scope drive.file); it reaches no Drive of an owner.
 name = "taxfinanceai"
 main = "src/index.js"
@@ -30,7 +31,8 @@ DATA_CLASS = "SYNTHETIC"   # REAL only after tfai_real_data_admit (then build an
 # R-187: 22:00, 01:00 and 04:00 UTC ask the Bank of Canada for the rates of the day (it publishes by 16:30 in Toronto), at most every three hours.
 # WP-11 (FU-61): the run at 10:00 UTC (05:00 or 06:00 in Toronto) does the daily work of the filing calendar as well
 [triggers]
-crons = ["0 1,4,10,22 * * *"]
+# OD-171: every ten minutes the work of the AI that the server calls; while nothing is due this run reads one value of the key store and ends
+crons = ["0 1,4,10,22 * * *", "*/10 * * * *"]
 
 [[kv_namespaces]]
 binding = "OAUTH_KV"

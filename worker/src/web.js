@@ -16,6 +16,14 @@ import { recordsLocation, refusalText, settingsPage, settingsScript, submitSetti
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { OPEN as RUNNING, intakeRefusal } from './inbox_view.js';
+import { bankingHtml, craHtml, documentPost, documentsPanel, earlierHtml, reportsHtml, reportsPost, slipsHtml } from './area_view.js';
+import { aiUseHtml, aiUsePost } from './ai_view.js';
+import { leaveHtml, leavePost } from './leave_view.js';
+import { messagePost, messagesHtml } from './message_view.js';
+import { offerPost, offersHtml, peopleHtml, peoplePost } from './people_view.js';
+import { overviewHtml } from './overview_view.js';
+import { outlineHtml, outlineTitle } from './outline_view.js';
+import { SIGNUP_CODES, signupHtml, signupInput, signupRefusal, termsHtml } from './signup_view.js';
 import { backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage } from './files_view.js';
 import { answeredHtml, titleHtml, todoPost, todosHtml } from './todo_view.js';
 import { checkHtml, checkPost } from './check_view.js';
@@ -28,7 +36,7 @@ import { marksHtml, marksQuery } from './mark_view.js';
 import { lockPost, papersHtml, papersPost } from './papers_view.js';
 import { logHtml } from './log_view.js';
 import { deviceAsset, deviceHtml } from './device_view.js';
-import { storeNotice, uploadPost, uploadScript } from './upload_view.js';
+import { UPLOAD_CSP, storeNotice, uploadPost, uploadScript } from './upload_view.js';
 import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput,
   confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
@@ -58,6 +66,8 @@ const COOKIE = '__Host-tfai_s';
 const LOGIN_COOKIE = '__Host-tfai_l';
 // R-224: the page asked for before the sign-in, 10 minutes; Lax for the same reason. It holds the address of a page and nothing else
 const NEXT_COOKIE = '__Host-tfai_n';
+// step 6 (OD-170): a registration that was begun by a sign-in, 15 minutes; it opens the one page on which the person finishes it
+const REGISTER_COOKIE = '__Host-tfai_r';
 const SESSION_SECONDS = 8 * 3600;
 // OD-083: the look the user picked, 1, 2 or 3, kept in this browser for a year; no company data and no identity
 const LOOK_COOKIE = '__Host-tfai_v';
@@ -91,6 +101,8 @@ function viewOf(path) {
   if (path === '/app/clients') return { name: 'clients' };
   if (path === '/app/device') return { name: 'device' };
   if (path === '/app/admin') return { name: 'admin' };
+  if (path === '/app/overview') return { name: 'overview' };
+  if (path === '/app/ai-use') return { name: 'aiuse' };
   const views = {
     proposal: path.match(/^\/app\/p\/([^/]+)\/([^/]+)$/),
     settings: path.match(/^\/app\/c\/([^/]+)\/settings$/),
@@ -117,6 +129,13 @@ function viewOf(path) {
     registers: path.match(/^\/app\/c\/([^/]+)\/registers$/),
     cpa: path.match(/^\/app\/c\/([^/]+)\/cpa$/),
     tasks: path.match(/^\/app\/c\/([^/]+)\/tasks$/),
+    banking: path.match(/^\/app\/c\/([^/]+)\/banking$/),
+    cra: path.match(/^\/app\/c\/([^/]+)\/cra$/),
+    slips: path.match(/^\/app\/c\/([^/]+)\/slips$/),
+    reports: path.match(/^\/app\/c\/([^/]+)\/reports$/),
+    messages: path.match(/^\/app\/c\/([^/]+)\/messages$/),
+    people: path.match(/^\/app\/c\/([^/]+)\/people$/),
+    leave: path.match(/^\/app\/c\/([^/]+)\/leave$/),
     trace: path.match(/^\/app\/c\/([^/]+)\/trace\/([^/]+)$/),
   };
   const name = Object.keys(views).find((k) => views[k]);
@@ -124,8 +143,8 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', wave: 'inbox', book: 'bookkeeping' };
-const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar']);
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', book: 'bookkeeping', leave: 'people' };
+const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports']);
 const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
@@ -189,7 +208,7 @@ export function dailyLogLink(value) {
 }
 
 // the numbers beside the names of the menu: for the CPA what waits for the CPA, for a client the to-dos
-const badges = (n, client) => (client ? { confirm: n.todo } : { inbox: n.inbox, bookkeeping: n.lines, costs: n.areas, confirm: n.confirm + n.exceptions, decisions: n.decisions + n.answered });
+const badges = (n, client, unread = 0) => (client ? { confirm: n.todo, messages: unread } : { messages: unread, inbox: n.inbox, bookkeeping: n.lines, costs: n.areas, confirm: n.confirm + n.exceptions, decisions: n.decisions + n.answered });
 
 // a refused sign-in in words; E-SIGNIN-UNBOUND of a person who is no client shows the identifier that the Owner needs
 const SIGNIN = { 'E-CLIENT-LIMIT': 'The hours of use of this month are used up. You can come in again next month, or as soon as your CPA raises the limit.',
@@ -212,7 +231,7 @@ async function companyHome(a, c, n, csrf, { on, ask, foot, client, ai, look }) {
   // the year chosen at the top of the page; "All" shows the papers of the two newest. A row with a name of its own shows data; the others show a word of the page
   const years = (a.all || !o.year ? o.years : [o.year]).map((y) => ({ ...y, rows: y.rows.map((r) => ({ name: r.name ?? YEAR_NAMES[r.kind] ?? words(r.kind), data: !!r.name,
     months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
-  const d = { client, st, n, docs: o.documents, years, year: a.year, all: a.all, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
+  const d = { client, unread: c.unread ?? 0, st, n, docs: o.documents, years, year: a.year, all: a.all, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
     // the remittances to the CRA are among the deadlines already
     deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
   const list = matters(d);
@@ -260,7 +279,7 @@ export async function handleWeb(request, deps) {
     return page('Monthly limit reached', `<p>${signinRefusal('E-CLIENT-LIMIT')}</p>${SUPPORT}`, 403, {}, { look: cookieOf(request, LOOK_COOKIE), lang: pageLang(request), here: '/app/' });
   }
 }
-async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync, notifyKey, store, permit }) {
+async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync, notifyKey, store, permit, sealKey, aiReady }) {
   let ctx = {};  // the signed-in user's page frame: the menu, the company shown and what waits in it
   const look = cookieOf(request, LOOK_COOKIE);
   const lang = pageLang(request);
@@ -294,6 +313,9 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (id.error) return html('Sign-in refused', '<p>Google sign-in could not be verified.</p>', 403, { 'set-cookie': clearLogin });
     const token = randomToken(32);
     const s = await db.webSessionOpen(id.subjectSha256, await sha256Hex(token), await sha256Hex(await csrfOf(token)), id.email ?? '');
+    // step 6 (OD-170): an unknown Google account while registration is open; the page of the registration has a cookie of its own and no session
+    if (!s.ok && s.code === 'E-REGISTER-OPEN') return lead('/app/register', [`${REGISTER_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=900`, clearLogin, clearNext]);
+    if (!s.ok && SIGNUP_CODES.has(s.code)) return html('No access yet', `<p>${signupRefusal(s)}</p>${SUPPORT}`, 403, { 'set-cookie': clearLogin });
     if (!s.ok && s.code === 'E-SIGNIN-UNBOUND') {
       return html('No access yet', `<p>This Google account has no access to TaxFinanceAI. If you are a client, ask your CPA to enter exactly the address you sign in with${id.email ? ':' : '.'}</p>${id.email ? `<p><strong translate="no">${escapeHtml(id.email)}</strong></p>` : ''}`
         + `<p><a class="button" href="/app/signin">${icon('signout')}Sign in with another account</a></p><details><summary>For the CPA</summary><p>Identifier of this Google account: <code>${escapeHtml(id.subject)}</code></p></details>${SUPPORT}`, 403, { 'set-cookie': clearLogin });
@@ -371,6 +393,35 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     return to(backOf(url), Object.hasOwn(LANGS, v) ? choiceCookie(LANG_COOKIE, v) : {});
   }
 
+  // step 6 (OD-170): the terms of the platform, for everybody, and the one page on which a registration is finished
+  if (request.method === 'GET' && path === '/app/terms') {
+    here = path;
+    return html('Terms and privacy', termsHtml((await db.webTerms()).terms));
+  }
+  if (path === '/app/register') {
+    const begun = cookieOf(request, REGISTER_COOKIE);
+    if (!begun) return to('/app/');
+    const over = `${REGISTER_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`;
+    const ended = (r) => html('No access yet', `<p>${signupRefusal(r)}</p><p><a class="button" href="/app/signin">${icon('signout')}Sign in with Google</a></p>`, 403, { 'set-cookie': over });
+    const begunSha = await sha256Hex(begun);
+    const shown = async (r) => {
+      const f = await db.webRegisterForm(begunSha);
+      if (!f.ok) return ended(f);
+      here = path;
+      return html('Create an account', (r ? notice(signupRefusal(r), 'bad') : '') + signupHtml(f, await csrfOf(begun)), r ? 409 : 200);
+    };
+    if (request.method === 'GET') return shown();
+    if (request.method !== 'POST' || crossSite) return html('Refused', '<p>Cross-site request refused.</p>', 403);
+    const form = await request.formData().catch(() => null);
+    if (!form || String(form.get('csrf') ?? '') !== await csrfOf(begun)) return html('Refused', '<p>The form has expired. Reload the page.</p>', 403);
+    const input = signupInput(form);
+    if (!input) return shown({ code: 'E-INPUT' });
+    const fresh = randomToken(32);
+    const r = await db.webRegister(begunSha, await sha256Hex(fresh), await sha256Hex(await csrfOf(fresh)), input);
+    if (!r.ok) return SIGNUP_CODES.has(r.code) ? ended(r) : shown(r);
+    return lead('/app/clients', [`${COOKIE}=${fresh}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}`, over]);
+  }
+
   const token = cookieOf(request);
   // R-224: after the sign-in the browser goes on to the page of this address
   const wanted = path + url.search;
@@ -405,7 +456,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (denied && note.kind === 'bad') note = { ...note, text: 'Only the CPA can do this.' };
     const top = notice(note.text, note.kind ?? 'ok') + (note.next ? `<p><a class="button quiet" href="/app/?company=${note.next}">${icon('home')}What waits next</a></p>` : '') + (note.more ?? '');
     const shown = (co) => ({ id: co.company_id, name: co.legal_name, code: co.code, archived: !!co.archived, marked: co.test_company === true });
-    const cpaOnly = (title) => html(title, `<p>This page is for the CPA.</p><p><a class="button" href="/app/">${icon('home')}Home</a></p>`, 403);
+    const cpaOnly = (view) => html(outlineTitle(view), outlineHtml(view), 403);  // R-219: readable, grey and without any record
     const missing = () => html('Not found', '<p>This page or record does not exist, or it belongs to another company.</p>'
       + `<p><a class="button" href="/app/">${icon('home')}Home</a></p>`, 404);
     const v = viewOf(path);
@@ -428,15 +479,17 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     ctx = { csrf, view: MENU_OF[name] ?? name, client: a.client ?? (mine.length > 0 && mine.every((x) => x.role === 'CLIENT')), companies: mine.map(shown),
       mayOpen: !a.account || !!a.account.may_open, rights: { holder: co?.holder !== false, cpaDoes: co?.cpa_does === true, suspended: a.account?.suspended === true }, admin: a.account?.administrator === true && a.account.edition === 'PLATFORM' };
     if (co) {
-      ctx = { ...ctx, store: co.store ?? '', company: shown(co), counts: badges(n, ctx.client), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name), one: a.all && ONE_YEAR.has(name) } };
+      ctx = { ...ctx, store: co.store ?? '', company: shown(co), counts: badges(n, ctx.client, name === 'messages' ? 0 : co.unread ?? 0), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name), one: a.all && ONE_YEAR.has(name) } };
       // a year that the user named in the address stays for this company
       if (request.method === 'GET' && yearOfUrl(url) && (a.all || y?.name === chosen)) cookies.push(choiceCookie(YEAR_COOKIE, keepYear(kept, co.company_id, chosen))['set-cookie']);
     }
     // step 6: the files of this company lie in the platform's Drive; its waiting jobs go on while somebody works, and an ended storage is said on every page
     if (co?.store) store?.wanted();
     const stored = co?.store === 'ENDED' ? storeNotice('ENDED') : '';
-    const viewed = (title, r) => html(title, stored + top + r.body, note.status ?? r.status, r.headers ?? {});
+    const viewed = (title, r) => html(title, stored + top + r.body, note.status ?? r.status, r.headers ?? (r.body.includes(' data-upload ') ? { 'content-security-policy': UPLOAD_CSP } : {}));
     const owner = !ctx.client;
+    // step 6: what the pages of the areas need to know of the company and its reader
+    const area = () => ({ csrf, cid, client: ctx.client, store: co.store ?? '', own: ctx.rights.holder, inbox: got('intake')?.roots?.INBOX?.folder_id, years: a.years, y, all: a.all, release: owner && !!co.store && co.role === 'CPA' && ctx.rights.holder });
     if (name === 'status') {
       const link = owner ? dailyLogLink(env.DAILY_LOG_URL) : null;
       // NFR-017: the company's books-and-records location from its accepted settings
@@ -449,12 +502,15 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
         + `${owner ? backupStatusHtml(got('backups')) : ''}${records}`, status);
     }
     if (name === 'clients') {  // Owner order of 2026-12-25: one line for each company and its client
-      if (!owner) return cpaOnly('Companies and clients');
-      return viewed('Companies and clients', clientsHtml(got('clients'), csrf, { mayOpen: ctx.mayOpen, companies: mine }));
+      if (!owner) return cpaOnly('clients');
+      const r = clientsHtml(got('clients'), csrf, { mayOpen: ctx.mayOpen, companies: mine });
+      return viewed('Companies and clients', { ...r, body: offersHtml(got('offers'), csrf) + r.body });
     }
+    if (name === 'overview') return owner ? viewed('Overview', overviewHtml(got('overview'))) : cpaOnly(name);
+    if (name === 'aiuse') return owner ? viewed('AI use', aiUseHtml(got('costs'), csrf)) : cpaOnly(name);
     if (name === 'admin') {  // step 6 (R-221): only the administrator of the platform; nobody else learns that the page exists
       const platform = got('platform');
-      return platform?.ok ? viewed('Administration', adminHtml({ platform, cpas: got('cpas'), access: got('access') }, csrf)) : missing();
+      return platform?.ok ? viewed('Administration', adminHtml({ platform, cpas: got('cpas'), access: got('access'), aiReady }, csrf)) : missing();
     }
     // Owner order of 2026-12-25: installation and notifications, for both kinds of users
     if (name === 'device') return html('App and notifications', top + deviceHtml(notifyKey, csrf), status);
@@ -476,8 +532,23 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const p = got('proposal');
       return p.ok ? viewed(`${words(p.kind)} proposal`, proposalHtml(p, csrf, cid, id)) : missing();
     }
-    if (!owner && (name === 'reset' || name === 'tasks')) return cpaOnly(name === 'reset' ? 'Reset, archive or delete' : 'AI tasks');
-    if (name === 'settings') return viewed('Settings', await settingsPage(a.call, cid, csrf, note.entry, co.code, { client: ctx.client, url }));
+    if (!owner && (name === 'reset' || name === 'tasks')) return cpaOnly(name);
+    if (name === 'settings') {
+      const r = await settingsPage(a.call, cid, csrf, note.entry, co.code, { client: ctx.client, url });
+      return viewed('Settings', { ...r, body: r.body + documentsPanel(got('documents'), area()) });
+    }
+    // step 6: the areas that the Owner asked for on 2026-12-28 (R-226 to R-230), the people of a company, messages and leaving
+    if (name === 'banking') return viewed('Banking', bankingHtml(got('banking'), area()));
+    if (name === 'cra') return viewed('CRA', craHtml(got('notices'), got('files'), area()));
+    if (name === 'slips') return viewed('Tax slips received', slipsHtml(got('files'), area()));
+    if (name === 'reports') return viewed('Company reports', reportsHtml(got('outputs'), area()));
+    if (name === 'messages') {
+      const r = got('messages');
+      if (r?.ok && r.unread) await call('message_seen', { company_id: cid });
+      return viewed('Messages', messagesHtml(r, { csrf, cid }));
+    }
+    if (name === 'people') return viewed('People', peopleHtml({ people: got('people'), offers: got('offers'), access: got('access'), change: got('change') }, { csrf, cid, client: ctx.client, admin: ctx.admin, marked: co.test_company === true, platform: a.account?.edition === 'PLATFORM', store: !!co.store }));
+    if (name === 'leave') return viewed('Download everything or leave', leaveHtml(got('leave'), { csrf, cid }));
     if (name === 'reset') return viewed('Reset, archive or delete', await resetPage(a.call, cid, csrf, co));
     if (name === 'inbox') {
       let st = got('intake');
@@ -524,7 +595,8 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = invoicesHtml(got('invoices'), csrf, cid, side, y);
       const news = kindFilesHtml(got('intake'), got('files'), csrf, cid, { back: 'invoices', title: 'New invoices in the Inbox', none: 'No new invoice.', keep: { side }, years: a.years,
         says: 'Only an accepted invoice is copied to the folder Processed under its standard name and counts in the reports.' });
-      return viewed('Invoices', { ...r, body: marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
+      ctx.part = side;
+      return viewed(side === 'EXPENSE' ? 'Purchases' : 'Sales and payments', { ...r, body: marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
     }
     if (name === 'costs') {  // WP-17 (FU-51 to FU-54)
       const r = costsHtml(got('costs'), csrf, cid, { areas: got('areas')?.areas ?? [], client: ctx.client, y, years: a.years, original: url.searchParams.get('original') ?? '' });
@@ -532,12 +604,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     if (name === 'gst') return viewed('GST/HST', gstHtml(got('gst'), csrf, cid));  // WP-18 (FU-55 to FU-59)
     if (name === 'review') {  // next version, step 4: the review of the invoices, one after the other
-      if (ctx.client) return cpaOnly('Review of the invoices');
+      if (ctx.client) return cpaOnly(name);
       const r = reviewHtml(got('review'), csrf, cid, reviewQuery(url), y, note);
       return viewed('Review of the invoices', { ...r, headers: r.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {} });
     }
     if (name === 'wave') {  // next version, step 4: the import of a whole year
-      if (ctx.client) return cpaOnly('Import the year');
+      if (ctx.client) return cpaOnly(name);
       const r = importHtml(got('wave'), csrf, cid, { y, years: a.years });
       return viewed('Import the year', { ...r, headers: r.frame ? { 'content-security-policy': CONFIRM_CSP } : {} });
     }
@@ -550,7 +622,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'registers') return viewed('Registers', registersHtml(got('registers'), csrf, cid, registerQuery(url).q, note.typed ?? null, y));  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
     if (name === 'tasks') return viewed('AI tasks', tasksHtml({ ...await tasksRead(url, cid, a.call), steps: got('steps') }, csrf, cid, co.legal_name));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
     if (name === 'cpa' || name === 'workpapers') {  // the CPA area; its old second address still works
-      return viewed('CPA area', papersHtml({ tax: got('tax'), out: got('outputs'), check: got('check'), lock: got('lock'), set: got('set'), compare: got('compare'), review: got('review') }, workpapersHtml(got('papers'), cid).body, csrf, cid, { owner, y, typed: note.typed, refusal: note.refusal }));
+      return viewed('CPA area', papersHtml({ tax: got('tax'), out: got('outputs'), check: got('check'), lock: got('lock'), set: got('set'), compare: got('compare'), review: got('review') }, workpapersHtml(got('papers'), cid).body, csrf, cid, { owner, y, typed: note.typed, refusal: note.refusal, earlier: earlierHtml(got('earlier'), area()) }));
     }
     if (name === 'wp') return viewed('Working paper', workpaperHtml(got('paper'), cid));
     return viewed('Trace', traceHtml(got('trace'), cid, csrf));
@@ -574,6 +646,22 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return none(x?.code === 'E-STORE-ENDED' ? x.code : 'E-STORE-BUSY');
     }
     return f ? fileAnswer(f) : none('E-FILE-MISSING');
+  }
+  // Step 6 (R-231): one part of everything a company has here. The download is one that this account began itself; the archive is made while it is read
+  const taken = path.match(/^\/app\/c\/([^/]+)\/leave\/([^/]+)\/([0-9]{1,4})$/);
+  if (request.method === 'GET' && taken) {
+    const [, company_id, leave_id, part] = taken;
+    if (!UUID_RE.test(company_id) || !UUID_RE.test(leave_id) || !store) return show(path);
+    const l = await call('leave_get', { company_id });
+    if (['E-WEB-SESSION', 'E-BINDING-MISMATCH'].includes(l.code)) return signIn();
+    if (!l.ok || l.leave?.leave_id !== leave_id || !l.leave.parts.some((x) => x.part === Number(part))) return show(path);
+    try {
+      const f = await store.archive(company_id, leave_id, Number(part));
+      return new Response(f.stream, { status: 200, headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${f.name.replace(/[^\x20-\x7e]|["\\%;]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
+        'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' } });
+    } catch (x) {
+      return html('File not available', `<p>${FILE_AWAY[x?.code === 'E-STORE-ENDED' ? x.code : 'E-STORE-BUSY']}</p>`, 409);
+    }
   }
   // Step 6 (OD-168): Google comes back with the permission of the account that the administrator chose for the storage of the platform
   if (request.method === 'GET' && path === '/app/drive/callback') {
@@ -644,6 +732,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = await clientsPost(people[1], form, { call });
       if (r) return show('/app/clients', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) });
     }
+    const offered = path.match(/^\/app\/people\/([a-z]+)$/);
+    if (offered) {  // step 6 (R-057): the answer to a company that is offered; the company is not one of this account yet
+      const r = await offerPost(offered[1], form, { call });
+      if (r) return show('/app/clients', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) });
+    }
+    const spent = path.match(/^\/app\/ai-use\/([a-z]+)$/);
+    if (spent) {  // step 6 (R-217, R-218): the own key of an AI service; it is encrypted here at once and never shown again
+      const r = await aiUsePost(spent[1], form, { call, sealKey: (key) => sealKey?.(session.user_id, key) ?? null });
+      return r ? show('/app/ai-use', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }) : show(path);
+    }
     if (path === '/app/drive/connect') {  // step 6: the administrator goes to the sign-in at Google with the account of the storage
       const r = await driveBegin(String(form.get('purpose') ?? ''), { call, db, env, origin });
       if (!r) return show(path);
@@ -678,7 +776,40 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     if (path === '/app/notices/set') {  // R-135: a letter of the CRA confirmed, corrected, settled or opened again; the Home page comes back
       const r = await noticePost(form, cid, { call });
+      if (form.get('back') === 'cra') return land('cra', r);
       return show('/app/', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`/app/?company=${cid}`, origin));
+    }
+    // step 6: the forms of the new areas; each is one K3 tool of the web channel, which decides
+    const person = path.match(/^\/app\/people\/([a-z]+)$/);
+    if (person) {
+      const r = await peoplePost(person[1], form, cid, { call });
+      // whoever took their own access away, or gave the company to somebody, may not open it any more
+      if (r) return r.ok && form.get('own') === '1' ? show('/app/clients', { text: r.text }) : land('people', r);
+    }
+    const talk = path.match(/^\/app\/messages\/([a-z]+)$/);
+    if (talk) {
+      const r = await messagePost(talk[1], form, cid, { call });
+      if (r) return land('messages', r);
+    }
+    const made = path.match(/^\/app\/reports\/([a-z]+)$/);
+    if (made) {
+      const r = await reportsPost(made[1], form, cid, { call });
+      if (r) return land('reports', r);
+    }
+    const paper = path.match(/^\/app\/documents\/([a-z]+)$/);
+    if (paper) {
+      const r = await documentPost(paper[1], form, cid, { call });
+      if (r) return land('settings', r);
+    }
+    const away = path.match(/^\/app\/leave\/([a-z]+)$/);
+    if (away) {
+      const r = await leavePost(away[1], form, cid, { call });
+      if (r?.left) {  // the access has ended; the session goes with it
+        await db.webSessionClose(await sha256Hex(token));
+        ctx = {};
+        return html('Signed out', `<p>${r.text}</p><p>Your CPA sees that your access has ended. The records stay with the CPA for the time the law requires.</p>`, 200, { 'set-cookie': `${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0` });
+      }
+      if (r) return land('leave', r);
     }
     if (path === '/app/settings/submit') {
       // FU-4: the whole content as a new version from the version the page showed (E-SETTINGS-STALE otherwise)

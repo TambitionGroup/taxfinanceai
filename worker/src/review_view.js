@@ -384,8 +384,12 @@ export function workpapersHtml(r, cid) {
     : '<p>No working paper yet.</p>' };
 }
 
+// R-219: the user of a CPA reads the name of a working paper, and its figures only in a report that the CPA released
+const heldPaper = (cid) => ({ status: 200, body: `<p class="notice">Not released by the CPA yet</p><p><a class="button quiet" href="/app/c/${e(cid)}/reports">${icon('file')}Company reports</a></p>` });
+
 export function workpaperHtml(r, cid) {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };
+  if (r.held) return heldPaper(cid);
   const rows = (r.lines ?? []).map((l) => `<tr><td>${e(l.line_no)}</td><td>${e(words(l.category))}</td><td translate="no">${e(l.description)}</td>`
     + `<td class="num"><a href="/app/c/${e(cid)}/trace/${e(l.line_id)}">${e(money(l.amount_minor, l.currency))}</a></td>`
     + `<td>${e(words(l.source_type ?? ''))}${l.is_assumption ? ' (assumption)' : ''}</td></tr>`).join('');
@@ -451,6 +455,7 @@ function originHtml(t, o, csrf, cid) {
 
 export function traceHtml(r, cid, csrf = '') {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };
+  if (r.held) return heldPaper(cid);
   const t = r.trace ?? {};
   const o = r.output ?? {};
   const rule = t.rule_ref ? e(JSON.stringify(t.rule_ref)) : 'none';

@@ -55,7 +55,7 @@ CREATE FUNCTION public.tfai_ai_tools(p_step text) RETURNS text[] LANGUAGE sql IM
     WHEN 'PAPER_LIST' THEN '{settings_get,paper_list,paper_propose,register_list}'
     WHEN 'PAPER_MAKE' THEN '{paper_list,paper_make}'
     WHEN 'MESSAGE' THEN '{settings_get,message_list,message_draft,calendar_list,output_list,invoice_list,cost_list,gst_list,ledger_papers,paper_list,exception_list}'
-    ELSE '{ai_steps}' END::text[]
+    ELSE '{ai_steps,instructions_get}' END::text[]
 $fn$;
 -- a paper that two attempts of a day did not finish, or four in all, is left to a person
 CREATE FUNCTION public.tfai_ai_left(p_company uuid, p_step text, p_what text, p_item text) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -120,6 +120,15 @@ DECLARE
   v_try integer := 1;
 BEGIN
   IF v_code IS NOT NULL THEN RETURN jsonb_build_object('ok', false, 'code', v_code); END IF;
+  IF p_step = 'WANTED' THEN  -- after a change in the web app: is there somebody the server's AI works for, and when is the next look due
+    IF public.tfai_edition() <> 'PLATFORM' THEN RETURN '{"ok": true, "result": {"at": null}}'; END IF;
+    v_id := public.tfai_uuid(p ->> 'company_id');
+    UPDATE public.tfai_ai_look l SET next_at = v_now WHERE l.of_company = v_id AND l.next_at > v_now
+       AND NOT EXISTS (SELECT 1 FROM public.tfai_ai_run z WHERE z.of_company = v_id AND z.id = (SELECT y.id FROM public.tfai_ai_run y WHERE y.of_company = v_id ORDER BY y.made_at DESC, y.id LIMIT 1) AND z.state = 'WAITING');
+    RETURN jsonb_build_object('ok', true, 'result', jsonb_build_object('at', (SELECT min(greatest(coalesce(l.next_at, v_now), v_now))
+      FROM public.tfai_store t JOIN public.tfai_company o ON o.id = t.company_id AND o.workspace_state = 'ACTIVE' AND o.archived_at IS NULL
+      JOIN public.tfai_company_holder h ON h.company_id = t.company_id AND h.valid_until IS NULL LEFT JOIN public.tfai_ai_look l ON l.of_company = t.company_id WHERE public.tfai_ai_source(h.user_id) IS NOT NULL)));
+  END IF;
   IF p_step = 'NEXT' THEN
     IF public.tfai_edition() <> 'PLATFORM' OR (public.tfai_store_drive('FILES')).id IS NULL THEN RETURN '{"ok": true, "result": null}'; END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('tfai-ai-next', 0));
@@ -134,7 +143,7 @@ BEGIN
        AND EXISTS (SELECT 1 FROM public.tfai_connection n WHERE n.user_id = h.user_id AND n.revoked_at IS NULL)
        AND NOT EXISTS (SELECT 1 FROM public.tfai_ai_run z WHERE z.of_company = t.company_id AND z.state = 'OPEN')
        AND (l.of_company IS NULL OR l.next_at <= v_now
-            OR (l.next_at <= v_now + interval '2 hours' AND (EXISTS (SELECT 1 FROM public.tfai_store_file f WHERE f.company_id = t.company_id AND f.made_at > l.looked_at)
+            OR (l.next_at <= v_now + interval '1 day' AND (EXISTS (SELECT 1 FROM public.tfai_store_file f WHERE f.company_id = t.company_id AND f.made_at > l.looked_at)
                                                            OR EXISTS (SELECT 1 FROM public.tfai_message m WHERE m.company_id = t.company_id AND m.kind = 'QUESTION' AND m.made_at > l.looked_at))))
      ORDER BY l.looked_at NULLS FIRST, t.opened_at, t.company_id LIMIT 1;
     IF NOT FOUND THEN RETURN '{"ok": true, "result": null}'; END IF;
@@ -154,11 +163,12 @@ BEGIN
   IF p_step = 'PICK' THEN  -- of the open work the server read, the first piece in the order of the steps and of arrival that is not left to a person
     IF jsonb_typeof(p -> 'items') IS DISTINCT FROM 'array' OR r.step IS NOT NULL THEN RETURN '{"ok": false, "code": "E-INPUT"}'; END IF;
     SELECT i.* INTO x FROM (SELECT (j.value ->> 'year')::int AS year, j.value ->> 'step' AS step, j.value ->> 'what' AS what, j.value ->> 'id' AS id, j.value ->> 'name' AS name, j.ordinality AS n FROM jsonb_array_elements(p -> 'items') WITH ORDINALITY j) i
-     WHERE cardinality(public.tfai_ai_tools(i.step)) > 1 AND i.what ~ '^[A-Z_]{3,20}$' AND length(i.id) BETWEEN 1 AND 200 AND NOT public.tfai_ai_left(r.of_company, i.step, i.what, i.id)
+     WHERE i.step = ANY ('{MESSAGE,INBOX,STATEMENTS,INVOICES,TIMESHEETS,LEDGER,PAPERS,DIFFERENCES,PAPER_LIST,PAPER_MAKE}'::text[]) AND i.what ~ '^[A-Z_]{3,20}$' AND length(i.id) BETWEEN 1 AND 200 AND NOT public.tfai_ai_left(r.of_company, i.step, i.what, i.id)
      ORDER BY array_position('{MESSAGE,INBOX,STATEMENTS,INVOICES,TIMESHEETS,LEDGER,PAPERS,DIFFERENCES,PAPER_LIST,PAPER_MAKE}'::text[], i.step),
               coalesce((SELECT f.made_at FROM public.tfai_store_file f WHERE f.company_id = r.of_company AND f.id = i.id), (SELECT q.uploaded_at FROM public.tfai_source_record q WHERE q.company_id = r.of_company AND q.id = public.tfai_uuid(i.id))), i.n LIMIT 1;
     IF NOT FOUND THEN
       UPDATE public.tfai_ai_run SET state = 'NOTHING', closed_at = v_now WHERE id = r.id;
+      UPDATE public.tfai_ai_look SET next_at = v_now + interval '1 day' WHERE of_company = r.of_company;  -- a change of the company brings it forward (WANTED)
       RETURN '{"ok": true, "result": null}';
     END IF;
     UPDATE public.tfai_ai_run SET year = x.year, step = x.step, what = x.what, item = x.id WHERE id = r.id;

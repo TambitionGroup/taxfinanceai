@@ -79,6 +79,7 @@ export function withoutBackupSecret(env) {
   delete out[TODOIST_SECRET];
   delete out[PUSH_SECRET];
   delete out[STORE_SECRET];
+  delete out.AI_KEY;  // step 6: system_ai.js alone reads it
   return out;
 }
 

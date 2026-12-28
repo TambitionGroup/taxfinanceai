@@ -1,14 +1,16 @@
 // What a person may do in the web application (Owner order of 2026-12-25; TFAI-NVR-002: OD-120, OD-164, OD-167). Every page is the
 // same for all; what the person cannot do is grey. This only draws the page: the database refuses every such step as well.
-const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/lines/answer', '/app/upload/begin']);
+const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/lines/answer', '/app/upload/begin',
+  '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay']);
 export const clientMay = (path) => ALLOWED.has(path);
 // what only the person who holds the company does
-const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/bind', '/app/intake/setup', '/app/inbox/folder']);
+const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/bind', '/app/intake/setup', '/app/inbox/folder',
+  ...['add', 'user', 'offer', 'withdraw', 'allow', 'close', 'mark'].map((x) => `/app/people/${x}`), '/app/reports/release']);
 // what the CPA of an own company does, once the company has one: the owner sees it
 const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extraction/confirm-page', '/app/trace/attest', '/app/ledger/mark', '/app/ledger/reconcile', '/app/ledger/explain', '/app/ledger/account', '/app/cpa/package', '/app/cpa/archive',
   ...['make', 'choose', 'free', 'firm', 'letter', 'codes', 'entry', 'place', 'withdraw', 'review', 'reason'].map((x) => `/app/cpa/${x}`), '/app/costs/decide']);
 // a suspended account reads and exports
-const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report']);
+const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report', '/app/leave/begin']);
 
 const CONTROL = /<(button|select|textarea|input)\b(?![^>]*\bdisabled\b)(?![^>]*\btype="hidden")/g;
 const SCRIPTS = /<script type="module" src="\/app\/assets\/(?:settings|reset|confirm|attest)\.js"><\/script>/g;

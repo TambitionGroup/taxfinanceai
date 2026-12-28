@@ -3,8 +3,9 @@
 // gave, and no figure of a company of somebody else. The Google account of the storage is connected here; its permission is encrypted in the
 // server and never comes to a page.
 import { escapeHtml as e, randomToken, sha256Hex } from './util.js';
-import { icon, unknown, when } from './look.js';
-import { data, get, hidden, option, select, text } from './invoice_view.js';
+import { icon, notice, unknown, when } from './look.js';
+import { data, field, get, hidden, option, select, text } from './invoice_view.js';
+import { AI_ADMIN, AI_ADMIN_DONE, aiAdminHtml, aiRefusal, centsOf } from './ai_view.js';
 import { driveClient, driveConsent, driveGrant } from './drive.js';
 import { GOOGLE_AUTH } from './google.js';
 
@@ -18,13 +19,14 @@ const CODES = {
   'E-STORE-BUSY': 'Google does not answer at present. Please try again in a few minutes', 'E-STORE-DRIVE': 'Google Drive did not accept the request. Please try again in a few minutes', 'E-STORE-REFUSED': 'Google Drive refused the request',
   'E-CLIENT-GMAIL': 'this is not a Google e-mail address', 'E-PERSON-GMAIL-TAKEN': 'this address is in use already',
   'E-INPUT': 'an entry is not valid', 'E-INPUT-NUMBER': 'enter a whole number', 'E-INPUT-TEXT': 'enter at least three characters',
-  'E-INPUT-MISSING': 'an entry is missing', 'E-INPUT-NOCHANGE': 'this is the state already', 'E-NOT-FOUND': 'this account does not exist', 'E-CONNECT-STALE': 'the request is unknown, expired or from another browser. Start again',
+  'E-INPUT-MISSING': 'an entry is missing', 'E-INPUT-NOCHANGE': 'this is the state already', 'E-NOT-FOUND': 'this account does not exist', 'E-TERMS-MISSING': 'enter the terms first; without them nobody can register', 'E-AI-PRICE': 'enter the price of this model first',
+  'E-INPUT-PRIVATE': 'a social insurance number does not belong here', 'E-CONNECT-STALE': 'the request is unknown, expired or from another browser. Start again',
 };
-export const adminRefusal = (r) => CODES[r?.code] ?? unknown(r?.code);
+export const adminRefusal = (r) => CODES[r?.code] ?? (/^E-AI-/.test(r?.code ?? '') ? aiRefusal(r) : unknown(r?.code));
 const DRIVE = { FILES: ['Storage of the files', 'All files of the companies on the platform lie in this account. The program sees only what it stored there itself.'],
   BACKUP: ['Encrypted copies', 'Every night a copy of each file goes into this account. It must be another account than the one above.'] };
 const WAY = { DIRECT: 'Straight from the browser to the storage', SERVER: 'Through the server, which keeps nothing' };
-const DONE = { settings: 'The settings of the platform are saved.', limit: 'The storage limit is saved.', admit: 'The CPA is admitted and can sign in with this address.', leave: 'The admission is ended. The companies and their records stay.',
+const DONE = { ...AI_ADMIN_DONE, settings: 'The settings of the platform are saved.', opening: 'The setting of the registration is saved.', ai: 'The setting of the platform\'s AI is saved.', terms: 'The new version of the terms is in force. It applies to everybody who registers from now on.', limit: 'The storage limit is saved.', admit: 'The CPA is admitted and can sign in with this address.', leave: 'The admission is ended. The companies and their records stay.',
   suspend: 'The account is suspended. It can still read and export.', reopen: 'The account works again.', disconnect: 'The connection is ended. Uploading and opening of files stop until an account is connected.', connected: 'The Google account is connected.' };
 export const adminLabels = () => [CODES, WAY, DONE].flatMap((x) => Object.values(x)).concat(Object.values(DRIVE).flat());
 
@@ -55,6 +57,26 @@ function settingsHtml(s, csrf) {
     + `${select('upload_way', 'Way of an upload', Object.entries(WAY).map(([v, t]) => option([v, t]).replace('<option', `<option${v === s.upload_way ? ' selected' : ''}`)).join(''), 'The second way is for a browser that cannot send to the storage')}</div>`, 'Save', 'save');
 }
 
+const yesNo = (name, label, on, yes, no, hint) => select(name, label, [['false', no], ['true', yes]].map(([v, t]) => option([v, t]).replace('<option', `<option${String(!!on) === v ? ' selected' : ''}`)).join(''), hint);
+// Registration without a CPA (OD-170): off until the administrator opens it; without terms it cannot be opened
+function openingHtml(p, csrf) {
+  const s = p.settings;
+  const g = p.registration ?? {};
+  return `<p>${s.self_registration ? '<span class="state accepted">Open</span>' : '<span class="state">Closed</span>'} <span>${s.self_registration ? 'Anybody with a Google account can create an account of their own.' : 'An unknown Google account sees a page that says so, and nothing about it is stored.'}</span></p>`
+    + form(csrf, '/app/admin/opening', `<div class="fields">${yesNo('self_registration', 'Registration without a CPA', s.self_registration, 'Open', 'Closed')}${number('registrations_per_day', 'Registrations per day, at most', s.registrations_per_day, 'A protection against misuse', 4)}</div>`, 'Save', 'save')
+    + `<p><span>Registered today:</span> ${e(g.today ?? 0)}</p>`
+    + ((p.self ?? []).length ? `<table class="wide"><tr><th>Google e-mail address</th><th>Registered</th></tr>${p.self.map((x) => `<tr><td>${data(x.gmail)}</td><td>${e(when(x.registered_at))}</td></tr>`).join('')}</table>` : '')
+    + `<details class="card" id="terms"${g.terms_version ? '' : ' open'}><summary>Terms and privacy</summary><p>${g.terms_version ? `<span>Version</span> ${e(g.terms_version)} · ${e(when(g.terms_at))} · <a href="/app/terms">Show the terms</a>` : 'No terms are published.'}</p>`
+    + form(csrf, '/app/admin/terms', field('New version', (id) => `<textarea id="${id}" name="body" rows="14" minlength="200" maxlength="60000" required></textarea>`, 'Plain text. An empty line begins a paragraph, and a line that begins with # is a heading. Earlier versions are kept'), 'Publish this version', 'yes') + '</details>';
+}
+// The AI that the platform pays for (OD-172): off, and every account at 0, until the administrator changes it
+const aiSettingsHtml = (s, csrf) => form(csrf, '/app/admin/ai', `<div class="fields">${yesNo('platform_ai', 'AI of the platform', s.platform_ai, 'On', 'Off', 'Off: no document is read at the cost of the platform')}${text('month_usd', 'Amount of all accounts together per month (US$)', { max: 9, value: ((s.ai_month_cents ?? 0) / 100).toFixed(2), pattern: '[0-9]{1,6}(\\.[0-9]{1,2})?' })}`
+  + `${text('ai_model', 'Model', { max: 80, optional: true, value: s.ai_model ?? '', hint: 'As it stands in the list of prices below' })}</div>`, 'Save', 'save');
+// the CPAs that users asked for and who are not here yet: one press admits them
+const wantedHtml = (list, csrf) => (list.length ? `<section class="panel" id="wanted"><h3>CPAs that users asked for</h3><table class="wide"><tr><th>Name</th><th>Google e-mail address</th><th>Asked</th><th></th></tr>${list.map((w) => `<tr><td>${data(w.name)}</td><td>${data(w.gmail)}</td><td>${e(when(w.asked_at))}</td><td class="acts"><form method="post" action="/app/admin/admit" class="row">${hidden('csrf', csrf)}${hidden('gmail', w.gmail)}${hidden('name', w.name)}<button class="quiet">${icon('yes')}Admit</button></form></td></tr>`).join('')}</table></section>` : '');
+// only how many records a company has, never one of them (R-221)
+const recordsHtml = (list) => (list.length ? `<table class="wide"><tr><th>Company</th><th>Account</th><th class="num">Records</th></tr>${list.map((c) => `<tr><td>${data(c.code ?? '')}</td><td>${data(c.account ?? '')}</td><td class="num">${e(c.records)}</td></tr>`).join('')}</table>` : '<p>No company yet.</p>');
+
 function accountsHtml(list, csrf) {
   if (!list.length) return '<p>No account holds a company on the platform yet.</p>';
   return `<table class="wide"><tr><th>Name</th><th class="num">Companies</th><th class="num">Used (MB)</th><th class="num">Limit (MB)</th><th></th></tr>${list.map((a) => `<tr><td>${data(a.name)}${a.suspended ? ' <span class="state rejected">Suspended</span>' : ''}</td><td class="num">${e(a.companies)}</td><td class="num">${mb(a.used_bytes)}</td>`
@@ -78,15 +100,20 @@ function accessHtml(list) {
 }
 
 // r: the answers of platform_settings, cpa_list and platform_access_list
-export function adminHtml({ platform: p, cpas, access }, csrf) {
+export function adminHtml({ platform: p, cpas, access, aiReady }, csrf) {
   return { status: 200, headers: { 'content-security-policy': ADMIN_CSP }, body: `<h2>Storage</h2><div class="cards">${drivesHtml(p, csrf)}</div>${filesHtml(p.files)}${settingsHtml(p.settings, csrf)}`
-    + `<h2>CPAs</h2>${cpasHtml(cpas?.cpas ?? [], csrf)}<h2>Accounts and their storage</h2>${accountsHtml(p.accounts ?? [], csrf)}`
+    + `<h2>CPAs</h2>${wantedHtml(p.wanted ?? [], csrf)}${cpasHtml(cpas?.cpas ?? [], csrf)}<h2>Accounts and their storage</h2>${accountsHtml(p.accounts ?? [], csrf)}`
+    + `<h2>AI</h2>${aiReady ? '' : notice('The key of the platform at the AI service is not set up on the server. Until then only accounts with a key of their own are served.', 'warn')}${aiSettingsHtml(p.settings, csrf)}${aiAdminHtml(p, csrf)}<h2>Registration</h2>${openingHtml(p, csrf)}<h2>Records per company</h2>${recordsHtml(p.companies ?? [])}`
     + `<h2>Companies open to you</h2><p class="hint">With the authorization of the CPA you can read such a company until the time shown, and change nothing. Each page you open is listed for the CPA.</p>${accessHtml(access?.open ?? [])}` };
 }
 
 const whole = (f, k) => (/^\d{1,9}$/.test(get(f, k)) ? Number(get(f, k)) : null);
 const ACTIONS = {
   settings: (f) => ['platform_settings_set', { storage_mb: whole(f, 'storage_mb'), upload_way: get(f, 'upload_way') }],
+  opening: (f) => ['platform_settings_set', { self_registration: get(f, 'self_registration') === 'true', registrations_per_day: whole(f, 'registrations_per_day') }],
+  ai: (f) => ['platform_settings_set', { platform_ai: get(f, 'platform_ai') === 'true', ai_month_cents: centsOf(get(f, 'month_usd')), ...(get(f, 'ai_model') ? { ai_model: get(f, 'ai_model') } : {}) }],
+  terms: (f) => ['terms_set', { body: get(f, 'body') }],
+  ...AI_ADMIN,
   limit: (f) => ['account_limit_set', { user_id: whole(f, 'user_id'), storage_mb: whole(f, 'storage_mb') }],
   admit: (f) => ['cpa_admit', { gmail: get(f, 'gmail'), name: get(f, 'name') }],
   leave: (f) => ['cpa_admit', { gmail: get(f, 'gmail'), active: false }],

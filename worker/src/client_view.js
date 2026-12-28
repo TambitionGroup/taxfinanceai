@@ -11,7 +11,7 @@ import { data, field, get, hidden, option, select, text } from './invoice_view.j
 
 const CODES = {
   'E-CLIENT-CODE': 'the company code is a capital letter followed by 1 to 11 capital letters, digits or hyphens, for example F012', 'E-CLIENT-CODE-TAKEN': 'another company has this code', 'E-CLIENT-GMAIL': 'this is not a Google e-mail address',
-  'E-CLIENT-GMAIL-OWNER': 'this is the address of the CPA; a client needs an address of their own', 'E-CLIENT-GMAIL-TAKEN': 'another company has this address; one address belongs to one company', 'E-CLIENT-HOURS': 'the limit is a number of hours from 0 to 744, or empty',
+  'E-CLIENT-GMAIL-OWNER': 'this is the address of the CPA; a client needs an address of their own', 'E-CLIENT-GMAIL-TAKEN': 'another company has this address; one address belongs to one company', 'E-CLIENT-HOURS': 'enter the hours per month, a whole number from 0 to 744',
   'E-CLIENT-CODE-SETTINGS': 'this company has settings; change its short name there',
   'E-INPUT-NAME': 'enter the legal name of the company', 'E-INPUT-MISSING': 'an entry is missing', 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company', 'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
   'E-COMPANY-NAME-RESERVED': 'this name is the name of a folder of the system; enter the full legal name of the company',
@@ -30,7 +30,7 @@ const CODE = '[A-Za-z][A-Za-z0-9\\-]{1,11}';
 const fields = (c = {}) => (c.code_set ? field('Company code', (id) => `<output id="${id}" translate="no">${e(c.code ?? '')}</output>`, 'The short name in the company settings')
   : field('Company code', (id) => `<input type="text" id="${id}" name="code" value="${e(c.code ?? '')}" maxlength="12" pattern="${CODE}" required autocomplete="off" autocapitalize="characters">`, 'The short name of the company, for example F012'))
   + field('Google e-mail address of the client', (id) => `<input type="email" id="${id}" name="gmail" value="${e(c.gmail ?? '')}" maxlength="254" autocomplete="off">`, 'One address for one company; empty: no client account', true)
-  + field('Hours allowed per month', (id) => `<input type="text" id="${id}" name="month_limit" value="${e(c.limit ?? '')}" maxlength="3" pattern="[0-9]{1,3}" inputmode="numeric" autocomplete="off">`, 'From 0 to 744; empty: no limit', true)
+  + field('Hours allowed per month', (id) => `<input type="text" id="${id}" name="month_limit" value="${e(c.limit ?? '')}" maxlength="3" pattern="[0-9]{1,3}" inputmode="numeric" autocomplete="off">`, 'From 0 to 744; 0: the user cannot come in. Needed as soon as there is an address', true)
   + select('language', 'Language of the e-mails', Object.entries(LANGS).map(([k, [n]]) => option([k, n]).replace('<option', `<option translate="no"${k === (c.language ?? 'zh') ? ' selected' : ''}`)).join(''));
 
 // mayOpen: this account may open companies; companies: the user's companies with who holds them (company_list)
@@ -54,7 +54,7 @@ export function clientsHtml(r, csrf, { mayOpen = true, companies = [] } = {}) {
 export async function clientsPost(action, form, { call }) {
   const cid = get(form, 'company_id');
   const no = (r) => ({ ok: false, text: `Not done: ${clientRefusal(r)}.` });
-  const entry = () => ({ ...(get(form, 'code') ? { code: get(form, 'code').toUpperCase() } : {}), gmail: get(form, 'gmail'), month_limit: get(form, 'month_limit'), language: get(form, 'language') });
+  const entry = () => ({ ...(get(form, 'code') ? { code: get(form, 'code').toUpperCase() } : {}), gmail: get(form, 'gmail'), ...(get(form, 'month_limit') || get(form, 'gmail') ? { month_limit: get(form, 'month_limit') } : {}), language: get(form, 'language') });
   if (action === 'create') {
     const name = get(form, 'legal_name');
     if (!name) return no({ code: 'E-INPUT-NAME' });

@@ -13,6 +13,7 @@ import { escapeHtml as e } from './util.js';
 
 const says = (t) => `<p>${e(t)}</p>`;
 const NOT_NOW = says('This cannot be shown now.');
+const HELD = 'Your CPA works on this year. You see the results when the CPA releases them.';
 const count = (n, one, many) => (n ? says(`${n} ${plural(n, one, many)}.`) : '');
 const facts = (rows) => (rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${e(k)}</dt><dd translate="no">${e(v)}</dd>`).join('')}</dl>` : '');
 // the words for an AI host, folded away: the page itself connects no AI model (OD-110); a client reaches none
@@ -77,7 +78,7 @@ export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
   const last = (tax?.packages ?? []).find((k) => k.type === 'PACKAGE');
   const running = (tax?.packages ?? []).some((k) => !['DONE', 'FAILED'].includes(k.stage));
   const points = [...(tax?.missing ?? []), ...(tax?.unsupported ?? []), ...(tax?.questions ?? [])].length;
-  const cpa = !tax?.ok ? NOT_NOW : says(STATE[tax.state] ?? words(tax.state)) + count(points, 'open point', 'open points')
+  const cpa = !tax?.ok ? NOT_NOW : tax.held ? says(HELD) : says(STATE[tax.state] ?? words(tax.state)) + count(points, 'open point', 'open points')
     + (last ? `<p>CPA package: <span>${e(STAGE[last.stage] ?? words(last.stage))}</span>. <span>Ordered ${e(when(last.requested_at))}</span></p>` : says('No CPA package yet.'));
 
   // the newest version of each corporate report of the year; an older version of it says nothing about today

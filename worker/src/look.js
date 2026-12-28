@@ -256,6 +256,9 @@ main{min-width:0}
 #answer{max-width:900px;scroll-margin-top:24px}
 .hand blockquote{margin:0 0 10px;padding:10px 14px;border-left:3px solid var(--gold);background:var(--deep);overflow-wrap:anywhere}
 button.ok[data-copy]{border-color:var(--green);color:var(--green)}
+.cards.wide{grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr))}.card.account .tw{margin-bottom:8px}ul.files,ul.points{list-style:none;margin:0;padding:0}ul.files li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:7px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}ul.files li:first-child{border-top:0}ul.points li{padding:1px 0}
+article.terms{max-width:80ch;margin:12px 0;padding:14px 18px;border:1px solid var(--rule);border-radius:4px;background:var(--deep);overflow-wrap:anywhere}.outline{border-style:dashed;color:var(--soft)}.outline h2{color:var(--text)}
+ol.talk{list-style:none;margin:0 0 18px;padding:0;max-width:900px}.talk .msg{width:fit-content;max-width:min(80ch,88%);margin:0 0 12px;padding:9px 14px;border:1px solid var(--rule);border-radius:4px 14px 14px 14px;background:rgb(var(--shade)/.86);color:var(--text)}.talk .msg.own{margin-left:auto;border-radius:14px 4px 14px 14px;background:var(--raise)}.talk .msg.new{border-color:var(--gold)}.talk .who{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;margin:0 0 4px}.talk .who time{color:var(--soft);font-size:13px}.talk .text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.talk blockquote{margin:0 0 6px;padding:2px 10px;border-left:3px solid var(--rule);color:var(--soft)}
 ul.gone{list-style:none;padding:0;margin:4px 0 12px}ul.gone li{display:flex;flex-wrap:wrap;gap:2px 14px;padding:7px 0;border-top:1px solid var(--line)}ul.gone b{min-width:12em;font-weight:600}ul.gone span{color:var(--soft)}
 .ask{position:sticky;bottom:0;z-index:3;margin:auto -32px 0;padding:22px 32px 16px;background:linear-gradient(transparent,var(--ground) 24%)}
 .chips{display:flex;gap:8px;margin:0 -32px 10px 0;padding:3px 32px 3px 3px;overflow-x:auto;scrollbar-width:none}
@@ -409,6 +412,7 @@ const GROUPS = [
 export const menuLabels = () => GROUPS.flatMap(([name, xs]) => [name, ...xs.map((x) => x[1])]);
 const MENU = GROUPS.flatMap((x) => x[1]);
 const TABS = ['inbox', 'confirm', 'decisions'];
+const PATH = { wave: 'import' };  // a page whose address has another name
 const ACCOUNT = ['home', 'status', 'clients', 'device', 'admin', 'reset', 'overview', 'aiuse', undefined];  // no page of a single company
 
 // the picture behind the title of each page
@@ -450,7 +454,7 @@ function companyMenu({ company: co, companies = [], view, client, mayOpen = true
   const name = co ? `<span translate="no">${e(label(co))}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}${marked(co)}` : '<span>Choose a company</span>';
   const others = companies.filter((c) => c.id !== co?.id && !c.archived);
   if (client) return `<div class="co">${co ? name : ''}</div>`;
-  const page = (id) => (ACCOUNT.includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
+  const page = (id) => (ACCOUNT.includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${PATH[view] ?? view}`);
   return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary>${others.length > 8 ? '<input type="search" data-filter aria-label="Search companies" placeholder="Search companies">' : ''}<ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a>${marked(c)}</li>`).join('')}<li class="add">${mayOpen ? `<a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a>` : `<span class="off" aria-disabled="true">${icon('company')}Add a company</span>`}</li></ul></details>`;
 }
 
@@ -497,8 +501,10 @@ function bindPage(doc, win) {
   // R-047: typing narrows a long list to the matching lines; the line that adds a company stays
   doc.addEventListener('input', (ev) => {
     const box2 = ev.target;
+    const typed = String(box2.value ?? '').trim().toLowerCase();
+    // the same for the lines of a long table
+    if (box2.matches?.('[data-rows]')) for (const tr of doc.querySelectorAll('.body table tr')) tr.hidden = !tr.querySelector('th') && !tr.textContent.toLowerCase().includes(typed);
     if (!box2.matches?.('[data-filter]')) return;
-    const typed = box2.value.trim().toLowerCase();
     for (const li of box2.parentElement.querySelectorAll('li:not(.add)')) li.hidden = !li.textContent.toLowerCase().includes(typed);
   });
   // R-048: a page that waits for a report asks for itself again in the background and opens anew when the report is ready, unless
