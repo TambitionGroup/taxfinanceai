@@ -1,6 +1,7 @@
 // Written by tools/build_contracts.py from the tool catalogue of the database; do not edit. For each tool, the arguments that are
 // not text (NFR-019, UL-023).
 export const TYPES = {
+  account_limit_set: { storage_mb: 'integer', user_id: 'integer' },
   account_number_set: { object_version: 'integer', task_version: 'integer' },
   account_register: { object_version: 'integer', task_version: 'integer' },
   account_suspend: { suspended: 'boolean', user_id: 'integer' },
@@ -53,6 +54,7 @@ export const TYPES = {
   extraction_submit: { classification: 'object', limitations: 'array', object_version: 'integer', table: 'object', task_version: 'integer', values: 'array' },
   extraction_verify: { object_version: 'integer', task_version: 'integer', values: 'array' },
   figure_attest: { object_version: 'integer', task_version: 'integer', value_minor: 'integer' },
+  file_open: { object_version: 'integer', task_version: 'integer' },
   fiscal_period_list: { include_withdrawn: 'boolean', waiting: 'boolean' },
   full_export: { object_version: 'integer', task_version: 'integer' },
   fx_rate_list: { fiscal_year: 'integer' },
@@ -134,6 +136,7 @@ export const TYPES = {
   person_end: { member_id: 'integer', object_version: 'integer', task_version: 'integer' },
   platform_access_end: { object_version: 'integer', task_version: 'integer' },
   platform_access_set: { hours: 'integer', object_version: 'integer', task_version: 'integer' },
+  platform_settings_set: { ai_month_cents: 'integer', platform_ai: 'boolean', registrations_per_day: 'integer', self_registration: 'boolean', storage_mb: 'integer' },
   posting_attest: { object_version: 'integer', task_version: 'integer' },
   profile_set: { object_version: 'integer', task_version: 'integer', tax_registrations: 'array' },
   proposal_create: { content: 'object', object_version: 'integer', task_version: 'integer' },
@@ -158,6 +161,7 @@ export const TYPES = {
   requirement_list: { history: 'boolean' },
   reset_cancel: { object_version: 'integer', task_version: 'integer' },
   reset_preview: { object_version: 'integer', task_version: 'integer' },
+  result_release: { object_version: 'integer', output_ids: 'array', task_version: 'integer' },
   settings_confirm: { confirm_fields: 'array', object_version: 'integer', task_version: 'integer' },
   settings_get: { version_no: 'integer' },
   settings_submit: { content: 'object', object_version: 'integer', task_version: 'integer', unresolved: 'array' },
@@ -191,6 +195,8 @@ export const TYPES = {
   todo_close: { object_version: 'integer', task_version: 'integer' },
   transfer_pair: { object_version: 'integer', task_version: 'integer' },
   trial_balance_import: { columns: 'object', object_version: 'integer', task_version: 'integer' },
+  upload_begin: { object_version: 'integer', size: 'integer', task_version: 'integer', year: 'integer' },
+  upload_finish: { object_version: 'integer', task_version: 'integer' },
   vehicle_rate_set: { object_version: 'integer', task_version: 'integer', year: 'integer' },
   vehicle_set: { accounts: 'object', names: 'array', object_version: 'integer', ontario_90: 'boolean', opening_km: 'object', task_version: 'integer' },
   wage_outside_set: { object_version: 'integer', task_version: 'integer', year: 'integer' },

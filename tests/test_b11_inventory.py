@@ -103,6 +103,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "invoice_review", "invoice_series_set",  # TFAI-DEC-NEXT-003 the review of the invoices and their numbers
     "cpa_add", "person_list", "person_end", "holder_offer", "holder_accept", "holder_offer_end", "holder_offer_list",  # TFAI-DEC-NEXT-002 the people of a company and its holder
     "cpa_admit", "cpa_list", "account_suspend", "company_mark_set", "platform_access_set", "platform_access_end", "platform_access_list",  # TFAI-DEC-NEXT-002 the administrator
+    "platform_settings", "platform_settings_set", "account_limit_set", "platform_drive_set", "platform_drive_end", "upload_begin", "upload_finish", "file_open", "result_release",  # TFAI-DEC-NEXT-006 the platform
     "decision_list", "decision_confirm", "decision_decline",  # R1B-REV-012 user-reserved decisions (web confirmation)
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).

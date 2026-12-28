@@ -79,7 +79,8 @@ OPERATOR_ONLY_TABLES = {"tfai_drive_root",  # H-2 §2.2: never readable by the r
                      "tfai_source_out", "tfai_inbox_check", "tfai_inbox_change", "tfai_copy_move",  # banking 0058: changes of the Inbox
                      "tfai_account_number", "tfai_cra_notice",  # banking 0059: numbers of an account, notices of the CRA
                      "tfai_rec_run", "tfai_rec_answer",  # banking 0063: the reconciliation of a year
-                     "tfai_paper_event", "tfai_cpa_firm", "tfai_letter_text", "tfai_tax_reason"}  # banking 0064: the CPA papers and the T2 draft
+                     "tfai_paper_event", "tfai_cpa_firm", "tfai_letter_text", "tfai_tax_reason",  # banking 0064: the CPA papers and the T2 draft
+                     "tfai_platform_setting", "tfai_account_limit", "tfai_platform_drive", "tfai_store", "tfai_store_folder", "tfai_store_file", "tfai_upload", "tfai_store_ticket", "tfai_store_trash", "tfai_store_copy", "tfai_release_result"}  # banking 0066: the Drive of the platform
 
 
 @pytest.fixture(scope="module")

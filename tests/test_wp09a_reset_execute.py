@@ -27,7 +27,7 @@ from .test_wp09a_recover import fresh, recover_cli
 from .test_wp09a_reset import Bg, Web, legal_name, night, request, row, steps, verify, wait_for_lock, write_ok
 
 KEPT_ON_RESET = ("tfai_company", "tfai_membership", "tfai_client", "tfai_client_use", "tfai_client_share",  # a reset empties the books; the client stays
-                 "tfai_company_holder", "tfai_holder_offer", "tfai_platform_access", "tfai_platform_view")  # and so do its holder and who was let in
+                 "tfai_company_holder", "tfai_holder_offer", "tfai_platform_access", "tfai_platform_view", "tfai_store")  # and so do its holder and who was let in
 COMPANY_TABLES = ("SELECT c.relname::text FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace "
                   "AND c.relkind IN ('r', 'p') AND c.relrowsecurity AND EXISTS (SELECT 1 FROM pg_attribute a "
                   "WHERE a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped) ORDER BY 1")
@@ -389,6 +389,14 @@ SHAPES = {
     "tfai_cpa_firm": {"version_no": 1, "firm": "Synthetic CPA", "cpa_name": None, "address": None, "phone": None, "email": None},
     "tfai_letter_text": {"code": "T2_FILING", "version_no": 1, "body": None},
     "tfai_tax_reason": {"form": "T2", "code": "360", "reason": None, "output_id": None, "stated_minor": 1, "calculated_minor": 2},
+    # TFAI-DEC-NEXT-006: the files in the Drive of the platform
+    "tfai_store": {"key": "0" * 32},
+    "tfai_store_folder": {"path": "Inbox/2026", "drive_id": "synthDrive01"},
+    "tfai_store_file": {"id": "pf_" + "0" * 32, "role": "INBOX", "path": "Inbox/2026/24-Invoice-Expense", "media_type": "application/pdf", "drive_id": None, "state": "PLANNED", "revision": None, "size_bytes": None,
+                        "sha256": None, "md5": None, "code": None},
+    "tfai_upload": {"year": 2026, "kind": "INVOICE_EXPENSE", "media_type": "application/pdf", "state": "OPEN", "closed_at": None},
+    "tfai_store_ticket": {"file_id": "pf_" + "0" * 32},
+    "tfai_store_copy": {"file_id": "pf_" + "0" * 32, "drive_id": None, "cipher_sha256": None, "key_mark": None},
     "tfai_wave_report": {"record_id": None, "medium": "PDF", "kind": "GL_DETAIL", "basis": "ACCRUAL", "state": "STOPPED", "checks": Jsonb([]), "data": Jsonb({}), "content_sha256": None, "report_id": None, "changes": Jsonb({}), "confirmed_by_id": None, "confirmed_at": None},
     "tfai_early_row": {"answer": "YEAR"},
     "tfai_line_note": {"version_no": 1, "note": "synthetic", "source_id": None},

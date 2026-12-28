@@ -19,7 +19,12 @@
     "parse_request",
     "intake_run",
     "intake_request",
+    "store_agent",
+    "platform_drive",
     "agent_binding",
+    "store_storage",
+    "store_upload",
+    "store_next",
     "root_request",
     "todoist_sync",
     "calendar",
@@ -221,6 +226,26 @@
     "fx_own": {
       "key": "hashtext('tfai_fx_own:' || company)",
       "exclusive_by": "tfai_fx_rate_set_do (next version, step 4: the own exchange rates of a company, one version after the other)"
+    },
+    "store_agent": {
+      "key": "hashtextextended('tfai-store-agent', 0)",
+      "exclusive_by": "tfai_store_agent (TFAI-DEC-NEXT-006: the one row of the platform's store in the register of agents)"
+    },
+    "platform_drive": {
+      "key": "hashtextextended('tfai-platform-drive', 0)",
+      "exclusive_by": "tfai_platform_drive_set_do (TFAI-DEC-NEXT-006: one connection of the platform's Drive at a time)"
+    },
+    "store_storage": {
+      "key": "hashtextextended('tfai-storage:' || holder, 0)",
+      "exclusive_by": "tfai_upload_begin_do (TFAI-DEC-NEXT-006: the storage of one account is counted by one upload at a time)"
+    },
+    "store_upload": {
+      "key": "hashtextextended('tfai-upload:' || company, 0)",
+      "exclusive_by": "tfai_upload_begin_do (TFAI-DEC-NEXT-006: the same file is announced once)"
+    },
+    "store_next": {
+      "key": "hashtextextended('tfai-store-next', 0)",
+      "exclusive_by": "tfai_store_next (TFAI-DEC-NEXT-006: each job of the platform's store is handed out once)"
     }
   },
   "paths": {
@@ -622,7 +647,24 @@
     "TFAI-DEC-NEXT-004 papers of the CPA (tfai_api_call: paper_make; tfai_output_order inside)": ["backup", "company_row", "output"],
     "TFAI-DEC-NEXT-004 an entry of the CPA typed in (tfai_api_call: cpa_adjustment_record)": ["backup", "company_row", "cpa_adjustment"],
     "TFAI-DEC-NEXT-004 firm of the CPA (tfai_api_call: cpa_firm_set)": ["backup", "company_row", "cpa_firm"],
-    "TFAI-DEC-NEXT-004 text of a letter (tfai_api_call: letter_text_set)": ["backup", "company_row", "letter_text"]
+    "TFAI-DEC-NEXT-004 text of a letter (tfai_api_call: letter_text_set)": ["backup", "company_row", "letter_text"],
+    "TFAI-DEC-NEXT-006 connection of the platform's Drive (tfai_api_call: platform_drive_set; tfai_store_open_all inside)": [
+      "backup",
+      "platform_drive",
+      "agent_binding"
+    ],
+    "TFAI-DEC-NEXT-006 upload on the website (tfai_api_call: upload_begin)": [
+      "backup",
+      "company_row",
+      "store_agent",
+      "agent_binding",
+      "store_storage",
+      "store_upload"
+    ],
+    "TFAI-DEC-NEXT-006 jobs of the platform's store (tfai_bk.store_step, the Worker on the backup login)": [
+      "backup",
+      "store_next"
+    ]
   },
   "boundaries": {
     "external_read": "every Google request of an Operator operation runs in its own bound transaction (backup, compliance) unless inside an upload transaction",

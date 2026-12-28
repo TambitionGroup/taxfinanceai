@@ -1102,6 +1102,42 @@
   "tax_difference_explain": {
    "effect": "RECORD",
    "note": "Next version, step 5 (TFAI-NVR-002; R-179): one reason of a fixed list with the paper that proves it, for lines that differ from the filed return. Only a person in the web app."
+  },
+  "platform_settings": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-006: the settings of the platform for its administrator: switches, storage, connected Drives, counts; no content of a company"
+  },
+  "platform_settings_set": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: the administrator changes registration, the platform's AI, storage and the way of an upload (web app only)"
+  },
+  "account_limit_set": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: the storage of one account in the platform's Drive, set by the administrator (web app only)"
+  },
+  "platform_drive_set": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: the encrypted permission of the platform's Drive or of the backup account, after the administrator signed in at Google (web app only)"
+  },
+  "platform_drive_end": {
+   "effect": "ADMINISTER",
+   "note": "TFAI-DEC-NEXT-006: the administrator ends that connection (web app only)"
+  },
+  "upload_begin": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-006: a person announces a file of the company for the platform's Drive (web app only); type, size, storage and duplicates are checked before anything is sent"
+  },
+  "upload_finish": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-006: what became of an upload of the same person (web app only)"
+  },
+  "file_open": {
+   "effect": "EXPORT_TO_USER",
+   "note": "TFAI-DEC-NEXT-006: a ticket for one minute with which the Worker hands one file of the company to the person who asked (web app only)"
+  },
+  "result_release": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-006: the CPA releases versions of papers, letters and drafts for the client of the company (web app only)"
   }
  },
  "worker_routes": {

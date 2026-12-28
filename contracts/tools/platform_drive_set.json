@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:platform_drive_set",
+ "title": "platform_drive_set",
+ "description": "Record the connection to the Drive of the platform (purpose FILES) or to the account of the copies (BACKUP), handed over encrypted by the server after the administrator signed in at Google. In the web app only.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "sealed": {
+   "type": "string"
+  },
+  "account": {
+   "type": "string"
+  },
+  "purpose": {
+   "type": "string"
+  },
+  "root_id": {
+   "type": "string"
+  },
+  "key_mark": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}
