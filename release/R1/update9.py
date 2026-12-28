@@ -22,7 +22,7 @@ import tomllib
 
 import update1 as u
 
-RELEASE, OLD = "4d5843a882e16e1367d3ff39be3a66c843592533", "d4fc44f41c8e0b31d63b74cc037ffd4cc8a1beee"  # RELEASE: the reviewed head of the correction
+RELEASE, OLD = "dd4d43932b8baabd0f456879e56f568dd7bb0724", "d4fc44f41c8e0b31d63b74cc037ffd4cc8a1beee"  # RELEASE: the reviewed head of the correction
 HEAD, OLD_HEAD = 80, 79
 E = os.environ
 BASE, U9, STATE = u.HOME / "tfai-r1u8", u.HOME / "tfai-r1u9", u.HOME / ".tfai-r1u9"  # BASE: the checkout of the running database

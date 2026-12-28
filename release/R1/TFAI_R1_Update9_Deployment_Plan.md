@@ -4,8 +4,8 @@
 |---|---|
 | Document | TFAI-DEPLOY-R1-012, revision 0.1 (2026-12-28) |
 | Status | PROPOSED. Nothing is merged or changed in production before the Owner's word (gate Z-6) |
-| What it deploys | The head of pull request #109, `4d5843a882e16e1367d3ff39be3a66c843592533` |
-| From, to | Schema head 79 to **80**, Worker `d4fc44f` to `4d5843a` |
+| What it deploys | The head of pull request #109, `dd4d43932b8baabd0f456879e56f568dd7bb0724` |
+| From, to | Schema head 79 to **80**, Worker `d4fc44f` to `dd4d439` |
 | Why | The work with last year's real data was held up at several places. Build note: `docs/design/TFAI_GOLIVE1_Correction2_Build_Note.md` |
 | Procedures used | `release/upgrade.md` (P-8, P-9); the plan of update 8 (TFAI-DEPLOY-R1-011), whose steps this one repeats with other values |
 | Who | Merge: after the Owner's word. Every production step: the Owner. The builder reads production only where the Owner has agreed, and never changes it |
@@ -17,9 +17,9 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| Z-1 | The full suite passed on the exact head of #109 (TFAI-DEC-DEVOPS-004, -006) | RUNNING: run [52333458416](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52333458416) |
-| Z-2 | The script itself, and the path 79 to 80 with records and the option `NIGHTLY` (`tests/test_rel_r1_update9.py`, `tests/test_rel_r1_previous_release.py`) | NOT_EXECUTED yet |
-| Z-3 | Independent review of #109 and of this plan and script (Claude Sonnet 5.6, effort high, separate session) | Requested on 2026-12-28 |
+| Z-1 | The full suite passed on the exact head of #109 (TFAI-DEC-DEVOPS-004, -006) | OPEN on `dd4d439`. At `4d5843a` run [52333458416](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52333458416): 2,287 passed, 4 failed (tests of older releases, corrected in `dd4d439`) |
+| Z-2 | The script itself, and the path 79 to 80 with records and the option `NIGHTLY` (`tests/test_rel_r1_update9.py`, `tests/test_rel_r1_previous_release.py`) | PASSED at `64e2456` for the head before (run [52333720716](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52333720716)); to be repeated for `dd4d439` |
+| Z-3 | Independent review of #109 and of this plan and script (Claude Sonnet 5.6, effort high, separate session) | Round 1 on 2026-12-28: this plan and script without a blocking finding; two in #109, corrected in `dd4d439`. Round 2 requested |
 | Z-4 | QA run and rollback rehearsal on Neon | NOT_EXECUTED. The Owner decides with Z-6 |
 | Z-5 | The newest nightly backup is complete and not older than 48 hours; nothing is written during the update | The script checks the backup (47 hours). The operations thread confirms before the start |
 | Z-6 | Owner authorization that names #109, its head, the merge commit, this plan by its commit and the way back | OPEN |

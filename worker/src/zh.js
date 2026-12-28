@@ -1469,6 +1469,8 @@ export const ZH = {
   'No data of this kind for the year': '这一年没有这类数据', 'No depreciable property in the register.': '登记表中没有应折旧财产。', 'No disposal with a gain or loss in the registers.': '登记表中没有产生利得或损失的处置。',
   'No dividend received or paid.': '没有收到或支付股息。', 'No dividend was paid.': '没有支付股息。', 'No donation in the ledger (GIFI 8522), claimed or carried forward.': '账本中没有捐款（GIFI 8522），也没有申报或结转。',
   'No eligible dividend, no GRIP balance and no income at the general rate.': '没有合资格股息、GRIP 余额或按一般税率征税的收入。', 'No investment income.': '没有投资收入。',
+  'The result of the year is not known.': '本年的结果尚不清楚。', 'The assets and the revenue of the year are not known.': '本年的资产和收入尚不清楚。',
+  'An account with a balance has neither a known CRA code nor a type. Until it has one, no total and no tax is worked out.': '有余额的科目既没有已知的 CRA 代码，也没有类型。补上之前，不计算任何合计和税额。',
   'No loss of this year and no confirmed loss of earlier years.': '本年没有亏损，也没有已确认的以前年度亏损。', 'No movement on the shareholder accounts.': '股东科目没有变动。', 'No pay was recorded.': '没有工资记录。',
   'No reporting period is known.': '还不知道申报期间。', 'No shareholder is in the register.': '登记表中没有股东。', 'No supplier above $500 with the answer yes.': '没有超过 $500 并回答“是”的供应商。', 'No supplier above $500.': '没有超过 $500 的供应商。',
   'No taxable dividend was paid.': '没有支付应税股息。', 'No trial balance of the last day of the fiscal year is on file.': '没有财年最后一天的试算表。', 'The fiscal year has not ended. Its books still change.': '财年还没有结束，账目还会变化。', 'The balance of an account at the start of the year is not known.': '有科目的年初余额还不知道。', 'Non-capital losses of other years': '其他年度的非资本亏损',

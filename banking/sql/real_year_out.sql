@@ -2,7 +2,7 @@
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 -- why an invoice does not stand in the list of those without any question; NULL: it does. It waits, nobody decided on it before, the AI read exactly this
--- reading and had no question, it was not entered as a cost, no check has anything to say, and its fiscal year is open
+-- reading, had no question and noted no doubt on any field, it was not entered as a cost, no check has anything to say, and its fiscal year is open
 CREATE FUNCTION public.tfai_invoice_not_clear(p_company uuid, p_source uuid, p_record uuid) RETURNS text
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
@@ -14,7 +14,7 @@ BEGIN
   IF r.id IS NULL OR r.id IS DISTINCT FROM p_record THEN RETURN 'E-NOT-FOUND'; END IF;
   IF public.tfai_invoice_state(p_company, p_source) <> 'WAITING' THEN RETURN 'E-STATE-TRANSITION'; END IF;
   SELECT * INTO ai FROM public.tfai_invoice_review w WHERE w.company_id = p_company AND w.source_id = p_source AND w.actor = 'AI' ORDER BY w.seq DESC LIMIT 1;
-  IF ai.id IS NULL OR ai.record_id IS DISTINCT FROM r.id OR ai.result <> 'OK' OR coalesce(ai.private_cost, false)
+  IF ai.id IS NULL OR ai.record_id IS DISTINCT FROM r.id OR ai.result <> 'OK' OR ai.points <> '[]'::jsonb OR coalesce(ai.private_cost, false)
      OR EXISTS (SELECT 1 FROM public.tfai_invoice_review w WHERE w.company_id = p_company AND w.source_id = p_source AND w.actor = 'PERSON') THEN RETURN 'E-INVOICE-REASON'; END IF;
   IF r.kind <> 'INVOICE' AND public.tfai_cost_of_source(p_company, p_source) IS NOT NULL THEN RETURN 'E-INVOICE-REASON'; END IF;
   c := public.tfai_invoice_checks(p_company, r.id);
@@ -121,7 +121,19 @@ CREATE FUNCTION public.tfai_tax_tb_known(p_tb jsonb) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT coalesce(p_tb ->> 'state' = 'OK', false) AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_tb -> 'rows') z WHERE z ->> 'side' = 'UNKNOWN' AND (z ->> 'balance')::bigint <> 0)
 $fn$;
-REVOKE ALL ON FUNCTION public.tfai_invoice_not_clear(uuid, uuid, uuid), public.tfai_invoice_accept_list_do(uuid, bigint, jsonb), public.tfai_gifi_map(uuid), public.tfai_coa_gifi_list(uuid, bigint, jsonb), public.tfai_tax_tb_known(jsonb) FROM PUBLIC;
+
+-- the accounts with a balance that no total of the CRA codes can hold: they have no code of four digits, or one of no known kind
+CREATE FUNCTION public.tfai_form_uncoded(p_rows jsonb) RETURNS SETOF jsonb
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT z FROM jsonb_array_elements(p_rows) z WHERE (z ->> 'balance')::bigint <> 0 AND (coalesce(z ->> 'gifi', '') !~ '^[0-9]{4}$' OR z ->> 'side' = 'UNKNOWN')
+$fn$;
+
+-- the first line of a schedule with empty totals says why
+CREATE FUNCTION public.tfai_form_empty(p_rows jsonb) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN count(*) > 0 THEN jsonb_build_array(public.tfai_form_row('', '', 'Accounts with a balance and without a CRA code: ' || count(*) || '. A total that they can belong to is empty', NULL, NULL, 'See the sheet Open points')) ELSE '[]'::jsonb END FROM public.tfai_form_uncoded(p_rows)
+$fn$;
+REVOKE ALL ON FUNCTION public.tfai_invoice_not_clear(uuid, uuid, uuid), public.tfai_invoice_accept_list_do(uuid, bigint, jsonb), public.tfai_gifi_map(uuid), public.tfai_coa_gifi_list(uuid, bigint, jsonb), public.tfai_tax_tb_known(jsonb), public.tfai_form_uncoded(jsonb), public.tfai_form_empty(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.tfai_invoice_accept_list_do(uuid, bigint, jsonb) TO tfai_app;
 -- Each piece replaces one place of the function as it is at schema head 79; a place that is not there exactly once stops the migration.
 DO $do$
@@ -307,7 +319,95 @@ $a$WHERE l ->> 'code' ~ '^[0-9]' AND x #>> '{tb,state}' = 'OK')$a$,
 $a$WHERE l ->> 'code' ~ '^[0-9]' AND public.tfai_tax_tb_known(x -> 'tb'))$a$],
     ['public.tfai_tax_figures(jsonb)',
 $a$FROM g WHERE x #>> '{tb,state}' = 'OK' AND g.code NOT IN$a$,
-$a$FROM g WHERE public.tfai_tax_tb_known(x -> 'tb') AND g.code NOT IN$a$]];
+$a$FROM g WHERE public.tfai_tax_tb_known(x -> 'tb') AND g.code NOT IN$a$],
+    ['public.tfai_tax_calc(uuid, public.tfai_fiscal_period)',
+$a$  v_ok boolean := tb ->> 'state' = 'OK';$a$,
+$a$  v_ok boolean := tb ->> 'state' = 'OK';
+  v_part boolean := tb ->> 'state' = 'OK' AND NOT public.tfai_tax_tb_known(tb);  -- an account of unknown kind: the figures below rest on a part of the books, none of them is shown$a$],
+    ['public.tfai_tax_calc(uuid, public.tfai_fiscal_period)',
+$a$  IF v_ok AND v_net < 0 THEN$a$,
+$a$  IF v_ok AND NOT v_part AND v_net < 0 THEN$a$],
+    ['public.tfai_tax_calc(uuid, public.tfai_fiscal_period)',
+$a$    v_ask := v_ask || public.tfai_tax_point('DONATION_LIMIT', NULL, v_donation); v_donation$a$,
+$a$    IF NOT v_part THEN v_ask := v_ask || public.tfai_tax_point('DONATION_LIMIT', NULL, v_donation); END IF; v_donation$a$],
+    ['public.tfai_tax_calc(uuid, public.tfai_fiscal_period)',
+$a$v_ask := v_ask || public.tfai_tax_point('LOSS_ABOVE_INCOME', public.tfai_tax_word('NET_CAPITAL_LOSS'), v_caploss - v_left);$a$,
+$a$IF NOT v_part THEN v_ask := v_ask || public.tfai_tax_point('LOSS_ABOVE_INCOME', public.tfai_tax_word('NET_CAPITAL_LOSS'), v_caploss - v_left); END IF;$a$],
+    ['public.tfai_tax_calc(uuid, public.tfai_fiscal_period)',
+$a$v_ask := v_ask || public.tfai_tax_point('LOSS_ABOVE_INCOME', public.tfai_tax_word('NON_CAPITAL_LOSS'), v_loss - v_left);$a$,
+$a$IF NOT v_part THEN v_ask := v_ask || public.tfai_tax_point('LOSS_ABOVE_INCOME', public.tfai_tax_word('NON_CAPITAL_LOSS'), v_loss - v_left); END IF;$a$],
+    ['public.tfai_tax_calc(uuid, public.tfai_fiscal_period)',
+$a$  IF v_ok AND v_more > 0 THEN$a$,
+$a$  IF v_ok AND NOT v_part AND v_more > 0 THEN$a$],
+    ['public.tfai_tax_calc(uuid, public.tfai_fiscal_period)',
+$a$(t ->> 'assets')::bigint >= 1000000000))) q (n, code, bad)$a$,
+$a$(t ->> 'assets')::bigint >= 1000000000)),
+      (8, 'KIND_UNKNOWN', v_part)) q (n, code, bad)$a$],
+    ['public.tfai_tax_calc(uuid, public.tfai_fiscal_period)',
+$a$'totals', t, 'sch1', v_one, 'net_income', CASE WHEN v_ok THEN v_net END,$a$,
+$a$'totals', CASE WHEN v_part THEN (SELECT jsonb_object_agg(e.key, CASE WHEN e.key = 'unknown' THEN e.value ELSE 'null'::jsonb END) FROM jsonb_each(t) e) ELSE t END,
+    'sch1', CASE WHEN v_part THEN (SELECT jsonb_agg(CASE WHEN z ->> 'code' IN ('A', '101', '102', '104', '111', '112', '121', '401', '300') THEN z || '{"amount": null}'::jsonb ELSE z END ORDER BY n) FROM jsonb_array_elements(v_one) WITH ORDINALITY q (z, n)) ELSE v_one END,
+    'net_income', CASE WHEN v_ok AND NOT v_part THEN v_net END,$a$],
+    ['public.tfai_tax_calc(uuid, public.tfai_fiscal_period)',
+$a$'tax_expense', (t ->> 'tax')::bigint,$a$,
+$a$'tax_expense', CASE WHEN NOT v_part THEN (t ->> 'tax')::bigint END,$a$],
+    ['public.tfai_tax_says()',
+$a$    ('NEED_CAPITAL', 'Taxable capital of the year before'),$a$,
+$a$    ('NEED_CAPITAL', 'Taxable capital of the year before'), ('KIND_UNKNOWN', 'An account with a balance has neither a known CRA code nor a type. Until it has one, no total and no tax is worked out.'),$a$],
+    ['public.tfai_tax_applies(uuid, public.tfai_fiscal_period, jsonb)',
+$a$coalesce(f.bcap, 0) > 0 THEN 'APPLICABLE' ELSE 'NOT_APPLICABLE' END,
+       CASE WHEN f.net < 0$a$,
+$a$coalesce(f.bcap, 0) > 0 THEN 'APPLICABLE' WHEN f.t ->> 'net' IS NULL THEN 'UNCERTAIN' ELSE 'NOT_APPLICABLE' END,
+       CASE WHEN f.net < 0$a$],
+    ['public.tfai_tax_applies(uuid, public.tfai_fiscal_period, jsonb)',
+$a$ELSE 'No loss of this year and no confirmed loss of earlier years.' END$a$,
+$a$WHEN f.t ->> 'net' IS NULL THEN 'The result of the year is not known.' ELSE 'No loss of this year and no confirmed loss of earlier years.' END$a$],
+    ['public.tfai_tax_applies(uuid, public.tfai_fiscal_period, jsonb)',
+$a$(510, '510', 'Ontario corporate minimum tax', CASE WHEN f.y ->> 'associated' = 'NO' THEN$a$,
+$a$(510, '510', 'Ontario corporate minimum tax', CASE WHEN f.y ->> 'associated' = 'NO' AND f.t ->> 'assets' IS NOT NULL THEN$a$],
+    ['public.tfai_tax_applies(uuid, public.tfai_fiscal_period, jsonb)',
+$a$       CASE WHEN f.y ->> 'associated' = 'NO' THEN CASE WHEN (f.t ->> 'assets')$a$,
+$a$       CASE WHEN f.t ->> 'assets' IS NULL THEN 'The assets and the revenue of the year are not known.' WHEN f.y ->> 'associated' = 'NO' THEN CASE WHEN (f.t ->> 'assets')$a$],
+    ['public.tfai_form_totals(jsonb, bigint)',
+$a$  s AS (SELECT coalesce(sum(k.b) FILTER (WHERE k.g BETWEEN '1000' AND '1599'), 0)$a$,
+$a$  -- an account with a balance and without a known code: the totals that its kind belongs to are not known, with an unknown kind none is
+  h AS MATERIALIZED (SELECT DISTINCT CASE coalesce(z ->> 'side', CASE WHEN z ->> 'part' IN ('CA', 'FA') THEN 'ASSET' WHEN z ->> 'part' IN ('CL', 'LL') THEN 'LIABILITY' WHEN z ->> 'part' = 'EQ' THEN 'EQUITY' END)
+                                                          WHEN 'ASSET' THEN '{1599,2008,2009,2178,2179,2589,2599}' WHEN 'LIABILITY' THEN '{3139,3450,3499,3640}' WHEN 'EQUITY' THEN '{3600,3620,3640,3660,3849}'
+                                                          WHEN 'REVENUE' THEN '{8089,8299,8519,9369,9970}' WHEN 'EXPENSE' THEN '{8518,8519,9367,9368,9369,9970}' END::text[] AS codes FROM public.tfai_form_uncoded(p_rows) z),
+  s AS (SELECT coalesce(sum(k.b) FILTER (WHERE k.g BETWEEN '1000' AND '1599'), 0)$a$],
+    ['public.tfai_form_totals(jsonb, bigint)',
+$a$  SELECT v.c, v.l, v.a FROM s CROSS JOIN$a$,
+$a$  SELECT v.c, v.l, CASE WHEN NOT EXISTS (SELECT 1 FROM h WHERE h.codes IS NULL OR v.c = ANY (h.codes)) THEN v.a END FROM s CROSS JOIN$a$],
+    ['public.tfai_tax_figures(jsonb)',
+$a$('3600', 'Retained earnings with the result of the year', coalesce((SELECT sum(g.amount) FROM g WHERE g.code BETWEEN '3600' AND '3849'), 0)::bigint + (t.t ->> 'net')::bigint, false)$a$,
+$a$('3600', 'Retained earnings with the result of the year', (SELECT q.amount FROM public.tfai_form_totals(x #> '{tb,rows}', (t.t ->> 'net')::bigint) q WHERE q.code = '3600'), false)$a$],
+    ['public.tfai_tax_figures(jsonb)',
+$a$('3849', 'Retained earnings, end', coalesce((SELECT sum(g.amount) FROM g WHERE g.code BETWEEN '3600' AND '3849'), 0)::bigint + (t.t ->> 'net')::bigint, true)$a$,
+$a$('3849', 'Retained earnings, end', (SELECT q.amount FROM public.tfai_form_totals(x #> '{tb,rows}', (t.t ->> 'net')::bigint) q WHERE q.code = '3849'), true)$a$],
+    ['public.tfai_form_schedule_1(jsonb)',
+$a$(SELECT coalesce(sum(s.amount), 0)::bigint FROM s WHERE s.code <> 'A' AND NOT s.less)$a$,
+$a$(SELECT CASE WHEN coalesce(bool_and(s.amount IS NOT NULL), true) THEN coalesce(sum(s.amount), 0)::bigint END FROM s WHERE s.code <> 'A' AND NOT s.less)$a$],
+    ['public.tfai_form_schedule_1(jsonb)',
+$a$(SELECT coalesce(-sum(s.amount), 0)::bigint FROM s WHERE s.code <> 'A' AND s.less)$a$,
+$a$(SELECT CASE WHEN coalesce(bool_and(s.amount IS NOT NULL), true) THEN coalesce(-sum(s.amount), 0)::bigint END FROM s WHERE s.code <> 'A' AND s.less)$a$],
+    ['public.tfai_paper_t2(uuid, public.tfai_fiscal_period, jsonb)',
+$a$public.tfai_form_sheet('Schedule 100', public.tfai_form_balance($a$,
+$a$public.tfai_form_sheet('Schedule 100', public.tfai_form_empty(x #> '{tb,rows}') || public.tfai_form_balance($a$],
+    ['public.tfai_paper_t2(uuid, public.tfai_fiscal_period, jsonb)',
+$a$public.tfai_form_sheet('Schedule 125', public.tfai_form_income(x))$a$,
+$a$public.tfai_form_sheet('Schedule 125', public.tfai_form_empty(x #> '{tb,rows}') || public.tfai_form_income(x))$a$],
+    ['public.tfai_paper_t2(uuid, public.tfai_fiscal_period, jsonb)',
+$a$THEN public.tfai_form_balance(v_open -> 'rows', 0)$a$,
+$a$THEN public.tfai_form_empty(v_open -> 'rows') || public.tfai_form_balance(v_open -> 'rows', 0)$a$],
+    ['public.tfai_form_opening(uuid, public.tfai_fiscal_period, jsonb)',
+$a$a.r ->> 'part' IN ('RV', 'CS', 'EX', 'FM', 'TX') AND a.start <> 0$a$,
+$a$a.r ->> 'part' NOT IN ('CA', 'FA', 'CL', 'LL', 'EQ') AND a.start <> 0$a$],
+    ['public.tfai_invoice_review_rows(uuid, text, public.tfai_fiscal_period)',
+$a$a.result, a.result IS DISTINCT FROM 'OK'$a$,
+$a$a.result, a.result IS DISTINCT FROM 'OK' OR a.points <> '[]'::jsonb$a$],
+    ['public.tfai_invoice_review_rows(uuid, text, public.tfai_fiscal_period)',
+$a$LEFT JOIN LATERAL (SELECT w.result FROM public.tfai_invoice_review w$a$,
+$a$LEFT JOIN LATERAL (SELECT w.result, w.points FROM public.tfai_invoice_review w$a$]];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP
     IF x[1] IS DISTINCT FROM f THEN
