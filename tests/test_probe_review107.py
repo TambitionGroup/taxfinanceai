@@ -11,7 +11,7 @@ from .test_wp12_desk import make
 from .test_wp14_payroll import clock, do, drop
 from .test_wp02_intake import PDF
 from .test_wui_folders import _head
-from .test_year_import import BREAKS, GROUPS, NOW, REAL, SHARES, WAVE, balance, bring, firm, moved, report, wave
+from .test_year_import import BREAKS, GROUPS, NOW, REAL, SHARES, WAVE, balance, bring, firm, moved, pages, report, trial, wave
 
 
 def note(text):
@@ -83,3 +83,36 @@ def test_probe_an_account_name_with_eight_digits(tmp_path_factory, bootstrapped)
     sid2, _ = bring(w, co, "account transactions exported again.pdf", wave(co["legal"], BREAKS, accounts=accounts))
     note("a fresh upload of the same report: " + shown(report(w, co, sid2)))
     note("accounts of the books then: " + repr(sorted(balance(w, co))))
+
+
+def amounts(w, co):
+    return repr({a: v for a, v in sorted(balance(w, co).items()) if v != (0, 0)})
+
+
+def with_eight_digits(tmp_path_factory, tag, label):
+    w = world(tmp_path_factory, tag)
+    co = firm(w, label)
+    name = "Common Shares 12345678"
+    GROUPS[name] = GROUPS[SHARES]
+    accounts = [(name, *a[1:]) if a[0] == SHARES else a for a in REAL]
+    sid, after = stopped_by_the_earlier_program(w, co, wave(co["legal"], BREAKS, accounts=accounts))
+    return w, co, accounts, sid, after
+
+
+def test_probe_amounts_after_a_second_upload(tmp_path_factory, bootstrapped):
+    w, co, accounts, _, after = with_eight_digits(tmp_path_factory, "yprobec", "D2")
+    note("after the press: state=" + after["state"] + " amounts=" + amounts(w, co))
+    sid2, _ = bring(w, co, "account transactions exported again.pdf", wave(co["legal"], BREAKS, accounts=accounts))
+    note("after a fresh upload: " + shown(report(w, co, sid2)) + " amounts=" + amounts(w, co))
+
+
+def test_probe_a_trial_balance_after_the_press(tmp_path_factory, bootstrapped):
+    w, co, accounts, sid, after = with_eight_digits(tmp_path_factory, "yprobed", "D3")
+    moved_by = {"Operating Account": ("5,891.50", ""), "HST Payable": ("", "104.00"), "Common Shares 12345678": ("", "5,000.00"),
+                "Consulting Income": ("", "1,000.00"), "Office Supplies": ("212.50", "")}
+    rows = [(a, *moved_by[a]) for a in moved_by]
+    for a, v in sorted(balance(w, co).items()):
+        note(f"book {a!r} {v}")
+    tb, _ = bring(w, co, "trial balance.pdf", pages(trial(co["legal"], rows=rows, day="Aug 09, 2026", total=("6,104.00", "6,104.00"))))
+    note("trial balance: " + shown(report(w, co, tb)))
+    note("general ledger then: " + shown(report(w, co, sid)) + " second=" + repr(report(w, co, sid).get("second")))
