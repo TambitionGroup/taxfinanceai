@@ -24,7 +24,7 @@ OWNER_ENV = ("TFAI_DB_HOST", "TFAI_DB_PORT", "TFAI_DB_NAME", "TFAI_DB_PASSWORD",
 VERSION = "0f0f0f0f-1111-4222-8333-444444444444"
 
 NPX = '''#!{py}
-import datetime, json, os, pathlib, sys
+import datetime, json, os, pathlib, sys, tomllib
 a = [x for x in sys.argv[1:] if x not in ("--yes", "neonctl")]
 d = pathlib.Path(os.environ["STUB"])
 with open(d / "calls", "a") as f:
@@ -40,8 +40,9 @@ if a[0] == "wrangler":
         print(json.dumps({{"versions": [{{"version_id": "{version}", "percentage": 100}}]}}))
     elif a[1] == "deploy":
         (d / "head").write_text((d / "next_head").read_text())
-        if "[triggers]" in pathlib.Path(opt("--config")).read_text() and not (d / "no_schedule").exists():
-            print("  schedule: 0 10 * * *")
+        crons = tomllib.loads(pathlib.Path(opt("--config")).read_text()).get("triggers", {{}}).get("crons", [])
+        for cron in [] if (d / "no_schedule").exists() else crons:
+            print("  schedule: " + cron)
     elif a[1:3] == ["secret", "list"]:
         print(json.dumps([{{"name": "DATABASE_URL", "type": "secret_text"}}] + [{{"name": n, "type": "secret_text"}} for n in
                          ["SIN_KEY", "PUSH_KEY"] if (d / n).exists()]))
