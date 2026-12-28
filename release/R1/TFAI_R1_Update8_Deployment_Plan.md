@@ -4,8 +4,8 @@
 |---|---|
 | Document | TFAI-DEPLOY-R1-011, revision 0.1 (2026-12-28) |
 | Status | PROPOSED. Nothing of it runs without the Owner's own word (gate Y-6) |
-| What it deploys | The head of pull request #107, `@@RELEASE@@` |
-| From, to | Schema head 78 to **79**, Worker `1fd29df` to `@@SHORT@@` |
+| What it deploys | The head of pull request #107, `d4fc44f41c8e0b31d63b74cc037ffd4cc8a1beee` |
+| From, to | Schema head 78 to **79**, Worker `1fd29df` to `d4fc44f` |
 | Why | The test with last year's real data found that the ledger report of Wave as PDF is stopped, that twelve tools refuse the fiscal year from an AI host, and that invoices in renminbi are refused. Build note: `docs/design/TFAI_GOLIVE1_Correction1_Build_Note.md` (on the branch of #107) |
 | Procedures used | `release/upgrade.md` (P-8, P-9); the plan of update 7 (TFAI-DEPLOY-R1-010) for everything this plan does not change |
 | Who | Merge: after the Owner's word. Every production step: the Owner. The builder reads production only where the Owner has agreed, and never changes it |
