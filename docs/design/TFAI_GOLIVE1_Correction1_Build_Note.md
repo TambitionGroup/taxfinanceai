@@ -61,3 +61,4 @@
 4. The text of a bank line that names one of the new currencies with an amount ("CNY 100.00") now shows that amount as the foreign amount of the line. The value of the line stays the amount of the statement.
 5. A document dated before the first fiscal year (costs before the incorporation) has the finding NO_YEAR and cannot be accepted. It stays visible as waiting and counts nowhere. In which year such a cost counts is a decision of the CPA; a way to accept it into the first year is listed for the next version.
 6. The way back to schema head 78 is closed as soon as a rate or a record in one of the new currencies is there.
+7. An invoice whose own printed figures do not add up (`BAD_ARITHMETIC`) or that has no total or no seller (`INCOMPLETE`) cannot be accepted by a person, also not with a reason. It stays visible as waiting and counts nowhere. Listed for the next version with point 5.
