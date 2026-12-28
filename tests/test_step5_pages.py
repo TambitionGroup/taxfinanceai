@@ -8,7 +8,7 @@ import pytest
 
 from .test_worker import run_node
 
-FILES = {"test/reconcile.test.mjs": 8, "test/cpa_papers.test.mjs": 11}
+FILES = {"test/reconcile.test.mjs": 9, "test/cpa_papers.test.mjs": 11}
 
 
 @pytest.mark.parametrize("name", FILES)

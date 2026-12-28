@@ -320,7 +320,8 @@ def test_an_entry_of_the_cpa_that_moves_a_bank_balance_off_its_statement_is_a_di
     open_ = lambda: web(w, "reconcile_year", fiscal_year=Y)["open_differences"]  # noqa: E731
     waits = lambda: [x["reason"] for x in web(w, "year_review", fiscal_year=Y)["missing"] if x["code"] == "NOT_RECONCILED"]  # noqa: E731
     assert (open_(), shown(w)["items"], waits()) == (0, [], [])
-    entry(w, 1, "2026-12-31", "Software of December", a5300="1000.00", a1010="-1000.00")
+    # the clock of the tests stands still: the day decides which entry is number 1
+    entry(w, 1, "2026-12-30", "Software of December", a5300="1000.00", a1010="-1000.00")
     assert open_() == 1
     x = one(shown(w), "BALANCE", "BALANCE")
     assert side(x) == {"group": "DIFFERS", "code": "BALANCE", "amount": c("10500"), "ledger": c("9500"), "difference": c("-1000"), "adjusted": c("-1000"), "rest": c("-1000"), "state": "OPEN", "entries": [1]}
