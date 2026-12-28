@@ -8,14 +8,14 @@ CORE-006,R1a,RETAINED,KEPT,,,
 CORE-007,R1a,ENHANCED,AMENDED,OD-117,7,For own books the chain ends at the entry; posting instruction and readback apply only to an outside ledger
 CORE-008,R0,RETAINED,AMENDED,"OD-138, OD-156, OD-161","3, 4, 7",Lines of a statement count after one confirmation of the whole list by a person; an invoice only after the review of the AI and of a person
 CORE-009,R1a,RETAINED,KEPT,,,
-CORE-010,R3,RETAINED,AMENDED,"OD-133, OD-159",6,"On the platform the Drive connection belongs to the CPA, not to the company"
+CORE-010,R3,RETAINED,AMENDED,"OD-133, OD-159, OD-170",6,"On the platform one Drive connection belongs to the platform, not to a company or a CPA; in a CPA edition it belongs to the CPA"
 CORE-011,R1b,ENHANCED,KEPT,,,
 CORE-012,R4,RETAINED,KEPT,,,
 CORE-013,R0,RETAINED,KEPT,,,
 CORE-014,R0,RETAINED,KEPT,,,
-CORE-015,R1a,NEW,AMENDED,"OD-126, OD-127, OD-165, OD-166, OD-167","3, 6","Four roles in three editions; administrator and owner may be one account. Own companies and companies of CPAs in one installation. No staff accounts, no approval levels, local exceptions only: stay. An owner may open further companies. Two of the editions are independent installations"
+CORE-015,R1a,NEW,AMENDED,"OD-126, OD-127, OD-165, OD-166, OD-167, OD-169, OD-171","3, 6","Four roles in three editions; administrator and owner may be one account. Own companies and companies of CPAs in one installation. No staff accounts, no approval levels, local exceptions only: stay. An owner may open further companies. Two of the editions are independent installations. A user may also register alone on the platform"
 CORE-016,R1a,NEW,AMENDED,OD-117,7,"Posting to the own ledger is allowed. Filing, paying and posting to an outside ledger stay excluded"
-SET-001,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-127, OD-165, OD-166, OD-167","3, 6","Four roles in three editions; own companies and companies of CPAs, also in one installation. An owner and a CPA may have any number of companies. An independent installation has one administrator, who is its owner or its CPA"
+SET-001,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-127, OD-165, OD-166, OD-167, OD-169, OD-171","3, 6","Four roles in three editions; own companies and companies of CPAs, also in one installation. An owner and a CPA may have any number of companies. An independent installation has one administrator, who is its owner or its CPA"
 SET-001.D,DEFERRED,DEFERRED,DEFERRED,"OD-126, OD-167",After 7,Practices with staff accounts stay out. A single CPA with clients is served by the platform or by a CPA edition of the own (steps 3 and 6)
 SET-002,R1a,ENHANCED,SUPERSEDED,"OD-126, OD-165, OD-167",3,"Platform operator, business owner, CPA, client; one account may be operator and owner, or operator and CPA"
 SET-003,R3,RETAINED,KEPT,,,
@@ -24,7 +24,7 @@ SET-005,R1a,RETAINED,KEPT,,,
 SET-006,R1a,RETAINED,KEPT,,,
 SET-007,ONGOING,SUPERSEDED,AMENDED,OD-123,6,Stays for own installations. The platform has settings pages only
 SET-008,R1a,ENHANCED,AMENDED,"OD-134, OD-150",6,"The operator sets the AI cost limit of a CPA, the CPA the hours of a client. Mail folders only in own installations"
-SET-009,R4,RETAINED,AMENDED,"OD-142, OD-154, OD-159, OD-167",6,Leaving is final after a second confirmation. A change of CPA hands over the files with fingerprints before the access ends. Between two installations the way is the complete export
+SET-009,R4,RETAINED,AMENDED,"OD-142, OD-154, OD-159, OD-167, OD-170, OD-178",6,Leaving is final after a second confirmation and a complete download. At a change of CPA on the platform no file moves; access and holder change in one step. Between two installations the way is the complete export
 SET-010,R0,RETAINED,KEPT,,,
 SET-011,R1b,RETAINED,KEPT,,,
 SET-012,R1a,NEW,SUPERSEDED,"OD-126, OD-166",3,"One company selector, full separation, no staff accounts and no approval levels stay. Owners and CPAs open further companies in the web app"
@@ -33,14 +33,14 @@ SET-013,R1a,NEW,KEPT,,,
 SET-014,R1a,NEW,KEPT,,,
 SET-015,R1b,NEW,KEPT,,,
 SRC-001,R3,ENHANCED,AMENDED,"OD-132, OD-134",6,"Platform: upload on the website, no Drive of a client, no mailbox"
-SRC-002,R3,ENHANCED,AMENDED,"OD-133, OD-159",6,Platform: one connection per CPA with the permission drive.file
+SRC-002,R3,ENHANCED,AMENDED,"OD-133, OD-159, OD-170",6,Platform: one connection for the whole platform with the permission drive.file
 SRC-003,R3,RETAINED,KEPT,,,
 SRC-004,R3,RETAINED,KEPT,,,
 SRC-005,R0,RETAINED,KEPT,,,
 SRC-006,R3,RETAINED,KEPT,,,
 SRC-007,R1a,ENHANCED,AMENDED,"OD-132, OD-133",6,Upload in the browser is added
 SRC-008,R0,RETAINED,KEPT,,,
-SRC-009,R1a,NEW,AMENDED,"OD-133, OD-159",6,On the platform the program creates the folders in the CPA's Drive; the registered root applies to own installations
+SRC-009,R1a,NEW,AMENDED,"OD-133, OD-159, OD-170",6,On the platform the program creates the folders in the platform's Drive; the registered root applies to own installations
 INT-001,R1a,ENHANCED,KEPT,,,
 INT-002,R1a,ENHANCED,AMENDED,OD-123,6,On the platform the system calls the AI service itself
 INT-003,R1a,RETAINED,KEPT,,,
@@ -59,7 +59,7 @@ INT-015,R1a,NEW,AMENDED,"OD-149, OD-156, OD-161","3, 4","A ledger report with te
 INT-016,R1a,NEW,AMENDED,"OD-136, OD-149","4, 6",The reports of a year come in with one press; on the platform reading starts after the upload
 INT-017,R1a,NEW,KEPT,,,
 INT-018,R1a,NEW,KEPT,,,
-DOC-001,R0,RETAINED,AMENDED,"OD-139, OD-157, OD-159","4, 6",Year and kind of a file can change until the year is closed. The system adds its own pay slips to the Inbox. A change of CPA copies the originals. The content of an original is never changed: stays
+DOC-001,R0,RETAINED,AMENDED,"OD-139, OD-157, OD-159, OD-170","4, 6",Year and kind of a file can change until the year is closed. The system adds its own pay slips to the Inbox. A change of CPA moves no file on the platform. The content of an original is never changed: stays
 DOC-002,R0,RETAINED,KEPT,,,
 DOC-003,R0,RETAINED,KEPT,,,
 DOC-004,R3,RETAINED,KEPT,,,
@@ -297,7 +297,7 @@ AI-020,R0,RETAINED,AMENDED,"OD-123, OD-150",6,A CPA may enter an own key; it is 
 AI-021,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
 AI-022,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
 AI-023,R1b,ENHANCED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
-AI-024,R1b,ENHANCED,AMENDED,"OD-144, OD-150",6,"On the platform the highest possible cost is reserved before each call; at most two repeats, each with its own reservation"
+AI-024,R1b,ENHANCED,AMENDED,"OD-144, OD-150, OD-172",6,"On the platform the highest possible cost is reserved before each call; at most two repeats, each with its own reservation. Without an allowance no call is made"
 AI-025,R6,RETAINED,DEFERRED,OD-137,After 7,No second AI model for reviews in the product in this version
 AI-026,R1b,RETAINED,AMENDED,OD-123,6,"Applies to own installations, where the user works with an AI host. On the platform the system calls one AI service"
 AI-027,R0,RETAINED,KEPT,,,
@@ -316,7 +316,7 @@ SKL-006,R6,RETAINED,KEPT,,,
 SKL-007,R6,RETAINED,KEPT,,,
 SKL-008,R1b,RETAINED,KEPT,,,
 SKL-009,R1a,RETAINED,KEPT,,,
-SKL-010,R6,RETAINED,AMENDED,"OD-144, OD-150",6,"On the platform the highest possible cost is reserved before each call; at most two repeats, each with its own reservation"
+SKL-010,R6,RETAINED,AMENDED,"OD-144, OD-150, OD-172",6,"On the platform the highest possible cost is reserved before each call; at most two repeats, each with its own reservation. Without an allowance no call is made"
 SKL-011,R0,RETAINED,KEPT,,,
 GATE-001,R3,RETAINED,AMENDED,"OD-117, OD-138, OD-161","4, 7",Statement lines are booked in own books by the one confirmation of a person; invoices are never approved in bulk
 GATE-002,R0,RETAINED,KEPT,,,
@@ -367,7 +367,7 @@ NFR-002,R0,RETAINED,KEPT,,,
 NFR-003,R0,RETAINED,KEPT,,,
 NFR-004,R0,RETAINED,KEPT,,,
 NFR-005,R0,RETAINED,KEPT,,,
-NFR-006,R1b,ENHANCED,AMENDED,"OD-127, OD-167",6,Platform: encrypted backup in a Drive of the operator; a restore also checks the originals in the Drives of the CPAs. Each independent installation keeps its own encrypted backup
+NFR-006,R1b,ENHANCED,AMENDED,"OD-127, OD-167, OD-170",6,Platform: encrypted backup of records and files in another Google account than the platform's Drive; a restore also checks the originals. Each independent installation keeps its own encrypted backup
 NFR-007,R1a,RETAINED,KEPT,,,
 NFR-008,R0,ENHANCED,AMENDED,"OD-123, OD-150",6,"Platform: the system pays for the AI calls, with a limit per CPA and a total limit"
 NFR-009,R0,RETAINED,KEPT,,,
@@ -376,7 +376,7 @@ NFR-011,R0,RETAINED,KEPT,,,
 NFR-012,R0,RETAINED,KEPT,,,
 NFR-013,R1a,ENHANCED,KEPT,,,
 NFR-014,R0,RETAINED,KEPT,,,
-NFR-015,R1a,ENHANCED,AMENDED,OD-127,6,Platform: encrypted backup in a Drive of the operator; a restore also checks the originals in the Drives of the CPAs
+NFR-015,R1a,ENHANCED,AMENDED,"OD-127, OD-170",6,Platform: encrypted backup of records and files in another Google account than the platform's Drive; a restore also checks the originals
 NFR-016,R0,RETAINED,KEPT,,,
 NFR-017,R1a,RETAINED,KEPT,,,
 NFR-018,R1b,REDUCED,AMENDED,OD-123,6,AI only for business owners and CPAs; an own key is possible
@@ -388,7 +388,7 @@ REL-002,ONGOING,RETAINED,KEPT,,,
 REL-003,ONGOING,RETAINED,KEPT,,,
 REL-004,ONGOING,RETAINED,KEPT,,,
 REL-005,R1a,ENHANCED,KEPT,,,
-REL-006,ONGOING,ENHANCED,AMENDED,OD-137,1,Seven steps with three go-lives take the place of the releases R2 to R6 for this version; the Owner accepts each go-live
+REL-006,ONGOING,ENHANCED,AMENDED,"OD-137, OD-168",1,"Seven steps, one full pass and the opening take the place of the releases R2 to R6 for this version; the Owner reviews every step and accepts each go-live"
 REL-007,ONGOING,RETAINED,KEPT,,,
 REL-008,ONGOING,ENHANCED,AMENDED,TFAI-DEC-DEVOPS-005,1,The independent reviewer is a separate Claude session
 REL-009,ONGOING,RETAINED,KEPT,,,
@@ -400,7 +400,7 @@ YIN-004,R1b,NEW,KEPT,,,
 YIN-005,R1b,NEW,AMENDED,OD-141,3,"Follows the states open, reviewed, filed, closed"
 YIN-006,R1a,NEW,KEPT,,,
 YIN-007,R1b,NEW,AMENDED,OD-149,4,One press brings in all reports of the year; six checks for the ledger report
-YIN-008,R3,NEW,SUPERSEDED,OD-137,1,The seven steps replace the milestones by release
+YIN-008,R3,NEW,SUPERSEDED,"OD-137, OD-168",1,The seven steps replace the milestones by release
 YIN-009,R1b,NEW,AMENDED,OD-151,3,Named by the first year; the dates stand beside the name
 YIN-010,R1b,NEW,KEPT,,,
 YIN-011,R2,NEW,AMENDED,OD-143,5,Every line of the filed return ends in a fixed result with its reason; findings on a filed year stand in a list of their own
@@ -413,7 +413,7 @@ OPS-006,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006",1,Tests run o
 OPS-007,R1a,NEW,KEPT,,,
 OPS-008,R1a,NEW,KEPT,,,
 OPS-009,R1a,NEW,AMENDED,"OD-127, OD-165, OD-167",6,Stays until companies of CPAs lie in the installation; from then on the backup and restore of the platform apply to all of it. Each independent installation keeps its own backup and restore
-OPS-010,R1a,NEW,AMENDED,"OD-127, OD-165, OD-167",6,"One database for each installation, separated by company; it can hold own companies and companies of CPAs. The profiles become the editions platform, owner and CPA; the last two are independent installations, set up in the browser"
+OPS-010,R1a,NEW,AMENDED,"OD-127, OD-165, OD-167, OD-168, OD-177","6, last","One database for each installation, separated by company; it can hold own companies and companies of CPAs. The profiles become the editions platform, owner and CPA; the last two are independent installations, derived last and installed with one command"
 OPS-011,R1a,NEW,KEPT,,,
 OPS-012,R1a,NEW,AMENDED,"TFAI-DEC-DEVOPS-005, TFAI-DEC-DEVOPS-006, OD-162",1,Tests run on GitHub; the independent reviewer is a separate Claude session that reviews the end of every step; the Owner may add a last review by ChatGPT. Recovery drills stay
 OPS-013,R1a,NEW,KEPT,,,
