@@ -181,6 +181,37 @@ def test_no_count_of_records_may_change(module, capsys):
             module.same_rows()
 
 
+def test_the_moment_of_the_way_back_lies_between_the_fence_and_the_migration(module, monkeypatch, capsys):
+    """One second before the migration was recorded, or the middle when the fence is nearer than two seconds; nothing without a migration."""
+    import psycopg
+    at = lambda s: datetime.datetime(2026, 12, 29, 9, 0, tzinfo=datetime.timezone.utc) + datetime.timedelta(seconds=s)  # noqa: E731
+
+    class Answer:
+        def __init__(self, *row):
+            self.row = row
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return None
+
+        def execute(self, *a):
+            return self
+
+        def fetchone(self):
+            return self.row
+
+    module.STATE.mkdir(parents=True)
+    monkeypatch.setitem(module.E, "TFAI_BACKUP_DB_URL", "synthetic")
+    for row, moment in (((at(0), at(30)), "09:00:29.000Z"), ((at(0), at(0.6)), "09:00:00.300Z"), ((at(0), None), None), ((at(9), at(0)), None)):
+        (module.STATE / "restore_to").unlink(missing_ok=True)
+        monkeypatch.setattr(psycopg, "connect", lambda *a, row=row, **k: Answer(*row))
+        module.way_back()
+        assert ("could not be read" in capsys.readouterr().out) is (moment is None)
+        assert (moment is None and not (module.STATE / "restore_to").exists()) or (module.STATE / "restore_to").read_text() == f"2026-12-29T{moment}\n"
+
+
 def test_the_release_named_in_the_script_is_in_this_history_and_has_its_schema_head(module):
     git = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True)  # noqa: E731
     assert module.OLD == LIVE and git("merge-base", "--is-ancestor", module.RELEASE, "HEAD").returncode == 0

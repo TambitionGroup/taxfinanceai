@@ -134,16 +134,18 @@ def prepare(places=1):
 
 
 def way_back():
-    """The moment to which Neon can take the database back: under the fence and one second before the migration was recorded."""
+    """The moment to which Neon can take the database back: under the fence and one second before the migration was recorded. A small
+    migration can be recorded within a second of the fence: then it is the middle between the two."""
     import psycopg
     with psycopg.connect(E["TFAI_BACKUP_DB_URL"], connect_timeout=20) as c:
-        fence, moment = c.execute(
+        fence, migrated = c.execute(
             "SELECT max(at) FILTER (WHERE action = 'MAINTENANCE_ON'), max(at) FILTER (WHERE action = 'UPGRADE_MIGRATED' AND "
-            "(detail ->> 'schema_head_after')::int = %s) - interval '1 second' FROM tfai_audit_event WHERE company_id IS NULL",
+            "(detail ->> 'schema_head_after')::int = %s) FROM tfai_audit_event WHERE company_id IS NULL",
             [HEAD]).fetchone()
-    if moment is None or fence is None or fence >= moment:
+    if migrated is None or fence is None or fence >= migrated:
         print("     the moment before the migration could not be read from the database")
         return
+    moment = max(migrated - datetime.timedelta(seconds=1), fence + (migrated - fence) / 2)
     text = moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
     (STATE / "restore_to").write_text(text + "\n", encoding="utf-8")
     u.ok(f"way back: the database before the migration is that of {text} (plan, section 5)")
