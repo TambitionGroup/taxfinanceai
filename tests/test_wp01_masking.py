@@ -39,8 +39,7 @@ KEPT = re.compile(r"(?<![0-9A-Za-z-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4
                   r"(?![0-9A-Za-z-])"
                   r"|(?<![0-9-])[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])(?![0-9]|-[0-9])"
                   r"|(?<![0-9])[0-9]{9}RT[0-9]{4}(?![0-9])"
-                  r"|(?<![0-9A-Za-z])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9A-Za-z])"
-                  r"|(?<![0-9])(?<![0-9][ -])(?:[0-9]{8,10}|[0-9]{4}-[0-9]{4}) (?:[Oo][Nn][Tt][Aa][Rr][Ii][Oo]|[Cc][Aa][Nn][Aa][Dd][Aa]|[Qq][Uu][Éé][Bb][Ee][Cc]|[Qq][Uu][Ee][Bb][Ee][Cc]|[Aa][Ll][Bb][Ee][Rr][Tt][Aa]|[Mm][Aa][Nn][Ii][Tt][Oo][Bb][Aa]|[Ss][Aa][Ss][Kk][Aa][Tt][Cc][Hh][Ee][Ww][Aa][Nn]|[Nn][Oo][Vv][Aa] [Ss][Cc][Oo][Tt][Ii][Aa]|[Nn][Ee][Ww] [Bb][Rr][Uu][Nn][Ss][Ww][Ii][Cc][Kk]|[Bb]\.[Cc]\.|[Bb][Cc]),? (?:[Ii][Nn][Cc]|[Ii][Nn][Cc][Oo][Rr][Pp][Oo][Rr][Aa][Tt][Ee][Dd]|[Ll][Tt][Dd]|[Ll][Ii][Mm][Ii][Tt][Ee][Dd]|[Ll][Tt][Ee][Ee]|[Ll][Tt][Éé][Ee]|[Ll][Ii][Mm][Ii][Tt][Éé][Ee]|[Cc][Oo][Rr][Pp]|[Cc][Oo][Rr][Pp][Oo][Rr][Aa][Tt][Ii][Oo][Nn]|[Uu][Ll][Cc])(?![0-9A-Za-z])")
+                  r"|(?<![0-9A-Za-z])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9A-Za-z])")
 RUN8 = re.compile(r"(?<![0-9])[0-9](?:[ -]?[0-9]){7,}")  # greedy with nothing after it: the whole run
 AMOUNT_RUN = re.compile(r"[0-9]{8,12}|[0-9]{1,3}(?: [0-9]{3}){2,3}")  # tfai_mask_amount(): the integer part
 AMOUNT_AFTER = re.compile(r"[.,][0-9]{1,2}(?![0-9]|[.,][0-9])")  # and the decimals that end the number
@@ -78,14 +77,16 @@ VECTORS = [  # (written, stored)
     ("value 12345678.901", "value ****5678.901"),  # three decimals: not an amount
     ("value 12345678.90.12", "value ****5678.90.12"),  # the number does not end after the decimals
     ("value 12345678,9012", "value ****5678,9012"),
-    # the name of a numbered company is kept whole; only with a place and a legal form (go-live 1, first correction)
+    ("", ""),
+]
+NAMES = [  # tfai_mask_name(): the values that are read from a document
+    # the name of a numbered company is kept whole; only with a place and a legal form (go-live 1)
     ("1000123456 Ontario Inc.", "1000123456 Ontario Inc."),
     ("PAID 9123-4567 QU\u00c9BEC INC", "PAID 9123-4567 QU\u00c9BEC INC"),
     ("12345678 Canada Ltd, acct 12345678", "12345678 Canada Ltd, acct ****5678"),
     ("acct 12345678 1000123456 Ontario Inc.", "acct ****3456 Ontario Inc."),  # two numbers side by side: masked
     ("12345678 Ontario branch", "****5678 Ontario branch"),
     ("12345678901 Ontario Inc.", "****8901 Ontario Inc."),
-    ("", ""),
 ]
 TEST_CARDS = ("4111111111111111", "5555555555554444", "4012888888881881")  # published Luhn-valid test numbers
 
@@ -148,6 +149,11 @@ def test_the_masking_step_and_the_run_scan_agree_on_every_written_form(bootstrap
         assert super_sql("SELECT tfai_digit_runs(%s)", [written])[0][0] == kept_runs(written), written
         assert kept_runs(stored) == [], stored  # what the step writes passes the scan
     assert super_sql("SELECT tfai_mask_digits(NULL)")[0][0] == ""
+    for written, stored in NAMES + VECTORS:
+        assert super_sql("SELECT tfai_mask_name(%s)", [written])[0][0] == stored, written
+        assert super_sql("SELECT tfai_mask_name(%s)", [stored])[0][0] == stored
+    assert super_sql("SELECT tfai_mask_name(NULL)")[0][0] == ""
+    assert super_sql("SELECT tfai_mask_digits('1000123456 Ontario Inc.')")[0][0] == "****3456 Ontario Inc."  # the registered parser is as it was
     assert all(luhn(c) and len(c) == 16 for c in TEST_CARDS) and not luhn("4111111111111112")
 
 

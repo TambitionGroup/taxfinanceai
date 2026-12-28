@@ -15,7 +15,7 @@ import pytest
 
 from .h2 import MY_DRIVE, fid
 from .test_rel_r1_pdf import table
-from .test_wp02_intake import CSV, PDF, ag, bind, company, files, ok, request_root, report_root
+from .test_wp02_intake import CSV, PDF, ag, bind, binding_of, company, files, ok, request_root, report_root
 from .test_wp03_dependency import val
 from .test_wp03_formats import mine, work
 from .test_wp12_desk import make
@@ -577,6 +577,12 @@ def test_what_is_wrong_in_the_report_as_wave_prints_it_is_still_found(yw):
     assert rd.get("error") is None and [a["key"] for a in rd["accounts"]] == [a[0] for a in named]
 
 
+def moved(w):
+    """After a migration the Worker and the script in Google answer to the schema that is there now."""
+    w["binding"] = binding_of(w["inst"])
+    w["inst"].__dict__.pop("_webs", None)
+
+
 def test_a_report_that_the_earlier_program_stopped_is_used_after_one_press(tmp_path_factory, bootstrapped):
     """The file stays where it is: its text is held, and the press reads it again with the program of today."""
     w = make(tmp_path_factory.mktemp("year-old"), "yold")
@@ -585,10 +591,12 @@ def test_a_report_that_the_earlier_program_stopped_is_used_after_one_press(tmp_p
     here, tools = _functions(inst), inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1")
     inst.manage("migrate", "--database", "operator", "banking", "0064_papers")
     assert _head(inst) == 78
+    moved(w)
     sid, _ = bring(w, co, "account transactions.pdf", wave(co["legal"], BREAKS))
     assert report(w, co, sid)["state"] == "STOPPED" and balance(w, co) == {}
     inst.manage("migrate", "--database", "operator", "--noinput")
     assert _head(inst) == 79 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    moved(w)
     assert report(w, co, sid)["state"] == "STOPPED"  # nothing happens without the press of a person
     r = do(w, co, "year_import", fiscal_year=2025)
     assert (r["files"], r["again"], r["solved"]) == (0, 1, 1)

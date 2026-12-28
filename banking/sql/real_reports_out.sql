@@ -117,7 +117,10 @@ $a$  VALUES ('EUR', date '2017-01-03'), ('GBP', date '2017-01-03'), ('JPY', date
 $a$  VALUES ('AUD', date '2017-01-03'), ('BRL', date '2017-01-03'), ('CHF', date '2017-01-03'), ('CNY', date '2017-01-03'), ('EUR', date '2017-01-03'), ('GBP', date '2017-01-03'),
          ('HKD', date '2017-01-03'), ('IDR', date '2017-01-03'), ('INR', date '2017-01-03'), ('JPY', date '2017-01-03'), ('KRW', date '2017-01-03'), ('MXN', date '2017-01-03'),
          ('MYR', date '2026-05-01'), ('NOK', date '2017-01-03'), ('NZD', date '2017-01-03'), ('PEN', date '2017-01-03'), ('PLN', date '2026-05-01'), ('SEK', date '2017-01-03'),
-         ('SGD', date '2017-01-03'), ('THB', date '2026-05-01'), ('TRY', date '2017-01-03'), ('TWD', date '2017-01-03'), ('USD', date '2017-01-03'), ('ZAR', date '2017-01-03')$a$]];
+         ('SGD', date '2017-01-03'), ('THB', date '2026-05-01'), ('TRY', date '2017-01-03'), ('TWD', date '2017-01-03'), ('USD', date '2017-01-03'), ('ZAR', date '2017-01-03')$a$],
+    ['public.tfai_extracted_value_insert()', $a$NEW.value := public.tfai_mask_digits(NEW.value);$a$, $a$NEW.value := public.tfai_mask_name(NEW.value);$a$],
+    ['public.tfai_extraction_submit_do(uuid,bigint,jsonb)', $a$v_value := public.tfai_mask_digits(v_value);$a$, $a$v_value := public.tfai_mask_name(v_value);$a$],
+    ['public.tfai_invoice_reread(uuid,bigint,public.tfai_extraction_record,text,text,jsonb)', $a$THEN public.tfai_mask_digits(q.value) ELSE$a$, $a$THEN public.tfai_mask_name(q.value) ELSE$a$]];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP
     IF x[1] IS DISTINCT FROM f THEN
@@ -133,18 +136,28 @@ BEGIN
   END LOOP;
 END
 $do$;
--- a numbered company keeps its name: 8 to 10 digits, a province or Canada, and the legal form. Any other run of 8 or more digits is masked as before.
-CREATE OR REPLACE FUNCTION public.tfai_mask_kept() RETURNS text
-LANGUAGE sql IMMUTABLE
+-- the name of a numbered company keeps its number: 8 to 10 digits, a province or Canada, and the legal form. Any other run of 8 or more digits in the value is masked as
+-- before. Only the values that are read from a document use it: tfai_mask_digits() is part of the registered parser of statements and stays as it is.
+CREATE FUNCTION public.tfai_mask_name(p text) RETURNS text
+LANGUAGE plpgsql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
 AS $fn$
-  SELECT '(?<![A-Za-z0-9_-])TFAI-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-v[1-9][0-9]{0,8}(?![A-Za-z0-9_-])'
-      || '|(?<![0-9A-Za-z-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Za-z-])'
-      || '|(?<![0-9-])[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])(?![0-9]|-[0-9])'
-      || '|(?<![0-9])[0-9]{9}RT[0-9]{4}(?![0-9])'
-      || '|(?<![0-9A-Za-z])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9A-Za-z])'
-      || '|(?<![0-9])(?<![0-9][ -])(?:[0-9]{8,10}|[0-9]{4}-[0-9]{4}) (?:[Oo][Nn][Tt][Aa][Rr][Ii][Oo]|[Cc][Aa][Nn][Aa][Dd][Aa]|[Qq][Uu][Éé][Bb][Ee][Cc]|[Qq][Uu][Ee][Bb][Ee][Cc]|[Aa][Ll][Bb][Ee][Rr][Tt][Aa]|[Mm][Aa][Nn][Ii][Tt][Oo][Bb][Aa]|[Ss][Aa][Ss][Kk][Aa][Tt][Cc][Hh][Ee][Ww][Aa][Nn]|[Nn][Oo][Vv][Aa] [Ss][Cc][Oo][Tt][Ii][Aa]|[Nn][Ee][Ww] [Bb][Rr][Uu][Nn][Ss][Ww][Ii][Cc][Kk]|[Bb]\.[Cc]\.|[Bb][Cc]),? (?:[Ii][Nn][Cc]|[Ii][Nn][Cc][Oo][Rr][Pp][Oo][Rr][Aa][Tt][Ee][Dd]|[Ll][Tt][Dd]|[Ll][Ii][Mm][Ii][Tt][Ee][Dd]|[Ll][Tt][Ee][Ee]|[Ll][Tt][Éé][Ee]|[Ll][Ii][Mm][Ii][Tt][Éé][Ee]|[Cc][Oo][Rr][Pp]|[Cc][Oo][Rr][Pp][Oo][Rr][Aa][Tt][Ii][Oo][Nn]|[Uu][Ll][Cc])(?![0-9A-Za-z])'
+DECLARE
+  k constant text := '(?<![0-9])(?<![0-9][ -])(?:[0-9]{8,10}|[0-9]{4}-[0-9]{4}) (?:[Oo][Nn][Tt][Aa][Rr][Ii][Oo]|[Cc][Aa][Nn][Aa][Dd][Aa]|[Qq][Uu][Éé][Bb][Ee][Cc]|[Qq][Uu][Ee][Bb][Ee][Cc]|[Aa][Ll][Bb][Ee][Rr][Tt][Aa]|[Mm][Aa][Nn][Ii][Tt][Oo][Bb][Aa]|[Ss][Aa][Ss][Kk][Aa][Tt][Cc][Hh][Ee][Ww][Aa][Nn]|[Nn][Oo][Vv][Aa] [Ss][Cc][Oo][Tt][Ii][Aa]|[Nn][Ee][Ww] [Bb][Rr][Uu][Nn][Ss][Ww][Ii][Cc][Kk]|[Bb]\.[Cc]\.|[Bb][Cc]),? (?:[Ii][Nn][Cc]|[Ii][Nn][Cc][Oo][Rr][Pp][Oo][Rr][Aa][Tt][Ee][Dd]|[Ll][Tt][Dd]|[Ll][Ii][Mm][Ii][Tt][Ee][Dd]|[Ll][Tt][Ee][Ee]|[Ll][Tt][Éé][Ee]|[Ll][Ii][Mm][Ii][Tt][Éé][Ee]|[Cc][Oo][Rr][Pp]|[Cc][Oo][Rr][Pp][Oo][Rr][Aa][Tt][Ii][Oo][Nn]|[Uu][Ll][Cc])(?![0-9A-Za-z])';
+  pieces text[] := regexp_split_to_array(coalesce(p, ''), k);
+  kept text[];
+  v_out text;
+BEGIN
+  SELECT coalesce(array_agg(x[1] ORDER BY n), '{}') INTO kept FROM regexp_matches(coalesce(p, ''), '(' || k || ')', 'g') WITH ORDINALITY t(x, n);
+  v_out := public.tfai_mask_digits(pieces[1]);
+  FOR i IN 1 .. cardinality(kept) LOOP
+    v_out := v_out || kept[i] || public.tfai_mask_digits(pieces[i + 1]);
+  END LOOP;
+  RETURN v_out;
+END
 $fn$;
+REVOKE ALL ON FUNCTION public.tfai_mask_name(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.tfai_mask_name(text) TO tfai_migrator;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 

@@ -17,7 +17,7 @@
 | 2 | A report that was stopped keeps what the earlier program read of it | The correction alone would not help the files that are there | "Import the year" reads the text that is held again, with the program of today. No file has to be put in a second time |
 | 3 | 12 tools publish a number as text (`fiscal_year` in 11, `after_line` in `ledger_papers`), and `inbox_decide` publishes its list `files` as text | An AI host sends text, and the database refuses it (`E-OUTPUT-YEAR` and others). The web app is not concerned | The contract says number or list |
 | 4 | Only CAD, EUR, GBP, JPY and USD are known currencies | An invoice in another currency is refused (`E-CURRENCY`) | The 24 currencies whose rate the Bank of Canada publishes on every business day are known, and their rates come in by themselves |
-| 5 | The masking of account numbers also masks the number in the name of a numbered company (8 to 10 digits, "1000123456 Ontario Inc.") | The stored invoice no longer says who the party is | 8 to 10 digits, a province or Canada, and a legal form after it are kept as a name. Any other run of 8 or more digits is masked as before |
+| 5 | The masking of account numbers also masks the number in the name of a numbered company (8 to 10 digits, "1000123456 Ontario Inc.") | The stored invoice no longer says who the party is | 8 to 10 digits, a province or Canada, and a legal form after it are kept as a name in the values that are read from a document or corrected by a person (`tfai_mask_name`). Any other run of 8 or more digits is masked as before. The texts of bank lines, of ledger reports and of stored documents do not change: their masking is part of the registered parser |
 
 ## 2. The layout of the PDF
 
@@ -44,7 +44,7 @@
 | A report stopped by the earlier program is used after one press; the way back and forward | `test_a_report_that_the_earlier_program_stopped_is_used_after_one_press` |
 | Types of the arguments in every contract | `test_wp07_contracts.py`, `test_the_contracts_hold_what_the_input_needs` |
 | Invoices in renminbi and won; the way back is refused while a record uses a new currency | `test_exchange_rates.py`, `test_every_currency_with_a_rate_of_the_bank_is_known_and_its_invoices_are_converted` |
-| A numbered company keeps its name; numbers without place and legal form stay masked | `test_wp01_masking.py`, list `VECTORS` |
+| A numbered company keeps its name; numbers without place and legal form stay masked | `test_wp01_masking.py`, list `NAMES`; `test_wp03_extraction.py`, `test_declared_identifier_fields_are_kept_in_full_and_checked` |
 
 ## 5. After the update
 

@@ -221,6 +221,7 @@ def test_declared_identifier_fields_are_kept_in_full_and_checked(xw):
     src = source(xw, name="invoice-0001.pdf")
     values = [val("supplier_gst_hst_number", BN15), val("document_number", "INV-2026/001"),
               val("counterparty", "Synthetic Supplier Inc 123456789"), val("total", "113.00"),
+              val("supplier", "1000123456 Ontario Inc. account 12345678"),
               {"key": "payment_status", "absent": True}]
     rec = ok(submit(xw, src, kind="INVOICE", values=values))
     v = by_key(rec)
@@ -228,6 +229,8 @@ def test_declared_identifier_fields_are_kept_in_full_and_checked(xw):
     assert v["document_number"]["value"] == "INV-2026/001" and v["document_number"]["field_rule"] == "F-074"
     # a bare 9-digit run in free text is masked even when it is a business number
     assert v["counterparty"]["value"] == "Synthetic Supplier Inc ****6789"
+    # the number in the name of a numbered company is its name (go-live 1)
+    assert v["supplier"]["value"] == "1000123456 Ontario Inc. account ****5678"
     # INT-003: an absent field is NOT_PRESENT, never guessed
     assert (v["payment_status"]["status"], v["payment_status"]["value"], v["payment_status"]["state"]) == (
         "NOT_PRESENT", None, "EXTRACTED")

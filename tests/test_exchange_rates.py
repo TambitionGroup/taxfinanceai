@@ -306,7 +306,7 @@ def test_every_currency_with_a_rate_of_the_bank_is_known_and_its_invoices_are_co
     check(w)
     assert docs(w)["CN-1"]["rate"] == {"state": "FETCHING"}
     bank = Bank()
-    assert download(inst, bank) == "NOTHING" and [q["currencies"] for q in bank.asked] == [["CNY", "KRW"]]
+    assert download(inst, bank) == "NOTHING" and [q["currencies"] for q in bank.asked] == [["CNY"], ["KRW"]]
     d = docs(w)
     assert (d["CN-1"]["value"], d["CN-1"]["rate"]["rate"]) == (19500, "0.1950")  # 1,000.00 at 0.1950
     assert d["KR-1"]["value"] == 5000                                           # 50,000 won, without decimals, at 0.0010
