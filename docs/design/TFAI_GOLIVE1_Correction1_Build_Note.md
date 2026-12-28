@@ -17,6 +17,7 @@
 | 2 | A report that was stopped keeps what the earlier program read of it | The correction alone would not help the files that are there | "Import the year" reads the text that is held again, with the program of today. No file has to be put in a second time |
 | 3 | 12 tools publish a number as text (`fiscal_year` in 11, `after_line` in `ledger_papers`), and `inbox_decide` publishes its list `files` as text | An AI host sends text, and the database refuses it (`E-OUTPUT-YEAR` and others). The web app is not concerned | The contract says number or list |
 | 4 | Only CAD, EUR, GBP, JPY and USD are known currencies | An invoice in another currency is refused (`E-CURRENCY`) | The 24 currencies whose rate the Bank of Canada publishes on every business day are known, and their rates come in by themselves |
+| 5 | The masking of account numbers also masks the number in the name of a numbered company (8 to 10 digits, "1000123456 Ontario Inc.") | The stored invoice no longer says who the party is | 8 to 10 digits, a province or Canada, and a legal form after it are kept as a name. Any other run of 8 or more digits is masked as before |
 
 ## 2. The layout of the PDF
 
@@ -43,12 +44,14 @@
 | A report stopped by the earlier program is used after one press; the way back and forward | `test_a_report_that_the_earlier_program_stopped_is_used_after_one_press` |
 | Types of the arguments in every contract | `test_wp07_contracts.py`, `test_the_contracts_hold_what_the_input_needs` |
 | Invoices in renminbi and won; the way back is refused while a record uses a new currency | `test_exchange_rates.py`, `test_every_currency_with_a_rate_of_the_bank_is_known_and_its_invoices_are_converted` |
+| A numbered company keeps its name; numbers without place and legal form stay masked | `test_wp01_masking.py`, list `VECTORS` |
 
 ## 5. After the update
 
 1. A person opens the year and presses "Import the year" once: the stopped report is read again.
 2. The connection of the AI host is renewed, so that it takes over the new contracts.
 3. The scripts in Google do not change.
+4. The name of a numbered company that was masked before stays masked in its record. It is corrected in the review of the invoice, or the file is read again.
 
 ## 6. Known limits
 
@@ -56,4 +59,5 @@
 2. A payroll report without the name of the company stops (`COMPANY_MISSING`).
 3. The step "Ledger" of the AI work is shown as done while a ledger report is stopped. The report itself is shown as stopped, and none of its figures counts.
 4. The text of a bank line that names one of the new currencies with an amount ("CNY 100.00") now shows that amount as the foreign amount of the line. The value of the line stays the amount of the statement.
-5. The way back to schema head 78 is closed as soon as a rate or a record in one of the new currencies is there.
+5. A document dated before the first fiscal year (costs before the incorporation) has the finding NO_YEAR and cannot be accepted. It stays visible as waiting and counts nowhere. In which year such a cost counts is a decision of the CPA; a way to accept it into the first year is listed for the next version.
+6. The way back to schema head 78 is closed as soon as a rate or a record in one of the new currencies is there.

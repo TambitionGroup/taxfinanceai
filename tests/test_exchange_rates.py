@@ -293,7 +293,7 @@ def test_rates_typed_in_before_stay_readable_and_only_the_closed_year_goes_on_us
 
 # go-live 1, first correction: an invoice in renminbi was refused, though the Bank publishes the rate
 def test_every_currency_with_a_rate_of_the_bank_is_known_and_its_invoices_are_converted(tmp_path_factory, bootstrapped):
-    w = made(tmp_path_factory, "fxc", ledger=False)
+    w = made(tmp_path_factory, "fxcn", ledger=False)
     inst = w["inst"]
     at(inst, datetime(2026, 7, 10, 15, tzinfo=UTC))
     known = {c: e for c, e in inst.sql("SELECT code, exponent FROM tfai_currency")}

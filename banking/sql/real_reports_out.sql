@@ -133,6 +133,18 @@ BEGIN
   END LOOP;
 END
 $do$;
+-- a numbered company keeps its name: 8 to 10 digits, a province or Canada, and the legal form. Any other run of 8 or more digits is masked as before.
+CREATE OR REPLACE FUNCTION public.tfai_mask_kept() RETURNS text
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT '(?<![A-Za-z0-9_-])TFAI-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-v[1-9][0-9]{0,8}(?![A-Za-z0-9_-])'
+      || '|(?<![0-9A-Za-z-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Za-z-])'
+      || '|(?<![0-9-])[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])(?![0-9]|-[0-9])'
+      || '|(?<![0-9])[0-9]{9}RT[0-9]{4}(?![0-9])'
+      || '|(?<![0-9A-Za-z])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9A-Za-z])'
+      || '|(?<![0-9])(?<![0-9][ -])(?:[0-9]{8,10}|[0-9]{4}-[0-9]{4}) (?:[Oo][Nn][Tt][Aa][Rr][Ii][Oo]|[Cc][Aa][Nn][Aa][Dd][Aa]|[Qq][Uu][Éé][Bb][Ee][Cc]|[Qq][Uu][Ee][Bb][Ee][Cc]|[Aa][Ll][Bb][Ee][Rr][Tt][Aa]|[Mm][Aa][Nn][Ii][Tt][Oo][Bb][Aa]|[Ss][Aa][Ss][Kk][Aa][Tt][Cc][Hh][Ee][Ww][Aa][Nn]|[Nn][Oo][Vv][Aa] [Ss][Cc][Oo][Tt][Ii][Aa]|[Nn][Ee][Ww] [Bb][Rr][Uu][Nn][Ss][Ww][Ii][Cc][Kk]|[Bb]\.[Cc]\.|[Bb][Cc]),? (?:[Ii][Nn][Cc]|[Ii][Nn][Cc][Oo][Rr][Pp][Oo][Rr][Aa][Tt][Ee][Dd]|[Ll][Tt][Dd]|[Ll][Ii][Mm][Ii][Tt][Ee][Dd]|[Ll][Tt][Ee][Ee]|[Ll][Tt][Éé][Ee]|[Ll][Ii][Mm][Ii][Tt][Éé][Ee]|[Cc][Oo][Rr][Pp]|[Cc][Oo][Rr][Pp][Oo][Rr][Aa][Tt][Ii][Oo][Nn]|[Uu][Ll][Cc])(?![0-9A-Za-z])'
+$fn$;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 

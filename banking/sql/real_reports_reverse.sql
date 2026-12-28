@@ -127,6 +127,16 @@ BEGIN
   END LOOP;
 END
 $do$;
+CREATE OR REPLACE FUNCTION public.tfai_mask_kept() RETURNS text
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT '(?<![A-Za-z0-9_-])TFAI-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-v[1-9][0-9]{0,8}(?![A-Za-z0-9_-])'
+      || '|(?<![0-9A-Za-z-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Za-z-])'
+      || '|(?<![0-9-])[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])(?![0-9]|-[0-9])'
+      || '|(?<![0-9])[0-9]{9}RT[0-9]{4}(?![0-9])'
+      || '|(?<![0-9A-Za-z])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9A-Za-z])'
+$fn$;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
