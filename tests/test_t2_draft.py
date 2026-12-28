@@ -286,6 +286,23 @@ def test_each_difference_from_the_filed_return_gets_a_reason_of_the_list_with_it
     assert web(w, "tax_difference_explain", **{**say("T2 360", reason=""), "output_id": ""})["compared"]["counts"]["unexplained"] == 1
 
 
+# correction 2: while the kind of an account with a balance is not known, no total is shown, in place of a zero that looks like a figure
+def test_an_account_of_unknown_kind_holds_the_totals_back(tax):
+    inst = tax["PROFIT"]["inst"]
+    w = company(None, "t2", (), None, None, coa=[(a, n, "Other" if a == "5200" else t) for a, n, t in COA], codes={k: v for k, v in GIFI.items() if k != "5200"}, inst=inst, name="UNK", **{"F-016": "2020-01-15"})
+    books(w, "2026-12-31", CASES["PROFIT"][0])
+    put(w, "TAX_YEAR", year_end="2026-12-31", **EASY)
+    for form, code, amount in (("GIFI", "8299", "150000.00"), ("T2", "300", "120000.00")):
+        put(w, "TAX_LINE", year_end="2026-12-31", form=form, code=code, amount=amount, basis="FILED")
+    r = web(w, "tax_compare", fiscal_year=2026)
+    got = {(x["form"], x["code"]): x for x in r["compared"]["lines"]}
+    assert {k: (x["state"], x.get("calculated_minor")) for k, x in got.items()} == {("GIFI", "8299"): ("NOT_CALCULATED", None), ("T2", "300"): ("NOT_CALCULATED", None)}
+    assert r["trial_balance"]["day"] == "2026-12-31" and r["trial_balance"]["name"].startswith("trial balance")
+    web(w, "coa_gifi_set", codes=[{"account_code": "5200", "gifi_code": "8810"}], reason="Synthetic code")
+    got = {(x["form"], x["code"]): x["state"] for x in web(w, "tax_compare", fiscal_year=2026)["compared"]["lines"]}
+    assert (got[("GIFI", "8299")], got[("T2", "300")]) == ("EQUAL", "EQUAL")
+
+
 # R-101 (13.6)
 def test_a_notice_of_assessment_stands_beside_the_filed_return(tax):
     w = tax["FORWARD"]
