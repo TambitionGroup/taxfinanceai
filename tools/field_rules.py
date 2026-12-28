@@ -44,7 +44,7 @@ SCHEMA = "tfai-field-rules/1"
 
 LETTERS = "A-Za-zÀ-ÖØ-öø-ÿ"  # ASCII letters and the Latin-1 letters (accents), the same code points on both tiers
 NAME = f"[{LETTERS}0-9 .,&'()/-]"  # F-010: letters, digits, space and . , & ' - ( ) /
-CURRENCIES = ["CAD", "EUR", "GBP", "JPY", "USD"]  # equals tfai_currency (asserted by the test)
+CURRENCIES = ["CAD", "EUR", "GBP", "JPY", "USD"]  # books and accounts; documents can have every currency of tfai_currency (asserted by the test)
 PROVINCES = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"]
 LOCATION = ["CANADA", "OUTSIDE_CANADA"]
 RE_DUP_MAX = 255  # PostgreSQL regular expressions: a bound {m,n} above 255 is an invalid repetition count

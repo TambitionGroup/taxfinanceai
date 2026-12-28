@@ -8,7 +8,8 @@ import re
 from tenancy.errors import DomainError
 
 AMOUNT_BOUND = 10**15
-CURRENCY_EXPONENTS = {"CAD": 2, "USD": 2, "EUR": 2, "GBP": 2, "JPY": 0}
+CURRENCY_EXPONENTS = {"CAD": 2, "USD": 2, "EUR": 2, "GBP": 2, "JPY": 0, "KRW": 0, **dict.fromkeys(
+    ("AUD", "BRL", "CHF", "CNY", "HKD", "IDR", "INR", "MXN", "MYR", "NOK", "NZD", "PEN", "PLN", "SEK", "SGD", "THB", "TRY", "TWD", "ZAR"), 2)}
 _AMOUNT_RE = re.compile(r"^(?P<sign>[+-]?)(?P<int>[0-9]{1,16})(?:\.(?P<frac>[0-9]+))?$")
 
 

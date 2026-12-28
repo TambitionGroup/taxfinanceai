@@ -81,8 +81,8 @@ def test_k3_holds_exactly_the_rule_file():
     rows = super_sql("SELECT rule_id, spec, file_sha256, release FROM tfai_field_rule ORDER BY rule_id")
     assert {r[0]: r[1] for r in rows} == doc["rules"]
     assert {(r[2], r[3]) for r in rows} == {(hashlib.sha256(raw).hexdigest(), "R1a")}
-    currencies = [r[0] for r in super_sql("SELECT code FROM tfai_currency ORDER BY code")]
-    assert doc["rules"]["F-023"]["values"] == currencies == doc["rules"]["F-063"]["values"]
+    currencies = {r[0] for r in super_sql("SELECT code FROM tfai_currency")}  # a document can have more currencies than the books and the accounts
+    assert doc["rules"]["F-023"]["values"] == doc["rules"]["F-063"]["values"] == ["CAD", "EUR", "GBP", "JPY", "USD"] and currencies > {"CAD", "EUR", "GBP", "JPY", "USD", "CNY"}
 
 
 @pytest.mark.req("UI-017")

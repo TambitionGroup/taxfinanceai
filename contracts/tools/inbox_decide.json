@@ -16,7 +16,7 @@
    "type": "string"
   },
   "files": {
-   "type": "string"
+   "type": "array"
   },
   "folder": {
    "type": "string"

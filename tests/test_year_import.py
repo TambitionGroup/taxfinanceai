@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -14,7 +15,7 @@ import pytest
 
 from .h2 import MY_DRIVE, fid
 from .test_rel_r1_pdf import table
-from .test_wp02_intake import CSV, PDF, ag, bind, company, files, ok, request_root, report_root
+from .test_wp02_intake import CSV, PDF, ag, bind, binding_of, company, files, ok, request_root, report_root
 from .test_wp03_dependency import val
 from .test_wp03_formats import mine, work
 from .test_wp12_desk import make
@@ -62,7 +63,7 @@ def sheet(lines):
 
 
 def dated(cells):
-    return cells[0][:4].isdigit() and len(cells) == 5
+    return len(cells) == 5 and (cells[0][:4].isdigit() or re.fullmatch("[A-Z][a-z]{2} [0-9]{2}, [0-9]{4}", cells[0]) is not None)
 
 
 def pages(lines, size=12):
@@ -489,7 +490,121 @@ def test_one_press_takes_every_paper_of_the_year_and_names_each_file(pw):
     assert do(pw, co, "year_import", fiscal_year=2025)["files"] == 0
 
 
-# ---------------------------------------------------------------- 7. the way back
+# ---------------------------------------------------------------- 7. the PDF as Wave prints it
+# The layout of a real "Account Transactions" (found in the test of go-live 1 with a real year), with the invented accounts of above: the group below the
+# name of an account, amounts with a dollar sign, the balance change on a line of its own, a line without an amount, two lines at the foot of each page,
+# the head of the table on the first page only, name and group again where a page begins within an account.
+GROUPS = {CASH: "Under: Asset > Cash and Bank", HST: "Under: Liability > Sales Tax on Sales and Purchases", "Savings Account": "Under: Asset > Cash and Bank", SHARES: "Under: Equity > Business Owner Contribution",
+          SALES: "Under: Income > Income", OFFICE: "Under: Expense > Operating Expense"}
+REAL = [
+    (CASH, "0.00", [("Jun 12, 2025", "Shares issued", "5,000.00", "", "5,000.00"), ("Jul 01, 2025", "Maple Computers", "", "226.00", "4,774.00"), ("Jul 15, 2025", "Acme Industrial INV-7", "1,130.00", "", "5,904.00"),
+                    ("Mar 02, 2026", "Monthly fee", "", "12.50", "5,891.50")], ("6,130.00", "238.50", "5,891.50"), "5,891.50"),
+    # the tax of a purchase comes first: a liability below zero
+    (HST, "0.00", [("Jul 01, 2025", "Maple Computers", "26.00", "", "-26.00"), ("Jul 15, 2025", "Acme Industrial INV-7", "", "130.00", "104.00")], ("26.00", "130.00", "104.00"), "104.00"),
+    ("Savings Account", "0.00", [], ("0.00", "0.00", "0.00"), "0.00"),
+    (SHARES, "0.00", [("Jun 12, 2025", "Shares issued", "", "5,000.00", "5,000.00")], ("0.00", "5,000.00", "5,000.00"), "5,000.00"),
+    (SALES, "0.00", [("Jul 15, 2025", "Acme Industrial INV-7", "", "1,000.00", "1,000.00")], ("0.00", "1,000.00", "1,000.00"), "1,000.00"),
+    (OFFICE, "0.00", [("Jul 01, 2025", "Maple Computers", "200.00", "", "200.00"), ("Mar 02, 2026", "Monthly fee", "12.50", "", "212.50")], ("212.50", "0.00", "212.50"), "212.50"),
+]
+
+
+def dollars(v):
+    return v and ("-$" + v[1:] if v[0] == "-" else "$" + v)
+
+
+def under(title):
+    """The group stands in the first column, and in the second when it is long."""
+    return [GROUPS[title]] if len(GROUPS[title]) < 40 else ["", GROUPS[title]]
+
+
+def wave(name, cuts=(), merged=(), accounts=None, change=None):
+    """The pages of the report. cuts: (account, line) before which a new page begins, the line counted from the name; 2 is the starting balance.
+    merged: the accounts whose group runs into the first row of the next page."""
+    out, last = [[["Account Transactions"], [name], ["Date Range: Apr 01, 2025 to Aug 09, 2026"], ["Report Type: Accrual (Paid & Unpaid)"], [c.upper() for c in HEAD]]], None
+    for title, opening, rows, total, moved in accounts or REAL:
+        lines = [[title], under(title), ["Starting Balance", "", "", "", dollars(opening)], *[[d, t, dollars(a), dollars(b), dollars(v)] for d, t, a, b, v in rows], ["Totals and Ending Balance", "", *map(dollars, total)],
+                 ["Balance Change"], ["", "", "", "", dollars(moved)], ["", "Difference between starting and ending balances"]]
+        lines = change(title, lines) if change else lines
+        for n, c in enumerate(lines):
+            if (title, n) in cuts:
+                out.append([] if n == 0 else [[title]] if title in merged else [[title], under(title)])
+                c = [c[0], f"{GROUPS[title]} {c[1]}", *c[2:]] if title in merged else c
+            out[-1].append(c)
+    return [p + [[f"Account Transactions - {name}", "Created on Aug 09, 2026"], ["Date Range: Apr 01, 2025 to Aug 09, 2026", f"Page {n} / {len(out)}"]] for n, p in enumerate(out, 1)]
+
+
+# where the pages of the real report break: within the rows, after the totals, before the lone amount, between two accounts
+BREAKS = [(CASH, 5), (HST, 6), ("Savings Account", 5), (SALES, 0), (OFFICE, 4)]
+
+
+def test_the_report_as_wave_prints_it_is_read_and_used(yw):
+    co = firm(yw, "R1")
+    assert failed(judged(yw, co, wave(co["legal"]))) == {}
+    for cut in [(a, n) for a, _, rows, _, _ in REAL for n in range(2, 7 + len(rows))]:  # a page may begin before any line below the group
+        assert failed(judged(yw, co, wave(co["legal"], [cut]))) == {}, cut
+    assert failed(judged(yw, co, wave(co["legal"], [(HST, 4)], [HST]))) == {}
+    pages_ = wave(co["legal"], [*BREAKS, (HST, 4)], [])
+    sid, _ = bring(yw, co, "account transactions.pdf", pages_)
+    r = report(yw, co, sid)
+    assert (r["state"], r["rows"], r["pages"], r["from"], r["to"], r["basis"]) == ("USED", 10, 7, "2025-04-01", "2026-08-09", "ACCRUAL") and results(r) == ALL_PASS
+    assert {a: m for a, m in balance(yw, co).items() if m != (0, 0)} == {a: (0, m) for a, m in MOVED.items()}
+    # the text of a row holds nothing of the group that ran into it
+    texts = yw["inst"].sql("SELECT x ->> 'text' FROM jsonb_array_elements(tfai_wave_read(%s, 'CAD') -> 'rows') x", [printed(wave(co["legal"], [(HST, 4)], [HST]))])
+    assert sorted({t for t, in texts}) == ["Acme Industrial INV-7", "Maple Computers", "Monthly fee", "Shares issued"]
+    # the second report goes with it
+    bring(yw, co, "trial balance.pdf", pages(trial(co["legal"])))
+    assert report(yw, co, sid)["second"]["state"] == "SAME"
+
+
+def test_what_is_wrong_in_the_report_as_wave_prints_it_is_still_found(yw):
+    co = firm(yw, "R2")
+
+    def of(account, act):
+        return lambda title, lines: act(lines) if title == account else lines
+    rules = lambda parts: {no: {x[0] for x in found} for no, found in failed(judged(yw, co, parts)).items()}  # noqa: E731
+    assert rules(wave(co["legal"], change=of(CASH, lambda k: k[:4] + k[5:])))[2] == {"ROW_MISSING_OR_CHANGED"}                      # a row is missing
+    assert "BALANCE" in rules(wave(co["legal"], change=of(CASH, lambda k: k[:4] + [[*k[4][:3], "$228.00", k[4][4]]] + k[5:])))[3]   # one digit
+    whole = wave(co["legal"], BREAKS)
+    assert "PAGES" in rules(whole[:1] + whole[2:])[2]                                                                              # a page is missing
+    assert rules(wave(co["legal"], change=of(CASH, lambda k: k[:-4])))[2] == {"ACCOUNT_NOT_ENDED"}                                  # the end of an account
+    # a name on two lines, or a group on two lines, is not put together: the reading stops there
+    assert rules(wave(co["legal"], change=of(SALES, lambda k: [["Consulting and"], *k])))[2] == {"UNDATED"}
+    assert rules(wave(co["legal"], change=of(SALES, lambda k: [k[0], k[1], ["Income"], *k[2:]])))[2] == {"UNDATED"}
+    # the name of an account that sounds like a label is a name
+    named = [("Opening Balance Equity" if a[0] == SHARES else a[0], *a[1:]) for a in REAL]
+    GROUPS["Opening Balance Equity"] = GROUPS[SHARES]
+    rd = yw["inst"].sql("SELECT tfai_wave_read(%s, 'CAD')", [printed(wave(co["legal"], BREAKS, accounts=named))])[0][0]
+    assert rd.get("error") is None and [a["key"] for a in rd["accounts"]] == [a[0] for a in named]
+
+
+def moved(w):
+    """After a migration the Worker and the script in Google answer to the schema that is there now."""
+    w["binding"] = binding_of(w["inst"])
+    w["inst"].__dict__.pop("_webs", None)
+
+
+def test_a_report_that_the_earlier_program_stopped_is_used_after_one_press(tmp_path_factory, bootstrapped):
+    """The file stays where it is: its text is held, and the press reads it again with the program of today."""
+    w = make(tmp_path_factory.mktemp("year-old"), "yold")
+    clock(w, NOW)
+    inst, co = w["inst"], firm(w, "R3")
+    here, tools = _functions(inst), inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1")
+    inst.manage("migrate", "--database", "operator", "banking", "0064_papers")
+    assert _head(inst) == 78
+    moved(w)
+    sid, _ = bring(w, co, "account transactions.pdf", wave(co["legal"], BREAKS))
+    assert report(w, co, sid)["state"] == "STOPPED" and balance(w, co) == {}
+    inst.manage("migrate", "--database", "operator", "--noinput")
+    assert _head(inst) == 79 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    moved(w)
+    assert report(w, co, sid)["state"] == "STOPPED"  # nothing happens without the press of a person
+    r = do(w, co, "year_import", fiscal_year=2025)
+    assert (r["files"], r["again"], r["solved"]) == (0, 1, 1)
+    assert report(w, co, sid)["state"] == "USED" and results(report(w, co, sid)) == ALL_PASS
+    assert {a: m for a, m in balance(w, co).items() if m != (0, 0)} == {a: (0, m) for a, m in MOVED.items()}
+
+
+# ---------------------------------------------------------------- 8. the way back
 def test_the_release_goes_back_and_forward_and_keeps_the_answers_of_a_person(tmp_path_factory, bootstrapped):
     w = make(tmp_path_factory.mktemp("year-back"), "yback")
     clock(w, NOW)
@@ -501,7 +616,7 @@ def test_the_release_goes_back_and_forward_and_keeps_the_answers_of_a_person(tmp
     inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review")
     assert _head(inst) == 68 and not [f for f in _functions(inst) if "tfai_wave" in f[0] or "early" in f[0]]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 78 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    assert _head(inst) == 79 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
     # the answer of a person does
     inst.sql("INSERT INTO tfai_early_row (company_id, entry_date, account, description, debit_minor, credit_minor, nth, answer, answered_by_id, answered_at) VALUES (%s, '2025-05-20', 'Synthetic', 'Synthetic', 100, 0, 1, 'YEAR', %s, now())", [co["cid"], co["owner"]["id"]])
     p = inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review", check=False)
