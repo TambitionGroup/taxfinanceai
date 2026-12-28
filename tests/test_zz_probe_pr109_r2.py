@@ -79,13 +79,13 @@ def test_r2_a_doubted_invoice_waits_for_a_person_and_a_person_can_still_accept_i
     clean = bought(w, "Synthetic Supplier Q", "20.00", "2025-07-02", number="Q-1", **kw)
     ids = [x["source_id"] for x in page(w, filter="CLEAR")["clear"]]
     rows = {x["source_id"]: x["question"] for x in page(w)["rows"]}
-    asked = [x["source_id"] for x in page(w, filter="QUESTION")["rows"]]
+    asked = page(w, filter="QUESTION")["invoice"].get("source_id")  # the filter picks this one; the rows stay all, the page filters them by the flag
     got = w["inst"].web_call(w["bk"].owner, "invoice_mark", company_id=w["bk"].cid, mark="ACCEPTED",
                              invoices=[{"source_id": x[0], "record_id": x[1]} for x in (doubt, clean)])
     seen = {"doubt": doubt[2]["result"], "list": ids, "rows": rows, "asked": asked, "answer": got}
     print("PROBE B2", seen)
     assert doubt[2]["result"] == "OK" and doubt[0] not in ids and clean[0] in ids, seen
-    assert rows[doubt[0]] is True and rows[clean[0]] is False and doubt[0] in asked and clean[0] not in asked, seen
+    assert rows[doubt[0]] is True and rows[clean[0]] is False and asked == doubt[0], seen
     assert (got["accepted"], [x["code"] for x in got["left"]], state(w, doubt[0]), state(w, clean[0])) == (1, ["E-INVOICE-REASON"], "WAITING", "ACCEPTED"), seen
     press(w, doubt[0])
     assert state(w, doubt[0]) == "ACCEPTED"
