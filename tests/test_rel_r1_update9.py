@@ -133,7 +133,7 @@ def test_an_old_backup_too_few_places_or_a_branch_that_cannot_be_made_stops_the_
     assert rc and "0 free branch places, 1 needed; nothing was changed" in out, out
     used(9)
     rc, out = desk.go("prepare")
-    assert rc == 0 and "U9_READY" in out and "update-with-branch needs 2 free branch places" in out, out
+    assert rc == 0 and "U9_READY" in out and "ATTENTION: update-with-branch needs 2 free branch places" in out, out
     rc, out = desk.go("update-with-branch", "UPDATE\n")
     assert rc and "1 free branch places, 2 needed; nothing was changed" in out, out
     assert inst.state() == state and "branches create" not in desk.calls()

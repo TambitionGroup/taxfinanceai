@@ -127,7 +127,7 @@ def prepare(places=1):
     need(free >= places, f"{free} free branch places; a rollback needs one, the retained branch another",
          f"{free} free branch places, {places} needed; nothing was changed")
     if free < 2:
-        print("     update-with-branch needs 2 free branch places: delete a retained branch first, or use update without a branch")
+        print("ATTENTION: update-with-branch needs 2 free branch places: delete a retained branch first, or use update without a branch")
     (STATE / "prod_branch.json").write_text(json.dumps({"id": prod[0]["id"]}), encoding="utf-8")
     for tool in ("age-keygen", "git", "curl"):
         run("sh", "-c", f"command -v {tool}")
