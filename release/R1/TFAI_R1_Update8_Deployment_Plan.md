@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-011, revision 0.2 (2026-12-28). Rev 0.2: the result of the review; blocks A and B are written out; what "Import the year" cannot read again (review findings F1 and F3). The script is the reviewed one |
-| Status | PROPOSED. Nothing of it runs without the Owner's own word (gate Y-6) |
+| Status | APPROVED by the Owner on 2026-12-28 (gate Y-6). Not deployed yet |
 | What it deploys | The head of pull request #107, `d4fc44f41c8e0b31d63b74cc037ffd4cc8a1beee` |
 | From, to | Schema head 78 to **79**, Worker `1fd29df` to `d4fc44f` |
 | Why | The test with last year's real data found that the ledger report of Wave as PDF is stopped, that twelve tools refuse the fiscal year from an AI host, and that invoices in renminbi are refused. Build note: `docs/design/TFAI_GOLIVE1_Correction1_Build_Note.md` (on the branch of #107) |
@@ -22,7 +22,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 | Y-3 | Independent review of #107 and of this plan and script (Claude Sonnet 5.6, effort high, separate session) | [PASSED in round 1](https://github.com/TambitionGroup/taxfinanceai/pull/107#issuecomment-8140996612) on `d4fc44f` and `a398730`, no blocking finding. After it only three test files (read by the reviewer) and the text of this plan changed. F1: the names of the companies of the installation were read on 2026-12-28 and hold no number, so it does not concern this update |
 | Y-4 | QA run and rollback rehearsal on Neon | NOT_EXECUTED. The Owner decides with Y-6 |
 | Y-5 | The newest nightly backup is complete and not older than 48 hours; nothing is written during the update | The script checks the backup (47 hours). The operations thread confirms before the start |
-| Y-6 | Owner authorization that names #107, its head, the merge commit, this plan by its commit and the way back | OPEN |
+| Y-6 | Owner authorization that names #107, its head, the merge commit, this plan by its commit and the way back | PASS: given by the Owner on 2026-12-28 at 14:34 UTC: merge of #107 (`d4fc44f`, merge commit) and the update by this plan at `04a6d07`, with the retained branch |
 
 ## 2. What changes in production and what does not
 
@@ -106,4 +106,6 @@ The list is in section 6 of the build note. For the real year two matter most: a
 
 | When (UTC) | What | Result |
 |---|---|---|
-| | | |
+| 2026-12-28 14:34 | Authorization of the Owner (gate Y-6), with the retained branch | `update8.sh update-with-branch` |
+| 2026-12-28 14:35 | Step 1, merge of #107 with a merge commit | main is `65f3b3c`; its files equal those of `d4fc44f` (`git diff --quiet`). Marking #107 ready for the merge started a second full run of the same head (52316615638) |
+| 2026-12-28 14:37 | Steps 2 to 5 handed to the Owner: the commands with the scripts of `04a6d07` | OPEN |
