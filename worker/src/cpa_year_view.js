@@ -50,6 +50,7 @@ export function comparedHtml(ctx, c) {
   const of = (...s) => lines.filter((x) => s.includes(x.state));
   const differ = of('DIFFERENT');
   const papers = c.papers ?? [];
+  const tb = c.trial_balance;
   const pick = differ.length && papers.length && !ctx.client;
   const why = (x) => (x.reason ? `<span>${REASON[x.reason] ?? ''}</span>${x.paper ? `<br><small><span>Paper</span>: ${data(x.paper.name)}</small>` : ''}<br><small>${by(x)}</small>` : '<span class="state waiting">Different, without a reason</span>');
   const row = (x) => `<tr>${pick ? `<td><input type="checkbox" name="line" value="${e(`${x.form} ${x.code}`)}" aria-label="Mark ${e(`${x.form} ${x.code}`)}"${off(ctx.closed)}></td>` : ''}<td>${nameOf(x)}</td><td>${label(x)}</td><td class="num">${minor(x.stated_minor)}</td><td class="num">${minor(x.calculated_minor)}</td><td class="num">${minor(x.difference_minor)}</td><td>${why(x)}</td></tr>`;
@@ -61,7 +62,7 @@ export function comparedHtml(ctx, c) {
   const state = !counts.filed ? '<p>No line of the filed return is entered yet. Enter its lines, then every line is compared with the figures worked out here.</p>'
     : `<p class="notice ${ready ? 'ok' : 'warn'}">${ready ? 'Every line of the filed return agrees, or its difference has a reason.' : 'Not every line of the filed return is settled.'}</p><p><span>Equal: ${e(counts.equal)}, rounding: ${e(counts.rounding)}, different with a reason: ${e(counts.explained)}, different without a reason: ${e(counts.unexplained)}, not worked out here: ${e(counts.not_calculated)}.</span></p>`
       + `${counts.system ? '<p class="notice warn">A line is marked as an error in this system. It stays open until the error is corrected.</p>' : ''}`;
-  return `<section class="panel"><h2 id="compared">Compare with the filed return</h2>${state}${counts.filed && !differ.length ? '<p>No line differs.</p>' : ''}${differ.length ? (pick ? formOf(ctx, 'reason', `${table}${acts}`) : `${table}${ctx.client ? '' : '<p>A reason names the paper that shows it. Make the papers of the year first.</p>'}`) : ''}`
+  return `<section class="panel"><h2 id="compared">Compare with the filed return</h2>${tb ? `<p><span>Trial balance used</span>: ${data(tb.name ?? '')} <span class="day">${e(tb.day)}</span></p>` : ''}${state}${counts.filed && !differ.length ? '<p>No line differs.</p>' : ''}${differ.length ? (pick ? formOf(ctx, 'reason', `${table}${acts}`) : `${table}${ctx.client ? '' : '<p>A reason names the paper that shows it. Make the papers of the year first.</p>'}`) : ''}`
     + `${of('NOT_CALCULATED').length ? `<h3>Lines not worked out here</h3>${plain(of('NOT_CALCULATED'))}` : ''}${more('Lines that agree', of('EQUAL', 'ROUNDING'))}${more('Lines worked out here that are not entered from the return', of('NOT_FILED'))}<p>${enter(ctx, 'Enter a line of the return')}</p></section>`;
 }
 

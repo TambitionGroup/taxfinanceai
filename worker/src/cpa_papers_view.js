@@ -8,7 +8,7 @@ import { data, field, get, hidden, minor, option, select, text } from './invoice
 import { checkRefusal } from './check_view.js';
 import { BLOCKED, TB } from './cpa_view.js';
 import { openLink } from './files_view.js';
-import { reasonOf, reasonSelect, refusedHtml } from './reason_view.js';
+import { reasonAsk, reasonOf, refusedHtml } from './reason_view.js';
 import { OPEN } from './rec_view.js';
 import { yearOf } from './years.js';
 
@@ -61,7 +61,7 @@ export function setRefusal(r) {
 export function pointHtml(ctx, x) {
   const [says, to] = POINT[x.code] ?? [];
   if (!says) return '';
-  const q = { LINE_NEEDS_ANSWER: x.line_id && `?line=${x.line_id}`, STATEMENT_OPEN: x.statement_id && `?statement=${x.statement_id}`, LINES_UNCONFIRMED: x.statement_id && `?statement=${x.statement_id}`, INVOICES_NOT_CHECKED: x.side && `?side=${x.side}`, INVOICES_OPEN: x.side && `?side=${x.side}` }[x.code] ?? '';
+  const q = { LINE_NEEDS_ANSWER: x.line_id && `?line=${x.line_id}`, STATEMENT_OPEN: x.statement_id && `?statement=${x.statement_id}`, LINES_UNCONFIRMED: x.statement_id && `?statement=${x.statement_id}`, INVOICES_NOT_CHECKED: x.side && `?side=${x.side}`, INVOICES_OPEN: x.side && `?side=${x.side}`, EARLY_ROWS: `${x.year ? `?year=${x.year}` : ''}#early` }[x.code] ?? '';
   const href = !to ? '' : to.startsWith('#') ? to : `${ctx.at}/${to}${q}`;
   const more = [x.reason && NOT_RECONCILED[x.reason] ? `<span>${NOT_RECONCILED[x.reason]}</span>` : '', x.day && x.code !== 'NO_TRIAL_BALANCE' ? `<span class="day">${e(x.day)}</span>` : '', x.from ? `<span>${e(x.from)} to ${e(x.to)}</span>` : '', x.text ? data(x.text) : '',
     x.accounts ? data(x.accounts.join(', ')) : '', x.account ? data([x.account, x.name].filter(Boolean).join(' ')) : '', x.name && !x.account ? data(x.name) : '', x.amount_minor !== undefined ? `<span translate="no">${minor(x.amount_minor, x.currency)}${x.currency && x.currency !== 'CAD' ? ` ${e(x.currency)}` : ''}</span>` : ''].filter(Boolean).join(' ');
@@ -222,7 +222,7 @@ export function entriesHtml(ctx, s, { filed = false, sources = [] } = {}) {
       + `${text('reference', 'Reference', { max: 120, value: t.reference ?? '', hint: 'The number of the entry, or the notice of the CRA with its date' })}${text('description', 'Description', { value: t.description ?? '' })}`
       + `${sources.length ? select('evidence_source_id', 'Notice that it follows from', `${option(['', 'None'])}${sources.map((x, i) => `<option value="${e(x)}"${t.evidence_source_id === x ? ' selected' : ''}>Notice of the CRA ${i + 1}</option>`).join('')}`, '', true) : ''}</div>`
       + `${grid(0, LINES)}<details${beyond ? ' open' : ''}><summary>More lines</summary>${grid(LINES, MORE)}</details><datalist id="chart">${(s.chart ?? []).map((a) => `<option value="${e(a.account)}" translate="no">${e(a.name ?? '')}</option>`).join('')}</datalist>`
-      + `<div class="fields">${text('amount', 'Amount, only for an entry for the tax return', { max: 20, optional: true, value: t.amount ?? '', hint: 'It raises the income for tax; with a minus sign it lowers it' })}</div>${filed ? `<p>${reasonSelect(t.reason_code ?? '')}</p>` : ''}<p><button${off(ctx.closed)}>${icon('save')}Record the entry</button></p>`) + '</details>';
+      + `<div class="fields">${text('amount', 'Amount, only for an entry for the tax return', { max: 20, optional: true, value: t.amount ?? '', hint: 'It raises the income for tax; with a minus sign it lowers it' })}</div>${filed ? `<p>${reasonAsk(t.reason_code ?? '', t.reason ?? '')}</p>` : ''}<p><button${off(ctx.closed)}>${icon('save')}Record the entry</button></p>`) + '</details>';
   return `<section class="panel"><h2 id="entries">Adjusting entries of the CPA</h2><p>Each entry is counted once: it is added in the papers as long as the ledger does not hold it.</p>${unclear ? `<p class="notice warn">${unclear === 1 ? '1 entry has to be clarified before the papers can be made.' : `${unclear} entries have to be clarified before the papers can be made.`}</p>` : ''}`
     + `${list.length ? `<table class="wide"><tr><th>Entry</th><th>Content</th><th>State</th></tr>${list.map(row).join('')}</table>` : '<p>No adjusting entry of this year.</p>'}${entry}</section>`;
 }

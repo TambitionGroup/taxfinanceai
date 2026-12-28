@@ -1,5 +1,5 @@
 -- Step 6 of the next version, the platform (TFAI-DEC-NEXT-006; TFAI-NVR-002 OD-168 to OD-182): the files of the companies whose owner is not the
--- administrator lie in the one Google Drive of the platform. Only the server reaches it. Schema head 80.
+-- administrator lie in the one Google Drive of the platform. Only the server reaches it. Schema head 81.
 --
 --   tfai_platform_setting   the switches and amounts of the administrator (one row); everything that costs or opens something is off or 0
 --   tfai_account_limit      another storage limit for one account

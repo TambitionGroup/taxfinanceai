@@ -629,6 +629,6 @@ VALUES ('platform_settings', 'tfai_tool_platform_settings', false, 'DENY_PLATFOR
 UPDATE public.tfai_tool SET params = params || '{ask_days}'::text[], description = replace(description, ' (empty: no limit)', ' (0 to 744, needed with an address)') || ' ask_days: a missing paper is asked for again after so many days, 0 to 90; 0 = never.' WHERE name = 'client_set';
 UPDATE public.tfai_tool SET while_suspended = true WHERE name IN ('document_open', 'leave_begin', 'leave_confirm', 'cpa_change', 'cpa_change_end');
 
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 80;
-UPDATE public.tfai_instance SET schema_head = 80;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 81;
+UPDATE public.tfai_instance SET schema_head = 81;
 DO $cls$ DECLARE v jsonb := tfai_bk.class_check(); BEGIN IF jsonb_array_length(v -> 'missing') > 0 OR jsonb_array_length(v -> 'stale') > 0 THEN RAISE EXCEPTION 'E-BK-CLASS-MISSING: %', v; END IF; END $cls$;

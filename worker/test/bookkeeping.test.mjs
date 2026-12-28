@@ -65,7 +65,7 @@ test('a client says what a line is for and confirms nothing; the CPA and the own
 
 test('the answer goes for all marked lines at once, with a reason only in a filed year', async () => {
   assert.ok(!formOf(page().body, 'answer').includes('name="reason_code"'));
-  assert.ok(formOf(page(R, {}, { years: [{ ...Y, filed: true }] }).body, 'answer').includes('name="reason_code"'));
+  assert.match(formOf(page(R, {}, { years: [{ ...Y, filed: true }] }).body, 'answer'), /name="reason_code"[^]*<input type="text" name="reason"/);
   const sent = [];
   const call = async (tool, input) => { sent.push([tool, input]); return { ok: true, outcome: 'RECORDED', lines: 2, changed: 2, confirmed: 1 }; };
   const form = new FormData();
@@ -105,10 +105,10 @@ test('a line is corrected beside the original: only what was changed is sent, wi
   const sent = [];
   const call = async (tool, input) => { sent.push(input); return { ok: true, outcome: 'RECORDED', lines: 1, balance_state: 'BALANCED' }; };
   assert.equal((await linesPost('correct', form, CID, { call })).text, 'Not done: no line was changed.');
-  form.set('a_1', '11.00');
+  form.set('a_1', '11.00'); form.append('reason', 'Typed from the paper');
   const done = await linesPost('correct', form, CID, { call });
   assert.deepEqual(sent.map((x) => [x.statement_id, x.lines]), [[u(11), [{ line_no: 1, version_no: 1, amount: '11.00' }]]]);
-  assert.deepEqual([done.ok, done.view], [true, '']);
+  assert.deepEqual([done.ok, done.view, sent[0].reason_code, sent[0].reason], [true, '', 'WRONG_AMOUNT', 'Typed from the paper']);
   const h = page({ ok: true, line_id: u(101), statement_id: ST, source_id: u(20), line_no: 1, originals: R.originals, classes: [{ class: 'UNRESOLVED', basis: 'NONE', at: '2026-01-01T00:00:00Z' }], notes: [],
     versions: [{ version_no: 1, date: '2025-07-01', amount_minor: 1000, currency: 'CAD', description: 'x', confirmation: { basis: 'PERSON', by: 'Synthetic CPA', at: '2026-01-01T00:00:00Z' }, replaced_at: '2026-01-02T00:00:00Z', reason: 'Wrong amount' },
       { version_no: 2, date: '2025-07-01', amount_minor: 1100, currency: 'CAD', description: 'x' }] }, { line: u(101) }).body;

@@ -8,6 +8,7 @@ import pytest
 
 from . import coa_seed
 from .b19_world import Books, Inst
+from .step5_world import trial_balance
 from .test_wp05_match import world
 
 COLS = {"code": "Account Number", "name": "Account Name", "type": "Type", "active": "Status", "gifi": "GIFI"}
@@ -178,6 +179,40 @@ def test_gifi_codes_set_by_the_user_are_versions_with_a_reason(cw):
 
 
 @pytest.mark.req("LED-009")
+def test_without_a_chart_the_accounts_of_the_trial_balance_take_their_codes_in_one_decision(cw):
+    """Correction 2: a ledger that exports no chart of accounts still gets its CRA codes. The accounts come from the trial balance; all codes go
+    through one decision of the user, all of them or none. A proposal that names an account is refused as before."""
+    i = cw["inst"]
+    bk = Books(i, "CT")
+    coa_seed.NO_CHART.add(bk.cid)
+    w = {"inst": i, "bk": bk}
+    trial_balance(w, [], end="2026-03-31", extra={"4000": "-500.00", "5200": "500.00"})
+    m = i.ok(bk.owner, "coa_map_get", company_id=bk.cid)
+    assert (m["state"], [a["account_code"] for a in m["accounts"]], m["coverage"]["with_gifi"]) == ("TRIAL_BALANCE", ["1010", "3500", "4000", "5200"], 0)
+    assert draft(w, two("5200 Office supplies"))["code"] == "E-ACCOUNT-UNMAPPED"
+    codes = [{"account_code": a, "gifi_code": g} for a, g in (("1010", "1001"), ("3500", "3500"), ("4000", "8000"), ("5200", "8810"))]
+    for bad, code, row in ((codes + [{"account_code": "9999", "gifi_code": "8810"}], "E-ACCOUNT-UNMAPPED", 5), (codes + codes[:1], "E-INPUT", 5), ([{**codes[0], "gifi_code": "10"}], "E-INPUT", 1), ([], "E-INPUT", None)):
+        r = i.web_call(bk.owner, "coa_gifi_set", company_id=bk.cid, codes=bad, reason="Synthetic codes")
+        assert (r["ok"], r["code"], r["field"], r.get("row")) == (False, code, "codes", row), r
+    assert i.web_call(bk.owner, "coa_gifi_set", company_id=bk.cid, codes=codes, account_code="1010", reason="Both")["code"] == "E-INPUT"
+    assert i.sql("SELECT count(*) FROM tfai_coa_gifi WHERE company_id = %s", [bk.cid]) == [(0,)]  # nothing of a refused list stays
+    pend = i.ok(bk.owner, "coa_gifi_set", company_id=bk.cid, codes=codes[:3], reason="Synthetic pending")
+    assert pend["outcome"] == "AWAITING_USER_CONFIRMATION"
+    r = i.dok(bk.owner, "coa_gifi_set", company_id=bk.cid, codes=codes, reason="Synthetic codes")
+    assert (r["outcome"], r["accounts"], r["recorded"]) == ("RECORDED", 4, 4)
+    # a decision on facts that changed since is not carried out
+    late = i.web_call(bk.owner, "decision_confirm", company_id=bk.cid, decision_id=pend["decision_id"], decision_sha256=pend["decision_sha256"])
+    assert late["ok"] is False, late
+    m = i.ok(bk.owner, "coa_map_get", company_id=bk.cid)
+    assert {a["account_code"]: a["gifi_code"] for a in m["accounts"]} == {x["account_code"]: x["gifi_code"] for x in codes} and m["coverage"]["without_gifi"] == []
+    assert i.dok(bk.owner, "coa_gifi_set", company_id=bk.cid, codes=codes, reason="Once more")["outcome"] == "UNCHANGED"
+    # a chart that is read later takes the place of the trial balance; the codes of the user stay
+    import_chart(w, [("5200", "Office supplies", "Expense", "Active", "")], "2026-03-31")
+    m = i.ok(bk.owner, "coa_map_get", company_id=bk.cid)
+    assert (m["state"], [(a["account_code"], a["gifi_code"]) for a in m["accounts"]]) == ("MAPPED", [("5200", "8810")])
+
+
+@pytest.mark.req("LED-009")
 def test_posting_instructions_are_refused_once_an_account_left_the_map(cw):
     i, bk = cw["inst"], cw["bk"]
     p = cw["before"]  # approved under the first chart of accounts
@@ -205,7 +240,7 @@ def test_the_map_migration_is_reversible_until_a_gifi_code_is_set(cw, tmp_path_f
                         "position('tfai_coa_check' IN pg_get_functiondef('tfai_tool_posting_instructions(jsonb)'::regprocedure)) > 0")[0]
 
     head = state(t)
-    assert head == ("80", True, 2, 1, True)
+    assert head == ("81", True, 2, 1, True)
     res = t.manage("migrate", "--database", "operator", "banking", "0014_wp06_reports", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     assert state(t) == ("28", False, 0, 0, False)

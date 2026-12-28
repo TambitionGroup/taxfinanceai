@@ -5,7 +5,7 @@
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, unknown, when } from './look.js';
 import { data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
-import { filedYears, reasonOf, reasonSelect } from './reason_view.js';
+import { filedYears, reasonAsk, reasonOf, reasonRefusal } from './reason_view.js';
 import { driveFile } from './files_view.js';
 import { WAITS, driveLink } from './review_view.js';
 import { yearName } from './years.js';
@@ -24,7 +24,7 @@ const CHANGED = 'This line changed after the page was opened';
 const REPEATED = 'The same file again';
 const SECOND = 'The second reading is not done yet.';
 export const bookkeepingLabels = () => [WHAT, { OPEN }, BASIS, SAID, WAIT, CODES, { CHANGED, REPEATED, SECOND }].flatMap((x) => Object.values(x));
-export const lineRefusal = (r) => `${CODES[r?.code] ?? (r?.code === 'E-INPUT' ? unknown(r.code) : invoiceRefusal(r))}${r?.row !== undefined ? ` (line ${r.row})` : ''}`;
+export const lineRefusal = (r) => `${reasonRefusal(r) ?? CODES[r?.code] ?? (r?.code === 'E-INPUT' ? unknown(r.code) : invoiceRefusal(r))}${r?.row !== undefined ? ` (line ${r.row})` : ''}`;
 
 const MONTH_RE = /^2[01][0-9]{2}-(0[1-9]|1[0-2])$/;
 const lastDay = (m) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).toISOString().slice(0, 10);
@@ -115,7 +115,7 @@ function answerHtml(ctx, docs) {
   const doc = (d) => `<option value="${e(d.source_id)}" translate="no">${e([d.party, d.number, d.issue, minor(d.total_minor, d.currency), d.currency].filter(Boolean).join(' '))}</option>`;
   return `<div class="panel answer"><h2>Marked lines</h2><p>Mark one line or many, say what they are for, and save. An amount, a day or a text is corrected beside the original only.</p><div class="fields"><div class="field"><label for="what">What for</label><select id="what" name="class"><option value="">No change</option>${Object.entries(WHAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`
     + `<div class="field"><label for="note">Note</label><input type="text" id="note" name="note" maxlength="400"></div>${docs.length ? `<div class="field"><label for="paper">Paper</label><select id="paper" name="source_id"><option value="">No change</option><option value="NONE">No paper</option>${docs.map(doc).join('')}</select></div>` : ''}`
-    + `${ctx.filed ? `<div class="field"><label>Reason</label>${reasonSelect()}</div>` : ''}</div><button class="quiet">${icon('yes')}Save for the marked lines</button></div>`;
+    + `${ctx.filed ? `<div class="field"><label>Reason</label>${reasonAsk()}</div>` : ''}</div><button class="quiet">${icon('yes')}Save for the marked lines</button></div>`;
 }
 
 // one line with everything it said, who confirmed it, what it is for and the notes
@@ -143,7 +143,7 @@ function correctHtml(ctx, r) {
       + `<td><select name="r_${k}" aria-label="Direction"><option value="IN"${dir === 'IN' ? ' selected' : ''}>Money in</option><option value="OUT"${dir === 'OUT' ? ' selected' : ''}>Money out</option></select></td><td>${field('a', amount, 'Amount', ' pattern="[0-9]{1,12}([.][0-9]{1,4})?" size="12"')}</td></tr>`;
   };
   const view = driveLink(r.originals?.[s.source_id]?.file_id, 'preview');
-  const form = `<form method="post" action="/app/lines/correct" class="correct">${ctx.head}${hidden('statement_id', s.statement_id)}<table class="correct"><tr><th class="num">Line</th><th>Date</th><th>Text</th><th>Direction</th><th>Amount</th></tr>${r.lines.map(row).join('')}</table>${reasonSelect('WRONG_AMOUNT')}<div class="row"><button>${icon('yes')}Save the correction</button></div></form>`;
+  const form = `<form method="post" action="/app/lines/correct" class="correct">${ctx.head}${hidden('statement_id', s.statement_id)}<table class="correct"><tr><th class="num">Line</th><th>Date</th><th>Text</th><th>Direction</th><th>Amount</th></tr>${r.lines.map(row).join('')}</table>${reasonAsk('WRONG_AMOUNT')}<div class="row"><button>${icon('yes')}Save the correction</button></div></form>`;
   return `<p><a class="button quiet" href="${ctx.at}">${icon('back')}Bookkeeping</a></p><h2>${nameOf(r, s)} ${span(s.from, s.to)}</h2><p>Change only what was read wrongly. The statement is then checked again, and the changed lines wait for the confirmation; the others keep theirs.</p>`
     + `${s.reason ? `<p class="notice bad"><span>${WAIT[s.reason] ?? unknown(s.reason)}</span>${s.difference_minor ? ` <span>Difference</span> <b>${money(s.difference_minor, cur)}</b>` : ''}</p>` : ''}<dl><dt>Opening balance</dt><dd>${money(s.opening_minor, cur)}</dd><dt>Closing balance</dt><dd>${money(s.closing_minor, cur)}</dd></dl>`
     + `${view ? `<div class="review"><div class="document"><iframe src="${e(view)}" title="The original" width="640" height="820" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer"></iframe></div><div>${form}</div></div>` : `<p>${fileOf(r, s.source_id)}</p>${form}`}`;

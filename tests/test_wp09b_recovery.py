@@ -113,7 +113,7 @@ def test_the_record_before_the_loss_holds_the_lineage_of_twenty_transactions_and
 @pytest.mark.req("OPS-003")
 def test_the_recovery_point_is_the_newest_proven_set_at_or_before_the_time(tmp_path, monkeypatch):
     def entry(sid, at, proven, state="COMPLETE"):
-        return {"name": sid, "state": state, "set_id": sid, "created_at": at, "restore_verified": proven, "schema_head": 79, "part_count": 1,
+        return {"name": sid, "state": state, "set_id": sid, "created_at": at, "restore_verified": proven, "schema_head": 81, "part_count": 1,
                 "cipher_bytes": 1, "rows": 1}
 
     s = [str(uuid.UUID(int=n)) for n in range(1, 5)]

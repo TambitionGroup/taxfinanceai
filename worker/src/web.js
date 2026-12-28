@@ -949,7 +949,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const seen = path.match(/^\/app\/review\/([a-z]+)$/);
     if (seen) {
       const r = await reviewPost(seen[1], form, cid, { call });
-      if (r) return show(at('review'), { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409, typed: r.typed, refusal: r.refusal }) }, new URL(r.view, origin));
+      if (r) return show(at('review'), { text: r.text, more: r.more, ...(r.ok ? {} : { kind: 'bad', status: 409, typed: r.typed, refusal: r.refusal }) }, new URL(r.view, origin));
     }
     // WP-03 (FU-3 item 2, INT-015, F-077): the Confirmation view's decision on one value, bound to the value hash shown
     // or, REL-R1-USE-005, on all the values one document page showed

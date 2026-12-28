@@ -454,5 +454,5 @@ ALTER TABLE public.tfai_client_todo DROP CONSTRAINT tfai_client_todo_kind_check;
 ALTER TABLE public.tfai_client_todo ADD CONSTRAINT tfai_client_todo_kind_check CHECK (kind IN ('INBOX', 'INVOICE', 'OFFICE', 'MANUAL'));
 DROP TABLE public.tfai_ai_look, public.tfai_ai_bill, public.tfai_ai_notice, public.tfai_ai_call, public.tfai_ai_run, public.tfai_ai_key, public.tfai_ai_allowance, public.tfai_ai_price, public.tfai_company_document, public.tfai_cpa_wanted, public.tfai_leave, public.tfai_message_seen, public.tfai_message, public.tfai_registration, public.tfai_account_self, public.tfai_terms_acceptance, public.tfai_terms, public.tfai_release_result, public.tfai_store_copy, public.tfai_store_trash, public.tfai_store_ticket, public.tfai_upload, public.tfai_store_file, public.tfai_store_folder, public.tfai_store, public.tfai_platform_drive, public.tfai_account_limit, public.tfai_platform_setting;
 REVOKE INSERT (label, backup_authority) ON public.tfai_agent FROM tfai_svc;
-ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 79;
-UPDATE public.tfai_instance SET schema_head = 79;
+ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 80;
+UPDATE public.tfai_instance SET schema_head = 80;

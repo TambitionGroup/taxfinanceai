@@ -572,7 +572,7 @@
   },
   "coa_gifi_set": {
    "effect": "RECORD",
-   "note": "WP-06 FU-18 B (LED-009): records the user's GIFI code of one mapped account with a reason; the ledger's chart of accounts is not changed."
+   "note": "WP-06 FU-18 B (LED-009): records the user's GIFI code of one mapped account, or of several in one decision, with a reason; the ledger's chart of accounts is not changed."
   },
   "ledger_compare": {
    "effect": "RECORD",
@@ -841,7 +841,7 @@
   },
   "invoice_mark": {
    "effect": "DECISION",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001), changed by the next version, step 4 (R-076 to R-081): the decision of a person on one invoice in the web application: accept with the corrected fields, reject, ask for a corrected invoice, or move the file to another kind; an accepted invoice gets its number; nothing is paid, posted or filed"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001), changed by the next version, step 4 (R-076 to R-081): the decision of a person on one invoice in the web application: accept with the corrected fields, reject, ask for a corrected invoice, or move the file to another kind; an accepted invoice gets its number; since correction 2 of go-live 1 (Owner, 2026-12-28) also up to 50 invoices without any question from one list, each looked at again by the server; nothing is paid, posted or filed"
   },
   "office_area_set": {
    "effect": "RECORD",
@@ -1649,7 +1649,7 @@
   },
   "/app/review/{}": {
    "effect": "DECISION",
-   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the forms of the page Review of invoices: the decision on one invoice (invoice_mark) and the beginnings of the numbers (invoice_series_set)"
+   "note": "Next version, step 4 (TFAI-NVR-002 OD-160; R-076 to R-081, R-160, R-171, R-172): the forms of the page Review of invoices: the decision on one invoice or on the ticked ones without a question (invoice_mark) and the beginnings of the numbers (invoice_series_set)"
   },
   "/app/c/{}/import": {
    "effect": "READ",
@@ -2228,7 +2228,7 @@
     "./files_view.js: driveFile",
     "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, unknown, when",
-    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./reason_view.js: filedYears, reasonAsk, reasonOf, reasonRefusal",
     "./review_view.js: WAITS, driveLink",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearName"
@@ -2341,7 +2341,7 @@
     "./files_view.js: openLink",
     "./invoice_view.js: data, field, get, hidden, minor, option, select, text",
     "./look.js: icon, notice, when",
-    "./reason_view.js: reasonOf, reasonSelect, refusedHtml",
+    "./reason_view.js: reasonAsk, reasonOf, refusedHtml",
     "./rec_view.js: OPEN",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearOf"
@@ -2539,7 +2539,7 @@
     "./inbox_view.js: KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml",
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
-    "./reason_view.js: changedLines, filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml",
+    "./reason_view.js: changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml",
     "./upload_view.js: UPLOAD_CSP, storeNotice, uploadHtml",
     "./util.js: UUID_RE, escapeHtml, e, fileUrl"
    ],
@@ -2689,10 +2689,10 @@
     "./inbox_view.js: KIND_TEXT",
     "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, when",
-    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./reason_view.js: filedYears, reasonAsk, reasonOf, reasonRefusal",
     "./review_view.js: driveLink",
     "./util.js: UUID_RE, escapeHtml, e",
-    "./years.js: yearFields, yearName, yearOf"
+    "./years.js: findYear, yearFields, yearName, yearOf"
    ],
    "literals": [
     "`/app/c/`",
@@ -2775,9 +2775,15 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
     "`/invoices\">Invoices</a></p>`",
     "`/rates\">Exchange rates</a></p>`",
+    "`/review?filter=clear`",
     "`/review?filter=question`",
+    "`/review?id=`",
+    "`/review?id=`",
     "`/review`",
     "`/review`"
    ],
@@ -2910,7 +2916,7 @@
     "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"`"
    ],
    "names": {
-    "addEventListener": 5,
+    "addEventListener": 6,
     "export": 22,
     "fetch": 1,
     "import": 8,
@@ -3125,7 +3131,7 @@
    ],
    "literals": [],
    "names": {
-    "export": 8,
+    "export": 10,
     "import": 4
    },
    "outbound": [],

@@ -276,6 +276,13 @@ def test_a_year_with_open_confirmations_is_not_reconciled_and_the_interim_view_s
     assert [(x["code"], x["count"]) for x in shown(w)["open"]] == [("INVOICES_WAITING", 1)]
     i.sql("UPDATE tfai_invoice_mark SET mark = 'ACCEPTED', note = NULL WHERE company_id = %s", [bk.cid])
     both_sides(w)
+    # a paper that is only kept for reference holds nothing, although nobody confirmed its reading; the statements of the CPA do
+    pdf_reading(bk, [("title", "Synthetic reference")], kind="OTHER", confirm=False, label="reference")
+    assert shown(w)["open"] == []
+    # an invoice dated before the first fiscal year belongs to no year: it waits in the review and holds none
+    first = i.sql("SELECT min(start_date)::text FROM tfai_fiscal_period WHERE company_id = %s AND status <> 'WITHDRAWN'", [bk.cid])[0][0]
+    src, _ = buy(w, "Juniper Domains", "12.00", f"{int(first[:4]) - 1}-05-02", number="JD-1", gst=None, confirm=False)
+    assert src and shown(w)["open"] == []
     done = web(w, "reconcile_year", fiscal_year=Y)
     assert done["counts"]["BANK"] == {"n": 40, "groups": {"AGREES": 40}}
 

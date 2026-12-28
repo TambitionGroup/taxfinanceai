@@ -5,11 +5,11 @@
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, when } from './look.js';
 import { data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
-import { filedYears, reasonOf, reasonSelect } from './reason_view.js';
+import { filedYears, reasonAsk, reasonOf, reasonRefusal } from './reason_view.js';
 import { driveFile, filesRefusal } from './files_view.js';
 import { driveLink } from './review_view.js';
 import { KIND_TEXT } from './inbox_view.js';
-import { yearFields, yearName, yearOf } from './years.js';
+import { findYear, yearFields, yearName, yearOf } from './years.js';
 
 export const REPORT = { GL_DETAIL: 'Account transactions', TRIAL_BALANCE: 'Trial balance', PROFIT_LOSS: 'Profit and loss', BALANCE_SHEET: 'Balance sheet', CASH_FLOW: 'Cash flow', SALES_TAX: 'Sales tax', PAYROLL: 'Payroll', PAYROLL_BENEFITS: 'Payroll benefits',
   INCOME_BY_CUSTOMER: 'Income by customer', AR_AGING: 'Accounts receivable aging', PURCHASES_BY_VENDOR: 'Purchases by vendor', AP_AGING: 'Accounts payable aging', CUSTOMER_CREDITS: 'Customer credits', ACCOUNT_BALANCES: 'Account balances', TAX_LINES: 'Tax lines' };
@@ -33,7 +33,7 @@ const CODES = { 'E-VALUE-CHANGED': 'the reading changed after this page was open
   'E-CONFIRM-PERSON': 'only the CPA or the owner does this, on this page', 'E-REASON-MISSING': 'the return of this year is filed; choose the reason of the change', 'E-YEAR-LOCKED': 'the fiscal year is closed', 'E-NOT-FOUND': 'nothing to do was found' };
 const OTHER = 'Other papers';
 export const importLabels = () => [REPORT, STATE, MEDIUM, CHECK, RESULT, RULE, FILE, CHANGE, ANSWER, CODES, { OTHER }].flatMap((x) => Object.values(x));
-export const importRefusal = (r) => CODES[r?.code] ?? (r?.code?.startsWith('E-INBOX') ? filesRefusal(r) : invoiceRefusal(r));
+export const importRefusal = (r) => reasonRefusal(r) ?? CODES[r?.code] ?? (r?.code?.startsWith('E-INBOX') ? filesRefusal(r) : invoiceRefusal(r));
 
 export function importQuery(url) {
   const [report, after] = ['report', 'after'].map((k) => url.searchParams.get(k) ?? '');
@@ -112,9 +112,9 @@ function earlyHtml(ctx, rows) {
   const open = rows.filter((x) => !x.answer);
   const button = (v, quiet) => `<button name="answer" value="${v}"${quiet ? ' class="quiet"' : ''}>${ANSWER[v]}</button>`;
   const table = (list, box) => `<table class="wide"><tr>${box ? '<th>Choose</th>' : ''}<th>Date</th><th>Account</th><th>Description</th><th class="num">Debit</th><th class="num">Credit</th>${box ? '' : '<th>Answer</th>'}</tr>${list.map((x) => `<tr>${box ? `<td><input type="checkbox" name="row" value="${e(x.key)}" aria-label="Choose this row"></td>` : ''}<td>${e(x.day)}</td><td>${data(x.account)}</td><td>${data(x.text ?? '')}</td>${num(x.debit, 'CAD')}${num(x.credit, 'CAD')}${box ? '' : `<td><span>${ANSWER[x.answer]}</span></td>`}</tr>`).join('')}</table>`;
-  const why = ctx.filed ? reasonSelect() : '';
+  const why = ctx.filed ? reasonAsk() : '';
   return `<section class="panel" id="early"><h2>Rows before the first fiscal year</h2><p>These rows of the account transactions are dated before the first day of the first fiscal year. Decide whether they count in this year or belong to the opening balance.</p>`
-    + `${open.length ? `<form method="post" action="/app/import/early">${ctx.head}${table(open, true)}${why}<p><label><input type="checkbox" name="all" value="true"> All rows without an answer</label></p><div class="row">${button('YEAR', false)}${button('OPENING', true)}</div></form>` : '<p>Every row has its answer.</p>'}`
+    + `${open.length ? `<form method="post" action="/app/import/early">${ctx.head}${table(open, true)}${why}<p><label><input type="checkbox" name="all" value="true" data-marks="row"> All rows without an answer</label></p><div class="row">${button('YEAR', false)}${button('OPENING', true)}</div></form>` : '<p>Every row has its answer.</p>'}`
     + `${rows.length > open.length ? `<details><summary>Answered rows (${rows.length - open.length})</summary>${table(rows.filter((x) => x.answer), false)}<form method="post" action="/app/import/early">${ctx.head}${rows.filter((x) => x.answer).slice(0, 1000).map((x) => hidden('row', x.key)).join('')}${why}<p>Change the answer of all these rows</p><div class="row">${button('YEAR', true)}${button('OPENING', true)}</div></form></details>` : ''}</section>`;
 }
 
@@ -128,12 +128,15 @@ export function importHtml(r, csrf, cid, { y, years = [] } = {}) {
   const names = (f) => `<details><summary>${kind(f.kind)}</summary><ul>${f.names.map((x) => `<li>${data(x.name)} <span class="state ${{ PROCESSED: 'accepted', REFUSED: 'rejected' }[x.state] ?? 'waiting'}">${FILE[x.state]}</span>${x.reason ? ` ${data(x.reason)}` : ''}</li>`).join('')}</ul></details>`;
   const files = r.files.length ? `<table class="wide"><tr><th>Kind</th><th class="num">Found</th><th class="num">Processed</th><th class="num">Waiting</th><th class="num">Refused</th></tr>${r.files.map((f) => `<tr><td>${names(f)}</td>${['found', 'processed', 'waiting', 'refused'].map((k) => `<td class="num">${e(f[k])}</td>`).join('')}</tr>`).join('')}`
     + `<tr><th>All papers</th>${['found', 'processed', 'waiting', 'refused'].map((k) => `<th class="num">${e(sum(k))}</th>`).join('')}</tr></table>` : '<p>The Inbox has no paper of this fiscal year. Put the papers into the folder of the year.</p>';
-  const press = r.locked ? '<p>The fiscal year is closed.</p>' : `<form method="post" action="/app/import/start">${ctx.head}${y ? yearFields(y) : ''}${ctx.filed ? reasonSelect() : ''}<button>${icon('play')}Import the year</button></form>`;
+  const press = r.locked ? '<p>The fiscal year is closed.</p>' : `<form method="post" action="/app/import/start">${ctx.head}${y ? yearFields(y) : ''}${ctx.filed ? reasonAsk() : ''}<button>${icon('play')}Import the year</button></form>`;
   const reading = r.reading?.files ? `<p class="notice warn">${Number(r.reading.files) === 1 ? '1 paper waits for the AI assistant' : `${e(r.reading.files)} papers wait for the AI assistant`}. They are read as soon as it answers.${r.reading.since ? ` <span>Waiting since ${e(when(r.reading.since))}</span>` : ''} <a href="/app/c/${e(cid)}/tasks">AI tasks</a></p>` : '';
   const reports = r.reports.length ? r.reports.map((w) => reportHtml(ctx, w)).join('') : '<p>No report of Wave of this year was read yet.</p>';
-  const other = r.not_known.length ? `<details open><summary>Ledger files that no program recognised (${r.not_known.length})</summary><ul>${r.not_known.map((f) => `<li>${driveFile(f.copy_file_id, f.name)}</li>`).join('')}</ul><p>The AI assistant reads them, and you see the result on the page Ledger and comparison.</p></details>` : '';
-  return { status: 200, body: `<p class="lead">One press takes in every paper that lies in the Inbox folder of this fiscal year. What is processed already stays as it is; after an interruption the import goes on with the rest.</p>${y ? `<p>${yearName(y)}</p>` : ''}`
-    + `<section class="panel">${press}${reading}${files}</section>${earlyHtml(ctx, r.early ?? [])}<h2>Reports of Wave</h2>${reports}${other}<p><a class="button quiet" href="/app/c/${e(cid)}/ledger">${icon('file')}Ledger and comparison</a></p>` };
+  const other = r.not_known.length ? `<details open><summary>Ledger files that no program recognised (${r.not_known.length})</summary><ul>${r.not_known.map((f) => `<li>${driveFile(f.copy_file_id, f.name)}</li>`).join('')}</ul><p>The AI assistant reads them, and you see the result on the page Ledger and reports.</p></details>` : '';
+  const o = r.early_open;  // the rows are answered in the first fiscal year, wherever the page stands
+  const first = o ? findYear(years, o.fiscal_year, o.period_end)?.name ?? o.fiscal_year : '';
+  const before = o ? `<p class="notice warn"><span>${Number(o.rows) === 1 ? '1 row of the ledger is dated before the first fiscal year and waits for an answer.' : `${e(o.rows)} rows of the ledger are dated before the first fiscal year and wait for an answer.`}</span> <a href="${ctx.at}?year=${e(first)}#early">Show the rows</a></p>` : '';
+  return { status: 200, body: `<p class="lead">One press takes in every paper that lies in the Inbox folder of this fiscal year. What is processed already stays as it is; after an interruption the import goes on with the rest.</p>${y ? `<p>${yearName(y)}</p>` : ''}${before}`
+    + `<section class="panel">${press}${reading}${files}</section>${earlyHtml(ctx, r.early ?? [])}<h2>Reports of Wave</h2>${reports}${other}<p><a class="button quiet" href="/app/c/${e(cid)}/ledger">${icon('file')}Ledger and reports</a></p>` };
 }
 
 // deps: { call(tool, input) } -> { view, text, ok }

@@ -379,7 +379,7 @@ def test_night_5_third_rotation_and_drive_keeps_every_set(w):
 def test_the_set_is_tfai_backup_3_encrypted_to_the_key_and_reproduces_the_database(w):
     inst, sid = w["inst"], w["sets"][-1]
     manifest, rows = plaintexts(w, sid)
-    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 80
+    assert manifest["format"] == "TFAI-BACKUP-3" and manifest["set_id"] == sid and manifest["schema_head"] == 81
     assert manifest["key_fingerprint"] == w["key"].fpr and manifest["batch_rows"] == 5
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
     assert set(manifest["tables"]) == {t for t, c in classes.items() if c in EXPORTED}

@@ -1,6 +1,6 @@
 """Step 6 of the next version, the platform (TFAI-DEC-NEXT-006): the files of the companies whose owner is not the administrator, uploads, the opening of a file through the server,
 the release of a paper, storage and the settings of the platform; registration without an invitation, messages, leaving with every file, another CPA; the AI that the platform calls
-itself, with its limits and costs; the areas Banking, CRA, tax slips and company documents. Everything that opens or costs something is off. Schema head 80."""
+itself, with its limits and costs; the areas Banking, CRA, tax slips and company documents. Everything that opens or costs something is off. Schema head 81."""
 from pathlib import Path
 
 from django.db import migrations
@@ -17,5 +17,5 @@ REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "store_reverse.sql")
 
 
 class Migration(migrations.Migration):
-    dependencies = [("banking", "0065_real_reports")]
+    dependencies = [("banking", "0066_real_year")]
     operations = [migrations.RunSQL(sql=[BASE, PEOPLE, AI, RUN, PEOPLE_RUN, AI_RUN, AREA_RUN, OUT], reverse_sql=[REVERSE])]

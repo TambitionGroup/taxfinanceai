@@ -286,6 +286,63 @@ def test_each_difference_from_the_filed_return_gets_a_reason_of_the_list_with_it
     assert web(w, "tax_difference_explain", **{**say("T2 360", reason=""), "output_id": ""})["compared"]["counts"]["unexplained"] == 1
 
 
+def empty_everywhere(w, unknown):
+    """No total, no net income and no tax on any page or paper: the figures would rest on a part of the books."""
+    x = calc(w, 2026)
+    assert (x["state"], [q["code"] for q in x["missing"]], x["tax"], x.get("net_income")) == ("CPA_CONFIRMATION_REQUIRED", ["KIND_UNKNOWN"], [], None)
+    assert x["totals"].pop("unknown") == c(unknown) and set(x["totals"].values()) == {None} and len(x["totals"]) == 9
+    assert {q["code"]: q.get("amount") for q in x["schedule_1"] if q["code"] in ("A", "121", "300")} == {"A": None, "121": None, "300": None}
+    asked = {q["code"] for q in x["questions"]}
+    assert "NO_TYPE" in asked and not asked & {"LOSS_THIS_YEAR", "LOSS_ABOVE_INCOME", "LOSS_BACK_ABOVE", "DONATION_LIMIT"}
+    assert {q["schedule"]: q["state"] for q in x["applies"] if q["schedule"] in ("4", "510")} == {"4": "UNCERTAIN", "510": "UNCERTAIN"}
+    d = draft(w, "2026-12-31")
+    for sheet, codes in (("Schedule 100", ("2599", "3499", "3600", "3620", "3640", "3849")), ("Schedule 125", ("8299", "9367", "9368", "9369", "9970", "9999")), ("Schedule 1", ("300", "500")), ("T183", ("300", "700", "760")), ("Return pages 4 to 9", ("400", "700", "770"))):
+        assert {k: d[sheet].get(k, "no line") for k in codes} == dict.fromkeys(codes, ""), (sheet, d[sheet])
+    s = w["inst"].sql("SELECT tfai_report_t2_draft(f.company_id, 2026, f) FROM tfai_fiscal_period f WHERE f.company_id = %s AND f.end_date = '2026-12-31' AND f.status <> 'WITHDRAWN'", [w["bk"].cid])[0][0]
+    s = {q["name"]: q["rows"] for q in s["sheets"]}
+    totals = [q for k in ("Schedule 100", "Schedule 125") for q in s[k] if q[0] in ("Total", "Check") or q[1] == "3680"]
+    assert len(totals) == 9 and {q[3] for q in totals} == {None} and s["Tax"] == []
+    assert {q[1]: q[3] for q in s["Schedule 1"] if q[1] in ("300", "121")} == {"300": None, "121": None}
+
+
+# correction 2: while the kind of an account with a balance is not known, no total is shown, in place of a zero that looks like a figure
+def test_an_account_of_unknown_kind_holds_the_totals_back(tax):
+    inst = tax["PROFIT"]["inst"]
+    w = company(None, "t2", (), None, None, coa=[(a, n, "Other" if a == "5200" else t) for a, n, t in COA], codes={k: v for k, v in GIFI.items() if k != "5200"}, inst=inst, name="UNK", **{"F-016": "2020-01-15"})
+    books(w, "2026-12-31", CASES["PROFIT"][0])
+    put(w, "TAX_YEAR", year_end="2026-12-31", **EASY)
+    for form, code, amount in (("GIFI", "8299", "150000.00"), ("T2", "300", "120000.00")):
+        put(w, "TAX_LINE", year_end="2026-12-31", form=form, code=code, amount=amount, basis="FILED")
+    r = web(w, "tax_compare", fiscal_year=2026)
+    got = {(x["form"], x["code"]): x for x in r["compared"]["lines"]}
+    assert {k: (x["state"], x.get("calculated_minor")) for k, x in got.items()} == {("GIFI", "8299"): ("NOT_CALCULATED", None), ("T2", "300"): ("NOT_CALCULATED", None)}
+    empty_everywhere(w, "28000")
+    assert r["trial_balance"]["day"] == "2026-12-31" and r["trial_balance"]["name"].startswith("trial balance")
+    web(w, "coa_gifi_set", codes=[{"account_code": "5200", "gifi_code": "8810"}], reason="Synthetic code")
+    got = {(x["form"], x["code"]): x["state"] for x in web(w, "tax_compare", fiscal_year=2026)["compared"]["lines"]}
+    assert (got[("GIFI", "8299")], got[("T2", "300")]) == ("EQUAL", "EQUAL")
+    assert (calc(w, 2026)["state"], calc(w, 2026)["net_income"]) == ("CALCULATED", c("120000"))
+
+
+# correction 2: an account with a type and without a code counts in the totals of its kind; a total made of codes would leave it out and is empty
+def test_a_total_of_the_codes_is_empty_while_an_account_it_can_hold_has_no_code(tax):
+    w = company(None, "t2", (), None, None, coa=[(a, n, "Other" if a == "4000" else t) for a, n, t in COA], codes={k: v for k, v in GIFI.items() if k not in ("4000", "5400")}, inst=tax["PROFIT"]["inst"], name="NOCODE", **{"F-016": "2020-01-15"})
+    books(w, "2026-12-31", CASES["PROFIT"][0])
+    put(w, "TAX_YEAR", year_end="2026-12-31", **EASY)
+    filed = {"8089": "150000.00", "8299": "150000.00", "9367": "32000.00", "9368": "32000.00", "9369": "118000.00", "9999": "118000.00", "2599": "128000.00"}
+    for code, amount in filed.items():
+        put(w, "TAX_LINE", year_end="2026-12-31", form="GIFI", code=code, amount=amount, basis="FILED")
+    empty_everywhere(w, "-150000")  # only costs are known: this is no loss
+    web(w, "coa_gifi_set", codes=[{"account_code": "4000", "gifi_code": "8000"}], reason="Synthetic code")
+    x = calc(w, 2026)
+    assert (x["state"], x["totals"]["expenses"], x["totals"]["net"]) == ("CALCULATED", c("32000"), c("118000"))
+    got = {q["code"]: q["state"] for q in web(w, "tax_compare", fiscal_year=2026)["compared"]["lines"] if q["form"] == "GIFI" and q["code"] in filed}
+    assert got == {"8089": "EQUAL", "8299": "EQUAL", "9367": "NOT_CALCULATED", "9368": "EQUAL", "9369": "NOT_CALCULATED", "9999": "EQUAL", "2599": "EQUAL"}
+    d = draft(w, "2026-12-31")
+    assert [d["Schedule 125"][k] for k in ("8299", "9367", "9368", "9369", "9970", "9999")] == [c("150000"), "", "", "", "", c("118000")]
+    assert (d["Schedule 100"]["2599"], d["Schedule 100"]["3640"]) == (c("128000"), c("128000"))
+
+
 # R-101 (13.6)
 def test_a_notice_of_assessment_stands_beside_the_filed_return(tax):
     w = tax["FORWARD"]

@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:invoice_mark",
  "title": "invoice_mark",
- "description": "The decision of a person on one invoice, in the web app only: ACCEPTED (it counts and gets its number; values holds the fields that were corrected), REPLACE (a corrected one is requested), REJECTED or NOT_INVOICE with document_kind. A change after a decision needs a reason.",
+ "description": "The decision of a person on one invoice, in the web app only: ACCEPTED (it counts and gets its number; values holds the fields that were corrected), REPLACE (a corrected one is requested), REJECTED or NOT_INVOICE with document_kind. A change after a decision needs a reason. invoices ([{source_id, record_id}], up to 50, instead of source_id) accepts the marked ones of the list without a question.",
  "x-read-only": false,
  "type": "object",
  "properties": {
@@ -29,6 +29,9 @@
   },
   "task_id": {
    "type": "string"
+  },
+  "invoices": {
+   "type": "array"
   },
   "source_id": {
    "type": "string"

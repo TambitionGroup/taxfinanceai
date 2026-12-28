@@ -2,10 +2,13 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:coa_gifi_set",
  "title": "coa_gifi_set",
- "description": "Record the GIFI code (four digits, or null to clear it) of one account of the map, with a reason. Each record is a new version; the ledger's chart of accounts is not changed. The user's decision, confirmed in the web app (over MCP it awaits that confirmation).",
+ "description": "Record the GIFI code (four digits, or null to clear it) of one account of the map, with a reason; codes ([{account_code, gifi_code}], up to 200) records several with one reason and one decision. Each record is a new version; the ledger's chart of accounts is not changed. The user's decision, confirmed in the web app (over MCP it awaits that confirmation).",
  "x-read-only": false,
  "type": "object",
  "properties": {
+  "codes": {
+   "type": "array"
+  },
   "reason": {
    "type": "string"
   },
