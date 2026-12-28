@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-011, revision 0.2 (2026-12-28). Rev 0.2: the result of the review; blocks A and B are written out; what "Import the year" cannot read again (review findings F1 and F3). The script is the reviewed one |
-| Status | APPROVED by the Owner on 2026-12-28 (gate Y-6). Not deployed yet |
+| Status | APPROVED by the Owner on 2026-12-28 (gate Y-6). Deployed on 2026-12-28 at 14:41 UTC, not accepted |
 | What it deploys | The head of pull request #107, `d4fc44f41c8e0b31d63b74cc037ffd4cc8a1beee` |
 | From, to | Schema head 78 to **79**, Worker `1fd29df` to `d4fc44f` |
 | Why | The test with last year's real data found that the ledger report of Wave as PDF is stopped, that twelve tools refuse the fiscal year from an AI host, and that invoices in renminbi are refused. Build note: `docs/design/TFAI_GOLIVE1_Correction1_Build_Note.md` (on the branch of #107) |
@@ -108,4 +108,7 @@ The list is in section 6 of the build note. For the real year two matter most: a
 |---|---|---|
 | 2026-12-28 14:34 | Authorization of the Owner (gate Y-6), with the retained branch | `update8.sh update-with-branch` |
 | 2026-12-28 14:35 | Step 1, merge of #107 with a merge commit | main is `65f3b3c`; its files equal those of `d4fc44f` (`git diff --quiet`). Marking #107 ready for the merge started a second full run of the same head (52316615638) |
-| 2026-12-28 14:37 | Steps 2 to 5 handed to the Owner: the commands with the scripts of `04a6d07` | OPEN |
+| 2026-12-28 14:37 | Steps 2 to 5 handed to the Owner: the commands with the scripts of `04a6d07` | Run by the Owner, next rows |
+| 2026-12-28 14:39 | Step 2 by the Owner; the start of step 3 stopped before any change | `U8_READY`, then `U8_FAILED: 1 free branch places, 2 needed; nothing was changed`. The project held nine branches. The builder had not looked at the number before; `prepare` asks for one place only. The Owner was given two ways: delete the oldest retained branch `pre-r1-upgrade`, made before any business record existed, or update without a retained branch |
+| 2026-12-28 14:41 | Step 3 by the Owner | `U8_OK 2026-12-28T14:41:26Z`, reported by the Owner at 14:50. The retained branch `pre-r1-update-8` exists (14:40:59); `pre-r1-upgrade` was deleted by the Owner |
+| 2026-12-28 14:52 | Step 6 in part, read-only through the connector by the builder | The 24 currencies and the corrected types of the tools are there. Step 5 is open: the ledger report is still stopped. The button stands on the page Inbox; the year is filed, so the page asks for a reason, and the press also accepts the files of the year that wait in the Inbox |
