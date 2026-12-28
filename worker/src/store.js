@@ -10,6 +10,7 @@ import { GOOGLE_TOKEN } from './google.js';
 import { driveClient, driveError } from './drive.js';
 import { hasStoreKey, openBytes, openText, sealBytes, sealText, storeKeyMark } from './seal.js';
 import { openSins } from './sin.js';
+import { csvBytes, zipStream } from './archive.js';
 import { NEEDS_PRINT, digest, fileOf, orderOf, readPdf } from './store_write.js';
 
 export const STORE_VERSION = 'platform-store/1';
@@ -283,5 +284,23 @@ export function platformStore(deps) {
       return n || null;
     }
   }
-  return { begin, finish, send, redeem, bytesOf, run };
+  // One part of the archive of a company (R-231): its files as they come from the Drive, and in the first part the records as tables and the list of
+  // the fingerprints. A file that is not there, or is not what the database recorded, is left out and named. -> { name, stream }
+  async function archive(company, leave, part) {
+    const at = { company_id: company, leave_id: leave, part };
+    const p = await step('LEAVE', at);
+    const { drive } = await files();
+    const missing = [];
+    async function* all() {
+      for (const r of p.records ?? []) yield { name: `Records/${r.name}`, bytes: csvBytes(r.columns, r.rows) };
+      if (p.list) yield { name: 'Records/Files and fingerprints.csv', bytes: csvBytes(['Part', 'File', 'Bytes', 'SHA-256'], p.list.map((f) => [f.part, f.name, f.size, f.sha256])) };
+      for (const f of p.files) {
+        const bytes = f.drive_id ? await drive.read(f.drive_id).catch((x) => { if (x.code === 'E-STORE-BUSY') throw x; return null; }) : null;
+        if (bytes && digest(bytes) === f.sha256) yield { name: f.name, bytes };
+        else missing.push(f.id);
+      }
+    }
+    return { name: `${p.company}${p.parts > 1 ? ` - ${part} of ${p.parts}` : ''}.zip`, stream: zipStream(all(), () => step('LEAVE_DONE', { ...at, missing })) };
+  }
+  return { begin, finish, send, redeem, bytesOf, archive, run };
 }

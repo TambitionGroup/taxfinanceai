@@ -129,5 +129,41 @@ BEGIN
   RETURN jsonb_build_object('source_id', v_source, 'name', v_name, 'kind', d.kind, 'version_no', d.version_no);
 END
 $fn$;
+
+-- R-144: the companies of a person who keeps books, in the order of the next year-end, each with what is missing, what waits, the oldest year that is still open, the next date of the CRA and the AI cost of the month
+CREATE FUNCTION public.tfai_work_overview_do(p_user bigint) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  v_today date := public.tfai_today();
+BEGIN
+  PERFORM public.tfai_call_guard(NULL, p_user);
+  RETURN jsonb_build_object('today', v_today, 'companies', (
+    SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('company_id', c.id, 'code', public.tfai_company_code(c.id), 'legal_name', c.legal_name, 'role', m.role, 'next_end', ye.day,
+             'open_year', CASE WHEN oy.id IS NOT NULL THEN jsonb_build_object('fiscal_year', public.tfai_fiscal_year_no(oy), 'year_name', oy.year_name, 'end', oy.end_date, 'stage', oy_stage.s) END,
+             'missing', nullif(w.missing, 0), 'inbox', nullif(w.inbox, 0), 'exceptions', nullif(w.exceptions, 0), 'letters', nullif(w.letters, 0), 'questions', nullif(w.questions, 0), 'answered', nullif(w.answered, 0), 'asked', nullif(w.asked, 0), 'unread', nullif(public.tfai_message_unread(c.id, p_user), 0),
+             'cra', CASE WHEN d.due IS NOT NULL THEN jsonb_build_object('rule', d.rule, 'from', d.f, 'to', d.t, 'due', d.due, 'days', d.due - v_today) END,
+             'ai', (SELECT sum(coalesce(k.spent, k.reserved))::bigint FROM public.tfai_ai_call k WHERE k.of_company = c.id AND k.payer_id = p_user AND k.month = public.tfai_ai_month())))
+             ORDER BY ye.day NULLS LAST, lower(c.legal_name), c.id), '[]'::jsonb)
+      FROM public.tfai_membership m JOIN public.tfai_company c ON c.id = m.company_id AND c.workspace_state = 'ACTIVE' AND c.archived_at IS NULL
+      -- the day on which the present fiscal year ends; without an entered present year, the last one carried forward
+      LEFT JOIN LATERAL (SELECT CASE WHEN f.end_date >= v_today THEN f.end_date ELSE (f.end_date + make_interval(years => ceil((v_today - f.end_date) / 365.25)::int))::date END AS day
+                           FROM public.tfai_fiscal_period f WHERE f.company_id = c.id AND f.status <> 'WITHDRAWN' ORDER BY f.end_date < v_today, abs(f.end_date - v_today), f.id LIMIT 1) ye ON true
+      -- the oldest year that is over and neither filed nor closed
+      LEFT JOIN LATERAL (SELECT f.* FROM public.tfai_fiscal_period f WHERE f.company_id = c.id AND f.status <> 'WITHDRAWN' AND f.end_date < v_today AND public.tfai_year_stage(c.id, f) NOT IN ('FILED', 'CLOSED') ORDER BY f.end_date LIMIT 1) oy ON true
+      LEFT JOIN LATERAL (SELECT public.tfai_year_stage(c.id, f) AS s FROM public.tfai_fiscal_period f WHERE f.company_id = c.id AND f.id = oy.id) oy_stage ON true
+      CROSS JOIN LATERAL (SELECT
+          (SELECT count(*) FROM public.tfai_fiscal_period f CROSS JOIN LATERAL jsonb_array_elements(public.tfai_expected_slots(c.id, f.id)) z (x)
+            WHERE f.company_id = c.id AND f.status NOT IN ('WITHDRAWN', 'FINALIZED') AND f.start_date <= v_today AND public.tfai_year_locked(c.id, f.end_date) IS NULL
+              AND z.x ->> 'kind' = 'STATEMENT' AND z.x ->> 'state' = 'MISSING' AND (z.x ->> 'slot_end')::date < v_today) AS missing,
+          (SELECT count(*) FROM public.tfai_inbox_file f WHERE f.company_id = c.id AND f.gone_at IS NULL AND f.state = 'WAITING') AS inbox,
+          (SELECT count(*) FROM public.tfai_exception e WHERE e.company_id = c.id AND e.status = 'OPEN') AS exceptions,
+          (SELECT count(*) FROM public.tfai_cra_letters(c.id)) AS letters,
+          (SELECT count(*) FROM public.tfai_message q WHERE q.company_id = c.id AND q.kind = 'QUESTION' AND NOT EXISTS (SELECT 1 FROM public.tfai_message a WHERE a.company_id = c.id AND a.answer_to = q.id AND a.state = 'SENT')) AS questions,
+          (SELECT count(*) FROM public.tfai_client_todo t WHERE t.company_id = c.id AND t.state = 'ANSWERED') AS answered,
+          (SELECT count(*) FROM public.tfai_client_todo t WHERE t.company_id = c.id AND t.state IN ('OPEN', 'POSTPONED')) AS asked) w
+      LEFT JOIN LATERAL (SELECT q.* FROM (SELECT x.rule_id AS rule, x.from_date AS f, x.to_date AS t, x.due FROM public.tfai_deadline x WHERE x.company_id = c.id AND x.state = 'OPEN' AND x.due IS NOT NULL
+                                          UNION ALL SELECT 'REMITTANCE', r.period_from, r.period_to, r.due FROM public.tfai_calendar_remittances(c.id) r) q ORDER BY q.due, q.rule LIMIT 1) d ON true
+     WHERE m.user_id = p_user AND m.status = 'ACTIVE' AND m.role IN ('OWNER', 'CPA')));
+END
+$fn$;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;

@@ -105,7 +105,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "cpa_admit", "cpa_list", "account_suspend", "company_mark_set", "platform_access_set", "platform_access_end", "platform_access_list",  # TFAI-DEC-NEXT-002 the administrator
     "platform_settings", "platform_settings_set", "account_limit_set", "platform_drive_set", "platform_drive_end", "upload_begin", "upload_finish", "document_open", "result_release",  # TFAI-DEC-NEXT-006 the platform
     "terms_set", "message_list", "message_add", "message_draft", "message_approve", "message_seen", "leave_get", "leave_begin", "leave_confirm", "cpa_change_get", "cpa_change", "cpa_change_end",  # TFAI-DEC-NEXT-006 people
-    "ai_costs", "ai_key_set", "ai_key_end", "ai_ask", "ai_allowance_set", "ai_price_set", "ai_bill_set", "ai_call_settle", "area_banking", "area_files", "company_document_set",  # TFAI-DEC-NEXT-006 the AI of the platform and the areas
+    "work_overview", "ai_costs", "ai_key_set", "ai_key_end", "ai_ask", "ai_allowance_set", "ai_price_set", "ai_bill_set", "ai_call_settle", "area_banking", "area_files", "company_document_set",  # TFAI-DEC-NEXT-006 the AI of the platform and the areas
     "decision_list", "decision_confirm", "decision_decline",  # R1B-REV-012 user-reserved decisions (web confirmation)
 }
 # No product path sends, posts, pays, trades, files, deletes or moves anything (MVP manual actions).

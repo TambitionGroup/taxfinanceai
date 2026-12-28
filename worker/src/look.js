@@ -8,6 +8,7 @@ import { KAI, KAI_CHARS, KAI_RANGE } from './kai_fonts.js';
 import { PICTURES } from './pictures.js';
 import { TOWN } from './town_pictures.js';
 import { LANGS } from './lang.js';
+import { SEARCH_WORDS, bindSearch, searchHtml } from './search_view.js';
 import { yearsHtml } from './years.js';
 import { escapeHtml as e } from './util.js';
 
@@ -103,6 +104,12 @@ const ICONS = {
   send: '<path d="M12 19V5M6 11l6-6 6 6"/>', later: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3.2 2"/>',
   copy: '<path d="M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   lang: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>',
+  banking: '<path d="M2.5 6.5h19v11h-19zM2.5 10.5h19M6 14.2h4M15.5 14.2h2.5"/>', search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/>',
+  cra: '<path d="M4 6.5h16v12H4zM4 7l8 6.5L20 7"/>', slips: '<path d="M3.5 5.5h17v13h-17zM3.5 9.5h17M12 9.5v9M6 13h3M6 16h3M14.8 13h3M14.8 16h3"/>',
+  reports: '<path d="M4 20.5h16.5M6.5 20.5v-7M11 20.5V9M15.5 20.5v-9.5M20 20.5V5"/>', messages: '<path d="M4 5h16v11h-8.5L7 19.5V16H4zM8 9h8M8 12h5"/>',
+  people: '<circle cx="12" cy="7.5" r="3.4"/><path d="M5 20v-1.5a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5V20"/>', wave: '<path d="M12 3.5v10M8 9.8l4 4 4-4M4 14v6h16v-6"/>',
+  sales: '<path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM12 14.5v-7M9 10.3l3-3 3 3"/>', purchases: '<path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM12 7.5v7M9 11.7l3 3 3-3"/>',
+  overview: '<path d="M4 4.5h7v6H4zM13.5 4.5H20v6h-6.5zM4 13.5h7v6H4zM13.5 13.5H20v6h-6.5z"/>', aiuse: '<path d="M4 17.5a8.5 8.5 0 1 1 16 0M12 15l4-5M12 15v.1"/>', leave: '<path d="M12 4v10M8 10.5l4 4 4-4M4.5 19.5h15"/>',
   company: '<path d="M4 20.5h16M5.5 20.5V9M18.5 20.5V9M9.8 20.5V9M14.2 20.5V9M3.5 9h17L12 3.5z"/>',
 };
 export const icon = (name) => (ICONS[name] ? `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>` : '');
@@ -200,7 +207,9 @@ body{margin:0;background:var(--ground);color:var(--text);font:400 15px/1.4 "Sour
 .co small{color:var(--soft)}details.co{margin:0}details.co summary{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;margin:0 -8px;border:1px solid var(--rule);border-radius:4px;color:var(--text);list-style:none}details.co summary::-webkit-details-marker{display:none}
 details.co summary::after{content:"";flex:none;width:7px;height:7px;margin:5px 2px 0 auto;border:solid var(--link);border-width:0 2px 2px 0;transform:rotate(45deg)}details.co summary:hover{background:var(--raise)}details.co[open] summary::after{transform:translateY(4px) rotate(225deg)}
 details.co ul{list-style:none;margin:4px -8px 0;padding:0;max-height:50vh;overflow:auto;background:var(--raise);border-radius:4px}details.co li{margin:0}details.co li a{display:block;padding:8px 10px;color:var(--text);text-decoration:none}details.co li a:hover{background:var(--ground)}
-.side span.nav.off{opacity:.55;cursor:not-allowed}
+.side .nav.off{opacity:.6}.side span.nav.off{cursor:not-allowed}
+.grp{margin:0}.grp summary{display:flex;align-items:center;padding:11px 18px 4px;color:var(--soft);font-size:12.5px;font-weight:600;letter-spacing:.04em;list-style:none;cursor:pointer}.grp summary::-webkit-details-marker{display:none}.grp summary::after{content:"";width:6px;height:6px;margin:0 2px 0 auto;border:solid var(--soft);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}.grp[open] summary::after{transform:rotate(45deg)}.grp summary:hover{color:var(--text)}
+.find{position:relative;margin:0 10px 8px}.find .i{position:absolute;left:9px;top:9px;width:18px;height:18px;color:var(--link);pointer-events:none}.find input[data-find]{width:100%;min-height:36px;padding:5px 8px 5px 34px}.find ul{position:absolute;z-index:8;left:0;right:0;top:100%;min-width:230px;margin:3px 0 0;padding:4px;list-style:none;background:var(--raise);border:1px solid var(--rule);border-radius:4px;box-shadow:0 8px 24px rgb(0 0 0/.35)}.find li{margin:0}.find li[data-none]{padding:9px 10px;color:var(--soft)}.find li a{display:block;padding:9px 10px;border-radius:3px;color:var(--text);text-decoration:none}.find li a:hover,.find li a:focus{background:var(--ground)}
 .foot{display:flex;flex-wrap:wrap;gap:2px 18px;margin:0;padding:14px 26px 18px;border-top:1px solid var(--rule);background:rgb(var(--shade)/.86);color:var(--soft);font-size:13px}.plain .foot{max-width:640px;margin:18px auto;padding:14px 32px}
 .side a.nav,.side button.nav,.side summary.nav,.side span.nav{display:flex;gap:11px;align-items:center;width:100%;padding:7px 18px;border:0;border-left:3px solid transparent;border-radius:0;background:none;color:var(--text);font:inherit;text-align:left;text-decoration:none;cursor:pointer;min-height:36px}
 .side a.nav:hover,.side button.nav:hover,.side summary.nav:hover{background:var(--raise)}
@@ -288,7 +297,7 @@ button.quiet,.button.quiet{border-color:var(--link);background:var(--deep);color
 button.quiet:hover,.button.quiet:hover{background:var(--raise);color:var(--text)}
 button:disabled{border-color:var(--rule);background:var(--deep);color:var(--soft);opacity:.75;cursor:not-allowed}
 :is(input,select,textarea):disabled{border-color:var(--rule);color:var(--soft);opacity:.85;cursor:not-allowed}
-input[type=text],input[type=email],input[type=date],input:not([type]),select{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
+input[type=text],input[type=search],input[type=email],input[type=date],input:not([type]),select{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-align:-4px;margin:0 6px 0 0}
 .steps{list-style:none;padding:0}.steps h3{margin-top:0}.grouphead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:18px}.grouphead h2{margin:0;flex:1}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:9px 16px;align-items:start}
@@ -354,7 +363,7 @@ ${more}
 @media (max-width:760px){body{padding-bottom:62px}.shell{display:block}.side{position:sticky;top:0;z-index:5;display:block;border-right:0;border-bottom:1px solid var(--rule);padding:0}.side .in{position:static}
 .top{flex-direction:row;align-items:center;min-height:54px}.top .brand{flex:1;padding:0 14px;font-size:20px}.langs{padding:0}.langs>.i{display:none}.langs button{min-height:44px;padding:8px 7px;font-size:14px}
 .burger{position:static;width:auto;height:auto;clip-path:none;display:grid;place-items:center;min-width:48px;min-height:48px;cursor:pointer}.vh:focus-visible+.burger{outline:2px solid var(--text)}
-.co{padding:0 14px 8px}.side nav{display:none;max-height:calc(100dvh - 116px);overflow:auto;padding-bottom:10px}.in:has(.vh:checked) nav{display:block}.side a.nav,.side button.nav,.side summary.nav,.side span.nav{min-height:46px}.foot{padding:12px 14px 16px}
+.co{padding:0 14px 8px}.find{display:none;margin:0 14px 8px}.in:has(#find-open:checked) .find{display:block}.find input[data-find]{min-height:46px}.find .i{top:14px}.grp summary{min-height:46px;padding:0 18px;font-size:14px}.side nav{display:none;max-height:calc(100dvh - 116px);overflow:auto;padding-bottom:10px}.in:has(#menu:checked) nav{display:block}.side a.nav,.side button.nav,.side summary.nav,.side span.nav{min-height:46px}.foot{padding:12px 14px 16px}
 .tabs{position:fixed;z-index:6;inset:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--deep);border-top:1px solid var(--rule)}
 .tabs a{position:relative;display:grid;justify-items:center;gap:1px;min-height:61px;padding:7px 2px 8px;border-top:3px solid transparent;color:var(--soft);font-size:13px;text-decoration:none}.tabs a[aria-current]{border-top-color:var(--gold);color:var(--text);font-weight:600}.tabs .n{position:absolute;top:4px;left:54%;margin:0;min-width:18px;font-size:12px;line-height:17px;padding:0 5px}
 .hero{padding:14px;min-height:120px}.hero.big{padding:22px 16px 0}.hero .sub{font-size:16px}.body{padding:14px 14px 50px}h1{font-size:30px}
@@ -387,8 +396,20 @@ export function lookAsset(path) {
 }
 
 // ----------------------------------------------------------------------------------------------------- page frame
-const MENU = [['settings', 'Settings'], ['inbox', 'Inbox'], ['processed', 'Processed', 'file'], ['confirm', 'Confirmation'], ['invoices', 'Invoices'], ['bookkeeping', 'Bookkeeping', 'workpapers'], ['costs', 'Office and vehicle'], ['payroll', 'Payroll'], ['decisions', 'Decisions'], ['ledger', 'Ledger and reports'], ['cpa', 'CPA area'], ['gst', 'GST/HST'], ['calendar', 'Calendar'], ['registers', 'Registers'], ['tasks', 'AI tasks']];
+// The menu: the areas in groups. [view, name, page and query where they are not the view, picture, 'cpa': a page a client reads in outline only]
+const GROUPS = [
+  ['Start', [['home', 'Home'], ['decisions', 'Decisions'], ['confirm', 'Confirmation']]],
+  ['Documents', [['inbox', 'Inbox'], ['wave', 'Import the year', 'import', 'wave', 'cpa'], ['processed', 'Processed', '', 'file']]],
+  ['Money', [['banking', 'Banking'], ['invoices:INCOME', 'Sales and payments', 'invoices?side=INCOME', 'sales'], ['invoices:EXPENSE', 'Purchases', 'invoices?side=EXPENSE', 'purchases'], ['bookkeeping', 'Bookkeeping', '', 'workpapers']]],
+  ['People and costs', [['payroll', 'Payroll'], ['costs', 'Office and vehicle']]],
+  ['Tax', [['cra', 'CRA'], ['gst', 'GST/HST'], ['slips', 'Tax slips received'], ['cpa', 'CPA area']]],
+  ['Results', [['reports', 'Company reports'], ['ledger', 'Ledger and comparison']]],
+  ['Company', [['settings', 'Settings'], ['registers', 'Registers'], ['calendar', 'Calendar'], ['people', 'People'], ['messages', 'Messages'], ['tasks', 'AI tasks', '', 'tasks', 'cpa'], ['reset', 'Reset, archive or delete', '', 'reset', 'cpa']]],
+];
+export const menuLabels = () => GROUPS.flatMap(([name, xs]) => [name, ...xs.map((x) => x[1])]);
+const MENU = GROUPS.flatMap((x) => x[1]);
 const TABS = ['inbox', 'confirm', 'decisions'];
+const ACCOUNT = ['home', 'status', 'clients', 'device', 'admin', 'reset', 'overview', 'aiuse', undefined];  // no page of a single company
 
 // the picture behind the title of each page
 const PICTURE_OF = { settings: 'tabernacle', clients: 'tabernacle', inbox: 'plains', processed: 'plains', ledger: 'cumorah', bookkeeping: 'cumorah', confirm: 'sermon', decisions: 'sermon', cpa: 'cumorah' };
@@ -429,7 +450,7 @@ function companyMenu({ company: co, companies = [], view, client, mayOpen = true
   const name = co ? `<span translate="no">${e(label(co))}</span>${co.archived ? ' <small>archived, read-only</small>' : ''}${marked(co)}` : '<span>Choose a company</span>';
   const others = companies.filter((c) => c.id !== co?.id && !c.archived);
   if (client) return `<div class="co">${co ? name : ''}</div>`;
-  const page = (id) => (['home', 'status', 'clients', 'device', 'admin', 'reset', undefined].includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
+  const page = (id) => (ACCOUNT.includes(view) ? `${view === 'status' ? '/app/status' : '/app/'}?company=${e(id)}` : `/app/c/${e(id)}/${view}`);
   return `<details class="co"><summary aria-label="Company">${icon('company')}<span>${name}</span></summary>${others.length > 8 ? '<input type="search" data-filter aria-label="Search companies" placeholder="Search companies">' : ''}<ul>${others.map((c) => `<li><a href="${page(c.id)}" translate="no">${e(label(c))}</a>${marked(c)}</li>`).join('')}<li class="add">${mayOpen ? `<a href="/app/clients${co ? `?company=${e(co.id)}` : ''}#add">${icon('company')}Add a company</a>` : `<span class="off" aria-disabled="true">${icon('company')}Add a company</span>`}</li></ul></details>`;
 }
 
@@ -466,6 +487,7 @@ function bindPage(doc, win) {
     press(a);
   });
   win.addEventListener('pageshow', rest);
+  if (win.matchMedia?.('(max-width: 760px)').matches) for (const g of doc.querySelectorAll('details.grp')) g.open = Boolean(g.querySelector('[aria-current]'));
   // R-076: one key for each control of the review, unless the person is typing; a key held down counts once
   doc.addEventListener('keydown', (ev) => {
     if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.matches?.('input, textarea, select') || doc.body.classList.contains('busy')) return;
@@ -504,7 +526,7 @@ function bindPage(doc, win) {
   }
 }
 export function pageScript() {
-  return `const __name = (f) => f;\n(${bindPage.toString()})(document, window);\n`;
+  return `const __name = (f) => f;\n(${bindPage.toString()})(document, window);\n(${bindSearch.toString()})(document, window, ${JSON.stringify(SEARCH_WORDS)});\n`;
 }
 
 export function frame(title, body, ctx = {}) {
@@ -519,20 +541,24 @@ export function frame(title, body, ctx = {}) {
   const count = (n) => (n ? `<span class="n">${e(n)}</span>` : '');
   const item = (href, name, ic, on, n) => `<a class="nav" href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}${name}${count(n)}</a>`;
   // a page of the CPA alone, or of the person who holds the company: the others see its name in grey (the database refuses it as well)
-  const cpa = (href, name, ic, on, off = false) => (ctx.client || off ? `<span class="nav off" aria-disabled="true">${icon(ic)}${name}</span>` : item(href, name, ic, on));
+  // R-219: for a client the name leads to the outline of the page, so that the whole program can be read
+  const cpa = (href, name, ic, on, off = false) => (off ? `<span class="nav off" aria-disabled="true">${icon(ic)}${name}</span>` : ctx.client ? `<a class="nav off" href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}${name}</a>` : item(href, name, ic, on));
   const co = ctx.company;
   const homeHref = co && !co.archived ? `/app/?company=${co.id}` : '/app/';
-  const menu = co ? MENU.map(([k, name, ic]) => (k === 'tasks' ? cpa : item)(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')
-    + `<hr>${cpa(`/app/c/${co.id}/reset`, 'Reset, archive or delete', 'reset', ctx.view === 'reset', ctx.rights?.holder === false)}` : '<hr>';
+  const now = ctx.view === 'invoices' ? `invoices:${ctx.part ?? 'INCOME'}` : ctx.view;
+  const entry = ([k, name, to, ic, who]) => (k === 'home' ? item(homeHref, name, 'home', now === 'home')
+    : who === 'cpa' ? cpa(`/app/c/${co.id}/${to || k}`, name, ic ?? k, now === k, k === 'reset' && ctx.rights?.holder === false) : item(`/app/c/${co.id}/${to || k}`, name, ic ?? k, now === k, ctx.counts?.[k]));
+  // a group is a heading that opens and closes; page.js closes all but the present one on a phone, where one press opens a group
+  const menu = co ? GROUPS.map(([name, xs]) => `<details class="grp" open><summary>${name}</summary>${xs.map(entry).join('')}</details>`).join('') : item(homeHref, 'Home', 'home', now === 'home');
   // on a phone: the pages used most, at the thumb
   const tab = (href, name, ic, on, n) => `<a href="${e(href)}"${on ? ' aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${count(n)}</a>`;
   const tabs = co ? `<nav class="tabs" aria-label="Main pages">${tab(homeHref, 'Home', 'home', ctx.view === 'home')}${TABS.map((k) => MENU.find((m) => m[0] === k))
-    .map(([k, name, ic]) => tab(`/app/c/${co.id}/${k}`, name, ic ?? k, ctx.view === k, ctx.counts?.[k])).join('')}</nav>` : '';
+    .map(([k, name]) => tab(`/app/c/${co.id}/${k}`, name, k, ctx.view === k, ctx.counts?.[k])).join('')}</nav>` : '';
   return `${head(co ? `${title} · ${co.name}` : title, look, lang)}<body${h ? ' class="home-page"' : ''}><div class="shell"><header class="side"><div class="in"><div class="top">`
-    + `<a class="brand" href="${homeHref}" translate="no">${BRAND}TaxFinanceAI</a>${langsMenu(ctx, lang)}<input type="checkbox" class="vh" id="menu" aria-label="Menu"><label for="menu" class="burger">${icon('menu')}</label></div>`
-    + companyMenu(ctx)
-    + `<nav aria-label="Menu">${item(homeHref, 'Home', 'home', ctx.view === 'home')}`
-    + `${menu}${cpa(`/app/clients${co ? `?company=${co.id}` : ''}`, 'Companies and clients', 'clients', ctx.view === 'clients')}${ctx.admin ? item('/app/admin', 'Administration', 'admin', ctx.view === 'admin') : ''}${item(`/app/status${co ? `?company=${co.id}` : ''}`, 'Status', 'status', ctx.view === 'status')}${item('/app/device', 'App and notifications', 'device', ctx.view === 'device')}`
+    + `<a class="brand" href="${homeHref}" translate="no">${BRAND}TaxFinanceAI</a>${langsMenu(ctx, lang)}<input type="checkbox" class="vh" id="find-open" aria-label="Search"><label for="find-open" class="burger">${icon('search')}</label><input type="checkbox" class="vh" id="menu" aria-label="Menu"><label for="menu" class="burger">${icon('menu')}</label></div>`
+    + companyMenu(ctx) + searchHtml(ctx)
+    + `<nav aria-label="Menu">${menu}<hr>${cpa(`/app/clients${co ? `?company=${co.id}` : ''}`, 'Companies and clients', 'clients', ctx.view === 'clients')}${cpa('/app/overview', 'Overview', 'overview', ctx.view === 'overview')}${cpa('/app/ai-use', 'AI use', 'aiuse', ctx.view === 'aiuse')}`
+    + `${ctx.admin ? item('/app/admin', 'Administration', 'admin', ctx.view === 'admin') : ''}${item(`/app/status${co ? `?company=${co.id}` : ''}`, 'Status', 'status', ctx.view === 'status')}${item('/app/device', 'App and notifications', 'device', ctx.view === 'device')}`
     + looksMenu(ctx, look)
     + `<form method="post" action="/app/signout"><input type="hidden" name="csrf" value="${e(ctx.csrf)}">`
     + `<button class="nav">${icon('signout')}Sign out</button></form></nav></div></header>${main}</div>${tabs}`

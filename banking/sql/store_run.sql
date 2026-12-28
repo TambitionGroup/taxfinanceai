@@ -649,10 +649,10 @@ BEGIN
       v := jsonb_build_object('mime_type', f.media_type, 'size', f.size_bytes::text, 'md5', f.md5, 'trashed', false, 'parent_count', 1, 'shared_drive', false);
       v := public.tfai_agent_source_register(v_agent, jsonb_build_object('company_id', v_cid, 'receipt_id', substr(g.id, 4)::uuid, 'name', f.name, 'root_versions', v_vers, 'm1_at', v_now, 'm2_at', v_now,
         'verifier_version', 'platform-store/1', 'release_digest', coalesce(p ->> 'release_digest', ''),
-        'inbox', (SELECT jsonb_build_object('file_id', f.id, 'bytes_read', f.size_bytes::text, 'sha256', f.sha256, 'md5', f.md5, 'm1', x.m, 'm2', x.m)
-                    FROM (SELECT v || jsonb_build_object('head_revision', f.revision, 'chain', jsonb_build_array('pi_' || public.tfai_store_place(v_cid), 'ph_' || public.tfai_store_place(v_cid), 'platform')) AS m) x),
-        'copy', (SELECT jsonb_build_object('file_id', g.id, 'bytes_read', m ->> 'size', 'sha256', m ->> 'sha256', 'md5', m ->> 'md5', 'm1', x.m, 'm2', x.m)
-                   FROM (SELECT v || jsonb_build_object('head_revision', m ->> 'revision', 'chain', jsonb_build_array('pp_' || public.tfai_store_place(v_cid), 'ph_' || public.tfai_store_place(v_cid), 'platform')) AS m) x)));
+        'inbox', (SELECT jsonb_build_object('file_id', f.id, 'bytes_read', f.size_bytes::text, 'sha256', f.sha256, 'md5', f.md5, 'm1', x.seen, 'm2', x.seen)
+                    FROM (SELECT v || jsonb_build_object('head_revision', f.revision, 'chain', jsonb_build_array('pi_' || public.tfai_store_place(v_cid), 'ph_' || public.tfai_store_place(v_cid), 'platform')) AS seen) x),
+        'copy', (SELECT jsonb_build_object('file_id', g.id, 'bytes_read', m ->> 'size', 'sha256', m ->> 'sha256', 'md5', m ->> 'md5', 'm1', x.seen, 'm2', x.seen)
+                   FROM (SELECT v || jsonb_build_object('head_revision', m ->> 'revision', 'chain', jsonb_build_array('pp_' || public.tfai_store_place(v_cid), 'ph_' || public.tfai_store_place(v_cid), 'platform')) AS seen) x)));
       IF v ->> 'outcome' IN ('REGISTERED', 'ALREADY_REGISTERED') THEN
         UPDATE public.tfai_store_file SET state = 'READY', revision = m ->> 'revision', size_bytes = (m ->> 'size')::bigint, sha256 = m ->> 'sha256', md5 = m ->> 'md5', checked_at = v_now, code = NULL, tries = 0, tried_at = NULL WHERE company_id = v_cid AND id = g.id;
         PERFORM public.tfai_log_fault_over(v_cid, 'file:' || f.id);

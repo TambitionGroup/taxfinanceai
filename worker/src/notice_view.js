@@ -20,7 +20,7 @@ export const letterLink = (n) => openLink(n.copy_file_id, 'Open the letter') || 
 
 const choose = (name, label, map, v, optional = false) => field(label, (id) => `<select id="${id}" name="${name}"${optional ? '' : ' required'}><option value="">Choose</option>${Object.entries(map).map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${e(t)}</option>`).join('')}</select>`);
 const day = (name, label, v, optional = false, hint = '') => field(label, (id) => `<input type="date" id="${id}" name="${name}" value="${e(v ?? '')}"${optional ? '' : ' required'}>`, hint, optional);
-const form = (ctx, n, act, body, label, ic, quiet = false) => `<form method="post" action="/app/notices/set">${hidden('csrf', ctx.csrf)}${hidden('company_id', ctx.cid)}${hidden('source_id', n.source_id)}${hidden('action', act)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${label}</button></p></form>`;
+const form = (ctx, n, act, body, label, ic, quiet = false) => `<form method="post" action="/app/notices/set">${hidden('csrf', ctx.csrf)}${hidden('company_id', ctx.cid)}${ctx.back ? hidden('back', ctx.back) : ''}${hidden('source_id', n.source_id)}${hidden('action', act)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${label}</button></p></form>`;
 const fields = (v, correct) => `<div class="fields">${choose('kind', 'Kind of letter', KIND, v.kind)}${choose('tax_account', 'Tax account', TAX, v.tax_account)}${day('issued_on', 'Date of the letter', v.issued_on)}`
   + `${choose('effect', 'Owed or received', EFFECT, v.effect)}${text('amount', 'Amount', { max: 16, optional: true, value: v.amount ?? '', pattern: '[0-9]{1,12}([.][0-9]{1,2})?', hint: 'In Canadian dollars, for example 1250.00' })}${day('due_on', 'Due date', v.due_on, true)}`
   + `${day('period_from', 'First day of the period', v.period_from, true)}${day('period_to', 'Last day of the period', v.period_to, true)}${text('note', 'What it is about', { optional: true, value: v.note ?? '' })}${correct ? text('reason', 'Reason for the correction') : ''}</div>`;
@@ -40,10 +40,10 @@ function yearHtml(ctx, y) {
   return `<table class="wide"><tr><th>Date</th><th>Kind</th><th class="num">Amount</th><th>Due date</th><th>Letter</th><th></th></tr>${y.notices.map(row).join('')}</table>`;
 }
 
-// The block of the Home page; nothing while the company has neither a letter nor a notice
-export function noticesHtml(st, csrf, cid, client = false) {
+// The block of the Home page and of the page CRA (back: the page its forms return to); nothing while the company has neither a letter nor a notice
+export function noticesHtml(st, csrf, cid, client = false, back = '') {
   if (!st?.ok || !(st.letters?.length || st.years?.length)) return '';
-  const ctx = { csrf, cid, client };
+  const ctx = { csrf, cid, client, back };
   const present = Number(String(st.today).slice(0, 4));
   const letters = client ? [] : st.letters.map((l) => letterHtml(ctx, l));  // a client sees what was confirmed
   const of = (y) => st.years.find((x) => x.year === y);

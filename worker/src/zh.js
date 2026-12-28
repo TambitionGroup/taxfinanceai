@@ -2184,8 +2184,8 @@ export const ZH = {
   'This document was entered as a cost.': '这份文件曾录为费用。', 'With your acceptance the invoice takes over its kind, the part of the company and who paid.': '您接受后，发票沿用其种类、公司承担的比例和付款人。',
   'No person has reviewed this cost, so the invoice takes nothing over from it.': '还没有人审核这笔费用，因此发票不沿用其任何内容。', 'part of the company': '公司承担', 'paid by': '付款人', 'the owner': '股东', 'the company': '公司',
   'Credit, not settled yet': '贷记，尚未结清',
-  // step 5: the reconciliation of a year with its ledger, on the page Ledger and reports
-  'Ledger and reports': '账本和报表', 'Bank and card lines': '银行和信用卡交易', 'Balances at the end of the year': '年末余额', 'Costs of home and vehicle': '家庭办公和车辆费用', 'Payments to the CRA': '向 CRA 的付款',
+  // step 5: the reconciliation of a year with its ledger, on the page Ledger and comparison
+  'Ledger and comparison': '账本和核对', 'Bank and card lines': '银行和信用卡交易', 'Balances at the end of the year': '年末余额', 'Costs of home and vehicle': '家庭办公和车辆费用', 'Payments to the CRA': '向 CRA 的付款',
   'Files of the year': '本年度的文件', 'Mailbox': '邮箱', 'In the documents, not in the ledger': '文件里有，账本里没有', 'In the ledger, no document': '账本里有，没有文件', 'Amount or date differs': '金额或日期不一致',
   'Booked twice': '重复入账', 'Other exchange rate': '汇率不同', 'In the mailbox, not in the Inbox': '邮箱里有，收件箱里没有', 'Waits for a person': '等人处理', 'Explained': '已说明', 'Agrees': '一致',
   'No entry in the ledger': '账本里没有分录', 'Two entries for one document': '一份文件对应两笔分录', 'Another exchange rate': '使用了另一个汇率', 'Booked on the wrong side': '借贷方向相反', 'Another amount': '金额不同',
@@ -2228,8 +2228,8 @@ export const ZH = {
   'Entry of this system': '本系统的分录', 'Report of the ledger': '账本报表', 'Entries in the ledger on {d1}': '{d1} 的账本分录', 'The ledger has no entry on this day.': '账本在这一天没有分录。',
   'All lines ({n1})': '全部行（{n1}）',
   'The reports of the ledger as they were read, and their reconciliation with the documents. This page changes nothing in them. A report marked for correction is corrected in Wave, exported again and put into the Inbox; it then takes the place of the earlier one.': '已读取的账本报表，以及它们与各项文件的对账。本页面不改动报表。标为需更正的报表在 Wave 中更正后重新导出，放入收件箱，即取代先前的报表。',
-  'The AI assistant reads them, and you see the result on the page Ledger and reports.': '由 AI 助手读取，结果显示在“账本和报表”页面。',
-  'The books of a company on Wave stand on the page Ledger and reports, read-only, with the date of each report.': '使用 Wave 记账的公司，其账本在“账本和报表”页面以只读方式显示，并标明每份报表的日期。',
+  'The AI assistant reads them, and you see the result on the page Ledger and comparison.': '由 AI 助手读取，结果显示在“账本和核对”页面。',
+  'The books of a company on Wave stand on the page Ledger and comparison, read-only, with the date of each report.': '使用 Wave 记账的公司，其账本在“账本和核对”页面以只读方式显示，并标明每份报表的日期。',
   // the CPA area of the next version: papers, letters, entries, review and comparison (step 5)
   'Needed for this year': '本年需要', 'Further paper of this year': '本年的附加底稿', 'Not needed for this year': '本年不需要', 'Every year has this paper.': '每个年度都有这份底稿。', 'Part of the standard set.': '属于标准底稿。',
   'The company is registered for GST/HST.': '公司已登记 GST/HST。', 'HST instalments are required for the next year.': '下一年度需要预缴 HST。', 'The company is not registered for GST/HST.': '公司没有登记 GST/HST。',

@@ -1,4 +1,4 @@
-// The reconciliation of a fiscal year with its ledger, on the page Ledger and reports (TFAI-NVR-002: R-086 to R-092, R-175, R-193;
+// The reconciliation of a fiscal year with its ledger, on the page Ledger and comparison (TFAI-NVR-002: R-086 to R-092, R-175, R-193;
 // next version, step 5): what still has to be confirmed before it, the interim view meanwhile, the report of the differences with
 // both sides of each, and the reason a person gives. K3 compares, keeps each report and decides; the page shows and forwards.
 import { UUID_RE, escapeHtml as e } from './util.js';

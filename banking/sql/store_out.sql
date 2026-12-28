@@ -53,6 +53,7 @@ CREATE FUNCTION public.tfai_tool_leave_confirm(p jsonb) RETURNS jsonb LANGUAGE p
 CREATE FUNCTION public.tfai_tool_cpa_change_get(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$ BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_cpa_change_get_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()); END $fn$;
 CREATE FUNCTION public.tfai_tool_cpa_change(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$ BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_cpa_change_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
 CREATE FUNCTION public.tfai_tool_cpa_change_end(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$ BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_cpa_change_end_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()); END $fn$;
+CREATE FUNCTION public.tfai_tool_work_overview(p jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$ SELECT public.tfai_work_overview_do(public.tfai_ctx_user_id()) $fn$;
 CREATE FUNCTION public.tfai_tool_ai_costs(p jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$ SELECT public.tfai_ai_costs_do(public.tfai_ctx_user_id()) $fn$;
 CREATE FUNCTION public.tfai_tool_ai_key_set(p jsonb) RETURNS jsonb LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$ SELECT public.tfai_ai_key_set_do(public.tfai_ctx_user_id(), p) $fn$;
 CREATE FUNCTION public.tfai_tool_ai_key_end(p jsonb) RETURNS jsonb LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$ SELECT public.tfai_ai_key_end_do(public.tfai_ctx_user_id()) $fn$;
@@ -393,6 +394,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_call_entry_ai(jsonb, jsonb, text),
   public.tfai_ai_call_tool(jsonb, jsonb, text, jsonb),
   public.tfai_ai_step(jsonb, text, jsonb),
+  public.tfai_work_overview_do(bigint),
   public.tfai_ai_costs_do(bigint),
   public.tfai_ai_overview(),
   public.tfai_ai_allowance_set_do(bigint, jsonb),
@@ -421,6 +423,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_tool_cpa_change_get(jsonb),
   public.tfai_tool_cpa_change(jsonb),
   public.tfai_tool_cpa_change_end(jsonb),
+  public.tfai_tool_work_overview(jsonb),
   public.tfai_tool_ai_costs(jsonb),
   public.tfai_tool_ai_key_set(jsonb),
   public.tfai_tool_ai_key_end(jsonb),
@@ -471,6 +474,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_cpa_change_get_do(uuid, bigint),
   public.tfai_cpa_change_do(uuid, bigint, jsonb),
   public.tfai_cpa_change_end_do(uuid, bigint),
+  public.tfai_work_overview_do(bigint),
   public.tfai_ai_costs_do(bigint),
   public.tfai_ai_key_set_do(bigint, jsonb),
   public.tfai_ai_key_end_do(bigint),
@@ -494,6 +498,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_tool_cpa_change_get(jsonb),
   public.tfai_tool_cpa_change(jsonb),
   public.tfai_tool_cpa_change_end(jsonb),
+  public.tfai_tool_work_overview(jsonb),
   public.tfai_tool_ai_costs(jsonb),
   public.tfai_tool_ai_key_set(jsonb),
   public.tfai_tool_ai_key_end(jsonb),
@@ -583,6 +588,8 @@ VALUES ('platform_settings', 'tfai_tool_platform_settings', false, 'DENY_PLATFOR
         'Enter the amount that the AI service billed for a month that is over, to compare it with the recorded cost, by the administrator of the platform in the web app only.'),
        ('ai_call_settle', 'tfai_tool_ai_call_settle', false, 'DENY_AI_CALL_SETTLE', NULL, NULL, false, NULL, false, false, '{call_id,usd}', '{"call_id": {"type": "integer"}}', 'NO', 'ADMINISTRATOR',
         'Settle an AI call that got no clear answer with the amount in the records of the AI service, by the administrator of the platform in the web app only.'),
+       ('work_overview', 'tfai_tool_work_overview', false, 'DENY_WORK_OVERVIEW', NULL, NULL, true, NULL, false, false, '{}', '{}', 'NO', 'ANY',
+        'Every company this person keeps the books of, in the order of the next year-end: missing statements, files and answers that wait, open exceptions and questions, the oldest open year, the next date of the CRA and the AI cost of the month.'),
        ('area_banking', 'tfai_tool_area_banking', true, 'DENY_AREA', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{fiscal_year,period_end}', '{"fiscal_year": {"type": "integer"}}', 'READ', 'ANY',
         'The bank, card and investment accounts of the company with their statements, the days without a statement and the lines that wait for a confirmation; for one fiscal year or all.'),
        ('area_files', 'tfai_tool_area_files', true, 'DENY_AREA', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{area,fiscal_year,period_end}', '{"fiscal_year": {"type": "integer"}}', 'READ', 'ANY',

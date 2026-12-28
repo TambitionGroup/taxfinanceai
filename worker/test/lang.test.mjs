@@ -125,7 +125,7 @@ test('every label and every refusal of the Invoices page has its Chinese', () =>
   }
 });
 
-test('every label of the page Ledger and reports has its Chinese', () => {
+test('every label of the page Ledger and comparison has its Chinese', () => {
   const t = makeTranslator(ZH);
   assert.deepEqual([...ledgerLabels(), ...recLabels()].filter((x) => t(x) === null), []);
 });

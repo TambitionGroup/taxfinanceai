@@ -81,7 +81,7 @@ export function findingsHtml(ctx, f) {
   if (!f) return '';
   const items = f.items ?? [];
   const c = { ...ctx, currency: 'CAD' };
-  return `<section class="panel"><h2 id="findings">Findings on the filed year</h2><p>What the documents show and the filed return does not hold. The filed figures stay as they are; the CPA decides whether an amended return is needed.</p><p><span>Reconciled ${e(when(f.run_at))}.</span>${f.current ? '' : ' <span>Something changed after that.</span>'} <a href="${ctx.at}/ledger#reconcile"><span>Ledger and reports</span></a></p>`
+  return `<section class="panel"><h2 id="findings">Findings on the filed year</h2><p>What the documents show and the filed return does not hold. The filed figures stay as they are; the CPA decides whether an amended return is needed.</p><p><span>Reconciled ${e(when(f.run_at))}.</span>${f.current ? '' : ' <span>Something changed after that.</span>'} <a href="${ctx.at}/ledger#reconcile"><span>Ledger and comparison</span></a></p>`
     + `${items.length ? `<table class="wide"><tr><th>About</th><th>In the documents</th><th>In the ledger</th><th class="num">Difference</th><th>Reason</th></tr>${items.slice(0, 100).map((x) => itemHtml(c, x, false)).join('')}</table>${items.length > 100 ? `<p>Lines 1 to 100 of ${items.length}</p>` : ''}` : '<p>Nothing was found.</p>'}</section>`;
 }
 

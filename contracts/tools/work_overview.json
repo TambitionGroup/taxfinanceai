@@ -1,0 +1,10 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:work_overview",
+ "title": "work_overview",
+ "description": "Every company this person keeps the books of, in the order of the next year-end: missing statements, files and answers that wait, open exceptions and questions, the oldest open year, the next date of the CRA and the AI cost of the month.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {},
+ "additionalProperties": false
+}
