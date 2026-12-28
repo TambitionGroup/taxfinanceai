@@ -406,10 +406,13 @@ def test_the_invoices_without_a_question_are_accepted_from_one_list(rw):
     unseen = buy(w, "Synthetic Supplier G", "60.00", "2025-07-06", confirm=False, number="L-6", **kw)
     twin = bought(w, "Synthetic Supplier A", "10.00", "2025-07-01", number="L-1", **kw)
     assert twin[2]["result"] == "QUESTION"
+    # in order for the AI, but with a doubt about one field: a person has to look at it (review round 1)
+    doubt = bought(w, "Synthetic Supplier H", "70.00", "2025-07-07", points=[{"field": "document_number", "reason": "The last digit is hard to read"}], number="L-7", **kw)
+    assert doubt[2]["result"] == "OK" and next(x["question"] for x in page(w)["rows"] if x["source_id"] == doubt[0]) is True
     r = page(w, filter="CLEAR")
     shown = [x["source_id"] for x in r["clear"]]
     assert {b[0], d[0], e[0]} <= set(shown) <= {a[0], b[0], d[0], e[0]} and r["clear_more"] is False and r["filter"] == "CLEAR"
-    assert not {asked[0], unseen[0], twin[0]} & set(shown)
+    assert not {asked[0], unseen[0], twin[0], doubt[0]} & set(shown)
     row = next(x for x in r["clear"] if x["source_id"] == b[0])
     assert (row["record_id"], row["party"], row["number"], row["total"], row["issue"]) == (b[1], "Synthetic Supplier B", "L-2", "20.00", "2025-07-02") and row["copy_file_id"]
     ids = lambda *xs: [{"source_id": x[0], "record_id": x[1]} for x in xs]  # noqa: E731
@@ -422,6 +425,8 @@ def test_the_invoices_without_a_question_are_accepted_from_one_list(rw):
     assert (r["code"], r["field"]) == ("E-INPUT", "mark")
     assert many(call=inst.call, invoices=ids(b))["ok"] is False and many(source_id=b[0], in_list=True)["code"] == "E-PARAM-UNKNOWN"
     assert numbers(w) == [] and page(w, filter="CLEAR")["clear"]
+    r = many(invoices=ids(doubt))
+    assert (r["outcome"], r["accepted"], [x["code"] for x in r["left"]], state(w, doubt[0])) == ("UNCHANGED", 0, ["E-INVOICE-REASON"], "WAITING")
     # one was decided meanwhile, one has a question, one was read as something else: they are left and named, the others count
     press(w, d[0], "REJECTED", note="Not ours")
     r = many(invoices=ids(b, d, asked, (e[0], b[1])))
