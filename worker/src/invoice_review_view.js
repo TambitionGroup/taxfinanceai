@@ -4,8 +4,9 @@
 // shows and forwards.
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, when, words } from './look.js';
-import { PROBLEM, SIDE, data, field, get, hidden, invoiceRefusal, select, text } from './invoice_view.js';
+import { PROBLEM, SIDE, data, field, get, hidden, invoiceRefusal, minor, select, text } from './invoice_view.js';
 import { KIND_TEXT } from './inbox_view.js';
+import { CAR, HOME } from './costs_view.js';
 import { REASONS, reasonOf, reasonSelect } from './reason_view.js';
 import { driveLink } from './review_view.js';
 import { rateText } from './rates_view.js';
@@ -16,7 +17,8 @@ export const REVIEW_CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted', REJECTED
 // an acceptance that was given before the review of the invoices was introduced: where it came from
 export const CARRIED = { MARK: 'Accepted before the review was introduced', INBOX: 'Accepted in the Inbox before the review was introduced', YEAR: 'Accepted with the closing of the fiscal year, before the review was introduced' };
 const AI = { OK: 'In order', QUESTION: 'Question', NOT_INVOICE: 'Not an invoice', REJECT: 'Reject' };
-const FINDING = { NO_YEAR: 'No fiscal year of the company holds its date', WRONG_YEAR: 'It lies in the folder of another fiscal year', INCOMPLETE: 'A value is missing or not right', OTHER_READING: 'This file was read more than once; compare the values with the original, only this reading will count', NO_AI_REVIEW: 'The AI has not reviewed it', AI_REJECTED: 'The AI would not accept it' };
+const FINDING = { NO_YEAR: 'No fiscal year of the company holds its date', WRONG_YEAR: 'It lies in the folder of another fiscal year', INCOMPLETE: 'A value is missing or not right', OTHER_READING: 'This file was read more than once; compare the values with the original, only this reading will count', NO_AI_REVIEW: 'The AI has not reviewed it', AI_REJECTED: 'The AI would not accept it',
+  COST_ENTERED: 'It was entered as a cost that no person has reviewed', COST_DIFFERS: 'It was entered as a cost with another amount, another part of the company or two payers', COST_AS_INCOME: 'It was entered as a cost and would now count as income' };
 const FIELD = { party: 'Supplier or customer', document_number: 'Number', issue_date: 'Date', due_date: 'Due date', currency: 'Currency', subtotal: 'Amount before tax', tax_amount: 'GST/HST', other_tax_amount: 'Other tax', tip_amount: 'Tip', total: 'Total',
   supplier_gst_hst_number: 'GST/HST number of the supplier', buyer: 'Made out to', description: 'Description', account: 'Account', side: 'Kind', cost: 'Whose cost', result: 'Result' };
 const COST = { COMPANY: 'A cost of the company', PERSONAL: 'A private cost', MIXED: 'Partly a cost of the company' };
@@ -24,7 +26,7 @@ const OTHER = { ...Object.fromEntries(['BANKING', 'INVESTMENT', 'LEDGER_REPORT',
 // the field that a check speaks about
 const AT = { BAD_ARITHMETIC: 'total', WRONG_RATE: 'tax_amount', NO_TAX_STATEMENT: 'tax_amount', NO_TAX_CHARGED: 'tax_amount', TAX_NOT_REGISTERED: 'tax_amount', NO_SUPPLIER_NUMBER: 'supplier_gst_hst_number', SUPPLIER_NOT_REGISTERED: 'supplier_gst_hst_number',
   CHECK_REGISTRY: 'supplier_gst_hst_number', WRONG_OWN_NUMBER: 'supplier_gst_hst_number', NO_OWN_NUMBER: 'supplier_gst_hst_number', OTHER_BUYER: 'buyer', NO_BUYER: 'buyer', NO_YEAR: 'issue_date', WRONG_YEAR: 'issue_date', RATE_MISSING: 'currency', RATE_FETCHING: 'currency',
-  WRONG_FOLDER: 'side', DUPLICATE: 'document_number', NO_DESCRIPTION: 'description', NO_TERMS: 'due_date', ASSET_OR_EXPENSE: 'account' };
+  WRONG_FOLDER: 'side', COST_AS_INCOME: 'side', DUPLICATE: 'document_number', NO_DESCRIPTION: 'description', NO_TERMS: 'due_date', ASSET_OR_EXPENSE: 'account' };
 const CODES = { 'E-INVOICE-CHECK': 'a check does not pass; correct the marked fields', 'E-INVOICE-REASON': 'write the reason why it is accepted as it is', 'E-REASON-MISSING': 'choose the reason of the change', 'E-NUMBER-TAKEN': 'the number printed on it belongs to the series and is given already; decide whether it gets the next number',
   'E-SERIES-USED': 'numbers with this beginning were given already, so it stays', 'E-SERIES-SAME': 'the two beginnings must differ, also when capital and small letters are not told apart', 'E-CONFIRM-PERSON': 'only the owner or the CPA decides on an invoice, in the web application',
   'E-VALUE-UNCONFIRMED': 'a value was rejected on the page Confirmation; enter the right one', 'E-CURRENCY': 'this currency is not known', 'E-INPUT-DATE': 'this day is not right', 'E-INPUT-AMOUNT': 'this amount is not right', 'E-FIELD-RULE': 'this entry has not the right form', 'E-NOT-FOUND': 'this invoice was read again or is no longer there' };
@@ -52,10 +54,12 @@ const HINT = (k) => (/_date$/.test(k) ? 'Year, month and day, for example 2026-0
 
 const findingText = (f) => FINDING[f.code] ?? PROBLEM[f.code] ?? words(f.code);
 // what the checks and the AI say about the fields of one invoice: by field, and what belongs to none
-function remarks(d) {
+function remarks(d, refusal) {
   const by = new Map();
   const add = (k, html) => by.set(k, [...(by.get(k) ?? []), html]);
-  for (const f of (d.findings ?? []).filter((x) => !x.accepted && x.code !== 'NO_AI_REVIEW' && x.code !== 'AI_REJECTED')) {
+  // what only the press can know comes with its refusal
+  const pressed = (refusal?.items ?? []).filter((x) => x?.code in FINDING && !(d.findings ?? []).some((f) => f.code === x.code)).map((x) => ({ ...x, weight: 'REASON' }));
+  for (const f of [...(d.findings ?? []), ...pressed].filter((x) => !x.accepted && x.code !== 'NO_AI_REVIEW' && x.code !== 'AI_REJECTED')) {
     const detail = f.code === 'INCOMPLETE' ? (f.field ? `: <span>${e(labelOf(f.field))}</span>` : '') : f.detail ? `: ${data(f.detail)}` : '';
     const twin = f.twin ? `: <a href="?id=${e(f.twin.source_id)}">${data([f.twin.party, f.twin.number, f.twin.issue, f.twin.total, f.twin.currency].filter(Boolean).join(' '))}</a>` : '';
     const key = f.code === 'INCOMPLETE' && f.field ? (f.field === 'supplier' || f.field === 'customer' ? 'party' : f.field) : AT[f.code] ?? '';
@@ -64,7 +68,19 @@ function remarks(d) {
   if (d.difference) add('total', `<span class="msg"><span>Total by the parts</span>: ${[d.difference.total !== undefined ? `<span>difference</span> ${data(d.difference.total)}` : '', d.difference.lines !== undefined ? `<span>difference of the lines</span> ${data(d.difference.lines)}` : ''].filter(Boolean).join(', ')}</span>`);
   const ai = (d.reviews ?? []).find((w) => w.actor === 'AI' && w.current);
   for (const p of ai?.points ?? []) add(p.field === 'supplier' || p.field === 'customer' ? 'party' : FIELD[p.field] || LINE.test(p.field) ? p.field : '', `<span class="msg"><strong>AI</strong>: ${data(p.reason)}</span>`);
+  if (ai?.private_cost && keeps(d)) add('cost', '<span class="msg note"><strong>AI</strong>: <span>It may be a private cost.</span> <span>The part of the company was reviewed with the cost and stays, unless you choose otherwise.</span></span>');
   return { by, ai };
+}
+
+// a person reviewed the cost that was entered with this document and gave the company a part of it: the mark "private" of the AI does not choose against that
+const keeps = (d) => d.entered_cost?.state === 'ACCEPTED' && Number(d.entered_cost.share) > 0;
+
+// the same document entered before as a cost of the home or the vehicle: what the invoice takes over
+function enteredHtml(d) {
+  const c = d.entered_cost;
+  if (!c || d.state === 'ACCEPTED') return '';
+  const one = (i) => `<li><span>${e(HOME[i.use] ?? CAR[i.use] ?? words(i.use))}</span>: ${data(i.party)}, <span translate="no">${minor(i.total)} CAD</span>, <span>part of the company</span> <span translate="no">${e(i.share)} %</span>, <span>paid by</span> ${i.paid_by ? data(i.paid_by) : `<span>${i.payer === 'OWNER' ? 'the owner' : 'the company'}</span>`}</li>`;
+  return `<div class="notice${c.state === 'ACCEPTED' ? '' : ' warn'}"><p><span>This document was entered as a cost.</span> <span>${c.state === 'ACCEPTED' ? 'With your acceptance the invoice takes over its kind, the part of the company and who paid.' : 'No person has reviewed this cost, so the invoice takes nothing over from it.'}</span></p><ul>${(c.items ?? []).map(one).join('')}</ul></div>`;
 }
 
 function historyHtml(d) {
@@ -77,7 +93,7 @@ function historyHtml(d) {
 
 // d: the invoice in hand; ctx: { csrf, cid, q, y, accounts }; typed: what the last form held, after a refusal; r: that refusal
 function invoiceHtml(d, ctx, typed, refusal) {
-  const { by, ai } = remarks(d);
+  const { by, ai } = remarks(d, refusal);
   const head = `${hidden('csrf', ctx.csrf)}${hidden('company_id', ctx.cid)}${hidden('source_id', d.source_id)}${ctx.q.filter ? hidden('filter', 'question') : ''}${yearFields(ctx.y)}`;
   const v = { ...d.values };
   v.party = v[d.side === 'INCOME' ? 'customer' : 'supplier'] ?? v.supplier ?? v.customer;
@@ -89,7 +105,7 @@ function invoiceHtml(d, ctx, typed, refusal) {
   const lines = Object.keys(v).filter((k) => LINE.test(k)).sort((a, b) => a.split('.')[1] - b.split('.')[1] || (a < b ? 1 : -1));
   const accounts = ctx.accounts ?? [];
   const account = typed?.get('account') ?? last?.account ?? ai?.account ?? '';
-  const cost = typed?.get('cost') || (ai?.private_cost && !last && d.cost !== 'MIXED' ? 'PERSONAL' : d.cost || 'COMPANY');
+  const cost = typed?.get('cost') || (ai?.private_cost && !last && !keeps(d) && d.cost !== 'MIXED' ? 'PERSONAL' : d.cost || 'COMPANY');
   const side = typed?.get('side') ?? d.side;
   const choose = (k, map, chosen) => Object.entries(map).map(([id, t]) => `<option value="${e(id)}"${id === chosen ? ' selected' : ''}>${e(t)}</option>`).join('');
   const more = [mark('side', select('side', FIELD.side, choose('side', SIDE, side))),
@@ -115,7 +131,7 @@ function invoiceHtml(d, ctx, typed, refusal) {
   // the control Correct leads to the first field that needs a look
   const body = accept.replace(new RegExp(`for="(i\\d+)"([^]*?)id="\\1" name="v_${first}"`), 'for="correct"$2id="correct" name="v_' + first + '"');
   return `<div class="review"><div class="document">${original}</div><div><p><span class="state ${REVIEW_CLASS[d.state]}">${REVIEW_STATE[d.state] ?? e(words(d.state))}</span> ${given ? `<strong translate="no">${e(given)}</strong> ` : ''}${said}</p><p>${data(d.name ?? '')}</p>`
-    + `${d.changed ? `<p class="notice warn"><span>Another person changed your decision</span>: ${data(d.changed.by ?? '')}, ${e(when(d.changed.at))}</p>` : ''}${CARRIED[d.carried?.from] ? `<p><span>${CARRIED[d.carried.from]}</span>: ${data(d.carried.by ?? '')}, ${e(when(d.carried.at))}</p>` : ''}${d.note && decided ? `<p>${data(d.note)}</p>` : ''}${general ? `<p>${general}</p>` : ''}`
+    + `${d.changed ? `<p class="notice warn"><span>Another person changed your decision</span>: ${data(d.changed.by ?? '')}, ${e(when(d.changed.at))}</p>` : ''}${CARRIED[d.carried?.from] ? `<p><span>${CARRIED[d.carried.from]}</span>: ${data(d.carried.by ?? '')}, ${e(when(d.carried.at))}</p>` : ''}${d.note && decided ? `<p>${data(d.note)}</p>` : ''}${general ? `<p>${general}</p>` : ''}${enteredHtml(d)}`
     + `${d.locked ? '<p class="notice warn">The fiscal year is closed and takes no change.</p>' : `${body}${reject}`}${historyHtml(d)}</div></div>`;
 }
 

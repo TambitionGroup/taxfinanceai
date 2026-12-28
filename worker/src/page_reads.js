@@ -10,6 +10,7 @@ import { importQuery } from './import_view.js';
 import { bookkeepingRead } from './bookkeeping_view.js';
 import { filesQuery } from './files_view.js';
 import { ledgerQuery } from './ledger_view.js';
+import { recQuery } from './rec_view.js';
 import { registerQuery } from './register_view.js';
 import { checkQuery } from './check_view.js';
 import { tasksReads } from './task_view.js';
@@ -19,7 +20,8 @@ const R = (name, tool, input = {}, year = '', ref = null) => ({ name, tool, inpu
 const WAITING = [R('conf', 'extraction_get', { review: 'NEEDS_CONFIRMATION' }), R('exc', 'exception_list', { status: 'OPEN' }), R('dec', 'decision_list'), R('todo', 'todo_list')];
 const INTAKE = R('intake', 'intake_status');
 const exceptions = () => [R('disp', 'exception_list', { status: 'DISPOSITIONED' }), R('worklist', 'worklist')];
-const cpa = (url) => [R('papers', 'workpaper_list'), R('tax', 'tax_worksheets', {}, 'FY'), R('outputs', 'output_list', {}, 'FY'), R('check', 'check_list', checkQuery('cra', url), 'FY'), R('lock', 'year_lock_list', {}, 'FY')];
+const cpa = (url) => [R('papers', 'workpaper_list'), R('tax', 'tax_worksheets', {}, 'FY'), R('outputs', 'output_list', {}, 'FY'), R('check', 'check_list', checkQuery('cra', url), 'FY'), R('lock', 'year_lock_list', {}, 'FY'),
+  R('set', 'paper_list', {}, 'FY'), R('compare', 'tax_compare', {}, 'FY'), R('review', 'year_review', {}, 'FY')];
 
 const OF = {
   home: (url) => [R('settings', 'settings_get'), R('proposals', 'proposal_list', { status: 'PENDING_APPROVAL' }), INTAKE, R('worklist', 'worklist', {}, 'FY'), R('payroll', 'payroll_status', {}, 'PAY'),
@@ -35,7 +37,7 @@ const OF = {
   reset: () => [R('reset', 'reset_status')],
   inbox: (url) => [INTAKE, R('files', 'inbox_list', filesQuery(url), 'FOLDER')],
   processed: (url) => [R('files', 'processed_list', filesQuery(url), 'FOLDER')],
-  ledger: (url) => [R('papers', 'ledger_papers', ledgerQuery(url), 'FY'), R('check', 'check_list', checkQuery('ledger', url), 'FY')],
+  ledger: (url) => { const q = ledgerQuery(url); return [R('papers', 'ledger_papers', q, 'FY'), ...(q.content ? [R('rec', 'reconcile_list', recQuery(url), 'FY')] : [])]; },
   confirm: exceptions,
   exceptions,
   record: (url, id) => [R('record', 'extraction_get', { record_id: id })],

@@ -56,6 +56,12 @@ test('deadlines, payroll steps and invoice questions wait on Home too (WP-11, FU
   assert.equal(matters(d)[3].title, '4 questions about invoices are open');
   const html = page({ ...d, deadlines: [due(5), { rule: 'REMITTANCE', from: '2026-11-01', to: '2026-11-30', due: '2026-12-15', days: -9 }] }, 'due');
   assert.ok(html.includes('T2 return') && html.includes('Payroll remittance to the CRA') && html.includes('9 days late') && html.includes(`/app/c/${C.company_id}/calendar`));
+  // R-133 (18.3): an instalment of the HST has its amount and what it rests on; without a record of the year before there is no amount, and the page says so
+  const hst = (more) => page({ ...d, deadlines: [{ rule: 'GST-INSTALMENT', from: '2026-01-01', to: '2026-03-31', state: 'OPEN', due: '2026-04-30', days: 20, ...more }] }, 'due');
+  const said = hst({ amount: 100003, paid: 50000, basis: 'FILED', basis_to: '2025-12-31' });
+  assert.ok(said.includes('<strong>1,000.03</strong>') && said.includes('(500.00 paid)') && said.includes('due 2026-04-30') && said.includes('net tax of the reporting period to 2025-12-31, as filed.'));
+  assert.ok(hst({ no_amount: 'FIRST_YEAR' }).includes('The records give no amount.') && !hst({ no_amount: 'FIRST_YEAR' }).includes('<strong>0'));
+  for (const basis of ['FILED', 'ASSESSED', 'DRAFT']) assert.deepEqual(untranslated(hst({ amount: 100003, paid: 1, basis, basis_to: '2025-12-31' })), untranslated(hst({})), basis);
   assert.ok(page(d, 'payroll').includes('E1 &lt;b&gt;') && page(d, 'payroll').includes(`/app/c/${C.company_id}/payroll/p`));
   assert.match(page(d, 'invoices'), /invoices\?side=EXPENSE&amp;year=2025#problems/);
 });

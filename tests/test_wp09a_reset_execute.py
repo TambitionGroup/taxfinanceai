@@ -381,6 +381,14 @@ SHAPES = {
     # TFAI-DEC-NEXT-003: the review of the invoices
     "tfai_invoice_review": {"actor": "AI", "result": "OK", "points": Jsonb([]), "findings": Jsonb([]), "change": Jsonb({}), "number": None},
     "tfai_invoice_series": {"prefix": "Syn"},
+    # TFAI-DEC-NEXT-004: the reconciliation of a year
+    "tfai_rec_run": {"fiscal_year": 2026, "result": Jsonb({})},
+    "tfai_rec_answer": {"item_key": "BALANCE:synthetic", "item_sha": "0" * 24, "kind": "EXPLAIN", "reason_code": "NO_DOCUMENT", "reason": "synthetic", "adjustment_id": None},
+    # TFAI-DEC-NEXT-004: the CPA papers and the T2 draft
+    "tfai_paper_event": {"actor": "PERSON", "kind": "PAPER", "code": "PAPER_LOANS", "state": "NEEDED", "title": None, "accounts": None, "question": None, "reason": "synthetic", "fact": None, "facts_sha256": None},
+    "tfai_cpa_firm": {"version_no": 1, "firm": "Synthetic CPA", "cpa_name": None, "address": None, "phone": None, "email": None},
+    "tfai_letter_text": {"code": "T2_FILING", "version_no": 1, "body": None},
+    "tfai_tax_reason": {"form": "T2", "code": "360", "reason": None, "output_id": None, "stated_minor": 1, "calculated_minor": 2},
     "tfai_wave_report": {"record_id": None, "medium": "PDF", "kind": "GL_DETAIL", "basis": "ACCRUAL", "state": "STOPPED", "checks": Jsonb([]), "data": Jsonb({}), "content_sha256": None, "report_id": None, "changes": Jsonb({}), "confirmed_by_id": None, "confirmed_at": None},
     "tfai_early_row": {"answer": "YEAR"},
     "tfai_line_note": {"version_no": 1, "note": "synthetic", "source_id": None},
@@ -569,7 +577,8 @@ SHAPES = {
                                  "note": "", "set_at": "2031-01-02T00:00:00Z"},
     # WP-06 E (FU-18)
     "tfai_cpa_adjustment": {"locator": "aje_1", "kind": "TAX_ONLY", "entry_date": "2031-01-02", "currency": "CAD",
-                            "lines": None, "amount_minor": 1, "description": "Synthetic adjustment",
+                            "lines": None, "amount_minor": 1, "description": "Synthetic adjustment", "reference": None,
+                            "record_id": "00000000-0000-4000-8000-000000000003", "source_id": "00000000-0000-4000-8000-000000000004",
                             "value_ids": ["00000000-0000-4000-8000-000000000001"], "change_request_id": None,
                             "workpaper_id": "00000000-0000-4000-8000-000000000002", "created_by_id": 1,
                             "created_at": "2031-01-02T00:00:00Z"},

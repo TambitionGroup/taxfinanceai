@@ -20,6 +20,7 @@ import { backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPag
 import { answeredHtml, titleHtml, todoPost, todosHtml } from './todo_view.js';
 import { checkHtml, checkPost } from './check_view.js';
 import { ledgerHtml, ledgerPost } from './ledger_view.js';
+import { recQuery } from './rec_view.js';
 import { clientsHtml, clientsPost } from './client_view.js';
 import { forClient, forRights } from './role_view.js';
 import { marksHtml, marksQuery } from './mark_view.js';
@@ -37,7 +38,9 @@ import { importHtml, importPost } from './import_view.js';
 import { noticePost, noticesHtml } from './notice_view.js';
 import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
+import { setPost } from './cpa_papers_view.js';
 import { cpaPost } from './cpa_view.js';
+import { yearPost } from './cpa_year_view.js';
 import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
 import { calendarHtml, calendarPost } from './calendar_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
@@ -446,7 +449,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return viewed('Inbox', inboxPage(st, got('files'), csrf, cid, filesQuery(url), { client: ctx.client, y, all: a.all, years: a.years }));
     }
     if (name === 'processed') return viewed('Processed', processedPage(got('files'), csrf, cid, filesQuery(url), { y, all: a.all }));
-    if (name === 'ledger') return viewed('Ledger Reports', ledgerHtml(got('papers'), got('check'), csrf, cid, { y, owner }));
+    if (name === 'ledger') return viewed('Ledger and reports', ledgerHtml(got('papers'), got('rec'), csrf, cid, { y, client: ctx.client, asked: recQuery(url) }));
     // WP-03 (FU-11 item 0): Confirmation, Worklist and exceptions, Trace
     // R-031: one page for what needs an answer: the readings, the to-dos and the open exceptions. The former address of the
     // Worklist shows the same page, so that links, notifications and the return after a to-do stay where they are.
@@ -501,7 +504,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'registers') return viewed('Registers', registersHtml(got('registers'), csrf, cid, registerQuery(url).q, note.typed ?? null, y));  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
     if (name === 'tasks') return viewed('AI tasks', tasksHtml({ ...await tasksRead(url, cid, a.call), steps: got('steps') }, csrf, cid, co.legal_name));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
     if (name === 'cpa' || name === 'workpapers') {  // the CPA area; its old second address still works
-      return viewed('CPA area', papersHtml({ tax: got('tax'), out: got('outputs'), check: got('check'), lock: got('lock') }, workpapersHtml(got('papers'), cid).body, csrf, cid, { owner, y }));
+      return viewed('CPA area', papersHtml({ tax: got('tax'), out: got('outputs'), check: got('check'), lock: got('lock'), set: got('set'), compare: got('compare'), review: got('review') }, workpapersHtml(got('papers'), cid).body, csrf, cid, { owner, y, typed: note.typed, refusal: note.refusal }));
     }
     if (name === 'wp') return viewed('Working paper', workpaperHtml(got('paper'), cid));
     return viewed('Trace', traceHtml(got('trace'), cid, csrf));
@@ -684,7 +687,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return r.ok ? done(at('inbox'), 'The automation agent is connected to this company.')
         : refused(at('inbox'), `Not connected: ${intakeRefusal(r)}.`);
     }
-    // Owner order of 2026-12-25: the forms of the pages Inbox, Worklist, Ledger Reports and Working papers, and the four checks
+    // Owner order of 2026-12-25: the forms of the pages Inbox, Worklist, Ledger and reports and Working papers, and the four checks
     const file = path.match(/^\/app\/inbox\/([a-z]+)$/);
     if (file) {
       const r = await inboxPost(file[1], form, cid, { call });
@@ -802,11 +805,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = await registerPost(reg[1], form, cid, { call });
       if (r) return show(at('registers'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409, typed: r.typed }) }, new URL(r.view, origin));
     }
-    // WP-16: the two orders of the CPA page; K3 decides
+    // WP-16: the forms of the CPA area; K3 decides
     const cpa = path.match(/^\/app\/cpa\/([a-z]+)$/);
     if (cpa) {
-      const r = await cpaPost(cpa[1], form, cid, { call });
-      if (r) return show(at('cpa'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+      const r = await cpaPost(cpa[1], form, cid, { call }) ?? await setPost(cpa[1], form, cid, { call }) ?? await yearPost(cpa[1], form, cid, { call });
+      if (r) return show(at('cpa'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }), typed: r.typed, refusal: r.refusal }, new URL(r.view, origin));
     }
     // WP-07: one form of the page AI tasks; K3 decides
     const work = path.match(/^\/app\/tasks\/([a-z]+)$/);

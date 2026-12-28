@@ -14,7 +14,9 @@
  *   notes    append lines to a Google Doc: the temporary requirements, and the event log of a year. Every line starts with
  *            its number; a line whose number the document already holds is not appended again (a lost answer).
  *   output   build one report from K3's specification as XLSX, PDF or CSV, add up the control totals again, write the files,
- *            read back their checksums, then move the files of the earlier version to 90-Archive.
+ *            read back their checksums, then move the files of the earlier version to 90-Archive. The papers for the CPA
+ *            (step 5 of the next version) have two layouts of their own: PAPER, a leadsheet with empty places for the
+ *            initials, and LETTER, a letter of the firm. Their pages are broken here, and each one says that it is a draft.
  *   ZIP      (WP-16, FU-78) an output of the kind ZIP names files by their Drive id. Each one is read, compared with its
  *            recorded SHA-256 and put in unchanged; one that differs or is gone stops the whole ZIP.
  *
@@ -39,7 +41,7 @@
  */
 
 var TFAI_DK = {
-  VERSION: 'k4-desk-6',
+  VERSION: 'k4-desk-7',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -53,9 +55,11 @@ var TFAI_DK = {
   MAILS: 30,                  // the last reminders sent are remembered, so that a lost answer sends none twice
   META: 'id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties',
   MAIL_PAGES: 10,             // pages of 500 messages read of a label
+  INITIALS: ['Prepared by: ____________  Date: ____________', 'Reviewed by: ____________  Date: ____________'],
+  NARROW: 5,                  // a paper with at most so many columns is printed upright
   MAIL_SMALL: 30000,          // a picture inside the text below this size is a logo or a signature
   // cell styles of the workbook (dkStyles_)
-  S: { TEXT: 0, HEAD: 1, MONEY: 2, DATE: 3, INT: 4, SUM_MONEY: 5, SUM_INT: 6, TITLE: 7, DECIMAL: 8 },
+  S: { TEXT: 0, HEAD: 1, MONEY: 2, DATE: 3, INT: 4, SUM_MONEY: 5, SUM_INT: 6, TITLE: 7, DECIMAL: 8, SUM_DATE: 9, WRAP: 10, WRAP_HEAD: 11 },
 };
 
 /** The open desk work of this run. run: a context with url, cred, budget and start. Never throws. */
@@ -568,11 +572,12 @@ function dkTotals_(spec) {
 // The sheets as printed: the ordered ones, then where the figures come from (not on a form to fill in)
 function dkSheets_(spec, totals) {
   var sheets = spec.sheets.map(function (sh, s) {
-    return { name: sh.name, columns: sh.columns, rows: sh.rows, totals: totals.filter(function (t) { return t.sheet === s; }) };
+    return { name: sh.name, columns: sh.columns, rows: sh.rows, text: sh.text === true, page: sh.page === true, marks: sh.marks || [],
+             totals: totals.filter(function (t) { return t.sheet === s; }) };
   });
-  if (spec.layout === 'FORM') return sheets;
+  if (spec.layout === 'FORM' || spec.layout === 'LETTER') return sheets;
   var text = function (t) { return { title: t, type: 'TEXT' }; };
-  sheets.push({ name: spec.layout === 'SLIP' ? 'How it was calculated' : 'Trace', columns: [text('Figure'), text('Sources'), text('Rule')], totals: [],
+  sheets.push({ name: spec.layout === 'SLIP' ? 'How it was calculated' : 'Trace', columns: [text('Figure'), text('Sources'), text('Rule')], totals: [], marks: [], page: true,
                 rows: spec.trace.map(function (t) { return [t.figure, t.sources, t.rule]; }) });
   return sheets;
 }
@@ -609,13 +614,16 @@ function dkSheetXml_(spec, sh, name) {
   var S = TFAI_DK.S;
   var rows = [];
   var line = function (cells) { rows.push('<row r="' + (rows.length + 1) + '">' + cells(rows.length + 1) + '</row>'); };
+  var bold = { TEXT: S.HEAD, MONEY: S.SUM_MONEY, INT: S.SUM_INT, DATE: S.SUM_DATE, DECIMAL: S.HEAD };
   line(function (n) { return dkCell_(0, n, 'TEXT', spec.title, S.TITLE); });
-  spec.lines.concat([name], spec.notes).forEach(function (t) { line(function (n) { return dkCell_(0, n, 'TEXT', t, S.TEXT); }); });
+  spec.lines.concat([name], spec.draft ? [spec.draft].concat(TFAI_DK.INITIALS) : [], spec.notes)
+    .forEach(function (t) { line(function (n) { return dkCell_(0, n, 'TEXT', t, S.TEXT); }); });
   line(function () { return ''; });
-  line(function (n) { return sh.columns.map(function (c, k) { return dkCell_(k, n, 'TEXT', c.title, S.HEAD); }).join(''); });
+  if (!sh.text) line(function (n) { return sh.columns.map(function (c, k) { return dkCell_(k, n, 'TEXT', c.title, S.HEAD); }).join(''); });
   var first = rows.length + 1;
-  sh.rows.forEach(function (r) {
-    line(function (n) { return sh.columns.map(function (c, k) { return dkCell_(k, n, c.type, r[k], S[c.type]); }).join(''); });
+  sh.rows.forEach(function (r, i) {
+    var style = sh.text ? { TEXT: sh.marks[i] ? S.WRAP_HEAD : S.WRAP } : sh.marks[i] ? bold : S;
+    line(function (n) { return sh.columns.map(function (c, k) { return dkCell_(k, n, c.type, r[k], style[c.type]); }).join(''); });
   });
   if (sh.totals.length) {
     line(function (n) {
@@ -630,7 +638,7 @@ function dkSheetXml_(spec, sh, name) {
   }
   var cols = sh.columns.map(function (c, k) {
     var w = sh.rows.reduce(function (m, r) { return Math.max(m, r[k] === null ? 0 : String(r[k]).length); }, c.title.length);
-    return '<col min="' + (k + 1) + '" max="' + (k + 1) + '" width="' + Math.min(Math.max(w + 3, 12), 60) + '" customWidth="1"/>';
+    return '<col min="' + (k + 1) + '" max="' + (k + 1) + '" width="' + (sh.text ? 110 : Math.min(Math.max(w + 3, 12), 60)) + '" customWidth="1"/>';
   }).join('');
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
@@ -638,13 +646,15 @@ function dkSheetXml_(spec, sh, name) {
     + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="' + (first - 1) + '" topLeftCell="A' + first
     + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
     + '<cols>' + cols + '</cols><sheetData>' + rows.join('') + '</sheetData>'
-    + '<pageSetup orientation="landscape" fitToHeight="0"/></worksheet>';
+    + '<pageSetup orientation="' + (spec.draft && sh.columns.length <= TFAI_DK.NARROW ? 'portrait' : 'landscape') + '" fitToHeight="0"/>'
+    + (spec.draft ? '<headerFooter><oddFooter>' + dkXml_('&L' + spec.draft.replace(/&/g, '&&') + '&RPage &P of &N') + '</oddFooter></headerFooter>' : '')
+    + '</worksheet>';
 }
 
 function dkStyles_() {
-  var xf = function (num, font) {
+  var xf = function (num, font, wrap) {
     return '<xf numFmtId="' + num + '" fontId="' + font + '" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"'
-      + (num === 164 ? ' applyAlignment="1"><alignment horizontal="left"/></xf>' : '/>');
+      + (num === 164 ? ' applyAlignment="1"><alignment horizontal="left"/></xf>' : wrap ? ' applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' : '/>');
   };
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
@@ -654,7 +664,7 @@ function dkStyles_() {
     + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
     + '<borders count="1"><border/></borders>'
     + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    + '<cellXfs count="9">' + xf(0, 0) + xf(0, 1) + xf(4, 0) + xf(164, 0) + xf(1, 0) + xf(4, 1) + xf(1, 1) + xf(0, 2) + xf(0, 0)
+    + '<cellXfs count="12">' + xf(0, 0) + xf(0, 1) + xf(4, 0) + xf(164, 0) + xf(1, 0) + xf(4, 1) + xf(1, 1) + xf(0, 2) + xf(0, 0) + xf(164, 1) + xf(0, 0, true) + xf(0, 1, true)
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 }
 
@@ -688,12 +698,16 @@ function dkXlsx_(spec, totals, name) {
 }
 
 // ------------------------------------------------------------------------------------------ PDF
+function dkShow_(type, v) {
+  return v === null || v === undefined ? '' : type === 'MONEY' ? dkMoney_(v, true) : dkXml_(v);
+}
+
 function dkPdf_(spec, totals, name) {
-  var show = function (type, v) { return v === null || v === undefined ? '' : type === 'MONEY' ? dkMoney_(v, true) : dkXml_(v); };
+  var show = dkShow_;
   var cell = function (tag, c, v) {
     return '<' + tag + (c.type === 'MONEY' || c.type === 'INT' || c.type === 'DECIMAL' ? ' align="right"' : ' align="left"') + '>' + v + '</' + tag + '>';
   };
-  var html = '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (spec.layout === 'SLIP' ? 'portrait' : 'landscape') + ';margin:1.5cm}'
+  var html = spec.draft ? dkPaper_(spec, totals, name) : '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (spec.layout === 'SLIP' ? 'portrait' : 'landscape') + ';margin:1.5cm}'
     + 'body{font-family:Arial,sans-serif;font-size:8pt}h1{font-size:14pt;margin:0 0 4pt}h2{font-size:10pt;margin:12pt 0 3pt}'
     + 'p{margin:1pt 0}table{border-collapse:collapse;width:100%}th,td{border:0.5pt solid #999;padding:2pt 4pt;vertical-align:top}'
     + 'th{background:#eee}</style></head><body><h1>' + dkXml_(spec.title) + '</h1>'
@@ -712,6 +726,120 @@ function dkPdf_(spec, totals, name) {
   var bytes = Utilities.newBlob(html, 'text/html', name + '.html').getAs(TFAI_DK.PDF).getBytes();
   if (bytes.length < 5 || bytes[0] !== 37 || bytes[1] !== 80 || bytes[2] !== 68 || bytes[3] !== 70) throw err_('E-OUTPUT-PDF', 'no PDF');
   return bytes;
+}
+
+// ------------------------------------------------------------------------------------------ papers and letters for the CPA
+// Next version, step 5 (TFAI-DEC-NEXT-004, design section 12). The pages are broken here and not by the printer, so that each page
+// carries its heading and the words that it is a draft. How many lines a row takes is estimated on the safe side.
+function dkPaper_(spec, totals, name) {
+  var letter = spec.layout === 'LETTER';
+  var sheets = dkSheets_(spec, totals);
+  var tall = letter || sheets.every(function (sh) { return sh.columns.length <= TFAI_DK.NARROW; });
+  var cover = sheets[0].name === 'Cover';
+  var notes = (letter ? [] : spec.lines.slice(1)).concat(spec.notes);
+  // the lines of a table that fit under the heading, and the characters that fit into the width
+  var size = letter ? { lines: 34, chars: 100 } : tall ? { lines: 38, chars: 118 } : { lines: 28, chars: 160 };
+  if (cover) sheets = sheets.slice(0, -1).concat([{ name: 'Notes', columns: [{ title: 'Text', type: 'TEXT' }], rows: notes.map(function (t) { return [t]; }), text: true,
+    page: true, marks: [], totals: [] }], [Object.assign({}, sheets[sheets.length - 1], { page: false })]);
+  var used = cover ? 0 : notes.reduce(function (n, t) { return n + Math.ceil(t.length / size.chars); }, 0);
+  var pages = dkPages_(sheets, size, used);
+  return '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (tall ? 'portrait' : 'landscape') + ';margin:1.5cm}'
+    + 'body{font-family:Arial,sans-serif;font-size:' + (letter ? '9.5' : '8') + 'pt}h1{font-size:13pt;margin:0 0 3pt}h2{font-size:10pt;margin:9pt 0 3pt}p{margin:0 0 5pt}'
+    + 'table{border-collapse:collapse;width:100%}table.r td,table.r th{border:0.5pt solid #999;padding:2pt 4pt;vertical-align:top}table.r th{background:#eee}'
+    + 'table.h td{vertical-align:top;padding:0 4pt 6pt 0}tr.H td{font-weight:bold;background:#f5f5f5}tr.S td{font-weight:bold}tr.T td{font-weight:bold;border-top:1pt solid #000}'
+    + '.d{font-weight:bold;margin:0 0 6pt}.f{font-size:7pt;color:#444}</style></head><body>'
+    + pages.map(function (page, i) {
+      return '<div class="pg"' + (i < pages.length - 1 ? ' style="page-break-after:always"' : '') + '>'
+        + (letter ? dkLetterHead_(spec, i === 0 || (page[0].first && page[0].sh.page)) : dkLeadHead_(spec))
+        + '<p class="d">' + dkXml_(spec.draft) + '</p>'
+        + (i === 0 && !cover ? notes.map(function (t) { return '<p>' + dkXml_(t) + '</p>'; }).join('') : '')
+        + page.map(function (b) { return dkBlock_(b, letter); }).join('')
+        + '<p class="f">' + dkXml_(name) + ', page ' + (i + 1) + ' of ' + pages.length + '</p></div>';
+    }).join('') + '</body></html>';
+}
+
+// how wide each column is, in parts of the width, and how many lines each row takes
+function dkWide_(sh) {
+  var w = sh.columns.map(function (c, k) {
+    return Math.min(sh.rows.reduce(function (m, r) { return Math.max(m, dkShow_(c.type, r[k]).length); }, Math.max(c.title.length, 6)), 60) + 2;
+  });
+  var all = w.reduce(function (a, b) { return a + b; }, 0);
+  return w.map(function (x) { return x / all; });
+}
+
+function dkHigh_(sh, r, wide, chars) {
+  return Math.max.apply(null, sh.columns.map(function (c, k) {
+    return Math.max(1, Math.ceil(dkShow_(c.type, r[k]).length / Math.max(4, Math.floor(chars * wide[k] * 0.85) - 2)));
+  }));
+}
+
+// the rows on their pages. A heading does not stand last on a page; a row longer than a page has one to itself.
+function dkPages_(sheets, size, used) {
+  var pages = [];
+  var left = 0;
+  sheets.forEach(function (sh) {
+    var wide = sh.text ? [1] : dkWide_(sh);
+    var need = sh.rows.map(function (r) { return dkHigh_(sh, r, wide, size.chars); });
+    if (sh.totals.length && need.length) need[need.length - 1] += 1;
+    var i = 0;
+    var first = true;
+    do {
+      var head = sh.text ? 1 : 3;
+      if (!pages.length || (first && sh.page) || left < head + (need[i] || 1)) {
+        left = size.lines - (pages.length ? 0 : used);
+        pages.push([]);
+      }
+      left -= head;
+      var from = i;
+      while (i < need.length && (i === from || need[i] <= left)) left -= need[i++];
+      while (i < need.length && i - 1 > from && sh.marks[i - 1] === 'H') i -= 1;
+      pages[pages.length - 1].push({ sh: sh, wide: wide, from: from, to: i, first: first, last: i === need.length });
+      if (i < need.length) left = 0;
+      first = false;
+    } while (i < need.length);
+  });
+  return pages;
+}
+
+function dkLeadHead_(spec) {
+  var h = spec.head;
+  var line = '____________';
+  return '<table class="h"><tr><td width="60%"><h1>' + dkXml_(h.title || spec.title) + '</h1>' + dkXml_(h.company) + (h.period ? '<br>' + dkXml_(h.period) : '') + '</td>'
+    + '<td>' + (h.firm ? '<b>' + dkXml_(h.firm) + '</b><br>' : '') + (h.number ? 'Paper ' + dkXml_(h.number) : '') + '</td>'
+    + '<td align="right">Prepared by ' + line + ' Date ' + line + '<br><br>Reviewed by ' + line + ' Date ' + line + '</td></tr></table>';
+}
+
+function dkLetterHead_(spec, whole) {
+  var h = spec.head;
+  var some = function (list) { return list.filter(function (t) { return t; }).map(dkXml_).join('<br>'); };
+  if (!whole) return '<p>' + dkXml_(h.company) + '</p>';
+  return '<table class="h"><tr><td width="60%"><h1>' + dkXml_(h.firm || '') + '</h1>' + some([h.address, h.phone, h.email]) + '</td></tr></table>'
+    + '<p>' + some([h.company, h.to]) + '</p>';
+}
+
+function dkBlock_(b, letter) {
+  var sh = b.sh;
+  var rows = sh.rows.slice(b.from, b.to);
+  var title = letter || (sh.text && sh.marks.indexOf('H') >= 0) || sh.name === 'Cover' ? '' : '<h2>' + dkXml_(sh.name) + (b.first ? '' : ', continued') + '</h2>';
+  if (sh.text) {
+    return title + '<div' + (sh.name === 'Cover' ? ' align="center"' : '') + '>' + rows.map(function (r, i) {
+      var t = dkXml_(r[0]) || '&nbsp;';
+      return sh.marks[b.from + i] === 'H' ? '<h2>' + t + '</h2>' : '<p>' + t + '</p>';
+    }).join('') + '</div>';
+  }
+  var cell = function (tag, c, k, v) {
+    return '<' + tag + (c.type === 'MONEY' || c.type === 'INT' || c.type === 'DECIMAL' ? ' align="right"' : ' align="left"')
+      + (tag === 'th' ? ' width="' + Math.round(b.wide[k] * 100) + '%"' : '') + '>' + v + '</' + tag + '>';
+  };
+  return title + '<table class="r"><thead><tr>' + sh.columns.map(function (c, k) { return cell('th', c, k, dkXml_(c.title)); }).join('') + '</tr></thead><tbody>'
+    + rows.map(function (r, i) {
+      return '<tr class="' + (sh.marks[b.from + i] || '') + '">' + sh.columns.map(function (c, k) { return cell('td', c, k, dkShow_(c.type, r[k])); }).join('') + '</tr>';
+    }).join('')
+    + (rows.length ? '' : '<tr><td colspan="' + sh.columns.length + '">None</td></tr>')
+    + (b.last && sh.totals.length ? '<tr class="T">' + sh.columns.map(function (c, k) {
+      var t = sh.totals.filter(function (x) { return x.column === k; })[0];
+      return cell('td', c, k, t ? dkShow_(c.type, t.total) : k === 0 ? 'Total' : '');
+    }).join('') + '</tr>' : '') + '</tbody></table>';
 }
 
 // ------------------------------------------------------------------------------------------ CSV (WP-16)

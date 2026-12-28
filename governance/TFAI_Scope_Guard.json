@@ -1050,6 +1050,58 @@
   "ai_steps": {
    "effect": "READ",
    "note": "Next version, step 4 (TFAI-NVR-002; R-138): the open work of the AI for a fiscal year in its order; it starts nothing."
+  },
+  "reconcile_year": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-086 to R-088, R-091): compares what is confirmed and reviewed in a fiscal year with its ledger and keeps the report; refused while something of the year waits. The ledger is only read."
+  },
+  "reconcile_list": {
+   "effect": "READ",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-086 to R-092, R-175): a report of the reconciliation with its groups, what changed since the one before, and the interim view, which is kept nowhere."
+  },
+  "difference_explain": {
+   "effect": "DECISION",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-089, R-090): a person with the right gives the reason of a difference or takes it back, on the page only."
+  },
+  "difference_propose": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-089): an AI proposes the reason of a difference; it stays open until a person accepts it."
+  },
+  "ledger_account_link": {
+   "effect": "DECISION",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-088): a person with the right says which account of the ledger a bank account or card is, on the page only."
+  },
+  "paper_list": {
+   "effect": "READ",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-093, R-176, R-177): the CPA papers and T2 schedules of a fiscal year with the reason of each entry, what each waits for and its newest version, and the texts of the letters. A client sees no words of an AI and no letter texts."
+  },
+  "paper_propose": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-176): the list of papers and schedules that a company needs, each entry with a reason in words and a fact of the year; amounts are refused, a choice of a person stays, nothing changes after the review."
+  },
+  "paper_choose": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-176, R-177): the CPA or the owner adds or takes off a paper or schedule with a reason, or says that an account needs none. Only a person in the web app."
+  },
+  "paper_make": {
+   "effect": "EXPORT_TO_USER",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-093 to R-095, R-097): orders the drafts of the CPA papers of a fiscal year; the agent writes them into the folder of the company. Refused while they wait and for a closed year."
+  },
+  "cpa_firm_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-095, criterion 12.12): the details of the CPA firm as they stand on papers and letters; versions are kept. Only a person in the web app."
+  },
+  "letter_text_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-097): the text of a letter without typed amounts or days; versions are kept. From an AI it is a proposal that a person confirms."
+  },
+  "tax_compare": {
+   "effect": "READ",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-096, R-179, R-101): the T2 draft beside the filed return line by line, the notice of assessment beside the filed return, and the findings on the filed year. Filed amounts are never changed."
+  },
+  "tax_difference_explain": {
+   "effect": "RECORD",
+   "note": "Next version, step 5 (TFAI-NVR-002; R-179): one reason of a fixed list with the paper that proves it, for lines that differ from the filed return. Only a person in the web app."
   }
  },
  "worker_routes": {
@@ -1384,7 +1436,7 @@
   },
   "/app/c/{}/ledger": {
    "effect": "READ",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): Ledger Reports page: the exports of the ledger as imported, and the check of a year (ledger_papers, check_list)"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001), next version step 5 (TFAI-DEC-NEXT-004): page Ledger and reports: the exports of the ledger as imported, and the reconciliation of a year (ledger_papers, reconcile_list)"
   },
   "/app/c/{}/processed": {
    "effect": "READ",
@@ -1392,7 +1444,7 @@
   },
   "/app/check/{}": {
    "effect": "RECORD",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the check buttons of the pages Invoices, Ledger Reports, Payroll and Working papers (year_check); a difference is listed, nothing is changed"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the check buttons of the pages Invoices, Payroll and Working papers (year_check); a difference is listed, nothing is changed"
   },
   "/app/clients": {
    "effect": "READ",
@@ -1421,7 +1473,7 @@
   },
   "/app/ledger/{}": {
    "effect": "DECISION",
-   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): ledger_mark: an export of the ledger is accepted or waits for its correction; the ledger itself is not changed"
+   "note": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): ledger_mark: an export of the ledger is accepted or waits for its correction; next version step 5 (TFAI-DEC-NEXT-004): reconcile_year, difference_explain, ledger_account_link; the ledger itself is not changed"
   },
   "/app/papers/generate": {
    "effect": "EXPORT_TO_USER",
@@ -1895,7 +1947,7 @@
     "`/app/c/`",
     "`/bookkeeping`",
     "`/confirm/`",
-    "`/ledger\">Ledger Reports</a></p>`"
+    "`/ledger\">Ledger and reports</a></p>`"
    ],
    "names": {
     "export": 7,
@@ -1916,7 +1968,7 @@
     "`/settings\">Look at the settings</a></p>`"
    ],
    "names": {
-    "export": 6,
+    "export": 8,
     "import": 3
    },
    "outbound": [],
@@ -1992,9 +2044,34 @@
    "outbound": [],
    "path_reads": []
   },
+  "cpa_papers_view.js": {
+   "imports": [
+    "./check_view.js: checkRefusal",
+    "./cpa_view.js: BLOCKED, TB",
+    "./files_view.js: openLink",
+    "./invoice_view.js: data, field, get, hidden, minor, option, select, text",
+    "./look.js: icon, notice, when",
+    "./reason_view.js: reasonOf, reasonSelect, refusedHtml",
+    "./rec_view.js: OPEN",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearOf"
+   ],
+   "literals": [
+    "`/`",
+    "`/`",
+    "`/import\">`"
+   ],
+   "names": {
+    "email": 1,
+    "export": 8,
+    "import": 9
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "cpa_view.js": {
    "imports": [
-    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./invoice_view.js: data, hidden, invoiceRefusal, minor",
     "./look.js: icon, notice, poll, when, words",
     "./util.js: escapeHtml, e",
     "./years.js: yearFields, yearName, yearOf"
@@ -2010,6 +2087,30 @@
    "names": {
     "export": 8,
     "import": 4
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "cpa_year_view.js": {
+   "imports": [
+    "./check_view.js: FORM",
+    "./cpa_papers_view.js: pointHtml, setRefusal",
+    "./invoice_view.js: data, get, hidden, minor, text",
+    "./look.js: icon, when",
+    "./rec_view.js: itemHtml",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearOf"
+   ],
+   "literals": [
+    "`/bookkeeping?line=`",
+    "`/ledger#reconcile\"><span>Ledger and reports</span></a></p>`",
+    "`/rates\">`",
+    "`/registers\"><span>Registers</span></a></li>`",
+    "`/registers?new=TAX_LINE#form\">`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 7
    },
    "outbound": [],
    "path_reads": []
@@ -2235,7 +2336,7 @@
   },
   "home_view.js": {
    "imports": [
-    "./calendar_view.js: days, deadlineName",
+    "./calendar_view.js: basisHtml, days, deadlineName, sumHtml",
     "./decision_view.js: decisionsHtml",
     "./look.js: icon, money, when, words",
     "./notice_view.js: dueHtml",
@@ -2368,8 +2469,9 @@
   },
   "invoice_review_view.js": {
    "imports": [
+    "./costs_view.js: CAR, HOME",
     "./inbox_view.js: KIND_TEXT",
-    "./invoice_view.js: PROBLEM, SIDE, data, field, get, hidden, invoiceRefusal, select, text",
+    "./invoice_view.js: PROBLEM, SIDE, data, field, get, hidden, invoiceRefusal, minor, select, text",
     "./look.js: icon, when, words",
     "./rates_view.js: rateText",
     "./reason_view.js: REASONS, reasonOf, reasonSelect",
@@ -2390,7 +2492,7 @@
    ],
    "names": {
     "export": 8,
-    "import": 8,
+    "import": 9,
     "searchParams": 2
    },
    "outbound": [],
@@ -2411,7 +2513,7 @@
     "`<a href=\"https://drive.google.com/open?id=`"
    ],
    "names": {
-    "export": 23,
+    "export": 24,
     "import": 3,
     "searchParams": 1
    },
@@ -2446,10 +2548,11 @@
   },
   "ledger_view.js": {
    "imports": [
-    "./check_view.js: checkHtml, checkRefusal",
+    "./check_view.js: checkRefusal",
     "./files_view.js: driveFile",
     "./invoice_view.js: data, get, hidden, minor, text",
     "./look.js: icon, when",
+    "./rec_view.js: recHtml, recPost",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearName"
    ],
@@ -2459,7 +2562,7 @@
    ],
    "names": {
     "export": 4,
-    "import": 6,
+    "import": 7,
     "searchParams": 1
    },
    "outbound": [],
@@ -2592,13 +2695,14 @@
     "./invoice_review_view.js: reviewQuery",
     "./invoice_view.js: invoiceQuery",
     "./ledger_view.js: ledgerQuery",
+    "./rec_view.js: recQuery",
     "./register_view.js: registerQuery",
     "./task_view.js: tasksReads"
    ],
    "literals": [],
    "names": {
     "export": 3,
-    "import": 9,
+    "import": 10,
     "searchParams": 4
    },
    "outbound": [],
@@ -2607,7 +2711,9 @@
   "papers_view.js": {
    "imports": [
     "./check_view.js: checkHtml, checkRefusal",
+    "./cpa_papers_view.js: codesHtml, entriesHtml, setHtml, setRefusal",
     "./cpa_view.js: BLOCKED, cpaHtml",
+    "./cpa_year_view.js: comparedHtml, findingsHtml, noticeHtml, reviewHtml, YEAR_STAGE",
     "./files_view.js: openLink",
     "./invoice_view.js: data, get, hidden",
     "./invoice_view.js: text",
@@ -2617,11 +2723,12 @@
    ],
    "literals": [
     "`/app/c/`",
+    "`/app/c/`",
     "`/cpa`"
    ],
    "names": {
     "export": 5,
-    "import": 8
+    "import": 10
    },
    "outbound": [],
    "path_reads": []
@@ -2724,6 +2831,35 @@
    "outbound": [],
    "path_reads": []
   },
+  "rec_view.js": {
+   "imports": [
+    "./files_view.js: driveFile",
+    "./invoice_view.js: DIFF, data, get, hidden, invoiceRefusal, minor",
+    "./look.js: icon, when",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields, yearName, yearOf"
+   ],
+   "literals": [
+    "`/`",
+    "`/`",
+    "`/app/c/`",
+    "`/ledger#reconcile`",
+    "`/ledger#reconcile`",
+    "`/ledger?`",
+    "`/ledger?`",
+    "`/ledger?day=`",
+    "`/ledger?interim=1#reconcile`",
+    "`/ledger?run=`",
+    "`/ledger`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 5,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "register_view.js": {
    "imports": [
     "./invoice_view.js: data, field, get, hidden, invoiceRefusal, minor, select, text",
@@ -2818,7 +2954,10 @@
     "'/app/intake/setup'",
     "'/app/language'",
     "'/app/language'",
+    "'/app/ledger/account'",
+    "'/app/ledger/explain'",
     "'/app/ledger/mark'",
+    "'/app/ledger/reconcile'",
     "'/app/lines/answer'",
     "'/app/look'",
     "'/app/look'",
@@ -2833,7 +2972,8 @@
     "'/app/todo/answer'",
     "'/app/trace/attest'",
     "/<form\\b[^>]*>[^]*?<\\/form>/",
-    "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/"
+    "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/",
+    "`/app/cpa/`"
    ],
    "names": {
     "export": 5
@@ -3037,7 +3177,9 @@
     "./check_view.js: checkHtml, checkPost",
     "./client_view.js: clientsHtml, clientsPost",
     "./costs_view.js: costsHtml, costsPost",
+    "./cpa_papers_view.js: setPost",
     "./cpa_view.js: cpaPost",
+    "./cpa_year_view.js: yearPost",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml, together",
     "./device_view.js: deviceAsset, deviceHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
@@ -3060,6 +3202,7 @@
     "./papers_view.js: lockPost, papersHtml, papersPost",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
     "./rates_view.js: ratesHtml, ratesPost",
+    "./rec_view.js: recQuery",
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
@@ -3102,7 +3245,7 @@
     "email": 4,
     "export": 6,
     "fetchImpl": 2,
-    "import": 40,
+    "import": 43,
     "pathname": 2,
     "searchParams": 9,
     "trace": 2

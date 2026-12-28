@@ -64,7 +64,7 @@ test('every page opens for both users and in both languages; the menu is the sam
     keep(`${who}-home`, home);
     keep(`zh-${who}-home`, await u.get(`/app/?company=${FX.a}`, 200, 'zh'));
     const menu = (t) => [...t.slice(t.indexOf('<nav aria-label="Menu">'), t.indexOf('</header>')).matchAll(/<\/svg>([^<]*)(?:<span class="n">[^<]*<\/span>)?<\/(?:a|span)>/g)].map((m) => m[1]);
-    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Invoices', 'Bookkeeping', 'Office and vehicle', 'Payroll', 'Decisions', 'Ledger Reports', 'CPA area', 'GST/HST', 'Calendar', 'Registers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
+    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Invoices', 'Bookkeeping', 'Office and vehicle', 'Payroll', 'Decisions', 'Ledger and reports', 'CPA area', 'GST/HST', 'Calendar', 'Registers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
     assert.ok(home.includes('Tambition Technologies') && home.includes('Markham, Ontario, Canada') && home.includes('support@tambition.com'));
     for (const p of [...PAGES.map((x) => `/app/c/${FX.a}/${x}`), `/app/status?company=${FX.a}`, '/app/device']) {
       const t = await u.get(p);
@@ -190,7 +190,7 @@ test('the reports and the tax forms are two buttons; the checks of a year are ke
   t = await cpa.send(t, '/app/papers/generate', {}, 'value="REPORTS"');
   assert.ok(!said(t).startsWith('Not done'), said(t));
   keep('cpa-workpapers', t);
-  for (const [name, page] of [['invoices', 'invoices?year=2026'], ['ledger', 'ledger?year=2026'], ['payroll', 'payroll?year=2026'], ['cra', 'workpapers?year=2026']]) {
+  for (const [name, page] of [['invoices', 'invoices?year=2026'], ['payroll', 'payroll?year=2026'], ['cra', 'workpapers?year=2026']]) {
     t = await cpa.send(await cpa.page(page), `/app/check/${name}`);
     assert.match(said(t), /^Check completed\. Records compared: \d+\. Differences: \d+\.$/, name);
     assert.ok(t.includes('id="check"') && /Checked 20[0-9]{2}-/.test(t), name);
@@ -198,6 +198,14 @@ test('the reports and the tax forms are two buttons; the checks of a year are ke
     keep(`zh-cpa-${name}`, await cpa.page(page, 200, 'zh'));
     assert.ok((await client.page(page)).includes('Checked 20'), `the client sees the result of ${name}`);
   }
+  // the ledger has the reconciliation instead: what is open is named, and until then there is only the interim view
+  t = await cpa.page('ledger?year=2026');
+  assert.ok(t.includes('id="reconcile"') && t.includes('/ledger?interim=1#reconcile'), 'nothing is open in this company');
+  t = await cpa.page('ledger?year=2026&interim=1');
+  assert.match(t, /Not complete, [1-9][0-9]* open/);
+  keep('cpa-ledger', t);
+  keep('zh-cpa-ledger', await cpa.page('ledger?year=2026&interim=1', 200, 'zh'));
+  assert.ok((await client.page('ledger?year=2026')).includes('id="reconcile"'));
 });
 
 test('the card of a client says while nothing is placed in the Inbox that a former client shares', () => {

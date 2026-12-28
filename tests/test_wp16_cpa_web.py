@@ -13,6 +13,7 @@ import pytest
 
 from . import test_wp12_desk as desk
 from .h2 import fid
+from .step5_world import no_papers
 from .test_wp02_intake import ag
 from .test_wp09a_backup import binding_of, register_agent
 from .test_wp13_invoices import web
@@ -37,6 +38,7 @@ def sentences(inst):
 def page(tmp_path_factory, bootstrapped):
     w = full(tmp_path_factory, "cpaweb")
     inst, bk = w["inst"], w["bk"]
+    no_papers(inst)
     mp = pytest.MonkeyPatch()
     mp.setattr(desk, "call", lambda w_, method, body: ag(w_, method, body, when=TODAY))
     try:

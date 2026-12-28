@@ -1,0 +1,53 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:difference_propose",
+ "title": "difference_propose",
+ "description": "Propose the reason of differences of the last reconciliation, with the same fields as difference_explain. Say in reason what shows it. The difference stays open and is marked with the proposal until a person accepts it or writes another reason.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "keys": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "reason_code": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "adjustment_id": {
+   "type": "string"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

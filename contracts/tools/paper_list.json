@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:paper_list",
+ "title": "paper_list",
+ "description": "The CPA papers and T2 schedules of a fiscal year, each needed, not needed or additional with its reason, who said so, what it waits for and its newest version; accounts of the balance sheet that no paper covers; the facts of the year (key, value) that a reason of paper_propose can name; the CPA firm; and the text of each letter with the places that the system fills. suggested marks a further paper whose accounts have a balance.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

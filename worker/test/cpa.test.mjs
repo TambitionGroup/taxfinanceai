@@ -71,7 +71,7 @@ test('the page names what is missing first, and shows no tax before the answers 
   assert.ok(t.includes(`href="/app/c/${FX.a}/cpa" aria-current="page"`) && t.includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>') && t.includes(`/app/c/${FX.a}/cpa?year=2025`));
   assert.ok(t.indexOf('What is missing') < t.indexOf('id="package"') && t.indexOf('id="package"') < t.indexOf('id="figures"'));
   for (const x of ['Answers are missing. The tax is worked out once they are there.', 'Was the company a Canadian-controlled private corporation all year?', `registers?new=TAX_YEAR#form`, 'The account has no GIFI code.', '5900 Sundry', 'Debits and credits agree',
-    'The tax is not worked out yet.', '1,000.00', 'Capital cost allowance: Schedule 8', 'Every corporation, also without tax.', 'Not certain yet', 'No line of a filed or assessed return is entered.', 'Draft for the CPA. Nothing is filed.'])
+    'The tax is not worked out yet.', '1,000.00', 'Capital cost allowance: Schedule 8', 'Every corporation, also without tax.', 'Not certain yet', 'No line of the filed return is entered yet.', 'Draft for the CPA. Nothing is filed.'])
     assert.ok(unescape(t).includes(x), x);
   assert.ok(!t.includes('action="/app/cpa/archive"'), 'an open year has no archive');
   // without a choice, and for a year that the company does not have: the present year, today being 2027-03-10
@@ -144,10 +144,10 @@ test('the package is ordered once and shows that it is being written; an open ye
 
 test('names, files and addresses of others cannot become part of the page', () => {
   const x = '"><script>1</script>';
-  const st = { ok: true, years: [{ period_end: '2026-12-31' }], fiscal_year: 2026, period_end: '2026-12-31', year_state: x, state: x, questions: [{ code: x, says: x, name: x, day: x }], missing: [], trial_balance: { state: x, day: x }, applies: [{ schedule: x, title: x, state: x, why: x }], returns: [{ type: x, period: x, applies: x, why: x, year: x }],
-    compared: [{ basis: 'FILED', form: x, code: x, label: x, state: x }], cca: { lines: [{ class: x, title: x, vehicle: x }] }, tax: [{ form: 'T2', code: x, label: x, amount: 1, rule: x }], blocked: x,
+  const st = { ok: true, years: [{ period_end: '2026-12-31' }], fiscal_year: 2026, period_end: '2026-12-31', year_state: x, state: x, questions: [{ code: x, says: x, name: x, day: x }], missing: [], trial_balance: { state: x, day: x }, returns: [{ type: x, period: x, applies: x, why: x, year: x }],
+    instalments: { this: { start: x, end: x, required: x, why: x } }, cca: { lines: [{ class: x, title: x, vehicle: x }] }, tax: [{ form: 'T2', code: x, label: x, amount: 1, rule: x }], blocked: x,
     packages: [{ type: x, stage: 'FAILED', code: x, missing: [{ title: x }], papers: [{ part: x, title: x, state: x, why: x, files: [{ file_id: x, name: x }, { file_id: 'abc', name: x }] }], files: [{ files: [{ file_id: `a/../${x}`, name: x }] }] }] };
-  const { top, figures } = cpaHtml(st, x, x, { name: x, year: 2026, start: '2026-01-01', end: '2026-12-31' });
-  const body = top + figures;
+  const { missing, pack, figures } = cpaHtml(st, x, x, { name: x, year: 2026, start: '2026-01-01', end: '2026-12-31' });
+  const body = missing + pack + figures;
   assert.ok(!body.includes('<script') && !body.includes('/a/..') && body.includes('/file/d/abc/view'));
 });

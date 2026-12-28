@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reconcile_list",
+ "title": "reconcile_list",
+ "description": "The report of the last reconciliation of a fiscal year, or of an earlier one (run_id), 100 items at a time (start): counts of each source, items by group (DOCUMENTS_ONLY, LEDGER_ONLY, DIFFERS, TWICE, OTHER_RATE, MAILBOX_ONLY, EXPLAINED, and AGREES when it is asked for), what changed since the report before, what is still open before the year can be reconciled, and the account of the ledger of each bank account. Amounts are in cents. interim true shows the state of now with what waits for a confirmation: it is not complete and serves nothing else.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "group": {
+   "type": "string"
+  },
+  "start": {
+   "type": "integer"
+  },
+  "run_id": {
+   "type": "string"
+  },
+  "source": {
+   "type": "string"
+  },
+  "interim": {
+   "type": "boolean"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

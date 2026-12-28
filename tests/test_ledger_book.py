@@ -753,6 +753,45 @@ def test_a_booking_that_is_reversed_in_the_year_is_not_in_the_ledger_without_a_q
     assert lies(w, adj)[0] == "UNCLEAR", (lies(w, adj), supplies(w))
 
 
+# R-178 (12.20, 12.22), limit 41 of step 3
+def test_a_booking_that_is_taken_back_in_part_is_a_question(tmp_path_factory, bootstrapped):
+    w = outside_books(tmp_path_factory, "partback")
+    last = "2026-12-31"
+    rows = pair("2026-03-04", "Lakeside Cafe", "5400", "1010", "10.00")
+    ledger(w, rows, "2026-01-01", last)
+    tb(w, last)
+    later(w)
+    adj = given(w, "aje_1", "Prepaid supplies", "1200", "5200", "5000.00")
+    lies(w, adj)
+    later(w)
+    rows += pair(last, f"Prepaid supplies {w['token']}", "1200", "5200", "5000.00")
+    ledger(w, rows, "2026-01-01", last)
+    tb(w, last, extra={"5200": "-5000", "1200": "5000"})
+    assert lies(w, adj) == in_rows(w, adj) == ("IN_LEDGER", "REFERENCE")
+    # 2,000.00 of the 5,000.00 are taken back: the ledger holds the entry only in part, and that is not said without a person
+    later(w)
+    rows += pair(last, "Prepaid supplies corrected", "5200", "1200", "2000.00")
+    ledger(w, rows, "2026-01-01", last)
+    tb(w, last, extra={"5200": "-3000", "1200": "3000"})
+    assert lies(w, adj) == in_rows(w, adj) == ("UNCLEAR", "REFERENCE_DIFFERS"), (lies(w, adj), in_rows(w, adj), supplies(w))
+    assert calc(w)["state"] == "CPA_CONFIRMATION_REQUIRED"
+    says(w, adj, "IN_LEDGER")
+    assert supplies(w) == ((m("97000.00"), 0, m("97000.00")), {"In the ledger"}) and lies(w, adj) == ("IN_LEDGER", "PERSON")
+    # after the answer of the person another part goes back, in two entries of one day: it is asked again
+    later(w)
+    rows += pair(last, "Correction of the count", "5200", "1200", "700.00") + pair(last, "Second correction", "5200", "1200", "300.00")
+    ledger(w, rows, "2026-01-01", last)
+    tb(w, last, extra={"5200": "-2000", "1200": "2000"})
+    assert lies(w, adj)[0] == "UNCLEAR", (lies(w, adj), supplies(w))
+    says(w, adj, "IN_LEDGER")
+    # an ordinary purchase touches one account of the entry only, and a use of supplies before its day is other work: no question
+    later(w)
+    rows += pair(last, "Paper and toner", "5200", "1010", "40.00") + pair("2026-12-29", "Paper from the shelf", "5200", "1200", "15.00")
+    ledger(w, rows, "2026-01-01", last)
+    tb(w, last, extra={"5200": "-1945", "1200": "1985"})
+    assert lies(w, adj) == ("IN_LEDGER", "PERSON"), lies(w, adj)
+
+
 # ---- every order. The ledger of the test is known, so each answer of the function can be held against the truth
 BOOKED = {  # what the accountant books: its rows (day, amount, with the reference), and whether that is the entry of the CPA of 31 December over 5,000.00
     "reference": ([("2026-12-31", 5000, True)], True),

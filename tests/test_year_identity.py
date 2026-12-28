@@ -10,11 +10,12 @@ import pytest
 
 from .b19_world import Books
 from .h2 import fid
+from .step5_world import no_papers
 from .test_wp02_intake import company
 from .test_wp04_periods import accept, june_may, listed
 from .test_wp01_settings import new_company, users  # noqa: F401
 from .test_wp05_chain import csv_import, new_account
-from .test_wp05_match import confirm_all, world
+from .test_wp05_match import world
 from .test_wp06_cpa import pdf_reading, record
 from .test_wp12_desk import ack, drain, folders, make, nxt, nxt_output, order, place, written
 from .test_wp13_invoices import export, refused, web
@@ -229,6 +230,7 @@ def rev(tmp_path_factory, bootstrapped):
         rows += [(f"E-{n}", f"J-{n}", day, account, a, b, "Fee"), (f"E-{n}", f"J-{n}", day, other, b, a, "Contra")]
     bk.snapshot(src=bk.snapshot_source(rows, start="2025-11-01")[0])
     rules(w)
+    no_papers(inst)
     return w
 
 
@@ -260,7 +262,7 @@ def test_a_year_with_something_open_is_not_reviewed_and_every_point_is_named(rev
     w, bk = rev, rev["bk"]
     s = state(w)
     assert (s["stage"], s["review"], s["year_name"], s["period_start"], s["period_end"]) == ("OPEN", None, "2025", START, END)
-    assert [(x["code"], x["count"]) for x in s["missing_counts"]] == [("LINES_UNCONFIRMED", 2), ("NOT_RECONCILED", 2), ("INVOICES_NOT_CHECKED", 2), ("NO_TRIAL_BALANCE", 1), ("RATE_FETCHING", 1)], s["missing"]
+    assert [(x["code"], x["count"]) for x in s["missing_counts"]] == [("LINES_UNCONFIRMED", 2), ("NO_LEDGER", 1), ("NOT_RECONCILED", 1), ("INVOICES_NOT_CHECKED", 2), ("NO_TRIAL_BALANCE", 1), ("RATE_FETCHING", 1)], s["missing"]
     points = {x["code"]: x for x in s["missing"]}
     # each point leads to what is missing: the statement, the amount without a rate
     assert {x["statement_id"] for x in s["missing"] if x["code"] == "LINES_UNCONFIRMED"} == set(w["st"].values())
@@ -295,12 +297,7 @@ def test_the_points_go_one_after_the_other_and_an_old_rate_is_listed_and_accepte
     s = state(w)
     assert not {"RATE_MISSING", "RATE_FETCHING"} & {x["code"] for x in s["missing"]}
     assert [(x["day"], x["currency"], x["amount_minor"], x["value_minor"], x["rate_date"]) for x in s["old_rates"]] == [("2025-12-16", "USD", 500, 700, "2025-11-20")]
-    # both accounts are reconciled
-    for acct in (bk.acct, w["usd"]):
-        confirm_all(bk, inst.ok(bk.usr, "reconciliation_run", company_id=bk.cid, account_id=acct, month="2025-12"))
-        rep = inst.ok(bk.usr, "reconciliation_report", company_id=bk.cid, account_id=acct, month="2025-12")
-        assert rep["state"] == "COMPLETE", rep["reasons"]
-    assert "NOT_RECONCILED" not in codes(w)
+    assert {"NOT_RECONCILED", "NO_LEDGER"} <= set(codes(w))
     # the reports of the ledger: one account has no code
     export(w, f"Chart of Accounts\nExported {END}\nAccount Number,Account Name,Type,Status,GIFI\n" + "".join(f"{c},{n},{t},Active,{g}\n" for c, n, t, g in CHART), "CHART_OF_ACCOUNTS",
            {"code": "Account Number", "name": "Account Name", "type": "Type", "active": "Status", "gifi": "GIFI"})
@@ -309,9 +306,9 @@ def test_the_points_go_one_after_the_other_and_an_old_rate_is_listed_and_accepte
     trial(w, fee="27.00")
     assert [(x["code"], x.get("account")) for x in state(w)["missing"] if x["code"] in ("NO_TRIAL_BALANCE", "ACCOUNT_WITHOUT_CODE")] == [("ACCOUNT_WITHOUT_CODE", "5900 Bank charges")]
     inst.dok(bk.owner, "coa_gifi_set", company_id=bk.cid, account_code="5900", gifi_code="8710", reason="Synthetic code")
-    # the invoices are compared with the books
-    done = web(w, "invoice_reconcile", fiscal_year=2025)["sides"]
-    assert [x["counts"]["problems"] for x in done] == [0, 0], done
+    # the year is compared with its ledger, the invoices with it
+    done = web(w, "reconcile_year", fiscal_year=2025)
+    assert (done["open_differences"], done["counts"]["BANK"], done["counts"]["BALANCE"]) == (0, {"n": 2, "groups": {"AGREES": 2}}, {"n": 2, "groups": {"AGREES": 2}}), done
     assert state(w)["missing"] == []
 
 
@@ -342,6 +339,12 @@ def test_a_review_holds_until_something_changes_and_is_taken_back_with_a_reason(
     s = state(w)
     assert (s["stage"], s["review"]["out_of_date"]) == ("OPEN", True)
     assert [(y["year_name"], y["stage"]) for y in web(w, "year_review")["years"]] == [("2026", "OPEN"), ("2025", "OPEN")]
+    # the ledger changed after the reconciliation too: it runs again, and the dollar between the bank and the ledger gets its reason
+    assert [(x["code"], x["reason"]) for x in s["missing"]] == [("NOT_RECONCILED", "OUT_OF_DATE")]
+    assert web(w, "reconcile_year", fiscal_year=2025)["open_differences"] == 1
+    assert [(x["code"], x["reason"], x["count"]) for x in state(w)["missing"]] == [("NOT_RECONCILED", "DIFFERENCES", 1)]
+    key, = [x["key"] for x in web(w, "reconcile_list", fiscal_year=2025)["items"]]
+    assert web(w, "difference_explain", fiscal_year=2025, keys=[key], reason_code="OTHER", reason="Synthetic: a dollar of the bank")["open_differences"] == 0
     assert press(w, note="Looked at again")["stage"] == "REVIEWED"
     assert pressed_no(w, "WITHDRAWN")["code"].startswith("E-INPUT")
     s = press(w, "WITHDRAWN", note="One receipt is missing")

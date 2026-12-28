@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:letter_text_set",
+ "title": "letter_text_set",
+ "description": "Change the text of a letter (code from paper_list, letters). Amounts and days are never typed: they stand in places such as {balance_due} that the system fills; places names those the letter has, and {table} stands on a line of its own. A line that begins with # is a heading. An empty body is the standard text again. Called by an AI, it becomes a proposal that a person confirms.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "body": {
+   "type": "string"
+  },
+  "code": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

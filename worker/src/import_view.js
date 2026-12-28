@@ -131,9 +131,9 @@ export function importHtml(r, csrf, cid, { y, years = [] } = {}) {
   const press = r.locked ? '<p>The fiscal year is closed.</p>' : `<form method="post" action="/app/import/start">${ctx.head}${y ? yearFields(y) : ''}${ctx.filed ? reasonSelect() : ''}<button>${icon('play')}Import the year</button></form>`;
   const reading = r.reading?.files ? `<p class="notice warn">${Number(r.reading.files) === 1 ? '1 paper waits for the AI assistant' : `${e(r.reading.files)} papers wait for the AI assistant`}. They are read as soon as it answers.${r.reading.since ? ` <span>Waiting since ${e(when(r.reading.since))}</span>` : ''} <a href="/app/c/${e(cid)}/tasks">AI tasks</a></p>` : '';
   const reports = r.reports.length ? r.reports.map((w) => reportHtml(ctx, w)).join('') : '<p>No report of Wave of this year was read yet.</p>';
-  const other = r.not_known.length ? `<details open><summary>Ledger files that no program recognised (${r.not_known.length})</summary><ul>${r.not_known.map((f) => `<li>${driveFile(f.copy_file_id, f.name)}</li>`).join('')}</ul><p>The AI assistant reads them, and you see the result on the page Ledger Reports.</p></details>` : '';
+  const other = r.not_known.length ? `<details open><summary>Ledger files that no program recognised (${r.not_known.length})</summary><ul>${r.not_known.map((f) => `<li>${driveFile(f.copy_file_id, f.name)}</li>`).join('')}</ul><p>The AI assistant reads them, and you see the result on the page Ledger and reports.</p></details>` : '';
   return { status: 200, body: `<p class="lead">One press takes in every paper that lies in the Inbox folder of this fiscal year. What is processed already stays as it is; after an interruption the import goes on with the rest.</p>${y ? `<p>${yearName(y)}</p>` : ''}`
-    + `<section class="panel">${press}${reading}${files}</section>${earlyHtml(ctx, r.early ?? [])}<h2>Reports of Wave</h2>${reports}${other}<p><a class="button quiet" href="/app/c/${e(cid)}/ledger">${icon('file')}Ledger Reports</a></p>` };
+    + `<section class="panel">${press}${reading}${files}</section>${earlyHtml(ctx, r.early ?? [])}<h2>Reports of Wave</h2>${reports}${other}<p><a class="button quiet" href="/app/c/${e(cid)}/ledger">${icon('file')}Ledger and reports</a></p>` };
 }
 
 // deps: { call(tool, input) } -> { view, text, ok }

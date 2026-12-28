@@ -44,7 +44,7 @@ const LABEL = {
   issuer: 'Issuer', tax_year: 'Calendar year', boxes: 'Boxes', source_id: 'Document', reason: 'Reason', entries: 'entries', item_id: 'entry', kind: 'kind', values: 'values', withdraw: 'entry',
   year_end: 'Fiscal year to', ccpc: 'Canadian-controlled private corporation all year', associated: 'Associated with another corporation', psb: 'Personal services business', establishments: 'Where the establishments are', business_limit: 'Business limit of the company', taxable_capital: 'Taxable capital of the year before',
   aaii: 'Passive income of the year before', active_income: 'Active business income', compliance: 'All returns and payments were on time', loss_applied: 'Loss of other years to use', capital_loss_applied: 'Net capital loss of other years to use', donations_claimed: 'Donations to claim', cca: 'Capital cost allowance',
-  next_tax: 'Tax expected for the next year', status: 'Where it comes from', origin: 'Year of the loss or donation', claim: 'Capital cost allowance claimed', basis: 'Where it comes from', form: 'Form or schedule', code: 'Line or GIFI code', number: 'Business number', limit: 'Business limit allocated to it',
+  next_tax: 'Tax expected for the next year', loss_back_1: 'Loss carried back to the first year before', loss_back_2: 'Loss carried back to the second year before', loss_back_3: 'Loss carried back to the third year before', status: 'Where it comes from', origin: 'Year of the loss or donation', claim: 'Capital cost allowance claimed', basis: 'Where it comes from', form: 'Form or schedule', code: 'Line or GIFI code', number: 'Business number', limit: 'Business limit allocated to it',
   year: 'Year', state: 'Outcome', filed: 'Filed on', confirmation: 'Confirmation number',
 };
 // where a field of one kind is called something else
@@ -56,7 +56,7 @@ const HINT = {
   'CRA.amount': 'A balance owed by the company is a plus. The tax of an assessment is its whole amount for the year', 'CRA.period_end': 'For an assessment or reassessment', 'PAYEE.t4a': 'Yes for services, no for goods. The CPA decides in doubt', 'DEFERRAL.booked': 'The day the ledger has it',
   'TAX_YEAR.establishments': 'Other: one of them is in another province or country', 'TAX_YEAR.business_limit': 'Needed with an associated corporation. Empty: 500,000', 'TAX_YEAR.taxable_capital': 'Of the company and its associated corporations. Empty: below 10 million',
   'TAX_YEAR.aaii': 'Of the company and its associated corporations; 0 when there was none', 'TAX_YEAR.active_income': 'Only when the CPA gives it. Empty: worked out', 'TAX_YEAR.compliance': 'Of the last twelve months, all accounts. For quarterly instalments', 'TAX_YEAR.cca': 'Empty: the largest amount, shown as a proposal',
-  'TAX_YEAR.next_tax': 'For the instalments of the next year', 'TAX_BALANCE.status': 'An estimate is shown and never used', 'TAX_BALANCE.origin': 'For a loss or a donation', 'CCA_CLASS.opening': 'From Schedule 8 of the year before', 'CCA_CLASS.claim': 'Only when the CPA gives it',
+  'TAX_YEAR.next_tax': 'For the instalments of the next year', 'TAX_YEAR.loss_back_1': 'Of the non-capital loss of this year. The return of that year is changed with it', 'TAX_BALANCE.status': 'An estimate is shown and never used', 'TAX_BALANCE.origin': 'For a loss or a donation', 'CCA_CLASS.opening': 'From Schedule 8 of the year before', 'CCA_CLASS.claim': 'Only when the CPA gives it',
   'CCA_CLASS.basis': 'An estimate is shown and never used', 'TAX_LINE.code': 'Three digits; a GIFI code has four', 'TAX_LINE.amount': 'With its sign on the return', 'ASSOCIATE.number': 'Nine digits, then RC and four digits', 'RETURN.year': 'For the T2 and the GST/HST return the year in which the fiscal year starts, for slips the calendar year', 'RETURN.year_end': 'Only for the T2 and the GST/HST return',
 };
 const RULE = {
@@ -248,7 +248,7 @@ export function registersHtml(st, csrf, cid, q = {}, typed = null, y = undefined
 const YEAR_RE = /^2[01][0-9]{2}$/;
 const amount = (x) => x.replaceAll(',', '').replace('$', '').trim();
 const MONEY = new Set(['cost', 'original', 'residual', 'taken', 'proceeds', 'amount', 'cost_cad', 'tax_cost', 'value', 'proceeds_cad', 'principal', 'payment', 'balance', 'opening',
-  'business_limit', 'taxable_capital', 'aaii', 'active_income', 'loss_applied', 'capital_loss_applied', 'donations_claimed', 'next_tax', 'claim', 'limit']);
+  'business_limit', 'taxable_capital', 'aaii', 'active_income', 'loss_applied', 'capital_loss_applied', 'donations_claimed', 'next_tax', 'loss_back_1', 'loss_back_2', 'loss_back_3', 'claim', 'limit']);
 const done = (r) => { const x = r.entries.filter((z) => z.what !== 'UNCHANGED'); return x.length ? `Saved: ${x.length}.` : 'Nothing changed.'; };
 const pairs = (f, a, b) => { const [x, y] = [a, b].map((k) => f.getAll(k).map(String)); return x.map((k, i) => [k, y[i] ?? '']).filter(([, z]) => z); };
 
