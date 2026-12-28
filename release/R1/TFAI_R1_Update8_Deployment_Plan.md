@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Document | TFAI-DEPLOY-R1-011, revision 0.1 (2026-12-28) |
+| Document | TFAI-DEPLOY-R1-011, revision 0.2 (2026-12-28). Rev 0.2: the result of the review; blocks A and B are written out; what "Import the year" cannot read again (review findings F1 and F3). The script is the reviewed one |
 | Status | PROPOSED. Nothing of it runs without the Owner's own word (gate Y-6) |
 | What it deploys | The head of pull request #107, `d4fc44f41c8e0b31d63b74cc037ffd4cc8a1beee` |
 | From, to | Schema head 78 to **79**, Worker `1fd29df` to `d4fc44f` |
@@ -18,8 +18,8 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 | Id | Gate | State |
 |---|---|---|
 | Y-1 | The full suite passed on the exact head of #107 (TFAI-DEC-DEVOPS-004, -006) | OPEN |
-| Y-2 | The script itself, and the path 78 to 79 with records and the option `NIGHTLY` (`tests/test_rel_r1_update8.py`) | OPEN |
-| Y-3 | Independent review of #107 and of this plan and script (Claude Sonnet 5.6, effort high, separate session) | OPEN |
+| Y-2 | The script itself, and the path 78 to 79 with records and the option `NIGHTLY` (`tests/test_rel_r1_update8.py`, `tests/test_rel_r1_previous_release.py`) | PASS: run [52235065818](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52235065818) at `eed9dfa`, 12 passed |
+| Y-3 | Independent review of #107 and of this plan and script (Claude Sonnet 5.6, effort high, separate session) | [PASSED in round 1](https://github.com/TambitionGroup/taxfinanceai/pull/107#issuecomment-8140996612) on `d4fc44f` and `a398730`, no blocking finding. After it only three test files (read by the reviewer) and the text of this plan changed. F1: the names of the companies of the installation were read on 2026-12-28 and hold no number, so it does not concern this update |
 | Y-4 | QA run and rollback rehearsal on Neon | NOT_EXECUTED. The Owner decides with Y-6 |
 | Y-5 | The newest nightly backup is complete and not older than 48 hours; nothing is written during the update | The script checks the backup (47 hours). The operations thread confirms before the start |
 | Y-6 | Owner authorization that names #107, its head, the merge commit, this plan by its commit and the way back | OPEN |
@@ -39,22 +39,36 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 2. **Check without a change.** `release/R1/update8.sh prepare`, with `update8.py` and `update1.py` beside it, on the Owner's workstation. Expected end: `U8_READY: production was not changed`.
 3. **Update.** `update8.sh update-with-branch` (with the retained branch `pre-r1-update-8`) or `update8.sh update`. After the typed word `UPDATE`: `UPGRADE_OK schema_head=79`; the moment of the way back is written to `~/.tfai-r1u8/restore_to`; every count is compared; the Worker is deployed and `/healthz` shows schema head 79; `U8_OK` and the time. Not between 01:30 and 04:00 Toronto time: the script refuses.
 4. **Connection.** Remove and add the TaxFinanceAI connector in Claude, and in ChatGPT when it is used; use a new conversation.
-5. **In the web app**, fiscal year 2025: press "Import the year" once. The stopped ledger report is read again from its text; no file is put in a second time.
+5. **In the web app**, fiscal year 2025: press "Import the year" once. The stopped ledger report is read again from its text; no file is put in a second time. The held text is the masked one: for a company whose name holds 8 to 10 digits the report stays stopped, and a new export is put in. The name of a ledger account with 8 or more digits is shown masked after it; the amounts are right, and a new export brings the full name.
 6. **Checks.** The builder reads through the connector: the ledger report is used, its six checks, the invoices in renminbi with their rate. Next morning: the nightly backup ran at schema head 79.
 
 ## 4. On a failure, and the way back
 
-On a failure: change nothing and do not start the script again; send its output. The three sources of the way back, how long each lasts, the situations R-1 to R-3 and the blocks A, B and C are those of section 5 of the plan of update 7, with these values:
+On a failure: change nothing and do not start the script again; send its output. The three sources of the way back and how long each lasts are those of section 5 of the plan of update 7: the retained branch, here `pre-r1-update-8`; the history that Neon keeps, 6 hours; the nightly backup.
 
-| There | Here |
-|---|---|
-| `~/.tfai-r1u7`, `~/tfai-r1u7` | `~/.tfai-r1u8`, `~/tfai-r1u8` |
-| `~/tfai-r1u6` (checkout of the version before) | `~/tfai-r1u7` |
-| `pre-r1-update-7`, `r1u7-upgraded-<date>` | `pre-r1-update-8`, `r1u8-upgraded-<date>` |
-| Schema head 62 after the way back | 78 |
-| `wrangler triggers deploy` | Not needed: the runs of the Worker do not change |
+| Id | Situation | Action |
+|---|---|---|
+| R-1 | Failure before the migration commits | Block A, then block B: `ROLLBACK_NOT_NEEDED`. Delete the branch `pre-r1-update-8` if it was made |
+| R-2 | Failure after the commit, a changed count, or an unhealthy Worker | Block A, then block C. After it `tfai_contract` and `/healthz` show schema head 78 with bindings ok, and the connector is connected again |
+| R-3 | A defect found after new work was entered | No restore without a separate decision: it loses that work. A correction forward is examined first |
 
-The complete block C for this update:
+**Block A, the environment**, always first. The first line asks for the two database passwords.
+
+```bash
+source ~/tfai-neon-env.sh
+export TFAI_OPERATOR_DB_PASSWORD TFAI_DB_PASSWORD TFAI_DB_HOST TFAI_DB_NAME TFAI_DB_PORT="${TFAI_DB_PORT:-5432}"
+export TFAI_DB_USER=tfai_app TFAI_OPERATOR_DB_USER=tfai_migrator TFAI_PYTHON=~/taxfinanceai/.venv/bin/python
+export TFAI_SECRET_KEY="$("$TFAI_PYTHON" -c 'import secrets;print(secrets.token_urlsafe(48))')"
+export TFAI_BACKUP_IDENTITY=~/.tfai-r1/age.key TFAI_UPGRADE_DIR=~/.tfai-r1u8/upgrade
+```
+
+**Block B, for R-1.**
+
+```bash
+bash ~/tfai-r1u8/release/rollback.sh
+```
+
+**Block C, for R-2.** The Worker first, then the database. The lines are run one by one; each must succeed before the next. The runs of the Worker do not change with this update.
 
 ```bash
 cd ~/tfai-r1u7/worker
@@ -68,6 +82,8 @@ npx neonctl branches restore "$PROD" "^self@$(cat ~/.tfai-r1u8/restore_to)" --pr
 cd ~/tfai-r1u7 && "$TFAI_PYTHON" manage.py tfai_maintenance --off && "$TFAI_PYTHON" manage.py tfai_contract
 ```
 
+If `restore_to` does not exist, the moment is the time in the line `STEP MIGRATE START` of `~/.tfai-r1u8/upgrade/steps.log`. Before a new attempt the builder names the exact lines that move `~/.tfai-r1u8` aside. These blocks were read in the code; they were not run.
+
 A restore on Neon was never rehearsed. The Owner decides on a rollback; the builder recommends. The project has places for ten branches; the retained branches stay until the Owner accepts the release.
 
 ## 5. Builder evidence, and what was not tested
@@ -77,7 +93,8 @@ Tests run on GitHub only, with synthetic records and stand-ins for Neon's CLI, n
 | Test | Result |
 |---|---|
 | The whole suite at the head of #107 (Y-1) | OPEN |
-| `tests/test_rel_r1_update8.py` (Y-2) | OPEN |
+| The related tests and ten test files by name at `1a02f89` (the head adds one line of the build note) | PASS: runs 52232920528, 166 passed, and 52232912042, 123 passed |
+| `tests/test_rel_r1_update8.py`: the script from start to end in both ways and the stops; `tests/test_rel_r1_previous_release.py`: 78 to 79 with records, and the retained copy with the code of `1fd29df` (Y-2) | PASS: run 52235065818 at `eed9dfa`, 12 passed with the script of update 7. Two earlier runs failed (52233897999, 52233905386): the moment of the way back was not written when the migration followed the fence within a second, and a test still named the update before |
 
 **NOT_EXECUTED:** a run of `prepare` on the Owner's workstation; a restore on Neon; the real ledger report itself in a test (it may not leave the Owner's data; its layout was rebuilt with invented figures).
 
