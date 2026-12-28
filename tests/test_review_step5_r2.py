@@ -35,9 +35,11 @@ def test_a_balance_moved_by_an_entry_holds_the_papers_until_a_person_explains(tm
     aje(w)
     n, got, gate = state(w)
     x = got[("BALANCE", "BALANCE")]
-    assert (n, x["group"], x["state"], x["amount"], x["ledger"], x["difference"], x["adjusted"], gate) == (1, "DIFFERS", "OPEN", c("10500.00"), c("9500.00"), c("-1000.00"), c("-1000.00"), ["NOT_RECONCILED"]), (x, gate)
+    assert (n, x["group"], x["state"], x["amount"], x["ledger"], x["difference"], x["adjusted"], gate) == (1, "DIFFERS", "OPEN", c("10500.00"), c("9500.00"), c("-1000.00"), c("-1000.00"), []), (x, gate)  # an open difference does not hold a paper back
+    waits = lambda: [m["reason"] for m in web(w, "year_review", fiscal_year=Y)["missing"] if m["code"] == "NOT_RECONCILED"]  # noqa: E731
+    assert waits() == ["DIFFERENCES"], waits()  # it holds "Reviewed"
     assert web(w, "difference_explain", fiscal_year=Y, keys=[x["key"]], reason_code="OTHER", reason="Checked with the statement")["open_differences"] == 0
-    assert [g["code"] for g in web(w, "paper_list", fiscal_year=Y)["gate"]] == []
+    assert waits() == [], waits()
 
 
 def test_explaining_a_missing_line_does_not_explain_an_unrelated_entry(tmp_path_factory, bootstrapped):
@@ -59,9 +61,9 @@ def test_observed_a_reason_on_an_invoice_also_settles_its_bank_line_and_the_bala
     inv = got[("INVOICES", "NOT_IN_LEDGER")]
     assert (n, [p["text"] for p in inv["parts"]], got[("BALANCE", "BALANCE_ITEMS")]["state"]) == (2, ["BIRCH HOSTING"], "OPEN"), got
     web(w, "difference_explain", fiscal_year=Y, keys=[inv["key"]], reason_code="OTHER", reason="To be booked")
-    n, got, gate = state(w)
+    n, got, _ = state(w)
     bal = got[("BALANCE", "BALANCE_ITEMS")]
-    assert (n, bal["state"], bal["difference"], gate) == (0, "EXPLAINED", c("226.00"), []), (bal, gate)
+    assert (n, bal["state"], bal["difference"]) == (0, "EXPLAINED", c("226.00")), bal
 
 
 def bill(cw, n):
