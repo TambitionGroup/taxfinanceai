@@ -13,6 +13,7 @@ approved proposal) and runs ``release/upgrade.sh`` and ``release/rollback.sh`` f
   with the R0 code; the restored state equals the pre-upgrade state.
 
 Everything is synthetic; no network."""
+import io
 import json
 import os
 import re
@@ -371,6 +372,56 @@ def test_issue_0027_an_r0_installation_upgrades_with_the_archive_taken_by_the_op
         man = json.loads(t.extractfile("manifest.json").read())
     for table in COUNTED:
         assert man["tables"][table]["rows"] == before[table], table
+
+
+LIVE = "e3562a66b305925b9583f40f6afc72817d0fbf13"  # in production since 2026-12-25 (update 6, schema head 62)
+
+
+def test_the_nightly_backup_stands_for_the_archive_when_it_is_recent(r0_tree, keys, tmp_path):
+    """TFAI-DEC-NEXT-005 (release/upgrade.md P-9): no archive is made for the release. Without a complete nightly set of
+    the last 48 hours the upgrade stops before the fence; with one it goes from the release in production to this one."""
+    from .test_wp09a_backup import Key, bk_login, out_json  # the local stand-in of the nightly agent
+    with tarfile.open(fileobj=io.BytesIO(subprocess.run(["git", "-C", str(ROOT), "archive", LIVE], check=True,
+                                                        capture_output=True).stdout)) as t:
+        t.extractall(tmp_path / "live", filter="data")
+    inst = r0_world("ngt", tmp_path, r0_tree)
+    script("upgrade", inst, keys, tmp_path / "to_live", check=True, cwd=tmp_path / "live")
+    inst.code_root = tmp_path / "live"
+    before, state = inst.count(), inst.state()
+    assert (state["schema_head"], state["mode"]) == (62, "NORMAL")
+
+    def refused(name):
+        res = script("upgrade", inst, keys, tmp_path / name, check=False, TFAI_UPGRADE_BACKUP="NIGHTLY")
+        assert "E-UPGRADE-NIGHTLY" in res.stderr and "UPGRADE_FAILED step=PREFLIGHT" in res.stderr, res.stderr[-2000:]
+        assert steps(tmp_path / name) == ["PREFLIGHT START", "PREFLIGHT FAILED"]
+        assert inst.count() == before and inst.state() == state  # no fence, no change
+        return res.stderr
+
+    assert "there is no complete nightly backup" in refused("g1")
+    key = Key(tmp_path / "gnupg")
+    try:
+        inst.manage("tfai_bk", "key-register", "--public-key", str(key.public))
+    finally:
+        key.close()
+    code = tmp_path / "registration_code"
+    code.write_text(out_json(inst.manage("tfai_bk", "agent-register", "--label", "nightly",
+                                         "--backup-authority"))["registration_code"])
+    inst.manage("tfai_bk", "local-cycle", "--code-file", str(code), "--folder", str(tmp_path / "drive"),
+                TFAI_BK_LOGIN_URL=bk_login(inst))
+    (sid,), = inst.sql("SELECT set_id::text FROM tfai_bk.backup_set WHERE state = 'COMPLETE'")
+    inst.sql("UPDATE tfai_bk.backup_set SET completed_at = completed_at - interval '49 hours'")
+    assert "2 days, 1:" in refused("g2")
+    # a later night that found nothing changed since that set confirms it
+    inst.sql("INSERT INTO tfai_bk.backup_run (outcome, set_id) VALUES ('SKIPPED_UNCHANGED', %s)", [sid])
+
+    res = script("upgrade", inst, keys, tmp_path / "g3", check=True, TFAI_UPGRADE_BACKUP="NIGHTLY")
+    assert f"UPGRADE_OK schema_head={HEAD}" in res.stdout
+    assert "BACKUP SKIPPED_NIGHTLY" in steps(tmp_path / "g3") and "BACKUP START" not in steps(tmp_path / "g3")
+    named = json.loads((tmp_path / "g3" / "nightly_backup.json").read_text())
+    assert named["set_id"] == sid and named["confirmed_at"] > named["completed_at"]
+    assert not (tmp_path / "g3" / "pre_upgrade.age").exists() and not (tmp_path / "g3" / "backup_archive.txt").exists()
+    after = inst.state()
+    assert (after["schema_head"], after["mode"]) == (HEAD, "NORMAL") and inst.count() == before
 
 
 # ---------------------------------------------------------------- REL-R1-REV-007, REL-R1-REV-008 (release check)

@@ -17,7 +17,7 @@
 #              (P-7, E-UPGRADE-NOT-EMPTY); counts only. REL-R1-REV-007
 #   FENCE_ON   tfai_maintenance --on (waits for in-flight writers; mutating tools then give E-MAINTENANCE)
 #   BACKUP     tfai_backup -> pre_upgrade.age, then tfai_backup_verify; or, with TFAI_UPGRADE_BACKUP=<archive>,
-#              that archive verified and less than 24 hours old
+#              that archive verified and less than 24 hours old; or none, with TFAI_UPGRADE_BACKUP=NIGHTLY (below)
 #   FENCED_INVENTORY  under the fence, the same inventory again -> inventory.json (the premise still holds when no
 #              writer can change it); a refusal stops before MIGRATE with the fence on and nothing changed
 #   MIGRATE    tfai_upgrade_migrate: every pending migration in one transaction (an error rolls all back)
@@ -42,6 +42,10 @@
 #   named tfai_qa_* or tfai_test_* whose data class is SYNTHETIC; anything else is refused at PREFLIGHT, before the
 #   fence. Reason: on Neon the archive backup needs the WP-09a backup role (R0's tfai_backup needs EXECUTE on
 #   functions that only a superuser has there; release/upgrade.md P-5). A production database is never skipped.
+# TFAI_UPGRADE_BACKUP=NIGHTLY (P-9, TFAI-DEC-NEXT-005): the Owner's automatic nightly backup stands for the archive and
+#   none is made for the release ("STEP BACKUP SKIPPED_NIGHTLY"). PREFLIGHT reads the newest complete nightly set
+#   (tfai_bk status) -> nightly_backup.json and refuses, before the fence, when there is none of the last 48 hours; a
+#   night that found nothing changed since that set (SKIPPED_UNCHANGED) counts as its confirmation.
 # Test seam (tfai_test_* databases only): TFAI_UPGRADE_FAULT=smoke fails the SMOKE step after the commit;
 #   TFAI_UPGRADE_FAULT=skip_unfenced_checks leaves out PREFLIGHT's account check and the INVENTORY step, so that the
 #   FENCED_INVENTORY step's own refusal can be shown.
@@ -82,7 +86,7 @@ if ! tfai_python_usable "$PY"; then
   fail PREFLIGHT
 fi
 NEED=(git)
-[ "${TFAI_UPGRADE_BACKUP:-}" = QA_NO_BACKUP ] || NEED+=(age)
+case "${TFAI_UPGRADE_BACKUP:-}" in QA_NO_BACKUP|NIGHTLY) ;; *) NEED+=(age) ;; esac
 [ -n "${TFAI_PG_ADMIN_URL:-}" ] && NEED+=(psql)
 for t in "${NEED[@]}"; do
   command -v "$t" >/dev/null || { echo "E-UPGRADE-TOOL: $t is not installed; nothing was changed" >&2; fail PREFLIGHT; }
@@ -113,6 +117,30 @@ if [ "${TFAI_UPGRADE_BACKUP:-}" = QA_NO_BACKUP ]; then
          "(this one: $TFAI_DB_NAME, $CLASS); nothing was changed" >&2
     fail PREFLIGHT
   fi
+fi
+# TFAI-DEC-NEXT-005: no archive is made for the release; the nightly backup must exist and be recent
+if [ "${TFAI_UPGRADE_BACKUP:-}" = NIGHTLY ]; then
+  manage tfai_bk status > "$DIR/nightly_status.txt" || fail PREFLIGHT
+  "$PY" - "$DIR/nightly_status.txt" > "$DIR/nightly_backup.json" <<'PY' || fail PREFLIGHT
+import datetime, json, sys
+lines = [l for l in open(sys.argv[1], encoding="utf-8").read().splitlines() if l.startswith("{")]
+status, at = json.loads(lines[-1]), datetime.datetime.fromisoformat
+sets = [(at(s["completed_at"]), s) for s in status["sets"]
+        if s["state"] in ("COMPLETE", "RELEASED") and s.get("pruned_at") is None]
+if not sets:
+    sys.exit("E-UPGRADE-NIGHTLY: there is no complete nightly backup; nothing was changed")
+done, last = max(sets, key=lambda x: x[0])
+held = max([done] + [at(r["at"]) for r in status["runs"]
+                     if r["outcome"] == "SKIPPED_UNCHANGED" and r["set_id"] == last["set_id"]])
+age = datetime.datetime.now(datetime.timezone.utc) - held
+if age > datetime.timedelta(hours=48):
+    sys.exit(f"E-UPGRADE-NIGHTLY: the newest complete nightly backup was last confirmed {age} ago; the last 48 "
+             "hours are required; nothing was changed")
+print(json.dumps({"set_id": last["set_id"], "created_at": last["created_at"], "completed_at": last["completed_at"],
+                  "confirmed_at": held.isoformat(), "schema_head": last["schema_head"],
+                  "manifest_sha256": last["manifest_sha256"]}, sort_keys=True))
+print(f"nightly backup of {last['created_at']}, complete, confirmed {age} ago", file=sys.stderr)
+PY
 fi
 # REL-R1-VER-004: an instance of data class REAL names its restore point (the retained branch), or says none
 RESTORE_POINT="${TFAI_UPGRADE_RESTORE_POINT:-}"
@@ -159,6 +187,8 @@ log FENCE_ON OK
 
 if [ "${TFAI_UPGRADE_BACKUP:-}" = QA_NO_BACKUP ]; then
   log BACKUP SKIPPED_QA
+elif [ "${TFAI_UPGRADE_BACKUP:-}" = NIGHTLY ]; then
+  log BACKUP SKIPPED_NIGHTLY
 else
 log BACKUP START
 if [ -n "${TFAI_UPGRADE_BACKUP:-}" ]; then
