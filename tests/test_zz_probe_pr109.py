@@ -30,9 +30,12 @@ def test_probe_an_account_of_unknown_kind_still_shows_totals_and_tax(tmp_path_fa
     seen = {"state": r["state"], "revenue": r["totals"]["revenue"], "expenses": r["totals"]["expenses"], "net": r["totals"]["net"], "line300": tax.get("300"),
             "line770": tax.get("770"), "asks": sorted(q["code"] for q in r["questions"]), "sheet125": lines125, "status": [x for x in s["Tax status"] if x[0] == "Tax of the year"]}
     print("PROBE T2", unknown, seen)
-    # the right figures, with the account known: revenue 150000.00, expenses 32000.00, taxable income 120000.00, tax of 2026 above zero
-    wrong = (r["totals"]["revenue"] == 0 if unknown == "4000" else r["totals"]["expenses"] == 400000) and r["state"] == "CALCULATED" and tax.get("300") != 12000000
-    assert wrong, seen
+    # the right figures, with the account known: revenue 150000.00, expenses 32000.00, line 300 120000.00, line 770 14035.07 (tests/test_t2_draft.py)
+    got = (r["state"], r["totals"]["revenue"], r["totals"]["expenses"], r["totals"]["net"], tax["300"], lines125["8299"], lines125["9368"], seen["status"][0][1])
+    if unknown == "4000":
+        assert got == ("CALCULATED", 0, 3200000, -3200000, -3000000, 0, 3200000, "CALCULATED") and tax["770"] == 0, seen
+    else:
+        assert got == ("CALCULATED", 15000000, 400000, 14600000, 14800000, 15000000, 400000, "CALCULATED") and tax["770"] > 1403507, seen
 
 
 def test_probe_an_invoice_the_ai_doubted_is_in_the_clear_list_and_is_accepted(tmp_path_factory, bootstrapped):
